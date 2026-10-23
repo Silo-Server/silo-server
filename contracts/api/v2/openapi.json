@@ -36982,6 +36982,18 @@
             },
             "type": "array"
           },
+          "dv8_base_layer_compatibility_ids": {
+            "description": "Dolby Vision Profile 8 base-layer compatibility ids this executor presents under client_dv8_base_layer_fallback_v1 (1 is HDR10, 4 is HLG, 2 is SDR). A source whose id is not listed does not take the claim; absent or empty keeps every standard id. Honored when the server advertises dv8_base_layer_compatibility_ids_v1.",
+            "items": {
+              "format": "int64",
+              "maximum": 15,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "maxItems": 16,
+            "type": "array",
+            "uniqueItems": true
+          },
           "enabled": {
             "type": "boolean"
           },

@@ -718,7 +718,11 @@ not natively advertise the source range.
 The narrower claim `client_dv8_base_layer_fallback_v1`, also `original_http`
 only, asserts that the executor decodes a single-layer Dolby Vision Profile 8
 stream through an ordinary HEVC decoder and presents its standards-compatible
-base layer when the output lacks native Dolby Vision. The server keeps every
+base layer when the output lacks native Dolby Vision. The delivery may narrow
+the claim with `dv8_base_layer_compatibility_ids`, the base-layer
+compatibility ids its executor has been shown to present (at most 16, each
+0–15, no repeats); a source whose id it does not name is refused, and an
+absent or empty list keeps every standard id. The server keeps every
 other gate: the source must be Profile 8 with no enhancement layer and a
 compatibility id in the standard Profile 8 set (`1` is HDR10, `4` is HLG,
 `2` is BT.709 SDR; `0`, `3`, `5`, `6`, and unknown ids fail closed), scan-proven
