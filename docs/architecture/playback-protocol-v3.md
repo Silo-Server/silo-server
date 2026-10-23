@@ -152,6 +152,7 @@ These are the protocol-v3 feature strings this server version advertises:
 | `hls_transport_marker_v1` | Sent by the client in `deliveries.hls.features` rather than `client_features`. The client accepts `silo_transport` on the HLS URLs a plan publishes and follows the playlist's URIs as given; a request from a playlist a replan replaced then answers `404 playback_transport_superseded` instead of driving the new transport. Without it the URLs stay unmarked (§6, superseded transports) |
 | `parallel_range_origin_v1` | The client sends it in `client_features`; the plan's `stream.parallel_range_url` may then name where to read the file's ranges over several connections (§4.2), unless the client also sends `header_authenticated_media_v1`. The client promises to use that URL exactly as given, adding no account token to it, and to read `stream.url` when the plan has none |
 | `paused_timeout_v1` | The client sends it in `client_features` and promises to leave the player, with its own notice, on `410 playback_session_paused_timeout`: the server ended the session because it stayed paused longer than the administrator allows (§6.3). A client without it gets `410 playback_session_ended` for the same end. Attempt-sticky |
+| `dv8_base_layer_compatibility_ids_v1` | The server honors `dv8_base_layer_compatibility_ids` on an `original_http` delivery, which limits `client_dv8_base_layer_fallback_v1` to the base-layer compatibility ids it names (§3). A server without it ignores the list and admits every standard id |
 
 `plan_source_duration_v1` is the reason feature detection is a list and not a version
 number: without it, a client cannot tell a server that never sends the runtime
@@ -722,7 +723,10 @@ base layer when the output lacks native Dolby Vision. The delivery may narrow
 the claim with `dv8_base_layer_compatibility_ids`, the base-layer
 compatibility ids its executor has been shown to present (at most 16, each
 0–15, no repeats); a source whose id it does not name is refused, and an
-absent or empty list keeps every standard id. The server keeps every
+absent or empty list keeps every standard id. Only a server that advertises
+`dv8_base_layer_compatibility_ids_v1` honors the list; an older server
+ignores it, so a client that has shown only some ids to work makes the claim
+only when that feature is advertised. The server keeps every
 other gate: the source must be Profile 8 with no enhancement layer and a
 compatibility id in the standard Profile 8 set (`1` is HDR10, `4` is HLG,
 `2` is BT.709 SDR; `0`, `3`, `5`, `6`, and unknown ids fail closed), scan-proven

@@ -150,6 +150,14 @@ const (
 	// SegmentContainerMPEGTSV3 is effective_recipe.segment_container for an
 	// HLS plan packaged as MPEG-TS because the client asked for it.
 	SegmentContainerMPEGTSV3 = "mpegts"
+	// FeatureDV8BaseLayerCompatibilityIDsV3 tells a client that the server
+	// honors an original_http delivery's dv8_base_layer_compatibility_ids:
+	// ClaimClientDV8BaseLayerFallbackV3 then covers only the ids it names. A
+	// server without it ignores the list and admits every standard id, so a
+	// client that has shown only some ids to work makes the claim only when
+	// this is advertised. It exists only on /api/v2 (see
+	// NativeServerFeaturesV3).
+	FeatureDV8BaseLayerCompatibilityIDsV3 = "dv8_base_layer_compatibility_ids_v1"
 	// FailureSubtitleHLSRenditionFailedV3 is the failure_recovery
 	// classification a client sends when the plan's subtitle rendition never
 	// became selectable in its player. The server stops offering renditions
@@ -377,7 +385,7 @@ func ServerFeaturesV3() []string {
 // advertises and honors only on /api/v2. They postdate the /api/v1 freeze, so
 // the frozen surface neither advertises nor negotiates them.
 func NativeServerFeaturesV3() []string {
-	return append(ServerFeaturesV3(), FeatureBufferingQualityV1, FeaturePlaybackPlanSummaryV1, FeatureSubripSidecarV3, FeatureMarkerThumbnailsV3, FeatureHLSSubtitleRenditionsV3, FeaturePlanActiveQualityV3, FeatureHLSRemuxSubtitleRenditionsV3, FeatureHLSCopyMPEGTSV3, FeatureHLSVariableSubstitutionV3, FeatureCodecChannelCeilingsV3, FeatureNativeEmbeddedLimitationsV3, FeatureHLSSubtitleRenditionsAllV3, FeatureProgressiveRangeRefusalV3, FeatureSurroundBitstreamConversionV3, FeatureParallelRangeOriginV1, FeaturePausedTimeoutV3, FeatureHLSTransportMarkerV3)
+	return append(ServerFeaturesV3(), FeatureBufferingQualityV1, FeaturePlaybackPlanSummaryV1, FeatureSubripSidecarV3, FeatureMarkerThumbnailsV3, FeatureHLSSubtitleRenditionsV3, FeaturePlanActiveQualityV3, FeatureHLSRemuxSubtitleRenditionsV3, FeatureHLSCopyMPEGTSV3, FeatureHLSVariableSubstitutionV3, FeatureCodecChannelCeilingsV3, FeatureNativeEmbeddedLimitationsV3, FeatureHLSSubtitleRenditionsAllV3, FeatureProgressiveRangeRefusalV3, FeatureSurroundBitstreamConversionV3, FeatureParallelRangeOriginV1, FeaturePausedTimeoutV3, FeatureHLSTransportMarkerV3, FeatureDV8BaseLayerCompatibilityIDsV3)
 }
 
 // HLSVariableSubstitutionV3 reports whether the request's hls delivery

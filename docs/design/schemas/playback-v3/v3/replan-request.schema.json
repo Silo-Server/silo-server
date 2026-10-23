@@ -581,7 +581,7 @@
         },
         "dv8_base_layer_compatibility_ids": {
           "type": "array",
-          "description": "Narrows client_dv8_base_layer_fallback_v1 to the Dolby Vision Profile 8 base-layer compatibility ids this executor presents. Absent or empty keeps every standard id.",
+          "description": "Narrows client_dv8_base_layer_fallback_v1 to the Dolby Vision Profile 8 base-layer compatibility ids this executor presents. Absent or empty keeps every standard id. Honored only by servers that advertise dv8_base_layer_compatibility_ids_v1.",
           "maxItems": 16,
           "uniqueItems": true,
           "items": {
