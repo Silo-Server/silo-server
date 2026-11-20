@@ -2322,6 +2322,9 @@
 ./internal/catalog TestSeparateBookWorkIDsMigrationDB
 ./internal/audiobooks TestAudiobookMatchStoresWorkClaimDB
 ./internal/ebooks TestEbookEnrichmentStoresWorkClaimsDB
+# Scheduled ebook enrichment neither counts nor claims the job of an ebook in
+# no library, and a claim it already holds is released with its retry state.
+./internal/ebooks TestEnrichmentQueueSkipsEbookInNoLibraryDB
 ./internal/metadata TestEbookRefreshStoresWorkClaimsDB
 ./internal/metadata TestEbookRefreshDropsWorkClaimsOfAContradictingAnswerDB
 ./internal/metadata TestEbookIdentifyClearsOldWorkClaimsDB
