@@ -2326,6 +2326,11 @@
 ./internal/metadata TestEbookIdentifyClearsOldWorkClaimsDB
 ./internal/literaryworks TestCandidatesIncludeEditionsSharingOnlyAWorkIDDB
 
+# Literary matching leaves out an edition in no library (held by the file
+# removal grace) and rechecks membership when it persists an automatic link.
+./internal/literaryworks TestMatchingLeavesOutHeldEditionsDB
+./internal/literaryworks TestAutoLinkItemsSkipsAnchorHeldSinceSelectionDB
+
 # Provisioning rolls back an entire conflicting declaration, fences a second
 # writer on a dedicated session, and preserves generations on identical input.
 ./internal/plugins TestProvisionWriterAtomicOfflineDB
