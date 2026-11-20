@@ -183,6 +183,81 @@ func episodeCardContextOf(c CollectionItemView) string {
 	return c.SeriesID + " " + c.SeriesTitle + " S" + num(c.SeasonNumber) + "E" + num(c.EpisodeNumber)
 }
 
+// An item the file removal grace holds is in no library. An unrestricted
+// viewer's Favorites, watchlist and not-interested pages leave it out, and an
+// episode whose series is held, with both user stores: only the movie that is
+// still in its library is answered.
+func TestPersonalListPagesLeaveOutHeldItemsDB(t *testing.T) {
+	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("SILO_TEST_DATABASE_URL is not set")
+	}
+	ctx := context.Background()
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatalf("connect test database: %v", err)
+	}
+	t.Cleanup(pool.Close)
+
+	prefix := fmt.Sprintf("list-held-%d", time.Now().UnixNano())
+	series, episode, movie, book := prefix+"-series", prefix+"-s1e1", prefix+"-movie", prefix+"-book"
+	seedListEpisodeCatalog(t, pool, series, episode, movie)
+	t.Cleanup(func() { _, _ = pool.Exec(ctx, `DELETE FROM media_items WHERE content_id = $1`, book) })
+	for _, q := range []struct {
+		sql  string
+		args []any
+	}{
+		// A held ebook and a held series: rows kept, memberships gone.
+		{`INSERT INTO media_items (content_id, type, title) VALUES ($1, 'ebook', 'Book')`, []any{book}},
+		{`DELETE FROM media_item_libraries WHERE content_id = $1`, []any{series}},
+	} {
+		if _, err := pool.Exec(ctx, q.sql, q.args...); err != nil {
+			t.Fatalf("seed held items: %v", err)
+		}
+	}
+	sqliteStore, pgUser, pgStore := seedListEntries(t, pool, prefix, []string{book, episode, movie, series})
+
+	for _, backend := range []struct {
+		name   string
+		userID int
+		store  userstore.UserStore
+	}{
+		{"sqlite", 1, sqliteStore},
+		{"postgres", pgUser, pgStore},
+	} {
+		h := NewPersonalDataHandler(testUserStoreProvider{store: backend.store}, catalog.NewItemRepository(pool))
+		h.SetEpisodeRepo(catalog.NewEpisodeRepository(pool))
+		viewer := PersonalListViewer{UserID: backend.userID, ProfileID: "p1", Access: catalog.AccessFilter{UserID: backend.userID, ProfileID: "p1"}}
+		check := func(list string, ids []string, cards int, err error) {
+			t.Helper()
+			if err != nil {
+				t.Fatalf("%s %s: %v", backend.name, list, err)
+			}
+			if strings.Join(ids, ",") != movie || cards != 1 {
+				t.Errorf("%s %s: entries %v, %d cards; want only %s", backend.name, list, ids, cards, movie)
+			}
+		}
+		favorites, favCards, err := h.ListFavoritesPage(ctx, viewer, nil, 10)
+		var ids []string
+		for _, e := range favorites {
+			ids = append(ids, e.MediaItemID)
+		}
+		check("favorites", ids, len(favCards), err)
+		watchlist, watchCards, err := h.ListWatchlistPage(ctx, viewer, nil, 10)
+		ids = nil
+		for _, e := range watchlist {
+			ids = append(ids, e.MediaItemID)
+		}
+		check("watchlist", ids, len(watchCards), err)
+		marks, markCards, err := h.ListNotInterestedPage(ctx, viewer, nil, 10)
+		ids = nil
+		for _, e := range marks {
+			ids = append(ids, e.MediaItemID)
+		}
+		check("not interested", ids, len(markCards), err)
+	}
+}
+
 // seedListEpisodeCatalog adds a TV library holding a series with one
 // episode, and a movie library holding a movie, and answers the two library
 // IDs.
@@ -217,9 +292,10 @@ func seedListEpisodeCatalog(t *testing.T, pool *pgxpool.Pool, series, episode, m
 	return tv, movies
 }
 
-// seedListEntries puts the items, newest first, on profile p1's Favorites
-// and watchlist in a SQLite user store and in the PostgreSQL user store of
-// a new account, and answers both stores and that account's ID.
+// seedListEntries puts the items, newest first, on profile p1's Favorites,
+// watchlist and not-interested list in a SQLite user store and in the
+// PostgreSQL user store of a new account, and answers both stores and that
+// account's ID.
 func seedListEntries(t *testing.T, pool *pgxpool.Pool, username string, ids []string) (sqliteStore userstore.UserStore, pgUser int, pgStore userstore.UserStore) {
 	t.Helper()
 	ctx := context.Background()
@@ -230,7 +306,7 @@ func seedListEntries(t *testing.T, pool *pgxpool.Pool, username string, ids []st
 		t.Fatalf("open user database: %v", err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
-	for _, table := range []string{"favorites", "watchlist"} {
+	for _, table := range []string{"favorites", "watchlist", "not_interested"} {
 		for i, id := range ids {
 			if _, err := db.DB.Exec(`INSERT INTO `+table+` (profile_id, media_item_id, added_at) VALUES ('p1', ?, ?)`,
 				id, start.Add(-time.Duration(i)*time.Minute).Format(time.RFC3339)); err != nil {
@@ -243,7 +319,7 @@ func seedListEntries(t *testing.T, pool *pgxpool.Pool, username string, ids []st
 		t.Fatalf("seed user: %v", err)
 	}
 	t.Cleanup(func() { _, _ = pool.Exec(ctx, `DELETE FROM users WHERE id = $1`, pgUser) })
-	for _, table := range []string{"user_favorites", "user_watchlist"} {
+	for _, table := range []string{"user_favorites", "user_watchlist", "user_not_interested"} {
 		for i, id := range ids {
 			if _, err := pool.Exec(ctx, `INSERT INTO `+table+` (user_id, profile_id, media_item_id, added_at) VALUES ($1, 'p1', $2, $3)`,
 				pgUser, id, start.Add(-time.Duration(i)*time.Minute)); err != nil {
