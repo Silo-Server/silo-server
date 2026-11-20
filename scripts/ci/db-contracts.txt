@@ -358,6 +358,9 @@
 # back as the same item at its path and is deleted after the grace.
 ./internal/scanner TestEbookWithMissingFileIsHeldForRemovalGraceDB
 ./internal/catalog TestBookListingsLeaveOutHeldEbookDB
+# A manga chapter left without its chapter link by an interrupted scan is not
+# held as an ebook; it is deleted when its file vanishes.
+./internal/scanner TestMangaChapterWithoutChapterLinkIsNotHeldDB
 
 # A rescan of a retagged, unmatched ebook keeps the fields and author credits an
 # admin locked, including locked fields left empty.

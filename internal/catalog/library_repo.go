@@ -807,7 +807,10 @@ func collectFolderFileOrphanIDs(ctx context.Context, tx pgx.Tx, folderID int, co
 // and author rows included, require a library membership, so a held book
 // stays out of them. Manga chapters (type 'ebook' rows linked in
 // manga_chapters) are never held: a series' chapter list reads manga_chapters
-// without a membership check, and only an item delete clears that row.
+// without a membership check, and only an item delete clears that row. A
+// chapter the manga scanner published only in part (item, file and membership
+// written, the manga_chapters link not yet) is told apart by its file's
+// library type, so it takes the same immediate delete.
 func excludeOrphansWithRecentlyMissingFiles(ctx context.Context, tx pgx.Tx, orphanIDs []string, cutoff time.Time) ([]string, error) {
 	rows, err := tx.Query(ctx, `
 		SELECT cid FROM unnest($1::text[]) AS cid
@@ -818,6 +821,10 @@ func excludeOrphansWithRecentlyMissingFiles(ctx context.Context, tx pgx.Tx, orph
 			WHERE mi.content_id = cid
 			  AND mi.type IN ('movie', 'series', 'audiobook', 'ebook')
 			  AND `+MangaChapterExclusionWhere("mi")+`
+			  AND NOT EXISTS (
+				SELECT 1 FROM media_folders lib
+				WHERE lib.id = mf.media_folder_id AND lower(btrim(lib.type)) = 'manga'
+			  )
 			  AND mf.missing_since >= $2
 		)
 	`, orphanIDs, cutoff)
