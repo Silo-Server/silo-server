@@ -5,12 +5,13 @@ for episodes) exists while its item or episode has a present file in that
 library. Catalog reads hide anything without one, so removing a membership is
 how a title with no playable file leaves the library. That includes listings
 that name no library, for an administrator too: catalog browse, search, Home
-rows, the unmatched-items list, upcoming episodes, people, and collection
-members. Counts follow the same rule: collection item counts, a person's
-credit counts, and the admin dashboard totals count titles in a library, and
-the dashboard's file and storage totals count present files only. Only a read
-by ID still opens such an item (or a person credited only on it) for a viewer
-whose library access is unrestricted. The scanner marks a vanished file
+rows, the unmatched-items list, upcoming episodes, people, collection
+members, and favorites and watchlist pages. Counts follow the same rule:
+collection item counts, a person's credit counts, and the admin dashboard
+totals count titles in a library, and the dashboard's file and storage totals
+count present files only. Only a read by ID still opens such an item (or a
+person credited only on it) for a viewer whose library access is
+unrestricted. The scanner marks a vanished file
 `missing_since`; membership reconciliation then removes the memberships left
 without a present file, in the same pass.
 
@@ -27,20 +28,23 @@ The scanner's file removal grace (`scanner.file_removal_grace`, 24 hours by
 default) is how long a removal stays reversible. A replacement file, or the
 same file returning, within the grace restores the title as it was:
 
-- **Item hold.** Reconciliation does not delete an orphaned movie, series, or
-  audiobook while any of its files was marked missing within the grace
-  (`LibraryItemRepository.WithRemovalGrace`). The item is hidden, but its
-  collections, manual metadata, artwork, progress, and root claim survive, so a
-  replacement file relinks to it without a new match. A reconciliation after
-  the grace deletes it. A zero grace deletes at once. Ebook and manga items are
-  deleted at once regardless: chapter and series listings read child tables
-  (such as `manga_chapters`) that only an item delete clears. Audiobook
-  listings (Audiobookshelf lists and the progress they hydrate, a book's
-  related rows, work pages) also require a library membership, so a held
-  audiobook stays out of its author and series lists. A monitored rename of a book folder can scan the old
-  path first; the hold keeps the book until the new path's scan matches it by
-  its author, narrator, year, duration, and title tags. An untagged book gets a
-  new item.
+- **Item hold.** Reconciliation does not delete an orphaned movie, series,
+  audiobook, or ebook while any of its files was marked missing within the
+  grace (`LibraryItemRepository.WithRemovalGrace`). The item is hidden, but its
+  collections, manual metadata, artwork, progress, reader settings and
+  annotations, and root claim survive, so a replacement file relinks to it
+  without a new match. A reconciliation after the grace deletes it. A zero
+  grace deletes at once. Manga chapters are deleted at once regardless: a
+  series' chapter list reads `manga_chapters`, which only an item delete
+  clears. Book listings (Audiobookshelf lists and the progress they hydrate, a
+  book's series and author rows, work pages, Continue Reading) also require a
+  library membership, so a held book stays out of its author and series lists.
+  A monitored rename of an audiobook folder can scan the old path first; the
+  hold keeps the book until the new path's scan matches it by its author,
+  narrator, year, duration, and title tags. An untagged book gets a new item.
+  An ebook comes back as the same item only at its old path; under a new path
+  the ebook scan makes a new item, and the held one is deleted after the
+  grace with its reader state.
 - **Added date.** Deleting a membership holds its `first_seen_at` (and an
   episode's `first_seen_scan_run_id`) on the title's missing file rows in that
   library (`media_files.held_*`). Inserting the membership again, or moving
