@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -346,12 +347,17 @@ func TestEbookWithMissingFileIsHeldForRemovalGraceDB(t *testing.T) {
 	t.Run("held, returns at its path, then deleted after the grace", func(t *testing.T) {
 		c := newHeldEbookCase(t, pool, filepath.Join("Held Book", "book.epub"))
 		contentID, fileID := c.seedReaderState(t)
+		if _, err := pool.Exec(t.Context(), `INSERT INTO user_favorites (user_id, profile_id, media_item_id) VALUES ($1, 'p1', $2)`, c.userID, contentID); err != nil {
+			t.Fatal(err)
+		}
+		c.requireSeenBy(t, contentID, heldEbookViewerSurfaces)
 
 		if err := os.Remove(c.book); err != nil {
 			t.Fatal(err)
 		}
 		c.scan(t)
 		c.requireHeld(t, contentID, fileID)
+		c.requireSeenBy(t, contentID, nil)
 
 		if err := writeBookFile(c.book, c.data); err != nil {
 			t.Fatal(err)
@@ -369,6 +375,7 @@ func TestEbookWithMissingFileIsHeldForRemovalGraceDB(t *testing.T) {
 		if n := c.listed(t, contentID); n != 1 {
 			t.Fatalf("returned book listed %d times, want 1", n)
 		}
+		c.requireSeenBy(t, contentID, heldEbookViewerSurfaces)
 
 		if err := os.Remove(c.book); err != nil {
 			t.Fatal(err)
@@ -530,6 +537,44 @@ func (c heldEbookCase) listed(t *testing.T, contentID string) int {
 		t.Fatalf("list book: %v", err)
 	}
 	return len(items)
+}
+
+// heldEbookViewerSurfaces are the places requireSeenBy looks for a book.
+var heldEbookViewerSurfaces = []string{"search", "search index", "favorites"}
+
+// requireSeenBy checks the places an unrestricted viewer meets the book, as
+// the profile p1 of the case's user: PostgreSQL search, the Meilisearch
+// document loader that sync and rebuild use, and the favorites page. The
+// book must appear in exactly want.
+func (c heldEbookCase) requireSeenBy(t *testing.T, contentID string, want []string) {
+	t.Helper()
+	ctx := t.Context()
+	viewer := catalog.AccessFilter{UserID: c.userID, ProfileID: "p1"}
+	var got []string
+	items, _, _, _, err := catalog.NewItemRepository(c.pool).SearchPage(ctx, "Held Book", []string{"ebook"}, 100, 0, viewer, false)
+	if err != nil {
+		t.Fatalf("search: %v", err)
+	}
+	if slices.ContainsFunc(items, func(item *models.MediaItem) bool { return item.ContentID == contentID }) {
+		got = append(got, "search")
+	}
+	docs, err := catalog.NewCatalogSearchIndexer(c.pool, nil).LoadDocumentsByIDs(ctx, []string{contentID}, nil, catalog.DefaultMeilisearchEmbedder, false, false)
+	if err != nil {
+		t.Fatalf("load search document: %v", err)
+	}
+	if len(docs) > 0 {
+		got = append(got, "search index")
+	}
+	rows, err := catalog.NewItemRepository(c.pool).ListVisiblePersonalPage(ctx, catalog.PersonalListFavorites, c.userID, "p1", viewer, nil, 10)
+	if err != nil {
+		t.Fatalf("favorites page: %v", err)
+	}
+	if slices.ContainsFunc(rows, func(row catalog.PersonalListRow) bool { return row.MediaItemID == contentID }) {
+		got = append(got, "favorites")
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("book seen by %v, want %v", got, want)
+	}
 }
 
 // requireHeld checks that the book exists in no library with its file row
