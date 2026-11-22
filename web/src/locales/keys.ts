@@ -6446,6 +6446,7 @@ export type MessageKey =
   | "web.admin.settings.ai.page.features"
   | "web.admin.settings.ai.page.featuresIntro"
   | "web.admin.settings.ai.page.intro"
+  | "web.admin.settings.ai.page.loadError"
   | "web.admin.settings.ai.page.loading"
   | "web.admin.settings.ai.page.maxConcurrentInvalid"
   | "web.admin.settings.ai.page.models"
