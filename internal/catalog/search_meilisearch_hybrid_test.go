@@ -369,7 +369,7 @@ func TestCombineMeilisearchKeywordHits(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got := combineMeilisearchKeywordHits(tc.other, tc.people, tc.limit)
+			got := combineMeilisearchKeywordHits(tc.other, tc.people, tc.limit, 0)
 			if !reflect.DeepEqual(ids(got.Hits), tc.want) || got.OtherKept != tc.otherKept || got.PeopleKept != tc.peopleKept {
 				t.Fatalf("combined = %v kept %d/%d, want %v kept %d/%d", ids(got.Hits), got.OtherKept, got.PeopleKept, tc.want, tc.otherKept, tc.peopleKept)
 			}
@@ -461,10 +461,53 @@ func TestMeilisearchKeywordMatchCount(t *testing.T) {
 			}
 			got := 0
 			if len(hits) > 0 {
-				got = meilisearchKeywordMatchCount(hits[0], hits)
+				got = meilisearchKeywordMatchCount(hits[0], hits, 0)
 			}
 			if got != tt.want {
 				t.Fatalf("kept %d hits, want %d", got, tt.want)
+			}
+		})
+	}
+}
+
+// Meilisearch matches a long word split in two ("bladerunner" as "blade
+// runner") and counts the split as a typo. The cut lets such a hit through
+// behind exact matches of the long word, but keeps cutting typos of a short
+// one.
+func TestMeilisearchKeywordCutKeepsSplitWordHits(t *testing.T) {
+	hit := func(id string, typos int) meilisearchSearchHit {
+		return meilisearchSearchHit{ContentID: id, RankingScoreDetails: &meilisearchRankingScoreDetails{
+			Words:     &meilisearchWordsDetail{MatchingWords: 1, MaxMatchingWords: 1},
+			Typo:      &meilisearchTypoDetail{TypoCount: typos},
+			Proximity: &meilisearchProximityDetail{Score: 1},
+		}}
+	}
+	for _, tc := range []struct {
+		query string
+		hits  []meilisearchSearchHit
+		want  []string
+	}{
+		{
+			// Blade Runner and Blade Runner 2049 carry "Bladerunner" as an
+			// alternative title; Blade Runner 2099 matches only split.
+			query: "Bladerunner",
+			hits:  []meilisearchSearchHit{hit("blade-runner", 0), hit("blade-runner-2049", 0), hit("blade-runner-2099", 1), hit("two-typos", 2)},
+			want:  []string{"blade-runner", "blade-runner-2049", "blade-runner-2099"},
+		},
+		{
+			query: "scrubs",
+			hits:  []meilisearchSearchHit{hit("scrubs", 0), hit("scrubs-2026", 0), hit("typo", 1)},
+			want:  []string{"scrubs", "scrubs-2026"},
+		},
+	} {
+		t.Run(tc.query, func(t *testing.T) {
+			got := combineMeilisearchKeywordResponses([]meilisearchSearchResponse{{Hits: tc.hits}}, 10, tc.query)
+			var ids []string
+			for _, h := range got.Hits {
+				ids = append(ids, h.ContentID)
+			}
+			if !reflect.DeepEqual(ids, tc.want) {
+				t.Fatalf("kept %v, want %v", ids, tc.want)
 			}
 		})
 	}

@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/Silo-Server/silo-server/internal/embeddingvectors"
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -92,6 +93,14 @@ const (
 	// 0.25). Being relative, it keeps a search whose best match is itself
 	// scattered: "lord rings" ranks the Lord of the Rings titles at 0.50.
 	meilisearchKeywordProximityShare = 0.6
+	// meilisearchSplitWordMinRunes is the shortest query word the keyword
+	// cut lets match with one more typo than the best hit, because
+	// Meilisearch may have matched it split in two. Meilisearch matches
+	// "bladerunner" as "blade runner" and counts the split as a typo, so
+	// without the allowance Blade Runner 2099 was cut behind titles that
+	// carry "Bladerunner" as an alternative title. Shorter words keep the
+	// strict typo cut ("scrubs" drops its one-typo matches).
+	meilisearchSplitWordMinRunes = 8
 )
 
 // meilisearchTwoTermSearchAttributes are the attributes a two-term search's
@@ -710,7 +719,7 @@ func (p *MeilisearchSearchProvider) hybridSearch(
 	for _, search := range queries.Keyword {
 		group := responses[next : next+len(search)]
 		next += len(search)
-		combined := combineMeilisearchKeywordResponses(group, limit)
+		combined := combineMeilisearchKeywordResponses(group, limit, req.Query)
 		keywordFetched += len(group[0].Hits)
 		keywordKept += combined.OtherKept
 		if len(group) > 1 {
@@ -925,7 +934,10 @@ func meilisearchHitIDs(hits []meilisearchSearchHit) []string {
 // words, then typo, then proximity before any other rule (rankingRules in
 // catalogSearchMeilisearchIndexSettings): every hit after the first that
 // fails ranks no better on those rules, so it fails too.
-func meilisearchKeywordMatchCount(best meilisearchSearchHit, hits []meilisearchSearchHit) int {
+//
+// splitTypos is how many more typos than best a hit may have
+// (meilisearchSplitTypoAllowance).
+func meilisearchKeywordMatchCount(best meilisearchSearchHit, hits []meilisearchSearchHit, splitTypos int) int {
 	want := best.RankingScoreDetails
 	if want == nil {
 		return len(hits)
@@ -938,7 +950,7 @@ func meilisearchKeywordMatchCount(best meilisearchSearchHit, hits []meilisearchS
 		if want.Words != nil && got.Words != nil && got.Words.missed() > want.Words.missed() {
 			return i
 		}
-		if want.Typo != nil && got.Typo != nil && got.Typo.TypoCount > want.Typo.TypoCount {
+		if want.Typo != nil && got.Typo != nil && got.Typo.TypoCount > want.Typo.TypoCount+splitTypos {
 			return i
 		}
 		if want.Proximity != nil && got.Proximity != nil &&
@@ -947,6 +959,19 @@ func meilisearchKeywordMatchCount(best meilisearchSearchHit, hits []meilisearchS
 		}
 	}
 	return len(hits)
+}
+
+// meilisearchSplitTypoAllowance returns how many query words are long enough
+// for Meilisearch to have matched split in two, each split costing one typo
+// (see meilisearchSplitWordMinRunes).
+func meilisearchSplitTypoAllowance(query string) int {
+	n := 0
+	for _, term := range catalogSearchQueryTerms(query) {
+		if utf8.RuneCountInString(term) >= meilisearchSplitWordMinRunes {
+			n++
+		}
+	}
+	return n
 }
 
 // meilisearchKeywordHitBetter reports whether hit a matches the search
@@ -990,7 +1015,7 @@ type meilisearchKeywordHits struct {
 // Other's hits come first, as the index's attribute ranking orders titles
 // ahead of people when one query searches both. A hit in both lists
 // keeps its first place.
-func combineMeilisearchKeywordHits(other, people []meilisearchSearchHit, limit int) meilisearchKeywordHits {
+func combineMeilisearchKeywordHits(other, people []meilisearchSearchHit, limit, splitTypos int) meilisearchKeywordHits {
 	var best meilisearchSearchHit
 	switch {
 	case len(other) > 0 && len(people) > 0 && meilisearchKeywordHitBetter(people[0], other[0]):
@@ -1002,8 +1027,8 @@ func combineMeilisearchKeywordHits(other, people []meilisearchSearchHit, limit i
 	default:
 		return meilisearchKeywordHits{}
 	}
-	other = other[:meilisearchKeywordMatchCount(best, other)]
-	people = meilisearchPeopleScoresOnKeywordScale(other, people[:meilisearchKeywordMatchCount(best, people)])
+	other = other[:meilisearchKeywordMatchCount(best, other, splitTypos)]
+	people = meilisearchPeopleScoresOnKeywordScale(other, people[:meilisearchKeywordMatchCount(best, people, splitTypos)])
 	combined := meilisearchKeywordHits{
 		Hits:       make([]meilisearchSearchHit, 0, min(len(other)+len(people), max(limit, 0))),
 		OtherKept:  len(other),
@@ -1063,13 +1088,13 @@ func meilisearchKeywordQueries(indexUID string, keyword meilisearchSearchRequest
 }
 
 // combineMeilisearchKeywordResponses combines the responses to
-// meilisearchKeywordQueries, in query order.
-func combineMeilisearchKeywordResponses(responses []meilisearchSearchResponse, limit int) meilisearchKeywordHits {
+// meilisearchKeywordQueries, in query order, for a search for query.
+func combineMeilisearchKeywordResponses(responses []meilisearchSearchResponse, limit int, query string) meilisearchKeywordHits {
 	var people []meilisearchSearchHit
 	if len(responses) > 1 {
 		people = responses[1].Hits
 	}
-	return combineMeilisearchKeywordHits(responses[0].Hits, people, limit)
+	return combineMeilisearchKeywordHits(responses[0].Hits, people, limit, meilisearchSplitTypoAllowance(query))
 }
 
 // keywordRanking runs a keyword search and its people query in one
@@ -1086,7 +1111,7 @@ func (p *MeilisearchSearchProvider) keywordRanking(ctx context.Context, indexUID
 	if err != nil {
 		return nil, 0, err
 	}
-	combined := combineMeilisearchKeywordResponses(responses, limit)
+	combined := combineMeilisearchKeywordResponses(responses, limit, base.Query)
 	fetched := 0
 	for _, response := range responses {
 		fetched = max(fetched, len(response.Hits))
@@ -1136,7 +1161,7 @@ func (p *MeilisearchSearchProvider) keywordSearch(ctx context.Context, indexUID 
 		page.Best = &first
 	}
 	if page.Best != nil {
-		page.Kept = response.Hits[:meilisearchKeywordMatchCount(*page.Best, response.Hits)]
+		page.Kept = response.Hits[:meilisearchKeywordMatchCount(*page.Best, response.Hits, meilisearchSplitTypoAllowance(request.Query))]
 	}
 	if len(page.Kept) < page.Fetched {
 		page.EstimatedTotalHits = request.Offset + len(page.Kept)
