@@ -133,6 +133,16 @@ func lockInstallationsShared(ctx context.Context, tx pgx.Tx) error {
 	return nil
 }
 
+// LockPluginInstallationsShared takes every plugin installation row (share,
+// in id order; lockInstallationsShared) for a settings write that brings its
+// own transaction (a restore) and could turn the app key switch off: it
+// takes them before that transaction takes the settings lock, as every path
+// does. The ownership lock is not taken there; the Owner check only tries it
+// (CheckSwitchOffActor).
+func LockPluginInstallationsShared(ctx context.Context, tx pgx.Tx) error {
+	return lockInstallationsShared(ctx, tx)
+}
+
 // LockSwitchWrite takes, at the start of a settings write that could turn the
 // app key switch off, the locks that must come before the settings lock: the
 // ownership lock (shared; see lockOwnership) and every plugin installation
