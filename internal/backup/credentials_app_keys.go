@@ -74,6 +74,10 @@ type SettledAppKeys struct {
 	// Dropped names the backup's keys whose public key a live key of
 	// another account holds, left out so a public key is enrolled once.
 	Dropped []string
+	// Moved names the backup's keys whose public key or key id a live key
+	// of an account that is not the same account in the restored data
+	// holds, kept revoked: the live server knows the install moved.
+	Moved []string
 	// Revoked names the keys the restore revoked, and why.
 	Revoked []string
 	// OtherServer counts the backup's keys revoked because this server
@@ -150,11 +154,12 @@ var appKeyTables = []struct{ name, describe string }{
 // before runs ahead of the person keys' carry. It records the live rows the
 // carry will write (live_app_keys), deletes each restored row whose public
 // key or key id a live row with another id holds, so the live row wins it,
-// then records the restored rows left (restored_app_keys). Last it revokes,
-// for now, each restored person key a live one replaces or that would sit
-// beside an account's live person key, so the upsert never breaks the
-// one-live-person-key index; the upsert then writes each live row's own
-// revoked_at.
+// and revokes each restored row whose public key or key id a live row the
+// carry does not write holds (movedAppKeys). Then it records the restored
+// rows left (restored_app_keys). Last it revokes, for now, each restored
+// person key a live one replaces or that would sit beside an account's live
+// person key, so the upsert never breaks the one-live-person-key index; the
+// upsert then writes each live row's own revoked_at.
 func (s appKeySettle) before(ctx context.Context, tx pgx.Tx, table secretTable, result *CarriedCredentials) error {
 	if !s.on || table.name != tableAuthPersonKeys {
 		return nil
@@ -176,6 +181,14 @@ func (s appKeySettle) before(ctx context.Context, tx pgx.Tx, table secretTable, 
 			return err
 		}
 		result.AppKeys.Dropped = append(result.AppKeys.Dropped, dropped...)
+		moved, err := collectStrings(ctx, tx, fmt.Sprintf(`WITH moved AS (
+			UPDATE %s k SET revoked_at = now() WHERE k.revoked_at IS NULL AND %s
+			RETURNING k.*)
+			SELECT %s FROM moved k`, t.name, movedAppKeys, t.describe), s.person, s.device)
+		if err != nil {
+			return err
+		}
+		result.AppKeys.Moved = append(result.AppKeys.Moved, moved...)
 	}
 	if _, err := tx.Exec(ctx, `CREATE TEMP TABLE restored_app_keys ON COMMIT DROP AS
 		SELECT id FROM auth_person_keys UNION ALL SELECT id FROM auth_device_keys`); err != nil {
@@ -197,6 +210,22 @@ func (s appKeySettle) before(ctx context.Context, tx pgx.Tx, table secretTable, 
 	}
 	return nil
 }
+
+// movedAppKeys is the SQL condition, over the restored key row k, that a
+// live row of either table ($1 person keys, $2 device keys) whose account is
+// not the same account in the restored data (keyOwnerRestored) holds its
+// public key or key id: the backup does not have that account, or gives its
+// id to another, and the live server enrolled the key to it, so the app
+// install now belongs to another account. The carry does not write that
+// live row, so the restored row keeps the public key, revoked, and its
+// account sees the device was removed rather than signing in on it. The
+// unique public key and key id include revoked rows, so the install enrolls
+// a new key on the restored server.
+var movedAppKeys = `EXISTS (SELECT 1 FROM (
+		SELECT r.public_key, r.key_id FROM json_populate_recordset(NULL::auth_person_keys, $1::json) r WHERE NOT ` + keyOwnerRestored + `
+		UNION ALL
+		SELECT r.public_key, r.key_id FROM json_populate_recordset(NULL::auth_device_keys, $2::json) r WHERE NOT ` + keyOwnerRestored + `
+	) l WHERE l.public_key = k.public_key OR l.key_id = k.key_id)`
 
 // appKeyRevokes are the keys after reports revoked, each a condition over
 // the key row k, and why. None deletes a row, so a revoked public key can
@@ -278,6 +307,10 @@ func printAppKeys(out io.Writer, keys SettledAppKeys, liveURL string, carry AppK
 	if len(keys.Dropped) > 0 {
 		_, _ = fmt.Fprintf(out, "Left out %s of the backup's whose public key another account holds here: %s.\n",
 			counted(len(keys.Dropped), "app key", "app keys"), strings.Join(keys.Dropped, ", "))
+	}
+	if len(keys.Moved) > 0 {
+		_, _ = fmt.Fprintf(out, "Revoked %s of the backup's whose device is now enrolled to another account here: %s.\n",
+			counted(len(keys.Moved), "app key", "app keys"), strings.Join(keys.Moved, ", "))
 	}
 	if len(keys.Revoked) > 0 {
 		_, _ = fmt.Fprintf(out, "Revoked %s; their devices sign in another way and enroll a new key: %s.\n",
