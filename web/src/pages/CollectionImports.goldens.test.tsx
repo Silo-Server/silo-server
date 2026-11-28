@@ -248,19 +248,6 @@ describe("personal Synced list step", () => {
   });
 });
 
-/** One of the key account's own MDBList lists, as the account-list operations answer it. */
-function ownMDBList(name: string, slug: string, isPrivate: boolean) {
-  return {
-    name,
-    url: `https://mdblist.com/lists/alice/${slug}`,
-    media_types: ["movie"],
-    items: 3,
-    private: isPrivate,
-    dynamic: false,
-    owned: true,
-  };
-}
-
 const mdblistSearchHit = {
   id: "4242",
   user_id: "7",
