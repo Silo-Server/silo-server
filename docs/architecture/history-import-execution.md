@@ -80,9 +80,13 @@ Emby list queries omit the production year, play count, and last-played date unl
 last-played date is what creates history rows and orders imported progress against local
 activity, so a missing date would leave re-imports unable to update anything. Emby lists
 are read in pages and item lookups in batches. Movie, series, and episode favorites are
-imported; Silo has no season favorites, so those are counted in a run warning. A played
-multi-episode file (S01E01-E02) marks each episode in its range watched, up to ten; a
-partly watched one stays on its first episode because its position cannot be split.
+imported; Silo has no season favorites, so those are counted in a run warning.
+
+Jellyfin and Emby both report a multi-episode file (S01E01-E02) as one item with
+`IndexNumberEnd`. A played one marks each episode in its range watched, up to ten, with the
+file's runtime split evenly between them; only its first episode carries the file's
+favorite. A partly watched one stays on its first episode because its position cannot be
+split.
 
 A Jellyfin or Emby record without a last-played time carries an unknown timestamp, which
 sorts before any local activity: it can create missing progress but never replaces newer
