@@ -93,14 +93,6 @@ const (
 	// 0.25). Being relative, it keeps a search whose best match is itself
 	// scattered: "lord rings" ranks the Lord of the Rings titles at 0.50.
 	meilisearchKeywordProximityShare = 0.6
-	// meilisearchSplitWordMinRunes is the shortest query word the keyword
-	// cut lets match with one more typo than the best hit, because
-	// Meilisearch may have matched it split in two. Meilisearch matches
-	// "bladerunner" as "blade runner" and counts the split as a typo, so
-	// without the allowance Blade Runner 2099 was cut behind titles that
-	// carry "Bladerunner" as an alternative title. Shorter words keep the
-	// strict typo cut ("scrubs" drops its one-typo matches).
-	meilisearchSplitWordMinRunes = 8
 )
 
 // meilisearchTwoTermSearchAttributes are the attributes a two-term search's
@@ -436,6 +428,7 @@ func (p *MeilisearchSearchProvider) searchMeilisearch(ctx context.Context, req C
 	estimatedTotalHits := 0
 	exhausted := false
 	baseSearchReq, semanticFallback := p.buildIndexSearchRequest(ctx, req, state, keywordOnly)
+	scanSplitWord := len(baseSearchReq.AttributesToSearchOn) > 0 && meilisearchSplitWord(baseSearchReq.Query) != ""
 	// semanticRanked counts meaning hits in the latest hybrid merge; the
 	// result reports hybrid mode only when some are.
 	semanticRanked := 0
@@ -474,7 +467,25 @@ func (p *MeilisearchSearchProvider) searchMeilisearch(ctx context.Context, req C
 		}
 		var batch []string
 		var batchHits int
-		if _, withPeople := peopleSearchRequest(baseSearchReq); baseSearchReq.Hybrid != nil || withPeople {
+		switch _, withPeople := peopleSearchRequest(baseSearchReq); {
+		case scanSplitWord:
+			limit := scanned + nextLimit
+			// At the index's candidate cap, include people in the final
+			// ranking. Meilisearch cannot return hits outside that window.
+			canGrow := limit < meilisearchCandidateScanCap
+			ids, _, more, err := p.keywordRanking(ctx, indexUID, baseSearchReq, limit, canGrow)
+			if err != nil {
+				return nil, err
+			}
+			scanned = limit
+			exhausted = !canGrow || !more
+			estimatedTotalHits = len(ids)
+			batch = ids[min(meiliOffset, len(ids)):]
+			meiliOffset = len(ids)
+			if len(batch) == 0 {
+				continue
+			}
+		case baseSearchReq.Hybrid != nil || withPeople:
 			ids, ranked, err := p.rankFromFirstHit(ctx, indexUID, req, baseSearchReq, meiliOffset+nextLimit)
 			switch {
 			case err != nil && baseSearchReq.Hybrid != nil:
@@ -486,7 +497,7 @@ func (p *MeilisearchSearchProvider) searchMeilisearch(ctx context.Context, req C
 			}
 			semanticRanked, estimatedTotalHits = ranked, len(ids)
 			batch, batchHits = ids[min(meiliOffset, len(ids)):], max(len(ids)-meiliOffset, 0)
-		} else {
+		default:
 			searchReq := baseSearchReq
 			searchReq.Offset, searchReq.Limit = meiliOffset, nextLimit
 			keyword, err := p.keywordSearch(ctx, indexUID, searchReq, keywordBest)
@@ -496,12 +507,14 @@ func (p *MeilisearchSearchProvider) searchMeilisearch(ctx context.Context, req C
 			keywordBest, estimatedTotalHits = keyword.Best, keyword.EstimatedTotalHits
 			batch, batchHits = meilisearchHitIDs(keyword.Kept), len(keyword.Kept)
 		}
-		if batchHits == 0 {
-			exhausted = true
-			break
+		if !scanSplitWord {
+			if batchHits == 0 {
+				exhausted = true
+				break
+			}
+			scanned += batchHits
+			meiliOffset += batchHits
 		}
-		scanned += batchHits
-		meiliOffset += batchHits
 
 		ids := make([]string, 0, len(batch))
 		position := make(map[string]int, len(batch))
@@ -525,7 +538,7 @@ func (p *MeilisearchSearchProvider) searchMeilisearch(ctx context.Context, req C
 		// keyword batch is also short when keywordSearch cut it, which means
 		// the rest matches worse. A batch ranked from the first hit is short
 		// only when that ranking is, which means the kept hits ran out.
-		if batchHits < nextLimit {
+		if !scanSplitWord && batchHits < nextLimit {
 			exhausted = true
 		}
 	}
@@ -553,7 +566,7 @@ func (p *MeilisearchSearchProvider) rankFromFirstHit(ctx context.Context, indexU
 		merged, err := p.hybridSearch(ctx, indexUID, req, base, limit)
 		return merged.IDs, merged.SemanticRanked, err
 	}
-	ids, _, err = p.keywordRanking(ctx, indexUID, base, limit)
+	ids, _, _, err = p.keywordRanking(ctx, indexUID, base, limit, false)
 	return ids, 0, err
 }
 
@@ -719,7 +732,7 @@ func (p *MeilisearchSearchProvider) hybridSearch(
 	for _, search := range queries.Keyword {
 		group := responses[next : next+len(search)]
 		next += len(search)
-		combined := combineMeilisearchKeywordResponses(group, limit, req.Query)
+		combined := combineMeilisearchKeywordResponses(group, limit, "")
 		keywordFetched += len(group[0].Hits)
 		keywordKept += combined.OtherKept
 		if len(group) > 1 {
@@ -934,10 +947,7 @@ func meilisearchHitIDs(hits []meilisearchSearchHit) []string {
 // words, then typo, then proximity before any other rule (rankingRules in
 // catalogSearchMeilisearchIndexSettings): every hit after the first that
 // fails ranks no better on those rules, so it fails too.
-//
-// splitTypos is how many more typos than best a hit may have
-// (meilisearchSplitTypoAllowance).
-func meilisearchKeywordMatchCount(best meilisearchSearchHit, hits []meilisearchSearchHit, splitTypos int) int {
+func meilisearchKeywordMatchCount(best meilisearchSearchHit, hits []meilisearchSearchHit) int {
 	want := best.RankingScoreDetails
 	if want == nil {
 		return len(hits)
@@ -950,7 +960,7 @@ func meilisearchKeywordMatchCount(best meilisearchSearchHit, hits []meilisearchS
 		if want.Words != nil && got.Words != nil && got.Words.missed() > want.Words.missed() {
 			return i
 		}
-		if want.Typo != nil && got.Typo != nil && got.Typo.TypoCount > want.Typo.TypoCount+splitTypos {
+		if want.Typo != nil && got.Typo != nil && got.Typo.TypoCount > want.Typo.TypoCount {
 			return i
 		}
 		if want.Proximity != nil && got.Proximity != nil &&
@@ -961,17 +971,62 @@ func meilisearchKeywordMatchCount(best meilisearchSearchHit, hits []meilisearchS
 	return len(hits)
 }
 
-// meilisearchSplitTypoAllowance returns how many query words are long enough
-// for Meilisearch to have matched split in two, each split costing one typo
-// (see meilisearchSplitWordMinRunes).
-func meilisearchSplitTypoAllowance(query string) int {
-	n := 0
-	for _, term := range catalogSearchQueryTerms(query) {
-		if utf8.RuneCountInString(term) >= meilisearchSplitWordMinRunes {
-			n++
+// filterMeilisearchKeywordHits checks the one-typo bucket after the normal
+// cut. An ordinary typo in that bucket can precede a verified split, so
+// rejecting it does not end the scan.
+func filterMeilisearchKeywordHits(best meilisearchSearchHit, hits []meilisearchSearchHit, splitWord string) ([]meilisearchSearchHit, int) {
+	scanned := meilisearchKeywordMatchCount(best, hits)
+	kept := hits[:scanned:scanned]
+	want := best.RankingScoreDetails
+	if splitWord == "" || want == nil || want.Typo == nil || want.Typo.TypoCount != 0 {
+		return kept, scanned
+	}
+	for _, hit := range hits[scanned:] {
+		got := hit.RankingScoreDetails
+		if got == nil || got.Typo == nil || got.Typo.TypoCount != 1 {
+			break
+		}
+		if want.Words != nil && got.Words != nil && got.Words.missed() > want.Words.missed() {
+			break
+		}
+		if want.Proximity != nil && got.Proximity != nil &&
+			got.Proximity.Score < meilisearchKeywordProximityShare*want.Proximity.Score {
+			break
+		}
+		scanned++
+		if hit.matchesSplitTitleWord(splitWord) {
+			kept = append(kept, hit)
 		}
 	}
-	return n
+	return kept, scanned
+}
+
+func meilisearchSplitWordSeparator(r rune) bool {
+	return !unicode.IsLetter(r) && !unicode.IsDigit(r)
+}
+
+func meilisearchSplitWord(query string) string {
+	query = foldSearchDiacritics(strings.TrimSpace(query))
+	if utf8.RuneCountInString(query) < 8 || strings.ContainsFunc(query, meilisearchSplitWordSeparator) {
+		return ""
+	}
+	return strings.ToLower(query)
+}
+
+// Meilisearch v1.54 highlights a split as one byte span over both words.
+// Inspect that span in the display title to distinguish it from a typo.
+func (hit meilisearchSearchHit) matchesSplitTitleWord(word string) bool {
+	for _, match := range hit.MatchesPosition.Title {
+		if match.Start < 0 || match.Start > len(hit.Title) || match.Length <= 0 || match.Length > len(hit.Title)-match.Start {
+			continue
+		}
+		span := hit.Title[match.Start : match.Start+match.Length]
+		parts := strings.FieldsFunc(strings.ToLower(foldSearchDiacritics(span)), meilisearchSplitWordSeparator)
+		if len(parts) == 2 && parts[0]+parts[1] == word {
+			return true
+		}
+	}
+	return false
 }
 
 // meilisearchKeywordHitBetter reports whether hit a matches the search
@@ -1003,6 +1058,9 @@ type meilisearchKeywordHits struct {
 	// OtherKept and PeopleKept count each query's hits that survived the cut,
 	// before repeats and the limit are dropped.
 	OtherKept, PeopleKept int
+	// OtherScanned includes skipped typos before the cut. OtherRanked is
+	// the length of the keyword prefix after deduplication.
+	OtherScanned, OtherRanked int
 }
 
 // combineMeilisearchKeywordHits combines the hits of a keyword query (other,
@@ -1015,7 +1073,7 @@ type meilisearchKeywordHits struct {
 // Other's hits come first, as the index's attribute ranking orders titles
 // ahead of people when one query searches both. A hit in both lists
 // keeps its first place.
-func combineMeilisearchKeywordHits(other, people []meilisearchSearchHit, limit, splitTypos int) meilisearchKeywordHits {
+func combineMeilisearchKeywordHits(other, people []meilisearchSearchHit, limit int, splitWord string) meilisearchKeywordHits {
 	var best meilisearchSearchHit
 	switch {
 	case len(other) > 0 && len(people) > 0 && meilisearchKeywordHitBetter(people[0], other[0]):
@@ -1027,15 +1085,16 @@ func combineMeilisearchKeywordHits(other, people []meilisearchSearchHit, limit, 
 	default:
 		return meilisearchKeywordHits{}
 	}
-	other = other[:meilisearchKeywordMatchCount(best, other, splitTypos)]
-	people = meilisearchPeopleScoresOnKeywordScale(other, people[:meilisearchKeywordMatchCount(best, people, splitTypos)])
+	other, scanned := filterMeilisearchKeywordHits(best, other, splitWord)
+	people = meilisearchPeopleScoresOnKeywordScale(other, people[:meilisearchKeywordMatchCount(best, people)])
 	combined := meilisearchKeywordHits{
-		Hits:       make([]meilisearchSearchHit, 0, min(len(other)+len(people), max(limit, 0))),
-		OtherKept:  len(other),
-		PeopleKept: len(people),
+		Hits:         make([]meilisearchSearchHit, 0, min(len(other)+len(people), max(limit, 0))),
+		OtherKept:    len(other),
+		OtherScanned: scanned,
+		PeopleKept:   len(people),
 	}
 	seen := make(map[string]struct{}, len(other)+len(people))
-	for _, hit := range slices.Concat(other, people) {
+	for i, hit := range slices.Concat(other, people) {
 		if len(combined.Hits) >= limit {
 			break
 		}
@@ -1048,6 +1107,9 @@ func combineMeilisearchKeywordHits(other, people []meilisearchSearchHit, limit, 
 		}
 		seen[id] = struct{}{}
 		combined.Hits = append(combined.Hits, hit)
+		if i < len(other) {
+			combined.OtherRanked++
+		}
 	}
 	return combined
 }
@@ -1088,30 +1150,35 @@ func meilisearchKeywordQueries(indexUID string, keyword meilisearchSearchRequest
 }
 
 // combineMeilisearchKeywordResponses combines the responses to
-// meilisearchKeywordQueries, in query order, for a search for query.
-func combineMeilisearchKeywordResponses(responses []meilisearchSearchResponse, limit int, query string) meilisearchKeywordHits {
+// meilisearchKeywordQueries, in query order, with the optional split word.
+func combineMeilisearchKeywordResponses(responses []meilisearchSearchResponse, limit int, splitWord string) meilisearchKeywordHits {
 	var people []meilisearchSearchHit
 	if len(responses) > 1 {
 		people = responses[1].Hits
 	}
-	return combineMeilisearchKeywordHits(responses[0].Hits, people, limit, meilisearchSplitTypoAllowance(query))
+	return combineMeilisearchKeywordHits(responses[0].Hits, people, limit, splitWord)
 }
 
 // keywordRanking runs a keyword search and its people query in one
 // multi-search from the first hit and returns their combined ranking, at most
 // limit IDs, and the most hits either query returned. A caller paging through
-// it asks again with a larger limit, as the hybrid path does, because the
-// combined order puts every kept keyword hit ahead of every people hit.
-func (p *MeilisearchSearchProvider) keywordRanking(ctx context.Context, indexUID string, base meilisearchSearchRequest, limit int) ([]string, int, error) {
+// it asks again with a larger limit. When scanning is true, the returned IDs
+// are the stable prefix and more reports whether another batch may add IDs.
+func (p *MeilisearchSearchProvider) keywordRanking(ctx context.Context, indexUID string, base meilisearchSearchRequest, limit int, scanning bool) ([]string, int, bool, error) {
 	base.Offset, base.Limit = 0, limit
 	base.Vector, base.Hybrid = nil, nil
 	base.ShowRankingScoreDetails = true
 	queries := meilisearchKeywordQueries(indexUID, base)
+	splitWord := meilisearchSplitWord(base.Query)
+	if splitWord != "" {
+		queries[0].AttributesToRetrieve = []string{"content_id", "title"}
+		queries[0].ShowMatchesPosition = true
+	}
 	responses, err := p.client.MultiSearch(ctx, queries)
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, false, err
 	}
-	combined := combineMeilisearchKeywordResponses(responses, limit, base.Query)
+	combined := combineMeilisearchKeywordResponses(responses, limit, splitWord)
 	fetched := 0
 	for _, response := range responses {
 		fetched = max(fetched, len(response.Hits))
@@ -1128,7 +1195,13 @@ func (p *MeilisearchSearchProvider) keywordRanking(ctx context.Context, indexUID
 		"people_hits", peopleFetched,
 		"people_kept", combined.PeopleKept,
 	)
-	return meilisearchHitIDs(combined.Hits), fetched, nil
+	moreOther := combined.OtherScanned == limit
+	if scanning && moreOther {
+		// More title hits can still precede the people hits. Expose only
+		// the stable prefix until the title scan ends.
+		combined.Hits = combined.Hits[:combined.OtherRanked]
+	}
+	return meilisearchHitIDs(combined.Hits), fetched, moreOther || combined.PeopleKept == limit, nil
 }
 
 // meilisearchKeywordPage is one page of a keyword-only search, cut by
@@ -1161,7 +1234,7 @@ func (p *MeilisearchSearchProvider) keywordSearch(ctx context.Context, indexUID 
 		page.Best = &first
 	}
 	if page.Best != nil {
-		page.Kept = response.Hits[:meilisearchKeywordMatchCount(*page.Best, response.Hits, meilisearchSplitTypoAllowance(request.Query))]
+		page.Kept = response.Hits[:meilisearchKeywordMatchCount(*page.Best, response.Hits)]
 	}
 	if len(page.Kept) < page.Fetched {
 		page.EstimatedTotalHits = request.Offset + len(page.Kept)

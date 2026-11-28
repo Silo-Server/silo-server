@@ -940,7 +940,8 @@ var catalogSearchMeilisearchSettingsFingerprint = func() string {
 // schema version bump; the sync task applies it in place.
 func catalogSearchMeilisearchIndexSettings() map[string]any {
 	return map[string]any{
-		"displayedAttributes":  []string{"content_id", "type"},
+		// Split-word verification asks for the title and its match positions.
+		"displayedAttributes":  []string{"content_id", "type", "title"}, //nolint:goconst // These are Meilisearch document attributes.
 		"filterableAttributes": []string{"type", "library_ids"},
 		// The overview and tagline are not indexed. A word that appears
 		// once in a synopsis made unrelated titles outrank the one searched

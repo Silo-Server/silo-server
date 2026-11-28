@@ -369,7 +369,7 @@ func TestCombineMeilisearchKeywordHits(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got := combineMeilisearchKeywordHits(tc.other, tc.people, tc.limit, 0)
+			got := combineMeilisearchKeywordHits(tc.other, tc.people, tc.limit, "")
 			if !reflect.DeepEqual(ids(got.Hits), tc.want) || got.OtherKept != tc.otherKept || got.PeopleKept != tc.peopleKept {
 				t.Fatalf("combined = %v kept %d/%d, want %v kept %d/%d", ids(got.Hits), got.OtherKept, got.PeopleKept, tc.want, tc.otherKept, tc.peopleKept)
 			}
@@ -461,7 +461,7 @@ func TestMeilisearchKeywordMatchCount(t *testing.T) {
 			}
 			got := 0
 			if len(hits) > 0 {
-				got = meilisearchKeywordMatchCount(hits[0], hits, 0)
+				got = meilisearchKeywordMatchCount(hits[0], hits)
 			}
 			if got != tt.want {
 				t.Fatalf("kept %d hits, want %d", got, tt.want)
@@ -470,44 +470,41 @@ func TestMeilisearchKeywordMatchCount(t *testing.T) {
 	}
 }
 
-// Meilisearch matches a long word split in two ("bladerunner" as "blade
-// runner") and counts the split as a typo. The cut lets such a hit through
-// behind exact matches of the long word, but keeps cutting typos of a short
-// one.
 func TestMeilisearchKeywordCutKeepsSplitWordHits(t *testing.T) {
-	hit := func(id string, typos int) meilisearchSearchHit {
-		return meilisearchSearchHit{ContentID: id, RankingScoreDetails: &meilisearchRankingScoreDetails{
+	hit := func(title, span string, typos int) meilisearchSearchHit {
+		h := meilisearchSearchHit{ContentID: title, Title: title, RankingScoreDetails: &meilisearchRankingScoreDetails{
 			Words:     &meilisearchWordsDetail{MatchingWords: 1, MaxMatchingWords: 1},
 			Typo:      &meilisearchTypoDetail{TypoCount: typos},
 			Proximity: &meilisearchProximityDetail{Score: 1},
 		}}
+		if start := strings.Index(title, span); span != "" && start >= 0 {
+			h.MatchesPosition.Title = []meilisearchMatchPosition{{Start: start, Length: len(span)}}
+		}
+		return h
 	}
+	const ordinaryTypo = "Interstelar" //nolint:misspell // Intentional search typo.
+	exact := hit("Bladerunner", "Bladerunner", 0)
+	typo := hit("Bladeruner", "Bladeruner", 1)
+	split := hit("L’été Bláde Runner 2099", "Bláde Runner", 1)
 	for _, tc := range []struct {
-		query string
-		hits  []meilisearchSearchHit
-		want  []string
+		query   string
+		hits    []meilisearchSearchHit
+		want    []string
+		scanned int
 	}{
-		{
-			// Blade Runner and Blade Runner 2049 carry "Bladerunner" as an
-			// alternative title; Blade Runner 2099 matches only split.
-			query: "Bladerunner",
-			hits:  []meilisearchSearchHit{hit("blade-runner", 0), hit("blade-runner-2049", 0), hit("blade-runner-2099", 1), hit("two-typos", 2)},
-			want:  []string{"blade-runner", "blade-runner-2049", "blade-runner-2099"},
-		},
-		{
-			query: "scrubs",
-			hits:  []meilisearchSearchHit{hit("scrubs", 0), hit("scrubs-2026", 0), hit("typo", 1)},
-			want:  []string{"scrubs", "scrubs-2026"},
-		},
+		{"Bladerunner",
+			[]meilisearchSearchHit{exact, typo, hit("Blade Runner alias", "", 1), split, hit("Blade Runner", "Blade Runner", 2)},
+			[]string{exact.ContentID, split.ContentID}, 4},
+		{ordinaryTypo, []meilisearchSearchHit{hit(ordinaryTypo, ordinaryTypo, 0), hit("Interstellar", "Interstellar", 1)}, []string{ordinaryTypo}, 2},
+		{"scrubs -documentary", []meilisearchSearchHit{hit("Scrubs", "Scrubs", 0), hit("Scrubz", "Scrubz", 1)}, []string{"Scrubs"}, 1},
+		{`"interstellar" scrubs`, []meilisearchSearchHit{hit("Interstellar Scrubs", "Scrubs", 0), hit("Interstellar Scrubz", "Scrubz", 1)}, []string{"Interstellar Scrubs"}, 1},
+		{`"Bladerunner"`, []meilisearchSearchHit{exact, split}, []string{exact.ContentID}, 1},
+		{"Bladerunner 2099", []meilisearchSearchHit{exact, split}, []string{exact.ContentID}, 1},
 	} {
 		t.Run(tc.query, func(t *testing.T) {
-			got := combineMeilisearchKeywordResponses([]meilisearchSearchResponse{{Hits: tc.hits}}, 10, tc.query)
-			var ids []string
-			for _, h := range got.Hits {
-				ids = append(ids, h.ContentID)
-			}
-			if !reflect.DeepEqual(ids, tc.want) {
-				t.Fatalf("kept %v, want %v", ids, tc.want)
+			got := combineMeilisearchKeywordHits(tc.hits, nil, 10, meilisearchSplitWord(tc.query))
+			if ids := meilisearchHitIDs(got.Hits); !slices.Equal(ids, tc.want) || got.OtherScanned != tc.scanned {
+				t.Fatalf("kept %v, scanned %d, want %v and %d", ids, got.OtherScanned, tc.want, tc.scanned)
 			}
 		})
 	}

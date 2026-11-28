@@ -238,7 +238,7 @@ func (p *MeilisearchSearchProvider) keywordRankingWindow(ctx context.Context, in
 	var fetched int
 	var err error
 	if _, withPeople := peopleSearchRequest(request); withPeople {
-		ids, fetched, err = p.keywordRanking(ctx, indexUID, request, window)
+		ids, fetched, _, err = p.keywordRanking(ctx, indexUID, request, window, false)
 	} else {
 		var page meilisearchKeywordPage
 		page, err = p.keywordSearch(ctx, indexUID, request, nil)

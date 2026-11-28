@@ -77,12 +77,22 @@ least `meilisearchKeywordProximityShare` of the best hit's
 and people queries' first hits on those three rules, so an exact name match
 drops title matches with a typo and an exact title match drops scattered name
 matches. Words compare as missed words because a quoted phrase need not count
-as many words as the same words unquoted. Each list is cut at its first hit
-that fails, which is correct only because the index's `rankingRules` begin
-with `words`, `typo`, `proximity`; `TestMeilisearchRankingRulesLeadWithWordsTypoProximity`
-fails if they stop doing so. A paged keyword search without a people query
-compares later pages with the first page's first hit, and a cut page ends the
-ranking.
+as many words as the same words unquoted. The cut relies on the index's
+`rankingRules` beginning with `words`, `typo`, `proximity`.
+`TestMeilisearchRankingRulesLeadWithWordsTypoProximity` guards that order.
+
+With current index settings, a single unquoted term of at least eight letters
+or digits can also keep a one-typo hit behind a zero-typo hit. Meilisearch counts
+a split such as `bladerunner` matching `Blade Runner` as one typo. Silo checks
+that a span reported by `showMatchesPosition` covers two adjacent display-title
+tokens that concatenate to the query after case and accent folding. Index
+settings expose the title for this lookup and sync in place. The search skips
+ordinary typos within that bucket and continues looking for splits. An offset
+search increases the raw candidate limit even if a batch contains only skipped
+typos, and waits for the keyword prefix to end before using people hits.
+
+A paged keyword search without a people query compares later pages with the
+first page's first hit, and a cut page ends the ranking.
 
 ## Episodes rank after movies and series
 
