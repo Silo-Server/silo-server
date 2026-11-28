@@ -1750,10 +1750,13 @@ func (h *AdminHandler) ApplyAdminSettingsInTx(ctx context.Context, tx pgx.Tx, va
 	if tx == nil {
 		return AdminSettingsUpdateResult{}, nil, errors.New("a transaction is required")
 	}
-	// A write that could turn the app key switch off sweeps key sessions,
-	// which needs every plugin installation row: take them now, before the
-	// settings lock, as every path does (a plugin write takes its
-	// installation row and then the settings lock).
+	// A write that could turn the app key switch off takes every plugin
+	// installation row now, before the settings lock, as the other
+	// switch-off paths do (a plugin write takes its installation row and
+	// then the settings lock). The sweep takes no installation row and does
+	// not depend on these; they keep one order on every path, so a later
+	// change that locks an installation row under the settings lock can't
+	// bring back a cycle with a plugin write.
 	if touchesAppKeySwitch(slices.Collect(maps.Keys(values))...) {
 		if err := auth.LockPluginInstallationsShared(ctx, tx); err != nil {
 			return AdminSettingsUpdateResult{}, nil, err

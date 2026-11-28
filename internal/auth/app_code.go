@@ -476,7 +476,8 @@ func (a *AppKeySignIn) redeemJoin(ctx context.Context, req KeyRedeemRequest, pay
 
 // redeemSession enrolls the keys of a session code on its account, bound
 // as the session that issued it was. Lock order: the account, the code,
-// then the provider locks, the keys and the issuing session's row.
+// then the provider locks, the settings lock (shared), the keys and the
+// issuing session's row.
 func (a *AppKeySignIn) redeemSession(ctx context.Context, req KeyRedeemRequest, payload *appkeys.Payload, hash []byte, code appCodeRow, out *KeySignInResult) (*auditmutation.Entry, error) {
 	binding := KeyBinding{IdentityID: code.identityID, ProviderBound: code.providerBound}
 	expiry, err := a.service.keyProviderExpiry(ctx, *code.userID, binding)

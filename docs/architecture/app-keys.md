@@ -139,7 +139,13 @@ each other in a cycle:
 The sweep (`endKeySessionsTx`) takes no installation row of its own: a row
 installed after its caller took them is uninstalled only under the settings
 lock the caller holds, and taking it under that lock would wait on a plugin
-write that holds the row and waits for the settings lock. A whole restore
+write that holds the row and waits for the settings lock. So the sweep no
+longer depends on the rows its callers take before the settings lock (the
+switch-off write, the selective restore, the renewal that ends a missed key
+session): an uninstall takes the settings lock before it touches an identity
+or a session. Those locks are kept anyway, so every path takes installation
+rows before the settings lock and a later change that locks an installation
+row under the settings lock can't bring the cycle back. A whole restore
 writes installation rows only in the restored database, before any server
 uses it. `TestEverySignInRowWriterKeepsTheLockOrder` lists every function
 that locks or writes installation rows with the rule it follows, and fails
@@ -148,7 +154,8 @@ on one that is not listed. A staged test
 turns app keys off against a plugin binding write, with the installation
 there before the restore and installed after the restore took its rows;
 both waited on each other in a cycle before the restore and the sweep took
-this order.
+this order. The sweep taking no row of its own is now enough for both cases,
+so the test guards that change.
 
 A sign-in reads the key's
 binding without a lock, locks the installation and identity, then locks the
@@ -1134,9 +1141,11 @@ problem and remedy, while an account would lose the only provider it can
 sign in with and has no password that signs in (`auth.CheckPublicURLChange`),
 and the switch checks judge the address the same write leaves. The rule
 counts a binding whose capability row is missing, while sign-in's registry
-keeps its last good provider set. Provider and binding writes do not take the
-settings lock, so a provider disabled between the check and the sweep is not
-seen. An address
+keeps its last good provider set. A plugin binding write, enabling or
+disabling an installation, and an uninstall take their installation row and
+then the settings lock (`plugins.signInGuard`), so each runs wholly before or
+after the check. Deployment provisioning takes no settings lock, so a provider
+it disables between the check and the write's commit is not seen. An address
 the environment supplies refuses admin writes, and a change to that value at
 a restart is not checked. A full
 restore lists the accounts it brings back with no way in with the same SQL
@@ -2309,8 +2318,11 @@ signature alone, which lasts 15 minutes from the redirect.
 
 Every key path that opens a session, enrolls a key or verifies a signed
 profile set reads the switch again inside its transaction, under the settings
-lock (`lockChain`, which calls `lockAppKeySwitch` right after the account row
-lock), and refuses with `capability_disabled` when it is off. So a key
+lock (`lockAppKeySwitch`, which `lockChain` calls after the account row lock
+and, for a provider-bound key or session, after that key's installation row
+and identity; a path may lock its own rows in between, such as the acting
+profile when enrolling or the code when redeeming one), and refuses with
+`capability_disabled` when it is off. So a key
 sign-in and a switch-off serialize: either the switch-off commits first and
 the sign-in is refused without a session, or the sign-in commits first and
 the switch-off, waiting on the lock, ends its session. The key paths take the
@@ -2322,9 +2334,10 @@ shared therefore don't wait for each other on it (a join holding it exclusive
 is waited for, as any writer is), and none can hold it shared while waiting to
 take it exclusive, the pattern that would deadlock two of them.
 
-The sweep ends key sessions in one order (`endKeySessionsTx`): every plugin
-installation row (share), which its caller takes before the settings lock,
-then the sessions in id order. Ending a session
+The sweep ends key sessions in one order (`endKeySessionsTx`): after every
+plugin installation row (share), which its caller takes before the settings
+lock for the one order, it locks the sessions in id order and takes no
+installation row itself. Ending a session
 writes only its row: a device sign-in the session approved in advance stops
 being honored because collection reads the session's state, not because a
 trigger rewrites the request (a migration dropped the trigger that did; no

@@ -15,10 +15,14 @@ import (
 )
 
 // A selective restore that turns app keys off writes through
-// ApplyAdminSettingsInTx in its own transaction, whose sweep needs every
-// plugin installation row. It takes them before the settings lock, as every
-// other path does, so it forms no cycle with a plugin write that guards
-// sign-in (installation row, then the settings lock). Staged: a holder keeps
+// ApplyAdminSettingsInTx in its own transaction and sweeps key sessions. It
+// must form no cycle with a plugin write that guards sign-in (installation
+// row, then the settings lock). Both cases below deadlocked before their
+// fixes. The sweep taking no installation row of its own
+// (endKeySessionsTx) is enough for both, so this test guards that: the
+// second case fails if the sweep takes rows again. The restore still takes
+// every installation row before the settings lock, kept for the one order
+// every path shares, not because the sweep needs them. Staged: a holder keeps
 // the settings lock; the restore asks for it first, the plugin write takes
 // its installation row and asks second; then the holder lets go.
 //

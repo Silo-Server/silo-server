@@ -520,7 +520,7 @@ func (a *AppKeySignIn) SetPasswordWithSignInLink(ctx context.Context, token, new
 // the device enrolled under it takes that binding, as a device it introduces
 // does. An administrator's account is refused, and so is the code while app
 // key sign-in is off, read under the settings lock (lockChain). Lock order:
-// the account, the code, the settings lock (shared), the provider locks, the
+// the account, the code, the provider locks, the settings lock (shared), the
 // person key, the device keys and sessions.
 func (a *AppKeySignIn) redeemSignInLinkCode(ctx context.Context, req KeyRedeemRequest, payload *appkeys.Payload, hash []byte, code appCodeRow, out *KeySignInResult) (*auditmutation.Entry, error) {
 	binding, err := ownPersonKeyBinding(ctx, a.pool, *code.userID, req.PersonKey)

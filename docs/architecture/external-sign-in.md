@@ -250,8 +250,9 @@ ordered against each other.
   provider; the stop runs after the locks are released, and reconciliation
   on every node stops a process whose row no longer runs it if that stop
   fails. Plugin writes take the server-settings lock after their own bindings
-  and installation locks, and the settings save takes only the settings lock,
-  so the two directions serialize without deadlock.
+  and installation locks. The settings save never takes the bindings lock, and
+  a save that could turn app keys off takes every installation row (share)
+  before the settings lock, so the two directions serialize without deadlock.
   Deployment provisioning applies the operator's declared configuration and is
   never refused for this: it runs the same check, and a declaration that
   leaves no provider is applied with a warning in the log

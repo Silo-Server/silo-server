@@ -58,7 +58,9 @@ func lockSettingsShared(ctx context.Context, tx pgx.Tx) error {
 // lockAppKeySwitch takes the settings lock (shared) and refuses with
 // ErrAppKeySignInDisabled while the switch is off. Every key path that opens
 // a session, enrolls a key or verifies a signed profile set calls it through
-// lockChain, after the account row lock. A switch-off commits either before
+// lockChain: after the account row lock and any row the path locks next (the
+// acting profile, a code), and for a provider-bound key or session after that
+// key's installation row and identity. A switch-off commits either before
 // (the path reads off and is refused) or after (it waits for the path to
 // commit, and then ends the session the path opened: EndAppKeySessionsTx).
 func lockAppKeySwitch(ctx context.Context, tx pgx.Tx) error {
@@ -96,15 +98,16 @@ func EndAppKeySessionsTx(ctx context.Context, tx pgx.Tx) (int64, error) {
 // other writers of sessions do. Its order:
 //
 //   - every plugin installation row (share, in id order), which the caller
-//     takes before the settings lock (lockInstallationsShared). A plugin
-//     uninstall locks its installation row before it deletes the
-//     identities whose sessions it clears, so either the uninstall waits
-//     there for this to commit, or this waits there, holding no session
-//     row. An installation added after the caller took them is not this
-//     function's to lock: its uninstall needs the settings lock the caller
-//     holds before it deletes anything, and taking that row here, under
-//     the settings lock, would wait on a plugin write that holds the row
-//     and waits for the settings lock.
+//     takes before the settings lock (lockInstallationsShared). This
+//     function does not depend on them: a plugin uninstall takes the
+//     settings lock before it deletes the identities whose sessions it
+//     clears, so it runs wholly before or after the caller. They are kept
+//     so every path takes installation rows before the settings lock, and
+//     a later change that locks an installation row under the settings
+//     lock can't bring back a cycle with a plugin write. For the same
+//     reason this function takes none of its own: a row installed after
+//     the caller took them would be taken under the settings lock, and a
+//     plugin write that holds that row waits for the settings lock.
 //   - the settings lock, which the caller holds.
 //   - the sessions, in id order (lockSessionsInOrder), as every path that
 //     ends several sessions takes them. Ending a session writes only its
@@ -148,7 +151,9 @@ func LockPluginInstallationsShared(ctx context.Context, tx pgx.Tx) error {
 // LockSwitchWrite takes, at the start of a settings write that could turn the
 // app key switch off, the locks that must come before the settings lock: the
 // ownership lock (shared; see lockOwnership) and every plugin installation
-// row (share; see lockInstallationsShared), which the sweep needs.
+// row (share; see lockInstallationsShared). The sweep does not depend on the
+// installation rows (endKeySessionsTx); they are taken here so every path
+// takes installation rows before the settings lock.
 func LockSwitchWrite(ctx context.Context, tx pgx.Tx) error {
 	if err := LockOwnershipShared(ctx, tx); err != nil {
 		return err
