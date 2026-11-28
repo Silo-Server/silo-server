@@ -108,8 +108,14 @@ export function LocalPasswordOffDialog({
   );
   const matched = groupState(matchedQuery);
   const unmatched = groupState(unmatchedQuery);
-  // The blocking count from the newest of the other two responses.
-  const announcedBlocking = (unmatched.totals ?? matched.totals)?.blocking ?? 0;
+  // The two groups answer at different moments, so their blocking counts can
+  // differ. Take the larger: any blocking account fetches the blocking list,
+  // whose own count then decides, so a newer 0 still clears it there, while a
+  // stale 0 can never hide an account that blocks.
+  const announcedBlocking = Math.max(
+    matched.totals?.blocking ?? 0,
+    unmatched.totals?.blocking ?? 0,
+  );
   const blockingQuery = useLocalPasswordOffAccounts(
     "blocking",
     emailMatch,

@@ -192,7 +192,7 @@ type LocalOffQuery = { group: string; email_auto_match: string; limit: number; c
 
 // Totals a group's response reports instead of the current ones, to stand
 // for a response answered at another moment than the other group's.
-let staleTotals: Record<string, { email_match: number; admin_link: number }>;
+let staleTotals: Record<string, { email_match: number; admin_link: number; blocking?: number }>;
 
 /** One page of the fake read: the cursor is the index of the next row. */
 function localOffPage(query: LocalOffQuery) {
@@ -1245,6 +1245,26 @@ describe("SignInSettings password sign-in", () => {
       }),
     ).toHaveTextContent("person60");
     expect(within(dialog).queryByText("Every account can still sign in after this.")).toBeNull();
+  });
+
+  it("reads the blocking list when only one group's response counts a blocking account", async () => {
+    const user = userEvent.setup();
+    // The admin-link response saw no blocking account; the email-match one,
+    // answered at another moment, sees one.
+    localOff.blocking = { items: [account(7, "keys_only")], total: 1 };
+    staleTotals = { admin_link: { email_match: 0, admin_link: 0, blocking: 0 } };
+    mount();
+    await user.click(passwordSwitch());
+    const dialog = await screen.findByRole("alertdialog");
+    expect(await within(dialog).findByText("Only app keys would sign it in")).toBeInTheDocument();
+    expect(
+      opCalls("GET /api/v2/admin/sign-in/local-password-off/accounts").map(
+        (call) => (call.options as { query: LocalOffQuery }).query.group,
+      ),
+    ).toContain("blocking");
+    expect(
+      within(dialog).getByRole("button", { name: "Turn off password sign-in" }),
+    ).toBeDisabled();
   });
 
   it("does not confirm against the previous answer when reopened", async () => {
