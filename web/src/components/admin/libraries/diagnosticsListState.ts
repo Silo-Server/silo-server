@@ -26,16 +26,17 @@ function useTextScaledMinWidth(rem: number): string {
 
 /**
  * Whether the admin libraries page shows its tables, for the library list and
- * the diagnostics sections whose tables fit from `lg` up. Tests have no
- * matchMedia and get the tables.
+ * the diagnostics sections whose tables fit from `lg` up (later at a larger
+ * text size). Tests have no matchMedia and get the tables.
  */
 export function useLibrariesTableLayout(): boolean {
   return useMediaQuery(useTextScaledMinWidth(DESKTOP_REM), true);
 }
 
 /**
- * Whether an admin page with a wide table shows it, from `xl` up, or shows
- * cards. Tests have no matchMedia and get the tables.
+ * Whether an admin page with a wide table shows it, from `xl` up (later at a
+ * larger text size), or shows cards. Tests have no matchMedia and get the
+ * tables.
  */
 export function useWideTableLayout(): boolean {
   return useMediaQuery(useTextScaledMinWidth(WIDE_TABLE_REM), true);
