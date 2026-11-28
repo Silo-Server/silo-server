@@ -2535,6 +2535,30 @@
       "value": "Automatikus"
     }
   ],
+  "settingsManifest.playback.connection_path.description": [
+    {
+      "type": 0,
+      "value": "A „Csak közvetlen” lehetőség is a helyi hálózati kapcsolatot használja, ha van ilyen."
+    }
+  ],
+  "settingsManifest.playback.connection_path.label": [
+    {
+      "type": 0,
+      "value": "Kapcsolódási útvonal"
+    }
+  ],
+  "settingsManifest.playback.connection_path.option.automatic": [
+    {
+      "type": 0,
+      "value": "Automatikus"
+    }
+  ],
+  "settingsManifest.playback.connection_path.option.direct_only": [
+    {
+      "type": 0,
+      "value": "Csak közvetlen"
+    }
+  ],
   "settingsManifest.playback.intro_skip_mode.description": [
     {
       "type": 0,
@@ -26006,6 +26030,18 @@
       "value": "Elkészíti a lejátszók által tekeréskor megjelenített bélyegképeket a beállított nyilvános erőforrástárolóban. A fájlok feldolgozása a háttérben, alacsony prioritással történik. A kikapcsolás törli a könyvtár előnézeteit."
     }
   ],
+  "web.admin.common.libraryEditor.advanced.trickplayGenerate": [
+    {
+      "type": 0,
+      "value": "Hiányzó előnézetek létrehozása FFmpeg-gel"
+    }
+  ],
+  "web.admin.common.libraryEditor.advanced.trickplayGenerateDescription": [
+    {
+      "type": 0,
+      "value": "A rendszer elsőként a médiafájlok mellett lévő .trickplay és .bif kísérőfájlokat használja. Kapcsolja ki, ha csak kísérőfájlokat szeretne importálni, FFmpeg-gel történő létrehozás nélkül."
+    }
+  ],
   "web.admin.common.libraryEditor.advanced.trickplayUnavailable": [
     {
       "type": 0,
@@ -30044,6 +30080,40 @@
       "value": "Adminisztráció: Felhasználók"
     }
   ],
+  "web.admin.common.trickplay.badge.awaitingSidecarCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " fájl kísérőfájlra vár"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " fájl kísérőfájlra vár"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.common.trickplay.badge.detail": [
     {
       "type": 0,
@@ -30174,6 +30244,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.common.trickplay.badge.sidecarsOnly": [
+    {
+      "type": 0,
+      "value": "csak kísérőfájlok"
     }
   ],
   "web.admin.common.trickplay.badge.srDetail": [
@@ -30338,6 +30414,42 @@
     {
       "type": 0,
       "value": "A lejátszók az új előnézetek elkészültéig a jelenlegieket használják."
+    }
+  ],
+  "web.admin.common.trickplay.sidecarStatus.awaiting_sidecar": [
+    {
+      "type": 0,
+      "value": "Kísérőfájlra vár"
+    }
+  ],
+  "web.admin.common.trickplay.sidecarStatus.sidecar_invalid": [
+    {
+      "type": 0,
+      "value": "Érvénytelen kísérőfájl"
+    }
+  ],
+  "web.admin.common.trickplay.sidecarStatus.sidecar_stale": [
+    {
+      "type": 0,
+      "value": "Elavult kísérőfájl"
+    }
+  ],
+  "web.admin.common.trickplay.source.generated": [
+    {
+      "type": 0,
+      "value": "Létrehozva"
+    }
+  ],
+  "web.admin.common.trickplay.source.sidecar_bif": [
+    {
+      "type": 0,
+      "value": "Kísérőfájl (.bif)"
+    }
+  ],
+  "web.admin.common.trickplay.source.sidecar_trickplay": [
+    {
+      "type": 0,
+      "value": "Kísérőfájl (.trickplay)"
     }
   ],
   "web.admin.common.trickplay.state.off": [

@@ -2568,6 +2568,30 @@
       "value": "Automático"
     }
   ],
+  "settingsManifest.playback.connection_path.description": [
+    {
+      "type": 0,
+      "value": "A opção Apenas direto continua a usar a ligação à rede local quando existe uma disponível."
+    }
+  ],
+  "settingsManifest.playback.connection_path.label": [
+    {
+      "type": 0,
+      "value": "Caminho da ligação"
+    }
+  ],
+  "settingsManifest.playback.connection_path.option.automatic": [
+    {
+      "type": 0,
+      "value": "Automático"
+    }
+  ],
+  "settingsManifest.playback.connection_path.option.direct_only": [
+    {
+      "type": 0,
+      "value": "Apenas direto"
+    }
+  ],
   "settingsManifest.playback.intro_skip_mode.description": [
     {
       "type": 0,
@@ -28753,6 +28777,18 @@
       "value": "Cria as miniaturas que os leitores mostram ao avançar ou recuar, no armazenamento público de recursos configurado. Os ficheiros são processados em segundo plano com baixa prioridade. Desativar esta opção elimina as pré-visualizações da biblioteca."
     }
   ],
+  "web.admin.common.libraryEditor.advanced.trickplayGenerate": [
+    {
+      "type": 0,
+      "value": "Gerar as pré-visualizações em falta com o FFmpeg"
+    }
+  ],
+  "web.admin.common.libraryEditor.advanced.trickplayGenerateDescription": [
+    {
+      "type": 0,
+      "value": "Os ficheiros auxiliares .trickplay e .bif existentes junto dos ficheiros multimédia são usados primeiro. Desative esta opção para importar apenas ficheiros auxiliares e não gerar pré-visualizações com o FFmpeg."
+    }
+  ],
   "web.admin.common.libraryEditor.advanced.trickplayUnavailable": [
     {
       "type": 0,
@@ -33289,6 +33325,52 @@
       "value": "Administração: Utilizadores"
     }
   ],
+  "web.admin.common.trickplay.badge.awaitingSidecarCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " a aguardar ficheiro auxiliar"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " a aguardar ficheiro auxiliar"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " a aguardar ficheiro auxiliar"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.common.trickplay.badge.detail": [
     {
       "type": 0,
@@ -33455,6 +33537,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.common.trickplay.badge.sidecarsOnly": [
+    {
+      "type": 0,
+      "value": "só ficheiros auxiliares"
     }
   ],
   "web.admin.common.trickplay.badge.srDetail": [
@@ -33643,6 +33731,42 @@
     {
       "type": 0,
       "value": "Os leitores mantêm as pré-visualizações atuais até as novas estarem prontas."
+    }
+  ],
+  "web.admin.common.trickplay.sidecarStatus.awaiting_sidecar": [
+    {
+      "type": 0,
+      "value": "A aguardar ficheiro auxiliar"
+    }
+  ],
+  "web.admin.common.trickplay.sidecarStatus.sidecar_invalid": [
+    {
+      "type": 0,
+      "value": "Ficheiro auxiliar inválido"
+    }
+  ],
+  "web.admin.common.trickplay.sidecarStatus.sidecar_stale": [
+    {
+      "type": 0,
+      "value": "Ficheiro auxiliar desatualizado"
+    }
+  ],
+  "web.admin.common.trickplay.source.generated": [
+    {
+      "type": 0,
+      "value": "Gerado"
+    }
+  ],
+  "web.admin.common.trickplay.source.sidecar_bif": [
+    {
+      "type": 0,
+      "value": "Ficheiro auxiliar (.bif)"
+    }
+  ],
+  "web.admin.common.trickplay.source.sidecar_trickplay": [
+    {
+      "type": 0,
+      "value": "Pasta auxiliar (.trickplay)"
     }
   ],
   "web.admin.common.trickplay.state.off": [

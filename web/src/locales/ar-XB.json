@@ -2559,6 +2559,30 @@
       "value": "\u200F\u202EAuto\u202C"
     }
   ],
+  "settingsManifest.playback.connection_path.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDirect only still uses the local network connection when one is available.\u202C"
+    }
+  ],
+  "settingsManifest.playback.connection_path.label": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EConnection path\u202C"
+    }
+  ],
+  "settingsManifest.playback.connection_path.option.automatic": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAutomatic\u202C"
+    }
+  ],
+  "settingsManifest.playback.connection_path.option.direct_only": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDirect only\u202C"
+    }
+  ],
   "settingsManifest.playback.intro_skip_mode.description": [
     {
       "type": 0,
@@ -27522,6 +27546,18 @@
       "value": "\u200F\u202EMakes the thumbnails players show while seeking, in the configured public asset storage. Files are processed in the background at low priority. Turning this off deletes the library's previews.\u202C"
     }
   ],
+  "web.admin.common.libraryEditor.advanced.trickplayGenerate": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EGenerate missing previews with FFmpeg\u202C"
+    }
+  ],
+  "web.admin.common.libraryEditor.advanced.trickplayGenerateDescription": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EExisting .trickplay and .bif sidecars next to media files are used first. Turn this off to ingest sidecars only and skip FFmpeg generation.\u202C"
+    }
+  ],
   "web.admin.common.libraryEditor.advanced.trickplayUnavailable": [
     {
       "type": 0,
@@ -31748,6 +31784,48 @@
       "value": "\u200F\u202EAdmin Users\u202C"
     }
   ],
+  "web.admin.common.trickplay.badge.awaitingSidecarCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "\u202E awaiting sidecar\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "\u202E awaiting sidecar\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.common.trickplay.badge.detail": [
     {
       "type": 0,
@@ -31902,6 +31980,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.common.trickplay.badge.sidecarsOnly": [
+    {
+      "type": 0,
+      "value": "\u200F\u202Esidecars only\u202C"
     }
   ],
   "web.admin.common.trickplay.badge.srDetail": [
@@ -32086,6 +32170,42 @@
     {
       "type": 0,
       "value": "\u200F\u202EPlayers keep the current previews until the new ones are ready.\u202C"
+    }
+  ],
+  "web.admin.common.trickplay.sidecarStatus.awaiting_sidecar": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAwaiting sidecar\u202C"
+    }
+  ],
+  "web.admin.common.trickplay.sidecarStatus.sidecar_invalid": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EInvalid sidecar\u202C"
+    }
+  ],
+  "web.admin.common.trickplay.sidecarStatus.sidecar_stale": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESidecar stale\u202C"
+    }
+  ],
+  "web.admin.common.trickplay.source.generated": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EGenerated\u202C"
+    }
+  ],
+  "web.admin.common.trickplay.source.sidecar_bif": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESidecar (.bif)\u202C"
+    }
+  ],
+  "web.admin.common.trickplay.source.sidecar_trickplay": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESidecar (.trickplay)\u202C"
     }
   ],
   "web.admin.common.trickplay.state.off": [
@@ -71810,6 +71930,12 @@
       "value": "\u200F\u202ENo device is connected directly.\u202C"
     }
   ],
+  "web.admin.settings.network.direct.connected.emptyOnThisServer": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENo device is connected directly to this server.\u202C"
+    }
+  ],
   "web.admin.settings.network.direct.connected.peerEndpoint": [
     {
       "type": 0,
@@ -71980,6 +72106,12 @@
     {
       "type": 0,
       "value": "\u200F\u202EListeners\u202C"
+    }
+  ],
+  "web.admin.settings.network.direct.loadError": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECould not load the direct connection settings. Retry before editing.\u202C"
     }
   ],
   "web.admin.settings.network.direct.observedAddress": [
@@ -83976,6 +84108,20 @@
     {
       "type": 0,
       "value": "\u202E.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.keysOnlyExplain": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EApart from break-glass admins, an account that only app keys would sign in could no longer be given a password once password sign-in is off, so its keys would be its only way in. Link it to a \u202C"
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": "\u202E account to unblock it. Revoking its keys doesn't help: that leaves it with no way in at all.\u202C"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.linkAutoCreate": [
