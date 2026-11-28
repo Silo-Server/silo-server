@@ -110,19 +110,45 @@ func scanSessions(rows pgx.Rows) ([]*models.AuthSession, error) {
 	return sessions, nil
 }
 
-// Create inserts a new auth session. If the session's ID is empty, a new UUID
-// is generated via crypto/rand (through github.com/google/uuid). The device a
-// sign-in transport attached to ctx (WithClientDevice) is recorded on it.
+// errSessionOriginMissing refuses a new login session that records no way it
+// was opened. A session with none is treated as one older than the record,
+// which keeps what such sessions kept (SessionOrigin.Allows), so a new
+// sign-in path that forgot its OpenedVia would hand out more than its kind
+// may have.
+var errSessionOriginMissing = errors.New("a new login session must record how it was opened")
+
+// Create inserts a new auth session as given; see insertSession. Tests and
+// fixtures call it, and only they: it also writes a session with no
+// OpenedVia, standing for one older than the record of how sessions are
+// opened. Every sign-in path opens its session with createWithQuerier, which
+// refuses that.
 func (r *SessionRepository) Create(ctx context.Context, session models.AuthSession) error {
-	return r.createWithQuerier(ctx, r.pool, session)
+	return r.insertSession(ctx, r.pool, session)
 }
 
-// createWithQuerier inserts a new auth session using the provided exec-capable
-// database handle so callers can participate in an existing transaction.
-// A session opened by an app device key carries DeviceKeyID; the caller
-// holds the account and key row locks (lockDeviceKey) in the same
-// transaction, so a concurrent revocation of the key also ends this session.
+// createWithQuerier inserts the new login session a sign-in opens, using the
+// provided exec-capable database handle so callers can participate in an
+// existing transaction (insertSession). The session must record how it was
+// opened (OpenedVia); one that does not is errSessionOriginMissing and is not
+// written.
 func (r *SessionRepository) createWithQuerier(
+	ctx context.Context,
+	db sessionExecQuerier,
+	session models.AuthSession,
+) error {
+	if session.OpenedVia == "" {
+		return errSessionOriginMissing
+	}
+	return r.insertSession(ctx, db, session)
+}
+
+// insertSession inserts a new auth session. If the session's ID is empty, a
+// new UUID is generated via crypto/rand (through github.com/google/uuid). The
+// device a sign-in transport attached to ctx (WithClientDevice) is recorded
+// on it. A session opened by an app device key carries DeviceKeyID; the
+// caller holds the account and key row locks (lockDeviceKey) in the same
+// transaction, so a concurrent revocation of the key also ends this session.
+func (r *SessionRepository) insertSession(
 	ctx context.Context,
 	db sessionExecQuerier,
 	session models.AuthSession,

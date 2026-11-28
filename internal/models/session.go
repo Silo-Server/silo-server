@@ -20,6 +20,11 @@ const (
 	SessionOpenedDeviceLogin   = "device_login"
 	SessionOpenedAppKey        = "app_key"
 	SessionOpenedImpersonation = "impersonation"
+	// SessionOpenedDemo is a session demo sign-in opened, which presented
+	// no credential, or one a device collected after such a session
+	// approved it. It may never create lasting access to the account
+	// (auth.SessionOrigin.Allows), with demo mode on or off.
+	SessionOpenedDemo = "demo"
 )
 
 // AuthSession represents a row in the auth_sessions table.

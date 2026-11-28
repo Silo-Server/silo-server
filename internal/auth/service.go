@@ -220,12 +220,14 @@ func (s *Service) Login(ctx context.Context, username, password, deviceName, ip 
 }
 
 // DemoLogin signs a visitor in to the public demo account: the account
-// demo.username names while demo.enabled is on. The session is an ordinary
-// login session, the one a visitor who typed the account's password gets, so
-// demo mode restricts it as it restricts them. It returns ErrDemoLoginDisabled
-// while demo mode is off, and ErrDemoLoginNotConfigured when demo.username is
-// empty or names an account that is missing, disabled, an administrator, or
-// holding a temporary password.
+// demo.username names while demo.enabled is on. The session records that
+// demo sign-in opened it (models.SessionOpenedDemo): demo mode restricts it
+// as it restricts a visitor who typed the account's password, and, since the
+// visitor presented no credential, it can never create lasting access to the
+// account, during the demo or after it (SessionOrigin.Allows). It returns
+// ErrDemoLoginDisabled while demo mode is off, and ErrDemoLoginNotConfigured
+// when demo.username is empty or names an account that is missing, disabled,
+// an administrator, or holding a temporary password.
 func (s *Service) DemoLogin(ctx context.Context, deviceName, ip string) (*TokenPair, *models.User, error) {
 	if s.settings == nil || s.users == nil || s.sessions == nil {
 		return nil, nil, ErrDemoLoginDisabled
@@ -270,6 +272,7 @@ func (s *Service) DemoLogin(ctx context.Context, deviceName, ip string) (*TokenP
 			DeviceName: deviceName,
 			IPAddress:  ip,
 			ExpiresAt:  time.Now().Add(s.jwt.RefreshExpiry()),
+			OpenedVia:  models.SessionOpenedDemo,
 		})
 	})
 	if errors.Is(err, ErrDemoLoginNotConfigured) {

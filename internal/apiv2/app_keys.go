@@ -45,28 +45,46 @@ type AppKeyService interface {
 	// keys or read or send the profile set (auth.ErrSessionNotAllowed).
 	SessionMayManageKeys(context.Context, *auth.Claims) error
 	// SessionMayIssueCredential answers auth.ErrSessionNotAllowed for a
-	// session another app opened with a grant, which must not be handed a
-	// personal API key or a linked sign-in.
+	// session another app opened with a grant or demo sign-in opened, which
+	// must not be handed a personal API key, a linked sign-in or a new
+	// password.
 	SessionMayIssueCredential(context.Context, *auth.Claims) error
 }
 
 // credentialSessionProblem refuses handing the account a credential that
 // outlives the asking session (a personal API key, a linked sign-in
-// provider account) when another app opened that session with a grant: the
-// app's access must end when its key is revoked. Without app keys wired no
-// such session exists.
+// provider account, a new password) when another app opened that session
+// with a grant, whose access must end when its key is revoked, or demo
+// sign-in opened it, whose visitor presented no credential. The refusal
+// reads only how the session was opened, never the demo setting. Without app
+// keys wired the check cannot run; the server always wires them when it has
+// a database.
 func (reg *Registry) credentialSessionProblem(ctx context.Context, claims *auth.Claims) *Problem {
+	ok, p := reg.sessionMayIssueCredential(ctx, claims)
+	if p != nil {
+		return p
+	}
+	if !ok {
+		return NewProblem(TypePermissionDenied, handlers.SessionNotAllowedDetail)
+	}
+	return nil
+}
+
+// sessionMayIssueCredential is credentialSessionProblem for a capability
+// answer: false with no problem where the operation would be refused, and a
+// problem only when how the session was opened cannot be read.
+func (reg *Registry) sessionMayIssueCredential(ctx context.Context, claims *auth.Claims) (bool, *Problem) {
 	if reg.deps.AppKeys == nil {
-		return nil
+		return true, nil
 	}
 	err := reg.deps.AppKeys.SessionMayIssueCredential(ctx, claims)
 	switch {
 	case err == nil:
-		return nil
+		return true, nil
 	case errors.Is(err, auth.ErrSessionNotAllowed):
-		return NewProblem(TypePermissionDenied, handlers.SessionNotAllowedDetail)
+		return false, nil
 	}
-	return serviceProblem(err)
+	return false, serviceProblem(err)
 }
 
 // sessionReachesOtherDevices reports whether the caller's session may see or

@@ -47,7 +47,11 @@ type SessionDeviceKey struct {
 //
 // Otherwise openedVia, the stored auth_sessions.opened_via, the record of
 // how the session was opened, decides whenever it is recorded: limited when
-// it is models.SessionOpenedDeviceLogin. Two kinds of session have none.
+// it is models.SessionOpenedDeviceLogin. A demo session
+// (models.SessionOpenedDemo) is not, also when a device collected it after a
+// demo session approved the device: it reaches the account's sessions as a
+// password session of the demo account does, and its via_device_sign_in is
+// false. Two kinds of session have no openedVia.
 // One a server of the previous release wrote carries only
 // viaDeviceSignIn, the stored auth_sessions.via_device_sign_in: true for a
 // device sign-in, false for any other. That flag answers this question and
@@ -64,7 +68,11 @@ func LimitedToItself(openedVia string, viaDeviceSignIn *bool, devicePlatform str
 	if key.ID != "" && (key.EnrolledVia == "" || key.EnrolledVia == models.AppKeyEnrolledGrant) {
 		return true
 	}
-	if openedVia != "" {
+	switch openedVia {
+	case "":
+	case models.SessionOpenedDemo:
+		return false
+	default:
 		return openedVia == models.SessionOpenedDeviceLogin
 	}
 	if viaDeviceSignIn != nil {
