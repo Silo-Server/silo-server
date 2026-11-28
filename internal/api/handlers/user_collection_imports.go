@@ -414,11 +414,21 @@ func (h *UserCollectionImportHandler) ProfileMDBListAccountListsState(ctx contex
 
 // ProfileMDBListAccountLists answers the lists of the profile's own MDBList
 // account, private ones included, read with its MDBList connection and
-// never the server's key. A profile that can't list them answers
-// configured=false and no lists. v2 listMyMDBListLists calls it.
+// never the server's key. A profile that can't list them (no connection, no
+// plugin, or one too old to read lists) answers configured=false and no
+// lists; a failure to read the connection is an error, not that answer.
+// v2 listMyMDBListLists calls it.
 func (h *UserCollectionImportHandler) ProfileMDBListAccountLists(ctx context.Context, userID int, profileID string) (MDBListAccountListsView, error) {
-	if available, _ := h.ProfileMDBListAccountListsState(ctx, userID, profileID); !available {
-		return MDBListAccountListsView{Configured: false, Lists: []mdblist.AccountList{}}, nil
+	unconfigured := MDBListAccountListsView{Configured: false, Lists: []mdblist.AccountList{}}
+	if h.ProfileMDBListLists == nil || profileID == "" {
+		return unconfigured, nil
+	}
+	if err := h.ProfileMDBListLists.Check(ctx, userID, profileID); err != nil {
+		if errors.Is(err, collectionutil.ErrMDBListNoConnection) || errors.Is(err, collectionutil.ErrMDBListNoProvider) ||
+			errors.Is(err, collectionutil.ErrMDBListProviderTooOld) {
+			return unconfigured, nil
+		}
+		return MDBListAccountListsView{}, apiError(http.StatusServiceUnavailable, "unavailable", "Reading this profile's MDBList connection failed")
 	}
 	lists, err := h.ProfileMDBListLists.AccountLists(ctx, userID, profileID)
 	if err != nil {
