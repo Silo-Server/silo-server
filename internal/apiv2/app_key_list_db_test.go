@@ -24,8 +24,9 @@ import (
 // keyRoutesDB serves the key and pre-approval routes through the real
 // services, with one account holding a session of each kind, by token:
 // tok-phone (password), tok-tv (device sign-in), tok-app (another app's
-// grant-enrolled key), tok-old (no record of how it was opened) and
-// tok-acting (an administrator acting as the account).
+// grant-enrolled key), tok-old (no record of how it was opened),
+// tok-acting (an administrator acting as the account) and tok-demo (demo
+// sign-in).
 type keyRoutesDB struct {
 	pool    *pgxpool.Pool
 	handler http.Handler
@@ -89,6 +90,7 @@ func newKeyRoutesDB(t *testing.T, with ...func(*Dependencies)) *keyRoutesDB {
 	session("tok-app", models.SessionOpenedAppKey, &grantKey, nil)
 	session("tok-old", "", nil, nil)
 	session("tok-acting", models.SessionOpenedPassword, nil, &adminID)
+	session("tok-demo", models.SessionOpenedDemo, nil, nil)
 
 	jwt := auth.NewJWTService("synthetic-key-routes-secret", time.Minute, time.Hour)
 	sessions := auth.NewSessionRepository(pool)
@@ -114,8 +116,8 @@ func newKeyRoutesDB(t *testing.T, with ...func(*Dependencies)) *keyRoutesDB {
 // session the person opened by password (or provider, or their own key)
 // lists them or withdraws one. Through the real services: a TV's session
 // (device sign-in), a session another app's key opened, a session with no
-// record of how it was opened, and an administrator acting as the account
-// are each 403 permission_denied, and the refused withdraw leaves the
+// record of how it was opened, a demo session, and an administrator acting
+// as the account are each 403 permission_denied, and the refused withdraw leaves the
 // approval waiting. Regression: the pre-approval routes checked only that
 // the caller was the account's own login session, so a shared TV listed and
 // withdrew them; and the key list would lose its refusal of an
@@ -152,7 +154,7 @@ func TestKeyRoutesRefuseSessionsDB(t *testing.T) {
 		{http.MethodGet, Prefix + "/auth/device/preapprovals"},
 		{http.MethodDelete, Prefix + "/auth/device/preapprovals/" + waiting.ID},
 	}
-	for _, token := range []string{"tok-tv", "tok-app", "tok-old", "tok-acting"} {
+	for _, token := range []string{"tok-tv", "tok-app", "tok-old", "tok-acting", "tok-demo"} {
 		for _, r := range routes {
 			requireProblem(t, do(t, h, r.method, r.path, "", bearer(token)), TypePermissionDenied)
 		}
