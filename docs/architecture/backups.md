@@ -2096,8 +2096,17 @@ that holds a bearer secret or a public capability, each one way:
   are compared, but their limits roll back with the accounts.
 - App keys (`auth_person_keys`, `auth_device_keys`) are carried with the
   backup's rows kept (`restoredStay`): on a full restore the live server's
-  row wins wherever it has one, and a row only the backup has stays. Key
-  rows are never deleted while their account exists, so on the deployment
+  row wins wherever it has one, and a row only the backup has stays. A live
+  key is written only onto the same account (`sameAccount`): the restored
+  data has an account with its account's id and creation time. Once a
+  restore has moved the account id sequence back, an account created on the
+  live server since can hold an id another account has in the backup; that
+  account's keys go with it, as its other credentials do, and are listed as
+  dropped, while the backup's account keeps its own keys as the backup has
+  them. Unlike the other carried credentials, a key of the same account is
+  written whatever authority the backup gives it, and the rules below revoke
+  it instead. Key rows are never deleted while their account exists, so on
+  the deployment
   the backup came from a key revoked since stays revoked, a key enrolled
   since keeps working, and a person key replaced since stays replaced. On a
   server that never held these keys the backup's keys come back as the
@@ -2134,7 +2143,8 @@ that holds a bearer secret or a public capability, each one way:
   restores with no keys. Once the keys and the access settings are settled,
   every full restore lists by name and id each enabled account that held an
   unrevoked app key when the restore read the backup and the live server
-  (keys the restore then revoked or left out included) and now has no way
+  (a live key only for the same account; keys the restore then revoked or
+  left out included) and now has no way
   to sign in under the restored `auth.app_key_sign_in` and
   `auth.local_password_login`: no sign-in link whose plugin installation is
   enabled, no password that signs in, and no key that does

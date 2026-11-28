@@ -1513,8 +1513,11 @@ A restore does one of three things with the backup's key rows
 (`internal/backup/credentials_app_keys.go`):
 
 - `AppKeysKept` (a full restore onto the deployment the backup came from, or a
-  server that takes its identity) keeps the live server's rows and the backup's
-  rows the live server lacks, so the revocations on both sides are kept.
+  server that takes its identity) keeps the live server's rows of each account
+  the restored data has as the same account (the same id and creation time),
+  and the backup's rows the live server lacks, so the revocations on both sides
+  are kept. A live account the restored data lacks, or whose id it gives to
+  another account, takes its keys with it.
 - `AppKeysRevoked` (another deployment's backup onto a server that keeps its
   own identity) keeps the backup's keys, all revoked, so their public keys stay
   enrolled once and every revocation is kept.
@@ -2078,7 +2081,12 @@ restored. The rules are in [backups.md](backups.md#credentials); in short:
 
 - The live server's row wins wherever it has one, so on the server that took
   the backup a key revoked since stays revoked and a key enrolled since keeps
-  working. The backup's other rows come back.
+  working. The backup's other rows come back. A live key is written only onto
+  the same account: one the restored data has with the live account's id and
+  creation time. Where the backup gives that id to another account (an account
+  deleted, and its id taken again after a restore moved the id sequence back),
+  the live account's keys go with the live account, and the backup's account
+  keeps its own keys as the backup has them.
 - On a server that never held the keys, the backup's come back as the backup
   has them: a key revoked after the backup works again, and so does a person
   key replaced after it, as a password changed after the backup does. After
