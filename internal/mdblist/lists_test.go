@@ -113,6 +113,32 @@ func TestListItemsKeepsThePageSizeAcrossCursorPages(t *testing.T) {
 	}
 }
 
+// A list holding movies and shows is cut by rank, not by the order a page
+// lists them in (movies first), so a higher-ranked show isn't dropped.
+func TestListItemsCutsAMixedListByRank(t *testing.T) {
+	t.Parallel()
+
+	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/lists/alice/mixed" {
+			_, _ = w.Write([]byte(`[{"id":11}]`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"movies":[{"id":2,"rank":2},{"id":4,"rank":4}],"shows":[{"id":1,"rank":1},{"id":3,"rank":3}],"pagination":{"has_more":false}}`))
+	})
+
+	entries, err := c.ListItems(context.Background(), collectionutil.MDBListRef{User: "alice", Slug: "mixed"}, 2)
+	if err != nil {
+		t.Fatalf("ListItems: %v", err)
+	}
+	var ranks []int
+	for _, e := range entries {
+		ranks = append(ranks, e.Rank)
+	}
+	if !slices.Equal(ranks, []int{1, 2}) {
+		t.Fatalf("ranks = %v, want [1 2]", ranks)
+	}
+}
+
 // A refusal is classified so the sync can say what to change, and the key
 // never reaches the error.
 func TestListItemsClassifiesRefusals(t *testing.T) {
@@ -158,7 +184,8 @@ func TestListItemsClassifiesRefusals(t *testing.T) {
 
 // The picker lists own lists then liked ones, once each: twins share a URL
 // and become one entry, an own list without a user name takes the account's
-// from /user, and external lists are left out.
+// from /user, external lists are left out, and liked lists are read page by
+// page from /lists/liked.
 func TestAccountListsMergesTwinsAndFillsTheUserName(t *testing.T) {
 	t.Parallel()
 
@@ -170,11 +197,17 @@ func TestAccountListsMergesTwinsAndFillsTheUserName(t *testing.T) {
 				{"id":2,"name":"Picks","slug":"picks","user_name":"","mediatype":"show","items":2,"dynamic":true},
 				{"id":3,"name":"Imported","slug":"imported","user_name":"alice","type":"external","items":9}
 			]`))
-		case "/lists/user/liked":
-			_, _ = w.Write([]byte(`[
-				{"id":1,"name":"Picks","slug":"picks","user_name":"alice","mediatype":"movie","items":3},
+		case "/lists/liked":
+			// Paged: the second list arrives on the next page.
+			if r.URL.Query().Get("offset") == "0" {
+				_, _ = w.Write([]byte(`{"lists":[
+					{"id":1,"name":"Picks","slug":"picks","user_name":"alice","mediatype":"movie","items":3}
+				],"pagination":{"has_more":true}}`))
+				return
+			}
+			_, _ = w.Write([]byte(`{"lists":[
 				{"id":4,"name":"Horror","slug":"horror","user_name":"bob","mediatype":null,"items":40}
-			]`))
+			],"pagination":{"has_more":false}}`))
 		case "/user":
 			_, _ = w.Write([]byte(`{"username":"alice"}`))
 		default:
