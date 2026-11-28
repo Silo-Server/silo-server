@@ -1345,6 +1345,11 @@
 # ingest refreshes Home rows only after a real change.
 ./internal/scanner TestScanFolderAudiobookReportsCatalogChangesDB
 
+# An audiobook scan counts the books it could not read as errors and the files
+# it kept under an offline or suspect-empty root, and flags a cleanup the
+# empty-root guard blocked, as movie and series scans do.
+./internal/scanner TestScanFolderAudiobookReportsFailuresAndProtectedFilesDB
+
 # A provider match owns an audiobook's year, genres and credits: a rescan only
 # fills what is empty, and the match keeps the tag narrator and the book's own
 # cover, and a renamed folder of a matched book keeps its item. Audiobooks
