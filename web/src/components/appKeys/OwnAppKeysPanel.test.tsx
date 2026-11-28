@@ -267,4 +267,6 @@ it.each([
   });
   mount();
   expect(screen.queryByText(/remove them/) !== null).toBe(row.shown);
+  // Each row lists something, the person key alone included, so none is empty.
+  expect(screen.queryByText("No devices use the Silo app on your account.")).toBeNull();
 });
