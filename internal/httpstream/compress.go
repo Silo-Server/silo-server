@@ -244,7 +244,8 @@ func qValue(params string) (float64, bool) {
 // encoded, and takes an encoder from the coding's pool only then, so a
 // response that stays identity never touches one. An encoded response with a
 // declared length of at most maxHeldLength is held: its status, header and
-// encoded body reach the ResponseWriter only at close, or when it streams.
+// encoded body reach the ResponseWriter only at close, or when it streams. A
+// handler that panics gets abandon instead of close, which writes nothing more.
 type compressWriter struct {
 	http.ResponseWriter
 	r       *http.Request

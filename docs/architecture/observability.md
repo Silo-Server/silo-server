@@ -465,6 +465,22 @@ kept. A raw response that already sent its status is broken with
 is recorded as aborted too, but net/http leaves it open: the handler that
 hijacked it must close it.
 
+When a handler panics, the response compressor
+(`httpstream.CompressWithExclusions`) never sends the partial body it encoded
+as a finished response. A response it leaves identity-encoded is not covered.
+The native and
+Jellyfin-compatible listeners mount their recoverer inside the compressor, with
+`httpstream.AbandonOnPanic` just inside it. While the panic unwinds, that
+middleware drops a response the compressor still holds, so the recoverer's 500
+is what the client gets. A response that was already streaming can't be
+replaced: once the recoverer returns, the compressor breaks the connection with
+`http.ErrAbortHandler`. Recorders inside the compressor have already recorded
+the request by then, with the status they saw. So, unlike the aborts above,
+this one leaves a native activity row, and a `jellycompat request` line
+without `outcome=aborted`. Recorders outside the compressor record the abort
+as described above, or record nothing if they don't run through
+`httpstream.Serve` (the native request log and request metrics).
+
 ## Jellyfin-compatible listener
 
 The Jellyfin-compatible listener runs on its own `http.Server`, so the native
