@@ -431,6 +431,48 @@ func TestFullRestoreOntoTheSameServerDB(t *testing.T) {
 	})
 }
 
+// TestFullRestoreCarriesAppKeysOnlyOntoTheSameAccountDB: a full restore
+// writes a live account's app keys only onto the same account in the
+// restored data, as it does the other credentials, never onto another
+// account that holds its id there. Here the backup's account was deleted
+// and a later account took its id, as one does once a restore has moved the
+// id sequence back. The backup's account keeps its own keys, unrevoked, and
+// the later account's keys go with that account.
+func TestFullRestoreCarriesAppKeysOnlyOntoTheSameAccountDB(t *testing.T) {
+	server := newSameAccountServer(t, testTools(t))
+	var first, second keyHolder
+	server.with(t, func(pool *pgxpool.Pool) { first = seedKeyHolder(t, pool, "first", "user") })
+	src := server.backup(t)
+	server.with(t, func(pool *pgxpool.Pool) {
+		dbExec(t, pool, `DELETE FROM users WHERE id = $1`, first.userID)
+		dbExec(t, pool, `SELECT setval(pg_get_serial_sequence('users', 'id'), $1, false)`, first.userID)
+		second = seedKeyHolder(t, pool, "second", "user")
+	})
+	if second.userID != first.userID {
+		t.Fatalf("the later account has id %d, want %d, the id of the account the backup holds", second.userID, first.userID)
+	}
+	out := server.restore(t, src)
+
+	server.with(t, func(pool *pgxpool.Pool) {
+		for _, k := range []struct{ table, id string }{{tableAuthPersonKeys, first.personID}, {tableAuthDeviceKeys, first.deviceID}} {
+			if exists, revoked := keyRevoked(t, pool, k.table, k.id); !exists || revoked {
+				t.Errorf("the backup account's %s %s: exists %v, revoked %v; want it as the backup has it\n%s", k.table, k.id, exists, revoked, out)
+			}
+		}
+		for _, k := range []struct{ table, id string }{{tableAuthPersonKeys, second.personID}, {tableAuthDeviceKeys, second.deviceID}} {
+			if exists, _ := keyRevoked(t, pool, k.table, k.id); exists {
+				t.Errorf("the later account's %s %s was written onto the backup's account %d\n%s", k.table, k.id, first.userID, out)
+			}
+		}
+		wantSignedIn(t, pool, first.device, sameAccountDeployment)
+		wantRefused(t, pool, second.device, sameAccountDeployment)
+	})
+	wantOutput(t, out, "\nDropped ")
+	if dropped := strings.SplitN(strings.SplitN(out, "\nDropped ", 2)[1], "\n", 2)[0]; !strings.Contains(dropped, "app person key "+second.personID) {
+		t.Errorf("the restore does not report the later account's person key %s as dropped:\n%s", second.personID, out)
+	}
+}
+
 // TestCarryOntoABackupWithoutAppKeysDB: a backup taken before app keys
 // existed restores with none and no error.
 func TestCarryOntoABackupWithoutAppKeysDB(t *testing.T) {

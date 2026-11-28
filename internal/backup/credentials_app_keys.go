@@ -54,12 +54,15 @@ func (t secretTable) deleteUncarried(ctx context.Context, tx pgx.Tx, columns []s
 	return tag.RowsAffected(), err
 }
 
-// userRestored is the SQL condition, over the live row r, that its account
-// is in the restored data. Unlike ownerCarried it ignores authority: a live
-// key row is always written, so its public key stays enrolled, and
-// appKeySettle revokes the keys enrolled since the backup on an account the
-// backup gives more authority instead.
-const userRestored = `EXISTS (SELECT 1 FROM users u WHERE u.id = r.user_id)`
+// keyOwnerRestored is the SQL condition, over the live row r, that its
+// account is the same account in the restored data (sameAccount), not
+// merely one with its id. Unlike ownerCarried it ignores authority: a live
+// key row of the same account is always written, so its public key stays
+// enrolled, and appKeySettle revokes the keys enrolled since the backup on
+// an account the backup gives more authority instead. The keys of a live
+// account the restored data does not have, or gives its id to another
+// account, go with that account, as its other credentials do.
+var keyOwnerRestored = sameAccount(columnUserID)
 
 // SettledAppKeys is what a full restore did with app keys.
 type SettledAppKeys struct {
@@ -81,8 +84,9 @@ type SettledAppKeys struct {
 	// leaving every credential out.
 	Kept bool
 	// Holders are the accounts that held an unrevoked key, in the backup
-	// or on the live server, when the restore read them, keys it then
-	// revoked or left out included (StrandedAccounts).
+	// or on the live server as the same account (keyOwnerRestored), when
+	// the restore read them, keys it then revoked or left out included
+	// (StrandedAccounts).
 	Holders []int64
 }
 
@@ -116,8 +120,8 @@ func newAppKeySettle(tables []secretTable, live []string, keys AppKeyCarry) appK
 }
 
 // holders records, before anything changes, the accounts with an
-// unrevoked key in the restored rows or the live ones, and whether the
-// restore keeps key rows.
+// unrevoked key in the restored rows or the live ones of the same account
+// (keyOwnerRestored), and whether the restore keeps key rows.
 func (s appKeySettle) holders(ctx context.Context, tx pgx.Tx, result *CarriedCredentials) error {
 	if !s.present {
 		return nil
@@ -126,8 +130,8 @@ func (s appKeySettle) holders(ctx context.Context, tx pgx.Tx, result *CarriedCre
 	rows, err := tx.Query(ctx, `
 		SELECT user_id FROM auth_person_keys WHERE revoked_at IS NULL
 		UNION SELECT user_id FROM auth_device_keys WHERE revoked_at IS NULL
-		UNION SELECT r.user_id FROM json_populate_recordset(NULL::auth_person_keys, $1::json) r WHERE r.revoked_at IS NULL
-		UNION SELECT r.user_id FROM json_populate_recordset(NULL::auth_device_keys, $2::json) r WHERE r.revoked_at IS NULL
+		UNION SELECT r.user_id FROM json_populate_recordset(NULL::auth_person_keys, $1::json) r WHERE r.revoked_at IS NULL AND `+keyOwnerRestored+`
+		UNION SELECT r.user_id FROM json_populate_recordset(NULL::auth_device_keys, $2::json) r WHERE r.revoked_at IS NULL AND `+keyOwnerRestored+`
 		ORDER BY 1`, s.person, s.device)
 	if err != nil {
 		return err
@@ -156,9 +160,9 @@ func (s appKeySettle) before(ctx context.Context, tx pgx.Tx, table secretTable, 
 		return nil
 	}
 	if _, err := tx.Exec(ctx, `CREATE TEMP TABLE live_app_keys ON COMMIT DROP AS
-		SELECT r.id, r.public_key, r.key_id FROM json_populate_recordset(NULL::auth_person_keys, $1::json) r WHERE `+userRestored+`
+		SELECT r.id, r.public_key, r.key_id FROM json_populate_recordset(NULL::auth_person_keys, $1::json) r WHERE `+keyOwnerRestored+`
 		UNION ALL
-		SELECT r.id, r.public_key, r.key_id FROM json_populate_recordset(NULL::auth_device_keys, $2::json) r WHERE `+userRestored,
+		SELECT r.id, r.public_key, r.key_id FROM json_populate_recordset(NULL::auth_device_keys, $2::json) r WHERE `+keyOwnerRestored,
 		s.person, s.device); err != nil {
 		return err
 	}
@@ -181,7 +185,7 @@ func (s appKeySettle) before(ctx context.Context, tx pgx.Tx, table secretTable, 
 		UPDATE auth_person_keys k SET revoked_at = now()
 		WHERE k.revoked_at IS NULL AND EXISTS (
 			SELECT 1 FROM json_populate_recordset(NULL::auth_person_keys, $1::json) r
-			WHERE `+userRestored+` AND r.user_id = k.user_id AND (r.id = k.id OR r.revoked_at IS NULL))
+			WHERE `+keyOwnerRestored+` AND r.user_id = k.user_id AND (r.id = k.id OR r.revoked_at IS NULL))
 		RETURNING k.*)
 		SELECT `+appKeyTables[0].describe+` FROM staged k
 		WHERE NOT EXISTS (SELECT 1 FROM live_app_keys l WHERE l.id = k.id)`, s.person)
