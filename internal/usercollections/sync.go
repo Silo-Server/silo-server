@@ -332,13 +332,17 @@ func (s *Service) readMDBListWithOwnerConnection(ctx context.Context, userID int
 	case errors.Is(err, collectionutil.ErrMDBListProviderTooOld):
 		return nil, fmt.Errorf("%w. Update the MDBList watch provider plugin to sync private lists", feedErr)
 	case !errors.As(err, &readErr):
+		// The text becomes the collection's stored sync message.
+		if msg := logredact.SanitizeText(err.Error()); msg != err.Error() {
+			return nil, errors.New(msg)
+		}
 		return nil, err
 	case readErr.Kind == collectionutil.MDBListKeyRejected:
 		return nil, errors.New("MDBList rejected this profile's MDBList connection. Reconnect it in Settings › Watch providers")
 	case readErr.Kind == collectionutil.MDBListRateLimited:
 		return nil, errors.New("this profile's MDBList connection has used up its daily MDBList limit. The next sync tries again")
 	case readErr.Reason != "":
-		return nil, fmt.Errorf("%s. If the list is private, connect MDBList for this profile with the account that owns it", readErr.Reason)
+		return nil, fmt.Errorf("%s. If the list is private, connect MDBList for this profile with the account that owns it", logredact.SanitizeText(readErr.Reason))
 	default:
 		return nil, errors.New("this profile's MDBList connection can't read this list. If it is private, connect MDBList for this profile with the account that owns it")
 	}

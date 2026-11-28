@@ -81,6 +81,33 @@ func TestMatchMDBListReadsARefusedListWithTheOwnersConnection(t *testing.T) {
 	}
 }
 
+// The reader's error text becomes the collection's stored sync message, so
+// a secret assignment in a plugin's reason or an unclassified error is
+// masked before it gets there.
+func TestMatchMDBListKeepsSecretsOutOfTheSyncMessage(t *testing.T) {
+	t.Parallel()
+
+	for name, readErr := range map[string]error{
+		"plugin reason":      &collectionutil.MDBListReadError{Kind: collectionutil.MDBListListUnreadable, Reason: "list read failed: api_key=hunter2secret"},
+		"unclassified error": errors.New("plugin call failed: apikey=hunter2secret"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			feed := roundTripFunc(func(*http.Request) (*http.Response, error) {
+				return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(`{"error":"This List is Private"}`))}, nil
+			})
+			svc := NewService(nil, nil, nil, nil, &http.Client{Transport: feed}, slog.New(slog.DiscardHandler))
+			svc.MDBList = &recordingMDBListReader{err: readErr}
+			collection := &userstore.Collection{ID: "c1", ProfileID: "owner", CreatorProfileID: "owner"}
+
+			_, err := svc.matchMDBList(context.Background(), 7, collection, SourceConfig{URL: "https://mdblist.com/lists/alice/picks"})
+			if err == nil || strings.Contains(err.Error(), "hunter2secret") {
+				t.Fatalf("err = %v, want the read failure with the key masked", err)
+			}
+		})
+	}
+}
+
 type roundTripFunc func(*http.Request) (*http.Response, error)
 
 func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
