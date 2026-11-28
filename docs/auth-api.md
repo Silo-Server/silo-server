@@ -1938,8 +1938,12 @@ group of `listAdminLocalPasswordOffAccounts` lists those accounts from the
 same query the refusal reads. Otherwise it applies at once: the settings
 write takes no acknowledgement, so a client that wants to show who is
 affected reads `listAdminLocalPasswordOffAccounts` first. While it is off,
-these read it, and nothing else does:
-password sign-in (`login`) signs in only break-glass admins;
+the sign-in, enrollment and invitation routes below change. This list covers
+what those routes do; the checks the server makes on settings and account
+writes, a restore and the `silo auth local-login enable` command also read
+the setting, and are described with each:
+password sign-in (`login`) signs in only break-glass admins, and so does
+password sign-in through the Jellyfin-compatible and Audiobookshelf APIs;
 `signup` and `acceptInvitation` are refused with 403 `local_login_disabled`,
 sending an invitation is refused, `getSignupStatus` reports signup off and
 `listAuthProviders` leaves `local` out;
