@@ -170,6 +170,19 @@ it.each([
     },
     deleted,
   ],
+  [
+    "a removal on the user's Preferences tab another tab already made",
+    () => {
+      const remove = useDeleteAdminUserSetting();
+      return () =>
+        remove.mutateAsync({
+          userId: 1,
+          key: "playback.subtitle_appearance",
+          identity: { scope: "profile_device", profileId: "profile-a", deviceId: "device-a" },
+        });
+    },
+    alreadyGone,
+  ],
 ])("drops a reset device override from the stored values (%s)", async (_case, useReset, reply) => {
   const otherDevice = { ...row("large", 1, "2026-11-21T00:00:00Z"), device_id: "device-b" };
   let gets = 0;

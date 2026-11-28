@@ -431,7 +431,15 @@ export function useDeleteAdminUserSetting() {
         await setAdminSettingValue(userId, key, identity, { items: [] }, authority);
         return;
       }
-      await deleteAdminSettingValue(userId, key, identity, authority);
+      try {
+        await deleteAdminSettingValue(userId, key, identity, authority);
+      } catch (err) {
+        // 404: another admin or tab removed it first. That is the state this
+        // removal asked for, so it succeeds and drops the row like any other.
+        if (!(err instanceof V2ProblemError && err.status === 404)) throw err;
+        // Like a 204, it counts only while the profile that sent it is active.
+        requireAdminAuthority(authority);
+      }
     },
     onSuccess: async (_data, variables) => {
       toast.success(t("web.admin.common.users.settingReset"));
