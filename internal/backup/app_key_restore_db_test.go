@@ -473,6 +473,36 @@ func TestFullRestoreCarriesAppKeysOnlyOntoTheSameAccountDB(t *testing.T) {
 	}
 }
 
+// TestFullRestoreLeavingOutCredentialsKeepsNoAppKeyDB: a full restore of
+// this deployment's backup whose older schema makes it leave out every
+// credential keeps no app key row, neither the backup's nor the live
+// server's, and the next account takes an id above every one the live
+// server used, so no key row can name it.
+func TestFullRestoreLeavingOutCredentialsKeepsNoAppKeyDB(t *testing.T) {
+	server := newSameAccountServer(t, testTools(t))
+	// A live key of an account in the backup makes the carry read that
+	// account's authority, which fails on the older schema.
+	server.with(t, func(pool *pgxpool.Pool) { seedKeyHolder(t, pool, "kept", "user") })
+	older := server.olderBackup(t)
+	var later keyHolder
+	server.with(t, func(pool *pgxpool.Pool) { later = seedKeyHolder(t, pool, "later", "user") })
+	out := server.restore(t, older)
+	wantOutput(t, out, "Could not run replacing the backup's credentials", "Left out the backup's app keys")
+	server.migrate(t)
+	server.with(t, func(pool *pgxpool.Pool) {
+		var keys int
+		if err := pool.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM auth_person_keys) + (SELECT count(*) FROM auth_device_keys)`).Scan(&keys); err != nil {
+			t.Fatal(err)
+		}
+		if keys != 0 {
+			t.Errorf("the restore kept %d app key rows, want none\n%s", keys, out)
+		}
+		if next := createAccount(t, pool, "next"); int64(next) <= later.userID {
+			t.Errorf("the next account after the restore has id %d, want above %d, which the live server used", next, later.userID)
+		}
+	})
+}
+
 // TestCarryOntoABackupWithoutAppKeysDB: a backup taken before app keys
 // existed restores with none and no error.
 func TestCarryOntoABackupWithoutAppKeysDB(t *testing.T) {
