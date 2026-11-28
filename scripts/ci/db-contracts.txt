@@ -1345,6 +1345,12 @@
 # ingest refreshes Home rows only after a real change.
 ./internal/scanner TestScanFolderAudiobookReportsCatalogChangesDB
 
+# Ebook, manga and podcast library scans, and ebook and manga subtree scans,
+# report in files what they added, rewrote and newly marked missing, so
+# library ingest refreshes Home rows after a real change and not otherwise.
+./internal/scanner TestScanFolderBookLibrariesReportCatalogChangesDB
+./internal/scanner TestScanFolderCountsPodcastEpisodes
+
 # A provider match owns an audiobook's year, genres and credits: a rescan only
 # fills what is empty, and the match keeps the tag narrator and the book's own
 # cover, and a renamed folder of a matched book keeps its item. Audiobooks
