@@ -119,6 +119,10 @@ with a detail that names the accounts (the first ten, then how many more):
   password stops working and its key would be its only way in. The detail
   names linking a provider account for each, and giving a password only to a
   break-glass administrator it names, the one kind a password signs in then.
+  A password given to an account with no password whose keys are all local
+  (`no_way_in`) also takes it off the list, but only by turning it into one
+  that loses its way in: the write is then allowed, and the account is left
+  with no way in.
   An account whose keys are bound to a provider that does not count (a
   network provider, or OpenID Connect without `server.public_url`) is refused
   although its keys would go on signing it in: once local passwords are off

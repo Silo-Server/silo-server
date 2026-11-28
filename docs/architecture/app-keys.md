@@ -1087,8 +1087,12 @@ same list to the settings page:
   passwords are off it could no longer be given a password, and its keys
   would be its only way in. Linking a provider account people can sign in
   with takes any account off the list; giving a password takes only a
-  break-glass administrator off. Revoking an account's keys takes it off
-  only by leaving it with no way in at all, which is not a remedy. An
+  break-glass administrator off as a remedy. A password also takes off an
+  account with no password whose keys are all local (`no_way_in`), but only
+  by turning it into one that loses its way in (warned), so the write is
+  allowed and the account is left with no way in. Revoking an account's keys
+  takes it off only by leaving it with no way in at all, which is not a
+  remedy either. An
   account with a password and only local keys is left with no way in, as an
   account with only a password always has been, and is not listed.
 
@@ -1121,7 +1125,9 @@ blank means unaffected. `TestAccountsAtRiskDB` runs every row.
 | A provider account only (directory) | | | |
 | An OAuth provider account only, with a public URL | | | refused |
 | An OAuth identity and a local key, with a public URL | | | refused |
-| An administrator with a password and a key | | warned | |
+| An administrator with a password and a local key | | warned | |
+| An administrator with a password and a key bound to a provider that signs people in | | | |
+| An administrator with a password and a key bound to a provider that does not | | refused | |
 | Break-glass, with a password | | | |
 | Break-glass, no password, a local key, local passwords already off | refused | refused | |
 | Disabled | | | |
@@ -1135,7 +1141,12 @@ binding, and for an OAuth provider a public
 URL, without which its browser and native starts refuse); a working key follows
 `keySignInPolicy` (a local key under the local password rule, a person key
 only on an account that isn't an administrator's, a provider-bound key while
-its identity's installation is enabled; a waiting key is no way in). A
+its identity's installation is enabled; a waiting key is no way in). The
+rule counts a key bound to an enabled provider as working even when sign-in
+would refuse it: a refusal on record for its identity, a network primary
+provider that refuses the account, or an expired limit on how long the
+provider's last answer vouches for it. Such an account may be named though it
+is already locked out; the rule refuses more writes, never fewer. A
 settings write that changes `server.public_url` is refused, with the same
 problem and remedy, while an account would lose the only provider it can
 sign in with and has no password that signs in (`auth.CheckPublicURLChange`),

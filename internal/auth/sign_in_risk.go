@@ -52,7 +52,11 @@ func passwordWorksSQL(localOn string) string {
 // administrator's account, where the new key waits for approval. A
 // provider-bound key needs its identity at an enabled installation
 // (lockKeyIdentity), whatever the local password setting. A waiting or
-// denied device key is no way in.
+// denied device key is no way in. It does not apply the rest of
+// lockKeyIdentity and keyProviderExpiry (a refusal on record for the
+// identity, a network primary provider refusing the account, an expired
+// provider-vouch limit), so it can count a key sign-in would refuse: that
+// names more accounts at risk, never fewer.
 func keyWorksSQL(localOn string) string {
 	return `((` + localOn + ` OR u.break_glass) AND (
 		EXISTS (SELECT 1 FROM auth_device_keys k WHERE k.user_id = u.id AND k.revoked_at IS NULL

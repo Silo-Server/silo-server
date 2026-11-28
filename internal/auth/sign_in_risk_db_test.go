@@ -241,8 +241,18 @@ func truthRows(env *externalSignInEnv, directory, oidc, network int) []truthRow 
 				identity := env.riskIdentity(t, id, directory, "risk-keys-bound-usable")
 				env.riskKey(t, id, models.DeviceKeyStatusActive, &identity)
 			}},
-		{name: "an administrator with a password and a key", localOn: true, role: models.RoleAdmin, pw: true, want: outcome{false, warned, false},
+		{name: "an administrator with a password and a local key", localOn: true, role: models.RoleAdmin, pw: true, want: outcome{false, warned, false},
 			seed: func(t *testing.T, id int) { env.riskKey(t, id, models.DeviceKeyStatusActive, nil) }},
+		{name: "an administrator with a password and a key bound to a provider that signs people in", localOn: true, role: models.RoleAdmin, pw: true,
+			want: outcome{false, alone, false}, seed: func(t *testing.T, id int) {
+				identity := env.riskIdentity(t, id, directory, "risk-admin-bound-usable")
+				env.riskKey(t, id, models.DeviceKeyStatusActive, &identity)
+			}},
+		{name: "an administrator with a password and a key bound to a provider that can't sign people in", localOn: true, role: models.RoleAdmin, pw: true,
+			want: outcome{false, blocks, false}, seed: func(t *testing.T, id int) {
+				identity := env.riskIdentity(t, id, oidc, "risk-admin-bound-unusable")
+				env.riskKey(t, id, models.DeviceKeyStatusActive, &identity)
+			}},
 		{name: "a directory identity", localOn: true, want: outcome{false, alone, false}, seed: func(t *testing.T, id int) {
 			env.riskIdentity(t, id, directory, "risk-directory-identity")
 			env.riskKey(t, id, models.DeviceKeyStatusActive, nil)
