@@ -145,6 +145,9 @@ func (s *Scanner) scanPodcastFolderInto(ctx context.Context, folder *models.Medi
 		for _, root := range folder.Paths {
 			after, err := s.fileRepo.GetByFolderAndPathPrefix(ctx, folder.ID, root)
 			if err != nil {
+				// Without the listing the result cannot show what indexing
+				// changed, and ingest would not announce it; fail as the show
+				// folder scan does.
 				return fmt.Errorf("podcast scan: listing cataloged files for %s: %w", root, err)
 			}
 			countIndexedPodcastFiles(result, before, after, seenPaths, counted)
@@ -510,12 +513,15 @@ func (s *Scanner) reconcilePodcastMissingFiles(ctx context.Context, folder *mode
 	now := time.Now().UTC()
 	missing := 0
 	newlyMissing := 0
+	// Nested library roots list a file once per root.
+	handled := make(map[string]bool)
 	for _, root := range roots {
 		owner := scopeLibraryRoot(root, folder.Paths)
 		for _, mf := range cataloged[root] {
-			if seenPaths[mf.path] || pathWithinAnyRoot(mf.path, protected) {
+			if seenPaths[mf.path] || pathWithinAnyRoot(mf.path, protected) || handled[mf.path] {
 				continue
 			}
+			handled[mf.path] = true
 			// A show scan sees only its own show. Files under a library root
 			// nested inside the show belong to that root's shows.
 			if !fullScan && scopeLibraryRoot(mf.path, folder.Paths) != owner {
