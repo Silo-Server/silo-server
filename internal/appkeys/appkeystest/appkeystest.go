@@ -88,14 +88,31 @@ func (k Key) SignIn(t testing.TB, serverID, challenge string, now time.Time) app
 // signed by k, the person key, with device's device_sig.
 func (k Key) Redeem(t testing.TB, device Key, serverID, challenge, code string, now time.Time) appkeys.Envelope {
 	t.Helper()
-	env := k.Envelope(t, appkeys.PurposeRedeem, map[string]any{
+	return k.withDevice(t, appkeys.PurposeRedeem, device, serverID, challenge, now, map[string]any{"code": code})
+}
+
+// Introduce is a person key's introduce of device to serverID on challenge,
+// issued at now: signed by k, the person key, with device's device_sig.
+func (k Key) Introduce(t testing.TB, device Key, serverID, challenge string, now time.Time) appkeys.Envelope {
+	t.Helper()
+	return k.withDevice(t, appkeys.PurposeIntroduce, device, serverID, challenge, now, nil)
+}
+
+// withDevice is k's message for purpose that enrolls device, with extra
+// fields, signed by k with device's device_sig.
+func (k Key) withDevice(t testing.TB, purpose appkeys.Purpose, device Key, serverID, challenge string, now time.Time, extra map[string]any) appkeys.Envelope {
+	t.Helper()
+	payload := map[string]any{
 		"server_id": serverID, "challenge": challenge,
 		"iat": now.Unix() - 10, "exp": now.Unix() + 110,
 		"origin": "https://media.example.test", "reply_key": NewKey(t).Public().String(),
 		"device_key": device.Public().String(), "device_name": "Phone", "device_platform": "ios",
-		"code": code,
-	})
-	deviceSig := device.Sign(t, appkeys.PurposeRedeem, env.Payload)
+	}
+	for name, value := range extra {
+		payload[name] = value
+	}
+	env := k.Envelope(t, purpose, payload)
+	deviceSig := device.Sign(t, purpose, env.Payload)
 	env.DeviceSig = &deviceSig
 	return env
 }
