@@ -71,6 +71,7 @@ because each request reads the session, profile, and blob stores.
 | `GET /Localization/Cultures` | Language choices with two- and three-letter ISO codes. Accepts case-insensitive paths, including `/Localization/cultures`. |
 | `GET /UserViews/GroupingOptions`, `/Users/{userId}/GroupingOptions` | Authenticated empty array; library grouping is unsupported. The legacy alias requires the current profile's user ID. |
 | `GET /SyncPlay/List` | Authenticated empty array for client discovery. Group playback remains unsupported and user policy reports `SyncPlayAccess: "None"`. |
+| `GET /Plugins`, `GET /Packages` | Authenticated empty arrays; Silo has no Jellyfin plugins. Infuse lists both while adding a server and fails the add when either request fails. Jellyfin restricts both to administrators; Silo answers every signed-in user, as every compat user reports `IsAdministrator: false`. Paths match case-insensitively. Installing or configuring plugins is not served. |
 
 User-data updates support `Played`, `IsFavorite`, `PlaybackPositionTicks`,
 `PlayedPercentage`, `LastPlayedDate`, and `PlayCount` values 0 or 1. Omitted
