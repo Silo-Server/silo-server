@@ -493,12 +493,16 @@ exist; one that did would be limited.
 For a session no grant-enrolled key opened, `auth_sessions.opened_via` records how
 each session was opened and is the one record the server reads: `device_login` when a device
 sign-in request (a code a signed-in person approved, Jellyfin Quick Connect, or a
-remote-playback handoff) opened it, otherwise `password`, `provider`, `app_key` or
-`impersonation`. `auth.LimitedToItself` decides; the two routes below read it, no other
-request does.
+remote-playback handoff) opened it, `demo` when demo sign-in opened it or a device collected
+it after a demo session approved the device ([Demo sign-in](#demo-sign-in)), otherwise
+`password`, `provider`, `app_key` or `impersonation`. `auth.LimitedToItself` decides; the two
+routes below read it, no other request does.
 
 Such a session is limited to itself when its `opened_via` is `device_login`, whatever its
-platform. Two kinds of session have no `opened_via`:
+platform. A `demo` session is not, also when a device collected it: it reaches the account's
+sessions as a password session of the demo account does. Every session this release opens
+records `opened_via`, so only sessions written before it was recorded have none, of two
+kinds:
 
 - One a server of the previous release wrote. That release recorded only
   `auth_sessions.via_device_sign_in`, `true` for a device sign-in and `false` for any other,
@@ -2160,17 +2164,32 @@ settings, so no other server offers demo sign-in.
   mode is on without a demo account, and `disabled` otherwise, including when the settings
   can't be read. It does not check the named account; sign-in does.
 - `POST /api/v2/auth/demo` (`demoLogin`, public, empty JSON object body) answers the login
-  token pair. The session it opens is the one the account's password opens: demo mode
-  restricts it exactly as described above, and turning demo mode off does not end it. A server that
-  is not a public demo answers `409 capability_disabled`, and a demo whose account can't
-  be signed in to answers `409 capability_not_configured`. It has its own per-address rate
-  limit (`demo_login`), so demo visitors do not spend the address's password sign-in
-  attempts.
+  token pair. A server that is not a public demo answers `409 capability_disabled`, and a
+  demo whose account can't be signed in to answers `409 capability_not_configured`. It has
+  its own per-address rate limit (`demo_login`), so demo visitors do not spend the address's
+  password sign-in attempts.
 
-Like a password visitor's session, a demo sign-in session outlives turning demo mode off and
-a promotion of the account; disabling the account ends it, as it ends every session. Before
-turning demo mode off on a public demo, or giving the demo account any other use, sign the
-account out everywhere (`deleteAdminUserLoginSessions`).
+The session it opens is a session of its own kind (`opened_via` `demo`). Demo mode restricts
+it exactly as it restricts a visitor who typed the account's password. Because the visitor
+presented no credential, it also can never create lasting access to the account, during the
+demo or after it: it may not read or manage the account's app keys or its waiting devices,
+enroll a key, replace the person key, send the profile set, approve a device sign-in in
+advance, make an app code, create an API key, link a sign-in provider account, or change the
+password. Each is refused with `403 permission_denied`, the answer a session opened by device
+sign-in or by another app gets, and the capability answers that describe these operations
+(`getAccountPasswordCapability`'s `allowed`, `listAccountIdentities`' `can_link`, the app-key
+session access) say no. The refusal follows from how the session was opened alone, so it holds
+with demo mode on, after demo mode is turned off, and while the demo setting cannot be read.
+
+A demo session may approve a device sign-in that is waiting now, as on a demo server a
+visitor approves "sign in on the TV" from the web demo. The device collects a `demo` session
+too, never one more trusted than the session that let it in, and the same applies to Quick
+Connect and the remote-playback handoff. A `demo` session keeps its kind when it refreshes.
+
+A demo session outlives turning demo mode off and, on this release, a promotion of the
+account; disabling the account ends it, as it ends every session. Before turning demo mode
+off on a public demo, or giving the demo account any other use, sign the account out
+everywhere (`deleteAdminUserLoginSessions`).
 
 ## Policy discovery
 

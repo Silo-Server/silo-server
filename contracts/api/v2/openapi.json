@@ -216,7 +216,7 @@
         "additionalProperties": false,
         "properties": {
           "can_link": {
-            "description": "Whether the caller may link another identity (createAccountIdentityLinkTicket, linkAccountIdentityWithCredentials, linkAccountIdentityWithNetwork): false for an API key or an impersonation session, and in demo mode for a caller that is not an administrator. listAuthProviders names the providers there are to link",
+            "description": "Whether the caller may link another identity (createAccountIdentityLinkTicket, linkAccountIdentityWithCredentials, linkAccountIdentityWithNetwork): false for an API key, an impersonation session, and a session another app opened with a grant or demo sign-in opened, and in demo mode for a caller that is not an administrator. listAuthProviders names the providers there are to link",
             "examples": [
               true
             ],
@@ -157345,7 +157345,7 @@
     },
     "/api/v2/auth/demo": {
       "post": {
-        "description": "Only a server whose operator runs it as a public demo offers this: demo mode (the demo.enabled setting) is on and the demo.username setting names an account that is not an administrator. Every other server answers 409 capability_disabled, or capability_not_configured on a demo server with no usable demo account; getDemoLoginCapability tells a client which before it offers the action. The session opened is the one a visitor gets by typing the demo account's password, restricted by demo mode in the same way. Send an empty JSON object as the body.",
+        "description": "Only a server whose operator runs it as a public demo offers this: demo mode (the demo.enabled setting) is on and the demo.username setting names an account that is not an administrator. Every other server answers 409 capability_disabled, or capability_not_configured on a demo server with no usable demo account; getDemoLoginCapability tells a client which before it offers the action. The session opened is a demo session: demo mode restricts it as it restricts a visitor who typed the demo account's password, and it can never create lasting access to the account, with demo mode on or after it is turned off. It is refused, with 403 permission_denied, reading or managing app keys and waiting devices, approving a device sign-in in advance, making an app code, creating an API key, linking a sign-in provider account and changing the password. It may approve a device sign-in that is waiting now; the device then collects a demo session too. Send an empty JSON object as the body.",
         "operationId": "demoLogin",
         "parameters": [
           {
