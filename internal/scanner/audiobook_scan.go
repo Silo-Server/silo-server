@@ -1031,6 +1031,8 @@ func (s *Scanner) reconcileAudiobookMissingFiles(ctx context.Context, folder *mo
 
 	now := time.Now().UTC()
 	missing := 0
+	// A file under nested library roots is listed once per root.
+	kept := make(map[string]bool)
 	for _, root := range roots {
 		existing, err := s.fileRepo.ListScanPresenceWrittenBefore(ctx, folder.ID, root, inventoryAt)
 		if err != nil {
@@ -1041,7 +1043,10 @@ func (s *Scanner) reconcileAudiobookMissingFiles(ctx context.Context, folder *mo
 				continue
 			}
 			if pathWithinAnyRoot(mf.FilePath, protectedPaths) {
-				result.MissingSkippedProtected++
+				if !kept[mf.FilePath] {
+					kept[mf.FilePath] = true
+					result.MissingSkippedProtected++
+				}
 				continue
 			}
 			if mf.MissingSince == nil {
@@ -2334,10 +2339,10 @@ func parseSeriesIndex(raw string) *float64 {
 }
 
 // countAudiobookFilesUnderFailedRoots adds the cataloged files under the
-// scanned roots the walk could not read to result.MissingSkippedProtected:
-// missing-file reconciliation never lists those roots and leaves their files
-// alone, because their storage is offline. Files under a root the scan
-// reconciled were counted there. Nothing is counted when the empty-root guard
+// scanned roots the walk could not stat or read to
+// result.MissingSkippedProtected: missing-file reconciliation never lists
+// those roots and leaves their files alone, because their storage is offline.
+// Files under a root the scan reconciled were counted there. Nothing is counted when the empty-root guard
 // blocked cleanup, as the video scan counts nothing then. A failed listing is
 // logged and leaves the count short.
 func (s *Scanner) countAudiobookFilesUnderFailedRoots(ctx context.Context, folder *models.MediaFolder, scans []audiobookRootScan, reconciledRoots []string, inventoryAt time.Time, result *ScanResult) {
@@ -2348,7 +2353,7 @@ func (s *Scanner) countAudiobookFilesUnderFailedRoots(ctx context.Context, folde
 	counted := make(map[string]bool)
 	for i := range scans {
 		root := scans[i].root
-		if scans[i].rootErr == nil || listedRoots[root] {
+		if listedRoots[root] || pathWithinAnyRoot(root, reconciledRoots) {
 			continue
 		}
 		listedRoots[root] = true

@@ -1184,6 +1184,17 @@ JSON
 	}
 	scan("root suspect-empty", 1, 0, 2, false)
 
+	// Root B can be stat'ed but not read.
+	if os.Geteuid() != 0 {
+		if err := os.Chmod(rootB, 0); err != nil {
+			t.Fatal(err)
+		}
+		scan("root unreadable", 1, 0, 2, false)
+		if err := os.Chmod(rootB, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+
 	// Both roots walk empty: the guard blocks cleanup until it is confirmed.
 	if err := os.RemoveAll(filepath.Join(rootA, "Some Author")); err != nil {
 		t.Fatal(err)
