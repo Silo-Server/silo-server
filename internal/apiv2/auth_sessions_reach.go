@@ -138,7 +138,7 @@ func demoVisitorOwnSession(ctx context.Context, settings apimw.DemoSettingsReade
 const demoVisitorKeyListRule = " In demo mode a caller that is not an administrator gets an empty list, whatever the account holds: demo visitors share one account, so its devices and approvals are other visitors'. " +
 	"That holds for every login session of such a caller, however it was opened, so it is decided before the session rule above: a session opened by device sign-in, or before this server recorded how sessions open, gets the empty list too rather than 403. " +
 	"An API key, an administrator acting as the account and another app's session are refused as above, and the setting is not read for them. " +
-	"For any other such caller, a server that has never read whether demo mode is on answers 500 internal_error rather than the list. An administrator gets the full list."
+	"For any other such caller, a server whose every read of whether demo mode is on has failed since it started answers 500 internal_error rather than the list; once a read has succeeded, a failed read answers from the last value. An administrator gets the full list."
 
 // demoVisitorListing reports whether listSessions answers the caller with
 // limitedLoginSessionPage because demo mode restricts it (demoVisitor). A
