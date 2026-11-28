@@ -2123,7 +2123,8 @@ A visitor cannot:
   An API key, an administrator acting as the account and another app's session keep their
   usual answer (`403 permission_denied` from the lists, every member false from
   `getAppKeySessionAccess`), and the setting is not read for them; for the visitor's own
-  session a process that has never read the setting answers `500 internal_error`. The
+  session a process whose reads of the setting have all failed since it started answers
+  `500 internal_error` (one that has read it once answers from its last value). The
   per-row actions are refused whether or not the row exists:
   `revokeAppDeviceKey`, `denyPendingAppKey` and `revokeDevicePreapproval` with the demo
   refusal, `approvePendingAppKey` with `409 capability_disabled`.

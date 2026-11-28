@@ -2080,9 +2080,10 @@ key, an administrator acting as the account and another app's session keep
 their usual answer (403 `permission_denied` from the lists, every member
 false from `GET /auth/keys/session`) and the setting is not read for them.
 Empty rather than reduced: none of those rows is the visitor's, and an empty
-list can't show a member added to the row later. A process that has never
-read the setting answers a visitor's session 500 `internal_error`, not the
-list. The administrator's lists are unchanged.
+list can't show a member added to the row later. A process whose reads of
+the setting have all failed since it started answers a visitor's session 500
+`internal_error`, not the list; one that has read it once answers from its
+last value when a read fails. The administrator's lists are unchanged.
 
 ## Backups
 
