@@ -60969,6 +60969,12 @@
       "value": "Tiada peranti disambungkan secara terus."
     }
   ],
+  "web.admin.settings.network.direct.connected.emptyOnThisServer": [
+    {
+      "type": 0,
+      "value": "Tiada peranti disambungkan terus ke pelayan ini."
+    }
+  ],
   "web.admin.settings.network.direct.connected.peerEndpoint": [
     {
       "type": 0,
@@ -61139,6 +61145,12 @@
     {
       "type": 0,
       "value": "Pendengar"
+    }
+  ],
+  "web.admin.settings.network.direct.loadError": [
+    {
+      "type": 0,
+      "value": "Tidak dapat memuatkan tetapan sambungan terus. Cuba lagi sebelum mengedit."
     }
   ],
   "web.admin.settings.network.direct.observedAddress": [

@@ -82870,6 +82870,12 @@
       "value": "Priamo nie je pripojené žiadne zariadenie."
     }
   ],
+  "web.admin.settings.network.direct.connected.emptyOnThisServer": [
+    {
+      "type": 0,
+      "value": "K tomuto serveru nie je priamo pripojené žiadne zariadenie."
+    }
+  ],
   "web.admin.settings.network.direct.connected.peerEndpoint": [
     {
       "type": 0,
@@ -83040,6 +83046,12 @@
     {
       "type": 0,
       "value": "Načúvacie body"
+    }
+  ],
+  "web.admin.settings.network.direct.loadError": [
+    {
+      "type": 0,
+      "value": "Nepodarilo sa načítať nastavenia priamych pripojení. Pred úpravami to skúste znova."
     }
   ],
   "web.admin.settings.network.direct.observedAddress": [

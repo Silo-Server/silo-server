@@ -83671,6 +83671,12 @@
       "value": "Нет устройств с прямым подключением."
     }
   ],
+  "web.admin.settings.network.direct.connected.emptyOnThisServer": [
+    {
+      "type": 0,
+      "value": "Нет устройств, подключённых к этому серверу напрямую."
+    }
+  ],
   "web.admin.settings.network.direct.connected.peerEndpoint": [
     {
       "type": 0,
@@ -83841,6 +83847,12 @@
     {
       "type": 0,
       "value": "Слушатели"
+    }
+  ],
+  "web.admin.settings.network.direct.loadError": [
+    {
+      "type": 0,
+      "value": "Не удалось загрузить настройки прямых подключений. Повторите попытку, прежде чем вносить изменения."
     }
   ],
   "web.admin.settings.network.direct.observedAddress": [

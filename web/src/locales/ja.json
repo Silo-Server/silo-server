@@ -61101,6 +61101,12 @@
       "value": "ダイレクト接続しているデバイスはありません。"
     }
   ],
+  "web.admin.settings.network.direct.connected.emptyOnThisServer": [
+    {
+      "type": 0,
+      "value": "このサーバーに直接接続しているデバイスはありません。"
+    }
+  ],
   "web.admin.settings.network.direct.connected.peerEndpoint": [
     {
       "type": 0,
@@ -61271,6 +61277,12 @@
     {
       "type": 0,
       "value": "リスナー"
+    }
+  ],
+  "web.admin.settings.network.direct.loadError": [
+    {
+      "type": 0,
+      "value": "直接接続の設定を読み込めませんでした。編集する前に再試行してください。"
     }
   ],
   "web.admin.settings.network.direct.observedAddress": [

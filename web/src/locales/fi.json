@@ -68114,6 +68114,12 @@
       "value": "Yhtään laitetta ei ole yhdistetty suoraan."
     }
   ],
+  "web.admin.settings.network.direct.connected.emptyOnThisServer": [
+    {
+      "type": 0,
+      "value": "Tähän palvelimeen ei ole yhdistetty suoraan yhtään laitetta."
+    }
+  ],
   "web.admin.settings.network.direct.connected.peerEndpoint": [
     {
       "type": 0,
@@ -68284,6 +68290,12 @@
     {
       "type": 0,
       "value": "Kuuntelijat"
+    }
+  ],
+  "web.admin.settings.network.direct.loadError": [
+    {
+      "type": 0,
+      "value": "Suorien yhteyksien asetusten lataaminen epäonnistui. Yritä uudelleen ennen muokkaamista."
     }
   ],
   "web.admin.settings.network.direct.observedAddress": [

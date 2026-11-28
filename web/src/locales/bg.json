@@ -68302,6 +68302,12 @@
       "value": "Няма директно свързано устройство."
     }
   ],
+  "web.admin.settings.network.direct.connected.emptyOnThisServer": [
+    {
+      "type": 0,
+      "value": "Няма устройство, свързано директно с този сървър."
+    }
+  ],
   "web.admin.settings.network.direct.connected.peerEndpoint": [
     {
       "type": 0,
@@ -68472,6 +68478,12 @@
     {
       "type": 0,
       "value": "Слушащи крайни точки"
+    }
+  ],
+  "web.admin.settings.network.direct.loadError": [
+    {
+      "type": 0,
+      "value": "Не можаха да се заредят настройките за директни връзки. Опитайте отново, преди да редактирате."
     }
   ],
   "web.admin.settings.network.direct.observedAddress": [

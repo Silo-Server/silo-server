@@ -74625,6 +74625,12 @@
       "value": "אין מכשיר שמחובר ישירות."
     }
   ],
+  "web.admin.settings.network.direct.connected.emptyOnThisServer": [
+    {
+      "type": 0,
+      "value": "אין מכשיר שמחובר ישירות לשרת הזה."
+    }
+  ],
   "web.admin.settings.network.direct.connected.peerEndpoint": [
     {
       "type": 0,
@@ -74795,6 +74801,12 @@
     {
       "type": 0,
       "value": "נקודות האזנה"
+    }
+  ],
+  "web.admin.settings.network.direct.loadError": [
+    {
+      "type": 0,
+      "value": "לא ניתן היה לטעון את הגדרות החיבורים הישירים. יש לבחור בלחצן ”ניסיון חוזר” לפני העריכה."
     }
   ],
   "web.admin.settings.network.direct.observedAddress": [

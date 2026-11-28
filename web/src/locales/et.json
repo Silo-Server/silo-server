@@ -68694,6 +68694,12 @@
       "value": "Ükski seade pole otse ühendatud."
     }
   ],
+  "web.admin.settings.network.direct.connected.emptyOnThisServer": [
+    {
+      "type": 0,
+      "value": "Selle serveriga pole ühtegi seadet otse ühendatud."
+    }
+  ],
   "web.admin.settings.network.direct.connected.peerEndpoint": [
     {
       "type": 0,
@@ -68864,6 +68870,12 @@
     {
       "type": 0,
       "value": "Kuularid"
+    }
+  ],
+  "web.admin.settings.network.direct.loadError": [
+    {
+      "type": 0,
+      "value": "Otseühenduse seadeid ei õnnestunud laadida. Enne muutmist proovige uuesti."
     }
   ],
   "web.admin.settings.network.direct.observedAddress": [

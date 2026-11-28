@@ -67998,6 +67998,12 @@
       "value": "Ingen enhet är direktansluten."
     }
   ],
+  "web.admin.settings.network.direct.connected.emptyOnThisServer": [
+    {
+      "type": 0,
+      "value": "Ingen enhet är ansluten direkt till den här servern."
+    }
+  ],
   "web.admin.settings.network.direct.connected.peerEndpoint": [
     {
       "type": 0,
@@ -68168,6 +68174,12 @@
     {
       "type": 0,
       "value": "Lyssnare"
+    }
+  ],
+  "web.admin.settings.network.direct.loadError": [
+    {
+      "type": 0,
+      "value": "Det gick inte att läsa in inställningarna för direktanslutningar. Försök igen innan du redigerar."
     }
   ],
   "web.admin.settings.network.direct.observedAddress": [

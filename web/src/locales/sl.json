@@ -82569,6 +82569,12 @@
       "value": "Nobena naprava ni povezana neposredno."
     }
   ],
+  "web.admin.settings.network.direct.connected.emptyOnThisServer": [
+    {
+      "type": 0,
+      "value": "Na ta strežnik ni neposredno povezana nobena naprava."
+    }
+  ],
   "web.admin.settings.network.direct.connected.peerEndpoint": [
     {
       "type": 0,
@@ -82739,6 +82745,12 @@
     {
       "type": 0,
       "value": "Poslušalci"
+    }
+  ],
+  "web.admin.settings.network.direct.loadError": [
+    {
+      "type": 0,
+      "value": "Nastavitev neposrednih povezav ni bilo mogoče naložiti. Pred urejanjem poskusite znova."
     }
   ],
   "web.admin.settings.network.direct.observedAddress": [

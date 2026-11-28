@@ -76481,6 +76481,12 @@
       "value": "Neviena ierīce nav savienota tieši."
     }
   ],
+  "web.admin.settings.network.direct.connected.emptyOnThisServer": [
+    {
+      "type": 0,
+      "value": "Ar šo serveri nav tieši savienota neviena ierīce."
+    }
+  ],
   "web.admin.settings.network.direct.connected.peerEndpoint": [
     {
       "type": 0,
@@ -76651,6 +76657,12 @@
     {
       "type": 0,
       "value": "Klausītāji"
+    }
+  ],
+  "web.admin.settings.network.direct.loadError": [
+    {
+      "type": 0,
+      "value": "Neizdevās ielādēt tiešo savienojumu iestatījumus. Pirms rediģēšanas mēģiniet vēlreiz."
     }
   ],
   "web.admin.settings.network.direct.observedAddress": [

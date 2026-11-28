@@ -61517,6 +61517,12 @@
       "value": "当前没有直连的设备。"
     }
   ],
+  "web.admin.settings.network.direct.connected.emptyOnThisServer": [
+    {
+      "type": 0,
+      "value": "没有设备直接连接到此服务器。"
+    }
+  ],
   "web.admin.settings.network.direct.connected.peerEndpoint": [
     {
       "type": 0,
@@ -61687,6 +61693,12 @@
     {
       "type": 0,
       "value": "监听器"
+    }
+  ],
+  "web.admin.settings.network.direct.loadError": [
+    {
+      "type": 0,
+      "value": "无法加载直接连接设置。请先重试再编辑。"
     }
   ],
   "web.admin.settings.network.direct.observedAddress": [

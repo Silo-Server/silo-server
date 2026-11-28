@@ -75422,6 +75422,12 @@
       "value": "Nijedan uređaj nije izravno povezan."
     }
   ],
+  "web.admin.settings.network.direct.connected.emptyOnThisServer": [
+    {
+      "type": 0,
+      "value": "Nijedan uređaj nije izravno povezan s ovim poslužiteljem."
+    }
+  ],
   "web.admin.settings.network.direct.connected.peerEndpoint": [
     {
       "type": 0,
@@ -75592,6 +75598,12 @@
     {
       "type": 0,
       "value": "Slušatelji"
+    }
+  ],
+  "web.admin.settings.network.direct.loadError": [
+    {
+      "type": 0,
+      "value": "Nije moguće učitati postavke izravnih veza. Pokušajte ponovno prije uređivanja."
     }
   ],
   "web.admin.settings.network.direct.observedAddress": [

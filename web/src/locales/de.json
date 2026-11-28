@@ -67902,6 +67902,12 @@
       "value": "Kein Gerät ist direkt verbunden."
     }
   ],
+  "web.admin.settings.network.direct.connected.emptyOnThisServer": [
+    {
+      "type": 0,
+      "value": "Kein Gerät ist direkt mit diesem Server verbunden."
+    }
+  ],
   "web.admin.settings.network.direct.connected.peerEndpoint": [
     {
       "type": 0,
@@ -68072,6 +68078,12 @@
     {
       "type": 0,
       "value": "Listener"
+    }
+  ],
+  "web.admin.settings.network.direct.loadError": [
+    {
+      "type": 0,
+      "value": "Die Einstellungen für direkte Verbindungen konnten nicht geladen werden. Versuche es erneut, bevor du etwas bearbeitest."
     }
   ],
   "web.admin.settings.network.direct.observedAddress": [

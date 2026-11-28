@@ -82565,6 +82565,12 @@
       "value": "Жоден пристрій не під’єднано напряму."
     }
   ],
+  "web.admin.settings.network.direct.connected.emptyOnThisServer": [
+    {
+      "type": 0,
+      "value": "Немає пристроїв, під’єднаних безпосередньо до цього сервера."
+    }
+  ],
   "web.admin.settings.network.direct.connected.peerEndpoint": [
     {
       "type": 0,
@@ -82735,6 +82741,12 @@
     {
       "type": 0,
       "value": "Слухачі"
+    }
+  ],
+  "web.admin.settings.network.direct.loadError": [
+    {
+      "type": 0,
+      "value": "Не вдалося завантажити налаштування прямих з’єднань. Повторіть спробу, перш ніж вносити зміни."
     }
   ],
   "web.admin.settings.network.direct.observedAddress": [
