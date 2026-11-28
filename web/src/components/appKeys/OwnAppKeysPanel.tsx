@@ -244,8 +244,11 @@ function DeviceLists({
   const waiting = data.devices.filter((key) => key.status === "pending");
   const enrolled = data.devices.filter((key) => key.status !== "pending");
   const approved = preapprovals.data ?? [];
-  const empty =
-    !data.person_key && data.devices.length === 0 && preapprovals.isSuccess && !approved.length;
+  // Approvals count only while they are shown: a failed refresh keeps the
+  // last answer in data, but the list then shows its error instead.
+  const listed =
+    !!data.person_key || data.devices.length > 0 || (!preapprovals.isError && approved.length > 0);
+  const empty = !listed && preapprovals.isSuccess;
   const dialog = dialogText(t, selection);
   return (
     <>
@@ -265,9 +268,10 @@ function DeviceLists({
           {t("web.settings.sessions.refresh")}
         </Button>
       </div>
-      {/* It speaks of the listed devices; a demo visitor's lists, or an
-          account's with none, have nothing it could be about. */}
-      {state && !on && !empty && (
+      {/* It speaks of the listed devices, so it waits for one: a demo
+          visitor's lists, or an account's with none, have nothing it could be
+          about, including while the approvals load or after they fail. */}
+      {state && !on && listed && (
         <p className="surface-panel-subtle text-muted-foreground p-3 text-sm">
           {state === "disabled" ? t(`${P}.off`) : t(`${P}.unavailable`)}
         </p>
