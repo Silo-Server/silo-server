@@ -8,11 +8,12 @@
 -- file changed. This rewrites those stored tracks the same way. A track with
 -- no compatibility id, or one Jellyfin does not map, stays DOVI, as a scan
 -- leaves it. Every other track, and its order, is kept as it is.
+-- The new array is built from mf.video_tracks itself, so a row that another
+-- server rewrites and commits while this runs is rechecked and rebuilt from
+-- its committed value rather than overwritten with the one read earlier.
 UPDATE media_files AS mf
-SET video_tracks = fixed.tracks
-FROM (
-    SELECT f.id,
-           jsonb_agg(
+SET video_tracks = (
+    SELECT jsonb_agg(
                CASE
                    WHEN track ->> 'dv_profile' = '10'
                         AND lower(track ->> 'video_range_type') = 'dovi'
@@ -27,14 +28,11 @@ FROM (
                    ELSE track
                END
                ORDER BY position
-           ) AS tracks
-    FROM media_files AS f
-    CROSS JOIN LATERAL jsonb_array_elements(f.video_tracks) WITH ORDINALITY AS t(track, position)
-    WHERE jsonb_typeof(f.video_tracks) = 'array'
-      AND f.video_tracks @? '$[*] ? (@.dv_profile == 10 && @.video_range_type like_regex "^dovi$" flag "i" && (@.dv_bl_compat_id == 1 || @.dv_bl_compat_id == 2 || @.dv_bl_compat_id == 4))'
-    GROUP BY f.id
-) AS fixed
-WHERE mf.id = fixed.id;
+           )
+    FROM jsonb_array_elements(mf.video_tracks) WITH ORDINALITY AS t(track, position)
+)
+WHERE jsonb_typeof(mf.video_tracks) = 'array'
+  AND mf.video_tracks @? '$[*] ? (@.dv_profile == 10 && @.video_range_type like_regex "^dovi$" flag "i" && (@.dv_bl_compat_id == 1 || @.dv_bl_compat_id == 2 || @.dv_bl_compat_id == 4))';
 
 -- +goose Down
 -- The rewritten range types are what a scan of the same files stores now, and
