@@ -90,6 +90,7 @@ func TestMatchMDBListKeepsSecretsOutOfTheSyncMessage(t *testing.T) {
 	for name, readErr := range map[string]error{
 		"plugin reason":      &collectionutil.MDBListReadError{Kind: collectionutil.MDBListListUnreadable, Reason: "list read failed: api_key=hunter2secret"},
 		"unclassified error": errors.New("plugin call failed: apikey=hunter2secret"),
+		"gRPC description":   errors.New("rpc error: code = Unknown desc = api_key=hunter2secret"),
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
