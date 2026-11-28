@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import type { AdminUser } from "@/api/types";
 import type { AdminSignInLink } from "@/api/v2/adminUsers";
 import { V2ProblemError } from "@/api/v2/request";
-import { useCreateSignInLink } from "@/hooks/queries/admin/users";
+import { useCreateSignInLink } from "@/hooks/queries/admin/signInLinks";
 import { useT } from "@/i18n";
 import { copyTextToClipboard } from "@/lib/clipboard";
 import { formatDateTime } from "@/lib/datetime";

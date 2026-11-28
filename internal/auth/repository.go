@@ -414,8 +414,7 @@ func (r *UserRepository) Update(ctx context.Context, id int, input models.Update
 		return err
 	}
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
-	// A username change takes the account's profile locks before the
-	// account row, as MutateAdminAccount does.
+	// A username change locks the account's profiles before its row, as MutateAdminAccount does.
 	if input.Username != nil {
 		if err := pgstore.LockAccountForImport(ctx, tx, id); err != nil {
 			return err
