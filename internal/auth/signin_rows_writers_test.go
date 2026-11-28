@@ -94,14 +94,18 @@ var installationRowLockers = map[string]string{
 	"internal/plugins/provision_apply.go:advanceProvisionRuntime":        beforeSettings,
 	"internal/plugins/provision_apply.go:applyValues":                    beforeSettings,
 	"internal/plugins/runtime_config.go:compareAndSwapGlobalConfig":      beforeSettings,
-	"internal/backup/plugin_releases.go:CarryPluginReleases":             restoredDatabase,
-	"internal/backup/plugin_releases.go:copyPluginRelease":               restoredDatabase,
-	"internal/backup/plugin_releases.go:DisablePlugins":                  restoredDatabase,
+	// A key-share lock through a JOIN, in one statement of its own.
+	"internal/plugins/event_delivery_store.go:Enqueue":       beforeSettings,
+	"internal/backup/plugin_releases.go:CarryPluginReleases": restoredDatabase,
+	"internal/backup/plugin_releases.go:copyPluginRelease":   restoredDatabase,
+	"internal/backup/plugin_releases.go:DisablePlugins":      restoredDatabase,
 }
 
 // installationRowLock matches SQL that locks plugin_installations rows
-// (FOR SHARE, FOR UPDATE, FOR NO KEY UPDATE) or updates or deletes them.
-var installationRowLock = regexp.MustCompile(`(?is)\bfrom\s+(?:"?public"?\.)?"?plugin_installations\b[^;]*\bfor\s+(?:no\s+key\s+update|update|share|key\s+share)\b` +
+// (FOR SHARE, FOR UPDATE, FOR NO KEY UPDATE), from its FROM or a JOIN, or
+// updates or deletes them. It reads one string literal at a time, so SQL
+// built by concatenating literals or at run time is not seen.
+var installationRowLock = regexp.MustCompile(`(?is)\b(?:from|join)\s+(?:"?public"?\.)?"?plugin_installations\b[^;]*\bfor\s+(?:no\s+key\s+update|update|share|key\s+share)\b` +
 	`|\b(?:update(?:\s+only)?|delete\s+from(?:\s+only)?)\s+(?:"?public"?\.)?"?plugin_installations\b`)
 
 // signInRowWriters is every statement outside tests that writes
