@@ -2101,7 +2101,13 @@ restored. The rules are in [backups.md](backups.md#credentials); in short:
   creation time. Where the backup gives that id to another account (an account
   deleted, and its id taken again after a restore moved the id sequence back),
   the live account's keys go with the live account, and the backup's account
-  keeps its own keys as the backup has them.
+  keeps its own keys as the backup has them. One exception: where such a live
+  account holds a public key or key id the backup's account has (the same app
+  install, enrolled since to another account, under the backup's account's id
+  or a fresh one), the backup's row comes back revoked and the restore names
+  it. The live server knows the install moved, so the restore fails safe: the
+  install does not sign in as the backup's account, and that account's
+  devices list shows the device was removed.
 - On a server that never held the keys, the backup's come back as the backup
   has them: a key revoked after the backup works again, and so does a person
   key replaced after it, as a password changed after the backup does. After
@@ -2110,8 +2116,10 @@ restored. The rules are in [backups.md](backups.md#credentials); in short:
   record at their next sign-in, but that is what the apps do, not something
   the server guarantees.
 - Nothing is deleted except a restored row whose public key a live row of
-  another account now holds, so a public key stays enrolled once, revoked rows
-  included. The restore revokes, during the restore, a provider-bound key
+  another account the restored data also has now holds, so a public key stays
+  enrolled once, revoked rows included. Because a revoked row still holds its
+  public key, an install whose restored key came back revoked enrolls a new
+  key; it can't enroll the same one again. The restore revokes, during the restore, a provider-bound key
   whose sign-in link is not in the restored data, a key enrolled since the
   backup on an account the backup gives more authority, and a waiting device
   key only the backup has.

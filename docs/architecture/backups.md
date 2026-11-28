@@ -2103,12 +2103,14 @@ that holds a bearer secret or a public capability, each one way:
   live server since can hold an id another account has in the backup; that
   account's keys go with it, as its other credentials do, and are listed as
   dropped, while the backup's account keeps its own keys as the backup has
-  them. Unlike the other carried credentials, a key of the same account is
-  written whatever authority the backup gives it, and the rules below revoke
-  it instead. Key rows are never deleted while their account exists, so on
-  the deployment
-  the backup came from a key revoked since stays revoked, a key enrolled
-  since keeps working, and a person key replaced since stays replaced. On a
+  them. Unlike the other carried credentials, a live key of the same
+  account is written whatever authority the backup gives the account; only
+  a key enrolled since the backup is revoked where the backup gives more
+  authority (below), and the keys the backup holds keep their live state.
+  Key rows are never deleted while their account exists, so on the
+  deployment the backup came from a key revoked since stays revoked, a key
+  enrolled since keeps working, and a person key replaced since stays
+  replaced. On a
   server that never held these keys the backup's keys come back as the
   backup has them, so a key revoked after the backup works again there, and
   so does a person key replaced after it, as a password changed after the
@@ -2116,11 +2118,28 @@ that holds a bearer secret or a public capability, each one way:
   their account. `appKeySettle` then keeps the rules the tables rely on,
   revoking rather than deleting, so a revoked public key can never be
   enrolled again:
-  - A public key is enrolled once: a restored row whose public key or key
-    id a live row of another id holds (its account deleted since, and the
-    key enrolled again on another) is left out and listed. Restored person
-    keys are staged as revoked before the live rows are written, so a
-    person key replaced since doesn't break the one-live-key index.
+  - A public key is enrolled once. A restored row whose public key or key
+    id a live row of another id holds, on an account that is the same
+    account in the restored data (the backup's account deleted since, and
+    the key enrolled again on one the backup also has), is left out and
+    listed; the live row wins it.
+  - A restored row whose public key or key id a live row of any other
+    account holds (one the backup doesn't have, or one whose id the backup
+    gives to another account) is kept revoked and listed as now enrolled to
+    another account (`movedAppKeys`), whether that account took the
+    backup's account's id or a fresh one. The live server knows the app
+    install moved to someone else, so the restore fails safe rather than
+    signing the install in as the backup's account, and keeps the row so
+    that account sees the device was removed. The live row is not written
+    (it is not the same account), so the public key ends up enrolled once,
+    as the revoked row. The unique public key and key id include revoked
+    rows, so that install can't enroll the same key again while the
+    backup's account exists: the person using it signs in another way, and
+    the app enrolls a new key. The account the live server enrolled it to
+    rolls back with the accounts and isn't in the restored data.
+  - Restored person keys are staged as revoked before the live rows are
+    written, so a person key replaced since doesn't break the one-live-key
+    index.
   - A key enrolled since the backup on an account the backup gives more
     authority (not in `carried_owners`) is revoked, as a promotion revokes
     keys; the keys the backup holds keep their live state.
