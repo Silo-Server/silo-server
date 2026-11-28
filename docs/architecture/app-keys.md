@@ -2064,11 +2064,26 @@ inherits it. A `demo.enabled` that can't be read fails those routes; it is
 never taken as "not a demo". Approving a device sign-in in advance is not behind the switch;
 it carries the ordinary demo restriction (refused for a caller who is not an
 administrator) and the device login capability reports `preapprove: false`.
-The key lists stay open in demo mode, so its visitors can see and revoke
-keys enrolled before it was turned on, but `GET /auth/keys` and
-`GET /auth/keys/pending` answer `enrolled_ip_address` as the empty string to a
-caller who is not an administrator: those keys' addresses are not every
-visitor's to see. The administrator's list is unchanged.
+Keys and approvals made before demo mode was turned on are not every
+visitor's to see, and no visitor can change one (revoking a key, denying a
+waiting device and withdrawing an approval carry the demo restriction,
+approving is behind the switch). So for a visitor's own login session
+`GET /auth/keys`, `GET /auth/keys/pending` and `GET /auth/device/preapprovals`
+answer an empty list, and `GET /auth/keys/session` answers `list` true and
+the rest false. One rule decides it (`demoVisitor`, through
+`demoVisitorOwnSession` in `internal/apiv2`): demo mode is on and the caller
+is not an administrator. It applies only to the account's own login
+session, not another app's, and is judged before the rule on how that
+session was opened. So a session opened by password, by device sign-in, by
+demo sign-in or with no record of how gets the same answer, while an API
+key, an administrator acting as the account and another app's session keep
+their usual answer (403 `permission_denied` from the lists, every member
+false from `GET /auth/keys/session`) and the setting is not read for them.
+Empty rather than reduced: none of those rows is the visitor's, and an empty
+list can't show a member added to the row later. A process whose reads of
+the setting have all failed since it started answers a visitor's session 500
+`internal_error`, not the list; one that has read it once answers from its
+last value when a read fails. The administrator's lists are unchanged.
 
 ## Backups
 
