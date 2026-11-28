@@ -449,6 +449,7 @@
 ./internal/auth TestSessionEndersLockInIDOrderDB
 ./internal/auth TestSignInLinkCodeRedeemAgainstSweepDB
 ./internal/auth TestPluginWriteAgainstKeyPathsDB
+./internal/api/handlers TestRestoreSwitchOffAgainstPluginWriteDB
 ./internal/auth TestLocalPasswordOffMatchesMainWithoutKeysDB
 ./internal/auth TestLocalPasswordOffPageAndRefusalAgreeDB
 ./internal/auth TestSwitchOffAfterRenewalReadDB

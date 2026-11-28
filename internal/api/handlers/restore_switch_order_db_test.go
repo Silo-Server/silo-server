@@ -20,11 +20,24 @@ import (
 // other path does, so it forms no cycle with a plugin write that guards
 // sign-in (installation row, then the settings lock). Staged: a holder keeps
 // the settings lock; the restore asks for it first, the plugin write takes
-// its installation row and asks second; then the holder lets go. With the
-// installation rows taken after the settings lock, the restore got the
-// settings lock, its sweep waited on the installation the plugin write held,
-// and the plugin write waited on the settings lock: Postgres aborted one.
+// its installation row and asks second; then the holder lets go.
+//
+//   - installed before the restore: with the installation rows taken after
+//     the settings lock, the restore got the settings lock, its sweep waited
+//     on the installation the plugin write held, and the plugin write waited
+//     on the settings lock: Postgres aborted one.
+//   - installed after the restore took the rows: a sweep that took the rows
+//     again under the settings lock waited on the new installation the
+//     plugin write held, the same cycle. The sweep takes no installation row
+//     of its own (endKeySessionsTx).
 func TestRestoreSwitchOffAgainstPluginWriteDB(t *testing.T) {
+	for _, installedAfter := range []bool{false, true} {
+		name := map[bool]string{false: "installed before the restore", true: "installed after the restore took the rows"}[installedAfter]
+		t.Run(name, func(t *testing.T) { restoreSwitchOffAgainstPluginWrite(t, installedAfter) })
+	}
+}
+
+func restoreSwitchOffAgainstPluginWrite(t *testing.T, installedAfter bool) {
 	f := newSwitchWriteFixture(t)
 	ctx := t.Context()
 	h := &AdminHandler{SettingsRepo: serversettings.NewServerSettingsRepo(f.pool), pool: f.pool}
@@ -39,15 +52,20 @@ func TestRestoreSwitchOffAgainstPluginWriteDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	var installation int
-	if err := f.pool.QueryRow(ctx, `INSERT INTO plugin_installations (plugin_id, version, install_path, enabled, update_policy, kind)
-		VALUES ($1, '0', '/nonexistent/'||$1, true, 'manual', 'plugin') RETURNING id`, "restore-order-"+f.suffix).Scan(&installation); err != nil {
-		t.Fatal(err)
+	install := func() {
+		if err := f.pool.QueryRow(ctx, `INSERT INTO plugin_installations (plugin_id, version, install_path, enabled, update_policy, kind)
+			VALUES ($1, '0', '/nonexistent/'||$1, true, 'manual', 'plugin') RETURNING id`, "restore-order-"+f.suffix).Scan(&installation); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			_, _ = f.pool.Exec(context.Background(), `DELETE FROM plugin_installations WHERE id = $1`, installation)
+		})
+		if _, err := f.pool.Exec(ctx, `INSERT INTO plugin_auth_bindings (plugin_installation_id, capability_id, enabled) VALUES ($1, 'oidc', false)`, installation); err != nil {
+			t.Fatal(err)
+		}
 	}
-	t.Cleanup(func() {
-		_, _ = f.pool.Exec(context.Background(), `DELETE FROM plugin_installations WHERE id = $1`, installation)
-	})
-	if _, err := f.pool.Exec(ctx, `INSERT INTO plugin_auth_bindings (plugin_installation_id, capability_id, enabled) VALUES ($1, 'oidc', false)`, installation); err != nil {
-		t.Fatal(err)
+	if !installedAfter {
+		install()
 	}
 	restore := func(ctx context.Context) error {
 		return pgx.BeginFunc(ctx, f.pool, func(tx pgx.Tx) error {
@@ -83,11 +101,14 @@ func TestRestoreSwitchOffAgainstPluginWriteDB(t *testing.T) {
 			returned <- fmt.Errorf("party %d: %w", i+1, err)
 		}()
 	}
-	// The restore waits on the settings lock (or, with the order fixed,
-	// takes the installation rows and then waits there); the plugin write
-	// then waits behind the holder or the restore.
+	// The restore takes the installation rows there are and waits on the
+	// settings lock; the plugin write then waits behind the holder or the
+	// restore.
 	start(0, restore)
 	first := f.blockedBy(t, holder, returned)
+	if installedAfter {
+		install()
+	}
 	start(1, pluginWrite)
 	f.blockedByEither(t, []uint32{holder, first}, returned)
 	if err := hold.Rollback(ctx); err != nil {

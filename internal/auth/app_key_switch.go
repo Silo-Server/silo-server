@@ -80,9 +80,10 @@ func lockAppKeySwitch(ctx context.Context, tx pgx.Tx) error {
 // with a grant (both carry device_key_id). Sessions opened by a password, a
 // provider or device sign-in are untouched, and so are the keys: turning the
 // switch back on lets each device sign in again. The settings write that
-// turns the switch off calls it in its own transaction, which holds the
-// settings lock in exclusive mode, so the sweep and the write commit
-// together. It answers how many sessions it ended.
+// turns the switch off calls it in its own transaction, which took every
+// plugin installation row (LockSwitchWrite or LockPluginInstallationsShared)
+// and then the settings lock in exclusive mode, so the sweep and the write
+// commit together. It answers how many sessions it ended.
 //
 // It runs endKeySessionsTx over every key session.
 func EndAppKeySessionsTx(ctx context.Context, tx pgx.Tx) (int64, error) {
@@ -92,23 +93,24 @@ func EndAppKeySessionsTx(ctx context.Context, tx pgx.Tx) (int64, error) {
 // endKeySessionsTx ends the live key sessions (device_key_id set) of the
 // session IDs in only, or every one when only is nil. It works across
 // accounts, so it can't take each account's row and identities first as
-// other writers of sessions do. Its order, after the settings lock the
-// caller holds:
+// other writers of sessions do. Its order:
 //
-//   - every plugin installation row (share, in id order). A plugin uninstall
-//     locks its installation row before it deletes the identities whose
-//     sessions it clears, so either the uninstall waits there for this to
-//     commit, or this waits there, holding no session row.
+//   - every plugin installation row (share, in id order), which the caller
+//     takes before the settings lock (lockInstallationsShared). A plugin
+//     uninstall locks its installation row before it deletes the
+//     identities whose sessions it clears, so either the uninstall waits
+//     there for this to commit, or this waits there, holding no session
+//     row. An installation added after the caller took them is not this
+//     function's to lock: its uninstall needs the settings lock the caller
+//     holds before it deletes anything, and taking that row here, under
+//     the settings lock, would wait on a plugin write that holds the row
+//     and waits for the settings lock.
+//   - the settings lock, which the caller holds.
 //   - the sessions, in id order (lockSessionsInOrder), as every path that
 //     ends several sessions takes them. Ending a session writes only its
 //     row: a device sign-in it approved in advance stops being honored
 //     because collection reads the session's state (approverLive).
 func endKeySessionsTx(ctx context.Context, tx pgx.Tx, only []string) (int64, error) {
-	// Callers take these before the settings lock (lockInstallationsShared);
-	// taking them again here changes nothing for them.
-	if err := lockInstallationsShared(ctx, tx); err != nil {
-		return 0, err
-	}
 	const ending = `device_key_id IS NOT NULL AND revoked_at IS NULL AND ($1::text[] IS NULL OR id = ANY($1))`
 	if err := lockSessionsInOrder(ctx, tx, ending, only); err != nil {
 		return 0, err
