@@ -237,3 +237,30 @@ it("drops an edit queued behind a reset that fails", async () => {
 
   expect(onSave).not.toHaveBeenCalled();
 });
+
+// A second reset requested while the first is in flight owns the edits made
+// after it, so the first reset failing doesn't drop them (#4545 review).
+it("keeps an edit made after a second reset when the first reset fails", async () => {
+  const firstReset = deferred();
+  const secondReset = deferred();
+  const onSave = vi.fn().mockResolvedValue(undefined);
+  const onReset = vi
+    .fn()
+    .mockReturnValueOnce(firstReset.promise)
+    .mockReturnValueOnce(secondReset.promise);
+  const { unmount } = renderDialog(onSave, onReset);
+
+  fireEvent.click(screen.getByRole("button", { name: "Reset override" }));
+  unmount();
+  renderDialog(onSave, onReset);
+  fireEvent.click(screen.getByRole("button", { name: "Reset override" }));
+  fireEvent.click(radio("Large"));
+
+  await act(async () => firstReset.reject(new Error("rejected")));
+  expect(onReset).toHaveBeenCalledTimes(2);
+  expect(onSave).not.toHaveBeenCalled();
+
+  await act(async () => secondReset.resolve());
+  expect(onSave).toHaveBeenCalledTimes(1);
+  expect(savedValue(onSave, 0)).toEqual({ ...DEFAULT_SUBTITLE_APPEARANCE, fontSize: "large" });
+});

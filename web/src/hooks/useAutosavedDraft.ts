@@ -162,7 +162,8 @@ export function useAutosavedDraft<T extends object>(initial: T, key?: string) {
    * value back), and edits made after it wait for it and then build on
    * `cleared()`, read once the clear has succeeded: the value in effect with
    * nothing stored here, such as one inherited from a wider scope. If the
-   * clear fails, edits made after it are dropped. The clear outlives the
+   * clear fails, edits made after it are dropped, unless a later clear is
+   * waiting: those edits then wait for that one. The clear outlives the
    * editor: the value stays in flight under its key until the clear settles,
    * so an editor reopened meanwhile queues behind it.
    */
@@ -178,7 +179,9 @@ export function useAutosavedDraft<T extends object>(initial: T, key?: string) {
           },
           () => {
             // The stored value is unknown after a failed clear, so edits
-            // queued behind it don't go out built on a guess.
+            // queued behind it don't go out built on a guess. Edits made
+            // after a later reset belong to that reset and wait for it.
+            if (m.queuedClear) return;
             m.queued = null;
             m.queuedSave = null;
           },
