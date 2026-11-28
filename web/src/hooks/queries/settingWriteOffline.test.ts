@@ -145,6 +145,16 @@ describe("useShowThenSave after an online failure", () => {
     },
   );
 
+  // The newer change saved, so the user's choice stands and nothing failed.
+  it("doesn't report a rejection of a change a newer one replaced", async () => {
+    expect(await run(["large", "x-large", [0, REJECTED], [1, "saved"]])).toEqual({
+      shown: "x-large",
+      cached: "x-large",
+      reconciled: 0,
+    });
+    expect(toastError).not.toHaveBeenCalled();
+  });
+
   it("leaves an ambiguous failure superseded by a newer change to that change", async () => {
     expect(await run(["large", "x-large", [0, problem(502)], [1, "saved"]])).toEqual({
       shown: "x-large",

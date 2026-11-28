@@ -247,10 +247,12 @@ export function useShowThenSave(
                 owedReconciles.current.set(cacheOwner, reconcile);
               }
             }
-          } else if (!unsaved(error)) {
+          } else if (!isDefinitiveSettingMutationRejection(error)) {
             // A replaced change that may have saved. A newer one that saves
             // supersedes it; one that is rejected puts back `stored`, which
             // may be older than this change, so the reconcile is owed then.
+            // Classified without `unsaved`, which reports: only the newest
+            // change's failure is the user's to hear about.
             pending.replacedMayHaveSaved = true;
             if (pending.restored && reconcile) owedReconciles.current.set(cacheOwner, reconcile);
           }
