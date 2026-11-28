@@ -19,10 +19,12 @@ import (
 // TestDemoSessionRoutesDB: through the real services, a demo session (demo
 // sign-in, no credential) is refused every route that leaves lasting access
 // to the account, with the answer the other limited sessions get (403
-// permission_denied), on a demo server, after demo mode is turned off with
+// permission_denied), after demo mode is turned off with
 // app keys on, and while the demo setting cannot be read (the server's
-// remembering reader answers the last value it read, off). It may still
-// approve a device sign-in waiting now. A password session of the same
+// remembering reader answers the last value it read, off). On a demo server
+// demo mode refuses the changes to every visitor first, and the three key
+// lists answer a demo session empty, as they answer a password session of the
+// demo account. It may still approve a device sign-in waiting now. A password session of the same
 // account is not refused for how it was opened. Regression: with demo mode
 // off, demo sign-in's session had no recorded origin and kept what sessions
 // older than the record keep.
@@ -65,6 +67,17 @@ func TestDemoSessionRoutesDB(t *testing.T) {
 			keySwitch(t, d, "true")
 			for _, r := range refused {
 				rec := do(t, d.handler, r.method, r.path, r.body, bearer("tok-demo"))
+				if state.demo && r.method == http.MethodGet {
+					// The three lists answer every demo visitor empty,
+					// however the session was opened, before the session
+					// rule: a demo session gets exactly what a password
+					// session of the demo account gets.
+					phone := do(t, d.handler, r.method, r.path, r.body, bearer("tok-phone"))
+					if rec.Code != http.StatusOK || rec.Body.String() != phone.Body.String() {
+						t.Errorf("demo session %s %s on a demo server: %d %s, password session %d %s", r.method, r.path, rec.Code, rec.Body.String(), phone.Code, phone.Body.String())
+					}
+					continue
+				}
 				if state.demo {
 					// Demo mode refuses these to every visitor first, as it
 					// does without this change: the demo refusal, or app
