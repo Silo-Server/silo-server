@@ -18,6 +18,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/collections/templates"
 	"github.com/Silo-Server/silo-server/internal/collectionutil"
+	"github.com/Silo-Server/silo-server/internal/logredact"
 	"github.com/Silo-Server/silo-server/internal/mdblist"
 	"github.com/Silo-Server/silo-server/internal/usercollections"
 	"github.com/Silo-Server/silo-server/internal/userstore"
@@ -377,7 +378,9 @@ func (h *UserCollectionImportHandler) ServerMDBListAccountLists(ctx context.Cont
 				return MDBListAccountListsView{}, apiError(http.StatusBadGateway, "upstream_error", "The server's MDBList API key has used up its daily MDBList limit")
 			}
 		}
-		return MDBListAccountListsView{}, apiError(http.StatusBadGateway, "upstream_error", fmt.Sprintf("Reading MDBList lists failed: %v", err))
+		// The client masks the key and MDBList's secret assignments already;
+		// sanitize the whole text too, since it reaches an API response.
+		return MDBListAccountListsView{}, apiError(http.StatusBadGateway, "upstream_error", logredact.SanitizeText(fmt.Sprintf("Reading MDBList lists failed: %v", err)))
 	}
 	if lists == nil {
 		lists = []mdblist.AccountList{}

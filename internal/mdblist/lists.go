@@ -49,7 +49,7 @@ type AccountList struct {
 	Owned bool
 }
 
-// accountListJSON is one entry of /lists/user or /lists/user/liked.
+// accountListJSON is one entry of /lists/user or of /lists/liked's lists.
 type accountListJSON struct {
 	ID        flexInt `json:"id"`
 	Name      string  `json:"name"`
@@ -189,9 +189,10 @@ func (c *Client) listItemsByID(ctx context.Context, key string, id int64, maxEnt
 			break
 		}
 	}
-	if len(entries) > maxEntries {
-		entries = entries[:maxEntries]
-	}
+	// No cut here: a list can hold movies and shows, and a page lists its
+	// movies first, so cutting in append order could drop higher-ranked
+	// shows. ListItems sorts by rank and cuts; the loop already stopped
+	// within a page of maxEntries.
 	return entries, nil
 }
 
@@ -248,11 +249,12 @@ func (c *Client) AccountLists(ctx context.Context) ([]AccountList, error) {
 	if key == "" {
 		return nil, ErrNotConfigured
 	}
-	var own, liked []accountListJSON
+	var own []accountListJSON
 	if err := c.getJSON(ctx, key, "/lists/user", nil, &own); err != nil {
 		return nil, err
 	}
-	if err := c.getJSON(ctx, key, "/lists/user/liked", nil, &liked); err != nil {
+	liked, err := c.likedLists(ctx, key)
+	if err != nil {
 		return nil, err
 	}
 	username := ""
@@ -322,6 +324,41 @@ func (c *Client) AccountLists(ctx context.Context) ([]AccountList, error) {
 		add(l, false)
 	}
 	return lists, nil
+}
+
+// likedListsPageSize and maxLikedListPages bound the liked-list read.
+const (
+	likedListsPageSize = 100
+	maxLikedListPages  = 50
+)
+
+// likedLists reads every page of the lists the account liked. They are at
+// /lists/liked, paged with limit and offset; /lists/user/liked would be the
+// lists of a user named "liked". A refusal of the liked lists alone (403 or
+// 404) leaves them out rather than hiding the account's own lists.
+func (c *Client) likedLists(ctx context.Context, key string) ([]accountListJSON, error) {
+	var liked []accountListJSON
+	for page := 0; page < maxLikedListPages; page++ {
+		var answer struct {
+			Lists      []accountListJSON `json:"lists"`
+			Pagination *struct {
+				HasMore bool `json:"has_more"`
+			} `json:"pagination"`
+		}
+		q := url.Values{"limit": {strconv.Itoa(likedListsPageSize)}, "offset": {strconv.Itoa(len(liked))}}
+		if err := c.getJSON(ctx, key, "/lists/liked", q, &answer); err != nil {
+			var readErr *collectionutil.MDBListReadError
+			if errors.As(err, &readErr) && readErr.Kind == collectionutil.MDBListListUnreadable {
+				return liked, nil
+			}
+			return nil, err
+		}
+		liked = append(liked, answer.Lists...)
+		if len(answer.Lists) == 0 || answer.Pagination == nil || !answer.Pagination.HasMore {
+			break
+		}
+	}
+	return liked, nil
 }
 
 func (c *Client) getJSON(ctx context.Context, key, path string, q url.Values, out any) error {
