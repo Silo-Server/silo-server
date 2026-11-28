@@ -175,3 +175,98 @@ it.each([
     ),
   ).toBe(!row.primary);
 });
+
+// A demo visitor's lists come back empty and nothing on them can be changed.
+// The panel says only that no device uses the Silo app here: not that the
+// visitor can remove devices, and not that signing in again would help. That
+// holds while the approvals list is still loading, and when it fails (a failed
+// refresh keeps its last answer, but the panel then lists no approval).
+// Regression: the "You can still remove them" notice showed until the
+// approvals list had answered, and for good when it failed.
+const staleApproval = {
+  id: "5b0e0d64-4c4e-4f53-9d4a-6f8b1b9a2c01",
+  device_name: "Old TV",
+  device_platform: "android",
+  created_at: "2026-11-20T09:00:00Z",
+  expires_at: "2026-12-20T09:00:00Z",
+};
+it.each([
+  {
+    name: "approvals listed",
+    approvals: { isSuccess: true, isError: false, data: [] },
+    empty: true,
+  },
+  {
+    name: "approvals loading",
+    approvals: { isSuccess: false, isError: false, isPending: true, data: undefined },
+    empty: false,
+  },
+  {
+    name: "approvals failed",
+    approvals: { isSuccess: false, isError: true, data: undefined },
+    empty: false,
+  },
+  {
+    name: "approvals refresh failed",
+    approvals: { isSuccess: false, isError: true, data: [staleApproval] },
+    empty: false,
+  },
+])("tells a demo visitor nothing it can't do: $name", (row) => {
+  state.capability = "disabled";
+  state.access = { list: true, manage: false, approve: false, sign_in_again: false };
+  state.useOwnAppKeys.mockReturnValue({
+    ...keysResult(false),
+    keys: { isPending: false, isError: false, data: { devices: [] }, refetch: vi.fn() },
+    preapprovals: { ...row.approvals, isFetching: false, refetch: vi.fn() },
+  });
+  mount();
+  expect(screen.queryByText("No devices use the Silo app on your account.") !== null).toBe(
+    row.empty,
+  );
+  expect(screen.queryByText(/remove them/)).toBeNull();
+  expect(screen.queryByText(/sign in again/i)).toBeNull();
+});
+
+// The switch notice says the listed devices can still be removed: it shows
+// beside a device or an approval in advance, and not beside the person key
+// alone, which has no remove action. Regression: a broken condition that
+// hides the notice from an account with devices, or shows it beside nothing
+// it could remove.
+const personKey = { kid: "pk1", enrolled_at: "2026-11-20T09:00:00Z", enrolled_ip_address: "" };
+it.each([
+  {
+    name: "a device",
+    keys: { person_key: personKey, devices: [waitingPhone] },
+    approvals: [],
+    shown: true,
+  },
+  {
+    name: "an approval in advance",
+    keys: { person_key: null, devices: [] },
+    approvals: [staleApproval],
+    shown: true,
+  },
+  {
+    name: "the person key alone",
+    keys: { person_key: personKey, devices: [] },
+    approvals: [],
+    shown: false,
+  },
+])("shows the switch notice beside $name: $shown", (row) => {
+  state.capability = "disabled";
+  state.useOwnAppKeys.mockReturnValue({
+    ...keysResult(false),
+    keys: { isPending: false, isError: false, data: row.keys, refetch: vi.fn() },
+    preapprovals: {
+      isSuccess: true,
+      isError: false,
+      data: row.approvals,
+      isFetching: false,
+      refetch: vi.fn(),
+    },
+  });
+  mount();
+  expect(screen.queryByText(/remove them/) !== null).toBe(row.shown);
+  // Each row lists something, the person key alone included, so none is empty.
+  expect(screen.queryByText("No devices use the Silo app on your account.")).toBeNull();
+});
