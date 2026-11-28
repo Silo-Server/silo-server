@@ -65,7 +65,9 @@ func (f *switchWriteFixture) oauthProvider(t *testing.T) int {
 // or with none: the app keys check judges the address the same write leaves,
 // and a write that only changes the address is refused while an account
 // would lose the only provider it can sign in with and has no password. A
-// move to another valid address is saved.
+// move to another valid address is saved, also for an account whose only way
+// in is its provider account: the new address still serves the provider.
+// The check applies whether or not the server has app keys.
 func TestPublicURLWritesKeepAWayInDB(t *testing.T) {
 	f := newSwitchWriteFixture(t)
 	ctx := t.Context()
@@ -84,6 +86,7 @@ func TestPublicURLWritesKeepAWayInDB(t *testing.T) {
 		name          string
 		storedAddress string
 		keysOff       bool // app keys stored off
+		noKey         bool // the account holds no app key: its provider account is its only way in
 		write         map[string]string
 		refused       bool
 	}{
@@ -97,6 +100,10 @@ func TestPublicURLWritesKeepAWayInDB(t *testing.T) {
 			write: map[string]string{config.ServerPublicURLSettingKey: ""}},
 		{name: "the address moved to another valid one", storedAddress: address,
 			write: map[string]string{config.ServerPublicURLSettingKey: "https://silo.example.test"}},
+		{name: "provider account only, the address moved to another valid one", storedAddress: address, noKey: true,
+			write: map[string]string{config.ServerPublicURLSettingKey: "https://silo.example.test"}},
+		{name: "provider account only, the address cleared", storedAddress: address, noKey: true, refused: true,
+			write: map[string]string{config.ServerPublicURLSettingKey: ""}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if _, err := f.pool.Exec(ctx, `DELETE FROM server_settings WHERE key = ANY($1)`,
@@ -109,11 +116,13 @@ func TestPublicURLWritesKeepAWayInDB(t *testing.T) {
 			if tc.keysOff {
 				f.store(t, config.AuthAppKeySignInSettingKey, "false")
 			}
-			// An account with no password, a live key, and an identity at
-			// the OAuth provider.
+			// An account with no password, a live key unless noKey, and an
+			// identity at the OAuth provider.
 			label := "oauthkeys" + strconv.Itoa(i)
 			userID := f.account(t, label, false)
-			f.deviceKey(t, userID, "device", "app_code")
+			if !tc.noKey {
+				f.deviceKey(t, userID, "device", "app_code")
+			}
 			if _, err := f.pool.Exec(ctx, `INSERT INTO plugin_auth_identities (plugin_installation_id, external_subject, user_id, issuer, linked_at)
 				VALUES ($1, $2, $3, 'https://idp.example.test', NOW())`, provider, label+f.suffix, userID); err != nil {
 				t.Fatal(err)
