@@ -160,7 +160,12 @@ export function LocalPasswordOffDialog({
                   heading={t("web.admin.settings.signIn.passwordsOff.blockedHeading", {
                     count: blockingTotal,
                   })}
-                  notes={[t("web.admin.settings.signIn.passwordsOff.blockedExplain", { provider })]}
+                  notes={[
+                    t("web.admin.settings.signIn.passwordsOff.blockedExplain", { provider }),
+                    ...(blocking.accounts.some((account) => account.reason === "keys_only")
+                      ? [t("web.admin.settings.signIn.passwordsOff.keysOnlyExplain", { provider })]
+                      : []),
+                  ]}
                   accounts={blocking.accounts}
                   latestTotal={blockingTotal}
                   query={blockingQuery}

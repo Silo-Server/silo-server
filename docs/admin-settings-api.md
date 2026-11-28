@@ -119,7 +119,13 @@ with a detail that names the accounts (the first ten, then how many more):
   password stops working and its key would be its only way in. The detail
   names linking a provider account for each, and giving a password only to a
   break-glass administrator it names, the one kind a password signs in then.
-  These are the accounts in the `blocking` group of
+  An account whose keys are bound to a provider that does not count (a
+  network provider, or OpenID Connect without `server.public_url`) is refused
+  although its keys would go on signing it in: once local passwords are off
+  it could no longer be given a password, so the keys would be its only way
+  in. Linking a provider account people can sign in with unblocks it;
+  revoking its keys takes it off the list only by leaving it with no way in
+  at all, which is not a remedy. These are the accounts in the `blocking` group of
   `listAdminLocalPasswordOffAccounts`, read from the same query; the accounts
   that only lose password sign-in, in its other two groups, do not stop the
   write.

@@ -1108,6 +1108,7 @@ describe("SignInSettings password sign-in", () => {
       ),
     ).toBeInTheDocument();
     expect(within(dialog).getByText("Only app keys would sign it in")).toBeInTheDocument();
+    expect(within(dialog).getByText(/could no longer be given a password/)).toBeInTheDocument();
     expect(within(dialog).getByText("Couldn't sign in at all")).toBeInTheDocument();
     expect(
       within(dialog).queryByText("Every account can still sign in after this."),

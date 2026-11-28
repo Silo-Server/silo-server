@@ -1073,11 +1073,17 @@ same list to the settings page:
   provider identity it can sign in with, and either holds a working key and no
   usable password, or keeps a key that still works then (a provider-bound key,
   or a break-glass administrator's), which would be its only way in. So an
-  account with a password and a provider-bound key is listed too. Linking a
-  provider account takes any account off the list; giving a password takes
-  only a break-glass administrator off. An account with a password and only
-  local keys is left with no way in, as an account with only a password always
-  has been, and is not listed.
+  account with a password and a provider-bound key is listed too. A key bound
+  to a provider that does not count (a network provider, or OpenID Connect
+  without a public URL) reads no password setting, so the write would not
+  change how it signs in; the account is refused anyway, because once local
+  passwords are off it could no longer be given a password, and its keys
+  would be its only way in. Linking a provider account people can sign in
+  with takes any account off the list; giving a password takes only a
+  break-glass administrator off. Revoking an account's keys takes it off
+  only by leaving it with no way in at all, which is not a remedy. An
+  account with a password and only local keys is left with no way in, as an
+  account with only a password always has been, and is not listed.
 
 For local passwords going off one query (`localPasswordOffAffectedSQL`)
 answers both outcomes: the accounts above, which block the write and are
