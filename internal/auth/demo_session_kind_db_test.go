@@ -1,0 +1,258 @@
+package auth
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"github.com/google/uuid"
+
+	"github.com/Silo-Server/silo-server/internal/appkeys"
+	"github.com/Silo-Server/silo-server/internal/config"
+	"github.com/Silo-Server/silo-server/internal/demomode"
+	"github.com/Silo-Server/silo-server/internal/models"
+)
+
+// unreadableSettings fails every read, standing for a settings store that
+// cannot be reached.
+type unreadableSettings struct{}
+
+func (unreadableSettings) Get(context.Context, string) (string, error) {
+	return "", errors.New("settings store unreachable")
+}
+
+// demoStates are the server states a demo session's refusals must hold in:
+// a public demo, demo mode turned off with app keys on, and a demo setting
+// that cannot be read. Each sets the stored settings and the settings reader
+// the account service uses.
+var demoStates = []struct {
+	name   string
+	demo   string
+	unread bool
+}{
+	{name: "demo server", demo: demomode.OnValue},
+	{name: "demo mode off, app keys on", demo: "false"},
+	{name: "demo setting unreadable", demo: demomode.OnValue, unread: true},
+}
+
+// lastingAccessOps is every operation that leaves behind something that
+// signs in or acts as the account later, as the account services run it for
+// claims. A demo session is refused each with ErrSessionNotAllowed; a
+// password session of the same account is not refused for how it was opened
+// (its own operation may still fail for another reason, such as an unsigned
+// key request).
+func lastingAccessOps(t *testing.T, env *keyEnv, devices *DeviceLoginService, userID int) []struct {
+	name string
+	run  func(context.Context, *Claims) error
+} {
+	_, binding := preapprovalSecret(t)
+	return []struct {
+		name string
+		run  func(context.Context, *Claims) error
+	}{
+		{"read the key list", func(ctx context.Context, c *Claims) error { _, err := env.signIn.ListOwnKeys(ctx, c); return err }},
+		{"read the devices waiting for approval", func(ctx context.Context, c *Claims) error {
+			_, err := env.signIn.ListPendingKeys(ctx, c)
+			return err
+		}},
+		{"read the device sign-ins approved in advance", func(ctx context.Context, c *Claims) error {
+			_, err := devices.ListPreapprovals(WithClaims(ctx, c), userID)
+			return err
+		}},
+		{"enroll a key", func(ctx context.Context, c *Claims) error {
+			_, err := env.signIn.Enroll(ctx, KeyEnrollRequest{Claims: c})
+			return err
+		}},
+		{"replace the person key", func(ctx context.Context, c *Claims) error {
+			return env.signIn.ReplacePersonKey(ctx, c, appkeys.PublicKey{}, ActingProfile{})
+		}},
+		{"approve a waiting app key", func(ctx context.Context, c *Claims) error {
+			return env.signIn.ApprovePendingKey(ctx, c, uuid.NewString(), ActingProfile{})
+		}},
+		{"read or send the profile set", func(ctx context.Context, c *Claims) error { return env.signIn.SessionMayManageKeys(ctx, c) }},
+		{"make an app code", func(ctx context.Context, c *Claims) error {
+			_, err := env.signIn.IssueSessionAppCode(ctx, c, ActingProfile{})
+			return err
+		}},
+		{"approve a device sign-in in advance", func(ctx context.Context, c *Claims) error {
+			_, err := devices.Preapprove(WithClaims(ctx, c), DevicePreapprovalInput{DeviceName: "TV", Binding: binding}, userID)
+			return err
+		}},
+		{"create an API key, link a sign-in provider account or change the password", func(ctx context.Context, c *Claims) error {
+			return env.signIn.SessionMayIssueCredential(ctx, c)
+		}},
+	}
+}
+
+// setDemoState puts the server in state for the rest of the test.
+func setDemoState(t *testing.T, env *keyEnv, demo string, unread bool) {
+	t.Helper()
+	env.setSetting(t, demomode.SettingKey, demo)
+	env.setSetting(t, config.AuthAppKeySignInSettingKey, "true")
+	if unread {
+		before := env.svc.settings
+		env.svc.settings = unreadableSettings{}
+		t.Cleanup(func() { env.svc.settings = before })
+	}
+}
+
+// TestDemoSessionCreatesNoLastingAccessDB: a demo session, which presented
+// no credential, is refused every operation that leaves lasting access to
+// the account, on a demo server, after demo mode is turned off, and while
+// the demo setting cannot be read: the refusal follows from how the session
+// was opened alone. A password session of the same account is not refused
+// for how it was opened. Regression: demo sign-in recorded no origin, so
+// with demo mode off its session could approve a device in a way that gave
+// the device an ordinary session, create an API key and link a provider.
+func TestDemoSessionCreatesNoLastingAccessDB(t *testing.T) {
+	env := newKeyEnv(t, "demokind")
+	t.Cleanup(saveSettings(t, env.pool, demomode.SettingKey, config.AuthAppKeySignInSettingKey))
+	devices := NewDeviceLoginService(env.pool, NewUserRepository(env.pool), env.jwt, env.svc.sessions, nil, nil)
+	user := env.localAccount(t, "demokind-visitor", models.RoleUser)
+	demo := env.loginSession(t, user, models.SessionOpenedDemo, nil)
+	password := env.loginSession(t, user, models.SessionOpenedPassword, nil)
+	for _, state := range demoStates {
+		t.Run(state.name, func(t *testing.T) {
+			setDemoState(t, env, state.demo, state.unread)
+			for _, op := range lastingAccessOps(t, env, devices, user.ID) {
+				if err := op.run(t.Context(), demo); !errors.Is(err, ErrSessionNotAllowed) {
+					t.Errorf("demo session, %s: err = %v, want ErrSessionNotAllowed", op.name, err)
+				}
+				if err := op.run(t.Context(), password); errors.Is(err, ErrSessionNotAllowed) {
+					t.Errorf("password session, %s: refused for how it was opened", op.name)
+				}
+			}
+			access, err := ReadSessionKeyAccess(t.Context(), env.pool, demo)
+			if err != nil || access != (SessionKeyAccess{}) {
+				t.Errorf("demo session key access = %+v, %v; want none and no sign-in-again offer", access, err)
+			}
+		})
+	}
+}
+
+// TestDemoSessionDeviceApprovalDB: a demo session may approve a device
+// sign-in that is waiting now, and the device collects a demo session, no
+// more trusted than the one that let it in, which keeps its kind when it
+// refreshes and is refused everything that creates lasting access. A
+// password session's approval still gives the device a device-sign-in
+// session. Holds on a demo server and with demo mode off. Regression: the
+// device collected an ordinary device-sign-in session that renewed, so a
+// session nobody in particular opened became a trusted one.
+func TestDemoSessionDeviceApprovalDB(t *testing.T) {
+	env := newKeyEnv(t, "demodevice")
+	t.Cleanup(saveSettings(t, env.pool, demomode.SettingKey, config.AuthAppKeySignInSettingKey))
+	devices := NewDeviceLoginService(env.pool, NewUserRepository(env.pool), env.jwt, env.svc.sessions, nil, nil)
+	user := env.localAccount(t, "demodevice-visitor", models.RoleUser)
+	collect := func(t *testing.T, approver *Claims) (*models.AuthSession, *TokenPair) {
+		t.Helper()
+		ctx := t.Context()
+		start, err := devices.Start(ctx, DeviceLoginStartInput{DeviceName: "Living room TV", DevicePlatform: "tvos"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := devices.Approve(WithClaims(ctx, approver), DeviceLoginLookupInput{UserCode: start.UserCode}, user.ID); err != nil {
+			t.Fatalf("approve: %v", err)
+		}
+		poll, err := devices.Poll(ctx, start.DeviceCode, "")
+		if err != nil || poll.TokenPair == nil {
+			t.Fatalf("collect: %+v, %v", poll, err)
+		}
+		claims, err := env.jwt.ValidateToken(poll.TokenPair.AccessToken)
+		if err != nil {
+			t.Fatal(err)
+		}
+		session, err := env.svc.sessions.GetByID(ctx, claims.SessionID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return session, poll.TokenPair
+	}
+	// The session repository does not read opened_via back; the row does.
+	kind := func(t *testing.T, sessionID string) (string, *bool) {
+		t.Helper()
+		var openedVia string
+		var via *bool
+		if err := env.pool.QueryRow(t.Context(), `SELECT COALESCE(opened_via, ''), via_device_sign_in FROM auth_sessions WHERE id = $1`,
+			sessionID).Scan(&openedVia, &via); err != nil {
+			t.Fatal(err)
+		}
+		return openedVia, via
+	}
+	for _, state := range demoStates[:2] {
+		t.Run(state.name, func(t *testing.T) {
+			setDemoState(t, env, state.demo, false)
+			session, pair := collect(t, env.loginSession(t, user, models.SessionOpenedDemo, nil))
+			if openedVia, via := kind(t, session.ID); openedVia != models.SessionOpenedDemo || via == nil || *via {
+				t.Fatalf("collected session opened_via = %q, via_device_sign_in = %v; want demo, false", openedVia, via)
+			}
+			claims := &Claims{UserID: user.ID, Role: user.Role, SessionID: session.ID, TokenType: TokenTypeAccess}
+			for _, op := range lastingAccessOps(t, env, devices, user.ID) {
+				if err := op.run(t.Context(), claims); !errors.Is(err, ErrSessionNotAllowed) {
+					t.Errorf("collected demo session, %s: err = %v, want ErrSessionNotAllowed", op.name, err)
+				}
+			}
+			if _, err := env.svc.Refresh(t.Context(), pair.RefreshToken); err != nil {
+				t.Fatalf("refresh: %v", err)
+			}
+			if openedVia, _ := kind(t, session.ID); openedVia != models.SessionOpenedDemo {
+				t.Fatalf("after refresh opened_via = %q", openedVia)
+			}
+
+			ordinary, _ := collect(t, env.loginSession(t, user, models.SessionOpenedPassword, nil))
+			if openedVia, via := kind(t, ordinary.ID); openedVia != models.SessionOpenedDeviceLogin || via == nil || !*via {
+				t.Fatalf("password approval: opened_via = %q, via_device_sign_in = %v; want device_login, true", openedVia, via)
+			}
+		})
+	}
+	// The profile approvals (the remote-playback handoff, Quick Connect)
+	// record the approving session's kind the same way.
+	t.Run("remote-playback handoff", func(t *testing.T) {
+		handoff, start, profileID := revocationDevice(t, env.recheckEnv, DeviceLoginPurposeRemote)
+		approver := env.loginSession(t, env.user, models.SessionOpenedDemo, nil)
+		if err := approveRevocationDevice(WithClaims(t.Context(), approver), handoff, start, env.user.ID, profileID); err != nil {
+			t.Fatalf("approve: %v", err)
+		}
+		poll, err := handoff.Poll(t.Context(), start.DeviceCode, "")
+		if err != nil || poll.TokenPair == nil {
+			t.Fatalf("collect: %+v, %v", poll, err)
+		}
+		if openedVia, via := kind(t, poll.TokenPair.SessionID); openedVia != models.SessionOpenedDemo || via == nil || *via {
+			t.Fatalf("handoff session opened_via = %q, via_device_sign_in = %v; want demo, false", openedVia, via)
+		}
+	})
+}
+
+// TestPromotionKeepsDemoSessionDB records what promoting the demo account
+// does to a demo session on this branch today, for a ruling: promotion
+// revokes the account's keys and the sessions they opened, API keys and
+// links, and leaves every other session, so a demo session survives it and
+// its next refresh carries the administrator role. The change that lists
+// what promotion ends owns ending demo sessions there; when it does, this
+// test flips.
+func TestPromotionKeepsDemoSessionDB(t *testing.T) {
+	env := newKeyEnv(t, "demopromote")
+	user := env.localAccount(t, "demopromote-visitor", models.RoleUser)
+	demo := env.loginSession(t, user, models.SessionOpenedDemo, nil)
+	refresh, err := env.jwt.generateToken(Claims{UserID: user.ID, Role: user.Role, SessionID: demo.SessionID}, TokenTypeRefresh, env.jwt.RefreshExpiry())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := NewUserRepository(env.pool).Update(t.Context(), user.ID, models.UpdateUserInput{Role: new(models.RoleAdmin)}); err != nil {
+		t.Fatalf("promote: %v", err)
+	}
+	pair, err := env.svc.Refresh(t.Context(), refresh)
+	if err != nil {
+		t.Fatalf("today a demo session outlives promotion; refresh: %v", err)
+	}
+	claims, err := env.jwt.ValidateToken(pair.AccessToken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if claims.Role != models.RoleAdmin {
+		t.Fatalf("refreshed role = %q", claims.Role)
+	}
+	// Its kind still refuses what creates lasting access.
+	if err := SessionAllows(t.Context(), env.pool, claims, ActionManageKeys); !errors.Is(err, ErrSessionNotAllowed) {
+		t.Fatalf("promoted demo session manage keys: %v", err)
+	}
+}
