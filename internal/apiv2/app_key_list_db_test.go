@@ -25,7 +25,8 @@ import (
 // services, with one account holding a session of each kind, by token:
 // tok-phone (password), tok-tv (device sign-in), tok-app (another app's
 // grant-enrolled key), tok-old (no record of how it was opened) and
-// tok-acting (an administrator acting as the account).
+// tok-acting (an administrator acting as the account), and the account's
+// personal API key, keyRoutesAPIKey.
 type keyRoutesDB struct {
 	pool    *pgxpool.Pool
 	handler http.Handler
@@ -36,6 +37,9 @@ type keyRoutesDB struct {
 	adminID int
 	claims  map[string]*auth.Claims
 }
+
+// keyRoutesAPIKey is the keyRoutesDB account's own unscoped personal API key.
+const keyRoutesAPIKey = "sa_keyroutes_personal"
 
 // newKeyRoutesDB builds it; with changes the dependencies before the
 // handler is built.
@@ -95,7 +99,8 @@ func newKeyRoutesDB(t *testing.T, with ...func(*Dependencies)) *keyRoutesDB {
 	deps.Devices = handler
 	// The real session lookup, so the claim saying another app's key opened
 	// the session comes from the rows, as in production.
-	deps.Auth = apimw.NewAuthMiddleware(fakeTokens{d.claims}, sessions, fakeAPIKeys{},
+	apiKeys := fakeAPIKeys{keys: map[string]*models.APIKey{keyRoutesAPIKey: {ID: 1, UserID: userID}}}
+	deps.Auth = apimw.NewAuthMiddleware(fakeTokens{d.claims}, sessions, apiKeys,
 		fakeUsers{map[int]*models.User{userID: {ID: userID, Role: "user", Enabled: true}, adminID: {ID: adminID, Role: "admin", Enabled: true}}})
 	for _, change := range with {
 		change(&deps)

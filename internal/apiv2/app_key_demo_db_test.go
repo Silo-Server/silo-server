@@ -10,10 +10,12 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/Silo-Server/silo-server/internal/auth"
+	"github.com/Silo-Server/silo-server/internal/demomode"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -84,6 +86,44 @@ var demoVisitorOpeners = []struct {
 	{"password", openedAs(models.SessionOpenedPassword)},
 	{"no recorded origin", openedAs("")},
 	{"device sign-in", openedAs(models.SessionOpenedDeviceLogin)},
+	{"demo sign-in", openedByDemoLogin},
+}
+
+// demoAccount is the demo setting naming username as the demo account.
+type demoAccount struct{ username string }
+
+func (a demoAccount) Get(_ context.Context, key string) (string, error) {
+	switch key {
+	case demomode.SettingKey:
+		return demomode.OnValue, nil
+	case demomode.UsernameKey:
+		return a.username, nil
+	}
+	return "", nil
+}
+
+// openedByDemoLogin opens a session of userID the way a visitor's demo
+// sign-in does, through auth.Service.DemoLogin with userID as the demo
+// account.
+func openedByDemoLogin(t *testing.T, d *keyRoutesDB, userID int) string {
+	t.Helper()
+	var username string
+	if err := d.pool.QueryRow(t.Context(), `SELECT username FROM users WHERE id = $1`, userID).Scan(&username); err != nil {
+		t.Fatal(err)
+	}
+	jwt := auth.NewJWTService("synthetic-demo-sign-in-secret", time.Minute, time.Hour)
+	svc := auth.NewService(nil, jwt, auth.NewSessionRepository(d.pool), auth.NewUserRepository(d.pool), nil, demoAccount{username}, nil)
+	pair, user, err := svc.DemoLogin(t.Context(), "Demo browser", "198.51.100.8")
+	if err != nil {
+		t.Fatal(err)
+	}
+	claims, err := jwt.ValidateToken(pair.AccessToken)
+	if err != nil || user.ID != userID {
+		t.Fatalf("demo sign-in: account %d, %v", user.ID, err)
+	}
+	token := "tok-demo-" + uuid.NewString()
+	d.claims[token] = &auth.Claims{UserID: userID, Role: claims.Role, SessionID: claims.SessionID, TokenType: auth.TokenTypeAccess}
+	return token
 }
 
 // openedAs opens a session of userID recorded as opened via openedVia.
@@ -147,8 +187,8 @@ func listCount(t *testing.T, h http.Handler, path, token string) (int, string) {
 // session on the same account was not. The subtests pin that an administrator on
 // the demo server and an ordinary account with demo mode off still get every
 // row, that a setting that can't be read refuses rather than serve the rows,
-// that another app's session and an administrator acting as the account are
-// refused before the setting is read, and that a visitor's actions on those
+// that another app's session, an administrator acting as the account and the
+// account's API key are refused before the setting is read, and that a visitor's actions on those
 // rows answer the same for a real row and an unknown id.
 func TestDemoVisitorKeyListsDB(t *testing.T) {
 	demo := &demoSwitch{}
@@ -226,16 +266,47 @@ func TestDemoVisitorKeyListsDB(t *testing.T) {
 						t.Fatalf("the refusal shows %q", mark)
 					}
 				}
-				// Another app's session and an administrator acting as the
-				// account are refused as always, without reading the setting.
-				for _, token := range []string{"tok-app", "tok-acting"} {
-					requireProblem(t, do(t, d.handler, http.MethodGet, Prefix+path, "", bearer(token)), TypePermissionDenied)
-				}
 			})
 		}
 	})
 
+	t.Run("callers refused before the demo rule", func(t *testing.T) { requireRefusedFirst(t, d, demo) })
+
 	t.Run("actions on rows a visitor can't list", func(t *testing.T) { requireOpaqueRowActions(t, d, visitorRows) })
+}
+
+// requireRefusedFirst: another app's session, an administrator acting as
+// the account and the account's personal API key are refused by the session
+// rule before the demo rule is reached, so demo mode, and a demo setting that
+// can't be read, change nothing for them: each list is 403 permission_denied
+// with the same detail, and getAppKeySessionAccess answers every member
+// false. Regression: reading the setting first would answer them the
+// visitor's empty lists, or a 500 when it can't be read.
+func requireRefusedFirst(t *testing.T, d *keyRoutesDB, demo *demoSwitch) {
+	t.Helper()
+	unreadable := errors.New("settings store unreachable")
+	for _, token := range []string{"tok-app", "tok-acting", keyRoutesAPIKey} {
+		refusals := map[string]string{}
+		for _, state := range []struct {
+			name string
+			on   bool
+			err  error
+		}{{"demo off", false, nil}, {"demo on", true, nil}, {"demo unreadable", false, unreadable}} {
+			demo.on, demo.err = state.on, state.err
+			for _, path := range demoKeyLists {
+				p := requireProblem(t, do(t, d.handler, http.MethodGet, Prefix+path, "", bearer(token)), TypePermissionDenied)
+				if want, ok := refusals[path]; !ok {
+					refusals[path] = p.Detail
+				} else if p.Detail != want {
+					t.Errorf("%s, %s %s: refused with %q, with demo off %q", token, state.name, path, p.Detail, want)
+				}
+			}
+			if got := sessionAccess(t, d.handler, token); got != (AppKeySessionAccess{}) {
+				t.Errorf("%s, %s: session access = %+v, want every member false", token, state.name, got)
+			}
+		}
+	}
+	demo.on, demo.err = true, nil
 }
 
 // requireOpaqueRowActions: a visitor learns nothing of a row it can't list
