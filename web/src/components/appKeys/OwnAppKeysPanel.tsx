@@ -246,9 +246,11 @@ function DeviceLists({
   const approved = preapprovals.data ?? [];
   // Approvals count only while they are shown: a failed refresh keeps the
   // last answer in data, but the list then shows its error instead.
-  const listed =
-    !!data.person_key || data.devices.length > 0 || (!preapprovals.isError && approved.length > 0);
-  const empty = !listed && preapprovals.isSuccess;
+  const shownApprovals = !preapprovals.isError && approved.length > 0;
+  // The switch notice says the listed devices can still be removed, so it
+  // needs a device or an approval; the person key alone has no remove action.
+  const removable = data.devices.length > 0 || shownApprovals;
+  const empty = !data.person_key && !removable && preapprovals.isSuccess;
   const dialog = dialogText(t, selection);
   return (
     <>
@@ -271,7 +273,7 @@ function DeviceLists({
       {/* It speaks of the listed devices, so it waits for one: a demo
           visitor's lists, or an account's with none, have nothing it could be
           about, including while the approvals load or after they fail. */}
-      {state && !on && listed && (
+      {state && !on && removable && (
         <p className="surface-panel-subtle text-muted-foreground p-3 text-sm">
           {state === "disabled" ? t(`${P}.off`) : t(`${P}.unavailable`)}
         </p>

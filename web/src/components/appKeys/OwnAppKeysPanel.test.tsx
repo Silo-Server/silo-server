@@ -226,3 +226,45 @@ it.each([
   expect(screen.queryByText(/remove them/)).toBeNull();
   expect(screen.queryByText(/sign in again/i)).toBeNull();
 });
+
+// The switch notice says the listed devices can still be removed: it shows
+// beside a device or an approval in advance, and not beside the person key
+// alone, which has no remove action. Regression: a broken condition that
+// hides the notice from an account with devices, or shows it beside nothing
+// it could remove.
+const personKey = { kid: "pk1", enrolled_at: "2026-11-20T09:00:00Z", enrolled_ip_address: "" };
+it.each([
+  {
+    name: "a device",
+    keys: { person_key: personKey, devices: [waitingPhone] },
+    approvals: [],
+    shown: true,
+  },
+  {
+    name: "an approval in advance",
+    keys: { person_key: null, devices: [] },
+    approvals: [staleApproval],
+    shown: true,
+  },
+  {
+    name: "the person key alone",
+    keys: { person_key: personKey, devices: [] },
+    approvals: [],
+    shown: false,
+  },
+])("shows the switch notice beside $name: $shown", (row) => {
+  state.capability = "disabled";
+  state.useOwnAppKeys.mockReturnValue({
+    ...keysResult(false),
+    keys: { isPending: false, isError: false, data: row.keys, refetch: vi.fn() },
+    preapprovals: {
+      isSuccess: true,
+      isError: false,
+      data: row.approvals,
+      isFetching: false,
+      refetch: vi.fn(),
+    },
+  });
+  mount();
+  expect(screen.queryByText(/remove them/) !== null).toBe(row.shown);
+});

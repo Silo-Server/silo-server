@@ -284,6 +284,7 @@ func TestDemoVisitorKeyListsDB(t *testing.T) {
 // visitor's empty lists, or a 500 when it can't be read.
 func requireRefusedFirst(t *testing.T, d *keyRoutesDB, demo *demoSwitch) {
 	t.Helper()
+	defer func() { demo.on, demo.err = true, nil }()
 	unreadable := errors.New("settings store unreachable")
 	for _, token := range []string{"tok-app", "tok-acting", keyRoutesAPIKey} {
 		refusals := map[string]string{}
@@ -306,7 +307,6 @@ func requireRefusedFirst(t *testing.T, d *keyRoutesDB, demo *demoSwitch) {
 			}
 		}
 	}
-	demo.on, demo.err = true, nil
 }
 
 // requireOpaqueRowActions: a visitor learns nothing of a row it can't list
