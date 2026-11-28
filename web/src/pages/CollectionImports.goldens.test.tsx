@@ -396,3 +396,16 @@ describe("personal Synced list editor", () => {
     expect(v2Recorder.writes()).toEqual(goldens.personalSyncedClearLimit);
   });
 });
+
+/** One of the key account's own MDBList lists, as the account-list operations answer it. */
+function ownMDBList(name: string, slug: string, isPrivate: boolean) {
+  return {
+    name,
+    url: `https://mdblist.com/lists/alice/${slug}`,
+    media_types: ["movie"],
+    items: 3,
+    private: isPrivate,
+    dynamic: false,
+    owned: true,
+  };
+}
