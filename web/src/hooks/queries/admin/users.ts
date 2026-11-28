@@ -36,6 +36,11 @@ import { SETTING_DEFINITIONS, SETTING_KEYS, type SettingKey } from "@/lib/settin
 import { adminKeys } from "../keys";
 import { settingWriteOptions, toastSettingWriteError } from "../settingWriteOffline";
 import { useAdminUserProfiles } from "./history";
+import {
+  MIRRORED_SETTING_KEYS,
+  withSavedSettingRow,
+  type AdminSettingValueRow,
+} from "./mirroredSettings";
 import { toast } from "sonner";
 import { t } from "@/i18n";
 
@@ -144,8 +149,6 @@ export function settingValueFromString(key: string, raw: string): unknown {
   }
 }
 
-type AdminSettingValueRow = Awaited<ReturnType<typeof listAdminSettingValues>>["values"][number];
-
 const adminUserSettingValuesKey = (
   authority: Parameters<typeof adminUserScope>[0],
   userId: number,
@@ -178,32 +181,6 @@ function invalidateAdminDeviceCaches(
   // the userSettings key.
   queryClient.invalidateQueries({ queryKey: adminUserSettingValuesKey(authority, userId) });
   queryClient.invalidateQueries({ queryKey: adminKeys.devices() });
-}
-
-/**
- * Keys the server stores as one mirrored pair. A delete of either half clears
- * both (settingscontract.MirrorKey), so the cache has to drop both too.
- */
-const MIRRORED_SETTING_KEYS: Partial<Record<string, string>> = {
-  [SETTING_KEYS.PLAYBACK_AUTO_SKIP_INTRO]: SETTING_KEYS.PLAYBACK_INTRO_SKIP_MODE,
-  [SETTING_KEYS.PLAYBACK_INTRO_SKIP_MODE]: SETTING_KEYS.PLAYBACK_AUTO_SKIP_INTRO,
-};
-
-/**
- * The companion row the server writes beside a saved mirrored key, converted
- * as settingscontract.MirrorWrite does: "always" pairs with true, "ask" and
- * "never" with false; true pairs with "always", false with "ask".
- */
-function mirroredSettingRow(stored: AdminSettingValueRow): AdminSettingValueRow | undefined {
-  const key = MIRRORED_SETTING_KEYS[stored.key];
-  if (!key) return undefined;
-  const value =
-    stored.key === SETTING_KEYS.PLAYBACK_INTRO_SKIP_MODE
-      ? stored.value === "always"
-      : stored.value === true
-        ? "always"
-        : "ask";
-  return { ...stored, key, value };
 }
 
 /**
@@ -570,28 +547,12 @@ export function useUpdateAdminUserDeviceSetting() {
       // Put the stored row in the cached list before the save settles: the
       // subtitle appearance editor builds each save on that row, and a
       // reopened editor starts from it, so it can't wait on a refetch that may
-      // be slow, skipped (the list isn't on screen) or fail. A mirrored key's
-      // companion row was written in the same request, so it goes in too.
+      // be slow, skipped (the list isn't on screen) or fail.
       const settingsKey = adminUserSettingValuesKey(authority, variables.userId);
-      const written = [stored, mirroredSettingRow(stored)].filter(
-        (row): row is AdminSettingValueRow => row !== undefined,
-      );
       await queryClient.cancelQueries({ queryKey: settingsKey });
-      queryClient.setQueryData<AdminSettingValueRow[]>(settingsKey, (rows) => {
-        if (!rows) return rows;
-        let next = rows;
-        for (const write of written) {
-          const target = (row: AdminSettingValueRow) =>
-            row.key === write.key &&
-            row.scope === write.scope &&
-            row.profile_id === write.profile_id &&
-            row.device_id === write.device_id;
-          next = next.some(target)
-            ? next.map((row) => (target(row) ? write : row))
-            : [...next, write];
-        }
-        return next;
-      });
+      queryClient.setQueryData<AdminSettingValueRow[]>(settingsKey, (rows) =>
+        rows ? withSavedSettingRow(rows, stored) : rows,
+      );
       invalidateAdminDeviceCaches(queryClient, variables.userId, authority);
       queryClient.invalidateQueries({
         queryKey: adminKeys.deviceDetail(variables.userId, variables.deviceId),
