@@ -60,7 +60,9 @@ SDK's `docs/auth-provider.md`.
   sign-in takes its installation and identity before the settings lock
   (`lockChain`): a plugin write takes its installation row and then the
   settings lock, so nothing holds the settings lock while it waits for an
-  installation row.
+  installation row. The paths that take both are listed in
+  [app-keys.md](app-keys.md) ("Plugin installation rows before the settings
+  lock").
 - The uninstall also holds the server-settings lock (the sign-in provider
   guard) while it deletes. Its order is: the bindings lock, the installation
   row, the settings lock, then the installation's identities taken

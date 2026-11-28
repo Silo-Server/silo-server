@@ -97,10 +97,7 @@ always in one order: the account row (`lockUser`); for a key bound to a
 provider identity, its plugin installation (share) and identity
 (`lockKeyIdentity`); the settings lock (shared; `lockChain`, see
 [The switch](#the-switch)); the person key, the device keys, then the login
-sessions those keys opened. The installation comes before the settings lock
-because a plugin write that guards sign-in takes its installation row and
-then the settings lock; nothing holds the settings lock while it waits for an
-installation row. No database
+sessions those keys opened. No database
 trigger or cascade writes to a key row. Ending a session writes only its
 row. A path that ends or deletes several sessions locks them in id order
 first, with a separate locking read (`lockSessionsInOrder`), and writes any
@@ -111,9 +108,7 @@ the session and request rows; every path takes them after the account's
 row. Turning the switch off takes the
 ownership lock (shared), every plugin installation row (share, in id order;
 `auth.LockSwitchWrite`), the settings lock (exclusive), then the key sessions
-(in id order), and no account, identity or key row. A refresh that ends a key
-session the sweep missed takes the installation rows before the settings lock
-too. The ownership lock comes first wherever
+(in id order), and no account, identity or key row. The ownership lock comes first wherever
 it is taken: ownership then account rows (a transfer or the recovery command,
 exclusive), ownership then settings (a settings write that could turn app
 keys off or demo mode on, shared, before the settings lock), and account row
@@ -121,7 +116,41 @@ then settings (key and password sign-in), so no path holds an account row or
 the settings lock while it waits for the ownership lock. The Owner check under
 the settings write only tries that lock: a write that brings its own
 transaction (a restore) is refused, to be made again, while a transfer holds
-it. A sign-in reads the key's
+it.
+
+**Plugin installation rows before the settings lock.** Every transaction
+that takes both takes the installation rows first, the order a plugin write
+that guards sign-in takes them (`plugins.signInGuard`: its installation row,
+no key update, then the settings lock, exclusive). Nothing holds the settings
+lock while it waits for an installation row, so no pair of these can wait on
+each other in a cycle:
+
+| Path | Installation rows | Then the settings lock |
+|---|---|---|
+| Plugin binding write, enable or disable, uninstall | its own row, no key update | exclusive |
+| Key sign-in, enroll, app code, profile set, grant, with a provider-bound key or session (`lockChain`) | that key's row, share | shared |
+| The same with a key not bound to a provider | none | shared |
+| Settings write that could turn the switch off (`auth.LockSwitchWrite`) | every row, share | exclusive |
+| Selective restore of settings that could turn the switch off (`auth.LockPluginInstallationsShared`) | every row, share | exclusive |
+| Renewal that ends a key session the sweep missed | every row, share | shared |
+| Provider sign-in, a pre-approved device sign-in's collection | the identity's row, share | none |
+| Other settings writes, password sign-in, unlink, sign-in links, invitation claims, personal API keys | none | exclusive |
+
+The sweep (`endKeySessionsTx`) takes no installation row of its own: a row
+installed after its caller took them is uninstalled only under the settings
+lock the caller holds, and taking it under that lock would wait on a plugin
+write that holds the row and waits for the settings lock. A whole restore
+writes installation rows only in the restored database, before any server
+uses it. `TestEverySignInRowWriterKeepsTheLockOrder` lists every function
+that locks or writes installation rows with the rule it follows, and fails
+on one that is not listed. A staged test
+(`TestRestoreSwitchOffAgainstPluginWriteDB`) runs a selective restore that
+turns app keys off against a plugin binding write, with the installation
+there before the restore and installed after the restore took its rows;
+both waited on each other in a cycle before the restore and the sweep took
+this order.
+
+A sign-in reads the key's
 binding without a lock, locks the installation and identity, then locks the
 key row and, when its binding changed meanwhile (a link committed in between),
 answers 429 with a one-second `Retry-After`: the key is still good, and the
@@ -2288,7 +2317,8 @@ is waited for, as any writer is), and none can hold it shared while waiting to
 take it exclusive, the pattern that would deadlock two of them.
 
 The sweep ends key sessions in one order (`endKeySessionsTx`): every plugin
-installation row (share), then the sessions in id order. Ending a session
+installation row (share), which its caller takes before the settings lock,
+then the sessions in id order. Ending a session
 writes only its row: a device sign-in the session approved in advance stops
 being honored because collection reads the session's state, not because a
 trigger rewrites the request (a migration dropped the trigger that did; no
@@ -2313,8 +2343,8 @@ settings write), or when an API server still on the previous build opens it
 during a rolling deploy. Such a session is ended at its next renewal
 (`checkSessionStanding`, which `Service.Refresh` and plugin access renewal
 share): the renewal reads the switch without a lock and, only when that
-says off, takes the settings lock (shared), reads it again, ends the session
-in the sweep's order and answers as for a revoked session. While the switch
+says off, takes every installation row (share) and then the settings lock
+(shared), reads it again, ends the session in the sweep's order and answers as for a revoked session. While the switch
 is on a key session's renewal costs one extra read and takes no lock: a
 switch-off that commits just after that read ends the session in its own
 sweep, so the tokens that renewal mints name a revoked session and fail on
