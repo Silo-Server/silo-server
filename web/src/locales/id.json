@@ -60981,6 +60981,12 @@
       "value": "Tidak ada perangkat yang terhubung langsung."
     }
   ],
+  "web.admin.settings.network.direct.connected.emptyOnThisServer": [
+    {
+      "type": 0,
+      "value": "Tidak ada perangkat yang terhubung langsung ke server ini."
+    }
+  ],
   "web.admin.settings.network.direct.connected.peerEndpoint": [
     {
       "type": 0,
@@ -61151,6 +61157,12 @@
     {
       "type": 0,
       "value": "Listener"
+    }
+  ],
+  "web.admin.settings.network.direct.loadError": [
+    {
+      "type": 0,
+      "value": "Tidak dapat memuat pengaturan koneksi langsung. Coba lagi sebelum mengedit."
     }
   ],
   "web.admin.settings.network.direct.observedAddress": [

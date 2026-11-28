@@ -75410,6 +75410,12 @@
       "value": "No hi ha cap dispositiu connectat directament."
     }
   ],
+  "web.admin.settings.network.direct.connected.emptyOnThisServer": [
+    {
+      "type": 0,
+      "value": "No hi ha cap dispositiu connectat directament a aquest servidor."
+    }
+  ],
   "web.admin.settings.network.direct.connected.peerEndpoint": [
     {
       "type": 0,
@@ -75580,6 +75586,12 @@
     {
       "type": 0,
       "value": "Punts d’escolta"
+    }
+  ],
+  "web.admin.settings.network.direct.loadError": [
+    {
+      "type": 0,
+      "value": "No s’ha pogut carregar la configuració de les connexions directes. Torna-ho a provar abans d’editar-la."
     }
   ],
   "web.admin.settings.network.direct.observedAddress": [

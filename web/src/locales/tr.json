@@ -67534,6 +67534,12 @@
       "value": "Doğrudan bağlı cihaz yok."
     }
   ],
+  "web.admin.settings.network.direct.connected.emptyOnThisServer": [
+    {
+      "type": 0,
+      "value": "Bu sunucuya doğrudan bağlı cihaz yok."
+    }
+  ],
   "web.admin.settings.network.direct.connected.peerEndpoint": [
     {
       "type": 0,
@@ -67704,6 +67710,12 @@
     {
       "type": 0,
       "value": "Dinleyiciler"
+    }
+  ],
+  "web.admin.settings.network.direct.loadError": [
+    {
+      "type": 0,
+      "value": "Doğrudan bağlantı ayarları yüklenemedi. Düzenlemeden önce yeniden deneyin."
     }
   ],
   "web.admin.settings.network.direct.observedAddress": [

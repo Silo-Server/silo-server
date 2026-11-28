@@ -67798,6 +67798,12 @@
       "value": "Er is geen apparaat direct verbonden."
     }
   ],
+  "web.admin.settings.network.direct.connected.emptyOnThisServer": [
+    {
+      "type": 0,
+      "value": "Er is geen apparaat rechtstreeks met deze server verbonden."
+    }
+  ],
   "web.admin.settings.network.direct.connected.peerEndpoint": [
     {
       "type": 0,
@@ -67968,6 +67974,12 @@
     {
       "type": 0,
       "value": "Listeners"
+    }
+  ],
+  "web.admin.settings.network.direct.loadError": [
+    {
+      "type": 0,
+      "value": "Kan de instellingen voor directe verbindingen niet laden. Probeer het opnieuw voordat je iets wijzigt."
     }
   ],
   "web.admin.settings.network.direct.observedAddress": [

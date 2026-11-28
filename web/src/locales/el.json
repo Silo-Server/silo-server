@@ -68366,6 +68366,12 @@
       "value": "Δεν υπάρχει συσκευή με απευθείας σύνδεση."
     }
   ],
+  "web.admin.settings.network.direct.connected.emptyOnThisServer": [
+    {
+      "type": 0,
+      "value": "Δεν υπάρχει συσκευή συνδεδεμένη απευθείας σε αυτόν τον διακομιστή."
+    }
+  ],
   "web.admin.settings.network.direct.connected.peerEndpoint": [
     {
       "type": 0,
@@ -68536,6 +68542,12 @@
     {
       "type": 0,
       "value": "Listener"
+    }
+  ],
+  "web.admin.settings.network.direct.loadError": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η φόρτωση των ρυθμίσεων άμεσης σύνδεσης. Επιλέξτε «Νέα προσπάθεια» πριν από την επεξεργασία."
     }
   ],
   "web.admin.settings.network.direct.observedAddress": [

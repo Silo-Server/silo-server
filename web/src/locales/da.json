@@ -68058,6 +68058,12 @@
       "value": "Ingen enhed er forbundet direkte."
     }
   ],
+  "web.admin.settings.network.direct.connected.emptyOnThisServer": [
+    {
+      "type": 0,
+      "value": "Ingen enhed er forbundet direkte til denne server."
+    }
+  ],
   "web.admin.settings.network.direct.connected.peerEndpoint": [
     {
       "type": 0,
@@ -68228,6 +68234,12 @@
     {
       "type": 0,
       "value": "Lyttere"
+    }
+  ],
+  "web.admin.settings.network.direct.loadError": [
+    {
+      "type": 0,
+      "value": "Kunne ikke indlæse indstillingerne for direkte forbindelser. Prøv igen, før du redigerer."
     }
   ],
   "web.admin.settings.network.direct.observedAddress": [

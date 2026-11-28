@@ -83432,6 +83432,12 @@
       "value": "Żadne urządzenie nie jest połączone bezpośrednio."
     }
   ],
+  "web.admin.settings.network.direct.connected.emptyOnThisServer": [
+    {
+      "type": 0,
+      "value": "Żadne urządzenie nie jest połączone bezpośrednio z tym serwerem."
+    }
+  ],
   "web.admin.settings.network.direct.connected.peerEndpoint": [
     {
       "type": 0,
@@ -83602,6 +83608,12 @@
     {
       "type": 0,
       "value": "Punkty nasłuchiwania"
+    }
+  ],
+  "web.admin.settings.network.direct.loadError": [
+    {
+      "type": 0,
+      "value": "Nie udało się wczytać ustawień połączeń bezpośrednich. Ponów próbę przed edycją."
     }
   ],
   "web.admin.settings.network.direct.observedAddress": [

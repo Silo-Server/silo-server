@@ -67890,6 +67890,12 @@
       "value": "Nincs közvetlenül csatlakozó eszköz."
     }
   ],
+  "web.admin.settings.network.direct.connected.emptyOnThisServer": [
+    {
+      "type": 0,
+      "value": "Ehhez a szerverhez egyetlen eszköz sem csatlakozik közvetlenül."
+    }
+  ],
   "web.admin.settings.network.direct.connected.peerEndpoint": [
     {
       "type": 0,
@@ -68060,6 +68066,12 @@
     {
       "type": 0,
       "value": "Figyelők"
+    }
+  ],
+  "web.admin.settings.network.direct.loadError": [
+    {
+      "type": 0,
+      "value": "Nem sikerült betölteni a közvetlen kapcsolat beállításait. Szerkesztés előtt próbálja újra."
     }
   ],
   "web.admin.settings.network.direct.observedAddress": [

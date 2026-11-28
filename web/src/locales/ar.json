@@ -95202,6 +95202,12 @@
       "value": "لا يوجد جهاز متصل اتصالًا مباشرًا."
     }
   ],
+  "web.admin.settings.network.direct.connected.emptyOnThisServer": [
+    {
+      "type": 0,
+      "value": "لا يوجد جهاز متصل مباشرةً بهذا الخادم."
+    }
+  ],
   "web.admin.settings.network.direct.connected.peerEndpoint": [
     {
       "type": 0,
@@ -95372,6 +95378,12 @@
     {
       "type": 0,
       "value": "منافذ الاستماع"
+    }
+  ],
+  "web.admin.settings.network.direct.loadError": [
+    {
+      "type": 0,
+      "value": "تعذّر تحميل إعدادات الاتصال المباشر. أعد المحاولة قبل التعديل."
     }
   ],
   "web.admin.settings.network.direct.observedAddress": [

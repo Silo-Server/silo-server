@@ -61501,6 +61501,12 @@
       "value": "직접 연결된 기기가 없어요."
     }
   ],
+  "web.admin.settings.network.direct.connected.emptyOnThisServer": [
+    {
+      "type": 0,
+      "value": "이 서버에 직접 연결된 기기가 없어요."
+    }
+  ],
   "web.admin.settings.network.direct.connected.peerEndpoint": [
     {
       "type": 0,
@@ -61675,6 +61681,12 @@
     {
       "type": 0,
       "value": "리스너"
+    }
+  ],
+  "web.admin.settings.network.direct.loadError": [
+    {
+      "type": 0,
+      "value": "직접 연결 설정을 불러올 수 없어요. 편집하기 전에 다시 시도해 주세요."
     }
   ],
   "web.admin.settings.network.direct.observedAddress": [

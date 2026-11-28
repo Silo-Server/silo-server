@@ -75062,6 +75062,12 @@
       "value": "Aucun appareil n’est connecté directement."
     }
   ],
+  "web.admin.settings.network.direct.connected.emptyOnThisServer": [
+    {
+      "type": 0,
+      "value": "Aucun appareil n’est connecté directement à ce serveur."
+    }
+  ],
   "web.admin.settings.network.direct.connected.peerEndpoint": [
     {
       "type": 0,
@@ -75232,6 +75238,12 @@
     {
       "type": 0,
       "value": "Écouteurs"
+    }
+  ],
+  "web.admin.settings.network.direct.loadError": [
+    {
+      "type": 0,
+      "value": "Impossible de charger les paramètres de connexion directe. Réessayez avant de les modifier."
     }
   ],
   "web.admin.settings.network.direct.observedAddress": [

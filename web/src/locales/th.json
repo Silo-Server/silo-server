@@ -62037,6 +62037,12 @@
       "value": "ไม่มีอุปกรณ์ที่เชื่อมต่อโดยตรง"
     }
   ],
+  "web.admin.settings.network.direct.connected.emptyOnThisServer": [
+    {
+      "type": 0,
+      "value": "ไม่มีอุปกรณ์ที่เชื่อมต่อกับเซิร์ฟเวอร์นี้โดยตรง"
+    }
+  ],
   "web.admin.settings.network.direct.connected.peerEndpoint": [
     {
       "type": 0,
@@ -62207,6 +62213,12 @@
     {
       "type": 0,
       "value": "ลิสเทนเนอร์"
+    }
+  ],
+  "web.admin.settings.network.direct.loadError": [
+    {
+      "type": 0,
+      "value": "โหลดการตั้งค่าการเชื่อมต่อโดยตรงไม่ได้ โปรดลองอีกครั้งก่อนแก้ไข"
     }
   ],
   "web.admin.settings.network.direct.observedAddress": [

@@ -67766,6 +67766,12 @@
       "value": "कोई डिवाइस सीधे कनेक्ट नहीं है।"
     }
   ],
+  "web.admin.settings.network.direct.connected.emptyOnThisServer": [
+    {
+      "type": 0,
+      "value": "इस सर्वर से कोई डिवाइस सीधे कनेक्ट नहीं है।"
+    }
+  ],
   "web.admin.settings.network.direct.connected.peerEndpoint": [
     {
       "type": 0,
@@ -67940,6 +67946,12 @@
     {
       "type": 0,
       "value": "लिसनर"
+    }
+  ],
+  "web.admin.settings.network.direct.loadError": [
+    {
+      "type": 0,
+      "value": "डायरेक्ट कनेक्शन की सेटिंग लोड नहीं की जा सकी। बदलाव करने से पहले फिर से कोशिश करें।"
     }
   ],
   "web.admin.settings.network.direct.observedAddress": [

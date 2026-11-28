@@ -75398,6 +75398,12 @@
       "value": "Niciun dispozitiv nu este conectat direct."
     }
   ],
+  "web.admin.settings.network.direct.connected.emptyOnThisServer": [
+    {
+      "type": 0,
+      "value": "Niciun dispozitiv nu este conectat direct la acest server."
+    }
+  ],
   "web.admin.settings.network.direct.connected.peerEndpoint": [
     {
       "type": 0,
@@ -75568,6 +75574,12 @@
     {
       "type": 0,
       "value": "Listeneri"
+    }
+  ],
+  "web.admin.settings.network.direct.loadError": [
+    {
+      "type": 0,
+      "value": "Nu s-au putut încărca setările pentru conexiunile directe. Reîncercați înainte de a face modificări."
     }
   ],
   "web.admin.settings.network.direct.observedAddress": [

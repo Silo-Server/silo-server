@@ -61659,6 +61659,12 @@
       "value": "沒有直接連線的裝置。"
     }
   ],
+  "web.admin.settings.network.direct.connected.emptyOnThisServer": [
+    {
+      "type": 0,
+      "value": "沒有裝置直接連線到此伺服器。"
+    }
+  ],
   "web.admin.settings.network.direct.connected.peerEndpoint": [
     {
       "type": 0,
@@ -61829,6 +61835,12 @@
     {
       "type": 0,
       "value": "監聽器"
+    }
+  ],
+  "web.admin.settings.network.direct.loadError": [
+    {
+      "type": 0,
+      "value": "無法載入直接連線設定。請先重試，再進行編輯。"
     }
   ],
   "web.admin.settings.network.direct.observedAddress": [
