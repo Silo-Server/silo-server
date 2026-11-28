@@ -1839,10 +1839,12 @@
 ./internal/apiv2 TestDemoVisitorOnALimitedSessionDB
 ./internal/apiv2 TestLimitedSessionPagesByIDDB
 ./internal/apiv2 TestDemoVisitorSessionListDB
-# Signing out, or ending a View as user, ends the direct-connection enrollment of the session's device.
+# Signing out, ending a View as user, or revoking the device key or identity a session
+# was opened with ends the direct-connection enrollment of the session's device.
 ./internal/apiv2 TestDirectRevocationSignOutDB
 ./internal/apiv2 TestDirectRevocationEndImpersonationDB
 ./internal/apiv2 TestDirectRevocationPasswordChangeKeepsCallerDB
+./internal/auth TestKeySessionEndersWithdrawDirectEntriesDB
 
 # The first enrollment of a node key for a device records one audit row; a renewal
 # records none; a failed audit write withdraws the new entry.

@@ -141,15 +141,20 @@ A client withdraws on sign-out.
 The server also withdraws an enrollment on its own, so the ticket stops working
 and the signaling stream closes. It does so when the profile that enrolled the device
 forgets it in the account's device settings, when a login session ends by
-sign-out or revocation (including an administrator revoking that one session),
-for every entry that session last enrolled or renewed, whatever device ID it named,
+sign-out or revocation (including an administrator revoking that one session)
+or because the app key that opened it was revoked (the person or an
+administrator removing the device key, unlinking the sign-in identity the key is
+bound to, the key's first use after its sign-in provider was uninstalled, or an
+ownership transfer revoking the new Owner's keys), for every entry that session
+last enrolled or renewed, whatever device ID it named,
 and when a profile is deleted, for every enrollment whose entry records that
 profile. Other profiles' enrollments stay, a device last enrolled by another
 profile included, and so does an entry that another login session has renewed
 since.
 
 It withdraws every enrollment of an account when an administrator disables it,
-resets its password, signs it out everywhere, or deletes it, when the account
+promotes it to administrator, resets its password, signs it out everywhere, or
+deletes it, when the account
 owner resets the password, or when a sign-in provider check revokes the account's
 sessions. A password change that signs out the account's other sessions
 withdraws every enrollment except one that the changing session itself last

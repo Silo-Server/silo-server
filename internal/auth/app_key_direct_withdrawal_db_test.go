@@ -1,0 +1,91 @@
+package auth
+
+import (
+	"errors"
+	"testing"
+
+	"github.com/darthShadow/shunpike/coordination/protocol"
+
+	"github.com/Silo-Server/silo-server/internal/appkeys"
+	"github.com/Silo-Server/silo-server/internal/directconn"
+	"github.com/Silo-Server/silo-server/internal/models"
+)
+
+// Every path that ends a login session by revoking the device key that
+// opened it withdraws, once it commits, the direct-connection entry that
+// session enrolled, and leaves the entry of the account's password session.
+// Without the withdrawal the entry and its ticket keep working until the
+// lease ends. Each row ends the session a provider-bound device key opened.
+func TestKeySessionEndersWithdrawDirectEntriesDB(t *testing.T) {
+	rows := []struct {
+		name string
+		end  func(t *testing.T, env *keyEnv, identities *IdentityService, device testKey, deviceKeyID string) error
+	}{
+		{"the person revokes the device key", func(t *testing.T, env *keyEnv, _ *IdentityService, _ testKey, id string) error {
+			return env.signIn.RevokeOwnDeviceKey(t.Context(), env.loginSession(t, env.user, models.SessionOpenedPassword, nil), id)
+		}},
+		{"an administrator revokes the device key", func(t *testing.T, env *keyEnv, _ *IdentityService, _ testKey, id string) error {
+			admin := env.localAccount(t, "keydirect-admin", models.RoleAdmin)
+			return env.signIn.AdminRevokeDeviceKey(t.Context(), admin.ID, env.user.ID, id)
+		}},
+		{"the person unlinks the key's identity", func(t *testing.T, env *keyEnv, identities *IdentityService, _ testKey, _ string) error {
+			// The account keeps its password, so the unlink isn't refused as
+			// its last way in.
+			if _, err := env.pool.Exec(t.Context(), `UPDATE users SET local_password_login_enabled = true WHERE id = $1`, env.user.ID); err != nil {
+				t.Fatal(err)
+			}
+			return identities.UnlinkOwn(t.Context(), env.user.ID, env.identityID)
+		}},
+		{"an administrator unlinks the key's identity", func(t *testing.T, env *keyEnv, identities *IdentityService, _ testKey, _ string) error {
+			return identities.AdminUnlink(t.Context(), env.user.ID, env.identityID, 0, false)
+		}},
+		{"the key signs in after its provider was uninstalled", func(t *testing.T, env *keyEnv, _ *IdentityService, device testKey, _ string) error {
+			if _, err := env.pool.Exec(t.Context(), `DELETE FROM plugin_installations WHERE id = $1`, env.installationID); err != nil {
+				t.Fatal(err)
+			}
+			_, err := env.signIn.SignIn(t.Context(), env.request(t, message{purpose: appkeys.PurposeSignIn, signer: device}))
+			if !errors.Is(err, ErrKeySignatureInvalid) {
+				t.Fatalf("sign-in with the dead key = %v", err)
+			}
+			return nil
+		}},
+	}
+	for _, row := range rows {
+		t.Run(row.name, func(t *testing.T) {
+			env := newKeyEnv(t, "keydirect")
+			ctx := t.Context()
+			coord, err := directconn.NewCoordination(directconn.CoordinationConfig{Store: directconn.NewCoordinationStore(nil, ""), AuthSecret: "synthetic-key-withdrawal-secret"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			env.signIn.SetSessionWithdrawer(coord)
+			identities := NewIdentityService(env.pool)
+			identities.SetSessionWithdrawer(coord)
+			enroll := func(sessionID, device string, b byte) string {
+				var key protocol.NodeKey
+				key[0], key[31] = b, 1
+				enrollment, err := coord.Enroll(ctx, directconn.EnrollRequest{UserID: env.user.ID, ProfileID: "p-owner", SessionID: sessionID, DeviceID: device, NodeKey: key, ConnectionPath: "automatic"})
+				if err != nil {
+					t.Fatal(err)
+				}
+				return enrollment.Ticket
+			}
+			device, keyed := env.enrollFromProvider(t)
+			password := env.loginSession(t, env.user, models.SessionOpenedPassword, nil)
+			phone, tv := enroll(keyed.Pair.SessionID, "phone", 1), enroll(password.SessionID, "tv", 2)
+
+			if err := row.end(t, env, identities, device, keyed.DeviceID); err != nil {
+				t.Fatal(err)
+			}
+			if env.sessionLive(t, keyed.Pair.SessionID, env.user.ID) {
+				t.Fatal("the key's session is still live")
+			}
+			if _, _, err := coord.Authorize(ctx, phone); !errors.Is(err, directconn.ErrInvalidTicket) {
+				t.Fatalf("the ended key session's ticket: %v, want invalid", err)
+			}
+			if _, _, err := coord.Authorize(ctx, tv); err != nil {
+				t.Fatalf("the password session's entry was withdrawn: %v", err)
+			}
+		})
+	}
+}

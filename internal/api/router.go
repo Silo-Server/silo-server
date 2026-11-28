@@ -2924,6 +2924,11 @@ func newChiRouter(deps Dependencies) chi.Router {
 		if invitationService != nil {
 			appKeySignIn.SetJoinClaimer(invitationService)
 		}
+		// Revoking a device key ends the sessions it opened; their
+		// direct-connection entries go with them, as on sign-out.
+		if deps.DirectRevoker != nil {
+			appKeySignIn.SetSessionWithdrawer(deps.DirectRevoker)
+		}
 		authHandler.SetAppKeySignIn(appKeySignIn)
 		authHandler.SetHouseholdStores(deps.UserStoreProvider, profilesOutsidePostgres(deps.Config))
 		v2deps.AppKeys = authHandler
@@ -3370,7 +3375,11 @@ func newChiRouter(deps Dependencies) chi.Router {
 		wireBackupRestore(deps, adminHandler, libraryHandler, adminImageHandler, externalSignInPlugins, libraryCollectionHandler, sectionHandler, rateLimitHandler)
 	}
 	if deps.DB != nil && authService != nil && userRepo != nil {
-		externalSignIn := handlers.NewExternalSignInHandler(auth.NewIdentityService(deps.DB), authService, userRepo, externalSignInPlugins)
+		identities := auth.NewIdentityService(deps.DB)
+		if deps.DirectRevoker != nil {
+			identities.SetSessionWithdrawer(deps.DirectRevoker)
+		}
+		externalSignIn := handlers.NewExternalSignInHandler(identities, authService, userRepo, externalSignInPlugins)
 		externalSignIn.Stores = deps.UserStoreProvider
 		v2deps.ExternalSignIn = externalSignIn
 	}

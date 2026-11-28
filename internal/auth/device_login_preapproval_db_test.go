@@ -270,7 +270,8 @@ func TestDevicePreapprovalWithdrawnWithSessionDB(t *testing.T) {
 			return err
 		}},
 		"app key revoked": {deviceKeyID: &key.ID, end: func(string) error {
-			return keys.RevokeDeviceKey(t.Context(), userID, key.ID)
+			_, err := keys.RevokeDeviceKey(t.Context(), userID, key.ID)
+			return err
 		}},
 		// What a node from a release before pre-approval does on logout.
 		"revoked by a bare update": {end: func(session string) error {

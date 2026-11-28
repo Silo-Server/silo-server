@@ -62,7 +62,7 @@ func TestDeviceKeyRevocationEndsItsSessionsDB(t *testing.T) {
 		t.Fatal("sessions inactive before revocation")
 	}
 
-	if err := keys.RevokeDeviceKey(ctx, user, device.ID); err != nil {
+	if _, err := keys.RevokeDeviceKey(ctx, user, device.ID); err != nil {
 		t.Fatal(err)
 	}
 	if f.active(keySession) {

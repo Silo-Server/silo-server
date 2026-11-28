@@ -302,7 +302,7 @@ func (r *AccountResolver) resolve(ctx context.Context, tx pgx.Tx, in ResolveInpu
 					// Whoever held the account before the match may hold its
 					// app keys too. Keys before sessions, the order every
 					// sweep takes (revokeAccountKeysTx).
-					if err := revokeAccountKeysTx(ctx, tx, user.ID); err != nil {
+					if _, err := revokeAccountKeysTx(ctx, tx, user.ID); err != nil {
 						return err
 					}
 					if err := RevokeSignInsInTransaction(ctx, tx, user.ID); err != nil {
