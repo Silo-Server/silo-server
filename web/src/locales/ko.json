@@ -2510,6 +2510,30 @@
       "value": "자동"
     }
   ],
+  "settingsManifest.playback.connection_path.description": [
+    {
+      "type": 0,
+      "value": "직접 연결만 옵션에서도 로컬 네트워크 연결을 사용할 수 있으면 그대로 사용해요."
+    }
+  ],
+  "settingsManifest.playback.connection_path.label": [
+    {
+      "type": 0,
+      "value": "연결 경로"
+    }
+  ],
+  "settingsManifest.playback.connection_path.option.automatic": [
+    {
+      "type": 0,
+      "value": "자동"
+    }
+  ],
+  "settingsManifest.playback.connection_path.option.direct_only": [
+    {
+      "type": 0,
+      "value": "직접 연결만"
+    }
+  ],
   "settingsManifest.playback.intro_skip_mode.description": [
     {
       "type": 0,
@@ -23763,6 +23787,18 @@
       "value": "탐색할 때 플레이어에 표시되는 썸네일을 설정된 공개 에셋 저장소에 만들어요. 파일은 백그라운드에서 낮은 우선순위로 처리돼요. 이 옵션을 끄면 라이브러리의 미리보기가 삭제돼요."
     }
   ],
+  "web.admin.common.libraryEditor.advanced.trickplayGenerate": [
+    {
+      "type": 0,
+      "value": "없는 미리보기를 FFmpeg으로 생성"
+    }
+  ],
+  "web.admin.common.libraryEditor.advanced.trickplayGenerateDescription": [
+    {
+      "type": 0,
+      "value": "미디어 파일 옆에 있는 기존 .trickplay 및 .bif 사이드카 파일을 먼저 사용해요. 사이드카 파일만 가져오고 FFmpeg 생성을 건너뛰려면 끄세요."
+    }
+  ],
   "web.admin.common.libraryEditor.advanced.trickplayUnavailable": [
     {
       "type": 0,
@@ -27379,6 +27415,32 @@
       "value": "관리자 사용자"
     }
   ],
+  "web.admin.common.trickplay.badge.awaitingSidecarCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "사이드카 대기 중 "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "개"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.common.trickplay.badge.detail": [
     {
       "type": 0,
@@ -27473,6 +27535,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.common.trickplay.badge.sidecarsOnly": [
+    {
+      "type": 0,
+      "value": "사이드카만"
     }
   ],
   "web.admin.common.trickplay.badge.srDetail": [
@@ -27617,6 +27685,42 @@
     {
       "type": 0,
       "value": "새 미리보기가 준비될 때까지 플레이어는 현재 미리보기를 계속 사용해요."
+    }
+  ],
+  "web.admin.common.trickplay.sidecarStatus.awaiting_sidecar": [
+    {
+      "type": 0,
+      "value": "사이드카 대기 중"
+    }
+  ],
+  "web.admin.common.trickplay.sidecarStatus.sidecar_invalid": [
+    {
+      "type": 0,
+      "value": "잘못된 사이드카"
+    }
+  ],
+  "web.admin.common.trickplay.sidecarStatus.sidecar_stale": [
+    {
+      "type": 0,
+      "value": "오래된 사이드카"
+    }
+  ],
+  "web.admin.common.trickplay.source.generated": [
+    {
+      "type": 0,
+      "value": "생성됨"
+    }
+  ],
+  "web.admin.common.trickplay.source.sidecar_bif": [
+    {
+      "type": 0,
+      "value": "사이드카 (.bif)"
+    }
+  ],
+  "web.admin.common.trickplay.source.sidecar_trickplay": [
+    {
+      "type": 0,
+      "value": "사이드카 (.trickplay)"
     }
   ],
   "web.admin.common.trickplay.state.off": [

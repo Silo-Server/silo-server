@@ -2502,6 +2502,30 @@
       "value": "อัตโนมัติ"
     }
   ],
+  "settingsManifest.playback.connection_path.description": [
+    {
+      "type": 0,
+      "value": "ตัวเลือก “โดยตรงเท่านั้น” ยังคงใช้การเชื่อมต่อผ่านเครือข่ายภายในเมื่อมีให้ใช้"
+    }
+  ],
+  "settingsManifest.playback.connection_path.label": [
+    {
+      "type": 0,
+      "value": "เส้นทางการเชื่อมต่อ"
+    }
+  ],
+  "settingsManifest.playback.connection_path.option.automatic": [
+    {
+      "type": 0,
+      "value": "อัตโนมัติ"
+    }
+  ],
+  "settingsManifest.playback.connection_path.option.direct_only": [
+    {
+      "type": 0,
+      "value": "โดยตรงเท่านั้น"
+    }
+  ],
   "settingsManifest.playback.intro_skip_mode.description": [
     {
       "type": 0,
@@ -23931,6 +23955,18 @@
       "value": "สร้างภาพขนาดย่อที่เครื่องเล่นแสดงขณะกรอ ในพื้นที่จัดเก็บแอสเซ็ตสาธารณะที่กำหนดค่าไว้ ระบบประมวลผลไฟล์ในเบื้องหลังด้วยลำดับความสำคัญต่ำ การปิดตัวเลือกนี้จะลบภาพพรีวิวของคลังนี้"
     }
   ],
+  "web.admin.common.libraryEditor.advanced.trickplayGenerate": [
+    {
+      "type": 0,
+      "value": "สร้างภาพตัวอย่างที่ขาดหายด้วย FFmpeg"
+    }
+  ],
+  "web.admin.common.libraryEditor.advanced.trickplayGenerateDescription": [
+    {
+      "type": 0,
+      "value": "ระบบจะใช้ไฟล์ประกอบ .trickplay และ .bif ที่มีอยู่ข้างไฟล์สื่อก่อน ปิดตัวเลือกนี้เพื่อนำเข้าเฉพาะไฟล์ประกอบและข้ามการสร้างด้วย FFmpeg"
+    }
+  ],
   "web.admin.common.libraryEditor.advanced.trickplayUnavailable": [
     {
       "type": 0,
@@ -27575,6 +27611,32 @@
       "value": "ผู้ดูแลระบบ: ผู้ใช้ทั้งหมด"
     }
   ],
+  "web.admin.common.trickplay.badge.awaitingSidecarCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "รอไฟล์ประกอบ "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " รายการ"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.common.trickplay.badge.detail": [
     {
       "type": 0,
@@ -27681,6 +27743,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.common.trickplay.badge.sidecarsOnly": [
+    {
+      "type": 0,
+      "value": "ไฟล์ประกอบเท่านั้น"
     }
   ],
   "web.admin.common.trickplay.badge.srDetail": [
@@ -27829,6 +27897,42 @@
     {
       "type": 0,
       "value": "เครื่องเล่นจะใช้ภาพพรีวิวปัจจุบันจนกว่าภาพพรีวิวใหม่จะพร้อม"
+    }
+  ],
+  "web.admin.common.trickplay.sidecarStatus.awaiting_sidecar": [
+    {
+      "type": 0,
+      "value": "รอไฟล์ประกอบ"
+    }
+  ],
+  "web.admin.common.trickplay.sidecarStatus.sidecar_invalid": [
+    {
+      "type": 0,
+      "value": "ไฟล์ประกอบไม่ถูกต้อง"
+    }
+  ],
+  "web.admin.common.trickplay.sidecarStatus.sidecar_stale": [
+    {
+      "type": 0,
+      "value": "ไฟล์ประกอบล้าสมัย"
+    }
+  ],
+  "web.admin.common.trickplay.source.generated": [
+    {
+      "type": 0,
+      "value": "สร้างโดย Silo"
+    }
+  ],
+  "web.admin.common.trickplay.source.sidecar_bif": [
+    {
+      "type": 0,
+      "value": "ไฟล์ประกอบ (.bif)"
+    }
+  ],
+  "web.admin.common.trickplay.source.sidecar_trickplay": [
+    {
+      "type": 0,
+      "value": "ไฟล์ประกอบ (.trickplay)"
     }
   ],
   "web.admin.common.trickplay.state.off": [

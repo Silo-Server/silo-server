@@ -55,6 +55,8 @@ const (
 	PlaybackCellularMaxBitrateKbps = "playback.cellular_max_bitrate_kbps"
 	// Cellular quality
 	PlaybackCellularPreferredQuality = "playback.cellular_preferred_quality"
+	// Connection path
+	PlaybackConnectionPath = "playback.connection_path"
 	// Skip intros
 	PlaybackIntroSkipMode = "playback.intro_skip_mode"
 	// Maximum bitrate
@@ -248,6 +250,7 @@ var ClientLocal = []string{
 	DownloadsKeepWatched,
 	DownloadsWifiOnly,
 	NavShowAudiobooks,
+	PlaybackConnectionPath,
 	PlayerPassoutThreshold,
 	PlayerPictureInPictureEnabled,
 	PlayerResumeRewindSeconds,
