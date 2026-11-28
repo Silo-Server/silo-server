@@ -318,3 +318,23 @@ it("shows a password the policy refuses under its field and ties the field to it
   expect(confirmation).toHaveAttribute("aria-invalid", "true");
   expect(confirmation).toHaveAccessibleDescription("Passwords do not match");
 });
+
+it("shows a password the server refuses under its field and ties the field to it", async () => {
+  submit = async () =>
+    problemResponse(422, "validation_failed", {
+      detail: "The request did not pass validation; see errors.",
+      errors: [
+        {
+          location: "body.password",
+          code: "invalid",
+          detail: "Include at least one capital letter.",
+        },
+      ],
+    });
+  mount();
+  await fill();
+  send();
+  const password = screen.getByLabelText("Password", { exact: true });
+  await waitFor(() => expect(password).toHaveAttribute("aria-invalid", "true"));
+  expect(password).toHaveAccessibleDescription("Include at least one capital letter.");
+});

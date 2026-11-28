@@ -24,7 +24,12 @@ import { toast } from "sonner";
 import { invalidEmailMessage, isValidEmail } from "@/lib/email";
 import { useLinkToken } from "@/hooks/useLinkToken";
 import { usePasswordPolicy } from "@/hooks/queries/account";
-import { newPasswordPolicyProblem, newPasswordHint, passwordErrorMessage } from "@/lib/newPassword";
+import {
+  newPasswordPolicyProblem,
+  newPasswordHint,
+  passwordErrorMessage,
+  refusedPasswordMember,
+} from "@/lib/newPassword";
 import { useT } from "@/i18n";
 
 export default function InviteClaim() {
@@ -182,7 +187,8 @@ function ClaimForm({ token }: { token: string }) {
       case "conflict":
         return t("web.auth.invite.emailTaken");
       case "validation_failed":
-        // The rule the server refused, which a stale policy can miss.
+        // A refused password shows under its field before this runs; the
+        // first field detail names any other refusal.
         return passwordErrorMessage(error, error.message);
       default:
         return null;
@@ -215,6 +221,8 @@ function ClaimForm({ token }: { token: string }) {
       setPasswordError(passwordProblem);
       return;
     }
+    // A policy refresh can accept a password it refused before.
+    setPasswordError("");
     const controller = lifetime.current;
     if (!controller || controller.signal.aborted) return;
     const identity = captureSessionIdentity();
@@ -261,6 +269,16 @@ function ClaimForm({ token }: { token: string }) {
           setEmailError(invalidEmailMessage());
           return;
         }
+      }
+      // A password the server's policy refused shows under its field, as a
+      // refusal before sending does.
+      if (
+        error instanceof V2ProblemError &&
+        error.problemType === "validation_failed" &&
+        refusedPasswordMember(error, "password")
+      ) {
+        setPasswordError(passwordErrorMessage(error, error.message));
+        return;
       }
       const refused = unspentRefusalMessage(error);
       if (refused) {
