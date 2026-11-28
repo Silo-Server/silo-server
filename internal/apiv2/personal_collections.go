@@ -966,41 +966,6 @@ func (reg *Registry) listTopMDBListLists(ctx context.Context, _ *struct{}) (*MDB
 	return mdblistDiscoveryOf(view), nil
 }
 
-type profileMDBListAccountLists interface {
-	ProfileMDBListAccountListsState(ctx context.Context, userID int, profileID string) (available, connectable bool)
-	ProfileMDBListAccountLists(ctx context.Context, userID int, profileID string) (handlers.MDBListAccountListsView, error)
-}
-
-// profileMDBListAccountListsState reports mdblist_account_lists and
-// mdblist_account_lists_connectable for the acting profile.
-func (reg *Registry) profileMDBListAccountListsState(ctx context.Context) (available, connectable bool) {
-	svc, ok := reg.deps.CollectionImports.(profileMDBListAccountLists)
-	if !ok {
-		return false, false
-	}
-	userID, p := actingUserID(ctx)
-	if p != nil {
-		return false, false
-	}
-	return svc.ProfileMDBListAccountListsState(ctx, userID, profileFrom(ctx))
-}
-
-func (reg *Registry) listMyMDBListLists(ctx context.Context, _ *struct{}) (*MDBListAccountListCollectionOutput, error) {
-	userID, p := actingUserID(ctx)
-	if p != nil {
-		return nil, p
-	}
-	svc, ok := reg.deps.CollectionImports.(profileMDBListAccountLists)
-	if !ok {
-		return mdblistAccountListsOf(handlers.MDBListAccountListsView{Lists: []mdblist.AccountList{}}), nil
-	}
-	view, err := svc.ProfileMDBListAccountLists(ctx, userID, profileFrom(ctx))
-	if err != nil {
-		return nil, collectionProblem(err)
-	}
-	return mdblistAccountListsOf(view), nil
-}
-
 func (reg *Registry) reorderCollectionGroups(ctx context.Context, in *CollectionGroupOrderInput) (*CollectionGroupsOrderOutput, error) {
 	svc, p := reg.personalCollections()
 	if p != nil {

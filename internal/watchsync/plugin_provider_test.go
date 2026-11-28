@@ -44,9 +44,9 @@ type fakeWatchSyncPluginClient struct {
 	deviceStartRequest  *pluginv1.WatchSyncDeviceAuthorizationServiceStartRequest
 	devicePollRequest   *pluginv1.WatchSyncDeviceAuthorizationServicePollRequest
 	listRequests        []*pluginv1.WatchSyncListRemoteStateRequest
-	customListsResponse *pluginv1.WatchSyncListCustomListsResponse
-	customItemResponses []*pluginv1.WatchSyncListCustomListItemsResponse
-	customItemRequests  []*pluginv1.WatchSyncListCustomListItemsRequest
+	customListsResponse *pluginv1.WatchSyncCustomListServiceListCustomListsResponse
+	customItemResponses []*pluginv1.WatchSyncCustomListServiceListCustomListItemsResponse
+	customItemRequests  []*pluginv1.WatchSyncCustomListServiceListCustomListItemsRequest
 	customErr           error
 }
 
@@ -109,17 +109,17 @@ func (f *fakeWatchSyncPluginClient) ListRemoteState(_ context.Context, req *plug
 	return &pluginv1.WatchSyncListRemoteStateResponse{}, nil
 }
 
-func (f *fakeWatchSyncPluginClient) ListCustomLists(context.Context, *pluginv1.WatchSyncListCustomListsRequest) (*pluginv1.WatchSyncListCustomListsResponse, error) {
+func (f *fakeWatchSyncPluginClient) ListCustomLists(context.Context, *pluginv1.WatchSyncCustomListServiceListCustomListsRequest) (*pluginv1.WatchSyncCustomListServiceListCustomListsResponse, error) {
 	if f.customErr != nil {
 		return nil, f.customErr
 	}
 	if f.customListsResponse != nil {
 		return f.customListsResponse, nil
 	}
-	return &pluginv1.WatchSyncListCustomListsResponse{}, nil
+	return &pluginv1.WatchSyncCustomListServiceListCustomListsResponse{}, nil
 }
 
-func (f *fakeWatchSyncPluginClient) ListCustomListItems(_ context.Context, req *pluginv1.WatchSyncListCustomListItemsRequest) (*pluginv1.WatchSyncListCustomListItemsResponse, error) {
+func (f *fakeWatchSyncPluginClient) ListCustomListItems(_ context.Context, req *pluginv1.WatchSyncCustomListServiceListCustomListItemsRequest) (*pluginv1.WatchSyncCustomListServiceListCustomListItemsResponse, error) {
 	f.customItemRequests = append(f.customItemRequests, req)
 	if f.customErr != nil {
 		return nil, f.customErr
@@ -129,7 +129,7 @@ func (f *fakeWatchSyncPluginClient) ListCustomListItems(_ context.Context, req *
 		f.customItemResponses = f.customItemResponses[1:]
 		return response, nil
 	}
-	return &pluginv1.WatchSyncListCustomListItemsResponse{}, nil
+	return &pluginv1.WatchSyncCustomListServiceListCustomListItemsResponse{}, nil
 }
 
 type fakePluginCredentialRepository struct {

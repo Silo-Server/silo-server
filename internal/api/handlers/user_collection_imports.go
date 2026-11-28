@@ -431,7 +431,7 @@ func (h *UserCollectionImportHandler) ProfileMDBListAccountLists(ctx context.Con
 				return MDBListAccountListsView{}, apiError(http.StatusBadGateway, "upstream_error", "This profile's MDBList connection has used up its daily MDBList limit")
 			}
 		}
-		return MDBListAccountListsView{}, apiError(http.StatusBadGateway, "upstream_error", fmt.Sprintf("Reading MDBList lists failed: %v", err))
+		return MDBListAccountListsView{}, apiError(http.StatusBadGateway, "upstream_error", logredact.SanitizeText(fmt.Sprintf("Reading MDBList lists failed: %v", err)))
 	}
 	if lists == nil {
 		lists = []mdblist.AccountList{}

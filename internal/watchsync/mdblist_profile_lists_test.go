@@ -62,7 +62,7 @@ func TestMDBListProfileListsReadsEveryPageWithTheProfilesConnection(t *testing.T
 			MediaType: pluginv1.WatchSyncMediaType_WATCH_SYNC_MEDIA_TYPE_MOVIE, ExternalIds: map[string]string{"tmdb": tmdb},
 		}}
 	}
-	client := &fakeWatchSyncPluginClient{customItemResponses: []*pluginv1.WatchSyncListCustomListItemsResponse{
+	client := &fakeWatchSyncPluginClient{customItemResponses: []*pluginv1.WatchSyncCustomListServiceListCustomListItemsResponse{
 		{Items: []*pluginv1.WatchSyncCustomListItem{movie(1, "10"), movie(3, "30")}, NextPageToken: "t2"},
 		{Items: []*pluginv1.WatchSyncCustomListItem{
 			{Rank: 2, Media: &pluginv1.WatchSyncMedia{
@@ -106,8 +106,8 @@ func TestMDBListProfileListsReportsWhyItCannotRead(t *testing.T) {
 	t.Parallel()
 
 	future := time.Now().Add(time.Hour)
-	fault := func(code pluginv1.WatchSyncFaultCode, message string) *pluginv1.WatchSyncListCustomListItemsResponse {
-		return &pluginv1.WatchSyncListCustomListItemsResponse{Fault: &pluginv1.WatchSyncFault{
+	fault := func(code pluginv1.WatchSyncFaultCode, message string) *pluginv1.WatchSyncCustomListServiceListCustomListItemsResponse {
+		return &pluginv1.WatchSyncCustomListServiceListCustomListItemsResponse{Fault: &pluginv1.WatchSyncFault{
 			Code: code, SafeMessage: message, RetryAfter: durationpb.New(30 * time.Minute),
 		}}
 	}
@@ -115,7 +115,7 @@ func TestMDBListProfileListsReportsWhyItCannotRead(t *testing.T) {
 		providesLists bool
 		profile       string
 		rateLimited   bool
-		response      *pluginv1.WatchSyncListCustomListItemsResponse
+		response      *pluginv1.WatchSyncCustomListServiceListCustomListItemsResponse
 		rpcErr        error
 		wantErr       error
 		wantKind      collectionutil.MDBListReadErrorKind
@@ -135,7 +135,7 @@ func TestMDBListProfileListsReportsWhyItCannotRead(t *testing.T) {
 			t.Parallel()
 			client := &fakeWatchSyncPluginClient{customErr: tc.rpcErr}
 			if tc.response != nil {
-				client.customItemResponses = []*pluginv1.WatchSyncListCustomListItemsResponse{tc.response}
+				client.customItemResponses = []*pluginv1.WatchSyncCustomListServiceListCustomListItemsResponse{tc.response}
 			}
 			svc, repo := mdblistListsFixture(t, client, tc.providesLists)
 			if tc.rateLimited {

@@ -572,7 +572,7 @@ func (c *WatchSyncProviderClient) PollDeviceAuthorization(ctx context.Context, r
 
 // ListCustomLists asks for the lists of the connected account. Plugins that
 // don't set provides_custom_lists answer codes.Unimplemented.
-func (c *WatchSyncProviderClient) ListCustomLists(ctx context.Context, req *pluginv1.WatchSyncListCustomListsRequest) (*pluginv1.WatchSyncListCustomListsResponse, error) {
+func (c *WatchSyncProviderClient) ListCustomLists(ctx context.Context, req *pluginv1.WatchSyncCustomListServiceListCustomListsRequest) (*pluginv1.WatchSyncCustomListServiceListCustomListsResponse, error) {
 	callCtx, cancel := ensureDeadline(ctx, c.timeout)
 	defer cancel()
 	return c.customLists.ListCustomLists(callCtx, req)
@@ -580,7 +580,7 @@ func (c *WatchSyncProviderClient) ListCustomLists(ctx context.Context, req *plug
 
 // ListCustomListItems asks for one page of a list's items. Plugins that
 // don't set provides_custom_lists answer codes.Unimplemented.
-func (c *WatchSyncProviderClient) ListCustomListItems(ctx context.Context, req *pluginv1.WatchSyncListCustomListItemsRequest) (*pluginv1.WatchSyncListCustomListItemsResponse, error) {
+func (c *WatchSyncProviderClient) ListCustomListItems(ctx context.Context, req *pluginv1.WatchSyncCustomListServiceListCustomListItemsRequest) (*pluginv1.WatchSyncCustomListServiceListCustomListItemsResponse, error) {
 	callCtx, cancel := ensureDeadline(ctx, c.timeout)
 	defer cancel()
 	return c.customLists.ListCustomListItems(callCtx, req)

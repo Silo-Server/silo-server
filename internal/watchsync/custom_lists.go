@@ -87,7 +87,7 @@ func (p *PluginProvider) ListCustomLists(ctx context.Context, conn Connection) (
 	if err != nil {
 		return nil, err
 	}
-	response, err := client.ListCustomLists(ctx, &pluginv1.WatchSyncListCustomListsRequest{Context: authContext})
+	response, err := client.ListCustomLists(ctx, &pluginv1.WatchSyncCustomListServiceListCustomListsRequest{Context: authContext})
 	if err != nil {
 		return nil, customListRPCError(err)
 	}
@@ -145,7 +145,7 @@ func (p *PluginProvider) ListCustomListItems(ctx context.Context, conn Connectio
 		if err != nil {
 			return nil, err
 		}
-		response, err := client.ListCustomListItems(ctx, &pluginv1.WatchSyncListCustomListItemsRequest{
+		response, err := client.ListCustomListItems(ctx, &pluginv1.WatchSyncCustomListServiceListCustomListItemsRequest{
 			Context:   authContext,
 			ListUrl:   listURL,
 			PageToken: pageToken,
