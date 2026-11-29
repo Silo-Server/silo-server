@@ -1685,8 +1685,10 @@
 
 # Episode orders: a series without its own order merges providers by number, and
 # a refresh applies only the order it read, writes nothing of another order on
-# rows it did not move, and reports a renumber that failed.
+# rows it did not move, and reports a renumber that failed. A reordered series
+# whose provider does not answer keeps its episodes.
 ./internal/metadata TestDefaultOrderSeriesMergesProvidersByNumberDB
+./internal/metadata TestReorderedSeriesKeepsEpisodesWithoutItsProviderDB
 ./internal/metadata TestSeriesShowsOtherNumberingIgnoresUnlistedRowsDB
 ./internal/metadata TestRenumberSkipsASupersededOrderDB
 ./internal/metadata TestRefreshReportsAFailedRenumberDB

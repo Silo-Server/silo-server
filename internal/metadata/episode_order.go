@@ -235,6 +235,11 @@ func (s *MetadataService) seriesEpisodeOrder(ctx context.Context, contentID stri
 // order. Applying the older one would move the rows back.
 var errEpisodeOrderSuperseded = errors.New("renumber: the episode order changed since this refresh read it")
 
+// errEpisodeOrderProviderUnavailable fails the refresh of a series with its
+// own episode order when the provider that numbers it failed: the refresh
+// keeps the stored episodes, so it did not apply the order.
+var errEpisodeOrderProviderUnavailable = errors.New("metadata: episode order provider unavailable")
+
 // checkEpisodeOrderCurrent returns errEpisodeOrderSuperseded when the order
 // the refresh in ctx fetched (episodeStructure.order) is no longer the
 // series': the order row's revision moved on, or, for a series that follows

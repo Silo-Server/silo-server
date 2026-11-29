@@ -30,7 +30,9 @@ episodes and keeps them apart until the structure is chosen
 2. If the preferred provider has no episodes for the series, the next remote
    provider in chain order that has some numbers it. A provider that failed
    (not a 404) stops the search: falling past it would renumber the show for as
-   long as it is down, so the refresh keeps the stored episodes.
+   long as it is down, so the refresh keeps the stored episodes and fails, since
+   it did not apply the order. When no remote provider numbers the series (a
+   404, or none has its episodes), the refresh keeps the stored episodes too.
 3. Other providers only fill empty fields of the structure's episodes, through
    the **bridge** (`bridgeEpisodes`): a shared provider ID, then equal-size
    runs of consecutive same-day episodes, then the same numbers on the same
@@ -42,8 +44,10 @@ episodes and keeps them apart until the structure is chosen
    episode keeps the structure provider's numbers and IDs. An NFO episode with
    no match adds an episode only while file names read as the shown numbers;
    otherwise it is dropped and fallback synthesis covers its file. NFO seasons
-   fill only seasons the structure has. Without a structure, NFO data merges
-   by number.
+   fill only seasons the structure has. Without a structure, NFO episodes are
+   not written: they are numbered like the files and the stored rows like the
+   order, so merging them by number would put one episode's text and IDs on
+   another's row.
 
 The structure provider can serve one of its **episode orders**: TVDB season
 types (aired, DVD, absolute, alternate) or TMDB episode groups, listed by the

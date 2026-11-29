@@ -2413,11 +2413,23 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 		} else {
 			allSeasons, allEpisodes = mergeSeriesByNumber(structures, req.Language)
 		}
-		if slices.Contains(renumberIDKeys, structureSlug) {
+		switch {
+		case slices.Contains(renumberIDKeys, structureSlug):
 			var fileNumbersKnown bool
 			allSeasons, allEpisodes, fileNumbersKnown = applyEpisodeOrder(episodeOrder, allSeasons, allEpisodes, structureSlug, structures.list, req.Language)
 			ctx = withEpisodeStructure(ctx, episodeStructure{provider: structureSlug, fileNumbers: fileNumbersKnown, order: episodeOrder})
-		} else if structureSlug != "" {
+		case explicitOrder && structureSlug == "":
+			// No remote provider numbered a series that has its own order.
+			// The library's own episodes are numbered like its files and the
+			// stored rows like the order, so merging them by number would
+			// write one episode's text and IDs onto another's row: the
+			// stored episodes stay. When the provider that numbers the series
+			// failed, the refresh did not do what it was for, so it fails.
+			if structures.structureFailed(episodeOrder.Provider) {
+				return nil, errEpisodeOrderProviderUnavailable
+			}
+			allEpisodes = nil
+		case structureSlug != "":
 			// No renumber follows, so the library's own episodes merge by number.
 			allEpisodes = mergeLocalEpisodes(allEpisodes, structures.list, structureSlug, req.Language, false, true)
 		}

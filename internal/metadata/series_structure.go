@@ -221,6 +221,21 @@ func episodeStructureOf(ctx context.Context) episodeStructure {
 // another order for as long as it is down, so the refresh takes no remote
 // structure and the stored episodes stay.
 func structureProvider(providers []providerStructure, episodeChain []string, preferred string) *providerStructure {
+	structure, _ := searchStructureProvider(providers, episodeChain, preferred)
+	return structure
+}
+
+// structureFailed reports whether the search for the series' structure
+// provider (structureProvider) stopped at a candidate that failed, rather
+// than finding none that knows the series.
+func (s *providerStructures) structureFailed(preferred string) bool {
+	_, failed := searchStructureProvider(s.list, s.episodeChain, preferred)
+	return failed
+}
+
+// searchStructureProvider is structureProvider's search. It also reports
+// whether the search stopped at a candidate that failed.
+func searchStructureProvider(providers []providerStructure, episodeChain []string, preferred string) (*providerStructure, bool) {
 	remote := func(slug string) *providerStructure {
 		for i := range providers {
 			if !providers[i].local && providers[i].slug == slug {
@@ -242,13 +257,13 @@ func structureProvider(providers []providerStructure, episodeChain []string, pre
 	}
 	for _, candidate := range candidates {
 		if candidate.failed {
-			return nil
+			return nil, true
 		}
 		if len(candidate.episodes) > 0 {
-			return candidate
+			return candidate, false
 		}
 	}
-	return nil
+	return nil, false
 }
 
 // bridgeEpisodes finds which structure episode each of another provider's

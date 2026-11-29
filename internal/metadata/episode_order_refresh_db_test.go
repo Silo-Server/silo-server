@@ -2,10 +2,14 @@ package metadata
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/contentid"
@@ -208,5 +212,80 @@ func TestSeriesShowsOtherNumberingIgnoresUnlistedRowsDB(t *testing.T) {
 	}
 	if reordered {
 		t.Fatal("seriesShowsOtherNumbering = true for a series whose only renumbered row is unlisted")
+	}
+}
+
+// episodeFailingProvider answers like its languageTextProvider except that
+// every episodes call fails with err.
+type episodeFailingProvider struct {
+	*languageTextProvider
+	err error
+}
+
+func (p episodeFailingProvider) GetEpisodes(context.Context, EpisodesRequest) ([]EpisodeResult, error) {
+	return nil, p.err
+}
+
+// When the provider that numbers a reordered series does not answer, the
+// library's NFO episodes, numbered like the files, must not be written by
+// number onto rows the order numbered: the stored episodes stay. A failure
+// fails the refresh, since the order was not applied; a provider that does
+// not know the series (404) is no failure.
+func TestReorderedSeriesKeepsEpisodesWithoutItsProviderDB(t *testing.T) {
+	for i, tc := range []struct {
+		name    string
+		err     error
+		wantErr bool
+	}{
+		{"provider down", errors.New("tvdb: HTTP 503: unavailable"), true},
+		{"series unknown", errors.New("tvdb: HTTP 404: not found"), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			pool := chainBuiltinTestPool(t)
+			f := newIdentifyLockFixture(pool)
+			series, tvdbID, _ := insertRenumberTestSeries(t, pool, 670_000_000+int64(i)*10_000_000, "Provider down show")
+			if err := f.providerIDs.ReplaceByContentID(t.Context(), series, map[string]string{"tvdb": tvdbID}); err != nil {
+				t.Fatal(err)
+			}
+			seedEpisodeRows(t, f, series, "a"+tvdbID, "b"+tvdbID)
+			if _, err := pool.Exec(t.Context(), `
+				INSERT INTO series_episode_orders (series_id, provider, order_id, layout) VALUES ($1, 'tvdb', 'dvd', 'seasons')`, series); err != nil {
+				t.Fatal(err)
+			}
+			tvdb := episodeFailingProvider{err: tc.err, languageTextProvider: &languageTextProvider{slug: "tvdb", types: []string{"series"},
+				items:   map[string]*MetadataResult{"en": {Title: "Provider down show", ProviderIDs: map[string]string{"tvdb": tvdbID}}},
+				seasons: map[string][]SeasonResult{"en": {{SeasonNumber: 1, Title: "Season 1"}}},
+			}}
+			// The files name the episodes in aired order; the series shows DVD order.
+			nfo := &localEpisodeStubProvider{episodes: []EpisodeResult{
+				{SeasonNumber: 1, EpisodeNumber: 1, Title: "NFO B", ProviderIDs: map[string]string{"tvdb": "b" + tvdbID}},
+				{SeasonNumber: 1, EpisodeNumber: 3, Title: "NFO C"},
+			}}
+
+			_, err := f.service.ProcessWithProviders(t.Context(), ProcessRequest{ContentID: series, Language: "en", Mode: ModeScheduledRefresh},
+				[]Provider{nfo, tvdb})
+
+			if gotErr := err != nil; gotErr != tc.wantErr {
+				t.Errorf("refresh error = %v, want an error: %v", err, tc.wantErr)
+			}
+			rows, err := pool.Query(t.Context(), `
+				SELECT episode_number, title, COALESCE(tvdb_id, '') FROM episodes WHERE series_id = $1 ORDER BY episode_number`, series)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (string, error) {
+				var number int
+				var title, id string
+				err := row.Scan(&number, &title, &id)
+				return fmt.Sprintf("E%d %s %s", number, title, id), err
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := []string{"E1 Stored a" + tvdbID + " a" + tvdbID, "E2 Stored b" + tvdbID + " b" + tvdbID}
+			if !slices.Equal(got, want) {
+				t.Errorf("episodes = %q, want the stored %q", got, want)
+			}
+		})
 	}
 }
