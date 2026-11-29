@@ -235,6 +235,12 @@ func TestRefusedFamiliesNeverReachTheirService(t *testing.T) {
 				NotificationDiscordManagementService
 			}{}
 		}},
+		{"MDBList account lists", http.MethodGet, "/collections/import/mdblist/mine", "", func(d *Dependencies) {
+			d.CollectionImports = struct {
+				CollectionImportService
+				profileMDBListAccountLists
+			}{}
+		}},
 		{"watch-provider link", http.MethodPost, "/watch-providers/trakt/auth/api-key", `{"api_key":"synthetic-token"}`, func(d *Dependencies) {
 			d.WatchProviders = struct{ WatchProviderService }{}
 		}},

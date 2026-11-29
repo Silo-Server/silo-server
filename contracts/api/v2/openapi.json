@@ -178693,8 +178693,8 @@
         "x-silo-class": "profile_scoped",
         "x-silo-origin-decisions": {
           "granted_app": {
-            "verdict": "allowed",
-            "reason": "reading collections"
+            "verdict": "refused",
+            "reason": "refused by decision: reads the person's links to external accounts"
           }
         },
         "x-silo-service-backed": true
