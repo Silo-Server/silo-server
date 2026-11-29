@@ -241,12 +241,14 @@ func TestApplyEpisodeRenumberShiftDB(t *testing.T) {
 		seasonLocalizationRepo:  catalog.NewSeasonLocalizationRepository(pool),
 		episodeLocalizationRepo: catalog.NewEpisodeLocalizationRepository(pool),
 	}
-	svc.persistSeasonAndEpisodeRows(ctx, item, nil, "en", "en",
+	if _, err := svc.persistSeasonAndEpisodeRows(ctx, item, nil, "en", "en",
 		[]SeasonResult{{SeasonNumber: 1, Title: "Season 1"}},
 		[]EpisodeResult{
 			{SeasonNumber: 1, EpisodeNumber: 1, Title: "Prologue", ProviderIDs: map[string]string{"tvdb": "t0" + tvdb}},
 			{SeasonNumber: 1, EpisodeNumber: 2, Title: "Pilot", ProviderIDs: map[string]string{"tvdb": "t1" + tvdb}},
-		}, MergeFillEmpty)
+		}, MergeFillEmpty); err != nil {
+		t.Fatalf("persistSeasonAndEpisodeRows: %v", err)
+	}
 
 	var prologue, atTwo string
 	if err := pool.QueryRow(ctx, `SELECT content_id FROM episodes WHERE series_id = $1 AND season_number = 1 AND episode_number = 1`,

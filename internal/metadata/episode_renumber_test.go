@@ -15,137 +15,141 @@ func fileTarget(target EpisodeResult, season, number int) EpisodeResult {
 	return target
 }
 
+type planRenumberCase struct {
+	name        string
+	existing    []existingEpisode
+	targets     []EpisodeResult
+	fileNumbers bool
+	want        []episodeMove
+	merges      []episodeMerge
+}
+
+var planEpisodeRenumberCases = []planRenumberCase{
+	{
+		// Same provider, another order: the provider's episode IDs say where
+		// each row goes, even when two episodes trade numbers.
+		name: "rows swap numbers by provider ID",
+		existing: []existingEpisode{
+			{ContentID: "a", Season: 1, Episode: 1, IDs: map[string]string{"tvdb": "t1"}},
+			{ContentID: "b", Season: 1, Episode: 2, IDs: map[string]string{"tvdb": "t2"}},
+		},
+		targets: []EpisodeResult{
+			renumberTarget(1, 1, map[string]string{"tvdb": "t2"}),
+			renumberTarget(1, 2, map[string]string{"tvdb": "t1"}),
+		},
+		want: []episodeMove{
+			{ContentID: "a", FromSeason: 1, FromEpisode: 1, ToSeason: 1, ToEpisode: 2},
+			{ContentID: "b", FromSeason: 1, FromEpisode: 2, ToSeason: 1, ToEpisode: 1},
+		},
+	},
+	{
+		name: "rows already in place stay",
+		existing: []existingEpisode{
+			{ContentID: "a", Season: 1, Episode: 1, IDs: map[string]string{"tvdb": "t1"}},
+		},
+		targets: []EpisodeResult{renumberTarget(1, 1, map[string]string{"tvdb": "t1"})},
+		want:    nil,
+	},
+	{
+		// A row no provider identifies keeps its slot when a target without a
+		// matching row lands there, as the upsert by number always did.
+		name: "unidentified row at a free target slot stays",
+		existing: []existingEpisode{
+			{ContentID: "x", Season: 1, Episode: 3},
+		},
+		targets: []EpisodeResult{renumberTarget(1, 3, map[string]string{"tvdb": "t3"})},
+		want:    nil,
+	},
+	{
+		// A moving row needs the slot an unidentified row holds. That row may
+		// carry files or watch history, so it is parked after the season's
+		// last episode instead of being dropped.
+		name: "unidentified row in a moving row's way is parked",
+		existing: []existingEpisode{
+			{ContentID: "x", Season: 1, Episode: 2},
+			{ContentID: "c", Season: 2, Episode: 1, IDs: map[string]string{"tvdb": "t3"}},
+		},
+		targets: []EpisodeResult{
+			renumberTarget(1, 1, map[string]string{"tvdb": "t9"}),
+			renumberTarget(1, 2, map[string]string{"tvdb": "t3"}),
+		},
+		want: []episodeMove{
+			{ContentID: "c", FromSeason: 2, FromEpisode: 1, ToSeason: 1, ToEpisode: 2},
+			{ContentID: "x", FromSeason: 1, FromEpisode: 2, ToSeason: 1, ToEpisode: 3},
+		},
+	},
+	{
+		// A placeholder the scanner made for S03E01.mkv while no order had
+		// that episode stands in for the episode at those numbers. When an
+		// order brings that episode back, the placeholder merges into it
+		// (files and watch state) instead of being parked.
+		name: "fallback row in a moving row's way merges into it",
+		existing: []existingEpisode{
+			{ContentID: "fb", Season: 3, Episode: 1, Fallback: true},
+			{ContentID: "c", Season: 17, Episode: 1, IDs: map[string]string{"tvdb": "t3"}},
+		},
+		targets: []EpisodeResult{renumberTarget(3, 1, map[string]string{"tvdb": "t3"})},
+		want: []episodeMove{
+			{ContentID: "c", FromSeason: 17, FromEpisode: 1, ToSeason: 3, ToEpisode: 1},
+		},
+		merges: []episodeMerge{{From: "fb", Into: "c"}},
+	},
+	{
+		// Files named in another order than the one shown: the placeholder
+		// at S01E01 holds the file of B's episode (B's file numbers are
+		// 1×1), so it merges into B, not into A, which moves to its numbers.
+		name: "placeholder merges into the episode its file names",
+		existing: []existingEpisode{
+			{ContentID: "p", Season: 1, Episode: 1, Fallback: true},
+			{ContentID: "a", Season: 1, Episode: 2, IDs: map[string]string{"tvdb": "tA"}},
+			{ContentID: "b", Season: 1, Episode: 3, IDs: map[string]string{"tvdb": "tB"}},
+		},
+		targets: []EpisodeResult{
+			fileTarget(renumberTarget(1, 1, map[string]string{"tvdb": "tA"}), 1, 2),
+			fileTarget(renumberTarget(1, 2, map[string]string{"tvdb": "tB"}), 1, 1),
+		},
+		fileNumbers: true,
+		want: []episodeMove{
+			{ContentID: "a", FromSeason: 1, FromEpisode: 2, ToSeason: 1, ToEpisode: 1},
+			{ContentID: "b", FromSeason: 1, FromEpisode: 3, ToSeason: 1, ToEpisode: 2},
+		},
+		merges: []episodeMerge{{From: "p", Into: "b"}},
+	},
+	{
+		// With no row for B yet, the placeholder holding B's file is B's
+		// row: it moves to B's numbers.
+		name: "placeholder moves to the new episode its file names",
+		existing: []existingEpisode{
+			{ContentID: "p", Season: 1, Episode: 1, Fallback: true},
+			{ContentID: "a", Season: 1, Episode: 2, IDs: map[string]string{"tvdb": "tA"}},
+		},
+		targets: []EpisodeResult{
+			fileTarget(renumberTarget(1, 1, map[string]string{"tvdb": "tA"}), 1, 2),
+			fileTarget(renumberTarget(1, 2, map[string]string{"tvdb": "tB"}), 1, 1),
+		},
+		fileNumbers: true,
+		want: []episodeMove{
+			{ContentID: "p", FromSeason: 1, FromEpisode: 1, ToSeason: 1, ToEpisode: 2},
+			{ContentID: "a", FromSeason: 1, FromEpisode: 2, ToSeason: 1, ToEpisode: 1},
+		},
+	},
+	{
+		// Bleach after the blend: TVDB's S2E1 row and the old TMDB-numbered
+		// S1E21 row are the same episode, as the bridged TMDB ID shows. The
+		// TVDB row stays; the duplicate merges into it.
+		name: "duplicate row merges into the claimed one",
+		existing: []existingEpisode{
+			{ContentID: "tvdb-s2e1", Season: 2, Episode: 1, IDs: map[string]string{"tvdb": "t21"}},
+			{ContentID: "tmdb-s1e21", Season: 1, Episode: 21, IDs: map[string]string{"tmdb": "m21"}},
+		},
+		targets: []EpisodeResult{renumberTarget(2, 1, map[string]string{"tvdb": "t21", "tmdb": "m21"})},
+		want:    nil,
+		merges:  []episodeMerge{{From: "tmdb-s1e21", Into: "tvdb-s2e1"}},
+	},
+}
+
 func TestPlanEpisodeRenumber(t *testing.T) {
-	cases := []struct {
-		name        string
-		existing    []existingEpisode
-		targets     []EpisodeResult
-		fileNumbers bool
-		want        []episodeMove
-		merges      []episodeMerge
-	}{
-		{
-			// Same provider, another order: the provider's episode IDs say where
-			// each row goes, even when two episodes trade numbers.
-			name: "rows swap numbers by provider ID",
-			existing: []existingEpisode{
-				{ContentID: "a", Season: 1, Episode: 1, IDs: map[string]string{"tvdb": "t1"}},
-				{ContentID: "b", Season: 1, Episode: 2, IDs: map[string]string{"tvdb": "t2"}},
-			},
-			targets: []EpisodeResult{
-				renumberTarget(1, 1, map[string]string{"tvdb": "t2"}),
-				renumberTarget(1, 2, map[string]string{"tvdb": "t1"}),
-			},
-			want: []episodeMove{
-				{ContentID: "a", FromSeason: 1, FromEpisode: 1, ToSeason: 1, ToEpisode: 2},
-				{ContentID: "b", FromSeason: 1, FromEpisode: 2, ToSeason: 1, ToEpisode: 1},
-			},
-		},
-		{
-			name: "rows already in place stay",
-			existing: []existingEpisode{
-				{ContentID: "a", Season: 1, Episode: 1, IDs: map[string]string{"tvdb": "t1"}},
-			},
-			targets: []EpisodeResult{renumberTarget(1, 1, map[string]string{"tvdb": "t1"})},
-			want:    nil,
-		},
-		{
-			// A row no provider identifies keeps its slot when a target without a
-			// matching row lands there, as the upsert by number always did.
-			name: "unidentified row at a free target slot stays",
-			existing: []existingEpisode{
-				{ContentID: "x", Season: 1, Episode: 3},
-			},
-			targets: []EpisodeResult{renumberTarget(1, 3, map[string]string{"tvdb": "t3"})},
-			want:    nil,
-		},
-		{
-			// A moving row needs the slot an unidentified row holds. That row may
-			// carry files or watch history, so it is parked after the season's
-			// last episode instead of being dropped.
-			name: "unidentified row in a moving row's way is parked",
-			existing: []existingEpisode{
-				{ContentID: "x", Season: 1, Episode: 2},
-				{ContentID: "c", Season: 2, Episode: 1, IDs: map[string]string{"tvdb": "t3"}},
-			},
-			targets: []EpisodeResult{
-				renumberTarget(1, 1, map[string]string{"tvdb": "t9"}),
-				renumberTarget(1, 2, map[string]string{"tvdb": "t3"}),
-			},
-			want: []episodeMove{
-				{ContentID: "c", FromSeason: 2, FromEpisode: 1, ToSeason: 1, ToEpisode: 2},
-				{ContentID: "x", FromSeason: 1, FromEpisode: 2, ToSeason: 1, ToEpisode: 3},
-			},
-		},
-		{
-			// A placeholder the scanner made for S03E01.mkv while no order had
-			// that episode stands in for the episode at those numbers. When an
-			// order brings that episode back, the placeholder merges into it
-			// (files and watch state) instead of being parked.
-			name: "fallback row in a moving row's way merges into it",
-			existing: []existingEpisode{
-				{ContentID: "fb", Season: 3, Episode: 1, Fallback: true},
-				{ContentID: "c", Season: 17, Episode: 1, IDs: map[string]string{"tvdb": "t3"}},
-			},
-			targets: []EpisodeResult{renumberTarget(3, 1, map[string]string{"tvdb": "t3"})},
-			want: []episodeMove{
-				{ContentID: "c", FromSeason: 17, FromEpisode: 1, ToSeason: 3, ToEpisode: 1},
-			},
-			merges: []episodeMerge{{From: "fb", Into: "c"}},
-		},
-		{
-			// Files named in another order than the one shown: the placeholder
-			// at S01E01 holds the file of B's episode (B's file numbers are
-			// 1×1), so it merges into B, not into A, which moves to its numbers.
-			name: "placeholder merges into the episode its file names",
-			existing: []existingEpisode{
-				{ContentID: "p", Season: 1, Episode: 1, Fallback: true},
-				{ContentID: "a", Season: 1, Episode: 2, IDs: map[string]string{"tvdb": "tA"}},
-				{ContentID: "b", Season: 1, Episode: 3, IDs: map[string]string{"tvdb": "tB"}},
-			},
-			targets: []EpisodeResult{
-				fileTarget(renumberTarget(1, 1, map[string]string{"tvdb": "tA"}), 1, 2),
-				fileTarget(renumberTarget(1, 2, map[string]string{"tvdb": "tB"}), 1, 1),
-			},
-			fileNumbers: true,
-			want: []episodeMove{
-				{ContentID: "a", FromSeason: 1, FromEpisode: 2, ToSeason: 1, ToEpisode: 1},
-				{ContentID: "b", FromSeason: 1, FromEpisode: 3, ToSeason: 1, ToEpisode: 2},
-			},
-			merges: []episodeMerge{{From: "p", Into: "b"}},
-		},
-		{
-			// With no row for B yet, the placeholder holding B's file is B's
-			// row: it moves to B's numbers.
-			name: "placeholder moves to the new episode its file names",
-			existing: []existingEpisode{
-				{ContentID: "p", Season: 1, Episode: 1, Fallback: true},
-				{ContentID: "a", Season: 1, Episode: 2, IDs: map[string]string{"tvdb": "tA"}},
-			},
-			targets: []EpisodeResult{
-				fileTarget(renumberTarget(1, 1, map[string]string{"tvdb": "tA"}), 1, 2),
-				fileTarget(renumberTarget(1, 2, map[string]string{"tvdb": "tB"}), 1, 1),
-			},
-			fileNumbers: true,
-			want: []episodeMove{
-				{ContentID: "p", FromSeason: 1, FromEpisode: 1, ToSeason: 1, ToEpisode: 2},
-				{ContentID: "a", FromSeason: 1, FromEpisode: 2, ToSeason: 1, ToEpisode: 1},
-			},
-		},
-		{
-			// Bleach after the blend: TVDB's S2E1 row and the old TMDB-numbered
-			// S1E21 row are the same episode, as the bridged TMDB ID shows. The
-			// TVDB row stays; the duplicate merges into it.
-			name: "duplicate row merges into the claimed one",
-			existing: []existingEpisode{
-				{ContentID: "tvdb-s2e1", Season: 2, Episode: 1, IDs: map[string]string{"tvdb": "t21"}},
-				{ContentID: "tmdb-s1e21", Season: 1, Episode: 21, IDs: map[string]string{"tmdb": "m21"}},
-			},
-			targets: []EpisodeResult{renumberTarget(2, 1, map[string]string{"tvdb": "t21", "tmdb": "m21"})},
-			want:    nil,
-			merges:  []episodeMerge{{From: "tmdb-s1e21", Into: "tvdb-s2e1"}},
-		},
-	}
+	cases := planEpisodeRenumberCases
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			got := planEpisodeRenumber(tc.existing, tc.targets, "tvdb", tc.fileNumbers)
