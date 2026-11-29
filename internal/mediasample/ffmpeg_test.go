@@ -145,7 +145,7 @@ func TestRunKeyframesOnlyWindowToleratesDamagedNonKeyframes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("keyframes-only window over damaged non-keyframes: %v", err)
 	}
-	if len(result.Frames) < 5 {
+	if len(result.Frames) != 6 {
 		t.Fatalf("decoded %d keyframes, want the window's 6", len(result.Frames))
 	}
 }

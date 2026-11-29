@@ -61,7 +61,8 @@ const skipFrameOption = "-skip_frame:v"
 // window whose non-keyframes are damaged sees a rate a full decode of the
 // same window stays far under, and fails although every keyframe decodes.
 // The limit is global, so audio decode errors in the same run no longer stop
-// it either; the parsed outputs still hold only what decoded.
+// it either, as they did not before FFmpeg 8.1 enforced it; the parsed
+// outputs still hold only what decoded.
 func skipFrameArgs(skip string) []string {
 	return []string{"-max_error_rate", "1", skipFrameOption, skip}
 }

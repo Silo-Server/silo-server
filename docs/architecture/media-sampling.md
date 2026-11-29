@@ -154,7 +154,8 @@ statistics. Rules:
   read as a broken file. This works with FFmpeg 7.1 (jellyfin-ffmpeg 7.1.4)
   and later.
 
-Every read that passes `-skip_frame:v` also passes `-max_error_rate 1`.
+Every sampling read that passes `-skip_frame:v` also passes
+`-max_error_rate 1`.
 FFmpeg 8.1 and later exit 69 when a decoder's errors exceed two thirds of
 its errors and returned frames together, and a skipped frame counts as
 neither. A keyframes-only read of a window whose non-keyframes are damaged
