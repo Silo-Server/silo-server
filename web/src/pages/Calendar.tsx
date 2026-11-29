@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/select";
 import MediaCarousel from "@/components/MediaCarousel";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
+import { useRootHeightProperty } from "@/hooks/useRootHeightProperty";
 import { useCalendarWeek } from "@/hooks/queries/calendar";
 import { useUserLibraries } from "@/hooks/queries/libraries";
 import WeekNavigator from "@/components/calendar/WeekNavigator";
@@ -81,6 +82,9 @@ export default function Calendar() {
   const nextWeek = addWeeks(weekStart, 1);
 
   const currentQuery = useCalendarWeek(weekStart, queryParams);
+  // Day groups clear the pinned week navigator when scrolled to; its height
+  // grows when large text wraps the Today button to its own row.
+  const weekNavigatorRef = useRootHeightProperty("--calendar-week-nav-height");
 
   // Selected day in the week navigator. Drives the highlight in the day strip
   // and is used to scroll to the matching DayGroup when the user taps a day.
@@ -200,7 +204,10 @@ export default function Calendar() {
           header auto-hides on scroll-down (Layout sets data-mobile-header-hidden
           on <html>) we pin closer to the viewport top so the gap stays tight.
           Every offset starts below the impersonation banner when one shows. */}
-      <div className="sticky top-[calc(5rem+var(--impersonation-banner-height))] z-20 px-4 pb-3 transition-[top] duration-200 ease-out sm:px-6 lg:top-[calc(0.5rem+var(--impersonation-banner-height))] lg:px-10 xl:px-12 [html[data-mobile-header-hidden=true]_&]:top-[calc(0.5rem+var(--impersonation-banner-height))]">
+      <div
+        ref={weekNavigatorRef}
+        className="sticky top-[calc(5rem+var(--impersonation-banner-height))] z-20 px-4 pb-3 transition-[top] duration-200 ease-out sm:px-6 lg:top-[calc(0.5rem+var(--impersonation-banner-height))] lg:px-10 xl:px-12 [html[data-mobile-header-hidden=true]_&]:top-[calc(0.5rem+var(--impersonation-banner-height))]"
+      >
         <WeekNavigator
           weekStart={weekStart}
           days={days}

@@ -19,12 +19,13 @@ export default function DayGroup({ day, isSelected }: DayGroupProps) {
   const posterWidthClasses = carouselCardWidthClasses(cardPresentation.poster_size);
 
   return (
-    // scroll-mt offsets the sticky header so the title isn't hidden when scrolled into view
-    // (mobile carries the app header + week strip; desktop only the week strip).
+    // scroll-mt clears the sticky header so the title isn't hidden when scrolled into view
+    // (mobile carries the app header + week navigator; desktop only the navigator, whose
+    // height Calendar publishes as --calendar-week-nav-height).
     <div
       id={`day-${day.date}`}
       data-selected={isSelected ? "true" : undefined}
-      className="scroll-mt-44 transition-colors lg:scroll-mt-32"
+      className="scroll-mt-[calc(5rem+var(--calendar-week-nav-height,6rem))] transition-colors lg:scroll-mt-[calc(0.5rem+var(--calendar-week-nav-height,7.5rem))]"
     >
       <MediaCarousel
         title={title}
