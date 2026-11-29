@@ -2223,8 +2223,9 @@ and a device a visitor let in collected a `device_login` session; upgrading mark
 session with no recorded origin or opened by a device sign-in on the account `demo.username`
 names as a `demo` session, except one an administrator opened to act as the account.
 A session with no recorded origin on that account, matched the same way, is read as a `demo`
-session wherever the server decides what a session may do, which covers the ones a server of
-the previous release opens during a rolling deploy after the upgrade ran.
+session wherever the server decides what a session may do, except which of the account's
+sessions it sees and ends, which stays as for any session with no recorded origin. That covers
+the ones a server of the previous release opens during a rolling deploy after the upgrade ran.
 
 A demo session outlives turning demo mode off, as a password visitor's session does, and a
 permission or access-group change of the account. Promoting the account to admin or disabling

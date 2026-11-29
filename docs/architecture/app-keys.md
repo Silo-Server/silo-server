@@ -1281,7 +1281,9 @@ own fail-closed answer, never a success.
   decided.
 - A device a demo session approves is no more trusted than that session.
   Approval records it (`device_login_requests.approved_by_demo_session`, from
-  the approving session's `opened_via`, read under the session's row lock),
+  the approving session's origin as `ReadSessionOrigin` reads it, under the
+  session's row lock, so a session with no recorded origin on the demo account
+  counts too),
   and collection opens a `demo` session instead of a `device_login` one, for a
   device sign-in, Quick Connect and the remote-playback handoff alike. Its
   `via_device_sign_in` is `false`, as for every session that is not
