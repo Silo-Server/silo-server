@@ -375,7 +375,10 @@ package.
   administrator's or the paused timeout's stop for the requesting account, and
   `404` otherwise (`writeDeniedPlaybackSession`), so a player resuming an
   expired session starts over instead of leaving. A failed attempt read answers
-  a retryable `503`.
+  a retryable `503`. A request authorized only by the plan URL's `st`
+  reference is refused before these handlers run, by
+  `RequireStreamReferenceAuth`, and answers `410` for every
+  end ([Playback API](../playback-api.md#revocation)).
 - The node guards: `internal/proxy/server.go` consults the same marker on every
   token-verified serve and answers a plain-text `410` with no media bytes. A
   transcode node reads no marker: every relay that signs a request to it checks
