@@ -3756,7 +3756,9 @@ func (r *pgSubtitleMediaResolver) GetMediaFileWithMetadata(ctx context.Context, 
 	var meta handlers.MediaFileMetadata
 	// Subtitle providers number episodes in the default order (by IMDb ID),
 	// so a series shown in another order sends each episode's provider
-	// numbers. A multi-episode file's range keeps its length from there.
+	// numbers. A multi-episode file sends a range only when the episodes it
+	// spans follow its first one in that order (the file's S01E01-E02 can be
+	// aired S01E05 and S01E03); otherwise it searches as its first episode.
 	err := r.pool.QueryRow(ctx, `
 		SELECT
 			mf.id,
@@ -3771,10 +3773,27 @@ func (r *pgSubtitleMediaResolver) GetMediaFileWithMetadata(ctx context.Context, 
 			COALESCE(mi.imdb_id, ''),
 			COALESCE(e.provider_season_number, e.season_number, 0),
 			COALESCE(e.provider_episode_number, e.episode_number, 0),
-			CASE WHEN mf.multi_episode_end > mf.multi_episode_start
-			     THEN COALESCE(e.provider_episode_number, e.episode_number, mf.multi_episode_start)
+			CASE WHEN mf.multi_episode_end <= mf.multi_episode_start
+			     THEN COALESCE(mf.multi_episode_end, 0)
+			     WHEN e.content_id IS NULL
+			     THEN mf.multi_episode_end
+			     WHEN (
+			         SELECT count(DISTINCT s.episode) = mf.multi_episode_end - mf.multi_episode_start
+			            AND min(s.episode) = COALESCE(e.provider_episode_number, e.episode_number) + 1
+			            AND max(s.episode) = COALESCE(e.provider_episode_number, e.episode_number)
+			                                 + mf.multi_episode_end - mf.multi_episode_start
+			            AND bool_and(s.season = COALESCE(e.provider_season_number, e.season_number))
+			         FROM (
+			             SELECT COALESCE(c.provider_season_number, c.season_number) AS season,
+			                    COALESCE(c.provider_episode_number, c.episode_number) AS episode
+			             FROM episodes c
+			             WHERE c.content_id IN (
+			                 SELECT spanned.content_id FROM (`+catalog.SpannedEpisodesSQL("mf.id = $1")+`) spanned)
+			         ) s
+			     )
+			     THEN COALESCE(e.provider_episode_number, e.episode_number)
 			          + mf.multi_episode_end - mf.multi_episode_start
-			     ELSE COALESCE(mf.multi_episode_end, 0) END
+			     ELSE 0 END
 		FROM media_files mf
 		JOIN media_items mi ON mi.content_id = mf.content_id
 		LEFT JOIN episodes e ON e.content_id = mf.episode_id
