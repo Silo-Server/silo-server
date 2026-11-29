@@ -107,7 +107,7 @@ func TestSessionOriginAllows(t *testing.T) {
 		models.SessionOpenedAppKey:        full,
 		models.SessionOpenedDeviceLogin:   {approve: true, issue: true, limited: true},
 		models.SessionOpenedImpersonation: {approve: true, issue: true},
-		models.SessionOpenedDemo:          {approve: true},
+		models.SessionOpenedDemo:          {approve: true, limited: true},
 	}
 	for _, via := range everySessionOpenedVia {
 		w, ok := want[via]

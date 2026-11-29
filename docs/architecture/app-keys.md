@@ -1313,10 +1313,11 @@ own fail-closed answer, never a success.
   except one an administrator opened to act as the account, whether demo mode
   is still on or not, and whatever the account's role or enabled state. A
   session on that account cannot be told apart from a visitor's, so a session
-  with no recorded origin of the account's own holder is marked too, and so is
-  the operator's own TV; each signs in again. One a device collected has its
-  `via_device_sign_in` set to `false`, and is no longer limited to itself:
-  that is the reach this release gives a `demo` session a device collected.
+  with no recorded origin of the account's own holder is marked too: it can no
+  longer issue credentials, and its holder signs in again for that. One a
+  device collected has its `via_device_sign_in` set to `false`, the value this
+  release stores for every `demo` session. Every marked session is limited to
+  itself, as every `demo` session is.
 - A server of the previous release still running during a rolling deploy
   keeps opening demo sign-in sessions with no recorded origin after the
   migration ran. `auth.ReadSessionOrigin`, through which every rule above
@@ -1327,12 +1328,19 @@ own fail-closed answer, never a success.
   is read in the same query as the session, and only for a session with no
   recorded origin; demo mode is not read, and a failed read refuses. A
   session with a recorded origin is read as before. `auth.LimitedToItself`
-  does not use it: such a session keeps the flag and platform rule for the
-  session list.
-- `auth.LimitedToItself` treats a `demo` session as not limited, collected by
-  a device or not: it sees and ends the account's sessions as a password
-  session of the demo account does. Approving in advance stays refused in
-  every state.
+  does not use it: a session with no recorded origin, on the demo account as
+  on any other, keeps the flag and platform rule for the session list, while
+  a recorded `demo` session is always limited to itself (next).
+- `auth.LimitedToItself` limits every `demo` session to itself, collected by
+  a device or not, with demo mode on or off, without reading demo mode:
+  `listSessions` gives it the reduced page, `deleteSession` lets it end only
+  itself, and `getLoginSessionCapabilities` answers `revoke_other_sessions`
+  false ([Sessions limited to
+  themselves](../auth-api.md#sessions-limited-to-themselves)). A visitor holds
+  it, as demo mode limits a demo visitor: while demo mode is on, this is what
+  every visitor already gets; once it is off, a demo session may still approve
+  a device sign-in, which needs none of the account's other sessions.
+  Approving in advance stays refused in every state.
 - Refresh keeps the session row, so the kind survives every refresh.
 - Rolling the migration back ends every `demo` session (revoked, `opened_via`
   cleared) and withdraws every uncollected approval a demo session gave,

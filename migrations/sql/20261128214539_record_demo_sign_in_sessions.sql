@@ -65,9 +65,9 @@ ALTER TABLE public.auth_sessions VALIDATE CONSTRAINT auth_sessions_opened_via_ch
 -- sign-in a visitor approved before this release was collected as an
 -- ordinary device_login session, which may issue credentials too. A session
 -- on the demo account cannot be told apart from a visitor's, so every live
--- one with no recorded origin or opened by a device sign-in is marked;
--- whoever holds a password for the account signs in again to get a password
--- session, and the operator's own TV on the account signs in again.
+-- one with no recorded origin or opened by a device sign-in is marked. A
+-- marked session can no longer issue credentials; whoever holds a password
+-- for the account signs in again to get a password session that can.
 --
 -- The account is found as demo sign-in finds it: demo.username, a plain
 -- (never encrypted) setting, trimmed of the white space Go's
@@ -87,8 +87,9 @@ ALTER TABLE public.auth_sessions VALIDATE CONSTRAINT auth_sessions_opened_via_ch
 -- with no recorded origin that a server of the previous release collected
 -- after it ran. Marked, its flag becomes false, the value this release stores
 -- for a demo session a device collected, so the check tying the two columns
--- together holds. A marked device session is no longer limited to itself:
--- that is the reach this release gives a demo session a device collected.
+-- together holds. Every marked session is limited to itself in the
+-- account's session list, as every demo session is, collected by a device
+-- or not.
 --
 -- The statement locks only the rows it changes, in auth_sessions, and reads
 -- users and server_settings without locking them. Like any two statements

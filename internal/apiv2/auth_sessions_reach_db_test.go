@@ -216,7 +216,10 @@ func requireCompleteItem(t *testing.T, label string, item map[string]json.RawMes
 // kind of caller session, what another session's item shows and whether
 // ending another session is allowed. Regression: a session a device signed
 // in with by code, or one another app's grant-enrolled key opened, read every
-// session of the account and could end any. The rows without a value pin each TV spelling the apps send (tvOS, android-tv,
+// session of the account and could end any; so did a demo session once demo
+// mode was off (the server here is not a demo), whether demo sign-in opened
+// it or a device collected it after a demo session approved the device. The
+// rows without a value pin each TV spelling the apps send (tvOS, android-tv,
 // roku), each in another case, against one platform that isn't a TV's and
 // none.
 func TestSessionReachRuleDB(t *testing.T) {
@@ -235,6 +238,9 @@ func TestSessionReachRuleDB(t *testing.T) {
 		{"recorded device sign-in, no flag", models.SessionOpenedDeviceLogin, nil, "", "", true},
 		{"recorded password sign-in, TV", models.SessionOpenedPassword, &no, "tvOS", "", false},
 		{"recorded password sign-in, no flag, TV", models.SessionOpenedPassword, nil, "tvOS", "", false},
+		// A demo session stores the flag false, also when a device collected it.
+		{"demo sign-in", models.SessionOpenedDemo, &no, "web", "", true},
+		{"demo session a device collected", models.SessionOpenedDemo, &no, "tvOS", "", true},
 		// The flag alone, as a server of the previous release writes it.
 		{"device sign-in, TV", "", &yes, "tvOS", "", true},
 		{"device sign-in, phone", "", &yes, "iOS", "", true},
@@ -366,24 +372,28 @@ func (d *reachDB) mayRevokeOthers(t *testing.T, token string) bool {
 }
 
 // TestDemoVisitorOnALimitedSessionDB: on a demo server, where visitors share
-// one account, a session opened by device sign-in and an ordinary one are
-// each refused another session of the account, an unknown session is still
-// not found for both, each may end itself, and the capability says no to
-// both. The ordinary caller gets the demo refusal and the limited caller a
-// different one (the device sign-in rule answers first), so the test fails
-// when either rule stops applying where they meet.
+// one account, a session opened by device sign-in, the two demo sessions (one
+// demo sign-in opened, one a device collected) and an ordinary one are each
+// refused another session of the account, an unknown session is still not
+// found for each, each may end itself, and the capability says no to each.
+// The ordinary caller gets the demo refusal and the limited callers a
+// different one (the reach rule answers first), so the test fails when
+// either rule stops applying where they meet.
 func TestDemoVisitorOnALimitedSessionDB(t *testing.T) {
 	d := newReachDBIn(t, true)
-	yes := true
+	yes, no := true, false
 	account := d.account(t)
 	limited := d.store(t, account, reachSession{via: &yes, platform: "tvOS"})
+	demoSignIn := d.store(t, account, reachSession{opened: models.SessionOpenedDemo, via: &no, platform: "web"})
+	demoCollected := d.store(t, account, reachSession{opened: models.SessionOpenedDemo, via: &no, platform: "tvOS"})
 	ordinary := d.store(t, account, reachSession{platform: "web"})
 	bystander := uuid.NewString()
 	d.store(t, account, reachSession{id: bystander, platform: "web"})
-	for name, caller := range map[string]struct {
+	callers := map[string]struct {
 		token string
 		demo  bool
-	}{"limited": {limited, false}, "ordinary": {ordinary, true}} {
+	}{"limited": {limited, false}, "demo sign-in": {demoSignIn, false}, "demo collected": {demoCollected, false}, "ordinary": {ordinary, true}}
+	for name, caller := range callers {
 		refusal := requireProblem(t, do(t, d.handler, http.MethodDelete, Prefix+"/auth/sessions/"+bystander, "", bearer(caller.token)), TypePermissionDenied)
 		if !d.live(t, bystander) || (refusal.Detail == demoRefusalDetail) != caller.demo {
 			t.Fatalf("%s: refusal %q (other session live: %v), want the demo refusal: %v", name, refusal.Detail, d.live(t, bystander), caller.demo)
@@ -393,11 +403,14 @@ func TestDemoVisitorOnALimitedSessionDB(t *testing.T) {
 			t.Fatalf("%s: revoke_other_sessions is true", name)
 		}
 	}
-	// The limited caller still sees the others redacted, and each may sign
-	// itself out.
-	page := d.list(t, limited, "")
-	requireRedactedItem(t, itemByID(t, page, bystander), bystander, page.CurrentSession)
-	for name, token := range map[string]string{"limited": limited, "ordinary": ordinary} {
+	// Each caller sees the others redacted, and each may sign itself out.
+	for name, caller := range callers {
+		page := d.list(t, caller.token, "")
+		requireCompleteItem(t, name+" current_session", page.CurrentSession, d.claims[caller.token].SessionID, true)
+		requireRedactedItem(t, itemByID(t, page, bystander), bystander, page.CurrentSession)
+	}
+	for name, caller := range callers {
+		token := caller.token
 		own := d.claims[token].SessionID
 		if rec := do(t, d.handler, http.MethodDelete, Prefix+"/auth/sessions/"+own, "", bearer(token)); rec.Code != http.StatusNoContent || d.live(t, own) {
 			t.Fatalf("%s: ending its own session = %d %s", name, rec.Code, rec.Body.String())
