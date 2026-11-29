@@ -27,6 +27,7 @@ import {
 } from "@/lib/externalSignInAdmin";
 import { SaveBar } from "@/components/SaveBar";
 
+import { APP_KEY_SIGN_IN_KEY, AppKeysGroup } from "./AppKeysGroup";
 import { FieldGroup } from "./FieldGroup";
 import { LocalPasswordOffDialog, type LocalPasswordOffContext } from "./LocalPasswordOffDialog";
 import { SettingField, SettingFieldStatus } from "./SettingField";
@@ -65,7 +66,7 @@ const KEYS = [
  * provider (OIDC or LDAP) as guided setup, with how its first sign-ins match
  * existing accounts; and network sign-in. Every edit, the provider's
  * configuration included, saves through the save bar; only turning a provider
- * on or off applies at once. The rules are in
+ * on or off, and the Silo app switch (AppKeysGroup), apply at once. The rules are in
  * docs/architecture/external-sign-in.md.
  */
 // Code shown in the Locked out? note: a path and a server command.
@@ -379,6 +380,13 @@ export default function SignInSettings() {
             </p>
           </AdvancedSection>
         </FieldGroup>
+
+        <AppKeysGroup
+          on={form.getPersistedValue(APP_KEY_SIGN_IN_KEY) !== "false"}
+          localLoginOn={form.getPersistedValue(LOCAL_LOGIN_KEY) !== "false"}
+          managedByEnv={form.envVar(APP_KEY_SIGN_IN_KEY)}
+          apply={form.apply}
+        />
 
         <FieldGroup
           label={t("web.admin.settings.signIn.page.ssoGroup")}

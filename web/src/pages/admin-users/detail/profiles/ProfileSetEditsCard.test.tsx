@@ -334,7 +334,7 @@ it("tells the administrator when a record was already cleared", async () => {
 });
 
 it.each([
-  [true, "Cleared. sam’s phone has been asked to sync."],
+  [true, "Cleared. sam’s device has been asked to sync."],
   [false, "Cleared. It reaches sam’s app the next time it syncs."],
 ])("after a clear with wake_queued %s, says %s", async (woken, sentence) => {
   mocks.edits = [edit({})];

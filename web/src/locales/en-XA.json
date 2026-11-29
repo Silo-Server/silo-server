@@ -86020,6 +86020,18 @@
       "value": "⟦Þöšţéŕ ŕéǫûéšţš~~~~~~⟧"
     }
   ],
+  "web.admin.settings.security.endpoint.keyChallenge": [
+    {
+      "type": 0,
+      "value": "⟦Šîļö åþþ šîĝñ-îñ: çĥåļļéñĝé~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.security.endpoint.keySignIn": [
+    {
+      "type": 0,
+      "value": "⟦Šîļö åþþ šîĝñ-îñ: šîĝñ îñ åñđ åđđ đéṽîçéš~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
   "web.admin.settings.security.endpoint.login": [
     {
       "type": 0,
@@ -86036,6 +86048,12 @@
     {
       "type": 0,
       "value": "⟦Çĥåñĝé þåššŵöŕđ~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.security.endpoint.profileSet": [
+    {
+      "type": 0,
+      "value": "⟦Šîļö åþþ: þŕöƒîļé çĥåñĝéš~~~~~~~~~~⟧"
     }
   ],
   "web.admin.settings.security.endpoint.setup": [
@@ -86228,6 +86246,394 @@
     {
       "type": 0,
       "value": "⟦Šéçûŕîţý~~~~⟧"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.createLinkFor": [
+    {
+      "type": 0,
+      "value": "⟦Çŕéåţé å šîĝñ-îñ ļîñķ ƒöŕ "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.description": [
+    {
+      "type": 0,
+      "value": "⟦Þéöþļé šîĝñ îñ ŵîţĥ ţĥé Šîļö åþþ öñ đéṽîçéš ţĥéý’ṽé åđđéđ, ŵîţĥöûţ å þåššŵöŕđ, åñđ å çĥåñĝé ĥéŕé åþþļîéš åš šööñ åš ýöû çöñƒîŕɱ îţ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.group": [
+    {
+      "type": 0,
+      "value": "⟦Šîļö åþþ~~~~⟧"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.label": [
+    {
+      "type": 0,
+      "value": "⟦Šîĝñ îñ ŵîţĥ ţĥé Šîļö åþþ~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkReady": [
+    {
+      "type": 0,
+      "value": "⟦Šîĝñ-îñ ļîñķ ŕéåđý ûñţîļ "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkUnavailable": [
+    {
+      "type": 0,
+      "value": "⟦Þåššŵöŕđ šîĝñ-îñ îš öƒƒ, šö ţĥîš åççöûñţ çåñ’ţ ûšé å šîĝñ-îñ ļîñķ. "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "Ļîñķ å šîĝñ-îñ þŕöṽîđéŕ åççöûñţ"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " ƒöŕ îţ, öŕ ţûŕñ þåššŵöŕđ šîĝñ-îñ ƀåçķ öñ åñđ ĝîṽé îţ å þåššŵöŕđ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.listFailed": [
+    {
+      "type": 0,
+      "value": "⟦Çöûļđñ’ţ çĥéçķ ŵĥö šţîļļ ñééđš å ŵåý ţö šîĝñ îñ.~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.listLoading": [
+    {
+      "type": 0,
+      "value": "⟦Çĥéçķîñĝ ŵĥö šţîļļ ñééđš å ŵåý ţö šîĝñ îñ…~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.makeAnother": [
+    {
+      "type": 0,
+      "value": "⟦Ṁåķé åñöţĥéŕ ļîñķ~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.makeAnotherFor": [
+    {
+      "type": 0,
+      "value": "⟦Ṁåķé åñöţĥéŕ šîĝñ-îñ ļîñķ ƒöŕ "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.noLiveLink": [
+    {
+      "type": 0,
+      "value": "⟦Ñö ļîṽé šîĝñ-îñ ļîñķ~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.noOtherWay": [
+    {
+      "type": 0,
+      "value": "⟦Ñö þåššŵöŕđ öŕ šîĝñ-îñ þŕöṽîđéŕ åççöûñţ~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.afterNote": [
+    {
+      "type": 0,
+      "value": "⟦Å ļîñķ ŵöŕķš öñçé, ƒöŕ 24 ĥöûŕš. Åñýöñé ŵĥö đöéšñ’ţ šéţ å þåššŵöŕđ ƀéƒöŕé îţ éẋþîŕéš ñééđš åñöţĥéŕ ļîñķ ƒŕöɱ ýöû.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.changed": [
+    {
+      "type": 0,
+      "value": "⟦Šöɱéöñé’š šîĝñ-îñ çĥåñĝéđ îñ ţĥé ɱéåñţîɱé: å ļîñķ ŵåš ûšéđ öŕ éẋþîŕéđ, öŕ šöɱéöñé ñéŵ ñöŵ šîĝñš îñ öñļý ŵîţĥ ţĥé Šîļö åþþ. Ţĥé ļîšţ îš ûþ ţö đåţé åĝåîñ: ɱåķé å ļîñķ ŵĥéŕé öñé îš ɱîššîñĝ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.confirm": [
+    {
+      "type": 0,
+      "value": "⟦Ţûŕñ öƒƒ~~~~⟧"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.effect": [
+    {
+      "type": 0,
+      "value": "⟦Éṽéŕý đéṽîçé šîĝñéđ îñ ŵîţĥ ţĥé Šîļö åþþ îš šîĝñéđ öûţ ñöŵ.~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.linksMissing": [
+    {
+      "type": 0,
+      "value": "⟦Ţûŕñ öƒƒ ƀéçöɱéš åṽåîļåƀļé öñçé éṽéŕý åççöûñţ åƀöṽé ĥåš å šîĝñ-îñ ļîñķ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.linksMissingPasswordsOff": [
+    {
+      "type": 0,
+      "value": "⟦Ţûŕñ öƒƒ ƀéçöɱéš åṽåîļåƀļé öñçé éṽéŕý åççöûñţ åƀöṽé ĥåš å šîĝñ-îñ ļîñķ öŕ å šîĝñ-îñ þŕöṽîđéŕ åççöûñţ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.loadFailed": [
+    {
+      "type": 0,
+      "value": "⟦Çöûļđñ’ţ çĥéçķ ŵĥîçĥ åççöûñţš šîĝñ îñ öñļý ŵîţĥ ţĥé Šîļö åþþ, šö îţ çåñ’ţ ƀé ţûŕñéđ öƒƒ ýéţ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.loading": [
+    {
+      "type": 0,
+      "value": "⟦Çĥéçķîñĝ ŵĥîçĥ åççöûñţš šîĝñ îñ öñļý ŵîţĥ ţĥé Šîļö åþþ…~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.nobody": [
+    {
+      "type": 0,
+      "value": "⟦Éṽéŕý åççöûñţ ĥåš åñöţĥéŕ ŵåý ţö šîĝñ îñ.~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.notEnded": [
+    {
+      "type": 0,
+      "value": "⟦Đéṽîçéš ţĥöšé þéöþļé åþþŕöṽéđ ƒŕöɱ å Šîļö åþþ đéṽîçé ķééþ ţĥéîŕ öŵñ šéššîöñš: å ŢṼ, å Ĵéļļýƒîñ åþþ þåîŕéđ ŵîţĥ Ǫûîçķ Çöññéçţ, öŕ å ŕéɱöţé-þļåýƀåçķ ĥåñđöƒƒ. Ţö šîĝñ ţĥéɱ öûţ, "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "éñđ ţĥåţ åççöûñţ’š šéššîöñš"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " îñ Ûšéŕš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.ownSession": [
+    {
+      "type": 0,
+      "value": "⟦Ýöû’ŕé šîĝñéđ îñ ĥéŕé ŵîţĥ ţĥé Šîļö åþþ, šö ţûŕñîñĝ îţ öƒƒ šîĝñš ýöû öûţ öƒ ţĥîš þåĝé ţöö. Ýöû’ļļ ñééđ å þåššŵöŕđ öŕ ţĥé šîĝñ-îñ þŕöṽîđéŕ ţö šîĝñ îñ åĝåîñ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.ownerProtected": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥé šéŕṽéŕ öŵñéŕ îš šîĝñéđ îñ ŵîţĥ ţĥé Šîļö åþþ ŕîĝĥţ ñöŵ. Ţûŕñîñĝ îţ öƒƒ ŵöûļđ šîĝñ ţĥéɱ öûţ, šö öñļý ţĥé öŵñéŕ çåñ ţûŕñ îţ öƒƒ ŵĥîļé ţĥéý åŕé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.some": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " åççöûñţ šîĝñš îñ öñļý ŵîţĥ ţĥé Šîļö åþþ."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " åççöûñţš šîĝñ îñ öñļý ŵîţĥ ţĥé Šîļö åþþ."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " Çŕéåţé å šîĝñ-îñ ļîñķ ƒöŕ éåçĥ, šö ţĥéý çåñ šéţ å þåššŵöŕđ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.somePasswordsOff": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " åççöûñţ šîĝñš îñ öñļý ŵîţĥ ţĥé Šîļö åþþ."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " åççöûñţš šîĝñ îñ öñļý ŵîţĥ ţĥé Šîļö åþþ."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " Þåššŵöŕđ šîĝñ-îñ îš öƒƒ, šö öñļý å ƀŕéåķ-ĝļåšš åđɱîñîšţŕåţöŕ çåñ ûšé å šîĝñ-îñ ļîñķ. Éṽéŕýöñé éļšé ñééđš å šîĝñ-îñ þŕöṽîđéŕ åççöûñţ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.title": [
+    {
+      "type": 0,
+      "value": "⟦Ţûŕñ öƒƒ šîĝñ îñ ŵîţĥ ţĥé Šîļö åþþ?~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.working": [
+    {
+      "type": 0,
+      "value": "⟦Ţûŕñîñĝ öƒƒ…~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.confirm": [
+    {
+      "type": 0,
+      "value": "⟦Ţûŕñ öñ~~~⟧"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.description": [
+    {
+      "type": 0,
+      "value": "⟦Đéṽîçéš ŵîţĥ å Šîļö åþþ ķéý šîĝñ ƀåçķ îñ ƀý ţĥéɱšéļṽéš. Ñöƀöđý ñééđš ţö đö åñýţĥîñĝ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.title": [
+    {
+      "type": 0,
+      "value": "⟦Ţûŕñ öñ šîĝñ îñ ŵîţĥ ţĥé Šîļö åþþ?~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.working": [
+    {
+      "type": 0,
+      "value": "⟦Ţûŕñîñĝ öñ…~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.saveFailed": [
+    {
+      "type": 0,
+      "value": "⟦Çöûļđñ’ţ çĥåñĝé ţĥîš šéţţîñĝ. Ţŕý åĝåîñ.~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.settingsChanged": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥé šéţţîñĝš çĥåñĝéđ éļšéŵĥéŕé šîñçé ţĥîš þåĝé ļöåđéđ. Ţĥé þåĝé ĥåš ţĥé ļåţéšţ šéţţîñĝš ñöŵ. Îƒ ýöû ĥåṽé ûñšåṽéđ çĥåñĝéš öñ ţĥîš þåĝé, đîšçåŕđ ţĥéɱ ƒîŕšţ, ţĥéñ ţŕý åĝåîñ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutExplain": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥéšé åççöûñţš šîĝñéđ îñ öñļý ŵîţĥ ţĥé Šîļö åþþ. Éåçĥ ñééđš å þåššŵöŕđ, ŵĥîçĥ å šîĝñ-îñ ļîñķ ļéţš ţĥé þéŕšöñ šéţ, öŕ å šîĝñ-îñ þŕöṽîđéŕ åççöûñţ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutExplainPasswordsOff": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥéšé åççöûñţš šîĝñéđ îñ öñļý ŵîţĥ ţĥé Šîļö åþþ. Þåššŵöŕđ šîĝñ-îñ îš öƒƒ, šö éåçĥ ñééđš å šîĝñ-îñ þŕöṽîđéŕ åççöûñţ; öñļý å ƀŕéåķ-ĝļåšš åđɱîñîšţŕåţöŕ çåñ ûšé å šîĝñ-îñ ļîñķ ţö šéţ å þåššŵöŕđ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " þéŕšöñ ĥåšñ’ţ ĝöţ ƀåçķ îñ ýéţ~~~~~~~~~~~~⟧"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " þéöþļé ĥåṽéñ’ţ ĝöţ ƀåçķ îñ ýéţ~~~~~~~~~~~~~⟧"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.turnedOff": [
+    {
+      "type": 0,
+      "value": "⟦Šîĝñ îñ ŵîţĥ ţĥé Šîļö åþþ îš öƒƒ. Đéṽîçéš ţĥåţ ûšéđ îţ åŕé šîĝñéđ öûţ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.turnedOn": [
+    {
+      "type": 0,
+      "value": "⟦Šîĝñ îñ ŵîţĥ ţĥé Šîļö åþþ îš öñ.~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.settings.signIn.configField.clear": [
@@ -87044,6 +87450,26 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.linkProvider": [
+    {
+      "type": 0,
+      "value": "⟦Ļîñķ å þŕöṽîđéŕ åççöûñţ~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.linkProviderFor": [
+    {
+      "type": 0,
+      "value": "⟦Ļîñķ å þŕöṽîđéŕ åççöûñţ ƒöŕ "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~~~~~~~⟧"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.loadFailed": [
     {
       "type": 0,
@@ -87160,6 +87586,32 @@
     {
       "type": 0,
       "value": "⟦Éṽéŕý åççöûñţ çåñ šţîļļ šîĝñ îñ åƒţéŕ ţĥîš.~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.passwordWontHelp": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦Ûñļéšš ţĥîš þéŕšöñ îš å ƀŕéåķ-ĝļåšš åđɱîñîšţŕåţöŕ, å þåššŵöŕđ åļöñé ŵöñ’ţ ķééþ ţĥéɱ šîĝñéđ îñ öñçé þåššŵöŕđ šîĝñ-îñ îš öƒƒ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦Éẋçéþţ ƒöŕ å ƀŕéåķ-ĝļåšš åđɱîñîšţŕåţöŕ, å þåššŵöŕđ åļöñé ŵöñ’ţ ķééþ ţĥéšé þéöþļé šîĝñéđ îñ öñçé þåššŵöŕđ šîĝñ-îñ îš öƒƒ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.reason.administrator": [
@@ -99408,7 +99860,7 @@
     },
     {
       "type": 0,
-      "value": "’š þĥöñé ĥåš ƀééñ åšķéđ ţö šýñç.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+      "value": "’š đéṽîçé ĥåš ƀééñ åšķéđ ţö šýñç.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.users.detail.profiles.setEdits.noticeNextSync": [
@@ -99436,7 +99888,7 @@
     },
     {
       "type": 0,
-      "value": "’š þĥöñé ĥåš ƀééñ åšķéđ ţö šýñç.~~~~~~~~~~~~~~~~~⟧"
+      "value": "’š đéṽîçé ĥåš ƀééñ åšķéđ ţö šýñç.~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.users.detail.profiles.setEdits.removedBy": [
@@ -100991,13 +101443,13 @@
   "web.admin.users.signInLinkDialog.emailUnconfirmed": [
     {
       "type": 0,
-      "value": "⟦Ţĥé ɱåîļ šéŕṽéŕ đîđ ñöţ çöñƒîŕɱ đéļîṽéŕý. Ţĥé ļîñķ ƀéļöŵ šţîļļ ŵöŕķš: çöþý îţ åñđ šéñđ îţ åñöţĥéŕ ŵåý.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+      "value": "⟦Ţĥé ɱåîļ šéŕṽéŕ đîđñ’ţ çöñƒîŕɱ đéļîṽéŕý. Ţĥé ļîñķ ƀéļöŵ šţîļļ ŵöŕķš: çöþý îţ åñđ šéñđ îţ åñöţĥéŕ ŵåý.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.users.signInLinkDialog.failed": [
     {
       "type": 0,
-      "value": "⟦Çöûļđ ñöţ çŕéåţé å šîĝñ-îñ ļîñķ.~~~~~~~~~~~~~⟧"
+      "value": "⟦Çöûļđñ’ţ çŕéåţé å šîĝñ-îñ ļîñķ.~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.users.signInLinkDialog.linkShare": [
@@ -101033,7 +101485,7 @@
     },
     {
       "type": 0,
-      "value": " ţö šîĝñ îñ ŵîţĥ ţĥé þŕöṽîđéŕ öñ ţĥîš šéŕṽéŕ'š šîţé, ţĥéñ ûšé Öþéñ îñ Šîļö îñ ţĥéîŕ åççöûñţ šéţţîñĝš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+      "value": " ţö šîĝñ îñ ŵîţĥ ţĥé þŕöṽîđéŕ öñ ţĥîš šéŕṽéŕ’š šîţé, ţĥéñ ûšé Öþéñ îñ Šîļö îñ ţĥéîŕ åççöûñţ šéţţîñĝš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.users.signInLinkDialog.title": [

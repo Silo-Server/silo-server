@@ -1116,6 +1116,21 @@ describe("SignInSettings password sign-in", () => {
     expect(within(dialog).getByText("Only app keys would sign it in")).toBeInTheDocument();
     expect(within(dialog).getByText(/could no longer be given a password/)).toBeInTheDocument();
     expect(within(dialog).getByText("Couldn't sign in at all")).toBeInTheDocument();
+    // One way out for each: that person's page in Users, to link a provider
+    // account. No password or sign-in link here: neither keeps them in.
+    for (const id of [5, 6]) {
+      expect(
+        within(dialog).getByRole("link", { name: `Link a provider account for person${id}` }),
+      ).toHaveAttribute("href", `/admin/users/${id}?tab=sign-in`);
+    }
+    expect(
+      within(dialog).getByText(
+        "Except for a break-glass administrator, a password alone won’t keep these people signed in once password sign-in is off.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).queryByRole("button", { name: /sign-in link|set a password/i }),
+    ).toBeNull();
     expect(
       within(dialog).queryByText("Every account can still sign in after this."),
     ).not.toBeInTheDocument();
