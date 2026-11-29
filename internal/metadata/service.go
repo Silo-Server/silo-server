@@ -5724,7 +5724,10 @@ func mergedImageThumbhash(previousPath, previousThumbhash, nextPath, nextThumbha
 // returned keyed by provider slug, so callers can tell an outage from a miss.
 // A provider that answers a search by provider ID with "not found" has no
 // such ID: that is a miss and is not reported (see searchMissedID).
-// The error result is non-nil only when the provider chain cannot be resolved.
+// Enrichment-only providers never identify an item, and a plugin that does
+// not implement Search has nothing to search, so neither is asked or reported.
+// The error result is non-nil only when the provider chain cannot be resolved
+// or the request ends mid-search.
 func (s *MetadataService) SearchProviders(ctx context.Context, query SearchQuery, folderID int) ([]SearchResult, map[string]error, error) {
 	if strings.TrimSpace(query.Language) == "" && folderID > 0 {
 		query.Language = s.resolveFolderLanguage(ctx, folderID)
@@ -5742,10 +5745,18 @@ func (s *MetadataService) SearchProviders(ctx context.Context, query SearchQuery
 	var failed map[string]error
 	for _, p := range chain {
 		sp, ok := p.(SearchProvider)
-		if !ok {
+		if !ok || isEnrichmentProvider(p) {
 			continue
 		}
 		results, err := sp.Search(ctx, query)
+		if err != nil && ctx.Err() != nil {
+			// The request ended: the remaining providers would fail the same
+			// way, and none of them is down.
+			return nil, nil, ctx.Err()
+		}
+		if status.Code(err) == codes.Unimplemented {
+			continue
+		}
 		if searchMissedID(query, err) {
 			slog.InfoContext(ctx, "metadata: match search provider has no such ID", "component", "metadata",
 				"provider", p.Slug(), "error", logredact.SanitizeText(err.Error()))

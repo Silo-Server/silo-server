@@ -755,7 +755,8 @@ The field is absent when every provider answered, so an empty `candidates`
 without it means no provider found a match. On a search that sends a
 provider an ID, its HTTP 404 or plugin `NotFound` means it has no such ID and
 counts as a miss, not a failure. Work-level book IDs are not sent to plugins,
-so a search carrying only those is a title search. The provider's own error is
+so a search carrying only those is a title search. Enrichment-only providers and
+plugins that don't implement search are not asked. The provider's own error is
 logged, never returned. The Match Item and Split dialogs name the failed providers
 instead of showing "No candidates found."
 

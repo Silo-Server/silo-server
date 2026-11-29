@@ -249,3 +249,36 @@ func TestSearchAndNormalizeReportsFailedProviders(t *testing.T) {
 		t.Fatalf("work-ID search provider errors = %v, err = %v, want omdb", failed, err)
 	}
 }
+
+func TestSearchProvidersSkipsProvidersThatCannotSearch(t *testing.T) {
+	t.Parallel()
+
+	// An enrichment-only plugin never identifies an item; asking it would
+	// only report its outage as a failed search.
+	enrichment := &PluginProvider{capabilityID: "mdblist", lookupProviderIDs: []string{"imdb"},
+		clientFactory: func(context.Context, int, string) (pluginMetadataClient, error) {
+			return nil, errors.New("plugin unavailable")
+		}}
+	noSearch := &idSearchProvider{slug: "ratings", err: status.Error(codes.Unimplemented, "method Search not implemented")}
+	down := &idSearchProvider{slug: "tmdb", err: errors.New("tmdb: server error 503 after 3 retries")}
+	svc := &MetadataService{
+		chainCache: map[string]chainCacheEntry{
+			"0:movie": {providers: []Provider{enrichment, noSearch, down}, expiresAt: time.Now().Add(time.Hour)},
+		},
+		chainCacheTTL: time.Hour,
+	}
+	query := SearchQuery{Title: "Heat", Year: 1995, ContentType: "movie", Language: "en"}
+
+	_, failed, err := svc.SearchProviders(context.Background(), query, 0)
+	if err != nil || len(failed) != 1 || failed["tmdb"] == nil {
+		t.Fatalf("provider errors = %v, err = %v, want only tmdb", failed, err)
+	}
+
+	// A request that ended is not every provider's outage.
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	down.err = ctx.Err()
+	if _, failed, err := svc.SearchProviders(ctx, query, 0); err == nil || failed != nil {
+		t.Fatalf("canceled search: provider errors = %v, err = %v, want the context error", failed, err)
+	}
+}
