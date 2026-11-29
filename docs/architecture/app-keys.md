@@ -1232,18 +1232,14 @@ The key routes against each kind of session:
 | `POST /auth/device/approve` (waiting now) | allowed | allowed | refused | allowed | allowed, the device collects a demo session | refused |
 
 The table is the rule on how the session was opened. On a demo server, demo
-mode answers a caller who is not an administrator first, whatever the column
-([The switch](#the-switch)): the three lists answer a visitor's own login
-session an empty list, however it was opened, `GET /auth/keys/session`
-answers it `list` true and the rest false (an API key, an administrator
-acting as the account, another app's session and a remote-playback session
-keep their usual answer), the routes behind the switch answer 409
-`capability_disabled`, and the demo-restricted ones the demo refusal. Where
-an operation's origin decision for another app's session is refused, the
-origin gate answers that session first, before demo mode is read;
-`PUT /profiles/set` has no origin gate and reads demo mode first. So on a
-demo server a demo session gets what a password session of the demo account
-gets, and the refusals in its column are what it gets once demo mode is off.
+mode answers a demo visitor first, whatever the column: to a visitor's own
+login session the three lists answer an empty list, however it was opened,
+`GET /auth/keys/session` answers `list` true and the rest false, the routes
+behind the switch answer 409 `capability_disabled`, and the demo-restricted
+ones the demo refusal. So on a demo server a demo session gets what a password
+session of the demo account gets, and the refusals in its column are what it
+gets once demo mode is off. [The switch](#the-switch) says what demo mode
+answers other callers.
 
 ### Demo sessions
 
@@ -1258,20 +1254,14 @@ linked sign-in provider account, a password change). With demo mode off the
 routes answer it as `403 permission_denied`. On a demo server demo mode
 answers first, as for every visitor (below the table above), so the key lists
 are empty and the rest answer 409 `capability_disabled` or the demo refusal.
-A process that has never read `demo.enabled` answers 500 `internal_error`,
-before the session rule runs, to every caller the demo gate reads the setting
-for: on the demo-restricted routes and `PUT /profiles/set`, a caller who is
-not an administrator; on the routes behind the switch, every caller,
-administrators included; on the four key reads, `GET /auth/keys/session`
-included, a visitor's own login session, but not an API key, an
-administrator acting as the account, another app's session or a
-remote-playback session, which keep their usual answer. Where an operation's
-origin decision for another app's session is refused, the origin gate answers
-it before the demo gate runs, so it gets that refusal instead of the 500;
-`PUT /profiles/set` has no origin gate, so there another app's session gets
-the 500 too. A demo session is
-always such a caller. That is the demo gate's own fail-closed answer, never a
-success.
+A process that has never read `demo.enabled` answers a demo session 500
+`internal_error`, before the session rule runs, on the demo-restricted routes,
+the routes behind the switch, `PUT /profiles/set` and the four key reads,
+`GET /auth/keys/session` included: that is the demo gate's own fail-closed
+answer, never a success. A demo session collected through the remote-playback
+handoff is limited to its approved profile like any handoff session, so it is
+refused those authenticated routes before demo mode is read.
+[The switch](#the-switch) says which other callers get the 500.
 
 - The refusal reads only `opened_via`, never `demo.enabled`. The demo gates
   answer the last value they read when the settings store fails, and demo
