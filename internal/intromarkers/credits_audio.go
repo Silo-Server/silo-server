@@ -27,12 +27,31 @@ const (
 	// creditsMinimumConfirmations is how many partner episodes must agree
 	// with a file's match before audio alone may place its credits.
 	creditsMinimumConfirmations = 2
+	// creditsStartLeadSeconds and creditsEndLeadSeconds shift refined tail
+	// Chromaprint matches onto the audio they cover. Each point summarizes
+	// roughly 2.4 s starting at its timestamp; measured against authored
+	// credits chapters on episodes, 1.90 s on start and 0.20 s on end align
+	// audio-only boundaries without pushing starts early.
+	creditsStartLeadSeconds = 1.90
+	creditsEndLeadSeconds   = 0.20
+	// creditsAudioMinNonSilentSeconds rejects pure-silence tail matches in
+	// refined multi-run comparison, where identical silent Chromaprint hashes
+	// at the end of every episode would otherwise outvote the credits theme.
+	creditsAudioMinNonSilentSeconds = 5.0
+	// creditsMinimumMatchQuality is the lowest pair-match quality (mean bits
+	// of agreement to spare, at most 7.5) that counts as a vote. Steady noise
+	// in two unrelated scenes scores about 1, the same recording about 7.
+	// Without the floor, weak matches every partner shares can outvote the
+	// credits music; replay scores are unchanged up to 2.
+	creditsMinimumMatchQuality = 2.0
 )
 
-// creditsProfile is the credits comparison over episode tail windows. An end
-// near the end of the file snaps to it; starts do not snap, since credits
-// never start at the start of the file, and neither boundary snaps to
-// chapters, which the validated rules did not do.
+// creditsProfile is the credits comparison over episode tail windows. It uses
+// refined pair matching (exact 1365/11025 s hop timing, single-point shift
+// refinement, Kadane multi-run matching) with IoU consensus so episodes with
+// different outro fades still agree. Boundaries do not snap to EOF here so
+// combineCredits can check video keyframes and silences for post-credits
+// scenes first.
 func creditsProfile() matchProfile {
 	limits := creditsLimitsFor(false)
 	return matchProfile{
@@ -45,7 +64,7 @@ func creditsProfile() matchProfile {
 		Algorithm:              CreditsAudioAlgorithm,
 		ConsistentConfidence:   creditsAudioConsistentConfidence,
 		InconsistentConfidence: creditsAudioInconsistentConfidence,
-		EOFSnapSeconds:         creditsEOFSnapSeconds,
+		CreditsRefinedMatch:    true,
 	}
 }
 

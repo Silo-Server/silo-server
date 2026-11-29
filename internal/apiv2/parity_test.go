@@ -12,8 +12,8 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/access"
 	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
-	"github.com/Silo-Server/silo-server/internal/artworkurl"
 	"github.com/Silo-Server/silo-server/internal/auth"
+	"github.com/Silo-Server/silo-server/internal/blobstore/blobstoretest"
 	"github.com/Silo-Server/silo-server/internal/clientip"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/ratelimit"
@@ -182,6 +182,9 @@ func fakeAuth(users map[int]*models.User) *apimw.AuthMiddleware {
 		demotedToken:           {UserID: 1, Role: "admin", SessionID: "s1", TokenType: auth.TokenTypeAccess},
 		householdToken:         {UserID: householdUserID, Role: "user", SessionID: "s5", TokenType: auth.TokenTypeAccess},
 		storeDownToken:         {UserID: 1, Role: "user", SessionID: storeDownSession, TokenType: auth.TokenTypeAccess},
+		directLoginToken:       {UserID: 1, Role: "user", SessionID: "s1", TokenType: auth.TokenTypeAccess, RegisteredClaims: jwt.RegisteredClaims{ExpiresAt: jwt.NewNumericDate(time.Date(2099, 1, 1, 0, 0, 0, 0, time.UTC))}},
+		directLoginOtherToken:  {UserID: 3, Role: "admin", SessionID: "s3", TokenType: auth.TokenTypeAccess, RegisteredClaims: jwt.RegisteredClaims{ExpiresAt: jwt.NewNumericDate(time.Date(2099, 1, 1, 0, 0, 0, 0, time.UTC))}},
+		directViewAsToken:      {UserID: 1, Role: "user", SessionID: "s4", TokenType: auth.TokenTypeAccess, ImpersonatorUserID: ptr(3), RegisteredClaims: jwt.RegisteredClaims{ExpiresAt: jwt.NewNumericDate(time.Date(2099, 1, 1, 0, 0, 0, 0, time.UTC))}},
 	}
 	keys := fakeAPIKeys{map[string]*models.APIKey{apiKeyToken: {ID: 7, UserID: 1}, householdAPIKeyToken: {ID: 11, UserID: householdUserID}}}
 	return apimw.NewAuthMiddleware(fakeTokens{claims}, fakeSessions{map[string]string{"s1": "user", "s2": "admin", "s3": "admin", "s4": "user", "s5": "user"}}, keys, fakeUsers{users})
@@ -430,9 +433,16 @@ func TestItemPosterAddressBudget(t *testing.T) {
 	if err := mw.Reload(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	posters := artworkurl.NewItemPosters("test-secret", time.Hour, &posterPresignFake{})
+	posters := newTestItemPosters(&posterPresignFake{})
 	source := &posterSourceFake{paths: map[string]string{"movie": "tmdb/movies/1/poster.jpg"}}
-	h := NewHandler(Dependencies{BucketRateLimit: mw.AuthEndpointHandler, ItemPosters: posters, ItemPosterSource: source})
+	store := blobstoretest.New()
+	if err := store.Put(t.Context(), "tmdb/movies/1/poster.jpg", []byte("\x89PNG\r\n\x1a\nrest")); err != nil {
+		t.Fatal(err)
+	}
+	h := NewHandler(Dependencies{
+		BucketRateLimit: mw.AuthEndpointHandler, ItemPosters: posters, ItemPosterSource: source,
+		ArtworkStore: store,
+	})
 	link := posters.Link("movie", time.Now())
 	get := func(ip string) *httptest.ResponseRecorder {
 		req := httptest.NewRequestWithContext(clientip.SetContext(t.Context(), ip), http.MethodGet, link, nil)
@@ -442,7 +452,7 @@ func TestItemPosterAddressBudget(t *testing.T) {
 	}
 	const ip = "203.0.113.9"
 	for range 2 {
-		if rec := get(ip); rec.Code != http.StatusFound {
+		if rec := get(ip); rec.Code != http.StatusOK {
 			t.Fatalf("poster burst: %d %s", rec.Code, rec.Body.String())
 		}
 	}
@@ -451,7 +461,7 @@ func TestItemPosterAddressBudget(t *testing.T) {
 	if limited.Header().Get("Retry-After") == "" || source.reads.Load() != 2 {
 		t.Fatalf("refusal: headers %v, catalog reads %d", limited.Header(), source.reads.Load())
 	}
-	if rec := get("203.0.113.10"); rec.Code != http.StatusFound {
+	if rec := get("203.0.113.10"); rec.Code != http.StatusOK {
 		t.Fatalf("second address: %d %s", rec.Code, rec.Body.String())
 	}
 }

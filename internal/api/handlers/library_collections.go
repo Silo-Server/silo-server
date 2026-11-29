@@ -72,6 +72,9 @@ type LibraryCollectionHandler struct {
 	// hand-picked and imported personal collections opted into a library
 	// tab and remembers the counts between reads; nil counts on every read.
 	PersonalMemberCounts *catalog.PersonalCollectionMemberCounts
+	// EpisodeRepo gives episode cards their series and numbers; nil leaves
+	// them out.
+	EpisodeRepo *catalog.EpisodeRepository
 }
 
 var errLibraryCollectionInUse = catalog.ErrLibraryCollectionInUse
@@ -2165,6 +2168,21 @@ func validateTMDBDiscoverRequest(req importTMDBDiscoverRequest) error {
 	return nil
 }
 
+// itemListResponsesOf renders the cards of items in order, looking up the
+// series and numbers of the episodes among them in one query.
+func (h *LibraryCollectionHandler) itemListResponsesOf(ctx context.Context, items []*models.MediaItem) []itemListResponse {
+	episodes := listEpisodeCardMetadata(ctx, h.EpisodeRepo, items)
+	out := make([]itemListResponse, 0, len(items))
+	for _, item := range items {
+		resp := h.itemListResponseOf(ctx, item)
+		if meta, ok := episodes[item.ContentID]; ok {
+			setEpisodeCardIdentity(&resp, meta)
+		}
+		out = append(out, resp)
+	}
+	return out
+}
+
 func (h *LibraryCollectionHandler) itemListResponseOf(ctx context.Context, item *models.MediaItem) itemListResponse {
 	resp := itemListResponse{
 		ContentID:         item.ContentID,
@@ -2176,6 +2194,7 @@ func (h *LibraryCollectionHandler) itemListResponseOf(ctx context.Context, item 
 		AdvisoryAge:       item.AdvisoryAge,
 		AdvisorySource:    item.AdvisorySource,
 		Status:            item.Status,
+		EpisodeLabels:     item.EpisodeLabels,
 		RatingIMDB:        item.RatingIMDB,
 		ImdbID:            item.ImdbID,
 		TmdbID:            item.TmdbID,
@@ -2186,6 +2205,10 @@ func (h *LibraryCollectionHandler) itemListResponseOf(ctx context.Context, item 
 	}
 	resp.PosterURL = h.presignURLCtx(ctx, cardThumbnailPath(item.PosterPath), "card")
 	resp.BackdropURL = h.presignURLCtx(ctx, cardThumbnailPath(item.BackdropPath), "card")
+	if item.Type == itemTypeEpisode && item.EpisodeLabels != "" && item.ReleaseDate != nil {
+		// An episode row's release date is its air date.
+		resp.AirDate = *item.ReleaseDate
+	}
 	return resp
 }
 
