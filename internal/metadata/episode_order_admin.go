@@ -396,7 +396,7 @@ func (s *MetadataService) PreviewEpisodeOrder(ctx context.Context, seriesID stri
 				return preview, err
 			}
 		}
-		seasons, episodes, _ = applyEpisodeOrder(order, seasons, episodes, structureSlug, structures.list)
+		seasons, episodes, _ = applyEpisodeOrder(order, seasons, episodes, structureSlug, structures.list, language)
 	}
 	fillPreviewSeasons(&preview, files, seasons, episodes)
 	return preview, nil

@@ -28,8 +28,14 @@ type providerStructure struct {
 // providers' results. One remote provider, the structure provider, supplies
 // the seasons and the episode numbering; preferred names it. Other remote
 // providers number episodes in their own order, so they only fill empty
-// fields of episodes they share a provider ID with. Local providers merge by
-// number, as the library's files do.
+// fields of episodes they share a provider ID with.
+//
+// Local providers (NFO) read the library's own files, which are numbered in
+// the series' file order, not in the order it shows. With a structure their
+// episodes stay out here: applyEpisodeOrder merges them by file numbers once
+// those are known (mergeLocalEpisodes). Their seasons fill the structure's
+// seasons with the same number and add none. With no structure, both merge
+// by number.
 //
 // It also returns the structure provider's slug, empty when no remote
 // provider numbered the series.
@@ -40,6 +46,15 @@ func mergeSeriesStructure(providers []providerStructure, episodeChain []string, 
 		structureSlug = structure.slug
 	}
 
+	structureSeasons := make(map[int]bool)
+	if structure != nil {
+		for _, season := range structure.seasons {
+			structureSeasons[season.SeasonNumber] = true
+		}
+		for _, episode := range structure.episodes {
+			structureSeasons[episode.SeasonNumber] = true
+		}
+	}
 	seasonResults := make(map[int]*SeasonResult)
 	episodeResults := make(map[episodeResultKey]*EpisodeResult)
 	for i := range providers {
@@ -47,8 +62,17 @@ func mergeSeriesStructure(providers []providerStructure, episodeChain []string, 
 		if !p.local && p != structure {
 			continue
 		}
-		accumulateSeasonResults(seasonResults, p.seasons, language)
-		accumulateEpisodeResults(episodeResults, p.episodes, language)
+		seasons, episodes := p.seasons, p.episodes
+		if p.local && structure != nil {
+			seasons, episodes = nil, nil
+			for _, season := range p.seasons {
+				if structureSeasons[season.SeasonNumber] {
+					seasons = append(seasons, season)
+				}
+			}
+		}
+		accumulateSeasonResults(seasonResults, seasons, language)
+		accumulateEpisodeResults(episodeResults, episodes, language)
 	}
 
 	structureEpisodes := flattenEpisodePointers(episodeResults)
@@ -66,6 +90,103 @@ func mergeSeriesStructure(providers []providerStructure, episodeChain []string, 
 		}
 	}
 	return flattenSeasonResults(seasonResults), flattenEpisodeResults(episodeResults), structureSlug
+}
+
+// mergeLocalEpisodes folds the local providers' episodes (NFO, read from the
+// library's own files) into the structure's episodes, in chain order as a
+// merge by number would: a local provider ahead of the structure provider
+// wins the text, one after it fills gaps. A local episode is numbered like its
+// file, so with byFile it finds its episode by file numbers
+// (assignFileNumbers ran), else by the episode's own numbers. The structure
+// episode keeps its numbers, provider IDs, and file and provider numbers.
+//
+// A local episode no structure episode matches is the library's own episode
+// only while files read as the shown numbers (keepExtras): then it is added,
+// as a merge by number adds it. Otherwise it is dropped, since its numbers
+// would name a slot of the shown order that another episode may hold; the
+// fallback synthesis still gives its file an episode.
+func mergeLocalEpisodes(episodes []EpisodeResult, providers []providerStructure, structureSlug, language string, byFile, keepExtras bool) []EpisodeResult {
+	slotOf := func(ep EpisodeResult) (episodeSlot, bool) {
+		if !byFile {
+			return episodeSlot{ep.SeasonNumber, ep.EpisodeNumber}, true
+		}
+		return episodeSlot{ep.FileSeasonNumber, ep.FileEpisodeNumber}, ep.FileNumbered
+	}
+	bySlot := make(map[episodeSlot]int, len(episodes))
+	for i, ep := range episodes {
+		if slot, ok := slotOf(ep); ok {
+			if _, taken := bySlot[slot]; !taken {
+				bySlot[slot] = i
+			}
+		}
+	}
+	structureFirst := false
+	added := false
+	for _, p := range providers {
+		if !p.local {
+			if p.slug == structureSlug {
+				structureFirst = true
+			}
+			continue
+		}
+		for _, local := range p.episodes {
+			slot := episodeSlot{local.SeasonNumber, local.EpisodeNumber}
+			i, ok := bySlot[slot]
+			if !ok {
+				if !keepExtras {
+					continue
+				}
+				extra := local
+				extra.FileSeasonNumber, extra.FileEpisodeNumber, extra.FileNumbered = local.SeasonNumber, local.EpisodeNumber, true
+				bySlot[slot] = len(episodes)
+				episodes = append(episodes, extra)
+				added = true
+				continue
+			}
+			target := &episodes[i]
+			kept := *target
+			if structureFirst {
+				mergeEpisodeInto(target, local, language)
+			} else {
+				merged := local
+				mergeEpisodeInto(&merged, kept, language)
+				*target = merged
+			}
+			target.ContentID, target.SeasonNumber, target.EpisodeNumber = kept.ContentID, kept.SeasonNumber, kept.EpisodeNumber
+			target.DefaultSeasonNumber, target.DefaultEpisodeNumber = kept.DefaultSeasonNumber, kept.DefaultEpisodeNumber
+			target.FileSeasonNumber, target.FileEpisodeNumber, target.FileNumbered = kept.FileSeasonNumber, kept.FileEpisodeNumber, kept.FileNumbered
+			target.ProviderSeasonNumber, target.ProviderEpisodeNumber = kept.ProviderSeasonNumber, kept.ProviderEpisodeNumber
+			// The structure's IDs name the episode (renumber claims, custom
+			// keys); a local file's ID only fills one the structure lacks.
+			ids := make(map[string]string, len(kept.ProviderIDs)+len(local.ProviderIDs))
+			for key, value := range local.ProviderIDs {
+				if value != "" && value != "0" {
+					ids[key] = value
+				}
+			}
+			for key, value := range kept.ProviderIDs {
+				if value != "" {
+					ids[key] = value
+				}
+			}
+			target.ProviderIDs = ids
+		}
+	}
+	if added {
+		sort.SliceStable(episodes, func(i, j int) bool { return episodeBefore(&episodes[i], &episodes[j]) })
+	}
+	return episodes
+}
+
+// filesReadAsShown reports whether every episode's file numbers are its own
+// numbers, so file names read as the numbers the series shows.
+func filesReadAsShown(episodes []EpisodeResult) bool {
+	for _, ep := range episodes {
+		if !ep.FileNumbered || ep.FileSeasonNumber != ep.SeasonNumber || ep.FileEpisodeNumber != ep.EpisodeNumber {
+			return false
+		}
+	}
+	return true
 }
 
 type episodeStructureKey struct{}

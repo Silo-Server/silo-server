@@ -318,3 +318,41 @@ func TestStructureProvider_FollowsTheEpisodesChain(t *testing.T) {
 		})
 	}
 }
+
+// One-Punch Man in TVDB's absolute order: the library's NFOs number the
+// episodes as the files are named (aired order), so the aired S01E03 NFO is
+// TVDB absolute 1x4, not the OVA that absolute order puts at 1x3. Merged by
+// shown number, the NFO's text landed on the OVA and its season 2 NFO became
+// an episode the order does not have.
+func TestApplyEpisodeOrderMergesLocalEpisodesByFileNumbers(t *testing.T) {
+	nfo := providerStructure{slug: "nfo", local: true, episodes: []EpisodeResult{
+		{SeasonNumber: 1, EpisodeNumber: 3, Title: "The Obsessive Scientist", Overview: "NFO text", ProviderIDs: map[string]string{"tvdb": "0"}},
+		{SeasonNumber: 2, EpisodeNumber: 1, Title: "Return of the Hero"},
+	}}
+	markLocalEpisodeTitles(nfo.episodes)
+	tvdb := providerStructure{slug: "tvdb", seasons: []SeasonResult{{SeasonNumber: 1}}, episodes: []EpisodeResult{
+		{SeasonNumber: 1, EpisodeNumber: 3, Title: "The Shadow That Snuck Up Too Close", ProviderIDs: map[string]string{"tvdb": "5446926"},
+			DefaultSeasonNumber: intRef(0), DefaultEpisodeNumber: intRef(2)},
+		{SeasonNumber: 1, EpisodeNumber: 4, Title: "The Obsessive Scientist", Overview: "TVDB text", ProviderIDs: map[string]string{"tvdb": "5446930"},
+			DefaultSeasonNumber: intRef(1), DefaultEpisodeNumber: intRef(3)},
+	}}
+	providers := []providerStructure{nfo, tvdb}
+	order := episodeOrderSettings{EpisodeOrderSettings: EpisodeOrderSettings{Provider: "tvdb", OrderID: "absolute", Layout: episodeLayoutSeasons}}
+
+	seasons, episodes, slug := mergeSeriesStructure(providers, []string{"nfo", "tvdb"}, "tvdb", "en")
+	_, episodes, _ = applyEpisodeOrder(order, seasons, episodes, slug, providers, "en")
+
+	got := episodesByKey(episodes)
+	if len(got) != 2 {
+		t.Fatalf("episodes = %+v, want TVDB's 1x3 and 1x4 only", episodes)
+	}
+	ova := got[structureKey{1, 3}]
+	if ova.Title != "The Shadow That Snuck Up Too Close" || ova.Overview != "" || ova.FileSeasonNumber != 0 || ova.FileEpisodeNumber != 2 ||
+		ova.ProviderSeasonNumber != 0 || ova.ProviderEpisodeNumber != 2 {
+		t.Fatalf("1x3 = %+v, want the OVA at file and provider numbers 0x2", ova)
+	}
+	third := got[structureKey{1, 4}]
+	if third.Overview != "NFO text" || third.FileSeasonNumber != 1 || third.FileEpisodeNumber != 3 || third.ProviderIDs["tvdb"] != "5446930" {
+		t.Fatalf("1x4 = %+v, want the NFO's text at file numbers 1x3 with TVDB's id", third)
+	}
+}

@@ -2405,8 +2405,11 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 		allSeasons, allEpisodes, structureSlug = mergeSeriesStructure(structures.list, structures.episodeChain, episodeOrder.Provider, req.Language)
 		if slices.Contains(renumberIDKeys, structureSlug) {
 			var fileNumbersKnown bool
-			allSeasons, allEpisodes, fileNumbersKnown = applyEpisodeOrder(episodeOrder, allSeasons, allEpisodes, structureSlug, structures.list)
+			allSeasons, allEpisodes, fileNumbersKnown = applyEpisodeOrder(episodeOrder, allSeasons, allEpisodes, structureSlug, structures.list, req.Language)
 			ctx = withEpisodeStructure(ctx, episodeStructure{provider: structureSlug, fileNumbers: fileNumbersKnown})
+		} else if structureSlug != "" {
+			// No renumber follows, so the library's own episodes merge by number.
+			allEpisodes = mergeLocalEpisodes(allEpisodes, structures.list, structureSlug, req.Language, false, true)
 		}
 	}
 	// Phase 5: Merge & Persist.

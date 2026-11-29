@@ -25,7 +25,15 @@ the structure is chosen (`mergeSeriesStructure`):
    the **bridge** (`bridgeEpisodes`): a shared provider ID, then equal-size
    runs of consecutive same-day episodes, then the same numbers on the same
    day, then the gaps between matched neighbours. A bridged episode keeps the
-   structure provider's season and number. Local NFO data merges by number.
+   structure provider's season and number.
+4. Local NFO data describes the library's files, so it is numbered in the
+   series' file order. It merges into the episode whose file numbers match
+   (`mergeLocalEpisodes`, after `assignFileNumbers`), in chain order, and the
+   episode keeps the structure provider's numbers and IDs. An NFO episode with
+   no match adds an episode only while file names read as the shown numbers;
+   otherwise it is dropped and fallback synthesis covers its file. NFO seasons
+   fill only seasons the structure has. Without a structure, NFO data merges
+   by number.
 
 The structure provider can serve one of its **episode orders**: TVDB season
 types (aired, DVD, absolute, alternate) or TMDB episode groups, listed by the

@@ -151,11 +151,15 @@ type episodeOrderSettings struct {
 
 // applyEpisodeOrder numbers the merged structure as the order lays it out:
 // provider and file numbers first, from the order's own numbering, then the
-// layout. It reports whether the file numbers are known (assignFileNumbers).
-// Refresh and preview share it, so a preview shows what a save applies.
-func applyEpisodeOrder(order episodeOrderSettings, seasons []SeasonResult, episodes []EpisodeResult, structureSlug string, providers []providerStructure) ([]SeasonResult, []EpisodeResult, bool) {
+// local providers' episodes by those file numbers (mergeLocalEpisodes), then
+// the layout. It reports whether the file numbers are known
+// (assignFileNumbers). Refresh and preview share it, so a preview shows what a
+// save applies.
+func applyEpisodeOrder(order episodeOrderSettings, seasons []SeasonResult, episodes []EpisodeResult, structureSlug string, providers []providerStructure, language string) ([]SeasonResult, []EpisodeResult, bool) {
 	assignProviderNumbers(episodes)
 	known := assignFileNumbers(episodes, structureSlug, order.FileOrder, providers)
+	relayout := order.Layout == episodeLayoutAbsolute || (order.Layout == episodeLayoutCustom && order.Custom != nil)
+	episodes = mergeLocalEpisodes(episodes, providers, structureSlug, language, true, !relayout && filesReadAsShown(episodes))
 	switch {
 	case order.Layout == episodeLayoutAbsolute:
 		seasons, episodes = applyAbsoluteLayout(seasons, episodes)
