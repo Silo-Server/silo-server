@@ -3748,6 +3748,9 @@ type pgSubtitleMediaResolver struct {
 
 func (r *pgSubtitleMediaResolver) GetMediaFileWithMetadata(ctx context.Context, fileID int) (*handlers.MediaFileMetadata, error) {
 	var meta handlers.MediaFileMetadata
+	// Subtitle providers number episodes in the default order (by IMDb ID),
+	// so a series shown in another order sends each episode's provider
+	// numbers. A multi-episode file's range keeps its length from there.
 	err := r.pool.QueryRow(ctx, `
 		SELECT
 			mf.id,
@@ -3760,9 +3763,12 @@ func (r *pgSubtitleMediaResolver) GetMediaFileWithMetadata(ctx context.Context, 
 			mi.title,
 			COALESCE(mi.year, 0),
 			COALESCE(mi.imdb_id, ''),
-			COALESCE(e.season_number, 0),
-			COALESCE(e.episode_number, 0),
-			COALESCE(mf.multi_episode_end, 0)
+			COALESCE(e.provider_season_number, e.season_number, 0),
+			COALESCE(e.provider_episode_number, e.episode_number, 0),
+			CASE WHEN mf.multi_episode_end > mf.multi_episode_start
+			     THEN COALESCE(e.provider_episode_number, e.episode_number, mf.multi_episode_start)
+			          + mf.multi_episode_end - mf.multi_episode_start
+			     ELSE COALESCE(mf.multi_episode_end, 0) END
 		FROM media_files mf
 		JOIN media_items mi ON mi.content_id = mf.content_id
 		LEFT JOIN episodes e ON e.content_id = mf.episode_id
