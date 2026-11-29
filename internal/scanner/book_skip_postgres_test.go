@@ -1189,6 +1189,8 @@ JSON
 		if err := os.Chmod(rootB, 0); err != nil {
 			t.Fatal(err)
 		}
+		// A failed step must not leave t.TempDir unable to remove root B.
+		t.Cleanup(func() { _ = os.Chmod(rootB, 0o755) })
 		scan("root unreadable", 1, 0, 2, false)
 		if err := os.Chmod(rootB, 0o755); err != nil {
 			t.Fatal(err)

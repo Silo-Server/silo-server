@@ -2345,15 +2345,26 @@ func parseSeriesIndex(raw string) *float64 {
 // scanned roots the walk could not stat or read to
 // result.MissingSkippedProtected: missing-file reconciliation never lists
 // those roots and leaves their files alone, because their storage is offline.
-// Files under a root the scan reconciled were counted there. Nothing is
-// counted when the empty-root guard blocked cleanup, as the video scan counts
-// nothing then. A failed listing is logged and leaves the count short.
+// Files under a root the scan reconciled were counted there. A root held
+// because part of it was unreadable can still have files the walk saw, as a
+// scoped scan of a book with an unreadable disc folder does; those are not
+// counted. Nothing is counted when the empty-root guard blocked cleanup, as
+// the video scan counts nothing then. A failed listing is logged and leaves
+// the count short.
 func (s *Scanner) countAudiobookFilesUnderFailedRoots(ctx context.Context, folder *models.MediaFolder, scans []audiobookRootScan, reconciledRoots []string, inventoryAt time.Time, result *ScanResult) {
 	if s.fileRepo == nil || result.EmptyRootGuarded {
 		return
 	}
 	listedRoots := make(map[string]bool)
 	counted := make(map[string]bool)
+	seen := func(path string) bool {
+		for i := range scans {
+			if scans[i].seenPaths[path] {
+				return true
+			}
+		}
+		return false
+	}
 	for i := range scans {
 		root := scans[i].root
 		if listedRoots[root] || pathWithinAnyRoot(root, reconciledRoots) {
@@ -2367,7 +2378,7 @@ func (s *Scanner) countAudiobookFilesUnderFailedRoots(ctx context.Context, folde
 			continue
 		}
 		for _, mf := range existing {
-			if counted[mf.FilePath] || pathWithinAnyRoot(mf.FilePath, reconciledRoots) {
+			if counted[mf.FilePath] || seen(mf.FilePath) || pathWithinAnyRoot(mf.FilePath, reconciledRoots) {
 				continue
 			}
 			counted[mf.FilePath] = true
