@@ -51,6 +51,10 @@ const (
 	// pushSettleWindow is how long a status push that was never confirmed
 	// may still land in the tracker after a newer push replaced it.
 	pushSettleWindow = 10 * time.Minute
+	// syncResultBudget bounds recording one sync call's results, however
+	// slow the database is; issues it doesn't reach stay due and go first
+	// next pass.
+	syncResultBudget = 10 * time.Second
 )
 
 // TrackerWorker mirrors issues to their tracker connections: files new ones,
@@ -682,15 +686,30 @@ func (w *TrackerWorker) runSync(ctx context.Context, b *boundConnection, res *Tr
 	callCtx, cancel := context.WithTimeout(ctx, trackerCallTimeout)
 	resp, err := b.client.GetIssues(callCtx, &pluginv1.GetTrackerIssuesRequest{Connection: b.wire, ExternalIds: ids})
 	cancel()
+	w.recordSync(ctx, b, byExternal, ids, resp, err, res)
+}
+
+// recordSync records one sync call's answer for each issue it asked about.
+// Each write has its own short deadline; syncResultBudget bounds them all.
+func (w *TrackerWorker) recordSync(ctx context.Context, b *boundConnection, byExternal map[string]*claimedIssue, ids []string,
+	resp *pluginv1.GetTrackerIssuesResponse, err error, res *TrackerPassResult) {
+	recordUntil := time.Now().Add(syncResultBudget)
+	inBudget := func() bool { return time.Now().Before(recordUntil) }
 	if err != nil {
 		w.logger.WarnContext(ctx, "issue tracker sync call failed", "connection_id", b.conn.ID, "error", b.text(err.Error(), ""))
 		for _, id := range ids {
+			if !inBudget() {
+				return
+			}
 			_ = w.write(ctx, byExternal[id], `last_synced_at = now(), last_tracker_error = 'The tracker plugin didn''t respond.'`)
 		}
 		return
 	}
 	seen := map[string]bool{}
 	for _, state := range resp.GetStates() {
+		if !inBudget() {
+			return
+		}
 		c, ok := byExternal[state.GetExternalId()]
 		if !ok || seen[state.GetExternalId()] {
 			continue
@@ -710,6 +729,9 @@ func (w *TrackerWorker) runSync(ctx context.Context, b *boundConnection, res *Tr
 	}
 	// An id the plugin left out counts as an error, as the SDK says.
 	for _, id := range ids {
+		if !inBudget() {
+			return
+		}
 		if !seen[id] {
 			_ = w.write(ctx, byExternal[id], `last_synced_at = now(), last_tracker_error = 'The tracker plugin didn''t return this issue''s status.'`)
 		}
