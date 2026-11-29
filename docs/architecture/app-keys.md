@@ -1224,11 +1224,21 @@ The key routes against each kind of session:
 
 | Route | Password, provider, own device key | Device sign-in (a TV) | Grant-enrolled app | No `opened_via` | Demo sign-in | Admin acting as the account, API key, remote playback |
 |---|---|---|---|---|---|---|
-| `GET /auth/keys`, `GET /auth/keys/pending`, `pending/{id}/deny`, `GET /auth/device/preapprovals`, `DELETE /auth/device/preapprovals/{id}` | allowed | refused | refused | refused | refused | refused |
+| `GET /auth/keys`, `GET /auth/keys/pending`, `GET /auth/device/preapprovals` | allowed | refused | refused | refused | refused; an empty list on a demo server | refused |
+| `pending/{id}/deny`, `DELETE /auth/device/preapprovals/{id}` | allowed | refused | refused | refused | refused | refused |
 | `enroll`, `PUT /auth/keys/person`, `pending/{id}/approve`, `POST /auth/device/preapprove`, `POST /auth/app-codes` | main profile only | refused | refused | refused | refused | refused |
 | `DELETE /auth/keys/devices/{id}` | allowed | refused | its own key only | refused | refused | refused |
 | `POST /api-keys`, the linking operations, `POST /account/password` | the operation's own rule | the operation's own rule | refused | the operation's own rule | refused | the operation's own rule |
 | `POST /auth/device/approve` (waiting now) | allowed | allowed | refused | allowed | allowed, the device collects a demo session | refused |
+
+The table is the rule on how the session was opened. On a demo server, demo
+mode answers a caller who is not an administrator first, whatever the column
+([The switch](#the-switch)): the three lists answer every login session of
+the account an empty list, `GET /auth/keys/session` answers `list` true and
+the rest false, the routes behind the switch answer 409
+`capability_disabled`, and the demo-restricted ones the demo refusal. So on a
+demo server a demo session gets what a password session of the demo account
+gets, and the refusals in its column are what it gets once demo mode is off.
 
 ### Demo sessions
 
@@ -1236,11 +1246,18 @@ Demo sign-in (`POST /auth/demo`) lets a visitor of a public demo into the
 shared account without a credential. Its session records `opened_via` `demo`,
 and `auth.SessionOrigin.Allows` gives it one action:
 `ActionApproveDeviceSignIn`. Everything that leaves lasting access to the
-account behind is refused with `ErrSessionNotAllowed`, which the routes answer
-as `403 permission_denied`, at the place the other limited kinds are refused:
-`ActionManageKeys` and `ActionReadKeys` (above), and `ActionIssueCredential`
-(`credentialSessionProblem`: a personal API key, a linked sign-in provider
-account, a password change).
+account behind is refused with `ErrSessionNotAllowed` at the place the other
+limited kinds are refused: `ActionManageKeys` and `ActionReadKeys` (above),
+and `ActionIssueCredential` (`credentialSessionProblem`: a personal API key, a
+linked sign-in provider account, a password change). With demo mode off the
+routes answer it as `403 permission_denied`. On a demo server demo mode
+answers first, as for every visitor (below the table above), so the key lists
+are empty and the rest answer 409 `capability_disabled` or the demo refusal.
+A process that has never read `demo.enabled` answers 500 `internal_error` on
+the demo-restricted routes, the routes behind the switch, `PUT /profiles/set`
+and the four key reads, `GET /auth/keys/session` included, for every session
+kind, before the session rule runs; that is the demo gate's own fail-closed
+answer, never a success.
 
 - The refusal reads only `opened_via`, never `demo.enabled`. The demo gates
   answer the last value they read when the settings store fails, and demo
@@ -1270,9 +1287,14 @@ account, a password change).
   second as an ordinary device sign-in.
 - Promotion of the account revokes keys, the sessions keys opened, API keys
   and links, and nothing else on this release, so a `demo` session survives a
-  promotion and refreshes with the administrator role
-  (`TestPromotionKeepsDemoSessionDB` records it). Ending `demo` sessions at
-  promotion belongs with the rule that lists what promotion ends.
+  promotion and refreshes with the administrator role.
+  `TestAdminPromotionKeepsDemoSessionDB` (`internal/api/handlers`) records it
+  through `AdminHandler.UpdateAdminAccount`, the path an administrator's
+  promotion takes. The change that signs an account out everywhere at
+  promotion revokes every session in that same call, so once it is merged the
+  test's refresh is refused and the test fails until it is inverted to assert
+  the `demo` session ends. Ending `demo` sessions at promotion belongs with
+  the rule that lists what promotion ends.
 
 **The household's main profile.** Every profile of a household shares the
 account and its login session, so a change that creates lasting access to the

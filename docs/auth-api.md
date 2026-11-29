@@ -219,7 +219,7 @@ holding a session but not the password cannot brute-force it.
 | Status | Problem type | Meaning |
 | --- | --- | --- |
 | `401` | `authentication_required` | No valid login session. |
-| `403` | `permission_denied` | The active profile is not the primary profile, an administrator selected a secondary profile, or the caller is an API key or "View as user" session. |
+| `403` | `permission_denied` | The active profile is not the primary profile, an administrator selected a secondary profile, or the caller is an API key or "View as user" session. Also a session opened by [demo sign-in](#demo-sign-in) or by another app's key, for how it was opened, and in [demo mode](#demo-mode) every caller that is not an administrator. |
 | `409` | `conflict` | The account does not use local password login. |
 | `422` | `validation_failed` | A member is missing, empty, `null` or unknown; the current password did not match (`body.current_password`); or the new password breaks the [password policy](#account-passwords) or is the same as a temporary password (`body.new_password`). |
 | `429` | `rate_limited` | The `password_change` budget is spent; `Retry-After` says when to try again. |
@@ -2190,10 +2190,25 @@ presented no credential, it also can never create lasting access to the account,
 demo or after it: it may not read or manage the account's app keys or its waiting devices,
 enroll a key, replace the person key, send the profile set, approve a device sign-in in
 advance, make an app code, create an API key, link a sign-in provider account, or change the
-password. Each is refused with `403 permission_denied`, the answer a session opened by device
-sign-in or by another app gets, and the capability answers that describe these operations
-(`getAccountPasswordCapability`'s `allowed`, `listAccountIdentities`' `can_link`, the app-key
-session access) say no. The refusal follows from how the session was opened alone, so it holds
+password. What it gets for each depends on demo mode:
+
+- On a demo server, [demo mode](#demo-mode) answers first, as it does every visitor:
+  `listAppKeys`, `listPendingAppKeys` and `listDevicePreapprovals` answer an empty list,
+  `getAppKeySessionAccess` answers `list` true and the rest false, the operations behind
+  `auth.app_key_sign_in` (`enroll`, `PUT /auth/keys/person`, `pending/{id}/approve`, the app
+  codes) answer `409 capability_disabled`, and the demo-restricted ones the demo refusal.
+- With demo mode off, each is refused with `403 permission_denied` and the detail of a session
+  refused for how it was opened, the answer a session opened by device sign-in or by another
+  app gets, and `getAppKeySessionAccess` answers every member false.
+- When a read of the demo setting fails, a process that has read it before answers from its
+  last value, so one of the two above. A process that has never read it answers
+  `500 internal_error` on the demo-restricted operations, the operations behind the switch,
+  `putProfileSet` and the four key reads (`GET /auth/keys/session` included), for every
+  session, as the demo gate does without this change; never a success.
+
+The capability answers that describe these operations (`getAccountPasswordCapability`'s
+`allowed`, `listAccountIdentities`' `can_link`, the app-key session access's `manage`) say no
+in every state. The refusal itself follows from how the session was opened alone, so it holds
 with demo mode on, after demo mode is turned off, and while the demo setting cannot be read.
 
 A demo session may approve a device sign-in that is waiting now, as on a demo server a
@@ -2202,7 +2217,7 @@ too, never one more trusted than the session that let it in, and the same applie
 Connect and the remote-playback handoff. A `demo` session keeps its kind when it refreshes.
 
 A demo session outlives turning demo mode off and, on this release, a promotion of the
-account; disabling the account ends it, as it ends every session. Before turning demo mode
+account (`TestAdminPromotionKeepsDemoSessionDB` in `internal/api/handlers` records it); disabling the account ends it, as it ends every session. Before turning demo mode
 off on a public demo, or giving the demo account any other use, sign the account out
 everywhere (`deleteAdminUserLoginSessions`).
 

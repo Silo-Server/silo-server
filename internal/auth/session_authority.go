@@ -37,10 +37,11 @@ func NotOwnSessionError(claims *Claims) error {
 type SessionAction int
 
 const (
-	// ActionManageKeys: enrolling app keys, replacing the person key, and the
-	// changes that lead to lasting access in the same way (minting an app
-	// code, setting a first password, approving a waiting admin device or a
-	// device sign-in in advance).
+	// ActionManageKeys: enrolling app keys, replacing the person key,
+	// revoking another device's key, sending the profile set, and the changes
+	// that lead to lasting access in the same way (minting an app code,
+	// approving a waiting admin device, and approving a device sign-in in
+	// advance or withdrawing one).
 	ActionManageKeys SessionAction = iota + 1
 	// ActionApproveDeviceSignIn: approving a device sign-in that is waiting
 	// now.

@@ -61,7 +61,7 @@ type AppKeySessionAccess struct {
 	List        bool `json:"list" doc:"Whether this session may list the account's app keys and waiting devices (listAppKeys, listPendingAppKeys) and deny a waiting device" example:"true"`
 	Manage      bool `json:"manage" doc:"Whether this session may enroll and replace keys, issue an app code (createAppCode) and make the account's other changes that lead to lasting access; the main-profile rule still applies to each" example:"true"`
 	Approve     bool `json:"approve" doc:"Whether this session may approve a waiting device: manage, and the request acts as the household's verified main profile" example:"false"`
-	SignInAgain bool `json:"sign_in_again" doc:"Whether signing in again in this browser would give a session that may: true for a session opened by device sign-in, or before this server recorded how sessions open, when the account has a local password the server accepts or a sign-in provider account. False for an administrator acting as the account, an API key, a remote-playback session and a session another app opened with a grant" example:"false"`
+	SignInAgain bool `json:"sign_in_again" doc:"Whether signing in again in this browser would give a session that may: true for a session opened by device sign-in, or before this server recorded how sessions open, when the account has a local password the server accepts or a sign-in provider account. False for an administrator acting as the account, an API key, a remote-playback session, a session another app opened with a grant and a session opened by demo sign-in (or collected by a device a demo session approved)" example:"false"`
 }
 
 // AppKeySessionAccessOutput is the getAppKeySessionAccess response.
