@@ -1236,10 +1236,10 @@ mode answers a demo visitor first, whatever the column: to a visitor's own
 login session the three lists answer an empty list, however it was opened,
 `GET /auth/keys/session` answers `list` true and the rest false, the routes
 behind the switch answer 409 `capability_disabled`, and the demo-restricted
-ones the demo refusal. So on a demo server a demo session gets what a password
-session of the demo account gets, and the refusals in its column are what it
-gets once demo mode is off. [The switch](#the-switch) says what demo mode
-answers other callers.
+ones the demo refusal. So on a demo server a session demo sign-in opened
+(`POST /auth/demo`) gets what a password session of the demo account gets, and
+the refusals in its column are what it gets once demo mode is off.
+[The switch](#the-switch) says more about what demo mode answers.
 
 ### Demo sessions
 
@@ -1254,14 +1254,11 @@ linked sign-in provider account, a password change). With demo mode off the
 routes answer it as `403 permission_denied`. On a demo server demo mode
 answers first, as for every visitor (below the table above), so the key lists
 are empty and the rest answer 409 `capability_disabled` or the demo refusal.
-A process that has never read `demo.enabled` answers a demo session 500
-`internal_error`, before the session rule runs, on the demo-restricted routes,
-the routes behind the switch, `PUT /profiles/set` and the four key reads,
-`GET /auth/keys/session` included: that is the demo gate's own fail-closed
-answer, never a success. A demo session collected through the remote-playback
-handoff is limited to its approved profile like any handoff session, so it is
-refused those authenticated routes before demo mode is read.
-[The switch](#the-switch) says which other callers get the 500.
+A process that has never read `demo.enabled` answers a session demo sign-in
+opened 500 `internal_error`, before the session rule runs, on the
+demo-restricted routes, the routes behind the switch, `PUT /profiles/set` and
+the four key reads, `GET /auth/keys/session` included: that is the demo gate's
+own fail-closed answer, never a success.
 
 - The refusal reads only `opened_via`, never `demo.enabled`. The demo gates
   answer the last value they read when the settings store fails, and demo
