@@ -3,7 +3,6 @@ package markers
 import (
 	"math"
 	"slices"
-	"sort"
 	"strings"
 	"time"
 
@@ -396,11 +395,13 @@ func BuildUpdatePayload(result Result) MarkerUpdatePayload {
 			target.Ranges = append(target.Ranges, rangeValue)
 		}
 	}
-	for _, segment := range []*SegmentPayload{&payload.Intro, &payload.Credits, &payload.Recap, &payload.Preview} {
-		sort.SliceStable(segment.Ranges, func(i, j int) bool { return segment.Ranges[i].StartSeconds < segment.Ranges[j].StartSeconds })
-		if len(segment.Ranges) > 0 {
-			segment.Start = &segment.Ranges[0].StartSeconds
-			segment.End = &segment.Ranges[0].EndSeconds
+	for kind, segment := range map[string]*SegmentPayload{
+		models.MarkerSegmentIntro: &payload.Intro, models.MarkerSegmentCredits: &payload.Credits,
+		models.MarkerSegmentRecap: &payload.Recap, models.MarkerSegmentPreview: &payload.Preview,
+	} {
+		models.SortMarkerSegments(segment.Ranges)
+		if singular := models.SingularMarkerSegment(kind, segment.Ranges); singular != nil {
+			segment.Start, segment.End = &singular.StartSeconds, &singular.EndSeconds
 		}
 	}
 	return payload
@@ -464,7 +465,8 @@ func ApplyResult(file *models.MediaFile, result Result) *models.MediaFile {
 // placedCredits drops the credits in incoming that fail
 // CheckCreditsPlacement for file. Dropping them before precedence lets a
 // refresh that returns only misplaced credits clear the provider's stored ones
-// like any other withdrawn range.
+// like any other withdrawn range. KeepPlaced keeps BuildUpdatePayload's
+// sorted order, so the singular bounds name the end credits among those kept.
 func placedCredits(incoming SegmentPayload, file *models.MediaFile) SegmentPayload {
 	if incoming.Absent() {
 		return incoming
@@ -474,7 +476,8 @@ func placedCredits(incoming SegmentPayload, file *models.MediaFile) SegmentPaylo
 		return SegmentPayload{}
 	}
 	incoming.Ranges = kept
-	incoming.Start, incoming.End = &kept[0].StartSeconds, &kept[0].EndSeconds
+	end := models.SingularMarkerSegment(models.MarkerSegmentCredits, kept)
+	incoming.Start, incoming.End = &end.StartSeconds, &end.EndSeconds
 	return incoming
 }
 

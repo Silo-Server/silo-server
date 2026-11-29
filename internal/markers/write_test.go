@@ -17,11 +17,13 @@ func TestApplyResultKeepsOccurrencesAndManualEdits(t *testing.T) {
 			{Kind: MarkerKindCredits, Start: 800 * time.Second, End: 850 * time.Second, Confidence: 0.9},
 		}}
 	payload := BuildUpdatePayload(result)
-	if len(payload.Credits.Ranges) != 2 || *payload.Credits.Start != 800 || *payload.Credits.End != 850 {
+	// Both credits ranges fit the 1000s movie's tail window. The singular
+	// bounds name the end credits, the last occurrence.
+	if len(payload.Credits.Ranges) != 2 || *payload.Credits.Start != 900 || *payload.Credits.End != 950 {
 		t.Fatalf("lost credit occurrences or wrong legacy range: %+v", payload.Credits)
 	}
 	next := ApplyResult(file, result)
-	if *next.IntroStart != 10 || len(next.MarkerSegments) != 3 || *next.CreditsStart != 800 {
+	if *next.IntroStart != 10 || len(next.MarkerSegments) != 3 || *next.CreditsStart != 900 {
 		t.Fatalf("incorrect marker projection: %+v", next.MarkerSegments)
 	}
 	if file.CreditsStart != nil || len(file.MarkerSegments) != 0 {

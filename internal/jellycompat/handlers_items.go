@@ -970,6 +970,13 @@ func buildMediaSegmentDTOs(itemUUID string, version *catalog.FileVersion) []medi
 		return nil
 	}
 	ranges := version.EffectiveMarkerSegments()
+	// Jellyfin hangs its next-episode affordance on the Outro segment, so a
+	// file with credits on both sides of a mid-credits scene exposes only the
+	// end credits; with two Outro segments a Jellyfin client would open it at
+	// the first. Jellyfin has no other credits type, so the earlier credits
+	// occurrences are left out of this payload. The native API still serves
+	// every occurrence through marker_segments.
+	creditsIndex := endCreditsIndex(ranges, version.Duration)
 	segments := make([]mediaSegmentDTO, 0, len(ranges))
 	occurrences := map[string]int{}
 	kinds := map[string]string{
@@ -978,9 +985,12 @@ func buildMediaSegmentDTOs(itemUUID string, version *catalog.FileVersion) []medi
 		models.MarkerSegmentRecap:   "Recap",
 		models.MarkerSegmentPreview: "Preview",
 	}
-	for _, marker := range ranges {
+	for i, marker := range ranges {
 		kind := kinds[marker.Kind]
 		if kind == "" {
+			continue
+		}
+		if marker.Kind == models.MarkerSegmentCredits && i != creditsIndex {
 			continue
 		}
 		identity := kind
@@ -997,6 +1007,30 @@ func buildMediaSegmentDTOs(itemUUID string, version *catalog.FileVersion) []medi
 		})
 	}
 	return segments
+}
+
+// endCreditsIndex returns the index in ranges of the end credits: the credits
+// occurrence that starts last, skipping any that start at or past a known
+// duration, since an Outro playback never reaches cannot fire. That is the
+// occurrence the singular credits bounds name for rows written since they
+// moved to the end credits (markers.BuildUpdatePayload), and it is the right
+// one for older rows whose singular still names the first occurrence. It
+// returns -1 when the version has no credits.
+func endCreditsIndex(ranges []models.MarkerSegment, duration int) int {
+	index := -1
+	for i, marker := range ranges {
+		if marker.Kind != models.MarkerSegmentCredits {
+			continue
+		}
+		if duration > 0 && marker.StartSeconds >= float64(duration) {
+			continue
+		}
+		// ranges arrive sorted by start, then end, so the last match wins ties.
+		if index < 0 || marker.StartSeconds >= ranges[index].StartSeconds {
+			index = i
+		}
+	}
+	return index
 }
 
 // mediaSegmentIDNamespace is the fixed UUIDv5 namespace under which segment
