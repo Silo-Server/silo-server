@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   mutateAsync: vi.fn(),
   addAsync: vi.fn(),
   toastSuccess: vi.fn(),
+  toastError: vi.fn(),
 }));
 
 vi.mock("@/hooks/queries/account", () => ({
@@ -29,7 +30,10 @@ vi.mock("./AccountSignInSection", () => ({ AccountSignInSection: () => null }));
 vi.mock("@/components/appKeys/SignsBackInNote", () => ({ SignsBackInNote: () => null }));
 
 vi.mock("sonner", () => ({
-  toast: { success: (...args: unknown[]) => mocks.toastSuccess(...args) },
+  toast: {
+    success: (...args: unknown[]) => mocks.toastSuccess(...args),
+    error: (...args: unknown[]) => mocks.toastError(...args),
+  },
 }));
 
 import { v2Problem } from "@/api/v2/problems.test-support";
@@ -48,6 +52,7 @@ describe("AccountSettings", () => {
     mocks.mutateAsync.mockReset().mockResolvedValue(undefined);
     mocks.addAsync.mockReset().mockResolvedValue(undefined);
     mocks.toastSuccess.mockReset();
+    mocks.toastError.mockReset();
     mocks.useCapability.mockReset().mockReturnValue({
       data: {
         revision: "1",
@@ -221,14 +226,16 @@ describe("AccountSettings", () => {
         await user.click(screen.getByRole("button", { name: "Set password" }));
       };
 
-      // The account got a password elsewhere meanwhile.
+      // The account got a password elsewhere meanwhile: a toast, since the
+      // refreshed capability replaces this form with the change form.
       mocks.addAsync.mockRejectedValueOnce(
         v2Problem(409, "conflict", "This account already has a password."),
       );
       await submit();
-      expect(screen.getByRole("alert")).toHaveTextContent(
-        "This account already has a password. Refresh the page to change it.",
+      expect(mocks.toastError).toHaveBeenCalledWith(
+        "This account already has a password. You can change it below.",
       );
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 
       const providerManaged = v2Problem(
         403,

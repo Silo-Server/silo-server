@@ -1038,7 +1038,11 @@ adds a password (`POST /account/password/add`, `addAccountPassword`) from a
 login session of their own, as the household's main profile, while a password
 would sign the account in. A session opened by device sign-in may add one: it is
 the only browser session a person with no password and no sign-in provider
-account gets, and it can already make a personal API key. An account a sign-in
+account gets, and it can already link a sign-in provider account, and make a
+personal API key where the server allows one. A session that came through a
+sign-in provider whose identity is gone since (`identity_id` NULL with
+`provider_since` set) may not: `409 provider_sign_in_required`, as a key
+enrolled from it is refused. An account a sign-in
 provider manages may not (`providerManagesAccountSQL` in
 `internal/auth/account_password_add.go`: a provider identity at an installation
 that is not a network provider only); an administrator gives that account its

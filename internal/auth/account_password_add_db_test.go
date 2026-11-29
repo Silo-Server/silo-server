@@ -24,6 +24,16 @@ func (e *keyEnv) passwordless(t *testing.T, user *models.User) {
 	e.exec(t, `UPDATE users SET password_hash = NULL, local_password_login_enabled = false WHERE id = $1`, user.ID)
 }
 
+// offered answers AddPasswordAvailable for the caller's account and session.
+func (e *keyEnv) offered(t *testing.T, caller *Claims) bool {
+	t.Helper()
+	ok, err := e.signIn.AddPasswordAvailable(t.Context(), caller.UserID, caller.SessionID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ok
+}
+
 // accountPassword reads what AddPassword writes on the account row.
 func (e *keyEnv) accountPassword(t *testing.T, userID int) (hash string, localOn, changeRequired bool) {
 	t.Helper()
@@ -52,6 +62,7 @@ func TestAddAccountPasswordDB(t *testing.T) {
 		{"the password rules", addPasswordRules},
 		{"an account that has a password", addPasswordHasOne},
 		{"a session that ended", addPasswordSessionEnded},
+		{"a session that outlived its sign-in provider", addPasswordProviderGone},
 		{"local passwords off", addPasswordLocalOff},
 		// Last: it turns the provider into a network provider only.
 		{"a network provider", addPasswordNetworkProvider},
@@ -76,10 +87,16 @@ func addPasswordJoinedSignsIn(t *testing.T, env *keyEnv) {
 	if _, _, err := env.svc.Login(ctx, user.Username, chosen, "test", ""); err == nil {
 		t.Fatal("signed in with a password before it was set")
 	}
+	if !env.offered(t, caller) {
+		t.Fatal("add_password not offered to the joined account")
+	}
 	if err := env.signIn.AddPassword(env.addedCtx(t, "/api/v2/account/password/add", &user.ID), caller, ActingProfile{}, chosen); err != nil {
 		t.Fatalf("add: %v", err)
 	}
 	audittest.One(t, env.pool, auditmutation.ActionPasswordAdded, auditmutation.TargetUser, strconv.Itoa(user.ID))
+	if env.offered(t, caller) {
+		t.Fatal("add_password still offered once the account has a password")
+	}
 	if _, signedIn, err := env.svc.Login(ctx, user.Username, chosen, "test", ""); err != nil || signedIn.ID != user.ID {
 		t.Fatalf("password sign-in after the add = %v, %v", signedIn, err)
 	}
@@ -108,6 +125,9 @@ func addPasswordProviderManaged(t *testing.T, env *keyEnv) {
 		t.Fatalf("own password sign-in: joined %v, provider-managed %v; want both off", joinedOn, managedOn)
 	}
 	caller := env.loginSession(t, env.user, models.SessionOpenedProvider, &env.identityID)
+	if env.offered(t, caller) {
+		t.Fatal("add_password offered to a provider-managed account")
+	}
 	if err := env.signIn.AddPassword(ctx, caller, ActingProfile{}, chosen); !errors.Is(err, ErrPasswordProviderManaged) {
 		t.Fatalf("add = %v, want ErrPasswordProviderManaged", err)
 	}
@@ -153,6 +173,9 @@ func addPasswordSessionEnded(t *testing.T, env *keyEnv) {
 	env.passwordless(t, user)
 	caller := env.loginSession(t, user, models.SessionOpenedPassword, nil)
 	env.exec(t, `UPDATE auth_sessions SET revoked_at = NOW() WHERE id = $1`, caller.SessionID)
+	if env.offered(t, caller) {
+		t.Fatal("add_password offered to an ended session")
+	}
 	if err := env.signIn.AddPassword(ctx, caller, ActingProfile{}, chosen); !errors.Is(err, ErrSessionRevoked) {
 		t.Fatalf("add = %v, want ErrSessionRevoked", err)
 	}
@@ -161,12 +184,38 @@ func addPasswordSessionEnded(t *testing.T, env *keyEnv) {
 	}
 }
 
+// The provider's identity is gone from the account (unlinked, or its plugin
+// uninstalled: identity_id is set NULL and provider_since stays), so no
+// provider manages the account any more, but a session that came through it
+// may not give the account a lasting password: the way back is through an
+// administrator, as a key enrolled from that session is refused.
+func addPasswordProviderGone(t *testing.T, env *keyEnv) {
+	ctx := t.Context()
+	user := env.localAccount(t, "addpw-gone", models.RoleUser)
+	env.passwordless(t, user)
+	orphan := env.loginSession(t, user, models.SessionOpenedProvider, nil)
+	env.exec(t, `UPDATE auth_sessions SET provider_since = NOW() WHERE id = $1`, orphan.SessionID)
+	if env.offered(t, orphan) {
+		t.Fatal("add_password offered to a session that outlived its provider")
+	}
+	if err := env.signIn.AddPassword(ctx, orphan, ActingProfile{}, chosen); !errors.Is(err, ErrProviderSignInRequired) {
+		t.Fatalf("add = %v, want ErrProviderSignInRequired", err)
+	}
+	if hash, localOn, _ := env.accountPassword(t, user.ID); hash != "" || localOn {
+		t.Fatal("a refused add wrote the account")
+	}
+}
+
 func addPasswordLocalOff(t *testing.T, env *keyEnv) {
 	ctx := t.Context()
 	env.setSettingRestored(t, config.AuthLocalPasswordLoginSettingKey, "false")
 	member := env.localAccount(t, "addpw-off", models.RoleUser)
 	env.passwordless(t, member)
-	if err := env.signIn.AddPassword(ctx, env.loginSession(t, member, models.SessionOpenedPassword, nil), ActingProfile{}, chosen); !errors.Is(err, ErrLocalLoginDisabled) {
+	memberSession := env.loginSession(t, member, models.SessionOpenedPassword, nil)
+	if env.offered(t, memberSession) {
+		t.Fatal("add_password offered with local passwords off")
+	}
+	if err := env.signIn.AddPassword(ctx, memberSession, ActingProfile{}, chosen); !errors.Is(err, ErrLocalLoginDisabled) {
 		t.Fatalf("add = %v, want ErrLocalLoginDisabled", err)
 	}
 	if hash, _, _ := env.accountPassword(t, member.ID); hash != "" {
@@ -196,6 +245,9 @@ func addPasswordNetworkProvider(t *testing.T, env *keyEnv) {
 	// the account; its refusal is password sign-in's own rule.
 	env.exec(t, `UPDATE plugin_auth_identities SET last_check_status = $2, pending_refusal = '' WHERE id = $1`, env.identityID, CheckStatusNotPermitted)
 	caller := env.loginSession(t, env.user, models.SessionOpenedPassword, nil)
+	if env.offered(t, caller) {
+		t.Fatal("add_password offered while the network provider refuses")
+	}
 	if err := env.signIn.AddPassword(ctx, caller, ActingProfile{}, chosen); !errors.Is(err, ErrNotPermitted) {
 		t.Fatalf("add while the network provider refuses = %v, want ErrNotPermitted", err)
 	}

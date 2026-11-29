@@ -78,17 +78,39 @@ func addPasswordRefusal(ctx context.Context, db rowQuerier, user *models.User) e
 	return localPasswordPolicy(ctx, db, user)
 }
 
+// outlivedProvider reports whether the session came from a sign-in provider
+// whose identity is gone since (unlinked, or its plugin uninstalled): the
+// identity was set NULL and provider_since stays. Such a session may run out
+// its time, but it may not add a password: the account's way back after its
+// provider is gone is through an administrator, and a key enrolled from it is
+// refused the same way (ErrProviderSignInRequired).
+func (c sessionProviderChain) outlivedProvider() bool {
+	return c.identityID == nil && c.providerSince != nil
+}
+
 // AddPasswordAvailable reports whether the account's state lets its holder
-// add a password now (addPasswordRefusal), for a page deciding what to
-// offer. It takes no lock, so the answer can be stale; AddPassword decides
-// again under the account lock. The session and profile rules are the
-// caller's.
-func (a *AppKeySignIn) AddPasswordAvailable(ctx context.Context, userID int) (bool, error) {
+// add a password now (addPasswordRefusal) from the session sessionID, for a
+// page deciding what to offer: false too for a session that outlived its
+// sign-in provider (sessionProviderChain.outlivedProvider) or has ended. It takes no
+// lock, so the answer can be stale; AddPassword decides again under the
+// account lock. The rest of the session and profile rules are the caller's.
+func (a *AppKeySignIn) AddPasswordAvailable(ctx context.Context, userID int, sessionID string) (bool, error) {
 	user, err := a.service.users.GetByID(ctx, userID)
 	if err != nil {
 		return false, err
 	}
 	if !user.Enabled {
+		return false, nil
+	}
+	var session sessionProviderChain
+	err = a.pool.QueryRow(ctx, `SELECT identity_id, provider_since FROM auth_sessions
+		WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL`, sessionID, userID).Scan(&session.identityID, &session.providerSince)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return false, nil
+	case err != nil:
+		return false, fmt.Errorf("reading the session's sign-in provider: %w", err)
+	case session.outlivedProvider():
 		return false, nil
 	}
 	switch err := addPasswordRefusal(ctx, a.pool, user); {
@@ -115,9 +137,11 @@ func (a *AppKeySignIn) AddPasswordAvailable(ctx context.Context, userID int) (bo
 // (ErrPasswordProviderManaged), and one password sign-in's own rule refuses
 // (ErrLocalLoginDisabled, ErrNotPermitted; a break-glass account never), then
 // checks the acting profile again (ErrActingProfileChanged) and the caller's
-// session last (ErrSessionRevoked). The write stores the hash, turns the
-// account's own password sign-in on, settles password_change_required and
-// ends the account's sign-in links, and records user.password_added. No
+// session last (ErrSessionRevoked; ErrProviderSignInRequired for a session
+// that outlived its sign-in provider, sessionProviderChain.outlivedProvider).
+// The write stores the hash, turns the account's own password sign-in on,
+// settles password_change_required and ends the account's sign-in links, and
+// records user.password_added. No
 // session, key or device sign-in ends: no credential that signs in was
 // replaced, so nobody holds an old one.
 func (a *AppKeySignIn) AddPassword(ctx context.Context, claims *Claims, acting ActingProfile, newPassword string) error {
@@ -151,8 +175,12 @@ func (a *AppKeySignIn) AddPassword(ctx context.Context, claims *Claims, acting A
 		if err := recheckActingProfile(ctx, tx, userID, acting); err != nil {
 			return err
 		}
-		if _, err := sessionProviderChainOf(ctx, tx, claims.SessionID, userID); err != nil {
+		chain, err := sessionProviderChainOf(ctx, tx, claims.SessionID, userID)
+		if err != nil {
 			return err
+		}
+		if chain.outlivedProvider() {
+			return ErrProviderSignInRequired
 		}
 		tag, err := tx.Exec(ctx, `UPDATE users SET password_hash = $2, local_password_login_enabled = true,
 			password_change_required = false, updated_at = NOW()

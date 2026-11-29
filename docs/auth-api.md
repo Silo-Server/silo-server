@@ -255,8 +255,13 @@ Who may call it:
   opened by another app's key or by [demo sign-in](#demo-sign-in) are `403 permission_denied`, and
   so is every caller that is not an administrator in [demo mode](#demo-mode).
 - A session opened by device sign-in may call it. It is the only browser session a person with no
-  password and no sign-in provider account can get, and such a session can already create a
-  personal API key, which is the same kind of lasting access.
+  password and no sign-in provider account can get, and such a session can already give the
+  account other lasting ways in: it may link a sign-in provider account, and create a personal API
+  key where the server lets the account make one.
+- A session opened through a sign-in provider whose identity is gone from the account since
+  (unlinked, or its plugin uninstalled) gets `409 provider_sign_in_required`. It may run out its
+  time, but the account's way back after its provider is gone is through an administrator, as a
+  key enrolled from that session is refused the same way.
 - As the household's main profile, by the rule the app key operations use: `X-Profile-Id` names
   the primary profile, with `X-Profile-Token` when it has a PIN; naming another profile is
   `403 main_profile_required`, an unproved or changed PIN `403 profile_verification_required`.

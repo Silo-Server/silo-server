@@ -25,8 +25,9 @@ type AccountPasswordCapabilityView struct {
 	SignOutOtherSessions bool
 	// AddPasswordAccount is whether the account's state lets the caller's
 	// own login session add a password (auth.AppKeySignIn.AddPasswordAvailable):
-	// it has none, no sign-in provider manages it, and password sign-in's
-	// rule accepts it. The session and profile rules are the route's.
+	// it has none, no sign-in provider manages it, password sign-in's rule
+	// accepts it, and the session did not outlive its sign-in provider. The
+	// rest of the session and profile rules are the route's.
 	AddPasswordAccount bool
 }
 
@@ -52,7 +53,7 @@ func (h *AuthHandler) AccountPasswordCapability(ctx context.Context, claims *aut
 	}
 	addPassword := false
 	if h.appKeys != nil && claims.IsOwnLoginSession() {
-		addPassword, err = h.appKeys.AddPasswordAvailable(ctx, claims.UserID)
+		addPassword, err = h.appKeys.AddPasswordAvailable(ctx, claims.UserID, claims.SessionID)
 		if err != nil {
 			return AccountPasswordCapabilityView{}, apiError(http.StatusInternalServerError, "internal_error", "Failed to load password capabilities")
 		}

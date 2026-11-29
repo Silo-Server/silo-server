@@ -44,9 +44,14 @@ export function AddAccountPasswordForm() {
       setConfirmPassword("");
       toast.success(t("web.settings.account.password.added"));
     } catch (error) {
-      if (error instanceof V2ProblemError && error.status === 409) {
-        // It got a password elsewhere meanwhile.
-        setFormError(t("web.settings.account.password.error.alreadySet"));
+      if (
+        error instanceof V2ProblemError &&
+        error.status === 409 &&
+        error.problemType === "conflict"
+      ) {
+        // It got a password elsewhere meanwhile. A toast, since the refreshed
+        // capability swaps this form for the change form.
+        toast.error(t("web.settings.account.password.error.alreadySet"));
         return;
       }
       const failed = t("web.settings.account.password.error.addFailed");

@@ -72,9 +72,9 @@ export function useAddAccountPassword() {
         ? v2("POST /api/v2/account/password/add", { body, profileContext })
         : v2("POST /api/v2/account/password/add", { body });
     },
-    // The account now has a password: the page offers the change form.
-    onSettled: () =>
-      void queryClient.invalidateQueries({ queryKey: accountKeys.passwordCapability() }),
+    // The account now has a password: the page offers the change form, and
+    // unlinking and Connect Apps' password sign-in change with it.
+    onSettled: () => invalidateSignInState(queryClient),
   });
 }
 
