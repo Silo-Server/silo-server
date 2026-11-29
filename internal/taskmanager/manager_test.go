@@ -799,3 +799,43 @@ func TestStartSchedulesFromTheOldestInterruptedRunWhenNoneFinished(t *testing.T)
 		t.Fatalf("next run = %v, want %v (an hour after the oldest interrupted run started)", tasks[0].NextRunAt, want)
 	}
 }
+
+// savedScheduleRepository reports savedAt as the time each saved schedule was
+// saved.
+type savedScheduleRepository struct {
+	fakeTriggerRepository
+	savedAt time.Time
+}
+
+func (r *savedScheduleRepository) GetSchedule(ctx context.Context, key string) (taskmanager.Schedule, error) {
+	configs, _ := r.GetTriggers(ctx, key)
+	if configs == nil {
+		return taskmanager.Schedule{}, nil
+	}
+	return taskmanager.Schedule{Revision: 1, Triggers: configs, SavedAt: r.savedAt}, nil
+}
+
+func (r *savedScheduleRepository) ReplaceSchedule(context.Context, string, int64, []taskmanager.TriggerConfig) (taskmanager.Schedule, error) {
+	return taskmanager.Schedule{}, errors.New("not used")
+}
+
+// A task that has never run counts its interval from when its schedule was
+// saved, so restarting the server can't keep postponing its first run.
+func TestStartSchedulesANeverRunTaskFromWhenItsScheduleWasSaved(t *testing.T) {
+	weekly := taskmanager.TriggerConfig{Type: taskmanager.TriggerTypeInterval, IntervalMs: int64(7 * 24 * time.Hour / time.Millisecond)}
+	savedAt := time.Date(2026, 10, 21, 22, 34, 46, 0, time.UTC)
+	repo := &savedScheduleRepository{savedAt: savedAt}
+	repo.setTriggers("sweep", []taskmanager.TriggerConfig{weekly})
+	manager := taskmanager.New(repo, &recordingExecutionRepository{}, newFakeTrigger, slog.New(slog.DiscardHandler))
+	manager.Register(stubTask{key: "sweep", triggers: []taskmanager.TriggerConfig{weekly}})
+	manager.Start(context.Background())
+	defer manager.Stop()
+
+	tasks := manager.ListTasks(true)
+	if len(tasks) != 1 || tasks[0].NextRunAt == nil {
+		t.Fatalf("tasks = %#v, want one scheduled task", tasks)
+	}
+	if want := time.Date(2026, 10, 28, 22, 34, 46, 0, time.UTC); !tasks[0].NextRunAt.Equal(want) {
+		t.Fatalf("next run = %v, want %v (a week after the schedule was saved)", tasks[0].NextRunAt, want)
+	}
+}

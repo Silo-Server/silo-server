@@ -1,6 +1,9 @@
 package taskmanager
 
-import "context"
+import (
+	"context"
+	"time"
+)
 
 // TriggerRepository persists task trigger configuration.
 type TriggerRepository interface {
@@ -18,6 +21,8 @@ type TriggerRepository interface {
 type Schedule struct {
 	Revision int64
 	Triggers []TriggerConfig
+	// SavedAt is when Triggers were saved, or zero when there are none.
+	SavedAt time.Time
 }
 
 type ScheduleConflict struct{ Actual int64 }
