@@ -18,7 +18,7 @@ import (
 // EpisodeOrderSettings is a series' episode order as an admin sets it
 // (series_episode_orders). Empty Provider follows the library; empty OrderID
 // is the provider's default order; empty FileOrder reads file names in the
-// show's provider's default order.
+// show's provider's default order, and "order" in the order OrderID names.
 type EpisodeOrderSettings struct {
 	Provider  string
 	OrderID   string
@@ -42,8 +42,8 @@ func (o EpisodeOrderSettings) Validate() error {
 	switch {
 	case !models.ValidEpisodeOrderProvider(o.Provider):
 		return fmt.Errorf("%w: provider must be tvdb, tmdb or empty", ErrEpisodeOrderInvalid)
-	case !models.ValidEpisodeOrderProvider(o.FileOrder):
-		return fmt.Errorf("%w: file_order must be tvdb, tmdb or empty", ErrEpisodeOrderInvalid)
+	case !validFileOrder(o.FileOrder):
+		return fmt.Errorf("%w: file_order must be tvdb, tmdb, order or empty", ErrEpisodeOrderInvalid)
 	case o.Layout != episodeLayoutSeasons && o.Layout != episodeLayoutAbsolute && o.Layout != episodeLayoutCustom:
 		return fmt.Errorf("%w: layout must be seasons, absolute or custom", ErrEpisodeOrderInvalid)
 	case o.OrderID != "" && o.Provider == "":
@@ -52,6 +52,21 @@ func (o EpisodeOrderSettings) Validate() error {
 		return fmt.Errorf("%w: order_id is too long", ErrEpisodeOrderInvalid)
 	}
 	return nil
+}
+
+// validFileOrder reports whether v is a file order: a provider's default
+// order, the chosen order (episodeFileOrderChosen), or empty.
+func validFileOrder(v string) bool {
+	return models.ValidEpisodeOrderProvider(v) || v == episodeFileOrderChosen
+}
+
+// normalized stores the chosen-order file order as empty when there is no
+// order_id: both then read the provider's default order.
+func (o EpisodeOrderSettings) normalized() EpisodeOrderSettings {
+	if o.FileOrder == episodeFileOrderChosen && o.OrderID == "" {
+		o.FileOrder = ""
+	}
+	return o
 }
 
 func (o EpisodeOrderSettings) isDefault() bool {
@@ -113,20 +128,57 @@ type EpisodeOrderPreview struct {
 	EpisodeCount      int
 	// FileCount counts the series' files named by season and episode;
 	// MatchedFiles those the order places. UnmatchedFiles names the rest (at
-	// most 50).
+	// most 50). TitledFiles and TitleMatches compare the placed files' titles
+	// (placedFiles).
 	FileCount      int
 	MatchedFiles   int
 	UnmatchedFiles []string
+	TitledFiles    int
+	TitleMatches   int
 	// FileOrderFits counts the files each file order would place, for the
-	// file orders that read differently: empty (the show's provider), tvdb
-	// and tmdb.
+	// file orders that read differently: empty (the show's provider), tvdb,
+	// tmdb, and the chosen order when it has an order_id.
 	FileOrderFits []EpisodeOrderFileFit
 }
 
-// EpisodeOrderFileFit is how many files one file order places.
+// EpisodeOrderFileFit is how many files one file order places, and how many
+// of those carry a title that agrees with their episode's.
 type EpisodeOrderFileFit struct {
 	FileOrder    string
 	MatchedFiles int
+	TitledFiles  int
+	TitleMatches int
+}
+
+// placedFiles is how a series' number-named files fit an order's episodes.
+type placedFiles struct {
+	Files, Placed int
+	// Titled counts the placed files whose name and episode both carry a
+	// title that is not generic ("Episode 5"); TitleMatches those whose
+	// titles agree. Numbers can fit an order the files are not named in, so
+	// titles are the better hint when the files carry them.
+	Titled, TitleMatches int
+	// Unmatched names the files the order does not place, at most 50.
+	Unmatched []string
+}
+
+// add counts one number-named file, placed on ep or not placed (nil).
+func (p *placedFiles) add(file seriesFileLink, ep *EpisodeResult) {
+	p.Files++
+	if ep == nil {
+		if len(p.Unmatched) < 50 {
+			p.Unmatched = append(p.Unmatched, path.Base(file.Path))
+		}
+		return
+	}
+	p.Placed++
+	if isGenericEpisodeMatchTitle(file.Title) || isGenericEpisodeMatchTitle(ep.Title) {
+		return
+	}
+	p.Titled++
+	if episodeTitleSimilarity(file.Title, ep.Title) >= 0.8 {
+		p.TitleMatches++
+	}
 }
 
 // episodeOrderListerProvider is a provider that lists a series' episode orders.
@@ -225,6 +277,7 @@ func (s *MetadataService) SaveEpisodeOrder(ctx context.Context, seriesID string,
 	if err := settings.Validate(); err != nil {
 		return 0, err
 	}
+	settings = settings.normalized()
 	if _, err := s.requireSeries(ctx, seriesID); err != nil {
 		return 0, err
 	}
@@ -337,7 +390,7 @@ func (s *MetadataService) PreviewEpisodeOrder(ctx context.Context, seriesID stri
 		}
 	}
 	if structureSlug != "" {
-		preview.FileOrderFits = fileOrderFits(files, episodes, structureSlug, structures.list)
+		preview.FileOrderFits = fileOrderFits(files, episodes, structureSlug, order.chosenOrderReadsApart(structureSlug), structures.list)
 		if order.Layout == episodeLayoutCustom {
 			if order.Custom, err = s.previewCustomLayout(ctx, seriesID, seasons, episodes, structureSlug); err != nil {
 				return preview, err
@@ -350,11 +403,17 @@ func (s *MetadataService) PreviewEpisodeOrder(ctx context.Context, seriesID stri
 }
 
 // fileOrderFits reports how many of files each file order other than the
-// structure provider's own would place. File numbers do not depend on the
-// layout, so each file order is tried on the order's own numbering.
-func fileOrderFits(files []seriesFileLink, episodes []EpisodeResult, structureSlug string, providers []providerStructure) []EpisodeOrderFileFit {
+// structure provider's own would place; chosen adds the chosen order
+// (episodeFileOrderChosen), which reads apart only when an order_id numbered
+// the episodes. File numbers do not depend on the layout, so each file order
+// is tried on the order's own numbering.
+func fileOrderFits(files []seriesFileLink, episodes []EpisodeResult, structureSlug string, chosen bool, providers []providerStructure) []EpisodeOrderFileFit {
+	candidates := []string{"", contentid.ProviderTVDB, contentid.ProviderTMDB}
+	if chosen {
+		candidates = append(candidates, episodeFileOrderChosen)
+	}
 	var fits []EpisodeOrderFileFit
-	for _, fileOrder := range []string{"", contentid.ProviderTVDB, contentid.ProviderTMDB} {
+	for _, fileOrder := range candidates {
 		if fileOrder == structureSlug {
 			continue
 		}
@@ -362,11 +421,19 @@ func fileOrderFits(files []seriesFileLink, episodes []EpisodeResult, structureSl
 		if !assignFileNumbers(trial, structureSlug, fileOrder, providers) {
 			continue
 		}
+		placed := countPlacedFiles(files, trial)
 		fits = append(fits, EpisodeOrderFileFit{
-			FileOrder: fileOrder, MatchedFiles: countPlacedFiles(files, trial),
+			FileOrder: fileOrder, MatchedFiles: placed.Placed, TitledFiles: placed.Titled, TitleMatches: placed.TitleMatches,
 		})
 	}
 	return fits
+}
+
+// chosenOrderReadsApart reports whether the chosen file order
+// (episodeFileOrderChosen) reads file names apart from the empty one: an
+// order_id numbered the episodes, and its provider is the one that did.
+func (o episodeOrderSettings) chosenOrderReadsApart(structureSlug string) bool {
+	return o.OrderID != "" && o.Provider == structureSlug
 }
 
 // previewCustomLayout is the arrangement a custom layout preview shows: the
@@ -394,23 +461,24 @@ func fillPreviewSeasons(preview *EpisodeOrderPreview, files []seriesFileLink, se
 	}
 	filesBySeason := make(map[int]int)
 	fileOf := make(map[int]string)
+	var placed placedFiles
 	for _, file := range files {
 		if !file.Numbered {
 			continue
 		}
-		preview.FileCount++
-		if i, ok := fileSlots[episodeSlot{file.Season, file.Episode}]; ok {
-			preview.MatchedFiles++
-			filesBySeason[episodes[i].SeasonNumber]++
-			if _, seen := fileOf[i]; !seen {
-				fileOf[i] = path.Base(file.Path)
-			}
+		i, ok := fileSlots[episodeSlot{file.Season, file.Episode}]
+		if !ok {
+			placed.add(file, nil)
 			continue
 		}
-		if len(preview.UnmatchedFiles) < 50 {
-			preview.UnmatchedFiles = append(preview.UnmatchedFiles, path.Base(file.Path))
+		placed.add(file, &episodes[i])
+		filesBySeason[episodes[i].SeasonNumber]++
+		if _, seen := fileOf[i]; !seen {
+			fileOf[i] = path.Base(file.Path)
 		}
 	}
+	preview.FileCount, preview.MatchedFiles, preview.UnmatchedFiles = placed.Files, placed.Placed, placed.Unmatched
+	preview.TitledFiles, preview.TitleMatches = placed.Titled, placed.TitleMatches
 
 	titles := make(map[int]string, len(seasons))
 	for _, season := range seasons {
@@ -536,18 +604,23 @@ func (s *MetadataService) fetchRemoteStructures(ctx context.Context, ids map[str
 }
 
 // countPlacedFiles counts the number-named files whose numbers name one of
-// episodes in its file order.
-func countPlacedFiles(files []seriesFileLink, episodes []EpisodeResult) int {
-	slots := make(map[episodeSlot]bool, len(episodes))
-	for _, ep := range episodes {
+// episodes in its file order, and compares their titles (placedFiles).
+func countPlacedFiles(files []seriesFileLink, episodes []EpisodeResult) placedFiles {
+	slots := make(map[episodeSlot]int, len(episodes))
+	for i, ep := range episodes {
 		if ep.FileNumbered {
-			slots[episodeSlot{ep.FileSeasonNumber, ep.FileEpisodeNumber}] = true
+			slots[episodeSlot{ep.FileSeasonNumber, ep.FileEpisodeNumber}] = i
 		}
 	}
-	placed := 0
+	var placed placedFiles
 	for _, file := range files {
-		if file.Numbered && slots[episodeSlot{file.Season, file.Episode}] {
-			placed++
+		if !file.Numbered {
+			continue
+		}
+		if i, ok := slots[episodeSlot{file.Season, file.Episode}]; ok {
+			placed.add(file, &episodes[i])
+		} else {
+			placed.add(file, nil)
 		}
 	}
 	return placed

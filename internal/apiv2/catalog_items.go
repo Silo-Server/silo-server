@@ -1548,6 +1548,6 @@ type SeriesEpisodeOrder struct {
 	OrderID           string `json:"order_id" doc:"The provider's order; empty is its default" example:"dvd"`
 	OrderName         string `json:"order_name" doc:"The order's name as the provider gave it; empty for the default order" example:"DVD Order"`
 	Layout            string `json:"layout" doc:"seasons, absolute or custom; treat an unknown value as seasons" example:"seasons"`
-	FileOrder         string `json:"file_order" doc:"tvdb or tmdb when the files are named in another provider's order than the series follows; empty otherwise" example:""`
+	FileOrder         string `json:"file_order" doc:"tvdb or tmdb when the files are named in that provider's default order rather than the series provider's; order when they are named in the chosen order_id itself; empty otherwise. Treat an unknown value as empty" example:""`
 	CustomArrangement bool   `json:"custom_arrangement" doc:"Arranged seasons place an episode elsewhere than the provider's default order does; false for seasons that were only renamed or described" example:"false"`
 }

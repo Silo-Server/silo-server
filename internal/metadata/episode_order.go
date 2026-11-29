@@ -66,18 +66,31 @@ func applyAbsoluteLayout(seasons []SeasonResult, episodes []EpisodeResult) ([]Se
 	return keptSeasons, out
 }
 
+// episodeFileOrderChosen is the file order of files named in the order the
+// series follows (its order_id), before any layout renumbers it. Without an
+// order_id it reads as the empty file order.
+const episodeFileOrderChosen = "order"
+
 // assignFileNumbers gives each structure episode the numbers its file name
-// carries. Files are named in one provider's default order: fileOrder, or the
-// structure provider's when fileOrder is empty. For the structure provider
-// that is the episode's default-order place (its own numbers unless it was
-// fetched in another order). For the other provider, the episode bridges to
-// that provider's episode (bridgeEpisodes) and takes its numbers; an episode
-// with no counterpart there has no file numbers.
+// carries. Files are named in the chosen order itself (episodeFileOrderChosen:
+// the episode's own numbers, before the layout) or in one provider's default
+// order: fileOrder, or the structure provider's when fileOrder is empty. For
+// the structure provider that is the episode's default-order place (its own
+// numbers unless it was fetched in another order). For the other provider,
+// the episode bridges to that provider's episode (bridgeEpisodes) and takes
+// its numbers; an episode with no counterpart there has no file numbers.
 //
 // It runs before a layout renumbers the episodes, and reports false when the
 // file order's provider returned nothing to bridge to: stored file numbers
 // then stay as they are.
 func assignFileNumbers(episodes []EpisodeResult, structureSlug, fileOrder string, providers []providerStructure) bool {
+	if fileOrder == episodeFileOrderChosen {
+		for i := range episodes {
+			ep := &episodes[i]
+			ep.FileSeasonNumber, ep.FileEpisodeNumber, ep.FileNumbered = ep.SeasonNumber, ep.EpisodeNumber, true
+		}
+		return true
+	}
 	if fileOrder == "" || fileOrder == structureSlug {
 		for i := range episodes {
 			ep := &episodes[i]

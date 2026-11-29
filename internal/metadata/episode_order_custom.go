@@ -98,6 +98,12 @@ type CustomSeasons struct {
 	Settings          EpisodeOrderSettings
 	StructureProvider string
 	Seasons           []CustomSeasonsSeason
+	// FileCount, MatchedFiles, UnmatchedFiles and FileOrderFits report how
+	// the series' files fit the base order, as EpisodeOrderPreview does.
+	FileCount      int
+	MatchedFiles   int
+	UnmatchedFiles []string
+	FileOrderFits  []EpisodeOrderFileFit
 }
 
 // CustomSeasonsSave is an arrangement to store: every season in order with its
@@ -134,6 +140,7 @@ func (s *MetadataService) CustomSeasons(ctx context.Context, seriesID string, ba
 	if err := result.Settings.Validate(); err != nil {
 		return result, err
 	}
+	result.Settings = result.Settings.normalized()
 
 	ctx, ids, language, err := s.seriesForEpisodeOrder(ctx, seriesID)
 	if err != nil {
@@ -160,6 +167,7 @@ func (s *MetadataService) CustomSeasons(ctx context.Context, seriesID string, ba
 		if result.Settings.FileOrder == structureSlug {
 			result.Settings.FileOrder = ""
 		}
+		result.Settings = result.Settings.normalized()
 	}
 	assignFileNumbers(episodes, structureSlug, order.FileOrder, structures.list)
 
@@ -174,25 +182,25 @@ func (s *MetadataService) CustomSeasons(ctx context.Context, seriesID string, ba
 	}
 	arrangedSeasons, arranged := applyCustomLayout(seasons, episodes, structureSlug, layout)
 
-	files, err := s.seriesFileNames(ctx, seriesID)
-	if err != nil {
-		return result, err
+	var links []seriesFileLink
+	if s.dbPool != nil {
+		if links, err = s.loadSeriesFileLinks(ctx, s.dbPool, seriesID); err != nil {
+			return result, err
+		}
 	}
-	result.Seasons = arrangerSeasons(seasons, arrangedSeasons, arranged, episodes, layout, files, structureSlug, result.Saved)
+	// How the files fit, as a preview reports it, so the arranger can warn
+	// about a file order the files are not named in.
+	placed := countPlacedFiles(links, episodes)
+	result.FileCount, result.MatchedFiles, result.UnmatchedFiles = placed.Files, placed.Placed, placed.Unmatched
+	result.FileOrderFits = fileOrderFits(links, episodes, structureSlug, order.chosenOrderReadsApart(structureSlug), structures.list)
+	result.Seasons = arrangerSeasons(seasons, arrangedSeasons, arranged, episodes, layout, seriesFileNames(links), structureSlug, result.Saved)
 	return result, nil
 }
 
 // seriesFileNames maps the file numbers of the series' numbered files to
 // their file names, the first file at each numbers winning.
-func (s *MetadataService) seriesFileNames(ctx context.Context, seriesID string) (map[episodeSlot]string, error) {
+func seriesFileNames(links []seriesFileLink) map[episodeSlot]string {
 	files := map[episodeSlot]string{}
-	if s.dbPool == nil {
-		return files, nil
-	}
-	links, err := s.loadSeriesFileLinks(ctx, s.dbPool, seriesID)
-	if err != nil {
-		return nil, err
-	}
 	for _, link := range links {
 		if !link.Numbered {
 			continue
@@ -201,7 +209,7 @@ func (s *MetadataService) seriesFileNames(ctx context.Context, seriesID string) 
 			files[episodeSlot{link.Season, link.Episode}] = path.Base(link.Path)
 		}
 	}
-	return files, nil
+	return files
 }
 
 // arrangerSeasons lists the arranged seasons with their episodes for the
@@ -296,6 +304,7 @@ func (s *MetadataService) SaveCustomSeasons(ctx context.Context, seriesID string
 	if err := save.Settings.Validate(); err != nil {
 		return 0, err
 	}
+	save.Settings = save.Settings.normalized()
 	regular := 0
 	seenSeason := map[int]bool{}
 	seenKey := map[string]bool{}

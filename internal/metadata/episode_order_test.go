@@ -97,6 +97,18 @@ func TestAssignFileNumbers(t *testing.T) {
 			}}},
 			want: []any{slotOf{2, 1}, nil},
 		},
+		{
+			// The show follows TVDB's DVD order and the files are named in
+			// it: each file carries the DVD numbers, not the aired ones.
+			name: "files named in the chosen order take the order's own numbers",
+			episodes: []EpisodeResult{
+				{SeasonNumber: 1, EpisodeNumber: 2, DefaultSeasonNumber: intRef(1), DefaultEpisodeNumber: intRef(3)},
+				{SeasonNumber: 1, EpisodeNumber: 3, DefaultSeasonNumber: intRef(1), DefaultEpisodeNumber: intRef(2)},
+			},
+			structure: "tvdb",
+			fileOrder: "order",
+			want:      []any{slotOf{1, 2}, slotOf{1, 3}},
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -229,5 +241,39 @@ func TestApplyCustomLayoutOfAnotherProvider(t *testing.T) {
 	gotSeasons, got := applyCustomLayout(seasons, episodes, "tmdb", layout)
 	if len(gotSeasons) != 2 || got[1].SeasonNumber != 2 || got[1].EpisodeNumber != 1 {
 		t.Fatalf("custom layout of tvdb keys renumbered tmdb episodes: %+v", got)
+	}
+}
+
+func TestEpisodeOrderSettingsAcceptChosenFileOrder(t *testing.T) {
+	settings := EpisodeOrderSettings{Provider: "tvdb", OrderID: "dvd", FileOrder: "order", Layout: episodeLayoutSeasons}
+	if err := settings.Validate(); err != nil {
+		t.Fatalf("Validate() = %v, want nil", err)
+	}
+	settings.OrderID = ""
+	if got := settings.normalized().FileOrder; got != "" {
+		t.Fatalf("file order without an order_id = %q, want empty", got)
+	}
+}
+
+// Files named in DVD order fit the aired reading by number alone; only their
+// titles show that the aired reading places them on other episodes.
+func TestFileOrderFitsCompareTitles(t *testing.T) {
+	episodes := []EpisodeResult{
+		{SeasonNumber: 1, EpisodeNumber: 2, Title: "The Enemy Within", DefaultSeasonNumber: intRef(1), DefaultEpisodeNumber: intRef(3)},
+		{SeasonNumber: 1, EpisodeNumber: 3, Title: "Emancipation", DefaultSeasonNumber: intRef(1), DefaultEpisodeNumber: intRef(2)},
+	}
+	files := []seriesFileLink{
+		{Path: "/tv/SG-1/S01E02 - The Enemy Within.mkv", Season: 1, Episode: 2, Numbered: true, Title: "The Enemy Within"},
+		{Path: "/tv/SG-1/S01E03 - Emancipation.mkv", Season: 1, Episode: 3, Numbered: true, Title: "Emancipation"},
+	}
+	fits := map[string]EpisodeOrderFileFit{}
+	for _, fit := range fileOrderFits(files, episodes, "tvdb", true, nil) {
+		fits[fit.FileOrder] = fit
+	}
+	if got, want := fits[""], (EpisodeOrderFileFit{FileOrder: "", MatchedFiles: 2, TitledFiles: 2, TitleMatches: 0}); got != want {
+		t.Fatalf("aired reading = %+v, want %+v", got, want)
+	}
+	if got, want := fits["order"], (EpisodeOrderFileFit{FileOrder: "order", MatchedFiles: 2, TitledFiles: 2, TitleMatches: 2}); got != want {
+		t.Fatalf("chosen-order reading = %+v, want %+v", got, want)
 	}
 }

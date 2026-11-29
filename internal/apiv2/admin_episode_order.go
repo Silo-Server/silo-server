@@ -29,7 +29,7 @@ const episodeOrderLayoutCustom = "custom"
 type EpisodeOrderChoice struct {
 	Provider  string `json:"provider" pattern:"^(?:tvdb|tmdb)?$" doc:"Provider whose order the series follows; empty follows its library" example:"tmdb"`
 	OrderID   string `json:"order_id" maxLength:"200" doc:"One of the provider's orders (the id of an EpisodeOrderOption); empty is its default order. Needs a provider" example:"5e2b0c1bfe5ee0001a5d5b58"`
-	FileOrder string `json:"file_order" pattern:"^(?:tvdb|tmdb)?$" doc:"Provider whose default order the file names follow (S02E05 is that order's season 2, episode 5); empty means the series' provider" example:"tvdb"`
+	FileOrder string `json:"file_order" pattern:"^(?:tvdb|tmdb|order)?$" doc:"Order the file names follow (S02E05 is that order's season 2, episode 5): tvdb or tmdb for that provider's default order; order for the order_id chosen here, before the layout renumbers it (without an order_id it reads, and is stored, as empty); empty for the series' provider's default order" example:"tvdb"`
 	Layout    string `json:"layout" enum:"seasons,absolute,custom" doc:"seasons keeps the order's seasons; absolute numbers every regular episode in one season, specials apart; custom uses the seasons arranged with setAdminCustomSeasons (a save answers 422 before there are any)" example:"seasons"`
 }
 
@@ -87,13 +87,26 @@ type AdminEpisodeOrderPreview struct {
 	FileCount         int                         `json:"file_count" doc:"The series' files named by season and episode" example:"63"`
 	MatchedFiles      int                         `json:"matched_files" doc:"Of those, the files the order places" example:"62"`
 	UnmatchedFiles    []string                    `json:"unmatched_files" doc:"File names the order does not place, at most 50"`
-	FileOrderFits     []EpisodeOrderFileFit       `json:"file_order_fits" doc:"Files each file order would place with this order, for suggesting the order the files are named in"`
+	TitledFiles       int                         `json:"titled_files" doc:"Of the placed files, those whose name and episode both carry a title that is not generic (such as Episode 5)" example:"60"`
+	TitleMatches      int                         `json:"title_matches" doc:"Of the titled files, those whose title agrees with the episode the order places them on. Numbers can fit an order the files are not named in; titles tell them apart" example:"58"`
+	FileOrderFits     []EpisodeOrderFileFit       `json:"file_order_fits" doc:"Files each file order would place with this order, for suggesting the order the files are named in. Lists empty, tvdb and tmdb when they read apart from the order's provider, and order when an order_id is chosen"`
 }
 
 // EpisodeOrderFileFit is how many files a file order would place.
 type EpisodeOrderFileFit struct {
 	FileOrder    string `json:"file_order" doc:"As EpisodeOrderChoice.file_order" example:"tvdb"`
 	MatchedFiles int    `json:"matched_files" example:"63"`
+	TitledFiles  int    `json:"titled_files" doc:"As AdminEpisodeOrderPreview.titled_files, under this file order" example:"60"`
+	TitleMatches int    `json:"title_matches" doc:"As AdminEpisodeOrderPreview.title_matches, under this file order" example:"58"`
+}
+
+// episodeOrderFileFitsOf maps the service's file order fits.
+func episodeOrderFileFitsOf(fits []metadata.EpisodeOrderFileFit) []EpisodeOrderFileFit {
+	out := make([]EpisodeOrderFileFit, 0, len(fits))
+	for _, fit := range fits {
+		out = append(out, EpisodeOrderFileFit{FileOrder: fit.FileOrder, MatchedFiles: fit.MatchedFiles, TitledFiles: fit.TitledFiles, TitleMatches: fit.TitleMatches})
+	}
+	return out
 }
 
 type AdminEpisodeOrderInput struct {
@@ -197,10 +210,9 @@ func (reg *Registry) previewAdminEpisodeOrder(ctx context.Context, in *AdminEpis
 		FileCount:         preview.FileCount,
 		MatchedFiles:      preview.MatchedFiles,
 		UnmatchedFiles:    NonNil(preview.UnmatchedFiles),
-	}
-	out.FileOrderFits = make([]EpisodeOrderFileFit, 0, len(preview.FileOrderFits))
-	for _, fit := range preview.FileOrderFits {
-		out.FileOrderFits = append(out.FileOrderFits, EpisodeOrderFileFit{FileOrder: fit.FileOrder, MatchedFiles: fit.MatchedFiles})
+		TitledFiles:       preview.TitledFiles,
+		TitleMatches:      preview.TitleMatches,
+		FileOrderFits:     episodeOrderFileFitsOf(preview.FileOrderFits),
 	}
 	for _, s := range preview.Seasons {
 		season := EpisodeOrderPreviewSeason{Number: s.Number, Title: s.Title, EpisodeCount: s.EpisodeCount, FileCount: s.FileCount,
@@ -318,6 +330,10 @@ type AdminCustomSeasons struct {
 	Choice            EpisodeOrderChoice    `json:"choice" doc:"The base order; layout is custom"`
 	StructureProvider string                `json:"structure_provider" doc:"Provider that numbered the base order; empty when no provider has episodes for the series" example:"tvdb"`
 	Seasons           []CustomSeasonsSeason `json:"seasons" doc:"Regular seasons in order, then Specials"`
+	FileCount         int                   `json:"file_count" doc:"The series' files named by season and episode" example:"63"`
+	MatchedFiles      int                   `json:"matched_files" doc:"Of those, the files the base order places under choice.file_order" example:"62"`
+	UnmatchedFiles    []string              `json:"unmatched_files" doc:"File names the base order does not place, at most 50"`
+	FileOrderFits     []EpisodeOrderFileFit `json:"file_order_fits" doc:"As AdminEpisodeOrderPreview.file_order_fits, for the base order"`
 }
 
 type AdminCustomSeasonsInput struct {
@@ -325,7 +341,7 @@ type AdminCustomSeasonsInput struct {
 	StartOver bool   `query:"start_over" doc:"Start from the seasons of the order given by provider, order_id and file_order instead of the stored arrangement"`
 	Provider  string `query:"provider" pattern:"^(?:tvdb|tmdb)?$" doc:"With start_over: the base order's provider; empty follows the library"`
 	OrderID   string `query:"order_id" maxLength:"200" doc:"With start_over: one of the provider's orders; empty is its default"`
-	FileOrder string `query:"file_order" pattern:"^(?:tvdb|tmdb)?$" doc:"With start_over: the order the file names follow"`
+	FileOrder string `query:"file_order" pattern:"^(?:tvdb|tmdb|order)?$" doc:"With start_over: the order the file names follow"`
 }
 type AdminCustomSeasonsOutput struct {
 	ETag string `header:"ETag"`
@@ -338,7 +354,7 @@ type AdminCustomSeasonsSaveInput struct {
 	Body        struct {
 		Provider  string `json:"provider" pattern:"^(?:tvdb|tmdb)?$" doc:"The base order's provider; empty follows the library"`
 		OrderID   string `json:"order_id" maxLength:"200" doc:"One of the provider's orders; empty is its default"`
-		FileOrder string `json:"file_order" pattern:"^(?:tvdb|tmdb)?$" doc:"The order the file names follow"`
+		FileOrder string `json:"file_order" pattern:"^(?:tvdb|tmdb|order)?$" doc:"The order the file names follow, as EpisodeOrderChoice.file_order"`
 		Seasons   []struct {
 			Number   int                 `json:"number" minimum:"0" doc:"Regular seasons are numbered 1 to N without gaps; 0 holds the specials"`
 			Title    string              `json:"title" maxLength:"500" doc:"Empty shows the base order's title for this number"`
@@ -380,8 +396,12 @@ func (reg *Registry) getAdminCustomSeasons(ctx context.Context, in *AdminCustomS
 	}
 	out := AdminCustomSeasons{
 		Saved: custom.Saved, StructureProvider: custom.StructureProvider,
-		Choice:  EpisodeOrderChoice{Provider: custom.Settings.Provider, OrderID: custom.Settings.OrderID, FileOrder: custom.Settings.FileOrder, Layout: episodeOrderLayoutCustom},
-		Seasons: make([]CustomSeasonsSeason, 0, len(custom.Seasons)),
+		Choice:         EpisodeOrderChoice{Provider: custom.Settings.Provider, OrderID: custom.Settings.OrderID, FileOrder: custom.Settings.FileOrder, Layout: episodeOrderLayoutCustom},
+		Seasons:        make([]CustomSeasonsSeason, 0, len(custom.Seasons)),
+		FileCount:      custom.FileCount,
+		MatchedFiles:   custom.MatchedFiles,
+		UnmatchedFiles: NonNil(custom.UnmatchedFiles),
+		FileOrderFits:  episodeOrderFileFitsOf(custom.FileOrderFits),
 	}
 	posters, stills := reg.customSeasonImages(ctx, custom.Seasons)
 	for _, s := range custom.Seasons {

@@ -577,7 +577,8 @@ func applyEpisodeMerges(ctx context.Context, tx pgx.Tx, seriesID string, merges 
 }
 
 // seriesFileLink is a present file of a series with the numbers its name
-// gives (Numbered when the name has a season and an episode number).
+// gives (Numbered when the name has a season and an episode number) and the
+// episode title it carries after them, if any.
 type seriesFileLink struct {
 	ID        int
 	Path      string
@@ -586,6 +587,7 @@ type seriesFileLink struct {
 	Season    int
 	Episode   int
 	Numbered  bool
+	Title     string
 }
 
 // fileRelink moves a file's link From one episode row To another; an empty
@@ -733,6 +735,7 @@ func (s *MetadataService) loadSeriesFileLinks(ctx context.Context, tx interface 
 		if hints := naming.ParseFilename(file.FilePath, "series", rootsByFolder[file.MediaFolderID]...); hints != nil &&
 			hints.SeasonKnown && hints.EpisodeNum > 0 && hints.AirDate == "" {
 			link.Season, link.Episode, link.Numbered = hints.SeasonNum, hints.EpisodeNum, true
+			link.Title = extractEpisodeMatchTitle(file.FilePath, rootsByFolder[file.MediaFolderID]...)
 		}
 		links = append(links, link)
 	}

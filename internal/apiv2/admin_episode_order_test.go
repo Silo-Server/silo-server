@@ -32,7 +32,13 @@ func (f *fakeAdminEpisodeOrders) PreviewEpisodeOrder(context.Context, string, me
 	return metadata.EpisodeOrderPreview{
 		StructureProvider: "tvdb", EpisodeCount: 22, FileCount: 21, MatchedFiles: 20,
 		UnmatchedFiles: []string{"Stargate SG-1 - S01E02.mkv"},
-		Seasons:        []metadata.EpisodeOrderPreviewSeason{{Number: 1, Title: "Season 1", EpisodeCount: 22, FileCount: 20}},
+		TitledFiles:    20, TitleMatches: 20,
+		Seasons: []metadata.EpisodeOrderPreviewSeason{{Number: 1, Title: "Season 1", EpisodeCount: 22, FileCount: 20}},
+		FileOrderFits: []metadata.EpisodeOrderFileFit{
+			{FileOrder: "", MatchedFiles: 21, TitledFiles: 21, TitleMatches: 1},
+			{FileOrder: "tmdb", MatchedFiles: 18, TitledFiles: 18, TitleMatches: 1},
+			{FileOrder: "order", MatchedFiles: 20, TitledFiles: 20, TitleMatches: 20},
+		},
 	}, f.err
 }
 
@@ -44,7 +50,7 @@ func (f *fakeAdminEpisodeOrders) SaveEpisodeOrder(_ context.Context, _ string, s
 func adminEpisodeOrderFixtureCases() []fixtureCase {
 	return []fixtureCase{
 		{name: "admin_episode_order_read", operationID: "getAdminEpisodeOrder", method: "GET", path: Prefix + "/admin/items/item-1/episode-order", headers: bearer(memberToken), status: 200, schema: "#/components/schemas/AdminEpisodeOrder", assertHeaders: []string{"Content-Type", "ETag"}, scenario: "A curator reads a series' episode order with the orders each provider offers."},
-		{name: "admin_episode_order_previewed", operationID: "previewAdminEpisodeOrder", method: "POST", path: Prefix + "/admin/items/item-1/episode-order/preview", body: `{"provider":"tvdb","order_id":"dvd","file_order":"","layout":"seasons"}`, headers: bearer(memberToken), status: 200, schema: "#/components/schemas/AdminEpisodeOrderPreview", assertHeaders: []string{"Content-Type"}, scenario: "A preview reports the order's seasons and the files it would not place."},
+		{name: "admin_episode_order_previewed", operationID: "previewAdminEpisodeOrder", method: "POST", path: Prefix + "/admin/items/item-1/episode-order/preview", body: `{"provider":"tvdb","order_id":"dvd","file_order":"order","layout":"seasons"}`, headers: bearer(memberToken), status: 200, schema: "#/components/schemas/AdminEpisodeOrderPreview", assertHeaders: []string{"Content-Type"}, scenario: "A preview reports the order's seasons, the files it would not place, and how each file order's titles agree with the episodes."},
 		{name: "admin_episode_order_saved", operationID: "setAdminEpisodeOrder", method: "PUT", path: Prefix + "/admin/items/item-1/episode-order", body: `{"provider":"tvdb","order_id":"dvd","file_order":"","layout":"seasons"}`, headers: withIfMatch(bearer(memberToken), episodeOrderTag("item-1", 2)), status: 202, schema: "#/components/schemas/AdminTaskJob", assertHeaders: []string{"Content-Type", "Location", "Retry-After"}, scenario: "Saving stores the order and queues the refresh that renumbers the series."},
 	}
 }
@@ -89,6 +95,8 @@ func (fakeAdminCustomSeasons) CustomSeasons(context.Context, string, *metadata.E
 			}},
 			{Number: 0, ProviderTitle: "Specials", Episodes: []metadata.CustomSeasonsEpisode{}},
 		},
+		FileCount: 2, MatchedFiles: 1, UnmatchedFiles: []string{"Stargate SG-1 - S01E02.mkv"},
+		FileOrderFits: []metadata.EpisodeOrderFileFit{{FileOrder: "", MatchedFiles: 1, TitledFiles: 1, TitleMatches: 1}},
 	}, nil
 }
 

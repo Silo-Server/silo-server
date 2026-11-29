@@ -508,7 +508,14 @@ episodes ([architecture/episode-ordering.md](architecture/episode-ordering.md)).
 - `POST …/episode-order/preview` (`previewAdminEpisodeOrder`) takes a choice and
   answers the seasons and episodes it would give, which file each episode would
   link to, the files it would not place, and `file_order_fits`: how many files
-  each file order would place. Nothing is stored.
+  each file order would place. `titled_files` and `title_matches`, at the top
+  level and in each fit, count the placed files whose name carries a title and
+  those whose title agrees with the episode's, which tells apart file orders
+  that place the same number of files. Nothing is stored.
+- `file_order` is empty for the files named in the series' provider's default
+  order, `tvdb` or `tmdb` for that provider's default order, or `order` for the
+  chosen `order_id` itself, before the layout renumbers it. Without an
+  `order_id`, `order` is stored as empty.
 - `PUT …/episode-order` (`setAdminEpisodeOrder`) requires `If-Match` with the
   order's `ETag` (`428` without it, `412` with the current tag when stale),
   stores the choice and answers `202` with the metadata refresh job that applies
@@ -527,7 +534,9 @@ episodes ([architecture/episode-ordering.md](architecture/episode-ordering.md)).
   (`saved: false`), or with `start_over=true` and a base order in `provider`,
   `order_id` and `file_order`, it starts from that order's seasons; when the
   chosen provider has no episodes for the series, the base names the provider
-  that numbered it. It carries the order's `ETag`.
+  that numbered it. It also reports how the series' files fit the base order
+  (`file_count`, `matched_files`, `unmatched_files`, `file_order_fits`), as a
+  preview does. It carries the order's `ETag`.
 - `POST …/custom-seasons/posters` (`uploadAdminCustomSeasonPoster`) stores an
   uploaded poster (JPEG, PNG or WebP, at most 10 MiB) for the series' arranged
   seasons without publishing it, and answers its `poster` reference and

@@ -84,12 +84,21 @@ ID another row already holds takes a generated ID.
 ## Files find their episodes by their names
 
 A file name such as `S02E05` is season 2, episode 5 of the order the files are
-named in: one provider's default order, the structure provider's unless the
-series sets `file_order`. Each episode records the numbers its file would carry
-in `episodes.file_season_number`/`file_episode_number` (NULL when they are its
-own numbers, -1 when the file order lacks the episode): the provider's default numbers when the series shows another of
-its orders, or the bridged episode's numbers in the other provider's order.
-Linking matches files on those numbers.
+named in, `file_order`: one provider's default order (empty for the structure
+provider's, or `tvdb`/`tmdb`), or `order`, the order the series chose itself
+(its `order_id`) before any layout renumbers it. Without an `order_id`, `order`
+reads as, and is stored as, empty. Each episode records the numbers its file
+would carry in `episodes.file_season_number`/`file_episode_number` (NULL when
+they are its own numbers, -1 when the file order lacks the episode): the
+provider's default numbers when the series shows another of its orders, the
+order's own numbers under `order`, or the bridged episode's numbers in the
+other provider's order. Linking matches files on those numbers.
+
+Numbers alone often fit several file orders, since most orders differ only in
+where some episodes sit. A preview (and the custom-seasons read) therefore
+also compares the title a file name carries after its numbers with the title
+of the episode it would land on (`titled_files`, `title_matches`), for every
+file order it lists in `file_order_fits`.
 
 A renumber moves rows with their file links, which is right for files linked
 by air date or title and wrong for number-named files. After the moves,

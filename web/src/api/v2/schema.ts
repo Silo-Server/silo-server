@@ -17211,6 +17211,20 @@ export interface components {
       /** @description The base order; layout is custom */
       choice: components["schemas"]["EpisodeOrderChoice"];
       /**
+       * Format: int64
+       * @description The series' files named by season and episode
+       * @example 63
+       */
+      file_count: number;
+      /** @description As AdminEpisodeOrderPreview.file_order_fits, for the base order */
+      file_order_fits: components["schemas"]["EpisodeOrderFileFit"][];
+      /**
+       * Format: int64
+       * @description Of those, the files the base order places under choice.file_order
+       * @example 62
+       */
+      matched_files: number;
+      /**
        * @description False when the series has no arrangement yet and this one starts from the base order
        * @example true
        */
@@ -17222,9 +17236,11 @@ export interface components {
        * @example tvdb
        */
       structure_provider: string;
+      /** @description File names the base order does not place, at most 50 */
+      unmatched_files: string[];
     };
     AdminCustomSeasonsSaveInputBody: {
-      /** @description The order the file names follow */
+      /** @description The order the file names follow, as EpisodeOrderChoice.file_order */
       file_order: string;
       /** @description One of the provider's orders; empty is its default */
       order_id: string;
@@ -18824,7 +18840,7 @@ export interface components {
        * @example 63
        */
       file_count: number;
-      /** @description Files each file order would place with this order, for suggesting the order the files are named in */
+      /** @description Files each file order would place with this order, for suggesting the order the files are named in. Lists empty, tvdb and tmdb when they read apart from the order's provider, and order when an order_id is chosen */
       file_order_fits: components["schemas"]["EpisodeOrderFileFit"][];
       /**
        * Format: int64
@@ -18839,6 +18855,18 @@ export interface components {
        * @example tvdb
        */
       structure_provider: string;
+      /**
+       * Format: int64
+       * @description Of the titled files, those whose title agrees with the episode the order places them on. Numbers can fit an order the files are not named in; titles tell them apart
+       * @example 58
+       */
+      title_matches: number;
+      /**
+       * Format: int64
+       * @description Of the placed files, those whose name and episode both carry a title that is not generic (such as Episode 5)
+       * @example 60
+       */
+      titled_files: number;
       /** @description File names the order does not place, at most 50 */
       unmatched_files: string[];
     };
@@ -30133,7 +30161,7 @@ export interface components {
     };
     EpisodeOrderChoice: {
       /**
-       * @description Provider whose default order the file names follow (S02E05 is that order's season 2, episode 5); empty means the series' provider
+       * @description Order the file names follow (S02E05 is that order's season 2, episode 5): tvdb or tmdb for that provider's default order; order for the order_id chosen here, before the layout renumbers it (without an order_id it reads, and is stored, as empty); empty for the series' provider's default order
        * @example tvdb
        */
       file_order: string;
@@ -30165,6 +30193,18 @@ export interface components {
        * @example 63
        */
       matched_files: number;
+      /**
+       * Format: int64
+       * @description As AdminEpisodeOrderPreview.title_matches, under this file order
+       * @example 58
+       */
+      title_matches: number;
+      /**
+       * Format: int64
+       * @description As AdminEpisodeOrderPreview.titled_files, under this file order
+       * @example 60
+       */
+      titled_files: number;
     };
     EpisodeOrderOption: {
       description?: string;
@@ -37568,7 +37608,7 @@ export interface components {
        */
       custom_arrangement: boolean;
       /**
-       * @description tvdb or tmdb when the files are named in another provider's order than the series follows; empty otherwise
+       * @description tvdb or tmdb when the files are named in that provider's default order rather than the series provider's; order when they are named in the chosen order_id itself; empty otherwise. Treat an unknown value as empty
        * @example
        */
       file_order: string;

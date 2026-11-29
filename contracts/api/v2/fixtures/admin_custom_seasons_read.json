@@ -33,5 +33,18 @@
       "provider_overview": "",
       "episodes": []
     }
+  ],
+  "file_count": 2,
+  "matched_files": 1,
+  "unmatched_files": [
+    "Stargate SG-1 - S01E02.mkv"
+  ],
+  "file_order_fits": [
+    {
+      "file_order": "",
+      "matched_files": 1,
+      "titled_files": 1,
+      "title_matches": 1
+    }
   ]
 }
