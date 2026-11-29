@@ -36518,6 +36518,12 @@
       "value": "Аналитика"
     }
   ],
+  "web.admin.common.title.header.issues": [
+    {
+      "type": 0,
+      "value": "Проблемы"
+    }
+  ],
   "web.admin.common.title.header.libraries": [
     {
       "type": 0,
@@ -36714,6 +36720,12 @@
     {
       "type": 0,
       "value": "Аналитика администратора"
+    }
+  ],
+  "web.admin.common.title.tab.issues": [
+    {
+      "type": 0,
+      "value": "Администрирование: проблемы"
     }
   ],
   "web.admin.common.title.tab.libraries": [
@@ -62890,6 +62902,1196 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.issues.activity.reporter": [
+    {
+      "type": 0,
+      "value": "Автор сообщения"
+    }
+  ],
+  "web.admin.issues.activity.tracker": [
+    {
+      "type": 0,
+      "value": "Трекер задач"
+    }
+  ],
+  "web.admin.issues.audience.admins": [
+    {
+      "type": 0,
+      "value": "Только администраторы"
+    }
+  ],
+  "web.admin.issues.audience.everyone": [
+    {
+      "type": 0,
+      "value": "Все авторы сообщений"
+    }
+  ],
+  "web.admin.issues.audience.oneReporter": [
+    {
+      "type": 0,
+      "value": "Только "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.issues.errors.reloadFirst": [
+    {
+      "type": 0,
+      "value": "Перезагрузите страницу, прежде чем вносить изменения."
+    }
+  ],
+  "web.admin.issues.nav.openBadge": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": ", "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " открытая проблема"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": ", "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " открытые проблемы"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": ", "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " открытых проблем"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": ", "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " открытой проблемы"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.issues.observations.decodeEngine": [
+    {
+      "type": 0,
+      "value": "Декодер"
+    }
+  ],
+  "web.admin.issues.observations.droppedFrames": [
+    {
+      "type": 0,
+      "value": "Пропущенные кадры"
+    }
+  ],
+  "web.admin.issues.observations.ms": [
+    {
+      "type": 1,
+      "value": "ms"
+    },
+    {
+      "type": 0,
+      "value": " мс"
+    }
+  ],
+  "web.admin.issues.observations.subtitleDelay": [
+    {
+      "type": 0,
+      "value": "Задержка субтитров"
+    }
+  ],
+  "web.admin.issues.page.settingsLink": [
+    {
+      "type": 0,
+      "value": "Настройки"
+    }
+  ],
+  "web.admin.issues.page.subtitle": [
+    {
+      "type": 0,
+      "value": "Сообщения о проблемах с контентом вашей медиатеки. Авторы видят ваши ответы и изменения статуса, но не сообщения друг друга."
+    }
+  ],
+  "web.admin.issues.page.title": [
+    {
+      "type": 0,
+      "value": "Проблемы"
+    }
+  ],
+  "web.admin.issues.playback.adaptation": [
+    {
+      "type": 0,
+      "value": "Причины адаптации"
+    }
+  ],
+  "web.admin.issues.playback.audioDecision": [
+    {
+      "type": 0,
+      "value": "Аудио"
+    }
+  ],
+  "web.admin.issues.playback.audioTrack": [
+    {
+      "type": 0,
+      "value": "Звуковая дорожка"
+    }
+  ],
+  "web.admin.issues.playback.client": [
+    {
+      "type": 0,
+      "value": "Приложение"
+    }
+  ],
+  "web.admin.issues.playback.container": [
+    {
+      "type": 0,
+      "value": "Контейнер"
+    }
+  ],
+  "web.admin.issues.playback.endReason": [
+    {
+      "type": 0,
+      "value": "Причина завершения"
+    }
+  ],
+  "web.admin.issues.playback.hardwareAccel": [
+    {
+      "type": 0,
+      "value": "Аппаратное ускорение"
+    }
+  ],
+  "web.admin.issues.playback.kbps": [
+    {
+      "type": 1,
+      "value": "kbps"
+    },
+    {
+      "type": 0,
+      "value": " кбит/с"
+    }
+  ],
+  "web.admin.issues.playback.planId": [
+    {
+      "type": 0,
+      "value": "План"
+    }
+  ],
+  "web.admin.issues.playback.platform": [
+    {
+      "type": 0,
+      "value": "Платформа"
+    }
+  ],
+  "web.admin.issues.playback.playMethod": [
+    {
+      "type": 0,
+      "value": "Способ воспроизведения"
+    }
+  ],
+  "web.admin.issues.playback.protocol": [
+    {
+      "type": 0,
+      "value": "Протокол"
+    }
+  ],
+  "web.admin.issues.playback.session": [
+    {
+      "type": 0,
+      "value": "Сеанс"
+    }
+  ],
+  "web.admin.issues.playback.targetAudio": [
+    {
+      "type": 0,
+      "value": "Отправленный аудиокодек"
+    }
+  ],
+  "web.admin.issues.playback.targetBitrate": [
+    {
+      "type": 0,
+      "value": "Отправленный битрейт"
+    }
+  ],
+  "web.admin.issues.playback.targetResolution": [
+    {
+      "type": 0,
+      "value": "Отправленное разрешение"
+    }
+  ],
+  "web.admin.issues.playback.targetVideo": [
+    {
+      "type": 0,
+      "value": "Отправленный видеокодек"
+    }
+  ],
+  "web.admin.issues.playback.toneMap": [
+    {
+      "type": 0,
+      "value": "Тональное отображение"
+    }
+  ],
+  "web.admin.issues.playback.videoDecision": [
+    {
+      "type": 0,
+      "value": "Видео"
+    }
+  ],
+  "web.admin.issues.queue.allCategories": [
+    {
+      "type": 0,
+      "value": "Все категории"
+    }
+  ],
+  "web.admin.issues.queue.allClear": [
+    {
+      "type": 0,
+      "value": "Всё в порядке"
+    }
+  ],
+  "web.admin.issues.queue.categoryLabel": [
+    {
+      "type": 0,
+      "value": "Категория"
+    }
+  ],
+  "web.admin.issues.queue.clearTitleFilter": [
+    {
+      "type": 0,
+      "value": "Показать проблемы по всем названиям"
+    }
+  ],
+  "web.admin.issues.queue.disabled": [
+    {
+      "type": 0,
+      "value": "Сообщения о проблемах выключены, поэтому никто не может отправить новые. Включите их в разделе «"
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "Настройки"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "»."
+    }
+  ],
+  "web.admin.issues.queue.empty.dismissed": [
+    {
+      "type": 0,
+      "value": "Нет отклонённых проблем."
+    }
+  ],
+  "web.admin.issues.queue.empty.open": [
+    {
+      "type": 0,
+      "value": "Сейчас нет открытых проблем."
+    }
+  ],
+  "web.admin.issues.queue.empty.resolved": [
+    {
+      "type": 0,
+      "value": "Решённых проблем пока нет."
+    }
+  ],
+  "web.admin.issues.queue.listLabel": [
+    {
+      "type": 0,
+      "value": "Проблемы"
+    }
+  ],
+  "web.admin.issues.queue.loadFailed": [
+    {
+      "type": 0,
+      "value": "Не удалось загрузить проблемы"
+    }
+  ],
+  "web.admin.issues.queue.loadMore": [
+    {
+      "type": 0,
+      "value": "Загрузить ещё"
+    }
+  ],
+  "web.admin.issues.queue.loadingMore": [
+    {
+      "type": 0,
+      "value": "Загрузка…"
+    }
+  ],
+  "web.admin.issues.queue.moreFailed": [
+    {
+      "type": 0,
+      "value": "Не удалось загрузить другие проблемы."
+    }
+  ],
+  "web.admin.issues.queue.noMatches": [
+    {
+      "type": 0,
+      "value": "Ничего не найдено"
+    }
+  ],
+  "web.admin.issues.queue.noMatchesDetail": [
+    {
+      "type": 0,
+      "value": "Измените запрос или фильтр."
+    }
+  ],
+  "web.admin.issues.queue.refresh": [
+    {
+      "type": 0,
+      "value": "Обновить"
+    }
+  ],
+  "web.admin.issues.queue.reportCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " сообщение"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " сообщения"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " сообщений"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " сообщения"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.issues.queue.searchLabel": [
+    {
+      "type": 0,
+      "value": "Поиск проблем"
+    }
+  ],
+  "web.admin.issues.queue.searchPlaceholder": [
+    {
+      "type": 0,
+      "value": "Поиск по названию"
+    }
+  ],
+  "web.admin.issues.queue.tabsLabel": [
+    {
+      "type": 0,
+      "value": "Статус проблемы"
+    }
+  ],
+  "web.admin.issues.queue.titleFilter": [
+    {
+      "type": 0,
+      "value": "Проблемы: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.admin.issues.queue.titleFilterUnknown": [
+    {
+      "type": 0,
+      "value": "Фильтр по одному названию"
+    }
+  ],
+  "web.admin.issues.reply.everyone": [
+    {
+      "type": 0,
+      "value": "Все авторы сообщений"
+    }
+  ],
+  "web.admin.issues.reply.label": [
+    {
+      "type": 0,
+      "value": "Ответ"
+    }
+  ],
+  "web.admin.issues.reply.onlyReporter": [
+    {
+      "type": 0,
+      "value": "Только "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.issues.reply.placeholder": [
+    {
+      "type": 0,
+      "value": "Авторы сообщений получат уведомление о вашем ответе"
+    }
+  ],
+  "web.admin.issues.reply.send": [
+    {
+      "type": 0,
+      "value": "Отправить ответ"
+    }
+  ],
+  "web.admin.issues.reply.to": [
+    {
+      "type": 0,
+      "value": "Кому"
+    }
+  ],
+  "web.admin.issues.reply.tooLong": [
+    {
+      "type": 0,
+      "value": "Слишком длинный текст. Максимум символов: "
+    },
+    {
+      "type": 1,
+      "value": "max"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.issues.settings.general.connectionOff": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " (отключено)"
+    }
+  ],
+  "web.admin.issues.settings.general.destination": [
+    {
+      "type": 0,
+      "value": "Куда отправлять проблемы"
+    }
+  ],
+  "web.admin.issues.settings.general.destinationDescription": [
+    {
+      "type": 0,
+      "value": "Silo всегда хранит все проблемы. Подключённый трекер также получает копию и синхронизирует изменения статуса."
+    }
+  ],
+  "web.admin.issues.settings.general.enabled": [
+    {
+      "type": 0,
+      "value": "Разрешить сообщения о проблемах"
+    }
+  ],
+  "web.admin.issues.settings.general.enabledDescription": [
+    {
+      "type": 0,
+      "value": "Пользователи смогут сообщать о проблемах с фильмами, сериалами, сезонами и сериями со страницы контента или из плеера."
+    }
+  ],
+  "web.admin.issues.settings.general.label": [
+    {
+      "type": 0,
+      "value": "Общие"
+    }
+  ],
+  "web.admin.issues.settings.general.siloOnly": [
+    {
+      "type": 0,
+      "value": "Только Silo"
+    }
+  ],
+  "web.admin.issues.settings.loadFailed": [
+    {
+      "type": 0,
+      "value": "Не удалось загрузить настройки."
+    }
+  ],
+  "web.admin.issues.settings.queueLink": [
+    {
+      "type": 0,
+      "value": "Открыть очередь"
+    }
+  ],
+  "web.admin.issues.settings.saveFailed": [
+    {
+      "type": 0,
+      "value": "Не удалось сохранить настройки."
+    }
+  ],
+  "web.admin.issues.settings.saved": [
+    {
+      "type": 0,
+      "value": "Настройки сохранены"
+    }
+  ],
+  "web.admin.issues.settings.title": [
+    {
+      "type": 0,
+      "value": "Проблемы"
+    }
+  ],
+  "web.admin.issues.sheet.created": [
+    {
+      "type": 0,
+      "value": "Первое сообщение"
+    }
+  ],
+  "web.admin.issues.sheet.delete": [
+    {
+      "type": 0,
+      "value": "Удалить"
+    }
+  ],
+  "web.admin.issues.sheet.deleteConfirm.description": [
+    {
+      "type": 0,
+      "value": "Проблема, сообщения о ней и её хронология будут удалены. Копия в трекере задач сохранится."
+    }
+  ],
+  "web.admin.issues.sheet.deleteConfirm.title": [
+    {
+      "type": 0,
+      "value": "Удалить эту проблему?"
+    }
+  ],
+  "web.admin.issues.sheet.dismiss": [
+    {
+      "type": 0,
+      "value": "Отклонить"
+    }
+  ],
+  "web.admin.issues.sheet.forward": [
+    {
+      "type": 0,
+      "value": "Отправить в трекер повторно"
+    }
+  ],
+  "web.admin.issues.sheet.loadFailed": [
+    {
+      "type": 0,
+      "value": "Не удалось загрузить эту проблему."
+    }
+  ],
+  "web.admin.issues.sheet.loadingTitle": [
+    {
+      "type": 0,
+      "value": "Проблема"
+    }
+  ],
+  "web.admin.issues.sheet.noActivity": [
+    {
+      "type": 0,
+      "value": "Ответов и изменений статуса пока нет."
+    }
+  ],
+  "web.admin.issues.sheet.noDescription": [
+    {
+      "type": 0,
+      "value": "Без описания"
+    }
+  ],
+  "web.admin.issues.sheet.notFound": [
+    {
+      "type": 0,
+      "value": "Эта проблема удалена."
+    }
+  ],
+  "web.admin.issues.sheet.note": [
+    {
+      "type": 0,
+      "value": "Заметка для авторов сообщений"
+    }
+  ],
+  "web.admin.issues.sheet.observations": [
+    {
+      "type": 0,
+      "value": "Данные клиента"
+    }
+  ],
+  "web.admin.issues.sheet.playback": [
+    {
+      "type": 0,
+      "value": "Сведения о воспроизведении"
+    }
+  ],
+  "web.admin.issues.sheet.playbackEnded": [
+    {
+      "type": 0,
+      "value": "Сведения о воспроизведении (сеанс уже завершился)"
+    }
+  ],
+  "web.admin.issues.sheet.reopen": [
+    {
+      "type": 0,
+      "value": "Открыть снова"
+    }
+  ],
+  "web.admin.issues.sheet.replyToReport": [
+    {
+      "type": 0,
+      "value": "Ответить"
+    }
+  ],
+  "web.admin.issues.sheet.reportedAtPosition": [
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": " · позиция "
+    },
+    {
+      "type": 1,
+      "value": "position"
+    }
+  ],
+  "web.admin.issues.sheet.reports": [
+    {
+      "type": 0,
+      "value": "Сообщения"
+    }
+  ],
+  "web.admin.issues.sheet.reportsHeading": [
+    {
+      "type": 0,
+      "value": "Сообщения"
+    }
+  ],
+  "web.admin.issues.sheet.resolve": [
+    {
+      "type": 0,
+      "value": "Отметить решённой"
+    }
+  ],
+  "web.admin.issues.sheet.timeline": [
+    {
+      "type": 0,
+      "value": "Хронология"
+    }
+  ],
+  "web.admin.issues.sheet.tracker": [
+    {
+      "type": 0,
+      "value": "Трекер задач"
+    }
+  ],
+  "web.admin.issues.sheet.trackerError": [
+    {
+      "type": 0,
+      "value": "Последняя ошибка: "
+    },
+    {
+      "type": 1,
+      "value": "error"
+    }
+  ],
+  "web.admin.issues.sheet.trackerId": [
+    {
+      "type": 0,
+      "value": "Задача в трекере"
+    }
+  ],
+  "web.admin.issues.sheet.trackerState": [
+    {
+      "type": 0,
+      "value": "Состояние"
+    }
+  ],
+  "web.admin.issues.sheet.trackerSynced": [
+    {
+      "type": 0,
+      "value": "Последняя проверка"
+    }
+  ],
+  "web.admin.issues.sheet.updated": [
+    {
+      "type": 0,
+      "value": "Последнее обновление"
+    }
+  ],
+  "web.admin.issues.sheet.version": [
+    {
+      "type": 0,
+      "value": "Версия"
+    }
+  ],
+  "web.admin.issues.statusDialog.description": [
+    {
+      "type": 0,
+      "value": "Авторы сообщений получат уведомление и увидят примечание, если вы его добавите."
+    }
+  ],
+  "web.admin.issues.statusDialog.dismissTitle": [
+    {
+      "type": 0,
+      "value": "Отклонить эту проблему?"
+    }
+  ],
+  "web.admin.issues.statusDialog.noteLabel": [
+    {
+      "type": 0,
+      "value": "Примечание (необязательно)"
+    }
+  ],
+  "web.admin.issues.statusDialog.resolveTitle": [
+    {
+      "type": 0,
+      "value": "Отметить проблему как решённую?"
+    }
+  ],
+  "web.admin.issues.toast.deleteFailed": [
+    {
+      "type": 0,
+      "value": "Не удалось удалить проблему."
+    }
+  ],
+  "web.admin.issues.toast.deleted": [
+    {
+      "type": 0,
+      "value": "Проблема удалена"
+    }
+  ],
+  "web.admin.issues.toast.failed": [
+    {
+      "type": 0,
+      "value": "Не удалось обновить проблему."
+    }
+  ],
+  "web.admin.issues.tracker.state.detached": [
+    {
+      "type": 0,
+      "value": "Больше нет в трекере"
+    }
+  ],
+  "web.admin.issues.tracker.state.failed": [
+    {
+      "type": 0,
+      "value": "Ошибка трекера"
+    }
+  ],
+  "web.admin.issues.tracker.state.none": [
+    {
+      "type": 0,
+      "value": "Нет в трекере"
+    }
+  ],
+  "web.admin.issues.tracker.state.pending": [
+    {
+      "type": 0,
+      "value": "Отправка в трекер"
+    }
+  ],
+  "web.admin.issues.tracker.state.sent": [
+    {
+      "type": 0,
+      "value": "В трекере"
+    }
+  ],
+  "web.admin.issues.tracker.state.unsupported": [
+    {
+      "type": 0,
+      "value": "Не поддерживается трекером"
+    }
+  ],
+  "web.admin.issues.trackers.active": [
+    {
+      "type": 0,
+      "value": "Активен"
+    }
+  ],
+  "web.admin.issues.trackers.add": [
+    {
+      "type": 0,
+      "value": "Добавить трекер"
+    }
+  ],
+  "web.admin.issues.trackers.checkFailed": [
+    {
+      "type": 0,
+      "value": "Не удалось подключиться "
+    },
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "message"
+    }
+  ],
+  "web.admin.issues.trackers.checkPassed": [
+    {
+      "type": 0,
+      "value": "Подключено "
+    },
+    {
+      "type": 1,
+      "value": "when"
+    }
+  ],
+  "web.admin.issues.trackers.delete": [
+    {
+      "type": 0,
+      "value": "Удалить"
+    }
+  ],
+  "web.admin.issues.trackers.deleteConfirm.description": [
+    {
+      "type": 0,
+      "value": "Проблемы, отправленные в трекер «"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "», перестанут с ним синхронизироваться. Существующие проблемы останутся в Silo и в трекере."
+    }
+  ],
+  "web.admin.issues.trackers.deleteConfirm.title": [
+    {
+      "type": 0,
+      "value": "Удалить этот трекер?"
+    }
+  ],
+  "web.admin.issues.trackers.description": [
+    {
+      "type": 0,
+      "value": "Внешние трекеры проблем из плагинов."
+    }
+  ],
+  "web.admin.issues.trackers.edit": [
+    {
+      "type": 0,
+      "value": "Изменить"
+    }
+  ],
+  "web.admin.issues.trackers.editor.addTitle": [
+    {
+      "type": 0,
+      "value": "Добавить трекер проблем"
+    }
+  ],
+  "web.admin.issues.trackers.editor.apiKey": [
+    {
+      "type": 0,
+      "value": "Ключ API"
+    }
+  ],
+  "web.admin.issues.trackers.editor.apiKeyKeep": [
+    {
+      "type": 0,
+      "value": "Оставьте пустым, чтобы сохранить текущий ключ."
+    }
+  ],
+  "web.admin.issues.trackers.editor.apiKeyOptional": [
+    {
+      "type": 0,
+      "value": "Ключ API (необязательно)"
+    }
+  ],
+  "web.admin.issues.trackers.editor.apiKeyStored": [
+    {
+      "type": 0,
+      "value": "Сохранён"
+    }
+  ],
+  "web.admin.issues.trackers.editor.description": [
+    {
+      "type": 0,
+      "value": "Проблемы копируются в трекер, а их статус синхронизируется в обе стороны."
+    }
+  ],
+  "web.admin.issues.trackers.editor.editTitle": [
+    {
+      "type": 0,
+      "value": "Изменить трекер проблем"
+    }
+  ],
+  "web.admin.issues.trackers.editor.enabled": [
+    {
+      "type": 0,
+      "value": "Включено"
+    }
+  ],
+  "web.admin.issues.trackers.editor.enabledDescription": [
+    {
+      "type": 0,
+      "value": "Если выключить этот трекер, синхронизация его проблем будет приостановлена, пока вы снова его не включите."
+    }
+  ],
+  "web.admin.issues.trackers.editor.kind": [
+    {
+      "type": 0,
+      "value": "Трекер"
+    }
+  ],
+  "web.admin.issues.trackers.editor.kindMissing": [
+    {
+      "type": 0,
+      "value": "Плагин "
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " не включён, поэтому его настройки нельзя показать."
+    }
+  ],
+  "web.admin.issues.trackers.editor.kindPlaceholder": [
+    {
+      "type": 0,
+      "value": "Выберите трекер"
+    }
+  ],
+  "web.admin.issues.trackers.editor.matchByEmail": [
+    {
+      "type": 0,
+      "value": "Сопоставлять авторов по эл. почте"
+    }
+  ],
+  "web.admin.issues.trackers.editor.matchByEmailDescription": [
+    {
+      "type": 0,
+      "value": "Передавать трекеру адреса эл. почты авторов, чтобы проблемы создавались от их аккаунтов в трекере."
+    }
+  ],
+  "web.admin.issues.trackers.editor.name": [
+    {
+      "type": 0,
+      "value": "Название"
+    }
+  ],
+  "web.admin.issues.trackers.editor.requestServer": [
+    {
+      "type": 0,
+      "value": "Использовать URL и ключ API сервера запросов"
+    }
+  ],
+  "web.admin.issues.trackers.editor.requestServerDescription": [
+    {
+      "type": 0,
+      "value": "Показаны только серверы запросов из того же плагина. Изменения этого сервера применяются и здесь."
+    }
+  ],
+  "web.admin.issues.trackers.editor.requestServerNone": [
+    {
+      "type": 0,
+      "value": "Нет, ввести здесь"
+    }
+  ],
+  "web.admin.issues.trackers.editor.save": [
+    {
+      "type": 0,
+      "value": "Сохранить"
+    }
+  ],
+  "web.admin.issues.trackers.editor.saveFailed": [
+    {
+      "type": 0,
+      "value": "Не удалось сохранить трекер."
+    }
+  ],
+  "web.admin.issues.trackers.editor.saving": [
+    {
+      "type": 0,
+      "value": "Сохранение…"
+    }
+  ],
+  "web.admin.issues.trackers.editor.url": [
+    {
+      "type": 0,
+      "value": "URL"
+    }
+  ],
+  "web.admin.issues.trackers.editor.urlOptional": [
+    {
+      "type": 0,
+      "value": "URL (необязательно)"
+    }
+  ],
+  "web.admin.issues.trackers.empty": [
+    {
+      "type": 0,
+      "value": "Трекеров пока нет. Проблемы остаются в Silo."
+    }
+  ],
+  "web.admin.issues.trackers.label": [
+    {
+      "type": 0,
+      "value": "Трекеры проблем"
+    }
+  ],
+  "web.admin.issues.trackers.loadFailed": [
+    {
+      "type": 0,
+      "value": "Не удалось загрузить подключения трекеров."
+    }
+  ],
+  "web.admin.issues.trackers.noPlugin": [
+    {
+      "type": 0,
+      "value": "Плагины трекеров проблем не установлены. Найдите подходящий в разделе "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "«Плагины»"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.issues.trackers.off": [
+    {
+      "type": 0,
+      "value": "Выключен"
+    }
+  ],
+  "web.admin.issues.trackers.pluginUnavailable": [
+    {
+      "type": 0,
+      "value": "Плагин трекера недоступен"
+    }
+  ],
+  "web.admin.issues.trackers.test": [
+    {
+      "type": 0,
+      "value": "Проверить"
+    }
+  ],
+  "web.admin.issues.trackers.toast.deleteFailed": [
+    {
+      "type": 0,
+      "value": "Не удалось удалить трекер."
+    }
+  ],
+  "web.admin.issues.trackers.toast.deleted": [
+    {
+      "type": 0,
+      "value": "Трекер удалён"
+    }
+  ],
+  "web.admin.issues.trackers.toast.saved": [
+    {
+      "type": 0,
+      "value": "Трекер сохранён"
+    }
+  ],
+  "web.admin.issues.trackers.toast.testFailed": [
+    {
+      "type": 0,
+      "value": "Не удалось подключиться"
+    }
+  ],
+  "web.admin.issues.trackers.toast.testFailedReason": [
+    {
+      "type": 0,
+      "value": "Не удалось подключиться: "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "web.admin.issues.trackers.toast.testPassed": [
+    {
+      "type": 0,
+      "value": "Подключено"
     }
   ],
   "web.admin.libraries.activeWork.cancelRefresh": [
@@ -93057,6 +94259,18 @@
       "value": "Поиск по каталогу"
     }
   ],
+  "web.admin.settings.search.issues.description": [
+    {
+      "type": 0,
+      "value": "Включение и выключение сообщений о проблемах, подключение трекера задач."
+    }
+  ],
+  "web.admin.settings.search.issues.label": [
+    {
+      "type": 0,
+      "value": "Проблемы"
+    }
+  ],
   "web.admin.settings.search.library.description": [
     {
       "type": 0,
@@ -98367,6 +99581,18 @@
       "value": "Аналитика"
     }
   ],
+  "web.admin.shell.nav.page.issues.description": [
+    {
+      "type": 0,
+      "value": "Просмотр сообщений о проблемах и ответы их авторам."
+    }
+  ],
+  "web.admin.shell.nav.page.issues.label": [
+    {
+      "type": 0,
+      "value": "Проблемы"
+    }
+  ],
   "web.admin.shell.nav.page.libraries.description": [
     {
       "type": 0,
@@ -98637,6 +99863,12 @@
     {
       "type": 0,
       "value": "Интеграции"
+    }
+  ],
+  "web.admin.shell.nav.topic.issues": [
+    {
+      "type": 0,
+      "value": "Проблемы"
     }
   ],
   "web.admin.shell.nav.topic.libraries": [
@@ -100479,6 +101711,18 @@
     {
       "type": 0,
       "value": "Создание миниатюр дополнительных материалов"
+    }
+  ],
+  "web.admin.tasks.task.issue_work.description": [
+    {
+      "type": 0,
+      "value": "Уведомляет авторов об изменениях в сообщениях о проблемах и синхронизирует статус с трекером задач"
+    }
+  ],
+  "web.admin.tasks.task.issue_work.name": [
+    {
+      "type": 0,
+      "value": "Обработка проблем"
     }
   ],
   "web.admin.tasks.task.match_media.description": [
@@ -147062,6 +148306,740 @@
     {
       "type": 0,
       "value": "Выберите, что вам нравится"
+    }
+  ],
+  "web.issues.actions.reportProblem": [
+    {
+      "type": 0,
+      "value": "Сообщить о проблеме"
+    }
+  ],
+  "web.issues.actions.viewProblemReports": [
+    {
+      "type": 0,
+      "value": "Показать проблемы"
+    }
+  ],
+  "web.issues.activity.author.admin": [
+    {
+      "type": 0,
+      "value": "Администратор"
+    }
+  ],
+  "web.issues.activity.author.system": [
+    {
+      "type": 0,
+      "value": "Сервер"
+    }
+  ],
+  "web.issues.activity.author.you": [
+    {
+      "type": 0,
+      "value": "Вы"
+    }
+  ],
+  "web.issues.activity.byline": [
+    {
+      "type": 1,
+      "value": "author"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.issues.activity.dismissed": [
+    {
+      "type": 0,
+      "value": "Отклонено"
+    }
+  ],
+  "web.issues.activity.reopened": [
+    {
+      "type": 0,
+      "value": "Открыто повторно"
+    }
+  ],
+  "web.issues.activity.resolved": [
+    {
+      "type": 0,
+      "value": "Решено"
+    }
+  ],
+  "web.issues.activity.statusChanged": [
+    {
+      "type": 0,
+      "value": "Статус изменён: "
+    },
+    {
+      "type": 1,
+      "value": "status"
+    }
+  ],
+  "web.issues.activity.updated": [
+    {
+      "type": 0,
+      "value": "Обновлено"
+    }
+  ],
+  "web.issues.category.audio": [
+    {
+      "type": 0,
+      "value": "Звук"
+    }
+  ],
+  "web.issues.category.metadata": [
+    {
+      "type": 0,
+      "value": "Сведения или обложка"
+    }
+  ],
+  "web.issues.category.otherProblem": [
+    {
+      "type": 0,
+      "value": "Другое"
+    }
+  ],
+  "web.issues.category.subtitles": [
+    {
+      "type": 0,
+      "value": "Субтитры"
+    }
+  ],
+  "web.issues.category.version": [
+    {
+      "type": 0,
+      "value": "Не та версия или издание"
+    }
+  ],
+  "web.issues.category.video": [
+    {
+      "type": 0,
+      "value": "Видео"
+    }
+  ],
+  "web.issues.detail.actionFailed": [
+    {
+      "type": 0,
+      "value": "Что-то пошло не так. Повторите попытку."
+    }
+  ],
+  "web.issues.detail.adminNote": [
+    {
+      "type": 0,
+      "value": "Комментарий администратора"
+    }
+  ],
+  "web.issues.detail.back": [
+    {
+      "type": 0,
+      "value": "Все проблемы"
+    }
+  ],
+  "web.issues.detail.commentLabel": [
+    {
+      "type": 0,
+      "value": "Добавить комментарий"
+    }
+  ],
+  "web.issues.detail.commentPlaceholder": [
+    {
+      "type": 0,
+      "value": "Комментарии видите только вы и администраторы"
+    }
+  ],
+  "web.issues.detail.commentSend": [
+    {
+      "type": 0,
+      "value": "Отправить комментарий"
+    }
+  ],
+  "web.issues.detail.dismissedAt": [
+    {
+      "type": 0,
+      "value": "Отклонено"
+    }
+  ],
+  "web.issues.detail.fixedForMe": [
+    {
+      "type": 0,
+      "value": "У меня всё исправилось"
+    }
+  ],
+  "web.issues.detail.fixedForMeHint": [
+    {
+      "type": 0,
+      "value": "Сообщает администраторам, что у вас теперь всё работает."
+    }
+  ],
+  "web.issues.detail.fixedThanks": [
+    {
+      "type": 0,
+      "value": "Спасибо. Мы сообщили администраторам."
+    }
+  ],
+  "web.issues.detail.loadFailed": [
+    {
+      "type": 0,
+      "value": "Не удалось загрузить это сообщение о проблеме."
+    }
+  ],
+  "web.issues.detail.notFound": [
+    {
+      "type": 0,
+      "value": "Это сообщение о проблеме не существует или было отозвано."
+    }
+  ],
+  "web.issues.detail.playbackAttached": [
+    {
+      "type": 0,
+      "value": "Приложены сведения о воспроизведении."
+    }
+  ],
+  "web.issues.detail.position": [
+    {
+      "type": 0,
+      "value": "Отметка времени"
+    }
+  ],
+  "web.issues.detail.reopen": [
+    {
+      "type": 0,
+      "value": "Открыть повторно"
+    }
+  ],
+  "web.issues.detail.reopenConflict": [
+    {
+      "type": 0,
+      "value": "Уже есть другое открытое сообщение об этой проблеме."
+    }
+  ],
+  "web.issues.detail.reopenHint": [
+    {
+      "type": 0,
+      "value": "Проблема осталась? Откройте её повторно."
+    }
+  ],
+  "web.issues.detail.reopened": [
+    {
+      "type": 0,
+      "value": "Проблема открыта повторно"
+    }
+  ],
+  "web.issues.detail.reported": [
+    {
+      "type": 0,
+      "value": "Отправлено"
+    }
+  ],
+  "web.issues.detail.resolvedAt": [
+    {
+      "type": 0,
+      "value": "Решено"
+    }
+  ],
+  "web.issues.detail.timeline": [
+    {
+      "type": 0,
+      "value": "Обновления"
+    }
+  ],
+  "web.issues.detail.updated": [
+    {
+      "type": 0,
+      "value": "Последнее обновление"
+    }
+  ],
+  "web.issues.detail.version": [
+    {
+      "type": 0,
+      "value": "Версия"
+    }
+  ],
+  "web.issues.detail.withdraw": [
+    {
+      "type": 0,
+      "value": "Отозвать сообщение"
+    }
+  ],
+  "web.issues.detail.withdrawConfirm.description": [
+    {
+      "type": 0,
+      "value": "Ваше сообщение о проблеме и комментарии будут удалены."
+    }
+  ],
+  "web.issues.detail.withdrawConfirm.title": [
+    {
+      "type": 0,
+      "value": "Отозвать это сообщение?"
+    }
+  ],
+  "web.issues.detail.withdrawHint": [
+    {
+      "type": 0,
+      "value": "Удаляет ваше сообщение и комментарии с этого сервера."
+    }
+  ],
+  "web.issues.detail.withdrawn": [
+    {
+      "type": 0,
+      "value": "Сообщение отозвано"
+    }
+  ],
+  "web.issues.detail.yourDescription": [
+    {
+      "type": 0,
+      "value": "Ваше описание"
+    }
+  ],
+  "web.issues.list.empty.detail": [
+    {
+      "type": 0,
+      "value": "Если что-то воспроизводится неправильно или выглядит не так, выберите «Сообщить о проблеме» в меню на странице контента или в плеере."
+    }
+  ],
+  "web.issues.list.empty.title": [
+    {
+      "type": 0,
+      "value": "Сообщений о проблемах пока нет"
+    }
+  ],
+  "web.issues.list.filter.all": [
+    {
+      "type": 0,
+      "value": "Все"
+    }
+  ],
+  "web.issues.list.filter.label": [
+    {
+      "type": 0,
+      "value": "Фильтр по статусу"
+    }
+  ],
+  "web.issues.list.loadFailed": [
+    {
+      "type": 0,
+      "value": "Не удалось загрузить ваши сообщения о проблемах."
+    }
+  ],
+  "web.issues.list.loadMore": [
+    {
+      "type": 0,
+      "value": "Загрузить ещё"
+    }
+  ],
+  "web.issues.list.loadingMore": [
+    {
+      "type": 0,
+      "value": "Загрузка…"
+    }
+  ],
+  "web.issues.list.noMatches": [
+    {
+      "type": 0,
+      "value": "Нет проблем с этим статусом"
+    }
+  ],
+  "web.issues.list.rowDetail": [
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "category"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.issues.list.rowDetailNoTarget": [
+    {
+      "type": 1,
+      "value": "category"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.issues.notice.dismissed": [
+    {
+      "type": 0,
+      "value": "Ваше сообщение о проблеме отклонено"
+    }
+  ],
+  "web.issues.notice.dismissedNote": [
+    {
+      "type": 0,
+      "value": "Отклонено: "
+    },
+    {
+      "type": 1,
+      "value": "note"
+    }
+  ],
+  "web.issues.notice.reply": [
+    {
+      "type": 0,
+      "value": "Администратор ответил на ваше сообщение о проблеме"
+    }
+  ],
+  "web.issues.notice.replyNote": [
+    {
+      "type": 0,
+      "value": "Ответ администратора: "
+    },
+    {
+      "type": 1,
+      "value": "note"
+    }
+  ],
+  "web.issues.notice.resolved": [
+    {
+      "type": 0,
+      "value": "Ваша проблема решена"
+    }
+  ],
+  "web.issues.notice.resolvedNote": [
+    {
+      "type": 0,
+      "value": "Решено: "
+    },
+    {
+      "type": 1,
+      "value": "note"
+    }
+  ],
+  "web.issues.notice.subjectEpisode": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "code"
+    }
+  ],
+  "web.issues.notice.subjectSeason": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " · Сезон "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    }
+  ],
+  "web.issues.notice.untitled": [
+    {
+      "type": 0,
+      "value": "Ваше сообщение о проблеме"
+    }
+  ],
+  "web.issues.page.subtitle": [
+    {
+      "type": 0,
+      "value": "Проблемы, о которых вы сообщили на этом сервере."
+    }
+  ],
+  "web.issues.page.title": [
+    {
+      "type": 0,
+      "value": "Проблемы"
+    }
+  ],
+  "web.issues.receipt.detail": [
+    {
+      "type": 0,
+      "value": "Этот контент вам больше недоступен, поэтому показан только статус проблемы."
+    }
+  ],
+  "web.issues.receipt.title": [
+    {
+      "type": 0,
+      "value": "Контент, который вам больше недоступен"
+    }
+  ],
+  "web.issues.report.categoryLabel": [
+    {
+      "type": 0,
+      "value": "Что не так?"
+    }
+  ],
+  "web.issues.report.description": [
+    {
+      "type": 0,
+      "value": "Сообщите администраторам, что не так. Другие пользователи этого сервера не увидят ваше сообщение."
+    }
+  ],
+  "web.issues.report.descriptionTracker": [
+    {
+      "type": 0,
+      "value": "Сообщите администраторам, что не так. Другие пользователи этого сервера не увидят ваше сообщение. Оно также будет отправлено вместе с вашим именем в систему отслеживания проблем, которую используют администраторы."
+    }
+  ],
+  "web.issues.report.error.disabled": [
+    {
+      "type": 0,
+      "value": "Сообщения о проблемах на этом сервере выключены."
+    }
+  ],
+  "web.issues.report.error.generic": [
+    {
+      "type": 0,
+      "value": "Не удалось отправить сообщение о проблеме. Повторите попытку."
+    }
+  ],
+  "web.issues.report.error.later": [
+    {
+      "type": 0,
+      "value": "Сейчас вы не можете сообщить о новых проблемах. Повторите попытку позже."
+    }
+  ],
+  "web.issues.report.error.quota": [
+    {
+      "type": 0,
+      "value": "У вас слишком много открытых проблем. Вы сможете сообщить о новых, когда некоторые из них будут решены."
+    }
+  ],
+  "web.issues.report.error.unavailable": [
+    {
+      "type": 0,
+      "value": "Этот контент вам больше недоступен."
+    }
+  ],
+  "web.issues.report.noteLabel": [
+    {
+      "type": 0,
+      "value": "Подробности (необязательно)"
+    }
+  ],
+  "web.issues.report.noteLabelRequired": [
+    {
+      "type": 0,
+      "value": "Подробности"
+    }
+  ],
+  "web.issues.report.notePlaceholder": [
+    {
+      "type": 0,
+      "value": "Например, звук не синхронизирован после вступительных титров"
+    }
+  ],
+  "web.issues.report.noteRequiredHint": [
+    {
+      "type": 0,
+      "value": "Опишите проблему, чтобы отправить её в категории «Другое»."
+    }
+  ],
+  "web.issues.report.noteTooLong": [
+    {
+      "type": 0,
+      "value": "Сократите текст. Лимит символов: "
+    },
+    {
+      "type": 1,
+      "value": "max"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.issues.report.playbackIncluded": [
+    {
+      "type": 0,
+      "value": "Администраторам будут отправлены сведения о воспроизведении (версия и отметка времени)."
+    }
+  ],
+  "web.issues.report.send": [
+    {
+      "type": 0,
+      "value": "Отправить"
+    }
+  ],
+  "web.issues.report.sending": [
+    {
+      "type": 0,
+      "value": "Отправка…"
+    }
+  ],
+  "web.issues.report.sent.description": [
+    {
+      "type": 0,
+      "value": "Спасибо. Вы получите уведомление, когда администратор ответит или обновит сообщение."
+    }
+  ],
+  "web.issues.report.sent.title": [
+    {
+      "type": 0,
+      "value": "Сообщение отправлено"
+    }
+  ],
+  "web.issues.report.sent.view": [
+    {
+      "type": 0,
+      "value": "Открыть сообщение"
+    }
+  ],
+  "web.issues.report.subjectAtPosition": [
+    {
+      "type": 1,
+      "value": "subject"
+    },
+    {
+      "type": 0,
+      "value": " · в "
+    },
+    {
+      "type": 1,
+      "value": "position"
+    }
+  ],
+  "web.issues.report.title": [
+    {
+      "type": 0,
+      "value": "Сообщить о проблеме"
+    }
+  ],
+  "web.issues.report.versionLabel": [
+    {
+      "type": 0,
+      "value": "Версия"
+    }
+  ],
+  "web.issues.sidebar.label": [
+    {
+      "type": 0,
+      "value": "Проблемы"
+    }
+  ],
+  "web.issues.status.dismissed": [
+    {
+      "type": 0,
+      "value": "Отклонено"
+    }
+  ],
+  "web.issues.status.open": [
+    {
+      "type": 0,
+      "value": "Открыто"
+    }
+  ],
+  "web.issues.status.resolved": [
+    {
+      "type": 0,
+      "value": "Решено"
+    }
+  ],
+  "web.issues.target.episodeWithTitle": [
+    {
+      "type": 1,
+      "value": "code"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.issues.target.season": [
+    {
+      "type": 0,
+      "value": "Сезон "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    }
+  ],
+  "web.issues.target.titleWithDetail": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    }
+  ],
+  "web.issues.target.untitled": [
+    {
+      "type": 0,
+      "value": "Без названия"
+    }
+  ],
+  "web.issues.version.all": [
+    {
+      "type": 0,
+      "value": "Все версии"
+    }
+  ],
+  "web.issues.version.editionQuality": [
+    {
+      "type": 1,
+      "value": "edition"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "quality"
+    }
+  ],
+  "web.issues.version.part": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": " · Часть "
+    },
+    {
+      "type": 1,
+      "value": "part"
+    }
+  ],
+  "web.issues.version.unnamed": [
+    {
+      "type": 0,
+      "value": "Определённая версия"
     }
   ],
   "web.item.arrangeSeasons.addSeason": [

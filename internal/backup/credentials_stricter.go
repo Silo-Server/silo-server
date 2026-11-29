@@ -118,6 +118,8 @@ var stricterFlags = func() []stricterFlag {
 		// Outbound integrations, with credentials restored beside them.
 		flag("history_import_sources", columnEnabled, false, "history import source"),
 		flag("request_integrations", columnEnabled, false, "request integration"),
+		flag("issue_tracker_connections", columnEnabled, false, "issue tracker connection"),
+		flag("issue_tracker_connections", "match_by_email", false, "issue tracker email matching"),
 		flag("request_routes", columnEnabled, false, "request route"),
 		{table: "subtitle_provider_config", column: columnEnabled, stricter: false, id: "t.provider_name", key: noKey, scope: everyRow,
 			describe: `format('subtitle provider %s kept off', t.provider_name)`},
@@ -129,6 +131,8 @@ var stricterFlags = func() []stricterFlag {
 		flag("request_settings", "requests_enabled", false, "requests"),
 		flag("request_settings", "global_auto_approval_enabled", false, "requests"),
 		flag("request_settings", "watchlist_requests", false, "requests"),
+		// What users may report.
+		flag("issue_settings", columnEnabled, false, "issue reporting"),
 		// A child profile, and a profile's restrictions, never loosen.
 		{table: tableUserProfiles, column: "is_child", stricter: true, key: profileKey, scope: everyRow,
 			describe: `format('profile %s kept a child profile', t.name)`},
@@ -251,6 +255,9 @@ var restoredFlagColumns = map[string]string{
 	"request_routing.id":                                      whyKey,
 	"request_settings.force_dual_quality":                     "what a request asks for, not whether one may be made",
 	"request_settings.id":                                     whyKey,
+	"issue_settings.id":                                       whyKey,
+	"issue_tracker_connections.last_check_ok":                 "the last connection test's result",
+	"media_issues.tracker_create_attempted":                   "whether a tracker may hold a copy, which keeps the issue from being dropped",
 	"series_root_match_queue.lease_forced_rerun":              whyQueue,
 	"series_root_match_queue.rerun_requested":                 whyQueue,
 	"user_downloads.transcoded":                               whyFacts,

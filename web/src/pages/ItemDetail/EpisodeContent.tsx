@@ -350,6 +350,7 @@ export default function EpisodeContent({
               compactMobile
               item={item}
               contentId={item.content_id}
+              reportKind="episode"
               canAddToCollection={false}
               watchTogether={watchTogether.menu}
               playHref={

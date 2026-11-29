@@ -51,6 +51,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/imagecache"
 	"github.com/Silo-Server/silo-server/internal/intromarkers"
 	"github.com/Silo-Server/silo-server/internal/invitations"
+	"github.com/Silo-Server/silo-server/internal/issues"
 	"github.com/Silo-Server/silo-server/internal/jellycompat"
 	"github.com/Silo-Server/silo-server/internal/keptsub"
 	"github.com/Silo-Server/silo-server/internal/libraryingest"
@@ -282,6 +283,8 @@ type Dependencies struct {
 	RedisClient               *redis.Client              // for session listing (may be nil)
 	DownloadBandwidthRedis    *redis.Client              // deadline-enabled client for shared download budgets (may be nil)
 	TaskManager               *taskmanager.TaskManager   // task manager (may be nil)
+	Issues                    *issues.Service            // reported issues (nil without a database)
+	IssueTrackers             *issues.Trackers           // issue tracker connections (nil without a database)
 	ArtifactManager           *downloads.ArtifactManager // download prepare-to-file pipeline (may be nil)
 	AdminJobCancelRegistry    *adminjob.CancelRegistry
 	IntroRepository           *intromarkers.Repository
@@ -940,6 +943,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 	var literaryWorkHandler *handlers.LiteraryWorkHandler
 	var peopleHandler *handlers.PeopleHandler
 	var itemRepo *catalog.ItemRepository
+	issueSvc := deps.Issues
 	var episodeRepo *catalog.EpisodeRepository
 	var extraRepo *catalog.ExtraRepository
 	var providerIDRepo *catalog.ProviderIDRepository
@@ -1299,6 +1303,9 @@ func newChiRouter(deps Dependencies) chi.Router {
 			// Drops live in Postgres whichever store holds the profile.
 			profileHandler.DroppedSeriesPurger = catalog.NewDroppedSeriesRepo(deps.DB)
 			profileHandler.WatchlistTitlesPurger = watchlistTitles
+			if issueSvc != nil {
+				profileHandler.IssueReportsPurger = issueSvc
+			}
 			// So do ratings and recommendation state; the Postgres store
 			// already deleted them with the profile.
 			profileHandler.RecommendationsPurger = recommendations.NewRepo(deps.DB)
@@ -3088,6 +3095,12 @@ func newChiRouter(deps Dependencies) chi.Router {
 				socket.SetOverlayOrigins(overlay)
 			}
 		}
+	}
+	if issueSvc != nil {
+		v2deps.Issues = issueSvc
+	}
+	if deps.IssueTrackers != nil {
+		v2deps.IssueTrackers = deps.IssueTrackers
 	}
 	if deps.Notifications != nil {
 		inbox := handlers.NewNotificationsHandler(deps.Notifications, deps.EventsHub)

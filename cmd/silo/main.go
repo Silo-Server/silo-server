@@ -3953,6 +3953,7 @@ func main() {
 		}
 		taskMgr.Register(tasks.NewReconcileRequestsTask(requestReconcileSvc, 100, deps.DB))
 		taskMgr.Register(tasks.NewRefreshRequestDownloadsTask(requestReconcileSvc, 200, deps.DB))
+		registerIssues(appCtx, &deps, taskMgr, pluginService)
 		taskMgr.Register(tasks.NewRefreshRequestDiscoverListsTask(discoverrows.NewRefresher(
 			mediarequests.NewRepository(deps.DB, deps.SecretCipher),
 			discoverrows.NewSnapshotRepository(deps.DB),

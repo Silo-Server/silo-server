@@ -85,6 +85,15 @@ type NotificationChannelClient struct {
 	capabilityID string
 }
 
+// IssueTrackerClient drives one plugin's issue_tracker.v1 capability. Each
+// call carries the capability id and is bounded by DefaultIssueTrackerTimeout
+// unless the caller set a shorter deadline.
+type IssueTrackerClient struct {
+	client       pluginv1.IssueTrackerClient
+	capabilityID string
+	timeout      time.Duration
+}
+
 type AuthProviderClient struct {
 	client  pluginv1.AuthProviderClient
 	checks  pluginv1.AuthProviderChecksClient
@@ -254,6 +263,13 @@ func (c *Client) NotificationChannel(capabilityID string) (*NotificationChannelC
 		return nil, err
 	}
 	return &NotificationChannelClient{client: c.rpc.NotificationChannel(), capabilityID: capabilityID}, nil
+}
+
+func (c *Client) IssueTracker(capabilityID string) (*IssueTrackerClient, error) {
+	if err := c.requireCapability("issue_tracker.v1", capabilityID); err != nil {
+		return nil, err
+	}
+	return &IssueTrackerClient{client: c.rpc.IssueTracker(), capabilityID: capabilityID, timeout: DefaultIssueTrackerTimeout}, nil
 }
 
 func (c *Client) AuthProvider(capabilityID string) (*AuthProviderClient, error) {
@@ -495,6 +511,54 @@ func (c *RequestRouterClient) TestConnection(ctx context.Context, req *pluginv1.
 }
 
 func (c *RequestRouterClient) Validate(ctx context.Context, req *pluginv1.ValidateRequest) (*pluginv1.ValidateResponse, error) {
+	callCtx, cancel := ensureDeadline(ctx, c.timeout)
+	defer cancel()
+	return c.client.Validate(callCtx, req)
+}
+
+// CreateIssue files an issue, or finds the one filed for the same Silo issue.
+func (c *IssueTrackerClient) CreateIssue(ctx context.Context, req *pluginv1.CreateTrackerIssueRequest) (*pluginv1.CreateTrackerIssueResponse, error) {
+	req.CapabilityId = c.capabilityID
+	callCtx, cancel := ensureDeadline(ctx, c.timeout)
+	defer cancel()
+	return c.client.CreateIssue(callCtx, req)
+}
+
+// FindIssue looks up the issue filed for a Silo issue, filing nothing.
+func (c *IssueTrackerClient) FindIssue(ctx context.Context, req *pluginv1.FindTrackerIssueRequest) (*pluginv1.FindTrackerIssueResponse, error) {
+	req.CapabilityId = c.capabilityID
+	callCtx, cancel := ensureDeadline(ctx, c.timeout)
+	defer cancel()
+	return c.client.FindIssue(callCtx, req)
+}
+
+// GetIssues reads the status of issues filed earlier.
+func (c *IssueTrackerClient) GetIssues(ctx context.Context, req *pluginv1.GetTrackerIssuesRequest) (*pluginv1.GetTrackerIssuesResponse, error) {
+	req.CapabilityId = c.capabilityID
+	callCtx, cancel := ensureDeadline(ctx, c.timeout)
+	defer cancel()
+	return c.client.GetIssues(callCtx, req)
+}
+
+// SetIssueStatus opens or resolves an issue filed earlier.
+func (c *IssueTrackerClient) SetIssueStatus(ctx context.Context, req *pluginv1.SetTrackerIssueStatusRequest) (*pluginv1.SetTrackerIssueStatusResponse, error) {
+	req.CapabilityId = c.capabilityID
+	callCtx, cancel := ensureDeadline(ctx, c.timeout)
+	defer cancel()
+	return c.client.SetIssueStatus(callCtx, req)
+}
+
+// TestConnection checks that the tracker answers with a connection.
+func (c *IssueTrackerClient) TestConnection(ctx context.Context, req *pluginv1.TestTrackerConnectionRequest) (*pluginv1.TestTrackerConnectionResponse, error) {
+	req.CapabilityId = c.capabilityID
+	callCtx, cancel := ensureDeadline(ctx, c.timeout)
+	defer cancel()
+	return c.client.TestConnection(callCtx, req)
+}
+
+// Validate checks a connection's settings without contacting the tracker.
+func (c *IssueTrackerClient) Validate(ctx context.Context, req *pluginv1.ValidateTrackerConnectionRequest) (*pluginv1.ValidateTrackerConnectionResponse, error) {
+	req.CapabilityId = c.capabilityID
 	callCtx, cancel := ensureDeadline(ctx, c.timeout)
 	defer cancel()
 	return c.client.Validate(callCtx, req)

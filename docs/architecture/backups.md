@@ -2049,13 +2049,19 @@ that holds a bearer secret or a public capability, each one way:
   are compared, but their limits roll back with the accounts.
 - Restored with live credentials (`secretScrubbed`): connections to outside
   services that other restored data refers to (history import sources,
-  subtitle provider accounts, autoscan targets, request integrations). The
-  backup's rows come back, but each takes its address and credentials from
-  the live row with its key, so neither the backup's credentials reach a
-  service again nor the live ones the backup's address; a row the live
-  server does not have (deleted since, or any row of another deployment's
-  backup) comes back with its credentials cleared and turned off, and the
-  command lists it.
+  subtitle provider accounts, autoscan targets, request integrations, issue
+  tracker connections). The backup's rows come back, but each takes its
+  address and credentials from the live row with its key, so neither the
+  backup's credentials reach a service again nor the live ones the backup's
+  address; a row the live server does not have (deleted since, or any row of
+  another deployment's backup) comes back with its credentials cleared and
+  turned off, and the command lists it. A column naming another restored row
+  (`fromLiveRefs`: a tracker connection's borrowed request server) takes the
+  live value when the restore brought that row back. Otherwise the live
+  choice can't be kept and replaced the backup's, so the row comes back with
+  neither, turned off, and the command lists it. A borrowed server the live
+  server no longer has comes back turned off, and a turned-off server lends a
+  tracker nothing.
 - Restored with the data: what looks like a secret admits no one to this
   server or belongs to the record it comes with (URL slugs, worker leases,
   delivery histories, account passwords and profile PINs with their

@@ -202,19 +202,23 @@ type Dependencies struct {
 	AdminNotificationDiscord       AdminNotificationDiscordService
 	NotificationDestinations       NotificationDestinationService
 	NotificationPluginDestinations NotificationPluginDestinationService
-	EbookFiles                     EbookFileService
-	EbookConfig                    EbookConfigService
-	EbookProgress                  EbookProgressService
-	AdminItemMetadata              AdminItemMetadataService
-	AdminEpisodeOrders             AdminEpisodeOrderService
-	AdminCustomSeasons             AdminCustomSeasonsService
-	AdminImagePresigner            AdminImagePresigner
-	AdminMetadataTranslation       AdminMetadataTranslationService
-	AdminPeople                    AdminPeopleService
-	AdminDiagnosticDownloads       AdminDiagnosticDownloadService
-	AdminJobArtifacts              AdminJobArtifactService
-	AdminJobArtifactSigner         *artworkurl.Signer
-	AdminBackups                   AdminBackupService
+	// Issues is reported issues (internal/issues).
+	Issues IssueService
+	// IssueTrackers manages issue tracker connections (internal/issues).
+	IssueTrackers            IssueTrackerService
+	EbookFiles               EbookFileService
+	EbookConfig              EbookConfigService
+	EbookProgress            EbookProgressService
+	AdminItemMetadata        AdminItemMetadataService
+	AdminEpisodeOrders       AdminEpisodeOrderService
+	AdminCustomSeasons       AdminCustomSeasonsService
+	AdminImagePresigner      AdminImagePresigner
+	AdminMetadataTranslation AdminMetadataTranslationService
+	AdminPeople              AdminPeopleService
+	AdminDiagnosticDownloads AdminDiagnosticDownloadService
+	AdminJobArtifacts        AdminJobArtifactService
+	AdminJobArtifactSigner   *artworkurl.Signer
+	AdminBackups             AdminBackupService
 	// AdminBackupSigner signs backup object links for destinations that
 	// cannot presign.
 	AdminBackupSigner *artworkurl.Signer

@@ -7,9 +7,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/models"
 )
 
 // ExternalIDs is the resolved identity for a media file at marker-fetch
@@ -97,35 +99,10 @@ const (
 )
 
 // providerNumberingSQL is the numbering e's provider numbers follow: the one
-// stored with them, else the numbering e itself follows (episodeNumberingSQL).
+// stored with them, else the numbering e itself follows
+// (catalog.EpisodeNumberingSQL).
 func providerNumberingSQL(folder string) string {
-	return `COALESCE(NULLIF(e.provider_numbering, ''), ` + episodeNumberingSQL(folder) + `)`
-}
-
-// episodeNumberingSQL is ExternalIDs.EpisodeNumbering for the episodes row e
-// of a file in the media folder folder: the first metadata provider in the
-// folder's episode chain whose episode ID e carries, or empty. Episode rows merge
-// metadata providers' episodes by number, in the order of that chain, so it is
-// the provider whose numbering the row follows. The legacy flat chain applies
-// when the folder has no per-level chain, as metadata.ChainRepository.GetChain
-// does. currentAmendHashSQL uses it too, so both read the same numbering.
-func episodeNumberingSQL(folder string) string {
-	return `COALESCE((
-	    SELECT c.capability_id
-	    FROM library_provider_chains c
-	    JOIN plugin_installations pi ON pi.id = c.plugin_installation_id
-	    WHERE c.media_folder_id = ` + folder + `
-	      AND c.capability_type = 'metadata_provider.v1'
-	      AND c.enabled AND pi.enabled
-	      AND c.content_level = CASE WHEN EXISTS (
-	              SELECT 1 FROM library_provider_chains l
-	              WHERE l.media_folder_id = c.media_folder_id AND l.content_level = 'episode'
-	          ) THEN 'episode' ELSE '' END
-	      AND ((c.capability_id = 'tvdb' AND BTRIM(e.tvdb_id) <> '')
-	        OR (c.capability_id = 'tmdb' AND BTRIM(e.tmdb_id) <> ''))
-	    ORDER BY c.priority
-	    LIMIT 1
-	), '')`
+	return `COALESCE(NULLIF(e.provider_numbering, ''), ` + catalog.EpisodeNumberingSQL(folder) + `)`
 }
 
 // DBExternalIDResolver issues a single query per file against the postgres

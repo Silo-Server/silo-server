@@ -42,6 +42,61 @@ func RedactText(text string, f *Fields, settings ...Settings) string {
 	if text == "" {
 		return text
 	}
+	text = maskAll(text, secretsIn(f, settings, minEncodedSecretLen))
+	return truncateRunes(logredact.SanitizeText(text), MaxTextRunes)
+}
+
+// ContainsSecret reports whether text carries a value RedactText would mask,
+// a short one's encodings included, or a credential assignment or URL
+// userinfo. It is for text kept whole or not at all, such as a link.
+func ContainsSecret(text string, f *Fields, settings ...Settings) bool {
+	// Percent escapes have more than one spelling (%2f, %2F), so the text is
+	// also checked decoded, as a path and as a query.
+	variants := []string{text}
+	for _, plusIsSpace := range []bool{false, true} {
+		if decoded := percentDecoded(text, plusIsSpace); !slices.Contains(variants, decoded) {
+			variants = append(variants, decoded)
+		}
+	}
+	for _, secret := range secretsIn(f, settings, 1) {
+		for _, variant := range variants {
+			if strings.Contains(variant, secret) {
+				return true
+			}
+		}
+	}
+	return logredact.SanitizeText(text) != text
+}
+
+// percentDecoded decodes every valid %XX escape in text and leaves anything
+// else as written. url.PathUnescape gives up on the whole text at one bad
+// escape, which would let a stray % hide an escaped secret elsewhere in it.
+// With plusIsSpace, '+' reads as a space, as in a query.
+func percentDecoded(text string, plusIsSpace bool) string {
+	if !strings.ContainsAny(text, "%+") {
+		return text
+	}
+	var out strings.Builder
+	for i := 0; i < len(text); i++ {
+		c := text[i]
+		if c == '%' && i+2 < len(text) {
+			if b, err := strconv.ParseUint(text[i+1:i+3], 16, 8); err == nil {
+				out.WriteByte(byte(b))
+				i += 2
+				continue
+			}
+		}
+		if c == '+' && plusIsSpace {
+			c = ' '
+		}
+		out.WriteByte(c)
+	}
+	return out.String()
+}
+
+// secretsIn is every form of every value in settings that may not be
+// returned, with encodings for values at least minEncoded bytes long.
+func secretsIn(f *Fields, settings []Settings, minEncoded int) []string {
 	var secrets []string
 	for _, stored := range settings {
 		for key, value := range stored.Values {
@@ -49,12 +104,11 @@ func RedactText(text string, f *Fields, settings ...Settings) string {
 				continue
 			}
 			for _, text := range secretTexts(value) {
-				secrets = append(secrets, secretForms(text)...)
+				secrets = append(secrets, secretForms(text, minEncoded)...)
 			}
 		}
 	}
-	text = maskAll(text, secrets)
-	return truncateRunes(logredact.SanitizeText(text), MaxTextRunes)
+	return secrets
 }
 
 // maskAll puts one placeholder over each stretch of text that any secret
@@ -129,10 +183,10 @@ func truncateRunes(text string, limit int) string {
 
 // secretForms is how a secret can appear in text: as stored and
 // without its surrounding whitespace and, for each of those that is at least
-// minEncodedSecretLen bytes, in the encodings a provider or plugin is likely
-// to quote them in. A credential pasted with a stray space is sent with it,
-// and a plugin may trim it first.
-func secretForms(secret string) []string {
+// minEncoded bytes, in the encodings a provider or plugin is likely to quote
+// them in. A credential pasted with a stray space is sent with it, and a
+// plugin may trim it first.
+func secretForms(secret string, minEncoded int) []string {
 	trimmed := strings.TrimSpace(secret)
 	if trimmed == "" {
 		return nil
@@ -152,7 +206,7 @@ func secretForms(secret string) []string {
 	for _, value := range plain {
 		// Each spelling is judged on its own length: the stored one can
 		// reach the minimum when the trimmed one doesn't.
-		if len(value) < minEncodedSecretLen {
+		if len(value) < minEncoded {
 			continue
 		}
 		raw := []byte(value)

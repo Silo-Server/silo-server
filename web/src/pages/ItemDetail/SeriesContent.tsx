@@ -226,6 +226,7 @@ export default function SeriesContent({
                 compactMobile
                 item={item}
                 contentId={item.content_id}
+                reportKind="series"
                 watchTogether={watchTogether.menu}
                 playHref={primaryAction.href}
                 playLabel={primaryAction.label}

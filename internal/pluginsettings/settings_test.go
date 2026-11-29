@@ -225,6 +225,22 @@ func TestRedactTextMasksInOnePass(t *testing.T) {
 	}
 }
 
+// A link is kept whole or not at all: one that carries a secret, however
+// short or encoded, is caught, and a long clean one is not.
+func TestContainsSecret(t *testing.T) {
+	fields := &Fields{Public: []string{"topic"}, Secret: []string{"token"}}
+	stored := Settings{Values: map[string]any{"topic": "alerts", "token": "a/b"}}
+	for _, link := range []string{"https://t.example/i/1?k=a/b", "https://t.example/i/1/a%2Fb", "https://t.example/i/1/a%2fb", "https://t.example/i/1/a%2fb?q=100%", "https://bot:pw@t.example/i/1"} {
+		if !ContainsSecret(link, fields, stored) {
+			t.Errorf("ContainsSecret(%q) = false, want true", link)
+		}
+	}
+	long := "https://t.example/issues/alerts/" + strings.Repeat("x", 300)
+	if ContainsSecret(long, fields, stored) {
+		t.Errorf("ContainsSecret(long clean link) = true, want false")
+	}
+}
+
 // Plugin text is stored as PostgreSQL text: a NUL byte or invalid UTF-8
 // would fail the finalize and resend the message forever.
 func TestRedactTextIsStorable(t *testing.T) {
