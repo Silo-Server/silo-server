@@ -36,16 +36,33 @@ func EpisodeFileEpisodeSQL(e string) string {
 // all in the numbers the files are named with: a series shown in another
 // order keeps a file on the episodes its name spans. -1 file numbers fall
 // outside every range.
-var spannedEpisodeJoinSQL = fmt.Sprintf(`
+var spannedEpisodeJoinSQL = spannedEpisodeJoin("AND mf.missing_since IS NULL")
+
+// spannedEpisodeJoin is spannedEpisodeJoinSQL with fileCondition, an SQL
+// condition on media_files mf starting with AND, in place of its presence
+// check.
+func spannedEpisodeJoin(fileCondition string) string {
+	return fmt.Sprintf(`
 	JOIN episodes first ON first.series_id = covered.series_id
 	     AND %[2]s = %[3]s
 	     AND %[4]s BETWEEN %[5]s - %[1]d AND %[5]s - 1
 	JOIN media_files mf ON mf.episode_id = first.content_id
-	     AND mf.missing_since IS NULL
+	     %[6]s
 	     AND mf.multi_episode_end > mf.multi_episode_start
 	     AND %[5]s BETWEEN mf.multi_episode_start AND mf.multi_episode_end`, MaxEpisodeSpan,
-	EpisodeFileSeasonSQL("first"), EpisodeFileSeasonSQL("covered"),
-	EpisodeFileEpisodeSQL("first"), EpisodeFileEpisodeSQL("covered"))
+		EpisodeFileSeasonSQL("first"), EpisodeFileSeasonSQL("covered"),
+		EpisodeFileEpisodeSQL("first"), EpisodeFileEpisodeSQL("covered"), fileCondition)
+}
+
+// SpanningFilesSQL selects the ids of the multi-episode files linked to an
+// earlier episode that span the episode whose content ID is episodeExpr, by
+// the same numbers as every other span reader, present or missing: trickplay
+// admin lists a missing file so it can say why it has no previews.
+func SpanningFilesSQL(episodeExpr string) string {
+	return `SELECT mf.id
+		FROM episodes covered` + spannedEpisodeJoin("") + `
+		WHERE covered.content_id = ` + episodeExpr
+}
 
 // ServedEpisodeFilesSQL selects (episode_id, media_file_id) for every present
 // file serving an episode in $1::text[]: a file linked to it, or a
