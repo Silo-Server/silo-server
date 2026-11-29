@@ -122,8 +122,7 @@ func secretForms(secret string) []string {
 
 // jsonSecretTexts is the texts inside a secret pasted as a JSON object or
 // list, such as a service account key, which a plugin may quote one field
-// of. Texts shorter than minEncodedSecretLen are left out: a small number or
-// a short word there is no credential, and masking it would garble messages.
+// of. Each is masked like a secret setting of its own.
 func jsonSecretTexts(value string) []string {
 	trimmed := strings.TrimSpace(value)
 	if !strings.HasPrefix(trimmed, "{") && !strings.HasPrefix(trimmed, "[") {
@@ -133,13 +132,7 @@ func jsonSecretTexts(value string) []string {
 	if json.Unmarshal([]byte(trimmed), &decoded) != nil {
 		return nil
 	}
-	var out []string
-	for _, text := range secretTexts(decoded) {
-		if len(strings.TrimSpace(text)) >= minEncodedSecretLen {
-			out = append(out, text)
-		}
-	}
-	return out
+	return secretTexts(decoded)
 }
 
 // secretTexts is how a setting value can appear in text: a scalar as

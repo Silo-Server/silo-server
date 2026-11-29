@@ -180,13 +180,15 @@ func TestRedactTextMasksNestedSecrets(t *testing.T) {
 }
 
 // A secret pasted as JSON, such as a service account key, has each of its
-// longer values masked too, while short ones in it are left alone.
+// values masked too, as a secret setting of its own would be.
 func TestRedactTextMasksValuesInJSONSecrets(t *testing.T) {
 	fields := &Fields{Secret: []string{"key"}}
-	stored := Settings{Values: map[string]any{"key": `{"client_email":"bot@example.iam","private_key":"pk_abc123456789","version":1}`}}
-	got := RedactText("refused pk_abc123456789 for bot@example.iam, attempt 1", fields, stored)
-	if strings.Contains(got, "pk_abc123456789") || strings.Contains(got, "bot@example.iam") || !strings.Contains(got, "attempt 1") {
-		t.Fatalf("RedactText() = %q, want the JSON secret's values masked and the short number kept", got)
+	stored := Settings{Values: map[string]any{"key": `{"client_email":"bot@example.iam","private_key":"pk_abc123456789","project":7}`}}
+	got := RedactText("refused pk_abc123456789 for bot@example.iam in project 7", fields, stored)
+	for _, leaked := range []string{"pk_abc123456789", "bot@example.iam", "project 7"} {
+		if strings.Contains(got, leaked) {
+			t.Fatalf("RedactText() = %q, leaks %q from the JSON secret", got, leaked)
+		}
 	}
 }
 
