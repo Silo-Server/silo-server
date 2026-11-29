@@ -450,3 +450,86 @@ func TestRenameContentIDKeepsUnmarkOnLeftoverCutoffDB(t *testing.T) {
 		t.Fatalf("%d plays on %s count as watched after the rename, want 0: the unmark was lost", counted, to)
 	}
 }
+
+// A duplicate in the provider's default order merged into a series shown in
+// DVD order: each source episode pairs with the target episode at its default
+// place (the target's provider numbers), not with whatever the target shows
+// at the same numbers, so its user state lands on the same episode.
+func TestMergeEpisodeIDPairsFollowDefaultPlacesDB(t *testing.T) {
+	pool := chainBuiltinTestPool(t)
+	ctx := t.Context()
+	from, _, _ := insertRenumberTestSeries(t, pool, 720_000_000, "Aired duplicate")
+	to, _, _ := insertRenumberTestSeries(t, pool, 730_000_000, "DVD show")
+	airedFive, _ := contentid.ForEpisode(from, 1, 5)
+	airedSeven, _ := contentid.ForEpisode(from, 1, 7)
+	dvdFive, _ := contentid.ForEpisode(to, 1, 5)
+	dvdSeven, _ := contentid.ForEpisode(to, 1, 7)
+	// The DVD order swaps aired episodes 5 and 7.
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO episodes (content_id, series_id, season_number, episode_number, provider_season_number, provider_episode_number,
+		                      title, default_metadata_language, metadata_source)
+		VALUES ($1, $5, 1, 5, NULL, NULL, 'Five', 'en', 'provider'),
+		       ($2, $5, 1, 7, NULL, NULL, 'Seven', 'en', 'provider'),
+		       ($3, $6, 1, 5, 1, 7, 'Seven', 'en', 'provider'),
+		       ($4, $6, 1, 7, 1, 5, 'Five', 'en', 'provider')`,
+		airedFive, airedSeven, dvdFive, dvdSeven, from, to); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+
+	pairs, err := mergeEpisodeIDPairs(ctx, tx, from, to)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got := map[string]string{}
+	for _, pair := range pairs {
+		got[pair.From] = pair.To
+	}
+	if want := map[string]string{airedFive: dvdSeven, airedSeven: dvdFive}; fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("pairs = %v, want %v", got, want)
+	}
+}
+
+// A target episode taken by place is not also given to the source episode at
+// its shown numbers: that would put two unrelated episodes' state on it.
+func TestMergeEpisodeIDPairsUseEachTargetOnceDB(t *testing.T) {
+	pool := chainBuiltinTestPool(t)
+	ctx := t.Context()
+	from, _, _ := insertRenumberTestSeries(t, pool, 740_000_000, "Aired duplicate")
+	to, _, _ := insertRenumberTestSeries(t, pool, 750_000_000, "Reordered show")
+	airedEight, _ := contentid.ForEpisode(from, 1, 8)
+	airedNine, _ := contentid.ForEpisode(from, 1, 9)
+	shownNine, _ := contentid.ForEpisode(to, 1, 9)
+	// The target shows aired episode 8 at 1x09 and has no episode at aired 9.
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO episodes (content_id, series_id, season_number, episode_number, provider_season_number, provider_episode_number,
+		                      title, default_metadata_language, metadata_source)
+		VALUES ($1, $4, 1, 8, NULL, NULL, 'Eight', 'en', 'provider'),
+		       ($2, $4, 1, 9, NULL, NULL, 'Nine', 'en', 'provider'),
+		       ($3, $5, 1, 9, 1, 8, 'Eight', 'en', 'provider')`,
+		airedEight, airedNine, shownNine, from, to); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+
+	pairs, err := mergeEpisodeIDPairs(ctx, tx, from, to)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, pair := range pairs {
+		got[pair.From] = pair.To
+	}
+	if want := map[string]string{airedEight: shownNine}; fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("pairs = %v, want %v", got, want)
+	}
+}

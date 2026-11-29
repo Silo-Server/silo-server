@@ -1923,13 +1923,19 @@ func newChiRouter(deps Dependencies) chi.Router {
 		adminJobsHandler.RealtimeHub = deps.RealtimeHub
 		if adminHandler != nil && deps.FolderRepo != nil && deps.FileRepo != nil && itemRepo != nil && episodeRepo != nil {
 			adminHandler.JobRepo = jobRepo
-			adminHandler.ItemRefreshResolver = adminjob.NewItemRefreshResolver(
+			resolver := adminjob.NewItemRefreshResolver(
 				itemRepo,
 				catalog.NewSeasonRepository(deps.DB),
 				episodeRepo,
 				deps.FolderRepo,
 				deps.FileRepo,
 			)
+			if guard, ok := deps.MetadataService.(interface {
+				CheckChildReset(context.Context, string, int) error
+			}); ok {
+				resolver.SetResetGuard(guard.CheckChildReset)
+			}
+			adminHandler.ItemRefreshResolver = resolver
 		}
 	}
 
@@ -3250,6 +3256,15 @@ func newChiRouter(deps Dependencies) chi.Router {
 	v2deps.AdminResourceSampler = deps.ResourceSampler
 	v2deps.AdminCatalogSearch = adminHandler
 	v2deps.AdminItemMetadata = adminHandler
+	if orders, ok := deps.MetadataService.(apiv2.AdminEpisodeOrderService); ok {
+		v2deps.AdminEpisodeOrders = orders
+	}
+	if seasons, ok := deps.MetadataService.(apiv2.AdminCustomSeasonsService); ok {
+		v2deps.AdminCustomSeasons = seasons
+	}
+	if detailSvc != nil {
+		v2deps.AdminImagePresigner = detailSvc
+	}
 	if adminHandler != nil {
 		v2deps.AdminUnmatchedFiles = adminHandler
 	}
@@ -3739,6 +3754,11 @@ type pgSubtitleMediaResolver struct {
 
 func (r *pgSubtitleMediaResolver) GetMediaFileWithMetadata(ctx context.Context, fileID int) (*handlers.MediaFileMetadata, error) {
 	var meta handlers.MediaFileMetadata
+	// Subtitle providers number episodes in the default order (by IMDb ID),
+	// so a series shown in another order sends each episode's provider
+	// numbers. A multi-episode file sends a range only when the episodes it
+	// spans follow its first one in that order (the file's S01E01-E02 can be
+	// aired S01E05 and S01E03); otherwise it searches as its first episode.
 	err := r.pool.QueryRow(ctx, `
 		SELECT
 			mf.id,
@@ -3751,9 +3771,29 @@ func (r *pgSubtitleMediaResolver) GetMediaFileWithMetadata(ctx context.Context, 
 			mi.title,
 			COALESCE(mi.year, 0),
 			COALESCE(mi.imdb_id, ''),
-			COALESCE(e.season_number, 0),
-			COALESCE(e.episode_number, 0),
-			COALESCE(mf.multi_episode_end, 0)
+			COALESCE(e.provider_season_number, e.season_number, 0),
+			COALESCE(e.provider_episode_number, e.episode_number, 0),
+			CASE WHEN mf.multi_episode_end <= mf.multi_episode_start
+			     THEN COALESCE(mf.multi_episode_end, 0)
+			     WHEN e.content_id IS NULL
+			     THEN mf.multi_episode_end
+			     WHEN (
+			         SELECT count(DISTINCT s.episode) = mf.multi_episode_end - mf.multi_episode_start
+			            AND min(s.episode) = COALESCE(e.provider_episode_number, e.episode_number) + 1
+			            AND max(s.episode) = COALESCE(e.provider_episode_number, e.episode_number)
+			                                 + mf.multi_episode_end - mf.multi_episode_start
+			            AND bool_and(s.season = COALESCE(e.provider_season_number, e.season_number))
+			         FROM (
+			             SELECT COALESCE(c.provider_season_number, c.season_number) AS season,
+			                    COALESCE(c.provider_episode_number, c.episode_number) AS episode
+			             FROM episodes c
+			             WHERE c.content_id IN (
+			                 SELECT spanned.content_id FROM (`+catalog.SpannedEpisodesSQL("mf.id = $1")+`) spanned)
+			         ) s
+			     )
+			     THEN COALESCE(e.provider_episode_number, e.episode_number)
+			          + mf.multi_episode_end - mf.multi_episode_start
+			     ELSE 0 END
 		FROM media_files mf
 		JOIN media_items mi ON mi.content_id = mf.content_id
 		LEFT JOIN episodes e ON e.content_id = mf.episode_id

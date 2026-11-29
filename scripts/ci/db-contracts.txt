@@ -5,6 +5,10 @@
 # Library visibility, rating ceilings, mixed catalogs, and section results.
 ./internal/catalog TestDualLibraryItemDeniedByDisabledLibraryDB
 ./internal/catalog TestEpisodeOpensUnderEveryLibraryOfItsSeriesDB
+./internal/catalog TestGetBySeriesAndFileNumberDB
+./internal/catalog TestGetBySeriesAndProviderNumberDB
+./internal/catalog/filesplit TestMoveRelinksByFileNumbersDB
+./internal/catalog/filesplit TestMoveSpannedEpisodeStateByFileNumbersDB
 ./internal/apiv2 TestItemReadsIgnoreLibraryWithoutTheItemDB
 ./internal/catalog TestCatalogQueryRequestedLibraryOutsideAccessDB
 ./internal/catalog TestCatalogSearchSortsByProfilePlaysDB
@@ -50,6 +54,8 @@
 ./internal/sections TestRuleRowsReadTheViewersWatchStatePostgres
 ./internal/sections TestSmartCollectionRowWithDisplayFilterReadsTheViewersWatchStatePostgres
 ./internal/scanner TestFileRepositoryPreservesFirstSeenScanProvenance
+./internal/scanner TestBulkLinkEpisodesByFileNumbersDB
+./internal/scanner TestMultiEpisodeFileSpansFileNumbersDB
 ./internal/scanner TestMultiEpisodeFileServesSpannedEpisodesDB
 ./internal/scanner TestScannedGroupForItemDB
 ./internal/scanner TestShortenDurationOnlyForTheFileTheRunReadDB
@@ -522,6 +528,13 @@
 
 # Local sidecar change detection lists scanned items and stores fingerprints.
 ./internal/metadata TestLocalSidecarRepositoryDB
+./internal/metadata TestApplyEpisodeRenumberDB
+./internal/metadata TestApplyEpisodeMergesDB
+./internal/metadata TestApplyEpisodeRenumberShiftDB
+./internal/metadata TestRelinkSeriesFilesDB
+./internal/metadata TestPruneVacatedSeasonsDB
+./internal/metadata TestSaveCustomSeasonsDB
+./internal/metadata TestEpisodesOfCurrentNumberingDB
 
 # The process that discovers local artwork copies it, other drains wait out the
 # discovery hold, and a server without the library mount leaves local jobs to
@@ -1518,6 +1531,7 @@
 ./internal/backup TestOmittedAccountIsReportedDB
 ./internal/backup TestEmailLessAccountRestoreDB
 ./internal/backup TestItemMatchingInATransactionWithOnePoolConnectionDB
+./internal/backup TestEpisodeRefsUseProviderNumbersDB
 ./internal/backup TestPluginInstallationMapDB
 ./internal/backup TestMatchedAccountPendingDB
 ./internal/backup TestFreshBackupComparesSameDB
@@ -1646,6 +1660,7 @@
 
 # Turning a library off or on sends catalog.library.changed, so catalog mirrors re-list.
 ./internal/api/handlers TestLibraryEnabledTogglePublishesCatalogLibraryChangedDB
+./internal/api/handlers TestLibraryEpisodeOrderChangeWaitsForRunningRefreshDB
 ./internal/api/handlers TestLibraryDisableAfterConcurrentEnablePublishesDB
 
 # A book's work ids are claims many editions may share, kept out of the
@@ -1708,3 +1723,28 @@
 # The first enrollment of a node key for a device records one audit row; a renewal
 # records none; a failed audit write withdraws the new entry.
 ./internal/apiv2 TestDirectConnectionEnrollmentAuditDB
+
+# Episode orders: a series without its own order merges providers by number, and
+# a refresh applies only the order it read, writes nothing of another order on
+# rows it did not move, and reports a renumber that failed. A reordered series
+# whose provider does not answer keeps its episodes.
+./internal/metadata TestDefaultOrderSeriesMergesProvidersByNumberDB
+./internal/metadata TestReorderedSeriesKeepsEpisodesWithoutItsProviderDB
+./internal/metadata TestParkedPlaceholderKeepsItsFileNumbersDB
+./internal/metadata TestCreatedEpisodeTakesItsFileInOneRefreshDB
+./internal/metadata TestMergeEpisodeIDPairsFollowDefaultPlacesDB
+./internal/metadata TestSeriesShowsOtherNumberingIgnoresUnlistedRowsDB
+./internal/metadata TestRenumberSkipsASupersededOrderDB
+./internal/metadata TestRefreshSkipsWritesAfterAnOrderSaveDB
+./internal/metadata TestRefreshReportsAFailedRenumberDB
+./internal/metadata TestLocalizationPassLeavesUnmovedRowsDB
+# A save waits for a refresh's season and episode writes, and a series merge
+# gives each target episode at most one source episode. A parked (unlisted)
+# episode that kept an earlier order's file place gets no state from a split,
+# no span from a multi-episode file, and a file whose first episode sits in
+# Specials still counts for the regular episode it covers.
+./internal/metadata TestOrderSaveWaitsForARefreshsWritesDB
+./internal/metadata TestMergeEpisodeIDPairsUseEachTargetOnceDB
+./internal/catalog/filesplit TestMoveStateSkipsAParkedEpisodeDB
+./internal/catalog TestSpannedEpisodesSkipAParkedEpisodeDB
+./internal/catalog TestSeasonAvailabilityCountsAFileAnchoredInSpecialsDB

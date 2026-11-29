@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/secret"
 )
 
@@ -1085,8 +1086,7 @@ func (l catalogLookup) MatchEpisodeBySeriesExternalID(
 		WHERE series.type = 'series'
 		  AND series.status = 'matched'
 		  AND series.`+column+` = $1
-		  AND e.season_number = $2
-		  AND e.episode_number = $3
+		  AND `+catalog.EpisodeProviderNumberSQL("e", "$2", "$3")+`
 		ORDER BY e.content_id ASC`,
 		value, seasonNumber, episodeNumber,
 	)
@@ -1114,7 +1114,7 @@ func (l catalogLookup) MatchEpisodeBySeries(ctx context.Context, seriesID string
 		SELECT e.content_id, COALESCE(e.title, ''), COALESCE(series.year, 0)
 		FROM episodes e
 		LEFT JOIN media_items series ON series.content_id = e.series_id
-		WHERE e.series_id = $1 AND e.season_number = $2 AND e.episode_number = $3`,
+		WHERE e.series_id = $1 AND `+catalog.EpisodeProviderNumberSQL("e", "$2", "$3"),
 		seriesID, seasonNumber, episodeNumber,
 	)
 	var match Match
@@ -1133,10 +1133,12 @@ func (l catalogLookup) MatchEpisodeBySeries(ctx context.Context, seriesID string
 // as detail and playback require; aired by the marker's time (cutoff, a
 // timestamptz; NULL covers every air date) or with no air date; and, for a
 // whole-series marker (season, an integer, NULL), in a regular season, since
-// providers leave specials out of a finished show's episode count.
+// providers leave specials out of a finished show's episode count. Seasons
+// are the provider's default ones (provider_season_number), which sources
+// number in, not the ones a series in another order shows.
 const seriesLeafFilter = `
-	(%[1]s::integer IS NULL OR e.season_number = %[1]s)
-	AND (%[1]s::integer IS NOT NULL OR e.season_number <> 0)
+	(%[1]s::integer IS NULL OR COALESCE(e.provider_season_number, e.season_number) = %[1]s)
+	AND (%[1]s::integer IS NOT NULL OR COALESCE(e.provider_season_number, e.season_number) <> 0)
 	AND (%[2]s::timestamptz IS NULL OR e.air_date IS NULL OR e.air_date <= (%[2]s::timestamptz AT TIME ZONE 'UTC')::date)
 	AND EXISTS (
 		SELECT 1 FROM episode_libraries el WHERE el.episode_id = e.content_id

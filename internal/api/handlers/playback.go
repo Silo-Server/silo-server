@@ -2118,41 +2118,36 @@ func compatCopyWithoutProgress(session *playback.Session) bool {
 	return session.IsJellyfinCompat && session.Position <= 0
 }
 
-// playbackSeasonEpisodeLister lists a season's available episodes. The
-// catalog episode repository behind EpisodeLookup implements it.
-type playbackSeasonEpisodeLister interface {
-	ListBySeason(ctx context.Context, seriesID string, seasonNum int) ([]*models.Episode, error)
+// playbackSpannedEpisodeLister lists the later episodes a multi-episode file
+// serves. The catalog episode repository behind EpisodeLookup implements it
+// (catalog.SpannedEpisodesSQL, the span every other reader uses).
+type playbackSpannedEpisodeLister interface {
+	SpannedEpisodeIDs(ctx context.Context, fileID int) ([]string, error)
 }
+
+var _ playbackSpannedEpisodeLister = (*catalog.EpisodeRepository)(nil)
 
 // spannedEpisodeTargets finds the later episodes of a completed
 // multi-episode file watched. Playback records the file against its first
 // episode only, and each later episode of the range resolves to the same file,
 // so leaving them unwatched would offer the file again as the next episode.
+// The range is in the numbers the file is named with, which a series shown in
+// another order does not show.
 func (h *PlaybackHandler) spannedEpisodeTargets(ctx context.Context, file *models.MediaFile) ([]watchstate.LeafWatchTarget, error) {
 	if file.EpisodeID == "" || file.MultiEpisodeEnd <= file.MultiEpisodeStart {
 		return nil, nil
 	}
-	lister, ok := h.EpisodeLookup.(playbackSeasonEpisodeLister)
+	lister, ok := h.EpisodeLookup.(playbackSpannedEpisodeLister)
 	if !ok {
 		return nil, nil
 	}
-	first, err := h.EpisodeLookup.GetByID(ctx, file.EpisodeID)
-	if err != nil || first == nil {
-		return nil, err
-	}
-	season, err := lister.ListBySeason(ctx, first.SeriesID, first.SeasonNumber)
+	ids, err := lister.SpannedEpisodeIDs(ctx, file.ID)
 	if err != nil {
 		return nil, fmt.Errorf("list episodes spanned by file %d: %w", file.ID, err)
 	}
-	// Only the episodes the file serves: lookups stop catalog.MaxEpisodeSpan
-	// episodes past the first.
-	last := min(file.MultiEpisodeEnd, first.EpisodeNumber+catalog.MaxEpisodeSpan)
-	var targets []watchstate.LeafWatchTarget
-	for _, episode := range season {
-		if episode.EpisodeNumber > first.EpisodeNumber &&
-			episode.EpisodeNumber >= file.MultiEpisodeStart && episode.EpisodeNumber <= last {
-			targets = append(targets, watchstate.LeafWatchTarget{MediaItemID: episode.ContentID})
-		}
+	targets := make([]watchstate.LeafWatchTarget, 0, len(ids))
+	for _, id := range ids {
+		targets = append(targets, watchstate.LeafWatchTarget{MediaItemID: id})
 	}
 	return targets, nil
 }
