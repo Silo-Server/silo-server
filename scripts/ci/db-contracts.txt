@@ -1351,6 +1351,11 @@
 # ingest refreshes Home rows only after a real change.
 ./internal/scanner TestScanFolderAudiobookReportsCatalogChangesDB
 
+# An audiobook scan counts the books it could not read as errors and the files
+# it kept under an offline or suspect-empty root, and flags a cleanup the
+# empty-root guard blocked, as movie and series scans do.
+./internal/scanner TestScanFolderAudiobookReportsFailuresAndProtectedFilesDB
+
 # Ebook, manga and podcast library scans, and ebook and manga subtree scans,
 # report in files what they added, rewrote and newly marked missing, so
 # library ingest refreshes Home rows after a real change and not otherwise.
