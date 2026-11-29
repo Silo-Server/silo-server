@@ -100,7 +100,8 @@ var (
 	// TypeProviderSignInRequired: the request needs the person to sign in
 	// through the server's sign-in provider first; after that it works.
 	TypeProviderSignInRequired = ProblemType{"provider_sign_in_required", http.StatusConflict, "Provider sign-in required"}
-	// TypeRecentSignInRequired: the session is too old for this change; the
+	// TypeRecentSignInRequired: the session can't make this change as it was
+	// signed in (too long ago, or approved in a way that doesn't qualify); the
 	// person signs in again as the detail says and repeats it soon after.
 	TypeRecentSignInRequired = ProblemType{"recent_sign_in_required", http.StatusForbidden, "Recent sign-in required"}
 	// TypeAppGrantInvalid: the grant another app presented was already used, is

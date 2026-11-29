@@ -15145,7 +15145,7 @@ export interface components {
     };
     AccountPasswordCapability: {
       /**
-       * @description Whether addAccountPassword would accept this caller now: its own login session (not an API key, an administrator acting as the account, a session another app's key or demo sign-in opened, or one tied to a sign-in provider identity that has since been removed), as the household's verified main profile, on an account with no password that no sign-in provider manages and that may sign in with a local password on this server. It stays true for a device sign-in session the operation refuses with 403 recent_sign_in_required (older than its 10-minute window, or approved by another device sign-in session). The answer can be stale; the operation decides again. A server that omits the field has no addAccountPassword
+       * @description Whether addAccountPassword would accept this caller now: its own login session (not an API key, an administrator acting as the account, a session another app's key or demo sign-in opened, or one tied to a sign-in provider identity that has since been removed), as the household's verified main profile, on an account with no password that no sign-in provider manages and that may sign in with a local password on this server. It stays true for a device sign-in session the operation refuses with 403 recent_sign_in_required (older than its 10-minute window, or not approved from the Silo app or a password or sign-in provider session). The answer can be stale; the operation decides again. A server that omits the field has no addAccountPassword
        * @example false
        */
       add_password: boolean;
