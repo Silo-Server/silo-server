@@ -7,12 +7,7 @@ import { playbackCapabilitiesV2 } from "../start-v2";
 import { playerV2Origin } from "../player-v2";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import type {
-  PlayerFileVersion,
-  PlayerPlaybackStateChange,
-  PlayerProblemReportContext,
-  WatchPageProps,
-} from "../types";
+import type { PlayerFileVersion, PlayerPlaybackStateChange, WatchPageProps } from "../types";
 import type { PlaybackRealtimeEventEnvelope } from "../realtime-protocol";
 import { usePlaybackSession } from "../hooks/usePlaybackSession";
 import { useMarkerChangeGuard } from "../hooks/useMarkerChangeGuard";
@@ -30,9 +25,6 @@ import { useWatchTogetherRoomConnection } from "../hooks/useWatchTogetherRoomCon
 import { useTrackChoicePersistence } from "../hooks/useTrackChoicePersistence";
 import { toast } from "sonner";
 import { useT } from "@/i18n";
-import { canReportIssues } from "@/api/v2/issues";
-import { ReportProblemDialog } from "@/components/issues/ReportProblemDialog";
-import { useIssueStatus } from "@/hooks/queries/issues";
 
 function patchChapterThumbnail(
   versions: PlayerFileVersion[],
@@ -175,7 +167,6 @@ function WatchPartyPlaybackGate(props: WatchPageProps) {
 
 function WatchPagePlayer({
   contentId,
-  reportKind,
   title,
   year,
   backdrop,
@@ -227,9 +218,6 @@ function WatchPagePlayer({
   const chapterRefreshAttemptsRef = useRef<Set<number>>(new Set());
   const handledSelectionRevisionRef = useRef<number | null>(null);
   const [playbackVersions, setPlaybackVersions] = useState(versions);
-  const issueStatus = useIssueStatus({ enabled: reportKind !== undefined });
-  const canReport = reportKind !== undefined && canReportIssues(issueStatus.data);
-  const [problemReport, setProblemReport] = useState<PlayerProblemReportContext | null>(null);
   const [realtimeConnectionState, setRealtimeConnectionState] = useState<
     "disconnected" | "connecting" | "connected"
   >("disconnected");
@@ -702,149 +690,110 @@ function WatchPagePlayer({
   const activeMarkers = resolveActiveVersionMarkers(selectedVersion);
 
   return (
-    <>
-      <VideoPlayer
-        title={title}
-        year={year}
-        backdrop={backdrop}
-        streamUrl={session.streamUrl}
-        plan={session.plan}
-        planRevision={session.planRevision}
-        browserEngine={session.browserEngine}
-        nativeOriginalSupport={session.nativeOriginalSupport}
-        shouldAutoPlay={session.shouldAutoPlay}
-        replanning={session.replanning}
-        replacing={session.replacing}
-        replanError={fallingBack ? null : session.error}
-        replanErrorTitle={session.errorTitle}
-        sessionId={session.sessionId}
-        selectedVersion={selectedVersion}
-        resumeVersion={resumeVersion}
-        versions={playbackVersions}
-        activeFileId={session.mediaFileId}
-        chapters={activeChapters}
-        trickplay={trickplay}
-        trickplayUpdatedAt={trickplayQuery.dataUpdatedAt}
-        onTrickplayError={handleTrickplayError}
-        onSwitchVersion={watchTogetherRoomId ? undefined : handleSwitchVersion}
-        subtitleUrls={playableSubtitles}
-        initialPosition={session.initialPosition}
-        onQualitySelect={session.changeQuality}
-        onSubtitleTrackChange={session.changeSubtitleTrack}
-        onPlanFailure={session.recoverFromFailure}
-        onConnectionLost={session.recoverConnection}
-        onRetryConnection={session.retryConnection}
-        connectionStatus={session.connectionStatus}
-        connectionErrorTitle={session.connectionErrorTitle}
-        connectionEndReason={session.connectionEndReason}
-        connectionError={session.connectionError}
-        onPlanInvalidated={session.invalidatePlan}
-        onReanchorSeek={session.reanchorSeek}
-        onSeek={session.reportSeek}
-        onApplySubtitleTrack={session.applySubtitleTrack}
-        preferredSubtitleLanguage={preferredSubtitleLanguage}
-        preferredSubtitleTrackSignature={preferredSubtitleTrackSignature}
-        subtitleMode={session.initialSubtitleError ? "off" : subtitleMode}
-        showForcedSubtitles={session.initialSubtitleError ? false : showForcedSubtitles}
-        intro={activeMarkers.intro}
-        introSkipMode={introSkipMode}
-        showMarkerConfidence={showMarkerConfidence}
-        showMarkerSource={showMarkerSource}
-        bufferingMode={bufferingMode}
-        bandwidthCapKbps={maxBitrateKbps}
-        networkTierRevision={session.networkTierRevision}
-        bufferingTitleId={contentId}
-        playbackAttemptId={session.playbackAttemptId}
-        onKeptEstimate={session.setKeptEstimate}
-        onBufferingSummary={(plan, summary, pageEnding) =>
-          session.reportEvent("plan_summary", {
-            adoptionId: plan.adoption_id,
-            diagnostics: { ...summary },
-            keepalive: pageEnding,
-          })
-        }
-        credits={activeMarkers.credits}
-        recap={activeMarkers.recap}
-        autoSkipRecap={autoSkipRecap}
-        preview={activeMarkers.preview}
-        markerSegments={selectedVersion?.marker_segments}
-        canEditMarkers={canEditMarkers}
-        onMarkersEdited={(editedFileId, markers) =>
-          applyMarkerChange((current) =>
-            patchVersionMarkers(
-              current,
-              editedFileId,
-              markers.intro,
-              markers.credits,
-              markers.recap,
-              markers.preview,
-            ),
-          )
-        }
-        duration={selectedDuration}
-        // The session's preference, not the caller's: the server normalizes what
-        // was requested and the menu has to light up whatever it settled on.
-        qualityPreference={session.qualityPreference}
-        seriesContext={seriesContext}
-        onNavigateEpisode={onNavigateEpisode}
-        displayMode={displayMode}
-        onPictureInPictureChange={onPictureInPictureChange}
-        onReportProblem={canReport ? setProblemReport : undefined}
-        autoEnterPictureInPicture={autoEnterPictureInPicture}
-        onPlaybackStateChange={handlePlaybackStateChange}
-        onPlaybackTransportReady={onPlaybackTransportReady}
-        seekIntervals={seekIntervals}
-        onFirstFrame={session.reportFirstFrame}
-        onRealtimeEvent={handleRealtimeEvent}
-        onRealtimeConnectionStateChange={setRealtimeConnectionState}
-        onExit={onExit}
-        onMinimize={onMinimize}
-        onEnded={handleEnded}
-        onRefreshSubtitles={session.refreshSubtitles}
-        audioTracks={audioTracks}
-        activeAudioIndex={session.audioTrackIndex}
-        onAudioSelect={handleSwitchAudio}
-        onSubtitleChanged={saveSubtitleChoice}
-        onReturnFromPostRoll={onReturnFromPostRoll}
-        watchTogetherRoomId={watchTogetherRoomId}
-        watchTogetherConnection={watchTogetherConnection}
-      />
-      {canReport && reportKind ? (
-        <ReportProblemDialog
-          open={problemReport !== null}
-          onOpenChange={(open) => {
-            if (!open) setProblemReport(null);
-          }}
-          target={{ kind: reportKind, contentId }}
-          subject={{
-            kind: reportKind,
-            content_id: contentId,
-            title: seriesContext?.seriesTitle || title,
-            ...(seriesContext?.seriesTitle
-              ? {
-                  season_number: seriesContext.currentSeason,
-                  episode_number: seriesContext.currentEpisode,
-                  episode_title: title,
-                }
-              : {}),
-          }}
-          categories={issueStatus.data?.categories ?? []}
-          playback={
-            problemReport
-              ? {
-                  sessionId: problemReport.sessionId,
-                  positionMs: problemReport.positionSeconds * 1000,
-                  fileId: problemReport.fileId != null ? String(problemReport.fileId) : undefined,
-                  observations: {
-                    subtitle_delay_ms: problemReport.subtitleDelayMs,
-                    dropped_frames: problemReport.droppedFrames,
-                    decode_engine: problemReport.decodeEngine,
-                  },
-                }
-              : undefined
-          }
-        />
-      ) : null}
-    </>
+    <VideoPlayer
+      title={title}
+      year={year}
+      backdrop={backdrop}
+      streamUrl={session.streamUrl}
+      plan={session.plan}
+      planRevision={session.planRevision}
+      browserEngine={session.browserEngine}
+      nativeOriginalSupport={session.nativeOriginalSupport}
+      shouldAutoPlay={session.shouldAutoPlay}
+      replanning={session.replanning}
+      replacing={session.replacing}
+      replanError={fallingBack ? null : session.error}
+      replanErrorTitle={session.errorTitle}
+      sessionId={session.sessionId}
+      selectedVersion={selectedVersion}
+      resumeVersion={resumeVersion}
+      versions={playbackVersions}
+      activeFileId={session.mediaFileId}
+      chapters={activeChapters}
+      trickplay={trickplay}
+      trickplayUpdatedAt={trickplayQuery.dataUpdatedAt}
+      onTrickplayError={handleTrickplayError}
+      onSwitchVersion={watchTogetherRoomId ? undefined : handleSwitchVersion}
+      subtitleUrls={playableSubtitles}
+      initialPosition={session.initialPosition}
+      onQualitySelect={session.changeQuality}
+      onSubtitleTrackChange={session.changeSubtitleTrack}
+      onPlanFailure={session.recoverFromFailure}
+      onConnectionLost={session.recoverConnection}
+      onRetryConnection={session.retryConnection}
+      connectionStatus={session.connectionStatus}
+      connectionErrorTitle={session.connectionErrorTitle}
+      connectionEndReason={session.connectionEndReason}
+      connectionError={session.connectionError}
+      onPlanInvalidated={session.invalidatePlan}
+      onReanchorSeek={session.reanchorSeek}
+      onSeek={session.reportSeek}
+      onApplySubtitleTrack={session.applySubtitleTrack}
+      preferredSubtitleLanguage={preferredSubtitleLanguage}
+      preferredSubtitleTrackSignature={preferredSubtitleTrackSignature}
+      subtitleMode={session.initialSubtitleError ? "off" : subtitleMode}
+      showForcedSubtitles={session.initialSubtitleError ? false : showForcedSubtitles}
+      intro={activeMarkers.intro}
+      introSkipMode={introSkipMode}
+      showMarkerConfidence={showMarkerConfidence}
+      showMarkerSource={showMarkerSource}
+      bufferingMode={bufferingMode}
+      bandwidthCapKbps={maxBitrateKbps}
+      networkTierRevision={session.networkTierRevision}
+      bufferingTitleId={contentId}
+      playbackAttemptId={session.playbackAttemptId}
+      onKeptEstimate={session.setKeptEstimate}
+      onBufferingSummary={(plan, summary, pageEnding) =>
+        session.reportEvent("plan_summary", {
+          adoptionId: plan.adoption_id,
+          diagnostics: { ...summary },
+          keepalive: pageEnding,
+        })
+      }
+      credits={activeMarkers.credits}
+      recap={activeMarkers.recap}
+      autoSkipRecap={autoSkipRecap}
+      preview={activeMarkers.preview}
+      markerSegments={selectedVersion?.marker_segments}
+      canEditMarkers={canEditMarkers}
+      onMarkersEdited={(editedFileId, markers) =>
+        applyMarkerChange((current) =>
+          patchVersionMarkers(
+            current,
+            editedFileId,
+            markers.intro,
+            markers.credits,
+            markers.recap,
+            markers.preview,
+          ),
+        )
+      }
+      duration={selectedDuration}
+      // The session's preference, not the caller's: the server normalizes what
+      // was requested and the menu has to light up whatever it settled on.
+      qualityPreference={session.qualityPreference}
+      seriesContext={seriesContext}
+      onNavigateEpisode={onNavigateEpisode}
+      displayMode={displayMode}
+      onPictureInPictureChange={onPictureInPictureChange}
+      autoEnterPictureInPicture={autoEnterPictureInPicture}
+      onPlaybackStateChange={handlePlaybackStateChange}
+      onPlaybackTransportReady={onPlaybackTransportReady}
+      seekIntervals={seekIntervals}
+      onFirstFrame={session.reportFirstFrame}
+      onRealtimeEvent={handleRealtimeEvent}
+      onRealtimeConnectionStateChange={setRealtimeConnectionState}
+      onExit={onExit}
+      onMinimize={onMinimize}
+      onEnded={handleEnded}
+      onRefreshSubtitles={session.refreshSubtitles}
+      audioTracks={audioTracks}
+      activeAudioIndex={session.audioTrackIndex}
+      onAudioSelect={handleSwitchAudio}
+      onSubtitleChanged={saveSubtitleChoice}
+      onReturnFromPostRoll={onReturnFromPostRoll}
+      watchTogetherRoomId={watchTogetherRoomId}
+      watchTogetherConnection={watchTogetherConnection}
+    />
   );
 }

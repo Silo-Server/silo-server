@@ -32,6 +32,7 @@ import type { PlaybackConnectionStatus } from "../hooks/usePlaybackSession";
 import type { PlaybackSessionEndReason } from "../player-fetch";
 import { useKeyboardShortcuts } from "../hooks/useKeyboardShortcuts";
 import { usePlayerFullscreenRoot } from "../context/PlayerFullscreenContext";
+import { usePlayerIssueReport } from "../context/PlayerIssueReportContext";
 import { isNativeVideoFullscreen, isPlayerFullscreen, toggleFullscreen } from "../utils/fullscreen";
 import { useIntroSkipPrompt } from "../hooks/useIntroSkipPrompt";
 import { useRemuxSeeking } from "../hooks/useRemuxSeeking";
@@ -86,7 +87,6 @@ import type {
   IntroSkipMode,
   PlayerDisplayMode,
   PlayerPictureInPictureChange,
-  PlayerProblemReportContext,
   PlayerPlaybackStateChange,
   PlayerPlaybackTransport,
   PlayerAudioTrack,
@@ -381,8 +381,6 @@ interface VideoPlayerProps {
   seekIntervals: { back: number; forward: number };
   displayMode?: PlayerDisplayMode;
   onPictureInPictureChange?: (change: PlayerPictureInPictureChange) => void;
-  /** Adds "Report a problem" to the More menu; the host shows the report form. */
-  onReportProblem?: (context: PlayerProblemReportContext) => void;
   autoEnterPictureInPicture?: boolean;
   onPlaybackStateChange?: (state: PlayerPlaybackStateChange) => void;
   onPlaybackTransportReady?: (transport: PlayerPlaybackTransport | null) => void;
@@ -612,7 +610,6 @@ export function VideoPlayer({
   displayMode = "foreground",
   seekIntervals,
   onPictureInPictureChange,
-  onReportProblem,
   autoEnterPictureInPicture = false,
   onPlaybackStateChange,
   onPlaybackTransportReady,
@@ -4485,6 +4482,7 @@ export function VideoPlayer({
 
   // The report form opens over the page, so the player pauses (outside a
   // watch party, where pausing would pause everyone) and leaves fullscreen.
+  const onReportProblem = usePlayerIssueReport();
   const handleReportProblem = useCallback(() => {
     if (!onReportProblem) return;
     const video = videoRef.current;
