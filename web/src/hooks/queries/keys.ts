@@ -178,6 +178,15 @@ export const requestKeys = {
   searchAll: () => ["requests", "search"] as const,
 };
 
+/** Issues. Profile-scoped: a profile switch drops everything under "issues". */
+export const issueKeys = {
+  all: ["issues"] as const,
+  status: () => ["issues", "status"] as const,
+  listRoot: () => ["issues", "list"] as const,
+  list: (params: Record<string, unknown>) => ["issues", "list", params] as const,
+  one: (id: string) => ["issues", "one", id] as const,
+};
+
 export const libraryCollectionKeys = {
   all: ["libraryCollections"] as const,
   list: (libraryId: number) => ["libraryCollections", "list", libraryId] as const,
@@ -461,6 +470,16 @@ export const adminKeys = {
   networkAccessStatusRoot: () => ["admin", "networkAccess", "status"] as const,
   networkAccessStatus: (provider: string) =>
     ["admin", "networkAccess", "status", provider] as const,
+  // Issues: the queue, its counts and one issue sit under
+  // issuesRoot, so every queue action refreshes them.
+  issuesRoot: () => ["admin", "issues"] as const,
+  issueQueueRoot: () => ["admin", "issues", "queue"] as const,
+  issueQueue: (params: Record<string, unknown>) => ["admin", "issues", "queue", params] as const,
+  issueCounts: () => ["admin", "issues", "counts"] as const,
+  issue: (id: string) => ["admin", "issues", "one", id] as const,
+  issueSettings: () => ["admin", "issueSettings"] as const,
+  issueTrackerKinds: () => ["admin", "issueTrackers", "kinds"] as const,
+  issueTrackerConnections: () => ["admin", "issueTrackers", "connections"] as const,
   requestsRoot: () => ["admin", "requests"] as const,
   // The queue, its view counts, and a request's history sit under
   // requestsRoot, so every request action refreshes them.

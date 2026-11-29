@@ -1,0 +1,316 @@
+package issues
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"strconv"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Silo-Server/silo-server/internal/catalog"
+)
+
+func issuesDB(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("SILO_TEST_DATABASE_URL is not set")
+	}
+	pool, err := pgxpool.New(t.Context(), dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	return pool
+}
+
+// allowAll lets every viewer open every item; denied names items nobody may
+// open.
+type fakeAccess struct {
+	mu     sync.Mutex
+	denied map[string]bool
+}
+
+func (f *fakeAccess) EnsureAccessible(_ context.Context, contentID string, _ catalog.AccessFilter) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.denied[contentID] {
+		return catalog.ErrItemNotFound
+	}
+	return nil
+}
+
+func (f *fakeAccess) deny(id string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.denied == nil {
+		f.denied = map[string]bool{}
+	}
+	f.denied[id] = true
+}
+
+type fixture struct {
+	pool    *pgxpool.Pool
+	svc     *Service
+	access  *fakeAccess
+	movieID string
+	fileIDs []int
+}
+
+func newFixture(t *testing.T, versions int) *fixture {
+	t.Helper()
+	pool := issuesDB(t)
+	ctx := t.Context()
+	suffix := strconv.FormatInt(time.Now().UnixNano(), 10)
+	movieID := "issue-movie-" + suffix
+	var folderID int
+	if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name) VALUES ('movies', $1) RETURNING id`, "issues-"+suffix).Scan(&folderID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO media_items (content_id, type, title, year, tmdb_id) VALUES ($1, 'movie', 'Arrival', 2016, '329865')`, movieID); err != nil {
+		t.Fatal(err)
+	}
+	f := &fixture{pool: pool, access: &fakeAccess{}, movieID: movieID}
+	for i := range versions {
+		var id int
+		if err := pool.QueryRow(ctx, `INSERT INTO media_files (media_folder_id, file_path, content_id, resolution, edition_raw)
+			VALUES ($1, $2, $3, $4, $5) RETURNING id`, folderID, fmt.Sprintf("/m/%s/%d.mkv", suffix, i), movieID,
+			[]string{"2160p", "1080p"}[i%2], []string{"Director's Cut", ""}[i%2]).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		f.fileIDs = append(f.fileIDs, id)
+	}
+	t.Cleanup(func() {
+		bg := context.Background()
+		_, _ = pool.Exec(bg, `DELETE FROM media_issues WHERE target_content_id = $1`, movieID)
+		_, _ = pool.Exec(bg, `DELETE FROM media_items WHERE content_id = $1`, movieID)
+		_, _ = pool.Exec(bg, `DELETE FROM media_folders WHERE id = $1`, folderID)
+	})
+	f.svc = NewService(NewStore(pool), f.access, nil)
+	return f
+}
+
+func (f *fixture) viewer(t *testing.T, label string) Viewer {
+	t.Helper()
+	var id int
+	username := fmt.Sprintf("%s-%d", label, time.Now().UnixNano())
+	if err := f.pool.QueryRow(t.Context(), `INSERT INTO users (username, role) VALUES ($1, 'user') RETURNING id`, username).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = f.pool.Exec(context.Background(), `DELETE FROM users WHERE id = $1`, id) })
+	return Viewer{UserID: id, ProfileID: "p-" + username}
+}
+
+func (f *fixture) report(category string) CreateInput {
+	return CreateInput{
+		SubmissionID: fmt.Sprintf("sub-%d", time.Now().UnixNano()),
+		Target:       Target{Kind: KindMovie, ContentID: f.movieID},
+		Category:     category,
+		Description:  "Audio drifts after the first scene.",
+	}
+}
+
+// Reports of the same problem from servers racing each other must land on one
+// issue: the partial unique index plus ON CONFLICT is what guarantees it.
+func TestConcurrentReportsShareOneIssueDB(t *testing.T) {
+	f := newFixture(t, 1)
+	ctx := t.Context()
+	viewers := []Viewer{f.viewer(t, "a"), f.viewer(t, "b"), f.viewer(t, "c"), f.viewer(t, "d")}
+	var wg sync.WaitGroup
+	issueIDs := make([]string, len(viewers))
+	errs := make([]error, len(viewers))
+	for i, v := range viewers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			view, err := f.svc.Create(ctx, v, f.report(CategoryAudio))
+			issueIDs[i], errs[i] = view.Issue.ID, err
+		}()
+	}
+	wg.Wait()
+	for i, err := range errs {
+		if err != nil {
+			t.Fatalf("Create %d: %v", i, err)
+		}
+		if issueIDs[i] != issueIDs[0] {
+			t.Fatalf("issues = %v, want one", issueIDs)
+		}
+	}
+	detail, err := f.svc.AdminGet(ctx, issueIDs[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(detail.Reports) != len(viewers) || detail.Issue.Version == nil || detail.Issue.Version.FileID != f.fileIDs[0] {
+		t.Fatalf("detail = %d reports, version %+v; want %d reports on the sole version", len(detail.Reports), detail.Issue.Version, len(viewers))
+	}
+}
+
+// One reporter never sees another's words, and the response does not reveal
+// that the issue already existed.
+func TestReportersStayPrivateDB(t *testing.T) {
+	f := newFixture(t, 1)
+	ctx := t.Context()
+	a, b := f.viewer(t, "a"), f.viewer(t, "b")
+	va, err := f.svc.Create(ctx, a, f.report(CategoryAudio))
+	if err != nil {
+		t.Fatal(err)
+	}
+	vb, err := f.svc.Create(ctx, b, f.report(CategoryAudio))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if va.Issue.ID != vb.Issue.ID {
+		t.Fatalf("issues differ")
+	}
+	if _, err := f.svc.Comment(ctx, b, vb.Report.ID, "Only on my TV."); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.AdminReply(ctx, Admin{UserID: a.UserID}, va.Issue.ID, "", "Looking into it."); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.Get(ctx, a, vb.Report.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("a reading b's report = %v, want not found", err)
+	}
+	got, err := f.svc.Get(ctx, a, va.Report.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, act := range got.Activity {
+		if act.Body == "Only on my TV." {
+			t.Fatalf("a sees b's comment")
+		}
+	}
+	if len(got.Activity) != 1 || got.Activity[0].Body != "Looking into it." {
+		t.Fatalf("a's activity = %+v, want the admin reply only", got.Activity)
+	}
+}
+
+func TestReplayQuotaAndReuseDB(t *testing.T) {
+	f := newFixture(t, 2)
+	ctx := t.Context()
+	v := f.viewer(t, "q")
+	in := f.report(CategoryVideo)
+	first, err := f.svc.Create(ctx, v, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, err := f.svc.Create(ctx, v, in)
+	if err != nil || again.Report.ID != first.Report.ID {
+		t.Fatalf("replay = %v, %v; want report %s", again.Report.ID, err, first.Report.ID)
+	}
+	reused := in
+	reused.Category = CategorySubtitles
+	if _, err := f.svc.Create(ctx, v, reused); !errors.Is(err, ErrSubmissionReuse) {
+		t.Fatalf("reused submission = %v, want ErrSubmissionReuse", err)
+	}
+	// Two versions: with no version named, the report covers all versions.
+	if first.Issue.Version != nil {
+		t.Fatalf("version = %+v, want all versions", first.Issue.Version)
+	}
+	// Fill the quota with distinct problems.
+	if _, err := f.pool.Exec(ctx, `UPDATE media_issues SET status = 'resolved' WHERE id = $1`, first.Issue.ID); err != nil {
+		t.Fatal(err)
+	}
+	for i := range MaxOpenReportsPerAccount {
+		other := f.viewer(t, "o")
+		movie := fmt.Sprintf("%s-q%d", f.movieID, i)
+		if _, err := f.pool.Exec(ctx, `INSERT INTO media_items (content_id, type, title) VALUES ($1, 'movie', 'Q')`, movie); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			_, _ = f.pool.Exec(context.Background(), `DELETE FROM media_issues WHERE target_content_id = $1`, movie)
+			_, _ = f.pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, movie)
+		})
+		_ = other
+		r := f.report(CategoryVideo)
+		r.Target.ContentID = movie
+		if _, err := f.svc.Create(ctx, v, r); err != nil {
+			t.Fatalf("report %d: %v", i, err)
+		}
+	}
+	if _, err := f.svc.Create(ctx, v, f.report(CategoryAudio)); !errors.Is(err, ErrQuota) {
+		t.Fatalf("over quota = %v, want ErrQuota", err)
+	}
+	// The replay still answers once the quota is full.
+	if again, err := f.svc.Create(ctx, v, in); err != nil || again.Report.ID != first.Report.ID {
+		t.Fatalf("replay at quota = %v, %v", again.Report.ID, err)
+	}
+}
+
+func TestStatusRulesDB(t *testing.T) {
+	f := newFixture(t, 1)
+	ctx := t.Context()
+	a, b := f.viewer(t, "a"), f.viewer(t, "b")
+	va, err := f.svc.Create(ctx, a, f.report(CategoryAudio))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.Create(ctx, b, f.report(CategoryAudio)); err != nil {
+		t.Fatal(err)
+	}
+	// With another reporter on it, "fixed for me" leaves a note for the
+	// admins and the issue stays open.
+	if got, err := f.svc.Resolve(ctx, a, va.Report.ID); err != nil || got.Issue.Status != StatusOpen {
+		t.Fatalf("reporter resolve with another reporter = %v, %v; want still open", got.Issue.Status, err)
+	}
+	stale := func(int64) error { return ErrStale }
+	if _, err := f.svc.AdminUpdate(ctx, Admin{UserID: a.UserID}, va.Issue.ID, StatusResolved, nil, stale); !errors.Is(err, ErrStale) {
+		t.Fatalf("guarded update = %v, want ErrStale", err)
+	}
+	note := "Replaced the file."
+	resolved, err := f.svc.AdminUpdate(ctx, Admin{UserID: a.UserID}, va.Issue.ID, StatusResolved, &note, nil)
+	if err != nil || resolved.Status != StatusResolved || resolved.ResolutionNote != note {
+		t.Fatalf("admin resolve = %+v, %v", resolved, err)
+	}
+	// A new report of the same problem opens a new issue, so reopening the
+	// old one would collide.
+	vc, err := f.svc.Create(ctx, b, f.report(CategoryAudio))
+	if err != nil || vc.Issue.ID == va.Issue.ID {
+		t.Fatalf("report after resolve = %v, %v; want a new issue", vc.Issue.ID, err)
+	}
+	if _, err := f.svc.Reopen(ctx, a, va.Report.ID); !errors.Is(err, ErrConflict) {
+		t.Fatalf("colliding reopen = %v, want ErrConflict", err)
+	}
+	var pending int
+	if err := f.pool.QueryRow(ctx, `SELECT count(*) FROM media_issue_activity WHERE issue_id = $1 AND notify_state = 'pending'`, va.Issue.ID).Scan(&pending); err != nil {
+		t.Fatal(err)
+	}
+	if pending != 1 {
+		t.Fatalf("pending notifications = %d, want the admin resolve only", pending)
+	}
+}
+
+func TestReceiptAndWithdrawDB(t *testing.T) {
+	f := newFixture(t, 1)
+	ctx := t.Context()
+	v := f.viewer(t, "r")
+	view, err := f.svc.Create(ctx, v, f.report(CategoryAudio))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.access.deny(f.movieID)
+	got, err := f.svc.Get(ctx, v, view.Report.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.Receipt || got.Issue.Title != "" || got.Report.Description != "" {
+		t.Fatalf("view after losing access = %+v, want a receipt", got)
+	}
+	if list, err := f.svc.List(ctx, v, ViewerFilter{ContentID: f.movieID}); err != nil || len(list) != 0 {
+		t.Fatalf("filtering by a hidden title = %d rows, %v; want none", len(list), err)
+	}
+	if _, err := f.svc.Comment(ctx, v, view.Report.ID, "still broken"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("comment after losing access = %v, want not found", err)
+	}
+	if err := f.svc.Withdraw(ctx, v, view.Report.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.AdminGet(ctx, view.Issue.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("issue after its only report was withdrawn = %v, want deleted", err)
+	}
+}

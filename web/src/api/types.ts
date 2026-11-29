@@ -3131,6 +3131,18 @@ export interface NotificationReasonFlags {
   reason?: string;
   /** request.fulfilled sent to a profile that followed the title, not requested it. */
   follower?: boolean;
+  // issue.resolved / issue.dismissed / issue.reply: the report it is about.
+  // title, the season and episode, and note are present only while the
+  // recipient can still open the title.
+  activity_id?: string;
+  issue_id?: string;
+  report_id?: string;
+  category?: string;
+  target_kind?: string;
+  season_number?: number;
+  episode_number?: number;
+  episode_title?: string;
+  note?: string;
 }
 
 export interface AppNotification {

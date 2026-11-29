@@ -1,0 +1,88 @@
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter } from "react-router";
+import { setAccessToken, setProfileId, setProfileToken } from "@/api/client";
+import { ReportProblemDialog } from "./ReportProblemDialog";
+
+beforeEach(() => {
+  setAccessToken("viewer");
+  setProfileId("owner");
+  setProfileToken(null);
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+const problem = () =>
+  new Response(JSON.stringify({ status: 500, title: "Internal", code: "internal_error" }), {
+    status: 500,
+    headers: { "Content-Type": "application/problem+json" },
+  });
+
+const created = () =>
+  new Response(
+    JSON.stringify({
+      id: "r1",
+      issue_id: "i1",
+      status: "open",
+      category: "audio",
+      receipt: false,
+      target: { kind: "episode", content_id: "ep1" },
+      version: null,
+      description: "",
+      playback_attached: true,
+      resolved_at: null,
+      created_at: "2026-11-28T00:00:00.000Z",
+      updated_at: "2026-11-28T00:00:00.000Z",
+    }),
+    { status: 201, headers: { "Content-Type": "application/json" } },
+  );
+
+it("names the episode and timestamp, retries with one submission id and sends the playback", async () => {
+  const fetch = vi.fn().mockResolvedValueOnce(problem()).mockResolvedValueOnce(created());
+  vi.stubGlobal("fetch", fetch);
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter>
+        <ReportProblemDialog
+          open
+          onOpenChange={() => {}}
+          target={{ kind: "episode", contentId: "ep1" }}
+          subject={{
+            kind: "episode",
+            content_id: "ep1",
+            title: "1883",
+            season_number: 1,
+            episode_number: 2,
+            episode_title: "Behind Us, a Cliff",
+          }}
+          categories={["video", "audio"]}
+          playback={{ sessionId: "sess-1", positionMs: 754_321.6, fileId: "4411" }}
+        />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+
+  expect(screen.getByText("1883 · S01E02 · Behind Us, a Cliff · at 12:34")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Audio" }));
+  fireEvent.click(screen.getByRole("button", { name: "Report issue" }));
+  await screen.findByRole("alert");
+  fireEvent.click(screen.getByRole("button", { name: "Report issue" }));
+  await screen.findByRole("link", { name: "View issue" });
+
+  const bodies = fetch.mock.calls.map(([, init]) =>
+    JSON.parse((init as RequestInit).body as string),
+  );
+  expect(bodies).toHaveLength(2);
+  expect(bodies[0].submission_id).toBeTruthy();
+  expect(bodies[1].submission_id).toBe(bodies[0].submission_id);
+  expect(bodies[1]).toMatchObject({
+    target: { kind: "episode", content_id: "ep1" },
+    category: "audio",
+    playback_session_id: "sess-1",
+    position_ms: 754322,
+    media_file_id: "4411",
+  });
+});

@@ -43,6 +43,25 @@ func RedactText(text string, f *Fields, settings ...Settings) string {
 	if text == "" {
 		return text
 	}
+	text = maskAll(text, secretsIn(f, settings, minEncodedSecretLen))
+	return truncateRunes(logredact.SanitizeText(text), MaxTextRunes)
+}
+
+// ContainsSecret reports whether text carries a value RedactText would mask,
+// a short one's encodings included, or a credential assignment or URL
+// userinfo. It is for text kept whole or not at all, such as a link.
+func ContainsSecret(text string, f *Fields, settings ...Settings) bool {
+	for _, secret := range secretsIn(f, settings, 1) {
+		if strings.Contains(text, secret) {
+			return true
+		}
+	}
+	return logredact.SanitizeText(text) != text
+}
+
+// secretsIn is every form of every value in settings that may not be
+// returned, with encodings for values at least minEncoded bytes long.
+func secretsIn(f *Fields, settings []Settings, minEncoded int) []string {
 	var secrets []string
 	for _, stored := range settings {
 		for key, value := range stored.Values {
@@ -50,12 +69,11 @@ func RedactText(text string, f *Fields, settings ...Settings) string {
 				continue
 			}
 			for _, text := range secretTexts(value) {
-				secrets = append(secrets, secretForms(text)...)
+				secrets = append(secrets, secretForms(text, minEncoded)...)
 			}
 		}
 	}
-	text = maskAll(text, secrets)
-	return truncateRunes(logredact.SanitizeText(text), MaxTextRunes)
+	return secrets
 }
 
 // maskAll puts one placeholder over each stretch of text that any secret
@@ -120,10 +138,10 @@ func truncateRunes(text string, limit int) string {
 
 // secretForms is how a secret can appear in text: as stored and
 // without its surrounding whitespace and, for each of those that is at least
-// minEncodedSecretLen bytes, in the encodings a provider or plugin is likely
-// to quote them in. A credential pasted with a stray space is sent with it,
-// and a plugin may trim it first.
-func secretForms(secret string) []string {
+// minEncoded bytes, in the encodings a provider or plugin is likely to quote
+// them in. A credential pasted with a stray space is sent with it, and a
+// plugin may trim it first.
+func secretForms(secret string, minEncoded int) []string {
 	trimmed := strings.TrimSpace(secret)
 	if trimmed == "" {
 		return nil
@@ -143,7 +161,7 @@ func secretForms(secret string) []string {
 	for _, value := range plain {
 		// Each spelling is judged on its own length: the stored one can
 		// reach the minimum when the trimmed one doesn't.
-		if len(value) < minEncodedSecretLen {
+		if len(value) < minEncoded {
 			continue
 		}
 		raw := []byte(value)

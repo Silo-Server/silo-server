@@ -67,6 +67,11 @@ type scrubSpec struct {
 	// fromLive are the columns that say where the service is and how this
 	// server signs in to it, taken from the live row with the same key.
 	fromLive []string
+	// fromLiveRefs are fromLive columns that name a row of another table
+	// (column -> "table.key"). One takes the live value when it is NULL or
+	// names a row the restored table has, and keeps the backup's otherwise,
+	// so a reference to a row the restore didn't bring back never dangles.
+	fromLiveRefs map[string]string
 	// cleared is the value, as SQL, each credential column gets where the
 	// live server has no such row.
 	cleared map[string]string
@@ -137,8 +142,10 @@ const (
 	columnInstallation  = "plugin_installation_id"
 	columnProfileID     = "profile_id"
 	columnBaseURL       = "base_url"
+	columnPluginConfig  = "plugin_config"
 	columnAPIKeyRef     = "api_key_ref" //nolint:gosec // G101: a column name, not a credential
 	columnURL           = "url"
+	columnBorrowedFrom  = "request_integration_id"
 )
 
 // ownerCarried is the SQL condition, over the live row r, that the account
@@ -389,9 +396,20 @@ var secretTables = []secretTable{
 		key: "id", fromLive: []string{columnBaseURL, columnAPIKeyRef}, cleared: map[string]string{columnAPIKeyRef: "''"},
 		describe: `format('autoscan connection %s %L', t.id, t.name)`,
 	}},
+	// Whether a connection borrows a request server's URL and key belongs
+	// with its own URL and key, so it comes from the live row too, unless
+	// the live row borrows a request server the backup doesn't have. Its
+	// secret settings stay bound to secrets_url, so with the backup's choice
+	// they are sent nowhere until entered again.
+	{name: "issue_tracker_connections", handling: secretScrubbed, why: "issue tracker connections' API keys and settings", scrub: &scrubSpec{
+		key: "id", fromLive: []string{columnBaseURL, "api_key_ciphertext", "config_ciphertext", "secrets_url", columnBorrowedFrom},
+		fromLiveRefs: map[string]string{columnBorrowedFrom: "request_integrations.id"},
+		cleared:      map[string]string{"api_key_ciphertext": "''", "config_ciphertext": "''", "secrets_url": "''", columnBorrowedFrom: "NULL"}, off: columnEnabled,
+		describe: `format('issue tracker connection %s %L', t.id, t.name)`,
+	}},
 	{name: "request_integrations", handling: secretScrubbed, why: "request integrations' API keys", scrub: &scrubSpec{
-		key: "id", fromLive: []string{columnBaseURL, columnAPIKeyRef, "plugin_config"},
-		cleared: map[string]string{columnAPIKeyRef: "''", "plugin_config": "'{}'"}, off: columnEnabled,
+		key: "id", fromLive: []string{columnBaseURL, columnAPIKeyRef, columnPluginConfig},
+		cleared: map[string]string{columnAPIKeyRef: "''", columnPluginConfig: "'{}'"}, off: columnEnabled,
 		describe: `format('request integration %s %L', t.id, t.name)`,
 	}},
 	{name: tableLibraryCollections, handling: secretRestored, why: urlSlug},
@@ -742,6 +760,12 @@ func (t secretTable) scrubInto(ctx context.Context, tx pgx.Tx, live string, resu
 	rows := fmt.Sprintf(`json_populate_recordset(NULL::%s, $1::json) r`, t.name)
 	var set []string
 	for _, col := range slices.DeleteFunc(slices.Clone(s.fromLive), func(col string) bool { return !has(col) }) {
+		if ref, ok := s.fromLiveRefs[col]; ok {
+			table, key, _ := strings.Cut(ref, ".")
+			set = append(set, fmt.Sprintf("%s = CASE WHEN r.%s IS NULL OR EXISTS (SELECT 1 FROM %s x WHERE x.%s = r.%s) THEN r.%s ELSE t.%s END",
+				col, col, table, key, col, col, col))
+			continue
+		}
 		set = append(set, fmt.Sprintf("%s = r.%s", col, col))
 	}
 	if len(set) > 0 {

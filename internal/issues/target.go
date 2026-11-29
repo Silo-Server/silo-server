@@ -1,0 +1,218 @@
+package issues
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/Silo-Server/silo-server/internal/catalog"
+)
+
+// resolveTarget reads what the catalog knows about a target. It answers
+// ErrNotFound when the target is not in the catalog or is not of the kind
+// named.
+func (s *Store) resolveTarget(ctx context.Context, target Target) (Snapshot, error) {
+	snap := Snapshot{Kind: target.Kind, ContentID: target.ContentID}
+	var (
+		title, tmdb, tvdb, imdb string
+		year                    *int
+		itemType                string
+	)
+	switch target.Kind {
+	case KindMovie, KindSeries:
+		err := s.pool.QueryRow(ctx, `
+			SELECT type, COALESCE(title, ''), year, COALESCE(tmdb_id, ''), COALESCE(tvdb_id, ''), COALESCE(imdb_id, '')
+			FROM media_items WHERE content_id = $1`, target.ContentID).
+			Scan(&itemType, &title, &year, &tmdb, &tvdb, &imdb)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return Snapshot{}, ErrNotFound
+		}
+		if err != nil {
+			return Snapshot{}, fmt.Errorf("issues: read target: %w", err)
+		}
+		if itemType != target.Kind {
+			return Snapshot{}, ErrNotFound
+		}
+		snap.Title, snap.Year, snap.ProviderIDs = title, year, providerIDs(tmdb, tvdb, imdb)
+		return snap, nil
+
+	case KindSeason:
+		var seriesID string
+		var season int
+		var etmdb, etvdb, eimdb string
+		err := s.pool.QueryRow(ctx, `
+			SELECT s.series_id, s.season_number,
+			       COALESCE(mi.title, ''), mi.year, COALESCE(mi.tmdb_id, ''), COALESCE(mi.tvdb_id, ''), COALESCE(mi.imdb_id, ''),
+			       COALESCE(s.tmdb_id, ''), COALESCE(s.tvdb_id, ''), COALESCE(s.imdb_id, '')
+			FROM seasons s JOIN media_items mi ON mi.content_id = s.series_id
+			WHERE s.content_id = $1`, target.ContentID).
+			Scan(&seriesID, &season, &title, &year, &tmdb, &tvdb, &imdb, &etmdb, &etvdb, &eimdb)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return Snapshot{}, ErrNotFound
+		}
+		if err != nil {
+			return Snapshot{}, fmt.Errorf("issues: read season: %w", err)
+		}
+		snap.SeriesContentID, snap.SeasonNumber = seriesID, &season
+		snap.Title, snap.Year, snap.ProviderIDs = title, year, providerIDs(tmdb, tvdb, imdb)
+		snap.EpisodeProviderIDs = providerIDs(etmdb, etvdb, eimdb)
+		snap.Numbering = s.seasonNumbering(ctx, target.ContentID)
+		return snap, nil
+
+	case KindEpisode:
+		var seriesID, epTitle string
+		var season, episode int
+		var airDate *time.Time
+		var etmdb, etvdb, eimdb, numbering string
+		err := s.pool.QueryRow(ctx, `
+			SELECT e.series_id, e.season_number, e.episode_number, COALESCE(e.title, ''), e.air_date,
+			       COALESCE(mi.title, ''), mi.year, COALESCE(mi.tmdb_id, ''), COALESCE(mi.tvdb_id, ''), COALESCE(mi.imdb_id, ''),
+			       COALESCE(e.tmdb_id, ''), COALESCE(e.tvdb_id, ''), COALESCE(e.imdb_id, ''),
+			       `+catalog.EpisodeNumberingSQL(episodeFolderSQL)+`
+			FROM episodes e JOIN media_items mi ON mi.content_id = e.series_id
+			WHERE e.content_id = $1`, target.ContentID).
+			Scan(&seriesID, &season, &episode, &epTitle, &airDate, &title, &year, &tmdb, &tvdb, &imdb,
+				&etmdb, &etvdb, &eimdb, &numbering)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return Snapshot{}, ErrNotFound
+		}
+		if err != nil {
+			return Snapshot{}, fmt.Errorf("issues: read episode: %w", err)
+		}
+		snap.SeriesContentID, snap.SeasonNumber, snap.EpisodeNumber = seriesID, &season, &episode
+		snap.Title, snap.Year, snap.ProviderIDs = title, year, providerIDs(tmdb, tvdb, imdb)
+		snap.EpisodeTitle, snap.EpisodeAirDate = epTitle, airDate
+		snap.EpisodeProviderIDs = providerIDs(etmdb, etvdb, eimdb)
+		snap.Numbering = numbering
+		return snap, nil
+	}
+	return Snapshot{}, ErrNotFound
+}
+
+// episodeFolderSQL is the media folder of an episode row e: one of its files'
+// folders, else one of its series' libraries.
+const episodeFolderSQL = `COALESCE(
+	(SELECT mf.media_folder_id FROM media_files mf WHERE mf.episode_id = e.content_id ORDER BY mf.id LIMIT 1),
+	(SELECT mil.media_folder_id FROM media_item_libraries mil WHERE mil.content_id = e.series_id ORDER BY mil.media_folder_id LIMIT 1))`
+
+// seasonNumbering is the numbering of the season's first episode that has a
+// provider id, or empty.
+func (s *Store) seasonNumbering(ctx context.Context, seasonID string) string {
+	var numbering string
+	err := s.pool.QueryRow(ctx, `
+		SELECT `+catalog.EpisodeNumberingSQL(episodeFolderSQL)+`
+		FROM episodes e
+		WHERE e.season_id = $1 AND (BTRIM(COALESCE(e.tvdb_id, '')) <> '' OR BTRIM(COALESCE(e.tmdb_id, '')) <> '')
+		ORDER BY e.episode_number
+		LIMIT 1`, seasonID).Scan(&numbering)
+	if err != nil {
+		return ""
+	}
+	return numbering
+}
+
+func providerIDs(tmdb, tvdb, imdb string) map[string]string {
+	ids := map[string]string{}
+	for key, value := range map[string]string{"tmdb": tmdb, "tvdb": tvdb, "imdb": imdb} {
+		if v := strings.TrimSpace(value); v != "" {
+			ids[key] = v
+		}
+	}
+	return ids
+}
+
+// servedFilesQuery selects the ids of the present files that serve target
+// now: the movie's own file, an episode's file or a multi-episode file
+// spanning it (catalog.ServedEpisodeFilesSQL), or for a season or series any
+// episode file under it. Its placeholders start at $1.
+func servedFilesQuery(target Target) (string, []any) {
+	switch target.Kind {
+	case KindMovie:
+		return `SELECT id FROM media_files WHERE content_id = $1 AND episode_id IS NULL AND missing_since IS NULL`,
+			[]any{target.ContentID}
+	case KindEpisode:
+		return `SELECT id FROM (` + catalog.ServedEpisodeFilesSQL + `) served`, []any{[]string{target.ContentID}}
+	case KindSeason:
+		return `SELECT f.id FROM media_files f JOIN episodes e ON e.content_id = f.episode_id
+			WHERE e.season_id = $1 AND f.missing_since IS NULL`, []any{target.ContentID}
+	default:
+		return `SELECT f.id FROM media_files f JOIN episodes e ON e.content_id = f.episode_id
+			WHERE e.series_id = $1 AND f.missing_since IS NULL`, []any{target.ContentID}
+	}
+}
+
+const versionColumns = `mf.id, COALESCE(mf.edition_key, ''), COALESCE(mf.edition_raw, ''), COALESCE(mf.resolution, ''),
+	COALESCE(mf.hdr, false), COALESCE(mf.codec_video, ''), COALESCE(mf.codec_audio, ''), COALESCE(mf.container, ''),
+	COALESCE(mf.file_size, 0), COALESCE(mf.presentation_part_index, 0), COALESCE(mf.presentation_part_total, 0)`
+
+// versions lists the target's present files the viewer may play (library
+// access and quality ceiling, as the catalog applies them), oldest first, at
+// most limit; only fileID when it is set.
+func (s *Store) versions(ctx context.Context, access catalog.AccessFilter, target Target, fileID *int, limit int) ([]*VersionSnapshot, error) {
+	served, args := servedFilesQuery(target)
+	where := []string{"mf.id IN (" + served + ")"}
+	if fileID != nil {
+		args = append(args, *fileID)
+		where = append(where, fmt.Sprintf("mf.id = $%d", len(args)))
+	}
+	conditions, args := catalog.MediaFileAccessSQL("mf", access, args)
+	where = append(where, conditions...)
+	args = append(args, limit)
+	rows, err := s.pool.Query(ctx, `SELECT `+versionColumns+` FROM media_files mf WHERE `+strings.Join(where, " AND ")+`
+		ORDER BY mf.id LIMIT $`+strconv.Itoa(len(args)), args...)
+	if err != nil {
+		return nil, fmt.Errorf("issues: read versions: %w", err)
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (*VersionSnapshot, error) {
+		var v VersionSnapshot
+		err := row.Scan(&v.FileID, &v.EditionKey, &v.EditionRaw, &v.Resolution, &v.HDR, &v.VideoCodec, &v.AudioCodec,
+			&v.Container, &v.FileSize, &v.PartIndex, &v.PartTotal)
+		return &v, err
+	})
+}
+
+// targetVersion returns fileID's version when it serves the target and the
+// viewer may play it, or ErrNotFound.
+func (s *Store) targetVersion(ctx context.Context, access catalog.AccessFilter, target Target, fileID int) (*VersionSnapshot, error) {
+	found, err := s.versions(ctx, access, target, &fileID, 1)
+	if err != nil {
+		return nil, err
+	}
+	if len(found) == 0 {
+		return nil, ErrNotFound
+	}
+	return found[0], nil
+}
+
+// soleVersion returns the target's only version the viewer may play, or nil
+// when there are none or several. Only movies and episodes have versions.
+func (s *Store) soleVersion(ctx context.Context, access catalog.AccessFilter, target Target) (*VersionSnapshot, error) {
+	if target.Kind != KindMovie && target.Kind != KindEpisode {
+		return nil, nil
+	}
+	found, err := s.versions(ctx, access, target, nil, 2)
+	if err != nil || len(found) != 1 {
+		return nil, err
+	}
+	return found[0], nil
+}
+
+// accessContentID is the catalog item whose access decides who may see a
+// content id of any kind: a movie or series itself, or a season's or
+// episode's series. Empty when the catalog has no such item.
+func (s *Store) accessContentID(ctx context.Context, contentID string) (string, error) {
+	var id string
+	err := s.pool.QueryRow(ctx, `SELECT COALESCE(
+		(SELECT content_id FROM media_items WHERE content_id = $1 AND type IN ('movie', 'series')),
+		(SELECT series_id FROM seasons WHERE content_id = $1),
+		(SELECT series_id FROM episodes WHERE content_id = $1), '')`, contentID).Scan(&id)
+	if err != nil {
+		return "", fmt.Errorf("issues: resolve content: %w", err)
+	}
+	return id, nil
+}

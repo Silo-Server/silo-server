@@ -1,8 +1,8 @@
 // Package pluginsettings keeps settings a plugin's config schema shapes for
-// records that store them encrypted and return only their public fields,
-// such as profiles' notification destinations. It owns how a write merges
-// over stored settings, which stored values may be read back, and how text a
-// plugin wrote is cleaned of them.
+// records that store them encrypted and return only their public fields:
+// profiles' notification destinations and issue tracker connections. It owns
+// how a write merges over stored settings, which stored values may be read
+// back, and how text a plugin wrote is cleaned of them.
 package pluginsettings
 
 import (
@@ -162,6 +162,13 @@ func Merge(f Fields, stored Settings, write map[string]any, clearSecrets []strin
 	}
 	slices.Sort(secret)
 	return Settings{Values: merged, WriteOnly: secret}, nil
+}
+
+// Typed reports whether a write sets key to a value of its own rather than
+// leaving a stored secret as it is.
+func Typed(write map[string]any, key string) bool {
+	value, ok := write[key]
+	return ok && !blank(value)
 }
 
 func blank(value any) bool {

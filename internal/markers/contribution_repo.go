@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -124,7 +125,7 @@ var currentAmendHashSQL = `left(encode(sha256(convert_to(
 	                || '|' || COALESCE(NULLIF(CASE WHEN COALESCE(e.episode_number, 0) <= 0 THEN COALESCE(mf.episode_number, 0)
 	                                               ELSE e.episode_number END, 0)::text, '')
 	                || '|' || COALESCE(BTRIM(e.tmdb_id), '') || '|' || COALESCE(BTRIM(e.imdb_id), '') || '|' || COALESCE(BTRIM(e.tvdb_id), '')
-	                || '|' || ` + episodeNumberingSQL("mf.media_folder_id") + `
+	                || '|' || ` + catalog.EpisodeNumberingSQL("mf.media_folder_id") + `
 	         FROM episodes e
 	         LEFT JOIN media_items si ON si.content_id = e.series_id
 	         WHERE e.content_id = NULLIF(BTRIM(mf.episode_id), '')),

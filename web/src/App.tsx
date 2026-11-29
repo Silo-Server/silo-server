@@ -113,6 +113,9 @@ const AdminDiagnostics = lazy(() => import("@/pages/AdminDiagnostics"));
 const AdminAccessGroups = lazy(() => import("@/pages/AdminAccessGroups"));
 const AdminUsers = lazy(() => import("@/pages/AdminUsers"));
 const AdminRequests = lazy(() => import("@/pages/AdminRequests"));
+const AdminIssues = lazy(() => import("@/pages/AdminIssues"));
+const Issues = lazy(() => import("@/pages/Issues"));
+const IssueDetail = lazy(() => import("@/pages/IssueDetail"));
 const AdminDevices = lazy(() => import("@/pages/AdminDevices"));
 const AdminLibraries = lazy(() => import("@/pages/AdminLibraries"));
 const AdminAutoscan = lazy(() => import("@/pages/AdminAutoscan"));
@@ -392,6 +395,7 @@ export function QueryCacheManager() {
       qc.removeQueries({ queryKey: ["home-row-peek"] });
       qc.removeQueries({ queryKey: ["calendar"] });
       qc.removeQueries({ queryKey: ["requests"] });
+      qc.removeQueries({ queryKey: ["issues"] });
       qc.removeQueries({ queryKey: ["notifications"] });
       // Recommendation rows include per-profile user_state (is_favorite, etc.);
       // the taste-seed picker depends on this for pre-selection.
@@ -573,6 +577,7 @@ function AppRoutes() {
                   </Route>
                   <Route path="requests" element={<AdminRequests />} />
                   <Route path="requests/discover" element={<AdminRequestDiscover />} />
+                  <Route path="issues" element={<AdminIssues />} />
                   <Route path="autoscan" element={<AdminAutoscan />} />
                   <Route path="autoscan/activity" element={<AdminAutoscanActivity />} />
                   <Route path="history" element={<AdminPlaybackHistory />} />
@@ -797,6 +802,8 @@ function AppRoutes() {
                           />
                           <Route path="/calendar" element={<Calendar />} />
                           <Route path="/notifications" element={<Notifications />} />
+                          <Route path="/issues" element={<Issues />} />
+                          <Route path="/issues/:id" element={<IssueDetail />} />
                           {/* Retired second profile Home editor; keep old links working. */}
                           <Route
                             path="/profile/customize-home"

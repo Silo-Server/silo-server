@@ -1449,6 +1449,7 @@
 ./internal/backup TestCarryOntoAnOlderKeyDropsSharedRowsDB
 ./internal/backup TestCarryDropsAProfileKeyItCannotBindDB
 ./internal/backup TestCarryMovesAnswerSequencePastCarriedLinksDB
+./internal/backup TestScrubKeepsTheBorrowChoiceWithItsServerDB
 ./internal/backup TestEncryptedS3RoundTripDB
 ./internal/backup TestFullRestoresAreSerializedDB
 ./internal/backup TestOtherConnectionsCountsOnlyOtherClientsDB
@@ -1708,3 +1709,20 @@
 # The first enrollment of a node key for a device records one audit row; a renewal
 # records none; a failed audit write withdraws the new entry.
 ./internal/apiv2 TestDirectConnectionEnrollmentAuditDB
+
+# Issues: one open issue per problem under concurrent creates,
+# reporters' privacy, replay and quota, status rules, receipts and deletion,
+# and tracker mirroring (edge-triggered status, fencing, detaching).
+./internal/issues TestConcurrentReportsShareOneIssueDB
+./internal/issues TestReportersStayPrivateDB
+./internal/issues TestReplayQuotaAndReuseDB
+./internal/issues TestStatusRulesDB
+./internal/issues TestReceiptAndWithdrawDB
+./internal/issues TestTrackerMirrorsStatusBothWaysDB
+./internal/issues TestLostCreateAnswerIsSettledOnCloseDB
+./internal/issues TestDisabledConnectionPausesDB
+./internal/issues TestTrackerSecretSettingsDB
+./internal/issues TestBorrowedServerMoveStopsSecretsDB
+./internal/issues TestReopenDuringLookupIsFiledDB
+./internal/issues TestStalePullDoesNotUndoLocalChangeDB
+./internal/issues TestMissingAndMovedTrackersDetachDB
