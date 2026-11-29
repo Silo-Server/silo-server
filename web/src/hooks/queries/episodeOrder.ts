@@ -98,6 +98,35 @@ export async function storedDespiteError(
   }
 }
 
+/**
+ * After an arrangement save failed: whether the stored arrangement holds the
+ * seasons sent, episode for episode. storedDespiteError compares only the
+ * order around it, which another admin's arrangement from the same order
+ * matches too.
+ */
+export async function arrangementStored(
+  contentId: string,
+  sent: ReadonlyArray<{ number: number; episodes: readonly string[] }>,
+): Promise<boolean> {
+  const keysBySeason = (seasons: ReadonlyArray<{ number: number; episodes: readonly string[] }>) =>
+    new Map(
+      seasons.filter((s) => s.episodes.length > 0).map((s) => [s.number, s.episodes.join("\n")]),
+    );
+  try {
+    const stored = await v2("GET /api/v2/admin/items/{id}/custom-seasons", {
+      path: { id: contentId },
+      timeoutMs: 60_000,
+    });
+    const want = keysBySeason(sent);
+    const got = keysBySeason(
+      stored.seasons.map((s) => ({ number: s.number, episodes: s.episodes.map((e) => e.key) })),
+    );
+    return want.size === got.size && [...want].every(([n, keys]) => got.get(n) === keys);
+  } catch {
+    return false;
+  }
+}
+
 /** Saves of a series' order and arrangement share it: the series page shows one renumbering. */
 export const episodeOrderSaveKey = (contentId: string) =>
   ["episode-order-save", contentId] as const;

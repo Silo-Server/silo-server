@@ -439,7 +439,7 @@ export function EpisodeSummary({
             <span className="truncate">{episode.file}</span>
           </div>
         ) : (
-          <div className="text-muted-foreground/60 text-xs">
+          <div className="text-muted-foreground text-xs italic">
             {t("web.item.arrangeSeasons.noFile")}
           </div>
         )}

@@ -27,6 +27,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import {
+  arrangementStored,
   isEpisodeOrderConflict,
   isRenumberFailure,
   storedDespiteError,
@@ -236,24 +237,22 @@ export function SeasonArranger({
       order_id: data.choice.order_id,
       file_order: data.choice.file_order,
     };
+    const sentSeasons = [
+      ...seasons.map((s, i) => ({
+        number: i + 1,
+        title: s.title,
+        overview: s.overview,
+        poster: s.poster?.ref,
+        episodes: s.episodeKeys,
+      })),
+      { number: 0, title: "", overview: "", episodes: specials },
+    ];
     setNotice(null);
     save.mutate(
       {
         etag: sentETag,
         onSaved: onDone,
-        body: {
-          ...base,
-          seasons: [
-            ...seasons.map((s, i) => ({
-              number: i + 1,
-              title: s.title,
-              overview: s.overview,
-              poster: s.poster?.ref,
-              episodes: s.episodeKeys,
-            })),
-            { number: 0, title: "", overview: "", episodes: specials },
-          ],
-        },
+        body: { ...base, seasons: sentSeasons },
       },
       {
         onError: async (err) => {
@@ -266,11 +265,13 @@ export function SeasonArranger({
             setNotice("conflict");
             return;
           }
+          // Another admin's arrangement from the same order moves the ETag
+          // to the same choice, so the seasons themselves must match.
           const stored = await storedDespiteError(queryClient, contentId, sentETag, {
             ...base,
             layout: "custom",
           });
-          if (stored) {
+          if (stored && (await arrangementStored(contentId, sentSeasons))) {
             setEtag(stored);
             setNotice("savedNotApplied");
             return;
