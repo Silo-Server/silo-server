@@ -372,7 +372,8 @@ package.
   the stream and subtitle handlers (`HandleStream`, `handleSubtitle`,
   `SubtitleFonts`). No reconstruct is attempted on a hit. It answers
   `410 playback_session_ended` when the session's attempt row records an
-  administrator's or the paused timeout's stop for the requesting account, and
+  administrator's or the paused timeout's stop for the requesting account (and
+  its profile, when the request selects one and the attempt has one), and
   `404` otherwise (`writeDeniedPlaybackSession`), so a player resuming an
   expired session starts over instead of leaving. A failed attempt read answers
   a retryable `503`. A request authorized only by the plan URL's `st`
@@ -732,7 +733,7 @@ flowchart TD
     end
     subgraph Node["API, proxy, relay to a transcode node, resolve — every serve"]
         G[verifyToken OK] --> L{GET silo:streamauth:session_id}
-        L -- present deny --> F[410, no media bytes]
+        L -- present deny --> F["no media bytes<br/>proxy and relays: 410<br/>API: 410, 404 or 503"]
         L -- absent / redis-err --> SV[serve bytes  fail-open]
     end
 ```
