@@ -292,6 +292,26 @@ func TestSeriesFileTitleSkipsAbsoluteNumber(t *testing.T) {
 	}
 }
 
+// Providers and file names disagree on whether a two-part episode's title
+// carries its part number; the fit must not call that a different episode.
+func TestFileTitleMatchesEpisodePartMarkers(t *testing.T) {
+	for _, tc := range []struct {
+		file, episode string
+		want          bool
+	}{
+		{"Politics", "Politics (1)", true},
+		{"Children of the Gods (Part 2)", "Children of the Gods", true},
+		{"Within the Serpent's Grasp", "Within the Serpent's Grasp, Part 1", true},
+		{"Politics (1)", "Politics (2)", false},
+		{"Politics", "Emancipation (1)", false},
+		{"Emancipation", "Emancipation", true},
+	} {
+		if got := fileTitleMatchesEpisode(tc.file, tc.episode); got != tc.want {
+			t.Errorf("fileTitleMatchesEpisode(%q, %q) = %v, want %v", tc.file, tc.episode, got, tc.want)
+		}
+	}
+}
+
 // A localization pass writes ep's IDs onto the row at its numbers, so a row
 // that lacks the structure ID is not ep: the pass would take the ID from the
 // row that holds it.

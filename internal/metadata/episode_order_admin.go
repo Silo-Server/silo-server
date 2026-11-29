@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path"
+	"regexp"
 	"sync"
 
 	"github.com/jackc/pgx/v5"
@@ -151,9 +152,29 @@ func (p *placedFiles) add(file seriesFileLink, ep *EpisodeResult) {
 		return
 	}
 	p.Titled++
-	if episodeTitleSimilarity(file.Title, ep.Title) >= 0.8 {
+	if fileTitleMatchesEpisode(file.Title, ep.Title) {
 		p.TitleMatches++
 	}
+}
+
+// titlePartMarker is a trailing part number on a two-part episode's title:
+// "Politics (1)", "Politics (Part 1)", "Politics, Part 1", "Politics Pt. 1".
+var titlePartMarker = regexp.MustCompile(`(?i)(?:\s*\(\s*(?:(?:part|pt\.?)\s*)?(?:\d{1,2}|[ivx]{1,4})\s*\)|,?\s+(?:part|pt\.?)\s*(?:\d{1,2}|[ivx]{1,4}|one|two|three))\s*$`)
+
+// fileTitleMatchesEpisode reports whether a file's title names ep. Providers
+// and file names disagree on whether a two-part episode's title carries its
+// part number, so a part marker on one side only is ignored; two different
+// part numbers still disagree.
+func fileTitleMatchesEpisode(fileTitle, episodeTitle string) bool {
+	if episodeTitleSimilarity(fileTitle, episodeTitle) >= 0.8 {
+		return true
+	}
+	fileBase := titlePartMarker.ReplaceAllString(fileTitle, "")
+	episodeBase := titlePartMarker.ReplaceAllString(episodeTitle, "")
+	if (fileBase == fileTitle) == (episodeBase == episodeTitle) {
+		return false
+	}
+	return episodeTitleSimilarity(fileBase, episodeBase) >= 0.8
 }
 
 // episodeOrderListerProvider is a provider that lists a series' episode orders.
