@@ -400,11 +400,11 @@ func TestRedeemAppCodeKeyEnrolledDB(t *testing.T) {
 	}
 	for _, tc := range []struct {
 		name           string
-		person, device func() testKey
+		person, device func(*testing.T) testKey
 		member         string
 	}{
-		{name: "device key", person: func() testKey { return newTestKey(t) }, device: func() testKey { return otherDevice }, member: KeyMemberDevice},
-		{name: "person key", person: func() testKey { return otherPerson }, device: func() testKey { return newTestKey(t) }, member: KeyMemberPerson},
+		{name: "device key", person: newTestKey, device: func(*testing.T) testKey { return otherDevice }, member: KeyMemberDevice},
+		{name: "person key", person: func(*testing.T) testKey { return otherPerson }, device: newTestKey, member: KeyMemberPerson},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			user := env.localAccount(t, "appcodekey-"+tc.member, models.RoleUser)
@@ -412,7 +412,7 @@ func TestRedeemAppCodeKeyEnrolledDB(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			err = redeem(t, issued.Code, tc.person(), tc.device())
+			err = redeem(t, issued.Code, tc.person(t), tc.device(t))
 			var enrolled *KeyEnrolledError
 			if !errors.As(err, &enrolled) || enrolled.Member != tc.member {
 				t.Fatalf("redeem = %v, want %s named as enrolled", err, tc.member)

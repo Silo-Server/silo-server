@@ -124,8 +124,9 @@ func demoVisitor(ctx context.Context, settings apimw.DemoSettingsReader) (bool, 
 // of a demo visitor gets the same answer, whether it was opened by password,
 // by device sign-in or with no record of how. A caller that is not the
 // account's own login session (an API key, an administrator acting as the
-// account, a remote-playback session) and another app's session keep their
-// own answers, and the setting is not read for them.
+// account) and another app's session keep their own answers, and the setting
+// is not read for them. A remote-playback session never gets here:
+// RequireAuth refuses it on these routes first.
 func demoVisitorOwnSession(ctx context.Context, settings apimw.DemoSettingsReader) (bool, *Problem) {
 	claims := claimsFrom(ctx)
 	if !claims.IsOwnLoginSession() || claims.IsGrantedApp() {
@@ -138,7 +139,7 @@ func demoVisitorOwnSession(ctx context.Context, settings apimw.DemoSettingsReade
 // listDevicePreapprovals answer a demo visitor.
 const demoVisitorKeyListRule = " In demo mode a caller that is not an administrator gets an empty list, whatever the account holds: demo visitors share one account, so its devices and approvals are other visitors'. " +
 	"That holds for every login session of such a caller, however it was opened, so it is decided before the session rule above: a session opened by device sign-in, or before this server recorded how sessions open, gets the empty list too rather than 403. " +
-	"An API key, an administrator acting as the account and another app's session are refused as above, and the setting is not read for them. " +
+	"An API key, an administrator acting as the account, a remote-playback session and another app's session are refused as above, and the setting is not read for them. " +
 	"For any other such caller, a server whose every read of whether demo mode is on has failed since it started answers 500 internal_error rather than the list; once a read has succeeded, a failed read answers from the last value. An administrator gets the full list."
 
 // demoVisitorListing reports whether listSessions answers the caller with

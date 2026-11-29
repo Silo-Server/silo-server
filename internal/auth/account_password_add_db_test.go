@@ -253,6 +253,8 @@ func addPasswordDeviceSignInWindow(t *testing.T, env *keyEnv) {
 				env.exec(t, `DELETE FROM device_login_requests WHERE id = $1`, requestID)
 			}},
 		{name: "addpw-device-old", approver: env.keySession, after: env.agedPastWindow, want: ErrRecentSignInRequired},
+		// Inside the window too: nothing records how it was approved.
+		{name: "addpw-noorigin-fresh", direct: env.noOrigin, want: ErrRecentSignInRequired},
 		{name: "addpw-noorigin-old", direct: env.noOrigin, after: env.agedPastWindow, want: ErrRecentSignInRequired},
 		{name: "addpw-appkey-old", direct: env.keySession, after: env.agedPastWindow},
 	} {

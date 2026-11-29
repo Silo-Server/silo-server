@@ -11,9 +11,10 @@ import (
 // error; an entry it cannot withdraw lapses at its lease end.
 type SessionWithdrawer interface {
 	RevokeSession(ctx context.Context, userID int, sessionID string)
-	// RevokeSessions does what RevokeSession does for each of the account's
-	// sessions, from one read of the account's entries, and stops when ctx
-	// ends (directconn.Coordination.RevokeSessions).
+	// RevokeSessions withdraws several of the account's sessions from one
+	// read of the account's entries, and stops when ctx ends. Unlike a
+	// RevokeSession per session it carries on past an entry that keeps
+	// changing (directconn.Coordination.RevokeSessions).
 	RevokeSessions(ctx context.Context, userID int, sessionIDs []string)
 }
 

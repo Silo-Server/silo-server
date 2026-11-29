@@ -471,11 +471,13 @@ func (c *Coordination) RevokeSession(ctx context.Context, userID int, sessionID 
 }
 
 // RevokeSessions withdraws every entry of the account that one of the login
-// sessions last enrolled or renewed, as RevokeSession does for each, from one
-// listing of the account's entries. Empty session IDs select nothing. An entry
-// that keeps changing under it is skipped and lapses at its lease end, and the
-// account's other entries are still withdrawn, as separate RevokeSession calls
-// would; a store failure ends the call. Unlike the other revocations it stops
+// sessions last enrolled or renewed, from one listing of the account's
+// entries. Empty session IDs select nothing. It is not a RevokeSession call
+// per session. An entry that keeps changing under it is skipped, to lapse at
+// its lease end, and the walk goes on to the later entries, the same
+// session's included, where RevokeSession stops at that entry. A
+// store failure ends the call for every session at once, where separate
+// calls would each try on their own. Unlike the other revocations it stops
 // when ctx ends: its caller runs it after the request, under one budget for
 // every account a change reached (the app key switch-off's withdrawal), and
 // cleanupTimeout still bounds a single call.
