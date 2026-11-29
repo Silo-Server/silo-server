@@ -312,8 +312,9 @@ type postLoad struct {
 	out     io.Writer
 	// liveOwn are the server-specific settings the live server holds, which
 	// a replace gives the restored database after these steps
-	// (CarryServerSpecificSettings); none for a separate restore. What they
-	// replace is not reported as lost.
+	// (CarryServerSpecificSettings); none for a separate restore. An outbound
+	// unit cleared here that has a credential among them is reported as kept,
+	// not as one to enter again.
 	liveOwn []string
 }
 
