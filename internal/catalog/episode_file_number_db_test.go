@@ -62,3 +62,51 @@ func TestGetBySeriesAndFileNumberDB(t *testing.T) {
 		}
 	}
 }
+
+// A series in DVD order: the episode TVDB's default order numbers 1×8 is
+// shown at 1×12, and another one is shown at 1×8. A watch service's 1×8 is
+// the first. A parked (unlisted) row is never found.
+func TestGetBySeriesAndProviderNumberDB(t *testing.T) {
+	ctx := context.Background()
+	pool := newTestPool(t)
+	seriesID := fmt.Sprintf("provider-number-lookup-%d", time.Now().UnixNano())
+	renumbered, shown, plain, parked := seriesID+"-s1e12", seriesID+"-s1e8", seriesID+"-s1e1", seriesID+"-s1e30"
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, seriesID)
+	})
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO media_items (content_id, type, title, status, genres)
+		VALUES ($1, 'series', 'Provider Number Lookup', 'matched', '{}'::text[])`, seriesID); err != nil {
+		t.Fatalf("seed series: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO episodes (content_id, series_id, season_number, episode_number, provider_season_number, provider_episode_number, unlisted, title)
+		VALUES ($1, $5, 1, 12, 1, 8, false, 'TVDB 1x8'),
+		       ($2, $5, 1, 8, 1, 3, false, 'TVDB 1x3'),
+		       ($3, $5, 1, 1, NULL, NULL, false, 'Pilot'),
+		       ($4, $5, 1, 30, 1, 30, true, 'Parked')`, renumbered, shown, plain, parked, seriesID); err != nil {
+		t.Fatalf("seed episodes: %v", err)
+	}
+
+	repo := NewEpisodeRepository(pool)
+	for _, tc := range []struct {
+		season, episode int
+		want            string
+	}{
+		{1, 8, renumbered}, // provider numbers win over the row shown at 1×8
+		{1, 1, plain},      // no provider numbers: the shown numbers
+		{1, 12, ""},        // the row has provider numbers, so its shown ones don't match
+		{1, 30, ""},        // unlisted
+	} {
+		got, err := repo.GetBySeriesAndProviderNumber(ctx, seriesID, tc.season, tc.episode)
+		if tc.want == "" {
+			if !errors.Is(err, ErrEpisodeNotFound) {
+				t.Errorf("%d×%d = %v, %v; want ErrEpisodeNotFound", tc.season, tc.episode, got, err)
+			}
+			continue
+		}
+		if err != nil || got.ContentID != tc.want {
+			t.Errorf("%d×%d = %v, %v; want %s", tc.season, tc.episode, got, err, tc.want)
+		}
+	}
+}

@@ -16,7 +16,9 @@ type itemLookup interface {
 
 type episodeLookup interface {
 	GetByID(ctx context.Context, contentID string) (*models.Episode, error)
-	GetBySeriesAndNumber(ctx context.Context, seriesID string, season, episode int) (*models.Episode, error)
+	// GetBySeriesAndProviderNumber finds an episode by the numbers its provider
+	// gives it in its default order (catalog.EpisodeRepository).
+	GetBySeriesAndProviderNumber(ctx context.Context, seriesID string, season, episode int) (*models.Episode, error)
 }
 
 type providerIDLookup interface {
@@ -262,7 +264,9 @@ func (r *StableIdentityResolver) ResolveEpisodeContentID(
 	if err != nil || strings.TrimSpace(seriesID) == "" {
 		return "", err
 	}
-	episode, err := r.episodes.GetBySeriesAndNumber(ctx, seriesID, seasonNumber, episodeNumber)
+	// Watch services send the provider's default numbers (ProviderNumbers),
+	// which a series shown in another order does not show.
+	episode, err := r.episodes.GetBySeriesAndProviderNumber(ctx, seriesID, seasonNumber, episodeNumber)
 	if err != nil {
 		if errors.Is(err, catalog.ErrEpisodeNotFound) {
 			return "", nil

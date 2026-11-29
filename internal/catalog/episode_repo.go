@@ -799,6 +799,24 @@ func (r *EpisodeRepository) GetBySeriesAndFileNumber(ctx context.Context, series
 	) e ORDER BY probe LIMIT 1`, seriesID, season, episode))
 }
 
+// GetBySeriesAndProviderNumber returns the listed episode a provider numbers
+// season, episode in its default order (models.Episode.ProviderNumbers): the
+// row whose provider numbers are those (a series shown in another order),
+// else the row with those numbers and no provider numbers of its own. Watch
+// services address episodes by those numbers.
+func (r *EpisodeRepository) GetBySeriesAndProviderNumber(ctx context.Context, seriesID string, season, episode int) (*models.Episode, error) {
+	// Two exact probes, as GetBySeriesAndFileNumber.
+	return scanEpisode(r.pool.QueryRow(ctx, `SELECT `+episodeColumns+` FROM (
+		(SELECT 0 AS probe, `+episodeColumns+` FROM episodes
+		 WHERE series_id = $1 AND provider_season_number = $2 AND provider_episode_number = $3 AND NOT unlisted
+		 LIMIT 1)
+		UNION ALL
+		(SELECT 1 AS probe, `+episodeColumns+` FROM episodes
+		 WHERE series_id = $1 AND season_number = $2 AND episode_number = $3
+		   AND provider_season_number IS NULL AND NOT unlisted)
+	) e ORDER BY probe LIMIT 1`, seriesID, season, episode))
+}
+
 // ListBySeriesAndAirDates retrieves provider episode rows for a series keyed by
 // air date. It intentionally does not use episodeAvailabilityPredicate because
 // callers use it to link files before episode_libraries rows exist.

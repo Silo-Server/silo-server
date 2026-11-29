@@ -149,7 +149,10 @@ fetch on its own.
 Watch sync scrobbles and intro marker lookups send season and episode numbers
 next to provider IDs. A series shown in another order keeps each episode's
 place in its provider's default order in `episodes.provider_season_number`,
-`provider_episode_number` and `provider_numbering`, and those are sent.
+`provider_episode_number` and `provider_numbering`, and those are sent. Watch
+history that comes back by number (history import and reconciliation) is
+looked up by the same numbers (`GetBySeriesAndProviderNumber`), never by the
+shown ones.
 
 ## Applying a change
 
