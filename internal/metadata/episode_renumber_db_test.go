@@ -151,6 +151,11 @@ func TestApplyEpisodeMergesDB(t *testing.T) {
 	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM media_files WHERE id = $1`, fileID) })
 
 	userID := insertRenumberTestProgress(t, pool, "merge", nonce, duplicate, 700, 1440)
+	// An admin's German description on the duplicate goes with it.
+	if _, err := pool.Exec(ctx, `INSERT INTO episode_localizations (episode_content_id, language, title, overview, overview_source)
+		VALUES ($1, 'de', 'Los!', 'Meine Beschreibung', 'manual')`, duplicate); err != nil {
+		t.Fatal(err)
+	}
 
 	tx, err := pool.Begin(ctx)
 	if err != nil {
@@ -182,6 +187,12 @@ func TestApplyEpisodeMergesDB(t *testing.T) {
 	// The file keeps the numbers its name gives; only its link moves.
 	if episodeID != keep || season != 1 || number != 21 {
 		t.Fatalf("file linked to %s S%dE%d, want %s with its own S1E21", episodeID, season, number, keep)
+	}
+	var overview, source string
+	if err := pool.QueryRow(ctx, `SELECT overview, overview_source FROM episode_localizations
+		WHERE episode_content_id = $1 AND language = 'de'`, keep).Scan(&overview, &source); err != nil ||
+		overview != "Meine Beschreibung" || source != "manual" {
+		t.Fatalf("German localization on %s = %q (%s, %v), want the admin's", keep, overview, source, err)
 	}
 }
 
@@ -267,7 +278,9 @@ func TestApplyEpisodeRenumberShiftDB(t *testing.T) {
 // After an order change and back, S02E01.mkv rode its row to S17E1 and a
 // placeholder row held S03E22.mkv. Relinking puts each file on the episode
 // its name gives, moves library membership with it, and retires the emptied
-// placeholder into the real episode with its watch progress.
+// placeholder into the real episode with its watch progress. S01E05.mkv
+// stays on its episode, which the file order lacks (file numbers -1): no
+// link pass could find that episode for it again.
 func TestRelinkSeriesFilesDB(t *testing.T) {
 	pool := chainBuiltinTestPool(t)
 	ctx := t.Context()
@@ -279,10 +292,11 @@ func TestRelinkSeriesFilesDB(t *testing.T) {
 	s17e1, _ := contentid.ForEpisode(series, 17, 1)
 	s3e22, _ := contentid.ForEpisode(series, 3, 22)
 	placeholder, _ := contentid.ForEpisode(series, 3, 42)
+	unplaced, _ := contentid.ForEpisode(series, 1, 5)
 	for _, e := range []struct {
 		id, source     string
 		season, number int
-	}{{s2e1, "provider", 2, 1}, {s17e1, "provider", 17, 1}, {s3e22, "provider", 3, 22}, {placeholder, "scanner_fallback", 3, 42}} {
+	}{{s2e1, "provider", 2, 1}, {s17e1, "provider", 17, 1}, {s3e22, "provider", 3, 22}, {placeholder, "scanner_fallback", 3, 42}, {unplaced, "provider", 1, 5}} {
 		if err := episodes.Upsert(ctx, &models.Episode{
 			ContentID: e.id, SeriesID: series, SeasonNumber: e.season, EpisodeNumber: e.number,
 			Title: "E", DefaultMetadataLanguage: "en", MetadataSource: e.source,
@@ -309,6 +323,11 @@ func TestRelinkSeriesFilesDB(t *testing.T) {
 	}
 	rode := fileOn("Season 02/Bleach - S02E01.mkv", s17e1, 17, 1)
 	parked := fileOn("Season 03/Bleach - S03E22.mkv", placeholder, 3, 42)
+	kept := fileOn("Season 01/Bleach - S01E05.mkv", unplaced, 1, 5)
+	if _, err := pool.Exec(ctx, `UPDATE episodes SET file_season_number = -1, file_episode_number = -1 WHERE content_id = $1`,
+		unplaced); err != nil {
+		t.Fatal(err)
+	}
 
 	userID := insertRenumberTestProgress(t, pool, "relink", nonce, placeholder, 300, 1440)
 
@@ -330,7 +349,7 @@ func TestRelinkSeriesFilesDB(t *testing.T) {
 	for _, want := range []struct {
 		file    int
 		episode string
-	}{{rode, s2e1}, {parked, s3e22}} {
+	}{{rode, s2e1}, {parked, s3e22}, {kept, unplaced}} {
 		var got string
 		if err := pool.QueryRow(ctx, `SELECT episode_id FROM media_files WHERE id = $1`, want.file).Scan(&got); err != nil || got != want.episode {
 			t.Fatalf("file %d on %q (%v), want %s", want.file, got, err, want.episode)
@@ -341,7 +360,9 @@ func TestRelinkSeriesFilesDB(t *testing.T) {
 		folder).Scan(&members); err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{s2e1, s3e22}; fmt.Sprint(members) != fmt.Sprint(want) {
+	want := []string{s2e1, s3e22, unplaced}
+	sort.Strings(want)
+	if fmt.Sprint(members) != fmt.Sprint(want) {
 		t.Fatalf("library members = %v, want %v", members, want)
 	}
 	var position int
@@ -352,6 +373,45 @@ func TestRelinkSeriesFilesDB(t *testing.T) {
 	var left int
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM episodes WHERE content_id = $1`, placeholder).Scan(&left); err != nil || left != 0 {
 		t.Fatalf("placeholder rows left = %d (%v), want 0", left, err)
+	}
+}
+
+// Trying the absolute layout empties every regular season but one. The empty
+// seasons go, except one an admin locked a field of: switching back would
+// not bring that work back.
+func TestPruneVacatedSeasonsDB(t *testing.T) {
+	pool := chainBuiltinTestPool(t)
+	ctx := t.Context()
+	seasons := catalog.NewSeasonRepository(pool)
+
+	series, _, _ := insertRenumberTestSeries(t, pool, 670_000_000, "Absolute show")
+	for _, n := range []int{1, 2, 3} {
+		id, _ := contentid.ForSeason(series, n)
+		if err := seasons.Upsert(ctx, &models.Season{
+			ContentID: id, SeriesID: series, SeasonNumber: n, DefaultMetadataLanguage: "en", MetadataSource: "provider",
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := pool.Exec(ctx, `UPDATE seasons SET locked_fields = '{1}' WHERE series_id = $1 AND season_number = 2`, series); err != nil {
+		t.Fatal(err)
+	}
+
+	var pruned int64
+	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		var err error
+		pruned, err = pruneVacatedSeasons(ctx, tx, series, []int32{0, 1})
+		return err
+	}); err != nil {
+		t.Fatalf("pruneVacatedSeasons = %v", err)
+	}
+	var left []int
+	rows, err := pool.Query(ctx, `SELECT season_number FROM seasons WHERE series_id = $1 ORDER BY season_number`, series)
+	if err == nil {
+		left, err = pgx.CollectRows(rows, pgx.RowTo[int])
+	}
+	if err != nil || pruned != 1 || fmt.Sprint(left) != "[1 2]" {
+		t.Fatalf("pruned %d, seasons left %v (%v); want season 3 pruned and the locked season 2 kept", pruned, left, err)
 	}
 }
 

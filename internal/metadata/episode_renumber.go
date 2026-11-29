@@ -66,21 +66,27 @@ var renumberIDKeys = []string{contentid.ProviderTVDB, contentid.ProviderTMDB, co
 // provider ID with a target is a duplicate of that target's row (an earlier
 // numbering left it) and merges into it. Any other row nobody claims that
 // sits on a target's numbers is parked after the last episode of its season:
-// it may hold files or watch history, so it is never dropped here. A scanner
-// placeholder there stands in for the episode at its numbers, so it merges
-// into the row that moves there instead.
+// it may hold files or watch history, so it is never dropped here.
+//
+// A scanner placeholder stands in for the episode whose file it holds, so it
+// belongs to the target whose file numbers (fileNumbers: the targets carry
+// them; else their own numbers) are the placeholder's: that target claims it,
+// or, when another row already is that episode, it merges into that row. A
+// placeholder no target's file numbers name is parked like any other row,
+// and relinking its file later retires it.
 //
 // Moves come back as the claimed rows' moves, ordered by their current
 // numbers, then the parked rows', in the same order.
-func planEpisodeRenumber(existing []existingEpisode, targets []EpisodeResult, structureKey string) episodeRenumberPlan {
+func planEpisodeRenumber(existing []existingEpisode, targets []EpisodeResult, structureKey string, fileNumbers bool) episodeRenumberPlan {
 	keys := renumberKeys(structureKey)
 	claims := newRenumberClaims(len(targets))
 	claims.claimByIDs(existing, targets, keys)
+	placeholderMerges, merged := claims.claimPlaceholdersByFile(existing, targets, fileNumbers)
 	claims.claimBySlot(existing, targets, structureKey)
-	merges, merged := duplicateMerges(existing, targets, keys, claims)
-	moves, lastEpisode := claimedMoves(existing, targets, claims, merged)
-	parked, placeholderMerges := parkUnclaimed(existing, targets, claims, merged, lastEpisode)
+	merges := duplicateMerges(existing, targets, keys, claims, merged)
 	merges = append(merges, placeholderMerges...)
+	moves, lastEpisode := claimedMoves(existing, targets, claims, merged)
+	parked := parkUnclaimed(existing, targets, claims, merged, lastEpisode)
 	return episodeRenumberPlan{Moves: append(moves, parked...), Merges: merges}
 }
 
@@ -141,12 +147,57 @@ func (c renumberClaims) claimByIDs(existing []existingEpisode, targets []Episode
 	}
 }
 
+// claimPlaceholdersByFile gives each unclaimed scanner placeholder to the
+// target whose file numbers are the placeholder's numbers (the scanner made it
+// at its file's numbers): an unclaimed target claims it; a placeholder whose
+// target already claimed a row merges into that row. merged marks the
+// placeholders that merge. A target whose file order lacks the episode
+// (fileNumbers and not FileNumbered) names no file.
+func (c renumberClaims) claimPlaceholdersByFile(existing []existingEpisode, targets []EpisodeResult, fileNumbers bool) (merges []episodeMerge, merged map[int]bool) {
+	merged = make(map[int]bool)
+	byFile := make(map[episodeSlot]int, len(targets))
+	for t, target := range targets {
+		slot := episodeSlot{target.SeasonNumber, target.EpisodeNumber}
+		if fileNumbers {
+			if !target.FileNumbered {
+				continue
+			}
+			slot = episodeSlot{target.FileSeasonNumber, target.FileEpisodeNumber}
+		}
+		if _, taken := byFile[slot]; !taken {
+			byFile[slot] = t
+		}
+	}
+	for i, row := range existing {
+		if !row.Fallback {
+			continue
+		}
+		if _, taken := c.claimedBy[i]; taken {
+			continue
+		}
+		t, ok := byFile[episodeSlot{row.Season, row.Episode}]
+		if !ok {
+			continue
+		}
+		if into, claimed := c.claimOf[t]; claimed {
+			merges = append(merges, episodeMerge{From: row.ContentID, Into: existing[into].ContentID})
+			merged[i] = true
+			continue
+		}
+		c.claim(t, i)
+	}
+	return merges, merged
+}
+
 // claimBySlot lets each target still unclaimed claim the unclaimed row at its
-// numbers, unless that row is another episode of the structure provider.
+// numbers, unless that row is another episode of the structure provider or a
+// scanner placeholder (claimPlaceholdersByFile placed those by their files).
 func (c renumberClaims) claimBySlot(existing []existingEpisode, targets []EpisodeResult, structureKey string) {
 	atSlot := make(map[episodeSlot]int, len(existing))
 	for i, row := range existing {
-		atSlot[episodeSlot{row.Season, row.Episode}] = i
+		if !row.Fallback {
+			atSlot[episodeSlot{row.Season, row.Episode}] = i
+		}
 	}
 	for t, target := range targets {
 		if _, done := c.claimOf[t]; done {
@@ -168,9 +219,9 @@ func (c renumberClaims) claimBySlot(existing []existingEpisode, targets []Episod
 }
 
 // duplicateMerges merges each unclaimed row sharing a provider ID with a
-// claimed target into that target's row. merged marks the rows that merge.
-func duplicateMerges(existing []existingEpisode, targets []EpisodeResult, keys []string, claims renumberClaims) (merges []episodeMerge, merged map[int]bool) {
-	merged = make(map[int]bool)
+// claimed target into that target's row, skipping rows already merged, and
+// adds the rows that merge to merged.
+func duplicateMerges(existing []existingEpisode, targets []EpisodeResult, keys []string, claims renumberClaims, merged map[int]bool) (merges []episodeMerge) {
 	targetByID := make(map[string]int)
 	for t, target := range targets {
 		for key, value := range target.ProviderIDs {
@@ -180,7 +231,7 @@ func duplicateMerges(existing []existingEpisode, targets []EpisodeResult, keys [
 		}
 	}
 	for i, row := range existing {
-		if _, ok := claims.claimedBy[i]; ok {
+		if _, ok := claims.claimedBy[i]; ok || merged[i] {
 			continue
 		}
 		for _, key := range keys {
@@ -199,7 +250,7 @@ func duplicateMerges(existing []existingEpisode, targets []EpisodeResult, keys [
 			}
 		}
 	}
-	return merges, merged
+	return merges
 }
 
 // claimedMoves lists the moves of the claimed rows whose numbers differ from
@@ -236,23 +287,15 @@ func claimedMoves(existing []existingEpisode, targets []EpisodeResult, claims re
 
 // parkUnclaimed moves each row nobody claimed or merged that sits on a
 // target's numbers after the last episode of its season, ordered by its
-// current numbers. A scanner placeholder there merges into the row that
-// moves to its numbers instead. lastEpisode advances as rows park.
-func parkUnclaimed(existing []existingEpisode, targets []EpisodeResult, claims renumberClaims, merged map[int]bool, lastEpisode map[int]int) (parked []episodeMove, merges []episodeMerge) {
+// current numbers. lastEpisode advances as rows park.
+func parkUnclaimed(existing []existingEpisode, targets []EpisodeResult, claims renumberClaims, merged map[int]bool, lastEpisode map[int]int) (parked []episodeMove) {
 	targetAt := targetSlotsOf(targets)
 	for i, row := range existing {
 		if _, ok := claims.claimedBy[i]; ok || merged[i] {
 			continue
 		}
-		t, onTarget := targetAt[episodeSlot{row.Season, row.Episode}]
-		if !onTarget {
+		if _, onTarget := targetAt[episodeSlot{row.Season, row.Episode}]; !onTarget {
 			continue
-		}
-		if row.Fallback {
-			if into, claimed := claims.claimOf[t]; claimed {
-				merges = append(merges, episodeMerge{From: row.ContentID, Into: existing[into].ContentID})
-				continue
-			}
 		}
 		lastEpisode[row.Season]++
 		parked = append(parked, episodeMove{
@@ -261,7 +304,7 @@ func parkUnclaimed(existing []existingEpisode, targets []EpisodeResult, claims r
 		})
 	}
 	sortMoves(parked)
-	return parked, merges
+	return parked
 }
 
 // targetSlotsOf maps each target's numbers to its index; a later target at
@@ -423,9 +466,8 @@ func (s *MetadataService) renumberSeriesEpisodes(ctx context.Context, seriesID s
 	if err := rows.Err(); err != nil {
 		return fmt.Errorf("renumber: list episodes of %s: %w", seriesID, err)
 	}
-	plan := planEpisodeRenumber(existing, targets, structureKey)
-	// Duplicates go first: a moving row may need the composed ID a duplicate
-	// still holds, and state merged into a row then moves with it.
+	plan := planEpisodeRenumber(existing, targets, structureKey, episodeStructureOf(ctx).fileNumbers)
+	// Duplicates go first: one may sit on the numbers a moving row takes.
 	if err := applyEpisodeMerges(ctx, tx, seriesID, plan.Merges); err != nil {
 		return err
 	}
@@ -503,6 +545,24 @@ func applyEpisodeMerges(ctx context.Context, tx pgx.Tx, seriesID string, merges 
 			merge.From, merge.Into); err != nil {
 			return fmt.Errorf("renumber merge: carry library membership of %s: %w", merge.From, err)
 		}
+		// The delete cascades to the duplicate's localizations. Text an admin
+		// wrote or AI translated would not come back, so it moves unless the
+		// surviving row has the admin's own; provider text returns on refresh.
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO episode_localizations (episode_content_id, language, title, overview, overview_source)
+			SELECT $2, language, title, overview, overview_source
+			FROM episode_localizations
+			WHERE episode_content_id = $1 AND overview_source IN ('manual', 'ai')
+			ON CONFLICT (episode_content_id, language) DO UPDATE SET
+				title = COALESCE(NULLIF(EXCLUDED.title, ''), episode_localizations.title),
+				overview = EXCLUDED.overview,
+				overview_source = EXCLUDED.overview_source,
+				updated_at = now()
+			WHERE episode_localizations.overview_source <> 'manual'
+			  AND (EXCLUDED.overview_source = 'manual' OR COALESCE(episode_localizations.overview, '') = '')`,
+			merge.From, merge.Into); err != nil {
+			return fmt.Errorf("renumber merge: carry localizations of %s: %w", merge.From, err)
+		}
 		if _, err := tx.Exec(ctx, `DELETE FROM episodes WHERE content_id = $1 AND series_id = $2`,
 			merge.From, seriesID); err != nil {
 			return fmt.Errorf("renumber merge: delete duplicate %s: %w", merge.From, err)
@@ -541,9 +601,11 @@ type fileRelink struct {
 // file named S02E01 is season 2 episode 1 of the order its name follows,
 // whatever row carried it before. Files linked by air date or title keep
 // their row. A file with no row at its numbers is unlinked, unless it sits on
-// a fallback placeholder (its own episode until an order places it). A
-// fallback row whose files all moved to one real episode merges into it.
-func planFileRelinks(files []seriesFileLink, rows map[episodeSlot]string, fallback map[string]bool) ([]fileRelink, []episodeMerge) {
+// a fallback placeholder (its own episode until an order places it) or on an
+// episode the file order lacks (unplaced: file numbers -1), which no link
+// pass could find again. A fallback row whose files all moved to one real
+// episode merges into it.
+func planFileRelinks(files []seriesFileLink, rows map[episodeSlot]string, fallback, unplaced map[string]bool) ([]fileRelink, []episodeMerge) {
 	var relinks []fileRelink
 	kept := make(map[string]bool)
 	movedTo := make(map[string]map[string]bool)
@@ -555,7 +617,7 @@ func planFileRelinks(files []seriesFileLink, rows map[episodeSlot]string, fallba
 			continue
 		}
 		to, ok := rows[episodeSlot{file.Season, file.Episode}]
-		if !ok && fallback[file.EpisodeID] {
+		if !ok && (fallback[file.EpisodeID] || unplaced[file.EpisodeID]) {
 			to = file.EpisodeID
 		}
 		if to == file.EpisodeID {
@@ -687,19 +749,21 @@ func (s *MetadataService) relinkSeriesFiles(ctx context.Context, tx pgx.Tx, seri
 	}
 	rows, err := tx.Query(ctx, `
 		SELECT content_id, COALESCE(file_season_number, season_number),
-		       COALESCE(file_episode_number, episode_number), metadata_source = 'scanner_fallback'
+		       COALESCE(file_episode_number, episode_number), metadata_source = 'scanner_fallback',
+		       file_season_number = -1
 		FROM episodes WHERE series_id = $1
 		ORDER BY file_season_number IS NOT NULL`, seriesID)
 	if err != nil {
 		return 0, 0, fmt.Errorf("relink: list episodes of %s: %w", seriesID, err)
 	}
 	slots := make(map[episodeSlot]string)
-	fallback := make(map[string]bool)
+	fallback, unplaced := make(map[string]bool), make(map[string]bool)
 	for rows.Next() {
 		var id string
 		var slot episodeSlot
 		var isFallback bool
-		if err := rows.Scan(&id, &slot.season, &slot.episode, &isFallback); err != nil {
+		var isUnplaced *bool
+		if err := rows.Scan(&id, &slot.season, &slot.episode, &isFallback, &isUnplaced); err != nil {
 			rows.Close()
 			return 0, 0, fmt.Errorf("relink: scan episode: %w", err)
 		}
@@ -707,12 +771,15 @@ func (s *MetadataService) relinkSeriesFiles(ctx context.Context, tx pgx.Tx, seri
 		if isFallback {
 			fallback[id] = true
 		}
+		if isUnplaced != nil && *isUnplaced {
+			unplaced[id] = true
+		}
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
 		return 0, 0, fmt.Errorf("relink: list episodes of %s: %w", seriesID, err)
 	}
-	relinks, merges := planFileRelinks(files, slots, fallback)
+	relinks, merges := planFileRelinks(files, slots, fallback, unplaced)
 	if err := applyFileRelinks(ctx, tx, seriesID, relinks); err != nil {
 		return 0, 0, err
 	}
@@ -726,16 +793,27 @@ func (s *MetadataService) relinkSeriesFiles(ctx context.Context, tx pgx.Tx, seri
 // does not have (keep lists its season numbers) and that no episode is in any
 // more, inside tx: an order with fewer seasons, or an absolute layout, leaves
 // them behind empty. Seasons cascade to their episodes, so a row that still
-// holds one stays.
+// holds one stays. So does a season an admin customized (locked fields, an
+// uploaded poster, a description of their own): switching back to an order
+// that has it would not bring that work back.
 func pruneVacatedSeasons(ctx context.Context, tx pgx.Tx, seriesID string, keep []int32) (int64, error) {
 	tag, err := tx.Exec(ctx, `
 		DELETE FROM seasons s
 		WHERE s.series_id = $1
 		  AND NOT (s.season_number = ANY($2::int[]))
+		  AND cardinality(s.locked_fields) = 0
 		  AND NOT EXISTS (
 			SELECT 1 FROM episodes e
 			WHERE e.season_id = s.content_id
 			   OR (e.series_id = s.series_id AND e.season_number = s.season_number)
+		  )
+		  AND NOT EXISTS (
+			SELECT 1 FROM series_custom_season_uploads u
+			WHERE u.series_id = s.series_id AND u.path <> '' AND u.path = s.poster_path
+		  )
+		  AND NOT EXISTS (
+			SELECT 1 FROM season_localizations sl
+			WHERE sl.season_content_id = s.content_id AND sl.overview_source = 'manual'
 		  )`, seriesID, keep)
 	if err != nil {
 		return 0, fmt.Errorf("renumber: prune vacated seasons of %s: %w", seriesID, err)

@@ -9,13 +9,20 @@ func renumberTarget(season, number int, ids map[string]string) EpisodeResult {
 	return EpisodeResult{SeasonNumber: season, EpisodeNumber: number, ProviderIDs: ids}
 }
 
+// fileTarget gives target the numbers its file is named with.
+func fileTarget(target EpisodeResult, season, number int) EpisodeResult {
+	target.FileSeasonNumber, target.FileEpisodeNumber, target.FileNumbered = season, number, true
+	return target
+}
+
 func TestPlanEpisodeRenumber(t *testing.T) {
 	cases := []struct {
-		name     string
-		existing []existingEpisode
-		targets  []EpisodeResult
-		want     []episodeMove
-		merges   []episodeMerge
+		name        string
+		existing    []existingEpisode
+		targets     []EpisodeResult
+		fileNumbers bool
+		want        []episodeMove
+		merges      []episodeMerge
 	}{
 		{
 			// Same provider, another order: the provider's episode IDs say where
@@ -87,6 +94,45 @@ func TestPlanEpisodeRenumber(t *testing.T) {
 			merges: []episodeMerge{{From: "fb", Into: "c"}},
 		},
 		{
+			// Files named in another order than the one shown: the placeholder
+			// at S01E01 holds the file of B's episode (B's file numbers are
+			// 1×1), so it merges into B, not into A, which moves to its numbers.
+			name: "placeholder merges into the episode its file names",
+			existing: []existingEpisode{
+				{ContentID: "p", Season: 1, Episode: 1, Fallback: true},
+				{ContentID: "a", Season: 1, Episode: 2, IDs: map[string]string{"tvdb": "tA"}},
+				{ContentID: "b", Season: 1, Episode: 3, IDs: map[string]string{"tvdb": "tB"}},
+			},
+			targets: []EpisodeResult{
+				fileTarget(renumberTarget(1, 1, map[string]string{"tvdb": "tA"}), 1, 2),
+				fileTarget(renumberTarget(1, 2, map[string]string{"tvdb": "tB"}), 1, 1),
+			},
+			fileNumbers: true,
+			want: []episodeMove{
+				{ContentID: "a", FromSeason: 1, FromEpisode: 2, ToSeason: 1, ToEpisode: 1},
+				{ContentID: "b", FromSeason: 1, FromEpisode: 3, ToSeason: 1, ToEpisode: 2},
+			},
+			merges: []episodeMerge{{From: "p", Into: "b"}},
+		},
+		{
+			// With no row for B yet, the placeholder holding B's file is B's
+			// row: it moves to B's numbers.
+			name: "placeholder moves to the new episode its file names",
+			existing: []existingEpisode{
+				{ContentID: "p", Season: 1, Episode: 1, Fallback: true},
+				{ContentID: "a", Season: 1, Episode: 2, IDs: map[string]string{"tvdb": "tA"}},
+			},
+			targets: []EpisodeResult{
+				fileTarget(renumberTarget(1, 1, map[string]string{"tvdb": "tA"}), 1, 2),
+				fileTarget(renumberTarget(1, 2, map[string]string{"tvdb": "tB"}), 1, 1),
+			},
+			fileNumbers: true,
+			want: []episodeMove{
+				{ContentID: "p", FromSeason: 1, FromEpisode: 1, ToSeason: 1, ToEpisode: 2},
+				{ContentID: "a", FromSeason: 1, FromEpisode: 2, ToSeason: 1, ToEpisode: 1},
+			},
+		},
+		{
 			// Bleach after the blend: TVDB's S2E1 row and the old TMDB-numbered
 			// S1E21 row are the same episode, as the bridged TMDB ID shows. The
 			// TVDB row stays; the duplicate merges into it.
@@ -102,7 +148,7 @@ func TestPlanEpisodeRenumber(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got := planEpisodeRenumber(tc.existing, tc.targets, "tvdb")
+			got := planEpisodeRenumber(tc.existing, tc.targets, "tvdb", tc.fileNumbers)
 			if !reflect.DeepEqual(got.Moves, tc.want) || !reflect.DeepEqual(got.Merges, tc.merges) {
 				t.Fatalf("planEpisodeRenumber =\n%+v\nwant moves\n%+v\nmerges\n%+v", got, tc.want, tc.merges)
 			}
@@ -166,7 +212,7 @@ func TestPlanFileRelinks(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			relinks, merges := planFileRelinks(tc.files, rows, fallback)
+			relinks, merges := planFileRelinks(tc.files, rows, fallback, nil)
 			if !reflect.DeepEqual(relinks, tc.relinks) || !reflect.DeepEqual(merges, tc.merges) {
 				t.Fatalf("planFileRelinks =\n%+v\n%+v\nwant\n%+v\n%+v", relinks, merges, tc.relinks, tc.merges)
 			}
