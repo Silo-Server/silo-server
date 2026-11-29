@@ -60,11 +60,16 @@ interface VersionOption {
   fileId: number;
   label: string;
   fileName?: string;
+  /** Size and source, shown when another version has the same label. */
+  detail?: string;
+  /** The file name is shown too when label and detail still match another's. */
+  showFileName?: boolean;
 }
 
 /**
  * The versions the editor offers, in the version picker's order and wording.
- * Versions that would read the same also name their file.
+ * Versions that would read the same add the picker's size and source line,
+ * and then their file name.
  */
 function markerVersionOptions(
   t: Translate,
@@ -78,22 +83,45 @@ function markerVersionOptions(
   const options = editions.flatMap((edition) =>
     [...edition.versions, ...edition.allVersions.filter((v) => !edition.versions.includes(v))].map(
       (version) => {
+        const quality = buildQualitySummary(version);
+        const detail = buildDetailLine(version);
         const summary =
-          buildQualitySummary(version) ||
-          buildDetailLine(version) ||
-          t("web.detail.versions.fileIdFallback", { id: version.file_id });
+          quality || detail || t("web.detail.versions.fileIdFallback", { id: version.file_id });
         return {
           fileId: version.file_id,
           label: editions.length > 1 ? `${edition.label} · ${summary}` : summary,
           fileName: version.file_name,
+          detail: quality ? detail : "",
         };
       },
     ),
   );
-  return options.map((option) =>
-    option.fileName && options.some((o) => o !== option && o.label === option.label)
-      ? { ...option, label: `${option.label} · ${option.fileName}` }
-      : option,
+  const sameLabel = (a: VersionOption, b: VersionOption) => a !== b && a.label === b.label;
+  const withDetail = options.map((option) => ({
+    ...option,
+    detail: options.some((o) => sameLabel(o, option)) ? option.detail : undefined,
+  }));
+  return withDetail.map((option) => ({
+    ...option,
+    showFileName:
+      !!option.fileName &&
+      withDetail.some((o) => sameLabel(o, option) && o.detail === option.detail),
+  }));
+}
+
+/** An option's text; a file name reads in its own direction. */
+function VersionOptionText({ option }: { option: VersionOption }) {
+  return (
+    <>
+      {option.label}
+      {option.detail && ` · ${option.detail}`}
+      {option.showFileName && (
+        <>
+          {" · "}
+          <span dir="auto">{option.fileName}</span>
+        </>
+      )}
+    </>
   );
 }
 
@@ -185,7 +213,7 @@ export function MarkerEditor({
               <SelectContent>
                 {options.map((option) => (
                   <SelectItem key={option.fileId} value={String(option.fileId)}>
-                    {option.label}
+                    <VersionOptionText option={option} />
                   </SelectItem>
                 ))}
               </SelectContent>

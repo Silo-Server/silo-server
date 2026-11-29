@@ -157,16 +157,14 @@ describe("MarkerEditor", () => {
 
   it("tells apart two versions of the same quality", async () => {
     answerMarkers();
-    const remux = version(1, "1080p", "Movie (2020) - Remux.mkv");
-    const web = version(2, "1080p", "Movie (2020) - WEB-DL.mkv");
-    renderEditor({ versions: [remux, web], defaultFileId: web.file_id });
+    // No file names: a viewer without curation rights doesn't get them.
+    const big = { ...version(1, "1080p", ""), file_name: undefined, file_size: 4 * 1024 ** 3 };
+    const small = { ...version(2, "1080p", ""), file_name: undefined, file_size: 2 * 1024 ** 3 };
+    renderEditor({ versions: [big, small], defaultFileId: small.file_id });
 
     await userEvent.click(await screen.findByRole("combobox", { name: "Version" }));
     const options = (await screen.findAllByRole("option")).map((o) => o.textContent);
-    expect(options).toEqual([
-      "1080p · H264 · AAC · Movie (2020) - Remux.mkv",
-      "1080p · H264 · AAC · Movie (2020) - WEB-DL.mkv",
-    ]);
+    expect(options).toEqual(["1080p · H264 · AAC · 4.0 GB", "1080p · H264 · AAC · 2.0 GB"]);
   });
 
   it("shows no version picker for a single version", async () => {
