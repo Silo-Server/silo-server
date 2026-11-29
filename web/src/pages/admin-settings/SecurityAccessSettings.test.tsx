@@ -123,6 +123,14 @@ describe("SecurityAccessSettings", () => {
     expect(screen.getByText(/Any signed-in account/)).toBeInTheDocument();
   });
 
+  it("shows the Silo app rate limits, with their defaults when the server sends none", () => {
+    render(<SecurityAccessSettings />);
+    // Each row's label names its per-minute box.
+    expect(screen.getByLabelText("Silo app sign-in: challenge")).toHaveValue(60);
+    expect(screen.getByLabelText("Silo app sign-in: sign in and add devices")).toHaveValue(60);
+    expect(screen.getByLabelText("Silo app: profile changes")).toHaveValue(20);
+  });
+
   it("stages an edited rate-limit row on the shared save bar", async () => {
     render(<SecurityAccessSettings />);
 

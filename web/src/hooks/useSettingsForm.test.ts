@@ -413,3 +413,35 @@ describe("useSettingsForm unsaved-changes guard", () => {
     expect(registry.result.current).toBe(true);
   });
 });
+
+describe("useSettingsForm apply()", () => {
+  it("guards the save bar's next save with the snapshot its own write left, keeping staged edits", async () => {
+    const before = { "branding.server_name": "Silo", "auth.app_key_sign_in": "true" };
+    snapshot.values = before;
+    const form = renderHook(() => useSettingsForm({ keys: ["branding.server_name"] }));
+    act(() => {
+      form.result.current.setValue("branding.server_name", "Casa");
+    });
+    expect(saveBaseline.current).toBe(before);
+
+    // A switch that applies when pressed writes its key alone.
+    const after = { "branding.server_name": "Silo", "auth.app_key_sign_in": "false" };
+    mutateAsync.mockResolvedValue({
+      values: after,
+      restart_required: false,
+      settingsSnapshot: after,
+    });
+    await act(async () => {
+      await form.result.current.apply({ "auth.app_key_sign_in": "false" });
+    });
+    expect(mutateAsync).toHaveBeenCalledWith({ "auth.app_key_sign_in": "false" }, { quiet: true });
+    snapshot.values = after;
+    form.rerender();
+
+    // The staged edit stays, and its save carries the new validator rather
+    // than the one the switch's write made stale (a 412).
+    expect(form.result.current.dirtyKeys).toEqual(["branding.server_name"]);
+    expect(form.result.current.getValue("branding.server_name")).toBe("Casa");
+    expect(saveBaseline.current).toBe(after);
+  });
+});

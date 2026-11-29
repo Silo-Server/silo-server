@@ -1,5 +1,7 @@
 import { useState } from "react";
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
+
+import { StaleApiRequestContextError } from "@/api/client";
 
 import { V2ProblemError } from "@/api/v2/request";
 import {
@@ -14,6 +16,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccountsAtRisk, useOwnSessionOpenedByKey } from "@/hooks/queries/admin/signInRisk";
+import { useAuth } from "@/hooks/useAuth";
 import { useT } from "@/i18n";
 
 import { AppKeysAtRiskList } from "./AppKeysAtRiskList";
@@ -24,12 +27,10 @@ interface AppKeysOffDialogProps {
   /** Whether password sign-in is on, as saved. */
   localLoginOn: boolean;
   onClose: () => void;
-  /**
-   * Writes auth.app_key_sign_in off. `endsOwnSession` says the write ends
-   * this browser's own session, which a Silo app key opened.
-   * Resolves once the switch is off; a refusal rejects.
-   */
-  onTurnOff: (endsOwnSession: boolean) => Promise<void>;
+  /** Writes auth.app_key_sign_in off; a refusal rejects. */
+  onTurnOff: () => Promise<unknown>;
+  /** The switch is off and this browser is still signed in. */
+  onTurnedOff: () => void;
 }
 
 type Refusal = "changed" | "ownerProtected" | "failed";
@@ -43,8 +44,15 @@ type Refusal = "changed" | "ownerProtected" | "failed";
  * The write leaves password sign-in as it is, so the list's links, judged
  * on the current settings, are the ones the write counts.
  */
-export function AppKeysOffDialog({ localLoginOn, onClose, onTurnOff }: AppKeysOffDialogProps) {
+export function AppKeysOffDialog({
+  localLoginOn,
+  onClose,
+  onTurnOff,
+  onTurnedOff,
+}: AppKeysOffDialogProps) {
   const t = useT();
+  const navigate = useNavigate();
+  const { clearLoginSession } = useAuth();
   const atRisk = useAccountsAtRisk("app_keys_off", true);
   const ownKeySession = useOwnSessionOpenedByKey(true);
   const [pending, setPending] = useState(false);
@@ -67,13 +75,30 @@ export function AppKeysOffDialog({ localLoginOn, onClose, onTurnOff }: AppKeysOf
     !pending &&
     refusal !== "ownerProtected";
 
+  // The write ended this browser's session along with every other key
+  // session: the server has signed it out, so go to sign-in, with no error
+  // and no retry.
+  function signedOutHere() {
+    clearLoginSession();
+    navigate("/login", { replace: true });
+  }
+
   async function confirm() {
     setPending(true);
     setRefusal(null);
     try {
-      await onTurnOff(endsOwnSession);
+      await onTurnOff();
     } catch (error) {
-      if (error instanceof V2ProblemError && error.problemType === "last_sign_in_method") {
+      setPending(false);
+      // With this session ended, the refresh after the write answers 401 and
+      // the client drops the session before the save returns.
+      if (
+        endsOwnSession &&
+        (error instanceof StaleApiRequestContextError ||
+          (error instanceof V2ProblemError && error.status === 401))
+      ) {
+        signedOutHere();
+      } else if (error instanceof V2ProblemError && error.problemType === "last_sign_in_method") {
         // Someone's link was used or expired since the list was read.
         setRefusal("changed");
         void atRisk.refetch();
@@ -83,9 +108,11 @@ export function AppKeysOffDialog({ localLoginOn, onClose, onTurnOff }: AppKeysOf
       } else {
         setRefusal("failed");
       }
-    } finally {
-      setPending(false);
+      return;
     }
+    setPending(false);
+    if (endsOwnSession) signedOutHere();
+    else onTurnedOff();
   }
 
   return (

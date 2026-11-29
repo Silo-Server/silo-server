@@ -1,0 +1,339 @@
+// @vitest-environment jsdom
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter, Route, Routes } from "react-router";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import {
+  setAccessToken,
+  setProfileId,
+  setProfileToken,
+  StaleApiRequestContextError,
+} from "@/api/client";
+import { v2, V2ProblemError } from "@/api/v2/request";
+import type { AccountAtRisk } from "@/hooks/queries/admin/signInRisk";
+
+import { AppKeysGroup } from "./AppKeysGroup";
+
+const mocks = vi.hoisted(() => ({
+  clearLoginSession: vi.fn(),
+  toastSuccess: vi.fn(),
+  toastError: vi.fn(),
+}));
+
+vi.mock("@/hooks/useAuth", () => ({
+  useAuth: () => ({ clearLoginSession: mocks.clearLoginSession }),
+}));
+vi.mock("@/hooks/queries/admin/users", () => ({
+  useAdminUsers: () => ({ data: [] }),
+  useAdminUserCapabilities: () => ({ data: { sign_in_link_email: false } }),
+}));
+vi.mock("sonner", () => ({
+  toast: { success: mocks.toastSuccess, error: mocks.toastError },
+}));
+vi.mock("@/api/v2/request", async (original) => ({
+  ...(await original<typeof import("@/api/v2/request")>()),
+  v2: vi.fn(),
+}));
+
+const LATER = "2030-01-01T12:00:00Z";
+
+function person(id: number, overrides: Partial<AccountAtRisk> = {}): AccountAtRisk {
+  return {
+    id: String(id),
+    username: `person${id}`,
+    role: "user",
+    is_owner: false,
+    break_glass: false,
+    has_password: false,
+    sign_in_link_expires_at: null,
+    ...overrides,
+  };
+}
+
+function problem(type: string, status: number) {
+  return new V2ProblemError("op", {
+    type: `https://siloserver.org/docs/api/v2/problems/${type}`,
+    title: type,
+    status,
+    detail: `raw ${type}`,
+  } as never);
+}
+
+/** Each read of the list answers the next entry; the last one repeats. */
+let atRiskAnswers: Array<AccountAtRisk[] | Error | Promise<AccountAtRisk[]>>;
+let atRiskReads: number;
+let ownSessionByKey: boolean;
+let apply: ReturnType<typeof vi.fn>;
+
+beforeEach(() => {
+  setAccessToken("account");
+  setProfileId("owner");
+  setProfileToken(null);
+  atRiskReads = 0;
+  atRiskAnswers = [[]];
+  ownSessionByKey = false;
+  apply = vi.fn().mockResolvedValue(undefined);
+  vi.mocked(v2).mockImplementation(((op: string) => {
+    switch (op) {
+      case "GET /api/v2/admin/sign-in/accounts-at-risk": {
+        const answer = atRiskAnswers[Math.min(atRiskReads, atRiskAnswers.length - 1)]!;
+        atRiskReads++;
+        if (answer instanceof Error) return Promise.reject(answer);
+        return Promise.resolve(answer).then((items) => ({ items }));
+      }
+      case "GET /api/v2/auth/sessions":
+        return Promise.resolve({
+          items: [],
+          page: { has_more: false },
+          current_session: { id: "s", device_key_id: ownSessionByKey ? "key" : null },
+        });
+      case "POST /api/v2/admin/users/{user_id}/sign-in-links":
+        return Promise.resolve({
+          url: "https://silo.example.test/sign-in-link#t",
+          expires_at: LATER,
+          delivery_status: "not_requested",
+        });
+    }
+    return Promise.reject(new Error(`unexpected ${op}`));
+  }) as never);
+});
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+function mount({ on = true, localLoginOn = true } = {}) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={["/admin/settings/sign-in"]}>
+        <Routes>
+          <Route path="/login" element={<p>Sign-in page</p>} />
+          <Route
+            path="*"
+            element={<AppKeysGroup on={on} localLoginOn={localLoginOn} apply={apply} />}
+          />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+const appSwitch = () => screen.getByRole("switch", { name: "Sign in with the Silo app" });
+const turnOffButton = (dialog: HTMLElement) =>
+  within(dialog).getByRole("button", { name: "Turn off" });
+
+async function openOff(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(appSwitch());
+  return screen.findByRole("alertdialog");
+}
+
+describe("turning Silo app sign-in off", () => {
+  it("lists who signs in only with the app and won't turn off until each has a live link", async () => {
+    const user = userEvent.setup();
+    atRiskAnswers = [[person(5), person(6, { sign_in_link_expires_at: LATER })]];
+    mount();
+    const dialog = await openOff(user);
+
+    expect(
+      await within(dialog).findByText(/2 accounts sign in only with the Silo app\./),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByRole("link", { name: "person5" })).toHaveAttribute(
+      "href",
+      "/admin/users/5?tab=sign-in",
+    );
+    expect(
+      within(dialog).getByRole("button", { name: "Create a sign-in link for person5" }),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByText(/^Sign-in link ready until/)).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("button", { name: "Make another sign-in link for person6" }),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(
+        "Turn off becomes available once every account above has a sign-in link.",
+      ),
+    ).toBeInTheDocument();
+    expect(turnOffButton(dialog)).toBeDisabled();
+    // What it does and doesn't end, before anyone confirms.
+    expect(
+      within(dialog).getByText("Every device signed in with the Silo app is signed out now."),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByRole("link", { name: "end that account’s sessions" })).toHaveAttribute(
+      "href",
+      "/admin/users",
+    );
+  });
+
+  it("enables Turn off once a link is made for the last account without one, and turns off", async () => {
+    const user = userEvent.setup();
+    atRiskAnswers = [[person(5)], [person(5, { sign_in_link_expires_at: LATER })]];
+    mount();
+    const dialog = await openOff(user);
+    await user.click(
+      await within(dialog).findByRole("button", { name: "Create a sign-in link for person5" }),
+    );
+
+    const linkDialog = await screen.findByRole("dialog", { name: "Sign-in link for person5" });
+    await user.click(within(linkDialog).getByRole("button", { name: "Create link" }));
+    await user.click(await within(linkDialog).findByRole("button", { name: "Done" }));
+
+    await waitFor(() => expect(turnOffButton(dialog)).toBeEnabled());
+    expect(within(dialog).getByText(/^Sign-in link ready until/)).toBeInTheDocument();
+    await user.click(turnOffButton(dialog));
+
+    expect(apply).toHaveBeenCalledWith({ "auth.app_key_sign_in": "false" });
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(mocks.toastSuccess).toHaveBeenCalledWith(
+      "Sign in with the Silo app is off. Devices that used it are signed out.",
+    );
+  });
+
+  it("keeps Turn off disabled while the list loads and after it fails, then retries", async () => {
+    const user = userEvent.setup();
+    let fail!: (error: Error) => void;
+    atRiskAnswers = [new Promise((_, reject) => (fail = reject)), []];
+    mount();
+    const dialog = await openOff(user);
+
+    expect(
+      within(dialog).getByRole("status", {
+        name: "",
+      }),
+    ).toHaveTextContent("Checking which accounts sign in only with the Silo app…");
+    expect(turnOffButton(dialog)).toBeDisabled();
+
+    fail(problem("internal_error", 500));
+    expect(
+      await within(dialog).findByText(
+        "Couldn’t check which accounts sign in only with the Silo app, so it can’t be turned off yet.",
+      ),
+    ).toBeInTheDocument();
+    // A failed read is not an empty list.
+    expect(within(dialog).queryByText("Every account has another way to sign in.")).toBeNull();
+    expect(turnOffButton(dialog)).toBeDisabled();
+
+    await user.click(within(dialog).getByRole("button", { name: "Retry" }));
+    expect(
+      await within(dialog).findByText("Every account has another way to sign in."),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(turnOffButton(dialog)).toBeEnabled());
+  });
+
+  it("reads the list again and says why when the server refuses because a link was used or expired", async () => {
+    const user = userEvent.setup();
+    atRiskAnswers = [[person(5, { sign_in_link_expires_at: LATER })], [person(5)]];
+    apply.mockRejectedValue(problem("last_sign_in_method", 409));
+    mount();
+    const dialog = await openOff(user);
+    await waitFor(() => expect(turnOffButton(dialog)).toBeEnabled());
+    await user.click(turnOffButton(dialog));
+
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "Someone’s sign-in link was used or expired in the meantime.",
+    );
+    await waitFor(() => expect(atRiskReads).toBe(2));
+    expect(
+      await within(dialog).findByRole("button", { name: "Create a sign-in link for person5" }),
+    ).toBeInTheDocument();
+    expect(turnOffButton(dialog)).toBeDisabled();
+    expect(mocks.toastError).not.toHaveBeenCalled();
+  });
+
+  it("shows the owner's refusal as what it is, not as something to retry", async () => {
+    const user = userEvent.setup();
+    apply.mockRejectedValue(problem("permission_denied", 403));
+    mount();
+    const dialog = await openOff(user);
+    await waitFor(() => expect(turnOffButton(dialog)).toBeEnabled());
+    await user.click(turnOffButton(dialog));
+
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "The server owner is signed in with the Silo app right now.",
+    );
+    expect(turnOffButton(dialog)).toBeDisabled();
+    expect(within(dialog).queryByRole("button", { name: "Retry" })).toBeNull();
+  });
+
+  it("offers no sign-in link where password sign-in is off, and says what to do instead", async () => {
+    const user = userEvent.setup();
+    atRiskAnswers = [[person(5), person(7, { break_glass: true })]];
+    mount({ localLoginOn: false });
+    const dialog = await openOff(user);
+
+    expect(
+      await within(dialog).findByText(/this account can’t use a sign-in link/),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("link", { name: "Link a sign-in provider account" }),
+    ).toHaveAttribute("href", "/admin/users/5?tab=sign-in");
+    expect(
+      within(dialog).queryByRole("button", { name: "Create a sign-in link for person5" }),
+    ).toBeNull();
+    // A break-glass account's link still signs it in.
+    expect(
+      within(dialog).getByRole("button", { name: "Create a sign-in link for person7" }),
+    ).toBeInTheDocument();
+  });
+
+  it.each([
+    ["the write answers", () => apply.mockResolvedValue(undefined)],
+    [
+      "the 401 after the write drops the session first",
+      () => apply.mockRejectedValue(new StaleApiRequestContextError()),
+    ],
+  ])(
+    "warns a session the app opened that it ends too, then goes to sign-in when %s",
+    async (_case, arrange) => {
+      const user = userEvent.setup();
+      ownSessionByKey = true;
+      arrange();
+      mount();
+      const dialog = await openOff(user);
+
+      expect(
+        await within(dialog).findByText(/You’re signed in here with the Silo app/),
+      ).toBeInTheDocument();
+      await waitFor(() => expect(turnOffButton(dialog)).toBeEnabled());
+      await user.click(turnOffButton(dialog));
+
+      expect(await screen.findByText("Sign-in page")).toBeInTheDocument();
+      expect(mocks.clearLoginSession).toHaveBeenCalledTimes(1);
+      expect(apply).toHaveBeenCalledTimes(1);
+      expect(mocks.toastError).not.toHaveBeenCalled();
+      expect(mocks.toastSuccess).not.toHaveBeenCalled();
+    },
+  );
+});
+
+describe("while Silo app sign-in is off", () => {
+  it("lists who hasn't got back in, with each link's state", async () => {
+    atRiskAnswers = [[person(5), person(6, { sign_in_link_expires_at: LATER })]];
+    mount({ on: false });
+
+    expect(await screen.findByText("2 people haven’t got back in yet")).toBeInTheDocument();
+    expect(screen.getByText("No live sign-in link")).toBeInTheDocument();
+    expect(screen.getByText(/^Sign-in link ready until/)).toBeInTheDocument();
+    for (const id of [5, 6]) {
+      expect(
+        screen.getByRole("button", { name: `Make another sign-in link for person${id}` }),
+      ).toBeInTheDocument();
+    }
+  });
+
+  it("turns it back on after one confirmation", async () => {
+    const user = userEvent.setup();
+    mount({ on: false });
+    await user.click(appSwitch());
+    const dialog = await screen.findByRole("alertdialog");
+    expect(within(dialog).getByText(/sign back in by themselves/)).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Turn on" }));
+
+    expect(apply).toHaveBeenCalledWith({ "auth.app_key_sign_in": "true" });
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(mocks.toastSuccess).toHaveBeenCalledWith("Sign in with the Silo app is on.");
+  });
+});

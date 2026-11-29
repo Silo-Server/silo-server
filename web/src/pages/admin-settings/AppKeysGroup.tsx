@@ -1,9 +1,6 @@
 import { useId, useState } from "react";
-import { useNavigate } from "react-router";
 import { toast } from "sonner";
 
-import { StaleApiRequestContextError } from "@/api/client";
-import { V2ProblemError } from "@/api/v2/request";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -16,7 +13,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccountsAtRisk } from "@/hooks/queries/admin/signInRisk";
-import { useAuth } from "@/hooks/useAuth";
 import { useT } from "@/i18n";
 
 import { AppKeysAtRiskList } from "./AppKeysAtRiskList";
@@ -51,42 +47,9 @@ interface AppKeysGroupProps {
  */
 export function AppKeysGroup({ on, localLoginOn, managedByEnv, apply }: AppKeysGroupProps) {
   const t = useT();
-  const navigate = useNavigate();
-  const { clearLoginSession } = useAuth();
   const [confirming, setConfirming] = useState<"off" | "on" | null>(null);
   const [turningOn, setTurningOn] = useState(false);
   const [onFailed, setOnFailed] = useState(false);
-
-  // The write ended this browser's session along with every other key
-  // session: the server has signed it out, so go to sign-in without an
-  // error or a retry.
-  function signedOutHere() {
-    clearLoginSession();
-    navigate("/login", { replace: true });
-  }
-
-  async function turnOff(endsOwnSession: boolean) {
-    try {
-      await apply({ [APP_KEY_SIGN_IN_KEY]: "false" });
-    } catch (error) {
-      // With this session ended, the refresh after the write answers 401
-      // and the client drops the session before the save returns.
-      const sessionGone =
-        error instanceof StaleApiRequestContextError ||
-        (error instanceof V2ProblemError && error.status === 401);
-      if (endsOwnSession && sessionGone) {
-        signedOutHere();
-        return;
-      }
-      throw error;
-    }
-    if (endsOwnSession) {
-      signedOutHere();
-      return;
-    }
-    setConfirming(null);
-    toast.success(t(`${P}.turnedOff`));
-  }
 
   async function turnOn() {
     setTurningOn(true);
@@ -120,7 +83,11 @@ export function AppKeysGroup({ on, localLoginOn, managedByEnv, apply }: AppKeysG
         <AppKeysOffDialog
           localLoginOn={localLoginOn}
           onClose={() => setConfirming(null)}
-          onTurnOff={turnOff}
+          onTurnOff={() => apply({ [APP_KEY_SIGN_IN_KEY]: "false" })}
+          onTurnedOff={() => {
+            setConfirming(null);
+            toast.success(t(`${P}.turnedOff`));
+          }}
         />
       ) : null}
       <AlertDialog
