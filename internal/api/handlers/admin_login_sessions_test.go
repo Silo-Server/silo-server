@@ -49,6 +49,12 @@ func (r *recordingDirectRevoker) RevokeSession(_ context.Context, userID int, se
 	r.sessions = append(r.sessions, recordedDirectRevocation{userID, sessionID})
 }
 
+func (r *recordingDirectRevoker) RevokeSessions(_ context.Context, userID int, sessionIDs []string) {
+	for _, id := range sessionIDs {
+		r.sessions = append(r.sessions, recordedDirectRevocation{userID, id})
+	}
+}
+
 func (r *recordingDirectRevoker) RevokeProfileDevice(context.Context, int, string, string) {}
 
 func (r *recordingDirectRevoker) RevokeProfile(context.Context, int, string) {}

@@ -93,10 +93,71 @@ fails like any other revoked session's. Revoking every key of an account does
 the same for each of its device keys.
 
 **Lock order.** Key rows are written only by application transactions, and
-always in one order: the account row (`lockUser`), the plugin installation
-(share) and the provider identity a key is bound to (`keySignInPolicy`), the
-person key, the device keys, then the login sessions those keys opened. No
-database trigger or cascade writes to a key row. A sign-in reads the key's
+always in one order: the account row (`lockUser`); for a key bound to a
+provider identity, its plugin installation (share) and identity
+(`lockKeyIdentity`); the settings lock (shared; `lockChain`, see
+[The switch](#the-switch)); the person key, the device keys, then the login
+sessions those keys opened. No database
+trigger or cascade writes to a key row. Ending a session writes only its
+row. A path that ends or deletes several sessions locks them in id order
+first, with a separate locking read (`lockSessionsInOrder`), and writes any
+device sign-in request after the sessions, the order a session's deletion
+writes them in through its foreign key. An ender that also ends sign-in
+links (`EndSignInLinksTx`) deletes the link and link-code rows last, after
+the session and request rows; every path takes them after the account's
+row. Turning the switch off takes the
+ownership lock (shared), every plugin installation row (share, in id order;
+`auth.LockSwitchWrite`), the settings lock (exclusive), then the key sessions
+(in id order), and no account, identity or key row. The ownership lock comes first wherever
+it is taken: ownership then account rows (a transfer or the recovery command,
+exclusive), ownership then settings (a settings write that could turn app
+keys off or demo mode on, shared, before the settings lock), and account row
+then settings (key and password sign-in), so no path holds an account row or
+the settings lock while it waits for the ownership lock. The Owner check under
+the settings write only tries that lock: a write that brings its own
+transaction (a restore) is refused, to be made again, while a transfer holds
+it.
+
+**Plugin installation rows before the settings lock.** Every transaction
+that takes both takes the installation rows first, the order a plugin write
+that guards sign-in takes them (`plugins.signInGuard`: its installation row,
+no key update, then the settings lock, exclusive). Nothing holds the settings
+lock while it waits for an installation row, so no pair of these can wait on
+each other in a cycle:
+
+| Path | Installation rows | Then the settings lock |
+|---|---|---|
+| Plugin binding write, enable or disable, uninstall | its own row, no key update | exclusive |
+| Key sign-in, enroll, app code, profile set, grant, with a provider-bound key or session (`lockChain`) | that key's row, share | shared |
+| The same with a key not bound to a provider | none | shared |
+| Settings write that could turn the switch off (`auth.LockSwitchWrite`) | every row, share | exclusive |
+| Selective restore of settings that could turn the switch off (`auth.LockPluginInstallationsShared`) | every row, share | exclusive |
+| Renewal that ends a key session the sweep missed | every row, share | shared |
+| Provider sign-in, a pre-approved device sign-in's collection | the identity's row, share | none |
+| Other settings writes, password sign-in, unlink, sign-in links, invitation claims, personal API keys | none | exclusive |
+
+The sweep (`endKeySessionsTx`) takes no installation row of its own: a row
+installed after its caller took them is uninstalled only under the settings
+lock the caller holds, and taking it under that lock would wait on a plugin
+write that holds the row and waits for the settings lock. So the sweep no
+longer depends on the rows its callers take before the settings lock (the
+switch-off write, the selective restore, the renewal that ends a missed key
+session): an uninstall takes the settings lock before it touches an identity
+or a session. Those locks are kept anyway, so every path takes installation
+rows before the settings lock and a later change that locks an installation
+row under the settings lock can't bring the cycle back. A whole restore
+writes installation rows only in the restored database, before any server
+uses it. `TestEverySignInRowWriterKeepsTheLockOrder` lists every function
+that locks or writes installation rows with the rule it follows, and fails
+on one that is not listed. A staged test
+(`TestRestoreSwitchOffAgainstPluginWriteDB`) runs a selective restore that
+turns app keys off against a plugin binding write, with the installation
+there before the restore and installed after the restore took its rows;
+both waited on each other in a cycle before the restore and the sweep took
+this order. The sweep taking no row of its own is now enough for both cases,
+so the test guards that change.
+
+A sign-in reads the key's
 binding without a lock, locks the installation and identity, then locks the
 key row and, when its binding changed meanwhile (a link committed in between),
 answers 429 with a one-second `Retry-After`: the key is still good, and the
@@ -993,6 +1054,176 @@ the provider on the server's site and using "Open in Silo"
 (`POST /auth/app-codes`), so the keys enroll against that identity. Creating
 and resending invitations stays refused while local passwords are off.
 
+### Keys are never the only way in
+
+An account can have app keys as its only credential (an app-code join makes
+one), so this is a rule for the settings changes below, not a fact about every
+account. It protects an account from being left with keys as its only way in,
+and from losing its last way in when that way in is its keys: app keys going
+off, or local passwords going off for an account with no usable password whose
+keys need them. Turning local passwords off still ends password sign-in for
+every account that is not break-glass, as it always has, and with it every
+such account's local keys. Both switches refuse a change the
+rule forbids, with `last_sign_in_method` and a detail naming the
+accounts (`auth.AccountsAtRiskError`). One query decides who is at risk
+(`auth.AccountsAtRisk`), and `GET /admin/sign-in/accounts-at-risk` serves the
+same list to the settings page:
+
+- **App keys going off**: an enabled account whose keys sign in now and that
+  has no password that signs in and no provider identity it can sign in with.
+  With the switch off it would have no way in, so the write is refused until
+  it gets a password or a provider account. The list doesn't depend on the
+  switch, so while app keys are already off it names the accounts that still
+  have no way in.
+- **Local passwords going off**: an enabled account that afterwards has no
+  password that signs in (only a break-glass administrator's does) and no
+  provider identity it can sign in with, and either holds a working key and no
+  usable password, or keeps a key that still works then (a provider-bound key,
+  or a break-glass administrator's), which would be its only way in. So an
+  account with a password and a provider-bound key is listed too. A key bound
+  to a provider that does not count (a network provider, or OpenID Connect
+  without a public URL) reads no password setting, so the write would not
+  change how it signs in; the account is refused anyway, because once local
+  passwords are off it could no longer be given a password, and its keys
+  would be its only way in. Linking a provider account people can sign in
+  with takes any account off the list; giving a password takes only a
+  break-glass administrator off as a remedy. A password also takes off an
+  account with no password whose keys are all local (`no_way_in`), but only
+  by turning it into one that loses its way in (warned), so the write is
+  allowed and the account is left with no way in. Revoking an account's keys
+  takes it off only by leaving it with no way in at all, which is not a
+  remedy either. An
+  account with a password and only local keys is left with no way in, as an
+  account with only a password always has been, and is not listed.
+
+For local passwords going off one query (`localPasswordOffAffectedSQL`)
+answers both outcomes: the accounts above, which block the write and are
+named in its refusal, and the accounts that only lose password sign-in (a
+password that signs in today, not break-glass, no identity at a provider that
+can sign people in, whether or not that provider refused it, as before app
+keys), which the write is allowed to leave without it and
+`listAdminLocalPasswordOffAccounts` warns about. That list's `blocking` group
+is the first kind, read from the same query, so the confirmation page and the
+refusal never disagree. On a server whose accounts hold no app keys nobody
+blocks, and the warned accounts are the ones listed before app keys existed.
+
+What each write does to each kind of account, while a break-glass
+administrator and a provider people can use exist (otherwise turning local
+passwords off is refused for that reason first). Refused means the write is
+refused naming the account (`last_sign_in_method`); warned means it is
+allowed and the confirmation lists the account as losing password sign-in;
+blank means unaffected. `TestAccountsAtRiskDB` runs every row.
+
+| Account | App keys off | Local passwords off | Public URL removed |
+|---|---|---|---|
+| A password only | | warned | |
+| A password and a local key | | warned | |
+| A password and a key bound to a provider that signs people in | | | |
+| A password and a key bound to a provider that does not (network, or OAuth with no public URL) | | refused | |
+| Keys only, local | refused | refused | |
+| Keys only, local, and an identity its provider refused | refused | refused | |
+| Keys only, bound to a provider that signs people in | | | |
+| Keys only, bound to a provider that does not | refused | refused | |
+| A provider account only (directory) | | | |
+| An OAuth provider account only, with a public URL | | | refused |
+| An OAuth identity and a local key, with a public URL | | | refused |
+| An OAuth identity, a directory identity its provider refused and a local key, with a public URL | | | refused |
+| A directory identity its provider refused and a local key, with a public URL | refused | refused | |
+| An administrator with a password and a local key | | warned | |
+| An administrator with a password and a key bound to a provider that signs people in | | | |
+| An administrator with a password and a key bound to a provider that does not | | refused | |
+| Break-glass, with a password | | | |
+| Break-glass, no password, a local key, local passwords already off | refused | refused | |
+| Break-glass, no password, a local key and an OAuth identity its provider refused, with a public URL, local passwords already off | refused | refused | refused |
+| Disabled | | | |
+
+The facts are SQL fragments in `internal/auth` (`sign_in_risk.go`), each tied
+to the Go check it mirrors: a usable password is `HasLocalPassword`; a usable
+provider identity is an identity at an installation whose provider can sign
+people in from an ordinary device (`signInProviders`: an enabled
+installation with an enabled sign-in binding that is not a network identity
+binding, and for an OAuth provider a public
+URL, without which its browser and native starts refuse) and that its
+provider has not refused: no refusal on record (`last_check_status`, or a
+`pending_refusal` whose revocation rolled back), which sign-in through the
+identity refuses until the provider vouches for the person again
+(`lockOAuthIdentity`, the same SQL). A refusal keeps a break-glass account's
+local keys, so such an account can be left with only them. A working key follows
+`keySignInPolicy` (a local key under the local password rule, a person key
+only on an account that isn't an administrator's, a provider-bound key while
+its identity's installation is enabled; a waiting key is no way in). A
+password that signs in follows the local password rule (`localPasswordPolicy`):
+a usable password on a break-glass account, or one while local passwords are
+on and no enabled network identity provider refuses the account
+(`networkRefused`, the same SQL). The rule counts some keys as working that
+sign-in would refuse: a local key on an account a network provider refuses
+(the local password rule refuses it at sign-in), and a key bound to an enabled
+provider when a refusal is on record for its identity, when the key is bound
+to a network identity and the account's primary (non-network) provider has
+refused the account (`primaryAuthorityOf`), or when the limit on how long the
+provider's last answer vouches for it has expired. Such an account may be
+named though it is already locked out. Those keys are all that over-counts
+in the rule, and every settings check reads a working key only as a reason to
+refuse, so the rule refuses more writes, never fewer. The public URL check
+below also names an account whose identity at the provider the change takes
+was already refused. The restore's list of accounts
+left with no way in reads the same rule the other way round: those keys can
+make it name fewer accounts than sign-in leaves with no way in. A
+settings write that changes `server.public_url` is refused, with the same
+problem and remedy, while an account would lose the only provider it can
+sign in with and has no password that signs in (`auth.CheckPublicURLChange`),
+and the switch checks judge the address the same write leaves. Only an
+account with an identity at a provider the change removes is judged (one
+that signed people in before the write and does not after it); a change that
+removes no provider, such as a move to another address or setting one where
+there was none, judges nobody, even an account whose only identity is
+refused. A judged account keeps a way in through an identity at a provider
+the change keeps only while that provider has not refused it. The rule
+counts a binding whose capability row is missing, while sign-in's registry
+keeps its last good provider set. A plugin binding write, enabling or
+disabling an installation, and an uninstall take their installation row and
+then the settings lock (`plugins.signInGuard`), so each runs wholly before or
+after the check. Deployment provisioning takes no settings lock, so a provider
+it disables between the check and the write's commit is not seen. An address
+the environment supplies refuses admin writes, and a change to that value at
+a restart is not checked. A full
+restore lists the accounts it brings back with no way in with the same SQL
+(`auth.AccountHasNoWayInSQL`), over every enabled account. Each refusal, and
+the restore, names a remedy true for the settings (`auth.WayInRemedy`), and
+offers linking a provider account only while some provider can sign people
+in, otherwise setting one up:
+while local passwords are on, a password or a provider account; while they
+are off, a provider account, or a password for a break-glass administrator
+it names.
+
+Two changes to an account, rather than to these settings, can leave it with
+no way in. Both are long-standing behavior that predates the switch checks
+above, and those checks do not refuse them.
+
+- **Making an account an administrator** revokes its app keys, so an account
+  whose keys were its only way in has none. Another administrator's account
+  is the Owner's alone to change, so the Owner fixes it. While local password
+  sign-in is on, the Owner sets a password for it or makes it a sign-in link
+  (an administrator's link gives the password route only). While it is off, a
+  password signs in only a break-glass account, so the Owner does one of
+  three things: links the account to a provider account by its exact subject
+  (`createAdminUserIdentity`; email match never attaches an identity to an
+  administrator, and the person's own linking needs them signed in); makes
+  the account break-glass and sets its password, or makes it a sign-in link
+  once it is break-glass; or turns local password sign-in back on and sets
+  its password.
+- **Clearing break-glass while local password sign-in is off** ends the
+  account's password sign-in and, with it, its local keys. An account with
+  no provider account it can use then has no way in until the Owner links it
+  to one, sets break-glass again, or local password sign-in is turned back
+  on. The last usable break-glass account can't be cleared (409
+  `break_glass_required`).
+
+With shell access to a node, `silo auth local-login enable` turns local
+password sign-in back on, and with `-user <name> -temporary-password` it turns
+one account's local password sign-in on and gives it a temporary password,
+which signs in while the setting is on or the account is break-glass.
+
 ### Sign-in links
 
 A sign-in link is how a person who lost every device gets back in. An
@@ -1150,6 +1381,41 @@ whose password sign-in it refuses anyway. A break-glass administrator, who
 still signs in with a password while the switch is off, gets a link with the
 password route only, as any administrator does. The account view reads the
 rule with one read of the switch and one query for the page's accounts.
+
+### Promotion
+
+Nothing an account set going while it was ordinary may produce a session or
+a key once it is an administrator's. Promotion to administrator or the
+Owner, and a move of ownership to the account, end all of it in the
+promotion's transaction (`revokeCredentialsIssuedToNonAdmin`), because other
+administrators may have minted some of it and kept it, and an administrator's
+app keys need the administrator's own approval:
+
+- API keys;
+- password reset links;
+- sign-in links, with their app codes and set-password tokens;
+- app keys (the person key, device keys, devices still waiting for
+  approval) and the sessions they opened;
+- device sign-in approvals, made in advance or at the moment, that no device
+  has collected;
+- unredeemed app codes of every kind.
+
+Order: the key sessions, then the request rows, then the link and code rows.
+When adding a new kind of pending credential (something an account can set
+going that later signs someone in or enrolls a key), add it to this list and
+to that function.
+
+A promotion to administrator also signs the account out everywhere
+([admin-users-api.md](../admin-users-api.md)), `demo` sessions included
+([Demo sessions](#demo-sessions)), so every session starts again under the
+new role. A move of ownership to an account that is already an administrator
+keeps the account's own password, provider and device sign-in sessions,
+which refresh into the Owner's authority, a sign-in at a provider already in
+progress, which completes, and its Jellyfin-compatible and
+Audiobookshelf-compatible sessions. The person opened each of these by
+signing in, so no other administrator minted them, and an administrator
+viewing as the account cannot approve a device sign-in for it. Someone who
+knew or set the account's password before the promotion still knows it.
 
 ### Sessions that can't manage keys
 
@@ -1524,8 +1790,9 @@ person changes the password from their own device.
 ## The account's creation time
 
 Every answer that carries a token pair for one of the person's own sessions
-carries `account_created_at` beside `user`, set where the pair is built, so no
-such path leaves it out; the current-user read and the administrator's views
+carries `account_created_at` (beside `user` where the answer has one; a refresh
+answer has no `user`), set where the pair is built, so no such path leaves it
+out; the current-user read and the administrator's views
 do not carry it. It is the account's `users.created_at`, RFC 3339 in UTC at the stored
 microsecond precision. Nothing rewrites that column after the account is made,
 and a full restore brings it back exactly. Its JSON form drops trailing zeros
@@ -1599,12 +1866,10 @@ TLS connection covers all of it.
   that is still waiting for approval is refused with it (`denied`): replacing
   the key is how a person cuts off a copy of it, and a waiting device may be
   the copy's work. That device is introduced again with the new key.
-- **A provider refusing the person** (`applyAnswer`), **an email match taking
-  over the account** (`account_resolution.go`), **a promotion to admin or a
-  move of ownership** (`revokeCredentialsIssuedToNonAdmin`) revoke every key of
-  the account and end their sessions, in the same transaction, as they delete
-  the account's API keys. A promoted account's keys never had an admin's
-  approval.
+- **A provider refusing the person** (`applyAnswer`) and **an email match
+  taking over the account** (`account_resolution.go`) revoke every key of the
+  account and end their sessions, in the same transaction, as they delete the
+  account's API keys.
 - **A password reset, "sign out everywhere" and a password change** end
   sessions as before and keep keys: the device signs in again with its key. The
   devices list is where a key is revoked. The web app says so, in one sentence
@@ -2176,12 +2441,151 @@ redemption, both app code issues and app code redemption,
 `PUT /auth/keys/person`, `pending/{id}/approve` and the signed
 form of `PUT /profiles/set` answer
 `capability_disabled`; the invitation lookup reports `app_join: false`. A person's own key list and its deletes, the pending
-list and `deny` stay open, so keys can be reviewed, revoked and refused; sessions keys
-opened before are not ended by the switch. A session another app's key
-opened is answered 403 `permission_denied` by the origin gate on
-`createAppCode`, `enrollAppKeys`, `approvePendingAppKey` and
-`replacePersonKey` before those operations' `capability_disabled`. Backups classify it as an access setting: a restore keeps the
-stricter of the live and the backed-up value.
+list and `deny` stay open, so keys can be reviewed, revoked and refused.
+
+**Turning the switch off ends every session a key opened.** "The switch" is
+one fact everywhere it is read: the setting on and demo mode off
+(`auth.AppKeySwitchOn`). A settings write that turns it off, through
+`PUT /admin/settings` or `PUT /admin/settings/{key}` (the setting going off,
+or `demo.enabled` going on), ends every live session with a
+`device_key_id` (`auth.EndAppKeySessionsTx`): the person's own device keys'
+and those of apps enrolled with a grant. Sessions opened by a password, a
+provider or device sign-in are untouched, and so are the keys. The sweep runs
+in the settings write's own transaction, which holds the settings lock in
+exclusive mode, so the write and the sweep commit together or not at all.
+The sweep answers each session it ended with its account, and once the write
+commits it withdraws their direct-connection enrollments, as sign-out does
+([direct-connections-api.md](../direct-connections-api.md)), so a ticket
+those sessions enrolled stops working at once rather than at the end of its
+lease. A restore that brings back the setting turned off writes it through the
+same settings path, and withdraws the same way after its transaction commits.
+The sweep spans every account, so the withdrawal does not hold the write's
+response: the write publishes its settings events and answers, and the API
+server that committed it withdraws in the background, one coordination read
+per account (`Coordination.RevokeSessions`), under one budget for the whole
+withdrawal (`switchOffWithdrawalBudget`, a minute). A refused or rolled-back
+write withdraws nothing. A failed withdrawal only logs; an entry the
+withdrawal does not reach, because the store failed, the budget ran out or
+that server stopped first, lapses at the end of its lease, as after any
+failed withdrawal.
+Turning the switch back on needs nothing: each device signs in again with the
+key it holds. The sweep leaves a sign-in link's unredeemed app code in place:
+its redeem reads the switch under the settings lock, as every key path does,
+so the code is refused while the switch is off and works again if the switch
+comes back on before the code expires.
+
+**What the switch does not end.** A device that a key session approved has a
+session of its own, opened by device sign-in rather than by the key, and stays
+signed in when the switch goes off: a TV signed in by device sign-in, a
+Jellyfin app paired by Quick Connect, and a remote-playback handoff. The TV and
+the Jellyfin app renew like any session; a handoff ends by itself within 24
+hours. To end them, the person ends those sessions from their list of
+sessions (`deleteSession`), or an administrator ends one of the account's
+sessions (`deleteAdminUserLoginSession`) or all of them
+(`deleteAdminUserLoginSessions`, which also deletes the account's
+Jellyfin-compatible and Audiobookshelf sessions). An uncollected device
+sign-in a key session approved in advance is no longer honored once that
+session has ended, by the switch or any other way: collection refuses it
+([device-login.md](device-login.md), "The approving session").
+
+What else a key session obtained stops working with it:
+
+| Obtained through a key session | After the switch ends the session | What checks it |
+|---|---|---|
+| Profile token (`X-Profile-Token`) | at once | it travels only with an access token, whose session row is checked on each request |
+| Direct-connection enrollment and its ticket | at once | withdrawn in the background once the write commits; the signaling stream closes |
+| Events socket | within 15 seconds | the session row at connect and every 15 seconds |
+| Playback control socket | within 15 seconds | the same check, every 15 seconds |
+| Watch Together socket | within 15 seconds | the same check, every 15 seconds |
+| Stream reference | at once | the session row on each media request |
+| Plugin token or launch cookie | at once | the session row on each request |
+| Direct download link | refused for new requests at once | the session row when a request starts |
+| Audiobookshelf session | none to end | a key session can't open one: Audiobookshelf sign-in takes a password |
+
+A direct download link's check runs when a request starts, so a transfer
+already running is not cut off by this check. A download the server hands to a
+streaming node redirects to the node with a token the node checks by its
+signature alone, which lasts 15 minutes from the redirect.
+
+Every key path that opens a session, enrolls a key or verifies a signed
+profile set reads the switch again inside its transaction, under the settings
+lock (`lockAppKeySwitch`, which `lockChain` calls after the account row lock
+and, for a provider-bound key or session, after that key's installation row
+and identity; a path may lock its own rows in between, such as the acting
+profile when enrolling or the code when redeeming one), and refuses with
+`capability_disabled` when it is off. So a key
+sign-in and a switch-off serialize: either the switch-off commits first and
+the sign-in is refused without a session, or the sign-in commits first and
+the switch-off, waiting on the lock, ends its session. The key paths take the
+lock in shared mode: they only read the settings under it, and none asks for
+it in exclusive mode later in the same transaction (an app code's join takes
+it exclusive before `lockChain`, and a transaction's shared request on a lock
+it already holds exclusive is granted at once). Two key paths that take it
+shared therefore don't wait for each other on it (a join holding it exclusive
+is waited for, as any writer is), and none can hold it shared while waiting to
+take it exclusive, the pattern that would deadlock two of them.
+
+The sweep ends key sessions in one order (`endKeySessionsTx`): after every
+plugin installation row (share), which its caller takes before the settings
+lock for the one order, it locks the sessions in id order and takes no
+installation row itself. Ending a session
+writes only its row: a device sign-in the session approved in advance stops
+being honored because collection reads the session's state, not because a
+trigger rewrites the request (a migration dropped the trigger that did; no
+row was rewritten). A schema check (`TestNoUnlistedSideWritesDB`) fails on
+any trigger, rule or foreign-key action that writes another table on a write
+to sessions, device sign-ins, keys or sign-in links, or writes one of those on
+a write to another table, unless it is listed with its reason. It cannot see
+SQL a function builds at run time (`EXECUTE` of a string).
+Staged tests run, each in both orders and without a deadlock: logout against
+the sweep; deleting an account against a logout and against the sweep; the
+sweep against ending all of an account's sessions (as a password reset and
+an administrator do) with two key sessions stored against their id order;
+the sweep against revoking one device key, an account's keys, and unlinking
+an identity, each with two key sessions; two revokes of one session with a
+pre-approval committed between them; and a collect against the revoke of the
+session that approved it, which never yields a session once the revoke has
+committed before the collect reads it.
+
+A key session can survive the sweep only in a database written or put back
+by hand (`auth.app_key_sign_in` or `demo.enabled` stored without the
+settings write), or when an API server still on the previous build opens it
+during a rolling deploy. Such a session is ended at its next renewal
+(`checkSessionStanding`, which `Service.Refresh` and plugin access renewal
+share): the renewal reads the switch without a lock and, only when that
+says off, takes every installation row (share) and then the settings lock
+(shared), reads it again, ends the session in the sweep's order and answers as for a revoked session. Once that commits it
+withdraws the session's direct-connection enrollments, as the sweep does. While the switch
+is on a key session's renewal costs one extra read and takes no lock: a
+switch-off that commits just after that read ends the session in its own
+sweep, so the tokens that renewal mints name a revoked session and fail on
+first use. Its access token is refused from then on, and the session does not
+come back when the switch does. Only a session with a `device_key_id` reads
+the switch there; requests with an access token don't. So a key session the
+sweep missed that never refreshes keeps its access token until it expires
+(8 hours by default). During a rolling deploy, an API server still on the
+previous build opens key sessions without reading the switch inside its
+transaction, and its refresh does not end them; those end at the next refresh
+an updated server handles. A server on an earlier build of this change
+also honors a device sign-in approved in advance whose approving session
+ended while it ran, takes request rows before session rows when it ends
+sessions (so it can deadlock with this build's paths that end sessions), and
+transfers ownership without the ownership lock
+([device-login.md](device-login.md)).
+
+**The Owner.** While the Owner holds a live key session, only the Owner may
+turn app keys off or demo mode on through the settings write; anyone else is
+refused `owner_protected`, as for any other change to the Owner's account
+(`auth.CheckSwitchOffActor`, decided in the write's transaction before the
+sweep, where every key path waits on the settings lock; it reads ownership
+under the ownership lock, which the write takes before the settings lock and
+a transfer and the recovery command take before any row; see "Lock order").
+
+A session another app's key opened, if one still existed, would be answered
+403 `permission_denied` by the origin gate on `createAppCode`,
+`enrollAppKeys`, `approvePendingAppKey` and `replacePersonKey` before those
+operations' `capability_disabled`. Backups classify it as an access setting:
+a restore keeps the stricter of the live and the backed-up value.
 
 **Demo mode.** On a demo server (`demo.enabled`) every visitor signs in to
 one shared account. A key a visitor enrolled would be a lasting credential of

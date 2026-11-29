@@ -139,6 +139,10 @@ type Service struct {
 	// of its other sessions; see OnSessionsRevoked.
 	sessionsRevoked      func(ctx context.Context, userID int, keptSessionID string)
 	authProvidersChanged func(context.Context)
+	// withdrawer withdraws the direct-connection entries of a key session
+	// that renewal ended because the app key switch is off, after that
+	// commits; nil until SetSessionWithdrawer.
+	withdrawer SessionWithdrawer
 }
 
 // PluginProviderSource supplies the current auth-plugin providers. The
@@ -577,6 +581,10 @@ func (s *Service) SetPluginProviderSource(src PluginProviderSource) {
 	s.pluginSource = src
 }
 
+// SetSessionWithdrawer wires what runs for a key session that renewal ended
+// because the app key switch is off, once that has committed.
+func (s *Service) SetSessionWithdrawer(w SessionWithdrawer) { s.withdrawer = w }
+
 // OnSessionsRevoked registers fn to run after ChangePassword signed the
 // account out of its other sessions, so every replica drops the
 // Jellyfin-compatible sessions it holds in memory. fn receives the login
@@ -802,9 +810,9 @@ func lockOAuthIdentity(ctx context.Context, db OAuthSessionDB, userID int, ident
 	// lock held here, and it ended the account's sessions: this one must not
 	// open after it.
 	var refused bool
-	err = db.QueryRow(ctx, `SELECT last_check_status = ANY($4) OR pending_refusal = ANY($4) FROM plugin_auth_identities
-		WHERE id = $1 AND user_id = $2 AND plugin_installation_id = $3 FOR UPDATE`,
-		identityID, userID, installationID, refusalStatuses).Scan(&refused)
+	err = db.QueryRow(ctx, `SELECT `+identityRefusedSQL("i")+` FROM plugin_auth_identities i
+		WHERE i.id = $1 AND i.user_id = $2 AND i.plugin_installation_id = $3 FOR UPDATE`,
+		identityID, userID, installationID).Scan(&refused)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, ErrNotPermitted
 	}
@@ -1459,7 +1467,8 @@ type sessionStanding struct {
 
 // checkSessionStanding applies the checks a login session must pass before
 // tokens are issued from it: the session and account are live, an
-// impersonating administrator still holds the role, and a session opened
+// impersonating administrator still holds the role, a session a key opened
+// finds the app key switch on (AppKeySwitchOn), and a session opened
 // through an external provider passes the provider re-check under its outage
 // policy. Errors follow Refresh's contract.
 func (s *Service) checkSessionStanding(ctx context.Context, sessionID string) (*sessionStanding, error) {
@@ -1494,6 +1503,20 @@ func (s *Service) checkSessionStanding(ctx context.Context, sessionID string) (*
 			return nil, err
 		}
 		return nil, sessionCheckUnavailable("checking impersonator", err)
+	}
+	if session.DeviceKeyID != nil {
+		// A session a key opened lives only while the switch is on. Turning
+		// it off ends these sessions in the same transaction; one a
+		// database written by hand left live is ended here, at its next
+		// renewal, so it neither refreshes on nor returns with the switch.
+		ended, err := endKeySessionIfSwitchOff(ctx, s.sessions.pool, session.ID)
+		if err != nil {
+			return nil, sessionCheckUnavailable("ending a key session with the switch off", err)
+		}
+		if ended {
+			withdrawEndedSessions(ctx, s.withdrawer, session.UserID, []string{session.ID})
+			return nil, ErrSessionRevoked
+		}
 	}
 
 	newExpiry, rechecked, err := s.providerExpiry(ctx, session, time.Now())

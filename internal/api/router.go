@@ -741,6 +741,11 @@ func newChiRouter(deps Dependencies) chi.Router {
 			deps.UserStoreProvider,
 		)
 		authService.OnSessionsRevoked(deps.OnUserOtherSessionsRevoked)
+		// A key session that renewal ends because the app key switch is off
+		// gives up its direct-connection entries, as on sign-out.
+		if deps.DirectRevoker != nil {
+			authService.SetSessionWithdrawer(deps.DirectRevoker)
+		}
 		for _, registration := range deps.AuthProviders {
 			authService.RegisterProvider(registration.Info, registration.Provider)
 		}
@@ -3083,6 +3088,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 		v2deps.AdminJellyfinCompatWeb = adminHandler
 		v2deps.AdminSettingsInspection = adminHandler
 		v2deps.AdminSettingsWrite = adminHandler
+		v2deps.AdminSignInRisk = adminHandler
 		v2deps.AdminSettingsChecks = adminHandler
 		v2deps.AdminAIProviders = adminHandler
 		adminHandler.ChatGPT = chatGPT

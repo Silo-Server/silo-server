@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"strings"
 	"sync"
 	"time"
 
@@ -217,8 +218,8 @@ func primaryAuthorityOf(ctx context.Context, db rowQuerier, userID, installation
 			WHERE i.user_id = $1 AND i.plugin_installation_id <> $2 AND NOT `+isNetwork+`)
 		SELECT EXISTS (SELECT 1 FROM plugin_auth_bindings b WHERE b.plugin_installation_id = $2 AND `+isNetwork+`),
 			EXISTS (SELECT 1 FROM primary_identities),
-			EXISTS (SELECT 1 FROM primary_identities WHERE last_check_status = ANY($3) OR pending_refusal = ANY($3))`,
-		userID, installationID, refusalStatuses).Scan(&network, &primary, &refused)
+			EXISTS (SELECT 1 FROM primary_identities i WHERE `+identityRefusedSQL("i")+`)`,
+		userID, installationID).Scan(&network, &primary, &refused)
 	if err != nil {
 		return primaryAuthority{}, fmt.Errorf("checking for a primary sign-in identity: %w", err)
 	}
@@ -237,16 +238,36 @@ func primaryAuthorityOf(ctx context.Context, db rowQuerier, userID, installation
 // (idleIdentityCondition).
 func networkRefused(ctx context.Context, db rowQuerier, userID int) (bool, error) {
 	var refused bool
-	if err := db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM plugin_auth_identities i
-		JOIN plugin_installations p ON p.id = i.plugin_installation_id AND p.enabled
-		JOIN plugin_auth_bindings b ON b.plugin_installation_id = p.id AND b.enabled
-		WHERE i.user_id = $1 AND `+plugins.AuthBindingIsNetworkSQL("b.plugin_installation_id", "b.capability_id")+`
-			AND (i.last_check_status = ANY($2) OR i.pending_refusal = ANY($2)))`,
-		userID, refusalStatuses).Scan(&refused); err != nil {
+	if err := db.QueryRow(ctx, `SELECT `+networkRefusedSQL("$1"), userID).Scan(&refused); err != nil {
 		return false, fmt.Errorf("checking for a network provider's refusal: %w", err)
 	}
 	return refused, nil
 }
+
+// networkRefusedSQL is networkRefused as a condition on the account whose
+// ID is the SQL expression userID, so a query over many accounts (the
+// at-risk lists, passwordWorksSQL) applies the same refusal sign-in does.
+func networkRefusedSQL(userID string) string {
+	return `EXISTS (SELECT 1 FROM plugin_auth_identities i
+		JOIN plugin_installations p ON p.id = i.plugin_installation_id AND p.enabled
+		JOIN plugin_auth_bindings b ON b.plugin_installation_id = p.id AND b.enabled
+		WHERE i.user_id = ` + userID + ` AND ` + plugins.AuthBindingIsNetworkSQL("b.plugin_installation_id", "b.capability_id") + `
+			AND ` + identityRefusedSQL("i") + `)`
+}
+
+// identityRefusedSQL is the refusal on record for the plugin_auth_identities
+// row named by alias: its provider's latest answer refused the person, or a
+// refusal whose revocation rolled back is kept as pending_refusal. Sign-in
+// through the identity is refused then (lockOAuthIdentity) until the
+// provider vouches for the person again, and the at-risk lists and the
+// network refusal read the same condition.
+func identityRefusedSQL(alias string) string {
+	return `(` + alias + `.last_check_status IN ` + refusalStatusesSQL + ` OR ` + alias + `.pending_refusal IN ` + refusalStatusesSQL + `)`
+}
+
+// refusalStatusesSQL is refusalStatuses as a SQL list, for a fragment that
+// cannot take a parameter.
+var refusalStatusesSQL = "('" + strings.Join(refusalStatuses, "', '") + "')"
 
 // NetworkRefusedAccounts is networkRefused for several accounts in one
 // query: the IDs among userIDs that a network identity provider refuses.
@@ -256,12 +277,8 @@ func NetworkRefusedAccounts(ctx context.Context, db rowQuerier, userIDs []int) (
 		return refused, nil
 	}
 	var ids []int
-	if err := db.QueryRow(ctx, `SELECT COALESCE(array_agg(DISTINCT i.user_id), '{}') FROM plugin_auth_identities i
-		JOIN plugin_installations p ON p.id = i.plugin_installation_id AND p.enabled
-		JOIN plugin_auth_bindings b ON b.plugin_installation_id = p.id AND b.enabled
-		WHERE i.user_id = ANY($1) AND `+plugins.AuthBindingIsNetworkSQL("b.plugin_installation_id", "b.capability_id")+`
-			AND (i.last_check_status = ANY($2) OR i.pending_refusal = ANY($2))`,
-		userIDs, refusalStatuses).Scan(&ids); err != nil {
+	if err := db.QueryRow(ctx, `SELECT COALESCE(array_agg(id), '{}') FROM unnest($1::int[]) AS a(id)
+		WHERE `+networkRefusedSQL("a.id"), userIDs).Scan(&ids); err != nil {
 		return nil, fmt.Errorf("checking for network providers' refusals: %w", err)
 	}
 	for _, id := range ids {

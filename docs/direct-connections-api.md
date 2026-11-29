@@ -145,7 +145,10 @@ sign-out or revocation (including an administrator revoking that one session)
 or because the app key that opened it was revoked (the person or an
 administrator removing the device key, unlinking the sign-in identity the key is
 bound to, the key's first use after its sign-in provider was uninstalled, or an
-ownership transfer revoking the new Owner's keys), for every entry that session
+ownership transfer revoking the new Owner's keys) or because the app key switch
+went off (the settings write or restore that turns `auth.app_key_sign_in` off or
+demo mode on, which ends every session a key opened, or the renewal of such a
+session that the switch-off missed), for every entry that session
 last enrolled or renewed, whatever device ID it named,
 and when a profile is deleted, for every enrollment whose entry records that
 profile. Other profiles' enrollments stay, a device last enrolled by another

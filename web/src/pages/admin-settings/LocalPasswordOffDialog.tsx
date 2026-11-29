@@ -30,6 +30,8 @@ const REASON_TEXT: Partial<Record<Account["reason"], MessageKey>> = {
   administrator: "web.admin.settings.signIn.passwordsOff.reason.administrator",
   no_email: "web.admin.settings.signIn.passwordsOff.reason.noEmail",
   email_match_off: "web.admin.settings.signIn.passwordsOff.reason.emailMatchOff",
+  keys_only: "web.admin.settings.signIn.passwordsOff.reason.keysOnly",
+  no_way_in: "web.admin.settings.signIn.passwordsOff.reason.noWayIn",
 };
 
 const usersLinkClass =
@@ -57,17 +59,19 @@ interface LocalPasswordOffDialogProps extends LocalPasswordOffContext {
  * A group's state for the dialog, which never presents an answer older than
  * its current opening. A first load or a reload (the dialog reopened, or its
  * values changed) is loading, and a reload that fails is a load failure
- * whatever an earlier opening cached. A failed Show more is neither: the
- * pages already shown stay, with a retry (AccountGroup).
+ * whatever an earlier opening cached: its counts are dropped too, so a cached
+ * blocking count can't keep confirm disabled. A failed Show more is neither:
+ * the pages already shown stay, with a retry (AccountGroup).
  */
 function groupState(query: GroupQuery) {
   const pages = query.data?.pages ?? [];
+  const failed = query.isError && !query.isFetchNextPageError;
   return {
     loading: query.isPending || (query.isFetching && !query.isFetchingNextPage),
-    failed: query.isError && !query.isFetchNextPageError,
+    failed,
     accounts: pages.flatMap((page) => page.items),
     /** The newest page's counts: accounts can change between pages. */
-    totals: pages.at(-1)?.totals,
+    totals: failed ? undefined : pages.at(-1)?.totals,
   };
 }
 
@@ -75,7 +79,13 @@ function groupState(query: GroupQuery) {
  * Asks before password sign-in is turned off, naming who loses their way in:
  * the accounts email matching connects at their first provider sign-in, and
  * the ones nothing connects until an administrator links them
- * (listAdminLocalPasswordOffAccounts).
+ * (listAdminLocalPasswordOffAccounts). Accounts the change would leave with
+ * only their Silo app keys, or no way in, come first: the server refuses the
+ * change while there are any (the blocking group, from the same query), so
+ * the confirm button waits until there are none, except after a load failure,
+ * when the server's refusal decides. Their count rides on every
+ * page of the other two groups, so their list is fetched only when it is
+ * not zero.
  */
 export function LocalPasswordOffDialog({
   open,
@@ -101,13 +111,30 @@ export function LocalPasswordOffDialog({
   );
   const matched = groupState(matchedQuery);
   const unmatched = groupState(unmatchedQuery);
-  const loading = matched.loading || unmatched.loading;
-  const failed = matched.failed || unmatched.failed;
-  // Each group's count comes from its own response: the two are answered at
-  // different moments, so one's totals can be older than the other's list.
+  // The two groups answer at different moments, so their blocking counts can
+  // differ. Take the larger: any blocking account fetches the blocking list,
+  // whose own count then decides, so a newer 0 still clears it there, while a
+  // stale 0 can never hide an account that blocks.
+  const announcedBlocking = Math.max(
+    matched.totals?.blocking ?? 0,
+    unmatched.totals?.blocking ?? 0,
+  );
+  const blockingQuery = useLocalPasswordOffAccounts(
+    "blocking",
+    emailMatch,
+    LOCAL_PASSWORD_OFF_PAGE,
+    open && announcedBlocking > 0,
+  );
+  const blocking = groupState(blockingQuery);
+  const blockingWanted = announcedBlocking > 0;
+  const loading = matched.loading || unmatched.loading || (blockingWanted && blocking.loading);
+  const failed = matched.failed || unmatched.failed || (blockingWanted && blocking.failed);
+  // Each group's count comes from its own response: the groups are answered at
+  // different moments, so one's totals can be older than another's list.
   const matchedTotal = matched.totals?.email_match;
   const unmatchedTotal = unmatched.totals?.admin_link;
-  const nobody = matchedTotal === 0 && unmatchedTotal === 0;
+  const blockingTotal = blockingWanted ? (blocking.totals?.blocking ?? announcedBlocking) : 0;
+  const nobody = matchedTotal === 0 && unmatchedTotal === 0 && blockingTotal === 0;
 
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
@@ -137,6 +164,23 @@ export function LocalPasswordOffDialog({
             <p>{t("web.admin.settings.signIn.passwordsOff.nobodyAffected")}</p>
           ) : (
             <>
+              {blockingTotal ? (
+                <AccountGroup
+                  heading={t("web.admin.settings.signIn.passwordsOff.blockedHeading", {
+                    count: blockingTotal,
+                  })}
+                  notes={[
+                    t("web.admin.settings.signIn.passwordsOff.blockedExplain", { provider }),
+                    ...(blocking.accounts.some((account) => account.reason === "keys_only")
+                      ? [t("web.admin.settings.signIn.passwordsOff.keysOnlyExplain", { provider })]
+                      : []),
+                  ]}
+                  accounts={blocking.accounts}
+                  latestTotal={blockingTotal}
+                  query={blockingQuery}
+                  showReason
+                />
+              ) : null}
               {matchedTotal ? (
                 <AccountGroup
                   heading={t("web.admin.settings.signIn.passwordsOff.matchHeading", {
@@ -183,7 +227,13 @@ export function LocalPasswordOffDialog({
         </p>
         <AlertDialogFooter>
           <AlertDialogCancel>{t("common.cancel")}</AlertDialogCancel>
-          <AlertDialogAction variant="destructive" onClick={onConfirm} disabled={loading}>
+          <AlertDialogAction
+            variant="destructive"
+            onClick={onConfirm}
+            // On a load failure nothing is shown blocking, so the server's
+            // refusal decides, naming any account that blocks.
+            disabled={loading || (!failed && blockingTotal > 0)}
+          >
             {t("web.admin.settings.signIn.passwordsOff.confirm")}
           </AlertDialogAction>
         </AlertDialogFooter>

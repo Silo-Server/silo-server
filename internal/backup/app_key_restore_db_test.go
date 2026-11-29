@@ -251,7 +251,7 @@ func openPool(t *testing.T, dbURL string) *pgxpool.Pool {
 // carried), and the passwordless account too when its keys are revoked or a
 // sign-in switch is off on the live server, which the restore keeps off. A
 // backup that predates app keys takes the backup's identity without saying
-// that devices sign in by key.
+// that devices sign in by key, and lists its account with no password.
 func TestFullRestoreOntoAnotherServerDB(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
@@ -273,7 +273,10 @@ func TestFullRestoreOntoAnotherServerDB(t *testing.T) {
 				dbExec(t, source, `ALTER TABLE auth_sessions DROP COLUMN device_key_id`)
 				dbExec(t, source, `DROP TABLE auth_device_keys, auth_person_keys`)
 				dbExec(t, source, `DELETE FROM goose_db_version WHERE version_id IN (20261125041456, 20261125074454)`)
-				dbExec(t, source, `INSERT INTO users (role, username) VALUES ('user', 'passwordless')`)
+				var passwordless int64
+				if err := source.QueryRow(t.Context(), `INSERT INTO users (role, username) VALUES ('user', 'passwordless') RETURNING id`).Scan(&passwordless); err != nil {
+					t.Fatal(err)
+				}
 				r := backupKeys(t, source, sourceURL)
 				live, liveURL := backuptest.Database(t)
 				serverIDOf(t, live)
@@ -284,9 +287,11 @@ func TestFullRestoreOntoAnotherServerDB(t *testing.T) {
 				if got := serverIDOf(t, openPool(t, liveURL)); got != keyBackupServerID {
 					t.Fatalf("server id = %q, want the backup's %q", got, keyBackupServerID)
 				}
-				wantOutput(t, out, identityTakenNoKeys, keepOriginalOff)
-				if strings.Contains(out, identityTaken) || strings.Contains(out, strandedSentence) {
-					t.Fatalf("a restore that kept no app keys says devices sign in by key, or lists accounts:\n%s", out)
+				// Its passwordless account has no key to sign in with.
+				wantOutput(t, out, identityTakenNoKeys, keepOriginalOff,
+					fmt.Sprintf("%s passwordless (account %d).", strandedSentence, passwordless))
+				if strings.Contains(out, identityTaken) {
+					t.Fatalf("a restore that kept no app keys says devices sign in by key:\n%s", out)
 				}
 				return
 			}
@@ -539,12 +544,12 @@ func TestFullRestoreCarriesAppKeysOnlyOntoTheSameAccountDB(t *testing.T) {
 	}
 }
 
-// TestFullRestoreNamesNoAccountForAnotherAccountsKeysDB: the restore names
-// the accounts left with no way in among those that held a key, in the
-// backup or on the live server as the same account. A later live account's
-// keys don't make the backup's account with its id one: here that account
-// has no password, no key and no sign-in link, so it is not named.
-func TestFullRestoreNamesNoAccountForAnotherAccountsKeysDB(t *testing.T) {
+// TestFullRestoreCountsNoOtherAccountsKeyAsAWayInDB: a later live
+// account's keys are not the backup's account's, even where the later
+// account took that account's id. The restore leaves them out, so the
+// backup's account, with no password, no key and no sign-in link, is named
+// as left with no way in, and no key row names it.
+func TestFullRestoreCountsNoOtherAccountsKeyAsAWayInDB(t *testing.T) {
 	server := newSameAccountServer(t, testTools(t))
 	var keyless int64
 	server.with(t, func(pool *pgxpool.Pool) {
@@ -563,9 +568,18 @@ func TestFullRestoreNamesNoAccountForAnotherAccountsKeysDB(t *testing.T) {
 		t.Fatalf("the later account has id %d, want %d, the id of the account the backup holds", later.userID, keyless)
 	}
 	out := server.restore(t, src)
-	if named := fmt.Sprintf("keyless (account %d)", keyless); strings.Contains(out, named) {
-		t.Errorf("the restore names %s, which held no key, as left with no way in:\n%s", named, out)
-	}
+	wantOutput(t, out, fmt.Sprintf("keyless (account %d)", keyless))
+	server.migrate(t)
+	server.with(t, func(pool *pgxpool.Pool) {
+		var live int
+		if err := pool.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM auth_person_keys WHERE user_id = $1 AND revoked_at IS NULL)
+			+ (SELECT count(*) FROM auth_device_keys WHERE user_id = $1 AND revoked_at IS NULL)`, keyless).Scan(&live); err != nil {
+			t.Fatal(err)
+		}
+		if live != 0 {
+			t.Errorf("the restored keyless account holds %d live keys, want none\n%s", live, out)
+		}
+	})
 }
 
 // TestFullRestoreLeavingOutCredentialsKeepsNoAppKeyDB: a full restore of
