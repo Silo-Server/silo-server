@@ -135,6 +135,25 @@ type ItemRefreshResolver struct {
 	episodeRepo itemRefreshEpisodeRepo
 	folderRepo  itemRefreshFolderRepo
 	fileRepo    itemRefreshFileRepo
+	resetGuard  ChildResetGuard
+}
+
+// ChildResetGuard refuses a reset of one season or episode of seriesID,
+// refreshed through folderID, that its job would refuse
+// (metadata.MetadataService.CheckChildReset).
+type ChildResetGuard func(ctx context.Context, seriesID string, folderID int) error
+
+// SetResetGuard makes a reset of a season or episode resolve only when guard
+// accepts it, so the request fails rather than queueing a job that would.
+func (r *ItemRefreshResolver) SetResetGuard(guard ChildResetGuard) {
+	r.resetGuard = guard
+}
+
+func (r *ItemRefreshResolver) checkChildReset(ctx context.Context, mode ItemRefreshMode, seriesID string, folderID int) error {
+	if mode != ItemRefreshModeReset || r.resetGuard == nil {
+		return nil
+	}
+	return r.resetGuard(ctx, seriesID, folderID)
 }
 
 func NewItemRefreshResolver(
@@ -259,6 +278,9 @@ func (r *ItemRefreshResolver) resolveSeason(ctx context.Context, season *models.
 	if err != nil {
 		return nil, err
 	}
+	if err := r.checkChildReset(ctx, mode, season.SeriesID, file.MediaFolderID); err != nil {
+		return nil, err
+	}
 	req := &ItemRefreshRequest{
 		RequestedContentID:    season.ContentID,
 		RequestedType:         "season",
@@ -286,6 +308,9 @@ func (r *ItemRefreshResolver) resolveEpisode(ctx context.Context, episode *model
 		if err != nil {
 			return nil, err
 		}
+	}
+	if err := r.checkChildReset(ctx, mode, episode.SeriesID, file.MediaFolderID); err != nil {
+		return nil, err
 	}
 	req := &ItemRefreshRequest{
 		RequestedContentID:     episode.ContentID,

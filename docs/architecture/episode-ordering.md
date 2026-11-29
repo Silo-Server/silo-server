@@ -145,7 +145,10 @@ providers' default refreshes the whole series: the per-target fetch asks
 providers for the shown numbers in their default order and would write another
 episode's data. Reset to Provider of one season or episode of such a series
 fails instead: it would clear that target's locks from an answer it cannot
-fetch on its own.
+fetch on its own. The request checks this before queueing the job
+(`MetadataService.CheckChildReset`, the item refresh resolver's reset guard)
+and answers `422` `reordered_series`; the job keeps its own check for a series
+reordered in between.
 
 ## Services that address episodes by number
 

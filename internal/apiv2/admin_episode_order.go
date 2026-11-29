@@ -242,10 +242,14 @@ func episodeOrderTag(id string, revision int64) EntityTag {
 
 // saveEpisodeOrderGuarded runs a guarded save of the series' episode order
 // (If-Match on the order's revision; 412 when stale, 428 when missing) and
-// queues the refresh that applies it: 202 with the job. The order is stored
-// before the job is queued, so a failed enqueue answers a problem and the
-// series' next refresh applies the order.
+// queues the refresh that applies it: 202 with the job. The refresh resolves
+// first, so a series whose refresh cannot run (no files, say) answers its
+// problem with nothing stored. Only a failed enqueue after the save answers a
+// problem with the order stored; the series' next refresh applies it.
 func (reg *Registry) saveEpisodeOrderGuarded(ctx context.Context, id, ifMatch, ifNoneMatch string, save func(revision *int64, userID int) (int64, error)) (*AdminCatalogJobAcceptedOutput, error) {
+	if reg.deps.AdminItemMetadata == nil {
+		return nil, unavailable("item metadata")
+	}
 	state, err := reg.deps.AdminEpisodeOrders.EpisodeOrderState(ctx, id, false)
 	if err != nil {
 		return nil, episodeOrderProblem(err)
@@ -258,6 +262,10 @@ func (reg *Registry) saveEpisodeOrderGuarded(ctx context.Context, id, ifMatch, i
 	if ifMatch == "*" {
 		expected = nil
 	}
+	refresh, err := reg.deps.AdminItemMetadata.ResolveItemMetadataRefresh(ctx, id, adminjob.ItemRefreshModeQuick)
+	if err != nil {
+		return nil, collectionProblem(err)
+	}
 	claims := claimsFrom(ctx)
 	if _, err := save(expected, claims.UserID); err != nil {
 		if errors.Is(err, metadata.ErrEpisodeOrderConflict) {
@@ -268,10 +276,7 @@ func (reg *Registry) saveEpisodeOrderGuarded(ctx context.Context, id, ifMatch, i
 		}
 		return nil, episodeOrderProblem(err)
 	}
-	if reg.deps.AdminItemMetadata == nil {
-		return nil, unavailable("item metadata")
-	}
-	job, err := reg.deps.AdminItemMetadata.CreateItemMetadataRefresh(ctx, id, adminjob.ItemRefreshModeQuick, claims.UserID)
+	job, err := reg.deps.AdminItemMetadata.QueueItemMetadataRefresh(ctx, refresh, claims.UserID)
 	if err != nil {
 		return nil, collectionProblem(err)
 	}

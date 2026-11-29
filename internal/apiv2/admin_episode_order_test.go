@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/Silo-Server/silo-server/internal/adminjob"
+	"github.com/Silo-Server/silo-server/internal/api/handlers"
 	"github.com/Silo-Server/silo-server/internal/metadata"
 )
 
@@ -80,6 +82,24 @@ func TestSetAdminEpisodeOrderPreconditions(t *testing.T) {
 	rec = do(t, h, http.MethodPut, Prefix+"/admin/items/item-1/episode-order", body, current)
 	if rec.Code != http.StatusAccepted || orders.revision == nil || *orders.revision != 2 || orders.saved.FileOrder != "tvdb" {
 		t.Fatalf("current save = %d, service got %+v revision %v", rec.Code, orders.saved, orders.revision)
+	}
+}
+
+// A save whose refresh cannot run (a series with no indexed files) answers
+// the refresh's problem and stores nothing, instead of storing an order that
+// no job applies.
+func TestSetAdminEpisodeOrderResolvesRefreshBeforeSaving(t *testing.T) {
+	deps := fixtureDeps()
+	orders := &fakeAdminEpisodeOrders{}
+	deps.AdminEpisodeOrders = orders
+	items := &fakeAdminItemMetadata{resolveErr: &handlers.APIError{Status: http.StatusConflict, Code: "conflict", Message: adminjob.ErrScopeHasNoFiles.Error()}}
+	deps.AdminItemMetadata = items
+	h := newTestHandler(t, deps)
+	rec := do(t, h, http.MethodPut, Prefix+"/admin/items/item-1/episode-order",
+		`{"provider":"tmdb","order_id":"","file_order":"","layout":"seasons"}`, withIfMatch(bearer(memberToken), episodeOrderTag("item-1", 2)))
+	requireProblem(t, rec, TypeConflict)
+	if orders.saved.Layout != "" || items.queued != 0 {
+		t.Fatalf("a save whose refresh cannot run stored %+v and queued %d jobs", orders.saved, items.queued)
 	}
 }
 

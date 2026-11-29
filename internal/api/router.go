@@ -1918,13 +1918,19 @@ func newChiRouter(deps Dependencies) chi.Router {
 		adminJobsHandler.RealtimeHub = deps.RealtimeHub
 		if adminHandler != nil && deps.FolderRepo != nil && deps.FileRepo != nil && itemRepo != nil && episodeRepo != nil {
 			adminHandler.JobRepo = jobRepo
-			adminHandler.ItemRefreshResolver = adminjob.NewItemRefreshResolver(
+			resolver := adminjob.NewItemRefreshResolver(
 				itemRepo,
 				catalog.NewSeasonRepository(deps.DB),
 				episodeRepo,
 				deps.FolderRepo,
 				deps.FileRepo,
 			)
+			if guard, ok := deps.MetadataService.(interface {
+				CheckChildReset(context.Context, string, int) error
+			}); ok {
+				resolver.SetResetGuard(guard.CheckChildReset)
+			}
+			adminHandler.ItemRefreshResolver = resolver
 		}
 	}
 

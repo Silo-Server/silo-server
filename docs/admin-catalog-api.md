@@ -431,7 +431,11 @@ any refresh does, and keeps the base row's title, overview and tagline. When
 the refresh adopts that language as the item's own, because every library
 holding the item uses it, the base row is rewritten in it instead. Clients
 that can't read the capability document, such as delegated curators, can send
-`reset` and treat a `422` as a server without it. A
+`reset` and treat a `422` as a server without it, unless its field error at
+`body.mode` has the code `reordered_series`: a reset of one season or episode
+of a series that uses its own episode order
+([architecture/episode-ordering.md](architecture/episode-ordering.md)) answers
+that before any job is queued, and resetting the series works. A
 series reset leaves its seasons' and episodes' locks alone, and artwork follows
 the ordinary refresh rules.
 

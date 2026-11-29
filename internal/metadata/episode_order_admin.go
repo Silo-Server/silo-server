@@ -37,6 +37,26 @@ var (
 	ErrResetReorderedChild = errors.New("reset to provider: this series uses its own episode order, so reset the whole series instead of one season or episode")
 )
 
+// CheckChildReset answers ErrResetReorderedChild when Reset to Provider for
+// one season or episode of seriesID, refreshed through folderID (0 for the
+// series' own libraries), would fail in its job because the series shows its
+// own episode order. The admin API checks it before queueing the job, so the
+// request fails instead of queueing a job that cannot succeed.
+func (s *MetadataService) CheckChildReset(ctx context.Context, seriesID string, folderID int) error {
+	ctx, err := s.withItemChainScope(ctx, seriesID, folderID)
+	if err != nil {
+		return err
+	}
+	reordered, err := s.seriesShowsOtherNumbering(ctx, seriesID, folderID)
+	if err != nil {
+		return err
+	}
+	if reordered {
+		return ErrResetReorderedChild
+	}
+	return nil
+}
+
 // Validate checks the settings' vocabulary.
 func (o EpisodeOrderSettings) Validate() error {
 	switch {
