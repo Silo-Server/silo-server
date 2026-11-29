@@ -139,16 +139,23 @@ func (s *Store) syntheticSeason(ctx context.Context, snap Snapshot) (Snapshot, e
 		return Snapshot{}, fmt.Errorf("issues: read season: %w", err)
 	}
 	// One season, one id: the catalog's own spelling, so S3 and S03 share an issue.
-	snap.ContentID = syntheticSeasonID(seriesID, season)
+	snap.ContentID = canonicalContentID(KindSeason, snap.ContentID)
 	snap.SeriesContentID, snap.SeasonNumber = seriesID, &season
 	snap.Title, snap.Year, snap.ProviderIDs = title, year, providerIDs(tmdb, tvdb, imdb)
 	snap.Numbering = s.seasonNumbering(ctx, seriesID, season)
 	return snap, nil
 }
 
-// syntheticSeasonID spells a synthetic season's id as the catalog does.
-func syntheticSeasonID(seriesID string, season int) string {
-	return fmt.Sprintf("%s-S%02d", seriesID, season)
+// canonicalContentID spells a synthetic season's id as the catalog does
+// (<series>-S03) and leaves every other id as it is.
+func canonicalContentID(kind, contentID string) string {
+	if kind != KindSeason {
+		return contentID
+	}
+	if seriesID, season, ok := catalog.ParseSyntheticSeasonID(contentID); ok {
+		return fmt.Sprintf("%s-S%02d", seriesID, season)
+	}
+	return contentID
 }
 
 func providerIDs(tmdb, tvdb, imdb string) map[string]string {

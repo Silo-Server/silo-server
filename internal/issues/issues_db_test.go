@@ -495,3 +495,39 @@ func TestDailyReporterLimitDB(t *testing.T) {
 		t.Fatalf("after refusals: %d comments, %d issues; want %d and 1", comments, issues, MaxDailyReporterWrites-1)
 	}
 }
+
+// A season the catalog serves from its episodes alone is reported under the
+// catalog's id spelling, and a retry spelled as the client sent it answers
+// the first report.
+func TestSyntheticSeasonReportDB(t *testing.T) {
+	f := newFixture(t, 1)
+	ctx := t.Context()
+	seriesID := "issue-series-" + strconv.FormatInt(time.Now().UnixNano(), 10)
+	if _, err := f.pool.Exec(ctx, `INSERT INTO media_items (content_id, type, title) VALUES ($1, 'series', 'Severance')`, seriesID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(ctx, `INSERT INTO episodes (content_id, series_id, season_number, episode_number) VALUES ($1, $2, 3, 1)`,
+		seriesID+"-e1", seriesID); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		bg := context.Background()
+		_, _ = f.pool.Exec(bg, `DELETE FROM media_issues WHERE series_content_id = $1`, seriesID)
+		_, _ = f.pool.Exec(bg, `DELETE FROM episodes WHERE series_id = $1`, seriesID)
+		_, _ = f.pool.Exec(bg, `DELETE FROM media_items WHERE content_id = $1`, seriesID)
+	})
+	v := f.viewer(t, "a")
+	in := f.report(CategoryVideo)
+	in.Target = Target{Kind: KindSeason, ContentID: seriesID + "-S3"}
+	first, err := f.svc.Create(ctx, v, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.Issue.ContentID != seriesID+"-S03" {
+		t.Fatalf("issue target = %q, want the catalog's spelling", first.Issue.ContentID)
+	}
+	again, err := f.svc.Create(ctx, v, in)
+	if err != nil || again.Report.ID != first.Report.ID {
+		t.Fatalf("retry = %q, %v; want the first report %q", again.Report.ID, err, first.Report.ID)
+	}
+}

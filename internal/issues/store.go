@@ -251,7 +251,9 @@ func findReplay(ctx context.Context, q rowQuerier, v Viewer, in CreateInput) (cr
 	// the playing one), so only a file it sent is compared.
 	sameFile := in.MediaFileID == nil || (file != nil && *file == *in.MediaFileID)
 	samePosition := (position == nil) == (in.PositionMS == nil) && (position == nil || *position == *in.PositionMS)
-	if profile != v.ProfileID || kind != in.Target.Kind || target != in.Target.ContentID || category != in.Category ||
+	// A synthetic season is stored in the catalog's spelling, so S3 matches S03.
+	sameTarget := target == in.Target.ContentID || target == canonicalContentID(in.Target.Kind, in.Target.ContentID)
+	if profile != v.ProfileID || kind != in.Target.Kind || !sameTarget || category != in.Category ||
 		!sameFile || description != strings.TrimSpace(in.Description) || !samePosition {
 		return createResult{}, true, ErrSubmissionReuse
 	}
