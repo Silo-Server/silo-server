@@ -370,11 +370,12 @@ package.
 - The API check runs before a serve or a reconstruct:
   `loadTranscodeServeSession` for the transcode manifest and segment routes, and
   the stream and subtitle handlers (`HandleStream`, `handleSubtitle`,
-  `HandleSubtitleFonts`). No reconstruct is attempted on a hit. It answers
+  `SubtitleFonts`). No reconstruct is attempted on a hit. It answers
   `410 playback_session_ended` when the session's attempt row records an
   administrator's or the paused timeout's stop for the requesting account, and
   `404` otherwise (`writeDeniedPlaybackSession`), so a player resuming an
-  expired session starts over instead of leaving.
+  expired session starts over instead of leaving. A failed attempt read answers
+  a retryable `503`.
 - The node guards: `internal/proxy/server.go` consults the same marker on every
   token-verified serve and answers a plain-text `410` with no media bytes. A
   transcode node reads no marker: every relay that signs a request to it checks

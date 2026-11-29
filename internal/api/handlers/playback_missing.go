@@ -9,6 +9,8 @@ import (
 	"os"
 	"time"
 
+	"github.com/google/uuid"
+
 	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
 	evt "github.com/Silo-Server/silo-server/internal/events"
 	"github.com/Silo-Server/silo-server/internal/fspath"
@@ -117,13 +119,24 @@ func writeDeniedPlaybackSession(w http.ResponseWriter, r *http.Request, store pl
 // deniedPlaybackSessionError is writeDeniedPlaybackSession's answer as an
 // error. Only the attempt's account (and profile, when the request selects
 // one, as requireOwningProfile admits) learns that the end was final; anyone
-// else, an unknown attempt and an unreadable store get the 404.
+// else and an unknown attempt get the 404. A store that fails the read gets a
+// retryable 503, as replan answers: a 404 would send the player to a new
+// session although an administrator may have ended this one. It reads only the
+// attempt's identity, which carries the stop, not the plan.
 func deniedPlaybackSessionError(ctx context.Context, store playback.PlanStoreV3, sessionID string) *APIError {
-	if store != nil {
-		record, err := store.GetAttempt(ctx, sessionID)
+	// The store keys attempts by canonical UUID; a durable store answers any
+	// other id with a query error, not a miss.
+	if id, err := uuid.Parse(sessionID); store != nil && err == nil && id.String() == sessionID {
+		attempt, err := store.GetAttemptIdentity(ctx, sessionID)
+		if err != nil && !errors.Is(err, playback.ErrSessionNotFound) {
+			slog.WarnContext(ctx, "could not read the playback attempt of a denied session",
+				"component", "api", "playback_session_id", sessionID, "error", err)
+			return apiError(http.StatusServiceUnavailable, "unavailable", "Playback state is temporarily unavailable")
+		}
 		profileID := apimw.GetProfileID(ctx)
-		if err == nil && record != nil && record.UserID == apimw.GetUserID(ctx) &&
-			(profileID == "" || record.ProfileID == profileID) && endedAttemptError(record) != nil {
+		if err == nil && attempt != nil && attempt.Stopped && attempt.UserID == apimw.GetUserID(ctx) &&
+			(profileID == "" || attempt.ProfileID == "" || attempt.ProfileID == profileID) &&
+			finalStopError(sessionID, attempt.StopID, attempt.ClientFeatures) != nil {
 			return apiError(http.StatusGone, playbackSessionEndedErrorCode, "Playback session has ended")
 		}
 	}
