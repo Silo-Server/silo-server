@@ -1,5 +1,5 @@
 // The arranger's season, Specials and episode rows, and its virtualized episode list.
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { CSS } from "@dnd-kit/utilities";
 import { FileVideo, GripVertical, Pencil, Scissors, Sparkles, Trash2 } from "lucide-react";
@@ -158,6 +158,16 @@ export function SeasonRow({
     useMotionSafeSortable({
       id: `season:${season.id}`,
     });
+  // Escape leaves the name field as it was when editing began; Escape and
+  // Enter both hand focus back to the Rename button.
+  const renameButton = useRef<HTMLButtonElement>(null);
+  const cancelRename = useRef(false);
+  const refocusRename = useRef(false);
+  useEffect(() => {
+    if (editing || !refocusRename.current) return;
+    refocusRename.current = false;
+    renameButton.current?.focus();
+  }, [editing]);
   const actionClass = fine ? "text-muted-foreground hover:text-foreground p-1.5" : touchActionClass;
   return (
     <li
@@ -189,11 +199,15 @@ export function SeasonRow({
           // Escape leaves the field here; the dialog must not close on it.
           data-escape-local
           onBlur={(e) => {
-            onRename(e.target.value.trim());
+            if (!cancelRename.current) onRename(e.target.value.trim());
+            cancelRename.current = false;
             onEdit(false);
           }}
           onKeyDown={(e) => {
-            if (e.key === "Enter" || e.key === "Escape") (e.target as HTMLInputElement).blur();
+            if (e.key !== "Enter" && e.key !== "Escape") return;
+            cancelRename.current = e.key === "Escape";
+            refocusRename.current = true;
+            e.currentTarget.blur();
           }}
         />
       ) : (
@@ -216,6 +230,7 @@ export function SeasonRow({
       {!editing && (
         <div className={cn("flex", fine && ["focus-within:opacity-100", hoverRevealClass])}>
           <button
+            ref={renameButton}
             type="button"
             onClick={() => onEdit(true)}
             className={actionClass}

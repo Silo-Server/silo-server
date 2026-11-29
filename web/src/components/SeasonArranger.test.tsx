@@ -1,8 +1,10 @@
 /**
  * The season arranger: a drag canceled with Escape ends like a drop, so the
- * seasons stop showing as drop targets.
+ * seasons stop showing as drop targets, and Escape in a season's name field
+ * leaves the name as it was.
  */
 import { act, fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 
@@ -120,5 +122,22 @@ describe("SeasonArranger", () => {
     fireEvent.keyDown(handle, { key: "Escape", code: "Escape" });
     await nextTask();
     expect(otherSeason().className).not.toContain("border-dashed");
+  });
+
+  it("keeps a season's name when Escape leaves its name field", async () => {
+    const user = userEvent.setup();
+    const onDirtyChange = vi.fn();
+    show({ onDirtyChange });
+    const rename = (await screen.findAllByRole("button", { name: "Rename season" }))[0]!;
+
+    await user.click(rename);
+    // The name field opens focused in the row, beside the details' title field.
+    expect(screen.getAllByPlaceholderText("First arc")).toHaveLength(2);
+    await user.keyboard("Typed name{Escape}");
+
+    expect(screen.getAllByPlaceholderText("First arc")).toHaveLength(1);
+    expect(screen.queryByText(/Typed name/)).not.toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Rename season" })[0]).toHaveFocus();
+    expect(onDirtyChange).not.toHaveBeenCalledWith(true);
   });
 });
