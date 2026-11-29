@@ -164,9 +164,13 @@ sign-in approved in advance is refused once the approving session has ended.
 `GET /admin/sign-in/accounts-at-risk?change=app_keys_off|local_passwords_off`
 (`listSignInAccountsAtRisk`, acting admin) lists those accounts with their id,
 username, role, `is_owner`, `break_glass`, `has_password` and
-`sign_in_link_expires_at` (always null: the list does not fill it). The app keys
-list is the same while app keys are already off, where it names the accounts
-that still have no way in. It is not paged.
+`sign_in_link_expires_at`. A live, unused sign-in link that the account can
+redeem under the server's settings fills `sign_in_link_expires_at` on the app
+keys list, and such an account does not block turning app keys off; while app
+keys are off only a password or a provider account takes an account off that
+list, so a redeemed link leaves it listed until the person sets a password with
+it. The app keys list is the same while app keys are already off, where it names
+the accounts that still have no way in. It is not paged.
 
 Both writes are non-retryable. Enabling diagnostics can probe storage before the
 transaction, a change to the Redis connection connects to Redis before it (see

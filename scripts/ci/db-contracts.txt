@@ -473,6 +473,8 @@
 # Keys are never the only way in: who each switch change leaves at risk, the
 # refusals that name them, and the restore's list of accounts with no way in.
 ./internal/auth TestAccountsAtRiskDB
+./internal/auth TestLiveSignInLinkSparesAppKeysOffDB
+./internal/auth TestSignInLinkRedeemedWhileAppKeysOffDB
 ./internal/auth TestPublicURLChangeKeepingProvidersDB
 ./internal/auth TestLocalLoginOffRefusesKeysOnlyDB
 ./internal/auth TestUnlinkOnlyProviderWithKeysRefusedDB
