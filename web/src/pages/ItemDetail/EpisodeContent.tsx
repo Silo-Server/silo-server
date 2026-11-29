@@ -234,29 +234,6 @@ export default function EpisodeContent({
       : null;
   const navigationState = location.state as EpisodeNavigationState | null;
   const primaryAction = resolveLeafPrimaryAction(item, t("web.detail.actions.playEpisode"));
-  const watchTogether = useDetailWatchTogether({
-    item,
-    target:
-      item.versions && item.versions.length > 0
-        ? {
-            content_id: item.content_id,
-            title: item.title,
-            subtitle:
-              item.season_number != null && item.episode_number != null
-                ? episodeSubtitle(
-                    item.episode_labels,
-                    item.air_date,
-                    item.season_number,
-                    item.episode_number,
-                  )
-                : (episodeAirDateLabel(item.episode_labels, item.air_date) ?? undefined),
-            poster_url: item.poster_url,
-            poster_thumbhash: item.poster_thumbhash,
-          }
-        : null,
-    seriesId: item.series_id,
-    initialSeasonNumber: item.season_number ?? undefined,
-  });
   const restartHref =
     primaryAction.resuming && (item.versions?.length ?? 0) > 0
       ? `/watch/${item.content_id}?restart=1`
@@ -295,6 +272,30 @@ export default function EpisodeContent({
   // Episodes described differently get a tab each; otherwise the page shows
   // the one description as for any episode.
   const partTabsRow = rangeRow && episodePartsDiffer(rangeRow) ? rangeRow : undefined;
+  const watchTogether = useDetailWatchTogether({
+    item,
+    target:
+      item.versions && item.versions.length > 0
+        ? {
+            content_id: item.content_id,
+            title: item.title,
+            subtitle:
+              item.season_number != null && item.episode_number != null
+                ? episodeSubtitle(
+                    item.episode_labels,
+                    item.air_date,
+                    item.season_number,
+                    item.episode_number,
+                    rangeRow && episodeRangeEnd(rangeRow),
+                  )
+                : (episodeAirDateLabel(item.episode_labels, item.air_date) ?? undefined),
+            poster_url: item.poster_url,
+            poster_thumbhash: item.poster_thumbhash,
+          }
+        : null,
+    seriesId: item.series_id,
+    initialSeasonNumber: item.season_number ?? undefined,
+  });
   const seasonLabel =
     navigationState?.parentSeasonLabel ??
     (currentSeason
