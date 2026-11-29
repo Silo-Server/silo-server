@@ -148,22 +148,15 @@ func TestLiveSignInLinkSparesAppKeysOffDB(t *testing.T) {
 			t.Fatal("another account's link spared the account")
 		}
 	})
-	// Its provider-bound key works whatever the local password setting, so
-	// it stays at risk when the same write turns local passwords off, but
-	// its link can't be redeemed then (signInLinkPolicy): it gives no way in.
-	t.Run("a link the write's settings leave unredeemable blocks", func(t *testing.T) {
-		id := env.riskAccount(t, "link-unredeemable", models.RoleUser, false, false)
-		env.disableAtEnd(t, id)
-		identity := env.riskIdentity(t, id, env.installationID, "link-unredeemable-identity")
-		env.riskKey(t, id, models.DeviceKeyStatusActive, &identity)
-		env.seedSignInLink(t, id)
-		if env.switchOffNames(t, id, "true") {
-			t.Fatal("with local passwords on, its live link should spare it")
-		}
-		if !env.switchOffNames(t, id, "false") {
-			t.Fatal("turning app keys and local passwords off together does not name it")
-		}
-	})
+	for _, tc := range redeemabilityRows(env) {
+		t.Run(tc.name, func(t *testing.T) {
+			id := tc.seed(t)
+			env.seedSignInLink(t, id)
+			if got := env.switchOffNames(t, id, tc.local); got != tc.named {
+				t.Fatalf("turning app keys off (local passwords %s) names it = %v, want %v", tc.local, got, tc.named)
+			}
+		})
+	}
 	t.Run("turning local passwords off is unchanged by a live link", func(t *testing.T) {
 		// The provider and break-glass administrator the switch needs before
 		// it judges accounts.
@@ -180,12 +173,69 @@ func TestLiveSignInLinkSparesAppKeysOffDB(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		found := false
 		for _, a := range accounts {
-			if a.ID == id && a.SignInLinkExpiresAt != nil {
+			if a.ID != id {
+				continue
+			}
+			found = true
+			if a.SignInLinkExpiresAt != nil {
 				t.Fatal("the local passwords list filled a sign-in link's expiry")
 			}
 		}
+		if !found {
+			t.Fatal("the local passwords list does not name the account")
+		}
 	})
+}
+
+// redeemabilityRow is an account with a live sign-in link, seeded directly,
+// and whether a switch-off leaving local passwords as local names it.
+type redeemabilityRow struct {
+	name, local string
+	named       bool
+	seed        func(t *testing.T) int
+}
+
+// redeemabilityRows are the accounts whose link counts only if they can
+// redeem it under the settings the write leaves (signInLinkPolicy): unless
+// break-glass, local passwords on and no network provider refusing them.
+func redeemabilityRows(env *keyEnv) []redeemabilityRow {
+	// Its provider-bound key works whatever the local password setting, so it
+	// stays at risk when the same write turns local passwords off.
+	providerBound := func(label string) func(t *testing.T) int {
+		return func(t *testing.T) int {
+			id := env.riskAccount(t, label, models.RoleUser, false, false)
+			env.disableAtEnd(t, id)
+			identity := env.riskIdentity(t, id, env.installationID, label+"-identity")
+			env.riskKey(t, id, models.DeviceKeyStatusActive, &identity)
+			return id
+		}
+	}
+	return []redeemabilityRow{
+		{name: "a provider-bound key's account, local passwords staying on: spared", local: "true", named: false,
+			seed: providerBound("link-bound-on")},
+		{name: "the same, the write turning local passwords off: its link can't be redeemed", local: "false", named: true,
+			seed: providerBound("link-bound-off")},
+		// Its password route is refused while the network provider refuses
+		// it (ErrSignInLinkNotPermitted), and its local key still counts.
+		{name: "a network provider refuses the account: its link can't be redeemed", local: "true", named: true,
+			seed: func(t *testing.T) int {
+				network := env.riskProvider(t, "link-network", `["network"]`)
+				id := env.keysOnlyAccount(t, "link-network-refused")
+				env.refusedIdentity(t, id, network, "link-network-refused-identity", CheckStatusNotPermitted, "")
+				return id
+			}},
+		// A break-glass administrator's key and link both work with local
+		// passwords off.
+		{name: "a break-glass administrator, the write turning local passwords off: spared", local: "false", named: false,
+			seed: func(t *testing.T) int {
+				id := env.riskAccount(t, "link-glass", models.RoleAdmin, false, true)
+				env.disableAtEnd(t, id)
+				env.riskKey(t, id, models.DeviceKeyStatusActive, nil)
+				return id
+			}},
+	}
 }
 
 // The person a live link spares can still get in once app keys are off:

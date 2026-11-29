@@ -134,8 +134,10 @@ with a detail that names the accounts (the first ten, then how many more):
   that only lose password sign-in, in its other two groups, do not stop the
   write.
 - Turning app keys off (`auth.app_key_sign_in` off, or `demo.enabled` on) while
-  any enabled account signs in only with its keys. Otherwise the write ends
-  every login session a key opened, in the same transaction.
+  any enabled account signs in only with its keys. An account with a live,
+  unused sign-in link it can redeem under the settings the write leaves does
+  not block (`sign_in_link_expires_at`, below). Otherwise the write ends every
+  login session a key opened, in the same transaction.
 - Changing `server.public_url` while an account would lose the only sign-in
   provider it can use (an OAuth provider needs the address) and has no
   password that signs in. Both switch checks judge the address the same write
@@ -166,10 +168,11 @@ sign-in approved in advance is refused once the approving session has ended.
 username, role, `is_owner`, `break_glass`, `has_password` and
 `sign_in_link_expires_at`. A live, unused sign-in link that the account can
 redeem under the server's settings fills `sign_in_link_expires_at` on the app
-keys list, and such an account does not block turning app keys off; while app
-keys are off only a password or a provider account takes an account off that
-list, so a redeemed link leaves it listed until the person sets a password with
-it. The app keys list is the same while app keys are already off, where it names
+keys list, and such an account does not block turning app keys off. While app
+keys are off, a password that signs in or a provider account it can use gives
+an account a way back and takes it off that list; losing its keys or being
+disabled also drops it from the list, with no way in. A redeemed link leaves it
+listed until the person sets a password with it. The app keys list is the same while app keys are already off, where it names
 the accounts that still have no way in. It is not paged.
 
 Both writes are non-retryable. Enabling diagnostics can probe storage before the

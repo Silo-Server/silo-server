@@ -1077,10 +1077,12 @@ same list to the settings page:
   have no way in. A live, unused [sign-in link](#sign-in-links) the account
   can redeem under the settings the write leaves keeps it from blocking, judged
   in the write's transaction under the settings lock
-  (`sign_in_link_expires_at`); while app keys are off only a password or a
-  provider account takes it off the list, so a redeemed link leaves it listed
-  until the person sets a password with the link's set-password token (the
-  redeem hands out no app code and opens no session while app keys are off).
+  (`sign_in_link_expires_at`). While app keys are off, a password that signs
+  in or a provider account it can use gives it a way back and takes it off the
+  list; losing its keys or being disabled also drops it from the list, with no
+  way in. A redeemed link leaves it listed until the person sets a password
+  with the link's set-password token (the redeem hands out no app code and
+  opens no session while app keys are off).
 - **Local passwords going off**: an enabled account that afterwards has no
   password that signs in (only a break-glass administrator's does) and no
   provider identity it can sign in with, and either holds a working key and no
