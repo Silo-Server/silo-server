@@ -544,12 +544,12 @@ func TestFullRestoreCarriesAppKeysOnlyOntoTheSameAccountDB(t *testing.T) {
 	}
 }
 
-// TestFullRestoreNamesNoAccountForAnotherAccountsKeysDB: the restore names
-// the accounts left with no way in among those that held a key, in the
-// backup or on the live server as the same account. A later live account's
-// keys don't make the backup's account with its id one: here that account
-// has no password, no key and no sign-in link, so it is not named.
-func TestFullRestoreNamesNoAccountForAnotherAccountsKeysDB(t *testing.T) {
+// TestFullRestoreCountsNoOtherAccountsKeyAsAWayInDB: a later live
+// account's keys are not the backup's account's, even where the later
+// account took that account's id. The restore leaves them out, so the
+// backup's account, with no password, no key and no sign-in link, is named
+// as left with no way in, and no key row names it.
+func TestFullRestoreCountsNoOtherAccountsKeyAsAWayInDB(t *testing.T) {
 	server := newSameAccountServer(t, testTools(t))
 	var keyless int64
 	server.with(t, func(pool *pgxpool.Pool) {
@@ -568,9 +568,18 @@ func TestFullRestoreNamesNoAccountForAnotherAccountsKeysDB(t *testing.T) {
 		t.Fatalf("the later account has id %d, want %d, the id of the account the backup holds", later.userID, keyless)
 	}
 	out := server.restore(t, src)
-	if named := fmt.Sprintf("keyless (account %d)", keyless); strings.Contains(out, named) {
-		t.Errorf("the restore names %s, which held no key, as left with no way in:\n%s", named, out)
-	}
+	wantOutput(t, out, fmt.Sprintf("keyless (account %d)", keyless))
+	server.migrate(t)
+	server.with(t, func(pool *pgxpool.Pool) {
+		var live int
+		if err := pool.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM auth_person_keys WHERE user_id = $1 AND revoked_at IS NULL)
+			+ (SELECT count(*) FROM auth_device_keys WHERE user_id = $1 AND revoked_at IS NULL)`, keyless).Scan(&live); err != nil {
+			t.Fatal(err)
+		}
+		if live != 0 {
+			t.Errorf("the restored keyless account holds %d live keys, want none\n%s", live, out)
+		}
+	})
 }
 
 // TestFullRestoreLeavingOutCredentialsKeepsNoAppKeyDB: a full restore of
