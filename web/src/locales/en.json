@@ -638,7 +638,7 @@
   "error.recent_sign_in_required": [
     {
       "type": 0,
-      "value": "Sign in to this browser again with the Silo app, then try again within 10 minutes."
+      "value": "Sign in again, then try again right away."
     }
   ],
   "error.request_timeout": [

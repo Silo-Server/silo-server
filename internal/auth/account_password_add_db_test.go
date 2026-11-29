@@ -1,11 +1,14 @@
 package auth
 
 import (
+	"context"
 	"errors"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/Silo-Server/silo-server/internal/auditmutation"
@@ -78,10 +81,10 @@ func addPasswordJoinedSignsIn(t *testing.T, env *keyEnv) {
 	env.passwordless(t, user)
 	_, device, _ := env.enroll(t, user)
 	other := env.loginSession(t, user, models.SessionOpenedPassword, nil)
-	// A device sign-in's session: the only browser session a person
-	// with no password and no provider account gets. It may already be
-	// handed a lasting credential (ActionIssueCredential).
-	caller := env.loginSession(t, user, models.SessionOpenedDeviceLogin, nil)
+	// A device sign-in's session, approved from the person's own app: the
+	// only browser session a person with no password and no provider
+	// account gets.
+	caller, _ := env.deviceSignedIn(t, user, env.keySession)
 	if err := env.signIn.SessionMayIssueCredential(ctx, caller); err != nil {
 		t.Fatalf("a device sign-in's session may not add a password: %v", err)
 	}
@@ -135,7 +138,8 @@ func addPasswordProviderManaged(t *testing.T, env *keyEnv) {
 	if after, localOn, _ := env.accountPassword(t, env.user.ID); after != hash || localOn {
 		t.Fatal("a refused add wrote the account")
 	}
-	if err := env.signIn.AddPassword(ctx, env.loginSession(t, joined, models.SessionOpenedDeviceLogin, nil), ActingProfile{}, chosen); err != nil {
+	joinedCaller, _ := env.deviceSignedIn(t, joined, env.keySession)
+	if err := env.signIn.AddPassword(ctx, joinedCaller, ActingProfile{}, chosen); err != nil {
 		t.Fatalf("the joined account with the same flag: %v", err)
 	}
 }
@@ -209,38 +213,60 @@ func addPasswordProviderGone(t *testing.T, env *keyEnv) {
 }
 
 // A device sign-in's session may add a password only within
-// AddPasswordDeviceSignInWindow of being opened: a TV or shared device may
-// hold such a session, and a password outlives revoking it. A session with no
-// record of how it was opened is judged the same way. A session the person's
-// own device key opened is not limited. The capability still offers the add:
-// the refusal tells the person to sign in again.
+// AddPasswordDeviceSignInWindow of being opened, and only when the session
+// that approved it may manage the account's keys: the person's own app, a
+// password or a provider session, or a sign-in approved in advance. A TV or
+// shared device may hold a device sign-in session, and a password outlives
+// revoking it; without the approver rule such a session past the window
+// could approve another device sign-in and add the password from that fresh
+// session. A session with no record of how it was opened is judged the same
+// way, and so is one whose approver was not recorded (a server of the
+// previous release collected it). The record lives on the session, so it
+// holds after the request row is gone. A session the person's own device key
+// opened is not limited. The capability still offers the add: the refusal
+// tells the person to sign in again.
 func addPasswordDeviceSignInWindow(t *testing.T, env *keyEnv) {
 	ctx := t.Context()
-	stale := func(t *testing.T, caller *Claims) {
-		t.Helper()
-		env.exec(t, `UPDATE auth_sessions SET created_at = clock_timestamp() - make_interval(secs => $2) - INTERVAL '1 minute'
-			WHERE id = $1`, caller.SessionID, AddPasswordDeviceSignInWindow.Seconds())
-	}
 	for _, tc := range []struct {
-		name     string
-		via      string
-		noOrigin bool
-		old      bool
-		want     error
+		name string
+		// approver opens the session that approves the device sign-in;
+		// nil approves it in advance from a password session.
+		approver func(*testing.T, *models.User) *Claims
+		// direct opens the caller's session itself instead of through a
+		// device sign-in.
+		direct func(*testing.T, *models.User) *Claims
+		after  func(*testing.T, *Claims, string)
+		want   error
 	}{
-		{name: "addpw-device-new", via: models.SessionOpenedDeviceLogin},
-		{name: "addpw-device-old", via: models.SessionOpenedDeviceLogin, old: true, want: ErrRecentSignInRequired},
-		{name: "addpw-noorigin-old", via: models.SessionOpenedDeviceLogin, noOrigin: true, old: true, want: ErrRecentSignInRequired},
-		{name: "addpw-appkey-old", via: models.SessionOpenedAppKey, old: true},
+		{name: "addpw-by-app", approver: env.keySession},
+		{name: "addpw-by-password", approver: env.openedBy(models.SessionOpenedPassword)},
+		{name: "addpw-by-provider", approver: env.openedBy(models.SessionOpenedProvider)},
+		{name: "addpw-in-advance"},
+		{name: "addpw-by-device", approver: env.openedBy(models.SessionOpenedDeviceLogin), want: ErrRecentSignInRequired},
+		{name: "addpw-by-noorigin", approver: env.noOrigin, want: ErrRecentSignInRequired},
+		{name: "addpw-unrecorded", approver: env.keySession, want: ErrRecentSignInRequired,
+			after: func(t *testing.T, c *Claims, _ string) {
+				env.exec(t, `UPDATE auth_sessions SET device_approver_manages_keys = NULL WHERE id = $1`, c.SessionID)
+			}},
+		{name: "addpw-request-gone", approver: env.keySession,
+			after: func(t *testing.T, _ *Claims, requestID string) {
+				env.exec(t, `DELETE FROM device_login_requests WHERE id = $1`, requestID)
+			}},
+		{name: "addpw-device-old", approver: env.keySession, after: env.agedPastWindow, want: ErrRecentSignInRequired},
+		{name: "addpw-noorigin-old", direct: env.noOrigin, after: env.agedPastWindow, want: ErrRecentSignInRequired},
+		{name: "addpw-appkey-old", direct: env.keySession, after: env.agedPastWindow},
 	} {
 		user := env.localAccount(t, tc.name, models.RoleUser)
 		env.passwordless(t, user)
-		caller := env.loginSession(t, user, tc.via, nil)
-		if tc.noOrigin {
-			env.exec(t, `UPDATE auth_sessions SET opened_via = NULL WHERE id = $1`, caller.SessionID)
+		var caller *Claims
+		var requestID string
+		if tc.direct != nil {
+			caller = tc.direct(t, user)
+		} else {
+			caller, requestID = env.deviceSignedIn(t, user, tc.approver)
 		}
-		if tc.old {
-			stale(t, caller)
+		if tc.after != nil {
+			tc.after(t, caller, requestID)
 		}
 		if !env.offered(t, caller) {
 			t.Fatalf("%s: add_password not offered", tc.name)
@@ -253,6 +279,104 @@ func addPasswordDeviceSignInWindow(t *testing.T, env *keyEnv) {
 			t.Fatalf("%s: stored password %v, want %v", tc.name, hash != "", tc.want == nil)
 		}
 	}
+}
+
+// openedBy opens a session of user that the given way of signing in opened.
+func (e *keyEnv) openedBy(via string) func(*testing.T, *models.User) *Claims {
+	return func(t *testing.T, user *models.User) *Claims {
+		t.Helper()
+		return e.loginSession(t, user, via, nil)
+	}
+}
+
+// noOrigin opens a session of user with no record of how it was opened, as
+// one from before that record was kept.
+func (e *keyEnv) noOrigin(t *testing.T, user *models.User) *Claims {
+	t.Helper()
+	claims := e.loginSession(t, user, models.SessionOpenedPassword, nil)
+	e.exec(t, `UPDATE auth_sessions SET opened_via = NULL WHERE id = $1`, claims.SessionID)
+	return claims
+}
+
+// keySession opens a session of user with one of its own device keys, as the
+// Silo app's key sign-in does.
+func (e *keyEnv) keySession(t *testing.T, user *models.User) *Claims {
+	t.Helper()
+	key, err := e.signIn.keys.InsertDeviceKey(t.Context(), NewDeviceKey{UserID: user.ID, PublicKey: newTestKey(t).pub,
+		Kind: models.DeviceKeyKindDevice, Name: "Phone", EnrolledVia: models.AppKeyEnrolledSession})
+	if err != nil {
+		t.Fatal(err)
+	}
+	session := models.AuthSession{ID: uuid.NewString(), UserID: user.ID, DeviceName: "Phone",
+		ExpiresAt: time.Now().Add(time.Hour), DeviceKeyID: &key.ID, OpenedVia: models.SessionOpenedAppKey}
+	if err := e.svc.sessions.Create(t.Context(), session); err != nil {
+		t.Fatal(err)
+	}
+	return &Claims{UserID: user.ID, Role: user.Role, SessionID: session.ID, TokenType: TokenTypeAccess}
+}
+
+// agedPastWindow moves the session's opening back past
+// AddPasswordDeviceSignInWindow.
+func (e *keyEnv) agedPastWindow(t *testing.T, caller *Claims, _ string) {
+	t.Helper()
+	e.exec(t, `UPDATE auth_sessions SET created_at = clock_timestamp() - make_interval(secs => $2) - INTERVAL '1 minute'
+		WHERE id = $1`, caller.SessionID, AddPasswordDeviceSignInWindow.Seconds())
+}
+
+// deviceSignedIn signs a device in to user's account the way a TV does: it
+// starts a device sign-in, a session approver opens approves it (nil: a
+// password session approves it in advance), and the device collects its
+// session. It returns the device's claims and the request's ID.
+func (e *keyEnv) deviceSignedIn(t *testing.T, user *models.User, approver func(*testing.T, *models.User) *Claims) (*Claims, string) {
+	t.Helper()
+	devices := NewDeviceLoginService(e.pool, NewUserRepository(e.pool), e.jwt, NewSessionRepository(e.pool), nil, nil)
+	var deviceCode, secret, requestID string
+	if approver == nil {
+		deviceCode, secret, requestID = e.approvedInAdvance(t, devices, user)
+	} else {
+		deviceCode, secret, requestID = e.approvedWaiting(t, devices, user, approver(t, user))
+	}
+	t.Cleanup(func() {
+		_, _ = e.pool.Exec(context.WithoutCancel(t.Context()), `DELETE FROM device_login_requests WHERE id = $1`, requestID)
+	})
+	poll, err := devices.Poll(t.Context(), deviceCode, secret)
+	if err != nil || poll.TokenPair == nil {
+		t.Fatalf("collect: %+v, %v", poll, err)
+	}
+	return &Claims{UserID: user.ID, Role: user.Role, SessionID: poll.TokenPair.SessionID, TokenType: TokenTypeAccess}, requestID
+}
+
+// approvedInAdvance has a password session of user approve a device sign-in
+// in advance. It returns the device code, the binding secret and the
+// request's ID.
+func (e *keyEnv) approvedInAdvance(t *testing.T, devices *DeviceLoginService, user *models.User) (deviceCode, secret, requestID string) {
+	t.Helper()
+	by := e.loginSession(t, user, models.SessionOpenedPassword, nil)
+	secret, binding := preapprovalSecret(t)
+	preapproved, err := devices.Preapprove(WithClaims(t.Context(), by), DevicePreapprovalInput{DeviceName: "TV " + e.suffix, Binding: binding}, user.ID)
+	if err != nil {
+		t.Fatalf("approve in advance: %v", err)
+	}
+	return preapproved.DeviceCode, secret, preapproved.ID
+}
+
+// approvedWaiting starts a device sign-in and has the session by approve it
+// while it waits. It returns the device code, no binding secret and the
+// request's ID.
+func (e *keyEnv) approvedWaiting(t *testing.T, devices *DeviceLoginService, user *models.User, by *Claims) (deviceCode, secret, requestID string) {
+	t.Helper()
+	start, err := devices.Start(t.Context(), DeviceLoginStartInput{DeviceName: "TV " + e.suffix})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := devices.Approve(WithClaims(t.Context(), by), DeviceLoginLookupInput{UserCode: start.UserCode}, user.ID); err != nil {
+		t.Fatalf("approve: %v", err)
+	}
+	if err := e.pool.QueryRow(t.Context(), `SELECT id FROM device_login_requests WHERE auth_session_id IS NULL AND approved_by_user_id = $1 AND status = $2`,
+		user.ID, DeviceLoginStatusApproved).Scan(&requestID); err != nil {
+		t.Fatal(err)
+	}
+	return start.DeviceCode, "", requestID
 }
 
 func addPasswordLocalOff(t *testing.T, env *keyEnv) {

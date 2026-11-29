@@ -195,7 +195,9 @@ would accept this caller now, by that operation's rules: the account's own login
 device sign-in's included), as the household's verified main profile, on an account with no
 password that no sign-in provider manages and that a password could sign in on this server. An
 account with no password gets `allowed` false and, where those rules pass, `add_password` true; a
-page offers "Set a password" then. The answer can be stale, and the operation decides again. A
+page offers "Set a password" then. It stays true for a device sign-in session that the operation
+refuses with `403 recent_sign_in_required` (too old, or approved by another device sign-in
+session); the page shows that refusal. The answer can be stale, and the operation decides again. A
 server that omits the field has no `addAccountPassword`.
 
 ### `POST /account/password` (`changePassword`)
@@ -256,9 +258,14 @@ Who may call it:
   so is every caller that is not an administrator in [demo mode](#demo-mode).
 - A session opened by device sign-in may call it only within 10 minutes of being opened
   (`auth.AddPasswordDeviceSignInWindow`, measured from the session's creation by the database
-  clock; refreshing a session doesn't move it). An older one gets `403 recent_sign_in_required`:
-  the person signs in to the browser again with the Silo app and adds the password then. A session
-  with no record of how it was opened is judged the same way. Device sign-in is the only way a
+  clock; refreshing a session doesn't move it), and only when the person approved that sign-in
+  from the Silo app or a password or sign-in provider session, or approved it in advance. The
+  approval records this (`device_login_requests.approver_manages_keys`, copied to the session as
+  `auth_sessions.device_approver_manages_keys` when the device collects it); a sign-in another
+  device sign-in session approved, or one with nothing recorded, doesn't qualify. Otherwise the
+  answer is `403 recent_sign_in_required`: the person signs in again, approving from the Silo app,
+  and adds the password then. A session with no record of how it was opened, or any origin other
+  than a password, a sign-in provider or the person's own device key, is judged the same way. Device sign-in is the only way a
   person with no password and no sign-in provider account reaches the site, but a TV or shared
   device may hold such a session, and a password outlives revoking it. A session opened with the
   person's own device key, by password or by a sign-in provider has no such limit.
@@ -311,7 +318,7 @@ It sends no email or notification, as `changePassword` sends none. It spends the
 | --- | --- | --- |
 | `401` | `authentication_required`, `session_expired` | No valid login session, or the session ended before the write. |
 | `403` | `permission_denied` | An API key, "View as user", a session another app's key or demo sign-in opened, a session tied to a removed sign-in provider identity, or a caller that is not an administrator in demo mode. |
-| `403` | `recent_sign_in_required` | A device sign-in session (or one with no recorded origin) opened more than 10 minutes ago. |
+| `403` | `recent_sign_in_required` | A device sign-in session (or one with no recorded origin) opened more than 10 minutes ago, or not approved from the Silo app or a password or provider session. |
 | `403` | `main_profile_required`, `profile_verification_required` | Not the main profile, or its PIN is unproved or changed. |
 | `403` | `local_login_disabled` | A sign-in provider manages the account, or local passwords are off and the account is not break-glass. |
 | `403` | `not_permitted` | A network sign-in provider refuses the account. |

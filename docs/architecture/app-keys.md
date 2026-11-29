@@ -1038,9 +1038,16 @@ adds a password (`POST /account/password/add`, `addAccountPassword`) from a
 login session of their own, as the household's main profile, while a password
 would sign the account in. A session opened by device sign-in may add one only
 within `AddPasswordDeviceSignInWindow` (10 minutes) of being opened, by the
-database clock (`auth_sessions.created_at`, which a refresh keeps), and so may
-one with no recorded origin; an older one is `403 recent_sign_in_required` and
-the person signs in again from the Silo app. Device sign-in is the only browser
+database clock (`auth_sessions.created_at`, which a refresh keeps), and only
+when the session that approved it may manage the account's keys (the person's
+own app, a password or a provider session, or a sign-in approved in advance).
+Approving records that on the request (`approver_manages_keys`), and the
+device's session keeps a copy (`auth_sessions.device_approver_manages_keys`),
+so a device sign-in session cannot pass the window on by approving another
+device sign-in. NULL (an older server approved or collected it) refuses, and
+so does any origin other than a password, a provider or the person's own
+device key. A refused session gets `403 recent_sign_in_required` and the
+person signs in again, approving from the Silo app. Device sign-in is the only browser
 session a person with no password and no sign-in provider account gets, but a TV
 or shared device may hold one, and a password outlives revoking it. A
 session tied to a provider identity that has since been removed (`identity_id`
@@ -1530,6 +1537,7 @@ The key routes against each kind of session:
 | `enroll`, `PUT /auth/keys/person`, `pending/{id}/approve`, `POST /auth/device/preapprove`, `POST /auth/app-codes` | main profile only | refused | refused | refused | refused | refused |
 | `DELETE /auth/keys/devices/{id}` | allowed | refused | its own key only | refused | refused | refused |
 | `POST /api-keys`, the linking operations, `POST /account/password` | the operation's own rule | the operation's own rule | refused | the operation's own rule | refused | the operation's own rule |
+| `POST /account/password/add` | the operation's own rule | within 10 minutes of opening, and only when approved from a password, provider or own-key session | refused | as a device sign-in | refused | refused |
 | `POST /auth/device/approve` (waiting now) | allowed | allowed | refused | allowed | allowed, the device collects a demo session | refused |
 
 The table is the rule on how the session was opened. A session with no

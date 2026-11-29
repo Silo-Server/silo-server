@@ -602,6 +602,7 @@ func (s *DeviceLoginService) Approve(ctx context.Context, input DeviceLoginLooku
 				approved_identity_id = $7,
 				approved_provider_since = $8,
 				approved_by_demo_session = $9,
+				approver_manages_keys = $10,
 				denied_at = NULL,
 				updated_at = $4
 			WHERE id = $1
@@ -619,6 +620,7 @@ func (s *DeviceLoginService) Approve(ctx context.Context, input DeviceLoginLooku
 			chain.identityID,
 			chain.providerSince,
 			chain.openedVia == models.SessionOpenedDemo,
+			chain.managesKeys,
 		)
 		if err != nil {
 			return fmt.Errorf("approve device login: %w", err)
@@ -711,6 +713,7 @@ func (s *DeviceLoginService) approveForProfile(
 				approved_identity_id = $8,
 				approved_provider_since = $9,
 				approved_by_demo_session = $11,
+				approver_manages_keys = $12,
 				denied_at = NULL,
 				updated_at = $5
 			WHERE id = $1
@@ -730,6 +733,7 @@ func (s *DeviceLoginService) approveForProfile(
 			chain.providerSince,
 			record.Temporary,
 			chain.openedVia == models.SessionOpenedDemo,
+			chain.managesKeys,
 		)
 		if err != nil {
 			return fmt.Errorf("approve %s login: %w", record.ClientPurpose, err)
@@ -782,6 +786,10 @@ func (s *DeviceLoginService) approvingProviderChain(ctx context.Context, tx pgx.
 	if origin.OpenedVia == models.SessionOpenedDemo {
 		chain.openedVia = models.SessionOpenedDemo
 	}
+	// Recorded on the request so the device's session can tell whether the
+	// person's own app, a password or a provider session let it in, rather
+	// than another device sign-in (addAccountPassword reads it).
+	chain.managesKeys = origin.Allows(ActionManageKeys)
 	return chain, nil
 }
 
@@ -1174,6 +1182,12 @@ func (s *DeviceLoginService) poll(ctx context.Context, deviceCode, bindingSecret
 	sessionID, sessionExpiresAt := session.ID, session.ExpiresAt
 	if err := s.sessions.createWithQuerier(ctx, tx, session); err != nil {
 		return nil, err
+	}
+	// The session keeps whether its approver may manage the account's keys;
+	// the request that records it can be deleted while the session lives.
+	if _, err := tx.Exec(ctx, `UPDATE auth_sessions s SET device_approver_manages_keys = r.approver_manages_keys
+		FROM device_login_requests r WHERE r.id = $1 AND s.id = $2`, record.ID, sessionID); err != nil {
+		return nil, fmt.Errorf("record the device sign-in's approver: %w", err)
 	}
 
 	pair, err := s.generateTokenPair(claims)
