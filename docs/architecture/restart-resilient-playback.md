@@ -733,7 +733,7 @@ flowchart TD
     end
     subgraph Node["API, proxy, relay to a transcode node, resolve — every serve"]
         G[verifyToken OK] --> L{GET silo:streamauth:session_id}
-        L -- present deny --> F["no media bytes<br/>proxy and relays: 410<br/>API: 410, 404 or 503"]
+        L -- present deny --> F["no media bytes<br/>proxy: 410<br/>API, including its relays: 410, 404 or 503"]
         L -- absent / redis-err --> SV[serve bytes  fail-open]
     end
 ```
