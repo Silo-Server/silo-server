@@ -18,14 +18,18 @@
 -- column, so it would open an ordinary device_login session from a demo
 -- approval. Only this release sets demo_collection_checked when it collects,
 -- and device_login_requests_demo_collection_check refuses to store a
--- collected demo approval without it: the older server's collection fails,
--- the session it inserted in the same transaction rolls back with it, and the
--- device keeps polling until a server of this release collects it.
+-- collected demo approval without it: the older server's collection fails
+-- (it answers 500), the session it inserted in the same transaction rolls back
+-- with it, and the request stays approved. Silo's own sign-in screens treat
+-- the 500 as temporary and poll again until a server of this release collects
+-- it. The Android TV remote-playback handoff and Jellyfin Quick Connect
+-- clients (whose status poll already read the request as approved and which
+-- exchange it once) give up on the 500, and the visitor starts again.
 --
 -- Sessions demo sign-in opened before this release record no origin, so the
--- last statement marks them: every live session with no recorded origin on
--- the account demo.username names becomes a demo session ("Marking the demo
--- account's sessions" below). No other stored row changes. A column with a
+-- last statement marks them: every live session with no recorded origin, or
+-- opened by a device sign-in, on the account demo.username names becomes a
+-- demo session ("Marking the demo account's sessions" below). No other stored row changes. A column with a
 -- constant default is added without rewriting the table. Each check is added
 -- NOT VALID, which holds its table's exclusive lock only for the swap and
 -- reads no row, and then validated in a statement of its own: that one reads
@@ -85,7 +89,11 @@ ALTER TABLE public.auth_sessions VALIDATE CONSTRAINT auth_sessions_opened_via_ch
 -- that is the reach this release gives a demo session a device collected.
 --
 -- The statement locks only the rows it changes, in auth_sessions, and reads
--- users and server_settings without locking them. Sessions a server of the
+-- users and server_settings without locking them. Like any two statements
+-- that end or change several of an account's sessions, it can deadlock with
+-- a bulk revoke of the demo account's sessions running at the same moment if
+-- the two lock the rows in opposite orders; Postgres aborts one of them, and
+-- an aborted migration runs again from the top at the next start. Sessions a server of the
 -- previous release opens after it runs keep no origin.
 UPDATE public.auth_sessions AS s
 SET opened_via = 'demo',

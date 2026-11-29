@@ -1291,10 +1291,13 @@ own fail-closed answer, never a success.
   cannot collect a demo approval. Only this release sets
   `device_login_requests.demo_collection_checked` when it collects, and
   `device_login_requests_demo_collection_check` refuses a collected demo
-  approval without it, so the older server's collection fails, the session it
-  opened rolls back with it, and the device keeps polling until a server of
-  this release collects it (the same mechanism as `binding_checked`,
-  [device sign-in](device-login.md)). Approval is not covered: the older
+  approval without it, so the older server's collection fails with a 500, the
+  session it opened rolls back with it, and the request stays approved (the
+  same mechanism as `binding_checked`, [device sign-in](device-login.md)).
+  Silo's own sign-in screens poll again until a server of this release
+  collects it; the Android TV remote-playback handoff and Jellyfin Quick
+  Connect clients, which exchange an approved request once, give up and the
+  visitor starts again. Approval is not covered: the older
   server reads a `demo` session as one with no recorded origin and may let it
   approve a device sign-in, recorded as an ordinary approval.
 - Sessions demo sign-in opened before this release record no origin, and a
