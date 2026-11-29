@@ -193,6 +193,8 @@ type LocalOffQuery = { group: string; email_auto_match: string; limit: number; c
 // Totals a group's response reports instead of the current ones, to stand
 // for a response answered at another moment than the other group's.
 let staleTotals: Record<string, { email_match: number; admin_link: number; blocking?: number }>;
+// Groups whose read fails while the others answer.
+let failingGroups: string[];
 
 /** One page of the fake read: the cursor is the index of the next row. */
 function localOffPage(query: LocalOffQuery) {
@@ -287,6 +289,7 @@ beforeEach(() => {
   };
   localOff = { email_match: { items: [], total: 0 }, admin_link: { items: [], total: 0 } };
   staleTotals = {};
+  failingGroups = [];
   calls.length = 0;
   vi.mocked(v2).mockImplementation(((
     op: string,
@@ -301,6 +304,9 @@ beforeEach(() => {
       case "GET /api/v2/admin/settings/restart-keys":
         return Promise.resolve(restartKeys);
       case "GET /api/v2/admin/sign-in/local-password-off/accounts":
+        if (failingGroups.includes(options!.query!.group)) {
+          return Promise.reject(problem("internal_error", 500));
+        }
         return Promise.resolve(localOffPage(options!.query!));
       case "GET /api/v2/auth/providers":
         return Promise.resolve({
@@ -1267,6 +1273,23 @@ describe("SignInSettings password sign-in", () => {
     ).toBeDisabled();
   });
 
+  it("lets the owner confirm when the blocking list fails after one group counted a blocking account", async () => {
+    const user = userEvent.setup();
+    // The email-match response counted an account that blocked; it was
+    // unblocked before the admin-link response, and the blocking read fails.
+    localOff.blocking = { items: [], total: 0 };
+    staleTotals = { email_match: { email_match: 0, admin_link: 0, blocking: 1 } };
+    failingGroups = ["blocking"];
+    mount();
+    await user.click(passwordSwitch());
+    const dialog = await screen.findByRole("alertdialog");
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "Couldn't check which accounts this affects",
+    );
+    await user.click(within(dialog).getByRole("button", { name: "Turn off password sign-in" }));
+    expect(state.setValue).toHaveBeenCalledWith("auth.local_password_login", "false");
+  });
+
   it("does not confirm against the previous answer when reopened", async () => {
     const user = userEvent.setup();
     mount();
@@ -1304,6 +1327,15 @@ describe("SignInSettings password sign-in", () => {
         localOff.admin_link = { items: [account(50, "administrator")], total: 1 };
       },
       "person50",
+    ],
+    [
+      // The first opening's cached count would keep confirm disabled behind
+      // the load failure, with nothing shown blocking it.
+      "a blocking account",
+      () => {
+        localOff.blocking = { items: [account(51, "keys_only")], total: 1 };
+      },
+      "Only app keys would sign it in",
     ],
   ])(
     "shows a failed reload as a load failure, not the cached answer (%s)",

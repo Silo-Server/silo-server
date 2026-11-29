@@ -59,17 +59,19 @@ interface LocalPasswordOffDialogProps extends LocalPasswordOffContext {
  * A group's state for the dialog, which never presents an answer older than
  * its current opening. A first load or a reload (the dialog reopened, or its
  * values changed) is loading, and a reload that fails is a load failure
- * whatever an earlier opening cached. A failed Show more is neither: the
- * pages already shown stay, with a retry (AccountGroup).
+ * whatever an earlier opening cached: its counts are dropped too, so a cached
+ * blocking count can't keep confirm disabled. A failed Show more is neither:
+ * the pages already shown stay, with a retry (AccountGroup).
  */
 function groupState(query: GroupQuery) {
   const pages = query.data?.pages ?? [];
+  const failed = query.isError && !query.isFetchNextPageError;
   return {
     loading: query.isPending || (query.isFetching && !query.isFetchingNextPage),
-    failed: query.isError && !query.isFetchNextPageError,
+    failed,
     accounts: pages.flatMap((page) => page.items),
     /** The newest page's counts: accounts can change between pages. */
-    totals: pages.at(-1)?.totals,
+    totals: failed ? undefined : pages.at(-1)?.totals,
   };
 }
 
@@ -80,7 +82,8 @@ function groupState(query: GroupQuery) {
  * (listAdminLocalPasswordOffAccounts). Accounts the change would leave with
  * only their Silo app keys, or no way in, come first: the server refuses the
  * change while there are any (the blocking group, from the same query), so
- * the confirm button waits until there are none. Their count rides on every
+ * the confirm button waits until there are none, except after a load failure,
+ * when the server's refusal decides. Their count rides on every
  * page of the other two groups, so their list is fetched only when it is
  * not zero.
  */
@@ -227,7 +230,9 @@ export function LocalPasswordOffDialog({
           <AlertDialogAction
             variant="destructive"
             onClick={onConfirm}
-            disabled={loading || blockingTotal > 0}
+            // On a load failure nothing is shown blocking, so the server's
+            // refusal decides, naming any account that blocks.
+            disabled={loading || (!failed && blockingTotal > 0)}
           >
             {t("web.admin.settings.signIn.passwordsOff.confirm")}
           </AlertDialogAction>
