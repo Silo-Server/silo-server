@@ -38,7 +38,9 @@ export default function WeekNavigator({
       role="navigation"
       aria-label={t("web.calendar.weekOf", { range: rangeLabel })}
     >
-      <div className="mb-2 flex items-center justify-between gap-2">
+      {/* At large text sizes on phones the range and the Today button no longer
+          fit on one row; Today wraps to its own row so the range stays whole. */}
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-0.5 sm:gap-1">
           <Button
             variant="ghost"
@@ -49,7 +51,7 @@ export default function WeekNavigator({
           >
             <ChevronLeft className="h-4 w-4" />
           </Button>
-          <p className="text-foreground/90 truncate px-1 text-[0.75rem] font-semibold tracking-wide tabular-nums sm:text-sm">
+          <p className="text-foreground/90 min-w-0 px-1 text-[0.75rem] font-semibold tracking-wide break-words tabular-nums sm:text-sm">
             {rangeLabel}
           </p>
           <Button
@@ -65,7 +67,7 @@ export default function WeekNavigator({
         <Button
           variant="outline"
           size="sm"
-          className="h-8 shrink-0 rounded-full px-3 text-[0.6875rem] font-semibold sm:text-[0.75rem]"
+          className="ms-auto h-8 shrink-0 rounded-full px-3 text-[0.6875rem] font-semibold sm:text-[0.75rem]"
           onClick={onToday}
         >
           {t("web.calendar.todayButton")}
