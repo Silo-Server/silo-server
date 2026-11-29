@@ -124,14 +124,17 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-type StatusPrompt = { status: Exclude<IssueStatus, "open"> } | null;
+// A dialog acts on the issue as it was when it opened, by that version's
+// ETag: a report that joins meanwhile makes the action answer with the edit
+// conflict instead of going through unseen.
+type StatusPrompt = { status: Exclude<IssueStatus, "open">; etag: string } | null;
 
 function IssueSheetBody({ issue, onClose }: { issue: AdminIssueDetail; onClose: () => void }) {
   const t = useT();
   const action = useAdminIssueAction(issue.id);
   const remove = useDeleteAdminIssue();
   const [prompt, setPrompt] = useState<StatusPrompt>(null);
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleteEtag, setDeleteEtag] = useState<string | null>(null);
   const [replyTo, setReplyTo] = useState<string>(REPLY_ALL);
   const detail = issueTargetDetail(issue.target);
   const hasVersions = issue.target.kind === "movie" || issue.target.kind === "episode";
@@ -196,14 +199,18 @@ function IssueSheetBody({ issue, onClose }: { issue: AdminIssueDetail; onClose: 
         <div className="flex flex-wrap gap-2">
           {issue.status === "open" ? (
             <>
-              <Button size="sm" disabled={busy} onClick={() => setPrompt({ status: "resolved" })}>
+              <Button
+                size="sm"
+                disabled={busy}
+                onClick={() => setPrompt({ status: "resolved", etag: issue.etag })}
+              >
                 {t("web.admin.issues.sheet.resolve")}
               </Button>
               <Button
                 size="sm"
                 variant="outline"
                 disabled={busy}
-                onClick={() => setPrompt({ status: "dismissed" })}
+                onClick={() => setPrompt({ status: "dismissed", etag: issue.etag })}
               >
                 {t("web.admin.issues.sheet.dismiss")}
               </Button>
@@ -223,7 +230,7 @@ function IssueSheetBody({ issue, onClose }: { issue: AdminIssueDetail; onClose: 
             variant="ghost"
             className="text-destructive ms-auto"
             disabled={busy}
-            onClick={() => setConfirmDelete(true)}
+            onClick={() => setDeleteEtag(issue.etag)}
           >
             {t("web.admin.issues.sheet.delete")}
           </Button>
@@ -284,31 +291,34 @@ function IssueSheetBody({ issue, onClose }: { issue: AdminIssueDetail; onClose: 
         onConfirm={(note) => {
           if (!prompt) return;
           action.mutate(
-            { action: "status", status: prompt.status, note: note || undefined, etag: issue.etag },
+            { action: "status", status: prompt.status, note: note || undefined, etag: prompt.etag },
             { onSuccess: () => setPrompt(null) },
           );
         }}
       />
       <ConfirmDialog
-        open={confirmDelete}
-        onOpenChange={setConfirmDelete}
+        open={deleteEtag !== null}
+        onOpenChange={(open) => {
+          if (!open) setDeleteEtag(null);
+        }}
         title={t("web.admin.issues.sheet.deleteConfirm.title")}
         description={t("web.admin.issues.sheet.deleteConfirm.description")}
         confirmLabel={t("web.admin.issues.sheet.delete")}
         variant="destructive"
         irreversible
         isPending={remove.isPending}
-        onConfirm={() =>
+        onConfirm={() => {
+          if (deleteEtag === null) return;
           remove.mutate(
-            { id: issue.id, etag: issue.etag },
+            { id: issue.id, etag: deleteEtag },
             {
               onSuccess: () => {
-                setConfirmDelete(false);
+                setDeleteEtag(null);
                 onClose();
               },
             },
-          )
-        }
+          );
+        }}
       />
     </>
   );
