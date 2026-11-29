@@ -321,6 +321,9 @@ func (t *Trackers) address(ctx context.Context, c Connection) (baseURL, apiKey s
 	if t.borrowed == nil {
 		return "", "", errors.New("issues: request servers are not available to borrow from")
 	}
+	if strings.ContainsRune(c.RequestIntegrationID, 0) {
+		return "", "", invalid("request_integration_id", "invalid", "That request server doesn't exist.")
+	}
 	server, err := t.borrowed.RequestServer(ctx, c.RequestIntegrationID)
 	if errors.Is(err, ErrNoRequestServer) {
 		return "", "", invalid("request_integration_id", "invalid", "That request server doesn't exist.")
@@ -694,7 +697,8 @@ func secretsStayWithTheirSettings(current, next Connection, in ConnectionInput) 
 		reflect.DeepEqual(publicValues(current.settings), publicValues(next.settings)) {
 		return nil
 	}
-	if in.APIKey == nil && current.apiKey != "" {
+	// While borrowing, the stored key isn't sent and the editor doesn't show it.
+	if in.APIKey == nil && current.apiKey != "" && next.RequestIntegrationID == "" {
 		return invalid("api_key", "required", "Enter the API key again: the tracker's address or settings changed.")
 	}
 	missing := map[string]string{}

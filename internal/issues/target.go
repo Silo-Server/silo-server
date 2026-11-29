@@ -138,10 +138,17 @@ func (s *Store) syntheticSeason(ctx context.Context, snap Snapshot) (Snapshot, e
 	if err != nil {
 		return Snapshot{}, fmt.Errorf("issues: read season: %w", err)
 	}
+	// One season, one id: the catalog's own spelling, so S3 and S03 share an issue.
+	snap.ContentID = syntheticSeasonID(seriesID, season)
 	snap.SeriesContentID, snap.SeasonNumber = seriesID, &season
 	snap.Title, snap.Year, snap.ProviderIDs = title, year, providerIDs(tmdb, tvdb, imdb)
 	snap.Numbering = s.seasonNumbering(ctx, seriesID, season)
 	return snap, nil
+}
+
+// syntheticSeasonID spells a synthetic season's id as the catalog does.
+func syntheticSeasonID(seriesID string, season int) string {
+	return fmt.Sprintf("%s-S%02d", seriesID, season)
 }
 
 func providerIDs(tmdb, tvdb, imdb string) map[string]string {
@@ -166,6 +173,10 @@ func servedFilesQuery(target Target) (string, []any) {
 	case KindEpisode:
 		return `SELECT id FROM (` + catalog.ServedEpisodeFilesSQL + `) served`, []any{[]string{target.ContentID}}
 	case KindSeason:
+		if seriesID, season, ok := catalog.ParseSyntheticSeasonID(target.ContentID); ok {
+			return `SELECT f.id FROM media_files f JOIN episodes e ON e.content_id = f.episode_id
+				WHERE e.series_id = $1 AND e.season_number = $2 AND f.missing_since IS NULL`, []any{seriesID, season}
+		}
 		return `SELECT f.id FROM media_files f JOIN episodes e ON e.content_id = f.episode_id
 			WHERE e.season_id = $1 AND f.missing_since IS NULL`, []any{target.ContentID}
 	default:

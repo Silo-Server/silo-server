@@ -59,7 +59,7 @@ func (s *Service) DeliverNotifications(ctx context.Context, sink NotificationSin
 			break
 		}
 		claimed, err := s.deliverOne(ctx, sink)
-		if errors.Is(err, errNoticeOutOfTime) || errors.Is(err, errFenced) {
+		if errors.Is(err, errNoticeOutOfTime) || errors.Is(err, errFenced) || (err != nil && ctx.Err() != nil) {
 			continue
 		}
 		if err != nil {
@@ -101,6 +101,11 @@ func (s *Service) deliverOne(ctx context.Context, sink NotificationSink) (claime
 	// stored: a send that outlived its lease leaves the entry to the server
 	// that claimed it next. The writes outlive the pass's own deadline.
 	err = s.sendNotice(ctx, sink, id, lease)
+	// The pass's deadline can end the send before it reaches a reporter, as
+	// it reads the entry; that is running out of time too, not a failure.
+	if err != nil && !errors.Is(err, errFenced) && ctx.Err() != nil {
+		err = errNoticeOutOfTime
+	}
 	// The timer starts once the send is over, however long it took.
 	wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()

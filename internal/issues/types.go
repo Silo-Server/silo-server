@@ -349,7 +349,7 @@ type CreateInput struct {
 }
 
 func (in CreateInput) validate() error {
-	if len(in.SubmissionID) < 8 || len(in.SubmissionID) > 64 {
+	if len(in.SubmissionID) < 8 || len(in.SubmissionID) > 64 || strings.ContainsRune(in.SubmissionID, 0) {
 		return invalid("submission_id", "invalid", "submission_id is 8 to 64 characters, such as a UUID.")
 	}
 	switch in.Target.Kind {
@@ -359,6 +359,12 @@ func (in CreateInput) validate() error {
 	}
 	if strings.TrimSpace(in.Target.ContentID) == "" {
 		return invalid("target.content_id", "required", "content_id is required.")
+	}
+	if strings.ContainsRune(in.Target.ContentID, 0) {
+		return invalid("target.content_id", "invalid", "content_id can't contain a null character.")
+	}
+	if strings.ContainsRune(in.PlaybackSessionID, 0) {
+		return invalid("playback_session_id", "invalid", "playback_session_id can't contain a null character.")
 	}
 	if !slices.Contains(Categories, in.Category) {
 		return invalid("category", "invalid", "Unknown category.")
