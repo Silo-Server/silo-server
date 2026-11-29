@@ -234,7 +234,7 @@ func TestEbookScanBatchesSkipQueries(t *testing.T) {
 	s.SetLiteraryWorkLinker(literaryworks.NewService(literaryworks.NewRepository(pool)))
 	counts := &bookQueryCounts{}
 	ctx := context.WithValue(t.Context(), bookQueryTraceKey{}, counts)
-	if err := s.scanEbookPaths(ctx, folder, folder.Paths, true); err != nil {
+	if _, err := s.scanEbookPaths(ctx, folder, folder.Paths, true); err != nil {
 		t.Fatal(err)
 	}
 	t.Logf("1001 unchanged files: %d total queries, %d literary queries", counts.total, counts.literary)
@@ -324,7 +324,7 @@ func BenchmarkUnchangedEbookBatch(b *testing.B) {
 			b.Fatal(err)
 		}
 		for _, path := range batch {
-			if err := s.reconcileEbookFileWithSkipState(ctx, folder, path, &skipped, groupLocks, state); err != nil {
+			if err := s.reconcileEbookFileWithSkipState(ctx, folder, path, &skipped, nil, groupLocks, state); err != nil {
 				b.Fatal(err)
 			}
 		}
@@ -1112,5 +1112,92 @@ JSON
 	requireCounts("rescan after removal", again, 0, 0, 5, 0)
 	if again.FilesDeleted != 0 || again.MembershipsRemoved != 0 || again.ItemsDeleted != 0 {
 		t.Fatalf("rescan after removal removed something: %+v", again)
+	}
+}
+
+// TestScanFolderBookLibrariesReportCatalogChangesDB covers issue #5526: ebook
+// and manga library and subtree scans returned an empty ScanResult, so library
+// ingest never announced the change and Home rows kept the old titles until
+// their cache expired. A scan must count, in files, what it added, rewrote and
+// newly marked missing; a scan that changes nothing must not report a change.
+func TestScanFolderBookLibrariesReportCatalogChangesDB(t *testing.T) {
+	kinds := []struct {
+		kind, ext string
+		content   func(t *testing.T, title string) []byte
+	}{
+		{kind: "ebooks", ext: ".epub", content: func(t *testing.T, title string) []byte {
+			data, err := os.ReadFile(writeTestEPUBWithOPFBytes(t, []byte(`<?xml version="1.0" encoding="UTF-8"?>
+<package xmlns:dc="http://purl.org/dc/elements/1.1/"><metadata>
+<dc:title>`+title+`</dc:title><dc:creator>Ada Writer</dc:creator><dc:language>en</dc:language>
+</metadata></package>`)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			return data
+		}},
+		{kind: "manga", ext: ".cbz", content: func(t *testing.T, _ string) []byte { return testCBZ(t) }},
+	}
+	for _, k := range kinds {
+		t.Run(k.kind, func(t *testing.T) {
+			pool := newScannerTestPool(t)
+			ctx := t.Context()
+			root := t.TempDir()
+			folderID := seedDeadRootTestFolder(t, pool, k.kind, fmt.Sprintf("scan-result-%s-%d", k.kind, time.Now().UnixNano()))
+			folder := &models.MediaFolder{ID: folderID, Type: k.kind, Paths: []string{root}}
+			t.Cleanup(func() {
+				_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id IN (
+					SELECT content_id FROM media_files WHERE media_folder_id = $1
+					UNION SELECT content_id FROM media_item_libraries WHERE media_folder_id = $1)`, folderID)
+			})
+			addBook := func(series, title string) string {
+				t.Helper()
+				path := filepath.Join(root, series, series+" "+title+k.ext)
+				if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(path, k.content(t, series+" "+title), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				return path
+			}
+			s := NewScanner(NewFileRepository(pool), "ffprobe", nil, 2, false, 0)
+			scan := func(step string) *ScanResult {
+				t.Helper()
+				result, err := s.ScanFolder(ctx, folder)
+				if err != nil {
+					t.Fatalf("%s: scan: %v", step, err)
+				}
+				if result == nil {
+					t.Fatalf("%s: nil scan result", step)
+				}
+				return result
+			}
+
+			first := addBook("Series A", "v01")
+			second := addBook("Series A", "v02")
+			requireCounts(t, "first scan", scan("first scan"), 2, 0, 0, 0)
+			requireCounts(t, "rescan without changes", scan("rescan without changes"), 0, 0, 2, 0)
+
+			later := time.Now().Add(time.Hour)
+			if err := os.Chtimes(first, later, later); err != nil {
+				t.Fatal(err)
+			}
+			requireCounts(t, "book changed", scan("book changed"), 0, 1, 1, 0)
+
+			if err := os.Remove(second); err != nil {
+				t.Fatal(err)
+			}
+			requireCounts(t, "book removed", scan("book removed"), 0, 0, 1, 1)
+			// The removed book stays marked missing; a later scan must not
+			// report it again.
+			requireCounts(t, "rescan after removal", scan("rescan after removal"), 0, 0, 1, 0)
+
+			added := addBook("Series B", "v01")
+			result, err := s.ScanSubtree(ctx, folder, filepath.Dir(added))
+			if err != nil {
+				t.Fatalf("subtree scan: %v", err)
+			}
+			requireCounts(t, "subtree scan of a new folder", result, 1, 0, 0, 0)
+		})
 	}
 }

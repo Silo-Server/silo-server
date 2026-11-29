@@ -331,27 +331,22 @@ func (s *Scanner) ScanFolder(ctx context.Context, folder *models.MediaFolder) (*
 	}
 
 	if librarykind.IsPodcast(folder.Type) {
-		if err := s.ScanPodcastFolder(watchCtx, folder); err != nil {
+		result, err := s.ScanPodcastFolder(watchCtx, folder)
+		if err != nil {
 			return nil, err
 		}
 		if err := s.syncFolderScopedAudioLibraryState(watchCtx, folder.ID); err != nil {
 			return nil, err
 		}
-		return &ScanResult{}, nil
+		return result, nil
 	}
 
 	if librarykind.IsManga(folder.Type) {
-		if err := s.ScanMangaFolder(watchCtx, folder); err != nil {
-			return nil, err
-		}
-		return &ScanResult{}, nil
+		return s.ScanMangaFolder(watchCtx, folder)
 	}
 
 	if librarykind.IsEbook(folder.Type) {
-		if err := s.ScanEbookFolder(watchCtx, folder); err != nil {
-			return nil, err
-		}
-		return &ScanResult{}, nil
+		return s.ScanEbookFolder(watchCtx, folder)
 	}
 
 	result, err := s.scanPaths(watchCtx, folder, folder.Paths, folder.Paths, true)
@@ -424,16 +419,10 @@ func (s *Scanner) ScanSubtree(ctx context.Context, folder *models.MediaFolder, s
 		return s.scanPodcastSubtree(watchCtx, folder, cleanSubtree)
 	}
 	if librarykind.IsManga(folder.Type) {
-		if err := s.scanMangaPaths(watchCtx, folder, []string{cleanSubtree}, false); err != nil {
-			return nil, err
-		}
-		return &ScanResult{}, nil
+		return s.scanMangaPaths(watchCtx, folder, []string{cleanSubtree}, false)
 	}
 	if librarykind.IsEbook(folder.Type) {
-		if err := s.scanEbookPaths(watchCtx, folder, []string{cleanSubtree}, false); err != nil {
-			return nil, err
-		}
-		return &ScanResult{}, nil
+		return s.scanEbookPaths(watchCtx, folder, []string{cleanSubtree}, false)
 	}
 	result, err := s.scanPaths(watchCtx, folder, []string{cleanSubtree}, []string{cleanSubtree}, false)
 	if err == nil && result != nil && !result.EmptyRootGuarded {
@@ -2736,7 +2725,8 @@ func (s *Scanner) ScanFile(ctx context.Context, filePath string, folder *models.
 		if handled, err := s.reconcileVanishedFileIfNeeded(ctx, folder, cleanFile); handled {
 			return err
 		}
-		return s.scanMangaPaths(ctx, folder, []string{cleanFile}, false)
+		_, err := s.scanMangaPaths(ctx, folder, []string{cleanFile}, false)
+		return err
 	}
 	if librarykind.IsEbook(folder.Type) {
 		if !SupportsEbookFile(cleanFile) {
@@ -2745,7 +2735,8 @@ func (s *Scanner) ScanFile(ctx context.Context, filePath string, folder *models.
 		if handled, err := s.reconcileVanishedFileIfNeeded(ctx, folder, cleanFile); handled {
 			return err
 		}
-		return s.scanEbookPaths(ctx, folder, []string{cleanFile}, false)
+		_, err := s.scanEbookPaths(ctx, folder, []string{cleanFile}, false)
+		return err
 	}
 	// Verify the file extension is recognized.
 	if dir, ok := themesongs.OwnerDirectory(cleanFile); ok && supportsThemeSongs(folder.Type) {
@@ -2911,7 +2902,7 @@ func (s *Scanner) reconcileVanishedFileIfNeeded(ctx context.Context, folder *mod
 		return true, err
 	}
 	if librarykind.IsManga(folder.Type) {
-		if err := s.deleteOrphanedMangaSeries(ctx, folder.ID); err != nil {
+		if _, err := s.deleteOrphanedMangaSeries(ctx, folder.ID); err != nil {
 			return true, err
 		}
 	}

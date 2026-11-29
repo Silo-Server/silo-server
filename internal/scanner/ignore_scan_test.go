@@ -18,7 +18,7 @@ func TestPodcastRootIgnoreMarkerSkipsShows(t *testing.T) {
 			writeTestFile(t, filepath.Join(root, marker), "")
 			writeTestFile(t, filepath.Join(root, "Show", "episode.mp3"), "audio")
 			s := &Scanner{ffprobePath: "definitely-missing-ffprobe"}
-			if err := s.ScanPodcastFolder(t.Context(), &models.MediaFolder{ID: 1, Paths: []string{root}}); err != nil {
+			if _, err := s.ScanPodcastFolder(t.Context(), &models.MediaFolder{ID: 1, Paths: []string{root}}); err != nil {
 				t.Fatalf("ignored show was scanned: %v", err)
 			}
 		})
