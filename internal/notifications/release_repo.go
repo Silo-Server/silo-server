@@ -131,8 +131,10 @@ func (r *ReleaseRepository) RecordAvailabilityForPaths(ctx context.Context, libr
 // episodes the numbers the episodes have now, inside tx, keeping when each
 // became available: an episode order change moves episodes to new numbers,
 // and a row left on the old key would stop the episode that takes those
-// numbers from ever being recorded. Where another row already holds an
-// episode's new key, that row stays and keeps the earlier available_at.
+// numbers from ever being recorded. released_at moves with the row, so Next
+// Up still treats a moved episode as released. Where another row already
+// holds an episode's new key, that row stays and keeps the earlier
+// available_at, with the released_at that goes with it.
 func RekeyEpisodeAvailability(ctx context.Context, tx pgx.Tx, seriesID string, episodeIDs []string) error {
 	if len(episodeIDs) == 0 {
 		return nil
@@ -141,23 +143,26 @@ func RekeyEpisodeAvailability(ctx context.Context, tx pgx.Tx, seriesID string, e
 	rows, err := tx.Query(ctx, `
 		DELETE FROM episode_availability
 		WHERE series_id = $1 AND episode_id = ANY($2::text[])
-		RETURNING library_id, episode_id, available_at, created_at`, seriesID, episodeIDs)
+		RETURNING library_id, episode_id, available_at, created_at, released_at`, seriesID, episodeIDs)
 	if err != nil {
 		return fmt.Errorf("rekey episode availability: %w", err)
 	}
 	var libraries []int32
 	var episodes []string
 	var availableAt, createdAt []time.Time
+	var releasedAt []*time.Time
 	for rows.Next() {
 		var library int32
 		var episode string
 		var available, created time.Time
-		if err := rows.Scan(&library, &episode, &available, &created); err != nil {
+		var released *time.Time
+		if err := rows.Scan(&library, &episode, &available, &created, &released); err != nil {
 			rows.Close()
 			return fmt.Errorf("rekey episode availability: %w", err)
 		}
 		libraries, episodes = append(libraries, library), append(episodes, episode)
 		availableAt, createdAt = append(availableAt, available), append(createdAt, created)
+		releasedAt = append(releasedAt, released)
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
@@ -168,16 +173,18 @@ func RekeyEpisodeAvailability(ctx context.Context, tx pgx.Tx, seriesID string, e
 	}
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO episode_availability
-			(library_id, episode_id, series_id, season_number, episode_number, episode_key, available_at, created_at)
+			(library_id, episode_id, series_id, season_number, episode_number, episode_key, available_at, created_at, released_at)
 		SELECT v.library_id, e.content_id, e.series_id, e.season_number, e.episode_number,
-		       `+availabilityKeyExpr+`, v.available_at, v.created_at
-		FROM unnest($1::int[], $2::text[], $3::timestamptz[], $4::timestamptz[])
-		     AS v(library_id, episode_id, available_at, created_at)
+		       `+availabilityKeyExpr+`, v.available_at, v.created_at, v.released_at
+		FROM unnest($1::int[], $2::text[], $3::timestamptz[], $4::timestamptz[], $5::timestamptz[])
+		     AS v(library_id, episode_id, available_at, created_at, released_at)
 		JOIN episodes e ON e.content_id = v.episode_id
 		WHERE `+availabilityOrdinalGuard+`
 		ON CONFLICT (library_id, series_id, episode_key) DO UPDATE
-		SET available_at = LEAST(episode_availability.available_at, EXCLUDED.available_at)`,
-		libraries, episodes, availableAt, createdAt); err != nil {
+		SET available_at = LEAST(episode_availability.available_at, EXCLUDED.available_at),
+		    released_at = CASE WHEN EXCLUDED.available_at < episode_availability.available_at
+		                       THEN EXCLUDED.released_at ELSE episode_availability.released_at END`,
+		libraries, episodes, availableAt, createdAt, releasedAt); err != nil {
 		return fmt.Errorf("rekey episode availability: %w", err)
 	}
 	return nil

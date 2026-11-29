@@ -22,7 +22,8 @@ import (
 // When an order change makes two episodes trade numbers, each row takes the
 // other's numbers and keeps its content ID, so a profile's watch progress and
 // anything else holding the ID stay on the episode they were recorded for.
-// The episodes' availability records trade keys with them.
+// The episodes' availability records trade keys with them and stay released,
+// as Next Up reads them.
 func TestApplyEpisodeRenumberDB(t *testing.T) {
 	pool := chainBuiltinTestPool(t)
 	ctx := t.Context()
@@ -61,6 +62,9 @@ func TestApplyEpisodeRenumberDB(t *testing.T) {
 	folder := insertTestFolder(t, pool, "series")
 	pilotSince := insertRenumberTestAvailability(t, pool, folder, series, pilot, 1, 1)
 	secondSince := insertRenumberTestAvailability(t, pool, folder, series, second, 1, 2)
+	if _, err := pool.Exec(ctx, `UPDATE episode_availability SET released_at = available_at WHERE library_id = $1`, folder); err != nil {
+		t.Fatal(err)
+	}
 
 	tx, err := pool.Begin(ctx)
 	if err != nil {
@@ -93,12 +97,14 @@ func TestApplyEpisodeRenumberDB(t *testing.T) {
 		}
 		var key int
 		var since time.Time
-		if err := pool.QueryRow(ctx, `SELECT episode_key, available_at FROM episode_availability
-			WHERE library_id = $1 AND episode_id = $2`, folder, want.id).Scan(&key, &since); err != nil {
+		var released *time.Time
+		if err := pool.QueryRow(ctx, `SELECT episode_key, available_at, released_at FROM episode_availability
+			WHERE library_id = $1 AND episode_id = $2`, folder, want.id).Scan(&key, &since, &released); err != nil {
 			t.Fatalf("availability of %s: %v", want.id, err)
 		}
-		if key != 1_000_000+want.number || !since.Equal(want.since) {
-			t.Fatalf("availability of %s = key %d since %v, want key %d since %v", want.id, key, since, 1_000_000+want.number, want.since)
+		if key != 1_000_000+want.number || !since.Equal(want.since) || released == nil || !released.Equal(want.since) {
+			t.Fatalf("availability of %s = key %d since %v released %v, want key %d since and released %v",
+				want.id, key, since, released, 1_000_000+want.number, want.since)
 		}
 	}
 	var position int
