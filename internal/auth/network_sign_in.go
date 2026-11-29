@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"strings"
 	"sync"
 	"time"
 
@@ -237,16 +238,26 @@ func primaryAuthorityOf(ctx context.Context, db rowQuerier, userID, installation
 // (idleIdentityCondition).
 func networkRefused(ctx context.Context, db rowQuerier, userID int) (bool, error) {
 	var refused bool
-	if err := db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM plugin_auth_identities i
-		JOIN plugin_installations p ON p.id = i.plugin_installation_id AND p.enabled
-		JOIN plugin_auth_bindings b ON b.plugin_installation_id = p.id AND b.enabled
-		WHERE i.user_id = $1 AND `+plugins.AuthBindingIsNetworkSQL("b.plugin_installation_id", "b.capability_id")+`
-			AND (i.last_check_status = ANY($2) OR i.pending_refusal = ANY($2)))`,
-		userID, refusalStatuses).Scan(&refused); err != nil {
+	if err := db.QueryRow(ctx, `SELECT `+networkRefusedSQL("$1"), userID).Scan(&refused); err != nil {
 		return false, fmt.Errorf("checking for a network provider's refusal: %w", err)
 	}
 	return refused, nil
 }
+
+// networkRefusedSQL is networkRefused as a condition on the account whose
+// ID is the SQL expression userID, so a query over many accounts (the
+// at-risk lists, passwordWorksSQL) applies the same refusal sign-in does.
+func networkRefusedSQL(userID string) string {
+	return `EXISTS (SELECT 1 FROM plugin_auth_identities i
+		JOIN plugin_installations p ON p.id = i.plugin_installation_id AND p.enabled
+		JOIN plugin_auth_bindings b ON b.plugin_installation_id = p.id AND b.enabled
+		WHERE i.user_id = ` + userID + ` AND ` + plugins.AuthBindingIsNetworkSQL("b.plugin_installation_id", "b.capability_id") + `
+			AND (i.last_check_status IN ` + refusalStatusesSQL + ` OR i.pending_refusal IN ` + refusalStatusesSQL + `))`
+}
+
+// refusalStatusesSQL is refusalStatuses as a SQL list, for a fragment that
+// cannot take a parameter.
+var refusalStatusesSQL = "('" + strings.Join(refusalStatuses, "', '") + "')"
 
 // NetworkRefusedAccounts is networkRefused for several accounts in one
 // query: the IDs among userIDs that a network identity provider refuses.
@@ -256,12 +267,8 @@ func NetworkRefusedAccounts(ctx context.Context, db rowQuerier, userIDs []int) (
 		return refused, nil
 	}
 	var ids []int
-	if err := db.QueryRow(ctx, `SELECT COALESCE(array_agg(DISTINCT i.user_id), '{}') FROM plugin_auth_identities i
-		JOIN plugin_installations p ON p.id = i.plugin_installation_id AND p.enabled
-		JOIN plugin_auth_bindings b ON b.plugin_installation_id = p.id AND b.enabled
-		WHERE i.user_id = ANY($1) AND `+plugins.AuthBindingIsNetworkSQL("b.plugin_installation_id", "b.capability_id")+`
-			AND (i.last_check_status = ANY($2) OR i.pending_refusal = ANY($2))`,
-		userIDs, refusalStatuses).Scan(&ids); err != nil {
+	if err := db.QueryRow(ctx, `SELECT COALESCE(array_agg(id), '{}') FROM unnest($1::int[]) AS a(id)
+		WHERE `+networkRefusedSQL("a.id"), userIDs).Scan(&ids); err != nil {
 		return nil, fmt.Errorf("checking for network providers' refusals: %w", err)
 	}
 	for _, id := range ids {

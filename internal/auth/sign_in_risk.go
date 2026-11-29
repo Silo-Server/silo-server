@@ -38,11 +38,12 @@ func SignInProviderInstallations(ctx context.Context, db dbQuerier) ([]int, erro
 	return signInProviders(ctx, db, publicURL)
 }
 
-// passwordWorksSQL is a password that signs in now: a usable one, and the
-// server allows local passwords (localOn, a boolean SQL expression) or the
-// account is break-glass (localPasswordPolicy).
+// passwordWorksSQL is a password that signs in now, as localPasswordPolicy
+// decides: a usable one, on a break-glass account, or with the server
+// allowing local passwords (localOn, a boolean SQL expression) and no
+// network identity provider refusing the account (networkRefusedSQL).
 func passwordWorksSQL(localOn string) string {
-	return `(` + passwordSignsInSQL("u") + ` AND (` + localOn + ` OR u.break_glass))`
+	return `(` + passwordSignsInSQL("u") + ` AND (u.break_glass OR (` + localOn + ` AND NOT ` + networkRefusedSQL("u.id") + `)))`
 }
 
 // keyWorksSQL is a key that signs in while app key sign-in is on, with local
@@ -52,11 +53,15 @@ func passwordWorksSQL(localOn string) string {
 // administrator's account, where the new key waits for approval. A
 // provider-bound key needs its identity at an enabled installation
 // (lockKeyIdentity), whatever the local password setting. A waiting or
-// denied device key is no way in. It does not apply the rest of
-// lockKeyIdentity and keyProviderExpiry (a refusal on record for the
-// identity, a network primary provider refusing the account, an expired
-// provider-vouch limit), so it can count a key sign-in would refuse: that
-// names more accounts at risk, never fewer.
+// denied device key is no way in. It does not apply the network refusal
+// to a local key (localPasswordPolicy refuses one while a network provider
+// refuses the account), nor the rest of lockKeyIdentity and
+// keyProviderExpiry to a provider-bound key (a refusal on record for its
+// identity; a key bound to a network identity while the account's primary,
+// non-network provider has refused it; an expired provider-vouch limit). So
+// it can count a key sign-in would refuse: the settings checks then name
+// more accounts at risk, never fewer, and the restore's list of accounts
+// with no way in can name fewer.
 func keyWorksSQL(localOn string) string {
 	return `((` + localOn + ` OR u.break_glass) AND (
 		EXISTS (SELECT 1 FROM auth_device_keys k WHERE k.user_id = u.id AND k.revoked_at IS NULL
