@@ -94,6 +94,13 @@ func secretForms(secret string) []string {
 	if trimmed != secret {
 		plain = append(plain, trimmed)
 	}
+	// The text is made storable before masking, which drops control
+	// characters, so a secret holding one is matched as stored too.
+	for _, value := range slices.Clone(plain) {
+		if storable := StorableText(value); storable != value && strings.TrimSpace(storable) != "" && !slices.Contains(plain, storable) {
+			plain = append(plain, storable)
+		}
+	}
 	forms := slices.Clone(plain)
 	for _, value := range plain {
 		// Each spelling is judged on its own length: the stored one can
@@ -128,8 +135,12 @@ func jsonSecretTexts(value string) []string {
 	if !strings.HasPrefix(trimmed, "{") && !strings.HasPrefix(trimmed, "[") {
 		return nil
 	}
+	// Numbers keep their written spelling: a long one read as a float64
+	// would print differently from how a plugin quotes it.
+	decoder := json.NewDecoder(strings.NewReader(trimmed))
+	decoder.UseNumber()
 	var decoded any
-	if json.Unmarshal([]byte(trimmed), &decoded) != nil {
+	if decoder.Decode(&decoded) != nil {
 		return nil
 	}
 	return secretTexts(decoded)
@@ -149,6 +160,8 @@ func secretTexts(value any) []string {
 		return []string{strconv.FormatInt(v, 10)}
 	case int:
 		return []string{strconv.Itoa(v)}
+	case json.Number:
+		return []string{v.String()}
 	case map[string]any:
 		var out []string
 		for _, child := range v {

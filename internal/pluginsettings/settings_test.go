@@ -192,6 +192,19 @@ func TestRedactTextMasksValuesInJSONSecrets(t *testing.T) {
 	}
 }
 
+// A long number inside a JSON secret is matched as written, and a secret
+// holding a control character is matched once the text drops it.
+func TestRedactTextMatchesSecretsAsTheTextShowsThem(t *testing.T) {
+	fields := &Fields{Secret: []string{"key", "pin"}}
+	stored := Settings{Values: map[string]any{"key": `{"pin":12345678901234567}`, "pin": "ab\x01cd-secret"}}
+	got := RedactText("refused 12345678901234567 and ab\x01cd-secret", fields, stored)
+	for _, leaked := range []string{"12345678901234567", "abcd-secret"} {
+		if strings.Contains(got, leaked) {
+			t.Fatalf("RedactText() = %q, leaks %q", got, leaked)
+		}
+	}
+}
+
 // Plugin text is stored as PostgreSQL text: a NUL byte or invalid UTF-8
 // would fail the finalize and resend the message forever.
 func TestRedactTextIsStorable(t *testing.T) {
