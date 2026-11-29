@@ -348,6 +348,8 @@ func logRefusedSignIn(ctx context.Context, user *models.User, err error) {
 		switch {
 		case errors.Is(err, ErrInvalidCredentials):
 			reason = "invalid credentials"
+		case errors.Is(err, ErrProviderAccountDisabled):
+			reason = "account disabled at the directory"
 		case errors.Is(err, ErrUserDisabled):
 			reason = "account disabled"
 		case errors.Is(err, ErrPasswordChangeRequired):

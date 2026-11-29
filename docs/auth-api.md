@@ -594,16 +594,18 @@ password. The record gives the client address and a `reason`:
   The record also names the account the name found (`user_id`, `username`).
 - For a directory (LDAP) sign-in: `invalid credentials` for a name or password the
   directory refused, which the directory does not tell apart, or another refusal such as
-  `account disabled` or `password expired at the directory`.
+  `account disabled` (in Silo), `account disabled at the directory`, or
+  `password expired at the directory`.
 - For a locked name: `too many attempts`, with `known_address` and
-  `retry_after_seconds` (as `Retry-After` gives it). The name is refused before any
-  account lookup, so this record names no account.
+  `retry_after_seconds` (as `Retry-After` gives it). The name is refused before its
+  password is checked, so this record names no account.
 - For an unexpected failure: `error`, at warning level, with the error.
 
 The record never holds the password, and only an unexpected failure's error text can hold
-a name. A request whose client hung up, a 429 from the per-address `login` request
-budget, and a Jellyfin or Audiobookshelf profile PIN refused after the password matched
-write no such record.
+a name. A request whose client hung up and a 429 from the per-address `login` request
+budget write no such record. Neither does a Jellyfin or Audiobookshelf sign-in refused
+for its profile part: a `name#profile` the server can't read, or, after the password
+matched, an unknown profile or a missing or wrong PIN.
 
 The counts and known addresses live in Redis whenever the server has Redis configured,
 so every node and every listener share them, independent of `ratelimit.backend` and of

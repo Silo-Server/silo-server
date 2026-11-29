@@ -359,6 +359,11 @@ func TestSignInNameBudgetDB(t *testing.T) {
 		if _, err := env.pool.Exec(t.Context(), `UPDATE users SET enabled = false WHERE id = $1`, disabled.ID); err != nil {
 			t.Fatalf("disable account: %v", err)
 		}
+		// Local password sign-in on, but no password was ever stored.
+		unset := env.localAccount(t, "signin-budget-no-password", models.RoleUser)
+		if _, err := env.pool.Exec(t.Context(), `UPDATE users SET password_hash = NULL WHERE id = $1`, unset.ID); err != nil {
+			t.Fatalf("clear password: %v", err)
+		}
 		cases := []struct {
 			label, name, password, reason string
 			userID                        int
@@ -366,6 +371,7 @@ func TestSignInNameBudgetDB(t *testing.T) {
 			{"unknown name", env.name("no-such-account"), wrong, "unknown name", 0},
 			{"wrong password", user.Username, wrong, "wrong password", user.ID},
 			{"disabled account", disabled.Username, right, "account disabled", disabled.ID},
+			{"no stored password", unset.Username, wrong, "no local password", unset.ID},
 		}
 		for _, tc := range cases {
 			logs.reset()
