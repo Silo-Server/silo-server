@@ -1661,9 +1661,15 @@ func (h *AdminHandler) UpdateAdminSettings(ctx context.Context, values map[strin
 	if err := h.precheck(ctx, guard); err != nil {
 		return AdminSettingsUpdateResult{}, err
 	}
-	err := h.inSwitchWriteTx(ctx, touchesAppKeySwitch(slices.Collect(maps.Keys(values))...), func(tx pgx.Tx) error {
+	// The preparation reads through the pool and probes Redis and ChatGPT, so
+	// it runs before the switch write holds a connection and its locks.
+	prepared, err := h.prepareAdminSettings(ctx, values)
+	if err != nil {
+		return AdminSettingsUpdateResult{}, err
+	}
+	err = h.inSwitchWriteTx(ctx, touchesAppKeySwitch(slices.Collect(maps.Keys(values))...), func(tx pgx.Tx) error {
 		var err error
-		result, publish, err = h.updateAdminSettings(ctx, tx, values, guard)
+		result, publish, err = h.applyAdminSettings(ctx, tx, prepared, guard)
 		return err
 	})
 	if err != nil {
@@ -1781,57 +1787,29 @@ func (h *AdminHandler) ApplyAdminSettingsInTx(ctx context.Context, tx pgx.Tx, va
 }
 
 // updateAdminSettings validates and writes values, in tx when it is set and
-// in a transaction of its own otherwise. A non-nil guard runs under the
-// settings lock; the public entry points also run it first (precheck). publish announces the committed
-// changes: events, the settings hook, and restart flags.
+// in a transaction of its own otherwise (prepareAdminSettings, then
+// applyAdminSettings).
+func (h *AdminHandler) updateAdminSettings(ctx context.Context, tx pgx.Tx, values map[string]string, guard func(AdminSettingsSnapshot) error) (AdminSettingsUpdateResult, func(context.Context), error) {
+	prepared, err := h.prepareAdminSettings(ctx, values)
+	if err != nil {
+		return AdminSettingsUpdateResult{}, nil, err
+	}
+	return h.applyAdminSettings(ctx, tx, prepared, guard)
+}
+
+// applyAdminSettings writes a prepared batch, in tx when it is set and in a
+// transaction of its own otherwise. A non-nil guard runs under the settings
+// lock; the public entry points also run it first (precheck). publish
+// announces the committed changes: events, the settings hook, and restart
+// flags.
 //
 //nolint:funlen,gocyclo // UpdateAdminSettings' body, moved as is behind the caller-transaction entry points
-func (h *AdminHandler) updateAdminSettings(ctx context.Context, tx pgx.Tx, values map[string]string, guard func(AdminSettingsSnapshot) error) (AdminSettingsUpdateResult, func(context.Context), error) {
+func (h *AdminHandler) applyAdminSettings(ctx context.Context, tx pgx.Tx, prepared preparedAdminSettings, guard func(AdminSettingsSnapshot) error) (AdminSettingsUpdateResult, func(context.Context), error) {
 	fail := func(err error) (AdminSettingsUpdateResult, func(context.Context), error) {
 		return AdminSettingsUpdateResult{}, nil, err
 	}
-	if err := h.settingsLeadingChecks(values); err != nil {
-		return fail(err)
-	}
-	req := updateSettingsRequest{Values: values}
-
-	keys := make([]string, 0, len(req.Values))
-	for key := range req.Values {
-		if strings.TrimSpace(key) == "" {
-			return fail(&APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: "Setting key is required"})
-		}
-		if machineManagedSettingKeys[key] {
-			return fail(&APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: key + " is managed internally"})
-		}
-		if h.environmentRefusesSave(key, req.Values[key]) {
-			return fail(&APIError{Status: http.StatusBadRequest, Code: "managed_by_environment", Message: key + " is managed by an environment variable"})
-		}
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
-
-	normalized := make(map[string]string, len(req.Values))
-	for _, key := range keys {
-		value, code, err := h.normalizeBatchSetting(ctx, key, req.Values[key])
-		if err != nil {
-			return fail(&APIError{Status: http.StatusBadRequest, Code: code, Message: err.Error()})
-		}
-		if key == artworkLocalPathKey {
-			if err := checkArtworkLocalPath(value, "values."+key); err != nil {
-				return fail(err)
-			}
-		}
-		normalized[key] = value
-	}
-	checkedRedis, err := h.checkRedisSave(ctx, normalized)
-	if err != nil {
-		return fail(err)
-	}
-
-	modelValidation, err := h.prepareAIModelValidation(ctx, normalized)
-	if err != nil {
-		return fail(err)
-	}
+	keys, normalized := prepared.keys, prepared.normalized
+	checkedRedis, modelValidation := prepared.checkedRedis, prepared.modelValidation
 
 	var (
 		after            map[string]string
@@ -1842,7 +1820,7 @@ func (h *AdminHandler) updateAdminSettings(ctx context.Context, tx pgx.Tx, value
 	var preconditionErr error
 	var committedSnapshot *AdminSettingsSnapshot
 	var sweptKeySessions *int64
-	err = updateServerSettingsWithTx(ctx, h.SettingsRepo, tx,
+	err := updateServerSettingsWithTx(ctx, h.SettingsRepo, tx,
 		func(stored map[string]string, tx pgx.Tx) (map[string]string, error) {
 			if guard != nil {
 				if err := guard(h.adminSettingsSnapshot(stored)); err != nil {

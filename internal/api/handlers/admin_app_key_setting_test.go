@@ -375,9 +375,11 @@ func requireSwitchStored(t *testing.T, pool *pgxpool.Pool, key, value string) {
 
 // A guarded write of a switch key takes no second connection while it holds
 // its transaction: on a pool of one connection it completes, fresh or stale,
-// as a batch and as a single setting. Regression guard: the precondition
-// read went through the pool after the write's transaction had taken the
-// only connection, so the write waited on itself until its deadline.
+// as a batch and as a single setting, and so does a batch that also changes
+// redis.db. Regression guard: the precondition read, and the stored-settings
+// read of the Redis check, went through the pool after the write's
+// transaction had taken the only connection, so the write waited on itself
+// until its deadline.
 func TestGuardedSwitchWriteOnOneConnectionDB(t *testing.T) {
 	f := newSwitchWriteFixture(t)
 	poolConfig, err := pgxpool.ParseConfig(os.Getenv("SILO_TEST_DATABASE_URL"))
@@ -424,6 +426,20 @@ func TestGuardedSwitchWriteOnOneConnectionDB(t *testing.T) {
 			})
 		}
 	}
+	t.Run("fresh batch with redis.db", func(t *testing.T) {
+		acceptRedisSaves(t)
+		f.restoreSetting(t, "redis.url")
+		f.restoreSetting(t, config.RedisDBSettingKey)
+		f.store(t, "redis.url", "redis://cache.example.invalid:6379/3")
+		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+		defer cancel()
+		if _, err := h.UpdateAdminSettings(ctx, map[string]string{config.AuthAppKeySignInSettingKey: "true", config.RedisDBSettingKey: "5"}, fresh); err != nil {
+			t.Fatalf("batch with redis.db on one connection: %v", err)
+		}
+		if got := storedSettingValue(t, f.pool, config.RedisDBSettingKey); got == nil || *got != "5" {
+			t.Errorf("redis.db stored %v, want 5", got)
+		}
+	})
 }
 
 // addUsableProvider installs a sign-in provider people can use (an enabled
