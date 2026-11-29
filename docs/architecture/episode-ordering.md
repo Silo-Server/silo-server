@@ -77,7 +77,8 @@ transaction, under the series row lock:
 
 1. Each target claims the row with its structure provider's episode ID, else a
    row sharing another provider ID. A scanner placeholder belongs to the target
-   whose file numbers are its numbers: that target claims it, or, when the
+   whose file numbers are its file numbers (the numbers it was made at): that
+   target claims it, or, when the
    target already claimed a row, the placeholder merges into that row. A
    target still unclaimed then claims the unclaimed row at its numbers, unless
    that row is a placeholder.
@@ -90,7 +91,9 @@ transaction, under the series row lock:
    content IDs, so watch state and every other reference stay on the episode.
    Their `episode_availability` rows take the new numbers and keys too.
 4. Any other unclaimed row on a target slot, placeholders included, is parked
-   after its season's last episode.
+   after its season's last episode. A parked placeholder records the numbers
+   it was made at as its file numbers, so a later refresh still places it by
+   its file, not by the numbers it was parked at.
 5. Season rows the new order empties and does not list are deleted, unless an
    admin customized them (locked fields, an uploaded poster, their own
    description).

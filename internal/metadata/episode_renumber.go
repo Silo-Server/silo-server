@@ -27,6 +27,17 @@ type existingEpisode struct {
 	// Fallback marks a placeholder the scanner made for a file no order
 	// placed.
 	Fallback bool
+	// File is the row's own file numbers; nil when its file numbers are its
+	// shown ones.
+	File *episodeSlot
+}
+
+// fileSlot is the numbers the row's file is named with.
+func (row existingEpisode) fileSlot() episodeSlot {
+	if row.File != nil {
+		return *row.File
+	}
+	return episodeSlot{row.Season, row.Episode}
 }
 
 // episodeMove gives a stored row new numbers.
@@ -36,6 +47,10 @@ type episodeMove struct {
 	FromEpisode int
 	ToSeason    int
 	ToEpisode   int
+	// KeepFileNumbers records From as the row's file numbers, which were its
+	// shown ones: a parked placeholder still stands in for the file it was
+	// made for.
+	KeepFileNumbers bool
 }
 
 // episodeMerge folds a duplicate row into the row of the same episode: its
@@ -148,9 +163,10 @@ func (c renumberClaims) claimByIDs(existing []existingEpisode, targets []Episode
 }
 
 // claimPlaceholdersByFile gives each unclaimed scanner placeholder to the
-// target whose file numbers are the placeholder's numbers (the scanner made it
-// at its file's numbers): an unclaimed target claims it; a placeholder whose
-// target already claimed a row merges into that row. merged marks the
+// target whose file numbers are the placeholder's file numbers (the scanner
+// made it at its file's numbers, and parking keeps them): an unclaimed target
+// claims it; a placeholder whose target already claimed a row merges into that
+// row. merged marks the
 // placeholders that merge. A target whose file order lacks the episode
 // (fileNumbers and not FileNumbered) names no file.
 func (c renumberClaims) claimPlaceholdersByFile(existing []existingEpisode, targets []EpisodeResult, fileNumbers bool) (merges []episodeMerge, merged map[int]bool) {
@@ -175,7 +191,7 @@ func (c renumberClaims) claimPlaceholdersByFile(existing []existingEpisode, targ
 		if _, taken := c.claimedBy[i]; taken {
 			continue
 		}
-		t, ok := byFile[episodeSlot{row.Season, row.Episode}]
+		t, ok := byFile[row.fileSlot()]
 		if !ok {
 			continue
 		}
@@ -287,7 +303,9 @@ func claimedMoves(existing []existingEpisode, targets []EpisodeResult, claims re
 
 // parkUnclaimed moves each row nobody claimed or merged that sits on a
 // target's numbers after the last episode of its season, ordered by its
-// current numbers. lastEpisode advances as rows park.
+// current numbers. lastEpisode advances as rows park. A placeholder named by
+// its shown numbers keeps them as its file numbers, so a later refresh still
+// finds it by its file rather than by the numbers it was parked at.
 func parkUnclaimed(existing []existingEpisode, targets []EpisodeResult, claims renumberClaims, merged map[int]bool, lastEpisode map[int]int) (parked []episodeMove) {
 	targetAt := targetSlotsOf(targets)
 	for i, row := range existing {
@@ -301,6 +319,7 @@ func parkUnclaimed(existing []existingEpisode, targets []EpisodeResult, claims r
 		parked = append(parked, episodeMove{
 			ContentID: row.ContentID, FromSeason: row.Season, FromEpisode: row.Episode,
 			ToSeason: row.Season, ToEpisode: lastEpisode[row.Season],
+			KeepFileNumbers: row.Fallback && row.File == nil,
 		})
 	}
 	sortMoves(parked)
@@ -331,7 +350,9 @@ func sortMoves(moves []episodeMove) {
 // Jellyfin item IDs and every other reference keep pointing at the same
 // episode. Rows pass through temporary negative numbers first, so episodes can
 // trade numbers under the unique (series_id, season_number, episode_number).
-// The moved rows' availability records take their new numbers too. The caller
+// The moved rows' availability records take their new numbers too, and a
+// move that keeps its file numbers (KeepFileNumbers) records the row's old
+// numbers as them. The caller
 // holds the series' episode work and commits.
 func applyEpisodeRenumber(ctx context.Context, tx pgx.Tx, seriesID string, moves []episodeMove) error {
 	if len(moves) == 0 {
@@ -359,9 +380,12 @@ func applyEpisodeRenumber(ctx context.Context, tx pgx.Tx, seriesID string, moves
 			    season_id = COALESCE(
 			        (SELECT s.content_id FROM seasons s WHERE s.series_id = $1 AND s.season_number = $3),
 			        e.season_id),
+			    file_season_number = CASE WHEN $5 AND e.file_season_number IS NULL THEN $6 ELSE e.file_season_number END,
+			    file_episode_number = CASE WHEN $5 AND e.file_season_number IS NULL THEN $7 ELSE e.file_episode_number END,
 			    updated_at = now()
 			WHERE e.series_id = $1 AND e.content_id = $2`,
-			seriesID, move.ContentID, move.ToSeason, move.ToEpisode); err != nil {
+			seriesID, move.ContentID, move.ToSeason, move.ToEpisode,
+			move.KeepFileNumbers, move.FromSeason, move.FromEpisode); err != nil {
 			return fmt.Errorf("renumber: move %s to S%dE%d: %w", move.ContentID, move.ToSeason, move.ToEpisode, err)
 		}
 	}
@@ -449,7 +473,7 @@ func (s *MetadataService) renumberSeriesEpisodes(ctx context.Context, seriesID s
 	}
 	rows, err := tx.Query(ctx, `
 		SELECT content_id, season_number, episode_number, tvdb_id, tmdb_id, imdb_id,
-		       metadata_source = 'scanner_fallback'
+		       metadata_source = 'scanner_fallback', file_season_number, file_episode_number
 		FROM episodes WHERE series_id = $1`, seriesID)
 	if err != nil {
 		return fmt.Errorf("renumber: list episodes of %s: %w", seriesID, err)
@@ -458,9 +482,13 @@ func (s *MetadataService) renumberSeriesEpisodes(ctx context.Context, seriesID s
 	for rows.Next() {
 		var row existingEpisode
 		var tvdb, tmdb, imdb string
-		if err := rows.Scan(&row.ContentID, &row.Season, &row.Episode, &tvdb, &tmdb, &imdb, &row.Fallback); err != nil {
+		var fileSeason, fileEpisode *int
+		if err := rows.Scan(&row.ContentID, &row.Season, &row.Episode, &tvdb, &tmdb, &imdb, &row.Fallback, &fileSeason, &fileEpisode); err != nil {
 			rows.Close()
 			return fmt.Errorf("renumber: scan episode: %w", err)
+		}
+		if fileSeason != nil && fileEpisode != nil {
+			row.File = &episodeSlot{*fileSeason, *fileEpisode}
 		}
 		row.IDs = map[string]string{contentid.ProviderTVDB: tvdb, contentid.ProviderTMDB: tmdb, contentid.ProviderIMDB: imdb}
 		existing = append(existing, row)

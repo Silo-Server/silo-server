@@ -289,3 +289,73 @@ func TestReorderedSeriesKeepsEpisodesWithoutItsProviderDB(t *testing.T) {
 		})
 	}
 }
+
+// renumberTwice renumbers series to targets twice, as two refreshes of the
+// same order, with the targets' file numbers known.
+func renumberTwice(t *testing.T, f *identifyLockFixture, series string, targets []EpisodeResult) {
+	t.Helper()
+	ctx := withEpisodeStructure(t.Context(), episodeStructure{provider: "tvdb", fileNumbers: true})
+	for range 2 {
+		if err := f.service.renumberSeriesEpisodes(ctx, series, []SeasonResult{{SeasonNumber: 1}}, targets, "tvdb"); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// A placeholder the order leaves unplaced is parked after the season's last
+// episode, and still stands in for its file S01E02. The next refresh must not
+// read its parked numbers as its file's: they are the file numbers of another
+// episode, which would take the placeholder's watch progress.
+func TestParkedPlaceholderKeepsItsFileNumbersDB(t *testing.T) {
+	pool := chainBuiltinTestPool(t)
+	f := newIdentifyLockFixture(pool)
+	series, tvdbID, nonce := insertRenumberTestSeries(t, pool, 690_000_000, "Parked placeholder show")
+	seedEpisodeRows(t, f, series, "a"+tvdbID)
+	seasonID, _ := contentid.ForSeason(series, 1)
+	second, _ := contentid.ForEpisode(series, 1, 3)
+	placeholder, _ := contentid.ForEpisode(series, 1, 2)
+	for _, e := range []models.Episode{
+		{ContentID: second, EpisodeNumber: 3, TvdbID: "b" + tvdbID, Title: "B", MetadataSource: "provider"},
+		{ContentID: placeholder, EpisodeNumber: 2, Title: "Episode 2", MetadataSource: "scanner_fallback"},
+	} {
+		e.SeriesID, e.SeasonID, e.SeasonNumber, e.DefaultMetadataLanguage = series, seasonID, 1, "en"
+		if err := f.episodes.Upsert(t.Context(), &e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	folder := insertTestFolder(t, pool, "series")
+	var fileID int
+	if err := pool.QueryRow(t.Context(), `
+		INSERT INTO media_files (media_folder_id, file_path, file_size, content_id, episode_id, season_number, episode_number)
+		VALUES ($1, $2, 1, $3, $4, 1, 2) RETURNING id`,
+		folder, fmt.Sprintf("/tv/Parked-%d/Season 01/Parked - S01E02.mkv", nonce), series, placeholder).Scan(&fileID); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM media_files WHERE id = $1`, fileID) })
+	userID := insertRenumberTestProgress(t, pool, "parked", nonce, placeholder, 300, 1440)
+	// B is shown at S1E2 and its file is named S01E03; no episode's file is
+	// S01E02, so the placeholder parks at S1E3.
+	targets := []EpisodeResult{
+		{SeasonNumber: 1, EpisodeNumber: 1, ProviderIDs: map[string]string{"tvdb": "a" + tvdbID}, FileNumbered: true, FileSeasonNumber: 1, FileEpisodeNumber: 1},
+		{SeasonNumber: 1, EpisodeNumber: 2, ProviderIDs: map[string]string{"tvdb": "b" + tvdbID}, FileNumbered: true, FileSeasonNumber: 1, FileEpisodeNumber: 3},
+	}
+
+	renumberTwice(t, f, series, targets)
+
+	var number int
+	var fileEpisode *int
+	if err := pool.QueryRow(t.Context(), `SELECT episode_number, file_episode_number FROM episodes WHERE content_id = $1`, placeholder).
+		Scan(&number, &fileEpisode); err != nil {
+		t.Fatalf("placeholder row: %v", err)
+	}
+	if number != 3 || fileEpisode == nil || *fileEpisode != 2 {
+		t.Errorf("placeholder at E%d with file episode %v, want parked at E3 with file episode 2", number, fileEpisode)
+	}
+	var on string
+	if err := pool.QueryRow(t.Context(), `SELECT media_item_id FROM user_watch_progress WHERE user_id = $1`, userID).Scan(&on); err != nil {
+		t.Fatal(err)
+	}
+	if on != placeholder {
+		t.Errorf("the placeholder's progress is on %s, want it kept on %s", on, placeholder)
+	}
+}

@@ -1689,6 +1689,7 @@
 # whose provider does not answer keeps its episodes.
 ./internal/metadata TestDefaultOrderSeriesMergesProvidersByNumberDB
 ./internal/metadata TestReorderedSeriesKeepsEpisodesWithoutItsProviderDB
+./internal/metadata TestParkedPlaceholderKeepsItsFileNumbersDB
 ./internal/metadata TestSeriesShowsOtherNumberingIgnoresUnlistedRowsDB
 ./internal/metadata TestRenumberSkipsASupersededOrderDB
 ./internal/metadata TestRefreshSkipsWritesAfterAnOrderSaveDB
