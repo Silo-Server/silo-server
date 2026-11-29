@@ -5,20 +5,18 @@ import { useState } from "react";
 import { Check, ChevronDown } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
-import type {
-  EpisodeOrderOption,
-  EpisodeOrderPreview,
-  EpisodeOrderState,
-} from "@/hooks/queries/episodeOrder";
+import type { EpisodeOrderOption, EpisodeOrderState } from "@/hooks/queries/episodeOrder";
 import { useT, type MessageKey, type Translate } from "@/i18n";
 import {
   asProvider,
   episodeOrderLabel,
   fileOrderLabel,
-  filesPlacedBy,
+  fitOf,
   otherProvider,
   providerLabel,
   PROVIDERS,
+  type FileFits,
+  type FileOrder,
   type Provider,
 } from "@/lib/episodeOrder";
 import { cn } from "@/lib/utils";
@@ -30,8 +28,8 @@ export interface Draft {
   source: Source;
   /** An order of the source provider; empty is its default order. */
   orderId: string;
-  /** The provider whose default order the file names follow. */
-  files: Provider;
+  /** The order the file names follow; "order" only with an order ID. */
+  files: FileOrder;
   layout: Layout;
 }
 
@@ -71,6 +69,7 @@ export function OrderPicker({
   draft,
   structure,
   basedOn,
+  fits,
   onChange,
 }: {
   state: EpisodeOrderState;
@@ -78,6 +77,8 @@ export function OrderPicker({
   structure: Provider;
   /** The Custom layout: the order is what the arrangement starts from. */
   basedOn: boolean;
+  /** How the series' files fit the chosen order, once loaded. */
+  fits: FileFits | undefined;
   onChange: (patch: Partial<Draft>) => void;
 }) {
   const t = useT();
@@ -97,6 +98,7 @@ export function OrderPicker({
     draft.source === "library" || selected?.is_default ? "" : draft.orderId,
     selected?.name,
   );
+  const fit = fitOf(fits, draft.files, structure);
 
   const sourceOption = (source: Source, title: string, body: string, disabled = false) => (
     <button
@@ -134,19 +136,33 @@ export function OrderPicker({
         <FieldCaption>
           {t(basedOn ? "web.item.episodeOrder.basedOn" : "web.item.episodeOrder.source.label")}
         </FieldCaption>
-        <span className="flex w-full items-center gap-2 text-sm font-semibold">
+        <span className="flex w-full min-w-0 items-center gap-2 text-sm font-semibold">
           <span className="truncate">
             {draft.source === "library"
               ? t("web.item.episodeOrder.summaryLibrary", { summary: label })
               : label}
           </span>
+          {fits && fits.file_count > 0 && (
+            <FitBadge matched={fits.matched_files} total={fits.file_count} />
+          )}
           <ChevronDown
             className="text-muted-foreground ms-auto size-4 shrink-0"
             aria-hidden="true"
           />
         </span>
+        {fit && fit.titled_files > 0 && (
+          <span className="text-muted-foreground text-[0.6875rem]">
+            {t("web.item.episodeOrder.files.titlesMatch", {
+              matches: fit.title_matches,
+              titled: fit.titled_files,
+            })}
+          </span>
+        )}
       </PopoverTrigger>
-      <PopoverContent className="w-[min(40rem,calc(100vw-2rem))] p-2">
+      <PopoverContent
+        collisionPadding={16}
+        className="max-h-[min(var(--radix-popover-content-available-height),70dvh)] w-[min(40rem,calc(100vw-2rem))] overflow-y-auto p-2"
+      >
         <div className="grid gap-2 sm:grid-cols-2">
           <div role="radiogroup" aria-label={t("web.item.episodeOrder.source.label")}>
             <p className="text-muted-foreground px-3 py-1.5 text-[0.6875rem] font-medium tracking-wide uppercase">
@@ -238,45 +254,46 @@ function FitBadge({ matched, total }: { matched: number; total: number }) {
   );
 }
 
+/** The file orders that can be chosen; "order" only when an order ID is chosen. */
+function fileOrderOptions(draft: Draft): FileOrder[] {
+  return draft.source !== "library" && draft.orderId !== "" ? [...PROVIDERS, "order"] : PROVIDERS;
+}
+
 export function FilesPicker({
-  files,
+  draft,
   structure,
-  preview,
+  fits,
   onChange,
 }: {
-  files: Provider;
+  draft: Draft;
   structure: Provider;
-  preview: EpisodeOrderPreview | undefined;
-  onChange: (files: Provider) => void;
+  fits: FileFits | undefined;
+  onChange: (files: FileOrder) => void;
 }) {
   const t = useT();
-  const fit = (p: Provider) => {
-    const placed = filesPlacedBy(preview, p, structure);
-    return preview && preview.file_count > 0 && placed !== undefined ? (
-      <FitBadge matched={placed} total={preview.file_count} />
+  const badge = (files: FileOrder) => {
+    const placed = fitOf(fits, files, structure)?.matched_files;
+    return fits && fits.file_count > 0 && placed !== undefined ? (
+      <FitBadge matched={placed} total={fits.file_count} />
     ) : null;
   };
   return (
-    <Select value={files} onValueChange={(v) => onChange(asProvider(v))}>
+    <Select value={draft.files} onValueChange={(v) => onChange(v as FileOrder)}>
       <SelectTrigger
         className={cn(fieldClass, "h-auto! flex-row items-center gap-2")}
         aria-label={t("web.item.episodeOrder.files.label")}
-        title={t("web.item.episodeOrder.files.help")}
       >
         <span className="flex min-w-0 flex-1 flex-col items-start">
           <FieldCaption>{t("web.item.episodeOrder.files.label")}</FieldCaption>
-          <span className="flex items-center gap-2 text-sm font-semibold">
-            {fileOrderLabel(t, files)}
-            {fit(files)}
-          </span>
+          <span className="text-sm font-semibold">{fileOrderLabel(t, draft.files)}</span>
         </span>
       </SelectTrigger>
-      <SelectContent position="popper" align="start">
-        {PROVIDERS.map((p) => (
-          <SelectItem key={p} value={p}>
+      <SelectContent position="popper" align="start" collisionPadding={16}>
+        {fileOrderOptions(draft).map((files) => (
+          <SelectItem key={files} value={files}>
             <span className="flex items-center gap-2">
-              <span>{fileOrderLabel(t, p)}</span>
-              {fit(p)}
+              <span>{fileOrderLabel(t, files)}</span>
+              {badge(files)}
             </span>
           </SelectItem>
         ))}
@@ -301,49 +318,52 @@ export function LayoutSwitch({
   onCustomIntent: () => void;
 }) {
   const t = useT();
-  const options: { value: Layout; label: string; help: string }[] = [
+  const options: { value: Layout; label: string; body: string }[] = [
     {
       value: "seasons",
       label: t("web.item.episodeOrder.layout.seasons"),
-      help: t("web.item.episodeOrder.layout.seasonsBody", { provider: providerLabel(structure) }),
+      body: t("web.item.episodeOrder.layout.seasonsBody", { provider: providerLabel(structure) }),
     },
     {
       value: "absolute",
       label: t("web.item.episodeOrder.layout.absolute"),
-      help: t("web.item.episodeOrder.layout.absoluteBody"),
+      body: t("web.item.episodeOrder.layout.absoluteBody"),
     },
     {
       value: "custom",
       label: t("web.item.episodeOrder.layout.custom"),
-      help: t("web.item.episodeOrder.layout.customBody"),
+      body: t("web.item.episodeOrder.layout.customBody"),
     },
   ];
+  const current = options.find((o) => o.value === layout);
   return (
-    <div
-      role="radiogroup"
-      aria-label={t("web.item.episodeOrder.layout.label")}
-      className="border-border bg-surface flex w-full items-stretch gap-0.5 rounded-xl border p-1 sm:w-auto"
-    >
-      {options.map((o) => (
-        <button
-          key={o.value}
-          type="button"
-          role="radio"
-          aria-checked={layout === o.value}
-          title={o.help}
-          onClick={() => onChange(o.value)}
-          onPointerEnter={o.value === "custom" ? onCustomIntent : undefined}
-          onFocus={o.value === "custom" ? onCustomIntent : undefined}
-          className={cn(
-            "min-h-9 flex-1 rounded-lg px-3.5 text-sm font-semibold sm:flex-none",
-            layout === o.value
-              ? "bg-foreground text-background"
-              : "text-muted-foreground hover:text-foreground",
-          )}
-        >
-          {o.label}
-        </button>
-      ))}
+    <div className="flex w-full flex-col gap-1 sm:w-auto sm:max-w-[26rem]">
+      <div
+        role="radiogroup"
+        aria-label={t("web.item.episodeOrder.layout.label")}
+        className="border-border bg-surface flex w-full items-stretch gap-0.5 rounded-xl border p-1"
+      >
+        {options.map((o) => (
+          <button
+            key={o.value}
+            type="button"
+            role="radio"
+            aria-checked={layout === o.value}
+            onClick={() => onChange(o.value)}
+            onPointerEnter={o.value === "custom" ? onCustomIntent : undefined}
+            onFocus={o.value === "custom" ? onCustomIntent : undefined}
+            className={cn(
+              "min-h-9 flex-1 rounded-lg px-3 text-sm font-semibold whitespace-nowrap",
+              layout === o.value
+                ? "bg-foreground text-background"
+                : "text-muted-foreground hover:text-foreground",
+            )}
+          >
+            {o.label}
+          </button>
+        ))}
+      </div>
+      {current && <p className="text-muted-foreground px-1 text-xs leading-snug">{current.body}</p>}
     </div>
   );
 }

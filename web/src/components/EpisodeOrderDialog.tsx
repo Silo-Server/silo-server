@@ -1,14 +1,18 @@
 // Per-series episode order in one dialog: which provider and order number the
 // show and which order its file names follow (the header), and how its seasons
-// are laid out: as the order lists them, as one absolute list, or arranged by
-// hand. Opened from the series page's Manage → Arrange Series (admins and
-// metadata curators).
-import { useEffect, useState } from "react";
+// are laid out: as the order lists them, as one season, or arranged by hand.
+// Opened from the series page's Manage → Episode Order (admins and metadata
+// curators).
+import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { History, Loader2 } from "lucide-react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
-import { EpisodeOrderSeasonsView } from "@/components/EpisodeOrderSeasonsView";
+import {
+  EpisodeOrderSeasonsView,
+  Notice,
+  SavedNotAppliedNotice,
+} from "@/components/EpisodeOrderSeasonsView";
 import {
   FilesPicker,
   LayoutSwitch,
@@ -17,6 +21,7 @@ import {
   type Source,
 } from "@/components/EpisodeOrderPickers";
 import { SeasonArranger } from "@/components/SeasonArranger";
+import { UnsavedChangesGuard } from "@/components/UnsavedChangesGuard";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -27,31 +32,55 @@ import {
 } from "@/components/ui/dialog";
 import {
   isEpisodeOrderConflict,
+  isRenumberFailure,
+  storedDespiteError,
   useCustomSeasons,
   useEpisodeOrder,
-  useEpisodeOrderPreview,
   useSaveEpisodeOrder,
   type EpisodeOrderChoice,
 } from "@/hooks/queries/episodeOrder";
+import { useReportUnsavedChanges } from "@/hooks/useUnsavedChanges";
 import { useT } from "@/i18n";
-import { asProvider, type Provider } from "@/lib/episodeOrder";
+import {
+  asProvider,
+  bestTitledFiles,
+  fileOrderLabel,
+  fitOf,
+  type FileOrder,
+  type Provider,
+} from "@/lib/episodeOrder";
+import { PINNED_FOOTER_CLASS } from "@/pages/admin-settings/touchClasses";
+import { cn } from "@/lib/utils";
 
 /** The provider that numbers the series under draft. */
 function structureOf(draft: Pick<Draft, "source">, libraryProvider: Provider): Provider {
   return draft.source === "library" ? libraryProvider : draft.source;
 }
 
+/** Files named in the order itself only mean something with an order ID. */
+function normalized(draft: Draft, libraryProvider: Provider): Draft {
+  return draft.files === "order" && (draft.source === "library" || draft.orderId === "")
+    ? { ...draft, files: structureOf(draft, libraryProvider) }
+    : draft;
+}
+
 function draftOf(choice: EpisodeOrderChoice, libraryProvider: Provider): Draft {
   const source: Source =
     choice.provider === "tvdb" || choice.provider === "tmdb" ? choice.provider : "library";
-  return {
-    source,
-    orderId: choice.order_id,
-    files: choice.file_order
-      ? asProvider(choice.file_order)
-      : structureOf({ source }, libraryProvider),
-    layout: choice.layout === "absolute" || choice.layout === "custom" ? choice.layout : "seasons",
-  };
+  const files: FileOrder =
+    choice.file_order === "order" || choice.file_order === "tvdb" || choice.file_order === "tmdb"
+      ? choice.file_order
+      : structureOf({ source }, libraryProvider);
+  return normalized(
+    {
+      source,
+      orderId: choice.order_id,
+      files,
+      layout:
+        choice.layout === "absolute" || choice.layout === "custom" ? choice.layout : "seasons",
+    },
+    libraryProvider,
+  );
 }
 
 function choiceOf(draft: Draft, libraryProvider: Provider): EpisodeOrderChoice {
@@ -84,6 +113,12 @@ export default function EpisodeOrderDialog({
   return <Editor contentId={contentId} title={title} onClose={() => onOpenChange(false)} />;
 }
 
+type Confirm =
+  | { kind: "draft"; next: Draft; autoFiles: boolean }
+  | { kind: "startOver" }
+  | { kind: "close" }
+  | { kind: "apply" };
+
 function Editor({
   contentId,
   title,
@@ -94,6 +129,7 @@ function Editor({
   onClose: () => void;
 }) {
   const t = useT();
+  const queryClient = useQueryClient();
   const stateQuery = useEpisodeOrder(contentId, true);
   const state = stateQuery.data;
   const [edited, setEdited] = useState<Draft | null>(null);
@@ -103,32 +139,38 @@ function Editor({
   const choice = draft ? choiceOf(draft, libraryProvider) : undefined;
   const savedChoice = saved ? choiceOf(saved, libraryProvider) : undefined;
   const custom = draft?.layout === "custom";
+  const structure = draft ? structureOf(draft, libraryProvider) : libraryProvider;
 
   // The arranger has unsaved edits: changing the order, starting over or
   // closing asks first. It stays mounted while edited, so switching layouts
   // back and forth keeps them.
   const [arrangerEdited, setArrangerEdited] = useState(false);
-  const [confirm, setConfirm] = useState<
-    | { kind: "draft"; next: Draft }
-    | { kind: "startOver" }
-    | { kind: "close" }
-    | { kind: "apply" }
-    | null
-  >(null);
+  const [confirm, setConfirm] = useState<Confirm | null>(null);
   const [restarts, setRestarts] = useState(0);
+  // A drag in the arranger is on: Escape cancels it, not the dialog.
+  const dragActive = useRef(false);
+  // A save someone else's change refused (the validator to replace it with
+  // comes along), or one the server stored without renumbering the series.
+  const [etagOverride, setETagOverride] = useState<string | null>(null);
+  const [notice, setNotice] = useState<"conflict" | "savedNotApplied" | null>(null);
+  // The admin chose the file naming; a new order no longer picks it.
+  const [filesChosen, setFilesChosen] = useState(false);
+  // A new order was picked: once its fits load, the file naming whose titles
+  // agree with it most replaces the provisional "order".
+  const [autoFiles, setAutoFiles] = useState(false);
+  const [showFiles, setShowFiles] = useState(false);
 
-  // The previewed choice. Only its file counts and fits are shown, and those
-  // do not depend on the layout, so every layout shares the Seasons preview.
-  const previewChoice = choice && { ...choice, layout: "seasons" as const };
-  const preview = useEpisodeOrderPreview(contentId, previewChoice, true);
-  const save = useSaveEpisodeOrder(contentId);
+  const save = useSaveEpisodeOrder(contentId, title);
+  const changed = !!choice && JSON.stringify(choice) !== JSON.stringify(savedChoice);
+  useReportUnsavedChanges(arrangerEdited || changed);
 
   // The stored arrangement opens when it was made from the chosen order;
   // another order, or a start over, builds a fresh one from its seasons.
   const arrangerOn = custom || arrangerEdited;
   // The chosen order's own seasons load with the dialog: the read-only
-  // layouts show them and a fresh arrangement starts from them. The stored
-  // arrangement loads once Custom is in view, or about to be (hover, focus).
+  // layouts show them, a fresh arrangement starts from them, and they say how
+  // the files fit. The stored arrangement loads once Custom is in view, or
+  // about to be (hover, focus).
   const [storedWanted, setStoredWanted] = useState(state?.choice.layout === "custom");
   const stored = useCustomSeasons(contentId, storedWanted || custom, null);
   // Switched to Custom before the stored arrangement arrived: it reopens on
@@ -144,13 +186,20 @@ function Editor({
   }
   // Cached arrangements carry the revision of when they loaded; a later
   // opening loads them again.
-  const queryClient = useQueryClient();
   useEffect(
     () => () => queryClient.removeQueries({ queryKey: ["custom-seasons", contentId] }),
     [queryClient, contentId],
   );
   const orderBase: EpisodeOrderChoice | null = choice ? { ...choice, layout: "custom" } : null;
   const fresh = useCustomSeasons(contentId, orderBase !== null, orderBase);
+  // The same read, keeping the last order's fits on screen while another's load.
+  const fitsQuery = useCustomSeasons(contentId, orderBase !== null, orderBase, true);
+  const fits = fitsQuery.data;
+  if (autoFiles && fits && !fitsQuery.isPlaceholderData && draft) {
+    setAutoFiles(false);
+    const best = bestTitledFiles(fits, draft.files, structure);
+    if (best && best !== draft.files) setEdited({ ...draft, files: best });
+  }
   const startFrom =
     stored.data && (restarts > 0 || !sameBase(stored.data.choice, orderBase ?? stored.data.choice))
       ? orderBase
@@ -171,6 +220,12 @@ function Editor({
   function update(patch: Partial<Draft>) {
     if (!draft) return;
     let next = { ...draft, ...patch };
+    // A non-default order reads its files in that order at first.
+    const pickedOrder =
+      patch.orderId !== undefined && patch.orderId !== "" && patch.orderId !== draft.orderId;
+    const pickFiles = pickedOrder && !filesChosen && patch.files === undefined;
+    if (pickFiles) next.files = "order";
+    next = normalized(next, libraryProvider);
     // Switching to Custom reopens a saved arrangement on the order it was
     // made from; changing Based on afterwards starts over.
     const toCustom = patch.layout === "custom" && draft.layout !== "custom";
@@ -183,8 +238,17 @@ function Editor({
       setHeldLayout(draft.layout === "absolute" ? "absolute" : "seasons");
     } else if (JSON.stringify(next) !== JSON.stringify(draft)) setReopenPending(false);
     const baseChanged = !!choice && !sameBase(choiceOf(next, libraryProvider), choice);
-    if (arrangerEdited && baseChanged) setConfirm({ kind: "draft", next });
-    else setEdited(next);
+    if (arrangerEdited && baseChanged) setConfirm({ kind: "draft", next, autoFiles: pickFiles });
+    else {
+      setEdited(next);
+      if (patch.orderId !== undefined || patch.source !== undefined) setAutoFiles(pickFiles);
+    }
+  }
+
+  function chooseFiles(files: FileOrder) {
+    setFilesChosen(true);
+    setAutoFiles(false);
+    update({ files });
   }
 
   function startOver() {
@@ -193,7 +257,7 @@ function Editor({
   }
 
   function requestClose() {
-    if (arrangerEdited) setConfirm({ kind: "close" });
+    if (arrangerEdited || changed) setConfirm({ kind: "close" });
     else onClose();
   }
 
@@ -203,25 +267,28 @@ function Editor({
     else apply();
   }
 
-  const changed = !!choice && JSON.stringify(choice) !== JSON.stringify(savedChoice);
-
   function apply() {
     if (!choice || !state) return;
+    const sentETag = etagOverride ?? state.etag;
+    const sent = choice;
+    setNotice(null);
     save.mutate(
-      { etag: state.etag, body: choice },
+      { etag: sentETag, body: sent, onSaved: onClose },
       {
-        onSuccess: () => {
-          onClose();
-          toast.success(t("web.item.episodeOrder.applied", { title }), {
-            description: t("web.item.episodeOrder.appliedBody"),
-          });
-        },
-        onError: (err) => {
-          // Someone saved in between: close so the next opening starts from
-          // their choice instead of saving over it.
+        onError: async (err) => {
+          // The save landed and the dialog closed; the toast reports the rest.
+          if (isRenumberFailure(err)) return;
+          // Someone saved in between: the draft stays, and applying again
+          // replaces their choice.
           if (isEpisodeOrderConflict(err)) {
-            toast.error(t("web.item.episodeOrder.conflict"));
-            onClose();
+            if (err.currentETag) setETagOverride(err.currentETag);
+            setNotice("conflict");
+            return;
+          }
+          const storedETag = await storedDespiteError(queryClient, contentId, sentETag, sent);
+          if (storedETag) {
+            setETagOverride(storedETag);
+            setNotice("savedNotApplied");
             return;
           }
           toast.error(t("web.item.episodeOrder.saveFailed"));
@@ -230,16 +297,35 @@ function Editor({
     );
   }
 
-  const structure = draft ? structureOf(draft, libraryProvider) : libraryProvider;
+  const currentFit = draft ? fitOf(fits, draft.files, structure) : undefined;
+  const unplaced = fits ? fits.file_count - fits.matched_files : 0;
+  // The file naming shows in full when it is not the order's own or does
+  // not fit; otherwise one line says what it is.
+  const filesMatter =
+    showFiles ||
+    (!!draft && draft.files !== structure) ||
+    unplaced > 0 ||
+    (!!currentFit && currentFit.title_matches < currentFit.titled_files);
 
   return (
     <Dialog open onOpenChange={(next) => !next && requestClose()}>
       <DialogContent
-        className="flex max-w-[min(1760px,calc(100vw-3rem))] flex-col gap-0 overflow-hidden p-0 sm:max-w-[min(1760px,calc(100vw-3rem))] md:h-[min(calc(100dvh-3rem),1080px)]"
+        className={cn(
+          "flex max-w-[min(1760px,calc(100vw-3rem))] flex-col gap-0 overflow-hidden p-0 sm:max-w-[min(1760px,calc(100vw-3rem))] md:h-[min(calc(100dvh-3rem),1080px)]",
+          // Below sm it fills the screen and scrolls as one page.
+          "max-sm:inset-0 max-sm:h-dvh max-sm:max-h-none max-sm:w-dvw max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:overflow-y-auto max-sm:rounded-none max-sm:border-0",
+        )}
         showCloseButton
+        // Radix hears Escape first, on the document: Escape that ends a drag
+        // or leaves a season's name field is theirs, not the dialog's.
+        onEscapeKeyDown={(e) => {
+          const target = e.target instanceof Element ? e.target : null;
+          if (dragActive.current || target?.closest("[data-escape-local]")) e.preventDefault();
+        }}
       >
-        <DialogHeader className="border-border/10 shrink-0 flex-col items-stretch gap-x-4 gap-y-3 border-b px-5 py-3.5 pe-12 text-start sm:flex-row sm:flex-wrap sm:items-center">
-          <div className="min-w-[10rem] space-y-0.5">
+        <UnsavedChangesGuard />
+        <DialogHeader className="border-border/10 shrink-0 flex-col items-stretch gap-x-4 gap-y-3 border-b px-5 py-3.5 pe-12 text-start max-sm:pt-[calc(0.875rem+env(safe-area-inset-top))] sm:flex-row sm:flex-wrap sm:items-start">
+          <div className="min-w-[10rem] space-y-0.5 sm:py-1">
             <DialogTitle className="text-[0.9375rem] font-semibold">
               {t("web.item.episodeOrder.title")}
             </DialogTitle>
@@ -249,20 +335,33 @@ function Editor({
             </DialogDescription>
           </div>
           {state && draft && (
-            <div className="flex min-w-0 flex-1 flex-wrap items-stretch gap-2.5">
+            <div className="flex min-w-0 flex-1 flex-wrap items-start gap-2.5">
               <OrderPicker
                 state={state}
                 draft={draft}
                 structure={structure}
                 basedOn={custom}
+                fits={fits}
                 onChange={update}
               />
-              <FilesPicker
-                files={draft.files}
-                structure={structure}
-                preview={preview.data}
-                onChange={(files) => update({ files })}
-              />
+              {filesMatter ? (
+                <FilesPicker
+                  draft={draft}
+                  structure={structure}
+                  fits={fits}
+                  onChange={chooseFiles}
+                />
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setShowFiles(true)}
+                  className="text-muted-foreground hover:text-foreground self-center rounded px-1 py-1 text-xs underline-offset-2 hover:underline"
+                >
+                  {t("web.item.episodeOrder.files.compact", {
+                    naming: fileOrderLabel(t, draft.files),
+                  })}
+                </button>
+              )}
               <LayoutSwitch
                 layout={draft.layout}
                 structure={structure}
@@ -272,6 +371,16 @@ function Editor({
             </div>
           )}
         </DialogHeader>
+
+        {!custom && notice && (
+          <div className="shrink-0 px-5 pt-4">
+            {notice === "conflict" ? (
+              <Notice tone="warn" title={t("web.item.episodeOrder.conflictInline")} />
+            ) : (
+              <SavedNotAppliedNotice contentId={contentId} onRefreshing={onClose} />
+            )}
+          </div>
+        )}
 
         {!state || !draft ? (
           <div className="text-muted-foreground flex flex-1 items-center justify-center gap-2 p-10 text-sm">
@@ -290,12 +399,7 @@ function Editor({
                 busy={custom}
                 structure={structure}
                 files={draft.files}
-                preview={preview.data}
-                onReadFilesAs={(files) => update({ files })}
-                onArrange={() => {
-                  setStoredWanted(true);
-                  update({ layout: "custom" });
-                }}
+                onReadFilesAs={chooseFiles}
               />
             )}
             {custom &&
@@ -320,6 +424,7 @@ function Editor({
                 dirtyFromStart={startFrom !== null || state.choice.layout !== "custom"}
                 hidden={!custom}
                 onDirtyChange={setArrangerEdited}
+                onDragActiveChange={(active) => (dragActive.current = active)}
                 onStartOver={() =>
                   arrangerEdited ? setConfirm({ kind: "startOver" }) : startOver()
                 }
@@ -331,12 +436,23 @@ function Editor({
         )}
 
         {!custom && (
-          <div className="border-border/10 flex shrink-0 flex-col gap-3 border-t px-5 py-3.5 sm:flex-row sm:items-center">
+          <div
+            className={cn(
+              "border-border/10 flex shrink-0 flex-col gap-3 border-t px-5 py-3.5 sm:flex-row sm:items-center",
+              PINNED_FOOTER_CLASS,
+              "max-sm:mx-0 max-sm:px-5",
+            )}
+          >
             <div className="text-muted-foreground flex min-w-0 flex-1 items-start gap-2 text-xs leading-relaxed">
               <History className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
               <span>{t("web.item.episodeOrder.footer")}</span>
             </div>
-            <div className="flex shrink-0 gap-2">
+            <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+              {unplaced > 0 && (
+                <span className="text-warning-label text-xs font-medium">
+                  {t("web.item.episodeOrder.unplacedShort", { count: unplaced })}
+                </span>
+              )}
               <Button variant="ghost" onClick={requestClose}>
                 {t("common.cancel")}
               </Button>
@@ -354,7 +470,9 @@ function Editor({
           title={t("web.item.arrangeSeasons.discardTitle")}
           description={t(
             confirm?.kind === "close"
-              ? "web.item.arrangeSeasons.discardBody"
+              ? arrangerEdited
+                ? "web.item.arrangeSeasons.discardBody"
+                : "web.item.episodeOrder.discardBody"
               : "web.item.arrangeSeasons.startOverBody",
           )}
           confirmLabel={t("web.item.arrangeSeasons.discard")}
@@ -369,6 +487,7 @@ function Editor({
             else if (pending?.kind === "draft") {
               setArrangerEdited(false);
               setEdited(pending.next);
+              setAutoFiles(pending.autoFiles);
             }
           }}
         />

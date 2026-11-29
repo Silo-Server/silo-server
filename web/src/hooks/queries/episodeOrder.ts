@@ -5,18 +5,34 @@ import {
   useQueryClient,
   type QueryClient,
 } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { StaleApiRequestContextError } from "@/api/client";
+import { adminTaskJobFromV2 } from "@/api/v2/adminTasks";
 import { withETag } from "@/api/v2/etag";
 import { v2, V2ProblemError } from "@/api/v2/request";
 import type { V2Body, V2Result } from "@/api/v2/request";
+import { useRealtimeEventsActions } from "@/components/realtimeEventsContext";
+import { t } from "@/i18n";
+import { invalidateSeriesEpisodes } from "./items";
 
 export type EpisodeOrderState = V2Result<"GET /api/v2/admin/items/{id}/episode-order">;
 export type EpisodeOrderChoice = EpisodeOrderState["choice"];
-export type EpisodeOrderPreview = V2Result<"POST /api/v2/admin/items/{id}/episode-order/preview">;
 export type EpisodeOrderOption = EpisodeOrderState["providers"][number]["orders"][number];
 type EpisodeOrderSave = V2Body<"PUT /api/v2/admin/items/{id}/episode-order">;
 
 const episodeOrderKey = (contentId: string, withOrders: boolean) =>
   ["episode-order", contentId, withOrders ? "orders" : "choice"] as const;
+
+async function readEpisodeOrder(
+  contentId: string,
+  withOrders: boolean,
+): Promise<EpisodeOrderState & { etag: string }> {
+  const { body, etag } = await withETag("GET /api/v2/admin/items/{id}/episode-order", {
+    path: { id: contentId },
+    query: { orders: withOrders },
+  });
+  return { ...body, etag };
+}
 
 /**
  * A series' episode order. With `withOrders`, the server also asks each
@@ -27,75 +43,168 @@ export function useEpisodeOrder(contentId: string, withOrders: boolean) {
   return useQuery({
     queryKey: episodeOrderKey(contentId, withOrders),
     // The ETag guards the next save of the order or the arranged seasons.
-    queryFn: async (): Promise<EpisodeOrderState & { etag: string }> => {
-      const { body, etag } = await withETag("GET /api/v2/admin/items/{id}/episode-order", {
-        path: { id: contentId },
-        query: { orders: withOrders },
-      });
-      return { ...body, etag };
-    },
+    queryFn: () => readEpisodeOrder(contentId, withOrders),
     staleTime: withOrders ? 5 * 60_000 : 30_000,
   });
 }
 
-/** How the series would look under a choice; refetched as the choice changes. */
-export function useEpisodeOrderPreview(
-  contentId: string,
-  choice: EpisodeOrderChoice | undefined,
-  enabled: boolean,
-) {
-  return useQuery({
-    queryKey: ["episode-order-preview", contentId, choice] as const,
-    queryFn: ({ signal }) =>
-      v2("POST /api/v2/admin/items/{id}/episode-order/preview", {
-        path: { id: contentId },
-        body: choice!,
-        signal,
-        // Each preview asks the providers for every season of the show.
-        timeoutMs: 60_000,
-      }),
-    enabled: enabled && !!choice,
-    placeholderData: keepPreviousData,
-    staleTime: 5 * 60_000,
-    retry: false,
-  });
-}
-
 /** Someone else saved the order or the seasons since they were loaded. */
-export const isEpisodeOrderConflict = (err: unknown) =>
+export const isEpisodeOrderConflict = (err: unknown): err is V2ProblemError =>
   err instanceof V2ProblemError && err.status === 412;
 
-/** A saved order or arrangement changes the order, its previews and the arrangements. */
-function invalidateEpisodeOrder(queryClient: QueryClient, contentId: string) {
+/**
+ * A saved order or arrangement changes the order and the arrangements. A
+ * conflict keeps the arrangements: the admin is still editing one.
+ */
+function invalidateEpisodeOrder(
+  queryClient: QueryClient,
+  contentId: string,
+  { arrangements = true } = {},
+) {
   void queryClient.invalidateQueries({ queryKey: ["episode-order", contentId] });
-  void queryClient.invalidateQueries({ queryKey: ["episode-order-preview", contentId] });
   // Cached arrangements carry the revision a save moves past.
-  void queryClient.invalidateQueries({ queryKey: ["custom-seasons", contentId] });
+  if (arrangements) void queryClient.invalidateQueries({ queryKey: ["custom-seasons", contentId] });
 }
 
-export function useSaveEpisodeOrder(contentId: string) {
+/**
+ * After a save failed with something other than a conflict: whether the
+ * server stored it anyway (its revision moved past `sentETag` to the choice
+ * sent), so only the refresh that renumbers the series did not start. Answers
+ * the stored order's ETag when it did, else null.
+ */
+export async function storedDespiteError(
+  queryClient: QueryClient,
+  contentId: string,
+  sentETag: string,
+  sent: EpisodeOrderChoice,
+): Promise<string | null> {
+  try {
+    const state = await queryClient.fetchQuery({
+      queryKey: episodeOrderKey(contentId, false),
+      queryFn: () => readEpisodeOrder(contentId, false),
+      staleTime: 0,
+    });
+    const stored = state.choice;
+    const landed =
+      state.etag !== sentETag &&
+      stored.provider === sent.provider &&
+      stored.order_id === sent.order_id &&
+      stored.file_order === sent.file_order &&
+      stored.layout === sent.layout;
+    return landed ? state.etag : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Saves of a series' order and arrangement share it: the series page shows one renumbering. */
+export const episodeOrderSaveKey = (contentId: string) =>
+  ["episode-order-save", contentId] as const;
+
+/** The save landed, but the refresh it queued to renumber the series failed. */
+class RenumberFailedError extends Error {
+  readonly toastId: string | number;
+  constructor(toastId: string | number, cause: unknown) {
+    super("renumbering failed", { cause });
+    this.name = "RenumberFailedError";
+    this.toastId = toastId;
+  }
+}
+
+/** Whether a save's error is its renumbering failing, after the save itself landed. */
+export const isRenumberFailure = (err: unknown) => err instanceof RenumberFailedError;
+
+interface SaveVariables<B> {
+  etag: string;
+  body: B;
+  /** Runs once the server stored the save, before the series is renumbered. */
+  onSaved?: () => void;
+}
+
+/**
+ * A save that queues the refresh renumbering the series, then follows that
+ * job in a toast until it ends. The mutation stays pending until then, and
+ * its hook-level callbacks run after the dialog that started it closed.
+ */
+function useRenumberingSave<B>(
+  contentId: string,
+  title: string,
+  put: (etag: string, body: B) => Promise<V2Result<"PUT /api/v2/admin/items/{id}/episode-order">>,
+) {
   const queryClient = useQueryClient();
+  const { awaitAdminJob } = useRealtimeEventsActions();
   return useMutation({
+    mutationKey: episodeOrderSaveKey(contentId),
     retry: false,
-    mutationFn: ({ etag, body }: { etag: string; body: EpisodeOrderSave }) =>
-      v2("PUT /api/v2/admin/items/{id}/episode-order", {
-        path: { id: contentId },
-        headers: { "If-Match": etag },
-        body,
-      }),
-    onSettled: () => invalidateEpisodeOrder(queryClient, contentId),
+    mutationFn: async ({ etag, body, onSaved }: SaveVariables<B>) => {
+      const job = adminTaskJobFromV2(await put(etag, body));
+      // The dialog closes first, so its queries do not reload for nothing.
+      onSaved?.();
+      invalidateEpisodeOrder(queryClient, contentId);
+      const toastId = toast.loading(t("web.item.episodeOrder.applying", { title }), {
+        description: t("web.item.episodeOrder.appliedBody"),
+      });
+      try {
+        await awaitAdminJob(job.id);
+      } catch (err) {
+        throw new RenumberFailedError(toastId, err);
+      }
+      return { toastId };
+    },
+    onSuccess: async ({ toastId }) => {
+      toast.success(t("web.item.episodeOrder.appliedDone", { title }), {
+        id: toastId,
+        description: undefined,
+      });
+      invalidateEpisodeOrder(queryClient, contentId);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["items", "detail", contentId] }),
+        queryClient.invalidateQueries({ queryKey: ["catalog", "items", contentId, "detail"] }),
+        invalidateSeriesEpisodes(queryClient, contentId),
+      ]);
+    },
+    onError: (err) => {
+      if (err instanceof RenumberFailedError) {
+        // Signed out or switched account while it ran: nothing failed.
+        if (err.cause instanceof StaleApiRequestContextError) toast.dismiss(err.toastId);
+        else
+          toast.error(t("web.item.episodeOrder.applyFailed", { title }), {
+            id: err.toastId,
+            description: undefined,
+          });
+        invalidateEpisodeOrder(queryClient, contentId);
+        void invalidateSeriesEpisodes(queryClient, contentId);
+        return;
+      }
+      // The save itself failed; the dialog says so.
+      invalidateEpisodeOrder(queryClient, contentId, {
+        arrangements: !isEpisodeOrderConflict(err),
+      });
+    },
   });
+}
+
+export function useSaveEpisodeOrder(contentId: string, title: string) {
+  return useRenumberingSave<EpisodeOrderSave>(contentId, title, (etag, body) =>
+    v2("PUT /api/v2/admin/items/{id}/episode-order", {
+      path: { id: contentId },
+      headers: { "If-Match": etag },
+      body,
+    }),
+  );
 }
 
 export type CustomSeasons = V2Result<"GET /api/v2/admin/items/{id}/custom-seasons">;
 export type CustomSeason = CustomSeasons["seasons"][number];
 export type CustomSeasonEpisode = CustomSeason["episodes"][number];
+export type EpisodeOrderFileFit = CustomSeasons["file_order_fits"][number];
 type CustomSeasonsSave = V2Body<"PUT /api/v2/admin/items/{id}/custom-seasons">;
 
 /**
  * A series' arranged seasons. With `startFrom`, a fresh arrangement from that
  * order's seasons instead of the stored one; with `keepPrevious`, the last
- * order's seasons stay while another order's load.
+ * order's seasons stay while another order's load. Either carries how the
+ * series' files fit its base order.
  */
 export function useCustomSeasons(
   contentId: string,
@@ -132,18 +241,14 @@ export function useCustomSeasons(
   });
 }
 
-export function useSaveCustomSeasons(contentId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    retry: false,
-    mutationFn: ({ etag, body }: { etag: string; body: CustomSeasonsSave }) =>
-      v2("PUT /api/v2/admin/items/{id}/custom-seasons", {
-        path: { id: contentId },
-        headers: { "If-Match": etag },
-        body,
-      }),
-    onSettled: () => invalidateEpisodeOrder(queryClient, contentId),
-  });
+export function useSaveCustomSeasons(contentId: string, title: string) {
+  return useRenumberingSave<CustomSeasonsSave>(contentId, title, (etag, body) =>
+    v2("PUT /api/v2/admin/items/{id}/custom-seasons", {
+      path: { id: contentId },
+      headers: { "If-Match": etag },
+      body,
+    }),
+  );
 }
 
 /** Stores a poster for an arranged season; saving the seasons puts it on the season. */

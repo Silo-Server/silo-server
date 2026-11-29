@@ -401,6 +401,12 @@
       "value": "This password is too short."
     }
   ],
+  "error.field.reordered_series": [
+    {
+      "type": 0,
+      "value": "This series uses its own episode order. Reset the whole series instead of one season or episode."
+    }
+  ],
   "error.field.required": [
     {
       "type": 0,
@@ -26563,7 +26569,7 @@
   "web.admin.common.libraryEditor.metadata.episodeOrderOverride": [
     {
       "type": 0,
-      "value": "Any show can override this from its page: Manage → Episode order."
+      "value": "Any show can override this from its page: Manage → Episode Order."
     }
   ],
   "web.admin.common.libraryEditor.metadata.language": [
@@ -103563,6 +103569,24 @@
       "value": "your libraries"
     }
   ],
+  "web.collections.copy.yourMdblistLists": [
+    {
+      "type": 0,
+      "value": "Your MDBList lists"
+    }
+  ],
+  "web.collections.copy.yourMdblistListsProfileHelp": [
+    {
+      "type": 0,
+      "value": "From this profile's MDBList connection, private ones too"
+    }
+  ],
+  "web.collections.copy.yourMdblistListsServerHelp": [
+    {
+      "type": 0,
+      "value": "From the account that owns the server's MDBList API key, private ones too"
+    }
+  ],
   "web.collections.count.unavailable": [
     {
       "type": 0,
@@ -108061,6 +108085,16 @@
       "value": "Shared"
     }
   ],
+  "web.collections.templateGallery.accountListsFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't load your MDBList lists. "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    }
+  ],
   "web.collections.templateGallery.allThemes": [
     {
       "type": 0,
@@ -108075,6 +108109,26 @@
     {
       "type": 1,
       "value": "user"
+    }
+  ],
+  "web.collections.templateGallery.connectForOwnLists": [
+    {
+      "type": 0,
+      "value": "Connect MDBList in "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "Settings › Watch providers"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " to pick from your own lists, private ones included. Connecting also starts syncing watch history with MDBList, which you can turn off there."
     }
   ],
   "web.collections.templateGallery.groupHeading": [
@@ -108127,10 +108181,34 @@
       }
     }
   ],
+  "web.collections.templateGallery.listLiked": [
+    {
+      "type": 0,
+      "value": "Liked"
+    }
+  ],
+  "web.collections.templateGallery.listPrivate": [
+    {
+      "type": 0,
+      "value": "Private"
+    }
+  ],
+  "web.collections.templateGallery.listViews": [
+    {
+      "type": 0,
+      "value": "Lists to show"
+    }
+  ],
   "web.collections.templateGallery.lists": [
     {
       "type": 0,
       "value": "Lists"
+    }
+  ],
+  "web.collections.templateGallery.loadingOwnLists": [
+    {
+      "type": 0,
+      "value": "Loading your lists…"
     }
   ],
   "web.collections.templateGallery.noMatches": [
@@ -108147,10 +108225,36 @@
       "value": "”."
     }
   ],
+  "web.collections.templateGallery.noOwnMatches": [
+    {
+      "type": 0,
+      "value": "None of your lists match “"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "”."
+    }
+  ],
   "web.collections.templateGallery.noPicks": [
     {
       "type": 0,
       "value": "No popular picks here. Search MDBList or paste a link."
+    }
+  ],
+  "web.collections.templateGallery.pasteLinkPrivateProfile": [
+    {
+      "type": 0,
+      "value": "Private lists work too if they belong to this profile's connected MDBList account."
+    }
+  ],
+  "web.collections.templateGallery.pasteLinkPrivateServer": [
+    {
+      "type": 0,
+      "value": "Private lists work too if the server's MDBList API key belongs to the account that owns them."
     }
   ],
   "web.collections.templateGallery.searchFailed": [
@@ -108193,6 +108297,12 @@
     {
       "type": 0,
       "value": "Search is off"
+    }
+  ],
+  "web.collections.templateGallery.searchOwnLists": [
+    {
+      "type": 0,
+      "value": "Search your lists"
     }
   ],
   "web.collections.templateGallery.searchPlaceholder": [
@@ -108305,6 +108415,18 @@
     {
       "type": 0,
       "value": "Themes"
+    }
+  ],
+  "web.collections.templateGallery.viewBrowse": [
+    {
+      "type": 0,
+      "value": "Browse MDBList"
+    }
+  ],
+  "web.collections.templateGallery.viewOwnLists": [
+    {
+      "type": 0,
+      "value": "Your lists"
     }
   ],
   "web.collections.templates.mediaKind.mixed": [
@@ -111965,12 +112087,6 @@
       "value": "profiles"
     }
   ],
-  "web.detail.actions.arrangeSeries": [
-    {
-      "type": 0,
-      "value": "Arrange Series"
-    }
-  ],
   "web.detail.actions.browseSeries": [
     {
       "type": 0,
@@ -111993,6 +112109,12 @@
     {
       "type": 0,
       "value": "Edit Metadata"
+    }
+  ],
+  "web.detail.actions.episodeOrder": [
+    {
+      "type": 0,
+      "value": "Episode Order"
     }
   ],
   "web.detail.actions.favorite": [
@@ -123446,6 +123568,12 @@
       "value": "Clear"
     }
   ],
+  "web.item.arrangeSeasons.conflictInline": [
+    {
+      "type": 0,
+      "value": "Someone else changed this series' seasons since you opened them. Save again to replace their changes, or start over."
+    }
+  ],
   "web.item.arrangeSeasons.custom": [
     {
       "type": 0,
@@ -123789,12 +123917,6 @@
       "value": "Placed automatically"
     }
   ],
-  "web.item.arrangeSeasons.posterAdded": [
-    {
-      "type": 0,
-      "value": "Poster added"
-    }
-  ],
   "web.item.arrangeSeasons.posterFailed": [
     {
       "type": 0,
@@ -123835,56 +123957,6 @@
     {
       "type": 0,
       "value": "Save seasons"
-    }
-  ],
-  "web.item.arrangeSeasons.saved": [
-    {
-      "type": 0,
-      "value": "Saved "
-    },
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " season"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " seasons"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    },
-    {
-      "type": 0,
-      "value": " for "
-    },
-    {
-      "type": 1,
-      "value": "title"
-    }
-  ],
-  "web.item.arrangeSeasons.savedBody": [
-    {
-      "type": 0,
-      "value": "Silo is renumbering the episodes. Watch history stays with each episode."
     }
   ],
   "web.item.arrangeSeasons.seasonCount": [
@@ -124673,20 +124745,20 @@
       "value": "aired order"
     }
   ],
-  "web.item.episodeOrder.applied": [
-    {
-      "type": 0,
-      "value": "Reordering "
-    },
-    {
-      "type": 1,
-      "value": "title"
-    }
-  ],
   "web.item.episodeOrder.appliedBody": [
     {
       "type": 0,
       "value": "Silo is renumbering the episodes. Watch history stays with each episode."
+    }
+  ],
+  "web.item.episodeOrder.appliedDone": [
+    {
+      "type": 0,
+      "value": "Renumbered "
+    },
+    {
+      "type": 1,
+      "value": "title"
     }
   ],
   "web.item.episodeOrder.apply": [
@@ -124695,10 +124767,32 @@
       "value": "Apply order"
     }
   ],
-  "web.item.episodeOrder.arrange": [
+  "web.item.episodeOrder.applyFailed": [
     {
       "type": 0,
-      "value": "Arrange seasons"
+      "value": "The order is saved, but renumbering "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " failed. Refresh the series to try again."
+    }
+  ],
+  "web.item.episodeOrder.applying": [
+    {
+      "type": 0,
+      "value": "Renumbering "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "…"
     }
   ],
   "web.item.episodeOrder.basedOn": [
@@ -124713,10 +124807,10 @@
       "value": "Change"
     }
   ],
-  "web.item.episodeOrder.conflict": [
+  "web.item.episodeOrder.conflictInline": [
     {
       "type": 0,
-      "value": "Someone else changed this series' episode order. Reopen the dialog to see it."
+      "value": "Someone else changed this series' episode order since you opened it. Review your choice, then apply again to replace it."
     }
   ],
   "web.item.episodeOrder.defaultOrder": [
@@ -124731,6 +124825,22 @@
       "value": "Choose which provider order Silo uses for this series and how its seasons are laid out."
     }
   ],
+  "web.item.episodeOrder.discardBody": [
+    {
+      "type": 0,
+      "value": "The series keeps its current episode order."
+    }
+  ],
+  "web.item.episodeOrder.files.compact": [
+    {
+      "type": 0,
+      "value": "File naming: "
+    },
+    {
+      "type": 1,
+      "value": "naming"
+    }
+  ],
   "web.item.episodeOrder.files.fit": [
     {
       "type": 1,
@@ -124738,7 +124848,7 @@
     },
     {
       "type": 0,
-      "value": "/"
+      "value": " of "
     },
     {
       "type": 1,
@@ -124746,13 +124856,13 @@
     },
     {
       "type": 0,
-      "value": " matched"
+      "value": " files placed"
     }
   ],
   "web.item.episodeOrder.files.fitsAll": [
     {
       "type": 0,
-      "value": "All files matched"
+      "value": "Every file placed"
     }
   ],
   "web.item.episodeOrder.files.help": [
@@ -124765,6 +124875,30 @@
     {
       "type": 0,
       "value": "File naming"
+    }
+  ],
+  "web.item.episodeOrder.files.order": [
+    {
+      "type": 0,
+      "value": "Same as the episode order"
+    }
+  ],
+  "web.item.episodeOrder.files.titlesMatch": [
+    {
+      "type": 1,
+      "value": "matches"
+    },
+    {
+      "type": 0,
+      "value": " of "
+    },
+    {
+      "type": 1,
+      "value": "titled"
+    },
+    {
+      "type": 0,
+      "value": " file titles match"
     }
   ],
   "web.item.episodeOrder.files.tmdb": [
@@ -124788,7 +124922,7 @@
   "web.item.episodeOrder.kind.absolute": [
     {
       "type": 0,
-      "value": "Absolute"
+      "value": "Continuous numbering"
     }
   ],
   "web.item.episodeOrder.kind.aired": [
@@ -124836,7 +124970,7 @@
   "web.item.episodeOrder.layout.absolute": [
     {
       "type": 0,
-      "value": "Absolute"
+      "value": "One season"
     }
   ],
   "web.item.episodeOrder.layout.absoluteBody": [
@@ -124848,7 +124982,7 @@
   "web.item.episodeOrder.layout.custom": [
     {
       "type": 0,
-      "value": "Custom"
+      "value": "Arrange myself"
     }
   ],
   "web.item.episodeOrder.layout.customBody": [
@@ -124866,7 +125000,7 @@
   "web.item.episodeOrder.layout.seasons": [
     {
       "type": 0,
-      "value": "Seasons"
+      "value": "Provider seasons"
     }
   ],
   "web.item.episodeOrder.layout.seasonsBody": [
@@ -124948,7 +125082,7 @@
   "web.item.episodeOrder.order.helpLibrary": [
     {
       "type": 0,
-      "value": "Pick TVDB or TMDB above to choose another order."
+      "value": "Pick TVDB or TMDB under Source to choose another order."
     }
   ],
   "web.item.episodeOrder.order.label": [
@@ -125025,48 +125159,10 @@
       "value": "."
     }
   ],
-  "web.item.episodeOrder.preview.files": [
-    {
-      "type": 1,
-      "value": "matched"
-    },
+  "web.item.episodeOrder.preview.hideFiles": [
     {
       "type": 0,
-      "value": "/"
-    },
-    {
-      "type": 6,
-      "value": "total",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " file"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " files"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    },
-    {
-      "type": 0,
-      "value": " matched"
+      "value": "Hide files"
     }
   ],
   "web.item.episodeOrder.preview.loading": [
@@ -125077,19 +125173,15 @@
   ],
   "web.item.episodeOrder.preview.moreFiles": [
     {
-      "type": 1,
-      "value": "names"
-    },
-    {
-      "type": 0,
-      "value": " and "
-    },
-    {
       "type": 6,
       "value": "count",
       "options": {
         "one": {
           "value": [
+            {
+              "type": 0,
+              "value": "and "
+            },
             {
               "type": 7
             },
@@ -125102,6 +125194,10 @@
         "other": {
           "value": [
             {
+              "type": 0,
+              "value": "and "
+            },
+            {
               "type": 7
             },
             {
@@ -125113,16 +125209,6 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
-    }
-  ],
-  "web.item.episodeOrder.preview.onDisk": [
-    {
-      "type": 1,
-      "value": "count"
-    },
-    {
-      "type": 0,
-      "value": " on disk"
     }
   ],
   "web.item.episodeOrder.preview.readAs": [
@@ -125135,7 +125221,13 @@
       "value": "order"
     }
   ],
-  "web.item.episodeOrder.preview.unmatchedBody": [
+  "web.item.episodeOrder.preview.showFiles": [
+    {
+      "type": 0,
+      "value": "Show files"
+    }
+  ],
+  "web.item.episodeOrder.preview.specialsCount": [
     {
       "type": 6,
       "value": "count",
@@ -125143,34 +125235,28 @@
         "one": {
           "value": [
             {
-              "type": 1,
-              "value": "files"
+              "type": 7
             },
             {
               "type": 0,
-              "value": " names an episode this order doesn't have. It stays"
+              "value": " special"
             }
           ]
         },
         "other": {
           "value": [
             {
-              "type": 1,
-              "value": "files"
+              "type": 7
             },
             {
               "type": 0,
-              "value": " name episodes this order doesn't have. They stay"
+              "value": " specials"
             }
           ]
         }
       },
       "offset": 0,
       "pluralType": "cardinal"
-    },
-    {
-      "type": 0,
-      "value": " unplaced until the file naming or the order changes."
     }
   ],
   "web.item.episodeOrder.preview.unmatchedTitle": [
@@ -125185,7 +125271,7 @@
             },
             {
               "type": 0,
-              "value": " file doesn't fit this order"
+              "value": " file doesn't fit this order and won't be linked"
             }
           ]
         },
@@ -125196,7 +125282,47 @@
             },
             {
               "type": 0,
-              "value": " files don't fit this order"
+              "value": " files don't fit this order and won't be linked"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.item.episodeOrder.preview.withFile": [
+    {
+      "type": 1,
+      "value": "linked"
+    },
+    {
+      "type": 0,
+      "value": " of "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episode has a file"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episodes have a file"
             }
           ]
         }
@@ -125222,13 +125348,31 @@
   "web.item.episodeOrder.readOnlyHint": [
     {
       "type": 0,
-      "value": "To move episodes, split seasons or rename them, arrange the seasons yourself."
+      "value": "To move episodes, split seasons or rename them, choose Arrange myself."
+    }
+  ],
+  "web.item.episodeOrder.refreshSeries": [
+    {
+      "type": 0,
+      "value": "Refresh series"
+    }
+  ],
+  "web.item.episodeOrder.renumbering": [
+    {
+      "type": 0,
+      "value": "Renumbering…"
     }
   ],
   "web.item.episodeOrder.saveFailed": [
     {
       "type": 0,
       "value": "Couldn't save the episode order."
+    }
+  ],
+  "web.item.episodeOrder.savedNotApplied": [
+    {
+      "type": 0,
+      "value": "The episode order is saved, but renumbering didn't start."
     }
   ],
   "web.item.episodeOrder.source.label": [
@@ -125306,7 +125450,7 @@
     },
     {
       "type": 0,
-      "value": " · Absolute"
+      "value": " · one season"
     }
   ],
   "web.item.episodeOrder.summaryCustom": [
@@ -125316,7 +125460,7 @@
     },
     {
       "type": 0,
-      "value": " · Custom seasons"
+      "value": " · arranged by hand"
     }
   ],
   "web.item.episodeOrder.summaryFiles": [
@@ -125346,7 +125490,39 @@
   "web.item.episodeOrder.title": [
     {
       "type": 0,
-      "value": "Arrange series"
+      "value": "Episode order"
+    }
+  ],
+  "web.item.episodeOrder.unplacedShort": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " file won't be placed"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " files won't be placed"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.item.images.allProviders": [

@@ -3,6 +3,7 @@
 // Silo's catalog changes; files on disk are never touched.
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
+import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
   DndContext,
@@ -16,6 +17,7 @@ import {
 import { SortableContext, arrayMove, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { EyeOff, GripVertical, History, Loader2, Plus, RotateCcw, X } from "lucide-react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { Notice, SavedNotAppliedNotice } from "@/components/EpisodeOrderSeasonsView";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -26,6 +28,8 @@ import {
 } from "@/components/ui/select";
 import {
   isEpisodeOrderConflict,
+  isRenumberFailure,
+  storedDespiteError,
   useEpisodeOrder,
   useSaveCustomSeasons,
   type CustomSeasonEpisode,
@@ -37,6 +41,7 @@ import { useT } from "@/i18n";
 import { joinList } from "@/lib/appLocale";
 import { providerLabel, episodeOrderLabel } from "@/lib/episodeOrder";
 import { seasonDisplayName } from "@/pages/ItemDetail/itemDetailLayout";
+import { PINNED_FOOTER_CLASS } from "@/pages/admin-settings/touchClasses";
 import { cn } from "@/lib/utils";
 
 import {
@@ -64,6 +69,7 @@ export function SeasonArranger({
   hidden,
   busy,
   onDirtyChange,
+  onDragActiveChange,
   onStartOver,
   onCancel,
   onDone,
@@ -79,10 +85,12 @@ export function SeasonArranger({
   busy: boolean;
   /** Whether the admin has changed anything since the arrangement loaded. */
   onDirtyChange: (edited: boolean) => void;
+  /** A drag starts or ends: Escape cancels the drag, not the dialog. */
+  onDragActiveChange?: (active: boolean) => void;
   /** Rebuilds the seasons from the base order; the dialog confirms first. */
   onStartOver: () => void;
   onCancel: () => void;
-  /** Saved, or someone else saved first: the dialog closes. */
+  /** Saved: the dialog closes while the series renumbers. */
   onDone: () => void;
 }) {
   const t = useT();
@@ -103,8 +111,15 @@ export function SeasonArranger({
     return map;
   }, [data]);
   const orders = useEpisodeOrder(contentId, true).data;
-  const save = useSaveCustomSeasons(contentId);
+  const save = useSaveCustomSeasons(contentId, title);
+  const queryClient = useQueryClient();
   const provider = providerLabel(data.structure_provider);
+  // The validator the next save sends: a conflict hands back the current one,
+  // so saving again replaces the other change on purpose.
+  const [etag, setEtag] = useState(data.etag);
+  const [notice, setNotice] = useState<"conflict" | "savedNotApplied" | null>(null);
+  // Announced to screen readers; a toast would cover the save button.
+  const [announcement, setAnnouncement] = useState("");
 
   const [seasons, setSeasons] = useState<ArrangedSeason[]>(initial.seasons);
   const [specials, setSpecials] = useState<string[]>(initial.specials);
@@ -158,7 +173,9 @@ export function SeasonArranger({
     });
     setSelected(new Set());
     touch();
-    toast(t("web.item.arrangeSeasons.moved", { count: keys.length, season: nameOf(target) }));
+    setAnnouncement(
+      t("web.item.arrangeSeasons.moved", { count: keys.length, season: nameOf(target) }),
+    );
   }
 
   function addSeason(afterId?: string, keys: string[] = []) {
@@ -210,13 +227,19 @@ export function SeasonArranger({
   }
 
   function submit() {
+    const sentETag = etag;
+    const base = {
+      provider: data.choice.provider,
+      order_id: data.choice.order_id,
+      file_order: data.choice.file_order,
+    };
+    setNotice(null);
     save.mutate(
       {
-        etag: data.etag,
+        etag: sentETag,
+        onSaved: onDone,
         body: {
-          provider: data.choice.provider,
-          order_id: data.choice.order_id,
-          file_order: data.choice.file_order,
+          ...base,
           seasons: [
             ...seasons.map((s, i) => ({
               number: i + 1,
@@ -230,18 +253,23 @@ export function SeasonArranger({
         },
       },
       {
-        onSuccess: () => {
-          toast.success(t("web.item.arrangeSeasons.saved", { count: seasons.length, title }), {
-            description: t("web.item.arrangeSeasons.savedBody"),
-          });
-          onDone();
-        },
-        onError: (err) => {
-          // Someone saved in between: close so the next opening starts from
-          // their seasons instead of saving over them.
+        onError: async (err) => {
+          // The save landed and the dialog closed; the toast reports the rest.
+          if (isRenumberFailure(err)) return;
+          // Someone saved in between: the arrangement stays, and saving again
+          // replaces theirs.
           if (isEpisodeOrderConflict(err)) {
-            toast.error(t("web.item.episodeOrder.conflict"));
-            onDone();
+            if (err.currentETag) setEtag(err.currentETag);
+            setNotice("conflict");
+            return;
+          }
+          const stored = await storedDespiteError(queryClient, contentId, sentETag, {
+            ...base,
+            layout: "custom",
+          });
+          if (stored) {
+            setEtag(stored);
+            setNotice("savedNotApplied");
             return;
           }
           toast.error(t("web.item.episodeOrder.saveFailed"));
@@ -260,10 +288,16 @@ export function SeasonArranger({
 
   function onDragStart(e: DragStartEvent) {
     setDragging(String(e.active.id));
+    onDragActiveChange?.(true);
+  }
+
+  function onDragCancel() {
+    setDragging(null);
+    onDragActiveChange?.(false);
   }
 
   function onDragEnd(e: DragEndEvent) {
-    setDragging(null);
+    onDragCancel();
     const a = String(e.active.id);
     const o = e.over ? String(e.over.id) : null;
     if (!o || a === o) return;
@@ -349,33 +383,44 @@ export function SeasonArranger({
       // Keyboard too: a save now would store the arrangement being replaced.
       inert={busy}
       className={cn(
-        "motion-safe:animate-in motion-safe:fade-in-0 flex min-h-0 flex-1 flex-col transition-opacity motion-safe:duration-200",
+        "motion-safe:animate-in motion-safe:fade-in-0 flex min-h-0 flex-1 flex-col transition-opacity motion-safe:duration-200 max-sm:flex-none",
         hidden && "hidden",
         busy && "pointer-events-none opacity-50",
       )}
     >
       <div className="border-border/10 text-muted-foreground flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b px-5 py-2.5 text-xs">
-        <span className="bg-primary/15 text-primary rounded-md px-2 py-0.5 font-semibold">
-          {t("web.item.arrangeSeasons.custom")}
-        </span>
         <span className="min-w-0 flex-1">{summary}</span>
         <Button variant="outline" size="xs" onClick={onStartOver}>
           <RotateCcw className="size-3.5" aria-hidden="true" />
           {t("web.item.arrangeSeasons.startOver")}
         </Button>
       </div>
+      <div role="status" aria-live="polite" className="sr-only">
+        {announcement}
+      </div>
+
+      {notice && (
+        <div className="shrink-0 px-5 pt-4">
+          {notice === "conflict" ? (
+            <Notice tone="warn" title={t("web.item.arrangeSeasons.conflictInline")} />
+          ) : (
+            <SavedNotAppliedNotice contentId={contentId} onRefreshing={onDone} />
+          )}
+        </div>
+      )}
 
       <DndContext
         sensors={sensors}
         collisionDetection={collision}
         onDragStart={onDragStart}
+        onDragCancel={onDragCancel}
         onDragEnd={onDragEnd}
       >
         <div
           ref={bodyRef}
-          className="flex max-h-[70vh] min-h-0 flex-1 flex-col overflow-y-auto md:max-h-none md:flex-row md:overflow-hidden"
+          className="flex min-h-0 flex-1 flex-col max-sm:flex-none sm:max-h-[70vh] sm:overflow-y-auto md:max-h-none md:flex-row md:overflow-hidden"
         >
-          <aside className="border-border/10 min-h-0 shrink-0 p-3 md:w-[420px] md:overflow-y-auto md:border-e">
+          <aside className="border-border/10 min-h-0 shrink-0 p-3 md:w-[320px] md:overflow-y-auto md:border-e xl:w-[420px]">
             <div className="flex items-center justify-between px-1.5 pb-2">
               <h2 className="text-sm font-semibold">{t("web.item.arrangeSeasons.seasons")}</h2>
               <span className="text-muted-foreground text-xs">
@@ -564,7 +609,13 @@ export function SeasonArranger({
         )}
       </DndContext>
 
-      <div className="border-border/10 flex shrink-0 flex-col gap-3 border-t px-5 py-3.5 sm:flex-row sm:items-center">
+      <div
+        className={cn(
+          "border-border/10 flex shrink-0 flex-col gap-3 border-t px-5 py-3.5 sm:flex-row sm:items-center",
+          PINNED_FOOTER_CLASS,
+          "max-sm:mx-0 max-sm:px-5",
+        )}
+      >
         <div className="text-muted-foreground flex min-w-0 flex-1 items-start gap-2 text-xs leading-relaxed">
           <History className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
           <span>{t("web.item.arrangeSeasons.footer")}</span>

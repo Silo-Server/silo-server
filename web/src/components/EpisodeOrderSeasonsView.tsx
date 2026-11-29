@@ -3,23 +3,23 @@
 // episode. Moving episodes or renaming seasons happens in the Custom layout.
 import { useMemo, useState, type ReactNode } from "react";
 import { FileSearch, Info, Loader2, TriangleAlert } from "lucide-react";
-import { EpisodeSummary, VirtualEpisodeList } from "@/components/ArrangeSeasonsRows";
+import { ArtworkImg, EpisodeSummary, VirtualEpisodeList } from "@/components/ArrangeSeasonsRows";
 import { Button } from "@/components/ui/button";
 import {
   useCustomSeasons,
   type CustomSeasonEpisode,
   type CustomSeasons,
   type EpisodeOrderChoice,
-  type EpisodeOrderPreview,
 } from "@/hooks/queries/episodeOrder";
+import { useRefreshItemMetadata } from "@/hooks/queries/items";
 import { usePaneScrollElement } from "@/hooks/usePaneScrollElement";
 import { useT } from "@/i18n";
-import { joinList } from "@/lib/appLocale";
 import {
   asProvider,
   fileOrderLabel,
   providerLabel,
   suggestedFiles,
+  type FileOrder,
   type Provider,
 } from "@/lib/episodeOrder";
 import { cn } from "@/lib/utils";
@@ -60,32 +60,30 @@ function shownSeasons(data: CustomSeasons, absolute: boolean): ShownSeason[] {
   ];
 }
 
+const withFile = (episodes: CustomSeasonEpisode[]) => episodes.filter((e) => e.file).length;
+
 export function EpisodeOrderSeasonsView({
   contentId,
   choice,
   structure,
   files,
-  preview,
   busy = false,
   onReadFilesAs,
-  onArrange,
 }: {
   contentId: string;
   /** The Seasons or Absolute choice being shown. */
   choice: EpisodeOrderChoice;
   /** The provider the chosen order belongs to. */
   structure: Provider;
-  /** The provider whose numbering the file names follow. */
-  files: Provider;
-  preview: EpisodeOrderPreview | undefined;
+  /** The order the file names follow. */
+  files: FileOrder;
   /** Custom is loading in its place: shown dimmed, without input. */
   busy?: boolean;
-  onReadFilesAs: (provider: Provider) => void;
-  onArrange: () => void;
+  onReadFilesAs: (files: FileOrder) => void;
 }) {
   const t = useT();
   // The order's seasons with stills, posters and files, as the arranger
-  // would start from them.
+  // would start from them, and how the files fit the order.
   const query = useCustomSeasons(contentId, true, { ...choice, layout: "custom" }, true);
   // Another order is loading: the last one stays, dimmed.
   const switching = query.isPlaceholderData || busy;
@@ -93,6 +91,7 @@ export function EpisodeOrderSeasonsView({
   const absolute = choice.layout === "absolute";
   const seasons = useMemo(() => (data ? shownSeasons(data, absolute) : []), [data, absolute]);
   const [seasonNumber, setSeasonNumber] = useState<number | null>(null);
+  const [showFiles, setShowFiles] = useState(false);
   const { paneRef, bodyRef, scrollElement } = usePaneScrollElement();
   const regular = seasons.filter((s) => s.number !== 0);
   const specials = seasons.find((s) => s.number === 0);
@@ -100,14 +99,8 @@ export function EpisodeOrderSeasonsView({
     seasons.find((s) => s.number === seasonNumber) ??
     seasons.find((s) => s.episodes.some((e) => e.file)) ??
     seasons[0];
-  const missingFiles = (preview?.file_count ?? 0) - (preview?.matched_files ?? 0);
-  const suggestion = suggestedFiles(preview, files, structure);
-  const unmatched = useMemo(() => {
-    const names = joinList((preview?.unmatched_files ?? []).slice(0, 3));
-    return missingFiles > 3
-      ? t("web.item.episodeOrder.preview.moreFiles", { names, count: missingFiles - 3 })
-      : names;
-  }, [preview, missingFiles, t]);
+  const missingFiles = data ? data.file_count - data.matched_files : 0;
+  const suggestion = suggestedFiles(data, files, structure);
   const provider = providerLabel(data?.structure_provider || structure);
 
   if (!data) {
@@ -132,11 +125,18 @@ export function EpisodeOrderSeasonsView({
     );
   }
 
+  const regularEpisodes = regular.reduce((n, s) => n + s.episodes.length, 0);
+  const shownEpisodes = seasons.flatMap((s) => s.episodes);
+  const linked = withFile(shownEpisodes);
   const nameOf = (s: ShownSeason) => seasonLabel(t, s.number, s.title);
   const seasonButton = (s: ShownSeason) => {
-    const onDisk = s.episodes.filter((e) => e.file).length;
-    const meta = [t("web.item.arrangeSeasons.episodeCount", { count: s.episodes.length })];
-    if (onDisk > 0) meta.push(t("web.item.episodeOrder.preview.onDisk", { count: onDisk }));
+    const meta = [
+      t("web.item.arrangeSeasons.episodeCount", { count: s.episodes.length }),
+      t("web.item.episodeOrder.preview.withFile", {
+        linked: withFile(s.episodes),
+        count: s.episodes.length,
+      }),
+    ];
     return (
       <li key={s.number}>
         <button
@@ -150,14 +150,7 @@ export function EpisodeOrderSeasonsView({
         >
           {s.number !== 0 && (
             <span className="bg-surface border-border/60 h-12 w-8 shrink-0 overflow-hidden rounded-md border">
-              {s.posterUrl && (
-                <img
-                  src={s.posterUrl}
-                  alt=""
-                  className="h-full w-full object-cover"
-                  loading="lazy"
-                />
-              )}
+              <ArtworkImg src={s.posterUrl} className="h-full w-full object-cover" />
             </span>
           )}
           <span className="min-w-0 flex-1">
@@ -170,54 +163,34 @@ export function EpisodeOrderSeasonsView({
   };
 
   return (
-    <div className="motion-safe:animate-in motion-safe:fade-in-0 flex min-h-0 flex-1 flex-col motion-safe:duration-200">
+    <div className="motion-safe:animate-in motion-safe:fade-in-0 flex min-h-0 flex-1 flex-col motion-safe:duration-200 max-sm:flex-none">
       <div className="border-border/10 text-muted-foreground flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b px-5 py-2.5 text-xs">
         <span>{t("web.item.arrangeSeasons.seasonCount", { count: regular.length })}</span>
-        <span>
-          {t("web.item.arrangeSeasons.episodeCount", {
-            count: seasons.reduce((n, s) => n + s.episodes.length, 0),
-          })}
-        </span>
-        {preview && preview.file_count > 0 && (
-          <span
-            className={cn(
-              "font-medium",
-              missingFiles === 0 ? "text-success-label" : "text-warning-label",
-            )}
-          >
-            {t("web.item.episodeOrder.preview.files", {
-              matched: preview.matched_files,
-              total: preview.file_count,
+        <span>{t("web.item.arrangeSeasons.episodeCount", { count: regularEpisodes })}</span>
+        {specials && specials.episodes.length > 0 && (
+          <span>
+            {t("web.item.episodeOrder.preview.specialsCount", {
+              count: specials.episodes.length,
             })}
           </span>
         )}
+        <span
+          className={cn(
+            "font-medium",
+            linked === shownEpisodes.length ? "text-success-label" : "text-warning-label",
+          )}
+        >
+          {t("web.item.episodeOrder.preview.withFile", {
+            linked,
+            count: shownEpisodes.length,
+          })}
+        </span>
         {switching && <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />}
         <span className="min-w-0 flex-1 basis-60">{t("web.item.episodeOrder.readOnlyHint")}</span>
-        <Button variant="outline" size="xs" onClick={onArrange}>
-          {t("web.item.episodeOrder.arrange")}
-        </Button>
       </div>
 
-      <div
-        ref={bodyRef}
-        aria-busy={switching}
-        inert={switching}
-        className={cn(
-          "flex max-h-[70vh] min-h-0 flex-1 flex-col overflow-y-auto transition-opacity md:max-h-none md:flex-row md:overflow-hidden",
-          switching && "pointer-events-none opacity-50",
-        )}
-      >
-        <aside className="border-border/10 min-h-0 shrink-0 p-3 md:w-[420px] md:overflow-y-auto md:border-e">
-          <h2 className="px-1.5 pb-2 text-sm font-semibold">
-            {t("web.item.arrangeSeasons.seasons")}
-          </h2>
-          <ul className="space-y-1">{regular.map(seasonButton)}</ul>
-          {specials && (
-            <ul className="border-border/60 mt-2 border-t pt-2">{seasonButton(specials)}</ul>
-          )}
-        </aside>
-
-        <section ref={paneRef} className="min-h-0 min-w-0 flex-1 p-5 md:overflow-y-auto">
+      {(data.structure_provider !== structure || missingFiles > 0) && (
+        <div className="shrink-0 px-5 pt-4">
           {data.structure_provider !== structure && (
             <Notice
               tone="info"
@@ -242,13 +215,63 @@ export function EpisodeOrderSeasonsView({
                   : undefined
               }
             >
-              {t("web.item.episodeOrder.preview.unmatchedBody", {
-                files: unmatched,
-                count: missingFiles,
-              })}
+              {data.unmatched_files.length > 0 && (
+                <>
+                  <button
+                    type="button"
+                    aria-expanded={showFiles}
+                    onClick={() => setShowFiles((on) => !on)}
+                    className="text-foreground font-medium underline-offset-2 hover:underline"
+                  >
+                    {t(
+                      showFiles
+                        ? "web.item.episodeOrder.preview.hideFiles"
+                        : "web.item.episodeOrder.preview.showFiles",
+                    )}
+                  </button>
+                  {showFiles && (
+                    <ul className="mt-1 max-h-40 space-y-0.5 overflow-y-auto font-mono text-[0.6875rem]">
+                      {data.unmatched_files.map((name) => (
+                        <li key={name} className="truncate" title={name}>
+                          {name}
+                        </li>
+                      ))}
+                      {missingFiles > data.unmatched_files.length && (
+                        <li className="font-sans">
+                          {t("web.item.episodeOrder.preview.moreFiles", {
+                            count: missingFiles - data.unmatched_files.length,
+                          })}
+                        </li>
+                      )}
+                    </ul>
+                  )}
+                </>
+              )}
             </Notice>
           )}
+        </div>
+      )}
 
+      <div
+        ref={bodyRef}
+        aria-busy={switching}
+        inert={switching}
+        className={cn(
+          "flex min-h-0 flex-1 flex-col transition-opacity max-sm:flex-none sm:max-h-[70vh] sm:overflow-y-auto md:max-h-none md:flex-row md:overflow-hidden",
+          switching && "pointer-events-none opacity-50",
+        )}
+      >
+        <aside className="border-border/10 min-h-0 shrink-0 p-3 md:w-[320px] md:overflow-y-auto md:border-e xl:w-[420px]">
+          <h2 className="px-1.5 pb-2 text-sm font-semibold">
+            {t("web.item.arrangeSeasons.seasons")}
+          </h2>
+          <ul className="space-y-1">{regular.map(seasonButton)}</ul>
+          {specials && (
+            <ul className="border-border/60 mt-2 border-t pt-2">{seasonButton(specials)}</ul>
+          )}
+        </aside>
+
+        <section ref={paneRef} className="min-h-0 min-w-0 flex-1 p-5 md:overflow-y-auto">
           {shown && (
             <>
               <SeasonHeader
@@ -303,10 +326,10 @@ function SeasonHeader({
   const t = useT();
   return (
     <div className="mb-4 flex items-start gap-4">
-      {provider && season.posterUrl && (
-        <img
+      {provider && (
+        <ArtworkImg
           src={season.posterUrl}
-          alt=""
+          lazy={false}
           className="border-border aspect-[2/3] w-16 shrink-0 rounded-lg border object-cover"
         />
       )}
@@ -335,9 +358,38 @@ function SeasonHeader({
   );
 }
 
+/**
+ * A save the server stored whose renumbering did not start: the admin can
+ * start it with a refresh of the series, which closes the dialog.
+ */
+export function SavedNotAppliedNotice({
+  contentId,
+  onRefreshing,
+}: {
+  contentId: string;
+  onRefreshing: () => void;
+}) {
+  const t = useT();
+  const refresh = useRefreshItemMetadata();
+  return (
+    <Notice
+      tone="warn"
+      title={t("web.item.episodeOrder.savedNotApplied")}
+      action={{
+        label: t("web.item.episodeOrder.refreshSeries"),
+        icon: false,
+        onClick: () => {
+          refresh.mutate({ item: { content_id: contentId, type: "series" }, mode: "quick" });
+          onRefreshing();
+        },
+      }}
+    />
+  );
+}
+
 // Matches the admin RestartBanner: icon tile, title and explanation, and the
 // action as a button on the end (wrapping under the text when narrow).
-function Notice({
+export function Notice({
   title,
   tone,
   action,
@@ -345,7 +397,7 @@ function Notice({
 }: {
   title: string;
   tone: "warn" | "info";
-  action?: { label: string; onClick: () => void };
+  action?: { label: string; onClick: () => void; icon?: boolean };
   children?: ReactNode;
 }) {
   const Icon = tone === "warn" ? TriangleAlert : Info;
@@ -372,12 +424,12 @@ function Notice({
       <div className="min-w-0 flex-1 basis-64">
         <p className="text-[0.8125rem] font-medium">{title}</p>
         {children && (
-          <p className="text-muted-foreground text-[0.71875rem] leading-relaxed">{children}</p>
+          <div className="text-muted-foreground text-[0.71875rem] leading-relaxed">{children}</div>
         )}
       </div>
       {action && (
         <Button size="sm" className="shrink-0" onClick={action.onClick}>
-          <FileSearch className="size-3.5" aria-hidden="true" />
+          {action.icon !== false && <FileSearch className="size-3.5" aria-hidden="true" />}
           {action.label}
         </Button>
       )}

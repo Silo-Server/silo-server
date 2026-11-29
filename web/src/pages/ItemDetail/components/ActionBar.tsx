@@ -987,7 +987,7 @@ export default function ActionBar({
           onAction={onArrangeSeries}
         >
           <ListOrdered className="size-4" />
-          {t("web.detail.actions.arrangeSeries")}
+          {t("web.detail.actions.episodeOrder")}
         </DetailOverflowMenuItem>
       ),
     ],

@@ -1,8 +1,20 @@
-import type { EpisodeOrderPreview } from "@/hooks/queries/episodeOrder";
+import type { CustomSeasons, EpisodeOrderFileFit } from "@/hooks/queries/episodeOrder";
 import type { Translate } from "@/i18n";
 
 /** A provider that numbers a series' episodes. */
 export type Provider = "tvdb" | "tmdb";
+
+/**
+ * The order a series' file names follow: a provider's default order, or
+ * "order" for the order the series follows itself (one with an order ID).
+ */
+export type FileOrder = Provider | "order";
+
+/** How the series' files fit an order: a custom-seasons read carries these. */
+export type FileFits = Pick<
+  CustomSeasons,
+  "file_count" | "matched_files" | "unmatched_files" | "file_order_fits"
+>;
 
 /** The providers that can number a series' episodes, in picker order. */
 export const PROVIDERS: Provider[] = ["tvdb", "tmdb"];
@@ -45,39 +57,66 @@ export function episodeOrderLabel(
   });
 }
 
-/** Names the order a series' files are named in: TVDB numbering, TMDB numbering. */
-export function fileOrderLabel(t: Translate, provider: Provider): string {
+/** Names the order a series' files are named in. */
+export function fileOrderLabel(t: Translate, files: FileOrder): string {
   return t(
-    provider === "tvdb" ? "web.item.episodeOrder.files.tvdb" : "web.item.episodeOrder.files.tmdb",
+    files === "order"
+      ? "web.item.episodeOrder.files.order"
+      : files === "tvdb"
+        ? "web.item.episodeOrder.files.tvdb"
+        : "web.item.episodeOrder.files.tmdb",
   );
 }
 
-/** The provider whose numbering a file fit reads file names in. */
-const fitProvider = (fileOrder: string, structure: Provider): Provider =>
-  fileOrder ? asProvider(fileOrder) : structure;
+/** The file order a fit reads names in; empty is the order's own provider. */
+const fitFiles = (fileOrder: string, structure: Provider): FileOrder =>
+  fileOrder === "order" ? "order" : fileOrder ? asProvider(fileOrder) : structure;
 
-/** How many files the preview places when file names follow provider. */
-export function filesPlacedBy(
-  preview: EpisodeOrderPreview | undefined,
-  provider: Provider,
+/** How the files fit when their names follow files. */
+export function fitOf(
+  fits: FileFits | undefined,
+  files: FileOrder,
   structure: Provider,
-) {
-  return preview?.file_order_fits.find((fit) => fitProvider(fit.file_order, structure) === provider)
-    ?.matched_files;
+): EpisodeOrderFileFit | undefined {
+  return fits?.file_order_fits.find((fit) => fitFiles(fit.file_order, structure) === files);
 }
 
 /** The file order that places the most files, when it beats the chosen one. */
 export function suggestedFiles(
-  preview: EpisodeOrderPreview | undefined,
-  files: Provider,
+  fits: FileFits | undefined,
+  files: FileOrder,
   structure: Provider,
-): Provider | undefined {
-  if (!preview || preview.file_count === 0) return undefined;
-  let best: { provider: Provider; matched: number } | undefined;
-  for (const fit of preview.file_order_fits) {
+): FileOrder | undefined {
+  if (!fits || fits.file_count === 0) return undefined;
+  let best: { files: FileOrder; matched: number } | undefined;
+  for (const fit of fits.file_order_fits) {
     if (!best || fit.matched_files > best.matched)
-      best = { provider: fitProvider(fit.file_order, structure), matched: fit.matched_files };
+      best = { files: fitFiles(fit.file_order, structure), matched: fit.matched_files };
   }
-  if (!best || best.provider === files || best.matched <= preview.matched_files) return undefined;
-  return best.provider;
+  if (!best || best.files === files || best.matched <= fits.matched_files) return undefined;
+  return best.files;
+}
+
+/**
+ * The file order whose file titles agree with the most episodes, when any
+ * file carries a title; preferred is kept on a tie. Numbers alone can fit an
+ * order the files are not named in, titles tell them apart.
+ */
+export function bestTitledFiles(
+  fits: FileFits | undefined,
+  preferred: FileOrder,
+  structure: Provider,
+): FileOrder | undefined {
+  let best: { files: FileOrder; matches: number } | undefined;
+  for (const fit of fits?.file_order_fits ?? []) {
+    const files = fitFiles(fit.file_order, structure);
+    if (
+      fit.title_matches > 0 &&
+      (!best ||
+        fit.title_matches > best.matches ||
+        (fit.title_matches === best.matches && files === preferred))
+    )
+      best = { files, matches: fit.title_matches };
+  }
+  return best?.files;
 }

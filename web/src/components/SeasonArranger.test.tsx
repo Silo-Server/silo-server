@@ -1,0 +1,122 @@
+/**
+ * The season arranger: a drag canceled with Escape ends like a drop, so the
+ * seasons stop showing as drop targets.
+ */
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { describe, expect, it, vi } from "vitest";
+
+import { SeasonArranger } from "@/components/SeasonArranger";
+import type { CustomSeasons } from "@/hooks/queries/episodeOrder";
+import { installV2Recorder, v2Recorder } from "@/test/v2Recorder";
+
+vi.mock("@/api/v2/request", async () => (await import("@/test/v2Recorder")).mockV2Request());
+// jsdom lays nothing out, so the virtual list would mount no rows: mount them all.
+vi.mock("@tanstack/react-virtual", () => ({
+  useVirtualizer: ({ count }: { count: number }) => ({
+    getTotalSize: () => count * 60,
+    getVirtualItems: () =>
+      Array.from({ length: count }, (_, index) => ({ key: index, index, start: index * 60 })),
+    measureElement: () => {},
+  }),
+}));
+
+installV2Recorder();
+vi.stubGlobal(
+  "ResizeObserver",
+  class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  },
+);
+
+const episode = (n: number) => ({
+  key: `tvdb:${n}`,
+  title: `Episode title ${n}`,
+  provider_season: 1,
+  provider_episode: n,
+  placed_automatically: false,
+});
+
+const data = {
+  etag: '"order#1"',
+  saved: true,
+  structure_provider: "tvdb",
+  choice: { provider: "tvdb", order_id: "", file_order: "", layout: "custom" },
+  seasons: [
+    {
+      number: 1,
+      title: "",
+      overview: "",
+      provider_title: "First arc",
+      provider_overview: "",
+      episodes: [episode(1), episode(2)],
+    },
+    {
+      number: 2,
+      title: "",
+      overview: "",
+      provider_title: "Second arc",
+      provider_overview: "",
+      episodes: [episode(3)],
+    },
+    {
+      number: 0,
+      title: "",
+      overview: "",
+      provider_title: "Specials",
+      provider_overview: "",
+      episodes: [],
+    },
+  ],
+  file_count: 0,
+  matched_files: 0,
+  unmatched_files: [],
+  file_order_fits: [],
+} as unknown as CustomSeasons & { etag: string };
+
+const nextTask = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+
+describe("SeasonArranger", () => {
+  it("stops showing drop targets when a drag is canceled", async () => {
+    v2Recorder.answer("GET /api/v2/admin/items/{id}/episode-order", {
+      inherited: false,
+      library_provider: "tvdb",
+      order_name: "",
+      choice: data.choice,
+      providers: [],
+    });
+    const onDragActiveChange = vi.fn();
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <SeasonArranger
+          contentId="series-1"
+          title="The Show"
+          data={data}
+          dirtyFromStart={false}
+          hidden={false}
+          busy={false}
+          onDirtyChange={() => {}}
+          onDragActiveChange={onDragActiveChange}
+          onStartOver={() => {}}
+          onCancel={() => {}}
+          onDone={() => {}}
+        />
+      </QueryClientProvider>,
+    );
+    const handle = await screen.findByRole("button", { name: "Drag Episode title 1" });
+    const otherSeason = () =>
+      screen.getByRole("button", { name: "Drag Season 2 · Second arc" }).closest("li")!;
+
+    handle.focus();
+    fireEvent.keyDown(handle, { key: " ", code: "Space" });
+    await nextTask();
+    // An episode drag marks the other seasons as places to drop it.
+    expect(otherSeason().className).toContain("border-dashed");
+
+    fireEvent.keyDown(handle, { key: "Escape", code: "Escape" });
+    await nextTask();
+    expect(otherSeason().className).not.toContain("border-dashed");
+  });
+});
