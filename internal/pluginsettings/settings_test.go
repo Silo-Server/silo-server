@@ -218,6 +218,11 @@ func TestRedactTextMasksInOnePass(t *testing.T) {
 	if got != logredact.Placeholder+"; HTTP 429" {
 		t.Fatalf("RedactText() = %q, want the placeholder intact and the status code kept", got)
 	}
+	// Two secrets that overlap in the text are masked together.
+	overlapping := Settings{Values: map[string]any{"list": "abcdef12", "tail": "ef123456"}}
+	if got := RedactText("token abcdef123456 refused", fields, overlapping); got != "token "+logredact.Placeholder+" refused" {
+		t.Fatalf("RedactText() = %q, want the overlapping secrets masked as one", got)
+	}
 }
 
 // Plugin text is stored as PostgreSQL text: a NUL byte or invalid UTF-8

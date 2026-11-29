@@ -58,28 +58,45 @@ func RedactText(text string, f *Fields, settings ...Settings) string {
 	return truncateRunes(logredact.SanitizeText(text), MaxTextRunes)
 }
 
-// maskAll replaces every secret in text with the placeholder in one pass:
-// longest first, so a secret containing another is masked whole, and never
-// inside a placeholder already put in, so the result is no longer than the
-// text with each secret masked once, however many secrets repeat.
+// maskAll puts one placeholder over each stretch of text that any secret
+// covers. Every occurrence of every secret is found in the original text and
+// overlapping ones merge, so two secrets that overlap are masked together,
+// and nothing is matched inside a placeholder, however many secrets repeat.
 func maskAll(text string, secrets []string) string {
+	type span struct{ start, end int }
+	var spans []span
 	seen := make(map[string]bool, len(secrets))
-	unique := make([]string, 0, len(secrets))
 	for _, secret := range secrets {
-		if !seen[secret] {
-			seen[secret] = true
-			unique = append(unique, secret)
+		if secret == "" || seen[secret] {
+			continue
+		}
+		seen[secret] = true
+		for from := 0; from < len(text); {
+			i := strings.Index(text[from:], secret)
+			if i < 0 {
+				break
+			}
+			spans = append(spans, span{from + i, from + i + len(secret)})
+			from += i + 1
 		}
 	}
-	if len(unique) == 0 {
+	if len(spans) == 0 {
 		return text
 	}
-	slices.SortStableFunc(unique, func(a, b string) int { return cmp.Compare(len(b), len(a)) })
-	pairs := make([]string, 0, 2*len(unique))
-	for _, secret := range unique {
-		pairs = append(pairs, secret, logredact.Placeholder)
+	slices.SortFunc(spans, func(a, b span) int { return cmp.Compare(a.start, b.start) })
+	var out strings.Builder
+	last := 0
+	for i := 0; i < len(spans); {
+		start, end := spans[i].start, spans[i].end
+		for i++; i < len(spans) && spans[i].start <= end; i++ {
+			end = max(end, spans[i].end)
+		}
+		out.WriteString(text[last:start])
+		out.WriteString(logredact.Placeholder)
+		last = end
 	}
-	return strings.NewReplacer(pairs...).Replace(text)
+	out.WriteString(text[last:])
+	return out.String()
 }
 
 // StorableText drops what PostgreSQL text can't hold or a reader shouldn't
