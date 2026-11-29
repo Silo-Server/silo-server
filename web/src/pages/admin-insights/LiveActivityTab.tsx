@@ -57,7 +57,7 @@ import {
   isEpisodeSession,
   normalizeContainerDecision,
   normalizeStreamDecision,
-  sessionRoutesVary,
+  showsSessionRoutes,
   summarizeActivity,
   type ActivityRouteNode,
   type StreamConversion,
@@ -147,8 +147,8 @@ const ROW_HOVER_CLASS =
 
 /**
  * The stream table's two layouts. Rows and the header share one column
- * template; the route column only exists when routes differ between sessions
- * (see sessionRoutesVary). Below the container width the columns need, rows
+ * template; the route column only exists when a route is worth showing
+ * (see showsSessionRoutes). Below the container width the columns need, rows
  * become stacked cards. Widths are in rem so larger fonts stack sooner.
  */
 interface TableLayout {
@@ -415,7 +415,7 @@ export function LiveActivityTab() {
 
   const totals = useMemo(() => summarizeActivity(sessions), [sessions]);
   const layout = useMemo(
-    () => (sessionRoutesVary(sessions) ? TABLE_LAYOUT_WITH_ROUTE : TABLE_LAYOUT),
+    () => (showsSessionRoutes(sessions) ? TABLE_LAYOUT_WITH_ROUTE : TABLE_LAYOUT),
     [sessions],
   );
   const showRoute = layout === TABLE_LAYOUT_WITH_ROUTE;
