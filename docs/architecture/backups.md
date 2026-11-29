@@ -1898,7 +1898,10 @@ go with it, and the list is left empty at the current conversion version
 (encrypted when the restore has this server's key), so the next start
 builds no provider from the backup's legacy endpoint settings or the
 Ollama default (`config.PlanAIProviderConversion`). A binding left without
-its list, as a restore with another key leaves it, clears the unit too. A
+its list, as a restore with another key leaves it, clears the unit too, and
+so does a restore that leaves no list, key, or binding at all when the next
+start would still build a provider from what remains, such as a legacy
+`ai.base_url` or recommendations turned on (`convertsAIProviders`). A
 full restore then takes the list and bindings from the live server with its
 server-specific settings (below), so it lists a cleared unit with a
 credential the live server supplies that way as kept, not for re-entry, and
@@ -2300,6 +2303,11 @@ held until the command returns or its connection drops. A second restore or
 `--recover` of the same database fails at once with `ErrRestoreRunning`,
 naming the holder's process: each control connection is on the maintenance
 database, so neither preflight would see the other.
+
+The `<time>` identifier in the names and recovery command below combines the
+UTC timestamp with the live database's OID. Restores of different databases
+on the same PostgreSQL server get distinct names even when they start in the
+same second.
 
 1. Validate (above).
 2. Preflight on a control connection to the maintenance database
