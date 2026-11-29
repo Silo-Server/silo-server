@@ -148,42 +148,52 @@ function fieldsFromResponse(data: FileMarkersResponse): FieldState {
  * several versions gets a version picker. Edits save as source="manual" via
  * the authenticated markers API.
  */
-export function MarkerEditor({
+export function MarkerEditor({ open, onOpenChange, ...body }: MarkerEditorProps) {
+  const t = useT();
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>{t("web.markers.editTitle")}</DialogTitle>
+          <DialogDescription>{t("web.markers.dialog.description")}</DialogDescription>
+        </DialogHeader>
+        <MarkerEditorBody {...body} onClose={() => onOpenChange(false)} />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/**
+ * The dialog's contents. They mount with each opening and unmount on close, so
+ * each opening starts on the title page's version, and a save still running
+ * from an earlier opening can't close or lock this one.
+ */
+function MarkerEditorBody({
   itemId,
-  open,
-  onOpenChange,
   versions,
   playbackVariants,
   defaultFileId,
-}: MarkerEditorProps) {
+  onClose,
+}: Omit<MarkerEditorProps, "open" | "onOpenChange"> & { onClose: () => void }) {
   const t = useT();
   const isAdmin = useIsActingAdmin();
   const options = useMemo(
     () => markerVersionOptions(t, versions, playbackVariants),
     [t, versions, playbackVariants],
   );
-  const [pickedFileId, setPickedFileId] = useState<number | null>(null);
+  // Starts on the version the title page played when the dialog opened, so a
+  // title refresh that moves the page's default doesn't swap the file mid-edit.
+  const [pickedFileId, setPickedFileId] = useState(defaultFileId);
   // The picked version, else the one the title page plays, else the first.
-  const offered = (id: number | null | undefined) => options.find((o) => o.fileId === id);
+  const offered = (id: number | undefined) => options.find((o) => o.fileId === id);
   const selected = offered(pickedFileId) ?? offered(defaultFileId) ?? options[0];
   const fileId = selected?.fileId;
   const byFile = fileId != null;
-  // Each opening starts on the title page's version again.
-  const handleOpenChange = (next: boolean) => {
-    if (!next) setPickedFileId(null);
-    onOpenChange(next);
-  };
 
-  const itemMarkers = useItemMarkers(itemId, { enabled: open && !byFile });
-  const fileMarkers = useFileMarkers(fileId, { enabled: open && byFile });
-  const itemHistory = useItemMarkerHistory(itemId, {
-    enabled: open && isAdmin && !byFile,
-    limit: 25,
-  });
-  const fileHistory = useFileMarkerHistory(fileId, {
-    enabled: open && isAdmin && byFile,
-    limit: 25,
-  });
+  const itemMarkers = useItemMarkers(itemId, { enabled: !byFile });
+  const fileMarkers = useFileMarkers(fileId, { enabled: byFile });
+  const itemHistory = useItemMarkerHistory(itemId, { enabled: isAdmin && !byFile, limit: 25 });
+  const fileHistory = useFileMarkerHistory(fileId, { enabled: isAdmin && byFile, limit: 25 });
   const setItemMarkers = useSetItemMarkers(itemId);
   const setFileMarkers = useSetFileMarkers(itemId);
   const saving = setItemMarkers.isPending || setFileMarkers.isPending;
@@ -195,70 +205,63 @@ export function MarkerEditor({
   const history = byFile ? fileHistory : itemHistory;
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="max-w-2xl">
-        <DialogHeader>
-          <DialogTitle>{t("web.markers.editTitle")}</DialogTitle>
-          <DialogDescription>{t("web.markers.dialog.description")}</DialogDescription>
-        </DialogHeader>
-
-        {options.length > 1 && selected && (
-          <div className="grid grid-cols-[5.5rem_1fr] items-center gap-x-2 gap-y-1">
-            <span className="text-sm font-medium">{t("web.detail.versions.versionButton")}</span>
-            <Select
-              value={String(selected.fileId)}
-              disabled={saving}
-              onValueChange={(v) => setPickedFileId(Number(v))}
+    <>
+      {options.length > 1 && selected && (
+        <div className="grid grid-cols-[5.5rem_1fr] items-center gap-x-2 gap-y-1">
+          <span className="text-sm font-medium">{t("web.detail.versions.versionButton")}</span>
+          <Select
+            value={String(selected.fileId)}
+            disabled={saving}
+            onValueChange={(v) => setPickedFileId(Number(v))}
+          >
+            <SelectTrigger
+              aria-label={t("web.detail.versions.versionButton")}
+              className="w-full min-w-0"
             >
-              <SelectTrigger
-                aria-label={t("web.detail.versions.versionButton")}
-                className="w-full min-w-0"
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {options.map((option) => (
-                  <SelectItem key={option.fileId} value={String(option.fileId)}>
-                    <VersionOptionText option={option} />
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            {selected.fileName && (
-              <span
-                dir="auto"
-                className="text-muted-foreground col-start-2 w-fit max-w-full truncate text-xs"
-              >
-                {selected.fileName}
-              </span>
-            )}
-          </div>
-        )}
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {options.map((option) => (
+                <SelectItem key={option.fileId} value={String(option.fileId)}>
+                  <VersionOptionText option={option} />
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          {selected.fileName && (
+            <span
+              dir="auto"
+              className="text-muted-foreground col-start-2 w-fit max-w-full truncate text-xs"
+            >
+              {selected.fileName}
+            </span>
+          )}
+        </div>
+      )}
 
-        {isLoading ? (
-          <div className="text-muted-foreground flex items-center justify-center py-8">
-            <Loader2 className="size-5 animate-spin" />
-          </div>
-        ) : isError || !data ? (
-          <p className="text-destructive py-6 text-center text-sm">
-            {t("web.markers.dialog.loadFailed")}
-          </p>
-        ) : (
-          // Keyed by file id so the form re-initializes from fresh data without
-          // a state-syncing effect.
-          <MarkerEditorForm
-            key={data.file_id}
-            data={data}
-            save={save}
-            saving={saving}
-            history={isAdmin ? (history.data ?? []) : []}
-            historyLoading={isAdmin && history.isLoading}
-            showHistory={isAdmin}
-            onClose={() => handleOpenChange(false)}
-          />
-        )}
-      </DialogContent>
-    </Dialog>
+      {isLoading ? (
+        <div className="text-muted-foreground flex items-center justify-center py-8">
+          <Loader2 className="size-5 animate-spin" />
+        </div>
+      ) : isError || !data ? (
+        <p className="text-destructive py-6 text-center text-sm">
+          {t("web.markers.dialog.loadFailed")}
+        </p>
+      ) : (
+        // Keyed by file id so the form re-initializes from fresh data without
+        // a state-syncing effect.
+        <MarkerEditorForm
+          key={data.file_id}
+          data={data}
+          save={save}
+          saving={saving}
+          history={isAdmin ? (history.data ?? []) : []}
+          historyLoading={isAdmin && history.isLoading}
+          showHistory={isAdmin}
+          onClose={onClose}
+        />
+      )}
+    </>
   );
 }
 

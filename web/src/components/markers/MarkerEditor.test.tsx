@@ -4,8 +4,10 @@
  * plays, and loads and saves the file of the version the admin picks.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
+import { toast } from "sonner";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { FileVersion, PlaybackVariant } from "@/api/types";
@@ -130,6 +132,48 @@ describe("MarkerEditor", () => {
     finish(fileMarkers("2", 50));
     await waitFor(() => expect(v2Recorder.writes()).toHaveLength(1));
     expect(v2Recorder.writes()[0]?.path).toBe("/api/v2/markers/files/2");
+  });
+
+  it("doesn't let a save from an earlier opening close the dialog", async () => {
+    answerMarkers();
+    let finish: (value: unknown) => void = () => {};
+    v2Recorder.answer(
+      "PUT /api/v2/markers/files/{file_id}",
+      () => new Promise((resolve) => (finish = resolve)),
+    );
+    function Harness() {
+      const [open, setOpen] = useState(true);
+      return (
+        <>
+          <button onClick={() => setOpen(true)}>Reopen</button>
+          <MarkerEditor
+            itemId="movie"
+            open={open}
+            onOpenChange={setOpen}
+            versions={[sd, hd]}
+            defaultFileId={hd.file_id}
+          />
+        </>
+      );
+    }
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <Harness />
+      </QueryClientProvider>,
+    );
+
+    await userEvent.clear(await screen.findByLabelText("Intro start"));
+    await userEvent.type(screen.getByLabelText("Intro start"), "0:50");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await userEvent.click(screen.getByRole("button", { name: "Reopen", hidden: true }));
+    expect(await screen.findByRole("button", { name: "Save" })).toBeEnabled();
+
+    finish(fileMarkers("2", 50));
+    await waitFor(() => expect(toast.success).toHaveBeenCalled());
+    await act(async () => {});
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
 
   it("starts on the part the title page resumes", async () => {
