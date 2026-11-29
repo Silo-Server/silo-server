@@ -1233,9 +1233,11 @@ The key routes against each kind of session:
 
 The table is the rule on how the session was opened. On a demo server, demo
 mode answers a caller who is not an administrator first, whatever the column
-([The switch](#the-switch)): the three lists answer every login session of
-the account an empty list, `GET /auth/keys/session` answers `list` true and
-the rest false, the routes behind the switch answer 409
+([The switch](#the-switch)): the three lists answer a visitor's own login
+session an empty list, however it was opened, `GET /auth/keys/session`
+answers it `list` true and the rest false (an API key, an administrator
+acting as the account and another app's session keep their usual answer),
+the routes behind the switch answer 409
 `capability_disabled`, and the demo-restricted ones the demo refusal. So on a
 demo server a demo session gets what a password session of the demo account
 gets, and the refusals in its column are what it gets once demo mode is off.
@@ -1253,11 +1255,15 @@ linked sign-in provider account, a password change). With demo mode off the
 routes answer it as `403 permission_denied`. On a demo server demo mode
 answers first, as for every visitor (below the table above), so the key lists
 are empty and the rest answer 409 `capability_disabled` or the demo refusal.
-A process that has never read `demo.enabled` answers 500 `internal_error` on
-the demo-restricted routes, the routes behind the switch, `PUT /profiles/set`
-and the four key reads, `GET /auth/keys/session` included, for every session
-kind, before the session rule runs; that is the demo gate's own fail-closed
-answer, never a success.
+A process that has never read `demo.enabled` answers 500 `internal_error`,
+before the session rule runs, to every caller the demo gate reads the setting
+for: on the demo-restricted routes and `PUT /profiles/set`, a caller who is
+not an administrator; on the routes behind the switch, every caller,
+administrators included; on the four key reads, `GET /auth/keys/session`
+included, a visitor's own login session, but not an API key, an
+administrator acting as the account or another app's session, which keep
+their usual answer. A demo session is always such a caller. That is the demo
+gate's own fail-closed answer, never a success.
 
 - The refusal reads only `opened_via`, never `demo.enabled`. The demo gates
   answer the last value they read when the settings store fails, and demo

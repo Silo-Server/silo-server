@@ -2201,10 +2201,11 @@ password. What it gets for each depends on demo mode:
   refused for how it was opened, the answer a session opened by device sign-in or by another
   app gets, and `getAppKeySessionAccess` answers every member false.
 - When a read of the demo setting fails, a process that has read it before answers from its
-  last value, so one of the two above. A process that has never read it answers
-  `500 internal_error` on the demo-restricted operations, the operations behind the switch,
-  `putProfileSet` and the four key reads (`GET /auth/keys/session` included), for every
-  session, as the demo gate does without this change; never a success.
+  last value, so one of the two above. A process that has never read it answers a demo
+  session `500 internal_error` on the demo-restricted operations, the operations behind the
+  switch, `putProfileSet` and the four key reads (`GET /auth/keys/session` included), as the
+  demo gate answers any caller it reads the setting for (see [Demo mode](#demo-mode));
+  never a success.
 
 The capability answers that describe these operations (`getAccountPasswordCapability`'s
 `allowed`, `listAccountIdentities`' `can_link`, the app-key session access's `manage`) say no

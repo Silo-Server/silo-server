@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"errors"
+	"strconv"
 	"testing"
 
 	"github.com/google/uuid"
@@ -174,7 +175,7 @@ func TestDemoSessionDeviceApprovalDB(t *testing.T) {
 			setDemoState(t, env, state.demo, false)
 			session, pair := collect(t, env.loginSession(t, user, models.SessionOpenedDemo, nil))
 			if openedVia, via := kind(t, session.ID); openedVia != models.SessionOpenedDemo || via == nil || *via {
-				t.Fatalf("collected session opened_via = %q, via_device_sign_in = %v; want demo, false", openedVia, via)
+				t.Fatalf("collected session opened_via = %q, via_device_sign_in = %s; want demo, false", openedVia, boolText(via))
 			}
 			claims := &Claims{UserID: user.ID, Role: user.Role, SessionID: session.ID, TokenType: TokenTypeAccess}
 			for _, op := range lastingAccessOps(t, env, devices, user.ID) {
@@ -191,7 +192,7 @@ func TestDemoSessionDeviceApprovalDB(t *testing.T) {
 
 			ordinary, _ := collect(t, env.loginSession(t, user, models.SessionOpenedPassword, nil))
 			if openedVia, via := kind(t, ordinary.ID); openedVia != models.SessionOpenedDeviceLogin || via == nil || !*via {
-				t.Fatalf("password approval: opened_via = %q, via_device_sign_in = %v; want device_login, true", openedVia, via)
+				t.Fatalf("password approval: opened_via = %q, via_device_sign_in = %s; want device_login, true", openedVia, boolText(via))
 			}
 		})
 	}
@@ -215,7 +216,7 @@ func demoProfileApprovals(t *testing.T, env *keyEnv) {
 			t.Fatalf("collect: %+v, %v", poll, err)
 		}
 		if openedVia, via := sessionKind(t, env, poll.TokenPair.SessionID); openedVia != models.SessionOpenedDemo || via == nil || *via {
-			t.Fatalf("handoff session opened_via = %q, via_device_sign_in = %v; want demo, false", openedVia, via)
+			t.Fatalf("handoff session opened_via = %q, via_device_sign_in = %s; want demo, false", openedVia, boolText(via))
 		}
 	})
 	// Quick Connect, approved from the native API and from a
@@ -248,7 +249,7 @@ func demoProfileApprovals(t *testing.T, env *keyEnv) {
 				t.Fatalf("collect: %+v, %v", collected, err)
 			}
 			if openedVia, via := sessionKind(t, env, collected.TokenPair.SessionID); openedVia != models.SessionOpenedDemo || via == nil || *via {
-				t.Fatalf("quick connect session opened_via = %q, via_device_sign_in = %v; want demo, false", openedVia, via)
+				t.Fatalf("quick connect session opened_via = %q, via_device_sign_in = %s; want demo, false", openedVia, boolText(via))
 			}
 		})
 	}
@@ -265,4 +266,12 @@ func sessionKind(t *testing.T, env *keyEnv, sessionID string) (string, *bool) {
 		t.Fatal(err)
 	}
 	return openedVia, via
+}
+
+// boolText prints a nullable column for a failure message.
+func boolText(v *bool) string {
+	if v == nil {
+		return "NULL"
+	}
+	return strconv.FormatBool(*v)
 }
