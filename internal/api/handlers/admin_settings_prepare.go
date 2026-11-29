@@ -10,6 +10,10 @@ import (
 	"github.com/Silo-Server/silo-server/internal/config"
 )
 
+// codeBadRequest is the API error code of a setting the write refuses as
+// given.
+const codeBadRequest = "bad_request"
+
 // preparedAdminSettings is a settings batch checked before its write takes
 // the settings lock: its keys in order, its normalized values, the Redis
 // connection it moves the next start to, and the ChatGPT models it may pick.
@@ -33,10 +37,10 @@ func (h *AdminHandler) prepareAdminSettings(ctx context.Context, values map[stri
 	keys := make([]string, 0, len(values))
 	for key := range values {
 		if strings.TrimSpace(key) == "" {
-			return preparedAdminSettings{}, &APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: "Setting key is required"}
+			return preparedAdminSettings{}, &APIError{Status: http.StatusBadRequest, Code: codeBadRequest, Message: "Setting key is required"}
 		}
 		if machineManagedSettingKeys[key] {
-			return preparedAdminSettings{}, &APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: key + " is managed internally"}
+			return preparedAdminSettings{}, &APIError{Status: http.StatusBadRequest, Code: codeBadRequest, Message: key + " is managed internally"}
 		}
 		if h.environmentRefusesSave(key, values[key]) {
 			return preparedAdminSettings{}, &APIError{Status: http.StatusBadRequest, Code: "managed_by_environment", Message: key + " is managed by an environment variable"}
