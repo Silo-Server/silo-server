@@ -14,6 +14,40 @@ import { cn } from "@/lib/utils";
 import { SPECIALS, type ArrangedSeason } from "@/lib/arrangeSeasons";
 
 /**
+ * A poster or still that leaves its frame empty when it fails to load, as
+ * PosterTile does, instead of the browser's broken-image icon.
+ */
+export function ArtworkImg({
+  src,
+  className,
+  lazy = true,
+}: {
+  src: string | undefined;
+  className?: string;
+  lazy?: boolean;
+}) {
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  if (!src || src === failedUrl) return null;
+  return (
+    <img
+      src={src}
+      alt=""
+      loading={lazy ? "lazy" : undefined}
+      decoding="async"
+      onError={() => setFailedUrl(src)}
+      className={className}
+    />
+  );
+}
+
+/**
+ * Row actions shown on hover with a fine pointer, and always on touch, where
+ * nothing hovers (the hover variant needs data-fine-pointer, app.css).
+ */
+const hoverRevealClass =
+  "opacity-0 transition-opacity group-hover:opacity-100 [:root:not([data-fine-pointer=true])_&]:opacity-100";
+
+/**
  * The episodes of one season, of which only the rows in view are mounted: a
  * long season (One Piece, Bleach on TMDB) would otherwise render hundreds of
  * sortable rows on every pointer move of a drag.
@@ -148,6 +182,8 @@ export function SeasonRow({
           defaultValue={season.title}
           placeholder={providerTitle || name}
           className="h-8 flex-1 text-sm"
+          // Escape leaves the field here; the dialog must not close on it.
+          data-escape-local
           onBlur={(e) => {
             onRename(e.target.value.trim());
             onEdit(false);
@@ -163,9 +199,7 @@ export function SeasonRow({
           className="flex min-w-0 flex-1 items-center gap-2.5 text-start"
         >
           <span className="bg-surface border-border/60 h-12 w-8 shrink-0 overflow-hidden rounded-md border">
-            {posterUrl && (
-              <img src={posterUrl} alt="" className="h-full w-full object-cover" loading="lazy" />
-            )}
+            <ArtworkImg src={posterUrl} className="h-full w-full object-cover" />
           </span>
           <span className="min-w-0 flex-1">
             <span className="block text-sm leading-snug font-medium text-pretty">{name}</span>
@@ -176,7 +210,7 @@ export function SeasonRow({
         </button>
       )}
       {!editing && (
-        <div className="flex opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+        <div className={cn("flex focus-within:opacity-100", hoverRevealClass)}>
           <button
             type="button"
             onClick={() => onEdit(true)}
@@ -292,7 +326,10 @@ export function EpisodeRow({
         <button
           type="button"
           onClick={onSplit}
-          className="bg-surface border-border text-muted-foreground hover:text-foreground absolute end-3 top-1/2 flex -translate-y-1/2 items-center gap-1 rounded-md border px-2 py-1 text-xs opacity-0 shadow-sm transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+          className={cn(
+            "bg-surface border-border text-muted-foreground hover:text-foreground absolute end-3 top-1/2 flex -translate-y-1/2 items-center gap-1 rounded-md border px-2 py-1 text-xs shadow-sm focus-visible:opacity-100",
+            hoverRevealClass,
+          )}
           title={t("web.item.arrangeSeasons.splitTitle")}
         >
           <Scissors className="size-3.5" aria-hidden="true" />
@@ -325,14 +362,7 @@ export function EpisodeSummary({
         {number}
       </span>
       <span className="bg-muted/50 hidden h-11 w-[78px] shrink-0 overflow-hidden rounded-md sm:block">
-        {episode.still_url && (
-          <img
-            src={episode.still_url}
-            alt=""
-            className="h-full w-full object-cover"
-            loading="lazy"
-          />
-        )}
+        <ArtworkImg src={episode.still_url} className="h-full w-full object-cover" />
       </span>
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-center gap-2">
@@ -347,15 +377,20 @@ export function EpisodeSummary({
         <div className="text-muted-foreground flex min-w-0 items-center gap-1.5 text-xs">
           <span className="shrink-0 font-mono">{origin}</span>
           {year && <span className="shrink-0">{year}</span>}
-          {episode.file ? (
-            <span className="flex min-w-0 items-center gap-1 font-mono text-[0.6875rem]">
-              <FileVideo className="size-3 shrink-0" aria-hidden="true" />
-              <span className="truncate">{episode.file}</span>
-            </span>
-          ) : (
-            <span className="text-muted-foreground/60">{t("web.item.arrangeSeasons.noFile")}</span>
-          )}
         </div>
+        {episode.file ? (
+          <div
+            className="text-muted-foreground flex min-w-0 items-center gap-1 font-mono text-[0.6875rem]"
+            title={episode.file}
+          >
+            <FileVideo className="size-3 shrink-0" aria-hidden="true" />
+            <span className="truncate">{episode.file}</span>
+          </div>
+        ) : (
+          <div className="text-muted-foreground/60 text-xs">
+            {t("web.item.arrangeSeasons.noFile")}
+          </div>
+        )}
       </div>
     </>
   );

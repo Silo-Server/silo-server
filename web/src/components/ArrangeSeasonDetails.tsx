@@ -37,6 +37,11 @@ export function SeasonDetails({
 }) {
   const t = useT();
   const [overviewKey, setOverviewKey] = useState(0);
+  // What the description field holds while it is being typed in; a blur
+  // commits it. The label follows it, not the last commit.
+  const [overviewDraft, setOverviewDraft] = useState<string | null>(null);
+  const overviewText = (overviewDraft ?? (season.overview || inherited?.overview || "")).trim();
+  const ownOverview = overviewText !== "" && overviewText !== (inherited?.overview ?? "").trim();
   const from = t("web.item.arrangeSeasons.fromProvider", { provider, number });
   const input = useRef<HTMLInputElement>(null);
   // The title field is uncontrolled; a rename in the sidebar updates it in
@@ -49,7 +54,7 @@ export function SeasonDetails({
   const upload = useUploadCustomSeasonPoster(contentId);
   const poster = season.poster?.url ?? inherited?.posterUrl;
   return (
-    <div className="surface-panel mb-4 flex flex-col gap-4 rounded-2xl p-4 sm:flex-row">
+    <div className="surface-panel mb-4 flex flex-col gap-4 rounded-2xl p-4 lg:flex-row">
       <div className="shrink-0">
         <div className="bg-surface border-border relative aspect-[2/3] w-32 overflow-hidden rounded-xl border">
           {poster ? (
@@ -82,10 +87,8 @@ export function SeasonDetails({
             e.target.value = "";
             if (!file) return;
             upload.mutate(file, {
-              onSuccess: (uploaded) => {
-                onPoster({ ref: uploaded.poster, url: uploaded.poster_url });
-                toast.success(t("web.item.arrangeSeasons.posterAdded"));
-              },
+              // The poster shows in place; a toast would cover the save button.
+              onSuccess: (uploaded) => onPoster({ ref: uploaded.poster, url: uploaded.poster_url }),
               onError: () => toast.error(t("web.item.arrangeSeasons.posterFailed")),
             });
           }}
@@ -122,7 +125,11 @@ export function SeasonDetails({
               {t("web.item.arrangeSeasons.titleLabel")}
             </Label>
             <span className="text-muted-foreground text-[0.6875rem]">
-              {season.title ? t("web.item.arrangeSeasons.custom") : from}
+              {season.title
+                ? t("web.item.arrangeSeasons.custom")
+                : inherited?.title
+                  ? from
+                  : t("web.item.arrangeSeasons.none")}
             </span>
           </div>
           <Input
@@ -143,17 +150,18 @@ export function SeasonDetails({
               {t("web.item.arrangeSeasons.descriptionLabel")}
             </Label>
             <span className="text-muted-foreground flex items-center gap-2 text-[0.6875rem]">
-              {season.overview
+              {ownOverview
                 ? t("web.item.arrangeSeasons.custom")
-                : inherited?.overview
+                : inherited?.overview && overviewText !== ""
                   ? from
                   : t("web.item.arrangeSeasons.none")}
-              {season.overview && (
+              {ownOverview && (
                 <Button
                   variant="ghost"
                   size="xs"
                   onClick={() => {
                     onOverview("");
+                    setOverviewDraft(null);
                     setOverviewKey((k) => k + 1);
                   }}
                 >
@@ -173,10 +181,12 @@ export function SeasonDetails({
             rows={4}
             style={{ fieldSizing: "content" } as CSSProperties}
             className="max-h-64 min-h-24 text-sm leading-relaxed"
+            onChange={(e) => setOverviewDraft(e.target.value)}
             onBlur={(e) => {
               const text = e.target.value.trim();
               const providerText = (inherited?.overview ?? "").trim();
               onOverview(text === providerText ? "" : text);
+              setOverviewDraft(null);
             }}
           />
         </div>
