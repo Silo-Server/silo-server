@@ -226,8 +226,10 @@ when no markers exist. Several entries may have the same kind; clients must
 treat them as separate ranges and must not skip the gaps between them. The
 four singular objects remain available as compatibility projections: each
 names the kind's first occurrence, except credits, which names the end credits
-(the occurrence that starts last). Files with only legacy markers contribute
-those ranges to the collection.
+(the occurrence that starts last). A file whose credits were stored before
+credits moved to the end credits keeps its first range there until its markers
+are next written. Files with only legacy markers contribute those ranges to the
+collection.
 
 The playback capability `marker_segments_v1` advertises collection support.
 The same collection appears on each file version in v2 watch detail. Reads may

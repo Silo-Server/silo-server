@@ -1025,7 +1025,8 @@ func endCreditsIndex(ranges []models.MarkerSegment, duration int) int {
 		if duration > 0 && marker.StartSeconds >= float64(duration) {
 			continue
 		}
-		if index < 0 || marker.StartSeconds > ranges[index].StartSeconds {
+		// ranges arrive sorted by start, then end, so the last match wins ties.
+		if index < 0 || marker.StartSeconds >= ranges[index].StartSeconds {
 			index = i
 		}
 	}

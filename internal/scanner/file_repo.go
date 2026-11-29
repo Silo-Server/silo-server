@@ -1094,17 +1094,10 @@ func applySegmentRanges(
 			return false, fmt.Errorf("%s marker end %.3f exceeds duration %.3f", segmentName, segment.EndSeconds, duration)
 		}
 	}
-	sort.SliceStable(ranges, func(i, j int) bool { return ranges[i].StartSeconds < ranges[j].StartSeconds })
-	// The singular bounds are the compatibility projection onto one occurrence.
-	// Credits project onto the end credits, the occurrence that starts last
-	// (placedCredits has already dropped the misplaced ones), as
-	// markers.CreditsLimits.EndCreditsStart does for the watched threshold.
-	// Every other kind keeps the first occurrence, which is what those columns
-	// have always named.
-	singular := &ranges[0]
-	if segmentName == models.MarkerSegmentCredits {
-		singular = &ranges[len(ranges)-1]
-	}
+	// placedCredits has already dropped misplaced credits, so the credits
+	// singular names the end credits.
+	models.SortMarkerSegments(ranges)
+	singular := models.SingularMarkerSegment(segmentName, ranges)
 	incoming := markers.SegmentPayload{Start: &singular.StartSeconds, End: &singular.EndSeconds, Ranges: ranges,
 		Source: source, Provider: provider, Confidence: confidence, Algorithm: algorithm}
 	if !markers.CanWriteMarkerUpdate(existingSegmentPayload(*state, legacySharedSource), incoming) {
