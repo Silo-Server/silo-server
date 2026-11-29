@@ -1298,7 +1298,7 @@ own fail-closed answer, never a success.
   collects it. Two give up, and the visitor starts again: Jellyfin Quick
   Connect clients, whose status poll already read the request as approved and
   which exchange it once, and the Android TV remote-playback handoff, which
-  ends on any error but a 404. Approval is not covered: the older
+  does not retry a failed poll. Approval is not covered: the older
   server reads a `demo` session as one with no recorded origin and may let it
   approve a device sign-in, recorded as an ordinary approval.
 - Sessions demo sign-in opened before this release record no origin, and a

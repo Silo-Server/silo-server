@@ -25,7 +25,7 @@
 -- it. Two give up on the 500, and the visitor starts again: Jellyfin Quick
 -- Connect clients, whose status poll already read the request as approved
 -- and which exchange it once, and the Android TV remote-playback handoff,
--- which ends on any error but a 404.
+-- which does not retry a failed poll.
 --
 -- Sessions demo sign-in opened before this release record no origin, so the
 -- last statement marks them: every live session with no recorded origin, or
