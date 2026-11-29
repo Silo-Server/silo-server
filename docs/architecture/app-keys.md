@@ -1513,8 +1513,11 @@ A restore does one of three things with the backup's key rows
 (`internal/backup/credentials_app_keys.go`):
 
 - `AppKeysKept` (a full restore onto the deployment the backup came from, or a
-  server that takes its identity) keeps the live server's rows and the backup's
-  rows the live server lacks, so the revocations on both sides are kept.
+  server that takes its identity) keeps the live server's rows of each account
+  the restored data has as the same account (the same id and creation time),
+  and the backup's rows the live server lacks, so the revocations on both sides
+  are kept. A live account the restored data lacks, or whose id it gives to
+  another account, takes its keys with it.
 - `AppKeysRevoked` (another deployment's backup onto a server that keeps its
   own identity) keeps the backup's keys, all revoked, so their public keys stay
   enrolled once and every revocation is kept.
@@ -2093,7 +2096,19 @@ restored. The rules are in [backups.md](backups.md#credentials); in short:
 
 - The live server's row wins wherever it has one, so on the server that took
   the backup a key revoked since stays revoked and a key enrolled since keeps
-  working. The backup's other rows come back.
+  working. The backup's other rows come back. A live key is written only onto
+  the same account: one the restored data has with the live account's id and
+  creation time. Where the backup gives that id to another account (an account
+  deleted, and its id taken again after a restore moved the id sequence back),
+  the live account's keys go with the live account, and the backup's account
+  keeps its own keys as the backup has them. One exception: where such a live
+  account holds a public key or key id the backup's account has (the same app
+  install, enrolled since to another account, under the backup's account's id
+  or a fresh one), the backup's row comes back revoked and the restore names
+  it. The live server knows the install moved, so the restore fails safe: the
+  install does not sign in as the backup's account. The row stays, revoked,
+  because key rows are revoked rather than deleted while their account
+  exists; like any revoked key, it no longer appears in a devices list.
 - On a server that never held the keys, the backup's come back as the backup
   has them: a key revoked after the backup works again, and so does a person
   key replaced after it, as a password changed after the backup does. After
@@ -2102,11 +2117,13 @@ restored. The rules are in [backups.md](backups.md#credentials); in short:
   record at their next sign-in, but that is what the apps do, not something
   the server guarantees.
 - Nothing is deleted except a restored row whose public key a live row of
-  another account now holds, so a public key stays enrolled once, revoked rows
-  included. The restore revokes, during the restore, a provider-bound key
-  whose sign-in link is not in the restored data, a key enrolled since the
-  backup on an account the backup gives more authority, and a waiting device
-  key only the backup has.
+  another account the restored data also has now holds, so a public key stays
+  enrolled once, revoked rows included. Because a revoked row still holds its
+  public key, an install whose restored key came back revoked enrolls a new
+  key; it can't enroll the same one again. The restore revokes, during the
+  restore, a provider-bound key whose sign-in link is not in the restored
+  data, a key enrolled since the backup on an account the backup gives more
+  authority, and a waiting device key only the backup has.
 - A signed request names the server ID, so the keys work only where the
   restored server answers with the backup's: on the server it came from, or
   on an install with no accounts, which takes the backup's ID

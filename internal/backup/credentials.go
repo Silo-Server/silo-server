@@ -298,18 +298,19 @@ var secretTables = []secretTable{
 	// App keys (docs/architecture/app-keys.md), after the sign-in links,
 	// which appKeySettle reads as the restore leaves them, and person keys
 	// before the device keys that name them. The live server's row wins
-	// wherever it has one, so a revocation since the backup stays and a key
-	// enrolled since keeps working; a row only the backup has stays, so a
+	// wherever it has one for the same account (keyOwnerRestored), so a
+	// revocation since the backup stays and a key enrolled since keeps
+	// working; a row only the backup has stays, so a
 	// full restore onto a server that never held these keys brings them
 	// back. Key rows are never deleted while their account exists.
 	{name: tableAuthPersonKeys, handling: secretCarried, why: "app person keys", carry: &carrySpec{
 		key: "id", same: []string{"id", columnUserID, "public_key"}, credential: everyRow,
-		owners: []string{columnUserID}, owned: userRestored, restoredStay: true,
+		owners: []string{columnUserID}, owned: keyOwnerRestored, restoredStay: true,
 		describe: `format('app person key %s (account %s)', r.id, r.user_id)`,
 	}},
 	{name: tableAuthDeviceKeys, handling: secretCarried, why: "app device keys", carry: &carrySpec{
 		key: "id", same: []string{"id", columnUserID, "public_key"}, credential: everyRow,
-		owners: []string{columnUserID}, owned: userRestored, restoredStay: true,
+		owners: []string{columnUserID}, owned: keyOwnerRestored, restoredStay: true,
 		describe: `format('app device key %s %L (account %s)', r.id, r.name, r.user_id)`,
 	}},
 
