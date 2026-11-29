@@ -340,7 +340,7 @@ func resolveEpisodeSlots(ctx context.Context, tx pgx.Tx, targetContentID string,
 }
 
 // spannedEpisodeSlots lists the later episodes the moved multi-episode files
-// serve, with their numbers.
+// serve, with the numbers the files' names give them.
 func spannedEpisodeSlots(ctx context.Context, tx pgx.Tx, opts Options, fileIDs []int) ([]episodeSlotPair, error) {
 	if opts.ItemType != itemTypeSeries || !contentid.IsProviderAnchored(opts.ToContentID) {
 		return nil, nil

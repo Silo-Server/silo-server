@@ -99,11 +99,15 @@ func SpanningEpisodeFileExistsSQL(episodeExpr, fileCondition string) string {
 	)`
 }
 
-// SpannedEpisodesSQL selects (content_id, season_number, episode_number) of
-// the later episodes that the present multi-episode files matching
-// filePredicate, an SQL condition on media_files mf, serve.
+// SpannedEpisodesSQL selects (content_id, file_season_number,
+// file_episode_number) of the later episodes that the present multi-episode
+// files matching filePredicate, an SQL condition on media_files mf, serve.
+// The numbers are the ones the files are named with (EpisodeFileSeasonSQL),
+// which a series shown in another order does not show.
 func SpannedEpisodesSQL(filePredicate string) string {
-	return `SELECT DISTINCT covered.content_id, covered.season_number, covered.episode_number
+	return `SELECT DISTINCT covered.content_id,
+		       ` + EpisodeFileSeasonSQL("covered") + ` AS file_season_number,
+		       ` + EpisodeFileEpisodeSQL("covered") + ` AS file_episode_number
 		FROM episodes covered` + spannedEpisodeJoinSQL + `
 		WHERE ` + filePredicate
 }
@@ -127,11 +131,12 @@ func SpanReachSQL(param string) string {
 }
 
 // SpannedEpisodeIDs lists the later episodes the present multi-episode file
-// fileID serves (SpannedEpisodesSQL), in their order.
+// fileID serves (SpannedEpisodesSQL), in the order the file's range names
+// them.
 func (r *EpisodeRepository) SpannedEpisodeIDs(ctx context.Context, fileID int) ([]string, error) {
 	rows, err := r.pool.Query(ctx, `
 		SELECT content_id FROM (`+SpannedEpisodesSQL("mf.id = $1")+`) spanned
-		ORDER BY season_number, episode_number`, fileID)
+		ORDER BY file_season_number, file_episode_number`, fileID)
 	if err != nil {
 		return nil, fmt.Errorf("episodes spanned by file %d: %w", fileID, err)
 	}
