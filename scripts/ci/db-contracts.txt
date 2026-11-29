@@ -1528,6 +1528,7 @@
 ./internal/watchstate TestHistoryHideMergeDB
 ./internal/watchstate TestProgressMergeKeepsHeartbeatDB
 ./internal/watchstate TestPluginSourcedPlaysDB
+./internal/watchstate TestSameSecondCompletedPlayDB
 ./internal/usercollections TestCollectionImportRemapsLibrariesDB
 ./internal/usercollections TestCarriedCollectionsMapToTheImportingProfileDB
 ./internal/usercollections TestLibraryTabCollectionsFollowSavedOrderDB
