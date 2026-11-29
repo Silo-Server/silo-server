@@ -161,7 +161,16 @@ func secretTexts(value any) []string {
 	case int:
 		return []string{strconv.Itoa(v)}
 	case json.Number:
-		return []string{v.String()}
+		// As written, and as a plugin that parsed it would print it.
+		out := []string{v.String()}
+		if f, err := v.Float64(); err == nil {
+			for _, form := range []string{strconv.FormatFloat(f, 'f', -1, 64), strconv.FormatFloat(f, 'g', -1, 64)} {
+				if !slices.Contains(out, form) {
+					out = append(out, form)
+				}
+			}
+		}
+		return out
 	case map[string]any:
 		var out []string
 		for _, child := range v {

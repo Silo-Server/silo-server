@@ -196,9 +196,9 @@ func TestRedactTextMasksValuesInJSONSecrets(t *testing.T) {
 // holding a control character is matched once the text drops it.
 func TestRedactTextMatchesSecretsAsTheTextShowsThem(t *testing.T) {
 	fields := &Fields{Secret: []string{"key", "pin"}}
-	stored := Settings{Values: map[string]any{"key": `{"pin":12345678901234567}`, "pin": "ab\x01cd-secret"}}
-	got := RedactText("refused 12345678901234567 and ab\x01cd-secret", fields, stored)
-	for _, leaked := range []string{"12345678901234567", "abcd-secret"} {
+	stored := Settings{Values: map[string]any{"key": `{"pin":12345678901234567,"code":4.25e3}`, "pin": "ab\x01cd-secret"}}
+	got := RedactText("refused 12345678901234567, code 4250 and ab\x01cd-secret", fields, stored)
+	for _, leaked := range []string{"12345678901234567", "4250", "abcd-secret"} {
 		if strings.Contains(got, leaked) {
 			t.Fatalf("RedactText() = %q, leaks %q", got, leaked)
 		}
