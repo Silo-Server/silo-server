@@ -129,6 +129,9 @@ type CreateFolderInput struct {
 	AutoTranslateMetadata        bool
 	PosterPath                   string
 	CollectionUngroupedSortOrder *int
+	// EpisodeOrderProvider is "tvdb", "tmdb", or "" for the Episodes chain
+	// order (models.MediaFolder.EpisodeOrderProvider).
+	EpisodeOrderProvider string
 }
 
 // FolderReorderEntry carries a folder ID and its new sort position.
@@ -405,11 +408,11 @@ func CreateFolderInTx(ctx context.Context, tx pgx.Tx, input CreateFolderInput) (
 	}
 	query := `INSERT INTO media_folders (id, type, name, metadata_language, chapter_thumbnails_enabled, intro_detection_enabled, realtime_monitoring, trailer_kinds, trickplay_enabled,
 			box_sets_enabled, box_set_min_movies, box_sets_in_search,
-			enabled, auto_translate_metadata, poster_path, collection_ungrouped_sort_order, sort_order)
+			enabled, auto_translate_metadata, poster_path, collection_ungrouped_sort_order, sort_order, episode_order_provider)
 		OVERRIDING SYSTEM VALUE
 		VALUES (COALESCE($9::bigint, nextval(pg_get_serial_sequence('public.media_folders', 'id'))), $1, $2, $3, $4, $5, $6, $7, $8,
 			$14, $15, $16,
-			$10, $11, $12, $13, (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM media_folders))
+			$10, $11, $12, $13, (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM media_folders), $17)
 		RETURNING ` + folderColumns
 
 	var id *int
@@ -433,6 +436,7 @@ func CreateFolderInTx(ctx context.Context, tx pgx.Tx, input CreateFolderInput) (
 		input.BoxSetsEnabled,
 		boxSetMinMovies,
 		boxSetsInSearch,
+		input.EpisodeOrderProvider,
 	)
 
 	folder, err := scanFolder(row)

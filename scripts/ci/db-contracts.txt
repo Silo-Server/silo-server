@@ -1493,6 +1493,7 @@
 ./internal/backup TestOmittedAccountIsReportedDB
 ./internal/backup TestEmailLessAccountRestoreDB
 ./internal/backup TestItemMatchingInATransactionWithOnePoolConnectionDB
+./internal/backup TestEpisodeRefsUseProviderNumbersDB
 ./internal/backup TestPluginInstallationMapDB
 ./internal/backup TestMatchedAccountPendingDB
 ./internal/backup TestFreshBackupComparesSameDB
