@@ -9432,8 +9432,13 @@ func rebindOntoAfterMissingItem(ctx context.Context, tx pgx.Tx, fromContentID, t
 }
 
 // mergeEpisodeIDPairs maps the source series' episode content ids onto the
-// target series' episodes by (season, episode) number, so episode-level user
-// state survives a series merge. A source episode with no counterpart on the
+// target series' episodes, so episode-level user state survives a series
+// merge. A source episode pairs with the listed target episode at its place in
+// the provider's default order (provider numbers, else shown numbers), so a
+// series in its default order merged into one shown in another order pairs
+// each episode with itself; else with the target episode at its shown numbers.
+// Provider episode IDs cannot pair them: the episodes table keeps each unique,
+// so the two series never share one. A source episode with no counterpart on the
 // target is paired with the id the target composes for it, when both series are
 // provider-anchored and the source episode's id is composed under its series: the
 // source's composed id does not die with it, because the show the source
@@ -9444,10 +9449,20 @@ func mergeEpisodeIDPairs(ctx context.Context, tx pgx.Tx, fromContentID, toConten
 	rows, err := tx.Query(ctx, `
 		SELECT src.content_id, src.season_number, src.episode_number, dest.content_id
 		FROM episodes src
-		LEFT JOIN episodes dest
-		  ON dest.series_id = $2
-		 AND dest.season_number = src.season_number
-		 AND dest.episode_number = src.episode_number
+		LEFT JOIN LATERAL (
+			SELECT d.content_id, NOT d.unlisted
+			         AND COALESCE(d.provider_season_number, d.season_number) = COALESCE(src.provider_season_number, src.season_number)
+			         AND COALESCE(d.provider_episode_number, d.episode_number) = COALESCE(src.provider_episode_number, src.episode_number)
+			       AS same_place
+			FROM episodes d
+			WHERE d.series_id = $2
+			  AND ((NOT d.unlisted
+			        AND COALESCE(d.provider_season_number, d.season_number) = COALESCE(src.provider_season_number, src.season_number)
+			        AND COALESCE(d.provider_episode_number, d.episode_number) = COALESCE(src.provider_episode_number, src.episode_number))
+			    OR (d.season_number = src.season_number AND d.episode_number = src.episode_number))
+			ORDER BY same_place DESC
+			LIMIT 1
+		) dest ON true
 		WHERE src.series_id = $1
 	`, fromContentID, toContentID)
 	if err != nil {
