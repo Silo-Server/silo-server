@@ -135139,6 +135139,30 @@
       "value": "order"
     }
   ],
+  "web.item.arrangeSeasons.fromCode": [
+    {
+      "type": 0,
+      "value": "din "
+    },
+    {
+      "type": 8,
+      "value": "mono",
+      "children": [
+        {
+          "type": 1,
+          "value": "provider"
+        },
+        {
+          "type": 0,
+          "value": " "
+        },
+        {
+          "type": 1,
+          "value": "episode"
+        }
+      ]
+    }
+  ],
   "web.item.arrangeSeasons.fromProvider": [
     {
       "type": 0,
@@ -135161,6 +135185,24 @@
     {
       "type": 0,
       "value": "Continuați editarea"
+    }
+  ],
+  "web.item.arrangeSeasons.metaNoteNoProvider": [
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " nu are detalii pentru sezonul "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": ". Titlul, descrierea sau posterul pe care le adăugați aici rămân cu acest sezon oriunde ar fi mutat."
     }
   ],
   "web.item.arrangeSeasons.metaNoteSeasons": [
@@ -135484,6 +135526,12 @@
     {
       "type": 0,
       "value": "Modificările se pierd, iar sezoanele sunt refăcute pornind de la ordine."
+    }
+  ],
+  "web.item.arrangeSeasons.titleDefault": [
+    {
+      "type": 0,
+      "value": "Implicit"
     }
   ],
   "web.item.arrangeSeasons.titleLabel": [
@@ -135958,6 +136006,36 @@
       "value": "Toate câmpurile acestui serial vor fi deblocate, iar metadatele vor fi reîmprospătate de la furnizorii dvs. Orice modificări manuale ale serialului vor fi suprascrise. Sezoanele și episoadele blocate își păstrează modificările."
     }
   ],
+  "web.item.editMetadata.resetReorderedSeries": [
+    {
+      "type": 0,
+      "value": "Acest serial folosește propria ordine a episoadelor, așa că opțiunea "
+    },
+    {
+      "type": 1,
+      "value": "reset"
+    },
+    {
+      "type": 0,
+      "value": " funcționează doar pentru întregul serial. Pentru a modifica ordinea, deschideți serialul și alegeți "
+    },
+    {
+      "type": 1,
+      "value": "manage"
+    },
+    {
+      "type": 0,
+      "value": " → "
+    },
+    {
+      "type": 1,
+      "value": "episode_order"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
   "web.item.editMetadata.resetToProvider": [
     {
       "type": 0,
@@ -136192,6 +136270,20 @@
       "value": "Altcineva a modificat ordinea episoadelor acestui serial după ce ați deschis-o. Verificați alegerea, apoi aplicați din nou pentru a o înlocui."
     }
   ],
+  "web.item.episodeOrder.conflictInlineNow": [
+    {
+      "type": 0,
+      "value": "Altcineva a modificat ordinea episoadelor acestui serial după ce ați deschis-o. Ordinea actuală: "
+    },
+    {
+      "type": 1,
+      "value": "order"
+    },
+    {
+      "type": 0,
+      "value": ". Verificați alegerea, apoi aplicați din nou pentru a o înlocui."
+    }
+  ],
   "web.item.episodeOrder.description": [
     {
       "type": 0,
@@ -136388,6 +136480,12 @@
     {
       "type": 0,
       "value": "”"
+    }
+  ],
+  "web.item.episodeOrder.order.defaultName": [
+    {
+      "type": 0,
+      "value": "Ordinea de difuzare"
     }
   ],
   "web.item.episodeOrder.order.episodes": [
@@ -136607,50 +136705,11 @@
       "value": "Afișați fișierele"
     }
   ],
-  "web.item.episodeOrder.preview.unmatchedTitle": [
+  "web.item.episodeOrder.preview.specialsWithFile": [
     {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " fișier nu se potrivește cu această ordine și nu va fi asociat"
-            }
-          ]
-        },
-        "few": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " fișiere nu se potrivesc cu această ordine și nu vor fi asociate"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " de fișiere nu se potrivesc cu această ordine și nu vor fi asociate"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.item.episodeOrder.preview.withFile": [
+      "type": 0,
+      "value": "Fișiere pentru "
+    },
     {
       "type": 1,
       "value": "linked"
@@ -136670,7 +136729,7 @@
             },
             {
               "type": 0,
-              "value": " episod are un fișier"
+              "value": " episod special"
             }
           ]
         },
@@ -136681,7 +136740,7 @@
             },
             {
               "type": 0,
-              "value": " episoade au un fișier"
+              "value": " episoade speciale"
             }
           ]
         },
@@ -136692,7 +136751,154 @@
             },
             {
               "type": 0,
-              "value": " de episoade au un fișier"
+              "value": " de episoade speciale"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.item.episodeOrder.preview.titleMismatch": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " fișier ar fi redat cu titlul altui episod"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " fișiere ar fi redate cu titlul altui episod"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de fișiere ar fi redate cu titlul altui episod"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.item.episodeOrder.preview.titleMismatchBody": [
+    {
+      "type": 0,
+      "value": "Numerele lor se potrivesc cu această ordine, dar titlurile din numele lor aparțin altor episoade. Probabil sunt denumite după altă ordine."
+    }
+  ],
+  "web.item.episodeOrder.preview.unmatchedTitle": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " fișier nu se potrivește cu această ordine și nu va fi plasat"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " fișiere nu se potrivesc cu această ordine și nu vor fi plasate"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de fișiere nu se potrivesc cu această ordine și nu vor fi plasate"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.item.episodeOrder.preview.withFile": [
+    {
+      "type": 0,
+      "value": "Fișiere pentru "
+    },
+    {
+      "type": 1,
+      "value": "linked"
+    },
+    {
+      "type": 0,
+      "value": " din "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episod"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episoade"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de episoade"
             }
           ]
         }

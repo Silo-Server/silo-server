@@ -124001,6 +124001,30 @@
       "value": "order"
     }
   ],
+  "web.item.arrangeSeasons.fromCode": [
+    {
+      "type": 0,
+      "value": "lähde: "
+    },
+    {
+      "type": 8,
+      "value": "mono",
+      "children": [
+        {
+          "type": 1,
+          "value": "provider"
+        },
+        {
+          "type": 0,
+          "value": " "
+        },
+        {
+          "type": 1,
+          "value": "episode"
+        }
+      ]
+    }
+  ],
   "web.item.arrangeSeasons.fromProvider": [
     {
       "type": 0,
@@ -124023,6 +124047,28 @@
     {
       "type": 0,
       "value": "Jatka muokkausta"
+    }
+  ],
+  "web.item.arrangeSeasons.metaNoteNoProvider": [
+    {
+      "type": 0,
+      "value": "Palvelussa "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " ei ole kauden "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": " tietoja. Tähän lisäämäsi otsikko, kuvaus tai juliste säilyy tämän kauden mukana, minne se siirtyykin."
     }
   ],
   "web.item.arrangeSeasons.metaNoteSeasons": [
@@ -124297,6 +124343,12 @@
     {
       "type": 0,
       "value": "Muutoksesi menetetään, ja kaudet muodostetaan uudelleen järjestyksen pohjalta."
+    }
+  ],
+  "web.item.arrangeSeasons.titleDefault": [
+    {
+      "type": 0,
+      "value": "Oletus"
     }
   ],
   "web.item.arrangeSeasons.titleLabel": [
@@ -124775,6 +124827,36 @@
       "value": "Tämä avaa kaikkien sarjan kenttien lukituksen ja päivittää metatiedot palveluistasi. Sarjaan tehdyt manuaaliset muokkaukset korvataan. Lukitut kaudet ja jaksot säilyttävät muokkauksensa."
     }
   ],
+  "web.item.editMetadata.resetReorderedSeries": [
+    {
+      "type": 0,
+      "value": "Tällä sarjalla on oma jaksojärjestyksensä, joten toiminto "
+    },
+    {
+      "type": 1,
+      "value": "reset"
+    },
+    {
+      "type": 0,
+      "value": " toimii vain koko sarjassa. Jos haluat muuttaa järjestystä, avaa sarja ja valitse "
+    },
+    {
+      "type": 1,
+      "value": "manage"
+    },
+    {
+      "type": 0,
+      "value": " → "
+    },
+    {
+      "type": 1,
+      "value": "episode_order"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
   "web.item.editMetadata.resetToProvider": [
     {
       "type": 0,
@@ -125009,6 +125091,20 @@
       "value": "Joku muu on muuttanut tämän sarjan jaksojärjestystä sen jälkeen, kun avasit sen. Tarkista valintasi ja korvaa muutos valitsemalla uudelleen Käytä järjestystä."
     }
   ],
+  "web.item.episodeOrder.conflictInlineNow": [
+    {
+      "type": 0,
+      "value": "Joku muu on muuttanut tämän sarjan jaksojärjestystä sen jälkeen, kun avasit sen. Nykyinen järjestys: "
+    },
+    {
+      "type": 1,
+      "value": "order"
+    },
+    {
+      "type": 0,
+      "value": ". Tarkista valintasi ja korvaa muutos valitsemalla uudelleen Käytä järjestystä."
+    }
+  ],
   "web.item.episodeOrder.description": [
     {
       "type": 0,
@@ -125207,6 +125303,12 @@
       "value": "”"
     }
   ],
+  "web.item.episodeOrder.order.defaultName": [
+    {
+      "type": 0,
+      "value": "Esitysjärjestys"
+    }
+  ],
   "web.item.episodeOrder.order.episodes": [
     {
       "type": 6,
@@ -125403,6 +125505,84 @@
       "value": "Näytä tiedostot"
     }
   ],
+  "web.item.episodeOrder.preview.specialsWithFile": [
+    {
+      "type": 1,
+      "value": "linked"
+    },
+    {
+      "type": 0,
+      "value": "/"
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " erikoisjaksolla on tiedosto"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " erikoisjaksolla on tiedosto"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.item.episodeOrder.preview.titleMismatch": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " tiedosto toistettaisiin toisen jakson nimellä"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " tiedostoa toistettaisiin toisen jakson nimellä"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.item.episodeOrder.preview.titleMismatchBody": [
+    {
+      "type": 0,
+      "value": "Niiden numerot sopivat tähän järjestykseen, mutta niiden nimissä olevat jaksonimet kuuluvat muille jaksoille. Ne on luultavasti nimetty toisen järjestyksen mukaan."
+    }
+  ],
   "web.item.episodeOrder.preview.unmatchedTitle": [
     {
       "type": 6,
@@ -125415,7 +125595,7 @@
             },
             {
               "type": 0,
-              "value": " tiedosto ei sovi tähän järjestykseen eikä sitä linkitetä"
+              "value": " tiedosto ei sovi tähän järjestykseen, eikä sitä sijoiteta"
             }
           ]
         },
@@ -125426,7 +125606,7 @@
             },
             {
               "type": 0,
-              "value": " tiedostoa ei sovi tähän järjestykseen eikä niitä linkitetä"
+              "value": " tiedostoa ei sovi tähän järjestykseen, eikä niitä sijoiteta"
             }
           ]
         }

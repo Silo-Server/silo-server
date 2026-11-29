@@ -319,8 +319,8 @@ describe("EpisodeOrderDialog", () => {
       },
     });
 
-    const episodes = await screen.findByText("3 of 3 episodes have a file");
-    expect(screen.getByText("0 of 2 specials have a file")).toBeInTheDocument();
+    const episodes = await screen.findByText("Files for 3 of 3 episodes");
+    expect(screen.getByText("Files for 0 of 2 specials")).toBeInTheDocument();
     // Specials without files are usual: nothing to warn about.
     expect(episodes).not.toHaveClass("text-warning-label");
   });

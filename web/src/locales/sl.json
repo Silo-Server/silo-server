@@ -146000,6 +146000,30 @@
       "value": "order"
     }
   ],
+  "web.item.arrangeSeasons.fromCode": [
+    {
+      "type": 0,
+      "value": "vir: "
+    },
+    {
+      "type": 8,
+      "value": "mono",
+      "children": [
+        {
+          "type": 1,
+          "value": "provider"
+        },
+        {
+          "type": 0,
+          "value": " "
+        },
+        {
+          "type": 1,
+          "value": "episode"
+        }
+      ]
+    }
+  ],
   "web.item.arrangeSeasons.fromProvider": [
     {
       "type": 0,
@@ -146022,6 +146046,28 @@
     {
       "type": 0,
       "value": "Nadaljuj urejanje"
+    }
+  ],
+  "web.item.arrangeSeasons.metaNoteNoProvider": [
+    {
+      "type": 0,
+      "value": "Ponudnik "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " nima podrobnosti za sezono "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": ". Naslov, opis ali plakat, ki ga dodate tukaj, ostane s to sezono, kamor koli se premakne."
     }
   ],
   "web.item.arrangeSeasons.metaNoteSeasons": [
@@ -146386,6 +146432,12 @@
     {
       "type": 0,
       "value": "Vaše spremembe bodo izgubljene, sezone pa se znova sestavijo po vrstnem redu."
+    }
+  ],
+  "web.item.arrangeSeasons.titleDefault": [
+    {
+      "type": 0,
+      "value": "Privzeto"
     }
   ],
   "web.item.arrangeSeasons.titleLabel": [
@@ -146860,6 +146912,36 @@
       "value": "S tem boste odklenili vsa polja te serije in osvežili metapodatke od svojih ponudnikov. Vse ročne spremembe serije bodo prepisane. Zaklenjene sezone in epizode obdržijo svoje spremembe."
     }
   ],
+  "web.item.editMetadata.resetReorderedSeries": [
+    {
+      "type": 0,
+      "value": "Ta serija uporablja lasten vrstni red epizod, zato možnost "
+    },
+    {
+      "type": 1,
+      "value": "reset"
+    },
+    {
+      "type": 0,
+      "value": " deluje samo na celotni seriji. Če želite spremeniti vrstni red, odprite serijo in izberite "
+    },
+    {
+      "type": 1,
+      "value": "manage"
+    },
+    {
+      "type": 0,
+      "value": " → "
+    },
+    {
+      "type": 1,
+      "value": "episode_order"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
   "web.item.editMetadata.resetToProvider": [
     {
       "type": 0,
@@ -147094,6 +147176,20 @@
       "value": "Nekdo drug je spremenil vrstni red epizod te serije, odkar ste odprli to okno. Preglejte svojo izbiro in jo znova uporabite, da zamenjate njegovo spremembo."
     }
   ],
+  "web.item.episodeOrder.conflictInlineNow": [
+    {
+      "type": 0,
+      "value": "Nekdo drug je spremenil vrstni red epizod te serije, odkar ste odprli to okno. Trenutni vrstni red: "
+    },
+    {
+      "type": 1,
+      "value": "order"
+    },
+    {
+      "type": 0,
+      "value": ". Preglejte svojo izbiro in jo znova uporabite, da zamenjate njegovo spremembo."
+    }
+  ],
   "web.item.episodeOrder.description": [
     {
       "type": 0,
@@ -147290,6 +147386,12 @@
     {
       "type": 0,
       "value": "“"
+    }
+  ],
+  "web.item.episodeOrder.order.defaultName": [
+    {
+      "type": 0,
+      "value": "Vrstni red predvajanja"
     }
   ],
   "web.item.episodeOrder.order.episodes": [
@@ -147546,6 +147648,132 @@
       "value": "Prikaži datoteke"
     }
   ],
+  "web.item.episodeOrder.preview.specialsWithFile": [
+    {
+      "type": 0,
+      "value": "Datoteke za "
+    },
+    {
+      "type": 1,
+      "value": "linked"
+    },
+    {
+      "type": 0,
+      "value": " od "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " posebne epizode"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " posebnih epizod"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " posebnih epizod"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " posebnih epizod"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.item.episodeOrder.preview.titleMismatch": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " datoteka bi se predvajala pod naslovom druge epizode"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " datoteki bi se predvajali pod naslovom druge epizode"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " datoteke bi se predvajale pod naslovom druge epizode"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " datotek bi se predvajalo pod naslovom druge epizode"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.item.episodeOrder.preview.titleMismatchBody": [
+    {
+      "type": 0,
+      "value": "Njihove številke ustrezajo temu vrstnemu redu, naslovi v njihovih imenih pa pripadajo drugim epizodam. Verjetno so poimenovane po drugem vrstnem redu."
+    }
+  ],
   "web.item.episodeOrder.preview.unmatchedTitle": [
     {
       "type": 6,
@@ -147558,7 +147786,7 @@
             },
             {
               "type": 0,
-              "value": " datoteka se ne ujema s tem vrstnim redom in ne bo povezana"
+              "value": " datoteka se ne ujema s tem vrstnim redom in ne bo umeščena"
             }
           ]
         },
@@ -147569,7 +147797,7 @@
             },
             {
               "type": 0,
-              "value": " datoteki se ne ujemata s tem vrstnim redom in ne bosta povezani"
+              "value": " datoteki se ne ujemata s tem vrstnim redom in ne bosta umeščeni"
             }
           ]
         },
@@ -147580,7 +147808,7 @@
             },
             {
               "type": 0,
-              "value": " datoteke se ne ujemajo s tem vrstnim redom in ne bodo povezane"
+              "value": " datoteke se ne ujemajo s tem vrstnim redom in ne bodo umeščene"
             }
           ]
         },
@@ -147591,7 +147819,7 @@
             },
             {
               "type": 0,
-              "value": " datotek se ne ujema s tem vrstnim redom in ne bo povezanih"
+              "value": " datotek se ne ujema s tem vrstnim redom in ne bo umeščenih"
             }
           ]
         }
@@ -147602,82 +147830,62 @@
   ],
   "web.item.episodeOrder.preview.withFile": [
     {
+      "type": 0,
+      "value": "Datoteke za "
+    },
+    {
+      "type": 1,
+      "value": "linked"
+    },
+    {
+      "type": 0,
+      "value": " od "
+    },
+    {
       "type": 6,
       "value": "count",
       "options": {
         "one": {
           "value": [
             {
-              "type": 1,
-              "value": "linked"
-            },
-            {
-              "type": 0,
-              "value": " od "
-            },
-            {
               "type": 7
             },
             {
               "type": 0,
-              "value": " epizode ima datoteko"
+              "value": " epizode"
             }
           ]
         },
         "two": {
           "value": [
             {
-              "type": 1,
-              "value": "linked"
-            },
-            {
-              "type": 0,
-              "value": " od "
-            },
-            {
               "type": 7
             },
             {
               "type": 0,
-              "value": " epizod ima datoteko"
+              "value": " epizod"
             }
           ]
         },
         "few": {
           "value": [
             {
-              "type": 1,
-              "value": "linked"
-            },
-            {
-              "type": 0,
-              "value": " od "
-            },
-            {
               "type": 7
             },
             {
               "type": 0,
-              "value": " epizod ima datoteko"
+              "value": " epizod"
             }
           ]
         },
         "other": {
           "value": [
             {
-              "type": 1,
-              "value": "linked"
-            },
-            {
-              "type": 0,
-              "value": " od "
-            },
-            {
               "type": 7
             },
             {
               "type": 0,
-              "value": " epizod ima datoteko"
+              "value": " epizod"
             }
           ]
         }

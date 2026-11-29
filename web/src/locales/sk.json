@@ -146625,6 +146625,30 @@
       "value": "order"
     }
   ],
+  "web.item.arrangeSeasons.fromCode": [
+    {
+      "type": 0,
+      "value": "pôvodne "
+    },
+    {
+      "type": 8,
+      "value": "mono",
+      "children": [
+        {
+          "type": 1,
+          "value": "provider"
+        },
+        {
+          "type": 0,
+          "value": " "
+        },
+        {
+          "type": 1,
+          "value": "episode"
+        }
+      ]
+    }
+  ],
   "web.item.arrangeSeasons.fromProvider": [
     {
       "type": 0,
@@ -146647,6 +146671,28 @@
     {
       "type": 0,
       "value": "Pokračovať v úpravách"
+    }
+  ],
+  "web.item.arrangeSeasons.metaNoteNoProvider": [
+    {
+      "type": 0,
+      "value": "Poskytovateľ "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " nemá žiadne podrobnosti o sérii "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": ". Názov, popis alebo plagát, ktorý tu pridáte, zostane pri tejto sérii, nech sa presunie kamkoľvek."
     }
   ],
   "web.item.arrangeSeasons.metaNoteSeasons": [
@@ -147011,6 +147057,12 @@
     {
       "type": 0,
       "value": "Vaše zmeny sa stratia a série sa znova vytvoria podľa poradia."
+    }
+  ],
+  "web.item.arrangeSeasons.titleDefault": [
+    {
+      "type": 0,
+      "value": "Predvolený"
     }
   ],
   "web.item.arrangeSeasons.titleLabel": [
@@ -147485,6 +147537,36 @@
       "value": "Týmto sa odomknú všetky polia tohto seriálu a metadáta sa znova načítajú od vašich poskytovateľov. Všetky ručné úpravy seriálu sa prepíšu. Zamknuté série a epizódy si svoje úpravy ponechajú."
     }
   ],
+  "web.item.editMetadata.resetReorderedSeries": [
+    {
+      "type": 0,
+      "value": "Tento seriál používa vlastné poradie epizód, preto možnosť "
+    },
+    {
+      "type": 1,
+      "value": "reset"
+    },
+    {
+      "type": 0,
+      "value": " funguje iba pre celý seriál. Ak chcete zmeniť poradie, otvorte seriál a vyberte "
+    },
+    {
+      "type": 1,
+      "value": "manage"
+    },
+    {
+      "type": 0,
+      "value": " → "
+    },
+    {
+      "type": 1,
+      "value": "episode_order"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
   "web.item.editMetadata.resetToProvider": [
     {
       "type": 0,
@@ -147719,6 +147801,20 @@
       "value": "Odkedy ste toto okno otvorili, niekto iný zmenil poradie epizód tohto seriálu. Skontrolujte svoj výber a potom ho znova použite, čím túto zmenu nahradíte."
     }
   ],
+  "web.item.episodeOrder.conflictInlineNow": [
+    {
+      "type": 0,
+      "value": "Odkedy ste toto okno otvorili, niekto iný zmenil poradie epizód tohto seriálu. Teraz je nastavené: "
+    },
+    {
+      "type": 1,
+      "value": "order"
+    },
+    {
+      "type": 0,
+      "value": ". Skontrolujte svoj výber a potom ho znova použite, čím túto zmenu nahradíte."
+    }
+  ],
   "web.item.episodeOrder.description": [
     {
       "type": 0,
@@ -147915,6 +148011,12 @@
     {
       "type": 0,
       "value": "“"
+    }
+  ],
+  "web.item.episodeOrder.order.defaultName": [
+    {
+      "type": 0,
+      "value": "Poradie vysielania"
     }
   ],
   "web.item.episodeOrder.order.episodes": [
@@ -148187,61 +148289,11 @@
       "value": "Zobraziť súbory"
     }
   ],
-  "web.item.episodeOrder.preview.unmatchedTitle": [
+  "web.item.episodeOrder.preview.specialsWithFile": [
     {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " súbor nezodpovedá tomuto poradiu a nebude prepojený"
-            }
-          ]
-        },
-        "few": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " súbory nezodpovedajú tomuto poradiu a nebudú prepojené"
-            }
-          ]
-        },
-        "many": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " súboru nezodpovedá tomuto poradiu a nebude prepojené"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " súborov nezodpovedá tomuto poradiu a nebude prepojených"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.item.episodeOrder.preview.withFile": [
+      "type": 0,
+      "value": "Súbory pre "
+    },
     {
       "type": 1,
       "value": "linked"
@@ -148261,7 +148313,7 @@
             },
             {
               "type": 0,
-              "value": " epizódy má súbor"
+              "value": " špeciálnej epizódy"
             }
           ]
         },
@@ -148272,7 +148324,7 @@
             },
             {
               "type": 0,
-              "value": " epizód má súbor"
+              "value": " špeciálnych epizód"
             }
           ]
         },
@@ -148283,7 +148335,7 @@
             },
             {
               "type": 0,
-              "value": " epizódy má súbor"
+              "value": " špeciálnej epizódy"
             }
           ]
         },
@@ -148294,7 +148346,187 @@
             },
             {
               "type": 0,
-              "value": " epizód má súbor"
+              "value": " špeciálnych epizód"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.item.episodeOrder.preview.titleMismatch": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " súbor by sa prehrával pod názvom inej epizódy"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " súbory by sa prehrávali pod názvom inej epizódy"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " súboru by sa prehrávalo pod názvom inej epizódy"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " súborov by sa prehrávalo pod názvom inej epizódy"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.item.episodeOrder.preview.titleMismatchBody": [
+    {
+      "type": 0,
+      "value": "Ich čísla zodpovedajú tomuto poradiu, ale názvy v ich pomenovaní patria iným epizódam. Pravdepodobne sú pomenované podľa iného poradia."
+    }
+  ],
+  "web.item.episodeOrder.preview.unmatchedTitle": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " súbor nezodpovedá tomuto poradiu a nebude umiestnený"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " súbory nezodpovedajú tomuto poradiu a nebudú umiestnené"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " súboru nezodpovedá tomuto poradiu a nebude umiestnené"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " súborov nezodpovedá tomuto poradiu a nebude umiestnených"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.item.episodeOrder.preview.withFile": [
+    {
+      "type": 0,
+      "value": "Súbory pre "
+    },
+    {
+      "type": 1,
+      "value": "linked"
+    },
+    {
+      "type": 0,
+      "value": " z "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizódy"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizód"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizódy"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizód"
             }
           ]
         }

@@ -123035,6 +123035,30 @@
       "value": "order"
     }
   ],
+  "web.item.arrangeSeasons.fromCode": [
+    {
+      "type": 0,
+      "value": "uit "
+    },
+    {
+      "type": 8,
+      "value": "mono",
+      "children": [
+        {
+          "type": 1,
+          "value": "provider"
+        },
+        {
+          "type": 0,
+          "value": " "
+        },
+        {
+          "type": 1,
+          "value": "episode"
+        }
+      ]
+    }
+  ],
   "web.item.arrangeSeasons.fromProvider": [
     {
       "type": 0,
@@ -123057,6 +123081,24 @@
     {
       "type": 0,
       "value": "Verder bewerken"
+    }
+  ],
+  "web.item.arrangeSeasons.metaNoteNoProvider": [
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " heeft geen gegevens voor seizoen "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": ". Een titel, beschrijving of poster die je hier toevoegt, blijft bij dit seizoen, waar het ook naartoe gaat."
     }
   ],
   "web.item.arrangeSeasons.metaNoteSeasons": [
@@ -123331,6 +123373,12 @@
     {
       "type": 0,
       "value": "Je wijzigingen gaan verloren en de seizoenen worden opnieuw opgebouwd vanuit de volgorde."
+    }
+  ],
+  "web.item.arrangeSeasons.titleDefault": [
+    {
+      "type": 0,
+      "value": "Standaard"
     }
   ],
   "web.item.arrangeSeasons.titleLabel": [
@@ -123809,6 +123857,36 @@
       "value": "Hiermee worden alle velden van deze serie ontgrendeld en wordt de metadata opnieuw opgehaald bij je providers. Handmatige wijzigingen aan de serie worden overschreven. Vergrendelde seizoenen en afleveringen behouden hun wijzigingen."
     }
   ],
+  "web.item.editMetadata.resetReorderedSeries": [
+    {
+      "type": 0,
+      "value": "Deze serie gebruikt een eigen afleveringsvolgorde, dus "
+    },
+    {
+      "type": 1,
+      "value": "reset"
+    },
+    {
+      "type": 0,
+      "value": " werkt alleen op de hele serie. Open de serie en kies "
+    },
+    {
+      "type": 1,
+      "value": "manage"
+    },
+    {
+      "type": 0,
+      "value": " → "
+    },
+    {
+      "type": 1,
+      "value": "episode_order"
+    },
+    {
+      "type": 0,
+      "value": " om de volgorde te wijzigen."
+    }
+  ],
   "web.item.editMetadata.resetToProvider": [
     {
       "type": 0,
@@ -124035,6 +124113,20 @@
       "value": "Iemand anders heeft de afleveringsvolgorde van deze serie gewijzigd nadat je dit venster opende. Controleer je keuze en pas die opnieuw toe om de wijziging te vervangen."
     }
   ],
+  "web.item.episodeOrder.conflictInlineNow": [
+    {
+      "type": 0,
+      "value": "Iemand anders heeft de afleveringsvolgorde van deze serie gewijzigd nadat je dit venster opende. De volgorde is nu "
+    },
+    {
+      "type": 1,
+      "value": "order"
+    },
+    {
+      "type": 0,
+      "value": ". Controleer je keuze en pas die opnieuw toe om de wijziging te vervangen."
+    }
+  ],
   "web.item.episodeOrder.description": [
     {
       "type": 0,
@@ -124233,6 +124325,12 @@
       "value": "”"
     }
   ],
+  "web.item.episodeOrder.order.defaultName": [
+    {
+      "type": 0,
+      "value": "Uitzendvolgorde"
+    }
+  ],
   "web.item.episodeOrder.order.episodes": [
     {
       "type": 6,
@@ -124417,39 +124515,11 @@
       "value": "Bestanden tonen"
     }
   ],
-  "web.item.episodeOrder.preview.unmatchedTitle": [
+  "web.item.episodeOrder.preview.specialsWithFile": [
     {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " bestand past niet in deze volgorde en wordt niet gekoppeld"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " bestanden passen niet in deze volgorde en worden niet gekoppeld"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.item.episodeOrder.preview.withFile": [
+      "type": 0,
+      "value": "Bestanden voor "
+    },
     {
       "type": 1,
       "value": "linked"
@@ -124469,7 +124539,7 @@
             },
             {
               "type": 0,
-              "value": " aflevering heeft een bestand"
+              "value": " special"
             }
           ]
         },
@@ -124480,7 +124550,121 @@
             },
             {
               "type": 0,
-              "value": " afleveringen hebben een bestand"
+              "value": " specials"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.item.episodeOrder.preview.titleMismatch": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " bestand zou worden afgespeeld onder de titel van een andere aflevering"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " bestanden zouden worden afgespeeld onder de titel van een andere aflevering"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.item.episodeOrder.preview.titleMismatchBody": [
+    {
+      "type": 0,
+      "value": "Hun nummers passen bij deze volgorde, maar de titels in hun namen horen bij andere afleveringen. Ze zijn waarschijnlijk benoemd volgens een andere volgorde."
+    }
+  ],
+  "web.item.episodeOrder.preview.unmatchedTitle": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " bestand past niet in deze volgorde en wordt niet geplaatst"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " bestanden passen niet in deze volgorde en worden niet geplaatst"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.item.episodeOrder.preview.withFile": [
+    {
+      "type": 0,
+      "value": "Bestanden voor "
+    },
+    {
+      "type": 1,
+      "value": "linked"
+    },
+    {
+      "type": 0,
+      "value": " van "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " aflevering"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " afleveringen"
             }
           ]
         }
@@ -124628,7 +124812,7 @@
     },
     {
       "type": 0,
-      "value": " · bestanden genoemd volgens "
+      "value": " · bestandsnamen volgens "
     },
     {
       "type": 1,

@@ -134703,6 +134703,30 @@
       "value": "order"
     }
   ],
+  "web.item.arrangeSeasons.fromCode": [
+    {
+      "type": 0,
+      "value": "de "
+    },
+    {
+      "type": 8,
+      "value": "mono",
+      "children": [
+        {
+          "type": 1,
+          "value": "provider"
+        },
+        {
+          "type": 0,
+          "value": " "
+        },
+        {
+          "type": 1,
+          "value": "episode"
+        }
+      ]
+    }
+  ],
   "web.item.arrangeSeasons.fromProvider": [
     {
       "type": 0,
@@ -134725,6 +134749,24 @@
     {
       "type": 0,
       "value": "Seguir editando"
+    }
+  ],
+  "web.item.arrangeSeasons.metaNoteNoProvider": [
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " no tiene detalles de la temporada "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": ". Un título, una descripción o un póster que añadas aquí se mantienen con esta temporada dondequiera que se mueva."
     }
   ],
   "web.item.arrangeSeasons.metaNoteSeasons": [
@@ -135048,6 +135090,12 @@
     {
       "type": 0,
       "value": "Se perderán tus cambios y las temporadas volverán a empezar a partir del orden."
+    }
+  ],
+  "web.item.arrangeSeasons.titleDefault": [
+    {
+      "type": 0,
+      "value": "Predeterminado"
     }
   ],
   "web.item.arrangeSeasons.titleLabel": [
@@ -135522,6 +135570,36 @@
       "value": "Esto desbloqueará todos los campos de esta serie y actualizará los metadatos desde tus proveedores. Se sobrescribirán las ediciones manuales de la serie. Las temporadas y los episodios bloqueados conservan sus ediciones."
     }
   ],
+  "web.item.editMetadata.resetReorderedSeries": [
+    {
+      "type": 0,
+      "value": "Esta serie usa su propio orden de episodios, así que "
+    },
+    {
+      "type": 1,
+      "value": "reset"
+    },
+    {
+      "type": 0,
+      "value": " solo funciona en la serie completa. Para cambiar el orden, abre la serie y elige "
+    },
+    {
+      "type": 1,
+      "value": "manage"
+    },
+    {
+      "type": 0,
+      "value": " → "
+    },
+    {
+      "type": 1,
+      "value": "episode_order"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
   "web.item.editMetadata.resetToProvider": [
     {
       "type": 0,
@@ -135752,6 +135830,20 @@
       "value": "Otra persona cambió el orden de episodios de esta serie desde que lo abriste. Revisa tu elección y vuelve a aplicarla para reemplazarlo."
     }
   ],
+  "web.item.episodeOrder.conflictInlineNow": [
+    {
+      "type": 0,
+      "value": "Otra persona cambió el orden de episodios de esta serie desde que lo abriste. Ahora es "
+    },
+    {
+      "type": 1,
+      "value": "order"
+    },
+    {
+      "type": 0,
+      "value": ". Revisa tu elección y vuelve a aplicarla para reemplazarlo."
+    }
+  ],
   "web.item.episodeOrder.description": [
     {
       "type": 0,
@@ -135952,6 +136044,12 @@
     {
       "type": 0,
       "value": "”"
+    }
+  ],
+  "web.item.episodeOrder.order.defaultName": [
+    {
+      "type": 0,
+      "value": "Orden de emisión"
     }
   ],
   "web.item.episodeOrder.order.episodes": [
@@ -136183,50 +136281,11 @@
       "value": "Mostrar archivos"
     }
   ],
-  "web.item.episodeOrder.preview.unmatchedTitle": [
+  "web.item.episodeOrder.preview.specialsWithFile": [
     {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " archivo no encaja en este orden y no se vinculará"
-            }
-          ]
-        },
-        "many": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " de archivos no encajan en este orden y no se vincularán"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " archivos no encajan en este orden y no se vincularán"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.item.episodeOrder.preview.withFile": [
+      "type": 0,
+      "value": "Con archivo: "
+    },
     {
       "type": 1,
       "value": "linked"
@@ -136246,7 +136305,7 @@
             },
             {
               "type": 0,
-              "value": " episodio tiene archivo"
+              "value": " especial"
             }
           ]
         },
@@ -136257,7 +136316,7 @@
             },
             {
               "type": 0,
-              "value": " de episodios tienen archivo"
+              "value": " de especiales"
             }
           ]
         },
@@ -136268,7 +136327,154 @@
             },
             {
               "type": 0,
-              "value": " episodios tienen archivo"
+              "value": " especiales"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.item.episodeOrder.preview.titleMismatch": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " archivo se reproduciría con el título de otro episodio"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de archivos se reproducirían con el título de otro episodio"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " archivos se reproducirían con el título de otro episodio"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.item.episodeOrder.preview.titleMismatchBody": [
+    {
+      "type": 0,
+      "value": "Sus números encajan en este orden, pero los títulos de sus nombres pertenecen a otros episodios. Probablemente están nombrados según otro orden."
+    }
+  ],
+  "web.item.episodeOrder.preview.unmatchedTitle": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " archivo no encaja en este orden y no se ubicará"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de archivos no encajan en este orden y no se ubicarán"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " archivos no encajan en este orden y no se ubicarán"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.item.episodeOrder.preview.withFile": [
+    {
+      "type": 0,
+      "value": "Con archivo: "
+    },
+    {
+      "type": 1,
+      "value": "linked"
+    },
+    {
+      "type": 0,
+      "value": " de "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episodio"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de episodios"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episodios"
             }
           ]
         }

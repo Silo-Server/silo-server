@@ -123783,6 +123783,30 @@
       "value": "order"
     }
   ],
+  "web.item.arrangeSeasons.fromCode": [
+    {
+      "type": 0,
+      "value": "fra "
+    },
+    {
+      "type": 8,
+      "value": "mono",
+      "children": [
+        {
+          "type": 1,
+          "value": "provider"
+        },
+        {
+          "type": 0,
+          "value": " "
+        },
+        {
+          "type": 1,
+          "value": "episode"
+        }
+      ]
+    }
+  ],
   "web.item.arrangeSeasons.fromProvider": [
     {
       "type": 0,
@@ -123805,6 +123829,24 @@
     {
       "type": 0,
       "value": "Fortsett å redigere"
+    }
+  ],
+  "web.item.arrangeSeasons.metaNoteNoProvider": [
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " har ingen detaljer for sesong "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": ". En tittel, beskrivelse eller plakat du legger til her, følger denne sesongen uansett hvor den flyttes."
     }
   ],
   "web.item.arrangeSeasons.metaNoteSeasons": [
@@ -124087,6 +124129,12 @@
     {
       "type": 0,
       "value": "Endringene dine går tapt, og sesongene bygges opp på nytt fra rekkefølgen."
+    }
+  ],
+  "web.item.arrangeSeasons.titleDefault": [
+    {
+      "type": 0,
+      "value": "Standard"
     }
   ],
   "web.item.arrangeSeasons.titleLabel": [
@@ -124561,6 +124609,36 @@
       "value": "Dette låser opp alle felt i denne serien og oppdaterer metadata fra leverandørene dine. Manuelle endringer i serien blir overskrevet. Låste sesonger og episoder beholder endringene sine."
     }
   ],
+  "web.item.editMetadata.resetReorderedSeries": [
+    {
+      "type": 0,
+      "value": "Denne serien bruker sin egen episoderekkefølge, så "
+    },
+    {
+      "type": 1,
+      "value": "reset"
+    },
+    {
+      "type": 0,
+      "value": " fungerer bare på hele serien. Åpne serien og velg "
+    },
+    {
+      "type": 1,
+      "value": "manage"
+    },
+    {
+      "type": 0,
+      "value": " → "
+    },
+    {
+      "type": 1,
+      "value": "episode_order"
+    },
+    {
+      "type": 0,
+      "value": " for å endre rekkefølgen."
+    }
+  ],
   "web.item.editMetadata.resetToProvider": [
     {
       "type": 0,
@@ -124791,6 +124869,20 @@
       "value": "Noen andre har endret episoderekkefølgen for denne serien siden du åpnet den. Se over valget ditt, og bruk det på nytt for å erstatte den."
     }
   ],
+  "web.item.episodeOrder.conflictInlineNow": [
+    {
+      "type": 0,
+      "value": "Noen andre har endret episoderekkefølgen for denne serien siden du åpnet den. Nå er den "
+    },
+    {
+      "type": 1,
+      "value": "order"
+    },
+    {
+      "type": 0,
+      "value": ". Se over valget ditt, og bruk det på nytt for å erstatte den."
+    }
+  ],
   "web.item.episodeOrder.description": [
     {
       "type": 0,
@@ -124989,6 +125081,12 @@
       "value": "»"
     }
   ],
+  "web.item.episodeOrder.order.defaultName": [
+    {
+      "type": 0,
+      "value": "Sendingsrekkefølge"
+    }
+  ],
   "web.item.episodeOrder.order.episodes": [
     {
       "type": 6,
@@ -125181,39 +125279,11 @@
       "value": "Vis filer"
     }
   ],
-  "web.item.episodeOrder.preview.unmatchedTitle": [
+  "web.item.episodeOrder.preview.specialsWithFile": [
     {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " fil passer ikke til denne rekkefølgen og blir ikke koblet"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " filer passer ikke til denne rekkefølgen og blir ikke koblet"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.item.episodeOrder.preview.withFile": [
+      "type": 0,
+      "value": "Filer for "
+    },
     {
       "type": 1,
       "value": "linked"
@@ -125233,7 +125303,7 @@
             },
             {
               "type": 0,
-              "value": " episode har en fil"
+              "value": " spesialepisode"
             }
           ]
         },
@@ -125244,7 +125314,121 @@
             },
             {
               "type": 0,
-              "value": " episoder har en fil"
+              "value": " spesialepisoder"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.item.episodeOrder.preview.titleMismatch": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " fil ville blitt spilt av under tittelen til en annen episode"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " filer ville blitt spilt av under tittelen til en annen episode"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.item.episodeOrder.preview.titleMismatchBody": [
+    {
+      "type": 0,
+      "value": "Numrene deres passer til denne rekkefølgen, men titlene i filnavnene hører til andre episoder. De er trolig navngitt etter en annen rekkefølge."
+    }
+  ],
+  "web.item.episodeOrder.preview.unmatchedTitle": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " fil passer ikke til denne rekkefølgen og blir ikke plassert"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " filer passer ikke til denne rekkefølgen og blir ikke plassert"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.item.episodeOrder.preview.withFile": [
+    {
+      "type": 0,
+      "value": "Filer for "
+    },
+    {
+      "type": 1,
+      "value": "linked"
+    },
+    {
+      "type": 0,
+      "value": " av "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episode"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episoder"
             }
           ]
         }
@@ -125260,7 +125444,7 @@
     },
     {
       "type": 0,
-      "value": " "
+      "value": "-"
     },
     {
       "type": 1,

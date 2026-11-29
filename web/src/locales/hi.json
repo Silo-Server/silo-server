@@ -123071,6 +123071,30 @@
       "value": " से एपिसोड"
     }
   ],
+  "web.item.arrangeSeasons.fromCode": [
+    {
+      "type": 8,
+      "value": "mono",
+      "children": [
+        {
+          "type": 1,
+          "value": "provider"
+        },
+        {
+          "type": 0,
+          "value": " "
+        },
+        {
+          "type": 1,
+          "value": "episode"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " से"
+    }
+  ],
   "web.item.arrangeSeasons.fromProvider": [
     {
       "type": 1,
@@ -123093,6 +123117,24 @@
     {
       "type": 0,
       "value": "एडिट करना जारी रखें"
+    }
+  ],
+  "web.item.arrangeSeasons.metaNoteNoProvider": [
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " में सीज़न "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": " की कोई जानकारी नहीं है। यहाँ जोड़ा गया टाइटल, विवरण या पोस्टर इस सीज़न के साथ बना रहता है, इसे कहीं भी ले जाया जाए।"
     }
   ],
   "web.item.arrangeSeasons.metaNoteSeasons": [
@@ -123375,6 +123417,12 @@
     {
       "type": 0,
       "value": "आपके बदलाव मिट जाएँगे, और सीज़न क्रम के हिसाब से फिर से शुरू से बनेंगे।"
+    }
+  ],
+  "web.item.arrangeSeasons.titleDefault": [
+    {
+      "type": 0,
+      "value": "डिफ़ॉल्ट"
     }
   ],
   "web.item.arrangeSeasons.titleLabel": [
@@ -123849,6 +123897,36 @@
       "value": "इससे इस सीरीज़ के सभी फ़ील्ड अनलॉक हो जाएँगे और आपके प्रोवाइडर से मेटाडेटा रीफ़्रेश होगा। सीरीज़ में हाथ से किए गए सभी बदलाव ओवरराइट हो जाएँगे। लॉक किए गए सीज़न और एपिसोड में किए गए बदलाव बने रहेंगे।"
     }
   ],
+  "web.item.editMetadata.resetReorderedSeries": [
+    {
+      "type": 0,
+      "value": "यह सीरीज़ अपना खुद का एपिसोड क्रम इस्तेमाल करती है, इसलिए "
+    },
+    {
+      "type": 1,
+      "value": "reset"
+    },
+    {
+      "type": 0,
+      "value": " बटन सिर्फ़ पूरी सीरीज़ पर काम करता है। क्रम बदलने के लिए सीरीज़ खोलें और "
+    },
+    {
+      "type": 1,
+      "value": "manage"
+    },
+    {
+      "type": 0,
+      "value": " → "
+    },
+    {
+      "type": 1,
+      "value": "episode_order"
+    },
+    {
+      "type": 0,
+      "value": " चुनें।"
+    }
+  ],
   "web.item.editMetadata.resetToProvider": [
     {
       "type": 0,
@@ -124075,6 +124153,20 @@
       "value": "आपके खोलने के बाद किसी और ने इस सीरीज़ का एपिसोड क्रम बदल दिया है। अपना चुनाव जाँचें, फिर उस क्रम की जगह अपना क्रम रखने के लिए दोबारा लागू करें।"
     }
   ],
+  "web.item.episodeOrder.conflictInlineNow": [
+    {
+      "type": 0,
+      "value": "आपके खोलने के बाद किसी और ने इस सीरीज़ का एपिसोड क्रम बदल दिया है। अब क्रम यह है: "
+    },
+    {
+      "type": 1,
+      "value": "order"
+    },
+    {
+      "type": 0,
+      "value": "। अपना चुनाव जाँचें, फिर उस क्रम की जगह अपना क्रम रखने के लिए दोबारा लागू करें।"
+    }
+  ],
   "web.item.episodeOrder.description": [
     {
       "type": 0,
@@ -124273,6 +124365,12 @@
       "value": "”"
     }
   ],
+  "web.item.episodeOrder.order.defaultName": [
+    {
+      "type": 0,
+      "value": "प्रसारण क्रम"
+    }
+  ],
   "web.item.episodeOrder.order.episodes": [
     {
       "type": 6,
@@ -124461,6 +124559,92 @@
       "value": "फ़ाइलें दिखाएँ"
     }
   ],
+  "web.item.episodeOrder.preview.specialsWithFile": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " स्पेशल में से "
+            },
+            {
+              "type": 1,
+              "value": "linked"
+            },
+            {
+              "type": 0,
+              "value": " के लिए फ़ाइल मौजूद है"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " स्पेशल में से "
+            },
+            {
+              "type": 1,
+              "value": "linked"
+            },
+            {
+              "type": 0,
+              "value": " के लिए फ़ाइल मौजूद है"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.item.episodeOrder.preview.titleMismatch": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " फ़ाइल किसी दूसरे एपिसोड के टाइटल के साथ चलेगी"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " फ़ाइलें किसी दूसरे एपिसोड के टाइटल के साथ चलेंगी"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.item.episodeOrder.preview.titleMismatchBody": [
+    {
+      "type": 0,
+      "value": "इनके नंबर इस क्रम में फ़िट होते हैं, लेकिन इनके नामों में दिए टाइटल दूसरे एपिसोड के हैं। शायद इनके नाम किसी दूसरे क्रम के हिसाब से रखे गए हैं।"
+    }
+  ],
   "web.item.episodeOrder.preview.unmatchedTitle": [
     {
       "type": 6,
@@ -124473,7 +124657,7 @@
             },
             {
               "type": 0,
-              "value": " फ़ाइल इस क्रम में फ़िट नहीं होती और लिंक नहीं होगी"
+              "value": " फ़ाइल इस क्रम में फ़िट नहीं होती और उसे जगह नहीं मिलेगी"
             }
           ]
         },
@@ -124484,7 +124668,7 @@
             },
             {
               "type": 0,
-              "value": " फ़ाइलें इस क्रम में फ़िट नहीं होतीं और लिंक नहीं होंगी"
+              "value": " फ़ाइलें इस क्रम में फ़िट नहीं होतीं और उन्हें जगह नहीं मिलेगी"
             }
           ]
         }
@@ -124513,7 +124697,7 @@
             },
             {
               "type": 0,
-              "value": " में फ़ाइल जुड़ी है"
+              "value": " के लिए फ़ाइल मौजूद है"
             }
           ]
         },
@@ -124532,7 +124716,7 @@
             },
             {
               "type": 0,
-              "value": " में फ़ाइल जुड़ी है"
+              "value": " के लिए फ़ाइल मौजूद है"
             }
           ]
         }
@@ -124684,7 +124868,7 @@
     },
     {
       "type": 0,
-      "value": " में"
+      "value": " के अनुसार"
     }
   ],
   "web.item.episodeOrder.summaryLibrary": [

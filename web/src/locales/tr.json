@@ -122429,6 +122429,30 @@
       "value": "order"
     }
   ],
+  "web.item.arrangeSeasons.fromCode": [
+    {
+      "type": 0,
+      "value": "kaynak: "
+    },
+    {
+      "type": 8,
+      "value": "mono",
+      "children": [
+        {
+          "type": 1,
+          "value": "provider"
+        },
+        {
+          "type": 0,
+          "value": " "
+        },
+        {
+          "type": 1,
+          "value": "episode"
+        }
+      ]
+    }
+  ],
   "web.item.arrangeSeasons.fromProvider": [
     {
       "type": 0,
@@ -122451,6 +122475,24 @@
     {
       "type": 0,
       "value": "Düzenlemeye devam et"
+    }
+  ],
+  "web.item.arrangeSeasons.metaNoteNoProvider": [
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " sağlayıcısında "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": ". sezon için ayrıntı yok. Buraya eklediğiniz başlık, açıklama veya poster, bu sezon nereye taşınırsa taşınsın sezonda kalır."
     }
   ],
   "web.item.arrangeSeasons.metaNoteSeasons": [
@@ -122725,6 +122767,12 @@
     {
       "type": 0,
       "value": "Değişiklikleriniz kaybolur ve sezonlar sıraya göre yeniden oluşturulur."
+    }
+  ],
+  "web.item.arrangeSeasons.titleDefault": [
+    {
+      "type": 0,
+      "value": "Varsayılan"
     }
   ],
   "web.item.arrangeSeasons.titleLabel": [
@@ -123199,6 +123247,36 @@
       "value": "Bu işlem bu dizideki tüm alanların kilidini açar ve meta verileri sağlayıcılarınızdan yeniler. Dizide elle yapılan tüm düzenlemelerin üzerine yazılır. Kilitli sezonlar ve bölümler kendi düzenlemelerini korur."
     }
   ],
+  "web.item.editMetadata.resetReorderedSeries": [
+    {
+      "type": 0,
+      "value": "Bu dizi kendi bölüm sırasını kullandığından "
+    },
+    {
+      "type": 1,
+      "value": "reset"
+    },
+    {
+      "type": 0,
+      "value": " yalnızca dizinin tamamında çalışır. Sırayı değiştirmek için diziyi açın ve "
+    },
+    {
+      "type": 1,
+      "value": "manage"
+    },
+    {
+      "type": 0,
+      "value": " → "
+    },
+    {
+      "type": 1,
+      "value": "episode_order"
+    },
+    {
+      "type": 0,
+      "value": " seçeneğini seçin."
+    }
+  ],
   "web.item.editMetadata.resetToProvider": [
     {
       "type": 0,
@@ -123429,6 +123507,20 @@
       "value": "Siz açtıktan sonra başka biri bu dizinin bölüm sırasını değiştirdi. Seçiminizi gözden geçirin, ardından onun yerine geçmesi için tekrar uygulayın."
     }
   ],
+  "web.item.episodeOrder.conflictInlineNow": [
+    {
+      "type": 0,
+      "value": "Siz açtıktan sonra başka biri bu dizinin bölüm sırasını değiştirdi. Şu anki sıra: "
+    },
+    {
+      "type": 1,
+      "value": "order"
+    },
+    {
+      "type": 0,
+      "value": ". Seçiminizi gözden geçirin, ardından onun yerine geçmesi için tekrar uygulayın."
+    }
+  ],
   "web.item.episodeOrder.description": [
     {
       "type": 0,
@@ -123627,6 +123719,12 @@
       "value": "”"
     }
   ],
+  "web.item.episodeOrder.order.defaultName": [
+    {
+      "type": 0,
+      "value": "Yayın sırası"
+    }
+  ],
   "web.item.episodeOrder.order.episodes": [
     {
       "type": 6,
@@ -123819,6 +123917,88 @@
       "value": "Dosyaları göster"
     }
   ],
+  "web.item.episodeOrder.preview.specialsWithFile": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " özel bölümden"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " özel bölümden"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "linked"
+    },
+    {
+      "type": 0,
+      "value": " tanesinin dosyası var"
+    }
+  ],
+  "web.item.episodeOrder.preview.titleMismatch": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dosya başka bir bölümün başlığıyla oynatılacak"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dosya başka bir bölümün başlığıyla oynatılacak"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.item.episodeOrder.preview.titleMismatchBody": [
+    {
+      "type": 0,
+      "value": "Numaraları bu sıraya uyuyor ancak adlarındaki başlıklar başka bölümlere ait. Büyük olasılıkla başka bir sıraya göre adlandırılmışlar."
+    }
+  ],
   "web.item.episodeOrder.preview.unmatchedTitle": [
     {
       "type": 6,
@@ -123831,7 +124011,7 @@
             },
             {
               "type": 0,
-              "value": " dosya bu sıraya uymuyor ve bağlanmayacak"
+              "value": " dosya bu sıraya uymuyor ve yerleştirilmeyecek"
             }
           ]
         },
@@ -123842,7 +124022,7 @@
             },
             {
               "type": 0,
-              "value": " dosya bu sıraya uymuyor ve bağlanmayacak"
+              "value": " dosya bu sıraya uymuyor ve yerleştirilmeyecek"
             }
           ]
         }
@@ -123863,15 +124043,7 @@
             },
             {
               "type": 0,
-              "value": " bölümden "
-            },
-            {
-              "type": 1,
-              "value": "linked"
-            },
-            {
-              "type": 0,
-              "value": " tanesinin dosyası var"
+              "value": " bölümden"
             }
           ]
         },
@@ -123882,21 +124054,25 @@
             },
             {
               "type": 0,
-              "value": " bölümden "
-            },
-            {
-              "type": 1,
-              "value": "linked"
-            },
-            {
-              "type": 0,
-              "value": " tanesinin dosyası var"
+              "value": " bölümden"
             }
           ]
         }
       },
       "offset": 0,
       "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "linked"
+    },
+    {
+      "type": 0,
+      "value": " tanesinin dosyası var"
     }
   ],
   "web.item.episodeOrder.providerOrder": [
@@ -124034,7 +124210,7 @@
     },
     {
       "type": 0,
-      "value": " · dosya adlandırma: "
+      "value": " · dosyaların adlandırıldığı sıra: "
     },
     {
       "type": 1,

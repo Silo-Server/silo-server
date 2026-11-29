@@ -146781,6 +146781,30 @@
       "value": "order"
     }
   ],
+  "web.item.arrangeSeasons.fromCode": [
+    {
+      "type": 0,
+      "value": "według "
+    },
+    {
+      "type": 8,
+      "value": "mono",
+      "children": [
+        {
+          "type": 1,
+          "value": "provider"
+        },
+        {
+          "type": 0,
+          "value": " "
+        },
+        {
+          "type": 1,
+          "value": "episode"
+        }
+      ]
+    }
+  ],
   "web.item.arrangeSeasons.fromProvider": [
     {
       "type": 0,
@@ -146803,6 +146827,28 @@
     {
       "type": 0,
       "value": "Kontynuuj edycję"
+    }
+  ],
+  "web.item.arrangeSeasons.metaNoteNoProvider": [
+    {
+      "type": 0,
+      "value": "Dostawca "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " nie ma szczegółów sezonu "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": ". Tytuł, opis lub plakat dodany tutaj pozostaje przy tym sezonie, gdziekolwiek zostanie przeniesiony."
     }
   ],
   "web.item.arrangeSeasons.metaNoteSeasons": [
@@ -147167,6 +147213,12 @@
     {
       "type": 0,
       "value": "Twoje zmiany zostaną utracone, a sezony zostaną ułożone od nowa według kolejności."
+    }
+  ],
+  "web.item.arrangeSeasons.titleDefault": [
+    {
+      "type": 0,
+      "value": "Domyślny"
     }
   ],
   "web.item.arrangeSeasons.titleLabel": [
@@ -147641,6 +147693,36 @@
       "value": "Spowoduje to odblokowanie wszystkich pól tego serialu i odświeżenie metadanych od dostawców. Ręczne zmiany w serialu zostaną nadpisane. Zablokowane sezony i odcinki zachowają swoje zmiany."
     }
   ],
+  "web.item.editMetadata.resetReorderedSeries": [
+    {
+      "type": 0,
+      "value": "Ten serial używa własnej kolejności odcinków, więc przycisk "
+    },
+    {
+      "type": 1,
+      "value": "reset"
+    },
+    {
+      "type": 0,
+      "value": " działa tylko dla całego serialu. Aby zmienić kolejność, otwórz serial i wybierz "
+    },
+    {
+      "type": 1,
+      "value": "manage"
+    },
+    {
+      "type": 0,
+      "value": " → "
+    },
+    {
+      "type": 1,
+      "value": "episode_order"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
   "web.item.editMetadata.resetToProvider": [
     {
       "type": 0,
@@ -147871,6 +147953,20 @@
       "value": "Ktoś inny zmienił kolejność odcinków tego serialu po otwarciu tego okna. Sprawdź swój wybór i zastosuj go ponownie, aby ją zastąpić."
     }
   ],
+  "web.item.episodeOrder.conflictInlineNow": [
+    {
+      "type": 0,
+      "value": "Ktoś inny zmienił kolejność odcinków tego serialu po otwarciu tego okna. Obecna kolejność: "
+    },
+    {
+      "type": 1,
+      "value": "order"
+    },
+    {
+      "type": 0,
+      "value": ". Sprawdź swój wybór i zastosuj go ponownie, aby ją zastąpić."
+    }
+  ],
   "web.item.episodeOrder.description": [
     {
       "type": 0,
@@ -148071,6 +148167,12 @@
     {
       "type": 0,
       "value": "”"
+    }
+  ],
+  "web.item.episodeOrder.order.defaultName": [
+    {
+      "type": 0,
+      "value": "Kolejność emisji"
     }
   ],
   "web.item.episodeOrder.order.episodes": [
@@ -148323,61 +148425,11 @@
       "value": "Pokaż pliki"
     }
   ],
-  "web.item.episodeOrder.preview.unmatchedTitle": [
+  "web.item.episodeOrder.preview.specialsWithFile": [
     {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " plik nie pasuje do tej kolejności i nie zostanie powiązany"
-            }
-          ]
-        },
-        "few": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " pliki nie pasują do tej kolejności i nie zostaną powiązane"
-            }
-          ]
-        },
-        "many": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " plików nie pasuje do tej kolejności i nie zostanie powiązanych"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " pliku nie pasuje do tej kolejności i nie zostanie powiązane"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.item.episodeOrder.preview.withFile": [
+      "type": 0,
+      "value": "Pliki dla "
+    },
     {
       "type": 1,
       "value": "linked"
@@ -148397,7 +148449,7 @@
             },
             {
               "type": 0,
-              "value": " odcinka ma plik"
+              "value": " odcinka specjalnego"
             }
           ]
         },
@@ -148408,7 +148460,7 @@
             },
             {
               "type": 0,
-              "value": " odcinków ma plik"
+              "value": " odcinków specjalnych"
             }
           ]
         },
@@ -148419,7 +148471,7 @@
             },
             {
               "type": 0,
-              "value": " odcinków ma plik"
+              "value": " odcinków specjalnych"
             }
           ]
         },
@@ -148430,7 +148482,187 @@
             },
             {
               "type": 0,
-              "value": " odcinka ma plik"
+              "value": " odcinka specjalnego"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.item.episodeOrder.preview.titleMismatch": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " plik byłby odtwarzany pod tytułem innego odcinka"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " pliki byłyby odtwarzane pod tytułem innego odcinka"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " plików byłoby odtwarzanych pod tytułem innego odcinka"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " pliku byłoby odtwarzane pod tytułem innego odcinka"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.item.episodeOrder.preview.titleMismatchBody": [
+    {
+      "type": 0,
+      "value": "Ich numery pasują do tej kolejności, ale tytuły w ich nazwach należą do innych odcinków. Prawdopodobnie nazwano je według innej kolejności."
+    }
+  ],
+  "web.item.episodeOrder.preview.unmatchedTitle": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " plik nie pasuje do tej kolejności i nie zostanie umieszczony"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " pliki nie pasują do tej kolejności i nie zostaną umieszczone"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " plików nie pasuje do tej kolejności i nie zostanie umieszczonych"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " pliku nie pasuje do tej kolejności i nie zostanie umieszczone"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.item.episodeOrder.preview.withFile": [
+    {
+      "type": 0,
+      "value": "Pliki dla "
+    },
+    {
+      "type": 1,
+      "value": "linked"
+    },
+    {
+      "type": 0,
+      "value": " z "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " odcinka"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " odcinków"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " odcinków"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " odcinka"
             }
           ]
         }

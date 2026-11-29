@@ -147370,6 +147370,30 @@
       "value": "order"
     }
   ],
+  "web.item.arrangeSeasons.fromCode": [
+    {
+      "type": 0,
+      "value": "из "
+    },
+    {
+      "type": 8,
+      "value": "mono",
+      "children": [
+        {
+          "type": 1,
+          "value": "provider"
+        },
+        {
+          "type": 0,
+          "value": " "
+        },
+        {
+          "type": 1,
+          "value": "episode"
+        }
+      ]
+    }
+  ],
   "web.item.arrangeSeasons.fromProvider": [
     {
       "type": 0,
@@ -147392,6 +147416,28 @@
     {
       "type": 0,
       "value": "Продолжить редактирование"
+    }
+  ],
+  "web.item.arrangeSeasons.metaNoteNoProvider": [
+    {
+      "type": 0,
+      "value": "У провайдера "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " нет сведений о сезоне "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": ". Название, описание или постер, добавленные здесь, останутся с этим сезоном, куда бы его ни переместили."
     }
   ],
   "web.item.arrangeSeasons.metaNoteSeasons": [
@@ -147756,6 +147802,12 @@
     {
       "type": 0,
       "value": "Ваши изменения будут потеряны, а сезоны будут заново построены по порядку."
+    }
+  ],
+  "web.item.arrangeSeasons.titleDefault": [
+    {
+      "type": 0,
+      "value": "По умолчанию"
     }
   ],
   "web.item.arrangeSeasons.titleLabel": [
@@ -148234,6 +148286,36 @@
       "value": "Все поля этого сериала будут разблокированы, а метаданные обновлены из ваших провайдеров. Изменения сериала, внесённые вручную, будут перезаписаны. Заблокированные сезоны и серии сохранят свои изменения."
     }
   ],
+  "web.item.editMetadata.resetReorderedSeries": [
+    {
+      "type": 0,
+      "value": "У этого сериала собственный порядок серий, поэтому «"
+    },
+    {
+      "type": 1,
+      "value": "reset"
+    },
+    {
+      "type": 0,
+      "value": "» работает только для всего сериала. Чтобы изменить порядок, откройте сериал и выберите «"
+    },
+    {
+      "type": 1,
+      "value": "manage"
+    },
+    {
+      "type": 0,
+      "value": "» → «"
+    },
+    {
+      "type": 1,
+      "value": "episode_order"
+    },
+    {
+      "type": 0,
+      "value": "»."
+    }
+  ],
   "web.item.editMetadata.resetToProvider": [
     {
       "type": 0,
@@ -148468,6 +148550,20 @@
       "value": "Пока окно было открыто, кто-то другой изменил порядок серий этого сериала. Проверьте свой выбор и примените его снова, чтобы заменить чужие изменения."
     }
   ],
+  "web.item.episodeOrder.conflictInlineNow": [
+    {
+      "type": 0,
+      "value": "Пока окно было открыто, кто-то другой изменил порядок серий этого сериала. Текущий порядок: "
+    },
+    {
+      "type": 1,
+      "value": "order"
+    },
+    {
+      "type": 0,
+      "value": ". Проверьте свой выбор и примените его снова, чтобы заменить чужие изменения."
+    }
+  ],
   "web.item.episodeOrder.description": [
     {
       "type": 0,
@@ -148664,6 +148760,12 @@
     {
       "type": 0,
       "value": "»"
+    }
+  ],
+  "web.item.episodeOrder.order.defaultName": [
+    {
+      "type": 0,
+      "value": "Порядок выхода"
     }
   ],
   "web.item.episodeOrder.order.episodes": [
@@ -148920,6 +149022,132 @@
       "value": "Показать файлы"
     }
   ],
+  "web.item.episodeOrder.preview.specialsWithFile": [
+    {
+      "type": 0,
+      "value": "Файлы есть для "
+    },
+    {
+      "type": 1,
+      "value": "linked"
+    },
+    {
+      "type": 0,
+      "value": " из "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " спецвыпуска"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " спецвыпусков"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " спецвыпусков"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " спецвыпуска"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.item.episodeOrder.preview.titleMismatch": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " файл будет воспроизводиться под названием другой серии"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " файла будут воспроизводиться под названием другой серии"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " файлов будут воспроизводиться под названием другой серии"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " файла будут воспроизводиться под названием другой серии"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.item.episodeOrder.preview.titleMismatchBody": [
+    {
+      "type": 0,
+      "value": "Их номера подходят к этому порядку, но названия в именах файлов относятся к другим сериям. Вероятно, файлы названы по другому порядку."
+    }
+  ],
   "web.item.episodeOrder.preview.unmatchedTitle": [
     {
       "type": 6,
@@ -148932,7 +149160,7 @@
             },
             {
               "type": 0,
-              "value": " файл не соответствует этому порядку и не будет связан"
+              "value": " файл не подходит к этому порядку и не будет размещён"
             }
           ]
         },
@@ -148943,7 +149171,7 @@
             },
             {
               "type": 0,
-              "value": " файла не соответствуют этому порядку и не будут связаны"
+              "value": " файла не подходят к этому порядку и не будут размещены"
             }
           ]
         },
@@ -148954,7 +149182,7 @@
             },
             {
               "type": 0,
-              "value": " файлов не соответствуют этому порядку и не будут связаны"
+              "value": " файлов не подходят к этому порядку и не будут размещены"
             }
           ]
         },
@@ -148965,7 +149193,7 @@
             },
             {
               "type": 0,
-              "value": " файла не соответствуют этому порядку и не будут связаны"
+              "value": " файла не подходят к этому порядку и не будут размещены"
             }
           ]
         }
@@ -148977,7 +149205,7 @@
   "web.item.episodeOrder.preview.withFile": [
     {
       "type": 0,
-      "value": "С файлом: "
+      "value": "Файлы есть для "
     },
     {
       "type": 1,

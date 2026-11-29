@@ -135057,6 +135057,30 @@
       "value": "order"
     }
   ],
+  "web.item.arrangeSeasons.fromCode": [
+    {
+      "type": 0,
+      "value": "iz "
+    },
+    {
+      "type": 8,
+      "value": "mono",
+      "children": [
+        {
+          "type": 1,
+          "value": "provider"
+        },
+        {
+          "type": 0,
+          "value": " "
+        },
+        {
+          "type": 1,
+          "value": "episode"
+        }
+      ]
+    }
+  ],
   "web.item.arrangeSeasons.fromProvider": [
     {
       "type": 0,
@@ -135079,6 +135103,24 @@
     {
       "type": 0,
       "value": "Nastavi uređivati"
+    }
+  ],
+  "web.item.arrangeSeasons.metaNoteNoProvider": [
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " nema podataka za sezonu "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": ". Naslov, opis ili poster koji ovdje dodate ostaju uz ovu sezonu kamo god se premjestila."
     }
   ],
   "web.item.arrangeSeasons.metaNoteSeasons": [
@@ -135402,6 +135444,12 @@
     {
       "type": 0,
       "value": "Vaše promjene bit će izgubljene, a sezone će se ponovno složiti prema redoslijedu."
+    }
+  ],
+  "web.item.arrangeSeasons.titleDefault": [
+    {
+      "type": 0,
+      "value": "Zadano"
     }
   ],
   "web.item.arrangeSeasons.titleLabel": [
@@ -135876,6 +135924,36 @@
       "value": "Time ćete otključati sva polja ove serije i osvježiti metapodatke od svojih pružatelja. Sve ručne izmjene serije bit će prebrisane. Zaključane sezone i epizode zadržavaju svoje izmjene."
     }
   ],
+  "web.item.editMetadata.resetReorderedSeries": [
+    {
+      "type": 0,
+      "value": "Ova serija koristi vlastiti redoslijed epizoda pa opcija "
+    },
+    {
+      "type": 1,
+      "value": "reset"
+    },
+    {
+      "type": 0,
+      "value": " radi samo za cijelu seriju. Da biste promijenili redoslijed, otvorite seriju i odaberite "
+    },
+    {
+      "type": 1,
+      "value": "manage"
+    },
+    {
+      "type": 0,
+      "value": " → "
+    },
+    {
+      "type": 1,
+      "value": "episode_order"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
   "web.item.editMetadata.resetToProvider": [
     {
       "type": 0,
@@ -136106,6 +136184,20 @@
       "value": "Netko je drugi promijenio redoslijed epizoda ove serije otkad ste je otvorili. Provjerite svoj odabir, a zatim ga ponovno primijenite da biste zamijenili tu promjenu."
     }
   ],
+  "web.item.episodeOrder.conflictInlineNow": [
+    {
+      "type": 0,
+      "value": "Netko je drugi promijenio redoslijed epizoda ove serije otkad ste je otvorili. Trenutačni redoslijed: "
+    },
+    {
+      "type": 1,
+      "value": "order"
+    },
+    {
+      "type": 0,
+      "value": ". Provjerite svoj odabir, a zatim ga ponovno primijenite da biste zamijenili tu promjenu."
+    }
+  ],
   "web.item.episodeOrder.description": [
     {
       "type": 0,
@@ -136302,6 +136394,12 @@
     {
       "type": 0,
       "value": "“"
+    }
+  ],
+  "web.item.episodeOrder.order.defaultName": [
+    {
+      "type": 0,
+      "value": "Redoslijed emitiranja"
     }
   ],
   "web.item.episodeOrder.order.episodes": [
@@ -136508,7 +136606,7 @@
   "web.item.episodeOrder.preview.readAs": [
     {
       "type": 0,
-      "value": "Čitaj datoteke kao "
+      "value": "Čitaj datoteke prema: "
     },
     {
       "type": 1,
@@ -136521,50 +136619,11 @@
       "value": "Prikaži datoteke"
     }
   ],
-  "web.item.episodeOrder.preview.unmatchedTitle": [
+  "web.item.episodeOrder.preview.specialsWithFile": [
     {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " datoteka ne odgovara ovom redoslijedu i neće biti povezana"
-            }
-          ]
-        },
-        "few": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " datoteke ne odgovaraju ovom redoslijedu i neće biti povezane"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " datoteka ne odgovara ovom redoslijedu i neće biti povezano"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.item.episodeOrder.preview.withFile": [
+      "type": 0,
+      "value": "Datoteke za "
+    },
     {
       "type": 1,
       "value": "linked"
@@ -136584,7 +136643,7 @@
             },
             {
               "type": 0,
-              "value": " epizode ima datoteku"
+              "value": " specijala"
             }
           ]
         },
@@ -136595,7 +136654,7 @@
             },
             {
               "type": 0,
-              "value": " epizode ima datoteku"
+              "value": " specijala"
             }
           ]
         },
@@ -136606,7 +136665,154 @@
             },
             {
               "type": 0,
-              "value": " epizoda ima datoteku"
+              "value": " specijala"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.item.episodeOrder.preview.titleMismatch": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " datoteka reproducirala bi se pod naslovom druge epizode"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " datoteke reproducirale bi se pod naslovom druge epizode"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " datoteka reproduciralo bi se pod naslovom druge epizode"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.item.episodeOrder.preview.titleMismatchBody": [
+    {
+      "type": 0,
+      "value": "Njihovi brojevi odgovaraju ovom redoslijedu, ali naslovi u njihovim nazivima pripadaju drugim epizodama. Vjerojatno su imenovane prema drugom redoslijedu."
+    }
+  ],
+  "web.item.episodeOrder.preview.unmatchedTitle": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " datoteka ne odgovara ovom redoslijedu i neće biti smještena"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " datoteke ne odgovaraju ovom redoslijedu i neće biti smještene"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " datoteka ne odgovara ovom redoslijedu i neće biti smješteno"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.item.episodeOrder.preview.withFile": [
+    {
+      "type": 0,
+      "value": "Datoteke za "
+    },
+    {
+      "type": 1,
+      "value": "linked"
+    },
+    {
+      "type": 0,
+      "value": " od "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizode"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizode"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizoda"
             }
           ]
         }

@@ -135061,6 +135061,30 @@
       "value": "order"
     }
   ],
+  "web.item.arrangeSeasons.fromCode": [
+    {
+      "type": 0,
+      "value": "segons "
+    },
+    {
+      "type": 8,
+      "value": "mono",
+      "children": [
+        {
+          "type": 1,
+          "value": "provider"
+        },
+        {
+          "type": 0,
+          "value": " "
+        },
+        {
+          "type": 1,
+          "value": "episode"
+        }
+      ]
+    }
+  ],
   "web.item.arrangeSeasons.fromProvider": [
     {
       "type": 0,
@@ -135083,6 +135107,24 @@
     {
       "type": 0,
       "value": "Continua editant"
+    }
+  ],
+  "web.item.arrangeSeasons.metaNoteNoProvider": [
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " no té detalls per a la temporada "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": ". Un títol, una descripció o un pòster que hi afegeixis es mantenen amb aquesta temporada allà on es mogui."
     }
   ],
   "web.item.arrangeSeasons.metaNoteSeasons": [
@@ -135406,6 +135448,12 @@
     {
       "type": 0,
       "value": "Es perdran els canvis i les temporades tornaran a començar a partir de l’ordre."
+    }
+  ],
+  "web.item.arrangeSeasons.titleDefault": [
+    {
+      "type": 0,
+      "value": "Predeterminat"
     }
   ],
   "web.item.arrangeSeasons.titleLabel": [
@@ -135880,6 +135928,36 @@
       "value": "Això desbloquejarà tots els camps d’aquesta sèrie i actualitzarà les metadades des dels teus proveïdors. Les edicions manuals de la sèrie se sobreescriuran. Les temporades i els episodis bloquejats conserven les seves edicions."
     }
   ],
+  "web.item.editMetadata.resetReorderedSeries": [
+    {
+      "type": 0,
+      "value": "Aquesta sèrie utilitza el seu propi ordre d’episodis, de manera que "
+    },
+    {
+      "type": 1,
+      "value": "reset"
+    },
+    {
+      "type": 0,
+      "value": " només funciona amb tota la sèrie. Per canviar l’ordre, obre la sèrie i tria "
+    },
+    {
+      "type": 1,
+      "value": "manage"
+    },
+    {
+      "type": 0,
+      "value": " → "
+    },
+    {
+      "type": 1,
+      "value": "episode_order"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
   "web.item.editMetadata.resetToProvider": [
     {
       "type": 0,
@@ -136110,6 +136188,20 @@
       "value": "Algú altre ha canviat l’ordre d’episodis d’aquesta sèrie des que l’has obert. Revisa la tria i torna a aplicar-la per substituir-lo."
     }
   ],
+  "web.item.episodeOrder.conflictInlineNow": [
+    {
+      "type": 0,
+      "value": "Algú altre ha canviat l’ordre d’episodis d’aquesta sèrie des que l’has obert. L’ordre actual és "
+    },
+    {
+      "type": 1,
+      "value": "order"
+    },
+    {
+      "type": 0,
+      "value": ". Revisa la tria i torna a aplicar-la per substituir-lo."
+    }
+  ],
   "web.item.episodeOrder.description": [
     {
       "type": 0,
@@ -136306,6 +136398,12 @@
     {
       "type": 0,
       "value": "»"
+    }
+  ],
+  "web.item.episodeOrder.order.defaultName": [
+    {
+      "type": 0,
+      "value": "Ordre d’emissió"
     }
   ],
   "web.item.episodeOrder.order.episodes": [
@@ -136524,7 +136622,7 @@
   "web.item.episodeOrder.preview.readAs": [
     {
       "type": 0,
-      "value": "Llegeix els fitxers com a "
+      "value": "Llegeix els fitxers segons "
     },
     {
       "type": 1,
@@ -136535,6 +136633,122 @@
     {
       "type": 0,
       "value": "Mostra els fitxers"
+    }
+  ],
+  "web.item.episodeOrder.preview.specialsWithFile": [
+    {
+      "type": 0,
+      "value": "Fitxers per a "
+    },
+    {
+      "type": 1,
+      "value": "linked"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "d’"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " especial"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "d’"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " d’especials"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "de "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " especials"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.item.episodeOrder.preview.titleMismatch": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " fitxer es reproduiria amb el títol d’un altre episodi"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de fitxers es reproduirien amb el títol d’un altre episodi"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " fitxers es reproduirien amb el títol d’un altre episodi"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.item.episodeOrder.preview.titleMismatchBody": [
+    {
+      "type": 0,
+      "value": "Els seus números encaixen en aquest ordre, però els títols dels seus noms pertanyen a altres episodis. Probablement tenen els noms segons un altre ordre."
     }
   ],
   "web.item.episodeOrder.preview.unmatchedTitle": [
@@ -136549,7 +136763,7 @@
             },
             {
               "type": 0,
-              "value": " fitxer no encaixa en aquest ordre i no s’enllaçarà"
+              "value": " fitxer no encaixa en aquest ordre i no es col·locarà"
             }
           ]
         },
@@ -136560,7 +136774,7 @@
             },
             {
               "type": 0,
-              "value": " de fitxers no encaixen en aquest ordre i no s’enllaçaran"
+              "value": " de fitxers no encaixen en aquest ordre i no es col·locaran"
             }
           ]
         },
@@ -136571,7 +136785,7 @@
             },
             {
               "type": 0,
-              "value": " fitxers no encaixen en aquest ordre i no s’enllaçaran"
+              "value": " fitxers no encaixen en aquest ordre i no es col·locaran"
             }
           ]
         }
@@ -136582,6 +136796,18 @@
   ],
   "web.item.episodeOrder.preview.withFile": [
     {
+      "type": 0,
+      "value": "Fitxers per a "
+    },
+    {
+      "type": 1,
+      "value": "linked"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
       "type": 6,
       "value": "count",
       "options": {
@@ -136589,18 +136815,14 @@
           "value": [
             {
               "type": 0,
-              "value": "Episodis amb fitxer: "
-            },
-            {
-              "type": 1,
-              "value": "linked"
-            },
-            {
-              "type": 0,
-              "value": "/"
+              "value": "d’"
             },
             {
               "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episodi"
             }
           ]
         },
@@ -136608,18 +136830,14 @@
           "value": [
             {
               "type": 0,
-              "value": "Episodis amb fitxer: "
-            },
-            {
-              "type": 1,
-              "value": "linked"
-            },
-            {
-              "type": 0,
-              "value": "/"
+              "value": "d’"
             },
             {
               "type": 7
+            },
+            {
+              "type": 0,
+              "value": " d’episodis"
             }
           ]
         },
@@ -136627,18 +136845,14 @@
           "value": [
             {
               "type": 0,
-              "value": "Episodis amb fitxer: "
-            },
-            {
-              "type": 1,
-              "value": "linked"
-            },
-            {
-              "type": 0,
-              "value": "/"
+              "value": "de "
             },
             {
               "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episodis"
             }
           ]
         }

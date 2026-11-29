@@ -114074,6 +114074,30 @@
       "value": "order"
     }
   ],
+  "web.item.arrangeSeasons.fromCode": [
+    {
+      "type": 0,
+      "value": "來自 "
+    },
+    {
+      "type": 8,
+      "value": "mono",
+      "children": [
+        {
+          "type": 1,
+          "value": "provider"
+        },
+        {
+          "type": 0,
+          "value": " "
+        },
+        {
+          "type": 1,
+          "value": "episode"
+        }
+      ]
+    }
+  ],
   "web.item.arrangeSeasons.fromProvider": [
     {
       "type": 0,
@@ -114100,6 +114124,24 @@
     {
       "type": 0,
       "value": "繼續編輯"
+    }
+  ],
+  "web.item.arrangeSeasons.metaNoteNoProvider": [
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " 沒有第 "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": " 季的詳細資料。你在這裡新增的標題、描述或海報，無論此季移至何處都會保留。"
     }
   ],
   "web.item.arrangeSeasons.metaNoteSeasons": [
@@ -114345,6 +114387,12 @@
     {
       "type": 0,
       "value": "你的變更將會遺失，各季會依該順序重新建立。"
+    }
+  ],
+  "web.item.arrangeSeasons.titleDefault": [
+    {
+      "type": 0,
+      "value": "預設"
     }
   ],
   "web.item.arrangeSeasons.titleLabel": [
@@ -114827,6 +114875,36 @@
       "value": "這會解鎖這部影集的所有欄位，並從你的提供者重新整理中繼資料。你對影集的手動編輯都會被覆寫。已鎖定的季和集會保留其編輯內容。"
     }
   ],
+  "web.item.editMetadata.resetReorderedSeries": [
+    {
+      "type": 0,
+      "value": "這部影集使用自己的集數順序，因此「"
+    },
+    {
+      "type": 1,
+      "value": "reset"
+    },
+    {
+      "type": 0,
+      "value": "」只能套用於整部影集。若要變更順序，請開啟影集並選擇「"
+    },
+    {
+      "type": 1,
+      "value": "manage"
+    },
+    {
+      "type": 0,
+      "value": " → "
+    },
+    {
+      "type": 1,
+      "value": "episode_order"
+    },
+    {
+      "type": 0,
+      "value": "」。"
+    }
+  ],
   "web.item.editMetadata.resetToProvider": [
     {
       "type": 0,
@@ -115057,6 +115135,20 @@
       "value": "在你開啟後，有其他人變更了這部影集的集數順序。請檢查你的選擇，然後再次套用以取代。"
     }
   ],
+  "web.item.episodeOrder.conflictInlineNow": [
+    {
+      "type": 0,
+      "value": "在你開啟後，有其他人變更了這部影集的集數順序，目前為 "
+    },
+    {
+      "type": 1,
+      "value": "order"
+    },
+    {
+      "type": 0,
+      "value": "。請檢查你的選擇，然後再次套用以取代。"
+    }
+  ],
   "web.item.episodeOrder.description": [
     {
       "type": 0,
@@ -115255,6 +115347,12 @@
       "value": "」"
     }
   ],
+  "web.item.episodeOrder.order.defaultName": [
+    {
+      "type": 0,
+      "value": "播出順序"
+    }
+  ],
   "web.item.episodeOrder.order.episodes": [
     {
       "type": 6,
@@ -115414,6 +115512,62 @@
       "value": "顯示檔案"
     }
   ],
+  "web.item.episodeOrder.preview.specialsWithFile": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " 個特別篇中有 "
+            },
+            {
+              "type": 1,
+              "value": "linked"
+            },
+            {
+              "type": 0,
+              "value": " 個有檔案"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.item.episodeOrder.preview.titleMismatch": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " 個檔案會以其他集的標題播放"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.item.episodeOrder.preview.titleMismatchBody": [
+    {
+      "type": 0,
+      "value": "這些檔案的編號符合此順序，但名稱中的標題屬於其他集。它們可能是依其他順序命名的。"
+    }
+  ],
   "web.item.episodeOrder.preview.unmatchedTitle": [
     {
       "type": 6,
@@ -115426,7 +115580,7 @@
             },
             {
               "type": 0,
-              "value": " 個檔案不符合此順序，將不會連結"
+              "value": " 個檔案不符合此順序，將不會放置"
             }
           ]
         }

@@ -124603,6 +124603,30 @@
       "value": "order"
     }
   ],
+  "web.item.arrangeSeasons.fromCode": [
+    {
+      "type": 0,
+      "value": "allikas: "
+    },
+    {
+      "type": 8,
+      "value": "mono",
+      "children": [
+        {
+          "type": 1,
+          "value": "provider"
+        },
+        {
+          "type": 0,
+          "value": " "
+        },
+        {
+          "type": 1,
+          "value": "episode"
+        }
+      ]
+    }
+  ],
   "web.item.arrangeSeasons.fromProvider": [
     {
       "type": 0,
@@ -124629,6 +124653,28 @@
     {
       "type": 0,
       "value": "Jätka muutmist"
+    }
+  ],
+  "web.item.arrangeSeasons.metaNoteNoProvider": [
+    {
+      "type": 0,
+      "value": "Teenusepakkujal "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " pole "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": ". hooaja kohta üksikasju. Siin lisatud pealkiri, kirjeldus või plakat jääb selle hooaja juurde, kuhu iganes see teisaldatakse."
     }
   ],
   "web.item.arrangeSeasons.metaNoteSeasons": [
@@ -124907,6 +124953,12 @@
     {
       "type": 0,
       "value": "Teie muudatused lähevad kaotsi ja hooajad luuakse järjekorra põhjal uuesti."
+    }
+  ],
+  "web.item.arrangeSeasons.titleDefault": [
+    {
+      "type": 0,
+      "value": "Vaikimisi"
     }
   ],
   "web.item.arrangeSeasons.titleLabel": [
@@ -125389,6 +125441,36 @@
       "value": "See avab selle sarja kõigi väljade luku ja värskendab metaandmeid teie teenusepakkujatelt. Kõik sarjale käsitsi tehtud muudatused kirjutatakse üle. Lukustatud hooajad ja osad säilitavad oma muudatused."
     }
   ],
+  "web.item.editMetadata.resetReorderedSeries": [
+    {
+      "type": 0,
+      "value": "Sellel sarjal on oma osade järjestus, seega toimib nupp „"
+    },
+    {
+      "type": 1,
+      "value": "reset"
+    },
+    {
+      "type": 0,
+      "value": "“ ainult kogu sarja puhul. Järjestuse muutmiseks avage sari ja valige „"
+    },
+    {
+      "type": 1,
+      "value": "manage"
+    },
+    {
+      "type": 0,
+      "value": " → "
+    },
+    {
+      "type": 1,
+      "value": "episode_order"
+    },
+    {
+      "type": 0,
+      "value": "“."
+    }
+  ],
   "web.item.editMetadata.resetToProvider": [
     {
       "type": 0,
@@ -125623,6 +125705,20 @@
       "value": "Keegi teine muutis selle sarja osade järjestust pärast seda, kui te selle avasite. Vaadake oma valik üle ja rakendage see uuesti, et teise kasutaja muudatus asendada."
     }
   ],
+  "web.item.episodeOrder.conflictInlineNow": [
+    {
+      "type": 0,
+      "value": "Keegi teine muutis selle sarja osade järjestust pärast seda, kui te selle avasite. Praegune järjestus: "
+    },
+    {
+      "type": 1,
+      "value": "order"
+    },
+    {
+      "type": 0,
+      "value": ". Vaadake oma valik üle ja rakendage see uuesti, et teise kasutaja muudatus asendada."
+    }
+  ],
   "web.item.episodeOrder.description": [
     {
       "type": 0,
@@ -125821,6 +125917,12 @@
       "value": "“"
     }
   ],
+  "web.item.episodeOrder.order.defaultName": [
+    {
+      "type": 0,
+      "value": "Eetrijärjestus"
+    }
+  ],
   "web.item.episodeOrder.order.episodes": [
     {
       "type": 6,
@@ -126013,6 +126115,88 @@
       "value": "Näita faile"
     }
   ],
+  "web.item.episodeOrder.preview.specialsWithFile": [
+    {
+      "type": 0,
+      "value": "Failiga eriosi: "
+    },
+    {
+      "type": 1,
+      "value": "linked"
+    },
+    {
+      "type": 0,
+      "value": ", kokku "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " eriosa"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " eriosa"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.item.episodeOrder.preview.titleMismatch": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " fail esitataks teise osa pealkirja all"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " faili esitataks teise osa pealkirja all"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.item.episodeOrder.preview.titleMismatchBody": [
+    {
+      "type": 0,
+      "value": "Nende numbrid sobivad selle järjestusega, kuid nende nimedes olevad pealkirjad kuuluvad teistele osadele. Tõenäoliselt on need nimetatud mõne teise järjestuse järgi."
+    }
+  ],
   "web.item.episodeOrder.preview.unmatchedTitle": [
     {
       "type": 6,
@@ -126025,7 +126209,7 @@
             },
             {
               "type": 0,
-              "value": " fail ei sobi selle järjestusega ja seda ei seota"
+              "value": " fail ei sobi selle järjestusega ja seda ei paigutata"
             }
           ]
         },
@@ -126036,7 +126220,7 @@
             },
             {
               "type": 0,
-              "value": " faili ei sobi selle järjestusega ja neid ei seota"
+              "value": " faili ei sobi selle järjestusega ja neid ei paigutata"
             }
           ]
         }
@@ -126056,7 +126240,7 @@
     },
     {
       "type": 0,
-      "value": "/"
+      "value": ", kokku "
     },
     {
       "type": 6,
@@ -126066,6 +126250,10 @@
           "value": [
             {
               "type": 7
+            },
+            {
+              "type": 0,
+              "value": " osa"
             }
           ]
         },
@@ -126073,6 +126261,10 @@
           "value": [
             {
               "type": 7
+            },
+            {
+              "type": 0,
+              "value": " osa"
             }
           ]
         }

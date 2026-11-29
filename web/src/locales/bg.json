@@ -124205,6 +124205,30 @@
       "value": "order"
     }
   ],
+  "web.item.arrangeSeasons.fromCode": [
+    {
+      "type": 0,
+      "value": "от "
+    },
+    {
+      "type": 8,
+      "value": "mono",
+      "children": [
+        {
+          "type": 1,
+          "value": "provider"
+        },
+        {
+          "type": 0,
+          "value": " "
+        },
+        {
+          "type": 1,
+          "value": "episode"
+        }
+      ]
+    }
+  ],
   "web.item.arrangeSeasons.fromProvider": [
     {
       "type": 0,
@@ -124227,6 +124251,28 @@
     {
       "type": 0,
       "value": "Продължаване на редактирането"
+    }
+  ],
+  "web.item.arrangeSeasons.metaNoteNoProvider": [
+    {
+      "type": 0,
+      "value": "Доставчикът "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " няма данни за сезон "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": ". Заглавие, описание или постер, които добавите тук, остават с този сезон, където и да бъде преместен."
     }
   ],
   "web.item.arrangeSeasons.metaNoteSeasons": [
@@ -124501,6 +124547,12 @@
     {
       "type": 0,
       "value": "Промените ви ще бъдат загубени и сезоните ще започнат отново от реда."
+    }
+  ],
+  "web.item.arrangeSeasons.titleDefault": [
+    {
+      "type": 0,
+      "value": "По подразбиране"
     }
   ],
   "web.item.arrangeSeasons.titleLabel": [
@@ -124975,6 +125027,36 @@
       "value": "Това ще отключи всички полета на този сериал и ще опресни метаданните от вашите доставчици. Всички ръчни редакции на сериала ще бъдат презаписани. Заключените сезони и епизоди запазват редакциите си."
     }
   ],
+  "web.item.editMetadata.resetReorderedSeries": [
+    {
+      "type": 0,
+      "value": "Този сериал използва собствен ред на епизодите, затова бутонът „"
+    },
+    {
+      "type": 1,
+      "value": "reset"
+    },
+    {
+      "type": 0,
+      "value": "“ работи само за целия сериал. За да промените реда, отворете сериала и изберете „"
+    },
+    {
+      "type": 1,
+      "value": "manage"
+    },
+    {
+      "type": 0,
+      "value": "“ → „"
+    },
+    {
+      "type": 1,
+      "value": "episode_order"
+    },
+    {
+      "type": 0,
+      "value": "“."
+    }
+  ],
   "web.item.editMetadata.resetToProvider": [
     {
       "type": 0,
@@ -125209,6 +125291,20 @@
       "value": "Някой друг е променил реда на епизодите на този сериал, откакто го отворихте. Прегледайте избора си, след което приложете отново, за да го замените."
     }
   ],
+  "web.item.episodeOrder.conflictInlineNow": [
+    {
+      "type": 0,
+      "value": "Някой друг е променил реда на епизодите на този сериал, откакто го отворихте. Сега редът е: "
+    },
+    {
+      "type": 1,
+      "value": "order"
+    },
+    {
+      "type": 0,
+      "value": ". Прегледайте избора си, след което приложете отново, за да го замените."
+    }
+  ],
   "web.item.episodeOrder.description": [
     {
       "type": 0,
@@ -125407,6 +125503,12 @@
       "value": "“"
     }
   ],
+  "web.item.episodeOrder.order.defaultName": [
+    {
+      "type": 0,
+      "value": "Ред на излъчване"
+    }
+  ],
   "web.item.episodeOrder.order.episodes": [
     {
       "type": 6,
@@ -125595,39 +125697,11 @@
       "value": "Показване на файловете"
     }
   ],
-  "web.item.episodeOrder.preview.unmatchedTitle": [
+  "web.item.episodeOrder.preview.specialsWithFile": [
     {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " файл не пасва на този ред и няма да бъде свързан"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " файла не пасват на този ред и няма да бъдат свързани"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.item.episodeOrder.preview.withFile": [
+      "type": 0,
+      "value": "Файлове за "
+    },
     {
       "type": 1,
       "value": "linked"
@@ -125647,7 +125721,7 @@
             },
             {
               "type": 0,
-              "value": " епизод има файл"
+              "value": " специален епизод"
             }
           ]
         },
@@ -125658,7 +125732,121 @@
             },
             {
               "type": 0,
-              "value": " епизода имат файл"
+              "value": " специални епизода"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.item.episodeOrder.preview.titleMismatch": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " файл ще се възпроизвежда със заглавието на друг епизод"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " файла ще се възпроизвеждат със заглавието на друг епизод"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.item.episodeOrder.preview.titleMismatchBody": [
+    {
+      "type": 0,
+      "value": "Номерата им пасват на този ред, но заглавията в имената им принадлежат на други епизоди. Вероятно са именувани по друг ред."
+    }
+  ],
+  "web.item.episodeOrder.preview.unmatchedTitle": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " файл не пасва на този ред и няма да бъде разпределен"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " файла не пасват на този ред и няма да бъдат разпределени"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.item.episodeOrder.preview.withFile": [
+    {
+      "type": 0,
+      "value": "Файлове за "
+    },
+    {
+      "type": 1,
+      "value": "linked"
+    },
+    {
+      "type": 0,
+      "value": " от "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " епизод"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " епизода"
             }
           ]
         }

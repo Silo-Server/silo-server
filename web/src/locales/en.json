@@ -125297,6 +125297,10 @@
   ],
   "web.item.episodeOrder.preview.specialsWithFile": [
     {
+      "type": 0,
+      "value": "Files for "
+    },
+    {
       "type": 1,
       "value": "linked"
     },
@@ -125315,7 +125319,7 @@
             },
             {
               "type": 0,
-              "value": " special has a file"
+              "value": " special"
             }
           ]
         },
@@ -125326,7 +125330,7 @@
             },
             {
               "type": 0,
-              "value": " specials have a file"
+              "value": " specials"
             }
           ]
         }
@@ -125407,6 +125411,10 @@
   ],
   "web.item.episodeOrder.preview.withFile": [
     {
+      "type": 0,
+      "value": "Files for "
+    },
+    {
       "type": 1,
       "value": "linked"
     },
@@ -125425,7 +125433,7 @@
             },
             {
               "type": 0,
-              "value": " episode has a file"
+              "value": " episode"
             }
           ]
         },
@@ -125436,7 +125444,7 @@
             },
             {
               "type": 0,
-              "value": " episodes have a file"
+              "value": " episodes"
             }
           ]
         }

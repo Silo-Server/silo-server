@@ -165003,6 +165003,30 @@
       "value": "order"
     }
   ],
+  "web.item.arrangeSeasons.fromCode": [
+    {
+      "type": 0,
+      "value": "من "
+    },
+    {
+      "type": 8,
+      "value": "mono",
+      "children": [
+        {
+          "type": 1,
+          "value": "provider"
+        },
+        {
+          "type": 0,
+          "value": " "
+        },
+        {
+          "type": 1,
+          "value": "episode"
+        }
+      ]
+    }
+  ],
   "web.item.arrangeSeasons.fromProvider": [
     {
       "type": 0,
@@ -165025,6 +165049,28 @@
     {
       "type": 0,
       "value": "متابعة التعديل"
+    }
+  ],
+  "web.item.arrangeSeasons.metaNoteNoProvider": [
+    {
+      "type": 0,
+      "value": "لا يملك "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " تفاصيل للموسم "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": ". يبقى العنوان أو الوصف أو الملصق الذي أضفته هنا مع هذا الموسم أينما انتقل."
     }
   ],
   "web.item.arrangeSeasons.metaNoteSeasons": [
@@ -165432,6 +165478,12 @@
     {
       "type": 0,
       "value": "ستفقد تغييراتك، وتبدأ المواسم من جديد وفق الترتيب."
+    }
+  ],
+  "web.item.arrangeSeasons.titleDefault": [
+    {
+      "type": 0,
+      "value": "افتراضي"
     }
   ],
   "web.item.arrangeSeasons.titleLabel": [
@@ -165906,6 +165958,36 @@
       "value": "سيؤدي هذا إلى إلغاء قفل كل الحقول في هذا المسلسل وتحديث البيانات الوصفية من المزودين لديك. ستُستبدل أي تعديلات يدوية على المسلسل. تحتفظ المواسم والحلقات المقفلة بتعديلاتها."
     }
   ],
+  "web.item.editMetadata.resetReorderedSeries": [
+    {
+      "type": 0,
+      "value": "يستخدم هذا المسلسل ترتيب حلقات خاصًا به، لذا لا يعمل "
+    },
+    {
+      "type": 1,
+      "value": "reset"
+    },
+    {
+      "type": 0,
+      "value": " إلا على المسلسل كله. لتغيير الترتيب، افتح المسلسل واختر "
+    },
+    {
+      "type": 1,
+      "value": "manage"
+    },
+    {
+      "type": 0,
+      "value": " ← "
+    },
+    {
+      "type": 1,
+      "value": "episode_order"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
   "web.item.editMetadata.resetToProvider": [
     {
       "type": 0,
@@ -166136,6 +166218,20 @@
       "value": "غيّر شخص آخر ترتيب حلقات هذا المسلسل منذ أن فتحته. راجع اختيارك، ثم طبّقه مرة أخرى لاستبداله."
     }
   ],
+  "web.item.episodeOrder.conflictInlineNow": [
+    {
+      "type": 0,
+      "value": "غيّر شخص آخر ترتيب حلقات هذا المسلسل منذ أن فتحته. أصبح الآن "
+    },
+    {
+      "type": 1,
+      "value": "order"
+    },
+    {
+      "type": 0,
+      "value": ". راجع اختيارك، ثم طبّقه مرة أخرى لاستبداله."
+    }
+  ],
   "web.item.episodeOrder.description": [
     {
       "type": 0,
@@ -166332,6 +166428,12 @@
     {
       "type": 0,
       "value": "»"
+    }
+  ],
+  "web.item.episodeOrder.order.defaultName": [
+    {
+      "type": 0,
+      "value": "ترتيب العرض"
     }
   ],
   "web.item.episodeOrder.order.episodes": [
@@ -166639,7 +166741,19 @@
       "value": "عرض الملفات"
     }
   ],
-  "web.item.episodeOrder.preview.unmatchedTitle": [
+  "web.item.episodeOrder.preview.specialsWithFile": [
+    {
+      "type": 0,
+      "value": "ملفات لـ "
+    },
+    {
+      "type": 1,
+      "value": "linked"
+    },
+    {
+      "type": 0,
+      "value": " من "
+    },
     {
       "type": 6,
       "value": "count",
@@ -166647,8 +166761,11 @@
         "zero": {
           "value": [
             {
+              "type": 7
+            },
+            {
               "type": 0,
-              "value": "لا توجد ملفات لا تتوافق مع هذا الترتيب"
+              "value": " حلقة خاصة"
             }
           ]
         },
@@ -166656,7 +166773,7 @@
           "value": [
             {
               "type": 0,
-              "value": "ملف واحد لا يتوافق مع هذا الترتيب ولن يُربط"
+              "value": "حلقة خاصة واحدة"
             }
           ]
         },
@@ -166664,7 +166781,7 @@
           "value": [
             {
               "type": 0,
-              "value": "ملفان لا يتوافقان مع هذا الترتيب ولن يُربطا"
+              "value": "حلقتين خاصتين"
             }
           ]
         },
@@ -166675,7 +166792,7 @@
             },
             {
               "type": 0,
-              "value": " ملفات لا تتوافق مع هذا الترتيب ولن تُربط"
+              "value": " حلقات خاصة"
             }
           ]
         },
@@ -166686,7 +166803,7 @@
             },
             {
               "type": 0,
-              "value": " ملفًا لا يتوافق مع هذا الترتيب ولن يُربط"
+              "value": " حلقة خاصة"
             }
           ]
         },
@@ -166697,7 +166814,159 @@
             },
             {
               "type": 0,
-              "value": " ملف لا يتوافق مع هذا الترتيب ولن يُربط"
+              "value": " حلقة خاصة"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.item.episodeOrder.preview.titleMismatch": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "لن يُشغَّل أي ملف تحت عنوان حلقة أخرى"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "سيُشغَّل ملف واحد تحت عنوان حلقة أخرى"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "سيُشغَّل ملفان تحت عنوان حلقة أخرى"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "ستُشغَّل "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ملفات تحت عنوان حلقة أخرى"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "سيُشغَّل "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ملفًا تحت عنوان حلقة أخرى"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "سيُشغَّل "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ملف تحت عنوان حلقة أخرى"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.item.episodeOrder.preview.titleMismatchBody": [
+    {
+      "type": 0,
+      "value": "تتوافق أرقامها مع هذا الترتيب، لكن العناوين الموجودة في أسمائها تخص حلقات أخرى. ربما سُمّيت وفق ترتيب آخر."
+    }
+  ],
+  "web.item.episodeOrder.preview.unmatchedTitle": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "لا يوجد ملف لا يتوافق مع هذا الترتيب"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "ملف واحد لا يتوافق مع هذا الترتيب ولن يوضع"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "ملفان لا يتوافقان مع هذا الترتيب ولن يوضعا"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ملفات لا تتوافق مع هذا الترتيب ولن توضع"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ملفًا لا يتوافق مع هذا الترتيب ولن يوضع"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ملف لا يتوافق مع هذا الترتيب ولن يوضع"
             }
           ]
         }
@@ -166708,106 +166977,78 @@
   ],
   "web.item.episodeOrder.preview.withFile": [
     {
+      "type": 0,
+      "value": "ملفات لـ "
+    },
+    {
+      "type": 1,
+      "value": "linked"
+    },
+    {
+      "type": 0,
+      "value": " من "
+    },
+    {
       "type": 6,
       "value": "count",
       "options": {
         "zero": {
           "value": [
             {
-              "type": 1,
-              "value": "linked"
-            },
-            {
-              "type": 0,
-              "value": " من "
-            },
-            {
               "type": 7
             },
             {
               "type": 0,
-              "value": " حلقة لها ملف"
+              "value": " حلقة"
             }
           ]
         },
         "one": {
           "value": [
             {
-              "type": 1,
-              "value": "linked"
-            },
-            {
               "type": 0,
-              "value": " من حلقة واحدة لها ملف"
+              "value": "حلقة واحدة"
             }
           ]
         },
         "two": {
           "value": [
             {
-              "type": 1,
-              "value": "linked"
-            },
-            {
               "type": 0,
-              "value": " من حلقتين لهما ملف"
+              "value": "حلقتين"
             }
           ]
         },
         "few": {
           "value": [
             {
-              "type": 1,
-              "value": "linked"
-            },
-            {
-              "type": 0,
-              "value": " من "
-            },
-            {
               "type": 7
             },
             {
               "type": 0,
-              "value": " حلقات لها ملف"
+              "value": " حلقات"
             }
           ]
         },
         "many": {
           "value": [
             {
-              "type": 1,
-              "value": "linked"
-            },
-            {
-              "type": 0,
-              "value": " من "
-            },
-            {
               "type": 7
             },
             {
               "type": 0,
-              "value": " حلقة لها ملف"
+              "value": " حلقة"
             }
           ]
         },
         "other": {
           "value": [
             {
-              "type": 1,
-              "value": "linked"
-            },
-            {
-              "type": 0,
-              "value": " من "
-            },
-            {
               "type": 7
             },
             {
               "type": 0,
-              "value": " حلقة لها ملف"
+              "value": " حلقة"
             }
           ]
         }

@@ -124347,6 +124347,30 @@
       "value": "order"
     }
   ],
+  "web.item.arrangeSeasons.fromCode": [
+    {
+      "type": 0,
+      "value": "από "
+    },
+    {
+      "type": 8,
+      "value": "mono",
+      "children": [
+        {
+          "type": 1,
+          "value": "provider"
+        },
+        {
+          "type": 0,
+          "value": " "
+        },
+        {
+          "type": 1,
+          "value": "episode"
+        }
+      ]
+    }
+  ],
   "web.item.arrangeSeasons.fromProvider": [
     {
       "type": 0,
@@ -124369,6 +124393,28 @@
     {
       "type": 0,
       "value": "Συνέχεια επεξεργασίας"
+    }
+  ],
+  "web.item.arrangeSeasons.metaNoteNoProvider": [
+    {
+      "type": 0,
+      "value": "Ο πάροχος "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " δεν έχει στοιχεία για τη σεζόν "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": ". Ένας τίτλος, μια περιγραφή ή μια αφίσα που προσθέτετε εδώ παραμένει με αυτή τη σεζόν, όπου κι αν μετακινηθεί."
     }
   ],
   "web.item.arrangeSeasons.metaNoteSeasons": [
@@ -124651,6 +124697,12 @@
     {
       "type": 0,
       "value": "Οι αλλαγές σας χάνονται και οι σεζόν δημιουργούνται ξανά από τη διάταξη."
+    }
+  ],
+  "web.item.arrangeSeasons.titleDefault": [
+    {
+      "type": 0,
+      "value": "Προεπιλογή"
     }
   ],
   "web.item.arrangeSeasons.titleLabel": [
@@ -125129,6 +125181,36 @@
       "value": "Θα ξεκλειδωθούν όλα τα πεδία αυτής της σειράς και θα ανανεωθούν τα μεταδεδομένα από τους παρόχους σας. Τυχόν χειροκίνητες αλλαγές στη σειρά θα αντικατασταθούν. Οι κλειδωμένες σεζόν και τα κλειδωμένα επεισόδια διατηρούν τις αλλαγές τους."
     }
   ],
+  "web.item.editMetadata.resetReorderedSeries": [
+    {
+      "type": 0,
+      "value": "Αυτή η σειρά χρησιμοποιεί δική της σειρά επεισοδίων, οπότε η επιλογή «"
+    },
+    {
+      "type": 1,
+      "value": "reset"
+    },
+    {
+      "type": 0,
+      "value": "» λειτουργεί μόνο σε ολόκληρη τη σειρά. Για να αλλάξετε τη σειρά επεισοδίων, ανοίξτε τη σειρά και επιλέξτε «"
+    },
+    {
+      "type": 1,
+      "value": "manage"
+    },
+    {
+      "type": 0,
+      "value": " → "
+    },
+    {
+      "type": 1,
+      "value": "episode_order"
+    },
+    {
+      "type": 0,
+      "value": "»."
+    }
+  ],
   "web.item.editMetadata.resetToProvider": [
     {
       "type": 0,
@@ -125359,6 +125441,20 @@
       "value": "Η σειρά επεισοδίων αυτής της σειράς άλλαξε από άλλον χρήστη αφότου ανοίξατε αυτό το παράθυρο. Ελέγξτε την επιλογή σας και εφαρμόστε την ξανά για να αντικαταστήσετε την αλλαγή."
     }
   ],
+  "web.item.episodeOrder.conflictInlineNow": [
+    {
+      "type": 0,
+      "value": "Η σειρά επεισοδίων αυτής της σειράς άλλαξε από άλλον χρήστη αφότου ανοίξατε αυτό το παράθυρο. Τώρα είναι: "
+    },
+    {
+      "type": 1,
+      "value": "order"
+    },
+    {
+      "type": 0,
+      "value": ". Ελέγξτε την επιλογή σας και εφαρμόστε την ξανά για να αντικαταστήσετε την αλλαγή."
+    }
+  ],
   "web.item.episodeOrder.description": [
     {
       "type": 0,
@@ -125565,6 +125661,12 @@
       "value": "»"
     }
   ],
+  "web.item.episodeOrder.order.defaultName": [
+    {
+      "type": 0,
+      "value": "Σειρά προβολής"
+    }
+  ],
   "web.item.episodeOrder.order.episodes": [
     {
       "type": 6,
@@ -125761,39 +125863,11 @@
       "value": "Εμφάνιση αρχείων"
     }
   ],
-  "web.item.episodeOrder.preview.unmatchedTitle": [
+  "web.item.episodeOrder.preview.specialsWithFile": [
     {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " αρχείο δεν ταιριάζει σε αυτή τη σειρά και δεν θα συνδεθεί"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " αρχεία δεν ταιριάζουν σε αυτή τη σειρά και δεν θα συνδεθούν"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.item.episodeOrder.preview.withFile": [
+      "type": 0,
+      "value": "Αρχεία για "
+    },
     {
       "type": 1,
       "value": "linked"
@@ -125813,7 +125887,7 @@
             },
             {
               "type": 0,
-              "value": " επεισόδιο έχει αρχείο"
+              "value": " ειδικό επεισόδιο"
             }
           ]
         },
@@ -125824,7 +125898,121 @@
             },
             {
               "type": 0,
-              "value": " επεισόδια έχουν αρχείο"
+              "value": " ειδικά επεισόδια"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.item.episodeOrder.preview.titleMismatch": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " αρχείο θα αναπαράγεται με τον τίτλο άλλου επεισοδίου"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " αρχεία θα αναπαράγονται με τον τίτλο άλλου επεισοδίου"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.item.episodeOrder.preview.titleMismatchBody": [
+    {
+      "type": 0,
+      "value": "Οι αριθμοί τους ταιριάζουν σε αυτή τη σειρά, αλλά οι τίτλοι στα ονόματά τους ανήκουν σε άλλα επεισόδια. Πιθανότατα έχουν ονομαστεί με βάση άλλη σειρά."
+    }
+  ],
+  "web.item.episodeOrder.preview.unmatchedTitle": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " αρχείο δεν ταιριάζει σε αυτή τη σειρά και δεν θα τοποθετηθεί"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " αρχεία δεν ταιριάζουν σε αυτή τη σειρά και δεν θα τοποθετηθούν"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.item.episodeOrder.preview.withFile": [
+    {
+      "type": 0,
+      "value": "Αρχεία για "
+    },
+    {
+      "type": 1,
+      "value": "linked"
+    },
+    {
+      "type": 0,
+      "value": " από "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " επεισόδιο"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " επεισόδια"
             }
           ]
         }
