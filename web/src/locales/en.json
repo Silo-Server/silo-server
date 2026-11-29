@@ -136133,7 +136133,7 @@
   "web.settings.account.password.error.alreadySet": [
     {
       "type": 0,
-      "value": "This account already has a password. You can change it below."
+      "value": "This account already has a password. You can change it on this page."
     }
   ],
   "web.settings.account.password.error.failed": [

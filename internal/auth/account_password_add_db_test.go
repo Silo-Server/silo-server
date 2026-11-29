@@ -78,8 +78,8 @@ func addPasswordJoinedSignsIn(t *testing.T, env *keyEnv) {
 	_, device, _ := env.enroll(t, user)
 	other := env.loginSession(t, user, models.SessionOpenedPassword, nil)
 	// A device sign-in's session: the only browser session a person
-	// with no password and no provider account gets. It may hand out
-	// a credential, as it may make a personal API key.
+	// with no password and no provider account gets. It may already be
+	// handed a lasting credential (ActionIssueCredential).
 	caller := env.loginSession(t, user, models.SessionOpenedDeviceLogin, nil)
 	if err := env.signIn.SessionMayIssueCredential(ctx, caller); err != nil {
 		t.Fatalf("a device sign-in's session may not add a password: %v", err)
@@ -198,8 +198,8 @@ func addPasswordProviderGone(t *testing.T, env *keyEnv) {
 	if env.offered(t, orphan) {
 		t.Fatal("add_password offered to a session that outlived its provider")
 	}
-	if err := env.signIn.AddPassword(ctx, orphan, ActingProfile{}, chosen); !errors.Is(err, ErrProviderSignInRequired) {
-		t.Fatalf("add = %v, want ErrProviderSignInRequired", err)
+	if err := env.signIn.AddPassword(ctx, orphan, ActingProfile{}, chosen); !errors.Is(err, ErrSessionIdentityGone) {
+		t.Fatalf("add = %v, want ErrSessionIdentityGone", err)
 	}
 	if hash, localOn, _ := env.accountPassword(t, user.ID); hash != "" || localOn {
 		t.Fatal("a refused add wrote the account")

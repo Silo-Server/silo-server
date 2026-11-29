@@ -233,7 +233,7 @@ describe("AccountSettings", () => {
       );
       await submit();
       expect(mocks.toastError).toHaveBeenCalledWith(
-        "This account already has a password. You can change it below.",
+        "This account already has a password. You can change it on this page.",
       );
       expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 

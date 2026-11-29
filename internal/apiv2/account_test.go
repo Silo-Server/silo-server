@@ -58,6 +58,8 @@ func TestAccountPasswordCapabilityAddPassword(t *testing.T) {
 		{name: "a session another app or demo sign-in opened", noPassword: true, headers: mainProfile(memberToken), credential: auth.ErrSessionNotAllowed},
 		{name: "demo mode", noPassword: true, headers: mainProfile(memberToken), demo: true},
 		{name: "an API key", noPassword: true, headers: with(bearer(apiKeyToken), "X-Profile-Id", "p-primary")},
+		// Refused at authentication for every route but the change.
+		{name: "a session that must change a temporary password", noPassword: true, headers: mainProfile(temporaryPasswordToken)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			deps := appKeyDeps(&fakeAppKeys{enabled: true, credentialErr: tc.credential})
@@ -149,7 +151,7 @@ func TestAddAccountPassword(t *testing.T) {
 		{auth.ErrLocalLoginDisabled, TypeLocalLoginDisabled},
 		{auth.ErrNotPermitted, TypeNotPermitted},
 		{auth.ErrSessionRevoked, TypeSessionExpired},
-		{auth.ErrProviderSignInRequired, TypeProviderSignInRequired},
+		{auth.ErrSessionIdentityGone, TypePermissionDenied},
 		{auth.PasswordPolicy{}.Check("short"), TypeValidationFailed},
 		{passwordhash.ErrBusy, TypeDependencyUnavailable},
 	} {

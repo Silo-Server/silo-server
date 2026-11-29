@@ -26,6 +26,11 @@ var (
 	// back on would take the account out from under the provider's checks.
 	// An administrator can still give it a password.
 	ErrPasswordProviderManaged = errors.New("a sign-in provider manages the account")
+	// ErrSessionIdentityGone refuses adding a password from a session tied
+	// to a sign-in provider identity that has since been removed
+	// (sessionProviderChain.outlivedProvider). No provider sign-in fixes
+	// it; an administrator can give the account a password.
+	ErrSessionIdentityGone = errors.New("the session's sign-in provider identity was removed")
 )
 
 // providerManagesAccountSQL is the SQL test that the account u (the users
@@ -78,12 +83,14 @@ func addPasswordRefusal(ctx context.Context, db rowQuerier, user *models.User) e
 	return localPasswordPolicy(ctx, db, user)
 }
 
-// outlivedProvider reports whether the session came from a sign-in provider
-// whose identity is gone since (unlinked, or its plugin uninstalled): the
-// identity was set NULL and provider_since stays. Such a session may run out
-// its time, but it may not add a password: the account's way back after its
-// provider is gone is through an administrator, and a key enrolled from it is
-// refused the same way (ErrProviderSignInRequired).
+// outlivedProvider reports whether the session is tied to a sign-in provider
+// identity that has since been removed (unlinked, or its plugin
+// uninstalled): opened through that provider, approved from such a session,
+// or attached to the identity when it was linked. The identity was set NULL
+// and provider_since stays. Such a session may run out its time, but it may
+// not add a password (ErrSessionIdentityGone): the account's way back after
+// its provider is gone is through an administrator, and a key enrolled from
+// it is refused too (ErrProviderSignInRequired).
 func (c sessionProviderChain) outlivedProvider() bool {
 	return c.identityID == nil && c.providerSince != nil
 }
@@ -102,14 +109,12 @@ func (a *AppKeySignIn) AddPasswordAvailable(ctx context.Context, userID int, ses
 	if !user.Enabled {
 		return false, nil
 	}
-	var session sessionProviderChain
-	err = a.pool.QueryRow(ctx, `SELECT identity_id, provider_since FROM auth_sessions
-		WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL`, sessionID, userID).Scan(&session.identityID, &session.providerSince)
+	session, err := sessionChainUnlocked(ctx, a.pool, sessionID, userID)
 	switch {
-	case errors.Is(err, pgx.ErrNoRows):
+	case errors.Is(err, ErrSessionRevoked):
 		return false, nil
 	case err != nil:
-		return false, fmt.Errorf("reading the session's sign-in provider: %w", err)
+		return false, err
 	case session.outlivedProvider():
 		return false, nil
 	}
@@ -137,13 +142,12 @@ func (a *AppKeySignIn) AddPasswordAvailable(ctx context.Context, userID int, ses
 // (ErrPasswordProviderManaged), and one password sign-in's own rule refuses
 // (ErrLocalLoginDisabled, ErrNotPermitted; a break-glass account never), then
 // checks the acting profile again (ErrActingProfileChanged) and the caller's
-// session last (ErrSessionRevoked; ErrProviderSignInRequired for a session
-// that outlived its sign-in provider, sessionProviderChain.outlivedProvider).
+// session last (ErrSessionRevoked; ErrSessionIdentityGone for a session tied
+// to a removed provider identity, sessionProviderChain.outlivedProvider).
 // The write stores the hash, turns the account's own password sign-in on,
 // settles password_change_required and ends the account's sign-in links, and
-// records user.password_added. No
-// session, key or device sign-in ends: no credential that signs in was
-// replaced, so nobody holds an old one.
+// records user.password_added. No session, key or device sign-in ends: no
+// credential that signs in was replaced, so nobody holds an old one.
 func (a *AppKeySignIn) AddPassword(ctx context.Context, claims *Claims, acting ActingProfile, newPassword string) error {
 	if !claims.IsOwnLoginSession() {
 		return NotOwnSessionError(claims)
@@ -180,7 +184,7 @@ func (a *AppKeySignIn) AddPassword(ctx context.Context, claims *Claims, acting A
 			return err
 		}
 		if chain.outlivedProvider() {
-			return ErrProviderSignInRequired
+			return ErrSessionIdentityGone
 		}
 		tag, err := tx.Exec(ctx, `UPDATE users SET password_hash = $2, local_password_login_enabled = true,
 			password_change_required = false, updated_at = NOW()

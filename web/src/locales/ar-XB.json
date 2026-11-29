@@ -142933,7 +142933,7 @@
   "web.settings.account.password.error.alreadySet": [
     {
       "type": 0,
-      "value": "\u200F\u202EThis account already has a password. You can change it below.\u202C"
+      "value": "\u200F\u202EThis account already has a password. You can change it on this page.\u202C"
     }
   ],
   "web.settings.account.password.error.failed": [

@@ -255,13 +255,14 @@ Who may call it:
   opened by another app's key or by [demo sign-in](#demo-sign-in) are `403 permission_denied`, and
   so is every caller that is not an administrator in [demo mode](#demo-mode).
 - A session opened by device sign-in may call it. It is the only browser session a person with no
-  password and no sign-in provider account can get, and such a session can already give the
-  account other lasting ways in: it may link a sign-in provider account, and create a personal API
-  key where the server lets the account make one.
-- A session opened through a sign-in provider whose identity is gone from the account since
-  (unlinked, or its plugin uninstalled) gets `409 provider_sign_in_required`. It may run out its
-  time, but the account's way back after its provider is gone is through an administrator, as a
-  key enrolled from that session is refused the same way.
+  password and no sign-in provider account can get, and the server already lets such a session
+  hand the account a lasting credential: a personal API key where the server lets the account make
+  one, and a sign-in provider link on an account that has a password.
+- A session tied to a sign-in provider identity that has since been removed (unlinked, or its
+  plugin uninstalled) gets `403 permission_denied`. That is a session opened through the provider,
+  approved from such a session, or attached to the identity when it was linked. It may run out its
+  time, but the account's way back after its provider is gone is through an administrator; a key
+  enrolled from that session is refused too.
 - As the household's main profile, by the rule the app key operations use: `X-Profile-Id` names
   the primary profile, with `X-Profile-Token` when it has a PIN; naming another profile is
   `403 main_profile_required`, an unproved or changed PIN `403 profile_verification_required`.
@@ -301,7 +302,7 @@ It sends no email or notification, as `changePassword` sends none. It spends the
 | Status | Problem type | Meaning |
 | --- | --- | --- |
 | `401` | `authentication_required`, `session_expired` | No valid login session, or the session ended before the write. |
-| `403` | `permission_denied` | An API key, "View as user", a session another app's key or demo sign-in opened, or a caller that is not an administrator in demo mode. |
+| `403` | `permission_denied` | An API key, "View as user", a session another app's key or demo sign-in opened, a session tied to a removed sign-in provider identity, or a caller that is not an administrator in demo mode. |
 | `403` | `main_profile_required`, `profile_verification_required` | Not the main profile, or its PIN is unproved or changed. |
 | `403` | `local_login_disabled` | A sign-in provider manages the account, or local passwords are off and the account is not break-glass. |
 | `403` | `not_permitted` | A network sign-in provider refuses the account. |
