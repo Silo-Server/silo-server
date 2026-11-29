@@ -282,7 +282,9 @@ func TestApplyEpisodeRenumberShiftDB(t *testing.T) {
 // its name gives, moves library membership with it, and retires the emptied
 // placeholder into the real episode with its watch progress. S01E05.mkv
 // stays on its episode, which the file order lacks (file numbers -1): no
-// link pass could find that episode for it again.
+// link pass could find that episode for it again. S01E06.mkv leaves the
+// episode an earlier order filed there, which the order no longer lists, for
+// the listed episode at S1E6.
 func TestRelinkSeriesFilesDB(t *testing.T) {
 	pool := chainBuiltinTestPool(t)
 	ctx := t.Context()
@@ -295,10 +297,13 @@ func TestRelinkSeriesFilesDB(t *testing.T) {
 	s3e22, _ := contentid.ForEpisode(series, 3, 22)
 	placeholder, _ := contentid.ForEpisode(series, 3, 42)
 	unplaced, _ := contentid.ForEpisode(series, 1, 5)
+	dropped, _ := contentid.ForEpisode(series, 1, 8)
+	listed, _ := contentid.ForEpisode(series, 1, 6)
 	for _, e := range []struct {
 		id, source     string
 		season, number int
-	}{{s2e1, "provider", 2, 1}, {s17e1, "provider", 17, 1}, {s3e22, "provider", 3, 22}, {placeholder, "scanner_fallback", 3, 42}, {unplaced, "provider", 1, 5}} {
+	}{{s2e1, "provider", 2, 1}, {s17e1, "provider", 17, 1}, {s3e22, "provider", 3, 22}, {placeholder, "scanner_fallback", 3, 42},
+		{unplaced, "provider", 1, 5}, {dropped, "provider", 1, 8}, {listed, "provider", 1, 6}} {
 		if err := episodes.Upsert(ctx, &models.Episode{
 			ContentID: e.id, SeriesID: series, SeasonNumber: e.season, EpisodeNumber: e.number,
 			Title: "E", DefaultMetadataLanguage: "en", MetadataSource: e.source,
@@ -326,8 +331,13 @@ func TestRelinkSeriesFilesDB(t *testing.T) {
 	rode := fileOn("Season 02/Bleach - S02E01.mkv", s17e1, 17, 1)
 	parked := fileOn("Season 03/Bleach - S03E22.mkv", placeholder, 3, 42)
 	kept := fileOn("Season 01/Bleach - S01E05.mkv", unplaced, 1, 5)
+	taken := fileOn("Season 01/Bleach - S01E06.mkv", dropped, 1, 6)
 	if _, err := pool.Exec(ctx, `UPDATE episodes SET file_season_number = -1, file_episode_number = -1 WHERE content_id = $1`,
 		unplaced); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE episodes SET file_season_number = 1, file_episode_number = 6, unlisted = true WHERE content_id = $1`,
+		dropped); err != nil {
 		t.Fatal(err)
 	}
 
@@ -345,13 +355,13 @@ func TestRelinkSeriesFilesDB(t *testing.T) {
 	if err := tx.Commit(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if relinked != 2 || retired != 1 {
-		t.Fatalf("relinked %d, retired %d; want 2, 1", relinked, retired)
+	if relinked != 3 || retired != 1 {
+		t.Fatalf("relinked %d, retired %d; want 3, 1", relinked, retired)
 	}
 	for _, want := range []struct {
 		file    int
 		episode string
-	}{{rode, s2e1}, {parked, s3e22}, {kept, unplaced}} {
+	}{{rode, s2e1}, {parked, s3e22}, {kept, unplaced}, {taken, listed}} {
 		var got string
 		if err := pool.QueryRow(ctx, `SELECT episode_id FROM media_files WHERE id = $1`, want.file).Scan(&got); err != nil || got != want.episode {
 			t.Fatalf("file %d on %q (%v), want %s", want.file, got, err, want.episode)
@@ -362,7 +372,7 @@ func TestRelinkSeriesFilesDB(t *testing.T) {
 		folder).Scan(&members); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{s2e1, s3e22, unplaced}
+	want := []string{s2e1, s3e22, unplaced, listed}
 	sort.Strings(want)
 	if fmt.Sprint(members) != fmt.Sprint(want) {
 		t.Fatalf("library members = %v, want %v", members, want)

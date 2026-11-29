@@ -128,7 +128,11 @@ by air date or title and wrong for number-named files. After the moves,
 the episode its numbers name; a file whose numbers no episode has is unlinked,
 unless it sits on a scanner placeholder or on an episode the file order lacks
 (file numbers -1), which no link pass could find for it again. A placeholder
-whose files all moved to one real episode merges into it.
+whose files all moved to one real episode merges into it. An episode the order
+no longer lists (`unlisted`) keeps the file numbers an earlier order gave it,
+so neither the relink nor the link passes match files on them: it keeps a file
+only while no listed episode's numbers name it. Scanner placeholders are
+exempt, since their file is what they stand in for.
 
 A link never rewrites a file's `season_number`/`episode_number`: they stay the
 numbers its name gives.

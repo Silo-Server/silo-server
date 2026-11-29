@@ -21,6 +21,8 @@ func TestGetBySeriesAndFileNumberDB(t *testing.T) {
 	plain := seriesID + "-s1e1"
 	moved := seriesID + "-s3e5"
 	stale := seriesID + "-s4e1"
+	dropped := seriesID + "-s5e9"
+	listed := seriesID + "-s5e1"
 	t.Cleanup(func() {
 		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, seriesID)
 	})
@@ -38,6 +40,14 @@ func TestGetBySeriesAndFileNumberDB(t *testing.T) {
 		       ($6, $4, 4, 1, NULL, NULL, 'Shown S4E1')`, named, shown, plain, seriesID, moved, stale); err != nil {
 		t.Fatalf("seed episodes: %v", err)
 	}
+	// An earlier order filed the dropped episode as S05E01; the order no
+	// longer lists it.
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO episodes (content_id, series_id, season_number, episode_number, file_season_number, file_episode_number, title, unlisted)
+		VALUES ($1, $3, 5, 9, 5, 1, 'Dropped', true),
+		       ($2, $3, 5, 1, NULL, NULL, 'Listed S5E1', false)`, dropped, listed, seriesID); err != nil {
+		t.Fatalf("seed episodes: %v", err)
+	}
 
 	repo := NewEpisodeRepository(pool)
 	for _, tc := range []struct {
@@ -49,6 +59,7 @@ func TestGetBySeriesAndFileNumberDB(t *testing.T) {
 		{1, 1, plain},  // no file numbers: the shown numbers
 		{1, 21, ""},    // the row has file numbers, so its shown ones don't match
 		{4, 1, moved},  // both probes match: the file numbers win
+		{5, 1, listed}, // an unlisted row's file numbers name no file
 	} {
 		got, err := repo.GetBySeriesAndFileNumber(ctx, seriesID, tc.season, tc.episode)
 		if tc.want == "" {

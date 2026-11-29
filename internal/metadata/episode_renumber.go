@@ -607,9 +607,9 @@ type fileRelink struct {
 // whatever row carried it before. Files linked by air date or title keep
 // their row. A file with no row at its numbers is unlinked, unless it sits on
 // a fallback placeholder (its own episode until an order places it) or on an
-// episode the file order lacks (unplaced: file numbers -1), which no link
-// pass could find again. A fallback row whose files all moved to one real
-// episode merges into it.
+// unplaced episode (one the file order lacks, file numbers -1, or one the
+// order no longer lists), which no link pass could find again. A fallback row
+// whose files all moved to one real episode merges into it.
 func planFileRelinks(files []seriesFileLink, rows map[episodeSlot]string, fallback, unplaced map[string]bool) ([]fileRelink, []episodeMerge) {
 	var relinks []fileRelink
 	kept := make(map[string]bool)
@@ -748,17 +748,25 @@ func (s *MetadataService) loadSeriesFileLinks(ctx context.Context, tx interface 
 // relinkSeriesFiles points the series' number-named files at the episodes
 // their names give and retires emptied fallback rows (planFileRelinks),
 // inside tx, after the rows took their new numbers.
+//
+// A row the order no longer lists keeps the file numbers an earlier order gave
+// it, so it names no file: it keeps its files only while no listed row's
+// numbers name them (as an episode the file order lacks does). A scanner
+// placeholder keeps its slot, since its file is what it stands in for, but a
+// real episode named by the same numbers takes the slot from it.
 func (s *MetadataService) relinkSeriesFiles(ctx context.Context, tx pgx.Tx, seriesID string) (int, int, error) {
 	files, err := s.loadSeriesFileLinks(ctx, tx, seriesID)
 	if err != nil || len(files) == 0 {
 		return 0, 0, err
 	}
+	// Later rows win a slot: real episodes over placeholders, then rows with
+	// file numbers of their own over rows named by their shown numbers.
 	rows, err := tx.Query(ctx, `
 		SELECT content_id, COALESCE(file_season_number, season_number),
 		       COALESCE(file_episode_number, episode_number), metadata_source = 'scanner_fallback',
-		       file_season_number = -1
+		       file_season_number = -1, unlisted
 		FROM episodes WHERE series_id = $1
-		ORDER BY file_season_number IS NOT NULL`, seriesID)
+		ORDER BY metadata_source = 'scanner_fallback' DESC, file_season_number IS NOT NULL`, seriesID)
 	if err != nil {
 		return 0, 0, fmt.Errorf("relink: list episodes of %s: %w", seriesID, err)
 	}
@@ -767,11 +775,15 @@ func (s *MetadataService) relinkSeriesFiles(ctx context.Context, tx pgx.Tx, seri
 	for rows.Next() {
 		var id string
 		var slot episodeSlot
-		var isFallback bool
+		var isFallback, isUnlisted bool
 		var isUnplaced *bool
-		if err := rows.Scan(&id, &slot.season, &slot.episode, &isFallback, &isUnplaced); err != nil {
+		if err := rows.Scan(&id, &slot.season, &slot.episode, &isFallback, &isUnplaced, &isUnlisted); err != nil {
 			rows.Close()
 			return 0, 0, fmt.Errorf("relink: scan episode: %w", err)
+		}
+		if isUnlisted && !isFallback {
+			unplaced[id] = true
+			continue
 		}
 		slots[slot] = id
 		if isFallback {

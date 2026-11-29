@@ -784,18 +784,21 @@ func (r *EpisodeRepository) GetBySeriesAndNumber(ctx context.Context, seriesID s
 // GetBySeriesAndFileNumber returns the episode a file named season, episode
 // belongs to: the row whose file numbers are those (episodes in another order
 // than the files record them), else the row with those numbers and no file
-// numbers of its own.
+// numbers of its own. As in EpisodeNamedByFileSQL, an unlisted row other than
+// a scanner placeholder names no file.
 func (r *EpisodeRepository) GetBySeriesAndFileNumber(ctx context.Context, seriesID string, season, episode int) (*models.Episode, error) {
 	// Two exact probes, each on its own index, in one round trip, instead
 	// of one OR that would read every episode of the series per file.
 	return scanEpisode(r.pool.QueryRow(ctx, `SELECT `+episodeColumns+` FROM (
 		(SELECT 0 AS probe, `+episodeColumns+` FROM episodes
 		 WHERE series_id = $1 AND file_season_number = $2 AND file_episode_number = $3
+		   AND (NOT unlisted OR metadata_source = 'scanner_fallback')
 		 LIMIT 1)
 		UNION ALL
 		(SELECT 1 AS probe, `+episodeColumns+` FROM episodes
 		 WHERE series_id = $1 AND season_number = $2 AND episode_number = $3
-		   AND file_season_number IS NULL)
+		   AND file_season_number IS NULL
+		   AND (NOT unlisted OR metadata_source = 'scanner_fallback'))
 	) e ORDER BY probe LIMIT 1`, seriesID, season, episode))
 }
 
