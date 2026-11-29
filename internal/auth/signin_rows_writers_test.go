@@ -151,7 +151,7 @@ var signInRowWriters = map[string]string{
 	// Turning the app key switch off ends every key session on the server.
 	"internal/auth/app_key_switch.go:endKeySessionsTx": installationsFirst,
 
-	"internal/auth/session.go:createWithQuerier":                 oneRow,
+	"internal/auth/session.go:insertSession":                     oneRow,
 	"internal/auth/device_login.go:markOpened":                   oneRow,
 	"internal/auth/device_login.go:Cancel":                       oneRow,
 	"internal/auth/device_login.go:Deny":                         oneRow,

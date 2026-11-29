@@ -275,9 +275,9 @@ func TestRedeemSessionAppCodeDB(t *testing.T) {
 }
 
 // Only a session the person opened themselves issues an app code: a device
-// sign-in, another app's grant session, a session with no record of how it
-// opened, an administrator acting as the account, an API key and a
-// remote-playback session are refused.
+// sign-in, a demo session, another app's grant session, a session with no
+// record of how it opened, an administrator acting as the account, an API
+// key and a remote-playback session are refused.
 func TestIssueSessionAppCodeRefusalsDB(t *testing.T) {
 	env := newKeyEnv(t, "appcoderefuse")
 	user := env.localAccount(t, "appcoderefuse-user", models.RoleUser)
@@ -301,6 +301,7 @@ func TestIssueSessionAppCodeRefusalsDB(t *testing.T) {
 		{"provider", env.loginSession(t, env.user, models.SessionOpenedProvider, &env.identityID), nil},
 		{"the person's own app key", keySession, nil},
 		{"device sign-in", env.loginSession(t, user, models.SessionOpenedDeviceLogin, nil), ErrSessionNotAllowed},
+		{"demo sign-in", env.loginSession(t, user, models.SessionOpenedDemo, nil), ErrSessionNotAllowed},
 		{"another app's grant", env.grantSession(t, user), ErrSessionNotAllowed},
 		{"no record of how it opened", env.loginSession(t, user, "", nil), ErrSessionNotAllowed},
 		{"administrator acting as the account", &impersonated, ErrSessionNotAllowed},
@@ -341,6 +342,7 @@ func TestSessionKeyAccessDB(t *testing.T) {
 		{"device sign-in, provider account", env.loginSession(t, env.user, models.SessionOpenedDeviceLogin, nil), SessionKeyAccess{SignInAgain: true}},
 		{"device sign-in, account with keys only", env.loginSession(t, passwordless, models.SessionOpenedDeviceLogin, nil), SessionKeyAccess{}},
 		{"another app's grant", env.grantSession(t, withPassword), SessionKeyAccess{}},
+		{"demo sign-in, account with a password", env.loginSession(t, withPassword, models.SessionOpenedDemo, nil), SessionKeyAccess{}},
 		{"administrator acting as the account", &impersonated, SessionKeyAccess{}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

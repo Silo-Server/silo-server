@@ -269,6 +269,10 @@ type deviceLoginRecord struct {
 	// PreapprovedAt is set on a request approved in advance
 	// (device_login_preapproval.go); nil for every other request.
 	PreapprovedAt *time.Time
+	// ApprovedByDemoSession reports that a demo session approved the
+	// request: the device collects a demo session, no more trusted than the
+	// one that let it in.
+	ApprovedByDemoSession bool
 }
 
 type DeviceLoginService struct {
@@ -299,7 +303,8 @@ const deviceLoginSelectColumns = `
 		status, approved_by_user_id, approved_profile_id, auth_session_id,
 		client_purpose, temporary, expires_at, approved_at,
 		denied_at, consumed_at, opened_at, canceled_at, created_at, updated_at,
-		approved_identity_id, approved_provider_since, binding_hash, preapproved_at
+		approved_identity_id, approved_provider_since, binding_hash, preapproved_at,
+		approved_by_demo_session
 	FROM device_login_requests
 `
 
@@ -596,6 +601,7 @@ func (s *DeviceLoginService) Approve(ctx context.Context, input DeviceLoginLooku
 				approved_at = $4,
 				approved_identity_id = $7,
 				approved_provider_since = $8,
+				approved_by_demo_session = $9,
 				denied_at = NULL,
 				updated_at = $4
 			WHERE id = $1
@@ -612,6 +618,7 @@ func (s *DeviceLoginService) Approve(ctx context.Context, input DeviceLoginLooku
 			DeviceLoginPurposeLogin,
 			chain.identityID,
 			chain.providerSince,
+			chain.openedVia == models.SessionOpenedDemo,
 		)
 		if err != nil {
 			return fmt.Errorf("approve device login: %w", err)
@@ -703,6 +710,7 @@ func (s *DeviceLoginService) approveForProfile(
 				approved_at = $5,
 				approved_identity_id = $8,
 				approved_provider_since = $9,
+				approved_by_demo_session = $11,
 				denied_at = NULL,
 				updated_at = $5
 			WHERE id = $1
@@ -721,6 +729,7 @@ func (s *DeviceLoginService) approveForProfile(
 			chain.identityID,
 			chain.providerSince,
 			record.Temporary,
+			chain.openedVia == models.SessionOpenedDemo,
 		)
 		if err != nil {
 			return fmt.Errorf("approve %s login: %w", record.ClientPurpose, err)
@@ -759,10 +768,21 @@ func (s *DeviceLoginService) approvingProviderChain(ctx context.Context, tx pgx.
 	}
 	// A session another app opened with a grant-enrolled key may not approve
 	// a device: the device's session would outlive revoking that app's key.
-	if err := SessionAllows(ctx, tx, claims, ActionApproveDeviceSignIn); err != nil {
+	origin, err := allowedSessionOrigin(ctx, tx, claims, ActionApproveDeviceSignIn)
+	if err != nil {
 		return sessionProviderChain{}, err
 	}
-	return sessionProviderChainOf(ctx, tx, claims.SessionID, approverUserID)
+	chain, err := sessionProviderChainOf(ctx, tx, claims.SessionID, approverUserID)
+	if err != nil {
+		return sessionProviderChain{}, err
+	}
+	// Whether a demo session approves is ReadSessionOrigin's answer, which
+	// also counts a session with no recorded origin on the demo account, so
+	// the device collects a demo session from it too.
+	if origin.OpenedVia == models.SessionOpenedDemo {
+		chain.openedVia = models.SessionOpenedDemo
+	}
+	return chain, nil
 }
 
 // markOpened records the first approver lookup of a pending request and
@@ -950,6 +970,12 @@ func (s *DeviceLoginService) deviceLoginSession(record *deviceLoginRecord, user 
 		// Device sign-in, Quick Connect and the remote-playback handoff all
 		// open their session here; LimitedToItself reads this.
 		OpenedVia: models.SessionOpenedDeviceLogin,
+	}
+	if record.ApprovedByDemoSession {
+		// A demo session let the device in: its session is a demo session
+		// too, refused everything that creates lasting access, with demo
+		// mode on or off (SessionOrigin.Allows).
+		session.OpenedVia = models.SessionOpenedDemo
 	}
 	claims := Claims{
 		UserID:                 user.ID,
@@ -1164,14 +1190,18 @@ func (s *DeviceLoginService) poll(ctx context.Context, deviceCode, bindingSecret
 
 	// binding_checked records that this release checked any binding before
 	// collecting; the schema refuses to consume a bound request without it,
-	// so a node from an older release cannot collect one.
+	// so a node from an older release cannot collect one. In the same way
+	// demo_collection_checked records that this release read
+	// approved_by_demo_session, so an older node cannot collect a demo
+	// approval as an ordinary device sign-in.
 	if _, err := tx.Exec(ctx, `
 		UPDATE device_login_requests
 		SET status = $2,
 			auth_session_id = $3,
 			consumed_at = $4,
 			updated_at = $4,
-			binding_checked = TRUE
+			binding_checked = TRUE,
+			demo_collection_checked = TRUE
 		WHERE id = $1
 	`,
 		record.ID,
@@ -1495,6 +1525,7 @@ func scanDeviceLogin(row pgx.Row) (*deviceLoginRecord, error) {
 		&record.ApprovedProviderSince,
 		&record.BindingHash,
 		&record.PreapprovedAt,
+		&record.ApprovedByDemoSession,
 	); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrDeviceLoginNotFound

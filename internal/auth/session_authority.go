@@ -11,9 +11,10 @@ import (
 )
 
 // ErrSessionNotAllowed refuses an account change from a caller that may not
-// make it: a login session a device sign-in or another app opened, one older
-// than the record of how sessions are opened, an API key, a remote-playback
-// session, or an administrator acting as the account (SessionAllows).
+// make it: a login session a device sign-in, demo sign-in or another app
+// opened, one older than the record of how sessions are opened, an API key, a
+// remote-playback session, or an administrator acting as the account
+// (SessionAllows).
 var ErrSessionNotAllowed = errors.New("this sign-in cannot make that change")
 
 // ErrActingAsAccount is ErrSessionNotAllowed for an administrator acting as
@@ -36,10 +37,11 @@ func NotOwnSessionError(claims *Claims) error {
 type SessionAction int
 
 const (
-	// ActionManageKeys: enrolling app keys, replacing the person key, and the
-	// changes that lead to lasting access in the same way (minting an app
-	// code, setting a first password, approving a waiting admin device or a
-	// device sign-in in advance).
+	// ActionManageKeys: enrolling app keys, replacing the person key,
+	// revoking another device's key, sending the profile set, and the changes
+	// that lead to lasting access in the same way (minting an app code,
+	// approving a waiting admin device, and approving a device sign-in in
+	// advance or withdrawing one).
 	ActionManageKeys SessionAction = iota + 1
 	// ActionApproveDeviceSignIn: approving a device sign-in that is waiting
 	// now.
@@ -51,14 +53,16 @@ const (
 	ActionReadKeys
 	// ActionIssueCredential: handing the account a credential that outlives
 	// the session asking for it, by a route older than app keys: a personal
-	// API key, or linking a sign-in provider account.
+	// API key, linking a sign-in provider account, or changing the account's
+	// password.
 	ActionIssueCredential
 )
 
 // SessionOrigin is how a login session was opened.
 type SessionOrigin struct {
 	// OpenedVia is one of the models.SessionOpened values; empty for a
-	// session older than the record.
+	// session older than the record, except on the demo account, where
+	// ReadSessionOrigin reads such a session as a demo session.
 	OpenedVia string
 	// DeviceKeyID is the device key that opened the session, or "".
 	DeviceKeyID string
@@ -69,23 +73,49 @@ type SessionOrigin struct {
 }
 
 // ReadSessionOrigin reads how the claims' login session was opened.
+//
+// A session with no recorded origin on the demo account reads as a demo
+// session (models.SessionOpenedDemo). The migration that records demo
+// sessions (20261128214539_record_demo_sign_in_sessions.sql) marks the demo
+// account's sessions that exist when it runs, but during a rolling deploy a
+// server of the previous release keeps opening demo sign-in sessions with no
+// recorded origin after it ran. Read here, every rule that reads the origin
+// treats those as demo sessions too. The account is the one demo.username
+// names, matched by the rule demo sign-in and that migration use: the value
+// trimmed of the white space Go's strings.TrimSpace trims (the btrim set
+// below is the migration's), then compared case-insensitively with the
+// username. An unset, empty or blank setting matches no account, and demo
+// mode is not read. The setting is read in the same query, and only for a
+// session with no recorded origin, so a failed read fails the whole read and
+// a recorded origin is read as it always was.
 func ReadSessionOrigin(ctx context.Context, db rowQuerier, claims *Claims) (SessionOrigin, error) {
 	if claims == nil || claims.SessionID == "" {
 		return SessionOrigin{}, ErrSessionNotAllowed
 	}
 	var origin SessionOrigin
 	var openedVia, keyID, enrolledVia *string
-	err := db.QueryRow(ctx, `SELECT s.opened_via, s.device_key_id::text, k.enrolled_via
+	var demoAccount *bool
+	err := db.QueryRow(ctx, `SELECT s.opened_via, s.device_key_id::text, k.enrolled_via,
+		CASE WHEN s.opened_via IS NULL THEN EXISTS (
+			SELECT 1 FROM (
+				SELECT btrim(value, U&'\0009\000A\000B\000C\000D\0020\0085\00A0\1680\2000\2001\2002\2003\2004\2005\2006\2007\2008\2009\200A\2028\2029\202F\205F\3000') AS username
+				FROM server_settings WHERE key = 'demo.username'
+			) d JOIN users u ON u.username = d.username::citext
+			WHERE d.username <> '' AND u.id = s.user_id
+		) END
 		FROM auth_sessions s LEFT JOIN auth_device_keys k ON k.id = s.device_key_id
-		WHERE s.id = $1 AND s.user_id = $2`, claims.SessionID, claims.UserID).Scan(&openedVia, &keyID, &enrolledVia)
+		WHERE s.id = $1 AND s.user_id = $2`, claims.SessionID, claims.UserID).Scan(&openedVia, &keyID, &enrolledVia, &demoAccount)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return SessionOrigin{}, ErrSessionRevoked
 	}
 	if err != nil {
 		return SessionOrigin{}, fmt.Errorf("reading how the session was opened: %w", err)
 	}
-	if openedVia != nil {
+	switch {
+	case openedVia != nil:
 		origin.OpenedVia = *openedVia
+	case demoAccount != nil && *demoAccount:
+		origin.OpenedVia = models.SessionOpenedDemo
 	}
 	if keyID != nil {
 		origin.DeviceKeyID = *keyID
@@ -100,16 +130,24 @@ func ReadSessionOrigin(ctx context.Context, db rowQuerier, claims *Claims) (Sess
 //
 // Every action refuses a session from a grant-enrolled app key: the app's
 // access ends when its key is revoked, so it must not mint access that would
-// outlive that, nor read the person's devices. ActionManageKeys and
-// ActionReadKeys also refuse a session opened by device sign-in (a TV or
-// shared device holds it, not the person's own app), and one with no record
-// of how it was opened: only a session the person opened by password, by a
-// sign-in provider or with their own device key passes. SessionAllows
-// refuses an administrator acting as the account, an API key and a
-// remote-playback session before this runs.
+// outlive that, nor read the person's devices. A session demo sign-in opened
+// (models.SessionOpenedDemo) presented no credential, so it may only approve
+// a device sign-in waiting now, and the device it approves is collected as a
+// demo session too (DeviceLoginService.Approve). The refusal follows from the
+// recorded kind alone, never from the demo setting, so it holds while demo
+// mode is on, after it is turned off, and when the setting cannot be read.
+// ActionManageKeys and ActionReadKeys also refuse a session opened by device
+// sign-in (a TV or shared device holds it, not the person's own app), and
+// one with no record of how it was opened: only a session the person opened
+// by password, by a sign-in provider or with their own device key passes.
+// SessionAllows refuses an administrator acting as the account, an API key
+// and a remote-playback session before this runs.
 func (o SessionOrigin) Allows(action SessionAction) bool {
 	if o.GrantKey {
 		return false
+	}
+	if o.OpenedVia == models.SessionOpenedDemo {
+		return action == ActionApproveDeviceSignIn
 	}
 	if action == ActionApproveDeviceSignIn || action == ActionIssueCredential {
 		// These predate the record of how sessions are opened: every
@@ -124,8 +162,9 @@ func (o SessionOrigin) Allows(action SessionAction) bool {
 }
 
 // SessionMayIssueCredential refuses ActionIssueCredential to a session a
-// grant-enrolled app opened: an API key or a linked sign-in would outlive
-// revoking the app's key. Every other caller is left to the operation's own
+// grant-enrolled app opened, whose API key, linked sign-in or new password
+// would outlive revoking the app's key, and to a demo session, whose visitor
+// presented no credential. Every other caller is left to the operation's own
 // rule, which already keeps out API keys and administrators acting as the
 // account.
 func SessionMayIssueCredential(ctx context.Context, db rowQuerier, claims *Claims) error {
@@ -134,8 +173,8 @@ func SessionMayIssueCredential(ctx context.Context, db rowQuerier, claims *Claim
 
 // refuseGrantSession answers ErrSessionNotAllowed when the claims' own login
 // session may not take action, for the actions only a session another app
-// opened is refused. A caller that is not the account's own login session
-// passes.
+// opened or a demo session is refused. A caller that is not the account's
+// own login session passes.
 func refuseGrantSession(ctx context.Context, db rowQuerier, claims *Claims, action SessionAction) error {
 	if !claims.IsOwnLoginSession() {
 		return nil
@@ -192,9 +231,13 @@ type SessionKeyAccess struct {
 }
 
 // ReadSessionKeyAccess answers SessionKeyAccess for the claims. An API key,
-// an administrator acting as the account, a remote-playback session and a
-// session a grant-enrolled app opened may do none of it, and signing in
-// again would not change that.
+// an administrator acting as the account, a remote-playback session, a
+// session a grant-enrolled app opened and a demo session may do none of it.
+// For the first four signing in again would not change that. A demo session
+// gets no SignInAgain either, because its visitor presented no credential:
+// while demo mode is off and the account has a local password the server
+// accepts, a password sign-in in the same browser opens a session that may
+// manage keys, but only for someone who knows that password.
 func ReadSessionKeyAccess(ctx context.Context, db rowQuerier, claims *Claims) (SessionKeyAccess, error) {
 	if !claims.IsOwnLoginSession() {
 		return SessionKeyAccess{}, nil
@@ -204,7 +247,12 @@ func ReadSessionKeyAccess(ctx context.Context, db rowQuerier, claims *Claims) (S
 		return SessionKeyAccess{}, err
 	}
 	out := SessionKeyAccess{List: origin.Allows(ActionReadKeys), Manage: origin.Allows(ActionManageKeys)}
-	if origin.GrantKey || (origin.OpenedVia != "" && origin.OpenedVia != models.SessionOpenedDeviceLogin) {
+	switch {
+	case origin.GrantKey, origin.OpenedVia == models.SessionOpenedDemo:
+		// Another app, which knows no way in that a fresh sign-in would
+		// accept, or a demo visitor, who presented no credential.
+		return out, nil
+	case origin.OpenedVia != "" && origin.OpenedVia != models.SessionOpenedDeviceLogin:
 		return out, nil
 	}
 	out.SignInAgain, err = accountHasOtherSignIn(ctx, db, claims.UserID)

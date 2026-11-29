@@ -12,10 +12,12 @@ import (
 
 // TestDemoLoginDB: demo sign-in opens a session only on a public demo (demo
 // mode on and demo.username naming an account a visitor may use), and that
-// session is the ordinary login session a password sign-in opens, so every
-// existing demo-mode rule applies to it. Catches demo sign-in working on a
-// server that is not a demo, signing visitors in to an administrator or a
-// disabled account, or opening a session of another kind.
+// session is an account session that records demo sign-in as how it was
+// opened, so every existing demo-mode rule applies to it and what creates
+// lasting access never does. Catches demo sign-in working on a server that
+// is not a demo, signing visitors in to an administrator or a disabled
+// account, or opening a session of another kind, such as one with no
+// recorded origin, which keeps what sessions older than the record keep.
 func TestDemoLoginDB(t *testing.T) {
 	env := newExternalSignInEnv(t)
 	ctx := t.Context()
@@ -70,6 +72,15 @@ func TestDemoLoginDB(t *testing.T) {
 		if session.UserID != visitor.ID || session.RevokedAt != nil || (session.Purpose != "" && session.Purpose != models.SessionPurposeAccount) ||
 			session.AbsoluteExpiresAt != nil || session.DeviceName != "Roku" {
 			t.Fatalf("session = %+v, want an ordinary login session of the demo account", session)
+		}
+		var openedVia string
+		var viaDeviceSignIn *bool
+		if err := env.pool.QueryRow(ctx, `SELECT COALESCE(opened_via, ''), via_device_sign_in FROM auth_sessions WHERE id = $1`,
+			session.ID).Scan(&openedVia, &viaDeviceSignIn); err != nil {
+			t.Fatal(err)
+		}
+		if openedVia != models.SessionOpenedDemo || viaDeviceSignIn == nil || *viaDeviceSignIn {
+			t.Fatalf("opened_via = %q, via_device_sign_in = %v; want demo, false", openedVia, viaDeviceSignIn)
 		}
 		if _, err := svc.Refresh(ctx, pair.RefreshToken); err != nil {
 			t.Fatalf("refreshing the demo session: %v", err)

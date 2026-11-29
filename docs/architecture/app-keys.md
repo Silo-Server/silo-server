@@ -1387,9 +1387,13 @@ When adding a new kind of pending credential (something an account can set
 going that later signs someone in or enrolls a key), add it to this list and
 to that function.
 
-Promotion keeps the account's own password, provider and device sign-in
-sessions, which refresh into the new role, a sign-in at a provider already
-in progress, which completes, and its Jellyfin-compatible and
+A promotion to administrator also signs the account out everywhere
+([admin-users-api.md](../admin-users-api.md)), `demo` sessions included
+([Demo sessions](#demo-sessions)), so every session starts again under the
+new role. A move of ownership to an account that is already an administrator
+keeps the account's own password, provider and device sign-in sessions,
+which refresh into the Owner's authority, a sign-in at a provider already in
+progress, which completes, and its Jellyfin-compatible and
 Audiobookshelf-compatible sessions. The person opened each of these by
 signing in, so no other administrator minted them, and an administrator
 viewing as the account cannot approve a device sign-in for it. Someone who
@@ -1406,13 +1410,17 @@ password the server accepts for it, or a sign-in provider account. A person
 with neither only ever gets a browser session by device sign-in, so "sign in
 again" would be a dead end; the page says to manage devices in the Silo app
 instead. It is false for an administrator acting as the account, an API key, a
-remote-playback session and a grant-enrolled app's session.
+remote-playback session, a grant-enrolled app's session and a demo session. A
+demo visitor presented no credential, so the page offers none; while demo mode
+is off and the account has a local password the server accepts, a password
+sign-in in the same browser still opens a session that may manage keys, for
+someone who knows that password.
 
 ## Who decides
 
 The operations on keys check how the calling session was opened
 (`auth_sessions.opened_via`, written at every session creation: `password`,
-`provider`, `device_login`, `app_key` or `impersonation`). It is the only
+`provider`, `device_login`, `app_key`, `impersonation` or `demo`). It is the only
 record these rules read. The older `auth_sessions.via_device_sign_in` flag,
 which a server of the previous release writes on its own, settles only
 whether a session sees and ends just itself ([Sessions limited to
@@ -1439,7 +1447,11 @@ action per kind of change:
   not refuse the administrator's new phone. A session with no record, older
   than the column, is refused the same way.
 - `ActionApproveDeviceSignIn` (approving a device sign-in that is waiting now)
-  refuses only the grant-enrolled app's session.
+  refuses only the grant-enrolled app's session. A demo session may approve,
+  and the device collects a demo session ([Demo sessions](#demo-sessions)).
+- A demo session (`opened_via` `demo`) is refused every other action,
+  `ActionIssueCredential` included, which no other recorded kind is: see
+  [Demo sessions](#demo-sessions).
 - Keeping the app off the person's other devices is not a `SessionAction`:
   those checks need only whether another app's key opened the session, which
   the authentication lookup puts on the claims (`Claims.IsGrantedApp`), and
@@ -1462,11 +1474,132 @@ action per kind of change:
 
 The key routes against each kind of session:
 
-| Route | Password, provider, own device key | Device sign-in (a TV) | Grant-enrolled app | No `opened_via` | Admin acting as the account, API key, remote playback |
-|---|---|---|---|---|---|
-| `GET /auth/keys`, `GET /auth/keys/pending`, `pending/{id}/deny`, `GET /auth/device/preapprovals`, `DELETE /auth/device/preapprovals/{id}` | allowed | refused | refused | refused | refused |
-| `enroll`, `PUT /auth/keys/person`, `pending/{id}/approve`, `POST /auth/device/preapprove` | main profile only | refused | refused | refused | refused |
-| `DELETE /auth/keys/devices/{id}` | allowed | refused | its own key only | refused | refused |
+| Route | Password, provider, own device key | Device sign-in (a TV) | Grant-enrolled app | No `opened_via` | Demo sign-in | Admin acting as the account, API key, remote playback |
+|---|---|---|---|---|---|---|
+| `GET /auth/keys`, `GET /auth/keys/pending`, `GET /auth/device/preapprovals` | allowed | refused | refused | refused | refused; an empty list on a demo server | refused |
+| `pending/{id}/deny`, `DELETE /auth/device/preapprovals/{id}` | allowed | refused | refused | refused | refused | refused |
+| `enroll`, `PUT /auth/keys/person`, `pending/{id}/approve`, `POST /auth/device/preapprove`, `POST /auth/app-codes` | main profile only | refused | refused | refused | refused | refused |
+| `DELETE /auth/keys/devices/{id}` | allowed | refused | its own key only | refused | refused | refused |
+| `POST /api-keys`, the linking operations, `POST /account/password` | the operation's own rule | the operation's own rule | refused | the operation's own rule | refused | the operation's own rule |
+| `POST /auth/device/approve` (waiting now) | allowed | allowed | refused | allowed | allowed, the device collects a demo session | refused |
+
+The table is the rule on how the session was opened. A session with no
+`opened_via` on the demo account is read as a demo sign-in ([Demo
+sessions](#demo-sessions)). On a demo server, demo
+mode answers a session demo sign-in opened (`POST /auth/demo`) and a password
+session of the demo account before this rule, and alike: the three lists
+answer an empty list, `GET /auth/keys/session` answers `list` true and the
+rest false, the routes behind the switch answer 409 `capability_disabled`, and
+the demo-restricted ones the demo refusal. So on a demo server those two
+sessions get the same answers from the routes in the table, and the refusals
+in the demo sign-in column are what a demo session gets once demo mode is off.
+One route outside the table differs: `GET /profiles/set` reads no demo mode, so
+there a demo session is refused (`ActionManageKeys`) while a password session
+reads the set. [The switch](#the-switch) says more about what demo mode
+answers.
+
+### Demo sessions
+
+Demo sign-in (`POST /auth/demo`) lets a visitor of a public demo into the
+shared account without a credential. Its session records `opened_via` `demo`,
+and `auth.SessionOrigin.Allows` gives it one action:
+`ActionApproveDeviceSignIn`. Everything that leaves lasting access to the
+account behind is refused with `ErrSessionNotAllowed` at the place the other
+limited kinds are refused: `ActionManageKeys` and `ActionReadKeys` (above),
+and `ActionIssueCredential` (`credentialSessionProblem`: a personal API key, a
+linked sign-in provider account, a password change). With demo mode off the
+routes answer it as `403 permission_denied`, except that the routes behind the
+switch answer 409 `capability_disabled` first while it is off. On a demo server demo mode
+answers it first on the refused routes in the table and `PUT /profiles/set`, as it
+answers a password session of the demo account (below the table above): the
+key lists are empty and the rest answer 409 `capability_disabled` or the demo
+refusal. `GET /profiles/set` reads no demo mode, so there it is refused
+`403 permission_denied` on a demo server too.
+A process that has never read `demo.enabled` answers a session demo sign-in
+opened 500 `internal_error`, before the session rule runs, on the
+demo-restricted routes, the routes behind the switch, `PUT /profiles/set` and
+the four key reads, `GET /auth/keys/session` included: that is the demo gate's
+own fail-closed answer, never a success.
+
+- The refusal reads only `opened_via`, never `demo.enabled`. The demo gates
+  answer the last value they read when the settings store fails, and demo
+  sign-in reads the setting fresh, so the two can disagree for a moment; the
+  session's kind decides either way, and keeps deciding after demo mode is
+  turned off. Whether turning demo mode off should end these sessions is not
+  decided.
+- A device a demo session approves is no more trusted than that session.
+  Approval records it (`device_login_requests.approved_by_demo_session`, from
+  the approving session's origin as `ReadSessionOrigin` reads it, under the
+  session's row lock, so a session with no recorded origin on the demo account
+  counts too),
+  and collection opens a `demo` session instead of a `device_login` one, for a
+  device sign-in, Quick Connect and the remote-playback handoff alike. Its
+  `via_device_sign_in` is `false`, as for every session that is not
+  `device_login`, so the check tying the two columns holds without change. A
+  server of the previous release reads that flag as "not a device sign-in" and
+  would treat the session as ordinary; that release never opens one, and
+  rolling back ends them (below).
+- A server of the previous release still running during a rolling deploy
+  cannot collect a demo approval. Only this release sets
+  `device_login_requests.demo_collection_checked` when it collects, and
+  `device_login_requests_demo_collection_check` refuses a collected demo
+  approval without it, so the older server's collection fails with a 500, the
+  session it opened rolls back with it, and the request stays approved (the
+  same mechanism as `binding_checked`, [device sign-in](device-login.md)).
+  Silo's own sign-in screens poll again until a server of this release
+  collects it. Two give up, and the visitor starts again: Jellyfin Quick
+  Connect clients, whose status poll already read the request as approved and
+  which exchange it once, and the Android TV remote-playback handoff, which
+  does not retry a failed poll. Approval is not covered: the older
+  server reads a `demo` session as one with no recorded origin and may let it
+  approve a device sign-in, recorded as an ordinary approval.
+- Sessions demo sign-in opened before this release record no origin, and a
+  device a visitor let in collected a `device_login` session, which may issue
+  credentials. The migration marks them: every live session with no
+  `opened_via`, or with `device_login`, on the account `demo.username` names
+  (trimmed, matched as demo sign-in matches it) becomes a `demo` session,
+  except one an administrator opened to act as the account, whether demo mode
+  is still on or not, and whatever the account's role or enabled state. A
+  session on that account cannot be told apart from a visitor's, so a session
+  with no recorded origin of the account's own holder is marked too: it can no
+  longer issue credentials, and its holder signs in again for that. One a
+  device collected has its `via_device_sign_in` set to `false`, the value this
+  release stores for every `demo` session. Every marked session is limited to
+  itself, as every `demo` session is.
+- A server of the previous release still running during a rolling deploy
+  keeps opening demo sign-in sessions with no recorded origin after the
+  migration ran. `auth.ReadSessionOrigin`, through which every rule above
+  reads the origin, reads a session with no `opened_via` on the account
+  `demo.username` names, by the same match, as a `demo` session: it is
+  refused what a `demo` session is refused, `GET /auth/keys/session` answers
+  it as one, and a device it approves collects a `demo` session. The setting
+  is read in the same query as the session, and only for a session with no
+  recorded origin; demo mode is not read, and a failed read refuses. A
+  session with a recorded origin is read as before. `auth.LimitedToItself`
+  does not use it: a session with no recorded origin, on the demo account as
+  on any other, keeps the flag and platform rule for the session list, while
+  a recorded `demo` session is always limited to itself (next).
+- `auth.LimitedToItself` limits every `demo` session to itself, collected by
+  a device or not, with demo mode on or off, without reading demo mode:
+  `listSessions` gives it the reduced page, `deleteSession` lets it end only
+  itself, and `getLoginSessionCapabilities` answers `revoke_other_sessions`
+  false ([Sessions limited to
+  themselves](../auth-api.md#sessions-limited-to-themselves)). A visitor holds
+  it, as demo mode limits a demo visitor: while demo mode is on, this is what
+  every visitor already gets; once it is off, a demo session may still approve
+  a device sign-in, which needs none of the account's other sessions.
+  Approving in advance stays refused in every state.
+- Refresh keeps the session row, so the kind survives every refresh.
+- Rolling the migration back ends every `demo` session (revoked, `opened_via`
+  cleared) and withdraws every uncollected approval a demo session gave,
+  because the older build would read the first as a session with no recorded
+  origin, which may still create API keys and link providers, and collect the
+  second as an ordinary device sign-in.
+- Promoting the account to admin revokes every session of the account in the
+  same transaction, `demo` sessions included, so no `demo` session refreshes
+  with the administrator role. `TestAdminPromotionEndsDemoSessionDB`
+  (`internal/api/handlers`) shows it through `AdminHandler.UpdateAdminAccount`,
+  the path an administrator's promotion takes.
 
 **The household's main profile.** Every profile of a household shares the
 account and its login session, so a change that creates lasting access to the
