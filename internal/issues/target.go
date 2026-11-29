@@ -298,26 +298,38 @@ func (s *Store) targetsExist(ctx context.Context, snaps []Snapshot) (map[string]
 	if len(seasons) == 0 && len(episodes) == 0 {
 		return exists, nil
 	}
-	// A synthetic season lasts while its episodes do; its key is rebuilt in
-	// the catalog's spelling, as stored.
+	// A synthetic season lasts while its episodes do. Its key is rebuilt here
+	// in the catalog's spelling (as stored), not in SQL: lpad would cut a
+	// three-digit season short.
+	type found struct {
+		key    string
+		series string
+		season int
+	}
 	rows, err := s.pool.Query(ctx, `
-		SELECT 'season/' || content_id FROM seasons WHERE content_id = ANY($1::text[])
-		UNION
-		SELECT DISTINCT 'season/' || x.series_id || '-S' || lpad(x.season::text, 2, '0')
+		SELECT 'season/' || content_id, '', 0 FROM seasons WHERE content_id = ANY($1::text[])
+		UNION ALL
+		SELECT '', x.series_id, x.season
 		FROM unnest($3::text[], $4::integer[]) AS x(series_id, season)
 		WHERE EXISTS (SELECT 1 FROM episodes e WHERE e.series_id = x.series_id AND e.season_number = x.season)
-		UNION
-		SELECT 'episode/' || content_id FROM episodes WHERE content_id = ANY($2::text[])`,
+		UNION ALL
+		SELECT 'episode/' || content_id, '', 0 FROM episodes WHERE content_id = ANY($2::text[])`,
 		seasons, episodes, synthSeries, synthSeasons)
 	if err != nil {
 		return nil, fmt.Errorf("issues: check targets: %w", err)
 	}
-	keys, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	all, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (found, error) {
+		var f found
+		return f, row.Scan(&f.key, &f.series, &f.season)
+	})
 	if err != nil {
 		return nil, fmt.Errorf("issues: check targets: %w", err)
 	}
-	for _, key := range keys {
-		exists[key] = true
+	for _, f := range all {
+		if f.key == "" {
+			f.key = fmt.Sprintf("%s/%s-S%02d", KindSeason, f.series, f.season) // as canonicalContentID spells it
+		}
+		exists[f.key] = true
 	}
 	return exists, nil
 }

@@ -634,8 +634,8 @@ func TestSyntheticSeasonReportDB(t *testing.T) {
 	if _, err := f.pool.Exec(ctx, `INSERT INTO media_items (content_id, type, title) VALUES ($1, 'series', 'Severance')`, seriesID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.pool.Exec(ctx, `INSERT INTO episodes (content_id, series_id, season_number, episode_number) VALUES ($1, $2, 3, 1)`,
-		seriesID+"-e1", seriesID); err != nil {
+	if _, err := f.pool.Exec(ctx, `INSERT INTO episodes (content_id, series_id, season_number, episode_number) VALUES ($1, $2, 3, 1), ($3, $2, 100, 1)`,
+		seriesID+"-e1", seriesID, seriesID+"-e100"); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
@@ -659,26 +659,36 @@ func TestSyntheticSeasonReportDB(t *testing.T) {
 		t.Fatalf("retry = %q, %v; want the first report %q", again.Report.ID, err, first.Report.ID)
 	}
 	// It lists as openable while its episodes last, and as a receipt after.
-	listed := func() ReportView {
+	listed := func(id string) ReportView {
 		list, err := f.svc.List(ctx, v, ViewerFilter{})
 		if err != nil {
 			t.Fatal(err)
 		}
 		for _, r := range list {
-			if r.Report.ID == first.Report.ID {
+			if r.Report.ID == id {
 				return r
 			}
 		}
-		t.Fatalf("report %s not listed", first.Report.ID)
+		t.Fatalf("report %s not listed", id)
 		return ReportView{}
 	}
-	if listed().Receipt {
+	if listed(first.Report.ID).Receipt {
 		t.Fatal("synthetic season listed as a receipt while its episodes are in the catalog")
+	}
+	// A three-digit season keeps all its digits.
+	hundredth := f.report(CategoryAudio)
+	hundredth.Target = Target{Kind: KindSeason, ContentID: seriesID + "-S100"}
+	view, err := f.svc.Create(ctx, v, hundredth)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if listed(view.Report.ID).Receipt {
+		t.Fatal("season 100 listed as a receipt while its episodes are in the catalog")
 	}
 	if _, err := f.pool.Exec(ctx, `DELETE FROM episodes WHERE series_id = $1`, seriesID); err != nil {
 		t.Fatal(err)
 	}
-	if !listed().Receipt {
+	if !listed(first.Report.ID).Receipt {
 		t.Fatal("synthetic season with no episodes left listed as openable")
 	}
 }
