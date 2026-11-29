@@ -85,7 +85,15 @@ The shared event implementation still applies channel eligibility, the subscribe
 grace period, inbound frame limits, snapshots, ping/pong and delivery filtering.
 The handshake version does not rewrite another domain's event payload.
 Web consumers capture account/profile authority before minting and discard
-connection results and frames after that authority changes.
+connection results and frames after that authority changes. When a mint or a
+connection fails, the web app retries after 1 second, doubling to 30 seconds,
+with up to half of each wait taken off at random, and never sooner than a
+refused mint's `Retry-After` (capped at 60 seconds). A connection that receives
+`hello` starts the next reconnect from 1 second again. Some closes set their own
+wait instead (see [Close codes](#close-codes)): after `4001` the web app
+reconnects at once, after `4002` it refreshes the session and waits 30 seconds,
+and after `4004` it waits 5 seconds. A `profile_required` rejection of the
+notifications channel reconnects on its own backoff of up to 5 minutes.
 
 ### API-key handshake
 
