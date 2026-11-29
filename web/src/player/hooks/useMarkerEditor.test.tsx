@@ -2,6 +2,8 @@ import { act, renderHook } from "@testing-library/react";
 import { createElement, type ReactNode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { PlayerConfigProvider, type PlayerConfig } from "../context/PlayerConfigContext";
+import { markerDraftFromV2 } from "../marker-wire";
+import type { MarkerDraft } from "../types";
 import { useMarkerEditor } from "./useMarkerEditor";
 
 const config: PlayerConfig = {
@@ -54,15 +56,12 @@ it("reports the provenance the save recorded, so a source line survives it", asy
   // Saving a range is what makes it an edited one; the draft cannot say so.
   expect(onSaved).toHaveBeenCalledWith({
     intro: { start: 0, end: 70, source: "manual" },
-    recap: null,
-    credits: null,
-    preview: null,
   });
 });
 
-it("does not lend the stored range's provenance to a range the player shows instead", async () => {
-  // An on-demand provider's credits are never saved, so the response reports
-  // the stored scanner range for a kind the viewer did not touch.
+it("reports only the kinds this save wrote", async () => {
+  // An on-demand provider's credits are on screen and never saved, so the
+  // response reports the stored row for a kind this save did not touch.
   vi.stubGlobal(
     "fetch",
     vi.fn<typeof fetch>(
@@ -98,10 +97,23 @@ it("does not lend the stored range's provenance to a range the player shows inst
   });
   await act(() => result.current.save());
 
-  expect(onSaved).toHaveBeenCalledWith({
-    intro: { start: 0, end: 70, source: "manual" },
+  // The host's patch reads an absent kind as unchanged, so the untouched —
+  // possibly newer — credits must not appear here at all, not even as null.
+  expect(onSaved).toHaveBeenCalledWith({ intro: { start: 0, end: 70, source: "manual" } });
+  expect(onSaved.mock.calls[0]![0]).not.toHaveProperty("credits");
+});
+
+it("keeps a range bare when the response reports different bounds", () => {
+  const draft: MarkerDraft = {
+    intro: { start: 0, end: 70 },
+    credits: null,
     recap: null,
-    credits: { start: 500, end: 580 },
     preview: null,
+  };
+  // The response describes the stored row, not the draft's range, so its
+  // provenance is not lent to the range the player shows.
+  const enriched = markerDraftFromV2(draft, {
+    intro: { start_seconds: 0, end_seconds: 80, source: "scanner", confidence: 0.4 },
   });
+  expect(enriched.intro).toEqual({ start: 0, end: 70 });
 });

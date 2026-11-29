@@ -272,7 +272,16 @@ export function useMarkerEditor({
     }
     try {
       // The response's provenance, not the draft's silence: see markerDraftFromV2.
-      onSaved?.(markerDraftFromV2(draft, saved ?? {}));
+      // Report only the kinds this save wrote: the host's patch reads an absent
+      // kind as unchanged, so handing it an untouched kind's stale draft — null
+      // if the range only arrived from a realtime update while this panel was
+      // open — would clear a range the save never touched.
+      const enriched = markerDraftFromV2(draft, saved ?? {});
+      const written: Partial<MarkerDraft> = {};
+      for (const kind of MARKER_KINDS) {
+        if (kind in body) written[kind] = enriched[kind];
+      }
+      onSaved?.(written);
     } catch (e) {
       console.error("Marker save callback failed:", e);
     }
