@@ -47,30 +47,39 @@ field of `GetSeasons`/`GetEpisodes` (silo-plugin-sdk, capability metadata key
 
 ## Stored episodes follow the order
 
-A refresh never deletes episode rows and writes them by
-`(series_id, season_number, episode_number)`, so a change of order would leave
-the old numbering behind. Before the writes, `renumberSeriesEpisodes` makes the
-stored rows match the new numbering in one transaction, under the series row
-lock:
+A refresh writes episode rows by `(series_id, season_number, episode_number)`
+and deletes only the duplicates and placeholders it merges, so a change of
+order would leave the old numbering behind. Before the writes,
+`renumberSeriesEpisodes` makes the stored rows match the new numbering in one
+transaction, under the series row lock:
 
 1. Each target claims the row with its structure provider's episode ID, else a
-   row sharing another provider ID, else the unclaimed row at its numbers.
+   row sharing another provider ID. A scanner placeholder belongs to the target
+   whose file numbers are its numbers: that target claims it, or, when the
+   target already claimed a row, the placeholder merges into that row. A
+   target still unclaimed then claims the unclaimed row at its numbers, unless
+   that row is a placeholder.
 2. A row nobody claims that shares a provider ID with a target duplicates that
-   target's row (an earlier numbering left it): its watch state and files merge
-   into the claimed row and it is deleted.
-3. Claimed rows whose numbers differ move. Content IDs are renamed with
-   `silo_rename_content_ids` through temporary IDs, so swaps cannot collide,
-   and every user-state table follows (watch progress, history, favorites,
-   ratings). A row whose composed ID another row holds takes a fresh ID.
-4. A scanner placeholder in a moving row's way merges into it; any other
-   unclaimed row on a target slot is parked after its season's last episode.
-5. Season rows the new order empties and does not list are deleted.
+   target's row (an earlier numbering left it): its watch state, files, and the
+   localizations an admin wrote or AI translated merge into the claimed row and
+   it is deleted.
+3. Claimed rows whose numbers differ move. Only the numbers change: rows pass
+   through temporary negative numbers, so swaps cannot collide, and keep their
+   content IDs, so watch state and every other reference stay on the episode.
+   Their `episode_availability` rows take the new numbers and keys too.
+4. Any other unclaimed row on a target slot, placeholders included, is parked
+   after its season's last episode.
+5. Season rows the new order empties and does not list are deleted, unless an
+   admin customized them (locked fields, an uploaded poster, their own
+   description).
 
-Content IDs stay `episode-<anchor>-<s>-<e>` with the shown numbers, so the
-series is still a string transform of the episode ID
-([deterministic-content-id.md](deterministic-content-id.md)). Jellyfin item IDs
-of renumbered episodes change with them, so Jellyfin clients re-sync those
-episodes once.
+An episode's content ID is composed from the numbers it had when its row was
+created (`episode-<anchor>-<s>-<e>`) and stays when the episode is renumbered,
+so the series is still a string transform of the episode ID
+([deterministic-content-id.md](deterministic-content-id.md)) and Jellyfin item
+IDs stay stable. The ID's numbers can therefore differ from the ones the series
+shows: never parse them for the episode's place. A new episode whose composed
+ID another row already holds takes a generated ID.
 
 ## Files find their episodes by their names
 
@@ -86,8 +95,9 @@ A renumber moves rows with their file links, which is right for files linked
 by air date or title and wrong for number-named files. After the moves,
 `relinkSeriesFiles` re-reads every number-named file's path and points it at
 the episode its numbers name; a file whose numbers no episode has is unlinked,
-unless it sits on a scanner placeholder. A placeholder whose files all moved
-to one real episode merges into it.
+unless it sits on a scanner placeholder or on an episode the file order lacks
+(file numbers -1), which no link pass could find for it again. A placeholder
+whose files all moved to one real episode merges into it.
 
 A link never rewrites a file's `season_number`/`episode_number`: they stay the
 numbers its name gives.

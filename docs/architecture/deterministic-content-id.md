@@ -133,10 +133,13 @@ movie-tmdb-228064         →   movie-tmdb-228064   (movies/series: unchanged)
 This is relied on by the hot watch-history query (§5). The format must never
 break it. (`contentid.SeriesIDFromContentID` is the canonical transform.)
 
-The numbers are the ones the series shows. When an admin changes its episode
-order, episode rows keep their identity and their content IDs are renamed to
-the new numbers, user state following the rename
-([episode-ordering.md](episode-ordering.md)).
+The numbers are the ones the episode had when its row was created. When an
+admin changes the series' episode order, episode rows take new numbers but
+keep their content IDs, so user state, Jellyfin item IDs and offline clients
+keep addressing the same episode; an ID's numbers can then differ from the
+episode's current ones. A new episode whose composed ID another row holds
+takes a generated ID, and re-anchoring a series (`ReanchorEpisodeID`) keeps
+each episode ID's own numbers ([episode-ordering.md](episode-ordering.md)).
 
 ### Where the anchor comes from
 
