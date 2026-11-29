@@ -100,11 +100,18 @@ transaction, under the series row lock:
 
 An episode's content ID is composed from the numbers it had when its row was
 created (`episode-<anchor>-<s>-<e>`) and stays when the episode is renumbered,
-so the series is still a string transform of the episode ID
+so a composed ID still names its series
 ([deterministic-content-id.md](deterministic-content-id.md)) and Jellyfin item
 IDs stay stable. The ID's numbers can therefore differ from the ones the series
 shows: never parse them for the episode's place. A new episode whose composed
-ID another row already holds takes a generated ID.
+ID another row already holds takes a generated ID, which names no series;
+readers fall back to `episodes.series_id`, as for any unanchored episode.
+
+A known limit: a content ID that a duplicate merge frees (step 2) can be
+composed again for a different episode created later at those numbers, and
+clients still holding the merged ID, such as Jellyfin clients and offline
+downloads, then reach that episode. It needs a duplicate an earlier numbering
+left behind, so it is rare.
 
 ## Files find their episodes by their names
 
@@ -179,7 +186,9 @@ shown ones.
 Saving a series' order (`PUT /api/v2/admin/items/{id}/episode-order` or
 `/custom-seasons`, guarded by the order's ETag) stores it and queues the
 series' metadata refresh, which applies it as above; a library change queues a full library
-refresh. A refresh is idempotent: it computes the target numbering and
+refresh. The save commits before the refresh is queued: if queueing fails, the
+order stays saved and the web offers a refresh, and any later full refresh
+applies it. A refresh is idempotent: it computes the target numbering and
 converges, so a node that dies mid-refresh is fixed by the next one.
 
 A refresh that read an older order must not apply it over a newer one, nor
