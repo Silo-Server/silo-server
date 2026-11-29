@@ -696,6 +696,9 @@ export function usePlaybackSession(
     keptEstimateRef.current = kbps;
   }, []);
   const planRevisionRef = useRef(0);
+  // The revision whose transport failed or lost the server. A plan answered
+  // for it brings a new stream, never one taken on the dead transport.
+  const failedTransportRevisionRef = useRef<number | null>(null);
   const networkTierRevisionRef = useRef(0);
   const serverFeaturesRef = useRef<string[]>([]);
   const stateRef = useRef(state);
@@ -988,6 +991,7 @@ export function usePlaybackSession(
       const inPlace =
         keepTransport &&
         !reconnectRef.current.active &&
+        failedTransportRevisionRef.current !== planRevisionRef.current &&
         playing !== null &&
         keepsOriginalStream(playing, answered);
       const plan: PlanV3 =
@@ -1613,6 +1617,12 @@ export function usePlaybackSession(
       const plan = planRef.current;
       const sessionId = sessionIdRef.current;
       const playbackAttemptId = playbackAttemptIdRef.current;
+      if (
+        options.operation === "failure_recovery" ||
+        options.operation === "seek_failure_recovery"
+      ) {
+        failedTransportRevisionRef.current = planRevisionRef.current;
+      }
       if (!plan || !sessionId || !playbackAttemptId) {
         // A Restore with no plan to replan, as after a start that adopted
         // none, owes its `clear` to the next start.
@@ -1819,20 +1829,13 @@ export function usePlaybackSession(
         // A successful explicit subtitle choice is the one action that clears
         // the marker and lets the new server-selected track take ownership.
         // A subtitle pick, or a refresh of the subtitle list, answered with
-        // the stream already playing changes nothing the transport carries.
-        // Not when the playing stream failed while this was in flight: the
-        // recovery queued for it is dropped once the plan moves on, so the
-        // answer has to bring the new stream itself.
-        const queued = pendingReplanRef.current?.options.operation;
-        const recoveryQueued = queued === "failure_recovery" || queued === "seek_failure_recovery";
+        // the stream already playing changes nothing the transport carries,
+        // unless that stream has failed (see failedTransportRevisionRef).
         const adopted = adoptDecision(
           decision,
           options.operation === "track_change" && options.subtitle !== undefined ? null : undefined,
           onAdopt,
-          options.operation === "track_change" &&
-            options.audio === undefined &&
-            !reconnect &&
-            !recoveryQueued,
+          options.operation === "track_change" && options.audio === undefined && !reconnect,
         );
         adoptedPlan = adopted;
         if (!adopted && (failurePolicy.retireOnRefusal || tightenedStillActive)) {
@@ -2384,6 +2387,7 @@ export function usePlaybackSession(
       if (reconnect.active) return;
       reconnect.active = true;
       reconnect.generation += 1;
+      failedTransportRevisionRef.current = planRevisionRef.current;
       if (freshBudget || Date.now() - reconnect.recoveredAt >= RECONNECT_STABLE_MS) {
         reconnect.attempts = 0;
       }
