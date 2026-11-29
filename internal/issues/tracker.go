@@ -521,10 +521,16 @@ func (w *TrackerWorker) push(ctx context.Context, b *boundConnection, c *claimed
 func (w *TrackerWorker) backoff(ctx context.Context, c *claimedIssue, message string, res *TrackerPassResult) error {
 	attempts := c.attempts + 1
 	if c.Tracker.State != TrackerSent && attempts >= trackerMaxAttempts {
-		if res != nil {
+		if res != nil && c.Status == StatusOpen {
 			res.Failed++
 		}
-		return w.write(ctx, c, `tracker_state = 'failed', tracker_attempts = $1, next_tracker_at = NULL, last_tracker_error = $2`,
+		// Only an open issue fails, for an administrator's Retry. One closed
+		// since, even during this call, may have a copy its lost create
+		// filed, and Retry doesn't take closed issues: it keeps looking
+		// hourly until the lookup settles it.
+		return w.write(ctx, c, `tracker_attempts = $1, last_tracker_error = $2,
+			tracker_state = CASE WHEN i.status = 'open' THEN 'failed' ELSE i.tracker_state END,
+			next_tracker_at = CASE WHEN i.status = 'open' THEN NULL ELSE now() + interval '1 hour' END`,
 			attempts, message)
 	}
 	delay := time.Hour

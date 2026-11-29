@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
 
@@ -34,6 +35,7 @@ type fakeTracker struct {
 	// unsupportedCategory is a category CreateIssue can't take; idSuffix
 	// ends every new external id.
 	failPush            bool
+	failFind            bool
 	unsupportedCategory string
 	idSuffix            string
 }
@@ -116,6 +118,9 @@ func (f *fakeTracker) FindIssue(_ context.Context, req *pluginv1.FindTrackerIssu
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.failFind {
+		return nil, context.DeadlineExceeded
+	}
 	if id, ok := f.bySilo[req.GetIssue().GetSiloIssueId()]; ok {
 		return &pluginv1.FindTrackerIssueResponse{Outcome: "found", ExternalId: id, Status: f.issues[id]}, nil
 	}
@@ -462,11 +467,27 @@ func TestLostCreateAnswerIsSettledOnCloseDB(t *testing.T) {
 	tf.tracker.mu.Lock()
 	tf.tracker.issues["T-lost"], tf.tracker.bySilo[id] = "open", "T-lost"
 	tf.tracker.mu.Unlock()
-	if _, err := tf.pool.Exec(ctx, `UPDATE media_issues SET tracker_create_attempted = true, tracker_attempts = 1,
-		next_tracker_at = now() + interval '1 hour' WHERE id = $1`, id); err != nil {
+	// The create's answer was lost on its next-to-last attempt.
+	if _, err := tf.pool.Exec(ctx, `UPDATE media_issues SET tracker_create_attempted = true, tracker_attempts = $2,
+		next_tracker_at = now() + interval '1 hour' WHERE id = $1`, id, trackerMaxAttempts-1); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := tf.svc.AdminUpdate(ctx, Admin{UserID: a.UserID}, id, StatusResolved, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	// The lookup fails on the last attempt: a copy may exist, so the closed
+	// issue keeps looking instead of failing.
+	tf.tracker.failFind = true
+	tf.pass(t)
+	var next *time.Time
+	if err := tf.pool.QueryRow(ctx, `SELECT next_tracker_at FROM media_issues WHERE id = $1`, id).Scan(&next); err != nil {
+		t.Fatal(err)
+	}
+	if _, ts, _ := tf.state(t, id); ts == TrackerFailed || next == nil {
+		t.Fatalf("after the last lookup failed: state %s, next try %v; want it still looking", ts, next)
+	}
+	tf.tracker.failFind = false
+	if _, err := tf.pool.Exec(ctx, `UPDATE media_issues SET next_tracker_at = now() WHERE id = $1`, id); err != nil {
 		t.Fatal(err)
 	}
 	tf.pass(t)

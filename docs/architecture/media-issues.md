@@ -176,7 +176,9 @@ starve a slow tracker's sync.
   existing issue filed for it. The worker records `tracker_create_attempted`
   under the lease before the call and clears it once the answer is recorded,
   so a lost answer is never mistaken for no copy. A failure backs off from 5
-  minutes to an hour, then fails for an administrator's Retry. A title the
+  minutes to an hour, then fails for an administrator's Retry; an issue closed
+  meanwhile never fails while a create may have landed, and keeps looking
+  hourly instead, since Retry takes only open issues. A title the
   tracker can't take is `unsupported`: retried daily for seven days, or sent
   again by hand. A status change in Silo queues the new status
   (`desired_status_gen`) on any issue a tracker may hold or be about to hold,
