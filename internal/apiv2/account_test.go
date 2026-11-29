@@ -152,6 +152,7 @@ func TestAddAccountPassword(t *testing.T) {
 		{auth.ErrNotPermitted, TypeNotPermitted},
 		{auth.ErrSessionRevoked, TypeSessionExpired},
 		{auth.ErrSessionIdentityGone, TypePermissionDenied},
+		{auth.ErrRecentSignInRequired, TypeRecentSignInRequired},
 		{auth.PasswordPolicy{}.Check("short"), TypeValidationFailed},
 		{passwordhash.ErrBusy, TypeDependencyUnavailable},
 	} {

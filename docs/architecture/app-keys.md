@@ -1036,11 +1036,13 @@ A join creates an account with no password: `password_hash` NULL and
 `local_password_login_enabled` false. Its keys are its way in until the person
 adds a password (`POST /account/password/add`, `addAccountPassword`) from a
 login session of their own, as the household's main profile, while a password
-would sign the account in. A session opened by device sign-in may add one: it is
-the only browser session a person with no password and no sign-in provider
-account gets, and the server already lets such a session hand the account a
-lasting credential (`ActionIssueCredential`): a personal API key where the
-server allows one, and a provider link on an account that has a password. A
+would sign the account in. A session opened by device sign-in may add one only
+within `AddPasswordDeviceSignInWindow` (10 minutes) of being opened, by the
+database clock (`auth_sessions.created_at`, which a refresh keeps), and so may
+one with no recorded origin; an older one is `403 recent_sign_in_required` and
+the person signs in again from the Silo app. Device sign-in is the only browser
+session a person with no password and no sign-in provider account gets, but a TV
+or shared device may hold one, and a password outlives revoking it. A
 session tied to a provider identity that has since been removed (`identity_id`
 NULL with `provider_since` set: opened through it, approved from such a
 session, or attached to it by a link) may not: `403 permission_denied`, and an

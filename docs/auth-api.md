@@ -254,16 +254,23 @@ Who may call it:
 - The account's own login session only. An API key (scoped or not), "View as user", and a session
   opened by another app's key or by [demo sign-in](#demo-sign-in) are `403 permission_denied`, and
   so is every caller that is not an administrator in [demo mode](#demo-mode).
-- A session opened by device sign-in may call it. It is the only browser session a person with no
-  password and no sign-in provider account can get, and the server already lets such a session
-  hand the account a lasting credential: a personal API key where the server lets the account make
-  one, and a sign-in provider link on an account that has a password.
+- A session opened by device sign-in may call it only within 10 minutes of being opened
+  (`auth.AddPasswordDeviceSignInWindow`, measured from the session's creation by the database
+  clock; refreshing a session doesn't move it). An older one gets `403 recent_sign_in_required`:
+  the person signs in to the browser again with the Silo app and adds the password then. A session
+  with no record of how it was opened is judged the same way. Device sign-in is the only way a
+  person with no password and no sign-in provider account reaches the site, but a TV or shared
+  device may hold such a session, and a password outlives revoking it. A session opened with the
+  person's own device key, by password or by a sign-in provider has no such limit.
 - A session tied to a sign-in provider identity that has since been removed (unlinked, or its
   plugin uninstalled) gets `403 permission_denied`. That is a session opened through the provider,
   approved from such a session, or attached to the identity when it was linked. It may run out its
   time, but the account's way back after its provider is gone is through an administrator; a key
-  enrolled from that session is refused too. This is decided after the profile checks below, so
-  such a session naming another profile gets `403 main_profile_required` first.
+  enrolled from that session is refused too.
+- The session refusals above that depend on the session row (a removed provider identity, the
+  device sign-in window) are decided last, after the profile checks below and the account-state
+  checks under "Which accounts may add one": such a session naming another profile gets
+  `403 main_profile_required` first, and on an account that has a password `409 conflict`.
 - As the household's main profile, by the rule the app key operations use: `X-Profile-Id` names
   the primary profile, with `X-Profile-Token` when it has a PIN; naming another profile is
   `403 main_profile_required`, an unproved or changed PIN `403 profile_verification_required`.
@@ -304,6 +311,7 @@ It sends no email or notification, as `changePassword` sends none. It spends the
 | --- | --- | --- |
 | `401` | `authentication_required`, `session_expired` | No valid login session, or the session ended before the write. |
 | `403` | `permission_denied` | An API key, "View as user", a session another app's key or demo sign-in opened, a session tied to a removed sign-in provider identity, or a caller that is not an administrator in demo mode. |
+| `403` | `recent_sign_in_required` | A device sign-in session (or one with no recorded origin) opened more than 10 minutes ago. |
 | `403` | `main_profile_required`, `profile_verification_required` | Not the main profile, or its PIN is unproved or changed. |
 | `403` | `local_login_disabled` | A sign-in provider manages the account, or local passwords are off and the account is not break-glass. |
 | `403` | `not_permitted` | A network sign-in provider refuses the account. |

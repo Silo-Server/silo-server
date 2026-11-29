@@ -63,6 +63,7 @@ func TestAddAccountPasswordDB(t *testing.T) {
 		{"an account that has a password", addPasswordHasOne},
 		{"a session that ended", addPasswordSessionEnded},
 		{"a session tied to a removed provider identity", addPasswordProviderGone},
+		{"a device sign-in only while it is recent", addPasswordDeviceSignInWindow},
 		{"local passwords off", addPasswordLocalOff},
 		// Last: it turns the provider into a network provider only.
 		{"a network provider", addPasswordNetworkProvider},
@@ -204,6 +205,53 @@ func addPasswordProviderGone(t *testing.T, env *keyEnv) {
 	}
 	if hash, localOn, _ := env.accountPassword(t, user.ID); hash != "" || localOn {
 		t.Fatal("a refused add wrote the account")
+	}
+}
+
+// A device sign-in's session may add a password only within
+// AddPasswordDeviceSignInWindow of being opened: a TV or shared device may
+// hold such a session, and a password outlives revoking it. A session with no
+// record of how it was opened is judged the same way. A session the person's
+// own device key opened is not limited. The capability still offers the add:
+// the refusal tells the person to sign in again.
+func addPasswordDeviceSignInWindow(t *testing.T, env *keyEnv) {
+	ctx := t.Context()
+	stale := func(t *testing.T, caller *Claims) {
+		t.Helper()
+		env.exec(t, `UPDATE auth_sessions SET created_at = clock_timestamp() - make_interval(secs => $2) - INTERVAL '1 minute'
+			WHERE id = $1`, caller.SessionID, AddPasswordDeviceSignInWindow.Seconds())
+	}
+	for _, tc := range []struct {
+		name     string
+		via      string
+		noOrigin bool
+		old      bool
+		want     error
+	}{
+		{name: "addpw-device-new", via: models.SessionOpenedDeviceLogin},
+		{name: "addpw-device-old", via: models.SessionOpenedDeviceLogin, old: true, want: ErrRecentSignInRequired},
+		{name: "addpw-noorigin-old", via: models.SessionOpenedDeviceLogin, noOrigin: true, old: true, want: ErrRecentSignInRequired},
+		{name: "addpw-appkey-old", via: models.SessionOpenedAppKey, old: true},
+	} {
+		user := env.localAccount(t, tc.name, models.RoleUser)
+		env.passwordless(t, user)
+		caller := env.loginSession(t, user, tc.via, nil)
+		if tc.noOrigin {
+			env.exec(t, `UPDATE auth_sessions SET opened_via = NULL WHERE id = $1`, caller.SessionID)
+		}
+		if tc.old {
+			stale(t, caller)
+		}
+		if !env.offered(t, caller) {
+			t.Fatalf("%s: add_password not offered", tc.name)
+		}
+		err := env.signIn.AddPassword(ctx, caller, ActingProfile{}, chosen)
+		if !errors.Is(err, tc.want) {
+			t.Fatalf("%s: add = %v, want %v", tc.name, err, tc.want)
+		}
+		if hash, _, _ := env.accountPassword(t, user.ID); (hash != "") != (tc.want == nil) {
+			t.Fatalf("%s: stored password %v, want %v", tc.name, hash != "", tc.want == nil)
+		}
 	}
 }
 

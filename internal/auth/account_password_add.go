@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -31,7 +32,39 @@ var (
 	// (sessionProviderChain.outlivedProvider). No provider sign-in fixes
 	// it; an administrator can give the account a password.
 	ErrSessionIdentityGone = errors.New("the session's sign-in provider identity was removed")
+	// ErrRecentSignInRequired refuses adding a password from a session
+	// opened by device sign-in, or one with no record of how it was opened,
+	// once AddPasswordDeviceSignInWindow has passed since it was opened. The
+	// person signs in to the browser again with the Silo app and adds the
+	// password within the window.
+	ErrRecentSignInRequired = errors.New("sign in again with the Silo app to add a password")
 )
+
+// AddPasswordDeviceSignInWindow is how long after a device sign-in opened a
+// session that session may add a password. A device sign-in session is one a
+// TV or shared device may hold, not only the person's own browser; a password
+// outlives revoking it, so only a sign-in the person has just approved from
+// their own app may set one. Refreshing a session keeps its row and its
+// created_at, so the window runs from the sign-in, not the last refresh.
+const AddPasswordDeviceSignInWindow = 10 * time.Minute
+
+// deviceSignInStale reports whether the session sessionID, opened by
+// openedVia, may not add a password because it is a device sign-in session
+// (or one with no recorded origin, judged the same way) opened more than
+// AddPasswordDeviceSignInWindow ago, by the database clock. Sessions opened
+// by password, a sign-in provider or the person's own device key are never
+// stale here. tx holds the session row lock (sessionProviderChainOf).
+func deviceSignInStale(ctx context.Context, tx pgx.Tx, sessionID, openedVia string) (bool, error) {
+	if openedVia != models.SessionOpenedDeviceLogin && openedVia != "" {
+		return false, nil
+	}
+	var stale bool
+	if err := tx.QueryRow(ctx, `SELECT created_at <= clock_timestamp() - make_interval(secs => $2)
+		FROM auth_sessions WHERE id = $1`, sessionID, AddPasswordDeviceSignInWindow.Seconds()).Scan(&stale); err != nil {
+		return false, fmt.Errorf("reading when the session was opened: %w", err)
+	}
+	return stale, nil
+}
 
 // providerManagesAccountSQL is the SQL test that the account u (the users
 // row) is one a sign-in provider manages: it has a provider identity at an
@@ -144,7 +177,9 @@ func (a *AppKeySignIn) AddPasswordAvailable(ctx context.Context, userID int, ses
 // (ErrLocalLoginDisabled, ErrNotPermitted; a break-glass account never), then
 // checks the acting profile again (ErrActingProfileChanged) and the caller's
 // session last (ErrSessionRevoked; ErrSessionIdentityGone for a session tied
-// to a removed provider identity, sessionProviderChain.outlivedProvider).
+// to a removed provider identity, sessionProviderChain.outlivedProvider;
+// ErrRecentSignInRequired for a device sign-in session past
+// AddPasswordDeviceSignInWindow, deviceSignInStale).
 // The write stores the hash, turns the account's own password sign-in on,
 // settles password_change_required and ends the account's sign-in links, and
 // records user.password_added. No session, key or device sign-in ends: no
@@ -186,6 +221,13 @@ func (a *AppKeySignIn) AddPassword(ctx context.Context, claims *Claims, acting A
 		}
 		if chain.outlivedProvider() {
 			return ErrSessionIdentityGone
+		}
+		stale, err := deviceSignInStale(ctx, tx, claims.SessionID, chain.openedVia)
+		if err != nil {
+			return err
+		}
+		if stale {
+			return ErrRecentSignInRequired
 		}
 		tag, err := tx.Exec(ctx, `UPDATE users SET password_hash = $2, local_password_login_enabled = true,
 			password_change_required = false, updated_at = NOW()

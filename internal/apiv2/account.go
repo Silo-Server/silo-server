@@ -3,6 +3,7 @@ package apiv2
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
@@ -50,7 +51,7 @@ type AccountPasswordCapability struct {
 	MinimumPasswordLength   int  `json:"minimum_password_length" doc:"Fewest characters a new password may have. getPasswordPolicy describes the rest of the password policy" example:"8"`
 	MaximumPasswordBytes    int  `json:"maximum_password_bytes" doc:"Most UTF-8 bytes a new password may have" example:"72"`
 	SignOutOtherSessions    bool `json:"sign_out_other_sessions" doc:"Whether changePassword accepts sign_out_other_sessions. A server that omits this field rejects the member with 422, so send it only when this is true" example:"true"`
-	AddPassword             bool `json:"add_password" doc:"Whether addAccountPassword would accept this caller now: its own login session (not an API key, an administrator acting as the account, a session another app's key or demo sign-in opened, or one tied to a sign-in provider identity that has since been removed), as the household's verified main profile, on an account with no password that no sign-in provider manages and that may sign in with a local password on this server. The answer can be stale; the operation decides again. A server that omits the field has no addAccountPassword" example:"false"`
+	AddPassword             bool `json:"add_password" doc:"Whether addAccountPassword would accept this caller now: its own login session (not an API key, an administrator acting as the account, a session another app's key or demo sign-in opened, or one tied to a sign-in provider identity that has since been removed), as the household's verified main profile, on an account with no password that no sign-in provider manages and that may sign in with a local password on this server. It stays true for a device sign-in session older than the operation's 10-minute window, which the operation answers with 403 recent_sign_in_required. The answer can be stale; the operation decides again. A server that omits the field has no addAccountPassword" example:"false"`
 }
 
 // AccountPasswordCapabilityOutput is the getAccountPasswordCapability response.
@@ -84,7 +85,7 @@ type AddAccountPasswordInput struct {
 const bucketPasswordChange = "password_change"
 
 // addAccountPasswordDescription is addAccountPassword's contract text.
-const addAccountPasswordDescription = "Gives the caller's account, which has no password, its first one, with no current password to prove: an account that joined through the Silo app with app keys only, for example. Only the account's own login session may call it, a session opened by device sign-in included: an API key, an administrator acting as the account, and a session another app's key or demo sign-in opened are 403 permission_denied, and so is a caller who is not an administrator while the server is in demo mode. So is a session tied to a sign-in provider identity that has since been removed (unlinked, or its plugin uninstalled): an administrator can give the account a password. " +
+const addAccountPasswordDescription = "Gives the caller's account, which has no password, its first one, with no current password to prove: an account that joined through the Silo app with app keys only, for example. Only the account's own login session may call it, a session opened by device sign-in included: an API key, an administrator acting as the account, and a session another app's key or demo sign-in opened are 403 permission_denied, and so is a caller who is not an administrator while the server is in demo mode. So is a session tied to a sign-in provider identity that has since been removed (unlinked, or its plugin uninstalled): an administrator can give the account a password. A session opened by device sign-in, or one with no record of how it was opened, may add a password only within 10 minutes of being opened; an older one is 403 recent_sign_in_required, and the person signs in to the browser again with the Silo app. " +
 	"An account that has a password is 409 conflict: it changes it with changePassword. An account a sign-in provider manages (it has a sign-in provider account at a provider that is not a network provider only; linking one turned its own password sign-in off) is 403 local_login_disabled: an administrator can give it a password. The password must also be able to sign in on this server: a break-glass account always may; any other is 403 local_login_disabled while auth.local_password_login is off, and 403 not_permitted while a network sign-in provider refuses the account. " +
 	"The password passes the rules changePassword checks (422 at body.new_password). The operation stores it, turns the account's own password sign-in on, and ends the account's sign-in links (the link, the app code its redeem left and its set-password token). It signs nothing out: the account's sessions, app keys and device sign-ins stay, since no password they could have come from existed. Spends the password_change rate-limit budget that changePassword spends. Audited as user.password_added. Answers 204. getAccountPasswordCapability's add_password says beforehand whether this caller may." + mainProfileRule
 
@@ -244,10 +245,12 @@ func (reg *Registry) addPasswordOffered(ctx context.Context, claims *auth.Claims
 
 // addAccountPassword gives an account with no password its first one. Its
 // session rule is changePassword's (the account's own login session, not one
-// another app or demo sign-in opened; a device sign-in's passes, as it may
-// already be handed a lasting credential: ActionIssueCredential), and its
-// profile rule the key operations' (verifiedMainProfile). The service decides
-// the rest under the account lock, against the profile checked here.
+// another app or demo sign-in opened), and its profile rule the key
+// operations' (verifiedMainProfile). The service decides the rest under the
+// account lock, against the profile checked here: a device sign-in's session
+// passes only within auth.AddPasswordDeviceSignInWindow of being opened,
+// since a person with only app keys reaches the site no other way, but a TV
+// or shared device may hold such a session.
 func (reg *Registry) addAccountPassword(ctx context.Context, in *AddAccountPasswordInput) (*struct{}, error) {
 	if p := rejectNonNullableNulls(in.RawBody, nil); p != nil {
 		return nil, p
@@ -297,6 +300,8 @@ func addPasswordProblem(err error) error {
 		return NewProblem(TypeLocalLoginDisabled, "This server has local passwords turned off; a password could not sign this account in.")
 	case errors.Is(err, auth.ErrNotPermitted):
 		return NewProblem(TypeNotPermitted, "The sign-in provider does not permit this account to sign in with a password.")
+	case errors.Is(err, auth.ErrRecentSignInRequired):
+		return NewProblem(TypeRecentSignInRequired, fmt.Sprintf("Sign in to this browser again with the Silo app, then add the password within %d minutes.", int(auth.AddPasswordDeviceSignInWindow.Minutes())))
 	case errors.Is(err, auth.ErrSessionIdentityGone):
 		return NewProblem(TypePermissionDenied, "This session is tied to a sign-in provider identity that has since been removed; an administrator can give the account a password.")
 	}

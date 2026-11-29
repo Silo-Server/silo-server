@@ -635,6 +635,12 @@
       "value": "Too many requests. Wait a moment and try again."
     }
   ],
+  "error.recent_sign_in_required": [
+    {
+      "type": 0,
+      "value": "Sign in to this browser again with the Silo app, then try again within 10 minutes."
+    }
+  ],
   "error.request_timeout": [
     {
       "type": 0,
