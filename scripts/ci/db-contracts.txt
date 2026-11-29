@@ -1576,6 +1576,9 @@
 ./internal/backup TestFullRestoreOntoAnotherServerDB
 ./internal/backup TestFullRestoreOntoTheSameServerDB
 ./internal/backup TestCarryOntoABackupWithoutAppKeysDB
+./internal/backup TestFullRestoreCarriesAppKeysOnlyOntoTheSameAccountDB
+./internal/backup TestFullRestoreLeavingOutCredentialsKeepsNoAppKeyDB
+./internal/backup TestFullRestoreNamesNoAccountForAnotherAccountsKeysDB
 ./internal/backup TestCarryOntoAnOlderKeyDropsSharedRowsDB
 ./internal/backup TestCarryDropsAProfileKeyItCannotBindDB
 ./internal/backup TestCarryMovesAnswerSequencePastCarriedLinksDB
