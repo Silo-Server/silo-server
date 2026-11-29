@@ -58,8 +58,15 @@ func AsPackageError(err error) (*PackageError, bool) {
 // a permanent one. A body that sends nothing for packageFetchReadIdleTimeout
 // counts as cut off. A canceled ctx returns its own error, not a PackageError.
 func fetchPackageResource(ctx context.Context, client *http.Client, rawURL, subject string) ([]byte, error) {
-	return fetchPackageResourceWithIdle(ctx, client, rawURL, subject, packageFetchReadIdleTimeout, 0)
+	data, err := fetchPackageResourceLimited(ctx, client, rawURL, subject, maxPluginDownloadBytes)
+	if errors.Is(err, errPackageResourceTooLarge) {
+		return nil, packageError(err, "The download of %s exceeds the %d MiB size limit.", subject, maxPluginDownloadBytes>>20)
+	}
+	return data, err
 }
+
+// Match the package size accepted by plugin uploads.
+const maxPluginDownloadBytes = 256 << 20
 
 // errPackageResourceTooLarge is the cause when a body exceeds the limit given
 // to fetchPackageResourceLimited.
@@ -108,6 +115,9 @@ func fetchPackageResourceWithIdle(ctx context.Context, client *http.Client, rawU
 			return nil, transientPackageError(statusErr, "Silo couldn't download %s: its host answered HTTP %d. Try again in a moment.", subject, resp.StatusCode)
 		}
 		return nil, packageError(statusErr, "Silo couldn't download %s: its host answered HTTP %d.", subject, resp.StatusCode)
+	}
+	if maxBytes > 0 && resp.ContentLength > maxBytes {
+		return nil, fmt.Errorf("read %q: %w (%d bytes)", rawURL, errPackageResourceTooLarge, maxBytes)
 	}
 	body := newIdleTimeoutReader(resp.Body, readIdle, cancel)
 	defer body.stop()
