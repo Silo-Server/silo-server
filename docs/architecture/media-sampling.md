@@ -143,7 +143,7 @@ statistics. Rules:
   lookup, before choosing. A missing `stss` (every sample is a sync sample),
   a non-empty `stps`, a `rap ` sample group, a sample table of at most one
   sample (as a fragmented file's `moov` holds), or a check that cannot
-  finish keeps the list.
+  finish or read the file keeps the list, and the next attempt checks again.
 - The VP9 decoder ignores `-skip_frame nokey`, so a VP9 sample decodes every
   frame from its keyframe to the outpoint. The first frame is still the one
   kept, but the cost grows with the keyframe interval.

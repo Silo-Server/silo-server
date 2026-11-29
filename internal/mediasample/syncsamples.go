@@ -29,14 +29,23 @@ type syncSampleCheck struct {
 	done, lacking bool
 }
 
+// syncSampleRead is the answer of one sync sample check: lacking as
+// lacksSyncSamples reports it, and read false when the file could not be
+// opened or read, so the answer says nothing about the file.
+type syncSampleRead struct {
+	lacking, read bool
+}
+
 // lacks reports whether the MP4 file at path lists no sync samples (see
 // lacksSyncSamples). The read runs like a Sheets input's Cues lookup (see
-// boundedLookup) within ctx, the attempt's. One that finds no free slot or
-// does not finish in time reports false, for the attempt to read its list as
-// before, and the next attempt checks again.
+// boundedLookup) within ctx, the attempt's. One that finds no free slot,
+// does not finish in time, or cannot read the file reports false, for the
+// attempt to read its list as before, and the next attempt checks again.
 func (c *syncSampleCheck) lacks(ctx context.Context, path string) bool {
 	if !c.done {
-		c.lacking, c.done = boundedLookup(ctx, func(ctx context.Context) bool { return lacksSyncSamples(ctx, path) })
+		answer, finished := boundedLookup(ctx, func(ctx context.Context) syncSampleRead { return lacksSyncSamples(ctx, path) })
+		c.done = finished && answer.read
+		c.lacking = c.done && answer.lacking
 	}
 	return c.lacking
 }
@@ -44,17 +53,18 @@ func (c *syncSampleCheck) lacks(ctx context.Context, path string) bool {
 // lacksSyncSamples reports whether the MP4 file at path has a first video
 // track whose sample table holds samples but marks none of them as a sync
 // sample. It reads only box headers and the tables' counts, and reports
-// false for any file it cannot read or does not understand.
-func lacksSyncSamples(ctx context.Context, path string) bool {
+// false for any file it does not understand, and read false for one it
+// cannot open or read.
+func lacksSyncSamples(ctx context.Context, path string) syncSampleRead {
 	file, size, err := openRegularKeyframeSource(ctx, path)
 	if err != nil {
-		return false
+		return syncSampleRead{}
 	}
 	defer func() { _ = file.Close() }()
 	w := &mp4Walker{r: contextReaderAt{ctx: ctx, r: file}}
 	moov, ok := w.find(mp4Payload{end: size}, "moov")
 	if !ok {
-		return false
+		return syncSampleRead{read: !w.failed}
 	}
 	lacking := false
 	w.each(moov, func(trak mp4Payload) bool {
@@ -72,7 +82,7 @@ func lacksSyncSamples(ctx context.Context, path string) bool {
 		}
 		return false
 	})
-	return lacking && !w.failed
+	return syncSampleRead{lacking: lacking && !w.failed, read: !w.failed}
 }
 
 // mp4Payload is the payload span of one box.

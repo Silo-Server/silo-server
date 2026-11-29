@@ -427,3 +427,37 @@ func TestRunSheetsReadsAnMP4WithoutSyncSamplesAsAWindow(t *testing.T) {
 		})
 	}
 }
+
+// TestRunSheetsChecksSyncSamplesAgainAfterAReadFailure checks an MP4 for
+// sync samples again on the next attempt when the first check could not read
+// the file: that answer says nothing about the file, so the retry must not
+// read the list again on it.
+func TestRunSheetsChecksSyncSamplesAgainAfterAReadFailure(t *testing.T) {
+	built, err := os.ReadFile(writeMP4(t, mp4Track("vide", 1200, mp4FullBox("stss", 0))))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := sheetsRequest([]float64{5, 15, 25, 35}, 2, 2)
+	// The input appears only during the first attempt's list read, so the
+	// first check cannot open it.
+	req.Input = filepath.Join(t.TempDir(), "a.mp4")
+	req.Attempts = []Attempt{{}, {}}
+	fake := &fakeSheets{format: "mov,mp4,m4a,3gp,3g2,mj2", frames: []fakeSheetFrame{timed(10, "5"), timed(20, "15"), timed(30, "25"), timed(40, "35")}, packetEnd: 40}
+	exec := func(ctx context.Context, name string, args []string, stdin io.Reader, stdout, stderr io.Writer) error {
+		if slices.Contains(args, "concat") {
+			fake.calls = append(fake.calls, args)
+			if err := os.WriteFile(req.Input, built, 0o600); err != nil {
+				return err
+			}
+			return errors.New("list read failed")
+		}
+		return fake.exec(ctx, name, args, stdin, stdout, stderr)
+	}
+	_, err = (Runner{Exec: exec}).Run(t.Context(), req)
+	if err != nil {
+		t.Fatalf("run failed: %v (runs %q)", err, fake.calls)
+	}
+	if last := fake.calls[len(fake.calls)-1]; slices.Contains(last, "concat") {
+		t.Fatalf("second attempt read %q, want the window", last)
+	}
+}
