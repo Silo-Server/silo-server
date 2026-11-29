@@ -584,15 +584,25 @@ A locked name answers 429 with `Retry-After` giving the seconds left:
 - Jellyfin: `{"Error":"TooManyRequests",...}`, as for its other 429s.
 - Audiobookshelf: a plain-text 429.
 
-Every refused password sign-in, native, Jellyfin or Audiobookshelf, also writes one
-`password sign-in refused` record to the server log. Its `reason` is `unknown name`,
-`wrong password`, `no local password`, `account disabled`, another refusal such as
-`local password sign-in turned off`, or `too many attempts` for a locked name, with
-`known_address` and `retry_after_seconds` (as `Retry-After` gives it). The record gives
-the client address and, when the name found an account, that account (`user_id`,
-`username`), never the typed name or the password, so an admin can tell a person what to
-fix while the response stays the same for an unknown name and a wrong password. A
-request whose client hung up, and a 429 from the per-address `login` request budget,
+Every password sign-in that the server refuses, native, Jellyfin or Audiobookshelf, also
+writes one `password sign-in refused` record to the server log, so an admin can tell a
+person what to fix while the response stays the same for an unknown name and a wrong
+password. The record gives the client address and a `reason`:
+
+- For a local password: `unknown name`, `wrong password`, `no local password`,
+  `account disabled`, or another refusal such as `local password sign-in turned off`.
+  The record also names the account the name found (`user_id`, `username`).
+- For a directory (LDAP) sign-in: `invalid credentials` for a name or password the
+  directory refused, which the directory does not tell apart, or another refusal such as
+  `account disabled` or `password expired at the directory`.
+- For a locked name: `too many attempts`, with `known_address` and
+  `retry_after_seconds` (as `Retry-After` gives it). The name is refused before any
+  account lookup, so this record names no account.
+- For an unexpected failure: `error`, at warning level, with the error.
+
+The record never holds the password, and only an unexpected failure's error text can hold
+a name. A request whose client hung up, a 429 from the per-address `login` request
+budget, and a Jellyfin or Audiobookshelf profile PIN refused after the password matched
 write no such record.
 
 The counts and known addresses live in Redis whenever the server has Redis configured,

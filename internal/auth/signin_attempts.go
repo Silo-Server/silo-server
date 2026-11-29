@@ -57,6 +57,9 @@ type SignInAttemptLimiter interface {
 type SignInThrottledError struct {
 	// RetryAfter is the time left on the name's lock.
 	RetryAfter time.Duration
+	// KnownAddress reports that the request came from an address the name
+	// signs in from, whose own budget is used up too (SignInLaneSource).
+	KnownAddress bool
 }
 
 func (e *SignInThrottledError) Error() string {
@@ -189,10 +192,6 @@ type signInSpend struct {
 	// name that signed in (Jellyfin's "alice#Kids"), which can be another
 	// account's.
 	derived bool
-	// linking marks an account-linking check of a directory password, which
-	// spends the budget like a sign-in but is not one, so a refusal writes no
-	// signInRefusedMessage record.
-	linking bool
 }
 
 // newSignInSpend starts a sign-in's spend of the budget of name. loginName is
@@ -251,13 +250,7 @@ func (s *Service) reserveSignIn(ctx context.Context, spend *signInSpend) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if !spend.linking {
-			slog.WarnContext(ctx, signInRefusedMessage, "component", "auth",
-				"reason", "too many attempts", "known_address", lane == SignInLaneSource,
-				"retry_after_seconds", max(1, int((retryAfter+time.Second-1)/time.Second)),
-				"client_ip", clientip.FromContext(ctx))
-		}
-		return &SignInThrottledError{RetryAfter: retryAfter}
+		return &SignInThrottledError{RetryAfter: retryAfter, KnownAddress: lane == SignInLaneSource}
 	}
 	if lane == SignInLaneName {
 		spend.spentName = true
@@ -319,18 +312,29 @@ type signInRefusalError struct {
 func (e *signInRefusalError) Error() string { return e.err.Error() }
 func (e *signInRefusalError) Unwrap() error { return e.err }
 
-// logRefusedSignIn records why a password sign-in failed (err; nil logs
-// nothing), so an admin can
-// tell its person what to fix: an unknown name, a wrong password, a disabled
-// account. user is the account the sign-in found, when the error does not
-// carry it. The record names the account and the client address, never the
-// typed name or the password. A locked name was logged when its attempt was
-// refused (reserveSignIn), and a client that hung up has nobody to tell.
+// logRefusedSignIn records why a password sign-in failed with err (nil logs
+// nothing), so an admin can tell its person what to fix: an unknown name, a
+// wrong password, a disabled account, a locked name. user is the account the
+// sign-in found, when the error does not carry it. The record names the
+// account and the client address, never the typed name or the password. Only
+// the password sign-ins call it: other checks that spend a name's budget,
+// such as account linking, are not sign-ins. A client that hung up has
+// nobody to tell.
 func logRefusedSignIn(ctx context.Context, user *models.User, err error) {
-	if err == nil {
+	if err == nil || ctx.Err() != nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return
 	}
-	if _, ok := errors.AsType[*SignInThrottledError](err); ok || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+	if throttled, ok := errors.AsType[*SignInThrottledError](err); ok {
+		// Divide before rounding up, as Retry-After does: adding a second
+		// first overflows a saturated duration.
+		retryAfter := int(throttled.RetryAfter / time.Second)
+		if throttled.RetryAfter%time.Second > 0 {
+			retryAfter++
+		}
+		slog.WarnContext(ctx, signInRefusedMessage, "component", "auth",
+			"reason", "too many attempts", "known_address", throttled.KnownAddress,
+			"retry_after_seconds", max(1, retryAfter),
+			"client_ip", clientip.FromContext(ctx))
 		return
 	}
 	level := slog.LevelInfo
@@ -352,6 +356,10 @@ func logRefusedSignIn(ctx context.Context, user *models.User, err error) {
 			reason = "local password sign-in turned off"
 		case errors.Is(err, ErrNotPermitted):
 			reason = "not permitted"
+		case errors.Is(err, ErrProviderPasswordExpired):
+			reason = "password expired at the directory"
+		case errors.Is(err, ErrEmailInUse):
+			reason = "email held by another account"
 		case errors.Is(err, passwordhash.ErrBusy):
 			reason = "server busy"
 		default:

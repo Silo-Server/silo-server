@@ -316,6 +316,7 @@ func (s *Service) CompatLoginWithLocalFallback(ctx context.Context, username, pa
 	}
 	spend := s.newSignInSpend(ctx, budgetName, username)
 	if err = s.reserveSignIn(ctx, spend); err != nil {
+		logRefusedSignIn(ctx, nil, err)
 		return nil, nil, false, err
 	}
 	defer func() {
@@ -374,6 +375,7 @@ func (s *Service) LoginWithProvider(
 ) (pair *TokenPair, user *models.User, err error) {
 	spend := s.newSignInSpend(ctx, username, "")
 	if err = s.reserveSignIn(ctx, spend); err != nil {
+		logRefusedSignIn(ctx, nil, err)
 		return nil, nil, err
 	}
 	defer func() {
