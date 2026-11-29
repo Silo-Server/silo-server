@@ -120,6 +120,10 @@ was never recorded (`tracker_create_attempted`). A trigger on
 (the profile handler's `IssueReportsPurger`), and the cascade of an account
 deletion. It locks the issue first, so two last reports deleted in parallel
 cannot both leave it behind. A report's private entries go with it.
+Every path that deletes reports locks their issues first, in id order: a
+profile purge in code, and an account deletion through a trigger on `users`
+that runs before the cascade. Writers that lock an issue and then one of its
+reports therefore wait instead of deadlocking.
 
 ## Notices
 
@@ -135,8 +139,11 @@ after a lost lease or a failure tells nobody twice. Reporters are told in
 (user, profile) order, and the entry records the last one told under its
 lease (`notify_done_user_id`, `notify_done_profile_id`), so a notice to more
 reporters than one pass has time for goes on where it stopped; running out of
-time is not a failure. A failed entry retries after 1, 2, 4, 8 and 16 minutes,
-then is marked `failed`; it never holds back the entries behind it. A reporter who
+time is not a failure. A reporter who can't be told doesn't hold back the
+reporters after them: the pass tells the rest, the recorded progress stays
+before the first failure, and the entry counts one failed attempt. A failed
+entry retries from there after 1, 2, 4, 8 and 16 minutes, then is marked
+`failed`; it never holds back the entries behind it. A reporter who
 can open the title gets a titled notice that links it; one who can't gets an
 untitled one. Webhooks and plugin destinations carry them under the requests
 switch, as watchlist arrivals.

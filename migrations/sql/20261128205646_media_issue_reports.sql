@@ -227,10 +227,31 @@ $$;
 CREATE TRIGGER media_issue_reports_drop_orphan_issue
     AFTER DELETE ON public.media_issue_reports
     FOR EACH ROW EXECUTE FUNCTION public.media_issue_reports_drop_orphan_issue();
+
+-- Deleting an account locks its issues, in id order, before the cascade
+-- reaches its reports. Writers that lock an issue and then one of its
+-- reports (an admin delete, a reply to one report) take the same order, so
+-- they wait for each other instead of deadlocking; a profile purge does the
+-- same in code.
+CREATE FUNCTION public.users_lock_media_issues() RETURNS trigger
+    LANGUAGE plpgsql AS $$
+BEGIN
+    PERFORM 1 FROM public.media_issues
+    WHERE id IN (SELECT issue_id FROM public.media_issue_reports WHERE user_id = OLD.id)
+    ORDER BY id FOR UPDATE;
+    RETURN OLD;
+END;
+$$;
+
+CREATE TRIGGER users_lock_media_issues
+    BEFORE DELETE ON public.users
+    FOR EACH ROW EXECUTE FUNCTION public.users_lock_media_issues();
 -- +goose StatementEnd
 
 -- +goose Down
 -- +goose StatementBegin
+DROP TRIGGER IF EXISTS users_lock_media_issues ON public.users;
+DROP FUNCTION IF EXISTS public.users_lock_media_issues();
 DROP TRIGGER IF EXISTS media_issue_reports_drop_orphan_issue ON public.media_issue_reports;
 DROP FUNCTION IF EXISTS public.media_issue_reports_drop_orphan_issue();
 DROP TABLE IF EXISTS public.media_issue_activity;

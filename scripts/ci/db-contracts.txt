@@ -1729,3 +1729,7 @@
 ./internal/issues TestCommentLimitDB
 ./internal/issues TestStalePullDoesNotUndoLocalChangeDB
 ./internal/issues TestMissingAndMovedTrackersDetachDB
+./internal/issues TestAccountDeletionLocksIssuesFirstDB
+./internal/issues TestDailyReporterLimitDB
+./internal/issues TestLatePushLandingKeepsSiloStatusDB
+./internal/issues TestSyntheticSeasonReportDB

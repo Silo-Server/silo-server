@@ -133,7 +133,10 @@ func (s *Service) deliverOne(ctx context.Context, sink NotificationSink) (claime
 
 // sendNotice tells each reporter the entry is addressed to, in (user,
 // profile) order from where an earlier pass stopped, and records each one
-// told under the claim's lease.
+// told under the claim's lease. A reporter who can't be told doesn't hold
+// back the ones after them: the pass goes on, the recorded progress stays
+// before the first failure so the retry starts there, and the deliveries'
+// per-recipient key keeps those already told from hearing twice.
 func (s *Service) sendNotice(ctx context.Context, sink NotificationSink, activityID string, lease time.Time) error {
 	act, err := scanActivity(s.store.pool.QueryRow(ctx, `SELECT `+activityColumns+` FROM media_issue_activity a`+activityJoins+`
 		WHERE a.id = $1`, activityID))
@@ -169,6 +172,7 @@ func (s *Service) sendNotice(ctx context.Context, sink NotificationSink, activit
 	if err != nil {
 		return fmt.Errorf("list recipients: %w", err)
 	}
+	var failed error
 	for _, n := range recipients {
 		if ctx.Err() != nil {
 			return errNoticeOutOfTime
@@ -177,7 +181,13 @@ func (s *Service) sendNotice(ctx context.Context, sink NotificationSink, activit
 			if ctx.Err() != nil {
 				return errNoticeOutOfTime
 			}
-			return err
+			if failed == nil {
+				failed = fmt.Errorf("notify user %d: %w", n.UserID, err)
+			}
+			continue
+		}
+		if failed != nil {
+			continue // progress stays before the first failure
 		}
 		wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		tag, err := s.store.pool.Exec(wctx, `UPDATE media_issue_activity
@@ -191,7 +201,7 @@ func (s *Service) sendNotice(ctx context.Context, sink NotificationSink, activit
 			return errFenced
 		}
 	}
-	return nil
+	return failed
 }
 
 // tellReporter sends one reporter the notice, unless they made the entry.

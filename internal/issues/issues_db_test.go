@@ -369,27 +369,93 @@ func TestReceiptAndWithdrawDB(t *testing.T) {
 	}
 }
 
-// flakySink records who it told and fails one reporter's notice once.
+// Deleting an account locks its issues before the cascade reaches their
+// reports, the order an admin writer takes (issue, then report), so the two
+// wait for each other instead of deadlocking.
+func TestAccountDeletionLocksIssuesFirstDB(t *testing.T) {
+	f := newFixture(t, 1)
+	ctx := t.Context()
+	// The account joined someone else's issue: clearing opened_by_user_id
+	// would otherwise lock the issue before the reports anyway.
+	if _, err := f.svc.Create(ctx, f.viewer(t, "first"), f.report(CategoryAudio)); err != nil {
+		t.Fatal(err)
+	}
+	v := f.viewer(t, "gone")
+	view, err := f.svc.Create(ctx, v, f.report(CategoryAudio))
+	if err != nil {
+		t.Fatal(err)
+	}
+	admin, err := f.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = admin.Rollback(context.Background()) }()
+	if _, err := admin.Exec(ctx, `SELECT 1 FROM media_issues WHERE id = $1 FOR UPDATE`, view.Issue.ID); err != nil {
+		t.Fatal(err)
+	}
+	deleted := make(chan error, 1)
+	go func() {
+		_, err := f.pool.Exec(context.Background(), `DELETE FROM users WHERE id = $1`, v.UserID)
+		deleted <- err
+	}()
+	// Wait until the deletion is blocked on a lock.
+	deadline := time.After(10 * time.Second)
+	tick := time.NewTicker(20 * time.Millisecond)
+	defer tick.Stop()
+	for {
+		var waiting bool
+		if err := f.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+			WHERE query LIKE 'DELETE FROM users WHERE id = $1%' AND wait_event_type = 'Lock')`).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+		if waiting {
+			break
+		}
+		select {
+		case <-deadline:
+			t.Fatal("the account deletion never waited for the issue lock")
+		case <-tick.C:
+		}
+	}
+	// The report is still free: the deletion waits on the issue, not holding
+	// the report the way an admin writer would need it next.
+	if _, err := admin.Exec(ctx, `SELECT 1 FROM media_issue_reports WHERE id = $1 FOR UPDATE NOWAIT`, view.Report.ID); err != nil {
+		t.Fatalf("report locked by the waiting account deletion: %v", err)
+	}
+	if err := admin.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-deleted; err != nil {
+		t.Fatalf("account deletion: %v", err)
+	}
+}
+
+// flakySink records who it told and fails one reporter's notice once. Like
+// the notifier's per-recipient delivery key, telling someone again is a
+// no-op.
 type flakySink struct {
 	failUser int
 	failed   bool
 	told     []int
+	calls    []int
 }
 
 func (s *flakySink) CanOpen(context.Context, int, string, string) (bool, error) { return true, nil }
 
 func (s *flakySink) NotifyReporter(_ context.Context, n ReporterNotice) error {
+	s.calls = append(s.calls, n.UserID)
 	if n.UserID == s.failUser && !s.failed {
 		s.failed = true
 		return errors.New("push service unavailable")
 	}
-	s.told = append(s.told, n.UserID)
+	if !slices.Contains(s.told, n.UserID) {
+		s.told = append(s.told, n.UserID)
+	}
 	return nil
 }
 
-// A notice that stops partway through its reporters goes on where it
-// stopped, so a notice to many reporters finishes across passes and nobody
-// is told twice.
+// A reporter who can't be told doesn't hold back the ones after them, and
+// the retry goes on from the failure, so everyone is told once.
 func TestNoticeGoesOnWhereItStoppedDB(t *testing.T) {
 	f := newFixture(t, 1)
 	ctx := t.Context()
@@ -413,14 +479,21 @@ func TestNoticeGoesOnWhereItStoppedDB(t *testing.T) {
 	if _, err := f.svc.DeliverNotifications(ctx, sink, 10); err == nil {
 		t.Fatal("first pass: want the failed send reported")
 	}
+	if want := []int{reporters[0], reporters[2]}; !slices.Equal(sink.told, want) {
+		t.Fatalf("first pass told %v, want %v: the failure held back the reporters after it", sink.told, want)
+	}
 	if _, err := f.pool.Exec(ctx, `UPDATE media_issue_activity SET notify_after = now() WHERE issue_id = $1 AND notify_state = 'pending'`, issueID); err != nil {
 		t.Fatal(err)
 	}
+	sink.calls = nil
 	if _, err := f.svc.DeliverNotifications(ctx, sink, 10); err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(sink.told, reporters) {
-		t.Fatalf("told %v, want each of %v once, in order", sink.told, reporters)
+	if want := reporters[1:]; !slices.Equal(sink.calls, want) {
+		t.Fatalf("retry sent to %v, want %v: it starts at the failure", sink.calls, want)
+	}
+	if want := []int{reporters[0], reporters[2], reporters[1]}; !slices.Equal(sink.told, want) {
+		t.Fatalf("told %v, want %v, each once", sink.told, want)
 	}
 	var state string
 	if err := f.pool.QueryRow(ctx, `SELECT notify_state FROM media_issue_activity WHERE issue_id = $1 AND kind = 'comment'`, issueID).Scan(&state); err != nil {
