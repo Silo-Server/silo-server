@@ -159,8 +159,8 @@ type AccountAtRisk struct {
 	// whatever the server's local password setting.
 	HasPassword bool
 	// SignInLinkExpiresAt is when the account's live, unused sign-in link
-	// expires, or nil for none. The list does not fill it, so it is always
-	// nil and every listed account blocks the change.
+	// expires (liveSignInLinkSQL), or nil for none. Only the app keys list
+	// fills it: such an account does not block turning app keys off.
 	SignInLinkExpiresAt *time.Time
 }
 
@@ -173,7 +173,9 @@ type AccountAtRisk struct {
 //     and that has no password that signs in and no provider identity. With
 //     the switch off its keys are no way in, so it has none. The list does
 //     not depend on the switch: while it is already off it names the
-//     accounts that still have no way in.
+//     accounts that still have no way in. An account with a live sign-in
+//     link is listed with the link's expiry (liveSignInLinkSQL) and does
+//     not block the change.
 //   - Local passwords off: an account that afterwards has no password that
 //     signs in and no provider identity, and either holds working keys and
 //     no usable password (afterwards a key that is not provider-bound works
@@ -184,6 +186,22 @@ type AccountAtRisk struct {
 //     account with only a password always has been, and is not listed.
 var accountsAtRiskSQL = map[SignInChange]string{
 	ChangeAppKeysOff: `NOT ` + passwordWorksSQL("$2") + ` AND NOT ` + usableIdentitySQL("$1") + ` AND ` + keyWorksSQL("$2"),
+}
+
+// liveSignInLinkSQL is when the account u's live, unused sign-in link
+// expires, or NULL for none: a link not yet redeemed and not past its
+// expiry, judged with clock_timestamp() when the statement reads it, so a
+// settings write judges the links as they stand in its own transaction.
+// Only a link the account can redeem under the settings the change leaves
+// counts: a link follows password sign-in's rule (signInLinkPolicy), so
+// unless the account is break-glass it needs local passwords on (localOn, a
+// boolean SQL expression) and no network provider refusing the account. The
+// redeem hands out a set-password token, so the person can give themselves
+// a password while app keys are off.
+func liveSignInLinkSQL(localOn string) string {
+	return `(SELECT max(l.expires_at) FROM auth_sign_in_links l
+		WHERE l.user_id = u.id AND l.redeemed_at IS NULL AND l.expires_at > clock_timestamp()
+			AND (u.break_glass OR (` + localOn + ` AND NOT ` + networkRefusedSQL("u.id") + `)))`
 }
 
 // localPasswordsOffBlocksSQL is the local-passwords-off condition above on
@@ -318,19 +336,24 @@ func accountsAtRisk(ctx context.Context, db dbQuerier, change SignInChange, sett
 	if !ok {
 		return nil, false, fmt.Errorf("unknown sign-in change %q", change)
 	}
-	args := []any{providers}
+	args, link := []any{providers}, noSignInLinkSQL
 	if change == ChangeAppKeysOff {
-		args = append(args, settings.localOn)
+		args, link = append(args, settings.localOn), liveSignInLinkSQL("$2")
 	}
-	accounts, err := listAccountsAtRisk(ctx, db, where, args...)
+	accounts, err := listAccountsAtRisk(ctx, db, where, link, args...)
 	return accounts, len(providers) > 0, err
 }
 
+// noSignInLinkSQL is the sign-in link column of a list whose accounts a
+// link does not spare.
+const noSignInLinkSQL = `NULL::timestamptz`
+
 // listAccountsAtRisk lists the enabled accounts where selects, in username
-// order.
-func listAccountsAtRisk(ctx context.Context, db dbQuerier, where string, args ...any) ([]AccountAtRisk, error) {
+// order, with link (liveSignInLinkSQL or noSignInLinkSQL) as their
+// SignInLinkExpiresAt.
+func listAccountsAtRisk(ctx context.Context, db dbQuerier, where, link string, args ...any) ([]AccountAtRisk, error) {
 	rows, err := db.Query(ctx, `SELECT u.id, COALESCE(u.username::text, u.email::text, ''), u.role, u.is_owner,
-			u.break_glass, `+passwordSignsInSQL("u")+`
+			u.break_glass, `+passwordSignsInSQL("u")+`, `+link+`
 		FROM users u
 		WHERE u.enabled AND `+where+`
 		ORDER BY lower(COALESCE(u.username::text, u.email::text, '')), u.id`, args...)
@@ -339,7 +362,7 @@ func listAccountsAtRisk(ctx context.Context, db dbQuerier, where string, args ..
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (AccountAtRisk, error) {
 		var a AccountAtRisk
-		err := row.Scan(&a.ID, &a.Username, &a.Role, &a.IsOwner, &a.BreakGlass, &a.HasPassword)
+		err := row.Scan(&a.ID, &a.Username, &a.Role, &a.IsOwner, &a.BreakGlass, &a.HasPassword, &a.SignInLinkExpiresAt)
 		return a, err
 	})
 }
@@ -423,8 +446,9 @@ func WayInRemedy(localOn, breakGlass, providerAvailable bool) string {
 
 // refuseAccountsAtRisk lists the accounts change leaves at risk and refuses
 // with *AccountsAtRiskError while any of them blocks it. For app keys off an
-// account with a live sign-in link does not block (SignInLinkExpiresAt);
-// the list does not fill it, so every listed account does.
+// account with a live, unused sign-in link it can redeem does not block
+// (SignInLinkExpiresAt, read in the write's transaction under the settings
+// lock): the link's set-password token gives the person a password.
 func refuseAccountsAtRisk(ctx context.Context, db dbQuerier, change SignInChange, settings SignInSettings) error {
 	accounts, providers, err := accountsAtRisk(ctx, db, change, settings)
 	if err != nil {
@@ -479,7 +503,7 @@ func CheckPublicURLChange(ctx context.Context, tx pgx.Tx, before, after SignInSe
 		return nil
 	}
 	accounts, err := listAccountsAtRisk(ctx, tx, linkedIdentitySQL("$1")+` AND NOT `+usableIdentitySQL("$2")+
-		` AND NOT `+passwordWorksSQL("$3"), lost, has, after.localOn)
+		` AND NOT `+passwordWorksSQL("$3"), noSignInLinkSQL, lost, has, after.localOn)
 	if err != nil || len(accounts) == 0 {
 		return err
 	}
