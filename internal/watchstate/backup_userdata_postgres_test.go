@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -22,6 +23,14 @@ import (
 type sameItems struct{}
 
 func (sameItems) Resolve(_ context.Context, id string) (string, bool, error) { return id, true, nil }
+
+// goneItems maps every content id to itself except those starting "gone-",
+// which aren't on this server.
+type goneItems struct{}
+
+func (goneItems) Resolve(_ context.Context, id string) (string, bool, error) {
+	return id, !strings.HasPrefix(id, "gone-"), nil
+}
 
 func backupTestProfile(t *testing.T) (*pgxpool.Pool, userdata.Owner) {
 	t.Helper()
@@ -354,6 +363,43 @@ func TestPreviewAppliesPlayCapDB(t *testing.T) {
 	}
 	if counts(preview) != counts(again) {
 		t.Fatalf("preview of importing again = %+v, want the import's %+v", preview, again)
+	}
+
+	// The newest plays are of items this server doesn't have. The restore
+	// leaves them out before the cap, so the rest fit under it and are all
+	// restored, and the preview counts the same (#5587 review).
+	_, fresh := backupTestProfile(t)
+	for i := range extra {
+		doc.History[len(doc.History)-1-i].Item = fmt.Sprintf("gone-%d", i)
+	}
+	data, err = json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	target := userdata.Target{Owner: fresh, Items: goneItems{}, Now: time.Now()}
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	preview, err = BackupData{}.Pending(ctx, tx, target, data)
+	_ = tx.Rollback(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tx, err = pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	restore, err = BackupData{}.Import(ctx, tx, target, data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := [4]int{maxImportedPlays, 0, 0, extra}; counts(restore) != want || len(restore.Notes) != 0 {
+		t.Fatalf("restore with unmatched items = %+v, want %d added, %d left out and no note", restore, maxImportedPlays, extra)
+	}
+	if counts(preview) != counts(restore) || !slices.Equal(preview.Notes, restore.Notes) {
+		t.Fatalf("preview with unmatched items = %+v, want the restore's %+v", preview, restore)
 	}
 }
 

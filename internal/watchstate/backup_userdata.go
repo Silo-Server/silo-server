@@ -644,7 +644,11 @@ func pendingWatchHistory(ctx context.Context, tx pgx.Tx, target userdata.Target,
 	var res userdata.Result
 	var batch pgx.Batch
 	var parts []pendingPart
-	for _, part := range []pendingPart{pendingProgress(target, doc.Progress, &res), pendingPlays(target, doc.History, &res), pendingHidden(target, doc.Hidden)} {
+	plays, perr := pendingPlays(ctx, target, doc.History, &res)
+	if perr != nil {
+		return res, perr
+	}
+	for _, part := range []pendingPart{pendingProgress(target, doc.Progress, &res), plays, pendingHidden(target, doc.Hidden)} {
 		if part.n > 0 {
 			batch.Queue(part.sql, part.args...)
 			parts = append(parts, part)
@@ -721,7 +725,7 @@ func pendingProgress(target userdata.Target, entries []watchProgressEntry, res *
 		WHERE p.media_item_id IS NULL OR p.updated_at < x.at`}
 }
 
-func pendingPlays(target userdata.Target, entries []watchPlayEntry, res *userdata.Result) pendingPart {
+func pendingPlays(ctx context.Context, target userdata.Target, entries []watchPlayEntry, res *userdata.Result) (pendingPart, error) {
 	seen := map[string]bool{}
 	var plays []importedPlay
 	for _, e := range entries {
@@ -733,6 +737,26 @@ func pendingPlays(target userdata.Target, entries []watchPlayEntry, res *userdat
 		}
 		seen[key] = true
 		plays = append(plays, importedPlay{item: e.Item, at: at, e: e})
+	}
+	if len(plays) > maxImportedPlays {
+		// Import caps the plays of items it matched here, so over the cap
+		// the preview matches them first too. Under it, only the plays that
+		// would change are matched (SettleChanged).
+		ids := make([]string, len(plays))
+		for i, p := range plays {
+			ids[i] = p.item
+		}
+		local, err := userdata.ResolveAll(ctx, target.Items, ids)
+		if err != nil {
+			return pendingPart{}, err
+		}
+		plays = slices.DeleteFunc(plays, func(p importedPlay) bool {
+			if _, ok := local[p.item]; ok {
+				return false
+			}
+			res.LeftOut++
+			return true
+		})
 	}
 	// Import's cap, before the comparison as there (#5566).
 	plays = newestPlays(plays, res)
@@ -746,7 +770,7 @@ func pendingPlays(target userdata.Target, entries []watchPlayEntry, res *userdat
 		WHERE NOT EXISTS (SELECT 1 FROM user_watch_history h
 			WHERE h.user_id = $1 AND h.profile_id = $2 AND h.media_item_id = x.item
 			  AND date_trunc('second', h.watched_at AT TIME ZONE 'UTC') = date_trunc('second', x.at AT TIME ZONE 'UTC')
-			  AND (h.completed OR NOT x.completed))`}
+			  AND (h.completed OR NOT x.completed))`}, nil
 }
 
 func pendingHidden(target userdata.Target, entries []watchHiddenEntry) pendingPart {
