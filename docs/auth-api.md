@@ -2218,7 +2218,7 @@ lock out, sign out or take over the others. An operation marked demo-restricted
 (`DemoRestricted` in `internal/apiv2`, `x-silo-demo-restricted` in the OpenAPI document)
 answers a caller that is not an administrator `403 permission_denied` with the detail "This
 action is not available in demo mode." Reads are not restricted, except that `listSessions`
-and the key and approval lists show a visitor less (see below), and administrators are never restricted.
+and the key and approval lists show a visitor less (see below), and administrators never get the demo refusal.
 
 Every request reads `demo.enabled` (one setting read, no time-based cache), through one
 `demomode.Setting` per process shared by the surfaces that enforce demo mode (some reads go to
@@ -2231,20 +2231,23 @@ fails closed without claiming to be one: a non-administrator's demo-restricted c
 `500 internal_error`, `deleteSession` on another session is `500 internal_error` (the caller's
 own session still ends, and a [session limited to itself](#sessions-limited-to-themselves) gets
 its usual `403`, because that rule is judged first), and the capability answers below say no.
-The demo-restricted refusals and the visitor reads above skip an administrator without reading
-the setting. Other reads don't depend on who calls. Demo mode turns app key sign-in off for every
-caller, administrators included ([App key sign-in](#app-key-sign-in)). In a process that has
+The demo-restricted refusals, the visitor reads (see below) and the capability answers that follow
+the demo-restricted rule (`getAccountPasswordCapability`'s `allowed`,
+`getLoginSessionCapabilities`' `revoke_other_sessions`, `listAccountIdentities`' `can_link` and
+`can_unlink`, and others like them) skip an administrator without reading the setting. The reads
+named below happen whoever calls. Demo mode turns app key sign-in off for every caller,
+administrators included ([App key sign-in](#app-key-sign-in)). In a process that has
 never read the setting, `getAppKeyCapability`, the routes behind that switch and the invitation
 lookup (`lookupInvitationLink`, `lookupInvitation`, for its `app_join`, read only when app key
 sign-in is set up, local password sign-in is on and the invitation can be accepted) answer
 `500 internal_error`; `getDeviceLoginCapability` and `getDemoLoginCapability` fail closed
 (`preapprove` false, `state` `disabled`); and the Audiobookshelf-compatible sign-out (below),
-which reads the setting before it knows the caller's role, takes the demo path. Some reads go
-to the database on each request instead of through `demomode.Setting`, among them [demo
-sign-in](#demo-sign-in), which answers `500 internal_error` when that read fails; a sign-in
+which reads the setting before it knows the caller's role, takes the demo path. A provider sign-in
+or link also reads it, through the same `demomode.Setting`, and ignores it for an administrator.
+Some reads go to the database on each request instead of through `demomode.Setting`, among them
+[demo sign-in](#demo-sign-in), which answers `500 internal_error` when that read fails; a sign-in
 link's redeem; and the refresh of a session an app key opened, which ends that session while
-demo mode is on, an administrator's included. A provider sign-in or link also reads the setting,
-and ignores it for an administrator.
+demo mode is on, an administrator's included.
 
 A visitor can:
 
