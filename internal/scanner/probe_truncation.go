@@ -58,6 +58,13 @@ func indexedContainer(formatName string) bool {
 // that does not finish in time settles nothing (see checkMediaReachesEnd).
 const truncationReadTimeout = 30 * time.Second
 
+// truncationReadMaxOutput bounds what one read of a file's last seconds may
+// print. That read usually prints tens of KB, but ffprobe prints every packet
+// from the keyframe it seeks to: a whole MP4 whose video stops long before its
+// audio prints all the audio after the last video keyframe. A read that prints
+// more settles nothing.
+const truncationReadMaxOutput = 4 << 20
+
 // errTailUnsettled reports a read of a file's last seconds that settled
 // nothing: ffprobe failed or timed out, or printed no packet list.
 var errTailUnsettled = errors.New("the end of the file could not be read")
@@ -75,20 +82,21 @@ const codecTypeAudio = "audio"
 // quietly on a storage error, so a file that looks cut short is read a second
 // time, and only two reads that agree make it damaged.
 //
-// The end is the header's duration taken as a timestamp. When the file's
-// timestamps start later, its real end is later still, so the check is only
-// more lenient.
+// An MP4's duration spans from its first timestamp, so its data ends at
+// start plus duration. A Matroska file's end is its duration taken as a
+// timestamp: when its timestamps start later, its real end is later still,
+// so the check there is only more lenient.
 //
 // A Matroska file without Cues is not checked: FFmpeg could only reach its
 // end by reading every cluster before it, and a file written without Cues,
 // such as a live recording, is usually whole.
 //
-// A read that fails or times out settles nothing. The library scan then
-// treats the file as whole; playback's repair probe (limits.unsettledTailFails)
-// fails instead, so it cannot clear a damaged mark without checking the file.
-// A storage error ffprobe reports fails the probe either way. None of these
-// errors is one IsProbeRejection counts against the file, so the probe is
-// retried later.
+// A read that fails, times out, or prints too much settles nothing. A file
+// not marked damaged is then treated as whole; a probe of one already marked
+// (markedProbeLimits) fails instead, so it cannot clear the mark without
+// checking the file. A storage error ffprobe reports fails the probe either
+// way. None of these errors is one IsProbeRejection counts against the file,
+// so the probe is retried later.
 func checkMediaReachesEnd(ctx context.Context, ffprobePath, filePath string, raw *ffprobeOutput, limits probeLimits) error {
 	start := parseFloat(raw.Format.StartTime)
 	end := parseFloat(raw.Format.Duration)
@@ -108,8 +116,11 @@ func checkMediaReachesEnd(ctx context.Context, ffprobePath, filePath string, raw
 	if !indexedContainer(raw.Format.FormatName) || !durationIsPositiveFinite(end) || math.IsNaN(start) || math.IsInf(start, 0) || !hasMedia {
 		return nil
 	}
-	seek := max(start, end-truncatedTailSeconds)
 	mp4 := slices.Contains(strings.Split(raw.Format.FormatName, ","), "mov")
+	if mp4 {
+		end += start
+	}
+	seek := max(start, end-truncatedTailSeconds)
 	if !mp4 {
 		// A header that cannot be read leaves the question open, so the
 		// file is checked.
@@ -164,11 +175,16 @@ func readMediaTail(ctx context.Context, ffprobePath, filePath string, seek, end 
 	cmd.WaitDelay = limits.waitDelay
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
-	output, err := cmd.Output()
+	stdout := &cappedBuffer{limit: truncationReadMaxOutput}
+	cmd.Stdout = stdout
+	err := cmd.Run()
 	processmetrics.Record(processmetrics.Probe, cmd.ProcessState, err, runCtx.Err())
 	// A storage error counts whether or not ffprobe went on to exit 0.
 	if accessErr := probeStderrAccessFailure(stderr.Bytes()); accessErr != nil {
 		return fmt.Errorf("reading the end of %s to check it is whole failed: %w", filePath, accessErr)
+	}
+	if stdout.exceeded {
+		return fmt.Errorf("%w: %s: ffprobe printed more than %d bytes", errTailUnsettled, filePath, truncationReadMaxOutput)
 	}
 	if err != nil {
 		// Its text, not the error: the exit error must not make
@@ -183,7 +199,7 @@ func readMediaTail(ctx context.Context, ffprobePath, filePath string, seek, end 
 			Duration    string `json:"duration_time"`
 		} `json:"packets"`
 	}
-	if err := json.Unmarshal(output, &tail); err != nil || tail.Packets == nil {
+	if err := json.Unmarshal(stdout.buf.Bytes(), &tail); err != nil || tail.Packets == nil {
 		return fmt.Errorf("%w: %s: ffprobe printed no packet list", errTailUnsettled, filePath)
 	}
 
@@ -227,4 +243,22 @@ func readMediaTail(ctx context.Context, ffprobePath, filePath string, seek, end 
 		return nil
 	}
 	return fmt.Errorf("%w: %s has audio and video to %.1fs of %.1fs", errTruncatedMedia, filePath, dataEnd, end)
+}
+
+// cappedBuffer keeps what is written to it up to limit bytes. A write past
+// limit fails, which ends the copy from ffprobe's output and so ffprobe, and
+// sets exceeded. It holds its buffer in a field rather than embedding it, so
+// io.Copy cannot bypass Write through bytes.Buffer's ReadFrom.
+type cappedBuffer struct {
+	buf      bytes.Buffer
+	limit    int
+	exceeded bool
+}
+
+func (b *cappedBuffer) Write(p []byte) (int, error) {
+	if b.buf.Len()+len(p) > b.limit {
+		b.exceeded = true
+		return 0, errors.New("output limit reached")
+	}
+	return b.buf.Write(p)
 }

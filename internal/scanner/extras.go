@@ -531,7 +531,7 @@ func (s *Scanner) processExtraFiles(
 		}
 
 		hints := s.gatherHints(candidate.Path)
-		probe, probeSource, probeRejected := s.probeFile(ctx, candidate.Path)
+		probe, probeSource, probeRejected := s.probeFile(ctx, candidate.Path, false)
 
 		mf := models.MediaFile{
 			MediaFolderID:  folder.ID,

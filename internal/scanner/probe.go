@@ -83,8 +83,18 @@ type probeLimits struct {
 	inputOptions []string
 	// unsettledTailFails fails the probe when the read of the file's end
 	// settles nothing, instead of treating the file as whole
-	// (checkMediaReachesEnd).
+	// (checkMediaReachesEnd). Probes of a file already marked damaged set it
+	// (markedProbeLimits).
 	unsettledTailFails bool
+}
+
+// markedProbeLimits are limits for a probe of a file already marked damaged:
+// a read of its end that settles nothing fails the probe, so the probe cannot
+// clear the mark of a file cut short without checking it. The probe is
+// retried later.
+func markedProbeLimits(limits probeLimits) probeLimits {
+	limits.unsettledTailFails = true
+	return limits
 }
 
 var defaultProbeLimits = probeLimits{
@@ -129,12 +139,16 @@ func ProbeFile(ctx context.Context, ffprobePath string, filePath string) (*Probe
 // probe repair runs under a short budget and does not need HDR10+ status (an
 // unchecked HDR10+ file plays as HDR10), so it leaves the track unchecked for
 // the next library scan. It still checks that the file's data reaches its
-// end, and fails when that check settles nothing: a repair probe that skipped
-// it would clear the damaged mark of a file cut short.
+// end: a repair probe that skipped it would clear the damaged mark of a file
+// cut short.
 func probeFileStreamsOnly(ctx context.Context, ffprobePath string, filePath string) (*ProbeData, error) {
-	limits := defaultProbeLimits
-	limits.unsettledTailFails = true
-	return probeMediaFile(ctx, ffprobePath, filePath, limits, false)
+	return probeMediaFile(ctx, ffprobePath, filePath, defaultProbeLimits, false)
+}
+
+// probeMarkedFileStreamsOnly is probeFileStreamsOnly for a file already
+// marked damaged (markedProbeLimits).
+func probeMarkedFileStreamsOnly(ctx context.Context, ffprobePath string, filePath string) (*ProbeData, error) {
+	return probeMediaFile(ctx, ffprobePath, filePath, markedProbeLimits(defaultProbeLimits), false)
 }
 
 func probeFileWithin(ctx context.Context, ffprobePath string, filePath string, limits probeLimits) (*ProbeData, error) {

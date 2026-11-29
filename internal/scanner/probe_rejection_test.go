@@ -322,7 +322,7 @@ func TestIsProbeRejectionIgnoresFilesTheServerCannotRead(t *testing.T) {
 	}
 
 	s := &Scanner{ffprobePath: writeRejectingFFprobe(t)}
-	if _, _, rejected := s.probeFile(ctx, locked); rejected {
+	if _, _, rejected := s.probeFile(ctx, locked, false); rejected {
 		t.Fatal("scanner reported an unreadable file as rejected")
 	}
 }
@@ -334,14 +334,14 @@ func TestScannerProbeFileReportsRejection(t *testing.T) {
 	}
 
 	s := &Scanner{ffprobePath: writeRejectingFFprobe(t)}
-	probe, source, rejected := s.probeFile(t.Context(), media)
+	probe, source, rejected := s.probeFile(t.Context(), media, false)
 	if probe != nil || source != "local" || !rejected {
 		t.Fatalf("probeFile = (%v, %q, %v), want a local rejection", probe, source, rejected)
 	}
 
 	// No ffprobe configured: nothing ran, so nothing was rejected.
 	s = &Scanner{}
-	if _, _, rejected := s.probeFile(t.Context(), media); rejected {
+	if _, _, rejected := s.probeFile(t.Context(), media, false); rejected {
 		t.Fatal("scanner without ffprobe reported a rejection")
 	}
 }
@@ -602,27 +602,33 @@ func TestProbeFileRejectsFilesCutShortBehindTheirHeader(t *testing.T) {
 		// the same as tail.
 		secondTail  string
 		wantRejects bool
+		// start is the format's start_time; empty means 0.
+		start string
 	}{
-		{"MP4 index past the end of the file", "mov,mp4,m4a,3gp,3g2,mj2", noPackets, "", 0, "", true},
-		{"Matroska that ended early", "matroska,webm", cutAtFour, "[matroska,webm @ 0x1] File ended prematurely", 0, "", true},
-		{"MP4 sample past the end of the file", "mov,mp4,m4a,3gp,3g2,mj2", cutAtFour, "[mov,mp4,m4a,3gp,3g2,mj2 @ 0x1] stream 1, offset 0x651bed: partial file", 0, "", true},
-		{"whole file", "matroska,webm", toTheEnd, "", 0, "", false},
-		{"header overstates a whole file", "matroska,webm", cutAtFour, "", 0, "", false},
-		{"cut inside the last seconds", "matroska,webm", `{"packets": [{"pts_time": "56.5"}]}`, "File ended prematurely", 0, "", false},
-		{"estimated duration", "mpegts", noPackets, "", 0, "", false},
-		{"storage failed the read", "mov,mp4,m4a,3gp,3g2,mj2", noPackets, ioError, 0, "", false},
-		{"storage failed the read and ffprobe", "mov,mp4,m4a,3gp,3g2,mj2", noPackets, ioError, 1, "", false},
-		{"subtitle outlasts the cut", "matroska,webm", `{"packets": [{"stream_index": 0, "pts_time": "3.9", "duration_time": "0.1"}, {"stream_index": 1, "pts_time": "8.1", "duration_time": "51.9"}]}`, "File ended prematurely", 0, "", true},
-		{"subtitle outlasts a whole file's audio", "matroska,webm", `{"packets": [{"stream_index": 1, "pts_time": "54.0", "duration_time": "6.0"}]}`, "", 0, "", false},
-		{"Matroska cue before the seek in a whole file", "matroska,webm", `{"packets": [{"stream_index": 1, "pts_time": "54.0", "duration_time": "0.5"}]}`, "", 0, "", false},
-		{"MP4 timecode sample at the front", "mov,mp4,m4a,3gp,3g2,mj2", `{"packets": [{"stream_index": 2, "pts_time": "0.000000", "duration_time": "60.000000"}]}`, "", 0, "", true},
-		{"MP4 subtitle cue before the cut", "mov,mp4,m4a,3gp,3g2,mj2", `{"packets": [{"stream_index": 1, "pts_time": "20.0", "duration_time": "2.0"}]}`, "", 0, "", true},
-		{"tail read failed", "mov,mp4,m4a,3gp,3g2,mj2", noPackets, "Could not seek", 1, "", false},
-		{"tail read without packet output", "mov,mp4,m4a,3gp,3g2,mj2", `{}`, "", 0, "", false},
-		{"first read cut short by storage", "mov,mp4,m4a,3gp,3g2,mj2", noPackets, "", 0, toTheEnd, false},
+		{"MP4 index past the end of the file", "mov,mp4,m4a,3gp,3g2,mj2", noPackets, "", 0, "", true, ""},
+		{"Matroska that ended early", "matroska,webm", cutAtFour, "[matroska,webm @ 0x1] File ended prematurely", 0, "", true, ""},
+		{"MP4 sample past the end of the file", "mov,mp4,m4a,3gp,3g2,mj2", cutAtFour, "[mov,mp4,m4a,3gp,3g2,mj2 @ 0x1] stream 1, offset 0x651bed: partial file", 0, "", true, ""},
+		{"whole file", "matroska,webm", toTheEnd, "", 0, "", false, ""},
+		{"header overstates a whole file", "matroska,webm", cutAtFour, "", 0, "", false, ""},
+		{"cut inside the last seconds", "matroska,webm", `{"packets": [{"pts_time": "56.5"}]}`, "File ended prematurely", 0, "", false, ""},
+		{"estimated duration", "mpegts", noPackets, "", 0, "", false, ""},
+		{"storage failed the read", "mov,mp4,m4a,3gp,3g2,mj2", noPackets, ioError, 0, "", false, ""},
+		{"storage failed the read and ffprobe", "mov,mp4,m4a,3gp,3g2,mj2", noPackets, ioError, 1, "", false, ""},
+		{"subtitle outlasts the cut", "matroska,webm", `{"packets": [{"stream_index": 0, "pts_time": "3.9", "duration_time": "0.1"}, {"stream_index": 1, "pts_time": "8.1", "duration_time": "51.9"}]}`, "File ended prematurely", 0, "", true, ""},
+		{"subtitle outlasts a whole file's audio", "matroska,webm", `{"packets": [{"stream_index": 1, "pts_time": "54.0", "duration_time": "6.0"}]}`, "", 0, "", false, ""},
+		{"Matroska cue before the seek in a whole file", "matroska,webm", `{"packets": [{"stream_index": 1, "pts_time": "54.0", "duration_time": "0.5"}]}`, "", 0, "", false, ""},
+		{"MP4 timecode sample at the front", "mov,mp4,m4a,3gp,3g2,mj2", `{"packets": [{"stream_index": 2, "pts_time": "0.000000", "duration_time": "60.000000"}]}`, "", 0, "", true, ""},
+		{"MP4 subtitle cue before the cut", "mov,mp4,m4a,3gp,3g2,mj2", `{"packets": [{"stream_index": 1, "pts_time": "20.0", "duration_time": "2.0"}]}`, "", 0, "", true, ""},
+		{"tail read failed", "mov,mp4,m4a,3gp,3g2,mj2", noPackets, "Could not seek", 1, "", false, ""},
+		{"tail read without packet output", "mov,mp4,m4a,3gp,3g2,mj2", `{}`, "", 0, "", false, ""},
+		{"first read cut short by storage", "mov,mp4,m4a,3gp,3g2,mj2", noPackets, "", 0, toTheEnd, false, ""},
+		{"MP4 whose timestamps start later", "mov,mp4,m4a,3gp,3g2,mj2", `{"packets": [{"stream_index": 0, "pts_time": "60.0", "duration_time": "0.02"}]}`, "partial file", 0, "", true, "20.000000"},
 	} {
 		if tc.secondTail == "" {
 			tc.secondTail = tc.tail
+		}
+		if tc.start == "" {
+			tc.start = "0.000000"
 		}
 		ffprobe := filepath.Join(t.TempDir(), "ffprobe")
 		writeFakeTool(t, ffprobe, fmt.Sprintf(`#!/bin/sh
@@ -636,8 +642,8 @@ if [ "$1" = "-read_intervals" ]; then
 	fi
 	exit %d
 fi
-printf '%%s\n' '{"format":{"format_name":"%s","probe_score":100,"start_time":"0.000000","duration":"60.000000"},"streams":[{"index":0,"codec_type":"audio","codec_name":"aac","duration":"60.000000"},{"index":1,"codec_type":"subtitle","codec_name":"subrip"},{"index":2,"codec_type":"data","codec_name":"none"}]}'
-`, tc.tailStderr, tc.secondTail, tc.tail, tc.tailExit, tc.format))
+printf '%%s\n' '{"format":{"format_name":"%s","probe_score":100,"start_time":"%s","duration":"60.000000"},"streams":[{"index":0,"codec_type":"audio","codec_name":"aac","duration":"60.000000"},{"index":1,"codec_type":"subtitle","codec_name":"subrip"},{"index":2,"codec_type":"data","codec_name":"none"}]}'
+`, tc.tailStderr, tc.secondTail, tc.tail, tc.tailExit, tc.format, tc.start))
 		_, err := ProbeFile(ctx, ffprobe, media)
 		wantFailure := tc.wantRejects || tc.tailStderr == ioError
 		if got := err != nil && IsProbeRejection(ctx, media, err); got != tc.wantRejects || (err != nil) != wantFailure {
@@ -650,7 +656,8 @@ printf '%%s\n' '{"format":{"format_name":"%s","probe_score":100,"start_time":"0.
 // probe must check the end of the file too, or a file cut short behind an
 // intact header would lose its mark and be offered as playable. A read of the
 // end that settles nothing, such as one ffprobe fails, must not clear the
-// mark either: the repair fails and is retried.
+// mark either: the repair fails and is retried. A row not marked damaged is
+// repaired despite such a read, as a library scan treats the file as whole.
 func TestPlaybackProbeEnsurerKeepsFileCutShortMarked(t *testing.T) {
 	media := filepath.Join(t.TempDir(), "Movie (2020).mp4")
 	if err := os.WriteFile(media, []byte("readable header bytes"), 0o600); err != nil {
@@ -660,10 +667,12 @@ func TestPlaybackProbeEnsurerKeepsFileCutShortMarked(t *testing.T) {
 		name     string
 		tail     string
 		tailExit int
+		marked   bool
 		wantErr  bool
 	}{
-		{"cut short", `{"packets": []}`, 0, false},
-		{"tail read failed", `{}`, 1, true},
+		{"cut short", `{"packets": []}`, 0, true, false},
+		{"tail read failed", `{}`, 1, true, true},
+		{"tail read failed on a row not marked", `{}`, 1, false, false},
 	} {
 		ffprobe := filepath.Join(t.TempDir(), "ffprobe")
 		writeFakeTool(t, ffprobe, fmt.Sprintf(`#!/bin/sh
@@ -673,8 +682,11 @@ if [ "$1" = "-read_intervals" ]; then
 fi
 printf '%%s\n' '{"format":{"format_name":"mov,mp4,m4a,3gp,3g2,mj2","probe_score":100,"start_time":"0.000000","duration":"60.000000"},"streams":[{"codec_type":"audio","codec_name":"aac","duration":"60.000000"}]}'
 `, tc.tail, tc.tailExit))
-		markedAt := time.Now().UTC()
-		file := &models.MediaFile{ID: 10, FilePath: media, ProbeFailedAt: &markedAt}
+		file := &models.MediaFile{ID: 10, FilePath: media}
+		if tc.marked {
+			markedAt := time.Now().UTC()
+			file.ProbeFailedAt = &markedAt
+		}
 		repo := &probeRepairTestRepository{files: map[int]*models.MediaFile{file.ID: file}}
 		ensurer := &PlaybackProbeEnsurer{fileRepo: repo, ffprobePath: ffprobe, timeout: 5 * time.Second}
 
@@ -682,9 +694,44 @@ printf '%%s\n' '{"format":{"format_name":"mov,mp4,m4a,3gp,3g2,mj2","probe_score"
 		if (err != nil) != tc.wantErr {
 			t.Fatalf("%s: Ensure error = %v, want error %v", tc.name, err, tc.wantErr)
 		}
-		if stored := repo.files[file.ID]; stored.ProbeFailedAt == nil || stored.ProbeUpdatedAt != nil || (err == nil && !got.ProbeRejected()) {
+		stored := repo.files[file.ID]
+		if !tc.marked {
+			if stored.ProbeUpdatedAt == nil {
+				t.Fatalf("%s: stored %+v, want the probe stored", tc.name, stored)
+			}
+			continue
+		}
+		if stored.ProbeFailedAt == nil || stored.ProbeUpdatedAt != nil || (err == nil && !got.ProbeRejected()) {
 			t.Fatalf("%s: Ensure returned %+v, stored %+v, want the file still marked damaged", tc.name, got, stored)
 		}
+	}
+}
+
+// A read of a file's end that prints more than truncationReadMaxOutput, as for
+// a whole MP4 whose video stops long before its audio, settles nothing: the
+// output is not kept, the scan treats the file as whole, and a probe of a file
+// marked damaged fails without blaming the file.
+func TestProbeFileBoundsTheEndReadOutput(t *testing.T) {
+	ctx := t.Context()
+	media := filepath.Join(t.TempDir(), "Movie (2020).mp4")
+	if err := os.WriteFile(media, []byte("readable header bytes"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ffprobe := filepath.Join(t.TempDir(), "ffprobe")
+	writeFakeTool(t, ffprobe, fmt.Sprintf(`#!/bin/sh
+if [ "$1" = "-read_intervals" ]; then
+	head -c %d /dev/zero | tr '\0' ' '
+	printf '%%s\n' '{"packets": []}'
+	exit 0
+fi
+printf '%%s\n' '{"format":{"format_name":"mov,mp4,m4a,3gp,3g2,mj2","probe_score":100,"start_time":"0.000000","duration":"60.000000"},"streams":[{"index":0,"codec_type":"audio","codec_name":"aac"}]}'
+`, truncationReadMaxOutput))
+	if _, err := ProbeFile(ctx, ffprobe, media); err != nil {
+		t.Fatalf("ProbeFile = %v, want the file treated as whole", err)
+	}
+	_, err := probeMarkedFileStreamsOnly(ctx, ffprobe, media)
+	if !errors.Is(err, errTailUnsettled) || IsProbeRejection(ctx, media, err) {
+		t.Fatalf("probe of a marked file = %v, want an unsettled read that is not a rejection", err)
 	}
 }
 
