@@ -66,12 +66,14 @@ func (e *externalSignInEnv) riskIdentity(t *testing.T, userID, installationID in
 	return id
 }
 
-// refusedNetworkIdentity links an identity at the network provider
-// installationID whose latest answer is status ("" for none).
-func (e *externalSignInEnv) refusedNetworkIdentity(t *testing.T, userID, installationID int, label, status string) {
+// refusedIdentity links an identity at installationID whose provider's
+// latest answer is status, and whose refusal kept after a rolled-back
+// revocation is pending ("" for none of either).
+func (e *externalSignInEnv) refusedIdentity(t *testing.T, userID, installationID int, label, status, pending string) {
 	t.Helper()
 	identity := e.riskIdentity(t, userID, installationID, label)
-	if _, err := e.pool.Exec(t.Context(), `UPDATE plugin_auth_identities SET last_check_status = $2 WHERE id = $1`, identity, status); err != nil {
+	if _, err := e.pool.Exec(t.Context(), `UPDATE plugin_auth_identities SET last_check_status = $2, pending_refusal = $3 WHERE id = $1`,
+		identity, status, pending); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -286,15 +288,42 @@ func truthRows(env *externalSignInEnv, directory, oidc, network int) []truthRow 
 		// way in: turning app keys off must name it.
 		{name: "a password a network provider refuses and a key bound to a provider that can't sign people in", localOn: true, pw: true,
 			want: outcome{true, blocks, false}, seed: func(t *testing.T, id int) {
-				env.refusedNetworkIdentity(t, id, network, "risk-network-refused", CheckStatusNotPermitted)
+				env.refusedIdentity(t, id, network, "risk-network-refused", CheckStatusNotPermitted, "")
 				identity := env.riskIdentity(t, id, oidc, "risk-network-refused-bound")
 				env.riskKey(t, id, models.DeviceKeyStatusActive, &identity)
 			}},
 		{name: "the same, the network provider's refusal cleared", localOn: true, pw: true,
 			want: outcome{false, blocks, false}, seed: func(t *testing.T, id int) {
-				env.refusedNetworkIdentity(t, id, network, "risk-network-cleared", "")
+				env.refusedIdentity(t, id, network, "risk-network-cleared", "", "")
 				identity := env.riskIdentity(t, id, oidc, "risk-network-cleared-bound")
 				env.riskKey(t, id, models.DeviceKeyStatusActive, &identity)
+			}},
+		// A provider that refused the person is no way in (lockOAuthIdentity
+		// refuses the identity): its local key is its only way in.
+		{name: "a local key and an identity its provider refuses", localOn: true, want: outcome{true, blocks, false},
+			seed: func(t *testing.T, id int) {
+				env.refusedIdentity(t, id, directory, "risk-identity-refused", CheckStatusNotPermitted, "")
+				env.riskKey(t, id, models.DeviceKeyStatusActive, nil)
+			}},
+		{name: "the same, the provider's refusal cleared", localOn: true, want: outcome{false, alone, false},
+			seed: func(t *testing.T, id int) {
+				env.refusedIdentity(t, id, directory, "risk-identity-cleared", "", "")
+				env.riskKey(t, id, models.DeviceKeyStatusActive, nil)
+			}},
+		// A refusal keeps a break-glass account's local keys (applyAnswer); one
+		// whose revocation rolled back is kept as pending_refusal.
+		{name: "break-glass, a local key and an OAuth identity with a pending refusal", role: models.RoleAdmin, bg: true,
+			publicURL: "https://media.example.test/", want: outcome{true, blocks, true}, seed: func(t *testing.T, id int) {
+				env.refusedIdentity(t, id, oidc, "risk-bg-pending", CheckStatusActive, CheckStatusDisabled)
+				env.riskKey(t, id, models.DeviceKeyStatusActive, nil)
+			}},
+		// Removing the public URL takes its OAuth identity, and its directory
+		// identity is refused: no way in but its key.
+		{name: "an OAuth identity with a public URL and a refused directory identity", localOn: true,
+			publicURL: "https://media.example.test/", want: outcome{false, alone, true}, seed: func(t *testing.T, id int) {
+				env.riskIdentity(t, id, oidc, "risk-url-oidc")
+				env.refusedIdentity(t, id, directory, "risk-url-refused", CheckStatusNotFound, "")
+				env.riskKey(t, id, models.DeviceKeyStatusActive, nil)
 			}},
 		{name: "provider-bound key, its provider's sign-in off", localOn: true, want: outcome{true, blocks, false}, seed: func(t *testing.T, id int) {
 			identity := env.riskIdentity(t, id, env.installationID, "risk-off")

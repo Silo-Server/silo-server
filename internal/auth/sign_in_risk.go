@@ -20,11 +20,33 @@ import (
 // the settings checks agree.
 
 // usableIdentitySQL is an identity of the account at one of providers (a
-// SQL int[] expression, the installations signInProviders answers): a
-// provider the person can sign in with from an ordinary device.
+// SQL int[] expression, the installations signInProviders answers) that its
+// provider has not refused (identityRefusedSQL, which lockOAuthIdentity
+// applies): a provider the person can sign in with from an ordinary device.
 func usableIdentitySQL(providers string) string {
+	return usableIdentityInSQL(providers, true)
+}
+
+// usableIdentityInSQL is usableIdentitySQL, or (refusals false) any
+// identity at providers, refused or not: linkedIdentitySQL, and the rule for
+// a database from before the identities' refusal state.
+func usableIdentityInSQL(providers string, refusals bool) string {
+	notRefused := ""
+	if refusals {
+		notRefused = ` AND NOT ` + identityRefusedSQL("i")
+	}
 	return `EXISTS (SELECT 1 FROM plugin_auth_identities i
-	WHERE i.user_id = u.id AND i.plugin_installation_id = ANY(` + providers + `))`
+	WHERE i.user_id = u.id AND i.plugin_installation_id = ANY(` + providers + `)` + notRefused + `)`
+}
+
+// linkedIdentitySQL is an identity of the account at one of providers,
+// whether or not its provider refused the person. Where it stands in for
+// usableIdentitySQL a check names more accounts, never fewer: the warned
+// local-passwords-off accounts (main's list, which a server without keys
+// must still match) and the accounts a public URL change takes a provider
+// from.
+func linkedIdentitySQL(providers string) string {
+	return usableIdentityInSQL(providers, false)
 }
 
 // SignInProviderInstallations is signInProviders with the public URL db
@@ -105,9 +127,10 @@ func AccountHasNoWayInSQL(appKeysOn, localOn, providers string) string {
 // AccountHasNoWayInWithoutKeysSQL is AccountHasNoWayInSQL for a database
 // with no app key tables (a backup from before them), where no key is a way
 // in. accountColumns is false for a database older still, from before the
-// break-glass flag and the identities' refusal state (passwordWorksInSQL).
+// break-glass flag and the identities' refusal state (passwordWorksInSQL,
+// usableIdentityInSQL): there no provider has refused an identity.
 func AccountHasNoWayInWithoutKeysSQL(localOn, providers string, accountColumns bool) string {
-	return `(NOT ` + usableIdentitySQL(providers) + ` AND NOT ` + passwordWorksInSQL(localOn, accountColumns) + `)`
+	return `(NOT ` + usableIdentityInSQL(providers, accountColumns) + ` AND NOT ` + passwordWorksInSQL(localOn, accountColumns) + `)`
 }
 
 // SignInChange names a server-wide sign-in switch going off.
@@ -193,7 +216,9 @@ const (
 //     (last_sign_in_method); or
 //   - warned: its password signs in today (passwordSignsInSQL), it is not
 //     break-glass and it has no identity at a provider that can sign people
-//     in, so it loses password sign-in and the write is allowed. Its reason
+//     in (linkedIdentitySQL: an identity its provider refused still keeps
+//     it off this list, as on main), so it loses password sign-in and the
+//     write is allowed. Its reason
 //     says whether email auto-match can link it at its first provider sign-in
 //     (emailMatchCandidateSQL): email_match, email_match_off, administrator
 //     or no_email.
@@ -217,7 +242,7 @@ func localPasswordOffAffectedSQL(emailMatch, providers string) string {
 				ELSE 'administrator'
 			END AS reason
 		FROM users u
-		WHERE u.enabled AND ((` + passwordSignsInSQL("u") + ` AND NOT u.break_glass AND NOT ` + usableIdentitySQL(providers) + `)
+		WHERE u.enabled AND ((` + passwordSignsInSQL("u") + ` AND NOT u.break_glass AND NOT ` + linkedIdentitySQL(providers) + `)
 			OR ` + blocks + `)`
 }
 
@@ -431,8 +456,9 @@ func CheckAppKeysOff(ctx context.Context, tx pgx.Tx, after SignInSettings) error
 // signs in: an OAuth provider signs nobody in without a public URL. Whether
 // its keys still sign it in (app keys on) or not (off), it would be left
 // with keys as its only way in or with none. Only accounts the change takes
-// a provider from are judged; before and after are the settings around the
-// write.
+// a provider from are judged (an identity at a provider it had, refused or
+// not), and a refused identity at a provider it keeps is no way in; before
+// and after are the settings around the write.
 func CheckPublicURLChange(ctx context.Context, tx pgx.Tx, before, after SignInSettings) error {
 	if normalizeHostBaseURL(before.publicURL) == normalizeHostBaseURL(after.publicURL) {
 		return nil
@@ -445,7 +471,7 @@ func CheckPublicURLChange(ctx context.Context, tx pgx.Tx, before, after SignInSe
 	if err != nil {
 		return err
 	}
-	accounts, err := listAccountsAtRisk(ctx, tx, usableIdentitySQL("$1")+` AND NOT `+usableIdentitySQL("$2")+
+	accounts, err := listAccountsAtRisk(ctx, tx, linkedIdentitySQL("$1")+` AND NOT `+usableIdentitySQL("$2")+
 		` AND NOT `+passwordWorksSQL("$3"), had, has, after.localOn)
 	if err != nil || len(accounts) == 0 {
 		return err

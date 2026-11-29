@@ -810,9 +810,9 @@ func lockOAuthIdentity(ctx context.Context, db OAuthSessionDB, userID int, ident
 	// lock held here, and it ended the account's sessions: this one must not
 	// open after it.
 	var refused bool
-	err = db.QueryRow(ctx, `SELECT last_check_status = ANY($4) OR pending_refusal = ANY($4) FROM plugin_auth_identities
-		WHERE id = $1 AND user_id = $2 AND plugin_installation_id = $3 FOR UPDATE`,
-		identityID, userID, installationID, refusalStatuses).Scan(&refused)
+	err = db.QueryRow(ctx, `SELECT `+identityRefusedSQL("i")+` FROM plugin_auth_identities i
+		WHERE i.id = $1 AND i.user_id = $2 AND i.plugin_installation_id = $3 FOR UPDATE`,
+		identityID, userID, installationID).Scan(&refused)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, ErrNotPermitted
 	}

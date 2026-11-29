@@ -252,7 +252,17 @@ func networkRefusedSQL(userID string) string {
 		JOIN plugin_installations p ON p.id = i.plugin_installation_id AND p.enabled
 		JOIN plugin_auth_bindings b ON b.plugin_installation_id = p.id AND b.enabled
 		WHERE i.user_id = ` + userID + ` AND ` + plugins.AuthBindingIsNetworkSQL("b.plugin_installation_id", "b.capability_id") + `
-			AND (i.last_check_status IN ` + refusalStatusesSQL + ` OR i.pending_refusal IN ` + refusalStatusesSQL + `))`
+			AND ` + identityRefusedSQL("i") + `)`
+}
+
+// identityRefusedSQL is the refusal on record for the plugin_auth_identities
+// row named by alias: its provider's latest answer refused the person, or a
+// refusal whose revocation rolled back is kept as pending_refusal. Sign-in
+// through the identity is refused then (lockOAuthIdentity) until the
+// provider vouches for the person again, and the at-risk lists and the
+// network refusal read the same condition.
+func identityRefusedSQL(alias string) string {
+	return `(` + alias + `.last_check_status IN ` + refusalStatusesSQL + ` OR ` + alias + `.pending_refusal IN ` + refusalStatusesSQL + `)`
 }
 
 // refusalStatusesSQL is refusalStatuses as a SQL list, for a fragment that
