@@ -90,6 +90,7 @@ POST /api/v2/account/identities/link-ticket	non-media
 DELETE /api/v2/account/identities/{id}	non-media
 GET /api/v2/account/me	non-media
 POST /api/v2/account/password	non-media
+POST /api/v2/account/password/add	non-media
 GET /api/v2/account/password/capability	non-media
 GET /api/v2/admin/access-groups	non-media
 POST /api/v2/admin/access-groups	non-media
@@ -1224,6 +1225,7 @@ POST /api/v2/account/identities/link-ticket	non-media
 DELETE /api/v2/account/identities/{id}	non-media
 GET /api/v2/account/me	non-media
 POST /api/v2/account/password	non-media
+POST /api/v2/account/password/add	non-media
 GET /api/v2/account/password/capability	non-media
 GET /api/v2/admin/access-groups	non-media
 POST /api/v2/admin/access-groups	non-media

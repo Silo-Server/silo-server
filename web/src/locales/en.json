@@ -635,6 +635,12 @@
       "value": "Too many requests. Wait a moment and try again."
     }
   ],
+  "error.recent_sign_in_required": [
+    {
+      "type": 0,
+      "value": "Sign in again, then try again right away."
+    }
+  ],
   "error.request_timeout": [
     {
       "type": 0,
@@ -136058,6 +136064,30 @@
       "value": "Accessibility"
     }
   ],
+  "web.settings.account.password.add": [
+    {
+      "type": 0,
+      "value": "Set password"
+    }
+  ],
+  "web.settings.account.password.addDescription": [
+    {
+      "type": 0,
+      "value": "This account has no password yet. Set one to sign in on this server's site and in apps that ask for a password."
+    }
+  ],
+  "web.settings.account.password.added": [
+    {
+      "type": 0,
+      "value": "Password set. You can now sign in with it."
+    }
+  ],
+  "web.settings.account.password.adding": [
+    {
+      "type": 0,
+      "value": "Setting…"
+    }
+  ],
   "web.settings.account.password.change": [
     {
       "type": 0,
@@ -136098,6 +136128,18 @@
     {
       "type": 0,
       "value": "Only the primary profile can change the shared account password. Your current password is required."
+    }
+  ],
+  "web.settings.account.password.error.addFailed": [
+    {
+      "type": 0,
+      "value": "Failed to set the password."
+    }
+  ],
+  "web.settings.account.password.error.alreadySet": [
+    {
+      "type": 0,
+      "value": "This account already has a password. You can change it on this page."
     }
   ],
   "web.settings.account.password.error.failed": [

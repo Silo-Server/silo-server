@@ -1033,11 +1033,38 @@ expiry, spent or not. Codes are left out of backups.
 ### Accounts with no password
 
 A join creates an account with no password: `password_hash` NULL and
-`local_password_login_enabled` false. Its keys are its way in. One helper,
+`local_password_login_enabled` false. Its keys are its way in until the person
+adds a password (`POST /account/password/add`, `addAccountPassword`) from a
+login session of their own, as the household's main profile, while a password
+would sign the account in. A session opened by device sign-in may add one only
+within `AddPasswordDeviceSignInWindow` (10 minutes) of being opened, by the
+database clock (`auth_sessions.created_at`, which a refresh keeps), and only
+when the session that approved it may manage the account's keys (the person's
+own app, a password or a provider session, or a sign-in approved in advance).
+Approving records that on the request (`approver_manages_keys`), and the
+device's session keeps a copy (`auth_sessions.device_approver_manages_keys`),
+so a device sign-in session cannot pass the window on by approving another
+device sign-in. NULL (an older server approved or collected it) refuses. Any
+origin other than a password, a provider or the person's own device key is
+held to the same rule; a session with no recorded origin has nothing recording
+how it was approved, so it is always refused. A
+refused session gets `403 recent_sign_in_required` and the
+person signs in again, approving from the Silo app. Device sign-in is the only browser
+session a person with no password and no sign-in provider account gets, but a TV
+or shared device may hold one, and a password outlives revoking it. A
+session tied to a provider identity that has since been removed (`identity_id`
+NULL with `provider_since` set: opened through it, approved from such a
+session, or attached to it by a link) may not: `403 permission_denied`, and an
+administrator gives the account its password. An account a sign-in
+provider manages may not (`providerManagesAccountSQL` in
+`internal/auth/account_password_add.go`: a provider identity at an installation
+that is not a network provider only); an administrator gives that account its
+password. A joined account has no identity, so it is never managed, whatever its
+own password sign-in flag reads. One helper,
 `models.User.HasLocalPassword`, answers whether an account has a usable local
 password (a stored hash and local sign-in on for the account), and every
-reader of that fact uses it: password sign-in, password change, reset links,
-the administrator's account view. `createUser` stores NULL, never an empty
+reader of that fact uses it: password sign-in, password change, adding a
+password, reset links, the administrator's account view. `createUser` stores NULL, never an empty
 string, for a blank email or username, so two accounts with no email don't
 collide on a unique constraint. A password sign-in to an account with no
 stored password compares the placeholder hash, so the time does not tell a
@@ -1053,6 +1080,9 @@ lock, as accept does. On such a server a person gets the app by signing in with
 the provider on the server's site and using "Open in Silo"
 (`POST /auth/app-codes`), so the keys enroll against that identity. Creating
 and resending invitations stays refused while local passwords are off.
+Adding a password (`addAccountPassword`) is refused too, with
+`local_login_disabled`, except for a break-glass account, whose password signs
+in whatever the switch says.
 
 ### Keys are never the only way in
 
@@ -1077,11 +1107,13 @@ same list to the settings page:
   have no way in. A live, unused [sign-in link](#sign-in-links) the account
   can redeem under the settings the write leaves keeps it from blocking, judged
   in the write's transaction under the settings lock
-  (`sign_in_link_expires_at`). While app keys are off, a password that signs
+  (`sign_in_link_expires_at`). The person can take the account off the list
+  themselves, before the switch goes off, by adding a password from a session
+  of their own (`addAccountPassword`). While app keys are off, a password that signs
   in or a provider account it can use gives it a way back and takes it off the
   list; losing its keys or being disabled also drops it from the list, with no
   way in. A redeemed link leaves it listed until the person sets a password
-  with the link's set-password token (the redeem hands out no app code and
+  with the link's set-password token, or adds one from a session (the redeem hands out no app code and
   opens no session while app keys are off).
 - **Local passwords going off**: an enabled account that afterwards has no
   password that signs in (only a break-glass administrator's does) and no
@@ -1507,6 +1539,7 @@ The key routes against each kind of session:
 | `enroll`, `PUT /auth/keys/person`, `pending/{id}/approve`, `POST /auth/device/preapprove`, `POST /auth/app-codes` | main profile only | refused | refused | refused | refused | refused |
 | `DELETE /auth/keys/devices/{id}` | allowed | refused | its own key only | refused | refused | refused |
 | `POST /api-keys`, the linking operations, `POST /account/password` | the operation's own rule | the operation's own rule | refused | the operation's own rule | refused | the operation's own rule |
+| `POST /account/password/add` | the operation's own rule | within 10 minutes of opening, and only when approved from a password, provider or own-key session | refused | refused (nothing recorded) | refused | refused |
 | `POST /auth/device/approve` (waiting now) | allowed | allowed | refused | allowed | allowed, the device collects a demo session | refused |
 
 The table is the rule on how the session was opened. A session with no

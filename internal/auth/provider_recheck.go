@@ -1149,6 +1149,10 @@ type sessionProviderChain struct {
 	// set by sessionProviderChainOf; empty for a session from before it was
 	// recorded.
 	openedVia string
+	// managesKeys is set by approvingProviderChain: the approving session
+	// may manage the account's keys (SessionOrigin.Allows(ActionManageKeys)).
+	// A device sign-in it approves records it (approver_manages_keys).
+	managesKeys bool
 }
 
 // sessionProviderChainOf returns the provider chain of the session

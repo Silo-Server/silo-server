@@ -275,6 +275,7 @@ const (
 	ActionPasswordResetLinkCreated = "user.password_reset_link_created"
 	ActionPasswordResetCompleted   = "user.password_reset_completed"
 	ActionPasswordChanged          = "user.password_changed"
+	ActionPasswordAdded            = "user.password_added"
 	ActionLoginSessionRevoked      = "user.login_session_revoked"
 	ActionLoginSessionsRevoked     = "user.login_sessions_revoked"
 	ActionDeviceKeyApproved        = "user.device_key_approved"
@@ -337,7 +338,7 @@ func SecretChanged(field string) []Change {
 func Actions() []string {
 	return []string{"user.created", "user.updated", "user.deleted", "access_group.created", "access_group.updated", "access_group.deleted",
 		ActionImpersonationStarted, ActionImpersonationEnded, ActionOwnershipTransferred,
-		ActionPasswordResetLinkCreated, ActionPasswordResetCompleted, ActionPasswordChanged,
+		ActionPasswordResetLinkCreated, ActionPasswordResetCompleted, ActionPasswordChanged, ActionPasswordAdded,
 		ActionLoginSessionRevoked, ActionLoginSessionsRevoked, ActionDeviceKeyApproved, ActionDeviceKeyDenied,
 		ActionDeviceKeyRevoked, ActionPersonKeyRevoked,
 		ActionAppKeysEnrolled, ActionPersonKeyReplaced, ActionAppCodeIssued, ActionDeviceSignInPreapproved,

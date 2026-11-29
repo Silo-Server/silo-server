@@ -3,6 +3,7 @@ package apiv2
 import (
 	"context"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -137,6 +138,25 @@ func TestKeyCreatingRoutesPassTheCheckedProfile(t *testing.T) {
 			}
 		})
 	}
+	// Adding a password goes to the account service, not the key service.
+	t.Run("/account/password/add", func(t *testing.T) {
+		add := func(addErr error, headers map[string]string) (*httptest.ResponseRecorder, []auth.ActingProfile) {
+			deps := appKeyDeps(&fakeAppKeys{enabled: true})
+			var added []auth.ActingProfile
+			accounts := deps.Accounts.(fakeAccounts)
+			accounts.added, accounts.addErr = &added, addErr
+			deps.Accounts = accounts
+			return do(t, NewHandler(deps), http.MethodPost, Prefix+"/account/password/add", `{"new_password":"margin fossil quench"}`, headers), added
+		}
+		rec, added := add(auth.ErrActingProfileChanged, verified)
+		requireProblem(t, rec, TypeProfileVerificationRequired)
+		if len(added) != 1 || added[0].ID != "p-primary-locked" {
+			t.Fatalf("the operation got %+v, want the profile the route checked", added)
+		}
+		if _, added = add(nil, bearer(adminToken)); len(added) != 1 || added[0] != (auth.ActingProfile{}) {
+			t.Fatalf("with no profile named: %+v", added)
+		}
+	})
 }
 
 // The waiting-device routes need the account's own login session: an API

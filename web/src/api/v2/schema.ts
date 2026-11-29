@@ -173,6 +173,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/account/password/add": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Give an account with no password its first one.
+     * @description Gives the caller's account, which has no password, its first one, with no current password to prove: an account that joined through the Silo app with app keys only, for example. Only the account's own login session may call it, a session opened by device sign-in included: an API key, an administrator acting as the account, and a session another app's key or demo sign-in opened are 403 permission_denied, and so is a caller who is not an administrator while the server is in demo mode. So is a session tied to a sign-in provider identity that has since been removed (unlinked, or its plugin uninstalled): an administrator can give the account a password. A session opened by device sign-in may add a password only within 10 minutes of being opened and only when the person approved that sign-in from the Silo app or a password or sign-in provider session (or approved it in advance); a session with no record of how it was opened has no approval recorded and never may. Either is otherwise 403 recent_sign_in_required, and the person signs in again, approving from the Silo app. An account that has a password is 409 conflict: it changes it with changePassword. An account a sign-in provider manages (it has a sign-in provider account at a provider that is not a network provider only; linking one turned its own password sign-in off) is 403 local_login_disabled: an administrator can give it a password. The password must also be able to sign in on this server: a break-glass account always may; any other is 403 local_login_disabled while auth.local_password_login is off, and 403 not_permitted while a network sign-in provider refuses the account. The password passes the rules changePassword checks (422 at body.new_password). The operation stores it, turns the account's own password sign-in on, and ends the account's sign-in links (the link, the app code its redeem left and its set-password token). It signs nothing out: the account's sessions, app keys and device sign-ins stay, since no password they could have come from existed. Spends the password_change rate-limit budget that changePassword spends. Audited as user.password_added. Answers 204. getAccountPasswordCapability's add_password says beforehand whether this caller may. It creates lasting access to the shared account, so only the household's main profile may call it: X-Profile-Id must name the account's primary profile, with X-Profile-Token when that profile is PIN-protected (without it the request is 403 profile_verification_required); naming any other profile of the account is 403 main_profile_required, and an X-Profile-Id that names no profile of the account is 404 not_found. A request without X-Profile-Id is accepted only from an administrator account that has at most one profile, neither PIN-protected nor access-restricted; an administrator account with several profiles, or a PIN, names its main profile like any other account. Otherwise it is 403 main_profile_required. On this operation 403 permission_denied means the session itself may not do this, whatever profile it names. The operation checks the profile again once it holds the account: if the profile's PIN changed, it stopped being the main profile, or it was being written at that moment, the answer is 403 profile_verification_required with nothing changed, and the request is made again: an operation whose body carries a signed envelope (enrollAppKeys) needs a new challenge and a newly signed envelope, since the first challenge is spent; every other operation is sent again as it was.
+     */
+    post: operations["addAccountPassword"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/account/password/capability": {
     parameters: {
       query?: never;
@@ -15124,6 +15144,11 @@ export interface components {
       password: string;
     };
     AccountPasswordCapability: {
+      /**
+       * @description Whether addAccountPassword would accept this caller now: its own login session (not an API key, an administrator acting as the account, a session another app's key or demo sign-in opened, or one tied to a sign-in provider identity that has since been removed), as the household's verified main profile, on an account with no password that no sign-in provider manages and that may sign in with a local password on this server. It stays true for a device sign-in session, or one with no recorded origin, that the operation refuses with 403 recent_sign_in_required (older than its 10-minute window, or not approved from the Silo app or a password or sign-in provider session). The answer can be stale; the operation decides again. A server that omits the field has no addAccountPassword
+       * @example false
+       */
+      add_password: boolean;
       /** @description Whether the current principal may use the capability */
       allowed: boolean;
       /**
@@ -15139,7 +15164,7 @@ export interface components {
        */
       minimum_password_length: number;
       /**
-       * @description Whether changePassword needs current_password; always true today
+       * @description True: changePassword always needs current_password. An account with no password adds one with addAccountPassword instead (see add_password)
        * @example true
        */
       requires_current_password: boolean;
@@ -15155,6 +15180,13 @@ export interface components {
        * @enum {string}
        */
       state: "available" | "disabled" | "not_configured" | "unsupported";
+    };
+    AddAccountPasswordInputBody: {
+      /**
+       * @description The password; getPasswordPolicy describes the rules it must meet
+       * @example margin fossil quench hollow
+       */
+      new_password: string;
     };
     AdminAccessGroup: {
       allowed_permissions: string[] | null;
@@ -43683,6 +43715,150 @@ export interface operations {
     requestBody: {
       content: {
         "application/json": components["schemas"]["ChangePasswordInputBody"];
+      };
+    };
+    responses: {
+      /** @description No Content */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  addAccountPassword: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name a profile of the authenticated account. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AddAccountPasswordInputBody"];
       };
     };
     responses: {

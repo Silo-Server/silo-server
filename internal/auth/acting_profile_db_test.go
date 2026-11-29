@@ -25,6 +25,8 @@ func TestKeyOperationsRecheckActingProfileDB(t *testing.T) {
 	waiting, _ := env.introduceWaiting(t, person)
 	devices := NewDeviceLoginService(env.pool, NewUserRepository(env.pool), env.jwt, NewSessionRepository(env.pool), nil, nil)
 	checked, current := env.mainProfileWithChangedPIN(t, admin)
+	// No password yet, so adding one reaches the profile check.
+	env.passwordless(t, admin)
 
 	replacement := newTestKey(t)
 	operations := []struct {
@@ -51,9 +53,14 @@ func TestKeyOperationsRecheckActingProfileDB(t *testing.T) {
 			_, err := env.signIn.IssueSessionAppCode(ctx, claims, acting)
 			return err
 		}},
-		// Last: a new person key refuses the devices the old one introduced.
+		// A new person key refuses the devices the old one introduced, so
+		// it follows every operation that needs them.
 		{"replace the person key", func(acting ActingProfile) error {
 			return env.signIn.ReplacePersonKey(ctx, claims, replacement.pub, acting)
+		}},
+		// Last: once it has a password, the account can't add one.
+		{"add a password", func(acting ActingProfile) error {
+			return env.signIn.AddPassword(ctx, claims, acting, "margin fossil quench")
 		}},
 	}
 	refused := func(t *testing.T, why string, acting ActingProfile) {
@@ -95,14 +102,16 @@ func TestKeyOperationsRecheckActingProfileDB(t *testing.T) {
 		t.Fatalf("waiting keys after the refusals = %v, want [%s]", got, waiting)
 	}
 	var keys, preapprovals int
+	var password bool
 	if err := env.pool.QueryRow(ctx, `SELECT
 		(SELECT count(*) FROM auth_device_keys WHERE user_id = $1 AND status = 'active'),
-		(SELECT count(*) FROM device_login_requests WHERE approved_by_user_id = $1 AND preapproved_at IS NOT NULL)`,
-		admin.ID).Scan(&keys, &preapprovals); err != nil {
+		(SELECT count(*) FROM device_login_requests WHERE approved_by_user_id = $1 AND preapproved_at IS NOT NULL),
+		(SELECT password_hash IS NOT NULL FROM users WHERE id = $1)`,
+		admin.ID).Scan(&keys, &preapprovals, &password); err != nil {
 		t.Fatal(err)
 	}
-	if keys != 1 || preapprovals != 0 {
-		t.Fatalf("after the refusals: %d active keys and %d sign-ins approved in advance, want 1 and 0", keys, preapprovals)
+	if keys != 1 || preapprovals != 0 || password {
+		t.Fatalf("after the refusals: %d active keys, %d sign-ins approved in advance, a password %v; want 1, 0 and none", keys, preapprovals, password)
 	}
 
 	for _, op := range operations {

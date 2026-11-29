@@ -635,6 +635,12 @@
       "value": "⟦Ţöö ɱåñý ŕéǫûéšţš. Ŵåîţ å ɱöɱéñţ åñđ ţŕý åĝåîñ.~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
+  "error.recent_sign_in_required": [
+    {
+      "type": 0,
+      "value": "⟦Šîĝñ îñ åĝåîñ, ţĥéñ ţŕý åĝåîñ ŕîĝĥţ åŵåý.~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
   "error.request_timeout": [
     {
       "type": 0,
@@ -147850,6 +147856,30 @@
       "value": "⟦Åççéššîƀîļîţý~~~~~~⟧"
     }
   ],
+  "web.settings.account.password.add": [
+    {
+      "type": 0,
+      "value": "⟦Šéţ þåššŵöŕđ~~~~~⟧"
+    }
+  ],
+  "web.settings.account.password.addDescription": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥîš åççöûñţ ĥåš ñö þåššŵöŕđ ýéţ. Šéţ öñé ţö šîĝñ îñ öñ ţĥîš šéŕṽéŕ'š šîţé åñđ îñ åþþš ţĥåţ åšķ ƒöŕ å þåššŵöŕđ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.account.password.added": [
+    {
+      "type": 0,
+      "value": "⟦Þåššŵöŕđ šéţ. Ýöû çåñ ñöŵ šîĝñ îñ ŵîţĥ îţ.~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.account.password.adding": [
+    {
+      "type": 0,
+      "value": "⟦Šéţţîñĝ…~~~~⟧"
+    }
+  ],
   "web.settings.account.password.change": [
     {
       "type": 0,
@@ -147890,6 +147920,18 @@
     {
       "type": 0,
       "value": "⟦Öñļý ţĥé þŕîɱåŕý þŕöƒîļé çåñ çĥåñĝé ţĥé šĥåŕéđ åççöûñţ þåššŵöŕđ. Ýöûŕ çûŕŕéñţ þåššŵöŕđ îš ŕéǫûîŕéđ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.account.password.error.addFailed": [
+    {
+      "type": 0,
+      "value": "⟦Ƒåîļéđ ţö šéţ ţĥé þåššŵöŕđ.~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.account.password.error.alreadySet": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥîš åççöûñţ åļŕéåđý ĥåš å þåššŵöŕđ. Ýöû çåñ çĥåñĝé îţ öñ ţĥîš þåĝé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.settings.account.password.error.failed": [

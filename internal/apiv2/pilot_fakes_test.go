@@ -35,6 +35,21 @@ type fakeAccounts struct {
 	err             error
 	// signOuts records each accepted ChangePassword's signOutOtherSessions.
 	signOuts *[]bool
+	// noPassword is the capability's account-state answer for adding a
+	// password (AddPasswordAccount).
+	noPassword bool
+	// addErr answers AddPassword; added records the profile each call
+	// carried.
+	addErr error
+	added  *[]auth.ActingProfile
+}
+
+// AddPassword records the checked profile it was handed and answers addErr.
+func (f fakeAccounts) AddPassword(_ context.Context, _ *auth.Claims, acting auth.ActingProfile, _ string) error {
+	if f.added != nil {
+		*f.added = append(*f.added, acting)
+	}
+	return f.addErr
 }
 
 func (f fakeAccounts) NeedsSetup(context.Context) (bool, error) { return f.needsSetup, f.err }
@@ -80,7 +95,7 @@ func (f fakeAccounts) AccountPasswordCapability(_ context.Context, claims *auth.
 	return handlers.AccountPasswordCapabilityView{
 		Configured: true, ChangePassword: passwordChangeAllowed(claims, profileID) && f.users[claims.UserID].Username != "off",
 		RequiresCurrentPassword: true, MinimumPasswordLength: auth.MinimumPasswordLength, MaximumPasswordBytes: auth.MaximumPasswordBytes,
-		SignOutOtherSessions: true,
+		SignOutOtherSessions: true, AddPasswordAccount: f.noPassword,
 	}, nil
 }
 

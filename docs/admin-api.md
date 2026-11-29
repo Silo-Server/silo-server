@@ -4006,6 +4006,7 @@ identifies the acting administrator. Actor filters use
 | `user.password_reset_link_created` | `createAdminUserPasswordReset` | `delivery`, `expires_at` |
 | `user.password_reset_completed` | `completePasswordResetLink`, `completePasswordReset` (deprecated) | `password` (field name only) |
 | `user.password_changed` | `changePassword` | `password` (field name only) |
+| `user.password_added` | `addAccountPassword` | `password` (field name only) |
 | `user.login_session_revoked` | `deleteSession`, `deleteAdminUserLoginSession` | `login_session_id` (before) |
 | `user.device_key_approved`, `user.device_key_denied` | `approvePendingAppKey`, `denyPendingAppKey`, `denyAdminUserPendingKey` | `device_key_id` (after) |
 | `user.device_key_revoked` | `revokeAdminUserDeviceKey` | `device_key_id` (before); recorded only when the key was not already revoked |

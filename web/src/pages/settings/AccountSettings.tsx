@@ -24,6 +24,7 @@ import {
   passwordErrorMessage,
 } from "@/lib/newPassword";
 import { AccountSignInSection } from "./AccountSignInSection";
+import { AddAccountPasswordForm } from "./AddAccountPasswordForm";
 
 export default function AccountSettings() {
   const t = useT();
@@ -38,6 +39,9 @@ export default function AccountSettings() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [signOutOtherSessions, setSignOutOtherSessions] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  // An account with no password may set one (addAccountPassword) where it
+  // can't change one.
+  const offersAdd = !capability.data?.allowed && capability.data?.add_password === true;
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -96,7 +100,11 @@ export default function AccountSettings() {
 
       <SettingsGroup
         title={t("web.settings.account.password.title")}
-        description={t("web.settings.account.password.description")}
+        description={
+          offersAdd
+            ? t("web.settings.account.password.addDescription")
+            : t("web.settings.account.password.description")
+        }
       >
         {capability.isLoading ? (
           <div
@@ -112,6 +120,8 @@ export default function AccountSettings() {
           <p className="text-destructive text-sm">
             {t("web.settings.account.password.loadFailed")}
           </p>
+        ) : offersAdd ? (
+          <AddAccountPasswordForm />
         ) : !capability.data?.allowed ? (
           <div className="max-w-2xl space-y-1 text-sm">
             <p className="font-medium">{t("web.settings.account.password.unavailableTitle")}</p>

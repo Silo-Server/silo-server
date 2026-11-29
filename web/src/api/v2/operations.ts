@@ -671,6 +671,7 @@ export const v2Operations = {
   "POST /api/v2/account/identities/link-start": "startAccountIdentityLink",
   "POST /api/v2/account/identities/link-ticket": "createAccountIdentityLinkTicket",
   "POST /api/v2/account/password": "changePassword",
+  "POST /api/v2/account/password/add": "addAccountPassword",
   "POST /api/v2/admin/access-groups": "createAdminAccessGroup",
   "POST /api/v2/admin/ai/chatgpt/accounts/{client_id}/select": "selectAdminChatGPTAccount",
   "POST /api/v2/admin/ai/chatgpt/login": "startAdminChatGPTLogin",

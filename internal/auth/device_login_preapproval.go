@@ -180,9 +180,9 @@ func (s *DeviceLoginService) Preapprove(ctx context.Context, input DevicePreappr
 				device_name, device_platform, ip_address, requested_user_agent,
 				status, approved_by_user_id, approved_at, approved_identity_id, approved_provider_since,
 				client_purpose, temporary, expires_at, created_at, updated_at, binding_hash, preapproved_at,
-				preapproved_session_id
+				preapproved_session_id, approver_manages_keys
 			)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, NULL, '', $8, $9, $10, $11, $12, $13, FALSE, $14, $10, $10, $15, $10, $16)`,
+			VALUES ($1, $2, $3, $4, $5, $6, $7, NULL, '', $8, $9, $10, $11, $12, $13, FALSE, $14, $10, $10, $15, $10, $16, TRUE)`,
 			result.ID,
 			hashDeviceLoginSecret(deviceCode),
 			hashDeviceLoginSecret(browserCode),
