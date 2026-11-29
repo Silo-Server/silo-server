@@ -127,6 +127,62 @@ func (r *ReleaseRepository) RecordAvailabilityForPaths(ctx context.Context, libr
 	return r.recordAvailability(ctx, libraryID, emitEvents, query, args)
 }
 
+// RekeyEpisodeAvailability gives the availability rows of the series'
+// episodes the numbers the episodes have now, inside tx, keeping when each
+// became available: an episode order change moves episodes to new numbers,
+// and a row left on the old key would stop the episode that takes those
+// numbers from ever being recorded. Where another row already holds an
+// episode's new key, that row stays and keeps the earlier available_at.
+func RekeyEpisodeAvailability(ctx context.Context, tx pgx.Tx, seriesID string, episodeIDs []string) error {
+	if len(episodeIDs) == 0 {
+		return nil
+	}
+	// Delete first, then insert: the episodes can trade keys.
+	rows, err := tx.Query(ctx, `
+		DELETE FROM episode_availability
+		WHERE series_id = $1 AND episode_id = ANY($2::text[])
+		RETURNING library_id, episode_id, available_at, created_at`, seriesID, episodeIDs)
+	if err != nil {
+		return fmt.Errorf("rekey episode availability: %w", err)
+	}
+	var libraries []int32
+	var episodes []string
+	var availableAt, createdAt []time.Time
+	for rows.Next() {
+		var library int32
+		var episode string
+		var available, created time.Time
+		if err := rows.Scan(&library, &episode, &available, &created); err != nil {
+			rows.Close()
+			return fmt.Errorf("rekey episode availability: %w", err)
+		}
+		libraries, episodes = append(libraries, library), append(episodes, episode)
+		availableAt, createdAt = append(availableAt, available), append(createdAt, created)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("rekey episode availability: %w", err)
+	}
+	if len(episodes) == 0 {
+		return nil
+	}
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO episode_availability
+			(library_id, episode_id, series_id, season_number, episode_number, episode_key, available_at, created_at)
+		SELECT v.library_id, e.content_id, e.series_id, e.season_number, e.episode_number,
+		       `+availabilityKeyExpr+`, v.available_at, v.created_at
+		FROM unnest($1::int[], $2::text[], $3::timestamptz[], $4::timestamptz[])
+		     AS v(library_id, episode_id, available_at, created_at)
+		JOIN episodes e ON e.content_id = v.episode_id
+		WHERE `+availabilityOrdinalGuard+`
+		ON CONFLICT (library_id, series_id, episode_key) DO UPDATE
+		SET available_at = LEAST(episode_availability.available_at, EXCLUDED.available_at)`,
+		libraries, episodes, availableAt, createdAt); err != nil {
+		return fmt.Errorf("rekey episode availability: %w", err)
+	}
+	return nil
+}
+
 // IsContentSeeded reports whether availability seeding completed for the
 // library and content kind. Episodes keep the legacy single-purpose table;
 // every later kind shares notification_content_seed_state. The split is

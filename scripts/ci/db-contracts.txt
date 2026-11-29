@@ -517,7 +517,7 @@
 ./internal/metadata TestLocalSidecarRepositoryDB
 ./internal/metadata TestApplyEpisodeRenumberDB
 ./internal/metadata TestApplyEpisodeMergesDB
-./internal/metadata TestApplyEpisodeRenumberTakenIDDB
+./internal/metadata TestApplyEpisodeRenumberShiftDB
 ./internal/metadata TestRelinkSeriesFilesDB
 ./internal/metadata TestSaveCustomSeasonsDB
 ./internal/metadata TestEpisodesOfCurrentNumberingDB

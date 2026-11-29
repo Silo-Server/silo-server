@@ -16,11 +16,13 @@ import (
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/contentid"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/notifications"
 )
 
 // When an order change makes two episodes trade numbers, each row takes the
-// other's numbers and content ID, and a profile's watch progress stays on
-// the episode it was recorded for.
+// other's numbers and keeps its content ID, so a profile's watch progress and
+// anything else holding the ID stay on the episode they were recorded for.
+// The episodes' availability records trade keys with them.
 func TestApplyEpisodeRenumberDB(t *testing.T) {
 	pool := chainBuiltinTestPool(t)
 	ctx := t.Context()
@@ -56,6 +58,9 @@ func TestApplyEpisodeRenumberDB(t *testing.T) {
 	}
 
 	userID := insertRenumberTestProgress(t, pool, "renumber", nonce, pilot, 500, 3600)
+	folder := insertTestFolder(t, pool, "series")
+	pilotSince := insertRenumberTestAvailability(t, pool, folder, series, pilot, 1, 1)
+	secondSince := insertRenumberTestAvailability(t, pool, folder, series, second, 1, 2)
 
 	tx, err := pool.Begin(ctx)
 	if err != nil {
@@ -75,7 +80,8 @@ func TestApplyEpisodeRenumberDB(t *testing.T) {
 	for _, want := range []struct {
 		id, title string
 		number    int
-	}{{second, "Pilot", 2}, {pilot, "Second", 1}} {
+		since     time.Time
+	}{{pilot, "Pilot", 2, pilotSince}, {second, "Second", 1, secondSince}} {
 		var title string
 		var number int
 		if err := pool.QueryRow(ctx, `SELECT title, episode_number FROM episodes WHERE content_id = $1`, want.id).
@@ -85,16 +91,20 @@ func TestApplyEpisodeRenumberDB(t *testing.T) {
 		if title != want.title || number != want.number {
 			t.Fatalf("episode %s = %q E%d, want %q E%d", want.id, title, number, want.title, want.number)
 		}
+		var key int
+		var since time.Time
+		if err := pool.QueryRow(ctx, `SELECT episode_key, available_at FROM episode_availability
+			WHERE library_id = $1 AND episode_id = $2`, folder, want.id).Scan(&key, &since); err != nil {
+			t.Fatalf("availability of %s: %v", want.id, err)
+		}
+		if key != 1_000_000+want.number || !since.Equal(want.since) {
+			t.Fatalf("availability of %s = key %d since %v, want key %d since %v", want.id, key, since, 1_000_000+want.number, want.since)
+		}
 	}
 	var position int
 	if err := pool.QueryRow(ctx, `SELECT position_seconds FROM user_watch_progress WHERE user_id = $1 AND media_item_id = $2`,
-		userID, second).Scan(&position); err != nil || position != 500 {
-		t.Fatalf("pilot's progress on its new id %s = %d (%v), want 500", second, position, err)
-	}
-	var left int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM user_watch_progress WHERE user_id = $1 AND media_item_id = $2`,
-		userID, pilot).Scan(&left); err != nil || left != 0 {
-		t.Fatalf("progress rows left on %s = %d (%v), want 0", pilot, left, err)
+		userID, pilot).Scan(&position); err != nil || position != 500 {
+		t.Fatalf("pilot's progress on %s = %d (%v), want 500", pilot, position, err)
 	}
 }
 
@@ -175,29 +185,30 @@ func TestApplyEpisodeMergesDB(t *testing.T) {
 	}
 }
 
-// A row that is not moving can hold the composed ID a moving row needs: its
-// ID no longer matches its numbers after earlier history. The moving row then
-// takes a fresh ID, and its watch progress still follows it.
-func TestApplyEpisodeRenumberTakenIDDB(t *testing.T) {
+// An order inserts a new episode before the pilot: the pilot shifts to S1E2
+// keeping its ID, so the ID the new S1E1 composes from its numbers is the
+// pilot's. The new episode takes a generated ID instead, and the pilot's
+// availability record moves off S1E1's key, so the new episode is recorded
+// as available when its file arrives.
+func TestApplyEpisodeRenumberShiftDB(t *testing.T) {
 	pool := chainBuiltinTestPool(t)
 	ctx := t.Context()
 	episodes := catalog.NewEpisodeRepository(pool)
 
-	series, _, nonce := insertRenumberTestSeries(t, pool, 630_000_000, "Re-anchored show")
-	mover, _ := contentid.ForEpisode(series, 1, 1)
-	holder, _ := contentid.ForEpisode(series, 1, 2) // sits at S1E5
-	for _, e := range []struct {
-		id     string
-		number int
-	}{{mover, 1}, {holder, 5}} {
-		if err := episodes.Upsert(ctx, &models.Episode{
-			ContentID: e.id, SeriesID: series, SeasonNumber: 1, EpisodeNumber: e.number,
-			Title: fmt.Sprintf("E%d", e.number), DefaultMetadataLanguage: "en", MetadataSource: "provider",
-		}); err != nil {
-			t.Fatal(err)
-		}
+	series, tvdb, nonce := insertRenumberTestSeries(t, pool, 630_000_000, "Shifted show")
+	pilot, _ := contentid.ForEpisode(series, 1, 1)
+	if err := episodes.Upsert(ctx, &models.Episode{
+		ContentID: pilot, SeriesID: series, SeasonNumber: 1, EpisodeNumber: 1, TvdbID: "t1" + tvdb,
+		Title: "Pilot", DefaultMetadataLanguage: "en", MetadataSource: "provider",
+	}); err != nil {
+		t.Fatal(err)
 	}
-	userID := insertRenumberTestProgress(t, pool, "taken", nonce, mover, 300, 1440)
+	userID := insertRenumberTestProgress(t, pool, "shift", nonce, pilot, 300, 1440)
+	folder := insertTestFolder(t, pool, "series")
+	if _, err := pool.Exec(ctx, `INSERT INTO episode_libraries (episode_id, media_folder_id) VALUES ($1, $2)`, pilot, folder); err != nil {
+		t.Fatal(err)
+	}
+	insertRenumberTestAvailability(t, pool, folder, series, pilot, 1, 1)
 
 	tx, err := pool.Begin(ctx)
 	if err != nil {
@@ -205,7 +216,7 @@ func TestApplyEpisodeRenumberTakenIDDB(t *testing.T) {
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	if err := applyEpisodeRenumber(ctx, tx, series, []episodeMove{
-		{ContentID: mover, FromSeason: 1, FromEpisode: 1, ToSeason: 1, ToEpisode: 2},
+		{ContentID: pilot, FromSeason: 1, FromEpisode: 1, ToSeason: 1, ToEpisode: 2},
 	}); err != nil {
 		t.Fatalf("applyEpisodeRenumber = %v", err)
 	}
@@ -213,18 +224,43 @@ func TestApplyEpisodeRenumberTakenIDDB(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	var moved string
+	item := &models.MediaItem{ContentID: series, Type: "series", Title: "Shifted show"}
+	svc := &MetadataService{
+		dbPool: pool, seasonRepo: catalog.NewSeasonRepository(pool), episodeRepo: episodes,
+		seasonLocalizationRepo:  catalog.NewSeasonLocalizationRepository(pool),
+		episodeLocalizationRepo: catalog.NewEpisodeLocalizationRepository(pool),
+	}
+	svc.persistSeasonAndEpisodeRows(ctx, item, nil, "en", "en",
+		[]SeasonResult{{SeasonNumber: 1, Title: "Season 1"}},
+		[]EpisodeResult{
+			{SeasonNumber: 1, EpisodeNumber: 1, Title: "Prologue", ProviderIDs: map[string]string{"tvdb": "t0" + tvdb}},
+			{SeasonNumber: 1, EpisodeNumber: 2, Title: "Pilot", ProviderIDs: map[string]string{"tvdb": "t1" + tvdb}},
+		}, MergeFillEmpty)
+
+	var prologue, atTwo string
+	if err := pool.QueryRow(ctx, `SELECT content_id FROM episodes WHERE series_id = $1 AND season_number = 1 AND episode_number = 1`,
+		series).Scan(&prologue); err != nil {
+		t.Fatalf("no row at S1E1: %v", err)
+	}
 	if err := pool.QueryRow(ctx, `SELECT content_id FROM episodes WHERE series_id = $1 AND season_number = 1 AND episode_number = 2`,
-		series).Scan(&moved); err != nil {
+		series).Scan(&atTwo); err != nil {
 		t.Fatalf("no row at S1E2: %v", err)
 	}
-	if moved == holder || moved == mover {
-		t.Fatalf("moved row id = %s, want a fresh id", moved)
+	if prologue == pilot || atTwo != pilot {
+		t.Fatalf("S1E1 = %s, S1E2 = %s; want a new id at S1E1 and the pilot's %s at S1E2", prologue, atTwo, pilot)
 	}
 	var position int
 	if err := pool.QueryRow(ctx, `SELECT position_seconds FROM user_watch_progress WHERE user_id = $1 AND media_item_id = $2`,
-		userID, moved).Scan(&position); err != nil || position != 300 {
-		t.Fatalf("progress on %s = %d (%v), want 300", moved, position, err)
+		userID, pilot).Scan(&position); err != nil || position != 300 {
+		t.Fatalf("pilot's progress on %s = %d (%v), want 300", pilot, position, err)
+	}
+
+	if _, err := pool.Exec(ctx, `INSERT INTO episode_libraries (episode_id, media_folder_id) VALUES ($1, $2)`, prologue, folder); err != nil {
+		t.Fatal(err)
+	}
+	inserted, _, err := notifications.NewReleaseRepository(pool).RecordAvailabilityForLibrary(ctx, folder, false)
+	if err != nil || inserted != 1 {
+		t.Fatalf("RecordAvailabilityForLibrary = %d (%v), want the new S1E1 recorded", inserted, err)
 	}
 }
 
@@ -576,6 +612,25 @@ func insertRenumberTestSeries(t *testing.T, pool *pgxpool.Pool, base int64, titl
 		t.Fatal(err)
 	}
 	return series, tvdb, nonce
+}
+
+// insertRenumberTestAvailability records episodeID as available in folder
+// since a few days ago at the key of season, number, removes the folder's
+// availability rows when the test ends, and returns when it became
+// available.
+func insertRenumberTestAvailability(t *testing.T, pool *pgxpool.Pool, folder int, series, episodeID string, season, number int) time.Time {
+	t.Helper()
+	var since time.Time
+	if err := pool.QueryRow(t.Context(), `
+		INSERT INTO episode_availability (library_id, episode_id, series_id, season_number, episode_number, episode_key, available_at)
+		VALUES ($1, $2, $3, $4, $5, $4 * 1000000 + $5, now() - interval '3 days') RETURNING available_at`,
+		folder, episodeID, series, season, number).Scan(&since); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM episode_availability WHERE library_id = $1`, folder)
+	})
+	return since
 }
 
 // insertRenumberTestProgress makes a user named after prefix and nonce with

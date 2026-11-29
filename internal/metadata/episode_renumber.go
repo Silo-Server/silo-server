@@ -13,6 +13,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/contentid"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/naming"
+	"github.com/Silo-Server/silo-server/internal/notifications"
 )
 
 // existingEpisode is a stored episode row as the renumber planner sees it.
@@ -283,36 +284,18 @@ func sortMoves(moves []episodeMove) {
 }
 
 // applyEpisodeRenumber gives the series' rows the numbers moves assign, inside
-// tx. A row whose content ID was composed from its old numbers takes the ID
-// composed from its new ones, and silo_rename_content_ids moves every user
-// state row with it, so watch history follows the episode, not the number.
-// Rows pass through temporary numbers and IDs first, so episodes can trade
-// numbers. Linked files take the new numbers too, as a link always gives them.
-// The caller holds the series' episode work and commits.
+// tx. A row keeps its content ID: only its numbers move, so watch state,
+// Jellyfin item IDs and every other reference keep pointing at the same
+// episode. Rows pass through temporary negative numbers first, so episodes can
+// trade numbers under the unique (series_id, season_number, episode_number).
+// The moved rows' availability records take their new numbers too. The caller
+// holds the series' episode work and commits.
 func applyEpisodeRenumber(ctx context.Context, tx pgx.Tx, seriesID string, moves []episodeMove) error {
 	if len(moves) == 0 {
 		return nil
 	}
 	if _, err := tx.Exec(ctx, `SELECT 1 FROM media_items WHERE content_id = $1 FOR UPDATE`, seriesID); err != nil {
 		return fmt.Errorf("renumber: lock series %s: %w", seriesID, err)
-	}
-
-	var sources, temps, finals []string
-	finalIDs := make([]string, len(moves))
-	for i, move := range moves {
-		finalIDs[i] = move.ContentID
-		oldID, okOld := contentid.ForEpisode(seriesID, move.FromSeason, move.FromEpisode)
-		newID, okNew := contentid.ForEpisode(seriesID, move.ToSeason, move.ToEpisode)
-		if okOld && okNew && move.ContentID == oldID && newID != oldID {
-			sources = append(sources, move.ContentID)
-			temps = append(temps, move.ContentID+"~renumber")
-			finals = append(finals, newID)
-			finalIDs[i] = newID
-		}
-	}
-
-	if err := freshIDsForTakenFinals(ctx, tx, seriesID, moves, sources, finals, finalIDs); err != nil {
-		return err
 	}
 
 	// Free every slot first: numbers go negative, which no episode uses.
@@ -324,10 +307,9 @@ func applyEpisodeRenumber(ctx context.Context, tx pgx.Tx, seriesID string, moves
 			return fmt.Errorf("renumber: park %s: %w", move.ContentID, err)
 		}
 	}
-	if err := renameMovedIDs(ctx, tx, sources, temps, finals); err != nil {
-		return err
-	}
+	moved := make([]string, len(moves))
 	for i, move := range moves {
+		moved[i] = move.ContentID
 		if _, err := tx.Exec(ctx, `
 			UPDATE episodes e
 			SET season_number = $3, episode_number = $4,
@@ -336,92 +318,72 @@ func applyEpisodeRenumber(ctx context.Context, tx pgx.Tx, seriesID string, moves
 			        e.season_id),
 			    updated_at = now()
 			WHERE e.series_id = $1 AND e.content_id = $2`,
-			seriesID, finalIDs[i], move.ToSeason, move.ToEpisode); err != nil {
-			return fmt.Errorf("renumber: move %s to S%dE%d: %w", finalIDs[i], move.ToSeason, move.ToEpisode, err)
+			seriesID, move.ContentID, move.ToSeason, move.ToEpisode); err != nil {
+			return fmt.Errorf("renumber: move %s to S%dE%d: %w", move.ContentID, move.ToSeason, move.ToEpisode, err)
 		}
+	}
+	if err := notifications.RekeyEpisodeAvailability(ctx, tx, seriesID, moved); err != nil {
+		return fmt.Errorf("renumber: %w", err)
 	}
 	return nil
 }
 
-// freshIDsForTakenFinals gives a moving row a fresh ID when a row outside
-// this move holds the composed ID it needs (its ID stopped matching its
-// numbers in earlier history), as a re-anchored series' children do. It
-// updates finals and finalIDs in place; sources[k] takes finals[k].
-func freshIDsForTakenFinals(ctx context.Context, tx pgx.Tx, seriesID string, moves []episodeMove, sources, finals, finalIDs []string) error {
-	if len(finals) == 0 {
-		return nil
+// freeTakenEpisodeIDs gives each episode about to be written a generated
+// content ID when another row holds the one it carries. A renumbered episode
+// keeps the ID composed from the numbers it was created at, so the ID a new
+// episode composes from its numbers can belong to an episode now at other
+// numbers; reusing it would address that episode. An episode whose ID its
+// own row holds (the row at its numbers) keeps it. One query checks all.
+func (s *MetadataService) freeTakenEpisodeIDs(ctx context.Context, episodes []*models.Episode) {
+	if s.dbPool == nil || len(episodes) == 0 {
+		return
 	}
-	taken, err := takenEpisodeIDs(ctx, tx, finals, sources)
+	ids := make([]string, 0, len(episodes))
+	for _, ep := range episodes {
+		ids = append(ids, ep.ContentID)
+	}
+	rows, err := s.dbPool.Query(ctx, `
+		SELECT content_id, series_id, season_number, episode_number
+		FROM episodes WHERE content_id = ANY($1::text[])`, ids)
 	if err != nil {
-		return err
+		slog.WarnContext(ctx, "metadata: checking new episode ids failed", "component", "metadata", "error", err)
+		return
 	}
-	for k, final := range finals {
-		if !taken[final] {
+	type holder struct {
+		series          string
+		season, episode int
+	}
+	held := make(map[string]holder)
+	for rows.Next() {
+		var id string
+		var h holder
+		if err := rows.Scan(&id, &h.series, &h.season, &h.episode); err != nil {
+			rows.Close()
+			slog.WarnContext(ctx, "metadata: checking new episode ids failed", "component", "metadata", "error", err)
+			return
+		}
+		held[id] = h
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		slog.WarnContext(ctx, "metadata: checking new episode ids failed", "component", "metadata", "error", err)
+		return
+	}
+	for _, ep := range episodes {
+		h, ok := held[ep.ContentID]
+		if !ok || (h.series == ep.SeriesID && h.season == ep.SeasonNumber && h.episode == ep.EpisodeNumber) {
 			continue
 		}
 		fresh, err := generateContentID()
 		if err != nil {
-			return fmt.Errorf("renumber: mint id for %s: %w", sources[k], err)
+			slog.WarnContext(ctx, "metadata: generating episode id failed", "component", "metadata", "error", err)
+			continue
 		}
-		slog.WarnContext(ctx, "metadata: renumbered episode takes a fresh id; its composed id is taken",
-			"component", "metadata", "series_id", seriesID, "episode_id", sources[k], "target_id", final, "fresh_id", fresh)
-		finals[k] = fresh
-		for i := range moves {
-			if moves[i].ContentID == sources[k] {
-				finalIDs[i] = fresh
-			}
-		}
+		slog.InfoContext(ctx, "metadata: new episode takes a generated id; another episode holds its composed id",
+			"component", "metadata", "series_id", ep.SeriesID, "season", ep.SeasonNumber, "episode", ep.EpisodeNumber,
+			"held_id", ep.ContentID, "id", fresh)
+		ep.ContentID = fresh
 	}
-	return nil
-}
-
-// takenEpisodeIDs returns which of ids an episode row other than sources
-// holds.
-func takenEpisodeIDs(ctx context.Context, tx pgx.Tx, ids, sources []string) (map[string]bool, error) {
-	rows, err := tx.Query(ctx, `
-		SELECT content_id FROM episodes
-		WHERE content_id = ANY($1) AND NOT (content_id = ANY($2))`, ids, sources)
-	if err != nil {
-		return nil, fmt.Errorf("renumber: check final ids: %w", err)
-	}
-	defer rows.Close()
-	taken := make(map[string]bool)
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			return nil, fmt.Errorf("renumber: check final ids: %w", err)
-		}
-		taken[id] = true
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("renumber: check final ids: %w", err)
-	}
-	return taken, nil
-}
-
-// renameMovedIDs renames sources to finals through temps, so rows can trade
-// IDs, and queues the search index renames.
-func renameMovedIDs(ctx context.Context, tx pgx.Tx, sources, temps, finals []string) error {
-	if len(sources) == 0 {
-		return nil
-	}
-	if _, err := tx.Exec(ctx, `SELECT silo_rename_content_ids($1, $2)`, sources, temps); err != nil {
-		return fmt.Errorf("renumber: rename to temporary ids: %w", err)
-	}
-	// A leftover row on a final id merges with the moving one, as in any
-	// rename, so an unmarked play cannot count as watched again.
-	if _, err := reattribute.MergeHistoryCutoffPairs(ctx, tx, temps, finals); err != nil {
-		return fmt.Errorf("renumber: %w", err)
-	}
-	if _, err := tx.Exec(ctx, `SELECT silo_rename_content_ids($1, $2)`, temps, finals); err != nil {
-		return fmt.Errorf("renumber: rename to final ids: %w", err)
-	}
-	for i := range sources {
-		if err := catalog.EnqueueSearchIndexRename(ctx, tx, sources[i], finals[i]); err != nil {
-			return fmt.Errorf("renumber: enqueue search rename %s: %w", sources[i], err)
-		}
-	}
-	return nil
 }
 
 // renumberSeriesEpisodes moves the series' stored episode rows to the

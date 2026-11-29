@@ -6749,6 +6749,7 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 		if hasDuplicateEpisode {
 			for _, ep := range episodes {
 				if write, ok := prepareEpisode(ep, true); ok {
+					s.freeTakenEpisodeIDs(ctx, []*models.Episode{write.model})
 					if upsertEpisodeModel(write) {
 						finishEpisodeSequential(write)
 					}
@@ -6766,6 +6767,7 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 				}
 			}
 			releaseInheritedEpisodeProviderIDs(ctx, seriesID, modelsToPersist, freshEpisodeIDs)
+			s.freeTakenEpisodeIDs(ctx, modelsToPersist)
 			if len(modelsToPersist) > 0 {
 				successfulWrites := bulkUpsertWithFallback(writes,
 					func([]preparedEpisodeWrite) error {
@@ -7015,6 +7017,7 @@ func (s *MetadataService) synthesizeFallbackSeriesStructure(ctx context.Context,
 				Title:          fallbackEpisodeTitle(episodeNum),
 				MetadataSource: "scanner_fallback",
 			}
+			s.freeTakenEpisodeIDs(ctx, []*models.Episode{episode})
 			if err := s.episodeRepo.Upsert(ctx, episode); err != nil {
 				return fmt.Errorf("upserting fallback episode: %w", err)
 			}
@@ -9354,7 +9357,7 @@ func rebindOntoAfterMissingItem(ctx context.Context, tx pgx.Tx, fromContentID, t
 // target series' episodes by (season, episode) number, so episode-level user
 // state survives a series merge. A source episode with no counterpart on the
 // target is paired with the id the target composes for it, when both series are
-// provider-anchored and the source episode is on its series' composition: the
+// provider-anchored and the source episode's id is composed under its series: the
 // source's composed id does not die with it, because the show the source
 // anchor names mints it again when it is scanned in, so its state moves to the
 // id the target's episode takes when a scan creates it. Other unpaired
@@ -9387,9 +9390,11 @@ func mergeEpisodeIDPairs(ctx context.Context, tx pgx.Tx, fromContentID, toConten
 			}
 			continue
 		}
-		oldID, okOld := contentid.ForEpisode(fromContentID, seasonNumber, episodeNumber)
+		// A renumbered source episode keeps the ID composed from the numbers
+		// it was created at, so any ID anchored on the source series counts.
+		_, anchored := contentid.ReanchorEpisodeID(sourceID, fromContentID, toContentID)
 		newID, okNew := contentid.ForEpisode(toContentID, seasonNumber, episodeNumber)
-		if okOld && okNew && sourceID == oldID && newID != sourceID {
+		if anchored && okNew && newID != sourceID {
 			composed = append(composed, reattribute.IDPair{From: sourceID, To: newID})
 		}
 	}
