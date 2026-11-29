@@ -51,6 +51,15 @@ const (
 	cardContrast       = 60.0
 	maxCardSaturation  = 96.0
 	cardBackgroundLift = 24.0
+
+	// An elevated-black monochrome slate: a flat dark-grey background slightly
+	// above the file's black level (e.g. luma 20-24 when black is 16) with
+	// near-zero saturation everywhere and crisp text. Such slates sit in the
+	// gap between the true-black floor and cardBackgroundLift.
+	elevatedSlateMaxYLow     = 24.0
+	elevatedSlateMaxFlatness = 4.0
+	elevatedSlateMaxSat      = 4.0
+	pblackMid                = 1
 )
 
 // The stats thresholds the tail pass measures, in the order FrameStats.PBlack
@@ -98,7 +107,9 @@ type creditsKeyframe struct {
 
 // classifyKeyframes classifies the tail's keyframes against the tail's own
 // black level. Frames without the three black measurements are dropped.
-func classifyKeyframes(frames []mediasample.FrameStats) []creditsKeyframe {
+// elevatedSlate also reads text on a flat dark-grey slate as lettered, which
+// only episodes were measured with.
+func classifyKeyframes(frames []mediasample.FrameStats, elevatedSlate bool) []creditsKeyframe {
 	usable := make([]mediasample.FrameStats, 0, len(frames))
 	for _, frame := range frames {
 		if len(frame.PBlack) == len(creditsBlackThresholds) {
@@ -111,7 +122,7 @@ func classifyKeyframes(frames []mediasample.FrameStats) []creditsKeyframe {
 	blackLevel := tailBlackLevel(usable)
 	keyframes := make([]creditsKeyframe, len(usable))
 	for i, frame := range usable {
-		keyframes[i] = creditsKeyframe{Seconds: frame.Seconds, Class: classifyKeyframe(frame, blackLevel)}
+		keyframes[i] = creditsKeyframe{Seconds: frame.Seconds, Class: classifyKeyframe(frame, blackLevel, elevatedSlate)}
 	}
 	return keyframes
 }
@@ -128,7 +139,7 @@ func tailBlackLevel(frames []mediasample.FrameStats) float64 {
 	return math.Min(maxBlackLevel, lows[index])
 }
 
-func classifyKeyframe(frame mediasample.FrameStats, blackLevel float64) keyframeClass {
+func classifyKeyframe(frame mediasample.FrameStats, blackLevel float64, elevatedSlate bool) keyframeClass {
 	yMin, yLow, yHigh, yMax := float64(frame.YMin), float64(frame.YLow), float64(frame.YHigh), float64(frame.YMax)
 	strict := frame.PBlack[pblackLoose]
 	switch {
@@ -155,6 +166,14 @@ func classifyKeyframe(frame mediasample.FrameStats, blackLevel float64) keyframe
 	if blackFloor && frame.PBlack[pblackLoose] >= mostlyBlackCoverage {
 		return keyframeMostlyBlack
 	}
+	if elevatedSlate &&
+		yLow <= elevatedSlateMaxYLow &&
+		yHigh-yLow <= elevatedSlateMaxFlatness &&
+		frame.PBlack[pblackMid] >= blackCoverage &&
+		float64(frame.SatMax) <= elevatedSlateMaxSat &&
+		yMax-yLow >= letteredContrast {
+		return keyframeLettered
+	}
 	return keyframeContent
 }
 
@@ -166,6 +185,18 @@ func classifyKeyframe(frame mediasample.FrameStats, blackLevel float64) keyframe
 const (
 	creditsMergeGapSeconds  = 20.0
 	minimumRunTextKeyframes = 3
+	// A run whose first creditsRunHeadTexts text keyframes are followed by
+	// at least creditsRunHeadStorySeconds of story ends there
+	// (storyBreaksRunHead).
+	creditsRunHeadTexts        = 3
+	creditsRunHeadStorySeconds = 8.0
+
+	// strongRollMinSeconds and strongRollMinLettered identify a substantial
+	// lettered credits roll that clusterRuns may bridge across a mid-credits
+	// break up to strongRollClusterGapSeconds.
+	strongRollMinSeconds        = 30.0
+	strongRollMinLettered       = 6
+	strongRollClusterGapSeconds = 60.0
 )
 
 // creditsRun is a stretch of keyframes that looks like credits. First and
@@ -177,18 +208,29 @@ type creditsRun struct {
 	Lettered    int
 }
 
+// strongLettered reports whether r is a substantial predominantly lettered
+// credits roll.
+func (r creditsRun) strongLettered() bool {
+	return r.End-r.Start >= strongRollMinSeconds && r.Lettered >= strongRollMinLettered && 2*r.Lettered >= r.Text
+}
+
 // buildRuns returns the qualifying credits runs among keyframes, in order.
-func buildRuns(keyframes []creditsKeyframe) []creditsRun {
+// With breakHead, a long stretch of story right after a run's first text ends
+// it (storyBreaksRunHead).
+func buildRuns(keyframes []creditsKeyframe, breakHead bool) []creditsRun {
 	var runs []creditsRun
 	for i := 0; i < len(keyframes); {
 		if !keyframes[i].Class.text() {
 			i++
 			continue
 		}
-		first, lastCredit, lastText := i, i, i
-		for j := i + 1; j < len(keyframes); j++ {
-			gap := keyframes[j].Seconds - keyframes[lastCredit].Seconds
-			if gap > creditsMergeGapSeconds {
+		first := i
+		lastCredit, lastText := first, first
+		for j := first + 1; j < len(keyframes); j++ {
+			if keyframes[j].Seconds-keyframes[lastCredit].Seconds > creditsMergeGapSeconds {
+				break
+			}
+			if breakHead && keyframes[j].Class.creditLike() && storyBreaksRunHead(keyframes, first, lastCredit, lastText, j) {
 				break
 			}
 			if keyframes[j].Class.creditLike() {
@@ -224,19 +266,40 @@ func buildRuns(keyframes []creditsKeyframe) []creditsRun {
 	return runs
 }
 
-// clusterRuns joins runs no more than creditsMergeGapSeconds apart. A
+// storyBreaksRunHead reports whether the story keyframes between the run's
+// last credit-like keyframe and keyframe j end a run that has only just
+// started, so a stray early card or dark shot cannot bridge onto the credits.
+func storyBreaksRunHead(keyframes []creditsKeyframe, first, lastCredit, lastText, j int) bool {
+	if j == lastCredit+1 || keyframes[j].Seconds-keyframes[lastCredit+1].Seconds < creditsRunHeadStorySeconds {
+		return false
+	}
+	text := 0
+	for _, keyframe := range keyframes[first : lastText+1] {
+		if keyframe.Class.text() {
+			text++
+		}
+	}
+	return text <= creditsRunHeadTexts
+}
+
+// clusterRuns joins runs no more than creditsMergeGapSeconds apart. With
+// bridgeStrongRolls it also joins a strong earlier lettered credits roll to a
+// later run across a mid-credits break up to strongRollClusterGapSeconds. A
 // cluster keeps its first run's start and index, its last run's end, and the
 // text counts of all of them.
-func clusterRuns(runs []creditsRun) []creditsRun {
+func clusterRuns(runs []creditsRun, bridgeStrongRolls bool) []creditsRun {
 	var clusters []creditsRun
 	for _, run := range runs {
-		if n := len(clusters); n > 0 && run.Start-clusters[n-1].End <= creditsMergeGapSeconds {
+		if n := len(clusters); n > 0 {
 			cluster := &clusters[n-1]
-			cluster.End = math.Max(cluster.End, run.End)
-			cluster.Last = run.Last
-			cluster.Text += run.Text
-			cluster.Lettered += run.Lettered
-			continue
+			gap := run.Start - cluster.End
+			if gap <= creditsMergeGapSeconds || (bridgeStrongRolls && cluster.strongLettered() && gap <= strongRollClusterGapSeconds) {
+				cluster.End = math.Max(cluster.End, run.End)
+				cluster.Last = run.Last
+				cluster.Text += run.Text
+				cluster.Lettered += run.Lettered
+				continue
+			}
 		}
 		clusters = append(clusters, run)
 	}
