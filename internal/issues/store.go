@@ -147,7 +147,7 @@ func (s *Store) createReport(ctx context.Context, rec createRecord) (createResul
 	}
 
 	// 2. Quota: open reports of the account.
-	if err := checkOpenQuota(ctx, tx, rec.Viewer.UserID); err != nil {
+	if err := checkOpenQuota(ctx, tx, rec.Viewer.UserID, 1); err != nil {
 		return createResult{}, err
 	}
 
@@ -263,16 +263,17 @@ func lockAccount(ctx context.Context, tx pgx.Tx, userID int) error {
 	return nil
 }
 
-// checkOpenQuota refuses one more open report for the account, under
-// lockAccount.
-func checkOpenQuota(ctx context.Context, tx pgx.Tx, userID int) error {
+// checkOpenQuota refuses opening more reports than the account may have
+// open, under lockAccount: one for a create, every one of the account's
+// reports on the issue for a reopen.
+func checkOpenQuota(ctx context.Context, tx pgx.Tx, userID, adding int) error {
 	var open int
 	if err := tx.QueryRow(ctx, `
 		SELECT count(*) FROM media_issue_reports r JOIN media_issues i ON i.id = r.issue_id
 		WHERE r.user_id = $1 AND i.status = 'open'`, userID).Scan(&open); err != nil {
 		return fmt.Errorf("issues: count open reports: %w", err)
 	}
-	if open >= MaxOpenReportsPerAccount {
+	if open+adding > MaxOpenReportsPerAccount {
 		return ErrQuota
 	}
 	return nil
@@ -732,7 +733,9 @@ func (s *Store) addComment(ctx context.Context, a Activity, opts commentOptions)
 	if err != nil {
 		return Activity{}, err
 	}
-	if _, err := tx.Exec(ctx, `UPDATE media_issues SET updated_at = now() WHERE id = $1`, a.IssueID); err != nil {
+	// A new comment is something an earlier ETag didn't show, so a guarded
+	// action read before it (a delete) fails instead of going through.
+	if _, err := tx.Exec(ctx, `UPDATE media_issues SET revision = revision + 1, updated_at = now() WHERE id = $1`, a.IssueID); err != nil {
 		return Activity{}, err
 	}
 	if err := tx.Commit(ctx); err != nil {

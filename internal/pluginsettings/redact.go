@@ -51,9 +51,19 @@ func RedactText(text string, f *Fields, settings ...Settings) string {
 // a short one's encodings included, or a credential assignment or URL
 // userinfo. It is for text kept whole or not at all, such as a link.
 func ContainsSecret(text string, f *Fields, settings ...Settings) bool {
+	// Percent escapes have more than one spelling (%2f, %2F), so the text is
+	// also checked decoded.
+	variants := []string{text}
+	for _, unescape := range []func(string) (string, error){url.PathUnescape, url.QueryUnescape} {
+		if decoded, err := unescape(text); err == nil && !slices.Contains(variants, decoded) {
+			variants = append(variants, decoded)
+		}
+	}
 	for _, secret := range secretsIn(f, settings, 1) {
-		if strings.Contains(text, secret) {
-			return true
+		for _, variant := range variants {
+			if strings.Contains(variant, secret) {
+				return true
+			}
 		}
 	}
 	return logredact.SanitizeText(text) != text

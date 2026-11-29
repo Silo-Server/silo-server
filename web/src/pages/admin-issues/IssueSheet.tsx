@@ -57,6 +57,7 @@ import {
   issueVersionLabel,
 } from "@/lib/issueText";
 import { buildItemHref } from "@/lib/mediaNavigation";
+import { safeExternalURL } from "@/lib/pluginPresentation";
 import { canForwardTracker, TRACKER_STATE_LABELS } from "./issueModel";
 
 const REPLY_ALL = "all";
@@ -349,9 +350,9 @@ function TrackerSection({
         ) : null}
         {tracker.external_id ? (
           <IssueFact label={t("web.admin.issues.sheet.trackerId")}>
-            {tracker.external_url ? (
+            {safeExternalURL(tracker.external_url) ? (
               <a
-                href={tracker.external_url}
+                href={safeExternalURL(tracker.external_url)}
                 target="_blank"
                 rel="noreferrer noopener"
                 className="inline-flex items-center gap-1 underline underline-offset-2"

@@ -136,7 +136,7 @@ the record of which were saved as secret (`internal/pluginsettings`, shared with
 notification destinations): secret ones are never returned, a blank one on an
 edit keeps its value, and text the plugin writes (test results, refusals,
 errors, also in logs) has the connection's secrets and API key masked before
-it is stored or shown; a tracker link that carries one isn't kept. Secrets go
+it is stored or shown; only an http or https tracker link that carries none is kept. Secrets go
 only where they were saved for, as with request servers and plugin settings: a
 new base URL needs the API key entered again, and a change of address or of
 any other setting (a setting can name where the plugin connects) needs every

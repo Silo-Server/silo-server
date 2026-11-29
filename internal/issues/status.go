@@ -96,7 +96,12 @@ func (s *Store) setStatusTx(ctx context.Context, tx pgx.Tx, ch statusChange) (Is
 	// A reporter's reopen counts against their account's open reports; the
 	// account is locked (setStatus) before this issue was.
 	if reporterReopen(ch) {
-		if err := checkOpenQuota(ctx, tx, *ch.UserID); err != nil {
+		var reopening int
+		if err := tx.QueryRow(ctx, `SELECT count(*) FROM media_issue_reports WHERE issue_id = $1 AND user_id = $2`,
+			ch.IssueID, *ch.UserID).Scan(&reopening); err != nil {
+			return Issue{}, fmt.Errorf("issues: count reopened reports: %w", err)
+		}
+		if err := checkOpenQuota(ctx, tx, *ch.UserID, reopening); err != nil {
 			return Issue{}, err
 		}
 	}

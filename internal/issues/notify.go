@@ -92,9 +92,10 @@ func (s *Service) deliverOne(ctx context.Context, sink NotificationSink) (claime
 	// Every outcome is written only while this claim's lease is the one
 	// stored: a send that outlived its lease leaves the entry to the server
 	// that claimed it next. The writes outlive the pass's own deadline.
+	err = s.sendNotice(ctx, sink, id, lease)
+	// The timer starts once the send is over, however long it took.
 	wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
-	err = s.sendNotice(ctx, sink, id, lease)
 	if errors.Is(err, errNoticeOutOfTime) || errors.Is(err, errFenced) {
 		_, _ = s.store.pool.Exec(wctx, `UPDATE media_issue_activity SET notify_after = now()
 			WHERE id = $1 AND notify_state = 'pending' AND notify_after = $2`, id, lease)

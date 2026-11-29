@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"math"
 	mathrand "math/rand/v2"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -348,12 +349,12 @@ func (w *TrackerWorker) file(ctx context.Context, b *boundConnection, c *claimed
 	if err != nil {
 		return err
 	}
-	if !c.createAttempted {
-		if err := w.write(ctx, c, `tracker_create_attempted = true`); err != nil {
-			return err
-		}
-		c.createAttempted = true
+	// Fenced on every attempt, retries included, so nothing is filed once the
+	// connection was turned off or pointed elsewhere after the claim.
+	if err := w.write(ctx, c, `tracker_create_attempted = true`); err != nil {
+		return err
 	}
+	c.createAttempted = true
 	callCtx, cancel := context.WithTimeout(ctx, trackerCallTimeout)
 	resp, err := b.client.CreateIssue(callCtx, req)
 	cancel()
@@ -418,6 +419,12 @@ func (w *TrackerWorker) reconcileClosed(ctx context.Context, b *boundConnection,
 	}
 }
 
+// webLink reports whether link is an absolute http or https URL.
+func webLink(link string) bool {
+	u, err := url.Parse(link)
+	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != ""
+}
+
 // unfiledSQL settles a closed issue the tracker holds no copy of: it is
 // forgotten, unless it was reopened during the call, which queued it to be
 // filed (the status change saw this worker's lease and kept the work).
@@ -429,8 +436,9 @@ const unfiledSQL = `tracker_state = CASE WHEN i.status = 'open' THEN 'pending' E
 // starts as open; a create that found the issue already resolved upstream
 // then applies that as a tracker change.
 func (w *TrackerWorker) recordSent(ctx context.Context, b *boundConnection, c *claimedIssue, externalID, externalURL, status string) error {
-	// Administrators open the link; one that carries a credential isn't kept.
-	if carriesSecret(externalURL, b.info, b.conn, b.wire) {
+	// Administrators open the link: only a web link is kept, and not one
+	// that carries a credential.
+	if !webLink(externalURL) || carriesSecret(externalURL, b.info, b.conn, b.wire) {
 		externalURL = ""
 	}
 	if err := w.write(ctx, c, `tracker_state = 'sent', external_id = $1, external_url = $2, remote_status_seen = 'open',
@@ -548,6 +556,10 @@ func (w *TrackerWorker) write(ctx context.Context, c *claimedIssue, set string, 
 		  AND EXISTS (SELECT 1 FROM issue_tracker_connections tc
 		              WHERE tc.id = i.tracker_connection_id AND tc.enabled AND tc.generation = $` + strconv.Itoa(n+3) + `)`
 	args = append(args, c.ID, c.token, c.connGeneration)
+	// The write outlives a call that used up the pass, briefly, so a
+	// backoff is still recorded; the lease and generation fence it.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
 	tag, err := w.store.pool.Exec(ctx, query, args...)
 	if err != nil {
 		return fmt.Errorf("issues: write tracker result: %w", err)
@@ -556,6 +568,17 @@ func (w *TrackerWorker) write(ctx context.Context, c *claimedIssue, set string, 
 		return errFenced
 	}
 	return nil
+}
+
+// releaseBatch gives back a sync batch, claimed under one token, in one
+// bounded write.
+func (w *TrackerWorker) releaseBatch(ctx context.Context, ids []string, token string) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	if _, err := w.store.pool.Exec(ctx, `UPDATE media_issues SET tracker_lease_until = NULL, tracker_lease_token = ''
+		WHERE id = ANY($1) AND tracker_lease_token = $2`, ids, token); err != nil {
+		w.logger.WarnContext(ctx, "issue tracker lease release failed", "error", err)
+	}
 }
 
 // release gives the issue back. It runs past the pass's own deadline, but
@@ -616,9 +639,11 @@ func (w *TrackerWorker) runSync(ctx context.Context, b *boundConnection, res *Tr
 		return
 	}
 	defer func() {
+		ids := make([]string, len(batch))
 		for i := range batch {
-			w.release(ctx, &batch[i])
+			ids[i] = batch[i].ID
 		}
+		w.releaseBatch(ctx, ids, token)
 	}()
 	byExternal := map[string]*claimedIssue{}
 	var ids []string
