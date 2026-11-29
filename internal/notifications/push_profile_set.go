@@ -58,7 +58,10 @@ const (
 // first, profileSetWakeConcurrency at a time, and one the budget does not
 // reach is recorded failed; a later wake may reach it. A var so tests can
 // shorten it.
-var profileSetWakeBudget = profileSetWakeInterval / 2
+var profileSetWakeBudget = defaultProfileSetWakeBudget
+
+// defaultProfileSetWakeBudget is profileSetWakeBudget outside tests.
+const defaultProfileSetWakeBudget = profileSetWakeInterval / 2
 
 // profileSetWakeConcurrency is how many of one wake's phones are sent at
 // once. Sent one after another, a single slow or dead registration at the
@@ -152,6 +155,12 @@ func (r *PushDeviceRepository) EnqueueProfileSetWake(ctx context.Context, userID
 		return nil, err
 	}
 
+	// The wake's rows are its own claim, taken once for the whole wake before
+	// they are written: each phone starts within profileSetWakeBudget of the
+	// enqueue, so it still has more than pushSendBudget of the lease left,
+	// and processAttempt sends it and records the result under that claim
+	// (TestProfileSetWakeFitsInsideTheClaimLease).
+	claimedAt := time.Now()
 	attempts := make([]PushDeliveryAttempt, 0, len(devices))
 	ids := make([]string, 0, len(devices))
 	for _, device := range devices {
@@ -177,6 +186,9 @@ func (r *PushDeviceRepository) EnqueueProfileSetWake(ctx context.Context, userID
 	}
 	if sendNow, err = scanPushDeliveryAttempts(rows); err != nil {
 		return nil, fmt.Errorf("read profile set wake attempts: %w", err)
+	}
+	for i := range sendNow {
+		sendNow[i].claimedAt = claimedAt
 	}
 	if len(sendNow) == 0 {
 		return nil, nil

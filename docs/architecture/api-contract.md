@@ -1748,7 +1748,9 @@ repeat cards on later pages. PostgreSQL and SQLite share this witness rule. A pa
 short or empty; clients follow `page.next_cursor` until absent, regardless of item count.
 The cursor advances over scanned rows, including omitted cards. History ordering retains
 whole-second timestamps with the unique history ID as its descending tiebreaker, including
-when PostgreSQL stores fractional seconds. The witness lookup uses that same ordering.
+when PostgreSQL stores fractional seconds. The witness lookup orders the same way, except
+that within one second a completed play wins over a partial one before the ID is compared, so a
+card shows the completed play and appears on the page that holds its witness row.
 The operation answers
 `CatalogItem` cards with a `watch` record (`media_item_id`,
 `watched_at` instant, `duration_seconds`, `completed`, `source`); `removeHistoryEntries` takes a
