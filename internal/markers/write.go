@@ -215,11 +215,14 @@ const (
 
 // Credits detector identifiers, as local analysis persists them.
 const (
-	creditsChapterAlgorithm     = "credits-chapter:v1"
-	creditsVersionCopyAlgorithm = "credits-version-copy:v1"
-	creditsAudioVideoAlgorithm  = "credits-audio:video:v1"
-	creditsAudioAlgorithm       = "credits-audio:v1"
-	creditsVideoAlgorithm       = "credits-video:v1"
+	creditsChapterAlgorithm          = "credits-chapter:v1"
+	creditsVersionCopyAlgorithm      = "credits-version-copy:v1"
+	creditsAudioVideoAlgorithm       = "credits-audio:video:v2"
+	creditsAudioAlgorithm            = "credits-audio:v2" //nolint:gosec // G101: a detector identifier, not a credential.
+	creditsVideoAlgorithm            = "credits-video:v2"
+	legacyCreditsAudioVideoAlgorithm = "credits-audio:video:v1"
+	legacyCreditsAudioAlgorithm      = "credits-audio:v1"
+	legacyCreditsVideoAlgorithm      = "credits-video:v1"
 )
 
 // scannerAlgorithmPriority ranks local detector outputs. A superseded version
@@ -253,16 +256,24 @@ func scannerAlgorithmPriority(algorithm string) int {
 	case "chromaprint:v1":
 		return 10
 	// Credits detectors rank like their intro counterparts: chapters, then
-	// version copies, then season-scored audio, then video alone.
+	// version copies, then season-scored audio, then video alone. Every v2
+	// detector outranks every v1 detector so re-analysis replaces stale v1
+	// markers even when the winning signal changes.
 	case creditsChapterAlgorithm:
 		return 30
 	case creditsVersionCopyAlgorithm:
-		return 24
+		return 28
 	case creditsAudioVideoAlgorithm:
-		return 22
+		return 26
 	case creditsAudioAlgorithm:
-		return 21
+		return 25
 	case creditsVideoAlgorithm:
+		return 23
+	case legacyCreditsAudioVideoAlgorithm:
+		return 22
+	case legacyCreditsAudioAlgorithm:
+		return 21
+	case legacyCreditsVideoAlgorithm:
 		return 12
 	default:
 		return 0

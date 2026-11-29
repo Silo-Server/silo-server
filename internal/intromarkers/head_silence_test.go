@@ -122,3 +122,15 @@ func TestRefineEdgesBySilence(t *testing.T) {
 		t.Fatalf("long fade-in moved start to %.2f, want 144", got.Start)
 	}
 }
+
+// A silence ffmpeg never closed runs to the end of the sampled span, so it
+// must count as silent there.
+func TestNonSilentDurationCountsAnOpenSilence(t *testing.T) {
+	silences := []mediasample.Interval{{Start: 100, End: 104}, {Start: 110}}
+	if got := nonSilentDuration(95, 130, silences); math.Abs(got-11) > 1e-9 {
+		t.Fatalf("non-silent seconds = %v, want 11", got)
+	}
+	if got := nonSilentDuration(112, 130, silences); got != 0 {
+		t.Fatalf("non-silent seconds inside the open silence = %v, want 0", got)
+	}
+}

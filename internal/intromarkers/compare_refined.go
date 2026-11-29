@@ -53,14 +53,21 @@ type pairMatch struct {
 // kept, so a logo and a theme the two files share at different offsets both
 // come back.
 func comparePairRefined(left, right []uint32, minPairSeconds, maxSeconds float64) []pairMatch {
+	return comparePairRefinedMasked(left, right, nil, nil, minPairSeconds, maxSeconds)
+}
+
+// comparePairRefinedMasked is comparePairRefined with optional per-point
+// silence masks used during shift discovery and refinement so long silent
+// tails cannot crowd out the credits theme's alignment.
+func comparePairRefinedMasked(left, right []uint32, leftSilent, rightSilent []bool, minPairSeconds, maxSeconds float64) []pairMatch {
 	if len(left) == 0 || len(right) == 0 {
 		return nil
 	}
 	step := max(1, int(math.Round(1.0/exactChromaprintHopSeconds)))
-	coarse := candidateShiftsWithLimit(left, right, step, introCandidateShiftLimit)
+	coarse := candidateShiftsMasked(left, right, leftSilent, rightSilent, step, introCandidateShiftLimit)
 	shifts := make([]int, 0, len(coarse))
 	for _, cs := range coarse {
-		sh := refineShift(left, right, cs, step)
+		sh := refineShiftMasked(left, right, leftSilent, rightSilent, cs, step)
 		dup := false
 		for _, prev := range shifts {
 			if absInt(sh-prev) <= introShiftDedupPoints {
@@ -84,16 +91,53 @@ func comparePairRefined(left, right []uint32, minPairSeconds, maxSeconds float64
 	return all
 }
 
-// refineShift returns the alignment within span points of coarse at which the
-// most points of left and right agree.
-func refineShift(left, right []uint32, coarse, span int) int {
+// silentPointMask marks the fingerprint points that fall inside a silence of
+// at least 2 seconds, or returns nil when there are none. The same silent
+// points end every file, and unmasked they can outvote the credits music when
+// two files are aligned.
+func silentPointMask(input fingerprintInput) []bool {
+	if len(input.Points) == 0 || len(input.Silences) == 0 {
+		return nil
+	}
+	mask := make([]bool, len(input.Points))
+	masked := false
+	for _, s := range input.Silences {
+		end := s.End
+		if end <= 0 {
+			end = input.Candidate.DurationSeconds
+		}
+		// Chromaprint points summarize ~2.4 s starting at their timestamp; mark
+		// points whose first 2.0 s fall inside the silence interval.
+		if end-s.Start < 2.0 {
+			continue
+		}
+		lo := max(0, int(math.Ceil((s.Start-input.WindowStart)/exactChromaprintHopSeconds)))
+		hi := min(len(mask)-1, int(math.Floor((end-2.0-input.WindowStart)/exactChromaprintHopSeconds)))
+		for i := lo; i <= hi; i++ {
+			mask[i] = true
+			masked = true
+		}
+	}
+	if !masked {
+		return nil
+	}
+	return mask
+}
+
+// refineShiftMasked returns the alignment within span points of coarse at
+// which the most points of left and right agree, leaving masked points out.
+func refineShiftMasked(left, right []uint32, leftSilent, rightSilent []bool, coarse, span int) int {
 	bestSh, bestHits := coarse, -1
 	for sh := coarse - span; sh <= coarse+span; sh++ {
 		from := max(0, -sh)
 		to := min(len(left), len(right)-sh)
 		hits := 0
 		for i := from; i < to; i += 2 {
-			if bits.OnesCount32(left[i]^right[i+sh]) <= 6 {
+			j := i + sh
+			if (i < len(leftSilent) && leftSilent[i]) || (j < len(rightSilent) && rightSilent[j]) {
+				continue
+			}
+			if bits.OnesCount32(left[i]^right[j]) <= 6 {
 				hits++
 			}
 		}

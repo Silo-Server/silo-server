@@ -70,3 +70,29 @@ func TestChromaprintV5SupersedesV4AndYieldsToVersionCopy(t *testing.T) {
 		t.Fatal("chromaprint:v5 must not replace episode-version-copy:v1")
 	}
 }
+
+func TestCreditsV2SupersedesV1AndYieldsToVersionCopy(t *testing.T) {
+	v1Audio := SegmentPayload{Source: models.MarkerSourceScanner, Algorithm: "credits-audio:v1", Confidence: new(0.90), Start: new(1400.0), End: new(1450.0)}
+	v1AV := SegmentPayload{Source: models.MarkerSourceScanner, Algorithm: "credits-audio:video:v1", Confidence: new(0.95), Start: new(1400.0), End: new(1450.0)}
+	v1Video := SegmentPayload{Source: models.MarkerSourceScanner, Algorithm: "credits-video:v1", Confidence: new(0.60), Start: new(1400.0), End: new(1450.0)}
+	v2Audio := SegmentPayload{Source: models.MarkerSourceScanner, Algorithm: "credits-audio:v2", Confidence: new(0.65), Start: new(1405.0), End: new(1450.0)}
+	v2AV := SegmentPayload{Source: models.MarkerSourceScanner, Algorithm: "credits-audio:video:v2", Confidence: new(0.70), Start: new(1405.0), End: new(1450.0)}
+	v2Video := SegmentPayload{Source: models.MarkerSourceScanner, Algorithm: "credits-video:v2", Confidence: new(0.55), Start: new(1405.0), End: new(1450.0)}
+	vcopy := SegmentPayload{Source: models.MarkerSourceScanner, Algorithm: "credits-version-copy:v1", Confidence: new(0.60), Start: new(1400.0), End: new(1450.0)}
+
+	for _, existing := range []SegmentPayload{v1Audio, v1AV, v1Video} {
+		for _, incoming := range []SegmentPayload{v2Audio, v2AV, v2Video} {
+			if !CanWriteMarkerUpdate(existing, incoming) {
+				t.Fatalf("%s must replace %s", incoming.Algorithm, existing.Algorithm)
+			}
+		}
+	}
+	if !CanWriteMarkerUpdate(v2AV, v2Audio) {
+		t.Fatal("credits-audio:v2 must replace credits-audio:video:v2 under the same-version season-scored rule")
+	}
+	for _, incoming := range []SegmentPayload{v2Audio, v2AV, v2Video} {
+		if CanWriteMarkerUpdate(vcopy, incoming) {
+			t.Fatalf("%s must not replace credits-version-copy:v1", incoming.Algorithm)
+		}
+	}
+}
