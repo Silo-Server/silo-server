@@ -124,8 +124,9 @@ func demoVisitor(ctx context.Context, settings apimw.DemoSettingsReader) (bool, 
 // of a demo visitor gets the same answer, whether it was opened by password,
 // by device sign-in or with no record of how. A caller that is not the
 // account's own login session (an API key, an administrator acting as the
-// account, a remote-playback session) and another app's session keep their
-// own answers, and the setting is not read for them.
+// account) and another app's session keep their own answers, and the setting
+// is not read for them. A remote-playback session never gets here:
+// RequireAuth refuses it on these routes first.
 func demoVisitorOwnSession(ctx context.Context, settings apimw.DemoSettingsReader) (bool, *Problem) {
 	claims := claimsFrom(ctx)
 	if !claims.IsOwnLoginSession() || claims.IsGrantedApp() {
