@@ -266,9 +266,11 @@ func (s *MetadataService) checkEpisodeOrderCurrent(ctx context.Context, tx pgx.T
 }
 
 // rowIsStructureEpisode reports whether the stored row at ep's numbers is ep:
-// it exists, and its structureKey ID is empty or ep's. A pass that does not
-// renumber (a localization pass) writes only such rows, since a row the
-// renumber has not moved yet still holds another episode of an earlier order.
+// it exists and holds ep's structureKey ID. A pass that does not renumber (a
+// localization pass) writes only such rows, since a row the renumber has not
+// moved yet still holds another episode of an earlier order. A row without
+// the ID is not ep either: writing ep's IDs onto it would take them from the
+// row that holds them, and the localization would land on the wrong episode.
 func rowIsStructureEpisode(row *models.Episode, ep EpisodeResult, structureKey string) bool {
 	if row == nil {
 		return false
@@ -282,7 +284,7 @@ func rowIsStructureEpisode(row *models.Episode, ep EpisodeResult, structureKey s
 	case contentid.ProviderIMDB:
 		stored = row.ImdbID
 	}
-	return stored == "" || stored == ep.ProviderIDs[structureKey]
+	return stored != "" && stored == ep.ProviderIDs[structureKey]
 }
 
 // noFileNumber is the file number of an episode the file order lacks.

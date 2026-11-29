@@ -277,3 +277,24 @@ func TestFileOrderFitsCompareTitles(t *testing.T) {
 		t.Fatalf("chosen-order reading = %+v, want %+v", got, want)
 	}
 }
+
+// A localization pass writes ep's IDs onto the row at its numbers, so a row
+// that lacks the structure ID is not ep: the pass would take the ID from the
+// row that holds it.
+func TestRowIsStructureEpisode(t *testing.T) {
+	ep := EpisodeResult{SeasonNumber: 1, EpisodeNumber: 5, ProviderIDs: map[string]string{"tvdb": "X"}}
+	for _, tc := range []struct {
+		name string
+		row  *models.Episode
+		want bool
+	}{
+		{"no row", nil, false},
+		{"same id", &models.Episode{TvdbID: "X"}, true},
+		{"other id", &models.Episode{TvdbID: "Y"}, false},
+		{"no id", &models.Episode{}, false},
+	} {
+		if got := rowIsStructureEpisode(tc.row, ep, "tvdb"); got != tc.want {
+			t.Errorf("%s: rowIsStructureEpisode = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
