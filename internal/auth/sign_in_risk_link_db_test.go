@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"crypto/rand"
+	"errors"
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/config"
@@ -36,7 +37,13 @@ func (e *keyEnv) switchOffNames(t *testing.T, id int, local string) bool {
 	if err := lockServerSettings(ctx, tx); err != nil {
 		t.Fatal(err)
 	}
-	return listsAccountErr(CheckAppKeysOff(ctx, tx, SignInSettingsOf(local, "")), id)
+	err = CheckAppKeysOff(ctx, tx, SignInSettingsOf(local, ""))
+	// Any other error is the check failing, not a refusal: it must fail the
+	// test rather than read as "the account is not named".
+	if _, refused := errors.AsType[*AccountsAtRiskError](err); err != nil && !refused {
+		t.Fatalf("the switch-off check failed: %v", err)
+	}
+	return listsAccountErr(err, id)
 }
 
 // listedAppKeysOff reads the app keys list as the settings page does and
