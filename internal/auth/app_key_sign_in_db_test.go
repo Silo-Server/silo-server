@@ -395,9 +395,10 @@ func TestKeySignInAdminWaitsForApprovalDB(t *testing.T) {
 
 // The session rule: changes that hand out lasting access, and reading the
 // key list, are refused from a session a device sign-in opened, from one
-// another app's key opened, and from one older than the record; approving a
-// device sign-in refuses only the app's. An API key, an administrator acting
-// as the account and a remote-playback session are refused everything.
+// another app's key opened, from one demo sign-in opened, and from one older
+// than the record; approving a device sign-in refuses only the app's. An API
+// key, an administrator acting as the account and a remote-playback session
+// are refused everything.
 func TestSessionAllowsDB(t *testing.T) {
 	env := newKeyEnv(t, "keyrule")
 	ctx := t.Context()
@@ -418,6 +419,7 @@ func TestSessionAllowsDB(t *testing.T) {
 	impersonated.ImpersonatorUserID = &impersonator
 	remote := *env.loginSession(t, user, models.SessionOpenedPassword, nil)
 	remote.SessionPurpose = models.SessionPurposeRemotePlayback
+	demo := env.loginSession(t, user, models.SessionOpenedDemo, nil)
 	for _, tc := range []struct {
 		name                  string
 		claims                *Claims
@@ -429,6 +431,7 @@ func TestSessionAllowsDB(t *testing.T) {
 		{name: "device sign-in", claims: env.loginSession(t, user, models.SessionOpenedDeviceLogin, nil), approve: true},
 		{name: "older than the record", claims: env.loginSession(t, user, "", nil), approve: true},
 		{name: "another app's key", claims: grantSession},
+		{name: "demo sign-in", claims: demo, approve: true},
 		{name: "administrator acting as the account", claims: &impersonated},
 		{name: "API key", claims: &Claims{UserID: user.ID, TokenType: TokenTypeAPIKey}},
 		{name: "remote playback", claims: &remote},
@@ -445,10 +448,11 @@ func TestSessionAllowsDB(t *testing.T) {
 			allowed(ActionApproveDeviceSignIn, tc.approve)
 			allowed(ActionReadKeys, tc.read)
 			// A personal API key or a linked sign-in is refused only to
-			// another app's session. The operations' own rules decide the
-			// rest, as before app keys: they already keep out an API key,
-			// an administrator acting as the account and remote playback.
-			refused := tc.claims == grantSession
+			// another app's session and a demo session. The operations' own
+			// rules decide the rest, as before app keys: they already keep
+			// out an API key, an administrator acting as the account and
+			// remote playback.
+			refused := tc.claims == grantSession || tc.claims == demo
 			if err := SessionMayIssueCredential(ctx, env.pool, tc.claims); !refused && err != nil || refused && !errors.Is(err, ErrSessionNotAllowed) {
 				t.Fatalf("issuing a credential: err = %v, want refused %v", err, refused)
 			}

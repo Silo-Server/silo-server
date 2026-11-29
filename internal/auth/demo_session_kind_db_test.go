@@ -131,7 +131,8 @@ func TestDemoSessionCreatesNoLastingAccessDB(t *testing.T) {
 }
 
 // TestDemoSessionDeviceApprovalDB: a demo session may approve a device
-// sign-in that is waiting now, and the device collects a demo session, no
+// sign-in, a remote-playback handoff or a Quick Connect request that is
+// waiting now, and the device collects a demo session, no
 // more trusted than the one that let it in, which keeps its kind when it
 // refreshes and is refused everything that creates lasting access. A
 // password session's approval still gives the device a device-sign-in
@@ -220,4 +221,38 @@ func TestDemoSessionDeviceApprovalDB(t *testing.T) {
 			t.Fatalf("handoff session opened_via = %q, via_device_sign_in = %v; want demo, false", openedVia, via)
 		}
 	})
+	// Quick Connect, approved from the native API and from a
+	// Jellyfin-compatible session behind the demo session.
+	for name, approve := range map[string]func(t *testing.T, devices *DeviceLoginService, code, profileID string) error{
+		"quick connect": func(t *testing.T, devices *DeviceLoginService, code, profileID string) error {
+			approver := env.loginSession(t, env.user, models.SessionOpenedDemo, nil)
+			return devices.ApproveForProfile(WithClaims(t.Context(), approver), DeviceLoginLookupInput{UserCode: code, AccountID: env.user.ID}, env.user.ID, profileID)
+		},
+		"quick connect from a Jellyfin session": func(t *testing.T, devices *DeviceLoginService, code, profileID string) error {
+			approver := env.loginSession(t, env.user, models.SessionOpenedDemo, nil)
+			token, err := env.jwt.GenerateAccessToken(env.user.ID, env.user.Role, approver.SessionID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return devices.ApproveQuickConnectAsSession(t.Context(), code, token, profileID)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			devices, _, profileID := revocationDevice(t, env.recheckEnv, DeviceLoginPurposeRemote)
+			quick, err := devices.StartQuickConnect(t.Context(), QuickConnectStartInput{DeviceName: "device-revocation-" + env.suffix, AppName: "Jellyfin Web"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := approve(t, devices, quick.Code, profileID); err != nil {
+				t.Fatalf("approve: %v", err)
+			}
+			collected, err := devices.CollectQuickConnect(t.Context(), quick.Secret, nil)
+			if err != nil || collected.TokenPair == nil {
+				t.Fatalf("collect: %+v, %v", collected, err)
+			}
+			if openedVia, via := kind(t, collected.TokenPair.SessionID); openedVia != models.SessionOpenedDemo || via == nil || *via {
+				t.Fatalf("quick connect session opened_via = %q, via_device_sign_in = %v; want demo, false", openedVia, via)
+			}
+		})
+	}
 }
