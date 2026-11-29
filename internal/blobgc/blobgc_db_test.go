@@ -278,6 +278,57 @@ func TestDeletedFileQueueLookupSeeksChapterFileIndexDB(t *testing.T) {
 	}
 }
 
+// TestClaimSeeksDuePrefixIndexDB pins the plan of the collector's claim.
+// Prefixes queued together share one not_before; on blob_gc_queue_due_idx,
+// which orders by not_before alone, each claim sorted every due prefix with
+// that not_before to return one (#5551). blob_gc_queue_due_prefix_idx
+// (migration 20261129173206) matches the claim's order, so no sort is left.
+func TestClaimSeeksDuePrefixIndexDB(t *testing.T) {
+	ctx := t.Context()
+	pool := testPool(t)
+	// The rolled-back seed leaves dead rows, and ANALYZE's row count survives
+	// the rollback; leave the shared queue as other tests expect it.
+	t.Cleanup(func() {
+		if _, err := pool.Exec(context.Background(), `VACUUM ANALYZE public.blob_gc_queue`); err != nil {
+			t.Errorf("vacuum queue: %v", err)
+		}
+	})
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	// 20,000 chapter images of 2,000 deleted files, all due at one moment.
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO public.blob_gc_queue (prefix, not_before)
+		SELECT 'chapter-images/' || ($1::bigint + g / 10) || '/' || (g % 10) || '/w300.webp',
+		       now() - interval '1 day'
+		FROM generate_series(0, 19999) AS g`, testIDBase); err != nil {
+		t.Fatalf("seed queue: %v", err)
+	}
+	if _, err := tx.Exec(ctx, `ANALYZE public.blob_gc_queue`); err != nil {
+		t.Fatalf("analyze queue: %v", err)
+	}
+	var raw []byte
+	if err := tx.QueryRow(ctx, "EXPLAIN (FORMAT JSON) "+claimDuePrefixSQL).Scan(&raw); err != nil {
+		t.Fatalf("explain claim: %v", err)
+	}
+	var plans []struct {
+		Plan queuePlanNode `json:"Plan"`
+	}
+	if err := json.Unmarshal(raw, &plans); err != nil || len(plans) != 1 {
+		t.Fatalf("decode plan %s: %v", raw, err)
+	}
+	var nodes []string
+	plans[0].Plan.walk(func(node queuePlanNode) {
+		nodes = append(nodes, strings.TrimSpace(node.NodeType+" "+node.IndexName))
+	})
+	if slices.ContainsFunc(nodes, func(node string) bool { return strings.HasSuffix(node, "Sort") }) ||
+		!slices.Contains(nodes, "Index Scan blob_gc_queue_due_prefix_idx") {
+		t.Fatalf("claim plan = %q, want an index scan of blob_gc_queue_due_prefix_idx and no sort", nodes)
+	}
+}
+
 type queuePlanNode struct {
 	NodeType     string          `json:"Node Type"`
 	RelationName string          `json:"Relation Name"`
