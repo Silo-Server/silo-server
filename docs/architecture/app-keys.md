@@ -1232,14 +1232,17 @@ The key routes against each kind of session:
 | `POST /auth/device/approve` (waiting now) | allowed | allowed | refused | allowed | allowed, the device collects a demo session | refused |
 
 The table is the rule on how the session was opened. On a demo server, demo
-mode answers a demo visitor first, whatever the column: to a visitor's own
-login session the three lists answer an empty list, however it was opened,
-`GET /auth/keys/session` answers `list` true and the rest false, the routes
-behind the switch answer 409 `capability_disabled`, and the demo-restricted
-ones the demo refusal. So on a demo server a session demo sign-in opened
-(`POST /auth/demo`) gets what a password session of the demo account gets, and
-the refusals in its column are what it gets once demo mode is off.
-[The switch](#the-switch) says more about what demo mode answers.
+mode answers a session demo sign-in opened (`POST /auth/demo`) and a password
+session of the demo account before this rule, and alike: the three lists
+answer an empty list, `GET /auth/keys/session` answers `list` true and the
+rest false, the routes behind the switch answer 409 `capability_disabled`, and
+the demo-restricted ones the demo refusal. So on a demo server those two
+sessions get the same answers from the routes in the table, and the refusals
+in the demo sign-in column are what a demo session gets once demo mode is off.
+One route outside the table differs: `GET /profiles/set` reads no demo mode, so
+there a demo session is refused (`ActionManageKeys`) while a password session
+reads the set. [The switch](#the-switch) says more about what demo mode
+answers.
 
 ### Demo sessions
 
