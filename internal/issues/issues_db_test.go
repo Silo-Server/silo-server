@@ -189,6 +189,19 @@ func TestReportersStayPrivateDB(t *testing.T) {
 	if len(got.Activity) != 1 || got.Activity[0].Body != "Looking into it." {
 		t.Fatalf("a's activity = %+v, want the admin reply only", got.Activity)
 	}
+	// b's reopen reaches a, but must not read as a's own.
+	if _, err := f.svc.AdminUpdate(ctx, Admin{UserID: a.UserID}, va.Issue.ID, StatusResolved, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.Reopen(ctx, b, vb.Report.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got, err = f.svc.Get(ctx, a, va.Report.ID); err != nil {
+		t.Fatal(err)
+	}
+	if last := got.Activity[len(got.Activity)-1]; last.StatusTo != StatusOpen || last.AuthorKind == AuthorReporter {
+		t.Fatalf("a sees b's reopen as %+v, want it credited to the system", last)
+	}
 }
 
 func TestReplayQuotaAndReuseDB(t *testing.T) {

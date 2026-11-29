@@ -211,7 +211,7 @@ function IssueReportView({ report }: { report: IssueReport }) {
         </div>
       ) : null}
 
-      {!report.receipt && status.data?.comments_supported ? (
+      {!report.receipt && status.data?.state === "available" && status.data.comments_supported ? (
         <CommentForm
           pending={action.isPending}
           onSubmit={(body, done) => run({ action: "comment", body }, done)}

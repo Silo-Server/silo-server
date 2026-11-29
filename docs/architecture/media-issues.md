@@ -149,8 +149,8 @@ errors, also in logs) has the connection's secrets and API key masked before
 it is stored or shown; only an http or https tracker link that carries none is kept, and an issue id that carries one is refused (it can't be masked, since it goes back to the plugin). Secrets go
 only where they were saved for, as with request servers and plugin settings: a
 new base URL needs the API key entered again, and a change of address or of
-any other setting (a setting can name where the plugin connects) needs every
-stored secret setting entered again. `secrets_url` records the address they
+any other setting (a setting can name where the plugin connects) needs a
+stored API key and every stored secret setting entered again. `secrets_url` records the address they
 were saved for, so when a borrowed request server moves they stop being sent
 until entered again. Turning a connection off pauses it, and needs nothing
 from its plugin: the worker skips it, its issues keep their place, and new

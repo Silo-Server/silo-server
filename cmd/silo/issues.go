@@ -95,6 +95,9 @@ type issueRequestServers struct {
 
 func (r issueRequestServers) RequestServer(ctx context.Context, id string) (issues.BorrowedServer, error) {
 	integration, err := r.repo.GetIntegration(ctx, id)
+	if errors.Is(err, mediarequests.ErrNotFound) {
+		return issues.BorrowedServer{}, issues.ErrNoRequestServer
+	}
 	if err != nil {
 		return issues.BorrowedServer{}, err
 	}

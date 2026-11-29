@@ -53,7 +53,7 @@ func (s *Store) resolveTarget(ctx context.Context, target Target) (Snapshot, err
 			WHERE s.content_id = $1`, target.ContentID).
 			Scan(&seriesID, &season, &title, &year, &tmdb, &tvdb, &imdb, &etmdb, &etvdb, &eimdb)
 		if errors.Is(err, pgx.ErrNoRows) {
-			return Snapshot{}, ErrNotFound
+			return s.syntheticSeason(ctx, snap)
 		}
 		if err != nil {
 			return Snapshot{}, fmt.Errorf("issues: read season: %w", err)
@@ -61,7 +61,7 @@ func (s *Store) resolveTarget(ctx context.Context, target Target) (Snapshot, err
 		snap.SeriesContentID, snap.SeasonNumber = seriesID, &season
 		snap.Title, snap.Year, snap.ProviderIDs = title, year, providerIDs(tmdb, tvdb, imdb)
 		snap.EpisodeProviderIDs = providerIDs(etmdb, etvdb, eimdb)
-		snap.Numbering = s.seasonNumbering(ctx, target.ContentID)
+		snap.Numbering = s.seasonNumbering(ctx, seriesID, season)
 		return snap, nil
 
 	case KindEpisode:
@@ -102,18 +102,46 @@ const episodeFolderSQL = `COALESCE(
 
 // seasonNumbering is the numbering of the season's first episode that has a
 // provider id, or empty.
-func (s *Store) seasonNumbering(ctx context.Context, seasonID string) string {
+func (s *Store) seasonNumbering(ctx context.Context, seriesID string, season int) string {
 	var numbering string
 	err := s.pool.QueryRow(ctx, `
 		SELECT `+catalog.EpisodeNumberingSQL(episodeFolderSQL)+`
 		FROM episodes e
-		WHERE e.season_id = $1 AND (BTRIM(COALESCE(e.tvdb_id, '')) <> '' OR BTRIM(COALESCE(e.tmdb_id, '')) <> '')
+		WHERE e.series_id = $1 AND e.season_number = $2
+		  AND (BTRIM(COALESCE(e.tvdb_id, '')) <> '' OR BTRIM(COALESCE(e.tmdb_id, '')) <> '')
 		ORDER BY e.episode_number
-		LIMIT 1`, seasonID).Scan(&numbering)
+		LIMIT 1`, seriesID, season).Scan(&numbering)
 	if err != nil {
 		return ""
 	}
 	return numbering
+}
+
+// syntheticSeason resolves a season the catalog serves from its episodes
+// alone, with no seasons row (catalog.ParseSyntheticSeasonID).
+func (s *Store) syntheticSeason(ctx context.Context, snap Snapshot) (Snapshot, error) {
+	seriesID, season, ok := catalog.ParseSyntheticSeasonID(snap.ContentID)
+	if !ok {
+		return Snapshot{}, ErrNotFound
+	}
+	var title, tmdb, tvdb, imdb string
+	var year *int
+	err := s.pool.QueryRow(ctx, `
+		SELECT COALESCE(mi.title, ''), mi.year, COALESCE(mi.tmdb_id, ''), COALESCE(mi.tvdb_id, ''), COALESCE(mi.imdb_id, '')
+		FROM media_items mi
+		WHERE mi.content_id = $1 AND mi.type = 'series'
+		  AND EXISTS (SELECT 1 FROM episodes e WHERE e.series_id = $1 AND e.season_number = $2)`, seriesID, season).
+		Scan(&title, &year, &tmdb, &tvdb, &imdb)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Snapshot{}, ErrNotFound
+	}
+	if err != nil {
+		return Snapshot{}, fmt.Errorf("issues: read season: %w", err)
+	}
+	snap.SeriesContentID, snap.SeasonNumber = seriesID, &season
+	snap.Title, snap.Year, snap.ProviderIDs = title, year, providerIDs(tmdb, tvdb, imdb)
+	snap.Numbering = s.seasonNumbering(ctx, seriesID, season)
+	return snap, nil
 }
 
 func providerIDs(tmdb, tvdb, imdb string) map[string]string {
@@ -207,30 +235,38 @@ func (s *Store) soleVersion(ctx context.Context, access catalog.AccessFilter, ta
 // series is the item access is checked on, so it needs no second look.
 func (s *Store) targetExists(ctx context.Context, snap Snapshot) (bool, error) {
 	var query string
+	args := []any{snap.ContentID}
 	switch snap.Kind {
 	case KindSeason:
-		query = `SELECT EXISTS (SELECT 1 FROM seasons WHERE content_id = $1)`
+		// A synthetic season lasts while its episodes do.
+		seriesID, season, synthetic := catalog.ParseSyntheticSeasonID(snap.ContentID)
+		query = `SELECT EXISTS (SELECT 1 FROM seasons WHERE content_id = $1)
+			OR ($2 AND EXISTS (SELECT 1 FROM episodes WHERE series_id = $3 AND season_number = $4))`
+		args = append(args, synthetic, seriesID, season)
 	case KindEpisode:
 		query = `SELECT EXISTS (SELECT 1 FROM episodes WHERE content_id = $1)`
 	default:
 		return true, nil
 	}
 	var exists bool
-	if err := s.pool.QueryRow(ctx, query, snap.ContentID).Scan(&exists); err != nil {
+	if err := s.pool.QueryRow(ctx, query, args...).Scan(&exists); err != nil {
 		return false, fmt.Errorf("issues: check target: %w", err)
 	}
 	return exists, nil
 }
 
 // accessContentID is the catalog item whose access decides who may see a
-// content id of any kind: a movie or series itself, or a season's or
-// episode's series. Empty when the catalog has no such item.
+// content id of any kind: a movie or series itself, or a season's (synthetic
+// ones included) or episode's series. Empty when the catalog has no such item.
 func (s *Store) accessContentID(ctx context.Context, contentID string) (string, error) {
 	var id string
+	seriesID, season, synthetic := catalog.ParseSyntheticSeasonID(contentID)
 	err := s.pool.QueryRow(ctx, `SELECT COALESCE(
 		(SELECT content_id FROM media_items WHERE content_id = $1 AND type IN ('movie', 'series')),
 		(SELECT series_id FROM seasons WHERE content_id = $1),
-		(SELECT series_id FROM episodes WHERE content_id = $1), '')`, contentID).Scan(&id)
+		(SELECT series_id FROM episodes WHERE content_id = $1),
+		(SELECT series_id FROM episodes WHERE $2 AND series_id = $3 AND season_number = $4 LIMIT 1), '')`,
+		contentID, synthetic, seriesID, season).Scan(&id)
 	if err != nil {
 		return "", fmt.Errorf("issues: resolve content: %w", err)
 	}

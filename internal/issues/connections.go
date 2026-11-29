@@ -62,6 +62,7 @@ type BorrowedServer struct {
 
 // RequestServers reads request servers' credentials.
 type RequestServers interface {
+	// RequestServer answers ErrNoRequestServer for an id that names none.
 	RequestServer(ctx context.Context, id string) (BorrowedServer, error)
 }
 
@@ -77,6 +78,9 @@ var errUnreadableConnection = errors.New("issues: unreadable tracker connection"
 // address its secret settings were saved for (a borrowed request server
 // moved), so they aren't sent until entered again.
 var ErrSecretsMoved = errors.New("issues: the tracker's address changed since its secret settings were saved; enter them again")
+
+// ErrNoRequestServer is a borrowed request server id that names none.
+var ErrNoRequestServer = errors.New("issues: request server not found")
 
 // Connection is one issue tracker connection. The API key never leaves the
 // server; APIKeySet says whether one is stored.
@@ -318,14 +322,17 @@ func (t *Trackers) address(ctx context.Context, c Connection) (baseURL, apiKey s
 		return "", "", errors.New("issues: request servers are not available to borrow from")
 	}
 	server, err := t.borrowed.RequestServer(ctx, c.RequestIntegrationID)
+	if errors.Is(err, ErrNoRequestServer) {
+		return "", "", invalid("request_integration_id", "invalid", "That request server doesn't exist.")
+	}
 	if err != nil {
 		return "", "", fmt.Errorf("issues: read borrowed request server: %w", err)
 	}
 	if server.PluginID != c.PluginID {
-		return "", "", errors.New("issues: the borrowed request server belongs to another plugin")
+		return "", "", invalid("request_integration_id", "invalid", "That request server belongs to another plugin.")
 	}
 	if !server.Enabled {
-		return "", "", errors.New("issues: the borrowed request server is turned off")
+		return "", "", invalid("request_integration_id", "invalid", "That request server is turned off.")
 	}
 	return server.BaseURL, server.APIKey, nil
 }
@@ -675,8 +682,8 @@ func changesWhatPluginSees(current, next Connection, in ConnectionInput) bool {
 // somewhere it wasn't saved for, as request servers and plugin settings do:
 // a new base URL needs the API key entered again, and once the address (next
 // .secretsURL, the borrowed server's included) or any other setting changes,
-// every stored secret setting must be entered again, since a setting can name
-// where the plugin connects.
+// the API key and every stored secret setting must be entered again, since a
+// setting can name where the plugin connects.
 func secretsStayWithTheirSettings(current, next Connection, in ConnectionInput) error {
 	// Also while borrowing: the stored key stays beside the stored address,
 	// and would go to the new one once borrowing stops.
@@ -686,6 +693,9 @@ func secretsStayWithTheirSettings(current, next Connection, in ConnectionInput) 
 	if next.secretsURL == current.secretsURL &&
 		reflect.DeepEqual(publicValues(current.settings), publicValues(next.settings)) {
 		return nil
+	}
+	if in.APIKey == nil && current.apiKey != "" {
+		return invalid("api_key", "required", "Enter the API key again: the tracker's address or settings changed.")
 	}
 	missing := map[string]string{}
 	for _, key := range next.settings.WriteOnly {

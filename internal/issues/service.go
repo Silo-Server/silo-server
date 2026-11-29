@@ -203,7 +203,20 @@ func (s *Service) Get(ctx context.Context, v Viewer, reportID string) (ReportVie
 	if view.Activity, err = s.store.activity(ctx, issue.ID, ids); err != nil {
 		return ReportView{}, err
 	}
+	hideOtherReporters(view.Activity, v)
 	return view, nil
+}
+
+// hideOtherReporters credits another reporter's entries to the system. A
+// reporter's reopen reaches everyone on the issue, and showing it as the
+// viewer's own would tell them someone else reported it.
+func hideOtherReporters(activity []Activity, v Viewer) {
+	for i, a := range activity {
+		own := a.AuthorUserID != nil && *a.AuthorUserID == v.UserID && a.AuthorProfileID == v.ProfileID
+		if a.AuthorKind == AuthorReporter && !own {
+			activity[i].AuthorKind, activity[i].AuthorUserID, activity[i].AuthorProfileID = AuthorSystem, nil, ""
+		}
+	}
 }
 
 // receipt strips a view to what a viewer who can no longer open the target
@@ -215,6 +228,7 @@ func receipt(v ReportView) ReportView {
 	v.Issue.MediaFileID = nil
 	v.Issue.ResolutionNote = ""
 	v.Report.Description = ""
+	v.Report.PositionMS = nil
 	v.Report.PlaybackContext = nil
 	v.Report.ClientObservations = nil
 	v.Activity = nil

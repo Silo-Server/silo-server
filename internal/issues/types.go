@@ -259,6 +259,9 @@ func (o *ClientObservations) validate() error {
 	if len(o.DecodeEngine) > 64 {
 		return invalid("client_observations.decode_engine", "out_of_range", "Decode engine is at most 64 characters.")
 	}
+	if strings.ContainsRune(o.DecodeEngine, 0) {
+		return invalid("client_observations.decode_engine", "invalid", "Decode engine can't contain a null character.")
+	}
 	return nil
 }
 
@@ -378,6 +381,10 @@ func (in CreateInput) validate() error {
 func validateText(field, text string) error {
 	if len([]rune(text)) > MaxTextRunes {
 		return invalid(field, "out_of_range", fmt.Sprintf("At most %d characters.", MaxTextRunes))
+	}
+	// Postgres text can't hold NUL; refuse it rather than fail the write.
+	if strings.ContainsRune(text, 0) {
+		return invalid(field, "invalid", "Text can't contain a null character.")
 	}
 	return nil
 }

@@ -135,7 +135,7 @@ keeps retrying and shows its error in `last_error` meanwhile.
 | `GET /api/v2/admin/issue-trackers/available` | trackers enabled plugins provide, each with its flags and connection form (`connection_schema`, rendered like other plugin forms) |
 | `GET /api/v2/admin/issue-trackers` | connections |
 | `POST /api/v2/admin/issue-trackers` | add one: `plugin_id`, `capability_id`, `name`, `base_url`, `api_key`, `config`, `request_integration_id`, `match_by_email`. The plugin checks the settings first; its field errors come back at `body.config.<field>` and a form error at `body` |
-| `GET`/`PATCH`/`DELETE /api/v2/admin/issue-trackers/{id}` | guarded. Turning a connection off (`enabled: false`) pauses mirroring its issues until it is turned back on; it stays the active one. Deleting it stops mirroring its issues and clears it as the active one. Changing `base_url` needs `api_key` again; changing the address or any other setting needs every stored secret setting again |
+| `GET`/`PATCH`/`DELETE /api/v2/admin/issue-trackers/{id}` | guarded. Turning a connection off (`enabled: false`) pauses mirroring its issues until it is turned back on; it stays the active one. Deleting it stops mirroring its issues and clears it as the active one. Changing `base_url` needs `api_key` again; changing the address or any other setting needs a stored `api_key` and every stored secret setting again |
 | `POST /api/v2/admin/issue-trackers/{id}/test` | runs the plugin's connection test |
 
 The API key is write-only (`api_key_set` says whether one is stored). So are

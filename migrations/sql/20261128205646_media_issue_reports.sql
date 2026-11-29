@@ -196,6 +196,9 @@ CREATE TABLE public.media_issue_activity (
     CONSTRAINT media_issue_activity_body_length CHECK (char_length(body) <= 2000)
 );
 CREATE INDEX media_issue_activity_issue_idx ON public.media_issue_activity (issue_id, created_at, id);
+-- Backs the report_id cascade and the per-report comment count.
+CREATE INDEX media_issue_activity_report_idx ON public.media_issue_activity (report_id, created_at)
+    WHERE report_id IS NOT NULL;
 CREATE INDEX media_issue_activity_reporter_idx ON public.media_issue_activity (author_user_id, created_at)
     WHERE author_kind = 'reporter';
 CREATE INDEX media_issue_activity_notify_idx ON public.media_issue_activity (notify_after, created_at, id)

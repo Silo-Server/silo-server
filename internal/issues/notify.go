@@ -54,7 +54,14 @@ func (s *Service) DeliverNotifications(ctx context.Context, sink NotificationSin
 	done := 0
 	var errs []error
 	for range limit {
+		// Out of time is not a failure: what's left goes on the next pass.
+		if ctx.Err() != nil {
+			break
+		}
 		claimed, err := s.deliverOne(ctx, sink)
+		if errors.Is(err, errNoticeOutOfTime) || errors.Is(err, errFenced) {
+			continue
+		}
 		if err != nil {
 			errs = append(errs, err)
 		}
@@ -69,7 +76,8 @@ func (s *Service) DeliverNotifications(ctx context.Context, sink NotificationSin
 }
 
 // deliverOne claims the next due entry and sends it. claimed is false when
-// nothing was due or the claim failed.
+// nothing was due or the claim failed. An entry left unfinished (out of time,
+// or its lease lost) answers errNoticeOutOfTime or errFenced.
 func (s *Service) deliverOne(ctx context.Context, sink NotificationSink) (claimed bool, err error) {
 	var id string
 	var attempts int
@@ -99,7 +107,7 @@ func (s *Service) deliverOne(ctx context.Context, sink NotificationSink) (claime
 	if errors.Is(err, errNoticeOutOfTime) || errors.Is(err, errFenced) {
 		_, _ = s.store.pool.Exec(wctx, `UPDATE media_issue_activity SET notify_after = now()
 			WHERE id = $1 AND notify_state = 'pending' AND notify_after = $2`, id, lease)
-		return true, nil
+		return true, err
 	}
 	if err != nil {
 		// Retry later: 1, 2, 4, 8, 16 minutes, then give up.
