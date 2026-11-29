@@ -2410,8 +2410,6 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 		var structureSlug string
 		if explicitOrder {
 			allSeasons, allEpisodes, structureSlug = mergeSeriesStructure(structures.list, structures.episodeChain, episodeOrder.Provider, req.Language)
-		} else {
-			allSeasons, allEpisodes = mergeSeriesByNumber(structures, req.Language)
 		}
 		switch {
 		case slices.Contains(renumberIDKeys, structureSlug):
@@ -2429,9 +2427,11 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 				return nil, errEpisodeOrderProviderUnavailable
 			}
 			allEpisodes = nil
-		case structureSlug != "":
-			// No renumber follows, so the library's own episodes merge by number.
-			allEpisodes = mergeLocalEpisodes(allEpisodes, structures.list, structureSlug, req.Language, false, true)
+		default:
+			// No renumber follows (no explicit order, or a structure
+			// provider whose IDs no episode row carries), so every provider
+			// merges by number.
+			allSeasons, allEpisodes = mergeSeriesByNumber(structures, req.Language)
 		}
 	}
 	// Phase 5: Merge & Persist.

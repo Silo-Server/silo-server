@@ -151,10 +151,8 @@ type episodeOrderSettings struct {
 	// Revision is the order row's revision when it was read; 0 without one.
 	Revision int64
 	// FollowsLibrary is true when the series has no provider of its own, so
-	// Provider is LibraryProvider, its libraries' setting (empty for chain
-	// order).
-	FollowsLibrary  bool
-	LibraryProvider string
+	// Provider is its libraries' setting (empty for chain order).
+	FollowsLibrary bool
 }
 
 // applyEpisodeOrder numbers the merged structure as the order lays it out:
@@ -167,7 +165,7 @@ func applyEpisodeOrder(order episodeOrderSettings, seasons []SeasonResult, episo
 	assignProviderNumbers(episodes)
 	known := assignFileNumbers(episodes, structureSlug, order.FileOrder, providers)
 	relayout := order.Layout == episodeLayoutAbsolute || (order.Layout == episodeLayoutCustom && order.Custom != nil)
-	episodes = mergeLocalEpisodes(episodes, providers, structureSlug, language, true, !relayout && filesReadAsShown(episodes))
+	episodes = mergeLocalEpisodes(episodes, providers, structureSlug, language, !relayout && filesReadAsShown(episodes))
 	switch {
 	case order.Layout == episodeLayoutAbsolute:
 		seasons, episodes = applyAbsoluteLayout(seasons, episodes)
@@ -213,7 +211,7 @@ func (s *MetadataService) seriesEpisodeOrder(ctx context.Context, contentID stri
 		if err != nil {
 			return settings, err
 		}
-		settings.Provider, settings.FollowsLibrary, settings.LibraryProvider = provider, true, provider
+		settings.Provider, settings.FollowsLibrary = provider, true
 	}
 	if settings.Layout == episodeLayoutCustom {
 		layout, ok, err := loadCustomLayout(ctx, s.dbPool, contentID)
@@ -263,7 +261,7 @@ func (s *MetadataService) checkEpisodeOrderCurrent(ctx context.Context, tx pgx.T
 		if err != nil {
 			return err
 		}
-		if provider != order.LibraryProvider {
+		if provider != order.Provider {
 			return errEpisodeOrderSuperseded
 		}
 	}

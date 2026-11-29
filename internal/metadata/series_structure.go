@@ -96,28 +96,24 @@ func mergeSeriesStructure(providers []providerStructure, episodeChain []string, 
 // library's own files) into the structure's episodes, in chain order as a
 // merge by number would: a local provider ahead of the structure provider
 // wins the text, one after it fills gaps. A local episode is numbered like its
-// file, so with byFile it finds its episode by file numbers
-// (assignFileNumbers ran), else by the episode's own numbers. The structure
-// episode keeps its numbers, provider IDs, and file and provider numbers.
+// file, so it finds its episode by file numbers (assignFileNumbers ran). The
+// structure episode keeps its numbers, provider IDs, and file and provider
+// numbers.
 //
 // A local episode no structure episode matches is the library's own episode
 // only while files read as the shown numbers (keepExtras): then it is added,
 // as a merge by number adds it. Otherwise it is dropped, since its numbers
 // would name a slot of the shown order that another episode may hold; the
 // fallback synthesis still gives its file an episode.
-func mergeLocalEpisodes(episodes []EpisodeResult, providers []providerStructure, structureSlug, language string, byFile, keepExtras bool) []EpisodeResult {
-	slotOf := func(ep EpisodeResult) (episodeSlot, bool) {
-		if !byFile {
-			return episodeSlot{ep.SeasonNumber, ep.EpisodeNumber}, true
-		}
-		return episodeSlot{ep.FileSeasonNumber, ep.FileEpisodeNumber}, ep.FileNumbered
-	}
+func mergeLocalEpisodes(episodes []EpisodeResult, providers []providerStructure, structureSlug, language string, keepExtras bool) []EpisodeResult {
 	bySlot := make(map[episodeSlot]int, len(episodes))
 	for i, ep := range episodes {
-		if slot, ok := slotOf(ep); ok {
-			if _, taken := bySlot[slot]; !taken {
-				bySlot[slot] = i
-			}
+		if !ep.FileNumbered {
+			continue
+		}
+		slot := episodeSlot{ep.FileSeasonNumber, ep.FileEpisodeNumber}
+		if _, taken := bySlot[slot]; !taken {
+			bySlot[slot] = i
 		}
 	}
 	structureFirst := false
