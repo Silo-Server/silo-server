@@ -12,6 +12,7 @@ import {
   StaleApiRequestContextError,
 } from "@/api/client";
 import { v2, V2ProblemError } from "@/api/v2/request";
+import { SettingsWrittenSessionEndedError } from "@/hooks/queries/admin/settings";
 import type { AccountAtRisk } from "@/hooks/queries/admin/signInRisk";
 
 import { AppKeysGroup } from "./AppKeysGroup";
@@ -52,12 +53,12 @@ function person(id: number, overrides: Partial<AccountAtRisk> = {}): AccountAtRi
   };
 }
 
-function problem(type: string, status: number) {
+function problem(type: string, status: number, detail = `raw ${type}`) {
   return new V2ProblemError("op", {
     type: `https://siloserver.org/docs/api/v2/problems/${type}`,
     title: type,
     status,
-    detail: `raw ${type}`,
+    detail,
   } as never);
 }
 
@@ -233,7 +234,7 @@ describe("turning Silo app sign-in off", () => {
     await user.click(turnOffButton(dialog));
 
     expect(await within(dialog).findByRole("alert")).toHaveTextContent(
-      "Someone’s sign-in link was used or expired in the meantime.",
+      "Someone’s sign-in changed in the meantime: a link was used or expired, or someone new now signs in only with the Silo app.",
     );
     await waitFor(() => expect(atRiskReads).toBe(2));
     expect(
@@ -245,7 +246,9 @@ describe("turning Silo app sign-in off", () => {
 
   it("shows the owner's refusal as what it is, not as something to retry", async () => {
     const user = userEvent.setup();
-    apply.mockRejectedValue(problem("permission_denied", 403));
+    apply.mockRejectedValue(
+      problem("permission_denied", 403, "Only the server owner can change the owner account"),
+    );
     mount();
     const dialog = await openOff(user);
     await waitFor(() => expect(turnOffButton(dialog)).toBeEnabled());
@@ -256,6 +259,36 @@ describe("turning Silo app sign-in off", () => {
     );
     expect(turnOffButton(dialog)).toBeDisabled();
     expect(within(dialog).queryByRole("button", { name: "Retry" })).toBeNull();
+  });
+
+  it.each([
+    ["another 403 (a lost admin role)", problem("permission_denied", 403, "Admin access required")],
+    ["a locked profile", problem("profile_verification_required", 403)],
+  ])("doesn't take %s for the owner's refusal", async (_case, refusal) => {
+    const user = userEvent.setup();
+    apply.mockRejectedValue(refusal);
+    mount();
+    const dialog = await openOff(user);
+    await waitFor(() => expect(turnOffButton(dialog)).toBeEnabled());
+    await user.click(turnOffButton(dialog));
+
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(refusal.message);
+    expect(within(dialog).queryByText(/The server owner is signed in/)).toBeNull();
+    expect(turnOffButton(dialog)).toBeEnabled();
+  });
+
+  it("says the settings changed elsewhere on a 412, instead of a retry that fails again", async () => {
+    const user = userEvent.setup();
+    apply.mockRejectedValue(problem("precondition_failed", 412));
+    mount();
+    const dialog = await openOff(user);
+    await waitFor(() => expect(turnOffButton(dialog)).toBeEnabled());
+    await user.click(turnOffButton(dialog));
+
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "The settings changed elsewhere since this page loaded.",
+    );
+    expect(turnOffButton(dialog)).toBeEnabled();
   });
 
   it("offers no sign-in link where password sign-in is off, and says what to do instead", async () => {
@@ -277,13 +310,23 @@ describe("turning Silo app sign-in off", () => {
     expect(
       within(dialog).getByRole("button", { name: "Create a sign-in link for person7" }),
     ).toBeInTheDocument();
+    // The text around the list says the same as the rows.
+    expect(
+      within(dialog).getByText(/only a break-glass administrator can use a sign-in link/),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(
+        "Turn off becomes available once every account above has a sign-in link or a sign-in provider account.",
+      ),
+    ).toBeInTheDocument();
+    expect(within(dialog).queryByText(/so they can set a password/)).toBeNull();
   });
 
   it.each([
     ["the write answers", () => apply.mockResolvedValue(undefined)],
     [
       "the 401 after the write drops the session first",
-      () => apply.mockRejectedValue(new StaleApiRequestContextError()),
+      () => apply.mockRejectedValue(new SettingsWrittenSessionEndedError()),
     ],
   ])(
     "warns a session the app opened that it ends too, then goes to sign-in when %s",
@@ -305,6 +348,26 @@ describe("turning Silo app sign-in off", () => {
       expect(apply).toHaveBeenCalledTimes(1);
       expect(mocks.toastError).not.toHaveBeenCalled();
       expect(mocks.toastSuccess).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    ["a 401 to the write itself", () => problem("invalid_token", 401)],
+    ["a request that was never sent", () => new StaleApiRequestContextError()],
+  ])(
+    "keeps a session the app opened signed in when the write changed nothing: %s",
+    async (_case, refusal) => {
+      const user = userEvent.setup();
+      ownSessionByKey = true;
+      apply.mockRejectedValue(refusal());
+      mount();
+      const dialog = await openOff(user);
+      await waitFor(() => expect(turnOffButton(dialog)).toBeEnabled());
+      await user.click(turnOffButton(dialog));
+
+      expect(await within(dialog).findByRole("alert")).toBeInTheDocument();
+      expect(mocks.clearLoginSession).not.toHaveBeenCalled();
+      expect(screen.queryByText("Sign-in page")).toBeNull();
     },
   );
 });

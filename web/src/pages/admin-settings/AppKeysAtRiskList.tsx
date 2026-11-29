@@ -8,7 +8,7 @@ import type { AccountAtRisk } from "@/hooks/queries/admin/signInRisk";
 import { useT } from "@/i18n";
 import { formatDateTime } from "@/lib/datetime";
 
-import { adminUserSignInPath } from "./adminUserLinks";
+import { userDetailTabSearch } from "@/pages/admin-users/detail/userDetailTabs";
 import { LOCAL_PASSWORD_OFF_PAGE } from "./LocalPasswordOffDialog";
 
 const P = "web.admin.settings.signIn.appKeys";
@@ -70,7 +70,7 @@ export function AppKeysAtRiskList({
             >
               <div className="grid min-w-0 gap-0.5">
                 <Link
-                  to={adminUserSignInPath(account.id)}
+                  to={`/admin/users/${account.id}${userDetailTabSearch("sign-in")}`}
                   className="font-medium break-all underline-offset-4 hover:underline"
                 >
                   {account.username}
@@ -105,7 +105,7 @@ export function AppKeysAtRiskList({
                   {t(`${P}.linkUnavailable`, {
                     link: (chunks) => (
                       <Link
-                        to={adminUserSignInPath(account.id)}
+                        to={`/admin/users/${account.id}${userDetailTabSearch("sign-in")}`}
                         className="underline underline-offset-4"
                       >
                         {chunks}

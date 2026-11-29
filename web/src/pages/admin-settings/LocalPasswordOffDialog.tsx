@@ -20,7 +20,7 @@ import {
 } from "@/hooks/queries/admin/externalSignIn";
 import { useT, type MessageKey } from "@/i18n";
 
-import { adminUserSignInPath } from "./adminUserLinks";
+import { userDetailTabSearch } from "@/pages/admin-users/detail/userDetailTabs";
 
 /** How many accounts of each group a page of the dialog's lists holds. */
 export const LOCAL_PASSWORD_OFF_PAGE = 5;
@@ -302,7 +302,7 @@ function AccountGroup({
               {reason ? <span className="text-muted-foreground text-xs">{t(reason)}</span> : null}
               {linkProvider ? (
                 <Link
-                  to={adminUserSignInPath(account.id)}
+                  to={`/admin/users/${account.id}${userDetailTabSearch("sign-in")}`}
                   aria-label={t("web.admin.settings.signIn.passwordsOff.linkProviderFor", {
                     username: account.username || account.email,
                   })}

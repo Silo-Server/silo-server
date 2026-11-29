@@ -1125,7 +1125,7 @@ describe("SignInSettings password sign-in", () => {
     }
     expect(
       within(dialog).getByText(
-        "A password alone won’t keep these people signed in once password sign-in is off.",
+        "Except for a break-glass administrator, a password alone won’t keep these people signed in once password sign-in is off.",
       ),
     ).toBeInTheDocument();
     expect(

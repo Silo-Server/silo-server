@@ -320,6 +320,8 @@ export function useSettingsForm({ keys }: UseSettingsFormOptions) {
       // snapshot anyway.
       if (result.settingsSnapshot && editBaseline.current) {
         editBaseline.current = result.settingsSnapshot;
+        // Render again so the save bar's next save carries the new validator.
+        setBaselineRevision((revision) => revision + 1);
       }
       savedOver.current = settings;
       return result;

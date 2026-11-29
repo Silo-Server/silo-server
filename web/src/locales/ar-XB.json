@@ -83523,7 +83523,7 @@
   "web.admin.settings.signIn.appKeys.offDialog.changed": [
     {
       "type": 0,
-      "value": "\u200F\u202ESomeone’s sign-in link was used or expired in the meantime. The list is up to date again: make another link where one is missing.\u202C"
+      "value": "\u200F\u202ESomeone’s sign-in changed in the meantime: a link was used or expired, or someone new now signs in only with the Silo app. The list is up to date again: make a link where one is missing.\u202C"
     }
   ],
   "web.admin.settings.signIn.appKeys.offDialog.confirm": [
@@ -83542,6 +83542,12 @@
     {
       "type": 0,
       "value": "\u200F\u202ETurn off becomes available once every account above has a sign-in link.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.linksMissingPasswordsOff": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETurn off becomes available once every account above has a sign-in link or a sign-in provider account.\u202C"
     }
   ],
   "web.admin.settings.signIn.appKeys.offDialog.loadFailed": [
@@ -83634,6 +83640,46 @@
       "value": "\u202E Create a sign-in link for each, so they can set a password.\u202C"
     }
   ],
+  "web.admin.settings.signIn.appKeys.offDialog.somePasswordsOff": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E account signs in only with the Silo app.\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E accounts sign in only with the Silo app.\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "\u202E Password sign-in is off, so only a break-glass administrator can use a sign-in link. Everyone else needs a sign-in provider account.\u202C"
+    }
+  ],
   "web.admin.settings.signIn.appKeys.offDialog.title": [
     {
       "type": 0,
@@ -83674,6 +83720,12 @@
     {
       "type": 0,
       "value": "\u200F\u202ECouldn’t change this setting. Try again.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.settingsChanged": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe settings changed elsewhere since this page loaded. The page has the latest settings now. If you have unsaved changes on this page, save or discard them first, then try again.\u202C"
     }
   ],
   "web.admin.settings.signIn.appKeys.stillOutExplain": [
@@ -84671,7 +84723,7 @@
           "value": [
             {
               "type": 0,
-              "value": "\u200F\u202EA password alone won’t keep this person signed in once password sign-in is off.\u202C"
+              "value": "\u200F\u202EUnless this person is a break-glass administrator, a password alone won’t keep them signed in once password sign-in is off.\u202C"
             }
           ]
         },
@@ -84679,7 +84731,7 @@
           "value": [
             {
               "type": 0,
-              "value": "\u200F\u202EA password alone won’t keep these people signed in once password sign-in is off.\u202C"
+              "value": "\u200F\u202EExcept for a break-glass administrator, a password alone won’t keep these people signed in once password sign-in is off.\u202C"
             }
           ]
         }

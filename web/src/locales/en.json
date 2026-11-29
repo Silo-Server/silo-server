@@ -79379,7 +79379,7 @@
   "web.admin.settings.signIn.appKeys.offDialog.changed": [
     {
       "type": 0,
-      "value": "Someone’s sign-in link was used or expired in the meantime. The list is up to date again: make another link where one is missing."
+      "value": "Someone’s sign-in changed in the meantime: a link was used or expired, or someone new now signs in only with the Silo app. The list is up to date again: make a link where one is missing."
     }
   ],
   "web.admin.settings.signIn.appKeys.offDialog.confirm": [
@@ -79398,6 +79398,12 @@
     {
       "type": 0,
       "value": "Turn off becomes available once every account above has a sign-in link."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.linksMissingPasswordsOff": [
+    {
+      "type": 0,
+      "value": "Turn off becomes available once every account above has a sign-in link or a sign-in provider account."
     }
   ],
   "web.admin.settings.signIn.appKeys.offDialog.loadFailed": [
@@ -79486,6 +79492,42 @@
       "value": " Create a sign-in link for each, so they can set a password."
     }
   ],
+  "web.admin.settings.signIn.appKeys.offDialog.somePasswordsOff": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " account signs in only with the Silo app."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " accounts sign in only with the Silo app."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " Password sign-in is off, so only a break-glass administrator can use a sign-in link. Everyone else needs a sign-in provider account."
+    }
+  ],
   "web.admin.settings.signIn.appKeys.offDialog.title": [
     {
       "type": 0,
@@ -79526,6 +79568,12 @@
     {
       "type": 0,
       "value": "Couldn’t change this setting. Try again."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.settingsChanged": [
+    {
+      "type": 0,
+      "value": "The settings changed elsewhere since this page loaded. The page has the latest settings now. If you have unsaved changes on this page, save or discard them first, then try again."
     }
   ],
   "web.admin.settings.signIn.appKeys.stillOutExplain": [
@@ -80475,7 +80523,7 @@
           "value": [
             {
               "type": 0,
-              "value": "A password alone won’t keep this person signed in once password sign-in is off."
+              "value": "Unless this person is a break-glass administrator, a password alone won’t keep them signed in once password sign-in is off."
             }
           ]
         },
@@ -80483,7 +80531,7 @@
           "value": [
             {
               "type": 0,
-              "value": "A password alone won’t keep these people signed in once password sign-in is off."
+              "value": "Except for a break-glass administrator, a password alone won’t keep these people signed in once password sign-in is off."
             }
           ]
         }

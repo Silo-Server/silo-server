@@ -229,6 +229,19 @@ export function useAdminServerStatus(enabled = true) {
   });
 }
 
+/**
+ * The server acknowledged the settings write, but the account or profile
+ * the page acts for ended before the save returned: the write itself can
+ * have ended this session (turning Silo app sign-in off ends every session a
+ * key opened). Unlike its parent class, it never means the write wasn't sent.
+ */
+export class SettingsWrittenSessionEndedError extends StaleApiRequestContextError {
+  constructor() {
+    super();
+    this.name = "SettingsWrittenSessionEndedError";
+  }
+}
+
 export function useUpdateServerSettings(displayed?: SettingsValues) {
   const { data: current } = useAdminServerSettings();
   const retained = useRetainedSettingsBaseline(displayed, current);
@@ -349,16 +362,18 @@ export function useUpdateServerSettings(displayed?: SettingsValues) {
       try {
         intent = { ...capture(values), quiet };
       } catch (error) {
-        toast.error(
-          error instanceof Error
-            ? error.message
-            : t("web.admin.settings.hooks.settings.reloadBeforeSaving"),
-        );
+        if (!quiet) {
+          toast.error(
+            error instanceof Error
+              ? error.message
+              : t("web.admin.settings.hooks.settings.reloadBeforeSaving"),
+          );
+        }
         throw error;
       }
       const result = await mutation.mutateAsync(intent);
       if (!isCapturedProfileAuthorityActive(intent.profileContext))
-        throw new StaleApiRequestContextError();
+        throw new SettingsWrittenSessionEndedError();
       // The refetch may already include a competing write. Advance retained
       // edits only when it matches the state captured by our acknowledged PUT.
       const refreshed = queryClient.getQueryState<SettingsValues>(

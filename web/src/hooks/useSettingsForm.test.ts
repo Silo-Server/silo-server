@@ -431,12 +431,13 @@ describe("useSettingsForm apply()", () => {
       restart_required: false,
       settingsSnapshot: after,
     });
+    // The write's own refetch lands before apply() returns; nothing else
+    // renders the page afterwards, so apply() itself must.
+    snapshot.values = after;
     await act(async () => {
       await form.result.current.apply({ "auth.app_key_sign_in": "false" });
     });
     expect(mutateAsync).toHaveBeenCalledWith({ "auth.app_key_sign_in": "false" }, { quiet: true });
-    snapshot.values = after;
-    form.rerender();
 
     // The staged edit stays, and its save carries the new validator rather
     // than the one the switch's write made stale (a 412).

@@ -1,4 +1,5 @@
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import {
@@ -17,6 +18,7 @@ import { useT } from "@/i18n";
 
 import { AppKeysAtRiskList } from "./AppKeysAtRiskList";
 import { AppKeysOffDialog } from "./AppKeysOffDialog";
+import { switchRefusalText } from "./appKeySwitchRefusal";
 import { FieldGroup } from "./FieldGroup";
 import { SettingField } from "./SettingField";
 
@@ -47,19 +49,29 @@ interface AppKeysGroupProps {
  */
 export function AppKeysGroup({ on, localLoginOn, managedByEnv, apply }: AppKeysGroupProps) {
   const t = useT();
+  const queryClient = useQueryClient();
   const [confirming, setConfirming] = useState<"off" | "on" | null>(null);
   const [turningOn, setTurningOn] = useState(false);
-  const [onFailed, setOnFailed] = useState(false);
+  const [onFailed, setOnFailed] = useState<string | null>(null);
+  // Holds the switch focus returns to when a confirmation closes.
+  const switchFieldRef = useRef<HTMLDivElement>(null);
+
+  function closeConfirmation() {
+    setConfirming(null);
+    requestAnimationFrame(() =>
+      switchFieldRef.current?.querySelector<HTMLElement>('[role="switch"]')?.focus(),
+    );
+  }
 
   async function turnOn() {
     setTurningOn(true);
-    setOnFailed(false);
+    setOnFailed(null);
     try {
       await apply({ [APP_KEY_SIGN_IN_KEY]: "true" });
-      setConfirming(null);
+      closeConfirmation();
       toast.success(t(`${P}.turnedOn`));
-    } catch {
-      setOnFailed(true);
+    } catch (error) {
+      setOnFailed(switchRefusalText(error, t, queryClient));
     } finally {
       setTurningOn(false);
     }
@@ -67,25 +79,27 @@ export function AppKeysGroup({ on, localLoginOn, managedByEnv, apply }: AppKeysG
 
   return (
     <FieldGroup label={t(`${P}.group`)} dirty={false}>
-      <SettingField
-        label={t(`${P}.label`)}
-        type="toggle"
-        description={t(`${P}.description`)}
-        value={on ? "true" : "false"}
-        onChange={(value) => {
-          setOnFailed(false);
-          setConfirming(value === "false" ? "off" : "on");
-        }}
-        managedByEnv={managedByEnv}
-      />
+      <div ref={switchFieldRef}>
+        <SettingField
+          label={t(`${P}.label`)}
+          type="toggle"
+          description={t(`${P}.description`)}
+          value={on ? "true" : "false"}
+          onChange={(value) => {
+            setOnFailed(null);
+            setConfirming(value === "false" ? "off" : "on");
+          }}
+          managedByEnv={managedByEnv}
+        />
+      </div>
       {on ? null : <StillOut localLoginOn={localLoginOn} />}
       {confirming === "off" ? (
         <AppKeysOffDialog
           localLoginOn={localLoginOn}
-          onClose={() => setConfirming(null)}
+          onClose={closeConfirmation}
           onTurnOff={() => apply({ [APP_KEY_SIGN_IN_KEY]: "false" })}
           onTurnedOff={() => {
-            setConfirming(null);
+            closeConfirmation();
             toast.success(t(`${P}.turnedOff`));
           }}
         />
@@ -93,7 +107,7 @@ export function AppKeysGroup({ on, localLoginOn, managedByEnv, apply }: AppKeysG
       <AlertDialog
         open={confirming === "on"}
         onOpenChange={(open) => {
-          if (!open && !turningOn) setConfirming(null);
+          if (!open && !turningOn) closeConfirmation();
         }}
       >
         <AlertDialogContent>
@@ -103,7 +117,7 @@ export function AppKeysGroup({ on, localLoginOn, managedByEnv, apply }: AppKeysG
           </AlertDialogHeader>
           {onFailed ? (
             <p role="alert" className="text-destructive text-sm">
-              {t(`${P}.saveFailed`)}
+              {onFailed}
             </p>
           ) : null}
           <AlertDialogFooter>
