@@ -244,6 +244,10 @@ func TestResolveTranscodeStartMovesATailStartToTheLastVideoSegment(t *testing.T)
 	tsPath := filepath.Join(dir, "tail.ts")
 	// Broadcast captures rarely start at zero.
 	encode(tsPath, "19", "-g", "96", "-output_ts_offset", "1000")
+	// AVI stores no presentation times, so with B-frames ffprobe reports a
+	// keyframe's pts_time as N/A and only its dts_time.
+	aviPath := filepath.Join(dir, "tail.avi")
+	encode(aviPath, "20", "-bf", "2", "-g", "36")
 
 	for _, tc := range []struct {
 		name      string
@@ -258,6 +262,7 @@ func TestResolveTranscodeStartMovesATailStartToTheLastVideoSegment(t *testing.T)
 		{name: "start before the probe window", path: filepath.Join(dir, "missing.mkv"), requested: 10, duration: 120, want: 10},
 		// A tail longer than the probe window (61 s past 19 s of video).
 		{name: "mpegts inside a long tail", path: tsPath, requested: 75, duration: 80, want: 16},
+		{name: "avi with B-frames inside the tail", path: aviPath, requested: 24, duration: 30, want: 18},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got, err := ResolveTranscodeStart(context.Background(), ffmpegPath, tc.path, tc.requested, tc.duration, 2)

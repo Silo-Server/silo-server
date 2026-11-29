@@ -154,7 +154,7 @@ func probeLastVideoKeyframe(ctx context.Context, ffprobePath, inputPath string, 
 		"-select_streams", "V:0",
 		// "+" makes the seek relative to the file's start time, like -ss.
 		"-read_intervals", fmt.Sprintf("+%.3f%%", seekSeconds),
-		"-show_entries", "packet=pts_time,flags:format=start_time",
+		"-show_entries", "packet=pts_time,dts_time,flags:format=start_time",
 		"-of", "csv=p=0",
 		inputPath,
 	)
@@ -171,27 +171,44 @@ func probeLastVideoKeyframe(ctx context.Context, ffprobePath, inputPath string, 
 	return lastKeyframeInPacketList(stdout.Bytes()), nil
 }
 
-// lastKeyframeInPacketList reads ffprobe's csv packet list: "pts_time,flags"
-// for each packet, and a line holding only the format's start_time.
+// lastKeyframeInPacketList reads ffprobe's csv packet list:
+// "pts_time,dts_time,flags" for each packet, and a line holding only the
+// format's start_time. A keyframe without a pts_time (AVI with B-frames)
+// falls back to its dts_time, as resolveCopySeekAnchor does.
 func lastKeyframeInPacketList(report []byte) lastVideoKeyframe {
 	var last lastVideoKeyframe
 	startTime := 0.0
 	for line := range bytes.SplitSeq(report, []byte("\n")) {
 		fields := strings.Split(strings.TrimSpace(string(line)), ",")
-		seconds, err := strconv.ParseFloat(fields[0], 64)
-		if err != nil || math.IsNaN(seconds) || math.IsInf(seconds, 0) {
-			continue
-		}
-		if len(fields) == 1 {
-			startTime = seconds
-			continue
-		}
-		if strings.Contains(fields[1], "K") && (!last.found || seconds > last.seconds) {
-			last = lastVideoKeyframe{seconds: seconds, found: true}
+		switch {
+		case len(fields) == 1:
+			if seconds, ok := parsePacketSeconds(fields[0]); ok {
+				startTime = seconds
+			}
+		case len(fields) >= 3: // MPEG-TS rows end with an empty field
+			if !strings.Contains(fields[2], "K") {
+				continue
+			}
+			seconds, ok := parsePacketSeconds(fields[0])
+			if !ok {
+				seconds, ok = parsePacketSeconds(fields[1])
+			}
+			if ok && (!last.found || seconds > last.seconds) {
+				last = lastVideoKeyframe{seconds: seconds, found: true}
+			}
 		}
 	}
 	if last.found {
 		last.seconds -= startTime
 	}
 	return last
+}
+
+// parsePacketSeconds parses one of ffprobe's time fields, rejecting N/A.
+func parsePacketSeconds(field string) (float64, bool) {
+	seconds, err := strconv.ParseFloat(field, 64)
+	if err != nil || math.IsNaN(seconds) || math.IsInf(seconds, 0) {
+		return 0, false
+	}
+	return seconds, true
 }
