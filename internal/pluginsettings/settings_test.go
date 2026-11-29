@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"unicode/utf8"
+
+	"github.com/Silo-Server/silo-server/internal/logredact"
 )
 
 func TestMerge(t *testing.T) {
@@ -202,6 +204,19 @@ func TestRedactTextMatchesSecretsAsTheTextShowsThem(t *testing.T) {
 		if strings.Contains(got, leaked) {
 			t.Fatalf("RedactText() = %q, leaks %q", got, leaked)
 		}
+	}
+}
+
+// Masking runs in one pass: a short secret never matches inside a
+// placeholder already put in, however often it repeats, and a value that
+// only starts like JSON isn't read as JSON.
+func TestRedactTextMasksInOnePass(t *testing.T) {
+	fields := &Fields{Secret: []string{"list", "tail"}}
+	repeated := `["rejected"` + strings.Repeat(`,"E"`, 30) + `]`
+	stored := Settings{Values: map[string]any{"list": repeated, "tail": "[42]suffix"}}
+	got := RedactText("rejected; HTTP 429", fields, stored)
+	if got != logredact.Placeholder+"; HTTP 429" {
+		t.Fatalf("RedactText() = %q, want the placeholder intact and the status code kept", got)
 	}
 }
 

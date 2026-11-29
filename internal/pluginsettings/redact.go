@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"io"
 	"net/url"
 	"slices"
 	"strconv"
@@ -53,12 +54,32 @@ func RedactText(text string, f *Fields, settings ...Settings) string {
 			}
 		}
 	}
-	// Longest first, so a secret containing another is masked whole.
-	slices.SortFunc(secrets, func(a, b string) int { return cmp.Compare(len(b), len(a)) })
-	for _, secret := range secrets {
-		text = strings.ReplaceAll(text, secret, logredact.Placeholder)
-	}
+	text = maskAll(text, secrets)
 	return truncateRunes(logredact.SanitizeText(text), MaxTextRunes)
+}
+
+// maskAll replaces every secret in text with the placeholder in one pass:
+// longest first, so a secret containing another is masked whole, and never
+// inside a placeholder already put in, so the result is no longer than the
+// text with each secret masked once, however many secrets repeat.
+func maskAll(text string, secrets []string) string {
+	seen := make(map[string]bool, len(secrets))
+	unique := make([]string, 0, len(secrets))
+	for _, secret := range secrets {
+		if !seen[secret] {
+			seen[secret] = true
+			unique = append(unique, secret)
+		}
+	}
+	if len(unique) == 0 {
+		return text
+	}
+	slices.SortStableFunc(unique, func(a, b string) int { return cmp.Compare(len(b), len(a)) })
+	pairs := make([]string, 0, 2*len(unique))
+	for _, secret := range unique {
+		pairs = append(pairs, secret, logredact.Placeholder)
+	}
+	return strings.NewReplacer(pairs...).Replace(text)
 }
 
 // StorableText drops what PostgreSQL text can't hold or a reader shouldn't
@@ -139,8 +160,9 @@ func jsonSecretTexts(value string) []string {
 	// would print differently from how a plugin quotes it.
 	decoder := json.NewDecoder(strings.NewReader(trimmed))
 	decoder.UseNumber()
+	// Only a value that is wholly JSON: "[42]suffix" is a string, not a list.
 	var decoded any
-	if decoder.Decode(&decoded) != nil {
+	if decoder.Decode(&decoded) != nil || decoder.Decode(new(any)) != io.EOF {
 		return nil
 	}
 	return secretTexts(decoded)
