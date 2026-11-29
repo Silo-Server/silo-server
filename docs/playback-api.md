@@ -76,6 +76,10 @@ browser has only `navigator.connection.downlink`, which Chromium caps at
 count as viewer transfer egress, not playback, and are exempt from stream caps,
 like the Jellyfin-compatible `/Playback/BitrateTest`.
 
+A client may send `X-Silo-Device-Id` with the probe. A device the server holds a
+direct enrollment for names itself so the probe is measured, and receipted, on
+the path its media takes.
+
 Without `media_path` the probe measures the path to the API server, and media
 served from a remote node can take a different one. `media_path=true`, the form
 `bandwidth_probe_url` advertises, measures the media path instead: the server
@@ -119,7 +123,8 @@ per-account enrollment.
 
 On `GET /api/v2/watch/{id}`, `library_id` accepts an episode when either the
 episode or its series belongs to that library. The series must still pass the
-viewer's access checks. The response includes every file the viewer may access,
+viewer's access checks. A `library_id` that holds neither is ignored, as on the
+catalog reads. The response includes every file the viewer may access,
 even if the selected library has none of that episode's files;
 `catalog.scope_versions_to_library` does not narrow watch responses.
 
@@ -294,6 +299,7 @@ receipt is `{outcome, accepted?}`, where `accepted` is the latest committed
 | Equal sequence, different payload | 409 `progress_conflict` |
 | Session owned by another profile | 403 |
 | Attempt ended by an administrator | 410 `playback_session_ended` |
+| Attempt ended after it stayed paused too long | 410 `playback_session_paused_timeout` when the start listed `paused_timeout_v1`, otherwise 410 `playback_session_ended` |
 | Attempt already stopped otherwise, or unknown | 404 |
 
 An applied sample is persisted through the shared progress writers (resume
@@ -347,6 +353,19 @@ session at the same position, which is how it recovers from the `404` of an
 expired session or a server restart. A stop the client made first keeps its
 own receipt.
 
+A session left paused longer than the administrator's
+`playback.paused_session_timeout_minutes` (default 15, `0` turns it off) is
+stopped under a fourth server-minted `stop_id` and recorded as `expired`. Its
+progress, replan and control-ticket requests answer `410`: with
+`playback_session_paused_timeout` when the start listed client feature
+`paused_timeout_v1`, and with `playback_session_ended` otherwise. A player that
+gets either leaves playback as it does after an administrator's end; one that
+listed the feature says the pause ran too long instead of naming an
+administrator. Watch Together members, Cast receivers and audio-only files are
+never ended this way, and neither is a client that stopped reporting progress,
+which the idle expiry ends instead
+([playback lifecycle](architecture/playback-lifecycle.md#paused-timeout)).
+
 ## Replan and route events
 
 `replanPlayback` covers failure recovery, seek re-anchor, and track, quality and
@@ -354,8 +373,10 @@ output changes, with the v3 body plus `installation_id`. It is idempotent on `re
 plus the body digest: the same request replays its committed decision; a reused
 id with different input, a superseded plan, or an identical replan still in
 progress is `409`; a session owned by another profile is `403`; a session an
-administrator ended is `410 playback_session_ended`; any other ended session is
-`404`.
+administrator ended is `410 playback_session_ended`; a session ended after it
+stayed paused too long is `410 playback_session_paused_timeout` for an attempt
+that listed `paused_timeout_v1` and `410 playback_session_ended` otherwise; any
+other ended session is `404`.
 
 Route events take the v3 event plus `installation_id` and a client-minted
 `event_id`. `202` acknowledges queueing, not a durable write. A retry with the
@@ -371,6 +392,16 @@ id); clients never retry automatically and treat `429` as drop.
 | HLS segment | GET `/api/v2/playback/transcode/{session_id}/segment/{name}`; `sub_NNNNN.vtt` names a subtitle rendition segment, `sub_<track>_NNNNN.vtt` one of an on-demand rendition (`hls_subtitle_renditions_all_v1`) |
 | Subtitle sidecar | GET/HEAD `/api/v2/stream/{session_id}/subtitles/{track}` |
 | Subtitle fonts | GET `/api/v2/stream/{session_id}/subtitles/{track}/fonts`, JSON `{items: [{name, data}]}` |
+
+An encoded transcode's playlist can list video segments past the end of the
+media. Once an FFmpeg run of the session has exited 0 without a demux error, or a
+run started past the end and wrote nothing, a request for such a segment answers
+`200` with the segment's media type and a segment that holds no media: an
+MPEG-TS PAT and PMT, or an fMP4 fragment whose tracks have no samples. It does
+not restart FFmpeg. How far a player steps over such segments depends on the
+player; the conditions and the duration correction that follows are in the
+[protocol](architecture/playback-protocol-v3.md). Transcode nodes and the
+Jellyfin-compatible transcode answer it the same way.
 
 These reuse the shared byte-delivery handlers behind the native API listener, as the raw
 playback registry allows. The plan's URLs
@@ -402,9 +433,14 @@ the parameter, so the plan leaves it off that proxy's URL and the stream keeps
 the `200`. The web video player opts in on Chromium browsers only. The web
 audiobook player, which has no reopen at the current position, Firefox, Safari
 and native players keep the `200`; native players skip the bytes they already
-have. A failure before the first
+have. An audio-only remux (`audio/mp4`) arrives as MP4 fragments of about 2
+seconds each, so a player can start on the first one. A failure before the first
 byte is a Problem Details response; a failure after it ends the stream. A stopped, expired or
-terminated session answers `410 playback_session_ended`. A subtitle sidecar the
+terminated session answers `410 playback_session_ended`. When the hls delivery
+lists `hls_transport_marker_v1`, the plan's HLS URLs carry `silo_transport`, and
+a request from a playlist that a replan replaced answers `404 playback_transport_superseded`:
+the session is still live, so stop that player and play the current plan
+([playback protocol v3 §6](architecture/playback-protocol-v3.md#6-replan)). A subtitle sidecar the
 node has no room to read yet answers `503` with `Retry-After`; retry it then.
 
 A plan may carry `stream.parallel_range_url`: a URL the client may read the
@@ -578,8 +614,10 @@ limit and returns 204. It requires `X-Silo-Device-Id`; a reset without one is
 a `422` validation problem, since it would clear nothing.
 
 `POST /api/v2/playback/bandwidth-probe/results` (`connection_speed_v1`)
-accepts `{kbps, bytes, duration_ms, transport, lower_bound, manual}` and
-returns 204. Bounds are 100–1,000,000 kbps (those of
+accepts `{kbps, bytes, duration_ms, transport, lower_bound, manual,
+connection_receipt}` and returns 204. A device that holds a direct-connection
+enrollment must send `connection_receipt` (see
+[Media transport](#media-transport)). Bounds are 100–1,000,000 kbps (those of
 `bandwidth_estimate_kbps`), 1–1,000,000,000 bytes and 1–60,000 milliseconds;
 `transport` is `wifi`, `ethernet`, `cellular` or `other`; the optional
 `lower_bound` (default `false`) marks a result that proves only "at least
@@ -596,11 +634,62 @@ the rate the plan's media requests received data. The server keeps the highest
 per device and connection as `playback_sample`, replacing it with a later one
 that is higher or once it is older than the reading lifetime. A manual probe
 result clears it.
+The connection is the session's current media transport when the summary
+arrives, not the transport the reported plan used. A plan ID does not name its
+transport, so after a replan from direct to regular that keeps the recipe, a
+late summary from the direct plan can land on the regular connection. This is
+a known limit.
 
 The admin device detail adds optional `connections`. Each entry has `id`, an
-opaque connection identifier, `connection`, nullable `probe` (with
+opaque connection identifier, `connection` (`local`, `remote`,
+`provider:<name>` or `direct`), nullable `probe` (with
 `lower_bound`), nullable `playback_sample`, nullable `learned_limit` and
 nullable `plan_summary: {plan_id, reported_at, diagnostics}`.
 `DELETE /api/v2/admin/devices/{user_id}/{device_id}/connections/{connection_id}/learned-limit`
 needs acting-admin authority and returns 204. Both resets clear only the
 learned limit and keep the probe and plan summary.
+
+## Media transport
+
+A client that holds a direct-connection enrollment names the path it wants for
+the media with `media_transport`: `regular` (also the meaning of a missing field)
+or `direct`. The field is optional on the `startPlayback` and `replanPlayback`
+bodies and a query parameter of `getPlaybackBandwidthProbe`. Any other value is
+`422`. A request without a device in `X-Silo-Device-Id`, a device without an
+enrollment, and a request while direct connections are off plan as `regular`. The
+[direct connections API](direct-connections-api.md#media-transport) states the
+client rules.
+
+- Every v2 `playback_plan` carries `media_transport`. It is `direct` only when
+  the request asked for `direct` and the API host serves the media over a live,
+  confirmed direct path. A media proxy never serves `direct`, so a plan whose
+  media a proxy serves says `regular`. A replan that reuses its session's
+  transport, and a seek re-anchor, keep the session's value.
+- The server learns a limit and a reading for each connection. A `direct` plan
+  uses the device's direct connection and a `regular` plan uses its regular
+  connection, so a slow direct path does not lower the limit of the regular one.
+  The admin connection list labels a direct connection `direct`. The
+  `GET /api/v2/playback/connection` read reports the regular connection the
+  request arrives on.
+- A device enrolled with `connection_path` `direct_only` gets no media proxy
+  origin from start, replan, seek or the probe redirect: the API host serves its
+  media. Where the operator's `proxy_only` egress for every delivery leaves it no
+  legal route, the start or replan ends in the final `routing_policy_unsatisfied`;
+  a start or replan whose enrollment cannot be read answers `503` with
+  `Retry-After` and stores no decision. A replay of an earlier start or replan
+  returns its stored decision, which can still hold a proxy URL. A seek of a
+  session whose plan is `direct` is planned without proxy shapes and stays on the
+  API host.
+- The probe sends the header `Silo-Connection-Receipt` with the bytes when the
+  request names its device. The receipt names the account, the device, the host
+  and the connection class that carried the bytes, and lasts 2 minutes. A media
+  proxy sends a `regular` receipt for a probe token that names a device. For a
+  device that holds an enrollment, the redirect to a proxy needs a proxy that
+  advertises `connection_receipt_v1`; without one the answer is
+  `503 dependency_unavailable`.
+- A client that runs the paired test sends the probe once per
+  `media_transport` and returns each receipt as `connection_receipt` with the
+  result. While direct connections are on, an enrolled device that sends none
+  gets `422` at `body.connection_receipt` with code `missing`. A receipt that is not the probe
+  host's for this account and device gets code `invalid`. An expired receipt, and a
+  direct receipt of an earlier path, answer `204` and record nothing.

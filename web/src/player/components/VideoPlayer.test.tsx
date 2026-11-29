@@ -76,8 +76,10 @@ vi.mock("../hooks/usePlaybackRealtime", () => ({
     return { connectionState: "connected" };
   }),
 }));
+// One flush function for every render, as the hook's is.
+const flushWatchProgress = vi.hoisted(() => vi.fn(async () => undefined));
 vi.mock("../hooks/useWatchProgress", () => ({
-  useWatchProgress: () => vi.fn().mockResolvedValue(undefined),
+  useWatchProgress: () => flushWatchProgress,
 }));
 // Opted into per test: plans whose original the browser engine plays.
 const engineRoute = vi.hoisted(() => ({ chosen: false, refused: false }));
@@ -532,6 +534,35 @@ describe("VideoPlayer plan failure recovery", () => {
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
+  });
+
+  // A subtitle change on the original file is answered with a plan that
+  // streams what is already playing; the session hands it over under the same
+  // revision and address. The new plan has its own attempt key, and the
+  // element must keep its source rather than open the file again.
+  it("keeps the media source for a new plan under the same revision", async () => {
+    const load = vi.mocked(HTMLMediaElement.prototype.load);
+    const { container, rerenderPlayer } = renderPlayer();
+    const video = container.querySelector("video")!;
+    await waitFor(() => expect(video.getAttribute("src")).toBeTruthy());
+    const source = video.getAttribute("src");
+    const loads = load.mock.calls.length;
+
+    rerenderPlayer({
+      plan: fixturePlanV3({
+        ...directPlan,
+        plan_id: "plan:subtitle",
+        plan_attempt_key: "v3:subtitle",
+        selected_tracks: {
+          ...directPlan.selected_tracks,
+          subtitle: { id: "file:7:subtitle:0", index: 0 },
+        },
+      }),
+    });
+    await act(async () => Promise.resolve());
+
+    expect(load.mock.calls.length).toBe(loads);
+    expect(video.getAttribute("src")).toBe(source);
   });
 
   // Deleting a stored subtitle moves the later ones down an ordinal. A pick
@@ -1105,6 +1136,62 @@ describe("VideoPlayer translation handoff", () => {
     expect(controls.current?.activeSubtitleIndex).toBe(2);
     expect(onRefreshSubtitles).not.toHaveBeenCalled();
   });
+
+  // On the original file the refresh of the subtitle list is answered with the
+  // stream already playing, which keeps the plan revision; the handoff still
+  // has to pick the translated track once the list is there.
+  it("selects the translated track when the refresh is answered under the same revision", async () => {
+    const english: PlayerSubtitleInfo = {
+      index: 0,
+      language: "en",
+      label: "English",
+      source: "downloaded",
+      codec: "srt",
+      sync_key: "stored-30",
+      url: "/en.vtt",
+    };
+    const croatian: PlayerSubtitleInfo = {
+      index: 1,
+      language: "hr",
+      label: "English → Croatian (AI)",
+      source: "downloaded",
+      codec: "srt",
+      sync_key: "stored-44",
+      url: "/hr.vtt",
+    };
+    const onRefreshSubtitles = vi.fn();
+    const { rerenderPlayer } = renderPlayer({ subtitleUrls: [english], onRefreshSubtitles });
+    const base = { session_id: "session-1", file_id: 7, job_id: 1, track_key: "ai-1" };
+    act(() => {
+      realtimeOptions.current?.onEvent?.({
+        type: "event",
+        session_id: "session-1",
+        name: "subtitle_translation_started",
+        payload: { ...base, language: "hr", total_cues: 2 },
+      });
+    });
+    act(() => {
+      realtimeOptions.current?.onEvent?.({
+        type: "event",
+        session_id: "session-1",
+        name: "subtitle_translation_completed",
+        payload: { ...base, subtitle_id: 44, language: "hr" },
+      });
+    });
+    expect(onRefreshSubtitles).toHaveBeenCalledOnce();
+
+    rerenderPlayer({ subtitleUrls: [english], onRefreshSubtitles, replanning: true });
+    await act(async () => {});
+    expect(controls.current?.activeSubtitleIndex).not.toBe(1);
+
+    rerenderPlayer({
+      plan: fixturePlanV3({ ...directPlan, plan_id: "plan:refreshed" }),
+      subtitleUrls: [english, croatian],
+      onRefreshSubtitles,
+      replanning: false,
+    });
+    await waitFor(() => expect(controls.current?.activeSubtitleIndex).toBe(1));
+  });
 });
 
 describe("VideoPlayer lost connection", () => {
@@ -1526,5 +1613,128 @@ describe("VideoPlayer lost connection", () => {
     );
 
     expect(onConnectionLost).toHaveBeenCalledExactlyOnceWith(10, true);
+  });
+});
+
+describe("VideoPlayer session end", () => {
+  beforeEach(() => {
+    realtimeOptions.current = null;
+    controls.current = null;
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+    vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+    vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  // The server ends the session while a minimize is still finishing: the
+  // minimized player must still leave once the minimize is done.
+  it("leaves when the session ends while the player is minimizing", async () => {
+    let finishMinimize: () => void = () => {};
+    const onMinimize = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          finishMinimize = resolve;
+        }),
+    );
+    const onExit = vi.fn();
+    const { getByRole, rerenderPlayer } = renderPlayer({ onMinimize, onExit });
+
+    fireEvent.click(getByRole("button", { name: "Minimize player" }));
+    await waitFor(() => expect(onMinimize).toHaveBeenCalledOnce());
+
+    rerenderPlayer({ onMinimize, onExit, connectionStatus: "ended" });
+    await act(async () => {
+      finishMinimize();
+    });
+
+    await waitFor(() => expect(onExit).toHaveBeenCalledOnce());
+  });
+
+  // Three other leaves can arrive while a minimize holds the leave guard. Each
+  // must still leave the minimized player once the minimize is done (#5253).
+  async function minimizing(overrides: Partial<Parameters<typeof VideoPlayer>[0]> = {}) {
+    let finishMinimize: () => void = () => {};
+    const onMinimize = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          finishMinimize = resolve;
+        }),
+    );
+    const onExit = vi.fn();
+    const rendered = renderPlayer({ onMinimize, onExit, ...overrides });
+    fireEvent.click(rendered.getByRole("button", { name: "Minimize player" }));
+    await waitFor(() => expect(onMinimize).toHaveBeenCalledOnce());
+    return {
+      ...rendered,
+      onMinimize,
+      onExit,
+      finish: () =>
+        act(async () => {
+          finishMinimize();
+        }),
+    };
+  }
+
+  it("leaves when a realtime stop arrives while the player is minimizing", async () => {
+    const { onExit, finish } = await minimizing();
+
+    await act(async () => {
+      await realtimeOptions.current?.onCommand({
+        type: "command",
+        command_id: "stop-1",
+        session_id: "session-1",
+        name: "stop",
+      });
+    });
+    expect(onExit).not.toHaveBeenCalled();
+
+    await finish();
+    await waitFor(() => expect(onExit).toHaveBeenCalledOnce());
+  });
+
+  it("leaves for the rooms hub when the room closes while the player is minimizing", async () => {
+    const connection = roomConnection();
+    const { onMinimize, onExit, finish, rerenderPlayer } = await minimizing({
+      watchTogetherRoomId: "room-1",
+      watchTogetherConnection: connection,
+    });
+
+    rerenderPlayer({
+      onMinimize,
+      onExit,
+      watchTogetherRoomId: "room-1",
+      watchTogetherConnection: { ...connection, closedReason: "closed" },
+    });
+    expect(onExit).not.toHaveBeenCalled();
+
+    await finish();
+    await waitFor(() =>
+      expect(onExit).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ destinationHref: "/rooms" }),
+      ),
+    );
+  });
+
+  it("leaves when the host stops room playback while the player is minimizing", async () => {
+    const connection = roomConnection();
+    const { onMinimize, onExit, finish, rerenderPlayer } = await minimizing({
+      watchTogetherRoomId: "room-1",
+      watchTogetherConnection: connection,
+    });
+
+    rerenderPlayer({
+      onMinimize,
+      onExit,
+      watchTogetherRoomId: "room-1",
+      watchTogetherConnection: { ...connection, room: { ...connection.room!, phase: "lobby" } },
+    });
+    expect(onExit).not.toHaveBeenCalled();
+
+    await finish();
+    await waitFor(() => expect(onExit).toHaveBeenCalledOnce());
   });
 });

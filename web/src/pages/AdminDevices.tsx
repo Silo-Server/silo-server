@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import {
   type AdminDeviceSetting,
+  type AdminUserSettingEntry,
   useAdminDeviceDetail,
   useAdminDeviceOverrides,
   useAdminUserSettings,
@@ -42,6 +43,7 @@ import {
   type PlatformKind,
 } from "@/components/admin/deviceOverrides";
 import { SETTING_KEYS } from "@/lib/settingsContract";
+import { deviceInheritedValue } from "@/lib/inheritedSettingValue";
 import { SEARCH_SHORTCUT_LABEL } from "@/lib/keyboardShortcut";
 import { AdminSubtitleAppearanceDialog } from "@/components/admin/AdminSubtitleAppearanceDialog";
 import { cn } from "@/lib/utils";
@@ -1566,14 +1568,10 @@ function DeviceDetailPanel({
   const deleteProfileOverrides = useDeleteAllAdminUserDeviceSettingsForDevice();
   const [settingToReset, setSettingToReset] = useState<AdminDeviceSetting | null>(null);
   const [profileToReset, setProfileToReset] = useState<{ id: string; name: string } | null>(null);
-  // The editor target carries `isOverride` alongside the setting so the
-  // editor (raw JSON or the subtitle-appearance panel) can decide whether
-  // to surface a "Reset" affordance. The current setting always lives in
-  // `setting`, even for synthesized default rows from the manifest.
-  const [jsonEditor, setJsonEditor] = useState<{
-    setting: AdminDeviceSetting;
-    isOverride: boolean;
-  } | null>(null);
+  // The row the editor opened on: a real override or a synthesized default
+  // row from the manifest. The subtitle appearance editor reads the live row
+  // for the same target below, so it sees an override its own save created.
+  const [jsonEditor, setJsonEditor] = useState<{ setting: AdminDeviceSetting } | null>(null);
   const [jsonValue, setJsonValue] = useState("");
   const closeJsonEditor = () => {
     setJsonEditor(null);
@@ -1657,6 +1655,15 @@ function DeviceDetailPanel({
     );
   }
 
+  const editorOverride = jsonEditor
+    ? overrides.find(
+        (setting) =>
+          setting.key === jsonEditor.setting.key &&
+          (setting.profile_id || UNKNOWN_PROFILE_ID) ===
+            (jsonEditor.setting.profile_id || UNKNOWN_PROFILE_ID),
+      )
+    : undefined;
+
   const kind = classifyPlatform(data.device_platform);
   // Counted from the canonical rows rather than the endpoint's override_count,
   // which is computed over the legacy table and would disagree with the rows
@@ -1734,8 +1741,8 @@ function DeviceDetailPanel({
       */}
       {jsonEditor?.setting.key === SETTING_KEYS.PLAYBACK_SUBTITLE_APPEARANCE && (
         <AdminSubtitleAppearanceDialog
-          setting={jsonEditor.setting}
-          isOverride={jsonEditor.isOverride}
+          setting={editorOverride ?? jsonEditor.setting}
+          isOverride={editorOverride !== undefined}
           onClose={closeJsonEditor}
           onSave={(setting, value) =>
             updateSetting.mutateAsync({
@@ -1747,13 +1754,14 @@ function DeviceDetailPanel({
             })
           }
           onReset={(setting) =>
-            deleteSetting.mutate({
+            deleteSetting.mutateAsync({
               userId: data.user_id,
               profileId: setting.profile_id,
               deviceId: setting.device_id,
               key: setting.key,
             })
           }
+          inherited={subtitleAppearanceInherited(jsonEditor.setting, storedSettings)}
         />
       )}
 
@@ -1955,8 +1963,8 @@ function DeviceDetailPanel({
             onResetProfile={(profileId, profileName) =>
               setProfileToReset({ id: profileId, name: profileName })
             }
-            onEditJson={(setting, isOverride) => {
-              setJsonEditor({ setting, isOverride });
+            onEditJson={(setting) => {
+              setJsonEditor({ setting });
               setJsonValue(setting.value);
             }}
             onResetSetting={(setting) => setSettingToReset(setting)}
@@ -2025,4 +2033,25 @@ function ReadoutCell({
       )}
     </div>
   );
+}
+
+/**
+ * What the device resolves subtitle appearance to without its override, as
+ * the settings list shows for a row the device doesn't override: the
+ * profile's stored value, else the app default.
+ */
+function subtitleAppearanceInherited(
+  setting: AdminDeviceSetting,
+  storedSettings: readonly AdminUserSettingEntry[] = [],
+): string {
+  const profileAllEntries = storedSettings.filter(
+    (entry) => entry.profile_id === setting.profile_id,
+  );
+  const profileEntries = profileAllEntries.filter((entry) => entry.scope === "profile");
+  return deviceInheritedValue(
+    SETTING_KEYS.PLAYBACK_SUBTITLE_APPEARANCE,
+    setting.profile_name ?? "",
+    profileEntries,
+    profileAllEntries,
+  ).raw;
 }

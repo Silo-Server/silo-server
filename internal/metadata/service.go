@@ -27,6 +27,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/metadata/showstatus"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/naming"
+	"github.com/Silo-Server/silo-server/internal/pluginhost"
 	"github.com/Silo-Server/silo-server/internal/scanner"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -241,6 +242,8 @@ type metadataEpisodeLocalizationRepo interface {
 // for looking up per-library settings like metadata language.
 type metadataFolderRepo interface {
 	GetByID(ctx context.Context, id int) (*models.MediaFolder, error)
+	// ListByIDs returns the enabled folders among ids.
+	ListByIDs(ctx context.Context, ids []int) ([]*models.MediaFolder, error)
 }
 
 // metadataVideoRepo persists remote provider videos. The concrete
@@ -680,6 +683,11 @@ func (s *MetadataService) SetImageResolver(r interface {
 // Provider chains are determined by admin configuration and change rarely, so
 // caching avoids repeated DB queries when processing batches of files.
 func (s *MetadataService) resolveChainCached(ctx context.Context, folderID int, contentLevel string) ([]Provider, error) {
+	if folderID <= 0 {
+		if folderIDs := itemChainScopeFolders(ctx); len(folderIDs) > 0 {
+			return s.resolveLibrariesChain(ctx, folderIDs, contentLevel)
+		}
+	}
 	key := fmt.Sprintf("%d:%s", folderID, contentLevel)
 
 	s.chainCacheMu.RLock()
@@ -735,6 +743,10 @@ func (s *MetadataService) Process(ctx context.Context, req ProcessRequest) (*Pro
 	}
 
 	folderID := parseProcessFolderID(req.FolderID)
+	ctx, err = s.withItemChainScope(ctx, req.ContentID, folderID)
+	if err != nil {
+		return nil, err
+	}
 	languages, err := s.resolveProcessLanguages(ctx, req, folderID)
 	if err != nil {
 		return nil, err
@@ -1659,14 +1671,16 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 			selectionHints = &hintsCopy
 		}
 		searchQuery = suppressTitleYearFallbackForTrustedIDs(searchQuery)
-		searchProviders := func(query SearchQuery) []SearchResult {
+		searchProviders := func(query SearchQuery) ([]SearchResult, bool) {
 			resultsForQuery := make([]SearchResult, 0)
+			remoteTransientError := false
 			for _, p := range itemChain {
 				sp, ok := p.(SearchProvider)
 				if !ok {
 					continue
 				}
-				if _, local := p.(IdentityHintProvider); local && skipLocalProvider {
+				_, local := p.(IdentityHintProvider)
+				if local && skipLocalProvider {
 					continue
 				}
 				results, searchErr := sp.Search(ctx, query)
@@ -1676,6 +1690,9 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 					continue
 				}
 				if searchErr != nil {
+					if !local && hasTransientMatchError([]error{searchErr}) {
+						remoteTransientError = true
+					}
 					if handleProvider404(provider404s, accumulatedIDs, p.Slug(), searchErr,
 						"title", query.Title,
 						"year", query.Year,
@@ -1706,16 +1723,16 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 					}
 					resultsForQuery = append(resultsForQuery, result)
 				}
-				if _, local := p.(IdentityHintProvider); !local {
+				if !local {
 					for _, r := range results {
 						nfoVerifiedIDs = recordVerifiedIDs(nfoVerifiedIDs, r.ProviderIDs, nfoHintIDs)
 					}
 				}
 			}
-			return resultsForQuery
+			return resultsForQuery, remoteTransientError
 		}
 
-		allResults := searchProviders(searchQuery)
+		allResults, remoteTransientErr := searchProviders(searchQuery)
 		// A dead NFO identity leaves the tag ids alone: when a provider
 		// rejected every id the NFO named, search again with the ids it
 		// replaced, less any the providers just rejected. Clearing the NFO's
@@ -1732,7 +1749,7 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 				}
 			}
 			nfoReplacedTagIDs, nfoHintIDs, nfoVerifiedIDs = nil, nil, nil
-			allResults = searchProviders(searchQuery)
+			allResults, remoteTransientErr = searchProviders(searchQuery)
 		}
 
 		candidates := NormalizeCandidatesForLanguage(allResults, contentType, searchQuery.Language)
@@ -1746,8 +1763,13 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 		for _, p := range itemChain {
 			providerPriority = append(providerPriority, p.Slug())
 		}
-		trySelection := func(hints *MatchHints, selectionCandidates []MatchCandidate) (*MatchCandidate, bool) {
+		trySelection := func(hints *MatchHints, selectionCandidates []MatchCandidate, partialRemoteSearch bool) (*MatchCandidate, bool) {
 			selected, ok := selectInitialMatchCandidate(hints, selectionCandidates, providerPriority)
+			// A lone-result match assumes no other configured provider has rivals;
+			// retry instead of persisting when a remote provider failed transiently.
+			if ok && partialRemoteSearch && slices.Contains(selected.MatchReasons, "sole_exact_title") {
+				return nil, false
+			}
 			if ok {
 				return selected, true
 			}
@@ -1765,7 +1787,7 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 			candidates []MatchCandidate
 		}
 		aliasAttempts := []aliasAttempt{{selectionHints, candidates}}
-		winner, matched := trySelection(selectionHints, candidates)
+		winner, matched := trySelection(selectionHints, candidates, remoteTransientErr)
 		// Structured IDs remain decisive and never fall back to a title search.
 		// For title/year identities, try independently parsed path hypotheses only
 		// after the primary identity fails. Each attempt is bounded and scored
@@ -1786,13 +1808,14 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 				alternateQuery := searchQuery
 				alternateQuery.Title = alternate.Title
 				alternateQuery.Year = alternate.Year
-				alternateResults := searchProviders(alternateQuery)
+				alternateResults, alternateRemoteTransientErr := searchProviders(alternateQuery)
+				remoteTransientErr = remoteTransientErr || alternateRemoteTransientErr
 				alternateCandidates := NormalizeCandidatesForLanguage(alternateResults, contentType, alternateQuery.Language)
 				if len(alternateCandidates) == 0 {
 					continue
 				}
 				aliasAttempts = append(aliasAttempts, aliasAttempt{&alternateHints, alternateCandidates})
-				alternateWinner, alternateMatched := trySelection(&alternateHints, alternateCandidates)
+				alternateWinner, alternateMatched := trySelection(&alternateHints, alternateCandidates, remoteTransientErr)
 				if len(candidates) == 0 || alternateMatched || bestCandidateScore(&alternateHints, alternateCandidates) > bestCandidateScore(effectiveHints, candidates) {
 					candidates = alternateCandidates
 					effectiveHints = &alternateHints
@@ -2541,6 +2564,9 @@ func hasTransientMatchError(errs []error) bool {
 		if err == nil || errors.Is(err, ErrLocalMetadataUnavailable) {
 			continue // classified above, not by its message
 		}
+		if errors.Is(err, pluginhost.ErrPluginUnhealthy) {
+			return true
+		}
 		switch status.Code(err) {
 		case codes.DeadlineExceeded, codes.ResourceExhausted, codes.Aborted, codes.Unavailable:
 			return true
@@ -3026,6 +3052,12 @@ func (s *MetadataService) mergeAndPersist(
 				slog.WarnContext(ctx, "metadata: leaving credits unchanged", "component", "metadata",
 					"content_id", contentID, "error", creditsErr)
 			}
+		}
+		// Episode labels belong to whichever provider the series is matched
+		// to. An Identify picks that provider anew, even when no trusted ID
+		// differs (a Sportarr league has none), so only its answer counts.
+		if req.Mode == ModeIdentify {
+			existingResult.EpisodeLabels = ""
 		}
 		// A correction's stored values describe another title, and a reset's
 		// or a Complete Refresh's are what the admin asked to replace: either
@@ -4774,6 +4806,10 @@ func (s *MetadataService) refreshSeriesChildTarget(
 		return err
 	} else if ignored {
 		return ErrMetadataNotFound
+	}
+	ctx, err = s.withItemChainScope(ctx, seriesID, folderID)
+	if err != nil {
+		return err
 	}
 
 	languages, err := s.resolveProcessLanguages(ctx, ProcessRequest{
@@ -9648,6 +9684,7 @@ func itemToMetadataResult(item *models.MediaItem) *MetadataResult {
 		result.SeasonCount = *item.SeasonCount
 	}
 	result.ShowStatus = item.ShowStatus
+	result.EpisodeLabels = item.EpisodeLabels
 
 	return result
 }
@@ -9732,6 +9769,7 @@ func metadataResultToItem(r *MetadataResult, contentType string) *models.MediaIt
 	// manga enrichment pipeline). Pass non-series values through untouched so
 	// a round-trip through itemToMetadataResult can never mangle them.
 	if contentType == "series" {
+		item.EpisodeLabels = models.NormalizeEpisodeLabels(r.EpisodeLabels)
 		item.ShowStatus = showstatus.Normalize(r.ShowStatus)
 	} else {
 		item.ShowStatus = r.ShowStatus

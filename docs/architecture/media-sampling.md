@@ -67,7 +67,7 @@ Supported:
 | Part | Values |
 |---|---|
 | Sampling mode | `Window` (start and duration; `KeyframesOnly` decodes only video keyframes and needs `Stats`), `Samples` (the keyframe at or before each of a list of times; `Stats` or `Sheets`), `At` (the frame at a time; `Images` only) |
-| Outputs | `Audio.Fingerprint` (raw Chromaprint points), `Audio.Silence` (silencedetect intervals), `Audio.Speech` (speech-band level every 10 ms), `Stats` (per-frame picture statistics), `Images` (JPEG images), `Sheets` (JPEG sprite sheets of the samples) |
+| Outputs | `Audio.Fingerprint` (raw Chromaprint points), `Audio.Silence` (silencedetect intervals, on the source's channels or, with `Stereo`, on its stereo downmix), `Audio.Speech` (speech-band level every 10 ms), `Stats` (per-frame picture statistics), `Images` (JPEG images), `Sheets` (JPEG sprite sheets of the samples) |
 | Attempts | software; hardware (QSV, VAAPI, VideoToolbox) for requests with a video output (`Images`, `Stats`, or `Sheets`), and NVENC's CUDA decoder for `Sheets`; see [Hardware decode](#hardware-decode) |
 
 Audio and `Stats` may share one run: ffmpeg reads the input once and writes
@@ -84,6 +84,11 @@ filter instance is told apart by its position in the chain
 pixels darker than each threshold (`PBlack`), and luma and saturation
 minimum, 10th percentile, average, 90th percentile, and maximum. A frame
 missing any value, such as one cut short when ffmpeg stopped, is dropped.
+`Result.VideoFrames` is ffmpeg's own count of the frames the `Stats` output
+received, from its last `frame=` progress line, and is absent when ffmpeg
+printed none. A caller tells a span with no frame (zero)
+from frames the log parsers could not read (a count with no `Frames`): the
+credits tail pass stores the first as `sparse` and retries the second.
 
 `Samples` reads only the stretches of the file it samples. The runner first
 opens the input on its own (`-t 0` stream copy) and reads the container and

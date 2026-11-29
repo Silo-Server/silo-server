@@ -329,6 +329,10 @@ func ValidateThrottleAttestation(req TranscodeStartRequest, response TranscodeSt
 type HealthResponse struct {
 	Status     string `json:"status"`
 	ActiveJobs int32  `json:"active_jobs"`
+	// ActiveJobsByKind breaks ActiveJobs down by nodepool.JobKind, naming
+	// every kind. The core's planner spreads each kind of work evenly across
+	// nodes from it.
+	ActiveJobsByKind map[nodepool.JobKind]int `json:"active_jobs_by_kind"`
 	// CapabilitiesHash identifies this node's last computed hardware capability
 	// snapshot. It is read from the stored snapshot only — health must stay a
 	// cheap liveness answer, so it never triggers a probe — and is empty until
@@ -460,19 +464,26 @@ type Server struct {
 	mediaSamples     *mediasample.Limiter
 	// mediaSampleWait overrides mediasample.MaxRemoteAdmissionWait in tests.
 	mediaSampleWait time.Duration
-	mu              sync.RWMutex
+	// reconstructStartupWait overrides playback.ManifestStartupTimeout for a
+	// rebuild's attempts in tests; zero keeps the default.
+	reconstructStartupWait time.Duration
+	mu                     sync.RWMutex
 	// reloadMu keeps force-reload teardown atomic with session creation and
 	// reconstruction. It is always acquired before lifecycleMu or mu.
 	reloadMu   sync.RWMutex
 	activeJobs atomic.Int32
+	// jobKinds breaks activeJobs down by kind; see countJob and endJob.
+	jobKinds jobKindCounts
 	// jobCap is the node's own job cap, 0 for none; admission guards
-	// admitted, the new work it let in that activeJobs does not count yet,
+	// admitted, the new work it let in that activeJobs does not count yet
+	// (admittedKinds by kind; health reports both, see reportedJobs),
 	// remuxSeen, when each progressive remux transport was last served, and
 	// continuing, the overlap allowances granted per playback session and
 	// not yet registered. See jobcap.go.
 	jobCap          atomic.Int32
 	admission       sync.Mutex
 	admitted        int
+	admittedKinds   map[nodepool.JobKind]int
 	remuxSeen       map[string]time.Time
 	continuing      map[string]int
 	remuxSeenPruned time.Time
@@ -660,6 +671,22 @@ func (s *Server) restartSessionLocked(ctx context.Context, sessionID string, ses
 		return playback.ErrSessionSuperseded
 	}
 	return session.Restart(ctx, seekSeconds, startSegment)
+}
+
+// WithStreamEnds returns sessions with each transcode's learned media end
+// filled in (playback.TranscodeSession.LearnedStreamEnd), for the node's
+// report.
+func (s *Server) WithStreamEnds(sessions []nodesessions.SessionInfo) []nodesessions.SessionInfo {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	for i := range sessions {
+		if live, ok := s.sessions[sessions[i].SessionID]; ok {
+			if end, ok := live.LearnedStreamEnd(); ok {
+				sessions[i].StreamEndSeconds, sessions[i].StreamPlannedSeconds = end.Seconds, end.PlannedSeconds
+			}
+		}
+	}
+	return sessions
 }
 
 // restartSegmentLocked resolves and applies missing-segment recovery while the
@@ -954,17 +981,18 @@ func (s *Server) reapSession(sessionID string, session *playback.TranscodeSessio
 // encoder is counted by nothing and a re-probe admitted in the gap smoke-encodes
 // beside it.
 func (s *Server) closeSessionOffGPU(session *playback.TranscodeSession) error {
-	return s.retireGPUSession(session.Close)
+	return s.retireGPUSession(sessionJobKind(session), session.Close)
 }
 
-// retireGPUSession drops the node's job count and runs one session's teardown
-// with the gate holding it as work throughout. The hold discipline is the same
-// whatever the teardown is, which is why it is separate from what it closes.
-func (s *Server) retireGPUSession(close func() error) error {
+// retireGPUSession drops the node's job count for a job of kind and runs one
+// session's teardown with the gate holding it as work throughout. The hold
+// discipline is the same whatever the teardown is, which is why it is
+// separate from what it closes.
+func (s *Server) retireGPUSession(kind nodepool.JobKind, teardown func() error) error {
 	s.gpu.holdWork()
 	defer s.gpu.endWork()
-	s.activeJobs.Add(-1)
-	return close()
+	s.endJob(kind)
+	return teardown()
 }
 
 // SetStreamTelemetry wires local stream observation. A nil registry is a
@@ -1140,7 +1168,7 @@ func (s *Server) handleDownloadPrepare(w http.ResponseWriter, r *http.Request) {
 		// (another recipe), so the node has to encode after all. Admitted
 		// before the receipt goes, so a refusal leaves the artifact that is
 		// there usable for the recipe it answers.
-		admitted, refused := s.admitNewPreparation(w)
+		admitted, refused := s.admitNewPreparation(w, req.JobKind())
 		if refused {
 			return
 		}
@@ -1154,8 +1182,9 @@ func (s *Server) handleDownloadPrepare(w http.ResponseWriter, r *http.Request) {
 
 	jobCtx, cancelJob := sourceContext(r.Context(), source)
 	defer cancelJob()
-	s.countJob(slot)
-	defer s.activeJobs.Add(-1)
+	prepareKind := req.JobKind()
+	s.countJob(slot, prepareKind)
+	defer s.endJob(prepareKind)
 	if s.tracker != nil {
 		trackingID := "download-" + req.ArtifactID
 		s.tracker.Track(jobCtx, nodesessions.SessionInfo{
@@ -1414,10 +1443,13 @@ func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
 		redacted := usage.RedactPath()
 		artifacts = &redacted
 	}
+	status := s.healthStatus()
+	activeJobs, activeJobsByKind := s.reportedJobs(status == HealthStatusDrained)
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(HealthResponse{
-		Status:             s.healthStatus(),
-		ActiveJobs:         s.activeJobs.Load(),
+		Status:             status,
+		ActiveJobs:         activeJobs,
+		ActiveJobsByKind:   activeJobsByKind,
 		CapabilitiesHash:   s.storedCapabilityHash(),
 		System:             snapshot.System,
 		GPU:                snapshot.GPU,
@@ -2007,7 +2039,7 @@ func (s *Server) handleStart(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	unlock()
-	s.countJob(slot)
+	s.countJob(slot, sessionJobKind(session))
 	s.armSessionThrottler(session, req.ThrottleSeconds)
 
 	w.WriteHeader(http.StatusAccepted)
@@ -2213,7 +2245,7 @@ func (s *Server) spawnReconstruct(r *http.Request, sessionID string, requestedSe
 	s.registerSessionLocked(sessionID, session, identityOfResolution(resolution), source)
 	sourceOwned = true
 	s.mu.Unlock()
-	s.activeJobs.Add(1)
+	s.countJob(nil, sessionJobKind(session))
 	s.armSessionThrottler(session, card.ThrottleSeconds)
 
 	s.trackRebuilt(r.Context(), sessionID, session, resolution)
@@ -2284,69 +2316,24 @@ func (s *Server) reconstructOpts(sessionID string, card playback.RecipeCard, cfg
 	return opts
 }
 
-// startReconstructProcess starts a rebuild's FFmpeg. Under hw_accel=auto the
-// reconstruct walks the same safer paths as a fresh start in this output
-// directory, keeping a slow process rather than duplicating it. Under an
-// explicit backend it starts once, and when the GPU decoder rejects the
-// source (a card minted where the GPU decodes it) it moves to CPU decoding.
-// An accel StartupRetryHWAccel would change (VideoToolbox, or QSV/VAAPI
-// without a render device) is not waited on by the pipeline: it keeps the
-// software-encode retry below, which has its own wait.
+// startReconstructProcess starts a rebuild's FFmpeg in the lost session's
+// output directory, with the node's fresh-start retry policy. Under
+// hw_accel=auto it walks the same safer paths as a fresh start. Under an
+// explicit backend whose early exit StartupRetryHWAccel answers with another
+// accel (VideoToolbox, or QSV/VAAPI without a render device), it waits for a
+// manifest this process wrote and retries once in software; otherwise it
+// starts once, moving to CPU decoding when the GPU decoder rejects the
+// source. Any attempt still running at its deadline is kept, not duplicated.
+// See playback.StartReconstructTranscode.
 func (s *Server) startReconstructProcess(rebuildCtx context.Context, r *http.Request, sessionID string, opts playback.TranscodeOpts) (*playback.TranscodeSession, error) {
-	pipeline := s.autoTranscodePipeline(rebuildCtx, opts)
-	retryAccel := opts.HWAccel
-	if !pipeline.Enabled() {
-		retryAccel = playback.StartupRetryHWAccel(opts)
-	}
-	var (
-		session *playback.TranscodeSession
-		err     error
-	)
-	if retryAccel != opts.HWAccel {
-		session, err = playback.StartTranscode(rebuildCtx, opts)
-	} else {
-		session, err = playback.StartReconstructTranscode(rebuildCtx, pipeline, playback.TranscodeStartup{Timeout: playback.ManifestStartupTimeout})
-	}
+	session, err := playback.StartReconstructTranscode(rebuildCtx, s.autoTranscodePipeline(rebuildCtx, opts), playback.TranscodeStartup{
+		Timeout:     s.reconstructStartupWait,
+		LegacyRetry: playback.TranscodeStartupRetryAccelChange,
+	})
 	if err != nil {
 		slog.ErrorContext(r.Context(), "transcode node reconstruct start failed", "component", "transcodenode", "error", err,
 			"session", sessionID, "playback_session_id", sessionID)
 		return nil, err
-	}
-
-	// Readiness is normally the caller's concern, but a VideoToolbox session
-	// can die at encoder init (e.g. a session the hardware cannot create at
-	// these dimensions), and registering the dead session would serve this
-	// media as permanently missing. Outside the automatic pipeline, mirror
-	// handleStart's software retry for the accel StartupRetryHWAccel would
-	// change. The rebuild reuses the lost session's output directory, so wait
-	// for a manifest this process wrote: the previous one would report a
-	// process that died at startup as ready and skip the retry (#4099).
-	if retryAccel != opts.HWAccel {
-		if _, waitErr := session.WaitForGenerationManifest(playback.ManifestStartupTimeout); waitErr != nil {
-			if session.IsRunning() {
-				slog.WarnContext(r.Context(), "reconstructed transcode slow to produce a manifest", "component", "transcodenode",
-					"error", waitErr, "session", sessionID, "playback_session_id", sessionID)
-			} else {
-				// Keep the shared output directory: the retry writes into it.
-				_ = session.CloseProcess()
-				slog.WarnContext(r.Context(), "reconstructed transcode crashed during startup; retrying with software encoding",
-					"component", "transcodenode", "error", waitErr, "session", sessionID, "playback_session_id", sessionID)
-				retryOpts := opts
-				retryOpts.HWAccel = retryAccel
-				session, err = playback.StartTranscode(rebuildCtx, retryOpts)
-				if err != nil {
-					slog.ErrorContext(r.Context(), "transcode node reconstruct retry failed", "component", "transcodenode", "error", err,
-						"session", sessionID, "playback_session_id", sessionID)
-					return nil, err
-				}
-				if _, retryErr := session.WaitForGenerationManifest(playback.ManifestStartupTimeout); retryErr != nil {
-					_ = session.Close()
-					slog.ErrorContext(r.Context(), "reconstructed software retry failed readiness check", "component", "transcodenode", "error", retryErr,
-						"session", sessionID, "playback_session_id", sessionID)
-					return nil, retryErr
-				}
-			}
-		}
 	}
 	return session, nil
 }
@@ -2475,7 +2462,7 @@ func (s *Server) handleRemux(w http.ResponseWriter, r *http.Request) {
 		overlap, continues = s.claimContinuation(playbackSessionID, time.Now())
 		defer overlap.release()
 		if !continues {
-			admitted, ok := s.admitJob()
+			admitted, ok := s.admitJob(nodepool.StreamJobKind(false, claims.TranscodeAudio))
 			if !ok {
 				writeAtCapacity(w)
 				return
@@ -2587,9 +2574,10 @@ func (s *Server) handleRemux(w http.ResponseWriter, r *http.Request) {
 
 	// The remux is registered above, so it counts as running from here: its
 	// slot when it was new work, the overlap allowance when it continued.
-	s.countJob(slot)
+	remuxKind := nodepool.StreamJobKind(false, claims.TranscodeAudio)
+	s.countJob(slot, remuxKind)
 	overlap.release()
-	defer s.activeJobs.Add(-1)
+	defer s.endJob(remuxKind)
 	s.noteRemux(playbackSessionID, time.Now())
 	defer func() { s.noteRemux(playbackSessionID, time.Now()) }()
 	if s.tracker != nil {
@@ -2926,6 +2914,9 @@ func (s *Server) handleSegment(w http.ResponseWriter, r *http.Request) {
 		},
 	})
 	if err != nil {
+		if session.ServePastEndOfStream(w, name, err) {
+			return
+		}
 		if r.Context().Err() != nil {
 			// net/http also ends the context of a client that only
 			// half-closed and is still reading. Answer it as a timed-out

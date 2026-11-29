@@ -23,7 +23,9 @@ import (
 	"github.com/robfig/cron/v3"
 )
 
-// Direct connection settings control the hidden self-check, not a running engine.
+// Direct connection settings control the readiness self-check and the API host's
+// direct engine: the toggle starts and stops the engine, and port mapping and the
+// STUN list are the engine's own configuration.
 const (
 	DirectConnectionsEnabledSettingKey     = "direct_connections.enabled"
 	DirectConnectionsPortMappingSettingKey = "direct_connections.port_mapping"
@@ -318,6 +320,17 @@ const ServerLocalURLSettingKey = "server.local_url"
 // Read per request, so a change applies without restart.
 const WebMediaURLSettingKey = "server.web_media_url"
 
+// The range of auth.password_min_length: never below the built-in minimum,
+// and never above the 72-byte bcrypt limit a password must also fit.
+const (
+	PasswordMinLengthFloor   = 8
+	PasswordMinLengthCeiling = 72
+)
+
+// ServerPublicURLSettingKey is the server's public URL. OAuth sign-in needs
+// it, so turning local password sign-in off reads it too.
+const ServerPublicURLSettingKey = "server.public_url"
+
 // External sign-in settings (docs/architecture/external-sign-in.md).
 const (
 	// AuthLocalPasswordLoginSettingKey turns local password sign-in on or off
@@ -339,6 +352,17 @@ const (
 	// creates keys. Turning it off stops new keys and leaves existing ones
 	// working until they are revoked.
 	AuthUserAPIKeysSettingKey = "auth.user_api_keys" //nolint:gosec // A setting name, not a credential.
+	// AuthPasswordMinLengthSettingKey is the fewest characters a new local
+	// password may have, from PasswordMinLengthFloor to PasswordMinLengthCeiling.
+	// The password policy settings apply when a password is chosen or
+	// replaced; passwords already stored keep working.
+	AuthPasswordMinLengthSettingKey = "auth.password_min_length"
+	// AuthPasswordRequireUppercaseSettingKey asks a new local password for a
+	// capital letter.
+	AuthPasswordRequireUppercaseSettingKey = "auth.password_require_uppercase"
+	// AuthPasswordRequireSpecialSettingKey asks a new local password for a
+	// punctuation mark or symbol.
+	AuthPasswordRequireSpecialSettingKey = "auth.password_require_special"
 	// AuthProviderRecheckIntervalSettingKey is how old an identity's last
 	// provider check may be before a session refresh asks the provider again.
 	AuthProviderRecheckIntervalSettingKey = "auth.provider_recheck_interval"
@@ -428,6 +452,9 @@ var adminSettingDefaults = map[string]string{
 	AuthLocalPasswordLoginSettingKey:          "true",
 	AuthEmailAutoMatchSettingKey:              "false",
 	AuthUserAPIKeysSettingKey:                 "false",
+	AuthPasswordMinLengthSettingKey:           strconv.Itoa(PasswordMinLengthFloor),
+	AuthPasswordRequireUppercaseSettingKey:    "false",
+	AuthPasswordRequireSpecialSettingKey:      "false",
 	AuthProviderRecheckIntervalSettingKey:     "12h",
 	AuthProviderRecheckOutagePolicySettingKey: AuthRecheckFailOpen,
 
@@ -503,6 +530,7 @@ var adminSettingDefaults = map[string]string{
 	Allow4KTranscodeSettingKey:                       "true",
 	playback.TranscodeThrottleEnabledSettingKey:      strconv.FormatBool(playback.DefaultTranscodeThrottleEnabled),
 	playback.TranscodeThrottleSecondsSettingKey:      strconv.Itoa(playback.DefaultTranscodeThrottleSeconds),
+	playback.PausedSessionTimeoutSettingKey:          strconv.Itoa(playback.DefaultPausedSessionTimeoutMinutes),
 
 	"audiobookshelf_compat.enabled":            "true",
 	"jellyfin_compat.enabled":                  "true",
@@ -785,6 +813,7 @@ func NormalizeAdminSetting(key, raw string) (string, error) {
 		"catalog.search.meilisearch.semantic_enabled", "catalog.search.meilisearch.binary_quantized",
 		"s3.public_path_style", "s3.private_path_style", "s3.user_db_path_style",
 		AuthLocalPasswordLoginSettingKey, AuthEmailAutoMatchSettingKey, AuthUserAPIKeysSettingKey, ServerLANDiscoverySettingKey,
+		AuthPasswordRequireUppercaseSettingKey, AuthPasswordRequireSpecialSettingKey,
 		BackupEnabledSettingKey, BackupIncludeIntroFingerprintsSettingKey, BackupIncludeSubtitlesSettingKey,
 		BackupS3PathStyleSettingKey:
 		return normalizeAdminBool(key, value)
@@ -797,6 +826,8 @@ func NormalizeAdminSetting(key, raw string) (string, error) {
 		return fmt.Sprintf("%02d:%02d", hour, minute), nil
 	case BackupKeepSettingKey:
 		return normalizeAdminInt(key, value, MinBackupKeep, MaxBackupKeep)
+	case AuthPasswordMinLengthSettingKey:
+		return normalizeAdminInt(key, value, PasswordMinLengthFloor, PasswordMinLengthCeiling)
 	case BackupDestinationSettingKey:
 		return normalizeAdminEnum(key, value, BackupDestinationDefault, BackupDestinationS3)
 	case BackupS3EndpointSettingKey:
@@ -871,6 +902,9 @@ func NormalizeAdminSetting(key, raw string) (string, error) {
 		return normalizeAdminInt(key, value, 1, 99)
 	case playback.TranscodeThrottleSecondsSettingKey:
 		return normalizeAdminInt(key, value, 60, 86400)
+	case playback.PausedSessionTimeoutSettingKey:
+		// Zero turns the timeout off.
+		return normalizeAdminInt(key, value, 0, playback.MaxPausedSessionTimeoutMinutes)
 	case playbackSegmentRetentionSettingKey:
 		normalized, err := normalizeAdminInt(key, value, 0, 86400)
 		if err != nil {

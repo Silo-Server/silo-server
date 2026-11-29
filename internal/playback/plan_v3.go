@@ -1323,6 +1323,14 @@ func hlsNativeAudioCodecV3(codec string) bool {
 	return false
 }
 
+// progressiveCopyFitsMP4V3 reports whether a progressive remux, which always
+// writes MP4, can stream-copy an audio codec. FFmpeg's MP4 muxer refuses a
+// TrueHD copy as experimental (exit 88), so TrueHD is converted even when the
+// client decodes it.
+func progressiveCopyFitsMP4V3(codec string) bool {
+	return normalizeCodecV3(codec) != audioCodecTrueHD
+}
+
 type resolvedToneMapRecipeV3 struct {
 	policy      tonemap.Policy
 	mode        tonemap.Mode
@@ -1629,7 +1637,7 @@ func ladderRungForLabelV3(label string) (ladderRungV3, bool) {
 
 // sourceLadderHeightV3 classifies a source by the smallest class whose bounds
 // contain both dimensions, the scanner's buckets for a file's resolution label
-// (scanner.mapResolution). Cropped and cinema-aspect encodes therefore land in
+// (scanner.ResolutionLabel). Cropped and cinema-aspect encodes therefore land in
 // the class the catalog shows: 1918x872 is 1080p and 3840x1540 is 2160p. An 8K
 // source is 4320p, above every rung, so its 4K rungs scale down to 2160 lines.
 func sourceLadderHeightV3(source SourceDescriptorV3) int {

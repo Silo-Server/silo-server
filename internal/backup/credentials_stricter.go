@@ -59,9 +59,13 @@ const (
 	tablePersonalCollections = "user_personal_collections"
 )
 
-// The keys a row is matched by.
+// The keys a row is matched by. An account is matched by its name and when
+// it was created, as sameAccount matches one: a live account created since
+// the backup can hold an id, and even a name, that another account has in
+// the backup. The time is written in UTC, so neither session's time zone
+// changes it.
 const (
-	accountKey = `lower(coalesce(t.username, t.email, ''))`
+	accountKey = `lower(coalesce(t.username, t.email, '')) || ' ' || to_char(t.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS.US')`
 	pluginKey  = `t.plugin_id`
 	noKey      = `''`
 	profileKey = `t.user_id::text`
@@ -192,8 +196,10 @@ const (
 // not stricterFlags, each with why the backup's value is the one to keep.
 var restoredFlagColumns = map[string]string{
 	"access_groups.is_default":                                "which group new accounts join; the invitation carry compares the policy it grants",
+	"admin_playback_history.compat_origin":                    whyHistory,
 	"admin_playback_history.completed":                        whyHistory,
 	"admin_playback_history.measured":                         whyHistory,
+	"admin_playback_history.route_facts_recorded":             whyHistory,
 	"autoscan_settings.id":                                    whyKey,
 	"download_artifacts.progress_unavailable":                 whyFacts,
 	"download_artifacts.tone_map_dv_bl_compat_id_present":     whyFacts,

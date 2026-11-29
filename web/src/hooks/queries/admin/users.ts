@@ -4,6 +4,7 @@ import {
   deleteAdminSettingValue,
   captureAdminSettingAuthority,
 } from "@/api/v2/adminAccountSettings";
+import { requireAdminAuthority } from "@/api/v2/adminAuthority";
 import {
   listAdminDevices,
   getAdminDevice,
@@ -35,6 +36,11 @@ import { SETTING_DEFINITIONS, SETTING_KEYS, type SettingKey } from "@/lib/settin
 import { adminKeys } from "../keys";
 import { settingWriteOptions, toastSettingWriteError } from "../settingWriteOffline";
 import { useAdminUserProfiles } from "./history";
+import {
+  MIRRORED_SETTING_KEYS,
+  withSavedSettingRow,
+  type AdminSettingValueRow,
+} from "./mirroredSettings";
 import { toast } from "sonner";
 import { t } from "@/i18n";
 
@@ -143,11 +149,16 @@ export function settingValueFromString(key: string, raw: string): unknown {
   }
 }
 
+const adminUserSettingValuesKey = (
+  authority: Parameters<typeof adminUserScope>[0],
+  userId: number,
+) => [...adminUsersKey(adminUserScope(authority)), "settings", userId];
+
 /** Every explicit canonical value the target user has stored, all scopes. */
 function useAdminUserSettingValues(userId: number) {
   const authority = captureProfileRequestContext();
   return useQuery({
-    queryKey: [...adminUsersKey(adminUserScope(authority)), "settings", userId],
+    queryKey: adminUserSettingValuesKey(authority, userId),
     queryFn: async () => {
       const response = await listAdminSettingValues(
         userId,
@@ -168,10 +179,65 @@ function invalidateAdminDeviceCaches(
 ) {
   // Device overrides derive from the canonical values list, which lives under
   // the userSettings key.
-  queryClient.invalidateQueries({
-    queryKey: [...adminUsersKey(adminUserScope(authority)), "settings", userId],
-  });
+  queryClient.invalidateQueries({ queryKey: adminUserSettingValuesKey(authority, userId) });
   queryClient.invalidateQueries({ queryKey: adminKeys.devices() });
+}
+
+/**
+ * Takes removed setting rows out of the cached settings list before the
+ * removal settles. The Preferences tab and a reopened subtitle appearance
+ * editor read their rows and override flags from that list, so they can't
+ * wait on a refetch that may be slow, skipped or fail: they would offer the
+ * deleted values back.
+ */
+async function dropAdminSettingRows(
+  queryClient: ReturnType<typeof useQueryClient>,
+  authority: ReturnType<typeof captureAdminSettingAuthority>,
+  userId: number,
+  identity: AdminSettingIdentity,
+  removedKeys: readonly string[],
+) {
+  if (removedKeys.length === 0) return;
+  const keys = new Set(
+    removedKeys.flatMap((key) => {
+      const mirror = MIRRORED_SETTING_KEYS[key];
+      return mirror ? [key, mirror] : [key];
+    }),
+  );
+  // useAdminUserDeviceSettings reports a missing id as "".
+  const same = (a: string | number | null | undefined, b: string | number | undefined) =>
+    String(a ?? "") === String(b ?? "");
+  const settingsKey = adminUserSettingValuesKey(authority, userId);
+  await queryClient.cancelQueries({ queryKey: settingsKey });
+  queryClient.setQueryData<AdminSettingValueRow[]>(settingsKey, (rows) =>
+    rows?.filter(
+      (row) =>
+        !(
+          row.scope === identity.scope &&
+          same(row.profile_id, identity.profileId) &&
+          same(row.client_family, identity.clientFamily) &&
+          same(row.device_id, identity.deviceId) &&
+          same(row.library_id, identity.libraryId) &&
+          same(row.series_id, identity.seriesId) &&
+          keys.has(row.key)
+        ),
+    ),
+  );
+}
+
+/** Takes reset device overrides out of the cached settings list. */
+function dropAdminDeviceOverrideRows(
+  queryClient: ReturnType<typeof useQueryClient>,
+  authority: ReturnType<typeof captureAdminSettingAuthority>,
+  target: { userId: number; profileId: string; deviceId: string; keys: readonly string[] },
+) {
+  return dropAdminSettingRows(
+    queryClient,
+    authority,
+    target.userId,
+    { scope: "profile_device", profileId: target.profileId, deviceId: target.deviceId },
+    target.keys,
+  );
 }
 
 export const adminUsersKey = (scope = adminUserScope()) => [...adminKeys.users(), scope];
@@ -335,7 +401,7 @@ export function useUpdateAdminUserSetting() {
     onSuccess: (_data, variables) => {
       toast.success(t("web.admin.common.users.settingUpdated"));
       queryClient.invalidateQueries({
-        queryKey: [...adminUsersKey(adminUserScope(authority)), "settings", variables.userId],
+        queryKey: adminUserSettingValuesKey(authority, variables.userId),
       });
     },
     onError: (err) => {
@@ -367,10 +433,17 @@ export function useDeleteAdminUserSetting() {
       }
       await deleteAdminSettingValue(userId, key, identity, authority);
     },
-    onSuccess: (_data, variables) => {
+    onSuccess: async (_data, variables) => {
       toast.success(t("web.admin.common.users.settingReset"));
+      // A shortcut reset stores an empty document rather than deleting the
+      // row, so that row stays until the refetch brings the stored value.
+      if (variables.key !== SETTING_KEYS.NAV_SHORTCUTS) {
+        await dropAdminSettingRows(queryClient, authority, variables.userId, variables.identity, [
+          variables.key,
+        ]);
+      }
       queryClient.invalidateQueries({
-        queryKey: [...adminUsersKey(adminUserScope(authority)), "settings", variables.userId],
+        queryKey: adminUserSettingValuesKey(authority, variables.userId),
       });
     },
     onError: (err) => {
@@ -469,8 +542,17 @@ export function useUpdateAdminUserDeviceSetting() {
         settingValueFromString(key, value),
         authority,
       ),
-    onSuccess: (_data, variables) => {
+    onSuccess: async (stored, variables) => {
       toast.success(t("web.admin.common.users.deviceOverrideUpdated"));
+      // Put the stored row in the cached list before the save settles: the
+      // subtitle appearance editor builds each save on that row, and a
+      // reopened editor starts from it, so it can't wait on a refetch that may
+      // be slow, skipped (the list isn't on screen) or fail.
+      const settingsKey = adminUserSettingValuesKey(authority, variables.userId);
+      await queryClient.cancelQueries({ queryKey: settingsKey });
+      queryClient.setQueryData<AdminSettingValueRow[]>(settingsKey, (rows) =>
+        rows ? withSavedSettingRow(rows, stored) : rows,
+      );
       invalidateAdminDeviceCaches(queryClient, variables.userId, authority);
       queryClient.invalidateQueries({
         queryKey: adminKeys.deviceDetail(variables.userId, variables.deviceId),
@@ -488,7 +570,7 @@ export function useDeleteAdminUserDeviceSetting() {
   return useMutation({
     ...settingWriteOptions,
     retry: false,
-    mutationFn: ({
+    mutationFn: async ({
       userId,
       profileId,
       deviceId,
@@ -498,15 +580,28 @@ export function useDeleteAdminUserDeviceSetting() {
       profileId: string;
       deviceId: string;
       key: string;
-    }) =>
-      deleteAdminSettingValue(
-        userId,
-        key,
-        { scope: "profile_device", profileId, deviceId },
-        authority,
-      ),
-    onSuccess: (_data, variables) => {
+    }) => {
+      try {
+        await deleteAdminSettingValue(
+          userId,
+          key,
+          { scope: "profile_device", profileId, deviceId },
+          authority,
+        );
+      } catch (err) {
+        // 404: another admin or tab reset it first. That is the state this
+        // reset asked for, so it succeeds and drops the row like any other.
+        if (!(err instanceof V2ProblemError && err.status === 404)) throw err;
+        // Like a 204, it counts only while the profile that sent it is active.
+        requireAdminAuthority(authority);
+      }
+    },
+    onSuccess: async (_data, variables) => {
       toast.success(t("web.admin.common.users.deviceOverrideReset"));
+      await dropAdminDeviceOverrideRows(queryClient, authority, {
+        ...variables,
+        keys: [variables.key],
+      });
       invalidateAdminDeviceCaches(queryClient, variables.userId, authority);
       queryClient.invalidateQueries({
         queryKey: adminKeys.deviceDetail(variables.userId, variables.deviceId),
@@ -541,8 +636,17 @@ export function useDeleteAllAdminUserDeviceSettingsForDevice() {
       deviceId: string;
       keys: readonly string[];
     }) => {
+      // One delete clears both halves of a mirrored pair, so send it once: a
+      // second delete would erase a save made after the first one landed.
+      const sent = new Set<string>();
+      const deletes = keys.filter((key) => {
+        const mirror = MIRRORED_SETTING_KEYS[key];
+        if (sent.has(key) || (mirror !== undefined && sent.has(mirror))) return false;
+        sent.add(key);
+        return true;
+      });
       let completed = 0;
-      for (const key of keys) {
+      for (const key of deletes) {
         try {
           await deleteAdminSettingValue(
             userId,
@@ -550,23 +654,30 @@ export function useDeleteAllAdminUserDeviceSettingsForDevice() {
             { scope: "profile_device", profileId, deviceId },
             authority,
           );
-          completed++;
         } catch (err) {
-          if (err instanceof V2ProblemError && err.status === 404) {
-            completed++;
-            continue;
+          if (!(err instanceof V2ProblemError && err.status === 404)) {
+            // A failure without a readable reason (no connection) gets none: the
+            // count already says how far the reset got.
+            throw new Error(
+              t("web.admin.common.users.resetAllStopped", {
+                count: deletes.length,
+                count_text: deletes.length,
+                completed: completed,
+                reason: readableErrorText(err, ""),
+              }).trimEnd(),
+            );
           }
-          // A failure without a readable reason (no connection) gets none: the
-          // count already says how far the reset got.
-          throw new Error(
-            t("web.admin.common.users.resetAllStopped", {
-              count: keys.length,
-              count_text: keys.length,
-              completed: completed,
-              reason: readableErrorText(err, ""),
-            }).trimEnd(),
-          );
         }
+        completed++;
+        // Drop each row as its delete lands, not when the loop ends: a key
+        // reset before a later failure is gone too, and a save made while the
+        // rest of the loop runs must not be dropped with it.
+        await dropAdminDeviceOverrideRows(queryClient, authority, {
+          userId,
+          profileId,
+          deviceId,
+          keys: [key],
+        });
       }
       return { completed };
     },
