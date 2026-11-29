@@ -503,6 +503,13 @@
       "AccountPasswordCapability": {
         "additionalProperties": false,
         "properties": {
+          "add_password": {
+            "description": "Whether addAccountPassword would accept this caller now: its own login session (not an API key, an administrator acting as the account, or a session another app's key or demo sign-in opened), as the household's verified main profile, on an account with no password that no sign-in provider manages and that may sign in with a local password on this server. The answer can be stale; the operation decides again. A server that omits the field has no addAccountPassword",
+            "examples": [
+              false
+            ],
+            "type": "boolean"
+          },
           "allowed": {
             "description": "Whether the current principal may use the capability",
             "type": "boolean"
@@ -524,7 +531,7 @@
             "type": "integer"
           },
           "requires_current_password": {
-            "description": "Whether changePassword needs current_password; always true today",
+            "description": "True: changePassword always needs current_password. An account with no password adds one with addAccountPassword instead (see add_password)",
             "examples": [
               true
             ],
@@ -557,9 +564,28 @@
           "minimum_password_length",
           "maximum_password_bytes",
           "sign_out_other_sessions",
+          "add_password",
           "revision",
           "state",
           "allowed"
+        ],
+        "type": "object"
+      },
+      "AddAccountPasswordInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "new_password": {
+            "description": "The password; getPasswordPolicy describes the rules it must meet",
+            "examples": [
+              "margin fossil quench hollow"
+            ],
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "new_password"
         ],
         "type": "object"
       },
@@ -68715,6 +68741,200 @@
           "granted_app": {
             "verdict": "refused",
             "reason": "changes the account"
+          }
+        },
+        "x-silo-retry-safety": "natural_idempotent",
+        "x-silo-service-backed": true
+      }
+    },
+    "/api/v2/account/password/add": {
+      "post": {
+        "description": "Gives the caller's account, which has no password, its first one, with no current password to prove: an account that joined through the Silo app with app keys only, for example. Only the account's own login session may call it, a session opened by device sign-in included: an API key, an administrator acting as the account, and a session another app's key or demo sign-in opened are 403 permission_denied, and so is a caller who is not an administrator while the server is in demo mode. An account that has a password is 409 conflict: it changes it with changePassword. An account a sign-in provider manages (it has a sign-in provider account at a provider that is not a network provider only; linking one turned its own password sign-in off) is 403 local_login_disabled: an administrator can give it a password. The password must also be able to sign in on this server: a break-glass account always may; any other is 403 local_login_disabled while auth.local_password_login is off, and 403 not_permitted while a network sign-in provider refuses the account. The password passes the rules changePassword checks (422 at body.new_password). The operation stores it, turns the account's own password sign-in on, and ends the account's sign-in links (the link, the app code its redeem left and its set-password token). It signs nothing out: the account's sessions, app keys and device sign-ins stay, since no password they could have come from existed. Spends the password_change rate-limit budget that changePassword spends. Audited as user.password_added. Answers 204. getAccountPasswordCapability's add_password says beforehand whether this caller may. It creates lasting access to the shared account, so only the household's main profile may call it: X-Profile-Id must name the account's primary profile, with X-Profile-Token when that profile is PIN-protected (without it the request is 403 profile_verification_required); naming any other profile of the account is 403 main_profile_required, and an X-Profile-Id that names no profile of the account is 404 not_found. A request without X-Profile-Id is accepted only from an administrator account that has at most one profile, neither PIN-protected nor access-restricted; an administrator account with several profiles, or a PIN, names its main profile like any other account. Otherwise it is 403 main_profile_required. On this operation 403 permission_denied means the session itself may not do this, whatever profile it names. The operation checks the profile again once it holds the account: if the profile's PIN changed, it stopped being the main profile, or it was being written at that moment, the answer is 403 profile_verification_required with nothing changed, and the request is made again: an operation whose body carries a signed envelope (enrollAppKeys) needs a new challenge and a newly signed envelope, since the first challenge is spent; every other operation is sent again as it was.",
+        "operationId": "addAccountPassword",
+        "parameters": [
+          {
+            "description": "Optional. When present, it must name a profile of the authenticated account.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddAccountPasswordInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "408": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Timeout"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
+          },
+          "415": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Give an account with no password its first one.",
+        "tags": [
+          "account"
+        ],
+        "x-silo-class": "profile_scoped",
+        "x-silo-demo-restricted": true,
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "verdict": "refused",
+            "reason": "changes how the account signs in, or reads or hands out its other credentials"
           }
         },
         "x-silo-retry-safety": "natural_idempotent",

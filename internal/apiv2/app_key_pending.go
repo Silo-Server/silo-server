@@ -47,14 +47,19 @@ func mainProfileOnly(op Operation) Operation {
 	return op
 }
 
-// mainProfileChecker answers the household main-profile rule
-// (handlers.AuthHandler.ActsAsVerifiedMainProfile); the app key service and
-// the device login service both carry it.
+// verifiedMainProfileChecker answers the household main-profile rule
+// (handlers.AuthHandler.ActsAsVerifiedMainProfile).
+type verifiedMainProfileChecker interface {
+	ActsAsVerifiedMainProfile(ctx context.Context, userID int, activeProfileID string, verify func(*userstore.Profile) error) (bool, auth.ActingProfile, error)
+}
+
+// mainProfileChecker is verifiedMainProfileChecker with the key rule for
+// sessions; the app key service and the device login service both carry it.
 type mainProfileChecker interface {
+	verifiedMainProfileChecker
 	// SessionMayManageKeys refuses a session that may not do this whatever
 	// profile it names.
 	SessionMayManageKeys(context.Context, *auth.Claims) error
-	ActsAsVerifiedMainProfile(ctx context.Context, userID int, activeProfileID string, verify func(*userstore.Profile) error) (bool, auth.ActingProfile, error)
 }
 
 // requireVerifiedMainProfile refuses a request that does not act as the
@@ -74,7 +79,17 @@ func (reg *Registry) requireVerifiedMainProfile(ctx context.Context, svc mainPro
 	if err := svc.SessionMayManageKeys(ctx, claims); err != nil {
 		return none, appKeyProblem(err)
 	}
-	acted, acting, err := svc.ActsAsVerifiedMainProfile(ctx, claims.UserID, profileFrom(ctx), verifyHouseholdProfile(ctx))
+	return verifiedMainProfile(ctx, svc)
+}
+
+// verifiedMainProfile is requireVerifiedMainProfile's profile part, for an
+// operation whose handler has already applied a session rule of its own
+// (addAccountPassword, which a device sign-in's session may call): the
+// request must act as the household's main profile, verified with its PIN
+// when it has one. It answers the profile it checked.
+func verifiedMainProfile(ctx context.Context, svc verifiedMainProfileChecker) (auth.ActingProfile, error) {
+	none := auth.ActingProfile{}
+	acted, acting, err := svc.ActsAsVerifiedMainProfile(ctx, claimsFrom(ctx).UserID, profileFrom(ctx), verifyHouseholdProfile(ctx))
 	if errors.Is(err, access.ErrProfileUnverified) {
 		return none, NewProblem(TypeProfileVerificationRequired, "This change requires verifying the main profile's PIN.")
 	}

@@ -919,6 +919,9 @@ type AccountService interface {
 	AccountPasswordCapability(context.Context, *auth.Claims, string) (handlers.AccountPasswordCapabilityView, error)
 	AuthorizePasswordChange(context.Context, *auth.Claims, string) error
 	ChangePassword(ctx context.Context, claims *auth.Claims, currentPassword, newPassword string, signOutOtherSessions bool) error
+	// AddPassword gives the caller's account, which has no password, its
+	// first one, for the profile the route checked (addAccountPassword).
+	AddPassword(ctx context.Context, claims *auth.Claims, acting auth.ActingProfile, newPassword string) error
 	NeedsSetup(ctx context.Context) (bool, error)
 	SetupWizardCompleted(ctx context.Context) (bool, error)
 	CurrentUser(ctx context.Context, claims *auth.Claims) (handlers.UserView, error)

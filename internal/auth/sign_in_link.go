@@ -69,9 +69,9 @@ var (
 // the account is locked before the link rows on every path, as a link's
 // redeem takes them. Whatever ends a link calls it: a new link, a password
 // set by any route (the link's own, a reset, an administrator's, the
-// person's change), a change of the account's email address, signing the
-// account out everywhere or out of every other session, disabling the
-// account and promoting it.
+// person's change, the person adding a first one), a change of the
+// account's email address, signing the account out everywhere or out of
+// every other session, disabling the account and promoting it.
 func EndSignInLinksTx(ctx context.Context, db interface {
 	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
 }, userID int) error {

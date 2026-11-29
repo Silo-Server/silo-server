@@ -71,6 +71,12 @@ func TestEndingASignInLinkDB(t *testing.T) {
 				t.Fatal(err)
 			}
 		}},
+		{"the person adding their first password", func(t *testing.T, user *models.User, _ string) {
+			env.passwordless(t, user)
+			if err := env.signIn.AddPassword(ctx, env.loginSession(t, user, models.SessionOpenedPassword, nil), ActingProfile{}, "a first password"); err != nil {
+				t.Fatal(err)
+			}
+		}},
 		{"signing out every other session", func(t *testing.T, user *models.User, _ string) {
 			keep := env.loginSession(t, user, models.SessionOpenedPassword, nil)
 			inTx(t, func(tx pgx.Tx) error { return RevokeOtherSignInsInTransaction(ctx, tx, user.ID, keep.SessionID) })

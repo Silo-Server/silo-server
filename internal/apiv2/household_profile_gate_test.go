@@ -262,6 +262,7 @@ var householdGateExemptOperations = map[string]string{
 	"translateAdminItemMetadata":       exemptAdminCuration,
 	"updateAdminItemMetadata":          exemptAdminCuration,
 
+	"addAccountPassword":                   exemptAccount,
 	"approvePendingAppKey":                 exemptAccount,
 	"beginNotificationDiscordLink":         exemptAccount,
 	"changePassword":                       exemptAccount,

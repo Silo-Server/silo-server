@@ -120,9 +120,10 @@ characters." When a password breaks several rules, the code names one of them, s
 not rely on which. A translated client shows `error.field.<code>` instead. That text is generic, so
 `password_too_short` doesn't name the minimum; a client that wants to show it reads
 [`getPasswordPolicy`](#get-authpassword-policy-getpasswordpolicy) again. Every operation that sets a password
-except `changePassword` limits it to 8 to 72 characters in its schema, so a password outside that
-range gets `out_of_range` there before the policy runs. `changePassword` accepts 1 to 1024
-characters, so the policy codes cover every length in that range.
+except `changePassword` and `addAccountPassword` limits it to 8 to 72 characters in its schema, so a
+password outside that range gets `out_of_range` there before the policy runs. `changePassword` and
+`addAccountPassword` accept 1 to 1024 characters, so the policy codes cover every length in that
+range.
 
 | Code | Rule broken |
 | --- | --- |
@@ -132,7 +133,8 @@ characters, so the policy codes cover every length in that range.
 | `password_needs_special` | No punctuation mark or symbol while `auth.password_require_special` is on. |
 
 To change a password, the caller must prove knowledge of the current
-password. By default, changing the password does not revoke existing login sessions; users can
+password. An account with no password adds one with
+[`addAccountPassword`](#post-accountpasswordadd-addaccountpassword). By default, changing the password does not revoke existing login sessions; users can
 review and revoke those separately through the account sessions API. The change can also
 sign the account out everywhere else in the same step; see
 [`POST /account/password`](#post-accountpassword-changepassword).
@@ -170,7 +172,8 @@ version. It supports ETag revalidation and uses `Cache-Control: private, no-cach
   "requires_current_password": true,
   "minimum_password_length": 8,
   "maximum_password_bytes": 72,
-  "sign_out_other_sessions": true
+  "sign_out_other_sessions": true,
+  "add_password": false
 }
 ```
 
@@ -184,7 +187,16 @@ administrator, a temporary-password session included. The policy fields describe
 `not_configured`, with `allowed` and `sign_out_other_sessions` false.
 `sign_out_other_sessions` says whether the change accepts that member; a server that
 omits it rejects the member as unknown with `422`, so clients send it only when the
-capability says so.
+capability says so. `requires_current_password` is always true: it describes
+`changePassword`.
+
+`add_password` says whether [`addAccountPassword`](#post-accountpasswordadd-addaccountpassword)
+would accept this caller now, by that operation's rules: the account's own login session (a
+device sign-in's included), as the household's verified main profile, on an account with no
+password that no sign-in provider manages and that a password could sign in on this server. An
+account with no password gets `allowed` false and, where those rules pass, `add_password` true; a
+page offers "Set a password" then. The answer can be stale, and the operation decides again. A
+server that omits the field has no `addAccountPassword`.
 
 ### `POST /account/password` (`changePassword`)
 
@@ -224,6 +236,76 @@ holding a session but not the password cannot brute-force it.
 | `422` | `validation_failed` | A member is missing, empty, `null` or unknown; the current password did not match (`body.current_password`); or the new password breaks the [password policy](#account-passwords) or is the same as a temporary password (`body.new_password`). |
 | `429` | `rate_limited` | The `password_change` budget is spent; `Retry-After` says when to try again. |
 | `503` | `dependency_unavailable` | The server has no password service, or password hashing is saturated; `Retry-After` says when to try again. |
+
+### `POST /account/password/add` (`addAccountPassword`)
+
+```json
+{
+  "new_password": "first password"
+}
+```
+
+Gives the caller's account, which has no password, its first one. No current password is asked
+for, because there is none: this is how an account that joined through the Silo app with app keys
+only gets a password, from the app or from the server's site. Success returns `204 No Content`.
+
+Who may call it:
+
+- The account's own login session only. An API key (scoped or not), "View as user", and a session
+  opened by another app's key or by [demo sign-in](#demo-sign-in) are `403 permission_denied`, and
+  so is every caller that is not an administrator in [demo mode](#demo-mode).
+- A session opened by device sign-in may call it. It is the only browser session a person with no
+  password and no sign-in provider account can get, and such a session can already create a
+  personal API key, which is the same kind of lasting access.
+- As the household's main profile, by the rule the app key operations use: `X-Profile-Id` names
+  the primary profile, with `X-Profile-Token` when it has a PIN; naming another profile is
+  `403 main_profile_required`, an unproved or changed PIN `403 profile_verification_required`.
+  No `X-Profile-Id` passes only for an administrator account with one profile and no PIN or
+  limits.
+
+Which accounts may add one:
+
+- An account that has a password (`models.User.HasLocalPassword`: a stored hash and the account's
+  own password sign-in on) gets `409 conflict` and changes it with `changePassword`.
+- An account a sign-in provider manages gets `403 local_login_disabled`; an administrator can give
+  it a password. That is an account with a sign-in provider account at an installation that is not
+  a network provider only (`providerManagesAccountSQL` in `internal/auth/account_password_add.go`).
+  Linking such a provider turned the account's own password sign-in off, and a provider-created
+  account starts with it off. A network provider's account doesn't count, since linking it leaves
+  the password alone. An account that joined through the app with keys only has no provider
+  account, so it is never managed, whatever its own password sign-in flag says.
+- The password must be able to sign in on this server, by password sign-in's own rule: a
+  break-glass account always may; any other gets `403 local_login_disabled` while
+  `auth.local_password_login` is off and `403 not_permitted` while a network sign-in provider
+  refuses the account.
+
+The server decides all of this again under the account lock, in the transaction that writes, so a
+stale capability or a concurrent administrator write gets `409`, never a second password. If an
+administrator sets the password first, the add is `409 conflict`; if the add commits first, an
+administrator write sent with the revision it read before gets `412 precondition_failed`.
+
+The password follows the [password policy](#account-passwords), as for `changePassword`. The
+operation stores it, turns the account's own password sign-in on, clears
+`password_change_required`, and ends the account's [sign-in links](#sign-in-links) (the link, the
+app code its redeem left and its set-password token). It signs nothing out: the account's
+sessions, app keys and device sign-ins stay, since no password they could have come from existed.
+It sends no email or notification, as `changePassword` sends none. It spends the
+`password_change` rate-limit budget that `changePassword` spends, and it is audited as
+`user.password_added`. A retry after a lost response gets `409` and changes nothing.
+
+| Status | Problem type | Meaning |
+| --- | --- | --- |
+| `401` | `authentication_required`, `session_expired` | No valid login session, or the session ended before the write. |
+| `403` | `permission_denied` | An API key, "View as user", a session another app's key or demo sign-in opened, or a caller that is not an administrator in demo mode. |
+| `403` | `main_profile_required`, `profile_verification_required` | Not the main profile, or its PIN is unproved or changed. |
+| `403` | `local_login_disabled` | A sign-in provider manages the account, or local passwords are off and the account is not break-glass. |
+| `403` | `not_permitted` | A network sign-in provider refuses the account. |
+| `409` | `conflict` | The account already has a password. |
+| `422` | `validation_failed` | `new_password` is missing, `null` or breaks the [password policy](#account-passwords), or an unknown member was sent. |
+| `429` | `rate_limited` | The `password_change` budget is spent. |
+| `503` | `dependency_unavailable` | The server has no password service, or password hashing is saturated. |
+
+Once the password is set, Jellyfin-compatible clients can sign in with it.
 
 The Jellyfin-compatibility listener does not expose password mutation. Jellyfin-compatible clients
 continue to authenticate with the account's current local password, while password management stays

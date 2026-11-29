@@ -142858,6 +142858,30 @@
       "value": "\u200F\u202EAccessibility\u202C"
     }
   ],
+  "web.settings.account.password.add": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESet password\u202C"
+    }
+  ],
+  "web.settings.account.password.addDescription": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis account has no password yet. Set one to sign in on this server's site and in apps that ask for a password.\u202C"
+    }
+  ],
+  "web.settings.account.password.added": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPassword set. You can now sign in with it.\u202C"
+    }
+  ],
+  "web.settings.account.password.adding": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESetting…\u202C"
+    }
+  ],
   "web.settings.account.password.change": [
     {
       "type": 0,
@@ -142898,6 +142922,18 @@
     {
       "type": 0,
       "value": "\u200F\u202EOnly the primary profile can change the shared account password. Your current password is required.\u202C"
+    }
+  ],
+  "web.settings.account.password.error.addFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFailed to set the password.\u202C"
+    }
+  ],
+  "web.settings.account.password.error.alreadySet": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis account already has a password. Refresh the page to change it.\u202C"
     }
   ],
   "web.settings.account.password.error.failed": [

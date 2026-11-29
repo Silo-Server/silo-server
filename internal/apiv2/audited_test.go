@@ -21,7 +21,7 @@ func TestAuditedOperationsAreExplicit(t *testing.T) {
 		}
 	}
 	slices.Sort(got)
-	want := []string{"allowCollection", "allowCollectionTitles", "allowTitle", "approvePendingAppKey", "changePassword", "completePasswordReset",
+	want := []string{"addAccountPassword", "allowCollection", "allowCollectionTitles", "allowTitle", "approvePendingAppKey", "changePassword", "completePasswordReset",
 		"completePasswordResetLink", "createAppCode", "createPersonalAPIKey", "createProfile", "deleteProfile", "deleteSession", "denyPendingAppKey", "disallowCollection",
 		"disallowTitle", "endImpersonation", "enrollAppKeys", "enrollDirectConnectionDevice", "introduceAppKey", "preapproveDeviceLogin", "putProfileSet", "redeemAppCode",
 		"redeemAppKeyGrant", "redeemSignInLink", "replacePersonKey", "revokePersonalAPIKey", "setSignInLinkPassword", "updateProfile"}

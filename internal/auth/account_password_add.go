@@ -1,0 +1,178 @@
+package auth
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"strconv"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/Silo-Server/silo-server/internal/auditmutation"
+	"github.com/Silo-Server/silo-server/internal/auth/passwordhash"
+	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/plugins"
+)
+
+var (
+	// ErrPasswordAlreadySet refuses adding a password to an account that
+	// has one (models.User.HasLocalPassword): it changes it with
+	// changePassword, which asks for the current one.
+	ErrPasswordAlreadySet = errors.New("the account already has a password")
+	// ErrPasswordProviderManaged refuses adding a password to an account a
+	// sign-in provider manages (providerManagesAccountSQL): its password
+	// sign-in was turned off when the provider was linked, and turning it
+	// back on would take the account out from under the provider's checks.
+	// An administrator can still give it a password.
+	ErrPasswordProviderManaged = errors.New("a sign-in provider manages the account")
+)
+
+// providerManagesAccountSQL is the SQL test that the account u (the users
+// row) is one a sign-in provider manages: it has a provider identity at an
+// installation that is not a network provider only (installationIsNetwork).
+// Linking such an identity turns the account's own password sign-in off
+// unless the account is break-glass (linkIdentityTx), and a provider-created
+// account starts with it off. An identity at a network provider does not
+// count: that link leaves the password alone. Nothing else counts either: an
+// account that joined through the app with keys only, or whose password an
+// administrator never set, has no identity row whatever its own password
+// sign-in flag says, so it is not managed. A refused identity counts, and so
+// does one at a disabled installation: the account's way back is through an
+// administrator, as it was before.
+func providerManagesAccountSQL(alias string) string {
+	isNetwork := plugins.AuthBindingIsNetworkSQL("b.plugin_installation_id", "b.capability_id")
+	return `EXISTS (SELECT 1 FROM plugin_auth_identities i WHERE i.user_id = ` + alias + `.id
+		AND NOT (EXISTS (SELECT 1 FROM plugin_auth_bindings b WHERE b.plugin_installation_id = i.plugin_installation_id AND ` + isNetwork + `)
+			AND NOT EXISTS (SELECT 1 FROM plugin_auth_bindings b WHERE b.plugin_installation_id = i.plugin_installation_id AND NOT ` + isNetwork + `)))`
+}
+
+// providerManagesAccount answers providerManagesAccountSQL for one account.
+func providerManagesAccount(ctx context.Context, db rowQuerier, userID int) (bool, error) {
+	var managed bool
+	if err := db.QueryRow(ctx, `SELECT `+providerManagesAccountSQL("u")+` FROM users u WHERE u.id = $1`, userID).Scan(&managed); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return false, nil
+		}
+		return false, fmt.Errorf("checking for a managing sign-in provider: %w", err)
+	}
+	return managed, nil
+}
+
+// addPasswordRefusal is what refuses adding a password to user, by the
+// account's state and the server's: ErrPasswordAlreadySet,
+// ErrPasswordProviderManaged, then password sign-in's own rule
+// (localPasswordPolicy: ErrLocalLoginDisabled, ErrNotPermitted). nil when the
+// person may add one.
+func addPasswordRefusal(ctx context.Context, db rowQuerier, user *models.User) error {
+	if user.HasLocalPassword() {
+		return ErrPasswordAlreadySet
+	}
+	managed, err := providerManagesAccount(ctx, db, user.ID)
+	if err != nil {
+		return err
+	}
+	if managed {
+		return ErrPasswordProviderManaged
+	}
+	return localPasswordPolicy(ctx, db, user)
+}
+
+// AddPasswordAvailable reports whether the account's state lets its holder
+// add a password now (addPasswordRefusal), for a page deciding what to
+// offer. It takes no lock, so the answer can be stale; AddPassword decides
+// again under the account lock. The session and profile rules are the
+// caller's.
+func (a *AppKeySignIn) AddPasswordAvailable(ctx context.Context, userID int) (bool, error) {
+	user, err := a.service.users.GetByID(ctx, userID)
+	if err != nil {
+		return false, err
+	}
+	if !user.Enabled {
+		return false, nil
+	}
+	switch err := addPasswordRefusal(ctx, a.pool, user); {
+	case err == nil:
+		return true, nil
+	case errors.Is(err, ErrPasswordAlreadySet), errors.Is(err, ErrPasswordProviderManaged),
+		errors.Is(err, ErrLocalLoginDisabled), errors.Is(err, ErrNotPermitted):
+		return false, nil
+	default:
+		return false, err
+	}
+}
+
+// AddPassword gives the account of claims, which has no password, the
+// password newPassword, with no current password to prove. The route has
+// already decided the session may do this (its own login session, not one
+// another app or demo sign-in opened) and that it acts as the household's
+// main profile (acting). The password passes changePassword's rules first,
+// and is hashed before the transaction so no hash runs under the lock.
+//
+// Under the account lock, then the settings lock (the order a sign-in link's
+// set-password takes), it refuses an account that has a password
+// (ErrPasswordAlreadySet), one a sign-in provider manages
+// (ErrPasswordProviderManaged), and one password sign-in's own rule refuses
+// (ErrLocalLoginDisabled, ErrNotPermitted; a break-glass account never), then
+// checks the acting profile again (ErrActingProfileChanged) and the caller's
+// session last (ErrSessionRevoked). The write stores the hash, turns the
+// account's own password sign-in on, settles password_change_required and
+// ends the account's sign-in links, and records user.password_added. No
+// session, key or device sign-in ends: no credential that signs in was
+// replaced, so nobody holds an old one.
+func (a *AppKeySignIn) AddPassword(ctx context.Context, claims *Claims, acting ActingProfile, newPassword string) error {
+	if !claims.IsOwnLoginSession() {
+		return NotOwnSessionError(claims)
+	}
+	if err := CheckNewPassword(ctx, a.service.settings, newPassword); err != nil {
+		return err
+	}
+	hash, err := passwordhash.Generate(ctx, []byte(newPassword), passwordHashCost)
+	if err != nil {
+		return fmt.Errorf("hashing password: %w", err)
+	}
+	userID := claims.UserID
+	var audit *auditmutation.Entry
+	err = a.inTx(ctx, func(tx pgx.Tx) error {
+		// The account is the audit row's only actor (a session of its own,
+		// never an administrator acting as it), so this lock covers the
+		// audit row's: no auditmutation.LockActors, whose KEY SHARE lock
+		// taken first would deadlock two of these upgrading to FOR UPDATE.
+		user, err := lockEnabledUser(ctx, tx, userID)
+		if err != nil {
+			return err
+		}
+		if err := lockServerSettings(ctx, tx); err != nil {
+			return err
+		}
+		if err := addPasswordRefusal(ctx, tx, user); err != nil {
+			return err
+		}
+		if err := recheckActingProfile(ctx, tx, userID, acting); err != nil {
+			return err
+		}
+		if _, err := sessionProviderChainOf(ctx, tx, claims.SessionID, userID); err != nil {
+			return err
+		}
+		tag, err := tx.Exec(ctx, `UPDATE users SET password_hash = $2, local_password_login_enabled = true,
+			password_change_required = false, updated_at = NOW()
+			WHERE id = $1 AND NOT (`+passwordSignsInSQL("users")+`)`, userID, string(hash))
+		if err != nil {
+			return fmt.Errorf("adding the password: %w", err)
+		}
+		if tag.RowsAffected() != 1 {
+			return ErrPasswordAlreadySet
+		}
+		if err := EndSignInLinksTx(ctx, tx, userID); err != nil {
+			return err
+		}
+		audit, err = auditmutation.RecordMutation(ctx, tx, auditmutation.ActionPasswordAdded, auditmutation.TargetUser,
+			strconv.Itoa(userID), http.StatusNoContent, auditmutation.SecretChanged(auditmutation.FieldPassword))
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	auditmutation.CommitMutation(ctx, audit)
+	return nil
+}
