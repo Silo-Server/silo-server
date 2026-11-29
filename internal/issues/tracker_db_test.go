@@ -428,6 +428,15 @@ func TestBorrowedServerMoveStopsSecretsDB(t *testing.T) {
 	if res, err := trackers.Test(ctx, conn.ID); err != nil || !res.OK {
 		t.Fatalf("test after entering the token again = %+v, %v; want ok", res, err)
 	}
+	// A key of its own isn't asked for again while the connection borrows:
+	// it isn't sent, and the editor doesn't show it.
+	key := "own-api-key"
+	if _, err := trackers.Update(ctx, conn.ID, ConnectionInput{APIKey: &key, Config: map[string]any{"token": token}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := trackers.Update(ctx, conn.ID, ConnectionInput{Config: map[string]any{"board": "c", "token": token}}, nil); err != nil {
+		t.Fatalf("setting changed while borrowing, with a key of its own stored: %v, want saved", err)
+	}
 }
 
 // An issue reopened while the worker looks up a lost create is filed, not
