@@ -36,6 +36,10 @@ const (
 	noticeMaxAttempts = 6
 )
 
+// errNoticeOutOfTime means a pass ran out of time partway through an entry's
+// reporters: no failure, the entry goes on from its progress on the next pass.
+var errNoticeOutOfTime = errors.New("issues: notice pass out of time")
+
 // DeliverNotifications sends the reporter notices that timeline entries
 // queued, at most limit entries per call, and reports how many it finished.
 // Each entry is claimed on its own with a lease (notify_after), so servers
@@ -85,12 +89,20 @@ func (s *Service) deliverOne(ctx context.Context, sink NotificationSink) (claime
 	if err != nil {
 		return false, fmt.Errorf("issues: claim notice: %w", err)
 	}
-	// Both outcomes are written only while this claim's lease is the one
+	// Every outcome is written only while this claim's lease is the one
 	// stored: a send that outlived its lease leaves the entry to the server
-	// that claimed it next.
-	if err := s.sendNotice(ctx, sink, id); err != nil {
+	// that claimed it next. The writes outlive the pass's own deadline.
+	wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	err = s.sendNotice(ctx, sink, id, lease)
+	if errors.Is(err, errNoticeOutOfTime) || errors.Is(err, errFenced) {
+		_, _ = s.store.pool.Exec(wctx, `UPDATE media_issue_activity SET notify_after = now()
+			WHERE id = $1 AND notify_state = 'pending' AND notify_after = $2`, id, lease)
+		return true, nil
+	}
+	if err != nil {
 		// Retry later: 1, 2, 4, 8, 16 minutes, then give up.
-		_, _ = s.store.pool.Exec(ctx, `
+		_, _ = s.store.pool.Exec(wctx, `
 			UPDATE media_issue_activity SET notify_attempts = notify_attempts + 1,
 				notify_after = now() + $2::interval,
 				notify_state = CASE WHEN notify_attempts + 1 >= $3 THEN 'failed' ELSE 'pending' END
@@ -98,28 +110,37 @@ func (s *Service) deliverOne(ctx context.Context, sink NotificationSink) (claime
 			id, (time.Minute << min(attempts, 4)).String(), noticeMaxAttempts, lease)
 		return true, fmt.Errorf("issues: notify reporters of %s: %w", id, err)
 	}
-	if _, err := s.store.pool.Exec(ctx, `UPDATE media_issue_activity SET notify_state = 'done'
+	if _, err := s.store.pool.Exec(wctx, `UPDATE media_issue_activity SET notify_state = 'done'
 		WHERE id = $1 AND notify_state = 'pending' AND notify_after = $2`, id, lease); err != nil {
 		return true, fmt.Errorf("issues: finish notice: %w", err)
 	}
 	return true, nil
 }
 
-// sendNotice tells each reporter the entry is addressed to.
-func (s *Service) sendNotice(ctx context.Context, sink NotificationSink, activityID string) error {
+// sendNotice tells each reporter the entry is addressed to, in (user,
+// profile) order from where an earlier pass stopped, and records each one
+// told under the claim's lease.
+func (s *Service) sendNotice(ctx context.Context, sink NotificationSink, activityID string, lease time.Time) error {
 	act, err := scanActivity(s.store.pool.QueryRow(ctx, `SELECT `+activityColumns+` FROM media_issue_activity a`+activityJoins+`
 		WHERE a.id = $1`, activityID))
 	if err != nil {
 		return fmt.Errorf("read entry: %w", err)
 	}
+	var doneUser *int
+	var doneProfile string
+	if err := s.store.pool.QueryRow(ctx, `SELECT notify_done_user_id, notify_done_profile_id FROM media_issue_activity
+		WHERE id = $1`, activityID).Scan(&doneUser, &doneProfile); err != nil {
+		return fmt.Errorf("read progress: %w", err)
+	}
 	issue, err := s.store.Issue(ctx, act.IssueID)
 	if err != nil {
 		return fmt.Errorf("read issue: %w", err)
 	}
-	query := `SELECT DISTINCT ON (user_id, profile_id) user_id, profile_id, id FROM media_issue_reports WHERE issue_id = $1`
-	args := []any{act.IssueID}
+	query := `SELECT DISTINCT ON (user_id, profile_id) user_id, profile_id, id FROM media_issue_reports
+		WHERE issue_id = $1 AND ($2::integer IS NULL OR (user_id, profile_id) > ($2, $3))`
+	args := []any{act.IssueID, doneUser, doneProfile}
 	if act.Audience == AudienceReport {
-		query += ` AND id = $2`
+		query += ` AND id = $4`
 		args = append(args, act.ReportID)
 	}
 	query += ` ORDER BY user_id, profile_id, created_at`
@@ -135,19 +156,40 @@ func (s *Service) sendNotice(ctx context.Context, sink NotificationSink, activit
 		return fmt.Errorf("list recipients: %w", err)
 	}
 	for _, n := range recipients {
-		// The person who acted is not told about their own action.
-		if act.AuthorUserID != nil && *act.AuthorUserID == n.UserID && act.AuthorProfileID == n.ProfileID {
-			continue
+		if ctx.Err() != nil {
+			return errNoticeOutOfTime
 		}
-		if n.Visible, err = sink.CanOpen(ctx, n.UserID, n.ProfileID, issue.AccessContentID()); err != nil {
+		if err := s.tellReporter(ctx, sink, issue, n); err != nil {
+			if ctx.Err() != nil {
+				return errNoticeOutOfTime
+			}
 			return err
 		}
-		sendCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
-		err = sink.NotifyReporter(sendCtx, n)
-		cancel()
+		tag, err := s.store.pool.Exec(context.WithoutCancel(ctx), `UPDATE media_issue_activity
+			SET notify_done_user_id = $2, notify_done_profile_id = $3
+			WHERE id = $1 AND notify_state = 'pending' AND notify_after = $4`, activityID, n.UserID, n.ProfileID, lease)
 		if err != nil {
-			return err
+			return fmt.Errorf("record progress: %w", err)
+		}
+		if tag.RowsAffected() == 0 {
+			return errFenced
 		}
 	}
 	return nil
+}
+
+// tellReporter sends one reporter the notice, unless they made the entry.
+func (s *Service) tellReporter(ctx context.Context, sink NotificationSink, issue Issue, n ReporterNotice) error {
+	act := n.Activity
+	if act.AuthorUserID != nil && *act.AuthorUserID == n.UserID && act.AuthorProfileID == n.ProfileID {
+		return nil
+	}
+	visible, err := sink.CanOpen(ctx, n.UserID, n.ProfileID, issue.AccessContentID())
+	if err != nil {
+		return err
+	}
+	n.Visible = visible
+	sendCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	return sink.NotifyReporter(sendCtx, n)
 }

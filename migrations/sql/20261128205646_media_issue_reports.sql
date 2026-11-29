@@ -173,6 +173,10 @@ CREATE TABLE public.media_issue_activity (
     -- a failed send pushes it further (the retry), and gives up after a few.
     notify_after timestamptz NOT NULL DEFAULT now(),
     notify_attempts integer NOT NULL DEFAULT 0,
+    -- The last reporter told, in (user, profile) order, so a notice to many
+    -- reporters goes on where the previous pass stopped.
+    notify_done_user_id integer,
+    notify_done_profile_id text NOT NULL DEFAULT '',
     created_at timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT media_issue_activity_kind_check CHECK (kind IN ('comment', 'status')),
     CONSTRAINT media_issue_activity_audience_check CHECK (audience IN ('reporters', 'report', 'admins')),

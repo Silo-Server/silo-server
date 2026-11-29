@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strconv"
 	"sync"
 	"testing"
@@ -312,5 +313,67 @@ func TestReceiptAndWithdrawDB(t *testing.T) {
 	}
 	if _, err := f.svc.AdminGet(ctx, view.Issue.ID); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("issue after its only report was withdrawn = %v, want deleted", err)
+	}
+}
+
+// flakySink records who it told and fails one reporter's notice once.
+type flakySink struct {
+	failUser int
+	failed   bool
+	told     []int
+}
+
+func (s *flakySink) CanOpen(context.Context, int, string, string) (bool, error) { return true, nil }
+
+func (s *flakySink) NotifyReporter(_ context.Context, n ReporterNotice) error {
+	if n.UserID == s.failUser && !s.failed {
+		s.failed = true
+		return errors.New("push service unavailable")
+	}
+	s.told = append(s.told, n.UserID)
+	return nil
+}
+
+// A notice that stops partway through its reporters goes on where it
+// stopped, so a notice to many reporters finishes across passes and nobody
+// is told twice.
+func TestNoticeGoesOnWhereItStoppedDB(t *testing.T) {
+	f := newFixture(t, 1)
+	ctx := t.Context()
+	var issueID string
+	var reporters []int
+	for _, label := range []string{"a", "b", "c"} {
+		v := f.viewer(t, label)
+		view, err := f.svc.Create(ctx, v, f.report(CategoryAudio))
+		if err != nil {
+			t.Fatal(err)
+		}
+		issueID = view.Issue.ID
+		reporters = append(reporters, v.UserID)
+	}
+	slices.Sort(reporters)
+	admin := f.viewer(t, "admin")
+	if _, err := f.svc.AdminReply(ctx, Admin{UserID: admin.UserID, ProfileID: admin.ProfileID}, issueID, "", "Looking into it."); err != nil {
+		t.Fatal(err)
+	}
+	sink := &flakySink{failUser: reporters[1]}
+	if _, err := f.svc.DeliverNotifications(ctx, sink, 10); err == nil {
+		t.Fatal("first pass: want the failed send reported")
+	}
+	if _, err := f.pool.Exec(ctx, `UPDATE media_issue_activity SET notify_after = now() WHERE issue_id = $1 AND notify_state = 'pending'`, issueID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.DeliverNotifications(ctx, sink, 10); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(sink.told, reporters) {
+		t.Fatalf("told %v, want each of %v once, in order", sink.told, reporters)
+	}
+	var state string
+	if err := f.pool.QueryRow(ctx, `SELECT notify_state FROM media_issue_activity WHERE issue_id = $1 AND kind = 'comment'`, issueID).Scan(&state); err != nil {
+		t.Fatal(err)
+	}
+	if state != "done" {
+		t.Fatalf("notice state %s, want done", state)
 	}
 }
