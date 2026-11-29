@@ -69,6 +69,9 @@ export function IssueTrackerConnectionEditor({
   const [kindKey, setKindKey] = useState(() =>
     source ? trackerKindKey(source) : kinds[0] ? trackerKindKey(kinds[0]) : "",
   );
+  // The version this draft was loaded from: a refetch while the dialog is
+  // open must not let the save overwrite someone else's newer change.
+  const [etag] = useState(source?.etag);
   const [name, setName] = useState(source?.name ?? "");
   const [baseURL, setBaseURL] = useState(source?.base_url ?? "");
   const [apiKey, setAPIKey] = useState("");
@@ -187,7 +190,7 @@ export function IssueTrackerConnectionEditor({
     if (!source && !kind) return;
     save.mutate(
       source
-        ? { mode: "update", id: source.id, etag: source.etag, body: common }
+        ? { mode: "update", id: source.id, etag: etag ?? source.etag, body: common }
         : {
             mode: "create",
             body: { ...common, plugin_id: kind!.plugin_id, capability_id: kind!.capability_id },
