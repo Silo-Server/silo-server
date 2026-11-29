@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"net/url"
 	"slices"
 	"strconv"
@@ -119,6 +120,28 @@ func secretForms(secret string) []string {
 	return forms
 }
 
+// jsonSecretTexts is the texts inside a secret pasted as a JSON object or
+// list, such as a service account key, which a plugin may quote one field
+// of. Texts shorter than minEncodedSecretLen are left out: a small number or
+// a short word there is no credential, and masking it would garble messages.
+func jsonSecretTexts(value string) []string {
+	trimmed := strings.TrimSpace(value)
+	if !strings.HasPrefix(trimmed, "{") && !strings.HasPrefix(trimmed, "[") {
+		return nil
+	}
+	var decoded any
+	if json.Unmarshal([]byte(trimmed), &decoded) != nil {
+		return nil
+	}
+	var out []string
+	for _, text := range secretTexts(decoded) {
+		if len(strings.TrimSpace(text)) >= minEncodedSecretLen {
+			out = append(out, text)
+		}
+	}
+	return out
+}
+
 // secretTexts is how a setting value can appear in text: a scalar as
 // written, and an object or list as each value inside it, since a schema can
 // mark a field nested in an object secret. A boolean can't be a credential,
@@ -126,7 +149,7 @@ func secretForms(secret string) []string {
 func secretTexts(value any) []string {
 	switch v := value.(type) {
 	case string:
-		return []string{v}
+		return append([]string{v}, jsonSecretTexts(v)...)
 	case float64:
 		return []string{strconv.FormatFloat(v, 'f', -1, 64)}
 	case int64:

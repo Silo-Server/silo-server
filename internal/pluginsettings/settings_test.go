@@ -179,6 +179,17 @@ func TestRedactTextMasksNestedSecrets(t *testing.T) {
 	}
 }
 
+// A secret pasted as JSON, such as a service account key, has each of its
+// longer values masked too, while short ones in it are left alone.
+func TestRedactTextMasksValuesInJSONSecrets(t *testing.T) {
+	fields := &Fields{Secret: []string{"key"}}
+	stored := Settings{Values: map[string]any{"key": `{"client_email":"bot@example.iam","private_key":"pk_abc123456789","version":1}`}}
+	got := RedactText("refused pk_abc123456789 for bot@example.iam, attempt 1", fields, stored)
+	if strings.Contains(got, "pk_abc123456789") || strings.Contains(got, "bot@example.iam") || !strings.Contains(got, "attempt 1") {
+		t.Fatalf("RedactText() = %q, want the JSON secret's values masked and the short number kept", got)
+	}
+}
+
 // Plugin text is stored as PostgreSQL text: a NUL byte or invalid UTF-8
 // would fail the finalize and resend the message forever.
 func TestRedactTextIsStorable(t *testing.T) {
