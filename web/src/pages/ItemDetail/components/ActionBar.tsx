@@ -1340,6 +1340,9 @@ export default function ActionBar({
             itemId={contentId}
             open={markerEditorOpen}
             onOpenChange={setMarkerEditorOpen}
+            versions={versions}
+            playbackVariants={playbackVariants}
+            defaultFileId={selectedVersion?.file_id}
           />
         )}
         <RefreshMetadataDialog
