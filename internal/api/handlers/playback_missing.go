@@ -9,8 +9,6 @@ import (
 	"os"
 	"time"
 
-	"github.com/google/uuid"
-
 	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
 	evt "github.com/Silo-Server/silo-server/internal/events"
 	"github.com/Silo-Server/silo-server/internal/fspath"
@@ -126,7 +124,7 @@ func writeDeniedPlaybackSession(w http.ResponseWriter, r *http.Request, store pl
 func deniedPlaybackSessionError(ctx context.Context, store playback.PlanStoreV3, sessionID string) *APIError {
 	// The store keys attempts by canonical UUID; a durable store answers any
 	// other id with a query error, not a miss.
-	if id, err := uuid.Parse(sessionID); store != nil && err == nil && id.String() == sessionID {
+	if store != nil && validatePlaybackSessionID(sessionID) == nil {
 		attempt, err := store.GetAttemptIdentity(ctx, sessionID)
 		if err != nil && !errors.Is(err, playback.ErrSessionNotFound) {
 			slog.WarnContext(ctx, "could not read the playback attempt of a denied session",
