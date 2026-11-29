@@ -8,7 +8,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { FileVersion } from "@/api/types";
+import type { FileVersion, PlaybackVariant } from "@/api/types";
 import { installV2Recorder, v2Recorder, type RecordedCall } from "@/test/v2Recorder";
 import { MarkerEditor } from "./MarkerEditor";
 
@@ -111,6 +111,62 @@ describe("MarkerEditor", () => {
     expect(new Set(historyPaths)).toEqual(
       new Set(["/api/v2/admin/markers/files/2/history", "/api/v2/admin/markers/files/1/history"]),
     );
+  });
+
+  it("keeps the version while a save is in flight", async () => {
+    answerMarkers();
+    let finish: (value: unknown) => void = () => {};
+    v2Recorder.answer(
+      "PUT /api/v2/markers/files/{file_id}",
+      () => new Promise((resolve) => (finish = resolve)),
+    );
+    renderEditor({ versions: [sd, hd], defaultFileId: hd.file_id });
+
+    await userEvent.clear(await screen.findByLabelText("Intro start"));
+    await userEvent.type(screen.getByLabelText("Intro start"), "0:50");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "Version" })).toBeDisabled());
+    finish(fileMarkers("2", 50));
+    await waitFor(() => expect(v2Recorder.writes()).toHaveLength(1));
+    expect(v2Recorder.writes()[0]?.path).toBe("/api/v2/markers/files/2");
+  });
+
+  it("starts on the part the title page resumes", async () => {
+    answerMarkers();
+    const part1 = version(1, "1080p", "Movie (2020) - cd1.mkv");
+    const part2 = version(2, "1080p", "Movie (2020) - cd2.mkv");
+    renderEditor({
+      versions: [part1, part2],
+      playbackVariants: [
+        {
+          variant_id: "v1",
+          part_count: 2,
+          parts: [
+            { part_index: 1, versions: [part1] },
+            { part_index: 2, versions: [part2] },
+          ],
+        } as PlaybackVariant,
+      ],
+      defaultFileId: part2.file_id,
+    });
+
+    expect(await screen.findByRole("combobox", { name: "Version" })).toHaveTextContent("cd2");
+    expect(await screen.findByLabelText("Intro start")).toHaveValue("1:00");
+  });
+
+  it("tells apart two versions of the same quality", async () => {
+    answerMarkers();
+    const remux = version(1, "1080p", "Movie (2020) - Remux.mkv");
+    const web = version(2, "1080p", "Movie (2020) - WEB-DL.mkv");
+    renderEditor({ versions: [remux, web], defaultFileId: web.file_id });
+
+    await userEvent.click(await screen.findByRole("combobox", { name: "Version" }));
+    const options = (await screen.findAllByRole("option")).map((o) => o.textContent);
+    expect(options).toEqual([
+      "1080p · H264 · AAC · Movie (2020) - Remux.mkv",
+      "1080p · H264 · AAC · Movie (2020) - WEB-DL.mkv",
+    ]);
   });
 
   it("shows no version picker for a single version", async () => {

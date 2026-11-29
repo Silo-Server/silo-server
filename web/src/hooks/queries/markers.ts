@@ -53,11 +53,15 @@ export function useFileMarkers(fileId: number | undefined, options?: { enabled?:
   });
 }
 
-/** Sets/clears manual markers on one file of a catalog item. */
-export function useSetFileMarkers(itemId: string, fileId: number | undefined) {
+/**
+ * Sets/clears manual markers on one file of a catalog item. The file travels
+ * with each save, so a save waiting on the network keeps its target.
+ */
+export function useSetFileMarkers(itemId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (body: SetMarkersRequest) => setFileMarkers(fileId ?? 0, body),
+    mutationFn: ({ fileId, body }: { fileId: number; body: SetMarkersRequest }) =>
+      setFileMarkers(fileId, body),
     onSuccess: (data) => {
       toast.success(t("web.common.toast.markers.saved"));
       queryClient.setQueryData(itemKeys.fileMarkers(data.file_id), data);

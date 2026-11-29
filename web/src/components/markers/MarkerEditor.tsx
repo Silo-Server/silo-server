@@ -38,7 +38,7 @@ import {
 } from "@/hooks/queries/markers";
 import { useIsActingAdmin } from "@/hooks/useIsActingAdmin";
 import { formatTime, preferredDateLocale } from "@/lib/datetime";
-import { buildQualitySummary } from "@/pages/ItemDetail/components/VersionFlyout";
+import { buildDetailLine, buildQualitySummary } from "@/pages/ItemDetail/components/VersionFlyout";
 import { buildEditionOptions } from "@/pages/ItemDetail/components/versionOptions";
 
 interface MarkerEditorProps {
@@ -62,25 +62,38 @@ interface VersionOption {
   fileName?: string;
 }
 
-/** The versions the editor offers, in the version picker's order and wording. */
-function versionOptions(
+/**
+ * The versions the editor offers, in the version picker's order and wording.
+ * Versions that would read the same also name their file.
+ */
+function markerVersionOptions(
   t: Translate,
   versions: FileVersion[] | undefined,
   playbackVariants: PlaybackVariant[] | undefined,
 ): VersionOption[] {
   if (!versions?.length) return [];
   const editions = buildEditionOptions(t, playbackVariants, versions);
-  return editions.flatMap((edition) =>
-    edition.versions.map((version) => {
-      const summary =
-        buildQualitySummary(version) ||
-        t("web.detail.versions.fileIdFallback", { id: version.file_id });
-      return {
-        fileId: version.file_id,
-        label: editions.length > 1 ? `${edition.label} · ${summary}` : summary,
-        fileName: version.file_name,
-      };
-    }),
+  // Each version, then the later parts of split presentations: markers
+  // belong to each part's own file.
+  const options = editions.flatMap((edition) =>
+    [...edition.versions, ...edition.allVersions.filter((v) => !edition.versions.includes(v))].map(
+      (version) => {
+        const summary =
+          buildQualitySummary(version) ||
+          buildDetailLine(version) ||
+          t("web.detail.versions.fileIdFallback", { id: version.file_id });
+        return {
+          fileId: version.file_id,
+          label: editions.length > 1 ? `${edition.label} · ${summary}` : summary,
+          fileName: version.file_name,
+        };
+      },
+    ),
+  );
+  return options.map((option) =>
+    option.fileName && options.some((o) => o !== option && o.label === option.label)
+      ? { ...option, label: `${option.label} · ${option.fileName}` }
+      : option,
   );
 }
 
@@ -112,7 +125,7 @@ export function MarkerEditor({
   const t = useT();
   const isAdmin = useIsActingAdmin();
   const options = useMemo(
-    () => versionOptions(t, versions, playbackVariants),
+    () => markerVersionOptions(t, versions, playbackVariants),
     [t, versions, playbackVariants],
   );
   const [pickedFileId, setPickedFileId] = useState<number | null>(null);
@@ -138,7 +151,12 @@ export function MarkerEditor({
     limit: 25,
   });
   const setItemMarkers = useSetItemMarkers(itemId);
-  const setFileMarkers = useSetFileMarkers(itemId, fileId);
+  const setFileMarkers = useSetFileMarkers(itemId);
+  const saving = setItemMarkers.isPending || setFileMarkers.isPending;
+  const save = (body: SetMarkersRequest, onSaved: () => void) => {
+    if (fileId != null) setFileMarkers.mutate({ fileId, body }, { onSuccess: onSaved });
+    else setItemMarkers.mutate(body, { onSuccess: onSaved });
+  };
   const { data, isLoading, isError } = byFile ? fileMarkers : itemMarkers;
   const history = byFile ? fileHistory : itemHistory;
 
@@ -155,6 +173,7 @@ export function MarkerEditor({
             <span className="text-sm font-medium">{t("web.detail.versions.versionButton")}</span>
             <Select
               value={String(selected.fileId)}
+              disabled={saving}
               onValueChange={(v) => setPickedFileId(Number(v))}
             >
               <SelectTrigger
@@ -172,7 +191,10 @@ export function MarkerEditor({
               </SelectContent>
             </Select>
             {selected.fileName && (
-              <span className="text-muted-foreground col-start-2 truncate text-xs">
+              <span
+                dir="auto"
+                className="text-muted-foreground col-start-2 w-fit max-w-full truncate text-xs"
+              >
                 {selected.fileName}
               </span>
             )}
@@ -193,7 +215,8 @@ export function MarkerEditor({
           <MarkerEditorForm
             key={data.file_id}
             data={data}
-            save={byFile ? setFileMarkers : setItemMarkers}
+            save={save}
+            saving={saving}
             history={isAdmin ? (history.data ?? []) : []}
             historyLoading={isAdmin && history.isLoading}
             showHistory={isAdmin}
@@ -207,14 +230,16 @@ export function MarkerEditor({
 
 function MarkerEditorForm({
   data,
-  save: setMarkers,
+  save,
+  saving,
   history,
   historyLoading,
   showHistory,
   onClose,
 }: {
   data: FileMarkersResponse;
-  save: ReturnType<typeof useSetItemMarkers>;
+  save: (body: SetMarkersRequest, onSaved: () => void) => void;
+  saving: boolean;
   history: MarkerEditAuditEntry[];
   historyLoading: boolean;
   showHistory: boolean;
@@ -269,7 +294,7 @@ function MarkerEditorForm({
       onClose();
       return;
     }
-    setMarkers.mutate(body, { onSuccess: () => onClose() });
+    save(body, onClose);
   };
 
   return (
@@ -314,8 +339,8 @@ function MarkerEditorForm({
         <Button variant="outline" onClick={onClose}>
           {t("common.cancel")}
         </Button>
-        <Button onClick={handleSave} disabled={setMarkers.isPending}>
-          {setMarkers.isPending && <Loader2 className="size-4 animate-spin" />}
+        <Button onClick={handleSave} disabled={saving}>
+          {saving && <Loader2 className="size-4 animate-spin" />}
           {t("web.markers.save")}
         </Button>
       </DialogFooter>
