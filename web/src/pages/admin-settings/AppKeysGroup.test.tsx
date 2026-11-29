@@ -162,10 +162,9 @@ describe("turning Silo app sign-in off", () => {
     expect(
       within(dialog).getByText("Every device signed in with the Silo app is signed out now."),
     ).toBeInTheDocument();
-    expect(within(dialog).getByRole("link", { name: "end that account’s sessions" })).toHaveAttribute(
-      "href",
-      "/admin/users",
-    );
+    expect(
+      within(dialog).getByRole("link", { name: "end that account’s sessions" }),
+    ).toHaveAttribute("href", "/admin/users");
   });
 
   it("enables Turn off once a link is made for the last account without one, and turns off", async () => {

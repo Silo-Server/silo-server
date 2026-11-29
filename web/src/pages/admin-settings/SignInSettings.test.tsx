@@ -1128,7 +1128,9 @@ describe("SignInSettings password sign-in", () => {
         "A password alone won’t keep these people signed in once password sign-in is off.",
       ),
     ).toBeInTheDocument();
-    expect(within(dialog).queryByRole("button", { name: /sign-in link|set a password/i })).toBeNull();
+    expect(
+      within(dialog).queryByRole("button", { name: /sign-in link|set a password/i }),
+    ).toBeNull();
     expect(
       within(dialog).queryByText("Every account can still sign in after this."),
     ).not.toBeInTheDocument();
