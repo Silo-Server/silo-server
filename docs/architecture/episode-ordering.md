@@ -172,15 +172,18 @@ series' metadata refresh, which applies it as above; a library change queues a f
 refresh. A refresh is idempotent: it computes the target numbering and
 converges, so a node that dies mid-refresh is fixed by the next one.
 
-A refresh that read an older order must not apply it over a newer one. Under
-the series row lock, which a save also takes, the renumber checks that the
-order row's revision, and for a series that follows its libraries their
-provider, are still the ones the refresh fetched with
-(`checkEpisodeOrderCurrent`). If not, the refresh leaves the episodes alone and
-the refresh the save queued applies the newer order. A save that lands after
-the renumber commits can still meet that refresh's episode writes, and a
-library change takes no series lock; in both cases the queued refresh converges
-the series. Only the canonical-language pass renumbers: a localization pass
+A refresh that read an older order must not apply it over a newer one, nor
+write by its numbers onto rows a newer order moves. Every full series refresh,
+one in the default order included, carries the order it fetched with. Before
+it writes any season or episode, persisting checks that the order row's
+revision, and for a series that follows its libraries their provider, are
+still those (`checkEpisodeOrderCurrent`), and the renumber checks again under
+the series row lock, which a save also takes. If not, the refresh leaves the
+seasons and episodes alone and the refresh the save queued applies the newer
+order. A save that lands in the milliseconds between the first check and the
+writes, or after the renumber commits, can still meet that refresh's writes,
+and a library change takes no series lock; in those cases the queued refresh
+converges the series. Only the canonical-language pass renumbers: a localization pass
 writes only rows that already hold its order's episode. A renumber that fails
 for any other reason leaves the episodes as stored and fails the refresh, so
 the job reports it.

@@ -1691,5 +1691,6 @@
 ./internal/metadata TestReorderedSeriesKeepsEpisodesWithoutItsProviderDB
 ./internal/metadata TestSeriesShowsOtherNumberingIgnoresUnlistedRowsDB
 ./internal/metadata TestRenumberSkipsASupersededOrderDB
+./internal/metadata TestRefreshSkipsWritesAfterAnOrderSaveDB
 ./internal/metadata TestRefreshReportsAFailedRenumberDB
 ./internal/metadata TestLocalizationPassLeavesUnmovedRowsDB

@@ -2411,11 +2411,13 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 		if explicitOrder {
 			allSeasons, allEpisodes, structureSlug = mergeSeriesStructure(structures.list, structures.episodeChain, episodeOrder.Provider, req.Language)
 		}
+		// Every series carries the order it was fetched with, so a save that
+		// lands meanwhile keeps this refresh from writing by its numbers.
+		structure := episodeStructure{order: episodeOrder, orderRead: true}
 		switch {
 		case slices.Contains(renumberIDKeys, structureSlug):
-			var fileNumbersKnown bool
-			allSeasons, allEpisodes, fileNumbersKnown = applyEpisodeOrder(episodeOrder, allSeasons, allEpisodes, structureSlug, structures.list, req.Language)
-			ctx = withEpisodeStructure(ctx, episodeStructure{provider: structureSlug, fileNumbers: fileNumbersKnown, order: episodeOrder})
+			allSeasons, allEpisodes, structure.fileNumbers = applyEpisodeOrder(episodeOrder, allSeasons, allEpisodes, structureSlug, structures.list, req.Language)
+			structure.provider = structureSlug
 		case explicitOrder && structureSlug == "":
 			// No remote provider numbered a series that has its own order.
 			// The library's own episodes are numbered like its files and the
@@ -2433,6 +2435,7 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 			// merges by number.
 			allSeasons, allEpisodes = mergeSeriesByNumber(structures, req.Language)
 		}
+		ctx = withEpisodeStructure(ctx, structure)
 	}
 	// Phase 5: Merge & Persist.
 	if !accumulator.HasMetadata && accumulator.Title == "" {
@@ -5945,7 +5948,9 @@ func (s *MetadataService) persistSeasonsAndEpisodes(
 // persistSeasonAndEpisodeRows writes provider seasons and episodes and queues
 // their images without the series-wide link and debt passes. It reports false
 // when there is no series to write to, and an error when the renumber a full
-// refresh needed failed, in which case it wrote the seasons but no episodes.
+// refresh needed failed, in which case it wrote the seasons but no episodes,
+// or when it could not read whether the refresh's episode order is still the
+// series', in which case it wrote neither.
 func (s *MetadataService) persistSeasonAndEpisodeRows(
 	ctx context.Context,
 	series *models.MediaItem,
@@ -5962,6 +5967,22 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 	seriesID := series.ContentID
 	seasonIDs := make(map[int]string, len(seasons))
 	isCanonicalWrite := strings.EqualFold(canonicalLanguage, language)
+	// A save that landed since the refresh read the order has moved, or will
+	// move, the rows to other numbers, so this refresh's seasons and episodes
+	// would land on the wrong ones: the refresh the save queued writes them.
+	// The renumber checks again under the series lock; a save between this
+	// read and the writes below still meets them, and that queued refresh
+	// converges the series.
+	if isCanonicalWrite && s.dbPool != nil && episodeStructureOf(ctx).orderRead {
+		switch err := s.checkEpisodeOrderCurrent(ctx, s.dbPool, seriesID); {
+		case errors.Is(err, errEpisodeOrderSuperseded):
+			slog.InfoContext(ctx, "metadata: episode order changed during the refresh; seasons and episodes left for the next one", "component", "metadata",
+				"series_id", seriesID)
+			return true, nil
+		case err != nil:
+			return true, err
+		}
+	}
 	imagesLocked := artworkLocked(series)
 	// Localization rows hold no backdrop, so only a canonical write decides one.
 	backdropAuthority := seasonBackdropsKept

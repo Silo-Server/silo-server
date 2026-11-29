@@ -1,6 +1,7 @@
 package metadata
 
 import (
+	"context"
 	"errors"
 	"testing"
 )
@@ -31,5 +32,67 @@ func TestRenumberSkipsASupersededOrderDB(t *testing.T) {
 	}
 	if got := tvdbAt(t, f, series, 1); got != "a1" {
 		t.Errorf("S01E01 holds %q, want the stored a1", got)
+	}
+}
+
+// savingDuringEpisodesProvider answers like its languageTextProvider and
+// runs save the first time it is asked for episodes: an admin saving the
+// series' order while a refresh is fetching.
+type savingDuringEpisodesProvider struct {
+	*languageTextProvider
+	save func()
+}
+
+func (p *savingDuringEpisodesProvider) GetEpisodes(ctx context.Context, req EpisodesRequest) ([]EpisodeResult, error) {
+	if p.save != nil {
+		p.save()
+		p.save = nil
+	}
+	return p.languageTextProvider.GetEpisodes(ctx, req)
+}
+
+// A refresh of a series in its default order that read the order before a
+// save must not write its seasons or episodes by its numbers: the save's own
+// refresh renumbers the rows, and this one's writes would land on the wrong
+// episodes.
+func TestRefreshSkipsWritesAfterAnOrderSaveDB(t *testing.T) {
+	pool := chainBuiltinTestPool(t)
+	f := newIdentifyLockFixture(pool)
+	series, tvdbID, _ := insertRenumberTestSeries(t, pool, 680_000_000, "Saved meanwhile show")
+	if err := f.providerIDs.ReplaceByContentID(t.Context(), series, map[string]string{"tvdb": tvdbID}); err != nil {
+		t.Fatal(err)
+	}
+	seedEpisodeRows(t, f, series, "a"+tvdbID, "b"+tvdbID)
+	tvdb := &savingDuringEpisodesProvider{languageTextProvider: &languageTextProvider{slug: "tvdb", types: []string{"series"},
+		items:   map[string]*MetadataResult{"en": {Title: "Saved meanwhile show", ProviderIDs: map[string]string{"tvdb": tvdbID}}},
+		seasons: map[string][]SeasonResult{"en": {{SeasonNumber: 1, Title: "Season One"}}},
+		episodes: map[string][]EpisodeResult{"en": {
+			{SeasonNumber: 1, EpisodeNumber: 1, Title: "Aired A", ProviderIDs: map[string]string{"tvdb": "a" + tvdbID}},
+			{SeasonNumber: 1, EpisodeNumber: 2, Title: "Aired B", ProviderIDs: map[string]string{"tvdb": "b" + tvdbID}},
+		}},
+	}}
+	tvdb.save = func() {
+		if _, err := pool.Exec(t.Context(), `
+			INSERT INTO series_episode_orders (series_id, provider, order_id, layout) VALUES ($1, 'tvdb', 'dvd', 'seasons')`, series); err != nil {
+			t.Error(err)
+		}
+	}
+
+	if _, err := f.service.ProcessWithProviders(t.Context(), ProcessRequest{ContentID: series, Language: "en", Mode: ModeManualRefresh},
+		[]Provider{tvdb}); err != nil {
+		t.Fatalf("refresh: %v", err)
+	}
+
+	var seasonTitle string
+	if err := pool.QueryRow(t.Context(), `SELECT title FROM seasons WHERE series_id = $1 AND season_number = 1`, series).
+		Scan(&seasonTitle); err != nil {
+		t.Fatal(err)
+	}
+	episode, err := f.episodes.GetBySeriesAndNumber(t.Context(), series, 1, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if seasonTitle != "Season 1" || episode.Title != "Stored a"+tvdbID {
+		t.Errorf("season title %q, S01E01 title %q; want the stored ones, since the order changed during the refresh", seasonTitle, episode.Title)
 	}
 }

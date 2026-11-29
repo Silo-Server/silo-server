@@ -233,6 +233,11 @@ func (s *MetadataService) seriesEpisodeOrder(ctx context.Context, contentID stri
 // order. Applying the older one would move the rows back.
 var errEpisodeOrderSuperseded = errors.New("renumber: the episode order changed since this refresh read it")
 
+// rowQuerier is a pool or a transaction.
+type rowQuerier interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
 // errEpisodeOrderProviderUnavailable fails the refresh of a series with its
 // own episode order when the provider that numbers it failed: the refresh
 // keeps the stored episodes, so it did not apply the order.
@@ -241,14 +246,16 @@ var errEpisodeOrderProviderUnavailable = errors.New("metadata: episode order pro
 // checkEpisodeOrderCurrent returns errEpisodeOrderSuperseded when the order
 // the refresh in ctx fetched (episodeStructure.order) is no longer the
 // series': the order row's revision moved on, or, for a series that follows
-// its libraries, their provider changed. Called under the series row lock,
-// which storeSeriesOrder takes too, so a save cannot land between the check
-// and the renumber's commit. A library change takes no such lock, so its
-// window stays open until the renumber commits.
-func (s *MetadataService) checkEpisodeOrderCurrent(ctx context.Context, tx pgx.Tx, seriesID string) error {
+// its libraries, their provider changed. The renumber calls it in its
+// transaction under the series row lock, which storeSeriesOrder takes too, so
+// a save cannot land between the check and the renumber's commit. A library
+// change takes no such lock, so its window stays open until the renumber
+// commits. Persisting a refresh's seasons and episodes also calls it, on the
+// pool and without the lock, before it writes anything.
+func (s *MetadataService) checkEpisodeOrderCurrent(ctx context.Context, db rowQuerier, seriesID string) error {
 	order := episodeStructureOf(ctx).order
 	var revision int64
-	if err := tx.QueryRow(ctx, `
+	if err := db.QueryRow(ctx, `
 		SELECT COALESCE((SELECT revision FROM series_episode_orders WHERE series_id = $1), 0)`, seriesID).
 		Scan(&revision); err != nil {
 		return fmt.Errorf("renumber: read the episode order of %s: %w", seriesID, err)

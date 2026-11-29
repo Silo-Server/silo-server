@@ -187,16 +187,19 @@ func filesReadAsShown(episodes []EpisodeResult) bool {
 
 type episodeStructureKey struct{}
 
-// episodeStructure marks a full series refresh whose episodes the provider
-// slug numbered, so persisting them renumbers the stored rows to match
-// (renumberSeriesEpisodes). fileNumbers says the episodes carry their file
-// numbers too (assignFileNumbers), so persisting writes them. Partial episode
-// refetches never carry it. order is the episode order the refresh fetched,
-// which the renumber checks is still the series' (errEpisodeOrderSuperseded).
+// episodeStructure marks a full series refresh. Its order is the episode
+// order the refresh fetched (orderRead), which persisting checks is still the
+// series' before it writes seasons and episodes, and the renumber again under
+// the series lock (errEpisodeOrderSuperseded). provider is set when that
+// provider numbered the episodes, so persisting them renumbers the stored
+// rows to match (renumberSeriesEpisodes). fileNumbers says the episodes carry
+// their file numbers too (assignFileNumbers), so persisting writes them.
+// Partial episode refetches never carry it.
 type episodeStructure struct {
 	provider    string
 	fileNumbers bool
 	order       episodeOrderSettings
+	orderRead   bool
 }
 
 func withEpisodeStructure(ctx context.Context, structure episodeStructure) context.Context {
