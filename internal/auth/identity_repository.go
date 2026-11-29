@@ -184,16 +184,18 @@ func recordIdentitySignIn(ctx context.Context, db dbQuerier, id int64, identity 
 // cascade takes the identity and the sessions it clears; revoking first
 // would deadlock with an uninstall. Nothing else that deletes an identity
 // (that cascade) touches key rows; those keys are revoked at their next use.
-func deleteIdentity(ctx context.Context, db dbQuerier, userID int, identityID int64) (*LinkedIdentity, error) {
+func deleteIdentity(ctx context.Context, db dbQuerier, userID int, identityID int64) (*LinkedIdentity, []string, error) {
 	if _, err := identityForUser(ctx, db, userID, identityID); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	if err := revokeIdentityKeysTx(ctx, db, userID, identityID); err != nil {
-		return nil, err
+	ended, err := revokeIdentityKeysTx(ctx, db, userID, identityID)
+	if err != nil {
+		return nil, nil, err
 	}
-	return scanIdentity(db.QueryRow(ctx, `
+	removed, err := scanIdentity(db.QueryRow(ctx, `
 		DELETE FROM plugin_auth_identities WHERE id = $1 AND user_id = $2
 		RETURNING `+identityColumns, identityID, userID))
+	return removed, ended, err
 }
 
 func identityByID(ctx context.Context, db dbQuerier, id int64) (*LinkedIdentity, error) {

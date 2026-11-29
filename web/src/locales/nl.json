@@ -2543,6 +2543,30 @@
       "value": "Automatisch"
     }
   ],
+  "settingsManifest.playback.connection_path.description": [
+    {
+      "type": 0,
+      "value": "Ook met Alleen direct gebruikt Silo de lokale netwerkverbinding als die beschikbaar is."
+    }
+  ],
+  "settingsManifest.playback.connection_path.label": [
+    {
+      "type": 0,
+      "value": "Verbindingsroute"
+    }
+  ],
+  "settingsManifest.playback.connection_path.option.automatic": [
+    {
+      "type": 0,
+      "value": "Automatisch"
+    }
+  ],
+  "settingsManifest.playback.connection_path.option.direct_only": [
+    {
+      "type": 0,
+      "value": "Alleen direct"
+    }
+  ],
   "settingsManifest.playback.intro_skip_mode.description": [
     {
       "type": 0,
@@ -25870,6 +25894,18 @@
       "value": "Maakt de miniaturen die spelers tonen tijdens het spoelen, in de geconfigureerde openbare assetopslag. Bestanden worden op de achtergrond met lage prioriteit verwerkt. Als je dit uitschakelt, worden de voorbeelden van de bibliotheek verwijderd."
     }
   ],
+  "web.admin.common.libraryEditor.advanced.trickplayGenerate": [
+    {
+      "type": 0,
+      "value": "Ontbrekende voorbeelden genereren met FFmpeg"
+    }
+  ],
+  "web.admin.common.libraryEditor.advanced.trickplayGenerateDescription": [
+    {
+      "type": 0,
+      "value": "Bestaande .trickplay- en .bif-sidecars naast mediabestanden worden eerst gebruikt. Zet dit uit om alleen sidecars te importeren en het genereren met FFmpeg over te slaan."
+    }
+  ],
   "web.admin.common.libraryEditor.advanced.trickplayUnavailable": [
     {
       "type": 0,
@@ -29900,6 +29936,40 @@
       "value": "Beheer: gebruikers"
     }
   ],
+  "web.admin.common.trickplay.badge.awaitingSidecarCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " wacht op sidecar"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " wachten op sidecar"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.common.trickplay.badge.detail": [
     {
       "type": 0,
@@ -30030,6 +30100,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.common.trickplay.badge.sidecarsOnly": [
+    {
+      "type": 0,
+      "value": "alleen sidecars"
     }
   ],
   "web.admin.common.trickplay.badge.srDetail": [
@@ -30194,6 +30270,42 @@
     {
       "type": 0,
       "value": "Spelers houden de huidige voorbeelden tot de nieuwe klaar zijn."
+    }
+  ],
+  "web.admin.common.trickplay.sidecarStatus.awaiting_sidecar": [
+    {
+      "type": 0,
+      "value": "Wacht op sidecar"
+    }
+  ],
+  "web.admin.common.trickplay.sidecarStatus.sidecar_invalid": [
+    {
+      "type": 0,
+      "value": "Ongeldige sidecar"
+    }
+  ],
+  "web.admin.common.trickplay.sidecarStatus.sidecar_stale": [
+    {
+      "type": 0,
+      "value": "Sidecar verouderd"
+    }
+  ],
+  "web.admin.common.trickplay.source.generated": [
+    {
+      "type": 0,
+      "value": "Gegenereerd"
+    }
+  ],
+  "web.admin.common.trickplay.source.sidecar_bif": [
+    {
+      "type": 0,
+      "value": "Sidecar (.bif)"
+    }
+  ],
+  "web.admin.common.trickplay.source.sidecar_trickplay": [
+    {
+      "type": 0,
+      "value": "Sidecar (.trickplay)"
     }
   ],
   "web.admin.common.trickplay.state.off": [

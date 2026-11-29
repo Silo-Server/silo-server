@@ -2568,6 +2568,30 @@
       "value": "Automatski"
     }
   ],
+  "settingsManifest.playback.connection_path.description": [
+    {
+      "type": 0,
+      "value": "Opcija Samo izravno i dalje koristi lokalnu mrežnu vezu kada je dostupna."
+    }
+  ],
+  "settingsManifest.playback.connection_path.label": [
+    {
+      "type": 0,
+      "value": "Put povezivanja"
+    }
+  ],
+  "settingsManifest.playback.connection_path.option.automatic": [
+    {
+      "type": 0,
+      "value": "Automatski"
+    }
+  ],
+  "settingsManifest.playback.connection_path.option.direct_only": [
+    {
+      "type": 0,
+      "value": "Samo izravno"
+    }
+  ],
   "settingsManifest.playback.intro_skip_mode.description": [
     {
       "type": 0,
@@ -28421,6 +28445,18 @@
       "value": "Izrađuje sličice koje reproduktori prikazuju pri premotavanju, u konfiguriranoj javnoj pohrani resursa. Datoteke se obrađuju u pozadini s niskim prioritetom. Isključivanjem se brišu pregledi ove medijateke."
     }
   ],
+  "web.admin.common.libraryEditor.advanced.trickplayGenerate": [
+    {
+      "type": 0,
+      "value": "Generiraj nedostajuće preglede pomoću alata FFmpeg"
+    }
+  ],
+  "web.admin.common.libraryEditor.advanced.trickplayGenerateDescription": [
+    {
+      "type": 0,
+      "value": "Najprije se koriste postojeće popratne datoteke .trickplay i .bif uz medijske datoteke. Isključite ovo da biste samo uvozili popratne datoteke i preskočili generiranje alatom FFmpeg."
+    }
+  ],
   "web.admin.common.libraryEditor.advanced.trickplayUnavailable": [
     {
       "type": 0,
@@ -32993,6 +33029,52 @@
       "value": "Administracija: korisnici"
     }
   ],
+  "web.admin.common.trickplay.badge.awaitingSidecarCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " čeka popratnu datoteku"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " čekaju popratnu datoteku"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " čeka popratnu datoteku"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.common.trickplay.badge.detail": [
     {
       "type": 0,
@@ -33159,6 +33241,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.common.trickplay.badge.sidecarsOnly": [
+    {
+      "type": 0,
+      "value": "samo popratne datoteke"
     }
   ],
   "web.admin.common.trickplay.badge.srDetail": [
@@ -33347,6 +33435,42 @@
     {
       "type": 0,
       "value": "Reproduktori zadržavaju trenutačne preglede dok novi ne budu spremni."
+    }
+  ],
+  "web.admin.common.trickplay.sidecarStatus.awaiting_sidecar": [
+    {
+      "type": 0,
+      "value": "Čeka popratnu datoteku"
+    }
+  ],
+  "web.admin.common.trickplay.sidecarStatus.sidecar_invalid": [
+    {
+      "type": 0,
+      "value": "Nevaljana popratna datoteka"
+    }
+  ],
+  "web.admin.common.trickplay.sidecarStatus.sidecar_stale": [
+    {
+      "type": 0,
+      "value": "Zastarjela popratna datoteka"
+    }
+  ],
+  "web.admin.common.trickplay.source.generated": [
+    {
+      "type": 0,
+      "value": "Generirano"
+    }
+  ],
+  "web.admin.common.trickplay.source.sidecar_bif": [
+    {
+      "type": 0,
+      "value": "Popratna datoteka (.bif)"
+    }
+  ],
+  "web.admin.common.trickplay.source.sidecar_trickplay": [
+    {
+      "type": 0,
+      "value": "Popratna datoteka (.trickplay)"
     }
   ],
   "web.admin.common.trickplay.state.off": [

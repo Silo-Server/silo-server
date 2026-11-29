@@ -68,6 +68,10 @@ func (h *ProfileHandler) afterProfileDeleted(
 		purge("device-library purge", func(c context.Context) error { return h.DeviceLibraryPurger.PurgeProfileDevices(c, userID, profileID) })
 	}
 	forgetPlaybackConnections(ctx, h.Connections, registry, userID, devices)
+	// Like forgetting a device, deleting the profile ends the enrollments it made.
+	if h.DirectRevoker != nil {
+		h.DirectRevoker.RevokeProfile(ctx, userID, profileID)
+	}
 	if h.DroppedSeriesPurger != nil {
 		purge("dropped-series purge", func(c context.Context) error { return h.DroppedSeriesPurger.PurgeProfile(c, userID, profileID) })
 	}

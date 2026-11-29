@@ -2649,6 +2649,30 @@
       "value": "تلقائي"
     }
   ],
+  "settingsManifest.playback.connection_path.description": [
+    {
+      "type": 0,
+      "value": "لا يزال خيار «مباشر فقط» يستخدم اتصال الشبكة المحلية عند توفره."
+    }
+  ],
+  "settingsManifest.playback.connection_path.label": [
+    {
+      "type": 0,
+      "value": "مسار الاتصال"
+    }
+  ],
+  "settingsManifest.playback.connection_path.option.automatic": [
+    {
+      "type": 0,
+      "value": "تلقائي"
+    }
+  ],
+  "settingsManifest.playback.connection_path.option.direct_only": [
+    {
+      "type": 0,
+      "value": "مباشر فقط"
+    }
+  ],
   "settingsManifest.playback.intro_skip_mode.description": [
     {
       "type": 0,
@@ -35790,6 +35814,18 @@
       "value": "ينشئ الصور المصغّرة التي تعرضها المشغّلات أثناء التقديم، في تخزين الأصول العامة المضبوط. تُعالج الملفات في الخلفية بأولوية منخفضة. يؤدي تعطيل هذا الخيار إلى حذف معاينات المكتبة."
     }
   ],
+  "web.admin.common.libraryEditor.advanced.trickplayGenerate": [
+    {
+      "type": 0,
+      "value": "إنشاء المعاينات الناقصة باستخدام FFmpeg"
+    }
+  ],
+  "web.admin.common.libraryEditor.advanced.trickplayGenerateDescription": [
+    {
+      "type": 0,
+      "value": "تُستخدم أولًا ملفات \u200E.trickplay و\u200E.bif الجانبية الموجودة بجوار ملفات الوسائط. عطّل هذا الخيار لاستيراد الملفات الجانبية فقط وتخطي الإنشاء باستخدام FFmpeg."
+    }
+  ],
   "web.admin.common.libraryEditor.advanced.trickplayUnavailable": [
     {
       "type": 0,
@@ -41656,6 +41692,76 @@
       "value": "الإدارة: المستخدمون"
     }
   ],
+  "web.admin.common.trickplay.badge.awaitingSidecarCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "لا ملفات بانتظار ملف جانبي"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "ملف واحد بانتظار ملف جانبي"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "ملفان بانتظار ملف جانبي"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " ملفات بانتظار ملف جانبي"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " ملفًا بانتظار ملف جانبي"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " ملف بانتظار ملف جانبي"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.common.trickplay.badge.detail": [
     {
       "type": 0,
@@ -41932,6 +42038,12 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.admin.common.trickplay.badge.sidecarsOnly": [
+    {
+      "type": 0,
+      "value": "ملفات جانبية فقط"
+    }
+  ],
   "web.admin.common.trickplay.badge.srDetail": [
     {
       "type": 0,
@@ -42186,6 +42298,42 @@
     {
       "type": 0,
       "value": "تحتفظ المشغّلات بالمعاينات الحالية حتى تجهز المعاينات الجديدة."
+    }
+  ],
+  "web.admin.common.trickplay.sidecarStatus.awaiting_sidecar": [
+    {
+      "type": 0,
+      "value": "بانتظار ملف جانبي"
+    }
+  ],
+  "web.admin.common.trickplay.sidecarStatus.sidecar_invalid": [
+    {
+      "type": 0,
+      "value": "ملف جانبي غير صالح"
+    }
+  ],
+  "web.admin.common.trickplay.sidecarStatus.sidecar_stale": [
+    {
+      "type": 0,
+      "value": "ملف جانبي قديم"
+    }
+  ],
+  "web.admin.common.trickplay.source.generated": [
+    {
+      "type": 0,
+      "value": "أنشأها Silo"
+    }
+  ],
+  "web.admin.common.trickplay.source.sidecar_bif": [
+    {
+      "type": 0,
+      "value": "ملف جانبي (\u200E.bif)"
+    }
+  ],
+  "web.admin.common.trickplay.source.sidecar_trickplay": [
+    {
+      "type": 0,
+      "value": "ملف جانبي (\u200E.trickplay)"
     }
   ],
   "web.admin.common.trickplay.state.off": [

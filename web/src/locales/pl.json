@@ -2601,6 +2601,30 @@
       "value": "Automatycznie"
     }
   ],
+  "settingsManifest.playback.connection_path.description": [
+    {
+      "type": 0,
+      "value": "Przy opcji Tylko bezpośrednio nadal używane jest połączenie w sieci lokalnej, gdy jest dostępne."
+    }
+  ],
+  "settingsManifest.playback.connection_path.label": [
+    {
+      "type": 0,
+      "value": "Ścieżka połączenia"
+    }
+  ],
+  "settingsManifest.playback.connection_path.option.automatic": [
+    {
+      "type": 0,
+      "value": "Automatycznie"
+    }
+  ],
+  "settingsManifest.playback.connection_path.option.direct_only": [
+    {
+      "type": 0,
+      "value": "Tylko bezpośrednio"
+    }
+  ],
   "settingsManifest.playback.intro_skip_mode.description": [
     {
       "type": 0,
@@ -31664,6 +31688,18 @@
       "value": "Tworzy miniatury wyświetlane przez odtwarzacze podczas przewijania, w skonfigurowanym publicznym magazynie zasobów. Pliki są przetwarzane w tle z niskim priorytetem. Wyłączenie tej opcji usuwa podglądy biblioteki."
     }
   ],
+  "web.admin.common.libraryEditor.advanced.trickplayGenerate": [
+    {
+      "type": 0,
+      "value": "Generuj brakujące podglądy za pomocą FFmpeg"
+    }
+  ],
+  "web.admin.common.libraryEditor.advanced.trickplayGenerateDescription": [
+    {
+      "type": 0,
+      "value": "Najpierw używane są istniejące pliki towarzyszące .trickplay i .bif znajdujące się obok plików multimedialnych. Wyłącz tę opcję, aby tylko importować pliki towarzyszące i pominąć generowanie przez FFmpeg."
+    }
+  ],
   "web.admin.common.libraryEditor.advanced.trickplayUnavailable": [
     {
       "type": 0,
@@ -36660,6 +36696,64 @@
       "value": "Administracja: użytkownicy"
     }
   ],
+  "web.admin.common.trickplay.badge.awaitingSidecarCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " plik oczekuje na plik towarzyszący"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " pliki oczekują na plik towarzyszący"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " plików oczekuje na plik towarzyszący"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " pliku oczekuje na plik towarzyszący"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.common.trickplay.badge.detail": [
     {
       "type": 0,
@@ -36862,6 +36956,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.common.trickplay.badge.sidecarsOnly": [
+    {
+      "type": 0,
+      "value": "tylko pliki towarzyszące"
     }
   ],
   "web.admin.common.trickplay.badge.srDetail": [
@@ -37074,6 +37174,42 @@
     {
       "type": 0,
       "value": "Odtwarzacze używają obecnych podglądów, dopóki nowe nie będą gotowe."
+    }
+  ],
+  "web.admin.common.trickplay.sidecarStatus.awaiting_sidecar": [
+    {
+      "type": 0,
+      "value": "Oczekuje na plik towarzyszący"
+    }
+  ],
+  "web.admin.common.trickplay.sidecarStatus.sidecar_invalid": [
+    {
+      "type": 0,
+      "value": "Nieprawidłowy plik towarzyszący"
+    }
+  ],
+  "web.admin.common.trickplay.sidecarStatus.sidecar_stale": [
+    {
+      "type": 0,
+      "value": "Nieaktualny plik towarzyszący"
+    }
+  ],
+  "web.admin.common.trickplay.source.generated": [
+    {
+      "type": 0,
+      "value": "Wygenerowano"
+    }
+  ],
+  "web.admin.common.trickplay.source.sidecar_bif": [
+    {
+      "type": 0,
+      "value": "Plik towarzyszący (.bif)"
+    }
+  ],
+  "web.admin.common.trickplay.source.sidecar_trickplay": [
+    {
+      "type": 0,
+      "value": "Plik towarzyszący (.trickplay)"
     }
   ],
   "web.admin.common.trickplay.state.off": [

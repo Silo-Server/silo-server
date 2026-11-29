@@ -290,7 +290,7 @@ func TestKeySignInRefusalsDB(t *testing.T) {
 		if err != nil || result.Status != appkeys.ReplySignedIn || result.Pair == nil {
 			t.Fatalf("introduce = %+v, %v", result, err)
 		}
-		if err := env.signIn.keys.RevokeDeviceKey(ctx, user.ID, result.DeviceID); err != nil {
+		if _, err := env.signIn.keys.RevokeDeviceKey(ctx, user.ID, result.DeviceID); err != nil {
 			t.Fatal(err)
 		}
 		if env.sessionLive(t, result.Pair.SessionID, user.ID) {

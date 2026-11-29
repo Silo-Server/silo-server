@@ -2601,6 +2601,30 @@
       "value": "Samodejno"
     }
   ],
+  "settingsManifest.playback.connection_path.description": [
+    {
+      "type": 0,
+      "value": "Možnost „Samo neposredno“ še vedno uporablja povezavo prek lokalnega omrežja, kadar je ta na voljo."
+    }
+  ],
+  "settingsManifest.playback.connection_path.label": [
+    {
+      "type": 0,
+      "value": "Pot povezave"
+    }
+  ],
+  "settingsManifest.playback.connection_path.option.automatic": [
+    {
+      "type": 0,
+      "value": "Samodejno"
+    }
+  ],
+  "settingsManifest.playback.connection_path.option.direct_only": [
+    {
+      "type": 0,
+      "value": "Samo neposredno"
+    }
+  ],
   "settingsManifest.playback.intro_skip_mode.description": [
     {
       "type": 0,
@@ -30952,6 +30976,18 @@
       "value": "Ustvari sličice, ki jih predvajalniki prikazujejo med previjanjem, v nastavljeni javni shrambi sredstev. Datoteke se obdelujejo v ozadju z nizko prioriteto. Izklop izbriše predoglede te knjižnice."
     }
   ],
+  "web.admin.common.libraryEditor.advanced.trickplayGenerate": [
+    {
+      "type": 0,
+      "value": "Ustvari manjkajoče predoglede z orodjem FFmpeg"
+    }
+  ],
+  "web.admin.common.libraryEditor.advanced.trickplayGenerateDescription": [
+    {
+      "type": 0,
+      "value": "Najprej se uporabijo obstoječe spremne datoteke .trickplay in .bif ob predstavnostnih datotekah. To izklopite, če želite samo uvažati spremne datoteke in preskočiti ustvarjanje z orodjem FFmpeg."
+    }
+  ],
   "web.admin.common.libraryEditor.advanced.trickplayUnavailable": [
     {
       "type": 0,
@@ -36002,6 +36038,64 @@
       "value": "Skrbniški uporabniki"
     }
   ],
+  "web.admin.common.trickplay.badge.awaitingSidecarCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " datoteka čaka na spremno datoteko"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " datoteki čakata na spremno datoteko"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " datoteke čakajo na spremno datoteko"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " datotek čaka na spremno datoteko"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.common.trickplay.badge.detail": [
     {
       "type": 0,
@@ -36204,6 +36298,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.common.trickplay.badge.sidecarsOnly": [
+    {
+      "type": 0,
+      "value": "samo spremne datoteke"
     }
   ],
   "web.admin.common.trickplay.badge.srDetail": [
@@ -36416,6 +36516,42 @@
     {
       "type": 0,
       "value": "Predvajalniki obdržijo trenutne predoglede, dokler novi niso pripravljeni."
+    }
+  ],
+  "web.admin.common.trickplay.sidecarStatus.awaiting_sidecar": [
+    {
+      "type": 0,
+      "value": "Čaka na spremno datoteko"
+    }
+  ],
+  "web.admin.common.trickplay.sidecarStatus.sidecar_invalid": [
+    {
+      "type": 0,
+      "value": "Neveljavna spremna datoteka"
+    }
+  ],
+  "web.admin.common.trickplay.sidecarStatus.sidecar_stale": [
+    {
+      "type": 0,
+      "value": "Zastarela spremna datoteka"
+    }
+  ],
+  "web.admin.common.trickplay.source.generated": [
+    {
+      "type": 0,
+      "value": "Ustvarjeno"
+    }
+  ],
+  "web.admin.common.trickplay.source.sidecar_bif": [
+    {
+      "type": 0,
+      "value": "Spremna datoteka (.bif)"
+    }
+  ],
+  "web.admin.common.trickplay.source.sidecar_trickplay": [
+    {
+      "type": 0,
+      "value": "Spremna datoteka (.trickplay)"
     }
   ],
   "web.admin.common.trickplay.state.off": [

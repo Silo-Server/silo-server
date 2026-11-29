@@ -2510,6 +2510,30 @@
       "value": "自動"
     }
   ],
+  "settingsManifest.playback.connection_path.description": [
+    {
+      "type": 0,
+      "value": "「直接のみ」の場合でも、ローカルネットワーク接続が利用できるときはその接続を使います。"
+    }
+  ],
+  "settingsManifest.playback.connection_path.label": [
+    {
+      "type": 0,
+      "value": "接続経路"
+    }
+  ],
+  "settingsManifest.playback.connection_path.option.automatic": [
+    {
+      "type": 0,
+      "value": "自動"
+    }
+  ],
+  "settingsManifest.playback.connection_path.option.direct_only": [
+    {
+      "type": 0,
+      "value": "直接のみ"
+    }
+  ],
   "settingsManifest.playback.intro_skip_mode.description": [
     {
       "type": 0,
@@ -23643,6 +23667,18 @@
       "value": "シーク中にプレーヤーに表示されるサムネイルを、設定済みの公開アセットストレージに作成します。ファイルはバックグラウンドで低い優先度で処理されます。オフにすると、このライブラリのプレビューは削除されます。"
     }
   ],
+  "web.admin.common.libraryEditor.advanced.trickplayGenerate": [
+    {
+      "type": 0,
+      "value": "不足しているプレビューをFFmpegで生成"
+    }
+  ],
+  "web.admin.common.libraryEditor.advanced.trickplayGenerateDescription": [
+    {
+      "type": 0,
+      "value": "メディアファイルの横にある既存の.trickplayと.bifのサイドカーファイルが優先して使用されます。オフにすると、サイドカーファイルの取り込みのみを行い、FFmpegでの生成はスキップします。"
+    }
+  ],
   "web.admin.common.libraryEditor.advanced.trickplayUnavailable": [
     {
       "type": 0,
@@ -27239,6 +27275,32 @@
       "value": "管理：ユーザー"
     }
   ],
+  "web.admin.common.trickplay.badge.awaitingSidecarCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "サイドカー待ち"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "件"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.common.trickplay.badge.detail": [
     {
       "type": 0,
@@ -27345,6 +27407,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.common.trickplay.badge.sidecarsOnly": [
+    {
+      "type": 0,
+      "value": "サイドカーのみ"
     }
   ],
   "web.admin.common.trickplay.badge.srDetail": [
@@ -27493,6 +27561,42 @@
     {
       "type": 0,
       "value": "新しいプレビューの準備ができるまで、プレーヤーは現在のプレビューを使用します。"
+    }
+  ],
+  "web.admin.common.trickplay.sidecarStatus.awaiting_sidecar": [
+    {
+      "type": 0,
+      "value": "サイドカー待ち"
+    }
+  ],
+  "web.admin.common.trickplay.sidecarStatus.sidecar_invalid": [
+    {
+      "type": 0,
+      "value": "無効なサイドカー"
+    }
+  ],
+  "web.admin.common.trickplay.sidecarStatus.sidecar_stale": [
+    {
+      "type": 0,
+      "value": "古いサイドカー"
+    }
+  ],
+  "web.admin.common.trickplay.source.generated": [
+    {
+      "type": 0,
+      "value": "生成済み"
+    }
+  ],
+  "web.admin.common.trickplay.source.sidecar_bif": [
+    {
+      "type": 0,
+      "value": "サイドカー（.bif）"
+    }
+  ],
+  "web.admin.common.trickplay.source.sidecar_trickplay": [
+    {
+      "type": 0,
+      "value": "サイドカー（.trickplay）"
     }
   ],
   "web.admin.common.trickplay.state.off": [

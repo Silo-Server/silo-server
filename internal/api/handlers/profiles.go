@@ -72,6 +72,9 @@ type ProfileHandler struct {
 	EbookReaderPurger interface {
 		PurgeProfile(ctx context.Context, userID int, profileID string) error
 	}
+	// DirectRevoker, when set, withdraws the direct-connection enrollments a
+	// deleted profile made.
+	DirectRevoker DirectRevoker
 	// JellyfinSessionPurger signs out the Jellyfin-compatible sessions of a
 	// deleted profile, which live in Postgres whichever store holds it.
 	JellyfinSessionPurger interface {

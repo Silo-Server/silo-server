@@ -2535,6 +2535,30 @@
       "value": "Tự động"
     }
   ],
+  "settingsManifest.playback.connection_path.description": [
+    {
+      "type": 0,
+      "value": "Tùy chọn Chỉ trực tiếp vẫn dùng kết nối mạng cục bộ khi có."
+    }
+  ],
+  "settingsManifest.playback.connection_path.label": [
+    {
+      "type": 0,
+      "value": "Đường kết nối"
+    }
+  ],
+  "settingsManifest.playback.connection_path.option.automatic": [
+    {
+      "type": 0,
+      "value": "Tự động"
+    }
+  ],
+  "settingsManifest.playback.connection_path.option.direct_only": [
+    {
+      "type": 0,
+      "value": "Chỉ trực tiếp"
+    }
+  ],
   "settingsManifest.playback.intro_skip_mode.description": [
     {
       "type": 0,
@@ -26030,6 +26054,18 @@
       "value": "Tạo hình thu nhỏ mà trình phát hiển thị khi tua, trong bộ nhớ tài nguyên công khai đã cấu hình. Tệp được xử lý trong nền với mức ưu tiên thấp. Tắt tùy chọn này sẽ xóa bản xem trước của thư viện."
     }
   ],
+  "web.admin.common.libraryEditor.advanced.trickplayGenerate": [
+    {
+      "type": 0,
+      "value": "Tạo bản xem trước còn thiếu bằng FFmpeg"
+    }
+  ],
+  "web.admin.common.libraryEditor.advanced.trickplayGenerateDescription": [
+    {
+      "type": 0,
+      "value": "Các tệp đi kèm .trickplay và .bif có sẵn bên cạnh tệp đa phương tiện sẽ được dùng trước. Tắt tùy chọn này để chỉ nhập tệp đi kèm và bỏ qua việc tạo bằng FFmpeg."
+    }
+  ],
   "web.admin.common.libraryEditor.advanced.trickplayUnavailable": [
     {
       "type": 0,
@@ -30092,6 +30128,40 @@
       "value": "Quản trị người dùng"
     }
   ],
+  "web.admin.common.trickplay.badge.awaitingSidecarCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " đang chờ tệp đi kèm"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " đang chờ tệp đi kèm"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.common.trickplay.badge.detail": [
     {
       "type": 0,
@@ -30222,6 +30292,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.common.trickplay.badge.sidecarsOnly": [
+    {
+      "type": 0,
+      "value": "chỉ tệp đi kèm"
     }
   ],
   "web.admin.common.trickplay.badge.srDetail": [
@@ -30386,6 +30462,42 @@
     {
       "type": 0,
       "value": "Trình phát vẫn dùng bản xem trước hiện tại cho đến khi bản mới sẵn sàng."
+    }
+  ],
+  "web.admin.common.trickplay.sidecarStatus.awaiting_sidecar": [
+    {
+      "type": 0,
+      "value": "Đang chờ tệp đi kèm"
+    }
+  ],
+  "web.admin.common.trickplay.sidecarStatus.sidecar_invalid": [
+    {
+      "type": 0,
+      "value": "Tệp đi kèm không hợp lệ"
+    }
+  ],
+  "web.admin.common.trickplay.sidecarStatus.sidecar_stale": [
+    {
+      "type": 0,
+      "value": "Tệp đi kèm đã cũ"
+    }
+  ],
+  "web.admin.common.trickplay.source.generated": [
+    {
+      "type": 0,
+      "value": "Đã tạo"
+    }
+  ],
+  "web.admin.common.trickplay.source.sidecar_bif": [
+    {
+      "type": 0,
+      "value": "Tệp đi kèm (.bif)"
+    }
+  ],
+  "web.admin.common.trickplay.source.sidecar_trickplay": [
+    {
+      "type": 0,
+      "value": "Tệp đi kèm (.trickplay)"
     }
   ],
   "web.admin.common.trickplay.state.off": [

@@ -88,7 +88,7 @@ A `remote` definition with the `profile` scope can carry `server_local: true`.
 The mark says the value names something that exists only on the server that
 stores it: a library, a section, a collection, or an image an administrator
 uploaded there. The same value on another server names something else or
-nothing. At revision 31 five keys carry it: `ui.disabled_library_ids`,
+nothing. From revision 32 five keys carry it: `ui.disabled_library_ids`,
 `ui.library_order`, `ui.sidebar_pins`, `nav.shortcuts` and `ui.card_overlays`.
 
 - A client must not carry a `server_local` value from one server to another.

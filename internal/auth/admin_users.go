@@ -91,7 +91,7 @@ func (r *UserRepository) MutateAdminAccount(ctx context.Context, id int, revisio
 			return current, err
 		}
 	case promotes(before, input):
-		if err = revokeAccountKeysTx(ctx, tx, id); err != nil {
+		if _, err = revokeAccountKeysTx(ctx, tx, id); err != nil {
 			return current, err
 		}
 	}
