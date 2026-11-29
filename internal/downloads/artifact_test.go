@@ -456,6 +456,12 @@ func (h *poolHarness) run(ctx context.Context, a *Artifact) {
 	h.mu.Unlock()
 }
 
+func (h *poolHarness) enqueue(id string) {
+	h.mu.Lock()
+	h.queue = append(h.queue, &Artifact{ID: id})
+	h.mu.Unlock()
+}
+
 func (h *poolHarness) counts() (running, started int) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -506,6 +512,53 @@ func TestDrainPoolAppliesRaisedLimitToRunningQueue(t *testing.T) {
 		}
 		if err := <-done; err != nil {
 			t.Fatalf("drainPool: %v", err)
+		}
+	})
+}
+
+// A job queued after the queue ran empty, while an earlier job still encodes,
+// takes a free slot at once instead of waiting for that encode to finish.
+func TestDrainPoolClaimsJobQueuedWhileOthersRun(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newPoolHarness(1, 2)
+		done := h.start(t)
+		if running, _ := h.counts(); running != 1 {
+			t.Fatalf("running = %d with one queued job, want 1", running)
+		}
+
+		h.enqueue("late")
+		settle()
+		if running, started := h.counts(); running != 2 || started != 2 {
+			t.Fatalf("after queuing a job beside a running one: running = %d, started = %d; want 2, 2", running, started)
+		}
+
+		for range 2 {
+			h.finishOne()
+			settle()
+		}
+		if err := <-done; err != nil {
+			t.Fatalf("drainPool: %v", err)
+		}
+	})
+}
+
+// Shutdown while the queue is empty and a job still runs ends the pool and
+// its worker; synctest fails the test if either goroutine is left behind.
+func TestDrainPoolStopsOnCancelWhileJobsRun(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newPoolHarness(1, 2)
+		ctx, cancel := context.WithCancel(t.Context())
+		done := make(chan error, 1)
+		go func() {
+			done <- drainPool(ctx, func() int { return int(h.limit.Load()) }, prepareLimitRecheck, h.claim, h.run)
+		}()
+		settle()
+		cancel()
+		if err := <-done; !errors.Is(err, context.Canceled) {
+			t.Fatalf("drainPool after cancel = %v, want context.Canceled", err)
+		}
+		if running, _ := h.counts(); running != 0 {
+			t.Fatalf("running = %d after drainPool returned, want 0", running)
 		}
 	})
 }

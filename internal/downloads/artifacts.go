@@ -914,11 +914,15 @@ func (m *ArtifactManager) prepareLimit() int {
 }
 
 // drainPool claims jobs and runs each on its own goroutine until claim reports
-// ErrNoArtifactJob or fails. It reads limit() before every claim, so a changed
-// setting applies to the running queue: a raised limit claims more jobs at
-// once, and a lowered one starts nothing until the running count falls below
-// it. Running jobs are never stopped. A full pool re-reads the limit when a
-// job finishes and at least every recheck.
+// ErrNoArtifactJob with no job running, or fails. It reads limit() before
+// every claim, so a changed setting applies to the running queue: a raised
+// limit claims more jobs at once, and a lowered one starts nothing until the
+// running count falls below it. Running jobs are never stopped. A full pool
+// re-reads the limit when a job finishes and at least every recheck. An empty
+// queue with jobs still running claims again on the same schedule, so a job
+// queued meanwhile takes a free slot without waiting for those jobs to end.
+// Nothing else would start it: while this run drains, the task manager turns
+// away the kick that job's create sends.
 func drainPool(ctx context.Context, limit func() int, recheck time.Duration,
 	claim func(context.Context) (*Artifact, error), run func(context.Context, *Artifact)) error {
 	var (
@@ -929,6 +933,16 @@ func drainPool(ctx context.Context, limit func() int, recheck time.Duration,
 	freed := make(chan struct{}, 1)
 	ticker := time.NewTicker(recheck)
 	defer ticker.Stop()
+	// wake blocks until a job finishes, the recheck elapses, or ctx ends.
+	wake := func() error {
+		select {
+		case <-freed:
+		case <-ticker.C:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+		return nil
+	}
 	for {
 		// Wait for a free slot BEFORE claiming. A claimed job is leased but only
 		// heartbeated once encodeOne runs; claiming first and then waiting for a
@@ -936,21 +950,24 @@ func drainPool(ctx context.Context, limit func() int, recheck time.Duration,
 		// while it waits — letting another node steal it and encode the same
 		// output path concurrently. Waiting first closes that window.
 		for running.Load() >= int64(limit()) {
-			select {
-			case <-freed:
-			case <-ticker.C:
-			case <-ctx.Done():
-				return ctx.Err()
+			if err := wake(); err != nil {
+				return err
 			}
 		}
 		if err := ctx.Err(); err != nil {
 			return err
 		}
 		job, err := claim(ctx)
-		if err != nil {
-			if errors.Is(err, ErrNoArtifactJob) {
+		if errors.Is(err, ErrNoArtifactJob) {
+			if running.Load() == 0 {
 				return nil
 			}
+			if err := wake(); err != nil {
+				return err
+			}
+			continue
+		}
+		if err != nil {
 			return err // includes context cancellation (pgx honors ctx)
 		}
 		running.Add(1)
