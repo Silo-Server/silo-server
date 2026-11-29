@@ -193,21 +193,24 @@ func (e *keyEnv) idOrderCases() []idOrderCase {
 			user, key := keyed(t, label)
 			ids := e.storeSessions(t, 8, e.sessionOf(user.ID, models.SessionOpenedAppKey, &key, nil))
 			e.requireLocksInIDOrder(t, ids, k, func(ctx context.Context) error {
-				return NewAppKeyRepository(e.pool).RevokeDeviceKey(ctx, user.ID, key)
+				_, err := NewAppKeyRepository(e.pool).RevokeDeviceKey(ctx, user.ID, key)
+				return err
 			})
 		}},
 		{"revoking an account's keys", func(t *testing.T, label string, k int) {
 			user, key := keyed(t, label)
 			ids := e.storeSessions(t, 8, e.sessionOf(user.ID, models.SessionOpenedAppKey, &key, nil))
 			e.requireLocksInIDOrder(t, ids, k, e.inAccountTx(user.ID, func(ctx context.Context, tx pgx.Tx) error {
-				return revokeAccountKeysTx(ctx, tx, user.ID)
+				_, err := revokeAccountKeysTx(ctx, tx, user.ID)
+				return err
 			}))
 		}},
 		{"unlinking an identity", func(t *testing.T, _ string, k int) {
 			_, enrolled := e.enrollFromProvider(t)
 			ids := e.storeSessions(t, 8, e.sessionOf(e.user.ID, models.SessionOpenedAppKey, &enrolled.DeviceID, nil))
 			e.requireLocksInIDOrder(t, ids, k, e.inAccountTx(e.user.ID, func(ctx context.Context, tx pgx.Tx) error {
-				return revokeIdentityKeysTx(ctx, tx, e.user.ID, e.identityID)
+				_, err := revokeIdentityKeysTx(ctx, tx, e.user.ID, e.identityID)
+				return err
 			}))
 		}},
 		{"deleting an account", func(t *testing.T, label string, k int) {

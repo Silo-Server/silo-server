@@ -96,7 +96,7 @@ func TestOwnershipTransferSignInAndSwitchOffDB(t *testing.T) {
 				deadline, cancel := context.WithTimeout(ctx, 15*time.Second)
 				defer cancel()
 				parties := [3]func() error{
-					func() error { return users.TransferOwnership(deadline, owner.ID, next.ID) },
+					func() error { _, err := users.TransferOwnership(deadline, owner.ID, next.ID); return err },
 					func() error {
 						var err error
 						if byPassword {

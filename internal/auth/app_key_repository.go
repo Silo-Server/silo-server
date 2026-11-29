@@ -387,29 +387,28 @@ func lockDeviceKey(ctx context.Context, tx pgx.Tx, userID int, id string) (*mode
 }
 
 // RevokeDeviceKey revokes one of the account's device keys and ends every
-// login session it opened, in one transaction. Revoking a revoked key
-// succeeds and changes nothing.
-func (r *AppKeyRepository) RevokeDeviceKey(ctx context.Context, userID int, id string) error {
-	return r.inAccountTx(ctx, userID, func(tx pgx.Tx) error {
-		if _, err := lockDeviceKey(ctx, tx, userID, id); err != nil {
-			return err
-		}
-		if _, err := tx.Exec(ctx, `UPDATE auth_device_keys SET revoked_at = COALESCE(revoked_at, NOW()) WHERE id = $1`, id); err != nil {
-			return fmt.Errorf("revoking device key: %w", err)
-		}
-		return endDeviceKeySessions(ctx, tx, userID, []string{id})
+// login session it opened, in one transaction, and returns the IDs of the
+// sessions it ended. Revoking a revoked key succeeds and changes nothing.
+func (r *AppKeyRepository) RevokeDeviceKey(ctx context.Context, userID int, id string) ([]string, error) {
+	var ended []string
+	err := r.inAccountTx(ctx, userID, func(tx pgx.Tx) error {
+		var err error
+		ended, err = revokeDeviceKeyTx(ctx, tx, userID, id)
+		return err
 	})
+	return ended, err
 }
 
 // revokeDeviceKeyTx revokes one of the account's device keys in tx, which
 // holds the account row lock, and ends the sessions it opened: the key row is
-// locked before the sessions, the order every key path takes.
-func revokeDeviceKeyTx(ctx context.Context, tx pgx.Tx, userID int, id string) error {
+// locked before the sessions, the order every key path takes. It returns the
+// IDs of the sessions it ended.
+func revokeDeviceKeyTx(ctx context.Context, tx pgx.Tx, userID int, id string) ([]string, error) {
 	if _, err := lockDeviceKey(ctx, tx, userID, id); err != nil {
-		return err
+		return nil, err
 	}
 	if _, err := tx.Exec(ctx, `UPDATE auth_device_keys SET revoked_at = COALESCE(revoked_at, NOW()) WHERE id = $1`, id); err != nil {
-		return fmt.Errorf("revoking device key: %w", err)
+		return nil, fmt.Errorf("revoking device key: %w", err)
 	}
 	return endDeviceKeySessions(ctx, tx, userID, []string{id})
 }
@@ -427,25 +426,29 @@ func revokePersonKeyTx(ctx context.Context, tx pgx.Tx, userID int, id string) er
 // revokeIdentityKeysTx revokes the account's keys bound to identityID and
 // ends the sessions its device keys opened, in tx, which holds the account
 // row lock, before the identity is deleted (deleteIdentity): key rows, then
-// sessions. The account is compared as well as the identity.
-func revokeIdentityKeysTx(ctx context.Context, tx sessionExecQuerier, userID int, identityID int64) error {
+// sessions. The account is compared as well as the identity. It returns the
+// IDs of the sessions it ended.
+func revokeIdentityKeysTx(ctx context.Context, tx dbQuerier, userID int, identityID int64) ([]string, error) {
 	if _, err := tx.Exec(ctx, `UPDATE auth_person_keys SET revoked_at = NOW()
 		WHERE user_id = $1 AND identity_id = $2 AND revoked_at IS NULL`, userID, identityID); err != nil {
-		return fmt.Errorf("revoking the identity's person key: %w", err)
+		return nil, fmt.Errorf("revoking the identity's person key: %w", err)
 	}
 	if err := lockSessionsInOrder(ctx, tx, `s.user_id = $1 AND s.revoked_at IS NULL AND s.device_key_id IN (SELECT id FROM auth_device_keys
 		WHERE user_id = $1 AND identity_id = $2 AND revoked_at IS NULL)`, userID, identityID); err != nil {
-		return err
+		return nil, err
 	}
-	if _, err := tx.Exec(ctx, `WITH revoked AS (
+	var ended []string
+	if err := tx.QueryRow(ctx, `WITH revoked AS (
 			UPDATE auth_device_keys SET revoked_at = NOW()
 			WHERE user_id = $1 AND identity_id = $2 AND revoked_at IS NULL RETURNING id
+		), ended AS (
+			UPDATE auth_sessions SET revoked_at = COALESCE(revoked_at, NOW())
+			WHERE device_key_id IN (SELECT id FROM revoked) AND revoked_at IS NULL RETURNING id
 		)
-		UPDATE auth_sessions SET revoked_at = COALESCE(revoked_at, NOW())
-		WHERE device_key_id IN (SELECT id FROM revoked) AND revoked_at IS NULL`, userID, identityID); err != nil {
-		return fmt.Errorf("revoking the identity's device keys: %w", err)
+		SELECT COALESCE(array_agg(id), '{}') FROM ended`, userID, identityID).Scan(&ended); err != nil {
+		return nil, fmt.Errorf("revoking the identity's device keys: %w", err)
 	}
-	return nil
+	return ended, nil
 }
 
 // RevokePersonKey revokes the account's live person key. Device keys it
@@ -467,36 +470,44 @@ func (r *AppKeyRepository) RevokePersonKey(ctx context.Context, userID int) erro
 // sessions its device keys opened.
 func (r *AppKeyRepository) RevokeAccountKeys(ctx context.Context, userID int) error {
 	return r.inAccountTx(ctx, userID, func(tx pgx.Tx) error {
-		return revokeAccountKeysTx(ctx, tx, userID)
+		_, err := revokeAccountKeysTx(ctx, tx, userID)
+		return err
 	})
 }
 
 // revokeAccountKeysTx is RevokeAccountKeys in tx, which holds the account
 // row lock. The credential sweeps of account changes (a provider refusing
 // the person, an email match taking the account over, a promotion to admin
-// or Owner) call it in their own transaction, so it needs only Exec. The
-// device keys' rows are locked by their UPDATE before the sessions they
-// opened, the documented order. Those sessions carry the identity their key
-// was bound to, so the account's identities are taken first, the order a
-// plugin uninstall takes them (lockIdentitiesBeforeSessions).
-func revokeAccountKeysTx(ctx context.Context, tx sessionExecQuerier, userID int) error {
+// or Owner) call it in their own transaction. The device keys' rows are
+// locked by their UPDATE before the sessions they opened, the documented
+// order. Those sessions carry the identity their key was bound to, so the
+// account's identities are taken first, the order a plugin uninstall takes
+// them (lockIdentitiesBeforeSessions). It returns the IDs of the sessions it
+// ended.
+func revokeAccountKeysTx(ctx context.Context, tx interface {
+	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
+	QueryRow(context.Context, string, ...any) pgx.Row
+}, userID int) ([]string, error) {
 	if err := lockIdentitiesBeforeSessions(ctx, tx, userID, false); err != nil {
-		return err
+		return nil, err
 	}
 	if _, err := tx.Exec(ctx, `UPDATE auth_person_keys SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL`, userID); err != nil {
-		return fmt.Errorf("revoking person keys: %w", err)
+		return nil, fmt.Errorf("revoking person keys: %w", err)
 	}
 	if err := lockSessionsInOrder(ctx, tx, `s.user_id = $1 AND s.device_key_id IS NOT NULL AND s.revoked_at IS NULL`, userID); err != nil {
-		return err
+		return nil, err
 	}
-	if _, err := tx.Exec(ctx, `WITH revoked AS (
+	var ended []string
+	if err := tx.QueryRow(ctx, `WITH revoked AS (
 			UPDATE auth_device_keys SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL RETURNING id
+		), ended AS (
+			UPDATE auth_sessions SET revoked_at = COALESCE(revoked_at, NOW())
+			WHERE device_key_id IN (SELECT id FROM revoked) AND revoked_at IS NULL RETURNING id
 		)
-		UPDATE auth_sessions SET revoked_at = COALESCE(revoked_at, NOW())
-		WHERE device_key_id IN (SELECT id FROM revoked) AND revoked_at IS NULL`, userID); err != nil {
-		return fmt.Errorf("revoking device keys: %w", err)
+		SELECT COALESCE(array_agg(id), '{}') FROM ended`, userID).Scan(&ended); err != nil {
+		return nil, fmt.Errorf("revoking device keys: %w", err)
 	}
-	return nil
+	return ended, nil
 }
 
 // endDeviceKeySessions ends the live login sessions userID's device keys
@@ -508,19 +519,24 @@ func revokeAccountKeysTx(ctx context.Context, tx sessionExecQuerier, userID int)
 // identities, sessions; revoking every key of the account takes the
 // identities before the key rows instead. Both are safe: every writer of
 // key rows holds the account row lock, and an uninstall never writes key
-// rows (a key's identity_id has no foreign key to the identity).
-func endDeviceKeySessions(ctx context.Context, tx pgx.Tx, userID int, ids []string) error {
+// rows (a key's identity_id has no foreign key to the identity). It returns
+// the IDs of the sessions it ended.
+func endDeviceKeySessions(ctx context.Context, tx pgx.Tx, userID int, ids []string) ([]string, error) {
 	if err := lockIdentitiesBeforeSessions(ctx, tx, userID, false); err != nil {
-		return err
+		return nil, err
 	}
 	if err := lockSessionsInOrder(ctx, tx, `s.device_key_id = ANY($1::uuid[]) AND s.revoked_at IS NULL`, ids); err != nil {
-		return err
+		return nil, err
 	}
-	if _, err := tx.Exec(ctx, `UPDATE auth_sessions SET revoked_at = COALESCE(revoked_at, NOW())
-		WHERE device_key_id = ANY($1::uuid[]) AND revoked_at IS NULL`, ids); err != nil {
-		return fmt.Errorf("ending device key sessions: %w", err)
+	var ended []string
+	if err := tx.QueryRow(ctx, `WITH ended AS (
+			UPDATE auth_sessions SET revoked_at = COALESCE(revoked_at, NOW())
+			WHERE device_key_id = ANY($1::uuid[]) AND revoked_at IS NULL RETURNING id
+		)
+		SELECT COALESCE(array_agg(id), '{}') FROM ended`, ids).Scan(&ended); err != nil {
+		return nil, fmt.Errorf("ending device key sessions: %w", err)
 	}
-	return nil
+	return ended, nil
 }
 
 // bindAccountKeysToIdentity brings the account's live keys that are not

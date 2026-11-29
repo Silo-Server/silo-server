@@ -175,16 +175,16 @@ func TestOwnershipTransferAuditDB(t *testing.T) {
 	}
 	next := d.account(t, "admin", false)
 	if borrowed {
-		t.Cleanup(func() { _ = d.users.TransferOwnership(context.Background(), next, owner) })
+		t.Cleanup(func() { _, _ = d.users.TransferOwnership(context.Background(), next, owner) })
 	}
 	nextID := strconv.Itoa(next)
 	path := "/api/v2/admin/users/" + nextID + "/transfer-ownership"
 	pattern := "/api/v2/admin/users/{id}/transfer-ownership"
-	if err := d.users.TransferOwnership(d.ctx(t, http.MethodPost, pattern, path, next, false), next, owner); !errors.Is(err, ErrNotOwner) {
+	if _, err := d.users.TransferOwnership(d.ctx(t, http.MethodPost, pattern, path, next, false), next, owner); !errors.Is(err, ErrNotOwner) {
 		t.Fatalf("transfer by a non-owner: %v", err)
 	}
 	noRows(t, d.pool, auditmutation.ActionOwnershipTransferred, auditmutation.TargetUser, strconv.Itoa(owner))
-	if err := d.users.TransferOwnership(d.ctx(t, http.MethodPost, pattern, path, owner, false), owner, next); err != nil {
+	if _, err := d.users.TransferOwnership(d.ctx(t, http.MethodPost, pattern, path, owner, false), owner, next); err != nil {
 		t.Fatal(err)
 	}
 	row := audittest.One(t, d.pool, auditmutation.ActionOwnershipTransferred, auditmutation.TargetUser, nextID)

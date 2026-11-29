@@ -414,8 +414,7 @@ func (r *UserRepository) Update(ctx context.Context, id int, input models.Update
 		return err
 	}
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
-	// A username change takes the account's profile locks before the
-	// account row, as MutateAdminAccount does.
+	// A username change locks the account's profiles before its row, as MutateAdminAccount does.
 	if input.Username != nil {
 		if err := pgstore.LockAccountForImport(ctx, tx, id); err != nil {
 			return err
@@ -587,9 +586,10 @@ func updateUser(ctx context.Context, db interface {
 		}
 	}
 	// The promoted account's keys go before any session is touched: key rows
-	// are locked before sessions on every path.
+	// are locked before sessions on every path. A promotion's callers sign
+	// the account out everywhere, so the ended sessions aren't reported.
 	if promoting {
-		if err := revokeCredentialsIssuedToNonAdmin(ctx, db, id); err != nil {
+		if _, err := revokeCredentialsIssuedToNonAdmin(ctx, db, id); err != nil {
 			return err
 		}
 	}
@@ -634,11 +634,12 @@ func updateCurrentRole(ctx context.Context, db interface {
 }
 
 // endImpersonationsInvolving ends the impersonation sessions account id
-// started and those viewing the server as it. A role change keeps the
+// started and those viewing the server as it. A demotion keeps the
 // account's own sessions (their access tokens must be refreshed to carry the
-// new role), but a demoted admin may no longer view as anyone, and a promoted
-// account may only be viewed as by the Owner. Refreshing an impersonation
-// session would otherwise carry it across the change.
+// new role; a promotion's callers sign the account out), but a demoted admin
+// may no longer view as anyone, and a promoted account may only be viewed as
+// by the Owner. Refreshing an impersonation session would otherwise carry it
+// across the change.
 func endImpersonationsInvolving(ctx context.Context, db interface {
 	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
 }, id int) error {

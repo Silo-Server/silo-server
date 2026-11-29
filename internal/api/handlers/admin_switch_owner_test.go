@@ -343,7 +343,7 @@ func TestOwnershipMoveAgainstSwitchOffDB(t *testing.T) {
 			t.Cleanup(func() { _ = hold.Rollback(context.Background()) })
 			deadline, cancel := context.WithTimeout(ctx, 15*time.Second)
 			defer cancel()
-			move := func() error { return users.TransferOwnership(deadline, owner, next) }
+			move := func() error { _, err := users.TransferOwnership(deadline, owner, next); return err }
 			// The move first: it holds the ownership lock and waits on the
 			// new Owner's row, and the switch-off (by another administrator)
 			// waits on the ownership lock; afterwards the new Owner holds no

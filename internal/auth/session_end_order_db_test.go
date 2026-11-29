@@ -167,13 +167,15 @@ func TestSessionEndersStagedDB(t *testing.T) {
 		{"revoking one device key and the sweep", func(t *testing.T, label string) (string, func(context.Context) error, func(context.Context) error) {
 			user, key, sessions := keyed(t, label)
 			return sessions[0], func(ctx context.Context) error {
-				return NewAppKeyRepository(env.pool).RevokeDeviceKey(ctx, user.ID, key)
+				_, err := NewAppKeyRepository(env.pool).RevokeDeviceKey(ctx, user.ID, key)
+				return err
 			}, sweep
 		}},
 		{"revoking an account's keys and the sweep", func(t *testing.T, label string) (string, func(context.Context) error, func(context.Context) error) {
 			user, _, sessions := keyed(t, label)
 			return sessions[0], env.inAccountTx(user.ID, func(ctx context.Context, tx pgx.Tx) error {
-				return revokeAccountKeysTx(ctx, tx, user.ID)
+				_, err := revokeAccountKeysTx(ctx, tx, user.ID)
+				return err
 			}), sweep
 		}},
 		{"unlinking an identity and the sweep", func(t *testing.T, _ string) (string, func(context.Context) error, func(context.Context) error) {
@@ -181,7 +183,8 @@ func TestSessionEndersStagedDB(t *testing.T) {
 			_, enrolled := env.enrollFromProvider(t)
 			sessions := env.keySessions(t, env.user.ID, enrolled.DeviceID, 2)
 			return sessions[0], env.inAccountTx(env.user.ID, func(ctx context.Context, tx pgx.Tx) error {
-				return revokeIdentityKeysTx(ctx, tx, env.user.ID, env.identityID)
+				_, err := revokeIdentityKeysTx(ctx, tx, env.user.ID, env.identityID)
+				return err
 			}), sweep
 		}},
 	}

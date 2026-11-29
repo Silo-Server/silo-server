@@ -3,6 +3,9 @@ package auth
 import (
 	"context"
 	"fmt"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // revokeCredentialsIssuedToNonAdmin ends, when an account becomes an
@@ -21,25 +24,30 @@ import (
 // rows, which reference no session or request. The withdrawal and the code
 // deletion are direct writes, not side writes of ending a session. Add any
 // new kind of pending credential here and to the list in
-// docs/architecture/app-keys.md.
-func revokeCredentialsIssuedToNonAdmin(ctx context.Context, db sessionExecQuerier, id int) error {
+// docs/architecture/app-keys.md. It returns the IDs of the login sessions it
+// ended with the app keys.
+func revokeCredentialsIssuedToNonAdmin(ctx context.Context, db interface {
+	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
+	QueryRow(context.Context, string, ...any) pgx.Row
+}, id int) ([]string, error) {
 	if _, err := db.Exec(ctx, `DELETE FROM api_keys WHERE user_id = $1`, id); err != nil {
-		return fmt.Errorf("revoking the promoted account's API keys: %w", err)
+		return nil, fmt.Errorf("revoking the promoted account's API keys: %w", err)
 	}
 	if _, err := db.Exec(ctx, `DELETE FROM password_reset_tokens WHERE user_id = $1`, id); err != nil {
-		return fmt.Errorf("deleting the promoted account's reset links: %w", err)
+		return nil, fmt.Errorf("deleting the promoted account's reset links: %w", err)
 	}
-	if err := revokeAccountKeysTx(ctx, db, id); err != nil {
-		return err
+	ended, err := revokeAccountKeysTx(ctx, db, id)
+	if err != nil {
+		return nil, err
 	}
 	if _, err := withdrawDeviceSignInApprovalsInTransaction(ctx, db, []int{id}); err != nil {
-		return err
+		return nil, err
 	}
 	if err := EndSignInLinksTx(ctx, db, id); err != nil {
-		return err
+		return nil, err
 	}
 	if _, err := db.Exec(ctx, `DELETE FROM auth_app_codes WHERE user_id = $1 AND redeemed_at IS NULL`, id); err != nil {
-		return fmt.Errorf("deleting the promoted account's app codes: %w", err)
+		return nil, fmt.Errorf("deleting the promoted account's app codes: %w", err)
 	}
-	return nil
+	return ended, nil
 }

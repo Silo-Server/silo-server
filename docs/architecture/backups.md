@@ -2096,22 +2096,50 @@ that holds a bearer secret or a public capability, each one way:
   are compared, but their limits roll back with the accounts.
 - App keys (`auth_person_keys`, `auth_device_keys`) are carried with the
   backup's rows kept (`restoredStay`): on a full restore the live server's
-  row wins wherever it has one, and a row only the backup has stays. Key
-  rows are never deleted while their account exists, so on the deployment
-  the backup came from a key revoked since stays revoked, a key enrolled
-  since keeps working, and a person key replaced since stays replaced. On a
-  server that never held these keys the backup's keys come back as the
-  backup has them, so a key revoked after the backup works again there, and
-  so does a person key replaced after it, as a password changed after the
-  backup does: after such a restore people check their devices list in
-  their account. `appKeySettle` then keeps the rules the tables rely on,
+  row wins wherever it has one, and a row only the backup has stays. A live
+  key is written only onto the same account (`sameAccount`): the restored
+  data has an account with its account's id and creation time. Once a
+  restore has moved the account id sequence back, an account created on the
+  live server since can hold an id another account has in the backup; that
+  account's keys go with it, as its other credentials do, and are listed as
+  dropped, while the backup's account keeps its own keys as the backup has
+  them. Unlike the other carried credentials, a live key of the same
+  account is written whatever authority the backup gives the account; only
+  a key enrolled since the backup is revoked where the backup gives more
+  authority (below), and the keys the backup holds keep their live state.
+  Key rows are never deleted while their account exists, so on the
+  deployment the backup came from a key revoked since stays revoked, a key
+  enrolled since keeps working, and a person key replaced since stays
+  replaced. On a server that never held these keys the backup's keys come
+  back as the backup has them, so a key revoked after the backup works again
+  there, and so does a person key replaced after it, as a password changed
+  after the backup does: after such a restore people check their devices
+  list in their account. `appKeySettle` then keeps the rules the tables rely on,
   revoking rather than deleting, so a revoked public key can never be
   enrolled again:
-  - A public key is enrolled once: a restored row whose public key or key
-    id a live row of another id holds (its account deleted since, and the
-    key enrolled again on another) is left out and listed. Restored person
-    keys are staged as revoked before the live rows are written, so a
-    person key replaced since doesn't break the one-live-key index.
+  - A public key is enrolled once. A restored row whose public key or key
+    id a live row of another id holds, on an account that is the same
+    account in the restored data (the backup's account deleted since, and
+    the key enrolled again on one the backup also has), is left out and
+    listed; the live row wins it.
+  - A restored row whose public key or key id a live row of any other
+    account holds (one the backup doesn't have, or one whose id the backup
+    gives to another account) is kept revoked and listed as now enrolled to
+    another account (`movedAppKeys`), whether that account took the
+    backup's account's id or a fresh one. The live server knows the app
+    install moved to someone else, so the restore fails safe rather than
+    signing the install in as the backup's account. The row is kept,
+    revoked, because key rows are revoked rather than deleted while their
+    account exists; no devices list shows a revoked key. The live row is
+    not written (it is not the same account), so the public key ends up
+    enrolled once, as the revoked row. The unique public key and key id
+    include revoked rows, so that install can't enroll the same key again
+    while the backup's account exists: the person using it signs in another
+    way, and the app enrolls a new key. The account the live server enrolled
+    it to rolls back with the accounts and isn't in the restored data.
+  - Restored person keys are staged as revoked before the live rows are
+    written, so a person key replaced since doesn't break the one-live-key
+    index.
   - A key enrolled since the backup on an account the backup gives more
     authority (not in `carried_owners`) is revoked, as a promotion revokes
     keys; the keys the backup holds keep their live state.
@@ -2144,12 +2172,15 @@ that holds a bearer secret or a public capability, each one way:
   considered, not only key holders, so a password-only account a restored
   "local passwords off" strands is listed too, and so is an account from a
   backup that predates the key tables. Keys the restore revoked or left out
-  are revoked or absent in the restored rows, so they count as gone. It
-  prints how many accounts and the first 20 by name and id, then how many
-  more, and the remedy true for the restored switches: a password or a
-  provider account while local passwords are on; a provider account, or a
-  password for a break-glass administrator it names, while they are off. It changes nothing and never fails the restore. What a person sees
-  for what is left out:
+  are revoked or absent in the restored rows, so they count as gone, and so
+  does a live key of an account that is not the same account in the restored
+  data: the restore doesn't write it, and keeps the backup's key that shares
+  its public key or key id revoked. It prints how many accounts and the
+  first 20 by name and id, then how many more, and the remedy true for the
+  restored switches: a password or a provider account while local passwords
+  are on; a provider account, or a password for a break-glass administrator
+  it names, while they are off. It changes nothing and never fails the
+  restore. What a person sees for what is left out:
   - Login sessions: every app signs in again; one with a working key does
     so by itself.
   - Waiting keys: the device asks to enroll again and waits for an admin's

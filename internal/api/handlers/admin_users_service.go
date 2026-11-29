@@ -388,10 +388,10 @@ func (h *AdminHandler) ImpersonateAdminAccount(ctx context.Context, id int, devi
 	return TokenPairView(buildLoginResponse(pair, user, effectiveAccountPolicy(ctx, user, h.groupPolicyProvider()), actor)), nil
 }
 
-// ownershipTransferrer moves the server Owner role. *auth.UserRepository
-// implements it.
+// ownershipTransferrer moves the server Owner role and returns the new
+// Owner's login sessions it ended. *auth.UserRepository implements it.
 type ownershipTransferrer interface {
-	TransferOwnership(ctx context.Context, fromID, toID int) error
+	TransferOwnership(ctx context.Context, fromID, toID int) ([]string, error)
 }
 
 // TransferAdminOwnership makes account id the server Owner in place of the
@@ -406,7 +406,18 @@ func (h *AdminHandler) TransferAdminOwnership(ctx context.Context, id int) error
 	if !ok {
 		return apiError(501, "capability_unsupported", "Ownership transfer is unavailable")
 	}
-	return ownerError(repo.TransferOwnership(ctx, claims.UserID, id))
+	ended, err := repo.TransferOwnership(ctx, claims.UserID, id)
+	if err != nil {
+		return ownerError(err)
+	}
+	// The new Owner's app keys are revoked with the sessions they opened;
+	// those sessions' direct-connection entries go after the commit.
+	if h.DirectRevoker != nil {
+		for _, sessionID := range ended {
+			h.DirectRevoker.RevokeSession(ctx, id, sessionID)
+		}
+	}
+	return nil
 }
 func (h *AdminHandler) ListAdminAccountProfiles(ctx context.Context, id int) ([]AdminProfileView, error) {
 	if _, err := h.userRepo.GetByID(ctx, id); err != nil {
