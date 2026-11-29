@@ -423,6 +423,10 @@ func (r *PushDeviceRepository) FinalizePushAttempt(ctx context.Context, claimed 
 			return nil, fmt.Errorf("finalize push attempt: %w", err)
 		}
 	}
+	// A claimed row's next_retry_at is never NULL: a claim sets it to the
+	// lease's end. Only a profile set wake's own row is NULL, unclaimed by
+	// design, and only the wake that inserted it holds it, so matching NULL
+	// to NULL fences nothing a claim relies on.
 	rows, err := tx.Query(ctx, `
 		UPDATE push_delivery_attempts
 		SET outcome = $2,
@@ -434,7 +438,7 @@ func (r *PushDeviceRepository) FinalizePushAttempt(ctx context.Context, claimed 
 		    upstream_reason = left($7, 256),
 		    failure_message = left($8, 256),
 		    updated_at = now()
-		WHERE id = $1 AND outcome = 'retrying' AND next_retry_at = $9`+pushAttemptReturning,
+		WHERE id = $1 AND outcome = 'retrying' AND next_retry_at IS NOT DISTINCT FROM $9`+pushAttemptReturning,
 		claimed.ID, outcome, attemptNumber, nextRetryAt, relayRequestIDPtr, upstreamStatus, upstreamReasonPtr, failureMessagePtr, claimed.NextRetryAt)
 	if err != nil {
 		return nil, fmt.Errorf("finalize push attempt: %w", err)

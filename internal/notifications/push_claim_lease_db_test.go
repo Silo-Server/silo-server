@@ -173,3 +173,99 @@ func TestPushSendRunsInsideTheClaimLeaseDB(t *testing.T) {
 		t.Fatalf("relay request deadline %s, want no later than %s (the lease less the finalize margin)", deadline, latest)
 	}
 }
+
+// wake queues a profile set wake that reaches the harness's device, and
+// returns its attempt as the wake hands it to the sender: in flight
+// (retrying, no next_retry_at), unclaimed by any sweep, and claimed by the
+// wake itself.
+func (h *pushLeaseHarness) wake(t *testing.T) PushDeliveryAttempt {
+	t.Helper()
+	t.Cleanup(func() {
+		_, _ = h.pool.Exec(context.Background(), `DELETE FROM push_profile_set_wakes WHERE user_id = $1`, h.account)
+	})
+	sendNow, err := h.repo.EnqueueProfileSetWake(context.Background(), h.account, []string{PushPlatformApple}, nil, nil)
+	if err != nil || len(sendNow) != 1 {
+		t.Fatalf("wake = %v, %v; want one attempt for the harness's device", sendNow, err)
+	}
+	return sendNow[0]
+}
+
+// A profile set wake's row is never claimed by a sweep; the wake that wrote
+// it sends it under its own claim. Regression: the claim lease skipped every
+// wake (no claim time) and the claim fence refused its NULL next_retry_at,
+// so no wake reached a phone and none was recorded.
+func TestPushWakeIsSentAndRecordedUnderItsOwnClaimDB(t *testing.T) {
+	h := newPushLeaseHarness(t)
+	var sends atomic.Int32
+	h.relay = func(*http.Request) (*http.Response, error) {
+		sends.Add(1)
+		return relayResponse(http.StatusOK, `{"request_id":"relay-request","status":"accepted"}`), nil
+	}
+	attempt := h.wake(t)
+	updated := h.sender.processAttempt(context.Background(), attempt)
+	if sends.Load() != 1 || updated == nil || updated.Outcome != PushOutcomeDelivered {
+		t.Fatalf("sends = %d, recorded %+v; want one send recorded delivered", sends.Load(), updated)
+	}
+	var success *time.Time
+	if err := h.pool.QueryRow(context.Background(), `SELECT last_success_at FROM push_devices WHERE id = $1`, h.device.ID).Scan(&success); err != nil {
+		t.Fatal(err)
+	}
+	if success == nil {
+		t.Fatal("device last_success_at is unset after a delivered wake")
+	}
+}
+
+// A wake send that finishes after retention already failed its row records
+// nothing: matching a wake's NULL next_retry_at leaves the outcome guard in
+// force. Regression: a late result overwriting the retired row, or marking
+// the device as failing.
+func TestPushWakeFinalizeAfterRetentionIsRefusedDB(t *testing.T) {
+	h := newPushLeaseHarness(t)
+	attempt := h.wake(t)
+	ctx := context.Background()
+	if _, err := h.pool.Exec(ctx, `UPDATE push_delivery_attempts SET created_at = created_at - $2::interval WHERE id = $1`,
+		attempt.ID, profileSetWakeStale+time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.repo.RetireProfileSetWakes(ctx); err != nil {
+		t.Fatal(err)
+	}
+	failure := &pushDeviceFailure{deviceID: h.device.ID, code: "late_send"}
+	updated, err := h.repo.FinalizePushAttempt(ctx, attempt, PushOutcomeFailed, 1, "", nil, "late", "late", nil, failure)
+	if err != nil || updated != nil {
+		t.Fatalf("late finalize = %+v, %v; want nothing recorded", updated, err)
+	}
+	var failureCode *string
+	outcome, attemptNumber, _ := h.attempt(t, attempt.ID)
+	if err := h.pool.QueryRow(ctx, `SELECT last_failure_code FROM push_devices WHERE id = $1`, h.device.ID).Scan(&failureCode); err != nil {
+		t.Fatal(err)
+	}
+	if outcome != PushOutcomeFailed || attemptNumber != 0 || failureCode != nil {
+		t.Fatalf("after the late finalize: outcome %q, attempt %d, device failure %v; want the retired row and device untouched",
+			outcome, attemptNumber, failureCode)
+	}
+}
+
+// A claimed attempt still records only under its own lease: a finalize
+// naming another next_retry_at, NULL included, is refused. Regression: the
+// fence that lets a wake's NULL match also letting a NULL or stale claim
+// overwrite a reclaimed attempt.
+func TestPushClaimedFinalizeNeedsItsOwnLeaseDB(t *testing.T) {
+	h := newPushLeaseHarness(t)
+	claimed := h.claim(t, h.prefix+"-fence")
+	later := claimed.NextRetryAt.Add(time.Second)
+	ctx := context.Background()
+	for name, other := range map[string]*time.Time{"null": nil, "another lease": &later} {
+		stale := claimed
+		stale.NextRetryAt = other
+		if updated, err := h.repo.FinalizePushAttempt(ctx, stale, PushOutcomeDelivered, 1, "", nil, "", "", nil, nil); err != nil || updated != nil {
+			t.Fatalf("%s: finalize = %+v, %v; want refused", name, updated, err)
+		}
+		if outcome, attemptNumber, _ := h.attempt(t, claimed.ID); outcome != PushOutcomeRetrying || attemptNumber != 0 {
+			t.Fatalf("%s: outcome %q, attempt %d; want the claim untouched", name, outcome, attemptNumber)
+		}
+	}
+	if updated, err := h.repo.FinalizePushAttempt(ctx, claimed, PushOutcomeDelivered, 1, "", nil, "", "", nil, nil); err != nil || updated == nil {
+		t.Fatalf("finalize under the claim = %+v, %v; want it recorded", updated, err)
+	}
+}
