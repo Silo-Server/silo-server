@@ -39,6 +39,7 @@
 ./internal/catalog TestSearchLeavesOutItemsInNoLibraryPostgres
 ./internal/api/handlers TestUnmatchedItemsLeaveOutItemsInNoLibraryDB
 ./internal/api/handlers TestPersonalListPagesKeepVisibleEpisodesDB
+./internal/api/handlers TestPersonalListCardsTitleAnUntitledEpisodeDB
 ./internal/catalog TestPersonalListPageFollowsAccessDB
 ./internal/audiobooks TestABSListsLeaveOutBooksInNoLibraryDB
 ./internal/audiobooks TestABSLibraryItemsFiltersAndSortDB

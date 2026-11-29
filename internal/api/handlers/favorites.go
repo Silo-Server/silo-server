@@ -7,6 +7,7 @@ import (
 	"maps"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -762,6 +763,16 @@ func resolveItems[T any](h *PersonalDataHandler, ctx context.Context, viewer Per
 	return resolveItemsByIDs(h, ctx, viewer, ids)
 }
 
+// episodeCardTitle titles an episode card "Episode N" when the episode has
+// no title yet, as the catalog's episode rows do (episode_catalog_source.go),
+// so a Favorites or Watchlist card reads the same as in browse (#5529).
+func episodeCardTitle(title string, episodeNumber int) string {
+	if strings.TrimSpace(title) == "" {
+		return "Episode " + strconv.Itoa(episodeNumber)
+	}
+	return title
+}
+
 func resolveItemsByIDs(h *PersonalDataHandler, ctx context.Context, viewer PersonalListViewer, ids []string) ([]itemListResponse, error) {
 	if len(ids) == 0 || h.itemRepo == nil {
 		return []itemListResponse{}, nil
@@ -867,7 +878,7 @@ func resolveItemsByIDs(h *PersonalDataHandler, ctx context.Context, viewer Perso
 					resp := itemListResponse{
 						ContentID:     ep.ContentID,
 						Type:          itemTypeEpisode,
-						Title:         ep.Title,
+						Title:         episodeCardTitle(ep.Title, ep.EpisodeNumber),
 						SeriesID:      ep.SeriesID,
 						SeasonNumber:  new(ep.SeasonNumber),
 						EpisodeNumber: new(ep.EpisodeNumber),

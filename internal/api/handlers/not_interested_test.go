@@ -157,6 +157,48 @@ func TestPersonalListPagesKeepVisibleEpisodesDB(t *testing.T) {
 	}
 }
 
+// An episode with no title yet is "Episode N" on Favorites and Watchlist
+// cards, as it is in browse and on Home rows (#5529).
+func TestPersonalListCardsTitleAnUntitledEpisodeDB(t *testing.T) {
+	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("SILO_TEST_DATABASE_URL is not set")
+	}
+	ctx := context.Background()
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatalf("connect test database: %v", err)
+	}
+	t.Cleanup(pool.Close)
+
+	prefix := fmt.Sprintf("list-untitled-%d", time.Now().UnixNano())
+	series, episode, movie := prefix+"-series", prefix+"-s2e3", prefix+"-movie"
+	tv, _ := seedListEpisodeCatalog(t, pool, series, episode, movie)
+	_, pgUser, pgStore := seedListEntries(t, pool, prefix, []string{episode})
+	h := NewPersonalDataHandler(testUserStoreProvider{store: pgStore}, catalog.NewItemRepository(pool))
+	h.SetEpisodeRepo(catalog.NewEpisodeRepository(pool))
+	viewer := PersonalListViewer{UserID: pgUser, ProfileID: "p1", Access: catalog.AccessFilter{UserID: pgUser, ProfileID: "p1", AllowedLibraryIDs: []int{tv}}}
+
+	for _, title := range []string{"", "  "} {
+		if _, err := pool.Exec(ctx, `UPDATE episodes SET title = $2 WHERE content_id = $1`, episode, title); err != nil {
+			t.Fatal(err)
+		}
+		_, favCards, err := h.ListFavoritesPage(ctx, viewer, nil, 10)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, watchCards, err := h.ListWatchlistPage(ctx, viewer, nil, 10)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for list, cards := range map[string][]CollectionItemView{"favorites": favCards, "watchlist": watchCards} {
+			if len(cards) != 1 || cards[0].Title != "Episode 3" {
+				t.Errorf("title %q: %s cards = %+v, want one titled %q", title, list, cards, "Episode 3")
+			}
+		}
+	}
+}
+
 // episodeCardContextOf renders the series and numbers an episode card
 // carries, "<series id> <series title> S<season>E<episode>".
 func episodeCardContextOf(c CollectionItemView) string {
