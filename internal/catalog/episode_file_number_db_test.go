@@ -121,3 +121,53 @@ func TestGetBySeriesAndProviderNumberDB(t *testing.T) {
 		}
 	}
 }
+
+// A multi-episode file spans the listed episode at a file place, not a parked
+// (unlisted) row that kept that place from an earlier order: the parked row
+// would otherwise be marked watched with the file and counted as playable.
+func TestSpannedEpisodesSkipAParkedEpisodeDB(t *testing.T) {
+	ctx := context.Background()
+	pool := newTestPool(t)
+	suffix := time.Now().UnixNano()
+	seriesID := fmt.Sprintf("span-parked-%d", suffix)
+	first, listed, parked := seriesID+"-s1e1", seriesID+"-s1e2", seriesID+"-s1e9"
+	var folderID int
+	if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name, enabled) VALUES ('series', $1, true) RETURNING id`,
+		fmt.Sprintf("span parked %d", suffix)).Scan(&folderID); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		bg := context.Background()
+		_, _ = pool.Exec(bg, `DELETE FROM media_files WHERE media_folder_id = $1`, folderID)
+		_, _ = pool.Exec(bg, `DELETE FROM media_items WHERE content_id = $1`, seriesID)
+		_, _ = pool.Exec(bg, `DELETE FROM media_folders WHERE id = $1`, folderID)
+	})
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO media_items (content_id, type, title, status, genres)
+		VALUES ($1, 'series', 'Span Parked', 'matched', '{}'::text[])`, seriesID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO episodes (content_id, series_id, season_number, episode_number, file_season_number, file_episode_number, title, unlisted)
+		VALUES ($1, $4, 1, 1, NULL, NULL, 'First', false),
+		       ($2, $4, 1, 2, NULL, NULL, 'Listed', false),
+		       ($3, $4, 1, 9, 1, 2, 'Parked', true)`, first, listed, parked, seriesID); err != nil {
+		t.Fatal(err)
+	}
+	var fileID int
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO media_files (content_id, media_folder_id, file_path, season_number, episode_number,
+		                         multi_episode_start, multi_episode_end, episode_id)
+		VALUES ($1, $2, $3, 1, 1, 1, 2, $4) RETURNING id`,
+		seriesID, folderID, fmt.Sprintf("/span-parked-%d/S01E01-E02.mkv", suffix), first).Scan(&fileID); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := NewEpisodeRepository(pool).SpannedEpisodeIDs(ctx, fileID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fmt.Sprint(got) != fmt.Sprint([]string{listed}) {
+		t.Errorf("spanned = %v, want only the listed %s", got, listed)
+	}
+}

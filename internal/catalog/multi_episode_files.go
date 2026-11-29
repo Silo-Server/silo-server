@@ -35,7 +35,10 @@ func EpisodeFileEpisodeSQL(e string) string {
 // files "mf" spanning it, linked to an earlier episode "first" of its season,
 // all in the numbers the files are named with: a series shown in another
 // order keeps a file on the episodes its name spans. -1 file numbers fall
-// outside every range.
+// outside every range. A parked (unlisted) episode that kept file numbers a
+// listed episode now holds is not covered, the same rule a direct link
+// follows (EpisodeNamedByFileSQL), so it gets no membership, playback or
+// completion from the listed episode's file.
 var spannedEpisodeJoinSQL = spannedEpisodeJoin("AND mf.missing_since IS NULL")
 
 // spannedEpisodeJoin is spannedEpisodeJoinSQL with fileCondition, an SQL
@@ -49,9 +52,18 @@ func spannedEpisodeJoin(fileCondition string) string {
 	JOIN media_files mf ON mf.episode_id = first.content_id
 	     %[6]s
 	     AND mf.multi_episode_end > mf.multi_episode_start
-	     AND %[5]s BETWEEN mf.multi_episode_start AND mf.multi_episode_end`, MaxEpisodeSpan,
+	     AND %[5]s BETWEEN mf.multi_episode_start AND mf.multi_episode_end
+	     AND (NOT covered.unlisted OR covered.metadata_source = 'scanner_fallback'
+	          OR NOT EXISTS (
+	              SELECT 1 FROM episodes listed
+	              WHERE listed.series_id = covered.series_id
+	                AND listed.content_id <> covered.content_id
+	                AND NOT listed.unlisted
+	                AND %[7]s = %[3]s
+	                AND %[8]s = %[5]s))`, MaxEpisodeSpan,
 		EpisodeFileSeasonSQL("first"), EpisodeFileSeasonSQL("covered"),
-		EpisodeFileEpisodeSQL("first"), EpisodeFileEpisodeSQL("covered"), fileCondition)
+		EpisodeFileEpisodeSQL("first"), EpisodeFileEpisodeSQL("covered"), fileCondition,
+		EpisodeFileSeasonSQL("listed"), EpisodeFileEpisodeSQL("listed"))
 }
 
 // SpanningFilesSQL selects the ids of the multi-episode files linked to an

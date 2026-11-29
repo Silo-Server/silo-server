@@ -296,16 +296,20 @@ func resolveEpisodeSlots(ctx context.Context, tx pgx.Tx, targetContentID string,
 		episodes = append(episodes, int32(slot.episode)) //nolint:gosec // FitsPostgresInteger checked the range
 		composed[i], _ = contentid.ForEpisode(targetContentID, slot.season, slot.episode)
 	}
+	// The state goes to the episode the relink above links the file to, so
+	// both use EpisodeNamedByFileSQL: a parked (unlisted) row that kept the
+	// slot's file numbers never takes the state from the listed episode the
+	// file now plays as.
 	rows, err := tx.Query(ctx, `
 		SELECT v.ord,
 		       (SELECT e.content_id FROM episodes e
 		        WHERE e.series_id = $1
-		          AND COALESCE(e.file_season_number, e.season_number) = v.s
-		          AND COALESCE(e.file_episode_number, e.episode_number) = v.e
-		        ORDER BY e.file_season_number IS NULL
+		          AND `+catalog.EpisodeNamedByFileSQL("e", "v", "$1")+`
+		        ORDER BY e.unlisted, e.file_season_number IS NULL
 		        LIMIT 1),
 		       EXISTS (SELECT 1 FROM episodes held WHERE held.content_id = v.composed)
-		FROM unnest($2::int[], $3::int[], $4::text[]) WITH ORDINALITY AS v(s, e, composed, ord)
+		FROM unnest($2::int[], $3::int[], $4::text[])
+		     WITH ORDINALITY AS v(season_number, episode_number, composed, ord)
 		WHERE v.composed <> ''
 		ORDER BY v.ord`,
 		targetContentID, seasons, episodes, composed)
