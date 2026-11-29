@@ -1128,6 +1128,7 @@ blank means unaffected. `TestAccountsAtRiskDB` runs every row.
 | An OAuth provider account only, with a public URL | | | refused |
 | An OAuth identity and a local key, with a public URL | | | refused |
 | An OAuth identity, a directory identity its provider refused and a local key, with a public URL | | | refused |
+| A directory identity its provider refused and a local key, with a public URL | refused | refused | |
 | An administrator with a password and a local key | | warned | |
 | An administrator with a password and a key bound to a provider that signs people in | | | |
 | An administrator with a password and a key bound to a provider that does not | | refused | |
@@ -1171,7 +1172,13 @@ make it name fewer accounts than sign-in leaves with no way in. A
 settings write that changes `server.public_url` is refused, with the same
 problem and remedy, while an account would lose the only provider it can
 sign in with and has no password that signs in (`auth.CheckPublicURLChange`),
-and the switch checks judge the address the same write leaves. The rule
+and the switch checks judge the address the same write leaves. Only an
+account with an identity at a provider the change removes is judged (one
+that signed people in before the write and does not after it); a change that
+removes no provider, such as a move to another address or setting one where
+there was none, judges nobody, even an account whose only identity is
+refused. A judged account keeps a way in through an identity at a provider
+the change keeps only while that provider has not refused it. The rule
 counts a binding whose capability row is missing, while sign-in's registry
 keeps its last good provider set. A plugin binding write, enabling or
 disabling an installation, and an uninstall take their installation row and

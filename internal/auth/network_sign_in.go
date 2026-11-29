@@ -218,8 +218,8 @@ func primaryAuthorityOf(ctx context.Context, db rowQuerier, userID, installation
 			WHERE i.user_id = $1 AND i.plugin_installation_id <> $2 AND NOT `+isNetwork+`)
 		SELECT EXISTS (SELECT 1 FROM plugin_auth_bindings b WHERE b.plugin_installation_id = $2 AND `+isNetwork+`),
 			EXISTS (SELECT 1 FROM primary_identities),
-			EXISTS (SELECT 1 FROM primary_identities WHERE last_check_status = ANY($3) OR pending_refusal = ANY($3))`,
-		userID, installationID, refusalStatuses).Scan(&network, &primary, &refused)
+			EXISTS (SELECT 1 FROM primary_identities i WHERE `+identityRefusedSQL("i")+`)`,
+		userID, installationID).Scan(&network, &primary, &refused)
 	if err != nil {
 		return primaryAuthority{}, fmt.Errorf("checking for a primary sign-in identity: %w", err)
 	}

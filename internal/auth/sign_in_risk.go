@@ -456,9 +456,12 @@ func CheckAppKeysOff(ctx context.Context, tx pgx.Tx, after SignInSettings) error
 // signs in: an OAuth provider signs nobody in without a public URL. Whether
 // its keys still sign it in (app keys on) or not (off), it would be left
 // with keys as its only way in or with none. Only accounts the change takes
-// a provider from are judged (an identity at a provider it had, refused or
-// not), and a refused identity at a provider it keeps is no way in; before
-// and after are the settings around the write.
+// a provider from are judged: an identity, refused or not, at a provider
+// that signed people in before the write and does not after it. An account
+// whose identities are all at providers the change keeps loses nothing and
+// is not judged, refused or not. A judged account is spared by an identity
+// at a provider it keeps only while that provider does not refuse it.
+// Before and after are the settings around the write.
 func CheckPublicURLChange(ctx context.Context, tx pgx.Tx, before, after SignInSettings) error {
 	if normalizeHostBaseURL(before.publicURL) == normalizeHostBaseURL(after.publicURL) {
 		return nil
@@ -471,8 +474,12 @@ func CheckPublicURLChange(ctx context.Context, tx pgx.Tx, before, after SignInSe
 	if err != nil {
 		return err
 	}
+	lost := slices.DeleteFunc(had, func(id int) bool { return slices.Contains(has, id) })
+	if len(lost) == 0 {
+		return nil
+	}
 	accounts, err := listAccountsAtRisk(ctx, tx, linkedIdentitySQL("$1")+` AND NOT `+usableIdentitySQL("$2")+
-		` AND NOT `+passwordWorksSQL("$3"), had, has, after.localOn)
+		` AND NOT `+passwordWorksSQL("$3"), lost, has, after.localOn)
 	if err != nil || len(accounts) == 0 {
 		return err
 	}

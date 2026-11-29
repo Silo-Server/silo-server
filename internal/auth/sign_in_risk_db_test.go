@@ -341,6 +341,14 @@ func refusedTruthRows(env *externalSignInEnv, directory, oidc, network int) []tr
 				env.refusedIdentity(t, id, oidc, "risk-bg-pending", CheckStatusActive, CheckStatusDisabled)
 				env.riskKey(t, id, models.DeviceKeyStatusActive, nil)
 			}},
+		// Removing the public URL takes no provider from it (its directory
+		// provider stays): the address check does not judge it, refused or
+		// not.
+		{name: "a local key and only a refused directory identity, with a public URL", localOn: true,
+			publicURL: "https://media.example.test/", want: outcome{true, blocks, false}, seed: func(t *testing.T, id int) {
+				env.refusedIdentity(t, id, directory, "risk-url-kept-refused", CheckStatusNotPermitted, "")
+				env.riskKey(t, id, models.DeviceKeyStatusActive, nil)
+			}},
 		// Removing the public URL takes its OAuth identity, and its directory
 		// identity is refused: no way in but its key.
 		{name: "an OAuth identity with a public URL and a refused directory identity", localOn: true,
@@ -349,6 +357,36 @@ func refusedTruthRows(env *externalSignInEnv, directory, oidc, network int) []tr
 				env.refusedIdentity(t, id, directory, "risk-url-refused", CheckStatusNotFound, "")
 				env.riskKey(t, id, models.DeviceKeyStatusActive, nil)
 			}},
+	}
+}
+
+// A public address change that takes no provider away judges no account:
+// moving the address, or setting one where there was none, is allowed while
+// a passwordless account's only identity is one a kept provider refuses.
+// Catches the check judging every provider that signed people in before the
+// change instead of only the ones it removes.
+func TestPublicURLChangeKeepingProvidersDB(t *testing.T) {
+	env := newExternalSignInEnv(t)
+	directory := env.riskProvider(t, "url-kept-directory", `["password"]`)
+	env.riskProvider(t, "url-kept-oidc", `["oauth2"]`)
+	id := env.riskAccount(t, "url-kept-refused", models.RoleUser, false, false)
+	env.refusedIdentity(t, id, directory, "url-kept-refused-identity", CheckStatusNotPermitted, "")
+	t.Cleanup(func() {
+		_, _ = env.pool.Exec(context.Background(), `UPDATE users SET enabled = false WHERE id = $1`, id)
+	})
+	for _, tc := range []struct{ name, before, after string }{
+		{"move to another address", "https://media.example.test/", "https://other.example.test/"},
+		{"set from empty", "", "https://media.example.test/"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			err := pgx.BeginFunc(ctx, env.pool, func(tx pgx.Tx) error {
+				return CheckPublicURLChange(ctx, tx, SignInSettingsOf("true", tc.before), SignInSettingsOf("true", tc.after))
+			})
+			if err != nil {
+				t.Fatalf("CheckPublicURLChange = %v, want nil: the change takes no provider away", err)
+			}
+		})
 	}
 }
 
