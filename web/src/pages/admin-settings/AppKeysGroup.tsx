@@ -166,7 +166,9 @@ function StillOut({ localLoginOn }: { localLoginOn: boolean }) {
       <h3 id={headingId} className="font-medium">
         {t(`${P}.stillOutHeading`, { count: accounts.length })}
       </h3>
-      <p className="text-muted-foreground">{t(`${P}.stillOutExplain`)}</p>
+      <p className="text-muted-foreground">
+        {t(localLoginOn ? `${P}.stillOutExplain` : `${P}.stillOutExplainPasswordsOff`)}
+      </p>
       <AppKeysAtRiskList
         accounts={accounts}
         localLoginOn={localLoginOn}

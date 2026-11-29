@@ -100,9 +100,11 @@ export function AppKeysOffDialog({
       // With this session ended, the refresh after the write answers 401 and
       // the client drops the session before the save returns. Only an
       // acknowledged write means that: a 401 to the write itself (an access
-      // token that expired while the dialog was open) changed nothing.
-      if (endsOwnSession && error instanceof SettingsWrittenSessionEndedError) {
-        signedOutHere();
+      // token that expired while the dialog was open) changed nothing. The
+      // switch is off either way; without the own-session answer, the
+      // client's own sign-out handling takes the page to sign-in.
+      if (error instanceof SettingsWrittenSessionEndedError) {
+        afterTurnOff();
       } else if (error instanceof V2ProblemError && error.problemType === "last_sign_in_method") {
         // Someone's link was used or expired, or someone new signs in only
         // with the app, since the list was read.
@@ -117,6 +119,11 @@ export function AppKeysOffDialog({
       return;
     }
     setPending(false);
+    afterTurnOff();
+  }
+
+  // The switch is off: sign out here if the write ended this session too.
+  function afterTurnOff() {
     if (endsOwnSession) signedOutHere();
     else onTurnedOff();
   }
@@ -210,7 +217,7 @@ export function AppKeysOffDialog({
             type="button"
             variant="destructive"
             disabled={!ready}
-            aria-describedby={accounts && missing ? blockedNoteId : undefined}
+            aria-describedby={!failed && accounts && missing ? blockedNoteId : undefined}
             onClick={() => void confirm()}
           >
             {pending ? t(`${P}.offDialog.working`) : t(`${P}.offDialog.confirm`)}

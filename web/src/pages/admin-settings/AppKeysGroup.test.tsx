@@ -66,6 +66,7 @@ function problem(type: string, status: number, detail = `raw ${type}`) {
 let atRiskAnswers: Array<AccountAtRisk[] | Error | Promise<AccountAtRisk[]>>;
 let atRiskReads: number;
 let ownSessionByKey: boolean;
+let ownSessionFails: boolean;
 type Apply = (values: Record<string, string>) => Promise<unknown>;
 let apply: ReturnType<typeof vi.fn<Apply>>;
 
@@ -76,6 +77,7 @@ beforeEach(() => {
   atRiskReads = 0;
   atRiskAnswers = [[]];
   ownSessionByKey = false;
+  ownSessionFails = false;
   apply = vi.fn<Apply>().mockResolvedValue(undefined);
   vi.mocked(v2).mockImplementation(((op: string) => {
     switch (op) {
@@ -86,6 +88,7 @@ beforeEach(() => {
         return Promise.resolve(answer).then((items) => ({ items }));
       }
       case "GET /api/v2/auth/sessions":
+        if (ownSessionFails) return Promise.reject(problem("internal_error", 500));
         return Promise.resolve({
           items: [],
           page: { has_more: false },
@@ -277,8 +280,9 @@ describe("turning Silo app sign-in off", () => {
     expect(turnOffButton(dialog)).toBeEnabled();
   });
 
-  it("says the settings changed elsewhere on a 412, instead of a retry that fails again", async () => {
+  it("reads the settings again on a 412 and says so, instead of a retry that fails again", async () => {
     const user = userEvent.setup();
+    const invalidate = vi.spyOn(QueryClient.prototype, "invalidateQueries");
     apply.mockRejectedValue(problem("precondition_failed", 412));
     mount();
     const dialog = await openOff(user);
@@ -288,7 +292,25 @@ describe("turning Silo app sign-in off", () => {
     expect(await within(dialog).findByRole("alert")).toHaveTextContent(
       "The settings changed elsewhere since this page loaded.",
     );
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["admin", "serverSettings"] });
     expect(turnOffButton(dialog)).toBeEnabled();
+    invalidate.mockRestore();
+  });
+
+  it("reports the switch as off when the write went through but the own-session check had failed", async () => {
+    const user = userEvent.setup();
+    ownSessionFails = true;
+    apply.mockRejectedValue(new SettingsWrittenSessionEndedError());
+    mount();
+    const dialog = await openOff(user);
+    await waitFor(() => expect(turnOffButton(dialog)).toBeEnabled());
+    await user.click(turnOffButton(dialog));
+
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(mocks.toastSuccess).toHaveBeenCalledWith(
+      "Sign in with the Silo app is off. Devices that used it are signed out.",
+    );
+    expect(within(document.body).queryByText(/Couldn’t change this setting/)).toBeNull();
   });
 
   it("offers no sign-in link where password sign-in is off, and says what to do instead", async () => {
@@ -385,6 +407,32 @@ describe("while Silo app sign-in is off", () => {
         screen.getByRole("button", { name: `Make another sign-in link for person${id}` }),
       ).toBeInTheDocument();
     }
+  });
+
+  it("says what to do instead of a sign-in link while password sign-in is off too", async () => {
+    atRiskAnswers = [[person(5)]];
+    mount({ on: false, localLoginOn: false });
+
+    expect(
+      await screen.findByText(/Password sign-in is off, so each needs a sign-in provider account/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/which a sign-in link lets the person set/)).toBeNull();
+  });
+
+  it("reads the settings again when turning on meets a 412", async () => {
+    const user = userEvent.setup();
+    const invalidate = vi.spyOn(QueryClient.prototype, "invalidateQueries");
+    apply.mockRejectedValue(problem("precondition_failed", 412));
+    mount({ on: false });
+    await user.click(appSwitch());
+    const dialog = await screen.findByRole("alertdialog");
+    await user.click(within(dialog).getByRole("button", { name: "Turn on" }));
+
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "The settings changed elsewhere since this page loaded.",
+    );
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["admin", "serverSettings"] });
+    invalidate.mockRestore();
   });
 
   it("turns it back on after one confirmation", async () => {

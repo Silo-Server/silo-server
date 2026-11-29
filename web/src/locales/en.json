@@ -79573,13 +79573,19 @@
   "web.admin.settings.signIn.appKeys.settingsChanged": [
     {
       "type": 0,
-      "value": "The settings changed elsewhere since this page loaded. The page has the latest settings now. If you have unsaved changes on this page, save or discard them first, then try again."
+      "value": "The settings changed elsewhere since this page loaded. The page has the latest settings now. If you have unsaved changes on this page, discard them first, then try again."
     }
   ],
   "web.admin.settings.signIn.appKeys.stillOutExplain": [
     {
       "type": 0,
       "value": "These accounts signed in only with the Silo app. Each needs a password, which a sign-in link lets the person set, or a sign-in provider account."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutExplainPasswordsOff": [
+    {
+      "type": 0,
+      "value": "These accounts signed in only with the Silo app. Password sign-in is off, so each needs a sign-in provider account; only a break-glass administrator can use a sign-in link to set a password."
     }
   ],
   "web.admin.settings.signIn.appKeys.stillOutHeading": [
