@@ -317,13 +317,38 @@ func TestCoordinationRevokeSessionReevaluatesAChangedEntry(t *testing.T) {
 
 // churnStore changes the live entry just before each conditional delete, so
 // the policy the delete names never matches; deleteErr fails the delete instead.
+// With only set, it churns that node key's entry alone and passes the others
+// through.
 type churnStore struct {
 	CoordinationStore
 	deletes   int
 	deleteErr error
+	only      *protocol.NodeKey
+}
+
+// ListDevices lists the churned entry first when only is set, so a revocation
+// meets it before the account's other entries.
+func (s *churnStore) ListDevices(ctx context.Context, account server.AccountID, now time.Time) ([]server.Device, error) {
+	devices, err := s.CoordinationStore.ListDevices(ctx, account, now)
+	if err != nil || s.only == nil {
+		return devices, err
+	}
+	slices.SortStableFunc(devices, func(a, b server.Device) int {
+		switch {
+		case a.NodeKey == *s.only && b.NodeKey != *s.only:
+			return -1
+		case b.NodeKey == *s.only && a.NodeKey != *s.only:
+			return 1
+		}
+		return 0
+	})
+	return devices, nil
 }
 
 func (s *churnStore) DeleteDeviceIf(ctx context.Context, ref server.DeviceRef, nodeKey protocol.NodeKey, policy []byte, now time.Time) (bool, error) {
+	if s.only != nil && nodeKey != *s.only {
+		return s.CoordinationStore.DeleteDeviceIf(ctx, ref, nodeKey, policy, now)
+	}
 	s.deletes++
 	if s.deleteErr != nil {
 		return false, s.deleteErr
@@ -380,6 +405,37 @@ func TestCoordinationRevokeSessionGivesUpAndLogsOnce(t *testing.T) {
 				t.Fatalf("log lacks %q:\n%s", row.wantReason, logs.String())
 			}
 		})
+	}
+}
+
+// Ending several sessions of an account at once: an entry that keeps changing
+// is skipped and logged once, and the account's other entries are still
+// withdrawn, as separate RevokeSession calls would withdraw them.
+func TestCoordinationRevokeSessionsGoesPastAChangingEntry(t *testing.T) {
+	clock := newTestClock()
+	churning := testNodeKey(1)
+	store := &churnStore{CoordinationStore: newMemoryStore(), only: &churning}
+	var logs bytes.Buffer
+	c, err := NewCoordination(CoordinationConfig{Store: store, AuthSecret: testAuthSecret, Clock: clock.Now, Logger: slog.New(slog.NewTextHandler(&logs, nil))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := enrollTestDeviceSession(t, c, 7, "session-one", "tv", churning)
+	second := enrollTestDeviceSession(t, c, 7, "session-two", "phone", testNodeKey(2))
+
+	c.RevokeSessions(t.Context(), 7, []string{"session-one", "session-two"})
+
+	if _, _, err := c.Authorize(t.Context(), second.Ticket); err == nil {
+		t.Fatal("the steady entry kept its ticket after the changing one was skipped")
+	}
+	if _, _, err := c.Authorize(t.Context(), first.Ticket); err != nil {
+		t.Fatalf("the changing entry should lapse at its lease end, not now: %v", err)
+	}
+	if got := strings.Count(logs.String(), "direct connections: revocation failed"); got != 1 {
+		t.Fatalf("revocation failure logged %d times, want once:\n%s", got, logs.String())
+	}
+	if !strings.Contains(logs.String(), "reason=entry_changing") {
+		t.Fatalf("log lacks reason=entry_changing:\n%s", logs.String())
 	}
 }
 

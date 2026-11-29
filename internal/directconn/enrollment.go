@@ -472,10 +472,13 @@ func (c *Coordination) RevokeSession(ctx context.Context, userID int, sessionID 
 
 // RevokeSessions withdraws every entry of the account that one of the login
 // sessions last enrolled or renewed, as RevokeSession does for each, from one
-// listing of the account's entries. Empty session IDs select nothing. Unlike
-// the other revocations it stops when ctx ends: its caller runs it after the
-// request, under one budget for every account a change reached (the app key
-// switch-off's withdrawal), and cleanupTimeout still bounds a single call.
+// listing of the account's entries. Empty session IDs select nothing. An entry
+// that keeps changing under it is skipped and lapses at its lease end, and the
+// account's other entries are still withdrawn, as separate RevokeSession calls
+// would; a store failure ends the call. Unlike the other revocations it stops
+// when ctx ends: its caller runs it after the request, under one budget for
+// every account a change reached (the app key switch-off's withdrawal), and
+// cleanupTimeout still bounds a single call.
 func (c *Coordination) RevokeSessions(ctx context.Context, userID int, sessionIDs []string) {
 	ending := make(map[string]bool, len(sessionIDs))
 	for _, id := range sessionIDs {
@@ -488,10 +491,22 @@ func (c *Coordination) RevokeSessions(ctx context.Context, userID int, sessionID
 	}
 	ctx, cancel := context.WithTimeout(ctx, cleanupTimeout)
 	defer cancel()
-	c.revokeListed(ctx, userID, c.withdrawOwned(func(d server.Device) bool {
+	withdraw := c.withdrawOwned(func(d server.Device) bool {
 		var p devicePolicy
 		return json.Unmarshal(d.Policy, &p) == nil && ending[p.SessionID]
-	}))
+	})
+	changing := false
+	c.revokeListed(ctx, userID, func(ctx context.Context, d server.Device) error {
+		err := withdraw(ctx, d)
+		if errors.Is(err, errEntryChanging) {
+			changing = true
+			return nil
+		}
+		return err
+	})
+	if changing {
+		c.log.WarnContext(ctx, "direct connections: revocation failed", "reason", "entry_changing")
+	}
 }
 
 // RevokeProfileDevice withdraws the account's entry for one device when it

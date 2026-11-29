@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"runtime/debug"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -95,6 +96,14 @@ func (h *AdminHandler) afterSwitchOff(ctx context.Context, sweep *switchOffSweep
 	go func() {
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), switchOffWithdrawalBudget)
 		defer cancel()
+		// It runs after the response, so nothing above it recovers a panic:
+		// the entries it did not reach lapse at their lease end, and the
+		// process goes on.
+		defer func() {
+			if r := recover(); r != nil {
+				slog.ErrorContext(ctx, "app key switch-off withdrawal panicked", "component", "auth", "panic", r, "stack", string(debug.Stack()))
+			}
+		}()
 		auth.WithdrawSessions(ctx, revoker, ended)
 	}()
 }
