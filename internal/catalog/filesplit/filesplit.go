@@ -203,8 +203,7 @@ func Move(ctx context.Context, tx pgx.Tx, opts Options) (*Result, error) {
 			FROM episodes e
 			WHERE mf.id = ANY($1::bigint[])
 			  AND e.series_id = $2
-			  AND e.season_number = mf.season_number
-			  AND e.episode_number = mf.episode_number
+			  AND `+catalog.EpisodeNamedByFileSQL("e", "mf", "$2")+`
 		`, fileIDs, opts.ToContentID); err != nil {
 			return nil, fmt.Errorf("filesplit: relinking target episodes: %w", err)
 		}
