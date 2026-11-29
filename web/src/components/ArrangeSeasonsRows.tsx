@@ -5,6 +5,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { FileVideo, GripVertical, Pencil, Scissors, Sparkles, Trash2 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { type CustomSeasonEpisode } from "@/hooks/queries/episodeOrder";
+import { useFinePointer } from "@/hooks/useFinePointer";
 import { useMotionSafeSortable } from "@/hooks/useSortableList";
 import { useT } from "@/i18n";
 import { formatEpisodeCode } from "@/lib/episodeCardLabels";
@@ -41,11 +42,12 @@ export function ArtworkImg({
 }
 
 /**
- * Row actions shown on hover with a fine pointer, and always on touch, where
- * nothing hovers (the hover variant needs data-fine-pointer, app.css).
+ * Row actions show on hover with a fine pointer. On touch, where nothing
+ * hovers, they stay in view as buttons of at least 44 px at the row's end.
  */
-const hoverRevealClass =
-  "opacity-0 transition-opacity group-hover:opacity-100 [:root:not([data-fine-pointer=true])_&]:opacity-100";
+const hoverRevealClass = "opacity-0 transition-opacity group-hover:opacity-100";
+const touchActionClass =
+  "text-muted-foreground hover:text-foreground grid size-11 shrink-0 place-items-center rounded-lg";
 
 /**
  * The episodes of one season, of which only the rows in view are mounted: a
@@ -151,10 +153,12 @@ export function SeasonRow({
   onDelete: () => void;
 }) {
   const t = useT();
+  const fine = useFinePointer(true);
   const { attributes, listeners, setNodeRef, transform, transition, isDragging, isOver } =
     useMotionSafeSortable({
       id: `season:${season.id}`,
     });
+  const actionClass = fine ? "text-muted-foreground hover:text-foreground p-1.5" : touchActionClass;
   return (
     <li
       ref={setNodeRef}
@@ -210,11 +214,11 @@ export function SeasonRow({
         </button>
       )}
       {!editing && (
-        <div className={cn("flex focus-within:opacity-100", hoverRevealClass)}>
+        <div className={cn("flex", fine && ["focus-within:opacity-100", hoverRevealClass])}>
           <button
             type="button"
             onClick={() => onEdit(true)}
-            className="text-muted-foreground hover:text-foreground p-1.5"
+            className={actionClass}
             aria-label={t("web.item.arrangeSeasons.rename")}
           >
             <Pencil className="size-3.5" aria-hidden="true" />
@@ -223,7 +227,7 @@ export function SeasonRow({
             <button
               type="button"
               onClick={onDelete}
-              className="text-muted-foreground p-1.5 hover:text-red-400"
+              className={cn(actionClass, "hover:text-red-400")}
               aria-label={t("web.item.arrangeSeasons.delete")}
             >
               <Trash2 className="size-3.5" aria-hidden="true" />
@@ -276,6 +280,7 @@ export function SpecialsRow({
 export function EpisodeRow({
   episode,
   provider,
+  season,
   number,
   selected,
   onToggle,
@@ -283,12 +288,15 @@ export function EpisodeRow({
 }: {
   episode: CustomSeasonEpisode;
   provider: string;
+  /** The season the episode is in, as arranged: 0 for Specials. */
+  season: number;
   number: number;
   selected: boolean;
   onToggle: (shift: boolean) => void;
   onSplit?: () => void;
 }) {
   const t = useT();
+  const fine = useFinePointer(true);
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
     useMotionSafeSortable({
       id: `ep:${episode.key}`,
@@ -321,8 +329,18 @@ export function EpisodeRow({
       >
         <GripVertical className="size-4" aria-hidden="true" />
       </button>
-      <EpisodeSummary episode={episode} provider={provider} number={number} />
-      {onSplit && (
+      <EpisodeSummary episode={episode} provider={provider} season={season} number={number} />
+      {onSplit && !fine && (
+        <button
+          type="button"
+          onClick={onSplit}
+          className={touchActionClass}
+          aria-label={t("web.item.arrangeSeasons.splitTitle")}
+        >
+          <Scissors className="size-4" aria-hidden="true" />
+        </button>
+      )}
+      {onSplit && fine && (
         <button
           type="button"
           onClick={onSplit}
@@ -340,25 +358,31 @@ export function EpisodeRow({
   );
 }
 
-/** An episode's number, still, title and where it comes from, with its file. */
+/**
+ * An episode's number, still, title and code, with its file. The code is the
+ * one the layout gives it; where the provider numbers it otherwise, its code
+ * there follows (S01E13 from TVDB S02E01).
+ */
 export function EpisodeSummary({
   episode,
   provider,
+  season,
   number,
 }: {
   episode: CustomSeasonEpisode;
   provider: string;
+  /** The season the layout puts the episode in. */
+  season: number;
+  /** The episode's number in that season. */
   number: number;
 }) {
   const t = useT();
-  const origin = [
-    provider,
-    formatEpisodeCode(episode.provider_season, episode.provider_episode),
-  ].join(" ");
+  const code = formatEpisodeCode(season, number);
+  const providerCode = formatEpisodeCode(episode.provider_season, episode.provider_episode);
   const year = episode.air_date?.slice(0, 4);
   return (
     <>
-      <span className="text-muted-foreground/70 w-8 shrink-0 text-center text-sm font-semibold tabular-nums">
+      <span className="text-muted-foreground w-8 shrink-0 text-center text-sm font-semibold tabular-nums">
         {number}
       </span>
       <span className="bg-muted/50 hidden h-11 w-[78px] shrink-0 overflow-hidden rounded-md sm:block">
@@ -375,7 +399,20 @@ export function EpisodeSummary({
           )}
         </div>
         <div className="text-muted-foreground flex min-w-0 items-center gap-1.5 text-xs">
-          <span className="shrink-0 font-mono">{origin}</span>
+          {code === providerCode ? (
+            <span className="shrink-0 font-mono">{[provider, code].join(" ")}</span>
+          ) : (
+            <>
+              <span className="text-foreground shrink-0 font-mono">{code}</span>
+              <span className="truncate">
+                {t("web.item.arrangeSeasons.fromCode", {
+                  provider,
+                  episode: providerCode,
+                  mono: (chunks) => <span className="font-mono">{chunks}</span>,
+                })}
+              </span>
+            </>
+          )}
           {year && <span className="shrink-0">{year}</span>}
         </div>
         {episode.file ? (

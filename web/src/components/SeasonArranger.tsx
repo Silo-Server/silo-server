@@ -580,6 +580,7 @@ export function SeasonArranger({
                       <EpisodeRow
                         episode={episode}
                         provider={provider}
+                        season={activeId === SPECIALS ? 0 : activeIndex + 1}
                         number={i + 1}
                         selected={selected.has(key)}
                         onToggle={(shift) => toggle(key, i, shift)}

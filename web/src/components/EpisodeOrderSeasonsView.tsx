@@ -307,6 +307,7 @@ export function EpisodeOrderSeasonsView({
                       <EpisodeSummary
                         episode={episode}
                         provider={provider}
+                        season={absolute && shown.number !== 0 ? 1 : shown.number}
                         // Seasons and Specials keep the order's numbers;
                         // Absolute counts its one season from 1.
                         number={

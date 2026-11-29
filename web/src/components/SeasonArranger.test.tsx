@@ -78,33 +78,35 @@ const data = {
 
 const nextTask = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)));
 
+function show({ onDirtyChange = () => {} }: { onDirtyChange?: (edited: boolean) => void } = {}) {
+  v2Recorder.answer("GET /api/v2/admin/items/{id}/episode-order", {
+    inherited: false,
+    library_provider: "tvdb",
+    order_name: "",
+    choice: data.choice,
+    providers: [],
+  });
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <SeasonArranger
+        contentId="series-1"
+        title="The Show"
+        data={data}
+        dirtyFromStart={false}
+        hidden={false}
+        busy={false}
+        onDirtyChange={onDirtyChange}
+        onStartOver={() => {}}
+        onCancel={() => {}}
+        onDone={() => {}}
+      />
+    </QueryClientProvider>,
+  );
+}
+
 describe("SeasonArranger", () => {
   it("stops showing drop targets when a drag is canceled", async () => {
-    v2Recorder.answer("GET /api/v2/admin/items/{id}/episode-order", {
-      inherited: false,
-      library_provider: "tvdb",
-      order_name: "",
-      choice: data.choice,
-      providers: [],
-    });
-    const onDragActiveChange = vi.fn();
-    render(
-      <QueryClientProvider client={new QueryClient()}>
-        <SeasonArranger
-          contentId="series-1"
-          title="The Show"
-          data={data}
-          dirtyFromStart={false}
-          hidden={false}
-          busy={false}
-          onDirtyChange={() => {}}
-          onDragActiveChange={onDragActiveChange}
-          onStartOver={() => {}}
-          onCancel={() => {}}
-          onDone={() => {}}
-        />
-      </QueryClientProvider>,
-    );
+    show();
     const handle = await screen.findByRole("button", { name: "Drag Episode title 1" });
     const otherSeason = () =>
       screen.getByRole("button", { name: "Drag Season 2 · Second arc" }).closest("li")!;
