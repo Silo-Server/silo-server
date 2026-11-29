@@ -216,7 +216,7 @@ function MarkerEditorBody({
           >
             <SelectTrigger
               aria-label={t("web.detail.versions.versionButton")}
-              className="w-full min-w-0"
+              className="w-full min-w-0 *:data-[slot=select-value]:min-w-0 [&_[data-slot=select-value]>span]:truncate"
             >
               <SelectValue />
             </SelectTrigger>
