@@ -299,6 +299,64 @@ func TestPluginSourcedPlaysDB(t *testing.T) {
 	}
 }
 
+// TestPreviewAppliesPlayCapDB: a restore keeps the newest maxImportedPlays
+// plays and leaves the rest out, and its preview counts the same (#5566),
+// including on a second import, where the cap counts plays already present.
+func TestPreviewAppliesPlayCapDB(t *testing.T) {
+	pool, owner := backupTestProfile(t)
+	ctx := t.Context()
+	when := time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC)
+	const extra = 2
+	doc := watchHistoryDocument{History: make([]watchPlayEntry, 0, maxImportedPlays+extra)}
+	for i := range maxImportedPlays + extra {
+		doc.History = append(doc.History, watchPlayEntry{
+			Item: fmt.Sprintf("cap-%d", i), WatchedAt: when.Add(time.Duration(i) * time.Second), Completed: true, Source: "import",
+		})
+	}
+	data, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pending := func() userdata.Result {
+		t.Helper()
+		tx, err := pool.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx.Rollback(ctx) }()
+		res, err := BackupData{}.Pending(ctx, tx, userdata.Target{Owner: owner, Items: sameItems{}, Now: time.Now()}, data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res
+	}
+	counts := func(r userdata.Result) [4]int { return [4]int{r.Added, r.Updated, r.Unchanged, r.LeftOut} }
+
+	preview, restore := pending(), importWatch(t, pool, owner, doc)
+	if want := [4]int{maxImportedPlays, 0, 0, extra}; counts(restore) != want {
+		t.Fatalf("restore = %+v, want %d added and %d left out", restore, maxImportedPlays, extra)
+	}
+	if counts(preview) != counts(restore) || !slices.Equal(preview.Notes, restore.Notes) {
+		t.Fatalf("preview = %+v, want the restore's %+v", preview, restore)
+	}
+	var oldest time.Time
+	if err := pool.QueryRow(ctx, `SELECT min(watched_at) FROM user_watch_history WHERE user_id = $1 AND profile_id = $2`,
+		owner.UserID, owner.ProfileID).Scan(&oldest); err != nil {
+		t.Fatal(err)
+	}
+	if want := when.Add(extra * time.Second); !oldest.Equal(want) {
+		t.Fatalf("oldest restored play = %v, want %v: the newest plays are kept", oldest, want)
+	}
+
+	preview, again := pending(), importWatch(t, pool, owner, doc)
+	if want := [4]int{0, 0, maxImportedPlays, extra}; counts(again) != want {
+		t.Fatalf("importing again = %+v, want %d unchanged and %d left out", again, maxImportedPlays, extra)
+	}
+	if counts(preview) != counts(again) {
+		t.Fatalf("preview of importing again = %+v, want the import's %+v", preview, again)
+	}
+}
+
 // TestSameSecondCompletedPlayDB: a partial and a completed play of one item
 // in the same second are two plays, as live history records them. Restore
 // keeps both whichever the backup lists first, and a merge into a profile
