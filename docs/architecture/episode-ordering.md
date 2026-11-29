@@ -194,15 +194,16 @@ converges, so a node that dies mid-refresh is fixed by the next one.
 A refresh that read an older order must not apply it over a newer one, nor
 write by its numbers onto rows a newer order moves. Every full series refresh,
 one in the default order included, carries the order it fetched with. Before
-it writes any season or episode, persisting checks that the order row's
-revision, and for a series that follows its libraries their provider, are
-still those (`checkEpisodeOrderCurrent`), and the renumber checks again under
-the series row lock, which a save also takes. If not, the refresh leaves the
-seasons and episodes alone and the refresh the save queued applies the newer
-order. A save that lands in the milliseconds between the first check and the
-writes, or after the renumber commits, can still meet that refresh's writes,
-and a library change takes no series lock; in those cases the queued refresh
-converges the series. Only the canonical-language pass renumbers: a localization pass
+it writes any season or episode, persisting takes a per-series advisory lock
+(`lockEpisodeOrderWrites`) and checks that the order row's revision, and for a
+series that follows its libraries their provider, are still those
+(`checkEpisodeOrderCurrent`). It holds that lock until its season and episode
+writes are done, and a save takes the same lock before the series row lock
+(`storeSeriesOrder`), so a save waits for those writes instead of landing
+among them. The renumber checks again under the series row lock. If the order
+moved on, the refresh leaves the seasons and episodes alone and the refresh
+the save queued applies the newer order. A library change takes neither lock;
+the refresh it leads to converges the series. Only the canonical-language pass renumbers: a localization pass
 writes only rows that already hold its order's episode. A renumber that fails
 for any other reason leaves the episodes as stored and fails the refresh, so
 the job reports it.

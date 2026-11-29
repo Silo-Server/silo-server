@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -242,6 +243,52 @@ type rowQuerier interface {
 // keeps the stored episodes, so it did not apply the order.
 var errEpisodeOrderProviderUnavailable = errors.New("metadata: episode order provider unavailable")
 
+// episodeOrderWritesLock names the session advisory lock that orders a
+// series' episode order saves against a full refresh's season and episode
+// writes. A save takes it in its transaction before the series row lock
+// (storeSeriesOrder); a refresh holds it from its revision check until its
+// writes are done (lockEpisodeOrderWrites), so a save waits for those writes
+// instead of landing between the check and them.
+func episodeOrderWritesLock(seriesID string) string {
+	return "silo:episode-order-writes:" + seriesID
+}
+
+// lockEpisodeOrderWritesTx takes the series' episode order writes lock for
+// tx's lifetime. Call it before the series row lock.
+func lockEpisodeOrderWritesTx(ctx context.Context, tx pgx.Tx, seriesID string) error {
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, episodeOrderWritesLock(seriesID)); err != nil {
+		return fmt.Errorf("lock the episode order writes of %s: %w", seriesID, err)
+	}
+	return nil
+}
+
+// lockEpisodeOrderWrites holds the series' episode order writes lock on a
+// connection of its own until release is called. The writes it guards run on
+// other connections and transactions; none of them takes this lock, so they
+// cannot wait on it.
+func (s *MetadataService) lockEpisodeOrderWrites(ctx context.Context, seriesID string) (release func(), err error) {
+	conn, err := s.dbPool.Acquire(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("lock the episode order writes of %s: %w", seriesID, err)
+	}
+	key := episodeOrderWritesLock(seriesID)
+	if _, err := conn.Exec(ctx, `SELECT pg_advisory_lock(hashtextextended($1, 0))`, key); err != nil {
+		conn.Release()
+		return nil, fmt.Errorf("lock the episode order writes of %s: %w", seriesID, err)
+	}
+	return func() {
+		unlockCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		var unlocked bool
+		if err := conn.QueryRow(unlockCtx, `SELECT pg_advisory_unlock(hashtextextended($1, 0))`, key).Scan(&unlocked); err != nil || !unlocked {
+			// Closing the session releases the lock.
+			_ = conn.Hijack().Close(unlockCtx)
+			return
+		}
+		conn.Release()
+	}, nil
+}
+
 // checkEpisodeOrderCurrent returns errEpisodeOrderSuperseded when the order
 // the refresh in ctx fetched (episodeStructure.order) is no longer the
 // series': the order row's revision moved on, or, for a series that follows
@@ -249,8 +296,9 @@ var errEpisodeOrderProviderUnavailable = errors.New("metadata: episode order pro
 // transaction under the series row lock, which storeSeriesOrder takes too, so
 // a save cannot land between the check and the renumber's commit. A library
 // change takes no such lock, so its window stays open until the renumber
-// commits. Persisting a refresh's seasons and episodes also calls it, on the
-// pool and without the lock, before it writes anything.
+// commits. Persisting a refresh's seasons and episodes also calls it before
+// it writes anything, holding the episode order writes lock until those
+// writes are done, so a save cannot land between that check and them either.
 func (s *MetadataService) checkEpisodeOrderCurrent(ctx context.Context, db rowQuerier, seriesID string) error {
 	order := episodeStructureOf(ctx).order
 	var revision int64

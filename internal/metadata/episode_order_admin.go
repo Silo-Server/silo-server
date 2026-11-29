@@ -316,6 +316,10 @@ func (s *MetadataService) SaveEpisodeOrder(ctx context.Context, seriesID string,
 // row is kept when the settings return to the defaults, so its revision
 // never starts over and the custom arrangement stays stored.
 func storeSeriesOrder(ctx context.Context, tx pgx.Tx, seriesID string, settings EpisodeOrderSettings, orderName string, revision *int64, userID int) (int64, error) {
+	// A full refresh writing this series' seasons and episodes finishes first.
+	if err := lockEpisodeOrderWritesTx(ctx, tx, seriesID); err != nil {
+		return 0, err
+	}
 	if _, err := tx.Exec(ctx, `SELECT 1 FROM media_items WHERE content_id = $1 FOR UPDATE`, seriesID); err != nil {
 		return 0, err
 	}

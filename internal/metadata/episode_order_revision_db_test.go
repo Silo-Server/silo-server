@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"testing"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // A refresh that read the order at revision 1 must not apply it after a save
@@ -94,5 +97,40 @@ func TestRefreshSkipsWritesAfterAnOrderSaveDB(t *testing.T) {
 	}
 	if seasonTitle != "Season 1" || episode.Title != "Stored a"+tvdbID {
 		t.Errorf("season title %q, S01E01 title %q; want the stored ones, since the order changed during the refresh", seasonTitle, episode.Title)
+	}
+}
+
+// A save waits while a refresh holds the episode order writes lock, which
+// that refresh takes before its revision check and keeps until its season and
+// episode writes are done: a save landing between the two would meet writes
+// made by the older order's numbers.
+func TestOrderSaveWaitsForARefreshsWritesDB(t *testing.T) {
+	pool := chainBuiltinTestPool(t)
+	f := newIdentifyLockFixture(pool)
+	ctx := t.Context()
+	series, _, _ := insertRenumberTestSeries(t, pool, 690_000_000, "Writing show")
+	settings := EpisodeOrderSettings{Provider: "tvdb", OrderID: "dvd", Layout: episodeLayoutSeasons}
+	save := func() error {
+		return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+			if _, err := tx.Exec(ctx, `SET LOCAL lock_timeout = '200ms'`); err != nil {
+				return err
+			}
+			_, err := storeSeriesOrder(ctx, tx, series, settings, "DVD", nil, 0)
+			return err
+		})
+	}
+
+	release, err := f.service.lockEpisodeOrderWrites(ctx, series)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var pgErr *pgconn.PgError
+	if err := save(); !errors.As(err, &pgErr) || pgErr.Code != "55P03" {
+		release()
+		t.Fatalf("save during the refresh's writes = %v, want a lock timeout", err)
+	}
+	release()
+	if err := save(); err != nil {
+		t.Fatalf("save after the refresh's writes = %v", err)
 	}
 }
