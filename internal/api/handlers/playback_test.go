@@ -234,7 +234,8 @@ func (failingSessionManager) UpdateStreamState(string, playback.SessionStreamSta
 
 func (failingSessionManager) MarkPlanCommitted(string) error { return nil }
 
-func (failingSessionManager) TouchActivity(string) error { return nil }
+func (failingSessionManager) TouchActivity(string) error              { return nil }
+func (failingSessionManager) TouchPlayback(string, int) (bool, error) { return false, nil }
 
 func (failingSessionManager) BeginTransport(string) error { return nil }
 

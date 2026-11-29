@@ -959,7 +959,38 @@ Shared expiry and pings are serialized: a successful ping prevents stale cleanup
 while an already-retired session rejects the ping. A shared-store failure defers
 compat session cleanup instead of treating unknown activity as inactivity.
 Retained compatibility sessions count toward stream and transcode limits until
-removal; shared-store failures conservatively retain that capacity.
+removal; shared-store failures conservatively retain that capacity. The one
+exception is playback progress. Pings, playlist requests and progress reports
+that repeat the position are contact, not progress. Progress is an HLS media
+segment this server serves or relays (one of the last four distinct segment
+indices the session was served does not count, so a player looping over up to four
+segments makes none, but a loop over five or more still counts), an init
+segment, a direct or remux response this server serves, and a report with a new
+position or one that resumes a paused play. A session whose media a proxy node
+sends straight to the client is not judged by progress at all and keeps the
+contact rules: this server sees none of that media, and node delivery records
+are merged only into native sessions. A session with no media response open that has made
+no progress for 5 minutes stops counting toward the stream limit, paused or
+not, while it stays held and resumable and keeps its transcode slot; it counts
+again once it makes progress. Each server decides this from its own copy:
+admission is per server, and the server serving the play counts its own copy.
+After 30 minutes without progress the session is offered to the shared expiry
+claim, paused or not, even while its client pings; native paused sessions have
+a paused timeout, Jellyfin plays do not. For such a session the claim reads the
+play row's progress stamp (`LastPlaybackAt` in the row's JSON, set when the play
+starts streaming; `UpdatedAt` in rows without it) and retires the play when the
+stamp is more than 30 minutes old, which ends the session and stops its encoder.
+The server that sees the play progress re-stamps the row, at most every 10
+minutes and never backwards, when a report moves the position or resumes a
+paused play, when it counts an HLS media segment, and when it starts a
+progressive response. A fresh stamp makes the claim refuse a stale copy on
+another server that was offered for stalled progress, and so does a route that
+now sends media through a proxy node. A session offered because
+its contact stopped is judged by `UpdatedAt`, as before, so it has no such
+protection. The stamp can be up to 10 minutes older than the last progress, so a
+stale copy on another server can end a paused play after as little as 20 minutes.
+[Playback lifecycle](architecture/playback-lifecycle.md#liveness-on-the-holding-server)
+describes both rules and their limits.
 Pings do not extend the absolute playback-grant lifetime; expiry requires fresh
 playback negotiation. `/socket` uses the Jellyfin keepalive
 exchange: `ForceKeepAlive` with a 60-second timeout and `KeepAlive`

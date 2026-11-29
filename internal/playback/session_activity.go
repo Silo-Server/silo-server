@@ -36,12 +36,15 @@ func (m *SessionManager) SetDeliveryActivityReader(reader SessionActivityReader)
 // session, not only the ones about to expire. Their activity then stays as fresh
 // as the media they receive, so they keep counting toward stream limits between
 // sweeps, a session that goes idle during the lookup was still checked, and the
-// paused grace runs from the last delivery however long it is.
+// paused grace runs from the last delivery however long it is. Delivery is
+// media bytes, so it is playback progress too. A node records any playback
+// response it serves, playlists included, and the record cannot tell them
+// apart.
 func (m *SessionManager) refreshDeliveryActivity(activeIdle, pausedIdle, startupIdle time.Duration) {
 	m.mu.RLock()
 	reader := m.deliveryActivityReader
 	m.mu.RUnlock()
-	m.refreshExternalActivity("node_delivery", reader, activeIdle, pausedIdle, startupIdle, false, func(s *Session, _ bool) bool {
+	m.refreshExternalActivity("node_delivery", reader, activeIdle, pausedIdle, startupIdle, false, true, func(s *Session, _ bool) bool {
 		return s.remoteTransport
 	})
 }
@@ -50,7 +53,7 @@ func (m *SessionManager) refreshCompatActivity(activeIdle, pausedIdle, startupId
 	m.mu.RLock()
 	reader := m.compatActivityReader
 	m.mu.RUnlock()
-	return m.refreshExternalActivity("compat", reader, activeIdle, pausedIdle, startupIdle, true, func(s *Session, inactive bool) bool {
+	return m.refreshExternalActivity("compat", reader, activeIdle, pausedIdle, startupIdle, true, false, func(s *Session, inactive bool) bool {
 		return s.IsJellyfinCompat && inactive
 	})
 }
@@ -59,8 +62,9 @@ func (m *SessionManager) refreshCompatActivity(activeIdle, pausedIdle, startupId
 // the sessions that include selects among those with no local transport;
 // include is told whether the session is already inactive. When protectOnError
 // is set, a failed lookup keeps that batch from expiring in this sweep; the
-// returned map lists those sessions.
-func (m *SessionManager) refreshExternalActivity(source string, reader SessionActivityReader, activeIdle, pausedIdle, startupIdle time.Duration, protectOnError bool, include func(s *Session, inactive bool) bool) map[*Session]bool {
+// returned map lists those sessions. When isPlayback is set the activity is
+// media delivery and also moves the sessions' LastPlaybackAt.
+func (m *SessionManager) refreshExternalActivity(source string, reader SessionActivityReader, activeIdle, pausedIdle, startupIdle time.Duration, protectOnError, isPlayback bool, include func(s *Session, inactive bool) bool) map[*Session]bool {
 	if reader == nil {
 		return nil
 	}
@@ -107,6 +111,9 @@ func (m *SessionManager) refreshExternalActivity(source string, reader SessionAc
 					current.UpdatedAt = stamp
 				}
 			}
+			if isPlayback && stamp.After(current.LastPlaybackAt) {
+				current.LastPlaybackAt = stamp
+			}
 		}
 		m.mu.Unlock()
 	}
@@ -118,6 +125,24 @@ func (m *SessionManager) refreshExternalActivity(source string, reader SessionAc
 type SessionExpiryCandidate struct {
 	Session
 	InactiveBefore time.Time
+	// ByProgress marks a session offered because it went
+	// NoProgressSessionGrace without playback progress while its contact is
+	// fresh. InactiveBefore is then now minus that grace, and the claimer
+	// compares it with the play's durable progress stamp, not its contact.
+	ByProgress bool
+}
+
+// SupersededBy reports whether the attempt row's latest accepted sample shows
+// that another replica holds the play of s, a copy reaped with ExpiredStalled.
+//
+// Such a copy still had fresh contact, so times cannot tell its own reports
+// from another replica's: the row's time is the database's and the copy's is
+// this server's, and a report reaches the row before the copy. It yields only
+// to a sample its position does not already reflect or supersede that pauses
+// the play or moves it. An unseen one repeating its position unpaused is the
+// stalled player's own.
+func (s *Session) SupersededBy(sample ProgressSampleV3) bool {
+	return sample.Sequence > s.positionSequence && (sample.IsPaused || sample.Position != s.Position)
 }
 
 type SessionExpiryClaimer func(context.Context, []SessionExpiryCandidate) (map[string]bool, error)
@@ -147,7 +172,17 @@ func (m *SessionManager) claimCompatExpiryLocked(now time.Time, activeIdle, paus
 		if s.IsPaused {
 			grace = paused
 		}
-		candidates = append(candidates, SessionExpiryCandidate{Session: *s, InactiveBefore: now.Add(-max(grace, 0))})
+		candidate := SessionExpiryCandidate{Session: *s, InactiveBefore: now.Add(-max(grace, 0))}
+		// Inactive with fresh contact means stalled playback. Another replica
+		// progressing the play (counting its segments, starting progressive
+		// responses, or taking reports that move its position or resume it)
+		// keeps the play's progress stamp fresh, so the claim refuses this
+		// stale copy. The shorter contact cutoff alone would let this copy
+		// retire that play. A copy whose contact stopped still uses it.
+		if s.LastActivityAt.After(candidate.InactiveBefore) {
+			candidate.InactiveBefore, candidate.ByProgress = now.Add(-NoProgressSessionGrace), true
+		}
+		candidates = append(candidates, candidate)
 	}
 	claimed := make(map[string]bool)
 	if len(candidates) == 0 {

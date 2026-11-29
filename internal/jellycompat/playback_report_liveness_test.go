@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -248,4 +249,81 @@ func (m *racingStartSessionManager) StartSession(userID int, profileID string, f
 		m.sessions["upstream-winner"] = &playback.Session{ID: "upstream-winner", MediaFileID: m.winnerFileID, PlayMethod: method}
 	}
 	return m.testCompatSessionManager.StartSession(userID, profileID, fileID, method, transcodeAudio)
+}
+
+// A report that moves the play's position re-stamps the play's shared progress
+// stamp, at most every staticStreamGrantTouchInterval; one repeating the
+// position does not, so a paused client that keeps reporting cannot keep the
+// shared expiry claim from retiring its play.
+func TestMovedReportStampsPlaybackProgress(t *testing.T) {
+	handler, _, _, sourceID := newReportLivenessHandler("upstream-1", true)
+	stale := time.Now().Add(-staticStreamGrantTouchInterval - time.Minute)
+	if err := handler.playbackStore.Update("play-1", func(current *PlaybackSession) error {
+		current.LastPlaybackAt = stale
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	report := func(seconds int) time.Time {
+		t.Helper()
+		rec := postProgressReport(handler, `{"PlaySessionId":"play-1","MediaSourceId":"`+sourceID+`","PositionTicks":`+strconv.Itoa(seconds*10_000_000)+`,"IsPaused":true}`)
+		if rec.Code != http.StatusNoContent {
+			t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+		}
+		play, ok := handler.playbackStore.Get("play-1")
+		if !ok {
+			t.Fatal("play session is gone")
+		}
+		return play.LastPlaybackAt
+	}
+
+	if got := report(0); !got.Equal(stale) {
+		t.Fatalf("a report repeating the position stamped progress at %v", got)
+	}
+	stamped := report(10)
+	if !stamped.After(stale) {
+		t.Fatal("a report moving the position did not stamp progress")
+	}
+	if got := report(20); !got.Equal(stamped) {
+		t.Fatal("a second moving report inside the throttle stamped progress again")
+	}
+}
+
+// A report that resumes a paused play at the same position stamps the shared
+// progress stamp as well, so another server's stale copy cannot retire the play
+// the viewer just resumed.
+func TestResumingReportStampsPlaybackProgress(t *testing.T) {
+	handler, _, _, sourceID := newReportLivenessHandler("upstream-1", true)
+	report := func(paused bool) time.Time {
+		t.Helper()
+		rec := postProgressReport(handler, `{"PlaySessionId":"play-1","MediaSourceId":"`+sourceID+`","PositionTicks":0,"IsPaused":`+strconv.FormatBool(paused)+`}`)
+		if rec.Code != http.StatusNoContent {
+			t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+		}
+		play, ok := handler.playbackStore.Get("play-1")
+		if !ok {
+			t.Fatal("play session is gone")
+		}
+		return play.LastPlaybackAt
+	}
+
+	stale := report(true)
+	if got := report(true); !got.Equal(stale) {
+		t.Fatalf("a repeated paused report stamped progress at %v", got)
+	}
+	if got := report(false); !got.After(stale) {
+		t.Fatal("a resuming report did not stamp progress")
+	}
+}
+
+// A progress stamp never moves the play row's stamp back, as a write replayed
+// after another server stamped later would.
+func TestPlaybackProgressStampNeverMovesBack(t *testing.T) {
+	store := NewPlaybackSessionStore(time.Hour, nil)
+	later := time.Now().Add(time.Minute)
+	store.Put(PlaybackSession{ID: "play-1", CompatToken: "token-1", LastPlaybackAt: later})
+	stampCompatPlaybackProgress(store, &PlaybackSession{ID: "play-1"})
+	if play, ok := store.Get("play-1"); !ok || !play.LastPlaybackAt.Equal(later) {
+		t.Fatalf("stamp = %v, want the later %v kept", play.LastPlaybackAt, later)
+	}
 }

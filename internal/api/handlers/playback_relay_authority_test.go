@@ -181,3 +181,43 @@ func TestRelayDoesNotMoveOffANodeItCannotSignFor(t *testing.T) {
 		t.Fatal("a signing failure marked the node unreachable")
 	}
 }
+
+// A media segment the handler answers moves the session's progress clock,
+// unless it is one the session was just served; a playlist request does not.
+func TestTranscodeSegmentIsPlaybackProgress(t *testing.T) {
+	node, _ := countingNode(t, http.StatusOK)
+	f := newRehomeFixture(t, []*nodepool.Node{pooledNode(1, node.URL)}, "ffmpeg")
+	moved := func(request func() int) bool {
+		t.Helper()
+		before, err := f.sessions.GetSession(f.session.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if code := request(); code != http.StatusOK {
+			t.Fatalf("status = %d", code)
+		}
+		after, err := f.sessions.GetSession(f.session.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return after.LastPlaybackAt.After(before.LastPlaybackAt)
+	}
+	manifest := func() int {
+		rr := httptest.NewRecorder()
+		f.handler.HandleGetTranscodeManifest(rr, playbackTestRequest(http.MethodGet,
+			"/api/v2/playback/transcode/"+f.session.ID+"/master.m3u8?st="+f.token, nil, map[string]string{"session_id": f.session.ID}))
+		return rr.Code
+	}
+	segment := func(name string) func() int {
+		return func() int { return f.segment(name).Code }
+	}
+	if moved(manifest) {
+		t.Fatal("a playlist request moved the progress clock")
+	}
+	if !moved(segment("seg_00001.ts")) {
+		t.Fatal("a relayed segment did not move the progress clock")
+	}
+	if moved(segment("seg_00001.ts")) {
+		t.Fatal("the segment just served moved the progress clock again")
+	}
+}

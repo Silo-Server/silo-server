@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/watchsync"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -792,6 +793,82 @@ func TestDurableCompatPlaybackStoreRetiresUpstreamSessionAcrossReplicas(t *testi
 	}
 	if _, ok := holder.Get(id + "up-direct"); !ok {
 		t.Fatal("the holder no longer routes the direct play")
+	}
+}
+
+// The shared expiry claim judges a play offered for stalled progress by its
+// progress stamp, falling back to UpdatedAt in a row written before the stamp
+// existed or holding an empty one, so a client repeating a paused position no
+// longer keeps it. A play offered because its contact stopped is judged by
+// UpdatedAt alone, as it was before the stamp existed. Reports and segments
+// rarely write UpdatedAt, so that comparison can retire a play another server
+// has just progressed; the "contact candidate, stale contact" case records that
+// limit, not a rule to keep.
+func TestClaimNativeSessionExpiryJudgesStalledPlaysByProgressPostgres(t *testing.T) {
+	pool := newCompatTestPool(t)
+	now := time.Now()
+	clock := now
+	store := NewDurableCompatPlaybackStore(pool, time.Hour, func() time.Time { return clock })
+	owner := PseudoUserID(7, "profile").String()
+	put := func(name string, contactAge, progressAge time.Duration, egress string) string {
+		t.Helper()
+		id := t.Name() + "-" + name
+		play := PlaybackSession{ID: id, CompatToken: t.Name(), UserID: owner, UpstreamSessionID: id, UpstreamPlayMethod: "transcode"}
+		if progressAge > 0 {
+			play.LastPlaybackAt = now.Add(-progressAge)
+		}
+		if egress != "" {
+			play.RoutingAssignment = &playback.NodeRoutingAssignment{Egress: egress}
+		}
+		clock = now.Add(-contactAge)
+		store.Put(play)
+		clock = now
+		t.Cleanup(func() { store.Delete(id) })
+		return id
+	}
+	stalled := now.Add(-playback.NoProgressSessionGrace)
+	contactCutoff := now.Add(-playback.DefaultActiveSessionGrace)
+	cases := []struct {
+		name                    string
+		contactAge, progressAge time.Duration
+		byProgress              bool
+		want                    bool
+		egress                  string
+	}{
+		{"stale progress, fresh contact", 0, playback.NoProgressSessionGrace + time.Minute, true, true, "api"},
+		{"proxy egress, stale progress", 0, playback.NoProgressSessionGrace + time.Minute, true, false, "proxy"},
+		{"proxy egress, contact candidate", time.Minute, time.Second, false, true, "proxy"},
+		{"fresh progress", 0, 5 * time.Minute, true, false, ""},
+		{"no stamp, fresh contact", 0, 0, true, false, ""},
+		{"no stamp, stale contact", playback.NoProgressSessionGrace + time.Minute, 0, true, true, ""},
+		{"contact candidate, fresh contact", 0, playback.NoProgressSessionGrace + time.Minute, false, false, ""},
+		{"contact candidate, stale contact", time.Minute, time.Second, false, true, ""},
+		{"empty stamp, stale contact", playback.NoProgressSessionGrace + time.Minute, 0, true, true, ""},
+	}
+	candidates := make([]playback.SessionExpiryCandidate, len(cases))
+	for i, c := range cases {
+		cutoff := contactCutoff
+		if c.byProgress {
+			cutoff = stalled
+		}
+		candidates[i] = playback.SessionExpiryCandidate{
+			Session:        playback.Session{ID: put(c.name, c.contactAge, c.progressAge, c.egress), UserID: 7, ProfileID: "profile"},
+			InactiveBefore: cutoff,
+			ByProgress:     c.byProgress,
+		}
+	}
+	// Go never writes an empty stamp, but one such row must not fail the batch.
+	if _, err := pool.Exec(context.Background(), `UPDATE jellycompat_playback_sessions SET data=jsonb_set(data,'{LastPlaybackAt}','""') WHERE id=$1`, candidates[len(cases)-1].ID); err != nil {
+		t.Fatal(err)
+	}
+	claimed, err := store.ClaimNativeSessionExpiry(context.Background(), candidates)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, c := range cases {
+		if claimed[candidates[i].ID] != c.want {
+			t.Errorf("%s: claimed = %v, want %v", c.name, claimed[candidates[i].ID], c.want)
+		}
 	}
 }
 

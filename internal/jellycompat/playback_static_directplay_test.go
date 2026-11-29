@@ -13,6 +13,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/playback"
 )
 
 // newStaticDirectPlayHandler builds a PlaybackHandler wired for an end-to-end
@@ -113,4 +114,35 @@ func serveStaticStream(handler *PlaybackHandler, encodedID, rawQuery string) *ht
 	rec := httptest.NewRecorder()
 	handler.HandleVideoStream(rec, req)
 	return rec
+}
+
+// A progressive response this server serves for a play stamps the shared play
+// row's progress, so another server holding a stale copy cannot retire it.
+func TestHandleVideoStreamStampsPlaybackProgress(t *testing.T) {
+	handler, encodedID, _ := newStaticDirectPlayHandler(t)
+	sourceID := NewResourceIDCodec().EncodeIntID(EncodedIDMediaSource, 42)
+	handler.sessionMgr = &testCompatSessionManager{sessions: map[string]*playback.Session{
+		"upstream-1": {ID: "upstream-1", MediaFileID: 42, PlayMethod: playback.PlayDirect, BasePlayMethod: playback.PlayDirect},
+	}}
+	stale := time.Now().Add(-staticStreamGrantTouchInterval - time.Minute)
+	handler.playbackStore.Put(PlaybackSession{
+		ID: "play-1", CompatToken: "token-1", ItemID: "movie-1", RouteItemID: encodedID, UserID: "user-1",
+		UpstreamSessionID: "upstream-1", UpstreamPlayMethod: "direct", UpstreamMediaFileID: 42, LastPlaybackAt: stale,
+		MediaSources: []PlaybackMediaSource{{
+			ID: sourceID, FileID: 42, Version: catalog.FileVersion{FileID: 42, Container: "mkv", Duration: 3600},
+			SupportsDirectPlay: true, SupportsDirectStream: true,
+		}},
+	})
+
+	rec := serveStaticStream(handler, encodedID, "Static=true&PlaySessionId=play-1&MediaSourceId="+url.QueryEscape(sourceID))
+	if rec.Code != 200 {
+		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	play, ok := handler.playbackStore.Get("play-1")
+	if !ok || play.UpstreamSessionID != "upstream-1" {
+		t.Fatalf("play = %+v, %v, want it still on its upstream session", play, ok)
+	}
+	if !play.LastPlaybackAt.After(stale) {
+		t.Fatal("a progressive response did not stamp the play's progress")
+	}
 }

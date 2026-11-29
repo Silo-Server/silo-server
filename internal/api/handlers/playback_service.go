@@ -990,5 +990,8 @@ func (h *PlaybackHandler) attemptActiveElsewhere(ctx context.Context, session *p
 	if err != nil || record == nil || record.LastSample == nil || record.LastSampleAt.IsZero() {
 		return false
 	}
+	if session.ExpiredStalled {
+		return session.SupersededBy(*record.LastSample)
+	}
 	return record.LastSampleAt.After(session.LastActivityAt)
 }

@@ -696,6 +696,9 @@ func TestEnsureUpstreamPlayback_ReplacesStaleUpstreamWhenRecipeMissing(t *testin
 	if reloaded.UpstreamSessionID != "upstream-started" || reloaded.UpstreamPlayMethod != "direct" {
 		t.Fatalf("store not updated with fresh upstream session: %+v", reloaded)
 	}
+	if reloaded.LastPlaybackAt.IsZero() {
+		t.Fatal("attaching an upstream session did not stamp the play's progress")
+	}
 }
 
 // slotFreeingSessionManager frees a slot just before a fresh session starts,

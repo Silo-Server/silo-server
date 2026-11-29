@@ -742,6 +742,7 @@ func (h *PlaybackHandler) HandleVideoStream(w http.ResponseWriter, r *http.Reque
 	// without the transport marker stale cleanup reaps the session mid-stream.
 	if h.sessionMgr != nil && playSession.UpstreamSessionID != "" {
 		if err := h.sessionMgr.BeginTransport(playSession.UpstreamSessionID); err == nil {
+			stampCompatPlaybackProgress(h.playbackStore, playSession)
 			upstreamSessionID := playSession.UpstreamSessionID
 			defer func() {
 				_ = h.sessionMgr.EndTransport(upstreamSessionID)
@@ -1221,6 +1222,22 @@ func (h *PlaybackHandler) HandleHLSSegment(w http.ResponseWriter, r *http.Reques
 	}
 	segmentSourceFileID := source.FileID
 	attachCompatStream(r.Context(), session, playSession, segmentSourceFileID)
+	name := chiURLParam(r, "segmentId")
+	ext := chiURLParam(r, "segmentContainer")
+	requestedSegment := -1
+	if segNum, parseErr := playback.ParseSegmentNumber(name); parseErr == nil {
+		requestedSegment = segNum
+	}
+	// The segment is about to be served from here or relayed from its node:
+	// playback progress, whichever path below answers it, unless it is one of
+	// the few segments just counted. Like the rest of this handler it is not
+	// contact, which only reports and pings refresh. A counted segment also
+	// keeps the shared row's progress stamp fresh for other servers.
+	if counted, err := h.sessionMgr.TouchPlayback(playSession.UpstreamSessionID, requestedSegment); err != nil && !errors.Is(err, playback.ErrSessionNotFound) {
+		slog.WarnContext(r.Context(), "failed to record playback progress", "component", "jellycompat", "error", err, "playback_session_id", playSession.UpstreamSessionID)
+	} else if counted {
+		stampCompatPlaybackProgress(h.playbackStore, playSession)
+	}
 	playSession, err := h.prepareCompatSegmentRecipe(r.Context(), playSession, *source)
 	if err != nil {
 		writeCompatTranscodeError(w, err)
@@ -1231,7 +1248,7 @@ func (h *PlaybackHandler) HandleHLSSegment(w http.ResponseWriter, r *http.Reques
 			writeCompatSessionEnded(w)
 			return
 		}
-		segmentName := chiURLParam(r, "segmentId") + "." + chiURLParam(r, "segmentContainer")
+		segmentName := name + "." + ext
 		local, relayErr := h.relayRemoteCompat(r.Context(), playSession, func(nodeURL string) error {
 			return h.proxyRemoteCompatSegment(w, r, nodeURL, playSession.UpstreamSessionID, segmentName)
 		})
@@ -1251,13 +1268,6 @@ func (h *PlaybackHandler) HandleHLSSegment(w http.ResponseWriter, r *http.Reques
 		}
 	}
 
-	name := chiURLParam(r, "segmentId")
-	ext := chiURLParam(r, "segmentContainer")
-
-	requestedSegment := -1
-	if segNum, parseErr := playback.ParseSegmentNumber(name); parseErr == nil {
-		requestedSegment = segNum
-	}
 	// Recover the playback session and local runtime as one transaction. If a
 	// frozen tone-map recipe cannot be rebuilt, the manager rolls back the exact
 	// provisional playback session before this handler returns an error.
@@ -2947,6 +2957,7 @@ func (h *PlaybackHandler) ensureUpstream(
 		current.UpstreamMediaFileID = source.FileID
 		current.UpstreamPlayMethod = method
 		current.TranscodeStarted = false
+		current.LastPlaybackAt = time.Now()
 		// A new upstream session has no committed HLS route yet. Retaining the
 		// previous recipe and assignment would let a late child playlist or
 		// segment revive that obsolete transport without running the resolver.

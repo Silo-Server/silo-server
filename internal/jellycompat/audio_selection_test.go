@@ -124,6 +124,8 @@ func (m *testCompatSessionManager) UpdateProgress(sessionID string, position flo
 	return nil
 }
 
+func (m *testCompatSessionManager) TouchPlayback(string, int) (bool, error) { return false, nil }
+
 func (m *testCompatSessionManager) BeginTransport(sessionID string) error {
 	m.beginTransportCalls = append(m.beginTransportCalls, sessionID)
 	if m.sessions != nil {

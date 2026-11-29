@@ -719,6 +719,104 @@ func TestReplayedStopFinishesAnUnfinalizedStop(t *testing.T) {
 	}
 }
 
+// lockedPlaybackAdminStore records history written by an expiry goroutine.
+type lockedPlaybackAdminStore struct {
+	mu      sync.Mutex
+	history []AdminPlaybackHistoryEntry
+}
+
+func (s *lockedPlaybackAdminStore) RecordHistory(_ context.Context, entry AdminPlaybackHistoryEntry) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.history = append(s.history, entry)
+	return nil
+}
+
+func (s *lockedPlaybackAdminStore) DeleteSession(context.Context, string) error { return nil }
+
+func (s *lockedPlaybackAdminStore) recorded() []AdminPlaybackHistoryEntry {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]AdminPlaybackHistoryEntry(nil), s.history...)
+}
+
+// A native session whose client keeps posting the same position, unpaused,
+// is ended by the reaper once it has gone NoProgressSessionGrace without
+// playback progress (#666). The expiry must not read its own reports as
+// another replica's and drop the copy: not when the database clock runs ahead
+// of this server's, not when a heartbeat has reached the row but not this copy,
+// and not when the last report was a pause a remote resume has since ended.
+func TestHeartbeatingSessionWithoutProgressIsEnded(t *testing.T) {
+	for name, last := range map[string]func(*testing.T, *playbackServiceFixture, func(int64, bool)){
+		"database clock ahead": func(_ *testing.T, f *playbackServiceFixture, heartbeat func(int64, bool)) {
+			heartbeat(3, false)
+			f.session.LastActivityAt = f.session.LastActivityAt.Add(-time.Second)
+		},
+		"heartbeat in flight": func(t *testing.T, f *playbackServiceFixture, _ func(int64, bool)) {
+			store := f.handler.PlanStoreV3.(playback.ProgressStoreV3)
+			if _, err := store.ApplyProgress(f.ctx, f.session.ID, playback.ProgressSampleV3{Sequence: 3, Position: 42}); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"resumed remotely after its last report": func(t *testing.T, f *playbackServiceFixture, heartbeat func(int64, bool)) {
+			heartbeat(3, true)
+			if _, err := f.manager.SetPaused(f.session.ID, false, 3, nil); err != nil {
+				t.Fatal(err)
+			}
+			f.session.LastPlaybackAt = f.session.PlanCommittedAt
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newPlaybackServiceFixture(t)
+			admin := &lockedPlaybackAdminStore{}
+			f.handler.AdminStore = admin
+			f.handler.StoreProvider = testUserStoreProvider{store: newPlaybackTestStore(t)}
+			f.handler.fileResolver = testPlaybackFileResolver{file: &models.MediaFile{ID: 100, ContentID: "movie-1", Duration: 3600}}
+			f.handler.StreamDeny = relayStreamDeny(t)
+			heartbeat := func(sequence int64, paused bool) {
+				t.Helper()
+				view, err := f.handler.ApplyProgressV2(f.ctx, f.caller, f.session.ID, PlaybackProgressCommand{Sequence: sequence, Position: 42, IsPaused: paused})
+				if err != nil || view.Outcome != PlaybackOutcomeApplied {
+					t.Fatalf("heartbeat %d = %+v, %v", sequence, view, err)
+				}
+			}
+			heartbeat(1, false)
+			stalled := time.Now().Add(-playback.NoProgressSessionGrace - time.Minute)
+			f.session.LastPlaybackAt, f.session.PlanCommittedAt = stalled, stalled
+			heartbeat(2, false)
+			last(t, f, heartbeat)
+
+			if expired := f.manager.CleanStale(); len(expired) != 1 {
+				t.Fatalf("reaped %d sessions, want the one reporting the same position", len(expired))
+			}
+			deadline := time.Now().Add(5 * time.Second)
+			for len(admin.recorded()) == 0 {
+				if time.Now().After(deadline) {
+					record, err := f.handler.PlanStoreV3.GetAttempt(context.Background(), f.session.ID)
+					if err != nil {
+						t.Fatalf("expiry recorded no end; attempt: %v", err)
+					}
+					t.Fatalf("expiry recorded no end; attempt stopped_at=%v stop_id=%q", record.StoppedAt, record.StopID)
+				}
+				time.Sleep(10 * time.Millisecond) //nolint:forbidigo // polls observable state: the recorded end
+			}
+			if history := admin.recorded(); len(history) != 1 || history[0].EndReason != PlaybackEndExpired {
+				t.Fatalf("history = %+v, want one expired end", history)
+			}
+			record, err := f.handler.PlanStoreV3.GetAttempt(context.Background(), f.session.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if record.StoppedAt == nil || record.StopID != expiredStopID(f.session.ID) {
+				t.Fatalf("attempt stopped_at=%v stop_id=%q, want it stopped under the expiry stop id", record.StoppedAt, record.StopID)
+			}
+			if !f.handler.StreamDeny.Denied(context.Background(), f.session.ID) {
+				t.Fatal("expiry did not deny the session's stream tokens")
+			}
+		})
+	}
+}
+
 // TestExpiryDefersToAStoppedOrActiveRow: a replica reaping a stale local
 // copy must not finalize an attempt another replica stopped or is still
 // feeding progress.
@@ -762,6 +860,45 @@ func TestExpiryDefersToAStoppedOrActiveRow(t *testing.T) {
 			}
 		})
 	})
+}
+
+// A copy reaped for stalled progress can have newer contact than the row's last
+// sample when its playlist polls land here and the play's reports elsewhere. A
+// sample it never saw that pauses the play, or moves it, is another replica's
+// live play: this copy must not stop it.
+func TestStalledCopyDefersToAnUnseenPauseOrMove(t *testing.T) {
+	for name, sample := range map[string]playback.ProgressSampleV3{
+		"paused elsewhere": {Sequence: 9, Position: 42, IsPaused: true},
+		"moved elsewhere":  {Sequence: 9, Position: 900},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				f := newPlaybackServiceFixture(t)
+				f.session.Position = 42
+				store := f.handler.PlanStoreV3.(playback.ProgressStoreV3)
+				if _, err := store.ApplyProgress(context.Background(), f.session.ID, sample); err != nil {
+					t.Fatal(err)
+				}
+				stalled := time.Now().Add(-playback.NoProgressSessionGrace - time.Minute)
+				f.session.LastPlaybackAt, f.session.PlanCommittedAt = stalled, stalled
+				time.Sleep(time.Second) //nolint:forbidigo // synctest's fake clock: contact must be newer than the sample
+				if err := f.manager.TouchActivity(f.session.ID); err != nil {
+					t.Fatal(err)
+				}
+				if expired := f.manager.CleanStale(); len(expired) != 1 {
+					t.Fatalf("reaped %d sessions, want the stalled copy", len(expired))
+				}
+				synctest.Wait()
+				record, err := f.handler.PlanStoreV3.GetAttempt(context.Background(), f.session.ID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if record.StoppedAt != nil {
+					t.Fatalf("a stale copy stopped a play another replica holds, at %v", record.StoppedAt)
+				}
+			})
+		})
+	}
 }
 
 func TestSubtitleFontServiceReconstructsAndChecksAdmission(t *testing.T) {

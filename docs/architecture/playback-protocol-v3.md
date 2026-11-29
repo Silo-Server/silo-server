@@ -351,6 +351,35 @@ plan has no position to report, and this window lets it wait out a startup
 timeout of up to 60 seconds and still ask for the next fallback. The windows are
 fixed.
 
+Activity alone does not keep a session that has stopped playing. The server
+also tracks each session's playback progress, which moves only when media is
+served for it (an HLS media or init segment, the start or end of a request to
+the `stream.url`, or a proxy node's delivery record, below), when a progress
+report carries a position other than the session's current one, forward or
+back, or when the session goes from paused to playing, even at the same
+position. A media segment whose index is among the last four distinct indices the
+session was served does not count, so a player stuck re-fetching up to four
+segments makes no progress; sequential playback and a seek ask for new ones. A
+loop over five or more segments, or one that includes an init segment, still
+counts. Apart from a resume, a report that repeats the position, a playlist
+request, a control-socket frame and the other activity below do not move it. Each
+server judges the sessions it holds in memory. A session with no media request
+open that has made no progress for **5 minutes**, outside the 90-second startup
+window, stops counting toward the account's stream limit, paused or not. It
+keeps its session, its transcode slot and its encoder, and counts again as soon
+as it makes progress, or from its next committed `replan`. A session whose
+latest progress report did not say paused, and that has made no progress for
+**30 minutes**, ends like any other abandoned session, however often the client
+still reports: its encoder stops, its transcode slot is released, and its
+`replan` and progress calls answer `404 not_found`. A paused session keeps the
+paused grace and the paused timeout (§6.3) instead, and its 30 minutes start
+again when it resumes. No session is ended this way while the server holding it
+has one of its media requests open. A session that no server holds, such as after
+a restart before the client's next media request, is not ended by this rule, so
+its progress reports can still be accepted. The same is true after a server drops
+a stale copy without ending the session
+([playback lifecycle](playback-lifecycle.md#liveness-on-the-holding-server)).
+
 A paused session counts toward the account's stream limit only while it has
 shown activity within the last **2 minutes** (or is inside the 90-second startup
 window). A client that keeps reporting progress stays inside it, even from a
@@ -360,7 +389,13 @@ resume, but it no longer holds a stream slot: a player closed while paused frees
 its slot within about two minutes. It still counts toward the transcode limit
 until it ends, because its encoder is kept for it. Limits are checked when a
 stream starts: a paused session that reports again after another stream took
-its slot keeps playing, even if the account is then over its stream limit.
+its slot keeps its current stream, even if the account is then over its stream
+limit. The same holds for a session released after 5 minutes without progress.
+A `replan` is checked too, against the account's other sessions: while they
+fill the stream limit, a `replan` of any of the account's sessions ends in
+`stream_limit_reached`, even for a viewer who was already watching. That
+includes a seek outside the window, a track or quality change, and recovery
+from a failed stream.
 
 These count as activity:
 
@@ -396,9 +431,11 @@ A client that fetches media without reporting progress, such as a Cast receiver
 whose sender phone went to sleep, therefore keeps its session while it plays.
 If Redis cannot be read, the sweep falls back to the other activity. Sessions
 created through the Jellyfin compatibility layer are not marked as
-proxy-served and do not read these records. Whether progress reports
-alone should keep alive a session whose media requests have stopped is raised
-in [#666](https://github.com/Silo-Server/silo-server/issues/666).
+proxy-served and do not read these records. A live record is also playback
+progress, so a proxy-served session keeps its stream slot while its node
+delivers media. On a server that holds the session, unpaused progress reports
+that repeat the same position keep it for at most 30 minutes after its last
+playback progress, apart from the dropped copies above ([#666](https://github.com/Silo-Server/silo-server/issues/666)).
 
 A client therefore:
 
@@ -411,7 +448,9 @@ A client therefore:
    Otherwise both wait until the session expires: 45 to 60 seconds after its
    last activity but no sooner than 90 seconds after its latest plan, about
    five minutes for proxy-served media, or about 30 minutes if the last
-   progress report said paused.
+   progress report said paused. An unpaused client that keeps reporting the
+   same position waits about 30 minutes from its last playback progress, if a
+   server holds the session and ends it.
 3. Treats `404 not_found` from `replan` or progress as the end of the session
    and, if the viewer is still watching, starts a new attempt (§6.2). A
    `410 playback_session_ended` means an administrator ended it, and the

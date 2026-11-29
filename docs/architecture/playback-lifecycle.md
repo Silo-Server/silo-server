@@ -68,6 +68,117 @@ transition.
   follows database arrival order and writes only when it changes.
 - `stopped` is final.
 
+## Liveness on the holding server
+
+The server that holds a session's in-memory copy (`playback.SessionManager`) decides
+from two clocks whether the session counts toward its account's limits and whether its
+idle reaper (`CleanStale`, every 15 seconds from the reconciler) ends it.
+
+- **Contact** (`LastActivityAt`): any report or request for the session, including a
+  progress report that repeats the position, a Jellyfin Ping, a playlist poll and a
+  control-socket frame. The contact graces are unchanged: 45 seconds unpaused, 30
+  minutes paused, about five minutes for proxy-served media, the 90-second startup
+  window, the 2-minute `PausedStreamSlotGrace` on a paused session's stream slot, and
+  the paused timeout and lifecycle sweep below.
+- **Playback progress** (`LastPlaybackAt`): starts when the session is created or
+  rebuilt. It moves only when media is served or relayed for the session, when a
+  progress report carries a position other than the session's current one (forward or
+  a seek), or when the session goes from paused to playing. A pause ages the clock, so
+  a resume restarts it even at the same position, whether it arrives as a report or a
+  confirmed remote resume; otherwise the whole pause would count as a stall. A client that keeps alternating between paused and playing therefore keeps
+  making progress. Media means a direct or progressive response this server serves
+  (`BeginTransport` and `EndTransport`), a native or Jellyfin HLS media or init segment
+  served or relayed (`TouchPlayback`), and a node's delivery record for a native
+  session a proxy node serves. A media segment whose index is among the last four
+  distinct indices counted for the session does not move it: sequential playback and a
+  seek ask for a new index, while a player stuck re-fetching up to four segments, or
+  a second rendition of an index, does not. A loop over five or more segments, or one
+  that includes an init segment, still counts, because init segments always count. A
+  segment counts when it is requested, so a new index that then fails counts too. A
+  node records its playlist responses as delivery too, and the record cannot tell them
+  apart. A Jellyfin session whose media a proxy node sends straight to the client (its
+  route's egress is `proxy`, which a rebuilt session keeps) has no delivery records
+  merged (only native sessions are marked proxy-served), so this server cannot see its
+  progress: neither rule below applies to it, and it keeps the contact rules alone. A
+  repeated position, a Ping, a playlist poll, a subtitle, trickplay or font request, a
+  control frame and any other state change move only the contact clock, if they move
+  either.
+
+Two rules read the progress clock, however often the client still reports:
+
+- **Release after 5 minutes** (`NoProgressSlotGrace`), for native and Jellyfin
+  sessions, paused or not. A session with no media response open, outside its startup
+  window, whose progress clock is more than 5 minutes old stops counting toward its
+  account's stream limit. It is not ended: it stays held and resumable, and counts
+  again as soon as it makes progress. A Jellyfin session under the shared
+  compatibility store, which otherwise counts until it is removed, is released the
+  same way. The transcode limit is not affected: the session keeps its transcode slot
+  and encoder until it ends. Each server judges this from its own copy. That is
+  enough because admission is per process (`activeCountLocked` counts local sessions,
+  #305), and the server serving the play counts its own copy. A committed replan opens
+  a new startup window without moving the progress clock, so a released session
+  counts again from its replan.
+- **End after 30 minutes** (`NoProgressSessionGrace`), for a session not flagged
+  paused and for any Jellyfin session. A native session flagged paused keeps its
+  existing rules, the 30-minute paused grace and the paused timeout below, whose
+  exemptions and setting the session manager cannot see; the paused timeout does not
+  cover Jellyfin plays, so this rule ends them paused or not. Such a session is idle
+  in `sessionIsInactiveLocked`, the test the reaper, the shared compatibility expiry
+  claim and the external-activity refresh share, so it ends through the ordinary
+  expiry even while its client reports, and its end releases its transcode slot and
+  stops its encoder. A native session ends as any other expiry does, with one
+  difference in how `attemptActiveElsewhere` spots a stale copy. A copy reaped for
+  stalled progress with fresh contact (`ExpiredStalled`) cannot be judged by time:
+  the row's time is the database's, the copy's is this server's, and a report
+  reaches the row first. It is dropped without ending the attempt only when the
+  row's latest sample is one it has not seen that pauses the play or moves it. Limits:
+  - The check and the stop are separate steps, so a pause or move accepted between
+    them can still lose to the stop.
+  - The check sees progress samples, not another server's media. A copy that keeps
+    getting contact, such as playlist polls, can end a play whose new segments another
+    server serves while no new samples arrive.
+  - The rule needs a held copy. A progress report updates the attempt row but never
+    rebuilds a copy, so when no server holds one (after a restart, say), a client that
+    keeps reporting keeps its attempt, and its admin entry, until the attempt expires.
+  - A rebuilt copy starts at position and sequence 0. If no report reaches it, the
+    row's old sample looks unseen and moved, so the copy is dropped without ending the
+    attempt, and a later media request can rebuild it.
+
+  A Jellyfin session goes through `ClaimNativeSessionExpiry`. The reaper marks a candidate whose
+  contact is still fresh `ByProgress`, and the claim judges it by the play row's own
+  progress stamp, `LastPlaybackAt` in the row's JSON: set when an upstream session is
+  attached, and re-stamped, at most every 10 minutes and never backwards, by the
+  server that sees the play progress: a report that moves the position or resumes a
+  paused play, an HLS media segment it counts, or the start of a progressive response
+  it serves. A row without the stamp (written before it existed, or holding an empty
+  one) falls back to `UpdatedAt`. The claim retires the play when that stamp is more
+  than 30 minutes old, so Pings and reports repeating a paused position no longer keep
+  it. A candidate whose contact stopped is judged by `UpdatedAt` against its contact cutoff, as before. The stamp is
+  shared so that the claim refuses a `ByProgress` candidate, a stale copy whose contact
+  is fresh, while another server keeps stamping the play. Its details and limits:
+  - It does not cover a candidate whose contact stopped. Reports and segments rarely
+    write `UpdatedAt`, so after a play moves to another server, the old server's copy
+    can still retire it. That was already so before the stamp existed.
+  - The claim refuses a `ByProgress` candidate whose row's route now has `proxy`
+    egress, even if the server's own copy predates that route.
+  - The stamp can be up to 10 minutes older than the play's last progress, so another
+    server's stale copy can retire a paused play after as little as 20 minutes.
+  - A progressive response stamps the row only when it starts. An open response keeps
+    the session on the server that holds it, but another server's stale copy can retire
+    the play once the response has run for 30 minutes with no other stamp.
+  - A server version that does not write the stamp leaves an existing one unchanged. If
+    a play moves to such a server for more than 30 minutes, a newer server's stale copy
+    can retire it.
+
+  The startup window still protects a new or replanned session. Without the shared store
+  (the in-memory compatibility store) there is no claim: the reaper ends the session,
+  and a later report from a client that is still reporting rebuilds it.
+
+The 5-minute rule releases rather than ends because some players send nothing while
+paused (Roku) or freeze in a hidden browser tab, then resume minutes later; ending a
+Jellyfin play retires its row, and the player's next request fails. The copy is kept
+rather than dropped because a progress report rebuilds a missing session.
+
 ## Ending a session
 
 Every end goes through the admin history writer with a reason (`stopped`,

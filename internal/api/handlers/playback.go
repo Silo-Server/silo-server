@@ -66,6 +66,10 @@ type SessionManagerInterface interface {
 	UpdateStreamState(sessionID string, state playback.SessionStreamState) error
 	MarkPlanCommitted(sessionID string) error
 	TouchActivity(sessionID string) error
+	// TouchPlayback is required rather than probed for at run time: segments
+	// are how an HLS play shows it is still playing, so an implementation
+	// without it would release the stream slot of a play that is being watched.
+	TouchPlayback(sessionID string, segment int) (bool, error)
 	BeginTransport(sessionID string) error
 	EndTransport(sessionID string) error
 	// WatchTransportStop is required rather than probed for at run time: it is
@@ -1467,6 +1471,18 @@ func (h *PlaybackHandler) touchSessionActivity(sessionID string) {
 	}
 }
 
+// touchPlaybackProgress records that media segment (negative for media without
+// an index) is being served or relayed for the session (see
+// playback.SessionManager.TouchPlayback).
+func (h *PlaybackHandler) touchPlaybackProgress(sessionID string, segment int) {
+	if h == nil || sessionID == "" {
+		return
+	}
+	if _, err := h.sessionMgr.TouchPlayback(sessionID, segment); err != nil && !errors.Is(err, playback.ErrSessionNotFound) {
+		slog.Warn("failed to record playback progress", "session", sessionID, "error", err, "playback_session_id", sessionID)
+	}
+}
+
 // finalizeSessionStopWithResult ends a playback session and reports the
 // history writer's result, which the v2 stop receipt carries. reason is why the
 // attempt ended; a system teardown the client can rebuild under the same id
@@ -2531,6 +2547,11 @@ func (h *PlaybackHandler) HandleGetTranscodeSegment(w http.ResponseWriter, r *ht
 		return
 	}
 	attachPlaybackSession(r.Context(), session, claims)
+	if !isSubtitleSegment {
+		// The segment is about to be served from here or relayed from its
+		// node: playback progress, whichever path below answers it.
+		h.touchPlaybackProgress(sessionID, requestedSegment)
+	}
 
 	transcodeSession := h.tm.GetTranscodeSession(sessionID)
 	if transcodeSession == nil && session.TranscodeNodeURL != "" {

@@ -106,6 +106,13 @@ type PlaybackSession struct {
 	CreatedAt time.Time
 	UpdatedAt time.Time
 	ExpiresAt time.Time
+	// LastPlaybackAt is the play's shared playback-progress stamp, separate
+	// from the contact UpdatedAt records: set when an upstream session is
+	// attached and re-stamped, at most every staticStreamGrantTouchInterval,
+	// when the play makes progress on a server (see
+	// stampCompatPlaybackProgress). The shared expiry claim judges a play
+	// offered for stalled progress by it (see ClaimNativeSessionExpiry).
+	LastPlaybackAt time.Time `json:",omitzero"`
 
 	// preservedJSON carries fields written by a newer binary through this
 	// binary's durable read-modify-write cycle. See playback_sessions_json.go.

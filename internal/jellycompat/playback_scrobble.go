@@ -277,6 +277,9 @@ func (h *PlaybackHandler) applyCompatReport(
 	if err := h.sessionMgr.UpdateProgress(upstreamID, position, paused); err != nil {
 		return err
 	}
+	if previous != nil && (previous.Position != position || previous.IsPaused && !paused) {
+		stampCompatPlaybackProgress(h.playbackStore, playSession)
+	}
 	if scrobble && previous != nil {
 		h.scrobbleCompatReport(ctx, playSession, previous, source, position, paused)
 	}
