@@ -324,8 +324,8 @@ function Editor({
         }}
       >
         <UnsavedChangesGuard />
-        <DialogHeader className="border-border/10 shrink-0 flex-col items-stretch gap-x-4 gap-y-3 border-b px-5 py-3.5 pe-12 text-start max-sm:pt-[calc(0.875rem+env(safe-area-inset-top))] sm:flex-row sm:flex-wrap sm:items-start">
-          <div className="min-w-[10rem] space-y-0.5 sm:py-1">
+        <DialogHeader className="border-border/10 shrink-0 flex-col items-stretch gap-x-4 gap-y-3 border-b px-5 py-3.5 text-start max-sm:pt-[calc(0.875rem+env(safe-area-inset-top))] sm:flex-row sm:flex-wrap sm:items-start sm:pe-12">
+          <div className="min-w-[10rem] space-y-0.5 max-sm:pe-8 sm:py-1">
             <DialogTitle className="text-[0.9375rem] font-semibold">
               {t("web.item.episodeOrder.title")}
             </DialogTitle>
@@ -464,19 +464,22 @@ function Editor({
               <History className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
               <span>{t("web.item.episodeOrder.footer")}</span>
             </div>
-            <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+            {/* On a phone the status sits above the buttons, all on the end. */}
+            <div className="flex shrink-0 flex-col items-end gap-2 sm:flex-row sm:items-center">
               {unplaced > 0 && (
-                <span className="text-warning-label text-xs font-medium">
+                <span className="text-warning-label text-end text-xs font-medium">
                   {t("web.item.episodeOrder.unplacedShort", { count: unplaced })}
                 </span>
               )}
-              <Button variant="ghost" onClick={requestClose}>
-                {t("common.cancel")}
-              </Button>
-              <Button disabled={!changed || save.isPending} onClick={requestApply}>
-                {save.isPending && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
-                {t("web.item.episodeOrder.apply")}
-              </Button>
+              <div className="flex items-center gap-2">
+                <Button variant="ghost" onClick={requestClose}>
+                  {t("common.cancel")}
+                </Button>
+                <Button disabled={!changed || save.isPending} onClick={requestApply}>
+                  {save.isPending && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
+                  {t("web.item.episodeOrder.apply")}
+                </Button>
+              </div>
             </div>
           </div>
         )}

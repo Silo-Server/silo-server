@@ -2,8 +2,10 @@
 // (provider and order), which order the file names follow, and the season
 // layout.
 import { useState } from "react";
+import { RadioGroup as RadioGroupPrimitive } from "radix-ui";
 import { Check, ChevronDown } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { RadioDot } from "@/components/ui/radio-group";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
 import type {
   EpisodeOrderFileFit,
@@ -317,6 +319,12 @@ export function FilesPicker({
   );
 }
 
+/**
+ * The season layout: a vertical list of radios with their explanations on a
+ * phone, a segmented pill above the chosen one's explanation from sm up.
+ * The pill's segments share one width, so it keeps its size whichever is
+ * chosen; arrow keys move between them (Radix radio group).
+ */
 export function LayoutSwitch({
   layout,
   structure,
@@ -349,33 +357,43 @@ export function LayoutSwitch({
   ];
   const current = options.find((o) => o.value === layout);
   return (
-    <div className="flex w-full flex-col gap-1 sm:w-auto sm:max-w-[26rem]">
-      <div
-        role="radiogroup"
+    <div className="flex w-full flex-col gap-1 sm:w-auto">
+      <RadioGroupPrimitive.Root
+        value={layout}
+        onValueChange={(value) => onChange(value as Layout)}
         aria-label={t("web.item.episodeOrder.layout.label")}
-        className="border-border bg-surface flex w-full items-stretch gap-0.5 rounded-xl border p-1"
+        className="sm:border-border sm:bg-surface flex flex-col gap-1.5 sm:grid sm:grid-cols-3 sm:gap-0.5 sm:rounded-xl sm:border sm:p-1"
       >
         {options.map((o) => (
-          <button
+          <RadioGroupPrimitive.Item
             key={o.value}
-            type="button"
-            role="radio"
-            aria-checked={layout === o.value}
-            onClick={() => onChange(o.value)}
+            value={o.value}
             onPointerEnter={o.value === "custom" ? onCustomIntent : undefined}
             onFocus={o.value === "custom" ? onCustomIntent : undefined}
             className={cn(
-              "min-h-9 flex-1 rounded-lg px-3 text-sm font-semibold whitespace-nowrap",
-              layout === o.value
-                ? "bg-foreground text-background"
-                : "text-muted-foreground hover:text-foreground",
+              "group/radio focus-visible:ring-ring/50 outline-none focus-visible:ring-[3px]",
+              // Phone: a card per layout, its explanation inside.
+              "border-border data-[state=checked]:border-foreground/70 data-[state=checked]:bg-accent flex w-full items-start gap-2.5 rounded-xl border px-3 py-2.5 text-start",
+              // sm up: one segment of the pill.
+              "sm:data-[state=checked]:bg-foreground sm:data-[state=checked]:text-background sm:data-[state=unchecked]:text-muted-foreground sm:data-[state=unchecked]:hover:text-foreground sm:min-h-9 sm:items-center sm:justify-center sm:rounded-lg sm:border-0 sm:px-3 sm:py-0 sm:text-center sm:whitespace-nowrap",
             )}
           >
-            {o.label}
-          </button>
+            <span className="mt-0.5 sm:hidden">
+              <RadioDot />
+            </span>
+            <span className="flex min-w-0 flex-col">
+              <span className="text-sm font-semibold">{o.label}</span>
+              <span className="text-muted-foreground text-xs leading-snug sm:hidden">{o.body}</span>
+            </span>
+          </RadioGroupPrimitive.Item>
         ))}
-      </div>
-      {current && <p className="text-muted-foreground px-1 text-xs leading-snug">{current.body}</p>}
+      </RadioGroupPrimitive.Root>
+      {current && (
+        // Takes the pill's width without widening it.
+        <p className="text-muted-foreground hidden w-0 min-w-full px-1 text-xs leading-snug sm:block">
+          {current.body}
+        </p>
+      )}
     </div>
   );
 }

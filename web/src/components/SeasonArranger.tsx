@@ -620,7 +620,7 @@ export function SeasonArranger({
           <History className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
           <span>{t("web.item.arrangeSeasons.footer")}</span>
         </div>
-        <div className="flex shrink-0 gap-2">
+        <div className="flex shrink-0 justify-end gap-2">
           <Button variant="ghost" onClick={onCancel}>
             {t("common.cancel")}
           </Button>
