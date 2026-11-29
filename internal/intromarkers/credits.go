@@ -22,8 +22,11 @@ const (
 	episodeCreditsTailFraction = markers.EpisodeCreditsTailFraction
 	// episodeCreditsVideoEOFSeconds is how far before the end of an episode
 	// credits placed by video alone may end. An earlier text run was a dark
-	// letterboxed scene or a title card inside the story.
-	episodeCreditsVideoEOFSeconds = 120.0
+	// letterboxed scene or a title card inside the story. A strong lettered
+	// credits roll (at least 30 s and 6 lettered keyframes) may end further
+	// before EOF when a long post-credits preview or featurette follows.
+	episodeCreditsVideoEOFSeconds       = 120.0
+	episodeCreditsVideoStrongEOFSeconds = 300.0
 
 	movieCreditsTailSeconds     = markers.MovieCreditsTailSeconds
 	movieCreditsTailFraction    = markers.MovieCreditsTailFraction
@@ -41,20 +44,34 @@ const (
 )
 
 // creditsLimits are the shared tail window and length bounds for one kind
-// of file, plus the detector's own video placement bound.
+// of file, plus the detector's own video placement bounds.
 type creditsLimits struct {
 	markers.CreditsLimits
 	// videoEOFSeconds bounds how far before the end of the file credits
 	// placed by video alone may end.
 	videoEOFSeconds float64
+	// videoStrongEOFSeconds extends videoEOFSeconds for a long, predominantly
+	// lettered credits roll followed by a long post-credits segment.
+	videoStrongEOFSeconds float64
+	// episode enables episode-only rules (run head break and trailing-story /
+	// interior-silence end checks) that movies do not share.
+	episode bool
 }
 
 func creditsLimitsFor(isMovie bool) creditsLimits {
-	videoEOF := episodeCreditsVideoEOFSeconds
 	if isMovie {
-		videoEOF = movieCreditsVideoEOFSeconds
+		return creditsLimits{
+			CreditsLimits:         markers.CreditsLimitsFor(true),
+			videoEOFSeconds:       movieCreditsVideoEOFSeconds,
+			videoStrongEOFSeconds: movieCreditsVideoEOFSeconds,
+		}
 	}
-	return creditsLimits{CreditsLimits: markers.CreditsLimitsFor(isMovie), videoEOFSeconds: videoEOF}
+	return creditsLimits{
+		CreditsLimits:         markers.CreditsLimitsFor(false),
+		videoEOFSeconds:       episodeCreditsVideoEOFSeconds,
+		videoStrongEOFSeconds: episodeCreditsVideoStrongEOFSeconds,
+		episode:               true,
+	}
 }
 
 // tailWindow is the end of an episode that credits detection fingerprints.

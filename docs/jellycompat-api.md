@@ -258,11 +258,18 @@ children, which are never episodes. `IsFavorite=true` and an `Ids` list
 narrow both parts the same way, so `Ids` with a type filter that names
 `Episode` returns the named episodes. On such a lookup a series or season
 `ParentId` keeps only its own episodes, and a collection `ParentId` lists
-none of the named episodes.
+none of the named episodes. Without `IncludeItemTypes` or `ExcludeItemTypes`,
+a favorites request at the user root or a recursive one under a library
+`ParentId`, and an `Ids` lookup that also filters or sorts, ask for every type,
+as in Jellyfin, so they return favorite or named episodes the same way. A
+browse without a type filter, favorites or `Ids` still lists no episodes.
 
 `/Shows/{id}/Episodes` accepts numeric `Season`, `SeasonId`, `StartItemId`,
 `StartIndex`, and `Limit`. As in Jellyfin 12.1, an explicit `SeasonId` selects
 its owning series and takes precedence over the path series and numeric season.
+`SortBy=SortName` keeps season and episode order on this route and on series
+and season `/Items?ParentId=` episode listings, as on the flat episode browse
+above, and `SortBy=Name` sorts by episode title.
 When `Limit` is omitted, episode listings on this route and series/season
 `/Items?ParentId=` requests use a 1,000-row page. Explicit limits retain their
 requested page size, subject to the 1,000-row cap; `Limit=0` requests only the
