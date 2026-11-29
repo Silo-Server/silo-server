@@ -181,3 +181,72 @@ func TestCreateEventLogKeepsDeliveriesWithNULBytesDB(t *testing.T) {
 		t.Errorf("stored attrs = %#v", got.Attrs)
 	}
 }
+
+// A provider's error text that isn't valid UTF-8, such as a Plex error body
+// cut inside a character at its size limit, still gets the delivery its log
+// row and updates the connection's last error. Postgres refuses invalid
+// UTF-8 and NUL bytes in text, so those bytes are stored as U+FFFD (#5518).
+func TestWebhookErrorTextPostgresRefusesIsKeptDB(t *testing.T) {
+	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("SILO_TEST_DATABASE_URL is not set")
+	}
+	ctx := t.Context()
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	cipher, err := secret.New([]byte("synthetic-webhook-sync-test-key-material"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo := NewRepository(pool, cipher)
+	svc := NewService(repo, historyimport.NewRepository(pool, cipher), pgstore.NewPostgresProvider(pool))
+
+	suffix := uuid.NewString()
+	var userID int
+	if err := pool.QueryRow(ctx, `INSERT INTO users(username,role) VALUES($1,'user') RETURNING id`, "webhook-sync-utf8-"+suffix).Scan(&userID); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM users WHERE id = $1`, userID) })
+	connectionID := uuid.NewString()
+	if _, err := pool.Exec(ctx, `INSERT INTO webhook_sync_connections(id,user_id,provider,webhook_secret) VALUES($1,$2,$3,$4)`, connectionID, userID, ProviderPlex, suffix); err != nil {
+		t.Fatal(err)
+	}
+
+	// A Latin-1 error body, cut inside a UTF-8 sequence at the limit.
+	const plexError = "fetching Plex metadata for 123: plex http 502: caf\xe9 \xe2\x82"
+	const stored = "fetching Plex metadata for 123: plex http 502: caf� �"
+	if _, err := svc.CreateEventLog(ctx, WebhookEventLog{
+		ConnectionID: connectionID,
+		HTTPStatus:   502,
+		Outcome:      OutcomeError,
+		ErrorMessage: plexError,
+	}); err != nil {
+		t.Fatalf("create event log with invalid UTF-8: %v", err)
+	}
+	logs, _, err := svc.ListEventLogsPage(ctx, userID, connectionID, nil, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(logs) != 1 || logs[0].ErrorMessage != stored {
+		t.Fatalf("delivery log = %+v, want one row with %q", logs, stored)
+	}
+
+	for _, c := range []struct{ message, want string }{
+		{plexError, stored},
+		{"plex http 404: rating key \x00", "plex http 404: rating key �"},
+	} {
+		if err := repo.MarkWebhookError(ctx, connectionID, c.message); err != nil {
+			t.Fatalf("mark webhook error %q: %v", c.message, err)
+		}
+		var got string
+		if err := pool.QueryRow(ctx, `SELECT last_webhook_error_message FROM webhook_sync_connections WHERE id = $1`, connectionID).Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+		if got != c.want {
+			t.Errorf("last error = %q, want %q", got, c.want)
+		}
+	}
+}

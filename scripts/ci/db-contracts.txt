@@ -1180,6 +1180,7 @@
 
 # A webhook delivery carrying a NUL byte still gets its delivery-log row.
 ./internal/webhooksync TestCreateEventLogKeepsDeliveriesWithNULBytesDB
+./internal/webhooksync TestWebhookErrorTextPostgresRefusesIsKeptDB
 
 # A history import run stays within its source limits from the queue to
 # Postgres: large Jellyfin, Emby and Plex sources import completely with paged
