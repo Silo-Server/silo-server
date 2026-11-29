@@ -75,3 +75,45 @@ func TestStrandedAccountsCoverEveryAccountDB(t *testing.T) {
 		t.Fatalf("stranded = %q, want %q", got, want)
 	}
 }
+
+// A restored backup taken before external sign-in accounts (no break-glass
+// flag, no provider refusals on identities, and so no key tables either) is
+// read with the rule as it stood then: with local passwords off, a
+// password-only account is listed and one with a provider account it can
+// sign in with is not. Reading the newer columns would fail the query, and
+// the restore would print no list at all for exactly the backups where
+// local passwords off strands password-only accounts.
+func TestStrandedAccountsReadAnOlderBackupDB(t *testing.T) {
+	db, dbURL := backuptest.Database(t)
+	dbExec(t, db, `DROP TABLE auth_person_keys, auth_device_keys CASCADE`)
+	dbExec(t, db, `ALTER TABLE users DROP COLUMN break_glass CASCADE`)
+	dbExec(t, db, `ALTER TABLE plugin_auth_identities DROP COLUMN last_check_status CASCADE, DROP COLUMN pending_refusal CASCADE`)
+	dbExec(t, db, `INSERT INTO server_settings (key, value) VALUES ($1, 'false')`, config.AuthLocalPasswordLoginSettingKey)
+	account := func(name string) int64 {
+		t.Helper()
+		var id int64
+		if err := db.QueryRow(t.Context(), `INSERT INTO users (role, username, password_hash, local_password_login_enabled, enabled)
+			VALUES ('user', $1, '$2a$10$placeholder', true, true) RETURNING id`, name).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	passwordOnly := account("password-only")
+	linked := account("password-and-provider")
+	dbExec(t, db, `INSERT INTO plugin_installations (id, plugin_id, version, install_path, enabled) VALUES (9201, 'silo.auth.9201', '1.0.0', '/plugins/auth', true)`)
+	dbExec(t, db, `INSERT INTO plugin_capabilities (plugin_installation_id, capability_type, capability_id, metadata)
+		VALUES (9201, 'auth_provider.v1', 'sign-in', '{"auth_modes": ["password"]}')`)
+	dbExec(t, db, `INSERT INTO plugin_auth_bindings (plugin_installation_id, capability_id, enabled) VALUES (9201, 'sign-in', true)`)
+	dbExec(t, db, `INSERT INTO plugin_auth_identities (plugin_installation_id, external_subject, user_id) VALUES (9201, 'subject', $1)`, linked)
+
+	got, remedy, err := PGLoader{}.StrandedAccounts(t.Context(), dbURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{fmt.Sprintf("password-only (account %d)", passwordOnly)}; !slices.Equal(got, want) {
+		t.Fatalf("stranded = %q, want %q", got, want)
+	}
+	if remedy != "Link a sign-in provider account for each" {
+		t.Errorf("remedy = %q", remedy)
+	}
+}

@@ -43,7 +43,20 @@ func SignInProviderInstallations(ctx context.Context, db dbQuerier) ([]int, erro
 // allowing local passwords (localOn, a boolean SQL expression) and no
 // network identity provider refusing the account (networkRefusedSQL).
 func passwordWorksSQL(localOn string) string {
-	return `(` + passwordSignsInSQL("u") + ` AND (u.break_glass OR (` + localOn + ` AND NOT ` + networkRefusedSQL("u.id") + `)))`
+	return passwordWorksInSQL(localOn, true)
+}
+
+// passwordWorksInSQL is passwordWorksSQL for a database that has the
+// break-glass flag and the identities' refusal state, or (accountColumns
+// false) one from before them, such as an older restored backup: there no
+// account is break-glass and no provider has refused one, so reading both
+// as false is the rule as it stood then.
+func passwordWorksInSQL(localOn string, accountColumns bool) string {
+	breakGlass, refused := "u.break_glass", networkRefusedSQL("u.id")
+	if !accountColumns {
+		breakGlass, refused = "false", "false"
+	}
+	return `(` + passwordSignsInSQL("u") + ` AND (` + breakGlass + ` OR (` + localOn + ` AND NOT ` + refused + `)))`
 }
 
 // keyWorksSQL is a key that signs in while app key sign-in is on, with local
@@ -91,9 +104,10 @@ func AccountHasNoWayInSQL(appKeysOn, localOn, providers string) string {
 
 // AccountHasNoWayInWithoutKeysSQL is AccountHasNoWayInSQL for a database
 // with no app key tables (a backup from before them), where no key is a way
-// in.
-func AccountHasNoWayInWithoutKeysSQL(localOn, providers string) string {
-	return `(NOT ` + usableIdentitySQL(providers) + ` AND NOT ` + passwordWorksSQL(localOn) + `)`
+// in. accountColumns is false for a database older still, from before the
+// break-glass flag and the identities' refusal state (passwordWorksInSQL).
+func AccountHasNoWayInWithoutKeysSQL(localOn, providers string, accountColumns bool) string {
+	return `(NOT ` + usableIdentitySQL(providers) + ` AND NOT ` + passwordWorksInSQL(localOn, accountColumns) + `)`
 }
 
 // SignInChange names a server-wide sign-in switch going off.

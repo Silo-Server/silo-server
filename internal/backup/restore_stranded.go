@@ -28,13 +28,21 @@ const strandedSentence = "have no way to sign in on the restored server:"
 // switch. Keys the restore revoked or left out are revoked or absent in the
 // restored rows, so they count as gone. A database without the key tables
 // (a backup from before them) uses the same rule without keys, and takes no
-// $3.
-func strandedAccounts(keyTables bool) string {
-	noWayIn := auth.AccountHasNoWayInWithoutKeysSQL("$1", "$2")
+// $3. One older still, without the break-glass flag and the identities'
+// refusal state (accountColumns false), is read with the rule as it stood
+// then: no account break-glass and no provider refusal. The key tables came
+// after those columns, and every build that creates them applies the
+// earlier migration too, so a database with key tables has the columns.
+func strandedAccounts(keyTables, accountColumns bool) string {
+	noWayIn := auth.AccountHasNoWayInWithoutKeysSQL("$1", "$2", accountColumns)
 	if keyTables {
 		noWayIn = auth.AccountHasNoWayInSQL("$3", "$1", "$2")
 	}
-	return `SELECT format('%s (account %s)', coalesce(u.username::text, u.email::text, ''), u.id), u.break_glass
+	breakGlass := "u.break_glass"
+	if !accountColumns {
+		breakGlass = "false"
+	}
+	return `SELECT format('%s (account %s)', coalesce(u.username::text, u.email::text, ''), u.id), ` + breakGlass + `
 		FROM users u WHERE u.enabled AND ` + noWayIn + ` ORDER BY u.id`
 }
 
@@ -72,7 +80,11 @@ func (l PGLoader) StrandedAccounts(ctx context.Context, dbURL string) ([]string,
 	if person && device {
 		args = append(args, auth.AppKeySwitchOn(strings.TrimSpace(settings[config.AuthAppKeySignInSettingKey]), settings[demomode.SettingKey]))
 	}
-	rows, err := conn.Query(ctx, strandedAccounts(person && device), args...)
+	accountColumns, err := hasAccountColumns(ctx, conn)
+	if err != nil {
+		return nil, "", err
+	}
+	rows, err := conn.Query(ctx, strandedAccounts(person && device, accountColumns), args...)
 	if err != nil {
 		return nil, "", err
 	}
@@ -90,6 +102,22 @@ func (l PGLoader) StrandedAccounts(ctx context.Context, dbURL string) ([]string,
 		names, breakGlass = append(names, a.Name), breakGlass || a.BreakGlass
 	}
 	return names, auth.WayInRemedy(localOn, breakGlass, len(providers) > 0), nil
+}
+
+// hasAccountColumns reports whether the restored database has every column
+// the no-way-in rule reads that external sign-in accounts added: the
+// break-glass flag and the identities' refusal state. They arrived in one
+// migration, so a backup has all of them or none.
+func hasAccountColumns(ctx context.Context, conn *pgx.Conn) (bool, error) {
+	for table, columns := range map[string][]string{"users": {"break_glass"}, "plugin_auth_identities": {"last_check_status", "pending_refusal"}} {
+		for _, column := range columns {
+			present, err := columnExists(ctx, conn, "public."+table, column)
+			if err != nil || !present {
+				return false, err
+			}
+		}
+	}
+	return true, nil
 }
 
 // reportStranded prints how many accounts StrandedAccounts lists and the

@@ -2171,7 +2171,11 @@ that holds a bearer secret or a public capability, each one way:
   app-keys.md, "Keys are never the only way in"). Every account is
   considered, not only key holders, so a password-only account a restored
   "local passwords off" strands is listed too, and so is an account from a
-  backup that predates the key tables. Keys the restore revoked or left out
+  backup that predates the key tables. The list runs before the restored
+  database is migrated, so an older backup is read with the rule as it stood
+  when the backup was taken: without keys when it has no key tables, and
+  with no break-glass administrator and no provider refusal when it predates
+  those columns. Keys the restore revoked or left out
   are revoked or absent in the restored rows, so they count as gone, and so
   does a live key of an account that is not the same account in the restored
   data: the restore doesn't write it, and keeps the backup's key that shares

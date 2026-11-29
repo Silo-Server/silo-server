@@ -466,6 +466,7 @@
 ./internal/auth TestLocalLoginOffRefusesKeysOnlyDB
 ./internal/auth TestUnlinkOnlyProviderWithKeysRefusedDB
 ./internal/backup TestStrandedAccountsCoverEveryAccountDB
+./internal/backup TestStrandedAccountsReadAnOlderBackupDB
 ./internal/auth TestGrantRedeemDB
 ./internal/auth TestSignedInRepliesReportPersonKeyDB
 ./internal/auth TestRepliesThatLeaveOutThePersonKeyDB
