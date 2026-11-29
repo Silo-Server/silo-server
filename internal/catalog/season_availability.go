@@ -71,11 +71,12 @@ func (r *ItemRepository) SeriesSeasonAvailability(ctx context.Context, seriesCon
 	// its range, as spannedEpisodeJoinSQL joins them.
 	rows, err := r.pool.Query(ctx, fmt.Sprintf(`
 		WITH eps AS MATERIALIZED (
-			SELECT content_id, series_id, season_number, episode_number, air_date
-			FROM episodes
+			SELECT content_id, series_id, season_number, episode_number, air_date,
+			       %[3]s AS file_season, %[4]s AS file_episode
+			FROM episodes e
 			WHERE series_id = ANY($1) AND season_number > 0
 		), files AS MATERIALIZED (
-			SELECT e.content_id, e.series_id, e.season_number, e.episode_number,
+			SELECT e.content_id, e.series_id, e.file_season, e.file_episode,
 			       mf.linked, mf.multi_episode_start, mf.multi_episode_end
 			FROM eps e
 			CROSS JOIN LATERAL (
@@ -86,7 +87,7 @@ func (r *ItemRepository) SeriesSeasonAvailability(ctx context.Context, seriesCon
 				       ) AS linked
 				FROM media_files mf
 				WHERE mf.episode_id = e.content_id AND mf.missing_since IS NULL
-				  AND mf.media_folder_id = ANY(ARRAY(SELECT id FROM media_folders WHERE enabled))%s
+				  AND mf.media_folder_id = ANY(ARRAY(SELECT id FROM media_folders WHERE enabled))%[1]s
 				OFFSET 0
 			) mf
 		), present AS (
@@ -95,9 +96,9 @@ func (r *ItemRepository) SeriesSeasonAvailability(ctx context.Context, seriesCon
 			SELECT covered.content_id
 			FROM files fl
 			JOIN eps covered ON covered.series_id = fl.series_id
-			     AND covered.season_number = fl.season_number
-			     AND covered.episode_number BETWEEN fl.episode_number + 1 AND fl.episode_number + %d
-			     AND covered.episode_number BETWEEN fl.multi_episode_start AND fl.multi_episode_end
+			     AND covered.file_season = fl.file_season
+			     AND covered.file_episode BETWEEN fl.file_episode + 1 AND fl.file_episode + %[2]d
+			     AND covered.file_episode BETWEEN fl.multi_episode_start AND fl.multi_episode_end
 			WHERE fl.multi_episode_end > fl.multi_episode_start
 		)
 		SELECT e.series_id, e.season_number,
@@ -109,7 +110,7 @@ func (r *ItemRepository) SeriesSeasonAvailability(ctx context.Context, seriesCon
 		FROM eps e
 		LEFT JOIN present p ON p.content_id = e.content_id
 		GROUP BY e.series_id, e.season_number
-	`, fileExtra, MaxEpisodeSpan), args...)
+	`, fileExtra, MaxEpisodeSpan, EpisodeFileSeasonSQL("e"), EpisodeFileEpisodeSQL("e")), args...)
 	if err != nil {
 		return nil, fmt.Errorf("series season availability: %w", err)
 	}

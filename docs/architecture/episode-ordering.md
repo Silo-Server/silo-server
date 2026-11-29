@@ -129,9 +129,12 @@ whose files all moved to one real episode merges into it.
 A link never rewrites a file's `season_number`/`episode_number`: they stay the
 numbers its name gives.
 
-A multi-episode file (`S01E01-E02`) still spans episodes by the numbers the
-series shows, so arranging its episodes apart leaves the second one without
-the file.
+A multi-episode file (`S01E01-E02`) spans episodes by the same numbers: the
+episodes whose file numbers fall in its range, up to `catalog.MaxEpisodeSpan`
+past the one it links to, wherever the series shows them
+(`catalog.EpisodeFileSeasonSQL`/`EpisodeFileEpisodeSQL` in the span SQL).
+Splitting files onto another series links them by file numbers too
+(`catalog.EpisodeNamedByFileSQL`, shared with the scanner's link pass).
 
 A bare number (`Show - 045`) is the 45th regular episode of the provider's
 default order once an admin chose the series' order; otherwise it is read only

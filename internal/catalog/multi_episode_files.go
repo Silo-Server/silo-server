@@ -18,16 +18,34 @@ import (
 // Watch history import expands a multi-episode play over the same bound.
 const MaxEpisodeSpan = 10
 
+// EpisodeFileSeasonSQL and EpisodeFileEpisodeSQL are episode alias e's
+// numbers in the order the series' files are named in: its file numbers when
+// it records them (-1 when that order lacks it), else its own. A file's range
+// (S01E01-E02) is in that order, so spans compare these.
+func EpisodeFileSeasonSQL(e string) string {
+	return "COALESCE(" + e + ".file_season_number, " + e + ".season_number)"
+}
+
+// EpisodeFileEpisodeSQL is EpisodeFileSeasonSQL's episode number.
+func EpisodeFileEpisodeSQL(e string) string {
+	return "COALESCE(" + e + ".file_episode_number, " + e + ".episode_number)"
+}
+
 // spannedEpisodeJoinSQL joins episodes "covered" to the present multi-episode
-// files "mf" spanning it, linked to an earlier episode "first" of its season.
+// files "mf" spanning it, linked to an earlier episode "first" of its season,
+// all in the numbers the files are named with: a series shown in another
+// order keeps a file on the episodes its name spans. -1 file numbers fall
+// outside every range.
 var spannedEpisodeJoinSQL = fmt.Sprintf(`
 	JOIN episodes first ON first.series_id = covered.series_id
-	     AND first.season_number = covered.season_number
-	     AND first.episode_number BETWEEN covered.episode_number - %d AND covered.episode_number - 1
+	     AND %[2]s = %[3]s
+	     AND %[4]s BETWEEN %[5]s - %[1]d AND %[5]s - 1
 	JOIN media_files mf ON mf.episode_id = first.content_id
 	     AND mf.missing_since IS NULL
 	     AND mf.multi_episode_end > mf.multi_episode_start
-	     AND covered.episode_number BETWEEN mf.multi_episode_start AND mf.multi_episode_end`, MaxEpisodeSpan)
+	     AND %[5]s BETWEEN mf.multi_episode_start AND mf.multi_episode_end`, MaxEpisodeSpan,
+	EpisodeFileSeasonSQL("first"), EpisodeFileSeasonSQL("covered"),
+	EpisodeFileEpisodeSQL("first"), EpisodeFileEpisodeSQL("covered"))
 
 // ServedEpisodeFilesSQL selects (episode_id, media_file_id) for every present
 // file serving an episode in $1::text[]: a file linked to it, or a
@@ -98,12 +116,30 @@ func SpanReachSQL(param string) string {
 		SELECT later.content_id
 		FROM episodes listed
 		JOIN episodes later ON later.series_id = listed.series_id
-		     AND later.season_number = listed.season_number
-		     AND later.episode_number BETWEEN listed.episode_number AND listed.episode_number + %d
-		WHERE listed.content_id = ANY(%s)
+		     AND %[3]s = %[4]s
+		     AND %[5]s BETWEEN %[6]s AND %[6]s + %[1]d
+		WHERE listed.content_id = ANY(%[2]s)
 		UNION
-		SELECT unnest(%s)
-	)`, MaxEpisodeSpan, param, param)
+		SELECT unnest(%[2]s)
+	)`, MaxEpisodeSpan, param,
+		EpisodeFileSeasonSQL("later"), EpisodeFileSeasonSQL("listed"),
+		EpisodeFileEpisodeSQL("later"), EpisodeFileEpisodeSQL("listed"))
+}
+
+// SpannedEpisodeIDs lists the later episodes the present multi-episode file
+// fileID serves (SpannedEpisodesSQL), in their order.
+func (r *EpisodeRepository) SpannedEpisodeIDs(ctx context.Context, fileID int) ([]string, error) {
+	rows, err := r.pool.Query(ctx, `
+		SELECT content_id FROM (`+SpannedEpisodesSQL("mf.id = $1")+`) spanned
+		ORDER BY season_number, episode_number`, fileID)
+	if err != nil {
+		return nil, fmt.Errorf("episodes spanned by file %d: %w", fileID, err)
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("episodes spanned by file %d: %w", fileID, err)
+	}
+	return ids, nil
 }
 
 // InsertSpannedEpisodeMemberships adds the missing memberships of episodes

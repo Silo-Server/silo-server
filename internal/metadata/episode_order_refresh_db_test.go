@@ -112,8 +112,10 @@ func TestLocalizationPassLeavesUnmovedRowsDB(t *testing.T) {
 	dvd := []EpisodeResult{{SeasonNumber: 1, EpisodeNumber: 2, Title: "Dritte", ProviderIDs: map[string]string{"tvdb": "a3"},
 		DefaultSeasonNumber: intRef(1), DefaultEpisodeNumber: intRef(3), FileSeasonNumber: 1, FileEpisodeNumber: 3, FileNumbered: true}}
 
-	f.service.persistSeasonAndEpisodeRows(ctx, item, map[string]string{"tvdb": item.TvdbID}, "en", "de",
-		[]SeasonResult{{SeasonNumber: 1}}, dvd, MergeReplaceUnlocked)
+	if _, err := f.service.persistSeasonAndEpisodeRows(ctx, item, map[string]string{"tvdb": item.TvdbID}, "en", "de",
+		[]SeasonResult{{SeasonNumber: 1}}, dvd, MergeReplaceUnlocked); err != nil {
+		t.Fatal(err)
+	}
 
 	if got := tvdbAt(t, f, series, 2); got != "a2" {
 		t.Errorf("S01E02 tvdb = %q, want the stored a2", got)
