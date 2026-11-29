@@ -26,8 +26,9 @@ export function isOwnerRefusal(error: unknown) {
 /**
  * The text for a refused switch write that neither confirmation explains in
  * its own words. A 412 means the settings were saved elsewhere since the page
- * read them: read them again so a retry carries the new validator (staged
- * edits keep theirs until they are saved or discarded, as the text says).
+ * read them: read them again so a retry carries the new validator. Staged
+ * edits pin the old one, so a retry or a save meets the same 412 until they
+ * are discarded, as the text says.
  */
 export function switchRefusalText(
   error: unknown,
