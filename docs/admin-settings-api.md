@@ -172,8 +172,9 @@ keys list, and such an account does not block turning app keys off. While app
 keys are off, a password that signs in or a provider account it can use gives
 an account a way back and takes it off that list; losing its keys or being
 disabled also drops it from the list, with no way in. A redeemed link leaves it
-listed until the person sets a password with it. The app keys list is the same while app keys are already off, where it names
-the accounts that still have no way in. It is not paged.
+listed until the person sets a password with it. The app keys list is the same
+while app keys are already off, where it names the accounts that still have no
+way in. It is not paged.
 
 Both writes are non-retryable. Enabling diagnostics can probe storage before the
 transaction, a change to the Redis connection connects to Redis before it (see
