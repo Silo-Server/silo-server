@@ -273,6 +273,55 @@ func (s *Store) targetExists(ctx context.Context, snap Snapshot) (bool, error) {
 	return exists, nil
 }
 
+// snapshotKey identifies a target across kinds.
+func snapshotKey(snap Snapshot) string { return snap.Kind + "/" + snap.ContentID }
+
+// targetsExist is targetExists for many targets in one query, keyed by
+// snapshotKey.
+func (s *Store) targetsExist(ctx context.Context, snaps []Snapshot) (map[string]bool, error) {
+	exists := make(map[string]bool, len(snaps))
+	var seasons, episodes, synthSeries []string
+	var synthSeasons []int
+	for _, snap := range snaps {
+		switch snap.Kind {
+		case KindSeason:
+			seasons = append(seasons, snap.ContentID)
+			if seriesID, season, ok := catalog.ParseSyntheticSeasonID(snap.ContentID); ok {
+				synthSeries, synthSeasons = append(synthSeries, seriesID), append(synthSeasons, season)
+			}
+		case KindEpisode:
+			episodes = append(episodes, snap.ContentID)
+		default:
+			exists[snapshotKey(snap)] = true
+		}
+	}
+	if len(seasons) == 0 && len(episodes) == 0 {
+		return exists, nil
+	}
+	// A synthetic season lasts while its episodes do; its key is rebuilt in
+	// the catalog's spelling, as stored.
+	rows, err := s.pool.Query(ctx, `
+		SELECT 'season/' || content_id FROM seasons WHERE content_id = ANY($1::text[])
+		UNION
+		SELECT DISTINCT 'season/' || x.series_id || '-S' || lpad(x.season::text, 2, '0')
+		FROM unnest($3::text[], $4::integer[]) AS x(series_id, season)
+		WHERE EXISTS (SELECT 1 FROM episodes e WHERE e.series_id = x.series_id AND e.season_number = x.season)
+		UNION
+		SELECT 'episode/' || content_id FROM episodes WHERE content_id = ANY($2::text[])`,
+		seasons, episodes, synthSeries, synthSeasons)
+	if err != nil {
+		return nil, fmt.Errorf("issues: check targets: %w", err)
+	}
+	keys, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("issues: check targets: %w", err)
+	}
+	for _, key := range keys {
+		exists[key] = true
+	}
+	return exists, nil
+}
+
 // accessContentID is the catalog item whose access decides who may see a
 // content id of any kind: a movie or series itself, or a season's (synthetic
 // ones included) or episode's series. Empty when the catalog has no such item.

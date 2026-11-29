@@ -256,8 +256,9 @@ func scanClaimed(row pgx.Row, token string) (claimedIssue, error) {
 	return c, nil
 }
 
-// claimDue claims one issue of the connection whose tracker work is due.
-func (w *TrackerWorker) claimDue(ctx context.Context, b *boundConnection) (*claimedIssue, error) {
+// claimDue claims one issue of the connection whose tracker work is due,
+// skipping those this pass already worked.
+func (w *TrackerWorker) claimDue(ctx context.Context, b *boundConnection, worked []string) (*claimedIssue, error) {
 	token := newLeaseToken()
 	row := w.store.pool.QueryRow(ctx, `
 		WITH next AS (
@@ -265,11 +266,12 @@ func (w *TrackerWorker) claimDue(ctx context.Context, b *boundConnection) (*clai
 			WHERE tracker_connection_id = $1 AND next_tracker_at IS NOT NULL AND next_tracker_at <= now()
 			  AND (tracker_lease_until IS NULL OR tracker_lease_until < now())
 			  AND `+connectionStillBound("$4")+`
+			  AND NOT (id = ANY($5::text[]))
 			ORDER BY next_tracker_at, id
 			LIMIT 1 FOR UPDATE SKIP LOCKED)
 		UPDATE media_issues i SET tracker_lease_until = now() + $2::interval, tracker_lease_token = $3
 		FROM next WHERE i.id = next.id
-		RETURNING `+claimedColumns, b.conn.ID, trackerLease.String(), token, b.conn.Generation)
+		RETURNING `+claimedColumns, b.conn.ID, trackerLease.String(), token, b.conn.Generation, worked)
 	c, err := scanClaimed(row, token)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
@@ -281,12 +283,12 @@ func (w *TrackerWorker) claimDue(ctx context.Context, b *boundConnection) (*clai
 }
 
 func (w *TrackerWorker) runDue(ctx context.Context, b *boundConnection, res *TrackerPassResult) {
-	// Each issue is worked at most once a pass: one left due by a write the
-	// fence dropped (the connection changed mid-pass) waits for the next
-	// pass instead of being called again and again.
-	seen := map[string]bool{}
+	// Each issue is worked at most once a pass: one left due by a failure or
+	// by a write the fence dropped (the connection changed mid-pass) waits
+	// for the next pass, and the issues behind it are still worked.
+	worked := []string{}
 	for ctx.Err() == nil {
-		c, err := w.claimDue(ctx, b)
+		c, err := w.claimDue(ctx, b, worked)
 		if err != nil {
 			w.logger.WarnContext(ctx, "issue tracker claim failed", "error", err)
 			return
@@ -294,11 +296,7 @@ func (w *TrackerWorker) runDue(ctx context.Context, b *boundConnection, res *Tra
 		if c == nil {
 			return
 		}
-		if seen[c.ID] {
-			w.release(ctx, c)
-			return
-		}
-		seen[c.ID] = true
+		worked = append(worked, c.ID)
 		c.connGeneration = b.conn.Generation
 		if err := w.process(ctx, b, c, res); err != nil && !errors.Is(err, errFenced) {
 			w.logger.WarnContext(ctx, "issue tracker work failed", "issue_id", c.ID, "error", err)
@@ -391,7 +389,9 @@ func (w *TrackerWorker) file(ctx context.Context, b *boundConnection, c *claimed
 		if w.now().Sub(since) >= unsupportedWindow {
 			next = nil
 		}
-		// The tracker answered that it filed nothing.
+		// The tracker answered that it filed nothing. CreateIssue is
+		// idempotent on silo_issue_id, so a copy an earlier, unanswered create
+		// filed would have come back "found" instead.
 		if err := w.write(ctx, c, `tracker_state = 'unsupported', unsupported_since = $1, next_tracker_at = $2,
 			tracker_create_attempted = false, tracker_attempts = tracker_attempts + 1, last_tracker_error = $3`,
 			since, next, b.text(resp.GetMessage(), "The tracker doesn't support this title.")); err != nil {

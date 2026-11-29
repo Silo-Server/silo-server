@@ -15,6 +15,7 @@ import { SaveBar } from "@/components/SaveBar";
 import { SettingsPageHeader } from "@/components/settings/SettingsPageHeader";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { PathText } from "@/components/PathText";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -204,7 +205,11 @@ function TrackerKindLine({ kind, baseUrl }: { kind: string | null; baseUrl?: str
     <p className="text-muted-foreground truncate text-xs">
       {kind}
       {kind && baseUrl ? <>{" · "}</> : null}
-      {baseUrl ? <span dir="ltr">{baseUrl}</span> : null}
+      {baseUrl ? (
+        <span dir="ltr">
+          <PathText path={baseUrl} />
+        </span>
+      ) : null}
     </p>
   );
 }

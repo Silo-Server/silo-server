@@ -143,7 +143,9 @@ function ReportProblemForm({
   const descriptionHintId = useId();
   const versionId = useId();
   const create = useCreateIssueReport();
-  const status = useIssueStatus();
+  // Read fresh each time the form opens: what it says about the tracker must
+  // match where the report goes, so it can't be sent until that read is in.
+  const status = useIssueStatus({ refetchOnMount: "always" });
   const [category, setCategory] = useState<IssueCategory | null>(null);
   const [description, setDescription] = useState("");
   const [fileId, setFileId] = useState(() =>
@@ -164,7 +166,8 @@ function ReportProblemForm({
   const needsDescription = category === "other" && trimmed === "";
   const subjectName = subject ? issueTargetName(subject) : null;
   const tooLong = description.length > ISSUE_DESCRIPTION_MAX;
-  const canSubmit = category !== null && !needsDescription && !tooLong && !create.isPending;
+  const canSubmit =
+    category !== null && !needsDescription && !tooLong && !create.isPending && !status.isFetching;
 
   function submit() {
     if (!canSubmit || category === null) return;

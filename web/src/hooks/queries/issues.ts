@@ -29,12 +29,13 @@ import { adminKeys, issueKeys } from "./keys";
 const ISSUES_STALE_TIME = 30_000;
 
 /** The capability: read before showing "Report a problem". */
-export function useIssueStatus(options: { enabled?: boolean } = {}) {
+export function useIssueStatus(options: { enabled?: boolean; refetchOnMount?: "always" } = {}) {
   return useQuery({
     queryKey: issueKeys.status(),
     queryFn: getIssueStatus,
     staleTime: 5 * 60_000,
     enabled: options.enabled ?? true,
+    refetchOnMount: options.refetchOnMount ?? true,
     retry: false,
   });
 }

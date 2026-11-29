@@ -3,6 +3,7 @@ package issues
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
@@ -12,6 +13,8 @@ import (
 // catalog.ItemRepository.EnsureAccessible does: nil when it may.
 type AccessChecker interface {
 	EnsureAccessible(ctx context.Context, contentID string, filter catalog.AccessFilter) error
+	// EnsureAccessibleIDs is the batch form: the ids the viewer may access.
+	EnsureAccessibleIDs(ctx context.Context, contentIDs []string, filter catalog.AccessFilter) (map[string]bool, error)
 }
 
 // PlaybackSessions finds a playback session, live or ended. It returns nil
@@ -204,6 +207,11 @@ func (s *Service) Get(ctx context.Context, v Viewer, reportID string) (ReportVie
 	if err != nil {
 		return ReportView{}, err
 	}
+	// Withdrawn since it was read. The timeline is filtered by these ids, so
+	// none must never mean unfiltered.
+	if len(ids) == 0 {
+		return ReportView{}, ErrNotFound
+	}
 	if view.Activity, err = s.store.activity(ctx, issue.ID, ids); err != nil {
 		return ReportView{}, err
 	}
@@ -259,24 +267,56 @@ func (s *Service) List(ctx context.Context, v Viewer, f ViewerFilter) ([]ReportV
 	if err != nil {
 		return nil, err
 	}
+	snaps := make([]Snapshot, len(issues))
+	for i := range issues {
+		snaps[i] = issues[i].Snapshot
+	}
+	openable, err := s.canOpenAll(ctx, v, snaps)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]ReportView, 0, len(reports))
-	verdicts := map[string]bool{}
 	for i := range reports {
 		view := ReportView{Report: reports[i], Issue: issues[i]}
-		key := issues[i].Kind + "/" + issues[i].ContentID
-		ok, seen := verdicts[key]
-		if !seen {
-			if ok, err = s.canOpen(ctx, v, issues[i].Snapshot); err != nil {
-				return nil, err
-			}
-			verdicts[key] = ok
-		}
-		if !ok {
+		if !openable[snapshotKey(issues[i].Snapshot)] {
 			view = receipt(view)
 		}
 		out = append(out, view)
 	}
 	return out, nil
+}
+
+// canOpenAll is canOpen for a page of targets, in two queries: which items
+// the viewer may access, and which targets are still in the catalog. It is
+// keyed by snapshotKey.
+func (s *Service) canOpenAll(ctx context.Context, v Viewer, snaps []Snapshot) (map[string]bool, error) {
+	openable := make(map[string]bool, len(snaps))
+	if s.access == nil || len(snaps) == 0 {
+		return openable, nil
+	}
+	ids := make([]string, 0, len(snaps))
+	for _, snap := range snaps {
+		ids = append(ids, snap.AccessContentID())
+	}
+	slices.Sort(ids)
+	accessible, err := s.access.EnsureAccessibleIDs(ctx, slices.Compact(ids), v.Access)
+	if err != nil {
+		return nil, err
+	}
+	var check []Snapshot
+	for _, snap := range snaps {
+		if accessible[snap.AccessContentID()] {
+			check = append(check, snap)
+		}
+	}
+	exists, err := s.store.targetsExist(ctx, check)
+	if err != nil {
+		return nil, err
+	}
+	for _, snap := range check {
+		openable[snapshotKey(snap)] = exists[snapshotKey(snap)]
+	}
+	return openable, nil
 }
 
 // canOpenContent checks a content id of any kind by the item whose access

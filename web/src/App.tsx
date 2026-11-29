@@ -47,6 +47,8 @@ import Home from "@/pages/Home";
 import { useRequestFeatureStatus } from "@/hooks/queries/useRequests";
 import { useIssueStatus } from "@/hooks/queries/issues";
 import { canReportIssues } from "@/api/v2/issues";
+import { Button } from "@/components/ui/button";
+import { loadErrorDescription } from "@/components/loadErrorDescription";
 import { useProfileRequestsAllowed } from "@/hooks/useCanRequest";
 import { OnboardingGate } from "@/components/onboarding/OnboardingGate";
 import TasteSeedGate from "@/components/TasteSeedGate";
@@ -332,7 +334,8 @@ function RequireRequestsEnabled({
 
 /**
  * Guards the issue pages on reporting being on: turning it off takes the
- * reporter side away entirely, and the server refuses its reads too.
+ * reporter side away entirely, and the server refuses its reads too. A status
+ * that failed to load is unknown, not off, so it offers a retry instead.
  */
 function RequireIssuesEnabled({ children }: { children: ReactNode }) {
   const t = useT();
@@ -341,6 +344,16 @@ function RequireIssuesEnabled({ children }: { children: ReactNode }) {
     return (
       <div className="p-8" role="status" aria-live="polite">
         {t("web.ui.loading")}
+      </div>
+    );
+  }
+  if (status.isError && !status.data) {
+    return (
+      <div className="flex flex-col items-start gap-3 p-8" role="alert">
+        <p className="text-sm">{loadErrorDescription(status.error)}</p>
+        <Button variant="outline" size="sm" onClick={() => void status.refetch()}>
+          {t("common.tryAgain")}
+        </Button>
       </div>
     );
   }

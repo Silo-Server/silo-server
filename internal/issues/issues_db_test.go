@@ -46,6 +46,16 @@ func (f *fakeAccess) EnsureAccessible(_ context.Context, contentID string, _ cat
 	return nil
 }
 
+func (f *fakeAccess) EnsureAccessibleIDs(ctx context.Context, contentIDs []string, filter catalog.AccessFilter) (map[string]bool, error) {
+	ok := map[string]bool{}
+	for _, id := range contentIDs {
+		if f.EnsureAccessible(ctx, id, filter) == nil {
+			ok[id] = true
+		}
+	}
+	return ok, nil
+}
+
 func (f *fakeAccess) deny(id string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -345,6 +355,35 @@ func TestStatusRulesDB(t *testing.T) {
 	}
 }
 
+// A replay is compared with the version the client named, not the one the
+// server filled in: leaving it out matches a report that named none, and not
+// one that named it.
+func TestReplayComparesTheVersionSentDB(t *testing.T) {
+	f := newFixture(t, 1)
+	ctx := t.Context()
+	v := f.viewer(t, "ver")
+	unnamed := f.report(CategoryVideo)
+	first, err := f.svc.Create(ctx, v, unnamed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.Issue.Version == nil {
+		t.Fatal("the only version wasn't filled in")
+	}
+	if again, err := f.svc.Create(ctx, v, unnamed); err != nil || again.Report.ID != first.Report.ID {
+		t.Fatalf("replay with the version filled in = %v, %v; want report %s", again.Report.ID, err, first.Report.ID)
+	}
+	named := f.report(CategoryAudio)
+	named.MediaFileID = &f.fileIDs[0]
+	if _, err := f.svc.Create(ctx, v, named); err != nil {
+		t.Fatal(err)
+	}
+	named.MediaFileID = nil
+	if _, err := f.svc.Create(ctx, v, named); !errors.Is(err, ErrSubmissionReuse) {
+		t.Fatalf("replay leaving out the version it named = %v, want ErrSubmissionReuse", err)
+	}
+}
+
 func TestReceiptAndWithdrawDB(t *testing.T) {
 	f := newFixture(t, 1)
 	ctx := t.Context()
@@ -618,5 +657,28 @@ func TestSyntheticSeasonReportDB(t *testing.T) {
 	again, err := f.svc.Create(ctx, v, in)
 	if err != nil || again.Report.ID != first.Report.ID {
 		t.Fatalf("retry = %q, %v; want the first report %q", again.Report.ID, err, first.Report.ID)
+	}
+	// It lists as openable while its episodes last, and as a receipt after.
+	listed := func() ReportView {
+		list, err := f.svc.List(ctx, v, ViewerFilter{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, r := range list {
+			if r.Report.ID == first.Report.ID {
+				return r
+			}
+		}
+		t.Fatalf("report %s not listed", first.Report.ID)
+		return ReportView{}
+	}
+	if listed().Receipt {
+		t.Fatal("synthetic season listed as a receipt while its episodes are in the catalog")
+	}
+	if _, err := f.pool.Exec(ctx, `DELETE FROM episodes WHERE series_id = $1`, seriesID); err != nil {
+		t.Fatal(err)
+	}
+	if !listed().Receipt {
+		t.Fatal("synthetic season with no episodes left listed as openable")
 	}
 }

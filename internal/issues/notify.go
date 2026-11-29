@@ -167,17 +167,24 @@ func (s *Service) sendNotice(ctx context.Context, sink NotificationSink, activit
 	}
 	recipients, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (ReporterNotice, error) {
 		n := ReporterNotice{Activity: act, Issue: issue}
-		return n, row.Scan(&n.UserID, &n.ProfileID, &n.ReportID)
+		if err := row.Scan(&n.UserID, &n.ProfileID, &n.ReportID); err != nil {
+			return ReporterNotice{}, err
+		}
+		return n, nil
 	})
 	if err != nil {
 		return fmt.Errorf("list recipients: %w", err)
+	}
+	targetExists, err := s.store.targetExists(ctx, issue.Snapshot)
+	if err != nil {
+		return fmt.Errorf("check target: %w", err)
 	}
 	var failed error
 	for _, n := range recipients {
 		if ctx.Err() != nil {
 			return errNoticeOutOfTime
 		}
-		if err := s.tellReporter(ctx, sink, issue, n); err != nil {
+		if err := s.tellReporter(ctx, sink, issue, targetExists, n); err != nil {
 			if ctx.Err() != nil {
 				return errNoticeOutOfTime
 			}
@@ -205,7 +212,9 @@ func (s *Service) sendNotice(ctx context.Context, sink NotificationSink, activit
 }
 
 // tellReporter sends one reporter the notice, unless they made the entry.
-func (s *Service) tellReporter(ctx context.Context, sink NotificationSink, issue Issue, n ReporterNotice) error {
+// targetExists is whether the target is still in the catalog, the same for
+// every reporter.
+func (s *Service) tellReporter(ctx context.Context, sink NotificationSink, issue Issue, targetExists bool, n ReporterNotice) error {
 	act := n.Activity
 	if act.AuthorUserID != nil && *act.AuthorUserID == n.UserID && act.AuthorProfileID == n.ProfileID {
 		return nil
@@ -214,12 +223,7 @@ func (s *Service) tellReporter(ctx context.Context, sink NotificationSink, issue
 	if err != nil {
 		return err
 	}
-	if visible {
-		if visible, err = s.store.targetExists(ctx, issue.Snapshot); err != nil {
-			return err
-		}
-	}
-	n.Visible = visible
+	n.Visible = visible && targetExists
 	sendCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	return sink.NotifyReporter(sendCtx, n)

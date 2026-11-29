@@ -4487,7 +4487,8 @@ export function VideoPlayer({
     if (!onReportProblem) return;
     const video = videoRef.current;
     if (video && !video.paused && !watchTogetherRoomId) setPlayback("pause");
-    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    // iPhone's native video fullscreen too, or the form opens behind it.
+    if (isPlayerFullscreen(video)) toggleFullscreen(null, video);
     const quality = video?.getVideoPlaybackQuality?.();
     onReportProblem({
       sessionId,

@@ -236,7 +236,7 @@ func findReplay(ctx context.Context, q rowQuerier, v Viewer, in CreateInput) (cr
 	var file *int
 	var position *int64
 	err := q.QueryRow(ctx, `
-		SELECT r.id, r.issue_id, r.profile_id, i.target_kind, i.target_content_id, i.category, i.media_file_id,
+		SELECT r.id, r.issue_id, r.profile_id, i.target_kind, i.target_content_id, i.category, r.submitted_media_file_id,
 		       r.description, r.position_ms, r.playback_session_id
 		FROM media_issue_reports r JOIN media_issues i ON i.id = r.issue_id
 		WHERE r.user_id = $1 AND r.submission_id = $2`, v.UserID, in.SubmissionID).
@@ -247,9 +247,7 @@ func findReplay(ctx context.Context, q rowQuerier, v Viewer, in CreateInput) (cr
 	if err != nil {
 		return createResult{}, true, fmt.Errorf("issues: read replay: %w", err)
 	}
-	// A file the client left out may have been filled in (the only version,
-	// the playing one), so only a file it sent is compared.
-	sameFile := in.MediaFileID == nil || (file != nil && *file == *in.MediaFileID)
+	sameFile := (file == nil) == (in.MediaFileID == nil) && (file == nil || *file == *in.MediaFileID)
 	samePosition := (position == nil) == (in.PositionMS == nil) && (position == nil || *position == *in.PositionMS)
 	// A synthetic season is stored in the catalog's spelling, so S3 matches S03.
 	sameTarget := target == in.Target.ContentID || target == canonicalContentID(in.Target.Kind, in.Target.ContentID)
@@ -327,10 +325,10 @@ func (s *Store) insertReport(ctx context.Context, tx pgx.Tx, issueID string, rec
 	}
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO media_issue_reports (id, issue_id, user_id, profile_id, submission_id, description, position_ms,
-			playback_session_id, playback_context, client_observations)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+			submitted_media_file_id, playback_session_id, playback_context, client_observations)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
 		reportID, issueID, rec.Viewer.UserID, rec.Viewer.ProfileID, rec.Input.SubmissionID, strings.TrimSpace(rec.Input.Description),
-		rec.Input.PositionMS, strings.TrimSpace(rec.Input.PlaybackSessionID), nullJSON(playback), nullJSON(observations)); err != nil {
+		rec.Input.PositionMS, rec.Input.MediaFileID, strings.TrimSpace(rec.Input.PlaybackSessionID), nullJSON(playback), nullJSON(observations)); err != nil {
 		return "", fmt.Errorf("issues: insert report: %w", err)
 	}
 	return reportID, nil

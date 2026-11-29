@@ -151,8 +151,11 @@ CREATE TABLE public.media_issue_reports (
     submission_id text NOT NULL,
     description text NOT NULL DEFAULT '',
     position_ms bigint,
-    -- The playback session the client named, kept even when its context
-    -- isn't, so a retry with the same submission_id is compared with it.
+    -- The version and playback session the client named, as sent (the
+    -- issue's version may have been filled in, and a session's context isn't
+    -- always kept), so a retry with the same submission_id is compared with
+    -- them.
+    submitted_media_file_id integer,
     playback_session_id text NOT NULL DEFAULT '',
     playback_context jsonb,
     client_observations jsonb,
