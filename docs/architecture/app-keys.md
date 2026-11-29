@@ -1513,8 +1513,11 @@ A restore does one of three things with the backup's key rows
 (`internal/backup/credentials_app_keys.go`):
 
 - `AppKeysKept` (a full restore onto the deployment the backup came from, or a
-  server that takes its identity) keeps the live server's rows and the backup's
-  rows the live server lacks, so the revocations on both sides are kept.
+  server that takes its identity) keeps the live server's rows of each account
+  the restored data has as the same account (the same id and creation time),
+  and the backup's rows the live server lacks, so the revocations on both sides
+  are kept. A live account the restored data lacks, or whose id it gives to
+  another account, takes its keys with it.
 - `AppKeysRevoked` (another deployment's backup onto a server that keeps its
   own identity) keeps the backup's keys, all revoked, so their public keys stay
   enrolled once and every revocation is kept.
@@ -2064,11 +2067,26 @@ inherits it. A `demo.enabled` that can't be read fails those routes; it is
 never taken as "not a demo". Approving a device sign-in in advance is not behind the switch;
 it carries the ordinary demo restriction (refused for a caller who is not an
 administrator) and the device login capability reports `preapprove: false`.
-The key lists stay open in demo mode, so its visitors can see and revoke
-keys enrolled before it was turned on, but `GET /auth/keys` and
-`GET /auth/keys/pending` answer `enrolled_ip_address` as the empty string to a
-caller who is not an administrator: those keys' addresses are not every
-visitor's to see. The administrator's list is unchanged.
+Keys and approvals made before demo mode was turned on are not every
+visitor's to see, and no visitor can change one (revoking a key, denying a
+waiting device and withdrawing an approval carry the demo restriction,
+approving is behind the switch). So for a visitor's own login session
+`GET /auth/keys`, `GET /auth/keys/pending` and `GET /auth/device/preapprovals`
+answer an empty list, and `GET /auth/keys/session` answers `list` true and
+the rest false. One rule decides it (`demoVisitor`, through
+`demoVisitorOwnSession` in `internal/apiv2`): demo mode is on and the caller
+is not an administrator. It applies only to the account's own login
+session, not another app's, and is judged before the rule on how that
+session was opened. So a session opened by password, by device sign-in, by
+demo sign-in or with no record of how gets the same answer, while an API
+key, an administrator acting as the account and another app's session keep
+their usual answer (403 `permission_denied` from the lists, every member
+false from `GET /auth/keys/session`) and the setting is not read for them.
+Empty rather than reduced: none of those rows is the visitor's, and an empty
+list can't show a member added to the row later. A process whose reads of
+the setting have all failed since it started answers a visitor's session 500
+`internal_error`, not the list; one that has read it once answers from its
+last value when a read fails. The administrator's lists are unchanged.
 
 ## Backups
 
@@ -2078,7 +2096,19 @@ restored. The rules are in [backups.md](backups.md#credentials); in short:
 
 - The live server's row wins wherever it has one, so on the server that took
   the backup a key revoked since stays revoked and a key enrolled since keeps
-  working. The backup's other rows come back.
+  working. The backup's other rows come back. A live key is written only onto
+  the same account: one the restored data has with the live account's id and
+  creation time. Where the backup gives that id to another account (an account
+  deleted, and its id taken again after a restore moved the id sequence back),
+  the live account's keys go with the live account, and the backup's account
+  keeps its own keys as the backup has them. One exception: where such a live
+  account holds a public key or key id the backup's account has (the same app
+  install, enrolled since to another account, under the backup's account's id
+  or a fresh one), the backup's row comes back revoked and the restore names
+  it. The live server knows the install moved, so the restore fails safe: the
+  install does not sign in as the backup's account. The row stays, revoked,
+  because key rows are revoked rather than deleted while their account
+  exists; like any revoked key, it no longer appears in a devices list.
 - On a server that never held the keys, the backup's come back as the backup
   has them: a key revoked after the backup works again, and so does a person
   key replaced after it, as a password changed after the backup does. After
@@ -2087,11 +2117,13 @@ restored. The rules are in [backups.md](backups.md#credentials); in short:
   record at their next sign-in, but that is what the apps do, not something
   the server guarantees.
 - Nothing is deleted except a restored row whose public key a live row of
-  another account now holds, so a public key stays enrolled once, revoked rows
-  included. The restore revokes, during the restore, a provider-bound key
-  whose sign-in link is not in the restored data, a key enrolled since the
-  backup on an account the backup gives more authority, and a waiting device
-  key only the backup has.
+  another account the restored data also has now holds, so a public key stays
+  enrolled once, revoked rows included. Because a revoked row still holds its
+  public key, an install whose restored key came back revoked enrolls a new
+  key; it can't enroll the same one again. The restore revokes, during the
+  restore, a provider-bound key whose sign-in link is not in the restored
+  data, a key enrolled since the backup on an account the backup gives more
+  authority, and a waiting device key only the backup has.
 - A signed request names the server ID, so the keys work only where the
   restored server answers with the backup's: on the server it came from, or
   on an install with no accounts, which takes the backup's ID
