@@ -125019,7 +125019,7 @@
   "web.issues.detail.withdrawHint": [
     {
       "type": 0,
-      "value": "Deletes the issue and your comments, as if you never reported it."
+      "value": "Removes your report and your comments from this server."
     }
   ],
   "web.issues.detail.withdrawn": [
@@ -125233,7 +125233,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "Let the admins know what's wrong. Only you and the admins see it."
+      "value": "Let the admins know what's wrong. Other people on this server don't see it."
     }
   ],
   "web.issues.report.error.disabled": [

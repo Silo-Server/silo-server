@@ -125831,7 +125831,7 @@
   "web.issues.detail.withdrawHint": [
     {
       "type": 0,
-      "value": "Kustutab probleemi ja teie kommentaarid, nagu poleks te sellest kunagi teatanud."
+      "value": "Eemaldab teie teate ja teie kommentaarid sellest serverist."
     }
   ],
   "web.issues.detail.withdrawn": [
@@ -126049,7 +126049,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "Andke administraatoritele teada, mis on valesti. Seda näevad ainult teie ja administraatorid."
+      "value": "Andke administraatoritele teada, mis on valesti. Teised selle serveri kasutajad seda ei näe."
     }
   ],
   "web.issues.report.error.disabled": [

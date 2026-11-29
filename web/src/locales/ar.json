@@ -166173,7 +166173,7 @@
   "web.issues.detail.withdrawHint": [
     {
       "type": 0,
-      "value": "يحذف المشكلة وتعليقاتك، كأنك لم تبلغ عنها قط."
+      "value": "يزيل بلاغك وتعليقاتك من هذا الخادم."
     }
   ],
   "web.issues.detail.withdrawn": [
@@ -166387,7 +166387,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "أخبر المسؤولين بما هو خاطئ. لا يراها سواك والمسؤولون."
+      "value": "أخبر المسؤولين بما هو خاطئ. لا يراه الآخرون على هذا الخادم."
     }
   ],
   "web.issues.report.error.disabled": [

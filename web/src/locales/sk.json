@@ -147827,7 +147827,7 @@
   "web.issues.detail.withdrawHint": [
     {
       "type": 0,
-      "value": "Odstráni hlásenie aj vaše komentáre, akoby ste problém nikdy nenahlásili."
+      "value": "Odstráni z tohto servera vaše hlásenie aj vaše komentáre."
     }
   ],
   "web.issues.detail.withdrawn": [
@@ -148041,7 +148041,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "Dajte správcom vedieť, čo je zle. Vidíte to iba vy a správcovia."
+      "value": "Dajte správcom vedieť, čo je zle. Ostatní ľudia na tomto serveri to nevidia."
     }
   ],
   "web.issues.report.error.disabled": [

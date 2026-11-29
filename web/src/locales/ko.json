@@ -114592,7 +114592,7 @@
   "web.issues.detail.withdrawHint": [
     {
       "type": 0,
-      "value": "신고한 적이 없었던 것처럼 문제와 댓글을 삭제해요."
+      "value": "신고한 내용과 댓글을 이 서버에서 삭제해요."
     }
   ],
   "web.issues.detail.withdrawn": [
@@ -114806,7 +114806,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "어떤 문제가 있는지 관리자에게 알려 주세요. 본인과 관리자만 볼 수 있어요."
+      "value": "어떤 문제가 있는지 관리자에게 알려 주세요. 이 서버의 다른 사용자는 볼 수 없어요."
     }
   ],
   "web.issues.report.error.disabled": [

@@ -124613,7 +124613,7 @@
   "web.issues.detail.withdrawHint": [
     {
       "type": 0,
-      "value": "Törli a problémát és a megjegyzéseit, mintha be sem jelentette volna."
+      "value": "Törli a bejelentését és a megjegyzéseit erről a szerverről."
     }
   ],
   "web.issues.detail.withdrawn": [
@@ -124831,7 +124831,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "Jelezze a rendszergazdáknak, mi a probléma. Csak Ön és a rendszergazdák látják."
+      "value": "Jelezze a rendszergazdáknak, mi a probléma. Ezen a szerveren mások nem látják."
     }
   ],
   "web.issues.report.error.disabled": [

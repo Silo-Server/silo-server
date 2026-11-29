@@ -124891,7 +124891,7 @@
   "web.issues.detail.withdrawHint": [
     {
       "type": 0,
-      "value": "Raderar problemet och dina kommentarer, som om du aldrig hade rapporterat det."
+      "value": "Tar bort din rapport och dina kommentarer från den här servern."
     }
   ],
   "web.issues.detail.withdrawn": [
@@ -125105,7 +125105,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "Berätta för administratörerna vad som är fel. Bara du och administratörerna ser det."
+      "value": "Berätta för administratörerna vad som är fel. Andra på den här servern ser det inte."
     }
   ],
   "web.issues.report.error.disabled": [

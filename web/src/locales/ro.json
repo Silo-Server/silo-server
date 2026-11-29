@@ -136344,7 +136344,7 @@
   "web.issues.detail.withdrawHint": [
     {
       "type": 0,
-      "value": "Șterge problema și comentariile dvs., ca și cum nu ați fi raportat-o niciodată."
+      "value": "Elimină raportul și comentariile dvs. de pe acest server."
     }
   ],
   "web.issues.detail.withdrawn": [
@@ -136558,7 +136558,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "Spuneți-le administratorilor ce nu este în regulă. Doar dvs. și administratorii o puteți vedea."
+      "value": "Spuneți-le administratorilor ce nu este în regulă. Celelalte persoane de pe acest server nu o văd."
     }
   ],
   "web.issues.report.error.disabled": [

@@ -135916,7 +135916,7 @@
   "web.issues.detail.withdrawHint": [
     {
       "type": 0,
-      "value": "Elimina el problema y tus comentarios, como si nunca lo hubieras reportado."
+      "value": "Elimina tu reporte y tus comentarios de este servidor."
     }
   ],
   "web.issues.detail.withdrawn": [
@@ -136130,7 +136130,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "Cuéntales a los administradores qué pasa. Solo tú y los administradores lo ven."
+      "value": "Cuéntales a los administradores qué pasa. Las demás personas de este servidor no lo ven."
     }
   ],
   "web.issues.report.error.disabled": [

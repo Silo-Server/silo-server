@@ -147493,7 +147493,7 @@
   "web.issues.detail.withdrawHint": [
     {
       "type": 0,
-      "value": "Smaže hlášení i vaše komentáře, jako byste problém nikdy nenahlásili."
+      "value": "Odebere vaše hlášení i vaše komentáře z tohoto serveru."
     }
   ],
   "web.issues.detail.withdrawn": [
@@ -147707,7 +147707,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "Dejte správcům vědět, co je špatně. Hlášení vidíte jen vy a správci."
+      "value": "Dejte správcům vědět, co je špatně. Ostatní uživatelé na tomto serveru hlášení nevidí."
     }
   ],
   "web.issues.report.error.disabled": [

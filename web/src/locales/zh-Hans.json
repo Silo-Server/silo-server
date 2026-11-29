@@ -114852,7 +114852,7 @@
   "web.issues.detail.withdrawHint": [
     {
       "type": 0,
-      "value": "删除此问题和你的评论，就像你从未报告过一样。"
+      "value": "从此服务器上删除你的报告和评论。"
     }
   ],
   "web.issues.detail.withdrawn": [
@@ -115070,7 +115070,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "告诉管理员出了什么问题。只有你和管理员能看到。"
+      "value": "告诉管理员出了什么问题。此服务器上的其他人看不到。"
     }
   ],
   "web.issues.report.error.disabled": [

@@ -147995,7 +147995,7 @@
   "web.issues.detail.withdrawHint": [
     {
       "type": 0,
-      "value": "Usuwa zgłoszenie i twoje komentarze, tak jakby nigdy go nie było."
+      "value": "Usuwa twoje zgłoszenie i komentarze z tego serwera."
     }
   ],
   "web.issues.detail.withdrawn": [
@@ -148209,7 +148209,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "Daj znać administratorom, co jest nie tak. Zgłoszenie widzisz tylko ty i administratorzy."
+      "value": "Daj znać administratorom, co jest nie tak. Inne osoby na tym serwerze tego nie widzą."
     }
   ],
   "web.issues.report.error.disabled": [

@@ -123645,7 +123645,7 @@
   "web.issues.detail.withdrawHint": [
     {
       "type": 0,
-      "value": "Sorunu ve yorumlarınızı, hiç bildirmemişsiniz gibi siler."
+      "value": "Bildiriminizi ve yorumlarınızı bu sunucudan kaldırır."
     }
   ],
   "web.issues.detail.withdrawn": [
@@ -123859,7 +123859,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "Yöneticilere neyin yanlış olduğunu bildirin. Bunu yalnızca siz ve yöneticiler görür."
+      "value": "Yöneticilere sorunun ne olduğunu bildirin. Bu sunucudaki diğer kişiler bunu görmez."
     }
   ],
   "web.issues.report.error.disabled": [

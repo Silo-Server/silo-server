@@ -113938,7 +113938,7 @@
   "web.issues.detail.withdrawHint": [
     {
       "type": 0,
-      "value": "Memadam isu dan ulasan anda, seolah-olah anda tidak pernah melaporkannya."
+      "value": "Mengalih keluar laporan dan ulasan anda dari pelayan ini."
     }
   ],
   "web.issues.detail.withdrawn": [
@@ -114152,7 +114152,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "Beritahu pentadbir apa yang salah. Hanya anda dan pentadbir dapat melihatnya."
+      "value": "Beritahu pentadbir apa yang tidak kena. Pengguna lain di pelayan ini tidak dapat melihatnya."
     }
   ],
   "web.issues.report.error.disabled": [

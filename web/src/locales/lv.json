@@ -138005,7 +138005,7 @@
   "web.issues.detail.withdrawHint": [
     {
       "type": 0,
-      "value": "Izdzēš problēmu un jūsu komentārus, it kā jūs par to nekad nebūtu ziņojuši."
+      "value": "Noņem jūsu ziņojumu un jūsu komentārus no šī servera."
     }
   ],
   "web.issues.detail.withdrawn": [
@@ -138223,7 +138223,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "Pastāstiet administratoriem, kas nav kārtībā. To redzat tikai jūs un administratori."
+      "value": "Pastāstiet administratoriem, kas nav kārtībā. Citi šī servera lietotāji to neredz."
     }
   ],
   "web.issues.report.error.disabled": [

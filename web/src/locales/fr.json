@@ -135564,7 +135564,7 @@
   "web.issues.detail.withdrawHint": [
     {
       "type": 0,
-      "value": "Supprime le signalement et vos commentaires, comme si vous ne l’aviez jamais fait."
+      "value": "Retire votre signalement et vos commentaires de ce serveur."
     }
   ],
   "web.issues.detail.withdrawn": [
@@ -135778,7 +135778,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "Indiquez aux administrateurs ce qui ne va pas. Seuls vous et les administrateurs le voyez."
+      "value": "Indiquez aux administrateurs ce qui ne va pas. Les autres personnes sur ce serveur ne le voient pas."
     }
   ],
   "web.issues.report.error.disabled": [

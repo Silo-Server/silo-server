@@ -124263,7 +124263,7 @@
   "web.issues.detail.withdrawHint": [
     {
       "type": 0,
-      "value": "Verwijdert het probleem en je opmerkingen, alsof je het nooit had gemeld."
+      "value": "Verwijdert je melding en je opmerkingen van deze server."
     }
   ],
   "web.issues.detail.withdrawn": [
@@ -124477,7 +124477,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "Laat de beheerders weten wat er mis is. Alleen jij en de beheerders zien dit."
+      "value": "Laat de beheerders weten wat er mis is. Andere mensen op deze server zien het niet."
     }
   ],
   "web.issues.report.error.disabled": [

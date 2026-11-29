@@ -125229,7 +125229,7 @@
   "web.issues.detail.withdrawHint": [
     {
       "type": 0,
-      "value": "Poistaa ongelmailmoituksen ja kommenttisi, ikään kuin et olisi koskaan ilmoittanut siitä."
+      "value": "Poistaa ongelmailmoituksesi ja kommenttisi tältä palvelimelta."
     }
   ],
   "web.issues.detail.withdrawn": [
@@ -125443,7 +125443,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "Kerro järjestelmänvalvojille, mikä on vialla. Vain sinä ja järjestelmänvalvojat näette sen."
+      "value": "Kerro järjestelmänvalvojille, mikä on vialla. Muut tämän palvelimen käyttäjät eivät näe sitä."
     }
   ],
   "web.issues.report.error.disabled": [

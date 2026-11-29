@@ -134771,7 +134771,7 @@
   "web.issues.detail.withdrawHint": [
     {
       "type": 0,
-      "value": "מחיקת הבעיה והתגובות שלך, כאילו לא דיווחת עליה מעולם."
+      "value": "הדיווח והתגובות שלך יוסרו מהשרת הזה."
     }
   ],
   "web.issues.detail.withdrawn": [
@@ -134985,7 +134985,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "אפשר לספר למנהלים מה הבעיה. הדיווח גלוי רק לך ולמנהלים."
+      "value": "אפשר לספר למנהלים מה הבעיה. משתמשים אחרים בשרת הזה לא רואים את הדיווח."
     }
   ],
   "web.issues.report.error.disabled": [

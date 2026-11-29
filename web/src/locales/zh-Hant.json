@@ -115306,7 +115306,7 @@
   "web.issues.detail.withdrawHint": [
     {
       "type": 0,
-      "value": "刪除此問題和你的留言，就像你從未回報過一樣。"
+      "value": "從此伺服器移除你的回報和留言。"
     }
   ],
   "web.issues.detail.withdrawn": [
@@ -115524,7 +115524,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "讓管理員知道哪裡有問題。只有你和管理員看得到。"
+      "value": "讓管理員知道哪裡有問題。此伺服器上的其他人看不到。"
     }
   ],
   "web.issues.report.error.disabled": [

@@ -147183,7 +147183,7 @@
   "web.issues.detail.withdrawHint": [
     {
       "type": 0,
-      "value": "Izbriše težavo in vaše komentarje, kot da je nikoli ne bi prijavili."
+      "value": "Odstrani vašo prijavo in vaše komentarje s tega strežnika."
     }
   ],
   "web.issues.detail.withdrawn": [
@@ -147397,7 +147397,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "Sporočite skrbnikom, kaj je narobe. Vidite jo samo vi in skrbniki."
+      "value": "Sporočite skrbnikom, kaj je narobe. Drugi uporabniki na tem strežniku je ne vidijo."
     }
   ],
   "web.issues.report.error.disabled": [

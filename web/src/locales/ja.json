@@ -113656,7 +113656,7 @@
   "web.issues.detail.withdrawHint": [
     {
       "type": 0,
-      "value": "問題報告と自分のコメントを削除し、報告しなかったことにします。"
+      "value": "問題報告と自分のコメントをこのサーバーから削除します。"
     }
   ],
   "web.issues.detail.withdrawn": [
@@ -113870,7 +113870,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "問題の内容を管理者に伝えます。報告は自分と管理者だけに表示されます。"
+      "value": "問題の内容を管理者に伝えます。このサーバーの他のユーザーには表示されません。"
     }
   ],
   "web.issues.report.error.disabled": [

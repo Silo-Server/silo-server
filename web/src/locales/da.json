@@ -124845,7 +124845,7 @@
   "web.issues.detail.withdrawHint": [
     {
       "type": 0,
-      "value": "Sletter problemet og dine kommentarer, som om du aldrig havde rapporteret det."
+      "value": "Fjerner din rapport og dine kommentarer fra denne server."
     }
   ],
   "web.issues.detail.withdrawn": [
@@ -125059,7 +125059,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "Fortæl administratorerne, hvad der er galt. Kun du og administratorerne kan se det."
+      "value": "Fortæl administratorerne, hvad der er galt. Andre på denne server kan ikke se det."
     }
   ],
   "web.issues.report.error.disabled": [

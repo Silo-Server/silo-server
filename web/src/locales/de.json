@@ -124413,7 +124413,7 @@
   "web.issues.detail.withdrawHint": [
     {
       "type": 0,
-      "value": "Löscht das Problem und deine Kommentare, als hättest du es nie gemeldet."
+      "value": "Entfernt deine Meldung und deine Kommentare von diesem Server."
     }
   ],
   "web.issues.detail.withdrawn": [
@@ -124627,7 +124627,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "Teile den Admins mit, was nicht stimmt. Nur du und die Admins sehen es."
+      "value": "Teile den Admins mit, was nicht stimmt. Andere Personen auf diesem Server sehen es nicht."
     }
   ],
   "web.issues.report.error.disabled": [

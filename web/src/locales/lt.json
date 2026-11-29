@@ -148939,7 +148939,7 @@
   "web.issues.detail.withdrawHint": [
     {
       "type": 0,
-      "value": "Ištrina pranešimą ir jūsų komentarus, lyg apie tai niekada nebūtumėte pranešę."
+      "value": "Pašalina jūsų pranešimą ir jūsų komentarus iš šio serverio."
     }
   ],
   "web.issues.detail.withdrawn": [
@@ -149157,7 +149157,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "Praneškite administratoriams, kas negerai. Tai matote tik jūs ir administratoriai."
+      "value": "Praneškite administratoriams, kas negerai. Kiti šio serverio naudotojai to nemato."
     }
   ],
   "web.issues.report.error.disabled": [

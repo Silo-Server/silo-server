@@ -125345,7 +125345,7 @@
   "web.issues.detail.withdrawHint": [
     {
       "type": 0,
-      "value": "Xóa sự cố và bình luận của bạn, như thể bạn chưa từng báo cáo."
+      "value": "Xóa báo cáo và bình luận của bạn khỏi máy chủ này."
     }
   ],
   "web.issues.detail.withdrawn": [
@@ -125559,7 +125559,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "Cho quản trị viên biết có vấn đề gì. Chỉ bạn và quản trị viên thấy nội dung này."
+      "value": "Cho quản trị viên biết có vấn đề gì. Người khác trên máy chủ này không thấy nội dung này."
     }
   ],
   "web.issues.report.error.disabled": [

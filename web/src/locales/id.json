@@ -114060,7 +114060,7 @@
   "web.issues.detail.withdrawHint": [
     {
       "type": 0,
-      "value": "Menghapus laporan masalah dan komentar Anda, seolah-olah Anda tidak pernah melaporkannya."
+      "value": "Menghapus laporan dan komentar Anda dari server ini."
     }
   ],
   "web.issues.detail.withdrawn": [
@@ -114274,7 +114274,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "Beri tahu admin apa yang salah. Hanya Anda dan admin yang dapat melihatnya."
+      "value": "Beri tahu admin apa masalahnya. Orang lain di server ini tidak dapat melihatnya."
     }
   ],
   "web.issues.report.error.disabled": [

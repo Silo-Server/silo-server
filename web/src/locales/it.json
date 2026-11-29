@@ -135830,7 +135830,7 @@
   "web.issues.detail.withdrawHint": [
     {
       "type": 0,
-      "value": "Elimina la segnalazione e i tuoi commenti, come se non l’avessi mai inviata."
+      "value": "Rimuove la segnalazione e i tuoi commenti da questo server."
     }
   ],
   "web.issues.detail.withdrawn": [
@@ -136044,7 +136044,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "Fai sapere agli admin qual è il problema. La segnalazione è visibile solo a te e agli admin."
+      "value": "Fai sapere agli admin qual è il problema. Le altre persone su questo server non la vedono."
     }
   ],
   "web.issues.report.error.disabled": [

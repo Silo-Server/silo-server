@@ -136252,7 +136252,7 @@
   "web.issues.detail.withdrawHint": [
     {
       "type": 0,
-      "value": "Elimina o problema e os seus comentários, como se nunca o tivesse comunicado."
+      "value": "Remove o seu problema e os seus comentários deste servidor."
     }
   ],
   "web.issues.detail.withdrawn": [
@@ -136466,7 +136466,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "Informe os administradores sobre o que está errado. Só o próprio e os administradores o veem."
+      "value": "Informe os administradores sobre o que está errado. As outras pessoas neste servidor não o veem."
     }
   ],
   "web.issues.report.error.disabled": [

@@ -136262,7 +136262,7 @@
   "web.issues.detail.withdrawHint": [
     {
       "type": 0,
-      "value": "Elimina la incidència i els teus comentaris, com si no l’haguessis notificat mai."
+      "value": "Elimina d’aquest servidor la incidència que has notificat i els teus comentaris."
     }
   ],
   "web.issues.detail.withdrawn": [
@@ -136476,7 +136476,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "Explica als administradors quin és el problema. Només és visible per a tu i els administradors."
+      "value": "Explica als administradors quin és el problema. Les altres persones d’aquest servidor no ho veuen."
     }
   ],
   "web.issues.report.error.disabled": [

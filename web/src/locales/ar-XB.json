@@ -131279,7 +131279,7 @@
   "web.issues.detail.withdrawHint": [
     {
       "type": 0,
-      "value": "\u200F\u202EDeletes the issue and your comments, as if you never reported it.\u202C"
+      "value": "\u200F\u202ERemoves your report and your comments from this server.\u202C"
     }
   ],
   "web.issues.detail.withdrawn": [
@@ -131509,7 +131509,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "\u200F\u202ELet the admins know what's wrong. Only you and the admins see it.\u202C"
+      "value": "\u200F\u202ELet the admins know what's wrong. Other people on this server don't see it.\u202C"
     }
   ],
   "web.issues.report.error.disabled": [
