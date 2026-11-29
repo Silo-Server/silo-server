@@ -1725,5 +1725,6 @@
 ./internal/issues TestBorrowedServerMoveStopsSecretsDB
 ./internal/issues TestReopenDuringLookupIsFiledDB
 ./internal/issues TestNoticeGoesOnWhereItStoppedDB
+./internal/issues TestPurgedReportBumpsRevisionDB
 ./internal/issues TestStalePullDoesNotUndoLocalChangeDB
 ./internal/issues TestMissingAndMovedTrackersDetachDB

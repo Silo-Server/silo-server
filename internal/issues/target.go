@@ -202,6 +202,26 @@ func (s *Store) soleVersion(ctx context.Context, access catalog.AccessFilter, ta
 	return found[0], nil
 }
 
+// targetExists reports whether a season or episode target is still in the
+// catalog: either can leave the library while its series stays. A movie or
+// series is the item access is checked on, so it needs no second look.
+func (s *Store) targetExists(ctx context.Context, snap Snapshot) (bool, error) {
+	var query string
+	switch snap.Kind {
+	case KindSeason:
+		query = `SELECT EXISTS (SELECT 1 FROM seasons WHERE content_id = $1)`
+	case KindEpisode:
+		query = `SELECT EXISTS (SELECT 1 FROM episodes WHERE content_id = $1)`
+	default:
+		return true, nil
+	}
+	var exists bool
+	if err := s.pool.QueryRow(ctx, query, snap.ContentID).Scan(&exists); err != nil {
+		return false, fmt.Errorf("issues: check target: %w", err)
+	}
+	return exists, nil
+}
+
 // accessContentID is the catalog item whose access decides who may see a
 // content id of any kind: a movie or series itself, or a season's or
 // episode's series. Empty when the catalog has no such item.

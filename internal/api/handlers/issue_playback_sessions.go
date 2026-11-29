@@ -35,16 +35,34 @@ func (s *IssuePlaybackSessions) SessionSnapshot(ctx context.Context, sessionID s
 	if s == nil || s.pool == nil {
 		return nil, nil
 	}
-	if s.live != nil {
-		session, _, err := s.live.LiveSessionWithOrigin(ctx, sessionID)
-		if err == nil && session != nil {
-			return liveIssueSnapshot(session), nil
-		}
-		if err != nil && !errors.Is(err, playback.ErrSessionNotFound) {
-			return nil, err
-		}
+	live, fromLiveRow, err := s.liveSession(ctx, sessionID)
+	if err != nil {
+		return nil, err
 	}
-	return s.endedSnapshot(ctx, sessionID)
+	if live != nil && fromLiveRow {
+		return liveIssueSnapshot(live), nil
+	}
+	// With no live row left, the ended session's history row, once written,
+	// says how it ended; until then (or for a session that hasn't synced a
+	// live row yet) its start facts stand in.
+	ended, err := s.endedSnapshot(ctx, sessionID)
+	if err != nil || ended != nil || live == nil {
+		return ended, err
+	}
+	return liveIssueSnapshot(live), nil
+}
+
+// liveSession reads the live row, or the start facts when none is left
+// (fromLiveRow false); nil when there is neither.
+func (s *IssuePlaybackSessions) liveSession(ctx context.Context, sessionID string) (*playback.Session, bool, error) {
+	if s.live == nil {
+		return nil, false, nil
+	}
+	session, fromLiveRow, err := s.live.LiveSessionWithOrigin(ctx, sessionID)
+	if errors.Is(err, playback.ErrSessionNotFound) {
+		return nil, false, nil
+	}
+	return session, fromLiveRow, err
 }
 
 func liveIssueSnapshot(session *playback.Session) *issues.SessionSnapshot {

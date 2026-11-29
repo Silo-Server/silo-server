@@ -98,7 +98,7 @@ answers `429`. Reporting turned off answers `409 capability_disabled`.
 | `GET /api/v2/issues/{id}` | one report with its timeline (the newest 500 entries) |
 | `POST /api/v2/issues/{id}/comments` `{"body"}` | a comment only the viewer and administrators see |
 | `POST /api/v2/issues/{id}/resolve` | "fixed for me": resolves the issue when nobody else reported it, and otherwise leaves the administrators a note (a retry leaves no second one). An issue already closed answers its current view |
-| `POST /api/v2/issues/{id}/reopen` | reopens a resolved or dismissed issue; `409` when another open issue covers the same title, version and category. An issue already open answers its current view |
+| `POST /api/v2/issues/{id}/reopen` | reopens a resolved or dismissed issue; `409` when another open issue covers the same title, version and category, and `429` when the account already has 20 open reports. An issue already open answers its current view |
 | `DELETE /api/v2/issues/{id}` | withdraws the report |
 
 ## Administration
@@ -111,7 +111,7 @@ scope: the queue carries reporters' words and tracker errors.
 | `GET /api/v2/admin/issues?status=&category=&content_id=&user_id=&tracker_state=&q=&limit=&cursor=` | the queue, newest first |
 | `GET /api/v2/admin/issues/counts` | open, resolved and dismissed counts, and whether reporting is on |
 | `GET /api/v2/admin/issues/{id}` | an issue with every report (description, version, playback context, client observations) and its timeline (the newest 500 entries) |
-| `PATCH /api/v2/admin/issues/{id}` `{"status", "note"}` | resolve, dismiss or reopen. Guarded: `If-Match` required (`428` without it). The `ETag` changes when a report is added or withdrawn too |
+| `PATCH /api/v2/admin/issues/{id}` `{"status", "note"}` | resolve, dismiss or reopen. Guarded: `If-Match` required (`428` without it). The `ETag` changes when a report is added or removed too (withdrawn, or its profile or account deleted) |
 | `POST /api/v2/admin/issues/{id}/replies` `{"body", "report_id"}` | reply to every reporter, or to one report |
 | `DELETE /api/v2/admin/issues/{id}` | delete an issue with its reports; guarded. A copy in the tracker stays there |
 | `POST /api/v2/admin/issues/{id}/forward` | send a `failed` or `unsupported` issue to its tracker again |

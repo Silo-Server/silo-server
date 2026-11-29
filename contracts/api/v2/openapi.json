@@ -199107,7 +199107,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Reopen the viewer's resolved or dismissed issue.",
+        "summary": "Reopen the viewer's resolved or dismissed issue. It counts against the account's open reports again: at the limit it answers 429.",
         "tags": [
           "issues"
         ],

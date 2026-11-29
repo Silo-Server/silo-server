@@ -5,13 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/idgen"
@@ -138,8 +136,8 @@ func (s *Store) createReport(ctx context.Context, rec createRecord) (createResul
 		return createResult{}, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('media_issue_reports', $1))`, rec.Viewer.UserID); err != nil {
-		return createResult{}, fmt.Errorf("issues: lock account: %w", err)
+	if err := lockAccount(ctx, tx, rec.Viewer.UserID); err != nil {
+		return createResult{}, err
 	}
 
 	// 1. Replay before anything else, so a retry after the first create
@@ -149,14 +147,8 @@ func (s *Store) createReport(ctx context.Context, rec createRecord) (createResul
 	}
 
 	// 2. Quota: open reports of the account.
-	var open int
-	if err := tx.QueryRow(ctx, `
-		SELECT count(*) FROM media_issue_reports r JOIN media_issues i ON i.id = r.issue_id
-		WHERE r.user_id = $1 AND i.status = 'open'`, rec.Viewer.UserID).Scan(&open); err != nil {
-		return createResult{}, fmt.Errorf("issues: count open reports: %w", err)
-	}
-	if open >= MaxOpenReportsPerAccount {
-		return createResult{}, ErrQuota
+	if err := checkOpenQuota(ctx, tx, rec.Viewer.UserID); err != nil {
+		return createResult{}, err
 	}
 
 	// 3. The open issue for the problem, or a new one. The conflict path locks
@@ -235,24 +227,55 @@ type rowQuerier interface {
 // was the only one), so a retry still matches after the catalog changed.
 func findReplay(ctx context.Context, q rowQuerier, v Viewer, in CreateInput) (createResult, bool, error) {
 	var replay createResult
-	var profile, kind, target, category string
+	var profile, kind, target, category, description string
 	var file *int
+	var position *int64
 	err := q.QueryRow(ctx, `
-		SELECT r.id, r.issue_id, r.profile_id, i.target_kind, i.target_content_id, i.category, i.media_file_id
+		SELECT r.id, r.issue_id, r.profile_id, i.target_kind, i.target_content_id, i.category, i.media_file_id,
+		       r.description, r.position_ms
 		FROM media_issue_reports r JOIN media_issues i ON i.id = r.issue_id
 		WHERE r.user_id = $1 AND r.submission_id = $2`, v.UserID, in.SubmissionID).
-		Scan(&replay.ReportID, &replay.IssueID, &profile, &kind, &target, &category, &file)
+		Scan(&replay.ReportID, &replay.IssueID, &profile, &kind, &target, &category, &file, &description, &position)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return createResult{}, false, nil
 	}
 	if err != nil {
 		return createResult{}, true, fmt.Errorf("issues: read replay: %w", err)
 	}
+	// A file the client left out may have been filled in (the only version,
+	// the playing one), so only a file it sent is compared.
 	sameFile := in.MediaFileID == nil || (file != nil && *file == *in.MediaFileID)
-	if profile != v.ProfileID || kind != in.Target.Kind || target != in.Target.ContentID || category != in.Category || !sameFile {
+	samePosition := (position == nil) == (in.PositionMS == nil) && (position == nil || *position == *in.PositionMS)
+	if profile != v.ProfileID || kind != in.Target.Kind || target != in.Target.ContentID || category != in.Category ||
+		!sameFile || description != strings.TrimSpace(in.Description) || !samePosition {
 		return createResult{}, true, ErrSubmissionReuse
 	}
 	return replay, true, nil
+}
+
+// lockAccount serializes the account's report writes that the open-report
+// quota counts: creates and reporters' reopens. It is taken before any issue
+// row lock.
+func lockAccount(ctx context.Context, tx pgx.Tx, userID int) error {
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('media_issue_reports', $1))`, userID); err != nil {
+		return fmt.Errorf("issues: lock account: %w", err)
+	}
+	return nil
+}
+
+// checkOpenQuota refuses one more open report for the account, under
+// lockAccount.
+func checkOpenQuota(ctx context.Context, tx pgx.Tx, userID int) error {
+	var open int
+	if err := tx.QueryRow(ctx, `
+		SELECT count(*) FROM media_issue_reports r JOIN media_issues i ON i.id = r.issue_id
+		WHERE r.user_id = $1 AND i.status = 'open'`, userID).Scan(&open); err != nil {
+		return fmt.Errorf("issues: count open reports: %w", err)
+	}
+	if open >= MaxOpenReportsPerAccount {
+		return ErrQuota
+	}
+	return nil
 }
 
 // insertReport stores the report row of a create.
@@ -611,178 +634,6 @@ func (s *Store) counts(ctx context.Context) (Counts, error) {
 
 // --- writes -----------------------------------------------------------------
 
-// statusChange is one guarded status write.
-type statusChange struct {
-	IssueID  string
-	From     []string
-	To       string
-	Note     *string
-	Actor    string // AuthorAdmin, AuthorReporter, AuthorTracker
-	UserID   *int
-	Profile  string
-	ReportID string // the reporter's report, for AuthorReporter
-	// SoleReporter requires the actor to be the issue's only reporter.
-	SoleReporter bool
-	// Guard checks the stored revision before the write (admin If-Match).
-	Guard func(int64) error
-	// FromTracker marks a status read from the tracker: it records the
-	// tracker's status as seen and pushes nothing back.
-	FromTracker  bool
-	RemoteStatus string
-}
-
-// setStatus applies a guarded status change, writes its activity entry
-// (notifying reporters), and marks a mirrored issue's status for pushing.
-func (s *Store) setStatus(ctx context.Context, ch statusChange) (Issue, error) {
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return Issue{}, err
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	it, err := s.setStatusTx(ctx, tx, ch)
-	if err != nil {
-		return Issue{}, err
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return Issue{}, err
-	}
-	return it, nil
-}
-
-func (s *Store) setStatusTx(ctx context.Context, tx pgx.Tx, ch statusChange) (Issue, error) {
-	var status string
-	var revision int64
-	var facts trackerFacts
-	err := tx.QueryRow(ctx, `
-		SELECT status, revision, tracker_state, tracker_create_attempted,
-		       COALESCE(tracker_lease_until > now(), false), tracker_connection_id IS NOT NULL
-		FROM media_issues WHERE id = $1 FOR UPDATE`, ch.IssueID).
-		Scan(&status, &revision, &facts.state, &facts.createAttempted, &facts.leased, &facts.hasConnection)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return Issue{}, ErrNotFound
-	}
-	if err != nil {
-		return Issue{}, fmt.Errorf("issues: lock issue: %w", err)
-	}
-	if ch.Guard != nil {
-		if err := ch.Guard(revision); err != nil {
-			return Issue{}, err
-		}
-	}
-	if !slices.Contains(ch.From, status) {
-		return Issue{}, ErrInvalidState
-	}
-	if ch.SoleReporter {
-		var others int
-		if err := tx.QueryRow(ctx, `
-			SELECT count(*) FROM (SELECT DISTINCT user_id, profile_id FROM media_issue_reports WHERE issue_id = $1) d
-			WHERE NOT (d.user_id = $2 AND d.profile_id = $3)`, ch.IssueID, derefInt(ch.UserID), ch.Profile).Scan(&others); err != nil {
-			return Issue{}, fmt.Errorf("issues: count reporters: %w", err)
-		}
-		if others > 0 {
-			return Issue{}, ErrNotSoleReporter
-		}
-	}
-
-	tracker := trackerChange{state: facts.state, schedule: scheduleKeep}
-	if !ch.FromTracker {
-		tracker = trackerAfterStatus(facts, ch.To)
-	}
-	resolved := ch.To != StatusOpen
-	_, err = tx.Exec(ctx, `
-		UPDATE media_issues SET
-			status = $2::text,
-			resolution_note = CASE WHEN $3::text IS NOT NULL THEN $3::text WHEN $4::boolean THEN resolution_note ELSE '' END,
-			resolved_by_user_id = CASE WHEN $4::boolean THEN $5::integer ELSE NULL END,
-			resolved_at = CASE WHEN $4::boolean THEN now() ELSE NULL END,
-			tracker_state = $6::text,
-			desired_status_gen = desired_status_gen + CASE WHEN $7::boolean THEN 1 ELSE 0 END,
-			next_tracker_at = CASE $8::text WHEN 'now' THEN now() WHEN 'clear' THEN NULL ELSE next_tracker_at END,
-			tracker_attempts = CASE WHEN $11::boolean THEN 0 ELSE tracker_attempts END,
-			remote_status_seen = CASE WHEN $9::boolean THEN $10::text ELSE remote_status_seen END,
-			revision = revision + 1, updated_at = now()
-		WHERE id = $1`,
-		ch.IssueID, ch.To, ch.Note, resolved, ch.UserID, tracker.state, tracker.bumpDesired, tracker.schedule,
-		ch.FromTracker, ch.RemoteStatus, tracker.resetAttempts)
-	if err != nil {
-		var pgErr *pgconn.PgError
-		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
-			return Issue{}, ErrConflict
-		}
-		return Issue{}, fmt.Errorf("issues: update status: %w", err)
-	}
-	body := ""
-	if ch.Note != nil {
-		body = strings.TrimSpace(*ch.Note)
-	}
-	if _, err := s.insertActivity(ctx, tx, Activity{
-		IssueID: ch.IssueID, Kind: ActivityStatus, Audience: AudienceReporters, AuthorKind: ch.Actor,
-		AuthorUserID: ch.UserID, AuthorProfileID: ch.Profile, Body: body, StatusFrom: status, StatusTo: ch.To,
-	}, ch.Actor != AuthorReporter && ch.To != StatusOpen); err != nil {
-		return Issue{}, err
-	}
-	it, err := scanIssue(tx.QueryRow(ctx, `SELECT `+issueColumns+` FROM media_issues i WHERE i.id = $1`, ch.IssueID))
-	if err != nil {
-		return Issue{}, fmt.Errorf("issues: reread issue: %w", err)
-	}
-	return it, nil
-}
-
-// trackerFacts is what a status change needs to know of an issue's tracker
-// work.
-type trackerFacts struct {
-	state           string
-	createAttempted bool
-	leased          bool // a worker holds the issue now
-	hasConnection   bool
-}
-
-// next_tracker_at after a status change.
-const (
-	scheduleKeep  = "keep"
-	scheduleNow   = "now"
-	scheduleClear = "clear"
-)
-
-// trackerChange is what a status change does to an issue's tracker work.
-type trackerChange struct {
-	state         string
-	schedule      string
-	resetAttempts bool
-	bumpDesired   bool
-}
-
-// trackerAfterStatus decides an issue's tracker work after a status change
-// made in Silo. An issue a tracker may hold, or may be about to hold, gets the
-// new status queued (desired_status_gen), so a create that lands after the
-// change is followed by a push. A close with no create out and no worker on
-// the issue never files it; a close while a create's answer is unknown
-// (pending or failed) looks the copy up at once. A reopen of an issue closed
-// before it was filed files it.
-func trackerAfterStatus(f trackerFacts, to string) trackerChange {
-	c := trackerChange{state: f.state, schedule: scheduleKeep}
-	switch f.state {
-	case TrackerSent:
-		c.bumpDesired, c.schedule = true, scheduleNow
-	case TrackerPending, TrackerUnsupported:
-		if to != StatusOpen && !f.createAttempted && !f.leased {
-			c.state, c.schedule = TrackerNone, scheduleClear
-		} else {
-			c.bumpDesired, c.schedule = true, scheduleNow
-		}
-	case TrackerFailed:
-		c.bumpDesired = true
-		if to != StatusOpen && f.createAttempted {
-			c.state, c.schedule, c.resetAttempts = TrackerPending, scheduleNow, true
-		}
-	case TrackerNone:
-		if to == StatusOpen && f.hasConnection {
-			c.state, c.schedule = TrackerPending, scheduleNow
-		}
-	}
-	return c
-}
-
 func derefInt(p *int) int {
 	if p == nil {
 		return 0
@@ -885,17 +736,25 @@ func (s *Store) withdrawReport(ctx context.Context, userID int, profileID, repor
 		return err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	// The issue is locked before its report, the order a delete of the whole
+	// issue takes, so the two never wait on each other. The delete trigger
+	// bumps the issue's revision.
 	var issueID string
-	err = tx.QueryRow(ctx, `DELETE FROM media_issue_reports WHERE id = $1 AND user_id = $2 AND profile_id = $3 RETURNING issue_id`,
-		reportID, userID, profileID).Scan(&issueID)
+	err = tx.QueryRow(ctx, `SELECT i.id FROM media_issues i JOIN media_issue_reports r ON r.issue_id = i.id
+		WHERE r.id = $1 AND r.user_id = $2 AND r.profile_id = $3 FOR UPDATE OF i`, reportID, userID, profileID).Scan(&issueID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrNotFound
 	}
 	if err != nil {
+		return fmt.Errorf("issues: lock issue: %w", err)
+	}
+	tag, err := tx.Exec(ctx, `DELETE FROM media_issue_reports WHERE id = $1 AND user_id = $2 AND profile_id = $3`,
+		reportID, userID, profileID)
+	if err != nil {
 		return fmt.Errorf("issues: delete report: %w", err)
 	}
-	if _, err := tx.Exec(ctx, `UPDATE media_issues SET revision = revision + 1, updated_at = now() WHERE id = $1`, issueID); err != nil {
-		return fmt.Errorf("issues: bump revision: %w", err)
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
 	}
 	return tx.Commit(ctx)
 }
@@ -950,8 +809,20 @@ func (s *Store) requestForward(ctx context.Context, id string) error {
 // issue left with no reports when no tracker may hold a copy, and each
 // report's private timeline entries go with it.
 func (s *Store) PurgeProfile(ctx context.Context, userID int, profileID string) error {
-	if _, err := s.pool.Exec(ctx, `DELETE FROM media_issue_reports WHERE user_id = $1 AND profile_id = $2`, userID, profileID); err != nil {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	// The issues first, in id order, as a withdrawal locks them; the delete
+	// trigger then bumps each one's revision.
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM media_issues WHERE id IN (
+		SELECT issue_id FROM media_issue_reports WHERE user_id = $1 AND profile_id = $2) ORDER BY id FOR UPDATE`,
+		userID, profileID); err != nil {
+		return fmt.Errorf("issues: lock profile issues: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM media_issue_reports WHERE user_id = $1 AND profile_id = $2`, userID, profileID); err != nil {
 		return fmt.Errorf("issues: purge profile reports: %w", err)
 	}
-	return nil
+	return tx.Commit(ctx)
 }

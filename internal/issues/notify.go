@@ -165,9 +165,11 @@ func (s *Service) sendNotice(ctx context.Context, sink NotificationSink, activit
 			}
 			return err
 		}
-		tag, err := s.store.pool.Exec(context.WithoutCancel(ctx), `UPDATE media_issue_activity
+		wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		tag, err := s.store.pool.Exec(wctx, `UPDATE media_issue_activity
 			SET notify_done_user_id = $2, notify_done_profile_id = $3
 			WHERE id = $1 AND notify_state = 'pending' AND notify_after = $4`, activityID, n.UserID, n.ProfileID, lease)
+		cancel()
 		if err != nil {
 			return fmt.Errorf("record progress: %w", err)
 		}
@@ -187,6 +189,11 @@ func (s *Service) tellReporter(ctx context.Context, sink NotificationSink, issue
 	visible, err := sink.CanOpen(ctx, n.UserID, n.ProfileID, issue.AccessContentID())
 	if err != nil {
 		return err
+	}
+	if visible {
+		if visible, err = s.store.targetExists(ctx, issue.Snapshot); err != nil {
+			return err
+		}
 	}
 	n.Visible = visible
 	sendCtx, cancel := context.WithTimeout(ctx, 30*time.Second)

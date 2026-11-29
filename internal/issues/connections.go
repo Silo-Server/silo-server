@@ -69,6 +69,10 @@ type RequestServers interface {
 // turned off.
 var ErrTrackerUnavailable = errors.New("issues: the tracker's plugin is not installed or is turned off")
 
+// errUnreadableConnection means a connection's stored credentials can't be
+// decrypted or decoded, such as after the server's secret key changed.
+var errUnreadableConnection = errors.New("issues: unreadable tracker connection")
+
 // ErrSecretsMoved means the connection now points somewhere other than the
 // address its secret settings were saved for (a borrowed request server
 // moved), so they aren't sent until entered again.
@@ -184,21 +188,21 @@ func (t *Trackers) scanConnection(row pgx.Row) (Connection, error) {
 		if t.cipher != nil {
 			key, err := t.cipher.Decrypt(keyCiphertext, connectionKeyAAD(c.ID))
 			if err != nil {
-				return Connection{}, fmt.Errorf("issues: decrypt connection %s key: %w", c.ID, err)
+				return Connection{}, fmt.Errorf("%w: connection %s key: %w", errUnreadableConnection, c.ID, err)
 			}
 			c.apiKey = key
 		}
 	}
 	if configCiphertext != "" {
 		if t.cipher == nil {
-			return Connection{}, errors.New("issues: no cipher to read the connection's settings")
+			return Connection{}, fmt.Errorf("%w: no cipher to read connection %s settings", errUnreadableConnection, c.ID)
 		}
 		plain, err := t.cipher.Decrypt(configCiphertext, connectionConfigAAD(c.ID))
 		if err != nil {
-			return Connection{}, fmt.Errorf("issues: decrypt connection %s settings: %w", c.ID, err)
+			return Connection{}, fmt.Errorf("%w: connection %s settings: %w", errUnreadableConnection, c.ID, err)
 		}
 		if c.settings, err = pluginsettings.Decode([]byte(plain)); err != nil {
-			return Connection{}, fmt.Errorf("issues: read connection %s settings: %w", c.ID, err)
+			return Connection{}, fmt.Errorf("%w: connection %s settings: %w", errUnreadableConnection, c.ID, err)
 		}
 	}
 	return c, nil
@@ -223,7 +227,7 @@ func (t *Trackers) AvailableTrackers(ctx context.Context) ([]TrackerInfo, error)
 // List returns every connection, by name, with the settings an admin may
 // read.
 func (t *Trackers) List(ctx context.Context) ([]Connection, error) {
-	conns, err := t.list(ctx)
+	conns, err := t.list(ctx, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -245,7 +249,9 @@ func (t *Trackers) List(ctx context.Context) ([]Connection, error) {
 }
 
 // list returns every connection, by name, without the settings view.
-func (t *Trackers) list(ctx context.Context) ([]Connection, error) {
+// A nil skip fails on a connection whose stored credentials can't be read;
+// otherwise skip is told about it and the rest are listed.
+func (t *Trackers) list(ctx context.Context, skip func(error)) ([]Connection, error) {
 	rows, err := t.store.pool.Query(ctx, `SELECT `+connectionColumns+` FROM issue_tracker_connections ORDER BY name, id`)
 	if err != nil {
 		return nil, fmt.Errorf("issues: list connections: %w", err)
@@ -254,6 +260,10 @@ func (t *Trackers) list(ctx context.Context) ([]Connection, error) {
 	var out []Connection
 	for rows.Next() {
 		c, err := t.scanConnection(rows)
+		if skip != nil && errors.Is(err, errUnreadableConnection) {
+			skip(err)
+			continue
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -659,7 +669,9 @@ func changesWhatPluginSees(current, next Connection, in ConnectionInput) bool {
 // every stored secret setting must be entered again, since a setting can name
 // where the plugin connects.
 func secretsStayWithTheirSettings(current, next Connection, in ConnectionInput) error {
-	if in.APIKey == nil && current.apiKey != "" && next.RequestIntegrationID == "" && next.BaseURL != current.BaseURL {
+	// Also while borrowing: the stored key stays beside the stored address,
+	// and would go to the new one once borrowing stops.
+	if in.APIKey == nil && current.apiKey != "" && next.BaseURL != current.BaseURL {
 		return invalid("api_key", "required", "Enter the API key again for the new address.")
 	}
 	if next.secretsURL == current.secretsURL &&

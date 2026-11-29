@@ -202,6 +202,9 @@ BEGIN
     WHERE i.id = OLD.issue_id
       AND i.external_id = '' AND NOT i.tracker_create_attempted
       AND NOT EXISTS (SELECT 1 FROM public.media_issue_reports r WHERE r.issue_id = OLD.issue_id);
+    -- A surviving issue changed (a withdrawal, a profile purge or an account
+    -- deletion), so an ETag read before it no longer applies.
+    UPDATE public.media_issues SET revision = revision + 1, updated_at = now() WHERE id = OLD.issue_id;
     RETURN NULL;
 END;
 $$;

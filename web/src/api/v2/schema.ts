@@ -9885,7 +9885,7 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Reopen the viewer's resolved or dismissed issue. */
+    /** Reopen the viewer's resolved or dismissed issue. It counts against the account's open reports again: at the limit it answers 429. */
     post: operations["reopenIssueReport"];
     delete?: never;
     options?: never;

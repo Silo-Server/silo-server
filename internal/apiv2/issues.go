@@ -415,7 +415,7 @@ func registerIssueWrites(reg *Registry) {
 		return reg.issueReportCall(ctx, func(svc IssueService, v issues.Viewer) (issues.ReportView, error) { return svc.Resolve(ctx, v, in.ID) })
 	})
 
-	reopen := issueOp(http.MethodPost, "/issues/{id}/reopen", "reopenIssueReport", "Reopen the viewer's resolved or dismissed issue.")
+	reopen := issueOp(http.MethodPost, "/issues/{id}/reopen", "reopenIssueReport", "Reopen the viewer's resolved or dismissed issue. It counts against the account's open reports again: at the limit it answers 429.")
 	reopen.RetrySafety = RetrySafetyNaturalIdempotent
 	Register(reg, reopen, func(ctx context.Context, in *IssueReportGetInput) (*IssueReportOutput, error) {
 		return reg.issueReportCall(ctx, func(svc IssueService, v issues.Viewer) (issues.ReportView, error) { return svc.Reopen(ctx, v, in.ID) })

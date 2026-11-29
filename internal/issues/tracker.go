@@ -116,7 +116,10 @@ func (w *TrackerWorker) Run(ctx context.Context) (TrackerPassResult, error) {
 	var res TrackerPassResult
 	ctx, cancel := context.WithTimeout(ctx, trackerPassBudget)
 	defer cancel()
-	conns, err := w.trackers.list(ctx)
+	// One connection whose credentials can't be read stops only itself.
+	conns, err := w.trackers.list(ctx, func(err error) {
+		w.logger.WarnContext(ctx, "issue tracker connection unreadable", "error", err)
+	})
 	if err != nil {
 		return res, err
 	}
@@ -134,10 +137,24 @@ func (w *TrackerWorker) Run(ctx context.Context) (TrackerPassResult, error) {
 			w.logger.WarnContext(ctx, "issue tracker connection unusable this pass", "connection_id", c.ID, "error", err)
 			continue
 		}
-		w.runDue(ctx, bound, &res)
+		// Filing and pushes leave part of the pass for reading status back,
+		// so a backlog of creates can't keep the sync from ever running.
+		dueCtx, cancel := dueShare(ctx)
+		w.runDue(dueCtx, bound, &res)
+		cancel()
 		w.runSync(ctx, bound, &res)
 	}
 	return res, nil
+}
+
+// dueShare bounds a connection's due work to most of what is left of the
+// pass, keeping the rest for its sync.
+func dueShare(ctx context.Context) (context.Context, context.CancelFunc) {
+	deadline, ok := ctx.Deadline()
+	if !ok {
+		return context.WithCancel(ctx)
+	}
+	return context.WithDeadline(ctx, time.Now().Add(time.Until(deadline)*2/3))
 }
 
 // bind resolves the plugin client and the connection's current namespace.
@@ -261,7 +278,7 @@ func (w *TrackerWorker) runDue(ctx context.Context, b *boundConnection, res *Tra
 			return
 		}
 		if seen[c.ID] {
-			w.release(context.WithoutCancel(ctx), c)
+			w.release(ctx, c)
 			return
 		}
 		seen[c.ID] = true
@@ -274,7 +291,7 @@ func (w *TrackerWorker) runDue(ctx context.Context, b *boundConnection, res *Tra
 
 // process does an issue's due work under its lease, then releases it.
 func (w *TrackerWorker) process(ctx context.Context, b *boundConnection, c *claimedIssue, res *TrackerPassResult) error {
-	defer w.release(context.WithoutCancel(ctx), c)
+	defer w.release(ctx, c)
 	if moved, err := w.followNamespace(ctx, b, c); err != nil || moved {
 		if moved {
 			res.Detached++
@@ -537,7 +554,11 @@ func (w *TrackerWorker) write(ctx context.Context, c *claimedIssue, set string, 
 	return nil
 }
 
+// release gives the issue back. It runs past the pass's own deadline, but
+// briefly: a release that can't finish leaves the lease to run out.
 func (w *TrackerWorker) release(ctx context.Context, c *claimedIssue) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
 	if _, err := w.store.pool.Exec(ctx, `UPDATE media_issues SET tracker_lease_until = NULL, tracker_lease_token = ''
 		WHERE id = $1 AND tracker_lease_token = $2`, c.ID, c.token); err != nil {
 		w.logger.WarnContext(ctx, "issue tracker lease release failed", "issue_id", c.ID, "error", err)
@@ -592,7 +613,7 @@ func (w *TrackerWorker) runSync(ctx context.Context, b *boundConnection, res *Tr
 	}
 	defer func() {
 		for i := range batch {
-			w.release(context.WithoutCancel(ctx), &batch[i])
+			w.release(ctx, &batch[i])
 		}
 	}()
 	byExternal := map[string]*claimedIssue{}
@@ -676,20 +697,32 @@ func (w *TrackerWorker) applyRemote(ctx context.Context, c *claimedIssue, remote
 		return err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	var token, status string
+	// The connection is locked before the issue, the order its own edits
+	// take: an edit or a pause either committed before this read, and fences
+	// the result, or waits for this commit.
+	var connID string
 	var generation int64
 	var enabled bool
-	err = tx.QueryRow(ctx, `
-		SELECT i.tracker_lease_token, i.status, c.generation, c.enabled
-		FROM media_issues i JOIN issue_tracker_connections c ON c.id = i.tracker_connection_id
-		WHERE i.id = $1 FOR UPDATE OF i`, c.ID).Scan(&token, &status, &generation, &enabled)
+	err = tx.QueryRow(ctx, `SELECT c.id, c.generation, c.enabled FROM issue_tracker_connections c
+		WHERE c.id = (SELECT tracker_connection_id FROM media_issues WHERE id = $1) FOR SHARE`, c.ID).
+		Scan(&connID, &generation, &enabled)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return errFenced
 	}
 	if err != nil {
 		return err
 	}
-	if token != c.token || generation != c.connGeneration || !enabled {
+	var token, status string
+	var issueConn *string
+	err = tx.QueryRow(ctx, `SELECT tracker_lease_token, status, tracker_connection_id FROM media_issues
+		WHERE id = $1 FOR UPDATE`, c.ID).Scan(&token, &status, &issueConn)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return errFenced
+	}
+	if err != nil {
+		return err
+	}
+	if token != c.token || issueConn == nil || *issueConn != connID || generation != c.connGeneration || !enabled {
 		return errFenced
 	}
 	var to string

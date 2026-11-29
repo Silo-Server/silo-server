@@ -71,19 +71,20 @@ func (s *Service) ensureEnabled(ctx context.Context) error {
 }
 
 // canOpen reports whether the viewer may open the snapshot's target now. A
-// target that left the catalog cannot be opened.
+// target that left the catalog cannot be opened, an episode or season whose
+// series stays included.
 func (s *Service) canOpen(ctx context.Context, v Viewer, snap Snapshot) (bool, error) {
 	if s.access == nil {
 		return false, nil
 	}
 	err := s.access.EnsureAccessible(ctx, snap.AccessContentID(), v.Access)
-	if err == nil {
-		return true, nil
-	}
 	if errors.Is(err, catalog.ErrItemNotFound) {
 		return false, nil
 	}
-	return false, err
+	if err != nil {
+		return false, err
+	}
+	return s.store.targetExists(ctx, snap)
 }
 
 // Create files a report. It joins the open issue for the same problem or
@@ -241,7 +242,7 @@ func (s *Service) List(ctx context.Context, v Viewer, f ViewerFilter) ([]ReportV
 	verdicts := map[string]bool{}
 	for i := range reports {
 		view := ReportView{Report: reports[i], Issue: issues[i]}
-		key := issues[i].AccessContentID()
+		key := issues[i].Kind + "/" + issues[i].ContentID
 		ok, seen := verdicts[key]
 		if !seen {
 			if ok, err = s.canOpen(ctx, v, issues[i].Snapshot); err != nil {

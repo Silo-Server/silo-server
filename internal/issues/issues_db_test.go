@@ -209,6 +209,12 @@ func TestReplayQuotaAndReuseDB(t *testing.T) {
 	if _, err := f.svc.Create(ctx, v, reused); !errors.Is(err, ErrSubmissionReuse) {
 		t.Fatalf("reused submission = %v, want ErrSubmissionReuse", err)
 	}
+	// The report's own words count too, not only the problem it joins.
+	reworded := in
+	reworded.Description = "Something else entirely."
+	if _, err := f.svc.Create(ctx, v, reworded); !errors.Is(err, ErrSubmissionReuse) {
+		t.Fatalf("reused submission with new words = %v, want ErrSubmissionReuse", err)
+	}
 	// Two versions: with no version named, the report covers all versions.
 	if first.Issue.Version != nil {
 		t.Fatalf("version = %+v, want all versions", first.Issue.Version)
@@ -240,6 +246,40 @@ func TestReplayQuotaAndReuseDB(t *testing.T) {
 	// The replay still answers once the quota is full.
 	if again, err := f.svc.Create(ctx, v, in); err != nil || again.Report.ID != first.Report.ID {
 		t.Fatalf("replay at quota = %v, %v", again.Report.ID, err)
+	}
+	// Reopening a closed report would be one open report too many.
+	if _, err := f.svc.Reopen(ctx, v, first.Report.ID); !errors.Is(err, ErrQuota) {
+		t.Fatalf("reopen at quota = %v, want ErrQuota", err)
+	}
+}
+
+// Deleting a profile removes its reports, which changes the issues they
+// were on: an ETag read before no longer applies.
+func TestPurgedReportBumpsRevisionDB(t *testing.T) {
+	f := newFixture(t, 1)
+	ctx := t.Context()
+	a, b := f.viewer(t, "a"), f.viewer(t, "b")
+	va, err := f.svc.Create(ctx, a, f.report(CategoryAudio))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.Create(ctx, b, f.report(CategoryAudio)); err != nil {
+		t.Fatal(err)
+	}
+	before, err := f.svc.AdminGet(ctx, va.Issue.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.svc.PurgeProfile(ctx, b.UserID, b.ProfileID); err != nil {
+		t.Fatal(err)
+	}
+	after, err := f.svc.AdminGet(ctx, va.Issue.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after.Issue.Revision <= before.Issue.Revision || len(after.Reports) != 1 {
+		t.Fatalf("after the purge: revision %d -> %d, %d reports; want a newer revision and one report",
+			before.Issue.Revision, after.Issue.Revision, len(after.Reports))
 	}
 }
 
