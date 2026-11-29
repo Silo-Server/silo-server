@@ -373,6 +373,9 @@ Both collection capability documents, `getCollectionCapabilities` and
   storing it. A cron `sync_schedule` with a `TZ=` or `CRON_TZ=` prefix runs in the zone
   the prefix names instead.
 
+`getCollectionCapabilities` also reports `mdblist_account_lists`; see
+[Private MDBList lists](#private-mdblist-lists).
+
 `getCollectionCapabilities` also reports `sync_schedule_editable`, `true` when `updateCollection`
 accepts `sync_schedule`; see [Personal sync schedules](#personal-sync-schedules).
 
@@ -406,6 +409,21 @@ read: one the key's account owns. `mdblist_account_lists` in the
   share a name are one item with both `media_types`. External lists are left out. Without a
   key it answers `configured: false` with no items. It reads the account's private lists, so
   only administrators can call it.
+
+A personal collection follows a private MDBList list through its owner profile's own
+MDBList watch provider connection, never the server's key: a profile can read only the
+private lists of the MDBList account it connected. `mdblist_account_lists` in the
+`getCollectionCapabilities` document is `true` when the acting profile has that
+connection and the installed MDBList plugin reads lists.
+
+- **Sync.** As for a server collection, the public feed answers first. A refused list
+  is read with the connection of the collection's creator profile. Without one, the
+  stored sync message says to connect MDBList under Watch providers; an MDBList plugin
+  too old to read lists says to update it. A rate limit on the read also defers the
+  connection's watch sync, which shares the key.
+- **Picking a list.** `listMyMDBListLists` (`GET /api/v2/collections/import/mdblist/mine`)
+  returns the acting profile's own and liked MDBList lists in the same shape as
+  `listAdminMDBListLists`, or `configured: false` with no items.
 
 ## Personal collection descriptions
 
@@ -526,9 +544,14 @@ parameter as unknown.
 
 `library_id` on `getCatalogItem`, `listCatalogItemVersions`, `listCatalogItemEpisodes`,
 `listSeriesSeasons`, `getSeriesSeason`, and `listSeasonEpisodes` names the library the
-viewer opened the item from. It always validates that the item is a member of that
-library and picks the library's metadata language as the presentation fallback. A
-season, and the season and episode lists, are members through their series. On these
+viewer opened the item from. When the item is a member of that library, the read is
+presented from it: the library's metadata language is the presentation fallback. A
+season, and the season and episode lists, are members through their series. When the
+item is not a member, the read answers as if no `library_id` were sent rather than
+`404`: a server collection can hold titles from several libraries, and a client
+browsing it sends the library it opened the collection from. The viewer's library
+access still applies, so an item outside the viewer's libraries is `404` under any
+`library_id`. On these
 native reads an episode is a member when it or its series is in the library: the
 series' lists name every episode under any library that holds the series, so an
 episode with no file in that library still opens from it. Native v2
@@ -539,7 +562,9 @@ and "Movies 4K" split still shows both files from either library.
 
 The administrator setting `catalog.scope_versions_to_library` (default `false`)
 makes those reads answer only the versions stored in the named library, so an
-episode with no file there lists no versions. A read without `library_id` is
+episode with no file there lists no versions. An item that is not a member of the
+named library is read as if no `library_id` were sent, so it lists every accessible
+version. A read without `library_id` is
 unaffected, and so is `getWatchState`, watch-together selection, and the Jellyfin
 compatibility surface: an item always plays from its full accessible version list.
 No client change is needed: the setting only changes what an existing `library_id`

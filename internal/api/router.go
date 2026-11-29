@@ -1381,6 +1381,11 @@ func newChiRouter(deps Dependencies) chi.Router {
 			)
 			userImportHandler.ArtworkStore = deps.Blobs.Assets
 			userImportHandler.ArtworkResolver = deps.ArtworkResolver
+			if lists, ok := deps.WatchProviderService.(interface {
+				MDBListProfileLists() *watchsync.MDBListProfileLists
+			}); ok {
+				userImportHandler.ProfileMDBListLists = lists.MDBListProfileLists()
+			}
 		}
 		settingsHandler = handlers.NewSettingsHandler(deps.UserStoreProvider)
 		settingsHandler.DeviceSightings = deviceSightings
@@ -2374,6 +2379,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 		libraryCollectionHandler.ArtworkSigner = deps.ArtworkSigner
 		libraryCollectionHandler.FrontendFS = deps.FrontendFS
 		libraryCollectionHandler.Executor = &catalog.QueryExecutor{Pool: deps.DB}
+		libraryCollectionHandler.EpisodeRepo = episodeRepo
 		libraryCollectionHandler.SectionRepo = sectionRepo
 		libraryCollectionHandler.UserCollectionPool = deps.DB
 		libraryCollectionHandler.CollectionOwners = collectionOwners

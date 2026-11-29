@@ -180,7 +180,26 @@ function invalidateAdminDeviceCaches(
   // Device overrides derive from the canonical values list, which lives under
   // the userSettings key.
   queryClient.invalidateQueries({ queryKey: adminUserSettingValuesKey(authority, userId) });
+  // Admin › Devices (and each device's detail, under the same prefix) and the
+  // account's device card count overrides per device.
   queryClient.invalidateQueries({ queryKey: adminKeys.devices() });
+  queryClient.invalidateQueries({
+    queryKey: [...adminUsersKey(adminUserScope(authority)), ACCOUNT_DEVICES_QUERY, userId],
+  });
+}
+
+/** A Preferences write to a device-level value changes the device counts too. */
+function invalidateAfterPreferenceWrite(
+  queryClient: ReturnType<typeof useQueryClient>,
+  authority: ReturnType<typeof captureAdminSettingAuthority>,
+  userId: number,
+  identity: AdminSettingIdentity,
+) {
+  if (identity.scope === "profile_device") {
+    invalidateAdminDeviceCaches(queryClient, userId, authority);
+  } else {
+    queryClient.invalidateQueries({ queryKey: adminUserSettingValuesKey(authority, userId) });
+  }
 }
 
 /**
@@ -241,6 +260,8 @@ function dropAdminDeviceOverrideRows(
 }
 
 export const adminUsersKey = (scope = adminUserScope()) => [...adminKeys.users(), scope];
+/** The name of the account devices query (useAdminUserDevices) under adminUsersKey. */
+export const ACCOUNT_DEVICES_QUERY = "account-devices";
 export async function fetchAllAdminUsers(signal?: AbortSignal): Promise<AdminUser[]> {
   return listAdminUsers(captureAdminUserAuthority(), signal);
 }
@@ -400,9 +421,7 @@ export function useUpdateAdminUserSetting() {
       setAdminSettingValue(userId, key, identity, settingValueFromString(key, value), authority),
     onSuccess: (_data, variables) => {
       toast.success(t("web.admin.common.users.settingUpdated"));
-      queryClient.invalidateQueries({
-        queryKey: adminUserSettingValuesKey(authority, variables.userId),
-      });
+      invalidateAfterPreferenceWrite(queryClient, authority, variables.userId, variables.identity);
     },
     onError: (err) => {
       toastSettingWriteError(err, t("web.admin.common.users.settingSaveFailed"));
@@ -442,9 +461,7 @@ export function useDeleteAdminUserSetting() {
           variables.key,
         ]);
       }
-      queryClient.invalidateQueries({
-        queryKey: adminUserSettingValuesKey(authority, variables.userId),
-      });
+      invalidateAfterPreferenceWrite(queryClient, authority, variables.userId, variables.identity);
     },
     onError: (err) => {
       toastSettingWriteError(err, t("web.admin.common.users.settingResetFailed"));
