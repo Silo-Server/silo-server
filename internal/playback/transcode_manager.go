@@ -1259,11 +1259,11 @@ func (m *TranscodeManager) MonitorLocalTranscodeExit(sessionID string, session *
 		// When ffmpeg exits cleanly (no error), the segments are fully written and
 		// should remain servable until the client stops the session. This is
 		// critical for copy-mode where ffmpeg finishes writing all content much
-		// faster than real-time playback. Only tear down the session on error exits.
+		// faster than real-time playback. Only drop the transcode on error exits.
 		//
 		// Both facts come from one read: a segment request can restart the
-		// session between separate reads, and its replacement must not be torn
-		// down for the crash it recovered from.
+		// transcode between separate reads, and its replacement must not be
+		// dropped for the crash it recovered from.
 		crashed, restartsOnCPU := session.crashState()
 		if !crashed {
 			return
@@ -1399,8 +1399,8 @@ func (m *TranscodeManager) StartShutdownCleanup(ctx context.Context) <-chan stru
 // Returns true iff the live entry still matched expected and was torn down;
 // false iff a different (successor) or nil session held the slot and was left
 // untouched. Callers MUST treat this return as the authoritative gate for any
-// further teardown (e.g. stopping the upstream playback session): when it is
-// false, a successor owns the id and must not be disturbed.
+// further teardown of what the expected transcode served: when it is false, a
+// successor owns the id and must not be disturbed.
 func (m *TranscodeManager) CloseTranscodeSessionIf(sessionID string, expected *TranscodeSession, transcodeNodeURL string) bool {
 	m.transcodeMu.Lock()
 	current := m.transcodes[sessionID]
