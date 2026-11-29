@@ -1690,6 +1690,7 @@
 ./internal/metadata TestDefaultOrderSeriesMergesProvidersByNumberDB
 ./internal/metadata TestReorderedSeriesKeepsEpisodesWithoutItsProviderDB
 ./internal/metadata TestParkedPlaceholderKeepsItsFileNumbersDB
+./internal/metadata TestCreatedEpisodeTakesItsFileInOneRefreshDB
 ./internal/metadata TestSeriesShowsOtherNumberingIgnoresUnlistedRowsDB
 ./internal/metadata TestRenumberSkipsASupersededOrderDB
 ./internal/metadata TestRefreshSkipsWritesAfterAnOrderSaveDB

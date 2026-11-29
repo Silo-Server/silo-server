@@ -6084,6 +6084,8 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 	type preparedEpisodeWrite struct {
 		model    *models.Episode
 		provider EpisodeResult
+		// created is true when no stored row was at the episode's numbers.
+		created bool
 	}
 
 	// One targeted read replaces the per-season point lookups without loading
@@ -6721,7 +6723,7 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 			if dbEp.Title == "" {
 				dbEp.Title = fallbackEpisodeTitle(dbEp.EpisodeNumber)
 			}
-			return preparedEpisodeWrite{model: dbEp, provider: providerEpisode}, true
+			return preparedEpisodeWrite{model: dbEp, provider: providerEpisode, created: existingEpisode == nil}, true
 		}
 
 		finishEpisodeSequential := func(write preparedEpisodeWrite) {
@@ -6816,12 +6818,14 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 			}
 		}
 
+		created := false
 		if hasDuplicateEpisode {
 			for _, ep := range episodes {
 				if write, ok := prepareEpisode(ep, true); ok {
 					s.freeTakenEpisodeIDs(ctx, []*models.Episode{write.model})
 					if upsertEpisodeModel(write) {
 						finishEpisodeSequential(write)
+						created = created || write.created
 					}
 				}
 			}
@@ -6856,12 +6860,16 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 					func(preparedEpisodeWrite, error) {},
 				)
 				finishEpisodes(successfulWrites)
+				for _, write := range successfulWrites {
+					created = created || write.created
+				}
 			}
 		}
 		// Rows created above take their file numbers too; the renumber gave
-		// the existing rows theirs.
+		// the existing rows theirs. A file whose episode is a created row
+		// stayed where the renumber's relink found it, so it relinks again.
 		if renumbered && episodeStructureOf(ctx).fileNumbers {
-			if err := s.storeEpisodeFileNumbers(ctx, seriesID, episodes); err != nil {
+			if err := s.storeEpisodeFileNumbers(ctx, seriesID, episodes, created); err != nil {
 				slog.WarnContext(ctx, "metadata: storing episode file numbers failed", "component", "metadata",
 					"series_id", seriesID, "error", err)
 			}

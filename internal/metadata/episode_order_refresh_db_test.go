@@ -359,3 +359,48 @@ func TestParkedPlaceholderKeepsItsFileNumbersDB(t *testing.T) {
 		t.Errorf("the placeholder's progress is on %s, want it kept on %s", on, placeholder)
 	}
 }
+
+// The order drops A's file (file numbers -1), and the file it held, S01E05,
+// names B, which no row holds yet. The renumber's relink finds no row at
+// S01E05 and leaves the file on A; the same refresh then creates B, so the
+// file moves to B in that refresh rather than the next.
+func TestCreatedEpisodeTakesItsFileInOneRefreshDB(t *testing.T) {
+	pool := chainBuiltinTestPool(t)
+	f := newIdentifyLockFixture(pool)
+	series, tvdbID, nonce := insertRenumberTestSeries(t, pool, 710_000_000, "New owner show")
+	ids := seedEpisodeRows(t, f, series, "a"+tvdbID)
+	folder := insertTestFolder(t, pool, "series")
+	var fileID int
+	if err := pool.QueryRow(t.Context(), `
+		INSERT INTO media_files (media_folder_id, file_path, file_size, content_id, episode_id, season_number, episode_number)
+		VALUES ($1, $2, 1, $3, $4, 1, 5) RETURNING id`,
+		folder, fmt.Sprintf("/tv/Owner-%d/Season 01/Owner - S01E05.mkv", nonce), series, ids[0]).Scan(&fileID); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM media_files WHERE id = $1`, fileID) })
+	item, err := f.items.GetByID(t.Context(), series)
+	if err != nil {
+		t.Fatal(err)
+	}
+	targets := []EpisodeResult{
+		{SeasonNumber: 1, EpisodeNumber: 1, Title: "A", ProviderIDs: map[string]string{"tvdb": "a" + tvdbID}},
+		{SeasonNumber: 1, EpisodeNumber: 2, Title: "B", ProviderIDs: map[string]string{"tvdb": "b" + tvdbID},
+			FileNumbered: true, FileSeasonNumber: 1, FileEpisodeNumber: 5},
+	}
+	ctx := withEpisodeStructure(t.Context(), episodeStructure{provider: "tvdb", fileNumbers: true})
+
+	if _, err := f.service.persistSeasonAndEpisodeRows(ctx, item, map[string]string{"tvdb": tvdbID}, "en", "en",
+		[]SeasonResult{{SeasonNumber: 1}}, targets, MergeReplaceUnlocked); err != nil {
+		t.Fatal(err)
+	}
+
+	var on string
+	if err := pool.QueryRow(t.Context(), `
+		SELECT COALESCE(e.tvdb_id, '') FROM media_files mf JOIN episodes e ON e.content_id = mf.episode_id WHERE mf.id = $1`, fileID).
+		Scan(&on); err != nil {
+		t.Fatal(err)
+	}
+	if on != "b"+tvdbID {
+		t.Errorf("S01E05.mkv is on the episode with tvdb %q, want the created B", on)
+	}
+}

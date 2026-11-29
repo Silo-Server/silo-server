@@ -427,13 +427,28 @@ func (s *MetadataService) episodesOfCurrentNumbering(ctx context.Context, series
 }
 
 // storeEpisodeFileNumbers is writeEpisodeFileNumbers in a transaction of its
-// own.
-func (s *MetadataService) storeEpisodeFileNumbers(ctx context.Context, seriesID string, targets []EpisodeResult) error {
+// own. With relink (the refresh created episode rows after the renumber
+// relinked the series' files), it then relinks them again under the series
+// lock the renumber takes: a file whose episode is one of the new rows stayed
+// where it was, since that relink found no row at its numbers.
+func (s *MetadataService) storeEpisodeFileNumbers(ctx context.Context, seriesID string, targets []EpisodeResult, relink bool) error {
 	if s.dbPool == nil {
 		return nil
 	}
-	return pgx.BeginFunc(ctx, s.dbPool, func(tx pgx.Tx) error {
-		return writeEpisodeFileNumbers(ctx, tx, seriesID, episodeStructureOf(ctx).provider, targets)
+	return pgx.BeginTxFunc(ctx, s.dbPool, catalog.MetadataCurationTxOptions(ctx), func(tx pgx.Tx) error {
+		if relink {
+			if _, err := tx.Exec(ctx, `SELECT 1 FROM media_items WHERE content_id = $1 FOR UPDATE`, seriesID); err != nil {
+				return fmt.Errorf("lock series %s: %w", seriesID, err)
+			}
+		}
+		if err := writeEpisodeFileNumbers(ctx, tx, seriesID, episodeStructureOf(ctx).provider, targets); err != nil {
+			return err
+		}
+		if !relink {
+			return nil
+		}
+		_, _, err := s.relinkSeriesFiles(ctx, tx, seriesID)
+		return err
 	})
 }
 
