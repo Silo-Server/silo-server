@@ -2555,6 +2555,30 @@
       "value": "ऑटो"
     }
   ],
+  "settingsManifest.playback.connection_path.description": [
+    {
+      "type": 0,
+      "value": "“सिर्फ़ डायरेक्ट” चुनने पर भी, लोकल नेटवर्क कनेक्शन उपलब्ध होने पर उसी का इस्तेमाल किया जाता है।"
+    }
+  ],
+  "settingsManifest.playback.connection_path.label": [
+    {
+      "type": 0,
+      "value": "कनेक्शन पाथ"
+    }
+  ],
+  "settingsManifest.playback.connection_path.option.automatic": [
+    {
+      "type": 0,
+      "value": "अपने-आप"
+    }
+  ],
+  "settingsManifest.playback.connection_path.option.direct_only": [
+    {
+      "type": 0,
+      "value": "सिर्फ़ डायरेक्ट"
+    }
+  ],
   "settingsManifest.playback.intro_skip_mode.description": [
     {
       "type": 0,
@@ -25934,6 +25958,18 @@
       "value": "आगे-पीछे करते समय प्लेयर में दिखने वाले थंबनेल कॉन्फ़िगर किए गए पब्लिक एसेट स्टोरेज में बनाए जाते हैं। फ़ाइलें बैकग्राउंड में कम प्राथमिकता पर प्रोसेस की जाती हैं। इसे बंद करने पर लाइब्रेरी के प्रीव्यू मिट जाते हैं।"
     }
   ],
+  "web.admin.common.libraryEditor.advanced.trickplayGenerate": [
+    {
+      "type": 0,
+      "value": "FFmpeg से गायब प्रीव्यू बनाएँ"
+    }
+  ],
+  "web.admin.common.libraryEditor.advanced.trickplayGenerateDescription": [
+    {
+      "type": 0,
+      "value": "मीडिया फ़ाइलों के पास मौजूद .trickplay और .bif साइडकार पहले इस्तेमाल किए जाते हैं। सिर्फ़ साइडकार इंपोर्ट करने और FFmpeg से प्रीव्यू बनाना छोड़ने के लिए इसे बंद करें।"
+    }
+  ],
   "web.admin.common.libraryEditor.advanced.trickplayUnavailable": [
     {
       "type": 0,
@@ -29932,6 +29968,40 @@
       "value": "एडमिन उपयोगकर्ता"
     }
   ],
+  "web.admin.common.trickplay.badge.awaitingSidecarCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " साइडकार के इंतज़ार में"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " साइडकार के इंतज़ार में"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.common.trickplay.badge.detail": [
     {
       "type": 0,
@@ -30062,6 +30132,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.common.trickplay.badge.sidecarsOnly": [
+    {
+      "type": 0,
+      "value": "सिर्फ़ साइडकार"
     }
   ],
   "web.admin.common.trickplay.badge.srDetail": [
@@ -30230,6 +30306,42 @@
     {
       "type": 0,
       "value": "नए प्रीव्यू तैयार होने तक प्लेयर मौजूदा प्रीव्यू ही इस्तेमाल करते हैं।"
+    }
+  ],
+  "web.admin.common.trickplay.sidecarStatus.awaiting_sidecar": [
+    {
+      "type": 0,
+      "value": "साइडकार का इंतज़ार"
+    }
+  ],
+  "web.admin.common.trickplay.sidecarStatus.sidecar_invalid": [
+    {
+      "type": 0,
+      "value": "अमान्य साइडकार"
+    }
+  ],
+  "web.admin.common.trickplay.sidecarStatus.sidecar_stale": [
+    {
+      "type": 0,
+      "value": "पुराना साइडकार"
+    }
+  ],
+  "web.admin.common.trickplay.source.generated": [
+    {
+      "type": 0,
+      "value": "जनरेट किया गया"
+    }
+  ],
+  "web.admin.common.trickplay.source.sidecar_bif": [
+    {
+      "type": 0,
+      "value": "साइडकार (.bif)"
+    }
+  ],
+  "web.admin.common.trickplay.source.sidecar_trickplay": [
+    {
+      "type": 0,
+      "value": "साइडकार (.trickplay)"
     }
   ],
   "web.admin.common.trickplay.state.off": [

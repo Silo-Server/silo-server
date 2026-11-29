@@ -2587,6 +2587,30 @@
       "value": "⟦Åûţö~~⟧"
     }
   ],
+  "settingsManifest.playback.connection_path.description": [
+    {
+      "type": 0,
+      "value": "⟦Đîŕéçţ öñļý šţîļļ ûšéš ţĥé ļöçåļ ñéţŵöŕķ çöññéçţîöñ ŵĥéñ öñé îš åṽåîļåƀļé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "settingsManifest.playback.connection_path.label": [
+    {
+      "type": 0,
+      "value": "⟦Çöññéçţîöñ þåţĥ~~~~~~⟧"
+    }
+  ],
+  "settingsManifest.playback.connection_path.option.automatic": [
+    {
+      "type": 0,
+      "value": "⟦Åûţöɱåţîç~~~~⟧"
+    }
+  ],
+  "settingsManifest.playback.connection_path.option.direct_only": [
+    {
+      "type": 0,
+      "value": "⟦Đîŕéçţ öñļý~~~~~⟧"
+    }
+  ],
   "settingsManifest.playback.intro_skip_mode.description": [
     {
       "type": 0,
@@ -28378,6 +28402,18 @@
       "value": "⟦Ṁåķéš ţĥé ţĥûɱƀñåîļš þļåýéŕš šĥöŵ ŵĥîļé šééķîñĝ, îñ ţĥé çöñƒîĝûŕéđ þûƀļîç åššéţ šţöŕåĝé. Ƒîļéš åŕé þŕöçéššéđ îñ ţĥé ƀåçķĝŕöûñđ åţ ļöŵ þŕîöŕîţý. Ţûŕñîñĝ ţĥîš öƒƒ đéļéţéš ţĥé ļîƀŕåŕý'š þŕéṽîéŵš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
+  "web.admin.common.libraryEditor.advanced.trickplayGenerate": [
+    {
+      "type": 0,
+      "value": "⟦Ĝéñéŕåţé ɱîššîñĝ þŕéṽîéŵš ŵîţĥ ƑƑɱþéĝ~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.common.libraryEditor.advanced.trickplayGenerateDescription": [
+    {
+      "type": 0,
+      "value": "⟦Éẋîšţîñĝ .ţŕîçķþļåý åñđ .ƀîƒ šîđéçåŕš ñéẋţ ţö ɱéđîå ƒîļéš åŕé ûšéđ ƒîŕšţ. Ţûŕñ ţĥîš öƒƒ ţö îñĝéšţ šîđéçåŕš öñļý åñđ šķîþ ƑƑɱþéĝ ĝéñéŕåţîöñ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
   "web.admin.common.libraryEditor.advanced.trickplayUnavailable": [
     {
       "type": 0,
@@ -32712,6 +32748,48 @@
       "value": "⟦Åđɱîñ Ûšéŕš~~~~~⟧"
     }
   ],
+  "web.admin.common.trickplay.badge.awaitingSidecarCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " åŵåîţîñĝ šîđéçåŕ~~~~~~~⟧"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " åŵåîţîñĝ šîđéçåŕ~~~~~~~⟧"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.common.trickplay.badge.detail": [
     {
       "type": 0,
@@ -32870,6 +32948,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.common.trickplay.badge.sidecarsOnly": [
+    {
+      "type": 0,
+      "value": "⟦šîđéçåŕš öñļý~~~~~~⟧"
     }
   ],
   "web.admin.common.trickplay.badge.srDetail": [
@@ -33066,6 +33150,42 @@
     {
       "type": 0,
       "value": "⟦Þļåýéŕš ķééþ ţĥé çûŕŕéñţ þŕéṽîéŵš ûñţîļ ţĥé ñéŵ öñéš åŕé ŕéåđý.~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.common.trickplay.sidecarStatus.awaiting_sidecar": [
+    {
+      "type": 0,
+      "value": "⟦Åŵåîţîñĝ šîđéçåŕ~~~~~~~⟧"
+    }
+  ],
+  "web.admin.common.trickplay.sidecarStatus.sidecar_invalid": [
+    {
+      "type": 0,
+      "value": "⟦Îñṽåļîđ šîđéçåŕ~~~~~~⟧"
+    }
+  ],
+  "web.admin.common.trickplay.sidecarStatus.sidecar_stale": [
+    {
+      "type": 0,
+      "value": "⟦Šîđéçåŕ šţåļé~~~~~~⟧"
+    }
+  ],
+  "web.admin.common.trickplay.source.generated": [
+    {
+      "type": 0,
+      "value": "⟦Ĝéñéŕåţéđ~~~~⟧"
+    }
+  ],
+  "web.admin.common.trickplay.source.sidecar_bif": [
+    {
+      "type": 0,
+      "value": "⟦Šîđéçåŕ (.ƀîƒ)~~~~~~⟧"
+    }
+  ],
+  "web.admin.common.trickplay.source.sidecar_trickplay": [
+    {
+      "type": 0,
+      "value": "⟦Šîđéçåŕ (.ţŕîçķþļåý)~~~~~~~~⟧"
     }
   ],
   "web.admin.common.trickplay.state.off": [
@@ -74138,6 +74258,12 @@
       "value": "⟦Ñö đéṽîçé îš çöññéçţéđ đîŕéçţļý.~~~~~~~~~~~~~⟧"
     }
   ],
+  "web.admin.settings.network.direct.connected.emptyOnThisServer": [
+    {
+      "type": 0,
+      "value": "⟦Ñö đéṽîçé îš çöññéçţéđ đîŕéçţļý ţö ţĥîš šéŕṽéŕ.~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
   "web.admin.settings.network.direct.connected.peerEndpoint": [
     {
       "type": 0,
@@ -74324,6 +74450,12 @@
     {
       "type": 0,
       "value": "⟦Ļîšţéñéŕš~~~~⟧"
+    }
+  ],
+  "web.admin.settings.network.direct.loadError": [
+    {
+      "type": 0,
+      "value": "⟦Çöûļđ ñöţ ļöåđ ţĥé đîŕéçţ çöññéçţîöñ šéţţîñĝš. Ŕéţŕý ƀéƒöŕé éđîţîñĝ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.settings.network.direct.observedAddress": [
@@ -86756,6 +86888,60 @@
       "value": "⟦Ļéţ ûšéŕš çŕéåţé ÅÞÎ ķéýš~~~~~~~~~~⟧"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.blockedExplain": [
+    {
+      "type": 0,
+      "value": "⟦Þåššŵöŕđ šîĝñ-îñ çåñ'ţ ƀé ţûŕñéđ öƒƒ ŵĥîļé ţĥéšé åççöûñţš åŕé ļîšţéđ. Ļîñķ éåçĥ öñé ţö å "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " åççöûñţ ƒŕöɱ îţš þåĝé îñ Ûšéŕš, öŕ ĝîṽé å ƀŕéåķ-ĝļåšš åđɱîñ å þåššŵöŕđ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.blockedHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " åççöûñţ ŵöûļđ ƀé ļéƒţ ŵîţĥ öñļý Šîļö åþþ ķéýš, öŕ ñö ŵåý îñ~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " åççöûñţš ŵöûļđ ƀé ļéƒţ ŵîţĥ öñļý Šîļö åþþ ķéýš, öŕ ñö ŵåý îñ~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.confirm": [
     {
       "type": 0,
@@ -86974,10 +87160,22 @@
       "value": "⟦Éɱåîļ ɱåţçĥîñĝ îš öƒƒ~~~~~~~~~⟧"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.reason.keysOnly": [
+    {
+      "type": 0,
+      "value": "⟦Öñļý åþþ ķéýš ŵöûļđ šîĝñ îţ îñ~~~~~~~~~~~~⟧"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.reason.noEmail": [
     {
       "type": 0,
       "value": "⟦Ñö éɱåîļ~~~~⟧"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.reason.noWayIn": [
+    {
+      "type": 0,
+      "value": "⟦Çöûļđñ'ţ šîĝñ îñ åţ åļļ~~~~~~~~~~⟧"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.sessions": [

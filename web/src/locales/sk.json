@@ -2601,6 +2601,30 @@
       "value": "Automaticky"
     }
   ],
+  "settingsManifest.playback.connection_path.description": [
+    {
+      "type": 0,
+      "value": "Možnosť Iba priamo stále používa pripojenie cez lokálnu sieť, keď je k dispozícii."
+    }
+  ],
+  "settingsManifest.playback.connection_path.label": [
+    {
+      "type": 0,
+      "value": "Cesta pripojenia"
+    }
+  ],
+  "settingsManifest.playback.connection_path.option.automatic": [
+    {
+      "type": 0,
+      "value": "Automaticky"
+    }
+  ],
+  "settingsManifest.playback.connection_path.option.direct_only": [
+    {
+      "type": 0,
+      "value": "Iba priamo"
+    }
+  ],
   "settingsManifest.playback.intro_skip_mode.description": [
     {
       "type": 0,
@@ -31020,6 +31044,18 @@
       "value": "Vytvára miniatúry, ktoré prehrávače zobrazujú pri pretáčaní, v nakonfigurovanom verejnom úložisku súborov. Súbory sa spracúvajú na pozadí s nízkou prioritou. Vypnutím tejto možnosti sa náhľady knižnice odstránia."
     }
   ],
+  "web.admin.common.libraryEditor.advanced.trickplayGenerate": [
+    {
+      "type": 0,
+      "value": "Generovať chýbajúce náhľady pomocou FFmpeg"
+    }
+  ],
+  "web.admin.common.libraryEditor.advanced.trickplayGenerateDescription": [
+    {
+      "type": 0,
+      "value": "Najprv sa použijú existujúce sprievodné súbory .trickplay a .bif vedľa mediálnych súborov. Po vypnutí sa budú importovať iba sprievodné súbory a generovanie pomocou FFmpeg sa vynechá."
+    }
+  ],
   "web.admin.common.libraryEditor.advanced.trickplayUnavailable": [
     {
       "type": 0,
@@ -36022,6 +36058,64 @@
       "value": "Správca – Používatelia"
     }
   ],
+  "web.admin.common.trickplay.badge.awaitingSidecarCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " súbor čaká na sprievodný súbor"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " súbory čakajú na sprievodný súbor"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " súboru čaká na sprievodný súbor"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " súborov čaká na sprievodný súbor"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.common.trickplay.badge.detail": [
     {
       "type": 0,
@@ -36224,6 +36318,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.common.trickplay.badge.sidecarsOnly": [
+    {
+      "type": 0,
+      "value": "iba sprievodné súbory"
     }
   ],
   "web.admin.common.trickplay.badge.srDetail": [
@@ -36436,6 +36536,42 @@
     {
       "type": 0,
       "value": "Prehrávače používajú súčasné náhľady, kým nebudú pripravené nové."
+    }
+  ],
+  "web.admin.common.trickplay.sidecarStatus.awaiting_sidecar": [
+    {
+      "type": 0,
+      "value": "Čaká na sprievodný súbor"
+    }
+  ],
+  "web.admin.common.trickplay.sidecarStatus.sidecar_invalid": [
+    {
+      "type": 0,
+      "value": "Neplatný sprievodný súbor"
+    }
+  ],
+  "web.admin.common.trickplay.sidecarStatus.sidecar_stale": [
+    {
+      "type": 0,
+      "value": "Zastaraný sprievodný súbor"
+    }
+  ],
+  "web.admin.common.trickplay.source.generated": [
+    {
+      "type": 0,
+      "value": "Vygenerované"
+    }
+  ],
+  "web.admin.common.trickplay.source.sidecar_bif": [
+    {
+      "type": 0,
+      "value": "Sprievodný súbor (.bif)"
+    }
+  ],
+  "web.admin.common.trickplay.source.sidecar_trickplay": [
+    {
+      "type": 0,
+      "value": "Sprievodný súbor (.trickplay)"
     }
   ],
   "web.admin.common.trickplay.state.off": [

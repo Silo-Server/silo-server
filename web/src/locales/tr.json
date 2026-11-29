@@ -2555,6 +2555,30 @@
       "value": "Otomatik"
     }
   ],
+  "settingsManifest.playback.connection_path.description": [
+    {
+      "type": 0,
+      "value": "“Yalnızca doğrudan” seçeneği, kullanılabilir olduğunda yerel ağ bağlantısını yine de kullanır."
+    }
+  ],
+  "settingsManifest.playback.connection_path.label": [
+    {
+      "type": 0,
+      "value": "Bağlantı yolu"
+    }
+  ],
+  "settingsManifest.playback.connection_path.option.automatic": [
+    {
+      "type": 0,
+      "value": "Otomatik"
+    }
+  ],
+  "settingsManifest.playback.connection_path.option.direct_only": [
+    {
+      "type": 0,
+      "value": "Yalnızca doğrudan"
+    }
+  ],
   "settingsManifest.playback.intro_skip_mode.description": [
     {
       "type": 0,
@@ -25822,6 +25846,18 @@
       "value": "Oynatıcıların sarma sırasında gösterdiği küçük resimleri yapılandırılmış genel varlık depolamasında oluşturur. Dosyalar arka planda düşük öncelikle işlenir. Bu seçeneği kapatmak kitaplığın önizlemelerini siler."
     }
   ],
+  "web.admin.common.libraryEditor.advanced.trickplayGenerate": [
+    {
+      "type": 0,
+      "value": "Eksik önizlemeleri FFmpeg ile oluştur"
+    }
+  ],
+  "web.admin.common.libraryEditor.advanced.trickplayGenerateDescription": [
+    {
+      "type": 0,
+      "value": "Önce medya dosyalarının yanındaki mevcut .trickplay ve .bif yan dosyaları kullanılır. Yalnızca yan dosyaları içe aktarmak ve FFmpeg ile oluşturmayı atlamak için bunu kapatın."
+    }
+  ],
   "web.admin.common.libraryEditor.advanced.trickplayUnavailable": [
     {
       "type": 0,
@@ -29804,6 +29840,48 @@
       "value": "Yönetim: Kullanıcılar"
     }
   ],
+  "web.admin.common.trickplay.badge.awaitingSidecarCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "yan dosya bekleyen "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " dosya"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "yan dosya bekleyen "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " dosya"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.common.trickplay.badge.detail": [
     {
       "type": 0,
@@ -29930,6 +30008,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.common.trickplay.badge.sidecarsOnly": [
+    {
+      "type": 0,
+      "value": "yalnızca yan dosyalar"
     }
   ],
   "web.admin.common.trickplay.badge.srDetail": [
@@ -30094,6 +30178,42 @@
     {
       "type": 0,
       "value": "Oynatıcılar, yenileri hazır olana kadar mevcut önizlemeleri kullanmaya devam eder."
+    }
+  ],
+  "web.admin.common.trickplay.sidecarStatus.awaiting_sidecar": [
+    {
+      "type": 0,
+      "value": "Yan dosya bekleniyor"
+    }
+  ],
+  "web.admin.common.trickplay.sidecarStatus.sidecar_invalid": [
+    {
+      "type": 0,
+      "value": "Geçersiz yan dosya"
+    }
+  ],
+  "web.admin.common.trickplay.sidecarStatus.sidecar_stale": [
+    {
+      "type": 0,
+      "value": "Yan dosya güncel değil"
+    }
+  ],
+  "web.admin.common.trickplay.source.generated": [
+    {
+      "type": 0,
+      "value": "Oluşturuldu"
+    }
+  ],
+  "web.admin.common.trickplay.source.sidecar_bif": [
+    {
+      "type": 0,
+      "value": "Yan dosya (.bif)"
+    }
+  ],
+  "web.admin.common.trickplay.source.sidecar_trickplay": [
+    {
+      "type": 0,
+      "value": "Yan dosya (.trickplay)"
     }
   ],
   "web.admin.common.trickplay.state.off": [

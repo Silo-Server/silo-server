@@ -1292,16 +1292,11 @@ own fail-closed answer, never a success.
   because the older build would read the first as a session with no recorded
   origin, which may still create API keys and link providers, and collect the
   second as an ordinary device sign-in.
-- Promotion of the account revokes keys, the sessions keys opened, API keys
-  and links, and nothing else on this release, so a `demo` session survives a
-  promotion and refreshes with the administrator role.
-  `TestAdminPromotionKeepsDemoSessionDB` (`internal/api/handlers`) records it
-  through `AdminHandler.UpdateAdminAccount`, the path an administrator's
-  promotion takes. The change that signs an account out everywhere at
-  promotion revokes every session in that same call, so once it is merged the
-  test's refresh is refused and the test fails until it is inverted to assert
-  the `demo` session ends. Ending `demo` sessions at promotion belongs with
-  the rule that lists what promotion ends.
+- Promoting the account to admin revokes every session of the account in the
+  same transaction, `demo` sessions included, so no `demo` session refreshes
+  with the administrator role. `TestAdminPromotionEndsDemoSessionDB`
+  (`internal/api/handlers`) shows it through `AdminHandler.UpdateAdminAccount`,
+  the path an administrator's promotion takes.
 
 **The household's main profile.** Every profile of a household shares the
 account and its login session, so a change that creates lasting access to the

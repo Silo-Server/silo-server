@@ -2217,10 +2217,13 @@ visitor approves "sign in on the TV" from the web demo. The device collects a `d
 too, never one more trusted than the session that let it in, and the same applies to Quick
 Connect and the remote-playback handoff. A `demo` session keeps its kind when it refreshes.
 
-A demo session outlives turning demo mode off and, on this release, a promotion of the
-account (`TestAdminPromotionKeepsDemoSessionDB` in `internal/api/handlers` records it); disabling the account ends it, as it ends every session. Before turning demo mode
+A demo session outlives turning demo mode off, as a password visitor's session does.
+Promoting the account to admin or disabling it ends it, as it ends every session of the
+account, so no visitor's session becomes an administrator's
+(`TestAdminPromotionEndsDemoSessionDB` in `internal/api/handlers`). Before turning demo mode
 off on a public demo, or giving the demo account any other use, sign the account out
-everywhere (`deleteAdminUserLoginSessions`).
+everywhere (`deleteAdminUserLoginSessions`): a permission or access-group change keeps its
+sessions.
 
 ## Policy discovery
 

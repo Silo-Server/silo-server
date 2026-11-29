@@ -2535,6 +2535,30 @@
       "value": "Automaattinen"
     }
   ],
+  "settingsManifest.playback.connection_path.description": [
+    {
+      "type": 0,
+      "value": "Vaihtoehto Vain suora käyttää silti lähiverkkoyhteyttä, kun sellainen on saatavilla."
+    }
+  ],
+  "settingsManifest.playback.connection_path.label": [
+    {
+      "type": 0,
+      "value": "Yhteysreitti"
+    }
+  ],
+  "settingsManifest.playback.connection_path.option.automatic": [
+    {
+      "type": 0,
+      "value": "Automaattinen"
+    }
+  ],
+  "settingsManifest.playback.connection_path.option.direct_only": [
+    {
+      "type": 0,
+      "value": "Vain suora"
+    }
+  ],
   "settingsManifest.playback.intro_skip_mode.description": [
     {
       "type": 0,
@@ -25998,6 +26022,18 @@
       "value": "Luo pikkukuvat, joita soittimet näyttävät kelattaessa, määritettyyn julkiseen resurssitallennustilaan. Tiedostot käsitellään taustalla matalalla prioriteetilla. Kun tämä poistetaan käytöstä, kirjaston esikatselukuvat poistetaan."
     }
   ],
+  "web.admin.common.libraryEditor.advanced.trickplayGenerate": [
+    {
+      "type": 0,
+      "value": "Puuttuvien esikatselujen luonti FFmpegillä"
+    }
+  ],
+  "web.admin.common.libraryEditor.advanced.trickplayGenerateDescription": [
+    {
+      "type": 0,
+      "value": "Mediatiedostojen vieressä olevia .trickplay- ja .bif-sivutiedostoja käytetään ensin. Poista tämä käytöstä, jos haluat tuoda vain sivutiedostot ja ohittaa FFmpegillä luomisen."
+    }
+  ],
   "web.admin.common.libraryEditor.advanced.trickplayUnavailable": [
     {
       "type": 0,
@@ -30056,6 +30092,40 @@
       "value": "Hallinta – Käyttäjät"
     }
   ],
+  "web.admin.common.trickplay.badge.awaitingSidecarCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " odottaa sivutiedostoa"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " odottaa sivutiedostoa"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.common.trickplay.badge.detail": [
     {
       "type": 0,
@@ -30186,6 +30256,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.common.trickplay.badge.sidecarsOnly": [
+    {
+      "type": 0,
+      "value": "vain sivutiedostot"
     }
   ],
   "web.admin.common.trickplay.badge.srDetail": [
@@ -30350,6 +30426,42 @@
     {
       "type": 0,
       "value": "Soittimet käyttävät nykyisiä esikatseluja, kunnes uudet ovat valmiita."
+    }
+  ],
+  "web.admin.common.trickplay.sidecarStatus.awaiting_sidecar": [
+    {
+      "type": 0,
+      "value": "Odottaa sivutiedostoa"
+    }
+  ],
+  "web.admin.common.trickplay.sidecarStatus.sidecar_invalid": [
+    {
+      "type": 0,
+      "value": "Virheellinen sivutiedosto"
+    }
+  ],
+  "web.admin.common.trickplay.sidecarStatus.sidecar_stale": [
+    {
+      "type": 0,
+      "value": "Vanhentunut sivutiedosto"
+    }
+  ],
+  "web.admin.common.trickplay.source.generated": [
+    {
+      "type": 0,
+      "value": "Luotu"
+    }
+  ],
+  "web.admin.common.trickplay.source.sidecar_bif": [
+    {
+      "type": 0,
+      "value": "Sivutiedosto (.bif)"
+    }
+  ],
+  "web.admin.common.trickplay.source.sidecar_trickplay": [
+    {
+      "type": 0,
+      "value": "Sivutiedosto (.trickplay)"
     }
   ],
   "web.admin.common.trickplay.state.off": [

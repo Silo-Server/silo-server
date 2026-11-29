@@ -603,6 +603,7 @@ var capabilityMembers = map[string]capabilityMember{
 	"getAccountPasswordCapability allowed":                 {governs: []string{"changePassword"}},
 	"getApplePushRegistrationCapabilities allowed":         {governs: []string{"registerApplePushDevice", "resetApplePushInstallation"}},
 	"getPushRegistrationCapabilities allowed":              {governs: []string{"registerPushDevice", "unregisterPushDevice"}},
+	"getDirectConnectionsCapability allowed":               {governs: []string{"enrollDirectConnectionDevice"}},
 	"getDiagnosticsCapabilities allowed":                   {governs: []string{"uploadDiagnosticsReport", "createDiagnosticsUpload", "putDiagnosticsUploadChunk", "completeDiagnosticsUpload", "abortDiagnosticsUpload"}},
 	"getDownloadCapability allowed":                        {governs: downloadOperations},
 	"getDownloadCapability download_allowed":               {governs: downloadOperations},

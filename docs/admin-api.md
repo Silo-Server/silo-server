@@ -4024,6 +4024,7 @@ identifies the acting administrator. Actor filters use
 | `profile.hidden_cleared` | `clearAdminUserHiddenProfile` | `sync_id` (before). The removed profile has no ID on this server, so `target_id` is its `sync_id` |
 | `profile.edit_dismissed` | `dismissAdminUserSettledProfileEdit` | `settled_edit`: the field whose settled record was dismissed (before) |
 | `profile.updated` | `allowTitle`, `disallowTitle`, `allowCollection`, `disallowCollection`, `allowCollectionTitles`; target is the profile the allowance is for | `allowed_title` or `allowed_collection` (the item or collection ID, after when allowed, before when removed); `allowed_titles_added` count for a copy |
+| `direct_connection.enrolled` | `enrollDirectConnectionDevice`; target is the device ID; recorded for the first enrollment of a node key for a device (a key replacement included), not for a renewal of the same key | `device_id`, `node_key` (after); never the signaling ticket |
 
 `changes` lists changed allowlisted fields. `before` and `after` are optional
 strings containing canonical JSON values: JSON null represents an unset account

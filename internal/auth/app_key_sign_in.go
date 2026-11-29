@@ -116,7 +116,15 @@ type AppKeySignIn struct {
 	service    *Service
 	joins      JoinClaimer
 	now        func() time.Time
+	// withdrawer withdraws the direct-connection entries of the sessions a
+	// key revocation ended, after it commits; nil until
+	// SetSessionWithdrawer.
+	withdrawer SessionWithdrawer
 }
+
+// SetSessionWithdrawer wires what runs for each login session that revoking
+// a device key ended, once the revocation has committed.
+func (a *AppKeySignIn) SetSessionWithdrawer(w SessionWithdrawer) { a.withdrawer = w }
 
 // NewAppKeySignIn returns the app key sign-in service. service opens the
 // sessions.
@@ -373,6 +381,7 @@ func (a *AppKeySignIn) SignIn(ctx context.Context, req KeyRequest) (*KeySignInRe
 		}
 	}
 	gone := false
+	var ended []string
 	out := &KeySignInResult{ReplyKey: *payload.ReplyKey, Challenge: payload.Challenge, DeviceID: device.ID}
 	err = a.inTx(ctx, func(tx pgx.Tx) error {
 		user, err := lockEnabledUser(ctx, tx, device.UserID)
@@ -382,7 +391,8 @@ func (a *AppKeySignIn) SignIn(ctx context.Context, req KeyRequest) (*KeySignInRe
 		chain, err := lockChain(ctx, tx, user, bindingOfDeviceKey(device))
 		if errors.Is(err, errKeyIdentityGone) {
 			gone = true
-			return revokeDeviceKeyTx(ctx, tx, user.ID, device.ID)
+			ended, err = revokeDeviceKeyTx(ctx, tx, user.ID, device.ID)
+			return err
 		}
 		if err != nil {
 			return err
@@ -425,6 +435,7 @@ func (a *AppKeySignIn) SignIn(ctx context.Context, req KeyRequest) (*KeySignInRe
 		return nil, err
 	}
 	if gone {
+		withdrawEndedSessions(ctx, a.withdrawer, device.UserID, ended)
 		return nil, ErrKeySignatureInvalid
 	}
 	return a.signedIn(ctx, out), nil

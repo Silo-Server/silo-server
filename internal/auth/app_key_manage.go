@@ -61,7 +61,8 @@ func (a *AppKeySignIn) ListOwnKeys(ctx context.Context, claims *Claims) (OwnAppK
 }
 
 // RevokeOwnDeviceKey revokes one of the account's device keys from the
-// account's own login session, ending every session the key opened. A
+// account's own login session, ending every session the key opened and,
+// once that commits, withdrawing their direct-connection entries. A
 // device may revoke its own key, which ends the session asking. A session
 // from a grant-enrolled app key may revoke only that key; a session opened
 // by device sign-in may revoke none.
@@ -80,7 +81,12 @@ func (a *AppKeySignIn) RevokeOwnDeviceKey(ctx context.Context, claims *Claims, i
 	} else if !origin.Allows(ActionManageKeys) {
 		return ErrSessionNotAllowed
 	}
-	return a.keys.RevokeDeviceKey(ctx, claims.UserID, id)
+	ended, err := a.keys.RevokeDeviceKey(ctx, claims.UserID, id)
+	if err != nil {
+		return err
+	}
+	withdrawEndedSessions(ctx, a.withdrawer, claims.UserID, ended)
+	return nil
 }
 
 // ReplacePersonKey makes key the account's person key, from the account's

@@ -2559,6 +2559,30 @@
       "value": "אוטומטי"
     }
   ],
+  "settingsManifest.playback.connection_path.description": [
+    {
+      "type": 0,
+      "value": "גם באפשרות ”ישיר בלבד” נעשה שימוש בחיבור דרך הרשת המקומית כשהוא זמין."
+    }
+  ],
+  "settingsManifest.playback.connection_path.label": [
+    {
+      "type": 0,
+      "value": "נתיב החיבור"
+    }
+  ],
+  "settingsManifest.playback.connection_path.option.automatic": [
+    {
+      "type": 0,
+      "value": "אוטומטי"
+    }
+  ],
+  "settingsManifest.playback.connection_path.option.direct_only": [
+    {
+      "type": 0,
+      "value": "ישיר בלבד"
+    }
+  ],
   "settingsManifest.playback.intro_skip_mode.description": [
     {
       "type": 0,
@@ -28386,6 +28410,18 @@
       "value": "יוצר את התמונות הממוזערות שהנגנים מציגים בזמן מעבר למיקום אחר, באחסון הנכסים הציבורי שהוגדר. הקבצים מעובדים ברקע בעדיפות נמוכה. כיבוי האפשרות מוחק את התצוגות המקדימות של הספרייה."
     }
   ],
+  "web.admin.common.libraryEditor.advanced.trickplayGenerate": [
+    {
+      "type": 0,
+      "value": "יצירת תצוגות מקדימות חסרות עם FFmpeg"
+    }
+  ],
+  "web.admin.common.libraryEditor.advanced.trickplayGenerateDescription": [
+    {
+      "type": 0,
+      "value": "קבצים נלווים קיימים מסוג \u200E.trickplay ו-\u200E.bif שנמצאים ליד קובצי המדיה משמשים קודם. אפשר לכבות את האפשרות הזו כדי לייבא קבצים נלווים בלבד ולדלג על היצירה עם FFmpeg."
+    }
+  ],
   "web.admin.common.libraryEditor.advanced.trickplayUnavailable": [
     {
       "type": 0,
@@ -32850,6 +32886,48 @@
       "value": "ניהול – משתמשים"
     }
   ],
+  "web.admin.common.trickplay.badge.awaitingSidecarCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "קובץ אחד ממתין לקובץ נלווה"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " קבצים ממתינים לקובץ נלווה"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " קבצים ממתינים לקובץ נלווה"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.common.trickplay.badge.detail": [
     {
       "type": 0,
@@ -33004,6 +33082,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.common.trickplay.badge.sidecarsOnly": [
+    {
+      "type": 0,
+      "value": "קבצים נלווים בלבד"
     }
   ],
   "web.admin.common.trickplay.badge.srDetail": [
@@ -33188,6 +33272,42 @@
     {
       "type": 0,
       "value": "הנגנים ממשיכים להשתמש בתצוגות המקדימות הנוכחיות עד שהחדשות יהיו מוכנות."
+    }
+  ],
+  "web.admin.common.trickplay.sidecarStatus.awaiting_sidecar": [
+    {
+      "type": 0,
+      "value": "ממתין לקובץ נלווה"
+    }
+  ],
+  "web.admin.common.trickplay.sidecarStatus.sidecar_invalid": [
+    {
+      "type": 0,
+      "value": "קובץ נלווה לא תקין"
+    }
+  ],
+  "web.admin.common.trickplay.sidecarStatus.sidecar_stale": [
+    {
+      "type": 0,
+      "value": "קובץ נלווה לא עדכני"
+    }
+  ],
+  "web.admin.common.trickplay.source.generated": [
+    {
+      "type": 0,
+      "value": "נוצר ב-Silo"
+    }
+  ],
+  "web.admin.common.trickplay.source.sidecar_bif": [
+    {
+      "type": 0,
+      "value": "קובץ נלווה (\u200E.bif)"
+    }
+  ],
+  "web.admin.common.trickplay.source.sidecar_trickplay": [
+    {
+      "type": 0,
+      "value": "קובץ נלווה (\u200E.trickplay)"
     }
   ],
   "web.admin.common.trickplay.state.off": [

@@ -2584,6 +2584,30 @@
       "value": "Automātiski"
     }
   ],
+  "settingsManifest.playback.connection_path.description": [
+    {
+      "type": 0,
+      "value": "Opcija „Tikai tiešais savienojums” joprojām izmanto lokālā tīkla savienojumu, ja tāds ir pieejams."
+    }
+  ],
+  "settingsManifest.playback.connection_path.label": [
+    {
+      "type": 0,
+      "value": "Savienojuma ceļš"
+    }
+  ],
+  "settingsManifest.playback.connection_path.option.automatic": [
+    {
+      "type": 0,
+      "value": "Automātiski"
+    }
+  ],
+  "settingsManifest.playback.connection_path.option.direct_only": [
+    {
+      "type": 0,
+      "value": "Tikai tiešais savienojums"
+    }
+  ],
   "settingsManifest.playback.intro_skip_mode.description": [
     {
       "type": 0,
@@ -29145,6 +29169,18 @@
       "value": "Izveido sīktēlus, ko atskaņotāji rāda pārtīšanas laikā, konfigurētajā publisko līdzekļu krātuvē. Faili tiek apstrādāti fonā ar zemu prioritāti. Izslēdzot šo opciju, bibliotēkas priekšskatījumi tiek dzēsti."
     }
   ],
+  "web.admin.common.libraryEditor.advanced.trickplayGenerate": [
+    {
+      "type": 0,
+      "value": "Ģenerēt trūkstošos priekšskatījumus ar FFmpeg"
+    }
+  ],
+  "web.admin.common.libraryEditor.advanced.trickplayGenerateDescription": [
+    {
+      "type": 0,
+      "value": "Vispirms tiek izmantoti esošie .trickplay un .bif blakusfaili, kas atrodas blakus multivides failiem. Izslēdziet šo opciju, lai importētu tikai blakusfailus un izlaistu ģenerēšanu ar FFmpeg."
+    }
+  ],
   "web.admin.common.libraryEditor.advanced.trickplayUnavailable": [
     {
       "type": 0,
@@ -33725,6 +33761,52 @@
       "value": "Administratora lietotāji"
     }
   ],
+  "web.admin.common.trickplay.badge.awaitingSidecarCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " faili gaida blakusfailu"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " fails gaida blakusfailu"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " faili gaida blakusfailu"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.common.trickplay.badge.detail": [
     {
       "type": 0,
@@ -33891,6 +33973,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.common.trickplay.badge.sidecarsOnly": [
+    {
+      "type": 0,
+      "value": "tikai blakusfaili"
     }
   ],
   "web.admin.common.trickplay.badge.srDetail": [
@@ -34079,6 +34167,42 @@
     {
       "type": 0,
       "value": "Atskaņotāji izmanto pašreizējos priekšskatījumus, līdz jaunie ir gatavi."
+    }
+  ],
+  "web.admin.common.trickplay.sidecarStatus.awaiting_sidecar": [
+    {
+      "type": 0,
+      "value": "Gaida blakusfailu"
+    }
+  ],
+  "web.admin.common.trickplay.sidecarStatus.sidecar_invalid": [
+    {
+      "type": 0,
+      "value": "Nederīgs blakusfails"
+    }
+  ],
+  "web.admin.common.trickplay.sidecarStatus.sidecar_stale": [
+    {
+      "type": 0,
+      "value": "Novecojis blakusfails"
+    }
+  ],
+  "web.admin.common.trickplay.source.generated": [
+    {
+      "type": 0,
+      "value": "Ģenerēti"
+    }
+  ],
+  "web.admin.common.trickplay.source.sidecar_bif": [
+    {
+      "type": 0,
+      "value": "Blakusfails (.bif)"
+    }
+  ],
+  "web.admin.common.trickplay.source.sidecar_trickplay": [
+    {
+      "type": 0,
+      "value": "Blakusfails (.trickplay)"
     }
   ],
   "web.admin.common.trickplay.state.off": [

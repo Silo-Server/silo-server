@@ -2502,6 +2502,30 @@
       "value": "Auto"
     }
   ],
+  "settingsManifest.playback.connection_path.description": [
+    {
+      "type": 0,
+      "value": "Terus sahaja masih menggunakan sambungan rangkaian setempat apabila sambungan itu tersedia."
+    }
+  ],
+  "settingsManifest.playback.connection_path.label": [
+    {
+      "type": 0,
+      "value": "Laluan sambungan"
+    }
+  ],
+  "settingsManifest.playback.connection_path.option.automatic": [
+    {
+      "type": 0,
+      "value": "Automatik"
+    }
+  ],
+  "settingsManifest.playback.connection_path.option.direct_only": [
+    {
+      "type": 0,
+      "value": "Terus sahaja"
+    }
+  ],
   "settingsManifest.playback.intro_skip_mode.description": [
     {
       "type": 0,
@@ -23499,6 +23523,18 @@
       "value": "Menghasilkan lakaran kecil yang dipaparkan oleh pemain semasa melompat, dalam storan aset awam yang dikonfigurasikan. Fail diproses di latar belakang pada keutamaan rendah. Mematikan pilihan ini memadamkan pratonton pustaka ini."
     }
   ],
+  "web.admin.common.libraryEditor.advanced.trickplayGenerate": [
+    {
+      "type": 0,
+      "value": "Penjanaan pratonton yang tiada dengan FFmpeg"
+    }
+  ],
+  "web.admin.common.libraryEditor.advanced.trickplayGenerateDescription": [
+    {
+      "type": 0,
+      "value": "Fail sampingan .trickplay dan .bif sedia ada di sebelah fail media digunakan dahulu. Matikan pilihan ini untuk mengimport fail sampingan sahaja dan melangkau penjanaan FFmpeg."
+    }
+  ],
   "web.admin.common.libraryEditor.advanced.trickplayUnavailable": [
     {
       "type": 0,
@@ -27099,6 +27135,28 @@
       "value": "Pengguna Pentadbir"
     }
   ],
+  "web.admin.common.trickplay.badge.awaitingSidecarCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " menunggu fail sampingan"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.common.trickplay.badge.detail": [
     {
       "type": 0,
@@ -27193,6 +27251,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.common.trickplay.badge.sidecarsOnly": [
+    {
+      "type": 0,
+      "value": "fail sampingan sahaja"
     }
   ],
   "web.admin.common.trickplay.badge.srDetail": [
@@ -27333,6 +27397,42 @@
     {
       "type": 0,
       "value": "Pemain mengekalkan pratonton semasa sehingga pratonton baharu sedia."
+    }
+  ],
+  "web.admin.common.trickplay.sidecarStatus.awaiting_sidecar": [
+    {
+      "type": 0,
+      "value": "Menunggu fail sampingan"
+    }
+  ],
+  "web.admin.common.trickplay.sidecarStatus.sidecar_invalid": [
+    {
+      "type": 0,
+      "value": "Fail sampingan tidak sah"
+    }
+  ],
+  "web.admin.common.trickplay.sidecarStatus.sidecar_stale": [
+    {
+      "type": 0,
+      "value": "Fail sampingan lapuk"
+    }
+  ],
+  "web.admin.common.trickplay.source.generated": [
+    {
+      "type": 0,
+      "value": "Dijana"
+    }
+  ],
+  "web.admin.common.trickplay.source.sidecar_bif": [
+    {
+      "type": 0,
+      "value": "Fail sampingan (.bif)"
+    }
+  ],
+  "web.admin.common.trickplay.source.sidecar_trickplay": [
+    {
+      "type": 0,
+      "value": "Fail sampingan (.trickplay)"
     }
   ],
   "web.admin.common.trickplay.state.off": [

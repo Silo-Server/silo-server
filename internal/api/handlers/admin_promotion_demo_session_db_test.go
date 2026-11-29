@@ -17,19 +17,12 @@ import (
 	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
 )
 
-// TestAdminPromotionKeepsDemoSessionDB records what an administrator's
-// promotion of the demo account does to a demo session on this branch
-// today, for a ruling: UpdateAdminAccount, the path an administrator's
-// promotion takes, revokes the account's keys and the sessions they opened,
-// API keys and links, and leaves every other session, so a demo session
-// survives and its next refresh carries the administrator role. Its kind
-// still refuses what creates lasting access.
-//
-// The change that signs an account out everywhere when an administrator
-// promotes it revokes every session in this same call. Once it is merged
-// here the refresh below is refused and this test fails: invert it then, to
-// assert the demo session ends at promotion.
-func TestAdminPromotionKeepsDemoSessionDB(t *testing.T) {
+// TestAdminPromotionEndsDemoSessionDB shows that an administrator's promotion
+// of the demo account ends a demo session: UpdateAdminAccount, the path an
+// administrator's promotion takes, revokes every session of the account, so
+// a demo session's next refresh is refused and never carries the
+// administrator role.
+func TestAdminPromotionEndsDemoSessionDB(t *testing.T) {
 	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
 	if dsn == "" {
 		t.Skip("SILO_TEST_DATABASE_URL is not set")
@@ -81,19 +74,14 @@ func TestAdminPromotionKeepsDemoSessionDB(t *testing.T) {
 		t.Fatalf("promote: %v", err)
 	}
 
-	pair, err := svc.Refresh(ctx, refresh)
-	if err != nil {
-		t.Fatalf("a demo session outlived promotion until promotion signed the account out everywhere; "+
-			"if that change is now merged, invert this test. refresh: %v", err)
+	if _, err := svc.Refresh(ctx, refresh); !errors.Is(err, auth.ErrSessionRevoked) {
+		t.Fatalf("refresh of a demo session after promotion: %v, want ErrSessionRevoked", err)
 	}
-	claims, err := jwt.ValidateToken(pair.AccessToken)
-	if err != nil {
+	var revoked bool
+	if err := pool.QueryRow(ctx, `SELECT revoked_at IS NOT NULL FROM auth_sessions WHERE id = $1`, demo.ID).Scan(&revoked); err != nil {
 		t.Fatal(err)
 	}
-	if claims.Role != models.RoleAdmin {
-		t.Fatalf("refreshed role = %q, want admin", claims.Role)
-	}
-	if err := auth.SessionAllows(ctx, pool, claims, auth.ActionManageKeys); !errors.Is(err, auth.ErrSessionNotAllowed) {
-		t.Fatalf("promoted demo session, manage keys: %v, want ErrSessionNotAllowed", err)
+	if !revoked {
+		t.Fatal("promotion left the demo session live")
 	}
 }

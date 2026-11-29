@@ -111,10 +111,12 @@ func (r rowWithFlag) Scan(dest ...any) error {
 
 // AdminRevokeDeviceKey revokes one of userID's device keys as actorID, an
 // enabled administrator, under the Owner rules (lockAdminActorAndTarget),
-// and ends every session the key opened. Revoking a revoked key changes
+// and ends every session the key opened; once that commits, the sessions'
+// direct-connection entries are withdrawn. Revoking a revoked key changes
 // nothing and records nothing.
 func (a *AppKeySignIn) AdminRevokeDeviceKey(ctx context.Context, actorID, userID int, id string) error {
-	return a.adminKeyTx(ctx, actorID, userID, func(tx pgx.Tx) (*auditmutation.Entry, error) {
+	var ended []string
+	err := a.adminKeyTx(ctx, actorID, userID, func(tx pgx.Tx) (*auditmutation.Entry, error) {
 		key, err := lockDeviceKey(ctx, tx, userID, id)
 		if err != nil {
 			return nil, err
@@ -125,12 +127,17 @@ func (a *AppKeySignIn) AdminRevokeDeviceKey(ctx context.Context, actorID, userID
 		if _, err := tx.Exec(ctx, `UPDATE auth_device_keys SET revoked_at = NOW() WHERE id = $1`, key.ID); err != nil {
 			return nil, fmt.Errorf("revoking device key: %w", err)
 		}
-		if err := endDeviceKeySessions(ctx, tx, userID, []string{key.ID}); err != nil {
+		if ended, err = endDeviceKeySessions(ctx, tx, userID, []string{key.ID}); err != nil {
 			return nil, err
 		}
 		return auditmutation.RecordMutation(ctx, tx, auditmutation.ActionDeviceKeyRevoked, auditmutation.TargetUser,
 			strconv.Itoa(userID), http.StatusNoContent, auditmutation.Removed(auditFieldDeviceKey, key.ID))
 	})
+	if err != nil {
+		return err
+	}
+	withdrawEndedSessions(ctx, a.withdrawer, userID, ended)
+	return nil
 }
 
 // AdminRevokePersonKey revokes userID's person key as actorID, under the

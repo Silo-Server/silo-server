@@ -282,25 +282,26 @@ const (
 	ActionDeviceKeyRevoked         = "user.device_key_revoked"
 	ActionPersonKeyRevoked         = "user.person_key_revoked"
 	// The ways a key or an approval in advance comes to exist on an account.
-	ActionAppKeysEnrolled         = "user.app_keys_enrolled"
-	ActionPersonKeyReplaced       = "user.person_key_replaced"
-	ActionAppCodeIssued           = "user.app_code_issued"
-	ActionDeviceSignInPreapproved = "user.device_sign_in_preapproved"
-	ActionDeviceKeyIntroduced     = "user.device_key_introduced"
-	ActionAppCodeRedeemed         = "user.app_code_redeemed"
-	ActionAppGrantRedeemed        = "user.app_grant_redeemed"
-	ActionSignInLinkCreated       = "user.sign_in_link_created"
-	ActionSignInLinkRedeemed      = "user.sign_in_link_redeemed"
-	ActionSignInLinkPasswordSet   = "user.sign_in_link_password_set" //nolint:gosec // an audit action name, not a credential
-	ActionAPIKeyCreated           = "api_key.created"
-	ActionAPIKeyUpdated           = "api_key.updated"
-	ActionAPIKeyDeleted           = "api_key.deleted"
-	ActionProfileCreated          = "profile.created"
-	ActionProfileUpdated          = "profile.updated"
-	ActionProfileDeleted          = "profile.deleted"
-	ActionProfileOverrideCleared  = "profile.override_cleared"
-	ActionProfileHiddenCleared    = "profile.hidden_cleared"
-	ActionProfileEditDismissed    = "profile.edit_dismissed"
+	ActionAppKeysEnrolled          = "user.app_keys_enrolled"
+	ActionPersonKeyReplaced        = "user.person_key_replaced"
+	ActionAppCodeIssued            = "user.app_code_issued"
+	ActionDeviceSignInPreapproved  = "user.device_sign_in_preapproved"
+	ActionDeviceKeyIntroduced      = "user.device_key_introduced"
+	ActionAppCodeRedeemed          = "user.app_code_redeemed"
+	ActionAppGrantRedeemed         = "user.app_grant_redeemed"
+	ActionSignInLinkCreated        = "user.sign_in_link_created"
+	ActionSignInLinkRedeemed       = "user.sign_in_link_redeemed"
+	ActionSignInLinkPasswordSet    = "user.sign_in_link_password_set" //nolint:gosec // an audit action name, not a credential
+	ActionAPIKeyCreated            = "api_key.created"
+	ActionAPIKeyUpdated            = "api_key.updated"
+	ActionAPIKeyDeleted            = "api_key.deleted"
+	ActionProfileCreated           = "profile.created"
+	ActionProfileUpdated           = "profile.updated"
+	ActionProfileDeleted           = "profile.deleted"
+	ActionProfileOverrideCleared   = "profile.override_cleared"
+	ActionProfileHiddenCleared     = "profile.hidden_cleared"
+	ActionProfileEditDismissed     = "profile.edit_dismissed"
+	ActionDirectConnectionEnrolled = "direct_connection.enrolled"
 )
 
 // Target types of domain actions.
@@ -308,6 +309,9 @@ const (
 	TargetUser    = "user"
 	TargetAPIKey  = "api_key"
 	TargetProfile = "profile"
+	// TargetDirectConnection is a device enrolled for direct connections; its
+	// target ID is the device ID.
+	TargetDirectConnection = "direct_connection"
 )
 
 // FieldPassword marks a password replacement. It never carries a value.
@@ -341,5 +345,6 @@ func Actions() []string {
 		ActionSignInLinkCreated, ActionSignInLinkRedeemed, ActionSignInLinkPasswordSet,
 		ActionAPIKeyCreated, ActionAPIKeyUpdated, ActionAPIKeyDeleted,
 		ActionProfileCreated, ActionProfileUpdated, ActionProfileDeleted,
-		ActionProfileOverrideCleared, ActionProfileHiddenCleared, ActionProfileEditDismissed}
+		ActionProfileOverrideCleared, ActionProfileHiddenCleared, ActionProfileEditDismissed,
+		ActionDirectConnectionEnrolled}
 }

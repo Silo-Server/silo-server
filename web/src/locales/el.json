@@ -2535,6 +2535,30 @@
       "value": "Αυτόματα"
     }
   ],
+  "settingsManifest.playback.connection_path.description": [
+    {
+      "type": 0,
+      "value": "Η επιλογή «Μόνο απευθείας» εξακολουθεί να χρησιμοποιεί τη σύνδεση τοπικού δικτύου όταν είναι διαθέσιμη."
+    }
+  ],
+  "settingsManifest.playback.connection_path.label": [
+    {
+      "type": 0,
+      "value": "Διαδρομή σύνδεσης"
+    }
+  ],
+  "settingsManifest.playback.connection_path.option.automatic": [
+    {
+      "type": 0,
+      "value": "Αυτόματα"
+    }
+  ],
+  "settingsManifest.playback.connection_path.option.direct_only": [
+    {
+      "type": 0,
+      "value": "Μόνο απευθείας"
+    }
+  ],
   "settingsManifest.playback.intro_skip_mode.description": [
     {
       "type": 0,
@@ -26038,6 +26062,18 @@
       "value": "Δημιουργεί τις μικρογραφίες που εμφανίζουν οι εφαρμογές αναπαραγωγής κατά τη μετάβαση, στον ρυθμισμένο δημόσιο χώρο αποθήκευσης στοιχείων. Τα αρχεία επεξεργάζονται στο παρασκήνιο με χαμηλή προτεραιότητα. Η απενεργοποίηση διαγράφει τις προεπισκοπήσεις της βιβλιοθήκης."
     }
   ],
+  "web.admin.common.libraryEditor.advanced.trickplayGenerate": [
+    {
+      "type": 0,
+      "value": "Δημιουργία προεπισκοπήσεων που λείπουν με το FFmpeg"
+    }
+  ],
+  "web.admin.common.libraryEditor.advanced.trickplayGenerateDescription": [
+    {
+      "type": 0,
+      "value": "Χρησιμοποιούνται πρώτα τα υπάρχοντα συνοδευτικά αρχεία .trickplay και .bif δίπλα στα αρχεία πολυμέσων. Απενεργοποιήστε αυτή την επιλογή για να εισάγονται μόνο συνοδευτικά αρχεία, χωρίς δημιουργία με το FFmpeg."
+    }
+  ],
   "web.admin.common.libraryEditor.advanced.trickplayUnavailable": [
     {
       "type": 0,
@@ -30100,6 +30136,40 @@
       "value": "Διαχείριση: Χρήστες"
     }
   ],
+  "web.admin.common.trickplay.badge.awaitingSidecarCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " σε αναμονή συνοδευτικού αρχείου"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " σε αναμονή συνοδευτικού αρχείου"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.common.trickplay.badge.detail": [
     {
       "type": 0,
@@ -30230,6 +30300,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.common.trickplay.badge.sidecarsOnly": [
+    {
+      "type": 0,
+      "value": "μόνο συνοδευτικά αρχεία"
     }
   ],
   "web.admin.common.trickplay.badge.srDetail": [
@@ -30394,6 +30470,42 @@
     {
       "type": 0,
       "value": "Οι εφαρμογές αναπαραγωγής διατηρούν τις τρέχουσες προεπισκοπήσεις μέχρι να είναι έτοιμες οι νέες."
+    }
+  ],
+  "web.admin.common.trickplay.sidecarStatus.awaiting_sidecar": [
+    {
+      "type": 0,
+      "value": "Σε αναμονή συνοδευτικού αρχείου"
+    }
+  ],
+  "web.admin.common.trickplay.sidecarStatus.sidecar_invalid": [
+    {
+      "type": 0,
+      "value": "Μη έγκυρο συνοδευτικό αρχείο"
+    }
+  ],
+  "web.admin.common.trickplay.sidecarStatus.sidecar_stale": [
+    {
+      "type": 0,
+      "value": "Παρωχημένο συνοδευτικό αρχείο"
+    }
+  ],
+  "web.admin.common.trickplay.source.generated": [
+    {
+      "type": 0,
+      "value": "Δημιουργήθηκε"
+    }
+  ],
+  "web.admin.common.trickplay.source.sidecar_bif": [
+    {
+      "type": 0,
+      "value": "Συνοδευτικό αρχείο (.bif)"
+    }
+  ],
+  "web.admin.common.trickplay.source.sidecar_trickplay": [
+    {
+      "type": 0,
+      "value": "Συνοδευτικό αρχείο (.trickplay)"
     }
   ],
   "web.admin.common.trickplay.state.off": [
