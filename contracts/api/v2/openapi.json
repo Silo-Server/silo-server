@@ -57688,6 +57688,16 @@
             "format": "int64",
             "type": "integer"
           },
+          "machine_translated_fields": {
+            "description": "Localized fields of this episode whose text was machine-translated by AI; absent when none were",
+            "items": {
+              "enum": [
+                "overview"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
           "overview": {
             "type": "string"
           },

@@ -1449,6 +1449,8 @@ export interface SpannedEpisode {
   episode_number: number;
   title: string;
   overview?: string;
+  /** Fields of this episode machine-translated by AI, labeled in its tab. */
+  machine_translated_fields?: string[];
 }
 
 export interface EpisodesResponse {

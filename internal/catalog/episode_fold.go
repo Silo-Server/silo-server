@@ -12,10 +12,23 @@ import "github.com/Silo-Server/silo-server/internal/models"
 // earlier episode, and every file of the earlier episode spans it. An episode
 // with a file of its own, or whose first episode also has a version that does
 // not reach it, keeps its row. served holds every present file per episode,
-// before access filtering, since playback reaches every version. Folding
-// stops at the first episode in the range that keeps its row, so a row's
-// range and its folded episodes always agree. episodes is in episode order.
-func FoldSpannedEpisodes(episodes []*models.Episode, served map[string][]*models.MediaFile) (map[string][]*models.Episode, map[string]bool) {
+// before access filtering. Only the files filter lets the viewer play count
+// (FileAllowedByAccess), since those are the versions the row plays for them;
+// the presentation library scope does not apply, because playback reaches
+// every allowed version. Folding stops at the first episode in the range that
+// keeps its row, so a row's range and its folded episodes always agree.
+// episodes is in episode order.
+func FoldSpannedEpisodes(episodes []*models.Episode, served map[string][]*models.MediaFile, filter AccessFilter) (map[string][]*models.Episode, map[string]bool) {
+	playable := func(episodeID string) []*models.MediaFile {
+		files := served[episodeID]
+		allowed := files[:0:0]
+		for _, f := range files {
+			if FileAllowedByAccess(f, filter) {
+				allowed = append(allowed, f)
+			}
+		}
+		return allowed
+	}
 	byID := make(map[string]*models.Episode, len(episodes))
 	for _, ep := range episodes {
 		if ep != nil {
@@ -29,9 +42,9 @@ func FoldSpannedEpisodes(episodes []*models.Episode, served map[string][]*models
 		if ep == nil {
 			continue
 		}
-		first := byID[spanningFirstEpisode(ep.ContentID, served[ep.ContentID])]
+		first := byID[spanningFirstEpisode(ep.ContentID, playable(ep.ContentID))]
 		if first == nil || folded[first.ContentID] || first.SeasonNumber != ep.SeasonNumber ||
-			!everyFileSpans(first.ContentID, served[first.ContentID], ep.EpisodeNumber) {
+			!everyFileSpans(first.ContentID, playable(first.ContentID), ep.EpisodeNumber) {
 			continue
 		}
 		last, ok := reached[first.ContentID]

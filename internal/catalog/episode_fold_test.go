@@ -20,13 +20,13 @@ func TestFoldSpannedEpisodesStopsAtAnEpisodeWithItsOwnFile(t *testing.T) {
 		"e3": {omnibus},
 		"e4": {{ID: 4, EpisodeID: "e4"}},
 	}
-	parts, folded := FoldSpannedEpisodes([]*models.Episode{e1, e2, e3, e4}, served)
+	parts, folded := FoldSpannedEpisodes([]*models.Episode{e1, e2, e3, e4}, served, AccessFilter{})
 	if len(parts) != 0 || len(folded) != 0 {
 		t.Fatalf("parts = %v, folded = %v; want nothing folded", parts, folded)
 	}
 
 	served["e2"] = []*models.MediaFile{omnibus}
-	parts, folded = FoldSpannedEpisodes([]*models.Episode{e1, e2, e3, e4}, served)
+	parts, folded = FoldSpannedEpisodes([]*models.Episode{e1, e2, e3, e4}, served, AccessFilter{})
 	if got := parts["e1"]; len(got) != 2 || got[0] != e2 || got[1] != e3 || !folded["e2"] || !folded["e3"] {
 		t.Fatalf("parts = %v, folded = %v; want E2 and E3 folded into E1", parts, folded)
 	}

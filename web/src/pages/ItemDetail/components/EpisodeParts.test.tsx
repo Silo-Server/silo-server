@@ -63,3 +63,29 @@ it("moves between episode tabs with the arrow keys", () => {
   expect(screen.getByText("Time runs out.")).toBeTruthy();
   expect(first.getAttribute("tabindex")).toBe("-1");
 });
+
+// Each tab labels AI-translated text by its own episode's fields, so a later
+// episode's machine-translated description never shows unlabeled.
+it("labels a later episode's AI-translated description in its tab", () => {
+  const episode = {
+    content_id: "e4",
+    season_number: 1,
+    episode_number: 4,
+    title: "Aliens of London (1)",
+    overview: "Rose is taken home.",
+    spanned_episodes: [
+      {
+        content_id: "e5",
+        episode_number: 5,
+        title: "World War Three (2)",
+        overview: "Time runs out.",
+        machine_translated_fields: ["overview"],
+      },
+    ],
+  } as unknown as EpisodeListItem;
+  render(<EpisodeParts episode={episode} hideOverviews={false} />);
+  expect(screen.queryByText("Translated by AI")).toBeNull();
+
+  fireEvent.click(screen.getByRole("tab", { name: /Episode 5/ }));
+  expect(screen.getByText("Translated by AI")).toBeTruthy();
+});

@@ -663,15 +663,18 @@ to its first episode, and every episode in its range plays it. In
 `listSeasonEpisodes` and `listCatalogItemEpisodes` that file's first episode
 carries `episode_number_end` (the last episode the file plays) and
 `spanned_episodes` (the later episodes, each with `content_id`,
-`episode_number`, `title`, and `overview`), and those later episodes are not
-listed as rows of their own. Both fields are absent on a single episode, so
-their presence is the feature check.
+`episode_number`, `title`, `overview`, and `machine_translated_fields` when AI
+translated its description), and those later episodes are not listed as rows of
+their own. Both fields are absent on a single episode, so their presence is
+the feature check.
 
 An episode folds into the earlier row only when the two always play the same
-video: every present file serving it is a multi-episode file linked to that
-first episode, and every file of the first episode spans it. Folding stops at
-the first episode in the range that keeps its row, for example one with a file
-of its own, so `episode_number_end` is always the last entry of
+video: every present file serving it that the viewer may play is a
+multi-episode file linked to that first episode, and every such file of the
+first episode spans it. Libraries the viewer can't open and versions above
+their quality ceiling don't count, so two viewers can see different rows.
+Folding stops at the first episode in the range that keeps its row, for example
+one with a file of its own, so `episode_number_end` is always the last entry of
 `spanned_episodes`. The folding rule lives in `catalog.FoldSpannedEpisodes`.
 
 Marking the first episode watched or unwatched also marks the episodes folded

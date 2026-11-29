@@ -37843,6 +37843,8 @@ export interface components {
       content_id: string;
       /** Format: int64 */
       episode_number: number;
+      /** @description Localized fields of this episode whose text was machine-translated by AI; absent when none were */
+      machine_translated_fields?: "overview"[];
       overview?: string;
       title: string;
     };

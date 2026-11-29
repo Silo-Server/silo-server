@@ -445,10 +445,11 @@ type episodeFileResponse struct {
 // spannedEpisodeResponse is an episode listed as a part of the multi-episode
 // row that plays it instead of under a row of its own.
 type spannedEpisodeResponse struct {
-	ContentID     string
-	EpisodeNumber int
-	Title         string
-	Overview      string
+	ContentID               string
+	EpisodeNumber           int
+	Title                   string
+	Overview                string
+	MachineTranslatedFields []string
 }
 
 // episodeResponse is the shape of an episode in API responses.
@@ -1088,7 +1089,7 @@ func (h *ItemsHandler) buildEpisodeResponses(ctx context.Context, v ItemViewer, 
 		stillURLs = h.detailSvc.PresignURLsWithExpiry(ctx, stillPaths, requestVariantHint("card", size))
 	}
 	hasCeiling := access.NormalizePlaybackQuality(filter.MaxPlaybackQuality) != ""
-	parts, folded := catalog.FoldSpannedEpisodes(episodes, filesByEpisode)
+	parts, folded := catalog.FoldSpannedEpisodes(episodes, filesByEpisode, filter)
 	kept := resp[:0]
 	for i := range resp {
 		if folded[resp[i].ContentID] {
@@ -1109,6 +1110,7 @@ func (h *ItemsHandler) buildEpisodeResponses(ctx context.Context, v ItemViewer, 
 		for _, part := range parts[ep.ContentID] {
 			ep.SpannedEpisodes = append(ep.SpannedEpisodes, spannedEpisodeResponse{
 				ContentID: part.ContentID, EpisodeNumber: part.EpisodeNumber, Title: part.Title, Overview: part.Overview,
+				MachineTranslatedFields: part.MachineTranslatedFields,
 			})
 		}
 		if n := len(ep.SpannedEpisodes); n > 0 {
@@ -2415,7 +2417,7 @@ func (h *ItemsHandler) resolveWatchedTargets(ctx context.Context, contentID stri
 			ContentID:       target.Episode.ContentID,
 			DurationSeconds: mediaFileDurationSeconds(files, target.Episode.ContentID, target.Episode.Runtime),
 		}}
-		folded, err := h.foldedEpisodeTargets(ctx, target.Episode, files)
+		folded, err := h.foldedEpisodeTargets(ctx, target.Episode, files, filter)
 		if err != nil {
 			return "", "", nil, err
 		}
@@ -2428,7 +2430,7 @@ func (h *ItemsHandler) resolveWatchedTargets(ctx context.Context, contentID stri
 // multi-episode row covers every episode its video plays. files are the
 // episode's own files; an episode with no multi-episode file among them folds
 // nothing, so only such a row costs further lookups.
-func (h *ItemsHandler) foldedEpisodeTargets(ctx context.Context, episode *models.Episode, files []*models.MediaFile) ([]watchedLeafTarget, error) {
+func (h *ItemsHandler) foldedEpisodeTargets(ctx context.Context, episode *models.Episode, files []*models.MediaFile, filter catalog.AccessFilter) ([]watchedLeafTarget, error) {
 	last := episode.EpisodeNumber
 	for _, f := range files {
 		if f != nil && f.EpisodeID == episode.ContentID && f.MultiEpisodeEnd > f.MultiEpisodeStart {
@@ -2454,7 +2456,7 @@ func (h *ItemsHandler) foldedEpisodeTargets(ctx context.Context, episode *models
 	if err != nil {
 		return nil, err
 	}
-	parts, _ := catalog.FoldSpannedEpisodes(candidates, served)
+	parts, _ := catalog.FoldSpannedEpisodes(candidates, served, filter)
 	targets := make([]watchedLeafTarget, 0, len(parts[episode.ContentID]))
 	for _, part := range parts[episode.ContentID] {
 		targets = append(targets, watchedLeafTarget{

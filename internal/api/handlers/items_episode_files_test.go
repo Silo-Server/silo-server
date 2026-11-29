@@ -109,3 +109,33 @@ func TestSeasonListFoldsEpisodesOfMultiEpisodeFiles(t *testing.T) {
 		t.Fatalf("e2 spanned episodes = %+v, want e3 with its title and overview", parts)
 	}
 }
+
+// A season list folds by the versions the viewer may play: a multi-episode
+// file in a library they cannot open folds nothing, and a version they cannot
+// play does not keep a playable multi-episode file from folding.
+func TestSeasonListFoldsOnlyFilesTheViewerMayPlay(t *testing.T) {
+	file := func(id, folder int, first string, start, end int) *models.MediaFile {
+		return &models.MediaFile{ID: id, EpisodeID: first, MediaFolderID: folder, Resolution: "1080p", MultiEpisodeStart: start, MultiEpisodeEnd: end}
+	}
+	hidden := file(1, 2, "e1", 1, 2)
+	playable := file(3, 1, "e3", 3, 4)
+	h := &ItemsHandler{fileRepo: ceilingTestFiles{byEpisode: map[string][]*models.MediaFile{
+		"e1": {hidden},
+		"e2": {hidden},
+		"e3": {playable, file(4, 2, "e3", 0, 0)},
+		"e4": {playable},
+	}}}
+	var episodes []*models.Episode
+	for n := 1; n <= 4; n++ {
+		episodes = append(episodes, &models.Episode{ContentID: fmt.Sprintf("e%d", n), SeasonNumber: 1, EpisodeNumber: n})
+	}
+
+	got := h.buildEpisodeResponses(t.Context(), ItemViewer{Access: catalog.AccessFilter{AllowedLibraryIDs: []int{1}}}, episodes)
+	var rows []string
+	for _, ep := range got {
+		rows = append(rows, fmt.Sprintf("%s-%d", ep.ContentID, ep.EpisodeNumberEnd))
+	}
+	if strings.Join(rows, ",") != "e1-0,e2-0,e3-4" {
+		t.Fatalf("rows = %v, want e1 and e2 unfolded and e4 folded into e3", rows)
+	}
+}

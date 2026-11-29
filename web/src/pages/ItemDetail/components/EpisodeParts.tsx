@@ -1,9 +1,10 @@
 import { useState, type KeyboardEvent } from "react";
-import type { EpisodeListItem } from "@/api/types";
+import type { EpisodeListItem, SpannedEpisode } from "@/api/types";
 import { codeNumber, useT } from "@/i18n";
 import { readingArrowKey } from "@/lib/direction";
 import { cn } from "@/lib/utils";
 import DetailOverview from "./DetailOverview";
+import { hasMachineTranslation } from "./machineTranslation";
 
 /**
  * The description of a multi-episode video whose episodes are described
@@ -44,7 +45,7 @@ export default function EpisodeParts({
   machineTranslated?: boolean;
 }) {
   const t = useT();
-  const first = {
+  const first: SpannedEpisode = {
     content_id: episode.content_id,
     episode_number: episode.episode_number,
     title: episode.title,
@@ -137,7 +138,11 @@ export default function EpisodeParts({
             onReveal={onRevealOverview}
             translating={isFirst && translating}
             onTranslate={isFirst ? onTranslate : undefined}
-            machineTranslated={isFirst && machineTranslated}
+            machineTranslated={
+              isFirst
+                ? machineTranslated
+                : hasMachineTranslation(selected.machine_translated_fields)
+            }
           />
         ) : null}
       </div>

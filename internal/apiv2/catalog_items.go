@@ -576,10 +576,11 @@ type Episode struct {
 
 // SpannedEpisode is an episode a multi-episode row plays after its first one.
 type SpannedEpisode struct {
-	ContentID     string `json:"content_id" example:"episode:severance-s01e03"`
-	EpisodeNumber int    `json:"episode_number"`
-	Title         string `json:"title"`
-	Overview      string `json:"overview,omitempty"`
+	ContentID               string   `json:"content_id" example:"episode:severance-s01e03"`
+	EpisodeNumber           int      `json:"episode_number"`
+	Title                   string   `json:"title"`
+	Overview                string   `json:"overview,omitempty"`
+	MachineTranslatedFields []string `json:"machine_translated_fields,omitempty" enum:"overview" doc:"Localized fields of this episode whose text was machine-translated by AI; absent when none were"`
 }
 
 // EpisodeCollection is the episodes of one season.
@@ -1558,7 +1559,8 @@ func episodesOf(views []handlers.EpisodeView) []Episode {
 			UserData: watchRollupOf(e.UserData), OverlaySummary: catalogOverlayOf(e.OverlaySummary), MachineTranslatedFields: e.MachineTranslatedFields, PendingTranslationLanguage: e.PendingTranslationLanguage}
 		ep.EpisodeNumberEnd = e.EpisodeNumberEnd
 		for _, part := range e.SpannedEpisodes {
-			ep.SpannedEpisodes = append(ep.SpannedEpisodes, SpannedEpisode{ContentID: part.ContentID, EpisodeNumber: part.EpisodeNumber, Title: part.Title, Overview: part.Overview})
+			ep.SpannedEpisodes = append(ep.SpannedEpisodes, SpannedEpisode{ContentID: part.ContentID, EpisodeNumber: part.EpisodeNumber, Title: part.Title, Overview: part.Overview,
+				MachineTranslatedFields: part.MachineTranslatedFields})
 		}
 		for _, f := range e.Files {
 			ep.Files = append(ep.Files, EpisodeFile{FileID: IDFromInt(int64(f.FileID)), Resolution: f.Resolution, CodecVideo: f.CodecVideo, HDR: f.HDR,
