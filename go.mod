@@ -6,7 +6,7 @@ require (
 	filippo.io/age v1.3.2
 	github.com/DataDog/go-sqllexer v0.2.5
 	github.com/SherClockHolmes/webpush-go v1.4.0
-	github.com/Silo-Server/silo-plugin-sdk v0.35.0
+	github.com/Silo-Server/silo-plugin-sdk v0.37.0
 	github.com/abadojack/whatlanggo v1.0.1
 	github.com/alicebob/miniredis/v2 v2.40.0
 	github.com/andybalholm/brotli v1.2.8
@@ -254,5 +254,3 @@ replace github.com/zishang520/webtransport-go => ./internal/compat/zishang520-we
 replace github.com/quic-go/quic-go => github.com/darthShadow/quic-go v0.64.1-shunpike.2
 
 replace tailscale.com => github.com/darthShadow/tailscale v1.104.2-shunpike.2
-
-replace github.com/Silo-Server/silo-plugin-sdk => github.com/Rhainland/silo-plugin-sdk v0.10.1-0.20261127135000-6835c0926dd6

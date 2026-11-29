@@ -22,8 +22,9 @@ import (
 //
 // Merge rules: a progress row is taken when this server has none for the
 // item or the backup's is newer; a play is added unless the profile already
-// has a play of the item at the same second; a history hide keeps the later
-// cut-off. Nothing is deleted.
+// has a play of the item at the same second, where a partial play does not
+// stand in for a completed one; a history hide keeps the later cut-off.
+// Nothing is deleted.
 type BackupData struct{}
 
 func (BackupData) ID() string { return userdata.WatchHistory }
@@ -197,8 +198,9 @@ func validWatchSource(source string) bool {
 // id is this server's own on the server that wrote the play; elsewhere it
 // is mapped to the installation here that is the same plugin with the
 // capability, or the play becomes an import, never pointing at another
-// installation or none. The source is not part of a play's identity (item
-// and second), so a re-run finds the play whatever its source became.
+// installation or none. The source is not part of a play's identity (item,
+// second, and whether it completed), so a re-run finds the play whatever its
+// source became.
 func importedSource(target userdata.Target, source string) string {
 	installation, capability, ok := userstore.ParsePluginWatchSource(source)
 	if !ok || target.SameServer {
@@ -242,14 +244,15 @@ func decodeWatchHistory(data json.RawMessage) (watchHistoryDocument, userdata.Su
 	}
 	// A play at the same second of the same item is the same play (the
 	// witness index keys plays this way): repeats collapse here, before
-	// anything plans or writes them.
+	// anything plans or writes them. A partial and a completed play in one
+	// second are two plays, as live history records them (playKey).
 	plays := map[string]bool{}
 	history := doc.History[:0]
 	for _, e := range doc.History {
 		if e.WatchedAt.IsZero() || !validWatchSource(e.Source) || (e.Duration != nil && *e.Duration < 0) {
 			return doc, sum, fmt.Errorf("a play of %q is not valid", e.Item)
 		}
-		key := e.Item + "\x00" + e.WatchedAt.UTC().Truncate(time.Second).Format(time.RFC3339)
+		key := playKey(e.Item, e.WatchedAt.UTC().Truncate(time.Second), e.Completed)
 		if plays[key] {
 			sum.Count--
 			continue
@@ -271,6 +274,13 @@ func decodeWatchHistory(data json.RawMessage) (watchHistoryDocument, userdata.Su
 		}
 	}
 	return doc, sum, nil
+}
+
+// playKey names a play for de-duplication: its item, its whole second, and
+// whether it completed. A partial stop and a mark played in the same second
+// are both kept, so the completion survives whichever the backup lists first.
+func playKey(item string, second time.Time, completed bool) string {
+	return fmt.Sprintf("%s\x00%s\x00%t", item, second.Format(time.RFC3339), completed)
 }
 
 func (BackupData) Validate(data json.RawMessage) (userdata.Summary, error) {
@@ -416,6 +426,17 @@ type importedPlay struct {
 	e    watchPlayEntry
 }
 
+// completedFirst orders a completed play before a partial one.
+func completedFirst(a, b importedPlay) int {
+	switch {
+	case a.e.Completed == b.e.Completed:
+		return 0
+	case a.e.Completed:
+		return -1
+	}
+	return 1
+}
+
 func importPlays(ctx context.Context, tx pgx.Tx, target userdata.Target, entries []watchPlayEntry, res *userdata.Result) error {
 	seen := map[string]bool{}
 	var plays []importedPlay
@@ -429,9 +450,10 @@ func importPlays(ctx context.Context, tx pgx.Tx, target userdata.Target, entries
 			continue
 		}
 		// A play at the same second of the same item is the same play: the
-		// witness index keys plays this way.
+		// witness index keys plays this way. A partial and a completed play
+		// in one second are two plays (playKey).
 		watchedAt := e.WatchedAt.UTC().Truncate(time.Second)
-		key := local + "\x00" + watchedAt.Format(time.RFC3339)
+		key := playKey(local, watchedAt, e.Completed)
 		if seen[key] {
 			res.Unchanged++
 			continue
@@ -440,11 +462,22 @@ func importPlays(ctx context.Context, tx pgx.Tx, target userdata.Target, entries
 		plays = append(plays, importedPlay{item: local, at: watchedAt, e: e})
 	}
 	if len(plays) > maxImportedPlays {
-		slices.SortStableFunc(plays, func(a, b importedPlay) int { return b.at.Compare(a.at) })
+		// Newest first; within a second a completed play outranks a partial
+		// one, so the cap never keeps a partial play over its completion.
+		slices.SortStableFunc(plays, func(a, b importedPlay) int {
+			if c := b.at.Compare(a.at); c != 0 {
+				return c
+			}
+			return completedFirst(a, b)
+		})
 		res.LeftOut += len(plays) - maxImportedPlays
 		res.Notes = append(res.Notes, fmt.Sprintf("Only the newest %d plays were restored; %d older ones were left out.", maxImportedPlays, len(plays)-maxImportedPlays))
 		plays = plays[:maxImportedPlays]
 	}
+	// Partial plays go in first: a partial play is skipped when its second
+	// already has any play, so a completed play inserted by an earlier batch
+	// would otherwise drop its partial pair at a batch boundary.
+	slices.SortStableFunc(plays, func(a, b importedPlay) int { return -completedFirst(a, b) })
 	for start := 0; start < len(plays); start += importBatch {
 		chunk := plays[start:min(start+importBatch, len(plays))]
 		n := len(chunk)
@@ -464,7 +497,9 @@ func importPlays(ctx context.Context, tx pgx.Tx, target userdata.Target, entries
 			WHERE NOT EXISTS (
 				SELECT 1 FROM user_watch_history h
 				WHERE h.user_id = $1 AND h.profile_id = $2 AND h.media_item_id = u.item
-				  AND date_trunc('second', h.watched_at AT TIME ZONE 'UTC') = date_trunc('second', u.watched_at AT TIME ZONE 'UTC'))`,
+				  AND date_trunc('second', h.watched_at AT TIME ZONE 'UTC') = date_trunc('second', u.watched_at AT TIME ZONE 'UTC')
+				  -- A partial row in the second does not stand in for a completion.
+				  AND (h.completed OR NOT u.completed))`,
 			target.UserID, target.ProfileID, ids, items, watched, durations, completed, sources, identities)
 		if err != nil {
 			return fmt.Errorf("restoring plays: %w", err)
@@ -572,7 +607,8 @@ func laterCutoff(a, b pgtype.Timestamptz) pgtype.Timestamptz {
 
 // Pending counts what Import would do, by its rules, without writing: a
 // progress row where there is none or the backup's is newer, a play of an
-// item at a second the profile has none, a hide that would advance a
+// item at a second the profile has none (or only a partial one, for a
+// completed play), a hide that would advance a
 // cutoff. The three comparisons go to the server in one round trip, each
 // one query over the whole document, and only the entries that would
 // change are resolved.
@@ -681,22 +717,24 @@ func pendingPlays(target userdata.Target, entries []watchPlayEntry, res *userdat
 	seen := map[string]bool{}
 	var items []string
 	var times []time.Time
+	var completed []bool
 	for _, e := range entries {
 		at := e.WatchedAt.UTC().Truncate(time.Second)
-		key := e.Item + "\x00" + at.Format(time.RFC3339)
+		key := playKey(e.Item, at, e.Completed)
 		if seen[key] {
 			res.Unchanged++
 			continue
 		}
 		seen[key] = true
-		items, times = append(items, e.Item), append(times, at)
+		items, times, completed = append(items, e.Item), append(times, at), append(completed, e.Completed)
 	}
 	// The same test Import's insert makes, on the witness index.
-	return pendingPart{what: "plays", n: len(items), args: []any{target.UserID, target.ProfileID, items, times}, sql: `
-		SELECT x.item, true FROM unnest($3::text[], $4::timestamptz[]) AS x(item, at)
+	return pendingPart{what: "plays", n: len(items), args: []any{target.UserID, target.ProfileID, items, times, completed}, sql: `
+		SELECT x.item, true FROM unnest($3::text[], $4::timestamptz[], $5::bool[]) AS x(item, at, completed)
 		WHERE NOT EXISTS (SELECT 1 FROM user_watch_history h
 			WHERE h.user_id = $1 AND h.profile_id = $2 AND h.media_item_id = x.item
-			  AND date_trunc('second', h.watched_at AT TIME ZONE 'UTC') = date_trunc('second', x.at AT TIME ZONE 'UTC'))`}
+			  AND date_trunc('second', h.watched_at AT TIME ZONE 'UTC') = date_trunc('second', x.at AT TIME ZONE 'UTC')
+			  AND (h.completed OR NOT x.completed))`}
 }
 
 func pendingHidden(target userdata.Target, entries []watchHiddenEntry) pendingPart {
