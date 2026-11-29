@@ -5970,10 +5970,15 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 	// A save that landed since the refresh read the order has moved, or will
 	// move, the rows to other numbers, so this refresh's seasons and episodes
 	// would land on the wrong ones: the refresh the save queued writes them.
-	// The renumber checks again under the series lock; a save between this
-	// read and the writes below still meets them, and that queued refresh
-	// converges the series.
+	// The episode order writes lock holds off a save from this check until
+	// the writes below are done; the renumber checks again under the series
+	// row lock.
 	if isCanonicalWrite && s.dbPool != nil && episodeStructureOf(ctx).orderRead {
+		release, err := s.lockEpisodeOrderWrites(ctx, seriesID)
+		if err != nil {
+			return true, err
+		}
+		defer release()
 		switch err := s.checkEpisodeOrderCurrent(ctx, s.dbPool, seriesID); {
 		case errors.Is(err, errEpisodeOrderSuperseded):
 			slog.InfoContext(ctx, "metadata: episode order changed during the refresh; seasons and episodes left for the next one", "component", "metadata",
@@ -9436,7 +9441,9 @@ func rebindOntoAfterMissingItem(ctx context.Context, tx pgx.Tx, fromContentID, t
 // merge. A source episode pairs with the listed target episode at its place in
 // the provider's default order (provider numbers, else shown numbers), so a
 // series in its default order merged into one shown in another order pairs
-// each episode with itself; else with the target episode at its shown numbers.
+// each episode with itself; else with the target episode at its shown numbers,
+// when no source episode took that target by place. Each target episode takes
+// at most one source episode.
 // Provider episode IDs cannot pair them: the episodes table keeps each unique,
 // so the two series never share one. A source episode with no counterpart on the
 // target is paired with the id the target composes for it, when both series are
@@ -9447,53 +9454,81 @@ func rebindOntoAfterMissingItem(ctx context.Context, tx pgx.Tx, fromContentID, t
 // episodes keep their state on ids that die with the source series.
 func mergeEpisodeIDPairs(ctx context.Context, tx pgx.Tx, fromContentID, toContentID string) ([]reattribute.IDPair, error) {
 	rows, err := tx.Query(ctx, `
-		SELECT src.content_id, src.season_number, src.episode_number, dest.content_id
+		SELECT src.content_id, src.season_number, src.episode_number, by_place.content_id, by_shown.content_id
 		FROM episodes src
 		LEFT JOIN LATERAL (
-			SELECT d.content_id, NOT d.unlisted
-			         AND COALESCE(d.provider_season_number, d.season_number) = COALESCE(src.provider_season_number, src.season_number)
-			         AND COALESCE(d.provider_episode_number, d.episode_number) = COALESCE(src.provider_episode_number, src.episode_number)
-			       AS same_place
-			FROM episodes d
-			WHERE d.series_id = $2
-			  AND ((NOT d.unlisted
-			        AND COALESCE(d.provider_season_number, d.season_number) = COALESCE(src.provider_season_number, src.season_number)
-			        AND COALESCE(d.provider_episode_number, d.episode_number) = COALESCE(src.provider_episode_number, src.episode_number))
-			    OR (d.season_number = src.season_number AND d.episode_number = src.episode_number))
-			ORDER BY same_place DESC
+			SELECT d.content_id FROM episodes d
+			WHERE d.series_id = $2 AND NOT d.unlisted
+			  AND COALESCE(d.provider_season_number, d.season_number) = COALESCE(src.provider_season_number, src.season_number)
+			  AND COALESCE(d.provider_episode_number, d.episode_number) = COALESCE(src.provider_episode_number, src.episode_number)
+			ORDER BY d.content_id
 			LIMIT 1
-		) dest ON true
+		) by_place ON true
+		LEFT JOIN episodes by_shown ON by_shown.series_id = $2
+		     AND by_shown.season_number = src.season_number
+		     AND by_shown.episode_number = src.episode_number
 		WHERE src.series_id = $1
+		ORDER BY src.unlisted, src.season_number, src.episode_number, src.content_id
 	`, fromContentID, toContentID)
 	if err != nil {
 		return nil, fmt.Errorf("mapping episode ids for merge %s -> %s: %w", fromContentID, toContentID, err)
 	}
-	var pairs, composed []reattribute.IDPair
+	type sourceEpisode struct {
+		id               string
+		season, episode  int
+		byPlace, byShown *string
+	}
+	var sources []sourceEpisode
 	for rows.Next() {
-		var sourceID string
-		var seasonNumber, episodeNumber int
-		var destID *string
-		if err := rows.Scan(&sourceID, &seasonNumber, &episodeNumber, &destID); err != nil {
+		var src sourceEpisode
+		if err := rows.Scan(&src.id, &src.season, &src.episode, &src.byPlace, &src.byShown); err != nil {
 			rows.Close()
 			return nil, fmt.Errorf("scanning episode id pair: %w", err)
 		}
-		if destID != nil {
-			if *destID != sourceID {
-				pairs = append(pairs, reattribute.IDPair{From: sourceID, To: *destID})
+		sources = append(sources, src)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("mapping episode ids for merge %s -> %s: %w", fromContentID, toContentID, err)
+	}
+
+	// Each target episode takes at most one source episode, or two unrelated
+	// episodes' history and progress would end up on it. Matches by place come
+	// first; a shown-number match takes only a target no place match took.
+	used := make(map[string]struct{}, len(sources))
+	dest := make([]string, len(sources))
+	claim := func(i int, target *string) {
+		if dest[i] != "" || target == nil {
+			return
+		}
+		if _, taken := used[*target]; taken {
+			return
+		}
+		used[*target] = struct{}{}
+		dest[i] = *target
+	}
+	for i := range sources {
+		claim(i, sources[i].byPlace)
+	}
+	for i := range sources {
+		claim(i, sources[i].byShown)
+	}
+
+	var pairs, composed []reattribute.IDPair
+	for i, src := range sources {
+		if dest[i] != "" {
+			if dest[i] != src.id {
+				pairs = append(pairs, reattribute.IDPair{From: src.id, To: dest[i]})
 			}
 			continue
 		}
 		// A renumbered source episode keeps the ID composed from the numbers
 		// it was created at, so any ID anchored on the source series counts.
-		_, anchored := contentid.ReanchorEpisodeID(sourceID, fromContentID, toContentID)
-		newID, okNew := contentid.ForEpisode(toContentID, seasonNumber, episodeNumber)
-		if anchored && okNew && newID != sourceID {
-			composed = append(composed, reattribute.IDPair{From: sourceID, To: newID})
+		_, anchored := contentid.ReanchorEpisodeID(src.id, fromContentID, toContentID)
+		newID, okNew := contentid.ForEpisode(toContentID, src.season, src.episode)
+		if anchored && okNew && newID != src.id {
+			composed = append(composed, reattribute.IDPair{From: src.id, To: newID})
 		}
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("mapping episode ids for merge %s -> %s: %w", fromContentID, toContentID, err)
 	}
 	if len(composed) == 0 {
 		return pairs, nil
