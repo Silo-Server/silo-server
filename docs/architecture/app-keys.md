@@ -2106,8 +2106,9 @@ restored. The rules are in [backups.md](backups.md#credentials); in short:
   install, enrolled since to another account, under the backup's account's id
   or a fresh one), the backup's row comes back revoked and the restore names
   it. The live server knows the install moved, so the restore fails safe: the
-  install does not sign in as the backup's account, and that account's
-  devices list shows the device was removed.
+  install does not sign in as the backup's account. The row stays, revoked,
+  because key rows are revoked rather than deleted while their account
+  exists; like any revoked key, it no longer appears in a devices list.
 - On a server that never held the keys, the backup's come back as the backup
   has them: a key revoked after the backup works again, and so does a person
   key replaced after it, as a password changed after the backup does. After
@@ -2119,10 +2120,10 @@ restored. The rules are in [backups.md](backups.md#credentials); in short:
   another account the restored data also has now holds, so a public key stays
   enrolled once, revoked rows included. Because a revoked row still holds its
   public key, an install whose restored key came back revoked enrolls a new
-  key; it can't enroll the same one again. The restore revokes, during the restore, a provider-bound key
-  whose sign-in link is not in the restored data, a key enrolled since the
-  backup on an account the backup gives more authority, and a waiting device
-  key only the backup has.
+  key; it can't enroll the same one again. The restore revokes, during the
+  restore, a provider-bound key whose sign-in link is not in the restored
+  data, a key enrolled since the backup on an account the backup gives more
+  authority, and a waiting device key only the backup has.
 - A signed request names the server ID, so the keys work only where the
   restored server answers with the backup's: on the server it came from, or
   on an install with no accounts, which takes the backup's ID

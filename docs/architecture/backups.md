@@ -2110,12 +2110,11 @@ that holds a bearer secret or a public capability, each one way:
   Key rows are never deleted while their account exists, so on the
   deployment the backup came from a key revoked since stays revoked, a key
   enrolled since keeps working, and a person key replaced since stays
-  replaced. On a
-  server that never held these keys the backup's keys come back as the
-  backup has them, so a key revoked after the backup works again there, and
-  so does a person key replaced after it, as a password changed after the
-  backup does: after such a restore people check their devices list in
-  their account. `appKeySettle` then keeps the rules the tables rely on,
+  replaced. On a server that never held these keys the backup's keys come
+  back as the backup has them, so a key revoked after the backup works again
+  there, and so does a person key replaced after it, as a password changed
+  after the backup does: after such a restore people check their devices
+  list in their account. `appKeySettle` then keeps the rules the tables rely on,
   revoking rather than deleting, so a revoked public key can never be
   enrolled again:
   - A public key is enrolled once. A restored row whose public key or key
@@ -2129,14 +2128,15 @@ that holds a bearer secret or a public capability, each one way:
     another account (`movedAppKeys`), whether that account took the
     backup's account's id or a fresh one. The live server knows the app
     install moved to someone else, so the restore fails safe rather than
-    signing the install in as the backup's account, and keeps the row so
-    that account sees the device was removed. The live row is not written
-    (it is not the same account), so the public key ends up enrolled once,
-    as the revoked row. The unique public key and key id include revoked
-    rows, so that install can't enroll the same key again while the
-    backup's account exists: the person using it signs in another way, and
-    the app enrolls a new key. The account the live server enrolled it to
-    rolls back with the accounts and isn't in the restored data.
+    signing the install in as the backup's account. The row is kept,
+    revoked, because key rows are revoked rather than deleted while their
+    account exists; no devices list shows a revoked key. The live row is
+    not written (it is not the same account), so the public key ends up
+    enrolled once, as the revoked row. The unique public key and key id
+    include revoked rows, so that install can't enroll the same key again
+    while the backup's account exists: the person using it signs in another
+    way, and the app enrolls a new key. The account the live server enrolled
+    it to rolls back with the accounts and isn't in the restored data.
   - Restored person keys are staged as revoked before the live rows are
     written, so a person key replaced since doesn't break the one-live-key
     index.

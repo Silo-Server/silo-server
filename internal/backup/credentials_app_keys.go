@@ -217,10 +217,10 @@ func (s appKeySettle) before(ctx context.Context, tx pgx.Tx, table secretTable, 
 // public key or key id: the backup does not have that account, or gives its
 // id to another, and the live server enrolled the key to it, so the app
 // install now belongs to another account. The carry does not write that
-// live row, so the restored row keeps the public key, revoked, and its
-// account sees the device was removed rather than signing in on it. The
-// unique public key and key id include revoked rows, so the install enrolls
-// a new key on the restored server.
+// live row, so the restored row keeps the public key, revoked (key rows are
+// revoked, not deleted, while their account exists), and the install can't
+// sign in as that account. The unique public key and key id include revoked
+// rows, so the install enrolls a new key on the restored server.
 var movedAppKeys = `EXISTS (SELECT 1 FROM (
 		SELECT r.public_key, r.key_id FROM json_populate_recordset(NULL::auth_person_keys, $1::json) r WHERE NOT ` + keyOwnerRestored + `
 		UNION ALL

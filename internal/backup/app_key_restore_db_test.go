@@ -415,6 +415,10 @@ func TestFullRestoreOntoTheSameServerDB(t *testing.T) {
 	if strings.Contains(out, identityTaken) || strings.Contains(out, identityKept) || strings.Contains(out, strandedSentence) {
 		t.Fatalf("a same-server restore printed an identity notice or listed an account:\n%s", out)
 	}
+	// Every live key here is the same account's, so none moved to another.
+	if strings.Contains(out, "whose device is now enrolled to another account here") {
+		t.Fatalf("a same-server restore reported a key as moved to another account:\n%s", out)
+	}
 
 	t.Run("live wins", func(t *testing.T) {
 		wantRefused(t, restored, changed.device, keyBackupServerID)
