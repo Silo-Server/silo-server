@@ -124954,6 +124954,20 @@
       "value": "Доставчик"
     }
   ],
+  "web.item.match.providerErrors": [
+    {
+      "type": 0,
+      "value": "Не можа да се търси в "
+    },
+    {
+      "type": 1,
+      "value": "providers"
+    },
+    {
+      "type": 0,
+      "value": ". Опитайте отново по-късно."
+    }
+  ],
   "web.item.match.providerId": [
     {
       "type": 0,

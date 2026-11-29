@@ -5,8 +5,6 @@ import { joinList } from "@/lib/appLocale";
 /**
  * Names the metadata providers whose match search failed, so an outage does
  * not read as "no candidates". Renders nothing when every provider answered.
- * It shares the image picker's "Could not load from {providers}" string,
- * whose wording fits a failed search as well.
  */
 export function MatchSearchProviderErrors({ providers }: { providers: string[] }) {
   const t = useT();
@@ -18,7 +16,7 @@ export function MatchSearchProviderErrors({ providers }: { providers: string[] }
     >
       <AlertCircle className="size-4 shrink-0" />
       <span>
-        {t("web.item.images.providerErrors", {
+        {t("web.item.match.providerErrors", {
           providers: joinList(providers.map((provider) => provider.toUpperCase())),
         })}
       </span>

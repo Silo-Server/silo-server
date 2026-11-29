@@ -137539,6 +137539,20 @@
       "value": "Nodrošinātājs"
     }
   ],
+  "web.item.match.providerErrors": [
+    {
+      "type": 0,
+      "value": "Neizdevās meklēt nodrošinātājos "
+    },
+    {
+      "type": 1,
+      "value": "providers"
+    },
+    {
+      "type": 0,
+      "value": ". Mēģiniet vēlreiz vēlāk."
+    }
+  ],
   "web.item.match.providerId": [
     {
       "type": 0,

@@ -148470,6 +148470,20 @@
       "value": "Teikėjas"
     }
   ],
+  "web.item.match.providerErrors": [
+    {
+      "type": 0,
+      "value": "Nepavyko atlikti paieškos per šiuos teikėjus: "
+    },
+    {
+      "type": 1,
+      "value": "providers"
+    },
+    {
+      "type": 0,
+      "value": ". Bandykite dar kartą vėliau."
+    }
+  ],
   "web.item.match.providerId": [
     {
       "type": 0,

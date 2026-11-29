@@ -165691,6 +165691,20 @@
       "value": "المزود"
     }
   ],
+  "web.item.match.providerErrors": [
+    {
+      "type": 0,
+      "value": "تعذّر البحث في "
+    },
+    {
+      "type": 1,
+      "value": "providers"
+    },
+    {
+      "type": 0,
+      "value": ". حاول مرة أخرى لاحقًا."
+    }
+  ],
   "web.item.match.providerId": [
     {
       "type": 0,

@@ -125364,6 +125364,20 @@
       "value": "Teenusepakkuja"
     }
   ],
+  "web.item.match.providerErrors": [
+    {
+      "type": 0,
+      "value": "Otsing teenusepakkujatest "
+    },
+    {
+      "type": 1,
+      "value": "providers"
+    },
+    {
+      "type": 0,
+      "value": " ebaõnnestus. Proovige hiljem uuesti."
+    }
+  ],
   "web.item.match.providerId": [
     {
       "type": 0,

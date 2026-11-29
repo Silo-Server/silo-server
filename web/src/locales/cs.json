@@ -146996,6 +146996,20 @@
       "value": "Poskytovatel"
     }
   ],
+  "web.item.match.providerErrors": [
+    {
+      "type": 0,
+      "value": "Nepodařilo se vyhledávat u poskytovatelů "
+    },
+    {
+      "type": 1,
+      "value": "providers"
+    },
+    {
+      "type": 0,
+      "value": ". Zkuste to znovu později."
+    }
+  ],
   "web.item.match.providerId": [
     {
       "type": 0,

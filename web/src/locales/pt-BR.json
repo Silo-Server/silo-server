@@ -135332,6 +135332,20 @@
       "value": "Provedor"
     }
   ],
+  "web.item.match.providerErrors": [
+    {
+      "type": 0,
+      "value": "Não foi possível pesquisar em "
+    },
+    {
+      "type": 1,
+      "value": "providers"
+    },
+    {
+      "type": 0,
+      "value": ". Tente novamente mais tarde."
+    }
+  ],
   "web.item.match.providerId": [
     {
       "type": 0,

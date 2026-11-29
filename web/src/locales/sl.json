@@ -146682,6 +146682,20 @@
       "value": "Ponudnik"
     }
   ],
+  "web.item.match.providerErrors": [
+    {
+      "type": 0,
+      "value": "Iskanje pri ponudnikih "
+    },
+    {
+      "type": 1,
+      "value": "providers"
+    },
+    {
+      "type": 0,
+      "value": " ni bilo mogoče. Poskusite znova pozneje."
+    }
+  ],
   "web.item.match.providerId": [
     {
       "type": 0,
