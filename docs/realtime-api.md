@@ -266,7 +266,9 @@ server sends them. Each event's `data` is:
   or `stopped`.
 - `session` on a started, paused or resumed event: the session's row as
   `GET /api/v2/admin/sessions` returns it, with `lifecycle_seq` equal to `seq`.
-  Absent when no server has a live row for it.
+  Absent when no server has a live row for it. It never carries `egress`; read
+  that from the list with `include_egress=true`
+  ([admin-api.md](admin-api.md#session-egress)).
 - `end_reason` and `history` on `session.stopped`: the history entry the end
   recorded, as `GET /api/v2/admin/playback-history` returns it. Its figures are the
   stored ones, so a later history read agrees with the event.
@@ -277,7 +279,9 @@ The envelope's `event_id` is `playback-lifecycle:<seq>`.
 session's numbers rise in the order its transitions were accepted, whichever API
 server published them; numbers are not contiguous and are only comparable within one
 session. A native session's pause and resume follow the client's progress
-sequence: a progress sample that arrives after a newer one changes nothing.
+sequence: a progress sample that arrives after a newer one changes nothing. A
+pause or resume the player confirms over its control socket is a transition too,
+unless progress accepted after the confirmation arrived already decided the state.
 Jellyfin and Audiobookshelf reports carry no sequence and follow arrival
 order. A session starts once and ends once; its id never starts again.
 

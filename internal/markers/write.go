@@ -3,7 +3,6 @@ package markers
 import (
 	"math"
 	"slices"
-	"sort"
 	"strings"
 	"time"
 
@@ -215,11 +214,14 @@ const (
 
 // Credits detector identifiers, as local analysis persists them.
 const (
-	creditsChapterAlgorithm     = "credits-chapter:v1"
-	creditsVersionCopyAlgorithm = "credits-version-copy:v1"
-	creditsAudioVideoAlgorithm  = "credits-audio:video:v1"
-	creditsAudioAlgorithm       = "credits-audio:v1"
-	creditsVideoAlgorithm       = "credits-video:v1"
+	creditsChapterAlgorithm          = "credits-chapter:v1"
+	creditsVersionCopyAlgorithm      = "credits-version-copy:v1"
+	creditsAudioVideoAlgorithm       = "credits-audio:video:v2"
+	creditsAudioAlgorithm            = "credits-audio:v2" //nolint:gosec // G101: a detector identifier, not a credential.
+	creditsVideoAlgorithm            = "credits-video:v2"
+	legacyCreditsAudioVideoAlgorithm = "credits-audio:video:v1"
+	legacyCreditsAudioAlgorithm      = "credits-audio:v1"
+	legacyCreditsVideoAlgorithm      = "credits-video:v1"
 )
 
 // scannerAlgorithmPriority ranks local detector outputs. A superseded version
@@ -234,6 +236,8 @@ func scannerAlgorithmPriority(algorithm string) int {
 		return 25
 	case "episode-version-copy:v1":
 		return 24
+	case "chromaprint:v5":
+		return 23
 	case "chromaprint:dialogue:v4": //nolint:misspell // Persisted algorithm identifier.
 		return 22
 	case "chromaprint:v4":
@@ -251,16 +255,24 @@ func scannerAlgorithmPriority(algorithm string) int {
 	case "chromaprint:v1":
 		return 10
 	// Credits detectors rank like their intro counterparts: chapters, then
-	// version copies, then season-scored audio, then video alone.
+	// version copies, then season-scored audio, then video alone. Every v2
+	// detector outranks every v1 detector so re-analysis replaces stale v1
+	// markers even when the winning signal changes.
 	case creditsChapterAlgorithm:
 		return 30
 	case creditsVersionCopyAlgorithm:
-		return 24
+		return 28
 	case creditsAudioVideoAlgorithm:
-		return 22
+		return 26
 	case creditsAudioAlgorithm:
-		return 21
+		return 25
 	case creditsVideoAlgorithm:
+		return 23
+	case legacyCreditsAudioVideoAlgorithm:
+		return 22
+	case legacyCreditsAudioAlgorithm:
+		return 21
+	case legacyCreditsVideoAlgorithm:
 		return 12
 	default:
 		return 0
@@ -383,11 +395,13 @@ func BuildUpdatePayload(result Result) MarkerUpdatePayload {
 			target.Ranges = append(target.Ranges, rangeValue)
 		}
 	}
-	for _, segment := range []*SegmentPayload{&payload.Intro, &payload.Credits, &payload.Recap, &payload.Preview} {
-		sort.SliceStable(segment.Ranges, func(i, j int) bool { return segment.Ranges[i].StartSeconds < segment.Ranges[j].StartSeconds })
-		if len(segment.Ranges) > 0 {
-			segment.Start = &segment.Ranges[0].StartSeconds
-			segment.End = &segment.Ranges[0].EndSeconds
+	for kind, segment := range map[string]*SegmentPayload{
+		models.MarkerSegmentIntro: &payload.Intro, models.MarkerSegmentCredits: &payload.Credits,
+		models.MarkerSegmentRecap: &payload.Recap, models.MarkerSegmentPreview: &payload.Preview,
+	} {
+		models.SortMarkerSegments(segment.Ranges)
+		if singular := models.SingularMarkerSegment(kind, segment.Ranges); singular != nil {
+			segment.Start, segment.End = &singular.StartSeconds, &singular.EndSeconds
 		}
 	}
 	return payload
@@ -451,7 +465,8 @@ func ApplyResult(file *models.MediaFile, result Result) *models.MediaFile {
 // placedCredits drops the credits in incoming that fail
 // CheckCreditsPlacement for file. Dropping them before precedence lets a
 // refresh that returns only misplaced credits clear the provider's stored ones
-// like any other withdrawn range.
+// like any other withdrawn range. KeepPlaced keeps BuildUpdatePayload's
+// sorted order, so the singular bounds name the end credits among those kept.
 func placedCredits(incoming SegmentPayload, file *models.MediaFile) SegmentPayload {
 	if incoming.Absent() {
 		return incoming
@@ -461,7 +476,8 @@ func placedCredits(incoming SegmentPayload, file *models.MediaFile) SegmentPaylo
 		return SegmentPayload{}
 	}
 	incoming.Ranges = kept
-	incoming.Start, incoming.End = &kept[0].StartSeconds, &kept[0].EndSeconds
+	end := models.SingularMarkerSegment(models.MarkerSegmentCredits, kept)
+	incoming.Start, incoming.End = &end.StartSeconds, &end.EndSeconds
 	return incoming
 }
 

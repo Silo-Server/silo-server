@@ -43,7 +43,7 @@ const episodeColumns = `content_id, series_id, season_id, season_number, episode
 	sort_title, original_title, tagline`
 
 // refreshSeriesAirDatesSQL maintains the denormalized media_items columns
-// last_air_date_at (newest episode aired on or before today) and
+// last_air_date_at (newest regular episode aired on or before today) and
 // next_air_date_at (earliest episode airing after today) for the series IDs
 // in $1. Audit 2026-05-01 §2.1 hot path #1: the last-air-date sort reads a
 // column instead of a per-row correlated subquery.
@@ -53,7 +53,12 @@ const episodeColumns = `content_id, series_id, season_id, season_number, episode
 // Air Date" sort and rule read it, so a series ranks by the newest episode a
 // viewer can play, not by one the provider lists but no library has
 // (issue #2741). last_air_date_at keeps naming the show's newest aired
-// episode for the series' last_air_date field. Because the available value
+// regular episode for the series' last_air_date field. Specials (season 0) do not
+// count toward last_air_date_at: a special that aired after the finale does
+// not extend the series' run, matching the provider's last_air_date that the
+// item endpoint returns (issue #5393). A series with no aired regular
+// episode falls back to its newest aired special. Specials still count toward
+// next_air_date_at and the available date. Because the available value
 // depends on files, membership changes recompute it through
 // RecomputeSeriesEpisodeMembershipDenorms.
 //
@@ -83,7 +88,12 @@ const refreshSeriesAirDatesSQL = `
 		next_air_date_at = sub.next_airing
 	FROM (
 		SELECT s.series_id,
-			MAX(e.air_date) FILTER (WHERE e.air_date <= CURRENT_DATE) AS last_aired,
+			COALESCE(
+				MAX(e.air_date) FILTER (
+					WHERE e.air_date <= CURRENT_DATE AND e.season_number <> 0
+				),
+				MAX(e.air_date) FILTER (WHERE e.air_date <= CURRENT_DATE)
+			) AS last_aired,
 			MAX(e.air_date) FILTER (
 				WHERE e.air_date <= CURRENT_DATE
 				  AND EXISTS (SELECT 1 FROM episode_libraries el WHERE el.episode_id = e.content_id)
@@ -846,6 +856,10 @@ type EpisodeCardContext struct {
 	EpisodeNumber int
 	StillPath     string
 	ParentArtwork models.EpisodeParentArtwork
+	// EpisodeLabels is the series' models.EpisodeLabelsAirDate choice and
+	// AirDate the episode's air date (YYYY-MM-DD, empty when undated).
+	EpisodeLabels string
+	AirDate       string
 }
 
 // ListCardContexts loads the card context of each episode in one query,
@@ -859,7 +873,8 @@ func (r *EpisodeRepository) ListCardContexts(ctx context.Context, contentIDs []s
 		SELECT e.content_id, e.series_id, COALESCE(si.title, ''), e.season_number, e.episode_number, COALESCE(e.still_path, ''),
 			COALESCE(si.poster_path, ''), COALESCE(si.poster_thumbhash, ''),
 			COALESCE(si.backdrop_path, ''), COALESCE(si.backdrop_thumbhash, ''),
-			COALESCE(s.poster_path, ''), COALESCE(s.poster_thumbhash, '')
+			COALESCE(s.poster_path, ''), COALESCE(s.poster_thumbhash, ''),
+			COALESCE(si.episode_labels, ''), COALESCE(e.air_date::text, '')
 		FROM episodes e
 		LEFT JOIN media_items si ON si.content_id = e.series_id
 		LEFT JOIN seasons s ON s.content_id = e.season_id
@@ -876,7 +891,7 @@ func (r *EpisodeRepository) ListCardContexts(ctx context.Context, contentIDs []s
 		)
 		if err := rows.Scan(&id, &c.SeriesID, &c.SeriesTitle, &c.SeasonNumber, &c.EpisodeNumber, &c.StillPath,
 			&p.SeriesPosterPath, &p.SeriesPosterThumbhash, &p.SeriesBackdropPath, &p.SeriesBackdropThumbhash,
-			&p.SeasonPosterPath, &p.SeasonPosterThumbhash); err != nil {
+			&p.SeasonPosterPath, &p.SeasonPosterThumbhash, &c.EpisodeLabels, &c.AirDate); err != nil {
 			return nil, fmt.Errorf("scanning episode card context: %w", err)
 		}
 		out[id] = c
@@ -1425,7 +1440,7 @@ func (r *EpisodeRepository) ListUpcoming(ctx context.Context, since time.Time, s
 // paging, so a long series only hydrates the selected page. An empty seriesID
 // browses the episodes of every series, by default in series sort-title order,
 // and filters.LibraryID narrows it to one library. A zero filters.Limit only
-// counts.
+// counts. A non-nil filters.ContentIDs keeps only those episodes.
 func (r *EpisodeRepository) BrowseEpisodes(ctx context.Context, seriesID, seasonID string, seasonNumber *int, startItemID string, filters BrowseFilters, access AccessFilter, includeTotal bool) ([]*models.Episode, int, error) {
 	conditions := []string{}
 	args := []any{}
@@ -1451,6 +1466,11 @@ func (r *EpisodeRepository) BrowseEpisodes(ctx context.Context, seriesID, season
 	}
 	appendLibraryAccessConditions("s.content_id", access, &conditions, &args, &index)
 	applyAccessFilter("s", access, &conditions, &args, &index)
+	if filters.ContentIDs != nil {
+		conditions = append(conditions, fmt.Sprintf("e.content_id = ANY($%d::text[])", index))
+		args = append(args, filters.ContentIDs)
+		index++
+	}
 	if seasonID != "" {
 		conditions = append(conditions, fmt.Sprintf("e.season_id = $%d", index))
 		args = append(args, seasonID)

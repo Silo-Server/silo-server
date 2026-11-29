@@ -224,8 +224,12 @@ occurrence in source-time order. Each entry has `kind` (`intro`, `credits`,
 `recap`, or `preview`), `start_seconds`, and `end_seconds`. The array is empty
 when no markers exist. Several entries may have the same kind; clients must
 treat them as separate ranges and must not skip the gaps between them. The
-four singular objects remain available as compatibility projections. Files
-with only legacy markers contribute those ranges to the collection.
+four singular objects remain available as compatibility projections: each
+names the kind's first occurrence, except credits, which names the end credits
+(the occurrence that starts last). A file whose credits were stored before
+credits moved to the end credits keeps its first range there until its markers
+are next written. Files with only legacy markers contribute those ranges to the
+collection.
 
 The playback capability `marker_segments_v1` advertises collection support.
 The same collection appears on each file version in v2 watch detail. Reads may
@@ -280,7 +284,11 @@ lost. A failed response can therefore follow a successful save. Read the current
 markers before deciding whether another user-directed update is needed.
 
 Jellyfin does not expose these manual editing routes. Its MediaSegments response
-returns each occurrence separately, with credits represented as `Outro`.
+returns each occurrence separately, except credits: only the end credits (the
+credits occurrence that starts last, before the end of the file) are returned,
+as `Outro`. Jellyfin clients open their next-episode prompt at the `Outro`, so
+credits before a mid-credits scene are left out rather than sent as a second
+one.
 The generated OpenAPI document is the authoritative v2 schema and error contract.
 
 ### Marker preview images

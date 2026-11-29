@@ -359,9 +359,14 @@ Content-Type: application/json
 ### Device override and plugin writes answer `200` with the document
 
 `PUT /api/v2/settings/device/subtitle-appearance` takes a `{value}` body (the appearance as a
-JSON document in a string; only JSON validity is checked) and answers `200` with the resolved
+JSON document in a string, which must satisfy the contract's `subtitle-appearance.json` schema;
+anything else is `422` at `body.value`) and answers `200` with the resolved
 `EffectiveSubtitleAppearance`, the same document
 `GET /api/v2/settings/subtitle-appearance/effective` serves.
+That document reads the canonical `playback.subtitle_appearance` setting: `global_value` is the
+profile-scope value, `device_value` the `profile_device` override for the declared device, and
+`effective_value` the override when there is one, otherwise the profile value (empty when neither
+is stored).
 `X-Silo-Device-Id` is a required declared header on both device-override mutations (a missing id
 is `422` at `header.X-Silo-Device-Id`); `DELETE` answers `204`, including when no override
 existed. The device headers declare length bounds (128/120/40), so an over-long value is a `422`.
@@ -1175,7 +1180,7 @@ Two settings decide when the Next Up card opens near the end of an episode. Both
   credits that run to the end of the file ends playback, which opens the card. Clients differ on
   playback that lands inside the window: Apple and the web open the card there, while Android opens it only
   when forward playback crosses the point, so a resume or seek past it waits for the end.
-- `playback.next_up_enabled` (boolean, default true, revision 31) turns Next Up off when false:
+- `playback.next_up_enabled` (boolean, default true, revision 32) turns Next Up off when false:
   no card before or at the end, no countdown, and no automatic next episode whatever
   `playback.auto_play_next` says. The episode plays to its end and the player closes as its Close action does.
   `next_up_prompt_seconds` applies only while this is true, so a client may present both as one

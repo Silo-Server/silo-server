@@ -51,6 +51,9 @@ type fixtureCase struct {
 	// headers the index records; every listed name must be present.
 	assertHeaders []string
 	schema        string
+	// deps, when set, adjusts a copy of fixtureDeps for this case alone, for a
+	// state the shared wiring cannot show.
+	deps func(*testing.T, *Dependencies)
 }
 
 // fixtureRequestID is the deterministic request id of the i-th fixture, the
@@ -1774,7 +1777,11 @@ func fixtureCases() []fixtureCase {
 	cases = append(cases, adminDashboardLayoutFixtureCases()...)
 	cases = append(cases, catalogItemCollectionsFixtureCases()...)
 	cases = append(cases, directConnectionsFixtureCases()...)
-	return append(cases,
+	cases = append(cases, fixtureCase{name: "get_password_policy_ok", operationID: "getPasswordPolicy",
+		scenario: "The rules a new password must meet, before login: setup, signup and a password reset read them.",
+		method:   http.MethodGet, path: "/api/v2/auth/password-policy",
+		status: http.StatusOK, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: "#/components/schemas/PasswordPolicy"})
+	cases = append(cases,
 		fixtureCase{name: "get_admin_plugin_capabilities_ok", operationID: "getAdminPluginCapabilities",
 			scenario: "An administrator discovers deployment-managed plugin settings.",
 			method:   http.MethodGet, path: Prefix + "/admin/plugins/capabilities", headers: actingRequestAdmin,
@@ -1788,6 +1795,11 @@ func fixtureCases() []fixtureCase {
 			method:   http.MethodGet, path: "/api/v2/profile/sections/baseline", headers: with(bearer(memberToken), "X-Profile-Id", "p-owner"),
 			status: http.StatusOK, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: "#/components/schemas/ProfileSectionBaseline"},
 	)
+	cases = append(cases, adminPlaybackHistoryDetailFixtureCases()...)
+	cases = append(cases, adminInsightsFixtureCases()...)
+	cases = append(cases, localPasswordOffFixtureCases()...)
+	cases = append(cases, adminSessionEgressFixtureCases()...)
+	return cases
 }
 
 // deviceLoginBindingFixtureCases pin the session binding a device-login
@@ -2229,6 +2241,7 @@ func fixtureDeps() Dependencies {
 	deps.ThemeSongs = &fakeThemeSongs{}
 	deps.UserLibraries = new(fakeUserLibraries)
 	deps.AdminPlaybackSessions = new(fakeAdminPlaybackSessions)
+	deps.AdminSessionEgress = fixtureSessionEgress()
 	deps.AdminDownloadPreparations = new(fakeAdminDownloadPreparations)
 	deps.AdminDownloadPreparationControls = new(fakeAdminDownloadPreparationControls)
 	deps.AdminDownloadStorage = new(fakeAdminDownloadStorage)
@@ -2270,6 +2283,7 @@ func fixtureDeps() Dependencies {
 	deps.SubtitleReads = &fakeSubtitleReads{}
 	deps.AdminSubtitleList = &fakeAdminSubtitleList{}
 	deps.AdminPlaybackHistory = &fakeAdminPlaybackHistory{}
+	deps.AdminInsights = &fakeAdminInsights{}
 	deps.AdminCatalogItems = &fakeAdminCatalogItems{}
 	deps.AdminSubtitleMetadata = fixtureAdminSubtitleMetadata()
 	deps.AdminSubtitleProviderConfiguration = fixtureAdminProviderConfiguration()
@@ -2329,10 +2343,16 @@ type fixtureRequest struct {
 // files to commit, keyed by name relative to contracts/api/v2/fixtures.
 func generateFixtures(t *testing.T) map[string][]byte {
 	t.Helper()
-	h := newTestHandler(t, fixtureDeps())
+	shared := newTestHandler(t, fixtureDeps())
 	files := map[string][]byte{}
 	var entries []fixtureIndexEntry
 	for i, c := range fixtureCases() {
+		h := shared
+		if c.deps != nil {
+			deps := fixtureDeps()
+			c.deps(t, &deps)
+			h = newTestHandler(t, deps)
+		}
 		var body *strings.Reader
 		if c.body != "" {
 			body = strings.NewReader(c.body)
