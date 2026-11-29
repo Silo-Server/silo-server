@@ -3,6 +3,7 @@ package apiv2
 import (
 	"context"
 	"errors"
+	"math"
 	"net/http"
 	"strconv"
 	"time"
@@ -203,6 +204,12 @@ func issueProblem(err error) error {
 		return NewProblem(TypeNotFound, "Not found.")
 	case errors.Is(err, issues.ErrQuota):
 		return NewProblem(TypeRateLimited, "Too many open reports: at most "+strconv.Itoa(issues.MaxOpenReportsPerAccount)+" per account until some are resolved.")
+	case errors.Is(err, issues.ErrDailyLimit):
+		p := NewProblem(TypeRateLimited, "Too many issue reports and updates today: at most "+strconv.Itoa(issues.MaxDailyReporterWrites)+" a day per account.")
+		if limit, ok := errors.AsType[*issues.DailyLimitError](err); ok {
+			p = p.WithRetryAfter(int(math.Ceil(limit.RetryAfter.Seconds())))
+		}
+		return p
 	case errors.Is(err, issues.ErrCommentLimit):
 		return NewProblem(TypeRateLimited, "Too many comments on this report: at most "+strconv.Itoa(issues.MaxCommentsPerReport)+".")
 	case errors.Is(err, issues.ErrConflict):

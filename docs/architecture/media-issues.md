@@ -38,6 +38,14 @@ open row: a concurrent resolve either commits first, and a new issue opens,
 or waits for the report. Servers creating at once therefore converge on one
 issue.
 
+What an account's reporting leaves in a day is bounded too: at most 100 issues
+its reports opened (`opened_by_user_id`), comments and status changes in the
+last 24 hours. Each such write takes the account's lock and counts after it
+writes, in the same transaction, so a refusal leaves nothing. A withdrawn
+report takes its comments along, and its issue unless a tracker holds a copy;
+what stays counts, so a loop of report, "fixed for me" and withdraw can't
+file tracker tickets without end.
+
 Reporters never see each other's words. Timeline entries
 (`media_issue_activity`) carry an audience: `reporters` (everyone on the
 issue: status changes, an administrator's reply to all), `report` (one
@@ -136,7 +144,7 @@ the record of which were saved as secret (`internal/pluginsettings`, shared with
 notification destinations): secret ones are never returned, a blank one on an
 edit keeps its value, and text the plugin writes (test results, refusals,
 errors, also in logs) has the connection's secrets and API key masked before
-it is stored or shown; only an http or https tracker link that carries none is kept. Secrets go
+it is stored or shown; only an http or https tracker link that carries none is kept, and an issue id that carries one is refused (it can't be masked, since it goes back to the plugin). Secrets go
 only where they were saved for, as with request servers and plugin settings: a
 new base URL needs the API key entered again, and a change of address or of
 any other setting (a setting can name where the plugin connects) needs every
@@ -182,21 +190,29 @@ minute picks its work up.
   retries, at most hourly, until it lands, and its error stays visible
   meanwhile. A pulled status equal to the one last seen, or to the attempted
   push (an answer lost), is no change, so a stale read never undoes a Silo
-  change and a tracker "resolved" leaves a Silo dismissal alone. Any other
+  change and a tracker "resolved" leaves a Silo dismissal alone. A push that
+  was never confirmed can still land after a newer one replaced it, so for
+  ten minutes after that (`push_unsettled_status`, `push_unsettled_until`) a
+  pulled status equal to it is taken as that late landing and Silo sends its
+  own status again; a real change to that status in the tracker within those
+  minutes is sent back the same way. Any other
   status is a change in the tracker: it applies through the guarded write, with
   the Silo status read under the issue's lock, and notifies, and wins over a
   Silo change still waiting to be sent. A tracker reopen that would collide
   with another open issue can't apply: the issue stays closed and Silo sends
   its status back.
 - **Sync** checks mirrored issues by id in rotation, the longest unchecked
-  first, at most 100 a call, each at most every five minutes. A closed issue is checked
+  first, at most 100 a call, each at most every five minutes; an id the plugin
+  leaves out records an error, as the SDK defines it. A closed issue is checked
   for 30 days after it closed (`resolved_at`), so a reopen in the tracker after
   that goes unseen; a reopen in Silo makes it open, and checked, again. There is no change feed:
   Seerr's issue list pages by offset and can skip rows while it changes.
 - **Missing.** A plugin answers `missing` only on positive evidence; two in a
   row detach the issue (it stays in Silo, no more calls). Each pass also asks
-  the plugin to validate the connection (no network) for its namespace; a
+  the plugin to validate the connection (no network) for its namespace; an
   issue filed under another namespace detaches without a call, so an old id
-  never reaches a different tracker. Deleting a connection detaches its issues.
+  never reaches a different tracker. One never filed (pending, or refused as
+  unsupported by the old tracker, with no create left unanswered) follows the
+  connection to the new namespace as a new pending issue. Deleting a connection detaches its issues.
 
 Only status is mirrored. Comments stay in Silo.

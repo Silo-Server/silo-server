@@ -63,7 +63,10 @@ reported it first.
 - `client_observations` are facts only the client knows, each bounded.
 
 Answers `201` with the report. An account has at most 20 open reports; more
-answers `429`. Reporting turned off answers `409 capability_disabled`.
+answers `429`. It also answers `429` once the account's reporting reached 100
+writes in the last 24 hours: issues its reports opened, comments, and
+"fixed for me" or reopen changes. Joining an issue that is already open
+doesn't count. Reporting turned off answers `409 capability_disabled`.
 
 ### The report
 
@@ -96,9 +99,9 @@ answers `429`. Reporting turned off answers `409 capability_disabled`.
 |---|---|
 | `GET /api/v2/issues?status=&content_id=&limit=&cursor=` | the viewer's reports, newest first. `content_id` matches a title, and a series' seasons and episodes too, and only titles the viewer can open |
 | `GET /api/v2/issues/{id}` | one report with its timeline (the newest 500 entries) |
-| `POST /api/v2/issues/{id}/comments` `{"body"}` | a comment only the viewer and administrators see; at most 100 per report (`429` after), and none while reporting is turned off (`409 capability_disabled`) |
-| `POST /api/v2/issues/{id}/resolve` | "fixed for me": resolves the issue when nobody else reported it, and otherwise leaves the administrators a note (a retry leaves no second one). An issue already closed answers its current view |
-| `POST /api/v2/issues/{id}/reopen` | reopens a resolved or dismissed issue; `409` when another open issue covers the same title, version and category, and `429` when the account already has 20 open reports. An issue already open answers its current view |
+| `POST /api/v2/issues/{id}/comments` `{"body"}` | a comment only the viewer and administrators see; at most 100 per report, and within the daily limit (`429` after either), and none while reporting is turned off (`409 capability_disabled`) |
+| `POST /api/v2/issues/{id}/resolve` | "fixed for me": resolves the issue when nobody else reported it, and otherwise leaves the administrators a note (a retry leaves no second one); `429` at the daily limit. An issue already closed answers its current view |
+| `POST /api/v2/issues/{id}/reopen` | reopens a resolved or dismissed issue; `409` when another open issue covers the same title, version and category, and `429` when the account already has 20 open reports or reached the daily limit. An issue already open answers its current view |
 | `DELETE /api/v2/issues/{id}` | withdraws the report |
 
 ## Administration

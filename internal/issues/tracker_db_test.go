@@ -30,6 +30,12 @@ type fakeTracker struct {
 	// uninstalled makes the plugin unavailable; onFind runs during FindIssue.
 	uninstalled bool
 	onFind      func()
+	// failPush makes SetIssueStatus time out without changing anything;
+	// unsupportedCategory is a category CreateIssue can't take; idSuffix
+	// ends every new external id.
+	failPush            bool
+	unsupportedCategory string
+	idSuffix            string
 }
 
 func newFakeTracker() *fakeTracker {
@@ -94,9 +100,12 @@ func (f *fakeTracker) CreateIssue(_ context.Context, req *pluginv1.CreateTracker
 	if !strings.Contains(req.GetIssue().GetMessage(), "Silo issue "+req.GetIssue().GetSiloIssueId()) {
 		return nil, fmt.Errorf("message lacks the marker line: %q", req.GetIssue().GetMessage())
 	}
+	if req.GetIssue().GetCategory() == f.unsupportedCategory {
+		return &pluginv1.CreateTrackerIssueResponse{Outcome: "unsupported_target"}, nil
+	}
 	f.creates++
 	f.next++
-	id := fmt.Sprintf("T-%d", f.next)
+	id := fmt.Sprintf("T-%d", f.next) + f.idSuffix
 	f.issues[id], f.bySilo[req.GetIssue().GetSiloIssueId()] = "open", id
 	return &pluginv1.CreateTrackerIssueResponse{Outcome: "created", ExternalId: id, Status: "open"}, nil
 }
@@ -131,6 +140,9 @@ func (f *fakeTracker) SetIssueStatus(_ context.Context, req *pluginv1.SetTracker
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.pushes++
+	if f.failPush {
+		return nil, context.DeadlineExceeded
+	}
 	f.issues[req.GetExternalId()] = req.GetStatus()
 	return &pluginv1.SetTrackerIssueStatusResponse{Outcome: "done"}, nil
 }
@@ -345,6 +357,20 @@ func TestTrackerSecretSettingsDB(t *testing.T) {
 			t.Fatalf("%s without the token: %v, want a field error on token", name, err)
 		}
 	}
+	// An issue id that quotes the token is never stored or shown.
+	tf.tracker.idSuffix = "-" + token
+	view, err := tf.svc.Create(ctx, tf.viewer(t, "a"), tf.report(CategoryVideo))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tf.pass(t)
+	var lastError string
+	if err := tf.pool.QueryRow(ctx, `SELECT last_tracker_error FROM media_issues WHERE id = $1`, view.Issue.ID).Scan(&lastError); err != nil {
+		t.Fatal(err)
+	}
+	if _, ts, ext := tf.state(t, view.Issue.ID); ts != TrackerPending || ext != "" || !strings.Contains(lastError, "credential") {
+		t.Fatalf("after an id quoting the token: %s %q %q, want pending with no id and the error shown", ts, ext, lastError)
+	}
 }
 
 // A tracker's secret settings go only to the address they were saved for:
@@ -492,7 +518,15 @@ func TestMissingAndMovedTrackersDetachDB(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	tf.tracker.unsupportedCategory = CategoryMetadata
+	refused, err := tf.svc.Create(ctx, a, tf.report(CategoryMetadata))
+	if err != nil {
+		t.Fatal(err)
+	}
 	tf.pass(t)
+	if _, ts, _ := tf.state(t, refused.Issue.ID); ts != TrackerUnsupported {
+		t.Fatalf("issue the tracker can't take: %s, want unsupported", ts)
+	}
 	_, _, ext := tf.state(t, first.Issue.ID)
 	tf.tracker.mu.Lock()
 	tf.tracker.gone[ext] = true
@@ -514,5 +548,49 @@ func TestMissingAndMovedTrackersDetachDB(t *testing.T) {
 	tf.pass(t)
 	if _, ts, _ := tf.state(t, second.Issue.ID); ts != TrackerDetached || tf.tracker.pushes != pushes {
 		t.Fatalf("after the namespace moved: %s, pushes %d -> %d; want detached with no call", ts, pushes, tf.tracker.pushes)
+	}
+	// One the old board couldn't take was never filed, so it tries the new one.
+	tf.tracker.unsupportedCategory = ""
+	if _, err := tf.pool.Exec(ctx, `UPDATE media_issues SET next_tracker_at = now() WHERE id = $1`, refused.Issue.ID); err != nil {
+		t.Fatal(err)
+	}
+	tf.pass(t)
+	if _, ts, _ := tf.state(t, refused.Issue.ID); ts != TrackerSent {
+		t.Fatalf("unsupported issue after the namespace moved: %s, want filed on the new board", ts)
+	}
+}
+
+// A status push the host gave up on can land after a newer one: the tracker
+// then shows the older status, which must not close the reopened issue.
+func TestLatePushLandingKeepsSiloStatusDB(t *testing.T) {
+	tf := newTrackerFixture(t)
+	ctx := t.Context()
+	a := tf.viewer(t, "a")
+	view, err := tf.svc.Create(ctx, a, tf.report(CategoryVideo))
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := view.Issue.ID
+	tf.pass(t)
+	_, _, ext := tf.state(t, id)
+	admin := Admin{UserID: a.UserID}
+	tf.tracker.failPush = true
+	if _, err := tf.svc.AdminUpdate(ctx, admin, id, StatusResolved, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	tf.pass(t)
+	tf.tracker.failPush = false
+	if _, err := tf.svc.AdminUpdate(ctx, admin, id, StatusOpen, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	tf.pass(t)
+	tf.tracker.set(ext, StatusResolved) // the abandoned push lands
+	tf.pass(t)
+	tf.pass(t)
+	tf.tracker.mu.Lock()
+	remote := tf.tracker.issues[ext]
+	tf.tracker.mu.Unlock()
+	if status, _, _ := tf.state(t, id); status != StatusOpen || remote != StatusOpen {
+		t.Fatalf("after the late landing: Silo %s, tracker %s; want both open", status, remote)
 	}
 }

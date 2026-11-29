@@ -186,18 +186,23 @@ func (s *Store) createReport(ctx context.Context, rec createRecord) (createResul
 			id, target_kind, target_content_id, series_content_id, season_number, episode_number, numbering,
 			title_snapshot, year_snapshot, episode_title_snapshot, episode_air_date, provider_ids, episode_provider_ids,
 			media_file_id, version_snapshot, category,
-			tracker_connection_id, tracker_generation, tracker_namespace, tracker_state, next_tracker_at)
+			tracker_connection_id, tracker_generation, tracker_namespace, tracker_state, next_tracker_at, opened_by_user_id)
 		VALUES ($1, $2, $3, NULLIF($4, ''), $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16,
-			$17, $18, COALESCE($19::text, ''), $20, $21)
+			$17, $18, COALESCE($19::text, ''), $20, $21, $22)
 		ON CONFLICT (target_kind, target_content_id, (COALESCE(media_file_id, 0)), category) WHERE status = 'open'
 		DO UPDATE SET updated_at = media_issues.updated_at
 		RETURNING id, (xmax = 0)`,
 		issueID, snap.Kind, snap.ContentID, snap.SeriesContentID, snap.SeasonNumber, snap.EpisodeNumber, snap.Numbering,
 		snap.Title, snap.Year, snap.EpisodeTitle, snap.EpisodeAirDate, providers, episodeProviders,
 		fileID, nullJSON(version), rec.Input.Category,
-		trackerConn, trackerGen, trackerNamespace, trackerState, nextTracker).Scan(&gotID, &inserted)
+		trackerConn, trackerGen, trackerNamespace, trackerState, nextTracker, rec.Viewer.UserID).Scan(&gotID, &inserted)
 	if err != nil {
 		return createResult{}, fmt.Errorf("issues: upsert issue: %w", err)
+	}
+	if inserted {
+		if err := checkDailyWrites(ctx, tx, rec.Viewer.UserID); err != nil {
+			return createResult{}, err
+		}
 	}
 
 	// 4. The report.
@@ -253,12 +258,37 @@ func findReplay(ctx context.Context, q rowQuerier, v Viewer, in CreateInput) (cr
 	return replay, true, nil
 }
 
-// lockAccount serializes the account's report writes that the open-report
-// quota counts: creates and reporters' reopens. It is taken before any issue
-// row lock.
+// lockAccount serializes the account's writes as a reporter, which the
+// open-report quota and the daily limit count: creates, comments and status
+// changes. It is taken before any issue row lock.
 func lockAccount(ctx context.Context, tx pgx.Tx, userID int) error {
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('media_issue_reports', $1))`, userID); err != nil {
 		return fmt.Errorf("issues: lock account: %w", err)
+	}
+	return nil
+}
+
+// checkDailyWrites refuses a reporter's write once what the account's
+// reporting left in the last day (issues it opened, its comments and status
+// changes) passes MaxDailyReporterWrites. It runs after the write, in its
+// transaction under the account's lock, so a refusal rolls the write back.
+// A report withdrawn takes its comments with it, and the issue too unless a
+// tracker holds a copy; what stays counts.
+func checkDailyWrites(ctx context.Context, tx pgx.Tx, userID int) error {
+	var n int
+	var wait float64
+	if err := tx.QueryRow(ctx, `
+		WITH written AS (
+			SELECT created_at FROM media_issues WHERE opened_by_user_id = $1 AND created_at > now() - interval '1 day'
+			UNION ALL
+			SELECT created_at FROM media_issue_activity
+			WHERE author_user_id = $1 AND author_kind = 'reporter' AND created_at > now() - interval '1 day')
+		SELECT count(*), COALESCE(EXTRACT(EPOCH FROM min(created_at) + interval '1 day' - now()), 0)::float8 FROM written`,
+		userID).Scan(&n, &wait); err != nil {
+		return fmt.Errorf("issues: count the day's writes: %w", err)
+	}
+	if n > MaxDailyReporterWrites {
+		return &DailyLimitError{RetryAfter: time.Duration(wait * float64(time.Second))}
 	}
 	return nil
 }
@@ -689,6 +719,12 @@ func (s *Store) addComment(ctx context.Context, a Activity, opts commentOptions)
 		return Activity{}, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	reporter := a.AuthorKind == AuthorReporter && a.AuthorUserID != nil
+	if reporter {
+		if err := lockAccount(ctx, tx, *a.AuthorUserID); err != nil {
+			return Activity{}, err
+		}
+	}
 	// Locking the issue serializes comments on it, so a repeated note is
 	// seen by the retry that would write it twice.
 	var one int
@@ -732,6 +768,11 @@ func (s *Store) addComment(ctx context.Context, a Activity, opts commentOptions)
 	stored, err := s.insertActivity(ctx, tx, a, opts.notify)
 	if err != nil {
 		return Activity{}, err
+	}
+	if reporter {
+		if err := checkDailyWrites(ctx, tx, *a.AuthorUserID); err != nil {
+			return Activity{}, err
+		}
 	}
 	// A new comment is something an earlier ETag didn't show, so a guarded
 	// action read before it (a delete) fails instead of going through.

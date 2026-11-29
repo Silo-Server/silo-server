@@ -48,6 +48,9 @@ const (
 	unsupportedRetry    = 24 * time.Hour
 	unsupportedWindow   = 7 * 24 * time.Hour
 	missingToDetach     = 2
+	// pushSettleWindow is how long a status push that was never confirmed
+	// may still land in the tracker after a newer push replaced it.
+	pushSettleWindow = 10 * time.Minute
 )
 
 // TrackerWorker mirrors issues to their tracker connections: files new ones,
@@ -219,24 +222,28 @@ type claimedIssue struct {
 	pushedGen         int64
 	attemptedStatus   string
 	attemptedGen      int64
-	attempts          int
-	createAttempted   bool
-	missingCount      int
-	unsupportedSince  *time.Time
+	// unsettledStatus is a replaced, unconfirmed push still inside
+	// pushSettleWindow, or empty.
+	unsettledStatus  string
+	attempts         int
+	createAttempted  bool
+	missingCount     int
+	unsupportedSince *time.Time
 	// connGeneration is the connection's generation when the pass bound it;
 	// results are dropped once the connection changed.
 	connGeneration int64
 }
 
 const claimedColumns = issueColumns + `, i.tracker_namespace, COALESCE(i.tracker_generation, 0), i.remote_status_seen,
-	i.desired_status_gen, i.pushed_status_gen, i.push_attempted_status, i.push_attempted_gen, i.tracker_attempts,
+	i.desired_status_gen, i.pushed_status_gen, i.push_attempted_status, i.push_attempted_gen,
+	CASE WHEN i.push_unsettled_until > now() THEN i.push_unsettled_status ELSE '' END, i.tracker_attempts,
 	i.tracker_create_attempted, i.missing_count, i.unsupported_since`
 
 func scanClaimed(row pgx.Row, token string) (claimedIssue, error) {
 	c := claimedIssue{token: token}
 	dest, finish := issueDest(&c.Issue)
 	dest = append(dest, &c.trackerNamespace, &c.trackerGeneration, &c.remoteSeen, &c.desiredGen, &c.pushedGen,
-		&c.attemptedStatus, &c.attemptedGen, &c.attempts, &c.createAttempted, &c.missingCount, &c.unsupportedSince)
+		&c.attemptedStatus, &c.attemptedGen, &c.unsettledStatus, &c.attempts, &c.createAttempted, &c.missingCount, &c.unsupportedSince)
 	if err := row.Scan(dest...); err != nil {
 		return claimedIssue{}, err
 	}
@@ -325,17 +332,19 @@ func (w *TrackerWorker) process(ctx context.Context, b *boundConnection, c *clai
 }
 
 // followNamespace handles a connection that now points at another tracker
-// namespace: an issue never filed anywhere follows it, and any other is
-// detached (moved is true) so an old id never reaches a different tracker.
+// namespace: an issue never filed anywhere follows it, as a new pending issue
+// (one the old tracker couldn't take included), and any other is detached
+// (moved is true) so an old id never reaches a different tracker.
 func (w *TrackerWorker) followNamespace(ctx context.Context, b *boundConnection, c *claimedIssue) (moved bool, err error) {
 	if c.trackerNamespace == "" || c.trackerNamespace == b.namespace {
 		return false, nil
 	}
-	if c.Tracker.State == TrackerPending && !c.createAttempted {
-		if err := w.write(ctx, c, `tracker_namespace = $1`, b.namespace); err != nil {
+	if (c.Tracker.State == TrackerPending || c.Tracker.State == TrackerUnsupported) && !c.createAttempted {
+		if err := w.write(ctx, c, `tracker_namespace = $1, tracker_state = 'pending', unsupported_since = NULL, tracker_attempts = 0`,
+			b.namespace); err != nil {
 			return false, err
 		}
-		c.trackerNamespace = b.namespace
+		c.trackerNamespace, c.Tracker.State, c.unsupportedSince, c.attempts = b.namespace, TrackerPending, nil, 0
 		return false, nil
 	}
 	return true, w.detach(ctx, c, "The tracker connection now points at a different tracker.")
@@ -367,7 +376,7 @@ func (w *TrackerWorker) file(ctx context.Context, b *boundConnection, c *claimed
 			return w.backoff(ctx, c, "The tracker plugin didn't return an issue ID.", res)
 		}
 		res.Created++
-		return w.recordSent(ctx, b, c, resp.GetExternalId(), resp.GetExternalUrl(), resp.GetStatus())
+		return w.recordSent(ctx, b, c, resp.GetExternalId(), resp.GetExternalUrl(), resp.GetStatus(), res)
 	case outcomeUnsupported:
 		since := w.now()
 		if c.unsupportedSince != nil {
@@ -408,7 +417,7 @@ func (w *TrackerWorker) reconcileClosed(ctx context.Context, b *boundConnection,
 		if strings.TrimSpace(resp.GetExternalId()) == "" {
 			return w.backoff(ctx, c, "The tracker plugin didn't return an issue ID.", res)
 		}
-		return w.recordSent(ctx, b, c, resp.GetExternalId(), resp.GetExternalUrl(), resp.GetStatus())
+		return w.recordSent(ctx, b, c, resp.GetExternalId(), resp.GetExternalUrl(), resp.GetStatus(), res)
 	case outcomeNotFound:
 		if err := w.write(ctx, c, unfiledSQL); err != nil {
 			return err
@@ -435,7 +444,12 @@ const unfiledSQL = `tracker_state = CASE WHEN i.status = 'open' THEN 'pending' E
 // recordSent stores a filed issue's external identity. The remote status
 // starts as open; a create that found the issue already resolved upstream
 // then applies that as a tracker change.
-func (w *TrackerWorker) recordSent(ctx context.Context, b *boundConnection, c *claimedIssue, externalID, externalURL, status string) error {
+func (w *TrackerWorker) recordSent(ctx context.Context, b *boundConnection, c *claimedIssue, externalID, externalURL, status string, res *TrackerPassResult) error {
+	// The id is shown to administrators and sent back on every call, so it
+	// can't be masked: one that carries a credential isn't stored at all.
+	if carriesSecret(externalID, b.info, b.conn, b.wire) {
+		return w.backoff(ctx, c, "The tracker plugin returned an issue ID that contains a credential, so Silo didn't store it.", res)
+	}
 	// Administrators open the link: only a web link is kept, and not one
 	// that carries a credential.
 	if !webLink(externalURL) || carriesSecret(externalURL, b.info, b.conn, b.wire) {
@@ -458,14 +472,19 @@ func (w *TrackerWorker) recordSent(ctx context.Context, b *boundConnection, c *c
 
 // push sends the issue's Silo status to the tracker. The attempted status is
 // recorded first, so a pull that sees it after a lost answer takes it as this
-// push landing rather than a change in the tracker.
+// push landing rather than a change in the tracker. An earlier attempt with
+// another status that was never confirmed may still land after this one, so
+// it is kept as unsettled for pushSettleWindow.
 func (w *TrackerWorker) push(ctx context.Context, b *boundConnection, c *claimedIssue, res *TrackerPassResult) error {
 	mapped := StatusOpen
 	if c.Status != StatusOpen {
 		mapped = StatusResolved
 	}
 	gen := c.desiredGen
-	if err := w.write(ctx, c, `push_attempted_status = $1, push_attempted_gen = $2`, mapped, gen); err != nil {
+	if err := w.write(ctx, c, `
+		push_unsettled_status = CASE WHEN push_attempted_status NOT IN ('', $1) THEN push_attempted_status ELSE push_unsettled_status END,
+		push_unsettled_until = CASE WHEN push_attempted_status NOT IN ('', $1) THEN now() + $3::interval ELSE push_unsettled_until END,
+		push_attempted_status = $1, push_attempted_gen = $2`, mapped, gen, pushSettleWindow.String()); err != nil {
 		return err
 	}
 	callCtx, cancel := context.WithTimeout(ctx, trackerCallTimeout)
@@ -689,16 +708,19 @@ func (w *TrackerWorker) runSync(ctx context.Context, b *boundConnection, res *Tr
 			_ = w.write(ctx, c, `last_synced_at = now(), last_tracker_error = $1`, b.text(state.GetMessage(), "Couldn't read the status from the tracker."))
 		}
 	}
+	// An id the plugin left out counts as an error, as the SDK says.
 	for _, id := range ids {
 		if !seen[id] {
-			_ = w.write(ctx, byExternal[id], `last_synced_at = now()`)
+			_ = w.write(ctx, byExternal[id], `last_synced_at = now(), last_tracker_error = 'The tracker plugin didn''t return this issue''s status.'`)
 		}
 	}
 }
 
 // applyPulled applies a status read from the tracker. Status is
 // edge-triggered: a status equal to the last one seen or set, or to a push
-// whose answer was lost, is not a change in the tracker.
+// whose answer was lost, is not a change in the tracker. Nor is one equal to
+// an unsettled push a newer one replaced: that push landed late, and Silo's
+// status is sent again.
 func (w *TrackerWorker) applyPulled(ctx context.Context, c *claimedIssue, remote string) error {
 	if remote != StatusOpen && remote != StatusResolved {
 		return w.write(ctx, c, `last_synced_at = now()`)
@@ -712,6 +734,10 @@ func (w *TrackerWorker) applyPulled(ctx context.Context, c *claimedIssue, remote
 		return w.write(ctx, c, `remote_status_seen = $1, pushed_status_gen = GREATEST(pushed_status_gen, push_attempted_gen),
 			push_attempted_status = '', push_attempted_gen = 0, last_synced_at = now(), missing_count = 0, last_tracker_error = '',
 			next_tracker_at = CASE WHEN desired_status_gen > GREATEST(pushed_status_gen, push_attempted_gen) THEN now() ELSE NULL END`, remote)
+	}
+	if c.unsettledStatus != "" && remote == c.unsettledStatus {
+		return w.write(ctx, c, `remote_status_seen = $1, desired_status_gen = desired_status_gen + 1, next_tracker_at = now(),
+			last_synced_at = now(), missing_count = 0`, remote)
 	}
 	return w.applyRemote(ctx, c, remote)
 }

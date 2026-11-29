@@ -436,15 +436,49 @@ func TestCommentLimitDB(t *testing.T) {
 	if _, err := f.svc.Comment(ctx, v, view.Report.ID, "One more."); !errors.Is(err, ErrCommentLimit) {
 		t.Fatalf("comment past the limit = %v, want ErrCommentLimit", err)
 	}
-	off := false
-	if _, err := f.svc.UpdateSettings(ctx, SettingsUpdate{Enabled: &off}, nil); err != nil {
-		t.Fatal(err)
-	}
 	t.Cleanup(func() {
 		on := true
 		_, _ = f.svc.UpdateSettings(context.Background(), SettingsUpdate{Enabled: &on}, nil)
 	})
+	off := false
+	if _, err := f.svc.UpdateSettings(ctx, SettingsUpdate{Enabled: &off}, nil); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := f.svc.Comment(ctx, v, view.Report.ID, "Hello?"); !errors.Is(err, ErrDisabled) {
 		t.Fatalf("comment with reporting off = %v, want ErrDisabled", err)
+	}
+}
+
+// What an account's reporting leaves in a day is bounded, and a refused write
+// leaves nothing behind.
+func TestDailyReporterLimitDB(t *testing.T) {
+	f := newFixture(t, 1)
+	ctx := t.Context()
+	v := f.viewer(t, "d")
+	view, err := f.svc.Create(ctx, v, f.report(CategoryAudio))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The issue it opened and these comments reach the limit exactly.
+	if _, err := f.pool.Exec(ctx, `INSERT INTO media_issue_activity (id, issue_id, kind, audience, report_id, author_kind, author_user_id, body)
+		SELECT 'd-' || $1 || '-' || n, $2, 'comment', 'report', $1, 'reporter', $3, 'Still broken.'
+		FROM generate_series(1, $4::integer) n`, view.Report.ID, view.Issue.ID, v.UserID, MaxDailyReporterWrites-1); err != nil {
+		t.Fatal(err)
+	}
+	_, err = f.svc.Comment(ctx, v, view.Report.ID, "One more.")
+	limit, ok := errors.AsType[*DailyLimitError](err)
+	if !ok || limit.RetryAfter <= 0 || limit.RetryAfter > 24*time.Hour {
+		t.Fatalf("comment past the daily limit = %v, want ErrDailyLimit with the time until the oldest write ages out", err)
+	}
+	if _, err := f.svc.Create(ctx, v, f.report(CategorySubtitles)); !errors.Is(err, ErrDailyLimit) {
+		t.Fatalf("new issue past the daily limit = %v, want ErrDailyLimit", err)
+	}
+	var comments, issues int
+	if err := f.pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM media_issue_activity WHERE report_id = $1),
+		(SELECT count(*) FROM media_issues WHERE opened_by_user_id = $2)`, view.Report.ID, v.UserID).Scan(&comments, &issues); err != nil {
+		t.Fatal(err)
+	}
+	if comments != MaxDailyReporterWrites-1 || issues != 1 {
+		t.Fatalf("after refusals: %d comments, %d issues; want %d and 1", comments, issues, MaxDailyReporterWrites-1)
 	}
 }

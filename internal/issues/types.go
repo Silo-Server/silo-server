@@ -75,7 +75,10 @@ const (
 	MaxOpenReportsPerAccount = 20
 	// MaxCommentsPerReport bounds a reporter's comments on one report.
 	MaxCommentsPerReport = 100
-	MaxPageSize          = 100
+	// MaxDailyReporterWrites bounds what an account's reporting leaves in a
+	// day: issues its reports opened, and its comments and status changes.
+	MaxDailyReporterWrites = 100
+	MaxPageSize            = 100
 )
 
 // Errors the service returns. Callers map them to problems.
@@ -84,12 +87,20 @@ var (
 	ErrNotFound        = errors.New("issues: not found")
 	ErrQuota           = errors.New("issues: open report limit reached")
 	ErrCommentLimit    = errors.New("issues: comment limit reached")
+	ErrDailyLimit      = errors.New("issues: daily limit reached")
 	ErrConflict        = errors.New("issues: another open issue covers the same problem")
 	ErrNotSoleReporter = errors.New("issues: other people reported this problem too")
 	ErrSubmissionReuse = errors.New("issues: submission id already used for a different report")
 	ErrStale           = errors.New("issues: changed since it was read")
 	ErrInvalidState    = errors.New("issues: not allowed in the current state")
 )
+
+// DailyLimitError is ErrDailyLimit with how long until the account's oldest
+// counted write ages out of the day.
+type DailyLimitError struct{ RetryAfter time.Duration }
+
+func (e *DailyLimitError) Error() string { return ErrDailyLimit.Error() }
+func (e *DailyLimitError) Unwrap() error { return ErrDailyLimit }
 
 // FieldError is a validation failure on one input field.
 type FieldError struct {

@@ -42,7 +42,8 @@ func (s *Store) setStatus(ctx context.Context, ch statusChange) (Issue, error) {
 		return Issue{}, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if reporterReopen(ch) {
+	reporter := ch.ReportID != "" && ch.UserID != nil
+	if reporter {
 		if err := lockAccount(ctx, tx, *ch.UserID); err != nil {
 			return Issue{}, err
 		}
@@ -50,6 +51,11 @@ func (s *Store) setStatus(ctx context.Context, ch statusChange) (Issue, error) {
 	it, err := s.setStatusTx(ctx, tx, ch)
 	if err != nil {
 		return Issue{}, err
+	}
+	if reporter {
+		if err := checkDailyWrites(ctx, tx, *ch.UserID); err != nil {
+			return Issue{}, err
+		}
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return Issue{}, err

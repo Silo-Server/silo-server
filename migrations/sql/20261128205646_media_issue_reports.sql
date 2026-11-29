@@ -80,6 +80,9 @@ CREATE TABLE public.media_issues (
     status text NOT NULL DEFAULT 'open',
     resolution_note text NOT NULL DEFAULT '',
     resolved_by_user_id integer REFERENCES public.users(id) ON DELETE SET NULL,
+    -- opened_by_user_id: the account whose report opened the issue, counted
+    -- by the daily limit; never shown.
+    opened_by_user_id integer REFERENCES public.users(id) ON DELETE SET NULL,
     resolved_at timestamptz,
     -- Tracker mirroring (docs/architecture/media-issues.md, "Trackers").
     tracker_connection_id text REFERENCES public.issue_tracker_connections(id) ON DELETE SET NULL,
@@ -93,6 +96,11 @@ CREATE TABLE public.media_issues (
     pushed_status_gen bigint NOT NULL DEFAULT 0,
     push_attempted_status text NOT NULL DEFAULT '',
     push_attempted_gen bigint NOT NULL DEFAULT 0,
+    -- push_unsettled_*: an earlier push, never confirmed, that a newer one
+    -- replaced. Until push_unsettled_until the tracker showing that status is
+    -- the late landing of that push, not a change made in the tracker.
+    push_unsettled_status text NOT NULL DEFAULT '',
+    push_unsettled_until timestamptz,
     -- tracker_create_attempted: a CreateIssue went out whose answer may not
     -- have been recorded, so the tracker may hold a copy without external_id.
     tracker_create_attempted boolean NOT NULL DEFAULT false,
@@ -120,6 +128,8 @@ CREATE UNIQUE INDEX media_issues_open_key
     ON public.media_issues (target_kind, target_content_id, COALESCE(media_file_id, 0), category)
     WHERE status = 'open';
 CREATE INDEX media_issues_queue_idx ON public.media_issues (status, created_at DESC, id DESC);
+CREATE INDEX media_issues_opened_by_idx ON public.media_issues (opened_by_user_id, created_at)
+    WHERE opened_by_user_id IS NOT NULL;
 CREATE INDEX media_issues_target_idx ON public.media_issues (target_content_id);
 CREATE INDEX media_issues_series_idx ON public.media_issues (series_content_id)
     WHERE series_content_id IS NOT NULL;
@@ -186,6 +196,8 @@ CREATE TABLE public.media_issue_activity (
     CONSTRAINT media_issue_activity_body_length CHECK (char_length(body) <= 2000)
 );
 CREATE INDEX media_issue_activity_issue_idx ON public.media_issue_activity (issue_id, created_at, id);
+CREATE INDEX media_issue_activity_reporter_idx ON public.media_issue_activity (author_user_id, created_at)
+    WHERE author_kind = 'reporter';
 CREATE INDEX media_issue_activity_notify_idx ON public.media_issue_activity (notify_after, created_at, id)
     WHERE notify_state = 'pending';
 
