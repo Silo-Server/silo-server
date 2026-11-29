@@ -52,14 +52,17 @@ SDK's `docs/auth-provider.md`.
   one account at a time: an uninstall deletes an installation's identities in
   an order of its own, and an account holds at most one of them. Turning the
   app key switch off ends key sessions across every account
-  (`EndAppKeySessionsTx`), so it locks every installation row (share, in id
-  order) before the sessions (in id order) instead: an uninstall locks its
-  installation before it deletes identities, so one of the two waits at the
-  installation holding no session row. It takes those installation rows
-  before the settings lock (`auth.LockSwitchWrite`), as a provider-bound key's
-  sign-in takes its installation and identity before the settings lock
-  (`lockChain`): a plugin write takes its installation row and then the
-  settings lock, so nothing holds the settings lock while it waits for an
+  (`EndAppKeySessionsTx`), under the settings lock, then the sessions in id
+  order. The sweep takes no installation row under the settings lock. An
+  uninstall takes the settings lock before it deletes identities or clears
+  sessions, so the two serialize on the settings lock and one runs wholly
+  before the other. The switch-off write still takes every installation row
+  (share, in id order) before the settings lock (`auth.LockSwitchWrite`), as a
+  provider-bound key's sign-in takes its installation and identity before the
+  settings lock (`lockChain`). The sweep does not need those rows; they are
+  kept so every path takes installation rows before the settings lock, the
+  order a plugin write takes them (its installation row, then the settings
+  lock), and nothing holds the settings lock while it waits for an
   installation row. The paths that take both are listed in
   [app-keys.md](app-keys.md) ("Plugin installation rows before the settings
   lock").

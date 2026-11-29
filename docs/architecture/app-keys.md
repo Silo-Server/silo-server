@@ -1141,12 +1141,22 @@ binding, and for an OAuth provider a public
 URL, without which its browser and native starts refuse); a working key follows
 `keySignInPolicy` (a local key under the local password rule, a person key
 only on an account that isn't an administrator's, a provider-bound key while
-its identity's installation is enabled; a waiting key is no way in). The
-rule counts a key bound to an enabled provider as working even when sign-in
-would refuse it: a refusal on record for its identity, a network primary
-provider that refuses the account, or an expired limit on how long the
-provider's last answer vouches for it. Such an account may be named though it
-is already locked out; the rule refuses more writes, never fewer. A
+its identity's installation is enabled; a waiting key is no way in). A
+password that signs in follows the local password rule (`localPasswordPolicy`):
+a usable password on a break-glass account, or one while local passwords are
+on and no enabled network identity provider refuses the account
+(`networkRefused`, the same SQL). The rule counts some keys as working that
+sign-in would refuse: a local key on an account a network provider refuses
+(the local password rule refuses it at sign-in), and a key bound to an enabled
+provider when a refusal is on record for its identity, when the key is bound
+to a network identity and the account's primary (non-network) provider has
+refused the account (`primaryAuthorityOf`), or when the limit on how long the
+provider's last answer vouches for it has expired. Such an account may be
+named though it is already locked out. Those keys are all that over-counts,
+and every settings check reads a working key only as a reason to refuse, so
+the rule refuses more writes, never fewer. The restore's list of accounts
+left with no way in reads the same rule the other way round: those keys can
+make it name fewer accounts than sign-in leaves with no way in. A
 settings write that changes `server.public_url` is refused, with the same
 problem and remedy, while an account would lose the only provider it can
 sign in with and has no password that signs in (`auth.CheckPublicURLChange`),

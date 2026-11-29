@@ -35,12 +35,13 @@ const (
 	newAccount = "account with no sign-in rows yet"
 	// No caller.
 	unused = "no caller"
-	// Works across accounts: every installation row (share, in id order,
-	// which the caller takes before the settings lock), the settings lock,
-	// then the sessions in id order. An uninstall waits at its installation
-	// or the writer waits there holding no session row, and a plugin write
-	// (installation, then settings lock) meets it at the installation, not
-	// the settings lock.
+	// Works across accounts: the settings lock, then the sessions in id
+	// order. It takes no installation row under the settings lock, and an
+	// uninstall takes the settings lock before it touches an identity or a
+	// session, so the two serialize on the settings lock. The caller takes
+	// every installation row (share, in id order) before the settings lock
+	// anyway, so every path keeps one order: installation rows, then the
+	// settings lock.
 	installationsFirst = "every installation (share), settings lock, then sessions in id order"
 )
 
@@ -102,9 +103,9 @@ var installationRowLockers = map[string]string{
 }
 
 // installationRowLock matches SQL that locks plugin_installations rows
-// (FOR SHARE, FOR UPDATE, FOR NO KEY UPDATE), from its FROM or a JOIN, or
-// updates or deletes them. It reads one string literal at a time, so SQL
-// built by concatenating literals or at run time is not seen.
+// (FOR SHARE, FOR KEY SHARE, FOR UPDATE, FOR NO KEY UPDATE), from its FROM
+// or a JOIN, or updates or deletes them. It reads one string literal at a
+// time, so SQL built by concatenating literals or at run time is not seen.
 var installationRowLock = regexp.MustCompile(`(?is)\b(?:from|join)\s+(?:"?public"?\.)?"?plugin_installations\b[^;]*\bfor\s+(?:no\s+key\s+update|update|share|key\s+share)\b` +
 	`|\b(?:update(?:\s+only)?|delete\s+from(?:\s+only)?)\s+(?:"?public"?\.)?"?plugin_installations\b`)
 
