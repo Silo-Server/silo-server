@@ -675,6 +675,9 @@ type commentOptions struct {
 	// skipRepeat writes nothing when the report's latest comment from its
 	// reporter already says the same, and answers that comment.
 	skipRepeat bool
+	// limit refuses a reporter's comment once the report has this many from
+	// its reporter (ErrCommentLimit); 0 sets none.
+	limit int
 }
 
 // addComment writes a comment on an issue. A reporter's comment is addressed
@@ -702,6 +705,16 @@ func (s *Store) addComment(ctx context.Context, a Activity, opts commentOptions)
 		}
 		if !ok {
 			return Activity{}, invalid("report_id", "invalid", "That report is not on this issue.")
+		}
+	}
+	if opts.limit > 0 {
+		var count int
+		if err := tx.QueryRow(ctx, `SELECT count(*) FROM media_issue_activity
+			WHERE report_id = $1 AND kind = 'comment' AND author_kind = 'reporter'`, a.ReportID).Scan(&count); err != nil {
+			return Activity{}, fmt.Errorf("issues: count comments: %w", err)
+		}
+		if count >= opts.limit {
+			return Activity{}, ErrCommentLimit
 		}
 	}
 	if opts.skipRepeat {

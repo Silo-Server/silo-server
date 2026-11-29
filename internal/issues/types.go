@@ -73,7 +73,9 @@ const (
 const (
 	MaxTextRunes             = 2000
 	MaxOpenReportsPerAccount = 20
-	MaxPageSize              = 100
+	// MaxCommentsPerReport bounds a reporter's comments on one report.
+	MaxCommentsPerReport = 100
+	MaxPageSize          = 100
 )
 
 // Errors the service returns. Callers map them to problems.
@@ -81,6 +83,7 @@ var (
 	ErrDisabled        = errors.New("issues: reporting is turned off")
 	ErrNotFound        = errors.New("issues: not found")
 	ErrQuota           = errors.New("issues: open report limit reached")
+	ErrCommentLimit    = errors.New("issues: comment limit reached")
 	ErrConflict        = errors.New("issues: another open issue covers the same problem")
 	ErrNotSoleReporter = errors.New("issues: other people reported this problem too")
 	ErrSubmissionReuse = errors.New("issues: submission id already used for a different report")

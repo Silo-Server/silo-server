@@ -1726,5 +1726,6 @@
 ./internal/issues TestReopenDuringLookupIsFiledDB
 ./internal/issues TestNoticeGoesOnWhereItStoppedDB
 ./internal/issues TestPurgedReportBumpsRevisionDB
+./internal/issues TestCommentLimitDB
 ./internal/issues TestStalePullDoesNotUndoLocalChangeDB
 ./internal/issues TestMissingAndMovedTrackersDetachDB

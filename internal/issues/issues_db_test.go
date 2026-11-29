@@ -417,3 +417,34 @@ func TestNoticeGoesOnWhereItStoppedDB(t *testing.T) {
 		t.Fatalf("notice state %s, want done", state)
 	}
 }
+
+// A reporter's comments on one report are bounded, and none go in while
+// reporting is turned off.
+func TestCommentLimitDB(t *testing.T) {
+	f := newFixture(t, 1)
+	ctx := t.Context()
+	v := f.viewer(t, "c")
+	view, err := f.svc.Create(ctx, v, f.report(CategoryAudio))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(ctx, `INSERT INTO media_issue_activity (id, issue_id, kind, audience, report_id, author_kind, body)
+		SELECT 'c-' || $1 || '-' || n, $2, 'comment', 'report', $1, 'reporter', 'Still broken.'
+		FROM generate_series(1, $3::integer) n`, view.Report.ID, view.Issue.ID, MaxCommentsPerReport); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.Comment(ctx, v, view.Report.ID, "One more."); !errors.Is(err, ErrCommentLimit) {
+		t.Fatalf("comment past the limit = %v, want ErrCommentLimit", err)
+	}
+	off := false
+	if _, err := f.svc.UpdateSettings(ctx, SettingsUpdate{Enabled: &off}, nil); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		on := true
+		_, _ = f.svc.UpdateSettings(context.Background(), SettingsUpdate{Enabled: &on}, nil)
+	})
+	if _, err := f.svc.Comment(ctx, v, view.Report.ID, "Hello?"); !errors.Is(err, ErrDisabled) {
+		t.Fatalf("comment with reporting off = %v, want ErrDisabled", err)
+	}
+}

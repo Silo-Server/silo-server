@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"math"
+	mathrand "math/rand/v2"
 	"strconv"
 	"strings"
 	"time"
@@ -123,6 +124,9 @@ func (w *TrackerWorker) Run(ctx context.Context) (TrackerPassResult, error) {
 	if err != nil {
 		return res, err
 	}
+	// Connections take turns going first, so one with a backlog doesn't
+	// always leave the others the end of the pass.
+	mathrand.Shuffle(len(conns), func(i, j int) { conns[i], conns[j] = conns[j], conns[i] }) //nolint:gosec // G404: only the order connections are worked in
 	for _, c := range conns {
 		if !c.Enabled || ctx.Err() != nil {
 			continue

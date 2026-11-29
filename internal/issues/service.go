@@ -294,6 +294,10 @@ func (s *Service) Comment(ctx context.Context, v Viewer, reportID, body string) 
 	if strings.TrimSpace(body) == "" {
 		return Activity{}, invalid("body", "required", "Write a comment.")
 	}
+	// Turning reporting off stops new comments too.
+	if err := s.ensureEnabled(ctx); err != nil {
+		return Activity{}, err
+	}
 	report, issue, err := s.requireOpenable(ctx, v, reportID)
 	if err != nil {
 		return Activity{}, err
@@ -302,7 +306,7 @@ func (s *Service) Comment(ctx context.Context, v Viewer, reportID, body string) 
 	return s.store.addComment(ctx, Activity{
 		IssueID: issue.ID, Kind: ActivityComment, Audience: AudienceReport, ReportID: report.ID,
 		AuthorKind: AuthorReporter, AuthorUserID: &uid, AuthorProfileID: v.ProfileID, Body: body,
-	}, commentOptions{})
+	}, commentOptions{limit: MaxCommentsPerReport})
 }
 
 // Resolve marks the viewer's issue resolved ("fixed for me"). Only the
