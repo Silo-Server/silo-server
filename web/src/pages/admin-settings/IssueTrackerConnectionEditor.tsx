@@ -230,9 +230,12 @@ export function IssueTrackerConnectionEditor({
             value={kindKey}
             disabled={source !== null}
             onValueChange={(value) => {
+              // Everything typed belongs to the tracker it was typed for.
               setKindKey(value);
               setConfig({});
               setRequestServer(NO_REQUEST_SERVER);
+              setBaseURL("");
+              setAPIKey("");
             }}
           >
             <SelectTrigger id={ids.kind} className="w-full">
