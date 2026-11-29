@@ -129,7 +129,7 @@ export function SeasonDetails({
                 ? t("web.item.arrangeSeasons.custom")
                 : inherited?.title
                   ? from
-                  : t("web.item.arrangeSeasons.none")}
+                  : t("web.item.arrangeSeasons.titleDefault")}
             </span>
           </div>
           <Input
@@ -192,7 +192,9 @@ export function SeasonDetails({
         </div>
         <p className="text-muted-foreground/80 flex gap-1.5 text-xs leading-relaxed">
           <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-          {t("web.item.arrangeSeasons.metaNoteSeasons", { provider })}
+          {inherited
+            ? t("web.item.arrangeSeasons.metaNoteSeasons", { provider })
+            : t("web.item.arrangeSeasons.metaNoteNoProvider", { provider, number })}
         </p>
       </div>
     </div>

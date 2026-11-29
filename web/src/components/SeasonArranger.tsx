@@ -101,13 +101,16 @@ export function SeasonArranger({
     return map;
   }, [data]);
   const providerSeasons = useMemo(() => {
+    // Only seasons the provider has details for: a season it lacks (one the
+    // admin added) says so instead of naming the provider as its source.
     const map = new Map<number, ProviderSeason>();
     for (const s of data.seasons)
-      map.set(s.number, {
-        title: s.provider_title,
-        overview: s.provider_overview,
-        posterUrl: s.provider_poster_url,
-      });
+      if (s.provider_title || s.provider_overview || s.provider_poster_url)
+        map.set(s.number, {
+          title: s.provider_title,
+          overview: s.provider_overview,
+          posterUrl: s.provider_poster_url,
+        });
     return map;
   }, [data]);
   const orders = useEpisodeOrder(contentId, true).data;
