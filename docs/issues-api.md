@@ -22,6 +22,11 @@ before showing "Report an issue":
 | `allowed` | the viewer may report |
 | `categories` | categories in display order: `video`, `audio`, `subtitles`, `metadata`, `version`, `other`. Render one you don't know as `other` |
 | `comments_supported` | `POST /issues/{id}/comments` exists |
+| `shared_with_tracker` | new issues also go to an outside issue tracker, with the reporter's words and profile name. Say so where people report |
+
+While reporting is turned off, every operation below answers `409
+capability_disabled`, reads included: hide the whole feature, not just "Report
+an issue".
 
 ## Reporting
 
@@ -102,7 +107,7 @@ takes with it stop counting. Reporting turned off answers `409 capability_disabl
 |---|---|
 | `GET /api/v2/issues?status=&content_id=&limit=&cursor=` | the viewer's reports, newest first. `content_id` matches a title, and a series' seasons and episodes too, and only titles the viewer can open |
 | `GET /api/v2/issues/{id}` | one report with its timeline (the newest 500 entries) |
-| `POST /api/v2/issues/{id}/comments` `{"body"}` | a comment only the viewer and administrators see; at most 100 per report, and within the daily limit (`429` after either), and none while reporting is turned off (`409 capability_disabled`) |
+| `POST /api/v2/issues/{id}/comments` `{"body"}` | a comment only the viewer and administrators see; at most 100 per report, and within the daily limit (`429` after either) |
 | `POST /api/v2/issues/{id}/resolve` | "fixed for me": resolves the issue when nobody else reported it, and otherwise leaves the administrators a note (a retry leaves no second one); `429` at the daily limit. An issue already closed answers its current view |
 | `POST /api/v2/issues/{id}/reopen` | reopens a resolved or dismissed issue; `409` when another open issue covers the same title, version and category, and `429` when the account already has 20 open reports or reached the daily limit. An issue already open answers its current view |
 | `DELETE /api/v2/issues/{id}` | withdraws the report |
@@ -135,7 +140,7 @@ keeps retrying and shows its error in `last_error` meanwhile.
 | `GET /api/v2/admin/issue-trackers/available` | trackers enabled plugins provide, each with its flags and connection form (`connection_schema`, rendered like other plugin forms) |
 | `GET /api/v2/admin/issue-trackers` | connections |
 | `POST /api/v2/admin/issue-trackers` | add one: `plugin_id`, `capability_id`, `name`, `base_url`, `api_key`, `config`, `request_integration_id`, `match_by_email`. The plugin checks the settings first; its field errors come back at `body.config.<field>` and a form error at `body` |
-| `GET`/`PATCH`/`DELETE /api/v2/admin/issue-trackers/{id}` | guarded. Turning a connection off (`enabled: false`) pauses mirroring its issues until it is turned back on; it stays the active one. Deleting it stops mirroring its issues and clears it as the active one. Changing `base_url` needs `api_key` again; changing the address or any other setting needs a stored `api_key` and every stored secret setting again |
+| `GET`/`PATCH`/`DELETE /api/v2/admin/issue-trackers/{id}` | guarded. Turning a connection off (`enabled: false`) pauses mirroring its issues until it is turned back on; it stays the active one. Deleting it stops mirroring its issues and clears it as the active one. Changing `base_url` needs `api_key` again; changing the address or any other setting needs every stored secret setting again |
 | `POST /api/v2/admin/issue-trackers/{id}/test` | runs the plugin's connection test |
 
 The API key is write-only (`api_key_set` says whether one is stored). So are

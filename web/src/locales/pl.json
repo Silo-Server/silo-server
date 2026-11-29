@@ -148212,6 +148212,12 @@
       "value": "Daj znać administratorom, co jest nie tak. Inne osoby na tym serwerze tego nie widzą."
     }
   ],
+  "web.issues.report.descriptionTracker": [
+    {
+      "type": 0,
+      "value": "Daj znać administratorom, co jest nie tak. Inne osoby na tym serwerze tego nie widzą. Zgłoszenie trafia też, razem z twoją nazwą, do systemu zgłoszeń używanego przez administratorów."
+    }
+  ],
   "web.issues.report.error.disabled": [
     {
       "type": 0,

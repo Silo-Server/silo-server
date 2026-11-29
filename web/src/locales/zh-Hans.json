@@ -115073,6 +115073,12 @@
       "value": "告诉管理员出了什么问题。此服务器上的其他人看不到。"
     }
   ],
+  "web.issues.report.descriptionTracker": [
+    {
+      "type": 0,
+      "value": "告诉管理员出了什么问题。此服务器上的其他人看不到。问题还会连同你的名字一起发送到管理员使用的问题跟踪系统。"
+    }
+  ],
   "web.issues.report.error.disabled": [
     {
       "type": 0,

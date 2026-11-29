@@ -136035,6 +136035,12 @@
       "value": "Conte aos administradores o que está errado. As outras pessoas neste servidor não veem isso."
     }
   ],
+  "web.issues.report.descriptionTracker": [
+    {
+      "type": 0,
+      "value": "Conte aos administradores o que está errado. As outras pessoas neste servidor não veem isso. O problema também é enviado, com o seu nome, ao rastreador de problemas usado pelos administradores."
+    }
+  ],
   "web.issues.report.error.disabled": [
     {
       "type": 0,

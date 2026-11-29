@@ -184,6 +184,10 @@ func (s *Service) sessionContext(ctx context.Context, v Viewer, target Target, s
 
 // Get returns one of the viewer's reports.
 func (s *Service) Get(ctx context.Context, v Viewer, reportID string) (ReportView, error) {
+	// Turning reporting off takes the whole reporter side away, reads included.
+	if err := s.ensureEnabled(ctx); err != nil {
+		return ReportView{}, err
+	}
 	report, issue, err := s.store.viewerReport(ctx, v.UserID, v.ProfileID, reportID)
 	if err != nil {
 		return ReportView{}, err
@@ -239,6 +243,9 @@ func receipt(v ReportView) ReportView {
 // limit when another page follows. A content filter matches only targets the
 // viewer can open.
 func (s *Service) List(ctx context.Context, v Viewer, f ViewerFilter) ([]ReportView, error) {
+	if err := s.ensureEnabled(ctx); err != nil {
+		return nil, err
+	}
 	if f.ContentID != "" {
 		ok, err := s.canOpenContent(ctx, v, f.ContentID)
 		if err != nil {
@@ -282,9 +289,12 @@ func (s *Service) canOpenContent(ctx context.Context, v Viewer, contentID string
 	return s.canOpen(ctx, v, Snapshot{ContentID: id})
 }
 
-// requireOpenable loads the viewer's report and refuses changes to a report
-// on a target the viewer can no longer open.
+// requireOpenable loads the viewer's report and refuses changes while
+// reporting is off, or to a report on a target the viewer can no longer open.
 func (s *Service) requireOpenable(ctx context.Context, v Viewer, reportID string) (Report, Issue, error) {
+	if err := s.ensureEnabled(ctx); err != nil {
+		return Report{}, Issue{}, err
+	}
 	report, issue, err := s.store.viewerReport(ctx, v.UserID, v.ProfileID, reportID)
 	if err != nil {
 		return Report{}, Issue{}, err
@@ -307,10 +317,6 @@ func (s *Service) Comment(ctx context.Context, v Viewer, reportID, body string) 
 	}
 	if strings.TrimSpace(body) == "" {
 		return Activity{}, invalid("body", "required", "Write a comment.")
-	}
-	// Turning reporting off stops new comments too.
-	if err := s.ensureEnabled(ctx); err != nil {
-		return Activity{}, err
 	}
 	report, issue, err := s.requireOpenable(ctx, v, reportID)
 	if err != nil {
@@ -385,6 +391,9 @@ func (s *Service) Reopen(ctx context.Context, v Viewer, reportID string) (Report
 
 // Withdraw deletes the viewer's report.
 func (s *Service) Withdraw(ctx context.Context, v Viewer, reportID string) error {
+	if err := s.ensureEnabled(ctx); err != nil {
+		return err
+	}
 	return s.store.withdrawReport(ctx, v.UserID, v.ProfileID, reportID)
 }
 

@@ -113873,6 +113873,12 @@
       "value": "問題の内容を管理者に伝えます。このサーバーの他のユーザーには表示されません。"
     }
   ],
+  "web.issues.report.descriptionTracker": [
+    {
+      "type": 0,
+      "value": "問題の内容を管理者に伝えます。このサーバーの他のユーザーには表示されません。また、管理者が使用している問題管理ツールにも名前付きで送信されます。"
+    }
+  ],
   "web.issues.report.error.disabled": [
     {
       "type": 0,

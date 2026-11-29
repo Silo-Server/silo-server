@@ -147400,6 +147400,12 @@
       "value": "Sporočite skrbnikom, kaj je narobe. Drugi uporabniki na tem strežniku je ne vidijo."
     }
   ],
+  "web.issues.report.descriptionTracker": [
+    {
+      "type": 0,
+      "value": "Sporočite skrbnikom, kaj je narobe. Drugi uporabniki na tem strežniku je ne vidijo. Skupaj z vašim imenom se pošlje tudi v sistem za sledenje težavam, ki ga uporabljajo skrbniki."
+    }
+  ],
   "web.issues.report.error.disabled": [
     {
       "type": 0,

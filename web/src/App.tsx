@@ -45,6 +45,8 @@ import { useSettingValuesRealtime } from "@/hooks/queries/settingValues";
 import Layout from "@/components/Layout";
 import Home from "@/pages/Home";
 import { useRequestFeatureStatus } from "@/hooks/queries/useRequests";
+import { useIssueStatus } from "@/hooks/queries/issues";
+import { canReportIssues } from "@/api/v2/issues";
 import { useProfileRequestsAllowed } from "@/hooks/useCanRequest";
 import { OnboardingGate } from "@/components/onboarding/OnboardingGate";
 import TasteSeedGate from "@/components/TasteSeedGate";
@@ -325,6 +327,24 @@ function RequireRequestsEnabled({
   if (status.data?.requests_enabled !== true || !profileRequestsAllowed) {
     return <Navigate to="/" replace />;
   }
+  return <>{children}</>;
+}
+
+/**
+ * Guards the issue pages on reporting being on: turning it off takes the
+ * reporter side away entirely, and the server refuses its reads too.
+ */
+function RequireIssuesEnabled({ children }: { children: ReactNode }) {
+  const t = useT();
+  const status = useIssueStatus();
+  if (status.isLoading) {
+    return (
+      <div className="p-8" role="status" aria-live="polite">
+        {t("web.ui.loading")}
+      </div>
+    );
+  }
+  if (!canReportIssues(status.data)) return <Navigate to="/" replace />;
   return <>{children}</>;
 }
 
@@ -802,8 +822,22 @@ function AppRoutes() {
                           />
                           <Route path="/calendar" element={<Calendar />} />
                           <Route path="/notifications" element={<Notifications />} />
-                          <Route path="/issues" element={<Issues />} />
-                          <Route path="/issues/:id" element={<IssueDetail />} />
+                          <Route
+                            path="/issues"
+                            element={
+                              <RequireIssuesEnabled>
+                                <Issues />
+                              </RequireIssuesEnabled>
+                            }
+                          />
+                          <Route
+                            path="/issues/:id"
+                            element={
+                              <RequireIssuesEnabled>
+                                <IssueDetail />
+                              </RequireIssuesEnabled>
+                            }
+                          />
                           {/* Retired second profile Home editor; keep old links working. */}
                           <Route
                             path="/profile/customize-home"

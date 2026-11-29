@@ -136469,6 +136469,12 @@
       "value": "Informe os administradores sobre o que está errado. As outras pessoas neste servidor não o veem."
     }
   ],
+  "web.issues.report.descriptionTracker": [
+    {
+      "type": 0,
+      "value": "Informe os administradores sobre o que está errado. As outras pessoas neste servidor não o veem. Também é enviado, com o seu nome, para o sistema de registo de problemas que os administradores usam."
+    }
+  ],
   "web.issues.report.error.disabled": [
     {
       "type": 0,

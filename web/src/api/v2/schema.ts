@@ -31682,6 +31682,8 @@ export interface components {
       comments_supported: boolean;
       /** @description Opaque revision of this document */
       revision: string;
+      /** @description New issues also go to an outside issue tracker the administrators chose, with the reporter's words and profile name; say so where people report */
+      shared_with_tracker: boolean;
       /**
        * @description Support and configuration state, not health
        * @enum {string}

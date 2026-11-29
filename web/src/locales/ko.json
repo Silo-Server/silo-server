@@ -114809,6 +114809,12 @@
       "value": "어떤 문제가 있는지 관리자에게 알려 주세요. 이 서버의 다른 사용자는 볼 수 없어요."
     }
   ],
+  "web.issues.report.descriptionTracker": [
+    {
+      "type": 0,
+      "value": "어떤 문제가 있는지 관리자에게 알려 주세요. 이 서버의 다른 사용자는 볼 수 없어요. 신고 내용은 사용자 이름과 함께 관리자가 사용하는 이슈 트래커에도 전송돼요."
+    }
+  ],
   "web.issues.report.error.disabled": [
     {
       "type": 0,

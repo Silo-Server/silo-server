@@ -685,8 +685,8 @@ func changesWhatPluginSees(current, next Connection, in ConnectionInput) bool {
 // somewhere it wasn't saved for, as request servers and plugin settings do:
 // a new base URL needs the API key entered again, and once the address (next
 // .secretsURL, the borrowed server's included) or any other setting changes,
-// the API key and every stored secret setting must be entered again, since a
-// setting can name where the plugin connects.
+// every stored secret setting must be entered again, since a setting can name
+// where the plugin connects.
 func secretsStayWithTheirSettings(current, next Connection, in ConnectionInput) error {
 	// Also while borrowing: the stored key stays beside the stored address,
 	// and would go to the new one once borrowing stops.
@@ -696,10 +696,6 @@ func secretsStayWithTheirSettings(current, next Connection, in ConnectionInput) 
 	if next.secretsURL == current.secretsURL &&
 		reflect.DeepEqual(publicValues(current.settings), publicValues(next.settings)) {
 		return nil
-	}
-	// While borrowing, the stored key isn't sent and the editor doesn't show it.
-	if in.APIKey == nil && current.apiKey != "" && next.RequestIntegrationID == "" {
-		return invalid("api_key", "required", "Enter the API key again: the tracker's address or settings changed.")
 	}
 	missing := map[string]string{}
 	for _, key := range next.settings.WriteOnly {

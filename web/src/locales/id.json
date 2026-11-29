@@ -114277,6 +114277,12 @@
       "value": "Beri tahu admin apa masalahnya. Orang lain di server ini tidak dapat melihatnya."
     }
   ],
+  "web.issues.report.descriptionTracker": [
+    {
+      "type": 0,
+      "value": "Beri tahu admin apa masalahnya. Orang lain di server ini tidak dapat melihatnya. Laporan ini juga dikirim, beserta nama Anda, ke pelacak masalah yang digunakan admin."
+    }
+  ],
   "web.issues.report.error.disabled": [
     {
       "type": 0,

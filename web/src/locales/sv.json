@@ -125108,6 +125108,12 @@
       "value": "Berätta för administratörerna vad som är fel. Andra på den här servern ser det inte."
     }
   ],
+  "web.issues.report.descriptionTracker": [
+    {
+      "type": 0,
+      "value": "Berätta för administratörerna vad som är fel. Andra på den här servern ser det inte. Det skickas också, med ditt namn, till det ärendesystem som administratörerna använder."
+    }
+  ],
   "web.issues.report.error.disabled": [
     {
       "type": 0,

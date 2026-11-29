@@ -136479,6 +136479,12 @@
       "value": "Explica als administradors quin és el problema. Les altres persones d’aquest servidor no ho veuen."
     }
   ],
+  "web.issues.report.descriptionTracker": [
+    {
+      "type": 0,
+      "value": "Explica als administradors quin és el problema. Les altres persones d’aquest servidor no ho veuen. També s’envia, amb el teu nom, al gestor d’incidències que utilitzen els administradors."
+    }
+  ],
   "web.issues.report.error.disabled": [
     {
       "type": 0,

@@ -21,7 +21,6 @@ const (
 
 // IssueService is the issues seam, implemented by *issues.Service.
 type IssueService interface {
-	Enabled(context.Context) (bool, error)
 	Create(context.Context, issues.Viewer, issues.CreateInput) (issues.ReportView, error)
 	Get(context.Context, issues.Viewer, string) (issues.ReportView, error)
 	List(context.Context, issues.Viewer, issues.ViewerFilter) ([]issues.ReportView, error)
@@ -46,6 +45,7 @@ type IssueFeatureStatus struct {
 	Capability
 	Categories        []string `json:"categories" doc:"Categories a report may name, in display order. Render a category you don't know as other"`
 	CommentsSupported bool     `json:"comments_supported" doc:"POST /issues/{id}/comments adds a comment for the server's administrators"`
+	SharedWithTracker bool     `json:"shared_with_tracker" doc:"New issues also go to an outside issue tracker the administrators chose, with the reporter's words and profile name; say so where people report"`
 }
 
 type IssueFeatureStatusOutput struct {
@@ -298,15 +298,16 @@ func registerIssueStatus(reg *Registry) {
 			if _, p := issueViewer(ctx); p != nil {
 				return nil, p
 			}
-			enabled, err := svc.Enabled(ctx)
+			settings, err := svc.Settings(ctx)
 			if err != nil {
 				return nil, issueProblem(err)
 			}
 			// Every signed-in viewer may report while the feature is on.
-			allowed := enabled
+			allowed := settings.Enabled
 			return &IssueFeatureStatusOutput{Body: IssueFeatureStatus{
-				Capability: Capability{State: enabledCapabilityState(enabled), Allowed: &allowed},
+				Capability: Capability{State: enabledCapabilityState(settings.Enabled), Allowed: &allowed},
 				Categories: append([]string(nil), issues.Categories...), CommentsSupported: true,
+				SharedWithTracker: settings.ActiveTrackerConnectionID != "",
 			}}, nil
 		})
 }

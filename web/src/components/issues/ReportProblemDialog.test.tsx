@@ -40,8 +40,23 @@ const created = () =>
     { status: 201, headers: { "Content-Type": "application/json" } },
   );
 
+const trackerStatus = () =>
+  new Response(
+    JSON.stringify({
+      state: "available",
+      allowed: true,
+      categories: ["video", "audio"],
+      comments_supported: true,
+      shared_with_tracker: true,
+    }),
+    { status: 200, headers: { "Content-Type": "application/json" } },
+  );
+
 it("names the episode and timestamp, retries with one submission id and sends the playback", async () => {
-  const fetch = vi.fn().mockResolvedValueOnce(problem()).mockResolvedValueOnce(created());
+  const creates = [problem(), created()];
+  const fetch = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) =>
+    String(input).includes("/issues/status") ? trackerStatus() : creates.shift()!,
+  );
   vi.stubGlobal("fetch", fetch);
   render(
     <QueryClientProvider client={new QueryClient()}>
@@ -66,15 +81,17 @@ it("names the episode and timestamp, retries with one submission id and sends th
   );
 
   expect(screen.getByText("1883 · S01E02 · Behind Us, a Cliff · at 12:34")).toBeTruthy();
+  // The reporter's words and name also go to the admins' issue tracker.
+  await screen.findByText(/also sent, with your name, to the issue tracker/);
   fireEvent.click(screen.getByRole("button", { name: "Audio" }));
   fireEvent.click(screen.getByRole("button", { name: "Report issue" }));
   await screen.findByRole("alert");
   fireEvent.click(screen.getByRole("button", { name: "Report issue" }));
   await screen.findByRole("link", { name: "View issue" });
 
-  const bodies = fetch.mock.calls.map(([, init]) =>
-    JSON.parse((init as RequestInit).body as string),
-  );
+  const bodies = fetch.mock.calls
+    .filter(([input]) => !String(input).includes("/issues/status"))
+    .map(([, init]) => JSON.parse((init as RequestInit).body as string));
   expect(bodies).toHaveLength(2);
   expect(bodies[0].submission_id).toBeTruthy();
   expect(bodies[1].submission_id).toBe(bodies[0].submission_id);

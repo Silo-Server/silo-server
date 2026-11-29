@@ -124834,6 +124834,12 @@
       "value": "Jelezze a rendszergazdáknak, mi a probléma. Ezen a szerveren mások nem látják."
     }
   ],
+  "web.issues.report.descriptionTracker": [
+    {
+      "type": 0,
+      "value": "Jelezze a rendszergazdáknak, mi a probléma. Ezen a szerveren mások nem látják. A bejelentést az Ön nevével együtt a rendszergazdák által használt hibakövető rendszerbe is elküldjük."
+    }
+  ],
   "web.issues.report.error.disabled": [
     {
       "type": 0,

@@ -147710,6 +147710,12 @@
       "value": "Dejte správcům vědět, co je špatně. Ostatní uživatelé na tomto serveru hlášení nevidí."
     }
   ],
+  "web.issues.report.descriptionTracker": [
+    {
+      "type": 0,
+      "value": "Dejte správcům vědět, co je špatně. Ostatní uživatelé na tomto serveru hlášení nevidí. Hlášení se spolu s vaším jménem odešle také do systému pro sledování problémů, který správci používají."
+    }
+  ],
   "web.issues.report.error.disabled": [
     {
       "type": 0,

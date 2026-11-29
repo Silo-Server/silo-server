@@ -149160,6 +149160,12 @@
       "value": "Praneškite administratoriams, kas negerai. Kiti šio serverio naudotojai to nemato."
     }
   ],
+  "web.issues.report.descriptionTracker": [
+    {
+      "type": 0,
+      "value": "Praneškite administratoriams, kas negerai. Kiti šio serverio naudotojai to nemato. Pranešimas kartu su jūsų vardu taip pat siunčiamas į problemų sekimo sistemą, kurią naudoja administratoriai."
+    }
+  ],
   "web.issues.report.error.disabled": [
     {
       "type": 0,

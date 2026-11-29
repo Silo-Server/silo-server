@@ -125562,6 +125562,12 @@
       "value": "Cho quản trị viên biết có vấn đề gì. Người khác trên máy chủ này không thấy nội dung này."
     }
   ],
+  "web.issues.report.descriptionTracker": [
+    {
+      "type": 0,
+      "value": "Cho quản trị viên biết có vấn đề gì. Người khác trên máy chủ này không thấy nội dung này. Nội dung này cũng được gửi kèm tên của bạn đến công cụ theo dõi sự cố mà quản trị viên sử dụng."
+    }
+  ],
   "web.issues.report.error.disabled": [
     {
       "type": 0,

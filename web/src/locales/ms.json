@@ -114155,6 +114155,12 @@
       "value": "Beritahu pentadbir apa yang tidak kena. Pengguna lain di pelayan ini tidak dapat melihatnya."
     }
   ],
+  "web.issues.report.descriptionTracker": [
+    {
+      "type": 0,
+      "value": "Beritahu pentadbir apa yang tidak kena. Pengguna lain di pelayan ini tidak dapat melihatnya. Isu ini juga dihantar, bersama nama anda, ke penjejak isu yang digunakan oleh pentadbir."
+    }
+  ],
   "web.issues.report.error.disabled": [
     {
       "type": 0,

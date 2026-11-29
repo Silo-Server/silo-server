@@ -125224,6 +125224,12 @@
       "value": "Gi administratorene beskjed om hva som er galt. Andre på denne serveren ser det ikke."
     }
   ],
+  "web.issues.report.descriptionTracker": [
+    {
+      "type": 0,
+      "value": "Gi administratorene beskjed om hva som er galt. Andre på denne serveren ser det ikke. Det sendes også, med navnet ditt, til sporingsverktøyet for problemer som administratorene bruker."
+    }
+  ],
   "web.issues.report.error.disabled": [
     {
       "type": 0,

@@ -123862,6 +123862,12 @@
       "value": "Yöneticilere sorunun ne olduğunu bildirin. Bu sunucudaki diğer kişiler bunu görmez."
     }
   ],
+  "web.issues.report.descriptionTracker": [
+    {
+      "type": 0,
+      "value": "Yöneticilere sorunun ne olduğunu bildirin. Bu sunucudaki diğer kişiler bunu görmez. Sorun, adınızla birlikte yöneticilerin kullandığı sorun takip sistemine de gönderilir."
+    }
+  ],
   "web.issues.report.error.disabled": [
     {
       "type": 0,

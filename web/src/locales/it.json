@@ -136047,6 +136047,12 @@
       "value": "Fai sapere agli admin qual è il problema. Le altre persone su questo server non la vedono."
     }
   ],
+  "web.issues.report.descriptionTracker": [
+    {
+      "type": 0,
+      "value": "Fai sapere agli admin qual è il problema. Le altre persone su questo server non la vedono. Viene anche inviata, con il tuo nome, al sistema di tracciamento delle segnalazioni usato dagli admin."
+    }
+  ],
   "web.issues.report.error.disabled": [
     {
       "type": 0,

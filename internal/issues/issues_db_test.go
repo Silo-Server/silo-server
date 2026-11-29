@@ -431,8 +431,8 @@ func TestNoticeGoesOnWhereItStoppedDB(t *testing.T) {
 	}
 }
 
-// A reporter's comments on one report are bounded, and none go in while
-// reporting is turned off.
+// A reporter's comments on one report are bounded, and while reporting is
+// turned off the reporter side answers nothing.
 func TestCommentLimitDB(t *testing.T) {
 	f := newFixture(t, 1)
 	ctx := t.Context()
@@ -459,6 +459,16 @@ func TestCommentLimitDB(t *testing.T) {
 	}
 	if _, err := f.svc.Comment(ctx, v, view.Report.ID, "Hello?"); !errors.Is(err, ErrDisabled) {
 		t.Fatalf("comment with reporting off = %v, want ErrDisabled", err)
+	}
+	// Turning it off takes the reporter side away entirely, reads included.
+	if _, err := f.svc.Get(ctx, v, view.Report.ID); !errors.Is(err, ErrDisabled) {
+		t.Fatalf("read with reporting off = %v, want ErrDisabled", err)
+	}
+	if _, err := f.svc.List(ctx, v, ViewerFilter{}); !errors.Is(err, ErrDisabled) {
+		t.Fatalf("list with reporting off = %v, want ErrDisabled", err)
+	}
+	if err := f.svc.Withdraw(ctx, v, view.Report.ID); !errors.Is(err, ErrDisabled) {
+		t.Fatalf("withdraw with reporting off = %v, want ErrDisabled", err)
 	}
 }
 

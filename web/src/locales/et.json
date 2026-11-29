@@ -126052,6 +126052,12 @@
       "value": "Andke administraatoritele teada, mis on valesti. Teised selle serveri kasutajad seda ei näe."
     }
   ],
+  "web.issues.report.descriptionTracker": [
+    {
+      "type": 0,
+      "value": "Andke administraatoritele teada, mis on valesti. Teised selle serveri kasutajad seda ei näe. See saadetakse koos teie nimega ka probleemide jälgimise süsteemi, mida administraatorid kasutavad."
+    }
+  ],
   "web.issues.report.error.disabled": [
     {
       "type": 0,

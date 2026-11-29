@@ -148044,6 +148044,12 @@
       "value": "Dajte správcom vedieť, čo je zle. Ostatní ľudia na tomto serveri to nevidia."
     }
   ],
+  "web.issues.report.descriptionTracker": [
+    {
+      "type": 0,
+      "value": "Dajte správcom vedieť, čo je zle. Ostatní ľudia na tomto serveri to nevidia. Hlásenie sa spolu s vaším menom odošle aj do systému na sledovanie problémov, ktorý správcovia používajú."
+    }
+  ],
   "web.issues.report.error.disabled": [
     {
       "type": 0,

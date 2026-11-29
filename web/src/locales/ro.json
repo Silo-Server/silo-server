@@ -136561,6 +136561,12 @@
       "value": "Spuneți-le administratorilor ce nu este în regulă. Celelalte persoane de pe acest server nu o văd."
     }
   ],
+  "web.issues.report.descriptionTracker": [
+    {
+      "type": 0,
+      "value": "Spuneți-le administratorilor ce nu este în regulă. Celelalte persoane de pe acest server nu o văd. Problema este trimisă, împreună cu numele dvs., și în sistemul de urmărire a problemelor pe care îl folosesc administratorii."
+    }
+  ],
   "web.issues.report.error.disabled": [
     {
       "type": 0,

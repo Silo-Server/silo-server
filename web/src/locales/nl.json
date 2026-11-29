@@ -124480,6 +124480,12 @@
       "value": "Laat de beheerders weten wat er mis is. Andere mensen op deze server zien het niet."
     }
   ],
+  "web.issues.report.descriptionTracker": [
+    {
+      "type": 0,
+      "value": "Laat de beheerders weten wat er mis is. Andere mensen op deze server zien het niet. Het wordt ook, met je naam, naar de issuetracker van de beheerders gestuurd."
+    }
+  ],
   "web.issues.report.error.disabled": [
     {
       "type": 0,

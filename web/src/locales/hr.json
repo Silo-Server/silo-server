@@ -136480,6 +136480,12 @@
       "value": "Javite administratorima što nije u redu. Ostali korisnici ovog poslužitelja to ne vide."
     }
   ],
+  "web.issues.report.descriptionTracker": [
+    {
+      "type": 0,
+      "value": "Javite administratorima što nije u redu. Ostali korisnici ovog poslužitelja to ne vide. Prijava se, zajedno s vašim imenom, šalje i u sustav za praćenje problema koji administratori koriste."
+    }
+  ],
   "web.issues.report.error.disabled": [
     {
       "type": 0,

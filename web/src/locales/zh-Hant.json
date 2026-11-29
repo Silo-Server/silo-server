@@ -115527,6 +115527,12 @@
       "value": "讓管理員知道哪裡有問題。此伺服器上的其他人看不到。"
     }
   ],
+  "web.issues.report.descriptionTracker": [
+    {
+      "type": 0,
+      "value": "讓管理員知道哪裡有問題。此伺服器上的其他人看不到。此問題也會連同你的名稱，一併傳送至管理員使用的問題追蹤系統。"
+    }
+  ],
   "web.issues.report.error.disabled": [
     {
       "type": 0,

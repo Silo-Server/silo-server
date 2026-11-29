@@ -131512,6 +131512,12 @@
       "value": "\u200F\u202ELet the admins know what's wrong. Other people on this server don't see it.\u202C"
     }
   ],
+  "web.issues.report.descriptionTracker": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELet the admins know what's wrong. Other people on this server don't see it. It's also sent, with your name, to the issue tracker the admins use.\u202C"
+    }
+  ],
   "web.issues.report.error.disabled": [
     {
       "type": 0,

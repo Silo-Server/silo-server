@@ -125062,6 +125062,12 @@
       "value": "Fortæl administratorerne, hvad der er galt. Andre på denne server kan ikke se det."
     }
   ],
+  "web.issues.report.descriptionTracker": [
+    {
+      "type": 0,
+      "value": "Fortæl administratorerne, hvad der er galt. Andre på denne server kan ikke se det. Det sendes også sammen med dit navn til det system til problemsporing, som administratorerne bruger."
+    }
+  ],
   "web.issues.report.error.disabled": [
     {
       "type": 0,

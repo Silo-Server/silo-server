@@ -136133,6 +136133,12 @@
       "value": "Cuéntales a los administradores qué pasa. Las demás personas de este servidor no lo ven."
     }
   ],
+  "web.issues.report.descriptionTracker": [
+    {
+      "type": 0,
+      "value": "Cuéntales a los administradores qué pasa. Las demás personas de este servidor no lo ven. También se envía, con tu nombre, al gestor de problemas que usan los administradores."
+    }
+  ],
   "web.issues.report.error.disabled": [
     {
       "type": 0,

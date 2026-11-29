@@ -31,7 +31,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { useCreateIssueReport } from "@/hooks/queries/issues";
+import { useCreateIssueReport, useIssueStatus } from "@/hooks/queries/issues";
 import { useT, type Translate } from "@/i18n";
 import {
   formatIssuePosition,
@@ -143,6 +143,7 @@ function ReportProblemForm({
   const descriptionHintId = useId();
   const versionId = useId();
   const create = useCreateIssueReport();
+  const status = useIssueStatus();
   const [category, setCategory] = useState<IssueCategory | null>(null);
   const [description, setDescription] = useState("");
   const [fileId, setFileId] = useState(() =>
@@ -231,7 +232,13 @@ function ReportProblemForm({
               : subjectName}
           </p>
         ) : null}
-        <DialogDescription>{t("web.issues.report.description")}</DialogDescription>
+        <DialogDescription>
+          {t(
+            status.data?.shared_with_tracker
+              ? "web.issues.report.descriptionTracker"
+              : "web.issues.report.description",
+          )}
+        </DialogDescription>
       </DialogHeader>
 
       <fieldset className="grid gap-2" disabled={create.isPending}>

@@ -43098,6 +43098,10 @@
             "description": "Opaque revision of this document",
             "type": "string"
           },
+          "shared_with_tracker": {
+            "description": "New issues also go to an outside issue tracker the administrators chose, with the reporter's words and profile name; say so where people report",
+            "type": "boolean"
+          },
           "state": {
             "description": "Support and configuration state, not health",
             "enum": [
@@ -43112,6 +43116,7 @@
         "required": [
           "categories",
           "comments_supported",
+          "shared_with_tracker",
           "revision",
           "state",
           "allowed"
