@@ -170,6 +170,7 @@ describe("MarkerEditor", () => {
     await userEvent.click(screen.getByRole("button", { name: "Reopen", hidden: true }));
     expect(await screen.findByRole("button", { name: "Save" })).toBeEnabled();
 
+    vi.mocked(toast.success).mockClear();
     finish(fileMarkers("2", 50));
     await waitFor(() => expect(toast.success).toHaveBeenCalled());
     await act(async () => {});
