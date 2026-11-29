@@ -109,19 +109,25 @@ function markerVersionOptions(
   }));
 }
 
-/** An option's text; a file name reads in its own direction. */
+/** Joins an option's parts, as the version picker does. */
+const SEPARATOR = " · ";
+
+/**
+ * An option's text, as one span so the select's flex row doesn't gap it; a
+ * file name reads in its own direction.
+ */
 function VersionOptionText({ option }: { option: VersionOption }) {
+  const text = [option.label, option.detail].filter(Boolean).join(SEPARATOR);
   return (
-    <>
-      {option.label}
-      {option.detail && ` · ${option.detail}`}
+    <span>
+      {text}
       {option.showFileName && (
         <>
-          {" · "}
+          {SEPARATOR}
           <span dir="auto">{option.fileName}</span>
         </>
       )}
-    </>
+    </span>
   );
 }
 
