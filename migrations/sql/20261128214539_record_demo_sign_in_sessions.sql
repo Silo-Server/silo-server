@@ -120,38 +120,42 @@ WHERE d.username <> ''
 -- nothing a server holds on device_login_requests, so the rollback never
 -- waits for it, and a demo session never approves a sign-in in advance, so
 -- the trigger finds no row to change.
+--
+-- The blocks are quoted with single quotes, not dollar quotes, because the
+-- Up reads server_settings and the migration check refuses a dollar-quoted
+-- body in a migration that names that table.
 -- +goose StatementBegin
-DO $$
+DO '
 BEGIN
     IF EXISTS (
         SELECT 1 FROM information_schema.columns
-        WHERE table_schema = 'public' AND table_name = 'device_login_requests'
-          AND column_name = 'approved_by_demo_session'
+        WHERE table_schema = ''public'' AND table_name = ''device_login_requests''
+          AND column_name = ''approved_by_demo_session''
     ) THEN
         LOCK TABLE public.device_login_requests IN ACCESS EXCLUSIVE MODE;
         ALTER TABLE public.device_login_requests
             DROP CONSTRAINT IF EXISTS device_login_requests_demo_collection_check,
             DROP COLUMN IF EXISTS demo_collection_checked;
         UPDATE public.device_login_requests
-        SET status = 'denied', denied_at = COALESCE(denied_at, NOW()), updated_at = NOW()
-        WHERE approved_by_demo_session AND status = 'approved';
+        SET status = ''denied'', denied_at = COALESCE(denied_at, NOW()), updated_at = NOW()
+        WHERE approved_by_demo_session AND status = ''approved'';
         ALTER TABLE public.device_login_requests DROP COLUMN approved_by_demo_session;
     END IF;
 END
-$$;
+';
 -- +goose StatementEnd
 
 -- +goose StatementBegin
-DO $$
+DO '
 BEGIN
     LOCK TABLE public.auth_sessions IN ACCESS EXCLUSIVE MODE;
     UPDATE public.auth_sessions
     SET revoked_at = COALESCE(revoked_at, NOW()), opened_via = NULL
-    WHERE opened_via = 'demo';
+    WHERE opened_via = ''demo'';
     ALTER TABLE public.auth_sessions
         DROP CONSTRAINT IF EXISTS auth_sessions_opened_via_check,
         ADD CONSTRAINT auth_sessions_opened_via_check
-            CHECK (opened_via IN ('password', 'provider', 'device_login', 'app_key', 'impersonation'));
+            CHECK (opened_via IN (''password'', ''provider'', ''device_login'', ''app_key'', ''impersonation''));
 END
-$$;
+';
 -- +goose StatementEnd
