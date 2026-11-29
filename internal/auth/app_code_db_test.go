@@ -87,6 +87,16 @@ func (e *keyEnv) grantSession(t *testing.T, user *models.User) *Claims {
 	return claims
 }
 
+// issueAppCode issues a session app code from claims, acting as no profile.
+func (e *keyEnv) issueAppCode(t *testing.T, claims *Claims) string {
+	t.Helper()
+	issued, err := e.signIn.IssueSessionAppCode(t.Context(), claims, ActingProfile{})
+	if err != nil {
+		t.Fatalf("issue: %v", err)
+	}
+	return issued.Code
+}
+
 // A session code enrolls the app's keys on the account that issued it. An
 // account with no live person key takes the given one. One with a different
 // key keeps it: the device enrolls under the account's key, and the
@@ -96,182 +106,192 @@ func (e *keyEnv) grantSession(t *testing.T, user *models.User) *Claims {
 // once, not after it expires, and not once its session has ended.
 func TestRedeemSessionAppCodeDB(t *testing.T) {
 	env := newKeyEnv(t, "appcode")
-	ctx := t.Context()
-	issue := func(t *testing.T, claims *Claims) string {
-		t.Helper()
-		issued, err := env.signIn.IssueSessionAppCode(ctx, claims, ActingProfile{})
-		if err != nil {
-			t.Fatalf("issue: %v", err)
-		}
-		return issued.Code
+	for _, tc := range []struct {
+		name string
+		run  func(*testing.T, *keyEnv)
+	}{
+		{"an account with no person key", redeemCodeOnAccountWithoutPersonKey},
+		{"a different person key is kept", redeemCodeKeepsDifferentPersonKey},
+		{"redeem, then replace from the redeem's session", redeemCodeThenReplacePersonKey},
+		{"a dead person key", redeemCodeReplacesDeadPersonKey},
+		{"keys take a provider session's identity, with local passwords off", redeemCodeTakesProviderBinding},
+		{"expired", redeemExpiredCode},
+		{"its session ended", redeemCodeOfEndedSession},
+	} {
+		t.Run(tc.name, func(t *testing.T) { tc.run(t, env) })
 	}
+}
 
-	t.Run("an account with no person key", func(t *testing.T) {
-		user := env.localAccount(t, "appcode-new", models.RoleUser)
-		code := issue(t, env.loginSession(t, user, models.SessionOpenedPassword, nil))
-		person := newTestKey(t)
-		result, device, err := env.redeemCode(t, person, code)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if result.PersonKeyStatus != PersonKeyEnrolled || result.Pair == nil || result.User.ID != user.ID {
-			t.Fatalf("result = %+v", result)
-		}
-		if key := env.deviceKeyRow(t, device); key.Status != models.DeviceKeyStatusActive || key.EnrolledVia != models.AppKeyEnrolledAppCode || key.ProviderBound {
-			t.Fatalf("device key = %+v", key)
-		}
-		if _, _, err := env.redeemCode(t, newTestKey(t), code); !errors.Is(err, ErrAppCodeInvalid) {
-			t.Fatalf("second redeem: %v", err)
-		}
-	})
+func redeemCodeOnAccountWithoutPersonKey(t *testing.T, env *keyEnv) {
+	user := env.localAccount(t, "appcode-new", models.RoleUser)
+	code := env.issueAppCode(t, env.loginSession(t, user, models.SessionOpenedPassword, nil))
+	person := newTestKey(t)
+	result, device, err := env.redeemCode(t, person, code)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.PersonKeyStatus != PersonKeyEnrolled || result.Pair == nil || result.User.ID != user.ID {
+		t.Fatalf("result = %+v", result)
+	}
+	if key := env.deviceKeyRow(t, device); key.Status != models.DeviceKeyStatusActive || key.EnrolledVia != models.AppKeyEnrolledAppCode || key.ProviderBound {
+		t.Fatalf("device key = %+v", key)
+	}
+	if _, _, err := env.redeemCode(t, newTestKey(t), code); !errors.Is(err, ErrAppCodeInvalid) {
+		t.Fatalf("second redeem: %v", err)
+	}
+}
 
-	// Regression: the redeem used to make the body's key the account's
-	// person key, revoking the one the account's other devices hold and
-	// denying the devices waiting for approval on it.
-	t.Run("a different person key is kept", func(t *testing.T) {
-		user := env.localAccount(t, "appcode-keep", models.RoleAdmin)
-		accountPerson, oldDevice, _ := env.enroll(t, user)
-		waiting, _ := env.introduceWaiting(t, accountPerson)
-		code := issue(t, env.loginSession(t, user, models.SessionOpenedPassword, nil))
-		person := newTestKey(t)
-		result, device, err := env.redeemCode(t, person, code)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if result.PersonKeyStatus != PersonKeyKept || result.PersonKeyID != accountPerson.pub.KeyID() || result.Pair == nil {
-			t.Fatalf("result = %+v, want kept with the account's key %s", result, accountPerson.pub.KeyID())
-		}
-		live, err := env.signIn.keys.LivePersonKey(ctx, user.ID)
-		if err != nil || live.KeyID != accountPerson.pub.KeyID() {
-			t.Fatalf("live person key = %+v, %v", live, err)
-		}
-		var stored bool
-		if err := env.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM auth_person_keys WHERE key_id = $1)`, person.pub.KeyID()).Scan(&stored); err != nil || stored {
-			t.Fatalf("the body's person key was stored: %v, %v", stored, err)
-		}
-		// An administrator's keys from a code start active.
-		if key := env.deviceKeyRow(t, device); key.Status != models.DeviceKeyStatusActive || key.PersonKeyID == nil || *key.PersonKeyID != live.ID {
-			t.Fatalf("new device key = %+v, want active under the account's person key %s", key, live.ID)
-		}
-		if key := env.deviceKeyRow(t, oldDevice); key.RevokedAt != nil || key.Status != models.DeviceKeyStatusActive {
-			t.Fatalf("an enrolled device lost its key: %+v", key)
-		}
-		// The device waiting for approval on the administrator's account
-		// is still waiting, and can still be approved.
-		approver := env.loginSession(t, user, models.SessionOpenedPassword, nil)
-		if got := env.pendingIDs(t, approver); len(got) != 1 || got[0] != waiting {
-			t.Fatalf("waiting devices = %v, want [%s]", got, waiting)
-		}
-		if err := env.signIn.ApprovePendingKey(ctx, approver, waiting, ActingProfile{}); err != nil {
-			t.Fatalf("approve the waiting device: %v", err)
-		}
-	})
+// Regression: the redeem used to make the body's key the account's
+// person key, revoking the one the account's other devices hold and
+// denying the devices waiting for approval on it.
+func redeemCodeKeepsDifferentPersonKey(t *testing.T, env *keyEnv) {
+	ctx := t.Context()
+	user := env.localAccount(t, "appcode-keep", models.RoleAdmin)
+	accountPerson, oldDevice, _ := env.enroll(t, user)
+	waiting, _ := env.introduceWaiting(t, accountPerson)
+	code := env.issueAppCode(t, env.loginSession(t, user, models.SessionOpenedPassword, nil))
+	person := newTestKey(t)
+	result, device, err := env.redeemCode(t, person, code)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.PersonKeyStatus != PersonKeyKept || result.PersonKeyID != accountPerson.pub.KeyID() || result.Pair == nil {
+		t.Fatalf("result = %+v, want kept with the account's key %s", result, accountPerson.pub.KeyID())
+	}
+	live, err := env.signIn.keys.LivePersonKey(ctx, user.ID)
+	if err != nil || live.KeyID != accountPerson.pub.KeyID() {
+		t.Fatalf("live person key = %+v, %v", live, err)
+	}
+	var stored bool
+	if err := env.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM auth_person_keys WHERE key_id = $1)`, person.pub.KeyID()).Scan(&stored); err != nil || stored {
+		t.Fatalf("the body's person key was stored: %v, %v", stored, err)
+	}
+	// An administrator's keys from a code start active.
+	if key := env.deviceKeyRow(t, device); key.Status != models.DeviceKeyStatusActive || key.PersonKeyID == nil || *key.PersonKeyID != live.ID {
+		t.Fatalf("new device key = %+v, want active under the account's person key %s", key, live.ID)
+	}
+	if key := env.deviceKeyRow(t, oldDevice); key.RevokedAt != nil || key.Status != models.DeviceKeyStatusActive {
+		t.Fatalf("an enrolled device lost its key: %+v", key)
+	}
+	// The device waiting for approval on the administrator's account
+	// is still waiting, and can still be approved.
+	approver := env.loginSession(t, user, models.SessionOpenedPassword, nil)
+	if got := env.pendingIDs(t, approver); len(got) != 1 || got[0] != waiting {
+		t.Fatalf("waiting devices = %v, want [%s]", got, waiting)
+	}
+	if err := env.signIn.ApprovePendingKey(ctx, approver, waiting, ActingProfile{}); err != nil {
+		t.Fatalf("approve the waiting device: %v", err)
+	}
+}
 
-	// A person who has lost every other device starts fresh: the redeem
-	// keeps the account's key, then the session it opened replaces the key
-	// as the household's main profile. The route refuses a child profile
-	// (main_profile_required) and an unproved PIN
-	// (profile_verification_required) before the service runs
-	// (TestKeyCreatingRoutesNeedVerifiedMainProfile); here the service, given
-	// the redeem's session, refuses a profile that is not the main one or
-	// whose PIN changed, and replaces the key for the main profile.
-	t.Run("redeem, then replace from the redeem's session", func(t *testing.T) {
-		user := env.localAccount(t, "appcode-fresh", models.RoleUser)
-		env.enroll(t, user)
-		main := ActingProfile{ID: uuid.NewString()}
-		child := ActingProfile{ID: uuid.NewString()}
-		if err := env.pool.QueryRow(ctx, `INSERT INTO user_profiles (id, user_id, name, is_primary, pin_hash)
-			VALUES ($1, $2, 'Main', true, 'hash-of-1234') RETURNING pin_revision`, main.ID, user.ID).Scan(&main.PINRevision); err != nil {
-			t.Fatal(err)
+// A person who has lost every other device starts fresh: the redeem
+// keeps the account's key, then the session it opened replaces the key
+// as the household's main profile. The route refuses a child profile
+// (main_profile_required) and an unproved PIN
+// (profile_verification_required) before the service runs
+// (TestKeyCreatingRoutesNeedVerifiedMainProfile); here the service, given
+// the redeem's session, refuses a profile that is not the main one or
+// whose PIN changed, and replaces the key for the main profile.
+func redeemCodeThenReplacePersonKey(t *testing.T, env *keyEnv) {
+	ctx := t.Context()
+	user := env.localAccount(t, "appcode-fresh", models.RoleUser)
+	env.enroll(t, user)
+	main := ActingProfile{ID: uuid.NewString()}
+	child := ActingProfile{ID: uuid.NewString()}
+	if err := env.pool.QueryRow(ctx, `INSERT INTO user_profiles (id, user_id, name, is_primary, pin_hash)
+		VALUES ($1, $2, 'Main', true, 'hash-of-1234') RETURNING pin_revision`, main.ID, user.ID).Scan(&main.PINRevision); err != nil {
+		t.Fatal(err)
+	}
+	if err := env.pool.QueryRow(ctx, `INSERT INTO user_profiles (id, user_id, name, is_primary)
+		VALUES ($1, $2, 'Child', false) RETURNING pin_revision`, child.ID, user.ID).Scan(&child.PINRevision); err != nil {
+		t.Fatal(err)
+	}
+	code := env.issueAppCode(t, env.loginSession(t, user, models.SessionOpenedPassword, nil))
+	person := newTestKey(t)
+	result, _, err := env.redeemCode(t, person, code)
+	if err != nil || result.PersonKeyStatus != PersonKeyKept {
+		t.Fatalf("redeem = %+v, %v", result, err)
+	}
+	claims := &Claims{UserID: user.ID, Role: user.Role, SessionID: result.Pair.SessionID, TokenType: TokenTypeAccess}
+	stale := main
+	stale.PINRevision--
+	for name, acting := range map[string]ActingProfile{"a child profile": child, "the main profile at an old PIN": stale} {
+		if err := env.signIn.ReplacePersonKey(ctx, claims, person.pub, acting); !errors.Is(err, ErrActingProfileChanged) {
+			t.Fatalf("replace as %s = %v, want ErrActingProfileChanged", name, err)
 		}
-		if err := env.pool.QueryRow(ctx, `INSERT INTO user_profiles (id, user_id, name, is_primary)
-			VALUES ($1, $2, 'Child', false) RETURNING pin_revision`, child.ID, user.ID).Scan(&child.PINRevision); err != nil {
-			t.Fatal(err)
-		}
-		code := issue(t, env.loginSession(t, user, models.SessionOpenedPassword, nil))
-		person := newTestKey(t)
-		result, _, err := env.redeemCode(t, person, code)
-		if err != nil || result.PersonKeyStatus != PersonKeyKept {
-			t.Fatalf("redeem = %+v, %v", result, err)
-		}
-		claims := &Claims{UserID: user.ID, Role: user.Role, SessionID: result.Pair.SessionID, TokenType: TokenTypeAccess}
-		stale := main
-		stale.PINRevision--
-		for name, acting := range map[string]ActingProfile{"a child profile": child, "the main profile at an old PIN": stale} {
-			if err := env.signIn.ReplacePersonKey(ctx, claims, person.pub, acting); !errors.Is(err, ErrActingProfileChanged) {
-				t.Fatalf("replace as %s = %v, want ErrActingProfileChanged", name, err)
-			}
-		}
-		if err := env.signIn.ReplacePersonKey(ctx, claims, person.pub, main); err != nil {
-			t.Fatalf("replace as the main profile: %v", err)
-		}
-		live, err := env.signIn.keys.LivePersonKey(ctx, user.ID)
-		if err != nil || live.KeyID != person.pub.KeyID() {
-			t.Fatalf("live person key = %+v, %v; want the device's %s", live, err, person.pub.KeyID())
-		}
-	})
+	}
+	if err := env.signIn.ReplacePersonKey(ctx, claims, person.pub, main); err != nil {
+		t.Fatalf("replace as the main profile: %v", err)
+	}
+	live, err := env.signIn.keys.LivePersonKey(ctx, user.ID)
+	if err != nil || live.KeyID != person.pub.KeyID() {
+		t.Fatalf("live person key = %+v, %v; want the device's %s", live, err, person.pub.KeyID())
+	}
+}
 
-	// A provider-bound person key whose identity is gone is dead: the
-	// redeem revokes it and enrolls the body's key in its place.
-	t.Run("a dead person key", func(t *testing.T) {
-		user := env.localAccount(t, "appcode-dead", models.RoleUser)
-		gone := int64(-1)
-		dead, err := env.signIn.keys.InsertPersonKey(ctx, NewPersonKey{UserID: user.ID, PublicKey: newTestKey(t).pub,
-			IdentityID: &gone, ProviderBound: true, EnrolledVia: models.AppKeyEnrolledSession})
-		if err != nil {
-			t.Fatal(err)
-		}
-		code := issue(t, env.loginSession(t, user, models.SessionOpenedPassword, nil))
-		person := newTestKey(t)
-		result, _, err := env.redeemCode(t, person, code)
-		if err != nil || result.PersonKeyStatus != PersonKeyEnrolled {
-			t.Fatalf("redeem = %+v, %v", result, err)
-		}
-		if !env.personKeyRevoked(t, dead.ID) {
-			t.Fatal("the dead person key is still live")
-		}
-	})
+// A provider-bound person key whose identity is gone is dead: the
+// redeem revokes it and enrolls the body's key in its place.
+func redeemCodeReplacesDeadPersonKey(t *testing.T, env *keyEnv) {
+	ctx := t.Context()
+	user := env.localAccount(t, "appcode-dead", models.RoleUser)
+	gone := int64(-1)
+	dead, err := env.signIn.keys.InsertPersonKey(ctx, NewPersonKey{UserID: user.ID, PublicKey: newTestKey(t).pub,
+		IdentityID: &gone, ProviderBound: true, EnrolledVia: models.AppKeyEnrolledSession})
+	if err != nil {
+		t.Fatal(err)
+	}
+	code := env.issueAppCode(t, env.loginSession(t, user, models.SessionOpenedPassword, nil))
+	person := newTestKey(t)
+	result, _, err := env.redeemCode(t, person, code)
+	if err != nil || result.PersonKeyStatus != PersonKeyEnrolled {
+		t.Fatalf("redeem = %+v, %v", result, err)
+	}
+	if !env.personKeyRevoked(t, dead.ID) {
+		t.Fatal("the dead person key is still live")
+	}
+}
 
-	t.Run("keys take a provider session's identity, with local passwords off", func(t *testing.T) {
-		t.Cleanup(saveSettings(t, env.pool, config.AuthLocalPasswordLoginSettingKey))
-		code := issue(t, env.loginSession(t, env.user, models.SessionOpenedProvider, &env.identityID))
-		env.setSetting(t, config.AuthLocalPasswordLoginSettingKey, "false")
-		_, device, err := env.redeemCode(t, newTestKey(t), code)
-		if err != nil {
-			t.Fatal(err)
-		}
-		key := env.deviceKeyRow(t, device)
-		if !key.ProviderBound || key.IdentityID == nil || *key.IdentityID != env.identityID {
-			t.Fatalf("device key binding = %+v", key)
-		}
-	})
+func redeemCodeTakesProviderBinding(t *testing.T, env *keyEnv) {
+	t.Cleanup(saveSettings(t, env.pool, config.AuthLocalPasswordLoginSettingKey))
+	code := env.issueAppCode(t, env.loginSession(t, env.user, models.SessionOpenedProvider, &env.identityID))
+	env.setSetting(t, config.AuthLocalPasswordLoginSettingKey, "false")
+	_, device, err := env.redeemCode(t, newTestKey(t), code)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := env.deviceKeyRow(t, device)
+	if !key.ProviderBound || key.IdentityID == nil || *key.IdentityID != env.identityID {
+		t.Fatalf("device key binding = %+v", key)
+	}
+}
 
-	t.Run("expired", func(t *testing.T) {
-		user := env.localAccount(t, "appcode-expired", models.RoleUser)
-		code := issue(t, env.loginSession(t, user, models.SessionOpenedPassword, nil))
-		hash, _ := appCodeHash(code)
-		if _, err := env.pool.Exec(ctx, `UPDATE auth_app_codes SET expires_at = NOW() - INTERVAL '1 second' WHERE code_hash = $1`, hash); err != nil {
-			t.Fatal(err)
-		}
-		if _, _, err := env.redeemCode(t, newTestKey(t), code); !errors.Is(err, ErrAppCodeInvalid) {
-			t.Fatalf("redeem: %v", err)
-		}
-	})
+func redeemExpiredCode(t *testing.T, env *keyEnv) {
+	ctx := t.Context()
+	user := env.localAccount(t, "appcode-expired", models.RoleUser)
+	code := env.issueAppCode(t, env.loginSession(t, user, models.SessionOpenedPassword, nil))
+	hash, _ := appCodeHash(code)
+	if _, err := env.pool.Exec(ctx, `UPDATE auth_app_codes SET expires_at = NOW() - INTERVAL '1 second' WHERE code_hash = $1`, hash); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := env.redeemCode(t, newTestKey(t), code); !errors.Is(err, ErrAppCodeInvalid) {
+		t.Fatalf("redeem: %v", err)
+	}
+}
 
-	t.Run("its session ended", func(t *testing.T) {
-		user := env.localAccount(t, "appcode-ended", models.RoleUser)
-		claims := env.loginSession(t, user, models.SessionOpenedPassword, nil)
-		code := issue(t, claims)
-		if _, err := env.pool.Exec(ctx, `UPDATE auth_sessions SET revoked_at = NOW() WHERE id = $1`, claims.SessionID); err != nil {
-			t.Fatal(err)
-		}
-		if _, _, err := env.redeemCode(t, newTestKey(t), code); !errors.Is(err, ErrAppCodeInvalid) {
-			t.Fatalf("redeem: %v", err)
-		}
-		if live, err := env.signIn.keys.LivePersonKey(ctx, user.ID); err == nil {
-			t.Fatalf("a refused redeem left a person key: %+v", live)
-		}
-	})
+func redeemCodeOfEndedSession(t *testing.T, env *keyEnv) {
+	ctx := t.Context()
+	user := env.localAccount(t, "appcode-ended", models.RoleUser)
+	claims := env.loginSession(t, user, models.SessionOpenedPassword, nil)
+	code := env.issueAppCode(t, claims)
+	if _, err := env.pool.Exec(ctx, `UPDATE auth_sessions SET revoked_at = NOW() WHERE id = $1`, claims.SessionID); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := env.redeemCode(t, newTestKey(t), code); !errors.Is(err, ErrAppCodeInvalid) {
+		t.Fatalf("redeem: %v", err)
+	}
+	if live, err := env.signIn.keys.LivePersonKey(ctx, user.ID); err == nil {
+		t.Fatalf("a refused redeem left a person key: %+v", live)
+	}
 }
 
 // Only a session the person opened themselves issues an app code: a device

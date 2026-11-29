@@ -348,14 +348,8 @@ func (r *profileSetRun) apply(ctx context.Context, w userstore.ProfileSetWriter,
 	if plan.refusal != nil {
 		return plan.refusal
 	}
-	removable := w.Removable()
-	if len(removable) != len(plan.removed) {
-		return fmt.Errorf("the set's transaction locked %d profiles for removal, the plan removes %d", len(removable), len(plan.removed))
-	}
-	for i, row := range plan.removed {
-		if removable[i] != row.ID {
-			return fmt.Errorf("the set's transaction locked profile %s for removal, the plan removes %s", removable[i], row.ID)
-		}
+	if err := checkLockedRemovals(w.Removable(), plan.removed); err != nil {
+		return err
 	}
 	audited, recording := profileAuditWriter(ctx, w)
 	for _, row := range plan.removed {
@@ -403,6 +397,20 @@ func (r *profileSetRun) apply(ctx context.Context, w userstore.ProfileSetWriter,
 		return err
 	}
 	r.final = &final
+	return nil
+}
+
+// checkLockedRemovals refuses a plan whose removals are not, in order, the
+// profiles the set's transaction locked for removal.
+func checkLockedRemovals(removable []string, removed []*userstore.ProfileSetRow) error {
+	if len(removable) != len(removed) {
+		return fmt.Errorf("the set's transaction locked %d profiles for removal, the plan removes %d", len(removable), len(removed))
+	}
+	for i, row := range removed {
+		if removable[i] != row.ID {
+			return fmt.Errorf("the set's transaction locked profile %s for removal, the plan removes %s", removable[i], row.ID)
+		}
+	}
 	return nil
 }
 
