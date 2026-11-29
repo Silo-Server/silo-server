@@ -425,6 +425,53 @@ func previewMatchesRestore(t *testing.T, pool *pgxpool.Pool, items userdata.Item
 	}
 }
 
+// TestHiddenPlayIsNotTheSamePlayDB: a play a history hide covers doesn't
+// stand in for a backup's play later in the same second, which is after the
+// hide's cutoff and shows. Restore and its preview add it, as a live history
+// write would (#5567), and importing again adds nothing.
+func TestHiddenPlayIsNotTheSamePlayDB(t *testing.T) {
+	pool, owner := backupTestProfile(t)
+	ctx := t.Context()
+	second := time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC)
+	if _, err := pool.Exec(ctx, `INSERT INTO user_watch_history (id, user_id, profile_id, media_item_id, watched_at, completed, source)
+		VALUES (gen_random_uuid()::text, $1, $2, 'movie', $3, true, 'playback')`, owner.UserID, owner.ProfileID, second.Add(100*time.Millisecond)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO user_history_hidden_items (user_id, profile_id, media_item_id, hidden_before, updated_at)
+		VALUES ($1, $2, 'movie', $3, $3)`, owner.UserID, owner.ProfileID, second.Add(300*time.Millisecond)); err != nil {
+		t.Fatal(err)
+	}
+	doc := watchHistoryDocument{History: []watchPlayEntry{
+		{Item: "movie", WatchedAt: second.Add(500 * time.Millisecond), Completed: true, Source: "playback"},
+	}}
+	data, _ := json.Marshal(doc)
+	pending := func() userdata.Result {
+		t.Helper()
+		tx, err := pool.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx.Rollback(ctx) }()
+		res, err := BackupData{}.Pending(ctx, tx, userdata.Target{Owner: owner, Items: sameItems{}, Now: time.Now()}, data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res
+	}
+	if res := pending(); res.Added != 1 || res.Unchanged != 0 {
+		t.Fatalf("preview = %+v, want the play after the hide added", res)
+	}
+	if res := importWatch(t, pool, owner, doc); res.Added != 1 || res.Unchanged != 0 {
+		t.Fatalf("restore = %+v, want the play after the hide added", res)
+	}
+	if res := pending(); res.Changed() || res.Unchanged != 1 {
+		t.Fatalf("preview of importing again = %+v, want nothing", res)
+	}
+	if res := importWatch(t, pool, owner, doc); res.Changed() || res.Unchanged != 1 {
+		t.Fatalf("importing again = %+v, want nothing added", res)
+	}
+}
+
 // TestSameSecondCompletedPlayDB: a partial and a completed play of one item
 // in the same second are two plays, as live history records them. Restore
 // keeps both whichever the backup lists first, and a merge into a profile

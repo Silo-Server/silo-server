@@ -457,6 +457,25 @@ func newestPlays(plays []importedPlay, res *userdata.Result) []importedPlay {
 	return plays[:maxImportedPlays]
 }
 
+// samePlaySQL tests whether the profile ($1, $2) already has the play of
+// item at the second of at, completed or not, by the rule live history
+// writes use (pgstore AddHistoryIfMissing): a row in the same second is the
+// same play, except a partial row for a completion, and except a row the
+// item's history hide covers (#5567). Import's insert and Pending's
+// comparison share it, so the preview counts what the restore does.
+func samePlaySQL(item, at, completed string) string {
+	return fmt.Sprintf(`EXISTS (
+			SELECT 1 FROM user_watch_history h
+			WHERE h.user_id = $1 AND h.profile_id = $2 AND h.media_item_id = %[1]s
+			  AND date_trunc('second', h.watched_at AT TIME ZONE 'UTC') = date_trunc('second', %[2]s AT TIME ZONE 'UTC')
+			  -- A partial row in the second does not stand in for a completion.
+			  AND (h.completed OR NOT %[3]s)
+			  AND NOT EXISTS (
+				SELECT 1 FROM user_history_hidden_items hhi
+				WHERE hhi.user_id = h.user_id AND hhi.profile_id = h.profile_id
+				  AND hhi.media_item_id = h.media_item_id AND h.watched_at <= hhi.hidden_before))`, item, at, completed)
+}
+
 func importPlays(ctx context.Context, tx pgx.Tx, target userdata.Target, entries []watchPlayEntry, res *userdata.Result) error {
 	seen := map[string]bool{}
 	var plays []importedPlay
@@ -502,12 +521,7 @@ func importPlays(ctx context.Context, tx pgx.Tx, target userdata.Target, entries
 			SELECT u.id, $1, $2, u.item, u.watched_at, u.duration, u.completed, u.source, u.identity::jsonb
 			FROM unnest($3::text[], $4::text[], $5::timestamptz[], $6::float8[], $7::bool[], $8::text[], $9::text[])
 				AS u(id, item, watched_at, duration, completed, source, identity)
-			WHERE NOT EXISTS (
-				SELECT 1 FROM user_watch_history h
-				WHERE h.user_id = $1 AND h.profile_id = $2 AND h.media_item_id = u.item
-				  AND date_trunc('second', h.watched_at AT TIME ZONE 'UTC') = date_trunc('second', u.watched_at AT TIME ZONE 'UTC')
-				  -- A partial row in the second does not stand in for a completion.
-				  AND (h.completed OR NOT u.completed))`,
+			WHERE NOT `+samePlaySQL("u.item", "u.watched_at", "u.completed"),
 			target.UserID, target.ProfileID, ids, items, watched, durations, completed, sources, identities)
 		if err != nil {
 			return fmt.Errorf("restoring plays: %w", err)
@@ -777,10 +791,7 @@ func pendingPlays(ctx context.Context, target userdata.Target, entries []watchPl
 	// The same test Import's insert makes, on the witness index.
 	return pendingPart{what: "plays", n: len(items), args: []any{target.UserID, target.ProfileID, items, times, completed}, sql: `
 		SELECT x.item, true FROM unnest($3::text[], $4::timestamptz[], $5::bool[]) AS x(item, at, completed)
-		WHERE NOT EXISTS (SELECT 1 FROM user_watch_history h
-			WHERE h.user_id = $1 AND h.profile_id = $2 AND h.media_item_id = x.item
-			  AND date_trunc('second', h.watched_at AT TIME ZONE 'UTC') = date_trunc('second', x.at AT TIME ZONE 'UTC')
-			  AND (h.completed OR NOT x.completed))`}, nil
+		WHERE NOT ` + samePlaySQL("x.item", "x.at", "x.completed")}, nil
 }
 
 func pendingHidden(target userdata.Target, entries []watchHiddenEntry) pendingPart {
