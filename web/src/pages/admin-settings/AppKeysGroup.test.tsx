@@ -65,7 +65,8 @@ function problem(type: string, status: number) {
 let atRiskAnswers: Array<AccountAtRisk[] | Error | Promise<AccountAtRisk[]>>;
 let atRiskReads: number;
 let ownSessionByKey: boolean;
-let apply: ReturnType<typeof vi.fn>;
+type Apply = (values: Record<string, string>) => Promise<unknown>;
+let apply: ReturnType<typeof vi.fn<Apply>>;
 
 beforeEach(() => {
   setAccessToken("account");
@@ -74,7 +75,7 @@ beforeEach(() => {
   atRiskReads = 0;
   atRiskAnswers = [[]];
   ownSessionByKey = false;
-  apply = vi.fn().mockResolvedValue(undefined);
+  apply = vi.fn<Apply>().mockResolvedValue(undefined);
   vi.mocked(v2).mockImplementation(((op: string) => {
     switch (op) {
       case "GET /api/v2/admin/sign-in/accounts-at-risk": {
