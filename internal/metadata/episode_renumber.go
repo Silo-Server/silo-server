@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"regexp"
 	"sort"
 
 	"github.com/jackc/pgx/v5"
@@ -766,11 +767,22 @@ func (s *MetadataService) loadSeriesFileLinks(ctx context.Context, tx interface 
 		if hints := naming.ParseFilename(file.FilePath, "series", rootsByFolder[file.MediaFolderID]...); hints != nil &&
 			hints.SeasonKnown && hints.EpisodeNum > 0 && hints.AirDate == "" {
 			link.Season, link.Episode, link.Numbered = hints.SeasonNum, hints.EpisodeNum, true
-			link.Title = extractEpisodeMatchTitle(file.FilePath, rootsByFolder[file.MediaFolderID]...)
+			link.Title = seriesFileTitle(file.FilePath, rootsByFolder[file.MediaFolderID]...)
 		}
 		links = append(links, link)
 	}
 	return links, nil
+}
+
+// absoluteNumberTitlePrefix is the absolute episode number that anime file
+// names put between the season code and the title: S01E01 - 001 - Title.
+var absoluteNumberTitlePrefix = regexp.MustCompile(`^\d{1,4}\s+-\s+`)
+
+// seriesFileTitle is the episode title a number-named file carries after its
+// numbers, without an absolute number in front, which would keep the title
+// from matching its episode's.
+func seriesFileTitle(path string, libraryRoots ...string) string {
+	return absoluteNumberTitlePrefix.ReplaceAllString(extractEpisodeMatchTitle(path, libraryRoots...), "")
 }
 
 // relinkSeriesFiles points the series' number-named files at the episodes

@@ -278,6 +278,20 @@ func TestFileOrderFitsCompareTitles(t *testing.T) {
 	}
 }
 
+// An anime name's absolute number before its title (S01E01 - 001 - Title)
+// is not part of the title, or no title would match its episode's.
+func TestSeriesFileTitleSkipsAbsoluteNumber(t *testing.T) {
+	for path, want := range map[string]string{
+		"/tv/One-Punch Man (2015)/Season 01/One-Punch Man (2015) - S01E01 - 001 - The Strongest Man [WEBDL-1080p].mkv": "The Strongest Man",
+		"/tv/Stargate SG-1 (1997)/Season 01/Stargate SG-1 (1997) - S01E03 - Emancipation [DVDRip].mkv":                 "Emancipation",
+		"/tv/Show/Season 02/Show - S02E01 - 1969.mkv":                                                                  "1969",
+	} {
+		if got := seriesFileTitle(path); got != want {
+			t.Errorf("seriesFileTitle(%q) = %q, want %q", path, got, want)
+		}
+	}
+}
+
 // A localization pass writes ep's IDs onto the row at its numbers, so a row
 // that lacks the structure ID is not ep: the pass would take the ID from the
 // row that holds it.
