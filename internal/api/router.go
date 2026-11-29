@@ -741,6 +741,11 @@ func newChiRouter(deps Dependencies) chi.Router {
 			deps.UserStoreProvider,
 		)
 		authService.OnSessionsRevoked(deps.OnUserOtherSessionsRevoked)
+		// A key session that renewal ends because the app key switch is off
+		// gives up its direct-connection entries, as on sign-out.
+		if deps.DirectRevoker != nil {
+			authService.SetSessionWithdrawer(deps.DirectRevoker)
+		}
 		for _, registration := range deps.AuthProviders {
 			authService.RegisterProvider(registration.Info, registration.Provider)
 		}

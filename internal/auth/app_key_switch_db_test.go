@@ -21,7 +21,14 @@ import (
 // settings lock in exclusive mode, the row, and the sweep, in one
 // transaction.
 func switchOff(ctx context.Context, pool *pgxpool.Pool) error {
-	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+	_, err := switchOffEnding(ctx, pool)
+	return err
+}
+
+// switchOffEnding is switchOff answering the sessions the sweep ended.
+func switchOffEnding(ctx context.Context, pool *pgxpool.Pool) ([]EndedSession, error) {
+	var ended []EndedSession
+	err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		if err := LockSwitchWrite(ctx, tx); err != nil {
 			return err
 		}
@@ -32,9 +39,11 @@ func switchOff(ctx context.Context, pool *pgxpool.Pool) error {
 			ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, config.AuthAppKeySignInSettingKey); err != nil {
 			return err
 		}
-		_, err := EndAppKeySessionsTx(ctx, tx)
+		var err error
+		ended, err = EndAppKeySessionsTx(ctx, tx)
 		return err
 	})
+	return ended, err
 }
 
 // waitForLockWaiters waits until n backends of this database wait on a

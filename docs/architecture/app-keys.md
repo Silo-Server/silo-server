@@ -2302,6 +2302,12 @@ and those of apps enrolled with a grant. Sessions opened by a password, a
 provider or device sign-in are untouched, and so are the keys. The sweep runs
 in the settings write's own transaction, which holds the settings lock in
 exclusive mode, so the write and the sweep commit together or not at all.
+The sweep answers each session it ended with its account, and once the write
+commits it withdraws their direct-connection enrollments, as sign-out does
+([direct-connections-api.md](../direct-connections-api.md)), so a ticket
+those sessions enrolled stops working at once rather than at the end of its
+lease. A restore that brings back the setting turned off writes it through the
+same settings path, and withdraws the same way after its transaction commits.
 Turning the switch back on needs nothing: each device signs in again with the
 key it holds. The sweep leaves a sign-in link's unredeemed app code in place:
 its redeem reads the switch under the settings lock, as every key path does,
@@ -2327,6 +2333,7 @@ What else a key session obtained stops working with it:
 | Obtained through a key session | After the switch ends the session | What checks it |
 |---|---|---|
 | Profile token (`X-Profile-Token`) | at once | it travels only with an access token, whose session row is checked on each request |
+| Direct-connection enrollment and its ticket | at once | withdrawn once the write commits; the signaling stream closes |
 | Events socket | within 15 seconds | the session row at connect and every 15 seconds |
 | Playback control socket | within 15 seconds | the same check, every 15 seconds |
 | Watch Together socket | within 15 seconds | the same check, every 15 seconds |
@@ -2387,7 +2394,8 @@ during a rolling deploy. Such a session is ended at its next renewal
 (`checkSessionStanding`, which `Service.Refresh` and plugin access renewal
 share): the renewal reads the switch without a lock and, only when that
 says off, takes every installation row (share) and then the settings lock
-(shared), reads it again, ends the session in the sweep's order and answers as for a revoked session. While the switch
+(shared), reads it again, ends the session in the sweep's order and answers as for a revoked session. Once that commits it
+withdraws the session's direct-connection enrollments, as the sweep does. While the switch
 is on a key session's renewal costs one extra read and takes no lock: a
 switch-off that commits just after that read ends the session in its own
 sweep, so the tokens that renewal mints name a revoked session and fail on

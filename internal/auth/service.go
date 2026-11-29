@@ -139,6 +139,10 @@ type Service struct {
 	// of its other sessions; see OnSessionsRevoked.
 	sessionsRevoked      func(ctx context.Context, userID int, keptSessionID string)
 	authProvidersChanged func(context.Context)
+	// withdrawer withdraws the direct-connection entries of a key session
+	// that renewal ended because the app key switch is off, after that
+	// commits; nil until SetSessionWithdrawer.
+	withdrawer SessionWithdrawer
 }
 
 // PluginProviderSource supplies the current auth-plugin providers. The
@@ -573,6 +577,10 @@ func (s *Service) SetProviderRecheck(r *ProviderRecheck) {
 func (s *Service) SetPluginProviderSource(src PluginProviderSource) {
 	s.pluginSource = src
 }
+
+// SetSessionWithdrawer wires what runs for a key session that renewal ended
+// because the app key switch is off, once that has committed.
+func (s *Service) SetSessionWithdrawer(w SessionWithdrawer) { s.withdrawer = w }
 
 // OnSessionsRevoked registers fn to run after ChangePassword signed the
 // account out of its other sessions, so every replica drops the
@@ -1503,6 +1511,7 @@ func (s *Service) checkSessionStanding(ctx context.Context, sessionID string) (*
 			return nil, sessionCheckUnavailable("ending a key session with the switch off", err)
 		}
 		if ended {
+			withdrawEndedSessions(ctx, s.withdrawer, session.UserID, []string{session.ID})
 			return nil, ErrSessionRevoked
 		}
 	}

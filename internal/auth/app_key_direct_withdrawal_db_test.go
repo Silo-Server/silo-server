@@ -8,6 +8,7 @@ import (
 	"github.com/darthShadow/shunpike/coordination/protocol"
 
 	"github.com/Silo-Server/silo-server/internal/appkeys"
+	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/directconn"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
@@ -16,20 +17,22 @@ import (
 // opened it withdraws, once it commits, the direct-connection entry that
 // session enrolled, and leaves the entry of the account's password session.
 // Without the withdrawal the entry and its ticket keep working until the
-// lease ends. Each row ends the session a provider-bound device key opened.
+// lease ends. Each row ends the session a provider-bound device key opened;
+// the last two end it because the app key switch is off, by the switch-off's
+// sweep and at the session's renewal.
 func TestKeySessionEndersWithdrawDirectEntriesDB(t *testing.T) {
 	rows := []struct {
 		name string
-		end  func(t *testing.T, env *keyEnv, identities *IdentityService, device testKey, deviceKeyID string) error
+		end  func(t *testing.T, env *keyEnv, identities *IdentityService, device testKey, keyed *KeySignInResult) error
 	}{
-		{"the person revokes the device key", func(t *testing.T, env *keyEnv, _ *IdentityService, _ testKey, id string) error {
-			return env.signIn.RevokeOwnDeviceKey(t.Context(), env.loginSession(t, env.user, models.SessionOpenedPassword, nil), id)
+		{"the person revokes the device key", func(t *testing.T, env *keyEnv, _ *IdentityService, _ testKey, keyed *KeySignInResult) error {
+			return env.signIn.RevokeOwnDeviceKey(t.Context(), env.loginSession(t, env.user, models.SessionOpenedPassword, nil), keyed.DeviceID)
 		}},
-		{"an administrator revokes the device key", func(t *testing.T, env *keyEnv, _ *IdentityService, _ testKey, id string) error {
+		{"an administrator revokes the device key", func(t *testing.T, env *keyEnv, _ *IdentityService, _ testKey, keyed *KeySignInResult) error {
 			admin := env.localAccount(t, "keydirect-admin", models.RoleAdmin)
-			return env.signIn.AdminRevokeDeviceKey(t.Context(), admin.ID, env.user.ID, id)
+			return env.signIn.AdminRevokeDeviceKey(t.Context(), admin.ID, env.user.ID, keyed.DeviceID)
 		}},
-		{"the person unlinks the key's identity", func(t *testing.T, env *keyEnv, identities *IdentityService, _ testKey, _ string) error {
+		{"the person unlinks the key's identity", func(t *testing.T, env *keyEnv, identities *IdentityService, _ testKey, _ *KeySignInResult) error {
 			// The account keeps its password, so the unlink isn't refused as
 			// its last way in.
 			if _, err := env.pool.Exec(t.Context(), `UPDATE users SET local_password_login_enabled = true WHERE id = $1`, env.user.ID); err != nil {
@@ -37,10 +40,10 @@ func TestKeySessionEndersWithdrawDirectEntriesDB(t *testing.T) {
 			}
 			return identities.UnlinkOwn(t.Context(), env.user.ID, env.identityID)
 		}},
-		{"an administrator unlinks the key's identity", func(t *testing.T, env *keyEnv, identities *IdentityService, _ testKey, _ string) error {
+		{"an administrator unlinks the key's identity", func(t *testing.T, env *keyEnv, identities *IdentityService, _ testKey, _ *KeySignInResult) error {
 			return identities.AdminUnlink(t.Context(), env.user.ID, env.identityID, 0, false)
 		}},
-		{"the key signs in after its provider was uninstalled", func(t *testing.T, env *keyEnv, _ *IdentityService, device testKey, _ string) error {
+		{"the key signs in after its provider was uninstalled", func(t *testing.T, env *keyEnv, _ *IdentityService, device testKey, _ *KeySignInResult) error {
 			if _, err := env.pool.Exec(t.Context(), `DELETE FROM plugin_installations WHERE id = $1`, env.installationID); err != nil {
 				t.Fatal(err)
 			}
@@ -50,7 +53,7 @@ func TestKeySessionEndersWithdrawDirectEntriesDB(t *testing.T) {
 			}
 			return nil
 		}},
-		{"ownership moves to an administrator with the key", func(t *testing.T, env *keyEnv, _ *IdentityService, _ testKey, _ string) error {
+		{"ownership moves to an administrator with the key", func(t *testing.T, env *keyEnv, _ *IdentityService, _ testKey, _ *KeySignInResult) error {
 			// Regression: the transfer handler withdraws only the session ids
 			// TransferOwnership returns, and its test fakes the repository, so
 			// a transfer that returned none would leave the entry working.
@@ -74,6 +77,30 @@ func TestKeySessionEndersWithdrawDirectEntriesDB(t *testing.T) {
 			withdrawEndedSessions(ctx, env.signIn.withdrawer, env.user.ID, ended)
 			return nil
 		}},
+		{"the app key switch is turned off", func(t *testing.T, env *keyEnv, _ *IdentityService, _ testKey, _ *KeySignInResult) error {
+			// Regression: the settings write withdraws only the sessions
+			// EndAppKeySessionsTx answers (its handler test records them with
+			// a fake), so a sweep that answered none, or the wrong account,
+			// would leave the entry working.
+			ctx := t.Context()
+			t.Cleanup(saveSettings(t, env.pool, config.AuthAppKeySignInSettingKey))
+			ended, err := switchOffEnding(ctx, env.pool)
+			if err != nil {
+				return err
+			}
+			// What the settings write does with them after the commit
+			// (afterSwitchOff).
+			WithdrawSessions(ctx, env.signIn.withdrawer, ended)
+			return nil
+		}},
+		{"the key session renews with the switch off", func(t *testing.T, env *keyEnv, _ *IdentityService, _ testKey, keyed *KeySignInResult) error {
+			// Stored by hand, with no sweep: renewal ends the session itself.
+			env.setSettingRestored(t, config.AuthAppKeySignInSettingKey, "false")
+			if _, err := env.svc.Refresh(t.Context(), keyed.Pair.RefreshToken); !errors.Is(err, ErrSessionRevoked) {
+				t.Fatalf("renewing the key session with the switch off = %v, want revoked", err)
+			}
+			return nil
+		}},
 	}
 	for _, row := range rows {
 		t.Run(row.name, func(t *testing.T) {
@@ -84,6 +111,7 @@ func TestKeySessionEndersWithdrawDirectEntriesDB(t *testing.T) {
 				t.Fatal(err)
 			}
 			env.signIn.SetSessionWithdrawer(coord)
+			env.svc.SetSessionWithdrawer(coord)
 			identities := NewIdentityService(env.pool)
 			identities.SetSessionWithdrawer(coord)
 			enroll := func(sessionID, device string, b byte) string {
@@ -99,7 +127,7 @@ func TestKeySessionEndersWithdrawDirectEntriesDB(t *testing.T) {
 			password := env.loginSession(t, env.user, models.SessionOpenedPassword, nil)
 			phone, tv := enroll(keyed.Pair.SessionID, "phone", 1), enroll(password.SessionID, "tv", 2)
 
-			if err := row.end(t, env, identities, device, keyed.DeviceID); err != nil {
+			if err := row.end(t, env, identities, device, keyed); err != nil {
 				t.Fatal(err)
 			}
 			if env.sessionLive(t, keyed.Pair.SessionID, env.user.ID) {

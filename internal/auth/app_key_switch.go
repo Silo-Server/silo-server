@@ -85,10 +85,12 @@ func lockAppKeySwitch(ctx context.Context, tx pgx.Tx) error {
 // turns the switch off calls it in its own transaction, which took every
 // plugin installation row (LockSwitchWrite or LockPluginInstallationsShared)
 // and then the settings lock in exclusive mode, so the sweep and the write
-// commit together. It answers how many sessions it ended.
+// commit together. It answers the sessions it ended, so the caller can
+// withdraw their direct-connection entries once the write commits
+// (WithdrawSessions).
 //
 // It runs endKeySessionsTx over every key session.
-func EndAppKeySessionsTx(ctx context.Context, tx pgx.Tx) (int64, error) {
+func EndAppKeySessionsTx(ctx context.Context, tx pgx.Tx) ([]EndedSession, error) {
 	return endKeySessionsTx(ctx, tx, nil)
 }
 
@@ -113,16 +115,26 @@ func EndAppKeySessionsTx(ctx context.Context, tx pgx.Tx) (int64, error) {
 //     ends several sessions takes them. Ending a session writes only its
 //     row: a device sign-in it approved in advance stops being honored
 //     because collection reads the session's state (approverLive).
-func endKeySessionsTx(ctx context.Context, tx pgx.Tx, only []string) (int64, error) {
+//
+// It answers the sessions it ended, each with its account.
+func endKeySessionsTx(ctx context.Context, tx pgx.Tx, only []string) ([]EndedSession, error) {
 	const ending = `device_key_id IS NOT NULL AND revoked_at IS NULL AND ($1::text[] IS NULL OR id = ANY($1))`
 	if err := lockSessionsInOrder(ctx, tx, ending, only); err != nil {
-		return 0, err
+		return nil, err
 	}
-	tag, err := tx.Exec(ctx, `UPDATE auth_sessions SET revoked_at = NOW() WHERE `+ending, only)
+	rows, err := tx.Query(ctx, `UPDATE auth_sessions SET revoked_at = NOW() WHERE `+ending+` RETURNING user_id, id`, only)
 	if err != nil {
-		return 0, fmt.Errorf("ending app key sessions: %w", err)
+		return nil, fmt.Errorf("ending app key sessions: %w", err)
 	}
-	return tag.RowsAffected(), nil
+	ended, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (EndedSession, error) {
+		var s EndedSession
+		err := row.Scan(&s.UserID, &s.SessionID)
+		return s, err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("ending app key sessions: %w", err)
+	}
+	return ended, nil
 }
 
 // lockInstallationsShared takes every plugin installation row (share, in id
@@ -167,7 +179,8 @@ func LockSwitchWrite(ctx context.Context, tx pgx.Tx) error {
 var afterRenewalSwitchRead func()
 
 // endKeySessionIfSwitchOff ends one key session when the app key switch is
-// off, and reports whether it did. Renewal calls it for a key session, so a
+// off, and reports whether it did; the caller withdraws the session's
+// direct-connection entries once it returns, after the commit. Renewal calls it for a key session, so a
 // session the sweep missed (a database written or put back by hand) ends
 // at its next refresh like any revoked session, and its access token is
 // refused from then on, rather than pausing until the switch comes back.

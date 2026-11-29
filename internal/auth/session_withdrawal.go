@@ -20,3 +20,22 @@ func withdrawEndedSessions(ctx context.Context, w SessionWithdrawer, userID int,
 		w.RevokeSession(ctx, userID, id)
 	}
 }
+
+// EndedSession is a login session a committed change ended, named by its
+// account and id: what a withdrawal needs for a change that ends sessions on
+// more than one account (the app key switch-off's sweep).
+type EndedSession struct {
+	UserID    int
+	SessionID string
+}
+
+// WithdrawSessions runs w for each session in ended, once the change that
+// ended them has committed. A nil w withdraws nothing.
+func WithdrawSessions(ctx context.Context, w SessionWithdrawer, ended []EndedSession) {
+	if w == nil {
+		return
+	}
+	for _, session := range ended {
+		w.RevokeSession(ctx, session.UserID, session.SessionID)
+	}
+}

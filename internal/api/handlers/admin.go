@@ -1819,7 +1819,7 @@ func (h *AdminHandler) applyAdminSettings(ctx context.Context, tx pgx.Tx, prepar
 	)
 	var preconditionErr error
 	var committedSnapshot *AdminSettingsSnapshot
-	var sweptKeySessions *int64
+	var sweptKeySessions *switchOffSweep
 	err := updateServerSettingsWithTx(ctx, h.SettingsRepo, tx,
 		func(stored map[string]string, tx pgx.Tx) (map[string]string, error) {
 			if guard != nil {
@@ -1931,7 +1931,7 @@ func (h *AdminHandler) applyAdminSettings(ctx context.Context, tx pgx.Tx, prepar
 		}
 	}
 	publish := func(ctx context.Context) {
-		logSwitchOff(ctx, sweptKeySessions)
+		h.afterSwitchOff(ctx, sweptKeySessions)
 		for _, key := range changed {
 			if h.EventBus != nil {
 				_ = h.EventBus.Publish(ctx, cache.ChannelAdmin,
@@ -2183,7 +2183,7 @@ func (h *AdminHandler) updateAdminSetting(ctx context.Context, tx pgx.Tx, key, v
 		validationCode   string
 	)
 	var preconditionErr error
-	var sweptKeySessions *int64
+	var sweptKeySessions *switchOffSweep
 	err = updateServerSettingsWithTx(ctx, h.SettingsRepo, tx,
 		func(stored map[string]string, tx pgx.Tx) (map[string]string, error) {
 			if guard != nil {
@@ -2291,7 +2291,7 @@ func (h *AdminHandler) updateAdminSetting(ctx context.Context, tx pgx.Tx, key, v
 	}
 	restartRequired := effectiveChanged && config.RestartRequired(key)
 	publish := func(ctx context.Context) {
-		logSwitchOff(ctx, sweptKeySessions)
+		h.afterSwitchOff(ctx, sweptKeySessions)
 		if effectiveChanged {
 			if h.EventBus != nil {
 				_ = h.EventBus.Publish(ctx, cache.ChannelAdmin,

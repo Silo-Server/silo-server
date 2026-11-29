@@ -29,10 +29,10 @@ func appKeySwitch(values map[string]string) bool {
 // after are the effective values. Turning the switch on needs nothing: keys
 // were never revoked. While the Owner holds a live key session, only the
 // Owner may turn it off (auth.CheckSwitchOffActor, owner_protected); actorID
-// is the account making the write. ended is how many sessions the sweep
-// ended, nil when the write does not turn the switch off; the caller logs it
-// once the write commits (logSwitchOff).
-func (h *AdminHandler) checkAppKeySetting(ctx context.Context, tx pgx.Tx, actorID int, before, after map[string]string) (ended *int64, err error) {
+// is the account making the write. sweep holds the sessions the sweep ended,
+// nil when the write does not turn the switch off; the caller hands it to
+// afterSwitchOff once the write commits.
+func (h *AdminHandler) checkAppKeySetting(ctx context.Context, tx pgx.Tx, actorID int, before, after map[string]string) (sweep *switchOffSweep, err error) {
 	if !appKeySwitch(before) || appKeySwitch(after) {
 		return nil, nil
 	}
@@ -50,18 +50,32 @@ func (h *AdminHandler) checkAppKeySetting(ctx context.Context, tx pgx.Tx, actorI
 	if err := auth.CheckAppKeysOff(ctx, tx, signInSettingsOf(after)); err != nil {
 		return nil, breakGlassError(err)
 	}
-	n, err := auth.EndAppKeySessionsTx(ctx, tx)
+	ended, err := auth.EndAppKeySessionsTx(ctx, tx)
 	if err != nil {
 		return nil, err
 	}
-	return &n, nil
+	return &switchOffSweep{ended: ended}, nil
 }
 
-// logSwitchOff records a committed switch-off and the sessions its sweep
-// ended; ended is checkAppKeySetting's answer, nil for none.
-func logSwitchOff(ctx context.Context, ended *int64) {
-	if ended != nil {
-		slog.InfoContext(ctx, "app key switch turned off; ended key sessions", "component", "auth", "sessions", *ended)
+// switchOffSweep is a switch-off's sweep: the key sessions it ended, on every
+// account.
+type switchOffSweep struct {
+	ended []auth.EndedSession
+}
+
+// afterSwitchOff runs once a switch-off has committed: it records the write
+// and the sessions its sweep ended, and withdraws those sessions'
+// direct-connection entries (DirectRevoker), as the other paths that end a
+// session do after they commit, so a ticket they enrolled stops working at
+// once rather than at its lease end. sweep is checkAppKeySetting's answer;
+// nil, for a write that did not turn the switch off, does nothing.
+func (h *AdminHandler) afterSwitchOff(ctx context.Context, sweep *switchOffSweep) {
+	if sweep == nil {
+		return
+	}
+	slog.InfoContext(ctx, "app key switch turned off; ended key sessions", "component", "auth", "sessions", len(sweep.ended))
+	if h.DirectRevoker != nil {
+		auth.WithdrawSessions(ctx, h.DirectRevoker, sweep.ended)
 	}
 }
 

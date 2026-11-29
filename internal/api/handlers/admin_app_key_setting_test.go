@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -156,11 +157,14 @@ func (f *switchWriteFixture) settingStored(t *testing.T) bool {
 // opened (a device key's and a granted app's) in the write's transaction,
 // and no other session. It is refused, 409 last_sign_in_method naming the
 // account, while an account signs in only with its keys; a refused write,
-// or one that fails after the sweep, ends nothing.
+// or one that fails after the sweep, ends nothing. Once a write commits, the
+// ended sessions' direct-connection entries are withdrawn, and no other
+// session's; a refused write withdraws nothing.
 func TestAppKeySwitchWriteEndsKeySessionsDB(t *testing.T) {
 	f := newSwitchWriteFixture(t)
 	ctx := t.Context()
-	h := &AdminHandler{SettingsRepo: serversettings.NewServerSettingsRepo(f.pool), pool: f.pool}
+	revoker := &recordingDirectRevoker{}
+	h := &AdminHandler{SettingsRepo: serversettings.NewServerSettingsRepo(f.pool), pool: f.pool, DirectRevoker: revoker}
 	existing, err := h.AccountsAtRisk(ctx, auth.ChangeAppKeysOff)
 	if err != nil {
 		t.Fatalf("reading the accounts at risk: %v", err)
@@ -207,6 +211,10 @@ func TestAppKeySwitchWriteEndsKeySessionsDB(t *testing.T) {
 			if tc.keysOnly {
 				f.deviceKey(t, f.account(t, "keysonly"+strconv.Itoa(i), false), "device", "app_code")
 			}
+			revoker.sessions = nil
+			withdrawn := func(id string) bool {
+				return slices.Contains(revoker.sessions, recordedDirectRevocation{f.userID, id})
+			}
 			err := tc.write()
 			if tc.status != 0 {
 				requireAdminError(t, err, tc.status, "")
@@ -216,6 +224,9 @@ func TestAppKeySwitchWriteEndsKeySessionsDB(t *testing.T) {
 				}
 				if !f.live(t, own) || !f.live(t, app) || f.settingStored(t) {
 					t.Fatal("a refused write ended key sessions or stored the setting")
+				}
+				if len(revoker.sessions) > 0 {
+					t.Fatalf("a refused write withdrew %v", revoker.sessions)
 				}
 				return
 			}
@@ -228,6 +239,12 @@ func TestAppKeySwitchWriteEndsKeySessionsDB(t *testing.T) {
 			requireSwitchStored(t, f.pool, tc.stored[0], tc.stored[1])
 			if !f.live(t, password) || !f.live(t, deviceSignIn) {
 				t.Errorf("other sessions ended: password %v, device sign-in %v", f.live(t, password), f.live(t, deviceSignIn))
+			}
+			// The sweep is server-wide, so another test's key sessions may be
+			// withdrawn too; these four are this account's.
+			if !withdrawn(own) || !withdrawn(app) || withdrawn(password) || withdrawn(deviceSignIn) {
+				t.Errorf("withdrawn after the switch-off: own %v, granted app %v, password %v, device sign-in %v",
+					withdrawn(own), withdrawn(app), withdrawn(password), withdrawn(deviceSignIn))
 			}
 		})
 	}
