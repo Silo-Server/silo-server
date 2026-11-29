@@ -217,7 +217,7 @@ func truthRows(env *externalSignInEnv, directory, oidc, network int) []truthRow 
 		blocks = truthBlocks
 	)
 	type outcome = truthOutcome
-	return []truthRow{
+	return append([]truthRow{
 		{name: "passwordless with a device key", localOn: true, want: outcome{true, blocks, false},
 			seed: func(t *testing.T, id int) { env.riskKey(t, id, models.DeviceKeyStatusActive, nil) }},
 		{name: "passwordless with only a person key", localOn: true, want: outcome{true, blocks, false},
@@ -283,6 +283,30 @@ func truthRows(env *externalSignInEnv, directory, oidc, network int) []truthRow 
 				env.riskIdentity(t, id, network, "risk-network")
 				env.riskKey(t, id, models.DeviceKeyStatusActive, nil)
 			}},
+		{name: "provider-bound key, its provider's sign-in off", localOn: true, want: outcome{true, blocks, false}, seed: func(t *testing.T, id int) {
+			identity := env.riskIdentity(t, id, env.installationID, "risk-off")
+			env.riskKey(t, id, models.DeviceKeyStatusActive, &identity)
+		}},
+		{name: "local passwords already off: its key doesn't work now", want: outcome{false, blocks, false},
+			seed: func(t *testing.T, id int) { env.riskKey(t, id, models.DeviceKeyStatusActive, nil) }},
+		{name: "break-glass with local passwords off", role: models.RoleAdmin, bg: true, want: outcome{true, blocks, false},
+			seed: func(t *testing.T, id int) { env.riskKey(t, id, models.DeviceKeyStatusActive, nil) }},
+		{name: "break-glass with a password", localOn: true, role: models.RoleAdmin, pw: true, bg: true, want: outcome{false, alone, false},
+			seed: func(t *testing.T, id int) { env.riskKey(t, id, models.DeviceKeyStatusActive, nil) }},
+		{name: "disabled, with no way in but a key", localOn: true, disabled: true, want: outcome{false, alone, false},
+			seed: func(t *testing.T, id int) { env.riskKey(t, id, models.DeviceKeyStatusActive, nil) }},
+	}, refusedTruthRows(env, directory, oidc, network)...)
+}
+
+// refusedTruthRows are the rows of truthRows whose provider refused the
+// person: a refusal on record takes away what that provider gave.
+func refusedTruthRows(env *externalSignInEnv, directory, oidc, network int) []truthRow {
+	const (
+		alone  = truthAlone
+		blocks = truthBlocks
+	)
+	type outcome = truthOutcome
+	return []truthRow{
 		// Its password is refused while the network provider refuses the
 		// account (localPasswordPolicy), so its OIDC-bound key is its only
 		// way in: turning app keys off must name it.
@@ -325,18 +349,6 @@ func truthRows(env *externalSignInEnv, directory, oidc, network int) []truthRow 
 				env.refusedIdentity(t, id, directory, "risk-url-refused", CheckStatusNotFound, "")
 				env.riskKey(t, id, models.DeviceKeyStatusActive, nil)
 			}},
-		{name: "provider-bound key, its provider's sign-in off", localOn: true, want: outcome{true, blocks, false}, seed: func(t *testing.T, id int) {
-			identity := env.riskIdentity(t, id, env.installationID, "risk-off")
-			env.riskKey(t, id, models.DeviceKeyStatusActive, &identity)
-		}},
-		{name: "local passwords already off: its key doesn't work now", want: outcome{false, blocks, false},
-			seed: func(t *testing.T, id int) { env.riskKey(t, id, models.DeviceKeyStatusActive, nil) }},
-		{name: "break-glass with local passwords off", role: models.RoleAdmin, bg: true, want: outcome{true, blocks, false},
-			seed: func(t *testing.T, id int) { env.riskKey(t, id, models.DeviceKeyStatusActive, nil) }},
-		{name: "break-glass with a password", localOn: true, role: models.RoleAdmin, pw: true, bg: true, want: outcome{false, alone, false},
-			seed: func(t *testing.T, id int) { env.riskKey(t, id, models.DeviceKeyStatusActive, nil) }},
-		{name: "disabled, with no way in but a key", localOn: true, disabled: true, want: outcome{false, alone, false},
-			seed: func(t *testing.T, id int) { env.riskKey(t, id, models.DeviceKeyStatusActive, nil) }},
 	}
 }
 
