@@ -37,14 +37,15 @@ async function readEpisodeOrder(
 /**
  * A series' episode order. With `withOrders`, the server also asks each
  * provider which orders it offers, which the dialog needs and the series page
- * note does not.
+ * note does not. Admins and metadata curators only.
  */
-export function useEpisodeOrder(contentId: string, withOrders: boolean) {
+export function useEpisodeOrder(contentId: string, withOrders: boolean, enabled = true) {
   return useQuery({
     queryKey: episodeOrderKey(contentId, withOrders),
     // The ETag guards the next save of the order or the arranged seasons.
     queryFn: () => readEpisodeOrder(contentId, withOrders),
     staleTime: withOrders ? 5 * 60_000 : 30_000,
+    enabled: enabled && contentId !== "",
   });
 }
 
