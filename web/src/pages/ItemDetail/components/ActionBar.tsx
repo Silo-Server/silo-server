@@ -32,6 +32,7 @@ import {
   MoreVertical,
   Play,
   RefreshCw,
+  ListOrdered,
   Scissors,
   RotateCcw,
   Shuffle,
@@ -260,6 +261,7 @@ export interface ActionBarProps {
   onEditMetadata?: () => void;
   onMatchItem?: () => void;
   onSplitItem?: () => void;
+  onArrangeSeries?: () => void;
   onShowMediaInfo?: () => void;
   /**
    * What "Report an issue" reports: set only for titles in the library, and
@@ -366,6 +368,7 @@ export default function ActionBar({
   onEditMetadata,
   onMatchItem,
   onSplitItem,
+  onArrangeSeries,
   onShowMediaInfo,
   reportKind,
   reportSubject,
@@ -993,6 +996,16 @@ export default function ActionBar({
         <DetailOverflowMenuItem key="split" closeMenu={closeOverflowMenu} onAction={onSplitItem}>
           <Scissors className="size-4" />
           {t("web.detail.actions.splitVersions")}
+        </DetailOverflowMenuItem>
+      ),
+      canCurateMetadata && onArrangeSeries && (
+        <DetailOverflowMenuItem
+          key="arrange-series"
+          closeMenu={closeOverflowMenu}
+          onAction={onArrangeSeries}
+        >
+          <ListOrdered className="size-4" />
+          {t("web.detail.actions.episodeOrder")}
         </DetailOverflowMenuItem>
       ),
     ],

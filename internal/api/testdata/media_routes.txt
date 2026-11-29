@@ -288,6 +288,11 @@ GET /api/v2/admin/issues/{id}	non-media
 PATCH /api/v2/admin/issues/{id}	non-media
 POST /api/v2/admin/issues/{id}/forward	non-media
 POST /api/v2/admin/issues/{id}/replies	non-media
+GET /api/v2/admin/items/{id}/custom-seasons	non-media
+PUT /api/v2/admin/items/{id}/custom-seasons	non-media
+POST /api/v2/admin/items/{id}/custom-seasons/posters	non-media
+GET /api/v2/admin/items/{id}/episode-order	non-media
+PUT /api/v2/admin/items/{id}/episode-order	non-media
 GET /api/v2/admin/items/{id}/files	non-media
 GET /api/v2/admin/items/{id}/images	non-media
 POST /api/v2/admin/items/{id}/images/apply	non-media
@@ -1411,6 +1416,11 @@ GET /api/v2/admin/issues/{id}	non-media
 PATCH /api/v2/admin/issues/{id}	non-media
 POST /api/v2/admin/issues/{id}/forward	non-media
 POST /api/v2/admin/issues/{id}/replies	non-media
+GET /api/v2/admin/items/{id}/custom-seasons	non-media
+PUT /api/v2/admin/items/{id}/custom-seasons	non-media
+POST /api/v2/admin/items/{id}/custom-seasons/posters	non-media
+GET /api/v2/admin/items/{id}/episode-order	non-media
+PUT /api/v2/admin/items/{id}/episode-order	non-media
 GET /api/v2/admin/items/{id}/files	non-media
 GET /api/v2/admin/items/{id}/images	non-media
 POST /api/v2/admin/items/{id}/images/apply	non-media

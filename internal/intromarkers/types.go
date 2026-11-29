@@ -20,13 +20,19 @@ import (
 // or re-analysis cannot overwrite markers the old version wrote.
 const (
 	AlgorithmVersion            = 1
-	AnalysisBehaviorVersion     = 7
+	AnalysisBehaviorVersion     = 8
 	ChapterAlgorithm            = "chapter:v1"
 	ChapterSilenceAlgorithm     = "chapter:silence:v2"
 	EpisodeVersionCopyAlgorithm = "episode-version-copy:v1"
 	ChromaprintAlgorithm        = "chromaprint:v5"
 	ChromaprintFormat           = "chromaprint:raw:uint32le"
 	DefaultPointHopSeconds      = 0.123
+
+	// ChromaprintAnchorAlgorithm marks an intro placed from another episode's
+	// known intro (anchor.go). The marker writer treats it and
+	// ChromaprintAlgorithm as one detector version, so each replaces the other
+	// when a season's anchors come or go.
+	ChromaprintAnchorAlgorithm = "chromaprint:anchor:v5"
 
 	// Credits algorithm identifiers. Credits season comparisons are keyed by
 	// CreditsAnalysisConfigHash; bump CreditsBehaviorVersion to re-run them
@@ -449,6 +455,9 @@ type RunSummary struct {
 	SilenceRefinementErrors     int      `json:"silence_refinement_errors"`
 	EpisodeVersionMarkersCopied int      `json:"episode_version_markers_copied"`
 	SilenceBackfillConsidered   int      `json:"silence_backfill_considered"`
+	// AnchorMarkersWritten counts the ChromaprintMarkersWritten that were
+	// placed from an anchor episode.
+	AnchorMarkersWritten int `json:"anchor_markers_written"`
 	// Credits counters. Credits season groups and tail fingerprints are
 	// counted apart from the intro groups and fingerprints above.
 	CreditsSeasonGroupsConsidered int `json:"credits_season_groups_considered"`

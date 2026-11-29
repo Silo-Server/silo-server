@@ -73,6 +73,29 @@ func TestChromaprintV5SupersedesV4AndYieldsToVersionCopy(t *testing.T) {
 	}
 }
 
+// An intro placed from an anchor and the season's plain result are one
+// detector version: whichever the latest analysis gives replaces the other,
+// so a season that loses its anchor does not keep the transferred intro.
+func TestChromaprintAnchorAndPlainResultsReplaceEachOther(t *testing.T) {
+	anchor := SegmentPayload{Source: models.MarkerSourceScanner, Algorithm: "chromaprint:anchor:v5", Confidence: new(0.90), Start: new(30.0), End: new(90.0)}
+	plain := SegmentPayload{Source: models.MarkerSourceScanner, Algorithm: "chromaprint:v5", Confidence: new(0.65), Start: new(25.0), End: new(96.0)}
+	v4 := SegmentPayload{Source: models.MarkerSourceScanner, Algorithm: "chromaprint:v4", Confidence: new(0.95), Start: new(25.0), End: new(96.0)}
+	vcopy := SegmentPayload{Source: models.MarkerSourceScanner, Algorithm: "episode-version-copy:v1", Confidence: new(0.60), Start: new(30.0), End: new(90.0)}
+
+	if !CanWriteMarkerUpdate(anchor, plain) {
+		t.Fatal("chromaprint:v5 must replace chromaprint:anchor:v5")
+	}
+	if !CanWriteMarkerUpdate(plain, anchor) {
+		t.Fatal("chromaprint:anchor:v5 must replace chromaprint:v5")
+	}
+	if !CanWriteMarkerUpdate(v4, anchor) {
+		t.Fatal("chromaprint:anchor:v5 must replace chromaprint:v4")
+	}
+	if CanWriteMarkerUpdate(vcopy, anchor) {
+		t.Fatal("chromaprint:anchor:v5 must not replace episode-version-copy:v1")
+	}
+}
+
 func TestCreditsV2SupersedesV1AndYieldsToVersionCopy(t *testing.T) {
 	v1Audio := SegmentPayload{Source: models.MarkerSourceScanner, Algorithm: "credits-audio:v1", Confidence: new(0.90), Start: new(1400.0), End: new(1450.0)}
 	v1AV := SegmentPayload{Source: models.MarkerSourceScanner, Algorithm: "credits-audio:video:v1", Confidence: new(0.95), Start: new(1400.0), End: new(1450.0)}

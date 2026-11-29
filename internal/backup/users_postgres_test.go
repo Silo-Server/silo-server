@@ -1796,3 +1796,39 @@ func watchlistTitleBatchDocument(n int) json.RawMessage {
 	}
 	return json.RawMessage(`{"favorites":[],"watchlist":[],"titles":[` + strings.Join(titles, ",") + `]}`)
 }
+
+// TestEpisodeRefsUseProviderNumbersDB: a restore set numbers an episode in
+// its provider's default order, and restore matches it by those numbers, so
+// state follows the episode whichever order each server shows the series in.
+// Here 2×2 in the default order is shown at 2×3, and 2×3 at 2×2.
+func TestEpisodeRefsUseProviderNumbersDB(t *testing.T) {
+	pool, _ := testDB(t)
+	ctx := t.Context()
+	suffix := randomHex(t, 4)
+	series, tvdb := "series-refs-"+suffix, "tvdb-refs-"+suffix
+	second, third := series+"-2x2", series+"-2x3"
+	dbExec(t, pool, `INSERT INTO media_items (content_id, type, title, year, tvdb_id, status) VALUES ($1, 'series', 'Reordered', 2001, $2, 'matched')`, series, tvdb)
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, series)
+	})
+	dbExec(t, pool, `INSERT INTO episodes (content_id, series_id, season_number, episode_number, provider_season_number, provider_episode_number, title)
+		VALUES ($1, $3, 2, 3, 2, 2, 'Default 2x2'), ($2, $3, 2, 2, 2, 3, 'Default 2x3')`, second, third, series)
+
+	refs, err := readItemRefs(ctx, pool, []string{second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(refs) != 1 || refs[0].Season != 2 || refs[0].Episode != 2 {
+		t.Fatalf("episode ref = %+v, want season 2 episode 2 (provider numbers)", refs)
+	}
+
+	source := "episode-elsewhere-" + suffix
+	r, err := newItemResolver(ctx, pool, []ItemRef{{ContentID: source, Kind: "episode", Season: 2, Episode: 2,
+		Series: &SeriesRef{ContentID: "series-elsewhere-" + suffix, Title: "Reordered", Year: 2001, TVDBID: tvdb}}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, ok, err := r.find(ctx, source); err != nil || !ok || got != second {
+		t.Fatalf("matching 2x2 = %q, %v, %v; want %q", got, ok, err, second)
+	}
+}
