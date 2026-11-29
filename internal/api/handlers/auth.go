@@ -45,9 +45,10 @@ type DirectRevoker interface {
 	// RevokeSession withdraws every entry of the account that the login session
 	// last enrolled or renewed, whatever device ID the entry names.
 	RevokeSession(ctx context.Context, userID int, sessionID string)
-	// RevokeSessions does what RevokeSession does for several of the
-	// account's sessions, from one read of its entries, and stops when ctx
-	// ends.
+	// RevokeSessions withdraws several of the account's sessions from one
+	// read of its entries, and stops when ctx ends; unlike a RevokeSession
+	// per session it carries on past an entry that keeps changing
+	// (directconn.Coordination.RevokeSessions).
 	RevokeSessions(ctx context.Context, userID int, sessionIDs []string)
 	// RevokeProfileDevice withdraws the account's entry for one device ID when
 	// it belongs to the profile.

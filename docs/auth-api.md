@@ -2230,11 +2230,13 @@ fails closed without claiming to be one: a non-administrator's demo-restricted c
 `500 internal_error`, `deleteSession` on another session is `500 internal_error` (the caller's
 own session still ends, and a [session limited to itself](#sessions-limited-to-themselves) gets
 its usual `403`, because that rule is judged first), and the capability answers below say no. An administrator's request
-does not read the setting, except where demo mode turns app key sign-in off for every caller:
-`getAppKeyCapability`, the routes behind its switch ([App key sign-in](#app-key-sign-in)) and
-the invitation lookup (`lookupInvitationLink`, `lookupInvitation`) while local password sign-in
-is on, for its `app_join`. A process that has never read the setting answers those
-`500 internal_error`, whoever calls.
+reads the setting only where demo mode applies to every caller. `getAppKeyCapability`, the
+routes behind its switch ([App key sign-in](#app-key-sign-in)) and the invitation lookup
+(`lookupInvitationLink`, `lookupInvitation`, for its `app_join`, read only when app key sign-in
+is set up, local password sign-in is on and the invitation can be accepted) answer
+`500 internal_error` in a process that has never read the setting, whoever calls.
+`getDeviceLoginCapability` and `getDemoLoginCapability` fail closed instead: `preapprove` false
+and `state` `disabled`.
 
 A visitor can:
 
@@ -2274,9 +2276,11 @@ A visitor cannot:
   `sign_in_again` false. This is decided before those reads' rule on how the session was
   opened, so the visitor's own login session gets the same answer whether it was opened by
   password, by device sign-in, by [demo sign-in](#demo-sign-in) or with no record of how.
-  An API key, an administrator acting as the account, a remote-playback session and another
-  app's session keep their usual answer (`403 permission_denied` from the lists, every member false from
-  `getAppKeySessionAccess`), and the setting is not read for them; for the visitor's own
+  An API key, an administrator acting as the account and another app's session keep their
+  usual answer (`403 permission_denied` from the lists, every member false from
+  `getAppKeySessionAccess`); a remote-playback session is refused `403 permission_denied` on all
+  four routes, `getAppKeySessionAccess` included, before the route runs. The setting is not read
+  for any of them; for the visitor's own
   session a process whose reads of the setting have all failed since it started answers
   `500 internal_error` (one that has read it once answers from its last value when a read fails). The
   per-row actions are refused whether or not the row exists:
