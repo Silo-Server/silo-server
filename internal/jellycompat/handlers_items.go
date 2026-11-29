@@ -2935,9 +2935,9 @@ func (h *ItemsHandler) otherTypesTotal(ctx context.Context, session *Session, qu
 // browseAllItems serves a browse that omitted Limit. Jellyfin returns every
 // matching item then, and library sync clients such as Seerr read a whole
 // library in one request that way (#5312). The catalog caps a page at
-// compatBrowseMaxLimit, so pages are read until the browse reports no more. A
-// played filter's overlay can end a page short and page by catalog rows, so an
-// item a later page repeats is kept once. A random order is shuffled once over
+// compatBrowseMaxLimit, so pages are read until the browse reports no more. An
+// item added between page reads shifts the offsets, so an item a later page
+// repeats is kept once. A random order is shuffled once over
 // every match, then StartIndex is applied: pages shuffled on their own would
 // skip items, and so would skipping StartIndex items in title order first.
 func (h *ItemsHandler) browseAllItems(ctx context.Context, session *Session, query itemsQuery) (*upstreamBrowseResponse, error) {
