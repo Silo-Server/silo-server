@@ -262,7 +262,8 @@ Who may call it:
   plugin uninstalled) gets `403 permission_denied`. That is a session opened through the provider,
   approved from such a session, or attached to the identity when it was linked. It may run out its
   time, but the account's way back after its provider is gone is through an administrator; a key
-  enrolled from that session is refused too.
+  enrolled from that session is refused too. This is decided after the profile checks below, so
+  such a session naming another profile gets `403 main_profile_required` first.
 - As the household's main profile, by the rule the app key operations use: `X-Profile-Id` names
   the primary profile, with `X-Profile-Token` when it has a PIN; naming another profile is
   `403 main_profile_required`, an unproved or changed PIN `403 profile_verification_required`.

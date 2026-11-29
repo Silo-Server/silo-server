@@ -62,7 +62,7 @@ func TestAddAccountPasswordDB(t *testing.T) {
 		{"the password rules", addPasswordRules},
 		{"an account that has a password", addPasswordHasOne},
 		{"a session that ended", addPasswordSessionEnded},
-		{"a session that outlived its sign-in provider", addPasswordProviderGone},
+		{"a session tied to a removed provider identity", addPasswordProviderGone},
 		{"local passwords off", addPasswordLocalOff},
 		// Last: it turns the provider into a network provider only.
 		{"a network provider", addPasswordNetworkProvider},
@@ -186,9 +186,10 @@ func addPasswordSessionEnded(t *testing.T, env *keyEnv) {
 
 // The provider's identity is gone from the account (unlinked, or its plugin
 // uninstalled: identity_id is set NULL and provider_since stays), so no
-// provider manages the account any more, but a session that came through it
-// may not give the account a lasting password: the way back is through an
-// administrator, as a key enrolled from that session is refused.
+// provider manages the account any more, but a session tied to that identity
+// (here one opened through the provider) may not give the account a lasting
+// password: the way back is through an administrator, as a key enrolled from
+// that session is refused.
 func addPasswordProviderGone(t *testing.T, env *keyEnv) {
 	ctx := t.Context()
 	user := env.localAccount(t, "addpw-gone", models.RoleUser)
@@ -196,7 +197,7 @@ func addPasswordProviderGone(t *testing.T, env *keyEnv) {
 	orphan := env.loginSession(t, user, models.SessionOpenedProvider, nil)
 	env.exec(t, `UPDATE auth_sessions SET provider_since = NOW() WHERE id = $1`, orphan.SessionID)
 	if env.offered(t, orphan) {
-		t.Fatal("add_password offered to a session that outlived its provider")
+		t.Fatal("add_password offered to a session tied to a removed provider identity")
 	}
 	if err := env.signIn.AddPassword(ctx, orphan, ActingProfile{}, chosen); !errors.Is(err, ErrSessionIdentityGone) {
 		t.Fatalf("add = %v, want ErrSessionIdentityGone", err)

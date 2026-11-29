@@ -26,8 +26,9 @@ type AccountPasswordCapabilityView struct {
 	// AddPasswordAccount is whether the account's state lets the caller's
 	// own login session add a password (auth.AppKeySignIn.AddPasswordAvailable):
 	// it has none, no sign-in provider manages it, password sign-in's rule
-	// accepts it, and the session did not outlive its sign-in provider. The
-	// rest of the session and profile rules are the route's.
+	// accepts it, and the session is live and not tied to a sign-in provider
+	// identity that has since been removed. The rest of the session and
+	// profile rules are the route's.
 	AddPasswordAccount bool
 }
 

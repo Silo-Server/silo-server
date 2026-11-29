@@ -97,10 +97,11 @@ func (c sessionProviderChain) outlivedProvider() bool {
 
 // AddPasswordAvailable reports whether the account's state lets its holder
 // add a password now (addPasswordRefusal) from the session sessionID, for a
-// page deciding what to offer: false too for a session that outlived its
-// sign-in provider (sessionProviderChain.outlivedProvider) or has ended. It takes no
-// lock, so the answer can be stale; AddPassword decides again under the
-// account lock. The rest of the session and profile rules are the caller's.
+// page deciding what to offer: false too for a session that has ended or is
+// tied to a sign-in provider identity that has since been removed
+// (sessionProviderChain.outlivedProvider). It takes no lock, so the answer
+// can be stale; AddPassword decides again under the account lock. The rest
+// of the session and profile rules are the caller's.
 func (a *AppKeySignIn) AddPasswordAvailable(ctx context.Context, userID int, sessionID string) (bool, error) {
 	user, err := a.service.users.GetByID(ctx, userID)
 	if err != nil {
