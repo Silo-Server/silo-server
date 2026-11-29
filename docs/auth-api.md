@@ -2192,7 +2192,7 @@ enroll a key, replace the person key, send the profile set, approve a device sig
 advance, make an app code, create an API key, link a sign-in provider account, or change the
 password. What it gets for each depends on demo mode:
 
-- On a demo server, [demo mode](#demo-mode) answers first, as it does every visitor:
+- On a demo server, [demo mode](#demo-mode) answers first, as it does a password session of the demo account:
   `listAppKeys`, `listPendingAppKeys` and `listDevicePreapprovals` answer an empty list,
   `getAppKeySessionAccess` answers `list` true and the rest false, the operations behind
   `auth.app_key_sign_in` (`enroll`, `PUT /auth/keys/person`, `pending/{id}/approve`, the app

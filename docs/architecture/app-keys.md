@@ -1255,7 +1255,7 @@ limited kinds are refused: `ActionManageKeys` and `ActionReadKeys` (above),
 and `ActionIssueCredential` (`credentialSessionProblem`: a personal API key, a
 linked sign-in provider account, a password change). With demo mode off the
 routes answer it as `403 permission_denied`. On a demo server demo mode
-answers it first on the routes in the table and `PUT /profiles/set`, as it
+answers it first on the refused routes in the table and `PUT /profiles/set`, as it
 answers a password session of the demo account (below the table above): the
 key lists are empty and the rest answer 409 `capability_disabled` or the demo
 refusal. `GET /profiles/set` reads no demo mode, so there it is refused
