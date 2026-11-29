@@ -198,8 +198,9 @@ func validWatchSource(source string) bool {
 // id is this server's own on the server that wrote the play; elsewhere it
 // is mapped to the installation here that is the same plugin with the
 // capability, or the play becomes an import, never pointing at another
-// installation or none. The source is not part of a play's identity (item
-// and second), so a re-run finds the play whatever its source became.
+// installation or none. The source is not part of a play's identity (item,
+// second, and whether it completed), so a re-run finds the play whatever its
+// source became.
 func importedSource(target userdata.Target, source string) string {
 	installation, capability, ok := userstore.ParsePluginWatchSource(source)
 	if !ok || target.SameServer {
