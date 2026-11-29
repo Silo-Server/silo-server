@@ -98,7 +98,7 @@ type AccountIdentity struct {
 type AccountIdentityCollection struct {
 	Collection[AccountIdentity]
 	CanUnlink bool `json:"can_unlink" doc:"Whether deleteAccountIdentity would disconnect an identity now for the profile asking: that profile is the account's household manager (deleteAccountIdentity describes who is), and the account has another identity, or its local password still signs in (the account's password sign-in is on, and local password sign-in is on for the server or the account is break-glass). False with no identity, and in demo mode for a caller that is not an administrator" example:"true"`
-	CanLink   bool `json:"can_link" doc:"Whether the caller may link another identity (createAccountIdentityLinkTicket, linkAccountIdentityWithCredentials, linkAccountIdentityWithNetwork): false for an API key or an impersonation session, and in demo mode for a caller that is not an administrator. listAuthProviders names the providers there are to link" example:"true"`
+	CanLink   bool `json:"can_link" doc:"Whether the caller may link another identity (createAccountIdentityLinkTicket, linkAccountIdentityWithCredentials, linkAccountIdentityWithNetwork): false for an API key, an impersonation session, and a session another app opened with a grant or demo sign-in opened, and in demo mode for a caller that is not an administrator. listAuthProviders names the providers there are to link" example:"true"`
 }
 
 // AccountIdentityCollectionOutput is the listAccountIdentities response.
@@ -403,6 +403,13 @@ func registerExternalSignIn(reg *Registry) {
 				}
 			}
 			canLink := claims.IsOwnLoginSession() && allows
+			if canLink {
+				// The linking operations refuse a session another app or
+				// demo sign-in opened (linkingClaims).
+				if canLink, p = reg.sessionMayIssueCredential(ctx, claims); p != nil {
+					return nil, p
+				}
+			}
 			return &AccountIdentityCollectionOutput{Body: AccountIdentityCollection{Collection: NewCollection(items), CanUnlink: canUnlink, CanLink: canLink}}, nil
 		})
 

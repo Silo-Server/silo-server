@@ -29,9 +29,9 @@ devices and playback sessions. All paths below use `/api/v2`.
 
 | Operation | Authorization and behavior |
 | --- | --- |
-| `GET /auth/sessions/capabilities` (`getLoginSessionCapabilities`) | Authenticated account. Reports `available`, `last_seen`, `admin_management` and `revoke_other_sessions`, with the standard capability state, permission answer and revision. `revoke_other_sessions` is false in [demo mode](#demo-mode) for a caller that is not an administrator, and for a [session limited to itself](#sessions-limited-to-themselves) (opened by device sign-in, or by another app the person allowed), which may end only itself. |
+| `GET /auth/sessions/capabilities` (`getLoginSessionCapabilities`) | Authenticated account. Reports `available`, `last_seen`, `admin_management` and `revoke_other_sessions`, with the standard capability state, permission answer and revision. `revoke_other_sessions` is false in [demo mode](#demo-mode) for a caller that is not an administrator, and for a [session limited to itself](#sessions-limited-to-themselves) (opened by device sign-in, by another app the person allowed, or by [demo sign-in](#demo-sign-in)), which may end only itself. |
 | `GET /auth/sessions` (`listSessions`) | Lists the caller's live, unrevoked login sessions, newest first, with cursor pagination. A caller that gets the reduced page, a [session limited to itself](#sessions-limited-to-themselves) or a [demo](#demo-mode) visitor, is listed by id instead. Account-level access does not require profile selection. |
-| `DELETE /auth/sessions/{id}` (`deleteSession`) | Revokes a session owned by the caller. Unknown or another account's session returns 404. Ending another session of the same account is 403 `permission_denied` for a [session limited to itself](#sessions-limited-to-themselves) (opened by device sign-in, or by another app the person allowed), which may end only itself, and in [demo mode](#demo-mode) for a caller that is not an administrator. |
+| `DELETE /auth/sessions/{id}` (`deleteSession`) | Revokes a session owned by the caller. Unknown or another account's session returns 404. Ending another session of the same account is 403 `permission_denied` for a [session limited to itself](#sessions-limited-to-themselves) (opened by device sign-in, by another app the person allowed, or by [demo sign-in](#demo-sign-in)), which may end only itself, and in [demo mode](#demo-mode) for a caller that is not an administrator. |
 | `GET /admin/users/{user_id}/login-sessions` (`listAdminUserLoginSessions`) | Acting admin. Lists a selected account's live login sessions. The cursor is bound to the operation, administrator and target account. |
 | `DELETE /admin/users/{user_id}/login-sessions/{session_id}` (`deleteAdminUserLoginSession`) | Acting admin. Revokes one session of the selected account; 204 on success, 404 for an unknown or mismatched session. |
 | `DELETE /admin/users/{user_id}/login-sessions` (`deleteAdminUserLoginSessions`) | Acting admin. Revokes all live sessions of the selected account and returns `{ "revoked": N }`. Repeating an account-wide request returns zero when no live sessions remain. |
@@ -219,7 +219,7 @@ holding a session but not the password cannot brute-force it.
 | Status | Problem type | Meaning |
 | --- | --- | --- |
 | `401` | `authentication_required` | No valid login session. |
-| `403` | `permission_denied` | The active profile is not the primary profile, an administrator selected a secondary profile, or the caller is an API key or "View as user" session. |
+| `403` | `permission_denied` | The active profile is not the primary profile, an administrator selected a secondary profile, or the caller is an API key or "View as user" session. Also a session opened by [demo sign-in](#demo-sign-in) or by another app's key, for how it was opened, and in [demo mode](#demo-mode) every caller that is not an administrator. |
 | `409` | `conflict` | The account does not use local password login. |
 | `422` | `validation_failed` | A member is missing, empty, `null` or unknown; the current password did not match (`body.current_password`); or the new password breaks the [password policy](#account-passwords) or is the same as a temporary password (`body.new_password`). |
 | `429` | `rate_limited` | The `password_change` budget is spent; `Retry-After` says when to try again. |
@@ -476,7 +476,7 @@ every request too; cleanup removes only sessions that have already expired.
 
 ### Sessions limited to themselves
 
-Two kinds of login session see and end only themselves among the account's sessions:
+Three kinds of login session see and end only themselves among the account's sessions:
 
 - A session opened by device sign-in. It may sit on a device the account holder doesn't
   control, such as a shared TV.
@@ -484,6 +484,8 @@ Two kinds of login session see and end only themselves among the account's sessi
   grant (`auth_device_keys.enrolled_via` is `grant`). That app is not one of the person's own,
   and its access ends when its key is revoked. A session one of the person's own device keys
   opened (`opened_via` `app_key`, key not enrolled through a grant) is ordinary.
+- A demo session (`opened_via` `demo`, [Demo sign-in](#demo-sign-in)). A visitor holds it, so
+  it is limited as demo mode limits a demo visitor, with demo mode on or off.
 
 The device key decides first: a session whose `device_key_id` names a grant-enrolled key is
 limited, whatever else it records. Revoking such a key ends its sessions, and deleting a key
@@ -493,12 +495,17 @@ exist; one that did would be limited.
 For a session no grant-enrolled key opened, `auth_sessions.opened_via` records how
 each session was opened and is the one record the server reads: `device_login` when a device
 sign-in request (a code a signed-in person approved, Jellyfin Quick Connect, or a
-remote-playback handoff) opened it, otherwise `password`, `provider`, `app_key` or
-`impersonation`. `auth.LimitedToItself` decides; the two routes below read it, no other
-request does.
+remote-playback handoff) opened it, `demo` when demo sign-in opened it or a device collected
+it after a demo session approved the device ([Demo sign-in](#demo-sign-in)), otherwise
+`password`, `provider`, `app_key` or `impersonation`. `auth.LimitedToItself` decides; the two
+routes below read it, no other request does.
 
-Such a session is limited to itself when its `opened_via` is `device_login`, whatever its
-platform. Two kinds of session have no `opened_via`:
+Such a session is limited to itself when its `opened_via` is `device_login` or `demo`,
+whatever its platform. A `demo` session is limited also when a device collected it, and demo
+mode is not read for it, so its answer stays the same when demo mode is switched on or off.
+Every session this release opens
+records `opened_via`, so only sessions written before it was recorded have none, of two
+kinds:
 
 - One a server of the previous release wrote. That release recorded only
   `auth_sessions.via_device_sign_in`, `true` for a device sign-in and `false` for any other,
@@ -512,6 +519,10 @@ platform. Two kinds of session have no `opened_via`:
   either column; an older TV session opened with a password is limited too, which costs
   nothing because no TV app reads more of the list than `id` and `current` or ends another
   session.
+
+A session with no `opened_via` is judged by these two rules only, on the account
+`demo.username` names too: it is not read as a `demo` session here, although it is for what a
+session may do ([Demo sign-in](#demo-sign-in)).
 
 Every other session is ordinary, a TV that signs in with a password and an app that signs in
 with the person's own key included, as are a
@@ -541,7 +552,7 @@ the account's other sessions are other visitors'.
 
 `deleteSession` from a limited caller ends its own session as for any caller. Another session
 of the account is `403 permission_denied`, with a detail saying a sign-in made with a device
-code or by another app can end only its own session. A session of another account, or an unknown id, is `404
+code, by another app or through demo sign-in can end only its own session. A session of another account, or an unknown id, is `404
 not_found` exactly as for an ordinary caller: the account check comes first, so the 403 says
 nothing about other accounts' sessions. `POST /auth/logout` is unchanged.
 
@@ -556,8 +567,8 @@ One rule decides which sessions are limited: the one above. Each surface applies
 shape allows. The login session list redacts the other entries. The surfaces below show or
 act on one device's entries from another, and they apply only the half of the rule about
 another app the person allowed (the session kind the authentication lookup puts on the
-claims, the grant-enrolled key of `SessionOrigin`). A device signed in by code is not limited
-on them. Every operation also states what such a session may do with it, and a refused one is
+claims, the grant-enrolled key of `SessionOrigin`). A device signed in by code and a demo
+session are not limited on them. Every operation also states what such a session may do with it, and a refused one is
 answered by the gate before its handler; see
 [app keys](architecture/app-keys.md#what-a-granted-app-can-do). The gate also removes the
 device such a session declares, so it records no device registry entry and no connection
@@ -2175,18 +2186,69 @@ settings, so no other server offers demo sign-in.
   mode is on without a demo account, and `disabled` otherwise, including when the settings
   can't be read. It does not check the named account; sign-in does.
 - `POST /api/v2/auth/demo` (`demoLogin`, public, empty JSON object body) answers the login
-  token pair. The session it opens is the one the account's password opens: demo mode
-  restricts it exactly as described above, and turning demo mode off does not end it. A server that
-  is not a public demo answers `409 capability_disabled`, and a demo whose account can't
-  be signed in to answers `409 capability_not_configured`. It has its own per-address rate
-  limit (`demo_login`), so demo visitors do not spend the address's password sign-in
-  attempts.
+  token pair. A server that is not a public demo answers `409 capability_disabled`, and a
+  demo whose account can't be signed in to answers `409 capability_not_configured`. It has
+  its own per-address rate limit (`demo_login`), so demo visitors do not spend the address's
+  password sign-in attempts.
 
-Like a password visitor's session, a demo sign-in session outlives turning demo mode off.
-Promoting the account to admin or disabling it ends it, as it ends every session of the
-account, so no visitor's session becomes an administrator's. Before turning demo mode off on
-a public demo, or giving the demo account any other use, sign the account out everywhere
-(`deleteAdminUserLoginSessions`): a permission or access-group change keeps its sessions.
+The session it opens is a session of its own kind (`opened_via` `demo`). Demo mode restricts
+it exactly as it restricts a visitor who typed the account's password. Because the visitor
+presented no credential, it also can never create lasting access to the account, during the
+demo or after it: it may not read or manage the account's app keys or its waiting devices,
+enroll a key, replace the person key, send the profile set, approve a device sign-in in
+advance, make an app code, create an API key, link a sign-in provider account, or change the
+password. What it gets for each depends on demo mode:
+
+- On a demo server, [demo mode](#demo-mode) answers first, as it does a password session of the demo account:
+  `listAppKeys`, `listPendingAppKeys` and `listDevicePreapprovals` answer an empty list,
+  `getAppKeySessionAccess` answers `list` true and the rest false, the operations behind
+  `auth.app_key_sign_in` (`enroll`, `PUT /auth/keys/person`, `pending/{id}/approve`, the app
+  codes) answer `409 capability_disabled`, and the demo-restricted ones the demo refusal.
+- With demo mode off, each is refused with `403 permission_denied` and the detail of a session
+  refused for how it was opened, the answer a session opened by device sign-in or by another
+  app gets, and `getAppKeySessionAccess` answers every member false. While
+  `auth.app_key_sign_in` is off, the operations behind it answer `409 capability_disabled`
+  first, as they answer every caller.
+- When a read of the demo setting fails, a process that has read it before answers from its
+  last value, so one of the two above. A process that has never read it answers a demo
+  session `500 internal_error` on the demo-restricted operations, the operations behind the
+  switch, `putProfileSet` and the four key reads (`GET /auth/keys/session` included), as the
+  demo gate answers any caller it reads the setting for (see [Demo mode](#demo-mode));
+  never a success.
+
+The capability answers that describe these operations (`getAccountPasswordCapability`'s
+`allowed`, `listAccountIdentities`' `can_link`, the app-key session access's `manage`) say no
+in every state. The refusal itself follows from how the session was opened alone, so it holds
+with demo mode on, after demo mode is turned off, and while the demo setting cannot be read.
+
+A demo session may approve a device sign-in that is waiting now, as on a demo server a
+visitor approves "sign in on the TV" from the web demo. The device collects a `demo` session
+too, never one more trusted than the session that let it in, and the same applies to Quick
+Connect and the remote-playback handoff. A `demo` session keeps its kind when it refreshes.
+A session demo sign-in opened before `opened_via` recorded `demo` has no recorded origin,
+and a device a visitor let in collected a `device_login` session; upgrading marks every live
+session with no recorded origin or opened by a device sign-in on the account `demo.username`
+names as a `demo` session, except one an administrator opened to act as the account.
+A session with no recorded origin on that account, matched the same way, is read as a `demo`
+session wherever the server decides what a session may do. That covers the ones a server of the
+previous release opens during a rolling deploy after the upgrade ran. Which of the account's
+sessions it sees and ends is the exception: a session with no recorded origin is judged there
+by the flag and platform rule for such sessions, on this account as on any other, while a
+recorded `demo` session is always limited to itself (next).
+
+A demo session is a [session limited to itself](#sessions-limited-to-themselves), with demo
+mode on or off and whether or not a device collected it: `listSessions` gives it the reduced
+page, `deleteSession` lets it end only itself (`403 permission_denied` for another session of
+the account), and `getLoginSessionCapabilities` answers `revoke_other_sessions` false. While
+demo mode is on, that is the page and the refusal every visitor gets; a demo session keeps
+them after demo mode is turned off, since a visitor still holds it. Its cursor stays valid
+across the switch.
+
+A demo session outlives turning demo mode off, as a password visitor's session does, and a
+permission or access-group change of the account. Promoting the account to admin or disabling
+it ends it, as it ends every session of the account, so no visitor's session becomes an
+administrator's (`TestAdminPromotionEndsDemoSessionDB` in `internal/api/handlers`). Signing
+the account out everywhere (`deleteAdminUserLoginSessions`) ends it too.
 
 ## Policy discovery
 

@@ -126,6 +126,14 @@ func (reg *Registry) getAccountPasswordCapability(ctx context.Context, _ *Capabi
 		return nil, serviceProblem(err)
 	}
 	allowed := view.ChangePassword && demoAllows(ctx, reg.deps.DemoSettings)
+	if allowed {
+		// changePassword refuses a session another app or demo sign-in
+		// opened (credentialSessionProblem).
+		var p *Problem
+		if allowed, p = reg.sessionMayIssueCredential(ctx, claims); p != nil {
+			return nil, p
+		}
+	}
 	out := &AccountPasswordCapabilityOutput{CacheControl: cachePrivateNoCache, Body: AccountPasswordCapability{
 		Capability:              Capability{State: StateAvailable, Allowed: &allowed},
 		RequiresCurrentPassword: view.RequiresCurrentPassword,
@@ -152,6 +160,10 @@ func (reg *Registry) changePassword(ctx context.Context, in *ChangePasswordInput
 	claims := claimsFrom(ctx)
 	if claims == nil {
 		return nil, NewProblem(TypeAuthenticationRequired, "Authentication is required.")
+	}
+	// A new password is a way in that outlives the session setting it.
+	if p := reg.credentialSessionProblem(ctx, claims); p != nil {
+		return nil, p
 	}
 	if err := reg.deps.Accounts.AuthorizePasswordChange(ctx, claims, profileFrom(ctx)); err != nil {
 		return nil, passwordProblem(err)

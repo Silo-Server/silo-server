@@ -4,6 +4,8 @@ import (
 	"context"
 	"crypto/rand"
 	"os"
+	"regexp"
+	"slices"
 	"testing"
 	"time"
 
@@ -17,7 +19,8 @@ import (
 // another app's key opened the session, and nothing else carries that kind.
 // A session opened with a key enrolled through a grant carries
 // SessionKindGrantedApp; a session the person's own device key opened, a
-// password session and a device signed in by code carry none; a session
+// password session, a device signed in by code and a demo session carry
+// none; a session
 // naming a device key whose row is missing carries it, failing closed.
 // Catches the join or its predicate drifting from ReadSessionOrigin, which
 // would let another app's session through every refused operation, or
@@ -100,6 +103,7 @@ func TestActiveSessionKindDB(t *testing.T) {
 		{"the person's own device key", session(models.SessionOpenedAppKey, &own), "", ""},
 		{"password", session(models.SessionOpenedPassword, nil), "", ""},
 		{"device signed in by code", session(models.SessionOpenedDeviceLogin, nil), "", ""},
+		{"demo sign-in", session(models.SessionOpenedDemo, nil), "", ""},
 		{"key row missing", dangling, SessionKindGrantedApp, missing},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -111,5 +115,37 @@ func TestActiveSessionKindDB(t *testing.T) {
 				t.Fatalf("kind = %q, key = %q, want %q, %q", authority.Kind, authority.GrantedAppKeyID, tc.want, tc.wantKey)
 			}
 		})
+	}
+}
+
+// TestSessionOpenedViaMatchesSchemaDB: the values the schema accepts for
+// auth_sessions.opened_via are exactly the ones the authority table decides
+// (everySessionOpenedVia, which also holds "" for none). Catches a kind
+// added to the schema or the code alone: a stored kind the code has no rule
+// for, or a rule for a kind no row can hold.
+func TestSessionOpenedViaMatchesSchemaDB(t *testing.T) {
+	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("SILO_TEST_DATABASE_URL is not set")
+	}
+	pool, err := pgxpool.New(t.Context(), dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	var def string
+	if err := pool.QueryRow(t.Context(), `SELECT pg_get_constraintdef(oid) FROM pg_constraint
+		WHERE conname = 'auth_sessions_opened_via_check' AND conrelid = 'auth_sessions'::regclass`).Scan(&def); err != nil {
+		t.Fatal(err)
+	}
+	schema := []string{""}
+	for _, m := range regexp.MustCompile(`'([a-z_]+)'::text`).FindAllStringSubmatch(def, -1) {
+		schema = append(schema, m[1])
+	}
+	code := slices.Clone(everySessionOpenedVia)
+	slices.Sort(schema)
+	slices.Sort(code)
+	if !slices.Equal(schema, code) {
+		t.Fatalf("schema accepts %q, the code decides %q", schema, code)
 	}
 }

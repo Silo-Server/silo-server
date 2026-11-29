@@ -75,7 +75,7 @@ var signInRowWriters = map[string]string{
 	"internal/auth/app_key_repository.go:revokeAccountKeysTx":  identitiesFirst,
 	"internal/auth/app_key_repository.go:revokeIdentityKeysTx": identitiesFirst,
 
-	"internal/auth/session.go:createWithQuerier":                 oneRow,
+	"internal/auth/session.go:insertSession":                     oneRow,
 	"internal/auth/device_login.go:markOpened":                   oneRow,
 	"internal/auth/device_login.go:Cancel":                       oneRow,
 	"internal/auth/device_login.go:Deny":                         oneRow,

@@ -30,8 +30,9 @@ type LoginSessionCapabilities struct {
 	AdminManagement bool `json:"admin_management" doc:"Admin login-session operations are served; normal administrator authorization and owner protection still apply"`
 	// RevokeOtherSessions is false in demo mode for a caller that is not an
 	// administrator, and for a session limited to itself (opened by device
-	// sign-in): deleteSession then ends only the caller's own session.
-	RevokeOtherSessions bool `json:"revoke_other_sessions" doc:"Whether deleteSession may revoke the caller's sessions other than the one making the request. False in demo mode for a caller that is not an administrator, and for a session limited to itself, one opened by device sign-in or by another app the person allowed (see listSessions); either may still revoke the current session"`
+	// sign-in, by another app or by demo sign-in): deleteSession then ends
+	// only the caller's own session.
+	RevokeOtherSessions bool `json:"revoke_other_sessions" doc:"Whether deleteSession may revoke the caller's sessions other than the one making the request. False in demo mode for a caller that is not an administrator, and for a session limited to itself, one opened by device sign-in, by another app the person allowed or by demo sign-in, with demo mode on or off (see listSessions); either may still revoke the current session"`
 }
 
 func registerLoginSessionCapabilities(reg *Registry) {
