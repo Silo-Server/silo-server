@@ -174,7 +174,7 @@ func probeLastVideoKeyframe(ctx context.Context, ffprobePath, inputPath string, 
 // lastKeyframeInPacketList reads ffprobe's csv packet list:
 // "pts_time,dts_time,flags" for each packet, and a line holding only the
 // format's start_time. A keyframe without a pts_time (AVI with B-frames)
-// falls back to its dts_time, as resolveCopySeekAnchor does.
+// falls back to its dts_time, as firstFramecrcTimestamp does.
 func lastKeyframeInPacketList(report []byte) lastVideoKeyframe {
 	var last lastVideoKeyframe
 	startTime := 0.0
