@@ -1,7 +1,6 @@
 package pluginsettings
 
 import (
-	"cmp"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -60,42 +59,52 @@ func RedactText(text string, f *Fields, settings ...Settings) string {
 
 // maskAll puts one placeholder over each stretch of text that any secret
 // covers. Every occurrence of every secret is found in the original text and
-// overlapping ones merge, so two secrets that overlap are masked together,
-// and nothing is matched inside a placeholder, however many secrets repeat.
+// marked byte by byte as it is found, so two secrets that overlap are masked
+// together, nothing is matched inside a placeholder, and the work stays one
+// mark per byte per secret however often a secret repeats.
 func maskAll(text string, secrets []string) string {
-	type span struct{ start, end int }
-	var spans []span
+	var masked []bool
 	seen := make(map[string]bool, len(secrets))
 	for _, secret := range secrets {
 		if secret == "" || seen[secret] {
 			continue
 		}
 		seen[secret] = true
+		// One secret's occurrences come in order, so bytes an earlier,
+		// overlapping occurrence marked are skipped.
+		marked := 0
 		for from := 0; from < len(text); {
 			i := strings.Index(text[from:], secret)
 			if i < 0 {
 				break
 			}
-			spans = append(spans, span{from + i, from + i + len(secret)})
-			from += i + 1
+			start, end := from+i, from+i+len(secret)
+			if masked == nil {
+				masked = make([]bool, len(text))
+			}
+			for j := max(start, marked); j < end; j++ {
+				masked[j] = true
+			}
+			marked = end
+			from = start + 1
 		}
 	}
-	if len(spans) == 0 {
+	if masked == nil {
 		return text
 	}
-	slices.SortFunc(spans, func(a, b span) int { return cmp.Compare(a.start, b.start) })
 	var out strings.Builder
-	last := 0
-	for i := 0; i < len(spans); {
-		start, end := spans[i].start, spans[i].end
-		for i++; i < len(spans) && spans[i].start <= end; i++ {
-			end = max(end, spans[i].end)
+	for i := 0; i < len(text); {
+		j := i
+		for j < len(text) && masked[j] == masked[i] {
+			j++
 		}
-		out.WriteString(text[last:start])
-		out.WriteString(logredact.Placeholder)
-		last = end
+		if masked[i] {
+			out.WriteString(logredact.Placeholder)
+		} else {
+			out.WriteString(text[i:j])
+		}
+		i = j
 	}
-	out.WriteString(text[last:])
 	return out.String()
 }
 
