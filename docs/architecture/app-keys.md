@@ -1541,7 +1541,10 @@ action per kind of change:
   again once it holds the account's row
   (`recheckActingProfile`): it must still be the account's primary profile at
   that PIN revision, and a row being written counts as changed. A failed second
-  check is 403 `profile_verification_required` with nothing written.
+  check is 403 `profile_verification_required` with nothing written. There is
+  no second check when the request named no profile (an administrator with one
+  unprotected profile) or when profiles are stored outside Postgres
+  (`userdb.backend=sqlite`), where the transaction can't read them.
 
 The key routes against each kind of session:
 

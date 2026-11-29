@@ -2276,8 +2276,9 @@ A visitor cannot:
 - end another session of the account (`deleteSession` on any other session);
 - create or revoke personal API keys, or create, change or delete profiles;
 - revoke an app device key or deny a device waiting for approval (`revokeAppDeviceKey`,
-  `denyPendingAppKey`), since a key enrolled before demo mode was turned on still opens
-  sessions on the account and revoking it ends them;
+  `denyPendingAppKey`), since a key enrolled before demo mode was turned on signs in again
+  once demo mode is off (while it is on, no key signs in), and revoking it would end that
+  for good;
 - approve a device sign-in in advance or withdraw one (`preapproveDeviceLogin`,
   `revokeDevicePreapproval`);
 - see the account's app keys, its devices waiting for approval, or its device sign-ins
