@@ -496,8 +496,8 @@ func registerPersonalCollections(reg *Registry) {
 		"Search MDBList for lists to import.")), grantedCollectionRead), reg.searchMDBListLists)
 	Register(reg, withOrigins(read(humaOp(http.MethodGet, Prefix+"/collections/import/mdblist/top", "listTopMDBListLists", "collections",
 		"MDBList's most-liked lists.")), grantedCollectionRead), reg.listTopMDBListLists)
-	Register(reg, read(humaOp(http.MethodGet, Prefix+"/collections/import/mdblist/mine", "listMyMDBListLists", "collections",
-		"List the lists of the acting profile's own MDBList account, private ones included, read with its MDBList connection.")), reg.listMyMDBListLists)
+	Register(reg, withOrigins(read(humaOp(http.MethodGet, Prefix+"/collections/import/mdblist/mine", "listMyMDBListLists", "collections",
+		"List the lists of the acting profile's own MDBList account, private ones included, read with its MDBList connection.")), grantedCollectionRead), reg.listMyMDBListLists)
 }
 
 func (reg *Registry) personalCollections() (PersonalCollectionService, *Problem) {

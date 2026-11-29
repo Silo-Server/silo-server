@@ -178691,6 +178691,12 @@
           "collections"
         ],
         "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "verdict": "allowed",
+            "reason": "reading collections"
+          }
+        },
         "x-silo-service-backed": true
       }
     },

@@ -325,10 +325,21 @@ func TestRefusedCapabilitiesTellAnotherAppNotAllowed(t *testing.T) {
 	}
 }
 
-// configuredMDBList reports an MDBList key, so mdblist_search is offered.
+// configuredMDBList reports an MDBList key, so mdblist_search is offered,
+// and an MDBList connection for every profile, so mdblist_account_lists is.
 type configuredMDBList struct{ CollectionImportService }
 
 func (configuredMDBList) MDBListConfigured() bool { return true }
+
+// ProfileMDBListAccountListsState answers both true, which a real profile
+// never reads, so every member the table governs reads true here.
+func (configuredMDBList) ProfileMDBListAccountListsState(context.Context, int, string) (bool, bool) {
+	return true, true
+}
+
+func (configuredMDBList) ProfileMDBListAccountLists(context.Context, int, string) (handlers.MDBListAccountListsView, error) {
+	return handlers.MDBListAccountListsView{}, nil
+}
 
 // truthy reports whether a JSON value offers something: true, a non-empty
 // list, string or object, or a nonzero number.
