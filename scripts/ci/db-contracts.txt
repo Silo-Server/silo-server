@@ -1679,3 +1679,9 @@
 # The first enrollment of a node key for a device records one audit row; a renewal
 # records none; a failed audit write withdraws the new entry.
 ./internal/apiv2 TestDirectConnectionEnrollmentAuditDB
+
+# Episode orders: a series without its own order merges providers by number, and
+# a refresh applies only the order it read, writes nothing of another order on
+# rows it did not move, and reports a renumber that failed.
+./internal/metadata TestDefaultOrderSeriesMergesProvidersByNumberDB
+./internal/metadata TestSeriesShowsOtherNumberingIgnoresUnlistedRowsDB

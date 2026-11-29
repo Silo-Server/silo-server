@@ -7,9 +7,19 @@ source of truth; the main pieces are `internal/metadata/series_structure.go`,
 
 ## Who numbers a series
 
-One provider numbers a series: its **structure provider**. A metadata refresh
-fetches every remote provider's seasons and episodes and keeps them apart until
-the structure is chosen (`mergeSeriesStructure`):
+A series without an explicit order merges every provider's seasons and
+episodes by number, in chain order (`mergeSeriesByNumber`), and is never
+renumbered. A series has an explicit order (`seriesShowsOtherNumberingFor`)
+when an admin chose one, when its library follows a provider other than the
+first remote provider of its Episodes chain, or while a listed episode still
+records numbers an earlier order gave it (file or provider numbers, or another
+provider's numbering); a series returned to the default order keeps it for the
+one refresh that clears those numbers.
+
+One provider numbers a series with an explicit order: its **structure
+provider**. A metadata refresh fetches every remote provider's seasons and
+episodes and keeps them apart until the structure is chosen
+(`mergeSeriesStructure`):
 
 1. The preferred provider is the series' own choice
    (`series_episode_orders.provider`), else its library's

@@ -500,35 +500,62 @@ func assignProviderNumbers(episodes []EpisodeResult) {
 
 // seriesShowsOtherNumbering reports whether the series' shown numbers may
 // differ from those its episode providers number it by in their default
-// order: an admin chose its order, its episodes record other provider
-// numbers, or its library follows a provider other than the first remote
-// one of its episode chain.
+// order (seriesShowsOtherNumberingFor), resolving its order and the episode
+// chain of folderID.
 func (s *MetadataService) seriesShowsOtherNumbering(ctx context.Context, seriesID string, folderID int) (bool, error) {
 	order, err := s.seriesEpisodeOrder(ctx, seriesID)
-	if err != nil || order.Override {
-		return order.Override, err
+	if err != nil {
+		return false, err
 	}
-	if s.dbPool != nil {
-		var renumbered bool
-		if err := s.dbPool.QueryRow(ctx, `
-			SELECT EXISTS (SELECT 1 FROM episodes WHERE series_id = $1
-			  AND (provider_season_number IS NOT NULL OR file_season_number IS NOT NULL))`, seriesID).
-			Scan(&renumbered); err != nil {
-			return false, fmt.Errorf("checking the series' episode numbering: %w", err)
-		}
-		if renumbered {
-			return true, nil
-		}
-	}
-	if order.Provider == "" {
-		return false, nil
+	if order.Override {
+		return true, nil
 	}
 	chain, err := s.resolveChainCached(ctx, folderID, "episode")
 	if err != nil {
 		return false, err
 	}
-	if first := firstEpisodeOrderProvider(chain); first != "" {
-		return first != order.Provider, nil
+	return s.seriesShowsOtherNumberingFor(ctx, seriesID, order, firstEpisodeOrderProvider(chain))
+}
+
+// seriesShowsOtherNumberingFor reports whether the series has an explicit
+// episode order: an admin chose its order, its library follows a provider
+// other than chainFirst (the first remote provider of its episode chain), or
+// its listed episodes still record numbers an earlier order gave them (file or
+// provider numbers, or another provider's numbering). Only such a series is
+// numbered by one structure provider and renumbered; any other merges its
+// providers by number. A series returned to the default order stays explicit
+// for the one refresh that clears those numbers.
+func (s *MetadataService) seriesShowsOtherNumberingFor(ctx context.Context, seriesID string, order episodeOrderSettings, chainFirst string) (bool, error) {
+	if order.Override || (order.Provider != "" && chainFirst != "" && order.Provider != chainFirst) {
+		return true, nil
 	}
-	return false, nil
+	if s == nil || s.dbPool == nil {
+		return false, nil
+	}
+	var renumbered bool
+	if err := s.dbPool.QueryRow(ctx, `
+		SELECT EXISTS (SELECT 1 FROM episodes WHERE series_id = $1 AND NOT unlisted
+		  AND (provider_season_number IS NOT NULL OR file_season_number IS NOT NULL
+		    OR ($2 <> '' AND provider_numbering IS NOT NULL AND provider_numbering <> $2)))`, seriesID, chainFirst).
+		Scan(&renumbered); err != nil {
+		return false, fmt.Errorf("checking the series' episode numbering: %w", err)
+	}
+	return renumbered, nil
+}
+
+// mergeSeriesByNumber merges every provider's seasons and episodes by number,
+// in chain order: the merge of a series without an explicit order, whose
+// providers all number it in their default order.
+func mergeSeriesByNumber(structures *providerStructures, language string) ([]SeasonResult, []EpisodeResult) {
+	seasonResults := make(map[int]*SeasonResult)
+	for _, p := range structures.list {
+		accumulateSeasonResults(seasonResults, p.seasons, language)
+	}
+	episodeResults := make(map[episodeResultKey]*EpisodeResult)
+	for _, slug := range structures.episodeChain {
+		if i, ok := structures.index[slug]; ok {
+			accumulateEpisodeResults(episodeResults, structures.list[i].episodes, language)
+		}
+	}
+	return flattenSeasonResults(seasonResults), flattenEpisodeResults(episodeResults)
 }

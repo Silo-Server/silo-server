@@ -2401,8 +2401,18 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 				}
 			}
 		}
+		// Only a series with an explicit order is numbered by one provider
+		// and renumbered; any other merges its providers by number.
+		explicitOrder, err := s.seriesShowsOtherNumberingFor(ctx, req.ContentID, episodeOrder, firstEpisodeOrderProvider(episodeChain))
+		if err != nil {
+			return nil, err
+		}
 		var structureSlug string
-		allSeasons, allEpisodes, structureSlug = mergeSeriesStructure(structures.list, structures.episodeChain, episodeOrder.Provider, req.Language)
+		if explicitOrder {
+			allSeasons, allEpisodes, structureSlug = mergeSeriesStructure(structures.list, structures.episodeChain, episodeOrder.Provider, req.Language)
+		} else {
+			allSeasons, allEpisodes = mergeSeriesByNumber(structures, req.Language)
+		}
 		if slices.Contains(renumberIDKeys, structureSlug) {
 			var fileNumbersKnown bool
 			allSeasons, allEpisodes, fileNumbersKnown = applyEpisodeOrder(episodeOrder, allSeasons, allEpisodes, structureSlug, structures.list, req.Language)
