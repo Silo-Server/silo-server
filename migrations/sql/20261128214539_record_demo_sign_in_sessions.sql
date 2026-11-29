@@ -96,7 +96,9 @@ ALTER TABLE public.auth_sessions VALIDATE CONSTRAINT auth_sessions_opened_via_ch
 -- a bulk revoke of the demo account's sessions running at the same moment if
 -- the two lock the rows in opposite orders; Postgres aborts one of them, and
 -- an aborted migration runs again from the top at the next start. Sessions
--- a server of the previous release opens after it runs keep no origin.
+-- a server of the previous release opens after it runs keep no origin;
+-- auth.ReadSessionOrigin reads a session with no recorded origin on the
+-- account demo.username names, matched by the same rule, as a demo session.
 UPDATE public.auth_sessions AS s
 SET opened_via = 'demo',
     via_device_sign_in = CASE WHEN s.via_device_sign_in THEN FALSE ELSE s.via_device_sign_in END

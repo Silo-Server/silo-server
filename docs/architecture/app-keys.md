@@ -1235,7 +1235,9 @@ The key routes against each kind of session:
 | `POST /api-keys`, the linking operations, `POST /account/password` | the operation's own rule | the operation's own rule | refused | the operation's own rule | refused | the operation's own rule |
 | `POST /auth/device/approve` (waiting now) | allowed | allowed | refused | allowed | allowed, the device collects a demo session | refused |
 
-The table is the rule on how the session was opened. On a demo server, demo
+The table is the rule on how the session was opened. A session with no
+`opened_via` on the demo account is read as a demo sign-in ([Demo
+sessions](#demo-sessions)). On a demo server, demo
 mode answers a session demo sign-in opened (`POST /auth/demo`) and a password
 session of the demo account before this rule, and alike: the three lists
 answer an empty list, `GET /auth/keys/session` answers `list` true and the
@@ -1313,8 +1315,18 @@ own fail-closed answer, never a success.
   the operator's own TV; each signs in again. One a device collected has its
   `via_device_sign_in` set to `false`, and is no longer limited to itself:
   that is the reach this release gives a `demo` session a device collected.
-  Sessions a server of the previous release opens after the migration ran keep
-  no origin.
+- A server of the previous release still running during a rolling deploy
+  keeps opening demo sign-in sessions with no recorded origin after the
+  migration ran. `auth.ReadSessionOrigin`, through which every rule above
+  reads the origin, reads a session with no `opened_via` on the account
+  `demo.username` names, by the same match, as a `demo` session: it is
+  refused what a `demo` session is refused, `GET /auth/keys/session` answers
+  it as one, and a device it approves collects a `demo` session. The setting
+  is read in the same query as the session, and only for a session with no
+  recorded origin; demo mode is not read, and a failed read refuses. A
+  session with a recorded origin is read as before. `auth.LimitedToItself`
+  does not use it: such a session keeps the flag and platform rule for the
+  session list.
 - `auth.LimitedToItself` treats a `demo` session as not limited, collected by
   a device or not: it sees and ends the account's sessions as a password
   session of the demo account does. Approving in advance stays refused in

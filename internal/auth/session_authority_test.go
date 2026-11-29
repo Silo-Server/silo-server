@@ -11,7 +11,8 @@ import (
 )
 
 // originRow answers ReadSessionOrigin's one read: opened_via, device_key_id
-// and the key's enrolled_via, each nil when the column is NULL.
+// and the key's enrolled_via, each nil when the column is NULL. It leaves the
+// demo-account column NULL: the session is not on the demo account.
 type originRow struct{ openedVia, keyID, enrolledVia *string }
 
 func (r originRow) QueryRow(context.Context, string, ...any) pgx.Row { return r }
@@ -45,6 +46,33 @@ func TestReadSessionOriginGrantKey(t *testing.T) {
 				t.Fatalf("GrantKey = %v (%v), want %v", origin.GrantKey, err, tc.want)
 			}
 		})
+	}
+}
+
+// failedRead fails ReadSessionOrigin's read, as a lost connection does.
+type failedRead struct{}
+
+func (failedRead) QueryRow(context.Context, string, ...any) pgx.Row { return failedRead{} }
+
+func (failedRead) Scan(...any) error { return errors.New("connection lost") }
+
+// TestFailedOriginReadRefuses: a read of how the session was opened that
+// fails, the demo account's setting included, refuses every rule that reads
+// it and never answers the no-origin fallback. Regression: a failed read of
+// whether a session with no recorded origin is on the demo account let it
+// issue credentials as a session older than the record.
+func TestFailedOriginReadRefuses(t *testing.T) {
+	claims := &Claims{UserID: 1, SessionID: "s", TokenType: TokenTypeAccess}
+	if err := SessionMayIssueCredential(t.Context(), failedRead{}, claims); err == nil {
+		t.Error("SessionMayIssueCredential passed on a failed read")
+	}
+	for _, action := range []SessionAction{ActionApproveDeviceSignIn, ActionIssueCredential, ActionManageKeys, ActionReadKeys} {
+		if err := SessionAllows(t.Context(), failedRead{}, claims, action); err == nil {
+			t.Errorf("SessionAllows(%d) passed on a failed read", action)
+		}
+	}
+	if _, err := ReadSessionKeyAccess(t.Context(), failedRead{}, claims); err == nil {
+		t.Error("ReadSessionKeyAccess answered on a failed read")
 	}
 }
 

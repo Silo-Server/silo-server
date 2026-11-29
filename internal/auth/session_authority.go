@@ -61,7 +61,8 @@ const (
 // SessionOrigin is how a login session was opened.
 type SessionOrigin struct {
 	// OpenedVia is one of the models.SessionOpened values; empty for a
-	// session older than the record.
+	// session older than the record, except on the demo account, where
+	// ReadSessionOrigin reads such a session as a demo session.
 	OpenedVia string
 	// DeviceKeyID is the device key that opened the session, or "".
 	DeviceKeyID string
@@ -72,23 +73,49 @@ type SessionOrigin struct {
 }
 
 // ReadSessionOrigin reads how the claims' login session was opened.
+//
+// A session with no recorded origin on the demo account reads as a demo
+// session (models.SessionOpenedDemo). The migration that records demo
+// sessions (20261128214539_record_demo_sign_in_sessions.sql) marks the demo
+// account's sessions that exist when it runs, but during a rolling deploy a
+// server of the previous release keeps opening demo sign-in sessions with no
+// recorded origin after it ran. Read here, every rule that reads the origin
+// treats those as demo sessions too. The account is the one demo.username
+// names, matched by the rule demo sign-in and that migration use: the value
+// trimmed of the white space Go's strings.TrimSpace trims (the btrim set
+// below is the migration's), then compared case-insensitively with the
+// username. An unset, empty or blank setting matches no account, and demo
+// mode is not read. The setting is read in the same query, and only for a
+// session with no recorded origin, so a failed read fails the whole read and
+// a recorded origin is read as it always was.
 func ReadSessionOrigin(ctx context.Context, db rowQuerier, claims *Claims) (SessionOrigin, error) {
 	if claims == nil || claims.SessionID == "" {
 		return SessionOrigin{}, ErrSessionNotAllowed
 	}
 	var origin SessionOrigin
 	var openedVia, keyID, enrolledVia *string
-	err := db.QueryRow(ctx, `SELECT s.opened_via, s.device_key_id::text, k.enrolled_via
+	var demoAccount *bool
+	err := db.QueryRow(ctx, `SELECT s.opened_via, s.device_key_id::text, k.enrolled_via,
+		CASE WHEN s.opened_via IS NULL THEN EXISTS (
+			SELECT 1 FROM (
+				SELECT btrim(value, U&'\0009\000A\000B\000C\000D\0020\0085\00A0\1680\2000\2001\2002\2003\2004\2005\2006\2007\2008\2009\200A\2028\2029\202F\205F\3000') AS username
+				FROM server_settings WHERE key = 'demo.username'
+			) d JOIN users u ON u.username = d.username::citext
+			WHERE d.username <> '' AND u.id = s.user_id
+		) END
 		FROM auth_sessions s LEFT JOIN auth_device_keys k ON k.id = s.device_key_id
-		WHERE s.id = $1 AND s.user_id = $2`, claims.SessionID, claims.UserID).Scan(&openedVia, &keyID, &enrolledVia)
+		WHERE s.id = $1 AND s.user_id = $2`, claims.SessionID, claims.UserID).Scan(&openedVia, &keyID, &enrolledVia, &demoAccount)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return SessionOrigin{}, ErrSessionRevoked
 	}
 	if err != nil {
 		return SessionOrigin{}, fmt.Errorf("reading how the session was opened: %w", err)
 	}
-	if openedVia != nil {
+	switch {
+	case openedVia != nil:
 		origin.OpenedVia = *openedVia
+	case demoAccount != nil && *demoAccount:
+		origin.OpenedVia = models.SessionOpenedDemo
 	}
 	if keyID != nil {
 		origin.DeviceKeyID = *keyID

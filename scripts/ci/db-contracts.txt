@@ -333,6 +333,7 @@
 ./internal/auth TestDemoLoginDB
 ./internal/auth TestDemoSessionCreatesNoLastingAccessDB
 ./internal/auth TestDemoSessionDeviceApprovalDB
+./internal/auth TestNoOriginSessionOnDemoAccountDB
 ./internal/api/handlers TestAdminPromotionEndsDemoSessionDB
 ./internal/auth TestSessionOpenedViaMatchesSchemaDB
 ./internal/apiv2 TestDemoSessionRoutesDB

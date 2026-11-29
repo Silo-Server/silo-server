@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -333,4 +334,102 @@ func boolText(v *bool) string {
 		return "NULL"
 	}
 	return strconv.FormatBool(*v)
+}
+
+// TestNoOriginSessionOnDemoAccountDB: a session with no recorded origin on
+// the account demo.username names is read as a demo session, by the rule
+// demo sign-in and the marking migration use (trimmed as Go trims, matched
+// without regard to case), and refused what a demo session is refused; its
+// device approval gives the device a demo session. A blank or unset setting
+// names no account, and a session with no recorded origin on another
+// account, or a recorded password session on the demo account, keeps what it
+// had. Regression: during a rolling deploy a server of the previous release
+// opens demo sign-in sessions with no recorded origin after the migration
+// marked the demo account's sessions, and once demo mode was off such a
+// session could create an API key or link a provider.
+func TestNoOriginSessionOnDemoAccountDB(t *testing.T) {
+	env := newKeyEnv(t, "demonull")
+	t.Cleanup(saveSettings(t, env.pool, demomode.SettingKey, demomode.UsernameKey, config.AuthAppKeySignInSettingKey))
+	setDemoState(t, env, "false", false)
+	devices := NewDeviceLoginService(env.pool, NewUserRepository(env.pool), env.jwt, env.svc.sessions, nil, nil)
+	visitor := env.localAccount(t, "demonull-visitor", models.RoleUser)
+	other := env.localAccount(t, "demonull-other", models.RoleUser)
+	noOrigin := env.loginSession(t, visitor, "", nil)
+	password := env.loginSession(t, visitor, models.SessionOpenedPassword, nil)
+	otherNoOrigin := env.loginSession(t, other, "", nil)
+	ptr := func(s string) *string { return &s }
+	for _, tc := range []struct {
+		name     string
+		setting  *string
+		wantDemo bool
+	}{
+		{"named exactly", ptr(visitor.Username), true},
+		{"case and surrounding white space differ", ptr("  " + strings.ToUpper(visitor.Username) + "\t　"), true},
+		{"blank", ptr(" \t "), false},
+		{"empty", ptr(""), false},
+		{"unset", nil, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.setting == nil {
+				env.exec(t, `DELETE FROM server_settings WHERE key = $1`, demomode.UsernameKey)
+			} else {
+				env.setSetting(t, demomode.UsernameKey, *tc.setting)
+			}
+			ctx := t.Context()
+			wantVia := ""
+			if tc.wantDemo {
+				wantVia = models.SessionOpenedDemo
+			}
+			if origin, err := ReadSessionOrigin(ctx, env.pool, noOrigin); err != nil || origin.OpenedVia != wantVia {
+				t.Fatalf("no-origin session on the demo account reads as %q (%v), want %q", origin.OpenedVia, err, wantVia)
+			}
+			err := SessionMayIssueCredential(ctx, env.pool, noOrigin)
+			if tc.wantDemo != errors.Is(err, ErrSessionNotAllowed) || (!tc.wantDemo && err != nil) {
+				t.Errorf("no-origin session on the demo account, issuing a credential: %v, refused want %v", err, tc.wantDemo)
+			}
+			for _, action := range []SessionAction{ActionManageKeys, ActionReadKeys} {
+				if err := SessionAllows(ctx, env.pool, noOrigin, action); !errors.Is(err, ErrSessionNotAllowed) {
+					t.Errorf("no-origin session on the demo account, action %d: %v, want ErrSessionNotAllowed", action, err)
+				}
+			}
+			// getAppKeySessionAccess: a demo session gets no offer to sign
+			// in again; a session older than the record does.
+			access, err := ReadSessionKeyAccess(ctx, env.pool, noOrigin)
+			if want := (SessionKeyAccess{SignInAgain: !tc.wantDemo}); err != nil || access != want {
+				t.Errorf("no-origin session on the demo account, key access = %+v (%v), want %+v", access, err, want)
+			}
+			if err := SessionMayIssueCredential(ctx, env.pool, otherNoOrigin); err != nil {
+				t.Errorf("no-origin session on another account, issuing a credential: %v", err)
+			}
+			if origin, err := ReadSessionOrigin(ctx, env.pool, otherNoOrigin); err != nil || origin.OpenedVia != "" {
+				t.Errorf("no-origin session on another account reads as %q (%v)", origin.OpenedVia, err)
+			}
+			if err := SessionMayIssueCredential(ctx, env.pool, password); err != nil {
+				t.Errorf("password session on the demo account, issuing a credential: %v", err)
+			}
+			if tc.name != "named exactly" && tc.name != "unset" {
+				return
+			}
+			// The device the no-origin session approves collects a demo
+			// session when that session reads as one.
+			start, err := devices.Start(ctx, DeviceLoginStartInput{DeviceName: "TV " + tc.name, DevicePlatform: "tvos"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := devices.Approve(WithClaims(ctx, noOrigin), DeviceLoginLookupInput{UserCode: start.UserCode}, visitor.ID); err != nil {
+				t.Fatalf("approve: %v", err)
+			}
+			poll, err := devices.Poll(ctx, start.DeviceCode, "")
+			if err != nil || poll.TokenPair == nil {
+				t.Fatalf("collect: %+v, %v", poll, err)
+			}
+			wantDevice := models.SessionOpenedDeviceLogin
+			if tc.wantDemo {
+				wantDevice = models.SessionOpenedDemo
+			}
+			if openedVia, _ := sessionKind(t, env, poll.TokenPair.SessionID); openedVia != wantDevice {
+				t.Errorf("device approved by the no-origin session collected %q, want %q", openedVia, wantDevice)
+			}
+		})
+	}
 }

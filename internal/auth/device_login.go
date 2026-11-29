@@ -760,10 +760,21 @@ func (s *DeviceLoginService) approvingProviderChain(ctx context.Context, tx pgx.
 	}
 	// A session another app opened with a grant-enrolled key may not approve
 	// a device: the device's session would outlive revoking that app's key.
-	if err := SessionAllows(ctx, tx, claims, ActionApproveDeviceSignIn); err != nil {
+	origin, err := allowedSessionOrigin(ctx, tx, claims, ActionApproveDeviceSignIn)
+	if err != nil {
 		return sessionProviderChain{}, err
 	}
-	return sessionProviderChainOf(ctx, tx, claims.SessionID, approverUserID)
+	chain, err := sessionProviderChainOf(ctx, tx, claims.SessionID, approverUserID)
+	if err != nil {
+		return sessionProviderChain{}, err
+	}
+	// Whether a demo session approves is ReadSessionOrigin's answer, which
+	// also counts a session with no recorded origin on the demo account, so
+	// the device collects a demo session from it too.
+	if origin.OpenedVia == models.SessionOpenedDemo {
+		chain.openedVia = models.SessionOpenedDemo
+	}
+	return chain, nil
 }
 
 // markOpened records the first approver lookup of a pending request and
