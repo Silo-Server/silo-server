@@ -24,20 +24,7 @@ func TestKeyOperationsRecheckActingProfileDB(t *testing.T) {
 	claims := env.loginSession(t, admin, models.SessionOpenedPassword, nil)
 	waiting, _ := env.introduceWaiting(t, person)
 	devices := NewDeviceLoginService(env.pool, NewUserRepository(env.pool), env.jwt, NewSessionRepository(env.pool), nil, nil)
-
-	checked := ActingProfile{ID: uuid.NewString()}
-	if _, err := env.pool.Exec(ctx, `INSERT INTO user_profiles (id, user_id, name, is_primary, pin_hash)
-		VALUES ($1, $2, 'Main', true, 'hash-of-1234')`, checked.ID, admin.ID); err != nil {
-		t.Fatal(err)
-	}
-	current := checked
-	if err := env.pool.QueryRow(ctx, `UPDATE user_profiles SET pin_hash = 'hash-of-4321'
-		WHERE user_id = $1 AND id = $2 RETURNING pin_revision`, admin.ID, checked.ID).Scan(&current.PINRevision); err != nil {
-		t.Fatal(err)
-	}
-	if current.PINRevision == checked.PINRevision {
-		t.Fatal("changing the PIN did not advance its revision")
-	}
+	checked, current := env.mainProfileWithChangedPIN(t, admin)
 
 	replacement := newTestKey(t)
 	operations := []struct {
@@ -123,4 +110,26 @@ func TestKeyOperationsRecheckActingProfileDB(t *testing.T) {
 			t.Fatalf("%s as the profile stands now: %v", op.name, err)
 		}
 	}
+}
+
+// mainProfileWithChangedPIN adds a main profile to user and changes its PIN.
+// checked is the profile as a route saw it before the change; current is
+// the profile as it now stands.
+func (e *keyEnv) mainProfileWithChangedPIN(t *testing.T, user *models.User) (checked, current ActingProfile) {
+	t.Helper()
+	ctx := t.Context()
+	checked = ActingProfile{ID: uuid.NewString()}
+	if _, err := e.pool.Exec(ctx, `INSERT INTO user_profiles (id, user_id, name, is_primary, pin_hash)
+		VALUES ($1, $2, 'Main', true, 'hash-of-1234')`, checked.ID, user.ID); err != nil {
+		t.Fatal(err)
+	}
+	current = checked
+	if err := e.pool.QueryRow(ctx, `UPDATE user_profiles SET pin_hash = 'hash-of-4321'
+		WHERE user_id = $1 AND id = $2 RETURNING pin_revision`, user.ID, checked.ID).Scan(&current.PINRevision); err != nil {
+		t.Fatal(err)
+	}
+	if current.PINRevision == checked.PINRevision {
+		t.Fatal("changing the PIN did not advance its revision")
+	}
+	return checked, current
 }

@@ -270,29 +270,7 @@ func TestFullRestoreOntoAnotherServerDB(t *testing.T) {
 			source, sourceURL := backuptest.Database(t)
 			dbExec(t, source, `INSERT INTO server_settings (key, value) VALUES ($1, $2)`, serveridentity.Key, keyBackupServerID)
 			if tc.noKeys {
-				dbExec(t, source, `ALTER TABLE auth_sessions DROP COLUMN device_key_id`)
-				dbExec(t, source, `DROP TABLE auth_device_keys, auth_person_keys`)
-				dbExec(t, source, `DELETE FROM goose_db_version WHERE version_id IN (20261125041456, 20261125074454)`)
-				var passwordless int64
-				if err := source.QueryRow(t.Context(), `INSERT INTO users (role, username) VALUES ('user', 'passwordless') RETURNING id`).Scan(&passwordless); err != nil {
-					t.Fatal(err)
-				}
-				r := backupKeys(t, source, sourceURL)
-				live, liveURL := backuptest.Database(t)
-				serverIDOf(t, live)
-				live.Close()
-				validate := r.validate
-				validate.AcceptLostCredentials = true
-				out := r.swap(t, liveURL, validate)
-				if got := serverIDOf(t, openPool(t, liveURL)); got != keyBackupServerID {
-					t.Fatalf("server id = %q, want the backup's %q", got, keyBackupServerID)
-				}
-				// Its passwordless account has no key to sign in with.
-				wantOutput(t, out, identityTakenNoKeys, keepOriginalOff,
-					fmt.Sprintf("%s passwordless (account %d).", strandedSentence, passwordless))
-				if strings.Contains(out, identityTaken) {
-					t.Fatalf("a restore that kept no app keys says devices sign in by key:\n%s", out)
-				}
+				restoreBackupWithoutKeyTables(t, source, sourceURL)
 				return
 			}
 			holder := seedKeyHolder(t, source, "passwordless", "user")
@@ -363,6 +341,34 @@ func TestFullRestoreOntoAnotherServerDB(t *testing.T) {
 				t.Fatalf("a server keeping its identity printed the move notice:\n%s", out)
 			}
 		})
+	}
+}
+
+// restoreBackupWithoutKeyTables is the full restore of a backup that
+// predates the key tables onto an install with no accounts.
+func restoreBackupWithoutKeyTables(t *testing.T, source *pgxpool.Pool, sourceURL string) {
+	dbExec(t, source, `ALTER TABLE auth_sessions DROP COLUMN device_key_id`)
+	dbExec(t, source, `DROP TABLE auth_device_keys, auth_person_keys`)
+	dbExec(t, source, `DELETE FROM goose_db_version WHERE version_id IN (20261125041456, 20261125074454)`)
+	var passwordless int64
+	if err := source.QueryRow(t.Context(), `INSERT INTO users (role, username) VALUES ('user', 'passwordless') RETURNING id`).Scan(&passwordless); err != nil {
+		t.Fatal(err)
+	}
+	r := backupKeys(t, source, sourceURL)
+	live, liveURL := backuptest.Database(t)
+	serverIDOf(t, live)
+	live.Close()
+	validate := r.validate
+	validate.AcceptLostCredentials = true
+	out := r.swap(t, liveURL, validate)
+	if got := serverIDOf(t, openPool(t, liveURL)); got != keyBackupServerID {
+		t.Fatalf("server id = %q, want the backup's %q", got, keyBackupServerID)
+	}
+	// Its passwordless account has no key to sign in with.
+	wantOutput(t, out, identityTakenNoKeys, keepOriginalOff,
+		fmt.Sprintf("%s passwordless (account %d).", strandedSentence, passwordless))
+	if strings.Contains(out, identityTaken) {
+		t.Fatalf("a restore that kept no app keys says devices sign in by key:\n%s", out)
 	}
 }
 
