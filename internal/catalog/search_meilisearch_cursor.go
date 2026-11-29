@@ -231,8 +231,9 @@ func (p *MeilisearchSearchProvider) createRankingSession(ctx context.Context, re
 // keywordRankingWindow returns the content IDs of a keyword search's ranking
 // window: the keyword and people queries combined (keywordRanking), or, while
 // no people query is sent, the one keyword query cut to the hits that match
-// as well as its first (keywordSearch). A failure falls back to PostgreSQL
-// and trips the circuit when Meilisearch itself is at fault.
+// as well as its first (keywordSearch). Both paths keep verified title
+// splits for eligible queries. A failure falls back to PostgreSQL and
+// trips the circuit when Meilisearch itself is at fault.
 func (p *MeilisearchSearchProvider) keywordRankingWindow(ctx context.Context, indexUID string, request meilisearchSearchRequest, window int) ([]string, error) {
 	var ids []string
 	var fetched int

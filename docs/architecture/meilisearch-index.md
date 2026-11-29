@@ -87,12 +87,17 @@ a split such as `bladerunner` matching `Blade Runner` as one typo. Silo checks
 that a span reported by `showMatchesPosition` covers two adjacent display-title
 tokens that concatenate to the query after case and accent folding. Index
 settings expose the title for this lookup and sync in place. The search skips
-ordinary typos within that bucket and continues looking for splits. An offset
-search increases the raw candidate limit even if a batch contains only skipped
-typos, and waits for the keyword prefix to end before using people hits.
+ordinary typos within that bucket and continues looking for splits. Offset
+keyword searches grow the raw candidate prefix geometrically, including when
+a batch contains only skipped typos, and defer people hits until the title
+prefix is settled or the candidate cap is reached. Cursor keyword searches
+apply the same cut within their ranking window. When a request carries a
+semantic vector, the split exception applies to the keyword half within its
+candidate window and the meaning half still runs. The normal query policy
+uses keyword search for single-term queries.
 
-A paged keyword search without a people query compares later pages with the
-first page's first hit, and a cut page ends the ranking.
+For other terms, a paged keyword search without a people query compares later
+pages with the first page's first hit, and a cut page ends the ranking.
 
 ## Episodes rank after movies and series
 

@@ -486,6 +486,8 @@ func TestMeilisearchKeywordCutKeepsSplitWordHits(t *testing.T) {
 	exact := hit("Bladerunner", "Bladerunner", 0)
 	typo := hit("Bladeruner", "Bladeruner", 1)
 	split := hit("L’été Bláde Runner 2099", "Bláde Runner", 1)
+	outOfBounds := hit("Blade Runner out of bounds", "Blade Runner", 1)
+	outOfBounds.MatchesPosition.Title[0].Length = len(outOfBounds.Title) + 1
 	for _, tc := range []struct {
 		query   string
 		hits    []meilisearchSearchHit
@@ -493,8 +495,8 @@ func TestMeilisearchKeywordCutKeepsSplitWordHits(t *testing.T) {
 		scanned int
 	}{
 		{"Bladerunner",
-			[]meilisearchSearchHit{exact, typo, hit("Blade Runner alias", "", 1), split, hit("Blade Runner", "Blade Runner", 2)},
-			[]string{exact.ContentID, split.ContentID}, 4},
+			[]meilisearchSearchHit{exact, typo, hit("Blade Runner alias", "", 1), outOfBounds, split, hit("Blade Runner", "Blade Runner", 2)},
+			[]string{exact.ContentID, split.ContentID}, 5},
 		{ordinaryTypo, []meilisearchSearchHit{hit(ordinaryTypo, ordinaryTypo, 0), hit("Interstellar", "Interstellar", 1)}, []string{ordinaryTypo}, 2},
 		{"scrubs -documentary", []meilisearchSearchHit{hit("Scrubs", "Scrubs", 0), hit("Scrubz", "Scrubz", 1)}, []string{"Scrubs"}, 1},
 		{`"interstellar" scrubs`, []meilisearchSearchHit{hit("Interstellar Scrubs", "Scrubs", 0), hit("Interstellar Scrubz", "Scrubz", 1)}, []string{"Interstellar Scrubs"}, 1},
