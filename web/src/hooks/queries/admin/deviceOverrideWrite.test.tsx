@@ -211,6 +211,95 @@ it.each([
   );
 });
 
+// The server can handle a reset before a save on the same override while the
+// reset's answer arrives second. The saved row is then the stored value, so
+// the reset must leave it in the list (#5522).
+it.each([
+  ["one override", false, deleted],
+  ["one override another tab already reset", false, alreadyGone],
+  ["every override for the profile", true, deleted],
+])(
+  "keeps a device override saved while its reset was answering (%s)",
+  async (_case, all, reply) => {
+    let releaseDelete: (r: Response) => void = () => undefined;
+    let gets = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input instanceof Request ? input.url : input);
+        const method = init?.method ?? (input instanceof Request ? input.method : "GET");
+        if (method === "DELETE") {
+          return new Promise<Response>((resolve) => {
+            releaseDelete = resolve;
+          });
+        }
+        const saved = row("large", 3, "2026-11-24T00:00:00Z");
+        if (method === "PUT") return json(saved);
+        if (url.includes("/settings/values")) {
+          gets += 1;
+          // The save's refetch answers with the saved row; the reset's never does.
+          if (gets === 1) return valuesPage([row("medium", 2, "2026-11-23T00:00:00Z")]);
+          if (gets === 2) return valuesPage([saved]);
+          return new Promise<Response>(() => undefined);
+        }
+        return json({ items: [], page: { has_more: false } });
+      }),
+    );
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const wrapper = ({ children }: { children: ReactNode }) =>
+      createElement(QueryClientProvider, { client }, children);
+    const { result } = renderHook(
+      () => ({
+        stored: useAdminUserSettings(1),
+        resetOne: useDeleteAdminUserDeviceSetting(),
+        resetAll: useDeleteAllAdminUserDeviceSettingsForDevice(),
+        save: useUpdateAdminUserDeviceSetting(),
+      }),
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current.stored.data).toHaveLength(1));
+    const target = { userId: 1, profileId: "profile-a", deviceId: "device-a" };
+    const key = "playback.subtitle_appearance";
+
+    let reset: Promise<unknown> = Promise.resolve();
+    act(() => {
+      reset = all
+        ? result.current.resetAll.mutateAsync({ ...target, keys: [key] })
+        : result.current.resetOne.mutateAsync({ ...target, key });
+    });
+    await waitFor(() =>
+      expect(vi.mocked(fetch).mock.calls.some(([, init]) => init?.method === "DELETE")).toBe(true),
+    );
+    await act(() =>
+      result.current.save.mutateAsync({
+        ...target,
+        key,
+        value: JSON.stringify({ fontSize: "large" }),
+      }),
+    );
+    // The save's refetch has answered, so no fetch is left to cancel.
+    await waitFor(() => {
+      expect(gets).toBe(2);
+      expect(client.isFetching()).toBe(0);
+    });
+    expect(result.current.stored.data).toMatchObject([{ updated_at: "2026-11-24T00:00:00Z" }]);
+
+    await act(async () => {
+      releaseDelete(reply());
+      await reset;
+    });
+
+    // The cached list itself: the editor reads it, and the hook may not have
+    // rendered the reset's change yet.
+    const [settings] = client
+      .getQueryCache()
+      .findAll({ predicate: ({ queryKey }) => queryKey.includes("settings") });
+    expect(settings?.state.data).toMatchObject([
+      { key, value: { fontSize: "large" }, revision: 3, updated_at: "2026-11-24T00:00:00Z" },
+    ]);
+  },
+);
+
 it("drops the overrides a reset-all removed before a later delete failed", async () => {
   const subtitles = row("medium", 2, "2026-11-23T00:00:00Z");
   const speed = { ...row("medium", 1, "2026-11-23T00:00:00Z"), key: "player.playback_speed" };

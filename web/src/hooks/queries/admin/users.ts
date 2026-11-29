@@ -202,12 +202,70 @@ function invalidateAfterPreferenceWrite(
   }
 }
 
+/** A removal's keys with the mirrored half of each pair it also clears. */
+function withMirroredKeys(removedKeys: readonly string[]) {
+  return new Set(
+    removedKeys.flatMap((key) => {
+      const mirror = MIRRORED_SETTING_KEYS[key];
+      return mirror ? [key, mirror] : [key];
+    }),
+  );
+}
+
+/** Whether a cached row is stored at the identity under one of the keys. */
+function isRowAt(row: AdminSettingValueRow, identity: AdminSettingIdentity, keys: Set<string>) {
+  // useAdminUserDeviceSettings reports a missing id as "".
+  const same = (a: string | number | null | undefined, b: string | number | undefined) =>
+    String(a ?? "") === String(b ?? "");
+  return (
+    row.scope === identity.scope &&
+    same(row.profile_id, identity.profileId) &&
+    same(row.client_family, identity.clientFamily) &&
+    same(row.device_id, identity.deviceId) &&
+    same(row.library_id, identity.libraryId) &&
+    same(row.series_id, identity.seriesId) &&
+    keys.has(row.key)
+  );
+}
+
+/**
+ * One write of a row: its revision and write time. A row deleted and saved
+ * again gets a new write time even if its revision starts over.
+ */
+const rowVersion = (row: AdminSettingValueRow) => `${row.revision}@${row.updated_at ?? ""}`;
+
+/** The cached version of each row a removal targets, by key. */
+type RemovedRowVersions = ReadonlyMap<string, string>;
+
+/**
+ * Reads the cached version of each row a removal targets, before it is sent.
+ * Once it settles, only rows still at that version are the ones it cleared;
+ * a row saved meanwhile is newer and stays.
+ */
+function cachedRowVersions(
+  queryClient: ReturnType<typeof useQueryClient>,
+  authority: ReturnType<typeof captureAdminSettingAuthority>,
+  userId: number,
+  identity: AdminSettingIdentity,
+  removedKeys: readonly string[],
+): RemovedRowVersions {
+  const keys = withMirroredKeys(removedKeys);
+  const rows =
+    queryClient.getQueryData<AdminSettingValueRow[]>(
+      adminUserSettingValuesKey(authority, userId),
+    ) ?? [];
+  return new Map(
+    rows.filter((row) => isRowAt(row, identity, keys)).map((row) => [row.key, rowVersion(row)]),
+  );
+}
+
 /**
  * Takes removed setting rows out of the cached settings list before the
  * removal settles. The Preferences tab and a reopened subtitle appearance
  * editor read their rows and override flags from that list, so they can't
  * wait on a refetch that may be slow, skipped or fail: they would offer the
- * deleted values back.
+ * deleted values back. With `versions`, only rows the removal cleared go:
+ * a row saved after it was sent stays.
  */
 async function dropAdminSettingRows(
   queryClient: ReturnType<typeof useQueryClient>,
@@ -215,47 +273,51 @@ async function dropAdminSettingRows(
   userId: number,
   identity: AdminSettingIdentity,
   removedKeys: readonly string[],
+  versions?: RemovedRowVersions,
 ) {
   if (removedKeys.length === 0) return;
-  const keys = new Set(
-    removedKeys.flatMap((key) => {
-      const mirror = MIRRORED_SETTING_KEYS[key];
-      return mirror ? [key, mirror] : [key];
-    }),
-  );
-  // useAdminUserDeviceSettings reports a missing id as "".
-  const same = (a: string | number | null | undefined, b: string | number | undefined) =>
-    String(a ?? "") === String(b ?? "");
+  const keys = withMirroredKeys(removedKeys);
   const settingsKey = adminUserSettingValuesKey(authority, userId);
   await queryClient.cancelQueries({ queryKey: settingsKey });
   queryClient.setQueryData<AdminSettingValueRow[]>(settingsKey, (rows) =>
     rows?.filter(
       (row) =>
         !(
-          row.scope === identity.scope &&
-          same(row.profile_id, identity.profileId) &&
-          same(row.client_family, identity.clientFamily) &&
-          same(row.device_id, identity.deviceId) &&
-          same(row.library_id, identity.libraryId) &&
-          same(row.series_id, identity.seriesId) &&
-          keys.has(row.key)
+          isRowAt(row, identity, keys) &&
+          (versions === undefined || versions.get(row.key) === rowVersion(row))
         ),
     ),
   );
 }
 
-/** Takes reset device overrides out of the cached settings list. */
+const deviceOverride = (target: { profileId: string; deviceId: string }): AdminSettingIdentity => ({
+  scope: "profile_device",
+  profileId: target.profileId,
+  deviceId: target.deviceId,
+});
+
+/**
+ * Takes reset device overrides out of the cached settings list: the rows at
+ * the versions read before the reset was sent (cachedRowVersions).
+ */
 function dropAdminDeviceOverrideRows(
   queryClient: ReturnType<typeof useQueryClient>,
   authority: ReturnType<typeof captureAdminSettingAuthority>,
-  target: { userId: number; profileId: string; deviceId: string; keys: readonly string[] },
+  target: {
+    userId: number;
+    profileId: string;
+    deviceId: string;
+    keys: readonly string[];
+    versions: RemovedRowVersions;
+  },
 ) {
   return dropAdminSettingRows(
     queryClient,
     authority,
     target.userId,
-    { scope: "profile_device", profileId: target.profileId, deviceId: target.deviceId },
+    deviceOverride(target),
     target.keys,
+    target.versions,
   );
 }
 
@@ -598,13 +660,12 @@ export function useDeleteAdminUserDeviceSetting() {
       deviceId: string;
       key: string;
     }) => {
+      const identity = deviceOverride({ profileId, deviceId });
+      // Read before the delete is sent: a save that settles before the
+      // delete's answer arrives puts a newer row in the list, and that row stays.
+      const versions = cachedRowVersions(queryClient, authority, userId, identity, [key]);
       try {
-        await deleteAdminSettingValue(
-          userId,
-          key,
-          { scope: "profile_device", profileId, deviceId },
-          authority,
-        );
+        await deleteAdminSettingValue(userId, key, identity, authority);
       } catch (err) {
         // 404: another admin or tab reset it first. That is the state this
         // reset asked for, so it succeeds and drops the row like any other.
@@ -612,12 +673,14 @@ export function useDeleteAdminUserDeviceSetting() {
         // Like a 204, it counts only while the profile that sent it is active.
         requireAdminAuthority(authority);
       }
+      return versions;
     },
-    onSuccess: async (_data, variables) => {
+    onSuccess: async (versions, variables) => {
       toast.success(t("web.admin.common.users.deviceOverrideReset"));
       await dropAdminDeviceOverrideRows(queryClient, authority, {
         ...variables,
         keys: [variables.key],
+        versions,
       });
       invalidateAdminDeviceCaches(queryClient, variables.userId, authority);
       queryClient.invalidateQueries({
@@ -662,15 +725,12 @@ export function useDeleteAllAdminUserDeviceSettingsForDevice() {
         sent.add(key);
         return true;
       });
+      const identity = deviceOverride({ profileId, deviceId });
       let completed = 0;
       for (const key of deletes) {
+        const versions = cachedRowVersions(queryClient, authority, userId, identity, [key]);
         try {
-          await deleteAdminSettingValue(
-            userId,
-            key,
-            { scope: "profile_device", profileId, deviceId },
-            authority,
-          );
+          await deleteAdminSettingValue(userId, key, identity, authority);
         } catch (err) {
           if (!(err instanceof V2ProblemError && err.status === 404)) {
             // A failure without a readable reason (no connection) gets none: the
@@ -694,6 +754,7 @@ export function useDeleteAllAdminUserDeviceSettingsForDevice() {
           profileId,
           deviceId,
           keys: [key],
+          versions,
         });
       }
       return { completed };
