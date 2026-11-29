@@ -780,9 +780,12 @@ func (s *Scanner) reconcileAudiobookAliases(ctx context.Context, folder *models.
 //
 // The returned ScanResult counts files, as it does for other libraries: New
 // are the files this scan added, Updated the files of books it rewrote that
-// were already indexed, Unchanged the files of books it skipped, and Missing
-// the files it newly marked missing. Library ingest reads it to decide whether
-// the scan changed the catalog.
+// were already indexed, Unchanged the files of books it skipped, Missing the
+// files it newly marked missing, and MissingSkippedProtected the files it left
+// alone under offline or unreadable storage. Errors is the exception: it counts
+// the books the scan could not read, which the audiobook metadata refresh
+// reports as failed. Library ingest reads the result to decide whether the scan
+// changed the catalog.
 func (s *Scanner) ScanAudiobookFolder(ctx context.Context, folder *models.MediaFolder, fullScan bool) (*ScanResult, error) {
 	if folder == nil {
 		return nil, errors.New("ScanAudiobookFolder: nil folder")
@@ -2342,9 +2345,9 @@ func parseSeriesIndex(raw string) *float64 {
 // scanned roots the walk could not stat or read to
 // result.MissingSkippedProtected: missing-file reconciliation never lists
 // those roots and leaves their files alone, because their storage is offline.
-// Files under a root the scan reconciled were counted there. Nothing is counted when the empty-root guard
-// blocked cleanup, as the video scan counts nothing then. A failed listing is
-// logged and leaves the count short.
+// Files under a root the scan reconciled were counted there. Nothing is
+// counted when the empty-root guard blocked cleanup, as the video scan counts
+// nothing then. A failed listing is logged and leaves the count short.
 func (s *Scanner) countAudiobookFilesUnderFailedRoots(ctx context.Context, folder *models.MediaFolder, scans []audiobookRootScan, reconciledRoots []string, inventoryAt time.Time, result *ScanResult) {
 	if s.fileRepo == nil || result.EmptyRootGuarded {
 		return
