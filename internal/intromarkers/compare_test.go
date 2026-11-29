@@ -214,6 +214,36 @@ func TestTransferAnchorIntrosMovesTheAnchorBounds(t *testing.T) {
 	}
 }
 
+// An intro can match a file in two parts around audio the episode changed,
+// while a longer stretch of it recurs elsewhere in the file. The two parts
+// agree on one alignment and together pass the match share, so the intro
+// goes there and not to the recurring stretch, which alone falls short.
+func TestTransferAnchorIntrosSumsTheRunsAtOneAlignment(t *testing.T) {
+	file := func(id int, points []uint32) fingerprintInput {
+		return fingerprintInput{Candidate: Candidate{FileID: id, EpisodeID: fmt.Sprintf("ep%d", id), EpisodeNumber: id, DurationSeconds: 1200}, Points: points}
+	}
+	anchorFile := file(1, randomPoints(900, 1, 0))
+	bounds := Segment{Start: 104 * exactChromaprintHopSeconds, End: 504 * exactChromaprintHopSeconds}
+	anchor, ok := newIntroAnchor(anchorFile, bounds)
+	if !ok {
+		t.Fatal("anchor has no template")
+	}
+	// The intro's first and third quarters sit 160 points later in the
+	// target. Its second quarter and a little more recurs 480 points later.
+	target := randomPoints(900, 2, 0)
+	copy(target[264:], anchorFile.Points[104:204])
+	copy(target[464:], anchorFile.Points[304:404])
+	copy(target[684:], anchorFile.Points[204:324])
+
+	got := transferAnchorIntros([]fingerprintInput{anchorFile, file(2, target)}, []introAnchor{anchor}, introProfile(DefaultConfig("ffmpeg")))
+
+	shift := 160 * exactChromaprintHopSeconds
+	segment, ok := got[2]
+	if !ok || math.Abs(segment.Start-(bounds.Start+shift)) > 0.2 || math.Abs(segment.End-(bounds.End+shift)) > 0.2 {
+		t.Fatalf("transferred %+v (found %t), want %.2f-%.2f", segment, ok, bounds.Start+shift, bounds.End+shift)
+	}
+}
+
 // Anchors that put a file's intro in different places must not be averaged
 // into a range none of them gave: the place most anchor episodes agree on
 // wins, and the nearest anchor's when none agree.

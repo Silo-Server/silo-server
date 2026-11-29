@@ -2,6 +2,8 @@ package intromarkers
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -1592,11 +1594,21 @@ func (a *Analyzer) analyzeGroup(ctx context.Context, group candidateGroup, opts 
 // differs from the same files' signature without them: once none is held out,
 // as after the held-out file is deleted, the group is compared again in full.
 // Manual anchors add their files and bounds, so the group is analyzed again
-// after a person sets, moves, or clears one of them.
+// after a person sets, moves, or clears one of them. Chapters place and snap
+// intros too, so a group with any adds what the analysis reads of them.
 func groupInputSignature(group candidateGroup) string {
 	signature := InputSignature(group.Candidates)
 	if group.HeldOut {
 		signature += ":held-out"
+	}
+	if digest := chapterDigest(group.Candidates); digest != "" {
+		signature += ":chapters=" + digest
+	}
+	if group.OpeningNamed {
+		signature += ":opening-named"
+	}
+	if group.ChaptersHeldOut {
+		signature += ":chapters-held-out"
 	}
 	if len(group.ManualAnchors) > 0 {
 		parts := make([]string, 0, len(group.ManualAnchors))
@@ -1607,6 +1619,24 @@ func groupInputSignature(group candidateGroup) string {
 		signature += ":anchors=" + InputSignature(group.ManualAnchors) + ":" + strings.Join(parts, ",")
 	}
 	return signature
+}
+
+// chapterDigest is a digest of the titles and bounds of the candidates'
+// chapters, or empty when none has chapters. A file's identity does not
+// cover them: a new probe of an unchanged file can read them differently.
+func chapterDigest(candidates []Candidate) string {
+	var parts []string
+	for _, candidate := range candidates {
+		for _, chapter := range candidate.Chapters {
+			parts = append(parts, fmt.Sprintf("%d:%q:%.3f:%.3f", candidate.FileID, chapter.Title, chapter.StartSeconds, chapter.EndSeconds))
+		}
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	sort.Strings(parts)
+	sum := sha256.Sum256([]byte(strings.Join(parts, "|")))
+	return hex.EncodeToString(sum[:8])
 }
 
 // splitInputs separates the inputs whose file is in fileIDs from the rest.

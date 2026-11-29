@@ -635,6 +635,12 @@ func TestRunEpisodesPlacesIntrosFromAManualAnchor(t *testing.T) {
 		t.Fatalf("patches %+v, withdrawals %+v, want only episode 2's stale anchored intro withdrawn", repo.patches, repo.withdrawals)
 	}
 
+	chaptered := slices.Clone(season)
+	chaptered[1].Chapters = []models.MediaChapter{{Title: "Chapter 1", StartSeconds: 0, EndSeconds: 46}}
+	if groupInputSignature(newCandidateGroup(season, kindIntro)) == groupInputSignature(newCandidateGroup(chaptered, kindIntro)) {
+		t.Fatal("new chapters on an unchanged file left the group's input signature unchanged")
+	}
+
 	online := models.MarkerSourceOnline
 	provider := slices.Clone(moved)
 	provider[0].IntroMarkersSource = &online

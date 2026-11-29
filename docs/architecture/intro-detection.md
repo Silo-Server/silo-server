@@ -115,7 +115,9 @@ for a single item does not take the lock.
 
    - A transfer counts when at least 40 percent of the anchor's intro matches
      the file at one alignment and the moved bounds last 8 seconds to 3
-     minutes.
+     minutes. The alignment is the one whose matching runs add up to the
+     most, so an intro that matches in parts is not lost to one longer run
+     elsewhere.
    - A chapter is no anchor when step 2 found, in the same file, an intro
      that is the chapter moved as a whole: both edges off the same way by
      more than 5 seconds and by amounts within 4 seconds of each other. The
@@ -148,7 +150,9 @@ for a single item does not take the lock.
      nothing.
    - The group's input signature includes its manual anchors' files and
      bounds, so the next run analyzes the season again after a person sets,
-     moves, or clears one. A save does not start that analysis itself. An
+     moves, or clears one. It also includes a digest of its files' chapter
+     titles and bounds, because a new probe of an unchanged file can read
+     chapters differently. A save does not start that analysis itself. An
      intro an anchor placed is withdrawn when that analysis has every
      fingerprint and places none on the file, even in a group with held-out
      files: manual anchors are read each time, so a held-out file cannot be

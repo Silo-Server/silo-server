@@ -145,28 +145,34 @@ func (c Candidate) holdsAnchorIntro() bool {
 }
 
 // locate finds the anchor's intro in target and returns the anchor's bounds
-// moved by the alignment and the share of the intro that matched there.
+// moved by the alignment and the share of the intro that matched there. The
+// alignment is the one whose runs together match the most, weighted by
+// quality, so a single longer run elsewhere, such as a cue the episode
+// repeats, does not hide an intro that matches in several parts.
 func (a introAnchor) locate(target fingerprintInput) (Segment, float64, bool) {
 	runs := comparePairRefined(a.template, target.Points, anchorMinimumRunSeconds, anchorMaximumRunSeconds)
-	var best pairMatch
-	bestScore := 0.0
-	matched := map[int]float64{}
-	shiftOf := func(run pairMatch) int {
-		return int(math.Round((run.Right.Start - run.Left.Start) / exactChromaprintHopSeconds))
-	}
+	type alignment struct{ offset, length, score float64 }
+	byShift := map[int]alignment{}
 	for _, run := range runs {
+		// A run's left times count from the template's first point and its
+		// right times from the target's window.
+		offset := run.Right.Start - run.Left.Start
+		shift := int(math.Round(offset / exactChromaprintHopSeconds))
 		length := run.Left.End - run.Left.Start
-		matched[shiftOf(run)] += length
-		if score := length * run.Quality; score > bestScore {
-			best, bestScore = run, score
+		at := byShift[shift]
+		byShift[shift] = alignment{offset: offset, length: at.length + length, score: at.score + length*run.Quality}
+	}
+	var best alignment
+	bestShift := 0
+	for shift, at := range byShift {
+		if at.score > best.score || (at.score == best.score && shift < bestShift) {
+			best, bestShift = at, shift
 		}
 	}
-	if bestScore == 0 {
+	if best.score == 0 {
 		return Segment{}, 0, false
 	}
-	// A run's left times count from the template's first point and its right
-	// times from the target's window, so the two differ by the alignment.
-	delta := target.WindowStart + (best.Right.Start - best.Left.Start) - a.templateStart
+	delta := target.WindowStart + best.offset - a.templateStart
 	segment := Segment{Start: a.bounds.Start + delta, End: a.bounds.End + delta}
 	if segment.Start < 0 {
 		segment.Start = 0
@@ -174,7 +180,7 @@ func (a introAnchor) locate(target fingerprintInput) (Segment, float64, bool) {
 	if target.Candidate.DurationSeconds > 0 && segment.End > target.Candidate.DurationSeconds {
 		segment.End = target.Candidate.DurationSeconds
 	}
-	return segment, matched[shiftOf(best)] / (a.bounds.End - a.bounds.Start), true
+	return segment, best.length / (a.bounds.End - a.bounds.Start), true
 }
 
 // anchorPlacement is where one anchor episode puts a file's intro.
