@@ -374,8 +374,9 @@ package.
   `410 playback_session_ended` when the session's attempt row records an
   administrator's or the paused timeout's stop for the requesting account (and
   its profile, when the request selects one and the attempt has one), and
-  `404` otherwise (`writeDeniedPlaybackSession`), so a player resuming an
-  expired session starts over instead of leaving. A failed attempt read answers
+  `404` otherwise (`writeDeniedPlaybackSession`), which lets a player resuming
+  an expired session start over instead of leaving; whether it does is up to
+  the client. A failed attempt read answers
   a retryable `503`. A request authorized only by the plan URL's `st`
   reference is refused before these handlers run, by
   `RequireStreamReferenceAuth`, and answers `410` for every

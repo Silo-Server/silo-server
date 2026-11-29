@@ -111,6 +111,8 @@ func writePlaybackSessionEndedError(w http.ResponseWriter, r *http.Request, stor
 // an abort), so a player resuming after a long pause starts over at its
 // position instead of giving up (issue #5500).
 func writeDeniedPlaybackSession(w http.ResponseWriter, r *http.Request, store playback.PlanStoreV3, sessionID string) {
+	// The answer depends on who asks, so no cache may keep it.
+	w.Header().Set("Cache-Control", "no-store")
 	writeAPIError(w, deniedPlaybackSessionError(r.Context(), store, sessionID))
 }
 
