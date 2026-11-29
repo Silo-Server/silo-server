@@ -103,3 +103,35 @@ it("names the episode and timestamp, retries with one submission id and sends th
     media_file_id: "4411",
   });
 });
+
+it("won't send until it has read where the report goes", async () => {
+  let statusFails = true;
+  const fetch = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
+    if (String(input).includes("/issues/status")) return statusFails ? problem() : trackerStatus();
+    return created();
+  });
+  vi.stubGlobal("fetch", fetch);
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter>
+        <ReportProblemDialog
+          open
+          onOpenChange={() => {}}
+          target={{ kind: "movie", contentId: "m1" }}
+          categories={["video", "audio"]}
+        />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Audio" }));
+  const retry = await screen.findByRole("button", { name: "Try again" });
+  expect((screen.getByRole("button", { name: "Report issue" }) as HTMLButtonElement).disabled).toBe(
+    true,
+  );
+  statusFails = false;
+  fireEvent.click(retry);
+  await screen.findByText(/also sent, with your name, to the issue tracker/);
+  expect((screen.getByRole("button", { name: "Report issue" }) as HTMLButtonElement).disabled).toBe(
+    false,
+  );
+});

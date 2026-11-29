@@ -32,6 +32,7 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { useCreateIssueReport, useIssueStatus } from "@/hooks/queries/issues";
+import { loadErrorDescription } from "@/components/loadErrorDescription";
 import { useT, type Translate } from "@/i18n";
 import {
   formatIssuePosition,
@@ -166,8 +167,11 @@ function ReportProblemForm({
   const needsDescription = category === "other" && trimmed === "";
   const subjectName = subject ? issueTargetName(subject) : null;
   const tooLong = description.length > ISSUE_DESCRIPTION_MAX;
+  // Only a fresh, successful read says where the report goes; a cached one
+  // left by a failed refresh may be out of date.
+  const statusFresh = status.isSuccess && !status.isFetching;
   const canSubmit =
-    category !== null && !needsDescription && !tooLong && !create.isPending && !status.isFetching;
+    category !== null && !needsDescription && !tooLong && !create.isPending && statusFresh;
 
   function submit() {
     if (!canSubmit || category === null) return;
@@ -319,6 +323,15 @@ function ReportProblemForm({
         <p role="alert" className={cn("text-destructive text-sm")}>
           {refusalText(t, create.error)}
         </p>
+      ) : null}
+
+      {status.isError && !status.isFetching ? (
+        <div role="alert" className="flex flex-wrap items-center gap-2">
+          <p className="text-destructive text-sm">{loadErrorDescription(status.error)}</p>
+          <Button type="button" variant="outline" size="sm" onClick={() => void status.refetch()}>
+            {t("common.tryAgain")}
+          </Button>
+        </div>
       ) : null}
 
       <DialogFooter>
