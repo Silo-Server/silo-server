@@ -256,9 +256,10 @@ recursively even without `Recursive`. A non-recursive library browse whose
 `Episode` comes only from `ExcludeItemTypes` returns the library's direct
 children, which are never episodes. `IsFavorite=true` and an `Ids` list
 narrow both parts the same way, so `Ids` with a type filter that names
-`Episode` returns the named episodes. On such a lookup a series or season
-`ParentId` keeps only its own episodes, and a collection `ParentId` lists
-none of the named episodes. Without `IncludeItemTypes` or `ExcludeItemTypes`,
+`Episode` returns the named episodes. A series or season `ParentId` keeps
+such a lookup to its own episodes, as in Jellyfin, and a collection
+`ParentId` keeps it to the collection's members, the episodes of an
+episode-scoped smart collection included. Without `IncludeItemTypes` or `ExcludeItemTypes`,
 a favorites request at the user root or a recursive one under a library
 `ParentId`, and an `Ids` lookup that also filters or sorts, ask for every type,
 as in Jellyfin, so they return favorite or named episodes the same way. A
