@@ -683,18 +683,24 @@ func (w *TrackerWorker) runSync(ctx context.Context, b *boundConnection, res *Tr
 	if len(ids) == 0 {
 		return
 	}
-	callCtx, cancel := context.WithTimeout(ctx, trackerCallTimeout)
+	// Once the batch is claimed, the call gets its whole deadline and its
+	// answers their own budget, past the pass's end if need be: otherwise
+	// due work that used most of the pass would leave a slow tracker too
+	// little time to answer, on every pass. The batch lease covers both.
+	callCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), trackerCallTimeout)
 	resp, err := b.client.GetIssues(callCtx, &pluginv1.GetTrackerIssuesRequest{Connection: b.wire, ExternalIds: ids})
 	cancel()
-	w.recordSync(ctx, b, byExternal, ids, resp, err, res)
+	recordCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), syncResultBudget)
+	defer cancel()
+	w.recordSync(recordCtx, b, byExternal, ids, resp, err, res)
 }
 
-// recordSync records one sync call's answer for each issue it asked about.
-// Each write has its own short deadline; syncResultBudget bounds them all.
+// recordSync records one sync call's answer for each issue it asked about,
+// until ctx (the syncResultBudget) ends; each write also has its own short
+// deadline.
 func (w *TrackerWorker) recordSync(ctx context.Context, b *boundConnection, byExternal map[string]*claimedIssue, ids []string,
 	resp *pluginv1.GetTrackerIssuesResponse, err error, res *TrackerPassResult) {
-	recordUntil := time.Now().Add(syncResultBudget)
-	inBudget := func() bool { return time.Now().Before(recordUntil) }
+	inBudget := func() bool { return ctx.Err() == nil }
 	if err != nil {
 		w.logger.WarnContext(ctx, "issue tracker sync call failed", "connection_id", b.conn.ID, "error", b.text(err.Error(), ""))
 		for _, id := range ids {

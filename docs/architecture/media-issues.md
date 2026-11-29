@@ -162,7 +162,10 @@ in flight can still land, and it came from the same address. Deleting it clears 
 The `issue_work` task runs the tracker worker every minute and after each
 commit that leaves tracker work due. The task manager runs one pass at a time
 on a server; a run asked for while one is going is dropped, and the next
-minute picks its work up.
+minute picks its work up. Filing and pushes get two thirds of a pass, and a
+sync batch claimed in it keeps its whole call deadline and a ten-second
+budget to record the answers, so a pass can run past its minute rather than
+starve a slow tracker's sync.
 
 - **Claims.** All tracker work on an issue runs under a lease (`tracker_lease_until`,
   `tracker_lease_token`) twice the 30-second plugin call deadline, so two
