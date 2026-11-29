@@ -124377,12 +124377,6 @@
       "value": "…"
     }
   ],
-  "web.item.episodeOrder.basedOn": [
-    {
-      "type": 0,
-      "value": "Alapsorrend"
-    }
-  ],
   "web.item.episodeOrder.change": [
     {
       "type": 0,
@@ -124393,12 +124387,6 @@
     {
       "type": 0,
       "value": "Valaki más módosította a sorozat epizódsorrendjét, mióta megnyitotta. Ellenőrizze a választását, majd a lecseréléséhez alkalmazza újra."
-    }
-  ],
-  "web.item.episodeOrder.defaultOrder": [
-    {
-      "type": 0,
-      "value": "alapértelmezett sorrend"
     }
   ],
   "web.item.episodeOrder.description": [
@@ -124459,12 +124447,6 @@
       "value": "Fájlelnevezés"
     }
   ],
-  "web.item.episodeOrder.files.order": [
-    {
-      "type": 0,
-      "value": "Az epizódsorrenddel megegyező"
-    }
-  ],
   "web.item.episodeOrder.files.titlesMatch": [
     {
       "type": 1,
@@ -124481,18 +124463,6 @@
     {
       "type": 0,
       "value": " egyezik"
-    }
-  ],
-  "web.item.episodeOrder.files.tmdb": [
-    {
-      "type": 0,
-      "value": "TMDB-évadok"
-    }
-  ],
-  "web.item.episodeOrder.files.tvdb": [
-    {
-      "type": 0,
-      "value": "TVDB vetítési sorrend"
     }
   ],
   "web.item.episodeOrder.footer": [
@@ -124803,38 +124773,6 @@
     {
       "type": 0,
       "value": "Fájlok megjelenítése"
-    }
-  ],
-  "web.item.episodeOrder.preview.specialsCount": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " speciális epizód"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " speciális epizód"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
     }
   ],
   "web.item.episodeOrder.preview.unmatchedTitle": [

@@ -114339,12 +114339,6 @@
       "value": " 시리즈의 번호를 다시 매기는 중…"
     }
   ],
-  "web.item.episodeOrder.basedOn": [
-    {
-      "type": 0,
-      "value": "기준 순서"
-    }
-  ],
   "web.item.episodeOrder.change": [
     {
       "type": 0,
@@ -114355,12 +114349,6 @@
     {
       "type": 0,
       "value": "이 창을 연 후 다른 사용자가 이 시리즈의 에피소드 순서를 변경했어요. 선택한 내용을 확인한 후 다시 적용해 덮어쓰세요."
-    }
-  ],
-  "web.item.episodeOrder.defaultOrder": [
-    {
-      "type": 0,
-      "value": "기본 순서"
     }
   ],
   "web.item.episodeOrder.description": [
@@ -114425,12 +114413,6 @@
       "value": "파일 이름 규칙"
     }
   ],
-  "web.item.episodeOrder.files.order": [
-    {
-      "type": 0,
-      "value": "에피소드 순서와 동일"
-    }
-  ],
   "web.item.episodeOrder.files.titlesMatch": [
     {
       "type": 0,
@@ -114451,18 +114433,6 @@
     {
       "type": 0,
       "value": "개 일치"
-    }
-  ],
-  "web.item.episodeOrder.files.tmdb": [
-    {
-      "type": 0,
-      "value": "TMDB 시즌"
-    }
-  ],
-  "web.item.episodeOrder.files.tvdb": [
-    {
-      "type": 0,
-      "value": "TVDB 방영 순서"
     }
   ],
   "web.item.episodeOrder.footer": [
@@ -114748,31 +114718,6 @@
     {
       "type": 0,
       "value": "파일 표시"
-    }
-  ],
-  "web.item.episodeOrder.preview.specialsCount": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "스페셜 "
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": "개"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
     }
   ],
   "web.item.episodeOrder.preview.unmatchedTitle": [

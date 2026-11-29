@@ -147389,12 +147389,6 @@
       "value": "…"
     }
   ],
-  "web.item.episodeOrder.basedOn": [
-    {
-      "type": 0,
-      "value": "Základní pořadí"
-    }
-  ],
   "web.item.episodeOrder.change": [
     {
       "type": 0,
@@ -147405,12 +147399,6 @@
     {
       "type": 0,
       "value": "Od otevření tohoto okna změnil pořadí dílů seriálu někdo jiný. Zkontrolujte svou volbu a použijte ji znovu, tím jeho změnu nahradíte."
-    }
-  ],
-  "web.item.episodeOrder.defaultOrder": [
-    {
-      "type": 0,
-      "value": "výchozí pořadí"
     }
   ],
   "web.item.episodeOrder.description": [
@@ -147475,12 +147463,6 @@
       "value": "Pojmenování souborů"
     }
   ],
-  "web.item.episodeOrder.files.order": [
-    {
-      "type": 0,
-      "value": "Stejné jako pořadí dílů"
-    }
-  ],
   "web.item.episodeOrder.files.titlesMatch": [
     {
       "type": 0,
@@ -147497,18 +147479,6 @@
     {
       "type": 1,
       "value": "titled"
-    }
-  ],
-  "web.item.episodeOrder.files.tmdb": [
-    {
-      "type": 0,
-      "value": "Řady TMDB"
-    }
-  ],
-  "web.item.episodeOrder.files.tvdb": [
-    {
-      "type": 0,
-      "value": "Pořadí vysílání TVDB"
     }
   ],
   "web.item.episodeOrder.footer": [
@@ -147901,60 +147871,6 @@
     {
       "type": 0,
       "value": "Zobrazit soubory"
-    }
-  ],
-  "web.item.episodeOrder.preview.specialsCount": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " speciál"
-            }
-          ]
-        },
-        "few": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " speciály"
-            }
-          ]
-        },
-        "many": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " speciálu"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " speciálů"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
     }
   ],
   "web.item.episodeOrder.preview.unmatchedTitle": [

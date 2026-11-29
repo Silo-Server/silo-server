@@ -134551,6 +134551,34 @@
       "value": "~~~~~~⟧"
     }
   ],
+  "web.item.arrangeSeasons.fromCode": [
+    {
+      "type": 0,
+      "value": "⟦ƒŕöɱ "
+    },
+    {
+      "type": 8,
+      "value": "mono",
+      "children": [
+        {
+          "type": 1,
+          "value": "provider"
+        },
+        {
+          "type": 0,
+          "value": " "
+        },
+        {
+          "type": 1,
+          "value": "episode"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "~~~⟧"
+    }
+  ],
   "web.item.arrangeSeasons.fromProvider": [
     {
       "type": 0,
@@ -134577,6 +134605,28 @@
     {
       "type": 0,
       "value": "⟦Ķééþ éđîţîñĝ~~~~~⟧"
+    }
+  ],
+  "web.item.arrangeSeasons.metaNoteNoProvider": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " ĥåš ñö đéţåîļš ƒöŕ šéåšöñ "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": ". Å ţîţļé, đéšçŕîþţîöñ öŕ þöšţéŕ ýöû åđđ ĥéŕé šţåýš ŵîţĥ ţĥîš šéåšöñ ŵĥéŕéṽéŕ îţ ɱöṽéš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.item.arrangeSeasons.metaNoteSeasons": [
@@ -134891,6 +134941,12 @@
     {
       "type": 0,
       "value": "⟦Ýöûŕ çĥåñĝéš åŕé ļöšţ, åñđ ţĥé šéåšöñš šţåŕţ åĝåîñ ƒŕöɱ ţĥé öŕđéŕ.~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.item.arrangeSeasons.titleDefault": [
+    {
+      "type": 0,
+      "value": "⟦Đéƒåûļţ~~~⟧"
     }
   ],
   "web.item.arrangeSeasons.titleLabel": [
@@ -135413,6 +135469,36 @@
       "value": "⟦Ţĥîš ŵîļļ ûñļöçķ åļļ ƒîéļđš öñ ţĥîš šéŕîéš åñđ ŕéƒŕéšĥ ɱéţåđåţå ƒŕöɱ ýöûŕ þŕöṽîđéŕš. Åñý ɱåñûåļ éđîţš ţö ţĥé šéŕîéš ŵîļļ ƀé öṽéŕŵŕîţţéñ. Ļöçķéđ šéåšöñš åñđ éþîšöđéš ķééþ ţĥéîŕ éđîţš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
+  "web.item.editMetadata.resetReorderedSeries": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥîš šéŕîéš ûšéš îţš öŵñ éþîšöđé öŕđéŕ, šö "
+    },
+    {
+      "type": 1,
+      "value": "reset"
+    },
+    {
+      "type": 0,
+      "value": " ŵöŕķš öñļý öñ ţĥé ŵĥöļé šéŕîéš. Ţö çĥåñĝé ţĥé öŕđéŕ, öþéñ ţĥé šéŕîéš åñđ çĥööšé "
+    },
+    {
+      "type": 1,
+      "value": "manage"
+    },
+    {
+      "type": 0,
+      "value": " → "
+    },
+    {
+      "type": 1,
+      "value": "episode_order"
+    },
+    {
+      "type": 0,
+      "value": ".~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
   "web.item.editMetadata.resetToProvider": [
     {
       "type": 0,
@@ -135635,12 +135721,6 @@
       "value": "…~~~~~~⟧"
     }
   ],
-  "web.item.episodeOrder.basedOn": [
-    {
-      "type": 0,
-      "value": "⟦Ɓåšé öŕđéŕ~~~~⟧"
-    }
-  ],
   "web.item.episodeOrder.change": [
     {
       "type": 0,
@@ -135653,10 +135733,18 @@
       "value": "⟦Šöɱéöñé éļšé çĥåñĝéđ ţĥîš šéŕîéš' éþîšöđé öŕđéŕ šîñçé ýöû öþéñéđ îţ. Ŕéṽîéŵ ýöûŕ çĥöîçé, ţĥéñ åþþļý åĝåîñ ţö ŕéþļåçé îţ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
-  "web.item.episodeOrder.defaultOrder": [
+  "web.item.episodeOrder.conflictInlineNow": [
     {
       "type": 0,
-      "value": "⟦đéƒåûļţ öŕđéŕ~~~~~~⟧"
+      "value": "⟦Šöɱéöñé éļšé çĥåñĝéđ ţĥîš šéŕîéš' éþîšöđé öŕđéŕ šîñçé ýöû öþéñéđ îţ. Îţ'š ñöŵ "
+    },
+    {
+      "type": 1,
+      "value": "order"
+    },
+    {
+      "type": 0,
+      "value": ". Ŕéṽîéŵ ýöûŕ çĥöîçé, ţĥéñ åþþļý åĝåîñ ţö ŕéþļåçé îţ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.item.episodeOrder.description": [
@@ -135725,12 +135813,6 @@
       "value": "⟦Ƒîļé ñåɱîñĝ~~~~~⟧"
     }
   ],
-  "web.item.episodeOrder.files.order": [
-    {
-      "type": 0,
-      "value": "⟦Šåɱé åš ţĥé éþîšöđé öŕđéŕ~~~~~~~~~~⟧"
-    }
-  ],
   "web.item.episodeOrder.files.titlesMatch": [
     {
       "type": 0,
@@ -135751,18 +135833,6 @@
     {
       "type": 0,
       "value": " ƒîļé ţîţļéš ɱåţçĥ~~~~~~~~~⟧"
-    }
-  ],
-  "web.item.episodeOrder.files.tmdb": [
-    {
-      "type": 0,
-      "value": "⟦ŢṀĐƁ šéåšöñš~~~~~⟧"
-    }
-  ],
-  "web.item.episodeOrder.files.tvdb": [
-    {
-      "type": 0,
-      "value": "⟦ŢṼĐƁ åîŕéđ öŕđéŕ~~~~~~~⟧"
     }
   ],
   "web.item.episodeOrder.footer": [
@@ -135889,6 +135959,12 @@
     {
       "type": 0,
       "value": "”~~⟧"
+    }
+  ],
+  "web.item.episodeOrder.order.defaultName": [
+    {
+      "type": 0,
+      "value": "⟦Åîŕéđ öŕđéŕ~~~~~⟧"
     }
   ],
   "web.item.episodeOrder.order.episodes": [
@@ -136107,7 +136183,55 @@
       "value": "⟦Šĥöŵ ƒîļéš~~~~⟧"
     }
   ],
-  "web.item.episodeOrder.preview.specialsCount": [
+  "web.item.episodeOrder.preview.specialsWithFile": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "linked"
+    },
+    {
+      "type": 0,
+      "value": " öƒ "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " šþéçîåļ ĥåš å ƒîļé"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " šþéçîåļš ĥåṽé å ƒîļé"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~~~~~⟧"
+    }
+  ],
+  "web.item.episodeOrder.preview.titleMismatch": [
     {
       "type": 6,
       "value": "count",
@@ -136123,7 +136247,7 @@
             },
             {
               "type": 0,
-              "value": " šþéçîåļ~~~~⟧"
+              "value": " ƒîļé ŵöûļđ þļåý ûñđéŕ å đîƒƒéŕéñţ éþîšöđé'š ţîţļé~~~~~~~~~~~~~~~~~~~~⟧"
             }
           ]
         },
@@ -136138,13 +136262,19 @@
             },
             {
               "type": 0,
-              "value": " šþéçîåļš~~~~⟧"
+              "value": " ƒîļéš ŵöûļđ þļåý ûñđéŕ å đîƒƒéŕéñţ éþîšöđé'š ţîţļé~~~~~~~~~~~~~~~~~~~~~⟧"
             }
           ]
         }
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.item.episodeOrder.preview.titleMismatchBody": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥéîŕ ñûɱƀéŕš ƒîţ ţĥîš öŕđéŕ, ƀûţ ţĥé ţîţļéš îñ ţĥéîŕ ñåɱéš ƀéļöñĝ ţö öţĥéŕ éþîšöđéš. Ţĥéý åŕé þŕöƀåƀļý ñåɱéđ îñ åñöţĥéŕ öŕđéŕ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.item.episodeOrder.preview.unmatchedTitle": [
@@ -136163,7 +136293,7 @@
             },
             {
               "type": 0,
-              "value": " ƒîļé đöéšñ'ţ ƒîţ ţĥîš öŕđéŕ åñđ ŵöñ'ţ ƀé ļîñķéđ~~~~~~~~~~~~~~~~~~~~⟧"
+              "value": " ƒîļé đöéšñ'ţ ƒîţ ţĥîš öŕđéŕ åñđ ŵöñ'ţ ƀé þļåçéđ~~~~~~~~~~~~~~~~~~~~⟧"
             }
           ]
         },
@@ -136178,7 +136308,7 @@
             },
             {
               "type": 0,
-              "value": " ƒîļéš đöñ'ţ ƒîţ ţĥîš öŕđéŕ åñđ ŵöñ'ţ ƀé ļîñķéđ~~~~~~~~~~~~~~~~~~~⟧"
+              "value": " ƒîļéš đöñ'ţ ƒîţ ţĥîš öŕđéŕ åñđ ŵöñ'ţ ƀé þļåçéđ~~~~~~~~~~~~~~~~~~~⟧"
             }
           ]
         }

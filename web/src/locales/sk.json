@@ -147707,12 +147707,6 @@
       "value": "…"
     }
   ],
-  "web.item.episodeOrder.basedOn": [
-    {
-      "type": 0,
-      "value": "Základné poradie"
-    }
-  ],
   "web.item.episodeOrder.change": [
     {
       "type": 0,
@@ -147723,12 +147717,6 @@
     {
       "type": 0,
       "value": "Odkedy ste toto okno otvorili, niekto iný zmenil poradie epizód tohto seriálu. Skontrolujte svoj výber a potom ho znova použite, čím túto zmenu nahradíte."
-    }
-  ],
-  "web.item.episodeOrder.defaultOrder": [
-    {
-      "type": 0,
-      "value": "predvolené poradie"
     }
   ],
   "web.item.episodeOrder.description": [
@@ -147789,12 +147777,6 @@
       "value": "Pomenovanie súborov"
     }
   ],
-  "web.item.episodeOrder.files.order": [
-    {
-      "type": 0,
-      "value": "Rovnaké ako poradie epizód"
-    }
-  ],
   "web.item.episodeOrder.files.titlesMatch": [
     {
       "type": 0,
@@ -147811,18 +147793,6 @@
     {
       "type": 1,
       "value": "titled"
-    }
-  ],
-  "web.item.episodeOrder.files.tmdb": [
-    {
-      "type": 0,
-      "value": "Série TMDB"
-    }
-  ],
-  "web.item.episodeOrder.files.tvdb": [
-    {
-      "type": 0,
-      "value": "Poradie vysielania TVDB"
     }
   ],
   "web.item.episodeOrder.footer": [
@@ -148215,60 +148185,6 @@
     {
       "type": 0,
       "value": "Zobraziť súbory"
-    }
-  ],
-  "web.item.episodeOrder.preview.specialsCount": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " špeciál"
-            }
-          ]
-        },
-        "few": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " špeciály"
-            }
-          ]
-        },
-        "many": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " špeciálu"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " špeciálov"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
     }
   ],
   "web.item.episodeOrder.preview.unmatchedTitle": [

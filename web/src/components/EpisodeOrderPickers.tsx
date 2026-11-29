@@ -5,16 +5,22 @@ import { useState } from "react";
 import { Check, ChevronDown } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
-import type { EpisodeOrderOption, EpisodeOrderState } from "@/hooks/queries/episodeOrder";
+import type {
+  EpisodeOrderFileFit,
+  EpisodeOrderOption,
+  EpisodeOrderState,
+} from "@/hooks/queries/episodeOrder";
 import { useT, type MessageKey, type Translate } from "@/i18n";
 import {
   asProvider,
-  episodeOrderLabel,
+  chosenOrderLabel,
   fileOrderLabel,
   fitOf,
+  ordersOf,
   otherProvider,
   providerLabel,
   PROVIDERS,
+  titleMismatches,
   type FileFits,
   type FileOrder,
   type Provider,
@@ -68,15 +74,12 @@ export function OrderPicker({
   state,
   draft,
   structure,
-  basedOn,
   fits,
   onChange,
 }: {
   state: EpisodeOrderState;
   draft: Draft;
   structure: Provider;
-  /** The Custom layout: the order is what the arrangement starts from. */
-  basedOn: boolean;
   /** How the series' files fit the chosen order, once loaded. */
   fits: FileFits | undefined;
   onChange: (patch: Partial<Draft>) => void;
@@ -84,20 +87,8 @@ export function OrderPicker({
   const t = useT();
   const [open, setOpen] = useState(false);
   const libraryProvider = asProvider(state.library_provider);
-  const entry = state.providers.find((p) => p.provider === structure);
-  const orders = entry?.orders ?? [];
-  const defaultOrder = orders.find((o) => o.is_default);
-  const selected =
-    draft.source === "library"
-      ? defaultOrder
-      : (orders.find((o) => o.id === draft.orderId) ??
-        (draft.orderId === "" ? defaultOrder : undefined));
-  const label = episodeOrderLabel(
-    t,
-    structure,
-    draft.source === "library" || selected?.is_default ? "" : draft.orderId,
-    selected?.name,
-  );
+  const { entry, orders, selected } = ordersOf(state, draft, structure);
+  const label = chosenOrderLabel(t, state, draft, structure);
   const fit = fitOf(fits, draft.files, structure);
 
   const sourceOption = (source: Source, title: string, body: string, disabled = false) => (
@@ -133,9 +124,7 @@ export function OrderPicker({
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger className={fieldClass}>
-        <FieldCaption>
-          {t(basedOn ? "web.item.episodeOrder.basedOn" : "web.item.episodeOrder.source.label")}
-        </FieldCaption>
+        <FieldCaption>{t("web.item.episodeOrder.title")}</FieldCaption>
         <span className="flex w-full min-w-0 items-center gap-2 text-sm font-semibold">
           <span className="truncate">
             {draft.source === "library"
@@ -143,21 +132,22 @@ export function OrderPicker({
               : label}
           </span>
           {fits && fits.file_count > 0 && (
-            <FitBadge matched={fits.matched_files} total={fits.file_count} />
+            <FitBadge matched={fits.matched_files} total={fits.file_count} fit={fit} />
           )}
           <ChevronDown
             className="text-muted-foreground ms-auto size-4 shrink-0"
             aria-hidden="true"
           />
         </span>
-        {fit && fit.titled_files > 0 && (
-          <span className="text-muted-foreground text-[0.6875rem]">
-            {t("web.item.episodeOrder.files.titlesMatch", {
-              matches: fit.title_matches,
-              titled: fit.titled_files,
-            })}
-          </span>
-        )}
+        {/* Kept while the fits load, so the header doesn't move when they arrive. */}
+        <span className="text-muted-foreground min-h-4 text-[0.6875rem]">
+          {fit && fit.titled_files > 0
+            ? t("web.item.episodeOrder.files.titlesMatch", {
+                matches: fit.title_matches,
+                titled: fit.titled_files,
+              })
+            : null}
+        </span>
       </PopoverTrigger>
       <PopoverContent
         collisionPadding={16}
@@ -214,7 +204,10 @@ export function OrderPicker({
                   )}
                 >
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-medium">{o.name}</span>
+                    {/* The default order has one name everywhere: aired order. */}
+                    <span className="block truncate text-sm font-medium">
+                      {o.is_default ? t("web.item.episodeOrder.order.defaultName") : o.name}
+                    </span>
                     <span className="text-muted-foreground block text-xs">{orderMeta(t, o)}</span>
                   </span>
                   {on && <Check className="text-primary size-4 shrink-0" aria-hidden="true" />}
@@ -237,14 +230,28 @@ export function OrderPicker({
   );
 }
 
-function FitBadge({ matched, total }: { matched: number; total: number }) {
+/**
+ * How many files an order places: green only when every file is placed and
+ * every placed file's title agrees with its episode's.
+ */
+function FitBadge({
+  matched,
+  total,
+  fit,
+}: {
+  matched: number;
+  total: number;
+  fit: EpisodeOrderFileFit | undefined;
+}) {
   const t = useT();
   const all = matched === total;
   return (
     <span
       className={cn(
         "rounded-full px-1.5 py-px text-[0.6875rem] font-semibold whitespace-nowrap",
-        all ? "bg-success/15 text-success-label" : "bg-warning/15 text-warning-label",
+        all && titleMismatches(fit) === 0
+          ? "bg-success/15 text-success-label"
+          : "bg-warning/15 text-warning-label",
       )}
     >
       {all
@@ -262,19 +269,22 @@ function fileOrderOptions(draft: Draft): FileOrder[] {
 export function FilesPicker({
   draft,
   structure,
+  orderLabel,
   fits,
   onChange,
 }: {
   draft: Draft;
   structure: Provider;
+  /** The chosen order's name, which "order" files are named in. */
+  orderLabel: string;
   fits: FileFits | undefined;
   onChange: (files: FileOrder) => void;
 }) {
   const t = useT();
   const badge = (files: FileOrder) => {
-    const placed = fitOf(fits, files, structure)?.matched_files;
-    return fits && fits.file_count > 0 && placed !== undefined ? (
-      <FitBadge matched={placed} total={fits.file_count} />
+    const fit = fitOf(fits, files, structure);
+    return fits && fits.file_count > 0 && fit ? (
+      <FitBadge matched={fit.matched_files} total={fits.file_count} fit={fit} />
     ) : null;
   };
   return (
@@ -285,14 +295,16 @@ export function FilesPicker({
       >
         <span className="flex min-w-0 flex-1 flex-col items-start">
           <FieldCaption>{t("web.item.episodeOrder.files.label")}</FieldCaption>
-          <span className="text-sm font-semibold">{fileOrderLabel(t, draft.files)}</span>
+          <span className="text-sm font-semibold">
+            {fileOrderLabel(t, draft.files, orderLabel)}
+          </span>
         </span>
       </SelectTrigger>
       <SelectContent position="popper" align="start" collisionPadding={16}>
         {fileOrderOptions(draft).map((files) => (
           <SelectItem key={files} value={files}>
             <span className="flex items-center gap-2">
-              <span>{fileOrderLabel(t, files)}</span>
+              <span>{fileOrderLabel(t, files, orderLabel)}</span>
               {badge(files)}
             </span>
           </SelectItem>

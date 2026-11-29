@@ -166124,12 +166124,6 @@
       "value": "…"
     }
   ],
-  "web.item.episodeOrder.basedOn": [
-    {
-      "type": 0,
-      "value": "الترتيب الأساسي"
-    }
-  ],
   "web.item.episodeOrder.change": [
     {
       "type": 0,
@@ -166140,12 +166134,6 @@
     {
       "type": 0,
       "value": "غيّر شخص آخر ترتيب حلقات هذا المسلسل منذ أن فتحته. راجع اختيارك، ثم طبّقه مرة أخرى لاستبداله."
-    }
-  ],
-  "web.item.episodeOrder.defaultOrder": [
-    {
-      "type": 0,
-      "value": "الترتيب الافتراضي"
     }
   ],
   "web.item.episodeOrder.description": [
@@ -166206,12 +166194,6 @@
       "value": "تسمية الملفات"
     }
   ],
-  "web.item.episodeOrder.files.order": [
-    {
-      "type": 0,
-      "value": "مثل ترتيب الحلقات"
-    }
-  ],
   "web.item.episodeOrder.files.titlesMatch": [
     {
       "type": 0,
@@ -166228,18 +166210,6 @@
     {
       "type": 1,
       "value": "titled"
-    }
-  ],
-  "web.item.episodeOrder.files.tmdb": [
-    {
-      "type": 0,
-      "value": "مواسم TMDB"
-    }
-  ],
-  "web.item.episodeOrder.files.tvdb": [
-    {
-      "type": 0,
-      "value": "ترتيب العرض في TVDB"
     }
   ],
   "web.item.episodeOrder.footer": [
@@ -166667,73 +166637,6 @@
     {
       "type": 0,
       "value": "عرض الملفات"
-    }
-  ],
-  "web.item.episodeOrder.preview.specialsCount": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "zero": {
-          "value": [
-            {
-              "type": 0,
-              "value": "لا حلقات خاصة"
-            }
-          ]
-        },
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "حلقة خاصة واحدة"
-            }
-          ]
-        },
-        "two": {
-          "value": [
-            {
-              "type": 0,
-              "value": "حلقتان خاصتان"
-            }
-          ]
-        },
-        "few": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " حلقات خاصة"
-            }
-          ]
-        },
-        "many": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " حلقة خاصة"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " حلقة خاصة"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
     }
   ],
   "web.item.episodeOrder.preview.unmatchedTitle": [

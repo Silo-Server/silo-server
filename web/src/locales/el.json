@@ -125347,12 +125347,6 @@
       "value": "…"
     }
   ],
-  "web.item.episodeOrder.basedOn": [
-    {
-      "type": 0,
-      "value": "Σειρά βάσης"
-    }
-  ],
   "web.item.episodeOrder.change": [
     {
       "type": 0,
@@ -125363,12 +125357,6 @@
     {
       "type": 0,
       "value": "Η σειρά επεισοδίων αυτής της σειράς άλλαξε από άλλον χρήστη αφότου ανοίξατε αυτό το παράθυρο. Ελέγξτε την επιλογή σας και εφαρμόστε την ξανά για να αντικαταστήσετε την αλλαγή."
-    }
-  ],
-  "web.item.episodeOrder.defaultOrder": [
-    {
-      "type": 0,
-      "value": "προεπιλεγμένη σειρά"
     }
   ],
   "web.item.episodeOrder.description": [
@@ -125433,12 +125421,6 @@
       "value": "Ονομασία αρχείων"
     }
   ],
-  "web.item.episodeOrder.files.order": [
-    {
-      "type": 0,
-      "value": "Ίδια με τη σειρά επεισοδίων"
-    }
-  ],
   "web.item.episodeOrder.files.titlesMatch": [
     {
       "type": 0,
@@ -125459,18 +125441,6 @@
     {
       "type": 0,
       "value": " τίτλοι αρχείων"
-    }
-  ],
-  "web.item.episodeOrder.files.tmdb": [
-    {
-      "type": 0,
-      "value": "Σεζόν TMDB"
-    }
-  ],
-  "web.item.episodeOrder.files.tvdb": [
-    {
-      "type": 0,
-      "value": "Σειρά προβολής TVDB"
     }
   ],
   "web.item.episodeOrder.footer": [
@@ -125789,38 +125759,6 @@
     {
       "type": 0,
       "value": "Εμφάνιση αρχείων"
-    }
-  ],
-  "web.item.episodeOrder.preview.specialsCount": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " ειδικό"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " ειδικά"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
     }
   ],
   "web.item.episodeOrder.preview.unmatchedTitle": [

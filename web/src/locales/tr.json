@@ -123417,12 +123417,6 @@
       "value": "…"
     }
   ],
-  "web.item.episodeOrder.basedOn": [
-    {
-      "type": 0,
-      "value": "Temel sıra"
-    }
-  ],
   "web.item.episodeOrder.change": [
     {
       "type": 0,
@@ -123433,12 +123427,6 @@
     {
       "type": 0,
       "value": "Siz açtıktan sonra başka biri bu dizinin bölüm sırasını değiştirdi. Seçiminizi gözden geçirin, ardından onun yerine geçmesi için tekrar uygulayın."
-    }
-  ],
-  "web.item.episodeOrder.defaultOrder": [
-    {
-      "type": 0,
-      "value": "varsayılan sıra"
     }
   ],
   "web.item.episodeOrder.description": [
@@ -123499,12 +123487,6 @@
       "value": "Dosya adlandırma"
     }
   ],
-  "web.item.episodeOrder.files.order": [
-    {
-      "type": 0,
-      "value": "Bölüm sırasıyla aynı"
-    }
-  ],
   "web.item.episodeOrder.files.titlesMatch": [
     {
       "type": 1,
@@ -123521,18 +123503,6 @@
     {
       "type": 0,
       "value": " tanesi eşleşiyor"
-    }
-  ],
-  "web.item.episodeOrder.files.tmdb": [
-    {
-      "type": 0,
-      "value": "TMDB sezonları"
-    }
-  ],
-  "web.item.episodeOrder.files.tvdb": [
-    {
-      "type": 0,
-      "value": "TVDB yayın sırası"
     }
   ],
   "web.item.episodeOrder.footer": [
@@ -123847,38 +123817,6 @@
     {
       "type": 0,
       "value": "Dosyaları göster"
-    }
-  ],
-  "web.item.episodeOrder.preview.specialsCount": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " özel bölüm"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " özel bölüm"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
     }
   ],
   "web.item.episodeOrder.preview.unmatchedTitle": [

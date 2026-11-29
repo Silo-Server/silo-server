@@ -125611,12 +125611,6 @@
       "value": " ümbernummerdamine…"
     }
   ],
-  "web.item.episodeOrder.basedOn": [
-    {
-      "type": 0,
-      "value": "Lähtejärjestus"
-    }
-  ],
   "web.item.episodeOrder.change": [
     {
       "type": 0,
@@ -125627,12 +125621,6 @@
     {
       "type": 0,
       "value": "Keegi teine muutis selle sarja osade järjestust pärast seda, kui te selle avasite. Vaadake oma valik üle ja rakendage see uuesti, et teise kasutaja muudatus asendada."
-    }
-  ],
-  "web.item.episodeOrder.defaultOrder": [
-    {
-      "type": 0,
-      "value": "vaikejärjestus"
     }
   ],
   "web.item.episodeOrder.description": [
@@ -125693,12 +125681,6 @@
       "value": "Failinimed"
     }
   ],
-  "web.item.episodeOrder.files.order": [
-    {
-      "type": 0,
-      "value": "Sama mis osade järjestus"
-    }
-  ],
   "web.item.episodeOrder.files.titlesMatch": [
     {
       "type": 0,
@@ -125715,18 +125697,6 @@
     {
       "type": 1,
       "value": "titled"
-    }
-  ],
-  "web.item.episodeOrder.files.tmdb": [
-    {
-      "type": 0,
-      "value": "TMDB hooajad"
-    }
-  ],
-  "web.item.episodeOrder.files.tvdb": [
-    {
-      "type": 0,
-      "value": "TVDB eetrijärjestus"
     }
   ],
   "web.item.episodeOrder.footer": [
@@ -126041,38 +126011,6 @@
     {
       "type": 0,
       "value": "Näita faile"
-    }
-  ],
-  "web.item.episodeOrder.preview.specialsCount": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " eriosa"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " eriosa"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
     }
   ],
   "web.item.episodeOrder.preview.unmatchedTitle": [

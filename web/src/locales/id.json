@@ -113783,12 +113783,6 @@
       "value": "…"
     }
   ],
-  "web.item.episodeOrder.basedOn": [
-    {
-      "type": 0,
-      "value": "Urutan dasar"
-    }
-  ],
   "web.item.episodeOrder.change": [
     {
       "type": 0,
@@ -113799,12 +113793,6 @@
     {
       "type": 0,
       "value": "Orang lain mengubah urutan episode serial ini sejak Anda membukanya. Tinjau pilihan Anda, lalu terapkan lagi untuk menggantinya."
-    }
-  ],
-  "web.item.episodeOrder.defaultOrder": [
-    {
-      "type": 0,
-      "value": "urutan default"
     }
   ],
   "web.item.episodeOrder.description": [
@@ -113865,12 +113853,6 @@
       "value": "Penamaan file"
     }
   ],
-  "web.item.episodeOrder.files.order": [
-    {
-      "type": 0,
-      "value": "Sama dengan urutan episode"
-    }
-  ],
   "web.item.episodeOrder.files.titlesMatch": [
     {
       "type": 1,
@@ -113887,18 +113869,6 @@
     {
       "type": 0,
       "value": " judul file cocok"
-    }
-  ],
-  "web.item.episodeOrder.files.tmdb": [
-    {
-      "type": 0,
-      "value": "Musim TMDB"
-    }
-  ],
-  "web.item.episodeOrder.files.tvdb": [
-    {
-      "type": 0,
-      "value": "Urutan tayang TVDB"
     }
   ],
   "web.item.episodeOrder.footer": [
@@ -114176,27 +114146,6 @@
     {
       "type": 0,
       "value": "Tampilkan file"
-    }
-  ],
-  "web.item.episodeOrder.preview.specialsCount": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "other": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " episode spesial"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
     }
   ],
   "web.item.episodeOrder.preview.unmatchedTitle": [

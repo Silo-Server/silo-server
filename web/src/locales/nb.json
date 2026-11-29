@@ -124779,12 +124779,6 @@
       "value": " på nytt …"
     }
   ],
-  "web.item.episodeOrder.basedOn": [
-    {
-      "type": 0,
-      "value": "Utgangsrekkefølge"
-    }
-  ],
   "web.item.episodeOrder.change": [
     {
       "type": 0,
@@ -124795,12 +124789,6 @@
     {
       "type": 0,
       "value": "Noen andre har endret episoderekkefølgen for denne serien siden du åpnet den. Se over valget ditt, og bruk det på nytt for å erstatte den."
-    }
-  ],
-  "web.item.episodeOrder.defaultOrder": [
-    {
-      "type": 0,
-      "value": "standardrekkefølge"
     }
   ],
   "web.item.episodeOrder.description": [
@@ -124861,12 +124849,6 @@
       "value": "Filnavngivning"
     }
   ],
-  "web.item.episodeOrder.files.order": [
-    {
-      "type": 0,
-      "value": "Samme som episoderekkefølgen"
-    }
-  ],
   "web.item.episodeOrder.files.titlesMatch": [
     {
       "type": 1,
@@ -124883,18 +124865,6 @@
     {
       "type": 0,
       "value": " filtitler stemmer"
-    }
-  ],
-  "web.item.episodeOrder.files.tmdb": [
-    {
-      "type": 0,
-      "value": "TMDB-sesonger"
-    }
-  ],
-  "web.item.episodeOrder.files.tvdb": [
-    {
-      "type": 0,
-      "value": "TVDB-sendingsrekkefølge"
     }
   ],
   "web.item.episodeOrder.footer": [
@@ -125209,38 +125179,6 @@
     {
       "type": 0,
       "value": "Vis filer"
-    }
-  ],
-  "web.item.episodeOrder.preview.specialsCount": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " spesialepisode"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " spesialepisoder"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
     }
   ],
   "web.item.episodeOrder.preview.unmatchedTitle": [

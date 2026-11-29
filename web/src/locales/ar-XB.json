@@ -130051,6 +130051,30 @@
       "value": "order"
     }
   ],
+  "web.item.arrangeSeasons.fromCode": [
+    {
+      "type": 0,
+      "value": "\u200F\u202Efrom \u202C"
+    },
+    {
+      "type": 8,
+      "value": "mono",
+      "children": [
+        {
+          "type": 1,
+          "value": "provider"
+        },
+        {
+          "type": 0,
+          "value": " "
+        },
+        {
+          "type": 1,
+          "value": "episode"
+        }
+      ]
+    }
+  ],
   "web.item.arrangeSeasons.fromProvider": [
     {
       "type": 0,
@@ -130073,6 +130097,28 @@
     {
       "type": 0,
       "value": "\u200F\u202EKeep editing\u202C"
+    }
+  ],
+  "web.item.arrangeSeasons.metaNoteNoProvider": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": "\u202E has no details for season \u202C"
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": "\u202E. A title, description or poster you add here stays with this season wherever it moves.\u202C"
     }
   ],
   "web.item.arrangeSeasons.metaNoteSeasons": [
@@ -130371,6 +130417,12 @@
     {
       "type": 0,
       "value": "\u200F\u202EYour changes are lost, and the seasons start again from the order.\u202C"
+    }
+  ],
+  "web.item.arrangeSeasons.titleDefault": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDefault\u202C"
     }
   ],
   "web.item.arrangeSeasons.titleLabel": [
@@ -130873,6 +130925,36 @@
       "value": "\u200F\u202EThis will unlock all fields on this series and refresh metadata from your providers. Any manual edits to the series will be overwritten. Locked seasons and episodes keep their edits.\u202C"
     }
   ],
+  "web.item.editMetadata.resetReorderedSeries": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis series uses its own episode order, so \u202C"
+    },
+    {
+      "type": 1,
+      "value": "reset"
+    },
+    {
+      "type": 0,
+      "value": "\u202E works only on the whole series. To change the order, open the series and choose \u202C"
+    },
+    {
+      "type": 1,
+      "value": "manage"
+    },
+    {
+      "type": 0,
+      "value": "\u202E → \u202C"
+    },
+    {
+      "type": 1,
+      "value": "episode_order"
+    },
+    {
+      "type": 0,
+      "value": "\u202E.\u202C"
+    }
+  ],
   "web.item.editMetadata.resetToProvider": [
     {
       "type": 0,
@@ -131091,12 +131173,6 @@
       "value": "\u202E…\u202C"
     }
   ],
-  "web.item.episodeOrder.basedOn": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EBase order\u202C"
-    }
-  ],
   "web.item.episodeOrder.change": [
     {
       "type": 0,
@@ -131109,10 +131185,18 @@
       "value": "\u200F\u202ESomeone else changed this series' episode order since you opened it. Review your choice, then apply again to replace it.\u202C"
     }
   ],
-  "web.item.episodeOrder.defaultOrder": [
+  "web.item.episodeOrder.conflictInlineNow": [
     {
       "type": 0,
-      "value": "\u200F\u202Edefault order\u202C"
+      "value": "\u200F\u202ESomeone else changed this series' episode order since you opened it. It's now \u202C"
+    },
+    {
+      "type": 1,
+      "value": "order"
+    },
+    {
+      "type": 0,
+      "value": "\u202E. Review your choice, then apply again to replace it.\u202C"
     }
   ],
   "web.item.episodeOrder.description": [
@@ -131177,12 +131261,6 @@
       "value": "\u200F\u202EFile naming\u202C"
     }
   ],
-  "web.item.episodeOrder.files.order": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ESame as the episode order\u202C"
-    }
-  ],
   "web.item.episodeOrder.files.titlesMatch": [
     {
       "type": 0,
@@ -131203,18 +131281,6 @@
     {
       "type": 0,
       "value": "\u202E file titles match\u202C"
-    }
-  ],
-  "web.item.episodeOrder.files.tmdb": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ETMDB seasons\u202C"
-    }
-  ],
-  "web.item.episodeOrder.files.tvdb": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ETVDB aired order\u202C"
     }
   ],
   "web.item.episodeOrder.footer": [
@@ -131341,6 +131407,12 @@
     {
       "type": 0,
       "value": "\u202E”\u202C"
+    }
+  ],
+  "web.item.episodeOrder.order.defaultName": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAired order\u202C"
     }
   ],
   "web.item.episodeOrder.order.episodes": [
@@ -131555,7 +131627,51 @@
       "value": "\u200F\u202EShow files\u202C"
     }
   ],
-  "web.item.episodeOrder.preview.specialsCount": [
+  "web.item.episodeOrder.preview.specialsWithFile": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "linked"
+    },
+    {
+      "type": 0,
+      "value": "\u202E of \u202C"
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E special has a file\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E specials have a file\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.item.episodeOrder.preview.titleMismatch": [
     {
       "type": 6,
       "value": "count",
@@ -131571,7 +131687,7 @@
             },
             {
               "type": 0,
-              "value": "\u202E special\u202C"
+              "value": "\u202E file would play under a different episode's title\u202C"
             }
           ]
         },
@@ -131586,13 +131702,19 @@
             },
             {
               "type": 0,
-              "value": "\u202E specials\u202C"
+              "value": "\u202E files would play under a different episode's title\u202C"
             }
           ]
         }
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.item.episodeOrder.preview.titleMismatchBody": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETheir numbers fit this order, but the titles in their names belong to other episodes. They are probably named in another order.\u202C"
     }
   ],
   "web.item.episodeOrder.preview.unmatchedTitle": [
@@ -131611,7 +131733,7 @@
             },
             {
               "type": 0,
-              "value": "\u202E file doesn't fit this order and won't be linked\u202C"
+              "value": "\u202E file doesn't fit this order and won't be placed\u202C"
             }
           ]
         },
@@ -131626,7 +131748,7 @@
             },
             {
               "type": 0,
-              "value": "\u202E files don't fit this order and won't be linked\u202C"
+              "value": "\u202E files don't fit this order and won't be placed\u202C"
             }
           ]
         }

@@ -16,9 +16,12 @@ import { usePaneScrollElement } from "@/hooks/usePaneScrollElement";
 import { useT } from "@/i18n";
 import {
   asProvider,
+  bestTitledFiles,
   fileOrderLabel,
+  fitOf,
   providerLabel,
   suggestedFiles,
+  titleMismatches,
   type FileOrder,
   type Provider,
 } from "@/lib/episodeOrder";
@@ -67,6 +70,7 @@ export function EpisodeOrderSeasonsView({
   choice,
   structure,
   files,
+  orderLabel,
   busy = false,
   onReadFilesAs,
 }: {
@@ -77,6 +81,8 @@ export function EpisodeOrderSeasonsView({
   structure: Provider;
   /** The order the file names follow. */
   files: FileOrder;
+  /** The chosen order's name, which "order" files are named in. */
+  orderLabel: string;
   /** Custom is loading in its place: shown dimmed, without input. */
   busy?: boolean;
   onReadFilesAs: (files: FileOrder) => void;
@@ -100,7 +106,18 @@ export function EpisodeOrderSeasonsView({
     seasons.find((s) => s.episodes.some((e) => e.file)) ??
     seasons[0];
   const missingFiles = data ? data.file_count - data.matched_files : 0;
-  const suggestion = suggestedFiles(data, files, structure);
+  // Files whose numbers fit but whose titles name other episodes would play
+  // under the wrong title: that leads, with the reading whose titles agree.
+  const mismatched = titleMismatches(fitOf(data, files, structure));
+  const titledBetter = mismatched > 0 ? bestTitledFiles(data, files, structure) : undefined;
+  const titleSuggestion = titledBetter !== files ? titledBetter : undefined;
+  const placeSuggestion = suggestedFiles(data, files, structure);
+  const readAs = (suggestion: FileOrder) => ({
+    label: t("web.item.episodeOrder.preview.readAs", {
+      order: fileOrderLabel(t, suggestion, orderLabel),
+    }),
+    onClick: () => onReadFilesAs(suggestion),
+  });
   const provider = providerLabel(data?.structure_provider || structure);
 
   if (!data) {
@@ -125,17 +142,23 @@ export function EpisodeOrderSeasonsView({
     );
   }
 
-  const regularEpisodes = regular.reduce((n, s) => n + s.episodes.length, 0);
-  const shownEpisodes = seasons.flatMap((s) => s.episodes);
-  const linked = withFile(shownEpisodes);
+  const regularEpisodes = regular.flatMap((s) => s.episodes);
+  const linked = withFile(regularEpisodes);
+  // Regular episodes without a file, or files left unplaced, are worth a
+  // look; specials without files are usual and leave the counts neutral.
+  const filesShort = missingFiles > 0 || linked < regularEpisodes.length;
   const nameOf = (s: ShownSeason) => seasonLabel(t, s.number, s.title);
+  const withFileText = (s: ShownSeason) =>
+    t(
+      s.number === 0
+        ? "web.item.episodeOrder.preview.specialsWithFile"
+        : "web.item.episodeOrder.preview.withFile",
+      { linked: withFile(s.episodes), count: s.episodes.length },
+    );
   const seasonButton = (s: ShownSeason) => {
     const meta = [
       t("web.item.arrangeSeasons.episodeCount", { count: s.episodes.length }),
-      t("web.item.episodeOrder.preview.withFile", {
-        linked: withFile(s.episodes),
-        count: s.episodes.length,
-      }),
+      withFileText(s),
     ];
     return (
       <li key={s.number}>
@@ -166,30 +189,18 @@ export function EpisodeOrderSeasonsView({
     <div className="motion-safe:animate-in motion-safe:fade-in-0 flex min-h-0 flex-1 flex-col motion-safe:duration-200 max-sm:flex-none">
       <div className="border-border/10 text-muted-foreground flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b px-5 py-2.5 text-xs">
         <span>{t("web.item.arrangeSeasons.seasonCount", { count: regular.length })}</span>
-        <span>{t("web.item.arrangeSeasons.episodeCount", { count: regularEpisodes })}</span>
-        {specials && specials.episodes.length > 0 && (
-          <span>
-            {t("web.item.episodeOrder.preview.specialsCount", {
-              count: specials.episodes.length,
-            })}
-          </span>
-        )}
-        <span
-          className={cn(
-            "font-medium",
-            linked === shownEpisodes.length ? "text-success-label" : "text-warning-label",
-          )}
-        >
+        <span className={cn(filesShort && "text-warning-label font-medium")}>
           {t("web.item.episodeOrder.preview.withFile", {
             linked,
-            count: shownEpisodes.length,
+            count: regularEpisodes.length,
           })}
         </span>
+        {specials && specials.episodes.length > 0 && <span>{withFileText(specials)}</span>}
         {switching && <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />}
         <span className="min-w-0 flex-1 basis-60">{t("web.item.episodeOrder.readOnlyHint")}</span>
       </div>
 
-      {(data.structure_provider !== structure || missingFiles > 0) && (
+      {(data.structure_provider !== structure || mismatched > 0 || missingFiles > 0) && (
         <div className="shrink-0 px-5 pt-4">
           {data.structure_provider !== structure && (
             <Notice
@@ -200,18 +211,23 @@ export function EpisodeOrderSeasonsView({
               })}
             />
           )}
+          {mismatched > 0 && (
+            <Notice
+              tone="warn"
+              title={t("web.item.episodeOrder.preview.titleMismatch", { count: mismatched })}
+              action={titleSuggestion ? readAs(titleSuggestion) : undefined}
+            >
+              {t("web.item.episodeOrder.preview.titleMismatchBody")}
+            </Notice>
+          )}
           {missingFiles > 0 && (
             <Notice
               tone="warn"
               title={t("web.item.episodeOrder.preview.unmatchedTitle", { count: missingFiles })}
               action={
-                suggestion
-                  ? {
-                      label: t("web.item.episodeOrder.preview.readAs", {
-                        order: fileOrderLabel(t, suggestion),
-                      }),
-                      onClick: () => onReadFilesAs(suggestion),
-                    }
+                // One button per reading: the title warning above may offer it.
+                placeSuggestion && placeSuggestion !== titleSuggestion
+                  ? readAs(placeSuggestion)
                   : undefined
               }
             >

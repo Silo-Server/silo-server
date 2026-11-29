@@ -1,7 +1,9 @@
 /**
  * The episode order dialog: one read per order picked, unsaved choices
- * guarded, a conflicting save kept open for another try, and Escape during a
- * keyboard drag left to the drag.
+ * guarded, a conflicting save kept open for another try, Escape during a
+ * keyboard drag left to the drag, and how the files fit: titles that
+ * disagree lead, the offered reading named like the order, and specials
+ * counted apart from episodes.
  */
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -39,12 +41,20 @@ const GET_ORDER = "GET /api/v2/admin/items/{id}/episode-order";
 const GET_SEASONS = "GET /api/v2/admin/items/{id}/custom-seasons";
 const PUT_ORDER = "PUT /api/v2/admin/items/{id}/episode-order";
 
-function orderState(layout: "seasons" | "custom") {
+function orderState(
+  layout: "seasons" | "absolute" | "custom",
+  choice: { order_id?: string; file_order?: string; order_name?: string } = {},
+) {
   return {
     inherited: false,
     library_provider: "tvdb",
-    order_name: "",
-    choice: { provider: "tvdb", order_id: "", file_order: "", layout },
+    order_name: choice.order_name ?? "",
+    choice: {
+      provider: "tvdb",
+      order_id: choice.order_id ?? "",
+      file_order: choice.file_order ?? "",
+      layout,
+    },
     providers: [
       {
         provider: "tvdb",
@@ -82,8 +92,21 @@ const episode = (n: number, season: number) => ({
   placed_automatically: false,
 });
 
-function seasonsAnswer(call: RecordedCall) {
+interface Fits {
+  matched_files?: number;
+  unmatched_files?: string[];
+  file_order_fits?: {
+    file_order: string;
+    matched_files: number;
+    titled_files: number;
+    title_matches: number;
+  }[];
+  specials?: (Omit<ReturnType<typeof episode>, "file"> & { file?: string })[];
+}
+
+function seasonsAnswer(call: RecordedCall, fits: Fits = {}) {
   const query = call.query ?? {};
+  const { specials = [], ...fileFits } = fits;
   return {
     saved: !query.start_over,
     structure_provider: "tvdb",
@@ -110,12 +133,13 @@ function seasonsAnswer(call: RecordedCall) {
         provider_overview: "",
         episodes: [episode(3, 2)],
       },
-      { number: 0, title: "", overview: "", provider_title: "Specials", episodes: [] },
+      { number: 0, title: "", overview: "", provider_title: "Specials", episodes: specials },
     ],
     file_count: 3,
     matched_files: 3,
-    unmatched_files: [],
+    unmatched_files: [] as string[],
     file_order_fits: [{ file_order: "", matched_files: 3, titled_files: 0, title_matches: 0 }],
+    ...fileFits,
   };
 }
 
@@ -123,9 +147,12 @@ function UnsavedProbe() {
   return <output aria-label="unsaved">{String(useHasUnsavedChanges())}</output>;
 }
 
-function show(layout: "seasons" | "custom" = "seasons") {
-  v2Recorder.answer(GET_ORDER, orderState(layout));
-  v2Recorder.answer(GET_SEASONS, seasonsAnswer);
+function show(
+  layout: "seasons" | "custom" = "seasons",
+  { state = orderState(layout), fits }: { state?: ReturnType<typeof orderState>; fits?: Fits } = {},
+) {
+  v2Recorder.answer(GET_ORDER, state);
+  v2Recorder.answer(GET_SEASONS, (call: RecordedCall) => seasonsAnswer(call, fits));
   const onOpenChange = vi.fn();
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const router = createMemoryRouter([
@@ -149,7 +176,7 @@ function show(layout: "seasons" | "custom" = "seasons") {
 
 async function pickDVDOrder() {
   const user = userEvent.setup();
-  await user.click(await screen.findByRole("button", { name: /^Source.*TVDB aired order/ }));
+  await user.click(await screen.findByRole("button", { name: /^Episode order.*TVDB aired order/ }));
   await user.click(await screen.findByRole("radio", { name: /DVD Order/ }));
   return user;
 }
@@ -215,7 +242,7 @@ describe("EpisodeOrderDialog", () => {
       ),
     ).toBeInTheDocument();
     expect(onOpenChange).not.toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: /^Source.*DVD Order/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Episode order.*DVD Order/ })).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Apply order" }));
     await waitFor(() => expect(v2Recorder.callsOf(PUT_ORDER)).toHaveLength(2));
@@ -238,5 +265,58 @@ describe("EpisodeOrderDialog", () => {
 
     expect(onOpenChange).not.toHaveBeenCalled();
     expect(screen.queryByText("Discard your changes?")).not.toBeInTheDocument();
+  });
+
+  it("names the offered file reading like the order it reads", async () => {
+    show("seasons", {
+      state: orderState("seasons", {
+        order_id: "dvd",
+        file_order: "tvdb",
+        order_name: "DVD Order",
+      }),
+      fits: {
+        matched_files: 2,
+        unmatched_files: ["Show - S03E09.mkv"],
+        file_order_fits: [
+          { file_order: "tvdb", matched_files: 2, titled_files: 0, title_matches: 0 },
+          { file_order: "order", matched_files: 3, titled_files: 0, title_matches: 0 },
+        ],
+      },
+    });
+
+    expect(
+      await screen.findByRole("button", { name: "Read files as TVDB “DVD Order”" }),
+    ).toBeInTheDocument();
+  });
+
+  it("leads with files that would play under another episode's title", async () => {
+    show("seasons", {
+      fits: {
+        file_order_fits: [{ file_order: "", matched_files: 3, titled_files: 3, title_matches: 1 }],
+      },
+    });
+
+    expect(
+      await screen.findByText("2 files would play under a different episode's title"),
+    ).toBeInTheDocument();
+    // Every file is placed, but not every title agrees: the badge is no
+    // all-clear.
+    expect(screen.getByText("Every file placed")).toHaveClass("text-warning-label");
+  });
+
+  it("counts specials apart from episodes", async () => {
+    show("seasons", {
+      fits: {
+        specials: [
+          { ...episode(4, 0), file: undefined },
+          { ...episode(5, 0), file: undefined },
+        ],
+      },
+    });
+
+    const episodes = await screen.findByText("3 of 3 episodes have a file");
+    expect(screen.getByText("0 of 2 specials have a file")).toBeInTheDocument();
+    // Specials without files are usual: nothing to warn about.
+    expect(episodes).not.toHaveClass("text-warning-label");
   });
 });

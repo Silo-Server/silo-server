@@ -1,4 +1,8 @@
-import type { CustomSeasons, EpisodeOrderFileFit } from "@/hooks/queries/episodeOrder";
+import type {
+  CustomSeasons,
+  EpisodeOrderFileFit,
+  EpisodeOrderState,
+} from "@/hooks/queries/episodeOrder";
 import type { Translate } from "@/i18n";
 
 /** A provider that numbers a series' episodes. */
@@ -34,8 +38,8 @@ export function providerLabel(provider: string): string {
 }
 
 /**
- * Names an episode order: TVDB aired order, TMDB default order, or a named
- * order such as TMDB “Story Arcs”.
+ * Names an episode order, the same wherever it shows: TVDB aired order for a
+ * provider's default order, or a named order such as TMDB “Story Arcs”.
  */
 export function episodeOrderLabel(
   t: Translate,
@@ -49,24 +53,83 @@ export function episodeOrderLabel(
   }
   return t("web.item.episodeOrder.providerOrder", {
     provider: label,
-    order: t(
-      provider === "tvdb"
-        ? "web.item.episodeOrder.airedOrder"
-        : "web.item.episodeOrder.defaultOrder",
-    ),
+    order: t("web.item.episodeOrder.airedOrder"),
   });
 }
 
-/** Names the order a series' files are named in. */
-export function fileOrderLabel(t: Translate, files: FileOrder): string {
-  return t(
-    files === "order"
-      ? "web.item.episodeOrder.files.order"
-      : files === "tvdb"
-        ? "web.item.episodeOrder.files.tvdb"
-        : "web.item.episodeOrder.files.tmdb",
+/**
+ * Names the order a series' files are named in: a provider's default order,
+ * or for "order" the chosen order by its own name (chosenOrder).
+ */
+export function fileOrderLabel(t: Translate, files: FileOrder, chosenOrder: string): string {
+  return files === "order" ? chosenOrder : episodeOrderLabel(t, files, "");
+}
+
+/** A series' saved episode order in words: its order, layout and file naming. */
+export function episodeOrderSummary(
+  t: Translate,
+  state: Pick<EpisodeOrderState, "choice" | "library_provider" | "order_name" | "inherited">,
+): string {
+  const { choice } = state;
+  const provider = asProvider(choice.provider || state.library_provider);
+  const order = episodeOrderLabel(t, provider, choice.order_id, state.order_name);
+  let summary = order;
+  if (choice.layout === "absolute")
+    summary = t("web.item.episodeOrder.summaryAbsolute", { order: summary });
+  if (choice.layout === "custom")
+    summary = t("web.item.episodeOrder.summaryCustom", { order: summary });
+  // "order" names the files in the order itself, which the summary already says.
+  if (
+    (choice.file_order === "tvdb" || choice.file_order === "tmdb") &&
+    choice.file_order !== provider
+  )
+    summary = t("web.item.episodeOrder.summaryFiles", {
+      order: summary,
+      files: fileOrderLabel(t, choice.file_order, order),
+    });
+  if (state.inherited) summary = t("web.item.episodeOrder.summaryLibrary", { summary });
+  return summary;
+}
+
+/** What an order label reads from the dialog's draft. */
+interface OrderDraft {
+  source: string;
+  /** An order of the source provider; empty is its default order. */
+  orderId: string;
+}
+
+/** The orders of the draft's provider, and which of them is chosen. */
+export function ordersOf(state: EpisodeOrderState, draft: OrderDraft, structure: Provider) {
+  const entry = state.providers.find((p) => p.provider === structure);
+  const orders = entry?.orders ?? [];
+  const defaultOrder = orders.find((o) => o.is_default);
+  const selected =
+    draft.source === "library"
+      ? defaultOrder
+      : (orders.find((o) => o.id === draft.orderId) ??
+        (draft.orderId === "" ? defaultOrder : undefined));
+  return { entry, orders, selected };
+}
+
+/** The draft's order by the name it has everywhere: TVDB aired order, TVDB “DVD Order”. */
+export function chosenOrderLabel(
+  t: Translate,
+  state: EpisodeOrderState,
+  draft: OrderDraft,
+  structure: Provider,
+): string {
+  const { selected } = ordersOf(state, draft, structure);
+  return episodeOrderLabel(
+    t,
+    structure,
+    draft.source === "library" || selected?.is_default ? "" : draft.orderId,
+    selected?.name ?? (draft.orderId === state.choice.order_id ? state.order_name : undefined),
   );
 }
+
+/** Placed files whose name carries the title of another episode than theirs. */
+export const titleMismatches = (fit: EpisodeOrderFileFit | undefined) =>
+  fit ? fit.titled_files - fit.title_matches : 0;
 
 /** The file order a fit reads names in; empty is the order's own provider. */
 const fitFiles = (fileOrder: string, structure: Provider): FileOrder =>

@@ -114599,12 +114599,6 @@
       "value": "……"
     }
   ],
-  "web.item.episodeOrder.basedOn": [
-    {
-      "type": 0,
-      "value": "基础顺序"
-    }
-  ],
   "web.item.episodeOrder.change": [
     {
       "type": 0,
@@ -114615,12 +114609,6 @@
     {
       "type": 0,
       "value": "自你打开以来，其他人已更改此剧集的分集顺序。请检查你的选择，然后再次应用以替换它。"
-    }
-  ],
-  "web.item.episodeOrder.defaultOrder": [
-    {
-      "type": 0,
-      "value": "默认顺序"
     }
   ],
   "web.item.episodeOrder.description": [
@@ -114681,12 +114669,6 @@
       "value": "文件命名"
     }
   ],
-  "web.item.episodeOrder.files.order": [
-    {
-      "type": 0,
-      "value": "与分集顺序相同"
-    }
-  ],
   "web.item.episodeOrder.files.titlesMatch": [
     {
       "type": 1,
@@ -114703,18 +114685,6 @@
     {
       "type": 0,
       "value": "个匹配"
-    }
-  ],
-  "web.item.episodeOrder.files.tmdb": [
-    {
-      "type": 0,
-      "value": "TMDB季"
-    }
-  ],
-  "web.item.episodeOrder.files.tvdb": [
-    {
-      "type": 0,
-      "value": "TVDB播出顺序"
     }
   ],
   "web.item.episodeOrder.footer": [
@@ -114996,27 +114966,6 @@
     {
       "type": 0,
       "value": "显示文件"
-    }
-  ],
-  "web.item.episodeOrder.preview.specialsCount": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "other": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": "个特别篇"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
     }
   ],
   "web.item.episodeOrder.preview.unmatchedTitle": [

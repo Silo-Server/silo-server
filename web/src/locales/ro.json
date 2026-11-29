@@ -136180,12 +136180,6 @@
       "value": "…"
     }
   ],
-  "web.item.episodeOrder.basedOn": [
-    {
-      "type": 0,
-      "value": "Ordinea de bază"
-    }
-  ],
   "web.item.episodeOrder.change": [
     {
       "type": 0,
@@ -136196,12 +136190,6 @@
     {
       "type": 0,
       "value": "Altcineva a modificat ordinea episoadelor acestui serial după ce ați deschis-o. Verificați alegerea, apoi aplicați din nou pentru a o înlocui."
-    }
-  ],
-  "web.item.episodeOrder.defaultOrder": [
-    {
-      "type": 0,
-      "value": "ordinea implicită"
     }
   ],
   "web.item.episodeOrder.description": [
@@ -136262,12 +136250,6 @@
       "value": "Denumirea fișierelor"
     }
   ],
-  "web.item.episodeOrder.files.order": [
-    {
-      "type": 0,
-      "value": "La fel ca ordinea episoadelor"
-    }
-  ],
   "web.item.episodeOrder.files.titlesMatch": [
     {
       "type": 0,
@@ -136284,18 +136266,6 @@
     {
       "type": 1,
       "value": "titled"
-    }
-  ],
-  "web.item.episodeOrder.files.tmdb": [
-    {
-      "type": 0,
-      "value": "Sezoane TMDB"
-    }
-  ],
-  "web.item.episodeOrder.files.tvdb": [
-    {
-      "type": 0,
-      "value": "Ordinea de difuzare TVDB"
     }
   ],
   "web.item.episodeOrder.footer": [
@@ -136635,49 +136605,6 @@
     {
       "type": 0,
       "value": "Afișați fișierele"
-    }
-  ],
-  "web.item.episodeOrder.preview.specialsCount": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " episod special"
-            }
-          ]
-        },
-        "few": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " episoade speciale"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " de episoade speciale"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
     }
   ],
   "web.item.episodeOrder.preview.unmatchedTitle": [

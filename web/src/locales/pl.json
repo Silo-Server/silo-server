@@ -147859,12 +147859,6 @@
       "value": "…"
     }
   ],
-  "web.item.episodeOrder.basedOn": [
-    {
-      "type": 0,
-      "value": "Kolejność bazowa"
-    }
-  ],
   "web.item.episodeOrder.change": [
     {
       "type": 0,
@@ -147875,12 +147869,6 @@
     {
       "type": 0,
       "value": "Ktoś inny zmienił kolejność odcinków tego serialu po otwarciu tego okna. Sprawdź swój wybór i zastosuj go ponownie, aby ją zastąpić."
-    }
-  ],
-  "web.item.episodeOrder.defaultOrder": [
-    {
-      "type": 0,
-      "value": "kolejność domyślna"
     }
   ],
   "web.item.episodeOrder.description": [
@@ -147945,12 +147933,6 @@
       "value": "Nazwy plików"
     }
   ],
-  "web.item.episodeOrder.files.order": [
-    {
-      "type": 0,
-      "value": "Taka sama jak kolejność odcinków"
-    }
-  ],
   "web.item.episodeOrder.files.titlesMatch": [
     {
       "type": 0,
@@ -147967,18 +147949,6 @@
     {
       "type": 1,
       "value": "titled"
-    }
-  ],
-  "web.item.episodeOrder.files.tmdb": [
-    {
-      "type": 0,
-      "value": "Sezony TMDB"
-    }
-  ],
-  "web.item.episodeOrder.files.tvdb": [
-    {
-      "type": 0,
-      "value": "Kolejność emisji TVDB"
     }
   ],
   "web.item.episodeOrder.footer": [
@@ -148351,60 +148321,6 @@
     {
       "type": 0,
       "value": "Pokaż pliki"
-    }
-  ],
-  "web.item.episodeOrder.preview.specialsCount": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " odcinek specjalny"
-            }
-          ]
-        },
-        "few": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " odcinki specjalne"
-            }
-          ]
-        },
-        "many": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " odcinków specjalnych"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " odcinka specjalnego"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
     }
   ],
   "web.item.episodeOrder.preview.unmatchedTitle": [

@@ -148456,12 +148456,6 @@
       "value": "»…"
     }
   ],
-  "web.item.episodeOrder.basedOn": [
-    {
-      "type": 0,
-      "value": "Исходный порядок"
-    }
-  ],
   "web.item.episodeOrder.change": [
     {
       "type": 0,
@@ -148472,12 +148466,6 @@
     {
       "type": 0,
       "value": "Пока окно было открыто, кто-то другой изменил порядок серий этого сериала. Проверьте свой выбор и примените его снова, чтобы заменить чужие изменения."
-    }
-  ],
-  "web.item.episodeOrder.defaultOrder": [
-    {
-      "type": 0,
-      "value": "порядок по умолчанию"
     }
   ],
   "web.item.episodeOrder.description": [
@@ -148538,12 +148526,6 @@
       "value": "Именование файлов"
     }
   ],
-  "web.item.episodeOrder.files.order": [
-    {
-      "type": 0,
-      "value": "Как в порядке серий"
-    }
-  ],
   "web.item.episodeOrder.files.titlesMatch": [
     {
       "type": 0,
@@ -148560,18 +148542,6 @@
     {
       "type": 1,
       "value": "titled"
-    }
-  ],
-  "web.item.episodeOrder.files.tmdb": [
-    {
-      "type": 0,
-      "value": "Сезоны TMDB"
-    }
-  ],
-  "web.item.episodeOrder.files.tvdb": [
-    {
-      "type": 0,
-      "value": "TVDB, порядок выхода"
     }
   ],
   "web.item.episodeOrder.footer": [
@@ -148948,60 +148918,6 @@
     {
       "type": 0,
       "value": "Показать файлы"
-    }
-  ],
-  "web.item.episodeOrder.preview.specialsCount": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " спецвыпуск"
-            }
-          ]
-        },
-        "few": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " спецвыпуска"
-            }
-          ]
-        },
-        "many": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " спецвыпусков"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " спецвыпуска"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
     }
   ],
   "web.item.episodeOrder.preview.unmatchedTitle": [

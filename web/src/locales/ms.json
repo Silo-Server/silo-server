@@ -113657,12 +113657,6 @@
       "value": "…"
     }
   ],
-  "web.item.episodeOrder.basedOn": [
-    {
-      "type": 0,
-      "value": "Susunan asas"
-    }
-  ],
   "web.item.episodeOrder.change": [
     {
       "type": 0,
@@ -113673,12 +113667,6 @@
     {
       "type": 0,
       "value": "Orang lain telah menukar susunan episod siri ini sejak anda membukanya. Semak pilihan anda, kemudian gunakan sekali lagi untuk menggantikannya."
-    }
-  ],
-  "web.item.episodeOrder.defaultOrder": [
-    {
-      "type": 0,
-      "value": "susunan lalai"
     }
   ],
   "web.item.episodeOrder.description": [
@@ -113739,12 +113727,6 @@
       "value": "Penamaan fail"
     }
   ],
-  "web.item.episodeOrder.files.order": [
-    {
-      "type": 0,
-      "value": "Sama seperti susunan episod"
-    }
-  ],
   "web.item.episodeOrder.files.titlesMatch": [
     {
       "type": 1,
@@ -113761,18 +113743,6 @@
     {
       "type": 0,
       "value": " tajuk fail sepadan"
-    }
-  ],
-  "web.item.episodeOrder.files.tmdb": [
-    {
-      "type": 0,
-      "value": "Musim TMDB"
-    }
-  ],
-  "web.item.episodeOrder.files.tvdb": [
-    {
-      "type": 0,
-      "value": "Susunan tayangan TVDB"
     }
   ],
   "web.item.episodeOrder.footer": [
@@ -114050,27 +114020,6 @@
     {
       "type": 0,
       "value": "Tunjukkan fail"
-    }
-  ],
-  "web.item.episodeOrder.preview.specialsCount": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "other": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " episod khas"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
     }
   ],
   "web.item.episodeOrder.preview.unmatchedTitle": [

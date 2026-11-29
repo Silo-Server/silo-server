@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { History, Loader2 } from "lucide-react";
+import { ChevronRight, History, Loader2 } from "lucide-react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import {
   EpisodeOrderSeasonsView,
@@ -44,8 +44,8 @@ import { useT } from "@/i18n";
 import {
   asProvider,
   bestTitledFiles,
+  chosenOrderLabel,
   fileOrderLabel,
-  fitOf,
   type FileOrder,
   type Provider,
 } from "@/lib/episodeOrder";
@@ -297,15 +297,14 @@ function Editor({
     );
   }
 
-  const currentFit = draft ? fitOf(fits, draft.files, structure) : undefined;
   const unplaced = fits ? fits.file_count - fits.matched_files : 0;
-  // The file naming shows in full when it is not the order's own or does
-  // not fit; otherwise one line says what it is.
-  const filesMatter =
-    showFiles ||
-    (!!draft && draft.files !== structure) ||
-    unplaced > 0 ||
-    (!!currentFit && currentFit.title_matches < currentFit.titled_files);
+  const orderLabel = state && draft ? chosenOrderLabel(t, state, draft, structure) : "";
+  // The file naming shows in full once it is not the order's own, and stays
+  // so; otherwise one line says what it is. How the files fit plays no part,
+  // so the header keeps its shape when the fits load: the preview warns about
+  // files that don't fit and offers a better reading.
+  const filesMatter = showFiles || (!!draft && draft.files !== structure);
+  if (filesMatter && !showFiles) setShowFiles(true);
 
   return (
     <Dialog open onOpenChange={(next) => !next && requestClose()}>
@@ -340,7 +339,6 @@ function Editor({
                 state={state}
                 draft={draft}
                 structure={structure}
-                basedOn={custom}
                 fits={fits}
                 onChange={update}
               />
@@ -348,6 +346,7 @@ function Editor({
                 <FilesPicker
                   draft={draft}
                   structure={structure}
+                  orderLabel={orderLabel}
                   fits={fits}
                   onChange={chooseFiles}
                 />
@@ -355,11 +354,17 @@ function Editor({
                 <button
                   type="button"
                   onClick={() => setShowFiles(true)}
-                  className="text-muted-foreground hover:text-foreground self-center rounded px-1 py-1 text-xs underline-offset-2 hover:underline"
+                  className="text-muted-foreground hover:text-foreground group flex min-h-9 items-center gap-1.5 self-center rounded-lg px-2 text-start text-xs"
                 >
-                  {t("web.item.episodeOrder.files.compact", {
-                    naming: fileOrderLabel(t, draft.files),
-                  })}
+                  <span>
+                    {t("web.item.episodeOrder.files.compact", {
+                      naming: fileOrderLabel(t, draft.files, orderLabel),
+                    })}
+                  </span>
+                  <span className="text-primary flex items-center font-medium group-hover:underline">
+                    {t("web.item.episodeOrder.change")}
+                    <ChevronRight className="size-3.5 rtl:rotate-180" aria-hidden="true" />
+                  </span>
                 </button>
               )}
               <LayoutSwitch
@@ -399,6 +404,7 @@ function Editor({
                 busy={custom}
                 structure={structure}
                 files={draft.files}
+                orderLabel={orderLabel}
                 onReadFilesAs={chooseFiles}
               />
             )}

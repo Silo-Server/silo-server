@@ -115087,12 +115087,6 @@
       "value": " ใหม่…"
     }
   ],
-  "web.item.episodeOrder.basedOn": [
-    {
-      "type": 0,
-      "value": "ลำดับพื้นฐาน"
-    }
-  ],
   "web.item.episodeOrder.change": [
     {
       "type": 0,
@@ -115103,12 +115097,6 @@
     {
       "type": 0,
       "value": "มีผู้อื่นเปลี่ยนลำดับตอนของซีรีส์นี้หลังจากที่คุณเปิด โปรดตรวจสอบตัวเลือกของคุณ แล้วใช้อีกครั้งเพื่อแทนที่"
-    }
-  ],
-  "web.item.episodeOrder.defaultOrder": [
-    {
-      "type": 0,
-      "value": "ลำดับเริ่มต้น"
     }
   ],
   "web.item.episodeOrder.description": [
@@ -115173,12 +115161,6 @@
       "value": "การตั้งชื่อไฟล์"
     }
   ],
-  "web.item.episodeOrder.files.order": [
-    {
-      "type": 0,
-      "value": "เหมือนกับลำดับตอน"
-    }
-  ],
   "web.item.episodeOrder.files.titlesMatch": [
     {
       "type": 0,
@@ -115199,18 +115181,6 @@
     {
       "type": 0,
       "value": " ไฟล์"
-    }
-  ],
-  "web.item.episodeOrder.files.tmdb": [
-    {
-      "type": 0,
-      "value": "ซีซั่นของ TMDB"
-    }
-  ],
-  "web.item.episodeOrder.files.tvdb": [
-    {
-      "type": 0,
-      "value": "ลำดับการออกอากาศของ TVDB"
     }
   ],
   "web.item.episodeOrder.footer": [
@@ -115488,31 +115458,6 @@
     {
       "type": 0,
       "value": "แสดงไฟล์"
-    }
-  ],
-  "web.item.episodeOrder.preview.specialsCount": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "ตอนพิเศษ "
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " ตอน"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
     }
   ],
   "web.item.episodeOrder.preview.unmatchedTitle": [

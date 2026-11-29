@@ -123795,6 +123795,30 @@
       "value": "order"
     }
   ],
+  "web.item.arrangeSeasons.fromCode": [
+    {
+      "type": 0,
+      "value": "from "
+    },
+    {
+      "type": 8,
+      "value": "mono",
+      "children": [
+        {
+          "type": 1,
+          "value": "provider"
+        },
+        {
+          "type": 0,
+          "value": " "
+        },
+        {
+          "type": 1,
+          "value": "episode"
+        }
+      ]
+    }
+  ],
   "web.item.arrangeSeasons.fromProvider": [
     {
       "type": 0,
@@ -123817,6 +123841,24 @@
     {
       "type": 0,
       "value": "Keep editing"
+    }
+  ],
+  "web.item.arrangeSeasons.metaNoteNoProvider": [
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " has no details for season "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": ". A title, description or poster you add here stays with this season wherever it moves."
     }
   ],
   "web.item.arrangeSeasons.metaNoteSeasons": [
@@ -124099,6 +124141,12 @@
     {
       "type": 0,
       "value": "Your changes are lost, and the seasons start again from the order."
+    }
+  ],
+  "web.item.arrangeSeasons.titleDefault": [
+    {
+      "type": 0,
+      "value": "Default"
     }
   ],
   "web.item.arrangeSeasons.titleLabel": [
@@ -124577,6 +124625,36 @@
       "value": "This will unlock all fields on this series and refresh metadata from your providers. Any manual edits to the series will be overwritten. Locked seasons and episodes keep their edits."
     }
   ],
+  "web.item.editMetadata.resetReorderedSeries": [
+    {
+      "type": 0,
+      "value": "This series uses its own episode order, so "
+    },
+    {
+      "type": 1,
+      "value": "reset"
+    },
+    {
+      "type": 0,
+      "value": " works only on the whole series. To change the order, open the series and choose "
+    },
+    {
+      "type": 1,
+      "value": "manage"
+    },
+    {
+      "type": 0,
+      "value": " → "
+    },
+    {
+      "type": 1,
+      "value": "episode_order"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
   "web.item.editMetadata.resetToProvider": [
     {
       "type": 0,
@@ -124795,12 +124873,6 @@
       "value": "…"
     }
   ],
-  "web.item.episodeOrder.basedOn": [
-    {
-      "type": 0,
-      "value": "Base order"
-    }
-  ],
   "web.item.episodeOrder.change": [
     {
       "type": 0,
@@ -124813,10 +124885,18 @@
       "value": "Someone else changed this series' episode order since you opened it. Review your choice, then apply again to replace it."
     }
   ],
-  "web.item.episodeOrder.defaultOrder": [
+  "web.item.episodeOrder.conflictInlineNow": [
     {
       "type": 0,
-      "value": "default order"
+      "value": "Someone else changed this series' episode order since you opened it. It's now "
+    },
+    {
+      "type": 1,
+      "value": "order"
+    },
+    {
+      "type": 0,
+      "value": ". Review your choice, then apply again to replace it."
     }
   ],
   "web.item.episodeOrder.description": [
@@ -124877,12 +124957,6 @@
       "value": "File naming"
     }
   ],
-  "web.item.episodeOrder.files.order": [
-    {
-      "type": 0,
-      "value": "Same as the episode order"
-    }
-  ],
   "web.item.episodeOrder.files.titlesMatch": [
     {
       "type": 1,
@@ -124899,18 +124973,6 @@
     {
       "type": 0,
       "value": " file titles match"
-    }
-  ],
-  "web.item.episodeOrder.files.tmdb": [
-    {
-      "type": 0,
-      "value": "TMDB seasons"
-    }
-  ],
-  "web.item.episodeOrder.files.tvdb": [
-    {
-      "type": 0,
-      "value": "TVDB aired order"
     }
   ],
   "web.item.episodeOrder.footer": [
@@ -125033,6 +125095,12 @@
     {
       "type": 0,
       "value": "”"
+    }
+  ],
+  "web.item.episodeOrder.order.defaultName": [
+    {
+      "type": 0,
+      "value": "Aired order"
     }
   ],
   "web.item.episodeOrder.order.episodes": [
@@ -125227,7 +125295,15 @@
       "value": "Show files"
     }
   ],
-  "web.item.episodeOrder.preview.specialsCount": [
+  "web.item.episodeOrder.preview.specialsWithFile": [
+    {
+      "type": 1,
+      "value": "linked"
+    },
+    {
+      "type": 0,
+      "value": " of "
+    },
     {
       "type": 6,
       "value": "count",
@@ -125239,7 +125315,7 @@
             },
             {
               "type": 0,
-              "value": " special"
+              "value": " special has a file"
             }
           ]
         },
@@ -125250,13 +125326,51 @@
             },
             {
               "type": 0,
-              "value": " specials"
+              "value": " specials have a file"
             }
           ]
         }
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.item.episodeOrder.preview.titleMismatch": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " file would play under a different episode's title"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " files would play under a different episode's title"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.item.episodeOrder.preview.titleMismatchBody": [
+    {
+      "type": 0,
+      "value": "Their numbers fit this order, but the titles in their names belong to other episodes. They are probably named in another order."
     }
   ],
   "web.item.episodeOrder.preview.unmatchedTitle": [
@@ -125271,7 +125385,7 @@
             },
             {
               "type": 0,
-              "value": " file doesn't fit this order and won't be linked"
+              "value": " file doesn't fit this order and won't be placed"
             }
           ]
         },
@@ -125282,7 +125396,7 @@
             },
             {
               "type": 0,
-              "value": " files don't fit this order and won't be linked"
+              "value": " files don't fit this order and won't be placed"
             }
           ]
         }

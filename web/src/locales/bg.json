@@ -125197,12 +125197,6 @@
       "value": "…"
     }
   ],
-  "web.item.episodeOrder.basedOn": [
-    {
-      "type": 0,
-      "value": "Изходен ред"
-    }
-  ],
   "web.item.episodeOrder.change": [
     {
       "type": 0,
@@ -125213,12 +125207,6 @@
     {
       "type": 0,
       "value": "Някой друг е променил реда на епизодите на този сериал, откакто го отворихте. Прегледайте избора си, след което приложете отново, за да го замените."
-    }
-  ],
-  "web.item.episodeOrder.defaultOrder": [
-    {
-      "type": 0,
-      "value": "ред по подразбиране"
     }
   ],
   "web.item.episodeOrder.description": [
@@ -125279,12 +125267,6 @@
       "value": "Именуване на файловете"
     }
   ],
-  "web.item.episodeOrder.files.order": [
-    {
-      "type": 0,
-      "value": "Като реда на епизодите"
-    }
-  ],
   "web.item.episodeOrder.files.titlesMatch": [
     {
       "type": 0,
@@ -125301,18 +125283,6 @@
     {
       "type": 1,
       "value": "titled"
-    }
-  ],
-  "web.item.episodeOrder.files.tmdb": [
-    {
-      "type": 0,
-      "value": "Сезони от TMDB"
-    }
-  ],
-  "web.item.episodeOrder.files.tvdb": [
-    {
-      "type": 0,
-      "value": "TVDB: ред на излъчване"
     }
   ],
   "web.item.episodeOrder.footer": [
@@ -125623,38 +125593,6 @@
     {
       "type": 0,
       "value": "Показване на файловете"
-    }
-  ],
-  "web.item.episodeOrder.preview.specialsCount": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " специален епизод"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " специални епизода"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
     }
   ],
   "web.item.episodeOrder.preview.unmatchedTitle": [

@@ -148850,12 +148850,6 @@
       "value": "“…"
     }
   ],
-  "web.item.episodeOrder.basedOn": [
-    {
-      "type": 0,
-      "value": "Pradinė tvarka"
-    }
-  ],
   "web.item.episodeOrder.change": [
     {
       "type": 0,
@@ -148866,12 +148860,6 @@
     {
       "type": 0,
       "value": "Kažkas kitas pakeitė šio serialo epizodų tvarką po to, kai ją atidarėte. Peržiūrėkite savo pasirinkimą ir taikykite dar kartą, kad ją pakeistumėte."
-    }
-  ],
-  "web.item.episodeOrder.defaultOrder": [
-    {
-      "type": 0,
-      "value": "numatytoji tvarka"
     }
   ],
   "web.item.episodeOrder.description": [
@@ -148932,12 +148920,6 @@
       "value": "Failų pavadinimai"
     }
   ],
-  "web.item.episodeOrder.files.order": [
-    {
-      "type": 0,
-      "value": "Kaip epizodų tvarka"
-    }
-  ],
   "web.item.episodeOrder.files.titlesMatch": [
     {
       "type": 0,
@@ -148954,18 +148936,6 @@
     {
       "type": 1,
       "value": "titled"
-    }
-  ],
-  "web.item.episodeOrder.files.tmdb": [
-    {
-      "type": 0,
-      "value": "TMDB sezonai"
-    }
-  ],
-  "web.item.episodeOrder.files.tvdb": [
-    {
-      "type": 0,
-      "value": "TVDB rodymo tvarka"
     }
   ],
   "web.item.episodeOrder.footer": [
@@ -149342,60 +149312,6 @@
     {
       "type": 0,
       "value": "Rodyti failus"
-    }
-  ],
-  "web.item.episodeOrder.preview.specialsCount": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " specialusis epizodas"
-            }
-          ]
-        },
-        "few": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " specialieji epizodai"
-            }
-          ]
-        },
-        "many": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " specialiojo epizodo"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " specialiųjų epizodų"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
     }
   ],
   "web.item.episodeOrder.preview.unmatchedTitle": [

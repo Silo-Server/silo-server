@@ -135380,12 +135380,6 @@
       "value": "…"
     }
   ],
-  "web.item.episodeOrder.basedOn": [
-    {
-      "type": 0,
-      "value": "Ordre de base"
-    }
-  ],
   "web.item.episodeOrder.change": [
     {
       "type": 0,
@@ -135396,12 +135390,6 @@
     {
       "type": 0,
       "value": "Quelqu’un d’autre a modifié l’ordre des épisodes de cette série depuis que vous l’avez ouvert. Vérifiez votre choix, puis appliquez-le à nouveau pour le remplacer."
-    }
-  ],
-  "web.item.episodeOrder.defaultOrder": [
-    {
-      "type": 0,
-      "value": "ordre par défaut"
     }
   ],
   "web.item.episodeOrder.description": [
@@ -135458,12 +135446,6 @@
       "value": "Nommage des fichiers"
     }
   ],
-  "web.item.episodeOrder.files.order": [
-    {
-      "type": 0,
-      "value": "Identique à l’ordre des épisodes"
-    }
-  ],
   "web.item.episodeOrder.files.titlesMatch": [
     {
       "type": 1,
@@ -135480,18 +135462,6 @@
     {
       "type": 0,
       "value": " correspondent"
-    }
-  ],
-  "web.item.episodeOrder.files.tmdb": [
-    {
-      "type": 0,
-      "value": "Saisons TMDB"
-    }
-  ],
-  "web.item.episodeOrder.files.tvdb": [
-    {
-      "type": 0,
-      "value": "Ordre de diffusion TVDB"
     }
   ],
   "web.item.episodeOrder.footer": [
@@ -135843,49 +135813,6 @@
     {
       "type": 0,
       "value": "Afficher les fichiers"
-    }
-  ],
-  "web.item.episodeOrder.preview.specialsCount": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " épisode spécial"
-            }
-          ]
-        },
-        "many": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " d’épisodes spéciaux"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " épisodes spéciaux"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
     }
   ],
   "web.item.episodeOrder.preview.unmatchedTitle": [

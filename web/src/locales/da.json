@@ -124621,12 +124621,6 @@
       "value": "…"
     }
   ],
-  "web.item.episodeOrder.basedOn": [
-    {
-      "type": 0,
-      "value": "Grundrækkefølge"
-    }
-  ],
   "web.item.episodeOrder.change": [
     {
       "type": 0,
@@ -124637,12 +124631,6 @@
     {
       "type": 0,
       "value": "En anden har ændret seriens afsnitsrækkefølge, siden du åbnede den. Gennemgå dit valg, og anvend det igen for at erstatte den."
-    }
-  ],
-  "web.item.episodeOrder.defaultOrder": [
-    {
-      "type": 0,
-      "value": "standardrækkefølge"
     }
   ],
   "web.item.episodeOrder.description": [
@@ -124703,12 +124691,6 @@
       "value": "Filnavngivning"
     }
   ],
-  "web.item.episodeOrder.files.order": [
-    {
-      "type": 0,
-      "value": "Samme som afsnitsrækkefølgen"
-    }
-  ],
   "web.item.episodeOrder.files.titlesMatch": [
     {
       "type": 1,
@@ -124725,18 +124707,6 @@
     {
       "type": 0,
       "value": " filtitler passer"
-    }
-  ],
-  "web.item.episodeOrder.files.tmdb": [
-    {
-      "type": 0,
-      "value": "TMDB-sæsoner"
-    }
-  ],
-  "web.item.episodeOrder.files.tvdb": [
-    {
-      "type": 0,
-      "value": "TVDB-udsendelsesrækkefølge"
     }
   ],
   "web.item.episodeOrder.footer": [
@@ -125051,38 +125021,6 @@
     {
       "type": 0,
       "value": "Vis filer"
-    }
-  ],
-  "web.item.episodeOrder.preview.specialsCount": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " specialafsnit"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " specialafsnit"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
     }
   ],
   "web.item.episodeOrder.preview.unmatchedTitle": [

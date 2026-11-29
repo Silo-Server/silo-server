@@ -134586,12 +134586,6 @@
       "value": "…"
     }
   ],
-  "web.item.episodeOrder.basedOn": [
-    {
-      "type": 0,
-      "value": "סדר בסיס"
-    }
-  ],
   "web.item.episodeOrder.change": [
     {
       "type": 0,
@@ -134602,12 +134596,6 @@
     {
       "type": 0,
       "value": "משתמש אחר שינה את סדר הפרקים של הסדרה הזו מאז שפתחת אותה. יש לבדוק את הבחירה ואז להחיל שוב כדי להחליף אותו."
-    }
-  ],
-  "web.item.episodeOrder.defaultOrder": [
-    {
-      "type": 0,
-      "value": "סדר ברירת מחדל"
     }
   ],
   "web.item.episodeOrder.description": [
@@ -134668,12 +134656,6 @@
       "value": "שמות הקבצים"
     }
   ],
-  "web.item.episodeOrder.files.order": [
-    {
-      "type": 0,
-      "value": "כמו סדר הפרקים"
-    }
-  ],
   "web.item.episodeOrder.files.titlesMatch": [
     {
       "type": 0,
@@ -134690,18 +134672,6 @@
     {
       "type": 1,
       "value": "titled"
-    }
-  ],
-  "web.item.episodeOrder.files.tmdb": [
-    {
-      "type": 0,
-      "value": "עונות TMDB"
-    }
-  ],
-  "web.item.episodeOrder.files.tvdb": [
-    {
-      "type": 0,
-      "value": "סדר שידור של TVDB"
     }
   ],
   "web.item.episodeOrder.footer": [
@@ -135044,46 +135014,6 @@
     {
       "type": 0,
       "value": "הצגת הקבצים"
-    }
-  ],
-  "web.item.episodeOrder.preview.specialsCount": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "פרק מיוחד אחד"
-            }
-          ]
-        },
-        "two": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " פרקים מיוחדים"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " פרקים מיוחדים"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
     }
   ],
   "web.item.episodeOrder.preview.unmatchedTitle": [

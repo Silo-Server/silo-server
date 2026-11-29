@@ -115045,12 +115045,6 @@
       "value": "……"
     }
   ],
-  "web.item.episodeOrder.basedOn": [
-    {
-      "type": 0,
-      "value": "基礎順序"
-    }
-  ],
   "web.item.episodeOrder.change": [
     {
       "type": 0,
@@ -115061,12 +115055,6 @@
     {
       "type": 0,
       "value": "在你開啟後，有其他人變更了這部影集的集數順序。請檢查你的選擇，然後再次套用以取代。"
-    }
-  ],
-  "web.item.episodeOrder.defaultOrder": [
-    {
-      "type": 0,
-      "value": "預設順序"
     }
   ],
   "web.item.episodeOrder.description": [
@@ -115127,12 +115115,6 @@
       "value": "檔案命名"
     }
   ],
-  "web.item.episodeOrder.files.order": [
-    {
-      "type": 0,
-      "value": "與集數順序相同"
-    }
-  ],
   "web.item.episodeOrder.files.titlesMatch": [
     {
       "type": 1,
@@ -115149,18 +115131,6 @@
     {
       "type": 0,
       "value": " 個相符"
-    }
-  ],
-  "web.item.episodeOrder.files.tmdb": [
-    {
-      "type": 0,
-      "value": "TMDB 季"
-    }
-  ],
-  "web.item.episodeOrder.files.tvdb": [
-    {
-      "type": 0,
-      "value": "TVDB 播出順序"
     }
   ],
   "web.item.episodeOrder.footer": [
@@ -115442,27 +115412,6 @@
     {
       "type": 0,
       "value": "顯示檔案"
-    }
-  ],
-  "web.item.episodeOrder.preview.specialsCount": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "other": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " 個特別篇"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
     }
   ],
   "web.item.episodeOrder.preview.unmatchedTitle": [

@@ -124063,12 +124063,6 @@
       "value": " के एपिसोड की नंबरिंग बदली जा रही है…"
     }
   ],
-  "web.item.episodeOrder.basedOn": [
-    {
-      "type": 0,
-      "value": "मूल क्रम"
-    }
-  ],
   "web.item.episodeOrder.change": [
     {
       "type": 0,
@@ -124079,12 +124073,6 @@
     {
       "type": 0,
       "value": "आपके खोलने के बाद किसी और ने इस सीरीज़ का एपिसोड क्रम बदल दिया है। अपना चुनाव जाँचें, फिर उस क्रम की जगह अपना क्रम रखने के लिए दोबारा लागू करें।"
-    }
-  ],
-  "web.item.episodeOrder.defaultOrder": [
-    {
-      "type": 0,
-      "value": "डिफ़ॉल्ट क्रम"
     }
   ],
   "web.item.episodeOrder.description": [
@@ -124145,12 +124133,6 @@
       "value": "फ़ाइल नामकरण"
     }
   ],
-  "web.item.episodeOrder.files.order": [
-    {
-      "type": 0,
-      "value": "एपिसोड क्रम जैसा ही"
-    }
-  ],
   "web.item.episodeOrder.files.titlesMatch": [
     {
       "type": 1,
@@ -124167,18 +124149,6 @@
     {
       "type": 0,
       "value": " फ़ाइल टाइटल मेल खाते हैं"
-    }
-  ],
-  "web.item.episodeOrder.files.tmdb": [
-    {
-      "type": 0,
-      "value": "TMDB सीज़न"
-    }
-  ],
-  "web.item.episodeOrder.files.tvdb": [
-    {
-      "type": 0,
-      "value": "TVDB प्रसारण क्रम"
     }
   ],
   "web.item.episodeOrder.footer": [
@@ -124489,38 +124459,6 @@
     {
       "type": 0,
       "value": "फ़ाइलें दिखाएँ"
-    }
-  ],
-  "web.item.episodeOrder.preview.specialsCount": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " स्पेशल"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " स्पेशल"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
     }
   ],
   "web.item.episodeOrder.preview.unmatchedTitle": [

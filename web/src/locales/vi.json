@@ -125113,12 +125113,6 @@
       "value": "…"
     }
   ],
-  "web.item.episodeOrder.basedOn": [
-    {
-      "type": 0,
-      "value": "Thứ tự gốc"
-    }
-  ],
   "web.item.episodeOrder.change": [
     {
       "type": 0,
@@ -125129,12 +125123,6 @@
     {
       "type": 0,
       "value": "Người khác đã thay đổi thứ tự tập của phim bộ này kể từ khi bạn mở. Xem lại lựa chọn của bạn, rồi áp dụng lại để thay thế."
-    }
-  ],
-  "web.item.episodeOrder.defaultOrder": [
-    {
-      "type": 0,
-      "value": "thứ tự mặc định"
     }
   ],
   "web.item.episodeOrder.description": [
@@ -125199,12 +125187,6 @@
       "value": "Cách đặt tên tệp"
     }
   ],
-  "web.item.episodeOrder.files.order": [
-    {
-      "type": 0,
-      "value": "Giống thứ tự tập"
-    }
-  ],
   "web.item.episodeOrder.files.titlesMatch": [
     {
       "type": 1,
@@ -125221,18 +125203,6 @@
     {
       "type": 0,
       "value": " tiêu đề tệp khớp"
-    }
-  ],
-  "web.item.episodeOrder.files.tmdb": [
-    {
-      "type": 0,
-      "value": "Mùa TMDB"
-    }
-  ],
-  "web.item.episodeOrder.files.tvdb": [
-    {
-      "type": 0,
-      "value": "Thứ tự phát sóng TVDB"
     }
   ],
   "web.item.episodeOrder.footer": [
@@ -125547,38 +125517,6 @@
     {
       "type": 0,
       "value": "Hiển thị tệp"
-    }
-  ],
-  "web.item.episodeOrder.preview.specialsCount": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " tập đặc biệt"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " tập đặc biệt"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
     }
   ],
   "web.item.episodeOrder.preview.unmatchedTitle": [

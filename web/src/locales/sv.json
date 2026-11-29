@@ -124663,12 +124663,6 @@
       "value": "…"
     }
   ],
-  "web.item.episodeOrder.basedOn": [
-    {
-      "type": 0,
-      "value": "Grundordning"
-    }
-  ],
   "web.item.episodeOrder.change": [
     {
       "type": 0,
@@ -124679,12 +124673,6 @@
     {
       "type": 0,
       "value": "Någon annan har ändrat seriens avsnittsordning sedan du öppnade den. Granska ditt val och använd det sedan igen för att ersätta den."
-    }
-  ],
-  "web.item.episodeOrder.defaultOrder": [
-    {
-      "type": 0,
-      "value": "standardordning"
     }
   ],
   "web.item.episodeOrder.description": [
@@ -124745,12 +124733,6 @@
       "value": "Filnamngivning"
     }
   ],
-  "web.item.episodeOrder.files.order": [
-    {
-      "type": 0,
-      "value": "Samma som avsnittsordningen"
-    }
-  ],
   "web.item.episodeOrder.files.titlesMatch": [
     {
       "type": 1,
@@ -124767,18 +124749,6 @@
     {
       "type": 0,
       "value": " filtitlar stämmer"
-    }
-  ],
-  "web.item.episodeOrder.files.tmdb": [
-    {
-      "type": 0,
-      "value": "TMDB-säsonger"
-    }
-  ],
-  "web.item.episodeOrder.files.tvdb": [
-    {
-      "type": 0,
-      "value": "TVDB-sändningsordning"
     }
   ],
   "web.item.episodeOrder.footer": [
@@ -125093,38 +125063,6 @@
     {
       "type": 0,
       "value": "Visa filer"
-    }
-  ],
-  "web.item.episodeOrder.preview.specialsCount": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " specialavsnitt"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " specialavsnitt"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
     }
   ],
   "web.item.episodeOrder.preview.unmatchedTitle": [

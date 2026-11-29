@@ -113371,12 +113371,6 @@
       "value": "の番号を振り直しています…"
     }
   ],
-  "web.item.episodeOrder.basedOn": [
-    {
-      "type": 0,
-      "value": "基準の順序"
-    }
-  ],
   "web.item.episodeOrder.change": [
     {
       "type": 0,
@@ -113387,12 +113381,6 @@
     {
       "type": 0,
       "value": "このダイアログを開いた後に、別のユーザーがこのシリーズのエピソード順序を変更しました。選択内容を確認してから、もう一度適用して置き換えてください。"
-    }
-  ],
-  "web.item.episodeOrder.defaultOrder": [
-    {
-      "type": 0,
-      "value": "デフォルト順"
     }
   ],
   "web.item.episodeOrder.description": [
@@ -113453,12 +113441,6 @@
       "value": "ファイル名の形式"
     }
   ],
-  "web.item.episodeOrder.files.order": [
-    {
-      "type": 0,
-      "value": "エピソード順序と同じ"
-    }
-  ],
   "web.item.episodeOrder.files.titlesMatch": [
     {
       "type": 1,
@@ -113475,18 +113457,6 @@
     {
       "type": 0,
       "value": "件のファイルタイトルが一致"
-    }
-  ],
-  "web.item.episodeOrder.files.tmdb": [
-    {
-      "type": 0,
-      "value": "TMDBのシーズン"
-    }
-  ],
-  "web.item.episodeOrder.files.tvdb": [
-    {
-      "type": 0,
-      "value": "TVDBの放送順"
     }
   ],
   "web.item.episodeOrder.footer": [
@@ -113764,31 +113734,6 @@
     {
       "type": 0,
       "value": "ファイルを表示"
-    }
-  ],
-  "web.item.episodeOrder.preview.specialsCount": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "スペシャル"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": "話"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
     }
   ],
   "web.item.episodeOrder.preview.unmatchedTitle": [

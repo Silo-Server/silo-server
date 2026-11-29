@@ -147082,12 +147082,6 @@
       "value": " …"
     }
   ],
-  "web.item.episodeOrder.basedOn": [
-    {
-      "type": 0,
-      "value": "Izhodiščni vrstni red"
-    }
-  ],
   "web.item.episodeOrder.change": [
     {
       "type": 0,
@@ -147098,12 +147092,6 @@
     {
       "type": 0,
       "value": "Nekdo drug je spremenil vrstni red epizod te serije, odkar ste odprli to okno. Preglejte svojo izbiro in jo znova uporabite, da zamenjate njegovo spremembo."
-    }
-  ],
-  "web.item.episodeOrder.defaultOrder": [
-    {
-      "type": 0,
-      "value": "privzeti vrstni red"
     }
   ],
   "web.item.episodeOrder.description": [
@@ -147164,12 +147152,6 @@
       "value": "Poimenovanje datotek"
     }
   ],
-  "web.item.episodeOrder.files.order": [
-    {
-      "type": 0,
-      "value": "Enako kot vrstni red epizod"
-    }
-  ],
   "web.item.episodeOrder.files.titlesMatch": [
     {
       "type": 0,
@@ -147186,18 +147168,6 @@
     {
       "type": 1,
       "value": "titled"
-    }
-  ],
-  "web.item.episodeOrder.files.tmdb": [
-    {
-      "type": 0,
-      "value": "Sezone TMDB"
-    }
-  ],
-  "web.item.episodeOrder.files.tvdb": [
-    {
-      "type": 0,
-      "value": "TVDB vrstni red predvajanja"
     }
   ],
   "web.item.episodeOrder.footer": [
@@ -147574,60 +147544,6 @@
     {
       "type": 0,
       "value": "Prikaži datoteke"
-    }
-  ],
-  "web.item.episodeOrder.preview.specialsCount": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " posebna epizoda"
-            }
-          ]
-        },
-        "two": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " posebni epizodi"
-            }
-          ]
-        },
-        "few": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " posebne epizode"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " posebnih epizod"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
     }
   ],
   "web.item.episodeOrder.preview.unmatchedTitle": [

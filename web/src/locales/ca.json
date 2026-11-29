@@ -136098,12 +136098,6 @@
       "value": "…"
     }
   ],
-  "web.item.episodeOrder.basedOn": [
-    {
-      "type": 0,
-      "value": "Ordre de base"
-    }
-  ],
   "web.item.episodeOrder.change": [
     {
       "type": 0,
@@ -136114,12 +136108,6 @@
     {
       "type": 0,
       "value": "Algú altre ha canviat l’ordre d’episodis d’aquesta sèrie des que l’has obert. Revisa la tria i torna a aplicar-la per substituir-lo."
-    }
-  ],
-  "web.item.episodeOrder.defaultOrder": [
-    {
-      "type": 0,
-      "value": "ordre predeterminat"
     }
   ],
   "web.item.episodeOrder.description": [
@@ -136180,12 +136168,6 @@
       "value": "Noms de fitxer"
     }
   ],
-  "web.item.episodeOrder.files.order": [
-    {
-      "type": 0,
-      "value": "Igual que l’ordre d’episodis"
-    }
-  ],
   "web.item.episodeOrder.files.titlesMatch": [
     {
       "type": 0,
@@ -136202,18 +136184,6 @@
     {
       "type": 1,
       "value": "titled"
-    }
-  ],
-  "web.item.episodeOrder.files.tmdb": [
-    {
-      "type": 0,
-      "value": "Temporades de TMDB"
-    }
-  ],
-  "web.item.episodeOrder.files.tvdb": [
-    {
-      "type": 0,
-      "value": "Ordre d’emissió de TVDB"
     }
   ],
   "web.item.episodeOrder.footer": [
@@ -136565,49 +136535,6 @@
     {
       "type": 0,
       "value": "Mostra els fitxers"
-    }
-  ],
-  "web.item.episodeOrder.preview.specialsCount": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " especial"
-            }
-          ]
-        },
-        "many": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " d’especials"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " especials"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
     }
   ],
   "web.item.episodeOrder.preview.unmatchedTitle": [

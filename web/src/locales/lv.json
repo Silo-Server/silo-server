@@ -137884,12 +137884,6 @@
       "value": "” pārnumurēšana…"
     }
   ],
-  "web.item.episodeOrder.basedOn": [
-    {
-      "type": 0,
-      "value": "Pamata secība"
-    }
-  ],
   "web.item.episodeOrder.change": [
     {
       "type": 0,
@@ -137900,12 +137894,6 @@
     {
       "type": 0,
       "value": "Kāds cits mainīja šī seriāla epizožu secību, kopš jūs to atvērāt. Pārskatiet savu izvēli un pēc tam lietojiet to vēlreiz, lai aizstātu šīs izmaiņas."
-    }
-  ],
-  "web.item.episodeOrder.defaultOrder": [
-    {
-      "type": 0,
-      "value": "noklusējuma secība"
     }
   ],
   "web.item.episodeOrder.description": [
@@ -137966,12 +137954,6 @@
       "value": "Failu nosaukumi"
     }
   ],
-  "web.item.episodeOrder.files.order": [
-    {
-      "type": 0,
-      "value": "Tāda pati kā epizožu secība"
-    }
-  ],
   "web.item.episodeOrder.files.titlesMatch": [
     {
       "type": 0,
@@ -137988,18 +137970,6 @@
     {
       "type": 1,
       "value": "titled"
-    }
-  ],
-  "web.item.episodeOrder.files.tmdb": [
-    {
-      "type": 0,
-      "value": "TMDB sezonas"
-    }
-  ],
-  "web.item.episodeOrder.files.tvdb": [
-    {
-      "type": 0,
-      "value": "TVDB pārraides secība"
     }
   ],
   "web.item.episodeOrder.footer": [
@@ -138343,49 +138313,6 @@
     {
       "type": 0,
       "value": "Rādīt failus"
-    }
-  ],
-  "web.item.episodeOrder.preview.specialsCount": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "zero": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " speciālās epizodes"
-            }
-          ]
-        },
-        "one": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " speciālā epizode"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " speciālās epizodes"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
     }
   ],
   "web.item.episodeOrder.preview.unmatchedTitle": [

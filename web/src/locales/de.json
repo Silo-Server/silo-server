@@ -124185,12 +124185,6 @@
       "value": " wird neu nummeriert…"
     }
   ],
-  "web.item.episodeOrder.basedOn": [
-    {
-      "type": 0,
-      "value": "Basisreihenfolge"
-    }
-  ],
   "web.item.episodeOrder.change": [
     {
       "type": 0,
@@ -124201,12 +124195,6 @@
     {
       "type": 0,
       "value": "Jemand anderes hat die Folgenreihenfolge dieser Serie geändert, seit du sie geöffnet hast. Prüfe deine Auswahl und wende sie dann erneut an, um die Änderung zu ersetzen."
-    }
-  ],
-  "web.item.episodeOrder.defaultOrder": [
-    {
-      "type": 0,
-      "value": "Standardreihenfolge"
     }
   ],
   "web.item.episodeOrder.description": [
@@ -124267,12 +124255,6 @@
       "value": "Dateibenennung"
     }
   ],
-  "web.item.episodeOrder.files.order": [
-    {
-      "type": 0,
-      "value": "Wie die Folgenreihenfolge"
-    }
-  ],
   "web.item.episodeOrder.files.titlesMatch": [
     {
       "type": 1,
@@ -124289,18 +124271,6 @@
     {
       "type": 0,
       "value": " Dateititeln stimmen überein"
-    }
-  ],
-  "web.item.episodeOrder.files.tmdb": [
-    {
-      "type": 0,
-      "value": "TMDB-Staffeln"
-    }
-  ],
-  "web.item.episodeOrder.files.tvdb": [
-    {
-      "type": 0,
-      "value": "TVDB-Ausstrahlungsreihenfolge"
     }
   ],
   "web.item.episodeOrder.footer": [
@@ -124619,38 +124589,6 @@
     {
       "type": 0,
       "value": "Dateien anzeigen"
-    }
-  ],
-  "web.item.episodeOrder.preview.specialsCount": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " Special"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " Specials"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
     }
   ],
   "web.item.episodeOrder.preview.unmatchedTitle": [

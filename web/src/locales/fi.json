@@ -124997,12 +124997,6 @@
       "value": " uudelleen…"
     }
   ],
-  "web.item.episodeOrder.basedOn": [
-    {
-      "type": 0,
-      "value": "Pohjajärjestys"
-    }
-  ],
   "web.item.episodeOrder.change": [
     {
       "type": 0,
@@ -125013,12 +125007,6 @@
     {
       "type": 0,
       "value": "Joku muu on muuttanut tämän sarjan jaksojärjestystä sen jälkeen, kun avasit sen. Tarkista valintasi ja korvaa muutos valitsemalla uudelleen Käytä järjestystä."
-    }
-  ],
-  "web.item.episodeOrder.defaultOrder": [
-    {
-      "type": 0,
-      "value": "oletusjärjestys"
     }
   ],
   "web.item.episodeOrder.description": [
@@ -125079,12 +125067,6 @@
       "value": "Tiedostojen nimeäminen"
     }
   ],
-  "web.item.episodeOrder.files.order": [
-    {
-      "type": 0,
-      "value": "Sama kuin jaksojärjestys"
-    }
-  ],
   "web.item.episodeOrder.files.titlesMatch": [
     {
       "type": 0,
@@ -125101,18 +125083,6 @@
     {
       "type": 1,
       "value": "titled"
-    }
-  ],
-  "web.item.episodeOrder.files.tmdb": [
-    {
-      "type": 0,
-      "value": "TMDB-kaudet"
-    }
-  ],
-  "web.item.episodeOrder.files.tvdb": [
-    {
-      "type": 0,
-      "value": "TVDB-esitysjärjestys"
     }
   ],
   "web.item.episodeOrder.footer": [
@@ -125431,38 +125401,6 @@
     {
       "type": 0,
       "value": "Näytä tiedostot"
-    }
-  ],
-  "web.item.episodeOrder.preview.specialsCount": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " erikoisjakso"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " erikoisjaksoa"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
     }
   ],
   "web.item.episodeOrder.preview.unmatchedTitle": [

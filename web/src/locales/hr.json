@@ -136094,12 +136094,6 @@
       "value": "…"
     }
   ],
-  "web.item.episodeOrder.basedOn": [
-    {
-      "type": 0,
-      "value": "Osnovni redoslijed"
-    }
-  ],
   "web.item.episodeOrder.change": [
     {
       "type": 0,
@@ -136110,12 +136104,6 @@
     {
       "type": 0,
       "value": "Netko je drugi promijenio redoslijed epizoda ove serije otkad ste je otvorili. Provjerite svoj odabir, a zatim ga ponovno primijenite da biste zamijenili tu promjenu."
-    }
-  ],
-  "web.item.episodeOrder.defaultOrder": [
-    {
-      "type": 0,
-      "value": "zadani redoslijed"
     }
   ],
   "web.item.episodeOrder.description": [
@@ -136176,12 +136164,6 @@
       "value": "Imenovanje datoteka"
     }
   ],
-  "web.item.episodeOrder.files.order": [
-    {
-      "type": 0,
-      "value": "Isto kao redoslijed epizoda"
-    }
-  ],
   "web.item.episodeOrder.files.titlesMatch": [
     {
       "type": 0,
@@ -136198,18 +136180,6 @@
     {
       "type": 1,
       "value": "titled"
-    }
-  ],
-  "web.item.episodeOrder.files.tmdb": [
-    {
-      "type": 0,
-      "value": "TMDB sezone"
-    }
-  ],
-  "web.item.episodeOrder.files.tvdb": [
-    {
-      "type": 0,
-      "value": "TVDB redoslijed emitiranja"
     }
   ],
   "web.item.episodeOrder.footer": [
@@ -136549,49 +136519,6 @@
     {
       "type": 0,
       "value": "Prikaži datoteke"
-    }
-  ],
-  "web.item.episodeOrder.preview.specialsCount": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " specijal"
-            }
-          ]
-        },
-        "few": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " specijala"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " specijala"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
     }
   ],
   "web.item.episodeOrder.preview.unmatchedTitle": [
