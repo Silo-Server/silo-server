@@ -1162,7 +1162,11 @@ password the server accepts for it, or a sign-in provider account. A person
 with neither only ever gets a browser session by device sign-in, so "sign in
 again" would be a dead end; the page says to manage devices in the Silo app
 instead. It is false for an administrator acting as the account, an API key, a
-remote-playback session, a grant-enrolled app's session and a demo session.
+remote-playback session, a grant-enrolled app's session and a demo session. A
+demo visitor presented no credential, so the page offers none; while demo mode
+is off and the account has a local password the server accepts, a password
+sign-in in the same browser still opens a session that may manage keys, for
+someone who knows that password.
 
 ## Who decides
 
@@ -1254,7 +1258,8 @@ account behind is refused with `ErrSessionNotAllowed` at the place the other
 limited kinds are refused: `ActionManageKeys` and `ActionReadKeys` (above),
 and `ActionIssueCredential` (`credentialSessionProblem`: a personal API key, a
 linked sign-in provider account, a password change). With demo mode off the
-routes answer it as `403 permission_denied`. On a demo server demo mode
+routes answer it as `403 permission_denied`, except that the routes behind the
+switch answer 409 `capability_disabled` first while it is off. On a demo server demo mode
 answers it first on the refused routes in the table and `PUT /profiles/set`, as it
 answers a password session of the demo account (below the table above): the
 key lists are empty and the rest answer 409 `capability_disabled` or the demo

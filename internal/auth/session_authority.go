@@ -205,8 +205,12 @@ type SessionKeyAccess struct {
 
 // ReadSessionKeyAccess answers SessionKeyAccess for the claims. An API key,
 // an administrator acting as the account, a remote-playback session, a
-// session a grant-enrolled app opened and a demo session may do none of it,
-// and signing in again would not change that.
+// session a grant-enrolled app opened and a demo session may do none of it.
+// For the first four signing in again would not change that. A demo session
+// gets no SignInAgain either, because its visitor presented no credential:
+// while demo mode is off and the account has a local password the server
+// accepts, a password sign-in in the same browser opens a session that may
+// manage keys, but only for someone who knows that password.
 func ReadSessionKeyAccess(ctx context.Context, db rowQuerier, claims *Claims) (SessionKeyAccess, error) {
 	if !claims.IsOwnLoginSession() {
 		return SessionKeyAccess{}, nil
@@ -218,8 +222,8 @@ func ReadSessionKeyAccess(ctx context.Context, db rowQuerier, claims *Claims) (S
 	out := SessionKeyAccess{List: origin.Allows(ActionReadKeys), Manage: origin.Allows(ActionManageKeys)}
 	switch {
 	case origin.GrantKey, origin.OpenedVia == models.SessionOpenedDemo:
-		// Another app, or a demo visitor, who knows no way in that a fresh
-		// sign-in would accept.
+		// Another app, which knows no way in that a fresh sign-in would
+		// accept, or a demo visitor, who presented no credential.
 		return out, nil
 	case origin.OpenedVia != "" && origin.OpenedVia != models.SessionOpenedDeviceLogin:
 		return out, nil

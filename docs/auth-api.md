@@ -2199,7 +2199,9 @@ password. What it gets for each depends on demo mode:
   codes) answer `409 capability_disabled`, and the demo-restricted ones the demo refusal.
 - With demo mode off, each is refused with `403 permission_denied` and the detail of a session
   refused for how it was opened, the answer a session opened by device sign-in or by another
-  app gets, and `getAppKeySessionAccess` answers every member false.
+  app gets, and `getAppKeySessionAccess` answers every member false. While
+  `auth.app_key_sign_in` is off, the operations behind it answer `409 capability_disabled`
+  first, as they answer every caller.
 - When a read of the demo setting fails, a process that has read it before answers from its
   last value, so one of the two above. A process that has never read it answers a demo
   session `500 internal_error` on the demo-restricted operations, the operations behind the
@@ -2220,13 +2222,11 @@ A session demo sign-in opened before `opened_via` recorded `demo` has no recorde
 upgrading marks every live session with no recorded origin on the account `demo.username`
 names as a `demo` session, except one an administrator opened to act as the account.
 
-A demo session outlives turning demo mode off, as a password visitor's session does.
-Promoting the account to admin or disabling it ends it, as it ends every session of the
-account, so no visitor's session becomes an administrator's
-(`TestAdminPromotionEndsDemoSessionDB` in `internal/api/handlers`). Before turning demo mode
-off on a public demo, or giving the demo account any other use, sign the account out
-everywhere (`deleteAdminUserLoginSessions`): a permission or access-group change keeps its
-sessions.
+A demo session outlives turning demo mode off, as a password visitor's session does, and a
+permission or access-group change of the account. Promoting the account to admin or disabling
+it ends it, as it ends every session of the account, so no visitor's session becomes an
+administrator's (`TestAdminPromotionEndsDemoSessionDB` in `internal/api/handlers`). Signing
+the account out everywhere (`deleteAdminUserLoginSessions`) ends it too.
 
 ## Policy discovery
 
