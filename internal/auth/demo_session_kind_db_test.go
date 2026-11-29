@@ -168,17 +168,7 @@ func TestDemoSessionDeviceApprovalDB(t *testing.T) {
 		}
 		return session, poll.TokenPair
 	}
-	// The session repository does not read opened_via back; the row does.
-	kind := func(t *testing.T, sessionID string) (string, *bool) {
-		t.Helper()
-		var openedVia string
-		var via *bool
-		if err := env.pool.QueryRow(t.Context(), `SELECT COALESCE(opened_via, ''), via_device_sign_in FROM auth_sessions WHERE id = $1`,
-			sessionID).Scan(&openedVia, &via); err != nil {
-			t.Fatal(err)
-		}
-		return openedVia, via
-	}
+	kind := func(t *testing.T, sessionID string) (string, *bool) { return sessionKind(t, env, sessionID) }
 	for _, state := range demoStates[:2] {
 		t.Run(state.name, func(t *testing.T) {
 			setDemoState(t, env, state.demo, false)
@@ -205,8 +195,15 @@ func TestDemoSessionDeviceApprovalDB(t *testing.T) {
 			}
 		})
 	}
-	// The profile approvals (the remote-playback handoff, Quick Connect)
-	// record the approving session's kind the same way.
+	demoProfileApprovals(t, env)
+}
+
+// demoProfileApprovals: the profile approvals (the remote-playback handoff,
+// Quick Connect from the native API and from a Jellyfin-compatible session)
+// record the approving demo session's kind, so the device collects a demo
+// session, as a device sign-in does.
+func demoProfileApprovals(t *testing.T, env *keyEnv) {
+	t.Helper()
 	t.Run("remote-playback handoff", func(t *testing.T) {
 		handoff, start, profileID := revocationDevice(t, env.recheckEnv, DeviceLoginPurposeRemote)
 		approver := env.loginSession(t, env.user, models.SessionOpenedDemo, nil)
@@ -217,7 +214,7 @@ func TestDemoSessionDeviceApprovalDB(t *testing.T) {
 		if err != nil || poll.TokenPair == nil {
 			t.Fatalf("collect: %+v, %v", poll, err)
 		}
-		if openedVia, via := kind(t, poll.TokenPair.SessionID); openedVia != models.SessionOpenedDemo || via == nil || *via {
+		if openedVia, via := sessionKind(t, env, poll.TokenPair.SessionID); openedVia != models.SessionOpenedDemo || via == nil || *via {
 			t.Fatalf("handoff session opened_via = %q, via_device_sign_in = %v; want demo, false", openedVia, via)
 		}
 	})
@@ -250,9 +247,22 @@ func TestDemoSessionDeviceApprovalDB(t *testing.T) {
 			if err != nil || collected.TokenPair == nil {
 				t.Fatalf("collect: %+v, %v", collected, err)
 			}
-			if openedVia, via := kind(t, collected.TokenPair.SessionID); openedVia != models.SessionOpenedDemo || via == nil || *via {
+			if openedVia, via := sessionKind(t, env, collected.TokenPair.SessionID); openedVia != models.SessionOpenedDemo || via == nil || *via {
 				t.Fatalf("quick connect session opened_via = %q, via_device_sign_in = %v; want demo, false", openedVia, via)
 			}
 		})
 	}
+}
+
+// sessionKind reads a session's opened_via and via_device_sign_in from its
+// row: the session repository does not read opened_via back.
+func sessionKind(t *testing.T, env *keyEnv, sessionID string) (string, *bool) {
+	t.Helper()
+	var openedVia string
+	var via *bool
+	if err := env.pool.QueryRow(t.Context(), `SELECT COALESCE(opened_via, ''), via_device_sign_in FROM auth_sessions WHERE id = $1`,
+		sessionID).Scan(&openedVia, &via); err != nil {
+		t.Fatal(err)
+	}
+	return openedVia, via
 }
