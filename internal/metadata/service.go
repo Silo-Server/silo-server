@@ -5748,10 +5748,13 @@ func (s *MetadataService) SearchProviders(ctx context.Context, query SearchQuery
 		if !ok || isEnrichmentProvider(p) {
 			continue
 		}
+		// A request that ended asks no more providers, and its error is not
+		// theirs: none of them is down.
+		if err := ctx.Err(); err != nil {
+			return nil, nil, err
+		}
 		results, err := sp.Search(ctx, query)
 		if err != nil && ctx.Err() != nil {
-			// The request ended: the remaining providers would fail the same
-			// way, and none of them is down.
 			return nil, nil, ctx.Err()
 		}
 		if status.Code(err) == codes.Unimplemented {

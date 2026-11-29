@@ -123,7 +123,10 @@ func (h *AdminMatchHandler) SearchAdminItemMatches(ctx context.Context, contentI
 
 	candidates, failed, err := h.metadata.SearchAndNormalize(ctx, query, folderID)
 	if err != nil {
-		slog.ErrorContext(ctx, "admin match: search failed", "component", "api", "content_id", contentID, "error", err)
+		// A client that left mid-search is not a server error.
+		if !errors.Is(err, context.Canceled) {
+			slog.ErrorContext(ctx, "admin match: search failed", "component", "api", "content_id", contentID, "error", err)
+		}
 		return AdminMatchSearchResult{}, apiError(http.StatusInternalServerError, "internal_error", "Metadata search failed")
 	}
 
