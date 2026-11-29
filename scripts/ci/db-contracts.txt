@@ -5,6 +5,7 @@
 # Library visibility, rating ceilings, mixed catalogs, and section results.
 ./internal/catalog TestDualLibraryItemDeniedByDisabledLibraryDB
 ./internal/catalog TestEpisodeOpensUnderEveryLibraryOfItsSeriesDB
+./internal/apiv2 TestItemReadsIgnoreLibraryWithoutTheItemDB
 ./internal/catalog TestCatalogQueryRequestedLibraryOutsideAccessDB
 ./internal/catalog TestCatalogSearchSortsByProfilePlaysDB
 ./internal/catalog TestCatalogQuerySortsDateViewedUnwatchedLastDB
@@ -618,6 +619,17 @@
 ./internal/notifications TestQueuedWebPushStopsWhenTheRegisteringLoginEndsDB
 ./internal/notifications TestWebPushRetryAfterNeverShortensTheScheduleDB
 
+# A push or web push send starts only with enough of its claim's lease left and
+# ends inside it; a send that outlived its lease and was reclaimed records
+# nothing, on the attempt or on its device or subscription.
+./internal/notifications TestPushSkipsSendWithoutEnoughLeaseDB
+./internal/notifications TestPushSendRunsInsideTheClaimLeaseDB
+./internal/notifications TestPushLateFinishAfterReclaimLeavesTheNewClaimDB
+./internal/notifications TestPushWakeIsSentAndRecordedUnderItsOwnClaimDB
+./internal/notifications TestPushWakeFinalizeAfterRetentionIsRefusedDB
+./internal/notifications TestPushClaimedFinalizeNeedsItsOwnLeaseDB
+./internal/notifications TestWebPushLateFinishAfterReclaimLeavesTheNewClaimDB
+
 # Session-less Android push retirement is ordered against registration by generation.
 ./internal/notifications TestRetireAndroidPushStopsDeliveryAndOrdersAgainstRegistrationDB
 
@@ -750,6 +762,8 @@
 ./internal/notifications TestPluginDestinationUnreadableSettingsDB
 ./internal/notifications TestPluginDestinationTextNeverCarriesSecretsDB
 ./internal/notifications TestPluginDestinationExhaustedScheduleDB
+./internal/notifications TestWebhookRejectionOfAReplacedURLLeavesTheNewURLsStreaksDB
+./internal/notifications TestWebhookExhaustedScheduleOfAReplacedURLDoesNotDisableDB
 ./internal/notifications TestPluginDestinationRetryOutlivesInboxRetentionDB
 ./internal/notifications TestPushRetryOutlivesInboxRetentionDB
 ./internal/notifications TestFanoutQueuesPluginDestinationAttemptsDB
@@ -863,6 +877,7 @@
 ./internal/userstore/pgstore TestPostgresJellycompatPlayedByDate
 ./internal/userstore/pgstore TestPostgresPersonalListPage
 ./internal/userstore/pgstore TestPostgresCompletedHistoryPage
+./internal/userstore/pgstore TestPostgresHistoryWitnessPrefersCompleted
 ./internal/userstore/pgstore TestPostgresProgressPage
 ./internal/userstore/pgstore TestPostgresReplaceCollectionItemsWritesOnlyTheDifference
 ./internal/userstore/pgstore TestPostgresRemoveHistoryItemsDeletesTheirPlaysDB
@@ -1115,6 +1130,11 @@
 # An update check records its offer only while the plugin still holds the
 # release it read, so a stale offer can't land on a newer install.
 ./internal/plugins TestNotifyPluginUpdateDropsAnOfferForAReplacedReleaseDB
+./internal/plugins TestNotifyPluginUpdateSkipsAPluginUninstalledMeanwhileDB
+
+# Applying a recorded update whose repository was deleted while the catalog
+# resolved or downloaded it is a conflict, not a server error.
+./internal/plugins TestUpdateToAvailableVersionRefusesAnOfferWhoseRepositoryGoesMeanwhileDB
 
 # A plugin build stored for another platform is served only for the package it
 # was fetched for, and a fetch that an update overtook stores nothing.
@@ -1298,6 +1318,9 @@
 ./internal/userstore/pgstore TestImportedWritesAfterSameSecondRemovalDB
 ./internal/webhooksync TestProcessWebhookPlayedInSameSecondAsUnplayedDB
 
+# A webhook delivery carrying a NUL byte still gets its delivery-log row.
+./internal/webhooksync TestCreateEventLogKeepsDeliveriesWithNULBytesDB
+
 # A history import run stays within its source limits from the queue to
 # Postgres: large Jellyfin, Emby and Plex sources import completely with paged
 # listings and chunked lookups, and a listing that decodes into millions of
@@ -1356,6 +1379,7 @@
 ./internal/api/handlers TestItemCollectionsDB
 ./internal/api/handlers TestItemCollectionsPreviewDB
 ./internal/api/handlers TestItemCollectionsPreviewLibraryDB
+./internal/api/handlers TestLibraryCollectionEpisodeCardsNameTheirSeriesDB
 ./internal/sections TestRowOfCollectionsReferencesItsCollectionsPostgres
 
 # A scan that adds or removes titles refreshes the stored counts of the smart
@@ -1502,6 +1526,17 @@
 # marked missing, and nothing for a scan that changed nothing, so library
 # ingest refreshes Home rows only after a real change.
 ./internal/scanner TestScanFolderAudiobookReportsCatalogChangesDB
+
+# An audiobook scan counts the books it could not read as errors and the files
+# it kept under an offline or suspect-empty root, and flags a cleanup the
+# empty-root guard blocked, as movie and series scans do.
+./internal/scanner TestScanFolderAudiobookReportsFailuresAndProtectedFilesDB
+
+# Ebook, manga and podcast library scans, and ebook and manga subtree scans,
+# report in files what they added, rewrote and newly marked missing, so
+# library ingest refreshes Home rows after a real change and not otherwise.
+./internal/scanner TestScanFolderBookLibrariesReportCatalogChangesDB
+./internal/scanner TestScanFolderCountsPodcastEpisodes
 
 # A provider match owns an audiobook's year, genres and credits: a rescan only
 # fills what is empty, and the match keeps the tag narrator and the book's own
@@ -1686,6 +1721,7 @@
 ./internal/watchstate TestHistoryHideMergeDB
 ./internal/watchstate TestProgressMergeKeepsHeartbeatDB
 ./internal/watchstate TestPluginSourcedPlaysDB
+./internal/watchstate TestSameSecondCompletedPlayDB
 ./internal/usercollections TestCollectionImportRemapsLibrariesDB
 ./internal/usercollections TestCarriedCollectionsMapToTheImportingProfileDB
 ./internal/usercollections TestLibraryTabCollectionsFollowSavedOrderDB

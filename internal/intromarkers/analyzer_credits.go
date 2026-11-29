@@ -226,6 +226,11 @@ func (a *Analyzer) analyzeCreditsGroup(ctx context.Context, group candidateGroup
 
 	var matches map[int]seasonMatch
 	if distinctFingerprintEpisodeCount(inputs.fingerprints) >= 2 {
+		for i := range inputs.fingerprints {
+			if tail := inputs.tails[inputs.fingerprints[i].Candidate.FileID]; tail != nil {
+				inputs.fingerprints[i].Silences = tail.Silences
+			}
+		}
 		matches = matchSeason(inputs.fingerprints, creditsProfile())
 	}
 	profile := creditsProfile()
@@ -243,7 +248,7 @@ func (a *Analyzer) analyzeCreditsGroup(ctx context.Context, group candidateGroup
 			evidence.Audio = &audio
 		}
 		if tail := inputs.tails[candidate.FileID]; tail != nil {
-			evidence.Keyframes = classifyKeyframes(tail.Frames)
+			evidence.Keyframes = classifyKeyframes(tail.Frames, true)
 			evidence.Silences = tail.Silences
 		}
 		if evidence.Audio == nil && len(evidence.Keyframes) == 0 {

@@ -583,6 +583,19 @@ func TestProfileSetWakeBudgetIsShorterThanTheInterval(t *testing.T) {
 	}
 }
 
+// Every phone of a wake starts with more than pushSendBudget of the claim
+// lease left, so processAttempt sends it: the wake's claim is taken before
+// its rows are written, the enqueue ends within profileSetEnqueueTimeout,
+// and every phone starts within the budget after that. Regression: a longer
+// budget, or a shorter lease or larger send budget, silently skipping the
+// wake's last phones.
+func TestProfileSetWakeFitsInsideTheClaimLease(t *testing.T) {
+	if used := profileSetEnqueueTimeout + defaultProfileSetWakeBudget + pushSendBudget; used > webhookClaimLease {
+		t.Fatalf("queue deadline %v + wake budget %v + send budget %v = %v, want at most the claim lease %v",
+			profileSetEnqueueTimeout, defaultProfileSetWakeBudget, pushSendBudget, used, webhookClaimLease)
+	}
+}
+
 // waitForWakeRows waits until the wake rows, as outcome:reason sorted by
 // outcome, are want.
 func waitForWakeRows(t *testing.T, pool *pgxpool.Pool, want ...string) {

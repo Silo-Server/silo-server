@@ -165,7 +165,7 @@ function AdminUsersPage() {
     setSortDir(defaultSortDirection(field));
   }
 
-  // The Sort control below xl: picking a field acts like clicking its header.
+  // The Sort control with the cards: picking a field acts like clicking its header.
   function handleSortFieldChange(field: UserSortField) {
     if (field !== sortField) handleSort(field);
   }
@@ -323,9 +323,10 @@ function AdminUsersPage() {
           </TabsTrigger>
         </TabsList>
         <TabsContent value="users" className="pt-4">
-          {/* With the compact rows (below xl): search on its own row, then the group filter
-              and Sort (stacked below sm). */}
-          <div className="mb-4 flex flex-col gap-2 xl:flex-row">
+          {/* With the cards: search on its own row, then the group filter and Sort
+              (stacked below sm). This follows showTable rather than xl, because a larger
+              text size moves the switch to cards past xl. */}
+          <div className={cn("mb-4 flex gap-2", showTable ? "flex-row" : "flex-col")}>
             <div className="relative flex-1">
               <Search className="text-muted-foreground absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2" />
               <Input
