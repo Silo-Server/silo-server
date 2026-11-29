@@ -125574,6 +125574,12 @@
       "value": "Không thể báo cáo sự cố này. Vui lòng thử lại."
     }
   ],
+  "web.issues.report.error.later": [
+    {
+      "type": 0,
+      "value": "Hiện bạn không thể báo cáo thêm sự cố. Vui lòng thử lại sau."
+    }
+  ],
   "web.issues.report.error.quota": [
     {
       "type": 0,

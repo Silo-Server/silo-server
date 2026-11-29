@@ -147722,6 +147722,12 @@
       "value": "Problém se nepodařilo nahlásit. Zkuste to znovu."
     }
   ],
+  "web.issues.report.error.later": [
+    {
+      "type": 0,
+      "value": "Teď nemůžete nahlásit další problémy. Zkuste to znovu později."
+    }
+  ],
   "web.issues.report.error.quota": [
     {
       "type": 0,

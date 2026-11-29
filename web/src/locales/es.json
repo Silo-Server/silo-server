@@ -136145,6 +136145,12 @@
       "value": "No se pudo reportar este problema. Vuelve a intentarlo."
     }
   ],
+  "web.issues.report.error.later": [
+    {
+      "type": 0,
+      "value": "No puedes reportar más problemas ahora. Vuelve a intentarlo más tarde."
+    }
+  ],
   "web.issues.report.error.quota": [
     {
       "type": 0,

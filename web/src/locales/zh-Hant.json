@@ -115539,6 +115539,12 @@
       "value": "無法回報此問題。請再試一次。"
     }
   ],
+  "web.issues.report.error.later": [
+    {
+      "type": 0,
+      "value": "你目前無法再回報更多問題。請稍後再試。"
+    }
+  ],
   "web.issues.report.error.quota": [
     {
       "type": 0,

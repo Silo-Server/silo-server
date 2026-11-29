@@ -136047,6 +136047,12 @@
       "value": "Não foi possível relatar este problema. Tente novamente."
     }
   ],
+  "web.issues.report.error.later": [
+    {
+      "type": 0,
+      "value": "Você não pode relatar mais problemas agora. Tente novamente mais tarde."
+    }
+  ],
   "web.issues.report.error.quota": [
     {
       "type": 0,

@@ -147412,6 +147412,12 @@
       "value": "Te težave ni bilo mogoče prijaviti. Poskusite znova."
     }
   ],
+  "web.issues.report.error.later": [
+    {
+      "type": 0,
+      "value": "Trenutno ne morete prijaviti več težav. Poskusite znova pozneje."
+    }
+  ],
   "web.issues.report.error.quota": [
     {
       "type": 0,

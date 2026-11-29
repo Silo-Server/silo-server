@@ -136492,6 +136492,12 @@
       "value": "Nije moguće prijaviti ovaj problem. Pokušajte ponovno."
     }
   ],
+  "web.issues.report.error.later": [
+    {
+      "type": 0,
+      "value": "Trenutačno ne možete prijaviti nove probleme. Pokušajte ponovno kasnije."
+    }
+  ],
   "web.issues.report.error.quota": [
     {
       "type": 0,

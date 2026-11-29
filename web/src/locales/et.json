@@ -126064,6 +126064,12 @@
       "value": "Sellest probleemist ei õnnestunud teatada. Proovige uuesti."
     }
   ],
+  "web.issues.report.error.later": [
+    {
+      "type": 0,
+      "value": "Praegu ei saa te rohkem probleemidest teatada. Proovige hiljem uuesti."
+    }
+  ],
   "web.issues.report.error.quota": [
     {
       "type": 0,

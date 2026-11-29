@@ -114821,6 +114821,12 @@
       "value": "이 문제를 신고할 수 없어요. 다시 시도해 주세요."
     }
   ],
+  "web.issues.report.error.later": [
+    {
+      "type": 0,
+      "value": "지금은 문제를 더 신고할 수 없어요. 나중에 다시 시도해 주세요."
+    }
+  ],
   "web.issues.report.error.quota": [
     {
       "type": 0,

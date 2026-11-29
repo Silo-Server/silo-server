@@ -114289,6 +114289,12 @@
       "value": "Tidak dapat melaporkan masalah ini. Coba lagi."
     }
   ],
+  "web.issues.report.error.later": [
+    {
+      "type": 0,
+      "value": "Anda tidak dapat melaporkan masalah lagi saat ini. Coba lagi nanti."
+    }
+  ],
   "web.issues.report.error.quota": [
     {
       "type": 0,

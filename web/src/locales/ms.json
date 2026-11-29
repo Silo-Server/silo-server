@@ -114167,6 +114167,12 @@
       "value": "Tidak dapat melaporkan isu ini. Sila cuba lagi."
     }
   ],
+  "web.issues.report.error.later": [
+    {
+      "type": 0,
+      "value": "Anda tidak boleh melaporkan lebih banyak isu buat masa ini. Sila cuba lagi kemudian."
+    }
+  ],
   "web.issues.report.error.quota": [
     {
       "type": 0,

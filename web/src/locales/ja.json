@@ -113885,6 +113885,12 @@
       "value": "問題を報告できませんでした。もう一度お試しください。"
     }
   ],
+  "web.issues.report.error.later": [
+    {
+      "type": 0,
+      "value": "現在、これ以上問題を報告できません。時間をおいてからもう一度お試しください。"
+    }
+  ],
   "web.issues.report.error.quota": [
     {
       "type": 0,

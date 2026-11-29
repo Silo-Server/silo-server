@@ -125248,6 +125248,12 @@
       "value": "Couldn't report this issue. Try again."
     }
   ],
+  "web.issues.report.error.later": [
+    {
+      "type": 0,
+      "value": "You can't report more issues right now. Try again later."
+    }
+  ],
   "web.issues.report.error.quota": [
     {
       "type": 0,

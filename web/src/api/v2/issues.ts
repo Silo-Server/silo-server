@@ -101,14 +101,19 @@ export function withdrawIssueReport(id: string): Promise<void> {
   return v2("DELETE /api/v2/issues/{id}", { path: { id } }).then(() => undefined);
 }
 
-/** The ways a report create can be refused that the dialog explains itself. */
-export type IssueCreateRefusal = "unavailable" | "disabled" | "quota";
+/**
+ * The ways a report create can be refused that the dialog explains itself.
+ * A 429 with a retry time clears with time (the daily limit, or request
+ * throttling); one without is the open-report limit, which clears only as
+ * issues are resolved.
+ */
+export type IssueCreateRefusal = "unavailable" | "disabled" | "quota" | "later";
 
 export function issueCreateRefusal(error: unknown): IssueCreateRefusal | null {
   if (!(error instanceof V2ProblemError)) return null;
   if (error.status === 404) return "unavailable";
   if (error.problemType === "capability_disabled") return "disabled";
-  if (error.status === 429) return "quota";
+  if (error.status === 429) return error.retryAfterSeconds != null ? "later" : "quota";
   return null;
 }
 

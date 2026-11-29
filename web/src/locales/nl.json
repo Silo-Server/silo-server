@@ -124492,6 +124492,12 @@
       "value": "Kan dit probleem niet melden. Probeer het opnieuw."
     }
   ],
+  "web.issues.report.error.later": [
+    {
+      "type": 0,
+      "value": "Je kunt nu geen problemen meer melden. Probeer het later opnieuw."
+    }
+  ],
   "web.issues.report.error.quota": [
     {
       "type": 0,

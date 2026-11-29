@@ -125120,6 +125120,12 @@
       "value": "Det gick inte att rapportera problemet. Försök igen."
     }
   ],
+  "web.issues.report.error.later": [
+    {
+      "type": 0,
+      "value": "Du kan inte rapportera fler problem just nu. Försök igen senare."
+    }
+  ],
   "web.issues.report.error.quota": [
     {
       "type": 0,

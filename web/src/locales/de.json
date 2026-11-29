@@ -124642,6 +124642,12 @@
       "value": "Dieses Problem konnte nicht gemeldet werden. Versuche es erneut."
     }
   ],
+  "web.issues.report.error.later": [
+    {
+      "type": 0,
+      "value": "Du kannst gerade keine weiteren Probleme melden. Versuche es später erneut."
+    }
+  ],
   "web.issues.report.error.quota": [
     {
       "type": 0,

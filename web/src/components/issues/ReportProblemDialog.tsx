@@ -120,6 +120,8 @@ function refusalText(t: Translate, error: unknown): string {
       return t("web.issues.report.error.disabled");
     case "quota":
       return t("web.issues.report.error.quota");
+    case "later":
+      return t("web.issues.report.error.later");
     default:
       return error instanceof Error && error.message
         ? error.message

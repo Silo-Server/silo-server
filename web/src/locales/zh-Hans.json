@@ -115085,6 +115085,12 @@
       "value": "无法报告此问题。请重试。"
     }
   ],
+  "web.issues.report.error.later": [
+    {
+      "type": 0,
+      "value": "你暂时无法报告更多问题。请稍后重试。"
+    }
+  ],
   "web.issues.report.error.quota": [
     {
       "type": 0,

@@ -125236,6 +125236,12 @@
       "value": "Kunne ikke rapportere dette problemet. Prøv igjen."
     }
   ],
+  "web.issues.report.error.later": [
+    {
+      "type": 0,
+      "value": "Du kan ikke rapportere flere problemer akkurat nå. Prøv igjen senere."
+    }
+  ],
   "web.issues.report.error.quota": [
     {
       "type": 0,

@@ -131524,6 +131524,12 @@
       "value": "\u200F\u202ECouldn't report this issue. Try again.\u202C"
     }
   ],
+  "web.issues.report.error.later": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EYou can't report more issues right now. Try again later.\u202C"
+    }
+  ],
   "web.issues.report.error.quota": [
     {
       "type": 0,

@@ -136481,6 +136481,12 @@
       "value": "Não foi possível comunicar este problema. Tente novamente."
     }
   ],
+  "web.issues.report.error.later": [
+    {
+      "type": 0,
+      "value": "Não pode comunicar mais problemas neste momento. Tente novamente mais tarde."
+    }
+  ],
   "web.issues.report.error.quota": [
     {
       "type": 0,

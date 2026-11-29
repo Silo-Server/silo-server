@@ -149172,6 +149172,12 @@
       "value": "Nepavyko pranešti apie šią problemą. Bandykite dar kartą."
     }
   ],
+  "web.issues.report.error.later": [
+    {
+      "type": 0,
+      "value": "Šiuo metu negalite pranešti apie daugiau problemų. Bandykite dar kartą vėliau."
+    }
+  ],
   "web.issues.report.error.quota": [
     {
       "type": 0,

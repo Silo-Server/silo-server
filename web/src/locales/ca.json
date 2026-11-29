@@ -136491,6 +136491,12 @@
       "value": "No s’ha pogut notificar aquesta incidència. Torna-ho a provar."
     }
   ],
+  "web.issues.report.error.later": [
+    {
+      "type": 0,
+      "value": "Ara mateix no pots notificar més incidències. Torna-ho a provar més tard."
+    }
+  ],
   "web.issues.report.error.quota": [
     {
       "type": 0,

@@ -124846,6 +124846,12 @@
       "value": "Nem sikerült bejelenteni ezt a problémát. Próbálja újra."
     }
   ],
+  "web.issues.report.error.later": [
+    {
+      "type": 0,
+      "value": "Jelenleg nem jelenthet be több problémát. Próbálja újra később."
+    }
+  ],
   "web.issues.report.error.quota": [
     {
       "type": 0,

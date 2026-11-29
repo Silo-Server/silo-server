@@ -123874,6 +123874,12 @@
       "value": "Bu sorun bildirilemedi. Tekrar deneyin."
     }
   ],
+  "web.issues.report.error.later": [
+    {
+      "type": 0,
+      "value": "Şu anda daha fazla sorun bildiremezsiniz. Daha sonra tekrar deneyin."
+    }
+  ],
   "web.issues.report.error.quota": [
     {
       "type": 0,

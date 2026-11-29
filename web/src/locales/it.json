@@ -136059,6 +136059,12 @@
       "value": "Impossibile inviare la segnalazione. Riprova."
     }
   ],
+  "web.issues.report.error.later": [
+    {
+      "type": 0,
+      "value": "Al momento non puoi inviare altre segnalazioni. Riprova più tardi."
+    }
+  ],
   "web.issues.report.error.quota": [
     {
       "type": 0,

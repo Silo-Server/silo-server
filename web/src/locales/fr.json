@@ -135793,6 +135793,12 @@
       "value": "Impossible de signaler ce problème. Réessayez."
     }
   ],
+  "web.issues.report.error.later": [
+    {
+      "type": 0,
+      "value": "Vous ne pouvez pas signaler d’autres problèmes pour le moment. Réessayez plus tard."
+    }
+  ],
   "web.issues.report.error.quota": [
     {
       "type": 0,

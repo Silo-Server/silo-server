@@ -136573,6 +136573,12 @@
       "value": "Nu s-a putut raporta această problemă. Încercați din nou."
     }
   ],
+  "web.issues.report.error.later": [
+    {
+      "type": 0,
+      "value": "Momentan nu puteți raporta alte probleme. Încercați din nou mai târziu."
+    }
+  ],
   "web.issues.report.error.quota": [
     {
       "type": 0,

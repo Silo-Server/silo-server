@@ -138238,6 +138238,12 @@
       "value": "Neizdevās ziņot par šo problēmu. Mēģiniet vēlreiz."
     }
   ],
+  "web.issues.report.error.later": [
+    {
+      "type": 0,
+      "value": "Pašlaik nevarat ziņot par citām problēmām. Mēģiniet vēlreiz vēlāk."
+    }
+  ],
   "web.issues.report.error.quota": [
     {
       "type": 0,

@@ -148056,6 +148056,12 @@
       "value": "Nepodarilo sa nahlásiť tento problém. Skúste to znova."
     }
   ],
+  "web.issues.report.error.later": [
+    {
+      "type": 0,
+      "value": "Momentálne nemôžete nahlásiť ďalšie problémy. Skúste to znova neskôr."
+    }
+  ],
   "web.issues.report.error.quota": [
     {
       "type": 0,

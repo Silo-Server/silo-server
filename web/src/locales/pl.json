@@ -148224,6 +148224,12 @@
       "value": "Nie udało się wysłać zgłoszenia. Spróbuj ponownie."
     }
   ],
+  "web.issues.report.error.later": [
+    {
+      "type": 0,
+      "value": "Nie możesz teraz zgłosić kolejnych problemów. Spróbuj ponownie później."
+    }
+  ],
   "web.issues.report.error.quota": [
     {
       "type": 0,
