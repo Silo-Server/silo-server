@@ -88,7 +88,7 @@ func buildArgs(req Request, attempt Attempt, hw hardwareDecode, inputStart float
 		return buildSamplesArgs(req, attempt, hw, append(args, decode...), inputStart)
 	}
 	if req.Window.KeyframesOnly {
-		args = append(args, skipFrameOption, keyframeSkipFrame)
+		args = append(args, skipFrameArgs(keyframeSkipFrame)...)
 	}
 	args = append(args, decode...)
 	args = append(args,
