@@ -45,6 +45,7 @@ import {
   asProvider,
   bestTitledFiles,
   chosenOrderLabel,
+  episodeOrderSummary,
   fileOrderLabel,
   type FileOrder,
   type Provider,
@@ -380,7 +381,17 @@ function Editor({
         {!custom && notice && (
           <div className="shrink-0 px-5 pt-4">
             {notice === "conflict" ? (
-              <Notice tone="warn" title={t("web.item.episodeOrder.conflictInline")} />
+              <Notice
+                tone="warn"
+                title={
+                  // Once the order saved meanwhile has loaded, the note names it.
+                  !state || stateQuery.isFetching || stateQuery.isRefetchError
+                    ? t("web.item.episodeOrder.conflictInline")
+                    : t("web.item.episodeOrder.conflictInlineNow", {
+                        order: episodeOrderSummary(t, state),
+                      })
+                }
+              />
             ) : (
               <SavedNotAppliedNotice contentId={contentId} onRefreshing={onClose} />
             )}

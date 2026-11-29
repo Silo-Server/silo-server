@@ -1,9 +1,9 @@
 /**
  * The episode order dialog: one read per order picked, unsaved choices
- * guarded, a conflicting save kept open for another try, Escape during a
- * keyboard drag left to the drag, and how the files fit: titles that
- * disagree lead, the offered reading named like the order, and specials
- * counted apart from episodes.
+ * guarded, a conflicting save kept open for another try and naming the order
+ * saved meanwhile, Escape during a keyboard drag left to the drag, and how the
+ * files fit: titles that disagree lead, the offered reading named like the
+ * order, and specials counted apart from episodes.
  */
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -234,11 +234,16 @@ describe("EpisodeOrderDialog", () => {
       );
     });
     const user = await pickDVDOrder();
+    // What the other admin saved, which the dialog reads after the refusal.
+    v2Recorder.answer(
+      GET_ORDER,
+      orderState("absolute", { order_id: "dvd", order_name: "DVD Order" }),
+    );
     await user.click(screen.getByRole("button", { name: "Apply order" }));
 
     expect(
       await screen.findByText(
-        /Someone else changed this series' episode order since you opened it/,
+        /Someone else changed this series' episode order since you opened it\. It's now TVDB “DVD Order” · one season\./,
       ),
     ).toBeInTheDocument();
     expect(onOpenChange).not.toHaveBeenCalled();
