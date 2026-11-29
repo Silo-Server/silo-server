@@ -1,13 +1,18 @@
 package jellycompat
 
 import (
+	"context"
+	"encoding/json"
+	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
 
 	"github.com/go-chi/chi/v5"
@@ -21,7 +26,9 @@ func TestVideoStreamTokenAuthRouteIdentity(t *testing.T) {
 	}{
 		{"correct negotiated route", "item", "source", "server-ps", true, 200},
 		{"foreign item with own session", "foreign", "source", "server-ps", true, 404},
-		{"source ID is not an item route", "source", "source", "server-ps", true, 404},
+		{"offered source ID as item route", "source", "source", "server-ps", true, 200},
+		{"offered source ID with contradicting MediaSourceId", "source", "unknown", "server-ps", true, 404},
+		{"foreign source ID as item route", "foreign-source", "foreign-source", "server-ps", true, 404},
 		{"unknown source with own session", "item", "unknown", "server-ps", true, 400},
 		{"unknown source with route reuse", "item", "unknown", "client-ps", true, 400},
 		{"correct source with route reuse", "item", "source", "client-ps", true, 200},
@@ -32,7 +39,13 @@ func TestVideoStreamTokenAuthRouteIdentity(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			h, item, wantBody := newStaticDirectPlayHandler(t)
 			source := h.codec.EncodeIntID(EncodedIDMediaSource, 42)
-			ids := map[string]string{"item": item, "source": source, "foreign": h.codec.EncodeStringID(EncodedIDItem, "movie-2"), "unknown": "unknown"}
+			ids := map[string]string{
+				"item":           item,
+				"source":         source,
+				"foreign":        h.codec.EncodeStringID(EncodedIDItem, "movie-2"),
+				"foreign-source": h.codec.EncodeIntID(EncodedIDMediaSource, 99),
+				"unknown":        "unknown",
+			}
 			if tc.seeded {
 				session, _, err := h.createStaticPlaySession(t.Context(), &Session{Token: "token-1", StreamAppUserID: 1}, item, source, "")
 				if err != nil {
@@ -105,6 +118,115 @@ func TestSubtitleTokenAuthRouteIdentity(t *testing.T) {
 			}
 			if tc.status == 200 && rec.Body.String() != body {
 				t.Fatalf("subtitle %q", rec.Body.String())
+			}
+		})
+	}
+}
+
+type multiFileCompatResolver map[int]*models.MediaFile
+
+func (m multiFileCompatResolver) GetByID(_ context.Context, id int) (*models.MediaFile, error) {
+	file, ok := m[id]
+	if !ok {
+		return nil, os.ErrNotExist
+	}
+	return file, nil
+}
+
+// TestVideoStreamMediaSourceRouteWithPlaySessionGrant exercises the JellyCon
+// playback sequence: PlaybackInfo negotiated on the item ID, followed by
+// credential-less HEAD/GET on /Videos/{mediaSourceId}/stream with static=True,
+// PlaySessionId, and MediaSourceId={mediaSourceId}.
+func TestVideoStreamMediaSourceRouteWithPlaySessionGrant(t *testing.T) {
+	dir := t.TempDir()
+	path1, path2 := filepath.Join(dir, "movie-4k.mkv"), filepath.Join(dir, "movie-1080p.mkv")
+	if err := os.WriteFile(path1, []byte("4k-stream-bytes"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path2, []byte("1080p-stream-bytes"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	codec := NewResourceIDCodec()
+	itemID := codec.EncodeStringID(EncodedIDItem, "movie-1")
+	h := &PlaybackHandler{
+		codec: codec,
+		content: &stubContentService{detail: &upstreamItemDetail{
+			ContentID: "movie-1",
+			Type:      "movie",
+			Versions: []catalog.FileVersion{
+				{FileID: 42, FilePath: path1, Container: "mkv", Duration: 3600, AddedAt: time.Now()},
+				{FileID: 43, FilePath: path2, Container: "mkv", Duration: 3600, AddedAt: time.Now()},
+			},
+		}},
+		fileResolver:   multiFileCompatResolver{42: {ID: 42, FilePath: path1}, 43: {ID: 43, FilePath: path2}},
+		playbackStore:  NewPlaybackSessionStore(time.Hour, nil),
+		deviceProfiles: NewDeviceProfileStore(time.Hour, nil),
+		sessionMgr:     &testCompatSessionManager{},
+	}
+	sessions := NewSessionStore(time.Hour, nil)
+	if err := sessions.Put(Session{Token: "token-1", StreamAppUserID: 1, ProfileID: "profile-1"}); err != nil {
+		t.Fatal(err)
+	}
+
+	router := chi.NewRouter()
+	router.With(PlaybackSessionAuth(sessions, nil, nil, nil)).Post("/Items/{id}/PlaybackInfo", h.HandlePlaybackInfo)
+	router.With(PlaybackSessionAuth(sessions, h.playbackStore, nil, nil)).Method(http.MethodHead, "/Videos/{id}/stream", http.HandlerFunc(h.HandleVideoStream))
+	router.With(PlaybackSessionAuth(sessions, h.playbackStore, nil, nil)).Get("/Videos/{id}/stream", h.HandleVideoStream)
+
+	infoReq := httptest.NewRequest(http.MethodPost, "/Items/"+itemID+"/PlaybackInfo", strings.NewReader(`{}`))
+	infoReq.Header.Set("X-Emby-Token", "token-1")
+	infoRec := httptest.NewRecorder()
+	router.ServeHTTP(infoRec, infoReq)
+	if infoRec.Code != http.StatusOK {
+		t.Fatalf("PlaybackInfo status = %d: %s", infoRec.Code, infoRec.Body.String())
+	}
+	var info playbackInfoResponseDTO
+	if err := json.Unmarshal(infoRec.Body.Bytes(), &info); err != nil {
+		t.Fatalf("unmarshal PlaybackInfo: %v", err)
+	}
+	if len(info.MediaSources) != 2 || info.PlaySessionID == "" {
+		t.Fatalf("unexpected PlaybackInfo response: %+v", info)
+	}
+	src1, src2 := info.MediaSources[0].ID, info.MediaSources[1].ID
+	foreignSrc := codec.EncodeIntID(EncodedIDMediaSource, 99)
+
+	// JellyCon HEAD (CCurlFile::Stat) and GET (CCurlFile::Open) with no auth header.
+	for _, method := range []string{http.MethodHead, http.MethodGet} {
+		q := url.Values{"static": {"True"}, "PlaySessionId": {info.PlaySessionID}, "MediaSourceId": {src2}}
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, httptest.NewRequest(method, "/Videos/"+src2+"/stream?"+q.Encode(), nil))
+		if rec.Code != http.StatusOK || (method == http.MethodGet && rec.Body.String() != "1080p-stream-bytes") {
+			t.Fatalf("%s /Videos/%s/stream status=%d body=%q", method, src2, rec.Code, rec.Body.String())
+		}
+	}
+
+	// Omitting MediaSourceId when routing by an offered media-source ID still selects that version.
+	recNoSource := httptest.NewRecorder()
+	router.ServeHTTP(recNoSource, httptest.NewRequest(http.MethodGet, "/Videos/"+src2+"/stream?static=True&PlaySessionId="+url.QueryEscape(info.PlaySessionID), nil))
+	if recNoSource.Code != http.StatusOK || recNoSource.Body.String() != "1080p-stream-bytes" {
+		t.Fatalf("no-MediaSourceId status=%d body=%q want 200 1080p-stream-bytes", recNoSource.Code, recNoSource.Body.String())
+	}
+
+	// Contradicting or foreign media-source IDs are rejected without a token (401) and with one (404).
+	for _, tc := range []struct{ name, route, querySource string }{
+		{"contradicting sibling version", src2, src1},
+		{"foreign media source", foreignSrc, foreignSrc},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			q := url.Values{"static": {"True"}, "PlaySessionId": {info.PlaySessionID}, "MediaSourceId": {tc.querySource}}
+			u := "/Videos/" + tc.route + "/stream?" + q.Encode()
+			unauthRec := httptest.NewRecorder()
+			router.ServeHTTP(unauthRec, httptest.NewRequest(http.MethodGet, u, nil))
+			if unauthRec.Code != http.StatusUnauthorized {
+				t.Fatalf("unauthenticated status = %d want 401: %s", unauthRec.Code, unauthRec.Body.String())
+			}
+			authReq := httptest.NewRequest(http.MethodGet, u, nil)
+			authReq.Header.Set("X-Emby-Token", "token-1")
+			authRec := httptest.NewRecorder()
+			router.ServeHTTP(authRec, authReq)
+			if authRec.Code != http.StatusNotFound {
+				t.Fatalf("authenticated status = %d want 404: %s", authRec.Code, authRec.Body.String())
 			}
 		})
 	}

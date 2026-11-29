@@ -659,22 +659,38 @@ func queryMediaSourceID(query url.Values) (string, bool) {
 	return sourceID, true
 }
 
+// playbackRouteMatches reports whether routeItemID names session's negotiated
+// route item or one of its offered media sources, and sourceID (when non-empty)
+// does not contradict a media-source route.
+//
+// In Jellyfin each version's MediaSource.Id is also a playable item ID, so
+// clients such as Kodi's JellyCon negotiate PlaybackInfo on the item ID and
+// then open /Videos/{mediaSourceId}/stream (or /master.m3u8) using that same
+// PlaySessionId.
+func playbackRouteMatches(session *PlaybackSession, routeItemID, sourceID string) bool {
+	if session == nil || routeItemID == "" {
+		return false
+	}
+	if mediaSourceIDsEqual(routeItemID, session.RouteItemID) {
+		return true
+	}
+	if findMediaSource(session, routeItemID) == nil {
+		return false
+	}
+	return sourceID == "" || mediaSourceIDsEqual(sourceID, routeItemID)
+}
+
 // playbackGrantCovers reports whether a live negotiation authorizes media
-// requests for routeItemID, the item as the request path names it, and for
-// sourceID when the request names one.
+// requests for routeItemID, the item or offered media source as the request
+// path names it, and for sourceID when the request names one.
 func playbackGrantCovers(session *PlaybackSession, routeItemID, sourceID string) bool {
-	if session == nil || session.Terminal || routeItemID == "" || !mediaSourceIDsEqual(routeItemID, session.RouteItemID) {
+	if session == nil || session.Terminal || !playbackRouteMatches(session, routeItemID, sourceID) {
 		return false
 	}
 	if sourceID == "" {
 		return true
 	}
-	for _, source := range session.MediaSources {
-		if mediaSourceIDsEqual(source.ID, sourceID) {
-			return true
-		}
-	}
-	return false
+	return findMediaSource(session, sourceID) != nil
 }
 
 // playbackGrantFromContext returns the negotiation whose PlaySessionId

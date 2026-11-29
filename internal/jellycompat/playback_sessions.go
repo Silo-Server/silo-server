@@ -786,7 +786,7 @@ func (s *PlaybackSessionStore) findByClientPlaySessionID(
 		if session.CompatToken != compatToken {
 			continue
 		}
-		if routeItemID != "" && !mediaSourceIDsEqual(session.RouteItemID, routeItemID) {
+		if routeItemID != "" && !playbackRouteMatches(&session, routeItemID, mediaSourceID) {
 			continue
 		}
 		if mediaSourceID != "" && findMediaSource(&session, mediaSourceID) == nil {
@@ -875,16 +875,10 @@ func sameStreamPath(session *PlaybackSession, clientIP, clientPeer string) bool 
 // for this item and source, and active recently.
 func streamGrantMatches(session *PlaybackSession, routeItemID, mediaSourceID, clientIP, clientPeer string, activeSince, now time.Time) bool {
 	if session == nil || session.Terminal || session.CompatToken == "" || session.ClientIP != clientIP || !sameStreamPath(session, clientIP, clientPeer) ||
-		!session.ExpiresAt.After(now) || session.UpdatedAt.Before(activeSince) ||
-		!mediaSourceIDsEqual(session.RouteItemID, routeItemID) {
+		!session.ExpiresAt.After(now) || session.UpdatedAt.Before(activeSince) || mediaSourceID == "" {
 		return false
 	}
-	for _, source := range session.MediaSources {
-		if mediaSourceIDsEqual(source.ID, mediaSourceID) {
-			return true
-		}
-	}
-	return false
+	return playbackGrantCovers(session, routeItemID, mediaSourceID)
 }
 
 // FindByRoute resolves a route item/media-source identifier to a compat playback session.
