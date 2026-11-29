@@ -679,6 +679,11 @@ func (w *TrackerWorker) runSync(ctx context.Context, b *boundConnection, res *Tr
 	for i := range batch {
 		c := &batch[i]
 		if c.trackerNamespace != "" && c.trackerNamespace != b.namespace {
+			// Each detach has its own short deadline; none starts once the
+			// pass is over, and the rest wait for the next one.
+			if ctx.Err() != nil {
+				return
+			}
 			res.Detached++
 			_ = w.detach(ctx, c, "The tracker connection now points at a different tracker.")
 			continue
