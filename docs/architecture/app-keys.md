@@ -2308,6 +2308,15 @@ commits it withdraws their direct-connection enrollments, as sign-out does
 those sessions enrolled stops working at once rather than at the end of its
 lease. A restore that brings back the setting turned off writes it through the
 same settings path, and withdraws the same way after its transaction commits.
+The sweep spans every account, so the withdrawal does not hold the write's
+response: the write publishes its settings events and answers, and the API
+server that committed it withdraws in the background, one coordination read
+per account (`Coordination.RevokeSessions`), under one budget for the whole
+withdrawal (`switchOffWithdrawalBudget`, a minute). A refused or rolled-back
+write withdraws nothing. A failed withdrawal only logs; an entry the
+withdrawal does not reach, because the store failed, the budget ran out or
+that server stopped first, lapses at the end of its lease, as after any
+failed withdrawal.
 Turning the switch back on needs nothing: each device signs in again with the
 key it holds. The sweep leaves a sign-in link's unredeemed app code in place:
 its redeem reads the switch under the settings lock, as every key path does,
@@ -2333,7 +2342,7 @@ What else a key session obtained stops working with it:
 | Obtained through a key session | After the switch ends the session | What checks it |
 |---|---|---|
 | Profile token (`X-Profile-Token`) | at once | it travels only with an access token, whose session row is checked on each request |
-| Direct-connection enrollment and its ticket | at once | withdrawn once the write commits; the signaling stream closes |
+| Direct-connection enrollment and its ticket | at once | withdrawn in the background once the write commits; the signaling stream closes |
 | Events socket | within 15 seconds | the session row at connect and every 15 seconds |
 | Playback control socket | within 15 seconds | the same check, every 15 seconds |
 | Watch Together socket | within 15 seconds | the same check, every 15 seconds |

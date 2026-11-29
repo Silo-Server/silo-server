@@ -470,6 +470,30 @@ func (c *Coordination) RevokeSession(ctx context.Context, userID int, sessionID 
 	c.revokeOwned(ctx, userID, func(d server.Device) bool { return policyOwnedBy(d.Policy, sessionID) })
 }
 
+// RevokeSessions withdraws every entry of the account that one of the login
+// sessions last enrolled or renewed, as RevokeSession does for each, from one
+// listing of the account's entries. Empty session IDs select nothing. Unlike
+// the other revocations it stops when ctx ends: its caller runs it after the
+// request, under one budget for every account a change reached (the app key
+// switch-off's withdrawal), and cleanupTimeout still bounds a single call.
+func (c *Coordination) RevokeSessions(ctx context.Context, userID int, sessionIDs []string) {
+	ending := make(map[string]bool, len(sessionIDs))
+	for _, id := range sessionIDs {
+		if id != "" {
+			ending[id] = true
+		}
+	}
+	if len(ending) == 0 {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, cleanupTimeout)
+	defer cancel()
+	c.revokeListed(ctx, userID, c.withdrawOwned(func(d server.Device) bool {
+		var p devicePolicy
+		return json.Unmarshal(d.Policy, &p) == nil && ending[p.SessionID]
+	}))
+}
+
 // RevokeProfileDevice withdraws the account's entry for one device when it
 // belongs to the given profile.
 func (c *Coordination) RevokeProfileDevice(ctx context.Context, userID int, deviceID, profileID string) {
@@ -530,7 +554,12 @@ func (c *Coordination) revoke(ctx context.Context, userID int, selected func(ser
 // the entry changed, it is read again and judged again, so an entry that a
 // surviving session has renewed stays and one the ending session still owns goes.
 func (c *Coordination) revokeOwned(ctx context.Context, userID int, selected func(server.Device) bool) {
-	c.revokeEach(ctx, userID, func(ctx context.Context, d server.Device) error {
+	c.revokeEach(ctx, userID, c.withdrawOwned(selected))
+}
+
+// withdrawOwned is revokeOwned's withdrawal of one listed entry.
+func (c *Coordination) withdrawOwned(selected func(server.Device) bool) func(context.Context, server.Device) error {
+	return func(ctx context.Context, d server.Device) error {
 		for range revokeAttempts {
 			if !selected(d) {
 				return nil
@@ -559,7 +588,7 @@ func (c *Coordination) revokeOwned(ctx context.Context, userID int, selected fun
 			return nil
 		}
 		return errEntryChanging
-	})
+	}
 }
 
 // revokeEach lists the account's entries from the store, never from a peer
@@ -571,6 +600,12 @@ func (c *Coordination) revokeOwned(ctx context.Context, userID int, selected fun
 func (c *Coordination) revokeEach(ctx context.Context, userID int, withdraw func(context.Context, server.Device) error) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), cleanupTimeout)
 	defer cancel()
+	c.revokeListed(ctx, userID, withdraw)
+}
+
+// revokeListed is revokeEach within ctx as given: it lists the account's
+// entries from the store, runs withdraw for each, and logs a failure once.
+func (c *Coordination) revokeListed(ctx context.Context, userID int, withdraw func(context.Context, server.Device) error) {
 	devices, err := c.cfg.Store.ListDevices(ctx, accountID(userID), c.clock())
 	for i := 0; err == nil && i < len(devices); i++ {
 		err = withdraw(ctx, devices[i])

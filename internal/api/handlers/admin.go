@@ -1931,7 +1931,6 @@ func (h *AdminHandler) applyAdminSettings(ctx context.Context, tx pgx.Tx, prepar
 		}
 	}
 	publish := func(ctx context.Context) {
-		h.afterSwitchOff(ctx, sweptKeySessions)
 		for _, key := range changed {
 			if h.EventBus != nil {
 				_ = h.EventBus.Publish(ctx, cache.ChannelAdmin,
@@ -1948,6 +1947,7 @@ func (h *AdminHandler) applyAdminSettings(ctx context.Context, tx pgx.Tx, prepar
 		for _, restartKey := range restartKeys {
 			h.markServerRestartRequired("setting:" + restartKey)
 		}
+		h.afterSwitchOff(ctx, sweptKeySessions)
 	}
 	return updateSettingsResponse{
 		CommittedSnapshot:   committedSnapshot,
@@ -2291,7 +2291,6 @@ func (h *AdminHandler) updateAdminSetting(ctx context.Context, tx pgx.Tx, key, v
 	}
 	restartRequired := effectiveChanged && config.RestartRequired(key)
 	publish := func(ctx context.Context) {
-		h.afterSwitchOff(ctx, sweptKeySessions)
 		if effectiveChanged {
 			if h.EventBus != nil {
 				_ = h.EventBus.Publish(ctx, cache.ChannelAdmin,
@@ -2305,6 +2304,7 @@ func (h *AdminHandler) updateAdminSetting(ctx context.Context, tx pgx.Tx, key, v
 		if restartRequired {
 			h.markServerRestartRequired("setting:" + key)
 		}
+		h.afterSwitchOff(ctx, sweptKeySessions)
 	}
 	if sensitiveSettingKeys[key] {
 		return adminSettingResponse{Key: key, RestartRequired: restartRequired}, publish, nil

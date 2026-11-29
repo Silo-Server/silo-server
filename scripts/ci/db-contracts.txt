@@ -435,6 +435,7 @@
 ./internal/auth TestAppKeySwitchOffEndsKeySessionsDB
 ./internal/auth TestKeySignInRacesSwitchOffDB
 ./internal/api/handlers TestAppKeySwitchWriteEndsKeySessionsDB
+./internal/api/handlers TestAppKeySwitchOffAnswersBeforeItsWithdrawalDB
 ./internal/apiv2 TestKeySessionSweepMissedEndsAtRefreshDB
 ./internal/auth TestSwitchOffSweepAndAccountRevokeDoNotDeadlockDB
 ./internal/api/handlers TestAppKeysOffJudgedOnTheBatchLocalSettingDB

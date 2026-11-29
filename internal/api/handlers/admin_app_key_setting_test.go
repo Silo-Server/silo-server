@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -152,6 +153,66 @@ func (f *switchWriteFixture) settingStored(t *testing.T) bool {
 	return stored
 }
 
+// switchOffWithdrawer records the withdrawals a switch-off starts after it
+// commits, which run off the request: each RevokeSessions call, by account.
+// While hold is open, every call waits for it to close.
+type switchOffWithdrawer struct {
+	recordingDirectRevoker
+	hold    chan struct{}
+	changed chan struct{}
+	mu      sync.Mutex
+	calls   map[int][][]string
+}
+
+func newSwitchOffWithdrawer(hold chan struct{}) *switchOffWithdrawer {
+	return &switchOffWithdrawer{hold: hold, changed: make(chan struct{}, 1), calls: map[int][][]string{}}
+}
+
+func (w *switchOffWithdrawer) RevokeSessions(_ context.Context, userID int, sessionIDs []string) {
+	if w.hold != nil {
+		<-w.hold
+	}
+	w.mu.Lock()
+	w.calls[userID] = append(w.calls[userID], slices.Clone(sessionIDs))
+	w.mu.Unlock()
+	select {
+	case w.changed <- struct{}{}:
+	default:
+	}
+}
+
+// withdrawn reports whether a call for userID named every one of ids, all in
+// that one call (one coordination read for the account).
+func (w *switchOffWithdrawer) withdrawn(userID int, ids ...string) bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for _, call := range w.calls[userID] {
+		if !slices.ContainsFunc(ids, func(id string) bool { return !slices.Contains(call, id) }) {
+			return true
+		}
+	}
+	return false
+}
+
+// waitWithdrawn waits until one call for userID names every one of ids.
+func (w *switchOffWithdrawer) waitWithdrawn(t *testing.T, userID int, ids ...string) {
+	t.Helper()
+	timeout := time.After(20 * time.Second)
+	for !w.withdrawn(userID, ids...) {
+		select {
+		case <-w.changed:
+		case <-timeout:
+			t.Fatalf("the switch-off never withdrew %v in one call; calls for the account: %v", ids, w.callsFor(userID))
+		}
+	}
+}
+
+func (w *switchOffWithdrawer) callsFor(userID int) [][]string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return slices.Clone(w.calls[userID])
+}
+
 // Turning the app key switch off, through the batch and the single-key
 // settings writes and by turning demo mode on, ends every session a key
 // opened (a device key's and a granted app's) in the write's transaction,
@@ -163,7 +224,7 @@ func (f *switchWriteFixture) settingStored(t *testing.T) bool {
 func TestAppKeySwitchWriteEndsKeySessionsDB(t *testing.T) {
 	f := newSwitchWriteFixture(t)
 	ctx := t.Context()
-	revoker := &recordingDirectRevoker{}
+	revoker := newSwitchOffWithdrawer(nil)
 	h := &AdminHandler{SettingsRepo: serversettings.NewServerSettingsRepo(f.pool), pool: f.pool, DirectRevoker: revoker}
 	existing, err := h.AccountsAtRisk(ctx, auth.ChangeAppKeysOff)
 	if err != nil {
@@ -211,10 +272,6 @@ func TestAppKeySwitchWriteEndsKeySessionsDB(t *testing.T) {
 			if tc.keysOnly {
 				f.deviceKey(t, f.account(t, "keysonly"+strconv.Itoa(i), false), "device", "app_code")
 			}
-			revoker.sessions = nil
-			withdrawn := func(id string) bool {
-				return slices.Contains(revoker.sessions, recordedDirectRevocation{f.userID, id})
-			}
 			err := tc.write()
 			if tc.status != 0 {
 				requireAdminError(t, err, tc.status, "")
@@ -225,8 +282,10 @@ func TestAppKeySwitchWriteEndsKeySessionsDB(t *testing.T) {
 				if !f.live(t, own) || !f.live(t, app) || f.settingStored(t) {
 					t.Fatal("a refused write ended key sessions or stored the setting")
 				}
-				if len(revoker.sessions) > 0 {
-					t.Fatalf("a refused write withdrew %v", revoker.sessions)
+				// Nothing starts a withdrawal for a write that did not
+				// commit, so there is nothing to wait for.
+				if revoker.withdrawn(f.userID, own) || revoker.withdrawn(f.userID, app) {
+					t.Fatalf("a refused write withdrew %v", revoker.callsFor(f.userID))
 				}
 				return
 			}
@@ -240,12 +299,66 @@ func TestAppKeySwitchWriteEndsKeySessionsDB(t *testing.T) {
 			if !f.live(t, password) || !f.live(t, deviceSignIn) {
 				t.Errorf("other sessions ended: password %v, device sign-in %v", f.live(t, password), f.live(t, deviceSignIn))
 			}
-			// The sweep is server-wide, so another test's key sessions may be
-			// withdrawn too; these four are this account's.
-			if !withdrawn(own) || !withdrawn(app) || withdrawn(password) || withdrawn(deviceSignIn) {
-				t.Errorf("withdrawn after the switch-off: own %v, granted app %v, password %v, device sign-in %v",
-					withdrawn(own), withdrawn(app), withdrawn(password), withdrawn(deviceSignIn))
+			// The withdrawal runs after the response: wait for the account's
+			// call. The sweep is server-wide, so another test's key sessions
+			// may be withdrawn too; these four are this account's.
+			revoker.waitWithdrawn(t, f.userID, own, app)
+			if revoker.withdrawn(f.userID, password) || revoker.withdrawn(f.userID, deviceSignIn) {
+				t.Errorf("a switch-off withdrew sessions it did not end: %v", revoker.callsFor(f.userID))
 			}
+		})
+	}
+}
+
+// A switch-off answers once it has committed and its settings events are
+// out, while the withdrawal of the ended sessions' direct-connection entries
+// still waits on the coordination store: the sweep spans every account, and
+// a store that hangs must not hold the response to a write that saved. Once
+// the store answers, the withdrawal reaches both of the account's key
+// sessions, in one call for the account.
+func TestAppKeySwitchOffAnswersBeforeItsWithdrawalDB(t *testing.T) {
+	f := newSwitchWriteFixture(t)
+	ctx := t.Context()
+	existing, err := (&AdminHandler{pool: f.pool}).AccountsAtRisk(ctx, auth.ChangeAppKeysOff)
+	if err != nil {
+		t.Fatalf("reading the accounts at risk: %v", err)
+	}
+	if len(existing) > 0 {
+		t.Skipf("%d accounts that sign in only with keys already in the database: every switch-off would be refused", len(existing))
+	}
+	for _, single := range []bool{false, true} {
+		t.Run("single key "+strconv.FormatBool(single), func(t *testing.T) {
+			if _, err := f.pool.Exec(ctx, `DELETE FROM server_settings WHERE key = ANY($1)`, switchSettingKeys); err != nil {
+				t.Fatal(err)
+			}
+			hold := make(chan struct{})
+			var release sync.Once
+			t.Cleanup(func() { release.Do(func() { close(hold) }) })
+			withdrawer := newSwitchOffWithdrawer(hold)
+			var published []string
+			h := &AdminHandler{SettingsRepo: serversettings.NewServerSettingsRepo(f.pool), pool: f.pool, DirectRevoker: withdrawer,
+				OnServerSettingUpdated: func(_ context.Context, key, _ string) { published = append(published, key) }}
+			own, app := f.session(t, "app_key", &f.ownKey), f.session(t, "app_key", &f.appKey)
+
+			saved := make(chan error, 1)
+			go func() { saved <- saveAdminSetting(t, h, config.AuthAppKeySignInSettingKey, "false", single) }()
+			select {
+			case err := <-saved:
+				if err != nil {
+					t.Fatal(err)
+				}
+			case <-time.After(20 * time.Second):
+				t.Fatal("the switch-off's response waited on the withdrawal")
+			}
+			if !slices.Contains(published, config.AuthAppKeySignInSettingKey) {
+				t.Fatalf("the response came before the settings event: published %v", published)
+			}
+			if f.live(t, own) || f.live(t, app) {
+				t.Fatal("the switch-off answered without ending the key sessions")
+			}
+
+			release.Do(func() { close(hold) })
+			withdrawer.waitWithdrawn(t, f.userID, own, app)
 		})
 	}
 }

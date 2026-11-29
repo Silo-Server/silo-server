@@ -141,6 +141,16 @@ func TestCoordinationRevokeBySession(t *testing.T) {
 			enrolled:  []issued{{other, "tv"}, {kept, "tv"}},
 			revoke:    func(c *Coordination) { c.RevokeSession(t.Context(), 7, other) },
 			survivors: []string{"tv"}},
+		// Account 8 holds an entry kept issued: ending kept on account 7
+		// leaves it.
+		{name: "ending several sessions withdraws what each issued, and only on the account",
+			enrolled:  []issued{{other, "tv"}, {kept, "phone"}, {"session-third", "watch"}},
+			revoke:    func(c *Coordination) { c.RevokeSessions(t.Context(), 7, []string{other, kept}) },
+			survivors: []string{"watch"}},
+		{name: "ending no sessions withdraws nothing",
+			enrolled:  []issued{{kept, "tv"}},
+			revoke:    func(c *Coordination) { c.RevokeSessions(t.Context(), 7, []string{""}) },
+			survivors: []string{"tv"}},
 	}
 	for _, row := range rows {
 		t.Run(row.name, func(t *testing.T) {

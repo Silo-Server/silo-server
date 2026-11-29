@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -63,20 +64,39 @@ type switchOffSweep struct {
 	ended []auth.EndedSession
 }
 
-// afterSwitchOff runs once a switch-off has committed: it records the write
-// and the sessions its sweep ended, and withdraws those sessions'
-// direct-connection entries (DirectRevoker), as the other paths that end a
-// session do after they commit, so a ticket they enrolled stops working at
-// once rather than at its lease end. sweep is checkAppKeySetting's answer;
-// nil, for a write that did not turn the switch off, does nothing.
+// switchOffWithdrawalBudget bounds a switch-off's whole withdrawal, every
+// account its sweep reached together, so a coordination store that hangs
+// costs one budget rather than one cleanup timeout per session.
+const switchOffWithdrawalBudget = time.Minute
+
+// afterSwitchOff runs once a switch-off has committed, after the write's
+// settings events have gone out: it records the write and the sessions its
+// sweep ended, and withdraws those sessions' direct-connection entries
+// (DirectRevoker), as the other paths that end a session do after they
+// commit, so a ticket they enrolled stops working at once rather than at its
+// lease end. The sweep spans every account, so the withdrawal runs off the
+// request, one coordination read per account and under one budget, as other
+// post-commit follow-ups do (runPostSplitFollowUps): the write has already
+// committed, and nothing the withdrawal meets can fail it or should hold its
+// response. The API server that committed the write runs the withdrawal; if
+// that server stops first, or the budget runs out, the entries left lapse at
+// their lease end, as after any failed withdrawal. sweep is
+// checkAppKeySetting's answer; nil, for a write that did not turn the switch
+// off, does nothing.
 func (h *AdminHandler) afterSwitchOff(ctx context.Context, sweep *switchOffSweep) {
 	if sweep == nil {
 		return
 	}
 	slog.InfoContext(ctx, "app key switch turned off; ended key sessions", "component", "auth", "sessions", len(sweep.ended))
-	if h.DirectRevoker != nil {
-		auth.WithdrawSessions(ctx, h.DirectRevoker, sweep.ended)
+	if h.DirectRevoker == nil || len(sweep.ended) == 0 {
+		return
 	}
+	revoker, ended := h.DirectRevoker, sweep.ended
+	go func() {
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), switchOffWithdrawalBudget)
+		defer cancel()
+		auth.WithdrawSessions(ctx, revoker, ended)
+	}()
 }
 
 // AccountsAtRisk lists the accounts change would leave with no way in, for
