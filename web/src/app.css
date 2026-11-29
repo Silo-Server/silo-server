@@ -830,17 +830,21 @@ html[data-navigation-direction]::view-transition-new(main-content) {
     font-size: 125%;
     --ui-text-scale-factor: 1.25;
   }
+  /* Bolder moves every weight up a step. Tailwind's weight utilities read its
+     --font-weight-* theme variables, so redefining them here reaches every
+     form of the class: `font-medium`, `focus:font-medium`, `md:font-semibold`,
+     `file:font-medium`. Component CSS (here, player-hud.css,
+     setup-wizard.css) sets weights through the same variables rather than
+     fixed numbers. 800 is the UI font's heaviest weight and stays put. */
   html[data-text-weight="strong"] {
     --font-weight-ui: 520;
-    --font-weight-medium-ui: 600;
-    --font-weight-semibold-ui: 700;
-    --font-weight-bold-ui: 800;
+    --font-weight-normal: 520;
+    --font-weight-medium: 600;
+    --font-weight-semibold: 700;
+    --font-weight-bold: 800;
   }
   html[data-text-weight="default"] {
     --font-weight-ui: 400;
-    --font-weight-medium-ui: 500;
-    --font-weight-semibold-ui: 600;
-    --font-weight-bold-ui: 700;
   }
   /* Every token here pushes toward --contrast-boost, never toward white
      directly. Hard-coded white raises contrast on a dark page and destroys it
@@ -909,18 +913,6 @@ html[data-navigation-direction]::view-transition-new(main-content) {
   html[data-high-contrast="true"] .border-border\/80 {
     border-color: var(--border) !important;
   }
-  html[data-text-weight="strong"] .font-normal {
-    font-weight: var(--font-weight-ui, 520) !important;
-  }
-  html[data-text-weight="strong"] .font-medium {
-    font-weight: var(--font-weight-medium-ui, 600) !important;
-  }
-  html[data-text-weight="strong"] .font-semibold {
-    font-weight: var(--font-weight-semibold-ui, 700) !important;
-  }
-  html[data-text-weight="strong"] .font-bold {
-    font-weight: var(--font-weight-bold-ui, 800) !important;
-  }
   /* Buttons are activatable, so they get the activatable cursor. Declared in
      `base` rather than as a utility, so an explicit `cursor-*` class — a
      disabled player control, a non-interactive tooltip target — still wins. */
@@ -949,6 +941,24 @@ html[data-navigation-direction]::view-transition-new(main-content) {
         var(--background)
       );
     min-height: 100dvh;
+  }
+  /* A browser minimum font size raises a button label's line height but not
+     rem, so Button's fixed heights stop fitting it. This floor (one line, plus
+     the borders on bordered variants) grows a text button only when its label
+     no longer fits: at normal settings it is shorter than every size. It lives
+     in the base layer so a caller's min-h-* still wins over it. The 44px touch
+     targets (TOUCH_TARGETS, the admin page header, the item detail stream
+     buttons) win too, so they fold the floor in with max(2.75rem, 1lh + 2px).
+     Icon sizes are left alone. Only Button carries both data-variant and
+     data-size; data-slot is not used because a Radix trigger rendered asChild
+     replaces it. */
+  [data-variant][data-size]:not([data-size^="icon"]) {
+    min-height: 1lh;
+  }
+  [data-variant][data-size]:is([data-variant="outline"], [data-variant="glass"]):not(
+      [data-size^="icon"]
+    ) {
+    min-height: calc(1lh + 2px);
   }
 }
 
@@ -1789,7 +1799,7 @@ html[data-navigation-direction]::view-transition-new(main-content) {
     padding: 0.25rem 0.6rem;
     border-radius: 9999px;
     font-size: 0.7rem;
-    font-weight: 600;
+    font-weight: var(--font-weight-semibold, 600);
     line-height: 1rem;
     letter-spacing: 0.04em;
     text-transform: uppercase;
@@ -1811,7 +1821,7 @@ html[data-navigation-direction]::view-transition-new(main-content) {
     padding: 0.78rem 1.4rem;
     border-radius: 9999px;
     font-size: 0.84rem;
-    font-weight: 700;
+    font-weight: var(--font-weight-bold, 700);
     letter-spacing: 0.01em;
     transition: all var(--duration-fast) var(--ease-default);
   }
@@ -1882,7 +1892,7 @@ html[data-navigation-direction]::view-transition-new(main-content) {
     padding: 0.375rem 1rem;
     border-radius: var(--radius-md);
     font-size: 0.875rem;
-    font-weight: 500;
+    font-weight: var(--font-weight-medium, 500);
     color: var(--muted-foreground);
     transition: all var(--duration-fast) var(--ease-default);
     cursor: pointer;
@@ -1996,7 +2006,7 @@ html[data-navigation-direction]::view-transition-new(main-content) {
   .hero-eyebrow {
     font-family: var(--font-body);
     font-size: 0.72rem;
-    font-weight: 600;
+    font-weight: var(--font-weight-semibold, 600);
     line-height: 1;
     letter-spacing: 0.22em;
     text-transform: uppercase;
@@ -2028,7 +2038,7 @@ html[data-navigation-direction]::view-transition-new(main-content) {
     gap: 0 0.1rem;
     font-family: var(--font-body);
     font-size: 0.82rem;
-    font-weight: 500;
+    font-weight: var(--font-weight-medium, 500);
     letter-spacing: 0.02em;
     color: color-mix(in srgb, var(--foreground) 78%, transparent);
   }
@@ -2050,7 +2060,7 @@ html[data-navigation-direction]::view-transition-new(main-content) {
     gap: 0.75rem;
     font-family: var(--font-mono);
     font-size: 0.7rem;
-    font-weight: 500;
+    font-weight: var(--font-weight-medium, 500);
     letter-spacing: 0.12em;
     color: color-mix(in srgb, #fff 68%, transparent);
     text-shadow: 0 2px 10px rgb(0 0 0 / 0.45);
@@ -2126,7 +2136,7 @@ html[data-navigation-direction]::view-transition-new(main-content) {
     padding: 0.5rem 1rem;
     border-radius: 9999px;
     font-size: 0.78rem;
-    font-weight: 600;
+    font-weight: var(--font-weight-semibold, 600);
     letter-spacing: 0.01em;
     color: color-mix(in srgb, var(--foreground) 62%, transparent);
     background: transparent;
@@ -2546,6 +2556,10 @@ html[data-navigation-direction]::view-transition-new(main-content) {
     .admin-shell .page-header [data-slot="button"] {
       min-height: 2.75rem;
     }
+
+    .admin-shell .page-header [data-slot="button"]:not([data-size^="icon"]) {
+      min-height: max(2.75rem, calc(1lh + 2px));
+    }
   }
 
   /* ── Section Header ──────────────────────────────────────── */
@@ -2558,7 +2572,7 @@ html[data-navigation-direction]::view-transition-new(main-content) {
     align-items: center;
     gap: 0.5rem;
     font-size: 1.25rem;
-    font-weight: 600;
+    font-weight: var(--font-weight-semibold, 600);
     color: var(--foreground);
     padding-bottom: 0.75rem;
   }
@@ -2573,7 +2587,7 @@ html[data-navigation-direction]::view-transition-new(main-content) {
     padding: 2px 8px;
     border-radius: 6px;
     font-size: 0.625rem;
-    font-weight: 700;
+    font-weight: var(--font-weight-bold, 700);
     background: rgba(255, 60, 60, 0.12);
     color: #fca5a5;
     border: 1px solid rgba(255, 60, 60, 0.2);

@@ -188,9 +188,7 @@ func (h *LibraryCollectionHandler) LibraryCollectionItemsPage(ctx context.Contex
 		if revision != witness {
 			return out, collectionPageError(userstore.ErrCollectionChanged)
 		}
-		for _, item := range page.Items {
-			out.Items = append(out.Items, h.itemListResponseOf(ctx, item))
-		}
+		out.Items = append(out.Items, h.itemListResponsesOf(ctx, page.Items)...)
 		h.setListingLogos(ctx, out.Items, page.Items, access)
 		out.Revision = witness
 		out.HasMore = page.HasMore
@@ -239,9 +237,10 @@ func (h *LibraryCollectionHandler) LibraryCollectionItemsPage(ctx context.Contex
 			byID[i.ContentID] = i
 		}
 		full := false
+		var shown []*models.MediaItem
 		for _, member := range page.Items {
 			item, ok := byID[member.MediaItemID]
-			if ok && len(out.Items) == opts.Limit {
+			if ok && len(out.Items)+len(shown) == opts.Limit {
 				// Only a visible member makes a full page continue; hidden
 				// ones after it are read past, so no empty page follows.
 				full = true
@@ -249,10 +248,11 @@ func (h *LibraryCollectionHandler) LibraryCollectionItemsPage(ctx context.Contex
 			}
 			out.Last = &userstore.CollectionItemPosition{Position: member.Position, MediaItemID: member.MediaItemID}
 			if ok {
-				out.Items = append(out.Items, h.itemListResponseOf(ctx, item))
-				listed = append(listed, item)
+				shown = append(shown, item)
 			}
 		}
+		out.Items = append(out.Items, h.itemListResponsesOf(ctx, shown)...)
+		listed = append(listed, shown...)
 		out.HasMore = full || page.HasMore
 		if full || !page.HasMore {
 			break

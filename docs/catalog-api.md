@@ -373,15 +373,57 @@ Both collection capability documents, `getCollectionCapabilities` and
   storing it. A cron `sync_schedule` with a `TZ=` or `CRON_TZ=` prefix runs in the zone
   the prefix names instead.
 
+`getCollectionCapabilities` also reports `mdblist_account_lists`; see
+[Private MDBList lists](#private-mdblist-lists).
+
 `getCollectionCapabilities` also reports `sync_schedule_editable`, `true` when `updateCollection`
 accepts `sync_schedule`; see [Personal sync schedules](#personal-sync-schedules).
 
 `getCollectionCapabilities` also reports `contains_item`, `true` when `listCollections` accepts
 `contains_item`; see [Collections that hold a title](#collections-that-hold-a-title).
 
+`getAdminCollectionCapabilities` also reports `mdblist_account_lists`; see
+[Private MDBList lists](#private-mdblist-lists).
+
 `getAdminCollectionCapabilities` also reports `section_references`, `true` when
 `listAdminCollectionSections` is available and `listAdminCollections` items carry row counts; see
 [Rows that show a server collection](#rows-that-show-a-server-collection).
+
+## Private MDBList lists
+
+A server collection can follow a private MDBList list that the server's MDBList API key can
+read: one the key's account owns. `mdblist_account_lists` in the
+`getAdminCollectionCapabilities` document is `true` when the server has a key.
+
+- **Sync.** A sync reads the list's public feed first, so a public list costs no API quota.
+  When the feed refuses the list with its error object, as it does for a private list, the
+  sync reads the list through the MDBList API with the server's key: it looks up the list's
+  IDs from its `/lists/{user}/{slug}` URL (a movie list and a show list sharing one name have
+  two), reads each, and keeps MDBList's rank order. A link by numeric ID (`/lists/{id}`) skips
+  the lookup. Other paths, such as an external list's, keep the feed's refusal. When this read
+  fails, the stored sync message says why and what to change: no key, a key MDBList rejected,
+  a key that can't read the list, or the key's daily limit.
+- **Picking a list.** `listAdminMDBListLists` (`GET /api/v2/admin/collections/mdblist/lists`)
+  returns the lists of the account that owns the key: its own, private ones included, then the
+  ones it liked. Each item's `url` is what an import stores; a movie list and a show list that
+  share a name are one item with both `media_types`. External lists are left out. Without a
+  key it answers `configured: false` with no items. It reads the account's private lists, so
+  only administrators can call it.
+
+A personal collection follows a private MDBList list through its owner profile's own
+MDBList watch provider connection, never the server's key: a profile can read only the
+private lists of the MDBList account it connected. `mdblist_account_lists` in the
+`getCollectionCapabilities` document is `true` when the acting profile has that
+connection and the installed MDBList plugin reads lists.
+
+- **Sync.** As for a server collection, the public feed answers first. A refused list
+  is read with the connection of the collection's creator profile. Without one, the
+  stored sync message says to connect MDBList under Watch providers; an MDBList plugin
+  too old to read lists says to update it. A rate limit on the read also defers the
+  connection's watch sync, which shares the key.
+- **Picking a list.** `listMyMDBListLists` (`GET /api/v2/collections/import/mdblist/mine`)
+  returns the acting profile's own and liked MDBList lists in the same shape as
+  `listAdminMDBListLists`, or `configured: false` with no items.
 
 ## Personal collection descriptions
 
@@ -502,9 +544,14 @@ parameter as unknown.
 
 `library_id` on `getCatalogItem`, `listCatalogItemVersions`, `listCatalogItemEpisodes`,
 `listSeriesSeasons`, `getSeriesSeason`, and `listSeasonEpisodes` names the library the
-viewer opened the item from. It always validates that the item is a member of that
-library and picks the library's metadata language as the presentation fallback. A
-season, and the season and episode lists, are members through their series. On these
+viewer opened the item from. When the item is a member of that library, the read is
+presented from it: the library's metadata language is the presentation fallback. A
+season, and the season and episode lists, are members through their series. When the
+item is not a member, the read answers as if no `library_id` were sent rather than
+`404`: a server collection can hold titles from several libraries, and a client
+browsing it sends the library it opened the collection from. The viewer's library
+access still applies, so an item outside the viewer's libraries is `404` under any
+`library_id`. On these
 native reads an episode is a member when it or its series is in the library: the
 series' lists name every episode under any library that holds the series, so an
 episode with no file in that library still opens from it. Native v2
@@ -515,7 +562,9 @@ and "Movies 4K" split still shows both files from either library.
 
 The administrator setting `catalog.scope_versions_to_library` (default `false`)
 makes those reads answer only the versions stored in the named library, so an
-episode with no file there lists no versions. A read without `library_id` is
+episode with no file there lists no versions. An item that is not a member of the
+named library is read as if no `library_id` were sent, so it lists every accessible
+version. A read without `library_id` is
 unaffected, and so is `getWatchState`, watch-together selection, and the Jellyfin
 compatibility surface: an item always plays from its full accessible version list.
 No client change is needed: the setting only changes what an existing `library_id`
@@ -615,6 +664,38 @@ page's `ratings` uses: a 0-100 `score`, the source's own `display`, and the
 source's `name`. They are built from the episode's stored rating columns by the
 same rules as a title page, so a stored 0 (unrated) or a value off the 0-10
 scale is left out, and an episode with no rating omits the field.
+
+## Episodes labeled by air date
+
+Some series number their episodes only so they sort: Sportarr gives a league's
+games `S2026E296`. Such a series carries `episode_labels: "air_date"`, and a
+client shows the episode's `air_date` (a calendar date, no time zone) where it
+would show the season and episode numbers. Sorting, next up and playback still
+use the numbers. An undated episode keeps its numbers, and an absent
+`episode_labels` means numbers, so a client needs no capability check. Later
+releases may add values; a client treats a value it doesn't know as absent and
+shows the numbers.
+
+The value comes from the series' metadata provider: a plugin's series
+`MetadataItem.metadata` sets `episode_labels` (`air_date` is the only value; any
+other is ignored). It is stored on the series. Identify, Reset to Provider and
+a Complete Refresh take it from the new answer, so matching a Sportarr league
+to a numbered show brings the numbers back. Other refreshes, "Replace all
+metadata" included, keep it when the providers send none, as they keep any
+other value the providers leave out. A refresh fills only empty episode dates, so
+an episode date a provider has since corrected takes "Replace all metadata".
+
+`episode_labels` appears on:
+
+- item detail of the series, and of its seasons and episodes (the series' value)
+- series and episode cards of home and library sections, Watch Tonight and
+  recommendation rows, catalog browse and search, library and personal
+  collections, favorites, the watchlist, watch history, Watch Together pickers
+  and the shuffle `next` card; their episode cards also carry `air_date`.
+  Season cards don't carry it.
+- watch detail (`getWatchDetail`) of an episode, with its `air_date`
+
+`/api/v1` and the Jellyfin-compatible API are unchanged.
 
 ## External IDs on cards
 
@@ -944,7 +1025,9 @@ show's newest episode with a file in a library, so movies never match them. An
 episode the metadata provider lists but no library has a file for does not count,
 even after its air date. The `last_air_date` sort follows the same rule. A show's
 `last_air_date` response field still reports its newest aired episode, with or
-without a file, so it can be later than the date the rule and sort use. An episode row never matches
+without a file, and skips specials (season 0) unless no regular episode has aired,
+so a special that aired after the finale does not extend the show's run. The rule and sort still count a special with
+a file, so the field can differ from the date they use. An episode row never matches
 `latest_episode_added`, and in the `episode` scope `last_air_date` is the
 episode's own air date. Rules on `rating_rt_critic` and `rating_rt_audience`
 still apply when an administrator hides that rating source, so a saved collection
