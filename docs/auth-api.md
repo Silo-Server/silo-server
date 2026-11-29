@@ -2216,6 +2216,9 @@ A demo session may approve a device sign-in that is waiting now, as on a demo se
 visitor approves "sign in on the TV" from the web demo. The device collects a `demo` session
 too, never one more trusted than the session that let it in, and the same applies to Quick
 Connect and the remote-playback handoff. A `demo` session keeps its kind when it refreshes.
+A session demo sign-in opened before `opened_via` recorded `demo` has no recorded origin;
+upgrading marks every live session with no recorded origin on the account `demo.username`
+names as a `demo` session, except one an administrator opened to act as the account.
 
 A demo session outlives turning demo mode off, as a password visitor's session does.
 Promoting the account to admin or disabling it ends it, as it ends every session of the

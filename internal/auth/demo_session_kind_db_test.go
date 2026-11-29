@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/Silo-Server/silo-server/internal/appkeys"
 	"github.com/Silo-Server/silo-server/internal/config"
@@ -196,7 +198,64 @@ func TestDemoSessionDeviceApprovalDB(t *testing.T) {
 			}
 		})
 	}
+	// A server of the previous release collects without reading
+	// approved_by_demo_session. The schema refuses its collection of a demo
+	// approval, and the session it opened rolls back with it, while its
+	// collection of an ordinary approval still goes through.
+	t.Run("collected by a server of the previous release", func(t *testing.T) {
+		setDemoState(t, env, "false", false)
+		for _, via := range []string{models.SessionOpenedDemo, models.SessionOpenedPassword} {
+			name := "older-collect-" + uuid.NewString()
+			start, err := devices.Start(t.Context(), DeviceLoginStartInput{DeviceName: name, DevicePlatform: "tvos"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := devices.Approve(WithClaims(t.Context(), env.loginSession(t, user, via, nil)),
+				DeviceLoginLookupInput{UserCode: start.UserCode}, user.ID); err != nil {
+				t.Fatalf("approve: %v", err)
+			}
+			err = olderReleaseCollect(t, env, name, user.ID)
+			wantStatus, wantSessions := DeviceLoginStatusConsumed, 1
+			if via == models.SessionOpenedDemo {
+				if pgErr, ok := errors.AsType[*pgconn.PgError](err); !ok || pgErr.Code != "23514" {
+					t.Fatalf("older release's collection of a demo approval: %v, want a check violation", err)
+				}
+				wantStatus, wantSessions = DeviceLoginStatusApproved, 0
+			} else if err != nil {
+				t.Fatalf("older release's collection of a %s approval: %v", via, err)
+			}
+			var status string
+			var sessions int
+			if err := env.pool.QueryRow(t.Context(), `SELECT r.status, (SELECT count(*) FROM auth_sessions WHERE device_name = r.device_name)
+				FROM device_login_requests r WHERE r.device_name = $1`, name).Scan(&status, &sessions); err != nil {
+				t.Fatal(err)
+			}
+			if status != wantStatus || sessions != wantSessions {
+				t.Fatalf("%s approval after the older release's collection: status %q with %d sessions, want %q with %d",
+					via, status, sessions, wantStatus, wantSessions)
+			}
+		}
+	})
 	demoProfileApprovals(t, env)
+}
+
+// olderReleaseCollect collects the approved request named deviceName the way
+// a server of the previous release does: in one transaction it opens a device
+// sign-in session, which records no origin, and consumes the request without
+// setting demo_collection_checked.
+func olderReleaseCollect(t *testing.T, env *keyEnv, deviceName string, userID int) error {
+	t.Helper()
+	return pgx.BeginFunc(t.Context(), env.pool, func(tx pgx.Tx) error {
+		sessionID := uuid.NewString()
+		if _, err := tx.Exec(t.Context(), `INSERT INTO auth_sessions (id, user_id, device_name, expires_at, via_device_sign_in)
+			VALUES ($1, $2, $3, NOW() + interval '1 hour', true)`, sessionID, userID, deviceName); err != nil {
+			return err
+		}
+		_, err := tx.Exec(t.Context(), `UPDATE device_login_requests
+			SET status = 'consumed', auth_session_id = $2, consumed_at = NOW(), updated_at = NOW(), binding_checked = TRUE
+			WHERE device_name = $1`, deviceName, sessionID)
+		return err
+	})
 }
 
 // demoProfileApprovals: the profile approvals (the remote-playback handoff,

@@ -1282,6 +1282,25 @@ own fail-closed answer, never a success.
   server of the previous release reads that flag as "not a device sign-in" and
   would treat the session as ordinary; that release never opens one, and
   rolling back ends them (below).
+- A server of the previous release still running during a rolling deploy
+  cannot collect a demo approval. Only this release sets
+  `device_login_requests.demo_collection_checked` when it collects, and
+  `device_login_requests_demo_collection_check` refuses a collected demo
+  approval without it, so the older server's collection fails, the session it
+  opened rolls back with it, and the device keeps polling until a server of
+  this release collects it (the same mechanism as `binding_checked`,
+  [device sign-in](device-login.md)). Approval is not covered: the older
+  server reads a `demo` session as one with no recorded origin and may let it
+  approve a device sign-in, recorded as an ordinary approval.
+- Sessions demo sign-in opened before this release record no origin. The
+  migration marks them: every live session with no `opened_via` on the account
+  `demo.username` names (trimmed, matched as demo sign-in matches it) becomes
+  a `demo` session, except one an administrator opened to act as the account,
+  whether demo mode is still on or not. A session on that account cannot be
+  told apart from a visitor's, so a password session of the account is marked
+  too; its holder signs in again. One a device collected has its
+  `via_device_sign_in` set to `false`. Sessions a server of the previous
+  release opens after the migration ran keep no origin.
 - `auth.LimitedToItself` treats a `demo` session as not limited, collected by
   a device or not: it sees and ends the account's sessions as a password
   session of the demo account does. Approving in advance stays refused in

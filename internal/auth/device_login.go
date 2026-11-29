@@ -1171,14 +1171,18 @@ func (s *DeviceLoginService) poll(ctx context.Context, deviceCode, bindingSecret
 
 	// binding_checked records that this release checked any binding before
 	// collecting; the schema refuses to consume a bound request without it,
-	// so a node from an older release cannot collect one.
+	// so a node from an older release cannot collect one. In the same way
+	// demo_collection_checked records that this release read
+	// approved_by_demo_session, so an older node cannot collect a demo
+	// approval as an ordinary device sign-in.
 	if _, err := tx.Exec(ctx, `
 		UPDATE device_login_requests
 		SET status = $2,
 			auth_session_id = $3,
 			consumed_at = $4,
 			updated_at = $4,
-			binding_checked = TRUE
+			binding_checked = TRUE,
+			demo_collection_checked = TRUE
 		WHERE id = $1
 	`,
 		record.ID,

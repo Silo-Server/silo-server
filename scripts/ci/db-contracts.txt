@@ -337,6 +337,7 @@
 ./internal/auth TestSessionOpenedViaMatchesSchemaDB
 ./internal/apiv2 TestDemoSessionRoutesDB
 ./migrations TestDemoSignInSessionsMigrationPostgres
+./migrations TestDemoSignInSessionsMigrationMarksNothingWithoutDemoUsernamePostgres
 ./internal/auth TestExternalSignInDemoModeDB
 ./internal/auth TestExternalAccountCannotPreemptInitialSetupDB
 ./internal/auth TestPluginAuthBindingCallbackModeDB
