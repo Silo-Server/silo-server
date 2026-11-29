@@ -499,7 +499,11 @@ func (e *PlaybackProbeEnsurer) ensureCriticalProbe(ctx context.Context, file *mo
 		applyProbeData(&updated, probe, "local")
 		carryCheckedHDR10Plus(current.VideoTracks, updated.VideoTracks)
 		carryUnprobedChapters(current.Chapters, &updated)
-		return e.fileRepo.Upsert(probeCtx, updated)
+		// The probe may have used all of probeCtx, its end read included;
+		// the write it earned gets its own deadline.
+		writeCtx, cancelWrite := context.WithTimeout(sharedCtx, lookupTimeout)
+		defer cancelWrite()
+		return e.fileRepo.Upsert(writeCtx, updated)
 	})
 	select {
 	case <-ctx.Done():

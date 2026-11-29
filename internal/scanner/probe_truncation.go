@@ -75,7 +75,7 @@ const codecTypeAudio = "audio"
 // checkMediaReachesEnd reads a file with an indexed container from
 // truncatedTailSeconds before its end and returns errTruncatedMedia when its
 // audio and video stop before that point, and ffprobe either found nothing
-// to read there (an MP4 whose index points past the end of the file) or
+// to read there in an MP4 (its index points past the end of the file) or
 // reported that the file ended early. Requiring both keeps a whole file whose
 // header overstates its length, which ffprobe reads to its real end without
 // complaint, from being called damaged. ffprobe can also end that read
@@ -122,11 +122,17 @@ func checkMediaReachesEnd(ctx context.Context, ffprobePath, filePath string, raw
 	}
 	seek := max(start, end-truncatedTailSeconds)
 	if !mp4 {
-		// A header that cannot be read leaves the question open, so the
-		// file is checked.
-		if hasCues, _, err := readMatroskaHeader(ctx, filePath, mediaprobe.MatroskaHasCues); err == nil && !hasCues {
+		// A header that cannot be parsed leaves the question open, so the
+		// file is checked. One that could not be read in time, because the
+		// header reads are all busy or the storage stalled, settles nothing:
+		// checking anyway could read a whole file without Cues to its end.
+		hasCues, _, err := readMatroskaHeader(ctx, filePath, mediaprobe.MatroskaHasCues)
+		switch {
+		case err == nil && !hasCues:
 			slog.DebugContext(ctx, "scanner: Matroska file has no Cues; not checking that it reaches its end", "component", "scanner", "path", filePath)
 			return nil
+		case errors.Is(err, errMatroskaTracksReadBusy) || errors.Is(err, errMatroskaTracksReadTimeout) || ctx.Err() != nil:
+			return ignoreUnsettledTail(ctx, filePath, fmt.Errorf("%w: %s: %w", errTailUnsettled, filePath, err), limits)
 		}
 	}
 	err := readMediaTail(ctx, ffprobePath, filePath, seek, end, media, mp4, limits)
@@ -235,14 +241,19 @@ func readMediaTail(ctx context.Context, ffprobePath, filePath string, seek, end 
 	if dataEnd >= seek {
 		return nil
 	}
-	if !found {
-		return fmt.Errorf("%w: %s has no media data after %.1fs of %.1fs", errTruncatedMedia, filePath, seek, end)
-	}
 	lower := strings.ToLower(stderr.String())
-	if !slices.ContainsFunc(truncationMarkers, func(marker string) bool { return strings.Contains(lower, marker) }) {
-		return nil
+	endedEarly := slices.ContainsFunc(truncationMarkers, func(marker string) bool { return strings.Contains(lower, marker) })
+	switch {
+	case !found && (mp4 || endedEarly):
+		// Only an MP4 counts an empty read by itself: its index pointing
+		// past the end of the file reads nothing there. A whole Matroska
+		// file with no audio or video around seek reads nothing too, so it
+		// must also say it ended early.
+		return fmt.Errorf("%w: %s has no media data after %.1fs of %.1fs", errTruncatedMedia, filePath, seek, end)
+	case endedEarly:
+		return fmt.Errorf("%w: %s has audio and video to %.1fs of %.1fs", errTruncatedMedia, filePath, dataEnd, end)
 	}
-	return fmt.Errorf("%w: %s has audio and video to %.1fs of %.1fs", errTruncatedMedia, filePath, dataEnd, end)
+	return nil
 }
 
 // cappedBuffer keeps what is written to it up to limit bytes. A write past

@@ -622,6 +622,7 @@ func TestProbeFileRejectsFilesCutShortBehindTheirHeader(t *testing.T) {
 		{"tail read failed", "mov,mp4,m4a,3gp,3g2,mj2", noPackets, "Could not seek", 1, "", false, ""},
 		{"tail read without packet output", "mov,mp4,m4a,3gp,3g2,mj2", `{}`, "", 0, "", false, ""},
 		{"first read cut short by storage", "mov,mp4,m4a,3gp,3g2,mj2", noPackets, "", 0, toTheEnd, false, ""},
+		{"Matroska with no audio or video at the seek", "matroska,webm", noPackets, "", 0, "", false, ""},
 		{"MP4 whose timestamps start later", "mov,mp4,m4a,3gp,3g2,mj2", `{"packets": [{"stream_index": 0, "pts_time": "60.0", "duration_time": "0.02"}]}`, "partial file", 0, "", true, "20.000000"},
 	} {
 		if tc.secondTail == "" {
@@ -743,6 +744,7 @@ func TestProbeFileChecksMatroskaEndOnlyWithCues(t *testing.T) {
 	ffprobe := filepath.Join(t.TempDir(), "ffprobe")
 	writeFakeTool(t, ffprobe, `#!/bin/sh
 if [ "$1" = "-read_intervals" ]; then
+	echo 'File ended prematurely' >&2
 	printf '%s\n' '{"packets": []}'
 	exit 0
 fi
@@ -769,5 +771,18 @@ printf '%s\n' '{"format":{"format_name":"matroska,webm","probe_score":100,"start
 		if got := err != nil && IsProbeRejection(ctx, media, err); got != tc.wantRejects || (err != nil) != tc.wantRejects {
 			t.Fatalf("%s: err = %v, rejection = %v, want rejection %v", tc.name, err, got, tc.wantRejects)
 		}
+	}
+
+	// With every header read slot held, as on stalled storage, the Cues
+	// lookup settles nothing, and the file is not read to its end.
+	savedSlots := matroskaTracksReadSlots
+	matroskaTracksReadSlots = make(chan struct{})
+	t.Cleanup(func() { matroskaTracksReadSlots = savedSlots })
+	media := filepath.Join(t.TempDir(), "Movie (2020).mkv")
+	if err := os.WriteFile(media, matroska.AppendElement(slices.Clone(header), matroska.IDSegment, append(slices.Clone(seekHead), cluster...)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ProbeFile(ctx, ffprobe, media); err != nil {
+		t.Fatalf("ProbeFile with the header reads busy = %v, want the file treated as whole", err)
 	}
 }
