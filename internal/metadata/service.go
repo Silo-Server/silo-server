@@ -2416,7 +2416,7 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 		if slices.Contains(renumberIDKeys, structureSlug) {
 			var fileNumbersKnown bool
 			allSeasons, allEpisodes, fileNumbersKnown = applyEpisodeOrder(episodeOrder, allSeasons, allEpisodes, structureSlug, structures.list, req.Language)
-			ctx = withEpisodeStructure(ctx, episodeStructure{provider: structureSlug, fileNumbers: fileNumbersKnown})
+			ctx = withEpisodeStructure(ctx, episodeStructure{provider: structureSlug, fileNumbers: fileNumbersKnown, order: episodeOrder})
 		} else if structureSlug != "" {
 			// No renumber follows, so the library's own episodes merge by number.
 			allEpisodes = mergeLocalEpisodes(allEpisodes, structures.list, structureSlug, req.Language, false, true)
@@ -3407,8 +3407,9 @@ func (s *MetadataService) mergeAndPersist(
 	// and no remote row); it is a no-op when every file is linked. An
 	// enrichment write carries no seasons or episodes and leaves them alone.
 	if contentType == "series" && !req.writesFieldsOnly() {
+		var renumberErr error
 		if len(seasons) > 0 || len(episodes) > 0 {
-			s.persistSeasonsAndEpisodes(ctx, item, accumulator.ProviderIDs, canonicalLanguage, req.Language, seasons, episodes, mergeMode)
+			renumberErr = s.persistSeasonsAndEpisodes(ctx, item, accumulator.ProviderIDs, canonicalLanguage, req.Language, seasons, episodes, mergeMode)
 		} else if isCanonicalWrite && seasonBackdropAuthorityOf(ctx) == seasonBackdropsReidentified && !artworkLocked(item) {
 			// The corrected match has no seasons or episodes at all.
 			s.clearOmittedSeasonBackdrops(ctx, contentID, nil, nil)
@@ -3416,6 +3417,11 @@ func (s *MetadataService) mergeAndPersist(
 		if err := s.SynthesizeFallbackEpisodes(ctx, contentID); err != nil {
 			slog.WarnContext(ctx, "metadata: failed to synthesize fallback series structure", "component", "metadata",
 				"content_id", contentID, "error", err)
+		}
+		// The episodes kept their old order, so the refresh did not do what
+		// it was for: the caller records the failure (and a job fails).
+		if renumberErr != nil {
+			return nil, fmt.Errorf("metadata: renumber episodes: %w", renumberErr)
 		}
 	}
 
@@ -4950,7 +4956,7 @@ func (s *MetadataService) refreshSeriesChildTarget(
 		if s.localArtworkUsable() {
 			persistCtx = withLocalArtworkSearched(persistCtx, seasonSearched|episodeSearched)
 		}
-		if s.persistSeasonAndEpisodeRows(persistCtx, series, providerIDs, canonicalLanguage, language, seasons, episodes, mergeMode) {
+		if written, _ := s.persistSeasonAndEpisodeRows(persistCtx, series, providerIDs, canonicalLanguage, language, seasons, episodes, mergeMode); written {
 			updated = true
 		}
 	}
@@ -5915,16 +5921,19 @@ func (s *MetadataService) persistSeasonsAndEpisodes(
 	seasons []SeasonResult,
 	episodes []EpisodeResult,
 	mergeMode MergeMode,
-) {
-	if !s.persistSeasonAndEpisodeRows(ctx, series, providerIDs, canonicalLanguage, language, seasons, episodes, mergeMode) {
-		return
+) error {
+	written, err := s.persistSeasonAndEpisodeRows(ctx, series, providerIDs, canonicalLanguage, language, seasons, episodes, mergeMode)
+	if !written {
+		return err
 	}
 	s.syncSeriesEpisodeState(ctx, series.ContentID)
+	return err
 }
 
 // persistSeasonAndEpisodeRows writes provider seasons and episodes and queues
 // their images without the series-wide link and debt passes. It reports false
-// when there is no series to write to.
+// when there is no series to write to, and an error when the renumber a full
+// refresh needed failed, in which case it wrote the seasons but no episodes.
 func (s *MetadataService) persistSeasonAndEpisodeRows(
 	ctx context.Context,
 	series *models.MediaItem,
@@ -5934,9 +5943,9 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 	seasons []SeasonResult,
 	episodes []EpisodeResult,
 	mergeMode MergeMode,
-) bool {
+) (bool, error) {
 	if series == nil || strings.TrimSpace(series.ContentID) == "" {
-		return false
+		return false, nil
 	}
 	seriesID := series.ContentID
 	seasonIDs := make(map[int]string, len(seasons))
@@ -6506,14 +6515,24 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 	// Phase 3a: a full refresh first moves stored rows to the numbers the
 	// structure provider gives them, so the writes below land on the right
 	// episodes. If that fails, writing by number would put one episode's data
-	// on another's row, so this refresh leaves the episodes alone.
-	if isCanonicalWrite && len(episodes) > 0 {
-		if structureKey := episodeStructureOf(ctx).provider; structureKey != "" {
-			if err := s.renumberSeriesEpisodes(ctx, seriesID, seasons, episodes, structureKey); err != nil {
-				slog.WarnContext(ctx, "metadata: renumbering episodes failed; episodes left as stored", "component", "metadata",
-					"series_id", seriesID, "error", err)
-				episodes = nil
-			}
+	// on another's row, so this refresh leaves the episodes alone and reports
+	// the failure. An order saved since this refresh read it is no failure:
+	// the refresh that save queued applies it.
+	structureKey := episodeStructureOf(ctx).provider
+	renumbered := false
+	var renumberErr error
+	if isCanonicalWrite && len(episodes) > 0 && structureKey != "" {
+		switch err := s.renumberSeriesEpisodes(ctx, seriesID, seasons, episodes, structureKey); {
+		case errors.Is(err, errEpisodeOrderSuperseded):
+			slog.InfoContext(ctx, "metadata: episode order changed during the refresh; episodes left for the next one", "component", "metadata",
+				"series_id", seriesID)
+			episodes = nil
+		case err != nil:
+			slog.WarnContext(ctx, "metadata: renumbering episodes failed; episodes left as stored", "component", "metadata",
+				"series_id", seriesID, "error", err)
+			episodes, renumberErr = nil, err
+		default:
+			renumbered = true
 		}
 	}
 
@@ -6579,6 +6598,11 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 			if err != nil && !errors.Is(err, catalog.ErrEpisodeNotFound) {
 				slog.WarnContext(ctx, "metadata: failed to load episode before upsert", "component", "metadata",
 					"series_id", seriesID, "season", ep.SeasonNumber, "episode", ep.EpisodeNumber, "error", err)
+				return preparedEpisodeWrite{}, false
+			}
+			// Only the canonical pass renumbers, so a localization pass
+			// writes only rows that already are this order's episode.
+			if !isCanonicalWrite && structureKey != "" && !rowIsStructureEpisode(existingEpisode, ep, structureKey) {
 				return preparedEpisodeWrite{}, false
 			}
 			providerEpisode := ep
@@ -6803,7 +6827,7 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 		}
 		// Rows created above take their file numbers too; the renumber gave
 		// the existing rows theirs.
-		if structure := episodeStructureOf(ctx); structure.provider != "" && structure.fileNumbers {
+		if renumbered && episodeStructureOf(ctx).fileNumbers {
 			if err := s.storeEpisodeFileNumbers(ctx, seriesID, episodes); err != nil {
 				slog.WarnContext(ctx, "metadata: storing episode file numbers failed", "component", "metadata",
 					"series_id", seriesID, "error", err)
@@ -6813,7 +6837,7 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 
 	s.enqueueSeriesChildImages(ctx, seriesID, imageJobs)
 	s.pruneCustomSeasonUploads(ctx, seriesID)
-	return true
+	return true, renumberErr
 }
 
 // uniqueEpisodeProviderIDs are the episode provider ID columns that the

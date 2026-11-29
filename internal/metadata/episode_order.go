@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/contentid"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -147,6 +148,13 @@ type episodeOrderSettings struct {
 	Custom *customLayout
 	// Override is true when an admin chose the series' order.
 	Override bool
+	// Revision is the order row's revision when it was read; 0 without one.
+	Revision int64
+	// FollowsLibrary is true when the series has no provider of its own, so
+	// Provider is LibraryProvider, its libraries' setting (empty for chain
+	// order).
+	FollowsLibrary  bool
+	LibraryProvider string
 }
 
 // applyEpisodeOrder numbers the merged structure as the order lays it out:
@@ -185,9 +193,9 @@ func (s *MetadataService) seriesEpisodeOrder(ctx context.Context, contentID stri
 	if s != nil && s.dbPool != nil && contentID != "" {
 		var stored EpisodeOrderSettings
 		err := s.dbPool.QueryRow(ctx, `
-			SELECT provider, order_id, file_order, layout
+			SELECT provider, order_id, file_order, layout, revision
 			FROM series_episode_orders WHERE series_id = $1`, contentID).
-			Scan(&stored.Provider, &stored.OrderID, &stored.FileOrder, &stored.Layout)
+			Scan(&stored.Provider, &stored.OrderID, &stored.FileOrder, &stored.Layout, &settings.Revision)
 		switch {
 		case errors.Is(err, pgx.ErrNoRows):
 		case err != nil:
@@ -205,7 +213,7 @@ func (s *MetadataService) seriesEpisodeOrder(ctx context.Context, contentID stri
 		if err != nil {
 			return settings, err
 		}
-		settings.Provider = provider
+		settings.Provider, settings.FollowsLibrary, settings.LibraryProvider = provider, true, provider
 	}
 	if settings.Layout == episodeLayoutCustom {
 		layout, ok, err := loadCustomLayout(ctx, s.dbPool, contentID)
@@ -219,6 +227,62 @@ func (s *MetadataService) seriesEpisodeOrder(ctx context.Context, contentID stri
 		}
 	}
 	return settings, nil
+}
+
+// errEpisodeOrderSuperseded stops a renumber whose refresh fetched an episode
+// order the series no longer has: a save (or a library change) landed after
+// the refresh read it, and the refresh that save queued applies the newer
+// order. Applying the older one would move the rows back.
+var errEpisodeOrderSuperseded = errors.New("renumber: the episode order changed since this refresh read it")
+
+// checkEpisodeOrderCurrent returns errEpisodeOrderSuperseded when the order
+// the refresh in ctx fetched (episodeStructure.order) is no longer the
+// series': the order row's revision moved on, or, for a series that follows
+// its libraries, their provider changed. Called under the series row lock,
+// which storeSeriesOrder takes too, so a save cannot land between the check
+// and the renumber's commit. A library change takes no such lock, so its
+// window stays open until the renumber commits.
+func (s *MetadataService) checkEpisodeOrderCurrent(ctx context.Context, tx pgx.Tx, seriesID string) error {
+	order := episodeStructureOf(ctx).order
+	var revision int64
+	if err := tx.QueryRow(ctx, `
+		SELECT COALESCE((SELECT revision FROM series_episode_orders WHERE series_id = $1), 0)`, seriesID).
+		Scan(&revision); err != nil {
+		return fmt.Errorf("renumber: read the episode order of %s: %w", seriesID, err)
+	}
+	if revision != order.Revision {
+		return errEpisodeOrderSuperseded
+	}
+	if order.FollowsLibrary {
+		provider, err := s.seriesEpisodeOrderProvider(ctx, seriesID)
+		if err != nil {
+			return err
+		}
+		if provider != order.LibraryProvider {
+			return errEpisodeOrderSuperseded
+		}
+	}
+	return nil
+}
+
+// rowIsStructureEpisode reports whether the stored row at ep's numbers is ep:
+// it exists, and its structureKey ID is empty or ep's. A pass that does not
+// renumber (a localization pass) writes only such rows, since a row the
+// renumber has not moved yet still holds another episode of an earlier order.
+func rowIsStructureEpisode(row *models.Episode, ep EpisodeResult, structureKey string) bool {
+	if row == nil {
+		return false
+	}
+	var stored string
+	switch structureKey {
+	case contentid.ProviderTVDB:
+		stored = row.TvdbID
+	case contentid.ProviderTMDB:
+		stored = row.TmdbID
+	case contentid.ProviderIMDB:
+		stored = row.ImdbID
+	}
+	return stored == "" || stored == ep.ProviderIDs[structureKey]
 }
 
 // noFileNumber is the file number of an episode the file order lacks.

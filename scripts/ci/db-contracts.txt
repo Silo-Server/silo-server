@@ -1685,3 +1685,6 @@
 # rows it did not move, and reports a renumber that failed.
 ./internal/metadata TestDefaultOrderSeriesMergesProvidersByNumberDB
 ./internal/metadata TestSeriesShowsOtherNumberingIgnoresUnlistedRowsDB
+./internal/metadata TestRenumberSkipsASupersededOrderDB
+./internal/metadata TestRefreshReportsAFailedRenumberDB
+./internal/metadata TestLocalizationPassLeavesUnmovedRowsDB

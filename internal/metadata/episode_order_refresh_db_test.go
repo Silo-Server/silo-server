@@ -1,10 +1,136 @@
 package metadata
 
 import (
+	"context"
+	"os"
+	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/Silo-Server/silo-server/internal/contentid"
+	"github.com/Silo-Server/silo-server/internal/models"
 )
+
+// seedEpisodeRows stores season 1 of series with one episode per TVDB ID, at
+// episodes 1, 2, … in order, and returns their content IDs.
+func seedEpisodeRows(t *testing.T, f *identifyLockFixture, series string, tvdbIDs ...string) []string {
+	t.Helper()
+	ctx := t.Context()
+	seasonID, _ := contentid.ForSeason(series, 1)
+	if err := f.seasons.Upsert(ctx, &models.Season{ContentID: seasonID, SeriesID: series, SeasonNumber: 1, Title: "Season 1",
+		DefaultMetadataLanguage: "en", MetadataSource: "provider"}); err != nil {
+		t.Fatal(err)
+	}
+	ids := make([]string, len(tvdbIDs))
+	for i, tvdbID := range tvdbIDs {
+		ids[i], _ = contentid.ForEpisode(series, 1, i+1)
+		if err := f.episodes.Upsert(ctx, &models.Episode{ContentID: ids[i], SeriesID: series, SeasonID: seasonID, SeasonNumber: 1,
+			EpisodeNumber: i + 1, TvdbID: tvdbID, Title: "Stored " + tvdbID, DefaultMetadataLanguage: "en", MetadataSource: "provider"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return ids
+}
+
+// tvdbAt returns the TVDB ID of the series' row at season 1, episode n.
+func tvdbAt(t *testing.T, f *identifyLockFixture, series string, n int) string {
+	t.Helper()
+	episode, err := f.episodes.GetBySeriesAndNumber(t.Context(), series, 1, n)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return episode.TvdbID
+}
+
+// A renumber that fails (here a row lock it cannot take in time) leaves the
+// episodes as stored and fails the refresh, so the job reports it instead of
+// succeeding with the old order still shown.
+func TestRefreshReportsAFailedRenumberDB(t *testing.T) {
+	pool := chainBuiltinTestPool(t)
+	config, err := pgxpool.ParseConfig(os.Getenv("SILO_TEST_DATABASE_URL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	config.ConnConfig.RuntimeParams["lock_timeout"] = "500ms"
+	impatient, err := pgxpool.NewWithConfig(t.Context(), config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(impatient.Close)
+	f := newIdentifyLockFixture(impatient)
+	series, tvdbID, _ := insertRenumberTestSeries(t, pool, 640_000_000, "Locked show")
+	if err := f.providerIDs.ReplaceByContentID(t.Context(), series, map[string]string{"tvdb": tvdbID}); err != nil {
+		t.Fatal(err)
+	}
+	ids := seedEpisodeRows(t, f, series, "a"+tvdbID, "b"+tvdbID)
+	if _, err := pool.Exec(t.Context(), `
+		INSERT INTO series_episode_orders (series_id, provider, order_id, layout) VALUES ($1, 'tvdb', 'dvd', 'seasons')`, series); err != nil {
+		t.Fatal(err)
+	}
+	// DVD order swaps the two episodes.
+	tvdb := &languageTextProvider{slug: "tvdb", types: []string{"series"},
+		items:   map[string]*MetadataResult{"en": {Title: "Locked show", ProviderIDs: map[string]string{"tvdb": tvdbID}}},
+		seasons: map[string][]SeasonResult{"en": {{SeasonNumber: 1, Title: "Season 1"}}},
+		episodes: map[string][]EpisodeResult{"en": {
+			{SeasonNumber: 1, EpisodeNumber: 1, Title: "B", ProviderIDs: map[string]string{"tvdb": "b" + tvdbID}, DefaultSeasonNumber: intRef(1), DefaultEpisodeNumber: intRef(2)},
+			{SeasonNumber: 1, EpisodeNumber: 2, Title: "A", ProviderIDs: map[string]string{"tvdb": "a" + tvdbID}, DefaultSeasonNumber: intRef(1), DefaultEpisodeNumber: intRef(1)},
+		}},
+	}
+	holder, err := pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = holder.Rollback(context.Background()) }()
+	if _, err := holder.Exec(t.Context(), `SELECT 1 FROM episodes WHERE content_id = ANY($1) FOR UPDATE`, ids); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = f.service.ProcessWithProviders(t.Context(), ProcessRequest{ContentID: series, Language: "en", Mode: ModeScheduledRefresh}, []Provider{tvdb})
+	if err == nil || !strings.Contains(err.Error(), "renumber") {
+		t.Errorf("refresh error = %v, want the failed renumber", err)
+	}
+	_ = holder.Rollback(t.Context())
+	if got := tvdbAt(t, f, series, 1); got != "a"+tvdbID {
+		t.Errorf("S01E01 holds %q after a failed renumber, want the stored episode", got)
+	}
+}
+
+// A localization pass of a series in another order does not renumber, so it
+// must not write the new order's episode onto a row the canonical pass has
+// not moved yet: that row is still another episode.
+func TestLocalizationPassLeavesUnmovedRowsDB(t *testing.T) {
+	pool := chainBuiltinTestPool(t)
+	f := newIdentifyLockFixture(pool)
+	series, _, _ := insertRenumberTestSeries(t, pool, 650_000_000, "Localized show")
+	ids := seedEpisodeRows(t, f, series, "a1", "a2")
+	item, err := f.items.GetByID(t.Context(), series)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := withEpisodeStructure(t.Context(), episodeStructure{provider: "tvdb", fileNumbers: true})
+	dvd := []EpisodeResult{{SeasonNumber: 1, EpisodeNumber: 2, Title: "Dritte", ProviderIDs: map[string]string{"tvdb": "a3"},
+		DefaultSeasonNumber: intRef(1), DefaultEpisodeNumber: intRef(3), FileSeasonNumber: 1, FileEpisodeNumber: 3, FileNumbered: true}}
+
+	f.service.persistSeasonAndEpisodeRows(ctx, item, map[string]string{"tvdb": item.TvdbID}, "en", "de",
+		[]SeasonResult{{SeasonNumber: 1}}, dvd, MergeReplaceUnlocked)
+
+	if got := tvdbAt(t, f, series, 2); got != "a2" {
+		t.Errorf("S01E02 tvdb = %q, want the stored a2", got)
+	}
+	var localized, fileNumbered int
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM episode_localizations WHERE episode_content_id = $1 AND title = 'Dritte'`, ids[1]).
+		Scan(&localized); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM episodes WHERE series_id = $1 AND file_season_number IS NOT NULL`, series).
+		Scan(&fileNumbered); err != nil {
+		t.Fatal(err)
+	}
+	if localized != 0 || fileNumbered != 0 {
+		t.Errorf("localization pass wrote %d 'de' titles of another episode and %d file numbers, want none", localized, fileNumbered)
+	}
+}
 
 // refreshSeriesWith runs a scheduled refresh of seriesID on providers, in
 // chain order.

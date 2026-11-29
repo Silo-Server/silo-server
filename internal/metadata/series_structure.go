@@ -195,10 +195,12 @@ type episodeStructureKey struct{}
 // slug numbered, so persisting them renumbers the stored rows to match
 // (renumberSeriesEpisodes). fileNumbers says the episodes carry their file
 // numbers too (assignFileNumbers), so persisting writes them. Partial episode
-// refetches never carry it.
+// refetches never carry it. order is the episode order the refresh fetched,
+// which the renumber checks is still the series' (errEpisodeOrderSuperseded).
 type episodeStructure struct {
 	provider    string
 	fileNumbers bool
+	order       episodeOrderSettings
 }
 
 func withEpisodeStructure(ctx context.Context, structure episodeStructure) context.Context {

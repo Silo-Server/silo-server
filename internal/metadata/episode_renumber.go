@@ -444,6 +444,9 @@ func (s *MetadataService) renumberSeriesEpisodes(ctx context.Context, seriesID s
 	if _, err := tx.Exec(ctx, `SELECT 1 FROM media_items WHERE content_id = $1 FOR UPDATE`, seriesID); err != nil {
 		return fmt.Errorf("renumber: lock series %s: %w", seriesID, err)
 	}
+	if err := s.checkEpisodeOrderCurrent(ctx, tx, seriesID); err != nil {
+		return err
+	}
 	rows, err := tx.Query(ctx, `
 		SELECT content_id, season_number, episode_number, tvdb_id, tmdb_id, imdb_id,
 		       metadata_source = 'scanner_fallback'
