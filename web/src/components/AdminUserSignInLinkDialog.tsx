@@ -31,7 +31,7 @@ export function AdminUserSignInLinkDialog({
   emailAvailable,
   onClose,
 }: {
-  user: AdminUser;
+  user: Pick<AdminUser, "id" | "username" | "email">;
   emailAvailable: boolean;
   onClose: () => void;
 }) {

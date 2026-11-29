@@ -235,7 +235,7 @@ export function useUpdateServerSettings(displayed?: SettingsValues) {
   const queryClient = useQueryClient();
   const mutation = useMutation({
     retry: false,
-    mutationFn: async (intent: SettingsBaseline & { values: SettingsValues }) => {
+    mutationFn: async (intent: SettingsBaseline & { values: SettingsValues; quiet?: boolean }) => {
       let acknowledgedETag = "";
       const result = await v2("PUT /api/v2/admin/settings", {
         body: { values: intent.values },
@@ -302,9 +302,13 @@ export function useUpdateServerSettings(displayed?: SettingsValues) {
     },
     onError: (err, intent) => {
       if (!isCapturedProfileAuthorityActive(intent.profileContext)) return;
-      toast.error(
-        err instanceof Error ? err.message : t("web.admin.settings.hooks.settings.updateFailed"),
-      );
+      // A caller that reports the refusal itself, in its own words, asks
+      // for no toast.
+      if (!intent.quiet) {
+        toast.error(
+          err instanceof Error ? err.message : t("web.admin.settings.hooks.settings.updateFailed"),
+        );
+      }
       // A validation refusal can mean a restart left one of these keys set by
       // the environment. Read the list again so the form drops that draft and
       // the next save can go through.
@@ -340,10 +344,10 @@ export function useUpdateServerSettings(displayed?: SettingsValues) {
         );
       }
     },
-    mutateAsync: async (values: SettingsValues) => {
+    mutateAsync: async (values: SettingsValues, { quiet = false }: { quiet?: boolean } = {}) => {
       let intent;
       try {
-        intent = capture(values);
+        intent = { ...capture(values), quiet };
       } catch (error) {
         toast.error(
           error instanceof Error

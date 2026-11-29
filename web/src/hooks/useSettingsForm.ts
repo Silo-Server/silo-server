@@ -298,6 +298,35 @@ export function useSettingsForm({ keys }: UseSettingsFormOptions) {
     [dirty, localValues, settings, updateSettings],
   );
 
+  /**
+   * Writes `values` at once, apart from the staged edits, which stay staged:
+   * a switch that applies when pressed. The write carries the form's
+   * validator, and when the form holds staged edits it takes the new one
+   * back, so the save bar's next save isn't refused as a conflict with this
+   * write. A refusal is thrown without a toast, for the caller to report.
+   */
+  const apply = useCallback(
+    async (values: Record<string, string>) => {
+      if (!settings) throw new Error(t("web.admin.settings.hooks.settings.reloadBeforeSaving"));
+      saveEpoch.current++;
+      savePending.current = true;
+      let result;
+      try {
+        result = await updateSettings.mutateAsync(values, { quiet: true });
+      } finally {
+        savePending.current = false;
+      }
+      // Without staged edits the next edit starts from the refreshed
+      // snapshot anyway.
+      if (result.settingsSnapshot && editBaseline.current) {
+        editBaseline.current = result.settingsSnapshot;
+      }
+      savedOver.current = settings;
+      return result;
+    },
+    [settings, updateSettings],
+  );
+
   const discard = useCallback(() => {
     if (!settings) return;
     const reset: Record<string, string> = {};
@@ -345,6 +374,7 @@ export function useSettingsForm({ keys }: UseSettingsFormOptions) {
     isDirty,
     isClearStaged,
     save,
+    apply,
     discard,
     isSaving: updateSettings.isPending,
     restartRequired,

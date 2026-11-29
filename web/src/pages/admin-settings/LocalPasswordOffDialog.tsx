@@ -20,6 +20,8 @@ import {
 } from "@/hooks/queries/admin/externalSignIn";
 import { useT, type MessageKey } from "@/i18n";
 
+import { adminUserSignInPath } from "./adminUserLinks";
+
 /** How many accounts of each group a page of the dialog's lists holds. */
 export const LOCAL_PASSWORD_OFF_PAGE = 5;
 
@@ -174,11 +176,15 @@ export function LocalPasswordOffDialog({
                     ...(blocking.accounts.some((account) => account.reason === "keys_only")
                       ? [t("web.admin.settings.signIn.passwordsOff.keysOnlyExplain", { provider })]
                       : []),
+                    t("web.admin.settings.signIn.passwordsOff.passwordWontHelp", {
+                      count: blockingTotal,
+                    }),
                   ]}
                   accounts={blocking.accounts}
                   latestTotal={blockingTotal}
                   query={blockingQuery}
                   showReason
+                  linkProvider
                 />
               ) : null}
               {matchedTotal ? (
@@ -251,6 +257,11 @@ interface AccountGroupProps {
   query: GroupQuery;
   /** Says why each account isn't connected by email. */
   showReason?: boolean;
+  /**
+   * Links each account to its page in Users to link a provider account:
+   * the one way to keep an account that blocks the change signed in.
+   */
+  linkProvider?: boolean;
 }
 
 function AccountGroup({
@@ -260,6 +271,7 @@ function AccountGroup({
   latestTotal,
   query,
   showReason = false,
+  linkProvider = false,
 }: AccountGroupProps) {
   const t = useT();
   const id = useId();
@@ -288,6 +300,17 @@ function AccountGroup({
                 <span className="text-muted-foreground min-w-0 break-all">{account.email}</span>
               ) : null}
               {reason ? <span className="text-muted-foreground text-xs">{t(reason)}</span> : null}
+              {linkProvider ? (
+                <Link
+                  to={adminUserSignInPath(account.id)}
+                  aria-label={t("web.admin.settings.signIn.passwordsOff.linkProviderFor", {
+                    username: account.username || account.email,
+                  })}
+                  className="text-xs underline underline-offset-4"
+                >
+                  {t("web.admin.settings.signIn.passwordsOff.linkProvider")}
+                </Link>
+              ) : null}
             </li>
           );
         })}
