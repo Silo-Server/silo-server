@@ -52,10 +52,10 @@ func RedactText(text string, f *Fields, settings ...Settings) string {
 // userinfo. It is for text kept whole or not at all, such as a link.
 func ContainsSecret(text string, f *Fields, settings ...Settings) bool {
 	// Percent escapes have more than one spelling (%2f, %2F), so the text is
-	// also checked decoded.
+	// also checked decoded, as a path and as a query.
 	variants := []string{text}
-	for _, unescape := range []func(string) (string, error){url.PathUnescape, url.QueryUnescape} {
-		if decoded, err := unescape(text); err == nil && !slices.Contains(variants, decoded) {
+	for _, plusIsSpace := range []bool{false, true} {
+		if decoded := percentDecoded(text, plusIsSpace); !slices.Contains(variants, decoded) {
 			variants = append(variants, decoded)
 		}
 	}
@@ -67,6 +67,32 @@ func ContainsSecret(text string, f *Fields, settings ...Settings) bool {
 		}
 	}
 	return logredact.SanitizeText(text) != text
+}
+
+// percentDecoded decodes every valid %XX escape in text and leaves anything
+// else as written. url.PathUnescape gives up on the whole text at one bad
+// escape, which would let a stray % hide an escaped secret elsewhere in it.
+// With plusIsSpace, '+' reads as a space, as in a query.
+func percentDecoded(text string, plusIsSpace bool) string {
+	if !strings.ContainsAny(text, "%+") {
+		return text
+	}
+	var out strings.Builder
+	for i := 0; i < len(text); i++ {
+		c := text[i]
+		if c == '%' && i+2 < len(text) {
+			if b, err := strconv.ParseUint(text[i+1:i+3], 16, 8); err == nil {
+				out.WriteByte(byte(b))
+				i += 2
+				continue
+			}
+		}
+		if c == '+' && plusIsSpace {
+			c = ' '
+		}
+		out.WriteByte(c)
+	}
+	return out.String()
 }
 
 // secretsIn is every form of every value in settings that may not be
