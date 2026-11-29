@@ -237,10 +237,9 @@ func (h *LibraryCollectionHandler) LibraryCollectionItemsPage(ctx context.Contex
 			byID[i.ContentID] = i
 		}
 		full := false
-		var shown []*models.MediaItem
 		for _, member := range page.Items {
 			item, ok := byID[member.MediaItemID]
-			if ok && len(out.Items)+len(shown) == opts.Limit {
+			if ok && len(listed) == opts.Limit {
 				// Only a visible member makes a full page continue; hidden
 				// ones after it are read past, so no empty page follows.
 				full = true
@@ -248,11 +247,9 @@ func (h *LibraryCollectionHandler) LibraryCollectionItemsPage(ctx context.Contex
 			}
 			out.Last = &userstore.CollectionItemPosition{Position: member.Position, MediaItemID: member.MediaItemID}
 			if ok {
-				shown = append(shown, item)
+				listed = append(listed, item)
 			}
 		}
-		out.Items = append(out.Items, h.itemListResponsesOf(ctx, shown)...)
-		listed = append(listed, shown...)
 		out.HasMore = full || page.HasMore
 		if full || !page.HasMore {
 			break
@@ -261,6 +258,7 @@ func (h *LibraryCollectionHandler) LibraryCollectionItemsPage(ctx context.Contex
 		// of watched members costs a few reads rather than ten small ones.
 		read.After, read.Limit = out.Last, max(opts.Limit, hiddenMemberBatchSize)
 	}
+	out.Items = h.itemListResponsesOf(ctx, listed)
 	h.setListingLogos(ctx, out.Items, listed, access)
 	if _, err = h.repo.ListItemsPage(ctx, id, userstore.CollectionItemsPageOptions{Limit: 1, Revision: revision}); err != nil {
 		return out, collectionPageError(err)
