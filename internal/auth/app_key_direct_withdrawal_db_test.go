@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"context"
 	"errors"
 	"testing"
 
@@ -47,6 +48,30 @@ func TestKeySessionEndersWithdrawDirectEntriesDB(t *testing.T) {
 			if !errors.Is(err, ErrKeySignatureInvalid) {
 				t.Fatalf("sign-in with the dead key = %v", err)
 			}
+			return nil
+		}},
+		{"ownership moves to an administrator with the key", func(t *testing.T, env *keyEnv, _ *IdentityService, _ testKey, _ string) error {
+			// Regression: the transfer handler withdraws only the session ids
+			// TransferOwnership returns, and its test fakes the repository, so
+			// a transfer that returned none would leave the entry working.
+			ctx := t.Context()
+			// Stored as an administrator in place, so the key stays approved;
+			// promoting through the repository would revoke it first.
+			if _, err := env.pool.Exec(ctx, `UPDATE users SET role = $2 WHERE id = $1`, env.user.ID, models.RoleAdmin); err != nil {
+				t.Fatal(err)
+			}
+			owner := env.serverOwner(t)
+			t.Cleanup(func() {
+				ctx := context.WithoutCancel(ctx)
+				_, _ = env.pool.Exec(ctx, `UPDATE users SET is_owner = false WHERE id = $1`, env.user.ID)
+				_, _ = env.pool.Exec(ctx, `UPDATE users SET is_owner = true WHERE id = $1`, owner)
+			})
+			ended, err := NewUserRepository(env.pool).TransferOwnership(ctx, owner, env.user.ID)
+			if err != nil {
+				return err
+			}
+			// What the handler does with them after the commit.
+			withdrawEndedSessions(ctx, env.signIn.withdrawer, env.user.ID, ended)
 			return nil
 		}},
 	}
