@@ -33,9 +33,10 @@ var (
 	// it; an administrator can give the account a password.
 	ErrSessionIdentityGone = errors.New("the session's sign-in provider identity was removed")
 	// ErrRecentSignInRequired refuses adding a password from a session
-	// opened by device sign-in, or one with no record of how it was opened,
-	// unless it is within AddPasswordDeviceSignInWindow of being opened and
-	// the session that approved it may manage the account's keys
+	// opened by device sign-in unless it is within
+	// AddPasswordDeviceSignInWindow of being opened and the session that
+	// approved it may manage the account's keys, and from a session with no
+	// record of how it was opened, which never has that approval recorded
 	// (deviceSignInRefused). The person signs in to the browser again,
 	// approving from the Silo app, and adds the password within the window.
 	ErrRecentSignInRequired = errors.New("sign in again with the Silo app to add a password")
@@ -190,7 +191,7 @@ func (a *AppKeySignIn) AddPasswordAvailable(ctx context.Context, userID int, ses
 // to a removed provider identity, sessionProviderChain.outlivedProvider;
 // ErrRecentSignInRequired for a device sign-in session past
 // AddPasswordDeviceSignInWindow or not approved by a session that may manage
-// keys, deviceSignInRefused).
+// keys, and for one with no recorded origin, deviceSignInRefused).
 // The write stores the hash, turns the account's own password sign-in on,
 // settles password_change_required and ends the account's sign-in links, and
 // records user.password_added. No session, key or device sign-in ends: no

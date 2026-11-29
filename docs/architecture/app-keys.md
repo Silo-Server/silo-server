@@ -1046,8 +1046,8 @@ device's session keeps a copy (`auth_sessions.device_approver_manages_keys`),
 so a device sign-in session cannot pass the window on by approving another
 device sign-in. NULL (an older server approved or collected it) refuses. Any
 origin other than a password, a provider or the person's own device key is
-held to the same rule; a session with no recorded origin was never collected
-from a device sign-in, so it has nothing recorded and is always refused. A
+held to the same rule; a session with no recorded origin has nothing recording
+how it was approved, so it is always refused. A
 refused session gets `403 recent_sign_in_required` and the
 person signs in again, approving from the Silo app. Device sign-in is the only browser
 session a person with no password and no sign-in provider account gets, but a TV

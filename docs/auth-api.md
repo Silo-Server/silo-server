@@ -195,9 +195,10 @@ would accept this caller now, by that operation's rules: the account's own login
 device sign-in's included), as the household's verified main profile, on an account with no
 password that no sign-in provider manages and that a password could sign in on this server. An
 account with no password gets `allowed` false and, where those rules pass, `add_password` true; a
-page offers "Set a password" then. It stays true for a device sign-in session that the operation
-refuses with `403 recent_sign_in_required` (older than 10 minutes, or not approved from the Silo
-app or a password or provider session); the page shows that refusal. The answer can be stale, and the operation decides again. A
+page offers "Set a password" then. It stays true for a device sign-in session, or one with no
+recorded origin, that the operation refuses with `403 recent_sign_in_required` (older than 10
+minutes, or not approved from the Silo app or a password or provider session); the page shows that
+refusal. The answer can be stale, and the operation decides again. A
 server that omits the field has no `addAccountPassword`.
 
 ### `POST /account/password` (`changePassword`)
@@ -265,8 +266,8 @@ Who may call it:
   device sign-in session approved, or one with nothing recorded, doesn't qualify. Otherwise the
   answer is `403 recent_sign_in_required`: the person signs in again, approving from the Silo app,
   and adds the password then. Any origin other than a password, a sign-in provider or the person's
-  own device key is held to the same rule. A session with no record of how it was opened was never
-  collected from a device sign-in, so nothing is recorded for it and it is always refused. Device
+  own device key is held to the same rule. A session with no record of how it was opened has
+  nothing recording how it was approved, so it is always refused. Device
   sign-in is the only way a person with no password and no sign-in provider account reaches the
   site, but a TV or shared device may hold such a session, and a password outlives revoking it. A session opened with the
   person's own device key, by password or by a sign-in provider has no such limit.
