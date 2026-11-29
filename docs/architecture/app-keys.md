@@ -1295,9 +1295,10 @@ own fail-closed answer, never a success.
   session it opened rolls back with it, and the request stays approved (the
   same mechanism as `binding_checked`, [device sign-in](device-login.md)).
   Silo's own sign-in screens poll again until a server of this release
-  collects it; the Android TV remote-playback handoff and Jellyfin Quick
-  Connect clients, which exchange an approved request once, give up and the
-  visitor starts again. Approval is not covered: the older
+  collects it. Two give up, and the visitor starts again: Jellyfin Quick
+  Connect clients, whose status poll already read the request as approved and
+  which exchange it once, and the Android TV remote-playback handoff, which
+  ends on any error but a 404. Approval is not covered: the older
   server reads a `demo` session as one with no recorded origin and may let it
   approve a device sign-in, recorded as an ordinary approval.
 - Sessions demo sign-in opened before this release record no origin, and a

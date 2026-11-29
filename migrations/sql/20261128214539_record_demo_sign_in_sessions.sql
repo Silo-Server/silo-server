@@ -22,15 +22,17 @@
 -- (it answers 500), the session it inserted in the same transaction rolls back
 -- with it, and the request stays approved. Silo's own sign-in screens treat
 -- the 500 as temporary and poll again until a server of this release collects
--- it. The Android TV remote-playback handoff and Jellyfin Quick Connect
--- clients (whose status poll already read the request as approved and which
--- exchange it once) give up on the 500, and the visitor starts again.
+-- it. Two give up on the 500, and the visitor starts again: Jellyfin Quick
+-- Connect clients, whose status poll already read the request as approved
+-- and which exchange it once, and the Android TV remote-playback handoff,
+-- which ends on any error but a 404.
 --
 -- Sessions demo sign-in opened before this release record no origin, so the
 -- last statement marks them: every live session with no recorded origin, or
 -- opened by a device sign-in, on the account demo.username names becomes a
--- demo session ("Marking the demo account's sessions" below). No other stored row changes. A column with a
--- constant default is added without rewriting the table. Each check is added
+-- demo session ("Marking the demo account's sessions" below). No other
+-- stored row changes. A column with a constant default is added without
+-- rewriting the table. Each check is added
 -- NOT VALID, which holds its table's exclusive lock only for the swap and
 -- reads no row, and then validated in a statement of its own: that one reads
 -- every stored row under a lock that lets sign-ins, refreshes and device
@@ -93,8 +95,8 @@ ALTER TABLE public.auth_sessions VALIDATE CONSTRAINT auth_sessions_opened_via_ch
 -- that end or change several of an account's sessions, it can deadlock with
 -- a bulk revoke of the demo account's sessions running at the same moment if
 -- the two lock the rows in opposite orders; Postgres aborts one of them, and
--- an aborted migration runs again from the top at the next start. Sessions a server of the
--- previous release opens after it runs keep no origin.
+-- an aborted migration runs again from the top at the next start. Sessions
+-- a server of the previous release opens after it runs keep no origin.
 UPDATE public.auth_sessions AS s
 SET opened_via = 'demo',
     via_device_sign_in = CASE WHEN s.via_device_sign_in THEN FALSE ELSE s.via_device_sign_in END
