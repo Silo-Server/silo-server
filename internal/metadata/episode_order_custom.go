@@ -490,6 +490,18 @@ func (s *MetadataService) pruneCustomSeasonUploads(ctx context.Context, seriesID
 	if s == nil || s.dbPool == nil {
 		return
 	}
+	// Most series have no upload old enough to prune; only one that does
+	// takes the series row lock, so every other refresh skips it.
+	var stale bool
+	if err := s.dbPool.QueryRow(ctx, `
+		SELECT EXISTS (SELECT 1 FROM series_custom_season_uploads
+		               WHERE series_id = $1 AND uploaded_at < now() - interval '1 day')`, seriesID).Scan(&stale); err != nil || !stale {
+		if err != nil {
+			slog.WarnContext(ctx, "metadata: pruning uploaded season posters failed", "component", "metadata",
+				"series_id", seriesID, "error", err)
+		}
+		return
+	}
 	// The series row lock orders this after a save that is naming one of
 	// these uploads (SaveCustomSeasons resolves its posters under the lock).
 	err := pgx.BeginFunc(ctx, s.dbPool, func(tx pgx.Tx) error {
