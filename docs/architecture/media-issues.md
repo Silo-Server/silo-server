@@ -114,9 +114,12 @@ minute, claims one entry at a time by moving its `notify_after` two minutes on
 `issue.dismissed` or `issue.reply` to each reporter the entry is addressed to
 (not the person who acted) with no transaction held, and marks the entry done.
 Deliveries are deduped on account, profile and entry, so an entry sent again
-after a lost lease or a failure tells nobody twice. A failed entry retries
-after 1, 2, 4, 8 and 16 minutes, then is marked `failed`; it never holds back
-the entries behind it. A reporter who
+after a lost lease or a failure tells nobody twice. Reporters are told in
+(user, profile) order, and the entry records the last one told under its
+lease (`notify_done_user_id`, `notify_done_profile_id`), so a notice to more
+reporters than one pass has time for goes on where it stopped; running out of
+time is not a failure. A failed entry retries after 1, 2, 4, 8 and 16 minutes,
+then is marked `failed`; it never holds back the entries behind it. A reporter who
 can open the title gets a titled notice that links it; one who can't gets an
 untitled one. Webhooks and plugin destinations carry them under the requests
 switch, as watchlist arrivals.
