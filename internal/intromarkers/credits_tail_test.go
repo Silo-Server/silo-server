@@ -71,7 +71,7 @@ func TestSampleCreditsTailWithRealFFmpeg(t *testing.T) {
 	if sample.Fingerprint != nil {
 		t.Fatalf("fingerprint %+v, want none when not asked", sample.Fingerprint)
 	}
-	keyframes := classifyKeyframes(sample.Tail.Frames)
+	keyframes := classifyKeyframes(sample.Tail.Frames, true)
 	if len(keyframes) < 35 || len(keyframes) > 45 {
 		t.Fatalf("%d keyframes in the 40 s tail, want about one a second", len(keyframes))
 	}
