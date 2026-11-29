@@ -62,8 +62,10 @@ reported it first.
   file no longer serves the target is left out and the report goes on.
 - `client_observations` are facts only the client knows, each bounded.
 
-Answers `201` with the report. An account has at most 20 open reports; more
-answers `429`. It also answers `429`, with `Retry-After`, once 100 of the
+Answers `201` with the report. An account can create or reopen reports up to
+20 open ones; more answers `429`. Another reporter reopening an issue both
+reported can take it past that (reporters never learn of each other), and it
+then opens no more until some resolve. It also answers `429`, with `Retry-After`, once 100 of the
 account's writes from the last 24 hours are still on the server: issues its
 reports opened, comments, and "fixed for me" or reopen changes. Joining an
 issue that is already open doesn't count, and writes a withdrawn report
