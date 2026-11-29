@@ -333,7 +333,7 @@
 ./internal/auth TestDemoLoginDB
 ./internal/auth TestDemoSessionCreatesNoLastingAccessDB
 ./internal/auth TestDemoSessionDeviceApprovalDB
-./internal/auth TestPromotionKeepsDemoSessionDB
+./internal/api/handlers TestAdminPromotionKeepsDemoSessionDB
 ./internal/auth TestSessionOpenedViaMatchesSchemaDB
 ./internal/apiv2 TestDemoSessionRoutesDB
 ./migrations TestDemoSignInSessionsMigrationPostgres

@@ -221,38 +221,3 @@ func TestDemoSessionDeviceApprovalDB(t *testing.T) {
 		}
 	})
 }
-
-// TestPromotionKeepsDemoSessionDB records what promoting the demo account
-// does to a demo session on this branch today, for a ruling: promotion
-// revokes the account's keys and the sessions they opened, API keys and
-// links, and leaves every other session, so a demo session survives it and
-// its next refresh carries the administrator role. The change that lists
-// what promotion ends owns ending demo sessions there; when it does, this
-// test flips.
-func TestPromotionKeepsDemoSessionDB(t *testing.T) {
-	env := newKeyEnv(t, "demopromote")
-	user := env.localAccount(t, "demopromote-visitor", models.RoleUser)
-	demo := env.loginSession(t, user, models.SessionOpenedDemo, nil)
-	refresh, err := env.jwt.generateToken(Claims{UserID: user.ID, Role: user.Role, SessionID: demo.SessionID}, TokenTypeRefresh, env.jwt.RefreshExpiry())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := NewUserRepository(env.pool).Update(t.Context(), user.ID, models.UpdateUserInput{Role: new(models.RoleAdmin)}); err != nil {
-		t.Fatalf("promote: %v", err)
-	}
-	pair, err := env.svc.Refresh(t.Context(), refresh)
-	if err != nil {
-		t.Fatalf("today a demo session outlives promotion; refresh: %v", err)
-	}
-	claims, err := env.jwt.ValidateToken(pair.AccessToken)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if claims.Role != models.RoleAdmin {
-		t.Fatalf("refreshed role = %q", claims.Role)
-	}
-	// Its kind still refuses what creates lasting access.
-	if err := SessionAllows(t.Context(), env.pool, claims, ActionManageKeys); !errors.Is(err, ErrSessionNotAllowed) {
-		t.Fatalf("promoted demo session manage keys: %v", err)
-	}
-}
