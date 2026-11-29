@@ -55,24 +55,34 @@ ALTER TABLE public.auth_sessions VALIDATE CONSTRAINT auth_sessions_opened_via_ch
 -- Marking the demo account's sessions. A session with no recorded origin
 -- keeps what sessions older than the record keep, issuing credentials
 -- included, so once demo mode is turned off a visitor's session from before
--- this release could still create an API key or link a provider. A session
+-- this release could still create an API key or link a provider. A device
+-- sign-in a visitor approved before this release was collected as an
+-- ordinary device_login session, which may issue credentials too. A session
 -- on the demo account cannot be told apart from a visitor's, so every live
--- one with no recorded origin is marked; whoever holds a password for the
--- account signs in again to get a password session.
+-- one with no recorded origin or opened by a device sign-in is marked;
+-- whoever holds a password for the account signs in again to get a password
+-- session, and the operator's own TV on the account signs in again.
 --
 -- The account is found as demo sign-in finds it: demo.username, a plain
 -- (never encrypted) setting, trimmed of the white space Go's
 -- strings.TrimSpace trims, matched case-insensitively against the username.
 -- An unset, empty or blank setting, or one naming no account, marks nothing.
--- Demo mode itself is not read: a demo that has been turned off is the case
--- this guards. Revoked sessions are left alone; an expired one is marked like
--- a live one, which changes nothing a server does with it. A session an
--- administrator opened to act as the account is not a visitor's and keeps no
--- origin. A session a device sign-in opened carries via_device_sign_in true
--- when a server of the previous release collected it during the upgrade (the
--- reconciling migration gave every older one opened_via): its flag becomes
--- false, the value this release stores for a demo session a device collected,
--- so the check tying the two columns together holds.
+-- Neither demo mode nor the account's role or enabled state is read: a demo
+-- that has been turned off is the case this guards, and so is a visitor's
+-- session on an account promoted later on a database whose promotion did not
+-- end sessions; an administrator demo.username names signs in again. Revoked
+-- sessions are left alone; an expired one is marked like a live one, which
+-- changes nothing a server does with it. A session an administrator opened
+-- to act as the account is not a visitor's and is left as it is.
+--
+-- A session a device sign-in opened carries via_device_sign_in true: every
+-- device_login session (the reconciling migration gave that origin to every
+-- device sign-in the previous release flagged before it ran), and a session
+-- with no recorded origin that a server of the previous release collected
+-- after it ran. Marked, its flag becomes false, the value this release stores
+-- for a demo session a device collected, so the check tying the two columns
+-- together holds. A marked device session is no longer limited to itself:
+-- that is the reach this release gives a demo session a device collected.
 --
 -- The statement locks only the rows it changes, in auth_sessions, and reads
 -- users and server_settings without locking them. Sessions a server of the
@@ -88,7 +98,7 @@ FROM (
 JOIN public.users AS u ON u.username = d.username::citext
 WHERE d.username <> ''
   AND s.user_id = u.id
-  AND s.opened_via IS NULL
+  AND (s.opened_via IS NULL OR s.opened_via = 'device_login')
   AND s.revoked_at IS NULL
   AND s.impersonator_user_id IS NULL;
 

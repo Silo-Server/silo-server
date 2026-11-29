@@ -1297,15 +1297,20 @@ own fail-closed answer, never a success.
   [device sign-in](device-login.md)). Approval is not covered: the older
   server reads a `demo` session as one with no recorded origin and may let it
   approve a device sign-in, recorded as an ordinary approval.
-- Sessions demo sign-in opened before this release record no origin. The
-  migration marks them: every live session with no `opened_via` on the account
-  `demo.username` names (trimmed, matched as demo sign-in matches it) becomes
-  a `demo` session, except one an administrator opened to act as the account,
-  whether demo mode is still on or not. A session on that account cannot be
-  told apart from a visitor's, so a password session of the account is marked
-  too; its holder signs in again. One a device collected has its
-  `via_device_sign_in` set to `false`. Sessions a server of the previous
-  release opens after the migration ran keep no origin.
+- Sessions demo sign-in opened before this release record no origin, and a
+  device a visitor let in collected a `device_login` session, which may issue
+  credentials. The migration marks them: every live session with no
+  `opened_via`, or with `device_login`, on the account `demo.username` names
+  (trimmed, matched as demo sign-in matches it) becomes a `demo` session,
+  except one an administrator opened to act as the account, whether demo mode
+  is still on or not, and whatever the account's role or enabled state. A
+  session on that account cannot be told apart from a visitor's, so a session
+  with no recorded origin of the account's own holder is marked too, and so is
+  the operator's own TV; each signs in again. One a device collected has its
+  `via_device_sign_in` set to `false`, and is no longer limited to itself:
+  that is the reach this release gives a `demo` session a device collected.
+  Sessions a server of the previous release opens after the migration ran keep
+  no origin.
 - `auth.LimitedToItself` treats a `demo` session as not limited, collected by
   a device or not: it sees and ends the account's sessions as a password
   session of the demo account does. Approving in advance stays refused in

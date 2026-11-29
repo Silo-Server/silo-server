@@ -39,7 +39,8 @@ func demoSessionsFixture(t *testing.T, demoUsername string) (pgx.Tx, string) {
 			('visitor-none', 1, NULL, NULL), ('visitor-device', 1, NULL, true), ('visitor-flag-false', 1, NULL, false),
 			('visitor-password', 1, 'password', false), ('visitor-device-login', 1, 'device_login', true);
 		INSERT INTO auth_sessions (id, user_id, opened_via, via_device_sign_in, revoked_at) VALUES
-			('ended', 2, 'password', false, '2026-01-01T00:00:00Z'), ('visitor-ended', 1, NULL, NULL, '2026-01-01T00:00:00Z');
+			('ended', 2, 'password', false, '2026-01-01T00:00:00Z'), ('visitor-ended', 1, NULL, NULL, '2026-01-01T00:00:00Z'),
+			('visitor-device-login-ended', 1, 'device_login', true, '2026-01-01T00:00:00Z');
 		INSERT INTO auth_sessions (id, user_id, impersonator_user_id) VALUES ('visitor-acted-as', 1, 9);
 		CREATE TABLE device_login_requests (
 			id text PRIMARY KEY, status text NOT NULL, denied_at timestamptz, updated_at timestamptz,
@@ -77,8 +78,8 @@ func demoSessionRows(t *testing.T, tx pgx.Tx) []string {
 
 // The demo session migration widens what may be stored and marks the demo
 // account's sessions from before it: a live session with no recorded origin
-// on the account demo.username names (trimmed, any case) becomes a demo
-// session, its device sign-in flag false. Every other session and request
+// or opened by a device sign-in, on the account demo.username names (trimmed,
+// any case), becomes a demo session, its device sign-in flag false. Every other session and request
 // keeps its row, and a request already stored reads as not approved by a
 // demo session. A server of the previous release cannot collect a demo
 // approval, since it never sets demo_collection_checked. Rolling back ends
@@ -174,13 +175,15 @@ func TestDemoSignInSessionsMigrationPostgres(t *testing.T) {
 	sessionsBefore, requestsBefore := sessions(), requests()
 	up()
 	up()
-	// The demo account's live sessions with no recorded origin become demo
-	// sessions; a revoked one, one an administrator opened acting as the
-	// account, one with an origin and every other account's keep theirs.
+	// The demo account's live sessions with no recorded origin or opened by a
+	// device sign-in become demo sessions, flag false; a revoked one, one an
+	// administrator opened acting as the account, one with another origin and
+	// every other account's (a device sign-in's included) keep theirs.
 	marked := replace(sessionsBefore,
 		"visitor-none - - live", "visitor-none demo - live",
 		"visitor-device - true live", "visitor-device demo false live",
-		"visitor-flag-false - false live", "visitor-flag-false demo false live")
+		"visitor-flag-false - false live", "visitor-flag-false demo false live",
+		"visitor-device-login device_login true live", "visitor-device-login demo false live")
 	applyAgain("the Up", marked, requestsBefore)
 	addDemoRows("1")
 	sessionsBefore, requestsBefore = rollBack("1", marked, requestsBefore)
