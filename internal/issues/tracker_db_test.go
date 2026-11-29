@@ -540,21 +540,22 @@ func TestMissingAndMovedTrackersDetachDB(t *testing.T) {
 		t.Fatalf("after two confirmed misses: %s, want detached", ts)
 	}
 	// The connection now points at another board: the other issue detaches
-	// without a call.
+	// without a call, and the one the old board couldn't take, out of
+	// retries, is tried on the new board.
+	if _, err := tf.pool.Exec(ctx, `UPDATE media_issues SET next_tracker_at = NULL WHERE id = $1`, refused.Issue.ID); err != nil {
+		t.Fatal(err)
+	}
 	tf.tracker.mu.Lock()
-	tf.tracker.namespace = "board-b"
+	tf.tracker.namespace, tf.tracker.unsupportedCategory = "board-b", ""
 	tf.tracker.mu.Unlock()
+	if _, err := tf.worker.trackers.Update(ctx, tf.connID, ConnectionInput{Config: map[string]any{"board": "b"}}, nil); err != nil {
+		t.Fatal(err)
+	}
 	pushes := tf.tracker.pushes
 	tf.pass(t)
 	if _, ts, _ := tf.state(t, second.Issue.ID); ts != TrackerDetached || tf.tracker.pushes != pushes {
 		t.Fatalf("after the namespace moved: %s, pushes %d -> %d; want detached with no call", ts, pushes, tf.tracker.pushes)
 	}
-	// One the old board couldn't take was never filed, so it tries the new one.
-	tf.tracker.unsupportedCategory = ""
-	if _, err := tf.pool.Exec(ctx, `UPDATE media_issues SET next_tracker_at = now() WHERE id = $1`, refused.Issue.ID); err != nil {
-		t.Fatal(err)
-	}
-	tf.pass(t)
 	if _, ts, _ := tf.state(t, refused.Issue.ID); ts != TrackerSent {
 		t.Fatalf("unsupported issue after the namespace moved: %s, want filed on the new board", ts)
 	}

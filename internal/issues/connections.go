@@ -595,6 +595,15 @@ func (t *Trackers) Update(ctx context.Context, id string, in ConnectionInput, gu
 		namespace, moved, next.secretsURL); err != nil {
 		return Connection{}, connectionWriteError(err)
 	}
+	// Issues never filed anywhere follow a new namespace: each is tried on
+	// the new tracker now, one the old tracker couldn't take and that ran
+	// out of retries too.
+	if namespace != current.Namespace {
+		if _, err := tx.Exec(ctx, `UPDATE media_issues SET next_tracker_at = now()
+			WHERE tracker_connection_id = $1 AND tracker_state IN ('pending', 'unsupported') AND NOT tracker_create_attempted`, id); err != nil {
+			return Connection{}, fmt.Errorf("issues: schedule unfiled issues: %w", err)
+		}
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return Connection{}, err
 	}

@@ -44,7 +44,9 @@ last 24 hours. Each such write takes the account's lock and counts after it
 writes, in the same transaction, so a refusal leaves nothing. A withdrawn
 report takes its comments along, and its issue unless a tracker holds a copy;
 what stays counts, so a loop of report, "fixed for me" and withdraw can't
-file tracker tickets without end.
+file tracker tickets without end. A report withdrawn with everything it wrote
+frees its share: what it bounds is what an account leaves, not how often it
+writes, which the request rate limits cover.
 
 Reporters never see each other's words. Timeline entries
 (`media_issue_activity`) carry an audience: `reporters` (everyone on the
@@ -213,6 +215,8 @@ minute picks its work up.
   issue filed under another namespace detaches without a call, so an old id
   never reaches a different tracker. One never filed (pending, or refused as
   unsupported by the old tracker, with no create left unanswered) follows the
-  connection to the new namespace as a new pending issue. Deleting a connection detaches its issues.
+  connection to the new namespace as a new pending issue. An edit that moves
+  the connection queues each of them at once, one past its retries too; a move
+  only the plugin reports reaches one when it is next tried or sent again. Deleting a connection detaches its issues.
 
 Only status is mirrored. Comments stay in Silo.

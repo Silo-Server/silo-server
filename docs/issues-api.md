@@ -63,10 +63,11 @@ reported it first.
 - `client_observations` are facts only the client knows, each bounded.
 
 Answers `201` with the report. An account has at most 20 open reports; more
-answers `429`. It also answers `429` once the account's reporting reached 100
-writes in the last 24 hours: issues its reports opened, comments, and
-"fixed for me" or reopen changes. Joining an issue that is already open
-doesn't count. Reporting turned off answers `409 capability_disabled`.
+answers `429`. It also answers `429`, with `Retry-After`, once 100 of the
+account's writes from the last 24 hours are still on the server: issues its
+reports opened, comments, and "fixed for me" or reopen changes. Joining an
+issue that is already open doesn't count, and writes a withdrawn report
+takes with it stop counting. Reporting turned off answers `409 capability_disabled`.
 
 ### The report
 
