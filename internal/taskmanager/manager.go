@@ -231,7 +231,7 @@ func (m *TaskManager) loadWorker(ctx context.Context, w *taskWorker) error {
 	// A run can complete while history is read: a watcher may start the task
 	// before startup reaches it. That run is newer than what the read
 	// returned, so it stays the last result and the schedule counts from it.
-	m.reloadLastResult(ctx, w)
+	historyErr := m.reloadLastResult(ctx, w)
 	w.mu.RLock()
 	latest := w.lastResult
 	w.mu.RUnlock()
@@ -240,7 +240,9 @@ func (m *TaskManager) loadWorker(ctx context.Context, w *taskWorker) error {
 
 	w.scheduleMu.Lock()
 	configs, err := m.savedSchedule(ctx, w)
-	if base == nil && err == nil {
+	// Unread history may hold a recent run, so only a task known never to
+	// have run counts from its saved schedule.
+	if base == nil && historyErr == nil && err == nil {
 		base = m.scheduleSavedBase(ctx, key)
 	}
 	w.setTriggers(configs, m.triggerFactory, base, false)
@@ -444,7 +446,7 @@ func (m *TaskManager) triggerLoop(ctx context.Context, w *taskWorker) {
 				// Another server runs this firing. Rearm from now, as after a
 				// skipped preflight: this server's last result is older than that
 				// run, so an interval would otherwise fire again at once.
-				m.reloadLastResult(ctx, w)
+				_ = m.reloadLastResult(ctx, w)
 				m.rearmTriggersFromNow(w, gen)
 				continue
 			}
@@ -769,7 +771,7 @@ func (m *TaskManager) reconcileStaleRuns(ctx context.Context) {
 	for _, key := range slices.Compact(keys) {
 		if w, err := m.getWorker(key); err == nil {
 			readCtx, readCancel := context.WithTimeout(ctx, historyWriteTimeout)
-			m.reloadLastResult(readCtx, w)
+			_ = m.reloadLastResult(readCtx, w)
 			readCancel()
 			w.notify()
 		}

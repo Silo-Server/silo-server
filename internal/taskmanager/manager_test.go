@@ -839,3 +839,30 @@ func TestStartSchedulesANeverRunTaskFromWhenItsScheduleWasSaved(t *testing.T) {
 		t.Fatalf("next run = %v, want %v (a week after the schedule was saved)", tasks[0].NextRunAt, want)
 	}
 }
+
+type unreadableHistory struct{ fakeExecutionRepository }
+
+func (unreadableHistory) GetLatest(context.Context, string) (*taskmanager.ExecutionResult, error) {
+	return nil, errors.New("connection reset")
+}
+
+// When startup can't read a task's history it may have run recently, so its
+// interval counts from now rather than from when its schedule was saved.
+func TestStartDoesNotCountFromTheSavedScheduleWhenHistoryIsUnreadable(t *testing.T) {
+	weekly := taskmanager.TriggerConfig{Type: taskmanager.TriggerTypeInterval, IntervalMs: int64(7 * 24 * time.Hour / time.Millisecond)}
+	repo := &savedScheduleRepository{savedAt: time.Now().Add(-30 * 24 * time.Hour)}
+	repo.setTriggers("sweep", []taskmanager.TriggerConfig{weekly})
+	manager := taskmanager.New(repo, unreadableHistory{}, newFakeTrigger, slog.New(slog.DiscardHandler))
+	manager.Register(stubTask{key: "sweep", triggers: []taskmanager.TriggerConfig{weekly}})
+	before := time.Now()
+	manager.Start(context.Background())
+	defer manager.Stop()
+
+	tasks := manager.ListTasks(true)
+	if len(tasks) != 1 || tasks[0].NextRunAt == nil {
+		t.Fatalf("tasks = %#v, want one scheduled task", tasks)
+	}
+	if earliest := before.Add(7 * 24 * time.Hour); tasks[0].NextRunAt.Before(earliest) {
+		t.Fatalf("next run = %v, want a week after startup (%v or later)", tasks[0].NextRunAt, earliest)
+	}
+}
