@@ -376,6 +376,19 @@ func TestTrackerSecretSettingsDB(t *testing.T) {
 	if _, ts, ext := tf.state(t, view.Issue.ID); ts != TrackerPending || ext != "" || !strings.Contains(lastError, "credential") {
 		t.Fatalf("after an id quoting the token: %s %q %q, want pending with no id and the error shown", ts, ext, lastError)
 	}
+	// Neither is a namespace that quotes it.
+	tf.tracker.namespace = "board-" + token
+	_, err = trackers.Update(ctx, tf.connID, ConnectionInput{Config: map[string]any{"board": "c", "token": token}}, nil)
+	if refused, ok := errors.AsType[*ConnectionValidationError](err); !ok || !strings.Contains(refused.FormError, "credential") {
+		t.Fatalf("namespace quoting the token: %v, want the save refused", err)
+	}
+	var namespace string
+	if err := tf.pool.QueryRow(ctx, `SELECT tracker_namespace FROM issue_tracker_connections WHERE id = $1`, tf.connID).Scan(&namespace); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(namespace, token) {
+		t.Fatalf("stored namespace %q quotes the token", namespace)
+	}
 }
 
 // A tracker's secret settings go only to the address they were saved for:

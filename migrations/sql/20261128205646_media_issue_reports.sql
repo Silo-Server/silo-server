@@ -151,6 +151,9 @@ CREATE TABLE public.media_issue_reports (
     submission_id text NOT NULL,
     description text NOT NULL DEFAULT '',
     position_ms bigint,
+    -- The playback session the client named, kept even when its context
+    -- isn't, so a retry with the same submission_id is compared with it.
+    playback_session_id text NOT NULL DEFAULT '',
     playback_context jsonb,
     client_observations jsonb,
     created_at timestamptz NOT NULL DEFAULT now(),

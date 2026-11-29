@@ -196,7 +196,8 @@ func (w *TrackerWorker) bind(ctx context.Context, c Connection) (*boundConnectio
 		return nil, fmt.Errorf("validate: %s", redact(err.Error(), info, c, wire))
 	}
 	namespace := strings.TrimSpace(v.GetTrackerNamespace())
-	if namespace == "" || len(v.GetFieldErrors()) > 0 || v.GetFormError() != "" {
+	// Stored on each issue it files: never one that carries a credential.
+	if namespace == "" || carriesSecret(namespace, info, c, wire) || len(v.GetFieldErrors()) > 0 || v.GetFormError() != "" {
 		return nil, errors.New("the tracker plugin refused the connection's settings")
 	}
 	return &boundConnection{conn: c, wire: wire, client: client, info: info, namespace: namespace}, nil

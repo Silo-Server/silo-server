@@ -2,13 +2,14 @@ package backup
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 )
 
 // A tracker connection's choice to borrow a request server's URL and key
-// comes from the live server with its own URL and key, unless the live row
-// borrows a request server the restore didn't bring back: that would dangle,
-// so the backup's choice stays.
+// comes from the live server with its own URL and key. When the live row
+// borrows a request server the restore didn't bring back, the backup's choice
+// was replaced: the connection borrows nothing and is turned off.
 func TestScrubKeepsTheBorrowChoiceWithItsServerDB(t *testing.T) {
 	pool, _ := testDB(t)
 	ctx := t.Context()
@@ -46,7 +47,7 @@ func TestScrubKeepsTheBorrowChoiceWithItsServerDB(t *testing.T) {
 	live, err := json.Marshal([]map[string]any{
 		// Borrowed since the backup, from a server the restore keeps.
 		row("own-"+suffix, "", restored),
-		// Borrows a server the backup doesn't have: the backup's choice stays.
+		// Borrows a server the backup doesn't have, in place of the backup's.
 		row("lent-"+suffix, "", gone),
 		// Uses its own address since the backup.
 		row("back-"+suffix, "http://live", nil),
@@ -54,16 +55,24 @@ func TestScrubKeepsTheBorrowChoiceWithItsServerDB(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := table.scrubInto(ctx, tx, string(live), &CarriedCredentials{}); err != nil {
+	var result CarriedCredentials
+	if err := table.scrubInto(ctx, tx, string(live), &result); err != nil {
 		t.Fatal(err)
 	}
-	for id, want := range map[string]string{"own-" + suffix: restored, "lent-" + suffix: restored, "back-" + suffix: ""} {
-		var got string
-		if err := tx.QueryRow(ctx, `SELECT COALESCE(request_integration_id, '') FROM issue_tracker_connections WHERE id = $1`, id).Scan(&got); err != nil {
+	for id, want := range map[string]struct {
+		borrows string
+		enabled bool
+	}{"own-" + suffix: {restored, true}, "lent-" + suffix: {"", false}, "back-" + suffix: {"", true}} {
+		var borrows string
+		var enabled bool
+		if err := tx.QueryRow(ctx, `SELECT COALESCE(request_integration_id, ''), enabled FROM issue_tracker_connections WHERE id = $1`, id).Scan(&borrows, &enabled); err != nil {
 			t.Fatal(err)
 		}
-		if got != want {
-			t.Errorf("%s borrows %q after the restore, want %q", id, got, want)
+		if borrows != want.borrows || enabled != want.enabled {
+			t.Errorf("%s after the restore: borrows %q, enabled %v; want %q, %v", id, borrows, enabled, want.borrows, want.enabled)
 		}
+	}
+	if len(result.Limited) != 1 || !strings.Contains(result.Limited[0], "lent-"+suffix) {
+		t.Errorf("reported %q, want the connection that was turned off", result.Limited)
 	}
 }

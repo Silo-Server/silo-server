@@ -438,10 +438,16 @@ func (t *Trackers) validate(ctx context.Context, c Connection, info TrackerInfo)
 		}
 		return "", refused
 	}
-	if strings.TrimSpace(resp.GetTrackerNamespace()) == "" {
+	namespace := strings.TrimSpace(resp.GetTrackerNamespace())
+	if namespace == "" {
 		return "", &ConnectionValidationError{FormError: "The tracker plugin didn't identify where its issues are kept."}
 	}
-	return strings.TrimSpace(resp.GetTrackerNamespace()), nil
+	// The namespace is stored and compared whole, so like an issue id it
+	// can't be masked: one that carries a credential isn't kept.
+	if carriesSecret(namespace, info, c, conn) {
+		return "", &ConnectionValidationError{FormError: "The tracker plugin identified where its issues are kept with one of the connection's credentials, so Silo didn't save it."}
+	}
+	return namespace, nil
 }
 
 // Create adds a connection after the plugin accepts it.

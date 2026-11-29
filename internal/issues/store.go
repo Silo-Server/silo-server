@@ -232,15 +232,15 @@ type rowQuerier interface {
 // was the only one), so a retry still matches after the catalog changed.
 func findReplay(ctx context.Context, q rowQuerier, v Viewer, in CreateInput) (createResult, bool, error) {
 	var replay createResult
-	var profile, kind, target, category, description string
+	var profile, kind, target, category, description, session string
 	var file *int
 	var position *int64
 	err := q.QueryRow(ctx, `
 		SELECT r.id, r.issue_id, r.profile_id, i.target_kind, i.target_content_id, i.category, i.media_file_id,
-		       r.description, r.position_ms
+		       r.description, r.position_ms, r.playback_session_id
 		FROM media_issue_reports r JOIN media_issues i ON i.id = r.issue_id
 		WHERE r.user_id = $1 AND r.submission_id = $2`, v.UserID, in.SubmissionID).
-		Scan(&replay.ReportID, &replay.IssueID, &profile, &kind, &target, &category, &file, &description, &position)
+		Scan(&replay.ReportID, &replay.IssueID, &profile, &kind, &target, &category, &file, &description, &position, &session)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return createResult{}, false, nil
 	}
@@ -254,7 +254,8 @@ func findReplay(ctx context.Context, q rowQuerier, v Viewer, in CreateInput) (cr
 	// A synthetic season is stored in the catalog's spelling, so S3 matches S03.
 	sameTarget := target == in.Target.ContentID || target == canonicalContentID(in.Target.Kind, in.Target.ContentID)
 	if profile != v.ProfileID || kind != in.Target.Kind || !sameTarget || category != in.Category ||
-		!sameFile || description != strings.TrimSpace(in.Description) || !samePosition {
+		!sameFile || description != strings.TrimSpace(in.Description) || !samePosition ||
+		session != strings.TrimSpace(in.PlaybackSessionID) {
 		return createResult{}, true, ErrSubmissionReuse
 	}
 	return replay, true, nil
@@ -326,10 +327,10 @@ func (s *Store) insertReport(ctx context.Context, tx pgx.Tx, issueID string, rec
 	}
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO media_issue_reports (id, issue_id, user_id, profile_id, submission_id, description, position_ms,
-			playback_context, client_observations)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+			playback_session_id, playback_context, client_observations)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
 		reportID, issueID, rec.Viewer.UserID, rec.Viewer.ProfileID, rec.Input.SubmissionID, strings.TrimSpace(rec.Input.Description),
-		rec.Input.PositionMS, nullJSON(playback), nullJSON(observations)); err != nil {
+		rec.Input.PositionMS, strings.TrimSpace(rec.Input.PlaybackSessionID), nullJSON(playback), nullJSON(observations)); err != nil {
 		return "", fmt.Errorf("issues: insert report: %w", err)
 	}
 	return reportID, nil

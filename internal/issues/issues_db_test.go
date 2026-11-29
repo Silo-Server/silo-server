@@ -228,6 +228,12 @@ func TestReplayQuotaAndReuseDB(t *testing.T) {
 	if _, err := f.svc.Create(ctx, v, reworded); !errors.Is(err, ErrSubmissionReuse) {
 		t.Fatalf("reused submission with new words = %v, want ErrSubmissionReuse", err)
 	}
+	// So does the playback session it names, even one whose context wasn't kept.
+	replayed := in
+	replayed.PlaybackSessionID = "another-session"
+	if _, err := f.svc.Create(ctx, v, replayed); !errors.Is(err, ErrSubmissionReuse) {
+		t.Fatalf("reused submission from another playback session = %v, want ErrSubmissionReuse", err)
+	}
 	// Two versions: with no version named, the report covers all versions.
 	if first.Issue.Version != nil {
 		t.Fatalf("version = %+v, want all versions", first.Issue.Version)

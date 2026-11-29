@@ -2053,9 +2053,11 @@ that holds a bearer secret or a public capability, each one way:
   another deployment's backup) comes back with its credentials cleared and
   turned off, and the command lists it. A column naming another restored row
   (`fromLiveRefs`: a tracker connection's borrowed request server) takes the
-  live value only when the restore brought that row back, and keeps the
-  backup's otherwise. A borrowed server the live server no longer has comes
-  back turned off, and a turned-off server lends a tracker nothing.
+  live value when the restore brought that row back. Otherwise the live
+  choice can't be kept and replaced the backup's, so the row comes back with
+  neither, turned off, and the command lists it. A borrowed server the live
+  server no longer has comes back turned off, and a turned-off server lends a
+  tracker nothing.
 - Restored with the data: what looks like a secret admits no one to this
   server or belongs to the record it comes with (URL slugs, worker leases,
   delivery histories, account passwords and profile PINs with their

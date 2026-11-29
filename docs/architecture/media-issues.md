@@ -39,7 +39,9 @@ the same `submission_id` made (before any quota check, so a retry after the
 first create filled the quota still finds it; the service also looks before
 resolving the target, so a retry matches after a version was added or the
 session ended; it compares what the client sent, so a retry that drops
-`media_file_id` still gets the first report), checks the quota, then
+`media_file_id` still gets the first report, and one naming another playback
+session doesn't: the report keeps the session id it was sent even when its
+context isn't kept), checks the quota, then
 `INSERT … ON CONFLICT … DO UPDATE` the issue, whose conflict path locks the
 open row: a concurrent resolve either commits first, and a new issue opens,
 or waits for the report. Servers creating at once therefore converge on one
