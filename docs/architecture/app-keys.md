@@ -1239,8 +1239,9 @@ answers it `list` true and the rest false (an API key, an administrator
 acting as the account, another app's session and a remote-playback session
 keep their usual answer), the routes behind the switch answer 409
 `capability_disabled`, and the demo-restricted ones the demo refusal. Where
-an operation refuses another app's session, the origin gate answers that
-session first, before demo mode is read. So on a
+an operation's origin decision for another app's session is refused, the
+origin gate answers that session first, before demo mode is read;
+`PUT /profiles/set` has no origin gate and reads demo mode first. So on a
 demo server a demo session gets what a password session of the demo account
 gets, and the refusals in its column are what it gets once demo mode is off.
 
@@ -1264,9 +1265,11 @@ not an administrator; on the routes behind the switch, every caller,
 administrators included; on the four key reads, `GET /auth/keys/session`
 included, a visitor's own login session, but not an API key, an
 administrator acting as the account, another app's session or a
-remote-playback session, which keep their usual answer. Where an operation
-refuses another app's session, the origin gate answers it before the demo
-gate runs, so it gets that refusal instead of the 500. A demo session is
+remote-playback session, which keep their usual answer. Where an operation's
+origin decision for another app's session is refused, the origin gate answers
+it before the demo gate runs, so it gets that refusal instead of the 500;
+`PUT /profiles/set` has no origin gate, so there another app's session gets
+the 500 too. A demo session is
 always such a caller. That is the demo gate's own fail-closed answer, never a
 success.
 
