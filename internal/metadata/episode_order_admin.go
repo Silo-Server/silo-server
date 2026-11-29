@@ -541,13 +541,26 @@ func (s *MetadataService) fetchRemoteStructures(ctx context.Context, ids map[str
 		episodes []EpisodeResult
 		err      error
 	}
+	// A canceled request (the client left, or the server's deadline passed)
+	// starts no further calls; the caller then returns ctx's error rather
+	// than structures that would read as failed providers.
 	run := func(calls []func() answer) []answer {
 		out := make([]answer, len(calls))
 		sem := make(chan struct{}, 6)
 		var wg sync.WaitGroup
+	schedule:
 		for i, call := range calls {
+			// select picks at random when both cases are ready, so a
+			// canceled ctx is checked first.
+			if ctx.Err() != nil {
+				break
+			}
+			select {
+			case sem <- struct{}{}:
+			case <-ctx.Done():
+				break schedule
+			}
 			wg.Add(1)
-			sem <- struct{}{}
 			go func() {
 				defer func() { <-sem; wg.Done() }()
 				out[i] = call()
@@ -580,6 +593,9 @@ func (s *MetadataService) fetchRemoteStructures(ctx context.Context, ids map[str
 	for i, a := range run(seasonCalls) {
 		record(structures, seasonProviders[i].Slug(), a)
 	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 
 	episodeProviders := remote(episodeChain)
 	for _, ep := range episodeProviders {
@@ -599,6 +615,9 @@ func (s *MetadataService) fetchRemoteStructures(ctx context.Context, ids map[str
 	}
 	for i, a := range run(episodeCalls) {
 		record(structures, episodeProviders[i%len(episodeProviders)].Slug(), a)
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
 	return structures, nil
 }
