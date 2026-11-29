@@ -196,9 +196,10 @@ device sign-in's included), as the household's verified main profile, on an acco
 password that no sign-in provider manages and that a password could sign in on this server. An
 account with no password gets `allowed` false and, where those rules pass, `add_password` true; a
 page offers "Set a password" then. It stays true for a device sign-in session, or one with no
-recorded origin, that the operation refuses with `403 recent_sign_in_required` (older than 10
-minutes, or not approved from the Silo app or a password or provider session); the page shows that
-refusal. The answer can be stale, and the operation decides again. A
+recorded origin, that the operation refuses with `403 recent_sign_in_required`: a device sign-in
+session older than 10 minutes or not approved from the Silo app or a password or provider session,
+and every session with no recorded origin, since nothing records how it was approved. The page
+shows that refusal. The answer can be stale, and the operation decides again. A
 server that omits the field has no `addAccountPassword`.
 
 ### `POST /account/password` (`changePassword`)
@@ -320,7 +321,7 @@ It sends no email or notification, as `changePassword` sends none. It spends the
 | --- | --- | --- |
 | `401` | `authentication_required`, `session_expired` | No valid login session, or the session ended before the write. |
 | `403` | `permission_denied` | An API key, "View as user", a session another app's key or demo sign-in opened, a session tied to a removed sign-in provider identity, or a caller that is not an administrator in demo mode. |
-| `403` | `recent_sign_in_required` | A device sign-in session (or one with no recorded origin) opened more than 10 minutes ago, or not approved from the Silo app or a password or provider session. |
+| `403` | `recent_sign_in_required` | A device sign-in session opened more than 10 minutes ago, or not approved from the Silo app or a password or provider session. A session with no recorded origin always: nothing records how it was approved. |
 | `403` | `main_profile_required`, `profile_verification_required` | Not the main profile, or its PIN is unproved or changed. |
 | `403` | `local_login_disabled` | A sign-in provider manages the account, or local passwords are off and the account is not break-glass. |
 | `403` | `not_permitted` | A network sign-in provider refuses the account. |
@@ -605,8 +606,9 @@ each session was opened and is the one record the server reads: `device_login` w
 sign-in request (a code a signed-in person approved, Jellyfin Quick Connect, or a
 remote-playback handoff) opened it, `demo` when demo sign-in opened it or a device collected
 it after a demo session approved the device ([Demo sign-in](#demo-sign-in)), otherwise
-`password`, `provider`, `app_key` or `impersonation`. `auth.LimitedToItself` decides; the two
-routes below read it, no other request does.
+`password`, `provider`, `app_key` or `impersonation`. `auth.LimitedToItself` decides. Three
+routes read it, and no other request does: `listSessions` and `deleteSession` (below), and
+`getLoginSessionCapabilities` for `revoke_other_sessions`.
 
 Such a session is limited to itself when its `opened_via` is `device_login` or `demo`,
 whatever its platform. A `demo` session is limited also when a device collected it, and demo
@@ -1513,8 +1515,8 @@ operation contract.
 | `POST /auth/keys/sign-in` (`signInWithAppKey`) | a `sign-in` envelope signed by an enrolled device key, without `device_sig` | Opens a session. A waiting key answers `approval_required`; see below. |
 | `POST /auth/keys/enroll` (`enrollAppKeys`) | the account's own login session acting as the household's main profile (see below), and `{ "person_key", "message" }` where `message` is an `enroll` envelope signed with that person key, with `device_sig` | Registers the person key when the account has none, taking the session's provider binding; when `person_key` is already the account's person key it is reused as it is, binding unchanged. Enrolls the device key, which takes the session's provider binding, then opens a session bound to it. A different person key on the account, or a device key already enrolled on this server, is 409 `conflict`. The sealed plaintext carries `person_key_id`, as every `signed_in` answer to the person's own device does ([Sealed reply](#app-key-sign-in)); the client drops the session it called with. A malformed payload field is 422 at `body.message.payload`. Audited as `user.app_keys_enrolled` with the device key's `device_key_id`, the person key's `person_key_kid` when this call enrolled it, and `session_opened_via`, how the enrolling session was opened (`password`, `provider` or `app_key`). |
 | `POST /auth/grants/redeem` (`redeemAppKeyGrant`) | a `grant-redeem` envelope signed by the app's own key (the grant's `app_key`), without `device_sig` | Enrolls another app's key with a grant the account's person key signed, and opens the app's session. The key is listed with `kind` `app`, `enrolled_by` `grant` and `allowed_by`. Refused for an administrator's account. See "Grants" below. Audited as `user.app_grant_redeemed` with the app key's `device_key_id`. |
-| `POST /invitations/app-code` (`createInvitationAppCode`) | none; the invitation `token` in the body | Body `{ "token", "username", "email" }`. Starts a join through the Silo app and answers `{ "code", "expires_in", "server_address" }`; see "App codes" below. |
-| `POST /auth/app-codes` (`createAppCode`) | the account's own login session acting as the household's main profile | Body `{}`. Answers `{ "code", "expires_in", "server_address" }` for "Open in Silo"; see "App codes" below. Audited as `user.app_code_issued` with `app_code_kind` `session` and `expires_at`, never the code. |
+| `POST /invitations/app-code` (`createInvitationAppCode`) | none; the invitation `token` in the body | Body `{ "token", "username", "email" }`. Starts a join through the Silo app and answers `{ "code", "expires_in", "server_address", "link_allowed" }`. `link_allowed` is true for an ordinary invitation, whose account has no administrator power, and false for an administrator's: see "Codes and links" below. |
+| `POST /auth/app-codes` (`createAppCode`) | the account's own login session acting as the household's main profile | Body `{}`. Answers `{ "code", "expires_in", "server_address", "link_allowed" }` for "Open in Silo", with `link_allowed` always false: the code reaches an existing account. See "App codes" below. Audited as `user.app_code_issued` with `app_code_kind` `session` and `expires_at`, never the code. |
 | `POST /auth/app-codes/redeem` (`redeemAppCode`) | `{ "person_key", "message" }` where `message` is a `redeem` envelope signed with that person key, with `device_sig`, the app code in its payload | Enrolls the device key and opens its session. The person key is enrolled when the account has none. For a session code, an account that already has a different person key keeps it, the device key is enrolled under the account's key, and nothing is revoked. A sign-in link's code instead replaces that key, which is revoked with the devices it introduced that still wait for approval. The sealed plaintext adds `username` and `person_key` beside `person_key_id`, which names the account's person key once the redeem commits; `person_key` is `enrolled` when `person_key` is now the account's person key, `kept` when the account kept a different one, and, for a sign-in link's code only, `replaced` when `person_key` took the place of a different one. A person who has lost every other device redeems a code, then calls `PUT /auth/keys/person` from the new session as the main profile. 404 `app_code_invalid` for an unknown, used or expired code. Audited on the account as `user.app_code_redeemed` with `app_code_kind` (`join`, `session` or `sign_in_link`), the device key's `device_key_id` and the person key's `person_key_kid` when this redeem enrolled it, never the code. |
 | `GET /auth/keys/session` (`getAppKeySessionAccess`) | any login session | `{ "list", "manage", "approve", "sign_in_again" }`: what this session may do with the account's keys, and whether signing in again would help. Answers while the switch is off. Another app's session, an API key and an administrator acting as the account get every member false. A [demo](#demo-mode) visitor's own login session gets `list` true and the rest false, however it was opened. |
 | `GET /auth/keys` (`listAppKeys`) | the account's own login session, opened by password, provider or the person's own device key | `person_key` (`kid`, `enrolled_at`, `enrolled_ip_address`; absent when the account has none) and `devices[]` (`id`, `kid`, `kind` `device`\|`app`, `name`, `platform`, `status` `active`\|`pending`, `enrolled_by` `introduce`\|`session`\|`app-code`\|`grant`, `allowed_by`, `enrolled_at`, `enrolled_ip_address`, `last_used_at`), newest first. `enrolled_ip_address` is the client address of the request that enrolled the key, decided as a login session's `ip_address` is, except that the unspecified address (`0.0.0.0` or `::`) the resolver answers for a client it couldn't tell is stored as none; it is an empty string when unknown, which includes every key enrolled before the server recorded it. In [demo](#demo-mode) mode, a visitor's own login session gets no `person_key` and no `devices`, however it was opened; an API key, an administrator acting as the account, another app's session and a remote-playback session stay refused. A session opened by another app's key is refused this list (and the pending list), and so, outside demo mode, is one opened by device sign-in, so neither sees an address. Revoked and denied keys are left out, and so is a waiting key older than 24 hours, without anyone denying or revoking it. `last_used_at` is the last time the key opened a session: a key enrolled and not used since shows it equal to `enrolled_at`, and a key waiting for approval shows `null`. |
@@ -2226,9 +2228,13 @@ working, and a demo server keeps its demo refusal. Each API replica remembers it
 Only a process that has never read the setting can't tell whether it is a demo, and then it
 fails closed without claiming to be one: a non-administrator's demo-restricted change is
 `500 internal_error`, `deleteSession` on another session is `500 internal_error` (the caller's
-own session still ends, and a session opened by device sign-in gets its usual `403`, because
-that rule is judged first), and the capability answers below say no. An administrator's request
-does not read the setting.
+own session still ends, and a [session limited to itself](#sessions-limited-to-themselves) gets
+its usual `403`, because that rule is judged first), and the capability answers below say no. An administrator's request
+does not read the setting, except where demo mode turns app key sign-in off for every caller:
+`getAppKeyCapability`, the routes behind its switch ([App key sign-in](#app-key-sign-in)) and
+the invitation lookup (`lookupInvitationLink`, `lookupInvitation`) while local password sign-in
+is on, for its `app_join`. A process that has never read the setting answers those
+`500 internal_error`, whoever calls.
 
 A visitor can:
 
@@ -2268,8 +2274,8 @@ A visitor cannot:
   `sign_in_again` false. This is decided before those reads' rule on how the session was
   opened, so the visitor's own login session gets the same answer whether it was opened by
   password, by device sign-in, by [demo sign-in](#demo-sign-in) or with no record of how.
-  An API key, an administrator acting as the account and another app's session keep their
-  usual answer (`403 permission_denied` from the lists, every member false from
+  An API key, an administrator acting as the account, a remote-playback session and another
+  app's session keep their usual answer (`403 permission_denied` from the lists, every member false from
   `getAppKeySessionAccess`), and the setting is not read for them; for the visitor's own
   session a process whose reads of the setting have all failed since it started answers
   `500 internal_error` (one that has read it once answers from its last value when a read fails). The

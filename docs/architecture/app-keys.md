@@ -105,7 +105,12 @@ device sign-in request after the sessions, the order a session's deletion
 writes them in through its foreign key. An ender that also ends sign-in
 links (`EndSignInLinksTx`) deletes the link and link-code rows last, after
 the session and request rows; every path takes them after the account's
-row. Turning the switch off takes the
+row. An operation acting as the main profile also takes that profile's row,
+after the account's row, as a share lock that never waits (`FOR SHARE NOWAIT`,
+`recheckActingProfile`; see [Who decides](#who-decides)). A profile write can
+hold that row and then lock the account's, so waiting could deadlock; because
+it never waits, its place after the account's row can vary by operation.
+Turning the switch off takes the
 ownership lock (shared), every plugin installation row (share, in id order;
 `auth.LockSwitchWrite`), the settings lock (exclusive), then the key sessions
 (in id order), and no account, identity or key row. The ownership lock comes first wherever
@@ -1529,6 +1534,14 @@ action per kind of change:
 - `GET /profiles/set` and the session form of `PUT /profiles/set` follow the
   same rule as `enroll` (see [The profile set](#the-profile-set)): a set can
   delete profiles and change their PINs and limits.
+- The operations that create lasting access (the "main profile only" row
+  below, and `POST /account/password/add`) check the acting profile twice. The
+  route checks it before the transaction and passes the profile it checked,
+  with its PIN revision, as an `auth.ActingProfile`. The operation checks it
+  again once it holds the account's row
+  (`recheckActingProfile`): it must still be the account's primary profile at
+  that PIN revision, and a row being written counts as changed. A failed second
+  check is 403 `profile_verification_required` with nothing written.
 
 The key routes against each kind of session:
 
@@ -1588,9 +1601,9 @@ own fail-closed answer, never a success.
   decided.
 - A device a demo session approves is no more trusted than that session.
   Approval records it (`device_login_requests.approved_by_demo_session`, from
-  the approving session's origin as `ReadSessionOrigin` reads it, under the
-  session's row lock, so a session with no recorded origin on the demo account
-  counts too),
+  the approving session's origin as `ReadSessionOrigin` reads it in the
+  approval's transaction under the account row lock, before the session row is
+  locked, so a session with no recorded origin on the demo account counts too),
   and collection opens a `demo` session instead of a `device_login` one, for a
   device sign-in, Quick Connect and the remote-playback handoff alike. Its
   `via_device_sign_in` is `false`, as for every session that is not
