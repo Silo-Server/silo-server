@@ -1715,26 +1715,6 @@
       "body_file": "admin_episode_markers_refresh.json"
     },
     {
-      "name": "admin_episode_order_previewed",
-      "operation_id": "previewAdminEpisodeOrder",
-      "scenario": "A preview reports the order's seasons, the files it would not place, and how each file order's titles agree with the episodes.",
-      "request": {
-        "method": "POST",
-        "path": "/api/v2/admin/items/item-1/episode-order/preview",
-        "headers": {
-          "Authorization": "Bearer tok-member"
-        },
-        "body": "{\"provider\":\"tvdb\",\"order_id\":\"dvd\",\"file_order\":\"order\",\"layout\":\"seasons\"}"
-      },
-      "expected_status": 200,
-      "response_headers": {
-        "Content-Type": "application/json"
-      },
-      "response_media_type": "application/json",
-      "schema": "#/components/schemas/AdminEpisodeOrderPreview",
-      "body_file": "admin_episode_order_previewed.json"
-    },
-    {
       "name": "admin_episode_order_read",
       "operation_id": "getAdminEpisodeOrder",
       "scenario": "A curator reads a series' episode order with the orders each provider offers.",

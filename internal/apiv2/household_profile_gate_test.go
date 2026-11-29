@@ -259,7 +259,6 @@ var householdGateExemptOperations = map[string]string{
 	"listAdminMetadataTranslationJobs": exemptAdminCuration,
 	"refreshAdminItemMetadata":         exemptAdminCuration,
 	"getAdminEpisodeOrder":             exemptAdminCuration,
-	"previewAdminEpisodeOrder":         exemptAdminCuration,
 	"setAdminEpisodeOrder":             exemptAdminCuration,
 	"getAdminCustomSeasons":            exemptAdminCuration,
 	"setAdminCustomSeasons":            exemptAdminCuration,

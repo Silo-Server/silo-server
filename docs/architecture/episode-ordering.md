@@ -127,7 +127,7 @@ order's own numbers under `order`, or the bridged episode's numbers in the
 other provider's order. Linking matches files on those numbers.
 
 Numbers alone often fit several file orders, since most orders differ only in
-where some episodes sit. A preview (and the custom-seasons read) therefore
+where some episodes sit. The custom-seasons read therefore
 also compares the title a file name carries after its numbers with the title
 of the episode it would land on (`titled_files`, `title_matches`), for every
 file order it lists in `file_order_fits`.
@@ -206,5 +206,3 @@ converges the series. Only the canonical-language pass renumbers: a localization
 writes only rows that already hold its order's episode. A renumber that fails
 for any other reason leaves the episodes as stored and fails the refresh, so
 the job reports it.
-`POST …/episode-order/preview` runs the same fetch, structure and layout
-without writing, and counts the files each file order would place.

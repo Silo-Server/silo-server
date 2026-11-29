@@ -14,11 +14,10 @@ import (
 	"github.com/Silo-Server/silo-server/internal/policy"
 )
 
-// AdminEpisodeOrderService reads, previews and saves a series' episode order
+// AdminEpisodeOrderService reads and saves a series' episode order
 // (metadata.MetadataService).
 type AdminEpisodeOrderService interface {
 	EpisodeOrderState(ctx context.Context, seriesID string, withOrders bool) (metadata.EpisodeOrderState, error)
-	PreviewEpisodeOrder(ctx context.Context, seriesID string, settings metadata.EpisodeOrderSettings) (metadata.EpisodeOrderPreview, error)
 	SaveEpisodeOrder(ctx context.Context, seriesID string, settings metadata.EpisodeOrderSettings, revision *int64, userID int) (int64, error)
 }
 
@@ -61,43 +60,12 @@ type AdminEpisodeOrder struct {
 	Providers       []EpisodeOrderProvider `json:"providers" doc:"The series' remote episode providers, in chain order"`
 }
 
-// EpisodeOrderPreviewSeason is one season of a previewed order.
-type EpisodeOrderPreviewSeason struct {
-	Number       int                          `json:"number" doc:"0 is Specials" example:"1"`
-	Title        string                       `json:"title" example:"Season 1"`
-	EpisodeCount int                          `json:"episode_count" example:"22"`
-	FileCount    int                          `json:"file_count" doc:"Files the season would hold" example:"20"`
-	Episodes     []EpisodeOrderPreviewEpisode `json:"episodes" doc:"The season's episodes in order"`
-}
-
-// EpisodeOrderPreviewEpisode is one episode of a previewed season.
-type EpisodeOrderPreviewEpisode struct {
-	Number      int    `json:"number" example:"5"`
-	Title       string `json:"title" example:"The Broca Divide"`
-	File        string `json:"file,omitempty" doc:"Name of the file the episode would link to; absent when none" example:"Stargate SG-1 - S01E05.mkv"`
-	FileSeason  int    `json:"file_season" doc:"Season a file name gives the episode in the file order; 0 when that order lacks it" example:"1"`
-	FileEpisode int    `json:"file_episode" doc:"Episode number a file name gives it in the file order; 0 when that order lacks it" example:"5"`
-}
-
-// AdminEpisodeOrderPreview is what the series would look like under a choice.
-type AdminEpisodeOrderPreview struct {
-	StructureProvider string                      `json:"structure_provider" doc:"Provider that numbered the preview: the chosen one, or the other when the chosen one has no episodes for the series; empty when neither has any" example:"tvdb"`
-	EpisodeCount      int                         `json:"episode_count" example:"214"`
-	Seasons           []EpisodeOrderPreviewSeason `json:"seasons" doc:"Regular seasons in order, then Specials"`
-	FileCount         int                         `json:"file_count" doc:"The series' files named by season and episode" example:"63"`
-	MatchedFiles      int                         `json:"matched_files" doc:"Of those, the files the order places" example:"62"`
-	UnmatchedFiles    []string                    `json:"unmatched_files" doc:"File names the order does not place, at most 50"`
-	TitledFiles       int                         `json:"titled_files" doc:"Of the placed files, those whose name and episode both carry a title that is not generic (such as Episode 5)" example:"60"`
-	TitleMatches      int                         `json:"title_matches" doc:"Of the titled files, those whose title agrees with the episode the order places them on. Numbers can fit an order the files are not named in; titles tell them apart" example:"58"`
-	FileOrderFits     []EpisodeOrderFileFit       `json:"file_order_fits" doc:"Files each file order would place with this order, for suggesting the order the files are named in. Lists empty, tvdb and tmdb when they read apart from the order's provider, and order when an order_id is chosen"`
-}
-
 // EpisodeOrderFileFit is how many files a file order would place.
 type EpisodeOrderFileFit struct {
 	FileOrder    string `json:"file_order" doc:"As EpisodeOrderChoice.file_order" example:"tvdb"`
 	MatchedFiles int    `json:"matched_files" example:"63"`
-	TitledFiles  int    `json:"titled_files" doc:"As AdminEpisodeOrderPreview.titled_files, under this file order" example:"60"`
-	TitleMatches int    `json:"title_matches" doc:"As AdminEpisodeOrderPreview.title_matches, under this file order" example:"58"`
+	TitledFiles  int    `json:"titled_files" doc:"Of the placed files, those whose name and episode both carry a title that is not generic (such as Episode 5)" example:"60"`
+	TitleMatches int    `json:"title_matches" doc:"Of the titled files, those whose title agrees with the episode the order places them on. Numbers can fit an order the files are not named in; titles tell them apart" example:"58"`
 }
 
 // episodeOrderFileFitsOf maps the service's file order fits.
@@ -117,11 +85,6 @@ type AdminEpisodeOrderOutput struct {
 	ETag string `header:"ETag"`
 	Body AdminEpisodeOrder
 }
-type AdminEpisodeOrderPreviewInput struct {
-	ID   string `path:"id" minLength:"1" maxLength:"512"`
-	Body EpisodeOrderChoice
-}
-type AdminEpisodeOrderPreviewOutput struct{ Body AdminEpisodeOrderPreview }
 type AdminEpisodeOrderSaveInput struct {
 	ID          string `path:"id" minLength:"1" maxLength:"512"`
 	IfMatch     string `header:"If-Match"`
@@ -136,9 +99,6 @@ func registerAdminEpisodeOrder(reg *Registry) {
 	get := op(http.MethodGet, "", "getAdminEpisodeOrder", "Read a series' episode order and the orders its providers offer.")
 	get.RetrySafety = ""
 	Register(reg, get, reg.getAdminEpisodeOrder)
-	preview := op(http.MethodPost, "/preview", "previewAdminEpisodeOrder", "Show how a series would be numbered under an episode order, without changing it.")
-	preview.RetrySafety = RetrySafetyNaturalIdempotent
-	Register(reg, preview, reg.previewAdminEpisodeOrder)
 	set := op(http.MethodPut, "", "setAdminEpisodeOrder", "Save a series' episode order and queue the refresh that renumbers it. Default values return the series to its library's order.")
 	set.Guarded, set.GuardedReceipt, set.DefaultStatus = true, true, http.StatusAccepted
 	Register(reg, set, reg.setAdminEpisodeOrder)
@@ -193,36 +153,6 @@ func (reg *Registry) getAdminEpisodeOrder(ctx context.Context, in *AdminEpisodeO
 		out.Providers = append(out.Providers, entry)
 	}
 	return &AdminEpisodeOrderOutput{ETag: episodeOrderTag(in.ID, state.Revision).String(), Body: out}, nil
-}
-
-func (reg *Registry) previewAdminEpisodeOrder(ctx context.Context, in *AdminEpisodeOrderPreviewInput) (*AdminEpisodeOrderPreviewOutput, error) {
-	if reg.deps.AdminEpisodeOrders == nil {
-		return nil, unavailable("episode orders")
-	}
-	preview, err := reg.deps.AdminEpisodeOrders.PreviewEpisodeOrder(ctx, in.ID, episodeOrderSettingsOf(in.Body))
-	if err != nil {
-		return nil, episodeOrderProblem(err)
-	}
-	out := AdminEpisodeOrderPreview{
-		StructureProvider: preview.StructureProvider,
-		EpisodeCount:      preview.EpisodeCount,
-		Seasons:           make([]EpisodeOrderPreviewSeason, 0, len(preview.Seasons)),
-		FileCount:         preview.FileCount,
-		MatchedFiles:      preview.MatchedFiles,
-		UnmatchedFiles:    NonNil(preview.UnmatchedFiles),
-		TitledFiles:       preview.TitledFiles,
-		TitleMatches:      preview.TitleMatches,
-		FileOrderFits:     episodeOrderFileFitsOf(preview.FileOrderFits),
-	}
-	for _, s := range preview.Seasons {
-		season := EpisodeOrderPreviewSeason{Number: s.Number, Title: s.Title, EpisodeCount: s.EpisodeCount, FileCount: s.FileCount,
-			Episodes: make([]EpisodeOrderPreviewEpisode, 0, len(s.Episodes))}
-		for _, e := range s.Episodes {
-			season.Episodes = append(season.Episodes, EpisodeOrderPreviewEpisode{Number: e.Number, Title: e.Title, File: e.File, FileSeason: e.FileSeason, FileEpisode: e.FileEpisode})
-		}
-		out.Seasons = append(out.Seasons, season)
-	}
-	return &AdminEpisodeOrderPreviewOutput{Body: out}, nil
 }
 
 func (reg *Registry) setAdminEpisodeOrder(ctx context.Context, in *AdminEpisodeOrderSaveInput) (*AdminCatalogJobAcceptedOutput, error) {
@@ -338,7 +268,7 @@ type AdminCustomSeasons struct {
 	FileCount         int                   `json:"file_count" doc:"The series' files named by season and episode" example:"63"`
 	MatchedFiles      int                   `json:"matched_files" doc:"Of those, the files the base order places under choice.file_order" example:"62"`
 	UnmatchedFiles    []string              `json:"unmatched_files" doc:"File names the base order does not place, at most 50"`
-	FileOrderFits     []EpisodeOrderFileFit `json:"file_order_fits" doc:"As AdminEpisodeOrderPreview.file_order_fits, for the base order"`
+	FileOrderFits     []EpisodeOrderFileFit `json:"file_order_fits" doc:"Files each file order would place with the base order, for suggesting the order the files are named in. Lists empty, tvdb and tmdb when they read apart from the base order's provider, and order when an order_id is chosen"`
 }
 
 type AdminCustomSeasonsInput struct {

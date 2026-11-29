@@ -5,8 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"path"
-	"sort"
-	"strings"
 	"sync"
 
 	"github.com/jackc/pgx/v5"
@@ -116,49 +114,6 @@ type EpisodeOrderState struct {
 	// episode chain.
 	LibraryProvider string
 	Providers       []EpisodeOrderProviderOrders
-}
-
-// EpisodeOrderPreviewSeason is one season of a previewed order.
-type EpisodeOrderPreviewSeason struct {
-	Number       int
-	Title        string
-	EpisodeCount int
-	FileCount    int
-	Episodes     []EpisodeOrderPreviewEpisode
-}
-
-// EpisodeOrderPreviewEpisode is one episode of a previewed season.
-type EpisodeOrderPreviewEpisode struct {
-	Number int
-	Title  string
-	// File names the file the episode would link to; empty when none.
-	File string
-	// FileSeason and FileEpisode are the numbers a file name gives the
-	// episode in the file order; zero when the file order lacks it.
-	FileSeason, FileEpisode int
-}
-
-// EpisodeOrderPreview is what a series would look like under settings.
-type EpisodeOrderPreview struct {
-	// StructureProvider numbered the preview: the chosen provider, or the
-	// fallback when it has no episodes for the series; empty when no remote
-	// provider has any.
-	StructureProvider string
-	Seasons           []EpisodeOrderPreviewSeason
-	EpisodeCount      int
-	// FileCount counts the series' files named by season and episode;
-	// MatchedFiles those the order places. UnmatchedFiles names the rest (at
-	// most 50). TitledFiles and TitleMatches compare the placed files' titles
-	// (placedFiles).
-	FileCount      int
-	MatchedFiles   int
-	UnmatchedFiles []string
-	TitledFiles    int
-	TitleMatches   int
-	// FileOrderFits counts the files each file order would place, for the
-	// file orders that read differently: empty (the show's provider), tvdb,
-	// tmdb, and the chosen order when it has an order_id.
-	FileOrderFits []EpisodeOrderFileFit
 }
 
 // EpisodeOrderFileFit is how many files one file order places, and how many
@@ -369,59 +324,6 @@ func storeSeriesOrder(ctx context.Context, tx pgx.Tx, seriesID string, settings 
 	return saved, err
 }
 
-// PreviewEpisodeOrder fetches the series' seasons and episodes from its
-// remote providers as settings would order them, without storing anything,
-// and reports how the series' files would fit.
-func (s *MetadataService) PreviewEpisodeOrder(ctx context.Context, seriesID string, settings EpisodeOrderSettings) (EpisodeOrderPreview, error) {
-	var preview EpisodeOrderPreview
-	if err := settings.Validate(); err != nil {
-		return preview, err
-	}
-	ctx, ids, language, err := s.seriesForEpisodeOrder(ctx, seriesID)
-	if err != nil {
-		return preview, err
-	}
-	order := episodeOrderSettings{EpisodeOrderSettings: settings}
-	if order.Provider == "" && order.Layout == episodeLayoutCustom {
-		// As a save would (SaveEpisodeOrder): the arrangement's provider.
-		base, arranged, err := s.customLayoutBase(ctx, seriesID)
-		if err != nil {
-			return preview, err
-		}
-		if arranged {
-			order.Provider = base.Provider
-		}
-	}
-	if order.Provider == "" {
-		if order.Provider, err = s.seriesEpisodeOrderProvider(ctx, seriesID); err != nil {
-			return preview, err
-		}
-	}
-	structures, err := s.fetchRemoteStructures(ctx, ids, language, order)
-	if err != nil {
-		return preview, err
-	}
-	seasons, episodes, structureSlug := mergeSeriesStructure(structures.list, structures.episodeChain, order.Provider, language)
-	preview.StructureProvider = structureSlug
-	var files []seriesFileLink
-	if s.dbPool != nil {
-		if files, err = s.loadSeriesFileLinks(ctx, s.dbPool, seriesID); err != nil {
-			return preview, err
-		}
-	}
-	if structureSlug != "" {
-		preview.FileOrderFits = fileOrderFits(files, episodes, structureSlug, order.chosenOrderReadsApart(structureSlug), structures.list)
-		if order.Layout == episodeLayoutCustom {
-			if order.Custom, err = s.previewCustomLayout(ctx, seriesID, seasons, episodes, structureSlug); err != nil {
-				return preview, err
-			}
-		}
-		seasons, episodes, _ = applyEpisodeOrder(order, seasons, episodes, structureSlug, structures.list, language)
-	}
-	fillPreviewSeasons(&preview, files, seasons, episodes)
-	return preview, nil
-}
-
 // fileOrderFits reports how many of files each file order other than the
 // structure provider's own would place; chosen adds the chosen order
 // (episodeFileOrderChosen), which reads apart only when an order_id numbered
@@ -454,79 +356,6 @@ func fileOrderFits(files []seriesFileLink, episodes []EpisodeResult, structureSl
 // order_id numbered the episodes, and its provider is the one that did.
 func (o episodeOrderSettings) chosenOrderReadsApart(structureSlug string) bool {
 	return o.OrderID != "" && o.Provider == structureSlug
-}
-
-// previewCustomLayout is the arrangement a custom layout preview shows: the
-// series' stored one, or the order's own seasons when none is stored.
-func (s *MetadataService) previewCustomLayout(ctx context.Context, seriesID string, seasons []SeasonResult, episodes []EpisodeResult, structureSlug string) (*customLayout, error) {
-	if s.dbPool != nil {
-		custom, ok, err := loadCustomLayout(ctx, s.dbPool, seriesID)
-		if err != nil || ok {
-			return &custom, err
-		}
-	}
-	custom := startingLayout(seasons, episodes, structureSlug)
-	return &custom, nil
-}
-
-// fillPreviewSeasons fills preview's file counts and seasons: which of files
-// land on which episode, and each season's episodes in number order with
-// specials last.
-func fillPreviewSeasons(preview *EpisodeOrderPreview, files []seriesFileLink, seasons []SeasonResult, episodes []EpisodeResult) {
-	fileSlots := make(map[episodeSlot]int, len(episodes))
-	for i, ep := range episodes {
-		if ep.FileNumbered {
-			fileSlots[episodeSlot{ep.FileSeasonNumber, ep.FileEpisodeNumber}] = i
-		}
-	}
-	filesBySeason := make(map[int]int)
-	fileOf := make(map[int]string)
-	var placed placedFiles
-	for _, file := range files {
-		if !file.Numbered {
-			continue
-		}
-		i, ok := fileSlots[episodeSlot{file.Season, file.Episode}]
-		if !ok {
-			placed.add(file, nil)
-			continue
-		}
-		placed.add(file, &episodes[i])
-		filesBySeason[episodes[i].SeasonNumber]++
-		if _, seen := fileOf[i]; !seen {
-			fileOf[i] = path.Base(file.Path)
-		}
-	}
-	preview.FileCount, preview.MatchedFiles, preview.UnmatchedFiles = placed.Files, placed.Placed, placed.Unmatched
-	preview.TitledFiles, preview.TitleMatches = placed.Titled, placed.TitleMatches
-
-	titles := make(map[int]string, len(seasons))
-	for _, season := range seasons {
-		titles[season.SeasonNumber] = season.Title
-	}
-	bySeason := make(map[int][]EpisodeOrderPreviewEpisode)
-	for i, ep := range episodes {
-		entry := EpisodeOrderPreviewEpisode{Number: ep.EpisodeNumber, Title: ep.Title, File: fileOf[i]}
-		if ep.FileNumbered {
-			entry.FileSeason, entry.FileEpisode = ep.FileSeasonNumber, ep.FileEpisodeNumber
-		}
-		bySeason[ep.SeasonNumber] = append(bySeason[ep.SeasonNumber], entry)
-	}
-	for number, seasonEpisodes := range bySeason {
-		title := strings.TrimSpace(titles[number])
-		if title == "" {
-			title = fallbackSeasonTitle(number)
-		}
-		sort.Slice(seasonEpisodes, func(i, j int) bool { return seasonEpisodes[i].Number < seasonEpisodes[j].Number })
-		preview.Seasons = append(preview.Seasons, EpisodeOrderPreviewSeason{
-			Number: number, Title: title, EpisodeCount: len(seasonEpisodes), FileCount: filesBySeason[number],
-			Episodes: seasonEpisodes,
-		})
-		preview.EpisodeCount += len(seasonEpisodes)
-	}
-	sort.Slice(preview.Seasons, func(i, j int) bool {
-		return seasonBefore(preview.Seasons[i].Number, preview.Seasons[j].Number)
-	})
 }
 
 // fetchRemoteStructures asks every remote season and episode provider of the

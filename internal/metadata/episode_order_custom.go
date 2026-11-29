@@ -99,7 +99,7 @@ type CustomSeasons struct {
 	StructureProvider string
 	Seasons           []CustomSeasonsSeason
 	// FileCount, MatchedFiles, UnmatchedFiles and FileOrderFits report how
-	// the series' files fit the base order, as EpisodeOrderPreview does.
+	// the series' files fit the base order (placedFiles, fileOrderFits).
 	FileCount      int
 	MatchedFiles   int
 	UnmatchedFiles []string
@@ -188,8 +188,8 @@ func (s *MetadataService) CustomSeasons(ctx context.Context, seriesID string, ba
 			return result, err
 		}
 	}
-	// How the files fit, as a preview reports it, so the arranger can warn
-	// about a file order the files are not named in.
+	// How the files fit, so the arranger can warn about a file order the
+	// files are not named in.
 	placed := countPlacedFiles(links, episodes)
 	result.FileCount, result.MatchedFiles, result.UnmatchedFiles = placed.Files, placed.Placed, placed.Unmatched
 	result.FileOrderFits = fileOrderFits(links, episodes, structureSlug, order.chosenOrderReadsApart(structureSlug), structures.list)

@@ -2679,23 +2679,6 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  "/api/v2/admin/items/{id}/episode-order/preview": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** Show how a series would be numbered under an episode order, without changing it. */
-    post: operations["previewAdminEpisodeOrder"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
   "/api/v2/admin/items/{id}/files": {
     parameters: {
       query?: never;
@@ -17216,7 +17199,7 @@ export interface components {
        * @example 63
        */
       file_count: number;
-      /** @description As AdminEpisodeOrderPreview.file_order_fits, for the base order */
+      /** @description Files each file order would place with the base order, for suggesting the order the files are named in. Lists empty, tvdb and tmdb when they read apart from the base order's provider, and order when an order_id is chosen */
       file_order_fits: components["schemas"]["EpisodeOrderFileFit"][];
       /**
        * Format: int64
@@ -18827,48 +18810,6 @@ export interface components {
       order_name: string;
       /** @description The series' remote episode providers, in chain order */
       providers: components["schemas"]["EpisodeOrderProvider"][];
-    };
-    AdminEpisodeOrderPreview: {
-      /**
-       * Format: int64
-       * @example 214
-       */
-      episode_count: number;
-      /**
-       * Format: int64
-       * @description The series' files named by season and episode
-       * @example 63
-       */
-      file_count: number;
-      /** @description Files each file order would place with this order, for suggesting the order the files are named in. Lists empty, tvdb and tmdb when they read apart from the order's provider, and order when an order_id is chosen */
-      file_order_fits: components["schemas"]["EpisodeOrderFileFit"][];
-      /**
-       * Format: int64
-       * @description Of those, the files the order places
-       * @example 62
-       */
-      matched_files: number;
-      /** @description Regular seasons in order, then Specials */
-      seasons: components["schemas"]["EpisodeOrderPreviewSeason"][];
-      /**
-       * @description Provider that numbered the preview: the chosen one, or the other when the chosen one has no episodes for the series; empty when neither has any
-       * @example tvdb
-       */
-      structure_provider: string;
-      /**
-       * Format: int64
-       * @description Of the titled files, those whose title agrees with the episode the order places them on. Numbers can fit an order the files are not named in; titles tell them apart
-       * @example 58
-       */
-      title_matches: number;
-      /**
-       * Format: int64
-       * @description Of the placed files, those whose name and episode both carry a title that is not generic (such as Episode 5)
-       * @example 60
-       */
-      titled_files: number;
-      /** @description File names the order does not place, at most 50 */
-      unmatched_files: string[];
     };
     AdminFilesystemEntry: {
       name: string;
@@ -30195,13 +30136,13 @@ export interface components {
       matched_files: number;
       /**
        * Format: int64
-       * @description As AdminEpisodeOrderPreview.title_matches, under this file order
+       * @description Of the titled files, those whose title agrees with the episode the order places them on. Numbers can fit an order the files are not named in; titles tell them apart
        * @example 58
        */
       title_matches: number;
       /**
        * Format: int64
-       * @description As AdminEpisodeOrderPreview.titled_files, under this file order
+       * @description Of the placed files, those whose name and episode both carry a title that is not generic (such as Episode 5)
        * @example 60
        */
       titled_files: number;
@@ -30237,55 +30178,6 @@ export interface components {
        * @example 10
        */
       season_count: number;
-    };
-    EpisodeOrderPreviewEpisode: {
-      /**
-       * @description Name of the file the episode would link to; absent when none
-       * @example Stargate SG-1 - S01E05.mkv
-       */
-      file?: string;
-      /**
-       * Format: int64
-       * @description Episode number a file name gives it in the file order; 0 when that order lacks it
-       * @example 5
-       */
-      file_episode: number;
-      /**
-       * Format: int64
-       * @description Season a file name gives the episode in the file order; 0 when that order lacks it
-       * @example 1
-       */
-      file_season: number;
-      /**
-       * Format: int64
-       * @example 5
-       */
-      number: number;
-      /** @example The Broca Divide */
-      title: string;
-    };
-    EpisodeOrderPreviewSeason: {
-      /**
-       * Format: int64
-       * @example 22
-       */
-      episode_count: number;
-      /** @description The season's episodes in order */
-      episodes: components["schemas"]["EpisodeOrderPreviewEpisode"][];
-      /**
-       * Format: int64
-       * @description Files the season would hold
-       * @example 20
-       */
-      file_count: number;
-      /**
-       * Format: int64
-       * @description 0 is Specials
-       * @example 1
-       */
-      number: number;
-      /** @example Season 1 */
-      title: string;
     };
     EpisodeOrderProvider: {
       /**
@@ -66009,145 +65901,6 @@ export interface operations {
       };
       /** @description Precondition Required */
       428: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Too Many Requests */
-      429: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Internal Server Error */
-      500: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Service Unavailable */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-    };
-  };
-  previewAdminEpisodeOrder: {
-    parameters: {
-      query?: never;
-      header?: {
-        /** @description Optional. When present, it must name a profile of the authenticated account. */
-        "X-Profile-Id"?: string;
-        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
-        "X-Profile-Token"?: string;
-      };
-      path: {
-        id: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["EpisodeOrderChoice"];
-      };
-    };
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AdminEpisodeOrderPreview"];
-        };
-      };
-      /** @description Bad Request */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Unauthorized */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Forbidden */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Not Acceptable */
-      406: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Request Timeout */
-      408: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Request Entity Too Large */
-      413: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Unsupported Media Type */
-      415: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Unprocessable Entity */
-      422: {
         headers: {
           [name: string]: unknown;
         };

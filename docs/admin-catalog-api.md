@@ -509,13 +509,6 @@ episodes ([architecture/episode-ordering.md](architecture/episode-ordering.md)).
   `inherited` while it follows its library, `library_provider`, the stored
   `order_name`, and each remote episode provider's `orders`, with the order's
   `ETag`. `?orders=false` skips asking the providers.
-- `POST …/episode-order/preview` (`previewAdminEpisodeOrder`) takes a choice and
-  answers the seasons and episodes it would give, which file each episode would
-  link to, the files it would not place, and `file_order_fits`: how many files
-  each file order would place. `titled_files` and `title_matches`, at the top
-  level and in each fit, count the placed files whose name carries a title and
-  those whose title agrees with the episode's, which tells apart file orders
-  that place the same number of files. Nothing is stored.
 - `file_order` is empty for the files named in the series' provider's default
   order, `tvdb` or `tmdb` for that provider's default order, or `order` for the
   chosen `order_id` itself, before the layout renumbers it. Without an
@@ -526,8 +519,8 @@ episodes ([architecture/episode-ordering.md](architecture/episode-ordering.md)).
   it. Default values (empty provider, order and file order, layout `seasons`)
   return the series to its library's order; an arrangement stays stored. Layout
   `custom` needs an arrangement saved first, else `422`. Its episodes belong to
-  the provider the seasons were arranged from: an empty provider takes that one
-  (in a preview too), and another provider is a `422`.
+  the provider the seasons were arranged from: an empty provider takes that one,
+  and another provider is a `422`.
 - `GET /api/v2/admin/items/{id}/custom-seasons` (`getAdminCustomSeasons`)
   answers the arranged seasons, each with its admin `title` and `overview`, the
   base order's `provider_title` and `provider_overview` for its number, and its
@@ -538,9 +531,14 @@ episodes ([architecture/episode-ordering.md](architecture/episode-ordering.md)).
   (`saved: false`), or with `start_over=true` and a base order in `provider`,
   `order_id` and `file_order`, it starts from that order's seasons; when the
   chosen provider has no episodes for the series, the base names the provider
-  that numbered it. It also reports how the series' files fit the base order
-  (`file_count`, `matched_files`, `unmatched_files`, `file_order_fits`), as a
-  preview does. It carries the order's `ETag`.
+  that numbered it. The seasons and episodes are the remote providers'
+  structure, so an episode only a local NFO describes is not among them. It
+  also reports how the series' files fit the base order (`file_count`,
+  `matched_files`, `unmatched_files`) and `file_order_fits`: how many files each
+  file order would place. `titled_files` and `title_matches` in each fit count
+  the placed files whose name carries a title and those whose title agrees with
+  the episode's, which tells apart file orders that place the same number of
+  files. It carries the order's `ETag`.
 - `POST …/custom-seasons/posters` (`uploadAdminCustomSeasonPoster`) stores an
   uploaded poster (JPEG, PNG or WebP, at most 10 MiB) for the series' arranged
   seasons without publishing it, and answers its `poster` reference and

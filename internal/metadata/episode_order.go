@@ -159,8 +159,7 @@ type episodeOrderSettings struct {
 // provider and file numbers first, from the order's own numbering, then the
 // local providers' episodes by those file numbers (mergeLocalEpisodes), then
 // the layout. It reports whether the file numbers are known
-// (assignFileNumbers). Refresh and preview share it, so a preview shows what a
-// save applies.
+// (assignFileNumbers). Refresh uses it.
 func applyEpisodeOrder(order episodeOrderSettings, seasons []SeasonResult, episodes []EpisodeResult, structureSlug string, providers []providerStructure, language string) ([]SeasonResult, []EpisodeResult, bool) {
 	assignProviderNumbers(episodes)
 	known := assignFileNumbers(episodes, structureSlug, order.FileOrder, providers)

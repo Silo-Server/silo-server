@@ -38,7 +38,6 @@ const ID = "series-1";
 const GET_ORDER = "GET /api/v2/admin/items/{id}/episode-order";
 const GET_SEASONS = "GET /api/v2/admin/items/{id}/custom-seasons";
 const PUT_ORDER = "PUT /api/v2/admin/items/{id}/episode-order";
-const PREVIEW = "POST /api/v2/admin/items/{id}/episode-order/preview";
 
 function orderState(layout: "seasons" | "custom") {
   return {
@@ -127,19 +126,6 @@ function UnsavedProbe() {
 function show(layout: "seasons" | "custom" = "seasons") {
   v2Recorder.answer(GET_ORDER, orderState(layout));
   v2Recorder.answer(GET_SEASONS, seasonsAnswer);
-  // Answered so a dialog that still previews shows up in the counts, not as
-  // an unanswered call.
-  v2Recorder.answer(PREVIEW, {
-    structure_provider: "tvdb",
-    episode_count: 3,
-    seasons: [],
-    file_count: 3,
-    matched_files: 3,
-    unmatched_files: [],
-    titled_files: 0,
-    title_matches: 0,
-    file_order_fits: [],
-  });
   const onOpenChange = vi.fn();
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const router = createMemoryRouter([
@@ -169,7 +155,7 @@ async function pickDVDOrder() {
 }
 
 describe("EpisodeOrderDialog", () => {
-  it("reads each order picked once and asks for no preview", async () => {
+  it("reads each order picked once", async () => {
     show();
     await screen.findByRole("heading", { name: /First arc/ });
     expect(v2Recorder.callsOf(GET_SEASONS)).toHaveLength(1);
@@ -180,7 +166,6 @@ describe("EpisodeOrderDialog", () => {
       start_over: true,
       order_id: "dvd",
     });
-    expect(v2Recorder.callsOf(PREVIEW)).toEqual([]);
   });
 
   it("reports an order picked but not applied as unsaved", async () => {
