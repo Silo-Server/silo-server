@@ -14,10 +14,11 @@
 -- came from one. It is false for every other approval, and for every request
 -- already stored.
 --
--- Neither statement changes a stored row. The check is replaced in one
--- statement, which reads auth_sessions once under its exclusive lock: one row
--- per live login, which the daily retention step keeps small. A column with a
--- constant default is added without rewriting the table.
+-- No statement changes a stored row. A column with a constant default is
+-- added without rewriting the table. The check is replaced NOT VALID, which
+-- holds auth_sessions' exclusive lock only for the swap and reads no row, and
+-- then validated in a statement of its own: that one reads every stored
+-- session under a lock that lets sign-ins and refreshes go on.
 --
 -- The migration runs outside a transaction so that it holds one table's lock
 -- at a time: a server of the previous release takes the two tables in either
@@ -31,7 +32,8 @@ ALTER TABLE public.device_login_requests
 ALTER TABLE public.auth_sessions
     DROP CONSTRAINT IF EXISTS auth_sessions_opened_via_check,
     ADD CONSTRAINT auth_sessions_opened_via_check
-        CHECK (opened_via IN ('password', 'provider', 'device_login', 'app_key', 'impersonation', 'demo'));
+        CHECK (opened_via IN ('password', 'provider', 'device_login', 'app_key', 'impersonation', 'demo')) NOT VALID;
+ALTER TABLE public.auth_sessions VALIDATE CONSTRAINT auth_sessions_opened_via_check;
 
 -- +goose Down
 -- An older build does not know 'demo'. Read as no recorded origin, the least
@@ -52,7 +54,13 @@ ALTER TABLE public.auth_sessions
 -- Each table is locked first, with the lock its ALTER needs, so a demo
 -- session or approval written while the rollback runs cannot slip past the
 -- update and no lock is upgraded part way. Each table is changed in a
--- transaction of its own, for the reason the Up gives.
+-- transaction of its own, for the reason the Up gives. One lock reaches past
+-- its table: revoking a session fires auth_sessions_withdraw_preapprovals,
+-- which takes ROW EXCLUSIVE on device_login_requests while auth_sessions is
+-- held exclusively. That cannot deadlock: ROW EXCLUSIVE conflicts with
+-- nothing a server holds on device_login_requests, so the rollback never
+-- waits for it, and a demo session never approves a sign-in in advance, so
+-- the trigger finds no row to change.
 -- +goose StatementBegin
 DO $$
 BEGIN
@@ -63,7 +71,7 @@ BEGIN
     ) THEN
         LOCK TABLE public.device_login_requests IN ACCESS EXCLUSIVE MODE;
         UPDATE public.device_login_requests
-        SET status = 'denied', updated_at = NOW()
+        SET status = 'denied', denied_at = COALESCE(denied_at, NOW()), updated_at = NOW()
         WHERE approved_by_demo_session AND status = 'approved';
         ALTER TABLE public.device_login_requests DROP COLUMN approved_by_demo_session;
     END IF;
