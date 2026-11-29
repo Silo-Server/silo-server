@@ -13,7 +13,8 @@ import {
 import { useEventChannel } from "@/components/realtimeEventsContext";
 import type { ShortcutTarget } from "@/lib/uiCustomization";
 import { bumpHomeRefreshSignal } from "@/pages/homeSurfaceRefresh";
-import { deviceKeys, libraryKeys, sectionKeys, settingsKeys } from "./keys";
+import { ACCOUNT_DEVICES_QUERY, adminUsersKey } from "./admin/users";
+import { adminKeys, deviceKeys, libraryKeys, sectionKeys, settingsKeys } from "./keys";
 import { refreshLocalizedMediaQueries } from "./mediaSurfaceRefresh";
 import { refusedOffline, settingWriteOptions } from "./settingWriteOffline";
 
@@ -523,6 +524,23 @@ function refreshForSettingChange(queryClient: ReturnType<typeof useQueryClient>,
  */
 const ADMIN_DEFAULT_SETTLE_MS = 11_000;
 
+/**
+ * Marks stale the admin reads that count device overrides, for every account:
+ * Admin › Devices, each account's Devices card and its stored values (the
+ * Preferences counts). For a device-level write from the admin's own Settings,
+ * which names no account. A read nobody has cached costs nothing.
+ */
+export function invalidateAdminDeviceOverrideCounts(
+  queryClient: ReturnType<typeof useQueryClient>,
+) {
+  const accounts = adminUsersKey();
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: adminKeys.devices() }),
+    queryClient.invalidateQueries({ queryKey: [...accounts, ACCOUNT_DEVICES_QUERY] }),
+    queryClient.invalidateQueries({ queryKey: [...accounts, "settings"] }),
+  ]);
+}
+
 /** Refreshes the reads a setting write changes, as useSetSettingValue does. */
 export function invalidateSettingValueQueries(
   queryClient: ReturnType<typeof useQueryClient>,
@@ -531,10 +549,14 @@ export function invalidateSettingValueQueries(
 ) {
   const invalidations: Promise<unknown>[] = [refreshForSettingChange(queryClient, key)];
   // A device-scoped write changes that device's "how many things differ"
-  // count, which the device list shows. Without this the badge stays stale
-  // until the list's own staleTime expires.
+  // count, which the device list shows, and its override count, which an
+  // admin's device lists show. Without this the badges stay stale until the
+  // lists' own staleTime expires.
   if (identity.scope === "profile_device") {
-    invalidations.push(queryClient.invalidateQueries({ queryKey: deviceKeys.all }));
+    invalidations.push(
+      queryClient.invalidateQueries({ queryKey: deviceKeys.all }),
+      invalidateAdminDeviceOverrideCounts(queryClient),
+    );
   }
   return Promise.all(invalidations).then(() => undefined);
 }
