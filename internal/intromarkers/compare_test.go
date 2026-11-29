@@ -174,6 +174,91 @@ func TestTightConsensusPrefersLongerThemeOverNearZeroLogo(t *testing.T) {
 	}
 }
 
+// pointsSharing returns n points unique to seed with shared copied in at
+// index at, so two files built from one shared run hold the same audio there.
+func pointsSharing(n int, seed uint64, shared []uint32, at int) []uint32 {
+	points := randomPoints(n, seed, 0)
+	copy(points[at:], shared)
+	return points
+}
+
+// An anchor's chapter covers only part of the audio the season shares. The
+// transfer must give the other episode that part, moved by the alignment
+// between the two files, and nothing to a file without the audio.
+func TestTransferAnchorIntrosMovesTheAnchorBounds(t *testing.T) {
+	shared := randomPoints(400, 5600, 1)
+	file := func(id, episode int, points []uint32) fingerprintInput {
+		return fingerprintInput{Candidate: Candidate{FileID: id, EpisodeID: fmt.Sprintf("ep%d", episode), EpisodeNumber: episode, DurationSeconds: 1200}, Points: points}
+	}
+	anchorFile := file(1, 1, pointsSharing(900, 1, shared, 100))
+	target := file(2, 2, pointsSharing(900, 2, shared, 260))
+	unrelated := file(3, 3, randomPoints(900, 3, 0))
+	bounds := Segment{Start: 200 * exactChromaprintHopSeconds, End: 400 * exactChromaprintHopSeconds}
+	anchor, ok := newIntroAnchor(anchorFile, bounds)
+	if !ok {
+		t.Fatal("anchor has no template")
+	}
+
+	got := transferAnchorIntros([]fingerprintInput{anchorFile, target, unrelated}, []introAnchor{anchor}, introProfile(DefaultConfig("ffmpeg")))
+
+	if len(got) != 1 {
+		t.Fatalf("transferred %+v, want only the file that shares the anchor's audio", got)
+	}
+	shift := 160 * exactChromaprintHopSeconds
+	segment := got[2]
+	if math.Abs(segment.Start-(bounds.Start+shift)) > 0.2 || math.Abs(segment.End-(bounds.End+shift)) > 0.2 {
+		t.Fatalf("transferred %.2f-%.2f, want %.2f-%.2f", segment.Start, segment.End, bounds.Start+shift, bounds.End+shift)
+	}
+	if segment.Algorithm != ChromaprintAnchorAlgorithm {
+		t.Fatalf("algorithm %q, want %q", segment.Algorithm, ChromaprintAnchorAlgorithm)
+	}
+}
+
+// Anchors that put a file's intro in different places must not be averaged
+// into a range none of them gave: the place most anchor episodes agree on
+// wins, and the nearest anchor's when none agree.
+func TestAgreedPlacementKeepsDisagreeingAnchorsApart(t *testing.T) {
+	at := func(episode string, start, end float64) anchorPlacement {
+		return anchorPlacement{episode: episode, segment: Segment{Start: start, End: end}}
+	}
+	for _, tc := range []struct {
+		name       string
+		placements []anchorPlacement
+		want       Segment
+	}{
+		{"two apart keep the nearest", []anchorPlacement{at("ep1", 15, 37), at("ep3", 77, 99)}, Segment{Start: 15, End: 37}},
+		{"two that agree outvote a nearer one", []anchorPlacement{at("ep1", 15, 37), at("ep3", 77, 99), at("ep4", 78, 100)}, Segment{Start: 77.5, End: 99.5}},
+	} {
+		got, ok := agreedPlacement(tc.placements)
+		if !ok || got != tc.want {
+			t.Errorf("%s: got %+v, want %+v", tc.name, got, tc.want)
+		}
+	}
+}
+
+// A chapter is no anchor only when the season's shared audio is the chapter
+// moved as a whole. A chapter that leaves out a shared logo, or covers more
+// than the season shares, differs on one edge or in opposite directions and
+// stays an anchor.
+func TestDisplacedChapterNeedsBothEdgesMovedTheSameWay(t *testing.T) {
+	chapter := Segment{Start: 86, End: 176}
+	for _, tc := range []struct {
+		name   string
+		shared Segment
+		want   bool
+	}{
+		{"moved as a whole", Segment{Start: 72.9, End: 161.3}, true},
+		{"moved less than the limit", Segment{Start: 82, End: 172}, false},
+		{"shared logo before the chapter", Segment{Start: 70, End: 176}, false},
+		{"chapter wider than the shared audio", Segment{Start: 94, End: 168}, false},
+		{"another length elsewhere", Segment{Start: 60, End: 110}, false},
+	} {
+		if got := displacedChapter(chapter, tc.shared); got != tc.want {
+			t.Errorf("%s: got %t, want %t", tc.name, got, tc.want)
+		}
+	}
+}
+
 // randomPoints returns n fingerprint points drawn in order from a PCG seeded
 // with seed and stream, so a fixture is the same on every run.
 func randomPoints(n int, seed, stream uint64) []uint32 {
