@@ -1100,7 +1100,8 @@ For local passwords going off one query (`localPasswordOffAffectedSQL`)
 answers both outcomes: the accounts above, which block the write and are
 named in its refusal, and the accounts that only lose password sign-in (a
 password that signs in today, not break-glass, no identity at a provider that
-can sign people in), which the write is allowed to leave without it and
+can sign people in, whether or not that provider refused it, as before app
+keys), which the write is allowed to leave without it and
 `listAdminLocalPasswordOffAccounts` warns about. That list's `blocking` group
 is the first kind, read from the same query, so the confirmation page and the
 refusal never disagree. On a server whose accounts hold no app keys nobody
@@ -1120,16 +1121,19 @@ blank means unaffected. `TestAccountsAtRiskDB` runs every row.
 | A password and a key bound to a provider that signs people in | | | |
 | A password and a key bound to a provider that does not (network, or OAuth with no public URL) | | refused | |
 | Keys only, local | refused | refused | |
+| Keys only, local, and an identity its provider refused | refused | refused | |
 | Keys only, bound to a provider that signs people in | | | |
 | Keys only, bound to a provider that does not | refused | refused | |
 | A provider account only (directory) | | | |
 | An OAuth provider account only, with a public URL | | | refused |
 | An OAuth identity and a local key, with a public URL | | | refused |
+| An OAuth identity, a directory identity its provider refused and a local key, with a public URL | | | refused |
 | An administrator with a password and a local key | | warned | |
 | An administrator with a password and a key bound to a provider that signs people in | | | |
 | An administrator with a password and a key bound to a provider that does not | | refused | |
 | Break-glass, with a password | | | |
 | Break-glass, no password, a local key, local passwords already off | refused | refused | |
+| Break-glass, no password, a local key and an OAuth identity its provider refused, with a public URL, local passwords already off | refused | refused | refused |
 | Disabled | | | |
 
 The facts are SQL fragments in `internal/auth` (`sign_in_risk.go`), each tied
@@ -1138,7 +1142,12 @@ provider identity is an identity at an installation whose provider can sign
 people in from an ordinary device (`signInProviders`: an enabled
 installation with an enabled sign-in binding that is not a network identity
 binding, and for an OAuth provider a public
-URL, without which its browser and native starts refuse); a working key follows
+URL, without which its browser and native starts refuse) and that its
+provider has not refused: no refusal on record (`last_check_status`, or a
+`pending_refusal` whose revocation rolled back), which sign-in through the
+identity refuses until the provider vouches for the person again
+(`lockOAuthIdentity`, the same SQL). A refusal keeps a break-glass account's
+local keys, so such an account can be left with only them. A working key follows
 `keySignInPolicy` (a local key under the local password rule, a person key
 only on an account that isn't an administrator's, a provider-bound key while
 its identity's installation is enabled; a waiting key is no way in). A
@@ -1152,9 +1161,11 @@ provider when a refusal is on record for its identity, when the key is bound
 to a network identity and the account's primary (non-network) provider has
 refused the account (`primaryAuthorityOf`), or when the limit on how long the
 provider's last answer vouches for it has expired. Such an account may be
-named though it is already locked out. Those keys are all that over-counts,
-and every settings check reads a working key only as a reason to refuse, so
-the rule refuses more writes, never fewer. The restore's list of accounts
+named though it is already locked out. Those keys are all that over-counts
+in the rule, and every settings check reads a working key only as a reason to
+refuse, so the rule refuses more writes, never fewer. The public URL check
+below also names an account whose identity at the provider the change takes
+was already refused. The restore's list of accounts
 left with no way in reads the same rule the other way round: those keys can
 make it name fewer accounts than sign-in leaves with no way in. A
 settings write that changes `server.public_url` is refused, with the same
