@@ -14,7 +14,6 @@ import {
 } from "../utils/assFillMargins";
 import {
   fallbackFontForSubtitle,
-  forceASSFontFamily,
   loadSubtitleFontBundle,
   loadSubtitleFallbackFontData,
 } from "../utils/subtitleFonts";
@@ -49,8 +48,6 @@ interface ASSFillState {
   instance: JASSUB;
   /** Track content before any Fill margin inset. */
   baseContent: string;
-  /** The fallback font family forced onto the script, if one was. */
-  fallbackFamily?: string;
   /** Inset currently loaded into the renderer. */
   inset: ASSMarginInset;
   /** JASSUB's own render-resolution settings, restored in Fit. */
@@ -297,18 +294,14 @@ export function useASSSubtitles(
 
       if (cancelled) return;
 
-      const renderedSubContent =
-        fallbackFont && fallbackFontData
-          ? forceASSFontFamily(subContent, fallbackFont.family)
-          : subContent;
       const fonts = [...(attachedFontData ?? []), ...(fallbackFontData ?? [])];
 
       const JASSUBClass = await classPromise;
       if (cancelled || signal.aborted) return;
-      const initialInset = fillInset(renderedSubContent, videoFitRef.current, coverCropRef.current);
+      const initialInset = fillInset(subContent, videoFitRef.current, coverCropRef.current);
       const instance = new JASSUBClass({
         video,
-        subContent: applyASSMarginInset(renderedSubContent, initialInset),
+        subContent: applyASSMarginInset(subContent, initialInset),
         timeOffset: streamOriginRef.current,
         // The browser Local Font Access API is inconsistent and permissioned.
         // Letting JASSUB probe it produces noisy console warnings for common ASS
@@ -318,7 +311,9 @@ export function useASSSubtitles(
         ...(fonts.length > 0
           ? {
               fonts,
-              ...(fallbackFont && { defaultFont: fallbackFont.family }),
+              // Only name a default that is loaded: a missing default leaves
+              // lines whose style font is also missing with no font at all.
+              ...(fallbackFont && fallbackFontData && { defaultFont: fallbackFont.family }),
             }
           : {}),
       });
@@ -342,8 +337,7 @@ export function useASSSubtitles(
       };
       const fill: ASSFillState = {
         instance,
-        baseContent: renderedSubContent,
-        fallbackFamily: fallbackFont && fallbackFontData ? fallbackFont.family : undefined,
+        baseContent: subContent,
         inset: initialInset,
         prescaleFactor: instance.prescaleFactor,
         prescaleHeightLimit: instance.prescaleHeightLimit,
@@ -456,10 +450,9 @@ export function useASSSubtitles(
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         const text = await response.text();
         if (controller.signal.aborted || jassubRef.current !== instance) return;
-        const content = fill.fallbackFamily ? forceASSFontFamily(text, fill.fallbackFamily) : text;
-        fill.baseContent = content;
-        fill.inset = fillInset(content, videoFitRef.current, coverCropRef.current);
-        await instance.renderer.setTrack(applyASSMarginInset(content, fill.inset));
+        fill.baseContent = text;
+        fill.inset = fillInset(text, videoFitRef.current, coverCropRef.current);
+        await instance.renderer.setTrack(applyASSMarginInset(text, fill.inset));
         if (!controller.signal.aborted && jassubRef.current === instance) {
           onLoadStateRef.current?.("ready");
         }

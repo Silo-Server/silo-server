@@ -151,6 +151,17 @@ func TestPostgresCompletedHistoryPage(t *testing.T) {
 	})
 }
 
+// TestPostgresHistoryWitnessPrefersCompleted runs the same-second witness
+// tie against the Postgres backend, which compares plays by whole second.
+// Skips unless SILO_TEST_DATABASE_URL is set.
+func TestPostgresHistoryWitnessPrefersCompleted(t *testing.T) {
+	pool := testPool(t)
+	storetest.RunHistoryWitnessPrefersCompleted(t, func(t *testing.T) userstore.UserStore {
+		// Deleting the user cascades to every user-scoped table.
+		return newStore(pool, seedTestUser(t, pool, "conf-witnesscompleted"))
+	})
+}
+
 // TestPostgresProgressPage runs the progress keyset, completed-since and
 // unpaged item listings against the Postgres backend. Skips unless
 // SILO_TEST_DATABASE_URL is set.
