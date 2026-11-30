@@ -761,11 +761,9 @@ func TestDeleteTargetWaitsForAConcurrentReclaimDatabase(t *testing.T) {
 // Deleting a disabled server fails those targets instead, so their requests
 // can be retried elsewhere; an enabled server still refuses, and says why.
 func TestDeleteServerWithLiveTargetsDatabase(t *testing.T) {
-	repo, pool := lifecycleTestRepository(t)
+	repo, pool := routerRebindRepository(t)
 	ctx := t.Context()
-	if _, err := pool.Exec(ctx, `CREATE TABLE request_routes (LIKE public.request_routes INCLUDING ALL)`); err != nil {
-		t.Fatal(err)
-	}
+	installRouterPlugin(t, pool, 1, "silo.requests.seerr", "seerr")
 	if _, err := pool.Exec(ctx, `INSERT INTO request_integrations (id, name, capability_id, installation_id, enabled)
 		VALUES ('off', 'Off', 'seerr', 1, false), ('on', 'On', 'seerr', 1, true)`); err != nil {
 		t.Fatal(err)

@@ -14,6 +14,7 @@
 ./internal/catalog TestCatalogSearchSortsByProfilePlaysDB
 ./internal/catalog TestCatalogQuerySortsDateViewedUnwatchedLastDB
 ./internal/catalog TestCatalogQuerySortsSeriesByEpisodeDateViewedDB
+./internal/catalog TestListResolutionsOrdersHighestFirstDB
 ./internal/catalog TestLibraryCollectionDrawsFromItsRulesLibrariesDB
 ./internal/catalog TestLibraryCollectionReplaceItemsWritesOnlyTheDifferenceDB
 ./internal/catalog TestLibraryCollectionReplaceItemsRacesMemberDeleteDB
@@ -426,6 +427,10 @@
 ./internal/taskmanager/repository TestPgFiringClaimsRunEachFiringOnceDB
 ./internal/taskmanager/repository TestPgFiringClaimsMeasureAStalledServerFromItsDueTimeDB
 
+# A saved task schedule reports when it was saved, which a task that has never
+# run counts its interval from; saving it again moves that time.
+./internal/taskmanager/repository TestPgTriggerRepositoryReportsWhenAScheduleWasSavedDB
+
 # Autoscan event retention deletes old finished events in bounded batches and keeps recent and running ones.
 ./internal/autoscan TestRepositoryPruneEventsKeepsRecentAndRunningEventsDB
 
@@ -629,6 +634,7 @@
 ./internal/subtitles/subsync TestExternalTimingAndJobsPostgres
 ./internal/subtitles/ai TestReusableJobRequiresAStoredResultPostgres
 ./migrations TestSubtitleTimingFileReplacePostgres
+./internal/api TestSubtitleMediaResolverMovieAndEpisodeDB
 ./internal/notifications TestNotifyFulfilledDeliversOncePerAccountForSharedProfileID
 ./internal/notifications TestRecomputeSeriesFollowsHomeRemovalsPostgres
 ./internal/notifications TestRecomputeSeriesNextUpCardSkipsSpecialAnchorPostgres
@@ -695,6 +701,11 @@
 ./internal/requests TestClosingRequestForgetsFollowsDatabase
 ./internal/requests TestDiscoverLayoutDatabase
 ./internal/requests TestRoutingFactsMergeDatabase
+./internal/requests TestRebindOrphanedRouterServersDatabase
+./internal/requests TestDeleteUnboundRouterServerFailsItsTargetsDatabase
+./internal/requests TestDeleteReinstalledRouterServerRebindsFirstDatabase
+./internal/requests TestRouterServerMovedToMissingInstallationForgetsItsPluginDatabase
+./internal/requests TestRouterServerWrittenByPreviousReleaseKeepsItsPluginDatabase
 ./internal/requests/discoverrows TestDiscoverListSnapshotLeaseDatabase
 
 # Request cleanup, prepared downloads and user-store transactions.
@@ -1020,6 +1031,7 @@
 # Cleaning up duplicate installations keeps a break-glass account's local
 # credentials and moves a deleted duplicate's marker provider settings.
 ./migrations TestUniquePluginInstallationCleanupPostgres
+./migrations TestRequestIntegrationPluginIDBackfillPostgres
 
 # Autoscan poll markers restart from now, and poll at once, only when the upstream changes.
 ./internal/autoscan TestUpdateSourceMarkerReset
@@ -1191,8 +1203,9 @@
 ./internal/userstore/pgstore TestImportedWritesAfterSameSecondRemovalDB
 ./internal/webhooksync TestProcessWebhookPlayedInSameSecondAsUnplayedDB
 
-# A webhook delivery carrying a NUL byte still gets its delivery-log row.
-./internal/webhooksync TestCreateEventLogKeepsDeliveriesWithNULBytesDB
+# A webhook delivery whose text carries a NUL byte or invalid UTF-8 still gets
+# its delivery-log row, and the connection's last error still updates.
+./internal/webhooksync TestWebhookSyncStoresTextPostgresRefusesDB
 
 # A history import run stays within its source limits from the queue to
 # Postgres: large Jellyfin, Emby and Plex sources import completely with paged
