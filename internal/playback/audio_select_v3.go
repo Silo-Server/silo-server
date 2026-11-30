@@ -1,8 +1,6 @@
 package playback
 
 import (
-	"strings"
-
 	"github.com/Silo-Server/silo-server/internal/lang"
 	"github.com/Silo-Server/silo-server/internal/mediatrack"
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -62,7 +60,7 @@ func PreferUnconvertedAudioTrackV3(file *models.MediaFile, chosen int, outcome f
 	best := -1
 	var bestOutcome StartAudioOutcomeV3
 	for i, track := range tracks {
-		if i == chosen || !mainAudioTrack(track) || !sameAudioLanguage(track.Language, tracks[chosen].Language) ||
+		if i == chosen || !mediatrack.MainAudioTrack(track) || !sameAudioLanguage(track.Language, tracks[chosen].Language) ||
 			!AudioTrackDecodable(tracks, i, file.CodecAudio) {
 			continue
 		}
@@ -78,13 +76,6 @@ func PreferUnconvertedAudioTrackV3(file *models.MediaFile, chosen int, outcome f
 		return chosen
 	}
 	return best
-}
-
-// mainAudioTrack excludes commentary and audio-description tracks, which a
-// viewer never wants in place of the main mix.
-func mainAudioTrack(track models.AudioTrack) bool {
-	title := strings.ToLower(track.Title + " " + track.EmbeddedTitle)
-	return !mediatrack.IsCommentaryTrack(track) && !strings.Contains(title, "descripti")
 }
 
 // sameAudioLanguage treats two unlabeled tracks as the same language, and
