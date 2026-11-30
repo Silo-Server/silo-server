@@ -184,7 +184,7 @@ export function AccountSignInSection() {
             role={banner.kind === "error" ? "alert" : "status"}
             className={
               banner.kind === "error"
-                ? "border-destructive/30 bg-destructive/10 text-destructive rounded-md border p-3 text-sm"
+                ? "border-destructive/30 bg-destructive/10 text-destructive-label rounded-md border p-3 text-sm"
                 : "border-border/60 bg-background/50 rounded-md border p-3 text-sm"
             }
           >

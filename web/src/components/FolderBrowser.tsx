@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import PathAutocompleteInput from "@/components/PathAutocompleteInput";
+import { PathText } from "@/components/PathText";
 import { useT, type MessageKey } from "@/i18n";
 import { isImeComposing } from "@/lib/imeComposition";
 
@@ -201,9 +202,14 @@ export default function FolderBrowser({
             <div className="border-border/60 flex items-center justify-between border-b px-3 py-2 text-sm">
               <div className="min-w-0 overflow-x-auto">
                 <p className="font-medium">{t("web.admin.common.folderBrowser.currentFolder")}</p>
-                <p className="text-muted-foreground font-mono text-xs whitespace-nowrap">
-                  {/* A path reads left to right in every language. */}
-                  <span dir="ltr">{resolvedPath}</span>
+                {/* A path reads left to right in every language. It scrolls in its own
+                  left-to-right box, so a long one opens at its start; align-with-page
+                  keeps a short one on the page's start side. */}
+                <p
+                  dir="ltr"
+                  className="text-muted-foreground align-with-page overflow-x-auto font-mono text-xs whitespace-nowrap"
+                >
+                  <PathText path={resolvedPath} />
                 </p>
               </div>
               <div className="flex shrink-0 items-center gap-2">

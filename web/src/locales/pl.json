@@ -179683,6 +179683,12 @@
       "value": "Włącz napisy"
     }
   ],
+  "web.subtitles.menu.generateWithAi": [
+    {
+      "type": 0,
+      "value": "Wygeneruj napisy z AI…"
+    }
+  ],
   "web.subtitles.menu.heading": [
     {
       "type": 0,

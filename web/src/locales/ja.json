@@ -140609,6 +140609,12 @@
       "value": "字幕をオンにする"
     }
   ],
+  "web.subtitles.menu.generateWithAi": [
+    {
+      "type": 0,
+      "value": "AIで字幕を生成…"
+    }
+  ],
   "web.subtitles.menu.heading": [
     {
       "type": 0,

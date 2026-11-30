@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useId, useMemo, useRef } from "react";
+import { useState, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef } from "react";
 import type { ReactNode } from "react";
 import { Link, useLocation, useParams } from "react-router";
 import ViewTransitionLink from "@/components/ViewTransitionLink";
@@ -445,6 +445,21 @@ export default function AppSidebar({ onNavigate, collapsed = false, swap }: AppS
   const sidebarExpanded = isSidebarExpanded(collapsed, hovered, profileMenuOpen);
   const showLabels = sidebarExpanded;
   const railCollapsed = isSidebarRailCollapsed(collapsed, sidebarExpanded);
+  // While the rail is hover-expanded over a title's page, leaving that page
+  // keeps the sidebar at full width: nothing slides. Chrome that follows the
+  // sidebar's collapse (app.css, `.follows-sidebar-collapse`) reads this to
+  // skip its hold, or it would start at the rail's edge and slide over the
+  // already-wide sidebar. A layout effect, so the attribute is still set on
+  // the frame the offset snaps.
+  const overlayExpanded = collapsed && sidebarExpanded;
+  useLayoutEffect(() => {
+    if (!overlayExpanded) return;
+    const root = document.documentElement;
+    root.dataset.sidebarOverlayExpanded = "true";
+    return () => {
+      delete root.dataset.sidebarOverlayExpanded;
+    };
+  }, [overlayExpanded]);
   const [librariesExpanded, setLibrariesExpanded] = useState(true);
   const [expandedLibraries, setExpandedLibraries] = useState<Set<number>>(
     () =>
