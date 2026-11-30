@@ -183,37 +183,58 @@ func TestCreateEventLogKeepsDeliveriesWithNULBytesDB(t *testing.T) {
 	}
 }
 
-// failingHistoryStores fails the next history insert of any user store while
-// fail is set, after which it clears.
-type failingHistoryStores struct {
+// failingWatchStores fails the next write of one kind, "history" or
+// "progress", of any user store while fail names it, after which it clears.
+type failingWatchStores struct {
 	userstore.UserStoreProvider
-	fail *bool
+	fail *string
 }
 
-func (p failingHistoryStores) ForUser(ctx context.Context, userID int) (userstore.UserStore, error) {
+func (p failingWatchStores) ForUser(ctx context.Context, userID int) (userstore.UserStore, error) {
 	store, err := p.UserStoreProvider.ForUser(ctx, userID)
 	if err != nil {
 		return nil, err
 	}
-	return failingHistoryStore{UserStore: store, fail: p.fail}, nil
+	return failingWatchStore{UserStore: store, fail: p.fail}, nil
 }
 
-type failingHistoryStore struct {
+type failingWatchStore struct {
 	userstore.UserStore
-	fail *bool
+	fail *string
 }
 
-func (s failingHistoryStore) AddHistoryIfMissing(ctx context.Context, entry userstore.WatchHistoryEntry) (bool, error) {
-	if *s.fail {
-		*s.fail = false
+func (s failingWatchStore) failing(kind string) bool {
+	if *s.fail != kind {
+		return false
+	}
+	*s.fail = ""
+	return true
+}
+
+func (s failingWatchStore) AddHistoryIfMissing(ctx context.Context, entry userstore.WatchHistoryEntry) (bool, error) {
+	if s.failing("history") {
 		return false, errors.New("synthetic history insert failure")
 	}
 	return s.UserStore.AddHistoryIfMissing(ctx, entry)
 }
 
-// A completion whose history write fails is applied when the provider
-// redelivers it: it reaches watch history and the item is played (#5525).
+func (s failingWatchStore) SetProgressAt(ctx context.Context, profileID, mediaItemID string, position, duration float64, completed bool, updatedAt time.Time) error {
+	if s.failing("progress") {
+		return errors.New("synthetic progress write failure")
+	}
+	return s.UserStore.SetProgressAt(ctx, profileID, mediaItemID, position, duration, completed, updatedAt)
+}
+
+// A completion whose history or progress write fails is applied when the
+// provider redelivers it: it reaches watch history once and the item is
+// played (#5525; the progress case from the #5622 review).
 func TestRedeliveredCompletionAfterFailedHistoryWriteDB(t *testing.T) {
+	for _, write := range []string{"history", "progress"} {
+		t.Run(write, func(t *testing.T) { testRedeliveredCompletionAfterFailedWrite(t, write) })
+	}
+}
+
+func testRedeliveredCompletionAfterFailedWrite(t *testing.T, write string) {
 	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
 	if dsn == "" {
 		t.Skip("SILO_TEST_DATABASE_URL is not set")
@@ -228,8 +249,8 @@ func TestRedeliveredCompletionAfterFailedHistoryWriteDB(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	fail := false
-	stores := failingHistoryStores{UserStoreProvider: pgstore.NewPostgresProvider(pool), fail: &fail}
+	fail := ""
+	stores := failingWatchStores{UserStoreProvider: pgstore.NewPostgresProvider(pool), fail: &fail}
 	svc := NewService(NewRepository(pool, cipher), historyimport.NewRepository(pool, cipher), stores)
 
 	suffix := uuid.NewString()
@@ -278,9 +299,9 @@ func TestRedeliveredCompletionAfterFailedHistoryWriteDB(t *testing.T) {
 	if result := deliver(stop); result.Outcome != OutcomeApplied {
 		t.Fatalf("partial stop: outcome %q (%s), want applied", result.Outcome, result.Summary)
 	}
-	fail = true
+	fail = write
 	if result := deliver(played); result.Outcome == OutcomeApplied {
-		t.Fatalf("completion with a failing history write: outcome %q, want it to fail", result.Outcome)
+		t.Fatalf("completion with a failing %s write: outcome %q, want it to fail", write, result.Outcome)
 	}
 	if result := deliver(played); result.Outcome != OutcomeApplied {
 		t.Fatalf("redelivered completion: outcome %q (%s), want applied", result.Outcome, result.Summary)
