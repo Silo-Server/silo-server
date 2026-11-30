@@ -25,7 +25,7 @@ func (r *fakeAvailabilityRecorder) HandleIngestCompleted(_ context.Context, libr
 // A series root the background worker processes after its scan ended records
 // episode availability for that root, so a release notifies without waiting
 // for the next scan (#5420), from the worker loop and from the scheduled match
-// task alike (#5627 review).
+// task alike.
 func TestBackgroundSeriesRootRecordsEpisodeAvailability(t *testing.T) {
 	for name, run := range map[string]func(context.Context, *MatchWorker){
 		"match worker loop":    func(ctx context.Context, w *MatchWorker) { w.processBackgroundSeriesQueue(ctx) },

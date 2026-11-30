@@ -147,9 +147,9 @@ type availabilityHook struct{ recorder EpisodeAvailabilityRecorder }
 
 // SetAvailabilityDetector has the background series-root queue (the match
 // worker loop and the scheduled match task) record episode availability for
-// the roots it processed. A scan records it once its ingest
-// ends, but the background worker can link a root's episodes after that, and
-// they would otherwise wait for the next scan that covers them (#5420).
+// the roots it processed. A scan records it once its ingest ends, but the
+// background worker can link a root's episodes after that, and they would
+// otherwise wait for the next scan that covers them (#5420).
 // Recording is idempotent, so a root the scan covers too is not notified twice.
 func (w *MatchWorker) SetAvailabilityDetector(recorder EpisodeAvailabilityRecorder) {
 	if w == nil {
@@ -550,7 +550,8 @@ func (w *MatchWorker) ProcessBatch(ctx context.Context) (processed int, err erro
 			}
 			claimed += len(jobs)
 			batchProcessed, err := w.processSeriesRoots(ctx, jobs)
-			// The scheduled match task is background matching too (#5627 review).
+			// The scheduled match task is the background series-root matcher
+			// in production, so it records what it linked too.
 			w.recordSeriesRootAvailability(ctx, jobs)
 			processed += batchProcessed
 			if err != nil {
