@@ -4435,8 +4435,10 @@ export interface HostGPUStats {
 
 /**
  * A node's most recent resource sample, written by the same health check that
- * writes `active_jobs` — so it is exactly as old as `last_health_check` and
- * never fresher. Absent on a node that reports none, and on every server
+ * writes `active_jobs`, from the answer to the check `last_health_check`
+ * records. That field is when the check was sent, so the sample can be up to
+ * the check's five-second timeout newer than it. Absent on a node that reports
+ * none, and on every server
  * predating resource sampling.
  */
 export interface NodeLastStats {

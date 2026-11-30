@@ -137,11 +137,13 @@ type HealthReport struct {
 	// Reason says why an unhealthy node is unhealthy (Unhealthy*); empty for
 	// a healthy one.
 	Reason string
-	// AskedAt is when the check's request was sent (CheckNodeReport). The
-	// report can only include work that reached the node before then, so it
-	// is the node's last health check time: a reservation the planner made
-	// after it keeps counting until a later check (pendingReservations),
-	// even when the node answered before that start arrived (#5447).
+	// AskedAt is when the check's request was sent (CheckNodeReport). It is
+	// recorded as the node's last health check time: a reservation the planner
+	// made after it keeps counting until a later check (pendingReservations),
+	// even when the node answered before that start arrived (#5447). A start
+	// reserved before it but still on its way to the node is not in the
+	// report, and stops counting anyway; closing that needs the node to name
+	// the sessions it admitted.
 	AskedAt time.Time
 }
 

@@ -61,9 +61,10 @@ type Node struct {
 	CapabilitiesRefreshedAt *time.Time `json:"capabilities_refreshed_at,omitempty"`
 	// LastStats is the node's resource sample from the last health check —
 	// {"system":…,"gpu":…} — kept opaque for the same reason as Capabilities.
-	// It is written by the same 30s health update that writes ActiveJobs, so it
-	// is exactly as fresh as LastHealthCheck and never fresher. Absent for a
-	// node that reports no sample.
+	// It is written by the same 30s health update that writes ActiveJobs, from
+	// the answer to the check LastHealthCheck records. LastHealthCheck is when
+	// that check was sent, so the sample can be up to the check's five-second
+	// timeout newer than it. Absent for a node that reports no sample.
 	LastStats json.RawMessage `json:"last_stats,omitempty"`
 	// HWAccelOverride and HWDeviceOverride are this node's own acceleration
 	// policy. nil means the node inherits the cluster-wide playback.hw_accel /
@@ -101,8 +102,8 @@ type Node struct {
 	CapabilityDriftBaseline json.RawMessage `json:"capability_drift_baseline,omitempty"`
 	// NetworkAccess is the node's last report about the network access
 	// provider plugins running beside it, keyed by provider slug. It is
-	// written by the same health update that writes LastStats, so it is exactly
-	// as fresh as LastHealthCheck: a check that carries no report — a node that
+	// written by the same health update that writes LastStats, so it comes from
+	// the same check as LastHealthCheck: a check that carries no report — a node that
 	// predates the field, runs no providers, or did not answer — clears it, for
 	// the same reason a check clears LastStats. A stale connected origin is
 	// worse than none: it would hand an overlay client a URL nobody serves,

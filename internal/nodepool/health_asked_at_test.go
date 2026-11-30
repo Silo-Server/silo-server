@@ -20,9 +20,13 @@ func TestReservationMadeDuringAHealthCheckKeepsCounting(t *testing.T) {
 	}
 	asked, answer := make(chan struct{}), make(chan struct{})
 	var once sync.Once
-	node := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	node := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		once.Do(func() { close(asked) })
-		<-answer
+		select {
+		case <-answer:
+		case <-r.Context().Done(): // the test failed early; let Close return
+			return
+		}
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write(body)
 	}))
