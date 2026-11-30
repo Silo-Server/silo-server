@@ -2,6 +2,7 @@ package webhooksync
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http/httptest"
 	"os"
@@ -179,5 +180,121 @@ func TestCreateEventLogKeepsDeliveriesWithNULBytesDB(t *testing.T) {
 	}
 	if got.Attrs["event_kind"] != "Odd�Type" || got.Attrs["user�agent"] != "curl" {
 		t.Errorf("stored attrs = %#v", got.Attrs)
+	}
+}
+
+// failingHistoryStores fails the next history insert of any user store while
+// fail is set, after which it clears.
+type failingHistoryStores struct {
+	userstore.UserStoreProvider
+	fail *bool
+}
+
+func (p failingHistoryStores) ForUser(ctx context.Context, userID int) (userstore.UserStore, error) {
+	store, err := p.UserStoreProvider.ForUser(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	return failingHistoryStore{UserStore: store, fail: p.fail}, nil
+}
+
+type failingHistoryStore struct {
+	userstore.UserStore
+	fail *bool
+}
+
+func (s failingHistoryStore) AddHistoryIfMissing(ctx context.Context, entry userstore.WatchHistoryEntry) (bool, error) {
+	if *s.fail {
+		*s.fail = false
+		return false, errors.New("synthetic history insert failure")
+	}
+	return s.UserStore.AddHistoryIfMissing(ctx, entry)
+}
+
+// A completion whose history write fails is applied when the provider
+// redelivers it: it reaches watch history and the item is played (#5525).
+func TestRedeliveredCompletionAfterFailedHistoryWriteDB(t *testing.T) {
+	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("SILO_TEST_DATABASE_URL is not set")
+	}
+	ctx := t.Context()
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	cipher, err := secret.New([]byte("synthetic-webhook-sync-test-key-material"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fail := false
+	stores := failingHistoryStores{UserStoreProvider: pgstore.NewPostgresProvider(pool), fail: &fail}
+	svc := NewService(NewRepository(pool, cipher), historyimport.NewRepository(pool, cipher), stores)
+
+	suffix := uuid.NewString()
+	var userID int
+	if err := pool.QueryRow(ctx, `INSERT INTO users(username,role) VALUES($1,'user') RETURNING id`, "webhook-sync-"+suffix).Scan(&userID); err != nil {
+		t.Fatal(err)
+	}
+	mediaItemID, tmdbID, profileID := "webhook-sync-movie-"+suffix, "webhook-sync-"+suffix, uuid.NewString()
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM users WHERE id = $1`, userID)
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, mediaItemID)
+	})
+	connectionID := uuid.NewString()
+	for _, stmt := range []struct {
+		sql  string
+		args []any
+	}{
+		{`INSERT INTO user_profiles(id,user_id,name) VALUES($1,$2,'Viewer')`, []any{profileID, userID}},
+		{`INSERT INTO media_items(content_id,type,title,status,tmdb_id) VALUES($1,'movie','Movie','matched',$2)`, []any{mediaItemID, tmdbID}},
+		{`INSERT INTO webhook_sync_connections(id,user_id,provider,webhook_secret) VALUES($1,$2,$3,$4)`, []any{connectionID, userID, ProviderJellyfin, suffix}},
+		{`INSERT INTO webhook_sync_profile_mappings(connection_id,external_user_id,external_user_name,silo_profile_id) VALUES($1,'external-user','Viewer',$2)`, []any{connectionID, profileID}},
+	} {
+		if _, err := pool.Exec(ctx, stmt.sql, stmt.args...); err != nil {
+			t.Fatalf("%s: %v", stmt.sql, err)
+		}
+	}
+	item := fmt.Sprintf(`"user": { "id": "external-user", "name": "Viewer" },
+		"item": { "id": "external-item", "type": "Movie", "name": "Movie", "provider_ids": { "tmdb": %q } }`, tmdbID)
+	deliver := func(body string) *ProcessWebhookResult {
+		t.Helper()
+		req := httptest.NewRequest("POST", "/webhook", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		result, _ := svc.ProcessWebhookBounded(ctx, suffix, req, 1<<20)
+		if result == nil {
+			t.Fatal("no result")
+		}
+		return result
+	}
+	start := time.Date(2026, 4, 7, 12, 0, 0, 0, time.UTC)
+	stop := fmt.Sprintf(`{ "notification_type": "PlaybackStop", "timestamp": %q, %s,
+		"playback": { "position_ticks": 1200000000, "played_to_completion": false, "runtime_ticks": 6000000000 } }`,
+		start.Format(time.RFC3339Nano), item)
+	played := fmt.Sprintf(`{ "notification_type": "UserDataSaved", "timestamp": %q, %s,
+		"user_data": { "save_reason": "TogglePlayed", "played": true } }`, start.Add(time.Hour).Format(time.RFC3339Nano), item)
+
+	if result := deliver(stop); result.Outcome != OutcomeApplied {
+		t.Fatalf("partial stop: outcome %q (%s), want applied", result.Outcome, result.Summary)
+	}
+	fail = true
+	if result := deliver(played); result.Outcome == OutcomeApplied {
+		t.Fatalf("completion with a failing history write: outcome %q, want it to fail", result.Outcome)
+	}
+	if result := deliver(played); result.Outcome != OutcomeApplied {
+		t.Fatalf("redelivered completion: outcome %q (%s), want applied", result.Outcome, result.Summary)
+	}
+
+	store, err := stores.ForUser(ctx, userID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if progress, err := store.GetProgress(ctx, profileID, mediaItemID); err != nil || progress == nil || !progress.Completed {
+		t.Errorf("progress after the redelivery: %+v, err %v; want completed", progress, err)
+	}
+	history, err := store.ListCompletedHistoryItems(ctx, userstore.CompletedHistoryItemQuery{ProfileID: profileID, MediaItemIDs: []string{mediaItemID}})
+	if err != nil || len(history) != 1 {
+		t.Errorf("completed history after the redelivery: %+v, err %v; want the item", history, err)
 	}
 }
