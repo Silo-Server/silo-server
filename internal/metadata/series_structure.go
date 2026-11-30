@@ -6,6 +6,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/Silo-Server/silo-server/internal/contentid"
 )
@@ -277,7 +278,11 @@ func searchStructureProvider(providers []providerStructure, episodeChain []strin
 //  4. a gap between two matched neighbors: when the other provider has as
 //     many unmatched regular episodes between them as the structure provider
 //     has between the episodes they matched, pair those in order. This
-//     catches air dates that differ by a day across time zones.
+//     catches air dates that differ by a day across time zones;
+//  5. the same numbers on air dates a day apart, within a regular season
+//     both providers list with as many episodes. Time zones can put every
+//     date of a series a day off, as TMDB and TVDB do for Apple TV+ shows,
+//     which leaves pass 4 no neighbor to start from.
 //
 // Anything else stays unmatched: a wrong match would put one episode's data,
 // and later its watch history, on another.
@@ -339,22 +344,45 @@ func bridgeEpisodes(structure []*EpisodeResult, other []EpisodeResult) map[int]*
 		}
 	}
 
+	// Passes 3 and 5 pair the same numbers; accept says whether the dates
+	// (and, for pass 5, the season) let them.
 	byNumbers := make(map[episodeResultKey]*EpisodeResult, len(structure))
+	structureCounts := make(map[int]int)
 	for _, episode := range structure {
 		byNumbers[episodeResultKey{seasonNumber: episode.SeasonNumber, episodeNumber: episode.EpisodeNumber}] = episode
+		structureCounts[episode.SeasonNumber]++
 	}
-	for i, episode := range other {
-		if _, done := matched[i]; done {
-			continue
+	pairSameNumbers := func(accept func(episode, target *EpisodeResult) bool) {
+		for i := range other {
+			if _, done := matched[i]; done {
+				continue
+			}
+			episode := &other[i]
+			target := byNumbers[episodeResultKey{seasonNumber: episode.SeasonNumber, episodeNumber: episode.EpisodeNumber}]
+			if target != nil && !taken[target] && accept(episode, target) {
+				pair(i, target)
+			}
 		}
-		target := byNumbers[episodeResultKey{seasonNumber: episode.SeasonNumber, episodeNumber: episode.EpisodeNumber}]
+	}
+	pairSameNumbers(func(episode, target *EpisodeResult) bool {
 		date := episodeAirDate(episode.AirDate)
-		if target != nil && !taken[target] && date != "" && episodeAirDate(target.AirDate) == date {
-			pair(i, target)
-		}
-	}
+		return date != "" && episodeAirDate(target.AirDate) == date
+	})
 
 	bridgeGaps(structure, other, matched, taken, pair)
+
+	// Pass 5 runs last, so a stronger match always wins, and only in regular
+	// seasons both providers list with as many episodes: a provider that
+	// splits or merges an episode numbers the rest of that season apart, and
+	// providers number specials independently.
+	otherCounts := make(map[int]int)
+	for _, episode := range other {
+		otherCounts[episode.SeasonNumber]++
+	}
+	pairSameNumbers(func(episode, target *EpisodeResult) bool {
+		return episode.SeasonNumber > 0 && structureCounts[episode.SeasonNumber] == otherCounts[episode.SeasonNumber] &&
+			airDatesWithinADay(episode.AirDate, target.AirDate)
+	})
 	return matched
 }
 
@@ -457,6 +485,21 @@ func episodeAirDate(value string) string {
 		return value[:10]
 	}
 	return ""
+}
+
+// airDatesWithinADay reports whether two air dates are known and at most one
+// day apart.
+func airDatesWithinADay(a, b string) bool {
+	first, err := time.Parse(time.DateOnly, episodeAirDate(a))
+	if err != nil {
+		return false
+	}
+	second, err := time.Parse(time.DateOnly, episodeAirDate(b))
+	if err != nil {
+		return false
+	}
+	gap := first.Sub(second)
+	return gap >= -24*time.Hour && gap <= 24*time.Hour
 }
 
 // providerStructures collects providerStructure values in the order providers
