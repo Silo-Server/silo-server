@@ -35,7 +35,8 @@ func TestRebindKeptSourceReleasesEpisodeIDsPostgres(t *testing.T) {
 		}
 	}
 
-	// From Process, a source with durable provider IDs isn't deletable when matched.
+	// Process passes allowMatchedSource=false for a source it read as
+	// provisional; one whose status turned matched since is kept.
 	if err := identifyMoveService(pool).rebindItemOnto(ctx, source, target, false, false); err != nil {
 		t.Fatalf("rebind: %v", err)
 	}
