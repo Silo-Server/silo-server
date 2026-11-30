@@ -17,7 +17,10 @@ func TestInvalidDataClimbsTheChapterRetrySchedule(t *testing.T) {
 		want   time.Duration
 	}{{0, 15 * time.Minute}, {1, time.Hour}, {2, 6 * time.Hour}, {3, 24 * time.Hour}, {7, 24 * time.Hour}} {
 		got := buildFileFailure(&models.MediaFile{ChapterThumbnailFailureCount: tc.before}, now, reasonDecodeInvalidData, errors.New("invalid data"))
-		if got.FailureCount != tc.before+1 || got.RetryAfter == nil || got.RetryAfter.Sub(now) != tc.want {
+		if got.RetryAfter == nil {
+			t.Fatalf("after %d failures: no retry time", tc.before)
+		}
+		if got.FailureCount != tc.before+1 || got.RetryAfter.Sub(now) != tc.want {
 			t.Errorf("after %d failures: count %d, retry in %v; want %d and %v", tc.before, got.FailureCount, got.RetryAfter.Sub(now), tc.before+1, tc.want)
 		}
 	}

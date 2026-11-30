@@ -57,17 +57,24 @@ func TestReprobeOfChangedBytesStartsTheChapterThumbnailHoldOverDB(t *testing.T) 
 		t.Fatalf("hold after a rescan of the same bytes = %v, %d, %v; want it kept", retry, count, lastErr)
 	}
 
+	// Each case starts from the original bytes and changes one of size or mtime.
 	changed := modifiedAt.Add(time.Minute)
-	for name, rewrite := range map[string]models.MediaFile{
-		"size":  {MediaFolderID: folderID, FilePath: file.FilePath, FileSize: 2_000, FileModifiedAt: &modifiedAt},
-		"mtime": {MediaFolderID: folderID, FilePath: file.FilePath, FileSize: 2_000, FileModifiedAt: &changed},
+	for _, tc := range []struct {
+		name    string
+		rewrite models.MediaFile
+	}{
+		{"size", models.MediaFile{MediaFolderID: folderID, FilePath: file.FilePath, FileSize: 2_000, FileModifiedAt: &modifiedAt}},
+		{"mtime", models.MediaFile{MediaFolderID: folderID, FilePath: file.FilePath, FileSize: 1_000, FileModifiedAt: &changed}},
 	} {
+		if _, err := repo.Upsert(ctx, file); err != nil {
+			t.Fatal(err)
+		}
 		hold()
-		if _, err := repo.Upsert(ctx, rewrite); err != nil {
+		if _, err := repo.Upsert(ctx, tc.rewrite); err != nil {
 			t.Fatal(err)
 		}
 		if retry, count, lastErr := read(); retry != nil || count != 0 || lastErr != nil {
-			t.Fatalf("hold after the %s changed = %v, %d, %v; want it cleared", name, retry, count, lastErr)
+			t.Fatalf("hold after the %s changed = %v, %d, %v; want it cleared", tc.name, retry, count, lastErr)
 		}
 	}
 }

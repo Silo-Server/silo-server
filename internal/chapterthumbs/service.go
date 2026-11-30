@@ -628,9 +628,11 @@ func (s *Service) processRequest(ctx context.Context, req ChapterThumbnailReques
 		)
 		if errors.Is(err, scanner.ErrFileChanged) {
 			// A rescan changed the file during extraction and gave it new
-			// chapters; these thumbnails were made from the old bytes.
+			// chapters; these thumbnails were made from the old bytes. Run
+			// once more for the new bytes: enqueue skipped any normal request
+			// made during extraction.
 			slog.InfoContext(ctx, "chapter thumbnails dropped: file changed during extraction", "component", "chapterthumbs", "file_id", updated.ID)
-			return false, nil
+			return true, nil
 		}
 		if err != nil {
 			return false, err
