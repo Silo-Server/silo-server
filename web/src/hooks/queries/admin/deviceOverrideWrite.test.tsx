@@ -1,5 +1,5 @@
 import { createElement, type ReactNode } from "react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { setAccessToken, setProfileId, setRefreshToken } from "@/api/client";
@@ -16,6 +16,7 @@ import {
 import { useAdminUserDevices } from "./userActivity";
 import { useClearDeviceSettings } from "../devices";
 import { useClearSettingValue, useSetSettingValue } from "../settingValues";
+import { SettingWriteOfflineError } from "../settingWriteOffline";
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
@@ -227,40 +228,35 @@ it.each([
   );
 });
 
-// A save on an override can settle while its reset is still answering. If
-// the server handled the reset first, the save made a new row (revision 1),
-// which is the stored value, so the reset must leave it in the list (#5522).
-// If the server handled the save first, it raised the row's revision and the
-// reset then cleared it, so the row goes.
+// A save made while its override's reset is still answering waits for the
+// reset, so the late answer can't drop the row the save stored.
 it.each([
-  ["one override, saved after the reset", false, deleted, 1, true],
-  ["one override another tab already reset, saved after", false, alreadyGone, 1, true],
-  ["every override for the profile, saved after the reset", true, deleted, 1, true],
-  ["one override, saved before the reset", false, deleted, 3, false],
-  ["every override for the profile, saved before the reset", true, deleted, 3, false],
+  ["one override", false],
+  ["every override for the profile", true],
 ])(
-  "settles a device override saved while its reset was answering (%s)",
-  async (_case, all, reply, savedRevision, kept) => {
+  "sends a device override save made during its reset once the reset answers (%s)",
+  async (_case, all) => {
     let releaseDelete: (r: Response) => void = () => undefined;
+    const writes: string[] = [];
     let gets = 0;
     vi.stubGlobal(
       "fetch",
       vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         const url = String(input instanceof Request ? input.url : input);
         const method = init?.method ?? (input instanceof Request ? input.method : "GET");
+        if (method !== "GET") writes.push(method);
         if (method === "DELETE") {
           return new Promise<Response>((resolve) => {
             releaseDelete = resolve;
           });
         }
-        const saved = row("large", savedRevision, "2026-11-24T00:00:00Z");
-        if (method === "PUT") return json(saved);
+        if (method === "PUT") return json(row("large", 1, "2026-11-24T00:00:00Z"));
         if (url.includes("/settings/values")) {
           gets += 1;
-          // The save's refetch answers with the saved row; the reset's never does.
-          if (gets === 1) return valuesPage([row("medium", 2, "2026-11-23T00:00:00Z")]);
-          if (gets === 2) return valuesPage([saved]);
-          return new Promise<Response>(() => undefined);
+          // Refetches never answer, so the list shows only what the writes put there.
+          return gets === 1
+            ? valuesPage([row("medium", 2, "2026-11-23T00:00:00Z")])
+            : new Promise<Response>(() => undefined);
         }
         return json({ items: [], page: { has_more: false } });
       }),
@@ -282,47 +278,105 @@ it.each([
     const key = "playback.subtitle_appearance";
 
     let reset: Promise<unknown> = Promise.resolve();
+    let save: Promise<unknown> = Promise.resolve();
     act(() => {
       reset = all
         ? result.current.resetAll.mutateAsync({ ...target, keys: [key] })
         : result.current.resetOne.mutateAsync({ ...target, key });
     });
-    await waitFor(() =>
-      expect(vi.mocked(fetch).mock.calls.some(([, init]) => init?.method === "DELETE")).toBe(true),
-    );
-    await act(() =>
-      result.current.save.mutateAsync({
+    await waitFor(() => expect(writes).toEqual(["DELETE"]));
+    act(() => {
+      save = result.current.save.mutateAsync({
         ...target,
         key,
         value: JSON.stringify({ fontSize: "large" }),
-      }),
-    );
-    // The save's refetch has answered, so no fetch is left to cancel.
-    await waitFor(() => {
-      expect(gets).toBe(2);
-      expect(client.isFetching()).toBe(0);
+      });
     });
-    expect(result.current.stored.data).toMatchObject([{ updated_at: "2026-11-24T00:00:00Z" }]);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(writes).toEqual(["DELETE"]);
 
     await act(async () => {
-      releaseDelete(reply());
-      await reset;
+      releaseDelete(deleted());
+      await Promise.all([reset, save]);
     });
 
+    expect(writes).toEqual(["DELETE", "PUT"]);
     // The cached list itself: the editor reads it, and the hook may not have
-    // rendered the reset's change yet.
+    // rendered the last change yet.
     const [settings] = client
       .getQueryCache()
       .findAll({ predicate: ({ queryKey }) => queryKey.includes("settings") });
-    if (kept) {
-      expect(settings?.state.data).toMatchObject([
-        { key, value: { fontSize: "large" }, revision: 1, updated_at: "2026-11-24T00:00:00Z" },
-      ]);
-    } else {
-      expect(settings?.state.data).toEqual([]);
-    }
+    expect(settings?.state.data).toMatchObject([
+      { key, value: { fontSize: "large" }, revision: 1, updated_at: "2026-11-24T00:00:00Z" },
+    ]);
   },
 );
+
+// The offline check ran when the save was queued. A save still waiting when
+// the connection drops must not go out after it returns.
+it("refuses a queued device override save when the connection drops while it waits", async () => {
+  let releaseDelete: (r: Response) => void = () => undefined;
+  const writes: string[] = [];
+  let gets = 0;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input instanceof Request ? input.url : input);
+      const method = init?.method ?? (input instanceof Request ? input.method : "GET");
+      if (method !== "GET") writes.push(method);
+      if (method === "DELETE") {
+        return new Promise<Response>((resolve) => {
+          releaseDelete = resolve;
+        });
+      }
+      if (method === "PUT") return json(row("large", 1, "2026-11-24T00:00:00Z"));
+      if (url.includes("/settings/values")) {
+        gets += 1;
+        return gets === 1
+          ? valuesPage([row("medium", 2, "2026-11-23T00:00:00Z")])
+          : new Promise<Response>(() => undefined);
+      }
+      return json({ items: [], page: { has_more: false } });
+    }),
+  );
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const wrapper = ({ children }: { children: ReactNode }) =>
+    createElement(QueryClientProvider, { client }, children);
+  const { result } = renderHook(
+    () => ({
+      stored: useAdminUserSettings(1),
+      reset: useDeleteAdminUserDeviceSetting(),
+      save: useUpdateAdminUserDeviceSetting(),
+    }),
+    { wrapper },
+  );
+  await waitFor(() => expect(result.current.stored.data).toHaveLength(1));
+  const target = { userId: 1, profileId: "profile-a", deviceId: "device-a" };
+  const key = "playback.subtitle_appearance";
+
+  let reset: Promise<unknown> = Promise.resolve();
+  let save: Promise<unknown> = Promise.resolve();
+  act(() => {
+    reset = result.current.reset.mutateAsync({ ...target, key });
+  });
+  await waitFor(() => expect(writes).toEqual(["DELETE"]));
+  act(() => {
+    save = result.current.save
+      .mutateAsync({ ...target, key, value: JSON.stringify({ fontSize: "large" }) })
+      .catch((err: unknown) => err);
+  });
+  onlineManager.setOnline(false);
+  try {
+    await act(async () => {
+      releaseDelete(deleted());
+      await reset;
+    });
+    expect(await save).toBeInstanceOf(SettingWriteOfflineError);
+  } finally {
+    onlineManager.setOnline(true);
+  }
+  expect(writes).toEqual(["DELETE"]);
+});
 
 it("drops the overrides a reset-all removed before a later delete failed", async () => {
   const subtitles = row("medium", 2, "2026-11-23T00:00:00Z");
