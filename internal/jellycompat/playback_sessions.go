@@ -876,13 +876,17 @@ func sameStreamPath(session *PlaybackSession, clientIP, clientPeer string) bool 
 
 // streamGrantMatches reports whether a session grants a credential-less static
 // stream: live, owned by a caller, negotiated from clientIP through clientPeer
-// for this item and source, and active recently.
+// for this exact route item and source, and active recently. Unlike
+// PlaySessionId and per-play tag grants, the address-only fallback requires
+// session.RouteItemID so a caller sharing an address cannot scan sequential
+// media-source file IDs alone.
 func streamGrantMatches(session *PlaybackSession, routeItemID, mediaSourceID, clientIP, clientPeer string, activeSince, now time.Time) bool {
 	if session == nil || session.Terminal || session.CompatToken == "" || session.ClientIP != clientIP || !sameStreamPath(session, clientIP, clientPeer) ||
-		!session.ExpiresAt.After(now) || session.UpdatedAt.Before(activeSince) || mediaSourceID == "" {
+		!session.ExpiresAt.After(now) || session.UpdatedAt.Before(activeSince) ||
+		mediaSourceID == "" || !mediaSourceIDsEqual(session.RouteItemID, routeItemID) {
 		return false
 	}
-	return playbackGrantCovers(session, routeItemID, mediaSourceID)
+	return playbackSessionAcceptsSource(session, mediaSourceID)
 }
 
 // FindByRoute resolves a route item/media-source identifier to a compat playback session.
