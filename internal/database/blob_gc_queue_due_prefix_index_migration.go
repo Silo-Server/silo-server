@@ -25,10 +25,13 @@ const (
 // queued together share one not_before: on a queue of 308,468 due chapter
 // images with the same not_before, each claim read and sorted all of them,
 // 144 ms a claim, and the collector held a core for days (#5551). On
-// (not_before, prefix) a claim reads one index entry.
+// (not_before, prefix) a claim reads the queue in claim order and stops at the
+// first row it can lock, with no sort.
 //
 // The new index replaces the old one, whose single column it starts with, so
-// a lookup by not_before alone still has an index. Both directions build
+// a lookup by not_before alone still has an index. It is larger: each entry
+// carries its prefix, and distinct (not_before, prefix) pairs leave B-tree
+// deduplication nothing to merge. Both directions build
 // before they drop, concurrently, as a Go migration so that a retried run
 // keeps the index it built.
 func blobGCQueueDuePrefixIndexMigration() *goose.Migration {

@@ -217,7 +217,7 @@ func TestCollectorRetriesSingleObjectAfterPartialDeleteDB(t *testing.T) {
 // (migration 20261010180000_add_marker_thumbnails.sql holds its current body).
 // Without blob_gc_queue_chapter_file_not_before_idx (migration 20261110144816),
 // which orders a file's queued images by not_before, the planner can answer
-// max(not_before) by walking blob_gc_queue_due_idx backwards, reading the
+// max(not_before) by walking the queue's due index backwards, reading the
 // whole queue for each deleted file that has nothing queued.
 func TestDeletedFileQueueLookupSeeksChapterFileIndexDB(t *testing.T) {
 	ctx := t.Context()
