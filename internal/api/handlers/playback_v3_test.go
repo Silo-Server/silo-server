@@ -1688,8 +1688,8 @@ func TestReusedHLSRouteAllowedV3HonorsCurrentHardPolicy(t *testing.T) {
 			if test.mutate != nil {
 				test.mutate(&policy)
 			}
-			if got := reusedHLSRouteAllowedV3(t.Context(), test.session, result, policy, test.proxyAllowed); got != test.want {
-				t.Fatalf("reusedHLSRouteAllowedV3() = %t, want %t", got, test.want)
+			if got := reusedRouteAllowedV3(t.Context(), test.session, result, policy, test.proxyAllowed); got != test.want {
+				t.Fatalf("reusedRouteAllowedV3() = %t, want %t", got, test.want)
 			}
 		})
 	}
@@ -1735,7 +1735,7 @@ func TestSidecarOnlyHLSReplanRejectsSourceVideoExecutionFactDrift(t *testing.T) 
 				TargetVideoCodec: "h264", TargetAudioCodec: "aac",
 				FrozenSourceMetadata: &candidateSource,
 			})
-			if _, reused := sidecarOnlyHLSReplanV3(record, &candidatePlan, candidateRecipe, "output-context"); reused {
+			if _, reused := sidecarOnlyReplanV3(record, &candidatePlan, candidateRecipe, "output-context"); reused {
 				t.Fatalf("sidecar-only replan reused A/V bytes after source video %s changed", test.name)
 			}
 		})
@@ -5362,7 +5362,7 @@ func TestReusedHLSTransportKeepsTheMarkerOfTheURLItRepublishes(t *testing.T) {
 	const sessionID = "6f8a2c1e-0b3d-4e5f-9a7b-1c2d3e4f5a6b"
 	streamURL := "/api/v2/playback/transcode/" + sessionID + "/master.m3u8?" + playback.TransportQueryParam + "=planaaaaaaaa-cccc1111"
 	for _, recorded := range []string{"", sessionID + "-planaaaaaaaa-cccc1111"} {
-		transport := reusedHLSTransportV3(&playback.Session{ID: sessionID, TransportGeneration: recorded}, streamURL)
+		transport := reusedTransportV3(&playback.Session{ID: sessionID, TransportGeneration: recorded}, streamURL)
 		parsed, err := url.Parse(transport.url)
 		if err != nil {
 			t.Fatal(err)

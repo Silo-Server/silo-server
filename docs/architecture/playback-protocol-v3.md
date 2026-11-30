@@ -1987,6 +1987,14 @@ subtitle selection changed, which the client applies in place. Inventory URLs
 stay published on native-selectable entries as the fallback; a bitmap track
 delivered only by burn-in has none.
 
+A `track_change` that only switches a subtitle the client draws over an
+`original_http` plan keeps the stream the same way: the answer carries the
+playing `stream.url` unchanged, including a proxy URL whose stream token is in
+its path, so a client can tell it may keep its player by comparing the URL.
+A change to the audio track, the file or the delivery, a burn-in on either
+side, an unreachable node or a route the policy no longer allows gets a new
+stream.
+
 A confirmed native selection failure triggers `failure_recovery` with `failure.classification: "subtitle_embedded_failed"`. The server disables native selection for the rest of that playback attempt, including later capability refreshes, and replans with an executable fallback. The native identity participates in both plan identifiers, so the same video route with extracted subtitles is a distinct attempt. Seek reanchors preserve the native identity and reject source drift.
 
 Subtitle artifact, inventory and font-bundle URLs are session-scoped and carry

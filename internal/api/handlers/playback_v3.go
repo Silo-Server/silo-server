@@ -5916,8 +5916,8 @@ func (h *PlaybackHandler) planReplanAlternateV3(r *http.Request, p replanPlannin
 	return chosen, subtitleDegraded, subtitleNotShown
 }
 
-// reuseActiveHLSTransportV3 keeps the active HLS generation for a replan
-// that changes only a sidecar subtitle.
+// reuseActiveTransportV3 keeps the active transport for a replan that changes
+// only a sidecar subtitle.
 //
 // A sidecar selection changes the plan and subtitle artifact, but it does not
 // change the bytes FFmpeg produces. Keep the active HLS generation and its
@@ -5925,14 +5925,18 @@ func (h *PlaybackHandler) planReplanAlternateV3(r *http.Request, p replanPlannin
 // killed old window and a replacement window that starts elsewhere. The
 // requested source position still belongs to this replan: translate it onto
 // the reused window instead of rewinding to the previous plan's start.
-func (h *PlaybackHandler) reuseActiveHLSTransportV3(ctx context.Context, session *playback.Session, record *playback.AttemptRecordV3, plan *playback.PlanV3, adaptationReasons []string, mode mediaAuthModeV3) preparedTransportV3 {
+//
+// Direct play keeps its stream URL the same way. A proxy URL carries a
+// freshly signed token in its path, so a re-signed URL for the same file
+// would look like a new stream and make the client reopen it from byte 0.
+func (h *PlaybackHandler) reuseActiveTransportV3(ctx context.Context, session *playback.Session, record *playback.AttemptRecordV3, plan *playback.PlanV3, adaptationReasons []string, mode mediaAuthModeV3) preparedTransportV3 {
 	plan.Stream = record.CurrentPlan.Stream
 	reusedTimeline := record.CurrentPlan.Timeline
 	reusedTimeline.SourceStartSeconds = plan.Timeline.SourceStartSeconds
 	reusedTimeline.PlayerStartSeconds = max(0, reusedTimeline.SourceStartSeconds-reusedTimeline.StreamOriginSeconds)
 	plan.Timeline = reusedTimeline
 	plan.ExpiresAt = record.CurrentPlan.ExpiresAt
-	transport := reusedHLSTransportV3(session, record.CurrentPlan.Stream.URL)
+	transport := reusedTransportV3(session, record.CurrentPlan.Stream.URL)
 	if mode.headerAuth {
 		transport.sessionRecipe = h.reusedSessionRecipeV3(ctx, session.ID, record.CurrentPlanID)
 		if transport.sessionRecipe != nil {
@@ -6574,18 +6578,18 @@ func (h *PlaybackHandler) executeReplanV3(r *http.Request, record *playback.Atte
 			}
 		}
 		transportReused = false
-		if trackChange && len(unreachableNodes) == 0 && h.hasActiveHLSTransportV3(session) {
+		if trackChange && len(unreachableNodes) == 0 && h.hasActiveTransportV3(session, record) {
 			proxyAllowed := mode.proxyEgress || (!mode.headerAuth && h.JWTSecret != "")
 			policy := h.playbackRoutingPolicyForContextV3(r.Context())
-			if reusedRecipe, ok := sidecarOnlyHLSReplanV3(record, result.Plan, artifactRecipe, req.ClientPlaybackContext.Output.OutputContextID); ok &&
-				reusedHLSRouteAllowedV3(r.Context(), session, result, policy, proxyAllowed) {
+			if reusedRecipe, ok := sidecarOnlyReplanV3(record, result.Plan, artifactRecipe, req.ClientPlaybackContext.Output.OutputContextID); ok &&
+				reusedRouteAllowedV3(r.Context(), session, result, policy, proxyAllowed) {
 				artifactRecipe = reusedRecipe
 				result.ToneMapMode = reusedRecipe.ToneMapMode
 				transportReused = true
 			}
 		}
 		if transportReused {
-			transport = h.reuseActiveHLSTransportV3(r.Context(), session, record, result.Plan, result.AdaptationReasons, mode)
+			transport = h.reuseActiveTransportV3(r.Context(), session, record, result.Plan, result.AdaptationReasons, mode)
 		} else {
 			var transportErr *transportErrorV3
 			transport, transportErr = h.prepareTransportV3(r, session, effectiveFile, result, mode)
@@ -7028,19 +7032,20 @@ func sameStringMultisetV3(left, right []string) bool {
 	return true
 }
 
-// sidecarOnlyHLSReplanV3 proves that a track-change plan can keep the active
-// HLS A/V generation. Subtitle identity and claims are intentionally excluded:
+// sidecarOnlyReplanV3 proves that a track-change plan can keep the active
+// A/V transport: the HLS generation, or the original file a direct play
+// streams. Subtitle identity and claims are intentionally excluded:
 // those are the point of the replan and are delivered by the independently
 // addressed sidecar artifact. Every field that can change FFmpeg's audio/video
 // output remains part of the comparison.
-func sidecarOnlyHLSReplanV3(record *playback.AttemptRecordV3, candidate *playback.PlanV3, candidateRecipe playback.ExecutableRecipeV3, outputContextID string) (playback.ExecutableRecipeV3, bool) {
+func sidecarOnlyReplanV3(record *playback.AttemptRecordV3, candidate *playback.PlanV3, candidateRecipe playback.ExecutableRecipeV3, outputContextID string) (playback.ExecutableRecipeV3, bool) {
 	if record == nil || candidate == nil || record.CurrentPlan.Stream.URL == "" ||
 		!record.FrozenRecipe.ValidFor(record.CurrentPlan) || !candidateRecipe.ValidFor(*candidate) ||
 		record.NormalizedRequest.ClientPlaybackContext.Output.OutputContextID != outputContextID ||
 		record.EffectiveMediaFileID != candidate.EffectiveMediaFileID ||
 		record.CurrentPlan.RequestedMediaFileID != candidate.RequestedMediaFileID ||
 		record.CurrentPlan.EffectiveMediaFileID != candidate.EffectiveMediaFileID ||
-		!isHLSDeliveryV3(record.CurrentPlan.Delivery) || record.CurrentPlan.Delivery != candidate.Delivery ||
+		!reusableDeliveryV3(record.CurrentPlan.Delivery) || record.CurrentPlan.Delivery != candidate.Delivery ||
 		record.CurrentPlan.Subtitle.Mode == playback.SubtitleBurnInV3 || candidate.Subtitle.Mode == playback.SubtitleBurnInV3 ||
 		!subtitleRenditionsServedV3(record, candidate, candidateRecipe) ||
 		!sameTrackIdentityV3(record.CurrentPlan.SelectedTracks.Audio, candidate.SelectedTracks.Audio) {
@@ -7073,6 +7078,12 @@ func sidecarOnlyHLSReplanV3(record *playback.AttemptRecordV3, candidate *playbac
 
 func isHLSDeliveryV3(delivery playback.DeliveryV3) bool {
 	return delivery == playback.DeliveryRemuxHLSV3 || delivery == playback.DeliveryTranscodeHLSV3
+}
+
+// reusableDeliveryV3 reports whether a sidecar-only replan can keep a
+// delivery's running transport.
+func reusableDeliveryV3(delivery playback.DeliveryV3) bool {
+	return isHLSDeliveryV3(delivery) || delivery == playback.DeliveryOriginalHTTPV3
 }
 
 // subtitleRenditionsServedV3 reports whether the running stream already
@@ -7144,8 +7155,9 @@ func sameEffectiveAVRecipeV3(left, right playback.EffectiveRecipeV3) bool {
 		optionalIntEqualV3(left.AudioChannels, right.AudioChannels) && left.AudioLayout == right.AudioLayout
 }
 
-// reusedHLSTransportV3 reconstructs transport facts for an existing HLS session.
-func reusedHLSTransportV3(session *playback.Session, streamURL string) preparedTransportV3 {
+// reusedTransportV3 reconstructs transport facts for a session's running
+// transport.
+func reusedTransportV3(session *playback.Session, streamURL string) preparedTransportV3 {
 	transport := preparedTransportV3{url: streamURL}
 	if session != nil {
 		transport.routingWorkload = noderouting.Workload(session.RoutingWorkload)
@@ -7172,11 +7184,11 @@ func reusedHLSTransportV3(session *playback.Session, streamURL string) preparedT
 	return transport
 }
 
-// reusedHLSRouteAllowedV3 checks the running transport against the routing
+// reusedRouteAllowedV3 checks the running transport against the routing
 // snapshot for this replan. Soft preferences do not interrupt healthy bytes,
 // but a hard execution/egress boundary or client-incompatible proxy route must
 // force normal replacement preparation.
-func reusedHLSRouteAllowedV3(ctx context.Context, session *playback.Session, result playback.PlannerResultV3, policy config.PlaybackRoutingPolicy, proxyAllowed bool) bool {
+func reusedRouteAllowedV3(ctx context.Context, session *playback.Session, result playback.PlannerResultV3, policy config.PlaybackRoutingPolicy, proxyAllowed bool) bool {
 	workload, delivery, ok := routingClassV3(result)
 	if !ok || session == nil {
 		return false
@@ -7197,9 +7209,15 @@ func reusedHLSRouteAllowedV3(ctx context.Context, session *playback.Session, res
 	return false
 }
 
-func (h *PlaybackHandler) hasActiveHLSTransportV3(session *playback.Session) bool {
+// hasActiveTransportV3 reports whether the session still runs the transport
+// its current plan published. Direct play has nothing to keep running: the
+// URL it published serves the file for as long as its token is valid.
+func (h *PlaybackHandler) hasActiveTransportV3(session *playback.Session, record *playback.AttemptRecordV3) bool {
 	if h == nil || session == nil {
 		return false
+	}
+	if record != nil && record.CurrentPlan.Delivery == playback.DeliveryOriginalHTTPV3 {
+		return session.PlayMethod == playback.PlayDirect
 	}
 	if session.TranscodeNodeURL != "" {
 		return true
