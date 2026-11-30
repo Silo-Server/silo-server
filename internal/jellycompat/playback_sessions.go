@@ -44,6 +44,10 @@ type PlaybackSession struct {
 	ClientPeer  string
 	ItemID      string
 	RouteItemID string
+	// StaticSourceID is the single media source selected when an on-the-fly
+	// Static=true play skipped PlaybackInfo. Unselected versions retained in
+	// MediaSources must not act as route aliases for that static session.
+	StaticSourceID string
 	// NegotiationVariant identifies the playback-affecting source and track
 	// selections. Duplicate PlaybackInfo calls replace only an equivalent
 	// unstarted variant, so a subtitle switch cannot invalidate the URL the
@@ -786,10 +790,10 @@ func (s *PlaybackSessionStore) findByClientPlaySessionID(
 		if session.CompatToken != compatToken {
 			continue
 		}
-		if routeItemID != "" && !mediaSourceIDsEqual(session.RouteItemID, routeItemID) {
+		if routeItemID != "" && !playbackRouteMatches(&session, routeItemID, mediaSourceID) {
 			continue
 		}
-		if mediaSourceID != "" && findMediaSource(&session, mediaSourceID) == nil {
+		if mediaSourceID != "" && !playbackSessionAcceptsSource(&session, mediaSourceID) {
 			continue
 		}
 		if session.ClientPlaySessionID == clientPlaySessionID {
@@ -875,16 +879,10 @@ func sameStreamPath(session *PlaybackSession, clientIP, clientPeer string) bool 
 // for this item and source, and active recently.
 func streamGrantMatches(session *PlaybackSession, routeItemID, mediaSourceID, clientIP, clientPeer string, activeSince, now time.Time) bool {
 	if session == nil || session.Terminal || session.CompatToken == "" || session.ClientIP != clientIP || !sameStreamPath(session, clientIP, clientPeer) ||
-		!session.ExpiresAt.After(now) || session.UpdatedAt.Before(activeSince) ||
-		!mediaSourceIDsEqual(session.RouteItemID, routeItemID) {
+		!session.ExpiresAt.After(now) || session.UpdatedAt.Before(activeSince) || mediaSourceID == "" {
 		return false
 	}
-	for _, source := range session.MediaSources {
-		if mediaSourceIDsEqual(source.ID, mediaSourceID) {
-			return true
-		}
-	}
-	return false
+	return playbackGrantCovers(session, routeItemID, mediaSourceID)
 }
 
 // FindByRoute resolves a route item/media-source identifier to a compat playback session.
@@ -938,20 +936,21 @@ func (s *PlaybackSessionStore) findByRoute(
 			}
 			continue
 		}
-		for _, source := range session.MediaSources {
-			if mediaSourceIDsEqual(source.ID, routeID) {
-				if requireUnique && matchedSession != nil {
-					return nil, nil, false
-				}
-				cp := session
-				sourceCopy := source
-				matchedSession = &cp
-				matchedSource = &sourceCopy
-				if !requireUnique {
-					return matchedSession, matchedSource, true
-				}
-				break
-			}
+		if !playbackSessionAcceptsSource(&session, routeID) {
+			continue
+		}
+		source := findMediaSource(&session, routeID)
+		if source == nil {
+			continue
+		}
+		if requireUnique && matchedSession != nil {
+			return nil, nil, false
+		}
+		cp := session
+		matchedSession = &cp
+		matchedSource = source
+		if !requireUnique {
+			return matchedSession, matchedSource, true
 		}
 	}
 

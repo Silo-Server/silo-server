@@ -487,7 +487,12 @@ unless the body names a `MediaSourceId`. A stale body `MediaSourceId` falls back
 to the route's version, and a route version the item no longer has answers
 `404`. The negotiated session keeps that media-source id as its route item id,
 in the form Silo sends it, so the stream URLs it hands out and later session
-reports can carry that id.
+reports can carry that id. When a client instead negotiates `PlaybackInfo` on
+the item id and then opens a stream or manifest route under an offered
+`MediaSources[i].Id` (as Kodi's JellyCon does with
+`/Videos/{mediaSourceId}/stream?static=True&PlaySessionId=...&MediaSourceId={mediaSourceId}`),
+playback grants and route resolution accept that offered media-source id in the
+item position as long as any `MediaSourceId` parameter matches it.
 
 Media-source ids take Jellyfin's Guid form, 32 lowercase hex digits without
 dashes, like user ids. Infuse cuts a dashed `MediaSourceId` at its first dash
