@@ -2,7 +2,6 @@
 
 import { describe, expect, it } from "vitest";
 import type { AdminSession } from "@/api/types";
-import { loadTranslations } from "@/i18n/catalog";
 import { createAppIntl, setAppIntl } from "@/i18n/format";
 import { getAppLocale, setAppLocale } from "@/lib/appLocale";
 import {
@@ -12,10 +11,18 @@ import {
   showsSessionRoutes,
 } from "./adminActivityPresentation";
 
-it("keeps both Russian reference rates together", async () => {
-  const messages = await loadTranslations("ru");
+// CI checks out only the English catalogs, so the Russian unit is given here as
+// ru.json spells it.
+it("keeps both Russian reference rates together", () => {
   const previousLocale = getAppLocale();
-  setAppIntl(createAppIntl("ru", messages));
+  setAppIntl(
+    createAppIntl("ru", {
+      "web.common.format.bitrate.mbps": [
+        { type: 1, value: "rate" },
+        { type: 0, value: " Мбит/с" },
+      ],
+    }),
+  );
   setAppLocale({
     language: "ru",
     catalog: "ru",
