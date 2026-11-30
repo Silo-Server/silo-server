@@ -9,7 +9,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/nodeauth"
@@ -891,8 +890,8 @@ func (m *ArtifactManager) requeueRemoteArtifactWithFence(ctx context.Context, a 
 // empty or the context is canceled.
 func (m *ArtifactManager) drain(ctx context.Context) error {
 	return drainPool(ctx, m.prepareLimit, prepareLimitRecheck,
-		func(ctx context.Context) (*Artifact, error) {
-			job, err := m.repo.ClaimNext(ctx, m.owner, artifactLease)
+		func(ctx context.Context, running []string) (*Artifact, error) {
+			job, err := m.repo.ClaimNext(ctx, m.owner, artifactLease, running)
 			if err == nil {
 				m.notifyPreparationChanged(ctx, job.ID)
 			}
@@ -923,13 +922,33 @@ func (m *ArtifactManager) prepareLimit() int {
 // queued meanwhile takes a free slot without waiting for those jobs to end.
 // Nothing else would start it: while this run drains, the task manager turns
 // away the kick that job's create sends.
+//
+// claim receives the IDs this pool is running and must not return one of
+// them: a running job whose lease lapsed (its heartbeat kept failing through a
+// database outage) is claimable again, and a second run of it would encode the
+// same output path beside the first.
 func drainPool(ctx context.Context, limit func() int, recheck time.Duration,
-	claim func(context.Context) (*Artifact, error), run func(context.Context, *Artifact)) error {
+	claim func(ctx context.Context, running []string) (*Artifact, error), run func(context.Context, *Artifact)) error {
 	var (
-		wg      sync.WaitGroup
-		running atomic.Int64
+		wg     sync.WaitGroup
+		mu     sync.Mutex
+		active = map[string]struct{}{}
 	)
 	defer wg.Wait()
+	count := func() int {
+		mu.Lock()
+		defer mu.Unlock()
+		return len(active)
+	}
+	runningIDs := func() []string {
+		mu.Lock()
+		defer mu.Unlock()
+		ids := make([]string, 0, len(active))
+		for id := range active {
+			ids = append(ids, id)
+		}
+		return ids
+	}
 	freed := make(chan struct{}, 1)
 	ticker := time.NewTicker(recheck)
 	defer ticker.Stop()
@@ -949,7 +968,7 @@ func drainPool(ctx context.Context, limit func() int, recheck time.Duration,
 		// slot would leave the job leased-but-unattended, so its lease could lapse
 		// while it waits — letting another node steal it and encode the same
 		// output path concurrently. Waiting first closes that window.
-		for running.Load() >= int64(limit()) {
+		for count() >= limit() {
 			if err := wake(); err != nil {
 				return err
 			}
@@ -957,12 +976,12 @@ func drainPool(ctx context.Context, limit func() int, recheck time.Duration,
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		job, err := claim(ctx)
+		job, err := claim(ctx, runningIDs())
 		if err != nil {
 			if ctxErr := ctx.Err(); ctxErr != nil {
 				return ctxErr // pgx honors ctx, so a canceled claim fails too
 			}
-			if running.Load() == 0 {
+			if count() == 0 {
 				if errors.Is(err, ErrNoArtifactJob) {
 					return nil
 				}
@@ -979,12 +998,16 @@ func drainPool(ctx context.Context, limit func() int, recheck time.Duration,
 			}
 			continue
 		}
-		running.Add(1)
+		mu.Lock()
+		active[job.ID] = struct{}{}
+		mu.Unlock()
 		wg.Add(1)
 		go func(a *Artifact) {
 			defer wg.Done()
 			defer func() {
-				running.Add(-1)
+				mu.Lock()
+				delete(active, a.ID)
+				mu.Unlock()
 				select {
 				case freed <- struct{}{}:
 				default:

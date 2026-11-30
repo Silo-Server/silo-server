@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -419,6 +420,9 @@ type poolHarness struct {
 	started int
 	// claimErr, when set, fails the next claim once.
 	claimErr error
+	// expired, when set, makes every running job claimable again, as a
+	// running row is once its lease lapses.
+	expired bool
 }
 
 func newPoolHarness(jobs, limit int) *poolHarness {
@@ -430,12 +434,19 @@ func newPoolHarness(jobs, limit int) *poolHarness {
 	return h
 }
 
-func (h *poolHarness) claim(context.Context) (*Artifact, error) {
+func (h *poolHarness) claim(_ context.Context, running []string) (*Artifact, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if err := h.claimErr; err != nil {
 		h.claimErr = nil
 		return nil, err
+	}
+	if h.expired {
+		for id := range h.running {
+			if !slices.Contains(running, id) {
+				return &Artifact{ID: id}, nil
+			}
+		}
 	}
 	if len(h.queue) == 0 {
 		return nil, ErrNoArtifactJob
@@ -569,6 +580,29 @@ func TestDrainPoolRetriesFailedClaimWhileJobsRun(t *testing.T) {
 			h.finishOne()
 			settle()
 		}
+		if err := <-done; err != nil {
+			t.Fatalf("drainPool: %v", err)
+		}
+	})
+}
+
+// A running job whose lease lapsed, as when its heartbeat failed through a
+// database outage, is claimable again. The pool must not claim and start it a
+// second time, which would encode the same output path twice.
+func TestDrainPoolDoesNotReclaimItsRunningJob(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newPoolHarness(1, 2)
+		done := h.start(t)
+		h.mu.Lock()
+		h.expired = true
+		h.mu.Unlock()
+		settle()
+		if running, started := h.counts(); running != 1 || started != 1 {
+			t.Fatalf("after its lease lapsed: running = %d, started = %d; want 1, 1", running, started)
+		}
+
+		h.finishOne()
+		settle()
 		if err := <-done; err != nil {
 			t.Fatalf("drainPool: %v", err)
 		}
