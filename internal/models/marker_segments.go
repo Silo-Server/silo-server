@@ -73,6 +73,35 @@ func EffectiveMarkerSegments(file *MediaFile) []MarkerSegment {
 	return segments
 }
 
+// SortMarkerSegments sorts one kind's occurrences by start, then end: the
+// order EffectiveMarkerSegments reads them back in, so the singular bounds a
+// write picks and the occurrence a reader picks are the same one.
+func SortMarkerSegments(segments []MarkerSegment) {
+	sort.SliceStable(segments, func(i, j int) bool {
+		a, b := segments[i], segments[j]
+		return a.StartSeconds < b.StartSeconds || (a.StartSeconds == b.StartSeconds && a.EndSeconds < b.EndSeconds)
+	})
+}
+
+// SingularMarkerSegment returns the occurrence of kind that its singular
+// fields name, from segments in EffectiveMarkerSegments order (other kinds are
+// skipped), or nil when there is none. Credits name the end credits, the
+// occurrence that starts last, as markers.CreditsLimits.EndCreditsStart does
+// for the watched threshold. Every other kind names its first occurrence.
+func SingularMarkerSegment(kind string, segments []MarkerSegment) *MarkerSegment {
+	var found *MarkerSegment
+	for i := range segments {
+		if segments[i].Kind != kind {
+			continue
+		}
+		found = &segments[i]
+		if kind != MarkerSegmentCredits {
+			break
+		}
+	}
+	return found
+}
+
 // MarkerFileIdentity identifies the bytes, duration and catalog identity a
 // marker lookup described. It excludes mutable marker and probe timestamps.
 func MarkerFileIdentity(file *MediaFile) string {

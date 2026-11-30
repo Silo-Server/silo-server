@@ -116,6 +116,12 @@ type matchProfile struct {
 	// refinement, Kadane multi-run matching, tight edge clustering with logo
 	// preference, and silence-based splitting and edge trimming.
 	RefinedMatch bool
+	// CreditsRefinedMatch compares pairs like RefinedMatch (exact hop timing,
+	// single-point shift refinement, Kadane multi-run matching), leaves
+	// silent points out of the alignment search, applies the credits leads,
+	// and keeps the IoU consensus so episodes with outros of different
+	// lengths still agree.
+	CreditsRefinedMatch bool
 }
 
 // introProfile is the intro comparison for cfg.
@@ -213,13 +219,21 @@ func matchSeason(inputs []fingerprintInput, profile matchProfile) map[int]season
 }
 
 func collectSeasonPairVotes(ordered []fingerprintInput, profile matchProfile) map[int]map[string][]pairVote {
+	var masks [][]bool
+	if profile.CreditsRefinedMatch {
+		masks = make([][]bool, len(ordered))
+		for i, input := range ordered {
+			masks[i] = silentPointMask(input)
+		}
+	}
 	c := &seasonPairCollector{
-		ordered:    ordered,
-		profile:    profile,
-		minPairSec: math.Max(0, profile.MinSeconds-introPairMinSlackSeconds),
-		results:    map[int]map[string][]pairVote{},
-		compared:   map[[2]int]struct{}{},
-		pairCache:  map[[2]int][]pairMatch{},
+		ordered:     ordered,
+		profile:     profile,
+		minPairSec:  math.Max(0, profile.MinSeconds-introPairMinSlackSeconds),
+		silentMasks: masks,
+		results:     map[int]map[string][]pairVote{},
+		compared:    map[[2]int]struct{}{},
+		pairCache:   map[[2]int][]pairMatch{},
 	}
 	c.runNeighbors()
 	c.runFallback()
@@ -227,9 +241,10 @@ func collectSeasonPairVotes(ordered []fingerprintInput, profile matchProfile) ma
 }
 
 type seasonPairCollector struct {
-	ordered    []fingerprintInput
-	profile    matchProfile
-	minPairSec float64
+	ordered     []fingerprintInput
+	profile     matchProfile
+	minPairSec  float64
+	silentMasks [][]bool
 	// results keeps pair votes per partner episode so a partner with several
 	// versions still casts a single vote in the consensus.
 	results   map[int]map[string][]pairVote
@@ -272,24 +287,66 @@ func (c *seasonPairCollector) recordRefined(input fingerprintInput, partner stri
 	}
 }
 
+// recordCreditsRefined records one side of a refined credits match that
+// agrees well enough to be the same recording. The pair matcher has already
+// applied the intro leads, so the credits leads replace them here.
+func (c *seasonPairCollector) recordCreditsRefined(input fingerprintInput, partner string, segment Segment, quality float64) {
+	if quality < creditsMinimumMatchQuality {
+		return
+	}
+	segment.Start += input.WindowStart + (creditsStartLeadSeconds - introStartLeadSeconds)
+	segment.End += input.WindowStart + (creditsEndLeadSeconds - introEndLeadSeconds)
+	if segment.Start < 0 {
+		segment.Start = 0
+	}
+	if input.Candidate.DurationSeconds > 0 && segment.End > input.Candidate.DurationSeconds {
+		segment.End = input.Candidate.DurationSeconds
+	}
+	if !validAdjustedSegment(segment, c.profile) {
+		return
+	}
+	if len(input.Silences) > 0 && nonSilentDuration(segment.Start, segment.End, input.Silences) < creditsAudioMinNonSilentSeconds {
+		return
+	}
+	c.addVote(input.Candidate.FileID, partner, pairVote{Segment: segment, Quality: quality})
+}
+
 func (c *seasonPairCollector) getRefinedPair(a, b int) []pairMatch {
 	key := [2]int{a, b}
 	if cached, ok := c.pairCache[key]; ok {
 		return cached
 	}
-	matches := comparePairRefined(c.ordered[a].Points, c.ordered[b].Points, c.minPairSec, c.profile.MaxSeconds)
+	var matches []pairMatch
+	if c.profile.CreditsRefinedMatch {
+		matches = comparePairRefinedMasked(c.ordered[a].Points, c.ordered[b].Points, c.silentMasks[a], c.silentMasks[b], c.minPairSec, c.profile.MaxSeconds)
+	} else {
+		matches = comparePairRefined(c.ordered[a].Points, c.ordered[b].Points, c.minPairSec, c.profile.MaxSeconds)
+	}
 	c.pairCache[key] = matches
 	return matches
+}
+
+// refinedRecorder returns how the profile records one side of a refined pair
+// match, or nil when it compares pairs with the legacy matcher.
+func (c *seasonPairCollector) refinedRecorder() func(fingerprintInput, string, Segment, float64) {
+	switch {
+	case c.profile.RefinedMatch:
+		return c.recordRefined
+	case c.profile.CreditsRefinedMatch:
+		return c.recordCreditsRefined
+	default:
+		return nil
+	}
 }
 
 func (c *seasonPairCollector) compare(i, j int) {
 	a, b := min(i, j), max(i, j)
 	c.compared[[2]int{a, b}] = struct{}{}
 	left, right := c.ordered[a], c.ordered[b]
-	if c.profile.RefinedMatch {
+	if record := c.refinedRecorder(); record != nil {
 		for _, m := range c.getRefinedPair(a, b) {
-			c.recordRefined(left, right.Candidate.EpisodeID, m.Left, m.Quality)
-			c.recordRefined(right, left.Candidate.EpisodeID, m.Right, m.Quality)
+			record(left, right.Candidate.EpisodeID, m.Left, m.Quality)
+			record(right, left.Candidate.EpisodeID, m.Right, m.Quality)
 		}
 		return
 	}
@@ -307,12 +364,12 @@ func (c *seasonPairCollector) compare(i, j int) {
 func (c *seasonPairCollector) compareFor(i, j int) {
 	a, b := min(i, j), max(i, j)
 	left, right := c.ordered[a], c.ordered[b]
-	if c.profile.RefinedMatch {
+	if record := c.refinedRecorder(); record != nil {
 		for _, m := range c.getRefinedPair(a, b) {
 			if i < j {
-				c.recordRefined(left, right.Candidate.EpisodeID, m.Left, m.Quality)
+				record(left, right.Candidate.EpisodeID, m.Left, m.Quality)
 			} else {
-				c.recordRefined(right, left.Candidate.EpisodeID, m.Right, m.Quality)
+				record(right, left.Candidate.EpisodeID, m.Right, m.Quality)
 			}
 		}
 		return
@@ -375,6 +432,13 @@ func (c *seasonPairCollector) runFallback() {
 			// is not short. Any other file searches wider, for its own
 			// result only.
 			seg, conf, _ := tightConsensusSegment(byPartner)
+			neighborMatched[fileID] = conf >= 2 && seg.End-seg.Start >= c.profile.ShortSeconds
+			weakShort[fileID] = true
+			continue
+		}
+		if c.profile.CreditsRefinedMatch {
+			// Credits settle the same way, on their own consensus.
+			seg, conf := consensusSegmentVotes(byPartner)
 			neighborMatched[fileID] = conf >= 2 && seg.End-seg.Start >= c.profile.ShortSeconds
 			weakShort[fileID] = true
 			continue
@@ -699,10 +763,20 @@ func candidateShifts(left, right []uint32) []int {
 }
 
 func candidateShiftsWithLimit(left, right []uint32, step, maxShifts int) []int {
+	return candidateShiftsMasked(left, right, nil, nil, step, maxShifts)
+}
+
+func candidateShiftsMasked(left, right []uint32, leftSilent, rightSilent []bool, step, maxShifts int) []int {
 	counts := map[int]int{}
 	for i := 0; i < len(left); i += step {
+		if i < len(leftSilent) && leftSilent[i] {
+			continue
+		}
 		a := left[i]
 		for j := 0; j < len(right); j += step {
+			if j < len(rightSilent) && rightSilent[j] {
+				continue
+			}
 			if bits.OnesCount32(a^right[j]) <= 6 {
 				counts[j-i]++
 			}

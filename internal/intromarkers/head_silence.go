@@ -148,13 +148,17 @@ const (
 )
 
 // nonSilentDuration returns how many seconds of [start, end] fall outside
-// silences (which are sorted by start time).
+// silences (which are sorted by start time). A silence still open when the
+// sampled span ended counts as silent to the end.
 func nonSilentDuration(start, end float64, silences []mediasample.Interval) float64 {
 	if end <= start {
 		return 0
 	}
 	silent := 0.0
 	for _, s := range silences {
+		if s.End <= 0 {
+			s.End = end
+		}
 		if s.End <= start {
 			continue
 		}

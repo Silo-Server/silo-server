@@ -20,7 +20,7 @@ import (
 // or re-analysis cannot overwrite markers the old version wrote.
 const (
 	AlgorithmVersion            = 1
-	AnalysisBehaviorVersion     = 7
+	AnalysisBehaviorVersion     = 8
 	ChapterAlgorithm            = "chapter:v1"
 	ChapterSilenceAlgorithm     = "chapter:silence:v2"
 	EpisodeVersionCopyAlgorithm = "episode-version-copy:v1"
@@ -28,15 +28,21 @@ const (
 	ChromaprintFormat           = "chromaprint:raw:uint32le"
 	DefaultPointHopSeconds      = 0.123
 
+	// ChromaprintAnchorAlgorithm marks an intro placed from another episode's
+	// known intro (anchor.go). The marker writer treats it and
+	// ChromaprintAlgorithm as one detector version, so each replaces the other
+	// when a season's anchors come or go.
+	ChromaprintAnchorAlgorithm = "chromaprint:anchor:v5"
+
 	// Credits algorithm identifiers. Credits season comparisons are keyed by
 	// CreditsAnalysisConfigHash; bump CreditsBehaviorVersion to re-run them
 	// over cached credits fingerprints.
-	CreditsBehaviorVersion      = 3
+	CreditsBehaviorVersion      = 4
 	CreditsChapterAlgorithm     = "credits-chapter:v1"
 	CreditsVersionCopyAlgorithm = "credits-version-copy:v1"
-	CreditsAudioAlgorithm       = "credits-audio:v1"
-	CreditsAudioVideoAlgorithm  = "credits-audio:video:v1"
-	CreditsVideoAlgorithm       = "credits-video:v1"
+	CreditsAudioAlgorithm       = "credits-audio:v2" //nolint:gosec // G101: a detector identifier, not a credential.
+	CreditsAudioVideoAlgorithm  = "credits-audio:video:v2"
+	CreditsVideoAlgorithm       = "credits-video:v2"
 
 	// chromaprintAlgorithmFamily prefixes every Chromaprint intro identifier
 	// local analysis has stored, current and superseded, including the
@@ -449,6 +455,9 @@ type RunSummary struct {
 	SilenceRefinementErrors     int      `json:"silence_refinement_errors"`
 	EpisodeVersionMarkersCopied int      `json:"episode_version_markers_copied"`
 	SilenceBackfillConsidered   int      `json:"silence_backfill_considered"`
+	// AnchorMarkersWritten counts the ChromaprintMarkersWritten that were
+	// placed from an anchor episode.
+	AnchorMarkersWritten int `json:"anchor_markers_written"`
 	// Credits counters. Credits season groups and tail fingerprints are
 	// counted apart from the intro groups and fingerprints above.
 	CreditsSeasonGroupsConsidered int `json:"credits_season_groups_considered"`
