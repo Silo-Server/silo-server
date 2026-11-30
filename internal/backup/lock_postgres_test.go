@@ -389,10 +389,11 @@ func TestNightlyRecordsTheSlotItWasAdmittedForDB(t *testing.T) {
 
 // TestNightlyFailsWhenBackupTimeCannotBeReadDB: a nightly run that cannot
 // read backup.time fails with the read error, in the task and in backup
-// status, and records no slot. Taking
-// the 04:00 default would back up against the wrong slot, or skip a night
-// another server never backed up (#4672). Once the setting reads again, the
-// same night's run backs up.
+// status, and records no slot. Taking the 04:00 default would back up against
+// the wrong slot, or skip a night another server never backed up (#4672).
+// Once the setting reads again, the same night's run backs up, and a later
+// run that night that cannot read it skips instead of reporting a failure
+// over that backup.
 func TestNightlyFailsWhenBackupTimeCannotBeReadDB(t *testing.T) {
 	ctx := t.Context()
 	opts, _ := upgradeOptions(t)
@@ -416,6 +417,12 @@ func TestNightlyFailsWhenBackupTimeCannotBeReadDB(t *testing.T) {
 	opts.Settings = settings
 	if result, err := New(opts).RunTask(ctx, nil); err != nil || result.Skipped != "" {
 		t.Fatalf("the same night's run once backup.time reads = %+v, %v; want a backup", result, err)
+	}
+	if result, err := New(unreadable).RunTask(ctx, nil); err != nil || result.Skipped != SkippedAlreadyDone {
+		t.Fatalf("an unreadable backup.time after tonight's backup = %+v, %v; want %q", result, err, SkippedAlreadyDone)
+	}
+	if rec, err = opts.Status.Read(ctx); err != nil || rec.Last == nil || rec.Last.Status != string(StatusComplete) {
+		t.Fatalf("backup status after the skipped run = %+v, %v; want tonight's backup complete", rec.Last, err)
 	}
 }
 

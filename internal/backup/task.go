@@ -123,6 +123,12 @@ func nightlySlot(now time.Time, at string, loc *time.Location) time.Time {
 // takes a second copy. A failed nightly records no slot, so the next
 // server still tries.
 func (s *Service) slotBackedUp(ctx context.Context, slot time.Time) (bool, error) {
+	return s.backedUpAfter(ctx, slot.AddDate(0, 0, -1))
+}
+
+// backedUpAfter reports whether the latest scheduled backup that succeeded,
+// on any server, recorded a slot after cutoff.
+func (s *Service) backedUpAfter(ctx context.Context, cutoff time.Time) (bool, error) {
 	if s.opts.Status == nil {
 		return false, nil
 	}
@@ -130,12 +136,7 @@ func (s *Service) slotBackedUp(ctx context.Context, slot time.Time) (bool, error
 	if err != nil {
 		return false, fmt.Errorf("reading the latest nightly backup: %w", err)
 	}
-	return slotDone(rec.LastNightlySlot, slot), nil
-}
-
-// slotDone is slotBackedUp's rule for the latest recorded slot.
-func slotDone(last *time.Time, slot time.Time) bool {
-	return last != nil && last.After(slot.AddDate(0, 0, -1))
+	return rec.LastNightlySlot != nil && rec.LastNightlySlot.After(cutoff), nil
 }
 
 func scheduleFor(at string) []taskmanager.TriggerConfig {
@@ -162,8 +163,7 @@ func (s *Service) SyncSchedule(ctx context.Context, mgr ScheduleManager) error {
 // lockScheduled takes the lock for a run the task manager started: a
 // manual one, or the nightly one, which skips when the lock is held or
 // another server already backed up its slot. A nil run is a skip or an
-// error; a run carrying err holds the lock only so failAdmission can report
-// it.
+// error.
 func (s *Service) lockScheduled(ctx context.Context) (*pendingRun, RunResult, error) {
 	kind := KindNightly
 	if taskmanager.StartedManually(ctx) {
@@ -182,12 +182,20 @@ func (s *Service) lockScheduled(ctx context.Context) (*pendingRun, RunResult, er
 	// Every API server fires the trigger; under the lock, the first to finish
 	// the slot's backup leaves the others nothing to do. The run records this
 	// slot, so moving backup.time while it runs cannot leave tonight open for
-	// a second copy. A backup.time it cannot read fails the run
-	// (failAdmission): the default time would name another slot, which could
-	// skip tonight or leave it open for another server.
+	// a second copy.
 	at, readErr := s.readBackupTime(ctx)
 	if readErr != nil {
-		return unadmittedRun(held, kind, readErr)
+		// Without backup.time the slot is unknown, and the default time would
+		// name another one, which could skip tonight or leave it open for
+		// another server. Tonight's slot is never after now, so slotBackedUp's
+		// cutoff for it (a day before it) is at least 23 hours before now: a
+		// slot recorded since then means tonight is done whatever the setting
+		// says. Otherwise the run fails (failAdmission).
+		if done, err := s.backedUpAfter(ctx, s.opts.Now().Add(-23*time.Hour)); err == nil && done {
+			held.Release(context.WithoutCancel(ctx))
+			return nil, RunResult{Skipped: SkippedAlreadyDone}, nil
+		}
+		return nil, RunResult{}, s.failAdmission(ctx, held, kind, readErr)
 	}
 	slot := nightlySlot(s.opts.Now(), at, s.opts.Location)
 	done, err := s.slotBackedUp(ctx, slot)
@@ -201,21 +209,15 @@ func (s *Service) lockScheduled(ctx context.Context) (*pendingRun, RunResult, er
 	return &pendingRun{held: held, kind: kind, slot: slot}, RunResult{}, nil
 }
 
-// unadmittedRun is a run that holds the lock only to be reported failed with
-// cause (failAdmission).
-func unadmittedRun(held Held, kind Kind, cause error) (*pendingRun, RunResult, error) {
-	return &pendingRun{held: held, kind: kind, err: cause}, RunResult{}, nil
-}
-
 // failAdmission ends a scheduled run lockScheduled could not admit, such as
-// one whose backup.time could not be read. It is published as a failed run in
-// backup status, with no nightly slot, so neither a later run that night nor
-// another server takes it as done, and its error fails the task.
-func (s *Service) failAdmission(ctx context.Context, run *pendingRun) (RunResult, error) {
-	defer run.held.Release(context.WithoutCancel(ctx))
+// one whose backup.time could not be read, and releases held. It is published
+// as a failed run in backup status, with no nightly slot, so neither a later
+// run that night nor another server takes it as done; cause fails the task.
+func (s *Service) failAdmission(ctx context.Context, held Held, kind Kind, cause error) error {
+	defer held.Release(context.WithoutCancel(ctx))
 	started := s.opts.Now()
-	id := FolderName(started, run.kind)
-	op := s.beginOperation(ctx, run.held, ActiveOperation{Operation: OperationBackup, BackupID: id, Kind: run.kind, StartedAt: started})
-	op.end(ctx, &LastRun{ID: id, Kind: run.kind, StartedAt: started, FinishedAt: s.opts.Now(), Status: RunFailed, Error: run.err.Error()})
-	return RunResult{}, run.err
+	id := FolderName(started, kind)
+	op := s.beginOperation(ctx, held, ActiveOperation{Operation: OperationBackup, BackupID: id, Kind: kind, StartedAt: started})
+	op.end(ctx, &LastRun{ID: id, Kind: kind, StartedAt: started, FinishedAt: s.opts.Now(), Status: RunFailed, Error: cause.Error()})
+	return cause
 }

@@ -154,8 +154,6 @@ type pendingRun struct {
 	// slot is the nightly slot lockScheduled admitted the run for; zero for
 	// a manual run.
 	slot time.Time
-	// err fails a scheduled run lockScheduled could not admit (failAdmission).
-	err error
 }
 
 // New builds a Service.
@@ -300,9 +298,6 @@ func (s *Service) RunTask(ctx context.Context, progress func(float64, string)) (
 		var err error
 		if run, skipped, err = s.lockScheduled(ctx); run == nil {
 			return skipped, err
-		}
-		if run.err != nil {
-			return s.failAdmission(ctx, run)
 		}
 	}
 	held, id, kind := run.held, run.id, run.kind
