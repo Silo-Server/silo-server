@@ -1,10 +1,13 @@
 package scanner
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/models"
 )
@@ -22,10 +25,7 @@ func TestReprobeOfChangedBytesStartsTheChapterThumbnailHoldOverDB(t *testing.T) 
 		fmt.Sprintf("chapter-hold-%d", suffix)).Scan(&folderID); err != nil {
 		t.Fatalf("seed folder: %v", err)
 	}
-	t.Cleanup(func() {
-		_, _ = pool.Exec(ctx, `DELETE FROM media_files WHERE media_folder_id = $1`, folderID)
-		_, _ = pool.Exec(ctx, `DELETE FROM media_folders WHERE id = $1`, folderID)
-	})
+	t.Cleanup(func() { deleteChapterHoldTestFolder(t, pool, folderID) })
 	modifiedAt := time.Now().UTC().Truncate(time.Microsecond)
 	file := models.MediaFile{MediaFolderID: folderID, FilePath: fmt.Sprintf("/tmp/chapter-hold-%d.mkv", suffix), FileSize: 1_000, FileModifiedAt: &modifiedAt}
 	repo := NewFileRepository(pool)
@@ -85,10 +85,7 @@ func TestChapterStateFromAnOlderRevisionIsNotWrittenDB(t *testing.T) {
 		fmt.Sprintf("chapter-revision-%d", suffix)).Scan(&folderID); err != nil {
 		t.Fatalf("seed folder: %v", err)
 	}
-	t.Cleanup(func() {
-		_, _ = pool.Exec(ctx, `DELETE FROM media_files WHERE media_folder_id = $1`, folderID)
-		_, _ = pool.Exec(ctx, `DELETE FROM media_folders WHERE id = $1`, folderID)
-	})
+	t.Cleanup(func() { deleteChapterHoldTestFolder(t, pool, folderID) })
 	modifiedAt := time.Now().UTC().Truncate(time.Microsecond)
 	repo := NewFileRepository(pool)
 	read, err := repo.Upsert(ctx, models.MediaFile{MediaFolderID: folderID, FilePath: fmt.Sprintf("/tmp/chapter-revision-%d.mkv", suffix), FileSize: 1_000, FileModifiedAt: &modifiedAt})
@@ -128,5 +125,18 @@ func TestChapterStateFromAnOlderRevisionIsNotWrittenDB(t *testing.T) {
 	}
 	if err := repo.SetChapterThumbnailFailure(ctx, -1, old, retry, 1, ""); !errors.Is(err, ErrFileNotFound) {
 		t.Fatalf("failure write for a missing file = %v, want ErrFileNotFound", err)
+	}
+}
+
+// deleteChapterHoldTestFolder removes a test folder and its files. A cleanup
+// runs after the test's context is canceled, so it uses its own (#5629 review).
+func deleteChapterHoldTestFolder(t *testing.T, pool *pgxpool.Pool, folderID int) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	for _, sql := range []string{`DELETE FROM media_files WHERE media_folder_id = $1`, `DELETE FROM media_folders WHERE id = $1`} {
+		if _, err := pool.Exec(ctx, sql, folderID); err != nil {
+			t.Errorf("cleanup: %v", err)
+		}
 	}
 }
