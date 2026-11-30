@@ -428,30 +428,37 @@ function applyScanUpdate(queryClient: QueryClient, scan: ScanRun, eventName: str
   }
 }
 
-function updateHistoryImportCaches(queryClient: QueryClient, run?: HistoryImportRun) {
+/**
+ * Refreshes the history import run lists after a run event. A bulk import
+ * sends many events a second and the admin runs list reads each active run,
+ * so the lists go through the coalescing refresh (one read now, then at
+ * most one per window), not one refetch per event. Mappings carry no run
+ * state, so a run event leaves them alone (#5261).
+ */
+function updateHistoryImportCaches(
+  queryClient: QueryClient,
+  refreshQueries: (...filters: QueryFilters[]) => void,
+  run?: HistoryImportRun,
+) {
   if (run) {
     queryClient.setQueryData(historyImportKeys.run(run.id), run);
     queryClient.setQueryData(adminKeys.historyImportAdminRun(run.id), run);
   }
 
-  void queryClient.invalidateQueries({
-    predicate: (query) =>
-      Array.isArray(query.queryKey) &&
-      query.queryKey[0] === historyImportKeys.all[0] &&
-      query.queryKey[1] === "runs",
-  });
-  void queryClient.invalidateQueries({
-    predicate: (query) =>
-      Array.isArray(query.queryKey) &&
-      query.queryKey[0] === adminKeys.historyImportAdminRuns({})[0] &&
-      query.queryKey[1] === adminKeys.historyImportAdminRuns({})[1],
-  });
-  void queryClient.invalidateQueries({
-    predicate: (query) =>
-      Array.isArray(query.queryKey) &&
-      query.queryKey[0] === adminKeys.historyImportMappings(undefined)[0] &&
-      query.queryKey[1] === adminKeys.historyImportMappings(undefined)[1],
-  });
+  refreshQueries(
+    {
+      predicate: (query) =>
+        Array.isArray(query.queryKey) &&
+        query.queryKey[0] === historyImportKeys.all[0] &&
+        query.queryKey[1] === "runs",
+    },
+    {
+      predicate: (query) =>
+        Array.isArray(query.queryKey) &&
+        query.queryKey[0] === adminKeys.historyImportAdminRuns({})[0] &&
+        query.queryKey[1] === adminKeys.historyImportAdminRuns({})[1],
+    },
+  );
 }
 
 function handleUserStateEvent(
@@ -757,7 +764,7 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
         hydrateScans(queryClient, (message.data as ScanRun[]) ?? []);
         break;
       case "history_import":
-        updateHistoryImportCaches(queryClient);
+        updateHistoryImportCaches(queryClient, refreshQueries);
         break;
       case "notifications":
         if (Array.isArray(message.data)) {
@@ -890,7 +897,7 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
         applyScanUpdate(queryClient, message.data as ScanRun, message.event);
         break;
       case "history_import":
-        updateHistoryImportCaches(queryClient, message.data as HistoryImportRun);
+        updateHistoryImportCaches(queryClient, refreshQueries, message.data as HistoryImportRun);
         break;
       case "settings":
         if (message.event === "jellyfin_compat.web_operation.updated") {

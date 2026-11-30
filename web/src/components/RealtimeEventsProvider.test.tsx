@@ -1043,6 +1043,54 @@ describe("RealtimeEventsProvider", () => {
     expect(queryClient.getQueryState(homeRow)?.isInvalidated).toBe(true);
   });
 
+  // A bulk import sends an event per run change. The admin page's runs list
+  // reads each active run, so a burst costs one read now and one catch-up,
+  // and the mappings list, which holds no run state, isn't read again (#5261).
+  it("coalesces history import run events and leaves the mappings list alone", async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const runs = vi.fn(async () => ({ pages: [], pageParams: [] }));
+    const mappings = vi.fn(async () => []);
+    mockState.profile = { id: "profile-1", has_pin: false };
+
+    await renderProvider(
+      queryClient,
+      <>
+        <Observe
+          queryKey={[...adminKeys.historyImportAdminRuns({ source_id: 1 }), "scope"]}
+          queryFn={runs}
+        />
+        <Observe queryKey={[...adminKeys.historyImportMappings(1), "scope"]} queryFn={mappings} />
+      </>,
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(runs).toHaveBeenCalledTimes(1);
+    expect(mappings).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      for (let index = 0; index < 50; index++) {
+        FakeWebSocket.instances[0]?.emitMessage({
+          type: "event",
+          channel: "history_import",
+          event: "history_import.run.updated",
+          data: { id: `run-${index % 5}`, status: "running" },
+        });
+      }
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(6_000);
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(6_000);
+    });
+
+    // The first load, one read for the burst and one catch-up.
+    expect(runs.mock.calls.length).toBeGreaterThanOrEqual(2);
+    expect(runs.mock.calls.length).toBeLessThanOrEqual(3);
+    expect(mappings).toHaveBeenCalledTimes(1);
+  });
+
   it("refetches request state once per burst of request notifications, for any profile", async () => {
     const queryClient = new QueryClient();
     const refreshed = [
