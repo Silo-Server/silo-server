@@ -3891,9 +3891,7 @@ func (s *DetailService) buildEpisodeDetail(ctx context.Context, episode *models.
 		airDate := episode.AirDate.Format("2006-01-02")
 		detail.AirDate = &airDate
 	}
-	if episode.Title == "" {
-		detail.Title = fmt.Sprintf("Episode %d", episode.EpisodeNumber)
-	}
+	detail.Title = episode.DisplayTitle()
 
 	detail.PosterURL = s.PresignImageURL(ctx, episode.StillPath, "still", string(filter.ImageSizeFor(imagesize.SlotPoster)))
 	detail.BackdropURL = seriesCtx.backdropURL

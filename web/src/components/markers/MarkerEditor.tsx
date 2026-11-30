@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Loader2, Trash2 } from "lucide-react";
 import {
   Dialog,
@@ -10,23 +10,131 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import type {
   FileMarkersResponse,
+  FileVersion,
   MarkerEditAuditEntry,
   MarkerKind,
   MarkerSegment,
+  PlaybackVariant,
   SetMarkersRequest,
 } from "@/api/types";
 import { MARKER_KINDS, MARKER_LABEL_KEYS, formatClock, parseClock } from "@/lib/markers";
 import { type MessageKey, numberText, type Translate, useT } from "@/i18n";
-import { useItemMarkerHistory, useItemMarkers, useSetItemMarkers } from "@/hooks/queries/markers";
+import {
+  useFileMarkerHistory,
+  useFileMarkers,
+  useItemMarkerHistory,
+  useItemMarkers,
+  useSetFileMarkers,
+  useSetItemMarkers,
+} from "@/hooks/queries/markers";
 import { useIsActingAdmin } from "@/hooks/useIsActingAdmin";
 import { formatTime, preferredDateLocale } from "@/lib/datetime";
+import { buildDetailLine, buildQualitySummary } from "@/pages/ItemDetail/components/VersionFlyout";
+import { buildEditionOptions } from "@/pages/ItemDetail/components/versionOptions";
 
 interface MarkerEditorProps {
   itemId: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /**
+   * The item's versions. Markers are stored per file, so with versions the
+   * editor edits one version's file, and offers a picker when there are
+   * several. Without them it edits the item's primary file.
+   */
+  versions?: FileVersion[];
+  playbackVariants?: PlaybackVariant[];
+  /** The version the editor starts on: the one the title page plays. */
+  defaultFileId?: number;
+}
+
+interface VersionOption {
+  fileId: number;
+  label: string;
+  fileName?: string;
+  /** Size and source, shown when another version has the same label. */
+  detail?: string;
+  /** The file name is shown too when label and detail still match another's. */
+  showFileName?: boolean;
+}
+
+/**
+ * The versions the editor offers, in the version picker's order and wording.
+ * Versions that would read the same add the picker's size and source line,
+ * and then their file name.
+ */
+function markerVersionOptions(
+  t: Translate,
+  versions: FileVersion[] | undefined,
+  playbackVariants: PlaybackVariant[] | undefined,
+): VersionOption[] {
+  if (!versions?.length) return [];
+  const editions = buildEditionOptions(t, playbackVariants, versions);
+  // Each version, then the later parts of split presentations: markers
+  // belong to each part's own file.
+  const options = editions.flatMap((edition) =>
+    [...edition.versions, ...edition.allVersions.filter((v) => !edition.versions.includes(v))].map(
+      (version) => {
+        const quality = buildQualitySummary(version);
+        const detail = buildDetailLine(version);
+        const summary =
+          quality || detail || t("web.detail.versions.fileIdFallback", { id: version.file_id });
+        let label = editions.length > 1 ? `${edition.label} · ${summary}` : summary;
+        // Parts of a split title share a quality; name the part.
+        const part = version.presentation_part_index;
+        if ((version.presentation_part_total ?? 0) > 1 && part != null) {
+          label = t("web.issues.version.part", { label, part });
+        }
+        return {
+          fileId: version.file_id,
+          label,
+          fileName: version.file_name,
+          detail: quality ? detail : "",
+        };
+      },
+    ),
+  );
+  const sameLabel = (a: VersionOption, b: VersionOption) => a !== b && a.label === b.label;
+  const withDetail = options.map((option) => ({
+    ...option,
+    detail: options.some((o) => sameLabel(o, option)) ? option.detail : undefined,
+  }));
+  return withDetail.map((option) => ({
+    ...option,
+    showFileName:
+      !!option.fileName &&
+      withDetail.some((o) => sameLabel(o, option) && o.detail === option.detail),
+  }));
+}
+
+/** Joins an option's parts, as the version picker does. */
+const SEPARATOR = " · ";
+
+/**
+ * An option's text, as one span so the select's flex row doesn't gap it; a
+ * file name reads in its own direction.
+ */
+function VersionOptionText({ option }: { option: VersionOption }) {
+  const text = [option.label, option.detail].filter(Boolean).join(SEPARATOR);
+  return (
+    <span>
+      {text}
+      {option.showFileName && (
+        <>
+          {SEPARATOR}
+          <span dir="auto">{option.fileName}</span>
+        </>
+      )}
+    </span>
+  );
 }
 
 type FieldState = Record<MarkerKind, { start: string; end: string }>;
@@ -42,15 +150,12 @@ function fieldsFromResponse(data: FileMarkersResponse): FieldState {
 
 /**
  * Curator dialog for editing a catalog item's intro/recap/credits/preview
- * markers by typing timecodes. Edits save as source="manual" via the
- * authenticated markers API.
+ * markers by typing timecodes. Markers belong to one file, so an item with
+ * several versions gets a version picker. Edits save as source="manual" via
+ * the authenticated markers API.
  */
-export function MarkerEditor({ itemId, open, onOpenChange }: MarkerEditorProps) {
+export function MarkerEditor({ open, onOpenChange, ...body }: MarkerEditorProps) {
   const t = useT();
-  const isAdmin = useIsActingAdmin();
-  const { data, isLoading, isError } = useItemMarkers(itemId, { enabled: open });
-  const history = useItemMarkerHistory(itemId, { enabled: open && isAdmin, limit: 25 });
-
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-2xl">
@@ -58,50 +163,132 @@ export function MarkerEditor({ itemId, open, onOpenChange }: MarkerEditorProps) 
           <DialogTitle>{t("web.markers.editTitle")}</DialogTitle>
           <DialogDescription>{t("web.markers.dialog.description")}</DialogDescription>
         </DialogHeader>
-
-        {isLoading ? (
-          <div className="text-muted-foreground flex items-center justify-center py-8">
-            <Loader2 className="size-5 animate-spin" />
-          </div>
-        ) : isError || !data ? (
-          <p className="text-destructive py-6 text-center text-sm">
-            {t("web.markers.dialog.loadFailed")}
-          </p>
-        ) : (
-          // Keyed by file id so the form re-initializes from fresh data without
-          // a state-syncing effect.
-          <MarkerEditorForm
-            key={data.file_id}
-            itemId={itemId}
-            data={data}
-            history={isAdmin ? (history.data ?? []) : []}
-            historyLoading={isAdmin && history.isLoading}
-            showHistory={isAdmin}
-            onClose={() => onOpenChange(false)}
-          />
-        )}
+        <MarkerEditorBody {...body} onClose={() => onOpenChange(false)} />
       </DialogContent>
     </Dialog>
   );
 }
 
-function MarkerEditorForm({
+/**
+ * The dialog's contents. They mount with each opening and unmount on close, so
+ * each opening starts on the title page's version, and a save still running
+ * from an earlier opening can't close or lock this one.
+ */
+function MarkerEditorBody({
   itemId,
+  versions,
+  playbackVariants,
+  defaultFileId,
+  onClose,
+}: Omit<MarkerEditorProps, "open" | "onOpenChange"> & { onClose: () => void }) {
+  const t = useT();
+  const isAdmin = useIsActingAdmin();
+  const options = useMemo(
+    () => markerVersionOptions(t, versions, playbackVariants),
+    [t, versions, playbackVariants],
+  );
+  // Starts on the version the title page played when the dialog opened, so a
+  // title refresh that moves the page's default doesn't swap the file mid-edit.
+  const [pickedFileId, setPickedFileId] = useState(defaultFileId);
+  // The picked version, else the one the title page plays, else the first.
+  const offered = (id: number | undefined) => options.find((o) => o.fileId === id);
+  const selected = offered(pickedFileId) ?? offered(defaultFileId) ?? options[0];
+  const fileId = selected?.fileId;
+  const byFile = fileId != null;
+
+  const itemMarkers = useItemMarkers(itemId, { enabled: !byFile });
+  const fileMarkers = useFileMarkers(itemId, fileId, { enabled: byFile });
+  const itemHistory = useItemMarkerHistory(itemId, { enabled: isAdmin && !byFile, limit: 25 });
+  const fileHistory = useFileMarkerHistory(fileId, { enabled: isAdmin && byFile, limit: 25 });
+  const setItemMarkers = useSetItemMarkers(itemId);
+  const setFileMarkers = useSetFileMarkers(itemId);
+  const saving = setItemMarkers.isPending || setFileMarkers.isPending;
+  const save = (body: SetMarkersRequest, onSaved: () => void) => {
+    if (fileId != null) setFileMarkers.mutate({ fileId, body }, { onSuccess: onSaved });
+    else setItemMarkers.mutate(body, { onSuccess: onSaved });
+  };
+  const { data, isLoading, isError } = byFile ? fileMarkers : itemMarkers;
+  const history = byFile ? fileHistory : itemHistory;
+
+  return (
+    <>
+      {options.length > 1 && selected && (
+        <div className="grid grid-cols-[5.5rem_1fr] items-center gap-x-2 gap-y-1">
+          <span className="text-sm font-medium">{t("web.detail.versions.versionButton")}</span>
+          <Select
+            value={String(selected.fileId)}
+            disabled={saving}
+            onValueChange={(v) => setPickedFileId(Number(v))}
+          >
+            <SelectTrigger
+              aria-label={t("web.detail.versions.versionButton")}
+              className="w-full min-w-0 *:data-[slot=select-value]:min-w-0 [&_[data-slot=select-value]>span]:truncate"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {options.map((option) => (
+                <SelectItem key={option.fileId} value={String(option.fileId)}>
+                  <VersionOptionText option={option} />
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          {selected.fileName && (
+            <span
+              dir="auto"
+              className="text-muted-foreground col-start-2 w-fit max-w-full truncate text-xs"
+            >
+              {selected.fileName}
+            </span>
+          )}
+        </div>
+      )}
+
+      {isLoading ? (
+        <div className="text-muted-foreground flex items-center justify-center py-8">
+          <Loader2 className="size-5 animate-spin" />
+        </div>
+      ) : isError || !data ? (
+        <p className="text-destructive py-6 text-center text-sm">
+          {t("web.markers.dialog.loadFailed")}
+        </p>
+      ) : (
+        // Keyed by file id so the form re-initializes from fresh data without
+        // a state-syncing effect.
+        <MarkerEditorForm
+          key={data.file_id}
+          data={data}
+          save={save}
+          saving={saving}
+          history={isAdmin ? (history.data ?? []) : []}
+          historyLoading={isAdmin && history.isLoading}
+          showHistory={isAdmin}
+          onClose={onClose}
+        />
+      )}
+    </>
+  );
+}
+
+function MarkerEditorForm({
   data,
+  save,
+  saving,
   history,
   historyLoading,
   showHistory,
   onClose,
 }: {
-  itemId: string;
   data: FileMarkersResponse;
+  save: (body: SetMarkersRequest, onSaved: () => void) => void;
+  saving: boolean;
   history: MarkerEditAuditEntry[];
   historyLoading: boolean;
   showHistory: boolean;
   onClose: () => void;
 }) {
   const t = useT();
-  const setMarkers = useSetItemMarkers(itemId);
   const [fields, setFields] = useState<FieldState>(() => fieldsFromResponse(data));
   const [error, setError] = useState<string | null>(null);
 
@@ -150,7 +337,7 @@ function MarkerEditorForm({
       onClose();
       return;
     }
-    setMarkers.mutate(body, { onSuccess: () => onClose() });
+    save(body, onClose);
   };
 
   return (
@@ -195,8 +382,8 @@ function MarkerEditorForm({
         <Button variant="outline" onClick={onClose}>
           {t("common.cancel")}
         </Button>
-        <Button onClick={handleSave} disabled={setMarkers.isPending}>
-          {setMarkers.isPending && <Loader2 className="size-4 animate-spin" />}
+        <Button onClick={handleSave} disabled={saving}>
+          {saving && <Loader2 className="size-4 animate-spin" />}
           {t("web.markers.save")}
         </Button>
       </DialogFooter>

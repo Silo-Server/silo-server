@@ -25,6 +25,7 @@ import { useT } from "@/i18n";
 
 import { copyTextToClipboard } from "@/lib/clipboard";
 import { libraryIdsOfFiles } from "@/lib/itemLibraries";
+import { itemTypeLabel } from "@/lib/itemTypeLabels";
 import { cn } from "@/lib/utils";
 import { formatDecimal } from "@/lib/numberFormat";
 
@@ -297,7 +298,7 @@ export default function MatchItemDialog({
               </span>
             ) : null}
             <Badge variant="secondary" className="ms-2 text-[0.625rem]">
-              {item.type}
+              {itemTypeLabel(t, item.type)}
             </Badge>
           </div>
 

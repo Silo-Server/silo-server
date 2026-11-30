@@ -181106,6 +181106,12 @@
       "value": "Įjungti subtitrus"
     }
   ],
+  "web.subtitles.menu.generateWithAi": [
+    {
+      "type": 0,
+      "value": "Generuoti subtitrus naudojant DI…"
+    }
+  ],
   "web.subtitles.menu.heading": [
     {
       "type": 0,

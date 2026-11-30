@@ -2440,12 +2440,13 @@ html[data-navigation-direction]::view-transition-new(main-content) {
 
      The 12-column layout needs both Tailwind's lg (64rem) and 1024px. Rem in a
      media query follows the browser's default font size. With a larger
-     default, lg is past 1024px, and widgets' own lg: layouts (the Health
+     default, lg is past 1024px, and widgets' own wide layouts (the Health
      Strip's six columns) only fit their row from there. With a smaller one,
      lg comes before 1024px, where the fixed 240px sidebar and the widgets'
      px-sized text leave too little room for 12 columns. DashboardGrid's
-     resize handle and Now Playing's FIXED_ROWS_QUERY use the same pair, so the
-     handle shows exactly where spans and rows apply. */
+     resize handle, Now Playing's FIXED_ROWS_QUERY and the Health Strip's six
+     columns use the same pair, so the handle shows exactly where spans and
+     rows apply. */
   .admin-widget-grid {
     display: grid;
     grid-template-columns: 1fr;
@@ -2746,10 +2747,16 @@ html[data-navigation-direction]::view-transition-new(main-content) {
 
      `.follows-sidebar-collapse` gives the same hold to other chrome mounted
      above the routes that is placed from `--app-sidebar-offset`, such as the
-     background watch bar. The hold is the distance the element itself moves
-     when the offset snaps: the sidebar's full 196px for chrome pinned to its
-     edge, as the banner is. Chrome centred between the sidebar and the far
-     edge moves half that, so it sets `--sidebar-follow-shift: 98px`. */
+     background watch bar and the audiobook mini bar. The hold is the distance
+     the element itself moves when the offset snaps: the sidebar's full 196px
+     for chrome pinned to its edge, as the banner and the mini bar are. Chrome
+     centred between the sidebar and the far edge moves half that, so it sets
+     `--sidebar-follow-shift: 98px`.
+
+     Leaving a title's page while the rail is hover-expanded doesn't move the
+     sidebar at all: it is already 260px wide. AppSidebar sets
+     `data-sidebar-overlay-expanded` then, and the expand hold is skipped so
+     this chrome snaps with the offset instead of sliding over the sidebar. */
   /* While the banner holds its previous offset it is translated right, so its
      right edge sits briefly past the viewport. Layout already clips its own
      subtree this way; the banner is mounted above it, so the app root needs the
@@ -2772,7 +2779,9 @@ html[data-navigation-direction]::view-transition-new(main-content) {
       transform: translateX(calc(var(--sidebar-follow-shift, 196px) * var(--dir-sign)));
       transition: none;
     }
-    :root:not([data-sidebar-collapsed="true"])[data-sidebar-visual-collapsed="true"]
+    :root:not([data-sidebar-collapsed="true"])[data-sidebar-visual-collapsed="true"]:not(
+        [data-sidebar-overlay-expanded="true"]
+      )
       :is(.impersonation-banner, .follows-sidebar-collapse) {
       transform: translateX(calc(var(--sidebar-follow-shift, 196px) * -1 * var(--dir-sign)));
       transition: none;
