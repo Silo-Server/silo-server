@@ -211,3 +211,38 @@ func TestBrowseItemsWithoutLimitShufflesBeforeStartIndex(t *testing.T) {
 		t.Fatal("no item from before StartIndex in title order came back")
 	}
 }
+
+// detailBatchContent records the IDs each detail batch names.
+type detailBatchContent struct {
+	pagedLibraryContent
+	batches []int
+}
+
+func (s *detailBatchContent) GetItemDetailsByIDs(_ context.Context, _ *Session, ids []string, _ *int, _ detailBatchOptions) (map[string]*upstreamItemDetail, error) {
+	s.batches = append(s.batches, len(ids))
+	return map[string]*upstreamItemDetail{}, nil
+}
+
+// A browse without Limit that asks for detail fields reads details a catalog
+// page at a time, so no batch names the whole library.
+func TestBrowseItemsWithoutLimitBoundsDetailBatches(t *testing.T) {
+	content := &detailBatchContent{pagedLibraryContent: pagedLibraryContent{n: 2037}}
+	codec := NewResourceIDCodec()
+	h := &ItemsHandler{
+		catalogUserState: true,
+		content:          content,
+		codec:            codec,
+		mapper:           newMapper(codec, &config.Config{}),
+		userData:         &mockUserDataService{},
+		images:           NewImageCache(time.Hour, time.Now),
+	}
+
+	result := performItemsRequest(t, h, "/Items?IncludeItemTypes=Movie&Recursive=true&Fields=MediaSources")
+
+	if len(result.Items) != 2037 {
+		t.Fatalf("items = %d, want 2037", len(result.Items))
+	}
+	if want := []int{1000, 1000, 37}; !slices.Equal(content.batches, want) {
+		t.Fatalf("detail batches = %v, want %v", content.batches, want)
+	}
+}

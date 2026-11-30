@@ -38,6 +38,10 @@ func resolveFavoritesForContentIDs(ctx context.Context, session *Session, userDa
 
 	favorites := make(map[string]bool, len(normalized))
 	for chunk := range slices.Chunk(normalized, userStateLookupChunk) {
+		// The SQLite store doesn't watch ctx, so a canceled request stops here.
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		found, err := userData.ListFavoritesByMediaItems(ctx, session, chunk)
 		if err != nil {
 			return nil, err
@@ -64,6 +68,10 @@ func resolveProgressForContentIDs(ctx context.Context, session *Session, userDat
 
 	progress := make(map[string]*upstreamProgress, len(normalized))
 	for chunk := range slices.Chunk(normalized, userStateLookupChunk) {
+		// The SQLite store doesn't watch ctx, so a canceled request stops here.
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		found, err := userData.ListProgressByMediaItems(ctx, session, chunk)
 		if err != nil {
 			return nil, err

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"math"
 	"math/rand/v2"
 	"net/http"
@@ -3024,6 +3025,20 @@ func (h *ItemsHandler) batchListItemDetails(ctx context.Context, session *Sessio
 	if len(contentIDs) == 0 {
 		return nil
 	}
+	// A browse without Limit can list a whole library (#5312). Read it a
+	// catalog page at a time, so one batch never names the whole library and a
+	// failed batch falls back to per-item reads for at most one page.
+	if len(contentIDs) > compatBrowseMaxLimit {
+		all := make(map[string]*upstreamItemDetail, len(contentIDs))
+		for chunk := range slices.Chunk(contentIDs, compatBrowseMaxLimit) {
+			details := h.batchListItemDetails(ctx, session, chunk, libraryID, fields)
+			if ctx.Err() != nil {
+				return nil
+			}
+			maps.Copy(all, details)
+		}
+		return all
+	}
 	if details, err := h.content.GetItemDetailsByIDs(ctx, session, contentIDs, libraryID, detailBatchOptions{Fields: fields}); err == nil {
 		return details
 	}
@@ -3032,6 +3047,9 @@ func (h *ItemsHandler) batchListItemDetails(ctx context.Context, session *Sessio
 	}
 	details := make(map[string]*upstreamItemDetail, len(contentIDs))
 	for _, id := range contentIDs {
+		if ctx.Err() != nil {
+			return nil
+		}
 		detail, derr := h.content.GetItemDetail(ctx, session, id, libraryID)
 		if derr != nil || detail == nil {
 			continue
