@@ -1774,3 +1774,4 @@
 ./internal/catalog/filesplit TestMoveStateSkipsAParkedEpisodeDB
 ./internal/catalog TestSpannedEpisodesSkipAParkedEpisodeDB
 ./internal/catalog TestSeasonAvailabilityCountsAFileAnchoredInSpecialsDB
+./internal/api/handlers TestAdminSectionFromPresetKeysItsTitleDB

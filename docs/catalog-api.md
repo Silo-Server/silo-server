@@ -114,7 +114,10 @@ taste-match section shows a new profile (`home.section.popularOnServer`,
 (`home.section.forYou`, `home.section.becauseYouEnjoy` with `genres`, the cluster's
 comma-separated genre names, `home.section.pickedFromYourHistory`,
 `home.section.profilesLikeYouEnjoyed`). A home row that still
-holds the older default "Trending on Server" carries `home.section.trendingOnServer`. A seasonal
+holds the older default "Trending on Server" carries `home.section.trendingOnServer`. A row an
+admin adds from a section gallery preset (`createAdminSection`, `bulkCreateAdminSections`) while
+keeping the preset's name as its title carries the preset's `display_name_key`, such as
+`home.recipe.watchlistDefault.name`, until the row is renamed. A seasonal
 row's in-season title carries `home.section.seasonal.<theme>.<vibe>` while it is a built-in
 vibe's own title; a title an admin set for the theme or a custom holiday has none. The built-in
 rows of the Requests Discover page (`row_order` and the rows of `listDiscoverSections`,
