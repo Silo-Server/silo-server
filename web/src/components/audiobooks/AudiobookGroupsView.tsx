@@ -244,14 +244,17 @@ export default function AudiobookGroupsView({
   const failedWithNothingLoaded =
     (isError || (isPaused && data === undefined)) && groups.length === 0;
   const refreshFailed = isError && groups.length > 0;
+  // After a later page fails, the sentinel would observe again and refetch it
+  // at once, over and over while it stays in view. Wait for Try again instead.
+  const canLoadNextPage = Boolean(hasNextPage) && !isFetchingNextPage && !isFetchNextPageError;
   const loadNextPage = useCallback(() => {
-    if (hasNextPage && !isFetchingNextPage) {
+    if (canLoadNextPage) {
       void fetchNextPage();
     }
-  }, [fetchNextPage, hasNextPage, isFetchingNextPage]);
+  }, [canLoadNextPage, fetchNextPage]);
   const sentinelRef = useIntersectionObserver({
     onIntersect: loadNextPage,
-    enabled: Boolean(hasNextPage) && !isFetchingNextPage,
+    enabled: canLoadNextPage,
   });
 
   const isSeries = groupBy === "series";

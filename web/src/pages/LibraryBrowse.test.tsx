@@ -1,5 +1,5 @@
 import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -82,6 +82,30 @@ describe("library browse while offline", () => {
   });
 });
 
+function authorsPage({ hasMore }: { hasMore: boolean }) {
+  return {
+    pages: [
+      {
+        groups: [
+          {
+            name: "Ursula K. Le Guin",
+            item_count: 3,
+            total_duration_seconds: 36000,
+            in_progress_count: 0,
+            finished_count: 0,
+            poster_urls: [],
+          },
+        ],
+        total: hasMore ? 2 : 1,
+        total_exact: true,
+        has_more: hasMore,
+        next_cursor: hasMore ? "next" : undefined,
+      },
+    ],
+    pageParams: [""],
+  };
+}
+
 describe("audiobook group tabs after a failed refresh", () => {
   beforeEach(() => {
     installPolicyStorageMocks();
@@ -100,31 +124,48 @@ describe("audiobook group tabs after a failed refresh", () => {
     await screen.findByText("Couldn't load these authors");
 
     const key = catalogKeys.audiobookGroups(7, "author", "count", "");
-    client.setQueryData(key, {
-      pages: [
-        {
-          groups: [
-            {
-              name: "Ursula K. Le Guin",
-              item_count: 3,
-              total_duration_seconds: 36000,
-              in_progress_count: 0,
-              finished_count: 0,
-              poster_urls: [],
-            },
-          ],
-          total: 1,
-          total_exact: true,
-          has_more: false,
-        },
-      ],
-      pageParams: [""],
-    });
+    client.setQueryData(key, authorsPage({ hasMore: false }));
     await client.invalidateQueries({ queryKey: key });
 
     expect(await screen.findByText("Couldn't refresh this library.")).toBeTruthy();
     expect(screen.getByText("Ursula K. Le Guin")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+    client.clear();
+  });
+
+  // The sentinel stays in view after a later page fails. It must not fetch
+  // that page again by itself, or Try again stays disabled behind an endless
+  // retry.
+  it("waits for Try again after a later page fails", async () => {
+    // Report the sentinel in view as soon as it is observed.
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        constructor(private readonly callback: IntersectionObserverCallback) {}
+        observe() {
+          this.callback(
+            [{ isIntersecting: true } as IntersectionObserverEntry],
+            this as unknown as IntersectionObserver,
+          );
+        }
+        disconnect() {}
+      },
+    );
+    const fetchMock = vi.fn<typeof fetch>().mockRejectedValue(new TypeError("offline"));
+    vi.stubGlobal("fetch", fetchMock);
+    const client = showLibrary({ libraryType: "audiobook", browseType: "authors" });
+    await screen.findByText("Couldn't load these authors");
+    fetchMock.mockClear();
+
+    client.setQueryData(
+      catalogKeys.audiobookGroups(7, "author", "count", ""),
+      authorsPage({ hasMore: true }),
+    );
+
+    expect(await screen.findByText("Some items couldn't be loaded.")).toBeTruthy();
+    const tryAgain = screen.getByRole("button", { name: "Try again" }) as HTMLButtonElement;
+    await waitFor(() => expect(tryAgain.disabled).toBe(false));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
     client.clear();
   });
 });
