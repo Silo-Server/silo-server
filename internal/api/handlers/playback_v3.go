@@ -7039,8 +7039,8 @@ func sameStringMultisetV3(left, right []string) bool {
 // A/V transport: the HLS generation, or the original file a direct play
 // streams. Subtitle identity and claims are intentionally excluded:
 // those are the point of the replan and are delivered by the independently
-// addressed sidecar artifact. Every field that can change FFmpeg's audio/video
-// output remains part of the comparison.
+// addressed sidecar artifact. Every field that can change the audio and video
+// bytes the stream carries remains part of the comparison.
 func sidecarOnlyReplanV3(record *playback.AttemptRecordV3, candidate *playback.PlanV3, candidateRecipe playback.ExecutableRecipeV3, outputContextID string) (playback.ExecutableRecipeV3, bool) {
 	if record == nil || candidate == nil || record.CurrentPlan.Stream.URL == "" ||
 		!record.FrozenRecipe.ValidFor(record.CurrentPlan) || !candidateRecipe.ValidFor(*candidate) ||
@@ -7233,7 +7233,9 @@ func retainedPlanLastsV3(record *playback.AttemptRecordV3, now time.Time) bool {
 // path must not be told to stay on it. A proxy URL must still be that proxy's
 // published base for the client's access path followed by its /stream/
 // routes: the client may have moved to another path, or the proxy may have
-// lost or changed the base it publishes.
+// lost or changed the base it publishes. The proxy must also still be the
+// enabled node the session's egress names: a direct-play token carries that
+// node's id, which a proxy registered again at the same URL refuses.
 func (h *PlaybackHandler) reusedMediaOriginCurrentV3(ctx context.Context, session *playback.Session, streamURL string) bool {
 	if session == nil {
 		return false
@@ -7254,7 +7256,7 @@ func (h *PlaybackHandler) reusedMediaOriginCurrentV3(ctx context.Context, sessio
 		return false
 	}
 	node, ok := lookup.ProxyNodeByURL(session.RoutingEgressNodeURL)
-	if !ok {
+	if !ok || !node.Enabled || node.ID != session.RoutingEgressNodeID {
 		return false
 	}
 	base := node.MediaURLFor(netaccess.PathFromContext(ctx), directMediaFromContext(ctx))
@@ -7263,13 +7265,16 @@ func (h *PlaybackHandler) reusedMediaOriginCurrentV3(ctx context.Context, sessio
 
 // hasActiveTransportV3 reports whether the session still runs the transport
 // its current plan published. Direct play has nothing to keep running: the
-// URL it published serves the file for as long as its token is valid.
+// URL it published serves the file for as long as its token is valid. Its
+// routing checks read this process's session, so that session must be the one
+// that committed the current plan; a session another API process rebuilt from
+// an older stream token carries no plan and may name an older route.
 func (h *PlaybackHandler) hasActiveTransportV3(session *playback.Session, record *playback.AttemptRecordV3) bool {
 	if h == nil || session == nil {
 		return false
 	}
 	if record != nil && record.CurrentPlan.Delivery == playback.DeliveryOriginalHTTPV3 {
-		return session.PlayMethod == playback.PlayDirect
+		return session.PlayMethod == playback.PlayDirect && session.PlanID != "" && session.PlanID == record.CurrentPlanID
 	}
 	if session.TranscodeNodeURL != "" {
 		return true

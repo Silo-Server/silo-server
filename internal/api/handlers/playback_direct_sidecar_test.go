@@ -145,7 +145,7 @@ func TestSubtitleOnlyReplanKeepsDirectPlayStreamURL(t *testing.T) {
 			handler.ItemAccess = allowAllPlaybackItemAccess{}
 			handler.PlaybackConfig = playbackTestConfig(writePlaybackTestFFmpeg(t), t.TempDir())
 			presetLocalRegistryV3(handler, playback.NewTransformationRegistryV3(nil))
-			proxy := &nodepool.Node{ID: 42, URL: "http://proxy-1.example"}
+			proxy := &nodepool.Node{ID: 42, Enabled: true, URL: "http://proxy-1.example"}
 			handler.NodePlanner = &progressiveFallbackPlannerV3{proxy: proxy}
 			handler.v3RouteNodeProbe = func(context.Context, string) bool { return true }
 
