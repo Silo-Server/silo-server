@@ -171,6 +171,16 @@ type copySeekAnchorResolver func(
 	segmentDuration int,
 ) (float64, int, error)
 
+// transcodeStartResolver is playback.ResolveTranscodeStart's signature.
+type transcodeStartResolver func(
+	ctx context.Context,
+	ffmpegPath string,
+	inputPath string,
+	requestedSeconds float64,
+	durationSeconds float64,
+	segmentDuration int,
+) (float64, error)
+
 // PlaybackHandler handles playback session HTTP endpoints.
 type PlaybackHandler struct {
 	Connections *connectionstore.Store
@@ -286,6 +296,8 @@ type PlaybackHandler struct {
 	PlaybackConfig func() config.PlaybackConfig
 	FFmpegLogSink  playback.FFmpegLogSink
 	copySeekAnchor copySeekAnchorResolver
+	// transcodeStart is a test seam; nil uses playback.ResolveTranscodeStart.
+	transcodeStart transcodeStartResolver
 	// autoTranscodePipelineV3 is a test seam for the hw_accel=auto fallback
 	// pipeline; nil uses playback.NewAutoTranscodePipeline.
 	autoTranscodePipelineV3 func(context.Context, playback.TranscodeOpts) *playback.AutoTranscodePipeline
@@ -404,39 +416,6 @@ func NewPlaybackHandler(sessionMgr SessionManagerInterface, opts ...FilePathReso
 	h.tm.RestoreReconstructedClient = h.restoreReconstructedClient
 	h.tm.StreamEndsFn = func() *playback.StreamEndRecorder { return h.StreamEnds }
 	h.tm.RestoreReconstructedWatch = h.restoreReconstructedWatch
-	h.tm.OnFFmpegCrash = func(ctx context.Context, sessionID string, dead *playback.TranscodeSession) {
-		// ffmpeg crash — tear the session down; a client holding a valid stream
-		// token can reconstruct it on the next request.
-		//
-		// Compare-and-delete the dead transcode first: between ffmpeg's error exit
-		// and this teardown a reconstruct may have registered a fresh successor
-		// under the same id. CloseTranscodeSessionIf only removes (and Close()s, which
-		// reaps the shared output dir) the entry when it is still the dead session;
-		// if a successor won, it leaves the live one untouched and we must NOT tear
-		// down the reconstructed playback session that now backs it.
-		var nodeURL string
-		if s, err := h.sessionMgr.GetSession(sessionID); err == nil {
-			nodeURL = s.TranscodeNodeURL
-		}
-		if successor := h.tm.GetTranscodeSession(sessionID); successor != nil && successor != dead {
-			// A reconstruct already replaced the crashed process; the live successor
-			// and its session stand. Cheap fast-path only — the authoritative gate is
-			// the compare-and-delete result below.
-			return
-		}
-		// CloseTranscodeSessionIf is the authoritative gate: a successor may register
-		// under the same id between the pre-check above and here. We only tear down the
-		// upstream playback session when the compare-and-delete actually matched the
-		// dead transcode. When it returns false a successor owns the session — do
-		// nothing further, or finalizeSessionStopWithResult's unconditional CloseTranscodeSession
-		// would reap the live successor's output dir mid-serve.
-		if !h.tm.CloseTranscodeSessionIf(sessionID, dead, nodeURL) {
-			return
-		}
-		if err := h.stopPlaybackSessionByID(ctx, sessionID, ""); err != nil && !errors.Is(err, playback.ErrSessionNotFound) {
-			slog.ErrorContext(ctx, "failed to stop playback after local transcode exit", "component", "api", "session", sessionID, "error", err, "playback_session_id", sessionID)
-		}
-	}
 	if reg, ok := sessionMgr.(interface {
 		RegisterReconstructed(s *playback.Session) *playback.Session
 		RegisterReconstructedWithLimits(ctx context.Context, s *playback.Session) (*playback.Session, error)
@@ -1502,7 +1481,7 @@ func (h *PlaybackHandler) finalizeSessionStopWithResult(ctx context.Context, ses
 	h.cancelPlaybackStartSideEffectsV3(ctx, session.ID)
 	h.cleanupStoppedSessionTransport(ctx, session)
 	if reason.userInitiated() || session.TranscodeNodeURL != "" {
-		// A system teardown (an FFmpeg exit) leaves the
+		// A system teardown (a copy-safety stop) leaves the
 		// attempt live for the client's next request to rebuild, as a stream
 		// token would; only a real stop retires the recovery card. A remote
 		// transport is the exception: the teardown above stopped its node job
@@ -2139,41 +2118,36 @@ func compatCopyWithoutProgress(session *playback.Session) bool {
 	return session.IsJellyfinCompat && session.Position <= 0
 }
 
-// playbackSeasonEpisodeLister lists a season's available episodes. The
-// catalog episode repository behind EpisodeLookup implements it.
-type playbackSeasonEpisodeLister interface {
-	ListBySeason(ctx context.Context, seriesID string, seasonNum int) ([]*models.Episode, error)
+// playbackSpannedEpisodeLister lists the later episodes a multi-episode file
+// serves. The catalog episode repository behind EpisodeLookup implements it
+// (catalog.SpannedEpisodesSQL, the span every other reader uses).
+type playbackSpannedEpisodeLister interface {
+	SpannedEpisodeIDs(ctx context.Context, fileID int) ([]string, error)
 }
+
+var _ playbackSpannedEpisodeLister = (*catalog.EpisodeRepository)(nil)
 
 // spannedEpisodeTargets finds the later episodes of a completed
 // multi-episode file watched. Playback records the file against its first
 // episode only, and each later episode of the range resolves to the same file,
 // so leaving them unwatched would offer the file again as the next episode.
+// The range is in the numbers the file is named with, which a series shown in
+// another order does not show.
 func (h *PlaybackHandler) spannedEpisodeTargets(ctx context.Context, file *models.MediaFile) ([]watchstate.LeafWatchTarget, error) {
 	if file.EpisodeID == "" || file.MultiEpisodeEnd <= file.MultiEpisodeStart {
 		return nil, nil
 	}
-	lister, ok := h.EpisodeLookup.(playbackSeasonEpisodeLister)
+	lister, ok := h.EpisodeLookup.(playbackSpannedEpisodeLister)
 	if !ok {
 		return nil, nil
 	}
-	first, err := h.EpisodeLookup.GetByID(ctx, file.EpisodeID)
-	if err != nil || first == nil {
-		return nil, err
-	}
-	season, err := lister.ListBySeason(ctx, first.SeriesID, first.SeasonNumber)
+	ids, err := lister.SpannedEpisodeIDs(ctx, file.ID)
 	if err != nil {
 		return nil, fmt.Errorf("list episodes spanned by file %d: %w", file.ID, err)
 	}
-	// Only the episodes the file serves: lookups stop catalog.MaxEpisodeSpan
-	// episodes past the first.
-	last := min(file.MultiEpisodeEnd, first.EpisodeNumber+catalog.MaxEpisodeSpan)
-	var targets []watchstate.LeafWatchTarget
-	for _, episode := range season {
-		if episode.EpisodeNumber > first.EpisodeNumber &&
-			episode.EpisodeNumber >= file.MultiEpisodeStart && episode.EpisodeNumber <= last {
-			targets = append(targets, watchstate.LeafWatchTarget{MediaItemID: episode.ContentID})
-		}
+	targets := make([]watchstate.LeafWatchTarget, 0, len(ids))
+	for _, id := range ids {
+		targets = append(targets, watchstate.LeafWatchTarget{MediaItemID: id})
 	}
 	return targets, nil
 }

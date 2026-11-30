@@ -440,6 +440,9 @@ const (
 	codePasswordTooLong        = "password_too_long"
 	codePasswordNeedsUppercase = "password_needs_uppercase"
 	codePasswordNeedsSpecial   = "password_needs_special"
+	// codeReorderedSeries refuses a change to one season or episode that
+	// only the whole series can take, because it uses its own episode order.
+	codeReorderedSeries = "reordered_series"
 
 	locationBody     = "body"
 	locationBodyFile = "body.file"

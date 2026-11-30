@@ -21,6 +21,7 @@ import (
 	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
 	publicevents "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginsdk/events"
 
+	"github.com/Silo-Server/silo-server/internal/pluginsettings"
 	"github.com/Silo-Server/silo-server/internal/secret"
 )
 
@@ -226,7 +227,7 @@ func (s *pluginDestinationSender) decryptConfig(d *PluginDestination) (pluginSet
 	if err != nil {
 		return pluginSettings{}, err
 	}
-	return decodePluginSettings([]byte(plaintext))
+	return pluginsettings.Decode([]byte(plaintext))
 }
 
 func (s *pluginDestinationSender) encryptConfig(id string, config pluginSettings) (string, error) {
@@ -397,7 +398,7 @@ func (s *pluginDestinationSender) processAttempt(ctx context.Context, attempt De
 // commit. d is the destination at the revision that was sent, nil for a
 // deleted one.
 func (s *pluginDestinationSender) finish(ctx context.Context, attempt DeliveryAttempt, d *PluginDestination, f pluginAttemptFinish) {
-	f.message = storablePluginText(f.message)
+	f.message = pluginsettings.StorableText(f.message)
 	notice, disabled, err := s.commitFinish(ctx, attempt, d, f)
 	if err != nil {
 		s.logger.WarnContext(ctx, "plugin destination attempt finalize failed", "attempt_id", attempt.ID, "error", err)
@@ -563,7 +564,7 @@ func (s *pluginDestinationSender) send(ctx context.Context, host PluginChannelHo
 	// Only text the plugin supplied is masked. The host's own messages carry
 	// no setting, and the age cap recognizes them as written.
 	if !keptEnabledFailure(result.message) {
-		result.message = redactPluginText(result.message, channel, stored)
+		result.message = pluginsettings.RedactText(result.message, channel.settingsFields(), stored)
 	}
 	result.duration = time.Since(started)
 	result.sent = d
@@ -626,7 +627,7 @@ func (s *pluginDestinationSender) logSendError(ctx context.Context, d *PluginDes
 		return
 	}
 	s.logger.WarnContext(ctx, "plugin destination send failed", "destination_id", d.ID, "plugin_id", d.PluginID,
-		"error", redactPluginText(err.Error(), channel, config))
+		"error", pluginsettings.RedactText(err.Error(), channel.settingsFields(), config))
 }
 
 // message renders a delivery for a plugin: the same title, body and link a
