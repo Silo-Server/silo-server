@@ -197,7 +197,7 @@ function MarkerEditorBody({
   const byFile = fileId != null;
 
   const itemMarkers = useItemMarkers(itemId, { enabled: !byFile });
-  const fileMarkers = useFileMarkers(fileId, { enabled: byFile });
+  const fileMarkers = useFileMarkers(itemId, fileId, { enabled: byFile });
   const itemHistory = useItemMarkerHistory(itemId, { enabled: isAdmin && !byFile, limit: 25 });
   const fileHistory = useFileMarkerHistory(fileId, { enabled: isAdmin && byFile, limit: 25 });
   const setItemMarkers = useSetItemMarkers(itemId);

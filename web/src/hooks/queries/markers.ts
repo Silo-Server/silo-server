@@ -31,7 +31,7 @@ export function useSetItemMarkers(itemId: string | undefined) {
       toast.success(t("web.common.toast.markers.saved"));
       if (itemId) {
         queryClient.setQueryData(itemKeys.markers(itemId), data);
-        queryClient.setQueryData(itemKeys.fileMarkers(data.file_id), data);
+        queryClient.setQueryData(itemKeys.fileMarkers(itemId, data.file_id), data);
         invalidateItemMarkerViews(queryClient, itemId);
       }
     },
@@ -44,9 +44,13 @@ export function useSetItemMarkers(itemId: string | undefined) {
 }
 
 /** Loads the markers + provenance for one file (one version of an item). */
-export function useFileMarkers(fileId: number | undefined, options?: { enabled?: boolean }) {
+export function useFileMarkers(
+  itemId: string,
+  fileId: number | undefined,
+  options?: { enabled?: boolean },
+) {
   return useQuery({
-    queryKey: itemKeys.fileMarkers(fileId ?? 0),
+    queryKey: itemKeys.fileMarkers(itemId, fileId ?? 0),
     queryFn: ({ signal }) => getFileMarkers(fileId ?? 0, signal),
     enabled: fileId != null && (options?.enabled ?? true),
     staleTime: 30_000,
@@ -64,9 +68,10 @@ export function useSetFileMarkers(itemId: string) {
       setFileMarkers(fileId, body),
     onSuccess: (data) => {
       toast.success(t("web.common.toast.markers.saved"));
-      queryClient.setQueryData(itemKeys.fileMarkers(data.file_id), data);
-      // The item read may name this file, so drop it too.
-      void queryClient.invalidateQueries({ queryKey: itemKeys.markers(itemId) });
+      queryClient.setQueryData(itemKeys.fileMarkers(itemId, data.file_id), data);
+      // The item read may name this file, so drop it too; exact, so the file
+      // entry just written stays fresh.
+      void queryClient.invalidateQueries({ queryKey: itemKeys.markers(itemId), exact: true });
       invalidateItemMarkerViews(queryClient, itemId);
     },
     onError: (error: unknown) => {
