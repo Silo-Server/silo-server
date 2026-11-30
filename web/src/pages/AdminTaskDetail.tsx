@@ -609,18 +609,24 @@ export default function AdminTaskDetail() {
         eyebrow={
           <nav
             aria-label={t("web.admin.tasks.detail.breadcrumb.label")}
-            className="text-muted-foreground flex items-center gap-1.5 text-sm"
+            className="text-muted-foreground flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm"
           >
+            {/* Each separator is grouped with the crumb after it, so a crumb that
+                wraps onto the next line takes its chevron along. */}
             <Link to="/admin" className="hover:text-foreground transition-colors">
               {t("web.admin.tasks.detail.breadcrumb.admin")}
             </Link>
-            <ChevronRight className="h-3.5 w-3.5" />
-            <Link to="/admin/tasks" className="hover:text-foreground transition-colors">
-              {t("web.admin.tasks.detail.breadcrumb.tasks")}
-            </Link>
-            <ChevronRight className="h-3.5 w-3.5" />
-            <span className="text-foreground font-medium">
-              {taskText(serverText, task, "name")}
+            <span className="flex items-center gap-1.5">
+              <ChevronRight aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+              <Link to="/admin/tasks" className="hover:text-foreground transition-colors">
+                {t("web.admin.tasks.detail.breadcrumb.tasks")}
+              </Link>
+            </span>
+            <span className="flex min-w-0 items-center gap-1.5">
+              <ChevronRight aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+              <span className="text-foreground min-w-0 font-medium break-words">
+                {taskText(serverText, task, "name")}
+              </span>
             </span>
           </nav>
         }

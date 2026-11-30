@@ -11,10 +11,17 @@ import (
 	"github.com/Silo-Server/silo-server/internal/adminjob"
 	"github.com/Silo-Server/silo-server/internal/cache"
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/metadata"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
-func (h *AdminHandler) CreateItemMetadataRefresh(ctx context.Context, contentID string, mode adminjob.ItemRefreshMode, userID int) (*models.AdminJob, error) {
+// ResolveItemMetadataRefresh works out what an item metadata refresh of
+// contentID in mode would scan and refresh, without queueing it. A caller
+// that stores something before queueing resolves first, so a refresh that
+// cannot run fails before anything is stored. A reset of one season or
+// episode of a series with its own episode order answers
+// metadata.ErrResetReorderedChild.
+func (h *AdminHandler) ResolveItemMetadataRefresh(ctx context.Context, contentID string, mode adminjob.ItemRefreshMode) (*adminjob.ItemRefreshRequest, error) {
 	if h == nil || h.JobRepo == nil || h.ItemRefreshResolver == nil {
 		return nil, apiError(http.StatusServiceUnavailable, "unavailable", "Item refresh jobs are not configured")
 	}
@@ -40,9 +47,22 @@ func (h *AdminHandler) CreateItemMetadataRefresh(ctx context.Context, contentID 
 			}
 			return nil, apiError(scopeErr.StatusCode, code, scopeErr.Message)
 		}
+		if errors.Is(err, metadata.ErrResetReorderedChild) {
+			return nil, err
+		}
 		slog.ErrorContext(ctx, "admin: resolve item refresh scope failed", "component", "api", "content_id", contentID, "error", err)
 		return nil, apiError(http.StatusInternalServerError, "internal_error", "Failed to resolve item refresh scope")
 	}
+	return payload, nil
+}
+
+// QueueItemMetadataRefresh queues the refresh ResolveItemMetadataRefresh
+// resolved, as userID.
+func (h *AdminHandler) QueueItemMetadataRefresh(ctx context.Context, payload *adminjob.ItemRefreshRequest, userID int) (*models.AdminJob, error) {
+	if h == nil || h.JobRepo == nil {
+		return nil, apiError(http.StatusServiceUnavailable, "unavailable", "Item refresh jobs are not configured")
+	}
+	contentID := payload.RequestedContentID
 
 	// The job runs later, possibly on another node, so the curator's scope
 	// travels in its payload rather than on this request's context.
