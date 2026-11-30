@@ -137,6 +137,9 @@ type Dependencies struct {
 	ScanControls                    ScanControlService
 	AuthProviderIconPublic          AuthProviderIconPublic
 	AdminPlaybackSessions           AdminPlaybackSessionService
+	// AdminSessionEgress serves per-session viewer egress for the admin
+	// sessions list. Wired only when stream telemetry is enabled.
+	AdminSessionEgress AdminSessionEgressService
 	// PlaybackLifecycleEvents reports that this server announces session.*
 	// lifecycle events on the admin sessions channel.
 	PlaybackLifecycleEvents          bool
@@ -170,6 +173,7 @@ type Dependencies struct {
 	EventsCapability               EventsCapabilityService
 	NetworkAccess                  NetworkAccessService
 	DirectConnections              DirectConnectionsService
+	DirectCoordination             DirectCoordinationService
 	ServerIdentity                 ServerIdentityService
 	ServerConnections              ServerConnections
 	NotificationDestinationCreate  NotificationDestinationCreateService
@@ -198,16 +202,23 @@ type Dependencies struct {
 	AdminNotificationDiscord       AdminNotificationDiscordService
 	NotificationDestinations       NotificationDestinationService
 	NotificationPluginDestinations NotificationPluginDestinationService
-	EbookFiles                     EbookFileService
-	EbookConfig                    EbookConfigService
-	EbookProgress                  EbookProgressService
-	AdminItemMetadata              AdminItemMetadataService
-	AdminMetadataTranslation       AdminMetadataTranslationService
-	AdminPeople                    AdminPeopleService
-	AdminDiagnosticDownloads       AdminDiagnosticDownloadService
-	AdminJobArtifacts              AdminJobArtifactService
-	AdminJobArtifactSigner         *artworkurl.Signer
-	AdminBackups                   AdminBackupService
+	// Issues is reported issues (internal/issues).
+	Issues IssueService
+	// IssueTrackers manages issue tracker connections (internal/issues).
+	IssueTrackers            IssueTrackerService
+	EbookFiles               EbookFileService
+	EbookConfig              EbookConfigService
+	EbookProgress            EbookProgressService
+	AdminItemMetadata        AdminItemMetadataService
+	AdminEpisodeOrders       AdminEpisodeOrderService
+	AdminCustomSeasons       AdminCustomSeasonsService
+	AdminImagePresigner      AdminImagePresigner
+	AdminMetadataTranslation AdminMetadataTranslationService
+	AdminPeople              AdminPeopleService
+	AdminDiagnosticDownloads AdminDiagnosticDownloadService
+	AdminJobArtifacts        AdminJobArtifactService
+	AdminJobArtifactSigner   *artworkurl.Signer
+	AdminBackups             AdminBackupService
 	// AdminBackupSigner signs backup object links for destinations that
 	// cannot presign.
 	AdminBackupSigner *artworkurl.Signer
@@ -1341,6 +1352,10 @@ type SessionService interface {
 	// NetworkSignIn signs in the overlay peer of the request through a
 	// network identity provider.
 	NetworkSignIn(ctx context.Context, in handlers.NetworkSignInInput) (handlers.TokenPairView, error)
+	// DemoLogin signs a visitor in to the public demo account. It returns
+	// auth.ErrDemoLoginDisabled or auth.ErrDemoLoginNotConfigured when demo
+	// sign-in is not available.
+	DemoLogin(ctx context.Context, in handlers.DemoLoginInput) (handlers.TokenPairView, error)
 }
 
 // DeviceLoginService is the slice of *handlers.AuthHandler the device-pairing

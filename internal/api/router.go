@@ -43,6 +43,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/demomode"
 	"github.com/Silo-Server/silo-server/internal/diagnostics"
+	"github.com/Silo-Server/silo-server/internal/directconn"
 	"github.com/Silo-Server/silo-server/internal/downloads"
 	evt "github.com/Silo-Server/silo-server/internal/events"
 	"github.com/Silo-Server/silo-server/internal/historyimport"
@@ -50,6 +51,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/imagecache"
 	"github.com/Silo-Server/silo-server/internal/intromarkers"
 	"github.com/Silo-Server/silo-server/internal/invitations"
+	"github.com/Silo-Server/silo-server/internal/issues"
 	"github.com/Silo-Server/silo-server/internal/jellycompat"
 	"github.com/Silo-Server/silo-server/internal/keptsub"
 	"github.com/Silo-Server/silo-server/internal/libraryingest"
@@ -133,7 +135,15 @@ type ArtworkDelivery struct {
 
 type Dependencies struct {
 	DirectConnections apiv2.DirectConnectionsService
-	Config            *config.Config
+	// DirectCoordination enrolls devices for direct connections and describes
+	// them to clients; DirectRevoker withdraws their enrollments on sign-out and
+	// device removal. Both are nil when this process is not an API host.
+	DirectCoordination apiv2.DirectCoordinationService
+	DirectRevoker      handlers.DirectRevoker
+	// DirectState answers playback's direct-connection questions; nil when this
+	// process is not an API host.
+	DirectState directconn.DirectState
+	Config      *config.Config
 	// SubtitlePlaySync receives subtitles a player is served, so one never
 	// synced is aligned the first time it is played. The routes here connect
 	// it to the subtitle sync service; the Jellyfin routes share it. May be nil.
@@ -273,6 +283,8 @@ type Dependencies struct {
 	RedisClient               *redis.Client              // for session listing (may be nil)
 	DownloadBandwidthRedis    *redis.Client              // deadline-enabled client for shared download budgets (may be nil)
 	TaskManager               *taskmanager.TaskManager   // task manager (may be nil)
+	Issues                    *issues.Service            // reported issues (nil without a database)
+	IssueTrackers             *issues.Trackers           // issue tracker connections (nil without a database)
 	ArtifactManager           *downloads.ArtifactManager // download prepare-to-file pipeline (may be nil)
 	AdminJobCancelRegistry    *adminjob.CancelRegistry
 	IntroRepository           *intromarkers.Repository
@@ -317,6 +329,10 @@ type Dependencies struct {
 	ChapterThumbnailQueuer catalog.ChapterThumbnailQueuer
 	PlaybackRealtimeHub    *playback.RealtimeHub
 	OnUserSessionsRevoked  func(ctx context.Context, userID int)
+	// OnUserOtherSessionsRevoked runs after a password change signed the
+	// account out of its other login sessions; keptSessionID is the session
+	// that made the change and stays signed in.
+	OnUserOtherSessionsRevoked func(ctx context.Context, userID int, keptSessionID string)
 	// OnDownloadService receives the configured download service when the
 	// router builds one, so the Jellyfin-compatible listener serves its
 	// downloads under the same policy and bandwidth limiters. Optional.
@@ -715,7 +731,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 			settingsRepo,
 			deps.UserStoreProvider,
 		)
-		authService.OnSessionsRevoked(deps.OnUserSessionsRevoked)
+		authService.OnSessionsRevoked(deps.OnUserOtherSessionsRevoked)
 		for _, registration := range deps.AuthProviders {
 			authService.RegisterProvider(registration.Info, registration.Provider)
 		}
@@ -771,6 +787,9 @@ func newChiRouter(deps Dependencies) chi.Router {
 		authHandler = handlers.NewAuthHandler(authService, jwtService, deviceLoginService)
 		authHandler.SetPrimaryProfileChecker(checkPrimaryProfile)
 		authService.OnAuthProvidersChanged(deps.OnAuthProvidersChanged)
+		if deps.DirectRevoker != nil {
+			authHandler.SetDirectRevoker(deps.DirectRevoker)
+		}
 		if accessGroupStore != nil {
 			authHandler.SetAccessGroupProvider(accessGroupStore)
 		}
@@ -924,6 +943,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 	var literaryWorkHandler *handlers.LiteraryWorkHandler
 	var peopleHandler *handlers.PeopleHandler
 	var itemRepo *catalog.ItemRepository
+	issueSvc := deps.Issues
 	var episodeRepo *catalog.EpisodeRepository
 	var extraRepo *catalog.ExtraRepository
 	var providerIDRepo *catalog.ProviderIDRepository
@@ -1275,6 +1295,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 			profileHandler.AccessGroups = accessGroupStore
 		}
 		profileHandler.EventsHub = deps.EventsHub
+		profileHandler.DirectRevoker = deps.DirectRevoker
 		if deps.RecWorker != nil {
 			profileHandler.RecWorker = deps.RecWorker
 		}
@@ -1282,6 +1303,9 @@ func newChiRouter(deps Dependencies) chi.Router {
 			// Drops live in Postgres whichever store holds the profile.
 			profileHandler.DroppedSeriesPurger = catalog.NewDroppedSeriesRepo(deps.DB)
 			profileHandler.WatchlistTitlesPurger = watchlistTitles
+			if issueSvc != nil {
+				profileHandler.IssueReportsPurger = issueSvc
+			}
 			// So do ratings and recommendation state; the Postgres store
 			// already deleted them with the profile.
 			profileHandler.RecommendationsPurger = recommendations.NewRepo(deps.DB)
@@ -1364,6 +1388,11 @@ func newChiRouter(deps Dependencies) chi.Router {
 			)
 			userImportHandler.ArtworkStore = deps.Blobs.Assets
 			userImportHandler.ArtworkResolver = deps.ArtworkResolver
+			if lists, ok := deps.WatchProviderService.(interface {
+				MDBListProfileLists() *watchsync.MDBListProfileLists
+			}); ok {
+				userImportHandler.ProfileMDBListLists = lists.MDBListProfileLists()
+			}
 		}
 		settingsHandler = handlers.NewSettingsHandler(deps.UserStoreProvider)
 		settingsHandler.DeviceSightings = deviceSightings
@@ -1402,6 +1431,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 		}
 		deviceHandler = handlers.NewDeviceHandler(deps.UserStoreProvider)
 		deviceHandler.EventsHub = deps.EventsHub
+		deviceHandler.DirectRevoker = deps.DirectRevoker
 		if deps.DB != nil {
 			deviceHandler.Connections = &connectionstore.Store{Pool: deps.DB}
 		}
@@ -1488,6 +1518,9 @@ func newChiRouter(deps Dependencies) chi.Router {
 		playbackHandler.ExtraLookup = extraRepo
 		playbackHandler.OriginalLangLookup = itemRepo
 		playbackHandler.FFmpegLogSink = deps.FFmpegLogSink
+		if deps.DirectState != nil {
+			playbackHandler.DirectState = deps.DirectState
+		}
 		if deps.DB != nil {
 			playbackHandler.PlanStoreV3 = planstore.NewPostgres(deps.DB)
 			playbackHandler.Connections = &connectionstore.Store{Pool: deps.DB}
@@ -1853,6 +1886,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 		if deps.OnUserSessionsRevoked != nil {
 			adminHandler.OnUserSessionsRevoked = deps.OnUserSessionsRevoked
 		}
+		adminHandler.DirectRevoker = deps.DirectRevoker
 		// Refresh the administrator defaults before the handler tells clients
 		// to re-read, so their next request already sees the new default.
 		adminHandler.OnServerSettingUpdated = func(ctx context.Context, key, value string) {
@@ -1896,13 +1930,19 @@ func newChiRouter(deps Dependencies) chi.Router {
 		adminJobsHandler.RealtimeHub = deps.RealtimeHub
 		if adminHandler != nil && deps.FolderRepo != nil && deps.FileRepo != nil && itemRepo != nil && episodeRepo != nil {
 			adminHandler.JobRepo = jobRepo
-			adminHandler.ItemRefreshResolver = adminjob.NewItemRefreshResolver(
+			resolver := adminjob.NewItemRefreshResolver(
 				itemRepo,
 				catalog.NewSeasonRepository(deps.DB),
 				episodeRepo,
 				deps.FolderRepo,
 				deps.FileRepo,
 			)
+			if guard, ok := deps.MetadataService.(interface {
+				CheckChildReset(context.Context, string, int) error
+			}); ok {
+				resolver.SetResetGuard(guard.CheckChildReset)
+			}
+			adminHandler.ItemRefreshResolver = resolver
 		}
 	}
 
@@ -2352,6 +2392,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 		libraryCollectionHandler.ArtworkSigner = deps.ArtworkSigner
 		libraryCollectionHandler.FrontendFS = deps.FrontendFS
 		libraryCollectionHandler.Executor = &catalog.QueryExecutor{Pool: deps.DB}
+		libraryCollectionHandler.EpisodeRepo = episodeRepo
 		libraryCollectionHandler.SectionRepo = sectionRepo
 		libraryCollectionHandler.UserCollectionPool = deps.DB
 		libraryCollectionHandler.CollectionOwners = collectionOwners
@@ -2964,6 +3005,13 @@ func newChiRouter(deps Dependencies) chi.Router {
 			v2deps.AdminWatchSummary = adminHandler
 		}
 		v2deps.AdminPlaybackSessions = adminHandler
+		// Proxy and transcode processes build no view cache, and one built over
+		// a disabled registry never has a view; neither is wired, so the
+		// interface never holds a typed nil and a wired one means telemetry
+		// is enabled.
+		if deps.StreamTelemetry.Enabled() && deps.StreamTelemetryViewCache != nil {
+			v2deps.AdminSessionEgress = deps.StreamTelemetryViewCache
+		}
 		if playbackHandler != nil && deps.DB != nil {
 			playbackHandler.LifecycleViews = adminHandler
 			v2deps.PlaybackLifecycleEvents = deps.EventsHub != nil
@@ -3047,6 +3095,12 @@ func newChiRouter(deps Dependencies) chi.Router {
 				socket.SetOverlayOrigins(overlay)
 			}
 		}
+	}
+	if issueSvc != nil {
+		v2deps.Issues = issueSvc
+	}
+	if deps.IssueTrackers != nil {
+		v2deps.IssueTrackers = deps.IssueTrackers
 	}
 	if deps.Notifications != nil {
 		inbox := handlers.NewNotificationsHandler(deps.Notifications, deps.EventsHub)
@@ -3215,6 +3269,15 @@ func newChiRouter(deps Dependencies) chi.Router {
 	v2deps.AdminResourceSampler = deps.ResourceSampler
 	v2deps.AdminCatalogSearch = adminHandler
 	v2deps.AdminItemMetadata = adminHandler
+	if orders, ok := deps.MetadataService.(apiv2.AdminEpisodeOrderService); ok {
+		v2deps.AdminEpisodeOrders = orders
+	}
+	if seasons, ok := deps.MetadataService.(apiv2.AdminCustomSeasonsService); ok {
+		v2deps.AdminCustomSeasons = seasons
+	}
+	if detailSvc != nil {
+		v2deps.AdminImagePresigner = detailSvc
+	}
 	if adminHandler != nil {
 		v2deps.AdminUnmatchedFiles = adminHandler
 	}
@@ -3294,6 +3357,9 @@ func newChiRouter(deps Dependencies) chi.Router {
 	}
 	if deps.DirectConnections != nil {
 		v2deps.DirectConnections = deps.DirectConnections
+	}
+	if deps.DirectCoordination != nil {
+		v2deps.DirectCoordination = deps.DirectCoordination
 	}
 	if deps.TaskManager != nil && deps.DB != nil {
 		v2deps.AdminTasks = deps.TaskManager
@@ -3704,6 +3770,11 @@ type pgSubtitleMediaResolver struct {
 
 func (r *pgSubtitleMediaResolver) GetMediaFileWithMetadata(ctx context.Context, fileID int) (*handlers.MediaFileMetadata, error) {
 	var meta handlers.MediaFileMetadata
+	// Subtitle providers number episodes in the default order (by IMDb ID),
+	// so a series shown in another order sends each episode's provider
+	// numbers. A multi-episode file sends a range only when the episodes it
+	// spans follow its first one in that order (the file's S01E01-E02 can be
+	// aired S01E05 and S01E03); otherwise it searches as its first episode.
 	err := r.pool.QueryRow(ctx, `
 		SELECT
 			mf.id,
@@ -3716,9 +3787,29 @@ func (r *pgSubtitleMediaResolver) GetMediaFileWithMetadata(ctx context.Context, 
 			mi.title,
 			COALESCE(mi.year, 0),
 			COALESCE(mi.imdb_id, ''),
-			COALESCE(e.season_number, 0),
-			COALESCE(e.episode_number, 0),
-			COALESCE(mf.multi_episode_end, 0)
+			COALESCE(e.provider_season_number, e.season_number, 0),
+			COALESCE(e.provider_episode_number, e.episode_number, 0),
+			CASE WHEN mf.multi_episode_end <= mf.multi_episode_start
+			     THEN COALESCE(mf.multi_episode_end, 0)
+			     WHEN e.content_id IS NULL
+			     THEN mf.multi_episode_end
+			     WHEN (
+			         SELECT count(DISTINCT s.episode) = mf.multi_episode_end - mf.multi_episode_start
+			            AND min(s.episode) = COALESCE(e.provider_episode_number, e.episode_number) + 1
+			            AND max(s.episode) = COALESCE(e.provider_episode_number, e.episode_number)
+			                                 + mf.multi_episode_end - mf.multi_episode_start
+			            AND bool_and(s.season = COALESCE(e.provider_season_number, e.season_number))
+			         FROM (
+			             SELECT COALESCE(c.provider_season_number, c.season_number) AS season,
+			                    COALESCE(c.provider_episode_number, c.episode_number) AS episode
+			             FROM episodes c
+			             WHERE c.content_id IN (
+			                 SELECT spanned.content_id FROM (`+catalog.SpannedEpisodesSQL("mf.id = $1")+`) spanned)
+			         ) s
+			     )
+			     THEN COALESCE(e.provider_episode_number, e.episode_number)
+			          + mf.multi_episode_end - mf.multi_episode_start
+			     ELSE 0 END
 		FROM media_files mf
 		JOIN media_items mi ON mi.content_id = mf.content_id
 		LEFT JOIN episodes e ON e.content_id = mf.episode_id

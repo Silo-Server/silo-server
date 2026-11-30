@@ -215,6 +215,12 @@
       "value": "รายการนี้ลิงก์กับบัญชีนี้อยู่แล้ว"
     }
   ],
+  "error.app_code_invalid": [
+    {
+      "type": 0,
+      "value": "ไม่รู้จักรหัสนี้ หรือรหัสนี้ใช้ไปแล้วหรือหมดอายุแล้ว โปรดรับรหัสใหม่จากหน้าของเซิร์ฟเวอร์"
+    }
+  ],
   "error.authentication_required": [
     {
       "type": 0,
@@ -335,6 +341,12 @@
       "value": "ค่านี้มีประเภทไม่ถูกต้อง"
     }
   ],
+  "error.field.key_enrolled": [
+    {
+      "type": 0,
+      "value": "คีย์นี้มีการใช้งานอยู่แล้วในเซิร์ฟเวอร์นี้"
+    }
+  ],
   "error.field.malformed_form": [
     {
       "type": 0,
@@ -387,6 +399,12 @@
     {
       "type": 0,
       "value": "รหัสผ่านนี้สั้นเกินไป"
+    }
+  ],
+  "error.field.reordered_series": [
+    {
+      "type": 0,
+      "value": "ซีรีส์นี้ใช้ลำดับตอนของตัวเอง โปรดรีเซ็ตทั้งซีรีส์แทนการรีเซ็ตซีซั่นหรือตอนเดียว"
     }
   ],
   "error.field.required": [
@@ -2488,6 +2506,30 @@
     {
       "type": 0,
       "value": "อัตโนมัติ"
+    }
+  ],
+  "settingsManifest.playback.connection_path.description": [
+    {
+      "type": 0,
+      "value": "ตัวเลือก “โดยตรงเท่านั้น” ยังคงใช้การเชื่อมต่อผ่านเครือข่ายภายในเมื่อมีให้ใช้"
+    }
+  ],
+  "settingsManifest.playback.connection_path.label": [
+    {
+      "type": 0,
+      "value": "เส้นทางการเชื่อมต่อ"
+    }
+  ],
+  "settingsManifest.playback.connection_path.option.automatic": [
+    {
+      "type": 0,
+      "value": "อัตโนมัติ"
+    }
+  ],
+  "settingsManifest.playback.connection_path.option.direct_only": [
+    {
+      "type": 0,
+      "value": "โดยตรงเท่านั้น"
     }
   ],
   "settingsManifest.playback.intro_skip_mode.description": [
@@ -21704,6 +21746,87 @@
       }
     }
   ],
+  "web.admin.common.adminUserSignIn.unlinkConfirm.text": [
+    {
+      "type": 5,
+      "value": "last_way",
+      "options": {
+        "yes": {
+          "value": [
+            {
+              "type": 1,
+              "value": "username"
+            },
+            {
+              "type": 0,
+              "value": " จะลงชื่อเข้าใช้ด้วยบัญชีของผู้ให้บริการนี้ไม่ได้อีก "
+            },
+            {
+              "type": 1,
+              "value": "username"
+            },
+            {
+              "type": 0,
+              "value": " จะลงชื่อเข้าใช้ไม่ได้จนกว่าคุณจะตั้งรหัสผ่านหรือเชื่อมต่อผู้ให้บริการอีกครั้ง"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "username"
+            },
+            {
+              "type": 0,
+              "value": " จะลงชื่อเข้าใช้ด้วยบัญชีของผู้ให้บริการนี้ไม่ได้อีก"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 5,
+      "value": "keys",
+      "options": {
+        "yes": {
+          "value": [
+            {
+              "type": 0,
+              "value": " ระบบจะนำคีย์แอป Silo ของ "
+            },
+            {
+              "type": 1,
+              "value": "username"
+            },
+            {
+              "type": 0,
+              "value": " ที่ผูกกับบัญชีของผู้ให้บริการนี้ออก และอุปกรณ์เหล่านั้นจะออกจากระบบ"
+            }
+          ]
+        },
+        "unknown": {
+          "value": [
+            {
+              "type": 0,
+              "value": " หากมีคีย์แอป Silo ของ "
+            },
+            {
+              "type": 1,
+              "value": "username"
+            },
+            {
+              "type": 0,
+              "value": " ที่ผูกกับบัญชีของผู้ให้บริการนี้ ระบบจะนำคีย์ออก และอุปกรณ์เหล่านั้นจะออกจากระบบ"
+            }
+          ]
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
   "web.admin.common.adminUserSignIn.unlinkConfirm.title": [
     {
       "type": 0,
@@ -23838,6 +23961,18 @@
       "value": "สร้างภาพขนาดย่อที่เครื่องเล่นแสดงขณะกรอ ในพื้นที่จัดเก็บแอสเซ็ตสาธารณะที่กำหนดค่าไว้ ระบบประมวลผลไฟล์ในเบื้องหลังด้วยลำดับความสำคัญต่ำ การปิดตัวเลือกนี้จะลบภาพพรีวิวของคลังนี้"
     }
   ],
+  "web.admin.common.libraryEditor.advanced.trickplayGenerate": [
+    {
+      "type": 0,
+      "value": "สร้างภาพตัวอย่างที่ขาดหายด้วย FFmpeg"
+    }
+  ],
+  "web.admin.common.libraryEditor.advanced.trickplayGenerateDescription": [
+    {
+      "type": 0,
+      "value": "ระบบจะใช้ไฟล์ประกอบ .trickplay และ .bif ที่มีอยู่ข้างไฟล์สื่อก่อน ปิดตัวเลือกนี้เพื่อนำเข้าเฉพาะไฟล์ประกอบและข้ามการสร้างด้วย FFmpeg"
+    }
+  ],
   "web.admin.common.libraryEditor.advanced.trickplayUnavailable": [
     {
       "type": 0,
@@ -24268,6 +24403,70 @@
     {
       "type": 0,
       "value": "เมื่อผู้ให้บริการไม่มีคำแปลในภาษาของคลังนี้ ให้แปลคำอธิบายด้วย AI หลังการรีเฟรชแต่ละครั้ง ต้องเปิดการแปลคำอธิบายด้วย AI ในการตั้งค่าผู้ดูแลระบบ → AI"
+    }
+  ],
+  "web.admin.common.libraryEditor.metadata.episodeOrder": [
+    {
+      "type": 0,
+      "value": "ลำดับตอน"
+    }
+  ],
+  "web.admin.common.libraryEditor.metadata.episodeOrderChange": [
+    {
+      "type": 0,
+      "value": "การบันทึกลำดับใหม่จะรีเฟรชซีรีส์ในคลังและกำหนดหมายเลขตอนใหม่ ประวัติการดูยังคงอยู่กับแต่ละตอน"
+    }
+  ],
+  "web.admin.common.libraryEditor.metadata.episodeOrderFallback": [
+    {
+      "type": 0,
+      "value": "เมื่อ "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " ไม่มีตอนของซีรีส์ใด Silo จะใช้ลำดับของ "
+    },
+    {
+      "type": 1,
+      "value": "other"
+    },
+    {
+      "type": 0,
+      "value": " แทน"
+    }
+  ],
+  "web.admin.common.libraryEditor.metadata.episodeOrderHelp": [
+    {
+      "type": 0,
+      "value": "ซีซั่นและหมายเลขตอนของผู้ให้บริการที่ซีรีส์ในคลังนี้ใช้ ระบบจะอ่านชื่อไฟล์ตามลำดับนี้"
+    }
+  ],
+  "web.admin.common.libraryEditor.metadata.episodeOrderNoFallback": [
+    {
+      "type": 1,
+      "value": "other"
+    },
+    {
+      "type": 0,
+      "value": " ปิดอยู่สำหรับตอน ซีรีส์ที่ "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " ไม่รู้จักจึงคงหมายเลขจากชื่อไฟล์ไว้"
+    }
+  ],
+  "web.admin.common.libraryEditor.metadata.episodeOrderOverride": [
+    {
+      "type": 0,
+      "value": "แต่ละซีรีส์ลบล้างค่านี้ได้จากหน้าของซีรีส์นั้น: จัดการ → ลำดับตอน"
     }
   ],
   "web.admin.common.libraryEditor.metadata.language": [
@@ -27182,6 +27381,12 @@
       "value": "ข้อมูลเชิงลึก"
     }
   ],
+  "web.admin.common.title.header.issues": [
+    {
+      "type": 0,
+      "value": "ปัญหา"
+    }
+  ],
   "web.admin.common.title.header.libraries": [
     {
       "type": 0,
@@ -27380,6 +27585,12 @@
       "value": "ข้อมูลเชิงลึกสำหรับผู้ดูแลระบบ"
     }
   ],
+  "web.admin.common.title.tab.issues": [
+    {
+      "type": 0,
+      "value": "ปัญหา (ผู้ดูแลระบบ)"
+    }
+  ],
   "web.admin.common.title.tab.libraries": [
     {
       "type": 0,
@@ -27480,6 +27691,32 @@
     {
       "type": 0,
       "value": "ผู้ดูแลระบบ: ผู้ใช้ทั้งหมด"
+    }
+  ],
+  "web.admin.common.trickplay.badge.awaitingSidecarCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "รอไฟล์ประกอบ "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " รายการ"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.common.trickplay.badge.detail": [
@@ -27588,6 +27825,12 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.common.trickplay.badge.sidecarsOnly": [
+    {
+      "type": 0,
+      "value": "ไฟล์ประกอบเท่านั้น"
     }
   ],
   "web.admin.common.trickplay.badge.srDetail": [
@@ -27736,6 +27979,42 @@
     {
       "type": 0,
       "value": "เครื่องเล่นจะใช้ภาพพรีวิวปัจจุบันจนกว่าภาพพรีวิวใหม่จะพร้อม"
+    }
+  ],
+  "web.admin.common.trickplay.sidecarStatus.awaiting_sidecar": [
+    {
+      "type": 0,
+      "value": "รอไฟล์ประกอบ"
+    }
+  ],
+  "web.admin.common.trickplay.sidecarStatus.sidecar_invalid": [
+    {
+      "type": 0,
+      "value": "ไฟล์ประกอบไม่ถูกต้อง"
+    }
+  ],
+  "web.admin.common.trickplay.sidecarStatus.sidecar_stale": [
+    {
+      "type": 0,
+      "value": "ไฟล์ประกอบล้าสมัย"
+    }
+  ],
+  "web.admin.common.trickplay.source.generated": [
+    {
+      "type": 0,
+      "value": "สร้างโดย Silo"
+    }
+  ],
+  "web.admin.common.trickplay.source.sidecar_bif": [
+    {
+      "type": 0,
+      "value": "ไฟล์ประกอบ (.bif)"
+    }
+  ],
+  "web.admin.common.trickplay.source.sidecar_trickplay": [
+    {
+      "type": 0,
+      "value": "ไฟล์ประกอบ (.trickplay)"
     }
   ],
   "web.admin.common.trickplay.state.off": [
@@ -29402,7 +29681,7 @@
     },
     {
       "type": 0,
-      "value": " อุปกรณ์อื่นจะยังคงลงชื่อเข้าใช้อยู่ ไคลเอ็นต์จะลงชื่อเข้าใช้อีกครั้งได้ด้วยรหัสผ่านของบัญชี"
+      "value": " อุปกรณ์อื่นของผู้ใช้นี้จะยังคงลงชื่อเข้าใช้อยู่ ไคลเอ็นต์จะลงชื่อเข้าใช้อีกครั้งได้"
     }
   ],
   "web.admin.dashboard.widgets.apiClients.confirmLabel": [
@@ -39515,6 +39794,12 @@
       "value": "โปรไฟล์"
     }
   ],
+  "web.admin.history.column.progress": [
+    {
+      "type": 0,
+      "value": "ความคืบหน้า"
+    }
+  ],
   "web.admin.history.column.status": [
     {
       "type": 0,
@@ -39549,6 +39834,12 @@
     {
       "type": 0,
       "value": "ล็อกเซสชัน"
+    }
+  ],
+  "web.admin.history.detail.backToPlay": [
+    {
+      "type": 0,
+      "value": "กลับไปยังการเล่นแบบรวม"
     }
   ],
   "web.admin.history.detail.column.delivered": [
@@ -39659,6 +39950,12 @@
       "value": "เวลาที่ดู"
     }
   ],
+  "web.admin.history.detail.inspectSitting": [
+    {
+      "type": 0,
+      "value": "ตรวจสอบ"
+    }
+  ],
   "web.admin.history.detail.keyboardHint": [
     {
       "type": 0,
@@ -39743,6 +40040,12 @@
       "value": "เหตุผลที่ไม่ได้เล่นโดยตรง"
     }
   ],
+  "web.admin.history.detail.section.sessions": [
+    {
+      "type": 0,
+      "value": "เซสชันในการเล่นนี้"
+    }
+  ],
   "web.admin.history.detail.section.streams": [
     {
       "type": 0,
@@ -39753,6 +40056,78 @@
     {
       "type": 0,
       "value": "เวลาและความคืบหน้าการดู"
+    }
+  ],
+  "web.admin.history.detail.sessionsCapped": [
+    {
+      "type": 0,
+      "value": "แสดง "
+    },
+    {
+      "type": 1,
+      "value": "shown"
+    },
+    {
+      "type": 0,
+      "value": " เซสชันแรกจากทั้งหมด "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    },
+    {
+      "type": 0,
+      "value": " เซสชันในการเล่นนี้"
+    }
+  ],
+  "web.admin.history.detail.sessionsNotice": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "การเล่นนี้ครอบคลุม "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " เซสชัน รายละเอียดสตรีม อุปกรณ์ และเส้นทางด้านล่างมาจากเซสชันหลัก เลือกเซสชันใดก็ได้ด้านล่างเพื่อตรวจสอบแยกกัน"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.history.detail.sittingColumn.ended": [
+    {
+      "type": 0,
+      "value": "สิ้นสุด"
+    }
+  ],
+  "web.admin.history.detail.sittingColumn.method": [
+    {
+      "type": 0,
+      "value": "วิธีการ"
+    }
+  ],
+  "web.admin.history.detail.sittingColumn.started": [
+    {
+      "type": 0,
+      "value": "เริ่ม"
+    }
+  ],
+  "web.admin.history.detail.sittingColumn.watched": [
+    {
+      "type": 0,
+      "value": "เวลาที่ดู"
     }
   ],
   "web.admin.history.detail.subtitlesBurnIn": [
@@ -39981,6 +40356,12 @@
       "value": "ทุกเครือข่าย"
     }
   ],
+  "web.admin.history.filter.allMediaTypes": [
+    {
+      "type": 0,
+      "value": "สื่อทั้งหมด"
+    }
+  ],
   "web.admin.history.filter.allMethods": [
     {
       "type": 0,
@@ -40017,6 +40398,24 @@
       "value": "เล่นจบแล้ว"
     }
   ],
+  "web.admin.history.filter.episodes": [
+    {
+      "type": 0,
+      "value": "ตอน"
+    }
+  ],
+  "web.admin.history.filter.hideShort": [
+    {
+      "type": 0,
+      "value": "ซ่อน <30 วิ"
+    }
+  ],
+  "web.admin.history.filter.hideShortTitle": [
+    {
+      "type": 0,
+      "value": "ซ่อนเซสชันที่ยังไม่จบซึ่งสั้นกว่า 30 วินาที"
+    }
+  ],
   "web.admin.history.filter.locationLocal": [
     {
       "type": 0,
@@ -40027,6 +40426,12 @@
     {
       "type": 0,
       "value": "ระยะไกล"
+    }
+  ],
+  "web.admin.history.filter.movies": [
+    {
+      "type": 0,
+      "value": "ภาพยนตร์"
     }
   ],
   "web.admin.history.filter.partial": [
@@ -40200,6 +40605,12 @@
       "value": "การเล่นล่าสุด"
     }
   ],
+  "web.admin.history.row.burnInBadgeTitle": [
+    {
+      "type": 0,
+      "value": "ฝังคำบรรยายในวิดีโอ"
+    }
+  ],
   "web.admin.history.row.completed": [
     {
       "type": 0,
@@ -40220,6 +40631,32 @@
     {
       "type": 0,
       "value": "ค่าประมาณ (บันทึกไว้ก่อนที่จะมีการติดตามเวลารับชมที่แน่นอน)"
+    }
+  ],
+  "web.admin.history.row.groupedSessionsTitle": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "รวมจาก "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " เซสชัน"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.history.row.meta": [
@@ -40252,6 +40689,12 @@
       "value": "เล่นบางส่วน"
     }
   ],
+  "web.admin.history.row.progressLabel": [
+    {
+      "type": 0,
+      "value": "ความคืบหน้าการเล่น"
+    }
+  ],
   "web.admin.history.row.started": [
     {
       "type": 0,
@@ -40262,16 +40705,80 @@
       "value": "time"
     }
   ],
+  "web.admin.history.stats.accountsCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " บัญชี"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.history.stats.completed": [
     {
       "type": 0,
       "value": "เล่นจบแล้ว"
     }
   ],
+  "web.admin.history.stats.completionBreakdown": [
+    {
+      "type": 0,
+      "value": "เล่นจบแล้ว "
+    },
+    {
+      "type": 1,
+      "value": "completed"
+    },
+    {
+      "type": 0,
+      "value": " · เล่นบางส่วน "
+    },
+    {
+      "type": 1,
+      "value": "partial"
+    }
+  ],
   "web.admin.history.stats.partial": [
     {
       "type": 0,
       "value": "เล่นบางส่วน"
+    }
+  ],
+  "web.admin.history.stats.totalPlays": [
+    {
+      "type": 0,
+      "value": "การเล่นทั้งหมด"
+    }
+  ],
+  "web.admin.history.stats.totalSessions": [
+    {
+      "type": 0,
+      "value": "เซสชันทั้งหมด"
+    }
+  ],
+  "web.admin.history.stats.uniqueProfiles": [
+    {
+      "type": 0,
+      "value": "โปรไฟล์ที่ไม่ซ้ำ"
+    }
+  ],
+  "web.admin.history.stats.uniqueTitles": [
+    {
+      "type": 0,
+      "value": "เรื่องที่ไม่ซ้ำ"
     }
   ],
   "web.admin.history.stats.visibleRows": [
@@ -40290,6 +40797,24 @@
     {
       "type": 0,
       "value": "ประวัติการเล่น"
+    }
+  ],
+  "web.admin.history.view.label": [
+    {
+      "type": 0,
+      "value": "มุมมองประวัติ"
+    }
+  ],
+  "web.admin.history.view.plays": [
+    {
+      "type": 0,
+      "value": "การเล่น"
+    }
+  ],
+  "web.admin.history.view.sessions": [
+    {
+      "type": 0,
+      "value": "เซสชันทั้งหมด"
     }
   ],
   "web.admin.historyImport.conflict.message": [
@@ -44696,6 +45221,1111 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.issues.activity.reporter": [
+    {
+      "type": 0,
+      "value": "ผู้รายงาน"
+    }
+  ],
+  "web.admin.issues.activity.tracker": [
+    {
+      "type": 0,
+      "value": "ตัวติดตามปัญหา"
+    }
+  ],
+  "web.admin.issues.audience.admins": [
+    {
+      "type": 0,
+      "value": "ผู้ดูแลระบบเท่านั้น"
+    }
+  ],
+  "web.admin.issues.audience.everyone": [
+    {
+      "type": 0,
+      "value": "ผู้รายงานทั้งหมด"
+    }
+  ],
+  "web.admin.issues.audience.oneReporter": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " เท่านั้น"
+    }
+  ],
+  "web.admin.issues.errors.reloadFirst": [
+    {
+      "type": 0,
+      "value": "โหลดหน้านี้ซ้ำก่อนทำการเปลี่ยนแปลง"
+    }
+  ],
+  "web.admin.issues.nav.openBadge": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": ", ปัญหาที่เปิดอยู่ "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " รายการ"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.issues.observations.decodeEngine": [
+    {
+      "type": 0,
+      "value": "ตัวถอดรหัส"
+    }
+  ],
+  "web.admin.issues.observations.droppedFrames": [
+    {
+      "type": 0,
+      "value": "เฟรมที่หลุด"
+    }
+  ],
+  "web.admin.issues.observations.ms": [
+    {
+      "type": 1,
+      "value": "ms"
+    },
+    {
+      "type": 0,
+      "value": " ms"
+    }
+  ],
+  "web.admin.issues.observations.subtitleDelay": [
+    {
+      "type": 0,
+      "value": "ความล่าช้าของคำบรรยาย"
+    }
+  ],
+  "web.admin.issues.page.settingsLink": [
+    {
+      "type": 0,
+      "value": "การตั้งค่า"
+    }
+  ],
+  "web.admin.issues.page.subtitle": [
+    {
+      "type": 0,
+      "value": "ปัญหาที่มีการรายงานเกี่ยวกับรายการในคลังของคุณ ผู้รายงานจะเห็นการตอบกลับและการเปลี่ยนสถานะของคุณ แต่จะไม่เห็นรายงานของกันและกัน"
+    }
+  ],
+  "web.admin.issues.page.title": [
+    {
+      "type": 0,
+      "value": "ปัญหา"
+    }
+  ],
+  "web.admin.issues.playback.adaptation": [
+    {
+      "type": 0,
+      "value": "เหตุผลที่ปรับสตรีม"
+    }
+  ],
+  "web.admin.issues.playback.audioDecision": [
+    {
+      "type": 0,
+      "value": "เสียง"
+    }
+  ],
+  "web.admin.issues.playback.audioTrack": [
+    {
+      "type": 0,
+      "value": "แทร็กเสียง"
+    }
+  ],
+  "web.admin.issues.playback.client": [
+    {
+      "type": 0,
+      "value": "แอป"
+    }
+  ],
+  "web.admin.issues.playback.container": [
+    {
+      "type": 0,
+      "value": "คอนเทนเนอร์"
+    }
+  ],
+  "web.admin.issues.playback.endReason": [
+    {
+      "type": 0,
+      "value": "เหตุผลที่สิ้นสุด"
+    }
+  ],
+  "web.admin.issues.playback.hardwareAccel": [
+    {
+      "type": 0,
+      "value": "การเร่งความเร็วด้วยฮาร์ดแวร์"
+    }
+  ],
+  "web.admin.issues.playback.kbps": [
+    {
+      "type": 1,
+      "value": "kbps"
+    },
+    {
+      "type": 0,
+      "value": " kbps"
+    }
+  ],
+  "web.admin.issues.playback.planId": [
+    {
+      "type": 0,
+      "value": "แผน"
+    }
+  ],
+  "web.admin.issues.playback.platform": [
+    {
+      "type": 0,
+      "value": "แพลตฟอร์ม"
+    }
+  ],
+  "web.admin.issues.playback.playMethod": [
+    {
+      "type": 0,
+      "value": "วิธีเล่น"
+    }
+  ],
+  "web.admin.issues.playback.protocol": [
+    {
+      "type": 0,
+      "value": "โปรโตคอล"
+    }
+  ],
+  "web.admin.issues.playback.session": [
+    {
+      "type": 0,
+      "value": "เซสชัน"
+    }
+  ],
+  "web.admin.issues.playback.targetAudio": [
+    {
+      "type": 0,
+      "value": "โคเดกเสียงที่ส่ง"
+    }
+  ],
+  "web.admin.issues.playback.targetBitrate": [
+    {
+      "type": 0,
+      "value": "บิตเรตที่ส่ง"
+    }
+  ],
+  "web.admin.issues.playback.targetResolution": [
+    {
+      "type": 0,
+      "value": "ความละเอียดที่ส่ง"
+    }
+  ],
+  "web.admin.issues.playback.targetVideo": [
+    {
+      "type": 0,
+      "value": "โคเดกวิดีโอที่ส่ง"
+    }
+  ],
+  "web.admin.issues.playback.toneMap": [
+    {
+      "type": 0,
+      "value": "การแมปโทนสี"
+    }
+  ],
+  "web.admin.issues.playback.videoDecision": [
+    {
+      "type": 0,
+      "value": "วิดีโอ"
+    }
+  ],
+  "web.admin.issues.queue.allCategories": [
+    {
+      "type": 0,
+      "value": "ทุกหมวดหมู่"
+    }
+  ],
+  "web.admin.issues.queue.allClear": [
+    {
+      "type": 0,
+      "value": "ไม่มีปัญหาค้างอยู่"
+    }
+  ],
+  "web.admin.issues.queue.categoryLabel": [
+    {
+      "type": 0,
+      "value": "หมวดหมู่"
+    }
+  ],
+  "web.admin.issues.queue.clearTitleFilter": [
+    {
+      "type": 0,
+      "value": "แสดงทุกรายการ"
+    }
+  ],
+  "web.admin.issues.queue.disabled": [
+    {
+      "type": 0,
+      "value": "ปิดการรายงานปัญหาอยู่ จึงไม่มีใครรายงานปัญหาใหม่ได้ เปิดได้ใน "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "การตั้งค่า"
+        }
+      ]
+    }
+  ],
+  "web.admin.issues.queue.empty.dismissed": [
+    {
+      "type": 0,
+      "value": "ไม่มีปัญหาที่ละเว้น"
+    }
+  ],
+  "web.admin.issues.queue.empty.open": [
+    {
+      "type": 0,
+      "value": "ขณะนี้ไม่มีปัญหาที่เปิดอยู่"
+    }
+  ],
+  "web.admin.issues.queue.empty.resolved": [
+    {
+      "type": 0,
+      "value": "ยังไม่มีปัญหาที่แก้ไขแล้ว"
+    }
+  ],
+  "web.admin.issues.queue.listLabel": [
+    {
+      "type": 0,
+      "value": "ปัญหา"
+    }
+  ],
+  "web.admin.issues.queue.loadFailed": [
+    {
+      "type": 0,
+      "value": "โหลดปัญหาไม่ได้"
+    }
+  ],
+  "web.admin.issues.queue.loadMore": [
+    {
+      "type": 0,
+      "value": "โหลดเพิ่มเติม"
+    }
+  ],
+  "web.admin.issues.queue.loadingMore": [
+    {
+      "type": 0,
+      "value": "กำลังโหลด…"
+    }
+  ],
+  "web.admin.issues.queue.moreFailed": [
+    {
+      "type": 0,
+      "value": "โหลดปัญหาเพิ่มเติมไม่ได้"
+    }
+  ],
+  "web.admin.issues.queue.noMatches": [
+    {
+      "type": 0,
+      "value": "ไม่พบรายการที่ตรงกัน"
+    }
+  ],
+  "web.admin.issues.queue.noMatchesDetail": [
+    {
+      "type": 0,
+      "value": "ลองค้นหาด้วยคำอื่นหรือใช้ตัวกรองอื่น"
+    }
+  ],
+  "web.admin.issues.queue.refresh": [
+    {
+      "type": 0,
+      "value": "รีเฟรช"
+    }
+  ],
+  "web.admin.issues.queue.reportCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "รายงาน "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " รายการ"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.issues.queue.searchLabel": [
+    {
+      "type": 0,
+      "value": "ค้นหาปัญหา"
+    }
+  ],
+  "web.admin.issues.queue.searchPlaceholder": [
+    {
+      "type": 0,
+      "value": "ค้นหาตามชื่อเรื่อง"
+    }
+  ],
+  "web.admin.issues.queue.tabsLabel": [
+    {
+      "type": 0,
+      "value": "สถานะปัญหา"
+    }
+  ],
+  "web.admin.issues.queue.titleFilter": [
+    {
+      "type": 0,
+      "value": "ปัญหาของ "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.admin.issues.queue.titleFilterUnknown": [
+    {
+      "type": 0,
+      "value": "กรองเฉพาะหนึ่งรายการ"
+    }
+  ],
+  "web.admin.issues.reply.everyone": [
+    {
+      "type": 0,
+      "value": "ผู้รายงานทั้งหมด"
+    }
+  ],
+  "web.admin.issues.reply.label": [
+    {
+      "type": 0,
+      "value": "ตอบกลับ"
+    }
+  ],
+  "web.admin.issues.reply.onlyReporter": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " เท่านั้น"
+    }
+  ],
+  "web.admin.issues.reply.placeholder": [
+    {
+      "type": 0,
+      "value": "ผู้รายงานจะได้รับการแจ้งเตือนเมื่อคุณตอบกลับ"
+    }
+  ],
+  "web.admin.issues.reply.send": [
+    {
+      "type": 0,
+      "value": "ส่งการตอบกลับ"
+    }
+  ],
+  "web.admin.issues.reply.to": [
+    {
+      "type": 0,
+      "value": "ถึง"
+    }
+  ],
+  "web.admin.issues.reply.tooLong": [
+    {
+      "type": 0,
+      "value": "ใช้ไม่เกิน "
+    },
+    {
+      "type": 1,
+      "value": "max"
+    },
+    {
+      "type": 0,
+      "value": " อักขระ"
+    }
+  ],
+  "web.admin.issues.settings.general.connectionOff": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " (ปิดใช้งาน)"
+    }
+  ],
+  "web.admin.issues.settings.general.destination": [
+    {
+      "type": 0,
+      "value": "ส่งปัญหาไปยัง"
+    }
+  ],
+  "web.admin.issues.settings.general.destinationDescription": [
+    {
+      "type": 0,
+      "value": "Silo เก็บปัญหาทุกรายการไว้เสมอ ตัวติดตามที่เชื่อมต่อไว้จะได้รับสำเนาด้วยและซิงค์การเปลี่ยนสถานะ"
+    }
+  ],
+  "web.admin.issues.settings.general.enabled": [
+    {
+      "type": 0,
+      "value": "อนุญาตการรายงานปัญหา"
+    }
+  ],
+  "web.admin.issues.settings.general.enabledDescription": [
+    {
+      "type": 0,
+      "value": "ให้ผู้ใช้รายงานปัญหาเกี่ยวกับภาพยนตร์ ซีรีส์ ซีซั่น และตอน จากหน้าของรายการหรือจากเครื่องเล่น"
+    }
+  ],
+  "web.admin.issues.settings.general.label": [
+    {
+      "type": 0,
+      "value": "ทั่วไป"
+    }
+  ],
+  "web.admin.issues.settings.general.siloOnly": [
+    {
+      "type": 0,
+      "value": "Silo เท่านั้น"
+    }
+  ],
+  "web.admin.issues.settings.loadFailed": [
+    {
+      "type": 0,
+      "value": "โหลดการตั้งค่าไม่ได้"
+    }
+  ],
+  "web.admin.issues.settings.queueLink": [
+    {
+      "type": 0,
+      "value": "เปิดคิว"
+    }
+  ],
+  "web.admin.issues.settings.saveFailed": [
+    {
+      "type": 0,
+      "value": "บันทึกการตั้งค่าไม่ได้"
+    }
+  ],
+  "web.admin.issues.settings.saved": [
+    {
+      "type": 0,
+      "value": "บันทึกการตั้งค่าแล้ว"
+    }
+  ],
+  "web.admin.issues.settings.title": [
+    {
+      "type": 0,
+      "value": "ปัญหา"
+    }
+  ],
+  "web.admin.issues.sheet.created": [
+    {
+      "type": 0,
+      "value": "รายงานครั้งแรก"
+    }
+  ],
+  "web.admin.issues.sheet.delete": [
+    {
+      "type": 0,
+      "value": "ลบ"
+    }
+  ],
+  "web.admin.issues.sheet.deleteConfirm.description": [
+    {
+      "type": 0,
+      "value": "ระบบจะลบปัญหานี้พร้อมรายงานและไทม์ไลน์ สำเนาในตัวติดตามปัญหาจะยังคงอยู่"
+    }
+  ],
+  "web.admin.issues.sheet.deleteConfirm.title": [
+    {
+      "type": 0,
+      "value": "ลบปัญหานี้ใช่ไหม"
+    }
+  ],
+  "web.admin.issues.sheet.dismiss": [
+    {
+      "type": 0,
+      "value": "ละเว้น"
+    }
+  ],
+  "web.admin.issues.sheet.forward": [
+    {
+      "type": 0,
+      "value": "ส่งไปยังตัวติดตามอีกครั้ง"
+    }
+  ],
+  "web.admin.issues.sheet.loadFailed": [
+    {
+      "type": 0,
+      "value": "โหลดปัญหานี้ไม่ได้"
+    }
+  ],
+  "web.admin.issues.sheet.loadingTitle": [
+    {
+      "type": 0,
+      "value": "ปัญหา"
+    }
+  ],
+  "web.admin.issues.sheet.noActivity": [
+    {
+      "type": 0,
+      "value": "ยังไม่มีการตอบกลับหรือการเปลี่ยนสถานะ"
+    }
+  ],
+  "web.admin.issues.sheet.noDescription": [
+    {
+      "type": 0,
+      "value": "ไม่มีคำอธิบาย"
+    }
+  ],
+  "web.admin.issues.sheet.notFound": [
+    {
+      "type": 0,
+      "value": "ปัญหานี้ถูกลบแล้ว"
+    }
+  ],
+  "web.admin.issues.sheet.note": [
+    {
+      "type": 0,
+      "value": "หมายเหตุถึงผู้รายงาน"
+    }
+  ],
+  "web.admin.issues.sheet.observations": [
+    {
+      "type": 0,
+      "value": "รายละเอียดไคลเอ็นต์"
+    }
+  ],
+  "web.admin.issues.sheet.playback": [
+    {
+      "type": 0,
+      "value": "รายละเอียดการเล่น"
+    }
+  ],
+  "web.admin.issues.sheet.playbackEnded": [
+    {
+      "type": 0,
+      "value": "รายละเอียดการเล่น (เซสชันสิ้นสุดแล้ว)"
+    }
+  ],
+  "web.admin.issues.sheet.reopen": [
+    {
+      "type": 0,
+      "value": "เปิดอีกครั้ง"
+    }
+  ],
+  "web.admin.issues.sheet.replyToReport": [
+    {
+      "type": 0,
+      "value": "ตอบกลับ"
+    }
+  ],
+  "web.admin.issues.sheet.reportedAtPosition": [
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": " · ที่ตำแหน่ง "
+    },
+    {
+      "type": 1,
+      "value": "position"
+    }
+  ],
+  "web.admin.issues.sheet.reports": [
+    {
+      "type": 0,
+      "value": "รายงาน"
+    }
+  ],
+  "web.admin.issues.sheet.reportsHeading": [
+    {
+      "type": 0,
+      "value": "รายงาน"
+    }
+  ],
+  "web.admin.issues.sheet.resolve": [
+    {
+      "type": 0,
+      "value": "แก้ไขแล้ว"
+    }
+  ],
+  "web.admin.issues.sheet.timeline": [
+    {
+      "type": 0,
+      "value": "ไทม์ไลน์"
+    }
+  ],
+  "web.admin.issues.sheet.tracker": [
+    {
+      "type": 0,
+      "value": "ตัวติดตามปัญหา"
+    }
+  ],
+  "web.admin.issues.sheet.trackerError": [
+    {
+      "type": 0,
+      "value": "ข้อผิดพลาดล่าสุด: "
+    },
+    {
+      "type": 1,
+      "value": "error"
+    }
+  ],
+  "web.admin.issues.sheet.trackerId": [
+    {
+      "type": 0,
+      "value": "ปัญหาในตัวติดตาม"
+    }
+  ],
+  "web.admin.issues.sheet.trackerState": [
+    {
+      "type": 0,
+      "value": "สถานะ"
+    }
+  ],
+  "web.admin.issues.sheet.trackerSynced": [
+    {
+      "type": 0,
+      "value": "ตรวจสอบล่าสุด"
+    }
+  ],
+  "web.admin.issues.sheet.updated": [
+    {
+      "type": 0,
+      "value": "อัปเดตล่าสุด"
+    }
+  ],
+  "web.admin.issues.sheet.version": [
+    {
+      "type": 0,
+      "value": "เวอร์ชัน"
+    }
+  ],
+  "web.admin.issues.statusDialog.description": [
+    {
+      "type": 0,
+      "value": "ผู้รายงานจะได้รับการแจ้งเตือนและเห็นหมายเหตุที่คุณเพิ่ม"
+    }
+  ],
+  "web.admin.issues.statusDialog.dismissTitle": [
+    {
+      "type": 0,
+      "value": "ละเว้นปัญหานี้ใช่ไหม"
+    }
+  ],
+  "web.admin.issues.statusDialog.noteLabel": [
+    {
+      "type": 0,
+      "value": "หมายเหตุ (ไม่บังคับ)"
+    }
+  ],
+  "web.admin.issues.statusDialog.resolveTitle": [
+    {
+      "type": 0,
+      "value": "ทำเครื่องหมายปัญหานี้ว่าแก้ไขแล้วใช่ไหม"
+    }
+  ],
+  "web.admin.issues.toast.deleteFailed": [
+    {
+      "type": 0,
+      "value": "ลบปัญหาไม่ได้"
+    }
+  ],
+  "web.admin.issues.toast.deleted": [
+    {
+      "type": 0,
+      "value": "ลบปัญหาแล้ว"
+    }
+  ],
+  "web.admin.issues.toast.failed": [
+    {
+      "type": 0,
+      "value": "อัปเดตปัญหาไม่ได้"
+    }
+  ],
+  "web.admin.issues.tracker.state.detached": [
+    {
+      "type": 0,
+      "value": "ไม่อยู่ในระบบติดตามแล้ว"
+    }
+  ],
+  "web.admin.issues.tracker.state.failed": [
+    {
+      "type": 0,
+      "value": "ส่งไปยังระบบติดตามไม่สำเร็จ"
+    }
+  ],
+  "web.admin.issues.tracker.state.none": [
+    {
+      "type": 0,
+      "value": "ไม่อยู่ในระบบติดตาม"
+    }
+  ],
+  "web.admin.issues.tracker.state.pending": [
+    {
+      "type": 0,
+      "value": "กำลังส่งไปยังระบบติดตาม…"
+    }
+  ],
+  "web.admin.issues.tracker.state.sent": [
+    {
+      "type": 0,
+      "value": "อยู่ในระบบติดตาม"
+    }
+  ],
+  "web.admin.issues.tracker.state.unsupported": [
+    {
+      "type": 0,
+      "value": "ระบบติดตามไม่รองรับ"
+    }
+  ],
+  "web.admin.issues.trackers.active": [
+    {
+      "type": 0,
+      "value": "ใช้งานอยู่"
+    }
+  ],
+  "web.admin.issues.trackers.add": [
+    {
+      "type": 0,
+      "value": "เพิ่มระบบติดตาม"
+    }
+  ],
+  "web.admin.issues.trackers.checkFailed": [
+    {
+      "type": 0,
+      "value": "เชื่อมต่อไม่ได้ "
+    },
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "message"
+    }
+  ],
+  "web.admin.issues.trackers.checkPassed": [
+    {
+      "type": 0,
+      "value": "เชื่อมต่อแล้ว "
+    },
+    {
+      "type": 1,
+      "value": "when"
+    }
+  ],
+  "web.admin.issues.trackers.delete": [
+    {
+      "type": 0,
+      "value": "ลบ"
+    }
+  ],
+  "web.admin.issues.trackers.deleteConfirm.description": [
+    {
+      "type": 0,
+      "value": "ปัญหาที่ส่งไปยัง "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " จะหยุดซิงค์กับระบบติดตามนี้ ปัญหาที่มีอยู่จะยังคงอยู่ใน Silo และในระบบติดตาม"
+    }
+  ],
+  "web.admin.issues.trackers.deleteConfirm.title": [
+    {
+      "type": 0,
+      "value": "ลบระบบติดตามนี้ใช่ไหม"
+    }
+  ],
+  "web.admin.issues.trackers.description": [
+    {
+      "type": 0,
+      "value": "ระบบติดตามปัญหาภายนอกที่ปลั๊กอินมีให้"
+    }
+  ],
+  "web.admin.issues.trackers.edit": [
+    {
+      "type": 0,
+      "value": "แก้ไข"
+    }
+  ],
+  "web.admin.issues.trackers.editor.addTitle": [
+    {
+      "type": 0,
+      "value": "เพิ่มระบบติดตามปัญหา"
+    }
+  ],
+  "web.admin.issues.trackers.editor.apiKey": [
+    {
+      "type": 0,
+      "value": "คีย์ API"
+    }
+  ],
+  "web.admin.issues.trackers.editor.apiKeyKeep": [
+    {
+      "type": 0,
+      "value": "เว้นว่างไว้เพื่อใช้คีย์ที่จัดเก็บไว้"
+    }
+  ],
+  "web.admin.issues.trackers.editor.apiKeyOptional": [
+    {
+      "type": 0,
+      "value": "คีย์ API (ไม่บังคับ)"
+    }
+  ],
+  "web.admin.issues.trackers.editor.apiKeyStored": [
+    {
+      "type": 0,
+      "value": "จัดเก็บแล้ว"
+    }
+  ],
+  "web.admin.issues.trackers.editor.description": [
+    {
+      "type": 0,
+      "value": "ระบบจะคัดลอกปัญหาไปยังระบบติดตามและซิงค์สถานะทั้งสองทาง"
+    }
+  ],
+  "web.admin.issues.trackers.editor.editTitle": [
+    {
+      "type": 0,
+      "value": "แก้ไขระบบติดตามปัญหา"
+    }
+  ],
+  "web.admin.issues.trackers.editor.enabled": [
+    {
+      "type": 0,
+      "value": "เปิดใช้งาน"
+    }
+  ],
+  "web.admin.issues.trackers.editor.enabledDescription": [
+    {
+      "type": 0,
+      "value": "การปิดใช้งานระบบติดตามนี้จะหยุดซิงค์ปัญหาชั่วคราวจนกว่าคุณจะเปิดใช้งานอีกครั้ง"
+    }
+  ],
+  "web.admin.issues.trackers.editor.kind": [
+    {
+      "type": 0,
+      "value": "ระบบติดตาม"
+    }
+  ],
+  "web.admin.issues.trackers.editor.kindMissing": [
+    {
+      "type": 0,
+      "value": "ปลั๊กอิน "
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " ไม่ได้เปิดใช้งาน จึงแสดงการตั้งค่าของปลั๊กอินไม่ได้"
+    }
+  ],
+  "web.admin.issues.trackers.editor.kindPlaceholder": [
+    {
+      "type": 0,
+      "value": "เลือกระบบติดตาม"
+    }
+  ],
+  "web.admin.issues.trackers.editor.matchByEmail": [
+    {
+      "type": 0,
+      "value": "จับคู่ผู้รายงานด้วยอีเมล"
+    }
+  ],
+  "web.admin.issues.trackers.editor.matchByEmailDescription": [
+    {
+      "type": 0,
+      "value": "แชร์อีเมลของผู้รายงานกับระบบติดตาม เพื่อให้ปัญหาอยู่ภายใต้บัญชีในระบบติดตามที่ตรงกัน"
+    }
+  ],
+  "web.admin.issues.trackers.editor.name": [
+    {
+      "type": 0,
+      "value": "ชื่อ"
+    }
+  ],
+  "web.admin.issues.trackers.editor.requestServer": [
+    {
+      "type": 0,
+      "value": "ใช้ URL และคีย์ API ของเซิร์ฟเวอร์คำขอที่มีอยู่"
+    }
+  ],
+  "web.admin.issues.trackers.editor.requestServerDescription": [
+    {
+      "type": 0,
+      "value": "แสดงเซิร์ฟเวอร์คำขอจากปลั๊กอินเดียวกันเท่านั้น การเปลี่ยนแปลงเซิร์ฟเวอร์นั้นจะมีผลที่นี่ด้วย"
+    }
+  ],
+  "web.admin.issues.trackers.editor.requestServerNone": [
+    {
+      "type": 0,
+      "value": "ไม่ใช้ ป้อนที่นี่"
+    }
+  ],
+  "web.admin.issues.trackers.editor.save": [
+    {
+      "type": 0,
+      "value": "บันทึก"
+    }
+  ],
+  "web.admin.issues.trackers.editor.saveFailed": [
+    {
+      "type": 0,
+      "value": "บันทึกระบบติดตามไม่ได้"
+    }
+  ],
+  "web.admin.issues.trackers.editor.saving": [
+    {
+      "type": 0,
+      "value": "กำลังบันทึก…"
+    }
+  ],
+  "web.admin.issues.trackers.editor.url": [
+    {
+      "type": 0,
+      "value": "URL"
+    }
+  ],
+  "web.admin.issues.trackers.editor.urlOptional": [
+    {
+      "type": 0,
+      "value": "URL (ไม่บังคับ)"
+    }
+  ],
+  "web.admin.issues.trackers.empty": [
+    {
+      "type": 0,
+      "value": "ยังไม่มีระบบติดตาม ปัญหาจะอยู่ใน Silo"
+    }
+  ],
+  "web.admin.issues.trackers.label": [
+    {
+      "type": 0,
+      "value": "ระบบติดตามปัญหา"
+    }
+  ],
+  "web.admin.issues.trackers.loadFailed": [
+    {
+      "type": 0,
+      "value": "โหลดการเชื่อมต่อระบบติดตามไม่ได้"
+    }
+  ],
+  "web.admin.issues.trackers.noPlugin": [
+    {
+      "type": 0,
+      "value": "ไม่ได้ติดตั้งปลั๊กอินระบบติดตามปัญหา ค้นหาได้ใน "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "ปลั๊กอิน"
+        }
+      ]
+    }
+  ],
+  "web.admin.issues.trackers.off": [
+    {
+      "type": 0,
+      "value": "ปิดใช้งาน"
+    }
+  ],
+  "web.admin.issues.trackers.pluginUnavailable": [
+    {
+      "type": 0,
+      "value": "ปลั๊กอินระบบติดตามไม่พร้อมใช้งาน"
+    }
+  ],
+  "web.admin.issues.trackers.test": [
+    {
+      "type": 0,
+      "value": "ทดสอบ"
+    }
+  ],
+  "web.admin.issues.trackers.toast.deleteFailed": [
+    {
+      "type": 0,
+      "value": "ลบระบบติดตามไม่ได้"
+    }
+  ],
+  "web.admin.issues.trackers.toast.deleted": [
+    {
+      "type": 0,
+      "value": "ลบระบบติดตามแล้ว"
+    }
+  ],
+  "web.admin.issues.trackers.toast.saved": [
+    {
+      "type": 0,
+      "value": "บันทึกระบบติดตามแล้ว"
+    }
+  ],
+  "web.admin.issues.trackers.toast.testFailed": [
+    {
+      "type": 0,
+      "value": "เชื่อมต่อไม่ได้"
+    }
+  ],
+  "web.admin.issues.trackers.toast.testFailedReason": [
+    {
+      "type": 0,
+      "value": "เชื่อมต่อไม่ได้: "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "web.admin.issues.trackers.toast.testPassed": [
+    {
+      "type": 0,
+      "value": "เชื่อมต่อแล้ว"
     }
   ],
   "web.admin.libraries.activeWork.cancelRefresh": [
@@ -61594,6 +63224,12 @@
       "value": "ไม่มีอุปกรณ์ที่เชื่อมต่อโดยตรง"
     }
   ],
+  "web.admin.settings.network.direct.connected.emptyOnThisServer": [
+    {
+      "type": 0,
+      "value": "ไม่มีอุปกรณ์ที่เชื่อมต่อกับเซิร์ฟเวอร์นี้โดยตรง"
+    }
+  ],
   "web.admin.settings.network.direct.connected.peerEndpoint": [
     {
       "type": 0,
@@ -61764,6 +63400,12 @@
     {
       "type": 0,
       "value": "ลิสเทนเนอร์"
+    }
+  ],
+  "web.admin.settings.network.direct.loadError": [
+    {
+      "type": 0,
+      "value": "โหลดการตั้งค่าการเชื่อมต่อโดยตรงไม่ได้ โปรดลองอีกครั้งก่อนแก้ไข"
     }
   ],
   "web.admin.settings.network.direct.observedAddress": [
@@ -70481,6 +72123,18 @@
       "value": "การค้นหาแคตตาล็อก"
     }
   ],
+  "web.admin.settings.search.issues.description": [
+    {
+      "type": 0,
+      "value": "เปิดหรือปิดการรายงานปัญหา และเชื่อมต่อระบบติดตามปัญหา"
+    }
+  ],
+  "web.admin.settings.search.issues.label": [
+    {
+      "type": 0,
+      "value": "ปัญหา"
+    }
+  ],
   "web.admin.settings.search.library.description": [
     {
       "type": 0,
@@ -75455,6 +77109,18 @@
       "value": "ข้อมูลเชิงลึก"
     }
   ],
+  "web.admin.shell.nav.page.issues.description": [
+    {
+      "type": 0,
+      "value": "ตรวจสอบปัญหาที่มีการรายงานและตอบกลับผู้รายงาน"
+    }
+  ],
+  "web.admin.shell.nav.page.issues.label": [
+    {
+      "type": 0,
+      "value": "ปัญหา"
+    }
+  ],
   "web.admin.shell.nav.page.libraries.description": [
     {
       "type": 0,
@@ -75721,6 +77387,12 @@
     {
       "type": 0,
       "value": "การผสานรวม"
+    }
+  ],
+  "web.admin.shell.nav.topic.issues": [
+    {
+      "type": 0,
+      "value": "ปัญหา"
     }
   ],
   "web.admin.shell.nav.topic.libraries": [
@@ -77369,6 +79041,18 @@
     {
       "type": 0,
       "value": "สร้างภาพขนาดย่อของวิดีโอพิเศษ"
+    }
+  ],
+  "web.admin.tasks.task.issue_work.description": [
+    {
+      "type": 0,
+      "value": "แจ้งผู้รายงานเมื่อปัญหามีการอัปเดต และซิงค์สถานะกับระบบติดตามปัญหา"
+    }
+  ],
+  "web.admin.tasks.task.issue_work.name": [
+    {
+      "type": 0,
+      "value": "ประมวลผลปัญหา"
     }
   ],
   "web.admin.tasks.task.match_media.description": [
@@ -79862,6 +81546,262 @@
     {
       "type": 0,
       "value": " รายการ"
+    }
+  ],
+  "web.admin.users.detail.appKeys.confirm.denyDescription": [
+    {
+      "type": 0,
+      "value": "อุปกรณ์ "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " จะลงชื่อเข้าใช้บัญชีของ "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    },
+    {
+      "type": 0,
+      "value": " ไม่ได้ หากเป็นอุปกรณ์ของ "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    },
+    {
+      "type": 0,
+      "value": " ให้ "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    },
+    {
+      "type": 0,
+      "value": " เพิ่มอุปกรณ์นี้อีกครั้งในแอป Silo"
+    }
+  ],
+  "web.admin.users.detail.appKeys.confirm.personKey": [
+    {
+      "type": 0,
+      "value": "นำคีย์ออก"
+    }
+  ],
+  "web.admin.users.detail.appKeys.confirm.personKeyDescription": [
+    {
+      "type": 0,
+      "value": "อุปกรณ์ที่ลงชื่อเข้าใช้อยู่แล้วจะยังใช้งานได้จนกว่าคุณจะนำออก จะเพิ่มอุปกรณ์ใหม่ด้วยคีย์นี้ไม่ได้ และระบบจะปฏิเสธอุปกรณ์ที่คีย์นี้เพิ่มไว้ซึ่งยังรอการอนุมัติ แอป Silo ของ "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    },
+    {
+      "type": 0,
+      "value": " จะตั้งค่าคีย์ใหม่ในครั้งถัดไปที่ "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    },
+    {
+      "type": 0,
+      "value": " เพิ่มอุปกรณ์ขณะลงชื่อเข้าใช้อยู่"
+    }
+  ],
+  "web.admin.users.detail.appKeys.confirm.personKeyTitle": [
+    {
+      "type": 0,
+      "value": "นำคีย์บัญชีของ "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    },
+    {
+      "type": 0,
+      "value": " ออกใช่ไหม"
+    }
+  ],
+  "web.admin.users.detail.appKeys.confirm.removeDescription": [
+    {
+      "type": 0,
+      "value": "การนำอุปกรณ์ "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " ออกจะทำให้อุปกรณ์ออกจากระบบบัญชีของ "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    },
+    {
+      "type": 0,
+      "value": " ทันทีและปิดใช้คีย์ของอุปกรณ์: อุปกรณ์จะลงชื่อเข้าใช้ด้วยคีย์นั้นอีกไม่ได้ หากต้องการใช้อุปกรณ์อีกครั้ง "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    },
+    {
+      "type": 0,
+      "value": " ต้องเพิ่มอุปกรณ์นี้อีกครั้งในแอป Silo"
+    }
+  ],
+  "web.admin.users.detail.appKeys.confirm.withdrawDescription": [
+    {
+      "type": 0,
+      "value": "อุปกรณ์ "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " จะใช้การอนุมัตินี้เพื่อลงชื่อเข้าใช้บัญชีของ "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    },
+    {
+      "type": 0,
+      "value": " ไม่ได้"
+    }
+  ],
+  "web.admin.users.detail.appKeys.description": [
+    {
+      "type": 0,
+      "value": "อุปกรณ์และแอปที่ลงชื่อเข้าใช้บัญชีของ "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    },
+    {
+      "type": 0,
+      "value": " ด้วยแอป Silo โดยไม่ใช้รหัสผ่าน"
+    }
+  ],
+  "web.admin.users.detail.appKeys.empty": [
+    {
+      "type": 0,
+      "value": "ไม่มีอุปกรณ์ที่ใช้แอป Silo ในบัญชีนี้"
+    }
+  ],
+  "web.admin.users.detail.appKeys.loadFailed": [
+    {
+      "type": 0,
+      "value": "โหลดอุปกรณ์ไม่ได้"
+    }
+  ],
+  "web.admin.users.detail.appKeys.off": [
+    {
+      "type": 0,
+      "value": "การลงชื่อเข้าใช้ด้วยแอป Silo ปิดอยู่ในเซิร์ฟเวอร์นี้ อุปกรณ์เหล่านี้จึงลงชื่อเข้าใช้ไม่ได้ แต่คุณยังนำอุปกรณ์ออกได้"
+    }
+  ],
+  "web.admin.users.detail.appKeys.ownerOnly": [
+    {
+      "type": 0,
+      "value": "เฉพาะเจ้าของเซิร์ฟเวอร์เท่านั้นที่เปลี่ยนอุปกรณ์ของผู้ดูแลระบบคนอื่นหรือของเจ้าของได้"
+    }
+  ],
+  "web.admin.users.detail.appKeys.personKey.description": [
+    {
+      "type": 0,
+      "value": "แอป Silo ใช้คีย์นี้เพื่อเพิ่มอุปกรณ์ใหม่ของ "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    },
+    {
+      "type": 0,
+      "value": " ตั้งค่าเมื่อ "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.admin.users.detail.appKeys.personKey.none": [
+    {
+      "type": 0,
+      "value": "ไม่มีคีย์บัญชี แอป Silo ของ "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    },
+    {
+      "type": 0,
+      "value": " จะตั้งค่าคีย์ในครั้งถัดไปที่ "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    },
+    {
+      "type": 0,
+      "value": " เพิ่มอุปกรณ์ขณะลงชื่อเข้าใช้อยู่"
+    }
+  ],
+  "web.admin.users.detail.appKeys.personKey.remove": [
+    {
+      "type": 0,
+      "value": "นำคีย์บัญชีออก"
+    }
+  ],
+  "web.admin.users.detail.appKeys.personKeyRemoved": [
+    {
+      "type": 0,
+      "value": "นำคีย์บัญชีออกแล้ว"
+    }
+  ],
+  "web.admin.users.detail.appKeys.preapprovals.description": [
+    {
+      "type": 0,
+      "value": "การลงชื่อเข้าใช้ที่ "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    },
+    {
+      "type": 0,
+      "value": " อนุมัติไว้สำหรับอุปกรณ์ที่ยังไม่ได้เชื่อมต่อ"
+    }
+  ],
+  "web.admin.users.detail.appKeys.waiting.description": [
+    {
+      "type": 0,
+      "value": "อุปกรณ์ใหม่ในบัญชีผู้ดูแลระบบจะรอจนกว่า "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    },
+    {
+      "type": 0,
+      "value": " จะอนุมัติจากอุปกรณ์ที่ลงชื่อเข้าใช้อยู่ คุณปฏิเสธอุปกรณ์ได้ที่นี่"
+    }
+  ],
+  "web.admin.users.detail.appKeys.waiting.title": [
+    {
+      "type": 0,
+      "value": "รอการอนุมัติ"
     }
   ],
   "web.admin.users.detail.common.allProfiles": [
@@ -83124,6 +85064,12 @@
       "value": "บัญชีนี้มีโปรไฟล์ครบตามขีดจำกัดแล้ว"
     }
   ],
+  "web.admin.users.detail.profiles.badge.changedHere": [
+    {
+      "type": 0,
+      "value": "เปลี่ยนที่นี่"
+    }
+  ],
   "web.admin.users.detail.profiles.badge.kids": [
     {
       "type": 0,
@@ -83321,6 +85267,636 @@
     {
       "type": 0,
       "value": "บันทึก PIN"
+    }
+  ],
+  "web.admin.users.detail.profiles.setEdits.allowAgain": [
+    {
+      "type": 0,
+      "value": "อนุญาตอีกครั้ง"
+    }
+  ],
+  "web.admin.users.detail.profiles.setEdits.allowAgainAria": [
+    {
+      "type": 0,
+      "value": "ให้โปรไฟล์ "
+    },
+    {
+      "type": 1,
+      "value": "profile"
+    },
+    {
+      "type": 0,
+      "value": " กลับมาในเซิร์ฟเวอร์นี้"
+    }
+  ],
+  "web.admin.users.detail.profiles.setEdits.allowDescription": [
+    {
+      "type": 0,
+      "value": "แอปของผู้ใช้นี้เพิ่มโปรไฟล์ "
+    },
+    {
+      "type": 1,
+      "value": "profile"
+    },
+    {
+      "type": 0,
+      "value": " กลับมาได้ในการซิงค์ครั้งถัดไป เป็นโปรไฟล์ใหม่ที่ไม่มีประวัติในเซิร์ฟเวอร์นี้ หากโปรไฟล์ในแอปยังมี "
+    },
+    {
+      "type": 1,
+      "value": "profile"
+    },
+    {
+      "type": 0,
+      "value": " อยู่และบัญชีนี้ยังเพิ่มโปรไฟล์ได้อีก"
+    }
+  ],
+  "web.admin.users.detail.profiles.setEdits.allowTitle": [
+    {
+      "type": 0,
+      "value": "อนุญาตโปรไฟล์ "
+    },
+    {
+      "type": 1,
+      "value": "profile"
+    },
+    {
+      "type": 0,
+      "value": " อีกครั้งใช่ไหม"
+    }
+  ],
+  "web.admin.users.detail.profiles.setEdits.alreadyCleared": [
+    {
+      "type": 0,
+      "value": "มีการล้างการเปลี่ยนแปลงนั้นไปแล้ว หรือ "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " เปลี่ยนอีกครั้ง รายการเป็นข้อมูลล่าสุดแล้ว"
+    }
+  ],
+  "web.admin.users.detail.profiles.setEdits.changedBy": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " เปลี่ยนเมื่อ "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.admin.users.detail.profiles.setEdits.changedSinceOpened": [
+    {
+      "type": 0,
+      "value": "การเปลี่ยนแปลงนี้มีการอัปเดตหลังจากที่คุณเปิด จึงไม่มีการล้างใด ๆ โปรดอ่านอีกครั้งในรายการ แล้วล้างหากยังต้องการ"
+    }
+  ],
+  "web.admin.users.detail.profiles.setEdits.changedWhileRunning": [
+    {
+      "type": 0,
+      "value": "โปรไฟล์เปลี่ยนไประหว่างดำเนินการ จึงไม่มีการเปลี่ยนแปลงใด ๆ รายการเป็นข้อมูลล่าสุดแล้ว โปรดลองอีกครั้งหากยังต้องการ"
+    }
+  ],
+  "web.admin.users.detail.profiles.setEdits.clear": [
+    {
+      "type": 0,
+      "value": "ล้าง"
+    }
+  ],
+  "web.admin.users.detail.profiles.setEdits.clearAndRemovePin": [
+    {
+      "type": 0,
+      "value": "ล้างและนำ PIN ออก"
+    }
+  ],
+  "web.admin.users.detail.profiles.setEdits.clearAria": [
+    {
+      "type": 0,
+      "value": "ล้างการเปลี่ยนแปลง "
+    },
+    {
+      "type": 1,
+      "value": "field"
+    },
+    {
+      "type": 0,
+      "value": " ของโปรไฟล์ "
+    },
+    {
+      "type": 1,
+      "value": "profile"
+    }
+  ],
+  "web.admin.users.detail.profiles.setEdits.clearFailed": [
+    {
+      "type": 0,
+      "value": "ล้างการเปลี่ยนแปลงไม่ได้"
+    }
+  ],
+  "web.admin.users.detail.profiles.setEdits.clearInherit": [
+    {
+      "type": 1,
+      "value": "field"
+    },
+    {
+      "type": 0,
+      "value": " ของโปรไฟล์ "
+    },
+    {
+      "type": 1,
+      "value": "profile"
+    },
+    {
+      "type": 0,
+      "value": " จะกลับไปเป็นค่าที่ "
+    },
+    {
+      "type": 1,
+      "value": "profile"
+    },
+    {
+      "type": 0,
+      "value": " สืบทอดในตอนนี้ตามที่แอปของผู้ใช้นี้ขอ การเปลี่ยนแปลงจากแอปจะมีผลกับค่านี้อีกครั้ง"
+    }
+  ],
+  "web.admin.users.detail.profiles.setEdits.clearLater": [
+    {
+      "type": 1,
+      "value": "field"
+    },
+    {
+      "type": 0,
+      "value": " จะคงเดิมจนกว่าแอปของผู้ใช้นี้จะส่งค่ามาครั้งถัดไป หลังจากนั้นการเปลี่ยนแปลงจากแอปจะมีผลกับค่านี้อีกครั้ง"
+    }
+  ],
+  "web.admin.users.detail.profiles.setEdits.clearNow": [
+    {
+      "type": 0,
+      "value": "โปรไฟล์ "
+    },
+    {
+      "type": 1,
+      "value": "profile"
+    },
+    {
+      "type": 0,
+      "value": " จะกลับไปใช้ค่าจากแอปของผู้ใช้นี้ทันที และการเปลี่ยนแปลงจากแอปจะมีผลกับค่านี้อีกครั้ง"
+    }
+  ],
+  "web.admin.users.detail.profiles.setEdits.clearNowValue": [
+    {
+      "type": 1,
+      "value": "field"
+    },
+    {
+      "type": 0,
+      "value": " ของโปรไฟล์ "
+    },
+    {
+      "type": 1,
+      "value": "profile"
+    },
+    {
+      "type": 0,
+      "value": " จะกลับไปเป็น "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    },
+    {
+      "type": 0,
+      "value": " ซึ่งเป็นค่าจากแอปของผู้ใช้นี้ทันที การเปลี่ยนแปลงจากแอปจะมีผลกับค่านี้อีกครั้ง"
+    }
+  ],
+  "web.admin.users.detail.profiles.setEdits.clearPin": [
+    {
+      "type": 0,
+      "value": "โปรไฟล์ "
+    },
+    {
+      "type": 1,
+      "value": "profile"
+    },
+    {
+      "type": 0,
+      "value": " จะคง PIN ที่คุณตั้งไว้จนกว่าแอปของผู้ใช้นี้จะส่ง PIN มาครั้งถัดไป หลังจากนั้นการเปลี่ยนแปลงจากแอปจะมีผลกับ PIN อีกครั้ง"
+    }
+  ],
+  "web.admin.users.detail.profiles.setEdits.clearPinRemoves": [
+    {
+      "type": 0,
+      "value": "แอปของผู้ใช้นี้ส่งโปรไฟล์ "
+    },
+    {
+      "type": 1,
+      "value": "profile"
+    },
+    {
+      "type": 0,
+      "value": " มาโดยไม่มี PIN การล้างจึงนำ PIN ที่คุณตั้งไว้ออกทันที หลังจากนั้นทุกคนที่ใช้บัญชีนี้จะเปิดโปรไฟล์ "
+    },
+    {
+      "type": 1,
+      "value": "profile"
+    },
+    {
+      "type": 0,
+      "value": " ได้โดยไม่ต้องใช้ PIN"
+    }
+  ],
+  "web.admin.users.detail.profiles.setEdits.clearTitle": [
+    {
+      "type": 0,
+      "value": "ล้างการเปลี่ยนแปลง "
+    },
+    {
+      "type": 1,
+      "value": "field"
+    },
+    {
+      "type": 0,
+      "value": " ของโปรไฟล์ "
+    },
+    {
+      "type": 1,
+      "value": "profile"
+    },
+    {
+      "type": 0,
+      "value": " ใช่ไหม"
+    }
+  ],
+  "web.admin.users.detail.profiles.setEdits.deletedAccount": [
+    {
+      "type": 0,
+      "value": "บัญชีที่ลบแล้ว"
+    }
+  ],
+  "web.admin.users.detail.profiles.setEdits.description": [
+    {
+      "type": 0,
+      "value": "โปรไฟล์เหล่านี้มาจากแอปของ "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " การเปลี่ยนแปลงที่คุณทำที่นี่จะคงอยู่ในเซิร์ฟเวอร์นี้จนกว่าคุณจะล้าง แต่ไม่ใช่การล็อก: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " ก็เปลี่ยนสิ่งเดียวกันที่นี่ได้เช่นกัน"
+    }
+  ],
+  "web.admin.users.detail.profiles.setEdits.dismiss": [
+    {
+      "type": 0,
+      "value": "นำออก"
+    }
+  ],
+  "web.admin.users.detail.profiles.setEdits.dismissAria": [
+    {
+      "type": 0,
+      "value": "นำหมายเหตุเกี่ยวกับ "
+    },
+    {
+      "type": 1,
+      "value": "field"
+    },
+    {
+      "type": 0,
+      "value": " ของโปรไฟล์ "
+    },
+    {
+      "type": 1,
+      "value": "profile"
+    },
+    {
+      "type": 0,
+      "value": " ออก"
+    }
+  ],
+  "web.admin.users.detail.profiles.setEdits.dismissFailed": [
+    {
+      "type": 0,
+      "value": "นำหมายเหตุออกไม่ได้"
+    }
+  ],
+  "web.admin.users.detail.profiles.setEdits.field.isChild": [
+    {
+      "type": 0,
+      "value": "โปรไฟล์เด็ก"
+    }
+  ],
+  "web.admin.users.detail.profiles.setEdits.field.maxAdvisoryAge": [
+    {
+      "type": 0,
+      "value": "ขีดจำกัดอายุ"
+    }
+  ],
+  "web.admin.users.detail.profiles.setEdits.field.maxContentRating": [
+    {
+      "type": 0,
+      "value": "ขีดจำกัดเรตเนื้อหา"
+    }
+  ],
+  "web.admin.users.detail.profiles.setEdits.field.name": [
+    {
+      "type": 0,
+      "value": "ชื่อ"
+    }
+  ],
+  "web.admin.users.detail.profiles.setEdits.field.picture": [
+    {
+      "type": 0,
+      "value": "รูปภาพ"
+    }
+  ],
+  "web.admin.users.detail.profiles.setEdits.field.pin": [
+    {
+      "type": 0,
+      "value": "PIN"
+    }
+  ],
+  "web.admin.users.detail.profiles.setEdits.field.requests": [
+    {
+      "type": 0,
+      "value": "คำขอ"
+    }
+  ],
+  "web.admin.users.detail.profiles.setEdits.field.requireAdvisoryAge": [
+    {
+      "type": 0,
+      "value": "ต้องมีเรตอายุ"
+    }
+  ],
+  "web.admin.users.detail.profiles.setEdits.fieldValue": [
+    {
+      "type": 1,
+      "value": "field"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "web.admin.users.detail.profiles.setEdits.hidden": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " นำออกจากเซิร์ฟเวอร์นี้เมื่อ "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": " แอปของผู้ใช้นี้จะไม่เพิ่มกลับมาจนกว่าคุณจะอนุญาต"
+    }
+  ],
+  "web.admin.users.detail.profiles.setEdits.loadFailed": [
+    {
+      "type": 0,
+      "value": "โหลดการเปลี่ยนแปลงที่ทำในเซิร์ฟเวอร์นี้ไม่ได้"
+    }
+  ],
+  "web.admin.users.detail.profiles.setEdits.nameTaken": [
+    {
+      "type": 0,
+      "value": "โปรไฟล์ "
+    },
+    {
+      "type": 1,
+      "value": "profile"
+    },
+    {
+      "type": 0,
+      "value": " กลับไปใช้ชื่อ "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " จากแอปของผู้ใช้นี้ไม่ได้ เนื่องจากมีโปรไฟล์อื่นในบัญชีนี้ใช้ชื่อนั้นอยู่ โปรดเปลี่ยนชื่อโปรไฟล์นั้นก่อน แล้วล้างอีกครั้ง"
+    }
+  ],
+  "web.admin.users.detail.profiles.setEdits.noticeHiddenNextSync": [
+    {
+      "type": 0,
+      "value": "โปรไฟล์ "
+    },
+    {
+      "type": 1,
+      "value": "profile"
+    },
+    {
+      "type": 0,
+      "value": " กลับมาได้ในครั้งถัดไปที่แอปของ "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " ซิงค์ หากโปรไฟล์ในแอปยังมีโปรไฟล์นี้อยู่"
+    }
+  ],
+  "web.admin.users.detail.profiles.setEdits.noticeHiddenWoken": [
+    {
+      "type": 0,
+      "value": "โปรไฟล์ "
+    },
+    {
+      "type": 1,
+      "value": "profile"
+    },
+    {
+      "type": 0,
+      "value": " กลับมาได้เมื่อแอปของผู้ใช้นี้ซิงค์ครั้งถัดไป หากโปรไฟล์ในแอปยังมีโปรไฟล์นี้อยู่ ส่งคำขอให้โทรศัพท์ของ "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " ซิงค์แล้ว"
+    }
+  ],
+  "web.admin.users.detail.profiles.setEdits.noticeNextSync": [
+    {
+      "type": 0,
+      "value": "ล้างแล้ว การเปลี่ยนแปลงจะไปถึงแอปของ "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " ในการซิงค์ครั้งถัดไป"
+    }
+  ],
+  "web.admin.users.detail.profiles.setEdits.noticeWoken": [
+    {
+      "type": 0,
+      "value": "ล้างแล้ว ส่งคำขอให้โทรศัพท์ของ "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " ซิงค์แล้ว"
+    }
+  ],
+  "web.admin.users.detail.profiles.setEdits.removedBy": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " นำออกเมื่อ "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.admin.users.detail.profiles.setEdits.replacedOwner": [
+    {
+      "type": 0,
+      "value": "การเปลี่ยนแปลงนี้แทนที่ค่าที่คุณตั้งไว้"
+    }
+  ],
+  "web.admin.users.detail.profiles.setEdits.setBy": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " ตั้งค่าเมื่อ "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.admin.users.detail.profiles.setEdits.settled": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " เปลี่ยนค่านี้เมื่อ "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": " ค่าที่คุณตั้งไว้จึงไม่มีผลแล้ว"
+    }
+  ],
+  "web.admin.users.detail.profiles.setEdits.title": [
+    {
+      "type": 0,
+      "value": "เปลี่ยนในเซิร์ฟเวอร์นี้"
+    }
+  ],
+  "web.admin.users.detail.profiles.setEdits.value.inherited": [
+    {
+      "type": 1,
+      "value": "value"
+    },
+    {
+      "type": 0,
+      "value": " (สืบทอด)"
+    }
+  ],
+  "web.admin.users.detail.profiles.setEdits.value.noPicture": [
+    {
+      "type": 0,
+      "value": "ไม่มีรูปภาพ"
+    }
+  ],
+  "web.admin.users.detail.profiles.setEdits.value.none": [
+    {
+      "type": 0,
+      "value": "ไม่มี"
+    }
+  ],
+  "web.admin.users.detail.profiles.setEdits.value.off": [
+    {
+      "type": 0,
+      "value": "ปิด"
+    }
+  ],
+  "web.admin.users.detail.profiles.setEdits.value.on": [
+    {
+      "type": 0,
+      "value": "เปิด"
+    }
+  ],
+  "web.admin.users.detail.profiles.setEdits.value.picture": [
+    {
+      "type": 0,
+      "value": "รูปภาพที่กำหนดเอง"
+    }
+  ],
+  "web.admin.users.detail.profiles.setEdits.value.pinNone": [
+    {
+      "type": 0,
+      "value": "ไม่มี PIN"
+    }
+  ],
+  "web.admin.users.detail.profiles.setEdits.value.pinSet": [
+    {
+      "type": 0,
+      "value": "ตั้ง PIN แล้ว"
+    }
+  ],
+  "web.admin.users.detail.profiles.setEdits.value.requestsAllowed": [
+    {
+      "type": 0,
+      "value": "อนุญาต"
+    }
+  ],
+  "web.admin.users.detail.profiles.setEdits.value.requestsBlocked": [
+    {
+      "type": 0,
+      "value": "บล็อก"
     }
   ],
   "web.admin.users.detail.profiles.setPin": [
@@ -84546,6 +87122,132 @@
     {
       "type": 0,
       "value": "ตั้งรหัสผ่าน"
+    }
+  ],
+  "web.admin.users.signInLinkDialog.action": [
+    {
+      "type": 0,
+      "value": "สร้างลิงก์ลงชื่อเข้าใช้"
+    }
+  ],
+  "web.admin.users.signInLinkDialog.actionHint": [
+    {
+      "type": 0,
+      "value": "อุปกรณ์หายทั้งหมด"
+    }
+  ],
+  "web.admin.users.signInLinkDialog.description": [
+    {
+      "type": 0,
+      "value": "ลิงก์ใช้ครั้งเดียวสำหรับ "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    },
+    {
+      "type": 0,
+      "value": " หากอุปกรณ์หายทั้งหมด ลิงก์นี้จะเปิดหน้าที่ให้รหัสสำหรับแอป Silo หรือให้เลือกรหัสผ่าน ลิงก์ใช้งานได้ 24 ชั่วโมง และลิงก์ใหม่จะแทนที่ลิงก์ก่อนหน้า"
+    }
+  ],
+  "web.admin.users.signInLinkDialog.emailAction": [
+    {
+      "type": 0,
+      "value": "ส่งทางอีเมล"
+    }
+  ],
+  "web.admin.users.signInLinkDialog.emailHint": [
+    {
+      "type": 0,
+      "value": "สร้างลิงก์เพื่อคัดลอกและส่งเอง หรือส่งทางอีเมลไปที่ "
+    },
+    {
+      "type": 1,
+      "value": "email"
+    }
+  ],
+  "web.admin.users.signInLinkDialog.emailHintNoAddress": [
+    {
+      "type": 0,
+      "value": "สร้างลิงก์ แล้วคัดลอกและส่งเอง บัญชีนี้ไม่มีอีเมลสำหรับส่งลิงก์"
+    }
+  ],
+  "web.admin.users.signInLinkDialog.emailHintNoMail": [
+    {
+      "type": 0,
+      "value": "สร้างลิงก์ แล้วคัดลอกและส่งเอง ตั้งค่าอีเมลในการตั้งค่าเพื่อส่งลิงก์จากที่นี่"
+    }
+  ],
+  "web.admin.users.signInLinkDialog.emailSent": [
+    {
+      "type": 0,
+      "value": "ส่งลิงก์ไปที่ "
+    },
+    {
+      "type": 1,
+      "value": "email"
+    },
+    {
+      "type": 0,
+      "value": " แล้ว ลิงก์จะหมดอายุ "
+    },
+    {
+      "type": 1,
+      "value": "expires"
+    }
+  ],
+  "web.admin.users.signInLinkDialog.emailUnconfirmed": [
+    {
+      "type": 0,
+      "value": "เซิร์ฟเวอร์อีเมลไม่ได้ยืนยันการส่ง ลิงก์ด้านล่างยังใช้งานได้: คัดลอกแล้วส่งด้วยวิธีอื่น"
+    }
+  ],
+  "web.admin.users.signInLinkDialog.failed": [
+    {
+      "type": 0,
+      "value": "สร้างลิงก์ลงชื่อเข้าใช้ไม่ได้"
+    }
+  ],
+  "web.admin.users.signInLinkDialog.linkShare": [
+    {
+      "type": 0,
+      "value": "ส่งลิงก์นี้ให้ "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    },
+    {
+      "type": 0,
+      "value": " เท่านั้น ทุกคนที่มีลิงก์นี้จะลงชื่อเข้าใช้บัญชีนี้ได้จนกว่าจะมีการใช้ลิงก์หรือลิงก์หมดอายุ "
+    },
+    {
+      "type": 1,
+      "value": "expires"
+    }
+  ],
+  "web.admin.users.signInLinkDialog.providerRequired": [
+    {
+      "type": 0,
+      "value": "การลงชื่อเข้าใช้ด้วยรหัสผ่านในเครื่องปิดอยู่ในเซิร์ฟเวอร์นี้ ลิงก์ลงชื่อเข้าใช้จึงจะข้ามผู้ให้บริการลงชื่อเข้าใช้ของเซิร์ฟเวอร์ โปรดขอให้ "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    },
+    {
+      "type": 0,
+      "value": " ลงชื่อเข้าใช้ด้วยผู้ให้บริการในเว็บไซต์ของเซิร์ฟเวอร์นี้ แล้วใช้ “เปิดใน Silo” ในการตั้งค่าบัญชี"
+    }
+  ],
+  "web.admin.users.signInLinkDialog.title": [
+    {
+      "type": 0,
+      "value": "ลิงก์ลงชื่อเข้าใช้สำหรับ "
+    },
+    {
+      "type": 1,
+      "value": "username"
     }
   ],
   "web.audiobooks.chapter.fallbackTitle": [
@@ -86167,6 +88869,120 @@
       "value": "อนุมัติการลงชื่อเข้าใช้"
     }
   ],
+  "web.auth.appCode.code": [
+    {
+      "type": 0,
+      "value": "รหัส"
+    }
+  ],
+  "web.auth.appCode.codeCopied": [
+    {
+      "type": 0,
+      "value": "คัดลอกรหัสแล้ว"
+    }
+  ],
+  "web.auth.appCode.copyCode": [
+    {
+      "type": 0,
+      "value": "คัดลอกรหัส"
+    }
+  ],
+  "web.auth.appCode.copyFailed": [
+    {
+      "type": 0,
+      "value": "คัดลอกรหัสไม่ได้ โปรดเลือกรหัสแล้วคัดลอกเอง"
+    }
+  ],
+  "web.auth.appCode.expired": [
+    {
+      "type": 0,
+      "value": "รหัสนี้หมดอายุแล้ว"
+    }
+  ],
+  "web.auth.appCode.failed": [
+    {
+      "type": 0,
+      "value": "Silo สร้างรหัสไม่ได้ โปรดลองอีกครั้ง"
+    }
+  ],
+  "web.auth.appCode.instructions": [
+    {
+      "type": 0,
+      "value": "กด “เปิด Silo” เพื่อดำเนินการต่อในแอป Silo บนอุปกรณ์นี้ หากยังไม่ได้ติดตั้งแอป ให้ติดตั้งแล้วกลับมาที่แท็บนี้และกด “เปิด Silo” อีกครั้ง"
+    }
+  ],
+  "web.auth.appCode.noScanCode": [
+    {
+      "type": 0,
+      "value": "ที่อยู่ของเซิร์ฟเวอร์นี้ยาวเกินกว่าจะใส่ในคิวอาร์โค้ดได้ โปรดพิมพ์ที่อยู่เซิร์ฟเวอร์และรหัสในแอป Silo หรือคัดลอกรหัสแล้ววางในแอป"
+    }
+  ],
+  "web.auth.appCode.open": [
+    {
+      "type": 0,
+      "value": "เปิด Silo"
+    }
+  ],
+  "web.auth.appCode.renew": [
+    {
+      "type": 0,
+      "value": "รับรหัสใหม่"
+    }
+  ],
+  "web.auth.appCode.scanCodeLabel": [
+    {
+      "type": 0,
+      "value": "คิวอาร์โค้ดสำหรับแอป Silo"
+    }
+  ],
+  "web.auth.appCode.scanCodeUnavailable": [
+    {
+      "type": 0,
+      "value": "แสดงคิวอาร์โค้ดสำหรับเซิร์ฟเวอร์นี้ไม่ได้ โปรดพิมพ์ที่อยู่เซิร์ฟเวอร์และรหัสในแอป Silo หรือคัดลอกรหัสแล้ววางในแอป"
+    }
+  ],
+  "web.auth.appCode.scanHint": [
+    {
+      "type": 0,
+      "value": "สแกนโค้ดนี้ด้วยเครื่องสแกนในแอป Silo หรือพิมพ์หรือคัดลอกที่อยู่เซิร์ฟเวอร์และรหัสด้านล่าง"
+    }
+  ],
+  "web.auth.appCode.serverAddress": [
+    {
+      "type": 0,
+      "value": "ที่อยู่เซิร์ฟเวอร์"
+    }
+  ],
+  "web.auth.appCode.singleUse": [
+    {
+      "type": 0,
+      "value": "รหัสนี้ใช้ได้ครั้งเดียวและจะหมดอายุภายในไม่กี่นาที"
+    }
+  ],
+  "web.auth.appCode.title": [
+    {
+      "type": 0,
+      "value": "เปิด Silo"
+    }
+  ],
+  "web.auth.appCode.typeInstructions": [
+    {
+      "type": 0,
+      "value": "ในแอป Silo บนโทรศัพท์หรือแท็บเล็ต ให้เพิ่มเซิร์ฟเวอร์นี้ด้วยที่อยู่และพิมพ์รหัสนี้เพื่อสร้างบัญชี ทุกคนที่มีรหัสนี้เข้าร่วมแทนคุณได้ จึงไม่ควรแชร์รหัส"
+    }
+  ],
+  "web.auth.appCode.typeTitle": [
+    {
+      "type": 0,
+      "value": "เข้าร่วมด้วยรหัสนี้"
+    }
+  ],
+  "web.auth.appCode.webLink": [
+    {
+      "type": 0,
+      "value": "เปิดด้วยลิงก์ siloserver.org แทน"
+    }
+  ],
   "web.auth.card.rememberedIt": [
     {
       "type": 0,
@@ -86369,10 +89185,46 @@
       ]
     }
   ],
+  "web.auth.invite.appAccountEmail": [
+    {
+      "type": 0,
+      "value": "บัญชีจะใช้ "
+    },
+    {
+      "type": 1,
+      "value": "email"
+    }
+  ],
+  "web.auth.invite.appContinue": [
+    {
+      "type": 0,
+      "value": "ดำเนินการต่อ"
+    }
+  ],
+  "web.auth.invite.appEmailHint": [
+    {
+      "type": 0,
+      "value": "หากมีอีเมล เซิร์ฟเวอร์นี้จะส่งลิงก์ลงชื่อเข้าใช้ให้คุณได้หากอุปกรณ์หาย"
+    }
+  ],
   "web.auth.invite.appMissing": [
     {
       "type": 0,
       "value": "ไม่มีอะไรเกิดขึ้นใช่ไหม แสดงว่ายังไม่ได้ติดตั้งแอป ดำเนินการต่อด้านล่างได้"
+    }
+  ],
+  "web.auth.invite.appProviderOnly": [
+    {
+      "type": 0,
+      "value": "เซิร์ฟเวอร์ "
+    },
+    {
+      "type": 1,
+      "value": "server"
+    },
+    {
+      "type": 0,
+      "value": " เพิ่มผู้ใช้ผ่านผู้ให้บริการลงชื่อเข้าใช้ของเซิร์ฟเวอร์ โปรดลงชื่อเข้าใช้ด้วยผู้ให้บริการนั้นในเว็บไซต์นี้ แล้วเปิด Silo จากการตั้งค่าบัญชี"
     }
   ],
   "web.auth.invite.created": [
@@ -86401,6 +89253,18 @@
       "value": "ป้อนอีเมลและตั้งรหัสผ่าน คุณจะลงชื่อเข้าใช้ด้วยอีเมล"
     }
   ],
+  "web.auth.invite.descriptionWithApp": [
+    {
+      "type": 0,
+      "value": "เข้าร่วมด้วยแอป Silo บนโทรศัพท์หรือแท็บเล็ต หรือตั้งรหัสผ่านเพื่อลงชื่อเข้าใช้"
+    }
+  ],
+  "web.auth.invite.emailOptional": [
+    {
+      "type": 0,
+      "value": "อีเมล (ไม่บังคับ)"
+    }
+  ],
   "web.auth.invite.emailPlaceholder": [
     {
       "type": 0,
@@ -86421,6 +89285,18 @@
     {
       "type": 1,
       "value": "inviter"
+    }
+  ],
+  "web.auth.invite.joinWithApp": [
+    {
+      "type": 0,
+      "value": "เข้าร่วมด้วยแอป Silo"
+    }
+  ],
+  "web.auth.invite.joinWithAppInstead": [
+    {
+      "type": 0,
+      "value": "เข้าร่วมด้วยแอป Silo แทน"
     }
   ],
   "web.auth.invite.loadFailed": [
@@ -86521,6 +89397,30 @@
     {
       "type": 0,
       "value": "คำเชิญใช้ไม่ได้"
+    }
+  ],
+  "web.auth.invite.usePassword": [
+    {
+      "type": 0,
+      "value": "ใช้รหัสผ่านแทน"
+    }
+  ],
+  "web.auth.invite.usernameIsAddress": [
+    {
+      "type": 0,
+      "value": "ชื่อผู้ใช้ที่มี @ ต้องเป็นอีเมลที่คุณป้อนด้านล่าง"
+    }
+  ],
+  "web.auth.invite.usernameRequired": [
+    {
+      "type": 0,
+      "value": "โปรดเลือกชื่อผู้ใช้"
+    }
+  ],
+  "web.auth.invite.usernameTaken": [
+    {
+      "type": 0,
+      "value": "ชื่อผู้ใช้นี้มีผู้ใช้แล้ว โปรดเลือกชื่ออื่น"
     }
   ],
   "web.auth.languagePicker.label": [
@@ -87403,6 +90303,126 @@
     {
       "type": 0,
       "value": "ลงชื่อเข้าใช้"
+    }
+  ],
+  "web.auth.signInLink.backToCode": [
+    {
+      "type": 0,
+      "value": "กลับไปที่รหัส"
+    }
+  ],
+  "web.auth.signInLink.codeExpired": [
+    {
+      "type": 0,
+      "value": "โปรดขอลิงก์ใหม่จากผู้ดูแลระบบของเซิร์ฟเวอร์นี้เพื่อรับรหัสอีกครั้ง"
+    }
+  ],
+  "web.auth.signInLink.documentTitle": [
+    {
+      "type": 0,
+      "value": "ลิงก์ลงชื่อเข้าใช้"
+    }
+  ],
+  "web.auth.signInLink.failed": [
+    {
+      "type": 0,
+      "value": "Silo เปิดลิงก์นี้ไม่ได้ โปรดลองอีกครั้ง"
+    }
+  ],
+  "web.auth.signInLink.installFirst": [
+    {
+      "type": 0,
+      "value": "ลิงก์นี้ใช้ได้ครั้งเดียว และรหัสจะใช้ได้เพียงไม่กี่นาที โปรดติดตั้งแอป Silo บนโทรศัพท์หรือแท็บเล็ตก่อน แล้วกด “ดำเนินการต่อ”"
+    }
+  ],
+  "web.auth.signInLink.intro": [
+    {
+      "type": 0,
+      "value": "ผู้ดูแลระบบส่งลิงก์นี้ให้คุณเพื่อให้ลงชื่อเข้าใช้ได้อีกครั้ง ดำเนินการต่อเพื่อรับรหัสสำหรับแอป Silo หรือเพื่อตั้งรหัสผ่าน"
+    }
+  ],
+  "web.auth.signInLink.keepOpen": [
+    {
+      "type": 0,
+      "value": "เปิดหน้านี้ไว้จนกว่าจะเสร็จ ลิงก์นี้ใช้ไปแล้ว การโหลดซ้ำหรือออกจากหน้านี้จะทำให้สิ่งที่ได้จากลิงก์หายไป"
+    }
+  ],
+  "web.auth.signInLink.leaveAction": [
+    {
+      "type": 0,
+      "value": "ออก"
+    }
+  ],
+  "web.auth.signInLink.leaveDescription": [
+    {
+      "type": 0,
+      "value": "ลิงก์นี้ใช้ไปแล้ว หากออกจากหน้านี้ รหัสสำหรับแอป Silo และโอกาสในการตั้งรหัสผ่านจะหายไป และคุณจะต้องใช้ลิงก์ใหม่"
+    }
+  ],
+  "web.auth.signInLink.leaveTitle": [
+    {
+      "type": 0,
+      "value": "ออกจากหน้านี้ใช่ไหม"
+    }
+  ],
+  "web.auth.signInLink.noCodeAdministrator": [
+    {
+      "type": 0,
+      "value": "นี่คือบัญชีของผู้ดูแลระบบ ลิงก์นี้จึงใช้ตั้งรหัสผ่านได้เท่านั้น โปรดตั้งรหัสผ่าน ลงชื่อเข้าใช้ในเว็บไซต์ของเซิร์ฟเวอร์นี้ แล้วเปิดแอป Silo จากการตั้งค่าบัญชีในเว็บไซต์นั้น"
+    }
+  ],
+  "web.auth.signInLink.noCodeAppKeysOff": [
+    {
+      "type": 0,
+      "value": "ขณะนี้แอป Silo ลงชื่อเข้าใช้เซิร์ฟเวอร์นี้ไม่ได้ ลิงก์นี้จึงใช้ตั้งรหัสผ่านได้เท่านั้น"
+    }
+  ],
+  "web.auth.signInLink.passwordDescription": [
+    {
+      "type": 0,
+      "value": "การบันทึกจะทำให้บัญชีนี้ออกจากระบบในทุกอุปกรณ์ อุปกรณ์ที่ลงชื่อเข้าใช้ด้วยแอป Silo จะลงชื่อเข้าใช้อีกครั้งเอง"
+    }
+  ],
+  "web.auth.signInLink.passwordSet": [
+    {
+      "type": 0,
+      "value": "บันทึกรหัสผ่านแล้ว โปรดลงชื่อเข้าใช้ด้วยรหัสผ่านนี้"
+    }
+  ],
+  "web.auth.signInLink.passwordSetLostDevices": [
+    {
+      "type": 0,
+      "value": "อุปกรณ์ที่หายซึ่งใช้แอป Silo จะยังลงชื่อเข้าใช้ได้จนกว่าคุณจะนำออก หลังจากลงชื่อเข้าใช้แล้ว ให้นำอุปกรณ์เหล่านั้นออกจากรายการอุปกรณ์ในการตั้งค่าบัญชี"
+    }
+  ],
+  "web.auth.signInLink.passwordTitle": [
+    {
+      "type": 0,
+      "value": "ตั้งรหัสผ่าน"
+    }
+  ],
+  "web.auth.signInLink.providerRequired": [
+    {
+      "type": 0,
+      "value": "เซิร์ฟเวอร์นี้ให้ผู้ใช้ลงชื่อเข้าใช้ผ่านผู้ให้บริการลงชื่อเข้าใช้ ลิงก์นี้จึงใช้ไม่ได้ โปรดลงชื่อเข้าใช้ด้วยผู้ให้บริการแทน"
+    }
+  ],
+  "web.auth.signInLink.setPasswordInstead": [
+    {
+      "type": 0,
+      "value": "ตั้งรหัสผ่านแทน"
+    }
+  ],
+  "web.auth.signInLink.title": [
+    {
+      "type": 0,
+      "value": "กลับเข้าสู่บัญชี"
+    }
+  ],
+  "web.auth.signInLink.unavailable": [
+    {
+      "type": 0,
+      "value": "ลิงก์นี้ใช้ไปแล้ว มีลิงก์ใหม่กว่ามาแทนแล้ว หรือหมดอายุแล้ว โปรดขอลิงก์ใหม่จากผู้ดูแลระบบของเซิร์ฟเวอร์นี้"
     }
   ],
   "web.auth.signup.closed": [
@@ -93362,6 +96382,24 @@
       "value": "คลังของคุณ"
     }
   ],
+  "web.collections.copy.yourMdblistLists": [
+    {
+      "type": 0,
+      "value": "รายการ MDBList ของคุณ"
+    }
+  ],
+  "web.collections.copy.yourMdblistListsProfileHelp": [
+    {
+      "type": 0,
+      "value": "จากการเชื่อมต่อ MDBList ของโปรไฟล์นี้ รวมถึงรายการส่วนตัว"
+    }
+  ],
+  "web.collections.copy.yourMdblistListsServerHelp": [
+    {
+      "type": 0,
+      "value": "จากบัญชีที่เป็นเจ้าของคีย์ API ของ MDBList ในเซิร์ฟเวอร์ รวมถึงรายการส่วนตัว"
+    }
+  ],
   "web.collections.count.unavailable": [
     {
       "type": 0,
@@ -97504,6 +100542,16 @@
       "value": "แชร์แล้ว"
     }
   ],
+  "web.collections.templateGallery.accountListsFailed": [
+    {
+      "type": 0,
+      "value": "โหลดรายการ MDBList ของคุณไม่ได้ "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    }
+  ],
   "web.collections.templateGallery.allThemes": [
     {
       "type": 0,
@@ -97518,6 +100566,26 @@
     {
       "type": 1,
       "value": "user"
+    }
+  ],
+  "web.collections.templateGallery.connectForOwnLists": [
+    {
+      "type": 0,
+      "value": "เชื่อมต่อ MDBList ใน "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "การตั้งค่า › ผู้ให้บริการการรับชม"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " เพื่อเลือกจากรายการของคุณเอง รวมถึงรายการส่วนตัว การเชื่อมต่อจะเริ่มซิงค์ประวัติการรับชมกับ MDBList ด้วย ซึ่งคุณปิดได้ในหน้านั้น"
     }
   ],
   "web.collections.templateGallery.groupHeading": [
@@ -97570,10 +100638,34 @@
       }
     }
   ],
+  "web.collections.templateGallery.listLiked": [
+    {
+      "type": 0,
+      "value": "ถูกใจแล้ว"
+    }
+  ],
+  "web.collections.templateGallery.listPrivate": [
+    {
+      "type": 0,
+      "value": "ส่วนตัว"
+    }
+  ],
+  "web.collections.templateGallery.listViews": [
+    {
+      "type": 0,
+      "value": "รายการที่จะแสดง"
+    }
+  ],
   "web.collections.templateGallery.lists": [
     {
       "type": 0,
       "value": "รายการ"
+    }
+  ],
+  "web.collections.templateGallery.loadingOwnLists": [
+    {
+      "type": 0,
+      "value": "กำลังโหลดรายการของคุณ…"
     }
   ],
   "web.collections.templateGallery.noMatches": [
@@ -97590,10 +100682,36 @@
       "value": "”"
     }
   ],
+  "web.collections.templateGallery.noOwnMatches": [
+    {
+      "type": 0,
+      "value": "ไม่มีรายการของคุณที่ตรงกับ “"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "”"
+    }
+  ],
   "web.collections.templateGallery.noPicks": [
     {
       "type": 0,
       "value": "ไม่มีรายการยอดนิยมที่ตรงกัน ค้นหาใน MDBList หรือวางลิงก์"
+    }
+  ],
+  "web.collections.templateGallery.pasteLinkPrivateProfile": [
+    {
+      "type": 0,
+      "value": "ใช้รายการส่วนตัวได้ด้วยหากเป็นของบัญชี MDBList ที่เชื่อมต่อกับโปรไฟล์นี้"
+    }
+  ],
+  "web.collections.templateGallery.pasteLinkPrivateServer": [
+    {
+      "type": 0,
+      "value": "ใช้รายการส่วนตัวได้ด้วยหากคีย์ API ของ MDBList ในเซิร์ฟเวอร์เป็นของบัญชีที่เป็นเจ้าของรายการนั้น"
     }
   ],
   "web.collections.templateGallery.searchFailed": [
@@ -97636,6 +100754,12 @@
     {
       "type": 0,
       "value": "ปิดการค้นหาอยู่"
+    }
+  ],
+  "web.collections.templateGallery.searchOwnLists": [
+    {
+      "type": 0,
+      "value": "ค้นหารายการของคุณ"
     }
   ],
   "web.collections.templateGallery.searchPlaceholder": [
@@ -97732,6 +100856,18 @@
     {
       "type": 0,
       "value": "ธีม"
+    }
+  ],
+  "web.collections.templateGallery.viewBrowse": [
+    {
+      "type": 0,
+      "value": "เรียกดู MDBList"
+    }
+  ],
+  "web.collections.templateGallery.viewOwnLists": [
+    {
+      "type": 0,
+      "value": "รายการของคุณ"
     }
   ],
   "web.collections.templates.mediaKind.mixed": [
@@ -101132,6 +104268,12 @@
     {
       "type": 0,
       "value": "แก้ไขข้อมูลเมตา"
+    }
+  ],
+  "web.detail.actions.episodeOrder": [
+    {
+      "type": 0,
+      "value": "ลำดับตอน"
     }
   ],
   "web.detail.actions.favorite": [
@@ -111929,6 +115071,1285 @@
       "value": "เลือกสิ่งที่คุณชอบ"
     }
   ],
+  "web.issues.actions.reportProblem": [
+    {
+      "type": 0,
+      "value": "รายงานปัญหา"
+    }
+  ],
+  "web.issues.actions.viewProblemReports": [
+    {
+      "type": 0,
+      "value": "ดูปัญหา"
+    }
+  ],
+  "web.issues.activity.author.admin": [
+    {
+      "type": 0,
+      "value": "ผู้ดูแลระบบ"
+    }
+  ],
+  "web.issues.activity.author.system": [
+    {
+      "type": 0,
+      "value": "เซิร์ฟเวอร์"
+    }
+  ],
+  "web.issues.activity.author.you": [
+    {
+      "type": 0,
+      "value": "คุณ"
+    }
+  ],
+  "web.issues.activity.byline": [
+    {
+      "type": 1,
+      "value": "author"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.issues.activity.dismissed": [
+    {
+      "type": 0,
+      "value": "ปิดแล้ว"
+    }
+  ],
+  "web.issues.activity.reopened": [
+    {
+      "type": 0,
+      "value": "เปิดอีกครั้งแล้ว"
+    }
+  ],
+  "web.issues.activity.resolved": [
+    {
+      "type": 0,
+      "value": "แก้ไขแล้ว"
+    }
+  ],
+  "web.issues.activity.statusChanged": [
+    {
+      "type": 0,
+      "value": "เปลี่ยนสถานะเป็น "
+    },
+    {
+      "type": 1,
+      "value": "status"
+    },
+    {
+      "type": 0,
+      "value": " แล้ว"
+    }
+  ],
+  "web.issues.activity.updated": [
+    {
+      "type": 0,
+      "value": "อัปเดตแล้ว"
+    }
+  ],
+  "web.issues.category.audio": [
+    {
+      "type": 0,
+      "value": "เสียง"
+    }
+  ],
+  "web.issues.category.metadata": [
+    {
+      "type": 0,
+      "value": "รายละเอียดหรือภาพปก"
+    }
+  ],
+  "web.issues.category.otherProblem": [
+    {
+      "type": 0,
+      "value": "อื่น ๆ"
+    }
+  ],
+  "web.issues.category.subtitles": [
+    {
+      "type": 0,
+      "value": "คำบรรยาย"
+    }
+  ],
+  "web.issues.category.version": [
+    {
+      "type": 0,
+      "value": "เวอร์ชันหรือฉบับไม่ถูกต้อง"
+    }
+  ],
+  "web.issues.category.video": [
+    {
+      "type": 0,
+      "value": "วิดีโอ"
+    }
+  ],
+  "web.issues.detail.actionFailed": [
+    {
+      "type": 0,
+      "value": "เกิดข้อผิดพลาด โปรดลองอีกครั้ง"
+    }
+  ],
+  "web.issues.detail.adminNote": [
+    {
+      "type": 0,
+      "value": "หมายเหตุจากผู้ดูแลระบบ"
+    }
+  ],
+  "web.issues.detail.back": [
+    {
+      "type": 0,
+      "value": "ปัญหาทั้งหมด"
+    }
+  ],
+  "web.issues.detail.commentLabel": [
+    {
+      "type": 0,
+      "value": "เพิ่มความคิดเห็น"
+    }
+  ],
+  "web.issues.detail.commentPlaceholder": [
+    {
+      "type": 0,
+      "value": "มีเพียงคุณและผู้ดูแลระบบเท่านั้นที่เห็นความคิดเห็น"
+    }
+  ],
+  "web.issues.detail.commentSend": [
+    {
+      "type": 0,
+      "value": "ส่งความคิดเห็น"
+    }
+  ],
+  "web.issues.detail.dismissedAt": [
+    {
+      "type": 0,
+      "value": "ปิดแล้ว"
+    }
+  ],
+  "web.issues.detail.fixedForMe": [
+    {
+      "type": 0,
+      "value": "ปัญหานี้หายแล้ว"
+    }
+  ],
+  "web.issues.detail.fixedForMeHint": [
+    {
+      "type": 0,
+      "value": "แจ้งผู้ดูแลระบบว่าตอนนี้ใช้งานได้แล้วสำหรับคุณ"
+    }
+  ],
+  "web.issues.detail.fixedThanks": [
+    {
+      "type": 0,
+      "value": "ขอบคุณ เราแจ้งผู้ดูแลระบบแล้ว"
+    }
+  ],
+  "web.issues.detail.loadFailed": [
+    {
+      "type": 0,
+      "value": "โหลดปัญหานี้ไม่ได้"
+    }
+  ],
+  "web.issues.detail.notFound": [
+    {
+      "type": 0,
+      "value": "ไม่มีปัญหานี้ หรือมีการถอนรายงานแล้ว"
+    }
+  ],
+  "web.issues.detail.playbackAttached": [
+    {
+      "type": 0,
+      "value": "แนบรายละเอียดการเล่นไว้แล้ว"
+    }
+  ],
+  "web.issues.detail.position": [
+    {
+      "type": 0,
+      "value": "ตำแหน่งเวลา"
+    }
+  ],
+  "web.issues.detail.reopen": [
+    {
+      "type": 0,
+      "value": "เปิดอีกครั้ง"
+    }
+  ],
+  "web.issues.detail.reopenConflict": [
+    {
+      "type": 0,
+      "value": "มีปัญหาอื่นที่เปิดอยู่ซึ่งครอบคลุมเรื่องนี้แล้ว"
+    }
+  ],
+  "web.issues.detail.reopenHint": [
+    {
+      "type": 0,
+      "value": "ยังเกิดปัญหาอยู่ไหม เปิดอีกครั้งได้"
+    }
+  ],
+  "web.issues.detail.reopened": [
+    {
+      "type": 0,
+      "value": "เปิดปัญหาอีกครั้งแล้ว"
+    }
+  ],
+  "web.issues.detail.reported": [
+    {
+      "type": 0,
+      "value": "รายงานเมื่อ"
+    }
+  ],
+  "web.issues.detail.resolvedAt": [
+    {
+      "type": 0,
+      "value": "แก้ไขแล้ว"
+    }
+  ],
+  "web.issues.detail.timeline": [
+    {
+      "type": 0,
+      "value": "การอัปเดต"
+    }
+  ],
+  "web.issues.detail.updated": [
+    {
+      "type": 0,
+      "value": "อัปเดตล่าสุด"
+    }
+  ],
+  "web.issues.detail.version": [
+    {
+      "type": 0,
+      "value": "เวอร์ชัน"
+    }
+  ],
+  "web.issues.detail.withdraw": [
+    {
+      "type": 0,
+      "value": "ถอนรายงาน"
+    }
+  ],
+  "web.issues.detail.withdrawConfirm.description": [
+    {
+      "type": 0,
+      "value": "ระบบจะลบปัญหาและความคิดเห็นของคุณ"
+    }
+  ],
+  "web.issues.detail.withdrawConfirm.title": [
+    {
+      "type": 0,
+      "value": "ถอนรายงานปัญหานี้ใช่ไหม"
+    }
+  ],
+  "web.issues.detail.withdrawHint": [
+    {
+      "type": 0,
+      "value": "ลบรายงานและความคิดเห็นของคุณออกจากเซิร์ฟเวอร์นี้"
+    }
+  ],
+  "web.issues.detail.withdrawn": [
+    {
+      "type": 0,
+      "value": "ถอนรายงานแล้ว"
+    }
+  ],
+  "web.issues.detail.yourDescription": [
+    {
+      "type": 0,
+      "value": "สิ่งที่คุณแจ้ง"
+    }
+  ],
+  "web.issues.list.empty.detail": [
+    {
+      "type": 0,
+      "value": "หากมีสิ่งใดเล่นไม่ถูกต้องหรือแสดงผิดปกติ ให้เลือก “รายงานปัญหา” จากเมนูของเรื่องหรือโปรแกรมเล่น"
+    }
+  ],
+  "web.issues.list.empty.title": [
+    {
+      "type": 0,
+      "value": "ยังไม่มีปัญหา"
+    }
+  ],
+  "web.issues.list.filter.all": [
+    {
+      "type": 0,
+      "value": "ทั้งหมด"
+    }
+  ],
+  "web.issues.list.filter.label": [
+    {
+      "type": 0,
+      "value": "กรองตามสถานะ"
+    }
+  ],
+  "web.issues.list.loadFailed": [
+    {
+      "type": 0,
+      "value": "โหลดปัญหาของคุณไม่ได้"
+    }
+  ],
+  "web.issues.list.loadMore": [
+    {
+      "type": 0,
+      "value": "โหลดเพิ่ม"
+    }
+  ],
+  "web.issues.list.loadingMore": [
+    {
+      "type": 0,
+      "value": "กำลังโหลด…"
+    }
+  ],
+  "web.issues.list.noMatches": [
+    {
+      "type": 0,
+      "value": "ไม่มีปัญหาที่มีสถานะนี้"
+    }
+  ],
+  "web.issues.list.rowDetail": [
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "category"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.issues.list.rowDetailNoTarget": [
+    {
+      "type": 1,
+      "value": "category"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.issues.notice.dismissed": [
+    {
+      "type": 0,
+      "value": "ผู้ดูแลระบบปิดปัญหาของคุณแล้ว"
+    }
+  ],
+  "web.issues.notice.dismissedNote": [
+    {
+      "type": 0,
+      "value": "ปิดแล้ว: "
+    },
+    {
+      "type": 1,
+      "value": "note"
+    }
+  ],
+  "web.issues.notice.reply": [
+    {
+      "type": 0,
+      "value": "ผู้ดูแลระบบตอบกลับปัญหาของคุณแล้ว"
+    }
+  ],
+  "web.issues.notice.replyNote": [
+    {
+      "type": 0,
+      "value": "ผู้ดูแลระบบตอบกลับ: "
+    },
+    {
+      "type": 1,
+      "value": "note"
+    }
+  ],
+  "web.issues.notice.resolved": [
+    {
+      "type": 0,
+      "value": "แก้ไขปัญหาของคุณแล้ว"
+    }
+  ],
+  "web.issues.notice.resolvedNote": [
+    {
+      "type": 0,
+      "value": "แก้ไขแล้ว: "
+    },
+    {
+      "type": 1,
+      "value": "note"
+    }
+  ],
+  "web.issues.notice.subjectEpisode": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "code"
+    }
+  ],
+  "web.issues.notice.subjectSeason": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " · ซีซั่น "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    }
+  ],
+  "web.issues.notice.untitled": [
+    {
+      "type": 0,
+      "value": "ปัญหาที่คุณรายงาน"
+    }
+  ],
+  "web.issues.page.subtitle": [
+    {
+      "type": 0,
+      "value": "ปัญหาที่คุณรายงานบนเซิร์ฟเวอร์นี้"
+    }
+  ],
+  "web.issues.page.title": [
+    {
+      "type": 0,
+      "value": "ปัญหา"
+    }
+  ],
+  "web.issues.receipt.detail": [
+    {
+      "type": 0,
+      "value": "คุณเปิดเรื่องนี้ไม่ได้แล้ว จึงแสดงเฉพาะสถานะของปัญหาเท่านั้น"
+    }
+  ],
+  "web.issues.receipt.title": [
+    {
+      "type": 0,
+      "value": "เรื่องที่คุณเปิดไม่ได้แล้ว"
+    }
+  ],
+  "web.issues.report.categoryLabel": [
+    {
+      "type": 0,
+      "value": "เกิดปัญหาอะไร"
+    }
+  ],
+  "web.issues.report.description": [
+    {
+      "type": 0,
+      "value": "แจ้งผู้ดูแลระบบว่าเกิดปัญหาอะไร ผู้ใช้อื่นบนเซิร์ฟเวอร์นี้จะไม่เห็นปัญหานี้"
+    }
+  ],
+  "web.issues.report.descriptionTracker": [
+    {
+      "type": 0,
+      "value": "แจ้งผู้ดูแลระบบว่าเกิดปัญหาอะไร ผู้ใช้อื่นบนเซิร์ฟเวอร์นี้จะไม่เห็นปัญหานี้ ระบบจะส่งปัญหานี้พร้อมชื่อของคุณไปยังระบบติดตามปัญหาที่ผู้ดูแลระบบใช้ด้วย"
+    }
+  ],
+  "web.issues.report.error.disabled": [
+    {
+      "type": 0,
+      "value": "ปิดการรายงานปัญหาบนเซิร์ฟเวอร์นี้อยู่"
+    }
+  ],
+  "web.issues.report.error.generic": [
+    {
+      "type": 0,
+      "value": "รายงานปัญหานี้ไม่ได้ โปรดลองอีกครั้ง"
+    }
+  ],
+  "web.issues.report.error.later": [
+    {
+      "type": 0,
+      "value": "คุณรายงานปัญหาเพิ่มในขณะนี้ไม่ได้ โปรดลองอีกครั้งในภายหลัง"
+    }
+  ],
+  "web.issues.report.error.quota": [
+    {
+      "type": 0,
+      "value": "คุณมีปัญหาที่เปิดอยู่มากเกินไป คุณรายงานเพิ่มได้เมื่อมีการแก้ไขปัญหาบางรายการแล้ว"
+    }
+  ],
+  "web.issues.report.error.unavailable": [
+    {
+      "type": 0,
+      "value": "เรื่องนี้ไม่พร้อมให้คุณใช้งานแล้ว"
+    }
+  ],
+  "web.issues.report.noteLabel": [
+    {
+      "type": 0,
+      "value": "รายละเอียด (ไม่บังคับ)"
+    }
+  ],
+  "web.issues.report.noteLabelRequired": [
+    {
+      "type": 0,
+      "value": "รายละเอียด"
+    }
+  ],
+  "web.issues.report.notePlaceholder": [
+    {
+      "type": 0,
+      "value": "เช่น เสียงไม่ตรงกับภาพหลังจากช่วงไตเติ้ลเปิดเรื่อง"
+    }
+  ],
+  "web.issues.report.noteRequiredHint": [
+    {
+      "type": 0,
+      "value": "อธิบายปัญหาเพื่อรายงานในหมวด “อื่น ๆ”"
+    }
+  ],
+  "web.issues.report.noteTooLong": [
+    {
+      "type": 0,
+      "value": "โปรดเขียนไม่เกิน "
+    },
+    {
+      "type": 1,
+      "value": "max"
+    },
+    {
+      "type": 0,
+      "value": " อักขระ"
+    }
+  ],
+  "web.issues.report.playbackIncluded": [
+    {
+      "type": 0,
+      "value": "ระบบจะส่งรายละเอียดการเล่น (เวอร์ชันและตำแหน่งเวลา) ให้ผู้ดูแลระบบด้วย"
+    }
+  ],
+  "web.issues.report.send": [
+    {
+      "type": 0,
+      "value": "รายงานปัญหา"
+    }
+  ],
+  "web.issues.report.sending": [
+    {
+      "type": 0,
+      "value": "กำลังส่ง…"
+    }
+  ],
+  "web.issues.report.sent.description": [
+    {
+      "type": 0,
+      "value": "ขอบคุณ คุณจะได้รับการแจ้งเตือนเมื่อผู้ดูแลระบบตอบกลับหรืออัปเดตปัญหานี้"
+    }
+  ],
+  "web.issues.report.sent.title": [
+    {
+      "type": 0,
+      "value": "รายงานปัญหาแล้ว"
+    }
+  ],
+  "web.issues.report.sent.view": [
+    {
+      "type": 0,
+      "value": "ดูปัญหา"
+    }
+  ],
+  "web.issues.report.subjectAtPosition": [
+    {
+      "type": 1,
+      "value": "subject"
+    },
+    {
+      "type": 0,
+      "value": " · ที่เวลา "
+    },
+    {
+      "type": 1,
+      "value": "position"
+    }
+  ],
+  "web.issues.report.title": [
+    {
+      "type": 0,
+      "value": "รายงานปัญหา"
+    }
+  ],
+  "web.issues.report.versionLabel": [
+    {
+      "type": 0,
+      "value": "เวอร์ชัน"
+    }
+  ],
+  "web.issues.sidebar.label": [
+    {
+      "type": 0,
+      "value": "ปัญหา"
+    }
+  ],
+  "web.issues.status.dismissed": [
+    {
+      "type": 0,
+      "value": "ปิดแล้ว"
+    }
+  ],
+  "web.issues.status.open": [
+    {
+      "type": 0,
+      "value": "เปิดอยู่"
+    }
+  ],
+  "web.issues.status.resolved": [
+    {
+      "type": 0,
+      "value": "แก้ไขแล้ว"
+    }
+  ],
+  "web.issues.target.episodeWithTitle": [
+    {
+      "type": 1,
+      "value": "code"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.issues.target.season": [
+    {
+      "type": 0,
+      "value": "ซีซั่น "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    }
+  ],
+  "web.issues.target.titleWithDetail": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    }
+  ],
+  "web.issues.target.untitled": [
+    {
+      "type": 0,
+      "value": "ไม่มีชื่อ"
+    }
+  ],
+  "web.issues.version.all": [
+    {
+      "type": 0,
+      "value": "ทุกเวอร์ชัน"
+    }
+  ],
+  "web.issues.version.editionQuality": [
+    {
+      "type": 1,
+      "value": "edition"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "quality"
+    }
+  ],
+  "web.issues.version.part": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": " · ส่วนที่ "
+    },
+    {
+      "type": 1,
+      "value": "part"
+    }
+  ],
+  "web.issues.version.unnamed": [
+    {
+      "type": 0,
+      "value": "เวอร์ชันที่ระบุ"
+    }
+  ],
+  "web.item.arrangeSeasons.addSeason": [
+    {
+      "type": 0,
+      "value": "เพิ่มซีซั่น"
+    }
+  ],
+  "web.item.arrangeSeasons.clear": [
+    {
+      "type": 0,
+      "value": "ล้าง"
+    }
+  ],
+  "web.item.arrangeSeasons.conflictInline": [
+    {
+      "type": 0,
+      "value": "มีผู้อื่นเปลี่ยนซีซั่นของซีรีส์นี้หลังจากที่คุณเปิด โปรดบันทึกอีกครั้งเพื่อแทนที่การเปลี่ยนแปลงนั้น หรือเริ่มใหม่"
+    }
+  ],
+  "web.item.arrangeSeasons.custom": [
+    {
+      "type": 0,
+      "value": "กำหนดเอง"
+    }
+  ],
+  "web.item.arrangeSeasons.delete": [
+    {
+      "type": 0,
+      "value": "ลบซีซั่น"
+    }
+  ],
+  "web.item.arrangeSeasons.deleteBody": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "ตอนในซีซั่นนี้ "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ตอนจะย้ายไปยัง "
+            },
+            {
+              "type": 1,
+              "value": "heir"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " ไม่มีการลบสิ่งใดออกจากดิสก์"
+    }
+  ],
+  "web.item.arrangeSeasons.deleteConfirm": [
+    {
+      "type": 0,
+      "value": "ลบซีซั่น"
+    }
+  ],
+  "web.item.arrangeSeasons.deleteTitle": [
+    {
+      "type": 0,
+      "value": "ลบ "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " ใช่ไหม"
+    }
+  ],
+  "web.item.arrangeSeasons.descriptionLabel": [
+    {
+      "type": 0,
+      "value": "คำอธิบาย"
+    }
+  ],
+  "web.item.arrangeSeasons.descriptionPlaceholder": [
+    {
+      "type": 0,
+      "value": "เขียนคำอธิบายสำหรับซีซั่นนี้"
+    }
+  ],
+  "web.item.arrangeSeasons.discard": [
+    {
+      "type": 0,
+      "value": "ละทิ้ง"
+    }
+  ],
+  "web.item.arrangeSeasons.discardBody": [
+    {
+      "type": 0,
+      "value": "ซีซั่นจะคงอยู่ตามเดิมเหมือนเมื่อคุณเปิดหน้านี้"
+    }
+  ],
+  "web.item.arrangeSeasons.discardTitle": [
+    {
+      "type": 0,
+      "value": "ละทิ้งการเปลี่ยนแปลงใช่ไหม"
+    }
+  ],
+  "web.item.arrangeSeasons.drag": [
+    {
+      "type": 0,
+      "value": "ลาก "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.item.arrangeSeasons.dragMany": [
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " ตอน"
+    }
+  ],
+  "web.item.arrangeSeasons.dragTip": [
+    {
+      "type": 0,
+      "value": "เคล็ดลับ: ลากแถวที่เลือกไปวางบนซีซั่น"
+    }
+  ],
+  "web.item.arrangeSeasons.empty": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "names"
+            },
+            {
+              "type": 0,
+              "value": " ว่างอยู่ ผู้ชมจะไม่เห็นจนกว่าจะมีตอน"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.item.arrangeSeasons.episodeCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ตอน"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.item.arrangeSeasons.failed": [
+    {
+      "type": 0,
+      "value": "โหลดซีซั่นไม่ได้ โปรดตรวจสอบว่าเข้าถึงผู้ให้บริการข้อมูลเมตาได้"
+    }
+  ],
+  "web.item.arrangeSeasons.footer": [
+    {
+      "type": 0,
+      "value": "ประวัติการดูยังคงอยู่กับแต่ละตอน ไม่มีการเปลี่ยนชื่อหรือย้ายไฟล์ในดิสก์"
+    }
+  ],
+  "web.item.arrangeSeasons.from": [
+    {
+      "type": 0,
+      "value": "ตอนจาก "
+    },
+    {
+      "type": 1,
+      "value": "order"
+    }
+  ],
+  "web.item.arrangeSeasons.fromCode": [
+    {
+      "type": 0,
+      "value": "จาก "
+    },
+    {
+      "type": 8,
+      "value": "mono",
+      "children": [
+        {
+          "type": 1,
+          "value": "provider"
+        },
+        {
+          "type": 0,
+          "value": " "
+        },
+        {
+          "type": 1,
+          "value": "episode"
+        }
+      ]
+    }
+  ],
+  "web.item.arrangeSeasons.fromProvider": [
+    {
+      "type": 0,
+      "value": "จากซีซั่น "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": " ของ "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    }
+  ],
+  "web.item.arrangeSeasons.keepEditing": [
+    {
+      "type": 0,
+      "value": "แก้ไขต่อ"
+    }
+  ],
+  "web.item.arrangeSeasons.metaNoteNoProvider": [
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " ไม่มีรายละเอียดของซีซั่น "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": " ชื่อ คำอธิบาย หรือโปสเตอร์ที่คุณเพิ่มที่นี่จะยังคงอยู่กับซีซั่นนี้ไม่ว่าจะย้ายไปที่ใด"
+    }
+  ],
+  "web.item.arrangeSeasons.metaNoteSeasons": [
+    {
+      "type": 0,
+      "value": "รายละเอียดซีซั่นมาจาก "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " ตามหมายเลขซีซั่น หากย้ายซีซั่นนี้ ซีซั่นจะใช้รายละเอียดของหมายเลขใหม่ ส่วนชื่อ คำอธิบาย หรือโปสเตอร์ที่กำหนดเองจะยังคงอยู่กับซีซั่นนี้"
+    }
+  ],
+  "web.item.arrangeSeasons.moveTo": [
+    {
+      "type": 0,
+      "value": "ย้ายไปยัง…"
+    }
+  ],
+  "web.item.arrangeSeasons.moved": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "ย้าย "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ตอนไปยัง "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " แล้ว"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.item.arrangeSeasons.newSeason": [
+    {
+      "type": 0,
+      "value": "ซีซั่นใหม่"
+    }
+  ],
+  "web.item.arrangeSeasons.noEpisodes": [
+    {
+      "type": 0,
+      "value": "ยังไม่มีตอน เลือกตอนในซีซั่นอื่นแล้วย้ายมาที่นี่ หรือลากตอนมาวางบนซีซั่นนี้"
+    }
+  ],
+  "web.item.arrangeSeasons.noFile": [
+    {
+      "type": 0,
+      "value": "ไม่มีไฟล์"
+    }
+  ],
+  "web.item.arrangeSeasons.none": [
+    {
+      "type": 0,
+      "value": "ไม่มี"
+    }
+  ],
+  "web.item.arrangeSeasons.placedAutomatically": [
+    {
+      "type": 0,
+      "value": "จัดวางโดยอัตโนมัติ"
+    }
+  ],
+  "web.item.arrangeSeasons.posterFailed": [
+    {
+      "type": 0,
+      "value": "อัปโหลดโปสเตอร์ไม่ได้ โปรดใช้รูปภาพ JPEG PNG หรือ WebP ขนาดไม่เกิน 10 MB"
+    }
+  ],
+  "web.item.arrangeSeasons.posterNone": [
+    {
+      "type": 0,
+      "value": "ไม่มีโปสเตอร์"
+    }
+  ],
+  "web.item.arrangeSeasons.posterRemove": [
+    {
+      "type": 0,
+      "value": "นำออก"
+    }
+  ],
+  "web.item.arrangeSeasons.posterReplace": [
+    {
+      "type": 0,
+      "value": "แทนที่"
+    }
+  ],
+  "web.item.arrangeSeasons.posterUpload": [
+    {
+      "type": 0,
+      "value": "อัปโหลดโปสเตอร์"
+    }
+  ],
+  "web.item.arrangeSeasons.rename": [
+    {
+      "type": 0,
+      "value": "เปลี่ยนชื่อซีซั่น"
+    }
+  ],
+  "web.item.arrangeSeasons.save": [
+    {
+      "type": 0,
+      "value": "บันทึกซีซั่น"
+    }
+  ],
+  "web.item.arrangeSeasons.seasonCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ซีซั่น"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.item.arrangeSeasons.seasonTitled": [
+    {
+      "type": 0,
+      "value": "ซีซั่น "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.item.arrangeSeasons.seasons": [
+    {
+      "type": 0,
+      "value": "ซีซั่น"
+    }
+  ],
+  "web.item.arrangeSeasons.seasonsHint": [
+    {
+      "type": 0,
+      "value": "ลากเพื่อจัดลำดับใหม่ · วางตอนที่นี่"
+    }
+  ],
+  "web.item.arrangeSeasons.select": [
+    {
+      "type": 0,
+      "value": "เลือก "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.item.arrangeSeasons.selected": [
+    {
+      "type": 0,
+      "value": "เลือกแล้ว "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " รายการ"
+    }
+  ],
+  "web.item.arrangeSeasons.specialsMeta": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ตอน"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " · ซีซั่น 0"
+    }
+  ],
+  "web.item.arrangeSeasons.splitHere": [
+    {
+      "type": 0,
+      "value": "ซีซั่นใหม่จากตรงนี้"
+    }
+  ],
+  "web.item.arrangeSeasons.splitTitle": [
+    {
+      "type": 0,
+      "value": "เริ่มซีซั่นใหม่โดยให้ตอนนี้เป็นตอนแรก"
+    }
+  ],
+  "web.item.arrangeSeasons.startOver": [
+    {
+      "type": 0,
+      "value": "เริ่มใหม่"
+    }
+  ],
+  "web.item.arrangeSeasons.startOverBody": [
+    {
+      "type": 0,
+      "value": "การเปลี่ยนแปลงของคุณจะหายไป และระบบจะสร้างซีซั่นใหม่ตามลำดับตอน"
+    }
+  ],
+  "web.item.arrangeSeasons.titleDefault": [
+    {
+      "type": 0,
+      "value": "ค่าเริ่มต้น"
+    }
+  ],
+  "web.item.arrangeSeasons.titleLabel": [
+    {
+      "type": 0,
+      "value": "ชื่อ"
+    }
+  ],
+  "web.item.arrangeSeasons.useProvider": [
+    {
+      "type": 0,
+      "value": "ใช้ของ "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    }
+  ],
   "web.item.card.addedAgo": [
     {
       "type": 0,
@@ -112389,6 +116810,32 @@
       "value": "การดำเนินการนี้จะปลดล็อกทุกช่องของซีรีส์นี้และรีเฟรชข้อมูลเมตาจากผู้ให้บริการ การรีเฟรชจะเขียนทับการแก้ไขด้วยตนเองทั้งหมดในซีรีส์ ซีซั่นและตอนที่ล็อกไว้จะยังคงการแก้ไขไว้"
     }
   ],
+  "web.item.editMetadata.resetReorderedSeries": [
+    {
+      "type": 0,
+      "value": "ซีรีส์นี้ใช้ลำดับตอนของตนเอง "
+    },
+    {
+      "type": 1,
+      "value": "reset"
+    },
+    {
+      "type": 0,
+      "value": " จึงใช้ได้กับทั้งซีรีส์เท่านั้น หากต้องการเปลี่ยนลำดับ ให้เปิดซีรีส์แล้วเลือก "
+    },
+    {
+      "type": 1,
+      "value": "manage"
+    },
+    {
+      "type": 0,
+      "value": " → "
+    },
+    {
+      "type": 1,
+      "value": "episode_order"
+    }
+  ],
   "web.item.editMetadata.resetToProvider": [
     {
       "type": 0,
@@ -112549,6 +116996,764 @@
     {
       "type": 0,
       "value": "แก้ไขข้อมูลเมตาของบุคคล"
+    }
+  ],
+  "web.item.episodeOrder.airedOrder": [
+    {
+      "type": 0,
+      "value": "ลำดับการออกอากาศ"
+    }
+  ],
+  "web.item.episodeOrder.appliedBody": [
+    {
+      "type": 0,
+      "value": "Silo กำลังเรียงหมายเลขตอนใหม่ ประวัติการดูยังคงอยู่กับแต่ละตอน"
+    }
+  ],
+  "web.item.episodeOrder.appliedDone": [
+    {
+      "type": 0,
+      "value": "เรียงหมายเลขตอนของซีรีส์ "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " ใหม่แล้ว"
+    }
+  ],
+  "web.item.episodeOrder.apply": [
+    {
+      "type": 0,
+      "value": "ใช้ลำดับ"
+    }
+  ],
+  "web.item.episodeOrder.applyFailed": [
+    {
+      "type": 0,
+      "value": "บันทึกลำดับแล้ว แต่เรียงหมายเลขตอนของซีรีส์ "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " ใหม่ไม่ได้ โปรดรีเฟรชซีรีส์เพื่อลองอีกครั้ง"
+    }
+  ],
+  "web.item.episodeOrder.applying": [
+    {
+      "type": 0,
+      "value": "กำลังเรียงหมายเลขตอนของซีรีส์ "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " ใหม่…"
+    }
+  ],
+  "web.item.episodeOrder.change": [
+    {
+      "type": 0,
+      "value": "เปลี่ยน"
+    }
+  ],
+  "web.item.episodeOrder.conflictInline": [
+    {
+      "type": 0,
+      "value": "มีผู้อื่นเปลี่ยนลำดับตอนของซีรีส์นี้หลังจากที่คุณเปิด โปรดตรวจสอบตัวเลือกของคุณ แล้วใช้อีกครั้งเพื่อแทนที่"
+    }
+  ],
+  "web.item.episodeOrder.conflictInlineNow": [
+    {
+      "type": 0,
+      "value": "มีผู้อื่นเปลี่ยนลำดับตอนของซีรีส์นี้หลังจากที่คุณเปิด ตอนนี้เป็น "
+    },
+    {
+      "type": 1,
+      "value": "order"
+    },
+    {
+      "type": 0,
+      "value": " โปรดตรวจสอบตัวเลือกของคุณ แล้วใช้อีกครั้งเพื่อแทนที่"
+    }
+  ],
+  "web.item.episodeOrder.description": [
+    {
+      "type": 0,
+      "value": "เลือกลำดับของผู้ให้บริการที่ Silo ใช้กับซีรีส์นี้ และวิธีจัดวางซีซั่น"
+    }
+  ],
+  "web.item.episodeOrder.discardBody": [
+    {
+      "type": 0,
+      "value": "ซีรีส์จะใช้ลำดับตอนปัจจุบันต่อไป"
+    }
+  ],
+  "web.item.episodeOrder.files.compact": [
+    {
+      "type": 0,
+      "value": "การตั้งชื่อไฟล์: "
+    },
+    {
+      "type": 1,
+      "value": "naming"
+    }
+  ],
+  "web.item.episodeOrder.files.fit": [
+    {
+      "type": 0,
+      "value": "จัดวางไฟล์ได้ "
+    },
+    {
+      "type": 1,
+      "value": "matched"
+    },
+    {
+      "type": 0,
+      "value": " จาก "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    },
+    {
+      "type": 0,
+      "value": " ไฟล์"
+    }
+  ],
+  "web.item.episodeOrder.files.fitsAll": [
+    {
+      "type": 0,
+      "value": "จัดวางได้ทุกไฟล์"
+    }
+  ],
+  "web.item.episodeOrder.files.help": [
+    {
+      "type": 0,
+      "value": "วิธีที่ Silo อ่านชื่อไฟล์: S02E05 คือซีซั่น 2 ตอนที่ 5 ของลำดับนี้ จากนั้นแต่ละตอนจะไปอยู่ในตำแหน่งที่ลำดับด้านบนกำหนด"
+    }
+  ],
+  "web.item.episodeOrder.files.label": [
+    {
+      "type": 0,
+      "value": "การตั้งชื่อไฟล์"
+    }
+  ],
+  "web.item.episodeOrder.files.titlesMatch": [
+    {
+      "type": 0,
+      "value": "ชื่อตอนในไฟล์ตรงกัน "
+    },
+    {
+      "type": 1,
+      "value": "matches"
+    },
+    {
+      "type": 0,
+      "value": " จาก "
+    },
+    {
+      "type": 1,
+      "value": "titled"
+    },
+    {
+      "type": 0,
+      "value": " ไฟล์"
+    }
+  ],
+  "web.item.episodeOrder.footer": [
+    {
+      "type": 0,
+      "value": "ประวัติการดู ความคืบหน้า และคะแนนยังคงอยู่กับแต่ละตอน Silo ไม่เปลี่ยนชื่อหรือย้ายไฟล์บนดิสก์"
+    }
+  ],
+  "web.item.episodeOrder.kind.absolute": [
+    {
+      "type": 0,
+      "value": "การนับต่อเนื่อง"
+    }
+  ],
+  "web.item.episodeOrder.kind.aired": [
+    {
+      "type": 0,
+      "value": "ออกอากาศ"
+    }
+  ],
+  "web.item.episodeOrder.kind.alternate": [
+    {
+      "type": 0,
+      "value": "ทางเลือก"
+    }
+  ],
+  "web.item.episodeOrder.kind.digital": [
+    {
+      "type": 0,
+      "value": "ดิจิทัล"
+    }
+  ],
+  "web.item.episodeOrder.kind.dvd": [
+    {
+      "type": 0,
+      "value": "DVD"
+    }
+  ],
+  "web.item.episodeOrder.kind.production": [
+    {
+      "type": 0,
+      "value": "การผลิต"
+    }
+  ],
+  "web.item.episodeOrder.kind.storyArc": [
+    {
+      "type": 0,
+      "value": "ช่วงเนื้อเรื่อง"
+    }
+  ],
+  "web.item.episodeOrder.kind.tv": [
+    {
+      "type": 0,
+      "value": "ทีวี"
+    }
+  ],
+  "web.item.episodeOrder.layout.absolute": [
+    {
+      "type": 0,
+      "value": "ซีซั่นเดียว"
+    }
+  ],
+  "web.item.episodeOrder.layout.absoluteBody": [
+    {
+      "type": 0,
+      "value": "ซีซั่นเดียว โดยนับตอนเริ่มจาก 1 ตามลำดับนี้ ตอนพิเศษแยกไว้ต่างหาก"
+    }
+  ],
+  "web.item.episodeOrder.layout.custom": [
+    {
+      "type": 0,
+      "value": "จัดเรียงเอง"
+    }
+  ],
+  "web.item.episodeOrder.layout.customBody": [
+    {
+      "type": 0,
+      "value": "เริ่มจากลำดับนี้ แล้วเพิ่ม นำออก เปลี่ยนชื่อ และเติมตอนลงในซีซั่นด้วยตนเอง"
+    }
+  ],
+  "web.item.episodeOrder.layout.label": [
+    {
+      "type": 0,
+      "value": "การจัดวางซีซั่น"
+    }
+  ],
+  "web.item.episodeOrder.layout.seasons": [
+    {
+      "type": 0,
+      "value": "ซีซั่นของผู้ให้บริการ"
+    }
+  ],
+  "web.item.episodeOrder.layout.seasonsBody": [
+    {
+      "type": 0,
+      "value": "คงซีซั่นไว้ตามที่ "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " แสดงในลำดับนี้"
+    }
+  ],
+  "web.item.episodeOrder.namedOrder": [
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " “"
+    },
+    {
+      "type": 1,
+      "value": "order"
+    },
+    {
+      "type": 0,
+      "value": "”"
+    }
+  ],
+  "web.item.episodeOrder.order.defaultName": [
+    {
+      "type": 0,
+      "value": "ลำดับการออกอากาศ"
+    }
+  ],
+  "web.item.episodeOrder.order.episodes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ตอน"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.item.episodeOrder.order.failed": [
+    {
+      "type": 0,
+      "value": "โหลดลำดับของผู้ให้บริการนี้ไม่ได้ โปรดลองอีกครั้งในภายหลัง"
+    }
+  ],
+  "web.item.episodeOrder.order.help": [
+    {
+      "type": 0,
+      "value": "แหล่งที่มาของซีซั่น หมายเลขตอน และชื่อตอน"
+    }
+  ],
+  "web.item.episodeOrder.order.helpLibrary": [
+    {
+      "type": 0,
+      "value": "เลือก TVDB หรือ TMDB ในส่วนแหล่งที่มาเพื่อเลือกลำดับอื่น"
+    }
+  ],
+  "web.item.episodeOrder.order.label": [
+    {
+      "type": 0,
+      "value": "ลำดับ"
+    }
+  ],
+  "web.item.episodeOrder.order.seasons": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ซีซั่น"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.item.episodeOrder.order.unsupported": [
+    {
+      "type": 0,
+      "value": "ปลั๊กอินของผู้ให้บริการนี้มีเฉพาะลำดับเริ่มต้นเท่านั้น"
+    }
+  ],
+  "web.item.episodeOrder.preview.empty": [
+    {
+      "type": 0,
+      "value": "ทั้ง TVDB และ TMDB ไม่มีข้อมูลตอนของซีรีส์นี้ ซีรีส์จึงใช้หมายเลขจากชื่อไฟล์ต่อไป"
+    }
+  ],
+  "web.item.episodeOrder.preview.failed": [
+    {
+      "type": 0,
+      "value": "โหลดตัวอย่างไม่ได้ โปรดตรวจสอบว่าเข้าถึงผู้ให้บริการข้อมูลเมตาได้"
+    }
+  ],
+  "web.item.episodeOrder.preview.fallback": [
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " ไม่มีตอนของซีรีส์นี้ ซีรีส์จึงใช้ลำดับของ "
+    },
+    {
+      "type": 1,
+      "value": "other"
+    },
+    {
+      "type": 0,
+      "value": " แทน"
+    }
+  ],
+  "web.item.episodeOrder.preview.hideFiles": [
+    {
+      "type": 0,
+      "value": "ซ่อนไฟล์"
+    }
+  ],
+  "web.item.episodeOrder.preview.loading": [
+    {
+      "type": 0,
+      "value": "กำลังโหลดตัวอย่าง…"
+    }
+  ],
+  "web.item.episodeOrder.preview.moreFiles": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "และอีก "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ไฟล์"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.item.episodeOrder.preview.readAs": [
+    {
+      "type": 0,
+      "value": "อ่านไฟล์ตาม "
+    },
+    {
+      "type": 1,
+      "value": "order"
+    }
+  ],
+  "web.item.episodeOrder.preview.showFiles": [
+    {
+      "type": 0,
+      "value": "แสดงไฟล์"
+    }
+  ],
+  "web.item.episodeOrder.preview.specialsWithFile": [
+    {
+      "type": 0,
+      "value": "มีไฟล์ "
+    },
+    {
+      "type": 1,
+      "value": "linked"
+    },
+    {
+      "type": 0,
+      "value": " จาก "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "ตอนพิเศษ "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ตอน"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.item.episodeOrder.preview.titleMismatch": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ไฟล์จะเล่นภายใต้ชื่อของตอนอื่น"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.item.episodeOrder.preview.titleMismatchBody": [
+    {
+      "type": 0,
+      "value": "หมายเลขของไฟล์เหล่านี้ตรงกับลำดับนี้ แต่ชื่อตอนในชื่อไฟล์เป็นของตอนอื่น ไฟล์เหล่านี้อาจตั้งชื่อตามลำดับอื่น"
+    }
+  ],
+  "web.item.episodeOrder.preview.unmatchedTitle": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ไฟล์ไม่ตรงกับลำดับนี้และจะไม่เชื่อมโยงกับตอนใด"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.item.episodeOrder.preview.withFile": [
+    {
+      "type": 0,
+      "value": "มีไฟล์ "
+    },
+    {
+      "type": 1,
+      "value": "linked"
+    },
+    {
+      "type": 0,
+      "value": " จาก "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ตอน"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.item.episodeOrder.providerOrder": [
+    {
+      "type": 1,
+      "value": "order"
+    },
+    {
+      "type": 0,
+      "value": " ของ "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    }
+  ],
+  "web.item.episodeOrder.readOnlyHint": [
+    {
+      "type": 0,
+      "value": "หากต้องการย้ายตอน แยกซีซั่น หรือเปลี่ยนชื่อซีซั่น ให้เลือก “จัดเรียงเอง”"
+    }
+  ],
+  "web.item.episodeOrder.refreshSeries": [
+    {
+      "type": 0,
+      "value": "รีเฟรชซีรีส์"
+    }
+  ],
+  "web.item.episodeOrder.renumbering": [
+    {
+      "type": 0,
+      "value": "กำลังเรียงหมายเลขใหม่…"
+    }
+  ],
+  "web.item.episodeOrder.saveFailed": [
+    {
+      "type": 0,
+      "value": "บันทึกลำดับตอนไม่ได้"
+    }
+  ],
+  "web.item.episodeOrder.savedNotApplied": [
+    {
+      "type": 0,
+      "value": "บันทึกลำดับตอนแล้ว แต่เริ่มเรียงหมายเลขตอนใหม่ไม่ได้"
+    }
+  ],
+  "web.item.episodeOrder.source.label": [
+    {
+      "type": 0,
+      "value": "แหล่งที่มา"
+    }
+  ],
+  "web.item.episodeOrder.source.library": [
+    {
+      "type": 0,
+      "value": "ค่าเริ่มต้นของคลัง · "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    }
+  ],
+  "web.item.episodeOrder.source.libraryBody": [
+    {
+      "type": 0,
+      "value": "ใช้ลำดับเริ่มต้นของ "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " และใช้ "
+    },
+    {
+      "type": 1,
+      "value": "other"
+    },
+    {
+      "type": 0,
+      "value": " เมื่อ "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " ไม่มีตอนของซีรีส์นี้"
+    }
+  ],
+  "web.item.episodeOrder.source.tmdbBody": [
+    {
+      "type": 0,
+      "value": "ซีซั่นเริ่มต้นหรือกลุ่มตอนกลุ่มใดกลุ่มหนึ่งของ TMDB"
+    }
+  ],
+  "web.item.episodeOrder.source.tvdbBody": [
+    {
+      "type": 0,
+      "value": "ลำดับออกอากาศ ลำดับ DVD ลำดับนับต่อเนื่อง หรือลำดับทางเลือก (ประเภทซีซั่นของ TVDB)"
+    }
+  ],
+  "web.item.episodeOrder.summary": [
+    {
+      "type": 0,
+      "value": "ลำดับตอน: "
+    },
+    {
+      "type": 1,
+      "value": "summary"
+    }
+  ],
+  "web.item.episodeOrder.summaryAbsolute": [
+    {
+      "type": 1,
+      "value": "order"
+    },
+    {
+      "type": 0,
+      "value": " · ซีซั่นเดียว"
+    }
+  ],
+  "web.item.episodeOrder.summaryCustom": [
+    {
+      "type": 1,
+      "value": "order"
+    },
+    {
+      "type": 0,
+      "value": " · จัดเรียงเอง"
+    }
+  ],
+  "web.item.episodeOrder.summaryFiles": [
+    {
+      "type": 1,
+      "value": "order"
+    },
+    {
+      "type": 0,
+      "value": " · ไฟล์ตั้งชื่อตาม "
+    },
+    {
+      "type": 1,
+      "value": "files"
+    }
+  ],
+  "web.item.episodeOrder.summaryLibrary": [
+    {
+      "type": 1,
+      "value": "summary"
+    },
+    {
+      "type": 0,
+      "value": " (ค่าเริ่มต้นของคลัง)"
+    }
+  ],
+  "web.item.episodeOrder.title": [
+    {
+      "type": 0,
+      "value": "ลำดับตอน"
+    }
+  ],
+  "web.item.episodeOrder.unplacedShort": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "จัดวางไฟล์ไม่ได้ "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ไฟล์"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.item.images.allProviders": [
@@ -123532,7 +128737,7 @@
   "web.settings.account.password.signOutOthersDescription": [
     {
       "type": 0,
-      "value": "เบราว์เซอร์และแอปอื่นต้องลงชื่อเข้าใช้อีกครั้งด้วยรหัสผ่านใหม่ เบราว์เซอร์นี้จะยังลงชื่อเข้าใช้อยู่ และคีย์ API จะยังใช้งานได้"
+      "value": "เบราว์เซอร์และแอปอื่นจะออกจากระบบ เบราว์เซอร์นี้จะยังลงชื่อเข้าใช้อยู่ และคีย์ API จะยังใช้งานได้"
     }
   ],
   "web.settings.account.password.title": [
@@ -124385,6 +129590,500 @@
     {
       "type": 0,
       "value": "วิธีใช้คีย์นี้"
+    }
+  ],
+  "web.settings.appKeys.actionFailed": [
+    {
+      "type": 0,
+      "value": "ทำการเปลี่ยนแปลงนั้นไม่ได้ โปรดลองอีกครั้ง"
+    }
+  ],
+  "web.settings.appKeys.approveMainOnly": [
+    {
+      "type": 0,
+      "value": "โปรไฟล์หลักของครัวเรือนเท่านั้นที่อนุมัติอุปกรณ์ได้ สลับไปใช้โปรไฟล์หลักเพื่ออนุมัติ"
+    }
+  ],
+  "web.settings.appKeys.approved": [
+    {
+      "type": 0,
+      "value": "อนุมัติ "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " แล้ว"
+    }
+  ],
+  "web.settings.appKeys.confirm.approve": [
+    {
+      "type": 0,
+      "value": "อนุมัติอุปกรณ์"
+    }
+  ],
+  "web.settings.appKeys.confirm.approveDescription": [
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " จะลงชื่อเข้าใช้บัญชีของคุณด้วยแอป Silo ได้จนกว่าคุณจะนำออก อนุมัติเฉพาะเมื่อคุณเพิ่งตั้งค่าอุปกรณ์นี้เท่านั้น"
+    }
+  ],
+  "web.settings.appKeys.confirm.approveTitle": [
+    {
+      "type": 0,
+      "value": "อนุมัติ "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " ใช่ไหม"
+    }
+  ],
+  "web.settings.appKeys.confirm.deny": [
+    {
+      "type": 0,
+      "value": "ปฏิเสธอุปกรณ์"
+    }
+  ],
+  "web.settings.appKeys.confirm.denyDescription": [
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " จะลงชื่อเข้าใช้บัญชีของคุณไม่ได้ หากเป็นอุปกรณ์ของคุณ ให้เพิ่มอีกครั้งในแอป Silo"
+    }
+  ],
+  "web.settings.appKeys.confirm.denyTitle": [
+    {
+      "type": 0,
+      "value": "ปฏิเสธ "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " ใช่ไหม"
+    }
+  ],
+  "web.settings.appKeys.confirm.remove": [
+    {
+      "type": 0,
+      "value": "นำอุปกรณ์ออก"
+    }
+  ],
+  "web.settings.appKeys.confirm.removeDescription": [
+    {
+      "type": 0,
+      "value": "การนำ "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " ออกจะทำให้อุปกรณ์ออกจากระบบทันทีและหยุดคีย์ของอุปกรณ์ จึงลงชื่อเข้าใช้ด้วยคีย์นั้นอีกไม่ได้ หากต้องการใช้อีกครั้ง ให้เพิ่มอีกครั้งในแอป Silo"
+    }
+  ],
+  "web.settings.appKeys.confirm.removeTitle": [
+    {
+      "type": 0,
+      "value": "นำ "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " ออกใช่ไหม"
+    }
+  ],
+  "web.settings.appKeys.confirm.withdraw": [
+    {
+      "type": 0,
+      "value": "ถอนการอนุมัติ"
+    }
+  ],
+  "web.settings.appKeys.confirm.withdrawDescription": [
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " จะใช้การอนุมัตินี้เพื่อลงชื่อเข้าใช้บัญชีของคุณไม่ได้"
+    }
+  ],
+  "web.settings.appKeys.confirm.withdrawTitle": [
+    {
+      "type": 0,
+      "value": "ถอนการอนุมัติสำหรับ "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " ใช่ไหม"
+    }
+  ],
+  "web.settings.appKeys.confirm.working": [
+    {
+      "type": 0,
+      "value": "กำลังบันทึก…"
+    }
+  ],
+  "web.settings.appKeys.denied": [
+    {
+      "type": 0,
+      "value": "ปฏิเสธ "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " แล้ว"
+    }
+  ],
+  "web.settings.appKeys.description": [
+    {
+      "type": 0,
+      "value": "อุปกรณ์และแอปที่ลงชื่อเข้าใช้บัญชีของคุณด้วยแอป Silo โดยไม่ต้องใช้รหัสผ่าน"
+    }
+  ],
+  "web.settings.appKeys.devices.title": [
+    {
+      "type": 0,
+      "value": "อุปกรณ์"
+    }
+  ],
+  "web.settings.appKeys.empty": [
+    {
+      "type": 0,
+      "value": "ไม่มีอุปกรณ์ที่ใช้แอป Silo ในบัญชีของคุณ"
+    }
+  ],
+  "web.settings.appKeys.footnote": [
+    {
+      "type": 0,
+      "value": "การนำอุปกรณ์ออกจะทำให้อุปกรณ์ออกจากระบบและคีย์ของอุปกรณ์ใช้งานไม่ได้อีก การออกจากระบบเซสชันไม่ได้นำอุปกรณ์ออก อุปกรณ์จะลงชื่อเข้าใช้อีกครั้งด้วยคีย์ของตัวเอง"
+    }
+  ],
+  "web.settings.appKeys.loadFailed": [
+    {
+      "type": 0,
+      "value": "โหลดอุปกรณ์ไม่ได้"
+    }
+  ],
+  "web.settings.appKeys.loading": [
+    {
+      "type": 0,
+      "value": "กำลังโหลดอุปกรณ์…"
+    }
+  ],
+  "web.settings.appKeys.off": [
+    {
+      "type": 0,
+      "value": "การลงชื่อเข้าใช้ด้วยแอป Silo ปิดอยู่ในเซิร์ฟเวอร์นี้ อุปกรณ์เหล่านี้จึงลงชื่อเข้าใช้ไม่ได้ และอนุมัติอุปกรณ์ที่รออยู่ไม่ได้ คุณยังนำอุปกรณ์ออกได้"
+    }
+  ],
+  "web.settings.appKeys.personKey.description": [
+    {
+      "type": 0,
+      "value": "แอป Silo ใช้คีย์นี้เพื่อเพิ่มอุปกรณ์ใหม่ของคุณ ตั้งค่าเมื่อ "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.settings.appKeys.personKey.none": [
+    {
+      "type": 0,
+      "value": "ไม่มีคีย์บัญชี แอป Silo จะตั้งค่าคีย์ในครั้งถัดไปที่คุณเพิ่มอุปกรณ์ขณะลงชื่อเข้าใช้อยู่"
+    }
+  ],
+  "web.settings.appKeys.personKey.title": [
+    {
+      "type": 0,
+      "value": "คีย์บัญชี"
+    }
+  ],
+  "web.settings.appKeys.pinDescription": [
+    {
+      "type": 0,
+      "value": "ป้อน PIN ของโปรไฟล์หลักเพื่ออนุมัติอุปกรณ์นี้"
+    }
+  ],
+  "web.settings.appKeys.preapprovals.description": [
+    {
+      "type": 0,
+      "value": "การลงชื่อเข้าใช้ที่คุณอนุมัติให้อุปกรณ์ที่ยังไม่ได้เชื่อมต่อ"
+    }
+  ],
+  "web.settings.appKeys.preapprovals.loadFailed": [
+    {
+      "type": 0,
+      "value": "โหลดการลงชื่อเข้าใช้ที่อนุมัติล่วงหน้าไม่ได้"
+    }
+  ],
+  "web.settings.appKeys.preapprovals.title": [
+    {
+      "type": 0,
+      "value": "อนุมัติล่วงหน้าแล้ว"
+    }
+  ],
+  "web.settings.appKeys.refreshLabel": [
+    {
+      "type": 0,
+      "value": "รีเฟรชอุปกรณ์แอป Silo"
+    }
+  ],
+  "web.settings.appKeys.removed": [
+    {
+      "type": 0,
+      "value": "นำ "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " ออกแล้ว"
+    }
+  ],
+  "web.settings.appKeys.row.allowedBy": [
+    {
+      "type": 0,
+      "value": "อนุญาตโดย "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.settings.appKeys.row.approve": [
+    {
+      "type": 0,
+      "value": "อนุมัติ"
+    }
+  ],
+  "web.settings.appKeys.row.approveLabel": [
+    {
+      "type": 0,
+      "value": "อนุมัติ "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    }
+  ],
+  "web.settings.appKeys.row.deny": [
+    {
+      "type": 0,
+      "value": "ปฏิเสธ"
+    }
+  ],
+  "web.settings.appKeys.row.denyLabel": [
+    {
+      "type": 0,
+      "value": "ปฏิเสธ "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    }
+  ],
+  "web.settings.appKeys.row.enrolledFrom": [
+    {
+      "type": 0,
+      "value": "จาก "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
+  "web.settings.appKeys.row.identityGone": [
+    {
+      "type": 0,
+      "value": "ลงชื่อเข้าใช้ไม่ได้: บัญชีผู้ให้บริการลงชื่อเข้าใช้ของอุปกรณ์นี้ไม่ได้ลิงก์อยู่แล้ว"
+    }
+  ],
+  "web.settings.appKeys.row.kindApp": [
+    {
+      "type": 0,
+      "value": "แอปอื่น"
+    }
+  ],
+  "web.settings.appKeys.row.kindDevice": [
+    {
+      "type": 0,
+      "value": "แอป Silo"
+    }
+  ],
+  "web.settings.appKeys.row.lastUsed": [
+    {
+      "type": 0,
+      "value": "ลงชื่อเข้าใช้ล่าสุดเมื่อ "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.settings.appKeys.row.notUsed": [
+    {
+      "type": 0,
+      "value": "ยังไม่ได้ลงชื่อเข้าใช้ด้วยคีย์ของอุปกรณ์"
+    }
+  ],
+  "web.settings.appKeys.row.preapproval": [
+    {
+      "type": 0,
+      "value": "อนุมัติล่วงหน้าแล้ว · หมดอายุ "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.settings.appKeys.row.provider": [
+    {
+      "type": 0,
+      "value": "ตรวจสอบกับผู้ให้บริการลงชื่อเข้าใช้แล้ว"
+    }
+  ],
+  "web.settings.appKeys.row.remove": [
+    {
+      "type": 0,
+      "value": "นำออก"
+    }
+  ],
+  "web.settings.appKeys.row.removeLabel": [
+    {
+      "type": 0,
+      "value": "นำ "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " ออก"
+    }
+  ],
+  "web.settings.appKeys.row.viaAppCode": [
+    {
+      "type": 0,
+      "value": "เพิ่มด้วยรหัสแบบใช้ครั้งเดียวจากหน้าเว็บของเซิร์ฟเวอร์"
+    }
+  ],
+  "web.settings.appKeys.row.viaPersonKey": [
+    {
+      "type": 0,
+      "value": "เพิ่มโดยแอป Silo ในอุปกรณ์อื่น"
+    }
+  ],
+  "web.settings.appKeys.row.viaSession": [
+    {
+      "type": 0,
+      "value": "เพิ่มขณะลงชื่อเข้าใช้อยู่"
+    }
+  ],
+  "web.settings.appKeys.row.waitingUntil": [
+    {
+      "type": 0,
+      "value": "รอการอนุมัติจนถึง "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.settings.appKeys.row.withdraw": [
+    {
+      "type": 0,
+      "value": "ถอน"
+    }
+  ],
+  "web.settings.appKeys.row.withdrawLabel": [
+    {
+      "type": 0,
+      "value": "ถอนการอนุมัติสำหรับ "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    }
+  ],
+  "web.settings.appKeys.signsBackIn": [
+    {
+      "type": 0,
+      "value": "อุปกรณ์ที่ลงชื่อเข้าใช้ด้วยแอป Silo จะลงชื่อเข้าใช้อีกครั้งเอง "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "นำอุปกรณ์ออก"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "เพื่อหยุดการลงชื่อเข้าใช้"
+    }
+  ],
+  "web.settings.appKeys.title": [
+    {
+      "type": 0,
+      "value": "อุปกรณ์แอป Silo"
+    }
+  ],
+  "web.settings.appKeys.unavailable": [
+    {
+      "type": 0,
+      "value": "การลงชื่อเข้าใช้ด้วยแอป Silo ใช้ไม่ได้ในเซิร์ฟเวอร์นี้ อุปกรณ์เหล่านี้จึงลงชื่อเข้าใช้ไม่ได้ คุณยังนำอุปกรณ์ออกได้"
+    }
+  ],
+  "web.settings.appKeys.waiting.description": [
+    {
+      "type": 0,
+      "value": "อุปกรณ์ใหม่ขอลงชื่อเข้าใช้บัญชีของคุณด้วยแอป Silo อนุมัติเฉพาะเมื่อคุณเพิ่งตั้งค่าอุปกรณ์นี้เท่านั้น"
+    }
+  ],
+  "web.settings.appKeys.waiting.title": [
+    {
+      "type": 0,
+      "value": "รอการอนุมัติจากคุณ"
+    }
+  ],
+  "web.settings.appKeys.withdrawn": [
+    {
+      "type": 0,
+      "value": "ถอนการอนุมัติแล้ว"
     }
   ],
   "web.settings.cardOverlay.adjust": [
@@ -129217,6 +134916,54 @@
       "value": "คุณออฟไลน์อยู่ จึงไม่ได้บันทึกการเปลี่ยนแปลงนี้"
     }
   ],
+  "web.settings.openInSilo.action": [
+    {
+      "type": 0,
+      "value": "รับรหัสสำหรับแอป Silo"
+    }
+  ],
+  "web.settings.openInSilo.codeInstructions": [
+    {
+      "type": 0,
+      "value": "ในแอป Silo บนโทรศัพท์หรือแท็บเล็ต ให้เพิ่มเซิร์ฟเวอร์นี้ด้วยที่อยู่ของเซิร์ฟเวอร์และพิมพ์รหัสนี้ ทุกคนที่มีรหัสนี้จะลงชื่อเข้าใช้บัญชีนี้ได้ ดังนั้นอย่าแชร์รหัส"
+    }
+  ],
+  "web.settings.openInSilo.codeTitle": [
+    {
+      "type": 0,
+      "value": "รหัสสำหรับแอป Silo"
+    }
+  ],
+  "web.settings.openInSilo.description": [
+    {
+      "type": 0,
+      "value": "ลงชื่อเข้าใช้บัญชีนี้ในแอป Silo บนโทรศัพท์หรือแท็บเล็ตโดยไม่ต้องใช้รหัสผ่าน"
+    }
+  ],
+  "web.settings.openInSilo.loadFailed": [
+    {
+      "type": 0,
+      "value": "ตรวจสอบไม่ได้ว่าเบราว์เซอร์นี้รับรหัสสำหรับแอป Silo ได้หรือไม่"
+    }
+  ],
+  "web.settings.openInSilo.mainProfileOnly": [
+    {
+      "type": 0,
+      "value": "โปรไฟล์หลักของครัวเรือนเท่านั้นที่รับรหัสสำหรับแอป Silo ได้ สลับไปใช้โปรไฟล์หลักแล้วลองอีกครั้ง"
+    }
+  ],
+  "web.settings.openInSilo.pinDescription": [
+    {
+      "type": 0,
+      "value": "ป้อน PIN ของโปรไฟล์หลักเพื่อรับรหัสสำหรับแอป Silo"
+    }
+  ],
+  "web.settings.openInSilo.title": [
+    {
+      "type": 0,
+      "value": "แอป Silo"
+    }
+  ],
   "web.settings.overlays.accent.amber": [
     {
       "type": 0,
@@ -132034,6 +137781,12 @@
       "value": "ลงชื่อเข้าใช้เมื่อ"
     }
   ],
+  "web.settings.sessions.row.signsBackIn": [
+    {
+      "type": 0,
+      "value": "อุปกรณ์นี้ลงชื่อเข้าใช้อีกครั้งเอง"
+    }
+  ],
   "web.settings.sessions.row.summary": [
     {
       "type": 8,
@@ -132116,6 +137869,24 @@
     {
       "type": 0,
       "value": "การตั้งค่า"
+    }
+  ],
+  "web.settings.signInAgain.action": [
+    {
+      "type": 0,
+      "value": "ลงชื่อเข้าใช้อีกครั้ง"
+    }
+  ],
+  "web.settings.signInAgain.manageDevices": [
+    {
+      "type": 0,
+      "value": "ลงชื่อเข้าใช้อีกครั้งเพื่อจัดการอุปกรณ์"
+    }
+  ],
+  "web.settings.signInAgain.useApp": [
+    {
+      "type": 0,
+      "value": "จัดการอุปกรณ์ในแอป Silo"
     }
   ],
   "web.settings.signedInSessions.loadFailed": [

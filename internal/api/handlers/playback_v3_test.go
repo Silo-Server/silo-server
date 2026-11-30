@@ -1688,7 +1688,7 @@ func TestReusedHLSRouteAllowedV3HonorsCurrentHardPolicy(t *testing.T) {
 			if test.mutate != nil {
 				test.mutate(&policy)
 			}
-			if got := reusedHLSRouteAllowedV3(test.session, result, policy, test.proxyAllowed); got != test.want {
+			if got := reusedHLSRouteAllowedV3(t.Context(), test.session, result, policy, test.proxyAllowed); got != test.want {
 				t.Fatalf("reusedHLSRouteAllowedV3() = %t, want %t", got, test.want)
 			}
 		})
@@ -2257,7 +2257,7 @@ func TestIdentityStreamURLV3VersionsOnlyBoostedRemuxRoutes(t *testing.T) {
 		PlayMethod: playback.PlayRemux, TranscodeAudio: true,
 		TargetAudioCodec: "aac", SourceAudioChannels: 6, TargetAudioChannels: 2,
 	}
-	boostedURL, servedByProxy := handler.identityStreamURLV3(boosted, file, proxy, netaccess.Path{})
+	boostedURL, servedByProxy := handler.identityStreamURLV3(boosted, file, proxy, netaccess.Path{}, nodepool.DirectMedia{})
 	boostedPrefix := "http://proxy-1/stream/remux/audio-v2/"
 	if !servedByProxy || !strings.HasPrefix(boostedURL, boostedPrefix) {
 		t.Fatalf("boosted remux URL = %q (proxy %v), want the audio-v2 route", boostedURL, servedByProxy)
@@ -2285,7 +2285,7 @@ func TestIdentityStreamURLV3VersionsOnlyBoostedRemuxRoutes(t *testing.T) {
 			ordinary := *boosted
 			ordinary.ID = "ordinary"
 			test.mutate(&ordinary)
-			ordinaryURL, ordinaryByProxy := handler.identityStreamURLV3(&ordinary, file, proxy, netaccess.Path{})
+			ordinaryURL, ordinaryByProxy := handler.identityStreamURLV3(&ordinary, file, proxy, netaccess.Path{}, nodepool.DirectMedia{})
 			legacyPrefix := "http://proxy-1/stream/remux/"
 			if !ordinaryByProxy || !strings.HasPrefix(ordinaryURL, legacyPrefix) || strings.HasPrefix(ordinaryURL, boostedPrefix) {
 				t.Fatalf("ordinary remux URL = %q (proxy %v), want the legacy route", ordinaryURL, ordinaryByProxy)
@@ -5370,5 +5370,66 @@ func TestReusedHLSTransportKeepsTheMarkerOfTheURLItRepublishes(t *testing.T) {
 		if transport.generation == "" || playback.TransportSuperseded(sessionID, transport.generation, parsed.Query()) {
 			t.Fatalf("recorded generation %q: reused transport generation %q does not match the URL it republishes", recorded, transport.generation)
 		}
+	}
+}
+
+// A transcode resume saved past the end of a file's video (its stored
+// duration runs longer, #5127) starts at the last segment that holds video,
+// so the player's first segment has media. A probe that fails keeps the
+// requested start.
+func TestTranscodeTimelineStartsATailResumeAtTheLastVideoSegment(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		resolved  float64
+		probeErr  error
+		wantStart float64
+		wantSeek  float64
+		wantSeg   int
+		requested float64
+		duration  float64
+		noProbe   bool
+	}{
+		{name: "inside the tail", resolved: 18, wantStart: 18, wantSeek: 18, wantSeg: 9},
+		{name: "probe failed", resolved: 0, probeErr: errors.New("ffmpeg failed"), wantStart: 24, wantSeek: 24, wantSeg: 12},
+		{name: "mid-file start is not probed", requested: 10, duration: 120, wantStart: 10, wantSeek: 10, wantSeg: 5, noProbe: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
+			requested, stored := 24.0, 30.0
+			if tc.requested > 0 {
+				requested, stored = tc.requested, tc.duration
+			}
+			var probed []float64
+			handler.transcodeStart = func(_ context.Context, _ string, _ string, requested, duration float64, _ int) (float64, error) {
+				if duration != stored {
+					t.Errorf("probe duration = %v, want the stored %v", duration, stored)
+				}
+				probed = append(probed, requested)
+				return tc.resolved, tc.probeErr
+			}
+			plan := &playback.PlanV3{Delivery: playback.DeliveryTranscodeHLSV3, Timeline: playback.TimelineV3{SourceStartSeconds: requested}}
+			result := playback.PlannerResultV3{
+				Plan:                 plan,
+				TargetVideoCodec:     "h264",
+				FrozenSourceMetadata: &playback.SourceExecutionMetadataV3{DurationSeconds: stored},
+			}
+			file := &models.MediaFile{ID: 1, FilePath: "/media/tail.mkv", Duration: int(stored)}
+			timeline, timelineErr := handler.prepareTransportTimelineV3(context.Background(), &playback.Session{ID: "tail-resume"}, file, result)
+			if timelineErr != nil {
+				t.Fatalf("prepare timeline: %v", timelineErr)
+			}
+			switch {
+			case tc.noProbe && len(probed) != 0:
+				t.Fatalf("probed starts = %v, want no probe", probed)
+			case !tc.noProbe && (len(probed) != 1 || probed[0] != 24):
+				t.Fatalf("probed starts = %v, want [24]", probed)
+			}
+			if timeline.seekSeconds != tc.wantSeek || timeline.startSegmentNumber != tc.wantSeg {
+				t.Fatalf("timeline = %#v, want seek %v at segment %d", timeline, tc.wantSeek, tc.wantSeg)
+			}
+			if plan.Timeline.SourceStartSeconds != tc.wantStart || plan.Timeline.PlayerStartSeconds != tc.wantStart {
+				t.Fatalf("plan timeline = %#v, want source and player start %v", plan.Timeline, tc.wantStart)
+			}
+		})
 	}
 }

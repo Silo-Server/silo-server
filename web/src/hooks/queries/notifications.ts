@@ -52,6 +52,7 @@ import type {
 import { notificationKeys } from "./keys";
 import { toast } from "sonner";
 import { codeNumber, t } from "@/i18n";
+import { isIssueNotification, issueNoticeBody, issueNoticeSubject } from "@/lib/issueText";
 
 const NOTIFICATIONS_PAGE_SIZE = 25;
 
@@ -731,6 +732,13 @@ export function notificationToast(
               : "web.notifications.inbox.requestDeclined",
           ),
       description: approved ? undefined : notification.reason_flags?.reason,
+    };
+  }
+  if (isIssueNotification(notification.type)) {
+    const subject = issueNoticeSubject(notification.reason_flags);
+    return {
+      title: subject ?? t("web.issues.notice.untitled"),
+      description: issueNoticeBody(notification.type, notification.reason_flags.note),
     };
   }
   if (notification.type === "webhook.auto_disabled") {

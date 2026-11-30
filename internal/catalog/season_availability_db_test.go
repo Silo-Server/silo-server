@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"strconv"
 	"testing"
@@ -117,6 +118,56 @@ func TestSeriesSeasonAvailabilityDatabase(t *testing.T) {
 				t.Errorf("%s season %d = %+v, want %+v", tc.ceiling, season, got[series][season], w)
 			}
 		}
+	}
+}
+
+// A series shown in another order can put a multi-episode file's first
+// episode in Specials while the file still covers a regular episode: that
+// episode counts as held.
+func TestSeasonAvailabilityCountsAFileAnchoredInSpecialsDB(t *testing.T) {
+	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("SILO_TEST_DATABASE_URL is not set")
+	}
+	ctx := t.Context()
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	suffix := strconv.FormatInt(time.Now().UnixNano(), 10)
+	series := "series-specials-anchor-" + suffix
+	folder := 890000 + int(time.Now().UnixNano()%9000)
+	seed := func(stmt string, args ...any) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, stmt, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_files WHERE media_folder_id = $1`, folder)
+		_, _ = pool.Exec(context.Background(), `DELETE FROM episodes WHERE series_id = $1`, series)
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, series)
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_folders WHERE id = $1`, folder)
+	})
+	seed(`INSERT INTO media_folders (id, type, name, enabled) VALUES ($1, 'tvshows', 'Specials anchor', true)`, folder)
+	seed(`INSERT INTO media_items (content_id, type, title) VALUES ($1, 'series', 'Specials anchor')`, series)
+	// The files are named in the default order, S01E01-E02 on the pilot; the
+	// series shows the pilot in Specials and the provider's S01E02 as S01E01.
+	seed(`INSERT INTO episodes (content_id, series_id, season_number, episode_number, file_season_number, file_episode_number, air_date)
+		VALUES ($1::text || '-pilot', $1::text, 0, 1, 1, 1, DATE '2020-01-01'),
+		       ($1::text || '-second', $1::text, 1, 1, 1, 2, DATE '2020-01-08')`, series)
+	seed(`INSERT INTO episode_libraries (episode_id, media_folder_id) VALUES ($1::text || '-pilot', $2)`, series, folder)
+	seed(`INSERT INTO media_files (media_folder_id, file_path, episode_id, resolution, multi_episode_start, multi_episode_end)
+		VALUES ($1, $2, $3, '1080p', 1, 2)`, folder, "/specials-anchor/"+suffix+"/S01E01-E02.mkv", series+"-pilot")
+
+	got, err := NewItemRepository(pool).SeriesSeasonAvailability(ctx, []string{series}, AccessFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[int]SeasonAvailability{1: {Aired: 1, Total: 1, Have: 1, HaveAired: 1}}
+	if fmt.Sprint(got[series]) != fmt.Sprint(want) {
+		t.Errorf("seasons = %+v, want %+v", got[series], want)
 	}
 }
 
