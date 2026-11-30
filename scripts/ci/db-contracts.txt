@@ -644,6 +644,7 @@
 # edit on the same item instead of deadlocking with it.
 ./internal/metadata TestProviderIDDriftRepairWaitsForItemEditPostgres
 ./internal/metadata TestProviderIDDriftRepairSkipsChangedOwnerPostgres
+./internal/metadata TestPersistRecoversMultipleProviderIDOwnersPostgres
 
 # A provider watch of a title the library lacks imports once the title is
 # added, though the provider never returns it again; one kept for a previous
