@@ -211,16 +211,20 @@ it.each([
   );
 });
 
-// The server can handle a reset before a save on the same override while the
-// reset's answer arrives second. The saved row is then the stored value, so
-// the reset must leave it in the list (#5522).
+// A save on an override can settle while its reset is still answering. If
+// the server handled the reset first, the save made a new row (revision 1),
+// which is the stored value, so the reset must leave it in the list (#5522).
+// If the server handled the save first, it raised the row's revision and the
+// reset then cleared it, so the row goes.
 it.each([
-  ["one override", false, deleted],
-  ["one override another tab already reset", false, alreadyGone],
-  ["every override for the profile", true, deleted],
+  ["one override, saved after the reset", false, deleted, 1, true],
+  ["one override another tab already reset, saved after", false, alreadyGone, 1, true],
+  ["every override for the profile, saved after the reset", true, deleted, 1, true],
+  ["one override, saved before the reset", false, deleted, 3, false],
+  ["every override for the profile, saved before the reset", true, deleted, 3, false],
 ])(
-  "keeps a device override saved while its reset was answering (%s)",
-  async (_case, all, reply) => {
+  "settles a device override saved while its reset was answering (%s)",
+  async (_case, all, reply, savedRevision, kept) => {
     let releaseDelete: (r: Response) => void = () => undefined;
     let gets = 0;
     vi.stubGlobal(
@@ -233,7 +237,7 @@ it.each([
             releaseDelete = resolve;
           });
         }
-        const saved = row("large", 3, "2026-11-24T00:00:00Z");
+        const saved = row("large", savedRevision, "2026-11-24T00:00:00Z");
         if (method === "PUT") return json(saved);
         if (url.includes("/settings/values")) {
           gets += 1;
@@ -294,9 +298,13 @@ it.each([
     const [settings] = client
       .getQueryCache()
       .findAll({ predicate: ({ queryKey }) => queryKey.includes("settings") });
-    expect(settings?.state.data).toMatchObject([
-      { key, value: { fontSize: "large" }, revision: 3, updated_at: "2026-11-24T00:00:00Z" },
-    ]);
+    if (kept) {
+      expect(settings?.state.data).toMatchObject([
+        { key, value: { fontSize: "large" }, revision: 1, updated_at: "2026-11-24T00:00:00Z" },
+      ]);
+    } else {
+      expect(settings?.state.data).toEqual([]);
+    }
   },
 );
 

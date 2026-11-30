@@ -28,14 +28,27 @@ function isRowAt(row: AdminSettingValueRow, identity: AdminSettingIdentity, keys
   );
 }
 
-/**
- * One write of a row: its revision and write time. A row deleted and saved
- * again gets a new write time even if its revision starts over.
- */
-const rowVersion = (row: AdminSettingValueRow) => `${row.revision}@${row.updated_at ?? ""}`;
+/** One write of a row: its revision, write time and value. */
+const rowVersion = (row: AdminSettingValueRow) =>
+  JSON.stringify([row.revision, row.updated_at ?? "", row.value]);
 
-/** The cached version of each row a removal targets, by key. */
-export type RemovedRowVersions = ReadonlyMap<string, string>;
+/** The cached row a removal targets, by key: its revision and version. */
+export type RemovedRowVersions = ReadonlyMap<string, { revision: number; version: string }>;
+
+/**
+ * Whether the removal cleared a cached row it targets. The server stores a
+ * new row at revision 1 and adds 1 on each save to an existing one. So a row
+ * past the revision read before the removal was sent is a save the server
+ * handled first, which the removal then cleared; a row at a lower revision,
+ * or the same revision written again (a row of revision 1 deleted and saved
+ * again), is a save handled after it, which stays. A key not cached when the
+ * removal was sent can't be told apart, so its row goes.
+ */
+function clearedByRemoval(row: AdminSettingValueRow, versions: RemovedRowVersions) {
+  const before = versions.get(row.key);
+  if (before === undefined || row.revision > before.revision) return true;
+  return rowVersion(row) === before.version;
+}
 
 /** A device override's identity. */
 export const deviceOverride = (target: {
@@ -48,9 +61,8 @@ export const deviceOverride = (target: {
 });
 
 /**
- * Reads the cached version of each row a removal targets, before it is sent.
- * Once it settles, only rows still at that version are the ones it cleared;
- * a row saved meanwhile is newer and stays.
+ * Reads each cached row a removal targets, before it is sent, so that once
+ * it settles only the rows it cleared go (clearedByRemoval).
  */
 export function cachedRowVersions(
   queryClient: QueryClient,
@@ -61,7 +73,9 @@ export function cachedRowVersions(
   const keys = withMirroredKeys(removedKeys);
   const rows = queryClient.getQueryData<AdminSettingValueRow[]>(settingsKey) ?? [];
   return new Map(
-    rows.filter((row) => isRowAt(row, identity, keys)).map((row) => [row.key, rowVersion(row)]),
+    rows
+      .filter((row) => isRowAt(row, identity, keys))
+      .map((row) => [row.key, { revision: row.revision, version: rowVersion(row) }]),
   );
 }
 
@@ -71,7 +85,7 @@ export function cachedRowVersions(
  * editor read their rows and override flags from that list, so they can't
  * wait on a refetch that may be slow, skipped or fail: they would offer the
  * deleted values back. With `versions` (cachedRowVersions), only rows the
- * removal cleared go: a row saved after it was sent stays.
+ * removal cleared go: a row the server saved after it stays.
  */
 export async function dropSettingRows(
   queryClient: QueryClient,
@@ -88,7 +102,7 @@ export async function dropSettingRows(
       (row) =>
         !(
           isRowAt(row, identity, keys) &&
-          (versions === undefined || versions.get(row.key) === rowVersion(row))
+          (versions === undefined || clearedByRemoval(row, versions))
         ),
     ),
   );
