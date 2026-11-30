@@ -138795,6 +138795,12 @@
       "value": "Movie"
     }
   ],
+  "web.search.typePodcast": [
+    {
+      "type": 0,
+      "value": "Podcast"
+    }
+  ],
   "web.search.typeSeason": [
     {
       "type": 0,
@@ -153695,6 +153701,12 @@
     {
       "type": 0,
       "value": "Enable captions"
+    }
+  ],
+  "web.subtitles.menu.generateWithAi": [
+    {
+      "type": 0,
+      "value": "Generate subtitles with AI…"
     }
   ],
   "web.subtitles.menu.heading": [
