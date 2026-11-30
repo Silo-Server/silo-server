@@ -25,7 +25,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { useT } from "@/i18n";
 import { formatDateTime as formatPreferredDateTime } from "@/lib/datetime";
-import { formatCodecLabel } from "@/lib/mediaFormat";
+import { formatSessionSubtitle } from "@/lib/mediaFormat";
 import { cn } from "@/lib/utils";
 import type { MessageKey } from "@/locales/keys";
 
@@ -231,15 +231,7 @@ export function SessionDetailSheet({
       : EM_DASH
     : (sourceBitrate ?? EM_DASH);
 
-  const subtitleDisplay = session?.subtitle
-    ? [
-        session.subtitle.language?.toUpperCase(),
-        session.subtitle.codec ? formatCodecLabel(session.subtitle.codec) : null,
-        session.subtitle.format ? session.subtitle.format.toUpperCase() : null,
-      ]
-        .filter(Boolean)
-        .join(" · ")
-    : null;
+  const subtitleDisplay = session?.subtitle ? formatSessionSubtitle(session.subtitle) : null;
 
   const endReasonLabel = session?.end_reason
     ? END_REASON_KEYS[session.end_reason]

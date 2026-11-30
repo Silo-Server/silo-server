@@ -5,10 +5,16 @@
 # Library visibility, rating ceilings, mixed catalogs, and section results.
 ./internal/catalog TestDualLibraryItemDeniedByDisabledLibraryDB
 ./internal/catalog TestEpisodeOpensUnderEveryLibraryOfItsSeriesDB
+./internal/catalog TestGetBySeriesAndFileNumberDB
+./internal/catalog TestGetBySeriesAndProviderNumberDB
+./internal/catalog/filesplit TestMoveRelinksByFileNumbersDB
+./internal/catalog/filesplit TestMoveSpannedEpisodeStateByFileNumbersDB
+./internal/apiv2 TestItemReadsIgnoreLibraryWithoutTheItemDB
 ./internal/catalog TestCatalogQueryRequestedLibraryOutsideAccessDB
 ./internal/catalog TestCatalogSearchSortsByProfilePlaysDB
 ./internal/catalog TestCatalogQuerySortsDateViewedUnwatchedLastDB
 ./internal/catalog TestCatalogQuerySortsSeriesByEpisodeDateViewedDB
+./internal/catalog TestListResolutionsOrdersHighestFirstDB
 ./internal/catalog TestLibraryCollectionDrawsFromItsRulesLibrariesDB
 ./internal/catalog TestLibraryCollectionReplaceItemsWritesOnlyTheDifferenceDB
 ./internal/catalog TestLibraryCollectionReplaceItemsRacesMemberDeleteDB
@@ -49,6 +55,8 @@
 ./internal/sections TestRuleRowsReadTheViewersWatchStatePostgres
 ./internal/sections TestSmartCollectionRowWithDisplayFilterReadsTheViewersWatchStatePostgres
 ./internal/scanner TestFileRepositoryPreservesFirstSeenScanProvenance
+./internal/scanner TestBulkLinkEpisodesByFileNumbersDB
+./internal/scanner TestMultiEpisodeFileSpansFileNumbersDB
 ./internal/scanner TestMultiEpisodeFileServesSpannedEpisodesDB
 ./internal/scanner TestScannedGroupForItemDB
 ./internal/scanner TestShortenDurationOnlyForTheFileTheRunReadDB
@@ -136,8 +144,11 @@
 # available episode air date counts only episodes with a file in a library:
 # files the bulk episode link attaches count, also when an air-date correction
 # holds the series row meanwhile, and deleting a library drops its episodes.
+# Specials do not extend a series' last aired date, and the upgrade repairs
+# values that counted them.
 ./internal/catalog TestSeriesAirDatesFollowEpisodesAndCalendarDB
 ./internal/scanner TestBulkLinkEpisodesAdvancesSeriesAvailableAirDateDB
+./migrations TestSeriesLastAirDateSkipSpecialsMigrationPostgres
 
 # Poster availability counts only files the viewer can play, and stays blank
 # when a regular season has no episode rows.
@@ -321,10 +332,29 @@
 ./internal/auth TestLoginIdentitySpaceDB
 ./internal/auth TestPasswordSignInForDB
 ./internal/auth TestCreatePersonalAPIKeyDB
+./internal/auth TestAccountSignInChangesDuringPluginUninstallDB
+./internal/auth TestExpiredSessionCleanupSkipsHeldRequestDB
 ./internal/auth TestAPIKeyCreationRefusesRevokedCredentialDB
 ./internal/auth TestPasswordSignInForRoutesDB
+./internal/auth TestDemoLoginDB
+./internal/auth TestExternalSignInDemoModeDB
 ./internal/auth TestExternalAccountCannotPreemptInitialSetupDB
 ./internal/auth TestPluginAuthBindingCallbackModeDB
+./internal/auth TestLocalPasswordOffAccountsDB
+./internal/auth TestLocalPasswordOffCountsOpenIDConnectLinkOnlyWithPublicURLDB
+./internal/auth TestEnableAccountLocalLoginDB
+./internal/auth TestBreakGlassWithoutPasswordIsNotCountedDB
+./internal/auth TestUninstallAddsNoLockCycleDB
+./internal/auth TestUnlinkNeedsAPasswordThatSignsInDB
+./internal/auth TestLocalPasswordOffKeepsOpenSessionsDB
+./internal/auth TestSignInProviderGuardDB
+./internal/auth TestSignInProviderGuardSerializesWithSettingsSaveDB
+./internal/auth TestServerWithoutUsableProviderCanStillBeRepairedAndManagedDB
+./internal/plugins TestProvisionAppliesDeclarationThatLeavesNoSignInProviderDB
+./internal/plugins TestSignInWarningOnlyOnPluginsThatCanBeTheProviderDB
+./internal/plugins TestStoredSignInWarningIsWorkedOutAgainDB
+./internal/api/handlers TestLocalLoginSettingRequiresBreakGlassDB
+./internal/api/handlers TestPluginDisableAndUninstallRefusedBeforeStopDB
 ./internal/auth TestLoginSessionActivityAndAdminRevocationDB
 ./internal/auth TestChangePasswordSignOutOtherSessionsDB
 ./internal/auth TestSignupPolicySerializationDB
@@ -397,11 +427,19 @@
 ./internal/taskmanager/repository TestPgFiringClaimsRunEachFiringOnceDB
 ./internal/taskmanager/repository TestPgFiringClaimsMeasureAStalledServerFromItsDueTimeDB
 
+# A saved task schedule reports when it was saved, which a task that has never
+# run counts its interval from; saving it again moves that time.
+./internal/taskmanager/repository TestPgTriggerRepositoryReportsWhenAScheduleWasSavedDB
+
 # Autoscan event retention deletes old finished events in bounded batches and keeps recent and running ones.
 ./internal/autoscan TestRepositoryPruneEventsKeepsRecentAndRunningEventsDB
 
 # Persisted failure text stays valid UTF-8 and bounded.
 ./internal/trickplay TestFinishAcceptsTruncatedUTF8ErrorDB
+
+# A seek-preview failure that blames the file's data backs off; only repeated
+# ones in a row make the file unusable.
+./internal/trickplay TestFinishMakesRepeatedDamageUnusableDB
 
 # Metadata fallback excludes providers that do not support the item kind.
 ./internal/metadata TestChainlessFallback_SkipsDefaultDisabledCapability
@@ -469,6 +507,14 @@
 ./internal/notifications TestQueuedWebPushStopsWhenTheRegisteringLoginEndsDB
 ./internal/notifications TestWebPushRetryAfterNeverShortensTheScheduleDB
 
+# A push or web push send starts only with enough of its claim's lease left and
+# ends inside it; a send that outlived its lease and was reclaimed records
+# nothing, on the attempt or on its device or subscription.
+./internal/notifications TestPushSkipsSendWithoutEnoughLeaseDB
+./internal/notifications TestPushSendRunsInsideTheClaimLeaseDB
+./internal/notifications TestPushLateFinishAfterReclaimLeavesTheNewClaimDB
+./internal/notifications TestWebPushLateFinishAfterReclaimLeavesTheNewClaimDB
+
 # Session-less Android push retirement is ordered against registration by generation.
 ./internal/notifications TestRetireAndroidPushStopsDeliveryAndOrdersAgainstRegistrationDB
 
@@ -487,6 +533,13 @@
 
 # Local sidecar change detection lists scanned items and stores fingerprints.
 ./internal/metadata TestLocalSidecarRepositoryDB
+./internal/metadata TestApplyEpisodeRenumberDB
+./internal/metadata TestApplyEpisodeMergesDB
+./internal/metadata TestApplyEpisodeRenumberShiftDB
+./internal/metadata TestRelinkSeriesFilesDB
+./internal/metadata TestPruneVacatedSeasonsDB
+./internal/metadata TestSaveCustomSeasonsDB
+./internal/metadata TestEpisodesOfCurrentNumberingDB
 
 # The process that discovers local artwork copies it, other drains wait out the
 # discovery hold, and a server without the library mount leaves local jobs to
@@ -581,6 +634,7 @@
 ./internal/subtitles/subsync TestExternalTimingAndJobsPostgres
 ./internal/subtitles/ai TestReusableJobRequiresAStoredResultPostgres
 ./migrations TestSubtitleTimingFileReplacePostgres
+./internal/api TestSubtitleMediaResolverMovieAndEpisodeDB
 ./internal/notifications TestNotifyFulfilledDeliversOncePerAccountForSharedProfileID
 ./internal/notifications TestRecomputeSeriesFollowsHomeRemovalsPostgres
 ./internal/notifications TestRecomputeSeriesNextUpCardSkipsSpecialAnchorPostgres
@@ -601,6 +655,8 @@
 ./internal/notifications TestPluginDestinationUnreadableSettingsDB
 ./internal/notifications TestPluginDestinationTextNeverCarriesSecretsDB
 ./internal/notifications TestPluginDestinationExhaustedScheduleDB
+./internal/notifications TestWebhookRejectionOfAReplacedURLLeavesTheNewURLsStreaksDB
+./internal/notifications TestWebhookExhaustedScheduleOfAReplacedURLDoesNotDisableDB
 ./internal/notifications TestPluginDestinationRetryOutlivesInboxRetentionDB
 ./internal/notifications TestPushRetryOutlivesInboxRetentionDB
 ./internal/notifications TestFanoutQueuesPluginDestinationAttemptsDB
@@ -640,10 +696,16 @@
 ./internal/catalog/reattribute TestMovedHistoryKeepsItsCutoffsDB
 ./internal/metadata TestRenameContentIDKeepsUnmarkOnLeftoverCutoffDB
 ./internal/requests TestEditorIntegrationsDatabase
+./internal/requests TestDeleteServerWithLiveTargetsDatabase
 ./internal/requests TestIntegrationKeyStaysWithItsAddressDatabase
 ./internal/requests TestClosingRequestForgetsFollowsDatabase
 ./internal/requests TestDiscoverLayoutDatabase
 ./internal/requests TestRoutingFactsMergeDatabase
+./internal/requests TestRebindOrphanedRouterServersDatabase
+./internal/requests TestDeleteUnboundRouterServerFailsItsTargetsDatabase
+./internal/requests TestDeleteReinstalledRouterServerRebindsFirstDatabase
+./internal/requests TestRouterServerMovedToMissingInstallationForgetsItsPluginDatabase
+./internal/requests TestRouterServerWrittenByPreviousReleaseKeepsItsPluginDatabase
 ./internal/requests/discoverrows TestDiscoverListSnapshotLeaseDatabase
 
 # Request cleanup, prepared downloads and user-store transactions.
@@ -707,10 +769,12 @@
 ./internal/userstore/pgstore TestPostgresMarkWatchedBatch
 ./internal/userstore/pgstore TestPostgresProgressHints
 ./internal/userstore/pgstore TestPostgresUnmarkKeepsHistory
+./internal/userstore/pgstore TestPostgresImportedCompletionAfterSameSecondPartial
 ./internal/userstore/pgstore TestPostgresAtomicJellycompatProgress
 ./internal/userstore/pgstore TestPostgresJellycompatPlayedByDate
 ./internal/userstore/pgstore TestPostgresPersonalListPage
 ./internal/userstore/pgstore TestPostgresCompletedHistoryPage
+./internal/userstore/pgstore TestPostgresHistoryWitnessPrefersCompleted
 ./internal/userstore/pgstore TestPostgresProgressPage
 ./internal/userstore/pgstore TestPostgresReplaceCollectionItemsWritesOnlyTheDifference
 ./internal/userstore/pgstore TestPostgresRemoveHistoryItemsDeletesTheirPlaysDB
@@ -758,6 +822,7 @@
 ./internal/api/handlers TestPlaybackLifecycleTransitionsDB
 ./internal/api/handlers TestNativeSessionsListLifecycleDB
 ./internal/api/handlers TestPlaybackLifecycleOrderAndStartStateDB
+./internal/api/handlers TestConfirmedPauseLifecycleDB
 ./internal/api/handlers TestLifecycleSweepSelectsWhatItCanEndDB
 ./internal/api/handlers TestLifecycleSweepPassesLiveJellyfinPlaysDB
 ./internal/api/handlers TestLifecycleSweepBacksOffFailedEndsDB
@@ -949,6 +1014,11 @@
 # An update check records its offer only while the plugin still holds the
 # release it read, so a stale offer can't land on a newer install.
 ./internal/plugins TestNotifyPluginUpdateDropsAnOfferForAReplacedReleaseDB
+./internal/plugins TestNotifyPluginUpdateSkipsAPluginUninstalledMeanwhileDB
+
+# Applying a recorded update whose repository was deleted while the catalog
+# resolved or downloaded it is a conflict, not a server error.
+./internal/plugins TestUpdateToAvailableVersionRefusesAnOfferWhoseRepositoryGoesMeanwhileDB
 
 # A plugin build stored for another platform is served only for the package it
 # was fetched for, and a fetch that an update overtook stores nothing.
@@ -961,6 +1031,7 @@
 # Cleaning up duplicate installations keeps a break-glass account's local
 # credentials and moves a deleted duplicate's marker provider settings.
 ./migrations TestUniquePluginInstallationCleanupPostgres
+./migrations TestRequestIntegrationPluginIDBackfillPostgres
 
 # Autoscan poll markers restart from now, and poll at once, only when the upstream changes.
 ./internal/autoscan TestUpdateSourceMarkerReset
@@ -1134,6 +1205,10 @@
 ./internal/userstore/pgstore TestImportedWritesAfterSameSecondRemovalDB
 ./internal/webhooksync TestProcessWebhookPlayedInSameSecondAsUnplayedDB
 
+# A webhook delivery whose text carries a NUL byte or invalid UTF-8 still gets
+# its delivery-log row, and the connection's last error still updates.
+./internal/webhooksync TestWebhookSyncStoresTextPostgresRefusesDB
+
 # A history import run stays within its source limits from the queue to
 # Postgres: large Jellyfin, Emby and Plex sources import completely with paged
 # listings and chunked lookups, and a listing that decodes into millions of
@@ -1163,6 +1238,11 @@
 ./internal/api/handlers TestLearnedLimitMarksOnlyAStartItLoweredDB
 ./internal/api/handlers TestLearnedLimitMarksOnlyAReplanItLoweredDB
 ./internal/api/handlers TestConnectionReadingsDB
+./internal/api/handlers TestDirectStartPassesUseMediaHostKeyDB
+./internal/api/handlers TestDirectStartClearRemovesTheServingConnectionsLimitDB
+./internal/api/handlers TestSourceRefusedRecoveryPlansUnderTheServingHostsKeyDB
+./internal/api/handlers TestProbeReceiptRecordsUnderReceiptKeyDB
+./internal/api/handlers TestPairedProbeOnOneAccount
 ./internal/playback/planstore TestSummaryResolvesReplacedPlanDelivery
 ./internal/playback/planstore TestAttemptDesiredTracksRoundTrip
 ./internal/playback/planstore TestProgressCommitsLifecycleStateDB
@@ -1187,6 +1267,7 @@
 ./internal/api/handlers TestItemCollectionsDB
 ./internal/api/handlers TestItemCollectionsPreviewDB
 ./internal/api/handlers TestItemCollectionsPreviewLibraryDB
+./internal/api/handlers TestLibraryCollectionEpisodeCardsNameTheirSeriesDB
 ./internal/sections TestRowOfCollectionsReferencesItsCollectionsPostgres
 
 # A scan that adds or removes titles refreshes the stored counts of the smart
@@ -1293,6 +1374,22 @@
 ./internal/scanner TestAudiobookRegroupKeepsContentIDsDB
 ./internal/scanner TestAudiobookUnreadableDiscKeepsIndexedBookDB
 
+# An audiobook library scan reports, in files, what it added, rewrote and newly
+# marked missing, and nothing for a scan that changed nothing, so library
+# ingest refreshes Home rows only after a real change.
+./internal/scanner TestScanFolderAudiobookReportsCatalogChangesDB
+
+# An audiobook scan counts the books it could not read as errors and the files
+# it kept under an offline or suspect-empty root, and flags a cleanup the
+# empty-root guard blocked, as movie and series scans do.
+./internal/scanner TestScanFolderAudiobookReportsFailuresAndProtectedFilesDB
+
+# Ebook, manga and podcast library scans, and ebook and manga subtree scans,
+# report in files what they added, rewrote and newly marked missing, so
+# library ingest refreshes Home rows after a real change and not otherwise.
+./internal/scanner TestScanFolderBookLibrariesReportCatalogChangesDB
+./internal/scanner TestScanFolderCountsPodcastEpisodes
+
 # A provider match owns an audiobook's year, genres and credits: a rescan only
 # fills what is empty, and the match keeps the tag narrator and the book's own
 # cover, and a renamed folder of a matched book keeps its item. Audiobooks
@@ -1380,12 +1477,18 @@
 ./internal/backup TestCarryOntoAnOlderKeyDropsSharedRowsDB
 ./internal/backup TestCarryDropsAProfileKeyItCannotBindDB
 ./internal/backup TestCarryMovesAnswerSequencePastCarriedLinksDB
+./internal/backup TestScrubKeepsTheBorrowChoiceWithItsServerDB
 ./internal/backup TestEncryptedS3RoundTripDB
 ./internal/backup TestFullRestoresAreSerializedDB
+./internal/backup TestOtherConnectionsCountsOnlyOtherClientsDB
 ./internal/backup TestServerSpecificSettingsComeFromTheLiveServerDB
 ./internal/backup TestControlConnectionIsNeverOnTheLiveDatabaseDB
 ./internal/backup TestCustomPoliciesComeFromTheLiveServerDB
 ./internal/backup TestCarryMatchesAProfileWithinItsAccountDB
+./internal/backup TestFullRestoreCarriesCredentialsOnlyOntoTheSameAccountDB
+./internal/backup TestFullRestoreKeepsTheLiveAccountIDSequenceDB
+./internal/backup TestFullRestoreLeavingOutCredentialsKeepsTheLiveAccountIDSequenceDB
+./internal/backup TestFullRestoreOfAnotherDeploymentKeepsItsAccountIDSequenceDB
 ./internal/backup TestCarrySwapsDestinationNamesDB
 ./internal/backup TestBackupWritesManifestLastDB
 ./internal/backup TestSubsystemLockSerializesBackupsAndDeletesDB
@@ -1394,6 +1497,7 @@
 ./internal/backup TestStatusBelongsToTheOperationHoldingTheLockDB
 ./internal/backup TestStatusRecordsTheLastSuccessDB
 ./internal/backup TestNightlyRecordsTheSlotItWasAdmittedForDB
+./internal/backup TestNightlyFailsWhenBackupTimeCannotBeReadDB
 ./internal/backup TestBackupAndDeleteWithOnePoolConnectionDB
 ./internal/backup TestEveryTableIsClassifiedDB
 ./internal/backup TestSelectiveRestoreDB
@@ -1444,6 +1548,7 @@
 ./internal/backup TestOmittedAccountIsReportedDB
 ./internal/backup TestEmailLessAccountRestoreDB
 ./internal/backup TestItemMatchingInATransactionWithOnePoolConnectionDB
+./internal/backup TestEpisodeRefsUseProviderNumbersDB
 ./internal/backup TestPluginInstallationMapDB
 ./internal/backup TestMatchedAccountPendingDB
 ./internal/backup TestFreshBackupComparesSameDB
@@ -1465,6 +1570,7 @@
 ./internal/watchstate TestHistoryHideMergeDB
 ./internal/watchstate TestProgressMergeKeepsHeartbeatDB
 ./internal/watchstate TestPluginSourcedPlaysDB
+./internal/watchstate TestSameSecondCompletedPlayDB
 ./internal/usercollections TestCollectionImportRemapsLibrariesDB
 ./internal/usercollections TestCarriedCollectionsMapToTheImportingProfileDB
 ./internal/usercollections TestLibraryTabCollectionsFollowSavedOrderDB
@@ -1474,6 +1580,7 @@
 ./internal/backup TestImportsReadInBatchesDB
 ./internal/historyimport TestMatchAllAgreesWithMatchDB
 ./internal/historyimport TestEnqueuePersonalRunAllowsOneActiveRunPerAccount
+./internal/historyimport TestEnqueuePersonalRunAcceptsCustomEmby
 ./internal/backup TestCollectionImportKeepsTheProfileQuotaDB
 ./internal/backup TestNewAccountNeedsItsPrimaryProfileDB
 
@@ -1570,6 +1677,7 @@
 
 # Turning a library off or on sends catalog.library.changed, so catalog mirrors re-list.
 ./internal/api/handlers TestLibraryEnabledTogglePublishesCatalogLibraryChangedDB
+./internal/api/handlers TestLibraryEpisodeOrderChangeWaitsForRunningRefreshDB
 ./internal/api/handlers TestLibraryDisableAfterConcurrentEnablePublishesDB
 
 # A book's work ids are claims many editions may share, kept out of the
@@ -1616,3 +1724,73 @@
 # Image cache queue metrics count future-deferred retries in queued depth while
 # reporting oldest queued age only for due rows (next_attempt_at <= NOW()).
 ./internal/workmetrics TestQueueSamplerImagesReportsDueQueuedAgeDB
+# A session opened by device sign-in is recorded as such and sees and ends only itself.
+./internal/auth TestSessionsRecordDeviceSignInDB
+./internal/auth TestDeviceSignInMigrationMarksKeptRequestsDB
+./internal/apiv2 TestSessionReachRuleDB
+./internal/apiv2 TestLimitedSessionDeleteDB
+./internal/apiv2 TestDemoVisitorOnALimitedSessionDB
+./internal/apiv2 TestLimitedSessionPagesByIDDB
+./internal/apiv2 TestDemoVisitorSessionListDB
+# Signing out, or ending a View as user, ends the direct-connection enrollment of the session's device.
+./internal/apiv2 TestDirectRevocationSignOutDB
+./internal/apiv2 TestDirectRevocationEndImpersonationDB
+./internal/apiv2 TestDirectRevocationPasswordChangeKeepsCallerDB
+
+# The first enrollment of a node key for a device records one audit row; a renewal
+# records none; a failed audit write withdraws the new entry.
+./internal/apiv2 TestDirectConnectionEnrollmentAuditDB
+
+# Issues: one open issue per problem under concurrent creates,
+# reporters' privacy, replay and quota, status rules, receipts and deletion,
+# and tracker mirroring (edge-triggered status, fencing, detaching).
+./internal/issues TestConcurrentReportsShareOneIssueDB
+./internal/issues TestReportersStayPrivateDB
+./internal/issues TestReplayQuotaAndReuseDB
+./internal/issues TestReplayComparesTheVersionSentDB
+./internal/issues TestStatusRulesDB
+./internal/issues TestReceiptAndWithdrawDB
+./internal/issues TestTrackerMirrorsStatusBothWaysDB
+./internal/issues TestLostCreateAnswerIsSettledOnCloseDB
+./internal/issues TestDisabledConnectionPausesDB
+./internal/issues TestTrackerSecretSettingsDB
+./internal/issues TestBorrowedServerMoveStopsSecretsDB
+./internal/issues TestReopenDuringLookupIsFiledDB
+./internal/issues TestNoticeGoesOnWhereItStoppedDB
+./internal/issues TestPurgedReportBumpsRevisionDB
+./internal/issues TestCommentLimitDB
+./internal/issues TestStalePullDoesNotUndoLocalChangeDB
+./internal/issues TestMissingAndMovedTrackersDetachDB
+./internal/issues TestAccountDeletionLocksIssuesFirstDB
+./internal/issues TestDailyReporterLimitDB
+./internal/issues TestLatePushLandingKeepsSiloStatusDB
+./internal/issues TestSyntheticSeasonReportDB
+
+# Episode orders: a series without its own order merges providers by number, and
+# a refresh applies only the order it read, writes nothing of another order on
+# rows it did not move, and reports a renumber that failed. A reordered series
+# whose provider does not answer keeps its episodes.
+./internal/metadata TestDefaultOrderSeriesMergesProvidersByNumberDB
+./internal/metadata TestReorderedSeriesKeepsEpisodesWithoutItsProviderDB
+./internal/metadata TestParkedPlaceholderKeepsItsFileNumbersDB
+./internal/metadata TestCreatedEpisodeTakesItsFileInOneRefreshDB
+./internal/metadata TestMergeEpisodeIDPairsFollowDefaultPlacesDB
+./internal/metadata TestSeriesShowsOtherNumberingIgnoresUnlistedRowsDB
+./internal/metadata TestRenumberSkipsASupersededOrderDB
+./internal/metadata TestRefreshSkipsWritesAfterAnOrderSaveDB
+./internal/metadata TestRefreshReportsAFailedRenumberDB
+./internal/metadata TestLocalizationPassLeavesUnmovedRowsDB
+# A save waits for a refresh's season and episode writes, and a series merge
+# gives each target episode at most one source episode. A parked (unlisted)
+# episode that kept an earlier order's file place gets no state from a split,
+# no span from a multi-episode file, and a file whose first episode sits in
+# Specials still counts for the regular episode it covers.
+./internal/metadata TestOrderSaveWaitsForARefreshsWritesDB
+./internal/metadata TestMergeEpisodeIDPairsUseEachTargetOnceDB
+./internal/catalog/filesplit TestMoveStateSkipsAParkedEpisodeDB
+./internal/catalog TestSpannedEpisodesSkipAParkedEpisodeDB
+./internal/catalog TestSeasonAvailabilityCountsAFileAnchoredInSpecialsDB
+./internal/nodepool TestHealthReportStoresTheTimeItWasAskedDB
+./internal/webhooksync TestRedeliveredCompletionAfterFailedHistoryWriteDB
+./internal/scanner TestReprobeOfChangedBytesStartsTheChapterThumbnailHoldOverDB
+./internal/scanner TestChapterStateFromAnOlderRevisionIsNotWrittenDB

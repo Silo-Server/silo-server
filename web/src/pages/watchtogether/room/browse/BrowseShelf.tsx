@@ -40,6 +40,7 @@ export function cardOf(item: ShelfItem | BrowseItem | PickerEntry["item"]): Pick
     year: item.year,
     poster_url: item.poster_url,
     poster_thumbhash: item.poster_thumbhash,
+    episode_labels: "episode_labels" in item ? item.episode_labels : undefined,
   };
 }
 
@@ -178,7 +179,7 @@ export function BrowseShelf({
             onChange={(event) => setQuery(event.target.value)}
             placeholder={t("web.watchTogether.browse.searchPlaceholder")}
             aria-label={t("web.watchTogether.browse.searchLabel")}
-            className="border-input bg-surface placeholder:text-muted-foreground h-10 w-full rounded-lg border py-2 ps-9 pe-3 text-sm outline-none focus:border-white/30"
+            className="border-input bg-surface placeholder:text-muted-foreground h-10 w-full rounded-lg border py-2 ps-9 pe-3 text-sm outline-none placeholder-shown:text-ellipsis focus:border-white/30"
           />
         </div>
         <div

@@ -42,6 +42,7 @@ type pluginClient interface {
 	WatchSyncProvider(capabilityID string) (*pluginhost.WatchSyncProviderClient, error)
 	NetworkAccessProvider(capabilityID string) (*pluginhost.NetworkAccessProviderClient, error)
 	NotificationChannel(capabilityID string) (*pluginhost.NotificationChannelClient, error)
+	IssueTracker(capabilityID string) (*pluginhost.IssueTrackerClient, error)
 	ConfigurationChecks() (*pluginhost.ConfigurationChecksClient, error)
 }
 
@@ -486,8 +487,11 @@ func (s *Service) UpdateToAvailableVersion(ctx context.Context, installationID i
 
 	targetVersion := *installation.AvailableVersion
 
+	// A repository deleted after the caller's own read leaves the offer with
+	// nowhere to install it from: no update to apply, not a server error
+	// (#5237).
 	if installation.RepositoryID == nil || *installation.RepositoryID == 0 {
-		return nil, fmt.Errorf("plugin %q has no repository_id, cannot update from catalog", installation.PluginID)
+		return nil, fmt.Errorf("%w %q: it has no repository to update from", ErrNoUpdateAvailable, installation.PluginID)
 	}
 
 	_, err = s.installCatalog(ctx, InstallCatalogRequest{
@@ -495,6 +499,12 @@ func (s *Service) UpdateToAvailableVersion(ctx context.Context, installationID i
 		PluginID:     installation.PluginID,
 		Version:      targetVersion,
 	}, installation)
+	// The repository can also go while the catalog resolves the release or
+	// the package downloads. Either refuses before the replacement commits,
+	// so the installed plugin keeps running.
+	if errors.Is(err, ErrRepositoryNotFound) {
+		return nil, fmt.Errorf("%w %q: its repository was removed", ErrNoUpdateAvailable, installation.PluginID)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("update plugin %q to %s: %w", installation.PluginID, targetVersion, err)
 	}
@@ -842,6 +852,34 @@ func (s *Service) Stop(installationID int) error {
 	lock.Lock()
 	defer lock.Unlock()
 	return s.stopRuntime(installationID)
+}
+
+// StopUnlessEnabled stops installation id's process after a change that
+// disabled or removed it committed. It keeps the process only when the row,
+// read again under the runtime lock, is read and enabled: an enable that
+// committed and launched in between is newer than the change that asked for
+// the stop. Every launch takes the same lock, so none can slip between the
+// read and the stop. A row that is gone is stopped, and so is one that could
+// not be read: a disabled or removed plugin left answering is worse than an
+// enabled one briefly down, which its next call or reconcile starts again.
+// The read's error is returned after the stop, for the caller to log.
+func (s *Service) StopUnlessEnabled(ctx context.Context, installationID int) error {
+	lock := s.runtimeLock(installationID)
+	lock.Lock()
+	defer lock.Unlock()
+	installation, err := s.installations.GetByID(ctx, installationID)
+	if err == nil && installation.Enabled {
+		return nil
+	}
+	stopErr := s.stopRuntime(installationID)
+	if err != nil && !errors.Is(err, ErrInstallationNotFound) {
+		// A plugin that was not running is no failure; the read still is.
+		if stopErr != nil && !errors.Is(stopErr, pluginhost.ErrClientNotFound) {
+			return errors.Join(err, stopErr)
+		}
+		return err
+	}
+	return stopErr
 }
 
 // stopRuntime stops a process with its lock held.

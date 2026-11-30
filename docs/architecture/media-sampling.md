@@ -67,7 +67,7 @@ Supported:
 | Part | Values |
 |---|---|
 | Sampling mode | `Window` (start and duration; `KeyframesOnly` decodes only video keyframes and needs `Stats`), `Samples` (the keyframe at or before each of a list of times; `Stats` or `Sheets`), `At` (the frame at a time; `Images` only) |
-| Outputs | `Audio.Fingerprint` (raw Chromaprint points), `Audio.Silence` (silencedetect intervals), `Audio.Speech` (speech-band level every 10 ms), `Stats` (per-frame picture statistics), `Images` (JPEG images), `Sheets` (JPEG sprite sheets of the samples) |
+| Outputs | `Audio.Fingerprint` (raw Chromaprint points), `Audio.Silence` (silencedetect intervals, on the source's channels or, with `Stereo`, on its stereo downmix), `Audio.Speech` (speech-band level every 10 ms), `Stats` (per-frame picture statistics), `Images` (JPEG images), `Sheets` (JPEG sprite sheets of the samples) |
 | Attempts | software; hardware (QSV, VAAPI, VideoToolbox) for requests with a video output (`Images`, `Stats`, or `Sheets`), and NVENC's CUDA decoder for `Sheets`; see [Hardware decode](#hardware-decode) |
 
 Audio and `Stats` may share one run: ffmpeg reads the input once and writes
@@ -84,6 +84,11 @@ filter instance is told apart by its position in the chain
 pixels darker than each threshold (`PBlack`), and luma and saturation
 minimum, 10th percentile, average, 90th percentile, and maximum. A frame
 missing any value, such as one cut short when ffmpeg stopped, is dropped.
+`Result.VideoFrames` is ffmpeg's own count of the frames the `Stats` output
+received, from its last `frame=` progress line, and is absent when ffmpeg
+printed none. A caller tells a span with no frame (zero)
+from frames the log parsers could not read (a count with no `Frames`): the
+credits tail pass stores the first as `sparse` and retries the second.
 
 `Samples` reads only the stretches of the file it samples. The runner first
 opens the input on its own (`-t 0` stream copy) and reads the container and
@@ -129,6 +134,16 @@ statistics. Rules:
   cost of reading the whole span. `Sheets` also fall back to that window
   when the HEVC decoder drops listed keyframes as duplicates (see the
   `Sheets` rules below).
+- An MP4/MOV whose first video track has an `stss` (sync sample table) that
+  lists none of its samples is read as that window too. ffmpeg then indexes
+  only the first sample as a keyframe, so every list entry would seek to the
+  start of the file and decode every keyframe up to its sample, and a long
+  file's list times out. The runner reads the box headers and table counts
+  once per run, under the same slots and timeout as the Matroska Cues
+  lookup, before choosing. A missing `stss` (every sample is a sync sample),
+  a non-empty `stps`, a `rap ` sample group, a sample table of at most one
+  sample (as a fragmented file's `moov` holds), or a check that cannot
+  finish or read the file keeps the list, and the next attempt checks again.
 - The VP9 decoder ignores `-skip_frame nokey`, so a VP9 sample decodes every
   frame from its keyframe to the outpoint. The first frame is still the one
   kept, but the cost grows with the keyframe interval.
