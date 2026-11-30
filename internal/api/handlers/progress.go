@@ -12,6 +12,7 @@ import (
 	evt "github.com/Silo-Server/silo-server/internal/events"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/userstore"
+	"github.com/Silo-Server/silo-server/internal/watchstate"
 )
 
 const syncProgressStatusError = "error"
@@ -38,6 +39,9 @@ type ProgressHandler struct {
 	SettingsRepo    PlaybackSettingsReader
 	EventsHub       *evt.Hub
 	signalsNotifier SignalsChangedNotifier
+	// CompletionObserver hears about each item a write marks watched; it
+	// takes a finished movie off the watchlist. Optional.
+	CompletionObserver watchstate.CompletionObserver
 }
 
 // NewProgressHandler creates a new ProgressHandler.
@@ -304,6 +308,7 @@ func (h *ProgressHandler) SyncProgress(ctx context.Context, userID int, profileI
 
 	results := make([]syncProgressResultItem, 0, len(updates))
 	hadSuccessfulUpdate := false
+	var newlyWatched []string
 
 	for _, item := range updates {
 		result := syncProgressResultItem{
@@ -330,7 +335,18 @@ func (h *ProgressHandler) SyncProgress(ctx context.Context, userID int, profileI
 			continue
 		}
 
+		pos, watched, skip := userstore.ResolveProgressState(item.Position, item.Duration, thresholds)
+		// Only a write that turns the item watched reports the watch: a
+		// retried final snapshot must not take a re-added movie off the
+		// watchlist again.
+		turnsWatched := watched && h.CompletionObserver != nil
+		if turnsWatched {
+			if prior, err := store.GetProgress(ctx, profileID, item.MediaItemID); err == nil && prior != nil && prior.Completed {
+				turnsWatched = false
+			}
+		}
 		var updateErr error
+		applied := true
 		switch {
 		case item.UpdatedAt != nil:
 			// Offline-queued event: clamp the client event time and merge
@@ -344,9 +360,10 @@ func (h *ProgressHandler) SyncProgress(ctx context.Context, userID int, profileI
 				slog.WarnContext(ctx, "clamped future-dated progress event time", "component", "api",
 					"profile_id", profileID, "media_item_id", item.MediaItemID)
 			}
-			pos, completed, skip := userstore.ResolveProgressState(item.Position, item.Duration, thresholds)
 			if !skip {
-				_, updateErr = store.SetProgressIfNewer(ctx, profileID, item.MediaItemID, pos, item.Duration, completed, eventAt)
+				applied, updateErr = store.SetProgressIfNewer(ctx, profileID, item.MediaItemID, pos, item.Duration, watched, eventAt)
+			} else {
+				applied = false
 			}
 		case item.ForceOverwrite:
 			updateErr = store.SetProgress(ctx, profileID, item.MediaItemID, item.Position, item.Duration, thresholds)
@@ -360,9 +377,16 @@ func (h *ProgressHandler) SyncProgress(ctx context.Context, userID int, profileI
 		} else {
 			result.Status = "ok"
 			hadSuccessfulUpdate = true
+			if applied && turnsWatched {
+				newlyWatched = append(newlyWatched, item.MediaItemID)
+			}
 		}
 
 		results = append(results, result)
+	}
+	// One report for the batch, so the observer looks up its items together.
+	if len(newlyWatched) > 0 {
+		h.CompletionObserver.HandleWatchedCompleted(ctx, userID, profileID, newlyWatched)
 	}
 
 	if hadSuccessfulUpdate {

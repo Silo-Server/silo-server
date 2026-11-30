@@ -133,6 +133,10 @@ func (p *PlexProvider) ParseWebhook(ctx context.Context, conn *Connection, r *ht
 	if payload.Account.ID == 0 || payload.Metadata.RatingKey == "" || payload.Metadata.Type == "" {
 		return nil, fmt.Errorf("invalid Plex webhook payload")
 	}
+	// Checked before the metadata fetch sends the key to the server.
+	if !storableID(payload.Metadata.RatingKey) {
+		return nil, errUnstorableID
+	}
 	userID := strconv.FormatInt(payload.Account.ID, 10)
 	// A playback start only needs the account and item IDs, so it is recorded
 	// even when the server cannot be reached.
