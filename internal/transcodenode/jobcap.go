@@ -520,7 +520,7 @@ func jobCapRefusalHeaders() map[string]*huma.Param {
 	return map[string]*huma.Param{
 		nodepool.NodeRefusalHeader: {Schema: &huma.Schema{Type: huma.TypeString, Enum: []any{nodepool.RefusalAtCapacity, nodepool.RefusalStorageFull}},
 			Description: "Why the node refused new work: at_capacity at the job cap it declares (SILO_NODE_MAX_TRANSCODES) or the cap it declares for the work's kind (SILO_NODE_MAX_VIDEO_TRANSCODES, SILO_NODE_MAX_AUDIO_TRANSCODES, SILO_NODE_MAX_REMUXES), storage_full at the prepared-download budget it declares. Absent on every other 503, a draining refusal included; a caller that does not know it treats the 503 as a draining refusal."},
-		nodepool.NodeRefusalKindHeader: {Schema: &huma.Schema{Type: huma.TypeString, Enum: []any{string(nodepool.JobKindVideoTranscode), string(nodepool.JobKindAudioTranscode), string(nodepool.JobKindRemux), string(nodepool.JobKindTrickplay)}},
+		nodepool.NodeRefusalKindHeader: {Schema: &huma.Schema{Type: huma.TypeString, Enum: []any{string(nodepool.JobKindVideoTranscode), string(nodepool.JobKindAudioTranscode), string(nodepool.JobKindRemux)}},
 			Description: "With at_capacity, the job kind whose own cap refused the work; absent when the node's job cap did. The core then holds the node back from that kind only."},
 		"Retry-After": {Schema: &huma.Schema{Type: huma.TypeString}, Description: "Seconds, with the refusal header."},
 	}
@@ -535,9 +535,10 @@ func withJobCapRefusal(op workerprotocol.Operation, continued string) workerprot
 	}
 	maps.Copy(response.Headers, jobCapRefusalHeaders())
 	op.Description += " A node that declares a job cap refuses new work once it runs that many jobs (the jobs health reports as active_jobs, admitted and not yet counted included) with 503, " +
-		nodepool.NodeRefusalHeader + ": " + nodepool.RefusalAtCapacity + " and Retry-After"
+		nodepool.NodeRefusalHeader + ": " + nodepool.RefusalAtCapacity + " and Retry-After, and likewise at a cap it declares for the work's kind, naming the kind in " +
+		nodepool.NodeRefusalKindHeader
 	if continued != "" {
-		op.Description += "; " + continued + " continues a job the node holds and is never refused at the cap"
+		op.Description += "; " + continued + " continues a job the node holds and is never refused at the job cap, and at a kind's cap only when it changes the job's kind"
 	}
 	op.Description += "."
 	return op

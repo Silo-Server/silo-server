@@ -740,8 +740,8 @@ uses the job total for every candidate. A node that cannot say must not look
 idle next to nodes that can. That happens during a rolling upgrade from a build
 that predates the field. A sample over the 32 KiB limit (the "node resource
 sample too large to store" warning) is dropped except for
-`active_jobs_by_kind`, so `last_stats` holds only that field until the sample
-fits again, and balancing continues.
+`active_jobs_by_kind` and `job_caps_by_kind`, so `last_stats` holds only those
+fields until the sample fits again, and balancing and caps by kind continue.
 
 ### Caps by kind
 
@@ -802,8 +802,9 @@ The exclusion is soft in two directions:
 Each transition into pressure is logged once per node (`component=nodepool`,
 "scratch volume nearly full"), not once per session start.
 
-Apart from `active_jobs_by_kind` (see "Job kind balancing" above), nothing else
-routes on `last_stats`, and the guard applies to playback and
+Apart from `active_jobs_by_kind` and `job_caps_by_kind` (see "Job kind
+balancing" and "Caps by kind" above), nothing else routes on `last_stats`, and
+the guard applies to playback and
 local-egress transcode selection only — not to proxy selection, and not to the
 non-streaming transcode reservations used by prepared downloads.
 

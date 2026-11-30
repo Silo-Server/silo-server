@@ -1798,8 +1798,9 @@ func (s *Server) handleStart(w http.ResponseWriter, r *http.Request) {
 	// A start that replaces a session this node runs (an audio switch, a
 	// Jellyfin retry), or a new transport for a playback session it serves
 	// (a quality switch or replan), continues a job the node holds, so the
-	// cap never refuses it. Admitted before the source opens, so a refusal
-	// costs the core nothing.
+	// job cap never refuses it; one that changes the job's kind still needs
+	// room under its new kind's cap (admitStart). Admitted before the source
+	// opens, so a refusal costs the core nothing.
 	slot, releaseAdmission, capKind, admitted := s.admitStart(req, time.Now())
 	if !admitted {
 		writeAtCapacity(w, capKind)

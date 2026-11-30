@@ -36,7 +36,7 @@ type AdminNode struct {
 	Capabilities                     json.RawMessage `json:"capabilities,omitempty" doc:"Last stored worker capability document, preserving its owning protocol schema."`
 	CapabilitiesHash                 *string         `json:"capabilities_hash,omitempty"`
 	CapabilitiesRefreshedAt          *Instant        `json:"capabilities_refreshed_at,omitempty"`
-	LastStats                        json.RawMessage `json:"last_stats,omitempty" doc:"Raw JSON worker health snapshot stored at the last health check; may contain optional system, gpu, attribution, sampled_at, build, and artifacts members. Read GET /api/v2/admin/nodes/summary resources for the typed, path-free form."`
+	LastStats                        json.RawMessage `json:"last_stats,omitempty" doc:"Raw JSON worker health snapshot stored at the last health check; may contain optional system, gpu, attribution, sampled_at, build, artifacts, active_jobs_by_kind, and job_caps_by_kind members. Read GET /api/v2/admin/nodes/summary resources for the typed, path-free form."`
 	HWAccelOverride                  *string         `json:"hw_accel_override,omitempty"`
 	HWDeviceOverride                 *string         `json:"hw_device_override,omitempty"`
 	DownloadArtifactDirOverride      *string         `json:"download_artifact_dir_override,omitempty" doc:"This node's own prepared-download directory; absent when inherited."`
