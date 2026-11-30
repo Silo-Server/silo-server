@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"os"
 	"testing"
-	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -47,15 +46,20 @@ func TestAdminSectionFromPresetKeysItsTitleDB(t *testing.T) {
 			t.Errorf("row titled %q: stored title_key %q, want %q", tc.title, key, tc.want)
 		}
 
-		before := time.Now().Add(-time.Second)
+		// The bulk create returns only a count, so its row is the one id
+		// that wasn't there before it.
+		var existing []string
+		if err := pool.QueryRow(t.Context(), `SELECT COALESCE(array_agg(id), '{}') FROM page_sections`).Scan(&existing); err != nil {
+			t.Fatal(err)
+		}
 		if _, err := h.BulkCreateAdminSections(t.Context(), AdminSectionBulkCreate{Scope: "home", SectionType: "watchlist",
 			Title: tc.title, ItemLimit: 10, Config: json.RawMessage(`{}`), Enabled: true}); err != nil {
 			t.Fatal(err)
 		}
 		var id string
 		if err := pool.QueryRow(t.Context(), `SELECT id, title_key FROM page_sections
-			WHERE scope = 'home' AND section_type = 'watchlist' AND title = $1 AND id <> $2 AND created_at >= $3
-			ORDER BY created_at DESC LIMIT 1`, tc.title, created.ID, before).Scan(&id, &key); err != nil {
+			WHERE scope = 'home' AND section_type = 'watchlist' AND title = $1 AND NOT (id = ANY($2))`,
+			tc.title, existing).Scan(&id, &key); err != nil {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { _ = repo.Delete(context.Background(), id) })
