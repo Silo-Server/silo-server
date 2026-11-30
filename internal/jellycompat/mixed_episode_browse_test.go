@@ -227,6 +227,7 @@ func TestFavoritesAndIdsWithEpisodeAndOtherTypesIncludeEpisodes(t *testing.T) {
 		{"IncludeItemTypes=Episode&Recursive=true", []string{"ep-1", "ep-3"}, "collection-series", []string{"ep-1", "ep-3"}},
 		{"IncludeItemTypes=Movie,Episode&Recursive=true", []string{"movie-2", "ep-2"}, "collection-series", []string{"ep-2"}},
 		{"IncludeItemTypes=Episode", []string{"ep-1"}, "collection-series", nil},
+		{"IncludeItemTypes=Series,Episode&Recursive=true", []string{"ep-1"}, "collection-series", nil},
 	} {
 		t.Run(fmt.Sprintf("%s/Ids=%v/ParentId=%s", tc.params, tc.ids, tc.parent), func(t *testing.T) {
 			movies := &mixedBrowseMovies{}

@@ -2390,8 +2390,8 @@ func withoutEpisodeType(query itemsQuery) itemsQuery {
 // series, so only the episode browse, which keeps to that parent, can match. A
 // collection keeps the named members, and the browse then matches them like
 // any other named items, member episodes of a smart collection included. A
-// recursive lookup that allows episodes also keeps the episodes of member
-// series. ok is false when no named item can match.
+// lookup that asks for the collection's leaves also keeps the episodes of
+// member series. ok is false when no named item can match.
 func (h *ItemsHandler) idsUnderParent(ctx context.Context, session *Session, query itemsQuery) (itemsQuery, bool, error) {
 	switch {
 	case len(query.specificIDs) == 0:
@@ -2427,11 +2427,11 @@ func (h *ItemsHandler) idsUnderParent(ctx context.Context, session *Session, que
 }
 
 // addMemberSeriesEpisodes marks the named episodes of member series as
-// members when the lookup is recursive and allows episodes, as the recursive
-// Episode listing of a collection expands its series (#5651). The browse that
-// follows applies the viewer's access to them.
+// members when the same request without Ids would list the collection's
+// leaves, which expand its series into their episodes (#5651). The browse
+// that follows applies the viewer's access to them.
 func (h *ItemsHandler) addMemberSeriesEpisodes(ctx context.Context, query itemsQuery, isMember map[string]bool) error {
-	if !query.recursive || !query.allowsItemType(compatEpisodeType) || h.episodeRepo == nil {
+	if !query.wantsCollectionLeaves() || !query.allowsItemType(compatEpisodeType) || h.episodeRepo == nil {
 		return nil
 	}
 	var named []string
