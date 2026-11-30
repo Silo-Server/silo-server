@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Silo-Server/silo-server/internal/catalog"
 )
 
 // ErrNotOptedIn reports that none of an item's files belongs to a library
@@ -54,17 +56,13 @@ type FileStatus struct {
 }
 
 // itemFilesSQL names an item's media files: a movie's or an episode's own
-// files, or every episode file of a series.
-const itemFilesSQL = `
+// files, a multi-episode file spanning an episode, or every episode file of
+// a series. Missing files stay listed, so their status says why they have no
+// previews.
+var itemFilesSQL = `
 	SELECT id FROM public.media_files WHERE content_id = $1 OR episode_id = $1
 	UNION
-	SELECT mf.id
-	FROM public.episodes covered
-	JOIN public.episodes first ON first.series_id = covered.series_id AND first.season_number = covered.season_number
-	JOIN public.media_files mf ON mf.episode_id = first.content_id
-	WHERE covered.content_id = $1
-	  AND mf.multi_episode_end > mf.multi_episode_start
-	  AND covered.episode_number BETWEEN mf.multi_episode_start AND mf.multi_episode_end`
+	` + catalog.SpanningFilesSQL("$1")
 
 func (a *Admin) itemFiles(ctx context.Context, itemID string) ([]int, error) {
 	rows, err := a.pool.Query(ctx, itemFilesSQL, itemID)

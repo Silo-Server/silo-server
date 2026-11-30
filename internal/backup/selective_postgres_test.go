@@ -113,7 +113,7 @@ func seedSelective(t *testing.T, pool *pgxpool.Pool, settings *serversettings.En
 	}
 	seed.library2ID = folder2.ID
 	poster := "library-posters/" + strconv.Itoa(folder.ID) + ".jpg"
-	exec(`UPDATE media_folders SET poster_path = $2 WHERE id = $1`, folder.ID, poster)
+	exec(`UPDATE media_folders SET poster_path = $2, episode_order_provider = 'tmdb' WHERE id = $1`, folder.ID, poster)
 	seed.artwork = "local/movies/" + seed.items[0] + "/abcd1234/poster/original.r1.jpg"
 	for _, id := range seed.items {
 		exec(`INSERT INTO media_items (content_id, type, title) VALUES ($1, 'movie', $1)`, id)
@@ -347,15 +347,18 @@ func (f *selectiveFixture) checkRestored(t *testing.T, seed selectiveSeed, repor
 	if report.LibraryMap[strconv.Itoa(seed.libraryID)] != newLibrary || newLibrary == seed.libraryID {
 		t.Fatalf("library map = %v, want %d -> %d", report.LibraryMap, seed.libraryID, newLibrary)
 	}
-	var poster, collection, collectionPoster, itemSource string
+	var poster, collection, collectionPoster, itemSource, episodeOrder string
 	var boxSets, boxSetsInSearch bool
 	var boxSetMin int
-	if err := f.pool.QueryRow(ctx, `SELECT poster_path, box_sets_enabled, box_set_min_movies, box_sets_in_search FROM media_folders WHERE id = $1`,
-		newLibrary).Scan(&poster, &boxSets, &boxSetMin, &boxSetsInSearch); err != nil {
+	if err := f.pool.QueryRow(ctx, `SELECT poster_path, box_sets_enabled, box_set_min_movies, box_sets_in_search, episode_order_provider FROM media_folders WHERE id = $1`,
+		newLibrary).Scan(&poster, &boxSets, &boxSetMin, &boxSetsInSearch, &episodeOrder); err != nil {
 		t.Fatal(err)
 	}
 	if !boxSets || boxSetMin != 3 || boxSetsInSearch {
 		t.Fatalf("restored box set settings = %v, %d, %v; want true, 3, false", boxSets, boxSetMin, boxSetsInSearch)
+	}
+	if episodeOrder != "tmdb" {
+		t.Fatalf("restored episode order = %q, want tmdb", episodeOrder)
 	}
 	if err := f.pool.QueryRow(ctx, `SELECT id, poster_url FROM library_collections WHERE library_id = $1 AND title = $2`, newLibrary, seed.collection).Scan(&collection, &collectionPoster); err != nil {
 		t.Fatalf("restored collection: %v", err)
@@ -1827,14 +1830,15 @@ func TestCarryMovesAnswerSequencePastCarriedLinksDB(t *testing.T) {
 	restored, restoredURL := backuptest.Database(t)
 	ctx := t.Context()
 	var account, installation int
-	if err := live.QueryRow(ctx, `INSERT INTO users (role, username) VALUES ('user', 'linked') RETURNING id`).Scan(&account); err != nil {
+	if err := live.QueryRow(ctx, `INSERT INTO users (role, username, created_at) VALUES ('user', 'linked', '2026-01-02 03:04:05.678901+00') RETURNING id`).Scan(&account); err != nil {
 		t.Fatal(err)
 	}
 	if err := live.QueryRow(ctx, `INSERT INTO plugin_installations (plugin_id, version, install_path, enabled, update_policy, kind)
 		VALUES ('answer-seq-test', '0', '/nonexistent/answer-seq-test', true, 'manual', 'plugin') RETURNING id`).Scan(&installation); err != nil {
 		t.Fatal(err)
 	}
-	dbExec(t, restored, `INSERT INTO users (id, role, username) VALUES ($1, 'user', 'linked')`, account)
+	// The same account in the restored data: its id and creation time (sameAccount).
+	dbExec(t, restored, `INSERT INTO users (id, role, username, created_at) VALUES ($1, 'user', 'linked', '2026-01-02 03:04:05.678901+00')`, account)
 	dbExec(t, restored, `INSERT INTO plugin_installations (id, plugin_id, version, install_path, enabled, update_policy, kind)
 		OVERRIDING SYSTEM VALUE VALUES ($1, 'answer-seq-test', '0', '/nonexistent/answer-seq-test', true, 'manual', 'plugin')`, installation)
 	dbExec(t, live, `SELECT setval('plugin_auth_identity_answer_seq', 1000)`)

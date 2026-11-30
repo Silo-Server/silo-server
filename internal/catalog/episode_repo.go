@@ -40,10 +40,11 @@ const episodeColumns = `content_id, series_id, season_id, season_number, episode
 	still_path, still_source_path, still_thumbhash,
 	metadata_s3_path, metadata_etag, metadata_source,
 	created_at, updated_at, locked_fields,
-	sort_title, original_title, tagline`
+	sort_title, original_title, tagline,
+	provider_season_number, provider_episode_number`
 
 // refreshSeriesAirDatesSQL maintains the denormalized media_items columns
-// last_air_date_at (newest episode aired on or before today) and
+// last_air_date_at (newest regular episode aired on or before today) and
 // next_air_date_at (earliest episode airing after today) for the series IDs
 // in $1. Audit 2026-05-01 §2.1 hot path #1: the last-air-date sort reads a
 // column instead of a per-row correlated subquery.
@@ -53,7 +54,12 @@ const episodeColumns = `content_id, series_id, season_id, season_number, episode
 // Air Date" sort and rule read it, so a series ranks by the newest episode a
 // viewer can play, not by one the provider lists but no library has
 // (issue #2741). last_air_date_at keeps naming the show's newest aired
-// episode for the series' last_air_date field. Because the available value
+// regular episode for the series' last_air_date field. Specials (season 0) do not
+// count toward last_air_date_at: a special that aired after the finale does
+// not extend the series' run, matching the provider's last_air_date that the
+// item endpoint returns (issue #5393). A series with no aired regular
+// episode falls back to its newest aired special. Specials still count toward
+// next_air_date_at and the available date. Because the available value
 // depends on files, membership changes recompute it through
 // RecomputeSeriesEpisodeMembershipDenorms.
 //
@@ -83,7 +89,12 @@ const refreshSeriesAirDatesSQL = `
 		next_air_date_at = sub.next_airing
 	FROM (
 		SELECT s.series_id,
-			MAX(e.air_date) FILTER (WHERE e.air_date <= CURRENT_DATE) AS last_aired,
+			COALESCE(
+				MAX(e.air_date) FILTER (
+					WHERE e.air_date <= CURRENT_DATE AND e.season_number <> 0
+				),
+				MAX(e.air_date) FILTER (WHERE e.air_date <= CURRENT_DATE)
+			) AS last_aired,
 			MAX(e.air_date) FILTER (
 				WHERE e.air_date <= CURRENT_DATE
 				  AND EXISTS (SELECT 1 FROM episode_libraries el WHERE el.episode_id = e.content_id)
@@ -129,6 +140,12 @@ func refreshSeriesAirDates(ctx context.Context, tx itemExecer, seriesIDs []strin
 		return fmt.Errorf("refresh series air dates: %w", err)
 	}
 	return nil
+}
+
+// RefreshSeriesAirDates is refreshSeriesAirDates for writers outside this
+// package, such as an episode order change that deletes duplicate rows.
+func RefreshSeriesAirDates(ctx context.Context, tx itemExecer, seriesIDs []string) error {
+	return refreshSeriesAirDates(ctx, tx, seriesIDs)
 }
 
 // dueSeriesAirDatesSQL claims up to $1 series whose next known episode has
@@ -235,6 +252,8 @@ func scanEpisode(row pgx.Row) (*models.Episode, error) {
 		&ep.SortTitle,
 		&ep.OriginalTitle,
 		&ep.Tagline,
+		&ep.ProviderSeasonNumber,
+		&ep.ProviderEpisodeNumber,
 	)
 	if seasonID != nil {
 		ep.SeasonID = *seasonID
@@ -322,6 +341,8 @@ func scanEpisodes(rows pgx.Rows) ([]*models.Episode, error) {
 			&ep.SortTitle,
 			&ep.OriginalTitle,
 			&ep.Tagline,
+			&ep.ProviderSeasonNumber,
+			&ep.ProviderEpisodeNumber,
 		)
 		if seasonID != nil {
 			ep.SeasonID = *seasonID
@@ -758,6 +779,45 @@ func (r *EpisodeRepository) GetBySeriesAndNumber(ctx context.Context, seriesID s
 		FROM episodes
 		WHERE series_id = $1 AND season_number = $2 AND episode_number = $3`
 	return scanEpisode(r.pool.QueryRow(ctx, query, seriesID, season, episode))
+}
+
+// GetBySeriesAndFileNumber returns the episode a file named season, episode
+// belongs to: the row whose file numbers are those (episodes in another order
+// than the files record them), else the row with those numbers and no file
+// numbers of its own. As in EpisodeNamedByFileSQL, an unlisted row other than
+// a scanner placeholder names no file.
+func (r *EpisodeRepository) GetBySeriesAndFileNumber(ctx context.Context, seriesID string, season, episode int) (*models.Episode, error) {
+	// Two exact probes, each on its own index, in one round trip, instead
+	// of one OR that would read every episode of the series per file.
+	return scanEpisode(r.pool.QueryRow(ctx, `SELECT `+episodeColumns+` FROM (
+		(SELECT 0 AS probe, `+episodeColumns+` FROM episodes
+		 WHERE series_id = $1 AND file_season_number = $2 AND file_episode_number = $3
+		   AND (NOT unlisted OR metadata_source = 'scanner_fallback')
+		 LIMIT 1)
+		UNION ALL
+		(SELECT 1 AS probe, `+episodeColumns+` FROM episodes
+		 WHERE series_id = $1 AND season_number = $2 AND episode_number = $3
+		   AND file_season_number IS NULL
+		   AND (NOT unlisted OR metadata_source = 'scanner_fallback'))
+	) e ORDER BY probe LIMIT 1`, seriesID, season, episode))
+}
+
+// GetBySeriesAndProviderNumber returns the listed episode a provider numbers
+// season, episode in its default order (models.Episode.ProviderNumbers): the
+// row whose provider numbers are those (a series shown in another order),
+// else the row with those numbers and no provider numbers of its own. Watch
+// services address episodes by those numbers.
+func (r *EpisodeRepository) GetBySeriesAndProviderNumber(ctx context.Context, seriesID string, season, episode int) (*models.Episode, error) {
+	// Two exact probes, as GetBySeriesAndFileNumber.
+	return scanEpisode(r.pool.QueryRow(ctx, `SELECT `+episodeColumns+` FROM (
+		(SELECT 0 AS probe, `+episodeColumns+` FROM episodes
+		 WHERE series_id = $1 AND provider_season_number = $2 AND provider_episode_number = $3 AND NOT unlisted
+		 LIMIT 1)
+		UNION ALL
+		(SELECT 1 AS probe, `+episodeColumns+` FROM episodes
+		 WHERE series_id = $1 AND season_number = $2 AND episode_number = $3
+		   AND provider_season_number IS NULL AND NOT unlisted)
+	) e ORDER BY probe LIMIT 1`, seriesID, season, episode))
 }
 
 // ListBySeriesAndAirDates retrieves provider episode rows for a series keyed by

@@ -9,6 +9,8 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
+
+	"github.com/Silo-Server/silo-server/internal/pluginsettings"
 )
 
 // PluginChannelRef names a notification_channel.v1 capability by its plugin
@@ -39,20 +41,26 @@ type PluginChannel struct {
 	SecretFields []string
 }
 
-// declaredFields returns the only settings a destination may store: the
-// public and secret fields the host classified. A key the schema lets
-// through only with additionalProperties is refused: the settings API could
-// neither return it nor keep it secret, and the form can't show it.
-func (c PluginChannel) declaredFields() map[string]struct{} {
-	out := make(map[string]struct{}, len(c.PublicFields)+len(c.SecretFields))
-	for _, key := range c.PublicFields {
-		out[key] = struct{}{}
-	}
-	for _, key := range c.SecretFields {
-		out[key] = struct{}{}
-	}
-	return out
+// fields is the channel's split of its settings fields. Only the declared
+// fields may be stored: a key the schema lets through only with
+// additionalProperties is refused, since the settings API could neither
+// return it nor keep it secret, and the form can't show it.
+func (c PluginChannel) fields() pluginsettings.Fields {
+	return pluginsettings.Fields{Public: c.PublicFields, Secret: c.SecretFields}
 }
+
+// settingsFields is fields for text redaction; a nil channel has none, which
+// masks every stored value.
+func (c *PluginChannel) settingsFields() *pluginsettings.Fields {
+	if c == nil {
+		return nil
+	}
+	f := c.fields()
+	return &f
+}
+
+// pluginSettings is a destination's stored settings, encrypted as JSON.
+type pluginSettings = pluginsettings.Settings
 
 // PluginChannelHost reaches the plugins that provide notification channels.
 // The plugin runtime implements it; the notification system never starts or
