@@ -289,8 +289,7 @@ export function formatToneMapSummary(session: AdminSession): ToneMapSummary | nu
 }
 
 // The catalog spells the unit per language ("12,2 Mbit/s" in French). Its
-// spaces become no-break spaces so a narrow cell never leaves the unit alone
-// on a line.
+// spaces and slashes can wrap in narrow cells. Keep each rate together.
 export function formatSessionBitrate(kbps?: number | null): string | null {
   if (!kbps || kbps <= 0) {
     return null;
@@ -299,7 +298,7 @@ export function formatSessionBitrate(kbps?: number | null): string | null {
     kbps >= 1000
       ? t("web.common.format.bitrate.mbps", { rate: formatDecimal(kbps / 1000, 1) })
       : t("web.common.format.bitrate.kbps", { rate: String(Math.round(kbps)) });
-  return label.replace(/ /g, "\u00a0");
+  return label.replace(/ /g, "\u00a0").replace(/\//g, "/\u2060");
 }
 
 export interface SessionBitrate {
