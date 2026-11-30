@@ -103,6 +103,74 @@ for a single item does not take the lock.
    A fingerprint cached before silences were stored is still used. Its file
    is matched the same way without the silence steps, and the opening is not
    read again.
+3. **Anchor transfer** (`chromaprint:anchor:v5`). An anchor is a file of the
+   season group whose intro bounds are already known: a file in the
+   comparison whose own chapters mark an intro, taken at the chapter's bounds
+   before any silence extension, or a file whose intro a person set. The
+   fingerprint points that cover an anchor's intro are searched for in every
+   other file with the pair matcher, and where they are found the anchor's
+   bounds move by that alignment. The result carries the edges the chapter's
+   author or the person chose, where step 2 can only report the audio two
+   files share, which often runs past the intro on either side.
+
+   - A transfer counts when at least 40 percent of the anchor's intro matches
+     the file at one alignment and the moved bounds last 8 seconds to 3
+     minutes. The alignment is the one whose matching runs add up to the
+     most, so an intro that matches in parts is not lost to one longer run
+     elsewhere.
+   - A chapter is no anchor when step 2 found, in the same file, an intro
+     that is the chapter moved as a whole: both edges off the same way by
+     more than 5 seconds and by amounts within 4 seconds of each other. The
+     season's shared audio then has the chapter's length but lies elsewhere,
+     as when a release carries chapters authored for another cut. The file
+     keeps its chapter marker; the other files keep their step 2 results. A
+     manual anchor is not checked this way.
+   - Each file tries anchors nearest first in episode order, up to 16 files,
+     and stops at five anchor episodes that match. An episode with several
+     versions counts once, by the version that matched best. Placements
+     within 4 seconds of one another on both edges agree. The place the most
+     anchor episodes agree on wins, the nearest anchor's on a tie, and the
+     intro is the median of those placements, so anchors that disagree are
+     never averaged into a range none of them gave.
+   - Each edge then moves onto the nearest chapter boundary of its own file
+     within 2 seconds, so a release with untitled chapters at the intro's
+     edges keeps them.
+   - A transfer replaces the step 2 result for its file. A file no anchor
+     matches keeps the step 2 result, or none.
+   - A manually marked file is held out of the comparison and is never
+     written, but its fingerprint is read so it can anchor the others, and a
+     season with a single unmarked episode is analyzed when another episode
+     has a manual intro. A manual clear has no bounds and anchors nothing. A
+     save stored as `manual:withheld:v1` is not an anchor either: its bounds
+     repeat a provider's marker, and intros placed from it would carry that
+     provider's data to episodes where [contribution](#contribution) no
+     longer withholds it. Provider markers are not anchors for the same
+     reason, and because they describe other copies of the episode. A
+     chapter file whose intro a provider holds is held out and anchors
+     nothing.
+   - The group's input signature includes its manual anchors' files and
+     bounds, so the next run analyzes the season again after a person sets,
+     moves, or clears one. It also includes a digest of its files' chapter
+     titles and bounds, because a new probe of an unchanged file can read
+     chapters differently. A save does not start that analysis itself. An
+     intro an anchor placed is withdrawn when that analysis has every
+     fingerprint and places none on the file, even in a group with held-out
+     files: manual anchors are read each time, so a held-out file cannot be
+     what placed it. The exception is a group where a held-out file that is
+     no manual anchor has chapters, such as a chapter file a provider has
+     since marked. Its chapter is not read and may be what placed the
+     intro, so that group withdraws nothing.
+
+   In replay over seasons kept out of tuning, with chapters hidden and the
+   chapter of one random episode per season revealed as the anchor, both
+   edges fell within 2 seconds of the authored chapter on 78 percent of the
+   other episodes, against 57 percent for step 2 alone, and 8.5 percent were
+   in the wrong place, started more than 5 seconds early, or ended more than
+   5 seconds late, against 20 percent. With three anchor episodes those were
+   82 and 7 percent. The replay had no stored silences, so step 2 ran
+   without its silence steps, and with chapters hidden it did not exercise
+   the move onto chapter boundaries. It scores against authored chapters, so
+   it cannot show an anchor chapter that is itself wrong.
 
 Earlier versions moved a Chromaprint start past subtitle cues in its first
 15 seconds (`chromaprint:dialogue:v4`). Most such cues belonged to the opening
@@ -154,6 +222,7 @@ at least 80 percent of the authored intro chapter in replay:
 | At least 20 seconds, confirmed by two or more pairs, and within 1.5 seconds of the season's usual intro duration, which at least half the season's episodes share | 0.90 |
 | Other markers of at least 20 seconds | 0.65 |
 | Shorter than 20 seconds, confirmed by two or more pairs | 0.30 |
+| Placed from an anchor (`chromaprint:anchor:v5`), any length | 0.90 |
 
 A match shorter than 20 seconds that only one partner episode confirms is not
 written: a recurring music cue is often shared by a single pair of episodes,
@@ -276,6 +345,12 @@ tombstone is no marker to clients, as a manual clear is.
   other before confidence is compared. A new identifier needs a rank above the
   one it supersedes, or re-analysis cannot overwrite what the old version
   wrote.
+- `chromaprint:anchor:v5` and `chromaprint:v5` are one detector version to
+  the marker writer (`markers.sameSeasonScoredVersion`), so the latest
+  analysis replaces either with the other: a season that gains an anchor
+  moves its files to the transferred intro, and one that loses its anchor
+  goes back to the season comparison. Both are in the `chromaprint:` family
+  that a complete comparison withdraws when it finds no intro.
 - `SilenceConfigHash` covers the silence settings. Changing them re-queues
   chapter files the backfill already tried.
 

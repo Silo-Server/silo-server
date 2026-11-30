@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"math"
 	"slices"
 	"sync"
 	"testing"
@@ -574,5 +575,80 @@ func TestRunEpisodesComparesSeasonAgainAfterWithdrawingAColdOpen(t *testing.T) {
 		if patch.FileID == 10 {
 			t.Fatalf("patch %+v, want no intro placed on the cold open", patch)
 		}
+	}
+}
+
+// An episode whose intro a person set is held out of its season's comparison,
+// but its bounds place the intro of the one episode left: that episode gets
+// the part of the shared audio the person marked, moved to where the audio
+// sits in its file. When the person then moves the intro to audio the other
+// episode lacks, the season is analyzed again and the intro placed from the
+// old bounds is withdrawn, though the group still has a held-out file. It
+// stays when the held-out file is one a provider marked that has chapters:
+// that file's chapter is not read and may be what placed the intro.
+func TestRunEpisodesPlacesIntrosFromAManualAnchor(t *testing.T) {
+	cfg := DefaultConfig("ffmpeg")
+	manual, scanner := models.MarkerSourceManual, models.MarkerSourceScanner
+	shared := randomPoints(400, 5600, 1)
+	// Where the shared audio starts in each file, in points. Alignments are
+	// first searched on every eighth point, and random points, unlike real
+	// ones, match only at the exact alignment: these offsets put the manual
+	// intro's first point on that grid.
+	sharedAt := map[int]int{1: 100, 2: 107}
+	shift := float64(sharedAt[2]-sharedAt[1]) * exactChromaprintHopSeconds
+	var season []Candidate
+	fingerprints := map[int]*Fingerprint{}
+	for id := 1; id <= 2; id++ {
+		candidate := Candidate{FileID: id, EpisodeID: fmt.Sprintf("ep%d", id), EpisodeNumber: id, SeasonID: "season1", MediaFolderID: 7,
+			FileHash: fmt.Sprintf("hash%d", id), FileSize: int64(id), DurationSeconds: 1422}
+		season = append(season, candidate)
+		fingerprints[id] = cachedFingerprint(candidate, cfg, pointsSharing(900, uint64(id), shared, sharedAt[id]))
+	}
+	season[0].IntroStart, season[0].IntroEnd, season[0].IntroMarkersSource = floatPtr(20), floatPtr(45), &manual
+	run := func(season []Candidate) (*fakeIntroRepository, RunSummary) {
+		repo := &fakeIntroRepository{enabledLibraries: 1, eligibleCandidates: season, fingerprints: fingerprints}
+		analyzer := &Analyzer{repo: repo, extractor: &fakeFingerprintExtractor{}, config: cfg, logger: slog.New(slog.DiscardHandler)}
+		summary, err := analyzer.RunEpisodes(context.Background(), EpisodeMarkerKinds{Intro: true}, func(float64, string) {})
+		if err != nil {
+			t.Fatalf("RunEpisodes: %v", err)
+		}
+		return repo, summary
+	}
+
+	repo, summary := run(season)
+	if len(repo.patches) != 1 || summary.AnchorMarkersWritten != 1 {
+		t.Fatalf("patches %+v, summary %+v, want one anchored intro, on episode 2", repo.patches, summary)
+	}
+	patch := repo.patches[0]
+	if patch.FileID != 2 || patch.Algorithm != ChromaprintAnchorAlgorithm || math.Abs(patch.Start-(20+shift)) > 0.2 || math.Abs(patch.End-(45+shift)) > 0.2 {
+		t.Fatalf("patch %+v, want the manual intro's 20-45 s moved by %.2f s onto episode 2", patch, shift)
+	}
+
+	moved := slices.Clone(season)
+	moved[0].IntroStart, moved[0].IntroEnd = floatPtr(75), floatPtr(100)
+	moved[1].IntroStart, moved[1].IntroEnd, moved[1].IntroMarkersSource, moved[1].IntroMarkersAlgorithm = &patch.Start, &patch.End, &scanner, strPtr(ChromaprintAnchorAlgorithm)
+	if groupInputSignature(newCandidateGroup(season, kindIntro)) == groupInputSignature(newCandidateGroup(moved, kindIntro)) {
+		t.Fatal("moving the manual intro left the group's input signature unchanged")
+	}
+	repo, _ = run(moved)
+	if len(repo.patches) != 0 || len(repo.withdrawals) != 1 || repo.withdrawals[0].FileID != 2 {
+		t.Fatalf("patches %+v, withdrawals %+v, want only episode 2's stale anchored intro withdrawn", repo.patches, repo.withdrawals)
+	}
+
+	chaptered := slices.Clone(season)
+	chaptered[1].Chapters = []models.MediaChapter{{Title: "Chapter 1", StartSeconds: 0, EndSeconds: 46}}
+	if groupInputSignature(newCandidateGroup(season, kindIntro)) == groupInputSignature(newCandidateGroup(chaptered, kindIntro)) {
+		t.Fatal("new chapters on an unchanged file left the group's input signature unchanged")
+	}
+
+	online := models.MarkerSourceOnline
+	provider := slices.Clone(moved)
+	provider[0].IntroMarkersSource = &online
+	provider[0].Chapters = []models.MediaChapter{{Title: "Intro", StartSeconds: 20, EndSeconds: 45}}
+	third := Candidate{FileID: 3, EpisodeID: "ep3", EpisodeNumber: 3, SeasonID: "season1", MediaFolderID: 7, FileHash: "hash3", FileSize: 3, DurationSeconds: 1422}
+	fingerprints[3] = cachedFingerprint(third, cfg, randomPoints(900, 3, 0))
+	repo, _ = run(append(provider, third))
+	if len(repo.withdrawals) != 0 {
+		t.Fatalf("withdrawals %+v, want episode 2's anchored intro kept beside a provider-marked chapter file", repo.withdrawals)
 	}
 }

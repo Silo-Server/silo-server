@@ -74,6 +74,8 @@ interface PlayerControlsProps {
   markerEditAvailable?: boolean;
   markerEditActive?: boolean;
   onToggleMarkerEdit?: () => void;
+  /** Opens "Report a problem" from the More menu. */
+  onReportProblem?: () => void;
   volume: number;
   muted: boolean;
   isFullscreen: boolean;
@@ -175,6 +177,7 @@ export function PlayerControls({
   markerEditAvailable = false,
   markerEditActive = false,
   onToggleMarkerEdit,
+  onReportProblem,
   volume,
   muted,
   isFullscreen,
@@ -633,6 +636,7 @@ export function PlayerControls({
                 markerEditAvailable={markerEditAvailable}
                 markerEditActive={markerEditActive}
                 onToggleMarkerEdit={onToggleMarkerEdit}
+                onReportProblem={onReportProblem}
               />
               {fullscreenButton}
             </div>
@@ -699,6 +703,7 @@ export function PlayerControls({
             markerEditAvailable={markerEditAvailable}
             markerEditActive={markerEditActive}
             onToggleMarkerEdit={onToggleMarkerEdit}
+            onReportProblem={onReportProblem}
           />
         </PlayerMenuSurface>
       )}

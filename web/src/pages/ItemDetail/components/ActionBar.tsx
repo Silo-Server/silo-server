@@ -23,6 +23,7 @@ import {
   ChevronRight,
   Download,
   ExternalLink,
+  Flag,
   FolderPlus,
   GalleryHorizontal,
   Inbox,
@@ -31,6 +32,7 @@ import {
   MoreVertical,
   Play,
   RefreshCw,
+  ListOrdered,
   Scissors,
   RotateCcw,
   Shuffle,
@@ -55,6 +57,9 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import type { FileVersion, PlaybackVariant } from "@/api/types";
+import { canReportIssues, type IssueTarget, type IssueTargetKind } from "@/api/v2/issues";
+import { ReportProblemDialog } from "@/components/issues/ReportProblemDialog";
+import { useIssueStatus } from "@/hooks/queries/issues";
 import type { RedetectMarkersKind, RefreshItemMetadataMode } from "@/hooks/queries/items";
 import type {
   PlayerSubtitleTrackSignature,
@@ -70,6 +75,7 @@ import { MediaActionIcon } from "@/components/mediaActionIcons";
 import { useWatchPlaybackController } from "@/playback/watchPlaybackContext";
 import { parseWatchHref } from "@/pages/watchRouteHelpers";
 import VersionDropdown from "./VersionDropdown";
+import { reportProblemVersions } from "./reportProblemVersions";
 import AudioTracksPopover from "./AudioTracksPopover";
 import SubtitlesPopover from "./SubtitlesPopover";
 import { isRightToLeft, readingArrowKey } from "@/lib/direction";
@@ -255,7 +261,15 @@ export interface ActionBarProps {
   onEditMetadata?: () => void;
   onMatchItem?: () => void;
   onSplitItem?: () => void;
+  onArrangeSeries?: () => void;
   onShowMediaInfo?: () => void;
+  /**
+   * What "Report an issue" reports: set only for titles in the library, and
+   * offered only while the server takes reports from this viewer.
+   */
+  reportKind?: IssueTargetKind;
+  /** What the report dialog names as being reported. */
+  reportSubject?: IssueTarget;
   isAdmin?: boolean;
   canCurateMetadata?: boolean;
   /** Enables the "Edit Markers" action (playable items only: movies/episodes). */
@@ -354,7 +368,10 @@ export default function ActionBar({
   onEditMetadata,
   onMatchItem,
   onSplitItem,
+  onArrangeSeries,
   onShowMediaInfo,
+  reportKind,
+  reportSubject,
   isAdmin = false,
   canCurateMetadata = false,
   canEditMarkers = false,
@@ -418,6 +435,10 @@ export default function ActionBar({
   const showTrickplay = isAdmin && canManageTrickplay && !!contentId;
   const showMarkerEditor = canEditMarkers && !!contentId;
   const hasMultipleVersions = (playbackVariants?.length ?? 0) > 1 || (versions?.length ?? 0) > 1;
+  const reportable = Boolean(reportKind && contentId);
+  const issueStatus = useIssueStatus({ enabled: reportable });
+  const canReport = reportable && canReportIssues(issueStatus.data);
+  const [reportOpen, setReportOpen] = useState(false);
   const showPlayChoiceDialog =
     !hasMultipleVersions && playLabel === resumeLabel && !!playHref && !!restartHref;
   const displayedPlayLabel = showPlayChoiceDialog ? t("web.detail.actions.play") : playLabel;
@@ -977,6 +998,16 @@ export default function ActionBar({
           {t("web.detail.actions.splitVersions")}
         </DetailOverflowMenuItem>
       ),
+      canCurateMetadata && onArrangeSeries && (
+        <DetailOverflowMenuItem
+          key="arrange-series"
+          closeMenu={closeOverflowMenu}
+          onAction={onArrangeSeries}
+        >
+          <ListOrdered className="size-4" />
+          {t("web.detail.actions.episodeOrder")}
+        </DetailOverflowMenuItem>
+      ),
     ],
     [
       isAdmin && contentId && (
@@ -987,6 +1018,16 @@ export default function ActionBar({
         >
           <MediaActionIcon action="viewPlayHistory" />
           {t("web.detail.actions.viewPlayHistory")}
+        </DetailOverflowMenuItem>
+      ),
+      isAdmin && reportable && contentId && (
+        <DetailOverflowMenuItem
+          key="problem-reports"
+          closeMenu={closeOverflowMenu}
+          onAction={() => navigate(`/admin/issues?content_id=${encodeURIComponent(contentId)}`)}
+        >
+          <Flag className="size-4" />
+          {t("web.issues.actions.viewProblemReports")}
         </DetailOverflowMenuItem>
       ),
     ],
@@ -1000,6 +1041,16 @@ export default function ActionBar({
       >
         <Info className="size-4" />
         {t("web.detail.mediaInfo.title")}
+      </DetailOverflowMenuItem>
+    ),
+    canReport && (
+      <DetailOverflowMenuItem
+        key="report-problem"
+        closeMenu={closeOverflowMenu}
+        onAction={() => setReportOpen(true)}
+      >
+        <Flag className="size-4" />
+        {t("web.issues.actions.reportProblem")}
       </DetailOverflowMenuItem>
     ),
   ];
@@ -1362,6 +1413,19 @@ export default function ActionBar({
             onOpenChange={setRedetectDialogOpen}
             onConfirm={handleRedetectConfirm}
             isPending={isRedetectingMarkers}
+          />
+        )}
+        {canReport && contentId && reportKind && (
+          <ReportProblemDialog
+            open={reportOpen}
+            onOpenChange={setReportOpen}
+            target={{ kind: reportKind, contentId }}
+            subject={reportSubject}
+            categories={issueStatus.data?.categories ?? []}
+            versions={reportOpen ? reportProblemVersions(versions) : undefined}
+            defaultFileId={
+              versionPicked && selectedVersion ? String(selectedVersion.file_id) : undefined
+            }
           />
         )}
         {contentId && canAddToCollection && (

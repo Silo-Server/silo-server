@@ -5,6 +5,10 @@
 # Library visibility, rating ceilings, mixed catalogs, and section results.
 ./internal/catalog TestDualLibraryItemDeniedByDisabledLibraryDB
 ./internal/catalog TestEpisodeOpensUnderEveryLibraryOfItsSeriesDB
+./internal/catalog TestGetBySeriesAndFileNumberDB
+./internal/catalog TestGetBySeriesAndProviderNumberDB
+./internal/catalog/filesplit TestMoveRelinksByFileNumbersDB
+./internal/catalog/filesplit TestMoveSpannedEpisodeStateByFileNumbersDB
 ./internal/apiv2 TestItemReadsIgnoreLibraryWithoutTheItemDB
 ./internal/catalog TestCatalogQueryRequestedLibraryOutsideAccessDB
 ./internal/catalog TestCatalogSearchSortsByProfilePlaysDB
@@ -50,6 +54,8 @@
 ./internal/sections TestRuleRowsReadTheViewersWatchStatePostgres
 ./internal/sections TestSmartCollectionRowWithDisplayFilterReadsTheViewersWatchStatePostgres
 ./internal/scanner TestFileRepositoryPreservesFirstSeenScanProvenance
+./internal/scanner TestBulkLinkEpisodesByFileNumbersDB
+./internal/scanner TestMultiEpisodeFileSpansFileNumbersDB
 ./internal/scanner TestMultiEpisodeFileServesSpannedEpisodesDB
 ./internal/scanner TestScannedGroupForItemDB
 ./internal/scanner TestShortenDurationOnlyForTheFileTheRunReadDB
@@ -420,6 +426,10 @@
 ./internal/taskmanager/repository TestPgFiringClaimsRunEachFiringOnceDB
 ./internal/taskmanager/repository TestPgFiringClaimsMeasureAStalledServerFromItsDueTimeDB
 
+# A saved task schedule reports when it was saved, which a task that has never
+# run counts its interval from; saving it again moves that time.
+./internal/taskmanager/repository TestPgTriggerRepositoryReportsWhenAScheduleWasSavedDB
+
 # Autoscan event retention deletes old finished events in bounded batches and keeps recent and running ones.
 ./internal/autoscan TestRepositoryPruneEventsKeepsRecentAndRunningEventsDB
 
@@ -522,6 +532,13 @@
 
 # Local sidecar change detection lists scanned items and stores fingerprints.
 ./internal/metadata TestLocalSidecarRepositoryDB
+./internal/metadata TestApplyEpisodeRenumberDB
+./internal/metadata TestApplyEpisodeMergesDB
+./internal/metadata TestApplyEpisodeRenumberShiftDB
+./internal/metadata TestRelinkSeriesFilesDB
+./internal/metadata TestPruneVacatedSeasonsDB
+./internal/metadata TestSaveCustomSeasonsDB
+./internal/metadata TestEpisodesOfCurrentNumberingDB
 
 # The process that discovers local artwork copies it, other drains wait out the
 # discovery hold, and a server without the library mount leaves local jobs to
@@ -1450,6 +1467,7 @@
 ./internal/backup TestCarryOntoAnOlderKeyDropsSharedRowsDB
 ./internal/backup TestCarryDropsAProfileKeyItCannotBindDB
 ./internal/backup TestCarryMovesAnswerSequencePastCarriedLinksDB
+./internal/backup TestScrubKeepsTheBorrowChoiceWithItsServerDB
 ./internal/backup TestEncryptedS3RoundTripDB
 ./internal/backup TestFullRestoresAreSerializedDB
 ./internal/backup TestOtherConnectionsCountsOnlyOtherClientsDB
@@ -1519,6 +1537,7 @@
 ./internal/backup TestOmittedAccountIsReportedDB
 ./internal/backup TestEmailLessAccountRestoreDB
 ./internal/backup TestItemMatchingInATransactionWithOnePoolConnectionDB
+./internal/backup TestEpisodeRefsUseProviderNumbersDB
 ./internal/backup TestPluginInstallationMapDB
 ./internal/backup TestMatchedAccountPendingDB
 ./internal/backup TestFreshBackupComparesSameDB
@@ -1647,6 +1666,7 @@
 
 # Turning a library off or on sends catalog.library.changed, so catalog mirrors re-list.
 ./internal/api/handlers TestLibraryEnabledTogglePublishesCatalogLibraryChangedDB
+./internal/api/handlers TestLibraryEpisodeOrderChangeWaitsForRunningRefreshDB
 ./internal/api/handlers TestLibraryDisableAfterConcurrentEnablePublishesDB
 
 # A book's work ids are claims many editions may share, kept out of the
@@ -1709,3 +1729,53 @@
 # The first enrollment of a node key for a device records one audit row; a renewal
 # records none; a failed audit write withdraws the new entry.
 ./internal/apiv2 TestDirectConnectionEnrollmentAuditDB
+
+# Issues: one open issue per problem under concurrent creates,
+# reporters' privacy, replay and quota, status rules, receipts and deletion,
+# and tracker mirroring (edge-triggered status, fencing, detaching).
+./internal/issues TestConcurrentReportsShareOneIssueDB
+./internal/issues TestReportersStayPrivateDB
+./internal/issues TestReplayQuotaAndReuseDB
+./internal/issues TestReplayComparesTheVersionSentDB
+./internal/issues TestStatusRulesDB
+./internal/issues TestReceiptAndWithdrawDB
+./internal/issues TestTrackerMirrorsStatusBothWaysDB
+./internal/issues TestLostCreateAnswerIsSettledOnCloseDB
+./internal/issues TestDisabledConnectionPausesDB
+./internal/issues TestTrackerSecretSettingsDB
+./internal/issues TestBorrowedServerMoveStopsSecretsDB
+./internal/issues TestReopenDuringLookupIsFiledDB
+./internal/issues TestNoticeGoesOnWhereItStoppedDB
+./internal/issues TestPurgedReportBumpsRevisionDB
+./internal/issues TestCommentLimitDB
+./internal/issues TestStalePullDoesNotUndoLocalChangeDB
+./internal/issues TestMissingAndMovedTrackersDetachDB
+./internal/issues TestAccountDeletionLocksIssuesFirstDB
+./internal/issues TestDailyReporterLimitDB
+./internal/issues TestLatePushLandingKeepsSiloStatusDB
+./internal/issues TestSyntheticSeasonReportDB
+
+# Episode orders: a series without its own order merges providers by number, and
+# a refresh applies only the order it read, writes nothing of another order on
+# rows it did not move, and reports a renumber that failed. A reordered series
+# whose provider does not answer keeps its episodes.
+./internal/metadata TestDefaultOrderSeriesMergesProvidersByNumberDB
+./internal/metadata TestReorderedSeriesKeepsEpisodesWithoutItsProviderDB
+./internal/metadata TestParkedPlaceholderKeepsItsFileNumbersDB
+./internal/metadata TestCreatedEpisodeTakesItsFileInOneRefreshDB
+./internal/metadata TestMergeEpisodeIDPairsFollowDefaultPlacesDB
+./internal/metadata TestSeriesShowsOtherNumberingIgnoresUnlistedRowsDB
+./internal/metadata TestRenumberSkipsASupersededOrderDB
+./internal/metadata TestRefreshSkipsWritesAfterAnOrderSaveDB
+./internal/metadata TestRefreshReportsAFailedRenumberDB
+./internal/metadata TestLocalizationPassLeavesUnmovedRowsDB
+# A save waits for a refresh's season and episode writes, and a series merge
+# gives each target episode at most one source episode. A parked (unlisted)
+# episode that kept an earlier order's file place gets no state from a split,
+# no span from a multi-episode file, and a file whose first episode sits in
+# Specials still counts for the regular episode it covers.
+./internal/metadata TestOrderSaveWaitsForARefreshsWritesDB
+./internal/metadata TestMergeEpisodeIDPairsUseEachTargetOnceDB
+./internal/catalog/filesplit TestMoveStateSkipsAParkedEpisodeDB
+./internal/catalog TestSpannedEpisodesSkipAParkedEpisodeDB
+./internal/catalog TestSeasonAvailabilityCountsAFileAnchoredInSpecialsDB
