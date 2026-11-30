@@ -1115,6 +1115,102 @@ JSON
 	}
 }
 
+// TestScanFolderAudiobookReportsFailuresAndProtectedFilesDB covers issue
+// #5521: an audiobook scan reported no failed books, no files kept because
+// their storage was offline or looked emptied, and no blocked cleanup, so the
+// scan history and the audiobook metadata refresh showed less than happened.
+// Errors counts the books the scan could not read, MissingSkippedProtected the
+// cataloged files it left alone under an offline or suspect-empty root, and
+// EmptyRootGuarded reports a cleanup the empty-root guard blocked.
+func TestScanFolderAudiobookReportsFailuresAndProtectedFilesDB(t *testing.T) {
+	pool := newScannerTestPool(t)
+	ctx := t.Context()
+	base := t.TempDir()
+	rootA, rootB := filepath.Join(base, "a"), filepath.Join(base, "b")
+	ffprobe := filepath.Join(t.TempDir(), "ffprobe")
+	// ffprobe rejects every part of a book whose folder is named Broken.
+	writeFakeTool(t, ffprobe, `#!/bin/sh
+for last; do :; done
+case "$last" in *Broken*) echo "Invalid data found when processing input" >&2; exit 1;; esac
+cat <<'JSON'
+{"format":{"format_name":"mov,mp4,m4a","duration":"3600.0","size":"1","bit_rate":"64000","tags":{"title":"Some Book","artist":"Some Author","date":"2020"}},"streams":[{"index":0,"codec_type":"audio","codec_name":"aac","channels":2}],"chapters":[]}
+JSON
+`)
+	folderID := seedDeadRootTestFolder(t, pool, "audiobooks", fmt.Sprintf("scan-failures-%d", time.Now().UnixNano()))
+	folder := &models.MediaFolder{ID: folderID, Type: "audiobooks", Paths: []string{rootA, rootB}}
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id IN (SELECT content_id FROM media_files WHERE media_folder_id = $1)`, folderID)
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_item_libraries WHERE media_folder_id = $1`, folderID)
+	})
+	addBook := func(root, name string, parts int) {
+		t.Helper()
+		dir := filepath.Join(root, "Some Author", name)
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		for part := 1; part <= parts; part++ {
+			if err := os.WriteFile(filepath.Join(dir, fmt.Sprintf("part%d.m4b", part)), []byte("x"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	s := NewScanner(NewFileRepository(pool), ffprobe, nil, 2, false, time.Hour)
+	scan := func(step string, errors, missing, protected int, guarded bool) {
+		t.Helper()
+		got, err := s.ScanFolder(ctx, folder)
+		if err != nil {
+			t.Fatalf("%s: scan: %v", step, err)
+		}
+		if got.Errors != errors || got.Missing != missing || got.MissingSkippedProtected != protected || got.EmptyRootGuarded != guarded {
+			t.Fatalf("%s: errors/missing/missing_skipped_protected/empty_root_guarded = %d/%d/%d/%v, want %d/%d/%d/%v",
+				step, got.Errors, got.Missing, got.MissingSkippedProtected, got.EmptyRootGuarded, errors, missing, protected, guarded)
+		}
+	}
+
+	addBook(rootA, "Good", 1)
+	addBook(rootA, "Broken", 2)
+	addBook(rootB, "Other", 2)
+	scan("one unreadable book", 1, 0, 0, false)
+
+	// Root B goes offline: its two files are kept, not marked missing.
+	if err := os.RemoveAll(rootB); err != nil {
+		t.Fatal(err)
+	}
+	scan("root offline", 1, 0, 2, false)
+
+	// Root B comes back as an empty mountpoint.
+	if err := os.Mkdir(rootB, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	scan("root suspect-empty", 1, 0, 2, false)
+
+	// Root B can be stat'ed but not read.
+	if os.Geteuid() != 0 {
+		if err := os.Chmod(rootB, 0); err != nil {
+			t.Fatal(err)
+		}
+		// A failed step must not leave t.TempDir unable to remove root B.
+		t.Cleanup(func() { _ = os.Chmod(rootB, 0o755) })
+		scan("root unreadable", 1, 0, 2, false)
+		if err := os.Chmod(rootB, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Both roots walk empty: the guard blocks cleanup until it is confirmed.
+	if err := os.RemoveAll(filepath.Join(rootA, "Some Author")); err != nil {
+		t.Fatal(err)
+	}
+	scan("every root empty", 0, 0, 0, true)
+
+	// Every root offline: the scan reconciles nothing and keeps all three
+	// indexed files.
+	if err := os.RemoveAll(base); err != nil {
+		t.Fatal(err)
+	}
+	scan("every root offline", 0, 0, 3, false)
+}
+
 // TestScanFolderBookLibrariesReportCatalogChangesDB covers issue #5526: ebook
 // and manga library and subtree scans returned an empty ScanResult, so library
 // ingest never announced the change and Home rows kept the old titles until

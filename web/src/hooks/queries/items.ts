@@ -117,6 +117,15 @@ interface RefreshItemMetadataContext {
 
 const itemMetadataRefreshKey = ["items", "metadata-refresh"] as const;
 
+/** A series' seasons and episodes changed: a refresh or a renumber reloads them. */
+export function invalidateSeriesEpisodes(queryClient: QueryClient, seriesId: string) {
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: episodeKeys.seasons(seriesId) }),
+    queryClient.invalidateQueries({ queryKey: ["catalog", "series", seriesId, "seasons"] }),
+    queryClient.invalidateQueries({ queryKey: episodeKeys.all }),
+  ]);
+}
+
 export function useRefreshItemMetadata() {
   const queryClient = useQueryClient();
   const { awaitAdminJob } = useRealtimeEventsActions();
@@ -198,13 +207,7 @@ export function useRefreshItemMetadata() {
       }
 
       if (item.type === "series") {
-        await Promise.all([
-          queryClient.invalidateQueries({ queryKey: episodeKeys.seasons(item.content_id) }),
-          queryClient.invalidateQueries({
-            queryKey: ["catalog", "series", item.content_id, "seasons"],
-          }),
-          queryClient.invalidateQueries({ queryKey: episodeKeys.all }),
-        ]);
+        await invalidateSeriesEpisodes(queryClient, item.content_id);
       } else if ((item.type === "season" || item.type === "episode") && item.series_id) {
         await Promise.all([
           queryClient.invalidateQueries({ queryKey: ["items", "detail", item.series_id] }),
@@ -628,13 +631,7 @@ export function useApplyItemMatch() {
       ]);
 
       if (item.type === "series") {
-        await Promise.all([
-          queryClient.invalidateQueries({ queryKey: episodeKeys.seasons(item.content_id) }),
-          queryClient.invalidateQueries({
-            queryKey: ["catalog", "series", item.content_id, "seasons"],
-          }),
-          queryClient.invalidateQueries({ queryKey: episodeKeys.all }),
-        ]);
+        await invalidateSeriesEpisodes(queryClient, item.content_id);
       } else if ((item.type === "season" || item.type === "episode") && item.series_id) {
         await Promise.all([
           queryClient.invalidateQueries({ queryKey: ["items", "detail", item.series_id] }),

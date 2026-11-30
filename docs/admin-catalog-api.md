@@ -431,7 +431,11 @@ any refresh does, and keeps the base row's title, overview and tagline. When
 the refresh adopts that language as the item's own, because every library
 holding the item uses it, the base row is rewritten in it instead. Clients
 that can't read the capability document, such as delegated curators, can send
-`reset` and treat a `422` as a server without it. A
+`reset` and treat a `422` as a server without it, unless its field error at
+`body.mode` has the code `reordered_series`: a reset of one season or episode
+of a series that uses its own episode order
+([architecture/episode-ordering.md](architecture/episode-ordering.md)) answers
+that before any job is queued, and resetting the series works. A
 series reset leaves its seasons' and episodes' locks alone, and artwork follows
 the ordinary refresh rules.
 
@@ -494,6 +498,65 @@ non-retryable. Web actions disable both mutation retries and authentication
 replay. No additional optimistic concurrency or request replay receipt is
 introduced. Existing native viewers and Jellyfin reads remain separate from
 these curation actions.
+
+## Episode order
+
+Admins and profiles with metadata curation choose how a series orders its
+episodes ([architecture/episode-ordering.md](architecture/episode-ordering.md)).
+
+- `GET /api/v2/admin/items/{id}/episode-order` (`getAdminEpisodeOrder`) answers
+  the series' `choice` (`provider`, `order_id`, `file_order`, `layout`),
+  `inherited` while it follows its library, `library_provider`, the stored
+  `order_name`, and each remote episode provider's `orders`, with the order's
+  `ETag`. `?orders=false` skips asking the providers.
+- `file_order` is empty for the files named in the series' provider's default
+  order, `tvdb` or `tmdb` for that provider's default order, or `order` for the
+  chosen `order_id` itself, before the layout renumbers it. Without an
+  `order_id`, `order` is stored as empty.
+- `PUT …/episode-order` (`setAdminEpisodeOrder`) requires `If-Match` with the
+  order's `ETag` (`428` without it, `412` with the current tag when stale),
+  stores the choice and answers `202` with the metadata refresh job that applies
+  it. Default values (empty provider, order and file order, layout `seasons`)
+  return the series to its library's order; an arrangement stays stored. Layout
+  `custom` needs an arrangement saved first, else `422`. Its episodes belong to
+  the provider the seasons were arranged from: an empty provider takes that one,
+  and another provider is a `422`.
+- `GET /api/v2/admin/items/{id}/custom-seasons` (`getAdminCustomSeasons`)
+  answers the arranged seasons, each with its admin `title` and `overview`, the
+  base order's `provider_title` and `provider_overview` for its number, and its
+  episodes in order (`key`, provider numbers, linked `file`,
+  `placed_automatically`, the provider's `still_url`), and each season's uploaded
+  `poster` with its `poster_url` and the base order's `provider_poster_url`. A
+  stored arrangement opens on the order it was made from. Without one
+  (`saved: false`), or with `start_over=true` and a base order in `provider`,
+  `order_id` and `file_order`, it starts from that order's seasons; when the
+  chosen provider has no episodes for the series, the base names the provider
+  that numbered it. The seasons and episodes are the remote providers'
+  structure, so an episode only a local NFO describes is not among them. It
+  also reports how the series' files fit the base order (`file_count`,
+  `matched_files`, `unmatched_files`) and `file_order_fits`: how many files each
+  file order would place. `titled_files` and `title_matches` in each fit count
+  the placed files whose name carries a title and those whose title agrees with
+  the episode's, which tells apart file orders that place the same number of
+  files. It carries the order's `ETag`.
+- `POST …/custom-seasons/posters` (`uploadAdminCustomSeasonPoster`) stores an
+  uploaded poster (JPEG, PNG or WebP, at most 10 MiB) for the series' arranged
+  seasons without publishing it, and answers its `poster` reference and
+  `poster_url`. A season save names it in the season's `poster`; a reference
+  this series has no upload for answers `422`. The poster stays with that
+  season wherever it moves; a season that drops it gets the provider's poster
+  back.
+- `PUT …/custom-seasons` (`setAdminCustomSeasons`) stores the arrangement, with
+  regular seasons numbered 1…N and season 0 for specials, switches the series
+  to the `custom` layout and to the provider its episode keys belong to, and
+  queues the refresh, guarded and answered like `setAdminEpisodeOrder`.
+
+Series detail carries `episode_order` (provider, order and its name, layout,
+file order, and `custom_arrangement` when arranged seasons place an episode
+elsewhere than the provider's default order) while the series has its own
+order, and `getLibraryCapabilities` reports `episode_ordering`. Reset to
+Provider (`refreshAdminItemMetadata` with `mode: reset`) of one season or
+episode of a series in its own order fails; reset the series instead.
 
 ## Episode and movie marker analysis
 

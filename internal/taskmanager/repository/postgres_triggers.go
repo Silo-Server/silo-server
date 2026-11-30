@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -67,7 +68,7 @@ func readSchedule(ctx context.Context, tx pgx.Tx, taskKey string) (taskmanager.S
 	if err != nil {
 		return snapshot, err
 	}
-	rows, err := tx.Query(ctx, `SELECT type, interval, time_of_day, day_of_week, max_runtime FROM task_triggers WHERE task_key=$1 ORDER BY id`, taskKey)
+	rows, err := tx.Query(ctx, `SELECT type, interval, time_of_day, day_of_week, max_runtime, created_at FROM task_triggers WHERE task_key=$1 ORDER BY id`, taskKey)
 	if err != nil {
 		return snapshot, fmt.Errorf("getting task triggers: %w", err)
 	}
@@ -81,8 +82,9 @@ func readSchedule(ctx context.Context, tx pgx.Tx, taskKey string) (taskmanager.S
 			timeOfDay *string
 			dayOfWeek *int
 			maxRT     *int64
+			createdAt time.Time
 		)
-		if err := rows.Scan(&trigType, &interval, &timeOfDay, &dayOfWeek, &maxRT); err != nil {
+		if err := rows.Scan(&trigType, &interval, &timeOfDay, &dayOfWeek, &maxRT, &createdAt); err != nil {
 			return snapshot, fmt.Errorf("scanning task trigger: %w", err)
 		}
 		cfg.Type = taskmanager.TriggerType(trigType)
@@ -99,6 +101,11 @@ func readSchedule(ctx context.Context, tx pgx.Tx, taskKey string) (taskmanager.S
 			cfg.MaxRuntimeMs = *maxRT
 		}
 		snapshot.Triggers = append(snapshot.Triggers, cfg)
+		// ReplaceSchedule saves every trigger in one transaction, so they
+		// share created_at.
+		if snapshot.SavedAt.IsZero() {
+			snapshot.SavedAt = createdAt
+		}
 	}
 	return snapshot, rows.Err()
 }
