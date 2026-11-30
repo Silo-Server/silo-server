@@ -9360,6 +9360,21 @@ func (s *MetadataService) rebindItemOnto(ctx context.Context, fromContentID, toC
 			`,
 			args: []any{fromContentID, rebindDeletableStatuses(allowMatchedSource)},
 		},
+		{
+			// A source the delete keeps (a matched item with durable IDs) has
+			// no library, files or provider IDs left, but its episodes keep
+			// their TMDB, TVDB and IMDb IDs. Those are unique across episodes,
+			// so the target's episodes could not store them and kept their
+			// placeholders (#4613). A deleted source took its episodes along.
+			name: "release kept source episodes' external ids",
+			sql: `
+				UPDATE episodes
+				SET tmdb_id = '', tvdb_id = '', imdb_id = '', updated_at = NOW()
+				WHERE series_id = $1
+				  AND (tmdb_id <> '' OR tvdb_id <> '' OR imdb_id <> '')
+			`,
+			args: []any{fromContentID},
+		},
 	}
 
 	// Move user state (progress, history, favorites, ...) onto the surviving
