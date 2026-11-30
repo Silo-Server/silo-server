@@ -12,6 +12,7 @@ import (
 	evt "github.com/Silo-Server/silo-server/internal/events"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/userstore"
+	"github.com/Silo-Server/silo-server/internal/watchstate"
 )
 
 const syncProgressStatusError = "error"
@@ -38,6 +39,9 @@ type ProgressHandler struct {
 	SettingsRepo    PlaybackSettingsReader
 	EventsHub       *evt.Hub
 	signalsNotifier SignalsChangedNotifier
+	// CompletionObserver hears about each item a write marks watched; it
+	// takes a finished movie off the watchlist. Optional.
+	CompletionObserver watchstate.CompletionObserver
 }
 
 // NewProgressHandler creates a new ProgressHandler.
@@ -331,6 +335,7 @@ func (h *ProgressHandler) SyncProgress(ctx context.Context, userID int, profileI
 		}
 
 		var updateErr error
+		applied := true
 		switch {
 		case item.UpdatedAt != nil:
 			// Offline-queued event: clamp the client event time and merge
@@ -346,7 +351,9 @@ func (h *ProgressHandler) SyncProgress(ctx context.Context, userID int, profileI
 			}
 			pos, completed, skip := userstore.ResolveProgressState(item.Position, item.Duration, thresholds)
 			if !skip {
-				_, updateErr = store.SetProgressIfNewer(ctx, profileID, item.MediaItemID, pos, item.Duration, completed, eventAt)
+				applied, updateErr = store.SetProgressIfNewer(ctx, profileID, item.MediaItemID, pos, item.Duration, completed, eventAt)
+			} else {
+				applied = false
 			}
 		case item.ForceOverwrite:
 			updateErr = store.SetProgress(ctx, profileID, item.MediaItemID, item.Position, item.Duration, thresholds)
@@ -360,6 +367,9 @@ func (h *ProgressHandler) SyncProgress(ctx context.Context, userID int, profileI
 		} else {
 			result.Status = "ok"
 			hadSuccessfulUpdate = true
+			if _, watched, _ := userstore.ResolveProgressState(item.Position, item.Duration, thresholds); applied && watched && h.CompletionObserver != nil {
+				h.CompletionObserver.HandleWatchedCompleted(ctx, userID, profileID, []string{item.MediaItemID})
+			}
 		}
 
 		results = append(results, result)

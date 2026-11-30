@@ -159,3 +159,35 @@ func TestSyncProgressEventsNameTheEpisodeSeries(t *testing.T) {
 		t.Fatalf("failed lookup named series %q", got["episode-1"])
 	}
 }
+
+func (s *bulkProgressStore) SetProgress(_ context.Context, profile, item string, _, _ float64, _ userstore.ProgressThresholds) error {
+	s.profiles = append(s.profiles, profile)
+	s.items = append(s.items, item)
+	return nil
+}
+
+// TestSyncProgressReportsWatchedItems covers a client's progress snapshot
+// that finishes an item: like a stop, it reports the watch, which takes a
+// finished movie off the watchlist. A snapshot short of the threshold does not.
+func TestSyncProgressReportsWatchedItems(t *testing.T) {
+	h := NewProgressHandler(&bulkProgressProvider{store: &bulkProgressStore{}})
+	observer := &recordingCompletionObserver{}
+	h.CompletionObserver = observer
+	out, err := h.SyncProgress(t.Context(), 17, "profile", []ProgressSyncUpdate{
+		{MediaItemID: "finished", Position: 3500, Duration: 3600, ForceOverwrite: true},
+		{MediaItemID: "halfway", Position: 1800, Duration: 3600, ForceOverwrite: true},
+		{MediaItemID: "finished-bridge", Position: 3500, Duration: 3600},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range out {
+		if r.Status != "ok" {
+			t.Fatalf("result = %+v", out)
+		}
+	}
+	got := [][]string{{"finished"}, {"finished-bridge"}}
+	if len(observer.calls) != len(got) || observer.calls[0][0] != got[0][0] || observer.calls[1][0] != got[1][0] {
+		t.Fatalf("completions = %v, want %v", observer.calls, got)
+	}
+}
