@@ -2415,7 +2415,7 @@ func (h *ItemsHandler) idsUnderParent(ctx context.Context, session *Session, que
 		for _, id := range members {
 			isMember[id] = true
 		}
-		if err := h.addMemberSeriesEpisodes(ctx, query, isMember); err != nil {
+		if err := h.addMemberSeriesEpisodes(ctx, session, query, isMember); err != nil {
 			return query, false, err
 		}
 		query.specificIDs = slices.DeleteFunc(slices.Clone(query.specificIDs), func(id string) bool { return !isMember[id] })
@@ -2428,9 +2428,9 @@ func (h *ItemsHandler) idsUnderParent(ctx context.Context, session *Session, que
 
 // addMemberSeriesEpisodes marks the named episodes of member series as
 // members when the same request without Ids would list the collection's
-// leaves, which expand its series into their episodes (#5651). The browse
-// that follows applies the viewer's access to them.
-func (h *ItemsHandler) addMemberSeriesEpisodes(ctx context.Context, query itemsQuery, isMember map[string]bool) error {
+// leaves, which expand its series into their episodes (#5651). Like that
+// expansion, it keeps only the episodes the viewer can see.
+func (h *ItemsHandler) addMemberSeriesEpisodes(ctx context.Context, session *Session, query itemsQuery, isMember map[string]bool) error {
 	if !query.wantsCollectionLeaves() || !query.allowsItemType(compatEpisodeType) || h.episodeRepo == nil {
 		return nil
 	}
@@ -2447,9 +2447,19 @@ func (h *ItemsHandler) addMemberSeriesEpisodes(ctx context.Context, query itemsQ
 	if err != nil {
 		return err
 	}
+	var candidates []string
 	for _, episode := range episodes {
 		if episode != nil && isMember[episode.SeriesID] {
-			isMember[episode.ContentID] = true
+			candidates = append(candidates, episode.ContentID)
+		}
+	}
+	visible, err := h.visibleEpisodeIDs(ctx, session, candidates)
+	if err != nil {
+		return err
+	}
+	for _, id := range candidates {
+		if visible[id] {
+			isMember[id] = true
 		}
 	}
 	return nil

@@ -57,6 +57,20 @@ type mixedBrowseEpisodes struct {
 	fakeSeasonEpisodeRepo
 	all   []*models.Episode
 	pages []catalog.BrowseFilters
+	// noFiles names episodes without a live file, which the viewer can't see.
+	noFiles map[string]bool
+}
+
+// HasFilesByIDs reports every known episode outside noFiles as having a live
+// file.
+func (r *mixedBrowseEpisodes) HasFilesByIDs(_ context.Context, ids []string) (map[string]bool, error) {
+	out := make(map[string]bool, len(ids))
+	for _, episode := range r.all {
+		if slices.Contains(ids, episode.ContentID) && !r.noFiles[episode.ContentID] {
+			out[episode.ContentID] = true
+		}
+	}
+	return out, nil
 }
 
 func (r *mixedBrowseEpisodes) BrowseEpisodes(_ context.Context, seriesID, seasonID string, _ *int, _ string, f catalog.BrowseFilters, _ catalog.AccessFilter, includeTotal bool) ([]*models.Episode, int, error) {
@@ -225,13 +239,16 @@ func TestFavoritesAndIdsWithEpisodeAndOtherTypesIncludeEpisodes(t *testing.T) {
 		// A recursive lookup under a collection that holds a series keeps the
 		// series' episodes too, as the recursive Episode listing does (#5651).
 		{"IncludeItemTypes=Episode&Recursive=true", []string{"ep-1", "ep-3"}, "collection-series", []string{"ep-1", "ep-3"}},
-		{"IncludeItemTypes=Movie,Episode&Recursive=true", []string{"movie-2", "ep-2"}, "collection-series", []string{"ep-2"}},
+		{"IncludeItemTypes=Movie,Episode&Recursive=true", []string{"movie-2", "ep-1"}, "collection-series", []string{"ep-1"}},
+		// ep-2 has no live file, so the listing leaves it out and so does Ids.
+		{"IncludeItemTypes=Episode&Recursive=true", []string{"ep-1", "ep-2"}, "collection-series", []string{"ep-1"}},
 		{"IncludeItemTypes=Episode", []string{"ep-1"}, "collection-series", nil},
 		{"IncludeItemTypes=Series,Episode&Recursive=true", []string{"ep-1"}, "collection-series", nil},
 	} {
 		t.Run(fmt.Sprintf("%s/Ids=%v/ParentId=%s", tc.params, tc.ids, tc.parent), func(t *testing.T) {
 			movies := &mixedBrowseMovies{}
-			h, _ := newMixedBrowseHandler(movies)
+			h, episodes := newMixedBrowseHandler(movies)
+			episodes.noFiles = map[string]bool{"ep-2": true}
 			h.userData = &favoriteMoviesUserData{}
 			h.content = &mixedBrowseMoviesWithLibraries{mixedBrowseMovies: movies}
 			h.collections = &fakeCollectionSource{
