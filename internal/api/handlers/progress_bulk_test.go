@@ -6,6 +6,7 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/Silo-Server/silo-server/internal/access"
 	evt "github.com/Silo-Server/silo-server/internal/events"
@@ -17,6 +18,8 @@ type bulkProgressStore struct {
 	userstore.UserStore
 	profiles []string
 	items    []string
+	watched  map[string]bool // items whose stored progress is already watched
+	stale    map[string]bool // dated writes the store rejects as older
 }
 
 func (s *bulkProgressStore) UpdateProgress(_ context.Context, profile, item string, _, _ float64, _ userstore.ProgressThresholds) error {
@@ -166,17 +169,35 @@ func (s *bulkProgressStore) SetProgress(_ context.Context, profile, item string,
 	return nil
 }
 
+func (s *bulkProgressStore) GetProgress(_ context.Context, _, item string) (*userstore.WatchProgress, error) {
+	if s.watched[item] {
+		return &userstore.WatchProgress{MediaItemID: item, Completed: true}, nil
+	}
+	return nil, nil
+}
+
+func (s *bulkProgressStore) SetProgressIfNewer(_ context.Context, _, item string, _, _ float64, _ bool, _ time.Time) (bool, error) {
+	return !s.stale[item], nil
+}
+
 // TestSyncProgressReportsWatchedItems covers a client's progress snapshot
 // that finishes an item: like a stop, it reports the watch, which takes a
-// finished movie off the watchlist. A snapshot short of the threshold does not.
+// finished movie off the watchlist. A snapshot short of the threshold, one
+// for an item already watched (a retried final snapshot), and an offline
+// write older than the stored progress do not.
 func TestSyncProgressReportsWatchedItems(t *testing.T) {
-	h := NewProgressHandler(&bulkProgressProvider{store: &bulkProgressStore{}})
+	store := &bulkProgressStore{watched: map[string]bool{"already-watched": true}, stale: map[string]bool{"older-offline": true}}
+	h := NewProgressHandler(&bulkProgressProvider{store: store})
 	observer := &recordingCompletionObserver{}
 	h.CompletionObserver = observer
+	at := time.Now().Add(-time.Hour)
 	out, err := h.SyncProgress(t.Context(), 17, "profile", []ProgressSyncUpdate{
 		{MediaItemID: "finished", Position: 3500, Duration: 3600, ForceOverwrite: true},
 		{MediaItemID: "halfway", Position: 1800, Duration: 3600, ForceOverwrite: true},
 		{MediaItemID: "finished-bridge", Position: 3500, Duration: 3600},
+		{MediaItemID: "already-watched", Position: 3500, Duration: 3600, ForceOverwrite: true},
+		{MediaItemID: "newer-offline", Position: 3500, Duration: 3600, UpdatedAt: &at},
+		{MediaItemID: "older-offline", Position: 3500, Duration: 3600, UpdatedAt: &at},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -186,8 +207,12 @@ func TestSyncProgressReportsWatchedItems(t *testing.T) {
 			t.Fatalf("result = %+v", out)
 		}
 	}
-	got := [][]string{{"finished"}, {"finished-bridge"}}
-	if len(observer.calls) != len(got) || observer.calls[0][0] != got[0][0] || observer.calls[1][0] != got[1][0] {
-		t.Fatalf("completions = %v, want %v", observer.calls, got)
+	want := []string{"finished", "finished-bridge", "newer-offline"}
+	var got []string
+	for _, call := range observer.calls {
+		got = append(got, call...)
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("completions = %v, want %v", got, want)
 	}
 }

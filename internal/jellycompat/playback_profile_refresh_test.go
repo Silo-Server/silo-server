@@ -121,3 +121,30 @@ func TestPlaybackReportStoppedWithoutPositionRefreshesTasteProfile(t *testing.T)
 		})
 	}
 }
+
+type recordingCompatCompletions struct{ ids []string }
+
+func (r *recordingCompatCompletions) HandleWatchedCompleted(_ context.Context, _ int, _ string, ids []string) {
+	r.ids = append(r.ids, ids...)
+}
+
+// TestPlaybackReportCrossingTheThresholdReportsTheWatch covers a Jellyfin
+// player that never sends Stopped: the progress report that marks the item
+// watched reports the watch (which takes a finished movie off the
+// watchlist), once.
+func TestPlaybackReportCrossingTheThresholdReportsTheWatch(t *testing.T) {
+	play := newCompatProfileRefreshPlay(t)
+	completions := &recordingCompatCompletions{}
+	play.handler.completionObserver = completions
+
+	play.reportAt(false, 3230)
+	if len(completions.ids) != 0 {
+		t.Fatalf("below the threshold: completions = %v, want none", completions.ids)
+	}
+	for _, seconds := range []int64{3250, 3260} {
+		play.reportAt(false, seconds)
+	}
+	if len(completions.ids) != 1 || completions.ids[0] == "" {
+		t.Fatalf("after the crossing: completions = %v, want one", completions.ids)
+	}
+}

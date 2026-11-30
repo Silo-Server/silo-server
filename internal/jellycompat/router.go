@@ -203,6 +203,7 @@ func NewRouter(deps Dependencies) chi.Router {
 	if deps.RecWorker != nil {
 		playbackHandler.signalsNotifier = deps.RecWorker
 	}
+	playbackHandler.completionObserver = deps.WatchCompletionObserver
 	playbackHandler.SettingsRepo = deps.SettingsRepo
 	playbackHandler.ratings = shownRatings
 	playbackHandler.RecipeNodeStore = deps.RecipeNodeStore
