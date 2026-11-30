@@ -899,9 +899,10 @@ func TestSwapCarriesOnlyForTheSameDeployment(t *testing.T) {
 // restored database the live server's own settings after it clears what the
 // backup's key cannot read and the outbound credentials it cannot carry, so
 // it never tells the operator to enter again what the live server supplies,
-// such as its AI providers. What the live server does not have is still
-// listed, as is a unit it holds no credential of: a push relay waiting to
-// be registered again.
+// such as its AI providers. What the restored server keeps from the
+// backup and this key cannot read is still listed, as is a unit the live
+// server holds no credential of: a push relay waiting to be registered
+// again.
 func TestSwapReportsOnlyWhatTheRestoredServerLacks(t *testing.T) {
 	f := newSwapFixture(t)
 	f.ctl.liveServerID = "another-deployment"
