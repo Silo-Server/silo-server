@@ -2389,8 +2389,9 @@ func withoutEpisodeType(query itemsQuery) itemsQuery {
 // handleBrowseItems with such a ParentId. A series or season holds no movies or
 // series, so only the episode browse, which keeps to that parent, can match. A
 // collection keeps the named members, and the browse then matches them like
-// any other named items, member episodes of a smart collection included. ok is
-// false when no named item can match.
+// any other named items, member episodes of a smart collection included. A
+// recursive lookup that allows episodes also keeps the episodes of member
+// series. ok is false when no named item can match.
 func (h *ItemsHandler) idsUnderParent(ctx context.Context, session *Session, query itemsQuery) (itemsQuery, bool, error) {
 	switch {
 	case len(query.specificIDs) == 0:
@@ -2414,12 +2415,44 @@ func (h *ItemsHandler) idsUnderParent(ctx context.Context, session *Session, que
 		for _, id := range members {
 			isMember[id] = true
 		}
+		if err := h.addMemberSeriesEpisodes(ctx, query, isMember); err != nil {
+			return query, false, err
+		}
 		query.specificIDs = slices.DeleteFunc(slices.Clone(query.specificIDs), func(id string) bool { return !isMember[id] })
 		query.parentCollectionID = ""
 		return query, len(query.specificIDs) > 0, nil
 	default:
 		return query, true, nil
 	}
+}
+
+// addMemberSeriesEpisodes marks the named episodes of member series as
+// members when the lookup is recursive and allows episodes, as the recursive
+// Episode listing of a collection expands its series (#5651). The browse that
+// follows applies the viewer's access to them.
+func (h *ItemsHandler) addMemberSeriesEpisodes(ctx context.Context, query itemsQuery, isMember map[string]bool) error {
+	if !query.recursive || !query.allowsItemType(compatEpisodeType) || h.episodeRepo == nil {
+		return nil
+	}
+	var named []string
+	for _, id := range query.specificIDs {
+		if !isMember[id] {
+			named = append(named, id)
+		}
+	}
+	if len(named) == 0 {
+		return nil
+	}
+	episodes, err := h.episodeRepo.GetByIDs(ctx, named)
+	if err != nil {
+		return err
+	}
+	for _, episode := range episodes {
+		if episode != nil && isMember[episode.SeriesID] {
+			isMember[episode.ContentID] = true
+		}
+	}
+	return nil
 }
 
 // mixedEpisodeBrowser returns the episode browse when a search lists Episode

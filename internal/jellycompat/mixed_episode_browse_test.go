@@ -222,6 +222,11 @@ func TestFavoritesAndIdsWithEpisodeAndOtherTypesIncludeEpisodes(t *testing.T) {
 		{"IncludeItemTypes=Movie,Episode&Recursive=true", []string{"movie-1", "ep-1", "ep-2"}, "collection-smart", []string{"ep-2"}},
 		{"IncludeItemTypes=Episode&Recursive=true", []string{"ep-1", "ep-2"}, "collection-smart", []string{"ep-2"}},
 		{"IncludeItemTypes=Movie&Recursive=true", []string{"movie-1"}, "collection-hidden", nil},
+		// A recursive lookup under a collection that holds a series keeps the
+		// series' episodes too, as the recursive Episode listing does (#5651).
+		{"IncludeItemTypes=Episode&Recursive=true", []string{"ep-1", "ep-3"}, "collection-series", []string{"ep-1", "ep-3"}},
+		{"IncludeItemTypes=Movie,Episode&Recursive=true", []string{"movie-2", "ep-2"}, "collection-series", []string{"ep-2"}},
+		{"IncludeItemTypes=Episode", []string{"ep-1"}, "collection-series", nil},
 	} {
 		t.Run(fmt.Sprintf("%s/Ids=%v/ParentId=%s", tc.params, tc.ids, tc.parent), func(t *testing.T) {
 			movies := &mixedBrowseMovies{}
@@ -233,10 +238,12 @@ func TestFavoritesAndIdsWithEpisodeAndOtherTypesIncludeEpisodes(t *testing.T) {
 					{ID: "collection-1", LibraryID: 1, Title: "Picks", Visibility: "visible"},
 					{ID: "collection-smart", LibraryID: 1, Title: "Episodes", Visibility: "visible", CollectionType: "smart", QueryDefinition: []byte(`{"media_scope":"episode","match":"all","groups":[{"match":"all","rules":[{"field":"show_title","op":"is","value":"Series"}]}]}`)},
 					{ID: "collection-hidden", LibraryID: 1, Title: "Hidden", Visibility: "hidden"},
+					{ID: "collection-series", LibraryID: 1, Title: "Shows", Visibility: "visible"},
 				},
 				items: map[string][]*models.LibraryCollectionItem{
 					"collection-1":      {{MediaItemID: "movie-1"}},
 					"collection-hidden": {{MediaItemID: "movie-1"}},
+					"collection-series": {{MediaItemID: "series"}},
 				},
 			}
 			h.queryExecutor = &fixedSmartMembers{ids: []string{"ep-2"}}
