@@ -69,8 +69,15 @@ func TestKeyframeReadsLiftErrorLimitOnlyInSoftware(t *testing.T) {
 			args, _, err := buildArgs(samples, attempt, hardwareDecode{Accel: "videotoolbox"}, 0)
 			return args, err
 		},
-		"sheets": func(attempt Attempt) ([]string, error) {
-			return samples.keyframeInputArgs(keyframeSkipFrame, attempt), nil
+		"sheets list": func(attempt Attempt) ([]string, error) {
+			req := Request{Input: "/media/movie.mkv", Samples: &Samples{Seconds: []float64{10}}, Sheets: &SheetsOutput{}}
+			args, _, err := buildSheetsArgs(req, attempt, hardwareDecode{Accel: "videotoolbox"}, []listEntry{{sample: 10, inpoint: 10}}, "null", "", sampledSheetsList)
+			return args, err
+		},
+		"sheets window": func(attempt Attempt) ([]string, error) {
+			req := Request{Input: "/media/movie.mkv", Window: &Window{StartSeconds: 10, DurationSeconds: 30, KeyframesOnly: true}, Sheets: &SheetsOutput{}}
+			args, _, err := buildSheetsArgs(req, attempt, hardwareDecode{Accel: "videotoolbox"}, nil, "null", "", sheetsList{})
+			return args, err
 		},
 	}
 	for name, read := range reads {
