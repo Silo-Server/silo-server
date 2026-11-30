@@ -364,7 +364,12 @@ segment, a playlist, a control-socket frame or any other activity below.
 
 - After **5 minutes** without media, the session stops counting toward the
   account's stream limit, paused or not. It stays open, and counts again once
-  media is sent.
+  media is sent. A paused session also stops counting toward it **2 minutes**
+  after its last activity, outside the 90-second startup window.
+- Either way it still counts toward the transcode limit until it ends, because
+  its encoder is kept for it. Limits are checked when a stream starts: a
+  session that gets media again after another stream took its slot keeps
+  playing, even if the account is then over its stream limit.
 - After **30 minutes** without media, plus up to about a minute so that every
   server's deliveries are counted, the session ends, paused or not, however
   often its client reports. Neither the 90-second window nor the paused-session
@@ -386,11 +391,12 @@ These count as activity:
 not count.
 
 When a proxy node serves the media, this server does not see the media
-requests. Instead the node records delivery in Redis
-(`silo:playback-delivery:{session_id}`) as media bytes reach the client: only
-a playlist, segment, or progressive response with a 2xx status that actually
-sends bytes counts, and a long progressive response keeps counting while it
-flows. The node writes at most once every 20 seconds per session, and a record
+requests. Instead the node records delivery in Redis as bytes of a playlist,
+segment, or progressive response with a 2xx status reach the client, and a long
+progressive response keeps counting while it flows. Media that is playback
+progress goes to `silo:playback-delivery:{session_id}`; a playlist, an init
+segment or a segment sent again goes to `silo:playback-contact:{session_id}`.
+Both count as activity. The node writes at most once every 20 seconds per session, and a record
 expires six minutes after its last write. Delivery writes use a two-second
 deadline that also bounds socket I/O, even when Redis socket timeouts are
 disabled. On every sweep this server reads the records of its proxy-served
@@ -404,9 +410,9 @@ A client that fetches media without reporting progress, such as a Cast receiver
 whose sender phone went to sleep, therefore keeps its session while it plays.
 If Redis cannot be read, the sweep falls back to the other activity. Sessions
 created through the Jellyfin compatibility layer are not marked as
-proxy-served and do not read these records. A node keeps media that is playback
-progress apart from its other responses, such as playlists, so media a proxy
-sends counts for the two limits above, for Jellyfin sessions too. Progress
+proxy-served and do not get its longer graces. Any session, Jellyfin's
+included, reads these records once it has gone a minute without media, so media
+a proxy sends counts for the two limits above. Progress
 reports keep a session for about 30 minutes after its last media at most
 ([#666](https://github.com/Silo-Server/silo-server/issues/666)).
 
