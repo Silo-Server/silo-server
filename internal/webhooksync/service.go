@@ -289,9 +289,7 @@ func (s *Service) ProcessWebhookBounded(ctx context.Context, secret string, r *h
 	}
 	event, err := provider.ParseWebhook(s.localNetwork.Context(ctx, conn.UserID), conn, r)
 	if err == nil && event != nil && (!storableID(event.UserID) || !storableID(event.ExternalItemID)) {
-		// IDs are lookup keys, so unlike a user name they are not rewritten
-		// into text Postgres accepts.
-		err = fmt.Errorf("%w: user or item ID holds a NUL byte or invalid UTF-8", ErrWebhookBody)
+		err = errUnstorableID
 	}
 	if err != nil {
 		result.Outcome = OutcomeRejected
@@ -546,6 +544,11 @@ func (s *Service) failWebhook(ctx context.Context, connectionID string, result *
 	_ = s.repo.MarkWebhookError(ctx, connectionID, err.Error())
 	return result, err
 }
+
+// errUnstorableID rejects a delivery whose user or item ID Postgres would
+// refuse. IDs are lookup keys, so unlike a user name they are not rewritten
+// into text Postgres accepts.
+var errUnstorableID = fmt.Errorf("%w: user or item ID holds a NUL byte or invalid UTF-8", ErrWebhookBody)
 
 // storableID reports whether an external ID can be stored and looked up in
 // Postgres, which refuses NUL bytes and invalid UTF-8 in text.
