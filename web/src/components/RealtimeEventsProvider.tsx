@@ -1,6 +1,6 @@
 import { jellyfinCompatStatusKey } from "@/api/v2/jellyfinStatusCache";
 import { fetchAdminTaskJob } from "@/api/v2/adminTasks";
-import type { QueryClient, QueryFilters, QueryKey } from "@tanstack/react-query";
+import type { QueryClient, QueryFilters } from "@tanstack/react-query";
 import { useQueryClient } from "@tanstack/react-query";
 import type {
   AdminJob,
@@ -452,9 +452,9 @@ function applyScanUpdate(queryClient: QueryClient, scan: ScanRun, eventName: str
  * Refreshes the history import run lists after a run event. A bulk import
  * sends many events a second and the admin runs list reads each active run,
  * so the lists go through the coalescing refresh (one read now, then at
- * most one per window), not one refetch per event. An admin runs list that
- * is already polling its active runs is left to that poll, and the per-run
- * entries the list caches are skipped. Mappings carry no run state, so a
+ * most one per window), not one refetch per event. The per-run entries the
+ * admin list caches are skipped, and the scheduler leaves a list that is
+ * polling its active runs to that poll. Mappings carry no run state, so a
  * run event leaves them alone (#5261).
  */
 function updateHistoryImportCaches(
@@ -479,10 +479,7 @@ function updateHistoryImportCaches(
         Array.isArray(query.queryKey) &&
         query.queryKey[0] === adminKeys.historyImportAdminRuns({})[0] &&
         query.queryKey[1] === adminKeys.historyImportAdminRuns({})[1] &&
-        query.queryKey[2] !== "detail" &&
-        adminImportRunsPollInterval(
-          query.state as Parameters<typeof adminImportRunsPollInterval>[0],
-        ) === false,
+        query.queryKey[2] !== "detail",
     },
   );
 }
@@ -1118,20 +1115,29 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
       return;
     }
     const authorityActive = () => isEventsAuthorityActive(authority);
-    const allowRefetch = (queryKey: QueryKey) =>
-      !isDashboardQueryKey(queryKey) || allowDashboardRealtimeUpdatesRef.current;
     const adminRefresh = createRealtimeQueryRefreshScheduler(
       queryClient,
       authorityActive,
-      allowRefetch,
+      (queryKey) => !isDashboardQueryKey(queryKey) || allowDashboardRealtimeUpdatesRef.current,
     );
     // History imports get their own window: a bulk import's runs list reads
     // one run per request, and that read must not hold back the session,
-    // task and request refreshes sharing adminRefresh.
+    // task and request refreshes sharing adminRefresh. A runs list polling
+    // its active runs is left to that poll, checked when the refresh runs;
+    // one that is mid-read is still caught up after it, in case it fails.
     const historyImportRefresh = createRealtimeQueryRefreshScheduler(
       queryClient,
       authorityActive,
-      allowRefetch,
+      (queryKey) => {
+        const state = queryClient.getQueryState(queryKey);
+        return (
+          !state ||
+          state.fetchStatus === "fetching" ||
+          adminImportRunsPollInterval(
+            state as Parameters<typeof adminImportRunsPollInterval>[0],
+          ) === false
+        );
+      },
     );
     const refreshHistoryImports = (run?: HistoryImportRun) =>
       updateHistoryImportCaches(queryClient, historyImportRefresh.schedule, run);

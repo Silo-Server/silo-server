@@ -157,14 +157,14 @@ export function useAdminBulkRun() {
 /**
  * How often an admin runs list polls: while a run it shows is active, at the
  * shortest Retry-After those runs gave; not after an error or with none
- * active. Realtime events skip a list that is polling.
+ * active. Realtime refreshes leave a list that is polling to its poll.
  */
 export function adminImportRunsPollInterval(state: {
   status: string;
-  data?: { pages: { items: AdminImportRun[] }[] };
+  data?: { pages?: { items: AdminImportRun[] }[] };
 }): number | false {
   if (state.status === "error") return false;
-  const active = (state.data?.pages.flatMap((page) => page.items) ?? []).filter(importRunActive);
+  const active = (state.data?.pages?.flatMap((page) => page.items) ?? []).filter(importRunActive);
   return active.length ? Math.min(...active.map((run) => run.retryAfterMs ?? 5000)) : false;
 }
 

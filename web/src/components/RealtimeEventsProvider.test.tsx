@@ -1225,6 +1225,57 @@ describe("RealtimeEventsProvider", () => {
     expect(mappings).toHaveBeenCalledTimes(1);
   });
 
+  // An event that lands while a polling runs list is mid-read is caught up
+  // after that read, so a run that finished still shows if the read fails
+  // and the list stops polling.
+  it("catches up a polling history import runs list whose read fails during an event", async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const pollingKey = [...adminKeys.historyImportAdminRuns({ source_id: 2 }), "scope"];
+    let failRead: (error: Error) => void = () => {};
+    const pollingRuns = vi
+      .fn()
+      .mockResolvedValueOnce({
+        pages: [{ items: [{ id: "run-9", terminal: false }] }],
+        pageParams: [undefined],
+      })
+      .mockImplementationOnce(
+        () =>
+          new Promise((_, reject) => {
+            failRead = reject;
+          }),
+      )
+      .mockResolvedValue({
+        pages: [{ items: [{ id: "run-9", terminal: true }] }],
+        pageParams: [undefined],
+      });
+    mockState.profile = { id: "profile-1", has_pin: false };
+
+    await renderProvider(queryClient, <Observe queryKey={pollingKey} queryFn={pollingRuns} />);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(pollingRuns).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      void queryClient.refetchQueries({ queryKey: pollingKey });
+      await vi.advanceTimersByTimeAsync(0);
+      FakeWebSocket.instances[0]?.emitMessage({
+        type: "event",
+        channel: "history_import",
+        event: "history_import.completed",
+        data: { id: "run-9", status: "completed" },
+      });
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(pollingRuns).toHaveBeenCalledTimes(2);
+
+    await act(async () => {
+      failRead(new Error("refused"));
+      await vi.advanceTimersByTimeAsync(6_000);
+    });
+    expect(pollingRuns).toHaveBeenCalledTimes(3);
+  });
+
   it("refetches request state once per burst of request notifications, for any profile", async () => {
     const queryClient = new QueryClient();
     const refreshed = [
