@@ -22,6 +22,7 @@ type Schedule struct {
 	Revision int64
 	Triggers []TriggerConfig
 	// SavedAt is when Triggers were saved, or zero when there are none.
+	// GetSchedule sets it; the Schedule ReplaceSchedule returns leaves it zero.
 	SavedAt time.Time
 }
 
