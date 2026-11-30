@@ -50,7 +50,7 @@ func (s *Service) CreateMapping(ctx context.Context, input CreateMappingInput) (
 // ListMappings returns a source's mappings, or every source's when sourceID is
 // nil, enriched with Silo user/profile names.
 func (s *Service) ListMappings(ctx context.Context, sourceID *int) ([]UserMapping, error) {
-	return s.repo.ListMappingsForSource(ctx, sourceID)
+	return s.repo.ListMappings(ctx, sourceID)
 }
 
 // GetMapping returns a single mapping by ID.

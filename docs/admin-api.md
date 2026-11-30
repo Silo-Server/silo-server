@@ -2507,7 +2507,8 @@ clear, return 204. Mapping labels and import timestamps are not canonical editor
 
 Lists return `items` and `page`; follow the opaque `next_cursor`. Limits default to 50
 and cannot exceed 200. Mapping and run lists optionally filter by `source_id`; without
-it they list every source's. Source and mapping configuration sets and upstream user discovery are read as
+it they are not filtered by source, so the run list also includes personal runs that have
+no source. Source and mapping configuration sets and upstream user discovery are read as
 sets and exposed in bounded ID-ordered pages. Run history uses database keyset paging.
 Cursors are bound to the acting account, profile, operation, and filter. IDs are strings
 and run timestamps are UTC instants.

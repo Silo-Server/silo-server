@@ -95635,12 +95635,12 @@
             }
           },
           {
-            "description": "Lists only this history import source's rows; absent, every source's are listed",
+            "description": "Lists only this history import source's rows; absent, the list is not filtered by source",
             "explode": false,
             "in": "query",
             "name": "source_id",
             "schema": {
-              "description": "Lists only this history import source's rows; absent, every source's are listed",
+              "description": "Lists only this history import source's rows; absent, the list is not filtered by source",
               "examples": [
                 "1"
               ],
@@ -97052,12 +97052,12 @@
             }
           },
           {
-            "description": "Lists only this history import source's rows; absent, every source's are listed",
+            "description": "Lists only this history import source's rows; absent, the list is not filtered by source",
             "explode": false,
             "in": "query",
             "name": "source_id",
             "schema": {
-              "description": "Lists only this history import source's rows; absent, every source's are listed",
+              "description": "Lists only this history import source's rows; absent, the list is not filtered by source",
               "examples": [
                 "1"
               ],

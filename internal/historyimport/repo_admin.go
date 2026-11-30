@@ -55,9 +55,9 @@ func (r *Repository) CreateMapping(ctx context.Context, input CreateMappingInput
 	return r.createMappingChecked(ctx, input)
 }
 
-// ListMappingsForSource lists one source's mappings, or every source's when
+// ListMappings lists one source's mappings, or every source's when
 // sourceID is nil.
-func (r *Repository) ListMappingsForSource(ctx context.Context, sourceID *int) ([]UserMapping, error) {
+func (r *Repository) ListMappings(ctx context.Context, sourceID *int) ([]UserMapping, error) {
 	rows, err := r.pool.Query(ctx, `
 		SELECT m.id, m.source_id, m.external_user_id, m.external_user_name,
 		       m.silo_user_id, m.silo_profile_id, m.last_imported_at,

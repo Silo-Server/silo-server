@@ -215,6 +215,18 @@ func adminHistoryID(id ID) (int, *Problem) {
 	}
 	return n, nil
 }
+
+// adminHistoryOptionalID parses an optional source_id filter; absent is nil.
+func adminHistoryOptionalID(id ID) (*int, *Problem) {
+	if id == "" {
+		return nil, nil
+	}
+	n, p := adminHistoryID(id)
+	if p != nil {
+		return nil, p
+	}
+	return &n, nil
+}
 func (reg *Registry) getAdminHistorySource(ctx context.Context, in *AdminHistoryImportIDInput) (*AdminHistoryImportSourceOutput, error) {
 	s, p := reg.adminHistoryImports()
 	if p != nil {
