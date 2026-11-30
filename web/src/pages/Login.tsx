@@ -540,7 +540,7 @@ export default function Login() {
           {oauthError && (
             <div
               role="alert"
-              className="border-destructive/30 bg-destructive/10 text-destructive rounded-md border p-3 text-sm"
+              className="border-destructive/30 bg-destructive/10 text-destructive-label rounded-md border p-3 text-sm"
             >
               {oauthFailureText(oauthError)}
             </div>
@@ -548,7 +548,7 @@ export default function Login() {
           {loginRefusal && (
             <div
               role="alert"
-              className="border-destructive/30 bg-destructive/10 text-destructive rounded-md border p-3 text-sm"
+              className="border-destructive/30 bg-destructive/10 text-destructive-label rounded-md border p-3 text-sm"
             >
               {loginRefusal}
             </div>

@@ -36,8 +36,12 @@ episodes and keeps them apart until the structure is chosen
 3. Other providers only fill empty fields of the structure's episodes, through
    the **bridge** (`bridgeEpisodes`): a shared provider ID, then equal-size
    runs of consecutive same-day episodes, then the same numbers on the same
-   day, then the gaps between matched neighbours. A bridged episode keeps the
-   structure provider's season and number.
+   day, then the gaps between matched neighbours, and last the same numbers
+   on air dates a day apart. That last pass compares the structure episode's
+   default-order numbers and pairs only in a regular season where both
+   providers list the same episode numbers, each once, and no stronger match
+   pairs different numbers. A bridged episode keeps the structure provider's
+   season and number.
 4. Local NFO data describes the library's files, so it is numbered in the
    series' file order. It merges into the episode whose file numbers match
    (`mergeLocalEpisodes`, after `assignFileNumbers`), in chain order, and the

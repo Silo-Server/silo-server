@@ -53,10 +53,15 @@ export function MiniBar({
   const hasNextChapter =
     playback.currentChapter != null && playback.currentChapter.index + 1 < playback.chapters.length;
 
+  // Starts where the shell's sidebar ends. `--app-sidebar-offset` snaps when
+  // the sidebar collapses or expands on a title's page, while the sidebar
+  // animates; `follows-sidebar-collapse` (app.css) carries the bar's start
+  // edge along with the sidebar's instead. The bar is pinned to the sidebar's
+  // edge, so the class's default hold (the sidebar's full travel) applies.
   return (
     <div
       ref={barRef}
-      className="bg-background fixed end-0 bottom-0 z-40 border-t px-3 pt-2 pb-2 shadow-lg sm:px-6"
+      className="bg-background follows-sidebar-collapse fixed end-0 bottom-0 z-40 border-t px-3 pt-2 pb-2 shadow-lg sm:px-6"
       style={{ insetInlineStart: "var(--app-sidebar-offset, 0px)" }}
     >
       <SeekBar

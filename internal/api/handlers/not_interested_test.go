@@ -155,6 +155,31 @@ func TestPersonalListPagesKeepVisibleEpisodesDB(t *testing.T) {
 			}
 		}
 	}
+
+	// Once an admin clears the episode's title, its card is titled "Episode 3",
+	// as the catalog's own episode reads title it, not "".
+	if _, err := pool.Exec(ctx, `UPDATE episodes SET title = '' WHERE content_id = $1`, episode); err != nil {
+		t.Fatalf("clear episode title: %v", err)
+	}
+	h := NewPersonalDataHandler(testUserStoreProvider{store: pgStore}, catalog.NewItemRepository(pool))
+	h.SetEpisodeRepo(catalog.NewEpisodeRepository(pool))
+	viewer := PersonalListViewer{UserID: pgUser, ProfileID: "p1", Access: catalog.AccessFilter{UserID: pgUser, ProfileID: "p1", AllowedLibraryIDs: []int{tv}}}
+	_, favCards, favErr := h.ListFavoritesPage(ctx, viewer, nil, 10)
+	_, watchCards, watchErr := h.ListWatchlistPage(ctx, viewer, nil, 10)
+	if favErr != nil || watchErr != nil {
+		t.Fatalf("untitled episode lists: favorites %v, watchlist %v", favErr, watchErr)
+	}
+	for list, cards := range map[string][]CollectionItemView{"favorites": favCards, "watchlist": watchCards} {
+		title := "no card"
+		for _, c := range cards {
+			if c.ContentID == episode {
+				title = c.Title
+			}
+		}
+		if title != "Episode 3" {
+			t.Errorf("%s untitled episode card title = %q, want %q", list, title, "Episode 3")
+		}
+	}
 }
 
 // episodeCardContextOf renders the series and numbers an episode card

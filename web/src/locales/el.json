@@ -154389,6 +154389,12 @@
       "value": "Ενεργοποίηση υποτίτλων"
     }
   ],
+  "web.subtitles.menu.generateWithAi": [
+    {
+      "type": 0,
+      "value": "Δημιουργία υποτίτλων με AI…"
+    }
+  ],
   "web.subtitles.menu.heading": [
     {
       "type": 0,
