@@ -269,7 +269,7 @@ func (r *Repository) UpsertSeenUser(ctx context.Context, connectionID, externalU
 			external_user_name = EXCLUDED.external_user_name,
 			last_seen_at = NOW(),
 			updated_at = NOW()`,
-		connectionID, externalUserID, externalUserName,
+		connectionID, externalUserID, storableText(externalUserName),
 	)
 	if err != nil {
 		return fmt.Errorf("upserting seen external user: %w", err)

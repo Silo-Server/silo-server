@@ -1,7 +1,10 @@
 package webhooksync
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http/httptest"
 	"os"
@@ -192,5 +195,34 @@ func TestWebhookSyncStoresTextPostgresRefusesDB(t *testing.T) {
 	}
 	if want := "fetching Plex metadata for 12�3: plex http 502: caf� �"; conn.LastWebhookErrorMessage != want {
 		t.Errorf("last webhook error = %q, want %q", conn.LastWebhookErrorMessage, want)
+	}
+
+	// A user name keeps the delivery and is stored with U+FFFD. A user or
+	// item ID is a lookup key, so a delivery carrying one Postgres refuses is
+	// rejected as malformed rather than rewritten or failed with a 500.
+	deliver := func(userID, userName, itemID string) (*ProcessWebhookResult, error) {
+		payload, _ := json.Marshal(map[string]any{
+			"notification_type": "UserDataSaved",
+			"timestamp":         "2026-04-07T12:00:00Z",
+			"user":              map[string]string{"id": userID, "name": userName},
+			"item":              map[string]any{"id": itemID, "type": "Movie", "name": "Movie"},
+			"user_data":         map[string]any{"save_reason": "TogglePlayed", "played": true},
+		})
+		req := httptest.NewRequest("POST", "/webhook", bytes.NewReader(payload))
+		req.Header.Set("Content-Type", "application/json")
+		return svc.ProcessWebhookBounded(ctx, suffix, req, 1<<20)
+	}
+	if _, err := deliver("guest", "guest\x00two", "item"); err != nil {
+		t.Fatalf("delivery with unstorable user name: %v", err)
+	}
+	mapping, err := repo.GetMappingByUser(ctx, connectionID, "guest")
+	if err != nil || mapping == nil || mapping.ExternalUserName != "guest�two" {
+		t.Errorf("seen user mapping = %+v, err %v; want name %q", mapping, err, "guest�two")
+	}
+	for _, ids := range [][2]string{{"gu\x00est", "item"}, {"guest", "it\x00em"}} {
+		result, err := deliver(ids[0], "guest", ids[1])
+		if !errors.Is(err, ErrWebhookBody) || result == nil || result.Outcome != OutcomeRejected {
+			t.Errorf("delivery with user ID %q and item ID %q: result %+v, err %v; want rejected with ErrWebhookBody", ids[0], ids[1], result, err)
+		}
 	}
 }
