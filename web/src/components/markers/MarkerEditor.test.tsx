@@ -200,6 +200,37 @@ describe("MarkerEditor", () => {
     expect(await screen.findByLabelText("Intro start")).toHaveValue("1:00");
   });
 
+  it("names the part of a split title", async () => {
+    answerMarkers();
+    // No file names: a viewer without curation rights doesn't get them.
+    const part = (fileId: number, index: number): FileVersion => ({
+      ...version(fileId, "1080p", ""),
+      file_name: undefined,
+      presentation_part_index: index,
+      presentation_part_total: 2,
+    });
+    const part1 = part(1, 1);
+    const part2 = part(2, 2);
+    renderEditor({
+      versions: [part1, part2],
+      playbackVariants: [
+        {
+          variant_id: "v1",
+          part_count: 2,
+          parts: [
+            { part_index: 1, versions: [part1] },
+            { part_index: 2, versions: [part2] },
+          ],
+        } as PlaybackVariant,
+      ],
+      defaultFileId: part1.file_id,
+    });
+
+    await userEvent.click(await screen.findByRole("combobox", { name: "Version" }));
+    const options = (await screen.findAllByRole("option")).map((o) => o.textContent);
+    expect(options).toEqual(["1080p · H264 · AAC · Part 1", "1080p · H264 · AAC · Part 2"]);
+  });
+
   it("tells apart two versions of the same quality", async () => {
     answerMarkers();
     // No file names: a viewer without curation rights doesn't get them.

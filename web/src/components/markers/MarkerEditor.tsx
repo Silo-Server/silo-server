@@ -87,9 +87,15 @@ function markerVersionOptions(
         const detail = buildDetailLine(version);
         const summary =
           quality || detail || t("web.detail.versions.fileIdFallback", { id: version.file_id });
+        let label = editions.length > 1 ? `${edition.label} · ${summary}` : summary;
+        // Parts of a split title share a quality; name the part.
+        const part = version.presentation_part_index;
+        if ((version.presentation_part_total ?? 0) > 1 && part != null) {
+          label = t("web.issues.version.part", { label, part });
+        }
         return {
           fileId: version.file_id,
-          label: editions.length > 1 ? `${edition.label} · ${summary}` : summary,
+          label,
           fileName: version.file_name,
           detail: quality ? detail : "",
         };
