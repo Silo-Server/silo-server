@@ -207,12 +207,9 @@ func TestSyncProgressReportsWatchedItems(t *testing.T) {
 			t.Fatalf("result = %+v", out)
 		}
 	}
+	// One report for the batch, carrying only the items it newly finished.
 	want := []string{"finished", "finished-bridge", "newer-offline"}
-	var got []string
-	for _, call := range observer.calls {
-		got = append(got, call...)
-	}
-	if !slices.Equal(got, want) {
-		t.Fatalf("completions = %v, want %v", got, want)
+	if len(observer.calls) != 1 || !slices.Equal(observer.calls[0], want) {
+		t.Fatalf("completion reports = %v, want one report %v", observer.calls, want)
 	}
 }
