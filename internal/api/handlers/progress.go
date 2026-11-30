@@ -308,6 +308,7 @@ func (h *ProgressHandler) SyncProgress(ctx context.Context, userID int, profileI
 
 	results := make([]syncProgressResultItem, 0, len(updates))
 	hadSuccessfulUpdate := false
+	var newlyWatched []string
 
 	for _, item := range updates {
 		result := syncProgressResultItem{
@@ -377,11 +378,15 @@ func (h *ProgressHandler) SyncProgress(ctx context.Context, userID int, profileI
 			result.Status = "ok"
 			hadSuccessfulUpdate = true
 			if applied && turnsWatched {
-				h.CompletionObserver.HandleWatchedCompleted(ctx, userID, profileID, []string{item.MediaItemID})
+				newlyWatched = append(newlyWatched, item.MediaItemID)
 			}
 		}
 
 		results = append(results, result)
+	}
+	// One report for the batch, so the observer looks up its items together.
+	if len(newlyWatched) > 0 {
+		h.CompletionObserver.HandleWatchedCompleted(ctx, userID, profileID, newlyWatched)
 	}
 
 	if hadSuccessfulUpdate {
