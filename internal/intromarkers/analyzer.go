@@ -11,6 +11,7 @@ import (
 	"os"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -1595,11 +1596,25 @@ func (a *Analyzer) analyzeGroup(ctx context.Context, group candidateGroup, opts 
 // as after the held-out file is deleted, the group is compared again in full.
 // Manual anchors add their files and bounds, so the group is analyzed again
 // after a person sets, moves, or clears one of them. Chapters place and snap
-// intros too, so a group with any adds what the analysis reads of them.
+// intros too, so a group with any adds what the analysis reads of them. A
+// file whose probe names no audio is skipped (ensureFingerprints), so a group
+// with any names them: a probe repair that finds the audio analyzes the group
+// again (#5628 review). A group whose files all have audio keeps its
+// signature.
 func groupInputSignature(group candidateGroup) string {
 	signature := InputSignature(group.Candidates)
 	if group.HeldOut {
 		signature += ":held-out"
+	}
+	var noAudio []string
+	for _, c := range group.Candidates {
+		if !c.hasAudio() {
+			noAudio = append(noAudio, strconv.Itoa(c.FileID))
+		}
+	}
+	if len(noAudio) > 0 {
+		sort.Strings(noAudio)
+		signature += ":no-audio=" + strings.Join(noAudio, ",")
 	}
 	if digest := chapterDigest(group.Candidates); digest != "" {
 		signature += ":chapters=" + digest

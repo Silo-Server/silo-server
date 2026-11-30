@@ -57,3 +57,18 @@ func TestIntroFingerprintsWithoutAudioAreNotFailures(t *testing.T) {
 		}
 	}
 }
+
+// A group with a file whose probe names no audio is analyzed again once a
+// probe repair finds the audio; a group whose files all have audio keeps the
+// signature it had before files without audio were skipped (#5628 review).
+func TestGroupSignatureNamesFilesWithoutAudio(t *testing.T) {
+	withAudio := []Candidate{{FileID: 1, CodecAudio: "aac"}, {FileID: 2, CodecAudio: "aac"}}
+	if got, want := groupInputSignature(candidateGroup{Candidates: withAudio}), InputSignature(withAudio); got != want {
+		t.Fatalf("signature of a group with audio = %q, want its InputSignature %q", got, want)
+	}
+	missing := []Candidate{{FileID: 1, CodecAudio: "aac"}, {FileID: 2}}
+	repaired := []Candidate{{FileID: 1, CodecAudio: "aac"}, {FileID: 2, CodecAudio: "aac"}}
+	if groupInputSignature(candidateGroup{Candidates: missing}) == groupInputSignature(candidateGroup{Candidates: repaired}) {
+		t.Fatal("a probe repair that finds a file's audio leaves the group's signature as it was")
+	}
+}
