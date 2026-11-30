@@ -151,11 +151,13 @@ export default function MediaLocations({
                           path: location.folderPath,
                         })}
                       >
-                        {t("web.item.locations.folderName", { folder: location.folderName })}
+                        {t("web.item.locations.folderName", {
+                          folder: <bdi>{location.folderName}</bdi>,
+                        })}
                       </span>
                     ) : null}
-                    {/* Isolated, so an Arabic file name can't trade places with an
-                      Arabic folder name before it. */}
+                    {/* The folder and file names are isolated, so each reads in its
+                      own direction and an Arabic pair can't trade places. */}
                     <bdi className="text-foreground ms-1 break-all">{location.fileName}</bdi>
                   </span>
                 </div>
