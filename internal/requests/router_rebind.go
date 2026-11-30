@@ -65,6 +65,26 @@ func rebindOrphanedIntegrations(ctx context.Context, tx pgx.Tx, id *string) ([]s
 	if len(orphaned) == 0 {
 		return nil, nil
 	}
+	// Hold the installations these servers can move to. An uninstall that
+	// committed after the update chose an installation, but before the
+	// plugin_id trigger read it, would make the trigger record no plugin, and
+	// the server would never follow a later reinstall. FOR KEY SHARE blocks
+	// the uninstall's delete until this commits, but not a plugin update.
+	rows, err = tx.Query(ctx, `
+		SELECT p.id FROM plugin_installations p
+		WHERE p.plugin_id IN (SELECT i.plugin_id FROM request_integrations i WHERE i.id = ANY($1))
+		ORDER BY p.id
+		FOR KEY SHARE OF p`, orphaned)
+	if err != nil {
+		return nil, fmt.Errorf("lock request router installations: %w", err)
+	}
+	installations, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+	if err != nil {
+		return nil, fmt.Errorf("lock request router installations: %w", err)
+	}
+	if len(installations) == 0 {
+		return nil, nil
+	}
 	rows, err = tx.Query(ctx, `
 		WITH candidates AS (
 			SELECT i.id, min(p.id) AS installation_id, count(DISTINCT p.id) AS matches
@@ -74,7 +94,7 @@ func rebindOrphanedIntegrations(ctx context.Context, tx pgx.Tx, id *string) ([]s
 				ON pc.plugin_installation_id = p.id
 				AND pc.capability_type = 'request_router.v1'
 				AND pc.capability_id = i.capability_id
-			WHERE i.id = ANY($1)
+			WHERE i.id = ANY($1) AND p.id = ANY($2)
 				AND NOT EXISTS (SELECT 1 FROM plugin_installations p WHERE p.id = i.installation_id)
 			GROUP BY i.id
 		)
@@ -82,7 +102,7 @@ func rebindOrphanedIntegrations(ctx context.Context, tx pgx.Tx, id *string) ([]s
 		SET installation_id = c.installation_id, updated_at = now()
 		FROM candidates c
 		WHERE i.id = c.id AND c.matches = 1
-		RETURNING i.id`, orphaned)
+		RETURNING i.id`, orphaned, installations)
 	if err != nil {
 		return nil, fmt.Errorf("rebind request integrations: %w", err)
 	}
