@@ -202,6 +202,15 @@ function invalidateAfterPreferenceWrite(
   }
 }
 
+// A 404 (removed elsewhere first) succeeds like a 204: only while the sending profile is active.
+const deleteAdminSettingValueIfPresent = (
+  ...args: Required<Parameters<typeof deleteAdminSettingValue>>
+) =>
+  deleteAdminSettingValue(...args).catch((err: unknown) => {
+    if (!(err instanceof V2ProblemError && err.status === 404)) throw err;
+    requireAdminAuthority(args[3]);
+  });
+
 /**
  * Takes removed setting rows out of the cached settings list before the
  * removal settles. The Preferences tab and a reopened subtitle appearance
@@ -450,7 +459,7 @@ export function useDeleteAdminUserSetting() {
         await setAdminSettingValue(userId, key, identity, { items: [] }, authority);
         return;
       }
-      await deleteAdminSettingValue(userId, key, identity, authority);
+      await deleteAdminSettingValueIfPresent(userId, key, identity, authority);
     },
     onSuccess: async (_data, variables) => {
       toast.success(t("web.admin.common.users.settingReset"));
@@ -597,22 +606,13 @@ export function useDeleteAdminUserDeviceSetting() {
       profileId: string;
       deviceId: string;
       key: string;
-    }) => {
-      try {
-        await deleteAdminSettingValue(
-          userId,
-          key,
-          { scope: "profile_device", profileId, deviceId },
-          authority,
-        );
-      } catch (err) {
-        // 404: another admin or tab reset it first. That is the state this
-        // reset asked for, so it succeeds and drops the row like any other.
-        if (!(err instanceof V2ProblemError && err.status === 404)) throw err;
-        // Like a 204, it counts only while the profile that sent it is active.
-        requireAdminAuthority(authority);
-      }
-    },
+    }) =>
+      deleteAdminSettingValueIfPresent(
+        userId,
+        key,
+        { scope: "profile_device", profileId, deviceId },
+        authority,
+      ),
     onSuccess: async (_data, variables) => {
       toast.success(t("web.admin.common.users.deviceOverrideReset"));
       await dropAdminDeviceOverrideRows(queryClient, authority, {

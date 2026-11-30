@@ -32,6 +32,7 @@ import type { PlaybackConnectionStatus } from "../hooks/usePlaybackSession";
 import type { PlaybackSessionEndReason } from "../player-fetch";
 import { useKeyboardShortcuts } from "../hooks/useKeyboardShortcuts";
 import { usePlayerFullscreenRoot } from "../context/PlayerFullscreenContext";
+import { usePlayerIssueReport } from "../context/PlayerIssueReportContext";
 import { isNativeVideoFullscreen, isPlayerFullscreen, toggleFullscreen } from "../utils/fullscreen";
 import { useIntroSkipPrompt } from "../hooks/useIntroSkipPrompt";
 import { useRemuxSeeking } from "../hooks/useRemuxSeeking";
@@ -4479,6 +4480,36 @@ export function VideoPlayer({
     );
   }, [browserEngineActive, fullscreenRootRef]);
 
+  // The report form opens over the page, so the player pauses (outside a
+  // watch party, where pausing would pause everyone) and leaves fullscreen.
+  const onReportProblem = usePlayerIssueReport();
+  const handleReportProblem = useCallback(() => {
+    if (!onReportProblem) return;
+    const video = videoRef.current;
+    if (video && !video.paused && !watchTogetherRoomId) setPlayback("pause");
+    // iPhone's native video fullscreen too, or the form opens behind it.
+    if (isPlayerFullscreen(video)) toggleFullscreen(null, video);
+    const quality = video?.getVideoPlaybackQuality?.();
+    onReportProblem({
+      sessionId,
+      positionSeconds: currentTime,
+      fileId: activeFileId ?? selectedVersion?.file_id,
+      subtitleDelayMs: subtitleDelayMs || undefined,
+      droppedFrames: quality?.droppedVideoFrames,
+      decodeEngine: browserEngineActive ? "browser" : "native",
+    });
+  }, [
+    activeFileId,
+    browserEngineActive,
+    currentTime,
+    onReportProblem,
+    selectedVersion?.file_id,
+    sessionId,
+    setPlayback,
+    subtitleDelayMs,
+    watchTogetherRoomId,
+  ]);
+
   const handleSurfaceTap = useCallback(
     (event?: React.MouseEvent<HTMLElement>) => {
       if (!isCoarsePointer) {
@@ -6161,6 +6192,7 @@ export function VideoPlayer({
           markerEditAvailable={markerEditor.canEdit}
           markerEditActive={markerEditor.editing}
           onToggleMarkerEdit={markerEditor.editing ? markerEditor.cancel : markerEditor.begin}
+          onReportProblem={onReportProblem ? handleReportProblem : undefined}
           volume={volume}
           muted={muted}
           isFullscreen={isFullscreen}

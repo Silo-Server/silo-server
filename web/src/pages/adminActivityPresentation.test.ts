@@ -2,11 +2,37 @@
 
 import { describe, expect, it } from "vitest";
 import type { AdminSession } from "@/api/types";
+import { loadTranslations } from "@/i18n/catalog";
+import { createAppIntl, setAppIntl } from "@/i18n/format";
+import { getAppLocale, setAppLocale } from "@/lib/appLocale";
 import {
+  formatSessionBitrate,
   getPlaybackSessionSubtitle,
   getPlaybackSessionTitle,
   showsSessionRoutes,
 } from "./adminActivityPresentation";
+
+it("keeps both Russian reference rates together", async () => {
+  const messages = await loadTranslations("ru");
+  const previousLocale = getAppLocale();
+  setAppIntl(createAppIntl("ru", messages));
+  setAppLocale({
+    language: "ru",
+    catalog: "ru",
+    formatLocale: "ru",
+    localizedFormats: true,
+    dir: "ltr",
+  });
+  try {
+    expect([formatSessionBitrate(12_200), formatSessionBitrate(50_000)]).toEqual([
+      "12,2\u00a0Мбит/\u2060с",
+      "50,0\u00a0Мбит/\u2060с",
+    ]);
+  } finally {
+    setAppIntl(createAppIntl("en", {}));
+    setAppLocale(previousLocale);
+  }
+});
 
 function makeSession(overrides: Partial<AdminSession> = {}): AdminSession {
   return {
