@@ -5917,10 +5917,10 @@ func (h *PlaybackHandler) planReplanAlternateV3(r *http.Request, p replanPlannin
 }
 
 // reuseActiveTransportV3 keeps the active transport for a replan that changes
-// only a sidecar subtitle.
+// only a sidecar subtitle: a sidecar selection changes the plan and subtitle
+// artifact, but not the audio and video bytes the stream carries.
 //
-// A sidecar selection changes the plan and subtitle artifact, but it does not
-// change the bytes FFmpeg produces. Keep the active HLS generation and its
+// For HLS those bytes are FFmpeg's output. Keep the active HLS generation and its
 // transport window so a client remount cannot strand itself between the
 // killed old window and a replacement window that starts elsewhere. The
 // requested source position still belongs to this replan: translate it onto
@@ -5946,8 +5946,9 @@ func (h *PlaybackHandler) reuseActiveTransportV3(ctx context.Context, session *p
 			transport.sessionRecipe.Subtitle = playback.SessionSubtitleFromPlanV3(plan)
 		}
 	}
-	slog.InfoContext(ctx, "protocol v3 replan reused active HLS A/V transport",
+	slog.InfoContext(ctx, "protocol v3 replan reused active A/V transport",
 		logComponentKey, playbackLogValueV3,
+		"delivery", plan.Delivery,
 		"playback_session_id", session.ID,
 		"previous_plan_id", record.CurrentPlanID,
 		"plan_id", plan.PlanID,
@@ -7187,10 +7188,16 @@ func reusedTransportV3(session *playback.Session, streamURL string) preparedTran
 // reusedRouteAllowedV3 checks the running transport against the routing
 // snapshot for this replan. Soft preferences do not interrupt healthy bytes,
 // but a hard execution/egress boundary or client-incompatible proxy route must
-// force normal replacement preparation.
+// force normal replacement preparation. A proxy publishes its origin for the
+// client's access path, so a client that now arrives over another path (or a
+// session that never recorded one) cannot keep the proxy URL it holds.
 func reusedRouteAllowedV3(ctx context.Context, session *playback.Session, result playback.PlannerResultV3, policy config.PlaybackRoutingPolicy, proxyAllowed bool) bool {
 	workload, delivery, ok := routingClassV3(result)
 	if !ok || session == nil {
+		return false
+	}
+	if noderouting.Egress(session.RoutingEgress) == noderouting.EgressProxy &&
+		(session.RoutingNetworkProvider == nil || *session.RoutingNetworkProvider != netaccess.PathFromContext(ctx).Provider) {
 		return false
 	}
 	compiled, err := routeCandidatesV3(ctx, noderouting.Request{

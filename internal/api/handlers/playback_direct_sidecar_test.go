@@ -125,12 +125,11 @@ func TestReplanPlaybackV2SidecarChangeLeavesProxyForDirectOnlyDevice(t *testing.
 func TestSubtitleOnlyReplanKeepsDirectPlayStreamURL(t *testing.T) {
 	for _, tc := range []struct {
 		name       string
-		proxy      bool
 		directOnly bool
 		wantSame   bool
 	}{
-		{name: "proxy served", proxy: true, wantSame: true},
-		{name: "proxy served, device now direct only", proxy: true, directOnly: true},
+		{name: "same route", wantSame: true},
+		{name: "device now direct only", directOnly: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			file := v3HandlerFixtureFile(t)
@@ -146,10 +145,7 @@ func TestSubtitleOnlyReplanKeepsDirectPlayStreamURL(t *testing.T) {
 			handler.ItemAccess = allowAllPlaybackItemAccess{}
 			handler.PlaybackConfig = playbackTestConfig(writePlaybackTestFFmpeg(t), t.TempDir())
 			presetLocalRegistryV3(handler, playback.NewTransformationRegistryV3(nil))
-			var proxy *nodepool.Node
-			if tc.proxy {
-				proxy = &nodepool.Node{ID: 42, URL: "http://proxy-1.example"}
-			}
+			proxy := &nodepool.Node{ID: 42, URL: "http://proxy-1.example"}
 			handler.NodePlanner = &progressiveFallbackPlannerV3{proxy: proxy}
 			handler.v3RouteNodeProbe = func(context.Context, string) bool { return true }
 
@@ -164,7 +160,7 @@ func TestSubtitleOnlyReplanKeepsDirectPlayStreamURL(t *testing.T) {
 			}
 			before := started.PlaybackPlan
 			if before.Delivery != playback.DeliveryOriginalHTTPV3 || before.Subtitle.Mode != playback.SubtitleRenderV3 ||
-				tc.proxy != (urlOriginV3(before.Stream.URL) == "http://proxy-1.example") {
+				urlOriginV3(before.Stream.URL) != proxy.URL {
 				t.Fatalf("fixture: delivery %q, subtitle %q, stream %q", before.Delivery, before.Subtitle.Mode, before.Stream.URL)
 			}
 			if tc.directOnly {

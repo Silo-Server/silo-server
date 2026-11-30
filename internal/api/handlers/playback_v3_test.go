@@ -1656,15 +1656,17 @@ func TestReusedHLSRouteAllowedV3HonorsCurrentHardPolicy(t *testing.T) {
 		RoutingEgress:    string(noderouting.EgressAPI),
 	}
 	remote := &playback.Session{
-		RoutingWorkload:  string(noderouting.WorkloadRemux),
-		RoutingExecution: string(noderouting.ExecutionTranscode),
-		RoutingEgress:    string(noderouting.EgressProxy),
+		RoutingWorkload:        string(noderouting.WorkloadRemux),
+		RoutingExecution:       string(noderouting.ExecutionTranscode),
+		RoutingEgress:          string(noderouting.EgressProxy),
+		RoutingNetworkProvider: new(""),
 	}
 	tests := []struct {
 		name         string
 		session      *playback.Session
 		mutate       func(*config.PlaybackRoutingPolicy)
 		proxyAllowed bool
+		provider     string
 		want         bool
 	}{
 		{name: "local remains legal under soft preferences", session: local, proxyAllowed: true, want: true},
@@ -1681,6 +1683,8 @@ func TestReusedHLSRouteAllowedV3HonorsCurrentHardPolicy(t *testing.T) {
 			policy.RemuxEgress = config.PlaybackEgressAPIOnly
 		}},
 		{name: "remote proxy is client incompatible", session: remote, proxyAllowed: false},
+		{name: "remote remains legal on its access path", session: remote, proxyAllowed: true, want: true},
+		{name: "remote proxy on another access path", session: remote, proxyAllowed: true, provider: "tailscale"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -1688,7 +1692,8 @@ func TestReusedHLSRouteAllowedV3HonorsCurrentHardPolicy(t *testing.T) {
 			if test.mutate != nil {
 				test.mutate(&policy)
 			}
-			if got := reusedRouteAllowedV3(t.Context(), test.session, result, policy, test.proxyAllowed); got != test.want {
+			ctx := netaccess.WithPath(t.Context(), netaccess.Path{Provider: test.provider})
+			if got := reusedRouteAllowedV3(ctx, test.session, result, policy, test.proxyAllowed); got != test.want {
 				t.Fatalf("reusedRouteAllowedV3() = %t, want %t", got, test.want)
 			}
 		})
