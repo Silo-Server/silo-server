@@ -141113,6 +141113,12 @@
       "value": "Dayakan kapsyen"
     }
   ],
+  "web.subtitles.menu.generateWithAi": [
+    {
+      "type": 0,
+      "value": "Jana sari kata dengan AI…"
+    }
+  ],
   "web.subtitles.menu.heading": [
     {
       "type": 0,

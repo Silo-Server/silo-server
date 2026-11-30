@@ -153134,6 +153134,12 @@
       "value": "Untertitel einschalten"
     }
   ],
+  "web.subtitles.menu.generateWithAi": [
+    {
+      "type": 0,
+      "value": "Untertitel mit KI erstellen…"
+    }
+  ],
   "web.subtitles.menu.heading": [
     {
       "type": 0,

@@ -168578,6 +168578,12 @@
       "value": "Ieslēgt subtitrus"
     }
   ],
+  "web.subtitles.menu.generateWithAi": [
+    {
+      "type": 0,
+      "value": "Ģenerēt subtitrus ar MI…"
+    }
+  ],
   "web.subtitles.menu.heading": [
     {
       "type": 0,

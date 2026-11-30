@@ -142735,6 +142735,12 @@
       "value": "เปิดคำบรรยาย"
     }
   ],
+  "web.subtitles.menu.generateWithAi": [
+    {
+      "type": 0,
+      "value": "สร้างคำบรรยายด้วย AI…"
+    }
+  ],
   "web.subtitles.menu.heading": [
     {
       "type": 0,

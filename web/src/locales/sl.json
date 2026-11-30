@@ -179040,6 +179040,12 @@
       "value": "Vklopi podnapise"
     }
   ],
+  "web.subtitles.menu.generateWithAi": [
+    {
+      "type": 0,
+      "value": "Ustvari podnapise z UI …"
+    }
+  ],
   "web.subtitles.menu.heading": [
     {
       "type": 0,

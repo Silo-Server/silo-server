@@ -141251,6 +141251,12 @@
       "value": "Aktifkan subtitel"
     }
   ],
+  "web.subtitles.menu.generateWithAi": [
+    {
+      "type": 0,
+      "value": "Buat subtitel dengan AI…"
+    }
+  ],
   "web.subtitles.menu.heading": [
     {
       "type": 0,

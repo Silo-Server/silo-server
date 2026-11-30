@@ -178884,6 +178884,12 @@
       "value": "Увімкнути субтитри"
     }
   ],
+  "web.subtitles.menu.generateWithAi": [
+    {
+      "type": 0,
+      "value": "Створити субтитри за допомогою ШІ…"
+    }
+  ],
   "web.subtitles.menu.heading": [
     {
       "type": 0,

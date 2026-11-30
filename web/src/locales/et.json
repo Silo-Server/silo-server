@@ -154683,6 +154683,12 @@
       "value": "Lülita subtiitrid sisse"
     }
   ],
+  "web.subtitles.menu.generateWithAi": [
+    {
+      "type": 0,
+      "value": "Loo subtiitrid AI-ga…"
+    }
+  ],
   "web.subtitles.menu.heading": [
     {
       "type": 0,

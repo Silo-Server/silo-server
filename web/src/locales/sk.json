@@ -179737,6 +179737,12 @@
       "value": "Zapnúť titulky"
     }
   ],
+  "web.subtitles.menu.generateWithAi": [
+    {
+      "type": 0,
+      "value": "Vytvoriť titulky pomocou AI…"
+    }
+  ],
   "web.subtitles.menu.heading": [
     {
       "type": 0,

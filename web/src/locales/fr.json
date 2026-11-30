@@ -165738,6 +165738,12 @@
       "value": "Activer les sous-titres"
     }
   ],
+  "web.subtitles.menu.generateWithAi": [
+    {
+      "type": 0,
+      "value": "Générer des sous-titres avec l’IA…"
+    }
+  ],
   "web.subtitles.menu.heading": [
     {
       "type": 0,

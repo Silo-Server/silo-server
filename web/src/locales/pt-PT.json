@@ -166478,6 +166478,12 @@
       "value": "Ativar legendas"
     }
   ],
+  "web.subtitles.menu.generateWithAi": [
+    {
+      "type": 0,
+      "value": "Gerar legendas com IA…"
+    }
+  ],
   "web.subtitles.menu.heading": [
     {
       "type": 0,

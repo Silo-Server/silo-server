@@ -154053,6 +154053,12 @@
       "value": "Bật phụ đề"
     }
   ],
+  "web.subtitles.menu.generateWithAi": [
+    {
+      "type": 0,
+      "value": "Tạo phụ đề bằng AI…"
+    }
+  ],
   "web.subtitles.menu.heading": [
     {
       "type": 0,

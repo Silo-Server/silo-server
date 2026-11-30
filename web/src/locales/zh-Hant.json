@@ -142685,6 +142685,12 @@
       "value": "開啟字幕"
     }
   ],
+  "web.subtitles.menu.generateWithAi": [
+    {
+      "type": 0,
+      "value": "使用 AI 產生字幕……"
+    }
+  ],
   "web.subtitles.menu.heading": [
     {
       "type": 0,

@@ -166520,6 +166520,12 @@
       "value": "Uključi titlove"
     }
   ],
+  "web.subtitles.menu.generateWithAi": [
+    {
+      "type": 0,
+      "value": "Generiraj titlove pomoću AI-ja…"
+    }
+  ],
   "web.subtitles.menu.heading": [
     {
       "type": 0,

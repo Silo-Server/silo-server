@@ -153603,6 +153603,12 @@
       "value": "Slå på undertexter"
     }
   ],
+  "web.subtitles.menu.generateWithAi": [
+    {
+      "type": 0,
+      "value": "Skapa undertexter med AI…"
+    }
+  ],
   "web.subtitles.menu.heading": [
     {
       "type": 0,

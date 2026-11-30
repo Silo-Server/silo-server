@@ -200445,6 +200445,12 @@
       "value": "تفعيل الترجمة"
     }
   ],
+  "web.subtitles.menu.generateWithAi": [
+    {
+      "type": 0,
+      "value": "إنشاء ترجمة باستخدام الذكاء الاصطناعي…"
+    }
+  ],
   "web.subtitles.menu.heading": [
     {
       "type": 0,

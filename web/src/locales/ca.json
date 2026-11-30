@@ -166600,6 +166600,12 @@
       "value": "Activa els subtítols"
     }
   ],
+  "web.subtitles.menu.generateWithAi": [
+    {
+      "type": 0,
+      "value": "Genera subtítols amb IA…"
+    }
+  ],
   "web.subtitles.menu.heading": [
     {
       "type": 0,

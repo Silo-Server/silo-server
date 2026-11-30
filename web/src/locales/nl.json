@@ -152827,6 +152827,12 @@
       "value": "Ondertitels aanzetten"
     }
   ],
+  "web.subtitles.menu.generateWithAi": [
+    {
+      "type": 0,
+      "value": "Ondertitels genereren met AI…"
+    }
+  ],
   "web.subtitles.menu.heading": [
     {
       "type": 0,

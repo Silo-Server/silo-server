@@ -153521,6 +153521,12 @@
       "value": "Slå undertekster til"
     }
   ],
+  "web.subtitles.menu.generateWithAi": [
+    {
+      "type": 0,
+      "value": "Generer undertekster med AI…"
+    }
+  ],
   "web.subtitles.menu.heading": [
     {
       "type": 0,

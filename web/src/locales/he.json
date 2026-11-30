@@ -164675,6 +164675,12 @@
       "value": "הפעלת כתוביות"
     }
   ],
+  "web.subtitles.menu.generateWithAi": [
+    {
+      "type": 0,
+      "value": "יצירת כתוביות באמצעות AI…"
+    }
+  ],
   "web.subtitles.menu.heading": [
     {
       "type": 0,
