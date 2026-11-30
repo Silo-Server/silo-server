@@ -27,6 +27,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/nodeauth"
 	"github.com/Silo-Server/silo-server/internal/telemetry"
 	"github.com/Silo-Server/silo-server/internal/transcodeproxy"
+	"github.com/Silo-Server/silo-server/internal/watchstate"
 
 	"github.com/go-chi/chi/v5"
 	"golang.org/x/sync/singleflight"
@@ -362,8 +363,11 @@ type PlaybackHandler struct {
 	NodeKeys nodeauth.Keyring
 	// SourceGrants grants a transcode node the source of each start; nil
 	// sends none.
-	SourceGrants            nodesource.FileGranter
-	signalsNotifier         signalsChangedNotifier
+	SourceGrants    nodesource.FileGranter
+	signalsNotifier signalsChangedNotifier
+	// completionObserver hears about each item a progress report marks
+	// watched; it takes a finished movie off the watchlist. Optional.
+	completionObserver      watchstate.CompletionObserver
 	FFmpegPath              string
 	HWAccel                 string
 	TranscodeDir            string

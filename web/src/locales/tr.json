@@ -151955,6 +151955,12 @@
       "value": "Altyazıları aç"
     }
   ],
+  "web.subtitles.menu.generateWithAi": [
+    {
+      "type": 0,
+      "value": "Yapay zekâ ile altyazı oluştur…"
+    }
+  ],
   "web.subtitles.menu.heading": [
     {
       "type": 0,

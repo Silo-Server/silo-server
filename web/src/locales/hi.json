@@ -152781,6 +152781,12 @@
       "value": "कैप्शन चालू करें"
     }
   ],
+  "web.subtitles.menu.generateWithAi": [
+    {
+      "type": 0,
+      "value": "AI से सबटाइटल बनाएँ…"
+    }
+  ],
   "web.subtitles.menu.heading": [
     {
       "type": 0,
