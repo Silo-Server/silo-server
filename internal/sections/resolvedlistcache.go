@@ -444,7 +444,10 @@ func EvictResolvedListItems(contentIDs ...string) {
 // resolvedListItemChanged reports whether a cached card shows one of ids. An
 // episode card in Recently Added also shows its season's and series' artwork,
 // so a change to the series reaches it. Provider-anchored season and episode
-// IDs embed their series ID.
+// IDs embed their series ID. A generated episode ID (an unanchored series, or
+// a new episode whose composed ID a renumbered one holds) names no series,
+// and the cached card carries no series ID, so a series change leaves such a
+// card until the list's normal refresh.
 func resolvedListItemChanged(ids map[string]struct{}, contentID string) bool {
 	if _, ok := ids[contentID]; ok {
 		return true

@@ -15,7 +15,7 @@ func TestAnyTimeCutoffCoversEveryBackupTime(t *testing.T) {
 		t.Skipf("time zone data: %v", err)
 	}
 	now := time.Date(2026, 3, 29, 4, 0, 30, 0, troll)
-	previous := nightlySlot(now, "04:00", troll).AddDate(0, 0, -1)
+	_, previous := nightlySlot(now, "04:00", troll)
 	if cutoff := anyTimeCutoff(now, troll); previous.After(cutoff) {
 		t.Fatalf("anyTimeCutoff(%v) = %v; the previous night's slot %v must not cover tonight", now, cutoff, previous)
 	}

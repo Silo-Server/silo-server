@@ -60,6 +60,7 @@ import {
 import { toast } from "sonner";
 import { LoadMeter } from "@/components/admin/LoadMeter";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { PathText } from "@/components/PathText";
 import { copyTextToClipboard } from "@/lib/clipboard";
 import { formatDateTime } from "@/lib/datetime";
 import { formatRelativeTime } from "@/lib/date";
@@ -962,8 +963,13 @@ function NodeDevicePicker({
               <p className={cn("truncate text-sm", !row.reported && "text-muted-foreground")}>
                 {row.description}
               </p>
-              <p className="text-muted-foreground truncate font-mono text-xs">
-                <span dir="ltr">{row.path}</span>
+              {/* Left to right on its own box, so a path cut short keeps its start;
+                  w-fit keeps a short one on the page's start side. */}
+              <p
+                dir="ltr"
+                className="text-muted-foreground w-fit max-w-full truncate font-mono text-xs"
+              >
+                <PathText path={row.path} />
               </p>
             </div>
             <Switch

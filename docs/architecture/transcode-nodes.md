@@ -855,8 +855,12 @@ transcode node checks it first:
 | Proxy token and grant routes | `sessionDenied`: the playback session, then the transport |
 | Jellyfin-compatible master manifest, playlist and segment relays | `remoteCompatDenied`: the transport, and the recipe's playback session when it differs |
 
-A denied session gets `410` even when a failed stop left its node runtime
-alive. `TestStreamDenyRefusesEveryTranscodeNodeRelay`
+A denied session is refused even when a failed stop left its node runtime
+alive. The proxy and Jellyfin-compatible relays answer `410`. The native API
+relays answer a denied playback session as the API's other media routes do
+(`410`, `404` or `503`, by how it ended; see
+[Playback API](../playback-api.md#revocation)), and a denied transport `410`.
+`TestStreamDenyRefusesEveryTranscodeNodeRelay`
 (`internal/proxy/streamdeny_test.go`) enumerates the relays. Download relays are
 not tied to a playback session and have no marker to check.
 
@@ -1223,7 +1227,7 @@ the trickplay, media sample and chapter routes.
 | Node restart | Sessions rebuild through resolve with fresh grants. The new `boot_id` passes the report fence. In-memory stop fences are lost (see the HLS limit under [Recipe lifecycle](#recipe-lifecycle)). |
 | File replaced or removed | The next open or renewal answers `412` or `410` and the job ends. A later rebuild gets a grant for whatever file the catalog still lists at that path. |
 | API server cannot examine the file (I/O error, stale mount) | The open or renewal answers `503`, which is not final: the node retries it. Only a missing file answers `410`. |
-| Session stopped or denied | The stop deletes the card and fences the node; relays answer `410` to a denied session and resolve refuses it. |
+| Session stopped or denied | The stop deletes the card and fences the node; relays refuse a denied session (the proxy and Jellyfin-compatible relays with `410`, the native API relays with `410`, `404` or `503` by how it ended) and resolve refuses it. |
 | Node disabled | Its streams continue (the registry keeps disabled nodes); no new placement. |
 | Key rotated | The old key stops working at once on the API server that issued the new one, and on every other API server and proxy when `node_pool_changed` reaches it. The node's calls get `401` and it reports `key_rejected` after its next configuration read (at once when another call got the `401`, else within 30 seconds); the next health sweep marks it unhealthy. The core's calls fail on the node, the relays answer "node unavailable" and ask their registry to reload, and nothing moves: its streams fail until it restarts with the new key. SIGTERM stops it at once, without waiting for those streams. |
 | Node clock more than 30 seconds off | Every signed request in either direction falls outside the signature window and gets `401`. The node reports `key_rejected` as for a rotated key; the logs name both causes. Fixing the clock heals it without a restart. |

@@ -145,7 +145,11 @@ func (c *socketCloser) closeWhenDone(ctx context.Context) (stop func() bool) {
 
 // recheckSocketAuthority calls check every interval (eventsSessionCheckInterval
 // when it is not positive) until ctx ends and cancels ctx with the first
-// error, which names the close code.
+// error, which names the close code. It stops once less than
+// socketAuthorityCheckTimeout of ctx's deadline is left: the socket closes
+// for its lifetime first, and a check the deadline cuts short would be
+// counted as a database timeout (#5564). A lifetime that is a multiple of
+// interval puts its last tick at the deadline itself.
 func recheckSocketAuthority(ctx context.Context, cancel context.CancelCauseFunc, interval time.Duration, check func(context.Context) error) {
 	if interval <= 0 {
 		interval = eventsSessionCheckInterval
@@ -157,6 +161,9 @@ func recheckSocketAuthority(ctx context.Context, cancel context.CancelCauseFunc,
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
+			if deadline, ok := ctx.Deadline(); ok && time.Until(deadline) < socketAuthorityCheckTimeout {
+				return
+			}
 			checkCtx, stop := context.WithTimeout(ctx, socketAuthorityCheckTimeout)
 			err := check(checkCtx)
 			stop()

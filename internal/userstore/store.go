@@ -164,7 +164,9 @@ type UserStore interface {
 	// offset form cannot promise.
 	ListHistoryPage(ctx context.Context, profileID string, after *HistoryKey, limit int) ([]WatchHistoryEntry, error)
 	// LatestHistoryIDs returns the newest visible watch ID for each bounded
-	// display group, using the same timestamp/id ordering as ListHistoryPage.
+	// display group. Within one watched second a completed play beats a
+	// partial one before the row id breaks the tie, so the witness need not
+	// be the group's first row in ListHistoryPage order.
 	LatestHistoryIDs(ctx context.Context, profileID string, groups map[string][]string) (map[string]string, error)
 	ListCompletedHistory(ctx context.Context, query CompletedHistoryQuery) ([]WatchHistoryEntry, error)
 	ListCompletedHistoryItems(ctx context.Context, query CompletedHistoryItemQuery) ([]CompletedHistoryItem, error)

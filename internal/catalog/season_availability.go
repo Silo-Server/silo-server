@@ -68,14 +68,19 @@ func (r *ItemRepository) SeriesSeasonAvailability(ctx context.Context, seriesCon
 	// are read once as an array rather than joined per file. One pass feeds both
 	// presence branches: linked is the file's own episode (with its folder
 	// membership), and a multi-episode file also covers the later episodes of
-	// its range, as spannedEpisodeJoinSQL joins them.
+	// its range, as spannedEpisodeJoinSQL joins them. eps reads Specials too:
+	// a series shown in another order can put a multi-episode file's first
+	// episode in Specials while the file still covers a regular episode. Only
+	// the counts leave Specials out.
 	rows, err := r.pool.Query(ctx, fmt.Sprintf(`
 		WITH eps AS MATERIALIZED (
-			SELECT content_id, series_id, season_number, episode_number, air_date
-			FROM episodes
-			WHERE series_id = ANY($1) AND season_number > 0
+			SELECT content_id, series_id, season_number, episode_number, air_date,
+			       unlisted, metadata_source,
+			       %[3]s AS file_season, %[4]s AS file_episode
+			FROM episodes e
+			WHERE series_id = ANY($1)
 		), files AS MATERIALIZED (
-			SELECT e.content_id, e.series_id, e.season_number, e.episode_number,
+			SELECT e.content_id, e.series_id, e.file_season, e.file_episode,
 			       mf.linked, mf.multi_episode_start, mf.multi_episode_end
 			FROM eps e
 			CROSS JOIN LATERAL (
@@ -86,7 +91,7 @@ func (r *ItemRepository) SeriesSeasonAvailability(ctx context.Context, seriesCon
 				       ) AS linked
 				FROM media_files mf
 				WHERE mf.episode_id = e.content_id AND mf.missing_since IS NULL
-				  AND mf.media_folder_id = ANY(ARRAY(SELECT id FROM media_folders WHERE enabled))%s
+				  AND mf.media_folder_id = ANY(ARRAY(SELECT id FROM media_folders WHERE enabled))%[1]s
 				OFFSET 0
 			) mf
 		), present AS (
@@ -95,10 +100,18 @@ func (r *ItemRepository) SeriesSeasonAvailability(ctx context.Context, seriesCon
 			SELECT covered.content_id
 			FROM files fl
 			JOIN eps covered ON covered.series_id = fl.series_id
-			     AND covered.season_number = fl.season_number
-			     AND covered.episode_number BETWEEN fl.episode_number + 1 AND fl.episode_number + %d
-			     AND covered.episode_number BETWEEN fl.multi_episode_start AND fl.multi_episode_end
+			     AND covered.file_season = fl.file_season
+			     AND covered.file_episode BETWEEN fl.file_episode + 1 AND fl.file_episode + %[2]d
+			     AND covered.file_episode BETWEEN fl.multi_episode_start AND fl.multi_episode_end
 			WHERE fl.multi_episode_end > fl.multi_episode_start
+			  AND (NOT covered.unlisted OR covered.metadata_source = 'scanner_fallback'
+			       OR NOT EXISTS (
+			           SELECT 1 FROM eps listed
+			           WHERE listed.series_id = covered.series_id
+			             AND listed.content_id <> covered.content_id
+			             AND NOT listed.unlisted
+			             AND listed.file_season = covered.file_season
+			             AND listed.file_episode = covered.file_episode))
 		)
 		SELECT e.series_id, e.season_number,
 		       count(*) FILTER (WHERE e.air_date <= current_date),
@@ -108,8 +121,9 @@ func (r *ItemRepository) SeriesSeasonAvailability(ctx context.Context, seriesCon
 		       count(p.content_id) FILTER (WHERE e.air_date <= current_date)
 		FROM eps e
 		LEFT JOIN present p ON p.content_id = e.content_id
+		WHERE e.season_number > 0
 		GROUP BY e.series_id, e.season_number
-	`, fileExtra, MaxEpisodeSpan), args...)
+	`, fileExtra, MaxEpisodeSpan, EpisodeFileSeasonSQL("e"), EpisodeFileEpisodeSQL("e")), args...)
 	if err != nil {
 		return nil, fmt.Errorf("series season availability: %w", err)
 	}
