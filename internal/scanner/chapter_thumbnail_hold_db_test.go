@@ -1,6 +1,7 @@
 package scanner
 
 import (
+	"errors"
 	"fmt"
 	"testing"
 	"time"
@@ -68,5 +69,64 @@ func TestReprobeOfChangedBytesStartsTheChapterThumbnailHoldOverDB(t *testing.T) 
 		if retry, count, lastErr := read(); retry != nil || count != 0 || lastErr != nil {
 			t.Fatalf("hold after the %s changed = %v, %d, %v; want it cleared", name, retry, count, lastErr)
 		}
+	}
+}
+
+// TestChapterStateFromAnOlderRevisionIsNotWrittenDB: an extraction that read
+// the file before a rescan changed it doesn't write its chapters or failure
+// back over the rescan's, which would restore the hold the rescan cleared
+// (#5629 review). A write for the revision the row holds still lands.
+func TestChapterStateFromAnOlderRevisionIsNotWrittenDB(t *testing.T) {
+	pool := newScannerTestPool(t)
+	ctx := t.Context()
+	suffix := time.Now().UnixNano()
+	var folderID int
+	if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name, enabled) VALUES ('movies', $1, true) RETURNING id`,
+		fmt.Sprintf("chapter-revision-%d", suffix)).Scan(&folderID); err != nil {
+		t.Fatalf("seed folder: %v", err)
+	}
+	t.Cleanup(func() {
+		_, _ = pool.Exec(ctx, `DELETE FROM media_files WHERE media_folder_id = $1`, folderID)
+		_, _ = pool.Exec(ctx, `DELETE FROM media_folders WHERE id = $1`, folderID)
+	})
+	modifiedAt := time.Now().UTC().Truncate(time.Microsecond)
+	repo := NewFileRepository(pool)
+	read, err := repo.Upsert(ctx, models.MediaFile{MediaFolderID: folderID, FilePath: fmt.Sprintf("/tmp/chapter-revision-%d.mkv", suffix), FileSize: 1_000, FileModifiedAt: &modifiedAt})
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := FileRevisionOf(read)
+	rescanned, err := repo.Upsert(ctx, models.MediaFile{MediaFolderID: folderID, FilePath: read.FilePath, FileSize: 2_000, FileModifiedAt: &modifiedAt})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	retry := time.Now().Add(24 * time.Hour)
+	failure := &ChapterThumbnailFailureState{Apply: true, RetryAfter: &retry, FailureCount: 4, LastError: "decode_invalid_data"}
+	if _, err := repo.UpdateChapterThumbnailState(ctx, read.ID, old, []models.MediaChapter{{Index: 0, Title: "Old"}}, failure); !errors.Is(err, ErrFileChanged) {
+		t.Fatalf("state write for the old revision = %v, want ErrFileChanged", err)
+	}
+	if err := repo.SetChapterThumbnailFailure(ctx, read.ID, old, retry, 4, "decode_invalid_data"); err != nil {
+		t.Fatalf("failure write for the old revision = %v, want nothing recorded and no error", err)
+	}
+	var held *time.Time
+	if err := pool.QueryRow(ctx, `SELECT chapter_thumbnail_retry_after FROM media_files WHERE id = $1`, read.ID).Scan(&held); err != nil {
+		t.Fatal(err)
+	}
+	if held != nil {
+		t.Fatalf("hold after stale writes = %v, want none", held)
+	}
+
+	if err := repo.SetChapterThumbnailFailure(ctx, read.ID, FileRevisionOf(rescanned), retry, 1, "decode_invalid_data"); err != nil {
+		t.Fatalf("failure write for the current revision: %v", err)
+	}
+	if err := pool.QueryRow(ctx, `SELECT chapter_thumbnail_retry_after FROM media_files WHERE id = $1`, read.ID).Scan(&held); err != nil {
+		t.Fatal(err)
+	}
+	if held == nil {
+		t.Fatal("failure write for the current revision recorded no hold")
+	}
+	if err := repo.SetChapterThumbnailFailure(ctx, -1, old, retry, 1, ""); !errors.Is(err, ErrFileNotFound) {
+		t.Fatalf("failure write for a missing file = %v, want ErrFileNotFound", err)
 	}
 }

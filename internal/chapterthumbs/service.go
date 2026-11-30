@@ -78,12 +78,14 @@ type FileRepository interface {
 	UpdateChapterThumbnailState(
 		ctx context.Context,
 		fileID int,
+		revision scanner.FileRevision,
 		chapters []models.MediaChapter,
 		fileFailure *scanner.ChapterThumbnailFailureState,
 	) (*models.MediaFile, error)
 	SetChapterThumbnailFailure(
 		ctx context.Context,
 		fileID int,
+		revision scanner.FileRevision,
 		retryAfter time.Time,
 		failureCount int,
 		lastError string,
@@ -620,9 +622,16 @@ func (s *Service) processRequest(ctx context.Context, req ChapterThumbnailReques
 		persisted, err := s.fileRepo.UpdateChapterThumbnailState(
 			ctx,
 			updated.ID,
+			scanner.FileRevisionOf(file),
 			updated.Chapters,
 			persistFailure,
 		)
+		if errors.Is(err, scanner.ErrFileChanged) {
+			// A rescan changed the file during extraction and gave it new
+			// chapters; these thumbnails were made from the old bytes.
+			slog.InfoContext(ctx, "chapter thumbnails dropped: file changed during extraction", "component", "chapterthumbs", "file_id", updated.ID)
+			return false, nil
+		}
 		if err != nil {
 			return false, err
 		}
@@ -711,6 +720,7 @@ func (s *Service) applyFileFailure(
 	if updateErr := s.fileRepo.SetChapterThumbnailFailure(
 		ctx,
 		file.ID,
+		scanner.FileRevisionOf(file),
 		retryAfter,
 		nextCount,
 		failureDetail(reason, err),

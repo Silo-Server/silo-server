@@ -1775,3 +1775,4 @@
 ./internal/catalog TestSpannedEpisodesSkipAParkedEpisodeDB
 ./internal/catalog TestSeasonAvailabilityCountsAFileAnchoredInSpecialsDB
 ./internal/scanner TestReprobeOfChangedBytesStartsTheChapterThumbnailHoldOverDB
+./internal/scanner TestChapterStateFromAnOlderRevisionIsNotWrittenDB

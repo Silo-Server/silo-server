@@ -61,6 +61,7 @@ func (r *testFileRepo) ChapterThumbnailLibraryKey(context.Context) (string, erro
 func (r *testFileRepo) UpdateChapterThumbnailState(
 	_ context.Context,
 	fileID int,
+	_ scanner.FileRevision,
 	chapters []models.MediaChapter,
 	fileFailure *scanner.ChapterThumbnailFailureState,
 ) (*models.MediaFile, error) {
@@ -83,6 +84,7 @@ func (r *testFileRepo) UpdateChapterThumbnailState(
 func (r *testFileRepo) SetChapterThumbnailFailure(
 	_ context.Context,
 	fileID int,
+	_ scanner.FileRevision,
 	retryAfter time.Time,
 	failureCount int,
 	lastError string,
