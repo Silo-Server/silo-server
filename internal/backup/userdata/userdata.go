@@ -239,9 +239,9 @@ type Type interface {
 	// same, LeftOut what it could not map. tx may be read-only. It compares
 	// the document's content ids with this server's rows directly and
 	// resolves only the entries that would change through target.Items
-	// (SettleChanged), which a preview gives without the provider-id
-	// fallback an import has: an item only that fallback finds counts as
-	// left out.
+	// (SettleChanged; watch history past its play cap resolves every play),
+	// which a preview gives without the provider-id fallback an import has:
+	// an item only that fallback finds counts as left out.
 	Pending(ctx context.Context, tx pgx.Tx, target Target, data json.RawMessage) (Result, error)
 }
 
@@ -483,7 +483,8 @@ func RemapQueryLibraries(raw json.RawMessage, mapLibrary func(int) (int, bool)) 
 // instead. Pending compares a document's content ids with this server's
 // rows directly (a content id names the same item on every server) and
 // asks Items only about the few entries that would change, so a preview
-// never resolves a whole document.
+// resolves a whole document only where Import's own rule needs every entry
+// resolved first (watch history's play cap).
 func SettleChanged(ctx context.Context, items Items, res *Result, added, updated []string) error {
 	if len(added)+len(updated) == 0 {
 		return nil

@@ -619,7 +619,8 @@ func laterCutoff(a, b pgtype.Timestamptz) pgtype.Timestamptz {
 // (or only a partial one, for a completed play), a hide that would advance a
 // cutoff. The three comparisons go to the server in one round trip, each
 // one query over the whole document, and only the entries that would
-// change are resolved.
+// change are resolved, except a history over maxImportedPlays: Import caps
+// the plays it resolved, so every play is resolved before the cap.
 func (b BackupData) Pending(ctx context.Context, tx pgx.Tx, target userdata.Target, data json.RawMessage) (userdata.Result, error) {
 	compare, err := b.PreparePending(data)
 	if err != nil {
