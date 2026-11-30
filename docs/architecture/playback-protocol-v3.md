@@ -416,7 +416,13 @@ A client therefore:
    and, if the viewer is still watching, starts a new attempt (§6.2). A
    `410 playback_session_ended` means an administrator ended it, and the
    client leaves playback instead. So does
-   `410 playback_session_paused_timeout` (§6.3).
+   `410 playback_session_paused_timeout` (§6.3). Media requests for an ended
+   session answer the same way: `410 playback_session_ended` after an
+   administrator's or the paused timeout's end, `404` after any other
+   ([Playback API](../playback-api.md#revocation)). A proxy node, and a
+   request authorized only by the plan URL's `st`, answer every ended session
+   `410`, so a client confirms a media `404` or `410` with a replan or
+   progress post before it leaves.
 4. If it opens the control socket, answers every command it receives with a
    `result` before the command's `deadline_ms` (below).
 
@@ -1148,7 +1154,23 @@ segment's start. It never waits and never restarts FFmpeg, because a restart
 past the end writes nothing and the player would request the segment again. A
 request that waited on the restart lock checks the end again first. A seek into
 the tail before any run has reached the end restarts FFmpeg there once; it
-writes nothing, and the request answers the same segment. A crash, a kill, a
+writes nothing, and the request answers the same segment.
+
+A native encoded transcode that starts or reanchors in the tail would give the
+player only such segments, and a player whose first segment holds no media
+cannot prepare. So before the plan is returned, a start within 60 s of the
+stored duration's end probes the file's last video keyframe
+(`playback.ResolveTranscodeStart`); every earlier start reads nothing, since
+the stored metadata keeps no per-stream video length and media often lives on
+network storage. ffprobe lists the video packets from a seek to the later of
+the stored duration and the requested start, and when those hold no keyframe,
+from 10, 30 and then 120 s before that point, since MPEG-TS seeks forward. When the start's segment
+begins after that keyframe, the plan starts at the segment that holds it (an
+MPEG-TS transcode started after the last keyframe writes no video), and
+playback ends at the end of the video as above. A probe that fails, finds no
+video, or has no stored duration keeps the requested start, and so does a
+start more than 60 s before the stored end of a file whose tail is longer. The
+Jellyfin-compatible start path does not probe. A crash, a kill, a
 non-zero exit, or an exit after a demux error has not reached the end, so a
 request past its output restarts it as before. A keyframe-planned copy remux
 lists only the source's own segments and keeps its own rules. The integrated
@@ -1788,7 +1810,9 @@ ends, while the same id replays the stored terminal. Their `message` tells the
 viewer what to do.
 `routing_policy_unsatisfied` and `route_capacity_unavailable` come from the node-routing resolver:
 `routing_policy_unsatisfied` means no route shape is legal under the configured
-execution and egress policy and is never retryable, while
+execution and egress policy, or for the device (a device enrolled `direct_only`
+takes no proxy, so under `proxy_only` egress for every delivery it has none), and
+is never retryable, while
 `route_capacity_unavailable` means a legal shape exists but no node could serve
 it right now and is always retryable. Route preparation returns the other two,
 both retryable: `route_capability_unavailable` when no available worker can
@@ -1968,6 +1992,17 @@ effective file, delivery, stream URL and effective recipe, and only the
 subtitle selection changed, which the client applies in place. Inventory URLs
 stay published on native-selectable entries as the fallback; a bitmap track
 delivered only by burn-in has none.
+
+A `track_change` that only switches a subtitle the client draws over an
+`original_http` plan keeps the stream the same way: the answer carries the
+playing `stream.url` unchanged, including a proxy URL whose stream token is in
+its path, and keeps the plan's `expires_at`. These get a new stream instead:
+a change to the audio track, the file or the delivery; a burn-in on either
+side; an unreachable node; a route the policy no longer allows; a request the
+server would now serve over another media transport than the one playing
+(direct or regular, as the plan's `media_transport` reports it) or over another
+direct path; a proxy whose origin for the client's network access path is no
+longer the one in the URL; and a plan that expires within the hour.
 
 A confirmed native selection failure triggers `failure_recovery` with `failure.classification: "subtitle_embedded_failed"`. The server disables native selection for the rest of that playback attempt, including later capability refreshes, and replans with an executable fallback. The native identity participates in both plan identifiers, so the same video route with extracted subtitles is a distinct attempt. Seek reanchors preserve the native identity and reject source drift.
 

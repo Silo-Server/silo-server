@@ -14,7 +14,6 @@ import (
 	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc"
 	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp"
 	logapi "go.opentelemetry.io/otel/log"
-	"go.opentelemetry.io/otel/log/global"
 	lognoop "go.opentelemetry.io/otel/log/noop"
 	"go.opentelemetry.io/otel/propagation"
 	sdklog "go.opentelemetry.io/otel/sdk/log"
@@ -108,7 +107,7 @@ func Setup(ctx context.Context, cfg Config) (*Providers, func(context.Context) e
 	// Both exporters constructed successfully: now install the globals. Setting
 	// them last preserves the "install nothing on failure" invariant.
 	otel.SetTracerProvider(tp)
-	global.SetLoggerProvider(lp)
+	otel.SetLoggerProvider(lp)
 	otel.SetTextMapPropagator(propagation.TraceContext{})
 
 	shutdown := newIdempotentShutdown(shutdownFuncs)

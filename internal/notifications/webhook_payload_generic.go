@@ -40,6 +40,10 @@ type genericWebhookBody struct {
 	// profile watchlisted. The arrived catalog item is in Series, movies
 	// included.
 	Watchlist *genericWebhookWatchlist `json:"watchlist,omitempty"`
+	// Issue is present for issue.* deliveries: the reporter's problem and
+	// what changed. Title fields are absent when the recipient can no longer
+	// open the title.
+	Issue *genericWebhookIssue `json:"issue,omitempty"`
 }
 
 type genericWebhookWatchlist struct {
@@ -109,6 +113,11 @@ func BuildGenericWebhookPayload(row DeliveryRow, webhookID string, test bool) ([
 			Year:      flags.Year,
 			Reason:    flags.Reason,
 		}
+	case DeliveryTypeIssueResolved, DeliveryTypeIssueDismissed, DeliveryTypeIssueReply:
+		flags := parseIssueFlags(row.ReasonFlags)
+		body.Issue = &genericWebhookIssue{ID: flags.IssueID, ReportID: flags.ReportID, Category: flags.Category,
+			TargetKind: flags.TargetKind, Title: flags.Title, SeasonNumber: flags.SeasonNumber,
+			EpisodeNumber: flags.EpisodeNumber, EpisodeTitle: flags.EpisodeTitle, Note: flags.Note}
 	case DeliveryTypeWatchlistAvailable:
 		var title TitleFlags
 		_ = json.Unmarshal(row.ReasonFlags, &title)
@@ -140,4 +149,17 @@ func genericWebhookHeaders(webhookID, deliveryID, secret string, now time.Time, 
 		"X-Silo-Timestamp":   fmt.Sprintf("%d", timestamp),
 		"X-Silo-Signature":   SignGenericWebhook(secret, timestamp, body),
 	}
+}
+
+// genericWebhookIssue is an issue delivery's subject.
+type genericWebhookIssue struct {
+	ID            string `json:"id"`
+	ReportID      string `json:"report_id"`
+	Category      string `json:"category"`
+	TargetKind    string `json:"target_kind,omitempty"`
+	Title         string `json:"title,omitempty"`
+	SeasonNumber  *int   `json:"season_number,omitempty"`
+	EpisodeNumber *int   `json:"episode_number,omitempty"`
+	EpisodeTitle  string `json:"episode_title,omitempty"`
+	Note          string `json:"note,omitempty"`
 }

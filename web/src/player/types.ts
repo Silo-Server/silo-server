@@ -306,6 +306,11 @@ export interface PlayerBackdrop {
 /** Props for the top-level WatchPage component. */
 export interface WatchPageProps {
   contentId: string;
+  /**
+   * What "Report an issue" in the player reports: set for a movie or episode.
+   * The page hosting the player takes the report (WatchIssueReport).
+   */
+  reportKind?: "movie" | "episode";
   title: string;
   year?: number;
   /** Shown dimmed behind the loading spinner. */
@@ -380,6 +385,17 @@ export interface QualityOption {
 }
 
 /** Context for series playback (episode navigation). */
+/** What the player knows when the viewer reports a problem with what's playing. */
+export interface PlayerProblemReportContext {
+  sessionId: string;
+  positionSeconds: number;
+  fileId?: number;
+  subtitleDelayMs?: number;
+  droppedFrames?: number;
+  /** `browser` when the browser decode engine plays the stream, otherwise `native`. */
+  decodeEngine?: string;
+}
+
 export interface SeriesContext {
   seriesId: string;
   seriesTitle?: string;

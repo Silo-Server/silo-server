@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/auth/passwordhash"
 	"github.com/Silo-Server/silo-server/internal/clientip"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/netaccess"
@@ -56,6 +57,9 @@ type SignInAttemptLimiter interface {
 type SignInThrottledError struct {
 	// RetryAfter is the time left on the name's lock.
 	RetryAfter time.Duration
+	// KnownAddress reports that the request came from an address the name
+	// signs in from, whose own budget is used up too (SignInLaneSource).
+	KnownAddress bool
 }
 
 func (e *SignInThrottledError) Error() string {
@@ -246,7 +250,7 @@ func (s *Service) reserveSignIn(ctx context.Context, spend *signInSpend) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		return &SignInThrottledError{RetryAfter: retryAfter}
+		return &SignInThrottledError{RetryAfter: retryAfter, KnownAddress: lane == SignInLaneSource}
 	}
 	if lane == SignInLaneName {
 		spend.spentName = true
@@ -289,6 +293,120 @@ func (s *Service) finishSignIn(ctx context.Context, spend *signInSpend, user *mo
 		own = append(own, spend.key)
 	}
 	s.signInAttempts.Trust(ctx, own, spend.source)
+}
+
+// signInRefusedMessage is the server log message of every refused password
+// sign-in.
+const signInRefusedMessage = "password sign-in refused"
+
+// signInRefusalError is a refused password sign-in's error, err, with the reason
+// the server log gives for it and the account the name found, if any. It
+// reads and matches as err, so the client gets the same answer for an
+// unknown name as for a wrong password and only the log tells them apart.
+type signInRefusalError struct {
+	err    error
+	reason string
+	user   *models.User
+}
+
+func (e *signInRefusalError) Error() string { return e.err.Error() }
+func (e *signInRefusalError) Unwrap() error { return e.err }
+
+// logRefusedSignIn records why a password sign-in failed with err (nil logs
+// nothing), so an admin can tell its person what to fix: an unknown name, a
+// wrong password, a disabled account, a locked name. user is the account the
+// sign-in found, when the error does not carry it. The record names the
+// account and the client address, never the password, and never the typed
+// name except inside an unexpected failure's error text. Only
+// the password sign-ins call it: other checks that spend a name's budget,
+// such as account linking, are not sign-ins. A client that hung up has
+// nobody to tell.
+func logRefusedSignIn(ctx context.Context, user *models.User, err error) {
+	if err == nil || ctx.Err() != nil {
+		return
+	}
+	reason, matched, unexpected := signInRefusalReason(err)
+	if matched != nil {
+		user = matched
+	}
+	level := slog.LevelInfo
+	if unexpected {
+		level = slog.LevelWarn
+	}
+	var detail []any
+	if throttled, ok := errors.AsType[*SignInThrottledError](err); ok {
+		// The name is refused before any lookup, so no account is named.
+		reason, level, user, unexpected = "too many attempts", slog.LevelWarn, nil, false
+		detail = []any{"known_address", throttled.KnownAddress,
+			"retry_after_seconds", signInRetryAfterSeconds(throttled.RetryAfter)}
+	}
+	attrs := append([]any{"component", "auth", "reason", reason}, detail...)
+	if user != nil {
+		attrs = append(attrs, "user_id", user.ID, "username", user.Username)
+	}
+	attrs = append(attrs, signInClientAttrs(ctx)...)
+	if unexpected {
+		attrs = append(attrs, "error", err)
+	}
+	slog.Log(ctx, level, signInRefusedMessage, attrs...)
+}
+
+// signInRefusalReason is the reason the log gives for a refused sign-in's
+// err, the account err carries (if any), and whether err is an unexpected
+// failure rather than a refusal. A locked name is logRefusedSignIn's own case.
+func signInRefusalReason(err error) (reason string, user *models.User, unexpected bool) {
+	if refusal, ok := errors.AsType[*signInRefusalError](err); ok {
+		return refusal.reason, refusal.user, false
+	}
+	switch {
+	case errors.Is(err, ErrInvalidCredentials):
+		return "invalid credentials", nil, false
+	case errors.Is(err, ErrProviderAccountDisabled):
+		return "account disabled at the directory", nil, false
+	case errors.Is(err, ErrUserDisabled):
+		return "account disabled", nil, false
+	case errors.Is(err, ErrPasswordChangeRequired):
+		return "temporary password must be replaced first", nil, false
+	case errors.Is(err, ErrLocalLoginDisabled):
+		return "local password sign-in turned off", nil, false
+	case errors.Is(err, ErrAccountRequired):
+		return "no account on this server", nil, false
+	case errors.Is(err, ErrNotPermitted):
+		return "not permitted", nil, false
+	case errors.Is(err, ErrProviderPasswordExpired):
+		return "password expired at the directory", nil, false
+	case errors.Is(err, ErrEmailInUse):
+		return "email held by another account", nil, false
+	case errors.Is(err, ErrIdentityLinkedElsewhere):
+		return "directory identity linked to another account", nil, false
+	case errors.Is(err, passwordhash.ErrBusy):
+		return "server busy", nil, false
+	default:
+		return "error", nil, true
+	}
+}
+
+// signInRetryAfterSeconds rounds a lock's time left up to whole seconds, at
+// least one, as Retry-After gives it. It divides before rounding up: adding
+// a second first overflows a saturated duration.
+func signInRetryAfterSeconds(d time.Duration) int {
+	seconds := int(d / time.Second)
+	if d%time.Second > 0 {
+		seconds++
+	}
+	return max(1, seconds)
+}
+
+// signInClientAttrs is where a refused sign-in came from: client_ip as the
+// request log gives it and, on an overlay, the peer the network access
+// provider vouched for (overlay_peer), since client_ip is then the
+// provider's own connection, shared by every overlay user.
+func signInClientAttrs(ctx context.Context) []any {
+	attrs := []any{"client_ip", clientip.FromContext(ctx)}
+	if path := netaccess.PathFromContext(ctx); !path.IsDefault() && path.Peer.IsValid() {
+		attrs = append(attrs, "overlay_peer", path.Peer.String())
+	}
+	return attrs
 }
 
 // ownsSignInBudget reports whether the name whose budget spend spent belongs

@@ -1094,8 +1094,11 @@ func applySegmentRanges(
 			return false, fmt.Errorf("%s marker end %.3f exceeds duration %.3f", segmentName, segment.EndSeconds, duration)
 		}
 	}
-	sort.SliceStable(ranges, func(i, j int) bool { return ranges[i].StartSeconds < ranges[j].StartSeconds })
-	incoming := markers.SegmentPayload{Start: &ranges[0].StartSeconds, End: &ranges[0].EndSeconds, Ranges: ranges,
+	// placedCredits has already dropped misplaced credits, so the credits
+	// singular names the end credits.
+	models.SortMarkerSegments(ranges)
+	singular := models.SingularMarkerSegment(segmentName, ranges)
+	incoming := markers.SegmentPayload{Start: &singular.StartSeconds, End: &singular.EndSeconds, Ranges: ranges,
 		Source: source, Provider: provider, Confidence: confidence, Algorithm: algorithm}
 	if !markers.CanWriteMarkerUpdate(existingSegmentPayload(*state, legacySharedSource), incoming) {
 		return false, nil
@@ -3734,8 +3737,6 @@ func (r *FileRepository) BulkLinkEpisodesBySeries(ctx context.Context, seriesCon
 		updated AS (
 			UPDATE media_files mf
 			SET episode_id = e.content_id,
-				season_number = e.season_number,
-				episode_number = e.episode_number,
 				updated_at = NOW()
 			FROM episodes e
 			WHERE mf.id IN (SELECT id FROM locked)
@@ -3745,8 +3746,7 @@ func (r *FileRepository) BulkLinkEpisodesBySeries(ctx context.Context, seriesCon
 			  AND mf.season_number IS NOT NULL
 			  AND mf.episode_number IS NOT NULL
 			  AND e.series_id = $1
-			  AND mf.season_number = e.season_number
-			  AND mf.episode_number = e.episode_number
+			  AND `+catalog.EpisodeNamedByFileSQL("e", "mf", "$1")+`
 			RETURNING mf.id, mf.episode_id, mf.media_folder_id, mf.created_at, mf.first_seen_scan_run_id
 		),
 		inserted AS (
