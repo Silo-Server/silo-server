@@ -78,12 +78,14 @@ type FileRepository interface {
 	UpdateChapterThumbnailState(
 		ctx context.Context,
 		fileID int,
+		revision scanner.FileRevision,
 		chapters []models.MediaChapter,
 		fileFailure *scanner.ChapterThumbnailFailureState,
 	) (*models.MediaFile, error)
 	SetChapterThumbnailFailure(
 		ctx context.Context,
 		fileID int,
+		revision scanner.FileRevision,
 		retryAfter time.Time,
 		failureCount int,
 		lastError string,
@@ -620,9 +622,18 @@ func (s *Service) processRequest(ctx context.Context, req ChapterThumbnailReques
 		persisted, err := s.fileRepo.UpdateChapterThumbnailState(
 			ctx,
 			updated.ID,
+			scanner.FileRevisionOf(file),
 			updated.Chapters,
 			persistFailure,
 		)
+		if errors.Is(err, scanner.ErrFileChanged) {
+			// A rescan changed the file during extraction and gave it new
+			// chapters; these thumbnails were made from the old bytes. Run
+			// once more for the new bytes: enqueue skipped any normal request
+			// made during extraction.
+			slog.InfoContext(ctx, "chapter thumbnails dropped: file changed during extraction", "component", "chapterthumbs", "file_id", updated.ID)
+			return true, nil
+		}
 		if err != nil {
 			return false, err
 		}
@@ -711,6 +722,7 @@ func (s *Service) applyFileFailure(
 	if updateErr := s.fileRepo.SetChapterThumbnailFailure(
 		ctx,
 		file.ID,
+		scanner.FileRevisionOf(file),
 		retryAfter,
 		nextCount,
 		failureDetail(reason, err),
@@ -1533,13 +1545,13 @@ func buildFileFailure(
 	reason string,
 	err error,
 ) *scanner.ChapterThumbnailFailureState {
+	// Every file-level failure climbs the schedule from its first step.
+	// Storage that briefly serves bad or empty reads produces invalid data
+	// too, so one such read doesn't hold a file for a day; a file whose data
+	// is really bad reaches the last step after four (#5559, as seek previews
+	// do since #5198).
 	failureCount := 1
-	if reason == reasonDecodeInvalidData {
-		failureCount = len(chapterThumbnailRetrySchedule)
-		if file != nil && file.ChapterThumbnailFailureCount >= failureCount {
-			failureCount = file.ChapterThumbnailFailureCount + 1
-		}
-	} else if file != nil {
+	if file != nil {
 		failureCount = file.ChapterThumbnailFailureCount + 1
 	}
 	retryAfter := now.Add(retryDurationForCount(failureCount))
