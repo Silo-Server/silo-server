@@ -746,10 +746,27 @@ func pendingProgress(target userdata.Target, entries []watchProgressEntry, res *
 }
 
 func pendingPlays(ctx context.Context, target userdata.Target, entries []watchPlayEntry, hides []watchHiddenEntry, res *userdata.Result) (pendingPart, error) {
-	// The backup's hide cutoff per item: Import merges them before its plays.
+	// The backup's hide cutoff per item: Import merges them, matched to
+	// items here, before its plays. A hide listed under another id of an
+	// item covers that item's plays, so each cutoff counts under the backup's
+	// id and the matched one (#5588 review). Hides are few, so all are matched.
 	backupCutoff := map[string]pgtype.Timestamptz{}
+	hideIDs := make([]string, len(hides))
+	for i, e := range hides {
+		hideIDs[i] = e.Item
+	}
+	matched := map[string]string{}
+	if len(hideIDs) > 0 {
+		var err error
+		if matched, err = userdata.ResolveAll(ctx, target.Items, hideIDs); err != nil {
+			return pendingPart{}, err
+		}
+	}
 	for _, e := range hides {
 		backupCutoff[e.Item] = laterCutoff(backupCutoff[e.Item], e.HiddenBefore)
+		if to, ok := matched[e.Item]; ok && to != e.Item {
+			backupCutoff[to] = laterCutoff(backupCutoff[to], e.HiddenBefore)
+		}
 	}
 	seen := map[string]bool{}
 	var plays []importedPlay
