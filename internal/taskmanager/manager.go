@@ -231,7 +231,7 @@ func (m *TaskManager) loadWorker(ctx context.Context, w *taskWorker) error {
 	// A run can complete while history is read: a watcher may start the task
 	// before startup reaches it. That run is newer than what the read
 	// returned, so it stays the last result and the schedule counts from it.
-	m.reloadLastResult(ctx, w)
+	historyErr := m.reloadLastResult(ctx, w)
 	w.mu.RLock()
 	latest := w.lastResult
 	w.mu.RUnlock()
@@ -240,6 +240,11 @@ func (m *TaskManager) loadWorker(ctx context.Context, w *taskWorker) error {
 
 	w.scheduleMu.Lock()
 	configs, err := m.savedSchedule(ctx, w)
+	// Unread history may hold a recent run, so only a task known never to
+	// have run counts from its saved schedule.
+	if base == nil && historyErr == nil && err == nil {
+		base = m.scheduleSavedBase(ctx, key)
+	}
 	w.setTriggers(configs, m.triggerFactory, base, false)
 	w.scheduleMu.Unlock()
 	return err
@@ -269,6 +274,28 @@ func (m *TaskManager) scheduleBase(ctx context.Context, key string, latest *Exec
 		return latest
 	}
 	return &ExecutionResult{TaskKey: key, CompletedAt: recent[len(recent)-1].StartedAt}
+}
+
+// scheduleSavedBase is what a task that has never run counts its interval
+// from at startup: when its schedule was saved, which for a default schedule
+// is the first start that saw the task. Counting from the start instead would
+// let every restart within an interval postpone the first run again. A task
+// without a saved schedule, such as a DefaultFollowingTask, has none (nil),
+// and its interval counts from now.
+func (m *TaskManager) scheduleSavedBase(ctx context.Context, key string) *ExecutionResult {
+	repo, ok := m.triggerRepo.(GuardedTriggerRepository)
+	if !ok {
+		return nil
+	}
+	schedule, err := repo.GetSchedule(ctx, key)
+	if err != nil {
+		m.logger.WarnContext(ctx, "failed to read when a task's schedule was saved", "task", key, "error", err)
+		return nil
+	}
+	if schedule.SavedAt.IsZero() {
+		return nil
+	}
+	return &ExecutionResult{TaskKey: key, CompletedAt: schedule.SavedAt}
 }
 
 // savedSchedule reads a task's saved schedule. With none, it is the task's
@@ -419,7 +446,7 @@ func (m *TaskManager) triggerLoop(ctx context.Context, w *taskWorker) {
 				// Another server runs this firing. Rearm from now, as after a
 				// skipped preflight: this server's last result is older than that
 				// run, so an interval would otherwise fire again at once.
-				m.reloadLastResult(ctx, w)
+				_ = m.reloadLastResult(ctx, w)
 				m.rearmTriggersFromNow(w, gen)
 				continue
 			}
@@ -744,7 +771,7 @@ func (m *TaskManager) reconcileStaleRuns(ctx context.Context) {
 	for _, key := range slices.Compact(keys) {
 		if w, err := m.getWorker(key); err == nil {
 			readCtx, readCancel := context.WithTimeout(ctx, historyWriteTimeout)
-			m.reloadLastResult(readCtx, w)
+			_ = m.reloadLastResult(readCtx, w)
 			readCancel()
 			w.notify()
 		}

@@ -227,16 +227,25 @@ func attributeTransportV3(ctx context.Context, plan *playback.PlanV3, transport 
 	if d == nil || plan == nil {
 		return
 	}
-	switch {
-	case reused != nil:
+	if reused != nil {
 		transport.mediaTransport, transport.pathGeneration = reused.MediaTransport, reused.PathGeneration
-	case transport.routingEgress != noderouting.EgressProxy && d.apiDirect():
-		transport.mediaTransport, transport.pathGeneration = playback.MediaTransportDirectV3, d.device.PathGeneration
+	} else {
+		transport.mediaTransport, transport.pathGeneration = d.mediaTransportFor(transport.routingEgress)
 	}
 	if transport.mediaTransport == "" {
 		transport.mediaTransport = playback.MediaTransportRegularV3
 	}
 	plan.MediaTransport = transport.mediaTransport
+}
+
+// mediaTransportFor is the transport, and for direct the path generation, a
+// route with this egress carries the request's media over: direct when the
+// API host serves a request assigned direct, regular otherwise.
+func (d *directRequestV3) mediaTransportFor(egress noderouting.Egress) (string, uint64) {
+	if egress != noderouting.EgressProxy && d.apiDirect() {
+		return playback.MediaTransportDirectV3, d.device.PathGeneration
+	}
+	return playback.MediaTransportRegularV3, 0
 }
 
 // keyPassV3 is one planning pass under one connection key.

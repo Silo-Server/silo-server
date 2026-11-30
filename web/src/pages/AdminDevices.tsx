@@ -1448,7 +1448,7 @@ function DeviceRow({
         <div className="text-muted-foreground/80 mt-0.5 flex items-center gap-1.5 truncate text-[0.6875rem]">
           <span className="truncate">{platformLabel(device.device_platform)}</span>
           <span className="text-muted-foreground/40">{t("web.admin.devices.separator")}</span>
-          <span className={cn("tabular-nums", recency === "<24h" && "text-success/80")}>
+          <span className={cn("tabular-nums", recency === "<24h" && "text-success-label")}>
             {formatRelative(device.last_updated)}
           </span>
         </div>
