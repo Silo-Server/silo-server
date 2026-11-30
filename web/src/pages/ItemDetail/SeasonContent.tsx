@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { episodeSubtitle } from "@/lib/episodeCardLabels";
 import { useNavigate } from "react-router";
 import type { ItemDetail } from "@/api/types";
 import { useStartShuffle } from "@/hooks/queries/shuffles";
@@ -92,7 +93,12 @@ export default function SeasonContent({
       ? {
           content_id: firstUnwatched.content_id,
           title: firstUnwatched.title,
-          subtitle: `S${firstUnwatched.season_number} E${firstUnwatched.episode_number}`,
+          subtitle: episodeSubtitle(
+            item.episode_labels,
+            firstUnwatched.air_date,
+            firstUnwatched.season_number,
+            firstUnwatched.episode_number,
+          ),
           poster_url: item.poster_url,
           poster_thumbhash: item.poster_thumbhash,
         }
@@ -167,6 +173,7 @@ export default function SeasonContent({
               compactMobile
               item={item}
               contentId={item.content_id}
+              reportKind="season"
               canAddToCollection={false}
               watchTogether={watchTogether.menu}
               playHref={firstEpisode ? `/watch/${firstEpisode.content_id}` : undefined}
@@ -226,6 +233,7 @@ export default function SeasonContent({
               isLoading={episodesLoading}
               episodeLinkState={episodeLinkState}
               libraryId={libraryId}
+              episodeLabels={item.episode_labels}
             />
           </section>
         </div>

@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -9,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
 	"github.com/Silo-Server/silo-server/internal/playback"
@@ -148,6 +151,75 @@ func TestTranscodeServeStaleCopyRelaysToTheTokensNode(t *testing.T) {
 				if rec.Body.String() != "node answer" {
 					t.Fatalf("body = %q, want the node's answer", rec.Body.String())
 				}
+			}
+			if got := hits.Load(); got != wantHits {
+				t.Fatalf("node hits = %d, want %d", got, wantHits)
+			}
+		})
+	}
+}
+
+// A stale copy still records the transport generation of the plan this
+// replica made. The client's current player names the node transport another
+// replica's replan started, which is not superseded while the shared store
+// still holds its recipe: it is relayed as an unmarked request is. Once a
+// replan or stop deleted that recipe, the marker names a replaced transport
+// and the copy refuses it without reaching the node.
+func TestTranscodeServeStaleCopyRelaysTheCurrentMarkedPlayer(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		stored bool
+		want   int
+	}{
+		{name: "node transport still runs", stored: true, want: http.StatusOK},
+		{name: "node transport replaced", want: http.StatusNotFound},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sessionMgr := playback.NewSessionManager(0, 0)
+			handler := newKeyedPlaybackHandler(sessionMgr)
+			handler.PlaybackConfig = playbackTestConfig(writePlaybackTestFFmpegSleep(t, "30"), t.TempDir())
+			handler.JWTSecret = "test-secret"
+			handler.NodeKeys = nodeauthtest.SameKey("test-secret")
+			node, hits := countingNode(t, http.StatusOK)
+
+			started, err := sessionMgr.StartSession(1, "profile-1", 42, playback.PlayDirect, true)
+			if err != nil {
+				t.Fatalf("start live session: %v", err)
+			}
+			if err := sessionMgr.StopSession(started.ID); err != nil {
+				t.Fatalf("stop session: %v", err)
+			}
+			stale := *started
+			stale.TransportGeneration = stale.ID + "-thisreplica"
+			sessionMgr.RegisterReconstructed(&stale)
+
+			transport := stale.ID + "-otherreplica"
+			card := playback.NewRecipeCard(1, "profile-1", 42, node.URL, playback.TranscodeOpts{
+				SessionID: stale.ID, TranscodeTransportID: transport, InputPath: "/media/movie.mkv",
+				TargetCodecVideo: "h264", TargetCodecAudio: "aac", SegmentDuration: 2,
+				AudioTrackIndex: -1, SubtitleTrackIndex: -1,
+			})
+			store := &sharedRecipeStore{cards: map[string]playback.RecipeCard{}}
+			if tc.stored {
+				store.cards[transport] = card
+			}
+			handler.NodeRecipeStore = store
+			token := handler.signSessionToken(card, false)
+
+			rec := httptest.NewRecorder()
+			handler.HandleGetTranscodeManifest(rec, playbackTestRequest(http.MethodGet,
+				"/api/v2/playback/transcode/"+stale.ID+"/master.m3u8?st="+token+"&"+
+					playback.TransportQueryParam+"="+playback.TransportMarker(stale.ID, transport),
+				nil, map[string]string{"session_id": stale.ID}))
+
+			if rec.Code != tc.want {
+				t.Fatalf("status = %d, body = %s, want %d", rec.Code, rec.Body.String(), tc.want)
+			}
+			wantHits := int32(0)
+			if tc.want == http.StatusOK {
+				wantHits = 1
+			} else if got := rec.Header().Get(playback.ErrorHeader); got != playback.TransportSupersededCode {
+				t.Fatalf("%s = %q, want %s", playback.ErrorHeader, got, playback.TransportSupersededCode)
 			}
 			if got := hits.Load(); got != wantHits {
 				t.Fatalf("node hits = %d, want %d", got, wantHits)
@@ -347,5 +419,53 @@ func TestTranscodeManifestStatesItsLength(t *testing.T) {
 	}
 	if got := rec.Header().Get("Cache-Control"); !strings.Contains(got, "no-transform") {
 		t.Fatalf("Cache-Control = %q, want no-transform so proxies keep the length", got)
+	}
+}
+
+// TestCrashedLocalTranscodeKeepsItsPlaybackSession covers #5336. When a local
+// FFmpeg exits with an error, the exit monitor drops the dead transcode but
+// keeps the playback session, so a replan finds it and the next request
+// rebuilds the transcode from the client's token.
+func TestCrashedLocalTranscodeKeepsItsPlaybackSession(t *testing.T) {
+	sessionMgr := playback.NewSessionManager(0, 0)
+	handler := newKeyedPlaybackHandler(sessionMgr)
+	handler.PlaybackConfig = playbackTestConfig(writePlaybackTestFFmpegSleep(t, "30"), t.TempDir())
+	handler.JWTSecret = "test-secret"
+
+	live, err := sessionMgr.StartSession(1, "profile-1", 42, playback.PlayTranscode, true)
+	if err != nil {
+		t.Fatalf("start live session: %v", err)
+	}
+	dead := playback.NewExitedTranscodeSessionForTest(t.TempDir(), errors.New("signal: killed"))
+	handler.tm.RegisterTranscodeSession(live.ID, dead)
+	synctest.Test(t, func(t *testing.T) {
+		handler.tm.MonitorLocalTranscodeExit(live.ID, dead)
+		time.Sleep(3 * time.Second) //nolint:forbidigo // synctest advances virtual time past the monitor's two-second delay
+		synctest.Wait()
+	})
+
+	if handler.tm.GetTranscodeSession(live.ID) != nil {
+		t.Fatal("the crashed transcode is still registered")
+	}
+	if _, err := sessionMgr.GetSession(live.ID); err != nil {
+		t.Fatalf("the crash ended the playback session: %v", err)
+	}
+
+	card := playback.NewRecipeCard(1, "profile-1", 42, "", playback.TranscodeOpts{
+		SessionID: live.ID, InputPath: "/media/movie.mkv",
+		TargetCodecVideo: "h264", TargetCodecAudio: "aac", SegmentDuration: 2,
+		AudioTrackIndex: -1, SubtitleTrackIndex: -1,
+	})
+	rec := httptest.NewRecorder()
+	handler.HandleGetTranscodeManifest(rec, playbackTestRequest(http.MethodGet,
+		"/api/v1/playback/transcode/"+live.ID+"/master.m3u8?st="+handler.signSessionToken(card, false),
+		nil, map[string]string{"session_id": live.ID}))
+	t.Cleanup(func() {
+		if ts := handler.tm.GetTranscodeSession(live.ID); ts != nil {
+			_ = ts.Close()
+		}
+	})
+	if rec.Code != http.StatusOK || handler.tm.GetTranscodeSession(live.ID) == nil {
+		t.Fatalf("manifest after the crash = %d %s, want the transcode rebuilt", rec.Code, rec.Body.String())
 	}
 }

@@ -810,7 +810,7 @@ export function RequestServerEditor({
       {formSummary || unshownErrors.length > 0 ? (
         <div
           role="alert"
-          className="border-destructive/40 bg-destructive/10 text-destructive space-y-1 rounded-md border px-3 py-2 text-sm"
+          className="border-destructive/40 bg-destructive/10 text-destructive-label space-y-1 rounded-md border px-3 py-2 text-sm"
         >
           {formSummary ? <p>{formSummary}</p> : null}
           {unshownErrors.map(([key, detail]) => (

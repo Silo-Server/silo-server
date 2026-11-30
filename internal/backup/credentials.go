@@ -67,6 +67,13 @@ type scrubSpec struct {
 	// fromLive are the columns that say where the service is and how this
 	// server signs in to it, taken from the live row with the same key.
 	fromLive []string
+	// fromLiveRefs are fromLive columns that name a row of another table
+	// (column -> "table.key"). One takes the live value when it is NULL or
+	// names a row the restored table has. Otherwise the live choice can't be
+	// kept and the backup's was replaced, so the row gets neither: the
+	// column is cleared, the row turned off, and it is reported in
+	// result.Limited.
+	fromLiveRefs map[string]string
 	// cleared is the value, as SQL, each credential column gets where the
 	// live server has no such row.
 	cleared map[string]string
@@ -137,8 +144,10 @@ const (
 	columnInstallation  = "plugin_installation_id"
 	columnProfileID     = "profile_id"
 	columnBaseURL       = "base_url"
+	columnPluginConfig  = "plugin_config"
 	columnAPIKeyRef     = "api_key_ref" //nolint:gosec // G101: a column name, not a credential
 	columnURL           = "url"
+	columnBorrowedFrom  = "request_integration_id"
 )
 
 // ownerCarried is the SQL condition, over the live row r, that the account
@@ -389,9 +398,20 @@ var secretTables = []secretTable{
 		key: "id", fromLive: []string{columnBaseURL, columnAPIKeyRef}, cleared: map[string]string{columnAPIKeyRef: "''"},
 		describe: `format('autoscan connection %s %L', t.id, t.name)`,
 	}},
+	// Whether a connection borrows a request server's URL and key belongs
+	// with its own URL and key, so it comes from the live row too. When the
+	// live row borrows a request server the backup doesn't have, the
+	// backup's borrow was replaced, so the connection borrows nothing and is
+	// turned off until an administrator points it somewhere again.
+	{name: "issue_tracker_connections", handling: secretScrubbed, why: "issue tracker connections' API keys and settings", scrub: &scrubSpec{
+		key: "id", fromLive: []string{columnBaseURL, "api_key_ciphertext", "config_ciphertext", "secrets_url", columnBorrowedFrom},
+		fromLiveRefs: map[string]string{columnBorrowedFrom: "request_integrations.id"},
+		cleared:      map[string]string{"api_key_ciphertext": "''", "config_ciphertext": "''", "secrets_url": "''", columnBorrowedFrom: "NULL"}, off: columnEnabled,
+		describe: `format('issue tracker connection %s %L', t.id, t.name)`,
+	}},
 	{name: "request_integrations", handling: secretScrubbed, why: "request integrations' API keys", scrub: &scrubSpec{
-		key: "id", fromLive: []string{columnBaseURL, columnAPIKeyRef, "plugin_config"},
-		cleared: map[string]string{columnAPIKeyRef: "''", "plugin_config": "'{}'"}, off: columnEnabled,
+		key: "id", fromLive: []string{columnBaseURL, columnAPIKeyRef, columnPluginConfig},
+		cleared: map[string]string{columnAPIKeyRef: "''", columnPluginConfig: "'{}'"}, off: columnEnabled,
 		describe: `format('request integration %s %L', t.id, t.name)`,
 	}},
 	{name: tableLibraryCollections, handling: secretRestored, why: urlSlug},
@@ -446,8 +466,8 @@ type CarriedCredentials struct {
 	// Kept counts the live rows kept, by table.
 	Kept map[string]int
 	// Dropped names the live credentials left out because their owner is
-	// not in the restored data or has more authority there, without key
-	// material.
+	// not in the restored data, is another account there (sameAccount), or
+	// has more authority there, without key material.
 	Dropped []string
 	// Stricter names the security switches kept at the live server's
 	// stricter value (stricterFlags).
@@ -491,7 +511,7 @@ func carryCredentials(ctx context.Context, loader DatabaseLoader, dbURL, liveURL
 	}
 	_, _ = fmt.Fprintf(out, "Kept this server's %s in place of the backup's: %s.\n", carriedKinds, strings.Join(kept, ", "))
 	if len(carriedRows.Dropped) > 0 {
-		_, _ = fmt.Fprintf(out, "Dropped %d whose owner is not in the backup or has more authority there than here, or that the backup's older schema cannot hold beside another account's: %s\n",
+		_, _ = fmt.Fprintf(out, "Dropped %d whose owner is not in the backup, is another account there with the same id, or has more authority there than here, or that the backup's older schema cannot hold beside another account's: %s\n",
 			len(carriedRows.Dropped), strings.Join(carriedRows.Dropped, ", "))
 	}
 	if len(carriedRows.Cleared) > 0 {
@@ -549,6 +569,9 @@ func (l PGLoader) CarryCredentials(ctx context.Context, dbURL, liveURL string) (
 		}
 		tables, live = keepWhere(tables, live, keep)
 		scrubbed, liveState.scrubbed = keepWhere(scrubbed, liveState.scrubbed, keep)
+		if err := sameAccounts(ctx, tx, liveState.accounts); err != nil {
+			return err
+		}
 		// The stricter switches first, so the authority the carry compares
 		// is the restored server's as it will start: an account kept
 		// disabled, a library deleted since restored disabled.
@@ -578,7 +601,7 @@ func (l PGLoader) CarryCredentials(ctx context.Context, dbURL, liveURL string) (
 				return fmt.Errorf("%s: %w", table.name, err)
 			}
 		}
-		return nil
+		return advanceAccountIDs(ctx, tx, liveState.accounts)
 	})
 	return result, err
 }
@@ -614,10 +637,14 @@ func keepWhere(tables []secretTable, rows []string, keep func(secretTable) bool)
 }
 
 // carriedOwners writes carried_owners, the accounts whose live credentials
-// the restored database keeps: those in it with no more authority there
-// than live.
+// the restored database keeps: those that are the same account in it
+// (same_accounts) with no more authority there than live.
 func carriedOwners(ctx context.Context, tx pgx.Tx, live map[int]accountAuthority) error {
-	ids := slices.Sorted(maps.Keys(live))
+	var ids []int
+	if err := tx.QueryRow(ctx, `SELECT coalesce(array_agg(r.id ORDER BY r.id), '{}') FROM unnest($1::bigint[]) AS r(id) WHERE `+sameAccount("id"),
+		slices.Sorted(maps.Keys(live))).Scan(&ids); err != nil {
+		return err
+	}
 	restored, err := readAuthority(ctx, tx, ids)
 	if err != nil {
 		return err
@@ -660,6 +687,7 @@ type liveCredentials struct {
 	pluginCallbackMode bool
 
 	authority map[int]accountAuthority
+	accounts  liveAccounts
 	grants    map[grantKey]grantPolicy
 	// stricter is each stricterFlags entry's live rows.
 	stricter []liveFlags
@@ -696,6 +724,9 @@ func readLiveCredentials(ctx context.Context, liveURL string, tables []secretTab
 		if state.authority, err = readAuthority(ctx, tx, owners); err != nil {
 			return err
 		}
+		if state.accounts, err = readLiveAccounts(ctx, tx); err != nil {
+			return err
+		}
 		if state.grants, err = inviteePolicies(ctx, tx, tables, into); err != nil {
 			return err
 		}
@@ -729,9 +760,26 @@ func (t secretTable) scrubInto(ctx context.Context, tx pgx.Tx, live string, resu
 	}
 	has := func(col string) bool { return slices.Contains(columns, col) }
 	rows := fmt.Sprintf(`json_populate_recordset(NULL::%s, $1::json) r`, t.name)
-	var set []string
+	var set, unkept []string
 	for _, col := range slices.DeleteFunc(slices.Clone(s.fromLive), func(col string) bool { return !has(col) }) {
+		if ref, ok := s.fromLiveRefs[col]; ok {
+			table, key, _ := strings.Cut(ref, ".")
+			missing := fmt.Sprintf("r.%s IS NOT NULL AND NOT EXISTS (SELECT 1 FROM %s x WHERE x.%s = r.%s)", col, table, key, col)
+			set = append(set, fmt.Sprintf("%s = CASE WHEN %s THEN NULL ELSE r.%s END", col, missing, col))
+			unkept = append(unkept, missing)
+			continue
+		}
 		set = append(set, fmt.Sprintf("%s = r.%s", col, col))
+	}
+	if len(unkept) > 0 && s.off != "" && has(s.off) {
+		missing := strings.Join(unkept, " OR ")
+		limited, err := collectStrings(ctx, tx, fmt.Sprintf(`SELECT %s || ': turned off, since it borrows a connection the backup does not have'
+			FROM %s t, %s WHERE t.%s = r.%s AND (%s)`, s.describe, t.name, rows, s.key, s.key, missing), live)
+		if err != nil {
+			return err
+		}
+		result.Limited = append(result.Limited, limited...)
+		set = append(set, fmt.Sprintf("%s = CASE WHEN %s THEN false ELSE t.%s END", s.off, missing, s.off))
 	}
 	if len(set) > 0 {
 		if _, err := tx.Exec(ctx, fmt.Sprintf(`UPDATE %s t SET %s FROM %s WHERE t.%s = r.%s`,

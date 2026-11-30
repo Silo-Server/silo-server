@@ -297,7 +297,7 @@ func (s *MetadataService) reapplyLocalSeriesChildren(
 		return nil
 	}
 	providerIDs := canonicalIdentityProviderIDs(storedIdentityProviderIDs(series))
-	if s.persistSeasonAndEpisodeRows(ctx, series, providerIDs, language, language, seasons, episodes, MergeReplaceUnlocked) {
+	if written, _ := s.persistSeasonAndEpisodeRows(ctx, series, providerIDs, language, language, seasons, episodes, MergeReplaceUnlocked); written {
 		s.syncSeriesEpisodeStateOrDefer(ctx, series.ContentID)
 	}
 	slog.InfoContext(ctx, "metadata: re-applied changed local season and episode metadata", "component", "metadata",

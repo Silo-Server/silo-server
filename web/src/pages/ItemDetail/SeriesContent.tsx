@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { episodeSubtitle } from "@/lib/episodeCardLabels";
 import { useLocation, useNavigate } from "react-router";
 import type { ItemDetail } from "@/api/types";
 import { buildFieldFilterHref } from "@/pages/catalogSearchParams";
@@ -16,6 +17,8 @@ import { RequestSeasonsDialog } from "@/components/RequestSeasonsDialog";
 import CastCarousel from "@/components/CastCarousel";
 import { buildCrewGroups } from "@/components/castCrewGroups";
 import EditMetadataDialog from "@/components/EditMetadataDialog";
+import EpisodeOrderDialog from "@/components/EpisodeOrderDialog";
+import EpisodeOrderSummary from "@/components/EpisodeOrderSummary";
 import MatchItemDialog from "@/components/MatchItemDialog";
 import SplitItemDialog from "@/components/SplitItemDialog";
 import PageBack from "@/components/PageBack";
@@ -88,6 +91,7 @@ export default function SeriesContent({
   const [editOpen, setEditOpen] = useState(false);
   const [matchOpen, setMatchOpen] = useState(false);
   const [splitOpen, setSplitOpen] = useState(false);
+  const [orderOpen, setOrderOpen] = useState(false);
   const [requestSeasonsOpen, setRequestSeasonsOpen] = useState(false);
   const tmdbID = Number(item.tmdb_id) || 0;
   const canRequestSeasons = useMissingSeasonsRequestable(Boolean(currentProfile?.id) && tmdbID > 0);
@@ -155,7 +159,12 @@ export default function SeriesContent({
       ? {
           content_id: nextUpEpisode.content_id,
           title: nextUpEpisode.title,
-          subtitle: `S${nextUpEpisode.season_number} E${nextUpEpisode.episode_number}`,
+          subtitle: episodeSubtitle(
+            item.episode_labels,
+            nextUpEpisode.air_date,
+            nextUpEpisode.season_number,
+            nextUpEpisode.episode_number,
+          ),
           poster_url: item.poster_url,
           poster_thumbhash: item.poster_thumbhash,
         }
@@ -217,6 +226,7 @@ export default function SeriesContent({
                 compactMobile
                 item={item}
                 contentId={item.content_id}
+                reportKind="series"
                 watchTogether={watchTogether.menu}
                 playHref={primaryAction.href}
                 playLabel={primaryAction.label}
@@ -237,6 +247,7 @@ export default function SeriesContent({
                 onEditMetadata={canCurateMetadata ? () => setEditOpen(true) : undefined}
                 onMatchItem={canCurateMetadata ? () => setMatchOpen(true) : undefined}
                 onSplitItem={canCurateMetadata ? () => setSplitOpen(true) : undefined}
+                onArrangeSeries={canCurateMetadata ? () => setOrderOpen(true) : undefined}
                 onRequestSeasons={canRequestSeasons ? () => setRequestSeasonsOpen(true) : undefined}
                 onShuffle={
                   episodeCount > 1
@@ -290,10 +301,19 @@ export default function SeriesContent({
                     isLoading={singleSeasonEpisodesQuery.isLoading}
                     episodeLinkState={singleSeasonEpisodeLinkState}
                     libraryId={libraryId}
+                    episodeLabels={item.episode_labels}
                   />
                 </section>
               ) : (
                 <SeasonCarousel seasons={seasons} libraryId={libraryId} />
+              )}
+              {canCurateMetadata && !seasonsLoading && (
+                <div className="mt-4">
+                  <EpisodeOrderSummary
+                    contentId={item.content_id}
+                    onChange={() => setOrderOpen(true)}
+                  />
+                </div>
               )}
             </div>
           )}
@@ -311,6 +331,14 @@ export default function SeriesContent({
               open={matchOpen}
               onOpenChange={setMatchOpen}
               onReplaced={followReplacedItem}
+            />
+          )}
+          {canCurateMetadata && (
+            <EpisodeOrderDialog
+              contentId={item.content_id}
+              title={title}
+              open={orderOpen}
+              onOpenChange={setOrderOpen}
             />
           )}
           {canCurateMetadata && (
