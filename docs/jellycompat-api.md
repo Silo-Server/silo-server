@@ -260,7 +260,12 @@ narrow both parts the same way, so `Ids` with a type filter that names
 `Episode` returns the named episodes. A series or season `ParentId` keeps
 such a lookup to its own episodes, as in Jellyfin, and a collection
 `ParentId` keeps it to the collection's members, the episodes of an
-episode-scoped smart collection included. Without `IncludeItemTypes` or `ExcludeItemTypes`,
+episode-scoped smart collection included. A recursive lookup that asks for
+the collection's playable leaves (an `IncludeItemTypes` that names `Episode`
+but no `Series` or `Season`, or `Filters=IsNotFolder` or `IsFolder=false`)
+and allows `Episode` also keeps the episodes of the collection's series, as
+that listing returns them. A catalog, search, or user-state filter keeps it
+to the direct members, as it does the listing. Without `IncludeItemTypes` or `ExcludeItemTypes`,
 a favorites request at the user root or a recursive one under a library
 `ParentId`, and an `Ids` lookup that also filters or sorts, ask for every type,
 as in Jellyfin, so they return favorite or named episodes the same way. A
