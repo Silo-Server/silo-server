@@ -1789,3 +1789,4 @@
 ./internal/catalog TestSpannedEpisodesSkipAParkedEpisodeDB
 ./internal/catalog TestSeasonAvailabilityCountsAFileAnchoredInSpecialsDB
 ./internal/nodepool TestHealthReportStoresTheTimeItWasAskedDB
+./internal/webhooksync TestRedeliveredCompletionAfterFailedHistoryWriteDB
