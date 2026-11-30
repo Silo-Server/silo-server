@@ -286,9 +286,11 @@ item the viewer can see, as in Jellyfin. When it names no collection and also
 filters, searches, or sorts, that list is capped at 1,000 rows. A movie and
 series browse without `Limit`, such as a library's
 `/Items?ParentId={libraryId}&Recursive=true`, returns every matching item, as in
-Jellyfin, so library sync clients such as Seerr see the whole library. Other
-`/Items` browsing, including a browse whose `IncludeItemTypes` names `Episode`,
-retains the 24-row default.
+Jellyfin, so library sync clients such as Seerr see the whole library. These
+lists still return 24 rows without `Limit`, although Jellyfin returns every
+match: a browse whose `IncludeItemTypes` names `Episode`, `SearchTerm` alone,
+`IsResumable=true`, `IsPlayed=true` unless it sorts by a catalog field, and
+`IsFavorite=true` with the Postgres user store.
 
 `/Items?ParentId={boxSetId}` lists a collection's members (movies, series, and
 the episodes of episode-scoped smart collections) in collection order unless
