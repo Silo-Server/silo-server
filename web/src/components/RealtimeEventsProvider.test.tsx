@@ -22,6 +22,7 @@ import {
   adminKeys,
   catalogKeys,
   collectionKeys,
+  historyImportKeys,
   itemKeys,
   libraryKeys,
   mediaSurfaceKeys,
@@ -1163,11 +1164,17 @@ describe("RealtimeEventsProvider", () => {
   });
 
   // A bulk import sends an event per run change. The admin page's runs list
-  // reads each active run, so a burst costs one read now and one catch-up,
-  // and the mappings list, which holds no run state, isn't read again (#5261).
-  it("coalesces history import run events and leaves the mappings list alone", async () => {
+  // reads each active run, so a burst costs one read now and one catch-up.
+  // A list already polling its active runs is left to that poll, and the
+  // mappings list, which holds no run state, isn't read again (#5261).
+  it("coalesces history import run events and leaves polling and mappings lists alone", async () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const runs = vi.fn(async () => ({ pages: [], pageParams: [] }));
+    const userRuns = vi.fn(async () => []);
+    const pollingRuns = vi.fn(async () => ({
+      pages: [{ items: [{ id: "run-9", terminal: false }] }],
+      pageParams: [undefined],
+    }));
     const mappings = vi.fn(async () => []);
     mockState.profile = { id: "profile-1", has_pin: false };
 
@@ -1178,6 +1185,11 @@ describe("RealtimeEventsProvider", () => {
           queryKey={[...adminKeys.historyImportAdminRuns({ source_id: 1 }), "scope"]}
           queryFn={runs}
         />
+        <Observe
+          queryKey={[...adminKeys.historyImportAdminRuns({ source_id: 2 }), "scope"]}
+          queryFn={pollingRuns}
+        />
+        <Observe queryKey={[...historyImportKeys.runs(), "scope"]} queryFn={userRuns} />
         <Observe queryKey={[...adminKeys.historyImportMappings(1), "scope"]} queryFn={mappings} />
       </>,
     );
@@ -1185,6 +1197,8 @@ describe("RealtimeEventsProvider", () => {
       await vi.advanceTimersByTimeAsync(0);
     });
     expect(runs).toHaveBeenCalledTimes(1);
+    expect(userRuns).toHaveBeenCalledTimes(1);
+    expect(pollingRuns).toHaveBeenCalledTimes(1);
     expect(mappings).toHaveBeenCalledTimes(1);
 
     await act(async () => {
@@ -1192,7 +1206,7 @@ describe("RealtimeEventsProvider", () => {
         FakeWebSocket.instances[0]?.emitMessage({
           type: "event",
           channel: "history_import",
-          event: "history_import.run.updated",
+          event: "history_import.updated",
           data: { id: `run-${index % 5}`, status: "running" },
         });
       }
@@ -1205,8 +1219,9 @@ describe("RealtimeEventsProvider", () => {
     });
 
     // The first load, one read for the burst and one catch-up.
-    expect(runs.mock.calls.length).toBeGreaterThanOrEqual(2);
-    expect(runs.mock.calls.length).toBeLessThanOrEqual(3);
+    expect(runs).toHaveBeenCalledTimes(3);
+    expect(userRuns).toHaveBeenCalledTimes(3);
+    expect(pollingRuns).toHaveBeenCalledTimes(1);
     expect(mappings).toHaveBeenCalledTimes(1);
   });
 

@@ -1,6 +1,6 @@
 import { jellyfinCompatStatusKey } from "@/api/v2/jellyfinStatusCache";
 import { fetchAdminTaskJob } from "@/api/v2/adminTasks";
-import type { QueryClient, QueryFilters } from "@tanstack/react-query";
+import type { QueryClient, QueryFilters, QueryKey } from "@tanstack/react-query";
 import { useQueryClient } from "@tanstack/react-query";
 import type {
   AdminJob,
@@ -62,6 +62,7 @@ import {
 } from "@/api/v2/adminDownloadPreparations";
 import { adminDownloadStorageRootKey } from "@/api/v2/adminDownloadStorageCache";
 import { adminStatsKey } from "@/hooks/queries/admin/stats";
+import { adminImportRunsPollInterval } from "@/hooks/queries/admin/history-import-admin";
 import { useAuth } from "@/hooks/useAuth";
 import { useIsActingAdmin } from "@/hooks/useIsActingAdmin";
 import { usePageActivity } from "@/hooks/usePageActivity";
@@ -451,8 +452,10 @@ function applyScanUpdate(queryClient: QueryClient, scan: ScanRun, eventName: str
  * Refreshes the history import run lists after a run event. A bulk import
  * sends many events a second and the admin runs list reads each active run,
  * so the lists go through the coalescing refresh (one read now, then at
- * most one per window), not one refetch per event. Mappings carry no run
- * state, so a run event leaves them alone (#5261).
+ * most one per window), not one refetch per event. An admin runs list that
+ * is already polling its active runs is left to that poll, and the per-run
+ * entries the list caches are skipped. Mappings carry no run state, so a
+ * run event leaves them alone (#5261).
  */
 function updateHistoryImportCaches(
   queryClient: QueryClient,
@@ -475,7 +478,11 @@ function updateHistoryImportCaches(
       predicate: (query) =>
         Array.isArray(query.queryKey) &&
         query.queryKey[0] === adminKeys.historyImportAdminRuns({})[0] &&
-        query.queryKey[1] === adminKeys.historyImportAdminRuns({})[1],
+        query.queryKey[1] === adminKeys.historyImportAdminRuns({})[1] &&
+        query.queryKey[2] !== "detail" &&
+        adminImportRunsPollInterval(
+          query.state as Parameters<typeof adminImportRunsPollInterval>[0],
+        ) === false,
     },
   );
 }
@@ -743,6 +750,7 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
     message: EventsSnapshotMessage,
     refreshSessions: () => void,
     refreshQueries: (...filters: QueryFilters[]) => void,
+    refreshHistoryImports: (run?: HistoryImportRun) => void,
     refreshDownloadPreparations: () => void,
     refreshDownloadStorage: () => void,
   ) {
@@ -783,7 +791,7 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
         hydrateScans(queryClient, (message.data as ScanRun[]) ?? []);
         break;
       case "history_import":
-        updateHistoryImportCaches(queryClient, refreshQueries);
+        refreshHistoryImports();
         break;
       case "notifications":
         if (Array.isArray(message.data)) {
@@ -835,6 +843,7 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
     realtimeAuthority: ProfileRequestContextSnapshot | null,
     refreshSessions: () => void,
     refreshQueries: (...filters: QueryFilters[]) => void,
+    refreshHistoryImports: (run?: HistoryImportRun) => void,
     refreshDownloadPreparations: () => void,
     refreshDownloadStorage: () => void,
   ) {
@@ -916,7 +925,7 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
         applyScanUpdate(queryClient, message.data as ScanRun, message.event);
         break;
       case "history_import":
-        updateHistoryImportCaches(queryClient, refreshQueries, message.data as HistoryImportRun);
+        refreshHistoryImports(message.data as HistoryImportRun);
         break;
       case "settings":
         if (message.event === "jellyfin_compat.web_operation.updated") {
@@ -1109,11 +1118,23 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
       return;
     }
     const authorityActive = () => isEventsAuthorityActive(authority);
+    const allowRefetch = (queryKey: QueryKey) =>
+      !isDashboardQueryKey(queryKey) || allowDashboardRealtimeUpdatesRef.current;
     const adminRefresh = createRealtimeQueryRefreshScheduler(
       queryClient,
       authorityActive,
-      (queryKey) => !isDashboardQueryKey(queryKey) || allowDashboardRealtimeUpdatesRef.current,
+      allowRefetch,
     );
+    // History imports get their own window: a bulk import's runs list reads
+    // one run per request, and that read must not hold back the session,
+    // task and request refreshes sharing adminRefresh.
+    const historyImportRefresh = createRealtimeQueryRefreshScheduler(
+      queryClient,
+      authorityActive,
+      allowRefetch,
+    );
+    const refreshHistoryImports = (run?: HistoryImportRun) =>
+      updateHistoryImportCaches(queryClient, historyImportRefresh.schedule, run);
     const refreshSessions = () => {
       if (!authority.profileId) return;
       adminRefresh.schedule(
@@ -1283,6 +1304,7 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
               message,
               refreshSessions,
               adminRefresh.schedule,
+              refreshHistoryImports,
               refreshDownloadPreparations,
               refreshDownloadStorage,
             );
@@ -1293,6 +1315,7 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
               authority,
               refreshSessions,
               adminRefresh.schedule,
+              refreshHistoryImports,
               refreshDownloadPreparations,
               refreshDownloadStorage,
             );
@@ -1362,6 +1385,7 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
       closedByEffect = true;
       connectionStateRef.current = "disconnected";
       adminRefresh.cancel();
+      historyImportRefresh.cancel();
       clearReconnect();
       // The server job outlives this socket: keep waiting on it by polling.
       for (const waiter of waitersRef.current.values()) {
