@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 
 import { PAGE_SIZE, type SortDir } from "@/components/admin/libraries/diagnosticsListState";
+import { PathText } from "@/components/PathText";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -22,15 +23,17 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { TableHead } from "@/components/ui/table";
+import { OVERFLOW_CLIP, useOverflowsInline } from "@/hooks/useOverflowsInline";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/utils";
 
 /*
  * Pieces shared by the diagnostics sections under the admin libraries list:
- * the table chrome they use from `lg` up and the card chrome below it.
+ * the table chrome they use from `lg` up (`xl` for the widest tables) and the
+ * card chrome below it.
  */
 
-/** Controls at least 44px tall below `lg`, where the sections show cards. */
+/** Controls at least 44px tall below `lg`, where the layout is sized for touch. */
 export const TOUCH_CONTROL_CLASS = "max-lg:h-11!";
 
 /** A full-width labeled action at the bottom of a card. */
@@ -159,7 +162,9 @@ export function SortableHead<K extends string>({
 
 /**
  * The card layout's stand-in for sortable table headers: a field picker and a
- * direction toggle bound to the same `useSort` state as the headers.
+ * direction toggle bound to the same `useSort` state as the headers. 44px below
+ * `lg` like the other controls, so it lines up with them where the cards show
+ * from `lg` to `xl`.
  */
 export function SortControl<K extends string>({
   options,
@@ -185,7 +190,7 @@ export function SortControl<K extends string>({
           if (option) onFieldChange(option.value);
         }}
       >
-        <SelectTrigger className="h-11! min-w-0 flex-1 text-sm">
+        <SelectTrigger className={cn("min-w-0 flex-1 text-sm", TOUCH_CONTROL_CLASS)}>
           <span className="text-muted-foreground shrink-0">{t("web.catalog.sort.sortBy")}</span>
           <SelectValue />
         </SelectTrigger>
@@ -200,7 +205,7 @@ export function SortControl<K extends string>({
       <Button
         type="button"
         variant="outline"
-        className="h-11 shrink-0"
+        className="shrink-0 max-lg:h-11"
         onClick={() => onDirChange(ascending ? "desc" : "asc")}
       >
         {ascending ? <ArrowUp aria-hidden="true" /> : <ArrowDown aria-hidden="true" />}
@@ -229,8 +234,10 @@ export function DiagnosticsSearch({
         placeholder={placeholder}
         value={value}
         onChange={(e) => onValueChange(e.target.value)}
-        // 16px below sm so focusing it does not zoom the page on iOS.
-        className="h-8 ps-8 text-xs max-lg:h-11 max-lg:text-sm max-sm:text-base"
+        // 16px below sm so focusing it does not zoom the page on iOS. A placeholder
+        // too long for a phone (and long typed text, while the field isn't
+        // focused) ends in an ellipsis instead of stopping mid-word.
+        className="h-8 ps-8 text-xs text-ellipsis max-lg:h-11 max-lg:text-sm max-sm:text-base"
       />
     </div>
   );
@@ -266,14 +273,26 @@ export function CardField({ label, children }: { label: string; children: ReactN
   );
 }
 
-/** A filesystem path in a card: monospace, wrapping anywhere, never scrolling. */
+/**
+ * A filesystem path: monospace, wrapping anywhere, never scrolling. It reads
+ * left to right in any language, and its lines line up with the page, so the
+ * path sits under its heading or beside its label on the page's start side. A
+ * folder name that can't wrap is clipped at the path's end edge while it
+ * overflows.
+ */
 export function CardPath({ path, className }: { path: string; className?: string }) {
+  const [ref, overflows] = useOverflowsInline<HTMLElement>(path);
   return (
     <code
-      className={cn("text-muted-foreground block font-mono text-xs break-all", className)}
+      ref={ref}
+      className={cn(
+        "text-muted-foreground align-with-page block font-mono text-xs break-all",
+        className,
+        overflows && OVERFLOW_CLIP,
+      )}
       dir="ltr"
     >
-      {path}
+      <PathText path={path} />
     </code>
   );
 }

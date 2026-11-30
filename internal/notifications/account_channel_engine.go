@@ -33,6 +33,9 @@ const (
 var transactionalDeliveryTypes = []string{
 	DeliveryTypeRequestApproved,
 	DeliveryTypeRequestDeclined,
+	DeliveryTypeIssueResolved,
+	DeliveryTypeIssueDismissed,
+	DeliveryTypeIssueReply,
 }
 
 // ValidChannelMode reports whether mode is a recognized account-channel mode.

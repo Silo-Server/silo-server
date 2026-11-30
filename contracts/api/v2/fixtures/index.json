@@ -1240,6 +1240,49 @@
       "body_file": "admin_collection_template_job_accepted.json"
     },
     {
+      "name": "admin_custom_seasons_read",
+      "operation_id": "getAdminCustomSeasons",
+      "scenario": "A curator reads the arranged seasons with each episode's key and file.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/items/item-1/custom-seasons",
+        "headers": {
+          "Authorization": "Bearer tok-member"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json",
+        "ETag": "\"19db14412ea53425b548bb89.1xu7zqbpzqo1p\""
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminCustomSeasons",
+      "body_file": "admin_custom_seasons_read.json"
+    },
+    {
+      "name": "admin_custom_seasons_saved",
+      "operation_id": "setAdminCustomSeasons",
+      "scenario": "Saving stores the arrangement and queues the refresh that renumbers the series.",
+      "request": {
+        "method": "PUT",
+        "path": "/api/v2/admin/items/item-1/custom-seasons",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "If-Match": "\"19db14412ea53425b548bb89.1xu7zqbpzqo1n\""
+        },
+        "body": "{\"provider\":\"tvdb\",\"order_id\":\"\",\"file_order\":\"\",\"seasons\":[{\"number\":1,\"title\":\"Arc one\",\"overview\":\"\",\"episodes\":[\"tvdb:85173\"]},{\"number\":0,\"title\":\"\",\"overview\":\"\",\"episodes\":[]}]}"
+      },
+      "expected_status": 202,
+      "response_headers": {
+        "Content-Type": "application/json",
+        "Location": "/api/v2/admin/jobs/item-refresh-1",
+        "Retry-After": "5"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminTaskJob",
+      "body_file": "admin_custom_seasons_saved.json"
+    },
+    {
       "name": "admin_dashboard_layout_unsaved",
       "operation_id": "getAdminDashboardLayout",
       "scenario": "An account with no saved layout reads null for both members and still gets a validator for its first save.",
@@ -1298,6 +1341,46 @@
       "response_media_type": "application/json",
       "schema": "#/components/schemas/CollectionAdminDeviceMetadata",
       "body_file": "admin_devices.json"
+    },
+    {
+      "name": "admin_direct_connections_peers_ok",
+      "operation_id": "listAdminDirectConnectionPeers",
+      "scenario": "An acting administrator lists the devices that have a direct path to the API host: one device with its observed address and ports.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/direct-connections/peers",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/DirectConnectionPeerCollection",
+      "body_file": "admin_direct_connections_peers_ok.json"
+    },
+    {
+      "name": "admin_direct_connections_status_ok",
+      "operation_id": "getAdminDirectConnectionsStatus",
+      "scenario": "An acting administrator reads the API host's direct-connection readiness while the hidden toggle is off.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/direct-connections/status",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/DirectConnectionsStatus",
+      "body_file": "admin_direct_connections_status_ok.json"
     },
     {
       "name": "admin_discord_test",
@@ -1630,6 +1713,49 @@
       "response_media_type": "application/json",
       "schema": "#/components/schemas/AdminEpisodeMarkersStatus",
       "body_file": "admin_episode_markers_refresh.json"
+    },
+    {
+      "name": "admin_episode_order_read",
+      "operation_id": "getAdminEpisodeOrder",
+      "scenario": "A curator reads a series' episode order with the orders each provider offers.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/items/item-1/episode-order",
+        "headers": {
+          "Authorization": "Bearer tok-member"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json",
+        "ETag": "\"19db14412ea53425b548bb89.1xu7zqbpzqo1n\""
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminEpisodeOrder",
+      "body_file": "admin_episode_order_read.json"
+    },
+    {
+      "name": "admin_episode_order_saved",
+      "operation_id": "setAdminEpisodeOrder",
+      "scenario": "Saving stores the order and queues the refresh that renumbers the series.",
+      "request": {
+        "method": "PUT",
+        "path": "/api/v2/admin/items/item-1/episode-order",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "If-Match": "\"19db14412ea53425b548bb89.1xu7zqbpzqo1n\""
+        },
+        "body": "{\"provider\":\"tvdb\",\"order_id\":\"dvd\",\"file_order\":\"\",\"layout\":\"seasons\"}"
+      },
+      "expected_status": 202,
+      "response_headers": {
+        "Content-Type": "application/json",
+        "Location": "/api/v2/admin/jobs/item-refresh-1",
+        "Retry-After": "5"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminTaskJob",
+      "body_file": "admin_episode_order_saved.json"
     },
     {
       "name": "admin_filesystem_browse",
@@ -2841,6 +2967,25 @@
       "response_media_type": "application/json",
       "schema": "#/components/schemas/CollectionAdminPlaybackSession",
       "body_file": "admin_playback_sessions.json"
+    },
+    {
+      "name": "admin_playback_sessions_egress",
+      "operation_id": "listAdminPlaybackSessions",
+      "scenario": "With include_egress, a row carries the viewer bytes the merged stream telemetry counted for it, without the relay hop between Silo's own nodes; a session telemetry has no record of omits egress.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/sessions?include_egress=true",
+        "headers": {
+          "Authorization": "Bearer tok-admin"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/CollectionAdminPlaybackSession",
+      "body_file": "admin_playback_sessions_egress.json"
     },
     {
       "name": "admin_playback_summary",
@@ -6534,7 +6679,7 @@
       "response_headers": {
         "Cache-Control": "private, no-cache",
         "Content-Type": "application/json",
-        "ETag": "\"f9bfba671c81dbcc510b4d4cc41d4c6feb58ad9165a71786799d47524f7d7217\""
+        "ETag": "\"1a53e61b4c2f6dac9f73962dd3d6a0cd1692be25ca0656446cbc0c6312cd6d0f\""
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/AdminCollectionCapabilityOutputBody",
@@ -6581,6 +6726,175 @@
       "body_file": "get_admin_collection_template_job_completed.json"
     },
     {
+      "name": "get_admin_insights_activity_ok",
+      "operation_id": "getAdminInsightsActivity",
+      "scenario": "Administrator insights activity returns summary KPIs, local-timezone buckets, viewing heatmap, and peak concurrent streams.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/insights/activity?range=30d&tz=UTC",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminInsightsActivity",
+      "body_file": "get_admin_insights_activity_ok.json"
+    },
+    {
+      "name": "get_admin_insights_bandwidth_ok",
+      "operation_id": "getAdminInsightsBandwidth",
+      "scenario": "Administrator insights bandwidth returns daily archive + live egress totals and per-node breakdown.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/insights/bandwidth?range=30d&tz=UTC",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminInsightsBandwidth",
+      "body_file": "get_admin_insights_bandwidth_ok.json"
+    },
+    {
+      "name": "get_admin_insights_capabilities_ok",
+      "operation_id": "getAdminInsightsCapabilities",
+      "scenario": "Administrator insights capabilities advertise available Monitor -> Insights tabs and archival datasets.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/insights/capabilities",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "private, no-cache",
+        "Content-Type": "application/json",
+        "ETag": "\"ea9d806298fc07f74f668bef1fafe6cb0204503eb347122814111a4e25688ccc\""
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminInsightsCapabilities",
+      "body_file": "get_admin_insights_capabilities_ok.json"
+    },
+    {
+      "name": "get_admin_insights_devices_ok",
+      "operation_id": "getAdminInsightsDevices",
+      "scenario": "Administrator insights devices returns client x codec direct-play matrix, adaptation reasons, transcode breakdowns, and source vs delivered resolution classes.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/insights/devices?range=30d&tz=UTC&min_sessions=5",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminInsightsDevices",
+      "body_file": "get_admin_insights_devices_ok.json"
+    },
+    {
+      "name": "get_admin_insights_library_ok",
+      "operation_id": "getAdminInsightsLibrary",
+      "scenario": "Administrator insights library returns per-library coverage, plays by genre, decade and rating, and how soon new titles get a first play.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/insights/library?range=30d&tz=UTC",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminInsightsLibrary",
+      "body_file": "get_admin_insights_library_ok.json"
+    },
+    {
+      "name": "get_admin_insights_people_ok",
+      "operation_id": "getAdminInsightsPeople",
+      "scenario": "Administrator insights people returns account and nested household profile viewing leaderboards.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/insights/people?range=30d&tz=UTC",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminInsightsPeople",
+      "body_file": "get_admin_insights_people_ok.json"
+    },
+    {
+      "name": "get_admin_insights_title_ok",
+      "operation_id": "getAdminInsightsTitle",
+      "scenario": "Administrator insights title detail returns a series' plays over time, viewers, and episodes.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/insights/titles/series-1?range=30d&tz=UTC",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminInsightsTitle",
+      "body_file": "get_admin_insights_title_ok.json"
+    },
+    {
+      "name": "get_admin_insights_titles_ok",
+      "operation_id": "getAdminInsightsTitles",
+      "scenario": "Administrator insights titles ranks the most watched movies, series and libraries.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/insights/titles?range=30d&tz=UTC&sort=plays&limit=10",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminInsightsTitles",
+      "body_file": "get_admin_insights_titles_ok.json"
+    },
+    {
       "name": "get_admin_item_trickplay_ok",
       "operation_id": "getAdminItemTrickplay",
       "scenario": "An item's two files: one with published previews, one its library could not make previews of.",
@@ -6616,11 +6930,52 @@
       "response_headers": {
         "Cache-Control": "private, no-cache",
         "Content-Type": "application/json",
-        "ETag": "\"8e5e419f09c4d6506da92cbfdc72d8ec4f2ae7ca528d216366c0adf84abb8e43\""
+        "ETag": "\"d670d642614086a99de73e1d46549cd0d04475605d4cb63a12f081e6523efc35\""
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/AdminPlaybackHistoryCapabilities",
       "body_file": "get_admin_playback_history_capabilities_ok.json"
+    },
+    {
+      "name": "get_admin_playback_history_entry_ok",
+      "operation_id": "getAdminPlaybackHistoryEntry",
+      "scenario": "Administrator playback history entry returns delivered route facts and source file metadata for one finalized session.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/playback-history/sess-9007199254740993",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminPlaybackHistoryEntry",
+      "body_file": "get_admin_playback_history_entry_ok.json"
+    },
+    {
+      "name": "get_admin_plugin_capabilities_ok",
+      "operation_id": "getAdminPluginCapabilities",
+      "scenario": "An administrator discovers deployment-managed plugin settings.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/plugins/capabilities",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminPluginCapabilities",
+      "body_file": "get_admin_plugin_capabilities_ok.json"
     },
     {
       "name": "get_admin_section_ok",
@@ -6943,7 +7298,7 @@
       "response_headers": {
         "Cache-Control": "private, no-cache",
         "Content-Type": "application/json",
-        "ETag": "\"d1ab2d090e59fc1b188200e07381aad6e929278904a8e25da475b7882cdf3815\""
+        "ETag": "\"d5cd942b91c7ad601bc46359b79c3df51d38af41b45f04216c006012b7172efb\""
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/CollectionCapabilities",
@@ -7077,6 +7432,72 @@
       "response_media_type": "application/json",
       "schema": "#/components/schemas/DeviceLogin",
       "body_file": "get_device_login_ok.json"
+    },
+    {
+      "name": "get_direct_connections_capability_api_key",
+      "operation_id": "getDirectConnectionsCapability",
+      "scenario": "An API key reads the capability: available on the server, but not allowed, since only a login session may enroll a device.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/capabilities/direct-connections",
+        "headers": {
+          "Authorization": "Bearer sa_member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "private, no-cache",
+        "Content-Type": "application/json",
+        "ETag": "\"d3f97a656dd6aa3f0049aa2db83ed083fbd89fe070a4f74e57e66a6532c029e7\""
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/DirectConnectionsCapability",
+      "body_file": "get_direct_connections_capability_api_key.json"
+    },
+    {
+      "name": "get_direct_connections_capability_available",
+      "operation_id": "getDirectConnectionsCapability",
+      "scenario": "A signed-in session reads the direct-connections capability on a server whose administrator turned them on, with ACK decimation off and a 32 MiB stream window.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/capabilities/direct-connections",
+        "headers": {
+          "Authorization": "Bearer tok-direct-login",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "private, no-cache",
+        "Content-Type": "application/json",
+        "ETag": "\"3554acb4e1b5292cf09446e69157492da36bad2d2ac590351f184b5b5141d59d\""
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/DirectConnectionsCapability",
+      "body_file": "get_direct_connections_capability_available.json"
+    },
+    {
+      "name": "get_direct_connections_capability_disabled",
+      "operation_id": "getDirectConnectionsCapability",
+      "scenario": "The same read while the administrator has direct connections turned off: no hosts, and not allowed.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/capabilities/direct-connections",
+        "headers": {
+          "Authorization": "Bearer tok-direct-login",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "private, no-cache",
+        "Content-Type": "application/json",
+        "ETag": "\"d15b30569208ed3466944df2349a64108986d2a27e32bdeca4ae7091ae1b2c6a\""
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/DirectConnectionsCapability",
+      "body_file": "get_direct_connections_capability_disabled.json"
     },
     {
       "name": "get_discover_ok",
@@ -7737,7 +8158,7 @@
     {
       "name": "get_library_collections_ok",
       "operation_id": "getLibraryCollections",
-      "scenario": "The library's Collections tab: curated collections in full, their groups, and the viewer's opted-in personal collections.",
+      "scenario": "The library's Collections tab: curated collections in full, their groups, and opted-in personal collections (the viewer's own, plus shared ones from other profiles on the same login).",
       "request": {
         "method": "GET",
         "path": "/api/v2/library/1/collections",
@@ -8220,6 +8641,23 @@
       "body_file": "get_overlay_config_ok.json"
     },
     {
+      "name": "get_password_policy_ok",
+      "operation_id": "getPasswordPolicy",
+      "scenario": "The rules a new password must meet, before login: setup, signup and a password reset read them.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/auth/password-policy"
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/PasswordPolicy",
+      "body_file": "get_password_policy_ok.json"
+    },
+    {
       "name": "get_person_authentication_required",
       "operation_id": "getPerson",
       "scenario": "A person without a credential.",
@@ -8356,6 +8794,27 @@
       "response_media_type": "application/json",
       "schema": "#/components/schemas/PluginSettings",
       "body_file": "get_plugin_settings_ok.json"
+    },
+    {
+      "name": "get_profile_section_baseline_ok",
+      "operation_id": "getProfileSectionBaseline",
+      "scenario": "The home page's pre-override server section baseline: opaque tokens for the server rows in libraries the profile is allowed, plus the pre-override visible server rows.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/profile/sections/baseline",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/ProfileSectionBaseline",
+      "body_file": "get_profile_section_baseline_ok.json"
     },
     {
       "name": "get_profile_section_flags_ok",
@@ -9626,6 +10085,27 @@
       "body_file": "list_admin_collections_ok.json"
     },
     {
+      "name": "list_admin_local_password_off_accounts_ok",
+      "operation_id": "listAdminLocalPasswordOffAccounts",
+      "scenario": "Before turning password sign-in off, an administrator reads the first accounts email auto-match can link, with both group totals.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/sign-in/local-password-off/accounts?group=email_match&limit=1",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminLocalPasswordOffAccounts",
+      "body_file": "list_admin_local_password_off_accounts_ok.json"
+    },
+    {
       "name": "list_admin_playback_history_ok",
       "operation_id": "listAdminPlaybackHistory",
       "scenario": "Administrator playback history page carries string IDs, instants, a nullable duration and a scoped cursor.",
@@ -9645,6 +10125,26 @@
       "response_media_type": "application/json",
       "schema": "#/components/schemas/AdminPlaybackHistoryCollection",
       "body_file": "list_admin_playback_history_ok.json"
+    },
+    {
+      "name": "list_admin_plugin_provisioning_status_ok",
+      "operation_id": "listAdminPluginProvisioningStatus",
+      "scenario": "The declaration is pending before the plugin is installed.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/plugins/provisioning-status",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/CollectionAdminPluginProvisionStatus",
+      "body_file": "list_admin_plugin_provisioning_status_ok.json"
     },
     {
       "name": "list_admin_trickplay_libraries_ok",
@@ -10908,7 +11408,7 @@
     {
       "name": "list_library_user_collections_ok",
       "operation_id": "listLibraryUserCollections",
-      "scenario": "The viewer's own personal collections opted into this library's tab.",
+      "scenario": "Personal collections opted into this library's tab: the viewer's own, plus shared ones from other profiles on the same login.",
       "request": {
         "method": "GET",
         "path": "/api/v2/library/1/user-collections",
@@ -12236,7 +12736,7 @@
       "response_headers": {
         "Cache-Control": "private, no-cache",
         "Content-Type": "application/json",
-        "ETag": "\"199ed1b146458dcd278850dd6857e5640e7dbc8742e67275bdbaf314cac391bd\""
+        "ETag": "\"87c6873910b3902dcdaa26155253dec9a0b58fc68c14f9e26b5898d087c4c233\""
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/LoginSessionCapabilities",

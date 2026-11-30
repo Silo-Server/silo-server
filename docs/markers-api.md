@@ -194,18 +194,11 @@ rematching invalidates derived markers; a result fetched for the previous file
 identity cannot overwrite the new one. Successful provider refreshes can correct
 or withdraw that provider's existing ranges.
 
-`POST /api/v2/admin/items/{id}/refresh-markers` explicitly refreshes an episode
-or a movie from its configured sources; `movie_credits` on
-`GET /api/v2/admin/markers/capabilities` reports that movies are accepted. In
-`both` mode, eligible local detection fills missing intro and credits markers
-of an episode, or missing credits of a movie, for the kinds the two detection
-settings leave on.
-`POST /api/v2/admin/items/{id}/redetect-markers`, which `redetect_markers` on
-the same capabilities document reports, reruns local detection of an episode's
-intro, credits, or both, or of a movie's credits; see
-[admin-catalog-api.md](admin-catalog-api.md#episode-and-movie-marker-analysis).
-`POST /api/v2/admin/items/{id}/redetect-intro` analyzes episode intros only,
-whatever the detection settings say.
+Administrators can refresh one item's markers from its sources, or rerun local
+detection for it, through `refresh-markers`, `redetect-markers` and
+`redetect-intro` under `/api/v2/admin/items/{id}`, and discover them through
+`GET /api/v2/admin/markers/capabilities`. Their contract is in
+[episode and movie marker analysis](admin-catalog-api.md#episode-and-movie-marker-analysis).
 
 ## Operations
 
@@ -231,8 +224,12 @@ occurrence in source-time order. Each entry has `kind` (`intro`, `credits`,
 `recap`, or `preview`), `start_seconds`, and `end_seconds`. The array is empty
 when no markers exist. Several entries may have the same kind; clients must
 treat them as separate ranges and must not skip the gaps between them. The
-four singular objects remain available as compatibility projections. Files
-with only legacy markers contribute those ranges to the collection.
+four singular objects remain available as compatibility projections: each
+names the kind's first occurrence, except credits, which names the end credits
+(the occurrence that starts last). A file whose credits were stored before
+credits moved to the end credits keeps its first range there until its markers
+are next written. Files with only legacy markers contribute those ranges to the
+collection.
 
 The playback capability `marker_segments_v1` advertises collection support.
 The same collection appears on each file version in v2 watch detail. Reads may
@@ -255,7 +252,10 @@ duration validation retains its one-second tolerance; an unknown duration cannot
 supply a default end.
 
 Credits from every source follow the placement local detection uses, because
-skipping credits that run to the end of the file finishes the item. When the
+skipping credits that run to the end of the file finishes the item, and playback
+that reaches stored credits in the tail window marks the item watched for the
+profile even below the watched threshold. Offline progress sync, which doesn't
+name the played file, keeps the watched threshold alone. When the
 duration is known, credits
 must start in the file's tail window (for an episode the last 450 seconds or
 40% of the file, whichever is shorter; for anything else the last 900 seconds
@@ -284,10 +284,14 @@ lost. A failed response can therefore follow a successful save. Read the current
 markers before deciding whether another user-directed update is needed.
 
 Jellyfin does not expose these manual editing routes. Its MediaSegments response
-returns each occurrence separately, with credits represented as `Outro`.
+returns each occurrence separately, except credits: only the end credits (the
+credits occurrence that starts last, before the end of the file) are returned,
+as `Outro`. Jellyfin clients open their next-episode prompt at the `Outro`, so
+credits before a mid-credits scene are left out rather than sent as a second
+one.
 The generated OpenAPI document is the authoritative v2 schema and error contract.
 
-### Marker preview images (v2)
+### Marker preview images
 
 The `marker_thumbnails_v1` playback capability advertises optional `thumbnail_url`,
 `thumbnail_thumbhash` and `thumbnail_capture_seconds` fields on effective marker

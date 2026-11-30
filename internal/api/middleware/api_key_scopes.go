@@ -134,6 +134,9 @@ var apiKeyScopeRoutes = map[string][]scopeRoute{
 		{http.MethodPost, regexp.MustCompile(`^/api/v2/events/ws-ticket$`)},
 		{http.MethodGet, regexp.MustCompile(`^/api/v2/admin/playback-history$`)},
 		{http.MethodGet, regexp.MustCompile(`^/api/v2/admin/playback-history/capabilities$`)},
+		{http.MethodGet, regexp.MustCompile(`^/api/v2/admin/playback-history/[^/]+$`)},
+		{http.MethodGet, regexp.MustCompile(`^/api/v2/admin/insights/(capabilities|activity|people|devices|bandwidth|titles|library)$`)},
+		{http.MethodGet, regexp.MustCompile(`^/api/v2/admin/insights/titles/[^/]+$`)},
 		{http.MethodGet, regexp.MustCompile(`^/api/v2/admin/stats/(timeseries|playback-activity|top-activity|downloads)$`)},
 		{http.MethodGet, regexp.MustCompile(`^/api/v2/admin/users$`)},
 		{http.MethodGet, regexp.MustCompile(`^/api/v2/admin/users/capabilities$`)},
@@ -142,7 +145,7 @@ var apiKeyScopeRoutes = map[string][]scopeRoute{
 		{http.MethodGet, regexp.MustCompile(`^/api/v2/admin/devices$`)},
 		{http.MethodGet, regexp.MustCompile(`^/api/v2/admin/devices/capabilities$`)},
 		{http.MethodGet, regexp.MustCompile(`^/api/v2/admin/ips$`)},
-		{http.MethodGet, regexp.MustCompile(`^/api/v2/admin/downloads/(entries|devices|preparations|preparations/capabilities)$`)},
+		{http.MethodGet, regexp.MustCompile(`^/api/v2/admin/downloads/(entries|devices|storage/capabilities|preparations|preparations/capabilities)$`)},
 		{http.MethodGet, regexp.MustCompile(`^/api/v2/admin/system/resources$`)},
 		{http.MethodGet, regexp.MustCompile(`^/api/v2/admin/system/resources/capabilities$`)},
 		{http.MethodGet, regexp.MustCompile(`^/api/v2/admin/nodes/summary$`)},
@@ -151,7 +154,10 @@ var apiKeyScopeRoutes = map[string][]scopeRoute{
 		{http.MethodGet, regexp.MustCompile(`^/api/v2/admin/catalog/(items|capabilities)$`)},
 		{http.MethodGet, regexp.MustCompile(`^/api/v2/admin/requests$`)},
 		{http.MethodGet, regexp.MustCompile(`^/api/v2/admin/requests/(counts|capabilities)$`)},
-		{http.MethodGet, regexp.MustCompile(`^/api/v2/admin/requests/[^/]+/events$`)},
+		{http.MethodGet, regexp.MustCompile(`^/api/v2/admin/requests/[^/]+/(events|poster)$`)},
+		// Problem counts only: the queue carries reporters' words and
+		// tracker errors.
+		{http.MethodGet, regexp.MustCompile(`^/api/v2/admin/issues/counts$`)},
 	},
 	// The catalog listing with file paths, which the listing handler gives
 	// only to unscoped callers and keys holding this scope.

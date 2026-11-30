@@ -91,6 +91,7 @@ func (h *CatalogResourceHandler) syntheticSeasonDetail(ctx context.Context, v It
 		Overview:          seasonResp.Overview,
 		SeriesID:          seriesID,
 		SeriesTitle:       seriesDetail.Title,
+		EpisodeLabels:     seriesDetail.EpisodeLabels,
 		SeasonNumber:      &seasonNum,
 		EpisodeCount:      &seasonResp.EpisodeCount,
 		IsSpecials:        seasonNum == 0,
@@ -153,6 +154,7 @@ func (h *CatalogResourceHandler) enrichItemDetail(ctx context.Context, v ItemVie
 			detail.SeasonUserData = h.items.getLeafUserData(ctx, v, detail.ContentID, detail.Type)
 		}
 		applyEffectiveEditionPreference(detail.SeasonUserData, &detail.EffectiveVersionEditionKey)
+		projectEditionPreference(detail.EditionAliases, detail.SeasonUserData, &detail.EffectiveVersionEditionKey)
 	}
 
 	detail.ViewerCurates = curates

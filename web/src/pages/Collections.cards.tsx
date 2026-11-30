@@ -5,6 +5,7 @@ import { useMotionSafeSortable } from "@/hooks/useSortableList";
 
 import type { Collection, LibraryTabCollection } from "@/api/types";
 import { CollectionPosterCard } from "@/components/collections/CollectionPosterCard";
+import { POSTER_CHIP_SIZE } from "@/components/collections/posterChip";
 import {
   CollectionMetaLine,
   type SyncAttention,
@@ -127,7 +128,7 @@ export function SortableCollectionCard({
         meta={<CardMeta collection={collection} syncing={syncing} />}
         tag={
           collection.is_shared ? (
-            <span className="inline-flex items-center gap-1 rounded-full border border-sky-500/40 bg-sky-500/15 px-2 py-0.5 text-[11px] font-semibold text-sky-300">
+            <span className="inline-flex items-center gap-1 rounded-full border border-sky-500/40 bg-sky-500/15 px-2 py-0.5 text-[0.6875rem] font-semibold text-sky-300">
               <Users aria-hidden className="size-3" />
               {t("web.collections.tags.shared")}
             </span>
@@ -141,7 +142,7 @@ export function SortableCollectionCard({
               type="button"
               aria-label={t("web.collections.page.dragHandle", { name: collection.name })}
               data-drag-handle
-              className="flex size-8 cursor-grab touch-none items-center justify-center rounded-[10px] bg-black/55 text-white opacity-0 backdrop-blur-sm transition group-focus-within/card:opacity-100 group-hover/card:opacity-100 focus-visible:opacity-100 [@media(pointer:coarse)]:opacity-100"
+              className={`flex cursor-grab touch-none items-center justify-center rounded-[10px] bg-black/55 text-white opacity-0 backdrop-blur-sm transition group-focus-within/card:opacity-100 group-hover/card:opacity-100 focus-visible:opacity-100 [@media(pointer:coarse)]:opacity-100 ${POSTER_CHIP_SIZE}`}
               {...attributes}
               onKeyDown={listeners?.onKeyDown as KeyboardEventHandler}
             >

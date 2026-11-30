@@ -23,6 +23,7 @@ import {
   ChevronRight,
   Download,
   ExternalLink,
+  Flag,
   FolderPlus,
   GalleryHorizontal,
   Inbox,
@@ -31,6 +32,7 @@ import {
   MoreVertical,
   Play,
   RefreshCw,
+  ListOrdered,
   Scissors,
   RotateCcw,
   Shuffle,
@@ -55,6 +57,9 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import type { FileVersion, PlaybackVariant } from "@/api/types";
+import { canReportIssues, type IssueTarget, type IssueTargetKind } from "@/api/v2/issues";
+import { ReportProblemDialog } from "@/components/issues/ReportProblemDialog";
+import { useIssueStatus } from "@/hooks/queries/issues";
 import type { RedetectMarkersKind, RefreshItemMetadataMode } from "@/hooks/queries/items";
 import type {
   PlayerSubtitleTrackSignature,
@@ -70,6 +75,7 @@ import { MediaActionIcon } from "@/components/mediaActionIcons";
 import { useWatchPlaybackController } from "@/playback/watchPlaybackContext";
 import { parseWatchHref } from "@/pages/watchRouteHelpers";
 import VersionDropdown from "./VersionDropdown";
+import { reportProblemVersions } from "./reportProblemVersions";
 import AudioTracksPopover from "./AudioTracksPopover";
 import SubtitlesPopover from "./SubtitlesPopover";
 import { isRightToLeft, readingArrowKey } from "@/lib/direction";
@@ -78,7 +84,7 @@ import { isRightToLeft, readingArrowKey } from "@/lib/direction";
 // animating can stall the main thread on image-heavy movie and series pages.
 const responsivePrimaryActionClass =
   "transform-gpu transition-transform duration-150 motion-safe:hover:scale-[1.02] motion-safe:active:scale-[0.98]";
-const responsivePlayActionClass = `${responsivePrimaryActionClass} hover:bg-primary motion-reduce:hover:bg-primary/90`;
+const responsivePlayActionClass = `${responsivePrimaryActionClass} hover:bg-primary motion-reduce:hover:bg-primary-hover`;
 const staticGlassActionClass = "transition-none";
 const overflowMenuClass =
   "detail-overflow-menu border-border bg-popover text-popover-foreground fixed z-50 max-h-[calc(100vh-1rem)] w-max max-w-[calc(100vw-2rem)] min-w-0 overflow-y-auto rounded-md border p-1 shadow-md";
@@ -255,7 +261,15 @@ export interface ActionBarProps {
   onEditMetadata?: () => void;
   onMatchItem?: () => void;
   onSplitItem?: () => void;
+  onArrangeSeries?: () => void;
   onShowMediaInfo?: () => void;
+  /**
+   * What "Report an issue" reports: set only for titles in the library, and
+   * offered only while the server takes reports from this viewer.
+   */
+  reportKind?: IssueTargetKind;
+  /** What the report dialog names as being reported. */
+  reportSubject?: IssueTarget;
   isAdmin?: boolean;
   canCurateMetadata?: boolean;
   /** Enables the "Edit Markers" action (playable items only: movies/episodes). */
@@ -354,7 +368,10 @@ export default function ActionBar({
   onEditMetadata,
   onMatchItem,
   onSplitItem,
+  onArrangeSeries,
   onShowMediaInfo,
+  reportKind,
+  reportSubject,
   isAdmin = false,
   canCurateMetadata = false,
   canEditMarkers = false,
@@ -418,6 +435,10 @@ export default function ActionBar({
   const showTrickplay = isAdmin && canManageTrickplay && !!contentId;
   const showMarkerEditor = canEditMarkers && !!contentId;
   const hasMultipleVersions = (playbackVariants?.length ?? 0) > 1 || (versions?.length ?? 0) > 1;
+  const reportable = Boolean(reportKind && contentId);
+  const issueStatus = useIssueStatus({ enabled: reportable });
+  const canReport = reportable && canReportIssues(issueStatus.data);
+  const [reportOpen, setReportOpen] = useState(false);
   const showPlayChoiceDialog =
     !hasMultipleVersions && playLabel === resumeLabel && !!playHref && !!restartHref;
   const displayedPlayLabel = showPlayChoiceDialog ? t("web.detail.actions.play") : playLabel;
@@ -432,13 +453,28 @@ export default function ActionBar({
     displayedPlayLabel
   );
 
-  const progressOverlay =
+  // A thin bar in the pill's bottom padding, under the label, so the label
+  // stays on the solid accent. The fill is the label color (it reads wherever
+  // the label does); the faint track keeps 3:1 against it on every accent. A
+  // play pill showing the bar grows with its text (playSizeClass), so a larger
+  // font never pushes the label into the bar. In forced colors the track is a
+  // hollow outline and the fill solid, both ButtonText, which always contrasts
+  // with the button face.
+  const progressBar =
     playProgress != null && playProgress > 0 && playProgress < 100 ? (
       <span
-        className="border-primary-foreground/40 bg-primary-foreground/20 pointer-events-none absolute inset-y-0 start-0 border-e-2"
-        style={{ width: `${playProgress}%` }}
-      />
+        data-resume-progress
+        className="bg-primary-foreground/10 absolute inset-x-4 bottom-1.5 h-[3px] rounded-full forced-colors:bg-transparent forced-colors:outline forced-colors:outline-[ButtonText]"
+      >
+        <span
+          className="bg-primary-foreground absolute inset-y-0 start-0 min-w-1 rounded-full forced-colors:bg-[ButtonText]"
+          style={{ width: `${playProgress}%` }}
+        />
+      </span>
     ) : null;
+
+  // 44px at normal size either way; with the bar, the pill grows with its text.
+  const playSizeClass = progressBar ? "h-auto min-h-11 py-2.5" : "h-11";
 
   const openPlayChoiceDialog = () => setPlayChoiceOpen(true);
   const currentHref = useMemo(
@@ -962,6 +998,16 @@ export default function ActionBar({
           {t("web.detail.actions.splitVersions")}
         </DetailOverflowMenuItem>
       ),
+      canCurateMetadata && onArrangeSeries && (
+        <DetailOverflowMenuItem
+          key="arrange-series"
+          closeMenu={closeOverflowMenu}
+          onAction={onArrangeSeries}
+        >
+          <ListOrdered className="size-4" />
+          {t("web.detail.actions.episodeOrder")}
+        </DetailOverflowMenuItem>
+      ),
     ],
     [
       isAdmin && contentId && (
@@ -972,6 +1018,16 @@ export default function ActionBar({
         >
           <MediaActionIcon action="viewPlayHistory" />
           {t("web.detail.actions.viewPlayHistory")}
+        </DetailOverflowMenuItem>
+      ),
+      isAdmin && reportable && contentId && (
+        <DetailOverflowMenuItem
+          key="problem-reports"
+          closeMenu={closeOverflowMenu}
+          onAction={() => navigate(`/admin/issues?content_id=${encodeURIComponent(contentId)}`)}
+        >
+          <Flag className="size-4" />
+          {t("web.issues.actions.viewProblemReports")}
         </DetailOverflowMenuItem>
       ),
     ],
@@ -985,6 +1041,16 @@ export default function ActionBar({
       >
         <Info className="size-4" />
         {t("web.detail.mediaInfo.title")}
+      </DetailOverflowMenuItem>
+    ),
+    canReport && (
+      <DetailOverflowMenuItem
+        key="report-problem"
+        closeMenu={closeOverflowMenu}
+        onAction={() => setReportOpen(true)}
+      >
+        <Flag className="size-4" />
+        {t("web.issues.actions.reportProblem")}
       </DetailOverflowMenuItem>
     ),
   ];
@@ -1073,29 +1139,29 @@ export default function ActionBar({
           showPlayChoiceDialog ? (
             <Button
               onClick={openPlayChoiceDialog}
-              className={`${responsivePlayActionClass} relative h-11 cursor-pointer gap-2.5 overflow-hidden rounded-full px-8 text-[0.9375rem] font-bold tracking-wide shadow-md`}
+              className={`${responsivePlayActionClass} relative ${playSizeClass} cursor-pointer gap-2.5 overflow-hidden rounded-full px-8 text-[0.9375rem] font-bold tracking-wide shadow-md`}
             >
               <Play className="size-[18px] fill-current" />
               {playText}
-              {progressOverlay}
+              {progressBar}
             </Button>
           ) : selectedVersion ? (
             <Button
               onClick={() => handleSelectedVersionPlay(false)}
-              className={`${responsivePlayActionClass} relative h-11 cursor-pointer gap-2.5 overflow-hidden rounded-full px-8 text-[0.9375rem] font-bold tracking-wide shadow-md`}
+              className={`${responsivePlayActionClass} relative ${playSizeClass} cursor-pointer gap-2.5 overflow-hidden rounded-full px-8 text-[0.9375rem] font-bold tracking-wide shadow-md`}
             >
               <Play className="size-[18px] fill-current" />
               {playText}
-              {progressOverlay}
+              {progressBar}
             </Button>
           ) : (
             <Button
               onClick={() => startPlaybackFromHref(playHref)}
-              className={`${responsivePlayActionClass} relative h-11 cursor-pointer gap-2.5 overflow-hidden rounded-full px-8 text-[0.9375rem] font-bold tracking-wide shadow-md`}
+              className={`${responsivePlayActionClass} relative ${playSizeClass} cursor-pointer gap-2.5 overflow-hidden rounded-full px-8 text-[0.9375rem] font-bold tracking-wide shadow-md`}
             >
               <Play className="size-[18px] fill-current" />
               {playText}
-              {progressOverlay}
+              {progressBar}
             </Button>
           )
         ) : (
@@ -1325,6 +1391,9 @@ export default function ActionBar({
             itemId={contentId}
             open={markerEditorOpen}
             onOpenChange={setMarkerEditorOpen}
+            versions={versions}
+            playbackVariants={playbackVariants}
+            defaultFileId={selectedVersion?.file_id}
           />
         )}
         <RefreshMetadataDialog
@@ -1347,6 +1416,19 @@ export default function ActionBar({
             onOpenChange={setRedetectDialogOpen}
             onConfirm={handleRedetectConfirm}
             isPending={isRedetectingMarkers}
+          />
+        )}
+        {canReport && contentId && reportKind && (
+          <ReportProblemDialog
+            open={reportOpen}
+            onOpenChange={setReportOpen}
+            target={{ kind: reportKind, contentId }}
+            subject={reportSubject}
+            categories={issueStatus.data?.categories ?? []}
+            versions={reportOpen ? reportProblemVersions(versions) : undefined}
+            defaultFileId={
+              versionPicked && selectedVersion ? String(selectedVersion.file_id) : undefined
+            }
           />
         )}
         {contentId && canAddToCollection && (

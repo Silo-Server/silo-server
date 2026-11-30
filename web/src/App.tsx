@@ -45,6 +45,10 @@ import { useSettingValuesRealtime } from "@/hooks/queries/settingValues";
 import Layout from "@/components/Layout";
 import Home from "@/pages/Home";
 import { useRequestFeatureStatus } from "@/hooks/queries/useRequests";
+import { useIssueStatus } from "@/hooks/queries/issues";
+import { canReportIssues } from "@/api/v2/issues";
+import { Button } from "@/components/ui/button";
+import { loadErrorDescription } from "@/components/loadErrorDescription";
 import { useProfileRequestsAllowed } from "@/hooks/useCanRequest";
 import { OnboardingGate } from "@/components/onboarding/OnboardingGate";
 import TasteSeedGate from "@/components/TasteSeedGate";
@@ -60,6 +64,7 @@ import {
   buildQueryCatalogHref,
   buildUserCollectionCatalogHref,
 } from "@/pages/catalogSearchParams";
+import LegacyAdminActivityRedirect from "@/pages/LegacyAdminActivityRedirect";
 import LegacyAdminHomeRowsRedirect from "@/pages/LegacyAdminHomeRowsRedirect";
 import LegacyRequestDetailRedirect from "@/pages/LegacyRequestDetailRedirect";
 import { buildLegacyWebhookSyncRedirectTarget } from "@/lib/webhookSync";
@@ -107,12 +112,14 @@ const RequestBrowse = lazy(() => import("@/pages/RequestBrowse"));
 const RequestDiscoverSection = lazy(() => import("@/pages/RequestDiscoverSection"));
 const TitleDetail = lazy(() => import("@/pages/TitleDetail"));
 const AdminDashboard = lazy(() => import("@/pages/AdminDashboard"));
-const AdminActivity = lazy(() => import("@/pages/AdminActivity"));
 const AdminLogs = lazy(() => import("@/pages/AdminLogs"));
 const AdminDiagnostics = lazy(() => import("@/pages/AdminDiagnostics"));
 const AdminAccessGroups = lazy(() => import("@/pages/AdminAccessGroups"));
 const AdminUsers = lazy(() => import("@/pages/AdminUsers"));
 const AdminRequests = lazy(() => import("@/pages/AdminRequests"));
+const AdminIssues = lazy(() => import("@/pages/AdminIssues"));
+const Issues = lazy(() => import("@/pages/Issues"));
+const IssueDetail = lazy(() => import("@/pages/IssueDetail"));
 const AdminDevices = lazy(() => import("@/pages/AdminDevices"));
 const AdminLibraries = lazy(() => import("@/pages/AdminLibraries"));
 const AdminAutoscan = lazy(() => import("@/pages/AdminAutoscan"));
@@ -124,6 +131,7 @@ const AdminHomeRows = lazy(() => import("@/pages/AdminHomeRows"));
 const AdminRequestDiscover = lazy(() => import("@/pages/AdminRequestDiscover"));
 const AdminCollections = lazy(() => import("@/pages/AdminCollections"));
 const AdminPlaybackHistory = lazy(() => import("@/pages/AdminPlaybackHistory"));
+const AdminInsights = lazy(() => import("@/pages/admin-insights/AdminInsights"));
 const AdminMarkerHistory = lazy(() => import("@/pages/AdminMarkerHistory"));
 const AdminMaintenance = lazy(() => import("@/pages/AdminMaintenance"));
 const AdminBackups = lazy(() => import("@/pages/AdminBackups"));
@@ -325,6 +333,35 @@ function RequireRequestsEnabled({
 }
 
 /**
+ * Guards the issue pages on reporting being on: turning it off takes the
+ * reporter side away entirely, and the server refuses its reads too. A status
+ * that failed to load is unknown, not off, so it offers a retry instead.
+ */
+function RequireIssuesEnabled({ children }: { children: ReactNode }) {
+  const t = useT();
+  const status = useIssueStatus();
+  if (status.isLoading) {
+    return (
+      <div className="p-8" role="status" aria-live="polite">
+        {t("web.ui.loading")}
+      </div>
+    );
+  }
+  if (status.isError && !status.data) {
+    return (
+      <div className="flex flex-col items-start gap-3 p-8" role="alert">
+        <p className="text-sm">{loadErrorDescription(status.error)}</p>
+        <Button variant="outline" size="sm" onClick={() => void status.refetch()}>
+          {t("common.tryAgain")}
+        </Button>
+      </div>
+    );
+  }
+  if (!canReportIssues(status.data)) return <Navigate to="/" replace />;
+  return <>{children}</>;
+}
+
+/**
  * Puts this browser's push subscription on the current login once per sign-in
  * and profile, after the page's first content. A browser with no subscription
  * makes no request. Impersonation is skipped: its session is not the account
@@ -391,6 +428,7 @@ export function QueryCacheManager() {
       qc.removeQueries({ queryKey: ["home-row-peek"] });
       qc.removeQueries({ queryKey: ["calendar"] });
       qc.removeQueries({ queryKey: ["requests"] });
+      qc.removeQueries({ queryKey: ["issues"] });
       qc.removeQueries({ queryKey: ["notifications"] });
       // Recommendation rows include per-profile user_state (is_favorite, etc.);
       // the taste-seed picker depends on this for pre-selection.
@@ -553,7 +591,7 @@ function AppRoutes() {
                   }
                 >
                   <Route index element={<AdminDashboard />} />
-                  <Route path="activity" element={<AdminActivity />} />
+                  <Route path="activity" element={<LegacyAdminActivityRedirect />} />
                   <Route path="logs" element={<AdminLogs />} />
                   <Route path="diagnostics" element={<AdminDiagnostics />} />
                   <Route path="libraries" element={<AdminLibraries />} />
@@ -572,9 +610,11 @@ function AppRoutes() {
                   </Route>
                   <Route path="requests" element={<AdminRequests />} />
                   <Route path="requests/discover" element={<AdminRequestDiscover />} />
+                  <Route path="issues" element={<AdminIssues />} />
                   <Route path="autoscan" element={<AdminAutoscan />} />
                   <Route path="autoscan/activity" element={<AdminAutoscanActivity />} />
                   <Route path="history" element={<AdminPlaybackHistory />} />
+                  <Route path="insights" element={<AdminInsights />} />
                   <Route path="marker-history" element={<AdminMarkerHistory />} />
                   <Route path="history-import" element={<AdminHistoryImport />} />
                   <Route path="users" element={<AdminUsers />} />
@@ -795,6 +835,22 @@ function AppRoutes() {
                           />
                           <Route path="/calendar" element={<Calendar />} />
                           <Route path="/notifications" element={<Notifications />} />
+                          <Route
+                            path="/issues"
+                            element={
+                              <RequireIssuesEnabled>
+                                <Issues />
+                              </RequireIssuesEnabled>
+                            }
+                          />
+                          <Route
+                            path="/issues/:id"
+                            element={
+                              <RequireIssuesEnabled>
+                                <IssueDetail />
+                              </RequireIssuesEnabled>
+                            }
+                          />
                           {/* Retired second profile Home editor; keep old links working. */}
                           <Route
                             path="/profile/customize-home"
@@ -847,6 +903,7 @@ function AdminRealtimeEventChannels() {
   useEventChannel("scans");
   useEventChannel("settings");
   useEventChannel("download_preparations");
+  useEventChannel("downloads");
   // A background helper on every page: if its chunk fails to load, go without
   // it rather than take the page down.
   return (

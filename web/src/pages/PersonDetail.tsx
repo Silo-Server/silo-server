@@ -27,6 +27,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { formatBirthDate, computeAge } from "@/lib/date";
 import { getInitials } from "@/lib/text";
 import { useT, type MessageKey } from "@/i18n";
+import { hasArabicScript } from "@/lib/direction";
 
 type TypeFilter = "all" | "movie" | "series";
 
@@ -141,6 +142,10 @@ export default function PersonDetail() {
     );
   }
 
+  // The bio keeps its line breaks, so trim its edges: leading or trailing breaks,
+  // or a bio of only whitespace, would otherwise show as empty space.
+  const bio = person.bio?.trim();
+
   return (
     <div>
       {/* Person Header */}
@@ -167,7 +172,12 @@ export default function PersonDetail() {
           {/* Info */}
           <div className="min-w-0 flex-1 pt-1">
             <div className="mb-3 flex flex-wrap items-center gap-3">
-              <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{person.name}</h1>
+              <h1
+                className="text-2xl font-semibold tracking-tight sm:text-3xl"
+                data-cursive={hasArabicScript(person.name) || undefined}
+              >
+                {person.name}
+              </h1>
               {id && user && (
                 <div className="flex flex-wrap gap-2">
                   <Button
@@ -227,9 +237,12 @@ export default function PersonDetail() {
             </div>
 
             {/* Bio */}
-            {person.bio && (
-              <p className="text-muted-foreground max-w-2xl text-sm leading-relaxed">
-                {person.bio}
+            {bio && (
+              <p
+                dir="auto"
+                className="bidi-text text-muted-foreground max-w-2xl text-sm leading-relaxed whitespace-pre-line"
+              >
+                {bio}
               </p>
             )}
           </div>

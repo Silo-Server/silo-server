@@ -44,6 +44,10 @@ type fakeWatchSyncPluginClient struct {
 	deviceStartRequest  *pluginv1.WatchSyncDeviceAuthorizationServiceStartRequest
 	devicePollRequest   *pluginv1.WatchSyncDeviceAuthorizationServicePollRequest
 	listRequests        []*pluginv1.WatchSyncListRemoteStateRequest
+	customListsResponse *pluginv1.WatchSyncCustomListServiceListCustomListsResponse
+	customItemResponses []*pluginv1.WatchSyncCustomListServiceListCustomListItemsResponse
+	customItemRequests  []*pluginv1.WatchSyncCustomListServiceListCustomListItemsRequest
+	customErr           error
 }
 
 func (f *fakeWatchSyncPluginClient) StartDeviceAuthorization(_ context.Context, req *pluginv1.WatchSyncDeviceAuthorizationServiceStartRequest) (*pluginv1.WatchSyncDeviceAuthorizationServiceStartResponse, error) {
@@ -103,6 +107,29 @@ func (f *fakeWatchSyncPluginClient) ListRemoteState(_ context.Context, req *plug
 		return f.listResponse, nil
 	}
 	return &pluginv1.WatchSyncListRemoteStateResponse{}, nil
+}
+
+func (f *fakeWatchSyncPluginClient) ListCustomLists(context.Context, *pluginv1.WatchSyncCustomListServiceListCustomListsRequest) (*pluginv1.WatchSyncCustomListServiceListCustomListsResponse, error) {
+	if f.customErr != nil {
+		return nil, f.customErr
+	}
+	if f.customListsResponse != nil {
+		return f.customListsResponse, nil
+	}
+	return &pluginv1.WatchSyncCustomListServiceListCustomListsResponse{}, nil
+}
+
+func (f *fakeWatchSyncPluginClient) ListCustomListItems(_ context.Context, req *pluginv1.WatchSyncCustomListServiceListCustomListItemsRequest) (*pluginv1.WatchSyncCustomListServiceListCustomListItemsResponse, error) {
+	f.customItemRequests = append(f.customItemRequests, req)
+	if f.customErr != nil {
+		return nil, f.customErr
+	}
+	if len(f.customItemResponses) > 0 {
+		response := f.customItemResponses[0]
+		f.customItemResponses = f.customItemResponses[1:]
+		return response, nil
+	}
+	return &pluginv1.WatchSyncCustomListServiceListCustomListItemsResponse{}, nil
 }
 
 type fakePluginCredentialRepository struct {
@@ -1524,5 +1551,43 @@ func TestPluginProviderRedactsEverySecretFromPageWarnings(t *testing.T) {
 	}
 	if !slices.Equal(batch.Warnings, []string{"client [REDACTED] and attribute [REDACTED]"}) {
 		t.Fatalf("warnings = %q, want both secrets redacted", batch.Warnings)
+	}
+}
+
+// A stop Silo counts as finished, such as one inside the end credits below
+// the watched threshold, reaches the provider as a play to the end, so a
+// provider that judges completion from progress records the play. An
+// unfinished stop keeps its real position.
+func TestPluginProviderReportsFinishedStopAsPlayToTheEnd(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		completed    bool
+		wantPosition float64
+	}{
+		{name: "finished", completed: true, wantPosition: 1440},
+		{name: "unfinished", completed: false, wantPosition: 1100},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			client := &fakeWatchSyncPluginClient{applyStatus: pluginv1.WatchSyncApplyStatus_WATCH_SYNC_APPLY_STATUS_APPLIED}
+			provider := testPluginProvider(t, client)
+			err := provider.Stop(context.Background(), ServerConfig{}, Connection{}, ScrobbleEvent{
+				PlaybackSessionID: "session-1",
+				Kind:              historyimport.KindEpisode,
+				PositionSeconds:   1100,
+				DurationSeconds:   1440,
+				Completed:         tc.completed,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			events := client.applyRequest.GetEvents()
+			if len(events) != 1 {
+				t.Fatalf("apply request = %#v", client.applyRequest)
+			}
+			event := events[0]
+			if event.GetPositionSeconds() != tc.wantPosition || event.GetCompletionPercent() != tc.wantPosition/1440*100 || event.GetCompleted() != tc.completed {
+				t.Fatalf("event position %v, completion %v, completed %v; want position %v", event.GetPositionSeconds(), event.GetCompletionPercent(), event.GetCompleted(), tc.wantPosition)
+			}
+		})
 	}
 }

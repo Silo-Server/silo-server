@@ -30,7 +30,8 @@ Admin field locks win over both writers.
 | Title, original title, series | tags | tags (the enricher never writes them) |
 | Year, genres, studios | tags; year follows the tag even when the tag is empty, genres and studios merge | provider; tags fill only an empty field |
 | Authors, narrators | every tagged author and narrator (multi-value tags are split) replaces the stored credits when they differ | provider; tagged credits are added only for a kind (author or narrator) the book has no credit for |
-| Overview, release date, language | tags fill an empty field | provider; tags fill an empty field |
+| Release date | tags; a date tag that reads as a date or year replaces the stored date, and a missing or unreadable tag keeps it | provider; tags fill only an empty field |
+| Overview, language | tags fill an empty field | provider; tags fill an empty field |
 | Cover | the folder image or embedded art | unchanged; a provider poster fills only a missing cover |
 | Runtime | the active files | the active files |
 
@@ -170,8 +171,8 @@ enricher (`internal/audiobooks/enrichment_refresh.go`).
   match; when no provider returns them the book keeps its match and fields
   and the job fails. An unmatched book is matched as one sweep item would be.
   An ignored book is left alone.
-- `reset` mode clears the match (`Enricher.ResetMatchTx`): provider IDs,
-  author and narrator credits, the fields a match owns, artwork a provider
+- `reset` mode clears the match (`Enricher.ResetMatchTx`): provider IDs, work
+  ids, author and narrator credits, the fields a match owns, artwork a provider
   supplied, the field locks, and the enrichment state. It does so inside the
   scanner transaction that writes the book's re-read tags
   (`scanner.WithAudiobookTagRereadReset`), after the files were read, so a
@@ -219,6 +220,44 @@ could not be fetched.
 
 The sweep never claims a book whose match an admin ignored
 (`match_ignored_at`).
+
+## Work ids
+
+This section applies to ebooks as well. A work id (`bookid.KeyOpenLibraryWork`,
+`bookid.KeyHardcover`) names the book an edition belongs to, so every edition
+of one book holds the same value. For audiobook and ebook items these keys
+never live in `media_item_provider_ids`, where a value names one item of a
+type: the table's `media_item_provider_ids_book_work_ids_check` rejects them,
+and `ReplaceByContentIDTx` drops them. They live in `media_item_work_ids`, one
+claim per item and key, which many items may share.
+
+`PluginProvider` takes them out of a book's provider IDs at the boundary and
+never sends them to a plugin. A `GetMetadata` answer becomes
+`MetadataResult.WorkClaims`, with each id's evidence from the plugin's
+`work_evidence` and the catalogs its `work_lookup_failed` names; a search
+result carries none. `catalog.ApplyWorkClaimsTx` writes them in the
+transaction that writes the item's provider IDs, from the audiobook enricher,
+the ebook enricher, and the metadata service. An answer replaces the claims of
+the capability that gave it: keys it holds are upserted, and its other keys are
+deleted unless the catalog behind them could not be asked. An answer that holds
+a work id or names a failed catalog also replaces, under the same rule, the
+claims with no capability (`source` empty, the rows the migration moved); an
+answer that says nothing about works leaves those alone. Claims from other
+capabilities stay. An item holds one claim per key, so when two capabilities
+answer for the same key, the last answer wins. In the metadata service, an
+answer whose edition ids contradict the item's (same key, different value)
+names another edition: its claims are dropped, and it neither stores nor
+deletes any. A reset, an Identify (the admin naming the book; the answers it
+fetches supply the claims again), and the clearing of a provisional item's
+provider IDs remove every claim; an item merge moves the source's claims for
+keys the target lacks.
+
+Because work keys never reach a plugin, an admin can no longer search for or
+look up a book by a Hardcover id.
+
+Literary work linking scores a shared work id at 0.90 (link source
+`external_id`), below a shared edition id and a shared series, and above an
+author conflict. The evidence is shown in the candidate, not scored.
 
 ## Unmatched audiobooks and `status`
 

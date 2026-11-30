@@ -623,11 +623,12 @@ func updateCurrentRole(ctx context.Context, db interface {
 }
 
 // endImpersonationsInvolving ends the impersonation sessions account id
-// started and those viewing the server as it. A role change keeps the
+// started and those viewing the server as it. A demotion keeps the
 // account's own sessions (their access tokens must be refreshed to carry the
-// new role), but a demoted admin may no longer view as anyone, and a promoted
-// account may only be viewed as by the Owner. Refreshing an impersonation
-// session would otherwise carry it across the change.
+// new role; a promotion's callers sign the account out), but a demoted admin
+// may no longer view as anyone, and a promoted account may only be viewed as
+// by the Owner. Refreshing an impersonation session would otherwise carry it
+// across the change.
 func endImpersonationsInvolving(ctx context.Context, db interface {
 	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
 }, id int) error {
@@ -671,6 +672,9 @@ func (r *UserRepository) CompareAndSwapPassword(ctx context.Context, id int, exp
 // only keepSessionID, the session that chose the new password.
 func (r *UserRepository) ReplaceTemporaryPassword(ctx context.Context, id int, expectedHash, newPassword, keepSessionID string) error {
 	return r.compareAndSwapPassword(ctx, id, expectedHash, newPassword, func(tx pgx.Tx) error {
+		if err := lockIdentitiesBeforeSessions(ctx, tx, id, false); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(ctx, `
 			UPDATE auth_sessions SET revoked_at = NOW()
 			WHERE user_id = $1 AND id <> $2 AND revoked_at IS NULL`, id, keepSessionID); err != nil {
@@ -851,14 +855,11 @@ func (r *UserRepository) ClaimInitialSetup(ctx context.Context, provision func(t
 		return fmt.Errorf("beginning initial setup: %w", err)
 	}
 	defer tx.Rollback(context.WithoutCancel(ctx)) //nolint:errcheck
-	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", InitialSetupAdvisoryLock); err != nil {
-		return fmt.Errorf("acquiring initial setup lock: %w", err)
+	pending, err := claimSetupBoundary(ctx, tx)
+	if err != nil {
+		return err
 	}
-	var count int
-	if err := tx.QueryRow(ctx, "SELECT COUNT(*) FROM users").Scan(&count); err != nil {
-		return fmt.Errorf("counting users: %w", err)
-	}
-	if count > 0 {
+	if !pending {
 		return ErrSetupAlreadyComplete
 	}
 	if err := provision(tx); err != nil {
@@ -868,6 +869,29 @@ func (r *UserRepository) ClaimInitialSetup(ctx context.Context, provision func(t
 		return fmt.Errorf("committing initial setup: %w", err)
 	}
 	return nil
+}
+
+// NeedsSetup reports whether the users table is empty.
+func (r *UserRepository) NeedsSetup(ctx context.Context) (bool, error) {
+	return usersNeedSetup(ctx, r.pool)
+}
+
+func usersNeedSetup(ctx context.Context, q interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}) (bool, error) {
+	var exists bool
+	if err := q.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM users)").Scan(&exists); err != nil {
+		return false, fmt.Errorf("checking for users: %w", err)
+	}
+	return !exists, nil
+}
+
+// claimSetupBoundary serializes initial setup with account creation by an external provider.
+func claimSetupBoundary(ctx context.Context, tx pgx.Tx) (bool, error) {
+	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", InitialSetupAdvisoryLock); err != nil {
+		return false, fmt.Errorf("acquiring initial setup lock: %w", err)
+	}
+	return usersNeedSetup(ctx, tx)
 }
 
 // CreateInvited commits an invite use only with the account and its optional

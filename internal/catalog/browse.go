@@ -1014,16 +1014,21 @@ func listResolutionsWithSource(
 	}
 	mediaFileJoin := catalogMediaFileJoinConditionForScope(mediaScope, "mf", "mi")
 
+	// Highest resolution first, ranked as overlays rank a file (4320p, 2160p,
+	// 1080p, 720p, 480p); labels that tie or have no rank follow text order.
+	// GROUP BY replaces DISTINCT because PostgreSQL only orders a DISTINCT
+	// result by expressions in its select list.
 	query := fmt.Sprintf(`
-		SELECT DISTINCT mf.resolution
+		SELECT mf.resolution
 		FROM %s
 		JOIN media_files mf ON %s
 		%s
 		  AND mf.missing_since IS NULL
 		  AND mf.resolution IS NOT NULL
 		  AND BTRIM(mf.resolution) <> ''
-		ORDER BY mf.resolution ASC
-	`, fromClause, mediaFileJoin, browseFilterPrefix(whereClause))
+		GROUP BY mf.resolution
+		ORDER BY %s DESC, mf.resolution ASC
+	`, fromClause, mediaFileJoin, browseFilterPrefix(whereClause), overlaySummaryResolutionRankSQL)
 	return cachedTechnicalFacet(ctx, cache, query, args, func(ctx context.Context) ([]string, error) {
 		return queryDistinctStrings(ctx, pool, query, args)
 	})
@@ -1392,6 +1397,7 @@ func browseItemColumns(alias string) string {
 		"metadata_s3_path", "metadata_etag", "season_count",
 		"studios", "networks", "countries", "keywords", "original_language", "release_date::text", "first_air_date", "last_air_date",
 		"show_status",
+		episodeLabelsColumn,
 		"matched_at", "episode_metadata_incomplete", "episode_metadata_last_checked_at", "status", "created_at", "updated_at",
 		advisoryAgeColumn, advisorySourceColumn,
 	}
@@ -1484,6 +1490,7 @@ func browseGroupByColumns(alias string) string {
 		"metadata_s3_path", "metadata_etag", "season_count",
 		"studios", "networks", "countries", "keywords", "original_language", "release_date::text", "first_air_date", "last_air_date",
 		"show_status",
+		episodeLabelsColumn,
 		"matched_at", "episode_metadata_incomplete", "episode_metadata_last_checked_at", "status", "created_at", "updated_at",
 		advisoryAgeColumn, advisorySourceColumn,
 	}
@@ -1556,6 +1563,7 @@ func scanBrowseItems(rows pgx.Rows) ([]*models.MediaItem, error) {
 			&item.FirstAirDate,
 			&item.LastAirDate,
 			&item.ShowStatus,
+			&item.EpisodeLabels,
 			&item.MatchedAt,
 			&item.EpisodeMetadataIncomplete,
 			&item.EpisodeMetadataLastCheckedAt,

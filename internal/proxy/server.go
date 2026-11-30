@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/buildinfo"
+	"github.com/Silo-Server/silo-server/internal/ctxerr"
 	"github.com/Silo-Server/silo-server/internal/fspath"
 	"github.com/Silo-Server/silo-server/internal/telemetry"
 
@@ -433,6 +434,11 @@ func (s *Server) buildCapabilitySnapshotLocked(ctx context.Context) (playback.HW
 	}
 	info.Transformations = registry.Advertised()
 	info.TransportFeatures = []string{playback.TransportFeatureProgressiveRemuxRelayV1, playback.TransportFeatureThemeAudioEgressV1, playback.TransportFeatureBandwidthProbeV1, playback.TransportFeatureRemuxRangeRefusalV1}
+	// A probe receipt names this node, so a proxy that has not learned its node
+	// ID sends none and must not advertise them.
+	if id, known := s.currentNodeRowID(); known && id > 0 {
+		info.TransportFeatures = append(info.TransportFeatures, playback.TransportFeatureConnectionReceiptV1)
+	}
 	// Advertised before the hash is taken, because it is part of what the hash
 	// covers: a build that needs longer reaches the sweep rather than sitting
 	// behind an unchanged identity.
@@ -782,8 +788,16 @@ func (s *Server) serveDirectPlayClaims(w http.ResponseWriter, r *http.Request, c
 	attachStream(r.Context(), claims)
 	noteDelivery(r, claims)
 	info := sessionInfo(s.tracker, claims, "direct_play")
-	release := s.tracker.Hold(r.Context(), info)
-	defer release(context.WithoutCancel(r.Context()))
+	// Lets the web player, on another origin, read which protocol this
+	// connection speaks, so it does not send parallel ranges over HTTP/2 or
+	// HTTP/3, which put them on one connection.
+	w.Header().Set("Timing-Allow-Origin", "*")
+	// A striping player plays one file through many short range requests, so
+	// the session stays counted between them: the last request to end lingers
+	// when it delivered media. A HEAD, a refusal or an unsatisfiable range
+	// delivered none, so it adds no linger and ends none that is running.
+	release := s.tracker.HoldLingering(r.Context(), info)
+	defer func() { release(context.WithoutCancel(r.Context()), deliveredMedia(r)) }()
 
 	// Serve through the same path the integrated server uses rather than a bare
 	// http.ServeFile: direct_stream_resume_v1 requires the strong ETag that
@@ -1201,7 +1215,7 @@ func (s *Server) handleSubtitleFonts(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	fonts, err := playback.ExtractAttachedSubtitleFonts(r.Context(), claims.MediaPath, cfg.Playback.FFmpegPath)
+	fonts, err := playback.ExtractAttachedSubtitleFonts(r.Context(), claims.MediaPath, cfg.Playback.FFmpegPath, trackIndex, s.subCache)
 	if err != nil {
 		slog.ErrorContext(r.Context(), "extract subtitle fonts", "component", "proxy", "error", err, "track", trackIndex, "path", claims.MediaPath, "playback_session_id", claims.SessionID)
 		http.Error(w, "subtitle font extraction failed", http.StatusInternalServerError)
@@ -1303,7 +1317,7 @@ func (s *Server) proxyToTranscodeNode(w http.ResponseWriter, r *http.Request, cl
 			}
 		}
 		// The forwarded query can carry the player's account token.
-		slog.ErrorContext(r.Context(), "proxy to transcode node", "component", "proxy", "error", logredact.SanitizeURLError(err), "url", logredact.SanitizeURL(targetURL), "playback_session_id", claims.SessionID)
+		slog.Log(r.Context(), ctxerr.LogLevel(r.Context(), err, slog.LevelError), "proxy to transcode node", "component", "proxy", "error", logredact.SanitizeURLError(err), "url", logredact.SanitizeURL(targetURL), "playback_session_id", claims.SessionID)
 		http.Error(w, "transcode node unavailable", http.StatusBadGateway)
 		return
 	}

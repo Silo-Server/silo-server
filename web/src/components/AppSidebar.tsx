@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useId, useMemo, useRef } from "react";
+import { useState, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef } from "react";
 import type { ReactNode } from "react";
 import { Link, useLocation, useParams } from "react-router";
 import ViewTransitionLink from "@/components/ViewTransitionLink";
@@ -27,6 +27,8 @@ import { useNotificationCapability } from "@/hooks/queries/notificationWebhooks"
 import { usePluginSettingsList } from "@/hooks/queries/pluginSettings";
 import { useCriticalContentLoaded } from "@/lib/startupPriority";
 import { useMyMediaRequests, useRequestFeatureStatus } from "@/hooks/queries/useRequests";
+import { canReportIssues } from "@/api/v2/issues";
+import { useIssueStatus } from "@/hooks/queries/issues";
 import { useSidebarPins, useToggleSidebarPin } from "@/hooks/queries/sidebarPins";
 import { menuItemPinRef, usePinLabel } from "@/hooks/queries/pinLabels";
 import { useViewTransitionNavigate } from "@/hooks/useViewTransition";
@@ -56,6 +58,7 @@ import {
   Heart,
   List,
   Clock,
+  Flag,
   FolderOpen,
   LogOut,
   UserCircle,
@@ -76,6 +79,7 @@ import {
 import { useUICustomization } from "@/hooks/useUICustomization";
 import { menuItemKey } from "@/lib/uiCustomization";
 import { Direction } from "radix-ui";
+import { getInitial } from "@/lib/text";
 
 // Same icons the admin library-type picker shows; Library only for a type the
 // picker does not know.
@@ -96,9 +100,21 @@ function getLibraryIdFromPathname(pathname: string): number | null {
  * layout box in both states and only fade — the moving frame hides them. Animating
  * `max-width` here used to reflow the whole nav subtree on every frame.
  */
-function SidebarLabel({ children, show }: { children: ReactNode; show: boolean }) {
+function SidebarLabel({
+  children,
+  show,
+  dir,
+}: {
+  children: ReactNode;
+  show: boolean;
+  /** "auto" for a name someone typed, so a cut one keeps its start in either script. */
+  dir?: "auto";
+}) {
   return (
-    <span className={`sidebar-fade max-w-[180px] truncate ${show ? "opacity-100" : "opacity-0"}`}>
+    <span
+      dir={dir}
+      className={`sidebar-fade max-w-[180px] truncate ${show ? "opacity-100" : "opacity-0"}`}
+    >
       {children}
     </span>
   );
@@ -198,6 +214,8 @@ interface ResolvedPrimaryMenuLink {
   href: string;
   label: string;
   icon: ReactNode;
+  /** "auto" when the label is a library, section or collection name. */
+  dir?: "auto";
 }
 
 export default function AppSidebar({ onNavigate, collapsed = false, swap }: AppSidebarProps) {
@@ -242,6 +260,7 @@ export default function AppSidebar({ onNavigate, collapsed = false, swap }: AppS
   );
   const showRequestsNav =
     requestsEnabled && (!profileRequestsBlocked || (ownRequests.data?.length ?? 0) > 0);
+  const showIssuesNav = canReportIssues(useIssueStatus().data);
   // Optimistic while loading (the setting defaults to on, so hiding until the
   // capability resolves would flash); hidden when the admin kill switch is off
   // or the server has no notifications API (worker modes → query errors).
@@ -300,6 +319,7 @@ export default function AppSidebar({ onNavigate, collapsed = false, swap }: AppS
             href: `/library/${library.id}`,
             label: item.label || library.name,
             icon: getLibraryIcon(library.type),
+            dir: "auto",
           },
         ];
       }
@@ -317,6 +337,7 @@ export default function AppSidebar({ onNavigate, collapsed = false, swap }: AppS
             }),
             label,
             icon: <LayoutGrid className="h-[18px] w-[18px] shrink-0" />,
+            dir: "auto",
           },
         ];
       }
@@ -337,6 +358,7 @@ export default function AppSidebar({ onNavigate, collapsed = false, swap }: AppS
                 : buildLibraryCollectionCatalogHref(item.collection_id, label, item.library_id),
             label,
             icon: <FolderOpen className="h-[18px] w-[18px] shrink-0" />,
+            dir: "auto",
           },
         ];
       }
@@ -423,6 +445,21 @@ export default function AppSidebar({ onNavigate, collapsed = false, swap }: AppS
   const sidebarExpanded = isSidebarExpanded(collapsed, hovered, profileMenuOpen);
   const showLabels = sidebarExpanded;
   const railCollapsed = isSidebarRailCollapsed(collapsed, sidebarExpanded);
+  // While the rail is hover-expanded over a title's page, leaving that page
+  // keeps the sidebar at full width: nothing slides. Chrome that follows the
+  // sidebar's collapse (app.css, `.follows-sidebar-collapse`) reads this to
+  // skip its hold, or it would start at the rail's edge and slide over the
+  // already-wide sidebar. A layout effect, so the attribute is still set on
+  // the frame the offset snaps.
+  const overlayExpanded = collapsed && sidebarExpanded;
+  useLayoutEffect(() => {
+    if (!overlayExpanded) return;
+    const root = document.documentElement;
+    root.dataset.sidebarOverlayExpanded = "true";
+    return () => {
+      delete root.dataset.sidebarOverlayExpanded;
+    };
+  }, [overlayExpanded]);
   const [librariesExpanded, setLibrariesExpanded] = useState(true);
   const [expandedLibraries, setExpandedLibraries] = useState<Set<number>>(
     () =>
@@ -592,7 +629,9 @@ export default function AppSidebar({ onNavigate, collapsed = false, swap }: AppS
                         />
                       ) : null}
                       {link.icon}
-                      <SidebarLabel show={showLabels}>{link.label}</SidebarLabel>
+                      <SidebarLabel show={showLabels} dir={link.dir}>
+                        {link.label}
+                      </SidebarLabel>
                     </ViewTransitionLink>
                   </li>
                 );
@@ -695,7 +734,9 @@ export default function AppSidebar({ onNavigate, collapsed = false, swap }: AppS
                             <span className="flex w-[18px] flex-shrink-0 items-center justify-center">
                               {getLibraryIcon(lib.type)}
                             </span>
-                            <SidebarLabel show={showLabels}>{lib.name}</SidebarLabel>
+                            <SidebarLabel show={showLabels} dir="auto">
+                              {lib.name}
+                            </SidebarLabel>
                           </ViewTransitionLink>
                           {hasPins ? (
                             <button
@@ -746,23 +787,31 @@ export default function AppSidebar({ onNavigate, collapsed = false, swap }: AppS
                               return (
                                 <div
                                   key={`${pin.type}-${pin.id}`}
-                                  className="group/pin relative flex items-center"
+                                  className="group/row relative flex items-center"
                                 >
+                                  {/* The end padding keeps the label clear of the unpin
+                                    button whenever it shows: always on touch, and on
+                                    hover or focus under a fine pointer, where the label
+                                    keeps its full width at rest. */}
                                   <ViewTransitionLink
                                     to={pinHref}
                                     onClick={onNavigate}
-                                    className={`flex flex-1 items-center gap-2 rounded-xl px-2.5 py-2.5 text-[0.78125rem] font-medium transition-colors duration-150 ${
+                                    className={`flex min-w-0 flex-1 items-center gap-2 rounded-xl px-2.5 py-2.5 text-[0.78125rem] font-medium transition-colors duration-150 ${
+                                      canToggle
+                                        ? "pe-7 group-focus-within/row:pe-7 group-hover/row:pe-7 [:where(:root[data-fine-pointer=true])_&]:pe-2.5"
+                                        : ""
+                                    } ${
                                       pinActive
                                         ? "text-sidebar-accent-foreground bg-sidebar-accent/90"
                                         : "text-muted-foreground hover:text-sidebar-foreground hover:bg-sidebar-accent/70"
                                     }`}
                                   >
                                     {pin.type === "collection" ? (
-                                      <FolderOpen className="h-3.5 w-3.5 opacity-60" />
+                                      <FolderOpen className="h-3.5 w-3.5 shrink-0 opacity-60" />
                                     ) : (
-                                      <LayoutGrid className="h-3.5 w-3.5 opacity-60" />
+                                      <LayoutGrid className="h-3.5 w-3.5 shrink-0 opacity-60" />
                                     )}
-                                    <span id={pinLabelId} className="truncate">
+                                    <span id={pinLabelId} dir="auto" className="bidi-text truncate">
                                       {label}
                                     </span>
                                   </ViewTransitionLink>
@@ -776,7 +825,7 @@ export default function AppSidebar({ onNavigate, collapsed = false, swap }: AppS
                                           label: pin.label,
                                         })
                                       }
-                                      className="text-muted-foreground hover:text-destructive absolute end-1 rounded p-1 opacity-0 transition-opacity group-hover/pin:opacity-100"
+                                      className="pointer-reveal text-muted-foreground hover:text-destructive absolute end-1 rounded p-1.5 transition-none"
                                       title={t("web.shell.sidebar.unpin")}
                                       aria-label={t("web.shell.sidebar.unpin")}
                                       aria-describedby={pinLabelId}
@@ -1010,6 +1059,25 @@ export default function AppSidebar({ onNavigate, collapsed = false, swap }: AppS
                   <SidebarLabel show={showLabels}>{t("web.shell.sidebar.history")}</SidebarLabel>
                 </ViewTransitionLink>
               </li>
+              {showIssuesNav && (
+                <li>
+                  <ViewTransitionLink
+                    to="/issues"
+                    onClick={onNavigate}
+                    className={navLinkClass("/issues")}
+                    aria-current={isActive("/issues") ? "page" : undefined}
+                  >
+                    {isActive("/issues") && (
+                      <span
+                        className="absolute start-0 top-1/2 h-[18px] w-[3px] -translate-y-1/2 rounded-e-sm"
+                        style={{ background: "var(--primary)" }}
+                      />
+                    )}
+                    <Flag className="h-[18px] w-[18px] shrink-0" />
+                    <SidebarLabel show={showLabels}>{t("web.issues.sidebar.label")}</SidebarLabel>
+                  </ViewTransitionLink>
+                </li>
+              )}
             </ul>
           </div>
 
@@ -1086,14 +1154,12 @@ export default function AppSidebar({ onNavigate, collapsed = false, swap }: AppS
                       <AvatarImage src={profile.avatar_url} alt={profile.name} />
                     ) : null}
                     <AvatarFallback className="bg-primary text-primary-foreground text-xs font-bold shadow-[0_14px_32px_-20px_rgba(0,0,0,0.8)]">
-                      {profile?.name?.charAt(0).toUpperCase() ??
-                        user?.username?.charAt(0).toUpperCase() ??
-                        // eslint-disable-next-line formatjs/no-literal-string-in-jsx -- placeholder initial, not a word
-                        "?"}
+                      {getInitial(profile?.name ?? user?.username ?? "?")}
                     </AvatarFallback>
                   </Avatar>
                 </span>
                 <span
+                  dir="auto"
                   className={`text-sidebar-foreground sidebar-fade max-w-[180px] truncate text-[0.8125rem] font-medium ${
                     showLabels ? "opacity-100" : "opacity-0"
                   }`}
@@ -1113,13 +1179,23 @@ export default function AppSidebar({ onNavigate, collapsed = false, swap }: AppS
                     <AvatarImage src={profile.avatar_url} alt={profile.name} />
                   ) : null}
                   <AvatarFallback className="bg-primary text-primary-foreground text-sm font-bold">
-                    {(profile?.name ?? user?.username ?? "?").charAt(0).toUpperCase()}
+                    {getInitial(profile?.name ?? user?.username ?? "?")}
                   </AvatarFallback>
                 </Avatar>
+                {/* w-fit keeps a short name on the start side; the column would
+                    stretch it, and dir="auto" would then push it to the far edge. */}
                 <div className="flex min-w-0 flex-col">
-                  <span className="truncate text-[0.875rem] font-semibold">{displayName}</span>
+                  <span
+                    dir="auto"
+                    className="w-fit max-w-full truncate text-[0.875rem] font-semibold"
+                  >
+                    {displayName}
+                  </span>
                   {profile && user?.username && user.username !== profile.name && (
-                    <span className="text-muted-foreground truncate text-[0.6875rem] font-normal">
+                    <span
+                      dir="auto"
+                      className="text-muted-foreground w-fit max-w-full truncate text-[0.6875rem] font-normal"
+                    >
                       {user.username}
                     </span>
                   )}

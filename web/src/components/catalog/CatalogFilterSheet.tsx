@@ -1,5 +1,5 @@
 import type { PersonalizedSorts } from "@/lib/querySortOptions";
-import { useState } from "react";
+import { useState, type RefObject } from "react";
 
 import { createEmptyQueryDefinition, type QueryDefinition } from "@/api/types";
 import type { GuidedFormState } from "@/components/collections/CollectionGuidedRulesEditor";
@@ -55,6 +55,11 @@ const EMPTY_SECONDARY_FILTERS: Partial<GuidedFormState> = {
 interface CatalogFilterSheetProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /**
+   * The control that opened the sheet. It sits outside the sheet's root, so
+   * Radix has no trigger to give focus back to; the sheet does it on close.
+   */
+  returnFocusRef?: RefObject<HTMLElement | null>;
   state: GuidedFormState;
   onUpdate: (patch: Partial<GuidedFormState>) => void;
   libraries: Array<{ id: number; name: string }>;
@@ -86,6 +91,7 @@ interface CatalogFilterSheetProps {
 export default function CatalogFilterSheet({
   open,
   onOpenChange,
+  returnFocusRef,
   onUpdate,
   libraries,
   allowLibrarySelection,
@@ -112,7 +118,17 @@ export default function CatalogFilterSheet({
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="right" className="flex flex-col sm:max-w-md" showCloseButton={false}>
+      <SheetContent
+        side="right"
+        className="flex flex-col sm:max-w-md"
+        showCloseButton={false}
+        onCloseAutoFocus={(event) => {
+          const opener = returnFocusRef?.current;
+          if (!opener) return;
+          event.preventDefault();
+          opener.focus();
+        }}
+      >
         {/* Invisible portal mount point — must be inside SheetContent so that
             react-remove-scroll considers popover scroll events as "inside" the
             dialog and does not cancel them. */}
@@ -124,12 +140,14 @@ export default function CatalogFilterSheet({
 
         <PortalContainerContext.Provider value={portalContainer}>
           <SheetHeader className="border-b pb-3">
-            <div className="flex items-start justify-between gap-4">
-              <div>
+            {/* The mode buttons drop below the text on a narrow phone rather than
+                squeezing the title and subtitle into a column a few letters wide. */}
+            <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+              <div className="grow basis-40">
                 <SheetTitle>{t("web.catalog.filters.heading")}</SheetTitle>
                 <SheetDescription>{t("web.catalog.filters.subtitle")}</SheetDescription>
               </div>
-              <div className="flex items-center gap-1">
+              <div className="flex flex-wrap items-center gap-1">
                 <Button
                   type="button"
                   variant={editorMode === "guided" ? "default" : "outline"}

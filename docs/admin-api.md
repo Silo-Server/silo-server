@@ -15,15 +15,26 @@ lets an account read an item-refresh job it started (see
 [retained jobs](admin-tasks-api.md#retained-jobs)); and the job artifact download and
 the log socket are authorized by a signed capability and a socket ticket (see
 [artifact download](admin-catalog-api.md#artifact-download) and
-[the log stream handshake](#administrator-log-stream-handshake-in-v2)). Acting-administrator
+[the log stream handshake](#administrator-log-stream-handshake)). Acting-administrator
 authority belongs to the account: a secondary profile on an administrator account does
 not inherit it. A few deliberately public reads outside `/api/v2/admin` (marked
 `public` in the route tables) are documented beside the admin writes they pair with.
 
-This document covers only the operations listed below. Backups are in
-[backups-api.md](backups-api.md). The rest of the admin surface predates it
-and is currently documented by the code and by the design documents under
-`docs/design/`.
+This document covers server status, playback routing and stream nodes, system
+inspection, the dashboard, logs, playback sessions and history, history imports,
+offline downloads, Autoscan, plugin repositories and installations, and the
+account audit trail. The rest of the admin surface has its own documents:
+
+- [Accounts and access groups](admin-users-api.md)
+- [Settings](admin-settings-api.md): settings reads and writes, connection
+  checks, AI providers, and storage transitions
+- [Catalog administration](admin-catalog-api.md): catalog listing, export and
+  import, search status, metadata, markers, and match repair
+- [Plugin catalog settings and provisioning](admin-plugin-catalog-api.md)
+- [Tasks and jobs](admin-tasks-api.md)
+- [Diagnostic reports](admin-diagnostics-api.md)
+- [Recommendations](admin-recommendations-api.md)
+- [Backups](backups-api.md)
 
 ## Wire conventions
 
@@ -58,6 +69,15 @@ If startup cannot load or initialize a schedule, automatic runs for that task
 remain idle and the server logs the error. Saving its triggers again or
 restarting after storage recovers reloads scheduling. Other running server
 processes reload schedule changes on restart.
+
+Plugin tasks are the exception. Their default (the binding's trigger, else the
+manifest's `scheduled_task.default_trigger`, else one run at startup) is never
+persisted, so a saved schedule only ever means an administrator's edit, and a
+task without one follows its current default. Every API server installs a
+plugin task's saved schedule, or a changed default, at its next plugin task
+sync, which runs every minute, without a restart. See
+[execution and schedules](admin-tasks-api.md#execution-and-schedules) and
+[plugin scheduled tasks](architecture/plugin-scheduled-tasks.md).
 
 The existing schedule-revision migration retains trigger rows. Servers from
 before that migration did not distinguish a new task from a cleared schedule,
@@ -106,8 +126,7 @@ size — anything larger is downscaled, anything smaller is either left small
 Failure modes: `422 validation_failed` for an unknown kind, a missing `file` field, or
 a content type the kind does not accept; `413 payload_too_large` past the cap;
 `503 dependency_unavailable` with `Retry-After: 30` when asset storage is not
-configured. The frozen v1 upload route answers `400 bad_request`, `413 too_large`
-and `503 unavailable` for the same cases.
+configured.
 
 Uploaded SVG favicons are admin-controlled but served from the app origin, so
 every asset response carries `X-Content-Type-Options: nosniff` and a sandboxing
@@ -154,34 +173,79 @@ Image responses carry `X-Content-Type-Options: nosniff` and a sandboxing
 
 ## Server status and restarts
 
-Some settings are only read at startup. Two routes carry that contract:
+`GET /api/v2/admin/server/status` (`getAdminServerStatus`) reports this API
+process's start time, its pending-restart state, dependency health for the
+dashboard health strip, and the artwork storage lock. It requires an acting
+administrator. Instants are UTC with millisecond precision. A server without the
+status service answers `503`.
 
-| Route | Auth | Purpose |
-|---|---|---|
-| `GET /api/v2/admin/server/status` | admin | Process start time and pending-restart state. |
-| `GET /api/v2/admin/settings/restart-keys` | admin | The compiled registry of setting keys that only take effect after a restart (`internal/config/restart_keys.go`). |
-
-`GET /api/v2/admin/server/status` response:
+Some settings are only read at startup. `GET /api/v2/admin/settings/restart-keys`
+lists them (see [admin settings](admin-settings-api.md)); this route reports
+whether a change to one is pending.
 
 | Field | Type | Meaning |
 |---|---|---|
-| `started_at` | RFC3339 string | When this process started. |
+| `started_at` | instant | When this process started. |
 | `restart_required` | bool | A restart-required change was saved. Latches true for the life of the process; a real restart clears it by starting a new process. |
-| `restart_required_at` | RFC3339 string | When the flag first latched. Omitted until then. |
+| `restart_required_at` | instant | When the flag first latched. Omitted until then. |
 | `restart_required_reason` | string | The reason of the **last** restart-required save only — later saves overwrite it. |
 | `restart_required_reasons` | string[] | Every distinct reason since boot, first-seen order. Settings saves record one `setting:<key>` entry per restart-required key, so a client can scope a pending restart to the subsystem it belongs to. |
 | `restart_mark_count` | int | Increments on every restart-required save. Because the boolean latches, this counter is the only signal that a **new** requirement arrived — the admin UI re-arms its dismissed restart banner on it. |
-| `restart_requested`, `restart_requested_at` | bool, RFC3339 string | An in-app restart was requested, and when. |
-| `artwork_storage` | object | `backend` is the resolved artwork backend of this process (`local` or `s3`); `locked` is true once the assets storage identity has been recorded and its location can no longer change directly. `/api/v2` also reports `status_known`, true only when the settings read succeeded, and `private_locked`, true when a configured private bucket is recorded at startup, even if empty, or when the assets location is locked. Clients must treat `status_known: false` as an unknown lock state. |
+| `restart_requested`, `restart_requested_at` | bool, instant | An in-app restart was requested, and when. |
+| `health` | object | Dependency health and recent log counts; see below. |
+| `artwork_storage` | object | `backend` is the resolved artwork backend of this process (`local` or `s3`). `locked` is true once the assets storage identity has been recorded and its location can no longer change directly. `private_locked` is true when a configured private bucket is recorded at startup, even if empty, or when the assets location is locked. `status_known` is true only when the settings read succeeded; clients must treat `status_known: false` as an unknown lock state. |
+
+The restart tracker is process-local and resets when that process restarts, so
+in a cluster successive reads can describe different processes. The response
+does not describe a durable job, acknowledge completion of a restart, or
+establish cluster-wide restart state.
+
+The `health` object, in an example trimmed to the fields it discusses:
+
+```json
+{
+  "started_at": "2026-08-26T09:00:00.000Z",
+  "restart_required": false,
+  "health": {
+    "postgres": { "configured": true, "ok": true, "latency_ms": 1.42 },
+    "redis": { "configured": true, "ok": true, "latency_ms": 0.31 },
+    "errors_24h": 4,
+    "warnings_24h": 12
+  }
+}
+```
+
+Each component reports `configured` first: `false` means this deployment runs
+without that service — a supported single-node shape for Redis — and `ok` and
+`latency_ms` are then absent, so "not present" and "present but broken" do not
+look the same on the strip. Latency is the round trip of one ping, in
+milliseconds with two decimals, bounded by a 2s timeout: a wedged dependency is
+reported as `ok: false` rather than holding the route open. An unhealthy
+configured service is still a `200` response, and a failed settings read does
+not hide the dependency health.
+
+`errors_24h` / `warnings_24h` count `operational_logs` rows at those levels over
+a rolling 24 hours, cached for 30s. A server with operational logging disabled
+reports zeros and logs a warning; this route never fails over a secondary
+number.
+
+Version, uptime and node health are not repeated here. The client composes them
+from [`GET /api/v2/admin/system/build`](#get-apiv2adminsystembuild),
+`started_at` above, and `GET /api/v2/admin/nodes`.
 
 ## Playback node routing
 
 Playback routing separates where media work executes from the process that is
 the client-facing media origin. `GET /api/v2/admin/playback-routing/capabilities`
-advertises the supported contract:
+(`getAdminPlaybackRoutingCapabilities`) advertises the supported contract to an
+acting administrator. Its lists are configuration choices, not evidence of
+available worker capacity:
 
 ```json
 {
+  "revision": "…",
+  "state": "available",
+  "allowed": true,
   "features": ["playback_node_routing_v1"],
   "workloads": ["direct_play", "remux", "video_transcode"],
   "execution_preferences": ["prefer_worker", "prefer_transcode", "worker_only", "prefer_api", "api_only"],
@@ -189,7 +253,8 @@ advertises the supported contract:
 }
 ```
 
-The existing atomic admin settings update writes the five primitive policies:
+The atomic [settings write](admin-settings-api.md#settings-writes) stores the
+five primitive policies:
 
 | Setting | Default |
 |---|---|
@@ -227,7 +292,7 @@ Rows from `GET /api/v2/admin/sessions` may then include
 process and for direct play's `none` executor.
 
 `network_access_route: true` on the same capability response advertises
-`routing_network_provider` on v2 session rows. A nonempty value is the validated
+`routing_network_provider` on session rows. A nonempty value is the validated
 network access provider identifier selected when preparing playback (for example,
 `tailscale`); an empty string means the default network, and an absent field means
 the session predates this telemetry. Default does not distinguish LAN, public URL,
@@ -235,7 +300,7 @@ or reverse proxy access. This records the prepared route, not a live measurement
 of every media request or an inference from the client's IP address. Provider
 display names come from `/api/v2/network-access/capabilities`.
 
-`stream_location` on each v2 admin session row reports `local` or `remote` using
+`stream_location` on each admin session row reports `local` or `remote` using
 the same trusted client-IP and provider-path classification as the bitrate
 policy. Private, loopback, and link-local clients on the default path are local;
 provider paths and public or unknown client addresses are remote. A client is
@@ -245,13 +310,13 @@ usable client address: the resolved address is then the forwarder's own. The web
 Activity panel shows this separately from the access-network badge.
 `GET /api/v2/admin/sessions/capabilities` advertises `stream_location` for client
 feature detection. The displayed location is fixed at playback negotiation,
-even if a later media request arrives over another network path.
+even if a later media request arrives over another network path. A session's
+[egress](#session-egress) counts under this location.
 
 The web activity views show that network alongside the named execution and egress
 nodes. API egress is labeled "API server"; its reporting identity remains in the
 tooltip. Native and Jellyfin-compatible playback both populate the route, including
-session recovery. This additive admin observation does not change Apple, Android,
-or Jellyfin playback contracts; those clients need no changes to report it.
+session recovery.
 
 `effective_play_method` is the server's whole-session classification:
 `direct` (Direct Play), `remux` (copied audio and video in a streaming
@@ -262,7 +327,7 @@ Per-stream Copy means no re-encoding; it does not promise byte-identical packets
 after a permitted bitstream transformation.
 
 `adaptation_reasons: true` on the capability response advertises an optional
-`adaptation_reasons` list on v2 session rows: why the route converts or
+`adaptation_reasons` list on session rows: why the route converts or
 repackages the file instead of playing it as it is. The playback planner derives
 the list from the facts it chose the route by and stores it with the live
 session. The plan's own `decision_reason` can't stand in for it: that field names
@@ -297,17 +362,16 @@ for Jellyfin-protocol sessions, whose route decision doesn't come from this
 planner. Reasons survive a seek reanchor (they ride on the executable recipe)
 and a rebuild after a restart (from the recovery card, or from the live row for
 a session rebuilt from a stream token). Values are additive; clients ignore
-values they don't know, and the server drops stored values it doesn't know. The
-frozen v1 row never carries the field.
+values they don't know, and the server drops stored values it doesn't know.
 
 `output_format: true` on the same capability response advertises optional
-`output_container` and `output_protocol` fields on v2 session rows. The serving
+`output_container` and `output_protocol` fields on session rows. The serving
 transport reports the container (`fmp4`, `mpegts`, or the source container for
 Direct Play) separately from the protocol (`hls` or `http`). An older node can
 omit both; clients then show the output as unknown rather than inferring it
 from `play_method`, the source container, or the video codec.
 
-`source_video_height: true` advertises an optional `source_video_height` on v2
+`source_video_height: true` advertises an optional `source_video_height` on
 session rows: the pixel height of the source's primary video track.
 `source_video_resolution` names the file's size class, so a 3840x1600 file is
 `2160p`, while a transcode's `target_resolution` names its output height
@@ -318,46 +382,39 @@ tell a full-resolution transcode from a downscale.
 `workload`, `execution`, `egress`, `outcome`, and `reason` labels. It never
 labels observations with playback-session or node identity.
 
-## Catalog search status
-
-`GET /api/v2/admin/catalog/search/status` reports the configured search
-provider, the provider currently answering requests, Meilisearch health, index
-state, semantic readiness, and links to the search maintenance tasks.
-
-`active_provider` describes the route requests actually take; it is not merely
-the configured provider. `degraded` and the optional `degraded_reason` explain
-temporary fallback or keyword-only operation. `index.rebuild_required` is true
-when the active index's document schema does not match the current search
-settings, or when Meilisearch no longer has it (for example after its data
-directory was emptied); in that case `index.document_count` is 0 and searches
-use PostgreSQL, while `meilisearch.healthy` still reports whether Meilisearch
-itself answers. A status read learns that the index is missing from the
-semantic capability probe, so it can take up to five minutes to show.
-Background search maintenance runs at startup and every minute: it rebuilds a
-missing or stale index, applies changed index settings to a current one in
-place (not a rebuild, so not `rebuild_required`), then resumes incremental
-event sync. When the prior index is known to have the same document and media
-scope, Meilisearch continues serving keyword
-search while the replacement is built; otherwise searches use PostgreSQL.
-
 ## `GET /api/v2/admin/nodes`
 
-Lists every registered stream node — proxy and transcode alike — with its
-configuration, last health result, and last stored hardware inventory. See
-[node inventory](#node-inventory) for the paging and ordering rules.
+`listAdminNodes` lists every registered stream node — proxy and transcode alike —
+with its configuration, last health result, and last stored hardware inventory.
+It requires an acting administrator and does not probe, reload, or schedule work
+on a node. An unavailable repository returns 503.
 
-`200 OK` with `{items, page}`.
+`200 OK` with `{items, page}`. Pages default to 50 entries and accept at most
+200. A signed cursor binds the administrator, selected profile, and page size.
+Ordering is by type, name, then opaque node ID as the unique tie-breaker. Each
+page reads the configured inventory again, so it is not a snapshot: a
+configuration change during paging can reorder later pages, and the list should
+be restarted to see the updated order. The web reads successive pages under one
+captured authority and polls health while the page is visible.
+
+Node IDs are strings and metadata timestamps are UTC with millisecond precision.
+The stored worker capability, drift-baseline, and resource documents keep the
+worker's own wire format. A stored capability hash alone does not establish
+freshness or worker protocol compatibility.
 
 | Field | Type | Meaning |
 |---|---|---|
+| `config_etag` | string | Validator over the node's stored configuration, excluding health and capability samples. `PUT` and `DELETE` need it in `If-Match`; see [node configuration lifecycle](#node-configuration-lifecycle). |
 | `id`, `name`, `type`, `url` | string, string, string, string | Identity. `type` is `proxy` or `transcode`. `url` is the backend address: what the API server dials for health checks, capability fetches, and dispatch, and what a proxy dials to reach a transcode node — a private/internal address is fine and keeps that traffic off the public network. |
 | `public_url` | string | Client-facing base URL, when it differs from `url`. Stream and download URLs handed to players are built on it. Only meaningful on proxy nodes: clients never talk to transcode nodes. Omitted when unset, and clients then use `url`, which must be publicly reachable. |
-| `enabled` | bool | Whether the node is eligible for new placement. Disabling also stops routine health sampling after pool reconciliation; existing streams continue. See the v2 node configuration lifecycle below. |
+| `enabled` | bool | Whether the node is eligible for new placement. Disabling also stops routine health sampling after pool reconciliation; existing streams continue. See [node configuration lifecycle](#node-configuration-lifecycle). |
 | `healthy` | bool | Result of the last health check. |
-| `drain_requested` | bool | An administrator asked this transcode node to drain: it stays listed and health-checked, but new work goes to other nodes while its sessions finish. See [node drain (v2)](#node-drain-v2). Always `false` on a proxy. |
+| `drain_requested` | bool | An administrator asked this transcode node to drain: it stays listed and health-checked, but new work goes to other nodes while its sessions finish. See [node drain](#node-drain). Always `false` on a proxy. |
 | `drain_state` | string | What the node reported on its last health check: `none`, `draining` (after a drain request or SIGTERM, while it finishes its work) or `drained` (nothing left; safe to stop). `none` for a proxy, a node that predates draining, and a node that did not answer. |
-| `key_issued` | bool | A node key has been issued to this transcode node. The key itself is shown only in the response that issues it. Always `false` on a proxy. See [node keys (v2)](#node-keys-v2). |
-| `source_access` | string | How this transcode node reads source media: `local` through its own library mount at the API servers' paths, `core` over HTTP from the API servers. Omitted on a proxy. See [node source access (v2)](#node-source-access-v2). |
+| `key_issued` | bool | A node key has been issued to this transcode node. The key itself is shown only in the response that issues it. Always `false` on a proxy. See [node keys](#node-keys). |
+| `deployment_managed` | bool | The API servers' deployment configuration (`SILO_TRANSCODE_NODES`) lists this transcode node and supplies its key. Key issue and delete refuse it with `409 node_deployment_managed`. See [node keys](#node-keys). |
+| `source_access` | string | How this transcode node reads source media: `local` through its own library mount at the API servers' paths, `core` over HTTP from the API servers. Omitted on a proxy. See [node source access](#node-source-access). |
+| `env_managed` | string[] | Fields the node declared from its environment, which the update refuses to change. See [node-declared configuration](#node-declared-configuration). |
 | `active_jobs`, `egress_kbps` | int | Last health-reported load. `egress_kbps` is a rolling average and is currently non-zero for proxy nodes only. |
 | `group` | string \| null | Co-location group. A group is only eligible while every enabled member is healthy. |
 | `max_jobs`, `max_bandwidth_kbps` | int \| null | Capacity caps. `null` means unlimited. `max_jobs` limits streams and file downloads on a proxy and transcodes on a transcode node. `max_bandwidth_kbps` limits a proxy's egress, and a proxy with it set takes no file downloads, because a download's rate is unknown and cannot be reserved; it is stored for a transcode node but not enforced, because a transcode node's output leaves through a proxy or the API server. |
@@ -376,13 +433,28 @@ configuration, last health result, and last stored hardware inventory. See
 | `capability_drift_baseline` | object | What that note is waiting on — `{"backends": ["nvenc"], "devices": [{"uuid": "GPU-8a7b…", "aliases": ["GPU-8a7b…", "0000:03:00.0", "/dev/dri/renderD128"]}]}`. Never present without `capability_drift`; absent with it only for a note written before this field existed (see below). Each device carries every stable name it answered to, so it is recognized if it returns renumbered; `uuid` is held apart because it is the only name that can prove a *different* card, a replacement in the same slot inheriting both the slot and the render path. Either key is omitted when empty. |
 | `network_access` | object | The node's last report about the network access provider plugins running beside it, keyed by provider slug — `{"tailscale": {"state": "connected", "origin": "https://proxy-1.tail1234.ts.net", "hostname": "proxy-1.tail1234.ts.net", "updated_at": "…"}}`. `state` is one of `disconnected`, `awaiting_authorization`, `connecting`, `connected`, `error`; `origin`, `hostname` and `updated_at` are omitted when the provider did not report them. Written by the same health check that writes `last_stats`, so it is exactly as fresh as `last_health_check`, and a check that carries no report clears it. Omitted when the node reports no providers. Only proxy nodes report it: clients never talk to transcode nodes. See [proxy origins by access path](#proxy-origins-by-access-path). |
 
+### `GET /api/v2/admin/nodes/summary`
+
+`listAdminNodeSummaries` pages the same nodes, in the same order and with the
+same limits and cursor rules, as a monitoring view. Each item keeps `id`, `name`,
+`type`, `enabled`, `healthy`, `active_jobs`, `group`, `max_jobs`,
+`max_bandwidth_kbps`, `egress_kbps`, `last_health_check`, `created_at`,
+`drain_requested` and `drain_state`. It leaves out every address (`url`,
+`public_url`, `network_access`), configuration override, capability document and
+the configuration tag. In place of the opaque `last_stats` it carries
+`resources`: the node's last sample in the shape of
+[`GET /api/v2/admin/system/resources`](#get-apiv2adminsystemresources)
+(`sampled_at`, `system`, `gpu`, `attribution`), without mount paths, build
+identity or download-storage measurements. `resources` is absent when the node
+reported no sample. Scoped API keys read nodes only through this operation.
+
 ### Acceleration overrides
 
 `hw_accel_override` and `hw_device_override` override the cluster-wide
 `playback.hw_accel` and `playback.hw_device` settings for one node.
 `hw_accel_override` takes the same values as the cluster setting — `auto`,
-`qsv`, `vaapi`, `nvenc`, `none`. Absent means inherit; there is no separate
-"inherit" value to set.
+`qsv`, `vaapi`, `nvenc`, `videotoolbox`, `none`. Absent means inherit; there
+is no separate "inherit" value to set.
 
 They exist for a heterogeneous deployment: one CPU-only node in a QSV cluster
 sets `none` for itself instead of forcing every node onto the lowest common
@@ -621,6 +693,52 @@ most every five minutes, so this can be older than `last_health_check`. Omitted 
 node predating storage reporting. `GET /api/v2/admin/downloads/storage` presents it
 with the server's own measurement.
 
+`last_stats.active_jobs_by_kind` breaks the transcode node's `active_jobs` down
+by kind, as an object naming every kind with its count, idle kinds as `0`:
+
+| Kind | Job |
+|---|---|
+| `video_transcode` | Re-encodes the video stream (tone mapping and subtitle burn-in included), whatever happens to the audio. |
+| `audio_transcode` | Copies the video stream, or has none, and re-encodes the audio: a remux with audio conversion, or a theme conversion. |
+| `remux` | Copies every stream into a new container. |
+| `trickplay` | Extracts trickplay thumbnails. |
+
+A prepared download is classed by the same work: one that re-encodes video is a
+`video_transcode`, because it competes with playback encodes for the same GPU.
+
+It comes from the same health response as `active_jobs`. Both count new work
+that holds a job-cap slot from the moment the node accepts it, so a start still
+waiting for its first segment counts against the node. Their sums can differ
+briefly while a job starts or stops. Node selection reads it: see "Job kind
+balancing" below. Omitted on a node predating job kinds.
+
+### Job kind balancing
+
+The kinds cost very different amounts: a video encode holds a GPU encoder for
+the length of a stream, while a remux that copies every stream costs a little
+disk and network. Balancing the job total alone can leave one node's GPU
+saturated with encodes while another runs only remuxes, so transcode selection
+balances each kind on its own. Playback, trickplay and prepared-download
+placements name the kind of job they start, and among eligible transcode nodes
+the one with the fewest effective jobs **of that kind** wins. Effective means
+the node's last reported count plus jobs this API server placed there since that
+report. Nodes level on the kind are separated by their effective job total.
+Playback placements then apply the shared-GPU tie-breaker; trickplay and
+prepared-download reservations have none. The soft affinity that keeps a
+playback session on its current node compares the kind's count: a session moves
+only to a node with at least two fewer jobs of its kind.
+
+The job total still decides `max_jobs`. Kind balancing changes which node
+takes work, never how much work a node may take.
+
+When any eligible candidate has no stored `active_jobs_by_kind`, that placement
+uses the job total for every candidate. A node that cannot say must not look
+idle next to nodes that can. That happens during a rolling upgrade from a build
+that predates the field. A sample over the 32 KiB limit (the "node resource
+sample too large to store" warning) is dropped except for
+`active_jobs_by_kind`, so `last_stats` holds only that field until the sample
+fits again, and balancing continues.
+
 ### Scratch admission
 
 A transcode writes HLS segments to its node's scratch volume for the whole life
@@ -633,7 +751,7 @@ jobs.
 The exclusion is soft in two directions:
 
 - If it would leave no eligible candidate at all, it is ignored and the ordinary
-  least-jobs selection stands. Degraded service beats no service, and 95% was
+  selection stands. Degraded service beats no service, and 95% was
   not chosen to be a kill switch for a whole cluster.
 - A node whose fill cannot be read is never excluded: no sample, no `scratch`
   entry (a node predating the flag), an unmeasurable path, or numbers the node
@@ -643,7 +761,8 @@ The exclusion is soft in two directions:
 Each transition into pressure is logged once per node (`component=nodepool`,
 "scratch volume nearly full"), not once per session start.
 
-Nothing else routes on `last_stats`, and the guard applies to playback and
+Apart from `active_jobs_by_kind` (see "Job kind balancing" above), nothing else
+routes on `last_stats`, and the guard applies to playback and
 local-egress transcode selection only — not to proxy selection, and not to the
 non-streaming transcode reservations used by prepared downloads.
 
@@ -792,7 +911,8 @@ Caveats on what a key can prove:
   the server, and stays a matter for how the host is partitioned.
 
 Node selection uses the same keys as a tie-breaker: among transcode nodes that
-are otherwise level on effective job count, the one whose physical GPU group —
+are otherwise level on effective job counts (see "Job kind balancing" above),
+the one whose physical GPU group —
 itself plus every pooled transcode node sharing a key with it — carries the
 fewest jobs wins. It never overrides the job count itself or the soft affinity
 that keeps a session on its current node, and it does not apply to proxy
@@ -800,31 +920,35 @@ selection, which is round-robin and does no GPU work.
 
 ## `POST /api/v2/admin/nodes`
 
-Registers a node. Body: `name`, `type` (`proxy` or `transcode`), `url`, and the
+`createAdminNode` registers a node. It requires an acting administrator, is
+demo-restricted, and does not contact the worker. Body: `name`, `type` (`proxy` or `transcode`), `url`, and the
 optional `public_url`, `group`, `max_jobs`, `max_bandwidth_kbps` and
 `source_access`. A non-positive cap and an empty group mean "unlimited" and
 "ungrouped"; an empty `public_url` means clients use `url`; an omitted
 `source_access` means `local`, and a proxy accepts only `local`
 (`422 validation_failed` otherwise).
 
-`201 Created` with the created node in the same shape as one list entry (with
-no capability fields yet: nothing has been fetched). `422 validation_failed` when a
+`201 Created` with the created node and its `ETag`, in the same shape as one list
+entry (with no capability fields yet: nothing has been fetched). The URL is the
+node's natural key: a repeated create resolves to the existing node only when
+its normalized configuration still matches the submitted fields, so it never
+overwrites a competing administrator's node. `422 validation_failed` when a
 required field is missing or `type` is not one of the two allowed values, and
 `409` when a node with that URL already exists with a different configuration, or
 when another transcode node already has the same address spelled differently
 (`http://gpu`, `HTTP://GPU:80/`); see
-[node configuration lifecycle (v2)](#node-configuration-lifecycle-v2). The
+[node configuration lifecycle](#node-configuration-lifecycle). The
 node pools are reloaded afterwards.
 
 ## `PUT /api/v2/admin/nodes/{id}`
 
-Updates a node's mutable fields. Every field is optional; an omitted field is
+`updateAdminNode` updates a node's mutable fields. Every field is optional; an omitted field is
 left unchanged. An empty-string `group` clears the group, and a non-positive
 `max_jobs` or `max_bandwidth_kbps` clears that cap. The request needs the node's
 `config_etag` in `If-Match`: `428` without one, `412` when it is stale. A new
 `url` that belongs to another node gets `409`, and so does a transcode node's
 new `url` that another transcode node already has under another spelling. See
-[node configuration lifecycle (v2)](#node-configuration-lifecycle-v2).
+[node configuration lifecycle](#node-configuration-lifecycle).
 
 `public_url` follows the same convention as the overrides below: `null` or an
 empty string clears it, sending clients back to `url`; an omitted field leaves
@@ -838,11 +962,11 @@ indistinguishable from omission.
 
 `200 OK` with the updated node, `404 Not Found` for an unknown id,
 `422 validation_failed` when `hw_accel_override` is not one of `auto`, `qsv`,
-`vaapi`, `nvenc`, `none` (matched case-insensitively and stored lowercase, as
-`playback.hw_accel` is). The node pools are reloaded afterwards, so remote
-dispatch honors a new override immediately; the target node itself picks it up
-on its next config reload — see "Acceleration overrides" above for what waits
-for a restart.
+`vaapi`, `nvenc`, `videotoolbox`, `none` (matched case-insensitively and
+stored lowercase, as `playback.hw_accel` is). The node pools are reloaded
+afterwards, so remote dispatch honors a new override immediately; the target
+node itself picks it up on its next config reload — see "Acceleration
+overrides" above for what waits for a restart.
 
 `download_artifact_dir_override` (an absolute path; `null` or empty restores the
 inherited directory) and `download_artifact_max_bytes_override` (bytes, `0` for no
@@ -854,12 +978,12 @@ prepared again and cached ones are dropped. See
 
 `source_access` (`local` or `core`) is writable here for a transcode node; a
 proxy accepts only `local`, and anything else is `422 validation_failed`. See
-[node source access (v2)](#node-source-access-v2).
+[node source access](#node-source-access).
 
 Capability fields are not writable here. They are owned by the health sweep,
 because only the node can say what hardware it has.
 
-### Node source access (v2)
+### Node source access
 
 A transcode node reads the source media of its jobs in one of two ways, its
 `source_access`:
@@ -881,28 +1005,90 @@ describes the design.
 
 ## `DELETE /api/v2/admin/nodes/{id}`
 
-Removes a node. `204 No Content`, or `404 Not Found` for an unknown id. The
+`deleteAdminNode` removes a node. `204 No Content`, or `404 Not Found` for an unknown id. The
 node pools are reloaded afterwards. The node's credential is gone from the
 answering server before the `204`, and from the other API servers and proxies
 once `node_pool_changed` reaches them: nothing signs requests to the node or
 accepts its calls, so its sessions stop serving viewers (relays answer them as
 "node unavailable" and do not move them). The call sends the node nothing. Like PUT, it needs the node's `config_etag` in
-`If-Match`: `428` without one, `412` when it is stale.
+`If-Match`: `428` without one, `412` when it is stale. A node with
+`deployment_managed` returns `409 node_deployment_managed` after those checks:
+the next API server start would create it again (see
+[node keys](#node-keys)).
+
+## Node configuration lifecycle
+
+Create, update and delete require an acting administrator, are demo-restricted,
+and store node configuration together with a durable pool generation. They do not
+contact the worker, except for the reload an update asks for below.
+
+`config_etag` on each listed node, and the `ETag` of a create or update response,
+covers configuration and excludes health and capability samples. Capture it when
+opening an edit or delete action. `PUT` and `DELETE` evaluate `If-Match` while
+holding the stored row lock: an absent precondition returns 428, and a stale or
+weak validator returns 412 with the current ETag. The shared header grammar and
+If-Match-before-If-None-Match ordering apply. PUT returns 200 with its own
+committed validator. Only an actual configuration change advances the validator
+and the pool generation, so a no-change PUT with the current `If-Match` returns
+200 with the same ETag. After a lost response, a retry using the original
+`If-Match` returns 412 if the first request changed configuration (or another
+write did). Re-read `config_etag` and compare stored configuration before
+resubmitting; neither 200 with an unchanged ETag nor 412 identifies which request
+wrote the state. DELETE returns 204 after the row deletion and durable pool
+invalidation commit together. A later 404 does not prove which caller deleted
+the node.
+
+When a PUT changes the URL or an acceleration/device override, the server asks
+that worker to re-read its configuration and drops its cached capabilities after
+the commit, off the request; the response does not wait on or report the
+worker's answer, and the reload creates no durable job.
+
+Every API replica reconciles persisted node configuration on startup and on a
+five-second cadence, retrying failed reads and recovering missed notifications.
+Configuration changes and deletions advance the durable generation in the same
+transaction. Reconciliation reapplies the current snapshot even when the
+generation is unchanged, so a late notification cannot leave the pool stale
+indefinitely. A response acknowledges stored configuration, not reconciliation
+by every replica, worker policy reload, or session teardown. Workers keep their
+own configuration watcher.
+
+Setting only `enabled` to false removes the node from new placement and routine
+health sweeps on each replica's next pool reconciliation. It does not contact
+the worker, drain or reassign existing sessions, or revoke their stream authority;
+existing streams keep serving. To take a transcode node out of service while
+keeping its health and load current, [drain](#node-drain) it instead. Previously
+stored `healthy`, `active_jobs`, `egress_kbps`, `last_stats` and
+`last_health_check` remain the last observations, not current liveness or load.
+A health check already in flight may still finish; an explicit administrator
+check can also refresh the sample. Re-enabling restores eligibility and routine
+sampling after reconciliation. [Force reload](#force-reload-nodes) is a separate,
+disruptive command.
+
+The administrator form, enable toggle, delete confirmation and setup node form
+capture authority and never replay a request automatically. Edits and
+confirmations keep their original validator across background list updates, and
+inputs are disabled while a form save is pending. After a conflict or uncertain
+result, the administrator reloads nodes and reopens the action; retained drafts
+are not silently rebased onto another writer's configuration.
 
 ## `POST /api/v2/admin/nodes/{id}/check`
 
-Runs one health check against a node immediately and persists the result, for
-an admin who does not want to wait for the next 30-second sweep.
+`checkAdminNode` runs one health check against a node immediately and persists
+the result, for an admin who does not want to wait for the next 30-second sweep.
+It requires an acting administrator, is demo-restricted, takes no body, and is
+naturally idempotent.
 
-Always `200 OK`; an unreachable node is reported as `healthy: false` rather
-than as an error status. `404 Not Found` for an unknown id.
+The answer is a synchronous `200` observation: an unreachable or unhealthy node
+is reported as `healthy: false` rather than as an error status. A missing node
+is `404`, an invalid ID `422`, a server without node configuration `503`, and a
+repository failure a private `500` problem.
 
 | Field | Type | Meaning |
 |---|---|---|
 | `healthy` | bool | The node answered its health endpoint. |
 | `active_jobs`, `egress_kbps` | int | What it reported. Zero when unhealthy. |
 | `capabilities_hash` | string | The hash the node advertised on this check. Omitted when the node reports none. |
-| `health_persisted` | bool | The call that stores the result returned successfully. `false` does not erase the live observation; see [node health and reprobe commands (v2)](#node-health-and-reprobe-commands-v2). |
+| `health_persisted` | bool | The call that stores the result returned successfully; that call may ignore a node whose URL changed during the request. `false` does not erase the live observation. It is not a revision receipt. |
 
 The check also persists the node's resource sample, so `last_stats` on the list
 response reflects this check immediately. The sample itself is not echoed here.
@@ -913,9 +1099,10 @@ sweep has a refetch pending; this route does not fetch capabilities itself.
 
 ## `POST /api/v2/admin/nodes/{id}/reprobe`
 
-Tells one node to discard its cached hardware-probe verdicts and re-verify
-against live hardware, then refetches and stores the resulting inventory
-immediately.
+`reprobeAdminNode` tells one node to discard its cached hardware-probe verdicts
+and re-verify against live hardware, then refetches and stores the resulting
+inventory immediately. It requires an acting administrator, is demo-restricted,
+and is non-retryable: inspect node state before repeating an uncertain command.
 
 This is the answer to hardware that stopped working underneath a running node. A
 node caches a **successful** probe for its whole process lifetime — re-verifying
@@ -936,7 +1123,9 @@ stay software-only for tone mapping until it is re-probed or restarted.
 
 Body: none. Always `200 OK`; a node that refused or could not be reached is
 reported in the body rather than as an HTTP error status, matching
-`{id}/check` and `{id}/force-reload`. `404 Not Found` for an unknown id.
+`{id}/check` and `{id}/force-reload`. A missing node is `404`, an invalid ID
+`422`, a server without node configuration `503`, and a repository failure a
+private `500` problem.
 
 | Field | Type | Meaning |
 |---|---|---|
@@ -949,7 +1138,8 @@ reported in the body rather than as an HTTP error status, matching
 
 `capabilities_refreshed: false` with `status: ok` means the node re-probed but
 the stored row has not caught up yet — a refresh for that node was already
-running, or this deployment has no health sweep. The next sweep stores it.
+running, or this deployment has no health sweep. The next sweep stores it. A
+failed refresh does not turn a successful probe into a failure.
 
 A node whose probe could not complete answers `status: error` and **keeps its
 previous capability report**: an unfinished probe is not evidence the hardware
@@ -962,7 +1152,7 @@ report. Every hardware probe ends in a real encode on the GPU; a card at its
 concurrent encoder-session limit fails that encode with an error nothing can
 distinguish from a missing device, and the resulting `verified: false` would be
 stored as a hardware regression for a GPU that is at that moment encoding.
-[Drain](#node-drain-v2) the node, wait for `drained`, then re-probe.
+[Drain](#node-drain) the node, wait for `drained`, then re-probe.
 
 The call can take a while. The node is given the probe budget it advertises in
 its own report (`probe_request_timeout_ms`, up to five minutes); a node that has
@@ -978,26 +1168,225 @@ Under the hood this is a [signed](architecture/worker-http-protocol.md#authentic
 nodes and proxy nodes serve. That route is internal to the cluster and is not
 part of any client contract.
 
+## Node drain
+
+`POST /api/v2/admin/nodes/{id}/drain` (`drainAdminNode`) and
+`POST /api/v2/admin/nodes/{id}/resume` (`resumeAdminNode`) set and clear a
+transcode node's drain request. Both require an acting administrator, reject
+demo mode, take no body and are natural_idempotent: repeating converges on the
+same request. A proxy node returns 409 (only transcode nodes drain), a missing
+node 404, missing configuration 503, invalid IDs 422, and repository failures a
+private 500 problem. The request is operational state, not configuration: it does not
+advance `config_etag` or the pool generation.
+
+The 200 body is `{node_id, drain_requested, drain_state, active_jobs}` with
+`node_id` an opaque decimal string. This replica's pools change before the
+response; the server publishes `node_pool_changed`, so the other replicas and the
+node itself reread the row at once (and within five seconds and sixty seconds
+respectively without the event). From then on new sessions, downloads,
+trickplay, chapter thumbnails and subtitle-sync samples go to other nodes, while
+sessions already on the node keep playing until they end. `drain_state` moves to
+`draining` once the node has read the request and to `drained` when it has no
+work left. Resume also resets `drain_state` to `none`, so the node takes new
+work at once; a node that is draining on its own after SIGTERM (until its
+sessions end or `SILO_NODE_DRAIN_TIMEOUT`, default ten minutes, passes) reports
+`draining` again on its next check, and resume does not end that drain.
+Changing a node's `url` also resets `drain_state`. Drained covers sessions and
+jobs, not prepared downloads stored on the node, which are unavailable while it
+is stopped.
+
+`GET /api/v2/admin/nodes/capabilities` (`getAdminNodeCapabilities`) advertises
+`drain: true`, and `summary: true` when `GET /api/v2/admin/nodes/summary` is
+served. The web nodes page shows `Draining · N transcodes left` and then
+`Drained · safe to stop` from these fields. See
+[node drain](architecture/node-drain.md) for the protocol.
+
+## Node keys
+
+`POST /api/v2/admin/nodes/{id}/key` (`issueAdminNodeKey`) issues a transcode
+node its own key and returns it once: `201 {"node_key": "snk1_<id>_<random>"}`
+with `Cache-Control: no-store`. The key is never returned again; the node row
+only reports `key_issued`. Every call rotates: the previous key is gone from
+this server's credential registry before the response, and from the other API
+servers and proxies once `node_pool_changed` reaches them (within a minute
+without it). The node's running streams fail until it restarts with the new
+key, so drain it first. A disabled node can take a key. The operation requires an acting
+administrator, rejects demo mode, takes no body and is non_retryable: after a
+lost response, issue again rather than replaying. A proxy node returns 409 (a
+proxy takes no key), a missing node 404, a server without the data cipher 503,
+invalid IDs 422, and repository failures a private 500 problem. A node with
+`deployment_managed` returns `409 node_deployment_managed`: its key comes from
+the API servers' deployment configuration.
+
+The key is stored encrypted in `stream_nodes.node_key_ciphertext` (see
+[secret encryption](architecture/secret-encryption.md)). It is a credential, not
+configuration: issuing it advances neither `config_etag` nor the pool
+generation. `GET /api/v2/admin/nodes/capabilities` advertises `node_keys: true`
+when this server can issue keys. The node starts with this key and the API's
+URL; see [transcode nodes](architecture/transcode-nodes.md).
+
+API servers can instead create transcode nodes and their keys from
+`SILO_TRANSCODE_NODES` or `SILO_TRANSCODE_NODES_FILE`
+([declared nodes](architecture/transcode-nodes.md#declared-nodes)). Such a
+node's row reports `deployment_managed: true`; `issueAdminNodeKey` and
+`deleteAdminNode` (after its `If-Match` check) refuse it with
+`409 node_deployment_managed` until an API server starts with a declaration
+that no longer lists it. Its other fields stay editable. The capabilities
+response advertises `deployment_nodes: true` when this server supports it.
+
+## Force reload nodes
+
+`POST /api/v2/admin/nodes/force-reload` (`forceReloadAdminNodes`) takes a snapshot
+of the stored enabled-node list and requests each node in parallel. Results keep
+that list order. An empty enabled list returns 200 with an empty results array.
+`POST /api/v2/admin/nodes/{id}/force-reload` (`forceReloadAdminNode`) addresses one
+stored node, including a disabled node. Both require an acting administrator, are
+demo-restricted, take no body and are non-retryable. Invalid single IDs return
+422, missing nodes 404, absent configuration 503, and repository failures a
+private 500 problem.
+
+Both return a synchronous 200 with per-node `node_id` (opaque decimal string),
+`node_name`, and `status` `ok` or `error`. `ok` means the worker answered 200 or
+204. A timeout, redirect, transport failure or other status yields a private
+error summary; it may follow partial work. Nothing is retried automatically and
+redirects are not followed. Each worker request has a ten-second timeout and
+follows request cancellation; bulk results are neither atomic nor a durable job,
+and nothing is rolled back.
+
+Force reload can tear down active worker sessions. Lost responses and error
+results must be reconciled before another explicit command; they are not proof
+that no reload or teardown happened. The 200 is the workers' acknowledgement,
+not a durable receipt proving session teardown.
+
+## `GET /api/v2/admin/system/build`
+
+`getAdminBuildInfo` reports the running binary's build identity: `display`,
+`revision`, `dirty`, `vcs_time`, `build_number`, `built_at` and `available`. It
+requires an acting administrator. Build metadata is diagnostic; clients detect
+features through capability documents. Unknown build timestamps are omitted, and
+present ones are UTC with millisecond precision. `build_number` is a numeric
+counter. A node reports the same shape in `last_stats.build`.
+
+## `GET /api/v2/admin/system/resources`
+
+`getAdminSystemResources` reports the **API host's own** current resource
+sample — the counterpart to the per-node `last_stats` above.
+
+The API host is not a registered stream node, so without this route the one
+machine an operator cannot see is the machine serving the request (and, in
+integrated mode, doing the transcoding). Unlike a node, this host also samples
+the configured library roots: it is the process that knows what the library is,
+and its view of a media mount is the authoritative one.
+
+It requires an acting administrator; a secondary profile does not acquire that
+authority from being on an administrator account. It reads the immutable
+snapshot the sampler already published and never probes a device, mount,
+dependency, or worker, so it costs nothing, cannot hang whatever a mount or GPU
+query is doing, and always answers `200`. In a cluster, successive requests can
+describe different API hosts. Responses use the native API's default no-store
+policy.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `available` | bool | This host can be sampled. False on a non-Linux host, before the first sample lands, or when no sampler is running; `sampled_at` and `system` are then absent and `gpu` is an empty array. Clients must not read it as zero utilization. |
+| `sampled_at` | instant | When the sample was taken, which gives its age. Omitted when there is none. |
+| `stale` | bool | True when no sample exists or its age exceeds three sampling intervals. |
+| `system` | object | Same shape as `last_stats.system` above. `system.disks` is an array, including when empty. |
+| `gpu` | object[] | Same shape as `last_stats.gpu` above, and always an array. Missing GPU measurements are omitted, while a measured zero remains zero. |
+| `attribution` | object | Where each reading comes from, plus process, cgroup and child-process detail (below). Omitted when the sampler reports none. |
+
+Sampling is Linux-only: `available: false` on macOS or Windows is expected and
+is not an error. History and alerting are Prometheus's job — the same numbers
+are exposed as `streamapp_node_*` gauges on this process's dedicated opt-in `/metrics`
+endpoint, with one deliberate difference: `/metrics` is unauthenticated, so its
+disk series are labeled `mount="scratch"` / `mount="library-N"` and the library
+paths themselves appear only here, behind admin auth. A scoped API key receives
+the same document without disk `path` values.
+
+`GET /api/v2/admin/system/resources/capabilities` advertises
+`instance_attribution`, `process_resources`, `cgroup_resources`,
+`sample_freshness`, and `process_cpu_percent`, with the common capability
+`state`, `allowed`, `revision`, ETag and conditional request conventions. `state` is `not_configured` without a
+sampler and `unsupported` on a non-Linux host. Support does not guarantee each
+operating system source is readable.
+
+The `attribution` object contains:
+
+| Field | Meaning |
+|---|---|
+| `instance_id` | Random identifier for this sampler lifetime; identifies which process answered through a load balancer without exposing a hostname. |
+| `sample_interval_seconds`, `sample_duration_seconds` | Sampling cadence and duration of the last completed pass. |
+| `cpu`, `memory`, `load`, `network` | Scope, source and availability of each corresponding `system` reading. Scopes include `host`, `virtualized_host`, `cgroup`, and `network_namespace`. |
+| `process` | Silo process RSS, virtual memory, CPU seconds, CPU percent (`cpu_pct`, below), threads, open FD count/limit, last-GC live Go heap, runtime memory reservation and goroutine count. Linux storage I/O byte counters include waited-for children. Unreadable values are omitted. |
+| `cgroup_cpu` | Usage, capacity in cores, throttling, bandwidth periods and CPU pressure at the selected visible cgroup level. A tighter cpuset can set the reported capacity. |
+| `cgroup_memory` | Raw charge, concrete limit, working set, swap, limit/OOM events and memory pressure. Usage and limit are read from the same visible level. |
+| `children` | Bounded snapshot of live owned FFmpeg children. Reports partial/unavailable and truncated sampling explicitly. `cpu_seconds` can decrease when children exit; RSS can count shared pages more than once. `cpu_pct` is described below. |
+| `disks` | Inode counts keyed by the disk role, with the matching disk's freshness. Omitted when there are none. |
+| `dropped_disk_roots` | Number of configured roots beyond the bounded disk sampling set. |
+
+`process.cpu_pct` and `children.cpu_pct` are the CPU the Silo process and its
+live FFmpeg children used over the last sample window, on the same 0–100 scale
+and against the same capacity as `system.cpu_pct`, so a monitor can chart them
+beside it: the host's CPUs when nothing caps Silo, or the cgroup quota in
+`cgroup_cpu` when one binds. Children are the processes whose name contains `ffmpeg` that Silo
+started directly (transcodes, remuxes, media analysis, trickplay and chapter
+thumbnails), not only playback; `ffprobe` runs are not counted. Each value is
+rounded to 0.01. Omitted means the window was not
+measured: the first two passes after start, a pass where `system.cpu_pct` or the
+process's own counters were unavailable, a change in what `system.cpu_pct` is
+measured against, the pass after any of those, and for children a truncated
+pass and the one after it. A measured idle process reports `0`. `children.cpu_pct`
+is a lower bound: a child's last partial window before it exits, a child that
+starts and exits between two samples, the first window of a child that starts
+while children are being listed, and the window in which a child could not be
+read are not counted. The cumulative `silo_subprocess_cpu_seconds_total`
+Prometheus counter, per workload, covers completed children. Proxy and transcode nodes
+on a build with this field report it in their attribution in
+`GET /api/v2/admin/nodes/summary`; a node on an older build leaves it out.
+
+Cgroup `scope` is `leaf` or `ancestor`; an ancestor's counters include sibling
+workloads. Limits outside the process's cgroup namespace cannot be observed.
+Pressure values are percentages averaged over ten seconds. Missing counters
+remain absent. Working set is raw charge minus inactive file pages; it is not
+an exact OOM predictor. Process RSS, live Go heap, child RSS and cgroup charge
+overlap and must not be added together or subtracted to infer exact native
+allocations. Linux process I/O includes waited-for children and must not be
+added to child I/O as if they were disjoint counters. The Go runtime memory field describes its reservation, not RSS.
+
+Worker operational health/status responses carry the same attribution plus
+`sampled_at`; the bounded `last_stats` snapshot preserves them for administrator
+node views. A node answering health checks with a stopped sampler remains
+visibly stale. Public operational responses contain disk roles, with paths
+available only on authenticated status and administrator responses.
+
 ## `GET /api/v2/admin/system/hw-accel`
 
-Reports GPU hardware and acceleration capability. With healthy transcode nodes
-registered it probes each of them; with none it probes this host. The top-level
-fields are the first node that answered (or the local probe), and `nodes`
-carries one entry per healthy node.
+`getAdminHardwareAcceleration` reports GPU hardware and acceleration capability.
+It requires an acting administrator and walks the hardware inventory
+synchronously. With enabled, healthy transcode nodes registered it queries each
+of them concurrently within their advertised or configured probe budgets; with
+none, or when every node fails, it probes this host with the current playback
+settings. The top-level fields are the first node that answered (or the local
+probe), and `nodes` carries one entry per healthy node. This is a live
+inventory, not a cluster capability union, snapshot or durable job. Local
+detection keeps its own budget, so cancelling the request does not promise that
+every probe subprocess stops.
 
 `playback.hw_device` is one cluster-wide value, so the per-node inventories are
 what an operator needs to see that a device path exists on every node before
 pinning one.
 
-Always `200 OK`. A node that failed its probe is reported in `nodes` with an
-`error` rather than dropped, so a hardware problem is visible instead of silent.
+A server without the inventory service answers `503`, which is distinct from an
+inventory reporting unavailable hardware. Otherwise the answer is `200`: a node
+that failed its probe is reported in `nodes` with a generic `error` rather than
+dropped, so a hardware problem is visible instead of silent.
 
 Top-level (and each node's own report):
 
 | Field | Type | Meaning |
 |---|---|---|
-| `resolved` | string | The backend that would actually be used: `nvenc`, `qsv`, `vaapi`, or `none`. An explicitly configured backend wins even when its probe failed — read `detected_backends` for why. |
-| `render_devices` | string[] | Every accessible `/dev/dri/renderD*` path. |
+| `resolved` | string | The backend that would actually be used: `nvenc`, `qsv`, `vaapi`, `videotoolbox`, or `none`. An explicitly configured backend wins even when its probe failed — read `detected_backends` for why. |
+| `render_devices` | string[] | Every accessible `/dev/dri/renderD*` path. Always an array, like `render_device_details`. |
 | `render_device_details` | object[] | One entry per device (see below). |
 | `intel_detected` | bool | An Intel GPU is present in the inventory. |
 | `detected_backends` | object[] | One entry per backend that had candidate hardware, with the outcome of its FFmpeg verification (see below). |
@@ -1005,7 +1394,8 @@ Top-level (and each node's own report):
 | `nvidia_gpu_uuids` | string[] | Every GPU `nvidia-smi` reports on this host, sorted. Independent of `render_device_details`, because a card is not always reachable through a DRM node — an NVIDIA container is routinely given `/dev/nvidia*` and the toolkit with no `/dev/dri` at all. Omitted where `nvidia-smi` is absent. |
 | `capability_hash` | string | `sha256:<hex>` over this report's hardware identity and capability fields — not over `source`, `node_url`, the probe budget, or itself. Two reports of unchanged hardware hash identically regardless of probe order. |
 | `source` | string | `local` for a probe of this host. |
-| `node_url` | string | Set on a node's report. |
+| `node_url` | string | Set on a node's report: the configured address without credentials, query or fragment, or `[invalid URL]` when it does not parse. |
+| `probe_request_timeout_ms` | int | The probe budget this host advertises, which bounds a re-probe. |
 | `transformations`, `tone_map_capabilities` | object[] | What this host can execute, as advertised to the planner. |
 
 `render_device_details` entries:
@@ -1021,7 +1411,7 @@ Top-level (and each node's own report):
 
 | Field | Type | Meaning |
 |---|---|---|
-| `backend` | string | `nvenc`, `qsv`, or `vaapi`. |
+| `backend` | string | `nvenc`, `qsv`, `vaapi`, or `videotoolbox`. |
 | `verified` | bool | At least one candidate device passed a real single-frame encode, not just an FFmpeg build-flag listing. |
 | `devices` | string[] | Every candidate considered for this backend. |
 | `device` | string | The candidate whose probe passed. Empty for NVENC, which addresses its GPU through CUDA rather than a render node. |
@@ -1033,87 +1423,15 @@ explaining why it could not be probed. The full report for one node — includin
 `detected_backends`, `boot_id` and `capability_hash` — is what
 `GET /api/v2/admin/nodes` stores per node in `capabilities`.
 
-## `GET /api/v2/admin/system/resources`
-
-Returns the API process's last completed resource sample. The existing `system`
-and `gpu` fields retain their meanings. `stale` is true when no sample exists or
-its age exceeds three sampling intervals. The handler reads an immutable
-snapshot and never probes a device, mount, dependency, or worker.
-
-`GET /api/v2/admin/system/resources/capabilities` advertises
-`instance_attribution`, `process_resources`, `cgroup_resources`, and
-`sample_freshness`. It uses the common capability state, allowed, revision, ETag
-and conditional request conventions. Support does not guarantee each operating
-system source is readable. Both operations require acting administrator
-account authority; a secondary profile does not acquire that authority from
-being on an administrator account.
-
-The additive `attribution` object contains:
-
-| Field | Meaning |
-|---|---|
-| `instance_id` | Random identifier for this sampler lifetime; identifies which process answered through a load balancer without exposing a hostname. |
-| `sample_interval_seconds`, `sample_duration_seconds` | Sampling cadence and duration of the last completed pass. |
-| `cpu`, `memory`, `load`, `network` | Scope, source and availability of each corresponding `system` reading. Scopes include `host`, `virtualized_host`, `cgroup`, and `network_namespace`. |
-| `process` | Silo process RSS, virtual memory, CPU seconds, threads, open FD count/limit, last-GC live Go heap, runtime memory reservation and goroutine count. Linux storage I/O byte counters include waited-for children. Unreadable values are omitted. |
-| `cgroup_cpu` | Usage, capacity in cores, throttling, bandwidth periods and CPU pressure at the selected visible cgroup level. A tighter cpuset can set the reported capacity. |
-| `cgroup_memory` | Raw charge, concrete limit, working set, swap, limit/OOM events and memory pressure. Usage and limit are read from the same visible level. |
-| `children` | Bounded snapshot of live owned FFmpeg children. Reports partial/unavailable and truncated sampling explicitly. CPU totals can decrease when children exit; RSS can count shared pages more than once. |
-| `disks` | Inode counts keyed by the existing disk role, with the matching disk's freshness. |
-| `dropped_disk_roots` | Number of configured roots beyond the bounded disk sampling set. |
-
-Cgroup `scope` is `leaf` or `ancestor`; an ancestor's counters include sibling
-workloads. Limits outside the process's cgroup namespace cannot be observed.
-Pressure values are percentages averaged over ten seconds. Missing counters
-remain absent. Working set is raw charge minus inactive file pages; it is not
-an exact OOM predictor. Process RSS, live Go heap, child RSS and cgroup charge
-overlap and must not be added together or subtracted to infer exact native
-allocations. Linux process I/O includes waited-for children and must not be
-added to child I/O as if they were disjoint counters. The Go runtime memory field describes its reservation, not RSS.
-
-Worker operational health/status responses carry the same attribution plus
-`sampled_at`; the bounded `last_stats` snapshot preserves them for administrator
-node views. A node answering health checks with a stopped sampler remains
-visibly stale. Public operational responses contain disk roles, with paths
-available only on authenticated status and administrator responses. Native
-clients and Jellyfin/ABS do not gain profiling routes through this capability.
-
-## `GET /api/v2/admin/system/resources`
-
-Reports the **API host's own** current resource sample — the counterpart to the
-per-node `last_stats` above.
-
-The API host is not a registered stream node, so without this route the one
-machine an operator cannot see is the machine serving the request (and, in
-integrated mode, doing the transcoding). Unlike a node, this host also samples
-the configured library roots: it is the process that knows what the library is,
-and its view of a media mount is the authoritative one.
-
-Always `200 OK`. It reads a snapshot the sampler already published, so it costs
-nothing and cannot hang regardless of what a mount or a GPU query is doing.
-
-| Field | Type | Meaning |
-|---|---|---|
-| `available` | bool | This host can be sampled. False on a non-Linux host, before the first sample lands, or when no sampler is running. `sampled_at` and `system` are then absent and `gpu` is an empty array. |
-| `sampled_at` | RFC3339 string | When the sample was taken. Omitted when there is none. |
-| `system` | object | Same shape as `last_stats.system` above. |
-| `gpu` | object[] | Same shape as `last_stats.gpu` above. |
-
-Sampling is Linux-only: `available: false` on macOS or Windows is expected and
-is not an error. History and alerting are Prometheus's job — the same numbers
-are exposed as `streamapp_node_*` gauges on this process's dedicated opt-in `/metrics`
-endpoint, with one deliberate difference: `/metrics` is unauthenticated, so its
-disk series are labeled `mount="scratch"` / `mount="library-N"` and the library
-paths themselves appear only here, behind admin auth. A scoped API key receives
-the same document without disk `path` values.
-
 ## `GET /api/v2/admin/stream-telemetry/parity`
 
-Returns the merged stream-telemetry view beside the two legacy live-session
-projections an admin reads today, plus the diff between them.
+`getAdminStreamTelemetryParity` returns the cached global stream-telemetry view
+beside bounded reads of the two legacy live-session projections, PostgreSQL
+(`playback_sessions_sync`) and Redis (`node_sessions`), plus the diff between
+them. It requires an acting administrator.
 
-It is a diagnostic: it compares and does not cut over. No existing admin read has
-been repointed onto telemetry, and nothing here blocks, throttles or ends a
+It is a diagnostic: it compares and does not cut over. No admin read has been
+repointed onto telemetry, and nothing here blocks, throttles or ends a
 session. Design: [`docs/design/2026-08-17-stream-telemetry.md`](design/2026-08-17-stream-telemetry.md).
 
 The view is served from a bounded-staleness cache with single-flight refresh, so
@@ -1126,9 +1444,12 @@ the startup log names the variable in that case.
 
 ### Response
 
-Always `200 OK`. "Nothing to compare" is expressed in the body rather than as an
-error status, because an empty report with a success status would read as
-agreement.
+A server without the comparison service answers `503 dependency_unavailable`.
+Otherwise the answer is `200 OK`, and "nothing to compare" is expressed in the
+body: `enabled: false` with a `reason` when telemetry is disabled on this
+process, or `enabled: true` with a `reason` when the view has not been built
+yet. An unbuilt view or an unavailable legacy source stays distinct from an empty
+successful comparison, because an empty report would read as agreement.
 
 | Field     | Type   | Meaning                                                                              |
 | --------- | ------ | ------------------------------------------------------------------------------------ |
@@ -1142,10 +1463,10 @@ agreement.
 | Field                                 | Type             | Meaning                                                                                                                                                                                            |
 | ------------------------------------- | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `available`                           | bool             | A merged view exists.                                                                                                                                                                              |
-| `built_at`                            | RFC3339 string   | When it was built. Omitted if never.                                                                                                                                                               |
+| `built_at`                            | instant          | When it was built, UTC with millisecond precision. Omitted if never.                                                                                                                               |
 | `age_ms`, `stale`                     | int, bool        | Age of the cached view, and whether it exceeded the TTL.                                                                                                                                           |
 | `build_took_ms`                       | int              | Cost of the last rebuild.                                                                                                                                                                          |
-| `refreshes`, `failures`, `last_error` | int, int, string | Cache counters since process start.                                                                                                                                                                |
+| `refreshes`, `failures`, `last_error` | int, int, string | Cache counters since process start. `last_error` is a fixed summary when the last refresh failed.                                                                                                  |
 | `complete`                            | bool             | No publisher was stale, degraded or truncated.                                                                                                                                                     |
 | `incomplete_reasons`                  | string[]         | Why `complete` is false — e.g. `missing_publisher`, `publisher_truncated`, `decode_errors`, `truncated`.                                                                                           |
 | `missing_publishers`                  | string[]         | Publisher ids present in the roster but with no usable snapshot.                                                                                                                                   |
@@ -1159,9 +1480,11 @@ Each entry in `sources`:
 | ----------- | -------- | -------------------------------------------- |
 | `source`    | string   | `playback_sessions_sync` or `node_sessions`. |
 | `available` | bool     | The projection could be read.                |
-| `error`     | string   | Why it could not.                            |
-| `notes`     | string[] | Caveats that apply to this comparison.       |
+| `error`     | string   | A fixed summary when it could not be read.   |
+| `notes`     | string[] | Caveats that apply to this comparison, such as undecodable Redis records. |
 | `report`    | object   | The diff, when available.                    |
+| `legacy_scan_limit` | int | The cap on records read from the projection (60,000). |
+| `legacy_may_be_truncated` | bool | The read may have missed records. PostgreSQL reaching the cap counts as uncertain; Redis uses its scan's own truncation signal. |
 
 `report`:
 
@@ -1175,8 +1498,10 @@ Each entry in `sources`:
 | `mismatches_truncated`                              | int      | How many the cap dropped.                                                                                                        |
 | `fields_absent`                                     | object   | Per field, sessions both sides know where one side carries no value. A gap in a projection, not a disagreement.                  |
 
-A single report samples three independently updated stores, so one-sided
-differences are normal and are not on their own evidence of a defect. Repeated
+A single report samples three independently updated stores, so it is not a
+cross-store snapshot: one-sided differences are normal and are not on their own
+evidence of a defect. `agrees` ignores fields absent on one side, and it does
+not establish completeness or authorize retiring a projection. Repeated
 agreement over time is what the legacy-retirement project is gated on.
 
 ## `/api/v2/admin/dashboard/layout`
@@ -1194,10 +1519,13 @@ existed — so a second copy of that schema on the server would only be another
 place to update whenever a widget is added. That also means a layout written by
 a newer build degrades gracefully on an older one instead of being rejected.
 
-Saves are guarded: a save needs the layout's current `ETag` (from the GET or the
-previous save's `204`) in `If-Match`, so a stale tab's save is refused with `412`
-instead of replacing a newer arrangement.
-See [Save the administrator dashboard layout (v2)](#save-the-administrator-dashboard-layout-v2).
+All three operations require an acting administrator. Saves are guarded: a save
+needs the layout's current `ETag` (from the GET or the previous save's `204`) in
+`If-Match`, so a stale tab's save is refused with `412` instead of replacing a
+newer arrangement. `server_layouts` on the
+[dashboard capabilities](#get-apiv2admindashboardcapabilities) stays `false`
+until the layout lifecycle is accepted, although read, save and reset are
+served.
 
 The web client keeps a copy in `localStorage` for instant paint and offline use,
 adopts the server document when it arrives, and — the first time it finds no
@@ -1205,13 +1533,17 @@ server document but does have a local one — uploads that local layout once.
 
 ### `GET /api/v2/admin/dashboard/layout`
 
-`200 OK`. Both fields are `null` when this admin has never saved a layout; that
-is the normal first-load answer, not an error.
+`getAdminDashboardLayout` reads the layout saved for the acting administrator's
+account, shared across that account's profiles. `200 OK`. Both fields are `null`
+when this admin has never saved a layout; that is the normal first-load answer,
+not an error, and the client keeps its local or default arrangement. The stored
+layout is a client-owned JSON object: consumers sanitize widget names and spans,
+and unknown fields and JSON number spelling are preserved.
 
 | Field | Type | Meaning |
 |---|---|---|
 | `layout` | object \| null | The stored document, exactly as it was written. |
-| `updated_at` | RFC3339 string \| null | When it was last written. |
+| `updated_at` | instant \| null | When it was last written. |
 
 ```json
 {
@@ -1219,36 +1551,64 @@ is the normal first-load answer, not an error.
     "version": 1,
     "entries": [{ "id": "libraries", "span": 7, "rows": 4 }]
   },
-  "updated_at": "2026-08-26T10:00:00Z"
+  "updated_at": "2026-08-26T10:00:00.000Z"
 }
 ```
 
+The strong `ETag` binds the account, acting profile/access scope, stored layout
+generation, canonical layout object and full stored timestamp. The read supports
+`If-None-Match` and `304`. A server without layout storage answers `503`.
+
 ### `PUT /api/v2/admin/dashboard/layout`
 
-Body: `{"layout": {…}}`. The request needs the layout's current `ETag`, from the
-GET or the previous save's `204`, in `If-Match`: `428` without one, `412` when it
-is stale. Responds `204 No Content` with the new
-`ETag` on success, `400` when the body is not valid JSON, `422 validation_failed`
-when `layout` is absent, `null` or not a JSON object, and `413` when the body
-exceeds 16 KiB.
+`saveAdminDashboardLayout` stores `{"layout": {…}}`. It is demo-restricted and
+non-retryable. The request needs the layout's current `ETag`, from the GET or the
+previous save's `204`, in `If-Match`: `428` without one, `412` when it is stale or
+weak, and `400` when the header list is malformed; `If-Match` is evaluated before
+`If-None-Match`. Success is `204 No Content` with the `ETag` of that exact
+committed write. The body is `400` when it is not valid JSON, `422
+validation_failed` when `layout` is absent, `null` or not a JSON object, and
+`413` past 16 KiB. A server without layout storage answers `503`, and a storage
+failure a masked `500` whose outcome is uncertain.
+
+A dashboard revision table keeps generations after reset. The save and reset
+handlers lock the account before checking or changing layout and revision in one
+transaction. The lock covers an absent layout too, so a reset cannot make an old
+absent-layout validator current again.
+
+The dashboard captures the original version, copied layout and authority before
+edit, debounce and cleanup. One save is in flight at a time; only its
+acknowledged ETag can advance pending edits, and background GET data never
+rebases a draft. On a conflict, an uncertain response or a reset, further server
+saves stop while local edits remain visible. **Reload server layout** discards
+local edits and resumes from the returned version; edits made during that reload
+prevent its late adoption. Retries and authentication replay stay disabled.
 
 ### `DELETE /api/v2/admin/dashboard/layout`
 
-Resets this admin to the default arrangement. `204 No Content`, including when no
-layout is stored. It is not safe to retry: a repeated reset can delete a save made
-in between. See
-[Reset the administrator dashboard layout (v2)](#reset-the-administrator-dashboard-layout-v2).
+`resetAdminDashboardLayout` resets this admin to the default arrangement:
+`204 No Content`, including when no layout is stored. It is demo-restricted. A
+server without layout storage answers `503`; storage errors are masked. Reset
+takes the same account lock and advances the generation, but it has no
+precondition: it is `non_retryable`, because retrying a lost reset can delete a
+save made in between.
+
+The **Reset layout** action checks its rendered authority before changing local
+state, drops its unsent debounced save, and queues the reset behind any save in
+flight. It disables retries and authentication replay.
 
 ## `GET /api/v2/admin/dashboard/capabilities`
 
-Feature detection for the admin dashboard surface. Per the API contract rules a new
+`getAdminDashboardCapabilities` is feature detection for the admin dashboard
+surface, for an acting administrator. The flags describe this build; they do not
+promise that a database or other runtime dependency is healthy. Per the API
+contract rules a new
 feature is detected rather than inferred from a server version, and every field
 here is additive: a server that has this endpoint answers `true` for all of
 them except `server_layouts`, and a server that predates the dashboard answers `404`. That is how a
 client tells "this deployment is older than my build" from "the request failed".
-On v2, `server_layouts` stays `false` until the layout lifecycle is accepted, even
-though layout save and reset are served; see
-[dashboard capability discovery in v2](#dashboard-capability-discovery-in-v2).
+`server_layouts` stays `false` until the layout lifecycle is accepted, even
+though layout read, save and reset are served.
 
 | Field | Meaning |
 |---|---|
@@ -1267,6 +1627,9 @@ though layout save and reset are served; see
 
 ```json
 {
+  "revision": "…",
+  "state": "available",
+  "allowed": true,
   "server_layouts": false,
   "timeseries": true,
   "playback_activity": true,
@@ -1282,10 +1645,41 @@ though layout save and reset are served; see
 }
 ```
 
+## Dashboard statistics
+
+The dashboard uses these acting-administrator operations under `/api/v2/admin/stats`:
+
+| Path | Operation ID | Query bounds |
+| --- | --- | --- |
+| `/timeseries` | `getAdminDashboardTimeseries` | `hours`: 1–744, default 24 |
+| `/playback-activity` | `getAdminDashboardPlaybackActivity` | `hours`: 1–744, default 24 |
+| `/top-activity` | `getAdminDashboardTopActivity` | `days`: 1–30, default 7; `limit`: 1–25, default 10 |
+| `/downloads` | `getAdminDashboardDownloadsStats` | `limit`: 1–25, default 10 |
+| `/api-clients` | `getAdminDashboardAPIClients` | `hours`: 1–720, default 24; `limit`: 1–25, default 10 |
+| `/api-clients/{session_id}/endpoints` | `getAdminDashboardAPIClientEndpoints` | `hours`: 1–24, default 24 |
+
+`GET /api/v2/admin/stats` (`getAdminDashboardStats`) and the first four accept
+`refresh=true` to invalidate the provider cache before reading; the four ignore it
+for scoped API keys, which read the shared cached aggregate. Out-of-range inputs
+return a validation problem. Missing data services return 503. The web normalizes
+its window before choosing a query cache key and retains its existing page-owned
+refresh cadence.
+
+The database clock determines windows and bucket boundaries; sampled gaps remain
+gaps, and `oldest_sample_at: null` means no samples exist yet. Timestamps are UTC
+with millisecond precision, and account IDs are opaque strings. Top activity
+ranks household profiles, while download totals rank accounts and keep the
+managed-device versus one-shot web distinction described below. These endpoints
+report stored aggregates; they do not infer missing playback start telemetry or
+promise instantaneous device state. The web discards responses decoded after the
+selected profile authority changes.
+
 ## `GET /api/v2/admin/stats`
 
 Library, user, and playback totals for the dashboard, plus one entry per watch
-provider. Cached in-process for 15s and bypassed with `?refresh=1`.
+provider. Cached in-process for 15s and bypassed with `?refresh=true`. Without
+PostgreSQL the provider falls back to the account count. These are aggregate
+observations, not an atomic cluster snapshot.
 
 | Field | Type | Meaning |
 |---|---|---|
@@ -1315,7 +1709,7 @@ Each entry:
 | `connected_profiles` | int | Profiles with a connection to this provider. |
 | `enabled_profiles` | int | Connected profiles with at least one sync direction enabled. |
 | `export_enabled_profiles`, `scrobble_enabled_profiles` | int | Connected profiles with that toggle on. |
-| `last_sync_completed_at` | string | RFC3339 timestamp of the newest completed sync run. Omitted when there is none. |
+| `last_sync_completed_at` | instant | When the newest completed sync run finished. Omitted when there is none. |
 | `sync_runs_24h`, `sync_errors_24h` | int | Sync runs started in the last 24h, and how many of those failed. |
 | `imported_watched_24h`, `imported_progress_24h`, `exported_watched_24h` | int | Rows moved by those runs. |
 | `pending_exports`, `failed_exports` | int | Queued history exports by status, all-time. |
@@ -1385,7 +1779,7 @@ which was removed pre-lock; see the removals table in
 
 Sampled history for the concurrent-streams and egress charts. Cached in-process
 for 30s, dropped early on playback or admin activity, and bypassed with
-`?refresh=1`.
+`?refresh=true`.
 
 | Parameter | Type | Meaning |
 |---|---|---|
@@ -1521,7 +1915,7 @@ fresh install renders "collecting data" instead of an empty chart.
 
 Bucketed playback starts split by play method, plus reliability scalars, for the
 admin dashboard. Answers are cached in-process for 60s and dropped early when
-the shared event bus reports playback or admin activity; `?refresh=1` drops the
+the shared event bus reports playback or admin activity; `?refresh=true` drops the
 cache before reading.
 
 | Parameter | Type | Meaning |
@@ -1588,7 +1982,7 @@ absent rather than approximated.
 
 Most-watched titles and most-active profiles over a multi-day window. Cached
 for 5 minutes — a seven-day ranking barely moves within minutes — with the same
-`?refresh=1` escape hatch.
+`?refresh=true` escape hatch.
 
 | Parameter | Type | Meaning |
 |---|---|---|
@@ -1598,7 +1992,8 @@ for 5 minutes — a seven-day ranking barely moves within minutes — with the s
 
 `plays` on both lists counts completed `user_watch_history` rows with source
 `playback` or `legacy` (the default for rows written without a source). Every
-playback stop writes a row, completed only past the watched threshold, so a
+playback stop writes a row, completed only past the watched threshold or inside
+the played file's end credits, so a
 title watched in several sittings is one play and a title abandoned partway is
 none; the time spent in those sittings still counts toward `total_seconds`.
 Playback from Silo and Jellyfin clients both writes `playback` rows. Marking something watched is
@@ -1695,7 +2090,7 @@ A session with no summarized requests in the window is `404 not_found`.
 
 Offline-download aggregate for the dashboard's downloads widget. Cached
 in-process for 60s, dropped early on admin activity from the shared event bus,
-and bypassed with `?refresh=1`.
+and bypassed with `?refresh=true`.
 
 | Parameter | Type | Meaning |
 |---|---|---|
@@ -1742,48 +2137,115 @@ an error — the table exists on every deployment.
 }
 ```
 
-## `GET /api/v2/admin/server/status` — `health`
+## Application logs
 
-The status route carries an additive `health` object for the dashboard health
-strip. Every field the route already returned is unchanged; only `health` is
-new, and the example below is trimmed to the fields it discusses:
+`GET /api/v2/admin/logs/app` (`listAdminOperationalLogs`) returns a paginated
+`items` collection for an acting administrator. `limit` defaults to 50 and
+accepts 1–200. `level` accepts a comma-separated list, so one request can ask for
+several levels at once (`?level=error,warn`); values are trimmed, lowercased and
+de-duplicated, and the log-stream WebSocket parses it the same way. The other
+filters are `component`, `node_id`,
+`request_id`, `user_id`, `session_id`, `playback_session_id`, `q`, `from` and
+`to`. Session fields distinguish login sessions from playback sessions. Time
+bounds are inclusive; text search uses SQL `ILIKE`.
 
-```json
-{
-  "started_at": "2026-08-26T09:00:00Z",
-  "restart_required": false,
-  "health": {
-    "postgres": { "configured": true, "ok": true, "latency_ms": 1.42 },
-    "redis": { "configured": true, "ok": true, "latency_ms": 0.31 },
-    "errors_24h": 4,
-    "warnings_24h": 12
-  }
-}
-```
+The repository fetches at most limit+1 entries ordered by descending
+(timestamp, id). The response wraps the source cursor in a signature bound to the
+acting account/profile/access scope, normalized filters and page size. The cursor
+retains the source timestamp's full precision even though returned timestamps
+use UTC milliseconds. This live traversal is not a snapshot and does not promise
+coverage of entries committed later with older timestamps or retained after a
+retention sweep.
 
-Each component reports `configured` first: `false` means this deployment runs
-without that service — a supported single-node shape for Redis — and `ok` and
-`latency_ms` are then absent, so "not present" and "present but broken" do not
-look the same on the strip. Latency is the round trip of one ping, in
-milliseconds with two decimals, bounded by a 2s timeout: a wedged dependency is
-reported as `ok: false` rather than holding the route open.
+Identifiers use decimal strings. `attrs` is the logging component's structured
+JSON extension bag; the read keeps the collector's redaction. Database errors
+remain private. The FFmpeg activity panel and recent
+errors widget use the scoped reader. Their existing numeric UI model checks
+safe-integer conversion and visibly rejects unrepresentable identifiers rather
+than rounding them. The main log-viewer websocket, its cursor protocol and audit
+logs remain separate.
 
-`errors_24h` / `warnings_24h` count `operational_logs` rows at those levels over
-a rolling 24 hours, cached for 30s. A server with operational logging disabled
-reports zeros and logs a warning; this route never fails over a secondary
-number.
+## Administrator log stream handshake
 
-Version, uptime and node health are not repeated here. The client composes them
-from `GET /api/v2/admin/system/build`, `started_at` above, and
-`GET /api/v2/admin/nodes`.
+`GET /api/v2/admin/logs/ws` (`connectAdminLogsSocket`) is a plain WebSocket path
+with a documented handshake, like the realtime events and playback control
+sockets. It is registered as a raw handshake in `openapi.json` through the
+raw-operation registry rather than as a Huma operation.
 
-## `GET /api/v2/admin/logs/app` — `level`
+`GET /api/v2/admin/logs/ws/capabilities` (`getAdminLogsSocketCapabilities`) reports whether
+the handshake is served on this process, the protocol (`silo.admin-logs.v2`) and the stream
+selections (`app`, `audit`). `POST /api/v2/admin/logs/ws-ticket` (`createAdminLogsSocketTicket`)
+delegates the acting administrator's current access-token login session for one connection.
+API keys and credentials without a bounded expiry cannot mint; a login whose effective role is
+not administrator (a secondary profile on an administrator account, or a profile-less session
+on a household with a PIN-protected or access-limited profile) is refused with 403. The
+ticket is opaque, single-use, expires within 30 seconds and binds the account, login session,
+role, profile proof and resolved access scope. The response carries `ticket`, `expires_in`,
+`max_connection_seconds` (300) and `protocol`, is not cached, and minting is naturally
+idempotent in effect: extra credentials are unused orphans that expire.
 
-`level` accepts a comma-separated list, so one request can ask for several
-levels at once (`?level=error,warn`). Values are trimmed, lowercased and
-de-duplicated; a single value behaves exactly as before. The same parsing
-applies to the log-stream WebSocket, so a stream filtered on two levels
-delivers both.
+Connect to `/api/v2/admin/logs/ws` offering exactly `silo.admin-logs.v2` then
+`silo.ticket.<ticket>`; the server echoes only the first. The query carries the stream
+selection (`stream=app|audit`, required) and the same filters as `GET /admin/logs/app` and
+`GET /admin/logs/audit` (`limit`, `cursor`, `level`, `component`, `node_id`, `q`, `method`,
+`path_prefix`, `status_code`, `client_ip`, `request_id`, `user_id`, `session_id`,
+`playback_session_id`, `from`, `to`); a `token` or `ticket` query, a request body, a foreign
+Origin, a missing protocol, an invalid stream or filter, or a malformed upgrade is refused
+before the credential is consumed. After consumption the login session, account, profile
+proof and administrator role are validated again before 101.
+
+The connection ends at the earlier of five minutes or access-token expiry, and the handler
+rechecks session, account, profile and administrator role every 15 seconds with a two-second
+bound; a failed check or a demotion closes the socket, including once the household of a
+profile-less session gains a PIN-protected or access-limited profile. Reconnect with a newly minted credential;
+this is bounded revocation detection, not instantaneous. Without Redis the ticket is
+process-local and requires affinity to the minting node.
+
+The frames after the upgrade are one `snapshot` (`entries`, `next_cursor`)
+from the matching list route, then buffered `append` frames newer than the snapshot, then live
+`append` frames filtered by the same options and deduplicated by id, or an `error` frame
+followed by close 1011 when a repository read fails. The hub buffers 64 messages per
+connection and drops on overflow; the stream is a live tail, not a gap-free feed. Ping runs
+every 20 seconds with a 30-second pong deadline.
+
+The web logs page mints a ticket under
+captured administrator authority for each connection, offers the protocol pair, never puts a
+credential in the URL, and discards frames after the authority changes.
+
+## Audit logs
+
+`GET /api/v2/admin/logs/audit` returns an acting-administrator `items` collection,
+with a default limit of 50 and maximum of 200. It accepts inclusive `from`/`to`,
+uppercase-normalized `method`, integer `status_code`, `path_prefix` (SQL `LIKE`
+pattern semantics), `client_ip`, `request_id`, `user_id`, `session_id` and
+`playback_session_id` filters. Client IP accepts IPv4/IPv6 addresses or prefixes;
+prefix host bits are kept because the query compares PostgreSQL inet values
+for equality, rather than testing subnet containment.
+
+The descending timestamp/ID source cursor is wrapped verbatim in a signed cursor
+bound to acting account/profile/access, normalized filters and page size. Source
+time precision is retained; response timestamps use UTC milliseconds and IDs use
+decimal strings. `user_id` is the subject account; `impersonator_user_id` separately
+identifies the impersonating account when recorded. The collector's redaction
+applies. Domain detail filters are in
+[account and permission audit details](#account-and-permission-audit-details). Audit `user_agent` is diagnostic text:
+capture and persistence keep an owned prefix of at most 512 UTF-8 bytes, replacing
+invalid UTF-8 runs and NUL bytes with U+FFFD. A valid rune crossing the prefix
+boundary is omitted. Newly written rows carry the same metadata in history and
+live updates; history also limits the database projection for older rows without
+rewriting those rows. Request headers and authentication/device identity are
+unaffected. Pagination is a live retained view,
+without snapshot, late-commit or retention completeness guarantees.
+
+The web logs page uses the scoped v2 HTTP readers for application and audit
+history. Choosing **Browse log history** pauses the live stream and loads a fresh
+first page, then **Older** and **Newer** follow the server-issued cursor chain.
+It does not reuse the live snapshot's cursor, because appended messages may have
+trimmed rows from the displayed live tail. Returning to live logs reconnects the
+stream. Changing filters or administrator authority discards the history cursor
+chain; failed history requests show a retry action. The HTTP helpers reject IDs
+outside the numeric UI model's safe range. This browsing mode has the API's
+live traversal and retention limits described above.
 
 ## Playback history
 
@@ -1852,8 +2314,8 @@ first finalization that knows one records it and later ones never change it, eve
 that did not get further. `end_reason` is why the attempt ended: `stopped` (the viewer's
 client stopped it), `terminated` (an administrator stopped or terminated it), `expired`
 (the liveness reaper ended it after the client went quiet), `aborted` (the server
-abandoned it) or `replaced` (a Jellyfin client switched play method, and the play
-continues under a new session with its own row). Every end records a row, including a
+abandoned it) or `replaced` (a Jellyfin client switched play method or version, and
+the play continues under a new session with its own row). Every end records a row, including a
 stop, close or abort handled by a server that did not hold the session's live copy;
 that row takes the start time, client and device from the shared live row when one is
 left. The one exception is a Jellyfin session copy that never reported progress: it may
@@ -1863,20 +2325,164 @@ was recorded still gets its row, without the item and duration only the file gav
 an attempt is finalized more than once (copies on several servers, a retried stop), the
 end that stopped the session's lifecycle first sets the reason, and `lifecycle_seq` is
 that end's sequence number on the sessions channel (null on rows recorded before
-lifecycle numbers existed). Every one of these fields is
+lifecycle numbers existed). `subtitle` is the subtitle the play's plan delivered when it
+ended, in the live session rows' shape, or null when it showed none. Of several
+finalizations, the one that ended latest decides it, even one that did not get further
+into the play, and a subtitle change on its own never moves `ended_at`. When the lifecycle
+sweep ends a play whose attempt is gone, it only knows the subtitle the play's live or
+start row last synced, and counts it from that sync, so a subtitle a later finalization
+recorded is kept. Every one of these fields is
 null when unknown, which includes every attempt recorded before it existed; `end_reason`
-is also null for a server teardown the client never recovered from (an encoder exit, a
-withdrawn plan).
+is also null for a server teardown the client never recovered from (an encoder exit).
 
 `GET /api/v2/admin/playback-history/capabilities` reports `available`, `ended_before`,
 `watch_measurement`, `client_ip`, `device_identity`, `client_identity`,
-`stream_decisions`, `end_reason`, `end_reason_values` and `lifecycle_seq`, for feature
-detection.
+`stream_decisions`, `end_reason`, `end_reason_values`, `lifecycle_seq`, `route_facts`,
+`rich_filters`, `session_detail` and `series_filter`, for feature detection.
+
+Additional optional query parameters filter `GET /api/v2/admin/playback-history` (and are
+bound into the cursor alongside the original filters): `search`, `play_method`
+(`all`, `direct`, `remux`, `transcode`), `device_platform`, `client_name`,
+`source_video_codec`, `subtitle_burn_in` (`all`, `true`, `false`), `stream_location`
+(`all`, `local`, `remote`), `adaptation_reason`, `library_id`, `series_id` (attempts of any
+episode of the series), `started_after` and `started_before`. Each entry also carries delivered route facts captured on finalization
+(`route_facts_recorded`, `target_video_codec`, `target_resolution`, `target_audio_codec`,
+`target_audio_channels`, `output_container`, `output_protocol`, `target_bitrate_kbps`,
+`transcode_hw_accel`, `tone_map_mode`, `adaptation_reasons`, `reporting_node`,
+`stream_location`, `compat_origin`, `is_jellyfin_client`, `routing_execution`,
+`routing_execution_node_id`, `routing_execution_node_name`, `routing_egress`,
+`routing_egress_node_id`, `routing_egress_node_name`) plus joined source file metadata
+(`source_video_codec`, `source_resolution`, `source_audio_codec`, `source_audio_channels`,
+`source_container`, `source_bitrate_kbps`, `source_hdr`, `source_video_range_type`,
+`library_id`, `library_name`). Pre-upgrade rows report `route_facts_recorded: false` and
+null for unrecorded route columns.
+
+`GET /api/v2/admin/playback-history/{session_id}` (`getAdminPlaybackHistoryEntry`) reads
+one finalized entry in the same shape, returning `404 not_found` when no row exists.
 
 The administrator history page and the user detail watch-history tab read this route
 under the authority captured when the query was created, keyed by an opaque authority
 generation, and refuse a page whose account, server, profile or PIN authority changed while
-it was in flight. Both views keep their single-page reading at the v2 page ceiling.
+it was in flight. The history page pages through results with `cursor` (25, 50 or 100
+entries a page); a view that sets no `limit` asks for the 200-entry page ceiling.
+History pages share the Insights read limit described under [Insights](#insights).
+
+## Insights
+
+The Monitor -> Insights endpoints sit under `admin:monitor:read` for acting administrators.
+Each tab shares the time-window parameters `range` (`7d`, `30d`, `90d`, `1y`, `all`,
+`custom`; default `30d`), optional local-date bounds `from_date` and `to_date`
+(`YYYY-MM-DD`, required when `range=custom`), IANA `tz` (default `UTC`), and `refresh`
+(ignored for scoped API keys). Out-of-range dates or unknown timezones answer
+`422 validation_failed`. Where a read accepts `profile_id`, it also requires `user_id`:
+profile ids such as `default` repeat across accounts, so `profile_id` alone answers `422`.
+Insights reads and Playback History pages share one limit: each node runs at most three at a
+time, further reads wait for a slot, and a read stops two minutes after it asks for one.
+
+**Plays and sessions.** Every playback history row is one session. Insights groups a
+profile's sessions of one item (a movie or an episode) into viewings: a session continues the
+viewing in progress unless it is the first, starts more than 24 hours after every earlier
+session ended, or starts after an earlier session completed (a completed session that a
+Jellyfin method switch replaced hands its play to a session starting within five minutes). A
+viewing is a **play** when it completed or adds up to at least 30 seconds of watch time. A play
+takes its start time and library from its first session and its play method from its longest
+session; watch time sums every session that started in the window. A session belongs to its
+file's library, or, when the file is gone, to its title's library only if the title belongs to
+exactly one; the `library_id` filter and the library leaderboard both use that rule. Fields
+named `plays` count
+plays; fields named `sessions` count history rows (coverage, Devices, and Bandwidth location
+share are per session, because route facts and measurement are recorded per session). Counts
+are computed from the rows as they stand, so a late or recovered finalization can change a past
+window. The implementation and its edge cases are documented in
+`internal/api/handlers/admin_insights_plays.go`.
+
+- `GET /api/v2/admin/insights/capabilities` (`getAdminInsightsCapabilities`) advertises
+  whether Insights and its long-term per-node egress archive are configured (`available`,
+  `node_egress_daily`), the Titles reads (`titles`), the `profile_id` filter
+  (`profile_filter`), the Library read (`library`), and the breakdown fields listed below
+  (`breakdowns`).
+- `GET /api/v2/admin/insights/activity` (`getAdminInsightsActivity`) accepts optional
+  `library_id`, `user_id` and `profile_id` filters and returns window totals (`plays`,
+  `sessions`, completion and play-method counts over plays), auto-bucketed local-timezone
+  series (`day`, `week`, or `month`), a 7×24 local-timezone viewing heatmap
+  (`day_of_week` `0=Monday..6=Sunday`, `hour` `0..23`), server-wide peak concurrent streams
+  unioned from `dashboard_metric_daily` and unarchived `dashboard_metric_samples`, and
+  data-coverage boundaries (`oldest_history_at`, `oldest_measured_at`,
+  `oldest_route_facts_at`, `oldest_metric_at`, `total_sessions`, `measured_sessions`,
+  `route_facts_sessions`). Each bucket also counts `active_accounts` and `active_profiles`,
+  the distinct accounts and profiles with a session that started in it, and `end_reasons`
+  counts the window's sessions by end reason (`stopped`, `terminated`, `expired`, `aborted`,
+  `replaced`; `unknown` for rows recorded before end reasons were).
+- `GET /api/v2/admin/insights/people` (`getAdminInsightsPeople`) accepts optional
+  `library_id`, `search`, `sort` (`watch_time`, `plays`, `direct_pct`, `completion_pct`,
+  `last_seen`), `dir` (`asc`, `desc`), `limit` (1..100), and `offset`, returning account
+  rollups with `total_watch_seconds`, nested household profiles, and live session indicators.
+  An account or profile appears when it has any session in the window. `top_profiles` ranks
+  up to 10 profiles across all accounts by plays, whatever the sort, search or page.
+- `GET /api/v2/admin/insights/titles` (`getAdminInsightsTitles`) accepts optional
+  `library_id`, `user_id`, `profile_id`, `sort` (`plays`, `watch_time`, `viewers`) and `limit`
+  (1..50, default 10), and ranks movies, series (episodes roll up to their series) and
+  libraries with at least one play; titles no longer in the catalog do not rank. `viewers`
+  counts distinct profiles with a play. A library row counts plays by the library of each
+  play's first session. `least_finished` lists up to `limit` movies and series with at least
+  3 plays and at least one left unfinished, lowest completion rate first.
+- `GET /api/v2/admin/insights/titles/{content_id}` (`getAdminInsightsTitle`) reads one movie or
+  series with the same window and filters: totals, plays per bucket, the profiles with a play
+  (most recent first, capped at 100, `viewers_truncated`), and a series' episodes with a play
+  (capped at 500, `episodes_truncated`). An episode id answers `422`; an unknown id `404`.
+  Title detail is not cached.
+- `GET /api/v2/admin/insights/devices` (`getAdminInsightsDevices`) accepts optional
+  `library_id`, `user_id`, `profile_id`, and `min_sessions` (default 5), returning, per
+  session, the normalized `(client_name, device_platform)` × source video codec direct-play
+  matrix (at most 200 client and platform pairs, the ones with the most sessions, since clients
+  report their own names), canonical `adaptation_reasons` counts, hardware acceleration and HDR tone-mapping
+  breakdowns, burn-in subtitle codecs, source vs delivered resolution classes
+  (`source_resolutions`, `delivered_resolutions`, `resolution_changes`), and
+  `top_transcoders`, up to 10 clients ranked by transcoded sessions whatever `min_sessions` is
+  (the threshold applies to the matrix only). Resolution classes
+  use the scanner's width-and-height buckets (`480p`, `720p`, `1080p`, `2160p`, `4320p`,
+  `unknown`); a transcode target, stored as its exact output height, is classified with the
+  source's aspect ratio, and transcodes recorded before route facts are `unknown`.
+  `client_versions` lists up to 50 reported client versions with the most sessions (sessions
+  without a version are left out). `protocol_buckets` splits each `bucket_unit` bucket's
+  sessions between Silo's own clients and Jellyfin-protocol clients (the compatibility layer,
+  or a client name carrying a known Jellyfin client token). `subtitles` and `audio` cover only
+  sessions with route facts, since older rows cannot tell "none" from "not recorded":
+  subtitled sessions with their languages, delivery (`embedded`, `sidecar`, `hls_rendition`,
+  `burn_in`), forced and hearing-impaired counts; and the played audio track's language,
+  audio handling (`direct`, `remux`, `transcode`) and delivered channel layout (`mono`,
+  `stereo`, `surround`; the target's channels when the audio was converted, else the
+  track's). Languages fold onto one code per language (`eng` and `en` are `en`).
+- `GET /api/v2/admin/insights/bandwidth` (`getAdminInsightsBandwidth`) unions
+  `dashboard_metric_daily` and `dashboard_node_egress_daily` with unarchived live minute
+  samples across the requested UTC calendar date span (exact 7/30/90/365 UTC days for presets;
+  without double-counting archived UTC days, so minute-sample pruning does not change
+  historical totals or peaks) to report multi-year egress volume, API vs. node totals, peak
+  throughput, per-node daily breakdown, and remote vs. local session share. Activity's
+  `peak_streams` series uses the same UTC-day daily rollup union.
+- `GET /api/v2/admin/insights/library` (`getAdminInsightsLibrary`) accepts optional
+  `library_id`, `user_id` and `profile_id` and reads the catalog against the window's plays.
+  Titles are movies and series; a series is played when any of its episodes has a play.
+  Coverage is per title: `libraries` (libraries with movies or series, most titles first) and
+  `summary` count titles, titles played in the window, titles never started (no playback
+  session at all, up to now, so a false start counts as started), and titles added in the
+  window (`media_item_libraries.first_seen_at`; across libraries the earliest, so `summary`
+  counts titles new to the server, while a library's own row counts titles first seen in that
+  library, including one that reached it from another library during the window). A title in
+  two libraries counts once in `summary` and is played in both when either file played; the
+  account and profile filters narrow "played" and "started" to that person. `genres` (up to
+  20; a title counts in each of its genres), `decades` (key is the decade's first year,
+  oldest first) and `content_ratings` (up to 15) count plays, narrowed by the library of each
+  play like the other reads. `time_to_first_play` buckets the titles added in the window by how
+  long they waited for a first play (`day`, `week`, `month`, `later`, `not_yet`; `sessions`
+  holds the title count), `summary.median_days_to_first_play` is the median wait over those
+  with a play, and `recently_added_unplayed` lists up to 20 of the newest still waiting. The
+  first play is looked up to now, so a window that ended in the past still reports a title
+  first played after it as played, with its full wait, though it is not "played in the window".
+
+The dashboard's Top Titles and Most active profiles widgets read `getAdminInsightsTitles` and
+`top_profiles`, so they count plays the same way as the Titles and People tabs. The older
+`getAdminDashboardTopActivity` read still counts completed watch history rows.
 
 ## History imports
 
@@ -1956,7 +2562,6 @@ for the persistence and cancellation boundaries. Run monitor errors and warnings
 credentials are never returned. The explicit Plex login exchange returns its newly
 issued token so the administrator can assign it to a source.
 
-
 ### Personal history import acceptance and monitoring
 
 Personal history imports use the acting
@@ -1969,11 +2574,8 @@ maturity limit, or library restrictions, and an admin API key without one always
 from PIN entry does not grant household authority to a locked primary profile.
 Creating a run for another profile without this authority returns 403; reading its
 run returns 404. Any other request without an acting profile cannot create a run
-and sees no runs. Lists apply the profile filter before their limit, and v2 cursors
+and sees no runs. Lists apply the profile filter before their limit, and cursors
 are bound to the account and acting profile.
-
-Apple and Android have no personal history-import consumer, and jellycompat has
-no corresponding import operation.
 
 `POST /api/v2/history-imports/runs` accepts an account-owned import for the supplied
 profile. It returns 202 with the persisted queued run, canonical `Location`, and
@@ -1999,7 +2601,7 @@ summary. Run credentials and private dispatch metadata never appear in these res
 
 A server address the user supplied must be on the public internet unless the
 account is an admin or an admin turned on `media_servers.allow_private_destinations`.
-That covers a typed Jellyfin or Plex URL and the server addresses Emby Connect or
+That covers a typed Emby, Jellyfin, or Plex URL and the server addresses Emby Connect or
 plex.tv list for the account; servers an admin configured as import sources are
 exempt. A refused address returns `422 validation_failed` whose detail says the
 address is on the server's local network. Cloud metadata, link-local, and other blocked addresses are refused
@@ -2016,9 +2618,16 @@ because each probe carries the Plex token. Addresses the account may not reach u
 the policy above are skipped, and the run is refused only when none remain; the eight
 raced are the first that remain. The Plex token is removed from any redirect that
 leaves the host it was sent to or downgrades from HTTPS to HTTP.
-`GET /api/v2/history-imports/capability` reports `plex_connection_fallback` and
-`max_plex_connections`. A server without it rejects `plex_base_urls` as an unknown
-member, so check the capability before sending the field.
+`GET /api/v2/history-imports/capability` reports `plex_connection_fallback`,
+`max_plex_connections`, and `emby_custom_server`. A server without those capabilities
+rejects `plex_base_urls` or `emby_base_url` as unknown members, so check the capability
+before sending them.
+
+Direct Emby imports accept `emby_base_url` with `username` and an optional `password`
+on `POST /api/v2/history-imports/runs`, mutually exclusive with `connect_session_id`
+and `source_id`, and run with `connection_mode` set to `"custom"`. Non-JSON or
+incomplete `2xx` sign-in responses from an Emby or Jellyfin server return
+`503 dependency_unavailable` with `Retry-After: 30` rather than an internal error.
 
 New queued personal imports survive server restart. Source changes invalidate captured
 configuration without retargeting the import; stale running executions fail without replay.
@@ -2027,252 +2636,47 @@ metadata are left unchanged by the migration. See
 [History import execution](architecture/history-import-execution.md) for transaction,
 claim, cleanup, and failure boundaries.
 
-## Dashboard aggregate reads
-
-The dashboard uses these acting-administrator operations under `/api/v2/admin/stats`:
-
-| Path | Operation ID | Query bounds |
-| --- | --- | --- |
-| `/timeseries` | `getAdminDashboardTimeseries` | `hours`: 1–744, default 24 |
-| `/playback-activity` | `getAdminDashboardPlaybackActivity` | `hours`: 1–744, default 24 |
-| `/top-activity` | `getAdminDashboardTopActivity` | `days`: 1–30, default 7; `limit`: 1–25, default 10 |
-| `/downloads` | `getAdminDashboardDownloadsStats` | `limit`: 1–25, default 10 |
-| `/api-clients` | `getAdminDashboardAPIClients` | `hours`: 1–720, default 24; `limit`: 1–25, default 10 |
-| `/api-clients/{session_id}/endpoints` | `getAdminDashboardAPIClientEndpoints` | `hours`: 1–24, default 24 |
-
-The first four accept `refresh=true` to invalidate the provider cache before reading.
-Out-of-range inputs return a validation problem. Missing data services return 503. The web normalizes
-its window before choosing a query cache key and retains its existing page-owned
-refresh cadence.
-
-Both transports use the same providers, invalidation, and aggregate queries.
-The database clock still determines windows and bucket boundaries; sampled gaps
-remain gaps, and `oldest_sample_at: null` means no samples exist yet. V2 timestamps
-use UTC with millisecond precision. Account IDs cross v2 as opaque strings.
-Top activity still ranks household profiles, while download totals rank accounts
-and preserve the existing managed-device versus transient-web definitions.
-These endpoints report existing aggregates; they do not infer missing playback
-start telemetry or promise instantaneous device state.
-
-The native clients and Jellyfin compatibility do not consume these dashboard
-administrator aggregates. The web discards responses decoded after the selected
-profile authority changes.
-
-## Node inventory
-
-`GET /api/v2/admin/nodes` (`listAdminNodes`) returns a collection of configured
-nodes and their stored health, hardware, and resource observations. It requires
-an acting administrator and the selected profile's verification headers.
-The endpoint does not probe, reload, or schedule work on a node. An unavailable
-repository returns 503.
-
-Pages default to 50 entries and accept at most 200. A signed cursor binds the
-administrator, selected profile, and page size. Ordering is by type, name, then
-opaque node ID as the unique tie-breaker. A configuration change during paging
-is not a snapshot; restart the list to obtain the updated ordering. The current
-repository reads the configured inventory per page, matching the existing
-administrator read source. The web reads successive pages under one captured
-authority and retains the existing visibility-gated health polling cadence.
-
-V2 node IDs are strings and metadata timestamps use UTC milliseconds. The
-original stored worker capability, drift-baseline, and resource documents retain
-their owning wire format. An absent `advertised_capabilities_hash` means the
-process has not checked the node; an empty string means a check returned no hash.
-A stored capability hash alone does not establish freshness or worker protocol
-compatibility. Worker readiness and wire behavior remain owned by the worker
-protocol layer. No native client or Jellyfin caller consumes this administrator
-inventory operation.
-
-`GET /api/v2/admin/nodes/summary` (`listAdminNodeSummaries`) pages the same
-nodes, in the same order and with the same limits and cursor rules, as a
-monitoring view. Each item keeps `id`, `name`, `type`, `enabled`, `healthy`,
-`active_jobs`, `group`, `max_jobs`, `max_bandwidth_kbps`, `egress_kbps`,
-`last_health_check`, `created_at`, `drain_requested` and `drain_state`. It leaves
-out every address (`url`, `public_url`, `network_access`), configuration override,
-capability document and the configuration tag. In place of the opaque
-`last_stats` it carries `resources`: the node's last sample in the shape of
-`GET /api/v2/admin/system/resources` (`sampled_at`, `system`, `gpu`,
-`attribution`), without mount paths, build identity or download-storage
-measurements. `resources` is absent when the node reported no sample. Scoped API
-keys read nodes only through this operation.
-
-## Server status detail
-
-`GET /api/v2/admin/server/status` (`getAdminServerStatus`) returns the API
-process's start time, restart-required reasons and mark counter, restart-request
-state, and existing dependency-health observations. The web restart banner and
-health strip consume this read through the captured administrator/profile
-session boundary. Response timestamps use UTC with millisecond precision.
-
-The restart tracker is process-local and resets when that process restarts.
-This response does not describe a durable job, acknowledge completion of a
-restart, or establish cluster-wide restart state. An unhealthy configured
-Postgres or Redis remains a 200 response with `ok: false`; a service that is not
-configured omits `ok` and latency. The probes are bounded; Jellyfin restart
-state is derived when configured, and log counts are cached.
-Failure to read settings does not hide the dependency-health response. A missing
-administrator status service returns 503.
-
-No native client or Jellyfin-protocol consumer calls this administrator read.
-
-## SMTP configuration test
-
-`POST /api/v2/admin/email/test` (`sendAdminTestEmail`) accepts `{ "to": "recipient@example.test" }`
-and synchronously submits one test message through the saved SMTP settings.
-It requires acting-administrator access. A 200 response contains `ok`,
-`duration_ms`, and an optional safe explanation when the mail server did not
-confirm the send. Invalid recipients return 422; an unavailable sender returns
-503. The response excludes provider error text.
-
-This operation is non-retryable: a lost response does not prove the message was
-not sent. There is no durable job or replay identity. The web captures the
-recipient and profile when the administrator submits, prevents another dispatch
-while pending, and disables authentication replay. A profile change suppresses
-late result presentation. No native or Jellyfin caller consumes this operation.
-
-### Rate-limit configuration reads
-
-`GET /api/v2/admin/rate-limits/config` returns desired rate-limit settings with a
-strong, administrator/profile-bound ETag and conditional read support. It includes
-API-key tiers, authentication endpoint budgets, and `session_quota` (`mode` of
-`off`, `log` or `enforce`, `requests_per_hour`, `burst`; see Session quota in
-[auth-api.md](auth-api.md#session-quota)). Map entries remain extensible.
-`GET /api/v2/admin/rate-limits/status` returns process-local `active`, optional
-`active_backend`, and `redis_available`. The latter reflects valid persisted or
-bootstrap Redis configuration, not a successful reachability probe. Both reads
-require acting-administrator authority and report missing dependencies as 503.
-
-Runtime observations are separate from the canonical configuration validator.
-The web reads both under captured account/profile authority and discards results
-after an authority change. The two reads are not an atomic runtime snapshot;
-backend changes may require a restart. This read slice adds no write, reload, job, or
-cross-replica convergence guarantee.
-
-`PATCH /api/v2/admin/rate-limits/config` merges supplied configuration fields;
-omitted fields and map entries keep their values, while explicit null is rejected.
-An `If-Match` validator is required. Both conditional headers are evaluated against
-the canonical configuration inside the same settings transaction that validates
-and saves changes, including wildcard conditions and Redis backend eligibility.
-A stale request returns 412 with the current validator. Invalid budgets or backend
-selection return 422, as does a `session_quota` with an unknown mode or a burst that
-would take more than a week to refill (more than 168 times `requests_per_hour`). Success returns `status` and `restart_required`; this receipt
-is not the canonical configuration and does not carry an ETag. Read config again
-for the next edit.
-
-Unchanged configuration causes no write or reload. After a change, local reloads
-serialize the store read and configuration application so an older concurrent
-reload cannot overwrite a newer snapshot. Backend changes or enabling an absent
-limiter may require restart. Multi-instance reload event publication remains best
-effort; a successful save is not a durable cluster-wide application receipt. A
-post-commit failure can leave settings saved, so clients should reload and inspect
-state before another edit.
-
-The web captures the draft, displayed validator and account/profile authority at
-Save, before awaiting the preceding general-settings save. Offline queued writes
-retain that intent. It never refreshes/replays, retries or rebases automatically;
-a 412 asks the administrator to reload and review. Draft hydration includes
-validator and authority identity so edits cannot carry into another profile's
-otherwise identical configuration.
-
-### Setup completion marker
-
-`setup.completed` is an ordinary boolean server setting. The web setup wizard
-writes it as `true` from its final screen, and the public `GET
-/api/v2/system/setup` response reports it as `wizard_completed` (only once
-`needs_setup` is false). The web client redirects `/setup` to the admin area
-whenever it is true. The migration that introduced the key set it for every
-install that already had an account, since those had finished or abandoned
-setup on a build that could not record it. Clearing it through the settings
-API reopens the wizard for the next admin visit; nothing else reads it.
-
-### Settings discovery
-
-`GET /api/v2/admin/settings/{key}` returns one visible stored value and its
-`restart_required` flag. It applies bootstrap precedence and hides
-sensitive and machine-managed keys with 404. Missing and empty values also remain
-404. The setup wizard uses this route for its Redis configuration read and treats
-only 404 as absence, rejecting stale responses after an authority change.
-
-`GET /api/v2/admin/playback-routing/capabilities` exposes the shared routing
-vocabulary under acting-admin authority; these are configuration choices, not
-evidence of available worker capacity. No recorded first-party consumer uses
-this read.
-
-### Jellyfin compatibility status
-
-`GET /api/v2/admin/jellyfin-compat/status` requires acting-administrator authority
-and reads the configured compatibility and local web-component status. It preserves configured API/web states, versions, provenance, installer
-prerequisites, restart indication and local operation progress. This is not a
-listener-health probe or a durable cluster-wide job receipt. The underlying reader
-can reconcile stale installation locks on the local filesystem.
-
-Installation and operation timestamps use UTC milliseconds; missing or malformed
-historical timestamps are omitted. No operation is represented by an absent
-`operation`, and missing prerequisites are an empty array. The web preserves its
-existing refresh behavior and discards status decoded after an account/profile
-change. This read adds no installation, update, removal or provider request.
-
-### Autoscan callback URL display
-
-The autoscan administrator UI displays and copies the accepted
-`/api/v2/autoscan/webhooks/{token}` delivery URL, including immediately created or
-rotated source responses. The UI projects any `/api/v1` delivery path to v2 and
-preserves the configured host, deployment prefix, query and existing secret. An
-already-v2 URL is unchanged.
-
-The server does not update existing download-manager connections. Displaying or
-copying the URL does not rotate the secret, update a provider, send a test
-delivery or replay an event. The retired `/api/v1/autoscan/webhooks/{token}`
-URL answers `410 Gone`, so operators must replace a v1 URL saved in an existing
-download-manager connection.
-
-`GET /api/v2/admin/autoscan/sources` returns administrator-only source metadata in
-signed, account/profile/page-size-bound cursor pages ordered by label then source
-ID. Each page retains the existing full configured-source and batched endpoint
-queries; it is not a database-bounded query or a snapshot. Existing token reveal
-failures preserve webhook status while omitting the URL. Successful reveals emit
-the v2 delivery path using the existing token and configured public base.
-
-Source timestamps use UTC milliseconds. Path rewrites remain an array; connection
-identity and stored source configuration retain their existing meanings.
-`webhook_last_received_at` counts provider Test events and deliveries the source
-accepted; a delivery dropped because the source or Autoscan was disabled does not
-update it (see [Autoscan delivery API](autoscan-delivery-api.md)). The web
-collects at most 100 pages of 100 sources, rejects missing/repeated continuations
-or overflow, and discards source URLs decoded after an authority change. Reads do
-not create sources, rotate tokens, dispatch events or update external providers.
-
-
-Autoscan settings and status reads are available at `GET /api/v2/admin/autoscan/settings`
-and `GET /api/v2/admin/autoscan/status`. The settings validator describes desired
-configuration and is scoped to the acting administrator/profile. Status combines
-sequential source, poll and queue reads; it is not an atomic scheduler snapshot.
-Running poll IDs are opaque strings and timestamps use UTC milliseconds. Source
-observations omit webhook credentials and source configuration. The web settings
-and activity queries use these reads under captured authority and retain their
-existing refresh cadence. No Apple, Android or Jellyfin caller uses these administrator reads.
-
-`GET /api/v2/admin/autoscan/connections` lists configured connections using a
-signed administrator/profile/limit-bound name-and-ID cursor. Each page enumerates
-the full configured connection list; concurrent edits can reorder the live list.
-The response preserves connection metadata and `has_api_key`, while excluding
-credential references and resolved secrets. Reading does not contact a provider.
-The existing web picker drains bounded pages under captured authority, and the web
-writes connections through the v2
-[create](#creating-an-autoscan-connection-in-v2),
-[update](#update-an-autoscan-connection-v2) and
-[delete](#delete-an-autoscan-connection-v2) operations. No native or Jellyfin
-connection-list caller exists.
-
-### Native administrator playback observations
+## Administrator playback observations
 
 `GET /api/v2/admin/sessions` returns `{items, page}` through the shared live
-playback-session loader. The enriched account/profile, requested/selected file,
-source/target audio, client, compatibility and routing fields remain available.
-Numeric identifiers are decimal strings and timestamps use UTC milliseconds.
+playback-session loader, with the account/profile, requested/selected file,
+source/target audio, client, compatibility and routing fields described under
+[playback node routing](#playback-node-routing). Numeric identifiers are decimal
+strings and timestamps use UTC milliseconds.
 The detailed session list also accepts `user_id` to filter by login account
 before pagination. Cursors bind that filter, the page size and caller authority;
 changing a filter requires a fresh first page.
+
+A row names what is playing as [playback history](#playback-history)
+names it, so a live row and the history entry its play leaves agree: for an
+episode, `media_type` is `episode`, `media_title` is the episode's title,
+`series_title` is the show's, and `media_item_id` is the episode's content ID,
+the value history's `media_item_id` and its filter take. The summary items, the
+household sessions listing and the row in each `session.*` WebSocket event share this
+naming.
+
+With `subtitle: true` in the capabilities, each row carries `subtitle`: the
+subtitle the session's current playback plan delivers, or null when it shows
+none. It uses the plan's names: `track_id` is the inventory `track_id` the plan
+selected, `language`, `codec`, `source` (`embedded`, `external`, `downloaded`),
+`forced` and `hearing_impaired` come from that inventory row, and `delivery`
+says how the plan delivers it: `burn_in` (burned into the video), `embedded`
+(carried in the stream the client plays, `subtitle.embedded`), `hls_rendition`
+(a WebVTT rendition of the HLS stream) or `sidecar` (a file the client fetches,
+`subtitle.artifact`). `format` is the format the client receives for a sidecar
+or HLS rendition, and null otherwise. The value follows every replan, including
+the `track_change` a client sends when it switches subtitles, and survives a
+restart and a move to another server, because the session's recovery card and
+its shared row carry it. The row in each `session.*` event carries it too, and
+each [playback history](#playback-history) entry keeps the one the play ended
+on.
+
+The server sees only what reaches it as a plan. A client that turns an already
+delivered sidecar on or off in its own player without a replan changes what is
+on screen and not `subtitle`; every sidecar URL in the inventory stays
+published whatever is selected, and progress reports carry no subtitle. Jellyfin-protocol
+and Audiobookshelf sessions always report null: their progress reports name a
+Jellyfin stream index, not a plan the server made.
 
 `GET /api/v2/admin/sessions/summary` returns `{count, items}`. Optional `user_id`
 filters by account; omitted means all accounts. `limit` chooses a sample of 1–100
@@ -2281,8 +2685,8 @@ as the tie-breaker. The count includes every matching observation and shares the
 sample's database snapshot. Missing accounts or no activity return zero and an
 empty array. The summary has no pagination.
 
-Summary items expose only account ID, media title/type, optional series/episode
-labels and numbers, and paused state. They omit session/profile identifiers,
+Summary items expose only account ID, media title/type, the optional series
+title and episode numbers, and paused state. They omit session/profile identifiers,
 client network/device details, file IDs and playback controls. The summary reuses
 the live session loader and inherits its synchronization and cleanup delay.
 `admin:sessions:summary:read` grants only this summary and session capabilities;
@@ -2291,22 +2695,21 @@ still be an administrator. This is access to summaries across accounts;
 `user_id` filters results and is not an account-specific authorization grant.
 Capabilities advertise `user_filter` and `summary` when the reader is available.
 
-`GET /api/v2/admin/sessions/capabilities` retains the shared feature vocabulary,
-adds `available` for this loader and `node_observations` for the Redis reader.
+`GET /api/v2/admin/sessions/capabilities` carries the shared feature vocabulary,
+plus `available` for this loader and `node_observations` for the Redis reader.
 These reads require an acting administrator and do not enforce a demo restriction.
 
 With `device_identity: true` in the capabilities, detailed rows may carry
 `device_id` and `device_platform`: the device the client declared for the
 profile device registry when playback started (`X-Silo-Device-Id` and
-`X-Silo-Device-Platform`, on `/api/v2/playback/start` or the v1 bridge's start).
-It is not the playback device the v2 `X-Device-ID` header names. The platform is
+`X-Silo-Device-Platform`, on `/api/v2/playback/start`). It is not the playback
+device the `X-Device-ID` header names. The platform is
 only what the client declared; the server never derives one from the user agent.
 A Jellyfin play carries the `DeviceId` of its MediaBrowser authorization and no
 platform; an Audiobookshelf play carries neither. A session rebuilt after a
 restart from the server's recovery card keeps its device; one rebuilt from a
 stream token comes back without it, as it does without its client name. The
-fields are absent when the client declared none, and the frozen v1 row never
-carries them.
+fields are absent when the client declared none.
 
 With `lifecycle_events: true` in the capabilities, the admin sessions channel
 announces session starts, pauses, resumes and ends
@@ -2344,163 +2747,79 @@ drains all pages under one captured authority, rejects broken continuation, and
 publishes no partial list on failure.
 
 These projections do not grant playback-control authority. In particular,
-`has_playback_control` describes the existing live control connection, not a
-sequenced administrator stop capability. The five administrator mutations need
-a playback-owned adapter that authorizes the administrator separately and
-retains the exact target binding and durable stop identity. The caller-bound
-user stop cannot be reused by forging the target account/profile context. No
-legacy cleanup fallback is introduced by these reads. No Apple or Android HTTP
-caller for these three administrator reads was found; neither platform gains a
-new caller. Jellyfin has no equivalent administrator diagnostic contract to
-migrate.
+`has_playback_control` describes the live control connection, not a sequenced
+administrator stop capability. The administrator commands below authorize the
+administrator separately and bind the exact target session; the caller-bound
+user stop cannot be reused by forging the target account/profile context.
 
-`GET /api/v2/admin/stats` exposes the existing dashboard statistics provider,
-including cached aggregates, explicit refresh, PostgreSQL fallback and the
-account-count fallback when PostgreSQL is absent. Query/TTL semantics are unchanged.
-Provider history remains visible after a provider is unregistered; absent rows
-serialize as an empty list and last-sync times use UTC milliseconds. The actual
-web query and manual-refresh cache writer share the captured authority key and
-reject results decoded after an authority switch. These are aggregate observations,
-not an atomic cluster snapshot. No native or Jellyfin caller uses this admin read.
+### Session egress
 
-There is no setting for whether profiles may add rule rows: they always may.
-`GET`/`PUT /api/v2/admin/settings/sections` (`getAdminSectionSettings`,
-`updateAdminSectionSettings`) were removed before the v2 lock. A stored `sections.allow_profile_custom_sections` row is ignored.
+With `egress: true` in the capabilities, the detailed list accepts
+`include_egress=true`, and each row it returns may then carry `egress`, the bytes
+Silo has sent to the viewer for that playback session so far. Send
+`include_egress` only after the capabilities report `egress`: v2 rejects query
+parameters a server does not declare. During a rolling upgrade an older server
+answers `include_egress` with a 422 validation failure. Behind a load balancer
+the capabilities can come from an upgraded server and the list from one that is
+not, so after a 422 leave the parameter off for a few minutes before trying it
+again rather than following the capabilities straight back into the same
+failure. `egress: true` means stream telemetry is enabled on the server; the web
+Activity views do not request it.
 
-### Offline-download preparation
+- `bytes` sums what every API server and proxy node reporting stream telemetry
+  sent the viewer. A hop between Silo's own nodes, such as a transcode node
+  feeding the API server, is not counted, so a transcoded session counts once. A
+  proxy node with stream telemetry turned off contributes nothing, so its
+  sessions count only what an API server sent them, such as playlists.
+- `measured_at` is when the newest of the servers counting the session took its
+  count, on that server's clock. Every API server answers the same instant for
+  the same reports. Servers report about once a second and their clocks can
+  differ slightly, so rates over short intervals can jitter.
+- `series` is an opaque token naming the set of servers behind `bytes`. It changes
+  when one of them starts or stops counting the session, stops reporting, or
+  restarts.
 
-`GET /api/v2/admin/downloads/preparations` lists the server-side remux and
-transcode jobs that turn library files into offline downloads. Items come in
-this order: running jobs, jobs waiting to retry, the queue in claim order (with
-a 1-based `queue_position`), paused jobs in claim order (with `paused_at`), and
-jobs that failed in the last 24 hours, newest first. `limit` (1–500, default
-200) caps the items; `counts` (`running`, `queued`, `retrying`, `paused`,
-`failed_recent`) always covers every listed job, so a client can tell when items
-were cut. Each item carries its source and output
-recipe, the worker of the current or last attempt (`server` with the API node
-id, or `node` with the transcode node id and name), attempt counts, the last
-error, the latest `progress` reading (`encoded_seconds`, `duration_seconds`,
-`speed`, `updated_at`) of a running job, `progress_unavailable` when the worker
-cannot report progress, the `log_session_id` its FFmpeg output is logged under,
-and the download rows waiting on it with their account, profile, and device.
-A scoped API key receives items without `error`, because failure text can quote
-file paths.
+A row omits `egress` when the count is unknown: stream telemetry is off, its
+merged view is not built yet, the last refresh of that view failed, the session
+used more routes than telemetry tracks per session, a server counting it reports
+a capture time further ahead of the answering API server's clock than telemetry
+tolerates, or telemetry has no record of the session. Omission is not zero. A server that stops reporting leaves the count
+of each session it served, which changes that session's `series`; other sessions
+keep theirs. When a server records more observations than its telemetry cap
+allows, the excess is not attributed to a session, and `bytes` undercounts without
+being omitted. The `session` row in `session.*` events never carries `egress`.
 
-`POST /api/v2/admin/downloads/preparations/pause`, `/resume`, and `/cancel`
-take `{"ids": [...]}` (1–500 job ids) and return one `{id, outcome}` per
-distinct id in request order. `outcome` is `applied`, `unchanged` (already in
-the requested state), `not_found` (no such job is being prepared: it finished,
-was canceled, was stopped because no download needs it any more, or never
-existed), or `not_applicable` (pausing or resuming a
-failed job). Pause keeps a job's queue position but no worker claims it until
-it is resumed; a running encode stops and restarts from the beginning on resume,
-and the stopped attempt does not count against the job. Its waiting downloads
-stay `preparing`. Resume returns the job to the queue, or to a retry backoff
-that has not elapsed. Cancel removes running, queued, retrying, paused, and
-failed jobs; every download still waiting on a canceled job becomes `failed`
-with `error_message` `Canceled by an administrator`. A job that finished
-preparing is never touched. The three operations are idempotent.
+When stream telemetry is not shared between servers (no Redis, or
+`SILO_STREAM_TELEMETRY_DISTRIBUTED` off), `egress` counts only what the API server
+answering the list sent itself, and rows whose media a proxy node delivered
+(`routing_egress_node_id` present) omit it.
 
-`GET /api/v2/admin/downloads/preparations/capabilities` reports availability,
-the realtime channel (`download_preparations`), the failure window in seconds,
-and `controls` when pause, resume, and cancel are available. The admin-only channel publishes `download_preparation.changed`
-(`{id}`) when a job is queued, claimed, assigned a worker, finishes, fails, is
-requeued, paused, resumed, canceled, or stopped because no download needs it,
-and when a user adds or removes a download waiting on it, and `download_preparation.progress` (`{id, progress}`) at most every
-five seconds per running job. The subscription snapshot is `null`; re-read the
-list after subscribing. See
-[preparation progress](downloads-api.md#preparation-progress-admin) for how the
-server records it.
+To chart bandwidth, poll the list and keep, per session, the last observation you
+accepted as its baseline:
 
-### Offline-download storage
+1. Ignore an observation whose `measured_at` is not newer than the baseline's. A
+   load balancer can send a poll to an API server whose view is older, even one
+   from before the last `series` change; that observation is neither counted nor
+   a new baseline.
+2. When `series` differs from the baseline's, or `bytes` fell, make the
+   observation the new baseline and count nothing for that interval. `bytes` can
+   restart within a series after the session is idle long enough for telemetry
+   to forget it (five minutes by default). A client that polls less often than
+   that can miss the restart and undercount the interval.
+3. Otherwise the session sent `Δbytes` over `Δmeasured_at`; the observation
+   becomes the baseline.
 
-These operations show where prepared download files are, how much space they take,
-and which devices hold copies, and let an administrator free space or revoke device
-copies. [Prepared download storage](architecture/download-storage.md) describes the
-retention rule, budgets, measurement, and revocation they act on. Every operation
-requires an acting administrator; the mutations are refused in demo mode.
+Sum the rates by `stream_location` for local and remote, by `user_id` for accounts
+(or `profile_id` for profiles), and by `user_id` with `device_id` for devices,
+taking device names from `GET /api/v2/admin/devices` by both fields, not
+`device_id` alone. Each session counts under its row's `stream_location`, as
+[playback node routing](#playback-node-routing) describes it. The figure is best
+effort: a play shorter than two observations, and the part after the last
+observation, are not counted. Only playback sessions are counted. Offline
+download transfers remain in the `download_egress_kbps` series of
+`GET /api/v2/admin/stats/timeseries`.
 
-`GET /api/v2/admin/downloads/storage/capabilities` reports `available`, the realtime
-channel (`download_preparations`), and `devices` and `revocation` when device copies
-can be listed and revoked.
-
-`GET /api/v2/admin/downloads/storage` returns one entry per location, the server
-first and then transcode nodes by name, plus the settings that govern them
-(`cache_hours`, `disk_ceiling_percent`, `default_budget_bytes`,
-`stale_device_days`), `preparing_jobs`, and `freed_last_30_days_bytes`. A location
-carries its `key` (`server` or `node:<id>`), `name`, `online`, `dir` (for a node,
-the directory it was last listed in, which is the one it uses), `dir_source` (where
-the configured directory comes from), `pending_dir` (a node's configured directory
-when it differs from `dir`; the node moves there when it restarts), the latest on-disk `usage` (absent until one is reported), what Silo's
-records say is `in_use` and `cached` (files and bytes), `waiting_downloads`,
-`stale_waiting_bytes` (in-use bytes kept only for devices not seen within
-`stale_device_days`), `untracked_files` and `untracked_bytes` from the last
-reconciliation, its `budget_bytes` and `budget_source`, `cleanup_backlog` (node
-files queued for deletion), `storage_full` (over its budget or the disk ceiling with
-nothing left to free: a full node gets no new preparations, and while the server is
-full, jobs that would be prepared on it wait), and `replicas_disagree` when API replicas
-report different directories for the server's files.
-
-`GET /api/v2/admin/downloads/storage/files` lists prepared files with their
-`state` (`in_use`, `cached`, or `expired`), recipe, location, size, `last_used_at`,
-a cached file's `expires_at`, and how many downloads are waiting on, downloading, or
-finished with it. Filters: `location`, `state` (ready files by default), `format`,
-`library_id`, `q` (title). `sort` is `size` (default), `last_used`, or `created`.
-Keyset-paged with `limit` and `cursor`.
-
-`POST /api/v2/admin/downloads/storage/files/delete` takes `{"ids": [...]}`
-(1–500) and `include_in_use`, and returns one `{id, outcome, bytes}` per distinct id
-in request order. `outcome` is `deleted`, `requeued` (it was in use and
-`include_in_use` was set: deleted and queued to be prepared again for the waiting
-downloads), `in_use` (refused), `not_found`, `not_ready`, or `failed` (an error
-stopped this file's delete; the other files went ahead, and a file left on disk is
-reported as untracked). Devices that finished keep their copies. A file a download linked in the last minute is refused.
-
-`POST /api/v2/admin/downloads/storage/locations/{location}/cleanup` runs clean-up at
-one location now and returns `freed_bytes`; `0` when nothing was due or another
-replica was already cleaning up. An unknown location is `404`.
-`POST /api/v2/admin/downloads/storage/locations/{location}/untracked/delete` lists
-the directory again and deletes files named like Silo's prepared files that no
-prepared-file record accounts for and that nothing has written to for an hour,
-returning `files` and `bytes` deleted and `failed_files` it could not delete (they stay
-untracked); other files in the directory are never touched. It
-answers `404` for an unknown location and `503` when the directory cannot be listed
-(an offline node). Filters and bodies that name an account, library, or node id larger
-than the database holds are `422`.
-
-`GET /api/v2/admin/downloads/storage/events` lists clean-up and revocation history,
-newest first, one row per batch (a maintenance pass or an administrator action) at
-one location for one reason and account:
-`reason`, `location` (`server`, `node:<id>`, or `device`), `count`, `bytes`, up to
-three `titles`, `detail` (an administrator's reason or a note), `actor`, and for
-revocations `account`. Filters: `reason`, `location`, `days` (0–90; 0 for all kept
-history).
-
-`GET /api/v2/admin/downloads/devices` lists every device holding managed downloads,
-across accounts: account, profile, device, `last_seen_at` (last registry sync or
-download request), `stale`, counts of copies by state, `revoked` copies waiting for
-the device, `bytes_on_device` (finished copies, including revoked ones the device has
-not yet confirmed deleting), and active series `monitors`.
-Filters: `q`, `stale`, `platform`; `sort` is `last_seen` (longest unseen first,
-default) or `size`. `GET /api/v2/admin/downloads/entries` lists the managed
-downloads themselves, filtered by `user_id`, `profile_id`, `device_id`, or `status`,
-with where each one's prepared file is and any revocation.
-
-`POST /api/v2/admin/downloads/revoke` takes either `ids` (up to 500 download ids)
-or `user_id`, `profile_id`, and `device_id` for every download on one device, plus
-optional `pause_monitors` (whole-device only) and `reason` (up to 500 characters,
-kept in history). It returns `revoked` (newly revoked; already revoked rows are not
-counted), `bytes` (the size of the revoked copies the device had finished
-downloading), `paused_monitors`, and `download_ids`. The server stops serving
-the files at once; an app that supports revocation deletes its copies at its next
-sync and then deletes the entries (see
-[downloads-api.md](downloads-api.md#93-robustness-rules)).
-
-The `download_preparations` channel also carries `download_storage.changed` (`{}`)
-after a clean-up pass that freed bytes or any of these actions; re-read the
-views that are open.
-
-### Sequenced administrator playback commands (v2)
+## Sequenced administrator playback commands
 
 `POST /api/v2/admin/sessions/{session_id}/pause`, `/resume`, `/stop` and
 `/message` carry an ordered command identity the
@@ -2543,6 +2862,18 @@ by any other route. It answers deterministically:
 - Pause, resume and message require a live realtime lane (`409 conflict`
   otherwise). Stop without a lane answers `delivery: "fallback_scheduled"` and
   the server ends the session after the deadline.
+- `delivery: "dispatched"` means the command was written to the session's
+  realtime connection. The receipt does not say whether the player confirmed
+  it: a pause, resume or stop the player confirms later still reads
+  `dispatched`, and a connection whose player went away without closing it
+  still takes the write until the server's ping times out (about 30 seconds).
+- A message waits up to 3 seconds for the player's result before answering.
+  `delivery: "acknowledged"` means the player answered that it received the
+  message; Android answers before it shows the notice. With no answer in time,
+  or a rejection, the receipt stays `dispatched`, so the message may not have
+  been shown. A replay reports the same delivery as the first request; one
+  that arrives during the wait waits for the same answer. Other commands do
+  not wait.
 - A pause, resume or stop the player does not confirm before its deadline ends
   the session. The session's playback attempt is then
   recorded as ended by an administrator, so the player is told to leave
@@ -2568,8 +2899,7 @@ answer, a different command, or a profile or account change drops it. They
 raise the allocation floor from a stale refusal's `X-Silo-Latest-Sequence`.
 Terminate has its own operation, described next.
 
-
-### Administrator terminate (v2)
+## Administrator terminate
 
 `POST /api/v2/admin/sessions/{session_id}/terminate`
 (`terminateAdminPlaybackSession`) revokes before it notifies: the server first revokes the
@@ -2648,52 +2978,235 @@ revocation seam is wired. The web
 session actions send terminate through this operation under captured
 administrator authority and show both facts.
 
-### General settings writes in v2
+## Offline-download preparation
 
-`PUT /api/v2/admin/settings` accepts `{ "values": { "key": "value" } }`;
-`PUT /api/v2/admin/settings/{key}` accepts `{ "value": "value" }`. Both require
-an acting administrator and `If-Match` from the stored or effective settings GET.
-`If-None-Match` is an optional additional exclusion. Null values are rejected.
-The validator covers raw stored settings and effective defaults, including hidden
-secret changes, using a keyed digest bound to the acting account/profile/access
-scope. Neither raw secrets nor digest inputs are returned to the client.
+`GET /api/v2/admin/downloads/preparations` lists the server-side remux and
+transcode jobs that turn library files into offline downloads. Items come in
+this order: running jobs, jobs waiting to retry, the queue in claim order (with
+a 1-based `queue_position`), paused jobs in claim order (with `paused_at`), and
+jobs that failed in the last 24 hours, newest first. `limit` (1–500, default
+200) caps the items; `counts` (`running`, `queued`, `retrying`, `paused`,
+`failed_recent`) always covers every listed job, so a client can tell when items
+were cut. Each item carries its source and output
+recipe, the worker of the current or last attempt (`server` with the API node
+id, or `node` with the transcode node id and name), attempt counts, the last
+error, the latest `progress` reading (`encoded_seconds`, `duration_seconds`,
+`speed`, `updated_at`) of a running job, `progress_unavailable` when the worker
+cannot report progress, the `log_session_id` its FFmpeg output is logged under,
+and the download rows waiting on it with their account, profile, and device.
+A scoped API key receives items without `error`, because failure text can quote
+file paths.
 
-The service checks the precondition before prerequisite checks and again against
-the current settings inside the existing atomic update. A stale request returns
-412 without writing settings or publishing settings notifications. A successful
-response is a redacted update receipt, not a new canonical settings snapshot.
-The batch PUT returns the settings ETag captured from its resulting state under
-the transaction lock. Read settings again before preparing another edit. Retained
-drafts may advance automatically only when that read's validator exactly matches
-the acknowledged batch validator; an intervening writer's snapshot cannot rebase
-them. Batch validation considers the
-prospective combined values. Single-key validation preserves the existing paired
-setting repair behavior. Empty values retain the established clear/default rules.
-Machine-managed keys, including the `auth.jwt_secret` and
-`audiobooks.abs.jwt_secret` signing keys the server generates itself, are
-refused with `422 validation_failed` (`400 bad_request` on `/api/v1`) and the
-detail `<key> is managed internally`, and nothing is written. The batch PUT
-checks `If-Match` before the keys, so a stale validator still answers 412.
+`POST /api/v2/admin/downloads/preparations/pause`, `/resume`, and `/cancel`
+take `{"ids": [...]}` (1–500 job ids) and return one `{id, outcome}` per
+distinct id in request order. `outcome` is `applied`, `unchanged` (already in
+the requested state), `not_found` (no such job is being prepared: it finished,
+was canceled, was stopped because no download needs it any more, or never
+existed), or `not_applicable` (pausing or resuming a
+failed job). Pause keeps a job's queue position but no worker claims it until
+it is resumed; a running encode stops and restarts from the beginning on resume,
+and the stopped attempt does not count against the job. Its waiting downloads
+stay `preparing`. Resume returns the job to the queue, or to a retry backoff
+that has not elapsed. Cancel removes running, queued, retrying, paused, and
+failed jobs; every download still waiting on a canceled job becomes `failed`
+with `error_message` `Canceled by an administrator`. A job that finished
+preparing is never touched. The three operations are idempotent.
 
-Both writes are nonretryable. Enabling diagnostics can probe storage before the
-transaction, a change to the Redis connection connects to Redis before it (see
-[Saving the Redis connection](admin-settings-api.md#saving-the-redis-connection)),
-and runtime notifications after commit are not durable command receipts. A
-lost response does not establish whether the update committed. The
-web captures the displayed validator, copied values and acting profile before an
-offline pause, does not refresh/replay a failed mutation, and keeps dirty edits on
-the original baseline across background reads and 412 responses. Changing acting
-authority clears local drafts. The diagnostics upload toggle uses the same guarded
-single-setting writer.
+`GET /api/v2/admin/downloads/preparations/capabilities` reports availability,
+the realtime channel (`download_preparations`), the failure window in seconds,
+and `controls` when pause, resume, and cancel are available. The admin-only channel publishes `download_preparation.changed`
+(`{id}`) when a job is queued, claimed, assigned a worker, finishes, fails, is
+requeued, paused, resumed, canceled, or stopped because no download needs it,
+and when a user adds or removes a download waiting on it, and `download_preparation.progress` (`{id, progress}`) at most every
+five seconds per running job. The subscription snapshot is `null`; re-read the
+list after subscribing. See
+[preparation progress](downloads-api.md#preparation-progress-admin) for how the
+server records it.
 
-Trusted-proxy reloads serialize each authoritative read and resolver application
-within an API process. Direct settings callbacks, Redis notifications and config
-watchers use that same ordering; a failed read retains the previous trusted set.
-This prevents an older local read from overwriting a newer applied value. It does
-not make settings notifications a durable queue or provide simultaneous trust
-updates across replicas.
+## Offline-download storage
 
-### Jellyfin compatibility settings patch in v2
+These operations show where prepared download files are, how much space they take,
+and which devices hold copies, and let an administrator free space or revoke device
+copies. [Prepared download storage](architecture/download-storage.md) describes the
+retention rule, budgets, measurement, and revocation they act on. Every operation
+requires an acting administrator; the mutations are refused in demo mode.
+
+`GET /api/v2/admin/downloads/storage/capabilities` reports `available`, the realtime
+channel (`download_preparations`), `devices` and `revocation` when device copies
+can be listed and revoked, `client_ip` when download rows carry
+`created_client_ip` and `last_client_ip`, and `change_events` when the admin-only
+`downloads` realtime channel carries `download.changed` (see
+[download changes](realtime-api.md#download-changes)).
+
+`GET /api/v2/admin/downloads/storage` returns one entry per location, the server
+first and then transcode nodes by name, plus the settings that govern them
+(`cache_hours`, `disk_ceiling_percent`, `default_budget_bytes`,
+`stale_device_days`), `preparing_jobs`, and `freed_last_30_days_bytes`. A location
+carries its `key` (`server` or `node:<id>`), `name`, `online`, `dir` (for a node,
+the directory it was last listed in, which is the one it uses), `dir_source` (where
+the configured directory comes from), `pending_dir` (a node's configured directory
+when it differs from `dir`; the node moves there when it restarts), the latest on-disk `usage` (absent until one is reported), what Silo's
+records say is `in_use` and `cached` (files and bytes), `waiting_downloads`,
+`stale_waiting_bytes` (in-use bytes kept only for devices not seen within
+`stale_device_days`), `untracked_files` and `untracked_bytes` from the last
+reconciliation, its `budget_bytes` and `budget_source`, `cleanup_backlog` (node
+files queued for deletion), `storage_full` (over its budget or the disk ceiling with
+nothing left to free: a full node gets no new preparations, and while the server is
+full, jobs that would be prepared on it wait), and `replicas_disagree` when API replicas
+report different directories for the server's files.
+
+`GET /api/v2/admin/downloads/storage/files` lists prepared files with their
+`state` (`in_use`, `cached`, or `expired`), recipe, location, size, `last_used_at`,
+a cached file's `expires_at`, and how many downloads are waiting on, downloading, or
+finished with it. Filters: `location`, `state` (ready files by default), `format`,
+`library_id`, `q` (title). `sort` is `size` (default), `last_used`, or `created`.
+Keyset-paged with `limit` and `cursor`.
+
+`POST /api/v2/admin/downloads/storage/files/delete` takes `{"ids": [...]}`
+(1–500) and `include_in_use`, and returns one `{id, outcome, bytes}` per distinct id
+in request order. `outcome` is `deleted`, `requeued` (it was in use and
+`include_in_use` was set: deleted and queued to be prepared again for the waiting
+downloads), `in_use` (refused), `not_found`, `not_ready`, or `failed` (an error
+stopped this file's delete; the other files went ahead, and a file left on disk is
+reported as untracked). Devices that finished keep their copies. A file a download linked in the last minute is refused.
+
+`POST /api/v2/admin/downloads/storage/locations/{location}/cleanup` runs clean-up at
+one location now and returns `freed_bytes`; `0` when nothing was due or another
+replica was already cleaning up. An unknown location is `404`.
+`POST /api/v2/admin/downloads/storage/locations/{location}/untracked/delete` lists
+the directory again and deletes files named like Silo's prepared files that no
+prepared-file record accounts for and that nothing has written to for an hour,
+returning `files` and `bytes` deleted and `failed_files` it could not delete (they stay
+untracked); other files in the directory are never touched. It
+answers `404` for an unknown location and `503` when the directory cannot be listed
+(an offline node). Filters and bodies that name an account, library, or node id larger
+than the database holds are `422`.
+
+`GET /api/v2/admin/downloads/storage/events` lists clean-up and revocation history,
+newest first, one row per batch (a maintenance pass or an administrator action) at
+one location for one reason and account:
+`reason`, `location` (`server`, `node:<id>`, or `device`), `count`, `bytes`, up to
+three `titles`, `detail` (an administrator's reason or a note), `actor`, and for
+revocations `account`. Filters: `reason`, `location`, `days` (0–90; 0 for all kept
+history).
+
+`GET /api/v2/admin/downloads/devices` lists every device holding managed downloads,
+across accounts: account, profile, device, `last_seen_at` (last registry sync or
+download request), `stale`, counts of copies by state, `revoked` copies waiting for
+the device, `bytes_on_device` (finished copies, including revoked ones the device has
+not yet confirmed deleting), and active series `monitors`.
+Filters: `q`, `stale`, `platform`; `sort` is `last_seen` (longest unseen first,
+default) or `size`. `GET /api/v2/admin/downloads/entries` lists the managed
+downloads themselves, filtered by `user_id`, `profile_id`, `device_id`, or `status`,
+with where each one's prepared file is, any revocation, and the device's
+`created_client_ip` and `last_client_ip` (see
+[client addresses](downloads-api.md#client-addresses-admin)).
+
+`POST /api/v2/admin/downloads/revoke` takes either `ids` (up to 500 download ids)
+or `user_id`, `profile_id`, and `device_id` for every download on one device, plus
+optional `pause_monitors` (whole-device only) and `reason` (up to 500 characters,
+kept in history). It returns `revoked` (newly revoked; already revoked rows are not
+counted), `bytes` (the size of the revoked copies the device had finished
+downloading), `paused_monitors`, and `download_ids`. The server stops serving
+the files at once; an app that supports revocation deletes its copies at its next
+sync and then deletes the entries (see
+[downloads-api.md](downloads-api.md#93-robustness-rules)).
+
+The `download_preparations` channel also carries `download_storage.changed` (`{}`)
+after a clean-up pass that freed bytes or any of these actions; re-read the
+views that are open.
+
+## SMTP configuration test
+
+`POST /api/v2/admin/email/test` (`sendAdminTestEmail`) accepts `{ "to": "recipient@example.test" }`
+and synchronously submits one test message through the saved SMTP settings.
+It requires acting-administrator access. A 200 response contains `ok`,
+`duration_ms`, and an optional safe explanation when the mail server did not
+confirm the send. Invalid recipients return 422; an unavailable sender returns
+503. The response excludes provider error text.
+
+This operation is non-retryable: a lost response does not prove the message was
+not sent. There is no durable job or replay identity. The web captures the
+recipient and profile when the administrator submits, prevents another dispatch
+while pending, and disables authentication replay. A profile change suppresses
+late result presentation.
+
+## Rate-limit configuration
+
+`GET /api/v2/admin/rate-limits/config` returns desired rate-limit settings with a
+strong, administrator/profile-bound ETag and conditional read support. It includes
+API-key tiers, authentication endpoint budgets, and `session_quota` (`mode` of
+`off`, `log` or `enforce`, `requests_per_hour`, `burst`; see Session quota in
+[auth-api.md](auth-api.md#session-quota)). Map entries remain extensible.
+`GET /api/v2/admin/rate-limits/status` returns process-local `active`, optional
+`active_backend`, and `redis_available`. The latter reflects valid persisted or
+bootstrap Redis configuration, not a successful reachability probe. Both reads
+require acting-administrator authority and report missing dependencies as 503.
+
+Runtime observations are separate from the canonical configuration validator.
+The web reads both under captured account/profile authority and discards results
+after an authority change. The two reads are not an atomic runtime snapshot;
+backend changes may require a restart.
+
+`PATCH /api/v2/admin/rate-limits/config` merges supplied configuration fields;
+omitted fields and map entries keep their values, while explicit null is rejected.
+An `If-Match` validator is required. Both conditional headers are evaluated against
+the canonical configuration inside the same settings transaction that validates
+and saves changes, including wildcard conditions and Redis backend eligibility.
+A stale request returns 412 with the current validator. Invalid budgets or backend
+selection return 422, as does a `session_quota` with an unknown mode or a burst that
+would take more than a week to refill (more than 168 times `requests_per_hour`). Success returns `status` and `restart_required`; this receipt
+is not the canonical configuration and does not carry an ETag. Read config again
+for the next edit.
+
+Unchanged configuration causes no write or reload. After a change, local reloads
+serialize the store read and configuration application so an older concurrent
+reload cannot overwrite a newer snapshot. Backend changes or enabling an absent
+limiter may require restart. Multi-instance reload event publication remains best
+effort; a successful save is not a durable cluster-wide application receipt. A
+post-commit failure can leave settings saved, so clients should reload and inspect
+state before another edit.
+
+The web captures the draft, displayed validator and account/profile authority at
+Save, before awaiting the preceding general-settings save. Offline queued writes
+retain that intent. It never refreshes/replays, retries or rebases automatically;
+a 412 asks the administrator to reload and review. Draft hydration includes
+validator and authority identity so edits cannot carry into another profile's
+otherwise identical configuration.
+
+## Setup completion marker
+
+`setup.completed` is an ordinary boolean server setting. The web setup wizard
+writes it as `true` from its final screen, and the public `GET
+/api/v2/system/setup` response reports it as `wizard_completed` (only once
+`needs_setup` is false). The web client redirects `/setup` to the admin area
+whenever it is true. The migration that introduced the key set it for every
+install that already had an account, since those had finished or abandoned
+setup on a build that could not record it. Clearing it through the settings
+API reopens the wizard for the next admin visit; nothing else reads it.
+
+## Profile custom sections
+
+There is no setting for whether profiles may add rule rows: they always may.
+`GET`/`PUT /api/v2/admin/settings/sections` (`getAdminSectionSettings`,
+`updateAdminSectionSettings`) were removed before the v2 lock. A stored `sections.allow_profile_custom_sections` row is ignored.
+
+## Jellyfin compatibility status
+
+`GET /api/v2/admin/jellyfin-compat/status` requires acting-administrator authority
+and reads the configured compatibility and local web-component status: configured
+API/web states, versions, provenance, installer prerequisites, restart
+indication and local operation progress. This is not a
+listener-health probe or a durable cluster-wide job receipt. The underlying reader
+can reconcile stale installation locks on the local filesystem.
+
+Installation and operation timestamps use UTC milliseconds; missing or malformed
+historical timestamps are omitted. No operation is represented by an absent
+`operation`, and missing prerequisites are an empty array. The web preserves its
+refresh cadence and discards status decoded after an account/profile change. The
+read does not install, update or remove anything, or contact a provider.
+
+## Jellyfin compatibility settings patch
 
 `PATCH /api/v2/admin/jellyfin-compat/settings` accepts the existing optional
 `enabled`, `public_url`, `server_name`, `emulated_server_version`, `web_enabled`,
@@ -2715,127 +3228,63 @@ existing web serving toggle captures its displayed settings validator, copied
 patch and profile before an offline pause, disables authentication replay, and
 invalidates the exact compatibility status scope only for the active authority.
 
-### Dashboard capability discovery in v2
+## Autoscan administration
 
-`GET /api/v2/admin/dashboard/capabilities` returns the twelve dashboard support
-flags to an acting administrator. These describe the v2 surface in the API build;
-they do not promise that a database or other runtime dependency is healthy.
+These operations configure Autoscan sources, the download-manager connections
+they bind, and Autoscan settings, and read its activity. Webhook delivery itself
+is in [the Autoscan delivery API](autoscan-delivery-api.md).
 
-`timeseries`, `playback_activity`, `top_activity`, `health`, `watch_providers`,
-`downloads_stats`, `egress_totals`, `egress_by_source`, `streams_by_method` and
-`api_clients` are true for
-the existing v2 dashboard operations. `server_layouts` remains false until the full
-layout lifecycle is accepted, although layout read, save and reset are served.
-`log_level_list` is true for the accepted multi-level application-log reader.
+### Autoscan callback URL display
 
-### Retained application-log read in v2
+The autoscan administrator UI displays and copies the accepted
+`/api/v2/autoscan/webhooks/{token}` delivery URL, including immediately created or
+rotated source responses. The UI projects any `/api/v1` delivery path to v2 and
+preserves the configured host, deployment prefix, query and existing secret. An
+already-v2 URL is unchanged.
 
-`GET /api/v2/admin/logs/app` returns a paginated `items` collection for an acting
-administrator. `limit` defaults to 50 and accepts 1–200. Filters retain the existing
-`level` (comma-separated, trimmed/lowercased/deduplicated), `component`, `node_id`,
-`request_id`, `user_id`, `session_id`, `playback_session_id`, `q`, `from` and `to`
-meanings. Session fields distinguish login sessions from playback sessions.
-Time bounds remain inclusive; text search retains its existing SQL ILIKE behavior.
+The server does not update existing download-manager connections. Displaying or
+copying the URL does not rotate the secret, update a provider, send a test
+delivery or replay an event. The retired `/api/v1/autoscan/webhooks/{token}`
+URL answers `410 Gone`, so operators must replace a v1 URL saved in an existing
+download-manager connection.
 
-The repository still fetches at most limit+1 entries ordered by descending
-(timestamp, id). V2 wraps the original source cursor in a signature bound to the
-acting account/profile/access scope, normalized filters and page size. The cursor
-retains the source timestamp's full precision even though returned timestamps
-use UTC milliseconds. This live traversal is not a snapshot and does not promise
-coverage of entries committed later with older timestamps or retained after a
-retention sweep.
+`GET /api/v2/admin/autoscan/sources` returns administrator-only source metadata in
+signed, account/profile/page-size-bound cursor pages ordered by label then source
+ID. Each page retains the existing full configured-source and batched endpoint
+queries; it is not a database-bounded query or a snapshot. Existing token reveal
+failures preserve webhook status while omitting the URL. Successful reveals emit
+the v2 delivery path using the existing token and configured public base.
 
-Identifiers use decimal strings. `attrs` is the logging component's structured
-JSON extension bag; this read preserves existing collector redaction and data
-semantics. Database errors remain private. The FFmpeg activity panel and recent
-errors widget use the scoped v2 reader. Their existing numeric UI model checks
-safe-integer conversion and visibly rejects unrepresentable identifiers rather
-than rounding them. The main log-viewer websocket, its cursor protocol and audit
-logs remain separate.
+Source timestamps use UTC milliseconds. Path rewrites remain an array; connection
+identity and stored source configuration retain their existing meanings.
+`webhook_last_received_at` counts provider Test events and deliveries the source
+accepted; a delivery dropped because the source or Autoscan was disabled does not
+update it (see [Autoscan delivery API](autoscan-delivery-api.md)). The web
+collects at most 100 pages of 100 sources, rejects missing/repeated continuations
+or overflow, and discards source URLs decoded after an authority change. Reads do
+not create sources, rotate tokens, dispatch events or update external providers.
 
-### Administrator log stream handshake in v2
+Autoscan settings and status reads are available at `GET /api/v2/admin/autoscan/settings`
+and `GET /api/v2/admin/autoscan/status`. The settings validator describes desired
+configuration and is scoped to the acting administrator/profile. Status combines
+sequential source, poll and queue reads; it is not an atomic scheduler snapshot.
+Running poll IDs are opaque strings and timestamps use UTC milliseconds. Source
+observations omit webhook credentials and source configuration. The web settings
+and activity queries use these reads under captured authority and retain their
+existing refresh cadence.
 
-`GET /api/v2/admin/logs/ws` is retained as a plain WebSocket path with a documented
-handshake, like the realtime events and playback control sockets. Its v2 form is
-`GET /api/v2/admin/logs/ws` (`connectAdminLogsSocket`), registered as a raw handshake in
-`openapi.json` through the raw-operation registry rather than a Huma operation.
+`GET /api/v2/admin/autoscan/connections` lists configured connections using a
+signed administrator/profile/limit-bound name-and-ID cursor. Each page enumerates
+the full configured connection list; concurrent edits can reorder the live list.
+The response preserves connection metadata and `has_api_key`, while excluding
+credential references and resolved secrets. Reading does not contact a provider.
+The existing web picker drains bounded pages under captured authority, and the web
+writes connections through the v2
+[create](#create-an-autoscan-connection),
+[update](#update-an-autoscan-connection) and
+[delete](#delete-an-autoscan-connection) operations.
 
-`GET /api/v2/admin/logs/ws/capabilities` (`getAdminLogsSocketCapabilities`) reports whether
-the handshake is served on this process, the protocol (`silo.admin-logs.v2`) and the stream
-selections (`app`, `audit`). `POST /api/v2/admin/logs/ws-ticket` (`createAdminLogsSocketTicket`)
-delegates the acting administrator's current access-token login session for one connection.
-API keys and credentials without a bounded expiry cannot mint; a login whose effective role is
-not administrator (a secondary profile on an administrator account, or a profile-less session
-on a household with a PIN-protected or access-limited profile) is refused with 403. The
-ticket is opaque, single-use, expires within 30 seconds and binds the account, login session,
-role, profile proof and resolved access scope. The response carries `ticket`, `expires_in`,
-`max_connection_seconds` (300) and `protocol`, is not cached, and minting is naturally
-idempotent in effect: extra credentials are unused orphans that expire.
-
-Connect to `/api/v2/admin/logs/ws` offering exactly `silo.admin-logs.v2` then
-`silo.ticket.<ticket>`; the server echoes only the first. The query carries the stream
-selection (`stream=app|audit`, required) and the same filters as `GET /admin/logs/app` and
-`GET /admin/logs/audit` (`limit`, `cursor`, `level`, `component`, `node_id`, `q`, `method`,
-`path_prefix`, `status_code`, `client_ip`, `request_id`, `user_id`, `session_id`,
-`playback_session_id`, `from`, `to`); a `token` or `ticket` query, a request body, a foreign
-Origin, a missing protocol, an invalid stream or filter, or a malformed upgrade is refused
-before the credential is consumed. After consumption the login session, account, profile
-proof and administrator role are validated again before 101.
-
-The connection ends at the earlier of five minutes or access-token expiry, and the handler
-rechecks session, account, profile and administrator role every 15 seconds with a two-second
-bound; a failed check or a demotion closes the socket, including once the household of a
-profile-less session gains a PIN-protected or access-limited profile. Reconnect with a newly minted credential;
-this is bounded revocation detection, not instantaneous. Without Redis the ticket is
-process-local and requires affinity to the minting node.
-
-The frames after the upgrade are one `snapshot` (`entries`, `next_cursor`)
-from the matching list route, then buffered `append` frames newer than the snapshot, then live
-`append` frames filtered by the same options and deduplicated by id, or an `error` frame
-followed by close 1011 when a repository read fails. The hub buffers 64 messages per
-connection and drops on overflow; the stream is a live tail, not a gap-free feed. Ping runs
-every 20 seconds with a 30-second pong deadline.
-
-The web logs page mints a ticket under
-captured administrator authority for each connection, offers the protocol pair, never puts a
-credential in the URL, and discards frames after the authority changes. Native clients have
-no log stream caller.
-
-### Retained audit-log read in v2
-
-`GET /api/v2/admin/logs/audit` returns an acting-administrator `items` collection,
-with a default limit of 50 and maximum of 200. It retains inclusive `from`/`to`,
-uppercase-normalized `method`, integer `status_code`, `path_prefix` (existing SQL
-LIKE pattern semantics), `client_ip`, `request_id`, `user_id`, `session_id` and
-`playback_session_id` filters. Client IP accepts IPv4/IPv6 addresses or prefixes;
-prefix host bits remain intact because the source compares PostgreSQL inet values
-for equality, rather than testing subnet containment.
-
-The descending timestamp/ID source cursor is wrapped verbatim in a signed cursor
-bound to acting account/profile/access, normalized filters and page size. Source
-time precision is retained; response timestamps use UTC milliseconds and IDs use
-decimal strings. `user_id` is the subject account; `impersonator_user_id` separately
-identifies the impersonating account when recorded. Existing audit metadata and
-collector redaction behavior are preserved. Audit `user_agent` is diagnostic text:
-capture and persistence keep an owned prefix of at most 512 UTF-8 bytes, replacing
-invalid UTF-8 runs and NUL bytes with U+FFFD. A valid rune crossing the prefix
-boundary is omitted. Newly written rows carry the same metadata in history and
-live updates; history also limits the database projection for older rows without
-rewriting those rows. Request headers and authentication/device identity are
-unaffected. Pagination is a live retained view,
-without snapshot, late-commit or retention completeness guarantees.
-
-The web logs page uses the scoped v2 HTTP readers for application and audit
-history. Choosing **Browse log history** pauses the live stream and loads a fresh
-first page, then **Older** and **Newer** follow the server-issued cursor chain.
-It does not reuse the live snapshot's cursor, because appended messages may have
-trimmed rows from the displayed live tail. Returning to live logs reconnects the
-stream. Changing filters or administrator authority discards the history cursor
-chain; failed history requests show a retry action. The HTTP helpers reject IDs
-outside the numeric UI model's safe range. This browsing mode retains the API's
-live traversal and retention limits described above.
-
-### Autoscan setup descriptor discovery in v2
+### Autoscan setup descriptor discovery
 
 `GET /api/v2/admin/autoscan/scan-source-plugins` lists installed and built-in
 scan-source identities with resolved setup descriptors. The acting-administrator
@@ -2861,15 +3310,15 @@ observed PIN-proof changes without including credentials. Unknown form controls
 use the generic text fallback, and unknown connection requirements remain
 optional. Source writes, callback delivery and provider operations are separate.
 
-### Autoscan rewrite preview in v2
+### Autoscan rewrite preview
 
 `GET /api/v2/admin/autoscan/sources/{id}/rewrite-suggestions` performs the existing
 synchronous comparison between the bound provider's root folders and local library
 paths. The administrator-only response retains `proposed` (from/to/match depth),
 `unmatched`, `ambiguous` (root/candidates), and `covered` groups. These are suggestions,
-not an applied source update or a persisted job. Missing source/connection is404;
-a source without a bound connection is422. Missing service is503; unexpected
-provider/store errors are generic500 without upstream messages or credentials.
+not an applied source update or a persisted job. Missing source/connection is 404;
+a source without a bound connection is 422. Missing service is 503; unexpected
+provider/store errors are generic 500 without upstream messages or credentials.
 
 The existing editor captures source and administrator/profile/PIN authority before
 queuing its explicit read. It disables automatic mutation retries and authentication
@@ -2877,112 +3326,15 @@ replay, rejects stale decoded results and replacement-editor completion, and doe
 not save merely by displaying a preview. Applying selected suggestions remains a
 separate source write; a preview from replaced authority cannot be applied.
 
-### Canonical dashboard-layout read in v2
-
-`GET /api/v2/admin/dashboard/layout` reads the acting administrator account's saved
-layout, shared across that account's profiles. No row returns `layout: null` and
-`updated_at: null`, preserving the local/default arrangement behavior. Stored
-layouts remain client-owned JSON objects; consumers must sanitize widget names and
-spans. The extension object preserves future fields and JSON number precision.
-Timestamps use UTC milliseconds.
-
-The strong conditional-read ETag binds the account, acting profile/access scope,
-stored layout generation, canonical layout object and full stored timestamp. It
-supports If-Match and If-None-Match/304, and a save needs it in If-Match; see
-[Save the administrator dashboard layout (v2)](#save-the-administrator-dashboard-layout-v2)
-and [Reset the administrator dashboard layout (v2)](#reset-the-administrator-dashboard-layout-v2).
-`server_layouts` stays false, so a read alone does not advertise that lifecycle.
-
-The web reader keys its cache by captured service/account authentication context,
-profile and setter-owned non-secret PIN generation, and rejects responses decoded
-after authority changes. Save/reset success invalidates layout query
-variants so active readers fetch the canonical document; it does not seed a local
-timestamp as a server acknowledgement.
-
-### Hardware-acceleration inventory in v2
-
-`GET /api/v2/admin/system/hw-accel` requires an acting administrator and walks
-the hardware inventory synchronously. Enabled healthy
-nodes are queried concurrently within their advertised/configured budgets. The
-first successful node supplies the primary report; no nodes, or all failed nodes,
-falls back to the local host with current playback settings. Failed nodes remain
-visible with a generic error. Node URL userinfo, query and fragment are removed.
-This is a live inventory, not a cluster capability union, snapshot or durable job.
-`resolved` may name an explicitly configured backend whose probe did not verify;
-`detected_backends` carries verification/skipped results. Missing service returns
-503, distinct from an inventory reporting unavailable hardware. Arrays of render
-devices/details are non-null. Existing worker transport and probe cache behavior
-are unchanged; local detection retains its own budget rather than promising
-request cancellation stops every subprocess.
-
-The actual web settings/overview reader captures service/account/profile/PIN
-authority, rejects late decoded responses and partitions cached success by the
-setter-owned PIN generation. Automatic query retries and authentication replay
-are disabled. This contract does not advertise a new hardware support flag.
-
-### Stored plugin repositories in v2
-
-`GET /api/v2/admin/plugins/repositories` reads stored configuration under the
-acting-admin gate. It does not fetch repository
-indexes or require a running plugin. A missing database-backed store returns503;
-private store errors are masked. String IDs, managed status, source kind, configured
-URL and UTC-millisecond timestamps preserve the existing repository meanings.
-
-The collection uses ascending numeric ID and signed continuation bound to account,
-profile/access scope and page limit. Each page enumerates the full stored list;
-this is live pagination, not a snapshot or bounded database query. The web reader
-drains at most100pages and fails visibly on invalid/duplicate identity, unsupported
-source kind or bad continuation rather than publishing a partial list. It captures
-authority and keys cached success by non-secret PIN generation. Repository writes
-invalidate the shared key prefix.
-Plugin installation/runtime compatibility remains a separate gate.
-
-### Stream telemetry parity in v2
-
-`GET /api/v2/admin/stream-telemetry/parity` compares the cached global telemetry
-view with bounded PostgreSQL and Redis legacy session reads. It requires an acting
-administrator. A missing comparison service returns503; disabled telemetry returns
-200 with enabled:false and a reason. An unbuilt view and unavailable legacy source
-remain distinct from an empty successful comparison. No publisher, session storage,
-worker protocol or cutover behavior changes.
-
-The view retains availability, staleness, completeness, missing publishers, clock
-skew and refresh counters; built_at uses UTC milliseconds. Source/cache errors are
-masked. Existing differences retain their explicit truncation counts and absent
-field counts. Each source exposes the existing60000record legacy_scan_limit and
-legacy_may_be_truncated: PostgreSQL reaching the cap is conservatively uncertain;
-Redis uses its actual scan truncation signal. Undecodable Redis records remain
-noted. Reads are not a cross-store snapshot and may race session updates. A report's
-agrees flag ignores fields absent on one side and does not establish completeness
-or authorize retirement/cutover. No first-party web, Swift or Kotlin caller exists
-in the inspected source inventory.
-
-### Creating a plugin repository in v2
-
-`POST /api/v2/admin/plugins/repositories` creates one stored configuration and
-returns201 with the same typed repository projection as the list. URL and display
-name are required; omitted enabled defaults to true. Built-in repository URLs
-remain managed through catalog settings and are rejected here with422. The route
-requires an acting administrator, restricts demo access and reports missing store503.
-It performs the existing single INSERT, not a remote catalog fetch or installation.
-
-Creation has no replay identity or deduplication guarantee and is nonretryable. A
-store/transport failure may leave completion uncertain; it is not proof that no row
-exists. The Add Repository hook copies the submitted body and captures authority
-before queueing, disables mutation retries and authentication replay, and rejects
-stale completion. Successful active-authority creation retains existing plugin
-query invalidations. Failure requires explicit reconciliation before another
-submission; no automatic retry, replacement or legacy fallback occurs.
-
-### Autoscan connection checks in v2
+### Autoscan connection checks
 
 `POST /api/v2/admin/autoscan/connections/test` performs one advisory status check
 without saving a connection. A nonblank connection_id takes precedence over draft
 fields. Otherwise supply base_url or request_integration_id; api_key_ref is input
 only and is never returned. The existing resolver and status checker are reused.
-An unreachable/unauthorized/unresolvable connection remains200 with ok:false and a
+An unreachable/unauthorized/unresolvable connection remains 200 with ok:false and a
 generic error; success returns ok:true and the reported version. Missing stored
-connection404, absent adapter503 and other service failures500 remain distinct.
+connection 404, absent adapter 503 and other service failures 500 remain distinct.
 An installed adapter with an internally missing probe is a service failure, not
 a claim of hardware/provider support. Private upstream error text is never echoed.
 
@@ -2992,7 +3344,7 @@ connection dialogs capture draft/authority at the gesture and reject results fro
 replaced authority, older drafts or a closed/reopened dialog. The check remains
 advisory and never blocks the separate save operation.
 
-### Creating an autoscan connection in v2
+### Create an autoscan connection
 
 `POST /api/v2/admin/autoscan/connections` creates one stored connection and returns
 201 with the credential-free connection projection. Name is required, with either
@@ -3008,7 +3360,7 @@ before queueing, disable retries/auth replay and reject stale completion. A late
 result cannot close a newer connection draft or select the created ID in a changed
 inline source draft.
 
-### Update an autoscan connection (v2)
+### Update an autoscan connection
 
 `PUT /api/v2/admin/autoscan/connections/{id}` (`updateAdminAutoscanConnection`)
 requires an acting administrator and is unavailable in demo mode. The required
@@ -3038,7 +3390,7 @@ keeps them. Editing
 the linked Requests integration itself does not reset markers. A poll that was
 already running does not restore the old marker; see the source update below.
 
-### Delete an autoscan connection (v2)
+### Delete an autoscan connection
 
 `DELETE /api/v2/admin/autoscan/connections/{id}` (`deleteAdminAutoscanConnection`)
 requires an acting administrator and is blocked in demo mode. The existing single
@@ -3051,45 +3403,207 @@ explicit submission. There is no automatic retry, authentication replay or durab
 receipt. The actual web confirmation captures target and authority before queueing
 and fences completion/invalidation to that authority.
 
-### Update a stored plugin repository (v2)
+### Create and update autoscan sources
 
-`PUT /api/v2/admin/plugins/repositories/{id}` (`updateAdminPluginRepository`)
-requires an acting administrator and is blocked in demo mode. IDs are positive
-decimal strings. The partial body accepts url, display_name and enabled; blank
-name/URL values are ignored, nonblank values are preserved, and omitted enabled
-stays unchanged. Managed repository writes return409; missing targets return404.
-The existing store update is followed by a read returning current configuration
-(200), not an atomic write revision. Readback disappearance or failure returns
-uncertain500, as can update failure; missing service returns503. Refresh and
-reconcile before another explicit submission. The enabled switch captures target,
-body and authority before queueing, disables retries/authentication replay, and
-fences invalidation. No catalog fetch, installation or plugin runtime operation is
-performed by this endpoint.
+`POST /api/v2/admin/autoscan/sources` (`createAdminAutoscanSource`) returns 201
+for a stored source bound to a currently installed plugin/capability pair.
+`PUT /api/v2/admin/autoscan/sources/{id}` (`updateAdminAutoscanSource`) returns 200
+for full-state configuration replacement; stored plugin/capability identity is immutable.
+Both require an acting administrator, an enabled boolean and path_rewrites array,
+and cap request bodies at 64 KiB. Nullable/omitted connection unbinds; nullable/omitted
+poll interval inherits the default, otherwise it is1–2147483647 seconds. Empty update
+delivery mode preserves the stored mode. Rewrites need nonblank from/to values.
 
-### Delete a stored plugin repository (v2)
+An update that changes the bound connection (including unbinding it) or the stored
+source configuration clears the source's poll marker, so the next poll starts from
+now. It clears `last_run_at` too, so the next cycle polls the source instead of
+waiting out its interval, and the source reads as not run until then. A marker is
+the plugin's continuation token for one upstream; replaying it against another
+server can repeat or skip that server's history. Changing only the label, enabled
+state, delivery mode, poll interval or path rewrites keeps the marker and
+`last_run_at`.
+The rule lives in the repository update.
+A poll cycle re-reads each source just before polling it, so an edit made earlier in
+the cycle is honored; a source whose row cannot be read is skipped until the next cycle. A poll already running during the reset cannot write the old
+upstream's marker back: the poll stores its next marker only if the source's marker,
+connection and source configuration, and the connection's upstream (its linked
+Requests integration, or its base URL when unlinked), still match what the poll
+started from. Otherwise it skips the
+write without an error, leaves `last_run_at` and `last_error` as they were (so the next
+cycle polls the new upstream without waiting for the interval), records its starting
+marker as the event's `marker_after` with a note that the marker was not stored, and
+the next poll starts from the reset marker. A poll that fails after such a reset
+likewise leaves `last_error` and `last_run_at` as the reset left them; its error is
+recorded only on the poll's event, with a note that it was not stored on the source.
 
-`DELETE /api/v2/admin/plugins/repositories/{id}` (`deleteAdminPluginRepository`)
-requires an acting administrator and is blocked in demo mode. Positive decimal
-string IDs identify stored records. Managed repositories return409; missing
-records return404. The unchanged store delete returns empty204 success, masked500
-on failure and503 when unavailable. It does not uninstall plugins or invoke the
-runtime or a remote catalog. The existing database foreign key clears the
-repository link on retained plugin records. There is no durable receipt or automatic replay;
-an error can follow commit, so refresh and reconcile before another submission.
-The actual Remove hook captures target and authority before queueing, disables
-mutation retries and authentication replay, and fences completion/invalidation.
+Configuration keys/values, connection and label are normalized.
+Webhook mode is restricted to the built-in identity, with auto/sonarr/radarr provider
+validation. Creation does not create a webhook endpoint. Update returns existing
+webhook state with v2 callback URL projection; reveal failures can omit the URL.
 
-### Autoscan scan history (v2)
+An enabled poll source whose resolved setup descriptor has `connection: required`
+must name a connection: create or update without one returns 422 with a `required`
+error at `body.connection_id`. A disabled source may be saved without one, so a
+source stored before this check can still be switched off; enabling it then needs
+a server. When the descriptor cannot be resolved (the plugin is no longer
+installed, or discovery fails during an update) the write is not blocked.
+
+At poll time, a source whose descriptor requires a connection and has none bound
+is not sent to its plugin; the source and its activity event record "No server
+selected. Edit the source and choose a server." An error a plugin returns over
+gRPC is stored as the status description (the plugin's own text) without the
+`rpc error: code = ... desc =` framing, whatever code the plugin chose. When the
+description is empty, `DeadlineExceeded` stores "Plugin timed out.", `Canceled`
+"Poll canceled.", `Unimplemented` "Plugin does not support polling for changes."
+and any other code `Plugin error: <code>`. Failures the host side produces carry
+transport detail rather than operator-useful text and get a fixed host message:
+the host's call deadline passing stores "Plugin timed out.", a canceled poll
+"Poll canceled.", and every `Unavailable` status "Plugin unavailable.", because
+grpc-go returns that code when the plugin process is gone and it cannot be told
+apart from a plugin-chosen one. A plugin reporting an unreachable upstream server
+should use another code. Failures in host code before the call, such as a
+disabled or stopped plugin, are stored as the host's error text. The full error
+is logged on the server.
+
+Missing source or connection returns 404; invalid configuration 422; missing dependency 503;
+private failures 500 with uncertain completion. Both operations are non_retryable.
+Update is last-write-wins with no revision/ordering receipt; optional webhook readback
+can observe current state. Neither promises execution, scheduling, provider changes
+or durable job completion. Webhook setup is a separate operation; see
+[autoscan source webhook lifecycle](#autoscan-source-webhook-lifecycle).
+
+The web Add and Edit dialog and the list's enabled switch capture a copied, complete
+body and draft authority before queueing, disable retry/authentication replay and
+fence late receipt/callback/cache effects. A dialog draft retained across PIN
+replacement cannot submit under the new authority. Creation does not advance a dialog
+that was closed after the request was sent, and the dialog cannot be dismissed while
+its request is pending. Edit and the switch send a complete body from the cached source,
+so they wait while a write or source-list read for that source is in flight, and a
+successful update's readback replaces the cached source. A 422 is reported as a definite refusal, not as an uncertain
+outcome. The message is the problem's detail, or the first field detail when the
+detail says "see errors". The server refuses an invalid source with one fixed detail
+that does not name the setting.
+
+### Delete an autoscan source
+
+`DELETE /api/v2/admin/autoscan/sources/{id}` (`deleteAdminAutoscanSource`)
+requires an acting administrator. It deletes the stored source with empty 204;
+unknown IDs return 404, absent storage 503, and private failures an uncertain 500.
+No installed plugin resolution is required, allowing removal of orphaned sources.
+Existing foreign keys cascade webhook endpoint and queued delivery rows; event
+history remains with a null source reference. Already-running work is not canceled.
+No provider update, scheduler acknowledgement or durable completion receipt is supplied.
+
+The operation is `non_retryable`. Reconcile uncertain completion before another
+explicit submission. The actual Sources confirmation captures source and authority
+when opened, keeps them through queueing, disables retries/authentication replay,
+and fences dispatch, completion and invalidation. Source query cache includes the
+setter-owned non-secret PIN generation; a changed PIN cannot reuse cached success.
+
+### Autoscan source webhook lifecycle
+
+Acting administrators can create, remove or rotate a source endpoint:
+
+| Method and path | Operation | Success |
+| --- | --- | --- |
+| POST `/api/v2/admin/autoscan/sources/{id}/webhook` | `createAdminAutoscanSourceWebhook` | 200 current source view |
+| DELETE `/api/v2/admin/autoscan/sources/{id}/webhook` | `deleteAdminAutoscanSourceWebhook` | 204 empty |
+| POST `/api/v2/admin/autoscan/sources/{id}/webhook/rotate` | `rotateAdminAutoscanSourceWebhook` | 200 current source view |
+
+All three are demo-restricted, require no request body and are `non_retryable`.
+Create requires webhook delivery mode and preserves an existing endpoint/token.
+Rotate requires an existing endpoint and replaces its token, invalidating the old URL;
+it does not check the source's current delivery mode, so it also rotates the endpoint of
+a source that has since switched to polling.
+Delete removes the endpoint, without canceling queued or running source work.
+Missing sources/endpoints return 404, wrong create delivery mode 422, absent storage 503,
+and private failures an uncertain 500. No provider configuration or external send occurs.
+
+POST responses use best-effort current endpoint readback and the accepted v2 callback
+URL projection. They are not exclusive write receipts: a competing change or reveal
+failure can alter or omit the URL. There is no revision guard, durable job receipt or
+execution promise. Delayed create can recreate a deleted endpoint; repeated rotation
+changes the token again; delayed deletion can remove a replacement endpoint. After an
+uncertain outcome, inspect refreshed source state before a new explicit submission.
+
+Existing web generate/rotation confirmation and Add-source setup use captured source
+and profile authority, disable automatic/authentication retries, and reject late results
+under changed authority. Rotation hides the previous secret while pending or uncertain;
+a successful current readback replaces the cached URL only for the matching source.
+Local observation ordering retires that readback when a source-list read begun after
+it supplies newer state. Older in-flight reads cannot restore an earlier URL; these
+local markers are not server revisions or exclusive write receipts.
+Reload the page after an uncertain endpoint mutation before using or replacing its URL.
+The web has no control that removes an endpoint.
+
+### Write autoscan settings
+
+`PUT /api/v2/admin/autoscan/settings` (`updateAdminAutoscanSettings`) requires an
+acting administrator. The required enabled, default_poll_interval_seconds (1 to
+2147483647) and debounce_seconds (0 to 2147483647) fields replace desired settings.
+The existing UPSERT completes before the optional poll-task reschedule call. A 200
+response contains settings and reschedule_state: applied, failed or not_configured.
+Applied describes that call only, not durable cluster-wide application or ordering
+against concurrent writers. Failed/not_configured still means settings persisted;
+no retry is performed. Missing writer 503, invalid 422 and masked uncertain 500 remain
+separate. There is no revision precondition or replay identity. Reload and reconcile
+uncertain persistence before another explicit submission.
+
+debounce_seconds is the window in which autoscan drops repeat reports of a path.
+A report is dropped only when the same reported path in the same library was
+claimed within the window and still looks as it did at that claim: still missing,
+or a regular file with the same size, modification time and, on Unix, inode. A
+deleted file, or one whose size, modification time or inode changed, queues a
+scan. A rewrite that keeps the size and inode within the filesystem's timestamp
+resolution, or that a network mount's attribute cache hides, can still be
+dropped, as can a same-size, same-time replacement on filesystems that derive
+inode numbers from the path. Reports of existing directories are never dropped.
+Repeats do not extend the window, and 0 disables it. Claims live in Redis and
+are shared by all nodes; on mounts where each node assigns its own inode numbers
+(some FUSE and SMB setups), a repeat handled by a different node does not match
+and scans again. Without Redis, or when a Redis call fails, every report is
+processed.
+
+The web enable switch and advanced form capture body and authority, disable retry
+and authentication replay, and invalidate the canonical reader only for the active
+authority. Reschedule warnings distinguish stored settings from runtime outcome.
+The advanced form uses explicit Save and preserves newer edits after acknowledgement;
+missing configuration is not replaced by default values for submission.
+
+### Run an autoscan poll
+
+`POST /api/v2/admin/autoscan/trigger` (`triggerAdminAutoscan`) takes no body and
+requires an acting administrator; demo mode refuses it. It uses the existing task
+manager to reserve and start `autoscan_poll` on the receiving process and returns 200
+with the canonical `AdminTask` snapshot (`execution_scope: process`). This is not a
+202 job acceptance, durable dispatch, restart-safe execution or completed scan receipt.
+
+An absent task manager returns 503, an unregistered poll task 404, an already reserved
+worker 409, and private start failures 500. The operation is `non_retryable`: a repeat
+after the process task finishes can invoke providers again. After a lost response,
+inspect task/activity state before an explicit new command. No job Location is supplied.
+
+A run started this way (or through `runAdminTask` for `autoscan_poll`) polls
+every enabled polling source immediately: per-source and default poll intervals apply
+only to scheduled runs. It still does nothing while Autoscan is disabled, skips
+disabled and webhook sources and any source whose poll is already running, and
+records per-source provider/enqueue failures in activity without necessarily failing
+the overall task. A successful start does not promise provider
+success, new scan runs or completed downstream work. The web Run-now button captures
+profile authority before queueing, disables retries/auth replay, stays pending until
+acknowledgement and fences late feedback/invalidation under a changed authority.
+
+### Autoscan scan history
 
 `GET /api/v2/admin/autoscan/scans` (`listAdminAutoscanScans`) requires an acting
-administrator. It accepts limit (1–200, default50), cursor, status and q. Items use
+administrator. It accepts limit (1–200, default 50), cursor, status and q. Items use
 string library/event IDs and UTC-millisecond timestamps; the separate total is a
 live count. Continuation is signed to actor/profile, filters and limit and wraps
 the existing SQL offset. Ordering uses the latest completed/started/requested
 timestamp descending, then scan ID descending. Lifecycle changes or concurrent
 inserts can move rows between pages; neither count nor continuation provides a
 snapshot. A full final page may require one additional empty read. Missing service
-returns503; source errors are masked. No scan/worker execution changes.
+returns 503; source errors are masked. No scan/worker execution changes.
 
 Completed runs carry `result`: `new`, `updated`, `unchanged`, `missing`,
 `missing_skipped_protected`, `files_deleted`, `items_deleted`,
@@ -3100,24 +3614,24 @@ same scope was already in progress.
 Queued, running, failed and cancelled runs omit `result`, because a running run's
 stored value is progress, not an outcome.
 
-The Activity panel retains polling and numbered pages through at most100 cursor
+The Activity panel retains polling and numbered pages through at most 100 cursor
 reads per request. It rejects unsupported/unsafe row values and invalid continuation
 without partial success. Cache identity includes captured profile/PIN generation;
 previous-page placeholders are not reused, and stale-authority results are rejected.
 
-### Autoscan poll-event history (v2)
+### Autoscan poll-event history
 
 `GET /api/v2/admin/autoscan/events` (`listAdminAutoscanEvents`) requires an acting
 administrator. Filters are source_id, status (running/success/error/unresolved), q,
-limit (1–200/default50) and cursor. Event IDs and nested library IDs are decimal
+limit (1–200/default 50) and cursor. Event IDs and nested library IDs are decimal
 strings; timestamps are UTC milliseconds. Items include all scan runs associated
 with the selected events. Only the event SQL page is bounded; nested runs are fully
 enumerated. Ordering remains completed_at DESC/id DESC with a signed offset bound
 to actor/profile/access, filters and limit. A separate live total and mutable page
 positions do not provide snapshot consistency; full final pages may require an
 additional empty read. Running events retain the existing start-time placeholder
-in completed_at and their running status. Missing service returns503, private
-source failures500. No execution or worker behavior changes.
+in completed_at and their running status. Missing service returns 503, private
+source failures 500. No execution or worker behavior changes.
 
 Each item also carries `changes`, the changes the event received in reported
 order, capped at 50 entries, and `changes_truncated`, which is true when the event
@@ -3153,416 +3667,81 @@ labels it Autoscan instead of the source, and scan search no longer matches it b
 source, capability or event status. The status `latest_event_at` is absent once
 every event is gone.
 
-The Activity panel keeps polling and numbered pages through at most100 cursor
+The Activity panel keeps polling and numbered pages through at most 100 cursor
 reads per requested page. Captured authority/PIN cache identity, stale-response
 checks and no previous-page placeholders isolate authority transitions. Unsupported
 states, unsafe numeric IDs and invalid continuation fail without partial success.
 
-### Write autoscan settings (v2)
+## Plugin administration
 
-`PUT /api/v2/admin/autoscan/settings` (`updateAdminAutoscanSettings`) requires an
-acting administrator. The required enabled, default_poll_interval_seconds (1 to
-2147483647) and debounce_seconds (0 to2147483647) fields replace desired settings.
-The existing UPSERT completes before the optional poll-task reschedule call. A200
-response contains settings and reschedule_state: applied, failed or not_configured.
-Applied describes that call only, not durable cluster-wide application or ordering
-against concurrent writers. Failed/not_configured still means settings persisted;
-no retry is performed. Missing writer503, invalid422 and masked uncertain500 remain
-separate. There is no revision precondition or replay identity. Reload and reconcile
-uncertain persistence before another explicit submission.
+Plugin repositories, the catalog they publish, and installations. Catalog
+settings (approved community plugins) and environment provisioning, including the
+`env_managed` ownership fields on installations, are in
+[plugin catalog settings and provisioning](admin-plugin-catalog-api.md).
 
-debounce_seconds is the window in which autoscan drops repeat reports of a path.
-A report is dropped only when the same reported path in the same library was
-claimed within the window and still looks as it did at that claim: still missing,
-or a regular file with the same size, modification time and, on Unix, inode. A
-deleted file, or one whose size, modification time or inode changed, queues a
-scan. A rewrite that keeps the size and inode within the filesystem's timestamp
-resolution, or that a network mount's attribute cache hides, can still be
-dropped, as can a same-size, same-time replacement on filesystems that derive
-inode numbers from the path. Reports of existing directories are never dropped.
-Repeats do not extend the window, and 0 disables it. Claims live in Redis and
-are shared by all nodes; on mounts where each node assigns its own inode numbers
-(some FUSE and SMB setups), a repeat handled by a different node does not match
-and scans again. Without Redis, or when a Redis call fails, every report is
-processed.
+### Stored plugin repositories
 
-The web enable switch and advanced form capture body and authority, disable retry
-and authentication replay, and invalidate the canonical reader only for the active
-authority. Reschedule warnings distinguish stored settings from runtime outcome.
-The advanced form uses explicit Save and preserves newer edits after acknowledgement;
-missing configuration is not replaced by default values for submission.
+`GET /api/v2/admin/plugins/repositories` reads stored configuration under the
+acting-admin gate. It does not fetch repository
+indexes or require a running plugin. A missing database-backed store returns 503;
+private store errors are masked. String IDs, managed status, source kind, configured
+URL and UTC-millisecond timestamps preserve the existing repository meanings.
 
-### Reset the administrator dashboard layout (v2)
+The collection uses ascending numeric ID and signed continuation bound to account,
+profile/access scope and page limit. Each page enumerates the full stored list;
+this is live pagination, not a snapshot or bounded database query. The web reader
+drains at most 100 pages and fails visibly on invalid/duplicate identity, unsupported
+source kind or bad continuation rather than publishing a partial list. It captures
+authority and keys cached success by non-secret PIN generation. Repository writes
+invalidate the shared key prefix.
+Plugin installation/runtime compatibility remains a separate gate.
 
-`DELETE /api/v2/admin/dashboard/layout` (`resetAdminDashboardLayout`) requires an
-acting administrator and resets the authenticated account's stored layout. The
-single DELETE succeeds with empty204 even when already absent. Missing storage
-returns503; private storage errors are masked. It provides no write revision or
-durable receipt. The operation is `non_retryable`: after a lost successful reset
-response, retrying can delete an intervening save. Clients must not retry until
-the server guards the layout generation or provides equivalent ordering protection.
+### Create a plugin repository
 
-The actual Reset layout action checks its rendered authority before changing local
-state, drops its unsent debounced save, and queues the captured reset behind any
-in-flight save in the existing mutation scope. The reset disables retries and
-authentication replay and fences late invalidation. Reset now shares the account
-transaction lock and advances the persistent generation, but remains an unguarded
-explicit deletion: replay after a replacement save is still unsafe. server_layouts
-stays false until the full lifecycle is accepted.
+`POST /api/v2/admin/plugins/repositories` creates one stored configuration and
+returns 201 with the same typed repository projection as the list. URL and display
+name are required; omitted enabled defaults to true. Built-in repository URLs
+remain managed through catalog settings and are rejected here with 422. The route
+requires an acting administrator, restricts demo access and reports missing store 503.
+It performs the existing single INSERT, not a remote catalog fetch or installation.
 
-### Save the administrator dashboard layout (v2)
+Creation has no replay identity or deduplication guarantee and is nonretryable. A
+store/transport failure may leave completion uncertain; it is not proof that no row
+exists. The Add Repository hook copies the submitted body and captures authority
+before queueing, disables mutation retries and authentication replay, and rejects
+stale completion. Successful active-authority creation retains existing plugin
+query invalidations. Failure requires explicit reconciliation before another
+submission; no automatic retry, replacement or legacy fallback occurs.
 
-`PUT /api/v2/admin/dashboard/layout` (`saveAdminDashboardLayout`) requires an acting
-administrator and a layout JSON object, within a16KiB request body. The document
-belongs to the client; unknown fields and numeric JSON spelling are preserved.
-The operation requires the validator from the original GET in If-Match. Missing
-header428, stale or weak match412, and malformed lists400 follow the shared parser;
-If-Match is evaluated before If-None-Match. A successful empty204 includes the ETag
-of that exact committed write. Invalid objects422, excessive body413, missing storage503
-and masked uncertain500 remain. No automatic replay or durable job receipt is supplied.
+### Update a stored plugin repository
 
-A dashboard-specific revision table retains generations after reset. The save and
-reset handlers lock the account before checking or changing layout and
-revision in one transaction. The migration preserves existing layouts. The lock covers an absent layout too, and reset
-cannot make an old absent-layout validator current again. Old binaries that do not
-participate in this writer protocol are not covered by this ordering guarantee.
+`PUT /api/v2/admin/plugins/repositories/{id}` (`updateAdminPluginRepository`)
+requires an acting administrator and is blocked in demo mode. IDs are positive
+decimal strings. The partial body accepts url, display_name and enabled; blank
+name/URL values are ignored, nonblank values are preserved, and omitted enabled
+stays unchanged. Managed repository writes return 409; missing targets return 404.
+The existing store update is followed by a read returning current configuration
+(200), not an atomic write revision. Readback disappearance or failure returns
+uncertain 500, as can update failure; missing service returns 503. Refresh and
+reconcile before another explicit submission. The enabled switch captures target,
+body and authority before queueing, disables retries/authentication replay, and
+fences invalidation. No catalog fetch, installation or plugin runtime operation is
+performed by this endpoint.
 
-The dashboard captures the original version, copied layout and authority before
-edit/debounce/cleanup. One save is in flight locally; only its acknowledged ETag can
-advance retained pending edits. Background GET data never rebases a draft. On conflict,
-uncertain response or reset, further server saves stop while local edits remain visible.
-An explicit Reload server layout discards local edits and resumes from the returned
-canonical version; edits made during that reload prevent its late adoption. Authority
-changes cannot recapture an old draft for submission. Retries/auth replay stay disabled.
-The server_layouts capability remains false pending separate lifecycle activation review.
+### Delete a stored plugin repository
 
-### Delete an autoscan source (v2)
+`DELETE /api/v2/admin/plugins/repositories/{id}` (`deleteAdminPluginRepository`)
+requires an acting administrator and is blocked in demo mode. Positive decimal
+string IDs identify stored records. Managed repositories return 409; missing
+records return 404. The unchanged store delete returns empty 204 success, masked 500
+on failure and 503 when unavailable. It does not uninstall plugins or invoke the
+runtime or a remote catalog. The existing database foreign key clears the
+repository link on retained plugin records. There is no durable receipt or automatic replay;
+an error can follow commit, so refresh and reconcile before another submission.
+The actual Remove hook captures target and authority before queueing, disables
+mutation retries and authentication replay, and fences completion/invalidation.
 
-`DELETE /api/v2/admin/autoscan/sources/{id}` (`deleteAdminAutoscanSource`)
-requires an acting administrator. It deletes the stored source with empty204;
-unknown IDs return404, absent storage503, and private failures an uncertain500.
-No installed plugin resolution is required, allowing removal of orphaned sources.
-Existing foreign keys cascade webhook endpoint and queued delivery rows; event
-history remains with a null source reference. Already-running work is not canceled.
-No provider update, scheduler acknowledgement or durable completion receipt is supplied.
-
-The operation is `non_retryable`. Reconcile uncertain completion before another
-explicit submission. The actual Sources confirmation captures source and authority
-when opened, keeps them through queueing, disables retries/authentication replay,
-and fences dispatch, completion and invalidation. Source query cache includes the
-setter-owned non-secret PIN generation; a changed PIN cannot reuse cached success.
-
-### Create and update autoscan sources (v2)
-
-`POST /api/v2/admin/autoscan/sources` (`createAdminAutoscanSource`) returns201
-for a stored source bound to a currently installed plugin/capability pair.
-`PUT /api/v2/admin/autoscan/sources/{id}` (`updateAdminAutoscanSource`) returns200
-for full-state configuration replacement; stored plugin/capability identity is immutable.
-Both require an acting administrator, an enabled boolean and path_rewrites array,
-and cap request bodies at64KiB. Nullable/omitted connection unbinds; nullable/omitted
-poll interval inherits the default, otherwise it is1–2147483647 seconds. Empty update
-delivery mode preserves the stored mode. Rewrites need nonblank from/to values.
-
-An update that changes the bound connection (including unbinding it) or the stored
-source configuration clears the source's poll marker, so the next poll starts from
-now. It clears `last_run_at` too, so the next cycle polls the source instead of
-waiting out its interval, and the source reads as not run until then. A marker is
-the plugin's continuation token for one upstream; replaying it against another
-server can repeat or skip that server's history. Changing only the label, enabled
-state, delivery mode, poll interval or path rewrites keeps the marker and
-`last_run_at`.
-The rule lives in the repository update.
-A poll cycle re-reads each source just before polling it, so an edit made earlier in
-the cycle is honored; a source whose row cannot be read is skipped until the next cycle. A poll already running during the reset cannot write the old
-upstream's marker back: the poll stores its next marker only if the source's marker,
-connection and source configuration, and the connection's upstream (its linked
-Requests integration, or its base URL when unlinked), still match what the poll
-started from. Otherwise it skips the
-write without an error, leaves `last_run_at` and `last_error` as they were (so the next
-cycle polls the new upstream without waiting for the interval), records its starting
-marker as the event's `marker_after` with a note that the marker was not stored, and
-the next poll starts from the reset marker. A poll that fails after such a reset
-likewise leaves `last_error` and `last_run_at` as the reset left them; its error is
-recorded only on the poll's event, with a note that it was not stored on the source.
-
-Configuration keys/values, connection and label are normalized.
-Webhook mode is restricted to the built-in identity, with auto/sonarr/radarr provider
-validation. Creation does not create a webhook endpoint. Update returns existing
-webhook state with v2 callback URL projection; reveal failures can omit the URL.
-
-An enabled poll source whose resolved setup descriptor has `connection: required`
-must name a connection: create or update without one returns422 with a `required`
-error at `body.connection_id`. A disabled source may be saved without one, so a
-source stored before this check can still be switched off; enabling it then needs
-a server. When the descriptor cannot be resolved (the plugin is no longer
-installed, or discovery fails during an update) the write is not blocked.
-
-At poll time, a source whose descriptor requires a connection and has none bound
-is not sent to its plugin; the source and its activity event record "No server
-selected. Edit the source and choose a server." An error a plugin returns over
-gRPC is stored as the status description (the plugin's own text) without the
-`rpc error: code = ... desc =` framing, whatever code the plugin chose. When the
-description is empty, `DeadlineExceeded` stores "Plugin timed out.", `Canceled`
-"Poll canceled.", `Unimplemented` "Plugin does not support polling for changes."
-and any other code `Plugin error: <code>`. Failures the host side produces carry
-transport detail rather than operator-useful text and get a fixed host message:
-the host's call deadline passing stores "Plugin timed out.", a canceled poll
-"Poll canceled.", and every `Unavailable` status "Plugin unavailable.", because
-grpc-go returns that code when the plugin process is gone and it cannot be told
-apart from a plugin-chosen one. A plugin reporting an unreachable upstream server
-should use another code. Failures in host code before the call, such as a
-disabled or stopped plugin, are stored as the host's error text. The full error
-is logged on the server.
-
-Missing source or connection returns404; invalid configuration422; missing dependency503;
-private failures500 with uncertain completion. Both operations are non_retryable.
-Update is last-write-wins with no revision/ordering receipt; optional webhook readback
-can observe current state. Neither promises execution, scheduling, provider changes
-or durable job completion. Webhook setup is a separate operation; see
-[autoscan source webhook lifecycle (v2)](#autoscan-source-webhook-lifecycle-v2).
-
-The web Add and Edit dialog and the list's enabled switch capture a copied, complete
-body and draft authority before queueing, disable retry/authentication replay and
-fence late receipt/callback/cache effects. A dialog draft retained across PIN
-replacement cannot submit under the new authority. Creation does not advance a dialog
-that was closed after the request was sent, and the dialog cannot be dismissed while
-its request is pending. Edit and the switch send a complete body from the cached source,
-so they wait while a write or source-list read for that source is in flight, and a
-successful update's readback replaces the cached source. A 422 is reported as a definite refusal, not as an uncertain
-outcome. The message is the problem's detail, or the first field detail when the
-detail says "see errors". The server refuses an invalid source with one fixed detail
-that does not name the setting.
-
-### Autoscan source webhook lifecycle (v2)
-
-Acting administrators can create, remove or rotate a source endpoint:
-
-| Method and path | Operation | Success |
-| --- | --- | --- |
-| POST `/api/v2/admin/autoscan/sources/{id}/webhook` | `createAdminAutoscanSourceWebhook` | 200 current source view |
-| DELETE `/api/v2/admin/autoscan/sources/{id}/webhook` | `deleteAdminAutoscanSourceWebhook` | 204 empty |
-| POST `/api/v2/admin/autoscan/sources/{id}/webhook/rotate` | `rotateAdminAutoscanSourceWebhook` | 200 current source view |
-
-All three are demo-restricted, require no request body and are `non_retryable`.
-Create requires webhook delivery mode and preserves an existing endpoint/token.
-Rotate requires an existing endpoint and replaces its token, invalidating the old URL;
-it does not check the source's current delivery mode, so it also rotates the endpoint of
-a source that has since switched to polling.
-Delete removes the endpoint, without canceling queued or running source work.
-Missing sources/endpoints return404, wrong create delivery mode422, absent storage503,
-and private failures an uncertain500. No provider configuration or external send occurs.
-
-POST responses use best-effort current endpoint readback and the accepted v2 callback
-URL projection. They are not exclusive write receipts: a competing change or reveal
-failure can alter or omit the URL. There is no revision guard, durable job receipt or
-execution promise. Delayed create can recreate a deleted endpoint; repeated rotation
-changes the token again; delayed deletion can remove a replacement endpoint. After an
-uncertain outcome, inspect refreshed source state before a new explicit submission.
-
-Existing web generate/rotation confirmation and Add-source setup use captured source
-and profile authority, disable automatic/authentication retries, and reject late results
-under changed authority. Rotation hides the previous secret while pending or uncertain;
-a successful current readback replaces the cached URL only for the matching source.
-Local observation ordering retires that readback when a source-list read begun after
-it supplies newer state. Older in-flight reads cannot restore an earlier URL; these
-local markers are not server revisions or exclusive write receipts.
-Reload the page after an uncertain endpoint mutation before using or replacing its URL.
-The exported DELETE hook is migrated but has no mounted web caller. These admin operations
-have no Jellyfin protocol equivalent; shared ingress and token storage are unchanged.
-
-### Run an autoscan poll (v2)
-
-`POST /api/v2/admin/autoscan/trigger` (`triggerAdminAutoscan`) takes no body and
-requires an acting administrator; demo mode refuses it. It uses the existing task
-manager to reserve and start `autoscan_poll` on the receiving process and returns200
-with the canonical `AdminTask` snapshot (`execution_scope: process`). This is not a
-202 job acceptance, durable dispatch, restart-safe execution or completed scan receipt.
-It does not create another worker implementation.
-
-An absent task manager returns503, an unregistered poll task404, an already reserved
-worker409, and private start failures500. The operation is `non_retryable`: a repeat
-after the process task finishes can invoke providers again. After a lost response,
-inspect task/activity state before an explicit new command. No job Location is supplied.
-
-A run started this way (or through `runAdminTask` for `autoscan_poll`) polls
-every enabled polling source immediately: per-source and default poll intervals apply
-only to scheduled runs. It still does nothing while Autoscan is disabled, skips
-disabled and webhook sources and any source whose poll is already running, and
-records per-source provider/enqueue failures in activity without necessarily failing
-the overall task. A successful start does not promise provider
-success, new scan runs or completed downstream work. The web Run-now button captures
-profile authority before queueing, disables retries/auth replay, stays pending until
-acknowledgement and fences late feedback/invalidation under a changed authority.
-There is no corresponding Jellyfin administration operation.
-
-### Node health and reprobe commands (v2)
-
-`POST /api/v2/admin/nodes/{id}/check` (`checkAdminNode`) and
-`POST /api/v2/admin/nodes/{id}/reprobe` (`reprobeAdminNode`) require an acting
-administrator, reject demo mode, take no body and accept positive database node IDs.
-Both return synchronous200 observations; neither accepts a durable job or promises
-cluster-wide completion. Missing nodes return404, missing configuration503, invalid
-IDs422, and repository failures a private500 problem.
-
-Check uses the existing bounded health request and URL-fenced persistence/pool updates.
-An unreachable or unhealthy node is an observation, not an HTTP error. The response
-includes healthy, active_jobs, egress_kbps and optional capabilities_hash.
-health_persisted means the persistence call returned successfully; that call may ignore
-a node repointed during the request. A false value does not erase the live observation.
-It is not a revision receipt. This observational command remains natural_idempotent.
-
-Reprobe retains existing node refusal, probe timeout, policy-derived write deadline and
-capability refresh behavior. Its200 body carries status ok/error and a private summary
-for worker refusal or uncertain completion. node_id is an opaque decimal string;
-capabilities_refreshed distinguishes a refreshed inventory from a successful node probe.
-A failed refresh does not turn an already successful probe into failure. No hardware
-support or plugin launch is inferred. The operation remains non_retryable; inspect
-node state before repeating an uncertain command. Worker wire contracts are unchanged.
-
-Actual node-row actions copy the selected node and capture authority before queueing,
-disable automatic/authentication replay, and fence late receipts, feedback and cache
-invalidation. Node list caches include profile/PIN authority so old rows cannot be reused
-under a new authority. There is no corresponding Jellyfin administrative operation.
-
-### Node drain (v2)
-
-`POST /api/v2/admin/nodes/{id}/drain` (`drainAdminNode`) and
-`POST /api/v2/admin/nodes/{id}/resume` (`resumeAdminNode`) set and clear a
-transcode node's drain request. Both require an acting administrator, reject
-demo mode, take no body and are natural_idempotent: repeating converges on the
-same request. A proxy node returns 409 (only transcode nodes drain), a missing
-node 404, missing configuration 503, invalid IDs 422, and repository failures a
-private 500 problem. The request is operational state, not configuration: it does not
-advance `config_etag` or the pool generation.
-
-The 200 body is `{node_id, drain_requested, drain_state, active_jobs}` with
-`node_id` an opaque decimal string. This replica's pools change before the
-response; the server publishes `node_pool_changed`, so the other replicas and the
-node itself reread the row at once (and within five seconds and sixty seconds
-respectively without the event). From then on new sessions, downloads,
-trickplay, chapter thumbnails and subtitle-sync samples go to other nodes, while
-sessions already on the node keep playing until they end. `drain_state` moves to
-`draining` once the node has read the request and to `drained` when it has no
-work left. Resume also resets `drain_state` to `none`, so the node takes new
-work at once; a node that is draining on its own after SIGTERM (until its
-sessions end or `SILO_NODE_DRAIN_TIMEOUT`, default ten minutes, passes) reports
-`draining` again on its next check, and resume does not end that drain.
-Changing a node's `url` also resets `drain_state`. Drained covers sessions and
-jobs, not prepared downloads stored on the node, which are unavailable while it
-is stopped.
-
-`GET /api/v2/admin/nodes/capabilities` (`getAdminNodeCapabilities`) advertises
-`drain: true`, and `summary: true` when `GET /api/v2/admin/nodes/summary` is
-served. The web nodes page shows `Draining · N transcodes left` and then
-`Drained · safe to stop` from these fields. See
-[node drain](architecture/node-drain.md) for the protocol.
-
-### Node keys (v2)
-
-`POST /api/v2/admin/nodes/{id}/key` (`issueAdminNodeKey`) issues a transcode
-node its own key and returns it once: `201 {"node_key": "snk1_<id>_<random>"}`
-with `Cache-Control: no-store`. The key is never returned again; the node row
-only reports `key_issued`. Every call rotates: the previous key is gone from
-this server's credential registry before the response, and from the other API
-servers and proxies once `node_pool_changed` reaches them (within a minute
-without it). The node's running streams fail until it restarts with the new
-key, so drain it first. A disabled node can take a key. The operation requires an acting
-administrator, rejects demo mode, takes no body and is non_retryable: after a
-lost response, issue again rather than replaying. A proxy node returns 409 (a
-proxy takes no key), a missing node 404, a server without the data cipher 503,
-invalid IDs 422, and repository failures a private 500 problem.
-
-The key is stored encrypted in `stream_nodes.node_key_ciphertext` (see
-[secret encryption](architecture/secret-encryption.md)). It is a credential, not
-configuration: issuing it advances neither `config_etag` nor the pool
-generation. `GET /api/v2/admin/nodes/capabilities` advertises `node_keys: true`
-when this server can issue keys. The node starts with this key and the API's
-URL; see [transcode nodes](architecture/transcode-nodes.md).
-
-### Force reload nodes (v2)
-
-`POST /api/v2/admin/nodes/force-reload` (`forceReloadAdminNodes`) takes a snapshot
-of the stored enabled-node list and requests each node in parallel. Results retain
-that list order. An empty enabled list returns200 with an empty results array.
-`POST /api/v2/admin/nodes/{id}/force-reload` (`forceReloadAdminNode`) addresses one
-stored node, including a disabled node. Both require an acting administrator, reject
-demo mode, take no body and are non_retryable. Invalid single IDs return422, missing
-nodes404, absent configuration503, and repository failures a private500 problem.
-
-Both return synchronous200 with per-node node_id (opaque decimal string), node_name,
-and status ok/error. An ok result means the worker answered200 or204. A timeout,
-redirect, transport failure or other status yields a private error summary; it may
-follow partial work. No automatic retry or redirect dispatch occurs. Each worker
-request has a ten-second timeout and follows request cancellation; bulk results are
-neither atomic nor a durable job. No202/job Location or rollback is promised.
-
-Force reload can tear down active worker sessions. Lost responses and error results
-must be reconciled before another explicit command; do not interpret them as proof
-that no reload or teardown happened. The API does not launch plugins, verify hardware
-support or manufacture worker completion beyond the acknowledgement. There are no actual web callers or
-helpers for either route, and no Jellyfin administration equivalent.
-
-### Node configuration lifecycle (v2)
-
-`POST /api/v2/admin/nodes` (`createAdminNode`) stores a node and returns201 with
-its configuration and ETag. URL is the natural unique key. An explicit repeated
-create resolves the existing node only when its normalized configuration still
-matches the submitted creation fields; conflicting configuration returns409.
-It does not overwrite a competing administrator's node or contact the worker.
-
-`GET /api/v2/admin/nodes` adds `config_etag` to each stored node. This validator
-covers configuration and excludes health/capability
-samples. Paging remains a live full-discovery projection, not a cross-page
-snapshot. Capture the node's validator when opening an edit or delete action.
-
-`PUT /api/v2/admin/nodes/{id}` (`updateAdminNode`) and
-`DELETE /api/v2/admin/nodes/{id}` (`deleteAdminNode`) evaluate `If-Match` while
-holding the stored row lock. An absent precondition returns428; a stale or weak
-validator returns412 with the current ETag. The shared header grammar and
-If-Match-before-If-None-Match ordering apply. PUT returns200 and its own committed
-configuration validator. Only an actual configuration change advances the validator
-and pool generation. A no-change PUT with the current `If-Match` returns200 with
-the same ETag. After a lost response, a retry using the original `If-Match`
-returns412 if the first request changed configuration (or another write did).
-Re-read `config_etag` and compare stored configuration before resubmitting;
-neither200 with an unchanged ETag nor412 identifies which request wrote the state.
-Public URL and acceleration/device override nulls clear those fields; omitted fields retain their values. When a PUT changes the URL or
-an acceleration/device override, the server asks that worker to re-read its
-configuration and drops its cached capabilities after the commit, off the
-request; the response does not wait on or report the worker's answer. DELETE returns204 after the
-row deletion and durable pool invalidation commit together. A later404 does not
-prove which caller deleted the node.
-
-Every API replica reconciles persisted node configuration on startup and on a
-five-second cadence, retrying failed reads and recovering missed notifications.
-Configuration changes and deletions advance a durable generation in the same
-transaction. Reconciliation reapplies
-the current snapshot even when the generation is unchanged so a late legacy
-notification cannot leave the pool stale indefinitely. A response acknowledges
-stored configuration, not reconciliation by every replica, worker policy reload,
-or session teardown. Workers retain their existing configuration watcher. The
-post-commit URL/override reload described above creates no durable execution job.
-
-Setting only `enabled` to false removes the node from new placement and routine
-health sweeps on each replica's next pool reconciliation. It does not contact
-the worker, drain or reassign existing sessions, or revoke their stream authority;
-existing streams keep serving. To take a transcode node out of service while
-keeping its health and load current, [drain](#node-drain-v2) it instead. Previously stored `healthy`, `active_jobs`,
-`egress_kbps`, `last_stats` and `last_health_check` remain the last observations,
-not current liveness or load. A health check already in flight may still finish;
-an explicit administrator check can also refresh the sample. Re-enabling restores
-eligibility and routine sampling after reconciliation. Force reload is a separate,
-disruptive command; its200 response is an acknowledgement, not a durable receipt
-proving session teardown.
-
-The administrator form, enable toggle, delete confirmation and setup node form
-use the v2 routes with captured authority and no automatic/authentication replay.
-Edits and confirmations retain their original validator across background list
-updates. Inputs are disabled while a form save is pending. After a conflict or
-uncertain result, explicitly reload nodes and reopen the action; retained drafts
-are not silently rebased onto another writer's configuration.
-
-### Plugin catalog and installations in v2
+### Plugin catalog and installations
 
 `GET /api/v2/admin/plugins/catalog` returns cursor-paged, typed catalog entries sorted by
 `(plugin_id, version)`; repository identifiers are opaque strings. Each page performs the same
@@ -3605,7 +3784,7 @@ plugin service or stores are not wired. The web plugins page and admin sidebar r
 routes under captured profile authority and drain pages with a bounded loop; a stale
 authority or a duplicated identifier fails the read rather than merging pages.
 
-### Plugin installation lifecycle and archive uploads in v2
+### Plugin installation lifecycle and archive uploads
 
 `POST /api/v2/admin/plugins/installations` installs a plugin from either a catalog target
 (`repository_id`, `plugin_id`, `version`; identifiers are opaque strings) or a direct
@@ -3718,13 +3897,12 @@ an unknown or expired session answers 404 on every route.
 
 All nine require an acting administrator, restrict demo access, answer 404 for an unknown
 installation, 409 for the reserved built-in host row, and 503 when the plugin service or
-stores are not wired. No revision precondition exists on installations; `If-Match` is a
-follow-up, not part of this port. The web plugins page installs, updates, applies and
+stores are not wired. No revision precondition exists on installations. The web plugins page installs, updates, applies and
 removes under captured profile authority with no automatic or authentication replay; the
 upload sends a small file as one multipart request and a larger one through the chunked
 operations, halving the chunk size after a 413 and cancelling the abandoned session.
 
-### Plugin installation configuration and bindings in v2
+### Plugin installation configuration and bindings
 
 `PUT /api/v2/admin/plugins/installations/{id}/config` replaces one global configuration
 entry. The body names the manifest `global_config_schema` key and the entry's fields, which
@@ -3752,21 +3930,27 @@ Success is 204. Repeating the same request converges on one stored entry, so the
 classified naturally idempotent. The merge keeps stored secrets and omitted fields; it does
 not protect concurrent edits to public fields by two administrators, and the last write wins.
 The entry is administrator-only and the web client never replays a submission
-automatically. A revision precondition (`If-Match`) is a follow-up, not part of this port.
+automatically.
 
 `POST /api/v2/admin/plugins/installations/{id}/config/test` probes one prospective entry:
 the server starts a temporary plugin instance with the merged configuration, runs the
 plugin's connection check under a 20 s timeout, and stops the instance. Nothing is stored.
-A metadata provider is checked with a movie search; a marker provider is asked for its
-account statistics, which need the staged credentials.
+A plugin whose manifest metadata declares `configuration_check: true` checks itself: the
+server calls its `ConfigurationChecks.TestConfiguration` with every global config entry,
+the staged one in place of its saved value, and shows the plugin's message when it answers
+`ok` false. This takes precedence over the built-in probes, whatever the plugin's
+capabilities. Otherwise a metadata provider is checked with a movie search, and a marker
+provider is asked for its account statistics, which need the staged credentials.
 A completed failed check, including a plugin without connection-check support, is a 200
 result with `success` false and the message; only transport or store failures are problems.
 Each installation's `connection_check_supported` says whether the check contacts the
-provider: true for a marker provider and for a metadata provider that serves movies, since
-the probe is a movie search. A metadata provider without movie priority, such as a
-series-only one, reports false; its check succeeds without contacting anything. Clients
-offer the check only when the field is true. A marker provider without account statistics
-can still answer that checks are not supported, since only running it tells.
+provider: true for a plugin that declares `configuration_check`, for a marker provider, and
+for a metadata provider that serves movies, since the probe is a movie search. A metadata
+provider without movie priority and without the declaration, such as a series-only one,
+reports false; its check succeeds without contacting anything. Clients offer the check only
+when the field is true. A marker provider without account statistics, or a plugin that
+declares `configuration_check` without serving it, can still answer that checks are not
+supported, since only running it tells.
 The probe launches a process and may call a billed provider, so it is non-retryable: the
 web hook disables mutation retries and authentication replay and reports an uncertain
 result to the operator instead of resubmitting.
@@ -3777,12 +3961,25 @@ whole binding row keyed by installation and capability. The auth binding answers
 `X-Silo-Restart-Required: false`: sign-in providers rebuild on every node without a
 restart. An omitted `auto_provision` is true, and enabling an auth binding while another
 is enabled is 409 `provider_already_enabled`
-([external-sign-in.md](architecture/external-sign-in.md)). The task binding marks a server
-restart required and answers 200 with `restart_required` true.
+([external-sign-in.md](architecture/external-sign-in.md)). For an OAuth binding,
+`callback_mode` can be `installation` or `stable`. Omitting it keeps the stored mode
+or uses `installation` for a new binding. An explicit mode on a password or network
+binding is 422. The installation view and staged connection test report the redirect
+URI to register at the provider. An enabled OAuth binding on an enabled installation
+reports `callback_pending: true` while there is no public URL.
+
+A server with a task manager applies the task binding live and answers 200 with
+`restart_required` false. Disabling a binding removes the task and cancels a run in
+progress. Enabling one registers the task if its installation is enabled. A changed
+trigger becomes the task's default schedule. The server handling the request attempts
+a sync before answering and retries a failed sync. Other API servers apply the change
+at their next successful sync. A server without a task manager stores the binding and returns
+`restart_required` true. A task manager on any API server can apply it at its next sync.
+
 An omitted task trigger stores an empty object. A runnable binding trigger outranks the
-manifest's `scheduled_task.default_trigger`; a schedule saved on the task page outranks both
-([plugin-scheduled-tasks.md](architecture/plugin-scheduled-tasks.md)). Both are naturally
-idempotent upserts.
+manifest's `scheduled_task.default_trigger`. A schedule saved on the task page outranks
+both ([plugin-scheduled-tasks.md](architecture/plugin-scheduled-tasks.md)). Both
+binding operations are idempotent upserts.
 
 All four require an acting administrator, restrict demo access, answer 404 for an unknown
 installation, 409 for the reserved built-in host row, 422 for a blank key or capability, and
@@ -3790,9 +3987,9 @@ installation, 409 for the reserved built-in host row, 422 for a blank key or cap
 authority before each submission and ignores a completion that arrives under a replaced
 authority.
 
-### Account and permission audit details (v2)
+## Account and permission audit details
 
-Successful v2 account, permission and credential mutations record an audit
+Successful account, permission and credential mutations record an audit
 row in the mutation transaction. `target_type` and `target_id` identify the
 affected entity, and an action's prefix is its target type. `user_id`
 identifies the authenticated subject, and a present `impersonator_user_id`
@@ -3801,8 +3998,8 @@ identifies the acting administrator. Actor filters use
 
 | Action | Operation | `changes` |
 | --- | --- | --- |
-| `user.created`, `user.updated`, `user.deleted` | v2 account administration | allowlisted identity and policy fields |
-| `access_group.created`, `access_group.updated`, `access_group.deleted` | v2 access-group administration | allowlisted group policy fields |
+| `user.created`, `user.updated`, `user.deleted` | account administration | allowlisted identity and policy fields |
+| `access_group.created`, `access_group.updated`, `access_group.deleted` | access-group administration | allowlisted group policy fields |
 | `user.impersonation_started` | `impersonateAdminUser` | `impersonation_session_id` (after) |
 | `user.impersonation_ended` | `endImpersonation` | `impersonation_session_id` (before) |
 | `user.ownership_transferred` | `transferAdminUserOwnership`; target is the new Owner | `owner_user_id` |
@@ -3814,6 +4011,7 @@ identifies the acting administrator. Actor filters use
 | `api_key.created`, `api_key.updated`, `api_key.deleted` | `createAdminAPIKey`, `updateAdminAPIKeyTier`, `deleteAdminAPIKey`, `createPersonalAPIKey`, `revokePersonalAPIKey` | `user_id` (owner), `label`, `rate_tier`, `scopes` (an empty list is an unscoped key with its owner's full access) |
 | `profile.created`, `profile.updated`, `profile.deleted` | `createProfile`, `updateProfile`, `deleteProfile` | `name`, `is_child`, `is_primary`, `max_content_rating`, `max_advisory_age`, `require_advisory_age`, `library_restrictions_enabled`, `allowed_library_ids`, `max_playback_quality`, `pin` |
 | `profile.updated` | `allowTitle`, `disallowTitle`, `allowCollection`, `disallowCollection`, `allowCollectionTitles`; target is the profile the allowance is for | `allowed_title` or `allowed_collection` (the item or collection ID, after when allowed, before when removed); `allowed_titles_added` count for a copy |
+| `direct_connection.enrolled` | `enrollDirectConnectionDevice`; target is the device ID; recorded for the first enrollment of a node key for a device (a key replacement included), not for a renewal of the same key | `device_id`, `node_key` (after); never the signaling ticket |
 
 `changes` lists changed allowlisted fields. `before` and `after` are optional
 strings containing canonical JSON values: JSON null represents an unset account
@@ -3838,8 +4036,7 @@ a profile update that only changes playback preferences or the avatar, or
 revoking a login session that had already ended. A committed domain row
 replaces the request's own row when both carry the same status. Outside
 `/api/v2/admin/`, only the operations listed above record domain rows (the
-v2 registry's `Audited` declaration); the frozen v1 routes keep request rows
-only. `requestPasswordReset` records none: it is anonymous, answers alike
+v2 registry's `Audited` declaration). `requestPasswordReset` records none: it is anonymous, answers alike
 whether an account matched, and issues the link in the background, so its
 request row is the record. Profile rows require the PostgreSQL user store;
 the SQLite user store records request rows only.

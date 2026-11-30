@@ -1,6 +1,7 @@
 import ViewTransitionLink from "@/components/ViewTransitionLink";
+import { AIR_DATE_TITLE_SEPARATOR, episodeAirDateLabel } from "@/lib/episodeCardLabels";
 import { BookOpen, Play } from "lucide-react";
-import { memo, useCallback, useRef } from "react";
+import { Children, memo, useCallback, useRef, type ReactNode } from "react";
 import { useLocation } from "react-router";
 import type { ItemDetail, SectionItem } from "@/api/types";
 import { homeDismissalForCard } from "@/hooks/queries/homeDismissals";
@@ -95,6 +96,10 @@ function ContinueWatchingCardView({ spoilerPrefs, ...props }: ContinueWatchingCa
           seriesTitle: props.sectionItem.series_title,
           seasonNumber: props.sectionItem.season_number,
           episodeNumber: props.sectionItem.episode_number,
+          airDateLabel: episodeAirDateLabel(
+            props.sectionItem.episode_labels,
+            props.sectionItem.air_date,
+          ),
           backdropIsStill: props.sectionItem.backdrop_is_episode_still,
           posterIsStill: props.sectionItem.poster_is_episode_still,
           backdropUrl: props.sectionItem.backdrop_url,
@@ -119,6 +124,7 @@ function ContinueWatchingCardView({ spoilerPrefs, ...props }: ContinueWatchingCa
           seriesTitle: props.detail.series_title,
           seasonNumber: props.detail.season_number,
           episodeNumber: props.detail.episode_number,
+          airDateLabel: episodeAirDateLabel(props.detail.episode_labels, props.detail.air_date),
           backdropIsStill: props.detail.backdrop_is_episode_still ?? false,
           posterIsStill: props.detail.poster_is_episode_still ?? props.detail.type === "episode",
           backdropUrl: props.detail.backdrop_url,
@@ -161,15 +167,31 @@ function ContinueWatchingCardView({ spoilerPrefs, ...props }: ContinueWatchingCa
   // chapters head to the series page like the heading does.
   const detailHref = isMangaChapter ? headingHref : card.itemHref;
   const episodeNumbers = { season: card.seasonNumber, episode: card.episodeNumber };
-  const episodeMeta = hasEpisodeMeta
-    ? card.seriesTitle && card.title
-      ? t("web.home.continueWatching.episodeLabelWithTitle", {
-          ...episodeNumbers,
-          title: card.title,
-        })
-      : t("web.home.continueWatching.episodeLabel", episodeNumbers)
+  // The episode or chapter title is cut in its own box, in its own direction,
+  // so an English title after Arabic words keeps its start.
+  const episodeTitle = card.title ? (
+    <span dir="auto" className="bidi-text max-w-max grow basis-[2.5em] truncate">
+      {card.title}
+    </span>
+  ) : null;
+  // Typed as ReactNode so Children.map below accepts the date-and-title array.
+  const episodeMeta: ReactNode = hasEpisodeMeta
+    ? card.airDateLabel
+      ? // A date-labeled series (sports): the game's date replaces its
+        // synthetic season and episode numbers. The parts are an array, not a
+        // fragment, because Children.map below doesn't look inside a fragment
+        // and the date would lose its own non-shrinking box.
+        card.title && card.seriesTitle
+        ? [`${card.airDateLabel}${AIR_DATE_TITLE_SEPARATOR}`, episodeTitle]
+        : card.airDateLabel
+      : card.seriesTitle && card.title
+        ? t("web.home.continueWatching.episodeLabelWithTitle", {
+            ...episodeNumbers,
+            title: episodeTitle,
+          })
+        : t("web.home.continueWatching.episodeLabel", episodeNumbers)
     : isMangaChapter
-      ? card.title
+      ? episodeTitle
       : null;
   const premiereBadge =
     "sectionItem" in props && props.sectionItem
@@ -355,16 +377,29 @@ function ContinueWatchingCardView({ spoilerPrefs, ...props }: ContinueWatchingCa
       <div className="px-0.5 pt-2.5">
         <ViewTransitionLink
           to={headingHref}
-          className="block truncate text-[0.8125rem] font-semibold hover:underline"
+          dir="auto"
+          className="bidi-text block truncate text-[0.8125rem] font-semibold hover:underline"
         >
           {heading}
         </ViewTransitionLink>
         {episodeMeta && (
           <ViewTransitionLink
             to={isMangaChapter ? card.watchHref : card.itemHref}
-            className="text-muted-foreground block truncate text-xs hover:underline"
+            className="text-muted-foreground flex flex-wrap overflow-hidden text-xs hover:underline"
           >
-            {episodeMeta}
+            {/* The words around the title keep their width and are cut only
+                when they alone fill the line. The title takes what's left, up
+                to its own width, and moves to a second line when not even its
+                first letter and "…" fit. pre keeps the space before it. */}
+            {Children.map(episodeMeta, (part) =>
+              typeof part === "string" ? (
+                <span className="max-w-full shrink-0 overflow-hidden text-ellipsis whitespace-pre">
+                  {part}
+                </span>
+              ) : (
+                part
+              ),
+            )}
           </ViewTransitionLink>
         )}
         {(timeLeftLabel || premiereBadge) && (

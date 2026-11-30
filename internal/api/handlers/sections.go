@@ -37,6 +37,7 @@ type SectionHandler struct {
 	sectionReader interface {
 		GetByID(context.Context, string) (*sections.PageSection, error)
 	}
+	sectionLister         sectionScopeLister
 	fetcher               *sections.Fetcher
 	previewFetcher        sectionPreviewFetcher // set to fetcher at construction; separate for test injection
 	episodeFetcher        sectionEpisodeFetcher
@@ -77,7 +78,7 @@ func (h *SectionHandler) refreshSeasonalLists(ctx context.Context, configs ...js
 
 // NewSectionHandler creates a new SectionHandler.
 func NewSectionHandler(repo *sections.Repository, fetcher *sections.Fetcher) *SectionHandler {
-	return &SectionHandler{repo: repo, sectionReader: repo, fetcher: fetcher, previewFetcher: fetcher, episodeFetcher: fetcher, playableTargets: fetcher}
+	return &SectionHandler{repo: repo, sectionReader: repo, sectionLister: repo, fetcher: fetcher, previewFetcher: fetcher, episodeFetcher: fetcher, playableTargets: fetcher}
 }
 
 type sectionEpisodeFetcher interface {
@@ -344,10 +345,14 @@ type sectionItemResponse struct {
 	// AdvisoryAge and AdvisorySource carry the item's advisory to the
 	// v2 card renderer. json:"-" because /api/v1 is frozen: the fields exist on
 	// the Go struct only, and apiv2 emits them under its own names.
-	AdvisoryAge            *int                   `json:"-"`
-	AdvisorySource         string                 `json:"-"`
-	Status                 string                 `json:"status"`
-	ShowStatus             string                 `json:"show_status,omitempty"`
+	AdvisoryAge    *int   `json:"-"`
+	AdvisorySource string `json:"-"`
+	Status         string `json:"status"`
+	ShowStatus     string `json:"show_status,omitempty"`
+	// EpisodeLabels and AirDate tell a v2 card to label a date-labeled
+	// series' episode by its air date. json:"-" because /api/v1 is frozen.
+	EpisodeLabels          string                 `json:"-"`
+	AirDate                string                 `json:"-"`
 	RatingIMDB             *float64               `json:"rating_imdb,omitempty"`
 	RatingTMDB             *float64               `json:"rating_tmdb,omitempty"`
 	RatingRTCritic         *int                   `json:"rating_rt_critic,omitempty"`
@@ -393,6 +398,9 @@ func (r *sectionItemResponse) applyEpisodeCardMeta(meta *sections.SectionItemMet
 	}
 	if r.ReleaseDate == nil {
 		r.ReleaseDate = meta.EpisodeAirDate
+	}
+	if r.EpisodeLabels != "" && r.AirDate == "" && meta.EpisodeAirDate != nil {
+		r.AirDate = *meta.EpisodeAirDate
 	}
 	r.EpisodeRatingTMDB = meta.RatingTMDB
 }
@@ -973,9 +981,9 @@ func (h *SectionHandler) ResolveProfileSectionSettings(ctx context.Context, user
 // resolveProfileSectionSettings is ResolveProfileSectionSettings after the
 // library check.
 func (h *SectionHandler) resolveProfileSectionSettings(ctx context.Context, userID int, profileID, scope string, libraryID *int, filter catalog.AccessFilter) ([]sections.ResolvedSection, error) {
-	adminSections, err := h.repo.ListByScope(ctx, scope, libraryID)
+	adminSections, err := h.activeAdminSections(ctx, scope, libraryID)
 	if err != nil {
-		return nil, apiError(http.StatusInternalServerError, "internal_error", "Failed to load sections")
+		return nil, err
 	}
 
 	var overrides []sections.ProfileSectionOverride
@@ -1615,6 +1623,7 @@ func sectionItemFromMediaItem(item *models.MediaItem) sectionItemResponse {
 		AdvisorySource:         item.AdvisorySource,
 		Status:                 item.Status,
 		ShowStatus:             item.ShowStatus,
+		EpisodeLabels:          item.EpisodeLabels,
 		RatingIMDB:             item.RatingIMDB,
 		RatingTMDB:             item.RatingTMDB,
 		RatingRTCritic:         item.RatingRTCritic,
@@ -1635,6 +1644,12 @@ func sectionItemFromMediaItem(item *models.MediaItem) sectionItemResponse {
 	}
 	if resp.Keywords == nil {
 		resp.Keywords = []string{}
+	}
+	if item.Type == itemTypeEpisode && item.EpisodeLabels != "" && item.ReleaseDate != nil {
+		// An episode catalog row's release date is its air date. Rows from
+		// the episode-target query carry it in their meta instead
+		// (applyEpisodeCardMeta).
+		resp.AirDate = *item.ReleaseDate
 	}
 	return resp
 }

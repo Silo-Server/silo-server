@@ -43,7 +43,9 @@ func (f *fakeAdminTasks) StartTask(key string) (taskmanager.TaskInfo, error) {
 	info.State = taskmanager.TaskStateRunning
 	return info, nil
 }
-func (f *fakeAdminTasks) CancelTask(string) error { return nil }
+func (f *fakeAdminTasks) CancelTask(key string) (taskmanager.TaskInfo, error) {
+	return f.GetTaskInfo(key), nil
+}
 func (f *fakeAdminTasks) GetSchedule(context.Context, string) (taskmanager.Schedule, error) {
 	f.reads++
 	return f.schedule, nil
@@ -560,5 +562,25 @@ func TestTaskExecutionErrorMessage(t *testing.T) {
 				t.Fatalf("ErrorMessage = %q, want %q", got.ErrorMessage, tc.want)
 			}
 		})
+	}
+}
+
+// An import queued from an export job reports that job's ID, so a client can
+// name the source in its own language instead of showing source_label.
+func TestCatalogImportJobReportsSourceExportJob(t *testing.T) {
+	payload, err := json.Marshal(adminjob.CatalogImportRequest{SourceBucket: "b", SourceKey: "k", SourceLabel: "Export job 42", SourceExportJobID: "42"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	job := &models.AdminJob{ID: "import", JobType: adminjob.JobTypeCatalogImport, Status: adminjob.StatusCompleted, RequestedAt: fixedTime(), RequestPayload: payload}
+	deps, _ := libraryDeps(t)
+	deps.AdminTaskJobs = &fakeStorageTransitionJobs{job: job}
+	h := newTestHandler(t, deps)
+
+	var body AdminTaskJob
+	response := do(t, h, http.MethodGet, Prefix+"/admin/jobs/import", "", bearer(adminToken))
+	decodeJSON(t, response.Body, &body)
+	if response.Code != http.StatusOK || body.SourceExportJobID != "42" || body.SourceLabel != "Export job 42" {
+		t.Fatalf("import from export job: %d %s", response.Code, response.Body)
 	}
 }

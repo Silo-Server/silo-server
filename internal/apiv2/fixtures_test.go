@@ -28,6 +28,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/librarymonitor"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/netaccess"
+	"github.com/Silo-Server/silo-server/internal/plugins"
 	"github.com/Silo-Server/silo-server/internal/ratingsources"
 	"github.com/Silo-Server/silo-server/internal/routeinventory"
 	"github.com/Silo-Server/silo-server/internal/userstore"
@@ -50,6 +51,9 @@ type fixtureCase struct {
 	// headers the index records; every listed name must be present.
 	assertHeaders []string
 	schema        string
+	// deps, when set, adjusts a copy of fixtureDeps for this case alone, for a
+	// state the shared wiring cannot show.
+	deps func(*testing.T, *Dependencies)
 }
 
 // fixtureRequestID is the deterministic request id of the i-th fixture, the
@@ -496,7 +500,7 @@ func fixtureCases() []fixtureCase {
 			method:   http.MethodGet, path: "/api/v2/sections/recipes/nope/candidates", headers: with(bearer(memberToken), "X-Profile-Id", "p-owner"),
 			status: http.StatusNotFound, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: problem},
 		{name: "get_library_collections_ok", operationID: "getLibraryCollections",
-			scenario: "The library's Collections tab: curated collections in full, their groups, and the viewer's opted-in personal collections.",
+			scenario: "The library's Collections tab: curated collections in full, their groups, and opted-in personal collections (the viewer's own, plus shared ones from other profiles on the same login).",
 			method:   http.MethodGet, path: "/api/v2/library/1/collections", headers: with(bearer(memberToken), "X-Profile-Id", "p-owner"),
 			status: http.StatusOK, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: "#/components/schemas/LibraryCollectionTab"},
 		{name: "get_library_collections_locked_profile", operationID: "getLibraryCollections",
@@ -504,7 +508,7 @@ func fixtureCases() []fixtureCase {
 			method:   http.MethodGet, path: "/api/v2/library/1/collections", headers: with(bearer(memberToken), "X-Profile-Id", "p-locked"),
 			status: http.StatusForbidden, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: problem},
 		{name: "list_library_user_collections_ok", operationID: "listLibraryUserCollections",
-			scenario: "The viewer's own personal collections opted into this library's tab.",
+			scenario: "Personal collections opted into this library's tab: the viewer's own, plus shared ones from other profiles on the same login.",
 			method:   http.MethodGet, path: "/api/v2/library/1/user-collections", headers: with(bearer(memberToken), "X-Profile-Id", "p-owner"),
 			status: http.StatusOK, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: "#/components/schemas/UserCollectionCollection"},
 		{name: "list_library_user_collections_authentication_required", operationID: "listLibraryUserCollections",
@@ -1660,6 +1664,8 @@ func fixtureCases() []fixtureCase {
 	cases = append(cases, adminCatalogPeopleFixtureCases()...)
 	cases = append(cases, adminCatalogTranslationFixtureCases()...)
 	cases = append(cases, adminCatalogItemMetadataFixtureCases()...)
+	cases = append(cases, adminEpisodeOrderFixtureCases()...)
+	cases = append(cases, adminCustomSeasonsFixtureCases()...)
 	cases = append(cases, notificationDestinationFixtureCases()...)
 	cases = append(cases, invitationFixtureCases()...)
 	cases = append(cases, adminAccountFixtureCases()...)
@@ -1771,7 +1777,31 @@ func fixtureCases() []fixtureCase {
 	cases = append(cases, adminCatalogMatchHintsFixtureCases()...)
 	cases = append(cases, deviceLoginBindingFixtureCases()...)
 	cases = append(cases, adminDashboardLayoutFixtureCases()...)
-	return append(cases, catalogItemCollectionsFixtureCases()...)
+	cases = append(cases, catalogItemCollectionsFixtureCases()...)
+	cases = append(cases, directConnectionsFixtureCases()...)
+	cases = append(cases, fixtureCase{name: "get_password_policy_ok", operationID: "getPasswordPolicy",
+		scenario: "The rules a new password must meet, before login: setup, signup and a password reset read them.",
+		method:   http.MethodGet, path: "/api/v2/auth/password-policy",
+		status: http.StatusOK, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: "#/components/schemas/PasswordPolicy"})
+	cases = append(cases,
+		fixtureCase{name: "get_admin_plugin_capabilities_ok", operationID: "getAdminPluginCapabilities",
+			scenario: "An administrator discovers deployment-managed plugin settings.",
+			method:   http.MethodGet, path: Prefix + "/admin/plugins/capabilities", headers: actingRequestAdmin,
+			status: http.StatusOK, assertHeaders: []string{"Content-Type"}, schema: "#/components/schemas/AdminPluginCapabilities"},
+		fixtureCase{name: "list_admin_plugin_provisioning_status_ok", operationID: "listAdminPluginProvisioningStatus",
+			scenario: "The declaration is pending before the plugin is installed.",
+			method:   http.MethodGet, path: Prefix + "/admin/plugins/provisioning-status", headers: actingRequestAdmin,
+			status: http.StatusOK, assertHeaders: []string{"Content-Type"}, schema: "#/components/schemas/CollectionAdminPluginProvisionStatus"},
+		fixtureCase{name: "get_profile_section_baseline_ok", operationID: "getProfileSectionBaseline",
+			scenario: "The home page's pre-override server section baseline: opaque tokens for the server rows in libraries the profile is allowed, plus the pre-override visible server rows.",
+			method:   http.MethodGet, path: "/api/v2/profile/sections/baseline", headers: with(bearer(memberToken), "X-Profile-Id", "p-owner"),
+			status: http.StatusOK, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: "#/components/schemas/ProfileSectionBaseline"},
+	)
+	cases = append(cases, adminPlaybackHistoryDetailFixtureCases()...)
+	cases = append(cases, adminInsightsFixtureCases()...)
+	cases = append(cases, localPasswordOffFixtureCases()...)
+	cases = append(cases, adminSessionEgressFixtureCases()...)
+	return cases
 }
 
 // deviceLoginBindingFixtureCases pin the session binding a device-login
@@ -2107,7 +2137,11 @@ func profileOwner() map[string]string { return with(bearer(memberToken), "X-Prof
 func fixtureDeps() Dependencies {
 	deps := pilotDeps(&fakeProgress{entries: progressRows()}, nil)
 	deps.NetworkAccess = newFakeNetworkAccess()
+	deps.DirectConnections = fakeDirectConnections{}
 	deps.ServerIdentity = fakeServerIdentity{id: fixtureServerID}
+	deps.AdminPluginProvisionStatus = func(context.Context) ([]plugins.ProvisionStatus, error) {
+		return []plugins.ProvisionStatus{{PluginID: "silo.auth.oidc", Version: "0.1.2", State: "pending"}}, nil
+	}
 	deps.AdminDashboardLayout = new(fakeDashboardLayout)
 	deps.OrderedApplePush = new(fakeOrderedApple)
 	deps.OrderedAndroidPush = new(fakeOrderedPush)
@@ -2177,6 +2211,8 @@ func fixtureDeps() Dependencies {
 	deps.AdminPeople = &fakeAdminPeople{}
 	deps.AdminMetadataTranslation = &fakeAdminTranslation{}
 	deps.AdminItemMetadata = &fakeAdminItemMetadata{}
+	deps.AdminEpisodeOrders = &fakeAdminEpisodeOrders{}
+	deps.AdminCustomSeasons = fakeAdminCustomSeasons{}
 	deps.AdminEpisodeMarkers = &fakeAdminIntro{}
 	deps.AdminMarkerHistory = &fakeAdminMarkerHistory{}
 	deps.AdminMarkerProviders = &fakeAdminMarkerProviders{}
@@ -2209,6 +2245,7 @@ func fixtureDeps() Dependencies {
 	deps.ThemeSongs = &fakeThemeSongs{}
 	deps.UserLibraries = new(fakeUserLibraries)
 	deps.AdminPlaybackSessions = new(fakeAdminPlaybackSessions)
+	deps.AdminSessionEgress = fixtureSessionEgress()
 	deps.AdminDownloadPreparations = new(fakeAdminDownloadPreparations)
 	deps.AdminDownloadPreparationControls = new(fakeAdminDownloadPreparationControls)
 	deps.AdminDownloadStorage = new(fakeAdminDownloadStorage)
@@ -2250,6 +2287,7 @@ func fixtureDeps() Dependencies {
 	deps.SubtitleReads = &fakeSubtitleReads{}
 	deps.AdminSubtitleList = &fakeAdminSubtitleList{}
 	deps.AdminPlaybackHistory = &fakeAdminPlaybackHistory{}
+	deps.AdminInsights = &fakeAdminInsights{}
 	deps.AdminCatalogItems = &fakeAdminCatalogItems{}
 	deps.AdminSubtitleMetadata = fixtureAdminSubtitleMetadata()
 	deps.AdminSubtitleProviderConfiguration = fixtureAdminProviderConfiguration()
@@ -2262,7 +2300,7 @@ func fixtureDeps() Dependencies {
 	deps.CatalogAccess, deps.CatalogBrowse, deps.CatalogItems = catalog, catalog, catalog
 	actions := &fakeCatalogActions{enabled: true, trailerView: handlers.TrailerRefreshView{Status: "queued"}}
 	deps.CatalogTrailers, deps.MetadataAI, deps.People, deps.LiteraryWorks = actions, actions, actions, actions
-	deps.ExternalSignIn = &fakeExternalSignIn{}
+	deps.ExternalSignIn = &fakeExternalSignIn{callbackMode: plugins.AuthCallbackInstallation}
 	deps.CursorSecret = []byte("fixture-cursor-key")
 	deps.SettingValues.(*fakeSettingValuesSeam).contendedLabel = "Contended"
 	prefs := preferenceDeps(nil, nil)
@@ -2309,10 +2347,16 @@ type fixtureRequest struct {
 // files to commit, keyed by name relative to contracts/api/v2/fixtures.
 func generateFixtures(t *testing.T) map[string][]byte {
 	t.Helper()
-	h := newTestHandler(t, fixtureDeps())
+	shared := newTestHandler(t, fixtureDeps())
 	files := map[string][]byte{}
 	var entries []fixtureIndexEntry
 	for i, c := range fixtureCases() {
+		h := shared
+		if c.deps != nil {
+			deps := fixtureDeps()
+			c.deps(t, &deps)
+			h = newTestHandler(t, deps)
+		}
 		var body *strings.Reader
 		if c.body != "" {
 			body = strings.NewReader(c.body)

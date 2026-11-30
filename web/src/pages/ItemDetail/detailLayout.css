@@ -275,11 +275,18 @@
       width: 44px;
       padding-inline: 0;
     }
+    /* A play pill showing the resume bar grows with its text (ActionBar), so
+       the label never runs into the bar under it. */
+    [data-compact-mobile] .detail-primary-actions > button:has([data-resume-progress]) {
+      height: auto;
+      min-height: 44px;
+    }
     [data-compact-mobile] .detail-stream-actions {
       gap: 8px;
     }
+    /* max() keeps Button's minimum-font-size floor (one line plus borders). */
     [data-compact-mobile] .detail-stream-actions button {
-      min-height: 44px;
+      min-height: max(44px, calc(1lh + 2px));
     }
     .detail-mobile-menu-actions {
       display: block;

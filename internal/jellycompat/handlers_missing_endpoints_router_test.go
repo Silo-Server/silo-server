@@ -44,6 +44,8 @@ func TestRouter_MissingEndpointsRegistered(t *testing.T) {
 		{http.MethodGet, "/Sessions"},
 		{http.MethodPost, "/ClientLog/Document"},
 		{http.MethodGet, "/System/Configuration/encoding"},
+		{http.MethodGet, "/Plugins"},
+		{http.MethodGet, "/Packages"},
 	}
 	for _, tc := range authGroup {
 		rec := httptest.NewRecorder()
@@ -94,6 +96,15 @@ func TestRouter_MissingEndpointsRegistered(t *testing.T) {
 	}
 	if rec := authed(http.MethodGet, "/System/Configuration/livetv"); rec.Code != http.StatusNotFound {
 		t.Errorf("authed GET /System/Configuration/livetv = %d, want 404", rec.Code)
+	}
+	// Infuse lists plugins and packages while adding a server and gives up
+	// when either request fails (#5537). Silo has no Jellyfin plugins.
+	for _, path := range []string{"/Plugins?userId=u1", "/Packages?userId=u1", "/plugins", "/jellyfin/packages"} {
+		if rec := authed(http.MethodGet, path); rec.Code != http.StatusOK {
+			t.Errorf("authed GET %s = %d, want 200; body=%s", path, rec.Code, rec.Body.String())
+		} else if got := strings.TrimSpace(rec.Body.String()); got != "[]" {
+			t.Errorf("authed GET %s body = %q, want []", path, got)
+		}
 	}
 	// Moonfin for Roku asks for additional parts in lowercase (#1097), and the
 	// Roku clients send some lowercase paths with a trailing slash (#2988).

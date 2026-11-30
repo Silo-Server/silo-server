@@ -6,6 +6,9 @@ import (
 )
 
 const (
+	// ItemPosterBucket budgets signed poster reads separately from ordinary API traffic.
+	ItemPosterBucket = "item_poster"
+
 	MaxBurst = 1<<31 - 1
 
 	// MaxRequestsPerWindow keeps the limiter's float-to-int conversions
@@ -99,12 +102,20 @@ func DefaultConfig() Config {
 		IPBurst:        120,
 		AuthEndpoints: map[string]AuthEndpointConfig{
 			"login":           {RequestsPerMinute: 20, Burst: 10},
+			"demo_login":      {RequestsPerMinute: 20, Burst: 10},
 			"signup":          {RequestsPerMinute: 10, Burst: 6},
 			"setup":           {RequestsPerMinute: 10, Burst: 6},
 			"password_change": {RequestsPerMinute: 10, Burst: 5},
 			"device_start":    {RequestsPerMinute: 20, Burst: 10},
 			"device_lookup":   {RequestsPerMinute: 60, Burst: 20},
 			"device_poll":     {RequestsPerMinute: 120, Burst: 30},
+			// The three OAuth sign-in starts. Each costs a plugin call and a
+			// stored flow, and one sign-in can spend two: a form post bounces
+			// to the GET start, and a native start off the public origin
+			// resumes there. Hence twice device_start.
+			"oauth_start": {RequestsPerMinute: 40, Burst: 20},
+			// A dashboard can request several hundred posters when it opens.
+			ItemPosterBucket: {RequestsPerMinute: 600, Burst: 400},
 			// Invitation claim lookups and accepts: single-use tokens with
 			// 256-bit entropy, so this is anti-probe hygiene, not the guard.
 			"invitation": {RequestsPerMinute: 20, Burst: 10},
@@ -124,6 +135,10 @@ func DefaultConfig() Config {
 			// Session-less Android push retirement. The 256-bit installation
 			// key is the guard; this is anti-probe hygiene.
 			"android_push_retire": {RequestsPerMinute: 20, Burst: 10},
+			// Direct-connection registration and netmap long polls. The limit
+			// is per client IP, so it fits a household of devices behind one
+			// NAT: each device registers every 30 s and holds a netmap poll.
+			"direct_signaling": {RequestsPerMinute: 240, Burst: 60},
 		},
 		// Sized from production traffic: the busiest first-party sessions
 		// stayed under 20,000 in an hour and rarely above 10,000, while a

@@ -10,7 +10,13 @@ import { useT } from "@/i18n";
 
 import { FieldGroup } from "./FieldGroup";
 import { SettingField } from "./SettingField";
-import { REDIS_KEYS, keepSavedRedisUrl, stageRedisUrl } from "./redisDraft";
+import {
+  REDIS_KEYS,
+  keepSavedRedisUrl,
+  stageRedisDb,
+  stageRedisUrl,
+  type StagedRedisDb,
+} from "./redisDraft";
 
 /**
  * How the page stages the connection URL. The page freezes both while a save
@@ -30,10 +36,19 @@ export function RedisGroup({
   form,
   restartKeys,
   secrets,
+  savesAndDiscards,
+  stagedDb,
 }: {
   form: ReturnType<typeof useSettingsForm>;
   restartKeys: RestartKeyMatcher;
   secrets: RedisUrlEditors;
+  /** Counts the page's completed saves and its discards. */
+  savesAndDiscards: number;
+  /**
+   * The number a URL edit staged. The page owns it, like the draft, so it
+   * outlives this group being swapped out while credential status is down.
+   */
+  stagedDb: StagedRedisDb;
 }) {
   const t = useT();
   const checkConnection = useCheckAdminSettingsConnection();
@@ -43,14 +58,23 @@ export function RedisGroup({
   const configured = form.sensitiveConfigured.includes("redis.url");
   const [enabledOverride, setEnabledOverride] = useState<boolean | null>(null);
   // Saving or discarding clears the toggle override so it follows the stored
-  // URL again. Adjusting during render (rather than in an effect) keeps the
-  // override alive while the admin is still editing.
-  const [lastDirtyCount, setLastDirtyCount] = useState(form.dirtyCount);
-  if (lastDirtyCount !== form.dirtyCount) {
-    setLastDirtyCount(form.dirtyCount);
-    if (form.dirtyCount === 0) setEnabledOverride(null);
+  // URL again. Running out of unsaved changes is not the same: erasing what
+  // was typed into a field with nothing saved takes back its edit while the
+  // admin is still working. Adjusting during render (rather than in an effect)
+  // keeps the override alive while the admin is still editing.
+  const [lastSavesAndDiscards, setLastSavesAndDiscards] = useState(savesAndDiscards);
+  if (lastSavesAndDiscards !== savesAndDiscards) {
+    setLastSavesAndDiscards(savesAndDiscards);
+    setEnabledOverride(null);
   }
-  const enabled = enabledOverride ?? (redisUrl.trim() !== "" || configured);
+  // Once REDIS_URL sets the connection the switch is locked, so a choice
+  // made before it took over no longer applies.
+  if (urlEnv && enabledOverride !== null) setEnabledOverride(null);
+  // A staged Redis edit keeps the fields in view, so a URL removed elsewhere
+  // can't hide a number that would then be dropped on save.
+  const enabled =
+    enabledOverride ??
+    (redisUrl.trim() !== "" || configured || REDIS_KEYS.some((key) => form.isDirty(key)));
   // URL edits go through the page's editors, which drop a keystroke that
   // arrives while a save is in flight.
   const urlDraft = { ...form, setValue: secrets.setSecret, resetValue: secrets.keepSaved };
@@ -90,14 +114,27 @@ export function RedisGroup({
           // while a save is in flight, like the URL field below.
           if (secrets.disabled) return;
           if (value === "true") {
-            setEnabledOverride(true);
+            // With a URL saved, taking back the switch-off leaves nothing
+            // staged, so the switch follows what is saved again. With none
+            // saved, it stays on so a URL can be typed.
+            setEnabledOverride(configured ? null : true);
             // Takes back a staged switch-off, which cleared the number too.
             form.resetValue("redis.url");
             form.resetValue("redis.db");
             return;
           }
+          // With no saved URL there is nothing to switch off: drop what was
+          // typed, since the fields that showed it are about to hide. The
+          // switch then follows what is saved again, so a URL saved elsewhere
+          // later still shows.
+          if (!configured) {
+            setEnabledOverride(null);
+            form.resetValue("redis.url");
+            form.resetValue("redis.db");
+            return;
+          }
           setEnabledOverride(false);
-          stageRedisUrl(form, "");
+          stageRedisUrl(form, "", stagedDb);
         }}
         disabled={secrets.disabled}
         restartRequired={restartKeys.has("redis.url")}
@@ -113,8 +150,8 @@ export function RedisGroup({
             label={t("web.admin.settings.redis.url.label")}
             value={redisUrl}
             configured={configured}
-            onKeep={() => keepSavedRedisUrl(urlDraft)}
-            onChange={(v) => stageRedisUrl(urlDraft, v)}
+            onKeep={() => keepSavedRedisUrl(urlDraft, stagedDb)}
+            onChange={(v) => stageRedisUrl(urlDraft, v, stagedDb)}
             hint={REDIS_URL_EXAMPLE}
             disabled={secrets.disabled}
             restartRequired={restartKeys.has("redis.url")}
@@ -131,7 +168,7 @@ export function RedisGroup({
             description={t("web.admin.settings.redis.db.description")}
             value={form.getValue("redis.db")}
             onChange={(v) => {
-              if (!secrets.disabled) form.setValue("redis.db", v);
+              if (!secrets.disabled) stageRedisDb(form, v, stagedDb);
             }}
             disabled={secrets.disabled}
             restartRequired={restartKeys.has("redis.db")}

@@ -30,7 +30,13 @@ export type WidgetId =
   | "scan-activity"
   | "recent-errors"
   | "recent-activity"
-  | "api-clients";
+  | "api-clients"
+  | "insights-plays"
+  | "insights-viewing-hours"
+  | "insights-weekday"
+  | "insights-hour-of-day"
+  | "insights-active-people"
+  | "insights-library-coverage";
 
 /**
  * The window a metric widget covers.
@@ -38,8 +44,11 @@ export type WidgetId =
  * Named by period rather than by number so one stored value can mean 1 hour on
  * a sampled chart and 1 day on a leaderboard — the endpoints take different
  * units, and the admin is choosing "how far back", not "how many hours".
+ *
+ * `quarter`, `year` and `all` reach past the sampler's 31-day retention, so
+ * only widgets backed by the Insights reads offer them.
  */
-export type WidgetRange = "hour" | "day" | "week" | "month";
+export type WidgetRange = "hour" | "day" | "week" | "month" | "quarter" | "year" | "all";
 
 /** The ranges a widget offers, and the one it starts on. */
 export interface WidgetRangeOptions {
@@ -63,7 +72,8 @@ export interface WidgetViewOptions {
  * Columns and rows are independent axes: `minSpan === maxSpan` pins the width,
  * `minRows === maxRows` pins the height, and a widget that pins both cannot be
  * resized at all. Rows are grid rows (`--admin-row-h` in app.css), not pixels,
- * and only apply from the lg breakpoint up.
+ * and only apply in the dashboard's 12-column layout (`.admin-widget-grid` in
+ * app.css).
  *
  * `ranges` is absent for widgets whose window is not the admin's to choose —
  * live tiles, lists that are not time-bounded, and the fixed-24h stats.

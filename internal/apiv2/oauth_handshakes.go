@@ -40,6 +40,7 @@ type OAuthHandshakeCapabilitiesOutputBody struct {
 	Native         bool `json:"native" doc:"Whether startNativeOAuthLogin serves the phone and desktop apps: the flow ends on org.siloserver.silo:/auth/callback with a one-time code bound to the app's PKCE S256 challenge, redeemed with completeOAuthLogin and its code_verifier"`
 	Linking        bool `json:"linking" doc:"Whether createAccountIdentityLinkTicket issues link tickets: the web starts a linking flow with startAccountIdentityLink, an app passes the ticket as link_ticket to startNativeOAuthLogin and confirms the link with completeAccountIdentityLink"`
 	ProviderLogout bool `json:"provider_logout" doc:"Whether getProviderLogout answers the provider end-session URL for web sign-out"`
+	StableCallback bool `json:"stable_callback" doc:"Whether finishStableOAuthCallback accepts provider redirects for bindings using the stable callback mode"`
 	SelectAccount  bool `json:"select_account" doc:"Whether startOAuthLogin, initOAuthLogin and startNativeOAuthLogin accept prompt=select_account, which asks the provider to let the person choose another provider account (a Switch account sign-in)"`
 }
 
@@ -83,6 +84,14 @@ func oauthHandshakeResponses(statuses ...string) map[string]*huma.Response {
 // the form-post init answers 303 there on another origin.
 const oauthWebStartPath = "start"
 
+// bucketOAuthStart is the per-address budget the three flow starts share.
+// The gate spends it before the handler runs, so a refused start makes no
+// plugin call and stores no flow. The callback has no budget.
+const bucketOAuthStart = "oauth_start"
+
+// oauthStartRateLimitNote ends each start's description.
+const oauthStartRateLimitNote = " The three starts share the per-address oauth_start rate-limit budget; one over it answers 429 with a Problem document and Retry-After instead of a redirect."
+
 func registerOAuthHandshakes(reg *Registry) {
 	Register(reg, Operation{Operation: humaOp(http.MethodGet, Prefix+"/auth/oauth/capabilities", "getOAuthHandshakeCapabilities", oauthTag, "Discover browser and native-app OAuth handshake availability."), Class: ClassPublic, ServiceBacked: true}, func(_ context.Context, _ *CapabilityInput) (*OAuthHandshakeCapabilitiesOutput, error) {
 		out := new(OAuthHandshakeCapabilitiesOutput)
@@ -92,6 +101,7 @@ func registerOAuthHandshakes(reg *Registry) {
 			out.Body.Linking = svc.LinkingAvailable()
 			out.Body.ProviderLogout = svc.ProviderLogoutAvailable()
 			out.Body.SelectAccount = true
+			out.Body.StableCallback = true
 		}
 		return out, nil
 	})
@@ -113,7 +123,7 @@ func registerOAuthHandshakes(reg *Registry) {
 			true, []string{"302", "400", "409", "500", "502"}},
 	}
 	for _, route := range starts {
-		op := Operation{Operation: huma.Operation{Method: route.method, Path: Prefix + "/auth/oauth/{install_id}/" + route.path, OperationID: route.id, Summary: route.summary, Description: route.description, Tags: []string{oauthTag}, Parameters: oauthStartParams(route.native), Responses: oauthHandshakeResponses(route.responses...)}, Class: ClassPublic, ServiceBacked: true}
+		op := Operation{Operation: huma.Operation{Method: route.method, Path: Prefix + "/auth/oauth/{install_id}/" + route.path, OperationID: route.id, Summary: route.summary, Description: route.description + oauthStartRateLimitNote, Tags: []string{oauthTag}, Parameters: oauthStartParams(route.native), Responses: oauthHandshakeResponses(route.responses...)}, Class: ClassPublic, ServiceBacked: true, RateLimitBucket: bucketOAuthStart}
 		if route.method == http.MethodPost {
 			op.RetrySafety = RetrySafetyNonRetryable
 		}
@@ -122,11 +132,22 @@ func registerOAuthHandshakes(reg *Registry) {
 		}))
 	}
 
-	callbackParams := []*huma.Param{{Name: "install_id", In: paramInPath, Required: true, Schema: &huma.Schema{Type: huma.TypeString}, Description: "Positive authentication-plugin installation ID."}}
+	registerOAuthCallback(reg, false)
+	registerOAuthCallback(reg, true)
+	registerOAuthAccountOperations(reg)
+}
+
+func registerOAuthCallback(reg *Registry, stable bool) {
+	path, operationID := Prefix+"/auth/oauth/"+oauthCallbackStep, "finishStableOAuthCallback"
+	var callbackParams []*huma.Param
+	if !stable {
+		path, operationID = Prefix+"/auth/oauth/{install_id}/"+oauthCallbackStep, "finishOAuthCallback"
+		callbackParams = append(callbackParams, &huma.Param{Name: "install_id", In: paramInPath, Required: true, Schema: &huma.Schema{Type: huma.TypeString}, Description: "Positive authentication-plugin installation ID."})
+	}
 	for _, name := range []string{oauthStateParameter, oauthCodeParameter, oauthErrorParameter} {
 		callbackParams = append(callbackParams, &huma.Param{Name: name, In: oauthQueryParameter, Schema: &huma.Schema{Type: huma.TypeString}, Description: "Provider redirect value; validated by the owning handshake."})
 	}
-	callback := Operation{Operation: huma.Operation{Method: http.MethodGet, Path: Prefix + "/auth/oauth/{install_id}/" + oauthCallbackStep, OperationID: "finishOAuthCallback", Summary: "Continue the OAuth handshake at the provider's redirect back.",
+	callback := Operation{Operation: huma.Operation{Method: http.MethodGet, Path: path, OperationID: operationID, Summary: "Continue the OAuth handshake at the provider's redirect back.",
 		Description: "Accepts only the browser holding the flow's binding cookie. A web sign-in continues to /login/oauth-complete?code=; a failure to /login?error=oauth_failed&reason=<reason> (not_permitted, account_required, email_in_use, identity_linked_elsewhere, account_disabled, provider_unavailable, state_invalid, session_expired, already_linked, login_failed). A web linking flow returns to its next path with linked=1 or error=oauth_link_failed&reason=<reason>; a native flow to the app redirect, which carries iss (see startNativeOAuthLogin).",
 		Tags:        []string{oauthTag}, Parameters: callbackParams, Responses: oauthHandshakeResponses("302", "400")}, Class: ClassPublic, ServiceBacked: true}
 	RegisterRaw(reg, RawOperation{Operation: callback, Protocol: "oauth-redirect", Reason: "Browser form submission and provider callback require HTTP redirects, without JSON negotiation."}, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -137,14 +158,17 @@ func registerOAuthHandshakes(reg *Registry) {
 			writeProblem(w, r, unavailable("OAuth handshake"))
 			return
 		}
-		installID, err := intOfID(ID(chi.URLParam(r, "install_id")))
-		if err != nil || installID <= 0 {
-			http.Error(w, "invalid install_id", http.StatusBadRequest)
-			return
+		var installID int
+		if !stable {
+			var err error
+			installID, err = intOfID(ID(chi.URLParam(r, "install_id")))
+			if err != nil || installID <= 0 {
+				http.Error(w, "invalid install_id", http.StatusBadRequest)
+				return
+			}
 		}
 		svc.ServeCallback(w, r, Prefix, installID)
 	}))
-	registerOAuthAccountOperations(reg)
 }
 
 // serveOAuthStart answers the three flow starts. POST init bounces to the
@@ -280,7 +304,7 @@ func registerOAuthAccountOperations(reg *Registry) {
 		"Confirm the account password and get a ticket that starts a provider linking flow.")
 	ticket.Description = "A signed-in account re-enters its local password here for a single-use ticket (valid 5 minutes) that starts one linking flow: the web passes it to startAccountIdentityLink; an app passes it as link_ticket to startNativeOAuthLogin and confirms the result with completeAccountIdentityLink. The flow links the provider identity to this account instead of signing in; an identity linked to another account ends in identity_linked_elsewhere. An account without local password sign-in is 409 local_password_required; a wrong password is 422 at body.password; an API key or impersonation session is 403; an installation that is not an enabled OAuth provider is 404."
 	ticket.Errors = []int{http.StatusForbidden, http.StatusNotFound, http.StatusConflict}
-	Register(reg, Operation{Operation: ticket, Class: ClassAuthenticated, ServiceBacked: true, RetrySafety: RetrySafetyNonRetryable, RateLimitBucket: bucketPasswordChange},
+	Register(reg, Operation{Operation: ticket, Class: ClassAuthenticated, ServiceBacked: true, RetrySafety: RetrySafetyNonRetryable, RateLimitBucket: bucketPasswordChange, DemoRestricted: true},
 		func(ctx context.Context, in *AccountIdentityLinkTicketInput) (*AccountIdentityLinkTicketOutput, error) {
 			svc := reg.deps.OAuth
 			if svc == nil || !svc.LinkingAvailable() {
@@ -319,7 +343,7 @@ func registerOAuthAccountOperations(reg *Registry) {
 		"Start a web linking flow with a link ticket and get the provider sign-in URL.")
 	start.Description = "Consumes a ticket from createAccountIdentityLinkTicket issued to the caller's account, sets the flow's browser-binding cookie on this response and answers the provider URL for the same browser to open. Only the browser that made this request can finish the flow, so a ticket opened by anyone else links nothing. Call it on the public URL's origin (409 otherwise, or when no public URL is configured). The provider is asked for a fresh sign-in. The flow returns to next with linked=1, or error=oauth_link_failed&reason=<reason>. An unknown, used, expired or foreign ticket is 404; an API key or impersonation session is 403; a provider that cannot start the flow is 503 provider_unavailable."
 	start.Errors = []int{http.StatusForbidden, http.StatusNotFound, http.StatusConflict}
-	Register(reg, Operation{Operation: start, Class: ClassAuthenticated, ServiceBacked: true, RetrySafety: RetrySafetyNonRetryable},
+	Register(reg, Operation{Operation: start, Class: ClassAuthenticated, ServiceBacked: true, RetrySafety: RetrySafetyNonRetryable, DemoRestricted: true},
 		func(ctx context.Context, in *AccountIdentityLinkStartInput) (*AccountIdentityLinkStartOutput, error) {
 			svc := reg.deps.OAuth
 			if svc == nil || !svc.LinkingAvailable() {
@@ -357,7 +381,7 @@ func registerOAuthAccountOperations(reg *Registry) {
 	complete.Description = "An app's linking flow (startNativeOAuthLogin with link_ticket) ends on the app redirect with link=1 and a code. The app redeems it here within 60 seconds with its code_verifier, signed in as the account the ticket was issued to; nothing is linked before. A verifier that does not fit is 400 invalid_grant and leaves the code redeemable; an unknown, used or expired code, or another account, is 401 invalid_token. An identity linked to another account is 409 identity_linked_elsewhere; an account already linked to the provider is 409 already_linked; a refusal by the provider is 403 not_permitted, or 403 account_disabled when the provider's account is disabled, locked or expired. An API key or impersonation session is 403."
 	complete.DefaultStatus = http.StatusNoContent
 	complete.Errors = []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusConflict}
-	Register(reg, Operation{Operation: complete, Class: ClassAuthenticated, ServiceBacked: true, RetrySafety: RetrySafetyNonRetryable},
+	Register(reg, Operation{Operation: complete, Class: ClassAuthenticated, ServiceBacked: true, RetrySafety: RetrySafetyNonRetryable, DemoRestricted: true},
 		func(ctx context.Context, in *AccountIdentityLinkCompleteInput) (*struct{}, error) {
 			svc := reg.deps.OAuth
 			if svc == nil || !svc.LinkingAvailable() {

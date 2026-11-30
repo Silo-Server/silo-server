@@ -65,32 +65,47 @@ export function WebhookEndpointSection({ source }: { source: AutoscanSource }) {
   const t = useT();
   const endpoint = useWebhookEndpoint(source);
   const { view, url, active, uncertain } = endpoint;
+  // A translated sentence shown in place of the URL, or null when the URL shows.
+  let notice: string | null = null;
+  if (!active) {
+    notice = t("web.admin.autoscan.webhook.endpoint.otherProfile");
+  } else if (uncertain) {
+    notice = t("web.admin.autoscan.webhook.endpoint.reloadBeforeUse");
+  } else if (!url) {
+    notice = t("web.admin.autoscan.webhook.endpoint.unavailable", {
+      suffix: view?.webhook_secret_suffix ?? "",
+    });
+  }
 
   return (
     <div className="space-y-1.5">
-      <Label htmlFor={`webhook-url-${source.id}`}>
+      <Label htmlFor={notice ? undefined : `webhook-url-${source.id}`}>
         {t("web.admin.autoscan.webhook.endpoint.label")}
       </Label>
       {view.webhook_configured ? (
         <>
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-            <Input
-              id={`webhook-url-${source.id}`}
-              readOnly
-              value={
-                active
-                  ? uncertain
-                    ? t("web.admin.autoscan.webhook.endpoint.reloadBeforeUse")
-                    : url ||
-                      t("web.admin.autoscan.webhook.endpoint.unavailable", {
-                        suffix: view?.webhook_secret_suffix ?? "",
-                      })
-                  : t("web.admin.autoscan.webhook.endpoint.otherProfile")
-              }
-              className="min-w-0 flex-1 font-mono text-xs"
-              aria-label={t("web.admin.autoscan.webhook.endpoint.fieldLabel")}
-              onFocus={(e) => e.currentTarget.select()}
-            />
+            {notice ? (
+              // A translated sentence in place of the URL wraps in the page's direction
+              // and font; a single-line input would cut it off on a phone.
+              <p
+                role="status"
+                className="border-input flex min-h-9 min-w-0 flex-1 items-center rounded-md border px-3 py-1 text-xs break-words"
+                aria-label={t("web.admin.autoscan.webhook.endpoint.fieldLabel")}
+              >
+                {notice}
+              </p>
+            ) : (
+              <Input
+                id={`webhook-url-${source.id}`}
+                dir="ltr"
+                readOnly
+                value={url}
+                className="min-w-0 flex-1 font-mono text-xs"
+                aria-label={t("web.admin.autoscan.webhook.endpoint.fieldLabel")}
+                onFocus={(e) => e.currentTarget.select()}
+              />
+            )}
             <div className="flex shrink-0 gap-2">
               <Button
                 type="button"

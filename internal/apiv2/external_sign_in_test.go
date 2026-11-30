@@ -20,11 +20,12 @@ import (
 // member account (1) has one identity; unlinking it is refused unless
 // allowUnlink is set.
 type fakeExternalSignIn struct {
-	allowUnlink bool
-	unlinked    []int64
-	linked      []handlers.AdminIdentityLinkInput
-	staged      []plugins.StagedConfig
-	testErr     error
+	allowUnlink  bool
+	unlinked     []int64
+	linked       []handlers.AdminIdentityLinkInput
+	staged       []plugins.StagedConfig
+	testErr      error
+	callbackMode string
 	// credentialLinks are the directory links made.
 	credentialLinks []handlers.CredentialsLinkInput
 	// networkLinks are the network identity links made.
@@ -45,6 +46,30 @@ func fixtureIdentity() handlers.ExternalIdentityView {
 		LinkedAt: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC), LastSignInAt: &signedIn,
 		LastCheckedAt: &checked, LastCheckStatus: "active",
 	}
+}
+
+// ListLocalPasswordOffAccounts answers two ordinary accounts email
+// auto-match links and one admin nothing links, one per page.
+func (f *fakeExternalSignIn) ListLocalPasswordOffAccounts(_ context.Context, q auth.LocalPasswordOffQuery) (auth.LocalPasswordOffPage, error) {
+	page := auth.LocalPasswordOffPage{EmailAutoMatch: true, EmailMatchTotal: 2, AdminLinkTotal: 1}
+	all := []auth.LocalPasswordOffAccount{
+		{ID: 12, Username: "alice", Email: "alice@example.test", Role: "user", Reason: auth.LocalPasswordOffReasonEmailMatch},
+		{ID: 13, Username: "bob", Email: "bob@example.test", Role: "user", Reason: auth.LocalPasswordOffReasonEmailMatch},
+	}
+	if q.Group == auth.LocalPasswordOffAdminLink {
+		all = []auth.LocalPasswordOffAccount{{ID: 2, Username: "carol", Email: "carol@example.test", Role: "admin", Reason: auth.LocalPasswordOffReasonAdministrator}}
+	}
+	for _, account := range all {
+		if account.Username <= q.AfterUsername {
+			continue
+		}
+		if len(page.Accounts) == q.Limit {
+			page.More = true
+			break
+		}
+		page.Accounts = append(page.Accounts, account)
+	}
+	return page, nil
 }
 
 func (f *fakeExternalSignIn) IdentitiesAvailable() bool     { return true }
@@ -117,7 +142,7 @@ func (f *fakeExternalSignIn) TestAuthBinding(_ context.Context, installationID i
 	return plugins.AuthConnectionTestResult{OK: false, Steps: []plugins.AuthConnectionTestStep{
 		{ID: "discovery", Label: "Discovery document reachable", OK: true, Message: "Loaded https://id.example.test/.well-known/openid-configuration"},
 		{ID: "issuer", Label: "Issuer matches", OK: false, Message: "The discovery document names a different issuer"},
-	}, AuthModes: modes}, nil
+	}, AuthModes: modes, CallbackMode: f.callbackMode}, nil
 }
 
 func (f *fakeExternalSignIn) CredentialsLinkingAvailable() bool { return true }
@@ -185,7 +210,7 @@ func TestAccountIdentities(t *testing.T) {
 	}
 	requireProblem(t, do(t, h, http.MethodGet, Prefix+"/account/identities", "", nil), TypeAuthenticationRequired)
 	// An account with no identity has nothing to disconnect.
-	if rec := do(t, h, http.MethodGet, Prefix+"/account/identities", "", bearer(adminToken)); !strings.Contains(rec.Body.String(), `{"items":[],"can_unlink":false}`) {
+	if rec := do(t, h, http.MethodGet, Prefix+"/account/identities", "", bearer(adminToken)); !strings.Contains(rec.Body.String(), `{"items":[],"can_unlink":false,"can_link":true}`) {
 		t.Fatal(rec.Code, rec.Body.String())
 	}
 
@@ -281,7 +306,7 @@ func TestAdminUserIdentities(t *testing.T) {
 }
 
 func TestAdminPluginAuthBindingTest(t *testing.T) {
-	f := &fakeExternalSignIn{}
+	f := &fakeExternalSignIn{callbackMode: plugins.AuthCallbackInstallation}
 	h := newTestHandler(t, externalSignInDeps(f))
 	path := Prefix + "/admin/plugins/installations/3/auth-binding/test"
 	rec := do(t, h, http.MethodPost, path, `{"capability_id":"oidc","config":[{"key":"oidc","value":{"issuer":"https://id.example.test","client_secret":""}}]}`, actingRequestAdmin)
@@ -295,6 +320,19 @@ func TestAdminPluginAuthBindingTest(t *testing.T) {
 	}
 	if len(f.staged) != 1 || f.staged[0].Key != "oidc" || f.staged[0].Value["issuer"] != "https://id.example.test" {
 		t.Fatalf("staged = %+v", f.staged)
+	}
+	f.callbackMode = plugins.AuthCallbackStable
+	rec = do(t, h, http.MethodPost, path, `{"capability_id":"oidc"}`, actingRequestAdmin)
+	if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &body) != nil ||
+		body.CallbackURL != "https://silo.example.test/api/v2/auth/oauth/callback" {
+		t.Fatalf("stable callback: %d %s", rec.Code, rec.Body.String())
+	}
+	// The completed probe remains available when the binding lookup fails.
+	f.callbackMode = ""
+	rec = do(t, h, http.MethodPost, path, `{"capability_id":"oidc"}`, actingRequestAdmin)
+	body = AuthConnectionTestResult{}
+	if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &body) != nil || body.OK || len(body.Steps) != 2 || body.CallbackURL != "" {
+		t.Fatalf("probe without callback metadata: %d %s", rec.Code, rec.Body.String())
 	}
 	// A password (LDAP) provider has no redirect URI to register.
 	rec = do(t, h, http.MethodPost, path, `{"capability_id":"ldap","config":[]}`, actingRequestAdmin)

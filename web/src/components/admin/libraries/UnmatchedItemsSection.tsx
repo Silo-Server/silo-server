@@ -41,14 +41,32 @@ import {
   useUnmatchedLibraryItems,
 } from "@/hooks/queries/admin/libraries";
 import { useDebounce } from "@/hooks/useDebounce";
-import { useT } from "@/i18n";
+import { useT, type Translate } from "@/i18n";
+import { itemTypeLabel } from "@/lib/itemTypeLabels";
 import { cn } from "@/lib/utils";
 
 // IGNORABLE_UNMATCHED_TYPES are the content types an admin can mark as
 // intentionally unmatched.
 const IGNORABLE_UNMATCHED_TYPES = new Set(["movie", "series"]);
 
-export function UnmatchedItemsSection() {
+/**
+ * The label for an item's match status, which the API sends as English
+ * data. A status the server doesn't send shows as sent.
+ */
+function statusLabel(t: Translate, status: string): string {
+  switch (status) {
+    case "unmatched":
+      return t("web.admin.libraries.unmatched.status.unmatched");
+    case "pending":
+      return t("web.admin.libraries.unmatched.status.pending");
+    case "ambiguous":
+      return t("web.admin.libraries.unmatched.status.ambiguous");
+    default:
+      return status;
+  }
+}
+
+export function UnmatchedItemsSection({ embedded = false }: { embedded?: boolean } = {}) {
   const t = useT();
   const showTable = useLibrariesTableLayout();
   const [open, setOpen] = useState(false);
@@ -70,10 +88,8 @@ export function UnmatchedItemsSection() {
   // The listing is an infinite query that retains each loaded page's cursor:
   // `page` indexes the loaded pages, Next fetches only when the next page is
   // not loaded yet, and a refetch refreshes the loaded pages in place.
-  const { data, hasNextPage, fetchNextPage, isFetching } = useUnmatchedLibraryItems(
-    debouncedSearch,
-    ignoredView,
-  );
+  const { data, hasNextPage, fetchNextPage, isFetching, isError, refetch } =
+    useUnmatchedLibraryItems(debouncedSearch, ignoredView);
   // Unfiltered totals of both views, for the header count and for hiding the
   // section; each shares its cache entry with the listing while no search
   // is active.
@@ -111,17 +127,20 @@ export function UnmatchedItemsSection() {
   };
 
   // Hide the section only while it is closed and nothing is unmatched or
-  // ignored. Once open it stays mounted, so the search box and the empty
-  // states stay put while a search or an Ignore refetches the listings.
-  if (!open && !awaitingTotal && !ignoredTotal && search.trim() === "") return null;
+  // ignored. Once open (or when embedded in Catalog Health) it stays mounted,
+  // so the search box and empty states stay put while refetches run.
+  if (!embedded && !open && !awaitingTotal && !ignoredTotal && search.trim() === "") return null;
 
-  const emptyMessage = ignoredView
-    ? search.trim()
-      ? t("web.admin.libraries.unmatched.emptyIgnoredSearch")
-      : t("web.admin.libraries.unmatched.emptyIgnored")
-    : search.trim()
-      ? t("web.admin.libraries.unmatched.emptyAwaitingSearch")
-      : t("web.admin.libraries.unmatched.emptyAwaiting");
+  const isInitialLoading = data === undefined && isFetching;
+  const emptyMessage = isInitialLoading
+    ? t("common.loading")
+    : ignoredView
+      ? search.trim()
+        ? t("web.admin.libraries.unmatched.emptyIgnoredSearch")
+        : t("web.admin.libraries.unmatched.emptyIgnored")
+      : search.trim()
+        ? t("web.admin.libraries.unmatched.emptyAwaitingSearch")
+        : t("web.admin.libraries.unmatched.emptyAwaiting");
 
   // The row's Match and Ignore/Restore actions, sized by the layout showing them.
   const rowActions = (u: UnmatchedLibraryItem, buttonClassName: string) => (
@@ -187,15 +206,8 @@ export function UnmatchedItemsSection() {
     </>
   );
 
-  return (
-    <CollapsibleDiagnosticsSection
-      title={t("web.admin.libraries.unmatched.title")}
-      description={t("web.admin.libraries.unmatched.description")}
-      count={awaitingTotal}
-      icon={<Search className="h-4 w-4 text-amber-500" />}
-      open={open}
-      onOpenChange={setOpen}
-    >
+  const body = (
+    <>
       <div className="mb-2 flex flex-col gap-2 sm:flex-row">
         <Select
           value={view}
@@ -205,9 +217,14 @@ export function UnmatchedItemsSection() {
             setPage(0);
           }}
         >
+          {/* Sized to the selected label (180px at least) so longer translations aren't cut off. */}
           <SelectTrigger
             aria-label={t("web.admin.libraries.unmatched.viewLabel")}
-            className={cn("h-8 w-full text-xs sm:w-[180px]", TOUCH_CONTROL_CLASS, "max-lg:text-sm")}
+            className={cn(
+              "h-8 w-full text-xs sm:w-auto sm:min-w-[180px] sm:shrink-0",
+              TOUCH_CONTROL_CLASS,
+              "max-lg:text-sm",
+            )}
           >
             <SelectValue />
           </SelectTrigger>
@@ -237,7 +254,17 @@ export function UnmatchedItemsSection() {
           }}
         />
       </div>
-      {showTable ? (
+      {data === undefined && isError ? (
+        <div
+          role="alert"
+          className="border-border/40 bg-background/40 text-destructive flex flex-col items-center gap-3 rounded-xl border px-4 py-8 text-center text-sm"
+        >
+          <span>{t("web.admin.common.diagnosticsSection.countError")}</span>
+          <Button variant="outline" size="sm" onClick={() => void refetch()}>
+            {t("common.retry")}
+          </Button>
+        </div>
+      ) : showTable ? (
         <div className="border-border/40 bg-background/40 overflow-x-auto rounded-xl border">
           <Table>
             <TableHeader>
@@ -264,10 +291,10 @@ export function UnmatchedItemsSection() {
                     <TableCell className="font-medium">{titleWithYear(u)}</TableCell>
                     <TableCell className="text-sm">{u.library_name}</TableCell>
                     <TableCell>
-                      <Badge variant="outline">{u.content_type}</Badge>
+                      <Badge variant="outline">{itemTypeLabel(t, u.content_type)}</Badge>
                     </TableCell>
                     <TableCell>
-                      <Badge variant="secondary">{u.status}</Badge>
+                      <Badge variant="secondary">{statusLabel(t, u.status)}</Badge>
                     </TableCell>
                     <TableCell>
                       <div className="flex gap-1">{rowActions(u, "h-7 text-xs")}</div>
@@ -290,11 +317,13 @@ export function UnmatchedItemsSection() {
                   {u.library_name}
                 </CardField>
                 <CardField label={t("web.admin.libraries.column.type")}>
-                  <Badge variant="outline">{u.content_type}</Badge>
+                  <Badge variant="outline" className="max-w-full whitespace-normal">
+                    {itemTypeLabel(t, u.content_type)}
+                  </Badge>
                 </CardField>
                 <CardField label={t("web.admin.libraries.column.status")}>
                   <Badge variant="secondary" className="max-w-full whitespace-normal">
-                    {u.status}
+                    {statusLabel(t, u.status)}
                   </Badge>
                 </CardField>
               </CardFields>
@@ -331,6 +360,33 @@ export function UnmatchedItemsSection() {
           }}
         />
       )}
+    </>
+  );
+
+  if (embedded) {
+    return (
+      <section className="surface-panel space-y-3 rounded-2xl border-0 p-4 sm:p-5">
+        <div className="space-y-0.5">
+          <h2 className="text-sm font-semibold">{t("web.admin.libraries.unmatched.title")}</h2>
+          <p className="text-muted-foreground text-xs">
+            {t("web.admin.libraries.unmatched.description")}
+          </p>
+        </div>
+        {body}
+      </section>
+    );
+  }
+
+  return (
+    <CollapsibleDiagnosticsSection
+      title={t("web.admin.libraries.unmatched.title")}
+      description={t("web.admin.libraries.unmatched.description")}
+      count={awaitingTotal}
+      icon={<Search className="h-4 w-4 text-amber-500" />}
+      open={open}
+      onOpenChange={setOpen}
+    >
+      {body}
     </CollapsibleDiagnosticsSection>
   );
 }

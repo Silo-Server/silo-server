@@ -75,12 +75,19 @@ const (
 	EventAuditLogAppended            = "audit_log_appended"
 	EventEventsNotification          = "events_notification"
 	EventPlaybackControlRelay        = "playback_control_relay"
+	// EventItemUpdated is published on ChannelAdmin after an admin edits an
+	// item's metadata.
+	EventItemUpdated = "item:updated"
 	// EventPluginsChanged is published on ChannelAdmin by the API server after
 	// every plugin lifecycle change (install, enable, disable, config save,
 	// auto-update, uninstall) so proxy nodes running resident plugins from the
 	// same installations reconcile at once instead of on their next poll, and
 	// every API replica's plugin event dispatcher rebuilds its subscriber index.
 	EventPluginsChanged = "plugins_changed"
+	// EventPluginTasksChanged is published on ChannelAdmin by the API server
+	// after a plugin task binding write, so every API replica re-syncs its
+	// plugin scheduled tasks. Replicas also re-sync on EventPluginsChanged.
+	EventPluginTasksChanged = "plugin_tasks_changed"
 	// EventCatalogItemChanged is published on ChannelCatalog after an admin
 	// changes one catalog item's identity, fields or artwork outside a scan.
 	// The payload is the content ID; every API node evicts the cached home
