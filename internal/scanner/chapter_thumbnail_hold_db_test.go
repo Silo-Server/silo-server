@@ -1,0 +1,72 @@
+package scanner
+
+import (
+	"fmt"
+	"testing"
+	"time"
+
+	"github.com/Silo-Server/silo-server/internal/models"
+)
+
+// TestReprobeOfChangedBytesStartsTheChapterThumbnailHoldOverDB: a file's
+// chapter thumbnail hold describes the bytes it failed on. A rescan of the
+// unchanged file keeps it; one whose size or mtime changed clears it, as it
+// clears a probe rejection (#5559).
+func TestReprobeOfChangedBytesStartsTheChapterThumbnailHoldOverDB(t *testing.T) {
+	pool := newScannerTestPool(t)
+	ctx := t.Context()
+	suffix := time.Now().UnixNano()
+	var folderID int
+	if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name, enabled) VALUES ('movies', $1, true) RETURNING id`,
+		fmt.Sprintf("chapter-hold-%d", suffix)).Scan(&folderID); err != nil {
+		t.Fatalf("seed folder: %v", err)
+	}
+	t.Cleanup(func() {
+		_, _ = pool.Exec(ctx, `DELETE FROM media_files WHERE media_folder_id = $1`, folderID)
+		_, _ = pool.Exec(ctx, `DELETE FROM media_folders WHERE id = $1`, folderID)
+	})
+	modifiedAt := time.Now().UTC().Truncate(time.Microsecond)
+	file := models.MediaFile{MediaFolderID: folderID, FilePath: fmt.Sprintf("/tmp/chapter-hold-%d.mkv", suffix), FileSize: 1_000, FileModifiedAt: &modifiedAt}
+	repo := NewFileRepository(pool)
+	stored, err := repo.Upsert(ctx, file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hold := func() {
+		t.Helper()
+		if _, err := pool.Exec(ctx, `UPDATE media_files SET chapter_thumbnail_retry_after = NOW() + interval '1 day',
+			chapter_thumbnail_failure_count = 4, chapter_thumbnail_last_error = 'decode_invalid_data' WHERE id = $1`, stored.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read := func() (retry *time.Time, count int, lastErr *string) {
+		t.Helper()
+		if err := pool.QueryRow(ctx, `SELECT chapter_thumbnail_retry_after, chapter_thumbnail_failure_count, chapter_thumbnail_last_error
+			FROM media_files WHERE id = $1`, stored.ID).Scan(&retry, &count, &lastErr); err != nil {
+			t.Fatal(err)
+		}
+		return retry, count, lastErr
+	}
+
+	hold()
+	if _, err := repo.Upsert(ctx, file); err != nil {
+		t.Fatal(err)
+	}
+	if retry, count, lastErr := read(); retry == nil || count != 4 || lastErr == nil {
+		t.Fatalf("hold after a rescan of the same bytes = %v, %d, %v; want it kept", retry, count, lastErr)
+	}
+
+	changed := modifiedAt.Add(time.Minute)
+	for name, rewrite := range map[string]models.MediaFile{
+		"size":  {MediaFolderID: folderID, FilePath: file.FilePath, FileSize: 2_000, FileModifiedAt: &modifiedAt},
+		"mtime": {MediaFolderID: folderID, FilePath: file.FilePath, FileSize: 2_000, FileModifiedAt: &changed},
+	} {
+		hold()
+		if _, err := repo.Upsert(ctx, rewrite); err != nil {
+			t.Fatal(err)
+		}
+		if retry, count, lastErr := read(); retry != nil || count != 0 || lastErr != nil {
+			t.Fatalf("hold after the %s changed = %v, %d, %v; want it cleared", name, retry, count, lastErr)
+		}
+	}
+}

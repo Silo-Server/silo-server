@@ -636,6 +636,29 @@ func (r *FileRepository) upsertWithQueryer(ctx context.Context, queryer fileQuer
 				THEN media_files.probe_failed_at
 			ELSE NULL
 		END,
+		-- The chapter thumbnail hold describes the bytes it failed on, so
+		-- changed bytes start it over, as for a probe rejection (#5559).
+		chapter_thumbnail_retry_after = CASE
+			WHEN media_files.file_size IS NOT DISTINCT FROM EXCLUDED.file_size
+				AND date_trunc('microseconds', media_files.file_modified_at)
+					IS NOT DISTINCT FROM date_trunc('microseconds', EXCLUDED.file_modified_at)
+				THEN media_files.chapter_thumbnail_retry_after
+			ELSE NULL
+		END,
+		chapter_thumbnail_failure_count = CASE
+			WHEN media_files.file_size IS NOT DISTINCT FROM EXCLUDED.file_size
+				AND date_trunc('microseconds', media_files.file_modified_at)
+					IS NOT DISTINCT FROM date_trunc('microseconds', EXCLUDED.file_modified_at)
+				THEN media_files.chapter_thumbnail_failure_count
+			ELSE 0
+		END,
+		chapter_thumbnail_last_error = CASE
+			WHEN media_files.file_size IS NOT DISTINCT FROM EXCLUDED.file_size
+				AND date_trunc('microseconds', media_files.file_modified_at)
+					IS NOT DISTINCT FROM date_trunc('microseconds', EXCLUDED.file_modified_at)
+				THEN media_files.chapter_thumbnail_last_error
+			ELSE NULL
+		END,
 		match_suppressed_at = NULL,
 		missing_since = NULL,
 		-- A file written onto a retitle's stand-in is a real file now.
