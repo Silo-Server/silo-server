@@ -823,12 +823,21 @@ func (h *PlaybackHandler) HandleMasterManifest(w http.ResponseWriter, r *http.Re
 		return
 	}
 
-	source := findMediaSource(playSession, firstNonEmpty(r.URL.Query().Get("MediaSourceId"), r.URL.Query().Get("mediaSourceId")))
+	routeID := chiURLParam(r, "id")
+	mediaSourceID := firstNonEmpty(r.URL.Query().Get("MediaSourceId"), r.URL.Query().Get("mediaSourceId"))
+	if routeID != "" && !playbackRouteMatches(playSession, routeID, mediaSourceID) {
+		writeError(w, http.StatusNotFound, "NotFound", "Playback route not found")
+		return
+	}
+	source := findMediaSource(playSession, mediaSourceID)
+	if source == nil && mediaSourceID == "" && routeID != "" {
+		source = findMediaSource(playSession, routeID)
+	}
 	if source == nil {
 		writeError(w, http.StatusBadRequest, "BadRequest", "Media source is required")
 		return
 	}
-	if !validateCompatAudioV2RouteIdentity(w, r, playSession, source, chiURLParam(r, "id"), firstNonEmpty(r.URL.Query().Get("MediaSourceId"), r.URL.Query().Get("mediaSourceId"))) {
+	if !validateCompatAudioV2RouteIdentity(w, r, playSession, source, routeID, mediaSourceID) {
 		return
 	}
 	if !validateCompatHLSRoute(w, r, *source) {
@@ -4139,6 +4148,7 @@ func (h *PlaybackHandler) createStaticPlaySession(ctx context.Context, session *
 		if serverBitrateCapKbps > 0 && !matched.SupportsDirectPlay {
 			return nil, nil, errServerBitrateDirectUnavailable
 		}
+		ps.StaticSourceID = matched.ID
 		h.playbackStore.Put(*ps)
 	}
 	return ps, matched, nil

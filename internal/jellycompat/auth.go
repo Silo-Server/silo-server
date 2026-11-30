@@ -674,6 +674,15 @@ func playbackRouteMatches(session *PlaybackSession, routeItemID, sourceID string
 	if mediaSourceIDsEqual(routeItemID, session.RouteItemID) {
 		return true
 	}
+	if session.StaticSourceID != "" {
+		reservedID := session.StaticSourceID
+		if bound := boundMediaSource(session); bound != nil {
+			reservedID = bound.ID
+		}
+		if !mediaSourceIDsEqual(routeItemID, reservedID) {
+			return false
+		}
+	}
 	if findMediaSource(session, routeItemID) == nil {
 		return false
 	}

@@ -44,6 +44,10 @@ type PlaybackSession struct {
 	ClientPeer  string
 	ItemID      string
 	RouteItemID string
+	// StaticSourceID is the single media source selected when an on-the-fly
+	// Static=true play skipped PlaybackInfo. Unselected versions retained in
+	// MediaSources must not act as route aliases for that static session.
+	StaticSourceID string
 	// NegotiationVariant identifies the playback-affecting source and track
 	// selections. Duplicate PlaybackInfo calls replace only an equivalent
 	// unstarted variant, so a subtitle switch cannot invalidate the URL the

@@ -231,3 +231,152 @@ func TestVideoStreamMediaSourceRouteWithPlaySessionGrant(t *testing.T) {
 		})
 	}
 }
+
+// TestStaticPlaySessionRejectsUnselectedSourceRouteAlias ensures a Static=true
+// play that skipped PlaybackInfo only accepts its reserved source as a route
+// alias, not unselected versions that remain in MediaSources.
+func TestStaticPlaySessionRejectsUnselectedSourceRouteAlias(t *testing.T) {
+	dir := t.TempDir()
+	path1, path2 := filepath.Join(dir, "movie-4k.mkv"), filepath.Join(dir, "movie-1080p.mkv")
+	if err := os.WriteFile(path1, []byte("4k-stream-bytes"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path2, []byte("1080p-stream-bytes"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	codec := NewResourceIDCodec()
+	itemID := codec.EncodeStringID(EncodedIDItem, "movie-1")
+	src1 := codec.EncodeIntID(EncodedIDMediaSource, 42)
+	src2 := codec.EncodeIntID(EncodedIDMediaSource, 43)
+	h := &PlaybackHandler{
+		codec: codec,
+		content: &stubContentService{detail: &upstreamItemDetail{
+			ContentID: "movie-1",
+			Type:      "movie",
+			Versions: []catalog.FileVersion{
+				{FileID: 42, FilePath: path1, Container: "mkv", Duration: 3600, AddedAt: time.Now()},
+				{FileID: 43, FilePath: path2, Container: "mkv", Duration: 3600, AddedAt: time.Now()},
+			},
+		}},
+		fileResolver:  multiFileCompatResolver{42: {ID: 42, FilePath: path1}, 43: {ID: 43, FilePath: path2}},
+		playbackStore: NewPlaybackSessionStore(time.Hour, nil),
+		sessionMgr:    &testCompatSessionManager{},
+	}
+	ps, _, err := h.createStaticPlaySession(t.Context(), &Session{Token: "token-1", StreamAppUserID: 1}, itemID, src1, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ps.UpstreamSessionID = "up-1"
+	ps.UpstreamMediaFileID = 42
+	h.playbackStore.Put(*ps)
+
+	sessions := NewSessionStore(time.Hour, nil)
+	if err := sessions.Put(Session{Token: "token-1", StreamAppUserID: 1, ProfileID: "profile-1"}); err != nil {
+		t.Fatal(err)
+	}
+	router := chi.NewRouter()
+	router.With(PlaybackSessionAuth(sessions, h.playbackStore, nil, nil)).Get("/Videos/{id}/stream", h.HandleVideoStream)
+
+	// Reserved source route works without a query MediaSourceId.
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/Videos/"+src1+"/stream?static=True&PlaySessionId="+url.QueryEscape(ps.ID), nil))
+	if rec.Code != http.StatusOK || rec.Body.String() != "4k-stream-bytes" {
+		t.Fatalf("reserved source status=%d body=%q want 200 4k-stream-bytes", rec.Code, rec.Body.String())
+	}
+
+	// Unselected version is rejected as a route alias both with and without MediaSourceId.
+	for _, query := range []string{
+		"static=True&PlaySessionId=" + url.QueryEscape(ps.ID),
+		"static=True&PlaySessionId=" + url.QueryEscape(ps.ID) + "&MediaSourceId=" + url.QueryEscape(src2),
+	} {
+		unauthRec := httptest.NewRecorder()
+		router.ServeHTTP(unauthRec, httptest.NewRequest(http.MethodGet, "/Videos/"+src2+"/stream?"+query, nil))
+		if unauthRec.Code != http.StatusUnauthorized {
+			t.Fatalf("unselected source unauthenticated (%s) status=%d want 401", query, unauthRec.Code)
+		}
+		authReq := httptest.NewRequest(http.MethodGet, "/Videos/"+src2+"/stream?"+query, nil)
+		authReq.Header.Set("X-Emby-Token", "token-1")
+		authRec := httptest.NewRecorder()
+		router.ServeHTTP(authRec, authReq)
+		if authRec.Code != http.StatusNotFound {
+			t.Fatalf("unselected source authenticated (%s) status=%d want 404", query, authRec.Code)
+		}
+	}
+
+	// ID-less static lookup for unselected version must not match src1's active play.
+	matched, err := h.playbackStore.FindUnidentifiedPlayback("token-1", src2, "")
+	if err != nil || matched != nil {
+		t.Fatalf("FindUnidentifiedPlayback(%s) = (%v, %v), want (nil, nil)", src2, matched, err)
+	}
+}
+
+// TestMasterManifestMediaSourceRouteWithoutQuerySource verifies that an
+// offered-source master.m3u8 request omitting MediaSourceId resolves the source
+// from the route id instead of answering 400.
+func TestMasterManifestMediaSourceRouteWithoutQuerySource(t *testing.T) {
+	dir := t.TempDir()
+	path1, path2 := filepath.Join(dir, "movie-4k.mkv"), filepath.Join(dir, "movie-1080p.mkv")
+	if err := os.WriteFile(path1, []byte("4k"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path2, []byte("1080p"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	codec := NewResourceIDCodec()
+	itemID := codec.EncodeStringID(EncodedIDItem, "movie-1")
+	src1 := codec.EncodeIntID(EncodedIDMediaSource, 42)
+	src2 := codec.EncodeIntID(EncodedIDMediaSource, 43)
+	store := NewPlaybackSessionStore(time.Hour, nil)
+	store.Put(PlaybackSession{
+		ID:          "play-1",
+		CompatToken: "token-1",
+		ItemID:      "movie-1",
+		RouteItemID: itemID,
+		MediaSources: []PlaybackMediaSource{
+			{ID: src1, FileID: 42, SupportsTranscoding: true},
+			{ID: src2, FileID: 43, SupportsTranscoding: true},
+		},
+	})
+	h := &PlaybackHandler{
+		codec:         codec,
+		playbackStore: store,
+		fileResolver:  multiFileCompatResolver{42: {ID: 42, FilePath: path1}, 43: {ID: 43, FilePath: path2}},
+	}
+	sessions := NewSessionStore(time.Hour, nil)
+	if err := sessions.Put(Session{Token: "token-1", StreamAppUserID: 1}); err != nil {
+		t.Fatal(err)
+	}
+	router := chi.NewRouter()
+	router.With(PlaybackSessionAuth(sessions, store, nil, nil)).Method(http.MethodHead, "/Videos/{id}/master.m3u8", http.HandlerFunc(h.HandleMasterManifest))
+
+	// Offered source route without MediaSourceId query resolves src2 and answers 200.
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, httptest.NewRequest(http.MethodHead, "/Videos/"+src2+"/master.m3u8?PlaySessionId=play-1", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("HEAD offered source master.m3u8 status=%d want 200: %s", rec.Code, rec.Body.String())
+	}
+
+	// Item route without MediaSourceId still requires a source (400).
+	itemRec := httptest.NewRecorder()
+	router.ServeHTTP(itemRec, httptest.NewRequest(http.MethodHead, "/Videos/"+itemID+"/master.m3u8?PlaySessionId=play-1", nil))
+	if itemRec.Code != http.StatusBadRequest {
+		t.Fatalf("HEAD item route without MediaSourceId status=%d want 400: %s", itemRec.Code, itemRec.Body.String())
+	}
+
+	// Contradicting source route and query MediaSourceId is rejected (401 unauth, 404 auth).
+	badURL := "/Videos/" + src2 + "/master.m3u8?PlaySessionId=play-1&MediaSourceId=" + src1
+	unauthRec := httptest.NewRecorder()
+	router.ServeHTTP(unauthRec, httptest.NewRequest(http.MethodHead, badURL, nil))
+	if unauthRec.Code != http.StatusUnauthorized {
+		t.Fatalf("contradicting unauth status=%d want 401", unauthRec.Code)
+	}
+	authReq := httptest.NewRequest(http.MethodHead, badURL, nil)
+	authReq.Header.Set("X-Emby-Token", "token-1")
+	authRec := httptest.NewRecorder()
+	router.ServeHTTP(authRec, authReq)
+	if authRec.Code != http.StatusNotFound {
+		t.Fatalf("contradicting auth status=%d want 404", authRec.Code)
+	}
+}
