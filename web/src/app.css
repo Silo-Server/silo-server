@@ -2746,7 +2746,7 @@ html[data-navigation-direction]::view-transition-new(main-content) {
 
      `.follows-sidebar-collapse` gives the same hold to other chrome mounted
      above the routes that is placed from `--app-sidebar-offset`, such as the
-     background watch bar. The hold is the distance the element itself moves
+     background watch bar and the audiobook mini bar. The hold is the distance the element itself moves
      when the offset snaps: the sidebar's full 196px for chrome pinned to its
      edge, as the banner is. Chrome centred between the sidebar and the far
      edge moves half that, so it sets `--sidebar-follow-shift: 98px`. */
