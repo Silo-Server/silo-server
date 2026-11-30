@@ -383,7 +383,12 @@ func TestSignInNameBudgetDB(t *testing.T) {
 			if !errors.Is(err, want) || err.Error() != want.Error() {
 				t.Fatalf("%s: err = %q, want the plain %q", tc.label, err, want)
 			}
-			logs.wantRefusal(t, tc.label, tc.reason, tc.userID, tc.password)
+			secrets := []string{tc.password}
+			if tc.userID == 0 {
+				// A name with no account is what a stranger typed: never logged.
+				secrets = append(secrets, tc.name)
+			}
+			logs.wantRefusal(t, tc.label, tc.reason, tc.userID, secrets...)
 		}
 
 		for range limiter.max - 1 {
@@ -435,16 +440,18 @@ func (l *signInLogs) reset() {
 
 // wantRefusal checks that exactly one sign-in refusal was logged, giving
 // reason and the account's ID (none when userID is 0), and that no record
-// holds password.
-func (l *signInLogs) wantRefusal(t *testing.T, label, reason string, userID int, password string) {
+// holds any of secrets (the password, and a typed name with no account).
+func (l *signInLogs) wantRefusal(t *testing.T, label, reason string, userID int, secrets ...string) {
 	t.Helper()
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	var refusals []map[string]string
 	for _, record := range l.records {
 		for _, value := range record {
-			if strings.Contains(value, password) {
-				t.Fatalf("%s: a log record holds the password: %v", label, record)
+			for _, secret := range secrets {
+				if strings.Contains(value, secret) {
+					t.Fatalf("%s: a log record holds %q: %v", label, secret, record)
+				}
 			}
 		}
 		if record["msg"] == "password sign-in refused" {

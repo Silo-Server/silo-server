@@ -587,25 +587,32 @@ A locked name answers 429 with `Retry-After` giving the seconds left:
 Every password sign-in that the server refuses, native, Jellyfin or Audiobookshelf, also
 writes one `password sign-in refused` record to the server log, so an admin can tell a
 person what to fix while the response stays the same for an unknown name and a wrong
-password. The record gives the client address and a `reason`:
+password. The record gives the client address (`client_ip`, as the request log gives it;
+on an overlay such as Tailscale, also `overlay_peer`, the address the network access
+provider vouched for) and a `reason`:
 
 - For a local password: `unknown name`, `wrong password`, `no local password`,
   `account disabled`, or another refusal such as `local password sign-in turned off`.
-  The record also names the account the name found (`user_id`, `username`).
+  The record also names the account the name found (`user_id`, `username`), except
+  when an admin changed or disabled the account while its sign-in was in progress.
 - For a directory (LDAP) sign-in: `invalid credentials` for a name or password the
   directory refused, which the directory does not tell apart, or another refusal such as
-  `account disabled` (in Silo), `account disabled at the directory`, or
-  `password expired at the directory`.
+  `no account on this server` (the directory knows the person, but no Silo account
+  matches and account creation is off), `directory identity linked to another account`,
+  `account disabled` (in Silo), `account disabled at the directory`,
+  `password expired at the directory`, `sign-in provider turned off`, or
+  `unknown sign-in provider`.
 - For a locked name: `too many attempts`, with `known_address` and
   `retry_after_seconds` (as `Retry-After` gives it). The name is refused before its
   password is checked, so this record names no account.
 - For an unexpected failure: `error`, at warning level, with the error.
 
 The record never holds the password, and only an unexpected failure's error text can hold
-a name. A request whose client hung up and a 429 from the per-address `login` request
-budget write no such record. Neither does a Jellyfin or Audiobookshelf sign-in refused
-for its profile part: a `name#profile` the server can't read, or, after the password
-matched, an unknown profile or a missing or wrong PIN.
+a name. A request whose client hung up, a native request missing its name or password
+(400), and a 429 from the per-address `login` request budget write no such record.
+Neither does a Jellyfin or Audiobookshelf sign-in refused for its profile part: a
+`name#profile` the server can't read, or, after the password matched, an unknown profile
+or a missing or wrong PIN.
 
 The counts and known addresses live in Redis whenever the server has Redis configured,
 so every node and every listener share them, independent of `ratelimit.backend` and of
