@@ -1495,6 +1495,7 @@
 ./internal/backup TestStatusBelongsToTheOperationHoldingTheLockDB
 ./internal/backup TestStatusRecordsTheLastSuccessDB
 ./internal/backup TestNightlyRecordsTheSlotItWasAdmittedForDB
+./internal/backup TestNightlyFailsWhenBackupTimeCannotBeReadDB
 ./internal/backup TestBackupAndDeleteWithOnePoolConnectionDB
 ./internal/backup TestEveryTableIsClassifiedDB
 ./internal/backup TestSelectiveRestoreDB
@@ -1787,5 +1788,7 @@
 ./internal/catalog/filesplit TestMoveStateSkipsAParkedEpisodeDB
 ./internal/catalog TestSpannedEpisodesSkipAParkedEpisodeDB
 ./internal/catalog TestSeasonAvailabilityCountsAFileAnchoredInSpecialsDB
+./internal/nodepool TestHealthReportStoresTheTimeItWasAskedDB
+./internal/webhooksync TestRedeliveredCompletionAfterFailedHistoryWriteDB
 ./internal/scanner TestReprobeOfChangedBytesStartsTheChapterThumbnailHoldOverDB
 ./internal/scanner TestChapterStateFromAnOlderRevisionIsNotWrittenDB
