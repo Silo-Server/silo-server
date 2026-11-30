@@ -18,6 +18,7 @@ import {
   useRefreshItemMetadata,
   type UpdateItemMetadataRequest,
 } from "@/hooks/queries/items";
+import { useEpisodeOrder } from "@/hooks/queries/episodeOrder";
 import { useIsActingAdmin } from "@/hooks/useIsActingAdmin";
 import { useT, type MessageKey } from "@/i18n";
 import { cn } from "@/lib/utils";
@@ -124,6 +125,13 @@ function EditMetadataForm({ item, open, onOpenChange }: EditMetadataDialogProps)
   // An audiobook's fields mostly come from its file tags, which no provider
   // supplies, so a reset would empty them rather than restore them.
   const canResetToProvider = fieldLockMap !== undefined && item.type !== "audiobook";
+  // One season or episode of a series with its own episode order can't be
+  // reset alone; the server refuses it (reordered_series), so the button says
+  // why up front and points to where the order is changed.
+  const seriesId = item.type === "season" || item.type === "episode" ? (item.series_id ?? "") : "";
+  const seriesOrder = useEpisodeOrder(seriesId, false, open && canResetToProvider);
+  const resetRefused = seriesOrder.data?.inherited === false;
+  const resetRefusedId = useId();
   const canEditImages = useIsActingAdmin();
   const visibleSections = SECTIONS.filter(
     (s) => s.types.includes(item.type) && (s.key !== "images" || canEditImages),
@@ -242,16 +250,26 @@ function EditMetadataForm({ item, open, onOpenChange }: EditMetadataDialogProps)
     refreshMutation.mutate({ item, mode: "reset" });
   }
 
+  // A field row passes its label, so a screen reader names the toggle after
+  // its field and reads whether it is locked from aria-pressed.
   function renderLockIcon(fieldName: string) {
     const metadataField = fieldLockMap?.[fieldName];
-    if (metadataField === undefined) return null;
+    if (metadataField === undefined) return undefined;
     const isLocked = lockedFields.has(metadataField);
-    return (
+    return (label: string) => (
       <button
         type="button"
         onClick={() => toggleLock(metadataField)}
+        aria-label={t("web.item.editMetadata.lockField", { field: label })}
+        aria-pressed={isLocked}
         className={cn(
           "inline-flex items-center gap-1 text-[0.625rem] transition-colors",
+          // A 24px target (WCAG 2.5.8) whose padding keeps the focus ring off the
+          // icon and label. The negative margins keep the label row's height and
+          // the icon flush with the field's end edge. On touch, the hit area grows
+          // to 44px wide and into the space above, but never down into the field.
+          "focus-visible:ring-ring/50 relative -my-[3px] -me-1.5 min-h-6 min-w-6 justify-center rounded-md px-1.5 outline-none focus-visible:ring-[3px]",
+          "pointer-coarse:after:absolute pointer-coarse:after:-start-4 pointer-coarse:after:-end-1 pointer-coarse:after:-top-2.5 pointer-coarse:after:bottom-0",
           // Unlocked keeps 3:1 on the dialog surface (the icon is the only visible
           // sign it's a control) and stays quieter than locked amber, also in high
           // contrast mode, which brightens the muted colour.
@@ -825,17 +843,27 @@ function EditMetadataForm({ item, open, onOpenChange }: EditMetadataDialogProps)
 
           {/* Footer */}
           <div className="border-border/10 flex shrink-0 flex-col-reverse gap-2 border-t px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-3.5">
-            <div>
+            <div className="flex min-w-0 flex-col items-start gap-1 sm:max-w-md">
               {canResetToProvider && (
                 <Button
                   variant="ghost"
                   size="sm"
                   onClick={() => setShowResetConfirm(true)}
-                  disabled={writePending}
+                  disabled={writePending || resetRefused}
+                  aria-describedby={resetRefused ? resetRefusedId : undefined}
                   className="text-muted-foreground hover:text-foreground"
                 >
                   {t("web.item.editMetadata.resetToProvider")}
                 </Button>
+              )}
+              {canResetToProvider && resetRefused && (
+                <p id={resetRefusedId} className="text-muted-foreground px-3 text-xs leading-snug">
+                  {t("web.item.editMetadata.resetReorderedSeries", {
+                    reset: t("web.item.editMetadata.resetToProvider"),
+                    manage: t("web.detail.actions.manage"),
+                    episode_order: t("web.detail.actions.episodeOrder"),
+                  })}
+                </p>
               )}
             </div>
             <div className="flex gap-2 max-sm:w-full">
@@ -883,7 +911,7 @@ function FieldRow({
   children,
 }: {
   label: string;
-  lockIcon?: React.ReactNode;
+  lockIcon?: (label: string) => React.ReactNode;
   children: (id: string) => React.ReactNode;
 }) {
   const id = useId();
@@ -893,7 +921,7 @@ function FieldRow({
         <Label htmlFor={id} className="text-muted-foreground text-[0.75rem] font-medium">
           {label}
         </Label>
-        {lockIcon}
+        {lockIcon?.(label)}
       </div>
       {children(id)}
     </div>

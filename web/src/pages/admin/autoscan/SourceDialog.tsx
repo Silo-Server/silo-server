@@ -857,7 +857,7 @@ export function SourceDialog(props: SourceDialogProps) {
               />
             ) : (
               <div className="border-destructive/30 bg-destructive/10 space-y-3 rounded-md border p-3">
-                <p className="text-destructive flex items-center gap-1.5 text-sm font-medium">
+                <p className="text-destructive-label flex items-center gap-1.5 text-sm font-medium">
                   <AlertTriangle className="size-4 shrink-0" />
                   {t("web.admin.autoscan.sourceDialog.webhookFailedTitle")}
                 </p>

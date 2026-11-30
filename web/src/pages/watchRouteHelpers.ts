@@ -405,6 +405,8 @@ export function buildWatchPageProps({
 
   return {
     contentId: request.contentId,
+    // Only movies and episodes take issue reports from the player; extras don't.
+    reportKind: item.type === "movie" || item.type === "episode" ? item.type : undefined,
     title: item.title,
     year: item.year,
     backdrop: { url: item.backdrop_url, thumbhash: item.backdrop_thumbhash },
@@ -437,6 +439,8 @@ export function buildWatchPageProps({
           currentSeason: item.season_number ?? 0,
           currentEpisode: item.episode_number ?? 0,
           episodes: seriesEpisodes ?? [],
+          episodeLabels: item.episode_labels,
+          currentAirDate: item.air_date,
         }
       : undefined,
     resumeHints,

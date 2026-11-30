@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useId, useMemo, useRef } from "react";
+import { useState, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef } from "react";
 import type { ReactNode } from "react";
 import { Link, useLocation, useParams } from "react-router";
 import ViewTransitionLink from "@/components/ViewTransitionLink";
@@ -27,6 +27,8 @@ import { useNotificationCapability } from "@/hooks/queries/notificationWebhooks"
 import { usePluginSettingsList } from "@/hooks/queries/pluginSettings";
 import { useCriticalContentLoaded } from "@/lib/startupPriority";
 import { useMyMediaRequests, useRequestFeatureStatus } from "@/hooks/queries/useRequests";
+import { canReportIssues } from "@/api/v2/issues";
+import { useIssueStatus } from "@/hooks/queries/issues";
 import { useSidebarPins, useToggleSidebarPin } from "@/hooks/queries/sidebarPins";
 import { menuItemPinRef, usePinLabel } from "@/hooks/queries/pinLabels";
 import { useViewTransitionNavigate } from "@/hooks/useViewTransition";
@@ -56,6 +58,7 @@ import {
   Heart,
   List,
   Clock,
+  Flag,
   FolderOpen,
   LogOut,
   UserCircle,
@@ -257,6 +260,7 @@ export default function AppSidebar({ onNavigate, collapsed = false, swap }: AppS
   );
   const showRequestsNav =
     requestsEnabled && (!profileRequestsBlocked || (ownRequests.data?.length ?? 0) > 0);
+  const showIssuesNav = canReportIssues(useIssueStatus().data);
   // Optimistic while loading (the setting defaults to on, so hiding until the
   // capability resolves would flash); hidden when the admin kill switch is off
   // or the server has no notifications API (worker modes → query errors).
@@ -441,6 +445,21 @@ export default function AppSidebar({ onNavigate, collapsed = false, swap }: AppS
   const sidebarExpanded = isSidebarExpanded(collapsed, hovered, profileMenuOpen);
   const showLabels = sidebarExpanded;
   const railCollapsed = isSidebarRailCollapsed(collapsed, sidebarExpanded);
+  // While the rail is hover-expanded over a title's page, leaving that page
+  // keeps the sidebar at full width: nothing slides. Chrome that follows the
+  // sidebar's collapse (app.css, `.follows-sidebar-collapse`) reads this to
+  // skip its hold, or it would start at the rail's edge and slide over the
+  // already-wide sidebar. A layout effect, so the attribute is still set on
+  // the frame the offset snaps.
+  const overlayExpanded = collapsed && sidebarExpanded;
+  useLayoutEffect(() => {
+    if (!overlayExpanded) return;
+    const root = document.documentElement;
+    root.dataset.sidebarOverlayExpanded = "true";
+    return () => {
+      delete root.dataset.sidebarOverlayExpanded;
+    };
+  }, [overlayExpanded]);
   const [librariesExpanded, setLibrariesExpanded] = useState(true);
   const [expandedLibraries, setExpandedLibraries] = useState<Set<number>>(
     () =>
@@ -1040,6 +1059,25 @@ export default function AppSidebar({ onNavigate, collapsed = false, swap }: AppS
                   <SidebarLabel show={showLabels}>{t("web.shell.sidebar.history")}</SidebarLabel>
                 </ViewTransitionLink>
               </li>
+              {showIssuesNav && (
+                <li>
+                  <ViewTransitionLink
+                    to="/issues"
+                    onClick={onNavigate}
+                    className={navLinkClass("/issues")}
+                    aria-current={isActive("/issues") ? "page" : undefined}
+                  >
+                    {isActive("/issues") && (
+                      <span
+                        className="absolute start-0 top-1/2 h-[18px] w-[3px] -translate-y-1/2 rounded-e-sm"
+                        style={{ background: "var(--primary)" }}
+                      />
+                    )}
+                    <Flag className="h-[18px] w-[18px] shrink-0" />
+                    <SidebarLabel show={showLabels}>{t("web.issues.sidebar.label")}</SidebarLabel>
+                  </ViewTransitionLink>
+                </li>
+              )}
             </ul>
           </div>
 

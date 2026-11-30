@@ -129,6 +129,9 @@ type CreateFolderInput struct {
 	AutoTranslateMetadata        bool
 	PosterPath                   string
 	CollectionUngroupedSortOrder *int
+	// EpisodeOrderProvider is "tvdb", "tmdb", or "" for the Episodes chain
+	// order (models.MediaFolder.EpisodeOrderProvider).
+	EpisodeOrderProvider string
 }
 
 // FolderReorderEntry carries a folder ID and its new sort position.
@@ -156,6 +159,9 @@ type UpdateFolderInput struct {
 	// RealtimeMonitoring is nil on the frozen /api/v1 update path, which
 	// never sets it, so the column stays unchanged there.
 	RealtimeMonitoring *bool
+	// EpisodeOrderProvider is "tvdb", "tmdb", or "" for the Episodes chain
+	// order; nil leaves it unchanged.
+	EpisodeOrderProvider *string
 }
 
 // FolderRepository provides CRUD operations for the media_folders table.
@@ -221,7 +227,7 @@ func normalizeTrailerKindsInput(kinds []string) []string {
 // folderColumns is the list of columns returned by all SELECT queries.
 // Kept in one place so scanFolder stays in sync.
 const folderColumns = `id, type, name, enabled, metadata_language, auto_translate_metadata, chapter_thumbnails_enabled, intro_detection_enabled, trickplay_enabled, box_sets_enabled, box_set_min_movies, box_sets_in_search, realtime_monitoring, trailer_kinds, poster_path, last_scanned_at,
-	scan_warning_code, scan_warning_message, scan_warning_at, allow_empty_cleanup_once, sort_order`
+	scan_warning_code, scan_warning_message, scan_warning_at, allow_empty_cleanup_once, sort_order, episode_order_provider`
 
 // scanFolder scans a single row into a *models.MediaFolder.
 func scanFolder(row pgx.Row) (*models.MediaFolder, error) {
@@ -249,6 +255,7 @@ func scanFolder(row pgx.Row) (*models.MediaFolder, error) {
 		&f.ScanWarningAt,
 		&f.AllowEmptyCleanupOnce,
 		&f.SortOrder,
+		&f.EpisodeOrderProvider,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -288,6 +295,7 @@ func scanFolders(rows pgx.Rows) ([]*models.MediaFolder, error) {
 			&f.ScanWarningAt,
 			&f.AllowEmptyCleanupOnce,
 			&f.SortOrder,
+			&f.EpisodeOrderProvider,
 		)
 		if err != nil {
 			return nil, fmt.Errorf("scanning folder row: %w", err)
@@ -400,11 +408,11 @@ func CreateFolderInTx(ctx context.Context, tx pgx.Tx, input CreateFolderInput) (
 	}
 	query := `INSERT INTO media_folders (id, type, name, metadata_language, chapter_thumbnails_enabled, intro_detection_enabled, realtime_monitoring, trailer_kinds, trickplay_enabled,
 			box_sets_enabled, box_set_min_movies, box_sets_in_search,
-			enabled, auto_translate_metadata, poster_path, collection_ungrouped_sort_order, sort_order)
+			enabled, auto_translate_metadata, poster_path, collection_ungrouped_sort_order, sort_order, episode_order_provider)
 		OVERRIDING SYSTEM VALUE
 		VALUES (COALESCE($9::bigint, nextval(pg_get_serial_sequence('public.media_folders', 'id'))), $1, $2, $3, $4, $5, $6, $7, $8,
 			$14, $15, $16,
-			$10, $11, $12, $13, (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM media_folders))
+			$10, $11, $12, $13, (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM media_folders), $17)
 		RETURNING ` + folderColumns
 
 	var id *int
@@ -428,6 +436,7 @@ func CreateFolderInTx(ctx context.Context, tx pgx.Tx, input CreateFolderInput) (
 		input.BoxSetsEnabled,
 		boxSetMinMovies,
 		boxSetsInSearch,
+		input.EpisodeOrderProvider,
 	)
 
 	folder, err := scanFolder(row)
@@ -682,6 +691,9 @@ func folderUpdateAssignments(input UpdateFolderInput) (clauses []string, args []
 	}
 	if input.TrailerKinds != nil {
 		set("trailer_kinds", normalizeTrailerKindsInput(*input.TrailerKinds))
+	}
+	if input.EpisodeOrderProvider != nil {
+		set("episode_order_provider", *input.EpisodeOrderProvider)
 	}
 	if input.RealtimeMonitoring != nil {
 		set("realtime_monitoring", *input.RealtimeMonitoring)

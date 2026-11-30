@@ -85,7 +85,15 @@ The shared event implementation still applies channel eligibility, the subscribe
 grace period, inbound frame limits, snapshots, ping/pong and delivery filtering.
 The handshake version does not rewrite another domain's event payload.
 Web consumers capture account/profile authority before minting and discard
-connection results and frames after that authority changes.
+connection results and frames after that authority changes. When a mint or a
+connection fails, the web app retries after 1 second, doubling to 30 seconds,
+with up to half of each wait taken off at random, and never sooner than a
+refused mint's `Retry-After` (capped at 60 seconds). A connection that receives
+`hello` starts the next reconnect from 1 second again. Some closes set their own
+wait instead (see [Close codes](#close-codes)): after `4001` the web app
+reconnects at once, after `4002` it refreshes the session and waits 30 seconds,
+and after `4004` it waits 5 seconds. A `profile_required` rejection of the
+notifications channel reconnects on its own backoff of up to 5 minutes.
 
 ### API-key handshake
 
@@ -266,7 +274,9 @@ server sends them. Each event's `data` is:
   or `stopped`.
 - `session` on a started, paused or resumed event: the session's row as
   `GET /api/v2/admin/sessions` returns it, with `lifecycle_seq` equal to `seq`.
-  Absent when no server has a live row for it.
+  Absent when no server has a live row for it. It never carries `egress`; read
+  that from the list with `include_egress=true`
+  ([admin-api.md](admin-api.md#session-egress)).
 - `end_reason` and `history` on `session.stopped`: the history entry the end
   recorded, as `GET /api/v2/admin/playback-history` returns it. Its figures are the
   stored ones, so a later history read agrees with the event.
@@ -277,7 +287,9 @@ The envelope's `event_id` is `playback-lifecycle:<seq>`.
 session's numbers rise in the order its transitions were accepted, whichever API
 server published them; numbers are not contiguous and are only comparable within one
 session. A native session's pause and resume follow the client's progress
-sequence: a progress sample that arrives after a newer one changes nothing.
+sequence: a progress sample that arrives after a newer one changes nothing. A
+pause or resume the player confirms over its control socket is a transition too,
+unless progress accepted after the confirmation arrived already decided the state.
 Jellyfin and Audiobookshelf reports carry no sequence and follow arrival
 order. A session starts once and ends once; its id never starts again.
 
