@@ -54,6 +54,39 @@ func TestBuildArgsRejectsHardwareItCannotRun(t *testing.T) {
 	}
 }
 
+// TestKeyframeReadsLiftErrorLimitOnlyInSoftware covers the keyframes-only
+// reads that lift ffmpeg's decode error limit (issue 5558): software
+// attempts lift it, and hardware attempts keep it, so a GPU that fails frame
+// after frame still fails over to software.
+func TestKeyframeReadsLiftErrorLimitOnlyInSoftware(t *testing.T) {
+	samples := Request{Input: "/media/movie.mkv", Samples: &Samples{Seconds: []float64{10, 20}}, Stats: validStats(), Threads: 1}
+	reads := map[string]func(Attempt) ([]string, error){
+		"window": func(attempt Attempt) ([]string, error) {
+			args, _, err := buildArgs(creditsTailRequest(), attempt, hardwareDecode{Accel: "videotoolbox"}, 0)
+			return args, err
+		},
+		"samples": func(attempt Attempt) ([]string, error) {
+			args, _, err := buildArgs(samples, attempt, hardwareDecode{Accel: "videotoolbox"}, 0)
+			return args, err
+		},
+		"sheets": func(attempt Attempt) ([]string, error) {
+			return samples.keyframeInputArgs(keyframeSkipFrame, attempt), nil
+		},
+	}
+	for name, read := range reads {
+		for _, hardware := range []bool{false, true} {
+			args, err := read(Attempt{Hardware: hardware})
+			if err != nil {
+				t.Fatalf("%s, hardware %v: %v", name, hardware, err)
+			}
+			joined := strings.Join(args, " ")
+			if lifted := strings.Contains(joined, "-max_error_rate 1"); lifted == hardware || !strings.Contains(joined, skipFrameOption) {
+				t.Errorf("%s, hardware %v: args %q", name, hardware, joined)
+			}
+		}
+	}
+}
+
 // fakeStatsExec answers each process with the next of its results: a log
 // written to stderr, and an error when fail is set.
 type fakeStatsExec struct {
