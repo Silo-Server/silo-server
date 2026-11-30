@@ -829,8 +829,10 @@ func (h *PlaybackHandler) HandleMasterManifest(w http.ResponseWriter, r *http.Re
 		writeError(w, http.StatusNotFound, "NotFound", "Playback route not found")
 		return
 	}
-	source := findMediaSource(playSession, mediaSourceID)
-	if source == nil && mediaSourceID == "" && routeID != "" {
+	var source *PlaybackMediaSource
+	if mediaSourceID != "" && playbackSessionAcceptsSource(playSession, mediaSourceID) {
+		source = findMediaSource(playSession, mediaSourceID)
+	} else if mediaSourceID == "" && routeID != "" && playbackSessionAcceptsSource(playSession, routeID) {
 		source = findMediaSource(playSession, routeID)
 	}
 	if source == nil {
@@ -2778,7 +2780,7 @@ func reportMatchesPlaySession(playSession *PlaybackSession, req sessionReportReq
 	if req.ItemID != "" && !playbackRouteMatches(playSession, req.ItemID, req.MediaSourceID) {
 		return false
 	}
-	if req.MediaSourceID != "" && findMediaSource(playSession, req.MediaSourceID) == nil {
+	if req.MediaSourceID != "" && !playbackSessionAcceptsSource(playSession, req.MediaSourceID) {
 		return false
 	}
 	return true

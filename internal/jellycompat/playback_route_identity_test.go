@@ -263,7 +263,7 @@ func TestStaticPlaySessionRejectsUnselectedSourceRouteAlias(t *testing.T) {
 		playbackStore: NewPlaybackSessionStore(time.Hour, nil),
 		sessionMgr:    &testCompatSessionManager{},
 	}
-	ps, _, err := h.createStaticPlaySession(t.Context(), &Session{Token: "token-1", StreamAppUserID: 1}, itemID, src1, "")
+	ps, _, err := h.createStaticPlaySession(t.Context(), &Session{Token: "token-1", StreamAppUserID: 1}, itemID, src1, "client-ps")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -304,10 +304,20 @@ func TestStaticPlaySessionRejectsUnselectedSourceRouteAlias(t *testing.T) {
 		}
 	}
 
-	// ID-less static lookup for unselected version must not match src1's active play.
+	// ID-less, route, and client-session alias lookups for the unselected version
+	// must not match src1's static session.
 	matched, err := h.playbackStore.FindUnidentifiedPlayback("token-1", src2, "")
 	if err != nil || matched != nil {
 		t.Fatalf("FindUnidentifiedPlayback(%s) = (%v, %v), want (nil, nil)", src2, matched, err)
+	}
+	if s, _, ok := h.playbackStore.FindByRoute("token-1", src2); ok {
+		t.Fatalf("FindByRoute(%s) matched unselected static session %q", src2, s.ID)
+	}
+	if s, ok := h.playbackStore.FindFinalizableByClientPlaySessionID("token-1", "client-ps", "", src2); ok {
+		t.Fatalf("FindFinalizableByClientPlaySessionID(source=%s) matched unselected static session %q", src2, s.ID)
+	}
+	if s, ok := h.playbackStore.FindFinalizableByClientPlaySessionID("token-1", "client-ps", "", src1); !ok || s.ID != ps.ID {
+		t.Fatalf("FindFinalizableByClientPlaySessionID(source=%s) = (%v, %v), want %q", src1, s, ok, ps.ID)
 	}
 }
 

@@ -793,7 +793,7 @@ func (s *PlaybackSessionStore) findByClientPlaySessionID(
 		if routeItemID != "" && !playbackRouteMatches(&session, routeItemID, mediaSourceID) {
 			continue
 		}
-		if mediaSourceID != "" && findMediaSource(&session, mediaSourceID) == nil {
+		if mediaSourceID != "" && !playbackSessionAcceptsSource(&session, mediaSourceID) {
 			continue
 		}
 		if session.ClientPlaySessionID == clientPlaySessionID {
@@ -936,20 +936,21 @@ func (s *PlaybackSessionStore) findByRoute(
 			}
 			continue
 		}
-		for _, source := range session.MediaSources {
-			if mediaSourceIDsEqual(source.ID, routeID) {
-				if requireUnique && matchedSession != nil {
-					return nil, nil, false
-				}
-				cp := session
-				sourceCopy := source
-				matchedSession = &cp
-				matchedSource = &sourceCopy
-				if !requireUnique {
-					return matchedSession, matchedSource, true
-				}
-				break
-			}
+		if !playbackSessionAcceptsSource(&session, routeID) {
+			continue
+		}
+		source := findMediaSource(&session, routeID)
+		if source == nil {
+			continue
+		}
+		if requireUnique && matchedSession != nil {
+			return nil, nil, false
+		}
+		cp := session
+		matchedSession = &cp
+		matchedSource = source
+		if !requireUnique {
+			return matchedSession, matchedSource, true
 		}
 	}
 

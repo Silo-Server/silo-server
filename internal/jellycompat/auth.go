@@ -659,6 +659,29 @@ func queryMediaSourceID(query url.Values) (string, bool) {
 	return sourceID, true
 }
 
+// playbackSessionReservedSourceID returns the single media source bound to a
+// Static=true session created without PlaybackInfo, or "" for negotiated
+// sessions whose MediaSources were all offered to the client.
+func playbackSessionReservedSourceID(session *PlaybackSession) string {
+	if session == nil || session.StaticSourceID == "" {
+		return ""
+	}
+	if bound := boundMediaSource(session); bound != nil {
+		return bound.ID
+	}
+	return session.StaticSourceID
+}
+
+// playbackSessionAcceptsSource reports whether sourceID names a source allowed
+// by session: any offered source for a negotiated session, or only the
+// reserved source for a Static=true session created without PlaybackInfo.
+func playbackSessionAcceptsSource(session *PlaybackSession, sourceID string) bool {
+	if reserved := playbackSessionReservedSourceID(session); reserved != "" && !mediaSourceIDsEqual(sourceID, reserved) {
+		return false
+	}
+	return findMediaSource(session, sourceID) != nil
+}
+
 // playbackRouteMatches reports whether routeItemID names session's negotiated
 // route item or one of its offered media sources, and sourceID (when non-empty)
 // does not contradict a media-source route.
@@ -674,16 +697,7 @@ func playbackRouteMatches(session *PlaybackSession, routeItemID, sourceID string
 	if mediaSourceIDsEqual(routeItemID, session.RouteItemID) {
 		return true
 	}
-	if session.StaticSourceID != "" {
-		reservedID := session.StaticSourceID
-		if bound := boundMediaSource(session); bound != nil {
-			reservedID = bound.ID
-		}
-		if !mediaSourceIDsEqual(routeItemID, reservedID) {
-			return false
-		}
-	}
-	if findMediaSource(session, routeItemID) == nil {
+	if !playbackSessionAcceptsSource(session, routeItemID) {
 		return false
 	}
 	return sourceID == "" || mediaSourceIDsEqual(sourceID, routeItemID)
@@ -699,7 +713,7 @@ func playbackGrantCovers(session *PlaybackSession, routeItemID, sourceID string)
 	if sourceID == "" {
 		return true
 	}
-	return findMediaSource(session, sourceID) != nil
+	return playbackSessionAcceptsSource(session, sourceID)
 }
 
 // playbackGrantFromContext returns the negotiation whose PlaySessionId
