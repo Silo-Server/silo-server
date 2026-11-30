@@ -266,3 +266,50 @@ func TestCountsAndListingsLeaveOutItemsHeldByRemovalGraceDB(t *testing.T) {
 		}
 	})
 }
+
+// TestListResolutionsOrdersHighestFirstDB checks that the movie Resolution
+// facet lists resolutions from highest to lowest, which is not their text
+// order, and that a label with no rank comes last. Labels of equal rank keep
+// text order, and a file marked missing adds no value.
+func TestListResolutionsOrdersHighestFirstDB(t *testing.T) {
+	pool := newBatchEquivTestPool(t)
+	ctx := context.Background()
+	prefix := fmt.Sprintf("resolution-facet-%d", time.Now().UnixNano())
+
+	var library int
+	if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name, enabled) VALUES ('movies', $1, true) RETURNING id`, prefix).Scan(&library); err != nil {
+		t.Fatalf("seed folder: %v", err)
+	}
+	t.Cleanup(func() {
+		batchEquivExec(t, pool, `DELETE FROM media_items WHERE content_id LIKE $1`, prefix+"%")
+		batchEquivExec(t, pool, `DELETE FROM media_folders WHERE id = $1`, library)
+	})
+
+	// One movie per label. 8640p is present but missing from disk. 4k ranks
+	// like 2160p, and "mystery" has no rank.
+	for _, file := range []struct {
+		resolution string
+		missing    bool
+	}{
+		{resolution: "480p"}, {resolution: "720p"}, {resolution: "1080p"}, {resolution: "2160p"},
+		{resolution: "4320p"}, {resolution: "4k"}, {resolution: "mystery"}, {resolution: "8640p", missing: true},
+	} {
+		contentID := prefix + "-" + file.resolution
+		batchEquivExec(t, pool, `INSERT INTO media_items (content_id, type, title, genres, year) VALUES ($1, 'movie', $2, '{}', 2000)`, contentID, "Movie "+file.resolution)
+		batchEquivExec(t, pool, `INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, contentID, library)
+		batchEquivExec(t, pool, `INSERT INTO media_files (content_id, media_folder_id, file_path, resolution, missing_since) VALUES ($1, $2, $3, $4, CASE WHEN $5 THEN now() END)`,
+			contentID, library, "/"+contentID+".mkv", file.resolution, file.missing)
+	}
+
+	// Read the facet through the resolver, the path GET /api/v2 filters uses.
+	filters, err := NewCatalogResolver(NewBrowseRepository(pool), NewItemRepository(pool)).ListFiltersWithOptions(ctx,
+		CatalogRequest{Source: CatalogSourceQuery, Query: QueryDefinition{MediaScope: "movie", LibraryIDs: []int{library}}},
+		AccessFilter{}, CatalogFilterOptions{IncludeTechnical: true})
+	if err != nil {
+		t.Fatalf("list filters: %v", err)
+	}
+	want := []string{"4320p", "2160p", "4k", "1080p", "720p", "480p", "mystery"}
+	if !slices.Equal(filters.Resolutions, want) {
+		t.Fatalf("resolutions = %v, want %v", filters.Resolutions, want)
+	}
+}

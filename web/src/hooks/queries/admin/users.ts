@@ -34,6 +34,12 @@ import {
 export { adminUserFromV2 } from "@/api/v2/adminUsers";
 import { SETTING_DEFINITIONS, SETTING_KEYS, type SettingKey } from "@/lib/settingsContract";
 import { adminKeys } from "../keys";
+import {
+  ACCOUNT_DEVICES_QUERY,
+  ACCOUNT_SETTINGS_QUERY,
+  adminUsersKey,
+  invalidateAdminDeviceOverrideCounts,
+} from "./userKeys";
 import { settingWriteOptions, toastSettingWriteError } from "../settingWriteOffline";
 import { useAdminUserProfiles } from "./history";
 import {
@@ -152,7 +158,7 @@ export function settingValueFromString(key: string, raw: string): unknown {
 const adminUserSettingValuesKey = (
   authority: Parameters<typeof adminUserScope>[0],
   userId: number,
-) => [...adminUsersKey(adminUserScope(authority)), "settings", userId];
+) => [...adminUsersKey(adminUserScope(authority)), ACCOUNT_SETTINGS_QUERY, userId];
 
 /** Every explicit canonical value the target user has stored, all scopes. */
 function useAdminUserSettingValues(userId: number) {
@@ -177,15 +183,9 @@ function invalidateAdminDeviceCaches(
   userId: number,
   authority: ReturnType<typeof captureAdminSettingAuthority>,
 ) {
-  // Device overrides derive from the canonical values list, which lives under
-  // the userSettings key.
-  queryClient.invalidateQueries({ queryKey: adminUserSettingValuesKey(authority, userId) });
-  // Admin › Devices (and each device's detail, under the same prefix) and the
-  // account's device card count overrides per device.
-  queryClient.invalidateQueries({ queryKey: adminKeys.devices() });
-  queryClient.invalidateQueries({
-    queryKey: [...adminUsersKey(adminUserScope(authority)), ACCOUNT_DEVICES_QUERY, userId],
-  });
+  // Device overrides derive from the canonical values list; Admin › Devices
+  // (and each device's detail) and the account's device card count them.
+  void invalidateAdminDeviceOverrideCounts(queryClient, adminUserScope(authority), userId);
 }
 
 /** A Preferences write to a device-level value changes the device counts too. */
@@ -201,6 +201,15 @@ function invalidateAfterPreferenceWrite(
     queryClient.invalidateQueries({ queryKey: adminUserSettingValuesKey(authority, userId) });
   }
 }
+
+// A 404 (removed elsewhere first) succeeds like a 204: only while the sending profile is active.
+const deleteAdminSettingValueIfPresent = (
+  ...args: Required<Parameters<typeof deleteAdminSettingValue>>
+) =>
+  deleteAdminSettingValue(...args).catch((err: unknown) => {
+    if (!(err instanceof V2ProblemError && err.status === 404)) throw err;
+    requireAdminAuthority(args[3]);
+  });
 
 /**
  * Takes removed setting rows out of the cached settings list before the
@@ -259,9 +268,7 @@ function dropAdminDeviceOverrideRows(
   );
 }
 
-export const adminUsersKey = (scope = adminUserScope()) => [...adminKeys.users(), scope];
-/** The name of the account devices query (useAdminUserDevices) under adminUsersKey. */
-export const ACCOUNT_DEVICES_QUERY = "account-devices";
+export { ACCOUNT_DEVICES_QUERY, adminUsersKey };
 export async function fetchAllAdminUsers(signal?: AbortSignal): Promise<AdminUser[]> {
   return listAdminUsers(captureAdminUserAuthority(), signal);
 }
@@ -450,7 +457,7 @@ export function useDeleteAdminUserSetting() {
         await setAdminSettingValue(userId, key, identity, { items: [] }, authority);
         return;
       }
-      await deleteAdminSettingValue(userId, key, identity, authority);
+      await deleteAdminSettingValueIfPresent(userId, key, identity, authority);
     },
     onSuccess: async (_data, variables) => {
       toast.success(t("web.admin.common.users.settingReset"));
@@ -597,22 +604,13 @@ export function useDeleteAdminUserDeviceSetting() {
       profileId: string;
       deviceId: string;
       key: string;
-    }) => {
-      try {
-        await deleteAdminSettingValue(
-          userId,
-          key,
-          { scope: "profile_device", profileId, deviceId },
-          authority,
-        );
-      } catch (err) {
-        // 404: another admin or tab reset it first. That is the state this
-        // reset asked for, so it succeeds and drops the row like any other.
-        if (!(err instanceof V2ProblemError && err.status === 404)) throw err;
-        // Like a 204, it counts only while the profile that sent it is active.
-        requireAdminAuthority(authority);
-      }
-    },
+    }) =>
+      deleteAdminSettingValueIfPresent(
+        userId,
+        key,
+        { scope: "profile_device", profileId, deviceId },
+        authority,
+      ),
     onSuccess: async (_data, variables) => {
       toast.success(t("web.admin.common.users.deviceOverrideReset"));
       await dropAdminDeviceOverrideRows(queryClient, authority, {
