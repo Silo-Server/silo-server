@@ -21,8 +21,9 @@ type TriggerRepository interface {
 type Schedule struct {
 	Revision int64
 	Triggers []TriggerConfig
-	// SavedAt is when Triggers were saved, or zero when there are none.
-	// GetSchedule sets it; the Schedule ReplaceSchedule returns leaves it zero.
+	// SavedAt is when the saved triggers were written, or zero when no
+	// triggers are saved (including a DefaultFollowingTask's defaults). The
+	// repository's GetSchedule sets it; ReplaceSchedule's result leaves it zero.
 	SavedAt time.Time
 }
 
