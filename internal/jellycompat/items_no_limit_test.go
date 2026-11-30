@@ -89,19 +89,39 @@ func TestBrowseItemsWithoutLimitReturnsEveryItem(t *testing.T) {
 }
 
 // countingUserData records the IDs each favorites and progress lookup names.
+// Every 500th movie is a favorite with progress, so each lookup returns some.
 type countingUserData struct {
 	mockUserDataService
 	favoriteLookups, progressLookups []int
 }
 
-func (u *countingUserData) ListFavoritesByMediaItems(ctx context.Context, session *Session, ids []string) (map[string]bool, error) {
-	u.favoriteLookups = append(u.favoriteLookups, len(ids))
-	return u.mockUserDataService.ListFavoritesByMediaItems(ctx, session, ids)
+// markedMovie reports whether countingUserData gives the movie state.
+func markedMovie(id string) bool {
+	var n int
+	_, err := fmt.Sscanf(id, "movie-%d", &n)
+	return err == nil && n%500 == 0
 }
 
-func (u *countingUserData) ListProgressByMediaItems(ctx context.Context, session *Session, ids []string) (map[string]*upstreamProgress, error) {
+func (u *countingUserData) ListFavoritesByMediaItems(_ context.Context, _ *Session, ids []string) (map[string]bool, error) {
+	u.favoriteLookups = append(u.favoriteLookups, len(ids))
+	favorites := map[string]bool{}
+	for _, id := range ids {
+		if markedMovie(id) {
+			favorites[id] = true
+		}
+	}
+	return favorites, nil
+}
+
+func (u *countingUserData) ListProgressByMediaItems(_ context.Context, _ *Session, ids []string) (map[string]*upstreamProgress, error) {
 	u.progressLookups = append(u.progressLookups, len(ids))
-	return u.mockUserDataService.ListProgressByMediaItems(ctx, session, ids)
+	progress := map[string]*upstreamProgress{}
+	for _, id := range ids {
+		if markedMovie(id) {
+			progress[id] = &upstreamProgress{MediaItemID: id, PositionSeconds: 60, DurationSeconds: 600}
+		}
+	}
+	return progress, nil
 }
 
 // A browse without Limit can list a whole library. Its user state is read in
@@ -136,6 +156,21 @@ func TestBrowseItemsWithoutLimitBoundsLookupsAndShufflesOnce(t *testing.T) {
 	}
 	if want := []int{1000, 1000, 37}; !slices.Equal(userData.favoriteLookups, want) || !slices.Equal(userData.progressLookups, want) {
 		t.Fatalf("favorite lookups = %v progress lookups = %v, want %v", userData.favoriteLookups, userData.progressLookups, want)
+	}
+	// The marked movies fall in all three lookups, and each keeps its state.
+	var marked []string
+	for i, item := range result.Items {
+		state := item.UserData != nil && item.UserData.IsFavorite && item.UserData.PlaybackPositionTicks == 60*10_000_000
+		if state != markedMovie(ids[i]) {
+			t.Fatalf("%s user data = %+v, want favorite and 60 s in only for every 500th movie", ids[i], item.UserData)
+		}
+		if state {
+			marked = append(marked, ids[i])
+		}
+	}
+	slices.Sort(marked)
+	if want := []string{"movie-0", "movie-1000", "movie-1500", "movie-2000", "movie-500"}; !slices.Equal(marked, want) {
+		t.Fatalf("movies with user state = %v, want %v", marked, want)
 	}
 }
 
