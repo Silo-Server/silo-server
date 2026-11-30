@@ -1730,6 +1730,7 @@ func TestHasActiveTransportV3BindsDirectPlayToItsPlan(t *testing.T) {
 	}{
 		{name: "session committed the current plan", planID: "plan-b", want: true},
 		{name: "session rebuilt without a plan", planID: ""},
+		{name: "session holds an older plan", planID: "plan-a"},
 	} {
 		session := &playback.Session{ID: "s", PlayMethod: playback.PlayDirect, PlanID: test.planID}
 		if got := handler.hasActiveTransportV3(session, record); got != test.want {
@@ -1783,6 +1784,7 @@ func TestReusedMediaOriginCurrentV3(t *testing.T) {
 		{name: "client leaves the direct path", session: apiSession(playback.MediaTransportDirectV3, 7), direct: regular, url: "/api/v2/stream/s"},
 		{name: "client moves onto the direct path", session: apiSession(playback.MediaTransportRegularV3, 0), direct: directReady, url: "/api/v2/stream/s"},
 		{name: "direct path changed", session: apiSession(playback.MediaTransportDirectV3, 6), direct: directReady, url: "/api/v2/stream/s"},
+		{name: "API session holds an older route than the proxy URL", session: apiSession(playback.MediaTransportRegularV3, 0), direct: regular, url: lanProxy + "/stream/direct/token"},
 		{name: "proxy origin unchanged", session: proxySession, direct: regular, proxies: []*nodepool.Node{{ID: 42, Enabled: true, URL: lanProxy}}, url: lanProxy + "/stream/direct/token", want: true},
 		{name: "proxy origin on the tailnet path", session: proxySession, direct: regular, provider: "tailscale", proxies: []*nodepool.Node{{ID: 42, Enabled: true, URL: lanProxy, NetworkAccess: connected}}, url: tailnetOrigin + "/stream/direct/token", want: true},
 		{name: "client moved to the tailnet path", session: proxySession, direct: regular, provider: "tailscale", proxies: []*nodepool.Node{{ID: 42, Enabled: true, URL: lanProxy, NetworkAccess: connected}}, url: lanProxy + "/stream/direct/token"},

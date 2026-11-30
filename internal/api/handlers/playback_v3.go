@@ -7249,7 +7249,10 @@ func (h *PlaybackHandler) reusedMediaOriginCurrentV3(ctx context.Context, sessio
 		}
 	}
 	if egress != noderouting.EgressProxy {
-		return true
+		// The API publishes only paths of its own. An absolute URL here is a
+		// proxy route another process committed while this session kept an
+		// older one.
+		return strings.HasPrefix(streamURL, "/")
 	}
 	lookup, ok := h.NodePlanner.(proxyNodeLookupV3)
 	if !ok {
