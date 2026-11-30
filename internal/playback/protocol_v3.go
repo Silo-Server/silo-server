@@ -16,6 +16,12 @@ const (
 	LearnedLimitIgnoreV3                = "ignore"
 	LearnedLimitClearV3                 = "clear"
 
+	// MediaTransportRegularV3 and MediaTransportDirectV3 are the closed values
+	// of media_transport: the transport a client asks for on start and replan,
+	// and the one a plan reports.
+	MediaTransportRegularV3 = "regular"
+	MediaTransportDirectV3  = "direct"
+
 	ProtocolV3                               = 3
 	FeatureBufferingQualityV1                = "buffering_quality_v1"
 	FeatureConnectionSpeedV1                 = "connection_speed_v1"
@@ -208,6 +214,32 @@ func ProgressiveRangeRefusalV3(request StartRequestV3) bool {
 	return deliverySupportsFeatureV3(request, DeliveryClassProgressiveV3, FeatureProgressiveRangeRefusalV3)
 }
 
+// FeaturePausedTimeoutV3 is the client's statement that it handles the
+// playback_session_paused_timeout problem: a session the server ended after
+// it stayed paused past the administrator's timeout answers progress, replan
+// and control-ticket requests 410 with that type, and the client leaves the
+// player the way an administrator stop makes it, with its paused-timeout
+// notice. A client without it gets playback_session_ended for the same end.
+// It is attempt-sticky (see AttemptStickyFeaturesV3). It exists only on
+// /api/v2 (see NativeServerFeaturesV3).
+const FeaturePausedTimeoutV3 = "paused_timeout_v1"
+
+// FeatureHLSTransportMarkerV3 is an hls delivery feature: the client accepts
+// the TransportQueryParam marker on the HLS URLs a plan publishes and follows
+// the playlist's URIs as given, so its requests keep naming the transport its
+// playlist came from. With the opt-in a request from a playlist a replan
+// replaced answers 404 playback_transport_superseded instead of driving the
+// new transport (playback protocol v3 §6). A client that validates media URL
+// queries (header_authenticated_media_v1 clients do) gets unmarked URLs
+// without it. /api/v2 advertises it in the capabilities features list.
+const FeatureHLSTransportMarkerV3 = "hls_transport_marker_v1"
+
+// HLSTransportMarkerV3 reports whether the request's hls delivery listed
+// hls_transport_marker_v1.
+func HLSTransportMarkerV3(request StartRequestV3) bool {
+	return deliverySupportsFeatureV3(request, DeliveryClassHLSV3, FeatureHLSTransportMarkerV3)
+}
+
 // FeatureCodecChannelCeilingsV3 tells a client that the server honors a
 // delivery's max_channels_by_codec. /api/v2 advertises it in the capabilities
 // features list.
@@ -226,7 +258,10 @@ const (
 	TransportFeatureRemuxRangeRefusalV1 = "remux_range_refusal_v1"
 	// Theme audio markers: a proxy that serves /stream/theme, and a transcode
 	// node that approves theme files as progressive AAC inputs.
-	TransportFeatureBandwidthProbeV1      = "bandwidth_probe_v1"
+	TransportFeatureBandwidthProbeV1 = "bandwidth_probe_v1"
+	// A proxy that sends a Silo-Connection-Receipt header with the probe bytes
+	// it serves for a probe token that names a device.
+	TransportFeatureConnectionReceiptV1   = "connection_receipt_v1"
 	TransportFeatureThemeAudioEgressV1    = "theme_audio_egress_v1"
 	TransportFeatureThemeAudioExecutionV1 = "theme_audio_execution_v1"
 	// A transcode node that executes the multi-track prepared-download layout
@@ -342,7 +377,7 @@ func ServerFeaturesV3() []string {
 // advertises and honors only on /api/v2. They postdate the /api/v1 freeze, so
 // the frozen surface neither advertises nor negotiates them.
 func NativeServerFeaturesV3() []string {
-	return append(ServerFeaturesV3(), FeatureBufferingQualityV1, FeaturePlaybackPlanSummaryV1, FeatureSubripSidecarV3, FeatureMarkerThumbnailsV3, FeatureHLSSubtitleRenditionsV3, FeaturePlanActiveQualityV3, FeatureHLSRemuxSubtitleRenditionsV3, FeatureHLSCopyMPEGTSV3, FeatureHLSVariableSubstitutionV3, FeatureCodecChannelCeilingsV3, FeatureNativeEmbeddedLimitationsV3, FeatureHLSSubtitleRenditionsAllV3, FeatureProgressiveRangeRefusalV3, FeatureSurroundBitstreamConversionV3, FeatureParallelRangeOriginV1)
+	return append(ServerFeaturesV3(), FeatureBufferingQualityV1, FeaturePlaybackPlanSummaryV1, FeatureSubripSidecarV3, FeatureMarkerThumbnailsV3, FeatureHLSSubtitleRenditionsV3, FeaturePlanActiveQualityV3, FeatureHLSRemuxSubtitleRenditionsV3, FeatureHLSCopyMPEGTSV3, FeatureHLSVariableSubstitutionV3, FeatureCodecChannelCeilingsV3, FeatureNativeEmbeddedLimitationsV3, FeatureHLSSubtitleRenditionsAllV3, FeatureProgressiveRangeRefusalV3, FeatureSurroundBitstreamConversionV3, FeatureParallelRangeOriginV1, FeaturePausedTimeoutV3, FeatureHLSTransportMarkerV3)
 }
 
 // HLSVariableSubstitutionV3 reports whether the request's hls delivery
@@ -835,22 +870,25 @@ type StartRequestV3 struct {
 	QualityPreference string   `json:"quality_preference"`
 	// False pins the source file through start and every replan. Encoding and
 	// delivery can still adapt to the viewer without changing the timeline.
-	AllowAlternateVersions     *bool                     `json:"allow_alternate_versions,omitempty"`
-	SubtitleFidelityPreference SubtitleFidelityV3        `json:"subtitle_fidelity_preference"`
-	StartPosition              *float64                  `json:"start_position,omitempty"`
-	ProgressPersistence        ProgressPersistenceV3     `json:"progress_persistence,omitempty"`
-	AudioTrackID               string                    `json:"audio_track_id,omitempty"`
-	AudioTrackIndex            *int                      `json:"audio_track_index,omitempty"`
-	SubtitleTrackID            string                    `json:"subtitle_track_id,omitempty"`
-	SubtitleTrackIndex         *int                      `json:"subtitle_track_index,omitempty"`
-	Metered                    bool                      `json:"metered"`
-	BandwidthEstimateKbps      *int                      `json:"bandwidth_estimate_kbps,omitempty"`
-	BandwidthEstimateSource    string                    `json:"bandwidth_estimate_source,omitempty"`
-	ObservedThroughputKbps     *int                      `json:"observed_throughput_kbps,omitempty"`
-	LearnedLimit               string                    `json:"learned_limit,omitempty"`
-	BandwidthCapKbps           *int                      `json:"bandwidth_cap_kbps,omitempty"`
-	Capabilities               ClientCodecCapabilitiesV3 `json:"client_capabilities"`
-	ClientPlaybackContext      ClientPlaybackContextV3   `json:"client_playback_context"`
+	AllowAlternateVersions     *bool                 `json:"allow_alternate_versions,omitempty"`
+	SubtitleFidelityPreference SubtitleFidelityV3    `json:"subtitle_fidelity_preference"`
+	StartPosition              *float64              `json:"start_position,omitempty"`
+	ProgressPersistence        ProgressPersistenceV3 `json:"progress_persistence,omitempty"`
+	AudioTrackID               string                `json:"audio_track_id,omitempty"`
+	AudioTrackIndex            *int                  `json:"audio_track_index,omitempty"`
+	SubtitleTrackID            string                `json:"subtitle_track_id,omitempty"`
+	SubtitleTrackIndex         *int                  `json:"subtitle_track_index,omitempty"`
+	Metered                    bool                  `json:"metered"`
+	BandwidthEstimateKbps      *int                  `json:"bandwidth_estimate_kbps,omitempty"`
+	BandwidthEstimateSource    string                `json:"bandwidth_estimate_source,omitempty"`
+	ObservedThroughputKbps     *int                  `json:"observed_throughput_kbps,omitempty"`
+	LearnedLimit               string                `json:"learned_limit,omitempty"`
+	BandwidthCapKbps           *int                  `json:"bandwidth_cap_kbps,omitempty"`
+	// MediaTransport is the transport the client asks the media to use:
+	// regular or direct. Omitted means regular. Only /api/v2 honors it.
+	MediaTransport        string                    `json:"media_transport,omitempty"`
+	Capabilities          ClientCodecCapabilitiesV3 `json:"client_capabilities"`
+	ClientPlaybackContext ClientPlaybackContextV3   `json:"client_playback_context"`
 }
 
 func (r StartRequestV3) AllowsAlternateVersions() bool {
@@ -918,20 +956,23 @@ type ReplanRequestV3 struct {
 	// LocalMutations reports client-applied local plan mutations (for example
 	// a PCM recovery route) so the server can fold them into the attempt key it
 	// computes for the failed plan. Clients never hash anything themselves.
-	LocalMutations          []string                  `json:"local_mutations,omitempty"`
-	AttemptCount            int                       `json:"attempt_count"`
-	QualityPreference       string                    `json:"quality_preference"`
-	PositionSeconds         float64                   `json:"position_seconds"`
-	Metered                 bool                      `json:"metered"`
-	BandwidthEstimateKbps   *int                      `json:"bandwidth_estimate_kbps,omitempty"`
-	BandwidthEstimateSource string                    `json:"bandwidth_estimate_source,omitempty"`
-	ObservedThroughputKbps  *int                      `json:"observed_throughput_kbps,omitempty"`
-	LearnedLimit            string                    `json:"learned_limit,omitempty"`
-	BandwidthCapKbps        *int                      `json:"bandwidth_cap_kbps,omitempty"`
-	SelectedTracks          SelectedTracksV3          `json:"selected_tracks"`
-	Failure                 FailureV3                 `json:"failure,omitzero"`
-	Capabilities            ClientCodecCapabilitiesV3 `json:"client_capabilities"`
-	ClientPlaybackContext   ClientPlaybackContextV3   `json:"client_playback_context"`
+	LocalMutations          []string `json:"local_mutations,omitempty"`
+	AttemptCount            int      `json:"attempt_count"`
+	QualityPreference       string   `json:"quality_preference"`
+	PositionSeconds         float64  `json:"position_seconds"`
+	Metered                 bool     `json:"metered"`
+	BandwidthEstimateKbps   *int     `json:"bandwidth_estimate_kbps,omitempty"`
+	BandwidthEstimateSource string   `json:"bandwidth_estimate_source,omitempty"`
+	ObservedThroughputKbps  *int     `json:"observed_throughput_kbps,omitempty"`
+	LearnedLimit            string   `json:"learned_limit,omitempty"`
+	BandwidthCapKbps        *int     `json:"bandwidth_cap_kbps,omitempty"`
+	// MediaTransport is the transport the client asks the replacement plan's
+	// media to use; omitted means regular. Only /api/v2 honors it.
+	MediaTransport        string                    `json:"media_transport,omitempty"`
+	SelectedTracks        SelectedTracksV3          `json:"selected_tracks"`
+	Failure               FailureV3                 `json:"failure,omitzero"`
+	Capabilities          ClientCodecCapabilitiesV3 `json:"client_capabilities"`
+	ClientPlaybackContext ClientPlaybackContextV3   `json:"client_playback_context"`
 }
 
 const (
@@ -1085,9 +1126,13 @@ type SourceDescriptorV3 struct {
 	AudioCodec         string             `json:"audio_codec,omitempty"`
 	AudioChannels      int                `json:"audio_channels,omitempty"`
 	AudioLayout        string             `json:"audio_layout,omitempty"`
-	// VideoCopyUnsafe marks a source whose video stream cannot be safely
-	// stream-copied into an avc1/fMP4 segment (H.264 with conflicting in-band
-	// PPS). Copy/remux routes are disqualified for it; a real encode is used.
+	// VideoCopyUnsafe marks an H.264 source whose copy-safety verdict is
+	// unsafe: the scan found picture parameter sets redefined in-band with
+	// conflicting content, which strict decoders fail whether copied or played
+	// as is, or a synchronous scan could not finish. Streaming plans it like
+	// any other source and leaves it to recovery, except that web clients
+	// with strict decoders get the encode on the first plan; downloads, which
+	// cannot recover, never remux it.
 	VideoCopyUnsafe bool `json:"video_copy_unsafe,omitempty"`
 }
 
@@ -1276,6 +1321,9 @@ type PlanV3 struct {
 	// empty when it delivers none of them (see activeQualityV3). Published
 	// on /api/v2 only, under FeaturePlanActiveQualityV3.
 	ActiveQuality string `json:"active_quality,omitempty"`
+	// MediaTransport is the transport the plan's media uses, regular or direct.
+	// Published on /api/v2 only.
+	MediaTransport string `json:"media_transport,omitempty"`
 }
 
 type TerminalV3 struct {
@@ -1339,6 +1387,9 @@ func (r *StartRequestV3) NormalizeAndValidate() ([]DegradationWarningV3, error) 
 		return nil, err
 	}
 	if err := validateOptionalBoundedIntV3(r.BandwidthCapKbps, 100, 1_000_000, "bandwidth_cap_kbps"); err != nil {
+		return nil, err
+	}
+	if err := validateMediaTransportV3(r.MediaTransport); err != nil {
 		return nil, err
 	}
 	if r.SubtitleFidelityPreference != SubtitleFidelityPreserveV3 && r.SubtitleFidelityPreference != SubtitleFidelityCompatibleV3 {
@@ -1420,6 +1471,9 @@ func (r *ReplanRequestV3) Validate() error {
 		return err
 	}
 	if err := validateOptionalBoundedIntV3(r.BandwidthCapKbps, 100, 1_000_000, "bandwidth_cap_kbps"); err != nil {
+		return err
+	}
+	if err := validateMediaTransportV3(r.MediaTransport); err != nil {
 		return err
 	}
 	if err := validateSelectedTrackIdentityV3("audio", r.SelectedTracks.Audio); err != nil {
@@ -1793,10 +1847,14 @@ func HasFeatureV3(features []string, wanted string) bool {
 //     remux, and hls_subtitle_renditions_all_v1 whether it lists every
 //     embedded text track. A reused HLS transport keeps the shape it was
 //     built with, so the attempt has to keep the same answer.
+//   - paused_timeout_v1 picks which problem the attempt's end answers when it
+//     stayed paused too long. The server reads it from the durable normalized
+//     request, which a replan rewrites, so a replan that omitted it would
+//     turn the client's notice into the legacy answer.
 //
 // Stop/start is the explicit boundary for changing any of them.
 func AttemptStickyFeaturesV3() []string {
-	return []string{FeatureHeaderAuthenticatedMediaV3, FeatureAuthorizedMediaOriginsV3, FeatureSoftwareVideoDecodeV3, FeatureSubripSidecarV3, FeatureMarkerThumbnailsV3, FeatureHLSSubtitleRenditionsV3, FeatureHLSRemuxSubtitleRenditionsV3, FeatureHLSSubtitleRenditionsAllV3}
+	return []string{FeatureHeaderAuthenticatedMediaV3, FeatureAuthorizedMediaOriginsV3, FeatureSoftwareVideoDecodeV3, FeatureSubripSidecarV3, FeatureMarkerThumbnailsV3, FeatureHLSSubtitleRenditionsV3, FeatureHLSRemuxSubtitleRenditionsV3, FeatureHLSSubtitleRenditionsAllV3, FeaturePausedTimeoutV3}
 }
 
 // PinAttemptStickyFeaturesV3 returns requested with every attempt-sticky
@@ -1878,6 +1936,15 @@ func boundExceedsV3(output, panel int) bool {
 
 func boundExceedsFloatV3(output, panel float64) bool {
 	return panel > 0 && (output == 0 || output > panel)
+}
+
+// validateMediaTransportV3 accepts the two closed values and the omitted field.
+func validateMediaTransportV3(transport string) error {
+	switch transport {
+	case "", MediaTransportRegularV3, MediaTransportDirectV3:
+		return nil
+	}
+	return errors.New("invalid media_transport")
 }
 
 func validateBufferingQualityV3(features []string, source, limit string, estimate, observed *int) error {

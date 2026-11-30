@@ -635,9 +635,11 @@ func (h *PersonalDataHandler) HistoryPage(ctx context.Context, userID int, profi
 
 // HistoryPageCards keeps only the newest visible watch of each display card.
 // Witnesses are selected across the whole group, not just the bounded raw
-// page, so older repeats on later pages cannot emit that card again.
+// page, so older repeats on later pages cannot emit that card again. The card
+// sits on the witness's own row, which need not be the card's first row on
+// the page: a completed play wins a same-second tie it can sort after.
 func (h *PersonalDataHandler) HistoryPageCards(ctx context.Context, viewer SectionViewer, entries []userstore.WatchHistoryEntry) ([]HistoryCardView, error) {
-	display, err := catalog.ResolveHistoryDisplayEntries(ctx, entries, h.episodeRepo)
+	display, err := catalog.ResolveHistoryDisplayRows(ctx, entries, h.episodeRepo)
 	if err != nil {
 		return nil, err
 	}
@@ -824,6 +826,7 @@ func resolveItemsByIDs(h *PersonalDataHandler, ctx context.Context, viewer Perso
 			Overview:          mi.Overview,
 			PosterThumbhash:   mi.PosterThumbhash,
 			BackdropThumbhash: mi.BackdropThumbhash,
+			EpisodeLabels:     mi.EpisodeLabels,
 			UserState:         userStates[mi.ContentID],
 		}
 		images.add(&resp.PosterURL, sizedPosterPath(mi.PosterPath, art.For(imagesize.SlotPoster)), posterHint)
@@ -862,11 +865,14 @@ func resolveItemsByIDs(h *PersonalDataHandler, ctx context.Context, viewer Perso
 					}
 					parent := parentByID[ep.SeriesID]
 					resp := itemListResponse{
-						ContentID:  ep.ContentID,
-						Type:       "episode",
-						Title:      ep.Title,
-						RatingIMDB: ep.RatingIMDB,
-						Overview:   ep.Overview,
+						ContentID:     ep.ContentID,
+						Type:          itemTypeEpisode,
+						Title:         ep.Title,
+						SeriesID:      ep.SeriesID,
+						SeasonNumber:  new(ep.SeasonNumber),
+						EpisodeNumber: new(ep.EpisodeNumber),
+						RatingIMDB:    ep.RatingIMDB,
+						Overview:      ep.Overview,
 					}
 					// Use episode still as backdrop, fall back to parent series images.
 					if ep.StillPath != "" {
@@ -879,9 +885,14 @@ func resolveItemsByIDs(h *PersonalDataHandler, ctx context.Context, viewer Perso
 					if parent != nil {
 						images.add(&resp.PosterURL, sizedPosterPath(parent.PosterPath, art.For(imagesize.SlotPoster)), posterHint)
 						resp.PosterThumbhash = parent.PosterThumbhash
+						resp.SeriesTitle = parent.Title
 						resp.Year = parent.Year
 						resp.Genres = parent.Genres
 						resp.ContentRating = parent.ContentRating
+						resp.EpisodeLabels = parent.EpisodeLabels
+						if parent.EpisodeLabels != "" && ep.AirDate != nil {
+							resp.AirDate = ep.AirDate.Format(time.DateOnly)
+						}
 						if path := parentLogoPaths[parent.ContentID]; path != "" {
 							logoPaths[ep.ContentID] = path
 						}

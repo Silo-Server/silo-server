@@ -147,6 +147,9 @@ export const collectionKeys = {
     ["collections", "preview", scope, fingerprint] as const,
   templates: () => ["collections", "templates"] as const,
   mdblistSearch: (query: string) => ["collections", "mdblist", "search", query] as const,
+  /** The lists of the MDBList account behind a scope's key. */
+  mdblistAccountLists: (scope: "server" | "personal") =>
+    ["collections", "mdblist", "account-lists", scope] as const,
 };
 
 export const requestKeys = {
@@ -173,6 +176,15 @@ export const requestKeys = {
   detailAll: () => ["requests", "detail"] as const,
   mineAll: () => ["requests", "mine"] as const,
   searchAll: () => ["requests", "search"] as const,
+};
+
+/** Issues. Profile-scoped: a profile switch drops everything under "issues". */
+export const issueKeys = {
+  all: ["issues"] as const,
+  status: () => ["issues", "status"] as const,
+  listRoot: () => ["issues", "list"] as const,
+  list: (params: Record<string, unknown>) => ["issues", "list", params] as const,
+  one: (id: string) => ["issues", "one", id] as const,
 };
 
 export const libraryCollectionKeys = {
@@ -445,8 +457,6 @@ export const adminKeys = {
   dashboardTimeseries: (hours: number) => ["admin", "dashboard", "timeseries", hours] as const,
   playbackActivityRoot: () => ["admin", "dashboard", "playback-activity"] as const,
   playbackActivity: (hours: number) => ["admin", "dashboard", "playback-activity", hours] as const,
-  topActivityRoot: () => ["admin", "dashboard", "top-activity"] as const,
-  topActivity: (days: number) => ["admin", "dashboard", "top-activity", days] as const,
   downloadsStatsRoot: () => ["admin", "dashboard", "downloads-stats"] as const,
   downloadsStats: (limit: number) => ["admin", "dashboard", "downloads-stats", limit] as const,
   apiClientsRoot: () => ["admin", "dashboard", "api-clients"] as const,
@@ -460,6 +470,16 @@ export const adminKeys = {
   networkAccessStatusRoot: () => ["admin", "networkAccess", "status"] as const,
   networkAccessStatus: (provider: string) =>
     ["admin", "networkAccess", "status", provider] as const,
+  // Issues: the queue, its counts and one issue sit under
+  // issuesRoot, so every queue action refreshes them.
+  issuesRoot: () => ["admin", "issues"] as const,
+  issueQueueRoot: () => ["admin", "issues", "queue"] as const,
+  issueQueue: (params: Record<string, unknown>) => ["admin", "issues", "queue", params] as const,
+  issueCounts: () => ["admin", "issues", "counts"] as const,
+  issue: (id: string) => ["admin", "issues", "one", id] as const,
+  issueSettings: () => ["admin", "issueSettings"] as const,
+  issueTrackerKinds: () => ["admin", "issueTrackers", "kinds"] as const,
+  issueTrackerConnections: () => ["admin", "issueTrackers", "connections"] as const,
   requestsRoot: () => ["admin", "requests"] as const,
   // The queue, its view counts, and a request's history sit under
   // requestsRoot, so every request action refreshes them.
@@ -505,13 +525,26 @@ export const adminKeys = {
   invitations: () => ["admin", "invitations"] as const,
   apiKeys: () => ["admin", "apiKeys"] as const,
   rateLimitConfig: () => ["admin", "rateLimitConfig"] as const,
-  playbackHistory: (params: {
-    userId?: number;
-    profileId?: string;
-    mediaItemId?: string;
-    completed?: string;
-    limit?: number;
-  }) => ["admin", "playbackHistory", params] as const,
+  playbackHistory: (params: Record<string, unknown>) =>
+    ["admin", "playbackHistory", params] as const,
+  playbackHistoryDetail: (sessionId: string) =>
+    ["admin", "playbackHistory", "detail", sessionId] as const,
+  insightsRoot: () => ["admin", "insights"] as const,
+  insightsCapabilities: () => ["admin", "insights", "capabilities"] as const,
+  insightsActivity: (params: Record<string, unknown>) =>
+    ["admin", "insights", "activity", params] as const,
+  insightsPeople: (params: Record<string, unknown>) =>
+    ["admin", "insights", "people", params] as const,
+  insightsDevices: (params: Record<string, unknown>) =>
+    ["admin", "insights", "devices", params] as const,
+  insightsBandwidth: (params: Record<string, unknown>) =>
+    ["admin", "insights", "bandwidth", params] as const,
+  insightsTitles: (params: Record<string, unknown>) =>
+    ["admin", "insights", "titles", params] as const,
+  insightsLibrary: (params: Record<string, unknown>) =>
+    ["admin", "insights", "library", params] as const,
+  insightsTitle: (contentId: string, params: Record<string, unknown>) =>
+    ["admin", "insights", "title", contentId, params] as const,
   userIPs: (userId: number, days?: number) => ["admin", "users", userId, "ips", days] as const,
   ipUsers: (ip: string, days?: number) => ["admin", "ips", ip, days] as const,
   operationalLogsRoot: () => ["admin", "logs", "app"] as const,

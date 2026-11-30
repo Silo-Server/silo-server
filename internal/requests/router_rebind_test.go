@@ -133,8 +133,8 @@ func TestDeleteUnboundRouterServerFailsItsTargetsDatabase(t *testing.T) {
 		Scan(&status, &lastError, &phase); err != nil {
 		t.Fatal(err)
 	}
-	if status != string(StatusFailed) || lastError != unboundTargetError || phase != nil {
-		t.Fatalf("stuck target = %s %q phase %v, want failed with the unbound error and no progress", status, lastError, phase)
+	if status != string(StatusFailed) || lastError != "Its download server was deleted before it finished." || phase != nil {
+		t.Fatalf("stuck target = %s %q phase %v, want failed with the deleted-server error and no progress", status, lastError, phase)
 	}
 	req, err := repo.GetRequest(ctx, "stuck")
 	if err != nil {

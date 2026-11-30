@@ -320,37 +320,33 @@ func (s *Scanner) ScanFolder(ctx context.Context, folder *models.MediaFolder) (*
 	defer stopWatch()
 
 	if librarykind.IsAudiobook(folder.Type) {
-		if err := s.ScanAudiobookFolder(watchCtx, folder, true); err != nil {
+		result, err := s.ScanAudiobookFolder(watchCtx, folder, true)
+		if err != nil {
 			return nil, err
 		}
 		if err := s.syncFolderScopedAudioLibraryState(watchCtx, folder.ID); err != nil {
 			return nil, err
 		}
-		return &ScanResult{}, nil
+		return result, nil
 	}
 
 	if librarykind.IsPodcast(folder.Type) {
-		if err := s.ScanPodcastFolder(watchCtx, folder); err != nil {
+		result, err := s.ScanPodcastFolder(watchCtx, folder)
+		if err != nil {
 			return nil, err
 		}
 		if err := s.syncFolderScopedAudioLibraryState(watchCtx, folder.ID); err != nil {
 			return nil, err
 		}
-		return &ScanResult{}, nil
+		return result, nil
 	}
 
 	if librarykind.IsManga(folder.Type) {
-		if err := s.ScanMangaFolder(watchCtx, folder); err != nil {
-			return nil, err
-		}
-		return &ScanResult{}, nil
+		return s.ScanMangaFolder(watchCtx, folder)
 	}
 
 	if librarykind.IsEbook(folder.Type) {
-		if err := s.ScanEbookFolder(watchCtx, folder); err != nil {
-			return nil, err
-		}
-		return &ScanResult{}, nil
+		return s.ScanEbookFolder(watchCtx, folder)
 	}
 
 	result, err := s.scanPaths(watchCtx, folder, folder.Paths, folder.Paths, true)
@@ -410,28 +406,23 @@ func (s *Scanner) ScanSubtree(ctx context.Context, folder *models.MediaFolder, s
 		if err != nil {
 			return nil, err
 		}
-		if err := s.scanAudiobookPaths(watchCtx, folder, []string{scanRoot}, false, true, ""); err != nil {
+		result, err := s.scanAudiobookPaths(watchCtx, folder, []string{scanRoot}, false, true, "")
+		if err != nil {
 			return nil, err
 		}
 		if err := s.syncFolderScopedAudioLibraryState(watchCtx, folder.ID); err != nil {
 			return nil, err
 		}
-		return &ScanResult{}, nil
+		return result, nil
 	}
 	if librarykind.IsPodcast(folder.Type) {
 		return s.scanPodcastSubtree(watchCtx, folder, cleanSubtree)
 	}
 	if librarykind.IsManga(folder.Type) {
-		if err := s.scanMangaPaths(watchCtx, folder, []string{cleanSubtree}, false); err != nil {
-			return nil, err
-		}
-		return &ScanResult{}, nil
+		return s.scanMangaPaths(watchCtx, folder, []string{cleanSubtree}, false)
 	}
 	if librarykind.IsEbook(folder.Type) {
-		if err := s.scanEbookPaths(watchCtx, folder, []string{cleanSubtree}, false); err != nil {
-			return nil, err
-		}
-		return &ScanResult{}, nil
+		return s.scanEbookPaths(watchCtx, folder, []string{cleanSubtree}, false)
 	}
 	result, err := s.scanPaths(watchCtx, folder, []string{cleanSubtree}, []string{cleanSubtree}, false)
 	if err == nil && result != nil && !result.EmptyRootGuarded {
@@ -943,9 +934,6 @@ func (s *Scanner) scanPaths(
 		allowEmptyRootGuard,
 	); err != nil {
 		return nil, fmt.Errorf("reconciling scanned roots: %w", err)
-	}
-	if _, err := s.clearLegacyLinksForUnmatchableRoots(ctx, folder.ID, result.RootObservations); err != nil {
-		return nil, fmt.Errorf("clearing legacy links for unmatchable roots: %w", err)
 	}
 
 	allowEmptyCleanup := false
@@ -1810,9 +1798,6 @@ func (s *Scanner) scanScope(
 	}
 	rootInference, groupInference := run.inference()
 	result.RootObservations = append(result.RootObservations, rootInference.Observations...)
-	if _, err := s.clearLegacyLinksForUnmatchableRoots(ctx, folder.ID, result.RootObservations); err != nil {
-		return nil, fmt.Errorf("clearing legacy links for unmatchable roots: %w", err)
-	}
 
 	result.New = int(run.newCount.Load())
 	result.Updated = int(run.updatedCount.Load())
@@ -2720,7 +2705,7 @@ func (s *Scanner) ScanFile(ctx context.Context, filePath string, folder *models.
 				return err
 			}
 			if info, statErr := fspath.Stat(scanRoot); statErr == nil && info.IsDir() {
-				if err := s.scanAudiobookPaths(ctx, folder, []string{scanRoot}, false, honorIgnores, admit); err != nil {
+				if _, err := s.scanAudiobookPaths(ctx, folder, []string{scanRoot}, false, honorIgnores, admit); err != nil {
 					return err
 				}
 			} else if statErr != nil && !errors.Is(statErr, os.ErrNotExist) {
@@ -2728,7 +2713,7 @@ func (s *Scanner) ScanFile(ctx context.Context, filePath string, folder *models.
 			}
 			return s.syncFolderScopedAudioLibraryState(ctx, folder.ID)
 		}
-		if err := s.scanAudiobookPaths(ctx, folder, []string{scanRoot}, false, honorIgnores, admit); err != nil {
+		if _, err := s.scanAudiobookPaths(ctx, folder, []string{scanRoot}, false, honorIgnores, admit); err != nil {
 			return err
 		}
 		return s.syncFolderScopedAudioLibraryState(ctx, folder.ID)
@@ -2740,7 +2725,8 @@ func (s *Scanner) ScanFile(ctx context.Context, filePath string, folder *models.
 		if handled, err := s.reconcileVanishedFileIfNeeded(ctx, folder, cleanFile); handled {
 			return err
 		}
-		return s.scanMangaPaths(ctx, folder, []string{cleanFile}, false)
+		_, err := s.scanMangaPaths(ctx, folder, []string{cleanFile}, false)
+		return err
 	}
 	if librarykind.IsEbook(folder.Type) {
 		if !SupportsEbookFile(cleanFile) {
@@ -2749,7 +2735,8 @@ func (s *Scanner) ScanFile(ctx context.Context, filePath string, folder *models.
 		if handled, err := s.reconcileVanishedFileIfNeeded(ctx, folder, cleanFile); handled {
 			return err
 		}
-		return s.scanEbookPaths(ctx, folder, []string{cleanFile}, false)
+		_, err := s.scanEbookPaths(ctx, folder, []string{cleanFile}, false)
+		return err
 	}
 	// Verify the file extension is recognized.
 	if dir, ok := themesongs.OwnerDirectory(cleanFile); ok && supportsThemeSongs(folder.Type) {
@@ -2810,22 +2797,6 @@ func (s *Scanner) ScanFile(ctx context.Context, filePath string, folder *models.
 	existingContentStatuses, err := s.itemRepo.GetStatusByIDs(ctx, collectScanStateContentIDs([]*scanStateFile{existingByPath[filePath]}))
 	if err != nil {
 		return fmt.Errorf("loading item statuses for file: %w", err)
-	}
-	observation, ok := ObserveRoot(filePath, folder.Type, folder.Paths...)
-	if ok {
-		cleared, clearErr := s.clearLegacyLinksForUnmatchableRoots(ctx, folder.ID, []RootObservation{observation})
-		if clearErr != nil {
-			return clearErr
-		}
-		if cleared > 0 {
-			protectedRoots, protErr := s.protectedConfiguredRoots(ctx, folder)
-			if protErr != nil {
-				return protErr
-			}
-			if _, _, _, reconcileErr := s.reconcileLibraryMemberships(ctx, folder.ID, true, protectedRoots); reconcileErr != nil {
-				return fmt.Errorf("reconciling folder membership after clearing legacy links: %w", reconcileErr)
-			}
-		}
 	}
 
 	rootOverrides, err := s.loadRootOverrides(ctx, folder.ID, []string{filepath.Dir(filePath)})
@@ -2931,7 +2902,7 @@ func (s *Scanner) reconcileVanishedFileIfNeeded(ctx context.Context, folder *mod
 		return true, err
 	}
 	if librarykind.IsManga(folder.Type) {
-		if err := s.deleteOrphanedMangaSeries(ctx, folder.ID); err != nil {
+		if _, err := s.deleteOrphanedMangaSeries(ctx, folder.ID); err != nil {
 			return true, err
 		}
 	}
@@ -4434,15 +4405,6 @@ func applyProbeData(mf *models.MediaFile, probe *ProbeData, probeSource string) 
 		}
 	}
 	mf.Chapters = chapters
-}
-
-// clearLegacyLinksForUnmatchableRoots was previously used to clear content
-// links for files under roots without embedded folder IDs. With the library
-// matching redesign, roots without folder IDs are now valid and create
-// pending items, so this function is a no-op.
-// TODO: remove callers and delete this function
-func (s *Scanner) clearLegacyLinksForUnmatchableRoots(_ context.Context, _ int, _ []RootObservation) (int, error) {
-	return 0, nil
 }
 
 // gatherHints computes the OSHash for a media file.

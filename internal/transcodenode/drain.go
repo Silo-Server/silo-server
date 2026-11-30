@@ -17,6 +17,11 @@ const (
 	HealthStatusDrained = "drained"
 )
 
+// DefaultDrainTimeout is how long a transcode node that received SIGTERM
+// drains by default. It lets most episodes and a long tail of movie sessions
+// finish, while keeping a rolling upgrade of several nodes bounded.
+const DefaultDrainTimeout = 10 * time.Minute
+
 // drainPollInterval is how often WaitDrained and announceWhenDrained look at
 // the node's work.
 const drainPollInterval = 250 * time.Millisecond
@@ -150,7 +155,8 @@ func (s *Server) WaitDrained(ctx context.Context) error {
 	return nil
 }
 
-// ActiveJobs is the node's active job count, the number its health reports.
+// ActiveJobs is the node's count of running jobs. Its health report adds the
+// work it has admitted and not yet counted; see reportedJobs.
 func (s *Server) ActiveJobs() int {
 	return int(s.activeJobs.Load())
 }

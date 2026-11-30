@@ -34,10 +34,6 @@ concurrent additions and removals may change later pages. A missing configured
 local seed directory returns an empty listing; a missing explicitly browsed
 directory returns not found.
 
-These are web administration utilities. The Apple and Android clients have no
-callers for them, and the Jellyfin compatibility surface has no equivalent catalog
-seed or administrator filesystem operation.
-
 ## Catalog item listing
 
 `GET /api/v2/admin/catalog/items` (`listAdminCatalogItems`) lets an administrator,
@@ -73,9 +69,10 @@ episode has `series_id`, `series_title`, `season_number` and `episode_number`;
 its `year` is its air-date year.
 
 `poster_url` is the card-size poster of a movie or series, or of an episode's
-series, and is absent only when there is none. It is always a URL this server
-issued, never a metadata provider's, so a tool that cannot reach the
-providers' image hosts can load it; art not cached yet comes through a signed
+series, and is absent only when there is none. It is always a path on this
+server, never a metadata provider's or the artwork store's URL, so a tool that
+may contact only this server can load it: cached art comes through a signed
+`/api/v2/artwork/...` path and art not cached yet through a signed
 `getItemPoster` link (see "Admin poster URLs" in [images-api.md](images-api.md)).
 The URL expires: read it again from a later page rather than storing it.
 
@@ -156,9 +153,7 @@ when items carry the stored metadata above and the listing accepts
 `include_people`, `item_file_paths`, true when this caller may send
 `include_file_paths`, `item_posters`, true when items carry `poster_url` under
 that rule, and `item_metadata_reset`, true when
-`POST /api/v2/admin/items/{id}/refresh-metadata` accepts `mode: "reset"`. The
-listing and the events have no Apple, Android, or Jellyfin compatibility
-callers; Jellyfin clients read the catalog through their own item queries.
+`POST /api/v2/admin/items/{id}/refresh-metadata` accepts `mode: "reset"`.
 
 ## Export and import
 
@@ -171,7 +166,6 @@ callers; Jellyfin clients read the catalog through their own item queries.
 | `POST /api/v2/admin/catalog/export-jobs/{id}/publish` | `200` with a saved signed download URL, or `409` when storage cannot presign |
 | `GET /api/v2/admin/jobs/capabilities` | Whether artifact download and public links are supported |
 | `GET /api/v2/admin/jobs/{id}/artifact` | Streams a completed job's artifact to a signed capability |
-| `GET /api/v2/admin/catalog/search/status` | Current catalog search runtime status |
 
 Export requests use JSON `{}` for the entire catalog or `library_ids` containing
 opaque string IDs. Direct export declares `application/gzip` as its success
@@ -208,6 +202,13 @@ storage object. Source bytes are not frozen at submission. Local paths must be
 available on the worker that claims the job; remote content may change between
 submission and execution.
 
+An import job names its source in `source_label`: the remote URL, the local
+file name, the artifact key's file name, or the English text `Export job <id>`.
+An import queued with `export_job_id` also returns that ID as
+`source_export_job_id`; clients that show the source should build their own
+label from it, since `source_label` is not translated. Imports queued before the
+server recorded that ID have only `source_label`.
+
 The publish operation requires a completed export artifact. It saves a signed URL
 with a seven-day signature lifetime and returns `job_id`, `url`, and `expires_at`.
 It does not change the storage ACL. Repeating it returns the saved URL and original
@@ -234,10 +235,32 @@ unreachable answers `503`.
 Read `download_url` from the job rather than constructing this URL. An S3-backed
 server returns a presigned storage URL there instead, and both forms are opaque.
 
-Search status retains the existing runtime/provider/index information, uses UTC
-millisecond instants, and represents `last_processed_event_id` as a string. Its
-task links and media-type coverage groups are finite collections. These transfer
-and status operations have no Apple, Android, or Jellyfin compatibility callers.
+## Catalog search status
+
+`GET /api/v2/admin/catalog/search/status` (`getAdminCatalogSearchStatus`)
+requires an acting administrator and reports the configured search provider, the
+provider currently answering requests, Meilisearch health, index state, semantic
+readiness, and links to the search maintenance tasks. Instants are UTC with
+millisecond precision, `last_processed_event_id` is a string, and the task links
+and media-type coverage groups are finite collections. A server without the
+status service answers `503`.
+
+`active_provider` describes the route requests actually take; it is not merely
+the configured provider. `degraded` and the optional `degraded_reason` explain
+temporary fallback or keyword-only operation. `index.rebuild_required` is true
+when the active index's document schema does not match the current search
+settings, or when Meilisearch no longer has it (for example after its data
+directory was emptied); in that case `index.document_count` is 0 and searches
+use PostgreSQL, while `meilisearch.healthy` still reports whether Meilisearch
+itself answers. A status read learns that the index is missing from the
+semantic capability probe, so it can take up to five minutes to show.
+
+Background search maintenance runs at startup and every minute: it rebuilds a
+missing or stale index, applies changed index settings to a current one in
+place (not a rebuild, so not `rebuild_required`), then resumes incremental
+event sync. When the prior index is known to have the same document and media
+scope, Meilisearch continues serving keyword search while the replacement is
+built; otherwise searches use PostgreSQL.
 
 ## Literary editions and matches
 
@@ -269,8 +292,7 @@ links editions and then records the decision in a separate write; failure of
 that write can leave the editions linked. There is no whole-operation transaction
 or durable request replay receipt. All four mutations are non-retryable: after
 an uncertain result, inspect current state before deciding whether to submit again.
-These administration routes have no existing web, Apple, Android, or Jellyfin
-compatibility callers. The viewer literary-work endpoint remains unchanged.
+The viewer literary-work endpoint is separate.
 
 ## Person curation
 
@@ -289,8 +311,7 @@ no optimistic concurrency or durable replay guarantee.
 
 Both operations require acting-administrator authorization, remain registered
 when unavailable, and are non-retryable. Existing web editor actions disable
-mutation retries and authentication replay. Apple, Android, and Jellyfin have
-no corresponding administrator callers.
+mutation retries and authentication replay.
 
 ## Metadata translation jobs
 
@@ -326,8 +347,8 @@ to the authorized content ID before invoking the service; a mismatch returns
 promise that a running job has already stopped. Existing terminal jobs are a no-op.
 
 Enqueue and cancellation have no durable request replay receipt. The web enqueue
-mutation disables both mutation retries and authentication replay. No existing
-web cancel control, native administrator caller, or Jellyfin equivalent exists.
+mutation disables both mutation retries and authentication replay. The web has
+no cancel control.
 
 ### Library prewarm
 
@@ -378,6 +399,21 @@ favorites and progress refer to. An audiobook or ebook runs `complete` as
 clearing them would give the book a new content ID and leave its progress,
 favorites and provider IDs on the old one.
 
+The match can merge the rebuilt movie or series onto the existing item that
+holds one of its provider IDs, which keeps that item's content ID, files and
+history. That item's values may come from a match the admin has since removed,
+so a `complete` refresh of a movie or series ends like `reset` does: every
+unlocked field other than the title and artwork, the credits and the rating
+sources get the providers' values, empty when no provider has one. Unlike
+`reset`, it keeps `locked_fields` and the values they hold. It clears only the
+base row: the localization rows keep their text in other languages, including
+text the removed match wrote, and a library whose metadata language isn't the
+item's own keeps the base row's overview and tagline, as `reset` does. When a
+provider in the chain fails to answer (the failures that fail a reset, and also an
+enrichment provider whose key is rejected), it ends with a quick refresh instead
+and keeps the values the providers leave empty. A season
+or episode target ends with a quick refresh of that season or episode.
+
 `reset` is Reset to Provider: a quick refresh of the movie, series, season or
 episode that also removes its `locked_fields` and gives every lockable field,
 the credits and the rating sources the providers' values, empty when no
@@ -395,7 +431,11 @@ any refresh does, and keeps the base row's title, overview and tagline. When
 the refresh adopts that language as the item's own, because every library
 holding the item uses it, the base row is rewritten in it instead. Clients
 that can't read the capability document, such as delegated curators, can send
-`reset` and treat a `422` as a server without it. A
+`reset` and treat a `422` as a server without it, unless its field error at
+`body.mode` has the code `reordered_series`: a reset of one season or episode
+of a series that uses its own episode order
+([architecture/episode-ordering.md](architecture/episode-ordering.md)) answers
+that before any job is queued, and resetting the series works. A
 series reset leaves its seasons' and episodes' locks alone, and artwork follows
 the ordinary refresh rules.
 
@@ -458,6 +498,65 @@ non-retryable. Web actions disable both mutation retries and authentication
 replay. No additional optimistic concurrency or request replay receipt is
 introduced. Existing native viewers and Jellyfin reads remain separate from
 these curation actions.
+
+## Episode order
+
+Admins and profiles with metadata curation choose how a series orders its
+episodes ([architecture/episode-ordering.md](architecture/episode-ordering.md)).
+
+- `GET /api/v2/admin/items/{id}/episode-order` (`getAdminEpisodeOrder`) answers
+  the series' `choice` (`provider`, `order_id`, `file_order`, `layout`),
+  `inherited` while it follows its library, `library_provider`, the stored
+  `order_name`, and each remote episode provider's `orders`, with the order's
+  `ETag`. `?orders=false` skips asking the providers.
+- `file_order` is empty for the files named in the series' provider's default
+  order, `tvdb` or `tmdb` for that provider's default order, or `order` for the
+  chosen `order_id` itself, before the layout renumbers it. Without an
+  `order_id`, `order` is stored as empty.
+- `PUT …/episode-order` (`setAdminEpisodeOrder`) requires `If-Match` with the
+  order's `ETag` (`428` without it, `412` with the current tag when stale),
+  stores the choice and answers `202` with the metadata refresh job that applies
+  it. Default values (empty provider, order and file order, layout `seasons`)
+  return the series to its library's order; an arrangement stays stored. Layout
+  `custom` needs an arrangement saved first, else `422`. Its episodes belong to
+  the provider the seasons were arranged from: an empty provider takes that one,
+  and another provider is a `422`.
+- `GET /api/v2/admin/items/{id}/custom-seasons` (`getAdminCustomSeasons`)
+  answers the arranged seasons, each with its admin `title` and `overview`, the
+  base order's `provider_title` and `provider_overview` for its number, and its
+  episodes in order (`key`, provider numbers, linked `file`,
+  `placed_automatically`, the provider's `still_url`), and each season's uploaded
+  `poster` with its `poster_url` and the base order's `provider_poster_url`. A
+  stored arrangement opens on the order it was made from. Without one
+  (`saved: false`), or with `start_over=true` and a base order in `provider`,
+  `order_id` and `file_order`, it starts from that order's seasons; when the
+  chosen provider has no episodes for the series, the base names the provider
+  that numbered it. The seasons and episodes are the remote providers'
+  structure, so an episode only a local NFO describes is not among them. It
+  also reports how the series' files fit the base order (`file_count`,
+  `matched_files`, `unmatched_files`) and `file_order_fits`: how many files each
+  file order would place. `titled_files` and `title_matches` in each fit count
+  the placed files whose name carries a title and those whose title agrees with
+  the episode's, which tells apart file orders that place the same number of
+  files. It carries the order's `ETag`.
+- `POST …/custom-seasons/posters` (`uploadAdminCustomSeasonPoster`) stores an
+  uploaded poster (JPEG, PNG or WebP, at most 10 MiB) for the series' arranged
+  seasons without publishing it, and answers its `poster` reference and
+  `poster_url`. A season save names it in the season's `poster`; a reference
+  this series has no upload for answers `422`. The poster stays with that
+  season wherever it moves; a season that drops it gets the provider's poster
+  back.
+- `PUT …/custom-seasons` (`setAdminCustomSeasons`) stores the arrangement, with
+  regular seasons numbered 1…N and season 0 for specials, switches the series
+  to the `custom` layout and to the provider its episode keys belong to, and
+  queues the refresh, guarded and answered like `setAdminEpisodeOrder`.
+
+Series detail carries `episode_order` (provider, order and its name, layout,
+file order, and `custom_arrangement` when arranged seasons place an episode
+elsewhere than the provider's default order) while the series has its own
+order, and `getLibraryCapabilities` reports `episode_ordering`. Reset to
+Provider (`refreshAdminItemMetadata` with `mode: reset`) of one season or
+episode of a series in its own order fails; reset the series instead.
 
 ## Episode and movie marker analysis
 
@@ -524,8 +623,8 @@ would run online reports `already_running` while local analysis runs. Successful
 notifications.
 
 The operations are non-retryable. The web re-detection actions disable mutation
-retries and authentication replay. No native administrator caller or matching
-Jellyfin action exists; playback marker reads remain separate.
+retries and authentication replay. Playback marker reads are separate; see
+[markers-api.md](markers-api.md).
 
 ## Seek preview administration
 
@@ -551,7 +650,8 @@ Each file reports `state`, `servable`, and `failures`, with optional
 `last_error`, `generated_at`, `thumbnail_count`, `thumbnail_width`, `interval_ms`,
 and `sheet_bytes`. `state` is `off` for a disabled library, a library with an
 unsupported type, or one with previews turned off; `unusable` for an ineligible
-file or a permanent sampling failure; otherwise it reflects `pending`,
+file or one whose sampling failed on the file's data several times in a
+row; otherwise it reflects `pending`,
 `running`, or `ready`. An eligible file with
 no queue row yet reports `pending`. `servable` independently reports whether
 the current store has a published revision matching the file: previous sheets
@@ -586,9 +686,7 @@ enabled, opted-in video library. All three return `503` `dependency_unavailable`
 when the service is unconfigured, and `500` `internal_error` on an unexpected service
 failure, using the common Problem response. Ordinary profiles receive `403`
 `permission_denied`; authentication failures use the common `401` problems.
-Web administration uses these operations. Apple, Android, and Jellyfin have
-no corresponding administration callers; their playback preview reads are
-separate.
+Playback preview reads are separate.
 
 ## Marker edit history
 
@@ -604,8 +702,7 @@ Audit, file, account and API-key IDs are opaque strings. Timestamps are canonica
 UTC instants. Before/after snapshots use `start_seconds` and `end_seconds`; an
 absent snapshot means no marker existed on that side of the edit. Existing admin
 attribution and request audit fields remain available. The web history views
-preserve string IDs and adapt absent snapshots for display. Native clients and
-Jellyfin have no corresponding administration callers.
+preserve string IDs and adapt absent snapshots for display.
 
 ## Marker providers
 
@@ -624,7 +721,6 @@ contribution statistics. It returns `200` with `valid: true` and typed statistic
 or `valid: false` and a generic error without the provider's raw error text.
 Providers that cannot submit return a validation Problem. All three operations
 require acting-administrator access. Web mutations disable both retry layers.
-No native client or Jellyfin administration caller requires migration.
 
 ## Marker contributions
 
@@ -649,8 +745,7 @@ bind the operation, account/profile/access scope, file, limit and sort. This is
 live history: a row updated during traversal may move ahead of the current page;
 there is no snapshot or lossless synchronization guarantee. File IDs are strings,
 instants are canonical UTC, and the explicitly named millisecond fields retain
-their existing units. No
-first-party web/native or Jellyfin administration callers were found.
+their existing units.
 
 ## File grouping repair
 
@@ -673,8 +768,7 @@ account IDs and canonical watched-at instants.
 existing merge and best-effort target refresh. Neither mutation supplies a
 whole-request replay receipt; both are non-retryable. The split web action
 disables mutation retries and authentication replay, including dry runs. All
-three operations require acting-administrator access. No native or Jellyfin
-administration caller was found.
+three operations require acting-administrator access.
 
 Explicit split/merge and match/apply re-check each existing source and destination
 against the current transaction's complete library memberships before identity or
@@ -735,8 +829,7 @@ corrects moves to the ID its new identity derives (see
 Callers holding the old ID should switch to the returned one. Apply records the
 choice on the item: later refreshes keep it when a local `.nfo` names another
 title, instead of re-matching to the file's `<uniqueid>`. Neither web mutation automatically retries or refreshes
-and replays authentication. These administration flows have web consumers; Apple, Android and
-Jellyfin have no corresponding caller in the migration inventory.
+and replays authentication.
 
 ### Unmatched files
 
@@ -745,7 +838,7 @@ an extra association. Acting administrators receive `items` and `page`; file and
 library IDs are strings. `limit` defaults to 50 and accepts 1–200. SQL applies the
 ID-ascending keyset and limit before scanning rows. Signed cursors bind the
 operation, authority and page size. This is a live collection: concurrently
-matched files may disappear. No current web, native or Jellyfin consumer needs migration for this route.
+matched files may disappear.
 
 ### Item image selection
 
@@ -798,8 +891,7 @@ episode-to-still coercion, parent/season/episode cache identity, immutable uploa
 transactional catalog publication and orphan-GC scheduling after publication
 failure. Success returns the stored path, thumbhash and available revision/display
 URL. This is synchronous and may fail after upload; it is not a persisted job
-or replay-safe operation. Both web retry layers are disabled. No native or Jellyfin caller is present in
-the migration inventory.
+or replay-safe operation. Both web retry layers are disabled.
 
 `POST /api/v2/admin/items/{id}/images/upload` takes a multipart form with
 `type` (`poster`, `backdrop` or `logo`) and `image`, a JPEG, PNG or WebP file

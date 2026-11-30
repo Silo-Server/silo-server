@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { RefreshCw } from "lucide-react";
 import { formatJobProgress, jobStatusLabel } from "./adminCatalogMaintenanceFormatters";
+import { AdminCatalogImportSource } from "@/components/AdminCatalogImportSource";
 import { formatDateTime } from "@/lib/datetime";
 import { numberText, useT, type MessageKey, type Translate } from "@/i18n";
 
@@ -68,9 +69,10 @@ function jobDescription(job: AdminJob, t: Translate) {
     }
     case "catalog_import":
       return (
-        (payload.source_label as string) ||
-        (payload.source_key as string) ||
-        t("web.admin.common.jobHistory.target.catalogSeed")
+        <AdminCatalogImportSource
+          job={job}
+          fallback={t("web.admin.common.jobHistory.target.catalogSeed")}
+        />
       );
     default:
       return "";

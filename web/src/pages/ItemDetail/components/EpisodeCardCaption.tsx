@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { EpisodeListItem } from "@/api/types";
+import { useClampCut } from "@/hooks/useClampCut";
 import { useAppLanguage } from "@/i18n";
 import { cn } from "@/lib/utils";
 import MachineTranslatedLabel from "./MachineTranslatedLabel";
@@ -12,6 +13,8 @@ import {
 
 interface EpisodeCardCaptionProps {
   episode: EpisodeListItem;
+  /** The series' episode labels; "air_date" drops the S01E02 code. */
+  episodeLabels?: string;
   /** Spoiler protection leaves the description out; the title and metadata stay. */
   hideOverview: boolean;
   isCurrent?: boolean;
@@ -28,17 +31,19 @@ interface EpisodeCardCaptionProps {
  */
 export default function EpisodeCardCaption({
   episode,
+  episodeLabels,
   hideOverview,
   isCurrent = false,
   badges,
   notice,
 }: EpisodeCardCaptionProps) {
   useAppLanguage();
-  const { prefix, title } = episodeCardTitleParts(episode);
+  const { prefix, title } = episodeCardTitleParts(episode, episodeLabels);
   const metadata = episodeCardMetadata(episode);
   const overview = hideOverview ? "" : (episode.overview?.trim() ?? "");
   const showsTranslationLabel =
     overview !== "" && hasMachineTranslation(episode.machine_translated_fields);
+  const overviewRef = useClampCut<HTMLParagraphElement>(overview);
 
   return (
     <div className="mt-2 space-y-1">
@@ -64,7 +69,7 @@ export default function EpisodeCardCaption({
               </span>
             )}
           </span>
-          <span className="sr-only">{episodeCardSpokenTitle(episode)}</span>
+          <span className="sr-only">{episodeCardSpokenTitle(episode, episodeLabels)}</span>
         </p>
         {badges && <span className="flex shrink-0 items-center gap-2">{badges}</span>}
       </div>
@@ -79,6 +84,7 @@ export default function EpisodeCardCaption({
         // Three lines are reserved, as on the Apple card, so short descriptions
         // keep the row's cards the same height.
         <p
+          ref={overviewRef}
           dir="auto"
           className="bidi-text text-muted-foreground line-clamp-3 min-h-[3lh] text-xs leading-relaxed"
         >

@@ -48,6 +48,8 @@ type MediaFolder struct {
 	ScanWarningAt         *time.Time
 	AllowEmptyCleanupOnce bool
 	SortOrder             int
+	// EpisodeOrderProvider ("tvdb", "tmdb") numbers the shows; empty: first enabled remote Episodes provider.
+	EpisodeOrderProvider string
 }
 
 // MediaFile represents a row in the media_files table.
@@ -97,7 +99,7 @@ type MediaFile struct {
 	RecapEnd                     *float64
 	PreviewStart                 *float64
 	PreviewEnd                   *float64
-	MarkerSegments               []MarkerSegment // JSONB; legacy bounds expose the first occurrence per kind
+	MarkerSegments               []MarkerSegment // JSONB; legacy bounds expose SingularMarkerSegment per kind
 	MarkersSource                *string
 	MarkersConfidence            *float64
 	IntroMarkersSource           *string
@@ -742,6 +744,7 @@ type MediaItem struct {
 	LastAirDate                  *string // ISO date (series only), nullable
 	AirTime                      *string // Series broadcast time (e.g. "20:00"), nullable
 	AirTimezone                  *string // Series broadcast timezone (IANA name, e.g. "America/New_York"), nullable
+	EpisodeLabels                string  // How clients label a series' episodes, "" (season and episode numbers) or EpisodeLabelsAirDate; an episode row from the episode catalog carries its series' value
 	ShowStatus                   string  // Series lifecycle: "returning", "ended", "cancelled", "in_production", "upcoming", or "" if unknown (series; manga uses its own domain, e.g. "Ongoing")
 	People                       []ItemPerson
 	AudiobookSeries              []AudiobookSeriesMembership
@@ -902,6 +905,10 @@ type Episode struct {
 	SortTitle     string
 	OriginalTitle string
 	Tagline       string
+	// ProviderSeasonNumber and ProviderEpisodeNumber are the episode's numbers in its
+	// provider's default order when the series shows another; nil means the same.
+	ProviderSeasonNumber  *int
+	ProviderEpisodeNumber *int
 }
 
 // MediaItemRoot represents a row in the media_item_roots table.

@@ -59,9 +59,13 @@ const (
 	tablePersonalCollections = "user_personal_collections"
 )
 
-// The keys a row is matched by.
+// The keys a row is matched by. An account is matched by its name and when
+// it was created, as sameAccount matches one: a live account created since
+// the backup can hold an id, and even a name, that another account has in
+// the backup. The time is written in UTC, so neither session's time zone
+// changes it.
 const (
-	accountKey = `lower(coalesce(t.username, t.email, ''))`
+	accountKey = `lower(coalesce(t.username, t.email, '')) || ' ' || to_char(t.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS.US')`
 	pluginKey  = `t.plugin_id`
 	noKey      = `''`
 	profileKey = `t.user_id::text`
@@ -114,6 +118,8 @@ var stricterFlags = func() []stricterFlag {
 		// Outbound integrations, with credentials restored beside them.
 		flag("history_import_sources", columnEnabled, false, "history import source"),
 		flag("request_integrations", columnEnabled, false, "request integration"),
+		flag("issue_tracker_connections", columnEnabled, false, "issue tracker connection"),
+		flag("issue_tracker_connections", "match_by_email", false, "issue tracker email matching"),
 		flag("request_routes", columnEnabled, false, "request route"),
 		{table: "subtitle_provider_config", column: columnEnabled, stricter: false, id: "t.provider_name", key: noKey, scope: everyRow,
 			describe: `format('subtitle provider %s kept off', t.provider_name)`},
@@ -125,6 +131,8 @@ var stricterFlags = func() []stricterFlag {
 		flag("request_settings", "requests_enabled", false, "requests"),
 		flag("request_settings", "global_auto_approval_enabled", false, "requests"),
 		flag("request_settings", "watchlist_requests", false, "requests"),
+		// What users may report.
+		flag("issue_settings", columnEnabled, false, "issue reporting"),
 		// A child profile, and a profile's restrictions, never loosen.
 		{table: tableUserProfiles, column: "is_child", stricter: true, key: profileKey, scope: everyRow,
 			describe: `format('profile %s kept a child profile', t.name)`},
@@ -192,8 +200,10 @@ const (
 // not stricterFlags, each with why the backup's value is the one to keep.
 var restoredFlagColumns = map[string]string{
 	"access_groups.is_default":                                "which group new accounts join; the invitation carry compares the policy it grants",
+	"admin_playback_history.compat_origin":                    whyHistory,
 	"admin_playback_history.completed":                        whyHistory,
 	"admin_playback_history.measured":                         whyHistory,
+	"admin_playback_history.route_facts_recorded":             whyHistory,
 	"autoscan_settings.id":                                    whyKey,
 	"download_artifacts.progress_unavailable":                 whyFacts,
 	"download_artifacts.tone_map_dv_bl_compat_id_present":     whyFacts,
@@ -210,6 +220,7 @@ var restoredFlagColumns = map[string]string{
 	"episode_catalog_entries.has_hdr":                         whyFacts,
 	"episode_catalog_entries.has_non_dolby_vision":            whyFacts,
 	"episode_catalog_entries.has_non_hdr":                     whyFacts,
+	"episodes.unlisted":                                       whyFacts,
 	"item_videos.is_official":                                 whyFacts,
 	"library_collections.featured":                            whyShown,
 	"library_collections.poster_auto_generated":               whyShown,
@@ -244,6 +255,9 @@ var restoredFlagColumns = map[string]string{
 	"request_routing.id":                                      whyKey,
 	"request_settings.force_dual_quality":                     "what a request asks for, not whether one may be made",
 	"request_settings.id":                                     whyKey,
+	"issue_settings.id":                                       whyKey,
+	"issue_tracker_connections.last_check_ok":                 "the last connection test's result",
+	"media_issues.tracker_create_attempted":                   "whether a tracker may hold a copy, which keeps the issue from being dropped",
 	"series_root_match_queue.lease_forced_rerun":              whyQueue,
 	"series_root_match_queue.rerun_requested":                 whyQueue,
 	"user_downloads.transcoded":                               whyFacts,

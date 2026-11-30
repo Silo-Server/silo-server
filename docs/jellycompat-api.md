@@ -41,7 +41,9 @@ Jellyfin serializes a Guid: 32 lowercase hex digits without dashes, in the user
 DTO, `SessionInfo.UserId`, `/Sessions`, and `UserDataChanged` socket messages.
 Seerr's avatar proxy rejects any other shape. Routes and queries that take a
 user ID also accept the dashed form, which clients that signed in before this
-format still send. Item, library, and server IDs keep the dashed form.
+format still send. Media-source IDs take the same form (see
+[Playback negotiation and media](#playback-negotiation-and-media)). Item,
+library, and server IDs keep the dashed form.
 
 The user DTO carries `PrimaryImageTag` when the profile has an uploaded avatar
 and the caller signed in (a session for an `sa_` API key is never stored, so
@@ -69,6 +71,7 @@ because each request reads the session, profile, and blob stores.
 | `GET /Localization/Cultures` | Language choices with two- and three-letter ISO codes. Accepts case-insensitive paths, including `/Localization/cultures`. |
 | `GET /UserViews/GroupingOptions`, `/Users/{userId}/GroupingOptions` | Authenticated empty array; library grouping is unsupported. The legacy alias requires the current profile's user ID. |
 | `GET /SyncPlay/List` | Authenticated empty array for client discovery. Group playback remains unsupported and user policy reports `SyncPlayAccess: "None"`. |
+| `GET /Plugins`, `GET /Packages` | Authenticated empty arrays; Silo has no Jellyfin plugins. Infuse lists both while adding a server and fails the add when either request fails. Jellyfin restricts both to administrators; Silo answers every signed-in user, as every compat user reports `IsAdministrator: false`. Paths match case-insensitively. Installing or configuring plugins is not served. |
 
 User-data updates support `Played`, `IsFavorite`, `PlaybackPositionTicks`,
 `PlayedPercentage`, `LastPlayedDate`, and `PlayCount` values 0 or 1. Omitted
@@ -243,9 +246,31 @@ listings here and on series and season parents apply the item-query predicates,
 `IsFavorite=true` included; studios, official ratings and genres are the
 series', and premiere dates are the episodes' air dates.
 
+A recursive `/Items` browse that lists `Episode` beside other types (such as
+`IncludeItemTypes=Episode,Movie&Recursive=true`) returns the other types first,
+then the episodes, each part in the requested sort, and `TotalRecordCount`
+counts both. Jellyfin interleaves the types by the sort key instead; listing
+the parts one after the other keeps paging stable at any `StartIndex`. Episodes
+keep their season as `ParentId`. As in Jellyfin, a type filter at the user root
+and an `IncludeItemTypes` that names `Episode` under a library `ParentId` search
+recursively even without `Recursive`. A non-recursive library browse whose
+`Episode` comes only from `ExcludeItemTypes` returns the library's direct
+children, which are never episodes. `IsFavorite=true` and an `Ids` list
+narrow both parts the same way, so `Ids` with a type filter that names
+`Episode` returns the named episodes. On such a lookup a series or season
+`ParentId` keeps only its own episodes, and a collection `ParentId` lists
+none of the named episodes. Without `IncludeItemTypes` or `ExcludeItemTypes`,
+a favorites request at the user root or a recursive one under a library
+`ParentId`, and an `Ids` lookup that also filters or sorts, ask for every type,
+as in Jellyfin, so they return favorite or named episodes the same way. A
+browse without a type filter, favorites or `Ids` still lists no episodes.
+
 `/Shows/{id}/Episodes` accepts numeric `Season`, `SeasonId`, `StartItemId`,
 `StartIndex`, and `Limit`. As in Jellyfin 12.1, an explicit `SeasonId` selects
 its owning series and takes precedence over the path series and numeric season.
+`SortBy=SortName` keeps season and episode order on this route and on series
+and season `/Items?ParentId=` episode listings, as on the flat episode browse
+above, and `SortBy=Name` sorts by episode title.
 When `Limit` is omitted, episode listings on this route and series/season
 `/Items?ParentId=` requests use a 1,000-row page. Explicit limits retain their
 requested page size, subject to the 1,000-row cap; `Limit=0` requests only the
@@ -461,8 +486,22 @@ media-source id there and resolve it to the item that owns its file (the
 episode for an episode file). On `PlaybackInfo` the id selects that version
 unless the body names a `MediaSourceId`. A stale body `MediaSourceId` falls back
 to the route's version, and a route version the item no longer has answers
-`404`. The negotiated session keeps the client's id as its route item id, so the
-stream URLs it hands out and later session reports can carry that id.
+`404`. The negotiated session keeps that media-source id as its route item id,
+in the form Silo sends it, so the stream URLs it hands out and later session
+reports can carry that id. When a client instead negotiates `PlaybackInfo` on
+the item id and then opens a stream or manifest route under an offered
+`MediaSources[i].Id` (as Kodi's JellyCon does with
+`/Videos/{mediaSourceId}/stream?static=True&PlaySessionId=...&MediaSourceId={mediaSourceId}`),
+`PlaySessionId` grants, per-play `tag` grants, and token-authenticated route
+resolution accept that offered media-source id in the item position as long as
+any `MediaSourceId` parameter matches it. The credential-less address-only
+static-stream grant still requires the negotiated route item id.
+
+Media-source ids take Jellyfin's Guid form, 32 lowercase hex digits without
+dashes, like user ids. Infuse cuts a dashed `MediaSourceId` at its first dash
+when it sends it back in a `PlaybackInfo` body, which made that body name no
+version. Every route and body still accepts the dashed form that clients stored
+earlier.
 
 Every compat user is a non-administrator, and only a viewer who may curate
 metadata sees where a file lives or what it is called (see
@@ -474,8 +513,10 @@ and `MediaSources[i].Name` is the version's edition and quality, such as
 `GET` and `HEAD /Items/{id}/Download` serve the original file through the
 native direct download, the same service as `/api/v2/direct-download`, so they
 follow its rules. Both answer `403` when **Allow downloads** is off, the
-account's download permission is off, or the policy engine refuses the
-download, and `404` for a file outside the viewer's library or quality scope.
+account's download permission is off, the policy engine refuses the
+download, or the original is above the download policy's quality ceiling. A file
+the viewer cannot open under its catalog and file access (library, rating, and
+the profile's playback quality limit) answers `404`.
 The server and per-user download bandwidth limits pace the transfer. Like
 native downloads, each API server process applies them on its own, to its
 native and Jellyfin downloads together. As with the native
@@ -659,16 +700,30 @@ VP9 get no entry. When Silo cannot name every format a variant carries (an
 unknown level, another AV1 or VP9 profile or color, or copied audio with no
 entry), that variant has no `CODECS` or `SUPPLEMENTAL-CODECS`, where Jellyfin
 writes a partial list or a short form. For Dolby Vision without a compatible
-base layer (HEVC profile 5, AV1 profile 10), a client whose device profile lists
-`DOVI` in a `VideoRangeType` condition also gets Jellyfin 12's `dvh1`/`dav1`
-variant, listed before the fallback variant, unless the copied audio has no
-entry. MPEG-TS remuxes keep the single variant. Audio and subtitle streams
+base layer (HEVC profile 5, AV1 profile 10.0) and with a known level, a client
+whose device profile lists `DOVI` in a `VideoRangeType` condition also gets
+Jellyfin 12's `dvh1`/`dav1` variant, listed before the fallback variant, unless
+the copied audio has no entry. AV1 profile 10.1 and 10.4 get the `dav1`
+variant on the same terms, with their base layer's `VIDEO-RANGE`. Jellyfin
+adds `SUPPLEMENTAL-CODECS` to the `av01` variant for them instead, which Silo
+cannot do because HDR AV1 has no `CODECS` entry. As in Jellyfin, AV1 profile
+10.2, whose base layer is SDR, gets no Dolby Vision variant or
+`SUPPLEMENTAL-CODECS`. MPEG-TS remuxes keep the single variant. Audio and subtitle streams
 carry `LocalizedLanguage`, and audio streams carry `LocalizedOriginal`, in
 English. `LocalizedLanguage` and `DisplayTitle` name a tag with a region or
 script by its CLDR name, such as "Brazilian Portuguese" for `pt-BR` or
 "Portuguese (Angola)" for `pt-AO`; `Language` keeps the stored tag. A tag
 with any other subtag, or a script or region CLDR has no name for, keeps the
 title-cased tag ("Ca ES Valencia"), so distinct tags never share a label.
+A video stream's `VideoRangeType` follows Jellyfin's for Dolby Vision profile
+10: compatibility ID 1 is `DOVIWithHDR10` (`DOVIWithHDR10Plus` with HDR10+
+metadata), 2 is `DOVIWithSDR`, 4 is `DOVIWithHLG`, and 0 is `DOVI`. Silo
+reports `DOVI` for any other ID, where Jellyfin writes `DOVIInvalid`. Silo
+trusts the compatibility ID, as it does for profile 8; Jellyfin also writes
+`DOVIInvalid` when the base layer's colour tags contradict the ID, such as an
+HLG transfer on ID 1. Profile 10 files scanned before Silo mapped profile 10
+store `DOVI`, and this API labels them from their stored compatibility ID.
+`DOVIWithSDR` has `VideoRange` `SDR`, for profile 8 as well.
 A video stream's `DisplayTitle` follows Jellyfin's: resolution, upper-cased
 codec, then the Dolby Vision profile or the video range ("4K HEVC Dolby Vision
 Profile 8.1 (HDR10)", "1080p H264 SDR"). Silo also names HDR10+ ("4K HEVC
@@ -707,10 +762,35 @@ transcode node that advertises `server_dv7_to_hdr10`. With no such executor,
 or when the file's RPUs cannot be parsed, negotiation falls back to a full
 encode, which needs tone mapping.
 
+Chrome on macOS decodes H.264 with VideoToolbox, which rejects some open-GOP
+Blu-ray encodes whose I-frames carry recovery points instead of IDR frames and
+a new PPS per GOP. Copied video from such a file stops with
+`PIPELINE_ERROR_DECODE` (`-12909`); Jellyfin Web then reloads the stream, which
+shows as periodic stutter. The bitstream is valid, and Jellyfin copies H.264 the
+same way. Turning off hardware video decoding in Chrome avoids it.
+
+Repeated unstarted playback negotiations replace only negotiations with the same
+source and track-selection variant. Distinct audio or subtitle selections keep
+their own playback grants until they start or expire.
+
+### Subtitle delivery
+
 Subtitle inventory preserves text and bitmap tracks. Selected embedded text or
 bitmap subtitles can burn through the existing local or remote full-encode
 path when that output is supported. Unsupported output combinations are not
 advertised as playable.
+
+Playback negotiation reads `DeviceProfile.SubtitleProfiles`. For a text track
+delivered separately from the video, it prefers a matching external format and
+otherwise uses an advertised external WebVTT format. This applies to embedded
+text, external sidecars, and downloaded subtitles. Embedded tracks keep
+`IsExternal: false`; `DeliveryMethod: "External"` describes delivery, not where
+the track is stored. An embedded track keeps Embed delivery when the profile
+supports it. Delivery method and format are negotiated for every available text
+track, including when playback starts with subtitles off, so a track enabled or
+switched during playback uses the same client-compatible URL. Each track's
+delivery settings are stored with the playback source, so rebuilding it produces
+the same delivery URL.
 
 | Routes | Behavior |
 |---|---|
@@ -761,12 +841,13 @@ switch to any text track is served from the cache. Background extractions share
 the subtitle cache's two server-wide warm slots and are skipped when both are
 busy.
 
-Chrome on macOS decodes H.264 with VideoToolbox, which rejects some open-GOP
-Blu-ray encodes whose I-frames carry recovery points instead of IDR frames and
-a new PPS per GOP. Copied video from such a file stops with
-`PIPELINE_ERROR_DECODE` (`-12909`); Jellyfin Web then reloads the stream, which
-shows as periodic stutter. The bitstream is valid, and Jellyfin copies H.264 the
-same way. Turning off hardware video decoding in Chrome avoids it.
+The cache key covers the source path, modification time, size, track ordinal,
+and output format. A source that changes during extraction is not published, nor
+is an incomplete extract; a cache write failure does not stop the extracted
+subtitle from being delivered. A node already running as many subtitle demuxes
+as it allows answers `503 ServiceUnavailable` with `Retry-After` instead of
+starting another.
+
 
 ## Sessions and socket
 
@@ -864,7 +945,9 @@ A play ends at the first Stopped report carrying its per-play identifier or
 `DELETE /Videos/ActiveEncodings`; for ID-less players and clients that never
 stop, idle cleanup ends it. Silo then records the play the way it records native
 playback: a watch-history row with source `playback` once the position passes the
-minimum resume threshold, completed past the watched threshold, and an admin
+minimum resume threshold or finishes the item, completed past the watched
+threshold or inside the played version's end credits (which finishes the item
+even below the minimum resume threshold), and an admin
 playback-history row. Each play is recorded once across retried stops, API
 replicas, and idle cleanup; a later copy of the session that saw more of the play
 completes the row and updates the admin row's watched time. The play's resume
@@ -957,9 +1040,9 @@ configured servers that never stored a Jellyfin Web version to the previous
 default, `10.11.6`. Existing servers keep what they report and install until an
 admin changes it in the Jellyfin compatibility settings.
 
-Jellyfin 12 behavior not yet provided: `MediaStream.IsOriginal` (needs the
-probed `original` disposition in the native track model), the
-`VideoRotation` profile condition and `VideoRotationNotSupported` reason
+`MediaStream.IsOriginal` is serialized for the Jellyfin 12 SDK models but is
+always `false`: Silo does not record which audio track is the original language.
+Jellyfin 12 behavior not provided: the `VideoRotation` profile condition and `VideoRotationNotSupported` reason
 (rotation is not probed), external delivery of PGS and VobSub tracks during
 direct play or remux (they burn in), `excludeActiveSessions` on resume lists,
 and `Accept-Language` localization.
@@ -1006,7 +1089,7 @@ is unknown, `MaxStreamingBitrate` uses Jellyfin's conservative 40 Mbps estimate.
 stream routes treat `AudioCodec` as a constraint on the original audio.
 Themes do not create playback sessions or update watched state.
 
-See [local theme songs](catalog-api.md#local-theme-songs-v2) for file conventions,
+See [local theme songs](catalog-api.md#local-theme-songs) for file conventions,
 ownership, inheritance, and routing.
 
 ## HEVC video encoding

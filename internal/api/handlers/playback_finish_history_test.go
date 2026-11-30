@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"reflect"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/playback"
+	"github.com/Silo-Server/silo-server/internal/tonemap"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 	"github.com/Silo-Server/silo-server/internal/worker"
 )
@@ -400,8 +402,8 @@ func TestAdminPlaybackWatchTimeDB(t *testing.T) {
 
 // TestAdminPlaybackHistoryFactsDB proves the device, client and stream
 // decisions are filled once whether or not a finalization advanced the
-// counters, the end reason follows the latest finalization, and the listing
-// windows ended_at inclusive below and exclusive above.
+// counters, the end reason and subtitle follow the latest finalization, and
+// the listing windows ended_at inclusive below and exclusive above.
 func TestAdminPlaybackHistoryFactsDB(t *testing.T) {
 	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
 	if dsn == "" {
@@ -457,6 +459,41 @@ func TestAdminPlaybackHistoryFactsDB(t *testing.T) {
 	}
 	if stalledReason != string(PlaybackEndStopped) {
 		t.Errorf("stalled play end_reason = %s, want stopped: a delayed earlier expiry must not replace a later stop", stalledReason)
+	}
+	// The subtitle is the latest finalization's too, whatever order they
+	// land in, and never moves ended_at. A play shows A, switches to B and
+	// back to A; its three finalizations get no further and land first,
+	// last, then second.
+	subA := &playback.SessionSubtitle{TrackID: "file:7:subtitle:0", Source: "embedded", Delivery: "sidecar"}
+	subB := &playback.SessionSubtitle{TrackID: "file:7:subtitle:1", Source: "embedded", Delivery: "sidecar"}
+	switched, turnedOff := "switched-"+suffix, "off-"+suffix
+	finalize(300, 10*time.Minute, AdminPlaybackHistoryEntry{SessionID: switched, Subtitle: subA})
+	finalize(300, 12*time.Minute, AdminPlaybackHistoryEntry{SessionID: switched, Subtitle: subA})
+	finalize(300, 11*time.Minute, AdminPlaybackHistoryEntry{SessionID: switched, Subtitle: subB})
+	// A later finalization that only turned the subtitle off records that,
+	// and leaves the end where the play stopped advancing.
+	finalize(300, 10*time.Minute, AdminPlaybackHistoryEntry{SessionID: turnedOff, Subtitle: subA})
+	finalize(300, 12*time.Minute, AdminPlaybackHistoryEntry{SessionID: turnedOff})
+	// A row recorded before the subtitle had its own order keeps its
+	// subtitle against an earlier finalization and takes a later one's.
+	recordedEarlier, recordedLater := "before-order-"+suffix, "before-order-later-"+suffix
+	for _, id := range []string{recordedEarlier, recordedLater} {
+		if _, err = pool.Exec(ctx, `INSERT INTO admin_playback_history(session_id,user_id,profile_id,media_file_id,play_method,started_at,ended_at,watched_seconds,subtitle)
+			VALUES($1,$2,'p-1',0,'direct_play',$3,$4,300,$5)`, id, account, started, started.Add(10*time.Minute), subB); err != nil {
+			t.Fatal(err)
+		}
+	}
+	finalize(300, 9*time.Minute, AdminPlaybackHistoryEntry{SessionID: recordedEarlier, Subtitle: subA})
+	finalize(300, 11*time.Minute, AdminPlaybackHistoryEntry{SessionID: recordedLater, Subtitle: subA})
+	for id, want := range map[string]*playback.SessionSubtitle{switched: subA, turnedOff: nil, recordedEarlier: subB, recordedLater: subA} {
+		var got *playback.SessionSubtitle
+		var ended time.Time
+		if err = pool.QueryRow(ctx, `SELECT subtitle, ended_at FROM admin_playback_history WHERE session_id=$1`, id).Scan(&got, &ended); err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(got, want) || !ended.Equal(started.Add(10*time.Minute)) {
+			t.Errorf("%s: subtitle %+v ended %v; want %+v ended at 10m, the last advancing finalization", id, got, ended, want)
+		}
 	}
 	// A play recorded before any of these facts existed.
 	legacy := "legacy-" + suffix
@@ -669,9 +706,16 @@ func TestLiveSessionReadsTheSyncedRowDB(t *testing.T) {
 	started := time.Date(2026, 3, 10, 12, 0, 0, 0, time.UTC)
 	synced, bare := "synced-"+suffix, "bare-"+suffix
 	if _, err = pool.Exec(ctx, `INSERT INTO playback_sessions_sync
-		(session_id, user_id, profile_id, media_file_id, requested_media_file_id, play_method, started_at, client_ip,
-		 client_name, client_version, device_id, device_platform, transcode_audio, target_video_codec, position_seconds, compat_origin, subtitle)
-		VALUES ($1, $2, 'p-1', 7, 8, 'transcode', $3, '203.0.113.9', 'Jellyfin Web', '10.9', 'browser-1', 'web', TRUE, 'h264', 1800, TRUE,
+		(session_id, user_id, profile_id, media_file_id, requested_media_file_id, play_method, plan_id, started_at, client_ip,
+		 client_name, client_version, device_id, device_platform, transcode_audio, target_video_codec,
+		 target_resolution, target_audio_codec, target_audio_channels, output_container, output_protocol,
+		 target_bitrate_kbps, transcode_hw_accel, tone_map_mode, reporting_node, stream_location,
+		 routing_execution, routing_execution_node_id, routing_egress, routing_egress_node_id,
+		 position_seconds, compat_origin, adaptation_reasons, subtitle)
+		VALUES ($1, $2, 'p-1', 7, 8, 'transcode', 'plan-sync-1', $3, '203.0.113.9', 'Jellyfin Web', '10.9', 'browser-1', 'web', TRUE, 'h264',
+			'1080p', 'aac', 2, 'fmp4', 'hls', 8000, 'vaapi', 'hardware', 'api-1', 'remote',
+			'remote_transcode', 11, 'proxy', 12,
+			1800, TRUE, ARRAY['video_codec_unsupported','subtitle_burn_in'],
 			'{"track_id":"file:7:subtitle:1","codec":"hdmv_pgs_subtitle","source":"embedded","delivery":"burn_in","forced":true,"hearing_impaired":false}')`,
 		synced, account, started); err != nil {
 		t.Fatal(err)
@@ -685,10 +729,15 @@ func TestLiveSessionReadsTheSyncedRowDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := playback.Session{ID: synced, UserID: account, ProfileID: "p-1", MediaFileID: 7, RequestedMediaFileID: 8,
-		PlayMethod: playback.PlayTranscode, StartedAt: started, ClientIP: "203.0.113.9", ClientName: "Jellyfin Web",
+		PlayMethod: playback.PlayTranscode, PlanID: "plan-sync-1", StartedAt: started, ClientIP: "203.0.113.9", ClientName: "Jellyfin Web",
 		ClientVersion: "10.9", DeviceID: "browser-1", DevicePlatform: "web", TranscodeAudio: true,
-		TargetVideoCodec: "h264", Position: 1800, IsJellyfinCompat: true,
-		Subtitle: &playback.SessionSubtitle{TrackID: "file:7:subtitle:1", Codec: "hdmv_pgs_subtitle", Source: "embedded", Delivery: "burn_in", Forced: true}}
+		TargetVideoCodec: "h264", TargetResolution: "1080p", TargetAudioCodec: "aac", TargetAudioChannels: 2,
+		OutputContainer: "fmp4", OutputProtocol: "hls", TargetBitrateKbps: 8000, TranscodeHWAccel: "vaapi",
+		ToneMapMode: "hardware", ReportingNode: "api-1", StreamLocation: "remote",
+		RoutingExecution: "remote_transcode", RoutingExecutionNodeID: 11, RoutingEgress: "proxy", RoutingEgressNodeID: 12,
+		Position: 1800, IsJellyfinCompat: true,
+		AdaptationReasons: []string{"video_codec_unsupported", "subtitle_burn_in"},
+		Subtitle:          &playback.SessionSubtitle{TrackID: "file:7:subtitle:1", Codec: "hdmv_pgs_subtitle", Source: "embedded", Delivery: "burn_in", Forced: true}}
 	if live.StartedAt.Equal(started) {
 		live.StartedAt = started
 	}
@@ -899,5 +948,637 @@ func TestLifecycleSweepRecordsTheAttemptsSubtitle(t *testing.T) {
 	h.endLifecycleWith(t.Context(), nil, "s-1", PlaybackEndExpired, time.Now(), nil)
 	if len(admin.history) != 1 || admin.history[0].Subtitle != nil {
 		t.Fatalf("admin history = %+v, want one end with the subtitle turned off", admin.history)
+	}
+}
+
+// TestAdminPlaybackHistoryRouteFactsDB verifies that delivered route facts
+// persist on finalization, advance with later replans, fill missing columns on
+// out-of-order finalizations without clobbering newer route facts, and keep
+// pre-upgrade rows marked route_facts_recorded = false.
+func TestAdminPlaybackHistoryRouteFactsDB(t *testing.T) {
+	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("SILO_TEST_DATABASE_URL is not set")
+	}
+	ctx := t.Context()
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	suffix := uuid.NewString()
+	var account int
+	if err = pool.QueryRow(ctx, `INSERT INTO users(username,role) VALUES($1,'user') RETURNING id`, "route-facts-"+suffix).Scan(&account); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _, _ = pool.Exec(context.Background(), `DELETE FROM users WHERE id=$1`, account) }()
+
+	started := time.Date(2026, 3, 10, 12, 0, 0, 0, time.UTC)
+	store := NewPGPlaybackAdminStore(pool, nil)
+	sessionID := "route-" + suffix
+
+	// First finalization lands without route facts (e.g. a detached replica before
+	// sync), then an earlier-ending replica fills the missing route facts, then
+	// a later replan updates the route facts to the final transcode target, and
+	// a delayed older replica does not revert them.
+	if err := store.RecordHistory(ctx, AdminPlaybackHistoryEntry{
+		SessionID: sessionID, UserID: account, ProfileID: "p-1", PlayMethod: "transcode",
+		StartedAt: started.Format(time.RFC3339Nano), EndedAt: started.Add(10 * time.Minute).Format(time.RFC3339Nano),
+		EndPositionSeconds: 600,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.RecordHistory(ctx, AdminPlaybackHistoryEntry{
+		SessionID: sessionID, UserID: account, ProfileID: "p-1", PlayMethod: "transcode",
+		StartedAt: started.Format(time.RFC3339Nano), EndedAt: started.Add(8 * time.Minute).Format(time.RFC3339Nano),
+		EndPositionSeconds: 480,
+		TargetVideoCodec:   "h264", TargetResolution: "1080p", TargetAudioCodec: "aac", TargetAudioChannels: 2,
+		OutputContainer: "fmp4", OutputProtocol: "hls", TargetBitrateKbps: 8000,
+		TranscodeHWAccel: "vaapi", ToneMapMode: "hardware",
+		AdaptationReasons: []string{"video_codec_unsupported"},
+		ReportingNode:     "api-1", StreamLocation: "remote", CompatOrigin: true,
+		RoutingExecution: "remote_transcode", RoutingExecutionNodeID: 3,
+		RoutingEgress: "proxy", RoutingEgressNodeID: 4,
+		RouteFactsRecorded: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.RecordHistory(ctx, AdminPlaybackHistoryEntry{
+		SessionID: sessionID, UserID: account, ProfileID: "p-1", PlayMethod: "transcode",
+		StartedAt: started.Format(time.RFC3339Nano), EndedAt: started.Add(12 * time.Minute).Format(time.RFC3339Nano),
+		EndPositionSeconds: 720,
+		TargetVideoCodec:   "hevc", TargetResolution: "720p", TargetAudioCodec: "aac", TargetAudioChannels: 2,
+		OutputContainer: "fmp4", OutputProtocol: "hls", TargetBitrateKbps: 4000,
+		TranscodeHWAccel: "qsv", ToneMapMode: "software",
+		AdaptationReasons: []string{"bitrate_cap", "subtitle_burn_in"},
+		ReportingNode:     "api-2", StreamLocation: "remote", CompatOrigin: true,
+		RoutingExecution: "local", RoutingEgress: "api",
+		RouteFactsRecorded: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// Delayed stale finalization must not overwrite the 12m replan's route facts.
+	if err := store.RecordHistory(ctx, AdminPlaybackHistoryEntry{
+		SessionID: sessionID, UserID: account, ProfileID: "p-1", PlayMethod: "transcode",
+		StartedAt: started.Format(time.RFC3339Nano), EndedAt: started.Add(9 * time.Minute).Format(time.RFC3339Nano),
+		EndPositionSeconds: 500,
+		TargetVideoCodec:   "vp9", TargetResolution: "480p", TargetBitrateKbps: 1000,
+		TranscodeHWAccel: "software", RouteFactsRecorded: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// Identical duplicate re-finalization at +15m must not bump ended_at.
+	if err := store.RecordHistory(ctx, AdminPlaybackHistoryEntry{
+		SessionID: sessionID, UserID: account, ProfileID: "p-1", PlayMethod: "transcode",
+		StartedAt: started.Format(time.RFC3339Nano), EndedAt: started.Add(15 * time.Minute).Format(time.RFC3339Nano),
+		EndPositionSeconds: 720,
+		TargetVideoCodec:   "hevc", TargetResolution: "720p", TargetAudioCodec: "aac", TargetAudioChannels: 2,
+		OutputContainer: "fmp4", OutputProtocol: "hls", TargetBitrateKbps: 4000,
+		TranscodeHWAccel: "qsv", ToneMapMode: "software",
+		AdaptationReasons: []string{"bitrate_cap", "subtitle_burn_in"},
+		ReportingNode:     "api-2", StreamLocation: "remote", CompatOrigin: true,
+		RoutingExecution: "local", RoutingEgress: "api",
+		RouteFactsRecorded: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	assertFinalRouteFactsDB(t, pool, sessionID, started.Add(12*time.Minute))
+}
+
+func assertFinalRouteFactsDB(t *testing.T, pool *pgxpool.Pool, sessionID string, wantEnded time.Time) {
+	t.Helper()
+	var videoCodec, resolution, audioCodec, container, protocol, hwAccel, toneMap, reportingNode, streamLoc, routingExec, routingEgress string
+	var audioCh, bitrate int
+	var execNodeID, egressNodeID *int
+	var endedAt time.Time
+	var reasons []string
+	var compat, recorded bool
+	if err := pool.QueryRow(t.Context(), `
+		SELECT COALESCE(target_video_codec,''), COALESCE(target_resolution,''), COALESCE(target_audio_codec,''),
+			COALESCE(target_audio_channels,0), COALESCE(output_container,''), COALESCE(output_protocol,''),
+			COALESCE(target_bitrate_kbps,0), COALESCE(transcode_hw_accel,''), COALESCE(tone_map_mode,''),
+			adaptation_reasons, COALESCE(reporting_node,''), COALESCE(stream_location,''),
+			COALESCE(compat_origin, FALSE), COALESCE(routing_execution,''), routing_execution_node_id,
+			COALESCE(routing_egress,''), routing_egress_node_id, route_facts_recorded, ended_at
+		FROM admin_playback_history WHERE session_id = $1`, sessionID).Scan(
+		&videoCodec, &resolution, &audioCodec, &audioCh, &container, &protocol,
+		&bitrate, &hwAccel, &toneMap, &reasons, &reportingNode, &streamLoc,
+		&compat, &routingExec, &execNodeID, &routingEgress, &egressNodeID, &recorded, &endedAt,
+	); err != nil {
+		t.Fatal(err)
+	}
+	if videoCodec != "hevc" || resolution != "720p" || audioCodec != "aac" || audioCh != 2 ||
+		container != "fmp4" || protocol != "hls" || bitrate != 4000 || hwAccel != "qsv" ||
+		toneMap != "software" || !reflect.DeepEqual(reasons, []string{"bitrate_cap", "subtitle_burn_in"}) ||
+		reportingNode != "api-2" || streamLoc != "remote" || !compat ||
+		routingExec != "local" || execNodeID != nil || routingEgress != "api" || egressNodeID != nil ||
+		!recorded || !endedAt.Equal(wantEnded) {
+		t.Fatalf("unexpected route facts: codec=%q res=%q audio=%q/%d container=%q proto=%q kbps=%d hw=%q tm=%q reasons=%v node=%q loc=%q compat=%v exec=%q/%v egress=%q/%v recorded=%v ended=%v",
+			videoCodec, resolution, audioCodec, audioCh, container, protocol, bitrate, hwAccel, toneMap, reasons, reportingNode, streamLoc, compat, routingExec, execNodeID, routingEgress, egressNodeID, recorded, endedAt)
+	}
+}
+
+// TestAdminPlaybackHistoryRouteFactsOrderDB pins that route facts keep their
+// own freshness: copies that know no more watch time leave ended_at alone,
+// so a delayed copy with older facts must not replace newer ones.
+func TestAdminPlaybackHistoryRouteFactsOrderDB(t *testing.T) {
+	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("SILO_TEST_DATABASE_URL is not set")
+	}
+	ctx := t.Context()
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	suffix := uuid.NewString()
+	var account int
+	if err = pool.QueryRow(ctx, `INSERT INTO users(username,role) VALUES($1,'user') RETURNING id`, "route-order-"+suffix).Scan(&account); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _, _ = pool.Exec(context.Background(), `DELETE FROM users WHERE id=$1`, account) }()
+
+	started := time.Date(2026, 3, 10, 12, 0, 0, 0, time.UTC)
+	store := NewPGPlaybackAdminStore(pool, nil)
+	// Each case records copies in arrival order; none knows more watch time.
+	for _, tc := range []struct {
+		name   string
+		copies []struct {
+			endedAfter time.Duration
+			resolution string
+		}
+		want string
+	}{
+		{"newer facts, then a delayed older copy", []struct {
+			endedAfter time.Duration
+			resolution string
+		}{{10 * time.Minute, "1080p"}, {15 * time.Minute, "720p"}, {12 * time.Minute, "480p"}}, "720p"},
+		{"the same facts seen later, then a delayed older copy", []struct {
+			endedAfter time.Duration
+			resolution string
+		}{{10 * time.Minute, "1080p"}, {15 * time.Minute, "1080p"}, {12 * time.Minute, "480p"}}, "1080p"},
+	} {
+		sessionID := "route-order-" + uuid.NewString()
+		for _, c := range tc.copies {
+			if err := store.RecordHistory(ctx, AdminPlaybackHistoryEntry{
+				SessionID: sessionID, UserID: account, ProfileID: "p-1", PlayMethod: "transcode",
+				StartedAt: started.Format(time.RFC3339Nano), EndedAt: started.Add(c.endedAfter).Format(time.RFC3339Nano),
+				EndPositionSeconds: 600, TargetVideoCodec: "h264", TargetResolution: c.resolution,
+				RouteFactsRecorded: true,
+			}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		var resolution string
+		var endedAt time.Time
+		if err := pool.QueryRow(ctx, `SELECT COALESCE(target_resolution, ''), ended_at FROM admin_playback_history WHERE session_id = $1`, sessionID).
+			Scan(&resolution, &endedAt); err != nil {
+			t.Fatal(err)
+		}
+		if resolution != tc.want || !endedAt.Equal(started.Add(10*time.Minute)) {
+			t.Fatalf("%s: route facts = %q, ended %v; want %q and the recorded end", tc.name, resolution, endedAt, tc.want)
+		}
+	}
+}
+
+func TestApplyAttemptPlanFactsReplan(t *testing.T) {
+	session := &playback.Session{
+		PlayMethod:          playback.PlayDirect,
+		OutputContainer:     "mkv",
+		OutputProtocol:      "http",
+		RoutingExecution:    "local",
+		RoutingEgress:       "proxy",
+		RoutingEgressNodeID: 9,
+		TranscodeHWAccel:    "vaapi",
+	}
+	record := &playback.AttemptRecordV3{
+		CurrentPlanID: "plan-2",
+		CurrentPlan: playback.PlanV3{
+			PlanID:   "plan-2",
+			Delivery: playback.DeliveryTranscodeHLSV3,
+			EffectiveRecipe: playback.EffectiveRecipeV3{
+				SegmentContainer: "fmp4",
+			},
+			Subtitle: playback.SubtitleDecisionV3{
+				Mode:    playback.SubtitleBurnInV3,
+				TrackID: "file:1:subtitle:0",
+				Inventory: []playback.SubtitleInventoryItemV3{{
+					TrackID: "file:1:subtitle:0", Codec: "hdmv_pgs_subtitle", Source: "embedded",
+				}},
+			},
+		},
+		FrozenRecipe: playback.ExecutableRecipeV3{
+			PlanID:              "plan-2",
+			PlayMethod:          playback.PlayTranscode,
+			TargetVideoCodec:    "h264",
+			TargetResolution:    "1080p",
+			TargetAudioCodec:    "aac",
+			TargetAudioChannels: 2,
+			TargetBitrateKbps:   8000,
+			ToneMapMode:         tonemap.ModeHardware,
+			AdaptationReasons:   []string{"subtitle_burn_in"},
+		},
+	}
+	applyAttemptPlanFacts(session, record, true)
+	if session.PlayMethod != playback.PlayTranscode || session.TargetVideoCodec != "h264" ||
+		session.OutputProtocol != "hls" || session.OutputContainer != "fmp4" ||
+		session.RoutingEgress != "" || session.RoutingEgressNodeID != 0 || session.TranscodeHWAccel != "" ||
+		session.Subtitle == nil || session.Subtitle.Delivery != playback.SessionSubtitleDeliveryBurnIn ||
+		!reflect.DeepEqual(session.AdaptationReasons, []string{"subtitle_burn_in"}) {
+		t.Fatalf("unexpected replanned session: %+v", session)
+	}
+}
+
+func TestApplyAttemptPlanFactsDetachedSameMethodReplan(t *testing.T) {
+	session := &playback.Session{
+		PlayMethod:          playback.PlayRemux,
+		MediaFileID:         11,
+		OutputContainer:     "mpegts",
+		OutputProtocol:      "hls",
+		RoutingExecution:    "transcode",
+		RoutingEgress:       "proxy",
+		RoutingEgressNodeID: 9,
+		TranscodeHWAccel:    "vaapi",
+	}
+	audioIdx := 2
+	record := &playback.AttemptRecordV3{
+		CurrentPlanID:          "plan-3",
+		CurrentReplanRequestID: "replan-3",
+		CurrentPlan: playback.PlanV3{
+			PlanID:               "plan-3",
+			Delivery:             playback.DeliveryRemuxProgressiveV3,
+			RequestedMediaFileID: 11,
+			EffectiveMediaFileID: 77,
+			SelectedTracks: playback.SelectedTracksV3{
+				Audio: &playback.TrackIdentityV3{Index: &audioIdx},
+			},
+		},
+		FrozenRecipe: playback.ExecutableRecipeV3{
+			PlanID:           "plan-3",
+			PlayMethod:       playback.PlayRemux,
+			TargetResolution: "1080p",
+		},
+	}
+	applyAttemptPlanFacts(session, record, false)
+	if session.OutputContainer != playback.OutputContainerFMP4 || session.OutputProtocol != playback.OutputProtocolHTTP ||
+		session.MediaFileID != 77 || session.RequestedMediaFileID != 11 || session.AudioTrackIndex != 2 ||
+		session.RoutingExecution != "" || session.RoutingEgress != "" || session.RoutingEgressNodeID != 0 ||
+		session.TranscodeHWAccel != "" || session.TargetResolution != "" {
+		t.Fatalf("detached same-method replan left stale facts: %+v", session)
+	}
+}
+
+func TestRecordHistoryReplanReplacesVideoAndAudioDecisionsDB(t *testing.T) {
+	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("SILO_TEST_DATABASE_URL is not set")
+	}
+	ctx := t.Context()
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+
+	suffix := uuid.NewString()
+	var account int
+	if err = pool.QueryRow(ctx, `INSERT INTO users(username,role) VALUES($1,'user') RETURNING id`, "replan-dec-"+suffix).Scan(&account); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _, _ = pool.Exec(context.Background(), `DELETE FROM users WHERE id=$1`, account) }()
+
+	store := NewPGPlaybackAdminStore(pool, nil)
+	sessionID := "sess-replan-decisions-" + suffix
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM admin_playback_history WHERE session_id = $1`, sessionID)
+	})
+
+	start := time.Now().UTC().Add(-20 * time.Minute).Truncate(time.Second)
+	if err := store.RecordHistory(ctx, AdminPlaybackHistoryEntry{
+		SessionID: sessionID, UserID: account, ProfileID: "p-1", MediaItemID: "movie-1", MediaFileID: 1,
+		PlayMethod: string(playback.PlayTranscode), VideoDecision: "transcode", AudioDecision: "transcode",
+		TargetVideoCodec: "h264", TargetAudioCodec: "aac", TargetBitrateKbps: 6000,
+		OutputContainer: "fmp4", OutputProtocol: "hls", RoutingExecution: "transcode", RoutingEgress: "proxy",
+		StartedAt: start.Format(time.RFC3339Nano), EndedAt: start.Add(5 * time.Minute).Format(time.RFC3339Nano),
+		RouteFactsRecorded: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.RecordHistory(ctx, AdminPlaybackHistoryEntry{
+		SessionID: sessionID, UserID: account, ProfileID: "p-1", MediaItemID: "movie-1", MediaFileID: 1,
+		PlayMethod: string(playback.PlayDirect), VideoDecision: "direct", AudioDecision: "direct",
+		OutputContainer: "mkv", OutputProtocol: "http", RoutingExecution: "local", RoutingEgress: "api",
+		StartedAt: start.Format(time.RFC3339Nano), EndedAt: start.Add(15 * time.Minute).Format(time.RFC3339Nano),
+		RouteFactsRecorded: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	var playMethod, videoDec, audioDec, targetVideo, routingEgress string
+	if err := pool.QueryRow(ctx, `
+		SELECT play_method, COALESCE(video_decision,''), COALESCE(audio_decision,''),
+		       COALESCE(target_video_codec,''), COALESCE(routing_egress,'')
+		FROM admin_playback_history WHERE session_id = $1`, sessionID).Scan(
+		&playMethod, &videoDec, &audioDec, &targetVideo, &routingEgress,
+	); err != nil {
+		t.Fatal(err)
+	}
+	if playMethod != "direct" || videoDec != "direct" || audioDec != "direct" ||
+		targetVideo != "" || routingEgress != "api" {
+		t.Fatalf("replanned decisions mismatch: method=%q video=%q audio=%q targetVideo=%q egress=%q",
+			playMethod, videoDec, audioDec, targetVideo, routingEgress)
+	}
+}
+
+func TestApplyAttemptPlanFactsStaleLivePlanClearsExecutor(t *testing.T) {
+	record := &playback.AttemptRecordV3{
+		CurrentPlanID:          "plan-2",
+		CurrentReplanRequestID: "replan-2",
+		CurrentPlan: playback.PlanV3{
+			PlanID:   "plan-2",
+			Delivery: playback.DeliveryTranscodeHLSV3,
+			EffectiveRecipe: playback.EffectiveRecipeV3{
+				SegmentContainer: playback.OutputContainerFMP4,
+			},
+		},
+		FrozenRecipe: playback.ExecutableRecipeV3{
+			PlanID:           "plan-2",
+			PlayMethod:       playback.PlayTranscode,
+			TargetVideoCodec: "h264",
+			TargetResolution: "720p",
+		},
+	}
+
+	// Same method/protocol/container as plan-2, but live row still belongs to plan-1:
+	// stale executor and routing fields must be cleared rather than attributed to plan-2.
+	staleLive := &playback.Session{
+		PlanID:                 "plan-1",
+		PlayMethod:             playback.PlayTranscode,
+		OutputProtocol:         playback.OutputProtocolHLS,
+		OutputContainer:        playback.OutputContainerFMP4,
+		TranscodeHWAccel:       "vaapi",
+		RoutingExecution:       "transcode",
+		RoutingExecutionNodeID: 5,
+		RoutingEgress:          "proxy",
+		RoutingEgressNodeID:    6,
+	}
+	applyAttemptPlanFacts(staleLive, record, true)
+	if staleLive.TranscodeHWAccel != "" || staleLive.RoutingExecution != "" ||
+		staleLive.RoutingExecutionNodeID != 0 || staleLive.RoutingEgress != "" ||
+		staleLive.RoutingEgressNodeID != 0 || staleLive.PlanID != "plan-2" {
+		t.Fatalf("stale live plan kept old executor fields: %+v", staleLive)
+	}
+
+	// When the live row's PlanID already matches CurrentPlanID, executor facts are kept.
+	freshLive := &playback.Session{
+		PlanID:                 "plan-2",
+		PlayMethod:             playback.PlayTranscode,
+		OutputProtocol:         playback.OutputProtocolHLS,
+		OutputContainer:        playback.OutputContainerFMP4,
+		TranscodeHWAccel:       "qsv",
+		RoutingExecution:       "transcode",
+		RoutingExecutionNodeID: 8,
+		RoutingEgress:          "proxy",
+		RoutingEgressNodeID:    9,
+	}
+	applyAttemptPlanFacts(freshLive, record, true)
+	if freshLive.TranscodeHWAccel != "qsv" || freshLive.RoutingExecutionNodeID != 8 || freshLive.RoutingEgressNodeID != 9 {
+		t.Fatalf("matching live plan lost executor fields: %+v", freshLive)
+	}
+}
+
+func TestFinishStopReadsLatestAttemptAfterReplan(t *testing.T) {
+	admin := &recordingPlaybackAdminStore{}
+	h := newFinishHistoryReplica(newPlaybackTestStore(t), admin, finishHistoryFile()).handler
+	store := playback.NewMemoryPlanStoreV3()
+	h.PlanStoreV3 = store
+
+	staleRecord := &playback.AttemptRecordV3{
+		PlaybackAttemptID:    "a-1",
+		SessionID:            "sess-race-1",
+		UserID:               7,
+		ProfileID:            "p-1",
+		RequestedMediaFileID: 42,
+		EffectiveMediaFileID: 42,
+		CurrentPlanID:        "plan-1",
+		CurrentPlan:          playback.PlanV3{PlanID: "plan-1", Delivery: playback.DeliveryOriginalHTTPV3},
+		FrozenRecipe:         playback.ExecutableRecipeV3{PlanID: "plan-1", PlayMethod: playback.PlayDirect},
+		CreatedAt:            time.Now().Add(-10 * time.Minute),
+		ExpiresAt:            time.Now().Add(time.Hour),
+	}
+	// Another replica committed plan-2 before StopAttempt sealed the attempt.
+	latestRecord := *staleRecord
+	latestRecord.CurrentPlanID = "plan-2"
+	latestRecord.CurrentReplanRequestID = "replan-2"
+	latestRecord.CurrentPlan = playback.PlanV3{
+		PlanID:          "plan-2",
+		Delivery:        playback.DeliveryTranscodeHLSV3,
+		EffectiveRecipe: playback.EffectiveRecipeV3{SegmentContainer: playback.OutputContainerFMP4},
+	}
+	latestRecord.FrozenRecipe = playback.ExecutableRecipeV3{
+		PlanID:            "plan-2",
+		PlayMethod:        playback.PlayTranscode,
+		TargetVideoCodec:  "h264",
+		TargetResolution:  "1080p",
+		TargetBitrateKbps: 6000,
+		AdaptationReasons: []string{"bitrate_cap"},
+	}
+	if err := store.SaveAttempt(t.Context(), latestRecord); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := h.finishStop(t.Context(), staleRecord, latestRecord.SessionID, playback.StopReceiptV3{
+		StopID:   "stop-1",
+		Accepted: &playback.ProgressSampleV3{Sequence: 1, Position: 120},
+	}); err != nil {
+		t.Fatalf("finishStop: %v", err)
+	}
+	if len(admin.history) != 1 {
+		t.Fatalf("history len = %d, want 1", len(admin.history))
+	}
+	got := admin.history[0]
+	if got.PlayMethod != string(playback.PlayTranscode) || got.TargetVideoCodec != "h264" ||
+		got.TargetResolution != "1080p" || got.TargetBitrateKbps != 6000 {
+		t.Fatalf("finishStop recorded stale pre-replan facts: %+v", got)
+	}
+}
+
+// TestStaleCopyRecordsTheAttemptsSubtitle pins that a copy still holding
+// the subtitle from before another server's replan records the one the
+// attempt committed, whether it tears down or ends: history keeps the
+// subtitle recorded latest, so a stale copy would otherwise replace the real
+// stop's.
+func TestStaleCopyRecordsTheAttemptsSubtitle(t *testing.T) {
+	id := uuid.NewString()
+	stale := &playback.SessionSubtitle{TrackID: "file:42:subtitle:0", Source: "embedded", Delivery: "sidecar"}
+	for _, reason := range []PlaybackEndReason{"", PlaybackEndExpired} {
+		admin := &recordingPlaybackAdminStore{}
+		h := newFinishHistoryReplica(newPlaybackTestStore(t), admin, finishHistoryFile()).handler
+		store := playback.NewMemoryPlanStoreV3()
+		if err := store.SaveAttempt(t.Context(), playback.AttemptRecordV3{PlaybackAttemptID: "a-1", SessionID: id, UserID: 7, ProfileID: "p-1",
+			CurrentPlanID: "plan-2", CurrentPlan: playback.PlanV3{Subtitle: playback.SubtitleDecisionV3{Mode: playback.SubtitleOffV3}},
+			ExpiresAt: time.Now().Add(time.Hour)}); err != nil {
+			t.Fatal(err)
+		}
+		h.PlanStoreV3 = store
+		session := &playback.Session{ID: id, UserID: 7, ProfileID: "p-1", MediaFileID: 42, PlayMethod: playback.PlayTranscode,
+			StartedAt: time.Now().Add(-time.Hour), Position: 60, Subtitle: stale}
+		if err := h.recordAdminStopHistory(t.Context(), session, reason); err != nil {
+			t.Fatal(err)
+		}
+		if len(admin.history) != 1 || admin.history[0].Subtitle != nil {
+			t.Errorf("reason %q: admin history = %+v, want one end with the committed plan's subtitle (off)", reason, admin.history)
+		}
+	}
+}
+
+// sweepSubtitleFixture ends plays through the lifecycle sweep with their
+// attempts gone, so the sweep only has the subtitle the play's start or live
+// row synced.
+type sweepSubtitleFixture struct {
+	t       *testing.T
+	pool    *pgxpool.Pool
+	admin   *PGPlaybackAdminStore
+	h       *PlaybackHandler
+	account int
+	started time.Time
+	// teardownEnd is when a recoverable teardown recorded a play.
+	teardownEnd time.Time
+}
+
+var (
+	sweepStartSubtitle    = &playback.SessionSubtitle{TrackID: "file:42:subtitle:0", Source: "embedded", Delivery: "sidecar"}
+	sweepRecordedSubtitle = &playback.SessionSubtitle{TrackID: "file:42:subtitle:1", Source: "embedded", Delivery: "sidecar"}
+	sweepLaterSubtitle    = &playback.SessionSubtitle{TrackID: "file:42:subtitle:2", Source: "embedded", Delivery: "sidecar"}
+)
+
+func newSweepSubtitleFixture(t *testing.T) *sweepSubtitleFixture {
+	t.Helper()
+	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("SILO_TEST_DATABASE_URL is not set")
+	}
+	pool, err := pgxpool.New(t.Context(), dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	var account int
+	if err = pool.QueryRow(t.Context(), `INSERT INTO users(username,role) VALUES($1,'user') RETURNING id`, "sweep-subtitle-"+uuid.NewString()).Scan(&account); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM users WHERE id=$1`, account) })
+	admin := NewPGPlaybackAdminStore(pool, nil)
+	h := newFinishHistoryReplica(newPlaybackTestStore(t), admin, finishHistoryFile()).handler
+	h.PlanStoreV3 = playback.NewMemoryPlanStoreV3() // the attempt is gone
+	started := time.Now().Add(-time.Hour).UTC().Truncate(time.Microsecond)
+	return &sweepSubtitleFixture{t: t, pool: pool, admin: admin, h: h, account: account, started: started, teardownEnd: started.Add(30 * time.Minute)}
+}
+
+// start records a play's start with the start subtitle, synced when the play
+// started; withFacts false records a start row that kept no facts.
+func (f *sweepSubtitleFixture) start(withFacts bool) string {
+	f.t.Helper()
+	id := uuid.NewString()
+	var row json.RawMessage
+	if withFacts {
+		raw, err := worker.SessionSyncRowJSON(worker.SessionSync{SessionID: id, UserID: f.account, ProfileID: "p-1", Subtitle: sweepStartSubtitle}, "node-1")
+		if err != nil {
+			f.t.Fatal(err)
+		}
+		var facts map[string]any
+		if err := json.Unmarshal(raw, &facts); err != nil {
+			f.t.Fatal(err)
+		}
+		facts["last_sync_at"] = f.started
+		if row, err = json.Marshal(facts); err != nil {
+			f.t.Fatal(err)
+		}
+	}
+	if _, ok, err := f.admin.StartLifecycle(f.t.Context(), LifecycleStart{SessionID: id, Frontend: LifecycleFrontendNative, UserID: f.account,
+		ProfileID: "p-1", MediaFileID: 42, RequestedMediaFileID: 42, StartedAt: f.started, LiveRow: row}); err != nil || !ok {
+		f.t.Fatalf("start lifecycle: ok=%v err=%v", ok, err)
+	}
+	return id
+}
+
+// tearDown records the play the way a teardown the client could have
+// recovered from does: on the recorded subtitle, without ending it.
+func (f *sweepSubtitleFixture) tearDown(id string) {
+	f.t.Helper()
+	if err := f.admin.RecordHistory(f.t.Context(), AdminPlaybackHistoryEntry{SessionID: id, UserID: f.account, ProfileID: "p-1",
+		MediaFileID: 42, PlayMethod: "direct_play", StartedAt: f.started.Format(time.RFC3339Nano),
+		EndedAt: f.teardownEnd.Format(time.RFC3339Nano), Subtitle: sweepRecordedSubtitle}); err != nil {
+		f.t.Fatal(err)
+	}
+}
+
+// sync leaves a live row that synced the later subtitle at position, after
+// the teardown.
+func (f *sweepSubtitleFixture) sync(id string, position float64) {
+	f.t.Helper()
+	if _, err := f.pool.Exec(f.t.Context(), `INSERT INTO playback_sessions_sync (session_id, user_id, profile_id, media_file_id, started_at, last_sync_at, position_seconds, subtitle)
+		VALUES ($1, $2, 'p-1', 42, $3, $4, $5, $6)`, id, f.account, f.started, f.started.Add(40*time.Minute), position, sweepLaterSubtitle); err != nil {
+		f.t.Fatal(err)
+	}
+}
+
+// sweep ends the play and reads the subtitle and end its history row holds.
+func (f *sweepSubtitleFixture) sweep(id string) (*playback.SessionSubtitle, time.Time) {
+	f.t.Helper()
+	f.h.endLifecycleWith(f.t.Context(), f.pool, id, PlaybackEndExpired, time.Now(), nil)
+	var got *playback.SessionSubtitle
+	var endedAt time.Time
+	if err := f.pool.QueryRow(f.t.Context(), `SELECT subtitle, ended_at FROM admin_playback_history WHERE session_id=$1`, id).Scan(&got, &endedAt); err != nil {
+		f.t.Fatal(err)
+	}
+	return got, endedAt
+}
+
+// TestLifecycleSweepKeepsARecordedSubtitleDB pins that a sweep ending a play
+// whose attempt is gone orders the subtitle it read from the play's start row
+// by when the play started: it never replaces the subtitle a finalization
+// recorded, with or without the start's facts, nor moves the end to sweep
+// time. A play the sweep is the first to record still gets the start's
+// subtitle.
+func TestLifecycleSweepKeepsARecordedSubtitleDB(t *testing.T) {
+	f := newSweepSubtitleFixture(t)
+	for name, withFacts := range map[string]bool{"start row": true, "start row without facts": false} {
+		id := f.start(withFacts)
+		f.tearDown(id)
+		if got, endedAt := f.sweep(id); !reflect.DeepEqual(got, sweepRecordedSubtitle) || !endedAt.Equal(f.teardownEnd) {
+			t.Errorf("%s: swept play = subtitle %+v ended %v; want the recorded %+v ended %v", name, got, endedAt, sweepRecordedSubtitle, f.teardownEnd)
+		}
+	}
+	if got, _ := f.sweep(f.start(true)); !reflect.DeepEqual(got, sweepStartSubtitle) {
+		t.Errorf("first record of a swept play = subtitle %+v, want the start's %+v", got, sweepStartSubtitle)
+	}
+}
+
+// TestLifecycleSweepTakesALaterSyncedSubtitleDB pins that a live row synced
+// after a finalization recorded the play replaces its subtitle when the sweep
+// ends it: without moving the end when the play got no further, and on a
+// row recorded before the subtitle had its own order when it did.
+func TestLifecycleSweepTakesALaterSyncedSubtitleDB(t *testing.T) {
+	f := newSweepSubtitleFixture(t)
+	// The play came back under the same session, switched subtitles again
+	// and synced that before its server went away.
+	resumed := f.start(true)
+	f.tearDown(resumed)
+	f.sync(resumed, 0)
+	if got, endedAt := f.sweep(resumed); !reflect.DeepEqual(got, sweepLaterSubtitle) || !endedAt.Equal(f.teardownEnd) {
+		t.Errorf("swept resumed play = subtitle %+v ended %v; want the live row's %+v ended %v", got, endedAt, sweepLaterSubtitle, f.teardownEnd)
+	}
+	// Recorded before the subtitle had its own order, then got further.
+	beforeOrder := f.start(true)
+	if _, err := f.pool.Exec(t.Context(), `INSERT INTO admin_playback_history(session_id,user_id,profile_id,media_file_id,play_method,started_at,ended_at,watched_seconds,subtitle)
+		VALUES($1,$2,'p-1',42,'direct_play',$3,$4,300,$5)`, beforeOrder, f.account, f.started, f.teardownEnd, sweepRecordedSubtitle); err != nil {
+		t.Fatal(err)
+	}
+	f.sync(beforeOrder, 400)
+	if got, _ := f.sweep(beforeOrder); !reflect.DeepEqual(got, sweepLaterSubtitle) {
+		t.Errorf("swept play recorded before subtitle ordering = subtitle %+v, want the live row's %+v", got, sweepLaterSubtitle)
 	}
 }

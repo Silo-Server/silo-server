@@ -23,11 +23,12 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/adminjob"
+	"github.com/Silo-Server/silo-server/internal/ai/chatgpt"
 	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/backup/backuptest"
 	"github.com/Silo-Server/silo-server/internal/blobstore"
+	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/config"
-	"github.com/Silo-Server/silo-server/internal/mail"
 	"github.com/Silo-Server/silo-server/internal/plugins"
 	"github.com/Silo-Server/silo-server/internal/s3client/s3test"
 	"github.com/Silo-Server/silo-server/internal/secret"
@@ -781,66 +782,6 @@ func checkLiveReleasesAndNodes(t *testing.T, loader PGLoader, pool *pgxpool.Pool
 	if err := restored.QueryRow(ctx, `SELECT count(*) FILTER (WHERE name = 'removed-node'), count(*) FILTER (WHERE name = 'live-node') FROM stream_nodes`).Scan(&removed, &liveNodes); err != nil ||
 		removed != 0 || liveNodes != 1 {
 		t.Fatalf("stream nodes: %d removed since, %d live (%v); want the live set", removed, liveNodes, err)
-	}
-}
-
-// checkOutboundSettings: a full restore keeps the live mail route as a
-// unit, an SMTP host and password changed since the backup included; a
-// route the live server does not have comes back with its secret cleared
-// and turned off, and so does every route of a restore that carries none.
-func checkOutboundSettings(t *testing.T, loader PGLoader, pool *pgxpool.Pool, dsn, into string, restored *pgxpool.Pool) {
-	t.Helper()
-	ctx := t.Context()
-	set := func(db *pgxpool.Pool, values map[string]string) {
-		t.Helper()
-		for key, value := range values {
-			if _, err := db.Exec(ctx, `INSERT INTO server_settings (key, value) VALUES ($1, $2)
-				ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, key, value); err != nil {
-				t.Fatal(err)
-			}
-		}
-	}
-	read := func(key string) string {
-		t.Helper()
-		var v string
-		if err := restored.QueryRow(ctx, `SELECT coalesce((SELECT value FROM server_settings WHERE key = $1), '')`, key).Scan(&v); err != nil {
-			t.Fatal(err)
-		}
-		return v
-	}
-	keys := []string{settingSMTPHost, settingSMTPPassword, mail.SettingSMTPUsername, settingEmailEnabled, settingAIBaseURL, settingAIKey}
-	var saved []string
-	for _, key := range keys {
-		var v *string
-		_ = pool.QueryRow(ctx, `SELECT value FROM server_settings WHERE key = $1`, key).Scan(&v)
-		if v != nil {
-			saved = append(saved, key, *v)
-		}
-	}
-	t.Cleanup(func() {
-		_, _ = pool.Exec(context.Background(), `DELETE FROM server_settings WHERE key = ANY($1)`, keys)
-		for i := 0; i+1 < len(saved); i += 2 {
-			_, _ = pool.Exec(context.Background(), `INSERT INTO server_settings (key, value) VALUES ($1, $2)`, saved[i], saved[i+1])
-		}
-	})
-	set(restored, map[string]string{settingSMTPHost: "smtp.then.invalid", settingSMTPPassword: "then", mail.SettingSMTPUsername: "then-user", settingEmailEnabled: "true",
-		settingAIBaseURL: "https://ai.then.invalid", settingAIKey: "then-key"})
-	set(pool, map[string]string{settingSMTPHost: "smtp.now.invalid", settingSMTPPassword: "now", mail.SettingSMTPUsername: "now-user", settingEmailEnabled: "true"})
-	if _, err := pool.Exec(ctx, `DELETE FROM server_settings WHERE key = ANY($1)`, []string{settingAIBaseURL, settingAIKey}); err != nil {
-		t.Fatal(err)
-	}
-	if _, _, err := loader.CarryOutboundSettings(ctx, into, dsn); err != nil {
-		t.Fatal(err)
-	}
-	if read(settingSMTPHost) != "smtp.now.invalid" || read(settingSMTPPassword) != "now" || read(mail.SettingSMTPUsername) != "now-user" {
-		t.Fatalf("mail route %s / %s, want the live one", read(settingSMTPHost), read(settingSMTPPassword))
-	}
-	if read(settingAIBaseURL) != "https://ai.then.invalid" || read(settingAIKey) != "" {
-		t.Fatalf("a route the live server lacks: %s / %q, want the address kept and the key cleared", read(settingAIBaseURL), read(settingAIKey))
-	}
-	if _, cleared, err := loader.CarryOutboundSettings(ctx, into, ""); err != nil || read(settingSMTPPassword) != "" || read(settingEmailEnabled) != settingOff ||
-		!slices.Contains(cleared, "mail (SMTP)") {
-		t.Fatalf("carrying none (%v): password %q, enabled %q, cleared %v; want it cleared and off", err, read(settingSMTPPassword), read(settingEmailEnabled), cleared)
 	}
 }
 
@@ -1750,8 +1691,44 @@ func TestServerSpecificSettingsComeFromTheLiveServerDB(t *testing.T) {
 			}
 		}
 	}
+	// The report leaves out what the carry takes from the live server, except
+	// the job bindings, and a provider list and a ChatGPT record ("live")
+	// that hold no connection.
+	liveOwn, err := (PGLoader{}).ServerSpecificSettingKeys(ctx, liveURL, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, err := (PGLoader{}).CarryServerSpecificSettings(ctx, restoredURL, liveURL); err != nil {
 		t.Fatal(err)
+	}
+	var fromLive []string
+	for i, key := range keys {
+		if _, rotated := rotatedSettings[key]; i%2 == 0 && !rotated && key != plugins.ProvisionRestoreHoldKey && key != chatgpt.CredentialsKey && key != config.AIProvidersSettingKey && !slices.Contains(config.AIProviderBindingKeys(), key) {
+			fromLive = append(fromLive, key)
+		}
+	}
+	slices.Sort(fromLive)
+	if !slices.Equal(liveOwn, fromLive) {
+		t.Errorf("ServerSpecificSettingKeys = %v, want the settings the carry takes from the live server %v", liveOwn, fromLive)
+	}
+	// The read applies suppliesConnection to the live rows, opening the
+	// encrypted ones with the key it is given.
+	cipher, err := secret.New([]byte("server-specific-test-key-0123456789"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	noProviders, _, _ := config.PlanAIProviderConversion(nil)
+	empty, emptyURL := open()
+	for key, value := range map[string]string{config.AIProvidersSettingKey: noProviders[config.AIProvidersSettingKey],
+		"notifications.web_push.vapid_keypair": "pair", catalog.SearchSettingMeilisearchURL: "", config.AITextProviderSettingKey: "custom-gone"} {
+		if sealed, err := cipher.Encrypt(value, secret.SettingsAAD(key)); err != nil {
+			t.Fatal(err)
+		} else if _, err := empty.Exec(ctx, `INSERT INTO server_settings VALUES ($1, $2)`, key, sealed); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, err := (PGLoader{}).ServerSpecificSettingKeys(ctx, emptyURL, cipher); err != nil || !slices.Equal(got, []string{"notifications.web_push.vapid_keypair"}) {
+		t.Errorf("ServerSpecificSettingKeys = %v (%v), want only the web push key pair", got, err)
 	}
 	for i, key := range keys {
 		var got *string
@@ -1860,10 +1837,11 @@ func TestCarryMatchesAProfileWithinItsAccountDB(t *testing.T) {
 	ctx := t.Context()
 	account := func(name string) (id int) {
 		t.Helper()
-		if err := live.QueryRow(ctx, `INSERT INTO users (role, username) VALUES ('user', $1) RETURNING id`, name).Scan(&id); err != nil {
+		if err := live.QueryRow(ctx, `INSERT INTO users (role, username, created_at) VALUES ('user', $1, '2026-01-02 03:04:05.678901+00') RETURNING id`, name).Scan(&id); err != nil {
 			t.Fatal(err)
 		}
-		dbExec(t, restored, `INSERT INTO users (id, role, username) VALUES ($1, 'user', $2)`, id, name)
+		// The same account in the restored data: its id and creation time (sameAccount).
+		dbExec(t, restored, `INSERT INTO users (id, role, username, created_at) VALUES ($1, 'user', $2, '2026-01-02 03:04:05.678901+00')`, id, name)
 		return id
 	}
 	first, second := account("first"), account("second")

@@ -30,6 +30,7 @@ const BUFFERING_ACTION_LABELS: Record<string, MessageKey> = {
 function connectionLabel(t: Translate, connection: string) {
   if (connection === "local") return t("web.admin.common.deviceConnections.local");
   if (connection === "remote") return t("web.admin.common.deviceConnections.remote");
+  if (connection === "direct") return t("web.admin.common.deviceConnections.direct");
   if (connection.startsWith("provider:")) {
     return t("web.admin.common.deviceConnections.provider", { provider: connection.slice(9) });
   }
@@ -76,7 +77,7 @@ export function DeviceConnections({ device }: { device: AdminDeviceDetail }) {
       {device.connections.map((connection) => (
         <div
           key={connection.id}
-          className="border-border/60 space-y-1 rounded-md border px-3 py-2.5 text-[13px]"
+          className="border-border/60 space-y-1 rounded-md border px-3 py-2.5 text-[0.8125rem]"
         >
           <div className="text-foreground font-medium">
             {connectionLabel(t, connection.connection)}

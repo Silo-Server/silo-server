@@ -3,14 +3,9 @@ package requests
 import (
 	"context"
 	"fmt"
-	"slices"
 
 	"github.com/jackc/pgx/v5"
 )
-
-// unboundTargetError is the last error a live target keeps when its server is
-// deleted while no plugin installation backs it.
-const unboundTargetError = "request server deleted while its plugin was not installed"
 
 // RebindOrphanedIntegrations points every server whose plugin installation no
 // longer exists at the current installation of the same plugin, when that
@@ -95,12 +90,10 @@ func rebindOrphanedIntegrations(ctx context.Context, tx pgx.Tx, id *string) ([]s
 	return rebound, nil
 }
 
-// failUnboundTargets fails the queued and downloading targets of a server no
-// plugin installation backs, so deleting it does not leave requests that no
-// plugin will ever report on. A bound server's live targets are left alone:
-// its plugin still tracks them, and the delete refuses. The caller holds the
-// routing mode lock and the server's row lock, and rebinds the server first.
-func (r *Repository) failUnboundTargets(ctx context.Context, tx pgx.Tx, id string) error {
+// integrationUnbound reports whether no plugin installation backs the server,
+// so no plugin will ever report on its live targets again. The caller rebinds
+// the server first.
+func integrationUnbound(ctx context.Context, tx pgx.Tx, id string) (bool, error) {
 	var unbound bool
 	if err := tx.QueryRow(ctx, `
 		SELECT NOT EXISTS (
@@ -108,30 +101,7 @@ func (r *Repository) failUnboundTargets(ctx context.Context, tx pgx.Tx, id strin
 			JOIN plugin_installations p ON p.id = i.installation_id
 			WHERE i.id = $1
 		)`, id).Scan(&unbound); err != nil {
-		return fmt.Errorf("check request integration installation: %w", err)
+		return false, fmt.Errorf("check request integration installation: %w", err)
 	}
-	if !unbound {
-		return nil
-	}
-	// Targets before their requests, the order UpdateTargetStatus takes them
-	// in, which the stalled-target sweep still runs on these targets.
-	rows, err := tx.Query(ctx, `
-		UPDATE media_request_targets
-		SET status = 'failed', last_error = $2, updated_at = now(), `+clearTargetDownload+`
-		WHERE integration_id = $1 AND status IN ('queued', 'downloading')
-		RETURNING request_id`, id, unboundTargetError)
-	if err != nil {
-		return fmt.Errorf("fail unbound integration targets: %w", err)
-	}
-	requestIDs, err := pgx.CollectRows(rows, pgx.RowTo[string])
-	if err != nil {
-		return fmt.Errorf("fail unbound integration targets: %w", err)
-	}
-	slices.Sort(requestIDs)
-	for _, requestID := range slices.Compact(requestIDs) {
-		if _, err := r.recomputeAggregate(ctx, tx, requestID, Viewer{}); err != nil {
-			return err
-		}
-	}
-	return nil
+	return unbound, nil
 }

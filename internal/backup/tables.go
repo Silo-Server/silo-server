@@ -36,9 +36,15 @@ var liveTables = []string{"policy_documents", "policy_document_versions"}
 var loggedTables = []string{"activity_log", "operational_logs", "policy_decisions", "catalog_search_index_events", tableIntroFingerprints,
 	// Upload sessions: their parts live outside the backup.
 	"backup_uploads", "backup_upload_parts", "backup_upload_attempts",
+	// Leases of task runs in progress, the backup's own among them: a
+	// restored lease would record a run of the backed-up server as interrupted.
+	"task_execution_leases",
 	// Provisioning status and placement from the current deployment must not
 	// be replayed by a restored backup.
-	tablePluginProvisionStatus, "plugin_provision_placement"}
+	tablePluginProvisionStatus, "plugin_provision_placement",
+	// Plugin builds for other platforms: a server fetches its own again
+	// from the catalog.
+	"plugin_platform_archives"}
 
 const tableIntroFingerprints = "media_intro_fingerprints"
 
@@ -46,7 +52,8 @@ const tableIntroFingerprints = "media_intro_fingerprints"
 // metadata, accounts and profiles with their data, and configuration.
 var restoredDataTables = strings.Fields(`
 	abs_bookmarks access_groups admin_dashboard_layouts admin_playback_history anime_ids
-	audiobook_series autoscan_settings autoscan_sources client_diagnostic_reports download_artifacts
+	audiobook_series autoscan_settings autoscan_sources client_diagnostic_reports dashboard_metric_daily
+	dashboard_node_egress_daily download_artifacts
 	download_subscriptions downloaded_subtitles downloads ebook_reader_annotations ebook_reader_config
 	ebook_reader_progress ebook_series embedded_subtitle_tracks episode_availability
 	episode_catalog_entries episode_libraries episode_localizations episodes external_subtitle_timings
@@ -58,13 +65,15 @@ var restoredDataTables = strings.Fields(`
 	media_group_overrides media_identity_overrides media_item_aliases media_item_backdrops
 	media_item_groups media_item_libraries media_item_localizations media_item_provider_ids
 	media_item_rating_sources media_item_roots media_item_tmdb_collections media_item_work_ids media_items
+	media_issue_activity media_issue_reports media_issues issue_settings
 	media_request_events media_request_follows media_request_targets media_requests
 	media_root_overrides movie_availability notification_preferences observed_media_locations
 	overlay_images page_sections people plugin_archives plugin_capabilities plugin_installations 
 	 plugin_task_bindings podcast_feeds 
 	 profile_series_interest profile_series_notification_mutes request_group_limits
 	request_routes request_routing request_settings request_user_limits scanned_media_groups
-	scanned_media_roots season_localizations seasons server_settings skipped_media_roots
+	scanned_media_roots season_localizations seasons series_custom_episode_slots
+	series_custom_season_uploads series_custom_seasons series_episode_orders server_settings skipped_media_roots
 	stale_media_ids task_schedules task_triggers tmdb_movie_collections user_audio_preferences
 	user_collection_sort_preferences user_device_settings user_devices user_downloads
 	user_dropped_series user_favorites user_history_hidden_items user_home_item_dismissals
@@ -77,7 +86,7 @@ var restoredDataTables = strings.Fields(`
 
 // serverStateTables describe the running server rather than its data.
 var serverStateTables = strings.Fields(`
-	abs_author_counts_refresh admin_dashboard_layout_revisions audiobook_group_stats_refresh admin_jobs anime_ids_refresh backup_restore_items
+	abs_author_counts_refresh admin_dashboard_layout_revisions attachment_bitrate_backfill_state audiobook_group_stats_refresh admin_jobs anime_ids_refresh backup_restore_items
 	api_client_usage_hourly artwork_revision_gc_candidates artwork_revision_gc_dormant_cursor
 	audiobook_item_file_stats autoscan_events autoscan_webhook_deliveries blob_gc_queue
 	catalog_item_change_drain catalog_item_change_events catalog_search_index_state
