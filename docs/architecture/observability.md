@@ -472,7 +472,9 @@ The native and
 Jellyfin-compatible listeners mount their recoverer inside the compressor, with
 `httpstream.AbandonOnPanic` just inside it. While the panic unwinds, that
 middleware drops a response the compressor still holds, so the recoverer's 500
-is what the client gets. A response that was already streaming can't be
+is what the client gets. The native activity row, which sits inside the
+compressor, still records the status the handler wrote, such as 200, not that
+500: it can't see the compressor drop the response. A response that was already streaming can't be
 replaced: once the recoverer returns, the compressor breaks the connection with
 `http.ErrAbortHandler`. Recorders inside the compressor have already recorded
 the request by then, with the status they saw. So, unlike the aborts above,
