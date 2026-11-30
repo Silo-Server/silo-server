@@ -336,6 +336,27 @@ func TestMergeSeriesStructure_DayApartNumbersStayTheLastResort(t *testing.T) {
 			t.Fatalf("episodes = %+v, want the special left unbridged", episodes)
 		}
 	})
+	t.Run("a season a stronger match shows numbered apart stays unmatched", func(t *testing.T) {
+		// A shared ID pairs TVDB's E2 with TMDB's E1, so equal numbers do not
+		// name the same episode in this season.
+		tmdb := providerStructure{slug: "tmdb", episodes: []EpisodeResult{
+			datedEpisode(1, 1, "2024-03-07", map[string]string{"tmdb": "m1", "tvdb": "t2"}),
+			datedEpisode(1, 2, "2024-03-07", map[string]string{"tmdb": "m2"}),
+			datedEpisode(1, 3, "2024-03-07", map[string]string{"tmdb": "m3"}),
+		}}
+		tvdb := providerStructure{slug: "tvdb", episodes: []EpisodeResult{
+			datedEpisode(1, 1, "2024-03-08", map[string]string{"tvdb": "t1"}),
+			datedEpisode(1, 2, "2024-03-08", map[string]string{"tvdb": "t2"}),
+			datedEpisode(1, 3, "2024-03-08", map[string]string{"tvdb": "t3"}),
+		}}
+
+		_, episodes, _ := mergeSeriesStructure([]providerStructure{tmdb, tvdb}, []string{"tmdb", "tvdb"}, "tmdb", "en")
+
+		got := episodesByKey(episodes)
+		if id := got[structureKey{1, 3}].ProviderIDs["tvdb"]; id != "" {
+			t.Fatalf("S1E3 tvdb = %q, want nothing bridged (episodes %+v)", id, episodes)
+		}
+	})
 	t.Run("a season numbered apart stays unmatched", func(t *testing.T) {
 		// A one-day drop: TVDB splits the pilot in two, so its season has
 		// one more episode and every number after the first is one ahead.

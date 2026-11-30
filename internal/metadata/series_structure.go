@@ -280,9 +280,10 @@ func searchStructureProvider(providers []providerStructure, episodeChain []strin
 //     has between the episodes they matched, pair those in order. This
 //     catches air dates that differ by a day across time zones;
 //  5. the same numbers on air dates a day apart, within a regular season
-//     both providers list with as many episodes. Time zones can put every
-//     date of a series a day off, as TMDB and TVDB do for Apple TV+ shows,
-//     which leaves pass 4 no neighbor to start from.
+//     both providers list with as many episodes and no other match numbers
+//     apart. Time zones can put every date of a series a day off, as TMDB
+//     and TVDB do for Apple TV+ shows, which leaves pass 4 no neighbor to
+//     start from.
 //
 // Anything else stays unmatched: a wrong match would put one episode's data,
 // and later its watch history, on another.
@@ -344,46 +345,61 @@ func bridgeEpisodes(structure []*EpisodeResult, other []EpisodeResult) map[int]*
 		}
 	}
 
-	// Passes 3 and 5 pair the same numbers; accept says whether the dates
-	// (and, for pass 5, the season) let them.
 	byNumbers := make(map[episodeResultKey]*EpisodeResult, len(structure))
-	structureCounts := make(map[int]int)
 	for _, episode := range structure {
 		byNumbers[episodeResultKey{seasonNumber: episode.SeasonNumber, episodeNumber: episode.EpisodeNumber}] = episode
-		structureCounts[episode.SeasonNumber]++
 	}
-	pairSameNumbers := func(accept func(episode, target *EpisodeResult) bool) {
-		for i := range other {
-			if _, done := matched[i]; done {
-				continue
-			}
-			episode := &other[i]
-			target := byNumbers[episodeResultKey{seasonNumber: episode.SeasonNumber, episodeNumber: episode.EpisodeNumber}]
-			if target != nil && !taken[target] && accept(episode, target) {
-				pair(i, target)
-			}
-		}
-	}
-	pairSameNumbers(func(episode, target *EpisodeResult) bool {
+	pairSameNumbers(byNumbers, other, matched, taken, pair, func(episode, target *EpisodeResult) bool {
 		date := episodeAirDate(episode.AirDate)
 		return date != "" && episodeAirDate(target.AirDate) == date
 	})
 
 	bridgeGaps(structure, other, matched, taken, pair)
+	bridgeDayApart(structure, other, byNumbers, matched, taken, pair)
+	return matched
+}
 
-	// Pass 5 runs last, so a stronger match always wins, and only in regular
-	// seasons both providers list with as many episodes: a provider that
-	// splits or merges an episode numbers the rest of that season apart, and
-	// providers number specials independently.
-	otherCounts := make(map[int]int)
-	for _, episode := range other {
-		otherCounts[episode.SeasonNumber]++
+// pairSameNumbers pairs each unmatched other episode with the free structure
+// episode of the same numbers when accept allows it (passes 3 and 5).
+func pairSameNumbers(byNumbers map[episodeResultKey]*EpisodeResult, other []EpisodeResult, matched map[int]*EpisodeResult,
+	taken map[*EpisodeResult]bool, pair func(int, *EpisodeResult), accept func(episode, target *EpisodeResult) bool) {
+	for i := range other {
+		if _, done := matched[i]; done {
+			continue
+		}
+		episode := &other[i]
+		target := byNumbers[episodeResultKey{seasonNumber: episode.SeasonNumber, episodeNumber: episode.EpisodeNumber}]
+		if target != nil && !taken[target] && accept(episode, target) {
+			pair(i, target)
+		}
 	}
-	pairSameNumbers(func(episode, target *EpisodeResult) bool {
-		return episode.SeasonNumber > 0 && structureCounts[episode.SeasonNumber] == otherCounts[episode.SeasonNumber] &&
+}
+
+// bridgeDayApart is pass 5 of bridgeEpisodes. It runs last, so a stronger
+// match always wins, and only in regular seasons both providers list with
+// as many episodes and no match pairs different numbers: a provider that
+// splits or merges an episode numbers the rest of that season apart, and
+// providers number specials independently.
+func bridgeDayApart(structure []*EpisodeResult, other []EpisodeResult, byNumbers map[episodeResultKey]*EpisodeResult,
+	matched map[int]*EpisodeResult, taken map[*EpisodeResult]bool, pair func(int, *EpisodeResult)) {
+	counts := make(map[int]int)
+	for _, episode := range structure {
+		counts[episode.SeasonNumber]++
+	}
+	for _, episode := range other {
+		counts[episode.SeasonNumber]--
+	}
+	numberedApart := make(map[int]bool)
+	for i, target := range matched {
+		if other[i].SeasonNumber != target.SeasonNumber || other[i].EpisodeNumber != target.EpisodeNumber {
+			numberedApart[other[i].SeasonNumber] = true
+		}
+	}
+	pairSameNumbers(byNumbers, other, matched, taken, pair, func(episode, target *EpisodeResult) bool {
+		season := episode.SeasonNumber
+		return season > 0 && counts[season] == 0 && !numberedApart[season] &&
 			airDatesWithinADay(episode.AirDate, target.AirDate)
 	})
-	return matched
 }
 
 // bridgeGaps is pass 4 of bridgeEpisodes, over regular episodes only.
