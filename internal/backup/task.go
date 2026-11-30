@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
 	"time"
@@ -139,6 +140,21 @@ func (s *Service) backedUpAfter(ctx context.Context, cutoff time.Time) (bool, er
 	return rec.LastNightlySlot != nil && rec.LastNightlySlot.After(cutoff), nil
 }
 
+// anyTimeCutoff is the latest cutoff slotBackedUp would use for tonight's
+// slot over every possible backup.time: a slot recorded after it covers
+// tonight whatever the setting says. A fixed duration before now would not
+// do: a day lasts 22 hours where the offset moves by two (Antarctica/Troll).
+func anyTimeCutoff(now time.Time, loc *time.Location) time.Time {
+	var cutoff time.Time
+	for minute := range 24 * 60 {
+		at := fmt.Sprintf("%02d:%02d", minute/60, minute%60)
+		if c := nightlySlot(now, at, loc).AddDate(0, 0, -1); c.After(cutoff) {
+			cutoff = c
+		}
+	}
+	return cutoff
+}
+
 func scheduleFor(at string) []taskmanager.TriggerConfig {
 	return []taskmanager.TriggerConfig{{Type: taskmanager.TriggerTypeDaily, TimeOfDay: at}}
 }
@@ -187,11 +203,11 @@ func (s *Service) lockScheduled(ctx context.Context) (*pendingRun, RunResult, er
 	if readErr != nil {
 		// Without backup.time the slot is unknown, and the default time would
 		// name another one, which could skip tonight or leave it open for
-		// another server. Tonight's slot is never after now, so slotBackedUp's
-		// cutoff for it (a day before it) is at least 23 hours before now: a
-		// slot recorded since then means tonight is done whatever the setting
-		// says. Otherwise the run fails (failAdmission).
-		if done, err := s.backedUpAfter(ctx, s.opts.Now().Add(-23*time.Hour)); err == nil && done {
+		// another server. A slot recorded after anyTimeCutoff means tonight is
+		// done whatever the setting says; otherwise the run fails
+		// (failAdmission).
+		if done, err := s.backedUpAfter(ctx, anyTimeCutoff(s.opts.Now(), s.opts.Location)); err == nil && done {
+			slog.WarnContext(ctx, "skipping a nightly backup that already ran tonight, though backup.time could not be read", "component", "backup", "error", readErr)
 			held.Release(context.WithoutCancel(ctx))
 			return nil, RunResult{Skipped: SkippedAlreadyDone}, nil
 		}
