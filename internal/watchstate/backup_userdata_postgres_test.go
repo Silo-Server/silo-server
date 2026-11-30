@@ -32,6 +32,14 @@ func (goneItems) Resolve(_ context.Context, id string) (string, bool, error) {
 	return id, !strings.HasPrefix(id, "gone-"), nil
 }
 
+// twinItems maps a content id "twin-X" to the item X, and every other id to
+// itself, as a backup listing one item under two ids.
+type twinItems struct{}
+
+func (twinItems) Resolve(_ context.Context, id string) (string, bool, error) {
+	return strings.TrimPrefix(id, "twin-"), true, nil
+}
+
 func backupTestProfile(t *testing.T) (*pgxpool.Pool, userdata.Owner) {
 	t.Helper()
 	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
@@ -368,38 +376,52 @@ func TestPreviewAppliesPlayCapDB(t *testing.T) {
 	// The newest plays are of items this server doesn't have. The restore
 	// leaves them out before the cap, so the rest fit under it and are all
 	// restored, and the preview counts the same (#5587 review).
-	_, fresh := backupTestProfile(t)
 	for i := range extra {
 		doc.History[len(doc.History)-1-i].Item = fmt.Sprintf("gone-%d", i)
 	}
-	data, err = json.Marshal(doc)
+	previewMatchesRestore(t, pool, goneItems{}, doc, [4]int{maxImportedPlays, 0, 0, extra})
+
+	// Two plays are listed under a second id of an item that already has a
+	// play at that second. The restore collapses them before the cap, so the
+	// rest fit under it, and the preview counts the same (#5587 review).
+	for i := range extra {
+		e := &doc.History[len(doc.History)-1-i]
+		e.Item, e.WatchedAt = fmt.Sprintf("twin-cap-%d", i), when.Add(time.Duration(i)*time.Second)
+	}
+	previewMatchesRestore(t, pool, twinItems{}, doc, [4]int{maxImportedPlays, 0, extra, 0})
+}
+
+// previewMatchesRestore previews and restores doc onto a fresh profile. The
+// restore must count want (added, updated, unchanged, left out) with no
+// note, and the preview the same.
+func previewMatchesRestore(t *testing.T, pool *pgxpool.Pool, items userdata.Items, doc watchHistoryDocument, want [4]int) {
+	t.Helper()
+	ctx := t.Context()
+	_, owner := backupTestProfile(t)
+	data, err := json.Marshal(doc)
 	if err != nil {
 		t.Fatal(err)
 	}
-	target := userdata.Target{Owner: fresh, Items: goneItems{}, Now: time.Now()}
-	tx, err := pool.Begin(ctx)
-	if err != nil {
-		t.Fatal(err)
+	target := userdata.Target{Owner: owner, Items: items, Now: time.Now()}
+	run := func(f func(context.Context, pgx.Tx, userdata.Target, json.RawMessage) (userdata.Result, error)) userdata.Result {
+		tx, err := pool.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx.Rollback(ctx) }()
+		res, err := f(ctx, tx, target, data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res
 	}
-	preview, err = BackupData{}.Pending(ctx, tx, target, data)
-	_ = tx.Rollback(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	tx, err = pool.Begin(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	restore, err = BackupData{}.Import(ctx, tx, target, data)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want := [4]int{maxImportedPlays, 0, 0, extra}; counts(restore) != want || len(restore.Notes) != 0 {
-		t.Fatalf("restore with unmatched items = %+v, want %d added, %d left out and no note", restore, maxImportedPlays, extra)
+	counts := func(r userdata.Result) [4]int { return [4]int{r.Added, r.Updated, r.Unchanged, r.LeftOut} }
+	preview, restore := run(BackupData{}.Pending), run(BackupData{}.Import)
+	if counts(restore) != want || len(restore.Notes) != 0 {
+		t.Fatalf("restore = %+v, want counts %v and no note", restore, want)
 	}
 	if counts(preview) != counts(restore) || !slices.Equal(preview.Notes, restore.Notes) {
-		t.Fatalf("preview with unmatched items = %+v, want the restore's %+v", preview, restore)
+		t.Fatalf("preview = %+v, want the restore's %+v", preview, restore)
 	}
 }
 

@@ -750,12 +750,22 @@ func pendingPlays(ctx context.Context, target userdata.Target, entries []watchPl
 		if err != nil {
 			return pendingPart{}, err
 		}
+		// Two backup items can match one item here. Import then keeps one
+		// play per second of it, as playKey does, before the cap.
+		seenLocal := map[string]bool{}
 		plays = slices.DeleteFunc(plays, func(p importedPlay) bool {
-			if _, ok := local[p.item]; ok {
-				return false
+			to, ok := local[p.item]
+			if !ok {
+				res.LeftOut++
+				return true
 			}
-			res.LeftOut++
-			return true
+			key := playKey(to, p.at, p.e.Completed)
+			if seenLocal[key] {
+				res.Unchanged++
+				return true
+			}
+			seenLocal[key] = true
+			return false
 		})
 	}
 	// Import's cap, before the comparison as there (#5566).
