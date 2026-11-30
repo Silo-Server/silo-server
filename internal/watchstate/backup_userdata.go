@@ -749,23 +749,30 @@ func pendingPlays(ctx context.Context, target userdata.Target, entries []watchPl
 	// The backup's hide cutoff per item: Import merges them, matched to
 	// items here, before its plays. A hide listed under another id of an
 	// item covers that item's plays, so each cutoff counts under the backup's
-	// id and the matched one (#5588 review). Hides are few, so all are matched.
+	// id and the matched one (#5588 review). Only a hide under an id no play
+	// uses can be such an alias, so only those are matched, and none when the
+	// backup has no plays.
 	backupCutoff := map[string]pgtype.Timestamptz{}
-	hideIDs := make([]string, len(hides))
-	for i, e := range hides {
-		hideIDs[i] = e.Item
+	playIDs := make(map[string]bool, len(entries))
+	for _, e := range entries {
+		playIDs[e.Item] = true
 	}
-	matched := map[string]string{}
-	if len(hideIDs) > 0 {
-		var err error
-		if matched, err = userdata.ResolveAll(ctx, target.Items, hideIDs); err != nil {
-			return pendingPart{}, err
-		}
-	}
+	var hideIDs []string
 	for _, e := range hides {
 		backupCutoff[e.Item] = laterCutoff(backupCutoff[e.Item], e.HiddenBefore)
-		if to, ok := matched[e.Item]; ok && to != e.Item {
-			backupCutoff[to] = laterCutoff(backupCutoff[to], e.HiddenBefore)
+		if len(entries) > 0 && !playIDs[e.Item] {
+			hideIDs = append(hideIDs, e.Item)
+		}
+	}
+	if len(hideIDs) > 0 {
+		matched, err := userdata.ResolveAll(ctx, target.Items, hideIDs)
+		if err != nil {
+			return pendingPart{}, err
+		}
+		for _, e := range hides {
+			if to, ok := matched[e.Item]; ok && to != e.Item {
+				backupCutoff[to] = laterCutoff(backupCutoff[to], e.HiddenBefore)
+			}
 		}
 	}
 	seen := map[string]bool{}

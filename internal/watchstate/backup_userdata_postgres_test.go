@@ -597,3 +597,42 @@ func TestSameSecondCompletedPlayDB(t *testing.T) {
 		t.Fatalf("restore across a batch boundary = %+v, want %d added", res, importBatch+1)
 	}
 }
+
+// countingItems maps every content id to itself and counts the lookups.
+type countingItems struct{ calls *int }
+
+func (c countingItems) Resolve(_ context.Context, id string) (string, bool, error) {
+	*c.calls++
+	return id, true, nil
+}
+
+// TestPreviewOfHidesAloneMatchesNoItemsDB: the preview matches a backup's
+// hides to items here only to find a hide under another id of a played
+// item. A backup of hides alone, which the profile already holds, needs no
+// lookup at all (#5588 review).
+func TestPreviewOfHidesAloneMatchesNoItemsDB(t *testing.T) {
+	pool, owner := backupTestProfile(t)
+	ctx := t.Context()
+	cutoff := time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC)
+	doc := watchHistoryDocument{Hidden: []watchHiddenEntry{{Item: "movie", HiddenBefore: at(cutoff), RemovedBefore: negInfinity, UpdatedAt: cutoff}}}
+	if res := importWatch(t, pool, owner, doc); res.Added != 1 {
+		t.Fatalf("restore = %+v, want the hide added", res)
+	}
+	data, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	calls := 0
+	res, err := BackupData{}.Pending(ctx, tx, userdata.Target{Owner: owner, Items: countingItems{&calls}, Now: time.Now()}, data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Changed() || calls != 0 {
+		t.Fatalf("preview = %+v with %d item lookups, want nothing changed and no lookup", res, calls)
+	}
+}

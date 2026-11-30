@@ -1710,3 +1710,4 @@
 # The first enrollment of a node key for a device records one audit row; a renewal
 # records none; a failed audit write withdraws the new entry.
 ./internal/apiv2 TestDirectConnectionEnrollmentAuditDB
+./internal/watchstate TestPreviewOfHidesAloneMatchesNoItemsDB
