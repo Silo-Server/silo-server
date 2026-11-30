@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import PathAutocompleteInput from "@/components/PathAutocompleteInput";
+import { PathText } from "@/components/PathText";
 import { useT, type MessageKey } from "@/i18n";
 import { isImeComposing } from "@/lib/imeComposition";
 
@@ -203,7 +204,9 @@ export default function FolderBrowser({
                 <p className="font-medium">{t("web.admin.common.folderBrowser.currentFolder")}</p>
                 <p className="text-muted-foreground font-mono text-xs whitespace-nowrap">
                   {/* A path reads left to right in every language. */}
-                  <span dir="ltr">{resolvedPath}</span>
+                  <span dir="ltr">
+                    <PathText path={resolvedPath} />
+                  </span>
                 </p>
               </div>
               <div className="flex shrink-0 items-center gap-2">

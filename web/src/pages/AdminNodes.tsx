@@ -60,6 +60,7 @@ import {
 import { toast } from "sonner";
 import { LoadMeter } from "@/components/admin/LoadMeter";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { PathText } from "@/components/PathText";
 import { copyTextToClipboard } from "@/lib/clipboard";
 import { formatDateTime } from "@/lib/datetime";
 import { formatRelativeTime } from "@/lib/date";
@@ -963,7 +964,9 @@ function NodeDevicePicker({
                 {row.description}
               </p>
               <p className="text-muted-foreground truncate font-mono text-xs">
-                <span dir="ltr">{row.path}</span>
+                <span dir="ltr">
+                  <PathText path={row.path} />
+                </span>
               </p>
             </div>
             <Switch

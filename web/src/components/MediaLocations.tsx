@@ -154,7 +154,9 @@ export default function MediaLocations({
                         {t("web.item.locations.folderName", { folder: location.folderName })}
                       </span>
                     ) : null}
-                    <span className="text-foreground ms-1 break-all">{location.fileName}</span>
+                    {/* Isolated, so an Arabic file name can't trade places with an
+                      Arabic folder name before it. */}
+                    <bdi className="text-foreground ms-1 break-all">{location.fileName}</bdi>
                   </span>
                 </div>
               </div>
