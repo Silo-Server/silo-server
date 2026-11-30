@@ -153239,6 +153239,12 @@
       "value": "Feliratok bekapcsolása"
     }
   ],
+  "web.subtitles.menu.generateWithAi": [
+    {
+      "type": 0,
+      "value": "Feliratok létrehozása MI-vel…"
+    }
+  ],
   "web.subtitles.menu.heading": [
     {
       "type": 0,

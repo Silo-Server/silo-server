@@ -264,6 +264,12 @@ function EditMetadataForm({ item, open, onOpenChange }: EditMetadataDialogProps)
         aria-pressed={isLocked}
         className={cn(
           "inline-flex items-center gap-1 text-[0.625rem] transition-colors",
+          // A 24px target (WCAG 2.5.8) whose padding keeps the focus ring off the
+          // icon and label. The negative margins keep the label row's height and
+          // the icon flush with the field's end edge. On touch, the hit area grows
+          // to 44px wide and into the space above, but never down into the field.
+          "focus-visible:ring-ring/50 relative -my-[3px] -me-1.5 min-h-6 min-w-6 justify-center rounded-md px-1.5 outline-none focus-visible:ring-[3px]",
+          "pointer-coarse:after:absolute pointer-coarse:after:-start-4 pointer-coarse:after:-end-1 pointer-coarse:after:-top-2.5 pointer-coarse:after:bottom-0",
           // Unlocked keeps 3:1 on the dialog surface (the icon is the only visible
           // sign it's a control) and stays quieter than locked amber, also in high
           // contrast mode, which brightens the muted colour.

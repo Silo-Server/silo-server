@@ -71,6 +71,7 @@ because each request reads the session, profile, and blob stores.
 | `GET /Localization/Cultures` | Language choices with two- and three-letter ISO codes. Accepts case-insensitive paths, including `/Localization/cultures`. |
 | `GET /UserViews/GroupingOptions`, `/Users/{userId}/GroupingOptions` | Authenticated empty array; library grouping is unsupported. The legacy alias requires the current profile's user ID. |
 | `GET /SyncPlay/List` | Authenticated empty array for client discovery. Group playback remains unsupported and user policy reports `SyncPlayAccess: "None"`. |
+| `GET /Plugins`, `GET /Packages` | Authenticated empty arrays; Silo has no Jellyfin plugins. Infuse lists both while adding a server and fails the add when either request fails. Jellyfin restricts both to administrators; Silo answers every signed-in user, as every compat user reports `IsAdministrator: false`. Paths match case-insensitively. Installing or configuring plugins is not served. |
 
 User-data updates support `Played`, `IsFavorite`, `PlaybackPositionTicks`,
 `PlayedPercentage`, `LastPlayedDate`, and `PlayCount` values 0 or 1. Omitted
@@ -491,8 +492,10 @@ reports can carry that id. When a client instead negotiates `PlaybackInfo` on
 the item id and then opens a stream or manifest route under an offered
 `MediaSources[i].Id` (as Kodi's JellyCon does with
 `/Videos/{mediaSourceId}/stream?static=True&PlaySessionId=...&MediaSourceId={mediaSourceId}`),
-playback grants and route resolution accept that offered media-source id in the
-item position as long as any `MediaSourceId` parameter matches it.
+`PlaySessionId` grants, per-play `tag` grants, and token-authenticated route
+resolution accept that offered media-source id in the item position as long as
+any `MediaSourceId` parameter matches it. The credential-less address-only
+static-stream grant still requires the negotiated route item id.
 
 Media-source ids take Jellyfin's Guid form, 32 lowercase hex digits without
 dashes, like user ids. Infuse cuts a dashed `MediaSourceId` at its first dash
