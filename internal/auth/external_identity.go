@@ -139,7 +139,7 @@ func pluginCallError(ctx context.Context, installationID int, op string, err err
 	case errors.Is(err, ErrInvalidCredentials), errors.Is(err, ErrUserDisabled):
 		return err
 	case errors.Is(err, plugins.ErrInstallationDisabled):
-		return ErrInvalidCredentials
+		return &signInRefusalError{err: ErrInvalidCredentials, reason: "sign-in provider turned off"}
 	}
 	if st, ok := status.FromError(err); ok && st.Code() == codes.Unauthenticated {
 		return ErrInvalidCredentials
