@@ -212,6 +212,15 @@ failed extraction and leaves its group partial, a tail pass is stored
 `failed` with backoff, and the other files carry on. A tail pass whose
 hardware attempt times out tries software on a deadline of its own.
 
+An episode with no audio has no intro fingerprint and is not a failed
+extraction: intro detection skips a file whose probe names no audio codec,
+and a run that ffmpeg ends because the file has no audio stream to
+fingerprint (`no_stream`) counts the same way. Nothing is stored for it, so
+it doesn't keep its group partial; a group of only such files settles as
+`not_found`. The group's input signature names each file (candidate or
+manual anchor) whose probe names no audio, so a later probe that finds the
+audio sends the settled group back to analysis.
+
 ## Confidence
 
 Chromaprint confidence is the rate at which markers of the same kind covered
