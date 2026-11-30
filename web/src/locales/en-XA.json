@@ -128018,6 +128018,20 @@
       "value": "~~~~~⟧"
     }
   ],
+  "web.home.addRow.preview.rejected": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥé þŕéṽîéŵ çåñ'ţ šĥöŵ ţĥîš ŕöŵ: "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~~~~~~~~~⟧"
+    }
+  ],
   "web.home.addRow.preview.untitled": [
     {
       "type": 0,

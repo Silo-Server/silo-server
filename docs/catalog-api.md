@@ -60,8 +60,9 @@ collection:
 ```
 
 The list holds 1 to 30 entries with no collection twice. An administrator row
-(`createAdminSection`, `updateAdminSection`, `bulkCreateAdminSections`) lists server collections
-only and answers `422` for a `user_collection_id`; a profile's own row may mix its visible personal
+(`createAdminSection`, `updateAdminSection`, `bulkCreateAdminSections`, and the preview
+`previewAdminSection`) lists server collections only and answers `422` for a
+`user_collection_id`; a profile's own row may mix its visible personal
 collections with server collections. A row of collections can't be the hero banner: saving one
 with `featured: true` stores it as not featured.
 

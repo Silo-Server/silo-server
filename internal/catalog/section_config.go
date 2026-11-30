@@ -2,6 +2,8 @@ package catalog
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
 	"strings"
 )
 
@@ -58,7 +60,7 @@ func ParseSectionQueryDefinition(config json.RawMessage) (QueryDefinition, error
 		Order            string          `json:"order"`
 	}
 	if err := json.Unmarshal(config, &legacy); err != nil {
-		return QueryDefinition{}, err
+		return QueryDefinition{}, configDecodeError(err)
 	}
 
 	if legacy.FilterType != "" || legacy.FilterLibraryID != nil || len(legacy.FilterLibraryIDs) > 0 || legacy.Order != "" || isLegacySectionSort(legacy.Sort) {
@@ -67,10 +69,21 @@ func ParseSectionQueryDefinition(config json.RawMessage) (QueryDefinition, error
 
 	var def QueryDefinition
 	if err := json.Unmarshal(config, &def); err != nil {
-		return QueryDefinition{}, err
+		return QueryDefinition{}, configDecodeError(err)
 	}
 	def = def.Normalize()
 	return def, def.Validate()
+}
+
+// configDecodeError names the config key that failed to decode. The decoder's
+// own text carries the rejected number and Go type names, which an API
+// response must not repeat.
+func configDecodeError(err error) error {
+	var typeErr *json.UnmarshalTypeError
+	if errors.As(err, &typeErr) && typeErr.Field != "" {
+		return fmt.Errorf("%s has the wrong type", typeErr.Field)
+	}
+	return errors.New("config is not a valid query definition")
 }
 
 func isLegacySectionSort(raw json.RawMessage) bool {

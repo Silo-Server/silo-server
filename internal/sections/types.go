@@ -320,3 +320,22 @@ func ParseCollectionConfig(config json.RawMessage) SectionCollectionConfig {
 func ParseQueryDefinition(config json.RawMessage) (catalog.QueryDefinition, error) {
 	return catalog.ParseSectionQueryDefinition(config)
 }
+
+// ReadsQueryDefinition reports whether rows of the type read their config as a
+// query definition: the filtered rows (fetchFiltered), and the library rows
+// whose media scope and libraries come from one (ParseConfigFilters). Next Up
+// and Next in Series read no config but keep the check they always had. Every
+// other type's config is its recipe's own parameters, which the recipe checks.
+// A query-definition parse of those would read a parameter such as
+// format_showcase's "sort":"recent" as a legacy query sort and reject it.
+func ReadsQueryDefinition(t SectionType) bool {
+	switch t {
+	case SectionGenre, SectionCustomFilter, SectionRandom,
+		SectionRecentlyAdded, SectionRecentlyReleased,
+		SectionContinueWatching, SectionNextUp, SectionNextInSeries,
+		SectionWatchlist, SectionFavorites:
+		return true
+	default:
+		return false
+	}
+}
