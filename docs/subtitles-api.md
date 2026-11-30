@@ -611,7 +611,7 @@ alignment found one. While it is active it also has `phase` and `progress`
 | Phase | Meaning |
 |---|---|
 | `queued` | Waiting for a free worker. |
-| `analyzing` | Reading the file's speech; most of a job's time. Skipped when the speech is cached. When the first audio track finds no match, the job reads up to three more and reports `analyzing` again, from 0, for each one it decodes. |
+| `analyzing` | Reading the file's speech; most of a job's time. Skipped when the speech is cached. When the first audio track finds no match, the job reads up to three more, reporting `analyzing` from 0 and then `matching` for each. |
 | `matching` | Aligning the subtitle's cues with the speech; under a second. |
 
 | Failure | Meaning |

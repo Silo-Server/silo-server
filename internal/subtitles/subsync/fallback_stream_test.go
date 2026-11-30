@@ -112,11 +112,11 @@ func TestExecuteKeepsAnUnreadFallbackStreamRetryable(t *testing.T) {
 	}
 }
 
-// The first English track is a commentary and the original sits behind three
-// dubs: the sync listens to the default track first, tries the other main
-// tracks next, and leaves commentary, audio description, and a track ffprobe
-// has no codec for to the end or out.
-func TestSpeechStreamsPutTheMainTracksFirst(t *testing.T) {
+// The first English track is a commentary, which the sync plans, and the
+// original sits behind dubs: the fallback tries the default track first, then
+// the other main tracks, and leaves audio description and a track ffprobe has
+// no codec for to the end or out.
+func TestFallbackAudioStreamsTryTheMainTracksFirst(t *testing.T) {
 	tracks := []models.AudioTrack{
 		{Codec: "aac", Language: "eng", Title: "Commentary by the director"},
 		{Codec: "aac", Language: "ita"},
@@ -129,12 +129,8 @@ func TestSpeechStreamsPutTheMainTracksFirst(t *testing.T) {
 	if got, want := speechStreams(tracks, "en"), []int{5, 1, 3, 6, 0, 4}; !slices.Equal(got, want) {
 		t.Fatalf("ranked streams %v, want %v", got, want)
 	}
-	if got, want := fallbackAudioStreams(tracks, "en", 5), []int{1, 3, 6}; !slices.Equal(got, want) {
-		t.Fatalf("fallback streams %v, want %v", got, want)
-	}
-	tracks[1].Title = "English dub"
-	tracks[1].Language = "eng"
-	if got := speechStreams(tracks, "en")[0]; got != 1 {
-		t.Fatalf("planned stream %d, want the main track in the subtitle's language", got)
+	planned := audioStreamFor(tracks, "en")
+	if got, want := fallbackAudioStreams(tracks, "en", planned), []int{5, 1, 3}; planned != 0 || !slices.Equal(got, want) {
+		t.Fatalf("planned %d, fallback streams %v; want 0 then %v", planned, got, want)
 	}
 }

@@ -70,13 +70,14 @@ and the sync job's change check hash the same bytes.
 
 1. **Speech levels.** For each sampled window, ffmpeg decodes one audio
    stream, band-limits it to the speech band, and the runner reduces it to one
-   level per 10 ms (`mediasample` speech output). Streams are ranked: main
-   tracks (not commentary or audio description, by title) in the subtitle's
-   language, then the file's default track, then the other main tracks, then
-   the rest. The first is decoded. When it gives no speech or no match, up to
-   three more are tried in rank order, since the planned track is often a dub
-   or commentary that a translated subtitle does not follow, and untagged
-   tracks can't be told apart. The first that matches wins. A stream the file
+   level per 10 ms (`mediasample` speech output). The stream is the first one
+   in the subtitle's language, else the default. When it gives no speech or no
+   match, up to three more are tried, since that track is often a dub or
+   commentary that a translated subtitle does not follow, and untagged tracks
+   can't be told apart. They are ranked: main tracks (not commentary or audio
+   description, by title) in the subtitle's language, then the default track
+   when it is a main track, then the other main tracks, then the other tracks
+   in the subtitle's language, then the rest. The first that matches wins. A stream the file
    can't decode is skipped; any other read failure on one fails the job
    (`unavailable` or `error`) when no stream matches, rather than ending
    `no_match` on audio nobody heard. A stream with a numbered layout from 3.0 to 7.1
@@ -189,7 +190,7 @@ stale-job reaping. A job reaped after a crash ends `failed`; it is not resumed.
   the job row, which never touches the subtitle's revision. Decoding speech
   takes almost all of a job's time, so each decoded window advances progress;
   speech already cached skips straight to matching. A job that tries another
-  stream goes back to `analyzing` while it decodes that stream.
+  stream goes back to `analyzing`, then `matching`, for that stream.
 - **Failures.** A failed job names why in `failure`: `subtitle_changed`,
   `no_audio` (the file has no audio the decoder can read), `unavailable`
   (no node or server could decode it now, it backed off, or it was

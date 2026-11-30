@@ -50,10 +50,11 @@ type speechPlan struct {
 // that would otherwise end no_match pays it.
 const maxFallbackStreams = 3
 
-// planSpeech picks the audio stream and windows for a file: the first stream
-// speechStreams ranks.
+// planSpeech picks the audio stream and windows for a file. The stream is
+// the first decodable one in the subtitle's language, else the file's default
+// audio track as playback.SelectAudioTrack chooses it.
 func planSpeech(file *models.MediaFile, subtitleLanguage string) (speechPlan, error) {
-	return planSpeechStream(file, speechStreams(file.AudioTracks, subtitleLanguage)[0])
+	return planSpeechStream(file, audioStreamFor(file.AudioTracks, subtitleLanguage))
 }
 
 // planSpeechStream plans the windows to decode from one audio stream.
@@ -79,6 +80,21 @@ func planSpeechStream(file *models.MediaFile, stream int) (speechPlan, error) {
 	return plan, nil
 }
 
+func audioStreamFor(tracks []models.AudioTrack, language string) int {
+	if want, err := subtitles.NormalizeLanguageCode(language); err == nil && want != "" {
+		anyDecodable := playback.AnyAudioTrackDecodable(tracks, "")
+		for i, t := range tracks {
+			if anyDecodable && !playback.AudioTrackDecodable(tracks, i, "") {
+				continue
+			}
+			if got, err := subtitles.NormalizeLanguageCode(t.Language); err == nil && got == want {
+				return i
+			}
+		}
+	}
+	return playback.SelectAudioTrack(tracks, "", nil)
+}
+
 // fallbackAudioStreams lists the streams to try when the planned stream, used,
 // does not match, best first, at most maxFallbackStreams of them. The planned
 // stream can be the wrong one to listen to: the track tagged with the
@@ -102,9 +118,10 @@ func fallbackAudioStreams(tracks []models.AudioTrack, language string, used int)
 // speechStreams ranks the audio streams a subtitle can follow, best first:
 // main tracks (not commentary or audio description) in the subtitle's
 // language, then the file's default track as playback.SelectAudioTrack
-// chooses it, then the other main tracks, then the rest, each group in file
-// order. While the file has a decodable track, only decodable ones are
-// ranked. The list is never empty: the default choice is always on it.
+// chooses it (when it is a main track), then the other main tracks, then the other tracks in the
+// subtitle's language (a subtitle can follow a commentary), then the rest,
+// each group in file order. While the file has a decodable track, only
+// decodable ones are ranked.
 func speechStreams(tracks []models.AudioTrack, language string) []int {
 	want, err := subtitles.NormalizeLanguageCode(language)
 	if err != nil {
@@ -127,9 +144,16 @@ func speechStreams(tracks []models.AudioTrack, language string) []int {
 			add(i)
 		}
 	}
-	add(playback.SelectAudioTrack(tracks, "", nil))
+	if def := playback.SelectAudioTrack(tracks, "", nil); def < len(tracks) && mediatrack.MainAudioTrack(tracks[def]) {
+		add(def)
+	}
 	for i := range tracks {
 		if usable(i) && mediatrack.MainAudioTrack(tracks[i]) {
+			add(i)
+		}
+	}
+	for i := range tracks {
+		if usable(i) && inLanguage(i) {
 			add(i)
 		}
 	}
