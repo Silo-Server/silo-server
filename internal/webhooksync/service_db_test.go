@@ -359,7 +359,8 @@ func testRedeliveredCompletionAfterFailedWrite(t *testing.T, write string) {
 		t.Errorf("progress after the redelivery: %+v, err %v; want completed", progress, err)
 	}
 	history, err := store.ListCompletedHistoryItems(ctx, userstore.CompletedHistoryItemQuery{ProfileID: profileID, MediaItemIDs: []string{mediaItemID}})
-	if err != nil || len(history) != 1 {
-		t.Errorf("completed history after the redelivery: %+v, err %v; want the item", history, err)
+	// Rows are grouped per item, so one play is a PlayCount of 1.
+	if err != nil || len(history) != 1 || history[0].PlayCount != 1 {
+		t.Errorf("completed history after the redelivery: %+v, err %v; want one play", history, err)
 	}
 }
