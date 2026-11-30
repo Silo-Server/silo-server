@@ -1812,6 +1812,13 @@ func (a *Analyzer) ensureFingerprints(ctx context.Context, candidates []Candidat
 				count(&counts.deferred, nil)
 				return
 			}
+			// A file with no audio has nothing to fingerprint, like an
+			// extraction that finds none, and isn't a failed one: it would
+			// keep its group partial and analyzed again every week (#5560).
+			// The movie path gates its silence pass the same way.
+			if !candidate.hasAudio() {
+				return
+			}
 
 			release, err := acquire(ctx)
 			if err != nil {
@@ -1823,6 +1830,13 @@ func (a *Analyzer) ensureFingerprints(ctx context.Context, candidates []Candidat
 			if err != nil {
 				if ctx.Err() != nil {
 					setErr(ctx.Err())
+					return
+				}
+				// Probe metadata can name audio the file doesn't have; ffmpeg
+				// then has no stream to fingerprint, which is the same no-audio
+				// case, as the credits path reads it (#5560).
+				if mediasample.Classify(err) == mediasample.ReasonNoStream {
+					a.logger.DebugContext(ctx, "marker fingerprint has no audio stream", "kind", kindIntro.String(), "file_id", candidate.FileID, "path", candidate.FilePath)
 					return
 				}
 				a.logger.WarnContext(ctx, "marker fingerprint extraction failed", "kind", kindIntro.String(), "file_id", candidate.FileID, "path", candidate.FilePath, "error", err)
