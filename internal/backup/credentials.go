@@ -67,6 +67,13 @@ type scrubSpec struct {
 	// fromLive are the columns that say where the service is and how this
 	// server signs in to it, taken from the live row with the same key.
 	fromLive []string
+	// fromLiveRefs are fromLive columns that name a row of another table
+	// (column -> "table.key"). One takes the live value when it is NULL or
+	// names a row the restored table has. Otherwise the live choice can't be
+	// kept and the backup's was replaced, so the row gets neither: the
+	// column is cleared, the row turned off, and it is reported in
+	// result.Limited.
+	fromLiveRefs map[string]string
 	// cleared is the value, as SQL, each credential column gets where the
 	// live server has no such row.
 	cleared map[string]string
@@ -137,8 +144,10 @@ const (
 	columnInstallation  = "plugin_installation_id"
 	columnProfileID     = "profile_id"
 	columnBaseURL       = "base_url"
+	columnPluginConfig  = "plugin_config"
 	columnAPIKeyRef     = "api_key_ref" //nolint:gosec // G101: a column name, not a credential
 	columnURL           = "url"
+	columnBorrowedFrom  = "request_integration_id"
 )
 
 // ownerCarried is the SQL condition, over the live row r, that the account
@@ -389,9 +398,20 @@ var secretTables = []secretTable{
 		key: "id", fromLive: []string{columnBaseURL, columnAPIKeyRef}, cleared: map[string]string{columnAPIKeyRef: "''"},
 		describe: `format('autoscan connection %s %L', t.id, t.name)`,
 	}},
+	// Whether a connection borrows a request server's URL and key belongs
+	// with its own URL and key, so it comes from the live row too. When the
+	// live row borrows a request server the backup doesn't have, the
+	// backup's borrow was replaced, so the connection borrows nothing and is
+	// turned off until an administrator points it somewhere again.
+	{name: "issue_tracker_connections", handling: secretScrubbed, why: "issue tracker connections' API keys and settings", scrub: &scrubSpec{
+		key: "id", fromLive: []string{columnBaseURL, "api_key_ciphertext", "config_ciphertext", "secrets_url", columnBorrowedFrom},
+		fromLiveRefs: map[string]string{columnBorrowedFrom: "request_integrations.id"},
+		cleared:      map[string]string{"api_key_ciphertext": "''", "config_ciphertext": "''", "secrets_url": "''", columnBorrowedFrom: "NULL"}, off: columnEnabled,
+		describe: `format('issue tracker connection %s %L', t.id, t.name)`,
+	}},
 	{name: "request_integrations", handling: secretScrubbed, why: "request integrations' API keys", scrub: &scrubSpec{
-		key: "id", fromLive: []string{columnBaseURL, columnAPIKeyRef, "plugin_config"},
-		cleared: map[string]string{columnAPIKeyRef: "''", "plugin_config": "'{}'"}, off: columnEnabled,
+		key: "id", fromLive: []string{columnBaseURL, columnAPIKeyRef, columnPluginConfig},
+		cleared: map[string]string{columnAPIKeyRef: "''", columnPluginConfig: "'{}'"}, off: columnEnabled,
 		describe: `format('request integration %s %L', t.id, t.name)`,
 	}},
 	{name: tableLibraryCollections, handling: secretRestored, why: urlSlug},
@@ -740,9 +760,26 @@ func (t secretTable) scrubInto(ctx context.Context, tx pgx.Tx, live string, resu
 	}
 	has := func(col string) bool { return slices.Contains(columns, col) }
 	rows := fmt.Sprintf(`json_populate_recordset(NULL::%s, $1::json) r`, t.name)
-	var set []string
+	var set, unkept []string
 	for _, col := range slices.DeleteFunc(slices.Clone(s.fromLive), func(col string) bool { return !has(col) }) {
+		if ref, ok := s.fromLiveRefs[col]; ok {
+			table, key, _ := strings.Cut(ref, ".")
+			missing := fmt.Sprintf("r.%s IS NOT NULL AND NOT EXISTS (SELECT 1 FROM %s x WHERE x.%s = r.%s)", col, table, key, col)
+			set = append(set, fmt.Sprintf("%s = CASE WHEN %s THEN NULL ELSE r.%s END", col, missing, col))
+			unkept = append(unkept, missing)
+			continue
+		}
 		set = append(set, fmt.Sprintf("%s = r.%s", col, col))
+	}
+	if len(unkept) > 0 && s.off != "" && has(s.off) {
+		missing := strings.Join(unkept, " OR ")
+		limited, err := collectStrings(ctx, tx, fmt.Sprintf(`SELECT %s || ': turned off, since it borrows a connection the backup does not have'
+			FROM %s t, %s WHERE t.%s = r.%s AND (%s)`, s.describe, t.name, rows, s.key, s.key, missing), live)
+		if err != nil {
+			return err
+		}
+		result.Limited = append(result.Limited, limited...)
+		set = append(set, fmt.Sprintf("%s = CASE WHEN %s THEN false ELSE t.%s END", s.off, missing, s.off))
 	}
 	if len(set) > 0 {
 		if _, err := tx.Exec(ctx, fmt.Sprintf(`UPDATE %s t SET %s FROM %s WHERE t.%s = r.%s`,

@@ -182,7 +182,7 @@ func (b *restoreSetBuild) addLibraries(ctx context.Context, tx pgx.Tx, spec sect
 	rows, err := tx.Query(ctx, `
 		SELECT id, name, type, COALESCE(enabled, true), metadata_language, chapter_thumbnails_enabled, intro_detection_enabled,
 			auto_translate_metadata, realtime_monitoring, trickplay_enabled, trailer_kinds, collection_ungrouped_sort_order, poster_path,
-			box_sets_enabled, box_set_min_movies, box_sets_in_search,
+			box_sets_enabled, box_set_min_movies, box_sets_in_search, episode_order_provider,
 			COALESCE((SELECT array_agg(path ORDER BY path) FROM media_folder_paths p WHERE p.media_folder_id = f.id), '{}')
 		FROM media_folders f ORDER BY id`)
 	if err != nil {
@@ -195,7 +195,7 @@ func (b *restoreSetBuild) addLibraries(ctx context.Context, tx pgx.Tx, spec sect
 		var l LibraryEntry
 		if err := rows.Scan(&l.ID, &l.Name, &l.Type, &l.Enabled, &l.MetadataLanguage, &l.ChapterThumbnailsEnabled, &l.IntroDetectionEnabled,
 			&l.AutoTranslateMetadata, &l.RealtimeMonitoring, &l.TrickplayEnabled, &l.TrailerKinds, &l.CollectionUngroupedSortOrder, &l.Poster,
-			&l.BoxSetsEnabled, &l.BoxSetMinMovies, &l.BoxSetsInSearch, &l.Paths); err != nil {
+			&l.BoxSetsEnabled, &l.BoxSetMinMovies, &l.BoxSetsInSearch, &l.EpisodeOrderProvider, &l.Paths); err != nil {
 			return err
 		}
 		if len(l.Paths) == 0 {
