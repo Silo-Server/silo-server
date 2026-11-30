@@ -330,15 +330,15 @@ func logRefusedSignIn(ctx context.Context, user *models.User, err error) {
 		user = matched
 	}
 	level := slog.LevelInfo
+	if unexpected {
+		level = slog.LevelWarn
+	}
 	var detail []any
 	if throttled, ok := errors.AsType[*SignInThrottledError](err); ok {
 		// The name is refused before any lookup, so no account is named.
-		level, user = slog.LevelWarn, nil
+		reason, level, user, unexpected = "too many attempts", slog.LevelWarn, nil, false
 		detail = []any{"known_address", throttled.KnownAddress,
 			"retry_after_seconds", signInRetryAfterSeconds(throttled.RetryAfter)}
-	}
-	if unexpected {
-		level = slog.LevelWarn
 	}
 	attrs := append([]any{"component", "auth", "reason", reason}, detail...)
 	if user != nil {
@@ -353,11 +353,8 @@ func logRefusedSignIn(ctx context.Context, user *models.User, err error) {
 
 // signInRefusalReason is the reason the log gives for a refused sign-in's
 // err, the account err carries (if any), and whether err is an unexpected
-// failure rather than a refusal.
+// failure rather than a refusal. A locked name is logRefusedSignIn's own case.
 func signInRefusalReason(err error) (reason string, user *models.User, unexpected bool) {
-	if _, ok := errors.AsType[*SignInThrottledError](err); ok {
-		return "too many attempts", nil, false
-	}
 	if refusal, ok := errors.AsType[*signInRefusalError](err); ok {
 		return refusal.reason, refusal.user, false
 	}

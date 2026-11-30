@@ -105,6 +105,9 @@ func TestLogRefusedSignInReason(t *testing.T) {
 		if got := records[0]["reason"]; got != tc.reason {
 			t.Errorf("%s: reason = %q, want %q", tc.label, got, tc.reason)
 		}
+		if _, hasError := records[0]["error"]; hasError != (tc.reason == "error") {
+			t.Errorf("%s: error attribute present = %v, want it only for an unexpected failure", tc.label, hasError)
+		}
 		if got := records[0]["overlay_peer"]; got != tc.peer {
 			t.Errorf("%s: overlay_peer = %q, want %q", tc.label, got, tc.peer)
 		}

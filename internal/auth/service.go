@@ -951,7 +951,7 @@ func (s *Service) loginWithProvider(
 ) (*TokenPair, *models.User, error) {
 	provider := s.passwordProviderByID(providerID)
 	if provider == nil {
-		return nil, nil, &signInRefusalError{err: ErrInvalidCredentials, reason: "unknown sign-in provider"}
+		return nil, nil, &signInRefusalError{err: ErrInvalidCredentials, reason: "unknown or turned-off sign-in provider"}
 	}
 
 	creds := Credentials{Username: username, Password: password}

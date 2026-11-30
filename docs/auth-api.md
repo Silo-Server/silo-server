@@ -594,22 +594,25 @@ provider vouched for) and a `reason`:
 - For a local password: `unknown name`, `wrong password`, `no local password`,
   `account disabled`, or another refusal such as `local password sign-in turned off`.
   The record also names the account the name found (`user_id`, `username`), except
-  when an admin changed or disabled the account while its sign-in was in progress.
+  when an admin changed or disabled the account while its sign-in was in progress; a
+  password changed in that window logs `invalid credentials`.
 - For a directory (LDAP) sign-in: `invalid credentials` for a name or password the
   directory refused, which the directory does not tell apart, or another refusal such as
   `no account on this server` (the directory knows the person, but no Silo account
   matches and account creation is off), `directory identity linked to another account`,
   `account disabled` (in Silo), `account disabled at the directory`,
   `password expired at the directory`, `sign-in provider turned off`, or
-  `unknown sign-in provider`.
+  `unknown or turned-off sign-in provider` (an ID the server has no enabled provider
+  for).
 - For a locked name: `too many attempts`, with `known_address` and
   `retry_after_seconds` (as `Retry-After` gives it). The name is refused before its
   password is checked, so this record names no account.
 - For an unexpected failure: `error`, at warning level, with the error.
 
 The record never holds the password, and only an unexpected failure's error text can hold
-a name. A request whose client hung up, a native request missing its name or password
-(400), and a 429 from the per-address `login` request budget write no such record.
+a name. A request whose client hung up, a request missing its name or password (refused
+before any sign-in on every listener), an Audiobookshelf sign-in while its standalone
+login is off, and a 429 from the per-address `login` request budget write no such record.
 Neither does a Jellyfin or Audiobookshelf sign-in refused for its profile part: a
 `name#profile` the server can't read, or, after the password matched, an unknown profile
 or a missing or wrong PIN.
