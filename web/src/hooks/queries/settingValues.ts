@@ -13,8 +13,8 @@ import {
 import { useEventChannel } from "@/components/realtimeEventsContext";
 import type { ShortcutTarget } from "@/lib/uiCustomization";
 import { bumpHomeRefreshSignal } from "@/pages/homeSurfaceRefresh";
-import { ACCOUNT_DEVICES_QUERY, adminUsersKey } from "./admin/users";
-import { adminKeys, deviceKeys, libraryKeys, sectionKeys, settingsKeys } from "./keys";
+import { invalidateAdminDeviceOverrideCounts } from "./admin/userKeys";
+import { deviceKeys, libraryKeys, sectionKeys, settingsKeys } from "./keys";
 import { refreshLocalizedMediaQueries } from "./mediaSurfaceRefresh";
 import { refusedOffline, settingWriteOptions } from "./settingWriteOffline";
 
@@ -523,23 +523,6 @@ function refreshForSettingChange(queryClient: ReturnType<typeof useQueryClient>,
  * within the server's 10-second cache TTL (config.AdminDefaultsCacheTTL).
  */
 const ADMIN_DEFAULT_SETTLE_MS = 11_000;
-
-/**
- * Marks stale the admin reads that count device overrides, for every account:
- * Admin › Devices, each account's Devices card and its stored values (the
- * Preferences counts). For a device-level write from the admin's own Settings,
- * which names no account. A read nobody has cached costs nothing.
- */
-export function invalidateAdminDeviceOverrideCounts(
-  queryClient: ReturnType<typeof useQueryClient>,
-) {
-  const accounts = adminUsersKey();
-  return Promise.all([
-    queryClient.invalidateQueries({ queryKey: adminKeys.devices() }),
-    queryClient.invalidateQueries({ queryKey: [...accounts, ACCOUNT_DEVICES_QUERY] }),
-    queryClient.invalidateQueries({ queryKey: [...accounts, "settings"] }),
-  ]);
-}
 
 /** Refreshes the reads a setting write changes, as useSetSettingValue does. */
 export function invalidateSettingValueQueries(

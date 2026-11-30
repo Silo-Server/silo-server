@@ -5,7 +5,7 @@ import { t } from "@/i18n";
 import type { UserDevice } from "@/api/types";
 
 import { deviceKeys, settingsKeys } from "./keys";
-import { invalidateAdminDeviceOverrideCounts } from "./settingValues";
+import { invalidateAdminDeviceOverrideCounts } from "./admin/userKeys";
 
 /**
  * The signed-in viewer's own device registry.
