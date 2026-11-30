@@ -138,7 +138,8 @@ that wasn't interrupted, so a run cut off by a restart runs again once due.
 A task that has never run counts from when its schedule was saved (for a
 default schedule, the first start that saw the task), so restarts don't
 postpone its first run. A plugin task without a saved schedule (one running
-its binding's trigger or its manifest default) counts from each start.
+its binding's trigger or its manifest default) still counts its first
+interval from each start.
 
 `GET /api/v2/admin/tasks/refresh_metadata/metrics` returns typed queue counters
 and at most ten entries per sample list. Other tasks return 404. A sample's
