@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"io"
 	"net"
 	"net/http"
@@ -190,6 +191,50 @@ func TestRelayToTranscodeNodeDoesNotAcknowledgeFailedDownstreamWrite(t *testing.
 
 	if got := acknowledgements.Load(); got != 0 {
 		t.Fatalf("failed downstream transfer produced %d acknowledgement(s)", got)
+	}
+}
+
+// A player that seeks drops the segment request it had in flight. That is not
+// a server failure, so the relay must not log one, and it still answers 502
+// for the HTTP/1.1 half-close case where the client is still reading.
+func TestRelayToTranscodeNodeDoesNotLogAnAbandonedSegment(t *testing.T) {
+	arrived := make(chan struct{})
+	node := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		close(arrived)
+		<-r.Context().Done()
+	}))
+	defer node.Close()
+	logs := captureDefaultLog(t)
+
+	handler := &PlaybackHandler{JWTSecret: "proxy-test-secret", NodeKeys: nodeauthtest.SameKey("proxy-test-secret")}
+	ctx, cancel := context.WithCancel(t.Context())
+	req := withPlaybackRouteParam(
+		httptest.NewRequestWithContext(ctx, http.MethodGet, "/playback/transcode/public/segment/seg_00059.ts", nil),
+		"session_id",
+		"public",
+	)
+	defer cancel()
+	go func() {
+		select {
+		case <-arrived:
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
+	rr := httptest.NewRecorder()
+	if err := handler.relayToTranscodeNode(rr, req, node.URL, "/transcode/remote/segment/seg_00059.ts"); err != nil {
+		t.Fatalf("relay error = %v, want nil (an abandoned request does not move the transcode)", err)
+	}
+	select {
+	case <-arrived:
+	default:
+		t.Fatal("the relay never reached the node, so nothing was abandoned")
+	}
+	if rr.Code != http.StatusBadGateway {
+		t.Fatalf("status = %d, want 502", rr.Code)
+	}
+	if strings.Contains(logs.String(), "level=ERROR") {
+		t.Fatalf("an abandoned segment request was logged as a failure: %q", logs.String())
 	}
 }
 

@@ -1,7 +1,10 @@
 package webhooksync
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http/httptest"
 	"os"
@@ -119,5 +122,107 @@ func TestProcessWebhookPlayedInSameSecondAsUnplayedDB(t *testing.T) {
 				t.Errorf("completed history after unplayed then played in one second: %+v, err %v; want the item", history, err)
 			}
 		})
+	}
+}
+
+// A delivery whose text carries a NUL byte or invalid UTF-8 still gets its
+// delivery-log row, and the connection's last error still updates. Postgres
+// text and jsonb refuse both, so the stored text shows U+FFFD in their place.
+// The invalid UTF-8 is a Plex lookup error for a Latin-1 body cut mid-rune.
+func TestWebhookSyncStoresTextPostgresRefusesDB(t *testing.T) {
+	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("SILO_TEST_DATABASE_URL is not set")
+	}
+	ctx := t.Context()
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	cipher, err := secret.New([]byte("synthetic-webhook-sync-test-key-material"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := NewService(NewRepository(pool, cipher), historyimport.NewRepository(pool, cipher), pgstore.NewPostgresProvider(pool))
+
+	suffix := uuid.NewString()
+	var userID int
+	if err := pool.QueryRow(ctx, `INSERT INTO users(username,role) VALUES($1,'user') RETURNING id`, "webhook-sync-nul-"+suffix).Scan(&userID); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM users WHERE id = $1`, userID) })
+	connectionID := uuid.NewString()
+	if _, err := pool.Exec(ctx, `INSERT INTO webhook_sync_connections(id,user_id,provider,webhook_secret) VALUES($1,$2,$3,$4)`, connectionID, userID, ProviderJellyfin, suffix); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := svc.CreateEventLog(ctx, WebhookEventLog{
+		ConnectionID: connectionID,
+		RequestID:    "req\x00id",
+		HTTPStatus:   400,
+		Outcome:      OutcomeRejected,
+		Summary:      "Rejected\x00delivery",
+		ErrorMessage: "plex http 502: caf\xe9 \xe2\x82 invalid\x00payload",
+		BodyExcerpt:  "{\"a\":\"\x00\xff\"",
+		Attrs:        map[string]any{"event_kind": "Odd\x00Type", "user\x00agent": "curl"},
+	}); err != nil {
+		t.Fatalf("create event log with unstorable text: %v", err)
+	}
+
+	logs, _, err := svc.ListEventLogsPage(ctx, userID, connectionID, nil, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(logs) != 1 {
+		t.Fatalf("delivery log has %d rows, want 1", len(logs))
+	}
+	got := logs[0]
+	if got.RequestID != "req�id" || got.Summary != "Rejected�delivery" || got.ErrorMessage != "plex http 502: caf� � invalid�payload" || got.BodyExcerpt != "{\"a\":\"��\"" {
+		t.Errorf("stored text fields = %q, %q, %q, %q", got.RequestID, got.Summary, got.ErrorMessage, got.BodyExcerpt)
+	}
+	if got.Attrs["event_kind"] != "Odd�Type" || got.Attrs["user�agent"] != "curl" {
+		t.Errorf("stored attrs = %#v", got.Attrs)
+	}
+
+	repo := NewRepository(pool, cipher)
+	if err := repo.MarkWebhookError(ctx, connectionID, "fetching Plex metadata for 12\x003: plex http 502: caf\xe9 \xe2\x82"); err != nil {
+		t.Fatalf("mark webhook error with unstorable text: %v", err)
+	}
+	conn, err := repo.GetConnection(ctx, userID, connectionID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "fetching Plex metadata for 12�3: plex http 502: caf� �"; conn.LastWebhookErrorMessage != want {
+		t.Errorf("last webhook error = %q, want %q", conn.LastWebhookErrorMessage, want)
+	}
+
+	// A user name keeps the delivery and is stored with U+FFFD. A user or
+	// item ID is a lookup key, so a delivery carrying one Postgres refuses is
+	// rejected as malformed rather than rewritten or failed with a 500.
+	deliver := func(userID, userName, itemID string) (*ProcessWebhookResult, error) {
+		payload, _ := json.Marshal(map[string]any{
+			"notification_type": "UserDataSaved",
+			"timestamp":         "2026-04-07T12:00:00Z",
+			"user":              map[string]string{"id": userID, "name": userName},
+			"item":              map[string]any{"id": itemID, "type": "Movie", "name": "Movie"},
+			"user_data":         map[string]any{"save_reason": "TogglePlayed", "played": true},
+		})
+		req := httptest.NewRequest("POST", "/webhook", bytes.NewReader(payload))
+		req.Header.Set("Content-Type", "application/json")
+		return svc.ProcessWebhookBounded(ctx, suffix, req, 1<<20)
+	}
+	if _, err := deliver("guest", "guest\x00two", "item"); err != nil {
+		t.Fatalf("delivery with unstorable user name: %v", err)
+	}
+	mapping, err := repo.GetMappingByUser(ctx, connectionID, "guest")
+	if err != nil || mapping == nil || mapping.ExternalUserName != "guest�two" {
+		t.Errorf("seen user mapping = %+v, err %v; want name %q", mapping, err, "guest�two")
+	}
+	for _, ids := range [][2]string{{"gu\x00est", "item"}, {"guest", "it\x00em"}} {
+		result, err := deliver(ids[0], "guest", ids[1])
+		if !errors.Is(err, ErrWebhookBody) || result == nil || result.Outcome != OutcomeRejected {
+			t.Errorf("delivery with user ID %q and item ID %q: result %+v, err %v; want rejected with ErrWebhookBody", ids[0], ids[1], result, err)
+		}
 	}
 }

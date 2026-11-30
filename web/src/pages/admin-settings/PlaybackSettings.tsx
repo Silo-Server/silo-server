@@ -25,6 +25,7 @@ import { SettingsPageHeader } from "@/components/settings/SettingsPageHeader";
 import { SettingsSubheading } from "@/components/settings/SettingsSubheading";
 import { SettingField, SettingFieldRow, SettingFieldStatus } from "./SettingField";
 import { SaveBar } from "@/components/SaveBar";
+import { PathText } from "@/components/PathText";
 import { useT } from "@/i18n";
 import { FieldGroup } from "./FieldGroup";
 import { MarkerSettingsGroup } from "./MarkerSettingsGroup";
@@ -424,7 +425,9 @@ export default function PlaybackSettings() {
                     description={
                       <>
                         <span className="block font-mono">
-                          <span dir="ltr">{row.path}</span>
+                          <span dir="ltr">
+                            <PathText path={row.path} />
+                          </span>
                         </span>
                         {row.missingOnNodes.length > 0 && (
                           <span className="mt-0.5 block text-amber-500">

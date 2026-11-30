@@ -137,7 +137,7 @@ func TestArtifactRecoveryDeletesWrongSizedRemoteBeforeRequeue(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := repo.ClaimNext(ctx, "worker", time.Minute); err != nil {
+	if _, err := repo.ClaimNext(ctx, "worker", time.Minute, nil); err != nil {
 		t.Fatal(err)
 	}
 	if applied, err := repo.MarkReady(ctx, row.ID, "worker", row.OutputPath, 17, "http://transcode", "host-a", "artifact-truncated", 4242, nil); err != nil || !applied {

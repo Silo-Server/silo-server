@@ -1,0 +1,137 @@
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter } from "react-router";
+import { setAccessToken, setProfileId, setProfileToken } from "@/api/client";
+import { ReportProblemDialog } from "./ReportProblemDialog";
+
+beforeEach(() => {
+  setAccessToken("viewer");
+  setProfileId("owner");
+  setProfileToken(null);
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+const problem = () =>
+  new Response(JSON.stringify({ status: 500, title: "Internal", code: "internal_error" }), {
+    status: 500,
+    headers: { "Content-Type": "application/problem+json" },
+  });
+
+const created = () =>
+  new Response(
+    JSON.stringify({
+      id: "r1",
+      issue_id: "i1",
+      status: "open",
+      category: "audio",
+      receipt: false,
+      target: { kind: "episode", content_id: "ep1" },
+      version: null,
+      description: "",
+      playback_attached: true,
+      resolved_at: null,
+      created_at: "2026-11-28T00:00:00.000Z",
+      updated_at: "2026-11-28T00:00:00.000Z",
+    }),
+    { status: 201, headers: { "Content-Type": "application/json" } },
+  );
+
+const trackerStatus = () =>
+  new Response(
+    JSON.stringify({
+      state: "available",
+      allowed: true,
+      categories: ["video", "audio"],
+      comments_supported: true,
+      shared_with_tracker: true,
+    }),
+    { status: 200, headers: { "Content-Type": "application/json" } },
+  );
+
+it("names the episode and timestamp, retries with one submission id and sends the playback", async () => {
+  const creates = [problem(), created()];
+  const fetch = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) =>
+    String(input).includes("/issues/status") ? trackerStatus() : creates.shift()!,
+  );
+  vi.stubGlobal("fetch", fetch);
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter>
+        <ReportProblemDialog
+          open
+          onOpenChange={() => {}}
+          target={{ kind: "episode", contentId: "ep1" }}
+          subject={{
+            kind: "episode",
+            content_id: "ep1",
+            title: "1883",
+            season_number: 1,
+            episode_number: 2,
+            episode_title: "Behind Us, a Cliff",
+          }}
+          categories={["video", "audio"]}
+          playback={{ sessionId: "sess-1", positionMs: 754_321.6, fileId: "4411" }}
+        />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+
+  expect(screen.getByText("1883 · S01E02 · Behind Us, a Cliff · at 12:34")).toBeTruthy();
+  // The reporter's words and name also go to the admins' issue tracker.
+  await screen.findByText(/also sent, with your name, to the issue tracker/);
+  fireEvent.click(screen.getByRole("button", { name: "Audio" }));
+  fireEvent.click(screen.getByRole("button", { name: "Report issue" }));
+  await screen.findByRole("alert");
+  fireEvent.click(screen.getByRole("button", { name: "Report issue" }));
+  await screen.findByRole("link", { name: "View issue" });
+
+  const bodies = fetch.mock.calls
+    .filter(([input]) => !String(input).includes("/issues/status"))
+    .map(([, init]) => JSON.parse((init as RequestInit).body as string));
+  expect(bodies).toHaveLength(2);
+  expect(bodies[0].submission_id).toBeTruthy();
+  expect(bodies[1].submission_id).toBe(bodies[0].submission_id);
+  expect(bodies[1]).toMatchObject({
+    target: { kind: "episode", content_id: "ep1" },
+    category: "audio",
+    playback_session_id: "sess-1",
+    position_ms: 754322,
+    media_file_id: "4411",
+  });
+});
+
+it("won't send until it has read where the report goes", async () => {
+  let statusFails = true;
+  const fetch = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
+    if (String(input).includes("/issues/status")) return statusFails ? problem() : trackerStatus();
+    return created();
+  });
+  vi.stubGlobal("fetch", fetch);
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter>
+        <ReportProblemDialog
+          open
+          onOpenChange={() => {}}
+          target={{ kind: "movie", contentId: "m1" }}
+          categories={["video", "audio"]}
+        />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Audio" }));
+  const retry = await screen.findByRole("button", { name: "Try again" });
+  expect((screen.getByRole("button", { name: "Report issue" }) as HTMLButtonElement).disabled).toBe(
+    true,
+  );
+  statusFails = false;
+  fireEvent.click(retry);
+  await screen.findByText(/also sent, with your name, to the issue tracker/);
+  expect((screen.getByRole("button", { name: "Report issue" }) as HTMLButtonElement).disabled).toBe(
+    false,
+  );
+});

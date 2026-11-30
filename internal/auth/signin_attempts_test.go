@@ -1,13 +1,17 @@
 package auth
 
 import (
+	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
 	"testing"
+	"time"
 
 	"github.com/Silo-Server/silo-server/internal/clientip"
 	"github.com/Silo-Server/silo-server/internal/netaccess"
+	"github.com/Silo-Server/silo-server/internal/plugins"
 )
 
 // A sign-in counts from, and makes known, only an address that says where
@@ -56,6 +60,56 @@ func TestSignInSource(t *testing.T) {
 		})).ServeHTTP(httptest.NewRecorder(), req)
 		if got != tc.want {
 			t.Errorf("%s: source %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
+// A refused sign-in's log record names the reason an admin can act on, and
+// on an overlay also the peer the provider vouched for, since client_ip is
+// then the provider's own connection.
+func TestLogRefusedSignInReason(t *testing.T) {
+	logs := captureSignInLogs(t)
+	overlay := netaccess.WithPath(clientip.SetContext(t.Context(), "127.0.0.1"),
+		netaccess.Path{Provider: "tailscale", InstallationID: 7, Peer: netip.MustParseAddr("100.64.0.9")})
+	timedOut, cancel := context.WithTimeout(context.Background(), 0)
+	defer cancel()
+	<-timedOut.Done()
+	cases := []struct {
+		label   string
+		overlay bool
+		err     error
+		reason  string
+		peer    string
+	}{
+		{"no Silo account for a directory person", false, ErrAccountRequired, "no account on this server", ""},
+		{"directory identity of another account", false, ErrIdentityLinkedElsewhere, "directory identity linked to another account", ""},
+		{"disabled provider installation", false, pluginCallError(t.Context(), 1, "authenticate", plugins.ErrInstallationDisabled), "sign-in provider turned off", ""},
+		{"internal timeout while the client waits", false, fmt.Errorf("looking up user: %w", timedOut.Err()), "error", ""},
+		{"wrong password over an overlay", true, &signInRefusalError{err: ErrInvalidCredentials, reason: "wrong password"}, "wrong password", "100.64.0.9"},
+		{"locked name over an overlay", true, &SignInThrottledError{RetryAfter: time.Minute, KnownAddress: true}, "too many attempts", "100.64.0.9"},
+	}
+	for _, tc := range cases {
+		logs.reset()
+		ctx := t.Context()
+		if tc.overlay {
+			ctx = overlay
+		}
+		logRefusedSignIn(ctx, nil, tc.err)
+		logs.mu.Lock()
+		records := logs.records
+		logs.mu.Unlock()
+		if len(records) != 1 || records[0]["msg"] != signInRefusedMessage {
+			t.Errorf("%s: records = %v, want one sign-in refusal", tc.label, records)
+			continue
+		}
+		if got := records[0]["reason"]; got != tc.reason {
+			t.Errorf("%s: reason = %q, want %q", tc.label, got, tc.reason)
+		}
+		if _, hasError := records[0]["error"]; hasError != (tc.reason == "error") {
+			t.Errorf("%s: error attribute present = %v, want it only for an unexpected failure", tc.label, hasError)
+		}
+		if got := records[0]["overlay_peer"]; got != tc.peer {
+			t.Errorf("%s: overlay_peer = %q, want %q", tc.label, got, tc.peer)
 		}
 	}
 }
