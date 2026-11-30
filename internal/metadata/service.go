@@ -7962,10 +7962,10 @@ func (s *MetadataService) findDurableProviderIDOwner(
 			if err != nil {
 				return nil, err
 			}
+			if same && otherOwners == nil {
+				return item, nil
+			}
 			if same {
-				if otherOwners == nil {
-					return item, nil
-				}
 				chosen = item
 				continue
 			}
