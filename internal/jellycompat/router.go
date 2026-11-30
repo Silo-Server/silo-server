@@ -350,9 +350,11 @@ func NewRouter(deps Dependencies) chi.Router {
 			r.Get("/Localization/Cultures", authHandler.HandleCultures)
 			r.Get("/System/Configuration/{key}", systemHandler.HandleNamedConfiguration)
 			// Clients probe group discovery even when SyncPlayAccess is None.
-			r.Get("/SyncPlay/List", func(w http.ResponseWriter, r *http.Request) {
-				writeJSON(w, http.StatusOK, []struct{}{})
-			})
+			r.Get("/SyncPlay/List", writeEmptyJSONArray)
+			// Silo has no Jellyfin plugins. Infuse lists both while adding a
+			// server and fails the add when either request does.
+			r.Get("/Plugins", writeEmptyJSONArray)
+			r.Get("/Packages", writeEmptyJSONArray)
 			r.Post("/UserFavoriteItems/{itemId}", userDataHandler.HandleAddFavorite)
 			r.Delete("/UserFavoriteItems/{itemId}", userDataHandler.HandleRemoveFavorite)
 			r.Post("/UserPlayedItems/{itemId}", userDataHandler.HandleMarkPlayed)

@@ -180380,6 +180380,12 @@
       "value": "Включить субтитры"
     }
   ],
+  "web.subtitles.menu.generateWithAi": [
+    {
+      "type": 0,
+      "value": "Создать субтитры с помощью ИИ…"
+    }
+  ],
   "web.subtitles.menu.heading": [
     {
       "type": 0,

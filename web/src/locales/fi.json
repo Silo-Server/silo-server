@@ -153975,6 +153975,12 @@
       "value": "Ota tekstitys käyttöön"
     }
   ],
+  "web.subtitles.menu.generateWithAi": [
+    {
+      "type": 0,
+      "value": "Luo tekstitys tekoälyllä…"
+    }
+  ],
   "web.subtitles.menu.heading": [
     {
       "type": 0,
