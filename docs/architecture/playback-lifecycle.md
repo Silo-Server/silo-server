@@ -172,8 +172,9 @@ Without a shared store, the server's own copy decides at 30 minutes. `SaveProgre
 - A Jellyfin candidate whose contact stopped is judged by `UpdatedAt` on the play row.
   Reports and segments rarely write it, so after a play moves to another server, the old
   server's copy can still retire it. That predates these rules.
-- A server from before these rules saves no media time, so a newer server can end a play
-  only the older one is sending. Update the API servers close together, then the nodes.
+- A server from before these rules saves no media time, so while servers of both versions
+  run, a newer server can end a play only the older one is sending. A node from before
+  these rules records every playback response, playlists included, as media.
 
 ## Ending a session
 

@@ -2284,7 +2284,8 @@ func (m *SessionManager) CleanStale() []*Session {
 
 // CleanInactive removes sessions whose last playback activity exceeds the
 // provided grace period. Sessions with an active media transport request are
-// preserved even if they have not emitted a recent heartbeat yet. Unlike
+// preserved even if they have not emitted a recent heartbeat yet, unless no
+// media has reached their client for NoProgressSessionGrace. Unlike
 // CleanStale it applies no startup window.
 func (m *SessionManager) CleanInactive(activeIdle, pausedIdle time.Duration) []*Session {
 	return m.cleanInactive(activeIdle, pausedIdle, 0)
