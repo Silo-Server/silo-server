@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/buildinfo"
+	"github.com/Silo-Server/silo-server/internal/ctxerr"
 	"github.com/Silo-Server/silo-server/internal/fspath"
 	"github.com/Silo-Server/silo-server/internal/telemetry"
 
@@ -433,6 +434,11 @@ func (s *Server) buildCapabilitySnapshotLocked(ctx context.Context) (playback.HW
 	}
 	info.Transformations = registry.Advertised()
 	info.TransportFeatures = []string{playback.TransportFeatureProgressiveRemuxRelayV1, playback.TransportFeatureThemeAudioEgressV1, playback.TransportFeatureBandwidthProbeV1, playback.TransportFeatureRemuxRangeRefusalV1}
+	// A probe receipt names this node, so a proxy that has not learned its node
+	// ID sends none and must not advertise them.
+	if id, known := s.currentNodeRowID(); known && id > 0 {
+		info.TransportFeatures = append(info.TransportFeatures, playback.TransportFeatureConnectionReceiptV1)
+	}
 	// Advertised before the hash is taken, because it is part of what the hash
 	// covers: a build that needs longer reaches the sweep rather than sitting
 	// behind an unchanged identity.
@@ -1311,7 +1317,7 @@ func (s *Server) proxyToTranscodeNode(w http.ResponseWriter, r *http.Request, cl
 			}
 		}
 		// The forwarded query can carry the player's account token.
-		slog.ErrorContext(r.Context(), "proxy to transcode node", "component", "proxy", "error", logredact.SanitizeURLError(err), "url", logredact.SanitizeURL(targetURL), "playback_session_id", claims.SessionID)
+		slog.Log(r.Context(), ctxerr.LogLevel(r.Context(), err, slog.LevelError), "proxy to transcode node", "component", "proxy", "error", logredact.SanitizeURLError(err), "url", logredact.SanitizeURL(targetURL), "playback_session_id", claims.SessionID)
 		http.Error(w, "transcode node unavailable", http.StatusBadGateway)
 		return
 	}

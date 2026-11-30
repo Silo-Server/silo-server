@@ -4,11 +4,15 @@ import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { setAccessToken, setProfileId, setRefreshToken } from "@/api/client";
 import {
+  useAdminDevices,
   useAdminUserSettings,
   useDeleteAdminUserDeviceSetting,
+  useDeleteAdminUserSetting,
   useDeleteAllAdminUserDeviceSettingsForDevice,
   useUpdateAdminUserDeviceSetting,
+  useUpdateAdminUserSetting,
 } from "./users";
+import { useAdminUserDevices } from "./userActivity";
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
@@ -27,6 +31,18 @@ const row = (fontSize: string, revision: number, updated_at: string) => ({
   updated_at,
 });
 const valuesPage = (items: unknown[]) => json({ revision: 1, page: { has_more: false }, items });
+const deleted = () => new Response(null, { status: 204 });
+// The server's answer to a delete with nothing stored at that scope.
+const alreadyGone = () =>
+  new Response(
+    JSON.stringify({
+      type: "https://siloserver.org/docs/api/v2/problems/not_found",
+      title: "Not found",
+      status: 404,
+      detail: "No value is set at this scope",
+    }),
+    { status: 404, headers: { "Content-Type": "application/problem+json" } },
+  );
 
 beforeEach(() => {
   setAccessToken("test-admin");
@@ -98,7 +114,9 @@ it.each([
 
 // A reopened editor reads its row and override flag from the same list, so a
 // reset must take the row out as soon as the delete settles; otherwise the
-// editor offers the deleted values again until a refetch answers.
+// editor offers the deleted values again until a refetch answers. A reset the
+// server answers with 404 (another admin or tab reset it first) ends the same
+// way instead of failing on every retry.
 it.each([
   [
     "one override",
@@ -112,6 +130,21 @@ it.each([
           key: "playback.subtitle_appearance",
         });
     },
+    deleted,
+  ],
+  [
+    "one override another tab already reset",
+    () => {
+      const reset = useDeleteAdminUserDeviceSetting();
+      return () =>
+        reset.mutateAsync({
+          userId: 1,
+          profileId: "profile-a",
+          deviceId: "device-a",
+          key: "playback.subtitle_appearance",
+        });
+    },
+    alreadyGone,
   ],
   [
     "every override for the profile",
@@ -125,8 +158,35 @@ it.each([
           keys: ["playback.subtitle_appearance"],
         });
     },
+    deleted,
   ],
-])("drops a reset device override from the user's stored values (%s)", async (_case, useReset) => {
+  [
+    "a removal on the user's Preferences tab",
+    () => {
+      const remove = useDeleteAdminUserSetting();
+      return () =>
+        remove.mutateAsync({
+          userId: 1,
+          key: "playback.subtitle_appearance",
+          identity: { scope: "profile_device", profileId: "profile-a", deviceId: "device-a" },
+        });
+    },
+    deleted,
+  ],
+  [
+    "a removal on the user's Preferences tab another tab already made",
+    () => {
+      const remove = useDeleteAdminUserSetting();
+      return () =>
+        remove.mutateAsync({
+          userId: 1,
+          key: "playback.subtitle_appearance",
+          identity: { scope: "profile_device", profileId: "profile-a", deviceId: "device-a" },
+        });
+    },
+    alreadyGone,
+  ],
+])("drops a reset device override from the stored values (%s)", async (_case, useReset, reply) => {
   const otherDevice = { ...row("large", 1, "2026-11-21T00:00:00Z"), device_id: "device-b" };
   let gets = 0;
   vi.stubGlobal(
@@ -134,7 +194,7 @@ it.each([
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input instanceof Request ? input.url : input);
       const method = init?.method ?? (input instanceof Request ? input.method : "GET");
-      if (method === "DELETE") return new Response(null, { status: 204 });
+      if (method === "DELETE") return reply();
       if (url.includes("/settings/values")) {
         gets += 1;
         // The refetch after the reset never answers.
@@ -270,4 +330,255 @@ it("drops the mirrored intro skip row a reset clears with it", async () => {
       { key: "playback.auto_skip_intro", device_id: "device-b" },
     ]),
   );
+});
+
+// Each delete of a mirrored key clears both halves, so a second delete for the
+// pair would erase an intro skip save that landed after the first one.
+it("sends one delete for the mirrored intro skip pair in a reset-all", async () => {
+  const introRow = (key: string, value: unknown) => ({
+    ...row("medium", 1, "2026-11-23T00:00:00Z"),
+    key,
+    value,
+  });
+  const deleted: string[] = [];
+  let gets = 0;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input instanceof Request ? input.url : input);
+      const method = init?.method ?? (input instanceof Request ? input.method : "GET");
+      if (method === "DELETE") {
+        deleted.push(
+          decodeURIComponent(new URL(url, "http://silo.test").pathname.split("/").pop()!),
+        );
+        return new Response(null, { status: 204 });
+      }
+      if (url.includes("/settings/values")) {
+        gets += 1;
+        return gets === 1
+          ? valuesPage([
+              introRow("playback.intro_skip_mode", "always"),
+              introRow("playback.auto_skip_intro", true),
+              row("medium", 2, "2026-11-23T00:00:00Z"),
+            ])
+          : new Promise<Response>(() => undefined);
+      }
+      return json({ items: [], page: { has_more: false } });
+    }),
+  );
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const wrapper = ({ children }: { children: ReactNode }) =>
+    createElement(QueryClientProvider, { client }, children);
+  const { result } = renderHook(
+    () => ({
+      stored: useAdminUserSettings(1),
+      reset: useDeleteAllAdminUserDeviceSettingsForDevice(),
+    }),
+    { wrapper },
+  );
+  await waitFor(() => expect(result.current.stored.data).toHaveLength(3));
+
+  await act(async () => {
+    await result.current.reset.mutateAsync({
+      userId: 1,
+      profileId: "profile-a",
+      deviceId: "device-a",
+      keys: [
+        "playback.intro_skip_mode",
+        "playback.auto_skip_intro",
+        "playback.subtitle_appearance",
+      ],
+    });
+  });
+
+  expect(deleted).toEqual(["playback.intro_skip_mode", "playback.subtitle_appearance"]);
+  await waitFor(() => expect(result.current.stored.data).toEqual([]));
+});
+
+// The server writes both halves of a mirrored pair in one save, but answers
+// with the addressed row only, so the cached list must add the other half too.
+it.each([
+  ["Skip intros, from no override", "playback.intro_skip_mode", "always", [], "true"],
+  ["Skip intros set to never", "playback.intro_skip_mode", "never", [], "false"],
+  [
+    "the old switch, over an existing pair",
+    "playback.auto_skip_intro",
+    "false",
+    [
+      ["playback.intro_skip_mode", "always"],
+      ["playback.auto_skip_intro", true],
+    ],
+    "ask",
+  ],
+] as const)(
+  "shows the mirrored intro skip row a save writes with it (%s)",
+  async (_case, key, value, stored, mirroredValue) => {
+    const introRow = (rowKey: string, rowValue: unknown, updated_at = "2026-11-22T00:00:00Z") => ({
+      ...row("medium", 1, updated_at),
+      key: rowKey,
+      value: rowValue,
+    });
+    let gets = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input instanceof Request ? input.url : input);
+        const method = init?.method ?? (input instanceof Request ? input.method : "GET");
+        if (method === "PUT") {
+          return json(
+            introRow(
+              key,
+              // The boolean key stores a boolean, not the string the form sends.
+              value === "false" ? false : value,
+              "2026-11-23T00:00:00Z",
+            ),
+          );
+        }
+        if (url.includes("/settings/values")) {
+          gets += 1;
+          // The refetch after the save never answers.
+          return gets === 1
+            ? valuesPage(stored.map(([k, v]) => introRow(k, v)))
+            : new Promise<Response>(() => undefined);
+        }
+        return json({ items: [], page: { has_more: false } });
+      }),
+    );
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const wrapper = ({ children }: { children: ReactNode }) =>
+      createElement(QueryClientProvider, { client }, children);
+    const { result } = renderHook(
+      () => ({ stored: useAdminUserSettings(1), save: useUpdateAdminUserDeviceSetting() }),
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current.stored.data).toHaveLength(stored.length));
+
+    await act(() =>
+      result.current.save.mutateAsync({
+        userId: 1,
+        profileId: "profile-a",
+        deviceId: "device-a",
+        key,
+        value,
+      }),
+    );
+
+    const mirror =
+      key === "playback.intro_skip_mode" ? "playback.auto_skip_intro" : "playback.intro_skip_mode";
+    await waitFor(() => expect(result.current.stored.data).toHaveLength(2));
+    expect(result.current.stored.data).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ key, value, updated_at: "2026-11-23T00:00:00Z" }),
+        expect.objectContaining({
+          key: mirror,
+          scope: "profile_device",
+          profile_id: "profile-a",
+          device_id: "device-a",
+          value: mirroredValue,
+          updated_at: "2026-11-23T00:00:00Z",
+        }),
+      ]),
+    );
+  },
+);
+
+// Admin › Devices and the account's device card count each device's
+// overrides from their own cached lists, so a write to a device-level value,
+// from any admin screen, must refetch both or they keep the old counts.
+it.each([
+  [
+    "a save on the user's Preferences tab",
+    () => {
+      const save = useUpdateAdminUserSetting();
+      return () =>
+        save.mutateAsync({
+          userId: 1,
+          key: "playback.subtitle_appearance",
+          identity: { scope: "profile_device", profileId: "profile-a", deviceId: "device-a" },
+          value: JSON.stringify({ fontSize: "medium" }),
+        });
+    },
+  ],
+  [
+    "a removal on the user's Preferences tab",
+    () => {
+      const remove = useDeleteAdminUserSetting();
+      return () =>
+        remove.mutateAsync({
+          userId: 1,
+          key: "playback.subtitle_appearance",
+          identity: { scope: "profile_device", profileId: "profile-a", deviceId: "device-a" },
+        });
+    },
+  ],
+  [
+    "a reset in Admin › Devices",
+    () => {
+      const reset = useDeleteAdminUserDeviceSetting();
+      return () =>
+        reset.mutateAsync({
+          userId: 1,
+          profileId: "profile-a",
+          deviceId: "device-a",
+          key: "playback.subtitle_appearance",
+        });
+    },
+  ],
+])("refetches the device override counts after %s", async (_case, useWrite) => {
+  // The server's count for device-a; any write changes it.
+  let overrides = 2;
+  const device = () => ({
+    device_id: "device-a",
+    user_id: "1",
+    device_name: "TV",
+    device_platform: "",
+    last_seen_at: null,
+    last_updated: null,
+    override_count: overrides,
+    profiles: [],
+  });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input instanceof Request ? input.url : input);
+      const method = init?.method ?? (input instanceof Request ? input.method : "GET");
+      if (method === "PUT" || method === "DELETE") overrides = 1;
+      if (method === "PUT") return json(row("medium", 2, "2026-11-23T00:00:00Z"));
+      if (method === "DELETE") return deleted();
+      const path = new URL(url, "http://silo.test").pathname;
+      if (path.endsWith("/admin/devices") || path.endsWith("/admin/users/1/devices")) {
+        return json({ items: [device()], page: { has_more: false } });
+      }
+      if (path.includes("/settings/values")) {
+        return valuesPage([row("small", 1, "2026-11-22T00:00:00Z")]);
+      }
+      return json({ items: [], page: { has_more: false } });
+    }),
+  );
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const wrapper = ({ children }: { children: ReactNode }) =>
+    createElement(QueryClientProvider, { client }, children);
+  const { result } = renderHook(
+    () => ({
+      fleet: useAdminDevices(),
+      account: useAdminUserDevices(1),
+      stored: useAdminUserSettings(1),
+      write: useWrite(),
+    }),
+    { wrapper },
+  );
+  await waitFor(() => {
+    expect(result.current.fleet.data?.[0]?.override_count).toBe(2);
+    expect(result.current.account.data?.[0]?.override_count).toBe(2);
+    expect(result.current.stored.isLoading).toBe(false);
+  });
+
+  await act(async () => {
+    await result.current.write();
+  });
+
+  await waitFor(() => {
+    expect(result.current.fleet.data?.[0]?.override_count).toBe(1);
+    expect(result.current.account.data?.[0]?.override_count).toBe(1);
+  });
 });

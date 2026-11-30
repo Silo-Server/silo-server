@@ -142,6 +142,8 @@ type CollectionCapabilities struct {
 	SortPreferenceKinds       []string                       `json:"sort_preference_kinds" doc:"collection_kind values the sort-preference operations accept" example:"[\"library\",\"user\",\"watchlist\",\"favorites\"]"`
 	CreateDescription         bool                           `json:"create_description" doc:"createCollection stores a description for the acting account" example:"true"`
 	MDBListSearch             bool                           `json:"mdblist_search" doc:"searchMDBListLists and listTopMDBListLists return lists; false when the server has no MDBList API key" example:"true"`
+	MDBListAccountLists       bool                           `json:"mdblist_account_lists" doc:"listMyMDBListLists returns the lists of the acting profile's own MDBList account, and the profile's collections sync that account's private lists; false when the profile has no MDBList watch provider connection or the installed plugin can't read lists" example:"true"`
+	MDBListConnectable        bool                           `json:"mdblist_account_lists_connectable" doc:"The acting profile has no MDBList watch provider connection, and connecting MDBList in Settings › Watch providers would make mdblist_account_lists true; false when mdblist_account_lists is true or the server can't read MDBList lists for any profile" example:"false"`
 	ScheduleTimeZone          CollectionScheduleTimeZone     `json:"schedule_time_zone"`
 	SyncScheduleEditable      bool                           `json:"sync_schedule_editable" doc:"updateCollection accepts sync_schedule on a synced list; false when imports is false" example:"true"`
 	ContainsItem              bool                           `json:"contains_item" doc:"listCollections accepts contains_item and marks the acting profile's own manual collections with contains" example:"true"`
@@ -344,6 +346,40 @@ type MDBListListCollectionOutput struct {
 	Body MDBListListCollection
 }
 
+// MDBListAccountList is a list of the MDBList account behind an API key: one
+// of its own, private ones included, or one it liked.
+type MDBListAccountList struct {
+	Name       string   `json:"name" example:"Weekend picks"`
+	URL        string   `json:"url" format:"uri" doc:"The list page, which a synced collection stores" example:"https://mdblist.com/lists/example-user/weekend-picks"`
+	MediaTypes []string `json:"media_types" enum:"movie,show" doc:"What the list holds; both for a list of movies and shows" example:"[\"movie\"]"`
+	Items      int      `json:"items" example:"42"`
+	Private    bool     `json:"private" doc:"Only the account can see the list; Silo reads it with the key" example:"true"`
+	Dynamic    bool     `json:"dynamic" doc:"MDBList updates the list from its filters" example:"false"`
+	Owned      bool     `json:"owned" doc:"false for a list the account liked" example:"true"`
+}
+
+// MDBListAccountListCollection is the envelope of an MDBList account's lists.
+type MDBListAccountListCollection struct {
+	Collection[MDBListAccountList]
+	Configured bool `json:"configured" doc:"false when there is no MDBList API key to read with; items is then empty and clients hide the choice" example:"true"`
+}
+
+// MDBListAccountListCollectionOutput is an MDBList account lists response.
+type MDBListAccountListCollectionOutput struct {
+	Body MDBListAccountListCollection
+}
+
+func mdblistAccountListsOf(v handlers.MDBListAccountListsView) *MDBListAccountListCollectionOutput {
+	items := make([]MDBListAccountList, 0, len(v.Lists))
+	for _, l := range v.Lists {
+		items = append(items, MDBListAccountList{
+			Name: l.Name, URL: l.URL, MediaTypes: l.MediaTypes, Items: l.Items,
+			Private: l.Private, Dynamic: l.Dynamic, Owned: l.Owned,
+		})
+	}
+	return &MDBListAccountListCollectionOutput{Body: MDBListAccountListCollection{Collection: NewCollection(items), Configured: v.Configured}}
+}
+
 // MDBListSearchInput is the searchMDBListLists request.
 type MDBListSearchInput struct {
 	Q string `query:"q" required:"true" minLength:"1" doc:"Free-text list search" example:"top watched"`
@@ -460,6 +496,8 @@ func registerPersonalCollections(reg *Registry) {
 		"Search MDBList for lists to import.")), reg.searchMDBListLists)
 	Register(reg, read(humaOp(http.MethodGet, Prefix+"/collections/import/mdblist/top", "listTopMDBListLists", "collections",
 		"MDBList's most-liked lists.")), reg.listTopMDBListLists)
+	Register(reg, read(humaOp(http.MethodGet, Prefix+"/collections/import/mdblist/mine", "listMyMDBListLists", "collections",
+		"List the lists of the acting profile's own MDBList account, private ones included, read with its MDBList connection.")), reg.listMyMDBListLists)
 }
 
 func (reg *Registry) personalCollections() (PersonalCollectionService, *Problem) {
@@ -622,6 +660,7 @@ func (reg *Registry) getCollectionCapabilities(ctx context.Context, _ *Capabilit
 			return nil, collectionProblem(err)
 		}
 	}
+	mdblistAccountLists, mdblistConnectable := reg.profileMDBListAccountListsState(ctx)
 	return &CollectionCapabilitiesOutput{Body: CollectionCapabilities{
 		Groups: features.Groups, LoginSharing: true, Imports: features.Imports, Artwork: features.Artwork, ItemReorder: features.ItemReorder,
 		ImportSources:       collectionImportSources(features.Imports),
@@ -635,6 +674,8 @@ func (reg *Registry) getCollectionCapabilities(ctx context.Context, _ *Capabilit
 		SortPreferenceKinds:       NonNil(v.SortPreferenceKinds),
 		CreateDescription:         features.Description,
 		MDBListSearch:             reg.mdblistSearch(),
+		MDBListAccountLists:       features.Imports && mdblistAccountLists,
+		MDBListConnectable:        features.Imports && mdblistConnectable,
 		ScheduleTimeZone:          reg.scheduleTimeZone(),
 		SyncScheduleEditable:      features.Imports,
 		ContainsItem:              true,

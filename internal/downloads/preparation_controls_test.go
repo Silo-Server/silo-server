@@ -157,7 +157,7 @@ func TestPreparationControlsPauseResumeAndCancel(t *testing.T) {
 	exec(`UPDATE download_artifacts SET next_retry_at = now() - interval '1 second' WHERE id = $1`, retrying)
 	exec(`UPDATE download_artifacts SET lease_expires_at = now() - interval '1 second' WHERE id = $1`, running)
 	for {
-		claim, err := repo.ClaimNext(ctx, "worker-drain", time.Minute)
+		claim, err := repo.ClaimNext(ctx, "worker-drain", time.Minute, nil)
 		if errors.Is(err, ErrNoArtifactJob) {
 			break
 		}
@@ -212,7 +212,7 @@ func TestPreparationControlsPauseResumeAndCancel(t *testing.T) {
 	// The stop grace still keeps workers off the resumed job.
 	exec(`UPDATE download_artifacts SET status = 'failed', completed_at = now() WHERE id = $1`, queued)
 	for {
-		claim, err := repo.ClaimNext(ctx, "worker-drain", time.Minute)
+		claim, err := repo.ClaimNext(ctx, "worker-drain", time.Minute, nil)
 		if errors.Is(err, ErrNoArtifactJob) {
 			break
 		}
@@ -591,7 +591,7 @@ func claimRunnable(t *testing.T, repo *ArtifactRepository, pool *pgxpool.Pool) m
 	ctx := context.Background()
 	claimed := map[string]bool{}
 	for {
-		claim, err := repo.ClaimNext(ctx, "worker-drain", time.Minute)
+		claim, err := repo.ClaimNext(ctx, "worker-drain", time.Minute, nil)
 		if errors.Is(err, ErrNoArtifactJob) {
 			return claimed
 		}

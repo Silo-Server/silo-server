@@ -32,6 +32,7 @@ import type { PlaybackConnectionStatus } from "../hooks/usePlaybackSession";
 import type { PlaybackSessionEndReason } from "../player-fetch";
 import { useKeyboardShortcuts } from "../hooks/useKeyboardShortcuts";
 import { usePlayerFullscreenRoot } from "../context/PlayerFullscreenContext";
+import { usePlayerIssueReport } from "../context/PlayerIssueReportContext";
 import { isNativeVideoFullscreen, isPlayerFullscreen, toggleFullscreen } from "../utils/fullscreen";
 import { useIntroSkipPrompt } from "../hooks/useIntroSkipPrompt";
 import { useRemuxSeeking } from "../hooks/useRemuxSeeking";
@@ -825,6 +826,12 @@ export function VideoPlayer({
   // Whether the leave holding leaveInProgressRef is a minimize, which lets go
   // of the guard when it finishes; every other leave exits.
   const minimizeInProgressRef = useRef(false);
+  // A leave that met a minimize holding the guard: a room closing, the host
+  // stopping, or an exit such as a realtime stop. When the minimize finishes,
+  // minimizeSettled bumps so the room effects run again, and an owed exit runs.
+  const leaveAfterMinimizeRef = useRef(false);
+  const exitAfterMinimizeRef = useRef(false);
+  const [minimizeSettled, setMinimizeSettled] = useState(0);
   const [notice, setNotice] = useState<PlaybackNoticeState | null>(null);
   const noticeRef = useRef(notice);
   useEffect(() => {
@@ -872,7 +879,9 @@ export function VideoPlayer({
   const [liveCues, setLiveCues] = useState<ParsedCue[]>([]);
   const [pendingTranslationHandoff, setPendingTranslationHandoff] = useState<{
     language: string;
-    planRevision: number;
+    // The plan the refresh replaces. Its answer is always a new plan, also
+    // when taken on the playing stream under the same `planRevision`.
+    plan: PlanV3;
     existingTrackIndexes: number[];
   } | null>(null);
   const [translationBuffering, setTranslationBuffering] = useState(false);
@@ -1023,6 +1032,12 @@ export function VideoPlayer({
     () => (streamPlayedRef.current ? currentTimeRef.current : subtitleFetchAnchorRef.current),
     [],
   );
+  // Read when a failure is reported: a plan taken on the playing transport (a
+  // subtitle change on the original file) brings its own attempt key, and the
+  // transport effect, which depends on the callback below, must not open the
+  // stream again for it.
+  const planAttemptKeyRef = useRef(plan.plan_attempt_key);
+  planAttemptKeyRef.current = plan.plan_attempt_key;
   const reportCurrentPlanFailure = useCallback(
     (failure: FailureV3): boolean => {
       if (!onPlanFailure) return false;
@@ -1031,7 +1046,7 @@ export function VideoPlayer({
       if (connectionStatusRef.current !== "connected") return true;
       // The revision is part of the key: a reconnect can hand back the same
       // route under the same attempt key, and its transport can fail as well.
-      const failureKey = `${sessionId}:${plan.plan_attempt_key}:${planRevision}`;
+      const failureKey = `${sessionId}:${planAttemptKeyRef.current}:${planRevision}`;
       if (reportedPlanFailureKeyRef.current === failureKey) return true;
       reportedPlanFailureKeyRef.current = failureKey;
       transportFailedForPlanRevisionRef.current = planRevision;
@@ -1046,7 +1061,7 @@ export function VideoPlayer({
       onPlanFailure(failure, resumeAt);
       return true;
     },
-    [onPlanFailure, plan.plan_attempt_key, planRevision, replanPosition, sessionId],
+    [onPlanFailure, planRevision, replanPosition, sessionId],
   );
 
   useEffect(() => {
@@ -2092,7 +2107,11 @@ export function VideoPlayer({
   }, [activeFileId, currentTime, duration, elementMediaPosition, resumeVersion, selectedVersion]);
 
   useEffect(() => {
-    if (!watchTogetherRoomId || !watchTogether.closedReason || leaveInProgressRef.current) {
+    if (!watchTogetherRoomId || !watchTogether.closedReason) {
+      return;
+    }
+    if (leaveInProgressRef.current) {
+      if (minimizeInProgressRef.current) leaveAfterMinimizeRef.current = true;
       return;
     }
 
@@ -2135,6 +2154,7 @@ export function VideoPlayer({
   }, [
     buildExitState,
     flushWatchProgress,
+    minimizeSettled,
     onExit,
     resetLeaveState,
     watchTogether.closedReason,
@@ -2159,7 +2179,11 @@ export function VideoPlayer({
       wasRoomPlayingRef.current = true;
       return;
     }
-    if (!wasRoomPlayingRef.current || leaveInProgressRef.current) return;
+    if (!wasRoomPlayingRef.current) return;
+    if (leaveInProgressRef.current) {
+      if (minimizeInProgressRef.current) leaveAfterMinimizeRef.current = true;
+      return;
+    }
     wasRoomPlayingRef.current = false;
     leaveInProgressRef.current = true;
     setIsLeaving(true);
@@ -2189,6 +2213,7 @@ export function VideoPlayer({
   }, [
     buildExitState,
     flushWatchProgress,
+    minimizeSettled,
     onExit,
     showWatchTogetherNotice,
     watchTogether.closedReason,
@@ -2199,7 +2224,14 @@ export function VideoPlayer({
 
   const handleLeave = useCallback(
     async (action: "exit" | "minimize") => {
-      if (leaveInProgressRef.current) return;
+      if (leaveInProgressRef.current) {
+        // An exit asked for while a minimize finishes still exits after it.
+        if (action === "exit" && minimizeInProgressRef.current) {
+          exitAfterMinimizeRef.current = true;
+          leaveAfterMinimizeRef.current = true;
+        }
+        return;
+      }
 
       // A replaced room's minimize exits instead.
       const minimizes = action === "minimize" && !!onMinimize && !watchTogether.replacementReason;
@@ -2236,6 +2268,10 @@ export function VideoPlayer({
         if (action === "minimize") {
           minimizeInProgressRef.current = false;
           resetLeaveState();
+          if (leaveAfterMinimizeRef.current) {
+            leaveAfterMinimizeRef.current = false;
+            setMinimizeSettled((n) => n + 1);
+          }
         }
       }
     },
@@ -2245,6 +2281,13 @@ export function VideoPlayer({
   const handleExit = useCallback(async () => {
     await handleLeave("exit");
   }, [handleLeave]);
+
+  // Runs an exit that arrived while a minimize held the guard.
+  useEffect(() => {
+    if (!exitAfterMinimizeRef.current || leaveInProgressRef.current) return;
+    exitAfterMinimizeRef.current = false;
+    void handleExit();
+  }, [handleExit, minimizeSettled]);
 
   // The server ended the session for good (an administrator stopped it while
   // this player could not be told directly, or it stayed paused too long):
@@ -2335,8 +2378,7 @@ export function VideoPlayer({
   useEffect(() => {
     if (!pendingTranslationHandoff || replanning) return;
 
-    const refreshSettled =
-      planRevision !== pendingTranslationHandoff.planRevision || replanError !== null;
+    const refreshSettled = plan !== pendingTranslationHandoff.plan || replanError !== null;
     if (!refreshSettled) return;
 
     const normalizedLanguage = pendingTranslationHandoff.language.trim().toLowerCase();
@@ -2355,7 +2397,7 @@ export function VideoPlayer({
   }, [
     handleSubtitleSelect,
     pendingTranslationHandoff,
-    planRevision,
+    plan,
     replanError,
     replanning,
     subtitleUrls,
@@ -2533,7 +2575,7 @@ export function VideoPlayer({
             const language = event.payload.language.trim().toLowerCase();
             setPendingTranslationHandoff({
               language: event.payload.language,
-              planRevision,
+              plan,
               existingTrackIndexes: subtitleUrls
                 .filter(
                   (track) =>
@@ -2576,7 +2618,7 @@ export function VideoPlayer({
       onApplySubtitleTrack,
       onRealtimeEvent,
       onRefreshSubtitles,
-      planRevision,
+      plan,
       resumeFromTranslationPause,
       reportSubtitleFailure,
       sessionId,
@@ -4000,7 +4042,7 @@ export function VideoPlayer({
     coverCrop,
     videoAspect,
   } = useSubtitleLayout(containerRef, videoRef, subtitleSettings.position, videoFit);
-  // Scale cue text with the rendered video so subtitles stay proportionally
+  // Scale cue text with the player window so subtitles stay proportionally
   // the same size as the window grows or shrinks.
   const scaledCueStyle = useMemo(
     () => ({
@@ -4437,6 +4479,36 @@ export function VideoPlayer({
       browserEngineActive ? null : videoRef.current,
     );
   }, [browserEngineActive, fullscreenRootRef]);
+
+  // The report form opens over the page, so the player pauses (outside a
+  // watch party, where pausing would pause everyone) and leaves fullscreen.
+  const onReportProblem = usePlayerIssueReport();
+  const handleReportProblem = useCallback(() => {
+    if (!onReportProblem) return;
+    const video = videoRef.current;
+    if (video && !video.paused && !watchTogetherRoomId) setPlayback("pause");
+    // iPhone's native video fullscreen too, or the form opens behind it.
+    if (isPlayerFullscreen(video)) toggleFullscreen(null, video);
+    const quality = video?.getVideoPlaybackQuality?.();
+    onReportProblem({
+      sessionId,
+      positionSeconds: currentTime,
+      fileId: activeFileId ?? selectedVersion?.file_id,
+      subtitleDelayMs: subtitleDelayMs || undefined,
+      droppedFrames: quality?.droppedVideoFrames,
+      decodeEngine: browserEngineActive ? "browser" : "native",
+    });
+  }, [
+    activeFileId,
+    browserEngineActive,
+    currentTime,
+    onReportProblem,
+    selectedVersion?.file_id,
+    sessionId,
+    setPlayback,
+    subtitleDelayMs,
+    watchTogetherRoomId,
+  ]);
 
   const handleSurfaceTap = useCallback(
     (event?: React.MouseEvent<HTMLElement>) => {
@@ -6120,6 +6192,7 @@ export function VideoPlayer({
           markerEditAvailable={markerEditor.canEdit}
           markerEditActive={markerEditor.editing}
           onToggleMarkerEdit={markerEditor.editing ? markerEditor.cancel : markerEditor.begin}
+          onReportProblem={onReportProblem ? handleReportProblem : undefined}
           volume={volume}
           muted={muted}
           isFullscreen={isFullscreen}

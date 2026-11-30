@@ -71,6 +71,7 @@ because each request reads the session, profile, and blob stores.
 | `GET /Localization/Cultures` | Language choices with two- and three-letter ISO codes. Accepts case-insensitive paths, including `/Localization/cultures`. |
 | `GET /UserViews/GroupingOptions`, `/Users/{userId}/GroupingOptions` | Authenticated empty array; library grouping is unsupported. The legacy alias requires the current profile's user ID. |
 | `GET /SyncPlay/List` | Authenticated empty array for client discovery. Group playback remains unsupported and user policy reports `SyncPlayAccess: "None"`. |
+| `GET /Plugins`, `GET /Packages` | Authenticated empty arrays; Silo has no Jellyfin plugins. Infuse lists both while adding a server and fails the add when either request fails. Jellyfin restricts both to administrators; Silo answers every signed-in user, as every compat user reports `IsAdministrator: false`. Paths match case-insensitively. Installing or configuring plugins is not served. |
 
 User-data updates support `Played`, `IsFavorite`, `PlaybackPositionTicks`,
 `PlayedPercentage`, `LastPlayedDate`, and `PlayCount` values 0 or 1. Omitted
@@ -256,9 +257,10 @@ recursively even without `Recursive`. A non-recursive library browse whose
 `Episode` comes only from `ExcludeItemTypes` returns the library's direct
 children, which are never episodes. `IsFavorite=true` and an `Ids` list
 narrow both parts the same way, so `Ids` with a type filter that names
-`Episode` returns the named episodes. On such a lookup a series or season
-`ParentId` keeps only its own episodes, and a collection `ParentId` lists
-none of the named episodes. Without `IncludeItemTypes` or `ExcludeItemTypes`,
+`Episode` returns the named episodes. A series or season `ParentId` keeps
+such a lookup to its own episodes, as in Jellyfin, and a collection
+`ParentId` keeps it to the collection's members, the episodes of an
+episode-scoped smart collection included. Without `IncludeItemTypes` or `ExcludeItemTypes`,
 a favorites request at the user root or a recursive one under a library
 `ParentId`, and an `Ids` lookup that also filters or sorts, ask for every type,
 as in Jellyfin, so they return favorite or named episodes the same way. A
@@ -267,6 +269,9 @@ browse without a type filter, favorites or `Ids` still lists no episodes.
 `/Shows/{id}/Episodes` accepts numeric `Season`, `SeasonId`, `StartItemId`,
 `StartIndex`, and `Limit`. As in Jellyfin 12.1, an explicit `SeasonId` selects
 its owning series and takes precedence over the path series and numeric season.
+`SortBy=SortName` keeps season and episode order on this route and on series
+and season `/Items?ParentId=` episode listings, as on the flat episode browse
+above, and `SortBy=Name` sorts by episode title.
 When `Limit` is omitted, episode listings on this route and series/season
 `/Items?ParentId=` requests use a 1,000-row page. Explicit limits retain their
 requested page size, subject to the 1,000-row cap; `Limit=0` requests only the
@@ -484,7 +489,14 @@ unless the body names a `MediaSourceId`. A stale body `MediaSourceId` falls back
 to the route's version, and a route version the item no longer has answers
 `404`. The negotiated session keeps that media-source id as its route item id,
 in the form Silo sends it, so the stream URLs it hands out and later session
-reports can carry that id.
+reports can carry that id. When a client instead negotiates `PlaybackInfo` on
+the item id and then opens a stream or manifest route under an offered
+`MediaSources[i].Id` (as Kodi's JellyCon does with
+`/Videos/{mediaSourceId}/stream?static=True&PlaySessionId=...&MediaSourceId={mediaSourceId}`),
+`PlaySessionId` grants, per-play `tag` grants, and token-authenticated route
+resolution accept that offered media-source id in the item position as long as
+any `MediaSourceId` parameter matches it. The credential-less address-only
+static-stream grant still requires the negotiated route item id.
 
 Media-source ids take Jellyfin's Guid form, 32 lowercase hex digits without
 dashes, like user ids. Infuse cuts a dashed `MediaSourceId` at its first dash

@@ -173,6 +173,7 @@ export default function SeasonContent({
               compactMobile
               item={item}
               contentId={item.content_id}
+              reportKind="season"
               canAddToCollection={false}
               watchTogether={watchTogether.menu}
               playHref={firstEpisode ? `/watch/${firstEpisode.content_id}` : undefined}
