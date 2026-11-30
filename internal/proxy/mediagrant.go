@@ -13,6 +13,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/Silo-Server/silo-server/internal/auth"
+	"github.com/Silo-Server/silo-server/internal/httpstream"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/streamtoken"
 )
@@ -183,7 +184,7 @@ func (s *Server) handleGrantIdentity(w http.ResponseWriter, r *http.Request) {
 			info := sessionInfo(s.tracker, &claims, "remux")
 			release := s.tracker.Hold(r.Context(), info)
 			defer release(context.WithoutCancel(r.Context()))
-			s.relayGrantToTranscodeNode(w, r, &claims, "/remux/"+transcodeTransportIDFromClaims(&claims))
+			s.relayGrantToTranscodeNode(w, r, &claims, "/remux/"+transcodeTransportIDFromClaims(&claims), httpstream.WholeStream)
 		} else {
 			s.serveRemuxClaims(w, r, &claims)
 		}
@@ -207,7 +208,7 @@ func (s *Server) handleGrantTranscodeManifest(w http.ResponseWriter, r *http.Req
 		return
 	}
 	s.touchTranscodeSession(r, &claims)
-	s.relayGrantToTranscodeNode(w, r, &claims, "/transcode/"+transcodeTransportIDFromClaims(&claims)+"/master.m3u8")
+	s.relayGrantToTranscodeNode(w, r, &claims, "/transcode/"+transcodeTransportIDFromClaims(&claims)+"/master.m3u8", httpstream.NotMedia)
 }
 
 func (s *Server) handleGrantTranscodeSegment(w http.ResponseWriter, r *http.Request) {
@@ -223,7 +224,7 @@ func (s *Server) handleGrantTranscodeSegment(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	s.touchTranscodeSession(r, &claims)
-	s.relayGrantToTranscodeNode(w, r, &claims, "/transcode/"+transcodeTransportIDFromClaims(&claims)+"/segment/"+chi.URLParam(r, "name"))
+	s.relayGrantToTranscodeNode(w, r, &claims, "/transcode/"+transcodeTransportIDFromClaims(&claims)+"/segment/"+chi.URLParam(r, "name"), deliveredSegment(chi.URLParam(r, "name")))
 }
 
 // refuseSupersededGrantTransport answers a request from a playlist whose
@@ -261,12 +262,12 @@ func requireGrantPlaybackEndpointV3(w http.ResponseWriter, claims *streamtoken.C
 // descriptor (it re-verifies it independently and can re-spawn ffmpeg from it
 // after its own restart), so the credential the client was promised it would
 // never see stays strictly on the proxy→node hop.
-func (s *Server) relayGrantToTranscodeNode(w http.ResponseWriter, r *http.Request, claims *streamtoken.Claims, path string) {
+func (s *Server) relayGrantToTranscodeNode(w http.ResponseWriter, r *http.Request, claims *streamtoken.Claims, path string, segment int) {
 	// The token transcode routes attach in their handlers; this is the only path
 	// the two grant transcode handlers take, so attaching once here is the
 	// equivalent hook. The proxy→node hop itself stays internal_relay.
 	attachStream(r.Context(), claims)
-	noteDelivery(r, claims)
+	noteDelivery(r, claims, segment)
 	cfg := s.watcher.Config()
 	forwardToken := ""
 	if cfg != nil && cfg.Auth.JWTSecret != "" {

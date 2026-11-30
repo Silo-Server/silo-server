@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -36,6 +37,9 @@ type testCompatSessionManager struct {
 	detached []compatDetachedEnd
 	// startErr fails StartSession.
 	startErr error
+	// delivered records the segments TouchPlayback was told about.
+	deliveredMu sync.Mutex
+	delivered   []int
 }
 
 type compatDetachedEnd struct {
@@ -124,7 +128,12 @@ func (m *testCompatSessionManager) UpdateProgress(sessionID string, position flo
 	return nil
 }
 
-func (m *testCompatSessionManager) TouchPlayback(string, int) (bool, error) { return false, nil }
+func (m *testCompatSessionManager) TouchPlayback(_ string, segment int) (bool, error) {
+	m.deliveredMu.Lock()
+	defer m.deliveredMu.Unlock()
+	m.delivered = append(m.delivered, segment)
+	return true, nil
+}
 
 func (m *testCompatSessionManager) BeginTransport(sessionID string) error {
 	m.beginTransportCalls = append(m.beginTransportCalls, sessionID)

@@ -1,0 +1,133 @@
+package planstore
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/Silo-Server/silo-server/internal/playback"
+)
+
+var _ playback.SharedProgressStore = (*Postgres)(nil)
+
+func isUUID(id string) bool { return uuid.Validate(id) == nil }
+
+// SaveProgress records on each session's lifecycle row how long ago it made
+// progress. A session whose ID is not a UUID has no row. Like every statement
+// that locks several lifecycle rows, it locks them in session order, so two of
+// them cannot deadlock.
+func (s *Postgres) SaveProgress(ctx context.Context, ages map[string]time.Duration) error {
+	ids := make([]string, 0, len(ages))
+	seconds := make([]float64, 0, len(ages))
+	for id, age := range ages {
+		if !isUUID(id) {
+			continue
+		}
+		ids = append(ids, id)
+		seconds = append(seconds, age.Seconds())
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	_, err := s.db.Exec(ctx, `
+		WITH locked AS MATERIALIZED (
+			SELECT lc.session_id, v.age FROM playback_session_lifecycle lc
+			JOIN unnest($1::uuid[], $2::float8[]) AS v(session_id, age) ON lc.session_id = v.session_id
+			WHERE lc.state <> 'stopped'
+			ORDER BY lc.session_id FOR UPDATE OF lc
+		)
+		UPDATE playback_session_lifecycle lc
+		SET activity_at = GREATEST(lc.activity_at, NOW() - make_interval(secs => locked.age))
+		FROM locked WHERE lc.session_id = locked.session_id AND lc.state <> 'stopped'`, ids, seconds)
+	return err
+}
+
+// ProgressAge reads how long ago the play last made progress on any server.
+func (s *Postgres) ProgressAge(ctx context.Context, sessionID string) (time.Duration, bool, error) {
+	if !isUUID(sessionID) {
+		return 0, false, nil
+	}
+	var seconds *float64
+	err := s.db.QueryRow(ctx, `
+		SELECT EXTRACT(EPOCH FROM clock_timestamp() - `+playback.SharedProgressSQL+`)::float8
+		FROM playback_session_lifecycle lc WHERE lc.session_id = $1`, sessionID).Scan(&seconds)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, false, nil
+	}
+	if err != nil {
+		return 0, false, err
+	}
+	if seconds == nil {
+		return 0, false, nil
+	}
+	return time.Duration(*seconds * float64(time.Second)), true, nil
+}
+
+// ExpireStalled ends a native or Audiobookshelf play under stopID only if no
+// server has seen it progress for playback.NoProgressSessionGrace plus
+// playback.SharedProgressMargin, by the database's clock.
+//
+// The attempt is locked first, as every other stop does, so it ends once, and
+// the lifecycle row is read by a second statement, which sees media saved while
+// this one waited. The play's pause state does not matter. A play without an
+// attempt (Audiobookshelf) has nothing to stop here, and its caller records the
+// end. It reports whether the play is over.
+func (s *Postgres) ExpireStalled(ctx context.Context, sessionID, stopID string) (bool, error) {
+	if !isUUID(stopID) {
+		return false, playback.ErrInvalidStopIDV3
+	}
+	if !isUUID(sessionID) {
+		return false, nil
+	}
+	tx, err := s.db.BeginTx(ctx, pgx.TxOptions{})
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	var stopped bool
+	err = tx.QueryRow(ctx, `
+		SELECT stopped_at IS NOT NULL FROM playback_v3_attempts
+		WHERE session_id = $1::uuid AND expires_at > NOW()
+		FOR UPDATE`, sessionID).Scan(&stopped)
+	hasAttempt := err == nil
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return false, err
+	}
+	if stopped {
+		return true, nil
+	}
+	var state string
+	var stalled bool
+	err = tx.QueryRow(ctx, `
+		SELECT lc.state, COALESCE(`+playback.SharedProgressSQL+` <= clock_timestamp() - make_interval(secs => $2), FALSE)
+		FROM playback_session_lifecycle lc WHERE lc.session_id = $1`, sessionID,
+		(playback.NoProgressSessionGrace+playback.SharedProgressMargin).Seconds()).Scan(&state, &stalled)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return false, nil
+		}
+		return false, err
+	}
+	if !hasAttempt {
+		return stalled || state == "stopped", nil
+	}
+	if !stalled {
+		return false, nil
+	}
+	if _, err := tx.Exec(ctx, `
+		UPDATE playback_v3_attempts
+		SET stopped_at = NOW(),
+		    stop_id = $2::uuid,
+		    stop_receipt = jsonb_strip_nulls(jsonb_build_object('stop_id', $2::uuid::text, 'accepted', last_sample)),
+		    updated_at = NOW()
+		WHERE session_id = $1::uuid`, sessionID, stopID); err != nil {
+		return false, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return false, err
+	}
+	return true, nil
+}

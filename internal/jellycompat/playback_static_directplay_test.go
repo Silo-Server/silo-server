@@ -97,14 +97,19 @@ func TestHandleVideoStream_StaticBypassesNegotiatedCapabilityRejection(t *testin
 	}
 }
 
-// serveStaticStream issues a GET /Videos/{id}/stream with the given raw query
-// (no leading "?"), the chi "id" route param, and a compat session in context.
+// serveStaticStream is requestStaticStream for a GET.
 func serveStaticStream(handler *PlaybackHandler, encodedID, rawQuery string) *httptest.ResponseRecorder {
+	return requestStaticStream(handler, "GET", encodedID, rawQuery)
+}
+
+// requestStaticStream requests /Videos/{id}/stream with the given raw query
+// (no leading "?"), the chi "id" route param, and a compat session in context.
+func requestStaticStream(handler *PlaybackHandler, method, encodedID, rawQuery string) *httptest.ResponseRecorder {
 	target := "/Videos/" + encodedID + "/stream"
 	if rawQuery != "" {
 		target += "?" + rawQuery
 	}
-	req := httptest.NewRequest("GET", target, nil)
+	req := httptest.NewRequest(method, target, nil)
 	routeCtx := chi.NewRouteContext()
 	routeCtx.URLParams.Add("id", encodedID)
 	ctx := context.WithValue(req.Context(), chi.RouteCtxKey, routeCtx)
@@ -116,33 +121,31 @@ func serveStaticStream(handler *PlaybackHandler, encodedID, rawQuery string) *ht
 	return rec
 }
 
-// A progressive response this server serves for a play stamps the shared play
-// row's progress, so another server holding a stale copy cannot retire it.
-func TestHandleVideoStreamStampsPlaybackProgress(t *testing.T) {
+// The bytes of a progressive response are the play's progress. Opening one that
+// delivers nothing, as a HEAD does, is not.
+func TestHandleVideoStreamDeliveryIsPlaybackProgress(t *testing.T) {
 	handler, encodedID, _ := newStaticDirectPlayHandler(t)
 	sourceID := NewResourceIDCodec().EncodeIntID(EncodedIDMediaSource, 42)
-	handler.sessionMgr = &testCompatSessionManager{sessions: map[string]*playback.Session{
+	sessions := &testCompatSessionManager{sessions: map[string]*playback.Session{
 		"upstream-1": {ID: "upstream-1", MediaFileID: 42, PlayMethod: playback.PlayDirect, BasePlayMethod: playback.PlayDirect},
 	}}
-	stale := time.Now().Add(-staticStreamGrantTouchInterval - time.Minute)
+	handler.sessionMgr = sessions
 	handler.playbackStore.Put(PlaybackSession{
 		ID: "play-1", CompatToken: "token-1", ItemID: "movie-1", RouteItemID: encodedID, UserID: "user-1",
-		UpstreamSessionID: "upstream-1", UpstreamPlayMethod: "direct", UpstreamMediaFileID: 42, LastPlaybackAt: stale,
+		UpstreamSessionID: "upstream-1", UpstreamPlayMethod: "direct", UpstreamMediaFileID: 42,
 		MediaSources: []PlaybackMediaSource{{
 			ID: sourceID, FileID: 42, Version: catalog.FileVersion{FileID: 42, Container: "mkv", Duration: 3600},
 			SupportsDirectPlay: true, SupportsDirectStream: true,
 		}},
 	})
-
-	rec := serveStaticStream(handler, encodedID, "Static=true&PlaySessionId=play-1&MediaSourceId="+url.QueryEscape(sourceID))
-	if rec.Code != 200 {
+	query := "Static=true&PlaySessionId=play-1&MediaSourceId=" + url.QueryEscape(sourceID)
+	if rec := requestStaticStream(handler, "HEAD", encodedID, query); rec.Code != 200 || len(sessions.delivered) != 0 {
+		t.Fatalf("HEAD = %d, delivered %v; want 200 and nothing", rec.Code, sessions.delivered)
+	}
+	if rec := serveStaticStream(handler, encodedID, query); rec.Code != 200 {
 		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
 	}
-	play, ok := handler.playbackStore.Get("play-1")
-	if !ok || play.UpstreamSessionID != "upstream-1" {
-		t.Fatalf("play = %+v, %v, want it still on its upstream session", play, ok)
-	}
-	if !play.LastPlaybackAt.After(stale) {
-		t.Fatal("a progressive response did not stamp the play's progress")
+	if len(sessions.delivered) != 1 || sessions.delivered[0] != playback.WholeStream {
+		t.Fatalf("delivered %v, want one whole stream", sessions.delivered)
 	}
 }

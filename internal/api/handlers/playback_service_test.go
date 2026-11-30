@@ -862,42 +862,61 @@ func TestExpiryDefersToAStoppedOrActiveRow(t *testing.T) {
 	})
 }
 
-// A copy reaped for stalled progress can have newer contact than the row's last
-// sample when its playlist polls land here and the play's reports elsewhere. A
-// sample it never saw that pauses the play, or moves it, is another replica's
-// live play: this copy must not stop it.
-func TestStalledCopyDefersToAnUnseenPauseOrMove(t *testing.T) {
-	for name, sample := range map[string]playback.ProgressSampleV3{
-		"paused elsewhere": {Sequence: 9, Position: 42, IsPaused: true},
-		"moved elsewhere":  {Sequence: 9, Position: 900},
-	} {
-		t.Run(name, func(t *testing.T) {
-			synctest.Test(t, func(t *testing.T) {
-				f := newPlaybackServiceFixture(t)
-				f.session.Position = 42
-				store := f.handler.PlanStoreV3.(playback.ProgressStoreV3)
-				if _, err := store.ApplyProgress(context.Background(), f.session.ID, sample); err != nil {
-					t.Fatal(err)
-				}
-				stalled := time.Now().Add(-playback.NoProgressSessionGrace - time.Minute)
-				f.session.LastPlaybackAt, f.session.PlanCommittedAt = stalled, stalled
-				time.Sleep(time.Second) //nolint:forbidigo // synctest's fake clock: contact must be newer than the sample
-				if err := f.manager.TouchActivity(f.session.ID); err != nil {
-					t.Fatal(err)
-				}
-				if expired := f.manager.CleanStale(); len(expired) != 1 {
-					t.Fatalf("reaped %d sessions, want the stalled copy", len(expired))
-				}
-				synctest.Wait()
-				record, err := f.handler.PlanStoreV3.GetAttempt(context.Background(), f.session.ID)
-				if err != nil {
-					t.Fatal(err)
-				}
-				if record.StoppedAt != nil {
-					t.Fatalf("a stale copy stopped a play another replica holds, at %v", record.StoppedAt)
-				}
-			})
-		})
+// endingStore is a plan store whose shared progress ends every stalled play.
+type endingStore struct {
+	*playback.MemoryPlanStoreV3
+}
+
+func (endingStore) SaveProgress(context.Context, map[string]time.Duration) error { return nil }
+
+func (endingStore) ProgressAge(context.Context, string) (time.Duration, bool, error) {
+	return 0, false, nil
+}
+
+func (s endingStore) ExpireStalled(ctx context.Context, sessionID, stopID string) (bool, error) {
+	_, _, err := s.StopAttempt(ctx, sessionID, stopID, nil)
+	return err == nil, err
+}
+
+// The shared store's answer on a stalled copy is final: the play it ended gets
+// its one expired end and loses its tokens, even though the last report makes
+// the copy look like another server's is newer.
+func TestStalledPlayTheStoreEndedIsFinished(t *testing.T) {
+	f := newPlaybackServiceFixture(t)
+	admin := &lockedPlaybackAdminStore{}
+	f.handler.AdminStore = admin
+	f.handler.StoreProvider = testUserStoreProvider{store: newPlaybackTestStore(t)}
+	f.handler.fileResolver = testPlaybackFileResolver{file: &models.MediaFile{ID: 100, ContentID: "movie-1", Duration: 3600}}
+	f.handler.StreamDeny = relayStreamDeny(t)
+	f.handler.UseSharedPlanStore(endingStore{f.handler.PlanStoreV3.(*playback.MemoryPlanStoreV3)})
+	if err := f.manager.TouchActivity(f.session.ID); err != nil {
+		t.Fatal(err)
+	}
+	store := f.handler.PlanStoreV3.(playback.ProgressStoreV3)
+	if _, err := store.ApplyProgress(t.Context(), f.session.ID, playback.ProgressSampleV3{Sequence: 1, Position: 42}); err != nil {
+		t.Fatal(err)
+	}
+	stalled := time.Now().Add(-playback.NoProgressSessionGrace - time.Minute)
+	f.session.LastPlaybackAt, f.session.PlanCommittedAt = stalled, stalled
+	expired := f.manager.CleanStale()
+	if len(expired) != 1 {
+		t.Fatalf("removed %d copies, want the stalled one", len(expired))
+	}
+	// The expire hook already runs this in the background; a second run must
+	// change nothing more.
+	f.handler.expireSessionCopy(t.Context(), expired[0])
+	deadline := time.Now().Add(5 * time.Second)
+	for len(admin.recorded()) == 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("the ended play recorded no end")
+		}
+		time.Sleep(10 * time.Millisecond) //nolint:forbidigo // polls observable state: the recorded end
+	}
+	if history := admin.recorded(); len(history) != 1 || history[0].EndReason != PlaybackEndExpired {
+		t.Fatalf("history = %+v, want one expired end", history)
+	}
+	if !f.handler.StreamDeny.Denied(t.Context(), f.session.ID) {
+		t.Fatal("the ended play kept its tokens")
 	}
 }
 

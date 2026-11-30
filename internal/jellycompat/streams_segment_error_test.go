@@ -8,7 +8,9 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -16,6 +18,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/noderouting"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/tonemap"
 )
@@ -253,111 +256,42 @@ func TestHandleAudioV2HLSSegmentDoesNotReconstructStaleAudioRecipe(t *testing.T)
 	}
 }
 
-// A media segment request moves the upstream session's progress clock, unless
-// it is the segment just served; a playlist request does not. A counted
-// segment also stamps the shared play row, at most every
-// staticStreamGrantTouchInterval, and a re-fetched one does not.
-func TestHLSSegmentIsPlaybackProgress(t *testing.T) {
-	version := testCompatVersion()
-	source := testCompatSource(NewResourceIDCodec(), version)
-	inputPath := filepath.Join(t.TempDir(), "movie.mkv")
-	if err := os.WriteFile(inputPath, []byte("video"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	// The master manifest bound this local route.
-	recipe := playback.NewRecipeCard(7, "profile-1", source.FileID, "", playback.TranscodeOpts{SessionID: "upstream-1", InputPath: inputPath})
-	store := NewPlaybackSessionStore(time.Hour, nil)
-	store.Put(PlaybackSession{
-		ID: "play-1", CompatToken: "compat-token", RouteItemID: "item", UpstreamSessionID: "upstream-1",
-		UpstreamPlayMethod: "transcode", MediaSources: []PlaybackMediaSource{source},
-		Recipe: &recipe, RoutingAssignment: compatLocalVideoAPIRoutingAssignment(),
-	})
-	sessions := playback.NewSessionManager(0, 0)
-	sessions.RegisterReconstructed(&playback.Session{
-		ID: "upstream-1", UserID: 7, ProfileID: "profile-1", MediaFileID: version.FileID, PlayMethod: playback.PlayTranscode,
-	})
-	handler := &PlaybackHandler{
-		playbackStore: store,
-		sessionMgr:    sessions,
-		fileResolver:  testCompatFileResolver{file: &models.MediaFile{ID: version.FileID, FilePath: inputPath}},
-		TranscodeDir:  t.TempDir(),
-		FFmpegPath:    writeCompatTestFFmpeg(t),
-		HWAccel:       playback.HWAccelNone,
-		tm:            keyedTranscodeManager(),
-	}
-	handler.tm.Sessions = sessions
-	t.Cleanup(func() {
-		if live := handler.tm.GetTranscodeSession("upstream-1"); live != nil {
-			_ = live.Close()
-		}
-	})
-	request := func(segment string) *http.Request {
-		path := "/Videos/item/hls/play-1/stream.m3u8?MediaSourceId=" + source.ID
+// A Jellyfin segment is playback progress once its bytes reach the client. A
+// playlist, an init segment and a segment the node fails are not, however often
+// the client asks.
+func TestHLSSegmentDeliveryIsPlaybackProgress(t *testing.T) {
+	var status atomic.Int64
+	node := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(int(status.Load()))
+		_, _ = w.Write([]byte("media"))
+	}))
+	t.Cleanup(node.Close)
+	f := newCompatMoveFixtureOn(t, node.URL, false, noderouting.EgressAPI)
+	for _, tc := range []struct {
+		name, segment, container string
+		status                   int
+		want                     []int
+	}{
+		{"init segment", "init", "mp4", http.StatusOK, nil},
+		{"failed segment", "seg_00019", "ts", http.StatusNotFound, nil},
+		{"segment", "seg_00019", "ts", http.StatusOK, []int{19}},
+	} {
+		status.Store(int64(tc.status))
+		f.sessions.delivered = nil
 		routeCtx := chi.NewRouteContext()
-		routeCtx.URLParams.Add("id", "item")
+		routeCtx.URLParams.Add("id", "item-1")
 		routeCtx.URLParams.Add("playlistId", "play-1")
-		ctx := t.Context()
-		if segment != "" {
-			path = "/Videos/item/hls/play-1/" + segment + ".ts?MediaSourceId=" + source.ID
-			routeCtx.URLParams.Add("segmentId", segment)
-			routeCtx.URLParams.Add("segmentContainer", "ts")
-			// The clock moves before the segment is opened, so the request
-			// needs no media: a client that already went away ends it there.
-			var cancel context.CancelFunc
-			ctx, cancel = context.WithCancel(ctx)
-			cancel()
-		}
-		ctx = context.WithValue(ctx, chi.RouteCtxKey, routeCtx)
+		routeCtx.URLParams.Add("segmentId", tc.segment)
+		routeCtx.URLParams.Add("segmentContainer", tc.container)
+		ctx := context.WithValue(t.Context(), chi.RouteCtxKey, routeCtx)
 		ctx = context.WithValue(ctx, compatSessionKey, &Session{Token: "compat-token", StreamAppUserID: 7})
-		return httptest.NewRequest(http.MethodGet, path, nil).WithContext(ctx)
-	}
-	moved := func(serve func(http.ResponseWriter, *http.Request), segment string) bool {
-		t.Helper()
-		before, err := sessions.GetSession("upstream-1")
-		if err != nil {
-			t.Fatal(err)
+		recorder := httptest.NewRecorder()
+		f.handler.HandleHLSSegment(recorder, httptest.NewRequest(http.MethodGet, "/Videos/item-1/hls/play-1/"+tc.segment+"."+tc.container, nil).WithContext(ctx))
+		if recorder.Code != tc.status {
+			t.Fatalf("%s: status = %d %s, want %d", tc.name, recorder.Code, recorder.Body.String(), tc.status)
 		}
-		serve(httptest.NewRecorder(), request(segment))
-		after, err := sessions.GetSession("upstream-1")
-		if err != nil {
-			t.Fatal(err)
+		if !slices.Equal(f.sessions.delivered, tc.want) {
+			t.Errorf("%s: delivered %v, want %v", tc.name, f.sessions.delivered, tc.want)
 		}
-		return after.LastPlaybackAt.After(before.LastPlaybackAt)
-	}
-	if moved(handler.HandleHLSManifest, "") {
-		t.Fatal("a playlist request moved the progress clock")
-	}
-	if !moved(handler.HandleHLSSegment, "seg_00003") {
-		t.Fatal("a segment request did not move the progress clock")
-	}
-	if moved(handler.HandleHLSSegment, "seg_00003") {
-		t.Fatal("the segment just served moved the progress clock again")
-	}
-
-	stale := time.Now().Add(-staticStreamGrantTouchInterval - time.Minute)
-	stamp := func(segment string) time.Time {
-		t.Helper()
-		handler.HandleHLSSegment(httptest.NewRecorder(), request(segment))
-		play, ok := store.Get("play-1")
-		if !ok {
-			t.Fatal("play session is gone")
-		}
-		return play.LastPlaybackAt
-	}
-	if err := store.Update("play-1", func(current *PlaybackSession) error {
-		current.LastPlaybackAt = stale
-		return nil
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if got := stamp("seg_00003"); !got.Equal(stale) {
-		t.Fatal("a re-fetched segment stamped the play's progress")
-	}
-	stamped := stamp("seg_00004")
-	if !stamped.After(stale) {
-		t.Fatal("a counted segment did not stamp the play's progress")
-	}
-	if got := stamp("seg_00005"); !got.Equal(stamped) {
-		t.Fatal("a second counted segment inside the throttle stamped the play's progress again")
 	}
 }

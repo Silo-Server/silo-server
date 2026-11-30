@@ -785,7 +785,7 @@ func (s *Server) serveDirectPlayClaims(w http.ResponseWriter, r *http.Request, c
 	// Attach here rather than at the call sites so both the token routes and the
 	// grant routes attribute their bytes to the viewer.
 	attachStream(r.Context(), claims)
-	noteDelivery(r, claims)
+	noteDelivery(r, claims, httpstream.WholeStream)
 	info := sessionInfo(s.tracker, claims, "direct_play")
 	// Lets the web player, on another origin, read which protocol this
 	// connection speaks, so it does not send parallel ranges over HTTP/2 or
@@ -1033,7 +1033,7 @@ func (s *Server) relayProgressiveRemux(w http.ResponseWriter, r *http.Request, c
 		return
 	}
 	attachStream(r.Context(), claims)
-	noteDelivery(r, claims)
+	noteDelivery(r, claims, httpstream.WholeStream)
 	info := sessionInfo(s.tracker, claims, "remux")
 	release := s.tracker.Hold(r.Context(), info)
 	defer release(context.WithoutCancel(r.Context()))
@@ -1059,7 +1059,7 @@ func (s *Server) serveRemuxClaims(w http.ResponseWriter, r *http.Request, claims
 	}
 	// See serveDirectPlayClaims: shared by the token and grant routes.
 	attachStream(r.Context(), claims)
-	noteDelivery(r, claims)
+	noteDelivery(r, claims, httpstream.WholeStream)
 	// A HEAD probe returns before the remux starts, so it is not an active
 	// stream and must not count against this proxy's capacity.
 	if r.Method != http.MethodHead {
@@ -1096,7 +1096,7 @@ func (s *Server) handleTranscodeManifest(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	attachStream(r.Context(), claims)
-	noteDelivery(r, claims)
+	noteDelivery(r, claims, httpstream.NotMedia)
 	s.touchTranscodeSession(r, claims)
 	s.proxyToTranscodeNode(w, r, claims, "/transcode/"+transcodeTransportIDFromClaims(claims)+"/master.m3u8", chi.URLParam(r, "token"))
 }
@@ -1107,9 +1107,9 @@ func (s *Server) handleTranscodeSegment(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	attachStream(r.Context(), claims)
-	noteDelivery(r, claims)
-	s.touchTranscodeSession(r, claims)
 	name := chi.URLParam(r, "name")
+	noteDelivery(r, claims, deliveredSegment(name))
+	s.touchTranscodeSession(r, claims)
 	s.proxyToTranscodeNode(w, r, claims, "/transcode/"+transcodeTransportIDFromClaims(claims)+"/segment/"+name, chi.URLParam(r, "token"))
 }
 

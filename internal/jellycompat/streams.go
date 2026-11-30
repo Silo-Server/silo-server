@@ -742,8 +742,10 @@ func (h *PlaybackHandler) HandleVideoStream(w http.ResponseWriter, r *http.Reque
 	// without the transport marker stale cleanup reaps the session mid-stream.
 	if h.sessionMgr != nil && playSession.UpstreamSessionID != "" {
 		if err := h.sessionMgr.BeginTransport(playSession.UpstreamSessionID); err == nil {
-			stampCompatPlaybackProgress(h.playbackStore, playSession)
 			upstreamSessionID := playSession.UpstreamSessionID
+			w = httpstream.NotifyDelivery(w, r, func() {
+				_, _ = h.sessionMgr.TouchPlayback(upstreamSessionID, playback.WholeStream)
+			})
 			defer func() {
 				_ = h.sessionMgr.EndTransport(upstreamSessionID)
 			}()
@@ -1228,15 +1230,16 @@ func (h *PlaybackHandler) HandleHLSSegment(w http.ResponseWriter, r *http.Reques
 	if segNum, parseErr := playback.ParseSegmentNumber(name); parseErr == nil {
 		requestedSegment = segNum
 	}
-	// The segment is about to be served from here or relayed from its node:
-	// playback progress, whichever path below answers it, unless it is one of
-	// the few segments just counted. Like the rest of this handler it is not
-	// contact, which only reports and pings refresh. A counted segment also
-	// keeps the shared row's progress stamp fresh for other servers.
-	if counted, err := h.sessionMgr.TouchPlayback(playSession.UpstreamSessionID, requestedSegment); err != nil && !errors.Is(err, playback.ErrSessionNotFound) {
-		slog.WarnContext(r.Context(), "failed to record playback progress", "component", "jellycompat", "error", err, "playback_session_id", playSession.UpstreamSessionID)
-	} else if counted {
-		stampCompatPlaybackProgress(h.playbackStore, playSession)
+	// Whichever path below serves or relays the segment, it is playback
+	// progress once its bytes are out, unless it is one of the few segments
+	// just counted. A name without an index is an init segment, which a player
+	// that is playing follows with media. Like the rest of this handler it is
+	// not contact, which only reports and pings refresh.
+	if requestedSegment >= 0 {
+		upstreamSessionID := playSession.UpstreamSessionID
+		w = httpstream.NotifyDelivery(w, r, func() {
+			_, _ = h.sessionMgr.TouchPlayback(upstreamSessionID, requestedSegment)
+		})
 	}
 	playSession, err := h.prepareCompatSegmentRecipe(r.Context(), playSession, *source)
 	if err != nil {
@@ -2957,7 +2960,6 @@ func (h *PlaybackHandler) ensureUpstream(
 		current.UpstreamMediaFileID = source.FileID
 		current.UpstreamPlayMethod = method
 		current.TranscodeStarted = false
-		current.LastPlaybackAt = time.Now()
 		// A new upstream session has no committed HLS route yet. Retaining the
 		// previous recipe and assignment would let a late child playlist or
 		// segment revive that obsolete transport without running the resolver.

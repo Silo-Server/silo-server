@@ -362,6 +362,9 @@ type PlaybackHandler struct {
 	// sweep enforces; built on first use from SettingsRepo.
 	pausedTimeoutOnce    sync.Once
 	pausedTimeoutSetting *config.CachedSetting[time.Duration]
+	// lifecycleCursor is the session id the lifecycle sweep's next candidate
+	// page starts after; "" starts over. Only the sweep uses it.
+	lifecycleCursor string
 	// pausedTimeoutCursor is where the paused timeout's next candidate page
 	// starts; nil starts from the oldest pause.
 	pausedTimeoutCursorMu sync.Mutex
@@ -1471,8 +1474,8 @@ func (h *PlaybackHandler) touchSessionActivity(sessionID string) {
 	}
 }
 
-// touchPlaybackProgress records that media segment (negative for media without
-// an index) is being served or relayed for the session (see
+// touchPlaybackProgress records that media segment (playback.WholeStream for a
+// direct or progressive response) reached the session's client (see
 // playback.SessionManager.TouchPlayback).
 func (h *PlaybackHandler) touchPlaybackProgress(sessionID string, segment int) {
 	if h == nil || sessionID == "" {
@@ -1754,7 +1757,9 @@ func (h *PlaybackHandler) expireSessionCopy(ctx context.Context, session *playba
 		h.closeTranscodeForSession(session)
 		return
 	}
-	if !stopped && h.attemptActiveElsewhere(ctx, session) {
+	// For a stalled copy that was settled before it was reaped, by every
+	// server's progress: its own contact, which is fresh, cannot tell.
+	if !stopped && !session.ExpiredStalled && h.attemptActiveElsewhere(ctx, session) {
 		slog.InfoContext(ctx, "dropped stale local playback session copy", "session", session.ID, "playback_session_id", session.ID)
 		// Only this replica's own transcode goes. The remote transport is the
 		// other replica's to keep or stop: a stop here would kill the job it is
@@ -2547,10 +2552,11 @@ func (h *PlaybackHandler) HandleGetTranscodeSegment(w http.ResponseWriter, r *ht
 		return
 	}
 	attachPlaybackSession(r.Context(), session, claims)
-	if !isSubtitleSegment {
-		// The segment is about to be served from here or relayed from its
-		// node: playback progress, whichever path below answers it.
-		h.touchPlaybackProgress(sessionID, requestedSegment)
+	if !isSubtitleSegment && requestedSegment >= 0 {
+		// Whichever path below serves or relays the segment, it is playback
+		// progress once its bytes are out. A name without an index is an init
+		// segment, which a player that is playing follows with media.
+		w = httpstream.NotifyDelivery(w, r, func() { h.touchPlaybackProgress(sessionID, requestedSegment) })
 	}
 
 	transcodeSession := h.tm.GetTranscodeSession(sessionID)

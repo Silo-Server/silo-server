@@ -44,12 +44,15 @@ const (
 
 // lifecycleCandidate is a live lifecycle row no server has synced lately.
 type lifecycleCandidate struct {
-	sessionID    string
-	frontend     string
-	userID       int
-	profileID    string
-	paused       bool
-	activity     time.Time
+	sessionID string
+	frontend  string
+	userID    int
+	profileID string
+	paused    bool
+	activity  time.Time
+	// stalled is a play no server or node has sent media for long enough to
+	// end it, whatever its client reports.
+	stalled      bool
 	attemptFound bool
 	attemptLive  bool
 	finalized    bool
@@ -93,44 +96,65 @@ func (h *PlaybackHandler) sweepLifecycle(ctx context.Context, pool *pgxpool.Pool
 		now.Add(-lifecycleTombstoneRetention)); err != nil {
 		slog.WarnContext(ctx, "lifecycle tombstone cleanup failed", "component", "api", "error", err)
 	}
-	candidates, err := loadLifecycleCandidates(ctx, pool, now)
+	candidates, err := loadLifecycleCandidates(ctx, pool, now, h.lifecycleCursor)
 	if err != nil {
 		slog.WarnContext(ctx, "lifecycle sweep failed", "component", "api", "error", err)
 		return
 	}
 	var unheld []lifecycleCandidate
-	var native []playback.Session
+	var served []playback.Session
 	for _, c := range candidates {
 		if _, err := h.sessionMgr.GetSession(c.sessionID); err == nil {
 			continue // held here: this server's reaper decides
 		}
 		unheld = append(unheld, c)
-		if c.attemptLive {
-			native = append(native, playback.Session{ID: c.sessionID, UserID: c.userID, ProfileID: c.profileID})
+		if c.needsDelivery() {
+			served = append(served, playback.Session{ID: c.sessionID, UserID: c.userID, ProfileID: c.profileID})
 		}
 	}
-	// One lookup reads node delivery for every native candidate. Without it
-	// they wait for the next sweep rather than expire on a guess.
-	deliveries, err := h.deliveryActivity(ctx, native)
+	// One lookup reads node delivery for every candidate a node can serve.
+	// Without it they wait for the next sweep rather than expire on a guess.
+	deliveries, err := h.deliveryActivity(ctx, served)
 	if err != nil {
-		slog.WarnContext(ctx, "lifecycle sweep could not read node delivery", "component", "api", "sessions", len(native), "error", err)
+		slog.WarnContext(ctx, "lifecycle sweep could not read node delivery", "component", "api", "sessions", len(served), "error", err)
 	}
 	for _, c := range unheld {
-		if c.attemptLive && err != nil {
-			continue
+		if ctx.Err() != nil {
+			// Out of time: the next sweep resumes at this candidate.
+			return
 		}
-		h.sweepLifecycleCandidate(ctx, pool, c, deliveries[c.sessionID], now)
+		if !c.needsDelivery() || err == nil {
+			h.sweepLifecycleCandidate(ctx, pool, c, deliveries[c.sessionID], now)
+		}
+		h.lifecycleCursor = c.sessionID
+	}
+	// Plays that go on, and ends that keep failing, stay candidates, so each
+	// sweep takes the next page. They cannot keep it from the plays after them.
+	// A short page is the last: the next sweep starts over.
+	h.lifecycleCursor = ""
+	if len(candidates) == lifecycleSweepBatch {
+		h.lifecycleCursor = candidates[len(candidates)-1].sessionID
 	}
 	h.sweepPausedTimeouts(ctx, pool)
 }
 
-func loadLifecycleCandidates(ctx context.Context, pool *pgxpool.Pool, now time.Time) ([]lifecycleCandidate, error) {
+// needsDelivery reports whether a node can be sending c's media.
+func (c lifecycleCandidate) needsDelivery() bool {
+	return c.attemptLive || c.frontend == LifecycleFrontendJellyfin
+}
+
+// loadLifecycleCandidates reads the page of candidates after the given session
+// id, or the first page for "". Pages go by id, which never changes: a play
+// whose activity moved while the sweep went through them could otherwise keep
+// it from ever starting over.
+func loadLifecycleCandidates(ctx context.Context, pool *pgxpool.Pool, now time.Time, after string) ([]lifecycleCandidate, error) {
 	rows, err := pool.Query(ctx, `
 		WITH live AS (
 			SELECT lc.session_id, lc.frontend, lc.user_id, lc.profile_id, lc.state = 'paused' AS paused,
 				GREATEST(lc.updated_at, COALESCE(lc.activity_at, lc.updated_at), COALESCE(a.updated_at, lc.updated_at),
 					COALESCE(r.last_sync_at, lc.updated_at)) AS activity,
 				a.session_id IS NOT NULL AS attempt_found, a.session_id IS NOT NULL AND a.stopped_at IS NULL AS attempt_live,
+				COALESCE(`+playback.SharedProgressSQL+` < NOW() - $8::interval, FALSE) AS stalled,
 				COALESCE((a.stop_receipt->>'finalized')::boolean, FALSE) AS finalized, COALESCE(a.stop_receipt->>'stop_id', '') AS stop_id,
 				r.id IS NOT NULL AS reported, r.id IS NOT NULL AND r.closed_at IS NULL AS reported_open,
 				COALESCE(r.current_position_seconds, 0) AS reported_position, COALESCE(r.time_listening_seconds, 0)::double precision AS reported_listening,
@@ -142,33 +166,35 @@ func loadLifecycleCandidates(ctx context.Context, pool *pgxpool.Pool, now time.T
 			  AND NOT EXISTS (SELECT 1 FROM playback_sessions_sync s
 				WHERE s.session_id = lc.session_id::text AND s.last_sync_at > $2)
 		)
-		-- Only rows the sweep can act on now: an attempt someone stopped, or a
-		-- session idle past its grace. Rows still active never fill the batch.
-		SELECT session_id::text, frontend, user_id, profile_id, paused, activity, attempt_found, attempt_live, finalized, stop_id,
+		-- Only rows the sweep can act on now: an attempt someone stopped, a
+		-- native or Jellyfin play without media, or a session idle past its grace.
+		SELECT session_id::text, frontend, user_id, profile_id, paused, activity, stalled, attempt_found, attempt_live, finalized, stop_id,
 			reported, reported_open, reported_position, reported_listening, reported_started_at, reported_last_sync
 		FROM live
-		WHERE (attempt_found AND NOT attempt_live)
+		WHERE ((attempt_found AND NOT attempt_live)
+		   OR ((attempt_live OR frontend = 'jellyfin') AND stalled)
 		   OR activity < $1 - CASE
 				WHEN reported THEN $7::interval
 				WHEN frontend = 'abs' THEN $3::interval
 				WHEN paused THEN $4::interval
-				ELSE $5::interval END
-		ORDER BY activity
+				ELSE $5::interval END)
+		  AND ($9::text = '' OR session_id > NULLIF($9::text, '')::uuid)
+		ORDER BY live.session_id
 		LIMIT $6`, now, now.Add(-lifecycleHeldGrace), lifecycleABSGrace, lifecyclePausedGrace, lifecyclePlayingGrace, lifecycleSweepBatch,
-		lifecycleReportedGrace)
+		lifecycleReportedGrace, playback.NoProgressSessionGrace+playback.SharedProgressMargin, after)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (lifecycleCandidate, error) {
 		var c lifecycleCandidate
-		err := row.Scan(&c.sessionID, &c.frontend, &c.userID, &c.profileID, &c.paused, &c.activity,
+		err := row.Scan(&c.sessionID, &c.frontend, &c.userID, &c.profileID, &c.paused, &c.activity, &c.stalled,
 			&c.attemptFound, &c.attemptLive, &c.finalized, &c.stopID,
 			&c.reported, &c.reportedOpen, &c.reportedPosition, &c.reportedListening, &c.reportedStartedAt, &c.reportedLastSync)
 		return c, err
 	})
 }
 
-func (h *PlaybackHandler) sweepLifecycleCandidate(ctx context.Context, pool *pgxpool.Pool, c lifecycleCandidate, delivered, now time.Time) {
+func (h *PlaybackHandler) sweepLifecycleCandidate(ctx context.Context, pool *pgxpool.Pool, c lifecycleCandidate, delivered playback.NodeDelivery, now time.Time) {
 	grace := lifecyclePlayingGrace
 	if c.paused {
 		grace = lifecyclePausedGrace
@@ -176,7 +202,7 @@ func (h *PlaybackHandler) sweepLifecycleCandidate(ctx context.Context, pool *pgx
 	idleBefore := now.Add(-grace)
 	switch {
 	case c.attemptLive:
-		h.expireIdleNativeSession(ctx, pool, c, delivered, idleBefore)
+		h.expireIdleNativeSession(ctx, c, delivered, idleBefore)
 	case c.attemptFound && !c.finalized:
 		h.finishInterruptedNativeEnd(ctx, c.sessionID)
 	case c.attemptFound:
@@ -184,7 +210,7 @@ func (h *PlaybackHandler) sweepLifecycleCandidate(ctx context.Context, pool *pgx
 		// (its writer failed, or ended before the upgrade): record it now.
 		h.endLifecycleFromFacts(ctx, pool, c.sessionID, endReasonForStop(c.sessionID, c.stopID), now)
 	case c.frontend == LifecycleFrontendJellyfin:
-		h.expireIdleJellyfinSession(ctx, pool, c, idleBefore, now)
+		h.expireIdleJellyfinSession(ctx, pool, c, delivered, idleBefore, now)
 	case c.reported:
 		if c.activity.Before(now.Add(-lifecycleReportedGrace)) {
 			h.endReportedPlay(ctx, pool, c, now)
@@ -200,18 +226,27 @@ func (h *PlaybackHandler) sweepLifecycleCandidate(ctx context.Context, pool *pgx
 }
 
 // expireIdleNativeSession ends a native session no server holds once its
-// client and its media have both been idle past the grace.
-func (h *PlaybackHandler) expireIdleNativeSession(ctx context.Context, pool *pgxpool.Pool, c lifecycleCandidate, delivered, idleBefore time.Time) {
-	// A node can keep serving media while nothing reports progress (a Cast
-	// receiver whose sender slept). Its delivery counts as activity, and is
-	// remembered on the lifecycle row beyond the node's short record.
-	if !delivered.IsZero() {
-		recordLifecycleActivity(ctx, pool, c.sessionID, delivered)
-		if delivered.After(idleBefore) {
+// client and its media have both been idle past the grace, or once it has been
+// sent no media for NoProgressSessionGrace, whatever its client reports.
+func (h *PlaybackHandler) expireIdleNativeSession(ctx context.Context, c lifecycleCandidate, delivered playback.NodeDelivery, idleBefore time.Time) {
+	stopID := expiredStopID(c.sessionID)
+	shared, hasShared := h.PlanStoreV3.(playback.SharedProgressStore)
+	if !h.saveUnheldMedia(ctx, c.sessionID, delivered) {
+		return
+	}
+	if c.stalled && hasShared {
+		ended, err := shared.ExpireStalled(ctx, c.sessionID, stopID)
+		if err != nil {
+			slog.WarnContext(ctx, "lifecycle sweep could not check a stalled session", "component", "api", "session", c.sessionID, "error", err)
+			return
+		}
+		if ended {
+			h.finishExpiredNativeSession(ctx, c.sessionID)
 			return
 		}
 	}
-	if c.activity.After(idleBefore) {
+	// Anything a node served is contact, as a report is.
+	if delivered.Contact.After(idleBefore) || c.activity.After(idleBefore) {
 		return
 	}
 	expirer, ok := h.PlanStoreV3.(interface {
@@ -220,24 +255,45 @@ func (h *PlaybackHandler) expireIdleNativeSession(ctx context.Context, pool *pgx
 	if !ok {
 		return
 	}
-	stopped, err := expirer.ExpireIdleAttempt(ctx, c.sessionID, expiredStopID(c.sessionID), idleBefore)
+	stopped, err := expirer.ExpireIdleAttempt(ctx, c.sessionID, stopID, idleBefore)
 	if err != nil || !stopped {
 		if err != nil {
 			slog.WarnContext(ctx, "lifecycle sweep could not expire an idle session", "component", "api", "session", c.sessionID, "error", err)
 		}
 		return
 	}
-	// Only a session this claim ended loses its tokens: one that saw
-	// progress after the sweep looked keeps playing.
-	h.StreamDeny.Deny(ctx, c.sessionID)
-	slog.InfoContext(ctx, "expired a playback session no server holds", "component", "api", "session", c.sessionID, "playback_session_id", c.sessionID)
-	h.finishInterruptedNativeEnd(ctx, c.sessionID)
+	h.finishExpiredNativeSession(ctx, c.sessionID)
 }
 
-// deliveryActivity reads when a node last delivered media for each session.
-func (h *PlaybackHandler) deliveryActivity(ctx context.Context, sessions []playback.Session) (map[string]time.Time, error) {
+// saveUnheldMedia remembers on the lifecycle row, beyond the node's short
+// record, the media a node sent for a session no server holds. It reports
+// whether the session's shared progress can be judged.
+func (h *PlaybackHandler) saveUnheldMedia(ctx context.Context, sessionID string, delivered playback.NodeDelivery) bool {
+	shared, ok := h.PlanStoreV3.(playback.SharedProgressStore)
+	if !ok || delivered.Media.IsZero() {
+		return true
+	}
+	ages := map[string]time.Duration{sessionID: max(time.Since(delivered.Media), 0)}
+	if err := shared.SaveProgress(ctx, ages); err != nil {
+		slog.WarnContext(ctx, "lifecycle sweep could not record a session's media", "component", "api", "session", sessionID, "error", err)
+		return false
+	}
+	return true
+}
+
+// finishExpiredNativeSession finishes a session the sweep's claim ended. Only
+// such a session loses its tokens: one that saw progress after the sweep
+// looked keeps playing.
+func (h *PlaybackHandler) finishExpiredNativeSession(ctx context.Context, sessionID string) {
+	h.StreamDeny.Deny(ctx, sessionID)
+	slog.InfoContext(ctx, "expired a playback session no server holds", "component", "api", "session", sessionID, "playback_session_id", sessionID)
+	h.finishInterruptedNativeEnd(ctx, sessionID)
+}
+
+// deliveryActivity reads when nodes last served each session's client.
+func (h *PlaybackHandler) deliveryActivity(ctx context.Context, sessions []playback.Session) (map[string]playback.NodeDelivery, error) {
 	reader, ok := h.sessionMgr.(interface {
-		DeliveryActivity(context.Context, []playback.Session) (map[string]time.Time, error)
+		DeliveryActivity(context.Context, []playback.Session) (map[string]playback.NodeDelivery, error)
 	})
 	if !ok || len(sessions) == 0 {
 		return nil, nil
@@ -245,12 +301,13 @@ func (h *PlaybackHandler) deliveryActivity(ctx context.Context, sessions []playb
 	return reader.DeliveryActivity(ctx, sessions)
 }
 
-// recordLifecycleActivity remembers activity the sweep saw outside the
-// lifecycle row, so the row stops being a candidate until it is idle again.
-func recordLifecycleActivity(ctx context.Context, pool *pgxpool.Pool, sessionID string, at time.Time) {
+// backOffLifecycleEnd puts off the next try at an end that could not be
+// recorded until the row has been idle for a grace again. activity_at is
+// otherwise the play's progress, and this play is already over.
+func backOffLifecycleEnd(ctx context.Context, pool *pgxpool.Pool, sessionID string, at time.Time) {
 	if _, err := pool.Exec(ctx, `UPDATE playback_session_lifecycle SET activity_at = GREATEST(activity_at, $2) WHERE session_id = $1`,
 		sessionID, at); err != nil {
-		slog.WarnContext(ctx, "lifecycle sweep could not record a session's activity", "component", "api", "session", sessionID, "error", err)
+		slog.WarnContext(ctx, "lifecycle sweep could not put off a session's end", "component", "api", "session", sessionID, "error", err)
 	}
 }
 
@@ -286,8 +343,11 @@ func (h *PlaybackHandler) finishInterruptedNativeEnd(ctx context.Context, sessio
 // expireIdleJellyfinSession ends a Jellyfin play no server holds through the
 // shared compatibility expiry claim, which marks its play row terminal so no
 // report revives it.
-func (h *PlaybackHandler) expireIdleJellyfinSession(ctx context.Context, pool *pgxpool.Pool, c lifecycleCandidate, idleBefore, now time.Time) {
-	if c.activity.After(idleBefore) {
+func (h *PlaybackHandler) expireIdleJellyfinSession(ctx context.Context, pool *pgxpool.Pool, c lifecycleCandidate, delivered playback.NodeDelivery, idleBefore, now time.Time) {
+	if !h.saveUnheldMedia(ctx, c.sessionID, delivered) || delivered.Media.After(idleBefore) {
+		return
+	}
+	if !c.stalled && (c.activity.After(idleBefore) || delivered.Contact.After(idleBefore)) {
 		return
 	}
 	claimer, ok := h.sessionMgr.(interface {
@@ -299,16 +359,15 @@ func (h *PlaybackHandler) expireIdleJellyfinSession(ctx context.Context, pool *p
 	claimed, configured, err := claimer.ClaimCompatExpiry(ctx, []playback.SessionExpiryCandidate{{
 		Session:        playback.Session{ID: c.sessionID, UserID: c.userID, ProfileID: c.profileID},
 		InactiveBefore: idleBefore,
+		ByProgress:     c.stalled,
 	}})
 	if err != nil {
 		slog.WarnContext(ctx, "lifecycle sweep could not claim a Jellyfin expiry", "component", "api", "session", c.sessionID, "error", err)
 		return
 	}
 	if configured && !claimed[c.sessionID] {
-		// A report arrived after idleBefore, and the play goes on. Recording
-		// that bound moves the row behind sessions idle for longer, so live
-		// plays never fill the sweep's batch.
-		recordLifecycleActivity(ctx, pool, c.sessionID, idleBefore)
+		// Media or a report arrived, and the play goes on. A report is only
+		// contact, so it is not recorded: activity_at is the play's progress.
 		return
 	}
 	h.endLifecycleFromFacts(ctx, pool, c.sessionID, PlaybackEndExpired, now)
@@ -321,10 +380,9 @@ func (h *PlaybackHandler) expireIdleJellyfinSession(ctx context.Context, pool *p
 // A history write that fails leaves the session live, so a later sweep
 // retries it and keeps the row once the cause is fixed. The failure counts
 // as activity at now, so a session the sweep selects by idleness waits a
-// full grace before the next try instead of failing every sweep, and moves
-// behind sessions idle for longer, so rows that keep failing never fill the
-// sweep's batch. (A session whose attempt is stopped is selected regardless
-// of activity until the attempt row expires.)
+// full grace before the next try instead of failing every sweep. (A session
+// whose attempt is stopped is selected regardless of activity until the
+// attempt row expires.)
 func (h *PlaybackHandler) endLifecycleFromFacts(ctx context.Context, pool *pgxpool.Pool, sessionID string, reason PlaybackEndReason, now time.Time) {
 	h.endLifecycleWith(ctx, pool, sessionID, reason, now, nil)
 }
@@ -412,6 +470,6 @@ func (h *PlaybackHandler) endLifecycleWith(ctx context.Context, pool *pgxpool.Po
 		session.Watch.Restore(watch)
 	}
 	if err := h.recordAdminEnd(ctx, session, reason, subtitleAt); err != nil {
-		recordLifecycleActivity(ctx, pool, sessionID, now)
+		backOffLifecycleEnd(ctx, pool, sessionID, now)
 	}
 }

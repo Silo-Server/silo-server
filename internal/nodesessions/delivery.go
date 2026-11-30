@@ -6,10 +6,20 @@ import (
 	"time"
 
 	"github.com/redis/go-redis/v9"
+
+	"github.com/Silo-Server/silo-server/internal/httpstream"
 )
 
 const (
+	// deliveryKeyPrefix names the record of media that is playback progress.
+	// A node from before contactKeyPrefix writes it for every playback
+	// response, so its plays are kept as they were.
 	deliveryKeyPrefix = "silo:playback-delivery:"
+
+	// contactKeyPrefix names the record of any other playback response: a
+	// playlist, an init segment, or a segment the client fetched before. The
+	// client is there, but nothing says it is playing.
+	contactKeyPrefix = "silo:playback-contact:"
 
 	// DeliveryWindow is how long one recorded media delivery stays readable.
 	// The API reads it on every sweep, so it only has to outlast the gap
@@ -17,6 +27,11 @@ const (
 	// for remote-transport sessions so that a late or failed sweep still finds
 	// the last delivery and ends the session one grace after it.
 	DeliveryWindow = 6 * time.Minute
+
+	// segmentMemory is how long a session's segments are remembered after its
+	// last one. It outlasts the 31 minutes a play without media has, so a
+	// segment repeated slowly is still a repeat.
+	segmentMemory = 36 * time.Minute
 
 	// deliveryWriteInterval throttles writes per session: the proxy reports
 	// every chunk of media it sends, and one write per interval is enough to
@@ -26,26 +41,50 @@ const (
 	deliveryWriteTimeout = 2 * time.Second
 )
 
-// RecordDelivery notes that this node just served playback media for
-// sessionID to a client. The API's idle sweep reads these records so a session
-// whose bytes this node serves stays alive while the client is still pulling
-// media, even when nothing reports progress (a Cast receiver whose sender phone
-// went to sleep).
+// Delivery is when nodes last served a session's client: anything for its
+// playback, and media that is playback progress. Media can be zero.
+type Delivery struct {
+	Contact time.Time
+	Media   time.Time
+}
+
+// recentMedia is the media segments a session's client was served last.
+type recentMedia struct {
+	segments httpstream.RecentSegments
+	seen     time.Time
+}
+
+// RecordDelivery notes that this node just served sessionID's client part of
+// segment, or httpstream.WholeStream or httpstream.NotMedia. The API's idle
+// sweep reads these records so a session whose bytes this node serves stays
+// alive while the client is still pulling media, even when nothing reports
+// progress (a Cast receiver whose sender phone went to sleep). Media the client
+// fetches again is recorded as contact, not as progress, as it is for media
+// the API serves itself.
 //
-// The proxy calls it for every chunk of media a client receives. Writes are
-// throttled per session and run off the request path, so a slow or unavailable
+// The proxy calls it for every chunk a client receives. Writes are throttled
+// per session and record and run off the request path, so a slow or unavailable
 // Redis never delays media.
-func (tr *Tracker) RecordDelivery(sessionID string) {
+func (tr *Tracker) RecordDelivery(sessionID string, segment int) {
 	if tr == nil || tr.rdb == nil || sessionID == "" {
 		return
 	}
 	now := time.Now()
+	key := deliveryKeyPrefix + sessionID
 	tr.mu.Lock()
-	if last, ok := tr.delivered[sessionID]; ok && now.Sub(last) < deliveryWriteInterval {
+	if !tr.mediaProgressLocked(sessionID, segment, now) {
+		// A media record is contact too.
+		if last, ok := tr.delivered[key]; ok && now.Sub(last) < deliveryWriteInterval {
+			tr.mu.Unlock()
+			return
+		}
+		key = contactKeyPrefix + sessionID
+	}
+	if last, ok := tr.delivered[key]; ok && now.Sub(last) < deliveryWriteInterval {
 		tr.mu.Unlock()
 		return
 	}
-	tr.delivered[sessionID] = now
+	tr.delivered[key] = now
 	tr.mu.Unlock()
 
 	go func() {
@@ -54,53 +93,84 @@ func (tr *Tracker) RecordDelivery(sessionID string) {
 		// A failed write is retried after the interval like any other: the record
 		// outlives several missed writes, and retrying on every chunk of media
 		// would flood a Redis that is already failing.
-		if err := tr.rdb.Set(ctx, deliveryKeyPrefix+sessionID, 1, DeliveryWindow).Err(); err != nil {
+		if err := tr.rdb.Set(ctx, key, 1, DeliveryWindow).Err(); err != nil {
 			slog.Debug("playback delivery record failed", "component", "nodesessions", "error", err, "session", sessionID)
 		}
 	}()
 }
 
-// pruneDeliveredLocked drops throttle entries whose Redis record has expired.
+// mediaProgressLocked reports whether serving segment is playback progress.
+func (tr *Tracker) mediaProgressLocked(sessionID string, segment int, now time.Time) bool {
+	if segment < 0 {
+		return segment == httpstream.WholeStream
+	}
+	recent := tr.recentMedia[sessionID]
+	if recent == nil {
+		recent = &recentMedia{}
+		tr.recentMedia[sessionID] = recent
+	}
+	recent.seen = now
+	return recent.segments.Progress(segment)
+}
+
+// pruneDeliveredLocked drops throttle entries whose Redis record has expired,
+// and the segments of sessions not served for segmentMemory.
 func (tr *Tracker) pruneDeliveredLocked(now time.Time) {
-	for id, last := range tr.delivered {
+	for key, last := range tr.delivered {
 		if now.Sub(last) > DeliveryWindow {
-			delete(tr.delivered, id)
+			delete(tr.delivered, key)
+		}
+	}
+	for id, recent := range tr.recentMedia {
+		if now.Sub(recent.seen) > segmentMemory {
+			delete(tr.recentMedia, id)
 		}
 	}
 }
 
-// RecentDeliveries reports when a node last recorded media delivery for each
-// of sessionIDs, omitting sessions with no delivery within DeliveryWindow.
+// RecentDeliveries reports when nodes last recorded serving each of
+// sessionIDs, omitting sessions with no record within DeliveryWindow.
 //
-// The time comes from the record's remaining TTL, which Redis counts on its own
+// Each time comes from the record's remaining TTL, which Redis counts on its own
 // clock, so node and API clocks never need to agree. It is accurate to within
 // the write throttle.
 //
 // The API's idle sweep waits on this lookup, so rdb should honor ctx's deadline
 // on its sockets (cache.NewDeadlineRedisClientForRole); otherwise a Redis that
 // stops answering holds the sweep for the client's read timeout.
-func RecentDeliveries(ctx context.Context, rdb *redis.Client, sessionIDs []string) (map[string]time.Time, error) {
+func RecentDeliveries(ctx context.Context, rdb *redis.Client, sessionIDs []string) (map[string]Delivery, error) {
 	if rdb == nil || len(sessionIDs) == 0 {
 		return nil, nil
 	}
 	pipe := rdb.Pipeline()
-	cmds := make([]*redis.DurationCmd, len(sessionIDs))
+	media := make([]*redis.DurationCmd, len(sessionIDs))
+	contact := make([]*redis.DurationCmd, len(sessionIDs))
 	for i, id := range sessionIDs {
-		cmds[i] = pipe.PTTL(ctx, deliveryKeyPrefix+id)
+		media[i] = pipe.PTTL(ctx, deliveryKeyPrefix+id)
+		contact[i] = pipe.PTTL(ctx, contactKeyPrefix+id)
 	}
 	if _, err := pipe.Exec(ctx); err != nil {
 		return nil, err
 	}
 	now := time.Now()
-	recent := make(map[string]time.Time)
-	for i, cmd := range cmds {
+	recorded := func(cmd *redis.DurationCmd) time.Time {
 		// PTTL is negative for a missing key or one without an expiry; neither
 		// is a delivery record this package wrote.
 		remaining := cmd.Val()
 		if remaining <= 0 {
-			continue
+			return time.Time{}
 		}
-		recent[sessionIDs[i]] = now.Add(-max(DeliveryWindow-remaining, 0))
+		return now.Add(-max(DeliveryWindow-remaining, 0))
+	}
+	recent := make(map[string]Delivery)
+	for i, id := range sessionIDs {
+		delivery := Delivery{Media: recorded(media[i]), Contact: recorded(contact[i])}
+		if delivery.Media.After(delivery.Contact) {
+			delivery.Contact = delivery.Media
+		}
+		if !delivery.Contact.IsZero() {
+			recent[id] = delivery
+		}
 	}
 	return recent, nil
 }

@@ -620,31 +620,6 @@ func touchStaticStreamGrant(store CompatPlaybackStore, playSession *PlaybackSess
 	_ = store.Update(playSession.ID, func(*PlaybackSession) error { return nil })
 }
 
-// stampCompatPlaybackProgress records on the shared play row that the play made
-// progress here, at most every staticStreamGrantTouchInterval: a report that
-// moved the position or resumed a paused play, a media segment TouchPlayback
-// counted, or the start of a progressive response. A replica that offers its
-// copy ByProgress is then refused while the stamp is fresh (see
-// ClaimNativeSessionExpiry). The throttle reads the cached row, so a request
-// normally writes nothing. Best effort, like touchStaticStreamGrant.
-// Reports repeating the position and pause state, pings, playlist polls and
-// re-fetched segments never stamp it. The write also refreshes the row's
-// UpdatedAt, so it keeps an idle static-stream grant as a report does.
-func stampCompatPlaybackProgress(store CompatPlaybackStore, playSession *PlaybackSession) {
-	if store == nil || playSession == nil || time.Since(playSession.LastPlaybackAt) < staticStreamGrantTouchInterval {
-		return
-	}
-	now := time.Now()
-	_ = store.Update(playSession.ID, func(current *PlaybackSession) error {
-		// A write replayed after another server stamped later must not move
-		// the stamp back.
-		if now.After(current.LastPlaybackAt) {
-			current.LastPlaybackAt = now
-		}
-		return nil
-	})
-}
-
 func playbackGrantMatchesRequest(r *http.Request, session *PlaybackSession) bool {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		return false
