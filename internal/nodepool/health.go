@@ -523,19 +523,24 @@ func (hc *HealthChecker) checkOne(ctx context.Context, n *Node, applyHealth appl
 	// node began draining cannot overwrite the recheck its announcement caused.
 	unlock := hc.lockNodeCheck(n.ID)
 	defer unlock()
-	hc.publishHealth(ctx, n, CheckNodeReport(ctx, n), applyHealth, applyCapabilities)
+	askedAt := time.Now()
+	hc.publishHealth(ctx, n, CheckNodeReport(ctx, n), askedAt, applyHealth, applyCapabilities)
 }
 
 // publishHealth publishes one health check's result for n to its pool and the
-// database. The caller holds n's check lock.
-func (hc *HealthChecker) publishHealth(ctx context.Context, n *Node, report HealthReport, applyHealth applyHealthFunc, applyCapabilities applyCapabilitiesFunc) {
+// database. The caller holds n's check lock. askedAt is when the check's
+// request was sent: the report can only include work that reached the node
+// before then, so a reservation the planner made after it keeps counting
+// until a later check (pendingReservations), even when the node answered
+// before that start arrived (#5447).
+func (hc *HealthChecker) publishHealth(ctx context.Context, n *Node, report HealthReport, askedAt time.Time, applyHealth applyHealthFunc, applyCapabilities applyCapabilitiesFunc) {
 	healthy, capabilitiesHash := report.Healthy, report.CapabilitiesHash
 
 	// Publish the result through the pool lock so readers never see
 	// a Node struct mutated in place (the pool swaps in a copy). Fenced
 	// on the checked URL, like the database write below: the pool can be
 	// reloaded with a different worker on this id while the check runs.
-	applyHealth(n.ID, n.URL, report, time.Now())
+	applyHealth(n.ID, n.URL, report, askedAt)
 
 	if n.Healthy && !healthy {
 		slog.WarnContext(ctx, "stream node unhealthy", "component", "nodepool", "id", n.ID, "name", n.Name, "url", n.URL,
