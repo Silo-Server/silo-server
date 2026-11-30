@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -6579,11 +6580,12 @@ func (h *PlaybackHandler) executeReplanV3(r *http.Request, record *playback.Atte
 			}
 		}
 		transportReused = false
-		if trackChange && len(unreachableNodes) == 0 && h.hasActiveTransportV3(session, record) {
+		if trackChange && len(unreachableNodes) == 0 && h.hasActiveTransportV3(session, record) && retainedPlanLastsV3(record, time.Now()) {
 			proxyAllowed := mode.proxyEgress || (!mode.headerAuth && h.JWTSecret != "")
 			policy := h.playbackRoutingPolicyForContextV3(r.Context())
 			if reusedRecipe, ok := sidecarOnlyReplanV3(record, result.Plan, artifactRecipe, req.ClientPlaybackContext.Output.OutputContextID); ok &&
-				reusedRouteAllowedV3(r.Context(), session, result, policy, proxyAllowed) {
+				reusedRouteAllowedV3(r.Context(), session, result, policy, proxyAllowed) &&
+				h.reusedMediaOriginCurrentV3(r.Context(), session, record.CurrentPlan.Stream.URL) {
 				artifactRecipe = reusedRecipe
 				result.ToneMapMode = reusedRecipe.ToneMapMode
 				transportReused = true
@@ -7188,16 +7190,10 @@ func reusedTransportV3(session *playback.Session, streamURL string) preparedTran
 // reusedRouteAllowedV3 checks the running transport against the routing
 // snapshot for this replan. Soft preferences do not interrupt healthy bytes,
 // but a hard execution/egress boundary or client-incompatible proxy route must
-// force normal replacement preparation. A proxy publishes its origin for the
-// client's access path, so a client that now arrives over another path (or a
-// session that never recorded one) cannot keep the proxy URL it holds.
+// force normal replacement preparation.
 func reusedRouteAllowedV3(ctx context.Context, session *playback.Session, result playback.PlannerResultV3, policy config.PlaybackRoutingPolicy, proxyAllowed bool) bool {
 	workload, delivery, ok := routingClassV3(result)
 	if !ok || session == nil {
-		return false
-	}
-	if noderouting.Egress(session.RoutingEgress) == noderouting.EgressProxy &&
-		(session.RoutingNetworkProvider == nil || *session.RoutingNetworkProvider != netaccess.PathFromContext(ctx).Provider) {
 		return false
 	}
 	compiled, err := routeCandidatesV3(ctx, noderouting.Request{
@@ -7214,6 +7210,55 @@ func reusedRouteAllowedV3(ctx context.Context, session *playback.Session, result
 		}
 	}
 	return false
+}
+
+// reuseExpiryMarginV3 is how long the plan a sidecar-only replan would keep
+// must still run. A reused transport keeps the plan's expiry and the stream
+// credential issued with it; within this margin of that deadline the replan
+// prepares a fresh transport instead, which renews the attempt.
+const reuseExpiryMarginV3 = time.Hour
+
+// retainedPlanLastsV3 reports whether the current plan runs long enough past
+// now for a replan to keep its transport.
+func retainedPlanLastsV3(record *playback.AttemptRecordV3, now time.Time) bool {
+	expiresAt, err := time.Parse(time.RFC3339, record.CurrentPlan.ExpiresAt)
+	return err == nil && expiresAt.Sub(now) > reuseExpiryMarginV3
+}
+
+// reusedMediaOriginCurrentV3 reports whether the running transport's stream
+// URL and media transport are still what a fresh preparation would publish to
+// this request, so a replan may hand them back unchanged. The media transport
+// must be the one attributeTransportV3 would choose (direct on the API host's
+// current direct path, regular otherwise): a client leaving a failed direct
+// path must not be told to stay on it. A proxy URL must still be that proxy's
+// published base for the client's access path followed by its /stream/
+// routes: the client may have moved to another path, or the proxy may have
+// lost or changed the base it publishes.
+func (h *PlaybackHandler) reusedMediaOriginCurrentV3(ctx context.Context, session *playback.Session, streamURL string) bool {
+	if session == nil {
+		return false
+	}
+	egress := noderouting.Egress(session.RoutingEgress)
+	if d := directRequestFromContext(ctx); d != nil {
+		want, generation := d.mediaTransportFor(egress)
+		if cmp.Or(session.MediaTransport, playback.MediaTransportRegularV3) != want ||
+			(want == playback.MediaTransportDirectV3 && session.PathGeneration != generation) {
+			return false
+		}
+	}
+	if egress != noderouting.EgressProxy {
+		return true
+	}
+	lookup, ok := h.NodePlanner.(proxyNodeLookupV3)
+	if !ok {
+		return false
+	}
+	node, ok := lookup.ProxyNodeByURL(session.RoutingEgressNodeURL)
+	if !ok {
+		return false
+	}
+	base := node.MediaURLFor(netaccess.PathFromContext(ctx), directMediaFromContext(ctx))
+	return base != "" && strings.HasPrefix(streamURL, base+"/stream/")
 }
 
 // hasActiveTransportV3 reports whether the session still runs the transport
