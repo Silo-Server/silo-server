@@ -13,6 +13,7 @@ import {
 import { useEventChannel } from "@/components/realtimeEventsContext";
 import type { ShortcutTarget } from "@/lib/uiCustomization";
 import { bumpHomeRefreshSignal } from "@/pages/homeSurfaceRefresh";
+import { invalidateAdminDeviceOverrideCounts } from "./admin/userKeys";
 import { deviceKeys, libraryKeys, sectionKeys, settingsKeys } from "./keys";
 import { refreshLocalizedMediaQueries } from "./mediaSurfaceRefresh";
 import { refusedOffline, settingWriteOptions } from "./settingWriteOffline";
@@ -531,10 +532,14 @@ export function invalidateSettingValueQueries(
 ) {
   const invalidations: Promise<unknown>[] = [refreshForSettingChange(queryClient, key)];
   // A device-scoped write changes that device's "how many things differ"
-  // count, which the device list shows. Without this the badge stays stale
-  // until the list's own staleTime expires.
+  // count, which the device list shows, and its override count, which an
+  // admin's device lists show. Without this the badges stay stale until the
+  // lists' own staleTime expires.
   if (identity.scope === "profile_device") {
-    invalidations.push(queryClient.invalidateQueries({ queryKey: deviceKeys.all }));
+    invalidations.push(
+      queryClient.invalidateQueries({ queryKey: deviceKeys.all }),
+      invalidateAdminDeviceOverrideCounts(queryClient),
+    );
   }
   return Promise.all(invalidations).then(() => undefined);
 }

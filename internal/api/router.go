@@ -1353,6 +1353,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 		}
 		progressHandler = handlers.NewProgressHandler(deps.UserStoreProvider)
 		progressHandler.EventsHub = deps.EventsHub
+		progressHandler.CompletionObserver = deps.WatchCompletionObserver
 		if settingsRepo != nil {
 			progressHandler.SettingsRepo = settingsRepo
 		}
@@ -3790,9 +3791,8 @@ func (r *pgSubtitleMediaResolver) GetMediaFileWithMetadata(ctx context.Context, 
 			COALESCE(e.provider_season_number, e.season_number, 0),
 			COALESCE(e.provider_episode_number, e.episode_number, 0),
 			CASE WHEN mf.multi_episode_end <= mf.multi_episode_start
+			       OR e.content_id IS NULL
 			     THEN COALESCE(mf.multi_episode_end, 0)
-			     WHEN e.content_id IS NULL
-			     THEN mf.multi_episode_end
 			     WHEN (
 			         SELECT count(DISTINCT s.episode) = mf.multi_episode_end - mf.multi_episode_start
 			            AND min(s.episode) = COALESCE(e.provider_episode_number, e.episode_number) + 1

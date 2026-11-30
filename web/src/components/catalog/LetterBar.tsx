@@ -4,6 +4,7 @@ import type { CatalogLetter } from "@/hooks/queries/catalog";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/utils";
 
+import type { LetterBarColumns } from "./letterBarLayout";
 import { LETTER_BAR_LETTERS } from "./letterIndex";
 
 export interface LetterBarProps {
@@ -15,6 +16,12 @@ export interface LetterBarProps {
   /** The letter the top of the list is in, marked as the current one. */
   activeLetter?: string;
   onJump: (letter: CatalogLetter) => void;
+  /**
+   * One column, or two when the window is too short for 27 readable rows at
+   * the current text size (see `useLetterBarColumns`). The page reserves room
+   * for the wider rail from the same value.
+   */
+  columns: LetterBarColumns;
 }
 
 /**
@@ -25,7 +32,7 @@ export interface LetterBarProps {
  * While the index loads, the bar holds its place with every letter greyed, so
  * it doesn't pop in after the grid.
  */
-export default function LetterBar({ letters, activeLetter, onJump }: LetterBarProps) {
+export default function LetterBar({ letters, activeLetter, onJump, columns }: LetterBarProps) {
   const t = useT();
   const spokenLetter = (letter: string) =>
     letter === "#" ? t("web.catalog.letters.numbersAndSymbols") : letter;
@@ -138,13 +145,14 @@ export default function LetterBar({ letters, activeLetter, onJump }: LetterBarPr
         // impersonation banner takes its height off the rail's top edge: the
         // center moves down by half of what the rail loses, so the bottom edge
         // stays exactly where it is without a banner, capped or not.
-        "top-[calc(50%+2rem+(min(42rem,100dvh-14rem)-min(42rem,100dvh-14rem-var(--impersonation-banner-height)))/2)] h-[min(42rem,calc(100dvh-14rem-var(--impersonation-banner-height)))]",
         // One row's height (the rail less its padding and border), so a letter
         // never grows taller than its row when large text meets a short rail.
-        "[--letter-row:calc((min(42rem,100dvh-14rem-var(--impersonation-banner-height))-0.75rem-2px)/27)] [@media(max-height:599px)]:[--letter-row:calc((100dvh-9rem-var(--impersonation-banner-height)-0.75rem-2px)/14)]",
-        // A short viewport (a phone on its side) can't fit 27 readable rows,
-        // so the letters wrap into two columns of 14 in the same order.
-        "[@media(max-height:599px)]:top-[calc(50%+0.5rem+var(--impersonation-banner-height)/2)] [@media(max-height:599px)]:grid [@media(max-height:599px)]:h-[calc(100dvh-9rem-var(--impersonation-banner-height))] [@media(max-height:599px)]:grid-flow-col [@media(max-height:599px)]:grid-rows-[repeat(14,minmax(0,1fr))] [@media(max-height:599px)]:rounded-2xl [@media(max-height:599px)]:px-1",
+        columns === 1
+          ? "top-[calc(50%+2rem+(min(42rem,100dvh-14rem)-min(42rem,100dvh-14rem-var(--impersonation-banner-height)))/2)] h-[min(42rem,calc(100dvh-14rem-var(--impersonation-banner-height)))] [--letter-row:calc((min(42rem,100dvh-14rem-var(--impersonation-banner-height))-0.75rem-2px)/27)]"
+          : // A short window or large text (a phone on its side, a big
+            // browser font) can't fit 27 readable rows, so the letters wrap
+            // into two columns of 14 in the same order.
+            "top-[calc(50%+0.5rem+var(--impersonation-banner-height)/2)] grid h-[calc(100dvh-9rem-var(--impersonation-banner-height))] grid-flow-col grid-rows-[repeat(14,minmax(0,1fr))] rounded-2xl px-1 [--letter-row:calc((100dvh-9rem-var(--impersonation-banner-height)-0.75rem-2px)/14)]",
       )}
     >
       {LETTER_BAR_LETTERS.map((letter) => {

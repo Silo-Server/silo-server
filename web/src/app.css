@@ -2440,12 +2440,13 @@ html[data-navigation-direction]::view-transition-new(main-content) {
 
      The 12-column layout needs both Tailwind's lg (64rem) and 1024px. Rem in a
      media query follows the browser's default font size. With a larger
-     default, lg is past 1024px, and widgets' own lg: layouts (the Health
+     default, lg is past 1024px, and widgets' own wide layouts (the Health
      Strip's six columns) only fit their row from there. With a smaller one,
      lg comes before 1024px, where the fixed 240px sidebar and the widgets'
      px-sized text leave too little room for 12 columns. DashboardGrid's
-     resize handle and Now Playing's FIXED_ROWS_QUERY use the same pair, so the
-     handle shows exactly where spans and rows apply. */
+     resize handle, Now Playing's FIXED_ROWS_QUERY and the Health Strip's six
+     columns use the same pair, so the handle shows exactly where spans and
+     rows apply. */
   .admin-widget-grid {
     display: grid;
     grid-template-columns: 1fr;
