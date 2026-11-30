@@ -417,6 +417,8 @@ type poolHarness struct {
 	queue   []*Artifact
 	running map[string]chan struct{}
 	started int
+	// claimErr, when set, fails the next claim once.
+	claimErr error
 }
 
 func newPoolHarness(jobs, limit int) *poolHarness {
@@ -431,6 +433,10 @@ func newPoolHarness(jobs, limit int) *poolHarness {
 func (h *poolHarness) claim(context.Context) (*Artifact, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	if err := h.claimErr; err != nil {
+		h.claimErr = nil
+		return nil, err
+	}
 	if len(h.queue) == 0 {
 		return nil, ErrNoArtifactJob
 	}
@@ -530,6 +536,33 @@ func TestDrainPoolClaimsJobQueuedWhileOthersRun(t *testing.T) {
 		settle()
 		if running, started := h.counts(); running != 2 || started != 2 {
 			t.Fatalf("after queuing a job beside a running one: running = %d, started = %d; want 2, 2", running, started)
+		}
+
+		for range 2 {
+			h.finishOne()
+			settle()
+		}
+		if err := <-done; err != nil {
+			t.Fatalf("drainPool: %v", err)
+		}
+	})
+}
+
+// A failed claim while a job runs, such as a database blip, doesn't stop the
+// pool claiming: a job queued after it still starts beside the running one.
+func TestDrainPoolRetriesFailedClaimWhileJobsRun(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newPoolHarness(1, 2)
+		done := h.start(t)
+		h.mu.Lock()
+		h.claimErr = errors.New("connection reset")
+		h.mu.Unlock()
+		settle()
+
+		h.enqueue("late")
+		settle()
+		if running, started := h.counts(); running != 2 || started != 2 {
+			t.Fatalf("after a failed claim: running = %d, started = %d; want 2, 2", running, started)
 		}
 
 		for range 2 {

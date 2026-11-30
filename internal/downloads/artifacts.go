@@ -914,7 +914,7 @@ func (m *ArtifactManager) prepareLimit() int {
 }
 
 // drainPool claims jobs and runs each on its own goroutine until claim reports
-// ErrNoArtifactJob with no job running, or fails. It reads limit() before
+// ErrNoArtifactJob or fails with no job running. It reads limit() before
 // every claim, so a changed setting applies to the running queue: a raised
 // limit claims more jobs at once, and a lowered one starts nothing until the
 // running count falls below it. Running jobs are never stopped. A full pool
@@ -958,17 +958,26 @@ func drainPool(ctx context.Context, limit func() int, recheck time.Duration,
 			return err
 		}
 		job, err := claim(ctx)
-		if errors.Is(err, ErrNoArtifactJob) {
+		if err != nil {
+			if ctxErr := ctx.Err(); ctxErr != nil {
+				return ctxErr // pgx honors ctx, so a canceled claim fails too
+			}
 			if running.Load() == 0 {
-				return nil
+				if errors.Is(err, ErrNoArtifactJob) {
+					return nil
+				}
+				return err
+			}
+			// Jobs still run, so this run stays alive for them anyway: a
+			// failed claim (a database blip) is retried on the same schedule
+			// rather than ending claims until they finish.
+			if !errors.Is(err, ErrNoArtifactJob) {
+				slog.WarnContext(ctx, "claiming a download artifact job failed; retrying", "component", "downloads", "error", err)
 			}
 			if err := wake(); err != nil {
 				return err
 			}
 			continue
-		}
-		if err != nil {
-			return err // includes context cancellation (pgx honors ctx)
 		}
 		running.Add(1)
 		wg.Add(1)
