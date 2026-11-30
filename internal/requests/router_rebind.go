@@ -44,14 +44,17 @@ func (r *Repository) RebindOrphanedIntegrations(ctx context.Context) ([]string, 
 func rebindOrphanedIntegrations(ctx context.Context, tx pgx.Tx, id *string) ([]string, error) {
 	// Lock the orphaned servers in id order first, as a route save does with
 	// FOR SHARE, so rebinding several servers cannot deadlock with it. The
-	// update then touches only the servers locked here.
+	// update then touches only the servers locked here. FOR NO KEY UPDATE is
+	// the lock the update takes anyway (it changes no key column), and unlike
+	// FOR UPDATE it lets a target being recorded for one of these servers
+	// still check its foreign key, so the two cannot deadlock either.
 	rows, err := tx.Query(ctx, `
 		SELECT i.id FROM request_integrations i
 		WHERE i.plugin_id <> '' AND i.installation_id IS NOT NULL
 			AND ($1::text IS NULL OR i.id = $1)
 			AND NOT EXISTS (SELECT 1 FROM plugin_installations p WHERE p.id = i.installation_id)
 		ORDER BY i.id
-		FOR UPDATE`, id)
+		FOR NO KEY UPDATE`, id)
 	if err != nil {
 		return nil, fmt.Errorf("lock orphaned request integrations: %w", err)
 	}
