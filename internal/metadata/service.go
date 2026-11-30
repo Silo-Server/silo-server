@@ -7885,25 +7885,24 @@ func (s *MetadataService) findExistingByProviderIDs(
 	itemType string,
 	excludeContentID string,
 ) (*models.MediaItem, error) {
-	item, _, err := s.findProviderIDOwner(ctx, ids, itemType, excludeContentID)
-	return item, err
+	return s.findProviderIDOwner(ctx, ids, itemType, excludeContentID, nil)
 }
 
-// findProviderIDOwner is findExistingByProviderIDs that also reports the keys
-// of ids whose owner it refused as a different title, with that owner.
+// With otherOwners set, findProviderIDOwner looks for a confirmed same-title
+// owner and records every durable key held by anyone else for recovery.
 func (s *MetadataService) findProviderIDOwner(
 	ctx context.Context,
 	ids map[string]string,
 	itemType string,
 	excludeContentID string,
-) (*models.MediaItem, map[string]*models.MediaItem, error) {
+	otherOwners map[string]*models.MediaItem,
+) (*models.MediaItem, error) {
 	if s == nil || s.itemRepo == nil {
-		return nil, nil, nil
+		return nil, nil
 	}
-	contested := make(map[string]*models.MediaItem)
-	owner, err := s.findDurableProviderIDOwner(ctx, ids, itemType, excludeContentID, contested)
+	owner, err := s.findDurableProviderIDOwner(ctx, ids, itemType, excludeContentID, otherOwners)
 	if err != nil || owner != nil {
-		return owner, contested, err
+		return owner, err
 	}
 
 	tmdbID := ids["tmdb"]
@@ -7912,59 +7911,71 @@ func (s *MetadataService) findProviderIDOwner(
 	if tmdbID != "" || imdbID != "" || tvdbID != "" {
 		if item, err := s.itemRepo.GetByExternalID(ctx, tmdbID, imdbID, tvdbID, itemType); err == nil {
 			if excludeContentID != "" && item.ContentID == excludeContentID {
-				return nil, contested, nil
+				return nil, nil
 			}
 			if identityProviderIDsContradict(itemType, ids, itemIdentityProviderIDs(item, nil)) {
-				return nil, contested, nil
+				return nil, nil
 			}
-			return item, contested, nil
+			return item, nil
 		}
 	}
-	return nil, contested, nil
+	return nil, nil
 }
 
 // findDurableProviderIDOwner returns the first owner of one of ids in the
 // provider-ID repository that is the same title, looking up one owner per ID
 // in the repository's priority order so a refused owner of one ID does not
-// hide the right owner of another. It records each refused key in contested.
+// hide the right owner of another. For recovery it continues past the chosen
+// owner and records keys held by other items in otherOwners.
 func (s *MetadataService) findDurableProviderIDOwner(
 	ctx context.Context,
 	ids map[string]string,
 	itemType string,
 	excludeContentID string,
-	contested map[string]*models.MediaItem,
+	otherOwners map[string]*models.MediaItem,
 ) (*models.MediaItem, error) {
 	if s.providerIDRepo == nil {
 		return nil, nil
 	}
-	refused := make(map[string]*models.MediaItem)
+	var chosen *models.MediaItem
+	skipped := make(map[string]*models.MediaItem)
 	for _, key := range providerIDLookupKeys(ids) {
 		contentID, err := s.providerIDRepo.FindContentIDByProviderIDs(ctx, map[string]string{key: ids[key]}, itemType, excludeContentID)
 		if err != nil {
 			return nil, err
 		}
-		if contentID == "" {
+		if contentID == "" || (chosen != nil && contentID == chosen.ContentID) {
 			continue
 		}
-		if owner := refused[contentID]; owner != nil {
-			contested[key] = owner
+		if owner := skipped[contentID]; owner != nil {
+			if otherOwners != nil {
+				otherOwners[key] = owner
+			}
 			continue
 		}
 		item, err := s.itemRepo.GetByID(ctx, contentID)
 		if err != nil {
 			return nil, err
 		}
-		same, err := s.sameTitleAs(ctx, item, ids, itemType)
-		if err != nil {
-			return nil, err
+		if chosen == nil && (otherOwners == nil || isConfirmedOwnershipStatus(item.Status)) {
+			same, err := s.sameTitleAs(ctx, item, ids, itemType)
+			if err != nil {
+				return nil, err
+			}
+			if same {
+				if otherOwners == nil {
+					return item, nil
+				}
+				chosen = item
+				continue
+			}
 		}
-		if same {
-			return item, nil
+		skipped[contentID] = item
+		if otherOwners != nil {
+			otherOwners[key] = item
 		}
-		refused[contentID] = item
-		contested[key] = item
 	}
-	return nil, nil
+	return chosen, nil
 }
 
 // sameTitleAs reports whether item, with its stored provider IDs, agrees with
@@ -9108,15 +9119,19 @@ func (s *MetadataService) recoverProviderIDConflict(
 	allowMatchedSource bool,
 	markIdentity bool,
 ) (string, map[string]string, error) {
-	existing, contested, err := s.findProviderIDOwner(ctx, providerIDs, itemType, sourceContentID)
+	otherOwners := make(map[string]*models.MediaItem)
+	existing, err := s.findProviderIDOwner(ctx, providerIDs, itemType, sourceContentID, otherOwners)
 	if err != nil {
 		return "", nil, fmt.Errorf("finding existing item for provider conflict recovery: %w", err)
 	}
-	// A matched title keeps an ID that the source shares with it while
-	// contradicting it on identity; the source is persisted without that ID.
-	// An unconfirmed owner gives its IDs up below, as it always has.
 	dropped := make(map[string]string)
-	for key, owner := range contested {
+	cleared := make(map[string]bool)
+	// Resolve each requested key once before the caller's single write retry.
+	for _, key := range providerIDLookupKeys(providerIDs) {
+		owner := otherOwners[key]
+		if owner == nil || (existing != nil && owner.ContentID == existing.ContentID) {
+			continue
+		}
 		if isConfirmedOwnershipStatus(owner.Status) {
 			dropped[key] = providerIDs[key]
 			delete(providerIDs, key)
@@ -9126,12 +9141,15 @@ func (s *MetadataService) recoverProviderIDConflict(
 				"provider_id", dropped[key],
 				"owner_content_id", owner.ContentID,
 			)
-		} else if existing == nil {
-			existing = owner
+		} else if s.dbPool != nil && !cleared[owner.ContentID] {
+			if err := clearProvisionalProviderIDsLocked(ctx, s.dbPool, owner.ContentID); err != nil {
+				return "", nil, err
+			}
+			cleared[owner.ContentID] = true
 		}
 	}
 	reboundTo, err := s.recoverProviderIDConflictWith(ctx, existing, sourceContentID, providerIDs, itemType, allowMatchedSource, markIdentity)
-	if reboundTo == "" && err == nil && len(dropped) > 0 {
+	if reboundTo == "" && err == nil && (len(dropped) > 0 || len(cleared) > 0) {
 		reboundTo = sourceContentID
 	}
 	return reboundTo, dropped, err

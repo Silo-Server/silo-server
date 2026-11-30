@@ -13,8 +13,81 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/webhooksync/webhooksynctest"
 )
+
+func TestPersistRecoversMultipleProviderIDOwnersPostgres(t *testing.T) {
+	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("SILO_TEST_DATABASE_URL is not set")
+	}
+	pool, err := pgxpool.New(t.Context(), dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	items := catalog.NewItemRepository(pool)
+	providers := catalog.NewProviderIDRepository(pool)
+	service := &MetadataService{dbPool: pool, itemRepo: items, providerIDRepo: providers}
+
+	for _, status := range []string{"pending", "matched"} {
+		t.Run(status, func(t *testing.T) {
+			ctx := t.Context()
+			suffix := uuid.NewString()
+			source, first, second := "source-"+suffix, "first-"+suffix, "second-"+suffix
+			tmdb, tvdb := "tmdb-"+suffix, "tvdb-"+suffix
+			t.Cleanup(func() {
+				_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = ANY($1)`, []string{source, first, second})
+			})
+			if _, err := pool.Exec(ctx, `
+				INSERT INTO media_items (content_id, type, title, status, tmdb_id)
+				VALUES ($1, 'movie', 'Source', 'pending', ''),
+				       ($2, 'movie', 'Same Title', $4, $5),
+				       ($3, 'movie', 'Other Title', $4, $6)`,
+				source, first, second, status, tmdb, "other-"+tmdb); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := pool.Exec(ctx, `
+				INSERT INTO media_item_provider_ids (content_id, item_type, provider, provider_id)
+				VALUES ($1, 'movie', 'tmdb', $3), ($2, 'movie', 'tvdb', $4)`,
+				first, second, tmdb, tvdb); err != nil {
+				t.Fatal(err)
+			}
+
+			item := &models.MediaItem{ContentID: source, Type: "movie", Title: "Same Title", Status: "matched", TmdbID: tmdb, TvdbID: tvdb}
+			got, err := service.persistItemAndProviderIDs(ctx, item, map[string]string{"tmdb": tmdb, "tvdb": tvdb}, false, nil, false, "movie", itemWriteSteps{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			want, wantTVDBOwner, wantTVDBColumn := source, source, tvdb
+			if status == "matched" {
+				want, wantTVDBOwner, wantTVDBColumn = first, second, ""
+			}
+			if got != want {
+				t.Fatalf("persisted under %q, want %q", got, want)
+			}
+			for key, value := range map[string]string{"tmdb": tmdb, "tvdb": tvdb} {
+				wantOwner := want
+				if key == "tvdb" {
+					wantOwner = wantTVDBOwner
+				}
+				owner, err := providers.FindContentIDByProviderIDs(ctx, map[string]string{key: value}, "movie", "")
+				if err != nil || owner != wantOwner {
+					t.Fatalf("%s owner = %q, %v, want %q", key, owner, err, wantOwner)
+				}
+			}
+			saved, err := items.GetByID(ctx, got)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if saved.TvdbID != wantTVDBColumn {
+				t.Fatalf("saved TVDB column = %q, want %q", saved.TvdbID, wantTVDBColumn)
+			}
+		})
+	}
+}
 
 func TestSyncMergeStepsAfterPlexTableDropPostgres(t *testing.T) {
 	tx := webhooksynctest.BeginAfterPlexDrop(t)

@@ -901,6 +901,7 @@
 # edit on the same item instead of deadlocking with it.
 ./internal/metadata TestProviderIDDriftRepairWaitsForItemEditPostgres
 ./internal/metadata TestProviderIDDriftRepairSkipsChangedOwnerPostgres
+./internal/metadata TestPersistRecoversMultipleProviderIDOwnersPostgres
 ./internal/metadata TestRebindWaitsForItemEditPostgres
 
 # Watch-provider events carry catalog titles to plugins.
