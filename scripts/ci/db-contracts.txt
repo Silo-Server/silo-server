@@ -1776,4 +1776,3 @@
 ./internal/catalog/filesplit TestMoveStateSkipsAParkedEpisodeDB
 ./internal/catalog TestSpannedEpisodesSkipAParkedEpisodeDB
 ./internal/catalog TestSeasonAvailabilityCountsAFileAnchoredInSpecialsDB
-./internal/watchstate TestPreviewOfHidesAloneMatchesNoItemsDB

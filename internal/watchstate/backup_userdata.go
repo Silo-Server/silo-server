@@ -746,34 +746,12 @@ func pendingProgress(target userdata.Target, entries []watchProgressEntry, res *
 }
 
 func pendingPlays(ctx context.Context, target userdata.Target, entries []watchPlayEntry, hides []watchHiddenEntry, res *userdata.Result) (pendingPart, error) {
-	// The backup's hide cutoff per item: Import merges them, matched to
-	// items here, before its plays. A hide listed under another id of an
-	// item covers that item's plays, so each cutoff counts under the backup's
-	// id and the matched one (#5588 review). Only a hide under an id no play
-	// uses can be such an alias, so only those are matched, and none when the
-	// backup has no plays.
+	// The backup's hide cutoff per item, which Import merges before its
+	// plays. Like the rest of the comparison it goes by the backup's id: a
+	// preview never matches an id to another item (pendingItems).
 	backupCutoff := map[string]pgtype.Timestamptz{}
-	playIDs := make(map[string]bool, len(entries))
-	for _, e := range entries {
-		playIDs[e.Item] = true
-	}
-	var hideIDs []string
 	for _, e := range hides {
 		backupCutoff[e.Item] = laterCutoff(backupCutoff[e.Item], e.HiddenBefore)
-		if len(entries) > 0 && !playIDs[e.Item] {
-			hideIDs = append(hideIDs, e.Item)
-		}
-	}
-	if len(hideIDs) > 0 {
-		matched, err := userdata.ResolveAll(ctx, target.Items, hideIDs)
-		if err != nil {
-			return pendingPart{}, err
-		}
-		for _, e := range hides {
-			if to, ok := matched[e.Item]; ok && to != e.Item {
-				backupCutoff[to] = laterCutoff(backupCutoff[to], e.HiddenBefore)
-			}
-		}
 	}
 	seen := map[string]bool{}
 	var plays []importedPlay

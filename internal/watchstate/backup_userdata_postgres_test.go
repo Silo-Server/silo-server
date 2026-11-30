@@ -67,12 +67,6 @@ func backupTestProfile(t *testing.T) (*pgxpool.Pool, userdata.Owner) {
 
 func importWatch(t *testing.T, pool *pgxpool.Pool, owner userdata.Owner, doc watchHistoryDocument) userdata.Result {
 	t.Helper()
-	return importWatchWith(t, pool, owner, doc, sameItems{})
-}
-
-// importWatchWith is importWatch with the content ids mapped by items.
-func importWatchWith(t *testing.T, pool *pgxpool.Pool, owner userdata.Owner, doc watchHistoryDocument, items userdata.Items) userdata.Result {
-	t.Helper()
 	data, err := json.Marshal(doc)
 	if err != nil {
 		t.Fatal(err)
@@ -82,7 +76,7 @@ func importWatchWith(t *testing.T, pool *pgxpool.Pool, owner userdata.Owner, doc
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(t.Context()) }()
-	res, err := BackupData{}.Import(t.Context(), tx, userdata.Target{Owner: owner, Items: items, Now: time.Now()}, data)
+	res, err := BackupData{}.Import(t.Context(), tx, userdata.Target{Owner: owner, Items: sameItems{}, Now: time.Now()}, data)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -436,8 +430,7 @@ func previewMatchesRestore(t *testing.T, pool *pgxpool.Pool, items userdata.Item
 // hide's cutoff and shows. Restore and its preview add it, as a live history
 // write would (#5567). The hidden play itself is the same play as its row,
 // so importing again adds nothing (#5588 review). The cutoff can come from
-// the backup's own hide, which the restore merges first, also when the hide
-// names the item under another id (#5588 review).
+// the backup's own hide, which the restore merges first.
 func TestHiddenPlayIsNotTheSamePlayDB(t *testing.T) {
 	ctx := t.Context()
 	second := time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC)
@@ -445,23 +438,17 @@ func TestHiddenPlayIsNotTheSamePlayDB(t *testing.T) {
 	shown := watchPlayEntry{Item: "movie", WatchedAt: second.Add(500 * time.Millisecond), Completed: true, Source: "playback"}
 	cutoff := second.Add(300 * time.Millisecond)
 	hide := watchHiddenEntry{Item: "movie", HiddenBefore: at(cutoff), RemovedBefore: negInfinity, UpdatedAt: cutoff}
-	twinHide := hide
-	twinHide.Item = "twin-movie"
 	for _, c := range []struct {
 		name string
 		// The profile holds a row of the hidden play, and its own hide.
 		row, profileHide bool
 		doc              watchHistoryDocument
 		added, unchanged int
-		// The preview compares a hide by the backup's id (pendingHidden), so
-		// after a restore it still counts a hide listed under another id.
-		hideByOtherID bool
 	}{
-		{"a play past the profile's hide", true, true, watchHistoryDocument{History: []watchPlayEntry{shown}}, 1, 0, false},
-		{"a play under the profile's hide", true, true, watchHistoryDocument{History: []watchPlayEntry{hidden}}, 0, 1, false},
-		{"a play past the backup's hide", true, false, watchHistoryDocument{History: []watchPlayEntry{shown}, Hidden: []watchHiddenEntry{hide}}, 2, 0, false},
-		{"a play under the backup's hide", false, false, watchHistoryDocument{History: []watchPlayEntry{hidden}, Hidden: []watchHiddenEntry{hide}}, 2, 0, false},
-		{"a play past the backup's hide under another id", true, false, watchHistoryDocument{History: []watchPlayEntry{shown}, Hidden: []watchHiddenEntry{twinHide}}, 2, 0, true},
+		{"a play past the profile's hide", true, true, watchHistoryDocument{History: []watchPlayEntry{shown}}, 1, 0},
+		{"a play under the profile's hide", true, true, watchHistoryDocument{History: []watchPlayEntry{hidden}}, 0, 1},
+		{"a play past the backup's hide", true, false, watchHistoryDocument{History: []watchPlayEntry{shown}, Hidden: []watchHiddenEntry{hide}}, 2, 0},
+		{"a play under the backup's hide", false, false, watchHistoryDocument{History: []watchPlayEntry{hidden}, Hidden: []watchHiddenEntry{hide}}, 2, 0},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			pool, owner := backupTestProfile(t)
@@ -485,27 +472,24 @@ func TestHiddenPlayIsNotTheSamePlayDB(t *testing.T) {
 					t.Fatal(err)
 				}
 				defer func() { _ = tx.Rollback(ctx) }()
-				res, err := BackupData{}.Pending(ctx, tx, userdata.Target{Owner: owner, Items: twinItems{}, Now: time.Now()}, data)
+				res, err := BackupData{}.Pending(ctx, tx, userdata.Target{Owner: owner, Items: sameItems{}, Now: time.Now()}, data)
 				if err != nil {
 					t.Fatal(err)
 				}
 				return res
 			}
 			// A play the profile doesn't hold is added, and the backup's hide.
-			preview, restore := pending(), importWatchWith(t, pool, owner, c.doc, twinItems{})
+			preview, restore := pending(), importWatch(t, pool, owner, c.doc)
 			if restore.Added != c.added || restore.Unchanged != c.unchanged {
 				t.Fatalf("restore = %+v, want %d added and %d unchanged", restore, c.added, c.unchanged)
 			}
 			if preview.Added != restore.Added || preview.Unchanged != restore.Unchanged {
 				t.Fatalf("preview = %+v, want the restore's %+v", preview, restore)
 			}
-			if c.hideByOtherID {
-				return
-			}
 			if res := pending(); res.Changed() {
 				t.Fatalf("preview of importing again = %+v, want nothing", res)
 			}
-			if res := importWatchWith(t, pool, owner, c.doc, twinItems{}); res.Changed() {
+			if res := importWatch(t, pool, owner, c.doc); res.Changed() {
 				t.Fatalf("importing again = %+v, want nothing added", res)
 			}
 		})
@@ -595,44 +579,5 @@ func TestSameSecondCompletedPlayDB(t *testing.T) {
 	}
 	if res := importWatch(t, pool, split, doc); res.Added != importBatch+1 {
 		t.Fatalf("restore across a batch boundary = %+v, want %d added", res, importBatch+1)
-	}
-}
-
-// countingItems maps every content id to itself and counts the lookups.
-type countingItems struct{ calls *int }
-
-func (c countingItems) Resolve(_ context.Context, id string) (string, bool, error) {
-	*c.calls++
-	return id, true, nil
-}
-
-// TestPreviewOfHidesAloneMatchesNoItemsDB: the preview matches a backup's
-// hides to items here only to find a hide under another id of a played
-// item. A backup of hides alone, which the profile already holds, needs no
-// lookup at all (#5588 review).
-func TestPreviewOfHidesAloneMatchesNoItemsDB(t *testing.T) {
-	pool, owner := backupTestProfile(t)
-	ctx := t.Context()
-	cutoff := time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC)
-	doc := watchHistoryDocument{Hidden: []watchHiddenEntry{{Item: "movie", HiddenBefore: at(cutoff), RemovedBefore: negInfinity, UpdatedAt: cutoff}}}
-	if res := importWatch(t, pool, owner, doc); res.Added != 1 {
-		t.Fatalf("restore = %+v, want the hide added", res)
-	}
-	data, err := json.Marshal(doc)
-	if err != nil {
-		t.Fatal(err)
-	}
-	tx, err := pool.Begin(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	calls := 0
-	res, err := BackupData{}.Pending(ctx, tx, userdata.Target{Owner: owner, Items: countingItems{&calls}, Now: time.Now()}, data)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if res.Changed() || calls != 0 {
-		t.Fatalf("preview = %+v with %d item lookups, want nothing changed and no lookup", res, calls)
 	}
 }
