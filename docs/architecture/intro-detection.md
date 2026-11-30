@@ -66,14 +66,111 @@ for a single item does not take the lock.
    when its stored analysis still stands. The silence backfill withdraws
    nothing, since it does not compare season groups; it runs right after the
    nightly episode pass, which has already withdrawn what it would.
-2. **Chromaprint.** Remaining files are grouped by library, season, and
-   presentation (edition and audio language). Each file's opening audio
-   (25 percent of the runtime, at most ten minutes) is fingerprinted once and
-   cached. Each file is compared with the next eight episodes in episode order,
-   and a file none of them matched with up to 48 more. Matches must last 12
-   seconds to 3 minutes.
-   A file's intro is the median of the pair results that agree with its
-   most-confirmed one (`chromaprint:v4`).
+2. **Chromaprint with silence edges** (`chromaprint:v5`). Remaining files are
+   grouped by library, season, and presentation (edition and audio language).
+   One ffmpeg pass over each file's opening audio (25 percent of the runtime,
+   at most ten minutes) computes a Chromaprint fingerprint and runs
+   `silencedetect` (-50 dB, at least 0.3 seconds) on the stereo downmix. Both
+   are cached together. A 5.1 track measured on its own channels is silent
+   only while all six are, which reports a fraction of the downmix's silences.
+   Each file is compared with the next eight episodes in episode order, and a
+   file they leave without a confirmed match of 20 seconds or more with up to
+   48 more.
+
+   - **Pair matching.** Point timestamps use libchromaprint's exact spacing
+     (1365/11025 seconds). Each candidate alignment between two files is
+     refined to a single point, and every shared run at that alignment is
+     kept, not only the longest. A run that is mostly silence is dropped. A
+     run is split at silences of 0.45 seconds or more, which separates a
+     studio logo, or the audio after the intro, from the theme. A run that
+     starts after a cold open keeps a pause in its first 15 seconds when what
+     follows the pause is long enough to be a match on its own, and a split
+     that would leave no piece of 10 seconds is not made.
+   - **Consensus.** A file's pair results that agree within 4 seconds on both
+     edges form a cluster, each partner episode counting once. The cluster
+     the most partners confirm wins, except that a theme two partners confirm
+     beats a short logo at the head of the file. The intro is the median of
+     the winning cluster.
+   - **Edges.** The file's own silences then trim the result. After a cold
+     open, a silence of 0.8 to 3 seconds that ends within 8 seconds of the
+     start moves the start to its end. The first silence that begins within
+     15 seconds before the end moves the end to its start. Neither trim
+     leaves less than 9.5 seconds.
+   - **Bounds.** A match lasts 8 seconds to 3 minutes. One shorter than 20
+     seconds needs two partner episodes, and one shorter than 9.5 seconds
+     also needs a clean pair score.
+
+   A fingerprint cached before silences were stored is still used. Its file
+   is matched the same way without the silence steps, and the opening is not
+   read again.
+3. **Anchor transfer** (`chromaprint:anchor:v5`). An anchor is a file of the
+   season group whose intro bounds are already known: a file in the
+   comparison whose own chapters mark an intro, taken at the chapter's bounds
+   before any silence extension, or a file whose intro a person set. The
+   fingerprint points that cover an anchor's intro are searched for in every
+   other file with the pair matcher, and where they are found the anchor's
+   bounds move by that alignment. The result carries the edges the chapter's
+   author or the person chose, where step 2 can only report the audio two
+   files share, which often runs past the intro on either side.
+
+   - A transfer counts when at least 40 percent of the anchor's intro matches
+     the file at one alignment and the moved bounds last 8 seconds to 3
+     minutes. The alignment is the one whose matching runs add up to the
+     most, so an intro that matches in parts is not lost to one longer run
+     elsewhere.
+   - A chapter is no anchor when step 2 found, in the same file, an intro
+     that is the chapter moved as a whole: both edges off the same way by
+     more than 5 seconds and by amounts within 4 seconds of each other. The
+     season's shared audio then has the chapter's length but lies elsewhere,
+     as when a release carries chapters authored for another cut. The file
+     keeps its chapter marker; the other files keep their step 2 results. A
+     manual anchor is not checked this way.
+   - Each file tries anchors nearest first in episode order, up to 16 files,
+     and stops at five anchor episodes that match. An episode with several
+     versions counts once, by the version that matched best. Placements
+     within 4 seconds of one another on both edges agree. The place the most
+     anchor episodes agree on wins, the nearest anchor's on a tie, and the
+     intro is the median of those placements, so anchors that disagree are
+     never averaged into a range none of them gave.
+   - Each edge then moves onto the nearest chapter boundary of its own file
+     within 2 seconds, so a release with untitled chapters at the intro's
+     edges keeps them.
+   - A transfer replaces the step 2 result for its file. A file no anchor
+     matches keeps the step 2 result, or none.
+   - A manually marked file is held out of the comparison and is never
+     written, but its fingerprint is read so it can anchor the others, and a
+     season with a single unmarked episode is analyzed when another episode
+     has a manual intro. A manual clear has no bounds and anchors nothing. A
+     save stored as `manual:withheld:v1` is not an anchor either: its bounds
+     repeat a provider's marker, and intros placed from it would carry that
+     provider's data to episodes where [contribution](#contribution) no
+     longer withholds it. Provider markers are not anchors for the same
+     reason, and because they describe other copies of the episode. A
+     chapter file whose intro a provider holds is held out and anchors
+     nothing.
+   - The group's input signature includes its manual anchors' files and
+     bounds, so the next run analyzes the season again after a person sets,
+     moves, or clears one. It also includes a digest of its files' chapter
+     titles and bounds, because a new probe of an unchanged file can read
+     chapters differently. A save does not start that analysis itself. An
+     intro an anchor placed is withdrawn when that analysis has every
+     fingerprint and places none on the file, even in a group with held-out
+     files: manual anchors are read each time, so a held-out file cannot be
+     what placed it. The exception is a group where a held-out file that is
+     no manual anchor has chapters, such as a chapter file a provider has
+     since marked. Its chapter is not read and may be what placed the
+     intro, so that group withdraws nothing.
+
+   In replay over seasons kept out of tuning, with chapters hidden and the
+   chapter of one random episode per season revealed as the anchor, both
+   edges fell within 2 seconds of the authored chapter on 78 percent of the
+   other episodes, against 57 percent for step 2 alone, and 8.5 percent were
+   in the wrong place, started more than 5 seconds early, or ended more than
+   5 seconds late, against 20 percent. With three anchor episodes those were
+   82 and 7 percent. The replay had no stored silences, so step 2 ran
+   without its silence steps, and with chapters hidden it did not exercise
+   the move onto chapter boundaries. It scores against authored chapters, so
+   it cannot show an anchor chapter that is itself wrong.
 
 Earlier versions moved a Chromaprint start past subtitle cues in its first
 15 seconds (`chromaprint:dialogue:v4`). Most such cues belonged to the opening
@@ -125,6 +222,7 @@ at least 80 percent of the authored intro chapter in replay:
 | At least 20 seconds, confirmed by two or more pairs, and within 1.5 seconds of the season's usual intro duration, which at least half the season's episodes share | 0.90 |
 | Other markers of at least 20 seconds | 0.65 |
 | Shorter than 20 seconds, confirmed by two or more pairs | 0.30 |
+| Placed from an anchor (`chromaprint:anchor:v5`), any length | 0.90 |
 
 A match shorter than 20 seconds that only one partner episode confirms is not
 written: a recurring music cue is often shared by a single pair of episodes,
@@ -220,7 +318,16 @@ tombstone is no marker to clients, as a manual clear is.
 - Fingerprints are `intro_fingerprint` rows in the per-file analysis
   artifact table, `media_intro_fingerprints`; see
   [artifact storage](media-sampling.md#artifact-storage) for its keys and
-  statuses. Intro detection writes only `complete` rows.
+  statuses. Intro detection writes only `complete` rows. New rows use the
+  `chromaprint+silence:v1` payload, little-endian: a point count and a
+  silence count (`uint32` each), the raw points, then each silence as its
+  start and end in whole milliseconds from the window start (`uint32` each).
+  The stereo downmix ahead of `silencedetect` is the one the fingerprint
+  already took, and `silencedetect` passes it through unchanged,
+  so the points are byte for byte what a fingerprint-only run produces and the
+  cache key did not change. Rows in the older `chromaprint:raw:uint32le`
+  payload still load; their matches skip silence splitting and trimming rather
+  than reading the opening again.
 - `AnalysisBehaviorVersion` is part of the season state key. Bump it to
   re-run every season comparison over cached fingerprints.
 - A season group whose stored state settled it is skipped while its input
@@ -238,6 +345,12 @@ tombstone is no marker to clients, as a manual clear is.
   other before confidence is compared. A new identifier needs a rank above the
   one it supersedes, or re-analysis cannot overwrite what the old version
   wrote.
+- `chromaprint:anchor:v5` and `chromaprint:v5` are one detector version to
+  the marker writer (`markers.sameSeasonScoredVersion`), so the latest
+  analysis replaces either with the other: a season that gains an anchor
+  moves its files to the transferred intro, and one that loses its anchor
+  goes back to the season comparison. Both are in the `chromaprint:` family
+  that a complete comparison withdraws when it finds no intro.
 - `SilenceConfigHash` covers the silence settings. Changing them re-queues
   chapter files the backfill already tried.
 
@@ -284,8 +397,19 @@ end within 15 seconds of the end of the file becomes the end of the file.
 3. **Tail audio and video.** Each episode's tail is read once and cached: a
    Chromaprint fingerprint of its audio, its silences, and statistics of
    every video keyframe (see [Tail pass](#tail-pass)). The fingerprints are
-   compared across the season with the intro matcher's neighbor search and
-   consensus; boundaries do not snap to chapters. The audio match and the
+   compared across the season with the refined pair matcher the intros use:
+   points timed `1365/11025` s apart and each alignment refined to a single
+   point. A matched point's timestamp is where its roughly 2.4 seconds of
+   audio begin, so the start moves 1.90 seconds later and the end 0.20
+   seconds later. Points inside a tail silence of 2 seconds or more are left
+   out of the alignment search, because every file ends on the same silent
+   points and they would otherwise outvote the credits music. A match with
+   less than 5 seconds of non-silent audio is dropped, and so is one whose
+   points agree only weakly (quality under 2 of 7.5), as steady noise in
+   unrelated scenes does. Pair matches are
+   combined by intersection-over-union consensus, so episodes whose outros
+   differ in length still agree; boundaries do not snap to chapters or to the
+   end of the file during matching. The audio match and the
    keyframes are then combined per file (see [Combining](#combining)).
 
 Before any credits marker other than a chapter's is written, it must start
@@ -351,7 +475,10 @@ percentile of its 10th-percentile luma, capped at 30:
   level, saturation is near zero, and at least 75 percent is below a strict
   threshold about four levels above black (20, 26, or 32 by black level),
   with something at least 60 levels brighter. Dark scenes pass the loose
-  test but not the strict one.
+  test but not the strict one. In episodes, flat monochrome elevated-black
+  slates (10th-percentile luma up to 24, flatness at most 4, at least 85
+  percent below luma 26, maximum saturation at most 4, and contrast at least
+  60) also classify as lettered.
 - **Black:** the same background without text.
 - **Card:** a flat background at least 24 levels above black, with text at
   least 60 levels from it and moderate saturation.
@@ -362,40 +489,58 @@ percentile of its 10th-percentile luma, capped at 30:
 
 A run starts at a text keyframe (lettered or card), continues over text,
 black, and mostly black keyframes no more than 20 seconds apart, and ends at
-its last text keyframe. It counts when it spans at least 15 seconds, holds at
-least three text keyframes, and text is more than half of its keyframes other
-than mostly black ones. Mostly black keyframes only join text: they never
-start or end a run, and a start never moves back over them.
+its last text keyframe. On episodes, a run holding at most three text
+keyframes ends before at least 8 seconds of story so a stray early card or
+dark shot cannot bridge onto the credits. A run counts when it spans at least
+15 seconds, holds at least three text keyframes, and text is more than half of
+its keyframes other than mostly black ones. Mostly black keyframes only join
+text: they never start or end a run, and a start never moves back over them.
+Clustering joins runs within 20 seconds. In episodes it also bridges a strong
+earlier lettered roll (at least 30 seconds and six lettered keyframes, at least
+half lettered) to a later run across a mid-credits break of up to 60 seconds.
 
 ### Combining
 
 1. Chapter credits win (step 1).
 2. A strong audio match (two or more confirming partners, and at least 20
    seconds or the season's usual duration) grows over runs that overlap it or
-   lie within 20 seconds. If the first such run starts up to 60 seconds after
-   the match and only story or mostly black keyframes lie between, the
-   credits start there: the match often begins on music over the last shot.
-   True-black keyframes directly before the run's first text count as its
-   start when they all lie within 10 seconds of that text, since credits
-   usually cut to black before the first name; a longer stretch of black
-   keeps the match's start.
+   lie within 20 seconds. The credits start at the first such run, or at the
+   true black directly before it when that black all lies within 10 seconds
+   of its first text, when three things hold: that point is at least half a
+   second after the match starts, the match still covers 5 seconds of
+   non-silent audio from there, and the keyframes between the match's start
+   and that point show story. Up to ten keyframes must all be story or mostly
+   black; a longer stretch needs 85 percent story and at most 10 percent
+   text; with no keyframe in between, the one before the match decides. The
+   match often begins on music over the last shot.
    Credits that video moved rate 0.05 higher, up to 0.95
-   (`credits-audio:video:v1`); otherwise the match keeps its rating
-   (`credits-audio:v1`: 0.90 when the season agrees on its duration, 0.65
+   (`credits-audio:video:v2`); otherwise the match keeps its rating
+   (`credits-audio:v2`: 0.90 when the season agrees on its duration, 0.65
    otherwise).
 3. A run reaching the end of the file that starts more than 20 seconds after
    an audio match that stops early wins over the match, which is most likely
    a recurring cue.
-4. A match one partner confirmed counts only with a run near it (0.65). A
-   match no run corroborates must reach the end of the file.
+4. A match one partner confirmed counts only with a run near it (0.65). An
+   uncorroborated match must reach the end of the file, or be
+   season-consistent (0.90) and at least 45 seconds long (credits over picture
+   followed by a scene or preview).
 5. Without usable audio, the last cluster of runs is the credits
-   (`credits-video:v1`, 0.60 when at least half its text is on black, 0.55
-   otherwise). It must end within 120 seconds of the end of the file; an
-   earlier run was a dark scene or a title card inside the story. Its start
-   moves back over the true-black keyframes just before it, then to the end
-   of a silence that lies between the last story keyframe and the credits.
-6. An end within 15 seconds of the end of the file moves to it, then the
-   guards above apply.
+   (`credits-video:v2`, 0.60 when at least half its text is on black, 0.55
+   otherwise). It must end within 120 seconds of the end of the file (or 300
+   seconds for a strong lettered roll followed by a long post-credits
+   segment); an earlier run was a dark scene or a title card inside the
+   story. Its start moves back over the true-black keyframes just before it,
+   then to the end of a silence that lies between the last story keyframe and
+   the credits.
+6. An end within 15 seconds of the end of the file moves to it. On episodes
+   two things can keep it off the end. When story keyframes follow the
+   credits' last text to the end of the file for 8 to 15 seconds (at least
+   two of them, not counting black at the very end), the credits end at the
+   first of those keyframes. Otherwise, when a silence of at least 0.8
+   seconds lies in the last 15 seconds, after the credits' last text run and
+   at least 15 seconds into the credits, with 3.5 seconds or more left after
+   it and 3 seconds of them not silent, the credits end where that silence
+   starts: a preview or stinger follows. Then the guards above apply.
 
 These rules were validated on frame-checked episodes and movies from several
 series; every start they placed early was checked against frames and cut no
@@ -434,11 +579,12 @@ Credits versions and caches:
   credits comparison over cached fingerprints and tails; runs without tail
   passes keep off groups a tail-capable run settled before the bump.
 - Credits algorithms rank in `markers.scannerAlgorithmPriority` as
-  `credits-chapter:v1` (30), `credits-version-copy:v1` (24),
-  `credits-audio:video:v1` (22), `credits-audio:v1` (21), and
-  `credits-video:v1` (12). Like Chromaprint intros, the latest
-  `credits-audio:` result of one version replaces the stored one even at a
-  lower confidence.
+  `credits-chapter:v1` (30), `credits-version-copy:v1` (28),
+  `credits-audio:video:v2` (26), `credits-audio:v2` (25),
+  `credits-video:v2` (23), superseding `credits-audio:video:v1` (22),
+  `credits-audio:v1` (21), and `credits-video:v1` (12). Like Chromaprint
+  intros, the latest `credits-audio:` result of one version replaces the
+  stored one even at a lower confidence.
 
 ## Movie credits
 
@@ -478,7 +624,7 @@ below the movie's credits chapter, which re-detection replaces
   are found, so a movie whose analysis is canceled or fails before then
   keeps no complete tail and stays eligible for the next scheduled run.
 - **Placing.** Keyframes are classified and grouped into runs as for
-  episodes, and the last cluster of runs is the credits (`credits-video:v1`).
+  episodes, and the last cluster of runs is the credits (`credits-video:v2`).
   It must end within 180 seconds of the end of the file and last 15 to 900
   seconds. Its start moves back over true black, then to the end of a
   silence between the story and the credits: for movies ffmpeg reads only

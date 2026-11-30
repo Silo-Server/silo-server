@@ -861,7 +861,7 @@ export interface BoxSetSummary {
 export interface BrowseItem {
   content_id: string;
   play_content_id?: string;
-  type: "movie" | "series" | "season" | "episode" | "audiobook" | "ebook" | "manga";
+  type: "movie" | "series" | "season" | "episode" | "audiobook" | "ebook" | "manga" | "podcast";
   title: string;
   /** On a Continue Watching or Next Up row's card: in_progress or next_up. */
   item_source?: string;
@@ -3131,6 +3131,18 @@ export interface NotificationReasonFlags {
   reason?: string;
   /** request.fulfilled sent to a profile that followed the title, not requested it. */
   follower?: boolean;
+  // issue.resolved / issue.dismissed / issue.reply: the report it is about.
+  // title, the season and episode, and note are present only while the
+  // recipient can still open the title.
+  activity_id?: string;
+  issue_id?: string;
+  report_id?: string;
+  category?: string;
+  target_kind?: string;
+  season_number?: number;
+  episode_number?: number;
+  episode_title?: string;
+  note?: string;
 }
 
 export interface AppNotification {
@@ -3596,6 +3608,8 @@ export interface Library {
    * the server-wide scanner.realtime_monitoring setting is on.
    */
   realtime_monitoring: boolean;
+  /** tvdb, tmdb, or "" to follow the library's provider order for episodes. */
+  episode_order_provider?: string;
   sort_order: number;
   poster_url?: string;
   last_scanned_at: string | null;
@@ -3747,6 +3761,8 @@ export interface CreateLibraryRequest {
   trailer_kinds?: string[];
   /** Omitted on create means on. */
   realtime_monitoring?: boolean;
+  /** Update only, and sent only when it changes: tvdb, tmdb, or "" for the provider order. */
+  episode_order_provider?: string;
 }
 
 /**
