@@ -1606,8 +1606,9 @@ func groupInputSignature(group candidateGroup) string {
 	if group.HeldOut {
 		signature += ":held-out"
 	}
+	// Manual anchors are fingerprinted with the group, so they count too.
 	var noAudio []string
-	for _, c := range group.Candidates {
+	for _, c := range slices.Concat(group.Candidates, group.ManualAnchors) {
 		if !c.hasAudio() {
 			noAudio = append(noAudio, strconv.Itoa(c.FileID))
 		}

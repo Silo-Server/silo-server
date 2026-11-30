@@ -71,4 +71,13 @@ func TestGroupSignatureNamesFilesWithoutAudio(t *testing.T) {
 	if groupInputSignature(candidateGroup{Candidates: missing}) == groupInputSignature(candidateGroup{Candidates: repaired}) {
 		t.Fatal("a probe repair that finds a file's audio leaves the group's signature as it was")
 	}
+	// A manual anchor is fingerprinted with the group too (#5628 review).
+	start, end := 10.0, 70.0
+	anchor := Candidate{FileID: 3, IntroStart: &start, IntroEnd: &end}
+	repairedAnchor := anchor
+	repairedAnchor.CodecAudio = "aac"
+	if groupInputSignature(candidateGroup{Candidates: withAudio, ManualAnchors: []Candidate{anchor}}) ==
+		groupInputSignature(candidateGroup{Candidates: withAudio, ManualAnchors: []Candidate{repairedAnchor}}) {
+		t.Fatal("a probe repair that finds a manual anchor's audio leaves the group's signature as it was")
+	}
 }
