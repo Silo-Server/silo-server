@@ -319,6 +319,8 @@ func TestPluginSourcedPlaysDB(t *testing.T) {
 // TestPreviewAppliesPlayCapDB: a restore keeps the newest maxImportedPlays
 // plays and leaves the rest out, and its preview counts the same (#5566),
 // including on a second import, where the cap counts plays already present.
+// It takes about half a minute: the cap is a 100,000-play constant, so each
+// case writes and compares more plays than that.
 func TestPreviewAppliesPlayCapDB(t *testing.T) {
 	pool, owner := backupTestProfile(t)
 	ctx := t.Context()
