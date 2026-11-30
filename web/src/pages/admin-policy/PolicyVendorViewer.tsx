@@ -100,7 +100,7 @@ export function PolicyVendorViewer() {
 
   if (error) {
     return (
-      <div className="border-destructive/40 bg-destructive/10 text-destructive rounded-lg border px-3 py-2 text-sm">
+      <div className="border-destructive/40 bg-destructive/10 text-destructive-label rounded-lg border px-3 py-2 text-sm">
         {t("web.admin.access.policy.baseline.loadFailed")}
       </div>
     );

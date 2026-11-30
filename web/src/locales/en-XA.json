@@ -150883,6 +150883,12 @@
       "value": "⟦Ṁöṽîé~~⟧"
     }
   ],
+  "web.search.typePodcast": [
+    {
+      "type": 0,
+      "value": "⟦Þöđçåšţ~~~⟧"
+    }
+  ],
   "web.search.typeSeason": [
     {
       "type": 0,
@@ -166639,6 +166645,12 @@
     {
       "type": 0,
       "value": "⟦Éñåƀļé çåþţîöñš~~~~~~⟧"
+    }
+  ],
+  "web.subtitles.menu.generateWithAi": [
+    {
+      "type": 0,
+      "value": "⟦Ĝéñéŕåţé šûƀţîţļéš ŵîţĥ ÅÎ…~~~~~~~~~~~⟧"
     }
   ],
   "web.subtitles.menu.heading": [

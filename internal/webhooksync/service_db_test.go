@@ -1,7 +1,9 @@
 package webhooksync
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http/httptest"
@@ -123,10 +125,11 @@ func TestProcessWebhookPlayedInSameSecondAsUnplayedDB(t *testing.T) {
 	}
 }
 
-// A delivery whose body or parsed fields carry a NUL byte still gets its
-// delivery-log row. Postgres text and jsonb refuse 0x00, so the stored row
-// shows U+FFFD where the NUL was.
-func TestCreateEventLogKeepsDeliveriesWithNULBytesDB(t *testing.T) {
+// A delivery whose text carries a NUL byte or invalid UTF-8 still gets its
+// delivery-log row, and the connection's last error still updates. Postgres
+// text and jsonb refuse both, so the stored text shows U+FFFD in their place.
+// The invalid UTF-8 is a Plex lookup error for a Latin-1 body cut mid-rune.
+func TestWebhookSyncStoresTextPostgresRefusesDB(t *testing.T) {
 	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
 	if dsn == "" {
 		t.Skip("SILO_TEST_DATABASE_URL is not set")
@@ -160,11 +163,11 @@ func TestCreateEventLogKeepsDeliveriesWithNULBytesDB(t *testing.T) {
 		HTTPStatus:   400,
 		Outcome:      OutcomeRejected,
 		Summary:      "Rejected\x00delivery",
-		ErrorMessage: "invalid\x00payload",
-		BodyExcerpt:  "{\"a\":\"\x00\"",
+		ErrorMessage: "plex http 502: caf\xe9 \xe2\x82 invalid\x00payload",
+		BodyExcerpt:  "{\"a\":\"\x00\xff\"",
 		Attrs:        map[string]any{"event_kind": "Odd\x00Type", "user\x00agent": "curl"},
 	}); err != nil {
-		t.Fatalf("create event log with NUL bytes: %v", err)
+		t.Fatalf("create event log with unstorable text: %v", err)
 	}
 
 	logs, _, err := svc.ListEventLogsPage(ctx, userID, connectionID, nil, 10)
@@ -175,11 +178,52 @@ func TestCreateEventLogKeepsDeliveriesWithNULBytesDB(t *testing.T) {
 		t.Fatalf("delivery log has %d rows, want 1", len(logs))
 	}
 	got := logs[0]
-	if got.RequestID != "req�id" || got.Summary != "Rejected�delivery" || got.ErrorMessage != "invalid�payload" || got.BodyExcerpt != "{\"a\":\"�\"" {
+	if got.RequestID != "req�id" || got.Summary != "Rejected�delivery" || got.ErrorMessage != "plex http 502: caf� � invalid�payload" || got.BodyExcerpt != "{\"a\":\"��\"" {
 		t.Errorf("stored text fields = %q, %q, %q, %q", got.RequestID, got.Summary, got.ErrorMessage, got.BodyExcerpt)
 	}
 	if got.Attrs["event_kind"] != "Odd�Type" || got.Attrs["user�agent"] != "curl" {
 		t.Errorf("stored attrs = %#v", got.Attrs)
+	}
+
+	repo := NewRepository(pool, cipher)
+	if err := repo.MarkWebhookError(ctx, connectionID, "fetching Plex metadata for 12\x003: plex http 502: caf\xe9 \xe2\x82"); err != nil {
+		t.Fatalf("mark webhook error with unstorable text: %v", err)
+	}
+	conn, err := repo.GetConnection(ctx, userID, connectionID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "fetching Plex metadata for 12�3: plex http 502: caf� �"; conn.LastWebhookErrorMessage != want {
+		t.Errorf("last webhook error = %q, want %q", conn.LastWebhookErrorMessage, want)
+	}
+
+	// A user name keeps the delivery and is stored with U+FFFD. A user or
+	// item ID is a lookup key, so a delivery carrying one Postgres refuses is
+	// rejected as malformed rather than rewritten or failed with a 500.
+	deliver := func(userID, userName, itemID string) (*ProcessWebhookResult, error) {
+		payload, _ := json.Marshal(map[string]any{
+			"notification_type": "UserDataSaved",
+			"timestamp":         "2026-04-07T12:00:00Z",
+			"user":              map[string]string{"id": userID, "name": userName},
+			"item":              map[string]any{"id": itemID, "type": "Movie", "name": "Movie"},
+			"user_data":         map[string]any{"save_reason": "TogglePlayed", "played": true},
+		})
+		req := httptest.NewRequest("POST", "/webhook", bytes.NewReader(payload))
+		req.Header.Set("Content-Type", "application/json")
+		return svc.ProcessWebhookBounded(ctx, suffix, req, 1<<20)
+	}
+	if _, err := deliver("guest", "guest\x00two", "item"); err != nil {
+		t.Fatalf("delivery with unstorable user name: %v", err)
+	}
+	mapping, err := repo.GetMappingByUser(ctx, connectionID, "guest")
+	if err != nil || mapping == nil || mapping.ExternalUserName != "guest�two" {
+		t.Errorf("seen user mapping = %+v, err %v; want name %q", mapping, err, "guest�two")
+	}
+	for _, ids := range [][2]string{{"gu\x00est", "item"}, {"guest", "it\x00em"}} {
+		result, err := deliver(ids[0], "guest", ids[1])
+		if !errors.Is(err, ErrWebhookBody) || result == nil || result.Outcome != OutcomeRejected {
+			t.Errorf("delivery with user ID %q and item ID %q: result %+v, err %v; want rejected with ErrWebhookBody", ids[0], ids[1], result, err)
+		}
 	}
 }
 

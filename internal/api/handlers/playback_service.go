@@ -945,10 +945,16 @@ func endedAttemptError(record *playback.AttemptRecordV3) *PlaybackOperationError
 	if record == nil || record.StoppedAt == nil {
 		return nil
 	}
-	if attemptEndedByAdmin(record) {
+	return finalStopError(record.SessionID, record.StopID, record.NormalizedRequest.ClientFeatures)
+}
+
+// finalStopError is endedAttemptError for an attempt known to be stopped under
+// stopID, so a caller holding only its identity applies the same rule.
+func finalStopError(sessionID, stopID string, clientFeatures []string) *PlaybackOperationError {
+	if sessionID != "" && stopID == adminStopID(sessionID) {
 		return playbackSessionEndedByAdminError()
 	}
-	if ended, advertised := pausedTimeoutEnd(record.SessionID, record.StopID, record.NormalizedRequest.ClientFeatures); ended {
+	if ended, advertised := pausedTimeoutEnd(sessionID, stopID, clientFeatures); ended {
 		return pausedTimeoutError(advertised)
 	}
 	return nil
