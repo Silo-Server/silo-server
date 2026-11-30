@@ -274,12 +274,11 @@ func (hc *HealthChecker) recheckUnreachable(ctx context.Context, nodeURL string)
 func (hc *HealthChecker) recheckOne(ctx context.Context, n *Node, release func()) bool {
 	unlock := hc.lockNodeCheck(n.ID)
 	defer unlock()
-	askedAt := time.Now()
 	report := CheckNodeReport(ctx, n)
 	if !report.Healthy {
 		return false
 	}
 	release()
-	hc.publishHealth(ctx, n, report, askedAt, hc.transcodePool.ApplyHealthReport, hc.transcodePool.ApplyCapabilities)
+	hc.publishHealth(ctx, n, report, hc.transcodePool.ApplyHealthReport, hc.transcodePool.ApplyCapabilities)
 	return true
 }
