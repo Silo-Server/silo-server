@@ -94,6 +94,7 @@
 ./internal/catalog TestSeasonEpisodeLockedFieldsSurviveUpsertsDB
 ./internal/catalog TestSeasonEpisodeEditsKeepTitleDetailsDB
 ./internal/catalogseed TestSeedCarriesSeasonEpisodeLocksDB
+./internal/catalogseed TestImportedEpisodesAreVisibleAndMatchedDB
 ./internal/metadata TestIdentify_SeasonEpisodeLocksFollowTheShow
 ./internal/metadata TestIdentify_SeasonEpisodeLocksClearOnEveryCorrectionPath
 ./internal/metadata TestResetToProvider_SeasonAndEpisodeRows
