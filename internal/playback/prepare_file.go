@@ -384,6 +384,10 @@ func PrepareFile(ctx context.Context, opts TranscodeOpts, outputPath string) err
 	if opts.HWAccel == transcodeHWNone {
 		releaseHWDevice()
 	}
+	if opts, encoderErr = resolveNVENCOverlayCUDAContext(ctx, opts); encoderErr != nil {
+		return fmt.Errorf("prepare-file: %w", encoderErr)
+	}
+	opts = resolveBitmapSubtitleFit(opts)
 	if opts, encoderErr = resolveHardwareDeinterlace(ctx, opts); encoderErr != nil {
 		return fmt.Errorf("prepare-file: %w", encoderErr)
 	}
@@ -532,6 +536,7 @@ func syncPreparedDirectory(path string) error {
 // segment-boundary keyframes.
 func buildPrepareFileArgs(opts TranscodeOpts, outputPath string) []string {
 	opts = normalizeTranscodeOpts(opts)
+	opts = resolveNVENCOverlayCUDA(opts)
 	isVideoCopy := opts.TargetCodecVideo == "copy"
 	isAudioCopy := opts.TargetCodecAudio == "copy"
 	if opts.PreparedTracks != nil {

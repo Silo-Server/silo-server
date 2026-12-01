@@ -63,9 +63,11 @@ func defaultHardwareDeinterlaceFilterForTest(_ context.Context, _, hwAccel, _ st
 // deinterlace filter on hardware-decoded frames.
 //   - Copy video, tone-mapped graphs, CPU-decoded graphs, and SDR VideoToolbox
 //     (which lands decoded frames in system memory) never use one.
-//   - NVENC subtitle burn-in downloads frames to CPU for libass/overlay and
-//     deinterlaces with CPU bwdif after hwdownload rather than before it (see
-//     appendSDRDeinterlaceFilter).
+//   - NVENC subtitle burn-in that downloads frames to CPU for libass or the
+//     CPU overlay deinterlaces with CPU bwdif after hwdownload rather than
+//     before it (see appendSDRDeinterlaceFilter). Bitmap burn-in composited
+//     on CUDA with overlay_cuda keeps frames on the GPU and uses the CUDA
+//     deinterlacer like any other GPU-only graph.
 //   - VAAPI and QSV skip a source marked SourceVideoProgressive, because
 //     deinterlace_vaapi is not free on progressive frames. The CUDA filters
 //     are, so NVENC keeps them for sources whose field order the probe could
@@ -76,7 +78,7 @@ func needsHardwareDeinterlaceProbe(opts TranscodeOpts) bool {
 	}
 	switch opts.HWAccel {
 	case transcodeHWNVENC:
-		return !opts.SubtitleBurnIn || opts.SubtitleTrackIndex < 0
+		return !opts.SubtitleBurnIn || opts.SubtitleTrackIndex < 0 || nvencGPUOverlayActive(opts)
 	case transcodeHWVAAPI, transcodeHWQSV:
 		return !opts.SourceVideoProgressive
 	default:
@@ -102,7 +104,20 @@ func resolveHardwareDeinterlace(ctx context.Context, opts TranscodeOpts) (Transc
 	}
 	opts.hwDeinterlaceFilter = filter
 	opts.hwDeinterlaceResolved = true
-	return opts, nil
+	return keepNVENCOverlayDeinterlaced(opts), nil
+}
+
+// keepNVENCOverlayDeinterlaced turns overlay_cuda off for an SDR source that
+// may be interlaced when no CUDA deinterlacer passed its probe. The
+// overlay_cuda graph never downloads, so CPU bwdif has nowhere to run in it;
+// the CPU composite deinterlaces right after its download, as before
+// overlay_cuda. Tone-mapped graphs never deinterlace and are left alone.
+func keepNVENCOverlayDeinterlaced(opts TranscodeOpts) TranscodeOpts {
+	if opts.nvencOverlayCUDAState == nvencOverlayCUDAEnabled && !opts.SourceVideoProgressive &&
+		needsHardwareDeinterlaceProbe(opts) && effectiveHardwareDeinterlaceFilter(opts) == "" {
+		opts.nvencOverlayCUDAState = nvencOverlayCUDADisabled
+	}
+	return opts
 }
 
 // effectiveHardwareDeinterlaceFilter returns the hardware deinterlace filter
@@ -260,14 +275,16 @@ func appendSDRDeinterlaceFilter(args []string, start int, opts TranscodeOpts) []
 		return prependDeinterlaceFilter(args, start, cpuDeinterlaceFilter)
 	}
 
-	// NVENC subtitle burn-in (text and bitmap) already downloads every decoded
-	// frame to CPU via hwSurfaceToCPUFilter. Deinterlacing right after that
-	// download avoids FFmpeg's bwdif_cuda/yadif_cuda -> hwdownload frames
-	// context mismatch on progressive frames (under deint=interlaced, CUDA
-	// deinterlacers pass progressive frames through in the decoder's
-	// hw_frames_ctx, which hwdownload rejects with EINVAL) without adding any
-	// CPU roundtrip.
-	if opts.HWAccel == transcodeHWNVENC && opts.SubtitleBurnIn && opts.SubtitleTrackIndex >= 0 {
+	// NVENC subtitle burn-in that composites on CPU (text, and bitmap without
+	// overlay_cuda) already downloads every decoded frame via
+	// hwSurfaceToCPUFilter. Deinterlacing right after that download avoids
+	// FFmpeg's bwdif_cuda/yadif_cuda -> hwdownload frames context mismatch on
+	// progressive frames (under deint=interlaced, CUDA deinterlacers pass
+	// progressive frames through in the decoder's hw_frames_ctx, which
+	// hwdownload rejects with EINVAL) without adding any CPU roundtrip. The
+	// overlay_cuda graph never downloads: its scale_cuda format conversion
+	// follows the CUDA deinterlacer, as on the GPU-only scale graphs.
+	if opts.HWAccel == transcodeHWNVENC && opts.SubtitleBurnIn && opts.SubtitleTrackIndex >= 0 && !nvencGPUOverlayActive(opts) {
 		return insertDeinterlaceAfterHWDownload(args, start, opts, cpuDeinterlaceFilter)
 	}
 
