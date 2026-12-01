@@ -113,7 +113,14 @@ func (r *EpisodeLibraryRepository) reconcileFolderMembershipOnce(ctx context.Con
 
 // restoreFolderEpisodeMembershipSQL adds the missing memberships that the
 // present episode files in folder $1 imply and returns their series.
-const restoreFolderEpisodeMembershipSQL = `
+var restoreFolderEpisodeMembershipSQL = restoreEpisodeMembershipSQL("")
+
+// restoreLockedEpisodeMembershipSQL is restoreFolderEpisodeMembershipSQL
+// limited to the series in $2, the ones the caller holds locked.
+var restoreLockedEpisodeMembershipSQL = restoreEpisodeMembershipSQL("AND e.series_id = ANY($2::text[])")
+
+func restoreEpisodeMembershipSQL(seriesPredicate string) string {
+	return `
 	WITH inserted AS (
 		INSERT INTO episode_libraries (
 			episode_id, media_folder_id, first_seen_at, first_seen_scan_run_id
@@ -127,6 +134,7 @@ const restoreFolderEpisodeMembershipSQL = `
 		WHERE mf.media_folder_id = $1
 		  AND mf.missing_since IS NULL
 		  AND mf.episode_id IS NOT NULL
+		  ` + seriesPredicate + `
 		  AND NOT EXISTS (
 			SELECT 1 FROM episode_libraries el
 			WHERE el.episode_id = mf.episode_id
@@ -139,6 +147,7 @@ const restoreFolderEpisodeMembershipSQL = `
 	SELECT COALESCE(array_agg(DISTINCT e.series_id), ARRAY[]::text[])
 	FROM inserted i
 	JOIN episodes e ON e.content_id = i.episode_id`
+}
 
 // missingFolderMembershipSeriesSQL returns the series of the present episode
 // files in folder $1 that have no membership there: the series
@@ -165,11 +174,10 @@ const missingFolderMembershipSeriesSQL = `
 // its episodes are hidden.
 //
 // Every series it may change is locked first, in content ID order, since
-// curation locks a series before it changes the series' memberships. It
-// removes only the memberships that were stale when it took the locks: one
-// that goes stale later may belong to a series it does not hold, and locking
-// that series then could invert curation's order. The folder's next scan
-// removes it.
+// curation locks a series before it changes the series' memberships. It then
+// changes only those series: a membership that goes missing or stale after
+// the locks may belong to a series it does not hold, and locking that series
+// then could invert curation's order. The folder's next scan handles it.
 func ReconcileEpisodeMembershipsInTx(ctx context.Context, tx pgx.Tx, folderIDs []int) ([]string, error) {
 	var lockIDs []string
 	staleEpisodes := make(map[int][]string, len(folderIDs))
@@ -199,10 +207,11 @@ func ReconcileEpisodeMembershipsInTx(ctx context.Context, tx pgx.Tx, folderIDs [
 	var changed []string
 	for _, folderID := range folderIDs {
 		var inserted []string
-		if err := tx.QueryRow(ctx, restoreFolderEpisodeMembershipSQL, folderID).Scan(&inserted); err != nil {
+		if err := tx.QueryRow(ctx, restoreLockedEpisodeMembershipSQL, folderID, lockIDs).Scan(&inserted); err != nil {
 			return nil, fmt.Errorf("adding episode library membership: %w", err)
 		}
-		spanned, err := InsertSpannedEpisodeMemberships(ctx, tx, "mf.media_folder_id = $1", folderID)
+		spanned, err := InsertSpannedEpisodeMemberships(ctx, tx,
+			"mf.media_folder_id = $1 AND covered.series_id = ANY($2::text[])", folderID, lockIDs)
 		if err != nil {
 			return nil, err
 		}

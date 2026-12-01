@@ -16,6 +16,7 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	pgvector "github.com/pgvector/pgvector-go"
 
@@ -716,32 +717,82 @@ func dropRepeatedEpisodeProviderIDs(episodes []EpisodeRecord) {
 // left out rather than failing the import.
 func importEpisodeProviderIDs(ctx context.Context, tx pgx.Tx, episodes []EpisodeRecord) error {
 	dropRepeatedEpisodeProviderIDs(episodes)
+	written, err := episodesWrittenInTx(ctx, tx, episodes)
+	if err != nil {
+		return err
+	}
 	for _, column := range episodeProviderIDColumns {
 		var contentIDs, ids []string
 		for i := range episodes {
-			if id := *column.id(&episodes[i]); id != "" {
+			if id := *column.id(&episodes[i]); id != "" && written[episodes[i].ContentID] {
 				contentIDs = append(contentIDs, episodes[i].ContentID)
 				ids = append(ids, id)
 			}
 		}
+		update := `
+			UPDATE episodes e SET ` + column.name + ` = s.id
+			FROM unnest($1::text[], $2::text[]) AS s(content_id, id)
+			WHERE e.content_id = s.content_id
+			  AND e.` + column.name + ` <> s.id
+			  AND NOT EXISTS (SELECT 1 FROM episodes o WHERE o.` + column.name + ` = s.id AND o.` + column.name + ` <> '')`
 		for start := 0; start < len(ids); start += copyBatchSize {
 			end := min(start+copyBatchSize, len(ids))
-			// xmin limits the update to rows this transaction inserted or
-			// updated, so a skip_existing import leaves existing episodes as
-			// they were.
-			if _, err := tx.Exec(ctx, `
-				UPDATE episodes e SET `+column.name+` = s.id
-				FROM unnest($1::text[], $2::text[]) AS s(content_id, id)
-				WHERE e.content_id = s.content_id
-				  AND e.xmin = pg_current_xact_id()::xid
-				  AND e.`+column.name+` <> s.id
-				  AND NOT EXISTS (SELECT 1 FROM episodes o WHERE o.`+column.name+` = s.id AND o.`+column.name+` <> '')`,
-				contentIDs[start:end], ids[start:end]); err != nil {
+			if err := updateEpisodeProviderIDs(ctx, tx, update, contentIDs[start:end], ids[start:end]); err != nil {
 				return fmt.Errorf("importing episode %s: %w", column.name, err)
 			}
 		}
 	}
 	return nil
+}
+
+// episodesWrittenInTx returns which of episodes carrying a provider ID this
+// transaction inserted or updated, so a skip_existing import leaves existing
+// episodes as they were. It reads xmin before any provider ID update: a row
+// an update rewrites in a savepoint takes the savepoint's xid.
+func episodesWrittenInTx(ctx context.Context, tx pgx.Tx, episodes []EpisodeRecord) (map[string]bool, error) {
+	var contentIDs []string
+	for i := range episodes {
+		if e := &episodes[i]; e.ImdbID != "" || e.TmdbID != "" || e.TvdbID != "" {
+			contentIDs = append(contentIDs, e.ContentID)
+		}
+	}
+	written := make(map[string]bool, len(contentIDs))
+	for start := 0; start < len(contentIDs); start += copyBatchSize {
+		rows, err := tx.Query(ctx, `
+			SELECT content_id FROM episodes
+			WHERE content_id = ANY($1::text[]) AND xmin = pg_current_xact_id()::xid`,
+			contentIDs[start:min(start+copyBatchSize, len(contentIDs))])
+		if err != nil {
+			return nil, fmt.Errorf("finding imported episodes: %w", err)
+		}
+		ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			return nil, fmt.Errorf("finding imported episodes: %w", err)
+		}
+		for _, id := range ids {
+			written[id] = true
+		}
+	}
+	return written, nil
+}
+
+// updateEpisodeProviderIDs runs one batch of importEpisodeProviderIDs in a
+// savepoint. NOT EXISTS cannot see an ID that another transaction has given
+// an episode but not committed; once that commits, the unique index rejects
+// the batch. A retry sees the new owner and leaves that ID out instead of
+// failing the whole import.
+func updateEpisodeProviderIDs(ctx context.Context, tx pgx.Tx, update string, contentIDs, ids []string) error {
+	const attempts = 3
+	for attempt := 1; ; attempt++ {
+		err := pgx.BeginFunc(ctx, tx, func(sp pgx.Tx) error {
+			_, err := sp.Exec(ctx, update, contentIDs, ids)
+			return err
+		})
+		pgErr, ok := errors.AsType[*pgconn.PgError](err)
+		if !ok || pgErr.Code != "23505" || attempt == attempts {
+			return err
+		}
+	}
 }
 
 // bulkImportFiles is the number of imported files from which an import

@@ -108,6 +108,94 @@ func TestImportedEpisodesAreVisibleAndMatchedDB(t *testing.T) {
 	}
 }
 
+// Another transaction can give an episode one of the bundle's provider IDs
+// and commit only once the import is waiting on it. The import leaves that ID
+// out instead of failing.
+func TestImportSkipsProviderIDTakenConcurrentlyDB(t *testing.T) {
+	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("SILO_TEST_DATABASE_URL is not set")
+	}
+	ctx := context.Background()
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+
+	root := t.TempDir()
+	for _, dir := range []string{"movies", "tv"} {
+		if err := os.Mkdir(filepath.Join(root, dir), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run := time.Now().UnixNano()
+	bundle := importTestBundle(root, run, 1, 2)
+	taken, contested := bundle.Episodes[0].TmdbID, bundle.Episodes[0].ContentID
+	other := fmt.Sprintf("import-test-%d-other", run)
+	itemIDs := []string{other}
+	for _, item := range bundle.Items {
+		itemIDs = append(itemIDs, item.ContentID)
+	}
+	t.Cleanup(func() {
+		bg := context.Background()
+		_, _ = pool.Exec(bg, `DELETE FROM media_folders WHERE id IN (SELECT media_folder_id FROM media_folder_paths WHERE path LIKE $1)`, root+"/%")
+		_, _ = pool.Exec(bg, `DELETE FROM media_items WHERE content_id = ANY($1)`, itemIDs)
+	})
+	if _, err := pool.Exec(ctx, `INSERT INTO media_items (content_id, type, title) VALUES ($1, 'series', 'Other Show')`, other); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO episodes (content_id, series_id, season_number, episode_number, title) VALUES ($1, $2, 1, 1, 'Other')`, other+"-e1", other); err != nil {
+		t.Fatal(err)
+	}
+
+	rival, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rival.Rollback(ctx) //nolint:errcheck // a no-op once the rival commits
+	if _, err := rival.Exec(ctx, `UPDATE episodes SET tmdb_id = $1 WHERE content_id = $2`, taken, other+"-e1"); err != nil {
+		t.Fatal(err)
+	}
+	data, err := encodeBundle(bundle)
+	if err != nil {
+		t.Fatal(err)
+	}
+	imported := make(chan error, 1)
+	go func() {
+		_, err := NewService(pool, catalog.NewPersonRepository(pool), nil).
+			Import(ctx, data, ImportOptions{ConflictMode: ConflictModeSkipExisting})
+		imported <- err
+	}()
+	// Commit only once the import is waiting on the rival's uncommitted ID.
+	deadline := time.After(30 * time.Second)
+	for waiting := false; !waiting; {
+		select {
+		case err := <-imported:
+			t.Fatalf("import finished before the rival committed: %v", err)
+		case <-deadline:
+			t.Fatal("import never waited on the rival's provider ID")
+		case <-time.After(50 * time.Millisecond):
+		}
+		if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query LIKE '%UPDATE episodes e SET tmdb_id%')`).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := rival.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-imported; err != nil {
+		t.Fatalf("import failed on a provider ID taken while it ran: %v", err)
+	}
+	var tmdbID, tvdbID string
+	if err := pool.QueryRow(ctx, `SELECT tmdb_id, tvdb_id FROM episodes WHERE content_id = $1`, contested).Scan(&tmdbID, &tvdbID); err != nil {
+		t.Fatal(err)
+	}
+	if tmdbID == taken || tvdbID == "" {
+		t.Fatalf("contested episode has tmdb_id %q and tvdb_id %q; want the taken ID left out and the TVDB ID kept", tmdbID, tvdbID)
+	}
+}
+
 // importTestBundle is a catalog export of one movie and a few one-season
 // series, each in a library of its own, with a file for every title.
 func importTestBundle(root string, run int64, seriesCount, episodesPerSeries int) Bundle {
