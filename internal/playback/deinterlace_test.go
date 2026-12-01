@@ -250,7 +250,7 @@ func TestHardwareDeinterlaceGraphsAndFallbacks(t *testing.T) {
 			})
 			if tc.noOverlayCUDA {
 				prevOverlay := overlayCUDASupported
-				overlayCUDASupported = func(string, string) bool { return false }
+				overlayCUDASupported = func(context.Context, string, string) bool { return false }
 				t.Cleanup(func() { overlayCUDASupported = prevOverlay })
 			}
 			opts := tc.opts
@@ -476,7 +476,7 @@ func TestResolveHardwareDeinterlaceSkipsUnneededCases(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			if tc.noOverlayCUDA {
 				prevOverlay := overlayCUDASupported
-				overlayCUDASupported = func(string, string) bool { return false }
+				overlayCUDASupported = func(context.Context, string, string) bool { return false }
 				t.Cleanup(func() { overlayCUDASupported = prevOverlay })
 			}
 			probed = false

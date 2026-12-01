@@ -744,10 +744,10 @@ func TestSupportsOverlayCUDAProbe(t *testing.T) {
 
 	// Positive verdict is cached permanently until InvalidateHWProbeCache.
 	good := writeFakeFFmpeg(t, fakeFFmpegProbe{overlayCUDA: true})
-	if !supportsOverlayCUDA(good.path, "1,2") {
+	if !supportsOverlayCUDA(context.Background(), good.path, "1,2") {
 		t.Fatal("supportsOverlayCUDA() = false, want true")
 	}
-	if !supportsOverlayCUDA(good.path, "1") {
+	if !supportsOverlayCUDA(context.Background(), good.path, "1") {
 		t.Fatal("cached supportsOverlayCUDA() = false, want true")
 	}
 	logLines := strings.Split(strings.TrimSpace(fakeFFmpegLog(t, good)), "\n")
@@ -761,7 +761,7 @@ func TestSupportsOverlayCUDAProbe(t *testing.T) {
 	}
 
 	InvalidateHWProbeCache()
-	if !supportsOverlayCUDA(good.path, "1") {
+	if !supportsOverlayCUDA(context.Background(), good.path, "1") {
 		t.Fatal("supportsOverlayCUDA() after invalidation = false, want true")
 	}
 	logLines = strings.Split(strings.TrimSpace(fakeFFmpegLog(t, good)), "\n")
@@ -770,7 +770,7 @@ func TestSupportsOverlayCUDAProbe(t *testing.T) {
 	}
 
 	// Empty device omits the :device suffix; GPU UUIDs pass through verbatim.
-	if !supportsOverlayCUDA(good.path, "") || !supportsOverlayCUDA(good.path, "GPU-abc-123") {
+	if !supportsOverlayCUDA(context.Background(), good.path, "") || !supportsOverlayCUDA(context.Background(), good.path, "GPU-abc-123") {
 		t.Fatal("supportsOverlayCUDA() rejected empty or UUID device")
 	}
 	allLogs := fakeFFmpegLog(t, good)
@@ -781,7 +781,7 @@ func TestSupportsOverlayCUDAProbe(t *testing.T) {
 
 	// Render node paths are not CUDA identities and must not spawn FFmpeg.
 	beforeLines := len(strings.Split(strings.TrimSpace(allLogs), "\n"))
-	if supportsOverlayCUDA(good.path, "/dev/dri/renderD128") {
+	if supportsOverlayCUDA(context.Background(), good.path, "/dev/dri/renderD128") {
 		t.Fatal("supportsOverlayCUDA() accepted DRM render path")
 	}
 	if afterLines := len(strings.Split(strings.TrimSpace(fakeFFmpegLog(t, good)), "\n")); afterLines != beforeLines {
@@ -791,10 +791,10 @@ func TestSupportsOverlayCUDAProbe(t *testing.T) {
 	// Failed verdict is negatively cached until hwProbeNegativeTTL elapses,
 	// then re-probed and recovers once the driver/binary works.
 	recovering := writeFakeFFmpeg(t, fakeFFmpegProbe{overlayCUDA: false})
-	if supportsOverlayCUDA(recovering.path, "0") {
+	if supportsOverlayCUDA(context.Background(), recovering.path, "0") {
 		t.Fatal("failing overlay_cuda probe reported true")
 	}
-	if supportsOverlayCUDA(recovering.path, "0") {
+	if supportsOverlayCUDA(context.Background(), recovering.path, "0") {
 		t.Fatal("cached failing overlay_cuda probe reported true")
 	}
 	if calls := len(strings.Split(strings.TrimSpace(fakeFFmpegLog(t, recovering)), "\n")); calls != 1 {
@@ -802,7 +802,7 @@ func TestSupportsOverlayCUDAProbe(t *testing.T) {
 	}
 	writeFakeFFmpegScript(t, recovering.path, recovering.logPath, fakeFFmpegProbe{overlayCUDA: true})
 	now = now.Add(hwProbeNegativeTTL + time.Second)
-	if !supportsOverlayCUDA(recovering.path, "0") {
+	if !supportsOverlayCUDA(context.Background(), recovering.path, "0") {
 		t.Fatal("expired negative overlay_cuda probe did not recover")
 	}
 }

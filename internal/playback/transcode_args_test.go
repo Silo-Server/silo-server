@@ -2,6 +2,7 @@ package playback
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"mime"
 	"os"
@@ -1291,7 +1292,7 @@ func TestNVENCBitmapBurnInFallsBackToCPUWhenOverlayCUDAUnavailable(t *testing.T)
 	prevOverlay := overlayCUDASupported
 	t.Cleanup(func() { overlayCUDASupported = prevOverlay })
 	var probedBins, probedDevices []string
-	overlayCUDASupported = func(bin, device string) bool {
+	overlayCUDASupported = func(_ context.Context, bin, device string) bool {
 		probedBins = append(probedBins, bin)
 		probedDevices = append(probedDevices, device)
 		return false
@@ -1435,5 +1436,36 @@ func TestGPUPGSBurnInScale2RefAndPlainFallbacks(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestResolveNVENCOverlayCUDAContextPinsTheStart verifies that a start decides
+// overlay_cuda once with its own context: a canceled start returns ctx.Err(),
+// and the command builders keep the recorded decision even when the probe
+// would now answer differently, so a restart after a seek keeps its compositor.
+func TestResolveNVENCOverlayCUDAContextPinsTheStart(t *testing.T) {
+	prevOverlay := overlayCUDASupported
+	t.Cleanup(func() { overlayCUDASupported = prevOverlay })
+	supported := true
+	overlayCUDASupported = func(context.Context, string, string) bool { return supported }
+	opts := TranscodeOpts{
+		InputPath: "/media/movie.mkv", OutputDir: t.TempDir(), SessionID: "session-pin-overlay",
+		SourceVideoCodec: "h264", TargetCodecVideo: "h264", TargetCodecAudio: "aac", SegmentDuration: 2,
+		HWAccel: transcodeHWNVENC, SubtitleTrackIndex: 0, SubtitleBurnIn: true, SubtitleCodec: "dvd_subtitle",
+	}
+
+	canceled, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := resolveNVENCOverlayCUDAContext(canceled, opts); !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled start error = %v, want context.Canceled", err)
+	}
+
+	resolved, err := resolveNVENCOverlayCUDAContext(context.Background(), opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	supported = false
+	if joined := strings.Join(buildFFmpegArgs(resolved), " "); !strings.Contains(joined, "overlay_cuda") {
+		t.Fatalf("a start that resolved overlay_cuda lost it when the probe changed:\n%s", joined)
 	}
 }

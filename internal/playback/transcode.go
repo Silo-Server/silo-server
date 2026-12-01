@@ -589,6 +589,10 @@ func StartTranscode(ctx context.Context, opts TranscodeOpts) (*TranscodeSession,
 		releaseHWDevice()
 		hwWorkloadDevice = ""
 	}
+	if opts, encoderErr = resolveNVENCOverlayCUDAContext(ctx, opts); encoderErr != nil {
+		releaseHWDevice()
+		return nil, encoderErr
+	}
 	if opts, encoderErr = resolveHardwareDeinterlace(ctx, opts); encoderErr != nil {
 		releaseHWDevice()
 		return nil, encoderErr
@@ -2343,9 +2347,30 @@ const (
 	nvencOverlayCUDAEnabled  uint8 = 2
 )
 
+// resolveNVENCOverlayCUDAContext decides once per start, with the request's
+// context, whether NVENC bitmap burn-in composites with overlay_cuda. A start
+// whose ctx ends stops waiting on the probe and returns ctx.Err(). The decision
+// stays on the session's options, so a restart after a seek keeps the same
+// compositor, and the command builders reuse it rather than probing again.
+func resolveNVENCOverlayCUDAContext(ctx context.Context, opts TranscodeOpts) (TranscodeOpts, error) {
+	opts.nvencOverlayCUDAState = nvencOverlayCUDADisabled
+	if !nvencGPUOverlayEligible(opts) {
+		return opts, nil
+	}
+	supported := overlayCUDASupported(ctx, ResolveFFmpegPath(opts.FFmpegPath), opts.HWDevice)
+	if err := ctx.Err(); err != nil {
+		return opts, err
+	}
+	if supported {
+		opts.nvencOverlayCUDAState = nvencOverlayCUDAEnabled
+	}
+	return opts, nil
+}
+
 // resolveNVENCOverlayCUDA snapshots overlay_cuda availability once per command
 // build so appendHWAccelArgs and appendVideoFilterArgs never disagree across a
-// cache TTL boundary.
+// cache TTL boundary. A decision resolveNVENCOverlayCUDAContext recorded is
+// kept.
 func resolveNVENCOverlayCUDA(opts TranscodeOpts) TranscodeOpts {
 	if nvencGPUOverlayActive(opts) {
 		opts.nvencOverlayCUDAState = nvencOverlayCUDAEnabled
@@ -2367,13 +2392,17 @@ func nvencGPUOverlayActive(opts TranscodeOpts) bool {
 	case nvencOverlayCUDADisabled:
 		return false
 	}
+	return nvencGPUOverlayEligible(opts) &&
+		overlayCUDASupported(context.Background(), ResolveFFmpegPath(opts.FFmpegPath), opts.HWDevice)
+}
+
+// nvencGPUOverlayEligible reports whether an NVENC transcode's options allow
+// the overlay_cuda composite, before asking whether FFmpeg supports it.
+func nvencGPUOverlayEligible(opts TranscodeOpts) bool {
 	if opts.HWAccel != transcodeHWNVENC || opts.SoftwareVideoDecode || !bitmapBurnInActive(opts) {
 		return false
 	}
-	if opts.ToneMapMode != "" && (opts.ToneMapMode != tonemap.ModeHardware || tonemap.IsSDRSource(opts.ToneMapSourceKind)) {
-		return false
-	}
-	return overlayCUDASupported(ResolveFFmpegPath(opts.FFmpegPath), opts.HWDevice)
+	return opts.ToneMapMode == "" || (opts.ToneMapMode == tonemap.ModeHardware && !tonemap.IsSDRSource(opts.ToneMapSourceKind))
 }
 
 // resolveGPUBitmapFitMode reports how GPU bitmap burn-in fits the subtitle

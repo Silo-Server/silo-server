@@ -1472,8 +1472,9 @@ const (
 // yuva420p hwupload, overlay_cuda, and scale_cuda back to nv12). Positive
 // results are cached for the process lifetime (until InvalidateHWProbeCache);
 // failures expire after hwProbeNegativeTTL so transient driver contention
-// recovers without a restart.
-func supportsOverlayCUDA(ffmpegPath, hwDevice string) bool {
+// recovers without a restart. A caller whose ctx ends stops waiting; the probe
+// itself finishes and fills the cache.
+func supportsOverlayCUDA(ctx context.Context, ffmpegPath, hwDevice string) bool {
 	device := ParseHWDeviceSet(hwDevice).First()
 	if device != "" && !isCUDADeviceIdentity(device) {
 		return false
@@ -1482,7 +1483,7 @@ func supportsOverlayCUDA(ffmpegPath, hwDevice string) bool {
 		commandCount: overlayCUDAProbeCommandMultiplier,
 		run:          probeFFmpegOverlayCUDAContext,
 	}
-	available, _ := cachedHardwareProbeContext(context.Background(), overlayCUDAProbeBackend, ffmpegPath, device, probe)
+	available, _ := cachedHardwareProbeContext(ctx, overlayCUDAProbeBackend, ffmpegPath, device, probe)
 	return available
 }
 

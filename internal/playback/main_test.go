@@ -1,6 +1,7 @@
 package playback
 
 import (
+	"context"
 	"os"
 	"testing"
 )
@@ -12,7 +13,7 @@ import (
 func TestMain(m *testing.M) {
 	scaleReferenceSupported = func(string) bool { return true }
 	scale2RefSupported = func(string) bool { return false }
-	overlayCUDASupported = func(string, string) bool { return true }
+	overlayCUDASupported = func(context.Context, string, string) bool { return true }
 	hardwareDeinterlaceFilter = defaultHardwareDeinterlaceFilterForTest
 	os.Exit(m.Run())
 }
