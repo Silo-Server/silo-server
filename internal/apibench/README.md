@@ -54,7 +54,7 @@ A path is a request (`name`, `surface`, `method`, `url`, `headers`, `body` or
 | `setup` | Steps each worker runs once before its warm-up. A step that fails marks the worker failed; its reason is listed in `setup_failures`, and the worker neither measures nor runs `teardown`. |
 | `teardown` | Steps each worker runs once after the measured window. |
 | `teardown_each` | `{"over": "<list>", "as": "<var>", "step": {...}}` runs the step once per element of the worker's captured list, with the element bound to `${var}`, then empties the list. It runs before `teardown`. |
-| `after_each` | A step run after every ok warm-up and measured request of the worker, with that response's captures in scope. Use it to stop each playback session right after its measured start, so a worker holds one live session at a time instead of hitting the account's stream limit. A named `after_each` is timed and reported with phase `after`. |
+| `after_each` | A step run after every ok warm-up and measured request of the worker whose non-`append` captures all took a value from that response, so it acts only on what that response opened. Use it to stop each playback session right after its measured start, so a worker holds one live session at a time instead of hitting the account's stream limit. If it fails, the worker stops, rather than opening another session on top. It runs on the teardown grace context, so an interruption still lets it finish. A named `after_each` is timed and reported with phase `after`. |
 | `warmup` | Overrides the plan's `warmup` for this path; `0` turns it off, as a stateful path needs. |
 | `max_requests` | Stops each worker after this many measured requests, or at the end of `duration`, whichever comes first. |
 | `once` | Shorthand for `max_requests: 1` with no warm-up. |
@@ -80,10 +80,14 @@ requests are cut off. The partial report is still written, with
 `${NAME}` references are resolved in two passes:
 
 - When the run starts, references to environment variables are replaced in
-  URLs, headers, bodies, and credentials. Reserved names, capture names,
-  identity var names, `teardown_each` names, and names the environment does
-  not define are left alone, so a stray `seq` in the environment cannot
-  replace `${seq}`.
+  URLs, headers, and bodies. Reserved names, capture names, identity var
+  names, `teardown_each` names, and names the environment does not define are
+  left alone, so a stray `seq` in the environment cannot replace `${seq}`.
+- Credentials (`bearer`, `profile_id`, `emby_token`, top-level or per
+  identity) expand from the environment only, at load, and never from request
+  variables, so a token written as `${run}` is not replaced with the run ID.
+  A credential still naming an unset variable fails the request instead of
+  being sent.
 - For every request (setup, warm-up, measured, teardown), the rest are
   resolved from the list below. A name that is still unresolved fails that
   request (counted in `requests`, `errors`, and `failed`, never sent blank)

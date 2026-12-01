@@ -114,14 +114,19 @@ func execute(plan apibench.Plan, o options) (interrupted bool, err error) {
 
 	runner := &apibench.Runner{Plan: plan, Log: os.Stderr}
 	if o.requestLog != "" {
-		f, err := os.Create(o.requestLog)
-		if err != nil {
-			return false, fmt.Errorf("open request log: %w", err)
+		f, openErr := os.Create(o.requestLog)
+		if openErr != nil {
+			return false, fmt.Errorf("open request log: %w", openErr)
 		}
 		// Buffered, so workers hand lines to memory under the log's lock
-		// rather than waiting on a file write per request.
+		// rather than waiting on a file write per request. A short run's
+		// first write happens at the flush, so its error is the run's.
 		buf := bufio.NewWriterSize(f, 1<<16)
-		defer func() { _ = buf.Flush(); _ = f.Close() }()
+		defer func() {
+			if closeErr := errors.Join(buf.Flush(), f.Close()); closeErr != nil && err == nil {
+				err = fmt.Errorf("write request log: %w", closeErr)
+			}
+		}()
 		runner.RequestLog = buf
 	}
 	if o.metricsURL != "" {
@@ -153,6 +158,11 @@ func execute(plan apibench.Plan, o options) (interrupted bool, err error) {
 		return report.Interrupted, nil
 	}
 	if err := os.WriteFile(o.outPath, out, 0o600); err != nil {
+		return false, err
+	}
+	// WriteFile keeps an existing file's mode; the report holds response
+	// excerpts, so it is private either way.
+	if err := os.Chmod(o.outPath, 0o600); err != nil {
 		return false, err
 	}
 	fmt.Fprintf(os.Stderr, "wrote %s (%d results, %s)\n", o.outPath, len(report.Paths), report.FinishedAt.Sub(report.StartedAt).Round(time.Millisecond))

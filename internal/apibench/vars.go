@@ -3,7 +3,10 @@ package apibench
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
+	"math/big"
 	"os"
 	"reflect"
 	"strconv"
@@ -83,6 +86,10 @@ func decodeJSON(raw []byte) (any, error) {
 	if err := dec.Decode(&v); err != nil {
 		return nil, err
 	}
+	// One JSON value: a second value or trailing garbage is not a match.
+	if err := dec.Decode(new(any)); !errors.Is(err, io.EOF) {
+		return nil, errors.New("trailing data after the JSON value")
+	}
 	return v, nil
 }
 
@@ -128,7 +135,7 @@ func jsonString(v any) string {
 }
 
 // jsonEqual compares a document value with an expected JSON literal.
-// Numbers compare by value, so 1 equals 1.0.
+// Numbers compare by exact value, so 1 equals 1.0 but 2^53+1 is not 2^53.
 func jsonEqual(got any, want json.RawMessage) bool {
 	exp, err := decodeJSON(want)
 	if err != nil {
@@ -137,9 +144,9 @@ func jsonEqual(got any, want json.RawMessage) bool {
 	gn, gok := got.(json.Number)
 	en, eok := exp.(json.Number)
 	if gok && eok {
-		gf, err1 := gn.Float64()
-		ef, err2 := en.Float64()
-		return err1 == nil && err2 == nil && gf == ef
+		gr, ok1 := new(big.Rat).SetString(gn.String())
+		er, ok2 := new(big.Rat).SetString(en.String())
+		return ok1 && ok2 && gr.Cmp(er) == 0
 	}
 	return reflect.DeepEqual(got, exp)
 }

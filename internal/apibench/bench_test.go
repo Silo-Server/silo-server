@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -265,7 +266,9 @@ func TestMissingCaptureClearsTheOldValue(t *testing.T) {
 
 func TestIdentitiesAreFreshEachRunAndNamedOncePerPath(t *testing.T) {
 	_, srv := serve(t, func(_ *recorder, _ recorded, w http.ResponseWriter) { _, _ = io.WriteString(w, `{}`) })
-	plan := Plan{NativeBaseURL: srv.URL, Concurrency: 1, Duration: Duration(50 * time.Millisecond),
+	// A generous window with a request cap: a slow scheduler can't push a
+	// worker past the deadline before it sends anything.
+	plan := Plan{NativeBaseURL: srv.URL, Concurrency: 1, Duration: Duration(5 * time.Second),
 		Identities: []Identity{{Name: "a"}, {Name: "b"}},
 		Paths:      []Path{{Name: "p", Method: http.MethodGet, URL: "/p", MaxRequests: 1}}}
 	r := &Runner{Plan: plan}
@@ -310,12 +313,17 @@ func TestTeardownClosesWhatAPartialSetupOpened(t *testing.T) {
 }
 
 func TestUnsetCredentialIsNotSentAsAToken(t *testing.T) {
+	const name = "SILO_BENCH_TEST_UNSET_TOKEN"
+	t.Setenv(name, "") // registers the restore; then make sure it is unset
+	if err := os.Unsetenv(name); err != nil {
+		t.Fatal(err)
+	}
 	rec, srv := serve(t, func(_ *recorder, _ recorded, w http.ResponseWriter) { _, _ = io.WriteString(w, `{}`) })
-	plan := Plan{NativeBaseURL: srv.URL, Concurrency: 1, Bearer: "${SILO_BENCH_TEST_UNSET_TOKEN}",
+	plan := Plan{NativeBaseURL: srv.URL, Concurrency: 1, Bearer: "${" + name + "}",
 		Paths: []Path{{Name: "p", Method: http.MethodGet, URL: "/p", MaxRequests: 1, Warmup: intp(0)}}}
 	report := run(t, context.Background(), plan)
 	if got := rec.matching(http.MethodGet, "/p"); len(got) != 0 {
-		t.Fatalf("sent %d requests with header %q", len(got), got[0].header.Get("Authorization"))
+		t.Fatalf("sent %d requests with an unresolved credential", len(got))
 	}
 	if res := result(t, report, "p", PhaseMeasure, ""); res.Failed != 1 {
 		t.Fatalf("result = %+v, want one failed (unsent) request", res)
@@ -436,14 +444,14 @@ func TestIdentitiesArePinnedAndShareTheWindow(t *testing.T) {
 	r := &Runner{
 		RequestLog: &log,
 		Plan: Plan{
-			NativeBaseURL: srv.URL, Concurrency: 2, Duration: Duration(50 * time.Millisecond),
+			NativeBaseURL: srv.URL, Concurrency: 2, Duration: Duration(5 * time.Second),
 			Bearer: "plan-token",
 			Identities: []Identity{
 				{Name: "heavy", Bearer: "tok-heavy", ProfileID: "p-heavy", Headers: map[string]string{"User-Agent": "heavy-agent"}, Vars: map[string]string{"item": "i-heavy"}},
 				{Name: "light", Bearer: "tok-light", ProfileID: "p-light", Vars: map[string]string{"item": "i-light"}},
 			},
 			Paths: []Path{
-				{Name: "browse", Method: http.MethodGet, URL: "/items/${item}?who=${identity}", Headers: map[string]string{"X-Worker": "${worker}"}},
+				{Name: "browse", Method: http.MethodGet, URL: "/items/${item}?who=${identity}", MaxRequests: 5, Headers: map[string]string{"X-Worker": "${worker}"}},
 				{Name: "admin_only", Method: http.MethodGet, URL: "/admin", Identities: []string{"light"}, MaxRequests: 1, Headers: map[string]string{"X-Worker": "${worker}"}},
 			},
 		},

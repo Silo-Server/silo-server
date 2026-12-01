@@ -27,6 +27,8 @@ type sample struct {
 	unsent    bool
 	ok        bool
 	failure   string // why a response counted as failed
+	// capturedAll: every non-append capture of the request got a value.
+	capturedAll bool
 }
 
 func (s sample) reason() string {
@@ -88,26 +90,45 @@ func (r *Runner) exec(ctx context.Context, w *worker, q *request, extra map[stri
 		return s
 	}
 	var doc any
+	var docErr error
 	parsed := false
-	docFor := func() any {
+	docFor := func() (any, error) {
 		if !parsed {
 			parsed = true
-			doc, _ = decodeJSON(s.raw)
+			doc, docErr = decodeJSON(s.raw)
 		}
-		return doc
+		return doc, docErr
 	}
 	s.ok, s.failure = q.expect.check(s.status, docFor)
 	if !s.ok {
 		return s
 	}
+	// capturedAll: every non-append capture took a value from this response,
+	// so after_each acts on what this response opened, not an earlier one.
+	s.capturedAll = true
+	if len(q.capture) == 0 {
+		return s
+	}
+	missed := func(c Capture) {
+		if !c.Append {
+			s.capturedAll = false
+		}
+	}
+	body, err := docFor()
 	for _, c := range q.capture {
+		if err != nil {
+			missed(c)
+			continue
+		}
 		if c.When != nil {
-			if ok, _ := c.When.check(docFor()); !ok {
+			if ok, _ := c.When.check(body); !ok {
+				missed(c) // the old value stays for later requests
 				continue
 			}
 		}
-		v, found := lookupJSON(docFor(), c.JSON)
+		v, found := lookupJSON(body, c.JSON)
 		if !found || v == nil {
+			missed(c)
 			if !c.Append {
 				delete(w.slot.vars, c.Name)
 			}
@@ -149,9 +170,16 @@ func (r *Runner) build(ctx context.Context, id *Identity, q *request, lookup fun
 	if q.body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	// A credential still naming an unset ${VAR} fails the request rather than
-	// sending the placeholder as a token.
-	for _, hs := range []map[string]string{id.authHeaders(q.surface), q.headers, id.Headers} {
+	// Credentials expand from the environment only, at load. One still naming
+	// a ${VAR} fails the request rather than sending the placeholder, and is
+	// never filled from request variables such as ${run}.
+	for k, v := range id.authHeaders(q.surface) {
+		if strings.Contains(v, "${") {
+			return nil, fmt.Errorf("credential header %s names an unset variable", k)
+		}
+		req.Header.Set(k, v)
+	}
+	for _, hs := range []map[string]string{q.headers, id.Headers} {
 		for k, v := range hs {
 			v, err := expandVars(v, lookup)
 			if err != nil {
@@ -183,7 +211,7 @@ func (id *Identity) authHeaders(surface string) map[string]string {
 
 // check reports whether a response is ok: its status is listed (any 2xx by
 // default) and every JSON check passes.
-func (e *Expect) check(status int, doc func() any) (bool, string) {
+func (e *Expect) check(status int, doc func() (any, error)) (bool, string) {
 	if e == nil || len(e.Status) == 0 {
 		if status < 200 || status > 299 {
 			return false, "status not 2xx"
@@ -200,8 +228,15 @@ func (e *Expect) check(status int, doc func() any) (bool, string) {
 	if e == nil {
 		return true, ""
 	}
+	if len(e.JSON) == 0 {
+		return true, ""
+	}
+	body, err := doc()
+	if err != nil {
+		return false, "response is not valid JSON: " + err.Error()
+	}
 	for _, c := range e.JSON {
-		if ok, why := c.check(doc()); !ok {
+		if ok, why := c.check(body); !ok {
 			return false, why
 		}
 	}

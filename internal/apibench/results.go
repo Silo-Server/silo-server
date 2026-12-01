@@ -101,7 +101,7 @@ func (set *resultSet) add(s sample) {
 // results renders one PathResult per identity and the aggregate last. A
 // zero window uses each collector's first and last sample.
 func (set *resultSet) results(start, end time.Time) []PathResult {
-	base := PathResult{Name: set.q.name, Phase: set.q.phase, Surface: set.q.surface, Method: set.q.method, URL: set.q.url}
+	base := PathResult{Name: set.q.name, Phase: set.q.phase, Surface: set.q.surface, Method: set.q.method, URL: set.q.urlTmpl}
 	var out []PathResult
 	for _, name := range set.order {
 		res := set.byIdentity[name].result(base, start, end)

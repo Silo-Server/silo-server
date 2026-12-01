@@ -489,9 +489,12 @@ func (r *Runner) prepare() error {
 
 	expand := func(s string) string { return expandEnv(s, r.keep) }
 	r.identities = nil
-	r.Plan.Bearer = expand(r.Plan.Bearer)
-	r.Plan.EmbyToken = expand(r.Plan.EmbyToken)
-	r.Plan.ProfileID = expand(r.Plan.ProfileID)
+	// Credentials come from the environment alone: ${run} or ${seq} in a
+	// token must not become the run ID. Left unexpanded, they fail the request.
+	cred := func(s string) string { return expandEnv(s, nil) }
+	r.Plan.Bearer = cred(r.Plan.Bearer)
+	r.Plan.EmbyToken = cred(r.Plan.EmbyToken)
+	r.Plan.ProfileID = cred(r.Plan.ProfileID)
 	if len(r.Plan.Identities) == 0 {
 		r.identities = []*Identity{{Bearer: r.Plan.Bearer, ProfileID: r.Plan.ProfileID, EmbyToken: r.Plan.EmbyToken}}
 	} else {
@@ -502,7 +505,7 @@ func (r *Runner) prepare() error {
 				return fmt.Errorf("identity %d: name %q must be unique, non-empty, and not %q", i, id.Name, AllIdentities)
 			}
 			seen[id.Name] = true
-			id.Bearer, id.ProfileID, id.EmbyToken = expand(id.Bearer), expand(id.ProfileID), expand(id.EmbyToken)
+			id.Bearer, id.ProfileID, id.EmbyToken = cred(id.Bearer), cred(id.ProfileID), cred(id.EmbyToken)
 			id.Headers = expandMap(id.Headers, expand)
 			id.Vars = expandMap(id.Vars, expand)
 			r.identities = append(r.identities, &id)

@@ -17,6 +17,7 @@ type request struct {
 	surface string
 	method  string
 	url     string
+	urlTmpl string // as written in the plan: what the report shows
 	headers map[string]string
 	body    *string
 	capture []Capture
@@ -31,12 +32,16 @@ func (r *Runner) compile(s Step, phase, defaultSurface string) (*request, error)
 		surface: s.Surface,
 		method:  s.Method,
 		url:     expand(s.URL),
+		urlTmpl: s.URL,
 		headers: expandMap(s.Headers, expand),
 		capture: s.Capture,
 		expect:  s.Expect,
 	}
 	if q.surface == "" {
 		q.surface = defaultSurface
+	}
+	if q.surface == SurfaceJellycompat && r.Plan.JellycompatBaseURL == "" {
+		return q, nil // skipped before it runs; its body file need not exist
 	}
 	switch {
 	case s.BodyFile != "":
@@ -218,6 +223,9 @@ func (r *Runner) skipReason(run *pathRun) string {
 		if _, ok := w.slot.vars[sessionIDVar]; ok {
 			return ""
 		}
+		if _, ok := w.identity.Vars[sessionIDVar]; ok {
+			return ""
+		}
 	}
 	return "no session_id captured by an earlier path"
 }
@@ -238,8 +246,16 @@ func (r *Runner) setupAndWarm(ctx context.Context, run *pathRun) (ready []*worke
 		actx, stop := teardownContext(ctx)
 		defer stop()
 		for i := 0; i < run.warmup && ctx.Err() == nil; i++ {
-			if s := r.exec(ctx, w, run.main, nil); s.ok && run.after != nil {
-				r.exec(actx, w, run.after, nil)
+			s := r.exec(ctx, w, run.main, nil)
+			if s.err != nil && !s.unsent && ctx.Err() == nil {
+				w.setupErr = fmt.Errorf("warm-up %s %s: %s", run.main.method, run.main.url, s.reason())
+				return
+			}
+			if s.ok && s.capturedAll && run.after != nil {
+				if as := r.exec(actx, w, run.after, nil); !as.ok {
+					w.setupErr = fmt.Errorf("warm-up after_each %s %s: %s", run.after.method, run.after.url, as.reason())
+					return
+				}
 			}
 		}
 	})
@@ -271,8 +287,12 @@ func (r *Runner) measureWindow(ctx context.Context, run *pathRun, ready []*worke
 			if s.unsent {
 				return // an unresolved variable stays unresolved
 			}
-			if s.ok && run.after != nil {
-				run.record(r, run.after, r.exec(actx, w, run.after, nil))
+			if s.ok && s.capturedAll && run.after != nil {
+				as := r.exec(actx, w, run.after, nil)
+				run.record(r, run.after, as)
+				if !as.ok {
+					return // its cleanup failed: don't open another one on top
+				}
 			}
 		}
 	})
