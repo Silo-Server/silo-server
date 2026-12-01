@@ -61,3 +61,52 @@ func TestReservationMadeDuringAHealthCheckKeepsCounting(t *testing.T) {
 		t.Fatalf("node load after a report without the start = %d jobs, want the reservation's 1", jobs)
 	}
 }
+
+// A connection failure is newer evidence than a health request already in
+// flight. That older answer must not put the failed node back into placement.
+func TestHealthAskedBeforeUnreachableMarkDoesNotRestoreNode(t *testing.T) {
+	body, err := json.Marshal(healthResponse{Status: "ok", NodeControlVersion: NodeControlVersion})
+	if err != nil {
+		t.Fatal(err)
+	}
+	asked, answer := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	node := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		once.Do(func() {
+			close(asked)
+			select {
+			case <-answer:
+			case <-r.Context().Done():
+				return
+			}
+		})
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write(body)
+	}))
+	t.Cleanup(node.Close)
+
+	pool := newKeyedTranscodePool()
+	pool.SetNodes([]*Node{{ID: 1, Name: "gpu", Type: NodeTypeTranscode, URL: node.URL, Enabled: true, Healthy: true}})
+	checker := NewHealthChecker(NewProxyPool(), pool, nil)
+
+	checked := make(chan struct{})
+	go func() {
+		defer close(checked)
+		checker.checkAll(context.Background())
+	}()
+	<-asked
+	if !pool.MarkUnreachable(node.URL) {
+		t.Fatal("connection failure did not mark the node unreachable")
+	}
+	close(answer)
+	<-checked
+
+	if got := pool.FindByURL(node.URL); got == nil || got.Healthy {
+		t.Fatalf("health result asked before the failure restored the node: %+v", got)
+	}
+
+	checker.checkAll(context.Background())
+	if got := pool.FindByURL(node.URL); got == nil || !got.Healthy {
+		t.Fatalf("health result asked after the failure did not restore the node: %+v", got)
+	}
+}

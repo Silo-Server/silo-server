@@ -16,11 +16,12 @@ type TranscodePool struct {
 	nodes []*Node
 	mu    sync.RWMutex
 	// unreachable holds the normalized URLs of nodes marked unreachable by
-	// MarkUnreachable. The mark has to outlive SetNodes, which the node
-	// configuration reconciliation calls every few seconds with the database
-	// rows, and those still carry the last sweep's verdict. A successful
-	// health result for the node, or the node leaving the pool, clears it.
-	unreachable map[string]struct{}
+	// MarkUnreachable and when they were marked. The mark has to outlive
+	// SetNodes, which the node configuration reconciliation calls every few
+	// seconds with the database rows, and those still carry the last sweep's
+	// verdict. A successful health result asked after the mark, or the node
+	// leaving the pool, clears it.
+	unreachable map[string]time.Time
 	// keyCheck, when set, reports whether a node id has a usable key (the
 	// credential registry's HasKey). Without it each node's KeyIssued stands
 	// in, which only a pool reload updates.
@@ -149,8 +150,8 @@ func (p *TranscodePool) Nodes() []*Node {
 func (p *TranscodePool) ApplyHealth(id int, checkedURL string, healthy bool, activeJobs, egressKbps int, advertisedHash string, lastStats []byte, networkAccess netaccess.NodeNetworkAccess, checkedAt time.Time) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	healthy = p.acceptHealthLocked(id, checkedURL, healthy, checkedAt)
 	applyNodeHealth(p.nodes, id, checkedURL, healthy, activeJobs, egressKbps, advertisedHash, lastStats, networkAccess, nil, checkedAt)
-	p.clearUnreachableLocked(id, checkedURL, healthy)
 }
 
 // ApplyHealthReport is ApplyHealth for a whole report, drain state included.
@@ -158,24 +159,30 @@ func (p *TranscodePool) ApplyHealthReport(id int, checkedURL string, report Heal
 	drainState := report.DrainState.normalized()
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	report.Healthy = p.acceptHealthLocked(id, checkedURL, report.Healthy, checkedAt)
 	applyNodeHealth(p.nodes, id, checkedURL, report.Healthy, report.ActiveJobs, report.EgressKbps, report.CapabilitiesHash, report.LastStats, report.NetworkAccess, &drainState, checkedAt)
-	p.clearUnreachableLocked(id, checkedURL, report.Healthy)
 }
 
-// clearUnreachableLocked lifts the unreachable mark on checkedURL after a
-// healthy result. Cleared only by a result about the node now at that URL: a
-// late result for a removed or repointed node says nothing about its
-// replacement. The caller holds p.mu.
-func (p *TranscodePool) clearUnreachableLocked(id int, checkedURL string, healthy bool) {
+// acceptHealthLocked keeps a healthy result from lifting a newer unreachable
+// mark. A result can clear the mark only when its request was sent after the
+// mark and it is about the node now at that URL; a late result for a removed or
+// repointed node says nothing about its replacement. The caller holds p.mu.
+func (p *TranscodePool) acceptHealthLocked(id int, checkedURL string, healthy bool, checkedAt time.Time) bool {
 	if !healthy {
-		return
+		return false
 	}
 	for _, n := range p.nodes {
 		if n != nil && n.ID == id && sameNodeURL(n.URL, checkedURL) {
-			delete(p.unreachable, normalizeNodeURL(checkedURL))
-			return
+			url := normalizeNodeURL(checkedURL)
+			markedAt, marked := p.unreachable[url]
+			if marked && !checkedAt.After(markedAt) {
+				return false
+			}
+			delete(p.unreachable, url)
+			return true
 		}
 	}
+	return healthy
 }
 
 // ApplyCapabilities records a freshly fetched capability report by swapping the

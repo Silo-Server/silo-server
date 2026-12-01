@@ -120,6 +120,7 @@ func (p *Planner) SetUnreachableHandler(fn func(nodeURL string) bool) {
 func (p *TranscodePool) MarkUnreachable(url string) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	markedAt := time.Now()
 	// Every entry is checked: two rows can name one endpoint, with and
 	// without a trailing slash.
 	marked := false
@@ -128,9 +129,9 @@ func (p *TranscodePool) MarkUnreachable(url string) bool {
 			continue
 		}
 		if p.unreachable == nil {
-			p.unreachable = make(map[string]struct{})
+			p.unreachable = make(map[string]time.Time)
 		}
-		p.unreachable[n.URL] = struct{}{}
+		p.unreachable[n.URL] = markedAt
 		if !n.Healthy {
 			continue
 		}
