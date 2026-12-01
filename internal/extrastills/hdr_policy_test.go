@@ -111,8 +111,9 @@ func TestPosterPassHDRDisabledPreservesFailureStreak(t *testing.T) {
 }
 
 // An HDR-disabled skip is a setting, not a failure of the file: recording it
-// must not grow the frame-poster backoff toward a week, or HDR movies wait
-// days for posters after the policy is enabled again.
+// must neither grow the frame-poster backoff toward a week, so HDR movies
+// wait days for posters after the policy is enabled again, nor erase the
+// file's earlier failure count.
 func TestPosterPassHDRDisabledDoesNotEscalateBackoff(t *testing.T) {
 	store := &stubPosterStore{pending: []catalog.PendingFramePoster{{ContentID: "hdr-1", FileID: 1, Duration: 600}}}
 	failures := &stubPosterFailures{}
@@ -133,8 +134,8 @@ func TestPosterPassHDRDisabledDoesNotEscalateBackoff(t *testing.T) {
 		FailureCount: 5, RetryAfter: &expired, RecordedBy: framePosterRecorder,
 	}
 	count, retryAfter := mediaartifact.NextFailure(previous, skip)
-	if count > previous.FailureCount || retryAfter.After(now.Add(retryDelay)) {
-		t.Fatalf("NextFailure() = %d, retry in %s; want no escalation past %d and a retry within %s",
+	if count != previous.FailureCount || retryAfter.After(now.Add(retryDelay)) {
+		t.Fatalf("NextFailure() = %d, retry in %s; want the count kept at %d and a retry within %s",
 			count, retryAfter.Sub(now), previous.FailureCount, retryDelay)
 	}
 }

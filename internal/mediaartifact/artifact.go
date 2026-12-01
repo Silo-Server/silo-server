@@ -137,14 +137,20 @@ func (a *Artifact) State(identity Identity, node string, now time.Time) State {
 // failure, given the row stored before it. Backoff escalates only over one
 // server's consecutive failures on unchanged inputs, and a failure inside the
 // current backoff window (a forced analysis) does not escalate it. A deferral
-// (Failure.Defer) records no failure count and retries after its own delay.
+// (Failure.Defer) keeps the consecutive-failure count it found and retries
+// after its own delay.
 func NextFailure(previous *Artifact, failure Failure) (int, time.Time) {
+	consecutive := previous != nil && previous.Status == StatusFailed &&
+		previous.RecordedBy == failure.RecordedBy &&
+		previous.Identity == failure.Identity
 	if failure.Defer > 0 {
-		return 0, failure.At.Add(failure.Defer)
+		count := 0
+		if consecutive {
+			count = previous.FailureCount
+		}
+		return count, failure.At.Add(failure.Defer)
 	}
-	if previous == nil || previous.Status != StatusFailed ||
-		previous.RecordedBy != failure.RecordedBy ||
-		previous.Identity != failure.Identity {
+	if !consecutive {
 		return 1, failure.At.Add(RetryDelay(1))
 	}
 	if previous.RetryAfter != nil && failure.At.Before(*previous.RetryAfter) {
