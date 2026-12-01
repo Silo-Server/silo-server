@@ -191,7 +191,7 @@ func runTranscodeStartup(ctx context.Context, pipeline *AutoTranscodePipeline, s
 		failedDevice := session.Opts().HWDevice
 		next := false
 		if !wasRunning {
-			if pipeline.AdvanceAfterFailure(failedDevice) {
+			if pipeline.RetryOnCPUComposite(err) || pipeline.AdvanceAfterFailure(failedDevice) {
 				attempt = pipeline.Current()
 				next = true
 			} else if decodeRetry := legacyDecodeRetryPipeline(startup.LegacyRetry, pipeline, legacyRetryUsed, attempt, err); decodeRetry.Enabled() {

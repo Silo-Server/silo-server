@@ -741,3 +741,35 @@ func TestSoftwareDecodeRetryPipelineAnswersAFailedGPUComposite(t *testing.T) {
 		t.Fatal("a generation without overlay_cuda was classified as a GPU composite failure")
 	}
 }
+
+// An hw_accel=auto start whose full-hardware attempt failed its overlay_cuda
+// composite retries that stage with the subtitle composited on the CPU before
+// the pipeline gives up GPU decode.
+func TestStartReadyTranscodeRetriesAFailedGPUCompositeBeforeCPUDecode(t *testing.T) {
+	opts := startupTestOpts()
+	opts.HWAccel = transcodeHWNVENC
+	opts.SubtitleTrackIndex, opts.SubtitleBurnIn, opts.SubtitleCodec = 0, true, "hdmv_pgs_subtitle"
+	pipeline := newResolvedAutoTranscodePipeline(opts, newAutoTranscodePipelineCache())
+	var attempts []TranscodeOpts
+	start := func(_ context.Context, opts TranscodeOpts) (*TranscodeSession, error) {
+		attempts = append(attempts, opts)
+		if len(attempts) == 1 {
+			opts.nvencOverlayCUDAState = nvencOverlayCUDAEnabled
+			session := fakeStartupSession(t, opts, t.TempDir(), false, false)
+			_, _ = session.stderr.Write([]byte("[fc#0 @ 0x1] Error reinitializing filters!\n"))
+			return session, nil
+		}
+		return fakeStartupSession(t, opts, t.TempDir(), true, false), nil
+	}
+
+	if _, err := StartReadyTranscode(context.Background(), pipeline, TranscodeStartup{Timeout: time.Millisecond, Start: start}); err != nil {
+		t.Fatalf("StartReadyTranscode() error = %v", err)
+	}
+	if len(attempts) != 2 {
+		t.Fatalf("attempts = %d, want 2", len(attempts))
+	}
+	if retry := attempts[1]; !retry.gpuCompositeFailed || retry.SoftwareVideoDecode || retry.HWAccel != transcodeHWNVENC {
+		t.Fatalf("retry = CPU composite %v, CPU decode %v, %s; want the CPU composite on GPU decode and NVENC",
+			retry.gpuCompositeFailed, retry.SoftwareVideoDecode, retry.HWAccel)
+	}
+}

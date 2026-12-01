@@ -3624,7 +3624,7 @@ func (h *PlaybackHandler) awaitCompatAutoTranscode(
 		failedDevice := transcodeSession.Opts().HWDevice
 		advanced := true
 		if pipeline.Enabled() {
-			advanced = pipeline.AdvanceAfterFailure(failedDevice)
+			advanced = pipeline.RetryOnCPUComposite(readyErr) || pipeline.AdvanceAfterFailure(failedDevice)
 		} else {
 			// An explicit backend: only a decoder rejection has a safer path.
 			pipeline = playback.NewSoftwareDecodeRetryPipeline(pipeline.Current(), readyErr)
