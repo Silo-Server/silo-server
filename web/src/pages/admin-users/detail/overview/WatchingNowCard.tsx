@@ -1,17 +1,18 @@
 import type { AdminSession } from "@/api/types";
 import { Badge } from "@/components/ui/badge";
-import { useT, type Translate } from "@/i18n";
+import { useT } from "@/i18n";
 import { classifyActivityMethod } from "@/pages/adminActivityPresentation";
 
 import { episodeCode, formatPlayMethod } from "../format";
 import { DetailCard, ListRow, ProgressBar } from "../ui";
 
-function sessionTitle(t: Translate, session: AdminSession): string {
+/** The session's title from metadata; empty when it has none. */
+function sessionTitle(session: AdminSession): string {
   if (session.series_title) {
     const code = episodeCode(session.season_number, session.episode_number);
     return code ? `${session.series_title} · ${code}` : session.series_title;
   }
-  return session.media_title || t("web.admin.users.detail.common.unknownTitle");
+  return session.media_title ?? "";
 }
 
 function minutes(seconds: number | null | undefined) {
@@ -47,10 +48,12 @@ export function WatchingNowCard({ sessions }: { sessions: AdminSession[] }) {
         ]
           .filter(Boolean)
           .join(" · ");
+        const title = sessionTitle(session);
         return (
           <ListRow
             key={session.session_id}
-            title={sessionTitle(t, session)}
+            title={title || t("web.admin.users.detail.common.unknownTitle")}
+            titleKind={title ? "metadata" : undefined}
             meta={
               <>
                 {meta}
