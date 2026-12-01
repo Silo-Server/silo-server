@@ -140,34 +140,73 @@ const restoreFolderEpisodeMembershipSQL = `
 	FROM inserted i
 	JOIN episodes e ON e.content_id = i.episode_id`
 
-// RestoreEpisodeMemberships adds, in tx, the episode library memberships
-// that the present episode files in folderIDs imply, and recomputes the series
-// columns that depend on them. A scan adds these as it finds files; a catalog
-// import writes files directly and no scan follows, so it calls this before
-// committing. Without the memberships the imported episodes are hidden.
-func RestoreEpisodeMemberships(ctx context.Context, tx pgx.Tx, folderIDs []int) error {
-	var seriesIDs []string
+// missingFolderMembershipSeriesSQL returns the series of the present episode
+// files in folder $1 that have no membership there: the series
+// restoreFolderEpisodeMembershipSQL adds memberships to.
+const missingFolderMembershipSeriesSQL = `
+	SELECT COALESCE(array_agg(DISTINCT e.series_id), ARRAY[]::text[])
+	FROM media_files mf
+	JOIN episodes e ON e.content_id = mf.episode_id
+	WHERE mf.media_folder_id = $1
+	  AND mf.missing_since IS NULL
+	  AND NOT EXISTS (
+		SELECT 1 FROM episode_libraries el
+		WHERE el.episode_id = mf.episode_id
+		  AND el.media_folder_id = mf.media_folder_id
+	  )`
+
+// ReconcileEpisodeMembershipsInTx brings, in tx, the episode library
+// memberships of folderIDs in line with their present episode files: it adds
+// the missing ones and removes those no present file serves. It returns the
+// series whose memberships changed; pass them to
+// RecomputeSeriesEpisodeMembershipDenorms in the same transaction. A scan
+// does this as it finds files. A catalog import writes files directly and no
+// scan follows, so it calls this before committing; without the memberships
+// its episodes are hidden.
+//
+// Every series it may change is locked first, in content ID order, since
+// curation locks a series before it changes the series' memberships.
+func ReconcileEpisodeMembershipsInTx(ctx context.Context, tx pgx.Tx, folderIDs []int) ([]string, error) {
+	var lockIDs []string
+	for _, folderID := range folderIDs {
+		var missing []string
+		if err := tx.QueryRow(ctx, missingFolderMembershipSeriesSQL, folderID).Scan(&missing); err != nil {
+			return nil, fmt.Errorf("finding missing episode library membership: %w", err)
+		}
+		spanned, err := spannedMembershipCandidateSeries(ctx, tx, "mf.media_folder_id = $1", folderID)
+		if err != nil {
+			return nil, err
+		}
+		_, stale, err := findStaleEpisodeMemberships(ctx, tx, folderID, nil)
+		if err != nil {
+			return nil, err
+		}
+		lockIDs = append(append(append(lockIDs, missing...), spanned...), stale...)
+	}
+	if len(lockIDs) == 0 {
+		return nil, nil
+	}
+	if _, err := tx.Exec(ctx, lockSeriesAirDatesSQL, lockIDs); err != nil {
+		return nil, fmt.Errorf("locking series for episode library membership: %w", err)
+	}
+
+	var changed []string
 	for _, folderID := range folderIDs {
 		var inserted []string
 		if err := tx.QueryRow(ctx, restoreFolderEpisodeMembershipSQL, folderID).Scan(&inserted); err != nil {
-			return fmt.Errorf("adding episode library membership: %w", err)
+			return nil, fmt.Errorf("adding episode library membership: %w", err)
 		}
 		spanned, err := InsertSpannedEpisodeMemberships(ctx, tx, "mf.media_folder_id = $1", folderID)
 		if err != nil {
-			return err
+			return nil, err
 		}
-		seriesIDs = append(append(seriesIDs, inserted...), spanned...)
+		_, deleted, err := deleteStaleEpisodeMemberships(ctx, tx, folderID, nil)
+		if err != nil {
+			return nil, err
+		}
+		changed = append(append(append(changed, inserted...), spanned...), deleted...)
 	}
-	if len(seriesIDs) == 0 {
-		return nil
-	}
-	// The recompute joins the memberships just added. Planned with the
-	// statistics from before a bulk import, it reads every membership once
-	// per series.
-	if _, err := tx.Exec(ctx, "ANALYZE episode_libraries"); err != nil {
-		return fmt.Errorf("analyzing episode library membership: %w", err)
-	}
-	return RecomputeSeriesEpisodeMembershipDenorms(ctx, tx, seriesIDs)
+	return changed, nil
 }
 
 // deleteStaleEpisodeMemberships removes the folder's memberships whose

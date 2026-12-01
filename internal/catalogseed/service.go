@@ -324,6 +324,7 @@ func (s *Service) ImportReader(ctx context.Context, r io.Reader, opts ImportOpti
 			episodeIDs[episode.ContentID] = struct{}{}
 			episodes = append(episodes, episode)
 		}
+		dropRepeatedEpisodeProviderIDs(episodes)
 		if err := copyInsertBatches(ctx, tx, "episodes",
 			[]string{
 				"content_id", "series_id", "season_id", "season_number", "episode_number",
@@ -398,7 +399,7 @@ func (s *Service) ImportReader(ctx context.Context, r io.Reader, opts ImportOpti
 		bundle.LibraryLinks = nil
 
 		reportProgress("Finalizing catalog import", currentWork, totalWork)
-		if err := restoreEpisodeMemberships(ctx, tx, importedFolderIDs(folderIDMap)); err != nil {
+		if err := reconcileEpisodeMemberships(ctx, tx, importedFolderIDs(folderIDMap), result.FilesCreated); err != nil {
 			return nil, err
 		}
 		if err := tx.Commit(ctx); err != nil {
@@ -617,7 +618,7 @@ func (s *Service) ImportReader(ctx context.Context, r io.Reader, opts ImportOpti
 	}
 	currentWork++
 	reportProgress("Finalizing catalog import", currentWork, totalWork)
-	if err := restoreEpisodeMemberships(ctx, tx, importedFolderIDs(folderIDMap)); err != nil {
+	if err := reconcileEpisodeMemberships(ctx, tx, importedFolderIDs(folderIDMap), result.FilesCreated+result.FilesUpdated); err != nil {
 		return nil, err
 	}
 
@@ -677,29 +678,47 @@ func episodeCopyRow(episode EpisodeRecord) []any {
 	return append(episodeRow(episode), episode.ImdbID, episode.TmdbID, episode.TvdbID)
 }
 
+// episodeProviderIDColumns names each episode provider ID column and the
+// bundle field that fills it.
+var episodeProviderIDColumns = []struct {
+	name string
+	id   func(*EpisodeRecord) *string
+}{
+	{"imdb_id", func(e *EpisodeRecord) *string { return &e.ImdbID }},
+	{"tmdb_id", func(e *EpisodeRecord) *string { return &e.TmdbID }},
+	{"tvdb_id", func(e *EpisodeRecord) *string { return &e.TvdbID }},
+}
+
+// dropRepeatedEpisodeProviderIDs clears every provider ID that more than one
+// of episodes carries. Each is unique across episodes, so the bundle cannot
+// keep it on any of them, and it is left out rather than failing the import.
+func dropRepeatedEpisodeProviderIDs(episodes []EpisodeRecord) {
+	for _, column := range episodeProviderIDColumns {
+		uses := map[string]int{}
+		for i := range episodes {
+			if id := *column.id(&episodes[i]); id != "" {
+				uses[id]++
+			}
+		}
+		for i := range episodes {
+			if id := column.id(&episodes[i]); uses[*id] > 1 {
+				*id = ""
+			}
+		}
+	}
+}
+
 // importEpisodeProviderIDs writes the bundle's episode provider IDs to the
 // episodes this import wrote. Each ID is unique across episodes, so one that
 // another episode already holds, or that the bundle gives two episodes, is
 // left out rather than failing the import.
 func importEpisodeProviderIDs(ctx context.Context, tx pgx.Tx, episodes []EpisodeRecord) error {
-	for _, column := range []struct {
-		name string
-		id   func(EpisodeRecord) string
-	}{
-		{"imdb_id", func(e EpisodeRecord) string { return e.ImdbID }},
-		{"tmdb_id", func(e EpisodeRecord) string { return e.TmdbID }},
-		{"tvdb_id", func(e EpisodeRecord) string { return e.TvdbID }},
-	} {
-		uses := map[string]int{}
-		for _, episode := range episodes {
-			if id := column.id(episode); id != "" {
-				uses[id]++
-			}
-		}
+	dropRepeatedEpisodeProviderIDs(episodes)
+	for _, column := range episodeProviderIDColumns {
 		var contentIDs, ids []string
-		for _, episode := range episodes {
-			if id := column.id(episode); id != "" && uses[id] == 1 {
-				contentIDs = append(contentIDs, episode.ContentID)
+		for i := range episodes {
+			if id := *column.id(&episodes[i]); id != "" {
+				contentIDs = append(contentIDs, episodes[i].ContentID)
 				ids = append(ids, id)
 			}
 		}
@@ -723,16 +742,37 @@ func importEpisodeProviderIDs(ctx context.Context, tx pgx.Tx, episodes []Episode
 	return nil
 }
 
-// restoreEpisodeMemberships adds the episode memberships the imported files
-// imply. The import has just written its rows in this transaction, while the
+// bulkImportFiles is the number of imported files from which an import
+// refreshes the planner's statistics before its membership work.
+const bulkImportFiles = 10_000
+
+// reconcileEpisodeMemberships adds and removes the episode memberships the
+// imported files imply and recomputes the series columns that depend on them.
+// A bulk import has just written its rows in this transaction, while the
 // planner still has the statistics from before it, which can be sized for a
-// small fraction of those rows. ANALYZE in the transaction counts the
-// transaction's own rows.
-func restoreEpisodeMemberships(ctx context.Context, tx pgx.Tx, folderIDs []int) error {
-	if _, err := tx.Exec(ctx, "ANALYZE media_items, episodes, media_files"); err != nil {
-		return fmt.Errorf("analyzing imported catalog tables: %w", err)
+// small fraction of those rows: the recompute then read every membership once
+// per series, most of a 100,000-episode import. ANALYZE in the transaction
+// counts the transaction's own rows.
+func reconcileEpisodeMemberships(ctx context.Context, tx pgx.Tx, folderIDs []int, importedFiles int) error {
+	if importedFiles == 0 {
+		return nil
 	}
-	return catalog.RestoreEpisodeMemberships(ctx, tx, folderIDs)
+	bulk := importedFiles >= bulkImportFiles
+	if bulk {
+		if _, err := tx.Exec(ctx, "ANALYZE media_items, episodes, media_files, episode_libraries"); err != nil {
+			return fmt.Errorf("analyzing imported catalog tables: %w", err)
+		}
+	}
+	changed, err := catalog.ReconcileEpisodeMembershipsInTx(ctx, tx, folderIDs)
+	if err != nil || len(changed) == 0 {
+		return err
+	}
+	if bulk {
+		if _, err := tx.Exec(ctx, "ANALYZE episode_libraries"); err != nil {
+			return fmt.Errorf("analyzing episode library membership: %w", err)
+		}
+	}
+	return catalog.RecomputeSeriesEpisodeMembershipDenorms(ctx, tx, changed)
 }
 
 // importedFolderIDs returns the local IDs of the libraries an import wrote.

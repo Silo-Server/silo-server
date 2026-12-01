@@ -26,6 +26,7 @@ import (
 	"io"
 	"math"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
@@ -49,8 +50,8 @@ type Path struct {
 	Surface string `json:"surface"`
 	Method  string `json:"method"`
 	// URL is relative to the surface's base URL. ${NAME} expands from the
-	// environment, and ${session_id} is replaced with the session captured
-	// from a prior "capture_session_id" path.
+	// environment, query-escaped, and ${session_id} is replaced with the
+	// session captured from a prior "capture_session_id" path.
 	URL     string            `json:"url"`
 	Headers map[string]string `json:"headers,omitempty"`
 	// Body is an inline JSON body; BodyFile names a file to read instead,
@@ -285,7 +286,7 @@ func (r *Runner) runPath(ctx context.Context, p Path) (PathResult, error) {
 	}
 
 	build := func() (*http.Request, error) {
-		u := base + strings.ReplaceAll(expandEnv(p.URL), "${session_id}", r.currentSession())
+		u := base + strings.ReplaceAll(expandURLEnv(p.URL), "${session_id}", r.currentSession())
 		var rd io.Reader
 		if body != nil {
 			rd = bytes.NewReader(body)
@@ -495,6 +496,17 @@ func (r *Runner) loadBody(p Path) ([]byte, error) {
 		return []byte(expandEnv(string(p.Body))), nil
 	}
 	return nil, nil
+}
+
+// expandURLEnv is expandEnv for a URL: each value is query-escaped, so a
+// search term with spaces or reserved characters stays one parameter.
+func expandURLEnv(s string) string {
+	return os.Expand(s, func(name string) string {
+		if v, ok := os.LookupEnv(name); ok {
+			return url.QueryEscape(v)
+		}
+		return "${" + name + "}"
+	})
 }
 
 // expandEnv replaces ${NAME} with the environment variable NAME so plans can
