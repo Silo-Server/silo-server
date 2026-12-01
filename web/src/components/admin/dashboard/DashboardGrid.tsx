@@ -92,6 +92,7 @@ export function DashboardGrid({
   const [addDragId, setAddDragId] = useState<WidgetId | null>(null);
   const [dropIndicator, setDropIndicator] = useState<DropIndicator | null>(null);
   const [resizePreview, setResizePreview] = useState<ResizePreview | null>(null);
+  const [keyboardResizeId, setKeyboardResizeId] = useState<WidgetId | null>(null);
   const [liveMessage, setLiveMessage] = useState("");
   // Widgets that have reported they have nothing to show. Only the ones whose
   // registry entry sets `collapsedRows` act on it; recording every report keeps
@@ -580,6 +581,7 @@ export function DashboardGrid({
           // because its data went quiet would be unresizable.
           const isCollapsed =
             !isCustomizing && widget.collapsedRows !== undefined && collapsedIds.includes(entry.id);
+          const showsSize = isWidgetResizing || keyboardResizeId === entry.id;
           const span = isWidgetResizing ? resizePreview.span : entry.span;
           const rows = isWidgetResizing
             ? resizePreview.rows
@@ -624,7 +626,7 @@ export function DashboardGrid({
                     aria-hidden="true"
                     className={cn(
                       "border-primary/40 pointer-events-none absolute -inset-1 z-10 rounded-2xl border-2 border-dashed",
-                      isWidgetResizing && "border-primary/80 border-solid",
+                      showsSize && "border-primary/80 border-solid",
                     )}
                   />
 
@@ -679,14 +681,14 @@ export function DashboardGrid({
                       corner. Column spans (and row heights) only apply in the
                       12-column layout, from lg and 1024px up (see
                       .admin-widget-grid in app.css), so the handle is hidden
-                      below that. */}
+                      below that. Its ::before makes a 24px target. */}
                   {canResize && (
                     <button
                       type="button"
                       aria-label={t("web.admin.dashboard.grid.resizeLabel", { title })}
                       title={t("web.admin.dashboard.grid.resizeHint")}
                       className={cn(
-                        "border-border bg-background/95 hover:border-primary hover:bg-primary/30 focus-visible:ring-ring absolute -end-1.5 -bottom-1.5 z-20 hidden h-3.5 w-3.5 cursor-nwse-resize touch-none rounded-[4px] border shadow-md focus-visible:ring-2 focus-visible:outline-none lg:min-[1024px]:block rtl:cursor-nesw-resize",
+                        "border-input bg-background/95 hover:border-primary hover:bg-primary/30 focus-visible:ring-ring absolute -end-1.5 -bottom-1.5 z-20 hidden h-3.5 w-3.5 cursor-nwse-resize touch-none rounded-[4px] border shadow-md before:absolute before:-inset-1.5 focus-visible:ring-2 focus-visible:outline-none lg:min-[1024px]:block rtl:cursor-nesw-resize",
                         isWidgetResizing && "border-primary bg-primary/30",
                       )}
                       onPointerDown={(event) =>
@@ -699,10 +701,15 @@ export function DashboardGrid({
                       onKeyDown={(event) =>
                         handleResizeKeyDown(event, entry.id, entry.span, entry.rows)
                       }
+                      onFocus={(event) =>
+                        event.currentTarget.matches(":focus-visible") &&
+                        setKeyboardResizeId(entry.id)
+                      }
+                      onBlur={() => setKeyboardResizeId(null)}
                     />
                   )}
 
-                  {isWidgetResizing && (
+                  {showsSize && (
                     <span
                       aria-hidden="true"
                       className="bg-primary text-primary-foreground absolute -top-3 left-1/2 z-30 -translate-x-1/2 rounded-full px-2 py-0.5 text-[0.625rem] font-bold whitespace-nowrap tabular-nums shadow-md"
