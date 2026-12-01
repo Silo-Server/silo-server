@@ -87491,6 +87491,18 @@
       "value": "Večino strojne opreme močno obremeni."
     }
   ],
+  "web.admin.settings.playback.transcoding.allowAv1": [
+    {
+      "type": 0,
+      "value": "Dovoli kodiranje AV1"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.allowAv1Description": [
+    {
+      "type": 0,
+      "value": "Ko je to vklopljeno, prekodiranje uporablja AV1 za odjemalce, ki podpirajo AV1 prek HLS, na strežnikih in vozliščih za prekodiranje s strojnim kodirnikom AV1. Drugo prekodiranje uporablja HEVC ali H.264."
+    }
+  ],
   "web.admin.settings.playback.transcoding.allowHevc": [
     {
       "type": 0,
@@ -93625,6 +93637,12 @@
     {
       "type": 0,
       "value": "Dovoli prekodiranje 4K"
+    }
+  ],
+  "web.admin.settings.search.playback.setting.allowAv1Encoding": [
+    {
+      "type": 0,
+      "value": "Dovoli kodiranje AV1"
     }
   ],
   "web.admin.settings.search.playback.setting.allowHevcEncoding": [
@@ -139190,6 +139208,16 @@
       "value": "rule"
     }
   ],
+  "web.home.addRow.preview.rejected": [
+    {
+      "type": 0,
+      "value": "Predogled ne more prikazati te vrstice: "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
   "web.home.addRow.preview.untitled": [
     {
       "type": 0,
@@ -162828,6 +162856,12 @@
     {
       "type": 0,
       "value": "Film"
+    }
+  ],
+  "web.search.typePodcast": [
+    {
+      "type": 0,
+      "value": "Podkast"
     }
   ],
   "web.search.typeSeason": [

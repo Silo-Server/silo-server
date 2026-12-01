@@ -88439,6 +88439,18 @@
       "value": "Didelė apkrova daugumai aparatinės įrangos."
     }
   ],
+  "web.admin.settings.playback.transcoding.allowAv1": [
+    {
+      "type": 0,
+      "value": "Leisti AV1 kodavimą"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.allowAv1Description": [
+    {
+      "type": 0,
+      "value": "Kai įjungta, perkoduojant naudojamas AV1 klientams, kurie palaiko AV1 per HLS, serveriuose ir perkodavimo mazguose su aparatiniu AV1 koduotuvu. Kitais atvejais perkoduojant naudojamas HEVC arba H.264."
+    }
+  ],
   "web.admin.settings.playback.transcoding.allowHevc": [
     {
       "type": 0,
@@ -94609,6 +94621,12 @@
     {
       "type": 0,
       "value": "Leisti 4K perkodavimą"
+    }
+  ],
+  "web.admin.settings.search.playback.setting.allowAv1Encoding": [
+    {
+      "type": 0,
+      "value": "Leisti AV1 kodavimą"
     }
   ],
   "web.admin.settings.search.playback.setting.allowHevcEncoding": [
@@ -140756,6 +140774,16 @@
       "value": "rule"
     }
   ],
+  "web.home.addRow.preview.rejected": [
+    {
+      "type": 0,
+      "value": "Peržiūroje negalima parodyti šios eilutės: "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
   "web.home.addRow.preview.untitled": [
     {
       "type": 0,
@@ -164768,6 +164796,12 @@
     {
       "type": 0,
       "value": "Filmas"
+    }
+  ],
+  "web.search.typePodcast": [
+    {
+      "type": 0,
+      "value": "Tinklalaidė"
     }
   ],
   "web.search.typeSeason": [

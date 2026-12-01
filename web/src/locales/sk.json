@@ -87776,6 +87776,18 @@
       "value": "Pre väčšinu hardvéru veľká záťaž."
     }
   ],
+  "web.admin.settings.playback.transcoding.allowAv1": [
+    {
+      "type": 0,
+      "value": "Povoliť kódovanie AV1"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.allowAv1Description": [
+    {
+      "type": 0,
+      "value": "Keď je táto možnosť zapnutá, prekódovanie použije AV1 pre klientov, ktorí podporujú AV1 cez HLS, a to na serveroch a uzloch prekódovania s hardvérovým kódovačom AV1. Pri ostatných prekódovaniach sa používa HEVC alebo H.264."
+    }
+  ],
   "web.admin.settings.playback.transcoding.allowHevc": [
     {
       "type": 0,
@@ -93910,6 +93922,12 @@
     {
       "type": 0,
       "value": "Povoliť prekódovanie 4K"
+    }
+  ],
+  "web.admin.settings.search.playback.setting.allowAv1Encoding": [
+    {
+      "type": 0,
+      "value": "Povoliť kódovanie AV1"
     }
   ],
   "web.admin.settings.search.playback.setting.allowHevcEncoding": [
@@ -139618,6 +139636,16 @@
       "value": "rule"
     }
   ],
+  "web.home.addRow.preview.rejected": [
+    {
+      "type": 0,
+      "value": "Ukážka nemôže zobraziť tento rad: "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
   "web.home.addRow.preview.untitled": [
     {
       "type": 0,
@@ -163521,6 +163549,12 @@
     {
       "type": 0,
       "value": "Film"
+    }
+  ],
+  "web.search.typePodcast": [
+    {
+      "type": 0,
+      "value": "Podcast"
     }
   ],
   "web.search.typeSeason": [

@@ -72226,6 +72226,18 @@
       "value": "Çoğu donanımda ağır yük oluşturur."
     }
   ],
+  "web.admin.settings.playback.transcoding.allowAv1": [
+    {
+      "type": 0,
+      "value": "AV1 kodlamaya izin ver"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.allowAv1Description": [
+    {
+      "type": 0,
+      "value": "Açık olduğunda, donanımsal AV1 kodlayıcısı olan sunucularda ve dönüştürme düğümlerinde, HLS üzerinden AV1 destekleyen istemciler için kod dönüştürmede AV1 kullanılır. Diğer kod dönüştürmelerde HEVC veya H.264 kullanılır."
+    }
+  ],
   "web.admin.settings.playback.transcoding.allowHevc": [
     {
       "type": 0,
@@ -78218,6 +78230,12 @@
     {
       "type": 0,
       "value": "4K kod dönüştürmeye izin ver"
+    }
+  ],
+  "web.admin.settings.search.playback.setting.allowAv1Encoding": [
+    {
+      "type": 0,
+      "value": "AV1 kodlamaya izin ver"
     }
   ],
   "web.admin.settings.search.playback.setting.allowHevcEncoding": [
@@ -116516,6 +116534,16 @@
       "value": "rule"
     }
   ],
+  "web.home.addRow.preview.rejected": [
+    {
+      "type": 0,
+      "value": "Önizleme bu satırı gösteremiyor: "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
   "web.home.addRow.preview.untitled": [
     {
       "type": 0,
@@ -137259,6 +137287,12 @@
     {
       "type": 0,
       "value": "Film"
+    }
+  ],
+  "web.search.typePodcast": [
+    {
+      "type": 0,
+      "value": "Podcast"
     }
   ],
   "web.search.typeSeason": [

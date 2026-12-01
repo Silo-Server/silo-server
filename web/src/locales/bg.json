@@ -73030,6 +73030,18 @@
       "value": "Силно натоварване за повечето хардуерни конфигурации."
     }
   ],
+  "web.admin.settings.playback.transcoding.allowAv1": [
+    {
+      "type": 0,
+      "value": "Разрешаване на кодиране в AV1"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.allowAv1Description": [
+    {
+      "type": 0,
+      "value": "Когато е включено, транскодирането използва AV1 за клиенти, които поддържат AV1 през HLS, на сървъри и възли за транскодиране с хардуерен AV1 енкодер. При останалото транскодиране се използва HEVC или H.264."
+    }
+  ],
   "web.admin.settings.playback.transcoding.allowHevc": [
     {
       "type": 0,
@@ -79062,6 +79074,12 @@
     {
       "type": 0,
       "value": "Разрешаване на транскодиране в 4K"
+    }
+  ],
+  "web.admin.settings.search.playback.setting.allowAv1Encoding": [
+    {
+      "type": 0,
+      "value": "Разрешаване на кодиране в AV1"
     }
   ],
   "web.admin.settings.search.playback.setting.allowHevcEncoding": [
@@ -118212,6 +118230,16 @@
       "value": "rule"
     }
   ],
+  "web.home.addRow.preview.rejected": [
+    {
+      "type": 0,
+      "value": "Прегледът не може да покаже този ред: "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
   "web.home.addRow.preview.untitled": [
     {
       "type": 0,
@@ -139207,6 +139235,12 @@
     {
       "type": 0,
       "value": "Филм"
+    }
+  ],
+  "web.search.typePodcast": [
+    {
+      "type": 0,
+      "value": "Подкаст"
     }
   ],
   "web.search.typeSeason": [

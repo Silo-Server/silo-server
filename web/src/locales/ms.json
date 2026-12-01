@@ -65598,6 +65598,18 @@
       "value": "Beban berat pada kebanyakan perkakasan."
     }
   ],
+  "web.admin.settings.playback.transcoding.allowAv1": [
+    {
+      "type": 0,
+      "value": "Benarkan pengekodan AV1"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.allowAv1Description": [
+    {
+      "type": 0,
+      "value": "Apabila dihidupkan, transkod menggunakan AV1 untuk klien yang menyokong AV1 melalui HLS, di pelayan dan nod transkod yang mempunyai pengekod AV1 perkakasan. Transkod lain menggunakan HEVC atau H.264."
+    }
+  ],
   "web.admin.settings.playback.transcoding.allowHevc": [
     {
       "type": 0,
@@ -71535,6 +71547,12 @@
     {
       "type": 0,
       "value": "Benarkan transkod 4K"
+    }
+  ],
+  "web.admin.settings.search.playback.setting.allowAv1Encoding": [
+    {
+      "type": 0,
+      "value": "Benarkan pengekodan AV1"
     }
   ],
   "web.admin.settings.search.playback.setting.allowHevcEncoding": [
@@ -107143,6 +107161,16 @@
       "value": "rule"
     }
   ],
+  "web.home.addRow.preview.rejected": [
+    {
+      "type": 0,
+      "value": "Pratonton tidak dapat memaparkan baris ini: "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
   "web.home.addRow.preview.untitled": [
     {
       "type": 0,
@@ -126772,6 +126800,12 @@
     {
       "type": 0,
       "value": "Filem"
+    }
+  ],
+  "web.search.typePodcast": [
+    {
+      "type": 0,
+      "value": "Podcast"
     }
   ],
   "web.search.typeSeason": [

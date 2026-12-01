@@ -72846,6 +72846,18 @@
       "value": "Kuormittaa useimpia laitteistoja raskaasti."
     }
   ],
+  "web.admin.settings.playback.transcoding.allowAv1": [
+    {
+      "type": 0,
+      "value": "Salli AV1-koodaus"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.allowAv1Description": [
+    {
+      "type": 0,
+      "value": "Kun asetus on päällä, transkoodaus käyttää AV1:tä asiakasohjelmille, jotka tukevat AV1:tä HLS:n kautta, palvelimilla ja transkoodaussolmuilla, joissa on AV1-laitteistokooderi. Muu transkoodaus käyttää HEVC:tä tai H.264:ää."
+    }
+  ],
   "web.admin.settings.playback.transcoding.allowHevc": [
     {
       "type": 0,
@@ -78874,6 +78886,12 @@
     {
       "type": 0,
       "value": "Salli 4K-transkoodaus"
+    }
+  ],
+  "web.admin.settings.search.playback.setting.allowAv1Encoding": [
+    {
+      "type": 0,
+      "value": "Salli AV1-koodaus"
     }
   ],
   "web.admin.settings.search.playback.setting.allowHevcEncoding": [
@@ -117966,6 +117984,16 @@
       "value": "rule"
     }
   ],
+  "web.home.addRow.preview.rejected": [
+    {
+      "type": 0,
+      "value": "Esikatselu ei voi näyttää tätä riviä: "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
   "web.home.addRow.preview.untitled": [
     {
       "type": 0,
@@ -139003,6 +139031,12 @@
     {
       "type": 0,
       "value": "Elokuva"
+    }
+  ],
+  "web.search.typePodcast": [
+    {
+      "type": 0,
+      "value": "Podcast"
     }
   ],
   "web.search.typeSeason": [

@@ -79861,6 +79861,18 @@
       "value": "Charge élevée sur la plupart des matériels."
     }
   ],
+  "web.admin.settings.playback.transcoding.allowAv1": [
+    {
+      "type": 0,
+      "value": "Autoriser l’encodage AV1"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.allowAv1Description": [
+    {
+      "type": 0,
+      "value": "Lorsque cette option est activée, les transcodages utilisent AV1 pour les clients qui prennent en charge AV1 via HLS, sur les serveurs et les nœuds de transcodage dotés d’un encodeur AV1 matériel. Les autres transcodages utilisent HEVC ou H.264."
+    }
+  ],
   "web.admin.settings.playback.transcoding.allowHevc": [
     {
       "type": 0,
@@ -85904,6 +85916,12 @@
     {
       "type": 0,
       "value": "Autoriser le transcodage 4K"
+    }
+  ],
+  "web.admin.settings.search.playback.setting.allowAv1Encoding": [
+    {
+      "type": 0,
+      "value": "Autoriser l’encodage AV1"
     }
   ],
   "web.admin.settings.search.playback.setting.allowHevcEncoding": [
@@ -127973,6 +127991,16 @@
       "value": "rule"
     }
   ],
+  "web.home.addRow.preview.rejected": [
+    {
+      "type": 0,
+      "value": "L’aperçu ne peut pas afficher cette rangée : "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
   "web.home.addRow.preview.untitled": [
     {
       "type": 0,
@@ -150203,6 +150231,12 @@
     {
       "type": 0,
       "value": "Film"
+    }
+  ],
+  "web.search.typePodcast": [
+    {
+      "type": 0,
+      "value": "Podcast"
     }
   ],
   "web.search.typeSeason": [

@@ -65734,6 +65734,18 @@
       "value": "ほとんどのハードウェアで高い負荷がかかります。"
     }
   ],
+  "web.admin.settings.playback.transcoding.allowAv1": [
+    {
+      "type": 0,
+      "value": "AV1エンコードを許可"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.allowAv1Description": [
+    {
+      "type": 0,
+      "value": "オンにすると、ハードウェアAV1エンコーダーを搭載したサーバーとトランスコードノードで、HLS経由のAV1に対応するクライアント向けのトランスコードにAV1を使用します。それ以外のトランスコードではHEVCまたはH.264を使用します。"
+    }
+  ],
   "web.admin.settings.playback.transcoding.allowHevc": [
     {
       "type": 0,
@@ -71707,6 +71719,12 @@
     {
       "type": 0,
       "value": "4Kのトランスコードを許可"
+    }
+  ],
+  "web.admin.settings.search.playback.setting.allowAv1Encoding": [
+    {
+      "type": 0,
+      "value": "AV1エンコードを許可"
     }
   ],
   "web.admin.settings.search.playback.setting.allowHevcEncoding": [
@@ -107013,6 +107031,16 @@
       "value": "rule"
     }
   ],
+  "web.home.addRow.preview.rejected": [
+    {
+      "type": 0,
+      "value": "プレビューでこの行を表示できません："
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
   "web.home.addRow.preview.untitled": [
     {
       "type": 0,
@@ -126434,6 +126462,12 @@
     {
       "type": 0,
       "value": "映画"
+    }
+  ],
+  "web.search.typePodcast": [
+    {
+      "type": 0,
+      "value": "ポッドキャスト"
     }
   ],
   "web.search.typeSeason": [

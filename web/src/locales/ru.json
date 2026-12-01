@@ -88577,6 +88577,18 @@
       "value": "Высокая нагрузка на большинстве оборудования."
     }
   ],
+  "web.admin.settings.playback.transcoding.allowAv1": [
+    {
+      "type": 0,
+      "value": "Разрешить кодирование в AV1"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.allowAv1Description": [
+    {
+      "type": 0,
+      "value": "Если включено, при транскодировании используется AV1 для клиентов с поддержкой AV1 через HLS на серверах и узлах транскодирования с аппаратным кодировщиком AV1. В остальных случаях при транскодировании используется HEVC или H.264."
+    }
+  ],
   "web.admin.settings.playback.transcoding.allowHevc": [
     {
       "type": 0,
@@ -94743,6 +94755,12 @@
     {
       "type": 0,
       "value": "Разрешить транскодирование 4K"
+    }
+  ],
+  "web.admin.settings.search.playback.setting.allowAv1Encoding": [
+    {
+      "type": 0,
+      "value": "Разрешить кодирование в AV1"
     }
   ],
   "web.admin.settings.search.playback.setting.allowHevcEncoding": [
@@ -140478,6 +140496,16 @@
       "value": "rule"
     }
   ],
+  "web.home.addRow.preview.rejected": [
+    {
+      "type": 0,
+      "value": "Не удалось показать предпросмотр этого ряда: "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
   "web.home.addRow.preview.untitled": [
     {
       "type": 0,
@@ -164262,6 +164290,12 @@
     {
       "type": 0,
       "value": "Фильм"
+    }
+  ],
+  "web.search.typePodcast": [
+    {
+      "type": 0,
+      "value": "Подкаст"
     }
   ],
   "web.search.typeSeason": [

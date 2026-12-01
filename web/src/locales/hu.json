@@ -72618,6 +72618,18 @@
       "value": "A legtöbb hardvert erősen terheli."
     }
   ],
+  "web.admin.settings.playback.transcoding.allowAv1": [
+    {
+      "type": 0,
+      "value": "AV1-kódolás engedélyezése"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.allowAv1Description": [
+    {
+      "type": 0,
+      "value": "Ha be van kapcsolva, az átkódolások AV1-et használnak azoknál a klienseknél, amelyek támogatják az AV1-et HLS-en keresztül, olyan szervereken és átkódolási csomópontokon, amelyek hardveres AV1-kódolóval rendelkeznek. A többi átkódolás HEVC-t vagy H.264-et használ."
+    }
+  ],
   "web.admin.settings.playback.transcoding.allowHevc": [
     {
       "type": 0,
@@ -78646,6 +78658,12 @@
     {
       "type": 0,
       "value": "4K-s átkódolás engedélyezése"
+    }
+  ],
+  "web.admin.settings.search.playback.setting.allowAv1Encoding": [
+    {
+      "type": 0,
+      "value": "AV1-kódolás engedélyezése"
     }
   ],
   "web.admin.settings.search.playback.setting.allowHevcEncoding": [
@@ -117382,6 +117400,16 @@
       "value": "rule"
     }
   ],
+  "web.home.addRow.preview.rejected": [
+    {
+      "type": 0,
+      "value": "Az előnézet nem tudja megjeleníteni ezt a sort: "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
   "web.home.addRow.preview.untitled": [
     {
       "type": 0,
@@ -138343,6 +138371,12 @@
     {
       "type": 0,
       "value": "Film"
+    }
+  ],
+  "web.search.typePodcast": [
+    {
+      "type": 0,
+      "value": "Podcast"
     }
   ],
   "web.search.typeSeason": [
