@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   useCompatConnectInfo: vi.fn(),
   useAccountIdentities: vi.fn(),
   useAuthProviders: vi.fn(),
+  usePublicServerURL: vi.fn(),
   copyTextToClipboard: vi.fn(),
 }));
 
@@ -35,6 +36,10 @@ vi.mock("@/hooks/queries/account", () => ({
 
 vi.mock("@/hooks/queries/authProviders", () => ({
   useAuthProviders: (...args: unknown[]) => mocks.useAuthProviders(...args),
+}));
+
+vi.mock("@/hooks/queries/serverConnections", () => ({
+  usePublicServerURL: (...args: unknown[]) => mocks.usePublicServerURL(...args),
 }));
 
 vi.mock("@/lib/clipboard", () => ({
@@ -181,6 +186,9 @@ describe("ConnectAppsSettings", () => {
       data: { items: [LOCAL_PROVIDER], password_login: true },
       isLoading: false,
     });
+    // No public address configured: the Server field keeps the page address.
+    mocks.usePublicServerURL.mockReset();
+    mocks.usePublicServerURL.mockReturnValue({ data: null, isLoading: false });
   });
 
   // An account whose only way in is the server's OIDC provider, with password
@@ -345,16 +353,46 @@ describe("ConnectAppsSettings", () => {
 
   it("tells an OIDC-only account to sign in through its provider on the Silo tab", () => {
     signInWithOIDCOnly();
+    // A configured public address leads both the Server row and the TV-code
+    // activation link, which a phone user reads.
+    const publicURL = "https://silo.example.test";
+    mocks.usePublicServerURL.mockReturnValue({ data: publicURL, isLoading: false });
 
     render("silo");
 
     expect(container.textContent).toContain("Choose Company SSO on the sign-in screen");
-    expect(container.textContent).toContain(`${window.location.origin}/activate`);
+    expect(container.textContent).toContain(`${publicURL}/activate`);
+    expect(container.textContent).not.toContain(window.location.origin);
+    // The Server row's own element holds the bare public address; the TV-code
+    // link's element holds the address plus /activate.
+    expect(
+      Array.from(container.querySelectorAll("code")).some((code) => code.textContent === publicURL),
+    ).toBe(true);
     expect(container.textContent).not.toContain("your password");
     expect(container.textContent).not.toContain("Your account password");
     expect(container.textContent).not.toContain("Don't add a # to either field here.");
     // The profile picker still follows sign-in, whatever the method.
     expect(container.textContent).toContain("profile picker");
+  });
+
+  // Opened over a LAN address, the page must still hand phones the address
+  // the server publishes. The recovery links stay on the page address.
+  it("shows and copies the public address in the Silo Server field", async () => {
+    const publicURL = "https://silo.example.test";
+    expect(window.location.origin).not.toBe(publicURL);
+    mocks.usePublicServerURL.mockReturnValue({ data: publicURL, isLoading: false });
+
+    render("silo");
+
+    expect(container.textContent).toContain(publicURL);
+    expect(container.textContent).not.toContain(window.location.origin);
+
+    await click(
+      Array.from(container.querySelectorAll("button")).find(
+        (button) => button.getAttribute("aria-label") === "Copy Server",
+      ),
+    );
+    expect(mocks.copyTextToClipboard).toHaveBeenCalledWith(publicURL);
   });
 
   it("asks a directory account for its directory username and password", () => {
@@ -390,6 +428,11 @@ describe("ConnectAppsSettings", () => {
   it("points a break-glass account without a provider to the recovery sign-in", () => {
     mocks.useAuthProviders.mockReturnValue({
       data: { items: [OIDC_PROVIDER], password_login: false },
+      isLoading: false,
+    });
+    // A configured public address must not move the recovery links.
+    mocks.usePublicServerURL.mockReturnValue({
+      data: "https://silo.example.test",
       isLoading: false,
     });
 
