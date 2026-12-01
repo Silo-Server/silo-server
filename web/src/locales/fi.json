@@ -128235,6 +128235,20 @@
       "value": "Palvelu"
     }
   ],
+  "web.item.match.providerErrors": [
+    {
+      "type": 0,
+      "value": "Haku palveluista "
+    },
+    {
+      "type": 1,
+      "value": "providers"
+    },
+    {
+      "type": 0,
+      "value": " epäonnistui. Yritä myöhemmin uudelleen."
+    }
+  ],
   "web.item.match.providerId": [
     {
       "type": 0,

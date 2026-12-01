@@ -151944,6 +151944,20 @@
       "value": "Провайдер"
     }
   ],
+  "web.item.match.providerErrors": [
+    {
+      "type": 0,
+      "value": "Не удалось выполнить поиск в источниках: "
+    },
+    {
+      "type": 1,
+      "value": "providers"
+    },
+    {
+      "type": 0,
+      "value": ". Повторите попытку позже."
+    }
+  ],
   "web.item.match.providerId": [
     {
       "type": 0,

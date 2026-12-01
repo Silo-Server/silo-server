@@ -127431,6 +127431,16 @@
       "value": "Anbieter"
     }
   ],
+  "web.item.match.providerErrors": [
+    {
+      "type": 1,
+      "value": "providers"
+    },
+    {
+      "type": 0,
+      "value": " konnte nicht durchsucht werden. Versuche es später erneut."
+    }
+  ],
   "web.item.match.providerId": [
     {
       "type": 0,

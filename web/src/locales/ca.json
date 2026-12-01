@@ -139483,6 +139483,20 @@
       "value": "Proveïdor"
     }
   ],
+  "web.item.match.providerErrors": [
+    {
+      "type": 0,
+      "value": "No s’ha pogut cercar a "
+    },
+    {
+      "type": 1,
+      "value": "providers"
+    },
+    {
+      "type": 0,
+      "value": ". Torna-ho a provar més tard."
+    }
+  ],
   "web.item.match.providerId": [
     {
       "type": 0,

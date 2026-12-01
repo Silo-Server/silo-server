@@ -151347,6 +151347,20 @@
       "value": "Dostawca"
     }
   ],
+  "web.item.match.providerErrors": [
+    {
+      "type": 0,
+      "value": "Nie udało się przeszukać źródeł: "
+    },
+    {
+      "type": 1,
+      "value": "providers"
+    },
+    {
+      "type": 0,
+      "value": ". Spróbuj ponownie później."
+    }
+  ],
   "web.item.match.providerId": [
     {
       "type": 0,

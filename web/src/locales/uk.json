@@ -150510,6 +150510,20 @@
       "value": "Постачальник"
     }
   ],
+  "web.item.match.providerErrors": [
+    {
+      "type": 0,
+      "value": "Не вдалося виконати пошук у "
+    },
+    {
+      "type": 1,
+      "value": "providers"
+    },
+    {
+      "type": 0,
+      "value": ". Спробуйте ще раз пізніше."
+    }
+  ],
   "web.item.match.providerId": [
     {
       "type": 0,

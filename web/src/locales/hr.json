@@ -139443,6 +139443,20 @@
       "value": "Pružatelj"
     }
   ],
+  "web.item.match.providerErrors": [
+    {
+      "type": 0,
+      "value": "Pretraživanje nije uspjelo: "
+    },
+    {
+      "type": 1,
+      "value": "providers"
+    },
+    {
+      "type": 0,
+      "value": ". Pokušajte ponovno kasnije."
+    }
+  ],
   "web.item.match.providerId": [
     {
       "type": 0,

@@ -127847,6 +127847,20 @@
       "value": "Udbyder"
     }
   ],
+  "web.item.match.providerErrors": [
+    {
+      "type": 0,
+      "value": "Kunne ikke søge i "
+    },
+    {
+      "type": 1,
+      "value": "providers"
+    },
+    {
+      "type": 0,
+      "value": ". Prøv igen senere."
+    }
+  ],
   "web.item.match.providerId": [
     {
       "type": 0,

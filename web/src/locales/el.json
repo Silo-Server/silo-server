@@ -128589,6 +128589,20 @@
       "value": "Πάροχος"
     }
   ],
+  "web.item.match.providerErrors": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η αναζήτηση σε: "
+    },
+    {
+      "type": 1,
+      "value": "providers"
+    },
+    {
+      "type": 0,
+      "value": ". Δοκιμάστε ξανά αργότερα."
+    }
+  ],
   "web.item.match.providerId": [
     {
       "type": 0,
