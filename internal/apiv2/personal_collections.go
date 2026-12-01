@@ -95,13 +95,13 @@ type PersonalCollectionCreatedOutput struct {
 // PersonalCollectionCreate is the createCollection body.
 type PersonalCollectionCreate struct {
 	Name                       string          `json:"name" minLength:"1" example:"Rainy days"`
-	Description                *string         `json:"description,omitempty" nullable:"false" doc:"Empty when omitted. Send only when getCollectionCapabilities reports create_description; otherwise the request fails" example:"For wet afternoons"`
+	Description                *string         `json:"description,omitempty" nullable:"false" doc:"Empty when omitted" example:"For wet afternoons"`
 	CollectionType             *string         `json:"collection_type,omitempty" nullable:"false" enum:"manual,smart" doc:"Defaults to manual" example:"manual"`
-	IsShared                   *bool           `json:"is_shared,omitempty" nullable:"false" doc:"Show the collection to every profile on the login; defaults to false" example:"false"`
+	IsShared                   *bool           `json:"is_shared,omitempty" nullable:"false" doc:"Show the collection read-only to every profile on the login; defaults to false" example:"false"`
 	QueryDefinition            json.RawMessage `json:"query_definition,omitempty" doc:"Smart-collection query document; required to be valid when collection_type is smart"`
 	SortConfig                 json.RawMessage `json:"sort_config,omitempty" doc:"Default sort document"`
 	DisplayQueryDefinition     json.RawMessage `json:"display_query_definition,omitempty" doc:"Display filter fragment"`
-	IncludeInServerCollections *bool           `json:"include_in_server_collections,omitempty" nullable:"false" example:"false"`
+	IncludeInServerCollections *bool           `json:"include_in_server_collections,omitempty" nullable:"false" doc:"Also show the collection among the server's collections; defaults to false" example:"false"`
 	PosterSourceURL            *string         `json:"poster_source_url,omitempty" format:"uri-reference" nullable:"false" doc:"An image URL the server fetches and stores as the poster" example:""`
 }
 
@@ -468,7 +468,7 @@ func registerPersonalCollections(reg *Registry) {
 		"List the acting profile's own collections in its order, then the collections other profiles on the login share, grouped by creator and each in its creator's order.")), reg.listCollections)
 
 	create := humaOp(http.MethodPost, Prefix+"/collections", "createCollection", "collections",
-		"Create a manual or smart collection for the acting profile. Not idempotent: a retry after a lost response creates a second collection.")
+		"Create a manual or smart collection for the acting profile. Not idempotent: a retry after a lost response creates a second collection. Send description only when getCollectionCapabilities reports create_description; otherwise the request fails.")
 	create.DefaultStatus = http.StatusCreated
 	createOp := write(create)
 	// A description or poster the acting account's store cannot keep.

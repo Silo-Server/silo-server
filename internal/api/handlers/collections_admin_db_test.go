@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"slices"
 	"testing"
@@ -62,6 +63,7 @@ func TestAdminCollectionWriteDB(t *testing.T) {
 	t.Run("poster_from an unknown collection is refused", f.posterFromRefused)
 	t.Run("a stored poster whose image is gone leaves the collage", f.missingPosterImage)
 	t.Run("a legacy poster is stored anew under a content revision", f.legacyPosterRevisioned)
+	t.Run("a poster for a collection that went away is not a permission error", f.posterTargetGone)
 }
 
 type adminCollectionFixture struct {
@@ -212,6 +214,13 @@ func (f *adminCollectionFixture) legacyPosterRevisioned(t *testing.T) {
 	}
 	if !usercollections.OwnsPosterKey(c.ID, c.PosterURL) || artworkkey.Revision(c.PosterURL) == "" {
 		t.Fatalf("copy of a legacy poster = %q, want a revisioned key of its own", c.PosterURL)
+	}
+}
+
+func (f *adminCollectionFixture) posterTargetGone(t *testing.T) {
+	err := f.h.pointCollectionAtPoster(t.Context(), f.friend, "gone", "friend-main", "", userCollectionImagePrefix+"/gone/poster/original.0a.webp", "")
+	if apiErr, ok := errors.AsType[*APIError](err); err == nil || (ok && apiErr.Status == http.StatusForbidden) {
+		t.Fatalf("poster for a missing collection = %v, want a server error, not 403", err)
 	}
 }
 

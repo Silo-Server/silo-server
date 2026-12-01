@@ -413,7 +413,9 @@ func (h *CollectionHandler) pointCollectionAtPoster(ctx context.Context, store u
 		PosterURL:        &newPath,
 		PosterThumbhash:  &thumbhash,
 	}); err != nil {
-		if strings.Contains(err.Error(), "creator") {
+		// Only the store's ownership refusal is a 403; a collection that
+		// went away meanwhile ("loading collection creator: no rows") is not.
+		if strings.Contains(err.Error(), "only the creator") {
 			return apiError(http.StatusForbidden, "forbidden", "Only the creator can edit this collection")
 		}
 		return fmt.Errorf("persisting poster: %w", err)

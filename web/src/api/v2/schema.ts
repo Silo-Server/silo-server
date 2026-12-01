@@ -6488,7 +6488,7 @@ export interface paths {
     get?: never;
     /**
      * Create or replace a personal collection on an account's profile.
-     * @description Writes the profile's collection named external_ref in one transaction: creates it, or replaces the definition and titles of the one the profile already has under that reference and keeps its id, so an immediate repeat changes nothing more. It stays non_retryable: a delayed retry would undo a newer write under the same reference. The body takes the createCollection fields with the same validation, profile_id, item_ids and poster_from; poster_from and poster_source_url are exclusive. An imported collection read from another account is written as manual with its item_ids. A manual collection stores the item_ids the profile can see, in order; the rest are skipped, not failed, and listed in items_skipped. A smart collection takes no item_ids and is evaluated with the profile's access. external_ref: The caller's opaque name for the collection, limited to characters that address it unescaped in a path segment. It is unique per profile: a write with a reference the profile already has replaces that collection. 404 not_found when the account does not exist; 422 validation_failed when profile_id is not a profile of the account.
+     * @description Writes the profile's collection named external_ref in one transaction: creates it, or replaces the definition and titles of the one the profile already has under that reference and keeps its id, so an immediate repeat changes nothing more. It stays non_retryable: a delayed retry would undo a newer write under the same reference. The body takes the createCollection fields with the same validation, profile_id, item_ids and poster_from; poster_from and poster_source_url are exclusive, and without either the collection shows its generated collage and a replace clears an earlier poster. An imported collection read from another account is written as manual with its item_ids. A manual collection stores the item_ids the profile can see, in order; the rest are skipped, not failed, and listed in items_skipped. A smart collection takes no item_ids and is evaluated with the profile's access. external_ref: The caller's opaque name for the collection, limited to characters that address it unescaped in a path segment. It is unique per profile: a write with a reference the profile already has replaces that collection. 404 not_found when the account does not exist; 422 validation_failed when profile_id is not a profile of the account.
      */
     put: operations["putAdminUserCollection"];
     post?: never;
@@ -8338,7 +8338,7 @@ export interface paths {
     /** List the acting profile's own collections in its order, then the collections other profiles on the login share, grouped by creator and each in its creator's order. */
     get: operations["listCollections"];
     put?: never;
-    /** Create a manual or smart collection for the acting profile. Not idempotent: a retry after a lost response creates a second collection. */
+    /** Create a manual or smart collection for the acting profile. Not idempotent: a retry after a lost response creates a second collection. Send description only when getCollectionCapabilities reports create_description; otherwise the request fails. */
     post: operations["createCollection"];
     delete?: never;
     options?: never;
@@ -15154,16 +15154,19 @@ export interface components {
        */
       collection_type?: "manual" | "smart";
       /**
-       * @description Empty when omitted. Send only when getCollectionCapabilities reports create_description; otherwise the request fails
+       * @description Empty when omitted
        * @example For wet afternoons
        */
       description?: string;
       /** @description Display filter fragment */
       display_query_definition?: unknown;
-      /** @example false */
+      /**
+       * @description Also show the collection among the server's collections; defaults to false
+       * @example false
+       */
       include_in_server_collections?: boolean;
       /**
-       * @description Show the collection to every profile on the login; defaults to false
+       * @description Show the collection read-only to every profile on the login; defaults to false
        * @example false
        */
       is_shared?: boolean;
@@ -35434,16 +35437,19 @@ export interface components {
        */
       collection_type?: "manual" | "smart";
       /**
-       * @description Empty when omitted. Send only when getCollectionCapabilities reports create_description; otherwise the request fails
+       * @description Empty when omitted
        * @example For wet afternoons
        */
       description?: string;
       /** @description Display filter fragment */
       display_query_definition?: unknown;
-      /** @example false */
+      /**
+       * @description Also show the collection among the server's collections; defaults to false
+       * @example false
+       */
       include_in_server_collections?: boolean;
       /**
-       * @description Show the collection to every profile on the login; defaults to false
+       * @description Show the collection read-only to every profile on the login; defaults to false
        * @example false
        */
       is_shared?: boolean;

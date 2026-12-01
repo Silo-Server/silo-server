@@ -7,7 +7,6 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
@@ -261,7 +260,7 @@ func (h *CollectionHandler) visibleItemsFor(ctx context.Context, userID int, pro
 	if err != nil {
 		return nil, nil, apiError(http.StatusInternalServerError, "internal_error", "Failed to resolve the profile's access")
 	}
-	reader, err := h.accessibleIDsReader()
+	reader, err := h.itemReader()
 	if err != nil {
 		return nil, nil, err
 	}
@@ -284,24 +283,6 @@ func (h *CollectionHandler) visibleItemsFor(ctx context.Context, userID int, pro
 		kept = append(kept, userstore.CollectionItemReplacement{MediaItemID: id, Position: len(kept)})
 	}
 	return kept, skipped, nil
-}
-
-// accessibleIDsReader answers which of a list of titles a viewer may access,
-// with the predicates of GetByIDsWithAccess but without reading the rows.
-type accessibleIDsReader interface {
-	EnsureAccessibleIDs(ctx context.Context, contentIDs []string, filter catalog.AccessFilter) (map[string]bool, error)
-}
-
-// accessibleIDsReader is the injected item reader when it can answer by ID,
-// else the catalog behind the executor.
-func (h *CollectionHandler) accessibleIDsReader() (accessibleIDsReader, error) {
-	if reader, ok := h.ItemReader.(accessibleIDsReader); ok {
-		return reader, nil
-	}
-	if h.Executor != nil && h.Executor.Pool != nil {
-		return catalog.NewItemRepository(h.Executor.Pool), nil
-	}
-	return nil, apiError(http.StatusServiceUnavailable, "unavailable", "Catalog access is unavailable")
 }
 
 // DeleteAdminCollectionsByRef deletes every collection on the account named

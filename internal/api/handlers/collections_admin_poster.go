@@ -109,7 +109,7 @@ func (h *CollectionHandler) resolveAdminPoster(ctx context.Context, cmd AdminCol
 	case CollectionPosterStored:
 		poster, err := h.storedAdminPoster(ctx, from.PosterURL, from.PosterThumbhash)
 		if err != nil {
-			return adminPoster{}, personalCollectionPosterError(ctx, "", err)
+			return adminPoster{}, personalCollectionPosterError(ctx, from.ID, err)
 		}
 		return poster, nil
 	}
