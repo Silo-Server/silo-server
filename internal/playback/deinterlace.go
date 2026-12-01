@@ -18,9 +18,11 @@ import (
 const cpuDeinterlaceFilter = "bwdif=mode=send_frame:deint=interlaced"
 
 // Hardware deinterlace filter names and expressions for GPU-decoded streams.
-// Each operates at frame rate (one output frame per input frame) and passes
-// progressive frames through untouched so progressive sources keep their frame
-// rate and segment boundaries.
+// Each runs at frame rate, so progressive sources keep their frame rate. The
+// CUDA filters emit one output frame per input frame and pass progressive
+// frames through unchanged. deinterlace_vaapi copies progressive frames
+// through VPP and holds back its reference frames, so each FFmpeg run loses
+// that many frames at its start or end.
 const (
 	cudaBWDIFDeinterlaceFilterName = "bwdif_cuda"
 	cudaYADIFDeinterlaceFilterName = "yadif_cuda"

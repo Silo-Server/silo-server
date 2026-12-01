@@ -2558,8 +2558,8 @@ webOS) drop to HDR10 for `dvh1`. There is no MPEG-TS or progressive form.
 HLS delivery lists HEVC and can decode that output.
 
 `video_to_h264` and `video_to_hevc` deinterlace frames flagged as interlaced in
-SDR transcodes, emitting one output frame per input frame and passing
-progressive frames through untouched:
+SDR transcodes:
+
 - CPU-decoded streams and SDR VideoToolbox (whose decoded frames land in system
   memory without `-hwaccel_output_format`) run `bwdif=mode=send_frame:deint=interlaced`.
 - NVENC/CUDA hardware-decoded streams run `bwdif_cuda=mode=send_frame:deint=interlaced`
@@ -2569,14 +2569,21 @@ progressive frames through untouched:
 - VAAPI and QSV hardware-decoded streams run `deinterlace_vaapi=rate=frame:auto=1`
   on the VAAPI surface before scaling, `overlay_vaapi`, `hwdownload`, or
   `hwmap=derive_device=qsv`.
+- `bwdif`, `bwdif_cuda`, and `yadif_cuda` emit one output frame per input frame
+  and pass progressive frames through unchanged. `deinterlace_vaapi` instead
+  copies every progressive frame through a VPP pass, and holds back the
+  reference frames its driver asks for, so each FFmpeg run loses that many
+  frames at its start or end.
 - Hardware deinterlace filters are probed per FFmpeg binary, device, and surface
   bit depth; when a build or driver lacks them, GPU-only graphs skip hardware
   deinterlacing (and VAAPI/QSV text burn-in falls back to CPU `bwdif` after
   `hwdownload`) so startup never fails.
 - Tone-mapped transcodes keep their frozen, preflight-verified conversion graphs
   without a deinterlacer.
+
 The recipe versions did not change for this: an executor from before it serves
-the same plans and differs only in the pictures of interlaced sources.
+the same plans and differs in the pictures of interlaced sources and, on VAAPI
+and QSV, in the frames `deinterlace_vaapi` holds back.
 
 `audio_to_aac` recipe version 4 treats the selected source channel count as a
 byte-affecting input, as version 2 began doing, and passes every AAC encode,
