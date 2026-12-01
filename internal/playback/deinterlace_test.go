@@ -106,6 +106,28 @@ var hardwareDeinterlaceGraphCases = []hardwareDeinterlaceGraphCase{
 		forbid:   []string{"deinterlace_vaapi", "bwdif", "hwdownload"},
 	},
 	{
+		name: "QSV skips deinterlace_vaapi on a progressive source",
+		opts: TranscodeOpts{
+			InputPath: "/media/1080p.mkv", OutputDir: "/tmp/out", SessionID: "s-qsv-progressive",
+			SourceVideoCodec: "h264", SourceVideoProgressive: true, TargetCodecVideo: "h264", TargetCodecAudio: "aac",
+			HWAccel: transcodeHWQSV, TargetResolution: "720p",
+		},
+		hwFilter: vaapiDeinterlaceFilter,
+		want:     []string{"-vf scale_vaapi=w=-2:h=720:format=nv12,hwmap=derive_device=qsv,format=qsv"},
+		forbid:   []string{"deinterlace_vaapi", "bwdif", "hwdownload"},
+	},
+	{
+		name: "NVENC keeps bwdif_cuda on a progressive source",
+		opts: TranscodeOpts{
+			InputPath: "/media/1080p.mkv", OutputDir: "/tmp/out", SessionID: "s-nvenc-progressive",
+			SourceVideoCodec: "h264", SourceVideoProgressive: true, TargetCodecVideo: "h264", TargetCodecAudio: "aac",
+			HWAccel: transcodeHWNVENC, TargetResolution: "720p",
+		},
+		hwFilter: cudaBWDIFDeinterlaceFilter,
+		want:     []string{"-vf bwdif_cuda=mode=send_frame:deint=interlaced,scale_cuda=w=-2:h=720:format=nv12"},
+		forbid:   []string{"hwdownload"},
+	},
+	{
 		name: "VAAPI bitmap burn-in omits deinterlace_vaapi cleanly when unsupported",
 		opts: TranscodeOpts{
 			InputPath: "/media/1080i.mkv", OutputDir: "/tmp/out", SessionID: "s-vaapi-pgs-none",
@@ -422,6 +444,8 @@ func TestResolveHardwareDeinterlaceSkipsUnneededCases(t *testing.T) {
 		{name: "VideoToolbox SDR", opts: TranscodeOpts{HWAccel: transcodeHWVideoToolbox, TargetCodecVideo: "h264"}},
 		{name: "hardware tone map", opts: TranscodeOpts{HWAccel: transcodeHWQSV, TargetCodecVideo: "h264", ToneMapMode: tonemap.ModeHardware}},
 		{name: "NVENC text burn-in", opts: TranscodeOpts{HWAccel: transcodeHWNVENC, TargetCodecVideo: "h264", SubtitleBurnIn: true, SubtitleTrackIndex: 0, SubtitleCodec: "subrip"}},
+		{name: "VAAPI progressive source", opts: TranscodeOpts{HWAccel: transcodeHWVAAPI, TargetCodecVideo: "h264", SourceVideoProgressive: true}},
+		{name: "QSV progressive source", opts: TranscodeOpts{HWAccel: transcodeHWQSV, TargetCodecVideo: "h264", SourceVideoProgressive: true}},
 		{name: "NVENC bitmap burn-in", opts: TranscodeOpts{HWAccel: transcodeHWNVENC, TargetCodecVideo: "h264", SubtitleBurnIn: true, SubtitleTrackIndex: 0, SubtitleCodec: "hdmv_pgs_subtitle"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

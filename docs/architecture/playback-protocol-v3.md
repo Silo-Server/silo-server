@@ -2568,12 +2568,20 @@ SDR transcodes:
   `hwdownload` on subtitle burn-in graphs that already download to CPU.
 - VAAPI and QSV hardware-decoded streams run `deinterlace_vaapi=rate=frame:auto=1`
   on the VAAPI surface before scaling, `overlay_vaapi`, `hwdownload`, or
-  `hwmap=derive_device=qsv`.
+  `hwmap=derive_device=qsv`, but only when the catalog flags the source's video
+  track interlaced or has no video track for it.
 - `bwdif`, `bwdif_cuda`, and `yadif_cuda` emit one output frame per input frame
-  and pass progressive frames through unchanged. `deinterlace_vaapi` instead
-  copies every progressive frame through a VPP pass, and holds back the
-  reference frames its driver asks for, so each FFmpeg run loses that many
-  frames at its start or end.
+  and pass progressive frames through unchanged, so they also run on sources
+  the catalog does not flag. `deinterlace_vaapi` instead copies every
+  progressive frame through a VPP pass, and holds back the reference frames its
+  driver asks for, so each FFmpeg run loses that many frames at its start or
+  end. The catalog flags a track interlaced only when the probe reports an
+  interlaced field order, so on VAAPI and QSV a source whose field order is
+  unknown is not deinterlaced.
+- The skip travels as `source_video_progressive` in frozen recipes, recipe
+  cards, stream tokens, transcode-node start requests, and download prepare
+  requests. A request without it keeps `deinterlace_vaapi`. Download execution
+  fingerprints leave it out, so existing artifacts keep their keys.
 - Hardware deinterlace filters are probed per FFmpeg binary, device, and surface
   bit depth; when a build or driver lacks them, GPU-only graphs skip hardware
   deinterlacing (and VAAPI/QSV text burn-in falls back to CPU `bwdif` after
@@ -2583,7 +2591,8 @@ SDR transcodes:
 
 The recipe versions did not change for this: an executor from before it serves
 the same plans and differs in the pictures of interlaced sources and, on VAAPI
-and QSV, in the frames `deinterlace_vaapi` holds back.
+and QSV, in the frames `deinterlace_vaapi` holds back from sources the catalog
+flags interlaced or has no video track for.
 
 `audio_to_aac` recipe version 4 treats the selected source channel count as a
 byte-affecting input, as version 2 began doing, and passes every AAC encode,

@@ -22,7 +22,8 @@ const cpuDeinterlaceFilter = "bwdif=mode=send_frame:deint=interlaced"
 // CUDA filters emit one output frame per input frame and pass progressive
 // frames through unchanged. deinterlace_vaapi copies progressive frames
 // through VPP and holds back its reference frames, so each FFmpeg run loses
-// that many frames at its start or end.
+// that many frames at its start or end, so it runs only on sources the
+// catalog flags interlaced or has no video track for.
 const (
 	cudaBWDIFDeinterlaceFilterName = "bwdif_cuda"
 	cudaYADIFDeinterlaceFilterName = "yadif_cuda"
@@ -65,6 +66,10 @@ func defaultHardwareDeinterlaceFilterForTest(_ context.Context, _, hwAccel, _ st
 //   - NVENC subtitle burn-in downloads frames to CPU for libass/overlay and
 //     deinterlaces with CPU bwdif after hwdownload rather than before it (see
 //     appendSDRDeinterlaceFilter).
+//   - VAAPI and QSV skip a source marked SourceVideoProgressive, because
+//     deinterlace_vaapi is not free on progressive frames. The CUDA filters
+//     are, so NVENC keeps them for sources whose field order the probe could
+//     not read.
 func needsHardwareDeinterlaceProbe(opts TranscodeOpts) bool {
 	if strings.EqualFold(opts.TargetCodecVideo, "copy") || opts.ToneMapMode != "" || opts.SoftwareVideoDecode {
 		return false
@@ -73,7 +78,7 @@ func needsHardwareDeinterlaceProbe(opts TranscodeOpts) bool {
 	case transcodeHWNVENC:
 		return !opts.SubtitleBurnIn || opts.SubtitleTrackIndex < 0
 	case transcodeHWVAAPI, transcodeHWQSV:
-		return true
+		return !opts.SourceVideoProgressive
 	default:
 		return false
 	}
