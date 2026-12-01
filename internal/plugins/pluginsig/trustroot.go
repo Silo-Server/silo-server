@@ -81,9 +81,12 @@ type TUFTrustRoot struct {
 	// cacheDir is the cache the current verification uses: opts.CacheDir,
 	// or tempDir once privatedir has refused opts.CacheDir (useCacheDir).
 	cacheDir string
-	// tempDir is the temporary cache this TUFTrustRoot last created; empty
-	// until opts.CacheDir is refused.
+	// tempDir is the temporary cache in use once opts.CacheDir is refused;
+	// empty before that and after a failed replacement.
 	tempDir string
+	// refusal is why privatedir last refused a cache directory. Once set,
+	// opts.CacheDir is not used again before the process exits.
+	refusal error
 }
 
 // NewTUFTrustRoot returns a TUFTrustRoot for opts.
@@ -165,29 +168,35 @@ func (t *TUFTrustRoot) acquire(ctx context.Context) error {
 // useCacheDir checks the cache directory before each use and sets cacheDir.
 // Once privatedir refuses opts.CacheDir, typically because a host widened a
 // bind mount's permissions, this TUFTrustRoot caches in tempDir until the
-// process exits, creating a new one with os.MkdirTemp whenever the current
-// one stops being private. It does not go back to opts.CacheDir: that cache
-// may be stale, and it held whatever was written while it was refused.
-// Temporary caches start empty and are not removed.
+// process exits, creating a new one with os.MkdirTemp when it has none or
+// the current one stops being private. It does not go back to opts.CacheDir:
+// that cache may be stale, and it held whatever was written while it was
+// refused. Temporary caches start empty and are not removed.
 func (t *TUFTrustRoot) useCacheDir(ctx context.Context) error {
 	if t.opts.CacheDir == "" {
 		return fmt.Errorf("%w: no TUF cache directory configured", ErrTrustCacheUnusable)
 	}
 	current := t.opts.CacheDir
-	if t.tempDir != "" {
-		current = t.tempDir
+	if t.refusal != nil {
+		current = t.tempDir // empty after a failed replacement
 	}
-	err := privatedir.Ensure(current)
-	if err == nil {
-		t.cacheDir = current
-		return nil
+	if current != "" {
+		err := privatedir.Ensure(current)
+		if err == nil {
+			t.cacheDir = current
+			return nil
+		}
+		t.refusal = err
 	}
-	dir, tempErr := newTempCacheDir()
-	if tempErr != nil {
-		return fmt.Errorf("%w: TUF cache dir %w; no temporary one either: %w", ErrTrustCacheUnusable, err, tempErr)
+	// Forget the refused directory first, so a failed replacement can't
+	// leave it in use for a later call.
+	t.tempDir, t.cacheDir = "", ""
+	dir, err := newTempCacheDir()
+	if err != nil {
+		return fmt.Errorf("%w: TUF cache dir %w; no temporary one either: %w", ErrTrustCacheUnusable, t.refusal, err)
 	}
 	slog.WarnContext(ctx, "Sigstore TUF cache dir refused; caching in a temporary directory until restart",
-		"component", "plugins", "error", err, "temporary_dir", dir)
+		"component", "plugins", "error", t.refusal, "temporary_dir", dir)
 	t.tempDir, t.cacheDir = dir, dir
 	return nil
 }

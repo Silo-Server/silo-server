@@ -110,6 +110,44 @@ func TestTUFTrustRootReplacesCacheOthersCanWrite(t *testing.T) {
 	}
 }
 
+// When no temporary cache can be made, the plugin is refused with
+// ErrTrustCacheUnusable, and the refused directory stays unused for the rest
+// of the process even once it is private again.
+func TestTUFTrustRootNeverFallsBackToARefusedCache(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("privatedir checks ownership and mode only on unix")
+	}
+	t.Setenv("TMPDIR", filepath.Join(t.TempDir(), "missing"))
+	repo := newTestTUFRepo(t)
+	server := httptest.NewServer(repo)
+	t.Cleanup(server.Close)
+	refused := filepath.Join(t.TempDir(), "tuf")
+	if err := os.Mkdir(refused, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(refused, 0o770); err != nil {
+		t.Fatal(err)
+	}
+	trust := NewTUFTrustRoot(TUFTrustRootOptions{
+		CacheDir:      refused,
+		Transport:     http.DefaultTransport,
+		RepositoryURL: server.URL,
+		embeddedRoot:  repo.files["/1.root.json"],
+	})
+
+	for _, mode := range []os.FileMode{0o770, 0o700} {
+		if err := os.Chmod(refused, mode); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := trust.TrustedMaterial(context.Background()); !errors.Is(err, ErrTrustCacheUnusable) {
+			t.Fatalf("TrustedMaterial() with cache dir mode %v and no temp dir: error = %v, want ErrTrustCacheUnusable", mode, err)
+		}
+	}
+	if entries, err := os.ReadDir(refused); err != nil || len(entries) != 0 {
+		t.Fatalf("refused cache dir holds %d entries (err %v), want it unused", len(entries), err)
+	}
+}
+
 // After one refresh the cache serves verifications without the mirror until
 // its metadata expires, even though the embedded root has expired and the
 // repository has rotated past it, as sigstore-go's embedded root has. With
