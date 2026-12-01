@@ -216,6 +216,74 @@ func TestAfterEachStopsEverySessionItStarted(t *testing.T) {
 	}
 }
 
+func TestUUIDIsOnePerRequest(t *testing.T) {
+	rec, srv := serve(t, func(_ *recorder, _ recorded, w http.ResponseWriter) { _, _ = io.WriteString(w, `{}`) })
+	plan := Plan{NativeBaseURL: srv.URL, Concurrency: 1, Paths: []Path{{
+		Name: "p", Method: http.MethodPost, URL: "/x/${uuid}", Body: json.RawMessage(`{"id":"${uuid}"}`), MaxRequests: 3, Warmup: intp(0),
+	}}}
+	run(t, context.Background(), plan)
+	seen := map[string]bool{}
+	for _, r := range rec.matching(http.MethodPost, "/x/") {
+		id := strings.TrimPrefix(r.path, "/x/")
+		if r.body != `{"id":"`+id+`"}` {
+			t.Fatalf("one request saw two uuids: path %s, body %s", r.path, r.body)
+		}
+		if seen[id] {
+			t.Fatalf("uuid %s reused across requests", id)
+		}
+		seen[id] = true
+	}
+}
+
+func TestMissingCaptureClearsTheOldValue(t *testing.T) {
+	var mu sync.Mutex
+	n := 0
+	rec, srv := serve(t, func(_ *recorder, got recorded, w http.ResponseWriter) {
+		if got.method == http.MethodDelete {
+			return
+		}
+		mu.Lock()
+		n++
+		id := n
+		mu.Unlock()
+		if id == 1 {
+			_, _ = io.WriteString(w, `{"session_id":"s-1"}`)
+			return
+		}
+		_, _ = io.WriteString(w, `{}`) // no session: the stop must not reuse s-1
+	})
+	plan := Plan{NativeBaseURL: srv.URL, Concurrency: 1, Paths: []Path{{
+		Name: "start", Method: http.MethodPost, URL: "/start", MaxRequests: 2, Warmup: intp(0),
+		Capture:   []Capture{{Name: "sid", JSON: "session_id"}},
+		AfterEach: &Step{Name: "stop", Method: http.MethodDelete, URL: "/stop/${sid}"},
+	}}}
+	run(t, context.Background(), plan)
+	if stops := rec.matching(http.MethodDelete, "/stop/"); len(stops) != 1 || stops[0].path != "/stop/s-1" {
+		t.Fatalf("stops = %+v, want only /stop/s-1", stops)
+	}
+}
+
+func TestIdentitiesAreFreshEachRunAndNamedOncePerPath(t *testing.T) {
+	_, srv := serve(t, func(_ *recorder, _ recorded, w http.ResponseWriter) { _, _ = io.WriteString(w, `{}`) })
+	plan := Plan{NativeBaseURL: srv.URL, Concurrency: 1, Duration: Duration(50 * time.Millisecond),
+		Identities: []Identity{{Name: "a"}, {Name: "b"}},
+		Paths:      []Path{{Name: "p", Method: http.MethodGet, URL: "/p", MaxRequests: 1}}}
+	r := &Runner{Plan: plan}
+	for i := 0; i < 2; i++ {
+		report, err := r.Run(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := result(t, report, "p", PhaseMeasure, AllIdentities); got.Requests != 2 {
+			t.Fatalf("run %d: %d requests, want one per identity", i+1, got.Requests)
+		}
+	}
+	plan.Paths[0].Identities = []string{"a", "a"}
+	if _, err := (&Runner{Plan: plan}).Run(context.Background()); err == nil || !strings.Contains(err.Error(), "listed twice") {
+		t.Fatalf("duplicate path identity: err = %v", err)
+	}
+}
+
 func TestExpectFailsA2xx(t *testing.T) {
 	_, srv := serve(t, func(_ *recorder, _ recorded, w http.ResponseWriter) {
 		_, _ = io.WriteString(w, `{"outcome":"stale_sample"}`)

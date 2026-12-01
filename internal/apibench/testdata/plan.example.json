@@ -28,14 +28,17 @@
       "body_file": "playback-start.json",
       "warmup": 0, "max_requests": 5,
       "expect": { "status": [201], "json": [{ "path": "outcome", "equals": "playable" }] },
-      "capture": [{ "name": "started_sessions", "json": "session_id", "append": true }],
-      "teardown_each": {
-        "over": "started_sessions", "as": "stop_session",
-        "step": {
-          "name": "playback_stop", "method": "DELETE", "url": "/api/v2/playback/${stop_session}",
-          "body_file": "playback-stop.json",
-          "expect": { "status": [200], "json": [{ "path": "outcome", "equals": "stopped" }] }
+      "setup": [
+        {
+          "method": "GET", "url": "/api/v2/playback/capabilities",
+          "capture": [{ "name": "installation_id", "json": "installation_id" }]
         }
+      ],
+      "capture": [{ "name": "session_id", "json": "session_id" }],
+      "after_each": {
+        "name": "playback_stop", "method": "DELETE", "url": "/api/v2/playback/${session_id}",
+        "body_file": "playback-stop.json",
+        "expect": { "status": [200], "json": [{ "path": "outcome", "equals": "stopped" }] }
       }
     },
     {
@@ -45,7 +48,11 @@
       "expect": { "status": [200], "json": [{ "path": "outcome", "equals": "playable" }] },
       "setup": [
         {
-          "method": "POST", "url": "/api/v2/playback/start", "body_file": "playback-start.json",
+          "method": "GET", "url": "/api/v2/playback/capabilities",
+          "capture": [{ "name": "installation_id", "json": "installation_id" }]
+        },
+        {
+          "method": "POST", "url": "/api/v2/playback/start", "body_file": "playback-replan-start.json",
           "expect": { "status": [201], "json": [{ "path": "outcome", "equals": "playable" }] },
           "capture": [
             { "name": "session_id", "json": "session_id" },
@@ -64,6 +71,10 @@
       "warmup": 0,
       "expect": { "status": [200], "json": [{ "path": "outcome", "equals": "applied" }] },
       "setup": [
+        {
+          "method": "GET", "url": "/api/v2/playback/capabilities",
+          "capture": [{ "name": "installation_id", "json": "installation_id" }]
+        },
         {
           "method": "POST", "url": "/api/v2/playback/start", "body_file": "playback-start.json",
           "expect": { "status": [201], "json": [{ "path": "outcome", "equals": "playable" }] },

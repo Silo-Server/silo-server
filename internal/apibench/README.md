@@ -49,7 +49,7 @@ A path is a request (`name`, `surface`, `method`, `url`, `headers`, `body` or
 | Field | Meaning |
 | --- | --- |
 | `expect` | `{"status": [200, 204], "json": [{"path": "outcome", "equals": "applied"}, {"path": "items", "min_len": 1}]}`. A response whose status is not listed, or that fails a check, counts as failed. Without `status`, any 2xx is ok. A check with neither `equals` nor `min_len` only requires the value to exist. |
-| `capture` | `[{"name": "plan_id", "json": "playback_plan.plan_id", "append": false, "when": {"json": "outcome", "equals": "playable"}}]`. Reads a value from an ok response into the worker's `${name}`. The path is dotted, and integer segments index arrays (`MediaSources.0.Id`). `append` builds a list instead (for `teardown_each`). `when` takes the capture only from responses that pass the check. |
+| `capture` | `[{"name": "plan_id", "json": "playback_plan.plan_id", "append": false, "when": {"json": "outcome", "equals": "playable"}}]`. Reads a value from an ok response into the worker's `${name}`. The path is dotted, and integer segments index arrays (`MediaSources.0.Id`). `append` builds a list instead (for `teardown_each`). `when` takes the capture only from responses that pass the check; one that fails it leaves the variable as it was. An ok response that lacks the field clears a non-`append` variable, so a later step never acts on an earlier response's value. |
 | `capture_session_id` | Shorthand for `{"name": "session_id", "json": "session_id"}`. |
 | `setup` | Steps each worker runs once before its warm-up. A step that fails marks the worker failed; its reason is listed in `setup_failures`, and the worker neither measures nor runs `teardown`. |
 | `teardown` | Steps each worker runs once after the measured window. |
@@ -121,21 +121,24 @@ and the run behaves as before.
 
 ### Example: a playback lifecycle
 
-`playback_start` measures up to five starts per worker, keeps every session it
-opened, and stops them all in teardown. The stops are timed as `playback_stop`:
+`playback_start` reads the server's installation ID in setup, measures up to
+five starts per worker, and stops each session right after its start, so a
+worker holds one live session and the account's stream limit never answers.
+The stops are timed as `playback_stop`. Each start names a fresh attempt
+(`"playback_attempt_id": "bench-attempt-${run}-${worker}-${uuid}"` in
+`playback-start.json`):
 
 ```json
 {
   "name": "playback_start", "surface": "native", "method": "POST", "url": "/api/v2/playback/start",
   "body_file": "playback-start.json", "warmup": 0, "max_requests": 5,
   "expect": { "status": [201], "json": [{ "path": "outcome", "equals": "playable" }] },
-  "capture": [{ "name": "started_sessions", "json": "session_id", "append": true }],
-  "teardown_each": {
-    "over": "started_sessions", "as": "stop_session",
-    "step": { "name": "playback_stop", "method": "DELETE", "url": "/api/v2/playback/${stop_session}",
-              "body_file": "playback-stop.json",
-              "expect": { "json": [{ "path": "outcome", "equals": "stopped" }] } }
-  }
+  "setup": [{ "method": "GET", "url": "/api/v2/playback/capabilities",
+              "capture": [{ "name": "installation_id", "json": "installation_id" }] }],
+  "capture": [{ "name": "session_id", "json": "session_id" }],
+  "after_each": { "name": "playback_stop", "method": "DELETE", "url": "/api/v2/playback/${session_id}",
+                  "body_file": "playback-stop.json",
+                  "expect": { "status": [200], "json": [{ "path": "outcome", "equals": "stopped" }] } }
 }
 ```
 
@@ -149,7 +152,9 @@ writes with an increasing `sequence` (`"sequence": ${seq}` in
   "name": "playback_progress", "surface": "native", "method": "POST",
   "url": "/api/v2/playback/${session_id}/progress", "body_file": "playback-progress.json", "warmup": 0,
   "expect": { "status": [200], "json": [{ "path": "outcome", "equals": "applied" }] },
-  "setup": [{ "method": "POST", "url": "/api/v2/playback/start", "body_file": "playback-start.json",
+  "setup": [{ "method": "GET", "url": "/api/v2/playback/capabilities",
+              "capture": [{ "name": "installation_id", "json": "installation_id" }] },
+            { "method": "POST", "url": "/api/v2/playback/start", "body_file": "playback-start.json",
               "expect": { "status": [201], "json": [{ "path": "outcome", "equals": "playable" }] },
               "capture": [{ "name": "session_id", "json": "session_id" }] }],
   "teardown": [{ "method": "DELETE", "url": "/api/v2/playback/${session_id}", "body_file": "playback-stop.json" }]

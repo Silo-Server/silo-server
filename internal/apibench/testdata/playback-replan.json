@@ -1,8 +1,8 @@
 {
   "protocol_version": 3,
-  "installation_id": "bench-installation-${identity}-${worker}",
+  "installation_id": "${installation_id}",
   "operation": "seek_reanchor",
-  "playback_attempt_id": "bench-attempt-${run}-${worker}",
+  "playback_attempt_id": "bench-replan-${run}-${worker}",
   "replan_request_id": "bench-replan-${uuid}",
   "failed_plan_id": "${plan_id}",
   "plan_attempt_id": "bench-plan-attempt-${uuid}",

@@ -1,10 +1,10 @@
 {
   "protocol_version": 3,
-  "installation_id": "bench-installation-${identity}-${worker}",
+  "installation_id": "${installation_id}",
   "client_features": [],
   "file_id": "${SILO_BENCH_FILE_ID}",
   "profile_id": "${SILO_BENCH_PROFILE_ID}",
-  "playback_attempt_id": "bench-attempt-${run}-${worker}",
+  "playback_attempt_id": "bench-attempt-${run}-${worker}-${uuid}",
   "quality_preference": "auto",
   "subtitle_fidelity_preference": "compatible",
   "client_capabilities": {
