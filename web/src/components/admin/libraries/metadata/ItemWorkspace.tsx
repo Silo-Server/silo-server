@@ -92,14 +92,29 @@ export function ItemWorkspace({
       : undefined,
   );
 
+  // At phone width the list is hidden while a title is open, so Back shows
+  // while it loads and when it fails too.
+  const back = onBack && (
+    <Button variant="ghost" size="sm" className="lg:hidden" onClick={onBack}>
+      <ArrowLeft className="me-1 size-4" aria-hidden /> {t("web.admin.metadata.back")}
+    </Button>
+  );
   if (isLoading) {
-    return <WorkspaceSkeleton />;
+    return (
+      <div className="space-y-4">
+        {back}
+        <WorkspaceSkeleton />
+      </div>
+    );
   }
   // A failed background refetch keeps the cached title on screen.
   if (!item) {
     return (
-      <div className="bg-card border-border/60 text-muted-foreground rounded-xl border p-8 text-sm">
-        {t("web.admin.metadata.loadFailed")}
+      <div className="space-y-4">
+        {back}
+        <div className="bg-card border-border/60 text-muted-foreground rounded-xl border p-8 text-sm">
+          {t("web.admin.metadata.loadFailed")}
+        </div>
       </div>
     );
   }
@@ -107,11 +122,7 @@ export function ItemWorkspace({
   const isSeries = item.type === "series";
   return (
     <div className={cn("space-y-4", FADE_IN)}>
-      {onBack && (
-        <Button variant="ghost" size="sm" className="lg:hidden" onClick={onBack}>
-          <ArrowLeft className="me-1 size-4" aria-hidden /> {t("web.admin.metadata.back")}
-        </Button>
-      )}
+      {back}
       <ItemHero item={item} showTitleLink={!inDialog} />
       <Tabs value={tab} onValueChange={(v) => setTab(v as WorkspaceTab)}>
         <TabsList variant="line" className="border-border w-full justify-start border-b">

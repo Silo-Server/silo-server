@@ -8,7 +8,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useCurrentProfile } from "@/hooks/useCurrentProfile";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { useIsActingAdmin } from "@/hooks/useIsActingAdmin";
-import { useUserLibraries } from "@/hooks/queries/libraries";
+import { useAvailableUserLibraries } from "@/hooks/queries/libraries";
 import { useT } from "@/i18n";
 import { canCurateMetadata } from "@/lib/permissions";
 import type { UserLibrary } from "@/api/types";
@@ -20,7 +20,9 @@ export default function MetadataManagerPage() {
   const { user } = useAuth();
   const { profile } = useCurrentProfile();
   const actingAdmin = useIsActingAdmin();
-  const { data: libraries = NO_LIBRARIES } = useUserLibraries();
+  // Every library the curator may see, including ones hidden from their own
+  // navigation, which they still manage.
+  const { data: libraries = NO_LIBRARIES } = useAvailableUserLibraries({ includeHidden: true });
   useDocumentTitle(t("web.metadataManager.page.title"));
   if (actingAdmin) return <Navigate to="/admin/metadata" replace />;
   if (!canCurateMetadata(user, profile ?? null)) return <Navigate to="/" replace />;
