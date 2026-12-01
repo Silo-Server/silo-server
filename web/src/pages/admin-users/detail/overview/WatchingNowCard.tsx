@@ -3,17 +3,9 @@ import { Badge } from "@/components/ui/badge";
 import { useT } from "@/i18n";
 import { classifyActivityMethod } from "@/pages/adminActivityPresentation";
 
-import { episodeCode, formatPlayMethod } from "../format";
+import { formatPlayMethod } from "../format";
 import { DetailCard, ListRow, ProgressBar } from "../ui";
-
-/** The session's title from metadata; empty when it has none. */
-function sessionTitle(session: AdminSession): string {
-  if (session.series_title) {
-    const code = episodeCode(session.season_number, session.episode_number);
-    return code ? `${session.series_title} · ${code}` : session.series_title;
-  }
-  return session.media_title ?? "";
-}
+import { playRowTitle } from "./playRowTitle";
 
 function minutes(seconds: number | null | undefined) {
   return Math.max(0, Math.floor((seconds ?? 0) / 60));
@@ -48,12 +40,10 @@ export function WatchingNowCard({ sessions }: { sessions: AdminSession[] }) {
         ]
           .filter(Boolean)
           .join(" · ");
-        const title = sessionTitle(session);
         return (
           <ListRow
             key={session.session_id}
-            title={title || t("web.admin.users.detail.common.unknownTitle")}
-            titleKind={title ? "metadata" : undefined}
+            {...playRowTitle(t, session)}
             meta={
               <>
                 {meta}
