@@ -380,6 +380,26 @@ func (r *Repository) CreateMany(ctx context.Context, rows []*PageSection) error 
 	return r.mutate(ctx, sectionMutation{incoming: rows}, func(ctx context.Context) error { return r.createMany(ctx, rows) })
 }
 
+// SeedNewLibrarySections adds the rows a new library starts with where none
+// exist: its library page defaults, its Recently Added rows on Home, and
+// Continue Listening on Home for an audiobook library. Every step runs; the
+// failures are joined.
+func (r *Repository) SeedNewLibrarySections(ctx context.Context, libraryID int, name, libraryType string) error {
+	var errs []error
+	if err := r.SeedDefaults(ctx, "library", &libraryID, DefaultLibrarySectionsForType(&libraryID, libraryType)); err != nil {
+		errs = append(errs, fmt.Errorf("seed default sections: %w", err))
+	}
+	if IsAudiobookLibraryType(libraryType) {
+		if _, err := r.EnsureHomeContinueListeningSection(ctx); err != nil {
+			errs = append(errs, fmt.Errorf("ensure home continue listening section: %w", err))
+		}
+	}
+	if _, err := r.CreateGeneratedHomeLibraryRecentSections(ctx, libraryID, name, libraryType); err != nil {
+		errs = append(errs, fmt.Errorf("seed generated home sections: %w", err))
+	}
+	return errors.Join(errs...)
+}
+
 func (r *Repository) CreateGeneratedHomeLibraryRecentSections(ctx context.Context, libraryID int, name, kind string) (out []*PageSection, err error) {
 	m := scopeMutation("home", nil)
 	err = r.mutate(ctx, m, func(ctx context.Context) error {

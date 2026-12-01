@@ -1920,7 +1920,8 @@ func newChiRouter(deps Dependencies) chi.Router {
 		} else if api := blobstore.NewBucketAPI(deps.Blobs.Operational); api != nil {
 			privateStore = api
 		}
-		catalogSeedService := catalogseed.NewService(deps.DB, deps.PersonRepo, recommendations.NewRepo(deps.DB))
+		catalogSeedService := catalogseed.NewService(deps.DB, deps.PersonRepo, recommendations.NewRepo(deps.DB)).
+			WithLibraryCreated(sections.NewRepository(deps.DB).SeedNewLibrarySections)
 		if deps.Config != nil {
 			catalogSeedService.WithEmbeddingModel(deps.Config.Recommendations.EmbeddingModel)
 		}
