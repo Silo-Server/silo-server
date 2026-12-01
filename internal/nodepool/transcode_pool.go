@@ -15,12 +15,13 @@ import (
 type TranscodePool struct {
 	nodes []*Node
 	mu    sync.RWMutex
-	// unreachable holds the identities of nodes marked unreachable by
-	// MarkUnreachable and when they were marked. The id keeps duplicate rows
-	// for one endpoint fenced independently; the normalized URL keeps a row
-	// repointed at another worker from inheriting its old mark. The mark has to
-	// outlive SetNodes, whose database rows still carry the last sweep's verdict.
-	unreachable map[unreachableIdentity]time.Time
+	// unreachable holds one mark per normalized endpoint. Each mark remembers
+	// the node identities present under it: pending identities stay unhealthy,
+	// while recovered identities stay recorded so a pool reload does not fence
+	// them again. A new identity at the endpoint joins the pending set. The
+	// mark has to outlive SetNodes, whose database rows still carry the last
+	// sweep's verdict.
+	unreachable map[string]*unreachableMark
 	// keyCheck, when set, reports whether a node id has a usable key (the
 	// credential registry's HasKey). Without it each node's KeyIssued stands
 	// in, which only a pool reload updates.
@@ -30,6 +31,13 @@ type TranscodePool struct {
 type unreachableIdentity struct {
 	id  int
 	url string
+}
+
+type unreachableMark struct {
+	markedAt time.Time
+	// members maps every identity seen under this mark to whether it still
+	// needs a health request sent after markedAt.
+	members map[unreachableIdentity]bool
 }
 
 // NewTranscodePool creates an empty transcode pool.
@@ -53,14 +61,29 @@ func (p *TranscodePool) SetNodes(nodes []*Node) {
 			applyPhysicalGPUKeys(n)
 			identity := unreachableIdentity{id: n.ID, url: n.URL}
 			present[identity] = struct{}{}
-			if _, marked := p.unreachable[identity]; marked {
-				n.Healthy = false
+			if mark := p.unreachable[n.URL]; mark != nil {
+				pending, known := mark.members[identity]
+				if !known {
+					mark.members[identity] = true
+					pending = true
+				}
+				if pending {
+					n.Healthy = false
+				}
 			}
 		}
 	}
-	for identity := range p.unreachable {
-		if _, ok := present[identity]; !ok {
-			delete(p.unreachable, identity)
+	for url, mark := range p.unreachable {
+		pending := false
+		for identity, needsCheck := range mark.members {
+			if _, ok := present[identity]; !ok {
+				delete(mark.members, identity)
+				continue
+			}
+			pending = pending || needsCheck
+		}
+		if !pending {
+			delete(p.unreachable, url)
 		}
 	}
 	p.nodes = nodes
@@ -169,21 +192,38 @@ func (p *TranscodePool) ApplyHealthReport(id int, checkedURL string, report Heal
 }
 
 // acceptHealthLocked keeps a healthy result from lifting a newer unreachable
-// mark. A result can clear the mark only when its request was sent after the
-// mark and it is about the node now at that URL; a late result for a removed or
-// repointed node says nothing about its replacement. The caller holds p.mu.
+// mark. A result can clear its identity's pending state only when its request
+// was sent after the mark and it is about the node now at that URL; a late
+// result for a removed or repointed node says nothing about its replacement.
+// The endpoint mark remains until every current identity has recovered. The
+// caller holds p.mu.
 func (p *TranscodePool) acceptHealthLocked(id int, checkedURL string, healthy bool, checkedAt time.Time) bool {
 	if !healthy {
 		return false
 	}
 	for _, n := range p.nodes {
 		if n != nil && n.ID == id && sameNodeURL(n.URL, checkedURL) {
-			identity := unreachableIdentity{id: id, url: normalizeNodeURL(checkedURL)}
-			markedAt, marked := p.unreachable[identity]
-			if marked && !checkedAt.After(markedAt) {
+			url := normalizeNodeURL(checkedURL)
+			mark := p.unreachable[url]
+			if mark == nil {
+				return true
+			}
+			identity := unreachableIdentity{id: id, url: url}
+			pending, known := mark.members[identity]
+			if !known {
+				mark.members[identity] = true
+				pending = true
+			}
+			if pending && !checkedAt.After(mark.markedAt) {
 				return false
 			}
-			delete(p.unreachable, identity)
+			mark.members[identity] = false
+			for _, needsCheck := range mark.members {
+				if needsCheck {
+					return true
+				}
+			}
+			delete(p.unreachable, url)
 			return true
 		}
 	}
