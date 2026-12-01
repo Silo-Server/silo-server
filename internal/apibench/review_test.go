@@ -195,3 +195,40 @@ func TestAfterEachDeltasAreMarked(t *testing.T) {
 		t.Fatalf("plain allocations = %+v, want unmarked", a)
 	}
 }
+
+func TestUnrelatedMissingCaptureDoesNotSuppressCleanup(t *testing.T) {
+	rec, srv := serve(t, func(_ *recorder, got recorded, w http.ResponseWriter) {
+		if got.method == http.MethodDelete {
+			return
+		}
+		_, _ = io.WriteString(w, `{"session_id":"s-1"}`) // no plan_id
+	})
+	plan := Plan{NativeBaseURL: srv.URL, Concurrency: 1, Paths: []Path{{
+		Name: "start", Method: http.MethodPost, URL: "/start", MaxRequests: 3, Warmup: intp(0),
+		Capture:   []Capture{{Name: "sid", JSON: "session_id"}, {Name: "plan_id", JSON: "playback_plan.plan_id"}},
+		AfterEach: &Step{Method: http.MethodDelete, URL: "/stop/${sid}"},
+	}}}
+	run(t, context.Background(), plan)
+	if stops := rec.matching(http.MethodDelete, "/stop/"); len(stops) != 3 {
+		t.Fatalf("stops = %d, want one per start", len(stops))
+	}
+}
+
+func TestJellyfinStepInANativePathKeepsItsBody(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(dir+"/body.json", []byte(`{"x":1}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	rec, srv := serve(t, func(_ *recorder, _ recorded, w http.ResponseWriter) { _, _ = io.WriteString(w, `{}`) })
+	plan := Plan{NativeBaseURL: srv.URL, BaseDir: dir, Concurrency: 1, Duration: Duration(time.Second), Paths: []Path{{
+		Name: "p", Method: http.MethodGet, URL: "/p", MaxRequests: 1, Warmup: intp(0),
+		Setup: []Step{{Surface: SurfaceJellycompat, Method: http.MethodPost, URL: "/jf", BodyFile: "body.json"}},
+	}}}
+	report := run(t, context.Background(), plan)
+	if got := rec.matching(http.MethodPost, "/jf"); len(got) != 0 {
+		t.Fatalf("the Jellyfin step ran without a Jellyfin base URL: %+v", got)
+	}
+	if res := result(t, report, "p", PhaseMeasure, ""); res.SkipReason == "" {
+		t.Fatalf("result = %+v, want skipped after its setup step failed", res)
+	}
+}

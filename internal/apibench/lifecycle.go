@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -24,7 +25,9 @@ type request struct {
 	expect  *Expect
 }
 
-func (r *Runner) compile(s Step, phase, defaultSurface string) (*request, error) {
+// compile resolves a step for running. loadBody is false only for a path
+// that is skipped before it runs, whose body file need not exist.
+func (r *Runner) compile(s Step, phase, defaultSurface string, loadBody bool) (*request, error) {
 	expand := func(v string) string { return expandEnv(v, r.keep) }
 	q := &request{
 		name:    s.Name,
@@ -40,8 +43,8 @@ func (r *Runner) compile(s Step, phase, defaultSurface string) (*request, error)
 	if q.surface == "" {
 		q.surface = defaultSurface
 	}
-	if q.surface == SurfaceJellycompat && r.Plan.JellycompatBaseURL == "" {
-		return q, nil // skipped before it runs; its body file need not exist
+	if !loadBody {
+		return q, nil
 	}
 	switch {
 	case s.BodyFile != "":
@@ -83,6 +86,7 @@ type pathRun struct {
 	teardown    []*request
 	each        *request
 	after       *request
+	afterNeeds  []string // main-request captures after_each references
 	warmup      int
 	maxRequests int
 
@@ -156,24 +160,34 @@ func (r *Runner) newPathRun(p *Path) (*pathRun, error) {
 	}
 	run := &pathRun{path: p, multi: len(r.Plan.Identities) > 0, steps: map[string]*resultSet{}, warmup: r.Plan.Warmup, maxRequests: p.MaxRequests}
 	var err error
-	if run.main, err = r.compile(mainStep, PhaseMeasure, p.Surface); err != nil {
+	// A Jellyfin path with no Jellyfin base URL is skipped whole, before any
+	// of its requests run, so none of its body files are read.
+	load := p.Surface != SurfaceJellycompat || r.Plan.JellycompatBaseURL != ""
+	if run.main, err = r.compile(mainStep, PhaseMeasure, p.Surface, load); err != nil {
 		return nil, err
 	}
 	run.main.name = p.Name
-	if run.setup, err = r.compileAll(p.Setup, PhaseSetup, p.Surface); err != nil {
+	if run.setup, err = r.compileAll(p.Setup, PhaseSetup, p.Surface, load); err != nil {
 		return nil, err
 	}
-	if run.teardown, err = r.compileAll(p.Teardown, PhaseTeardown, p.Surface); err != nil {
+	if run.teardown, err = r.compileAll(p.Teardown, PhaseTeardown, p.Surface, load); err != nil {
 		return nil, err
 	}
 	if p.TeardownEach != nil {
-		if run.each, err = r.compile(p.TeardownEach.Step, PhaseTeardown, p.Surface); err != nil {
+		if run.each, err = r.compile(p.TeardownEach.Step, PhaseTeardown, p.Surface, load); err != nil {
 			return nil, err
 		}
 	}
 	if p.AfterEach != nil {
-		if run.after, err = r.compile(*p.AfterEach, PhaseAfter, p.Surface); err != nil {
+		if run.after, err = r.compile(*p.AfterEach, PhaseAfter, p.Surface, load); err != nil {
 			return nil, err
+		}
+		// The main request's own captures after_each uses: it runs only
+		// after a response that took a value for each of them.
+		for _, c := range run.main.capture {
+			if !c.Append && run.after.references(c.Name) {
+				run.afterNeeds = append(run.afterNeeds, c.Name)
+			}
 		}
 	}
 	if p.Warmup != nil {
@@ -205,10 +219,24 @@ func (r *Runner) newPathRun(p *Path) (*pathRun, error) {
 	return run, nil
 }
 
-func (r *Runner) compileAll(steps []Step, phase, surface string) ([]*request, error) {
+// afterApplies reports whether after_each follows sample s: an ok main
+// request that took a value for every capture after_each uses.
+func (run *pathRun) afterApplies(s sample) bool {
+	if run.after == nil || !s.ok {
+		return false
+	}
+	for _, name := range run.afterNeeds {
+		if slices.Contains(s.missed, name) {
+			return false
+		}
+	}
+	return true
+}
+
+func (r *Runner) compileAll(steps []Step, phase, surface string, loadBody bool) ([]*request, error) {
 	out := make([]*request, 0, len(steps))
 	for _, s := range steps {
-		q, err := r.compile(s, phase, surface)
+		q, err := r.compile(s, phase, surface, loadBody)
 		if err != nil {
 			return nil, err
 		}
@@ -259,7 +287,7 @@ func (r *Runner) setupAndWarm(ctx context.Context, run *pathRun) (ready []*worke
 				w.setupErr = fmt.Errorf("warm-up %s %s: %s", run.main.method, run.main.url, s.reason())
 				return
 			}
-			if s.ok && s.capturedAll && run.after != nil {
+			if run.afterApplies(s) {
 				if as := r.exec(actx, w, run.after, nil); !as.ok {
 					w.setupErr = fmt.Errorf("warm-up after_each %s %s: %s", run.after.method, run.after.url, as.reason())
 					return
@@ -295,7 +323,7 @@ func (r *Runner) measureWindow(ctx context.Context, run *pathRun, ready []*worke
 			if s.unsent {
 				return // an unresolved variable stays unresolved
 			}
-			if s.ok && s.capturedAll && run.after != nil {
+			if run.afterApplies(s) {
 				as := r.exec(actx, w, run.after, nil)
 				run.record(r, run.after, as)
 				if !as.ok {

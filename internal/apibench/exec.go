@@ -27,8 +27,9 @@ type sample struct {
 	unsent    bool
 	ok        bool
 	failure   string // why a response counted as failed
-	// capturedAll: every non-append capture of the request got a value.
-	capturedAll bool
+	// missed: non-append captures of the request that took no value from
+	// this response (the old value, if any, stays for later requests).
+	missed []string
 }
 
 func (s sample) reason() string {
@@ -103,15 +104,14 @@ func (r *Runner) exec(ctx context.Context, w *worker, q *request, extra map[stri
 	if !s.ok {
 		return s
 	}
-	// capturedAll: every non-append capture took a value from this response,
-	// so after_each acts on what this response opened, not an earlier one.
-	s.capturedAll = true
+	// missed lets after_each act only on what this response opened, not on
+	// a value an earlier response left behind.
 	if len(q.capture) == 0 {
 		return s
 	}
 	missed := func(c Capture) {
 		if !c.Append {
-			s.capturedAll = false
+			s.missed = append(s.missed, c.Name)
 		}
 	}
 	body, err := docFor()
