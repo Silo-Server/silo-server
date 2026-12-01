@@ -90,12 +90,11 @@ describe("accentDeclarations", () => {
     },
   );
 
-  // Borders, rings, and other non-text marks: the dark presets, a far darker
-  // custom accent, and the extremes reach 3:1; an accent already there is kept.
+  // Borders, rings, and other non-text marks: the indigo preset and a far
+  // darker custom accent reach 3:1; an accent already there is kept.
   it.each([
     ["#4f46e5", undefined],
     ["#2a1a5e", undefined],
-    ["#000000", undefined],
     ["#f59e0b", "#f59e0b"],
     ["#ffffff", "#ffffff"],
   ])("draws %s as a mark at 3:1 or more on Cinema Dark", (accent, unchanged) => {

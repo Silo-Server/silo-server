@@ -158,9 +158,10 @@ export function accentDeclarations(accent: string): Record<string, string> | nul
   const hex = normalizeHex(accent);
   if (!hex) return null;
   const onDark = accentOnDark(hex);
+  const mark = accentReading(hex, LIGHTEST_SURFACE, MIN_MARK_CONTRAST);
   const declarations: Record<string, string> = {
     primary: hex,
-    ring: hex,
+    ring: mark,
     "sidebar-primary": hex,
     "accent-on-dark": onDark,
     "accent-on-dark-foreground": labelOn(onDark),
@@ -173,7 +174,7 @@ export function accentDeclarations(accent: string): Record<string, string> | nul
       LIGHTEST_SURFACE_HIGH_CONTRAST,
       MIN_TEXT_CONTRAST,
     ),
-    "primary-mark": accentReading(hex, LIGHTEST_SURFACE, MIN_MARK_CONTRAST),
+    "primary-mark": mark,
     "primary-mark-high-contrast": accentReading(
       hex,
       LIGHTEST_SURFACE_HIGH_CONTRAST,
