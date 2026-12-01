@@ -231,10 +231,18 @@ func loadCapabilities(ffmpegPath string, list listFunc) (Capabilities, error) {
 		caps.chromaprintRaw = bytes.Contains(lower, []byte("fp_format")) && bytes.Contains(lower, []byte("raw"))
 	}
 	if caps.HasFilter(tonemap.HardwareFilterOpenCL) {
-		caps.openCLToneMap = checkToneMapFilterOptions(run, tonemap.HardwareFilterOpenCL)
+		ok, err := checkToneMapFilterOptions(run, tonemap.HardwareFilterOpenCL)
+		if err != nil {
+			return Capabilities{}, err
+		}
+		caps.openCLToneMap = ok
 	}
 	if caps.HasFilter(tonemap.HardwareFilterCUDA) {
-		caps.cudaToneMap = checkToneMapFilterOptions(run, tonemap.HardwareFilterCUDA)
+		ok, err := checkToneMapFilterOptions(run, tonemap.HardwareFilterCUDA)
+		if err != nil {
+			return Capabilities{}, err
+		}
+		caps.cudaToneMap = ok
 	}
 	caps.concatSamples = checkConcatSamples(runWith)
 	if caps.concatSamples {
@@ -246,13 +254,15 @@ func loadCapabilities(ffmpegPath string, list listFunc) (Capabilities, error) {
 // checkToneMapFilterOptions probes `ffmpeg -h filter=<name>` for the Jellyfin
 // extensions (bt2390 and apply_dovi) required by OpenCLToneMapFilter and
 // CUDAFilter. Stock FFmpeg 6.1 lists tonemap_opencl without either option.
-func checkToneMapFilterOptions(run func(args ...string) ([]byte, error), filter string) bool {
+// Probe command failures are returned so LoadCapabilities does not cache an
+// incomplete inventory.
+func checkToneMapFilterOptions(run func(args ...string) ([]byte, error), filter string) (bool, error) {
 	help, err := run(hideBanner, "-h", "filter="+filter)
 	if err != nil {
-		return false
+		return false, fmt.Errorf("ffmpeg %s help failed: %w", filter, err)
 	}
 	lower := bytes.ToLower(help)
-	return bytes.Contains(lower, []byte("bt2390")) && bytes.Contains(lower, []byte("apply_dovi"))
+	return bytes.Contains(lower, []byte("bt2390")) && bytes.Contains(lower, []byte("apply_dovi")), nil
 }
 
 // relayedConcatCheckInput is a relay URL nothing listens on (the discard

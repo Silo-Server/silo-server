@@ -80,13 +80,14 @@ Error opening input files: Invalid data found when processing input
 
 // fakeListings answers listing commands from fixtures and counts them.
 type fakeListings struct {
-	calls      atomic.Int32
-	filters    string
-	muxers     string
-	help       string
-	openCLHelp string
-	cudaHelp   string
-	concat     string
+	calls         atomic.Int32
+	filters       string
+	muxers        string
+	help          string
+	openCLHelp    string
+	openCLHelpErr error
+	cudaHelp      string
+	concat        string
 	// relayedConcat answers the relayed concat check.
 	relayedConcat string
 	// concatList is the list the concat check wrote to stdin.
@@ -112,6 +113,9 @@ func (f *fakeListings) list(_ context.Context, _ string, stdin []byte, args ...s
 	case "-hide_banner -h muxer=chromaprint":
 		return []byte(f.help), nil
 	case "-hide_banner -h filter=tonemap_opencl":
+		if f.openCLHelpErr != nil {
+			return nil, f.openCLHelpErr
+		}
 		return []byte(f.openCLHelp), nil
 	case "-hide_banner -h filter=tonemap_cuda":
 		return []byte(f.cudaHelp), nil
@@ -213,6 +217,28 @@ tonemap_opencl AVOptions:
 			t.Fatalf("openCLToneMap=%v cudaToneMap=%v, want both true", caps.openCLToneMap, caps.cudaToneMap)
 		}
 	})
+}
+
+func TestLoadCapabilitiesDoesNotCacheToneMapHelpFailure(t *testing.T) {
+	const jellyfinToneMapHelp = "Filter tonemap_opencl\n  bt2390 7\n  apply_dovi <boolean>\n"
+	f := newFakeListings()
+	f.filters += " ... tonemap_opencl    V->V       Perform HDR to SDR conversion with tonemapping.\n"
+	f.openCLHelp = jellyfinToneMapHelp
+	f.openCLHelpErr = errors.New("temporary timeout")
+	useListings(t, f)
+	binary := fakeBinary(t)
+
+	if _, err := LoadCapabilities(context.Background(), binary); err == nil {
+		t.Fatal("LoadCapabilities succeeded while tonemap_opencl help failed")
+	}
+	f.openCLHelpErr = nil
+	caps, err := LoadCapabilities(context.Background(), binary)
+	if err != nil {
+		t.Fatalf("retry after transient help failure: %v", err)
+	}
+	if !caps.openCLToneMap {
+		t.Fatal("retry cached openCLToneMap=false after transient failure")
+	}
 }
 
 func TestLoadCapabilitiesCachesPerBinaryIdentity(t *testing.T) {

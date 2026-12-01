@@ -212,13 +212,14 @@ starting ffmpeg. Audio in the same run always decodes in software.
   index, or the default when empty), declared as the filters' device too:
   `-init_hw_device cuda=cu[:N] -filter_hw_device cu -hwaccel cuda
   -hwaccel_output_format cuda`.
-- VideoToolbox decodes SDR and software-tone-mapped `Images` into system-memory
-  frames so software filters apply directly, and asks for VideoToolbox surfaces
-  (`-hwaccel_output_format videotoolbox_vld`) when hardware tone mapping through
-  `scale_vt` or running `Stats`. For `Stats`, surfaces also prove the decode ran
-  on hardware: given a stream VideoToolbox cannot decode, such as VP8, plain
-  `-hwaccel videotoolbox` quietly decodes in software, while the download of a
-  software frame fails the attempt.
+- VideoToolbox decodes plain SDR (`ToneMap == nil`) and software-converted HDR
+  `Images` into system-memory frames so software filters apply directly, and
+  asks for VideoToolbox surfaces (`-hwaccel_output_format videotoolbox_vld`)
+  when converting standard HDR or classified SDR base layers through `scale_vt`
+  (when `scale_vt` and `hwdownload` are available) or running `Stats`. For
+  `Stats`, surfaces also prove the decode ran on hardware: given a stream
+  VideoToolbox cannot decode, such as VP8, plain `-hwaccel videotoolbox` quietly
+  decodes in software, while the download of a software frame fails the attempt.
 - Each hardware attempt reserves one device through
   `playback.AcquireHWDevice`, falling back to `playback.PickRenderDevice` for
   QSV and VAAPI, before its timeout starts, and releases it when the attempt ends, before
@@ -313,10 +314,11 @@ handing HDR frames to software tone mapping (`hwdownload,format=p010le`).
 - When no verified GPU tone mapper can handle the signal (stock FFmpeg without
   `tonemap_cuda` or `tonemap_opencl`, non-Intel VAAPI such as AMD, full-range
   PQ, or Dolby Vision Profile 5 on VideoToolbox), hardware attempts still
-  decode and scale on the GPU before converting in software with
-  `tonemap.SoftwareConversionFilter` (no HDR side-data deletion, since MJPEG
-  writes no HDR side data and stock FFmpeg 6.1 lacks `DOVI_RPU_BUFFER` in
-  `sidedata`). Legacy hardware requests with an empty `Source` (for example an
+  decode on the GPU — with VAAPI, QSV, and CUDA prescaling GPU surfaces before
+  download, while VideoToolbox delivers system-memory frames directly — before
+  converting in software with `tonemap.SoftwareConversionFilter` (no HDR
+  side-data deletion, since MJPEG writes no HDR side data and stock FFmpeg 6.1
+  lacks `DOVI_RPU_BUFFER` in `sidedata`). Legacy hardware requests with an empty `Source` (for example an
   older core talking to a newer transcode node during a rolling upgrade)
   default to `SourcePQ` so hardware-only nodes keep using GPU tone mapping.
   Software luminance tone mapping requires `ToneMap.AllowSoftware` (SDR base
