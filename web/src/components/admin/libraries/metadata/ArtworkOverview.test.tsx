@@ -199,9 +199,13 @@ describe("ArtworkOverview", () => {
     await vi.waitFor(() => expect(lockPoster).toBeEnabled());
   });
 
-  it("retains a saved slot lock for the next toggle even if the follow-up detail refetch fails", async () => {
+  it("retains a saved slot lock and viewer play target even if the follow-up detail refetch fails", async () => {
     catalogApi.fetchCatalogItemDetail
-      .mockResolvedValueOnce(season1Detail)
+      .mockResolvedValueOnce({
+        ...season1Detail,
+        play_content_id: "ep-next",
+        play_season_number: 1,
+      })
       .mockRejectedValue(new Error("refetch failed"));
     v2Api.v2.mockImplementation(
       async (_op: string, args: { body: { locked_fields?: number[] } }) => ({
@@ -222,13 +226,21 @@ describe("ArtworkOverview", () => {
       }),
     );
 
-    renderOverview();
+    const client = renderOverview();
     const lockPoster = await screen.findByRole("button", { name: "Lock Season 1 Poster" });
     const lockBackdrop = await screen.findByRole("button", { name: "Lock Season 1 Backdrop" });
 
     fireEvent.click(lockPoster);
     await vi.waitFor(() => expect(lockPoster).toHaveAttribute("aria-pressed", "true"));
     await vi.waitFor(() => expect(lockBackdrop).toBeEnabled());
+
+    // Viewer-resolved play target stays intact when the admin PATCH omits it.
+    expect(
+      client.getQueryData<ItemDetail>(["catalog", "items", "season-1", "detail", "default"]),
+    ).toMatchObject({
+      play_content_id: "ep-next",
+      play_season_number: 1,
+    });
 
     fireEvent.click(lockBackdrop);
     await vi.waitFor(() => expect(v2Api.v2).toHaveBeenCalledTimes(2));

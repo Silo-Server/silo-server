@@ -370,6 +370,44 @@ export interface UpdateItemMetadataRequest {
 const itemMetadataWriteKey = (contentId: string) => ["items", "metadata-write", contentId] as const;
 const itemImageWriteKey = ["items", "image-write"] as const;
 
+// Merge only the metadata fields PATCH /api/v2/admin/items/{id}/metadata owns.
+// The admin PATCH runs without viewer context, so copying the whole response
+// would clear viewer-scoped fields (play_content_id, play_season_number,
+// user_data, effective playback choices) and unsized artwork URLs.
+function applySavedMetadata(current: ItemDetail, updated: ItemDetail): ItemDetail {
+  return {
+    ...current,
+    title: updated.title,
+    sort_title: updated.sort_title,
+    original_title: updated.original_title,
+    overview: updated.overview,
+    tagline: updated.tagline,
+    content_rating: updated.content_rating,
+    year: updated.year,
+    runtime: updated.runtime,
+    genres: updated.genres,
+    studios: updated.studios,
+    networks: updated.networks,
+    countries: updated.countries,
+    release_date: updated.release_date,
+    first_air_date: updated.first_air_date,
+    last_air_date: updated.last_air_date,
+    air_time: updated.air_time,
+    air_timezone: updated.air_timezone,
+    air_date: updated.air_date,
+    rating_imdb: updated.rating_imdb,
+    rating_tmdb: updated.rating_tmdb,
+    rating_rt_critic: updated.rating_rt_critic,
+    rating_rt_audience: updated.rating_rt_audience,
+    imdb_id: updated.imdb_id,
+    tmdb_id: updated.tmdb_id,
+    tvdb_id: updated.tvdb_id,
+    season_number: updated.season_number,
+    episode_number: updated.episode_number,
+    locked_fields: updated.locked_fields,
+  };
+}
+
 export function useUpdateItemMetadata(contentId: string) {
   const queryClient = useQueryClient();
   return useMutation({
@@ -383,36 +421,14 @@ export function useUpdateItemMetadata(contentId: string) {
           retryAuthentication: false,
         }),
       ),
-    // Write the PATCH response into cached detail entries immediately so a
-    // failed follow-up refetch cannot leave stale locked_fields behind for the
-    // next toggle or edit, while keeping viewer-scoped fields and sized artwork
-    // URLs intact until the full detail refetch settles. Returning the refetch
-    // keeps the save pending until the refetch finishes.
+    // Merge saved metadata fields (especially locked_fields) into cached detail
+    // entries immediately so a failed follow-up refetch cannot leave stale locks
+    // behind for the next toggle or edit. Returning the refetch keeps the save
+    // pending until the refetch finishes.
     onSuccess: (updated) => {
-      updateCatalogItemDetail(queryClient, contentId, (current) => ({
-        ...current,
-        ...updated,
-        poster_url: current.poster_url || updated.poster_url,
-        backdrop_url: current.backdrop_url || updated.backdrop_url,
-        logo_url: current.logo_url || updated.logo_url,
-        user_data: updated.user_data ?? current.user_data,
-        user_state: updated.user_state ?? current.user_state,
-        user_rating: updated.user_rating ?? current.user_rating,
-        effective_subtitle_language:
-          updated.effective_subtitle_language ?? current.effective_subtitle_language,
-        effective_subtitle_mode: updated.effective_subtitle_mode ?? current.effective_subtitle_mode,
-        effective_show_forced_subtitles:
-          updated.effective_show_forced_subtitles ?? current.effective_show_forced_subtitles,
-        effective_subtitle_track_signature:
-          updated.effective_subtitle_track_signature ?? current.effective_subtitle_track_signature,
-        effective_version_resolution:
-          updated.effective_version_resolution ?? current.effective_version_resolution,
-        effective_version_hdr: updated.effective_version_hdr ?? current.effective_version_hdr,
-        effective_version_codec_video:
-          updated.effective_version_codec_video ?? current.effective_version_codec_video,
-        effective_version_edition_key:
-          updated.effective_version_edition_key ?? current.effective_version_edition_key,
-      }));
+      updateCatalogItemDetail(queryClient, contentId, (current) =>
+        applySavedMetadata(current, updated),
+      );
       toast.success(t("web.item.toast.metadataSaved"));
       return invalidateMediaSurfaceQueries(queryClient, { itemId: contentId }).then(() => {
         bumpHomeRefreshSignal(queryClient);
