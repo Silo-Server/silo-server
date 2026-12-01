@@ -70,6 +70,9 @@ type SessionManagerInterface interface {
 	// are how an HLS play shows it is still playing, so an implementation
 	// without it would release the stream slot of a play that is being watched.
 	TouchPlayback(sessionID string, segment int) (bool, error)
+	// TouchPosition records a report that shows playback moving, for a client
+	// that already has all its media (see playback.SessionManager.TouchPosition).
+	TouchPosition(sessionID string, report playback.PositionReport) (bool, error)
 	BeginTransport(sessionID string) error
 	EndTransport(sessionID string) error
 	// WatchTransportStop is required rather than probed for at run time: it is

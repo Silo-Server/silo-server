@@ -51,7 +51,7 @@ func (d *DurableCompatPlaybackStore) NativeSessionActivity(ctx context.Context, 
 // A candidate offered for stalled progress (ByProgress) is judged by the
 // progress every server saves on its lifecycle row, by the database's clock
 // (playback.SharedProgressSQL). That row is locked after the play's, which
-// re-reads it, so media saved while the claim waited is seen. One that
+// re-reads it, so progress saved while the claim waited is seen. One that
 // another writer has locked is refused until the next sweep: waiting for it
 // could time the whole batch out. Contact alone, such as a report repeating a
 // paused position, must not keep a play nobody is progressing, and one server's

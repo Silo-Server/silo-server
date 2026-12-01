@@ -124,7 +124,7 @@ func (s *PGPlaybackAdminStore) StartLifecycle(ctx context.Context, start Lifecyc
 	// The state starts at the attempt's latest accepted sample, read under a
 	// share lock: progress accepted before the row exists is not lost, and
 	// progress after it waits for the row and then updates it. The start is
-	// where its media time begins (playback.SharedProgressSQL).
+	// where its progress time begins (playback.SharedProgressSQL).
 	err := s.pool.QueryRow(ctx, `
 		WITH accepted AS (
 			SELECT COALESCE((last_sample->>'is_paused')::boolean, FALSE) AS paused
@@ -380,6 +380,34 @@ func (h *PlaybackHandler) publishSequencedPause(ctx context.Context, sessionID s
 	ctx, cancel := lifecycleContext(ctx)
 	defer cancel()
 	h.publishLifecycle(ctx, t, PlaybackSessionsQuery{SessionID: sessionID})
+}
+
+// noteProgressReceipt announces a pause or resume a report made, and counts an
+// applied report as playback progress. The clock judges each report against
+// the one before, so a replayed or stale one must not reach it.
+func (h *PlaybackHandler) noteProgressReceipt(ctx context.Context, record *playback.AttemptRecordV3, sample playback.ProgressSampleV3, receipt playback.ProgressReceiptV3) {
+	h.publishSequencedPause(ctx, record.SessionID, receipt.Lifecycle)
+	if receipt.Outcome == playback.ProgressAppliedV3 {
+		h.touchPositionProgress(ctx, record, sample)
+	}
+}
+
+// touchPositionProgress counts an accepted report as playback progress when it
+// shows a play sent as one response moving forward, whether or not this server
+// holds the session.
+func (h *PlaybackHandler) touchPositionProgress(ctx context.Context, record *playback.AttemptRecordV3, sample playback.ProgressSampleV3) {
+	plan := &record.CurrentPlan
+	if plan.Delivery != playback.DeliveryOriginalHTTPV3 && plan.Delivery != playback.DeliveryRemuxProgressiveV3 {
+		return
+	}
+	report := playback.PositionReport{Position: sample.Position, Paused: sample.IsPaused}
+	if plan.Source.DurationSeconds != nil {
+		report.Runtime = *plan.Source.DurationSeconds
+	}
+	if _, err := h.sessionMgr.TouchPosition(record.SessionID, report); err != nil && !errors.Is(err, playback.ErrSessionNotFound) {
+		slog.WarnContext(ctx, "could not record playback position progress", "component", "api",
+			"session", record.SessionID, "playback_session_id", record.SessionID, "error", err)
+	}
 }
 
 // lifecycleWriteTimeout bounds the lifecycle work a start or a progress

@@ -277,10 +277,31 @@ func (h *PlaybackHandler) applyCompatReport(
 	if err := h.sessionMgr.UpdateProgress(upstreamID, position, paused); err != nil {
 		return err
 	}
+	h.touchCompatPosition(playSession, source, position, paused)
 	if scrobble && previous != nil {
 		h.scrobbleCompatReport(ctx, playSession, previous, source, position, paused)
 	}
 	return nil
+}
+
+// touchCompatPosition counts a report as playback progress when it shows a play
+// sent as one response moving forward. A Jellyfin remux is always one response:
+// an HLS copy is negotiated as a transcode.
+func (h *PlaybackHandler) touchCompatPosition(playSession *PlaybackSession, reported *PlaybackMediaSource, position float64, paused bool) {
+	method := playback.PlayMethod(playSession.UpstreamPlayMethod)
+	if method != playback.PlayDirect && method != playback.PlayRemux {
+		return
+	}
+	source := boundMediaSource(playSession)
+	if source == nil {
+		source = reported
+	}
+	if source == nil {
+		return
+	}
+	_, _ = h.sessionMgr.TouchPosition(playSession.UpstreamSessionID, playback.PositionReport{
+		Position: position, Paused: paused, Runtime: float64(source.Version.Duration),
+	})
 }
 
 // scrobbleCompatReport sends the scrobble a playing or progress report calls

@@ -71,8 +71,8 @@ func (s *Postgres) ProgressAge(ctx context.Context, sessionID string) (time.Dura
 // playback.SharedProgressMargin, by the database's clock.
 //
 // The attempt is locked first, as every other stop does, so it ends once, and
-// the lifecycle row is read by a second statement, which sees media saved while
-// this one waited. The play's pause state does not matter. A play without an
+// the lifecycle row is read by a second statement, which sees progress saved
+// while this one waited. The play's pause state does not matter. A play without an
 // attempt (Audiobookshelf) has nothing to stop here, and its caller records the
 // end. It reports whether the play is over.
 func (s *Postgres) ExpireStalled(ctx context.Context, sessionID, stopID string) (bool, error) {

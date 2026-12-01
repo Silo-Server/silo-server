@@ -189,6 +189,9 @@ func (m *lockedCompatSessionManager) StopSession(string) error                { 
 func (m *lockedCompatSessionManager) BeginTransport(string) error             { return nil }
 func (m *lockedCompatSessionManager) EndTransport(string) error               { return nil }
 func (m *lockedCompatSessionManager) TouchPlayback(string, int) (bool, error) { return false, nil }
+func (m *lockedCompatSessionManager) TouchPosition(string, playback.PositionReport) (bool, error) {
+	return false, nil
+}
 
 func (m *lockedCompatSessionManager) GetSession(string) (*playback.Session, error) {
 	m.mu.Lock()

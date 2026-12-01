@@ -29,7 +29,7 @@ const (
 	DeliveryWindow = 6 * time.Minute
 
 	// segmentMemory is how long a session's segments are remembered after its
-	// last one. It outlasts the 31 minutes a play without media has, so a
+	// last one. It outlasts the 31 minutes a play without progress has, so a
 	// segment repeated slowly is still a repeat.
 	segmentMemory = 36 * time.Minute
 

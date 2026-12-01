@@ -167,7 +167,7 @@ func loadLifecycleCandidates(ctx context.Context, pool *pgxpool.Pool, now time.T
 				WHERE s.session_id = lc.session_id::text AND s.last_sync_at > $2)
 		)
 		-- Only rows the sweep can act on now: an attempt someone stopped, a
-		-- native or Jellyfin play without media, or a session idle past its grace.
+		-- native or Jellyfin play without playback progress, or a session idle past its grace.
 		SELECT session_id::text, frontend, user_id, profile_id, paused, activity, stalled, attempt_found, attempt_live, finalized, stop_id,
 			reported, reported_open, reported_position, reported_listening, reported_started_at, reported_last_sync
 		FROM live
@@ -226,8 +226,9 @@ func (h *PlaybackHandler) sweepLifecycleCandidate(ctx context.Context, pool *pgx
 }
 
 // expireIdleNativeSession ends a native session no server holds once its
-// client and its media have both been idle past the grace, or once it has been
-// sent no media for NoProgressSessionGrace, whatever its client reports.
+// client and its media have both been idle past the grace, or once it has made
+// no playback progress for NoProgressSessionGrace, however often its client
+// reports.
 func (h *PlaybackHandler) expireIdleNativeSession(ctx context.Context, c lifecycleCandidate, delivered playback.NodeDelivery, idleBefore time.Time) {
 	stopID := expiredStopID(c.sessionID)
 	shared, hasShared := h.PlanStoreV3.(playback.SharedProgressStore)

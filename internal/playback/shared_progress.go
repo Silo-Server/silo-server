@@ -19,9 +19,9 @@ const (
 	// NoProgressSessionGrace.
 	SharedProgressMargin = time.Minute
 
-	// unheldProgressWindow is how long after its last media a session this
-	// server holds no copy of is still tracked. It outlasts the time a stalled
-	// play has, so a segment repeated slowly is still a repeat.
+	// unheldProgressWindow is how long after its last media or report a session
+	// this server holds no copy of is still tracked. It outlasts the time a
+	// stalled play has, so a segment repeated slowly is still a repeat.
 	unheldProgressWindow = NoProgressSessionGrace + 2*SharedProgressMargin
 
 	// stalledClaimTimeout bounds one sweep's claims. What it cuts off is kept
@@ -29,11 +29,11 @@ const (
 	stalledClaimTimeout = 5 * time.Second
 )
 
-// SharedProgressSQL is when media last reached the client of lifecycle row
-// lc's play from any server or node, or when the play started, by the
-// database's clock. It is NULL when that is unknown: the row was written before
+// SharedProgressSQL is when lifecycle row lc's play last made playback
+// progress (Session.LastPlaybackAt) on any server or node, or when the play
+// started, by the database's clock. It is NULL when that is unknown: the row was written before
 // progress was saved, or it is stopped and saves no more (a rebuilt Jellyfin
-// play can outlive its row). Such a play must not be ended for lack of media.
+// play can outlive its row). Such a play must not be ended for lack of progress.
 const SharedProgressSQL = `(CASE WHEN lc.state <> 'stopped' THEN lc.activity_at END)`
 
 // SharedProgressStore keeps one last-progress time per play for every server,
@@ -44,7 +44,7 @@ type SharedProgressStore interface {
 	// never moves a play's progress back.
 	SaveProgress(ctx context.Context, ages map[string]time.Duration) error
 	// ExpireStalled ends a play that is not Jellyfin's under stopID if no
-	// server has sent it media, paused or not, checking and ending it in one
+	// server has seen it make progress, paused or not, checking and ending it in one
 	// step, and reports whether the play is over: this call ended it, or it
 	// was already stopped. An error or unknown progress keeps it.
 	ExpireStalled(ctx context.Context, sessionID, stopID string) (ended bool, err error)
@@ -62,22 +62,23 @@ func (m *SessionManager) SetSharedProgress(store SharedProgressStore, stopID fun
 	m.sharedProgress, m.sharedProgressStopID = store, stopID
 }
 
-// savedProgress is when this server last saw media sent for a session, and the
+// savedProgress is when this server last saw a session make progress, and the
 // latest such time it saved to the shared store.
 type savedProgress struct {
 	at, savedAt time.Time
 }
 
-// unheldProgress is media this server sent for a session it holds no copy of,
-// such as a Jellyfin segment relayed from a transcode node while another
-// server holds the session.
+// unheldProgress is the progress this server saw for a session it holds no copy
+// of: media it sent, such as a Jellyfin segment relayed from a transcode node
+// while another server holds the session, or the client's reports.
 type unheldProgress struct {
 	savedProgress
 	segments httpstream.RecentSegments
+	position positionProgress
 	seen     time.Time
 }
 
-// progressLocked records media sent to s's client at the given time, to be
+// progressLocked records playback progress s made at the given time, to be
 // saved to the shared store.
 func (s *Session) progressLocked(at time.Time) {
 	s.LastPlaybackAt = at
@@ -89,8 +90,17 @@ func (s *Session) progressLocked(at time.Time) {
 // touchUnheldLocked is TouchPlayback for a session this server holds no copy
 // of. There is no local clock to move, only the shared one.
 func (m *SessionManager) touchUnheldLocked(sessionID string, segment int) {
+	now := time.Now()
+	if u := m.unheldLocked(sessionID, now); u != nil && u.segments.Progress(segment) {
+		u.at = now
+	}
+}
+
+// unheldLocked returns the progress tracked for a session this server holds no
+// copy of, seen now, or nil when no store shares it.
+func (m *SessionManager) unheldLocked(sessionID string, now time.Time) *unheldProgress {
 	if m.sharedProgress == nil {
-		return
+		return nil
 	}
 	if m.unheld == nil {
 		m.unheld = make(map[string]*unheldProgress)
@@ -100,10 +110,8 @@ func (m *SessionManager) touchUnheldLocked(sessionID string, segment int) {
 		u = &unheldProgress{}
 		m.unheld[sessionID] = u
 	}
-	u.seen = time.Now()
-	if u.segments.Progress(segment) {
-		u.at = u.seen
-	}
+	u.seen = now
+	return u
 }
 
 // saveProgress saves to the shared store the progress made since each

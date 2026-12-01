@@ -4,6 +4,7 @@ import (
 	"context"
 	jsonv2 "encoding/json/v2"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -1711,4 +1712,70 @@ func (s *claimRacePlanStoreV3) ClaimStopFinalization(ctx context.Context, sessio
 		s.race()
 	}
 	return s.MemoryPlanStoreV3.ClaimStopFinalization(ctx, sessionID, lease)
+}
+
+// A client that has all of a single-response play reports its progress, so its
+// accepted reports count as playback progress, also on a server that does not
+// hold the session. Reports of an HLS play, and a report sent again, do not.
+func TestProgressReportsCountAsPlaybackProgressForSingleResponsePlays(t *testing.T) {
+	for delivery, want := range map[playback.DeliveryV3]bool{
+		playback.DeliveryOriginalHTTPV3:     true,
+		playback.DeliveryRemuxProgressiveV3: true,
+		playback.DeliveryRemuxHLSV3:         false,
+		playback.DeliveryTranscodeHLSV3:     false,
+	} {
+		for _, held := range []bool{true, false} {
+			t.Run(fmt.Sprintf("%s held=%v", delivery, held), func(t *testing.T) {
+				f := newPlaybackServiceFixture(t)
+				manager := &positionReportManager{SessionManager: f.manager}
+				handler := newKeyedPlaybackHandler(manager)
+				handler.InstallationID = serviceInstallation
+				runtime := 3600.0
+				if err := handler.PlanStoreV3.SaveAttempt(context.Background(), playback.AttemptRecordV3{
+					PlaybackAttemptID: uuid.NewString(), SessionID: f.session.ID, UserID: 1, ProfileID: "profile-1",
+					RequestedMediaFileID: 100, EffectiveMediaFileID: 100, ExpiresAt: time.Now().Add(time.Hour),
+					CurrentPlan: playback.PlanV3{
+						Delivery: delivery,
+						Source:   playback.SourceDescriptorV3{DurationSeconds: &runtime},
+					},
+				}); err != nil {
+					t.Fatal(err)
+				}
+				if !held {
+					if err := f.manager.StopSession(f.session.ID); err != nil {
+						t.Fatal(err)
+					}
+				}
+				for _, command := range []PlaybackProgressCommand{
+					{Sequence: 1, Position: 100}, {Sequence: 2, Position: 110, IsPaused: true},
+					{Sequence: 2, Position: 110, IsPaused: true}, {Sequence: 1, Position: 100},
+				} {
+					if _, err := handler.ApplyProgressV2(f.ctx, f.caller, f.session.ID, command); err != nil {
+						t.Fatalf("report %+v: %v", command, err)
+					}
+				}
+				var wantReports []playback.PositionReport
+				if want {
+					wantReports = []playback.PositionReport{
+						{Position: 100, Runtime: runtime},
+						{Position: 110, Paused: true, Runtime: runtime},
+					}
+				}
+				if !slices.Equal(manager.reports, wantReports) {
+					t.Fatalf("counted %+v, want %+v", manager.reports, wantReports)
+				}
+			})
+		}
+	}
+}
+
+// positionReportManager records what TouchPosition is told.
+type positionReportManager struct {
+	*playback.SessionManager
+	reports []playback.PositionReport
+}
+
+func (m *positionReportManager) TouchPosition(sessionID string, report playback.PositionReport) (bool, error) {
+	m.reports = append(m.reports, report)
+	return m.SessionManager.TouchPosition(sessionID, report)
 }

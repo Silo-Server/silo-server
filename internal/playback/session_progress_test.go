@@ -26,8 +26,9 @@ func openResponse(t *testing.T, manager *SessionManager, sessionID string) {
 	}
 }
 
-// Only media sent to the client moves a play's clock. Nothing its client says
-// or asks for does, however much it looks like playing.
+// Without playback moving its position (TouchPosition), only media sent to the
+// client moves a play's clock. None of these do, however much they look like
+// playing.
 func TestOnlyMediaMovesTheProgressClock(t *testing.T) {
 	position := 60.0
 	for name, act := range map[string]func(*SessionManager, string) error{

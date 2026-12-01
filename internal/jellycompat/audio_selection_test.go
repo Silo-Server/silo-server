@@ -40,6 +40,8 @@ type testCompatSessionManager struct {
 	// delivered records the segments TouchPlayback was told about.
 	deliveredMu sync.Mutex
 	delivered   []int
+	// positionReports records the reports TouchPosition was told about.
+	positionReports []playback.PositionReport
 }
 
 type compatDetachedEnd struct {
@@ -132,6 +134,11 @@ func (m *testCompatSessionManager) TouchPlayback(_ string, segment int) (bool, e
 	m.deliveredMu.Lock()
 	defer m.deliveredMu.Unlock()
 	m.delivered = append(m.delivered, segment)
+	return true, nil
+}
+
+func (m *testCompatSessionManager) TouchPosition(_ string, report playback.PositionReport) (bool, error) {
+	m.positionReports = append(m.positionReports, report)
 	return true, nil
 }
 
