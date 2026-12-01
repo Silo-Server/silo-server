@@ -1067,6 +1067,46 @@ html[data-navigation-direction]::view-transition-new(main-content) {
     pointer-events: none;
   }
 
+  /* Backing for the Featured hero's text column. The fades above stop at
+     fixed fractions of the hero, but the copy moves with the width, the
+     language and the text size, so over bright artwork its lower lines can
+     land where the bottom fade is thin. This shade follows the copy instead:
+     every line sits on at least 84% background, which keeps the copy at 4.5:1
+     over white artwork. It feathers above the title and past the column's
+     end, and runs off the hero at the start and bottom, so the rest of the
+     artwork stays clear. */
+  .hero-copy {
+    position: relative;
+    isolation: isolate;
+  }
+
+  .hero-copy::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset-block: -6rem;
+    inset-inline: -4rem -10rem;
+    /* Eased ramps: a straight alpha ramp shows a hard band where it meets the
+       solid shade. */
+    background: linear-gradient(
+      to bottom,
+      transparent,
+      color-mix(in srgb, var(--background) 13%, transparent) 1.5rem,
+      color-mix(in srgb, var(--background) 42%, transparent) 3rem,
+      color-mix(in srgb, var(--background) 71%, transparent) 4.5rem,
+      color-mix(in srgb, var(--background) 84%, transparent) 6rem
+    );
+    mask-image: linear-gradient(
+      calc(90deg * var(--dir-sign)),
+      #000 calc(100% - 10rem),
+      rgb(0 0 0 / 84%) calc(100% - 7.5rem),
+      rgb(0 0 0 / 50%) calc(100% - 5rem),
+      rgb(0 0 0 / 16%) calc(100% - 2.5rem),
+      transparent
+    );
+    pointer-events: none;
+  }
+
   /* ── Ambient Glow ──────────────────────────────────────────── */
   /* Radial gradient overlay tinted by --ambient color. Applied to
      hero sections for atmospheric color bleed from featured content.

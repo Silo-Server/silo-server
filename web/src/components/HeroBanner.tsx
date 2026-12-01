@@ -450,7 +450,7 @@ export default function HeroBanner({
         )}
       >
         <div className="w-full max-w-[1380px]">
-          <div className="max-w-3xl">
+          <div className="hero-copy max-w-3xl">
             <h1
               key={current.content_id}
               className="bidi-text font-display mb-4 max-w-4xl text-4xl font-extrabold tracking-[-0.04em] text-balance sm:text-5xl lg:text-6xl xl:text-7xl"
