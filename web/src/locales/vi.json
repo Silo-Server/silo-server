@@ -73066,6 +73066,18 @@
       "value": "Tải nặng trên hầu hết phần cứng."
     }
   ],
+  "web.admin.settings.playback.transcoding.allowAv1": [
+    {
+      "type": 0,
+      "value": "Cho phép mã hóa AV1"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.allowAv1Description": [
+    {
+      "type": 0,
+      "value": "Khi bật, các lượt chuyển mã dùng AV1 cho ứng dụng hỗ trợ AV1 qua HLS, trên máy chủ và node chuyển mã có bộ mã hóa AV1 phần cứng. Các lượt chuyển mã khác dùng HEVC hoặc H.264."
+    }
+  ],
   "web.admin.settings.playback.transcoding.allowHevc": [
     {
       "type": 0,
@@ -79106,6 +79118,12 @@
     {
       "type": 0,
       "value": "Cho phép chuyển mã 4K"
+    }
+  ],
+  "web.admin.settings.search.playback.setting.allowAv1Encoding": [
+    {
+      "type": 0,
+      "value": "Cho phép mã hóa AV1"
     }
   ],
   "web.admin.settings.search.playback.setting.allowHevcEncoding": [
@@ -118116,6 +118134,16 @@
       "value": "rule"
     }
   ],
+  "web.home.addRow.preview.rejected": [
+    {
+      "type": 0,
+      "value": "Bản xem trước không thể hiển thị hàng này: "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
   "web.home.addRow.preview.untitled": [
     {
       "type": 0,
@@ -139131,6 +139159,12 @@
     {
       "type": 0,
       "value": "Phim"
+    }
+  ],
+  "web.search.typePodcast": [
+    {
+      "type": 0,
+      "value": "Podcast"
     }
   ],
   "web.search.typeSeason": [

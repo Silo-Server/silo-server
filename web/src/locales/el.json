@@ -73094,6 +73094,18 @@
       "value": "Μεγάλη επιβάρυνση για τα περισσότερα συστήματα."
     }
   ],
+  "web.admin.settings.playback.transcoding.allowAv1": [
+    {
+      "type": 0,
+      "value": "Να επιτρέπεται η κωδικοποίηση AV1"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.allowAv1Description": [
+    {
+      "type": 0,
+      "value": "Όταν η επιλογή είναι ενεργή, οι διακωδικοποιήσεις χρησιμοποιούν AV1 για προγράμματα-πελάτες που υποστηρίζουν AV1 μέσω HLS, σε διακομιστές και κόμβους διακωδικοποίησης με κωδικοποιητή υλικού AV1. Οι υπόλοιπες διακωδικοποιήσεις χρησιμοποιούν HEVC ή H.264."
+    }
+  ],
   "web.admin.settings.playback.transcoding.allowHevc": [
     {
       "type": 0,
@@ -79130,6 +79142,12 @@
     {
       "type": 0,
       "value": "Να επιτρέπεται η διακωδικοποίηση 4K"
+    }
+  ],
+  "web.admin.settings.search.playback.setting.allowAv1Encoding": [
+    {
+      "type": 0,
+      "value": "Να επιτρέπεται η κωδικοποίηση AV1"
     }
   ],
   "web.admin.settings.search.playback.setting.allowHevcEncoding": [
@@ -118316,6 +118334,16 @@
       "value": "rule"
     }
   ],
+  "web.home.addRow.preview.rejected": [
+    {
+      "type": 0,
+      "value": "Δεν είναι δυνατή η προεπισκόπηση αυτής της γραμμής: "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
   "web.home.addRow.preview.untitled": [
     {
       "type": 0,
@@ -139397,6 +139425,12 @@
     {
       "type": 0,
       "value": "Ταινία"
+    }
+  ],
+  "web.search.typePodcast": [
+    {
+      "type": 0,
+      "value": "Podcast"
     }
   ],
   "web.search.typeSeason": [

@@ -81304,6 +81304,18 @@
       "value": "Liela slodze lielākajai daļai aparatūras."
     }
   ],
+  "web.admin.settings.playback.transcoding.allowAv1": [
+    {
+      "type": 0,
+      "value": "Atļaut AV1 kodēšanu"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.allowAv1Description": [
+    {
+      "type": 0,
+      "value": "Ja šis iestatījums ir ieslēgts, pārkodēšanā tiek izmantots AV1 klientiem, kas atbalsta AV1 ar HLS, serveros un pārkodēšanas mezglos ar aparatūras AV1 kodētāju. Citā pārkodēšanā tiek izmantots HEVC vai H.264."
+    }
+  ],
   "web.admin.settings.playback.transcoding.allowHevc": [
     {
       "type": 0,
@@ -87395,6 +87407,12 @@
     {
       "type": 0,
       "value": "Atļaut 4K pārkodēšanu"
+    }
+  ],
+  "web.admin.settings.search.playback.setting.allowAv1Encoding": [
+    {
+      "type": 0,
+      "value": "Atļaut AV1 kodēšanu"
     }
   ],
   "web.admin.settings.search.playback.setting.allowHevcEncoding": [
@@ -130191,6 +130209,16 @@
       "value": "rule"
     }
   ],
+  "web.home.addRow.preview.rejected": [
+    {
+      "type": 0,
+      "value": "Priekšskatījumā nevar parādīt šo rindu: "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
   "web.home.addRow.preview.untitled": [
     {
       "type": 0,
@@ -152879,6 +152907,12 @@
     {
       "type": 0,
       "value": "Filma"
+    }
+  ],
+  "web.search.typePodcast": [
+    {
+      "type": 0,
+      "value": "Aplāde"
     }
   ],
   "web.search.typeSeason": [

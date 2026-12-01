@@ -79441,6 +79441,18 @@
       "value": "עומס כבד על רוב החומרה."
     }
   ],
+  "web.admin.settings.playback.transcoding.allowAv1": [
+    {
+      "type": 0,
+      "value": "התרת קידוד AV1"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.allowAv1Description": [
+    {
+      "type": 0,
+      "value": "כשהאפשרות מופעלת, המרות הקידוד משתמשות ב-AV1 עבור לקוחות שתומכים ב-AV1 על גבי HLS, בשרתים ובצמתי המרת קידוד עם מקודד AV1 בחומרה. המרות קידוד אחרות משתמשות ב-HEVC או ב-H.264."
+    }
+  ],
   "web.admin.settings.playback.transcoding.allowHevc": [
     {
       "type": 0,
@@ -85544,6 +85556,12 @@
     {
       "type": 0,
       "value": "התרת המרת קידוד של 4K"
+    }
+  ],
+  "web.admin.settings.search.playback.setting.allowAv1Encoding": [
+    {
+      "type": 0,
+      "value": "התרת קידוד AV1"
     }
   ],
   "web.admin.settings.search.playback.setting.allowHevcEncoding": [
@@ -127268,6 +127286,16 @@
       "value": "rule"
     }
   ],
+  "web.home.addRow.preview.rejected": [
+    {
+      "type": 0,
+      "value": "לא ניתן להציג תצוגה מקדימה של השורה הזו: "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
   "web.home.addRow.preview.untitled": [
     {
       "type": 0,
@@ -149283,6 +149311,12 @@
     {
       "type": 0,
       "value": "סרט"
+    }
+  ],
+  "web.search.typePodcast": [
+    {
+      "type": 0,
+      "value": "פודקאסט"
     }
   ],
   "web.search.typeSeason": [

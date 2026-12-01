@@ -65610,6 +65610,18 @@
       "value": "Beban berat bagi sebagian besar perangkat keras."
     }
   ],
+  "web.admin.settings.playback.transcoding.allowAv1": [
+    {
+      "type": 0,
+      "value": "Izinkan encoding AV1"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.allowAv1Description": [
+    {
+      "type": 0,
+      "value": "Jika aktif, transkode menggunakan AV1 untuk klien yang mendukung AV1 melalui HLS, di server dan node transkode yang memiliki encoder AV1 hardware. Transkode lainnya menggunakan HEVC atau H.264."
+    }
+  ],
   "web.admin.settings.playback.transcoding.allowHevc": [
     {
       "type": 0,
@@ -71559,6 +71571,12 @@
     {
       "type": 0,
       "value": "Izinkan transcoding 4K"
+    }
+  ],
+  "web.admin.settings.search.playback.setting.allowAv1Encoding": [
+    {
+      "type": 0,
+      "value": "Izinkan encoding AV1"
     }
   ],
   "web.admin.settings.search.playback.setting.allowHevcEncoding": [
@@ -107261,6 +107279,16 @@
       "value": "rule"
     }
   ],
+  "web.home.addRow.preview.rejected": [
+    {
+      "type": 0,
+      "value": "Pratinjau tidak dapat menampilkan baris ini: "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
   "web.home.addRow.preview.untitled": [
     {
       "type": 0,
@@ -126898,6 +126926,12 @@
     {
       "type": 0,
       "value": "Film"
+    }
+  ],
+  "web.search.typePodcast": [
+    {
+      "type": 0,
+      "value": "Podcast"
     }
   ],
   "web.search.typeSeason": [

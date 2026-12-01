@@ -73426,6 +73426,18 @@
       "value": "Koormab enamikku riistvara tugevalt."
     }
   ],
+  "web.admin.settings.playback.transcoding.allowAv1": [
+    {
+      "type": 0,
+      "value": "Luba AV1-kodeerimine"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.allowAv1Description": [
+    {
+      "type": 0,
+      "value": "Kui see on sees, kasutab transkodeerimine koodekit AV1 nende klientide jaoks, mis toetavad AV1-t HLS-i kaudu, serverites ja transkodeerimissõlmedes, millel on riistvaraline AV1-kooder. Muu transkodeerimine kasutab koodekit HEVC või H.264."
+    }
+  ],
   "web.admin.settings.playback.transcoding.allowHevc": [
     {
       "type": 0,
@@ -79474,6 +79486,12 @@
     {
       "type": 0,
       "value": "Luba 4K-transkodeerimine"
+    }
+  ],
+  "web.admin.settings.search.playback.setting.allowAv1Encoding": [
+    {
+      "type": 0,
+      "value": "Luba AV1-kodeerimine"
     }
   ],
   "web.admin.settings.search.playback.setting.allowHevcEncoding": [
@@ -118546,6 +118564,16 @@
       "value": "rule"
     }
   ],
+  "web.home.addRow.preview.rejected": [
+    {
+      "type": 0,
+      "value": "Eelvaade ei saa seda rida näidata: "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
   "web.home.addRow.preview.untitled": [
     {
       "type": 0,
@@ -139653,6 +139681,12 @@
     {
       "type": 0,
       "value": "Film"
+    }
+  ],
+  "web.search.typePodcast": [
+    {
+      "type": 0,
+      "value": "Taskuhääling"
     }
   ],
   "web.search.typeSeason": [

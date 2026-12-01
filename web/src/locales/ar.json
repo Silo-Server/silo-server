@@ -100197,6 +100197,18 @@
       "value": "يشكّل حملًا ثقيلًا على معظم العتاد."
     }
   ],
+  "web.admin.settings.playback.transcoding.allowAv1": [
+    {
+      "type": 0,
+      "value": "السماح بترميز AV1"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.allowAv1Description": [
+    {
+      "type": 0,
+      "value": "عند التفعيل، تستخدم عمليات تحويل الترميز AV1 للعملاء الذين يدعمون AV1 عبر HLS، على الخوادم وعقد تحويل الترميز المزودة بمرمّز AV1 عتادي. وتستخدم عمليات تحويل الترميز الأخرى HEVC أو H.264."
+    }
+  ],
   "web.admin.settings.playback.transcoding.allowHevc": [
     {
       "type": 0,
@@ -106392,6 +106404,12 @@
     {
       "type": 0,
       "value": "السماح بتحويل ترميز 4K"
+    }
+  ],
+  "web.admin.settings.search.playback.setting.allowAv1Encoding": [
+    {
+      "type": 0,
+      "value": "السماح بترميز AV1"
     }
   ],
   "web.admin.settings.search.playback.setting.allowHevcEncoding": [
@@ -157527,6 +157545,16 @@
       "value": "rule"
     }
   ],
+  "web.home.addRow.preview.rejected": [
+    {
+      "type": 0,
+      "value": "لا يمكن للمعاينة عرض هذا الصف: "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
   "web.home.addRow.preview.untitled": [
     {
       "type": 0,
@@ -183320,6 +183348,12 @@
     {
       "type": 0,
       "value": "فيلم"
+    }
+  ],
+  "web.search.typePodcast": [
+    {
+      "type": 0,
+      "value": "بودكاست"
     }
   ],
   "web.search.typeSeason": [

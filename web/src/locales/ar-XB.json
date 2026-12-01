@@ -76754,6 +76754,18 @@
       "value": "\u200F\u202EHeavy load on most hardware.\u202C"
     }
   ],
+  "web.admin.settings.playback.transcoding.allowAv1": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAllow AV1 encoding\u202C"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.allowAv1Description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EWhen on, transcodes use AV1 for clients that support AV1 over HLS, on servers and transcode nodes with a hardware AV1 encoder. Other transcodes use HEVC or H.264.\u202C"
+    }
+  ],
   "web.admin.settings.playback.transcoding.allowHevc": [
     {
       "type": 0,
@@ -83030,6 +83042,12 @@
     {
       "type": 0,
       "value": "\u200F\u202EAllow 4K transcoding\u202C"
+    }
+  ],
+  "web.admin.settings.search.playback.setting.allowAv1Encoding": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAllow AV1 encoding\u202C"
     }
   ],
   "web.admin.settings.search.playback.setting.allowHevcEncoding": [

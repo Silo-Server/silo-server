@@ -72486,6 +72486,18 @@
       "value": "ज़्यादातर हार्डवेयर पर भारी लोड।"
     }
   ],
+  "web.admin.settings.playback.transcoding.allowAv1": [
+    {
+      "type": 0,
+      "value": "AV1 एन्कोडिंग की अनुमति"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.allowAv1Description": [
+    {
+      "type": 0,
+      "value": "चालू होने पर, हार्डवेयर AV1 एन्कोडर वाले सर्वर और ट्रांसकोड नोड पर, HLS के ज़रिए AV1 सपोर्ट करने वाले क्लाइंट के लिए ट्रांसकोड में AV1 इस्तेमाल होता है। बाकी ट्रांसकोड में HEVC या H.264 इस्तेमाल होता है।"
+    }
+  ],
   "web.admin.settings.playback.transcoding.allowHevc": [
     {
       "type": 0,
@@ -78522,6 +78534,12 @@
     {
       "type": 0,
       "value": "4K ट्रांसकोडिंग की अनुमति दें"
+    }
+  ],
+  "web.admin.settings.search.playback.setting.allowAv1Encoding": [
+    {
+      "type": 0,
+      "value": "AV1 एन्कोडिंग की अनुमति"
     }
   ],
   "web.admin.settings.search.playback.setting.allowHevcEncoding": [
@@ -117090,6 +117108,16 @@
       "value": "rule"
     }
   ],
+  "web.home.addRow.preview.rejected": [
+    {
+      "type": 0,
+      "value": "प्रीव्यू में यह पंक्ति नहीं दिखाई जा सकती: "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
   "web.home.addRow.preview.untitled": [
     {
       "type": 0,
@@ -138001,6 +138029,12 @@
     {
       "type": 0,
       "value": "फ़िल्म"
+    }
+  ],
+  "web.search.typePodcast": [
+    {
+      "type": 0,
+      "value": "पॉडकास्ट"
     }
   ],
   "web.search.typeSeason": [

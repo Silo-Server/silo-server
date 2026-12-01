@@ -66308,6 +66308,18 @@
       "value": "對大多數硬體而言負載很重。"
     }
   ],
+  "web.admin.settings.playback.transcoding.allowAv1": [
+    {
+      "type": 0,
+      "value": "允許 AV1 編碼"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.allowAv1Description": [
+    {
+      "type": 0,
+      "value": "開啟時，若伺服器或轉碼節點具備 AV1 硬體編碼器，轉碼會為支援透過 HLS 播放 AV1 的用戶端使用 AV1。其他轉碼則使用 HEVC 或 H.264。"
+    }
+  ],
   "web.admin.settings.playback.transcoding.allowHevc": [
     {
       "type": 0,
@@ -72329,6 +72341,12 @@
     {
       "type": 0,
       "value": "允許 4K 轉碼"
+    }
+  ],
+  "web.admin.settings.search.playback.setting.allowAv1Encoding": [
+    {
+      "type": 0,
+      "value": "允許 AV1 編碼"
     }
   ],
   "web.admin.settings.search.playback.setting.allowHevcEncoding": [
@@ -108381,6 +108399,16 @@
       "value": "rule"
     }
   ],
+  "web.home.addRow.preview.rejected": [
+    {
+      "type": 0,
+      "value": "預覽無法顯示這一列："
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
   "web.home.addRow.preview.untitled": [
     {
       "type": 0,
@@ -128280,6 +128308,12 @@
     {
       "type": 0,
       "value": "電影"
+    }
+  ],
+  "web.search.typePodcast": [
+    {
+      "type": 0,
+      "value": "Podcast"
     }
   ],
   "web.search.typeSeason": [

@@ -66130,6 +66130,18 @@
       "value": "대부분의 하드웨어에 부하가 커요."
     }
   ],
+  "web.admin.settings.playback.transcoding.allowAv1": [
+    {
+      "type": 0,
+      "value": "AV1 인코딩 허용"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.allowAv1Description": [
+    {
+      "type": 0,
+      "value": "켜면 하드웨어 AV1 인코더가 있는 서버와 트랜스코딩 노드에서, HLS를 통한 AV1을 지원하는 클라이언트에 AV1로 트랜스코딩해요. 그 밖의 트랜스코딩에는 HEVC 또는 H.264를 사용해요."
+    }
+  ],
   "web.admin.settings.playback.transcoding.allowHevc": [
     {
       "type": 0,
@@ -72135,6 +72147,12 @@
     {
       "type": 0,
       "value": "4K 트랜스코딩 허용"
+    }
+  ],
+  "web.admin.settings.search.playback.setting.allowAv1Encoding": [
+    {
+      "type": 0,
+      "value": "AV1 인코딩 허용"
     }
   ],
   "web.admin.settings.search.playback.setting.allowHevcEncoding": [
@@ -107667,6 +107685,16 @@
       "value": "rule"
     }
   ],
+  "web.home.addRow.preview.rejected": [
+    {
+      "type": 0,
+      "value": "이 행은 미리보기로 표시할 수 없어요: "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
   "web.home.addRow.preview.untitled": [
     {
       "type": 0,
@@ -127502,6 +127530,12 @@
     {
       "type": 0,
       "value": "영화"
+    }
+  ],
+  "web.search.typePodcast": [
+    {
+      "type": 0,
+      "value": "팟캐스트"
     }
   ],
   "web.search.typeSeason": [

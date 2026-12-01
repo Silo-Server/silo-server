@@ -66158,6 +66158,18 @@
       "value": "对大多数硬件负载很重。"
     }
   ],
+  "web.admin.settings.playback.transcoding.allowAv1": [
+    {
+      "type": 0,
+      "value": "允许AV1编码"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.allowAv1Description": [
+    {
+      "type": 0,
+      "value": "开启后，对于支持通过HLS播放AV1的客户端，配备硬件AV1编码器的服务器和转码节点会使用AV1进行转码。其他转码使用HEVC或H.264。"
+    }
+  ],
   "web.admin.settings.playback.transcoding.allowHevc": [
     {
       "type": 0,
@@ -72171,6 +72183,12 @@
     {
       "type": 0,
       "value": "允许4K转码"
+    }
+  ],
+  "web.admin.settings.search.playback.setting.allowAv1Encoding": [
+    {
+      "type": 0,
+      "value": "允许AV1编码"
     }
   ],
   "web.admin.settings.search.playback.setting.allowHevcEncoding": [
@@ -108085,6 +108103,16 @@
       "value": "rule"
     }
   ],
+  "web.home.addRow.preview.rejected": [
+    {
+      "type": 0,
+      "value": "预览无法显示此行："
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
   "web.home.addRow.preview.untitled": [
     {
       "type": 0,
@@ -127810,6 +127838,12 @@
     {
       "type": 0,
       "value": "电影"
+    }
+  ],
+  "web.search.typePodcast": [
+    {
+      "type": 0,
+      "value": "播客"
     }
   ],
   "web.search.typeSeason": [

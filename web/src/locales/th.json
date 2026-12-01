@@ -66662,6 +66662,18 @@
       "value": "สร้างภาระหนักให้ฮาร์ดแวร์ส่วนใหญ่"
     }
   ],
+  "web.admin.settings.playback.transcoding.allowAv1": [
+    {
+      "type": 0,
+      "value": "อนุญาตการเข้ารหัส AV1"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.allowAv1Description": [
+    {
+      "type": 0,
+      "value": "เมื่อเปิด การแปลงรหัสจะใช้ AV1 สำหรับไคลเอนต์ที่รองรับ AV1 ผ่าน HLS บนเซิร์ฟเวอร์และโหนดแปลงรหัสที่มีตัวเข้ารหัส AV1 แบบฮาร์ดแวร์ การแปลงรหัสอื่น ๆ ใช้ HEVC หรือ H.264"
+    }
+  ],
   "web.admin.settings.playback.transcoding.allowHevc": [
     {
       "type": 0,
@@ -72607,6 +72619,12 @@
     {
       "type": 0,
       "value": "อนุญาตการแปลงรหัส 4K"
+    }
+  ],
+  "web.admin.settings.search.playback.setting.allowAv1Encoding": [
+    {
+      "type": 0,
+      "value": "อนุญาตการเข้ารหัส AV1"
     }
   ],
   "web.admin.settings.search.playback.setting.allowHevcEncoding": [
@@ -108513,6 +108531,16 @@
       "value": "rule"
     }
   ],
+  "web.home.addRow.preview.rejected": [
+    {
+      "type": 0,
+      "value": "แสดงตัวอย่างของแถวนี้ไม่ได้: "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
   "web.home.addRow.preview.untitled": [
     {
       "type": 0,
@@ -128330,6 +128358,12 @@
     {
       "type": 0,
       "value": "ภาพยนตร์"
+    }
+  ],
+  "web.search.typePodcast": [
+    {
+      "type": 0,
+      "value": "พอดแคสต์"
     }
   ],
   "web.search.typeSeason": [

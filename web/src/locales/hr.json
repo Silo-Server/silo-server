@@ -80233,6 +80233,18 @@
       "value": "Veliko opterećenje za većinu hardvera."
     }
   ],
+  "web.admin.settings.playback.transcoding.allowAv1": [
+    {
+      "type": 0,
+      "value": "Dopusti kodiranje u AV1"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.allowAv1Description": [
+    {
+      "type": 0,
+      "value": "Kada je uključeno, transkod koristi AV1 za klijente koji podržavaju AV1 putem HLS-a, na poslužiteljima i čvorovima za transkod s hardverskim AV1 koderom. Ostali transkodovi koriste HEVC ili H.264."
+    }
+  ],
   "web.admin.settings.playback.transcoding.allowHevc": [
     {
       "type": 0,
@@ -86304,6 +86316,12 @@
     {
       "type": 0,
       "value": "Dopusti 4K transkodiranje"
+    }
+  ],
+  "web.admin.settings.search.playback.setting.allowAv1Encoding": [
+    {
+      "type": 0,
+      "value": "Dopusti kodiranje u AV1"
     }
   ],
   "web.admin.settings.search.playback.setting.allowHevcEncoding": [
@@ -128659,6 +128677,16 @@
       "value": "rule"
     }
   ],
+  "web.home.addRow.preview.rejected": [
+    {
+      "type": 0,
+      "value": "Pregled ne može prikazati ovaj redak: "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
   "web.home.addRow.preview.untitled": [
     {
       "type": 0,
@@ -150909,6 +150937,12 @@
     {
       "type": 0,
       "value": "Film"
+    }
+  ],
+  "web.search.typePodcast": [
+    {
+      "type": 0,
+      "value": "Podcast"
     }
   ],
   "web.search.typeSeason": [

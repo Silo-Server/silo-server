@@ -72618,6 +72618,18 @@
       "value": "Hohe Last auf der meisten Hardware."
     }
   ],
+  "web.admin.settings.playback.transcoding.allowAv1": [
+    {
+      "type": 0,
+      "value": "AV1-Kodierung erlauben"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.allowAv1Description": [
+    {
+      "type": 0,
+      "value": "Wenn aktiviert, verwenden Transkodierungen AV1 für Clients, die AV1 über HLS unterstützen, auf Servern und Transkodier-Knoten mit AV1-Hardware-Encoder. Andere Transkodierungen verwenden HEVC oder H.264."
+    }
+  ],
   "web.admin.settings.playback.transcoding.allowHevc": [
     {
       "type": 0,
@@ -78666,6 +78678,12 @@
     {
       "type": 0,
       "value": "4K-Transkodierung erlauben"
+    }
+  ],
+  "web.admin.settings.search.playback.setting.allowAv1Encoding": [
+    {
+      "type": 0,
+      "value": "AV1-Kodierung erlauben"
     }
   ],
   "web.admin.settings.search.playback.setting.allowHevcEncoding": [
@@ -117250,6 +117268,16 @@
       "value": "rule"
     }
   ],
+  "web.home.addRow.preview.rejected": [
+    {
+      "type": 0,
+      "value": "Die Vorschau kann diese Reihe nicht anzeigen: "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
   "web.home.addRow.preview.untitled": [
     {
       "type": 0,
@@ -138180,6 +138208,12 @@
     {
       "type": 0,
       "value": "Film"
+    }
+  ],
+  "web.search.typePodcast": [
+    {
+      "type": 0,
+      "value": "Podcast"
     }
   ],
   "web.search.typeSeason": [

@@ -72506,6 +72506,18 @@
       "value": "Zware belasting voor de meeste hardware."
     }
   ],
+  "web.admin.settings.playback.transcoding.allowAv1": [
+    {
+      "type": 0,
+      "value": "AV1-codering toestaan"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.allowAv1Description": [
+    {
+      "type": 0,
+      "value": "Als dit aan staat, gebruiken transcoderingen AV1 voor clients die AV1 via HLS ondersteunen, op servers en transcodenodes met een hardware-encoder voor AV1. Andere transcoderingen gebruiken HEVC of H.264."
+    }
+  ],
   "web.admin.settings.playback.transcoding.allowHevc": [
     {
       "type": 0,
@@ -78498,6 +78510,12 @@
     {
       "type": 0,
       "value": "4K-transcoderen toestaan"
+    }
+  ],
+  "web.admin.settings.search.playback.setting.allowAv1Encoding": [
+    {
+      "type": 0,
+      "value": "AV1-codering toestaan"
     }
   ],
   "web.admin.settings.search.playback.setting.allowHevcEncoding": [
@@ -117074,6 +117092,16 @@
       "value": "rule"
     }
   ],
+  "web.home.addRow.preview.rejected": [
+    {
+      "type": 0,
+      "value": "Het voorbeeld kan deze rij niet tonen: "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
   "web.home.addRow.preview.untitled": [
     {
       "type": 0,
@@ -137977,6 +138005,12 @@
     {
       "type": 0,
       "value": "Film"
+    }
+  ],
+  "web.search.typePodcast": [
+    {
+      "type": 0,
+      "value": "Podcast"
     }
   ],
   "web.search.typeSeason": [

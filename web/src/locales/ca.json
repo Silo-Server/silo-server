@@ -80225,6 +80225,18 @@
       "value": "Càrrega elevada a la majoria del maquinari."
     }
   ],
+  "web.admin.settings.playback.transcoding.allowAv1": [
+    {
+      "type": 0,
+      "value": "Permet la codificació AV1"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.allowAv1Description": [
+    {
+      "type": 0,
+      "value": "Quan està activat, les transcodificacions utilitzen AV1 per als clients que admeten AV1 per HLS, en servidors i nodes de transcodificació amb un codificador AV1 de maquinari. La resta de transcodificacions utilitzen HEVC o H.264."
+    }
+  ],
   "web.admin.settings.playback.transcoding.allowHevc": [
     {
       "type": 0,
@@ -86308,6 +86320,12 @@
     {
       "type": 0,
       "value": "Permet la transcodificació 4K"
+    }
+  ],
+  "web.admin.settings.search.playback.setting.allowAv1Encoding": [
+    {
+      "type": 0,
+      "value": "Permet la codificació AV1"
     }
   ],
   "web.admin.settings.search.playback.setting.allowHevcEncoding": [
@@ -128643,6 +128661,16 @@
       "value": "rule"
     }
   ],
+  "web.home.addRow.preview.rejected": [
+    {
+      "type": 0,
+      "value": "La previsualització no pot mostrar aquesta fila: "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
   "web.home.addRow.preview.untitled": [
     {
       "type": 0,
@@ -151025,6 +151053,12 @@
     {
       "type": 0,
       "value": "Pel·lícula"
+    }
+  ],
+  "web.search.typePodcast": [
+    {
+      "type": 0,
+      "value": "Pòdcast"
     }
   ],
   "web.search.typeSeason": [

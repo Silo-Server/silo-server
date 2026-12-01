@@ -79222,6 +79222,18 @@
       "value": "⟦Ĥéåṽý ļöåđ öñ ɱöšţ ĥåŕđŵåŕé.~~~~~~~~~~~~⟧"
     }
   ],
+  "web.admin.settings.playback.transcoding.allowAv1": [
+    {
+      "type": 0,
+      "value": "⟦Åļļöŵ ÅṼ1 éñçöđîñĝ~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.allowAv1Description": [
+    {
+      "type": 0,
+      "value": "⟦Ŵĥéñ öñ, ţŕåñšçöđéš ûšé ÅṼ1 ƒöŕ çļîéñţš ţĥåţ šûþþöŕţ ÅṼ1 öṽéŕ ĤĻŠ, öñ šéŕṽéŕš åñđ ţŕåñšçöđé ñöđéš ŵîţĥ å ĥåŕđŵåŕé ÅṼ1 éñçöđéŕ. Öţĥéŕ ţŕåñšçöđéš ûšé ĤÉṼÇ öŕ Ĥ.264.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
   "web.admin.settings.playback.transcoding.allowHevc": [
     {
       "type": 0,
@@ -85886,6 +85898,12 @@
     {
       "type": 0,
       "value": "⟦Åļļöŵ 4Ķ ţŕåñšçöđîñĝ~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.search.playback.setting.allowAv1Encoding": [
+    {
+      "type": 0,
+      "value": "⟦Åļļöŵ ÅṼ1 éñçöđîñĝ~~~~~~~~⟧"
     }
   ],
   "web.admin.settings.search.playback.setting.allowHevcEncoding": [
