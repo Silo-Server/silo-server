@@ -129,9 +129,9 @@ func (p *TranscodePool) MarkUnreachable(url string) bool {
 			continue
 		}
 		if p.unreachable == nil {
-			p.unreachable = make(map[string]time.Time)
+			p.unreachable = make(map[unreachableIdentity]time.Time)
 		}
-		p.unreachable[n.URL] = markedAt
+		p.unreachable[unreachableIdentity{id: n.ID, url: n.URL}] = markedAt
 		if !n.Healthy {
 			continue
 		}

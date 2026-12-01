@@ -15,17 +15,21 @@ import (
 type TranscodePool struct {
 	nodes []*Node
 	mu    sync.RWMutex
-	// unreachable holds the normalized URLs of nodes marked unreachable by
-	// MarkUnreachable and when they were marked. The mark has to outlive
-	// SetNodes, which the node configuration reconciliation calls every few
-	// seconds with the database rows, and those still carry the last sweep's
-	// verdict. A successful health result asked after the mark, or the node
-	// leaving the pool, clears it.
-	unreachable map[string]time.Time
+	// unreachable holds the identities of nodes marked unreachable by
+	// MarkUnreachable and when they were marked. The id keeps duplicate rows
+	// for one endpoint fenced independently; the normalized URL keeps a row
+	// repointed at another worker from inheriting its old mark. The mark has to
+	// outlive SetNodes, whose database rows still carry the last sweep's verdict.
+	unreachable map[unreachableIdentity]time.Time
 	// keyCheck, when set, reports whether a node id has a usable key (the
 	// credential registry's HasKey). Without it each node's KeyIssued stands
 	// in, which only a pool reload updates.
 	keyCheck atomic.Pointer[func(nodeID int) bool]
+}
+
+type unreachableIdentity struct {
+	id  int
+	url string
 }
 
 // NewTranscodePool creates an empty transcode pool.
@@ -42,20 +46,21 @@ func NewTranscodePool() *TranscodePool {
 func (p *TranscodePool) SetNodes(nodes []*Node) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	present := make(map[string]struct{}, len(nodes))
+	present := make(map[unreachableIdentity]struct{}, len(nodes))
 	for _, n := range nodes {
 		if n != nil {
 			n.URL = normalizeNodeURL(n.URL)
 			applyPhysicalGPUKeys(n)
-			present[n.URL] = struct{}{}
-			if _, marked := p.unreachable[n.URL]; marked {
+			identity := unreachableIdentity{id: n.ID, url: n.URL}
+			present[identity] = struct{}{}
+			if _, marked := p.unreachable[identity]; marked {
 				n.Healthy = false
 			}
 		}
 	}
-	for url := range p.unreachable {
-		if _, ok := present[url]; !ok {
-			delete(p.unreachable, url)
+	for identity := range p.unreachable {
+		if _, ok := present[identity]; !ok {
+			delete(p.unreachable, identity)
 		}
 	}
 	p.nodes = nodes
@@ -173,12 +178,12 @@ func (p *TranscodePool) acceptHealthLocked(id int, checkedURL string, healthy bo
 	}
 	for _, n := range p.nodes {
 		if n != nil && n.ID == id && sameNodeURL(n.URL, checkedURL) {
-			url := normalizeNodeURL(checkedURL)
-			markedAt, marked := p.unreachable[url]
+			identity := unreachableIdentity{id: id, url: normalizeNodeURL(checkedURL)}
+			markedAt, marked := p.unreachable[identity]
 			if marked && !checkedAt.After(markedAt) {
 				return false
 			}
-			delete(p.unreachable, url)
+			delete(p.unreachable, identity)
 			return true
 		}
 	}

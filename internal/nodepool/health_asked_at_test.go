@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"sync"
 	"testing"
+	"time"
 )
 
 // A start reserved while a health check is on its way back is not in that
@@ -108,5 +109,37 @@ func TestHealthAskedBeforeUnreachableMarkDoesNotRestoreNode(t *testing.T) {
 	checker.checkAll(context.Background())
 	if got := pool.FindByURL(node.URL); got == nil || !got.Healthy {
 		t.Fatalf("health result asked after the failure did not restore the node: %+v", got)
+	}
+}
+
+// Two rows may name the same endpoint. Recovering one row must not discard the
+// timestamp that still fences an older in-flight result for the other row.
+func TestFreshHealthForDuplicateURLDoesNotUnfenceOtherNode(t *testing.T) {
+	const nodeURL = "http://transcode"
+	pool := newKeyedTranscodePool()
+	pool.SetNodes([]*Node{
+		{ID: 1, Name: "gpu-a", Type: NodeTypeTranscode, URL: nodeURL, Enabled: true, Healthy: true},
+		{ID: 2, Name: "gpu-b", Type: NodeTypeTranscode, URL: nodeURL + "/", Enabled: true, Healthy: true},
+	})
+
+	staleAt := time.Now().Add(-time.Minute)
+	if !pool.MarkUnreachable(nodeURL) {
+		t.Fatal("connection failure did not mark the duplicate nodes unreachable")
+	}
+	freshAt := time.Now().Add(time.Minute)
+	pool.ApplyHealthReport(1, nodeURL, HealthReport{Healthy: true}, freshAt)
+	pool.ApplyHealthReport(2, nodeURL, HealthReport{Healthy: true}, staleAt)
+
+	nodes := pool.Nodes()
+	if !nodes[0].Healthy {
+		t.Fatalf("fresh health did not restore the first node: %+v", nodes[0])
+	}
+	if nodes[1].Healthy {
+		t.Fatalf("fresh health for the first node unfenced a stale result for the second: %+v", nodes[1])
+	}
+
+	pool.ApplyHealthReport(2, nodeURL, HealthReport{Healthy: true}, freshAt)
+	if got := pool.Nodes()[1]; !got.Healthy {
+		t.Fatalf("fresh health did not restore the second node: %+v", got)
 	}
 }
