@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ItemDetail, Season } from "@/api/types";
-import { FIELD_IMAGES } from "@/components/EditMetadataDialog.form";
+import { FIELD_BACKDROP, FIELD_IMAGES, FIELD_POSTER } from "@/components/EditMetadataDialog.form";
 import { FloatingSaveBarSlot } from "@/components/FloatingSaveBar";
 import { ArtworkOverview } from "./ArtworkOverview";
 import { useRefreshItemMetadata } from "@/hooks/queries/items";
@@ -197,5 +197,48 @@ describe("ArtworkOverview", () => {
 
     finishReset();
     await vi.waitFor(() => expect(lockPoster).toBeEnabled());
+  });
+
+  it("retains a saved slot lock for the next toggle even if the follow-up detail refetch fails", async () => {
+    catalogApi.fetchCatalogItemDetail
+      .mockResolvedValueOnce(season1Detail)
+      .mockRejectedValue(new Error("refetch failed"));
+    v2Api.v2.mockImplementation(
+      async (_op: string, args: { body: { locked_fields?: number[] } }) => ({
+        content_id: "season-1",
+        type: "season",
+        series_id: "series-1",
+        season_number: 1,
+        title: "Season 1",
+        poster_url: "/s1-poster.jpg",
+        backdrop_url: "/s1-backdrop.jpg",
+        locked_fields: args.body.locked_fields ?? [],
+        cast: [],
+        crew: [],
+        versions: [],
+        subtitles: [],
+        genres: [],
+        ratings: [],
+      }),
+    );
+
+    renderOverview();
+    const lockPoster = await screen.findByRole("button", { name: "Lock Season 1 Poster" });
+    const lockBackdrop = await screen.findByRole("button", { name: "Lock Season 1 Backdrop" });
+
+    fireEvent.click(lockPoster);
+    await vi.waitFor(() => expect(lockPoster).toHaveAttribute("aria-pressed", "true"));
+    await vi.waitFor(() => expect(lockBackdrop).toBeEnabled());
+
+    fireEvent.click(lockBackdrop);
+    await vi.waitFor(() => expect(v2Api.v2).toHaveBeenCalledTimes(2));
+    expect(v2Api.v2).toHaveBeenNthCalledWith(
+      2,
+      "PATCH /api/v2/admin/items/{id}/metadata",
+      expect.objectContaining({
+        path: { id: "season-1" },
+        body: { locked_fields: [FIELD_POSTER, FIELD_BACKDROP] },
+      }),
+    );
   });
 });

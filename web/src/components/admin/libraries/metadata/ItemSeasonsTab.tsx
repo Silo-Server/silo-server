@@ -2,7 +2,7 @@
 // season summary card, episode list, episode edit dialog, and still lock toggle.
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { ImageIcon, Loader2, Lock } from "lucide-react";
+import { ImageIcon, Loader2, Lock, RotateCw } from "lucide-react";
 import { catalogKeys } from "@/hooks/queries/keys";
 import {
   fetchCatalogSeasonEpisodes,
@@ -287,6 +287,14 @@ function SeasonBlock({
             setEditing(null);
           }}
           sectionRequest={editing.request}
+          banner={
+            seasonError ? (
+              <RefreshErrorNotice
+                isFetching={seasonFetching}
+                onRetry={() => void refetchSeason()}
+              />
+            ) : undefined
+          }
         />
       )}
       <EpisodeList
@@ -485,6 +493,11 @@ function EpisodeEditDialog({
         open
         onOpenChange={(open) => !open && onClose()}
         sectionRequest={sectionRequest}
+        banner={
+          isError ? (
+            <RefreshErrorNotice isFetching={isFetching} onRetry={() => void refetch()} />
+          ) : undefined
+        }
       />
     );
   }
@@ -530,21 +543,39 @@ function EpisodeStillLock({
   seriesImagesLocked: boolean;
 }) {
   const t = useT();
-  const { data: episode } = useCatalogItemDetail(contentId);
-  if (!episode) return null;
-  const episodeImagesLocked = episode.locked_fields?.includes(FIELD_IMAGES) ?? false;
+  const { data: episode, isError, isFetching, refetch } = useCatalogItemDetail(contentId);
+  if (!episode && !isError) return null;
+  const episodeImagesLocked = episode?.locked_fields?.includes(FIELD_IMAGES) ?? false;
   return (
-    <SlotLockToggle
-      owner={episode}
-      field={FIELD_STILL}
-      inheritedLock={seriesImagesLocked || episodeImagesLocked}
-      label={t("web.admin.metadata.lock.still")}
-      lockedHint={t("web.admin.metadata.lock.stillLockedHint")}
-      unlockedHint={t("web.admin.metadata.lock.stillUnlockedHint")}
-      className="absolute end-1.5 top-1.5 bg-black/75 backdrop-blur-sm"
-      stateClassName={(locked) =>
-        locked ? "text-amber-300 hover:text-amber-200" : "text-white/85 hover:text-white"
-      }
-    />
+    <div className="absolute end-1.5 top-1.5 flex items-center gap-1">
+      {isError && (
+        <span role="alert" className="inline-flex">
+          <button
+            type="button"
+            disabled={isFetching}
+            title={t("web.admin.metadata.loadFailed")}
+            onClick={() => void refetch()}
+            className="bg-destructive-fill text-destructive-foreground focus-visible:ring-ring/50 inline-flex min-h-6 items-center gap-1 rounded-md px-1.5 text-[0.625rem] font-medium outline-none focus-visible:ring-[3px] disabled:opacity-50"
+          >
+            <RotateCw className={cn("size-3", isFetching && "animate-spin")} aria-hidden />
+            {t("web.admin.metadata.retry")}
+          </button>
+        </span>
+      )}
+      {episode && (
+        <SlotLockToggle
+          owner={episode}
+          field={FIELD_STILL}
+          inheritedLock={seriesImagesLocked || episodeImagesLocked}
+          label={t("web.admin.metadata.lock.still")}
+          lockedHint={t("web.admin.metadata.lock.stillLockedHint")}
+          unlockedHint={t("web.admin.metadata.lock.stillUnlockedHint")}
+          className="bg-black/75 backdrop-blur-sm"
+          stateClassName={(locked) =>
+            locked ? "text-amber-300 hover:text-amber-200" : "text-white/85 hover:text-white"
+          }
+        />
+      )}
+    </div>
   );
 }

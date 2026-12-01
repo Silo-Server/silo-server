@@ -39,7 +39,9 @@ vi.mock("@/hooks/queries/catalogRead", async (importOriginal) => {
   };
 });
 vi.mock("@/components/EditMetadataDialog", () => ({
-  default: () => null,
+  default: ({ banner }: { banner?: React.ReactNode }) => (
+    <div data-testid="episode-edit-dialog">{banner}</div>
+  ),
   EditMetadataPanel: () => null,
 }));
 vi.mock("@/hooks/useIsActingAdmin", () => ({ useIsActingAdmin: () => true }));
@@ -84,6 +86,7 @@ function renderWorkspace() {
       <ItemWorkspace id="series-1" initialSeason={1} />
     </QueryClientProvider>,
   );
+  return client;
 }
 
 describe("ItemWorkspace error recovery", () => {
@@ -131,5 +134,36 @@ describe("ItemWorkspace error recovery", () => {
     const dialog = await screen.findByRole("dialog");
     expect(await within(dialog).findByRole("button", { name: "Try again" })).toBeInTheDocument();
     expect(within(dialog).getAllByRole("button", { name: "Close" }).length).toBeGreaterThan(0);
+  });
+
+  it("shows a stale-data retry notice in the episode editor and still lock on background refresh failure", async () => {
+    const episodeDetail = {
+      content_id: "ep-1",
+      type: "episode",
+      series_id: "series-1",
+      season_number: 1,
+      episode_number: 1,
+      title: "Pilot",
+      locked_fields: [],
+    } as unknown as ItemDetail;
+    let epCalls = 0;
+    catalogApi.fetchCatalogItemDetail.mockImplementation((id: string) => {
+      if (id === "series-1") return Promise.resolve(series);
+      if (id === "season-1") return Promise.resolve(season1Detail);
+      epCalls += 1;
+      return epCalls === 1
+        ? Promise.resolve(episodeDetail)
+        : Promise.reject(new Error("refresh failed"));
+    });
+    catalogApi.fetchCatalogSeasonEpisodes.mockResolvedValue({ episodes: [episode1] });
+
+    const client = renderWorkspace();
+    fireEvent.click(await screen.findByRole("button", { name: "Edit episode" }));
+    const editor = await screen.findByTestId("episode-edit-dialog");
+
+    // Trigger a failing background refetch while cached episode detail is displayed.
+    await client.refetchQueries({ queryKey: ["catalog", "items", "ep-1", "detail", "default"] });
+    expect(await within(editor).findByRole("button", { name: "Try again" })).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Try again" }).length).toBeGreaterThanOrEqual(2);
   });
 });

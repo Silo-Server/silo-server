@@ -383,10 +383,36 @@ export function useUpdateItemMetadata(contentId: string) {
           retryAuthentication: false,
         }),
       ),
-    // Returning the refetch keeps the save pending until the item is
-    // refetched. A reopened Edit Metadata seeds its form, and the whole lock
-    // list it sends, from the item, so it must not see the pre-save item.
-    onSuccess: () => {
+    // Write the PATCH response into cached detail entries immediately so a
+    // failed follow-up refetch cannot leave stale locked_fields behind for the
+    // next toggle or edit, while keeping viewer-scoped fields and sized artwork
+    // URLs intact until the full detail refetch settles. Returning the refetch
+    // keeps the save pending until the refetch finishes.
+    onSuccess: (updated) => {
+      updateCatalogItemDetail(queryClient, contentId, (current) => ({
+        ...current,
+        ...updated,
+        poster_url: current.poster_url || updated.poster_url,
+        backdrop_url: current.backdrop_url || updated.backdrop_url,
+        logo_url: current.logo_url || updated.logo_url,
+        user_data: updated.user_data ?? current.user_data,
+        user_state: updated.user_state ?? current.user_state,
+        user_rating: updated.user_rating ?? current.user_rating,
+        effective_subtitle_language:
+          updated.effective_subtitle_language ?? current.effective_subtitle_language,
+        effective_subtitle_mode: updated.effective_subtitle_mode ?? current.effective_subtitle_mode,
+        effective_show_forced_subtitles:
+          updated.effective_show_forced_subtitles ?? current.effective_show_forced_subtitles,
+        effective_subtitle_track_signature:
+          updated.effective_subtitle_track_signature ?? current.effective_subtitle_track_signature,
+        effective_version_resolution:
+          updated.effective_version_resolution ?? current.effective_version_resolution,
+        effective_version_hdr: updated.effective_version_hdr ?? current.effective_version_hdr,
+        effective_version_codec_video:
+          updated.effective_version_codec_video ?? current.effective_version_codec_video,
+        effective_version_edition_key:
+          updated.effective_version_edition_key ?? current.effective_version_edition_key,
+      }));
       toast.success(t("web.item.toast.metadataSaved"));
       return invalidateMediaSurfaceQueries(queryClient, { itemId: contentId }).then(() => {
         bumpHomeRefreshSignal(queryClient);

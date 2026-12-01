@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback, useId } from "react";
+import { useState, useMemo, useCallback, useId, type ReactNode } from "react";
 import { Lock, Unlock } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -85,6 +85,8 @@ interface EditMetadataDialogProps {
   hideImages?: boolean;
   /** Opens this section; a new request object opens it again. */
   sectionRequest?: SectionRequest;
+  /** Optional inline notice shown below the dialog header (e.g. stale refresh warning). */
+  banner?: ReactNode;
 }
 
 /** Asks an inline editor to show a section, keeping its unsaved edits. */
@@ -145,6 +147,7 @@ function EditMetadataForm({
   flush = false,
   hideImages = false,
   sectionRequest,
+  banner,
 }: EditMetadataDialogProps) {
   const t = useT();
   const [activeSection, setActiveSection] = useState<Section>(sectionRequest?.section ?? "general");
@@ -411,6 +414,8 @@ function EditMetadataForm({
             )}
           </Header>
         )}
+
+        {banner ? <div className="shrink-0 px-5 pt-3">{banner}</div> : null}
 
         {/* The dialog keeps one height for every section, so its section list
             and buttons stay put. A flex-1 basis would override that height and
