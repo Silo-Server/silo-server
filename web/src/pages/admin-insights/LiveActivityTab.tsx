@@ -1522,6 +1522,7 @@ function ViewerCell({
               type="button"
               onClick={() => onIPLookup(clientIP)}
               title={clientIPTitle}
+              dir="ltr"
               className={`${ROW_LINK_CLASS} min-w-0 tabular-nums`}
             >
               <RowLinkText>{clientIP}</RowLinkText>
@@ -1858,7 +1859,7 @@ function PlaybackExpandedPanel({
                   title={t("web.admin.activity.ipLookup.heading")}
                   className={`${ROW_LINK_CLASS} ms-1 tabular-nums`}
                 >
-                  {clientIP}
+                  <span dir="ltr">{clientIP}</span>
                 </button>
               ) : null}
             </dd>
