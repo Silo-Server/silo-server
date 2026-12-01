@@ -119,6 +119,7 @@ type SourceExecutionMetadataV3 struct {
 	VideoCodec                 string
 	VideoProfile               string
 	VideoBitDepth              int
+	VideoProgressive           bool
 	SoftwareVideoDecode        bool
 	DurationSeconds            float64
 	ToneMapSourceKind          tonemap.SourceKind
