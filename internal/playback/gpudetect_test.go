@@ -794,8 +794,8 @@ func TestSupportsOverlayCUDAProbe(t *testing.T) {
 	dir := t.TempDir()
 	recovering := fakeFFmpegBinary{path: filepath.Join(dir, "ffmpeg"), logPath: filepath.Join(dir, "probe.log")}
 	marker := filepath.Join(dir, "overlay-ok")
-	script := "#!/bin/sh\nprintf '%s\\n' \"$*\" >> " + recovering.logPath + "\n" +
-		"[ -f " + marker + " ] && exit 0\necho \"No such filter: 'overlay_cuda'\" >&2\nexit 1\n"
+	script := fmt.Sprintf("#!/bin/sh\nprintf '%%s\\n' \"$*\" >> %q\n[ -f %q ] && exit 0\necho \"No such filter: 'overlay_cuda'\" >&2\nexit 1\n",
+		recovering.logPath, marker)
 	if err := os.WriteFile(recovering.path, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
