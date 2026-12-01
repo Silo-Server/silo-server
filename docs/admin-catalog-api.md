@@ -938,9 +938,10 @@ URL. This is synchronous and may fail after upload; it is not a persisted job
 or replay-safe operation. Both web retry layers are disabled.
 
 `POST /api/v2/admin/items/{id}/images/upload` takes a multipart form with
-`type` (`poster`, `backdrop` or `logo`) and `image`, a JPEG, PNG or WebP file
-of at most 10 MiB. Movies and series take all three types and seasons take a
-poster; episodes and other item types return `422`. The bytes decide the
+`type` (`poster`, `backdrop`, `logo` or `still`) and `image`, a JPEG, PNG or
+WebP file of at most 10 MiB. Movies and series take `poster`, `backdrop` and
+`logo`, seasons take `poster` and `backdrop`, and episodes take `still` (when
+`episode_stills` is advertised); any other type or item type returns `422`. The bytes decide the
 format, not the part's declared type, so a part sent as
 `application/octet-stream` is accepted when the image is. Anything else
 returns `422`, except that a JPEG or PNG over 4 megapixels whose header reads

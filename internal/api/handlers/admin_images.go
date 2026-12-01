@@ -509,7 +509,7 @@ func episodeProviderIDs(ep *models.Episode) map[string]string {
 }
 
 // publishItemImage publishes a cached image as the target's artwork, records
-// its source and sets the images lock.
+// its source and locks that image's slot on the target.
 func (h *AdminImageHandler) publishItemImage(ctx context.Context, contentID string, resolved *resolvedItem, imageType metadata.ImageType, result *metadata.ApplyItemImageResult, sourcePath string) (AdminItemImageResult, error) {
 	err := h.detailSvc.PublishArtworkSelection(ctx, catalog.ArtworkSelection{
 		TargetType:      resolved.contentType,
