@@ -13,7 +13,8 @@
 // The two library folders, <root>/movies and <root>/tv, must exist on the
 // importing server and stay empty. A scan of an empty folder that still has
 // cataloged files leaves them in place and reports an empty_root warning.
-// The same flags and seed always write the same catalog.
+// The same flags always write the same catalog: dates count back from -now,
+// which defaults to a fixed day rather than today.
 package main
 
 import (
@@ -36,11 +37,15 @@ func main() {
 	root := flag.String("root", "", "directory on the importing server that holds the movies and tv library folders (required)")
 	seed := flag.Uint64("seed", 1, "random seed")
 	out := flag.String("out", "", "path of the .json.gz bundle to write (required)")
+	now := flag.String("now", "2026-01-01", "date every generated date counts back from (YYYY-MM-DD)")
 	flag.Parse()
 
 	spec, err := buildSpec(*tier, *movies, *series, *episodes)
 	if err == nil && (*root == "" || *out == "") {
 		err = errors.New("-root and -out are required")
+	}
+	if err == nil {
+		spec.Now, err = time.Parse(time.DateOnly, *now)
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "catalogsynth:", err)

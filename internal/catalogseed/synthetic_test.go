@@ -22,7 +22,7 @@ var syntheticTestNow = time.Date(2026, time.June, 1, 12, 0, 0, 0, time.UTC)
 // silently drops records whose parent is missing, so the bundle has to hold
 // exactly what it reports, with every reference resolvable.
 func TestSyntheticBundleIsExactAndRepeatable(t *testing.T) {
-	spec := SyntheticSpec{Movies: 40, Series: 12, Episodes: 300, Root: "/synthetic", Seed: 7, Now: syntheticTestNow}
+	spec := SyntheticSpec{Movies: 2_000, Series: 200, Episodes: 4_000, Root: "/synthetic", Seed: 7, Now: syntheticTestNow}
 	var first, second bytes.Buffer
 	if _, err := WriteSyntheticBundle(&first, spec); err != nil {
 		t.Fatal(err)
@@ -64,10 +64,17 @@ func TestSyntheticBundleIsExactAndRepeatable(t *testing.T) {
 	for _, library := range bundle.Libraries {
 		roots[library.ExportedID] = library.Paths[0] + "/"
 	}
+	// media_files.file_path is unique: a repeat fails a COPY import outright
+	// and is dropped by an upsert.
+	paths := map[string]bool{}
 	for _, file := range bundle.Files {
 		if !ids[file.ContentID] || (file.EpisodeID != "" && !ids[file.EpisodeID]) || !strings.HasPrefix(file.FilePath, roots[file.MediaFolderID]) {
 			t.Fatalf("file %s has an unknown owner or sits outside its library", file.FilePath)
 		}
+		if paths[file.FilePath] {
+			t.Fatalf("file path %s repeats", file.FilePath)
+		}
+		paths[file.FilePath] = true
 	}
 }
 

@@ -714,7 +714,7 @@ func importEpisodeProviderIDs(ctx context.Context, tx pgx.Tx, episodes []Episode
 				WHERE e.content_id = s.content_id
 				  AND e.xmin = pg_current_xact_id()::xid
 				  AND e.`+column.name+` <> s.id
-				  AND NOT EXISTS (SELECT 1 FROM episodes o WHERE o.`+column.name+` = s.id)`,
+				  AND NOT EXISTS (SELECT 1 FROM episodes o WHERE o.`+column.name+` = s.id AND o.`+column.name+` <> '')`,
 				contentIDs[start:end], ids[start:end]); err != nil {
 				return fmt.Errorf("importing episode %s: %w", column.name, err)
 			}

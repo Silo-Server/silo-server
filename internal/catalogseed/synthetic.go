@@ -2,6 +2,7 @@ package catalogseed
 
 import (
 	"bufio"
+	"cmp"
 	"compress/gzip"
 	"errors"
 	"fmt"
@@ -9,6 +10,7 @@ import (
 	"math"
 	"math/rand/v2"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -332,7 +334,8 @@ func (g *syntheticGenerator) series(i int) *syntheticSeries {
 	// Split the series' episodes into seasons of a length typical of its
 	// format. A long-running series gets a few specials as season 0.
 	remaining := g.episodeCounts[i]
-	seasonLength := pick(rng, []int{6, 8, 10, 10, 12, 13, 13, 16, 20, 22, 24})
+	// At most 40 seasons, so the longest series still premieres in living memory.
+	seasonLength := max(pick(rng, []int{6, 8, 10, 10, 12, 13, 13, 16, 20, 22, 24}), (remaining+39)/40)
 	specials := 0
 	if remaining >= 20 && rng.IntN(100) < 15 {
 		specials = 1 + rng.IntN(3)
@@ -491,7 +494,9 @@ func (g *syntheticGenerator) baseItem(rng *rand.Rand, id, itemType, title string
 }
 
 // syntheticEpisodeCounts spreads spec.Episodes over the series with a long
-// tail: most series are short, a few run to hundreds of episodes.
+// tail: most series are short, and the longest run to about ten times the
+// average. Each series has at least one episode, and the rounding remainder
+// goes one episode each to the series that rounding cut most.
 func syntheticEpisodeCounts(spec SyntheticSpec) []int {
 	counts := make([]int, spec.Series)
 	if spec.Series == 0 {
@@ -501,33 +506,42 @@ func syntheticEpisodeCounts(spec SyntheticSpec) []int {
 	weights := make([]float64, spec.Series)
 	var total float64
 	for i := range weights {
-		weights[i] = math.Exp(rng.NormFloat64() * 1.1)
+		weights[i] = min(20, math.Exp(rng.NormFloat64()*1.1))
 		total += weights[i]
 	}
-	extra := spec.Episodes - spec.Series // every series has one
+	extra := spec.Episodes - spec.Series
+	cut := make([]float64, spec.Series)
 	assigned := 0
-	largest := 0
 	for i, w := range weights {
-		counts[i] = 1 + int(float64(extra)*w/total)
+		share := float64(extra) * w / total
+		counts[i] = 1 + int(share)
+		cut[i] = share - math.Floor(share)
 		assigned += counts[i]
-		if counts[i] > counts[largest] {
-			largest = i
-		}
 	}
-	counts[largest] += spec.Episodes - assigned
+	order := make([]int, spec.Series)
+	for i := range order {
+		order[i] = i
+	}
+	slices.SortStableFunc(order, func(a, b int) int { return cmp.Compare(cut[b], cut[a]) })
+	for _, i := range order[:spec.Episodes-assigned] {
+		counts[i]++
+	}
 	return counts
 }
 
 func (g *syntheticGenerator) movieFiles(m syntheticMovie) []FileRecord {
 	rng := m.rng
-	dir := fmt.Sprintf("%s/%s (%d)", g.moviesRoot, safeName(m.item.Title), m.item.Year)
+	// Titles repeat, so the folder carries the provider ID, as libraries
+	// named for Plex and Jellyfin do; every file path is then unique.
+	folder := fmt.Sprintf("%s (%d) {tmdb-%s}", safeName(m.item.Title), m.item.Year, m.item.TmdbID)
+	dir := g.moviesRoot + "/" + folder
 	versions := []string{pick(rng, []string{res1080, res1080, res1080, res720, res2160, res480})}
 	if rng.IntN(100) < 8 && versions[0] != res2160 {
 		versions = append(versions, res2160)
 	}
 	files := make([]FileRecord, 0, len(versions))
 	for _, resolution := range versions {
-		name := fmt.Sprintf("%s (%d) - %s.mkv", safeName(m.item.Title), m.item.Year, resolution)
+		name := fmt.Sprintf("%s - %s.mkv", folder, resolution)
 		file := syntheticFile(rng, dir+"/"+name, resolution, m.item.Runtime*60, m.item.CreatedAt)
 		file.ContentID = m.item.ContentID
 		file.MediaFolderID = syntheticMoviesFolderID
@@ -538,7 +552,7 @@ func (g *syntheticGenerator) movieFiles(m syntheticMovie) []FileRecord {
 
 func (g *syntheticGenerator) episodeFile(s *syntheticSeries, season *syntheticSeason, episode EpisodeRecord, rng *rand.Rand) FileRecord {
 	show := fmt.Sprintf("%s (%d)", safeName(s.item.Title), s.item.Year)
-	dir := fmt.Sprintf("%s/%s/Season %02d", g.seriesRoot, show, season.record.SeasonNumber)
+	dir := fmt.Sprintf("%s/%s {tvdb-%s}/Season %02d", g.seriesRoot, show, s.item.TvdbID, season.record.SeasonNumber)
 	name := fmt.Sprintf("%s - S%02dE%02d - %s.mkv", show, episode.SeasonNumber, episode.EpisodeNumber, safeName(episode.Title))
 	resolution := pick(rng, []string{res1080, res1080, res720, res2160})
 	file := syntheticFile(rng, dir+"/"+name, resolution, episode.Runtime*60, episode.CreatedAt)
