@@ -1,0 +1,6 @@
+{
+  "installation_id": "bench-installation-${identity}-${worker}",
+  "sequence": ${seq},
+  "position": ${seq},
+  "is_paused": false
+}
