@@ -918,7 +918,7 @@ var buildFFmpegArgsEmitsRecipeTokensCases = []ffmpegArgsTokenCase{
 		want: []string{
 			"-init_hw_device cuda=cu -filter_hw_device cu -hwaccel cuda -hwaccel_device cu -hwaccel_output_format cuda -noautorotate",
 			"-filter_complex [0:v:0]bwdif_cuda=mode=send_frame:deint=interlaced[vdeint];[vdeint]scale_cuda=format=yuv420p[vmain];" +
-				"[0:s:1]scale=out_color_matrix=bt709:out_range=tv,format=yuva420p,hwupload[sub];" +
+				"[0:s:1]format=yuva420p,hwupload[sub];" +
 				"[vmain][sub]overlay_cuda=eof_action=pass,scale_cuda=w=-2:h=720:format=nv12[vout]",
 			"-map [vout]", "-c:v h264_nvenc",
 		},
@@ -963,7 +963,7 @@ var buildFFmpegArgsEmitsRecipeTokensCases = []ffmpegArgsTokenCase{
 		want: []string{
 			"-filter_complex [0:v:0]" + tonemap.SourceParameters(tonemap.SourceDolbyVision) + "," + tonemap.CUDAFilter(tonemap.SourceDolbyVision) +
 				",scale_cuda=format=yuv420p[vmain];" +
-				"[0:s:2]scale=out_color_matrix=bt709:out_range=tv,format=yuva420p,hwupload[sub];" +
+				"[0:s:2]format=yuva420p,hwupload[sub];" +
 				"[vmain][sub]overlay_cuda=eof_action=pass,scale_cuda=w=-2:h=1080:format=nv12," + tonemap.HDRMetadataRemovalFilter() + "[vout]",
 		},
 		forbid: []string{"hwdownload", "hwupload_cuda", "split=3"},

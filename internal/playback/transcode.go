@@ -2324,7 +2324,13 @@ const (
 const (
 	vaapiBitmapSubtitleUploadFilter  = "format=bgra,hwupload"
 	openCLBitmapSubtitleUploadFilter = "scale=out_color_matrix=bt709:out_range=tv,format=yuva420p,hwupload=derive_device=opencl"
-	cudaBitmapSubtitleUploadFilter   = "scale=out_color_matrix=bt709:out_range=tv,format=yuva420p,hwupload"
+	// The CUDA upload leaves the subtitle's matrix and range to FFmpeg: from
+	// 7.1, filter links negotiate both, and overlay_cuda needs its two inputs
+	// to agree. Decoded CUDA frames keep the source's tags (BT.601, untagged,
+	// BT.709) and cannot be converted on the GPU link, so pinning the subtitle
+	// to BT.709 fails graph setup for every source not tagged BT.709. Left
+	// open, the CPU conversion before hwupload matches the video.
+	cudaBitmapSubtitleUploadFilter = "format=yuva420p,hwupload"
 
 	overlayVAAPIFilter  = "overlay_vaapi=eof_action=pass"
 	overlayOpenCLFilter = "overlay_opencl=eof_action=pass"

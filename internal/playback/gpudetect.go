@@ -1502,7 +1502,9 @@ func probeFFmpegOverlayCUDAContext(ctx context.Context, ffmpegPath, device strin
 // CUDA GPU bitmap subtitle compositing. It exercises the exact CUDA device
 // init, hwupload, yuv420p/yuva420p format negotiation (compatible with both
 // upstream FFmpeg 6.x and jellyfin-ffmpeg 8.x), overlay_cuda kernel launch,
-// and NV12 output conversion without consuming an NVENC encoder session.
+// and NV12 output conversion without consuming an NVENC encoder session. The
+// main frame is tagged BT.601 on the GPU, as a decoded SD frame is, so the
+// colorspace negotiation FFmpeg 7.1+ runs on the real graph runs here too.
 func overlayCUDASmokeArgs(device string) []string {
 	args := []string{ffmpegFlagHideBanner, ffmpegFlagNoStdin, ffmpegFlagLogLevel, ffmpegLogLevelError}
 	args = append(args, tonemap.CUDAInitDeviceArgs(nvencFilterDeviceAlias, device)...)
@@ -1511,8 +1513,8 @@ func overlayCUDASmokeArgs(device string) []string {
 		"-f", ffmpegInputFormatLavfiV3, "-i", "color=s=64x64:d=0.04",
 		"-f", ffmpegInputFormatLavfiV3, "-i", "color=c=red@0.5:s=32x32:d=0.04",
 		"-filter_complex",
-		"[0:v]format=nv12,hwupload,scale_cuda=format=yuv420p[m];"+
-			"[1:v]scale=out_color_matrix=bt709:out_range=tv,format=yuva420p,hwupload[s];"+
+		"[0:v]format=nv12,hwupload,setparams=colorspace=smpte170m:range=tv,scale_cuda=format=yuv420p[m];"+
+			"[1:v]"+cudaBitmapSubtitleUploadFilter+"[s];"+
 			"[m][s]overlay_cuda=eof_action=pass,scale_cuda=format=nv12[out]",
 		"-map", "[out]",
 		"-frames:v", "1",
