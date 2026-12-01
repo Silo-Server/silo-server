@@ -44,7 +44,8 @@ type TUFTrustRootOptions struct {
 	// can choose which signatures verify. It is created with mode 0700. While
 	// privatedir.Ensure refuses it, because another local account owns it or
 	// could write it, nothing in it is read: the TUFTrustRoot logs why and
-	// caches in a private temporary directory instead (useCacheDir).
+	// caches in a private temporary directory until the process exits
+	// (useCacheDir).
 	CacheDir string
 	// Transport carries the TUF fetches. Requests carry no private-access
 	// mark, so a netguard transport limits them to public addresses.
@@ -78,10 +79,10 @@ type TUFTrustRoot struct {
 	// after a refresh succeeds.
 	refreshFailedAt time.Time
 	// cacheDir is the cache the current verification uses: opts.CacheDir,
-	// or tempDir while privatedir refuses opts.CacheDir (useCacheDir).
+	// or tempDir once privatedir has refused opts.CacheDir (useCacheDir).
 	cacheDir string
 	// tempDir is the temporary cache this TUFTrustRoot last created; empty
-	// until opts.CacheDir is first refused.
+	// until opts.CacheDir is refused.
 	tempDir string
 }
 
@@ -162,31 +163,48 @@ func (t *TUFTrustRoot) acquire(ctx context.Context) error {
 }
 
 // useCacheDir checks the cache directory before each use and sets cacheDir.
-// While privatedir refuses opts.CacheDir, typically because a host widened a
-// bind mount's permissions, it uses tempDir instead, creating a new one with
-// os.MkdirTemp when there is none or it stopped being private. Temporary
-// caches start empty and are not removed.
+// Once privatedir refuses opts.CacheDir, typically because a host widened a
+// bind mount's permissions, this TUFTrustRoot caches in tempDir until the
+// process exits, creating a new one with os.MkdirTemp whenever the current
+// one stops being private. It does not go back to opts.CacheDir: that cache
+// may be stale, and it held whatever was written while it was refused.
+// Temporary caches start empty and are not removed.
 func (t *TUFTrustRoot) useCacheDir(ctx context.Context) error {
 	if t.opts.CacheDir == "" {
 		return fmt.Errorf("%w: no TUF cache directory configured", ErrTrustCacheUnusable)
 	}
-	err := privatedir.Ensure(t.opts.CacheDir)
+	current := t.opts.CacheDir
+	if t.tempDir != "" {
+		current = t.tempDir
+	}
+	err := privatedir.Ensure(current)
 	if err == nil {
-		t.cacheDir = t.opts.CacheDir
+		t.cacheDir = current
 		return nil
 	}
-	if t.tempDir != "" && privatedir.Ensure(t.tempDir) == nil {
-		t.cacheDir = t.tempDir
-		return nil
-	}
-	dir, tempErr := os.MkdirTemp("", "silo-sigstore-tuf-")
+	dir, tempErr := newTempCacheDir()
 	if tempErr != nil {
 		return fmt.Errorf("%w: TUF cache dir %w; no temporary one either: %w", ErrTrustCacheUnusable, err, tempErr)
 	}
-	slog.WarnContext(ctx, "Sigstore TUF cache dir refused; caching in a temporary directory",
+	slog.WarnContext(ctx, "Sigstore TUF cache dir refused; caching in a temporary directory until restart",
 		"component", "plugins", "error", err, "temporary_dir", dir)
 	t.tempDir, t.cacheDir = dir, dir
 	return nil
+}
+
+// newTempCacheDir creates a temporary TUF cache directory and checks it as
+// any other cache directory, since a temp filesystem can widen modes or map
+// owners.
+func newTempCacheDir() (string, error) {
+	dir, err := os.MkdirTemp("", "silo-sigstore-tuf-")
+	if err != nil {
+		return "", err
+	}
+	if err := privatedir.Ensure(dir); err != nil {
+		_ = os.Remove(dir)
+		return "", err
+	}
+	return dir, nil
 }
 
 // noteFailure records a failed load as a failed refresh, unless ctx ended,

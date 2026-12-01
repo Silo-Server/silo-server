@@ -44,8 +44,7 @@ func TestTUFTrustRootFailsClosedWithoutCache(t *testing.T) {
 // A cache directory another local account could write, as a host can leave a
 // bind-mounted plugin cache, is never used: the cached root.json decides which
 // signatures verify. The trust root still loads, from a new private directory
-// under the temp dir, and nothing is written to the refused one until it is
-// private again.
+// under the temp dir, and nothing is written to the refused one.
 func TestTUFTrustRootReplacesCacheOthersCanWrite(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("privatedir checks ownership and mode only on unix")
@@ -98,15 +97,16 @@ func TestTUFTrustRootReplacesCacheOthersCanWrite(t *testing.T) {
 		t.Fatalf("temporary cache dirs = %v, want a second one", replacements)
 	}
 
-	// Once the configured directory is private again, it is used again.
+	// A refused directory stays unused until restart, even once it is
+	// private again: it may be stale, and it held whatever others wrote.
 	if err := os.Chmod(refused, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := trust.TrustedMaterial(context.Background()); err != nil {
 		t.Fatalf("TrustedMaterial() after the cache dir was made private error = %v", err)
 	}
-	if entries, err := os.ReadDir(refused); err != nil || len(entries) == 0 {
-		t.Fatalf("cache dir holds %d entries (err %v), want it in use again", len(entries), err)
+	if entries, err := os.ReadDir(refused); err != nil || len(entries) != 0 {
+		t.Fatalf("refused cache dir holds %d entries (err %v), want it unused until restart", len(entries), err)
 	}
 }
 
