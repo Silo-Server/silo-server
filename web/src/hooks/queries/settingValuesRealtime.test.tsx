@@ -4,7 +4,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, waitFor } from "@testing-library/react";
 
 import { SETTING_KEYS } from "@/lib/settingsContract";
-import { libraryKeys, mediaSurfaceKeys, sectionKeys } from "./keys";
+import { adminKeys, deviceKeys, libraryKeys, mediaSurfaceKeys, sectionKeys } from "./keys";
+import { ACCOUNT_DEVICES_QUERY, ACCOUNT_SETTINGS_QUERY, adminUsersKey } from "./admin/userKeys";
 import { storage } from "@/utils/storage";
 import {
   effectiveSettingsQueryKey,
@@ -154,6 +155,37 @@ describe("useSettingValuesRealtime", () => {
         }),
       );
     await waitFor(() => expect(queryClient.getQueryState(librariesKey)?.isInvalidated).toBe(true));
+  });
+
+  // Another tab or device changing a device-level value changes the override
+  // counts the device lists show; other scopes leave them alone.
+  it.each([
+    ["profile_device", true],
+    ["profile", false],
+  ])("marks the device lists stale after a %s change: %s", async (scope, stale) => {
+    const { queryClient, wrapper } = createHarness();
+    const deviceLists = [
+      deviceKeys.list("own"),
+      adminKeys.devices(),
+      [...adminUsersKey(), ACCOUNT_DEVICES_QUERY, 1],
+      [...adminUsersKey(), ACCOUNT_SETTINGS_QUERY, 1],
+    ];
+    for (const key of deviceLists) queryClient.setQueryData(key, { items: [] });
+    render(<Subscriber />, { wrapper });
+    subscriptions
+      .find((entry) => entry.channel === "user_settings")
+      ?.handlers?.onEvent?.(
+        changedFrame({
+          key: SETTING_KEYS.PLAYBACK_AUDIO_LANGUAGE,
+          scope,
+          profile_id: "profile-1",
+        }),
+      );
+    await waitFor(() => {
+      for (const key of deviceLists) {
+        expect(queryClient.getQueryState(key)?.isInvalidated, JSON.stringify(key)).toBe(stale);
+      }
+    });
   });
 
   it("ignores a change addressed to another profile on the same account", () => {

@@ -530,18 +530,28 @@ export function invalidateSettingValueQueries(
   identity: SettingIdentity,
   key: SettingKey,
 ) {
-  const invalidations: Promise<unknown>[] = [refreshForSettingChange(queryClient, key)];
-  // A device-scoped write changes that device's "how many things differ"
-  // count, which the device list shows, and its override count, which an
-  // admin's device lists show. Without this the badges stay stale until the
-  // lists' own staleTime expires.
-  if (identity.scope === "profile_device") {
-    invalidations.push(
-      queryClient.invalidateQueries({ queryKey: deviceKeys.all }),
-      invalidateAdminDeviceOverrideCounts(queryClient),
-    );
-  }
-  return Promise.all(invalidations).then(() => undefined);
+  return Promise.all([
+    refreshForSettingChange(queryClient, key),
+    refreshDeviceCountsForScope(queryClient, identity.scope),
+  ]).then(() => undefined);
+}
+
+/**
+ * A device-scoped change alters that device's "how many things differ" count,
+ * which the device list shows, and its override count, which an admin's device
+ * lists show. Without this the badges stay stale until the lists' own
+ * staleTime expires. Used for this tab's writes and for the change events other
+ * tabs and devices cause.
+ */
+function refreshDeviceCountsForScope(
+  queryClient: ReturnType<typeof useQueryClient>,
+  scope: SettingScope | "default" | undefined,
+) {
+  if (scope !== "profile_device") return Promise.resolve();
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: deviceKeys.all }),
+    invalidateAdminDeviceOverrideCounts(queryClient),
+  ]).then(() => undefined);
 }
 
 /** Write one value at one scope. */
@@ -792,6 +802,7 @@ export function useSettingValuesRealtime() {
 
         const key = event.data?.key;
         void refreshForSettingChange(qc, key);
+        void refreshDeviceCountsForScope(qc, event.data?.scope);
         if (event.data?.scope === "default") {
           const timer = setTimeout(() => {
             settleTimers.current.delete(timer);
