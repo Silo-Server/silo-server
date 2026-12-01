@@ -38,17 +38,6 @@ func (s *PostgresUserStore) UpsertCollectionByRef(ctx context.Context, input use
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck // a no-op after the commit
 
-	// The profile must still exist when the write commits: a profile delete
-	// removes the profile's collections, and FOR SHARE makes it wait for this
-	// write, so it cannot leave a collection without its profile.
-	var found int
-	if err := tx.QueryRow(ctx, `SELECT 1 FROM user_profiles WHERE user_id = $1 AND id = $2 FOR SHARE`, s.userID, input.ProfileID).Scan(&found); err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return none, userstore.ErrCollectionProfileNotFound
-		}
-		return none, fmt.Errorf("reading collection profile: %w", err)
-	}
-
 	// The current poster, read under the row lock, is the one the caller
 	// removes once a replace that clears it commits.
 	var existingID, previousPoster string
@@ -65,6 +54,20 @@ func (s *PostgresUserStore) UpsertCollectionByRef(ctx context.Context, input use
 		if err := s.lockCollectionMembers(ctx, tx, existingID); err != nil {
 			return none, err
 		}
+	}
+
+	// The profile must still exist when the write commits: a profile delete
+	// removes the profile's collections, and FOR SHARE makes it wait for this
+	// write, so it cannot leave a collection without its profile. It is taken
+	// after the collection and member locks, the order a profile delete takes
+	// them in; a delete that committed while this write waited on the
+	// collection row leaves no row to replace and no profile.
+	var found int
+	if err := tx.QueryRow(ctx, `SELECT 1 FROM user_profiles WHERE user_id = $1 AND id = $2 FOR SHARE`, s.userID, input.ProfileID).Scan(&found); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return none, userstore.ErrCollectionProfileNotFound
+		}
+		return none, fmt.Errorf("reading collection profile: %w", err)
 	}
 
 	now := nowUTC()
