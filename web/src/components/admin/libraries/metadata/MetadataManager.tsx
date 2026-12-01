@@ -12,6 +12,7 @@ import { prefetchCatalogItemDetail } from "@/hooks/queries/catalogRead";
 import { useDebounce } from "@/hooks/useDebounce";
 import { ArtworkImg } from "@/components/ArrangeSeasonsRows";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { UnsavedChangesGuard } from "@/components/UnsavedChangesGuard";
 import { LoadMoreOnScroll } from "@/components/LoadMoreOnScroll";
 import { findLibraryType } from "@/components/admin/libraries/libraryTypes";
 import { useHasUnsavedChanges } from "@/hooks/useUnsavedChanges";
@@ -100,6 +101,8 @@ export function MetadataManager({ libraries }: { libraries: ManagerLibrary[] }) 
           )}
         </div>
       </div>
+      {/* Leaving the page with an unsaved editor asks first, as switching titles does. */}
+      <UnsavedChangesGuard />
       <ConfirmDialog
         open={pendingSwitch !== null}
         onOpenChange={(open) => !open && setPendingSwitch(null)}

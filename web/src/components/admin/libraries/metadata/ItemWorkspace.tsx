@@ -15,6 +15,7 @@ import {
   useCatalogSeriesSeasons,
 } from "@/hooks/queries/catalogRead";
 import {
+  useItemImageWritePending,
   useItemMetadataSavePending,
   useRefreshItemMetadata,
   useUpdateItemMetadata,
@@ -62,6 +63,7 @@ export function ItemWorkspace({
   onBack,
   inDialog = false,
   initialSeason,
+  openSeasonEditor = false,
   initialEpisodeId,
 }: {
   id: string;
@@ -74,6 +76,8 @@ export function ItemWorkspace({
   inDialog?: boolean;
   /** Opens on this season of a series, as Edit Metadata on a season page does. */
   initialSeason?: number;
+  /** With initialSeason, also opens that season's editor. */
+  openSeasonEditor?: boolean;
   /** With initialSeason, also opens this episode's editor. */
   initialEpisodeId?: string;
 }) {
@@ -93,7 +97,11 @@ export function ItemWorkspace({
   const onSeasonChange = onSeasonChangeProp ?? ((n: number) => setOwnSeason(String(n)));
   // Each request object opens a section once; editors stay mounted across tabs.
   const [detailsRequest, setDetailsRequest] = useState<SectionRequest | undefined>(undefined);
-  const [seasonRequest, setSeasonRequest] = useState<SeasonSectionRequest | undefined>(undefined);
+  const [seasonRequest, setSeasonRequest] = useState<SeasonSectionRequest | undefined>(
+    openSeasonEditor && initialSeason !== undefined
+      ? { season: initialSeason, section: "general" }
+      : undefined,
+  );
 
   if (isLoading) {
     return <WorkspaceSkeleton />;
@@ -139,6 +147,7 @@ export function ItemWorkspace({
               seasonParam={seasonParam}
               onSeasonChange={onSeasonChange}
               seasonRequest={seasonRequest}
+              onSeasonRequestDone={() => setSeasonRequest(undefined)}
               seriesImagesLocked={item.locked_fields?.includes(FIELD_IMAGES) ?? false}
               initialEpisodeId={pendingEpisode}
               onInitialEpisodeDone={() => setPendingEpisode(undefined)}
@@ -256,6 +265,7 @@ function SeasonsEditor({
   seasonParam,
   onSeasonChange,
   seasonRequest,
+  onSeasonRequestDone,
   seriesImagesLocked,
   initialEpisodeId,
   onInitialEpisodeDone,
@@ -265,6 +275,8 @@ function SeasonsEditor({
   seasonParam: string | null;
   onSeasonChange: (n: number) => void;
   seasonRequest?: SeasonSectionRequest;
+  /** The season editor a request opened has closed: don't open it again. */
+  onSeasonRequestDone: () => void;
   seriesImagesLocked: boolean;
   initialEpisodeId?: string;
   onInitialEpisodeDone?: () => void;
@@ -340,6 +352,7 @@ function SeasonsEditor({
             contentId={s.content_id}
             seasonNum={s.season_number}
             sectionRequest={seasonRequest?.season === s.season_number ? seasonRequest : undefined}
+            onSectionRequestDone={onSeasonRequestDone}
             seriesImagesLocked={seriesImagesLocked}
             initialEpisodeId={initialEpisodeId}
             onInitialEpisodeDone={onInitialEpisodeDone}
@@ -358,6 +371,7 @@ function SeasonBlock({
   contentId,
   seasonNum,
   sectionRequest,
+  onSectionRequestDone,
   seriesImagesLocked,
   initialEpisodeId,
   onInitialEpisodeDone,
@@ -367,6 +381,7 @@ function SeasonBlock({
   contentId: string;
   seasonNum: number;
   sectionRequest?: SectionRequest;
+  onSectionRequestDone: () => void;
   seriesImagesLocked: boolean;
   initialEpisodeId?: string;
   onInitialEpisodeDone?: () => void;
@@ -375,8 +390,12 @@ function SeasonBlock({
   const t = useT();
   const { data: season } = useCatalogItemDetail(contentId);
   const episodes = useCatalogSeasonEpisodes(seriesId, seasonNum);
-  const [editing, setEditing] = useState<{ request?: SectionRequest } | null>(null);
-  // The Artwork tab's Change opens this season's editor on its images.
+  // A request opens this season's editor: the Artwork tab's Change, or Edit
+  // Metadata on the season's page. It may arrive with the block's first
+  // render, when choosing it also switched seasons.
+  const [editing, setEditing] = useState<{ request?: SectionRequest } | null>(
+    sectionRequest ? { request: sectionRequest } : null,
+  );
   const [seenRequest, setSeenRequest] = useState(sectionRequest);
   if (sectionRequest !== seenRequest) {
     setSeenRequest(sectionRequest);
@@ -438,7 +457,11 @@ function SeasonBlock({
         <EditMetadataDialog
           item={season}
           open
-          onOpenChange={(open) => !open && setEditing(null)}
+          onOpenChange={(open) => {
+            if (open) return;
+            if (editing.request) onSectionRequestDone();
+            setEditing(null);
+          }}
           sectionRequest={editing.request}
         />
       )}
@@ -667,7 +690,10 @@ function SlotLockToggle({
 }) {
   const t = useT();
   const update = useUpdateItemMetadata(owner?.content_id ?? "");
-  const writing = useItemMetadataSavePending(owner?.content_id ?? "");
+  // An image apply also writes the lock list.
+  const metadataWriting = useItemMetadataSavePending(owner?.content_id ?? "");
+  const imageWriting = useItemImageWritePending(owner?.content_id ?? "");
+  const writing = metadataWriting || imageWriting;
   const ownLock = owner?.locked_fields?.includes(field) ?? false;
   const locked = ownLock || inheritedLock;
   return (
@@ -720,7 +746,9 @@ function ArtworkOverview({
   const t = useT();
   const allLocked = item.locked_fields?.includes(FIELD_IMAGES) ?? false;
   const update = useUpdateItemMetadata(item.content_id);
-  const writing = useItemMetadataSavePending(item.content_id);
+  const metadataWriting = useItemMetadataSavePending(item.content_id);
+  const imageWriting = useItemImageWritePending(item.content_id);
+  const writing = metadataWriting || imageWriting;
   const { data } = useCatalogSeriesSeasons(item.type === "series" ? item.content_id : undefined);
   const seasons = data?.seasons ?? [];
 

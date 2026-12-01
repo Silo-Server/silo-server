@@ -67,10 +67,17 @@ func adminMetadataNoArt(column string) string {
 	return "COALESCE(" + column + ", '') IN ('', '-')"
 }
 
-// adminMetadataEpisodeHeld holds when the library has a file for episode e.
-// Missing artwork counts only seasons and episodes the library holds: a
-// provider lists every episode of a show, most with no still yet.
-const adminMetadataEpisodeHeld = `EXISTS (SELECT 1 FROM media_files mf WHERE mf.episode_id = e.content_id AND mf.missing_since IS NULL)`
+// adminMetadataEpisodeHeld holds when a library has a file for episode e:
+// libraryArg's library when it names one, else any. Missing artwork counts
+// only seasons and episodes the library holds: a provider lists every episode
+// of a show, most with no still yet.
+func adminMetadataEpisodeHeld(libraryArg string) string {
+	held := `EXISTS (SELECT 1 FROM media_files mf WHERE mf.episode_id = e.content_id AND mf.missing_since IS NULL`
+	if libraryArg != "" {
+		held += ` AND mf.media_folder_id = ` + libraryArg
+	}
+	return held + `)`
+}
 
 // adminMetadataLocked holds when the item, or a season or episode of a
 // series, has a locked field.
@@ -79,11 +86,15 @@ const adminMetadataLocked = `(cardinality(mi.locked_fields) > 0
 	OR EXISTS (SELECT 1 FROM episodes e WHERE e.series_id = mi.content_id AND cardinality(e.locked_fields) > 0))`
 
 // adminMetadataMissingArtwork holds when the item lacks a poster or backdrop
-// or, for a series, a held season lacks a poster or a held episode a still.
-var adminMetadataMissingArtwork = `(` + adminMetadataNoArt("mi.poster_path") + ` OR ` + adminMetadataNoArt("mi.backdrop_path") + `
+// or, for a series, a held season lacks a poster or a held episode a still;
+// see adminMetadataEpisodeHeld for libraryArg.
+func adminMetadataMissingArtwork(libraryArg string) string {
+	held := adminMetadataEpisodeHeld(libraryArg)
+	return `(` + adminMetadataNoArt("mi.poster_path") + ` OR ` + adminMetadataNoArt("mi.backdrop_path") + `
 	OR EXISTS (SELECT 1 FROM seasons s WHERE s.series_id = mi.content_id AND ` + adminMetadataNoArt("s.poster_path") + `
-		AND EXISTS (SELECT 1 FROM episodes e WHERE e.series_id = s.series_id AND e.season_number = s.season_number AND ` + adminMetadataEpisodeHeld + `))
-	OR EXISTS (SELECT 1 FROM episodes e WHERE e.series_id = mi.content_id AND ` + adminMetadataNoArt("e.still_path") + ` AND ` + adminMetadataEpisodeHeld + `))`
+		AND EXISTS (SELECT 1 FROM episodes e WHERE e.series_id = s.series_id AND e.season_number = s.season_number AND ` + held + `))
+	OR EXISTS (SELECT 1 FROM episodes e WHERE e.series_id = mi.content_id AND ` + adminMetadataNoArt("e.still_path") + ` AND ` + held + `))`
+}
 
 // ListAdminMetadataItems reads one page of movies and series present in an
 // enabled library, ordered by title sort key then content_id, after the given
@@ -111,10 +122,14 @@ func (r *ItemRepository) ListAdminMetadataItems(ctx context.Context, filter Admi
 		return "$" + strconv.Itoa(len(args))
 	}
 	conditions := []string{"mi.type = ANY($1::text[])", "m.library_ids IS NOT NULL"}
+	// libraryArg is the selected library, which also scopes which episodes
+	// count toward missing artwork.
+	libraryArg := ""
 	if filter.LibraryID > 0 {
+		libraryArg = bind(filter.LibraryID) + "::int"
 		conditions = append(conditions, `EXISTS (SELECT 1 FROM media_item_libraries sel
 			JOIN media_folders sf ON sf.id = sel.media_folder_id AND sf.enabled
-			WHERE sel.content_id = mi.content_id AND sel.media_folder_id = `+bind(filter.LibraryID)+`)`)
+			WHERE sel.content_id = mi.content_id AND sel.media_folder_id = `+libraryArg+`)`)
 	}
 	if search := strings.TrimSpace(filter.Search); search != "" {
 		pattern := bind("%" + escapeLikeLiteral(search) + "%")
@@ -129,7 +144,7 @@ func (r *ItemRepository) ListAdminMetadataItems(ctx context.Context, filter Admi
 		conditions = append(conditions, adminMetadataLocked)
 	}
 	if filter.MissingArtwork {
-		conditions = append(conditions, adminMetadataMissingArtwork)
+		conditions = append(conditions, adminMetadataMissingArtwork(libraryArg))
 	}
 	if after != nil {
 		conditions = append(conditions, "("+sortTitleKeyExpr+", mi.content_id) > ("+bind(after.SortKey)+", "+bind(after.ContentID)+")")
@@ -144,7 +159,7 @@ func (r *ItemRepository) ListAdminMetadataItems(ctx context.Context, filter Admi
 			cardinality(mi.locked_fields)
 				+ COALESCE((SELECT sum(cardinality(s.locked_fields)) FROM seasons s WHERE s.series_id = mi.content_id), 0)
 				+ COALESCE((SELECT sum(cardinality(e.locked_fields)) FROM episodes e WHERE e.series_id = mi.content_id), 0),
-			` + adminMetadataMissingArtwork + `
+			` + adminMetadataMissingArtwork(libraryArg) + `
 		FROM (
 			SELECT mi.content_id, m.library_ids, ` + sortTitleKeyExpr + ` AS sort_key
 			FROM media_items mi

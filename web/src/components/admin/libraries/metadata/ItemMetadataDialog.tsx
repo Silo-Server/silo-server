@@ -50,6 +50,7 @@ export default function ItemMetadataDialog({ item, onClose }: ItemMetadataDialog
                   id={seriesId}
                   inDialog
                   initialSeason={nested ? (item.season_number ?? undefined) : undefined}
+                  openSeasonEditor={item.type === "season"}
                   initialEpisodeId={item.type === "episode" ? item.content_id : undefined}
                 />
               )}

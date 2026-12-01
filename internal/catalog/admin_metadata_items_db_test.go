@@ -217,6 +217,32 @@ func TestListAdminMetadataItemsDB(t *testing.T) {
 		}
 	})
 
+	// Run after the listings above: it adds a library membership. A show's
+	// episode without a still counts toward missing artwork only in the
+	// library that holds its file.
+	t.Run("missing artwork in the selected library", func(t *testing.T) {
+		var other int
+		if err := pool.QueryRow(t.Context(), `INSERT INTO media_folders (type,name,enabled) VALUES ('series',$1,true) RETURNING id`, f.prefix+"-other").Scan(&other); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			_, _ = pool.Exec(context.Background(), `DELETE FROM media_item_libraries WHERE media_folder_id = $1`, other)
+			_, _ = pool.Exec(context.Background(), `DELETE FROM media_folders WHERE id = $1`, other)
+		})
+		if _, err := pool.Exec(t.Context(), `INSERT INTO media_item_libraries (content_id,media_folder_id) VALUES ($1,$2)`, f.episodeNoStill, other); err != nil {
+			t.Fatal(err)
+		}
+		if got := list(AdminMetadataItemFilter{LibraryID: other}); !slices.Equal(got, []string{f.episodeNoStill}) {
+			t.Fatalf("other library = %v, want the show", got)
+		}
+		if got := list(AdminMetadataItemFilter{LibraryID: other, MissingArtwork: true}); len(got) != 0 {
+			t.Fatalf("missing artwork in a library without the episode's file = %v, want none", got)
+		}
+		if got := list(AdminMetadataItemFilter{LibraryID: f.tv, MissingArtwork: true}); !slices.Contains(got, f.episodeNoStill) {
+			t.Fatalf("missing artwork in the library with the file = %v, want the show", got)
+		}
+	})
+
 	t.Run("row facts", func(t *testing.T) {
 		rows := listAdminMetadata(t, repo, f, AdminMetadataItemFilter{}, 50)
 		type facts struct {
