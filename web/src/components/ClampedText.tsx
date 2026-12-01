@@ -10,9 +10,10 @@ import { cn } from "@/lib/utils";
  * while the clamp cuts it, so Chrome shows that "…" too (app.css).
  *
  * `kind` says what the text is: "metadata" (a title or overview, `.bidi-text`)
- * or "name" (a name someone typed, `align-with-page`). Either way text that
- * fits lines up with the page. `children` follow the text inside the clamp,
- * such as a machine-translation label.
+ * or "name" (text someone typed, such as a name or a description,
+ * `align-with-page`). Either way text that fits lines up with the page.
+ * `children` follow the text inside the clamp, such as a machine-translation
+ * label.
  */
 export function ClampedText({
   as = "p",

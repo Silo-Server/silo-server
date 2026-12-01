@@ -330,10 +330,12 @@ function PlayingNextContent({
                   )}
                 </div>
                 {nextEpisode.overview && !hideOverview && (
+                  // Centered like the lines above it on a phone, cut or not; Chrome
+                  // shows the "…" of centered text, so the cut needs no start alignment.
                   <ClampedText
                     text={nextEpisode.overview}
                     title={nextEpisode.overview}
-                    className="mt-1.5 line-clamp-2 max-w-xl text-sm leading-relaxed text-[var(--hud-ash)]"
+                    className="mt-1.5 line-clamp-2 max-w-xl text-sm leading-relaxed text-[var(--hud-ash)] max-lg:text-center"
                   />
                 )}
                 {nextEpisode.overview &&
