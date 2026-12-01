@@ -42,7 +42,7 @@ func (f *fakeAccountCollections) GetAdminOwnedCollection(_ context.Context, _ in
 
 func fixtureAdminCollection() handlers.AdminCollectionView {
 	count := 3
-	return handlers.AdminCollectionView{ID: "c1", ProfileID: "p-owner", ProfileName: "Main", Name: "Rainy days", CollectionType: "manual", QueryDefinition: "{}", SortConfig: `{"field":"title","order":"asc"}`, ItemCount: &count}
+	return handlers.AdminCollectionView{ID: "c1", ProfileID: "p-owner", ProfileName: "Main", Name: "Rainy days", CollectionType: "manual", QueryDefinition: "{}", SortConfig: `{"field":"title","order":"asc"}`, ItemCount: &count, PosterURL: "/api/v2/images/poster", PosterSource: handlers.CollectionPosterStored}
 }
 
 func (f *fakeAccountCollections) PutAdminCollection(_ context.Context, cmd handlers.AdminCollectionPutCommand) (handlers.AdminCollectionPutView, error) {
@@ -111,7 +111,7 @@ func TestAdminUserCollectionsOperations(t *testing.T) {
 	}
 	requireProblem(t, do(t, h, http.MethodGet, adminCollectionsBase+"?profile_id=p-missing", "", admin), TypeNotFound)
 	one := do(t, h, http.MethodGet, adminCollectionsBase+"/c1", "", admin)
-	if one.Code != 200 || !strings.Contains(one.Body.String(), `"item_ids":["i3","i1","i2"]`) || !strings.Contains(one.Body.String(), `"sort_config":{"field":"title","order":"asc"}`) {
+	if one.Code != 200 || !strings.Contains(one.Body.String(), `"item_ids":["i3","i1","i2"]`) || !strings.Contains(one.Body.String(), `"sort_config":{"field":"title","order":"asc"}`) || !strings.Contains(one.Body.String(), `"poster_source":"stored"`) {
 		t.Fatalf("get %d %s", one.Code, one.Body)
 	}
 	requireProblem(t, do(t, h, http.MethodGet, adminCollectionsBase+"/c2", "", admin), TypeNotFound)
@@ -128,6 +128,11 @@ func TestAdminUserCollectionsOperations(t *testing.T) {
 		t.Fatalf("repeat write %d %s", again.Code, again.Body)
 	}
 
+	withPoster := do(t, h, http.MethodPut, refPath, `{"profile_id":"p-friend","name":"Rainy days","poster_from":{"user_id":"7","collection_id":"c1"}}`, admin)
+	if withPoster.Code != 200 || svc.last.PosterFrom == nil || *svc.last.PosterFrom != (handlers.AdminCollectionPosterFrom{UserID: 7, CollectionID: "c1"}) {
+		t.Fatalf("poster_from %d %s, command %+v", withPoster.Code, withPoster.Body, svc.last.PosterFrom)
+	}
+	requireProblem(t, do(t, h, http.MethodPut, refPath, `{"profile_id":"p-friend","name":"X","poster_from":{"user_id":"seven","collection_id":"c1"}}`, admin), TypeValidationFailed)
 	requireProblem(t, do(t, h, http.MethodPut, refPath, `{"profile_id":"p-stranger","name":"X"}`, admin), TypeValidationFailed)
 	requireProblem(t, do(t, h, http.MethodPut, adminCollectionsBase+"/by-ref/"+strings.Repeat("x", 256), `{"profile_id":"p-friend","name":"X"}`, admin), TypeValidationFailed)
 	requireProblem(t, do(t, h, http.MethodPut, adminCollectionsBase+"/by-ref/has%20space", `{"profile_id":"p-friend","name":"X"}`, admin), TypeValidationFailed)

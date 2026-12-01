@@ -1854,6 +1854,18 @@
             ],
             "type": "string"
           },
+          "poster_source": {
+            "description": "none: no poster, so clients show the generated collage; stored: an image the server keeps for this collection; url: an image URL or bundled poster it points at. Either kind carries over to another collection with putAdminUserCollection poster_from",
+            "enum": [
+              "none",
+              "stored",
+              "url"
+            ],
+            "examples": [
+              "stored"
+            ],
+            "type": "string"
+          },
           "poster_thumbhash": {
             "examples": [
               ""
@@ -1924,6 +1936,7 @@
           "item_count",
           "poster_url",
           "poster_thumbhash",
+          "poster_source",
           "external_ref",
           "created_at",
           "updated_at"
@@ -2022,6 +2035,18 @@
             ],
             "type": "string"
           },
+          "poster_source": {
+            "description": "none: no poster, so clients show the generated collage; stored: an image the server keeps for this collection; url: an image URL or bundled poster it points at. Either kind carries over to another collection with putAdminUserCollection poster_from",
+            "enum": [
+              "none",
+              "stored",
+              "url"
+            ],
+            "examples": [
+              "stored"
+            ],
+            "type": "string"
+          },
           "poster_thumbhash": {
             "examples": [
               ""
@@ -2093,6 +2118,7 @@
           "item_count",
           "poster_url",
           "poster_thumbhash",
+          "poster_source",
           "external_ref",
           "created_at",
           "updated_at"
@@ -2147,6 +2173,32 @@
         "required": [
           "count",
           "items"
+        ],
+        "type": "object"
+      },
+      "AdminAccountCollectionPosterFrom": {
+        "additionalProperties": false,
+        "properties": {
+          "collection_id": {
+            "examples": [
+              "01J9Z8C3W4R5T6Y7U8I9O0P1Q4"
+            ],
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "user_id": {
+            "description": "The account that owns the collection",
+            "examples": [
+              "7"
+            ],
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_id",
+          "collection_id"
         ],
         "type": "object"
       },
@@ -2207,6 +2259,10 @@
             ],
             "minLength": 1,
             "type": "string"
+          },
+          "poster_from": {
+            "$ref": "#/components/schemas/AdminAccountCollectionPosterFrom",
+            "description": "Take the poster of this personal collection: a stored image is copied into the collection's own storage, an image URL is reused, and none leaves the generated collage. Not with poster_source_url"
           },
           "poster_source_url": {
             "description": "An image URL the server fetches and stores as the poster, as on createCollection. Without one the collection shows its generated collage, and a replace clears an earlier poster",

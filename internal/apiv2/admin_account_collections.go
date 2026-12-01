@@ -49,6 +49,7 @@ type AdminAccountCollection struct {
 	ItemCount                  *int            `json:"item_count" nullable:"true" doc:"Titles stored in the collection, whether or not the owner can still see them; null for a smart collection, whose titles are evaluated when it is viewed" example:"12"`
 	PosterURL                  string          `json:"poster_url" format:"uri-reference" doc:"The uploaded or imported poster; presigned and short-lived for an uploaded one. Empty when the collection shows a generated collage or has no poster" example:""`
 	PosterThumbhash            string          `json:"poster_thumbhash" example:""`
+	PosterSource               string          `json:"poster_source" enum:"none,stored,url" doc:"none: no poster, so clients show the generated collage; stored: an image the server keeps for this collection; url: an image URL or bundled poster it points at. Either kind carries over to another collection with putAdminUserCollection poster_from" example:"stored"`
 	ExternalRef                *string         `json:"external_ref" nullable:"true" doc:"The reference putAdminUserCollection wrote the collection under; null for a collection the household made" example:"panel:share:42"`
 	CreatedAt                  *Instant        `json:"created_at" nullable:"true" example:"2026-01-02T03:04:05.678Z"`
 	UpdatedAt                  *Instant        `json:"updated_at" nullable:"true" example:"2026-01-02T03:04:05.678Z"`
@@ -87,17 +88,25 @@ type AdminAccountCollectionOutput struct {
 // AdminAccountCollectionPut is the putAdminUserCollection body: the
 // createCollection fields, the profile, and a manual collection's titles.
 type AdminAccountCollectionPut struct {
-	ProfileID                  string          `json:"profile_id" minLength:"1" maxLength:"128" doc:"A profile of the account; another account's profile is 422 validation_failed" example:"p-friend"`
-	Name                       string          `json:"name" minLength:"1" example:"Rainy days"`
-	Description                *string         `json:"description,omitempty" nullable:"false" doc:"Empty when omitted" example:"For wet afternoons"`
-	CollectionType             *string         `json:"collection_type,omitempty" nullable:"false" enum:"manual,smart" doc:"Defaults to manual. An imported collection read from another account is written as manual with its item_ids" example:"manual"`
-	IsShared                   *bool           `json:"is_shared,omitempty" nullable:"false" doc:"Show the collection read-only to every profile on the account; defaults to false" example:"false"`
-	IncludeInServerCollections *bool           `json:"include_in_server_collections,omitempty" nullable:"false" doc:"As on createCollection; defaults to false" example:"false"`
-	QueryDefinition            json.RawMessage `json:"query_definition,omitempty" doc:"Smart-collection query document, validated as createCollection validates it"`
-	SortConfig                 json.RawMessage `json:"sort_config,omitempty" doc:"Default sort document"`
-	DisplayQueryDefinition     json.RawMessage `json:"display_query_definition,omitempty" doc:"Display filter fragment"`
-	PosterSourceURL            *string         `json:"poster_source_url,omitempty" format:"uri-reference" nullable:"false" doc:"An image URL the server fetches and stores as the poster, as on createCollection. Without one the collection shows its generated collage, and a replace clears an earlier poster" example:""`
-	ItemIDs                    []ID            `json:"item_ids,omitempty" maxItems:"10000" doc:"A manual collection's titles in order; a smart collection takes none. Titles the profile cannot see are skipped and listed in items_skipped"`
+	ProfileID                  string                            `json:"profile_id" minLength:"1" maxLength:"128" doc:"A profile of the account; another account's profile is 422 validation_failed" example:"p-friend"`
+	Name                       string                            `json:"name" minLength:"1" example:"Rainy days"`
+	Description                *string                           `json:"description,omitempty" nullable:"false" doc:"Empty when omitted" example:"For wet afternoons"`
+	CollectionType             *string                           `json:"collection_type,omitempty" nullable:"false" enum:"manual,smart" doc:"Defaults to manual. An imported collection read from another account is written as manual with its item_ids" example:"manual"`
+	IsShared                   *bool                             `json:"is_shared,omitempty" nullable:"false" doc:"Show the collection read-only to every profile on the account; defaults to false" example:"false"`
+	IncludeInServerCollections *bool                             `json:"include_in_server_collections,omitempty" nullable:"false" doc:"As on createCollection; defaults to false" example:"false"`
+	QueryDefinition            json.RawMessage                   `json:"query_definition,omitempty" doc:"Smart-collection query document, validated as createCollection validates it"`
+	SortConfig                 json.RawMessage                   `json:"sort_config,omitempty" doc:"Default sort document"`
+	DisplayQueryDefinition     json.RawMessage                   `json:"display_query_definition,omitempty" doc:"Display filter fragment"`
+	PosterSourceURL            *string                           `json:"poster_source_url,omitempty" format:"uri-reference" nullable:"false" doc:"An image URL the server fetches and stores as the poster, as on createCollection. Without one the collection shows its generated collage, and a replace clears an earlier poster" example:""`
+	PosterFrom                 *AdminAccountCollectionPosterFrom `json:"poster_from,omitempty" nullable:"false" doc:"Take the poster of this personal collection: a stored image is copied into the collection's own storage, an image URL is reused, and none leaves the generated collage. Not with poster_source_url"`
+	ItemIDs                    []ID                              `json:"item_ids,omitempty" maxItems:"10000" doc:"A manual collection's titles in order; a smart collection takes none. Titles the profile cannot see are skipped and listed in items_skipped"`
+}
+
+// AdminAccountCollectionPosterFrom names the collection whose poster a write
+// takes, as listAdminUserCollections and getAdminUserCollection address it.
+type AdminAccountCollectionPosterFrom struct {
+	UserID       ID     `json:"user_id" doc:"The account that owns the collection" example:"7"`
+	CollectionID string `json:"collection_id" minLength:"1" maxLength:"128" example:"01J9Z8C3W4R5T6Y7U8I9O0P1Q4"`
 }
 
 // AdminAccountCollectionPutInput is the putAdminUserCollection request.
@@ -164,7 +173,7 @@ func adminAccountCollectionOf(v handlers.AdminCollectionView) AdminAccountCollec
 		ID: ID(v.ID), ProfileID: ID(v.ProfileID), ProfileName: v.ProfileName, Name: v.Name,
 		Description: v.Description, CollectionType: v.CollectionType, IsShared: v.IsShared, IncludeInServerCollections: v.IncludeInServerCollections,
 		QueryDefinition: jsonDocument(json.RawMessage(v.QueryDefinition)), SortConfig: jsonDocument(json.RawMessage(v.SortConfig)),
-		SourceURL: v.SourceURL, ItemCount: v.ItemCount, PosterURL: v.PosterURL, PosterThumbhash: v.PosterThumbhash,
+		SourceURL: v.SourceURL, ItemCount: v.ItemCount, PosterURL: v.PosterURL, PosterThumbhash: v.PosterThumbhash, PosterSource: v.PosterSource,
 		CreatedAt: instantOfStamp(v.CreatedAt), UpdatedAt: instantOfStamp(v.UpdatedAt),
 	}
 	if v.DisplayQueryDefinition != "" {
@@ -286,9 +295,18 @@ func (reg *Registry) putAdminAccountCollection(ctx context.Context, in *AdminAcc
 	if b.PosterSourceURL != nil {
 		req.PosterSourceURL = *b.PosterSourceURL
 	}
-	view, err := svc.PutAdminCollection(ctx, handlers.AdminCollectionPutCommand{
+	cmd := handlers.AdminCollectionPutCommand{
 		UserID: id, ProfileID: b.ProfileID, ExternalRef: in.ExternalRef, Request: req, ItemIDs: stringsOfIDs(b.ItemIDs),
-	})
+	}
+	if b.PosterFrom != nil {
+		owner, err := intOfID(b.PosterFrom.UserID)
+		if err != nil || owner <= 0 {
+			return nil, NewProblem(TypeValidationFailed, "The request did not pass validation; see errors.").
+				WithErrors(ProblemError{Location: locationBody + ".poster_from.user_id", Code: codeInvalid, Detail: "Expected a positive account identifier."})
+		}
+		cmd.PosterFrom = &handlers.AdminCollectionPosterFrom{UserID: owner, CollectionID: b.PosterFrom.CollectionID}
+	}
+	view, err := svc.PutAdminCollection(ctx, cmd)
 	if err != nil {
 		return nil, collectionProblem(err)
 	}

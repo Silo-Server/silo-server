@@ -14999,6 +14999,12 @@ export interface components {
       item_count: number | null;
       /** @example Rainy days */
       name: string;
+      /**
+       * @description none: no poster, so clients show the generated collage; stored: an image the server keeps for this collection; url: an image URL or bundled poster it points at. Either kind carries over to another collection with putAdminUserCollection poster_from
+       * @example stored
+       * @enum {string}
+       */
+      poster_source: "none" | "stored" | "url";
       /** @example  */
       poster_thumbhash: string;
       /**
@@ -15073,6 +15079,12 @@ export interface components {
       item_ids: string[];
       /** @example Rainy days */
       name: string;
+      /**
+       * @description none: no poster, so clients show the generated collage; stored: an image the server keeps for this collection; url: an image URL or bundled poster it points at. Either kind carries over to another collection with putAdminUserCollection poster_from
+       * @example stored
+       * @enum {string}
+       */
+      poster_source: "none" | "stored" | "url";
       /** @example  */
       poster_thumbhash: string;
       /**
@@ -15125,6 +15137,15 @@ export interface components {
       count: number;
       items: components["schemas"]["AdminAccountCollectionItemSkip"][];
     };
+    AdminAccountCollectionPosterFrom: {
+      /** @example 01J9Z8C3W4R5T6Y7U8I9O0P1Q4 */
+      collection_id: string;
+      /**
+       * @description The account that owns the collection
+       * @example 7
+       */
+      user_id: string;
+    };
     AdminAccountCollectionPut: {
       /**
        * @description Defaults to manual. An imported collection read from another account is written as manual with its item_ids
@@ -15153,6 +15174,8 @@ export interface components {
       item_ids?: string[];
       /** @example Rainy days */
       name: string;
+      /** @description Take the poster of this personal collection: a stored image is copied into the collection's own storage, an image URL is reused, and none leaves the generated collage. Not with poster_source_url */
+      poster_from?: components["schemas"]["AdminAccountCollectionPosterFrom"];
       /**
        * Format: uri-reference
        * @description An image URL the server fetches and stores as the poster, as on createCollection. Without one the collection shows its generated collage, and a replace clears an earlier poster

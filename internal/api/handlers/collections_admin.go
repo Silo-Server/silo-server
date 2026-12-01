@@ -24,7 +24,8 @@ const CollectionItemSkipNotVisible = "not_visible"
 // AdminCollectionView is one native personal collection of an account.
 // ItemCount is the stored title count, nil for a smart collection; ItemIDs,
 // filled only by GetAdminOwnedCollection, lists the stored titles in order.
-// PosterURL is an uploaded or imported poster only, never a collage.
+// PosterURL is a stored or image-URL poster only, never a collage; PosterSource
+// says which (CollectionPosterNone, CollectionPosterStored, CollectionPosterURL).
 type AdminCollectionView struct {
 	ID                         string
 	ProfileID                  string
@@ -42,6 +43,7 @@ type AdminCollectionView struct {
 	ItemIDs                    []string
 	PosterURL                  string
 	PosterThumbhash            string
+	PosterSource               string
 	ExternalRef                string
 	CreatedAt                  string
 	UpdatedAt                  string
@@ -50,13 +52,15 @@ type AdminCollectionView struct {
 // AdminCollectionPutCommand creates or replaces the collection named
 // ExternalRef on ProfileID of account UserID. Request carries the same
 // fields as a household's createCollection; ItemIDs is a manual collection's
-// titles in order.
+// titles in order. PosterFrom, instead of Request.PosterSourceURL, takes the
+// poster of another collection.
 type AdminCollectionPutCommand struct {
 	UserID      int
 	ProfileID   string
 	ExternalRef string
 	Request     PersonalCollectionCreateRequest
 	ItemIDs     []string
+	PosterFrom  *AdminCollectionPosterFrom
 }
 
 // AdminCollectionItemSkip is a requested title the write left out, and why.
@@ -116,7 +120,7 @@ func (h *CollectionHandler) adminCollectionView(ctx context.Context, c userstore
 		IncludeInServerCollections: c.IncludeInServerCollections, ItemIDs: c.ItemIDs,
 		QueryDefinition: c.QueryDefinition, SortConfig: c.SortConfig, DisplayQueryDefinition: c.DisplayQueryDefinition,
 		SourceURL: c.SourceURL, PosterURL: personalCollectionPosterURL(ctx, h.ArtworkResolver, c.ID, c.PosterURL),
-		ExternalRef: c.ExternalRef, CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt,
+		PosterSource: posterSourceOf(c.ID, c.PosterURL), ExternalRef: c.ExternalRef, CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt,
 	}
 	if view.PosterURL != "" {
 		view.PosterThumbhash = c.PosterThumbhash
@@ -189,8 +193,9 @@ func (h *CollectionHandler) GetAdminOwnedCollection(ctx context.Context, userID 
 // validated as createCollection validates it. A manual collection stores the
 // requested titles the profile can see, in order, and reports the rest as
 // skipped; a smart collection takes no titles. A replace keeps the
-// collection's id; a poster_source_url is fetched before anything is written
-// and stored after the commit, and a replace without one clears the poster.
+// collection's id. The poster, from poster_source_url or poster_from, is
+// prepared before anything is written: an image URL is set in the write, an
+// image is stored after the commit, and a replace without one clears it.
 func (h *CollectionHandler) PutAdminCollection(ctx context.Context, cmd AdminCollectionPutCommand) (AdminCollectionPutView, error) {
 	var none AdminCollectionPutView
 	req := cmd.Request
@@ -219,14 +224,15 @@ func (h *CollectionHandler) PutAdminCollection(ctx context.Context, cmd AdminCol
 	if err != nil {
 		return none, err
 	}
-	poster, err := h.prepareCollectionPoster(ctx, nil, req.PosterSourceURL)
+	poster, err := h.resolveAdminPoster(ctx, cmd)
 	if err != nil {
-		return none, personalCollectionPosterError(ctx, "", err)
+		return none, err
 	}
 	result, err := admin.UpsertCollectionByRef(ctx, userstore.CollectionByRefInput{
 		ProfileID: cmd.ProfileID, ExternalRef: cmd.ExternalRef, Name: req.Name, Description: req.Description,
 		CollectionType: def.collectionType, IsShared: req.IsShared, IncludeInServerCollections: req.IncludeInServerCollections, QueryDefinition: def.query,
-		SortConfig: def.sort, DisplayQueryDefinition: def.display, KeepPoster: poster != nil, Items: items,
+		SortConfig: def.sort, DisplayQueryDefinition: def.display, Items: items,
+		PosterURL: poster.url, PosterThumbhash: poster.thumbhash, KeepPoster: poster.prepared != nil,
 	})
 	if errors.Is(err, userstore.ErrCollectionProfileNotFound) {
 		return none, errNoSuchCollectionProfile()
@@ -234,8 +240,8 @@ func (h *CollectionHandler) PutAdminCollection(ctx context.Context, cmd AdminCol
 	if err != nil {
 		return none, apiError(http.StatusInternalServerError, "internal_error", "Failed to write collection")
 	}
-	if poster != nil {
-		if err := h.storeCollectionPoster(ctx, store, result.ID, cmd.ProfileID, poster); err != nil {
+	if poster.prepared != nil {
+		if err := h.storeCollectionPoster(ctx, store, result.ID, cmd.ProfileID, poster.prepared); err != nil {
 			return none, personalCollectionPosterError(ctx, result.ID, err)
 		}
 	} else if result.PreviousPosterURL != "" {

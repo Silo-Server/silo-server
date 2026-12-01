@@ -78,7 +78,7 @@ func (s *PostgresUserStore) UpsertCollectionByRef(ctx context.Context, input use
 			is_shared, query_definition, sort_config, display_query_definition, poster_url, poster_thumbhash,
 			source_url, source_config, sync_schedule, next_sync_at, last_sync_at, last_sync_status,
 			last_sync_message, item_count, include_in_server_collections, sort_order, created_at, updated_at, native
-		) VALUES ($1, $2, $3, $3, $4, $5, $6, $7, $8, $9, $10, $11, '', '', '', '{}', NULL, NULL, NULL, '', '', 0, $14,
+		) VALUES ($1, $2, $3, $3, $4, $5, $6, $7, $8, $9, $10, $11, $15, $16, '', '{}', NULL, NULL, NULL, '', '', 0, $14,
 			COALESCE((
 				SELECT MAX(sort_order) + 1
 				FROM user_personal_collections
@@ -88,8 +88,8 @@ func (s *PostgresUserStore) UpsertCollectionByRef(ctx context.Context, input use
 			name = EXCLUDED.name, description = EXCLUDED.description, collection_type = EXCLUDED.collection_type,
 			is_shared = EXCLUDED.is_shared, query_definition = EXCLUDED.query_definition,
 			sort_config = EXCLUDED.sort_config, display_query_definition = EXCLUDED.display_query_definition,
-			poster_url = CASE WHEN $13 THEN user_personal_collections.poster_url ELSE '' END,
-			poster_thumbhash = CASE WHEN $13 THEN user_personal_collections.poster_thumbhash ELSE '' END,
+			poster_url = CASE WHEN $13 THEN user_personal_collections.poster_url ELSE EXCLUDED.poster_url END,
+			poster_thumbhash = CASE WHEN $13 THEN user_personal_collections.poster_thumbhash ELSE EXCLUDED.poster_thumbhash END,
 			source_url = '', source_config = '{}', sync_schedule = NULL, next_sync_at = NULL,
 			last_sync_at = NULL, last_sync_status = '', last_sync_message = '', item_count = 0,
 			include_in_server_collections = EXCLUDED.include_in_server_collections, updated_at = EXCLUDED.updated_at
@@ -97,11 +97,12 @@ func (s *PostgresUserStore) UpsertCollectionByRef(ctx context.Context, input use
 		generateUUID(), s.userID, input.ProfileID, input.ExternalRef, input.Name, input.Description,
 		input.CollectionType, input.IsShared, input.QueryDefinition, input.SortConfig,
 		displayQueryDefinitionArg(input.DisplayQueryDefinition), now, input.KeepPoster, input.IncludeInServerCollections,
+		input.PosterURL, input.PosterThumbhash,
 	).Scan(&result.ID, &result.Created)
 	if err != nil {
 		return none, fmt.Errorf("writing collection by reference: %w", err)
 	}
-	if !result.Created && !input.KeepPoster {
+	if !result.Created && !input.KeepPoster && previousPoster != input.PosterURL {
 		result.PreviousPosterURL = previousPoster
 	}
 	if err := s.replaceCollectionItems(ctx, tx, result.ID, input.Items); err != nil {

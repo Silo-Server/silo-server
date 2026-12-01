@@ -426,9 +426,13 @@ and edits it like one it made, and it does not follow its source.
 
 Each collection carries its owner profile (`profile_id`, `profile_name`), its
 definition (`collection_type`, `query_definition`, `sort_config`,
-`display_query_definition`), `is_shared`, `include_in_server_collections`, `item_count`, an uploaded or imported
-poster (`poster_url`, `poster_thumbhash`; empty for a generated collage), and
-`external_ref`, null for a collection the household made. `item_count` and
+`display_query_definition`), `is_shared`, `include_in_server_collections`,
+`item_count`, its poster, and `external_ref`, null for a collection the household
+made. `poster_source` says what the poster is: `none` (clients show the generated
+collage), `stored` (an image the server keeps for this collection, uploaded or
+fetched when it was made) or `url` (an image URL or bundled poster it points at).
+`poster_url` and `poster_thumbhash` show a `stored` or `url` poster and are empty
+for `none`; a stored poster's `poster_url` is short-lived. `item_count` and
 `item_ids` count and list the stored titles whether or not the owner can still
 see them; a smart collection stores none, so its `item_count` is null. A
 collection other profiles see through `is_shared` is listed once, under its owner.
@@ -448,12 +452,22 @@ cannot see, or that are not in the catalog, are skipped, not failed, and listed 
 `items_skipped` with reason `not_visible`. A smart collection takes no `item_ids`
 and is evaluated with the viewing profile's access, as always. An imported
 collection (`mdblist`, `tmdb`, `synced`) is written as `manual` with its
-`item_ids`; the written collection never syncs. `poster_source_url` is fetched
-and stored as on `createCollection`; without it the collection shows its
-generated collage, and a replace clears an earlier poster. The `poster_url` a read
-returns for an uploaded poster is a short-lived URL on the server itself, which
-the server will not fetch back as a `poster_source_url`; an imported poster's
-image URL can be passed on as is.
+`item_ids`; the written collection never syncs.
+
+The poster comes from one of two body members, never both (422 at
+`body.poster_from`):
+
+- `poster_source_url`: an image URL the server fetches and stores, as on
+  `createCollection`.
+- `poster_from`: `{"user_id", "collection_id"}`, any account's personal
+  collection, to take its poster. A `stored` poster is copied into the written
+  collection's own storage, so it outlives its source; a `url` poster is reused;
+  `none` leaves the generated collage. A collection that does not exist is 422 at
+  `body.poster_from`. Replicating a collection sends its own account and id here.
+
+The image is read and checked before anything is written, so a poster the server
+cannot use writes nothing. With neither member the collection shows its
+generated collage, and a replace clears an earlier poster.
 
 An unknown account or collection answers 404, as does a `profile_id` filter for a
 profile the account does not have. A `PUT` whose `profile_id` is not one of the

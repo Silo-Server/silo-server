@@ -27,15 +27,20 @@ type CollectionByRefInput struct {
 	QueryDefinition            string
 	SortConfig                 string
 	DisplayQueryDefinition     string
+	// PosterURL and PosterThumbhash are the poster the write sets: empty for
+	// none, or an image URL or bundled path. A stored poster is written by the
+	// caller after the commit instead, with KeepPoster.
+	PosterURL       string
+	PosterThumbhash string
 	// KeepPoster leaves a replaced collection's poster in place, for a
-	// caller that stores a new one after the commit; otherwise the write
-	// clears it.
+	// caller that stores a new one after the commit; PosterURL is then
+	// ignored.
 	KeepPoster bool
 	Items      []CollectionItemReplacement
 }
 
 // CollectionByRefResult names the collection and whether this write created
-// it. PreviousPosterURL is the poster a replace cleared, for the caller to
+// it. PreviousPosterURL is the poster a replace dropped, for the caller to
 // remove after the commit.
 type CollectionByRefResult struct {
 	ID                string

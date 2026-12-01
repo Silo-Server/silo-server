@@ -12,8 +12,10 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Silo-Server/silo-server/internal/blobstore"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/usercollections"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
 )
@@ -48,6 +50,9 @@ func TestAdminCollectionWriteDB(t *testing.T) {
 	t.Run("manual skips titles the target cannot see", f.manualSkipsHiddenTitles)
 	t.Run("smart stores its validated definition", f.smartStoresDefinition)
 	t.Run("a profile of another account is refused", f.foreignProfileRefused)
+	t.Run("a stored poster is copied into the new collection", f.storedPosterCopied)
+	t.Run("an image-URL poster is reused", f.urlPosterReused)
+	t.Run("poster_from is refused with poster_source_url or an unknown source", f.posterFromRefused)
 }
 
 type adminCollectionFixture struct {
@@ -92,11 +97,97 @@ func newAdminCollectionFixture(t *testing.T) *adminCollectionFixture {
 	f.h = NewCollectionHandler(provider)
 	f.h.ItemReader = visibleItemsReader{visible: map[string]bool{"a": true, "c": true}}
 	f.h.CollectionOwners = f.owners
+	artwork, err := blobstore.NewFilesystem(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.h.ArtworkStore = artwork
 	return f
 }
 
 func (f *adminCollectionFixture) put(t *testing.T, profileID, ref string, req PersonalCollectionCreateRequest, items ...string) (AdminCollectionPutView, error) {
 	return f.h.PutAdminCollection(t.Context(), AdminCollectionPutCommand{UserID: f.friendID, ProfileID: profileID, ExternalRef: ref, Request: req, ItemIDs: items})
+}
+
+// ownerCollection creates a manual collection on the owner's profile.
+func (f *adminCollectionFixture) ownerCollection(t *testing.T, name string) string {
+	t.Helper()
+	c, err := f.owner.CreateCollection(t.Context(), userstore.CreateCollectionInput{CreatorProfileID: "owner-main", Name: name})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c.ID
+}
+
+func (f *adminCollectionFixture) putPosterFrom(t *testing.T, ref, sourceID string, req PersonalCollectionCreateRequest) (*userstore.Collection, error) {
+	t.Helper()
+	view, err := f.h.PutAdminCollection(t.Context(), AdminCollectionPutCommand{
+		UserID: f.friendID, ProfileID: "friend-main", ExternalRef: ref, Request: req,
+		PosterFrom: &AdminCollectionPosterFrom{UserID: f.ownerID, CollectionID: sourceID},
+	})
+	if err != nil {
+		return nil, err
+	}
+	c, _ := f.stored(t, view.ID)
+	return c, nil
+}
+
+func (f *adminCollectionFixture) storedPosterCopied(t *testing.T) {
+	ctx := t.Context()
+	source := f.ownerCollection(t, "Uploaded poster")
+	if _, err := f.h.UploadPersonalCollectionPoster(ctx, f.ownerID, "owner-main", source, testCollectionSolidJPEG(t)); err != nil {
+		t.Fatal(err)
+	}
+	src, err := f.h.GetAdminOwnedCollection(ctx, f.ownerID, source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if src.PosterSource != CollectionPosterStored {
+		t.Fatalf("source poster_source = %q, want stored", src.PosterSource)
+	}
+	c, err := f.putPosterFrom(t, "ref-stored-poster", source, PersonalCollectionCreateRequest{Name: "Copy"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !usercollections.OwnsPosterKey(c.ID, c.PosterURL) || c.PosterThumbhash == "" {
+		t.Fatalf("copy poster %q (thumbhash %q) is not the copy's own stored poster", c.PosterURL, c.PosterThumbhash)
+	}
+	if _, err := f.h.ArtworkStore.Stat(ctx, c.PosterURL); err != nil {
+		t.Fatalf("copied poster object: %v", err)
+	}
+}
+
+func (f *adminCollectionFixture) urlPosterReused(t *testing.T) {
+	ctx := t.Context()
+	source := f.ownerCollection(t, "Imported poster")
+	poster := "https://img.example.test/poster.jpg"
+	if err := f.owner.UpdateCollection(ctx, userstore.UpdateCollectionInput{ID: source, RequestProfileID: "owner-main", PosterURL: &poster}); err != nil {
+		t.Fatal(err)
+	}
+	src, err := f.h.GetAdminOwnedCollection(ctx, f.ownerID, source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if src.PosterSource != CollectionPosterURL {
+		t.Fatalf("source poster_source = %q, want url", src.PosterSource)
+	}
+	c, err := f.putPosterFrom(t, "ref-url-poster", source, PersonalCollectionCreateRequest{Name: "Copy"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.PosterURL != poster {
+		t.Fatalf("copy poster = %q, want %q", c.PosterURL, poster)
+	}
+}
+
+func (f *adminCollectionFixture) posterFromRefused(t *testing.T) {
+	source := f.ownerCollection(t, "Any")
+	if _, err := f.putPosterFrom(t, "ref-both", source, PersonalCollectionCreateRequest{Name: "X", PosterSourceURL: "https://img.example.test/p.jpg"}); fieldOf(err) != "poster_from" {
+		t.Fatalf("poster_from with poster_source_url = %v", err)
+	}
+	if _, err := f.putPosterFrom(t, "ref-missing", "no-such-collection", PersonalCollectionCreateRequest{Name: "X"}); fieldOf(err) != "poster_from" {
+		t.Fatalf("poster_from an unknown collection = %v", err)
+	}
 }
 
 func (f *adminCollectionFixture) stored(t *testing.T, id string) (*userstore.Collection, []string) {
