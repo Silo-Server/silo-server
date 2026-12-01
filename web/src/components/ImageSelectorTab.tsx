@@ -9,6 +9,7 @@ import type { ItemDetail, RemoteImage } from "@/api/types";
 import {
   useItemImages,
   useApplyItemImage,
+  useItemMetadataResetPending,
   useItemMetadataSavePending,
   useUploadItemImage,
 } from "@/hooks/queries/items";
@@ -100,10 +101,12 @@ export default function ImageSelectorTab({ item, enabled, inline = false }: Imag
   const applyMutation = useApplyItemImage();
   const uploadMutation = useUploadItemImage();
   const fileInputRef = useRef<HTMLInputElement>(null);
-  // A metadata save sends the whole lock list: an image applied meanwhile
-  // could lose the lock it adds.
+  // A metadata save sends the whole lock list, and a reset clears it: an
+  // image applied meanwhile could lose the lock it adds.
   const metadataSaving = useItemMetadataSavePending(item.content_id);
-  const pending = applyMutation.isPending || uploadMutation.isPending || metadataSaving;
+  const resetting = useItemMetadataResetPending(item.content_id);
+  const pending =
+    applyMutation.isPending || uploadMutation.isPending || metadataSaving || resetting;
 
   const images = useMemo(() => data?.images ?? [], [data]);
 
