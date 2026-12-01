@@ -164,9 +164,11 @@ describe("useSettingValuesRealtime", () => {
     ["profile", false],
   ])("marks the device lists stale after a %s change: %s", async (scope, stale) => {
     const { queryClient, wrapper } = createHarness();
+    // Full keys as the screens cache them, so an exact-match invalidation of
+    // the prefixes would fail here as it would on the page.
     const deviceLists = [
       deviceKeys.list("own"),
-      adminKeys.devices(),
+      [...adminKeys.devices(), "admin-authority"],
       [...adminUsersKey(), ACCOUNT_DEVICES_QUERY, 1],
       [...adminUsersKey(), ACCOUNT_SETTINGS_QUERY, 1],
     ];
