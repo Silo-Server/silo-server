@@ -232,3 +232,26 @@ func TestJellyfinStepInANativePathKeepsItsBody(t *testing.T) {
 		t.Fatalf("result = %+v, want skipped after its setup step failed", res)
 	}
 }
+
+func TestTeardownRunsAfterAFailedWarmupStop(t *testing.T) {
+	rec, srv := serve(t, func(_ *recorder, got recorded, w http.ResponseWriter) {
+		switch {
+		case got.method == http.MethodDelete && strings.HasPrefix(got.path, "/stop/"):
+			w.WriteHeader(http.StatusInternalServerError)
+		case got.method == http.MethodDelete:
+			return
+		default:
+			_, _ = io.WriteString(w, `{"session_id":"s-1"}`)
+		}
+	})
+	plan := Plan{NativeBaseURL: srv.URL, Concurrency: 1, Paths: []Path{{
+		Name: "start", Method: http.MethodPost, URL: "/start", MaxRequests: 1, Warmup: intp(1),
+		Capture:   []Capture{{Name: "sid", JSON: "session_id"}},
+		AfterEach: &Step{Method: http.MethodDelete, URL: "/stop/${sid}"},
+		Teardown:  []Step{{Method: http.MethodDelete, URL: "/teardown/${sid}"}},
+	}}}
+	run(t, context.Background(), plan)
+	if got := rec.matching(http.MethodDelete, "/teardown/"); len(got) != 1 || got[0].path != "/teardown/s-1" {
+		t.Fatalf("teardown = %+v, want one for the session the warm-up left open", got)
+	}
+}

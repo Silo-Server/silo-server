@@ -350,7 +350,9 @@ func (r *Runner) tearDown(ctx context.Context, run *pathRun) {
 				run.record(r, run.each, r.exec(tctx, w, run.each, map[string]string{te.As: v}))
 			}
 		}
-		if w.setupErr != nil && w.setupDone == 0 {
+		// Nothing to close only when the first setup step itself failed; a
+		// failed warm-up stop still leaves a session for teardown.
+		if w.setupErr != nil && w.setupDone == 0 && len(run.setup) > 0 {
 			return
 		}
 		for _, q := range run.teardown {
