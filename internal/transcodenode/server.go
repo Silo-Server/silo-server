@@ -961,13 +961,13 @@ func (s *Server) reapSession(sessionID string, session *playback.TranscodeSessio
 	s.mu.Unlock()
 
 	if err := s.closeSessionOffGPU(session); err != nil {
-		slog.Error("close idle transcode session", "component", "transcodenode", "error", err, "session", sessionID, "playback_session_id", sessionID)
+		slog.Error("close idle transcode session", "component", "transcodenode", "error", err, "session", sessionID, "playback_session_id", session.Opts().LogSessionID())
 	}
 	if s.tracker != nil {
 		s.tracker.Remove(context.Background(), sessionID)
 	}
 	slog.Info("transcode node reaped idle session", "component", "transcodenode",
-		"session", sessionID, "playback_session_id", sessionID, "idle_ms", time.Since(last).Milliseconds())
+		"session", sessionID, "playback_session_id", session.Opts().LogSessionID(), "idle_ms", time.Since(last).Milliseconds())
 }
 
 // closeSessionOffGPU retires one session: it drops the node's job count and
@@ -1839,6 +1839,7 @@ func (s *Server) handleStart(w http.ResponseWriter, r *http.Request) {
 		InputPath:                  source.Input(),
 		OutputDir:                  outputDir,
 		SessionID:                  req.SessionID,
+		PlaybackSessionID:          req.PlaybackSessionID,
 		SourceVideoCodec:           req.SourceVideoCodec,
 		SourceVideoProfile:         req.SourceVideoProfile,
 		SourceVideoBitDepth:        req.SourceVideoBitDepth,
@@ -1965,7 +1966,7 @@ func (s *Server) handleStart(w http.ResponseWriter, r *http.Request) {
 		// This node reads the source through the core and cannot burn this
 		// track in; the caller starts it on another node or itself.
 		slog.WarnContext(r.Context(), "transcode start refused: subtitle burn-in needs the media file", "component", "transcodenode",
-			"error", err, "session", req.SessionID, "playback_session_id", req.SessionID)
+			"error", err, "session", req.SessionID, "playback_session_id", opts.LogSessionID())
 		http.Error(w, relayedBurnInRefusal, http.StatusConflict)
 		return
 	}
@@ -1974,16 +1975,16 @@ func (s *Server) handleStart(w http.ResponseWriter, r *http.Request) {
 		unlock()
 		if r.Context().Err() != nil {
 			// The API server abandoned the start; it stops the remote transcode itself.
-			slog.InfoContext(r.Context(), "transcode start abandoned by caller", "component", "transcodenode", "error", err, "session", req.SessionID, "playback_session_id", req.SessionID)
+			slog.InfoContext(r.Context(), "transcode start abandoned by caller", "component", "transcodenode", "error", err, "session", req.SessionID, "playback_session_id", opts.LogSessionID())
 			return
 		}
-		slog.ErrorContext(r.Context(), "transcode failed readiness check", "component", "transcodenode", "error", err, "session", req.SessionID, "playback_session_id", req.SessionID)
+		slog.ErrorContext(r.Context(), "transcode failed readiness check", "component", "transcodenode", "error", err, "session", req.SessionID, "playback_session_id", opts.LogSessionID())
 		http.Error(w, "transcode did not become ready", http.StatusInternalServerError)
 		return
 	}
 	if err != nil {
 		unlock()
-		slog.ErrorContext(r.Context(), "start transcode", "component", "transcodenode", "error", err, "session", req.SessionID, "playback_session_id", req.SessionID)
+		slog.ErrorContext(r.Context(), "start transcode", "component", "transcodenode", "error", err, "session", req.SessionID, "playback_session_id", opts.LogSessionID())
 		if isToneMapRecipeError(err) {
 			writeToneMapRecipeError(w, err)
 		} else {
@@ -2161,11 +2162,12 @@ func (s *Server) spawnReconstruct(r *http.Request, sessionID string, requestedSe
 		}
 	}()
 	opts := s.reconstructOpts(sessionID, card, cfg, source)
+	opts.PlaybackSessionID = resolution.PlaybackSessionID
 	if toneMapRecipeRequested(opts) {
 		err := s.resolveToneMapRecipe(context.WithoutCancel(r.Context()), &opts)
 		if err != nil {
 			slog.ErrorContext(r.Context(), "transcode node reconstruct tone-map recipe unavailable", "component", "transcodenode", "error", err,
-				"session", sessionID, "playback_session_id", sessionID)
+				"session", sessionID, "playback_session_id", opts.LogSessionID())
 			return nil, err
 		}
 	}
@@ -2251,7 +2253,7 @@ func (s *Server) spawnReconstruct(r *http.Request, sessionID string, requestedSe
 	s.trackRebuilt(r.Context(), sessionID, session, resolution)
 
 	slog.InfoContext(r.Context(), "transcode node session reconstructed", "component", "transcodenode",
-		"session", sessionID, "playback_session_id", sessionID,
+		"session", sessionID, "playback_session_id", opts.LogSessionID(),
 		"requested_segment", requestedSegment, "start_segment_number", opts.StartSegmentNumber)
 	return session, nil
 }
@@ -2332,7 +2334,7 @@ func (s *Server) startReconstructProcess(rebuildCtx context.Context, r *http.Req
 	})
 	if err != nil {
 		slog.ErrorContext(r.Context(), "transcode node reconstruct start failed", "component", "transcodenode", "error", err,
-			"session", sessionID, "playback_session_id", sessionID)
+			"session", sessionID, "playback_session_id", opts.LogSessionID())
 		return nil, err
 	}
 	return session, nil
@@ -2781,7 +2783,7 @@ func (s *Server) handleStop(w http.ResponseWriter, r *http.Request) {
 
 	if ok {
 		if err := s.closeSessionOffGPU(session); err != nil {
-			slog.ErrorContext(r.Context(), "close transcode session", "component", "transcodenode", "error", err, "session", sessionID, "playback_session_id", sessionID)
+			slog.ErrorContext(r.Context(), "close transcode session", "component", "transcodenode", "error", err, "session", sessionID, "playback_session_id", session.Opts().LogSessionID())
 		}
 	}
 
@@ -2852,11 +2854,11 @@ func (s *Server) handleManifest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		slog.ErrorContext(r.Context(), "get manifest", "component", "transcodenode", "error", err, "session", sessionID, "playback_session_id", sessionID)
+		slog.ErrorContext(r.Context(), "get manifest", "component", "transcodenode", "error", err, "session", sessionID, "playback_session_id", session.Opts().LogSessionID())
 		http.Error(w, "manifest not ready", http.StatusServiceUnavailable)
 		return
 	}
-	playback.WarnIfPlaylistOversized(r.Context(), "transcodenode", sessionID, manifest)
+	playback.WarnIfPlaylistOversized(r.Context(), "transcodenode", session.Opts().LogSessionID(), manifest)
 
 	w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
 	w.Header().Set("Cache-Control", "no-store, no-transform, max-age=0")
@@ -2907,8 +2909,9 @@ func (s *Server) handleSegment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	segmentLease, err := playback.OpenSegmentWithRecovery(r.Context(), session, name, playback.SegmentRecoveryOptions{
-		SessionID: sessionID,
-		Component: "transcodenode",
+		SessionID:         sessionID,
+		PlaybackSessionID: session.Opts().PlaybackSessionID,
+		Component:         "transcodenode",
 		Restart: func(ctx context.Context, segNum int, seenGeneration time.Time) (playback.SegmentRecoveryTarget, bool, error) {
 			return s.restartSegmentLocked(ctx, sessionID, session, segNum, seenGeneration)
 		},

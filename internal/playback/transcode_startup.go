@@ -115,7 +115,7 @@ func startReconstructOnce(ctx context.Context, opts TranscodeOpts, startup Trans
 	}
 	slog.WarnContext(ctx, "hardware decoder rejected the source during reconstruct; retrying with CPU decoding",
 		"component", "playback",
-		"playback_session_id", opts.SessionID,
+		"playback_session_id", opts.LogSessionID(),
 		"failed_device", session.Opts().HWDevice,
 		"error", waitErr,
 	)
@@ -182,7 +182,7 @@ func runTranscodeStartup(ctx context.Context, pipeline *AutoTranscodePipeline, s
 		if wasRunning && reconstruct {
 			slog.WarnContext(ctx, "reconstructed transcode slow to produce a manifest",
 				"component", "playback",
-				"playback_session_id", attempt.SessionID,
+				"playback_session_id", attempt.LogSessionID(),
 				"error", err,
 			)
 			return session, nil
@@ -218,7 +218,7 @@ func runTranscodeStartup(ctx context.Context, pipeline *AutoTranscodePipeline, s
 
 		slog.WarnContext(ctx, "transcode exited during startup; trying a safer path",
 			"component", "playback",
-			"playback_session_id", attempt.SessionID,
+			"playback_session_id", attempt.LogSessionID(),
 			"failed_device", failedDevice,
 			"next_hw_accel", attempt.HWAccel,
 			"next_software_decode", attempt.SoftwareVideoDecode,
