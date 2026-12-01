@@ -422,7 +422,7 @@ and edits it like one it made, and it does not follow its source.
 | `GET /` | The account's native personal collections, oldest first, of one profile with `?profile_id=` (`listAdminUserCollections`); `limit` and `cursor` page it |
 | `GET /{collection_id}` | One collection with `item_ids`, its stored titles in order (`getAdminUserCollection`) |
 | `PUT /by-ref/{external_ref}` | Creates or replaces the profile's collection named `external_ref` (`putAdminUserCollection`); 200 with `id`, `created`, `items_added` and `items_skipped` |
-| `DELETE /by-ref/{external_ref}` | Deletes the account's collections named `external_ref`, of one profile with `?profile_id=`, else of every profile, with their artwork (`deleteAdminUserCollection`); 204, also when none is left |
+| `DELETE /by-ref/{external_ref}?profile_id=` | Deletes that profile's collection named `external_ref`, with its artwork (`deleteAdminUserCollection`); 204, also when none is left. `profile_id` is required |
 
 Each collection carries its owner profile (`profile_id`, `profile_name`), its
 definition (`collection_type`, `query_definition`, `sort_config`,
@@ -434,19 +434,22 @@ fetched when it was made) or `url` (an image URL or bundled poster it points at)
 `poster_url` and `poster_thumbhash` show a `stored` or `url` poster and are empty
 for `none`; a stored poster's `poster_url` is short-lived. `item_count` and
 `item_ids` count and list the stored titles whether or not the owner can still
-see them; a smart collection stores none, so its `item_count` is null. A
-collection other profiles see through `is_shared` is listed once, under its owner.
+see them; a smart collection stores none, so its `item_count` is null. `PUT`
+takes at most 10,000 `item_ids`, so a manual collection with more cannot be
+written as one collection. A collection other profiles see through `is_shared`,
+read-only for them, is listed once, under its owner.
 
 `PUT` takes the `createCollection` fields with the same validation, plus
 `profile_id` and, for a manual collection, `item_ids` (at most 10,000). It
 writes the collection and its titles in one transaction. A repeat with the same
 `external_ref` on the same profile replaces the definition and titles and keeps
-the collection's id (`created` false), so an immediate repeat changes nothing more.
+the collection's id (`created` false); `updated_at` still moves.
 Both writes are declared `non_retryable` all the same: a delayed retry of a `PUT`
 would undo a newer write under the same reference, and one of a `DELETE` would
 delete a collection written again since.
 `external_ref` is the caller's opaque name: 1 to 255 characters from
-`A-Z a-z 0-9 . _ : ~ -`, unique per profile, and never settable through the
+`A-Z a-z 0-9 . _ : ~ -`, not starting with `.` (a browser would rewrite `.` and
+`..` out of the path), unique per profile, and never settable through the
 household's own collection routes, which do not show it. Titles the profile
 cannot see, or that are not in the catalog, are skipped, not failed, and listed in
 `items_skipped` with reason `not_visible`. A smart collection takes no `item_ids`
@@ -462,13 +465,17 @@ The poster comes from one of two body members, never both (422 at
 - `poster_from`: `{"user_id", "collection_id"}`, any account's personal
   collection, to take its poster. A `stored` poster is copied into the written
   collection's own storage byte for byte, so it is the same image and outlives its
-  source; a `url` poster is reused; `none`, or a stored image that is gone, leaves
+  source (a legacy poster stored without a content revision is decoded and stored
+  anew instead); a `url` poster is reused; `none`, or a stored image that is gone, leaves
   the generated collage. A repeat with the same `poster_from` keeps the stored
   copy as it is. A collection that does not exist is 422 at
   `body.poster_from`. Replicating a collection sends its own account and id here.
 
 The image is read and checked before anything is written, so a poster the server
-cannot use writes nothing. With neither member the collection shows its
+cannot use writes nothing. Storing it in the collection's artwork comes after the
+definition and titles commit; if that last step fails, the request answers an
+error with the collection already written, so read it back by profile and
+`external_ref` before repeating. With neither member the collection shows its
 generated collage, and a replace clears an earlier poster.
 
 An unknown account or collection answers 404, as does a `profile_id` filter for a

@@ -30,7 +30,7 @@ type AdminPersonalCollectionService interface {
 }
 
 // externalRefDoc describes the reference in every operation that takes it.
-const externalRefDoc = "The caller's opaque name for the collection, limited to characters that address it unescaped in a path segment. It is unique per profile: a write with a reference the profile already has replaces that collection"
+const externalRefDoc = "The caller's opaque name for the collection, limited to characters that address it unescaped in a path segment, and not starting with a dot, so a browser never rewrites it as . or ... It is unique per profile: a write with a reference the profile already has replaces that collection"
 
 // AdminAccountCollection is one personal collection of an account.
 type AdminAccountCollection struct {
@@ -40,7 +40,7 @@ type AdminAccountCollection struct {
 	Name                       string          `json:"name" example:"Rainy days"`
 	Description                string          `json:"description" example:""`
 	CollectionType             string          `json:"collection_type" doc:"manual, smart, or an import source (mdblist, tmdb, synced)" example:"manual"`
-	IsShared                   bool            `json:"is_shared" doc:"Every profile on the account sees the collection read-only" example:"false"`
+	IsShared                   bool            `json:"is_shared" doc:"The other profiles on the account see the collection, read-only; its owner profile can change it" example:"false"`
 	IncludeInServerCollections bool            `json:"include_in_server_collections" example:"false"`
 	QueryDefinition            json.RawMessage `json:"query_definition" doc:"Smart-collection query document; {} otherwise"`
 	SortConfig                 json.RawMessage `json:"sort_config" doc:"Default sort document; {} when unset"`
@@ -58,7 +58,7 @@ type AdminAccountCollection struct {
 // AdminAccountCollectionDetail is one collection with its stored titles.
 type AdminAccountCollectionDetail struct {
 	AdminAccountCollection
-	ItemIDs []ID `json:"item_ids" doc:"The stored titles in the collection's order, whether or not the owner can still see them; empty for a smart collection"`
+	ItemIDs []ID `json:"item_ids" doc:"The stored titles in the collection's order, whether or not the owner can still see them; empty for a smart collection. putAdminUserCollection takes at most 10000, so a longer list cannot be written as one collection"`
 }
 
 // AdminAccountCollectionsInput is the listAdminUserCollections request.
@@ -91,7 +91,7 @@ type AdminAccountCollectionOutput struct {
 type AdminAccountCollectionPut struct {
 	PersonalCollectionCreate
 	ProfileID  string                            `json:"profile_id" minLength:"1" maxLength:"128" doc:"A profile of the account; another account's profile is 422 validation_failed" example:"p-friend"`
-	PosterFrom *AdminAccountCollectionPosterFrom `json:"poster_from,omitempty" nullable:"false" doc:"Take the poster of this personal collection: a stored image is copied byte for byte into the collection's own storage, an image URL is reused, and none, or a stored image that is gone, leaves the generated collage. Not with poster_source_url"`
+	PosterFrom *AdminAccountCollectionPosterFrom `json:"poster_from,omitempty" nullable:"false" doc:"Take the poster of this personal collection: a stored image is copied into the collection's own storage (byte for byte, or decoded and stored anew for a legacy poster stored without a content revision), an image URL is reused, and none, or a stored image that is gone, leaves the generated collage. Not with poster_source_url"`
 	ItemIDs    []ID                              `json:"item_ids,omitempty" maxItems:"10000" doc:"A manual collection's titles in order; a smart collection takes none. Titles the profile cannot see are skipped and listed in items_skipped"`
 }
 
@@ -104,7 +104,7 @@ type AdminAccountCollectionPosterFrom struct {
 
 // AdminCollectionRefPath addresses collections by the caller's reference.
 type AdminCollectionRefPath struct {
-	ExternalRef string `path:"external_ref" minLength:"1" maxLength:"255" pattern:"^[A-Za-z0-9._:~-]+$" example:"panel:share:42"`
+	ExternalRef string `path:"external_ref" minLength:"1" maxLength:"255" pattern:"^[A-Za-z0-9_:~-][A-Za-z0-9._:~-]*$" example:"panel:share:42"`
 }
 
 // AdminAccountCollectionPutInput is the putAdminUserCollection request.
@@ -144,7 +144,7 @@ type AdminAccountCollectionWriteOutput struct {
 type AdminAccountCollectionRefInput struct {
 	ID ID `path:"id" doc:"The account that holds the collections" example:"9"`
 	AdminCollectionRefPath
-	ProfileID string `query:"profile_id" maxLength:"128" doc:"Delete only this profile's collection under external_ref; every profile's when omitted" example:"p-friend"`
+	ProfileID string `query:"profile_id" required:"true" minLength:"1" maxLength:"128" doc:"The profile whose collection under external_ref is deleted" example:"p-friend"`
 }
 
 func (reg *Registry) adminPersonalCollections(ctx context.Context, raw ID) (AdminPersonalCollectionService, int, *Problem) {
@@ -246,15 +246,16 @@ func registerAdminAccountCollectionReads(reg *Registry) {
 func registerAdminAccountCollectionWrites(reg *Registry) {
 	put := adminAccountOperation(http.MethodPut, "/{id}/collections/by-ref/{external_ref}", "putAdminUserCollection", false)
 	put.Summary = "Create or replace a personal collection on an account's profile."
-	put.Description = "Writes the profile's collection named external_ref in one transaction: creates it, or replaces the definition and titles of the one the profile already has under that reference and keeps its id, so an immediate repeat changes nothing more. It stays non_retryable: a delayed retry would undo a newer write under the same reference. " +
+	put.Description = "Writes the profile's collection named external_ref in one transaction: creates it, or replaces the definition and titles of the one the profile already has under that reference and keeps its id. It stays non_retryable: a delayed retry would undo a newer write under the same reference. " +
 		"The body takes the createCollection fields with the same validation, profile_id, item_ids and poster_from; poster_from and poster_source_url are exclusive, and without either the collection shows its generated collage and a replace clears an earlier poster. An imported collection read from another account is written as manual with its item_ids. A manual collection stores the item_ids the profile can see, in order; the rest are skipped, not failed, and listed in items_skipped. A smart collection takes no item_ids and is evaluated with the profile's access. " +
+		"A poster is stored after the definition and titles commit: when that last step fails the request answers an error with the collection already written, so read it back by profile and external_ref before repeating. " +
 		"external_ref: " + externalRefDoc + ". 404 not_found when the account does not exist; 422 validation_failed when profile_id is not a profile of the account."
 	put.Errors = append(put.Errors, http.StatusUnprocessableEntity)
 	Register(reg, put, reg.putAdminAccountCollection)
 
 	del := adminAccountOperation(http.MethodDelete, "/{id}/collections/by-ref/{external_ref}", "deleteAdminUserCollection", false)
 	del.Summary = "Delete an account's personal collections by reference."
-	del.Description = "Deletes the personal collections on the account that putAdminUserCollection wrote under external_ref, on profile_id only when it is sent, else on every profile, with their artwork. A reference with no collection left is also 204. It stays non_retryable: a delayed retry would delete a collection written again under the same reference."
+	del.Description = "Deletes the collection putAdminUserCollection wrote on profile_id under external_ref, with its artwork. A reference with no collection left is also 204. It stays non_retryable: a delayed retry would delete a collection written again under the same reference."
 	del.DefaultStatus = http.StatusNoContent
 	Register(reg, del, func(ctx context.Context, in *AdminAccountCollectionRefInput) (*struct{}, error) {
 		svc, id, p := reg.adminPersonalCollections(ctx, in.ID)

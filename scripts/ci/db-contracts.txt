@@ -783,6 +783,7 @@
 ./internal/userstore/pgstore TestPostgresRemoveHistoryItemsDeletesTheirPlaysDB
 ./internal/userstore/pgstore TestPostgresReplaceCollectionItemsWaitsOutADelete
 ./internal/userstore/pgstore TestPostgresUpsertCollectionByRefReplacesByExternalRef
+./internal/userstore/pgstore TestPostgresUpsertCollectionByRefWaitsOutAProfileDelete
 ./internal/userstore/pgstore TestPostgresItemUserFlagsMatchesPerTableReads
 
 # Intro analysis state timestamps and config-hash isolation.

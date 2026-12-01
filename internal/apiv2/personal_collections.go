@@ -29,7 +29,7 @@ type PersonalCollection struct {
 	Name                       string          `json:"name" example:"Rainy days"`
 	Description                string          `json:"description" example:""`
 	CollectionType             string          `json:"collection_type" doc:"manual, smart, or an import source (mdblist, tmdb)" example:"manual"`
-	IsShared                   bool            `json:"is_shared" doc:"Every profile on the login sees the collection read-only, including profiles added later; otherwise only its creator does" example:"false"`
+	IsShared                   bool            `json:"is_shared" doc:"Every other profile on the login sees the collection, read-only, including profiles added later; otherwise only its creator does. The creator can always change it" example:"false"`
 	QueryDefinition            json.RawMessage `json:"query_definition" doc:"Smart-collection query document; {} for a manual collection"`
 	SortConfig                 json.RawMessage `json:"sort_config" doc:"Default sort document; {} when unset"`
 	SortOrder                  int             `json:"sort_order" doc:"Position in its creator's own order of collections" example:"0"`
@@ -97,7 +97,7 @@ type PersonalCollectionCreate struct {
 	Name                       string          `json:"name" minLength:"1" example:"Rainy days"`
 	Description                *string         `json:"description,omitempty" nullable:"false" doc:"Empty when omitted" example:"For wet afternoons"`
 	CollectionType             *string         `json:"collection_type,omitempty" nullable:"false" enum:"manual,smart" doc:"Defaults to manual" example:"manual"`
-	IsShared                   *bool           `json:"is_shared,omitempty" nullable:"false" doc:"Show the collection read-only to every profile on the login; defaults to false" example:"false"`
+	IsShared                   *bool           `json:"is_shared,omitempty" nullable:"false" doc:"Show the collection, read-only, to the other profiles on the login; its creator can still change it. Defaults to false" example:"false"`
 	QueryDefinition            json.RawMessage `json:"query_definition,omitempty" doc:"Smart-collection query document; required to be valid when collection_type is smart"`
 	SortConfig                 json.RawMessage `json:"sort_config,omitempty" doc:"Default sort document"`
 	DisplayQueryDefinition     json.RawMessage `json:"display_query_definition,omitempty" doc:"Display filter fragment"`

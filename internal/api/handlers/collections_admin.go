@@ -285,8 +285,8 @@ func (h *CollectionHandler) visibleItemsFor(ctx context.Context, userID int, pro
 	return kept, skipped, nil
 }
 
-// DeleteAdminCollectionsByRef deletes every collection on the account named
-// ref, of profileID only when it is set, else on any profile, with its
+// DeleteAdminCollectionsByRef deletes the collection on the account named
+// ref, of profileID (the API always names one; empty is every profile), with its
 // artwork. It answers how many it deleted; none is not an error.
 func (h *CollectionHandler) DeleteAdminCollectionsByRef(ctx context.Context, userID int, profileID, ref string) (int, error) {
 	store, admin, err := h.adminStore(ctx, userID)

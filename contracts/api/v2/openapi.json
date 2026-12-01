@@ -1831,7 +1831,7 @@
             "type": "boolean"
           },
           "is_shared": {
-            "description": "Every profile on the account sees the collection read-only",
+            "description": "The other profiles on the account see the collection, read-only; its owner profile can change it",
             "examples": [
               false
             ],
@@ -2000,7 +2000,7 @@
             "type": "boolean"
           },
           "is_shared": {
-            "description": "Every profile on the account sees the collection read-only",
+            "description": "The other profiles on the account see the collection, read-only; its owner profile can change it",
             "examples": [
               false
             ],
@@ -2018,7 +2018,7 @@
             ]
           },
           "item_ids": {
-            "description": "The stored titles in the collection's order, whether or not the owner can still see them; empty for a smart collection",
+            "description": "The stored titles in the collection's order, whether or not the owner can still see them; empty for a smart collection. putAdminUserCollection takes at most 10000, so a longer list cannot be written as one collection",
             "items": {
               "description": "Opaque identifier",
               "examples": [
@@ -2234,7 +2234,7 @@
             "type": "boolean"
           },
           "is_shared": {
-            "description": "Show the collection read-only to every profile on the login; defaults to false",
+            "description": "Show the collection, read-only, to the other profiles on the login; its creator can still change it. Defaults to false",
             "examples": [
               false
             ],
@@ -2262,7 +2262,7 @@
           },
           "poster_from": {
             "$ref": "#/components/schemas/AdminAccountCollectionPosterFrom",
-            "description": "Take the poster of this personal collection: a stored image is copied byte for byte into the collection's own storage, an image URL is reused, and none, or a stored image that is gone, leaves the generated collage. Not with poster_source_url"
+            "description": "Take the poster of this personal collection: a stored image is copied into the collection's own storage (byte for byte, or decoded and stored anew for a legacy poster stored without a content revision), an image URL is reused, and none, or a stored image that is gone, leaves the generated collage. Not with poster_source_url"
           },
           "poster_source_url": {
             "description": "An image URL the server fetches and stores as the poster",
@@ -51526,7 +51526,7 @@
             "type": "boolean"
           },
           "is_shared": {
-            "description": "Every profile on the login sees the collection read-only, including profiles added later; otherwise only its creator does",
+            "description": "Every other profile on the login sees the collection, read-only, including profiles added later; otherwise only its creator does. The creator can always change it",
             "examples": [
               false
             ],
@@ -51772,7 +51772,7 @@
             "type": "boolean"
           },
           "is_shared": {
-            "description": "Show the collection read-only to every profile on the login; defaults to false",
+            "description": "Show the collection, read-only, to the other profiles on the login; its creator can still change it. Defaults to false",
             "examples": [
               false
             ],
@@ -153889,7 +153889,7 @@
     },
     "/api/v2/admin/users/{id}/collections/by-ref/{external_ref}": {
       "delete": {
-        "description": "Deletes the personal collections on the account that putAdminUserCollection wrote under external_ref, on profile_id only when it is sent, else on every profile, with their artwork. A reference with no collection left is also 204. It stays non_retryable: a delayed retry would delete a collection written again under the same reference.",
+        "description": "Deletes the collection putAdminUserCollection wrote on profile_id under external_ref, with its artwork. A reference with no collection left is also 204. It stays non_retryable: a delayed retry would delete a collection written again under the same reference.",
         "operationId": "deleteAdminUserCollection",
         "parameters": [
           {
@@ -153938,21 +153938,23 @@
               ],
               "maxLength": 255,
               "minLength": 1,
-              "pattern": "^[A-Za-z0-9._:~-]+$",
+              "pattern": "^[A-Za-z0-9_:~-][A-Za-z0-9._:~-]*$",
               "type": "string"
             }
           },
           {
-            "description": "Delete only this profile's collection under external_ref; every profile's when omitted",
+            "description": "The profile whose collection under external_ref is deleted",
             "explode": false,
             "in": "query",
             "name": "profile_id",
+            "required": true,
             "schema": {
-              "description": "Delete only this profile's collection under external_ref; every profile's when omitted",
+              "description": "The profile whose collection under external_ref is deleted",
               "examples": [
                 "p-friend"
               ],
               "maxLength": 128,
+              "minLength": 1,
               "type": "string"
             }
           }
@@ -154067,7 +154069,7 @@
         "x-silo-service-backed": true
       },
       "put": {
-        "description": "Writes the profile's collection named external_ref in one transaction: creates it, or replaces the definition and titles of the one the profile already has under that reference and keeps its id, so an immediate repeat changes nothing more. It stays non_retryable: a delayed retry would undo a newer write under the same reference. The body takes the createCollection fields with the same validation, profile_id, item_ids and poster_from; poster_from and poster_source_url are exclusive, and without either the collection shows its generated collage and a replace clears an earlier poster. An imported collection read from another account is written as manual with its item_ids. A manual collection stores the item_ids the profile can see, in order; the rest are skipped, not failed, and listed in items_skipped. A smart collection takes no item_ids and is evaluated with the profile's access. external_ref: The caller's opaque name for the collection, limited to characters that address it unescaped in a path segment. It is unique per profile: a write with a reference the profile already has replaces that collection. 404 not_found when the account does not exist; 422 validation_failed when profile_id is not a profile of the account.",
+        "description": "Writes the profile's collection named external_ref in one transaction: creates it, or replaces the definition and titles of the one the profile already has under that reference and keeps its id. It stays non_retryable: a delayed retry would undo a newer write under the same reference. The body takes the createCollection fields with the same validation, profile_id, item_ids and poster_from; poster_from and poster_source_url are exclusive, and without either the collection shows its generated collage and a replace clears an earlier poster. An imported collection read from another account is written as manual with its item_ids. A manual collection stores the item_ids the profile can see, in order; the rest are skipped, not failed, and listed in items_skipped. A smart collection takes no item_ids and is evaluated with the profile's access. A poster is stored after the definition and titles commit: when that last step fails the request answers an error with the collection already written, so read it back by profile and external_ref before repeating. external_ref: The caller's opaque name for the collection, limited to characters that address it unescaped in a path segment, and not starting with a dot, so a browser never rewrites it as . or ... It is unique per profile: a write with a reference the profile already has replaces that collection. 404 not_found when the account does not exist; 422 validation_failed when profile_id is not a profile of the account.",
         "operationId": "putAdminUserCollection",
         "parameters": [
           {
@@ -154116,7 +154118,7 @@
               ],
               "maxLength": 255,
               "minLength": 1,
-              "pattern": "^[A-Za-z0-9._:~-]+$",
+              "pattern": "^[A-Za-z0-9_:~-][A-Za-z0-9._:~-]*$",
               "type": "string"
             }
           }

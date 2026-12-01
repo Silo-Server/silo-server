@@ -93,7 +93,7 @@ func TestAdminUserCollectionsOperations(t *testing.T) {
 			{http.MethodGet, adminCollectionsBase, ""},
 			{http.MethodGet, adminCollectionsBase + "/c1", ""},
 			{http.MethodPut, refPath, putBody},
-			{http.MethodDelete, refPath, ""},
+			{http.MethodDelete, refPath + "?profile_id=p-friend", ""},
 		} {
 			if got := do(t, h, op.method, op.path, op.body, bearer(key)); got.Code != http.StatusForbidden {
 				t.Fatalf("%s %s %s admitted: %d %s", key, op.method, op.path, got.Code, got.Body)
@@ -137,9 +137,15 @@ func TestAdminUserCollectionsOperations(t *testing.T) {
 	requireProblem(t, do(t, h, http.MethodPut, refPath, `{"profile_id":"p-stranger","name":"X"}`, admin), TypeValidationFailed)
 	requireProblem(t, do(t, h, http.MethodPut, adminCollectionsBase+"/by-ref/"+strings.Repeat("x", 256), `{"profile_id":"p-friend","name":"X"}`, admin), TypeValidationFailed)
 	requireProblem(t, do(t, h, http.MethodPut, adminCollectionsBase+"/by-ref/has%20space", `{"profile_id":"p-friend","name":"X"}`, admin), TypeValidationFailed)
+	requireProblem(t, do(t, h, http.MethodPut, adminCollectionsBase+"/by-ref/.hidden", `{"profile_id":"p-friend","name":"X"}`, admin), TypeValidationFailed)
+	// A delete names its profile: an omitted or empty profile_id must not
+	// reach the service, which would read it as every profile.
+	for _, query := range []string{"", "?profile_id="} {
+		requireProblem(t, do(t, h, http.MethodDelete, refPath+query, "", admin), TypeValidationFailed)
+	}
 
 	for range 2 {
-		if got := do(t, h, http.MethodDelete, refPath, "", admin); got.Code != http.StatusNoContent {
+		if got := do(t, h, http.MethodDelete, refPath+"?profile_id=p-friend", "", admin); got.Code != http.StatusNoContent {
 			t.Fatalf("delete %d %s", got.Code, got.Body)
 		}
 	}

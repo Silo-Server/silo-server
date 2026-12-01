@@ -6488,13 +6488,13 @@ export interface paths {
     get?: never;
     /**
      * Create or replace a personal collection on an account's profile.
-     * @description Writes the profile's collection named external_ref in one transaction: creates it, or replaces the definition and titles of the one the profile already has under that reference and keeps its id, so an immediate repeat changes nothing more. It stays non_retryable: a delayed retry would undo a newer write under the same reference. The body takes the createCollection fields with the same validation, profile_id, item_ids and poster_from; poster_from and poster_source_url are exclusive, and without either the collection shows its generated collage and a replace clears an earlier poster. An imported collection read from another account is written as manual with its item_ids. A manual collection stores the item_ids the profile can see, in order; the rest are skipped, not failed, and listed in items_skipped. A smart collection takes no item_ids and is evaluated with the profile's access. external_ref: The caller's opaque name for the collection, limited to characters that address it unescaped in a path segment. It is unique per profile: a write with a reference the profile already has replaces that collection. 404 not_found when the account does not exist; 422 validation_failed when profile_id is not a profile of the account.
+     * @description Writes the profile's collection named external_ref in one transaction: creates it, or replaces the definition and titles of the one the profile already has under that reference and keeps its id. It stays non_retryable: a delayed retry would undo a newer write under the same reference. The body takes the createCollection fields with the same validation, profile_id, item_ids and poster_from; poster_from and poster_source_url are exclusive, and without either the collection shows its generated collage and a replace clears an earlier poster. An imported collection read from another account is written as manual with its item_ids. A manual collection stores the item_ids the profile can see, in order; the rest are skipped, not failed, and listed in items_skipped. A smart collection takes no item_ids and is evaluated with the profile's access. A poster is stored after the definition and titles commit: when that last step fails the request answers an error with the collection already written, so read it back by profile and external_ref before repeating. external_ref: The caller's opaque name for the collection, limited to characters that address it unescaped in a path segment, and not starting with a dot, so a browser never rewrites it as . or ... It is unique per profile: a write with a reference the profile already has replaces that collection. 404 not_found when the account does not exist; 422 validation_failed when profile_id is not a profile of the account.
      */
     put: operations["putAdminUserCollection"];
     post?: never;
     /**
      * Delete an account's personal collections by reference.
-     * @description Deletes the personal collections on the account that putAdminUserCollection wrote under external_ref, on profile_id only when it is sent, else on every profile, with their artwork. A reference with no collection left is also 204. It stays non_retryable: a delayed retry would delete a collection written again under the same reference.
+     * @description Deletes the collection putAdminUserCollection wrote on profile_id under external_ref, with its artwork. A reference with no collection left is also 204. It stays non_retryable: a delayed retry would delete a collection written again under the same reference.
      */
     delete: operations["deleteAdminUserCollection"];
     options?: never;
@@ -14987,7 +14987,7 @@ export interface components {
       /** @example false */
       include_in_server_collections: boolean;
       /**
-       * @description Every profile on the account sees the collection read-only
+       * @description The other profiles on the account see the collection, read-only; its owner profile can change it
        * @example false
        */
       is_shared: boolean;
@@ -15065,7 +15065,7 @@ export interface components {
       /** @example false */
       include_in_server_collections: boolean;
       /**
-       * @description Every profile on the account sees the collection read-only
+       * @description The other profiles on the account see the collection, read-only; its owner profile can change it
        * @example false
        */
       is_shared: boolean;
@@ -15075,7 +15075,7 @@ export interface components {
        * @example 12
        */
       item_count: number | null;
-      /** @description The stored titles in the collection's order, whether or not the owner can still see them; empty for a smart collection */
+      /** @description The stored titles in the collection's order, whether or not the owner can still see them; empty for a smart collection. putAdminUserCollection takes at most 10000, so a longer list cannot be written as one collection */
       item_ids: string[];
       /** @example Rainy days */
       name: string;
@@ -15166,7 +15166,7 @@ export interface components {
        */
       include_in_server_collections?: boolean;
       /**
-       * @description Show the collection read-only to every profile on the login; defaults to false
+       * @description Show the collection, read-only, to the other profiles on the login; its creator can still change it. Defaults to false
        * @example false
        */
       is_shared?: boolean;
@@ -15174,7 +15174,7 @@ export interface components {
       item_ids?: string[];
       /** @example Rainy days */
       name: string;
-      /** @description Take the poster of this personal collection: a stored image is copied byte for byte into the collection's own storage, an image URL is reused, and none, or a stored image that is gone, leaves the generated collage. Not with poster_source_url */
+      /** @description Take the poster of this personal collection: a stored image is copied into the collection's own storage (byte for byte, or decoded and stored anew for a legacy poster stored without a content revision), an image URL is reused, and none, or a stored image that is gone, leaves the generated collage. Not with poster_source_url */
       poster_from?: components["schemas"]["AdminAccountCollectionPosterFrom"];
       /**
        * Format: uri-reference
@@ -35334,7 +35334,7 @@ export interface components {
       /** @example false */
       include_in_server_collections: boolean;
       /**
-       * @description Every profile on the login sees the collection read-only, including profiles added later; otherwise only its creator does
+       * @description Every other profile on the login sees the collection, read-only, including profiles added later; otherwise only its creator does. The creator can always change it
        * @example false
        */
       is_shared: boolean;
@@ -35449,7 +35449,7 @@ export interface components {
        */
       include_in_server_collections?: boolean;
       /**
-       * @description Show the collection read-only to every profile on the login; defaults to false
+       * @description Show the collection, read-only, to the other profiles on the login; its creator can still change it. Defaults to false
        * @example false
        */
       is_shared?: boolean;
@@ -101120,9 +101120,9 @@ export interface operations {
   };
   deleteAdminUserCollection: {
     parameters: {
-      query?: {
-        /** @description Delete only this profile's collection under external_ref; every profile's when omitted */
-        profile_id?: string;
+      query: {
+        /** @description The profile whose collection under external_ref is deleted */
+        profile_id: string;
       };
       header?: {
         /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */

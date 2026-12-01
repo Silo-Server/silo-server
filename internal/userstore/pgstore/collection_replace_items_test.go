@@ -201,6 +201,61 @@ func TestPostgresUpsertCollectionByRefReplacesByExternalRef(t *testing.T) {
 	}
 }
 
+// TestPostgresUpsertCollectionByRefWaitsOutAProfileDelete pins the account
+// lock an admin collection write takes: a profile delete captures the
+// profile's collections before it deletes the profile, and a first write for
+// a new reference, which has no collection row for the delete to lock, must
+// not commit in between and leave a collection without its profile.
+func TestPostgresUpsertCollectionByRefWaitsOutAProfileDelete(t *testing.T) {
+	f := newReplaceItemsFixture(t)
+	ctx := t.Context()
+	const doomed = "doomed-profile"
+	if err := f.store.CreateProfile(ctx, userstore.Profile{ID: doomed, Name: "Doomed"}); err != nil {
+		t.Fatal(err)
+	}
+
+	// A profile delete as DeleteProfileAudited runs it, stopped after it has
+	// captured the profile's collections and before it deletes the profile.
+	tx, err := f.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(context.WithoutCancel(ctx)) //nolint:errcheck // a no-op after the commit
+	if err := LockAccountForImport(ctx, tx, f.userID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM user_personal_collections WHERE user_id = $1 AND profile_id = $2`, f.userID, doomed); err != nil {
+		t.Fatal(err)
+	}
+
+	writerPool, app := newDeleteSessionPool(t)
+	writer := newStore(writerPool, f.userID)
+	done := make(chan error, 1)
+	go func() {
+		_, err := writer.UpsertCollectionByRef(ctx, userstore.CollectionByRefInput{ProfileID: doomed, ExternalRef: "panel:1", Name: "Copy"})
+		done <- err
+	}()
+	waitForBlockedDelete(t, writerPool, app, func() {
+		select {
+		case err := <-done:
+			t.Fatalf("the write finished while the profile delete was open: %v", err)
+		default:
+		}
+	})
+	if _, err := tx.Exec(ctx, `DELETE FROM user_profiles WHERE user_id = $1 AND id = $2`, f.userID, doomed); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; !errors.Is(err, userstore.ErrCollectionProfileNotFound) {
+		t.Fatalf("write after the profile delete = %v, want ErrCollectionProfileNotFound", err)
+	}
+	if ids, err := f.store.CollectionIDsByExternalRef(ctx, doomed, "panel:1"); err != nil || len(ids) != 0 {
+		t.Fatalf("collections left on the deleted profile: %v (%v)", ids, err)
+	}
+}
+
 type replaceItemsFixture struct {
 	pool         *pgxpool.Pool
 	store        *PostgresUserStore
