@@ -92,7 +92,8 @@ function ColorPalette({
           className="h-7 w-7 rounded-full border-2 transition-transform hover:scale-110"
           style={{
             backgroundColor: color.hex,
-            borderColor: selected === color.hex ? "var(--primary)" : "transparent",
+            borderColor:
+              selected === color.hex ? "var(--primary-mark, var(--primary))" : "transparent",
             boxShadow:
               color.hex === "#000000" ? "inset 0 0 0 1px rgba(255,255,255,0.2)" : undefined,
           }}
