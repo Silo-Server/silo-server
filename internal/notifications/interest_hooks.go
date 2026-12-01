@@ -110,12 +110,12 @@ func (s *interestTrackingStore) UpsertCollectionByRef(ctx context.Context, input
 }
 
 // CollectionIDsByExternalRef preserves the wrapped store's lookup.
-func (s *interestTrackingStore) CollectionIDsByExternalRef(ctx context.Context, ref string) ([]string, error) {
+func (s *interestTrackingStore) CollectionIDsByExternalRef(ctx context.Context, profileID, ref string) ([]string, error) {
 	admin, err := s.collectionAdmin()
 	if err != nil {
 		return nil, err
 	}
-	return admin.CollectionIDsByExternalRef(ctx, ref)
+	return admin.CollectionIDsByExternalRef(ctx, profileID, ref)
 }
 
 // ListOwnedCollectionsPage preserves the wrapped store's listing.

@@ -26,24 +26,25 @@ const CollectionItemSkipNotVisible = "not_visible"
 // filled only by GetAdminOwnedCollection, lists the stored titles in order.
 // PosterURL is an uploaded or imported poster only, never a collage.
 type AdminCollectionView struct {
-	ID                     string
-	ProfileID              string
-	ProfileName            string
-	Name                   string
-	Description            string
-	CollectionType         string
-	IsShared               bool
-	QueryDefinition        string
-	SortConfig             string
-	DisplayQueryDefinition string
-	SourceURL              string
-	ItemCount              *int
-	ItemIDs                []string
-	PosterURL              string
-	PosterThumbhash        string
-	ExternalRef            string
-	CreatedAt              string
-	UpdatedAt              string
+	ID                         string
+	ProfileID                  string
+	ProfileName                string
+	Name                       string
+	Description                string
+	CollectionType             string
+	IsShared                   bool
+	IncludeInServerCollections bool
+	QueryDefinition            string
+	SortConfig                 string
+	DisplayQueryDefinition     string
+	SourceURL                  string
+	ItemCount                  *int
+	ItemIDs                    []string
+	PosterURL                  string
+	PosterThumbhash            string
+	ExternalRef                string
+	CreatedAt                  string
+	UpdatedAt                  string
 }
 
 // AdminCollectionPutCommand creates or replaces the collection named
@@ -112,6 +113,7 @@ func (h *CollectionHandler) adminCollectionView(ctx context.Context, c userstore
 	view := AdminCollectionView{
 		ID: c.ID, ProfileID: c.CreatorProfileID, ProfileName: names[c.CreatorProfileID],
 		Name: c.Name, Description: c.Description, CollectionType: c.CollectionType, IsShared: c.IsShared,
+		IncludeInServerCollections: c.IncludeInServerCollections, ItemIDs: c.ItemIDs,
 		QueryDefinition: c.QueryDefinition, SortConfig: c.SortConfig, DisplayQueryDefinition: c.DisplayQueryDefinition,
 		SourceURL: c.SourceURL, PosterURL: personalCollectionPosterURL(ctx, h.ArtworkResolver, c.ID, c.PosterURL),
 		ExternalRef: c.ExternalRef, CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt,
@@ -175,14 +177,9 @@ func (h *CollectionHandler) GetAdminOwnedCollection(ctx context.Context, userID 
 	if err != nil {
 		return AdminCollectionView{}, err
 	}
-	items, err := store.ListCollectionItems(ctx, collectionID)
-	if err != nil {
-		return AdminCollectionView{}, apiError(http.StatusInternalServerError, "internal_error", "Failed to list collection items")
-	}
 	view := h.adminCollectionView(ctx, *c, names)
-	view.ItemIDs = make([]string, 0, len(items))
-	for _, item := range items {
-		view.ItemIDs = append(view.ItemIDs, item.MediaItemID)
+	if view.ItemIDs == nil {
+		view.ItemIDs = []string{}
 	}
 	return view, nil
 }
@@ -211,8 +208,12 @@ func (h *CollectionHandler) PutAdminCollection(ctx context.Context, cmd AdminCol
 	if err != nil {
 		return none, err
 	}
-	if p, err := store.GetProfile(ctx, cmd.ProfileID); err != nil || p == nil {
-		return none, fieldError("profile_id", "The account has no such profile")
+	profile, err := store.GetProfile(ctx, cmd.ProfileID)
+	if err != nil {
+		return none, apiError(http.StatusInternalServerError, "internal_error", "Failed to load profile")
+	}
+	if profile == nil {
+		return none, errNoSuchCollectionProfile()
 	}
 	items, skipped, err := h.visibleItemsFor(ctx, cmd.UserID, cmd.ProfileID, cmd.ItemIDs)
 	if err != nil {
@@ -224,9 +225,12 @@ func (h *CollectionHandler) PutAdminCollection(ctx context.Context, cmd AdminCol
 	}
 	result, err := admin.UpsertCollectionByRef(ctx, userstore.CollectionByRefInput{
 		ProfileID: cmd.ProfileID, ExternalRef: cmd.ExternalRef, Name: req.Name, Description: req.Description,
-		CollectionType: def.collectionType, IsShared: req.IsShared, QueryDefinition: def.query,
+		CollectionType: def.collectionType, IsShared: req.IsShared, IncludeInServerCollections: req.IncludeInServerCollections, QueryDefinition: def.query,
 		SortConfig: def.sort, DisplayQueryDefinition: def.display, KeepPoster: poster != nil, Items: items,
 	})
+	if errors.Is(err, userstore.ErrCollectionProfileNotFound) {
+		return none, errNoSuchCollectionProfile()
+	}
 	if err != nil {
 		return none, apiError(http.StatusInternalServerError, "internal_error", "Failed to write collection")
 	}
@@ -247,6 +251,10 @@ func (h *CollectionHandler) PutAdminCollection(ctx context.Context, cmd AdminCol
 		skipped = []AdminCollectionItemSkip{}
 	}
 	return AdminCollectionPutView{ID: result.ID, Created: result.Created, ItemsAdded: len(items), Skipped: skipped}, nil
+}
+
+func errNoSuchCollectionProfile() error {
+	return fieldError("profile_id", "The account has no such profile")
 }
 
 // visibleItemsFor keeps the titles the profile can access, in order and
@@ -294,22 +302,26 @@ func (h *CollectionHandler) visibleItemsFor(ctx context.Context, userID int, pro
 }
 
 // DeleteAdminCollectionsByRef deletes every collection on the account named
-// ref, on any profile, with its artwork. It answers how many it deleted; none
-// is not an error.
-func (h *CollectionHandler) DeleteAdminCollectionsByRef(ctx context.Context, userID int, ref string) (int, error) {
+// ref, of profileID only when it is set, else on any profile, with its
+// artwork. It answers how many it deleted; none is not an error.
+func (h *CollectionHandler) DeleteAdminCollectionsByRef(ctx context.Context, userID int, profileID, ref string) (int, error) {
 	store, admin, err := h.adminStore(ctx, userID)
 	if err != nil {
 		return 0, err
 	}
-	ids, err := admin.CollectionIDsByExternalRef(ctx, ref)
+	ids, err := admin.CollectionIDsByExternalRef(ctx, profileID, ref)
 	if err != nil {
 		return 0, apiError(http.StatusInternalServerError, "internal_error", "Failed to find collections")
 	}
+	deleted := make([]string, 0, len(ids))
+	// The artwork of every committed delete goes, also when a later one
+	// fails: a retry no longer finds those collections to clean up after.
+	defer func() { removeDeletedCollectionArtwork(ctx, h.ArtworkStore, userCollectionImagePrefix, deleted...) }()
 	for _, id := range ids {
 		if err := store.DeleteCollection(ctx, id); err != nil {
-			return 0, apiError(http.StatusInternalServerError, "internal_error", "Failed to delete collection")
+			return len(deleted), apiError(http.StatusInternalServerError, "internal_error", "Failed to delete collection")
 		}
+		deleted = append(deleted, id)
 	}
-	removeDeletedCollectionArtwork(ctx, h.ArtworkStore, userCollectionImagePrefix, ids...)
-	return len(ids), nil
+	return len(deleted), nil
 }

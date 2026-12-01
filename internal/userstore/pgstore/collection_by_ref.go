@@ -38,15 +38,33 @@ func (s *PostgresUserStore) UpsertCollectionByRef(ctx context.Context, input use
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck // a no-op after the commit
 
+	// The profile must still exist when the write commits: a profile delete
+	// removes the profile's collections, and FOR SHARE makes it wait for this
+	// write, so it cannot leave a collection without its profile.
+	var found int
+	if err := tx.QueryRow(ctx, `SELECT 1 FROM user_profiles WHERE user_id = $1 AND id = $2 FOR SHARE`, s.userID, input.ProfileID).Scan(&found); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return none, userstore.ErrCollectionProfileNotFound
+		}
+		return none, fmt.Errorf("reading collection profile: %w", err)
+	}
+
 	// The current poster, read under the row lock, is the one the caller
 	// removes once a replace that clears it commits.
-	var previousPoster string
+	var existingID, previousPoster string
 	err = tx.QueryRow(ctx, `
-		SELECT poster_url FROM user_personal_collections
+		SELECT id, poster_url FROM user_personal_collections
 		WHERE user_id = $1 AND profile_id = $2 AND external_ref = $3
-		FOR UPDATE`, s.userID, input.ProfileID, input.ExternalRef).Scan(&previousPoster)
+		FOR UPDATE`, s.userID, input.ProfileID, input.ExternalRef).Scan(&existingID, &previousPoster)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return none, fmt.Errorf("reading collection by reference: %w", err)
+	}
+	// A replace updates the collection row, whose trigger takes the revision
+	// row; lock the members first, as replaceCollectionItems explains.
+	if existingID != "" {
+		if err := s.lockCollectionMembers(ctx, tx, existingID); err != nil {
+			return none, err
+		}
 	}
 
 	now := nowUTC()
@@ -57,7 +75,7 @@ func (s *PostgresUserStore) UpsertCollectionByRef(ctx context.Context, input use
 			is_shared, query_definition, sort_config, display_query_definition, poster_url, poster_thumbhash,
 			source_url, source_config, sync_schedule, next_sync_at, last_sync_at, last_sync_status,
 			last_sync_message, item_count, include_in_server_collections, sort_order, created_at, updated_at, native
-		) VALUES ($1, $2, $3, $3, $4, $5, $6, $7, $8, $9, $10, $11, '', '', '', '{}', NULL, NULL, NULL, '', '', 0, FALSE,
+		) VALUES ($1, $2, $3, $3, $4, $5, $6, $7, $8, $9, $10, $11, '', '', '', '{}', NULL, NULL, NULL, '', '', 0, $14,
 			COALESCE((
 				SELECT MAX(sort_order) + 1
 				FROM user_personal_collections
@@ -71,11 +89,11 @@ func (s *PostgresUserStore) UpsertCollectionByRef(ctx context.Context, input use
 			poster_thumbhash = CASE WHEN $13 THEN user_personal_collections.poster_thumbhash ELSE '' END,
 			source_url = '', source_config = '{}', sync_schedule = NULL, next_sync_at = NULL,
 			last_sync_at = NULL, last_sync_status = '', last_sync_message = '', item_count = 0,
-			include_in_server_collections = FALSE, updated_at = EXCLUDED.updated_at
+			include_in_server_collections = EXCLUDED.include_in_server_collections, updated_at = EXCLUDED.updated_at
 		RETURNING id, (xmax = 0)`,
 		generateUUID(), s.userID, input.ProfileID, input.ExternalRef, input.Name, input.Description,
 		input.CollectionType, input.IsShared, input.QueryDefinition, input.SortConfig,
-		displayQueryDefinitionArg(input.DisplayQueryDefinition), now, input.KeepPoster,
+		displayQueryDefinitionArg(input.DisplayQueryDefinition), now, input.KeepPoster, input.IncludeInServerCollections,
 	).Scan(&result.ID, &result.Created)
 	if err != nil {
 		return none, fmt.Errorf("writing collection by reference: %w", err)
@@ -92,12 +110,13 @@ func (s *PostgresUserStore) UpsertCollectionByRef(ctx context.Context, input use
 	return result, nil
 }
 
-// CollectionIDsByExternalRef lists the account's collections named ref.
-func (s *PostgresUserStore) CollectionIDsByExternalRef(ctx context.Context, ref string) ([]string, error) {
+// CollectionIDsByExternalRef lists the account's collections named ref, of
+// profileID only when it is set.
+func (s *PostgresUserStore) CollectionIDsByExternalRef(ctx context.Context, profileID, ref string) ([]string, error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT id FROM user_personal_collections
-		WHERE user_id = $1 AND external_ref = $2 AND native
-		ORDER BY id`, s.userID, ref)
+		WHERE user_id = $1 AND external_ref = $2 AND native AND ($3 = '' OR profile_id = $3)
+		ORDER BY id`, s.userID, ref, profileID)
 	if err != nil {
 		return nil, fmt.Errorf("listing collections by reference: %w", err)
 	}
@@ -165,14 +184,29 @@ func (s *PostgresUserStore) ListOwnedCollectionsPage(ctx context.Context, profil
 
 // GetOwnedCollection reads one native personal collection of the account.
 func (s *PostgresUserStore) GetOwnedCollection(ctx context.Context, id string) (*userstore.OwnedCollection, error) {
-	owned, err := scanOwnedCollection(s.pool.QueryRow(ctx, ownedCollectionSelect+` AND c.id = $2`, s.userID, id))
+	// The titles are read in the same statement, so the definition and the
+	// membership are one committed version.
+	var owned userstore.OwnedCollection
+	c, err := scanCollection(scanAppend{s.pool.QueryRow(ctx, `
+		SELECT `+collectionSelectColumns+`, COALESCE(c.external_ref, ''),
+			(SELECT count(*) FROM user_personal_collection_items i
+			 WHERE i.user_id = c.user_id AND i.collection_id = c.id AND i.sub_item_id = '')::int,
+			c.created_at,
+			ARRAY(SELECT i.media_item_id FROM user_personal_collection_items i
+			      WHERE i.user_id = c.user_id AND i.collection_id = c.id AND i.sub_item_id = ''
+			      ORDER BY i.position, i.media_item_id)
+		FROM user_personal_collections c
+		WHERE c.user_id = $1 AND c.native AND c.id = $2`, s.userID, id), []any{&owned.ExternalRef, &owned.StoredItems, &owned.Created, &owned.ItemIDs}})
+	if err == nil {
+		owned.Collection = *c
+	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, fmt.Errorf("collection %s: %w", id, userstore.ErrCollectionNotFound)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("getting owned collection: %w", err)
 	}
-	return owned, nil
+	return &owned, nil
 }
 
 // scanAppend scans a row whose leading columns scanCollection reads and whose

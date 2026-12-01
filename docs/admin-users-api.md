@@ -422,11 +422,11 @@ and edits it like one it made, and it does not follow its source.
 | `GET /` | The account's native personal collections, oldest first, of one profile with `?profile_id=` (`listAdminUserCollections`); `limit` and `cursor` page it |
 | `GET /{collection_id}` | One collection with `item_ids`, its stored titles in order (`getAdminUserCollection`) |
 | `PUT /by-ref/{external_ref}` | Creates or replaces the profile's collection named `external_ref` (`putAdminUserCollection`); 200 with `id`, `created`, `items_added` and `items_skipped` |
-| `DELETE /by-ref/{external_ref}` | Deletes every collection on the account named `external_ref`, on any profile, with its artwork (`deleteAdminUserCollection`); 204, also when none is left |
+| `DELETE /by-ref/{external_ref}` | Deletes the account's collections named `external_ref`, of one profile with `?profile_id=`, else of every profile, with their artwork (`deleteAdminUserCollection`); 204, also when none is left |
 
 Each collection carries its owner profile (`profile_id`, `profile_name`), its
 definition (`collection_type`, `query_definition`, `sort_config`,
-`display_query_definition`), `is_shared`, `item_count`, an uploaded or imported
+`display_query_definition`), `is_shared`, `include_in_server_collections`, `item_count`, an uploaded or imported
 poster (`poster_url`, `poster_thumbhash`; empty for a generated collage), and
 `external_ref`, null for a collection the household made. `item_count` and
 `item_ids` count and list the stored titles whether or not the owner can still
@@ -437,7 +437,10 @@ collection other profiles see through `is_shared` is listed once, under its owne
 `profile_id` and, for a manual collection, `item_ids` (at most 10,000). It
 writes the collection and its titles in one transaction. A repeat with the same
 `external_ref` on the same profile replaces the definition and titles and keeps
-the collection's id (`created` false), so a retried call changes nothing more.
+the collection's id (`created` false), so an immediate repeat changes nothing more.
+Both writes are declared `non_retryable` all the same: a delayed retry of a `PUT`
+would undo a newer write under the same reference, and one of a `DELETE` would
+delete a collection written again since.
 `external_ref` is the caller's opaque name: 1 to 255 characters from
 `A-Z a-z 0-9 . _ : ~ -`, unique per profile, and never settable through the
 household's own collection routes, which do not show it. Titles the profile
@@ -447,12 +450,16 @@ and is evaluated with the viewing profile's access, as always. An imported
 collection (`mdblist`, `tmdb`, `synced`) is written as `manual` with its
 `item_ids`; the written collection never syncs. `poster_source_url` is fetched
 and stored as on `createCollection`; without it the collection shows its
-generated collage, and a replace clears an earlier poster.
+generated collage, and a replace clears an earlier poster. The `poster_url` a read
+returns for an uploaded poster is a short-lived URL on the server itself, which
+the server will not fetch back as a `poster_source_url`; an imported poster's
+image URL can be passed on as is.
 
 An unknown account or collection answers 404, as does a `profile_id` filter for a
 profile the account does not have. A `PUT` whose `profile_id` is not one of the
 account's profiles is 422 `validation_failed` at `body.profile_id`, and writes
-nothing. These routes need the PostgreSQL user store; elsewhere
+nothing; the write checks the profile again in its own transaction, so a profile
+deleted meanwhile leaves no collection behind. These routes need the PostgreSQL user store; elsewhere
 `personal_collection_management` is false and they answer 503. Writes are
 audited like other admin mutations. Scoped API keys do not reach them.
 

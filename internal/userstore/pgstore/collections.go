@@ -599,14 +599,8 @@ func (s *PostgresUserStore) replaceCollectionItems(ctx context.Context, tx pgx.T
 	// trigger then holds the revision row until commit, and a provider-ID
 	// merge locks a member row before it takes that revision row. Waiting on
 	// a member after the DELETE would close that cycle into a deadlock.
-	if _, err := tx.Exec(ctx, `
-		SELECT 1 FROM user_personal_collection_items
-		WHERE user_id = $1 AND collection_id = $2 AND sub_item_id = ''
-		ORDER BY media_item_id
-		FOR UPDATE`,
-		s.userID, collectionID,
-	); err != nil {
-		return fmt.Errorf("locking collection items: %w", err)
+	if err := s.lockCollectionMembers(ctx, tx, collectionID); err != nil {
+		return err
 	}
 
 	if _, err := tx.Exec(ctx, `
@@ -662,6 +656,21 @@ func (s *PostgresUserStore) UpdateCollectionSyncState(ctx context.Context, input
 	)
 	if err != nil {
 		return fmt.Errorf("updating collection sync state: %w", err)
+	}
+	return nil
+}
+
+// lockCollectionMembers locks a collection's whole-item members in tx, in
+// media item order, before a write that takes the collection's revision row.
+func (s *PostgresUserStore) lockCollectionMembers(ctx context.Context, tx pgx.Tx, collectionID string) error {
+	if _, err := tx.Exec(ctx, `
+		SELECT 1 FROM user_personal_collection_items
+		WHERE user_id = $1 AND collection_id = $2 AND sub_item_id = ''
+		ORDER BY media_item_id
+		FOR UPDATE`,
+		s.userID, collectionID,
+	); err != nil {
+		return fmt.Errorf("locking collection items: %w", err)
 	}
 	return nil
 }

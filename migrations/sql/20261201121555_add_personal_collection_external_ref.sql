@@ -1,9 +1,9 @@
 -- +goose NO TRANSACTION
 -- +goose Up
--- external_ref names a personal collection that an administrator copied into
--- the account through the admin API (copyAdminUserCollection). The caller
--- chooses the opaque value, and a repeat copy with the same reference replaces
--- that profile's copy instead of adding another. Users cannot set it.
+-- external_ref names a personal collection an administrator wrote onto a
+-- profile through the admin API (putAdminUserCollection). The caller chooses
+-- the opaque value, and a repeat write with the same reference replaces that
+-- profile's collection instead of adding another. Users cannot set it.
 ALTER TABLE public.user_personal_collections ADD COLUMN IF NOT EXISTS external_ref text;
 
 -- CONCURRENTLY avoids blocking collection writes during the build; it cannot

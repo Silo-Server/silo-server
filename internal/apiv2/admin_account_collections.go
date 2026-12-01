@@ -26,7 +26,7 @@ type AdminPersonalCollectionService interface {
 	ListAdminOwnedCollections(ctx context.Context, userID int, profileID string, after *userstore.OwnedCollectionsPageKey, limit int) ([]handlers.AdminCollectionView, *userstore.OwnedCollectionsPageKey, error)
 	GetAdminOwnedCollection(ctx context.Context, userID int, collectionID string) (handlers.AdminCollectionView, error)
 	PutAdminCollection(ctx context.Context, cmd handlers.AdminCollectionPutCommand) (handlers.AdminCollectionPutView, error)
-	DeleteAdminCollectionsByRef(ctx context.Context, userID int, ref string) (int, error)
+	DeleteAdminCollectionsByRef(ctx context.Context, userID int, profileID, ref string) (int, error)
 }
 
 // externalRefDoc describes the reference in every operation that takes it.
@@ -34,23 +34,24 @@ const externalRefDoc = "The caller's opaque name for the collection, limited to 
 
 // AdminAccountCollection is one personal collection of an account.
 type AdminAccountCollection struct {
-	ID                     ID              `json:"id" example:"01J9Z8C3W4R5T6Y7U8I9O0P1Q4"`
-	ProfileID              ID              `json:"profile_id" doc:"The profile that owns the collection" example:"p-owner"`
-	ProfileName            string          `json:"profile_name" example:"Main"`
-	Name                   string          `json:"name" example:"Rainy days"`
-	Description            string          `json:"description" example:""`
-	CollectionType         string          `json:"collection_type" doc:"manual, smart, or an import source (mdblist, tmdb, synced)" example:"manual"`
-	IsShared               bool            `json:"is_shared" doc:"Every profile on the account sees the collection read-only" example:"false"`
-	QueryDefinition        json.RawMessage `json:"query_definition" doc:"Smart-collection query document; {} otherwise"`
-	SortConfig             json.RawMessage `json:"sort_config" doc:"Default sort document; {} when unset"`
-	DisplayQueryDefinition json.RawMessage `json:"display_query_definition,omitempty" doc:"Display filter fragment; absent when none"`
-	SourceURL              string          `json:"source_url" doc:"Where an imported collection syncs from; empty otherwise; not validated as a URI" example:""`
-	ItemCount              *int            `json:"item_count" nullable:"true" doc:"Titles stored in the collection, whether or not the owner can still see them; null for a smart collection, whose titles are evaluated when it is viewed" example:"12"`
-	PosterURL              string          `json:"poster_url" format:"uri-reference" doc:"The uploaded or imported poster; presigned and short-lived for an uploaded one. Empty when the collection shows a generated collage or has no poster" example:""`
-	PosterThumbhash        string          `json:"poster_thumbhash" example:""`
-	ExternalRef            *string         `json:"external_ref" nullable:"true" doc:"The reference putAdminUserCollection wrote the collection under; null for a collection the household made" example:"panel:share:42"`
-	CreatedAt              *Instant        `json:"created_at" nullable:"true" example:"2026-01-02T03:04:05.678Z"`
-	UpdatedAt              *Instant        `json:"updated_at" nullable:"true" example:"2026-01-02T03:04:05.678Z"`
+	ID                         ID              `json:"id" example:"01J9Z8C3W4R5T6Y7U8I9O0P1Q4"`
+	ProfileID                  ID              `json:"profile_id" doc:"The profile that owns the collection" example:"p-owner"`
+	ProfileName                string          `json:"profile_name" example:"Main"`
+	Name                       string          `json:"name" example:"Rainy days"`
+	Description                string          `json:"description" example:""`
+	CollectionType             string          `json:"collection_type" doc:"manual, smart, or an import source (mdblist, tmdb, synced)" example:"manual"`
+	IsShared                   bool            `json:"is_shared" doc:"Every profile on the account sees the collection read-only" example:"false"`
+	IncludeInServerCollections bool            `json:"include_in_server_collections" example:"false"`
+	QueryDefinition            json.RawMessage `json:"query_definition" doc:"Smart-collection query document; {} otherwise"`
+	SortConfig                 json.RawMessage `json:"sort_config" doc:"Default sort document; {} when unset"`
+	DisplayQueryDefinition     json.RawMessage `json:"display_query_definition,omitempty" doc:"Display filter fragment; absent when none"`
+	SourceURL                  string          `json:"source_url" doc:"Where an imported collection syncs from; empty otherwise; not validated as a URI" example:""`
+	ItemCount                  *int            `json:"item_count" nullable:"true" doc:"Titles stored in the collection, whether or not the owner can still see them; null for a smart collection, whose titles are evaluated when it is viewed" example:"12"`
+	PosterURL                  string          `json:"poster_url" format:"uri-reference" doc:"The uploaded or imported poster; presigned and short-lived for an uploaded one. Empty when the collection shows a generated collage or has no poster" example:""`
+	PosterThumbhash            string          `json:"poster_thumbhash" example:""`
+	ExternalRef                *string         `json:"external_ref" nullable:"true" doc:"The reference putAdminUserCollection wrote the collection under; null for a collection the household made" example:"panel:share:42"`
+	CreatedAt                  *Instant        `json:"created_at" nullable:"true" example:"2026-01-02T03:04:05.678Z"`
+	UpdatedAt                  *Instant        `json:"updated_at" nullable:"true" example:"2026-01-02T03:04:05.678Z"`
 }
 
 // AdminAccountCollectionDetail is one collection with its stored titles.
@@ -86,16 +87,17 @@ type AdminAccountCollectionOutput struct {
 // AdminAccountCollectionPut is the putAdminUserCollection body: the
 // createCollection fields, the profile, and a manual collection's titles.
 type AdminAccountCollectionPut struct {
-	ProfileID              string          `json:"profile_id" minLength:"1" maxLength:"128" doc:"A profile of the account; another account's profile is 422 validation_failed" example:"p-friend"`
-	Name                   string          `json:"name" minLength:"1" example:"Rainy days"`
-	Description            *string         `json:"description,omitempty" nullable:"false" doc:"Empty when omitted" example:"For wet afternoons"`
-	CollectionType         *string         `json:"collection_type,omitempty" nullable:"false" enum:"manual,smart" doc:"Defaults to manual. An imported collection read from another account is written as manual with its item_ids" example:"manual"`
-	IsShared               *bool           `json:"is_shared,omitempty" nullable:"false" doc:"Show the collection read-only to every profile on the account; defaults to false" example:"false"`
-	QueryDefinition        json.RawMessage `json:"query_definition,omitempty" doc:"Smart-collection query document, validated as createCollection validates it"`
-	SortConfig             json.RawMessage `json:"sort_config,omitempty" doc:"Default sort document"`
-	DisplayQueryDefinition json.RawMessage `json:"display_query_definition,omitempty" doc:"Display filter fragment"`
-	PosterSourceURL        *string         `json:"poster_source_url,omitempty" format:"uri-reference" nullable:"false" doc:"An image URL the server fetches and stores as the poster, as on createCollection. Without one the collection shows its generated collage, and a replace clears an earlier poster" example:""`
-	ItemIDs                []ID            `json:"item_ids,omitempty" maxItems:"10000" doc:"A manual collection's titles in order; a smart collection takes none. Titles the profile cannot see are skipped and listed in items_skipped"`
+	ProfileID                  string          `json:"profile_id" minLength:"1" maxLength:"128" doc:"A profile of the account; another account's profile is 422 validation_failed" example:"p-friend"`
+	Name                       string          `json:"name" minLength:"1" example:"Rainy days"`
+	Description                *string         `json:"description,omitempty" nullable:"false" doc:"Empty when omitted" example:"For wet afternoons"`
+	CollectionType             *string         `json:"collection_type,omitempty" nullable:"false" enum:"manual,smart" doc:"Defaults to manual. An imported collection read from another account is written as manual with its item_ids" example:"manual"`
+	IsShared                   *bool           `json:"is_shared,omitempty" nullable:"false" doc:"Show the collection read-only to every profile on the account; defaults to false" example:"false"`
+	IncludeInServerCollections *bool           `json:"include_in_server_collections,omitempty" nullable:"false" doc:"As on createCollection; defaults to false" example:"false"`
+	QueryDefinition            json.RawMessage `json:"query_definition,omitempty" doc:"Smart-collection query document, validated as createCollection validates it"`
+	SortConfig                 json.RawMessage `json:"sort_config,omitempty" doc:"Default sort document"`
+	DisplayQueryDefinition     json.RawMessage `json:"display_query_definition,omitempty" doc:"Display filter fragment"`
+	PosterSourceURL            *string         `json:"poster_source_url,omitempty" format:"uri-reference" nullable:"false" doc:"An image URL the server fetches and stores as the poster, as on createCollection. Without one the collection shows its generated collage, and a replace clears an earlier poster" example:""`
+	ItemIDs                    []ID            `json:"item_ids,omitempty" maxItems:"10000" doc:"A manual collection's titles in order; a smart collection takes none. Titles the profile cannot see are skipped and listed in items_skipped"`
 }
 
 // AdminAccountCollectionPutInput is the putAdminUserCollection request.
@@ -135,6 +137,7 @@ type AdminAccountCollectionWriteOutput struct {
 type AdminAccountCollectionRefInput struct {
 	ID          ID     `path:"id" doc:"The account that holds the collections" example:"9"`
 	ExternalRef string `path:"external_ref" minLength:"1" maxLength:"255" pattern:"^[A-Za-z0-9._:~-]+$" example:"panel:share:42"`
+	ProfileID   string `query:"profile_id" maxLength:"128" doc:"Delete only this profile's collection under external_ref; every profile's when omitted" example:"p-friend"`
 }
 
 func (reg *Registry) adminPersonalCollections(ctx context.Context, raw ID) (AdminPersonalCollectionService, int, *Problem) {
@@ -159,7 +162,7 @@ func (reg *Registry) adminPersonalCollections(ctx context.Context, raw ID) (Admi
 func adminAccountCollectionOf(v handlers.AdminCollectionView) AdminAccountCollection {
 	out := AdminAccountCollection{
 		ID: ID(v.ID), ProfileID: ID(v.ProfileID), ProfileName: v.ProfileName, Name: v.Name,
-		Description: v.Description, CollectionType: v.CollectionType, IsShared: v.IsShared,
+		Description: v.Description, CollectionType: v.CollectionType, IsShared: v.IsShared, IncludeInServerCollections: v.IncludeInServerCollections,
 		QueryDefinition: jsonDocument(json.RawMessage(v.QueryDefinition)), SortConfig: jsonDocument(json.RawMessage(v.SortConfig)),
 		SourceURL: v.SourceURL, ItemCount: v.ItemCount, PosterURL: v.PosterURL, PosterThumbhash: v.PosterThumbhash,
 		CreatedAt: instantOfStamp(v.CreatedAt), UpdatedAt: instantOfStamp(v.UpdatedAt),
@@ -236,24 +239,22 @@ func registerAdminAccountCollectionReads(reg *Registry) {
 func registerAdminAccountCollectionWrites(reg *Registry) {
 	put := adminAccountOperation(http.MethodPut, "/{id}/collections/by-ref/{external_ref}", "putAdminUserCollection", false)
 	put.Summary = "Create or replace a personal collection on an account's profile."
-	put.Description = "Writes the profile's collection named external_ref in one transaction: creates it, or replaces the definition and titles of the one the profile already has under that reference and keeps its id, so a repeated call changes nothing more. " +
+	put.Description = "Writes the profile's collection named external_ref in one transaction: creates it, or replaces the definition and titles of the one the profile already has under that reference and keeps its id, so an immediate repeat changes nothing more. It stays non_retryable: a delayed retry would undo a newer write under the same reference. " +
 		"The body takes the createCollection fields with the same validation. A manual collection stores the item_ids the profile can see, in order; the rest are skipped, not failed, and listed in items_skipped. A smart collection takes no item_ids and is evaluated with the profile's access. " +
 		"external_ref: " + externalRefDoc + ". 404 not_found when the account does not exist; 422 validation_failed when profile_id is not a profile of the account."
-	put.RetrySafety = RetrySafetyUniqueConstraint
 	put.Errors = append(put.Errors, http.StatusUnprocessableEntity)
 	Register(reg, put, reg.putAdminAccountCollection)
 
 	del := adminAccountOperation(http.MethodDelete, "/{id}/collections/by-ref/{external_ref}", "deleteAdminUserCollection", false)
 	del.Summary = "Delete an account's personal collections by reference."
-	del.Description = "Deletes every personal collection on the account that putAdminUserCollection wrote under external_ref, on any profile, with its artwork. A reference with no collection left is also 204."
+	del.Description = "Deletes the personal collections on the account that putAdminUserCollection wrote under external_ref, on profile_id only when it is sent, else on every profile, with their artwork. A reference with no collection left is also 204. It stays non_retryable: a delayed retry would delete a collection written again under the same reference."
 	del.DefaultStatus = http.StatusNoContent
-	del.RetrySafety = RetrySafetyNaturalIdempotent
 	Register(reg, del, func(ctx context.Context, in *AdminAccountCollectionRefInput) (*struct{}, error) {
 		svc, id, p := reg.adminPersonalCollections(ctx, in.ID)
 		if p != nil {
 			return nil, p
 		}
-		if _, err := svc.DeleteAdminCollectionsByRef(ctx, id, in.ExternalRef); err != nil {
+		if _, err := svc.DeleteAdminCollectionsByRef(ctx, id, in.ProfileID, in.ExternalRef); err != nil {
 			return nil, collectionProblem(err)
 		}
 		return &struct{}{}, nil
@@ -278,6 +279,9 @@ func (reg *Registry) putAdminAccountCollection(ctx context.Context, in *AdminAcc
 	}
 	if b.IsShared != nil {
 		req.IsShared = *b.IsShared
+	}
+	if b.IncludeInServerCollections != nil {
+		req.IncludeInServerCollections = *b.IncludeInServerCollections
 	}
 	if b.PosterSourceURL != nil {
 		req.PosterSourceURL = *b.PosterSourceURL

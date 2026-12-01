@@ -6488,13 +6488,13 @@ export interface paths {
     get?: never;
     /**
      * Create or replace a personal collection on an account's profile.
-     * @description Writes the profile's collection named external_ref in one transaction: creates it, or replaces the definition and titles of the one the profile already has under that reference and keeps its id, so a repeated call changes nothing more. The body takes the createCollection fields with the same validation. A manual collection stores the item_ids the profile can see, in order; the rest are skipped, not failed, and listed in items_skipped. A smart collection takes no item_ids and is evaluated with the profile's access. external_ref: The caller's opaque name for the collection, limited to characters that address it unescaped in a path segment. It is unique per profile: a write with a reference the profile already has replaces that collection. 404 not_found when the account does not exist; 422 validation_failed when profile_id is not a profile of the account.
+     * @description Writes the profile's collection named external_ref in one transaction: creates it, or replaces the definition and titles of the one the profile already has under that reference and keeps its id, so an immediate repeat changes nothing more. It stays non_retryable: a delayed retry would undo a newer write under the same reference. The body takes the createCollection fields with the same validation. A manual collection stores the item_ids the profile can see, in order; the rest are skipped, not failed, and listed in items_skipped. A smart collection takes no item_ids and is evaluated with the profile's access. external_ref: The caller's opaque name for the collection, limited to characters that address it unescaped in a path segment. It is unique per profile: a write with a reference the profile already has replaces that collection. 404 not_found when the account does not exist; 422 validation_failed when profile_id is not a profile of the account.
      */
     put: operations["putAdminUserCollection"];
     post?: never;
     /**
      * Delete an account's personal collections by reference.
-     * @description Deletes every personal collection on the account that putAdminUserCollection wrote under external_ref, on any profile, with its artwork. A reference with no collection left is also 204.
+     * @description Deletes the personal collections on the account that putAdminUserCollection wrote under external_ref, on profile_id only when it is sent, else on every profile, with their artwork. A reference with no collection left is also 204. It stays non_retryable: a delayed retry would delete a collection written again under the same reference.
      */
     delete: operations["deleteAdminUserCollection"];
     options?: never;
@@ -14984,6 +14984,8 @@ export interface components {
        * @example 01J9Z8C3W4R5T6Y7U8I9O0P1Q4
        */
       id: string;
+      /** @example false */
+      include_in_server_collections: boolean;
       /**
        * @description Every profile on the account sees the collection read-only
        * @example false
@@ -15054,6 +15056,8 @@ export interface components {
        * @example 01J9Z8C3W4R5T6Y7U8I9O0P1Q4
        */
       id: string;
+      /** @example false */
+      include_in_server_collections: boolean;
       /**
        * @description Every profile on the account sees the collection read-only
        * @example false
@@ -15135,6 +15139,11 @@ export interface components {
       description?: string;
       /** @description Display filter fragment */
       display_query_definition?: unknown;
+      /**
+       * @description As on createCollection; defaults to false
+       * @example false
+       */
+      include_in_server_collections?: boolean;
       /**
        * @description Show the collection read-only to every profile on the account; defaults to false
        * @example false
@@ -101085,7 +101094,10 @@ export interface operations {
   };
   deleteAdminUserCollection: {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description Delete only this profile's collection under external_ref; every profile's when omitted */
+        profile_id?: string;
+      };
       header?: {
         /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
         "X-Profile-Id"?: string;

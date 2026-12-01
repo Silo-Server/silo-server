@@ -59,7 +59,7 @@ func (f *fakeAccountCollections) PutAdminCollection(_ context.Context, cmd handl
 	return handlers.AdminCollectionPutView{ID: id, Created: !ok, ItemsAdded: 2, Skipped: []handlers.AdminCollectionItemSkip{{ItemID: "i1", Reason: handlers.CollectionItemSkipNotVisible}}}, nil
 }
 
-func (f *fakeAccountCollections) DeleteAdminCollectionsByRef(_ context.Context, _ int, ref string) (int, error) {
+func (f *fakeAccountCollections) DeleteAdminCollectionsByRef(_ context.Context, _ int, _, ref string) (int, error) {
 	f.writes++
 	if _, ok := f.byRef[ref]; !ok {
 		return 0, nil

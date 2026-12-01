@@ -148,6 +148,9 @@ func TestPostgresUpsertCollectionByRefReplacesByExternalRef(t *testing.T) {
 	}
 	f.collectionID = first.ID
 	f.expect(t, "c", "a", "b")
+	if owned, err := f.store.GetOwnedCollection(ctx, first.ID); err != nil || !slices.Equal(owned.ItemIDs, []string{"c", "a", "b"}) {
+		t.Fatalf("owned read = %+v, %v", owned, err)
+	}
 	if _, err := f.pool.Exec(ctx, `UPDATE user_personal_collections SET poster_url = 'https://img.example/p.jpg' WHERE user_id = $1 AND id = $2`, f.userID, first.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -166,7 +169,7 @@ func TestPostgresUpsertCollectionByRefReplacesByExternalRef(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Name != "Rainy days" || got.Description != "" || got.CollectionType != "smart" || got.QueryDefinition == "{}" || got.PosterURL != "" || got.ExternalRef != "kronos:1" {
+	if len(got.ItemIDs) != 0 || got.Name != "Rainy days" || got.Description != "" || got.CollectionType != "smart" || got.QueryDefinition == "{}" || got.PosterURL != "" || got.ExternalRef != "kronos:1" {
 		t.Fatalf("replaced collection = %+v", got)
 	}
 	f.expect(t)
@@ -180,7 +183,13 @@ func TestPostgresUpsertCollectionByRefReplacesByExternalRef(t *testing.T) {
 	if !elsewhere.Created || elsewhere.ID == first.ID {
 		t.Fatalf("write on another profile = %+v, want a new collection", elsewhere)
 	}
-	ids, err := f.store.CollectionIDsByExternalRef(ctx, "kronos:1")
+	if _, err := f.store.UpsertCollectionByRef(ctx, userstore.CollectionByRefInput{ProfileID: "no-such-profile", ExternalRef: "kronos:1", Name: "X"}); !errors.Is(err, userstore.ErrCollectionProfileNotFound) {
+		t.Fatalf("write for a missing profile = %v", err)
+	}
+	if only, err := f.store.CollectionIDsByExternalRef(ctx, other, "kronos:1"); err != nil || !slices.Equal(only, []string{elsewhere.ID}) {
+		t.Fatalf("ids by reference on %s = %v, %v", other, only, err)
+	}
+	ids, err := f.store.CollectionIDsByExternalRef(ctx, "", "kronos:1")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1824,6 +1824,12 @@
             "minLength": 1,
             "type": "string"
           },
+          "include_in_server_collections": {
+            "examples": [
+              false
+            ],
+            "type": "boolean"
+          },
           "is_shared": {
             "description": "Every profile on the account sees the collection read-only",
             "examples": [
@@ -1911,6 +1917,7 @@
           "description",
           "collection_type",
           "is_shared",
+          "include_in_server_collections",
           "query_definition",
           "sort_config",
           "source_url",
@@ -1972,6 +1979,12 @@
             ],
             "minLength": 1,
             "type": "string"
+          },
+          "include_in_server_collections": {
+            "examples": [
+              false
+            ],
+            "type": "boolean"
           },
           "is_shared": {
             "description": "Every profile on the account sees the collection read-only",
@@ -2073,6 +2086,7 @@
           "description",
           "collection_type",
           "is_shared",
+          "include_in_server_collections",
           "query_definition",
           "sort_config",
           "source_url",
@@ -2159,6 +2173,13 @@
           },
           "display_query_definition": {
             "description": "Display filter fragment"
+          },
+          "include_in_server_collections": {
+            "description": "As on createCollection; defaults to false",
+            "examples": [
+              false
+            ],
+            "type": "boolean"
           },
           "is_shared": {
             "description": "Show the collection read-only to every profile on the account; defaults to false",
@@ -153811,7 +153832,7 @@
     },
     "/api/v2/admin/users/{id}/collections/by-ref/{external_ref}": {
       "delete": {
-        "description": "Deletes every personal collection on the account that putAdminUserCollection wrote under external_ref, on any profile, with its artwork. A reference with no collection left is also 204.",
+        "description": "Deletes the personal collections on the account that putAdminUserCollection wrote under external_ref, on profile_id only when it is sent, else on every profile, with their artwork. A reference with no collection left is also 204. It stays non_retryable: a delayed retry would delete a collection written again under the same reference.",
         "operationId": "deleteAdminUserCollection",
         "parameters": [
           {
@@ -153861,6 +153882,20 @@
               "maxLength": 255,
               "minLength": 1,
               "pattern": "^[A-Za-z0-9._:~-]+$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Delete only this profile's collection under external_ref; every profile's when omitted",
+            "explode": false,
+            "in": "query",
+            "name": "profile_id",
+            "schema": {
+              "description": "Delete only this profile's collection under external_ref; every profile's when omitted",
+              "examples": [
+                "p-friend"
+              ],
+              "maxLength": 128,
               "type": "string"
             }
           }
@@ -153971,11 +154006,11 @@
         ],
         "x-silo-class": "acting_admin",
         "x-silo-demo-restricted": true,
-        "x-silo-retry-safety": "natural_idempotent",
+        "x-silo-retry-safety": "non_retryable",
         "x-silo-service-backed": true
       },
       "put": {
-        "description": "Writes the profile's collection named external_ref in one transaction: creates it, or replaces the definition and titles of the one the profile already has under that reference and keeps its id, so a repeated call changes nothing more. The body takes the createCollection fields with the same validation. A manual collection stores the item_ids the profile can see, in order; the rest are skipped, not failed, and listed in items_skipped. A smart collection takes no item_ids and is evaluated with the profile's access. external_ref: The caller's opaque name for the collection, limited to characters that address it unescaped in a path segment. It is unique per profile: a write with a reference the profile already has replaces that collection. 404 not_found when the account does not exist; 422 validation_failed when profile_id is not a profile of the account.",
+        "description": "Writes the profile's collection named external_ref in one transaction: creates it, or replaces the definition and titles of the one the profile already has under that reference and keeps its id, so an immediate repeat changes nothing more. It stays non_retryable: a delayed retry would undo a newer write under the same reference. The body takes the createCollection fields with the same validation. A manual collection stores the item_ids the profile can see, in order; the rest are skipped, not failed, and listed in items_skipped. A smart collection takes no item_ids and is evaluated with the profile's access. external_ref: The caller's opaque name for the collection, limited to characters that address it unescaped in a path segment. It is unique per profile: a write with a reference the profile already has replaces that collection. 404 not_found when the account does not exist; 422 validation_failed when profile_id is not a profile of the account.",
         "operationId": "putAdminUserCollection",
         "parameters": [
           {
@@ -154182,7 +154217,7 @@
         ],
         "x-silo-class": "acting_admin",
         "x-silo-demo-restricted": true,
-        "x-silo-retry-safety": "unique_constraint",
+        "x-silo-retry-safety": "non_retryable",
         "x-silo-service-backed": true
       }
     },

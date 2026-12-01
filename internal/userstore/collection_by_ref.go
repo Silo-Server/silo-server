@@ -2,8 +2,13 @@ package userstore
 
 import (
 	"context"
+	"errors"
 	"time"
 )
+
+// ErrCollectionProfileNotFound means the account has no profile with the
+// collection's ProfileID, read in the write's own transaction.
+var ErrCollectionProfileNotFound = errors.New("collection profile not found")
 
 // CollectionByRefInput is a personal collection an administrator writes into
 // this account for one of its profiles. ExternalRef is the caller's opaque
@@ -11,15 +16,17 @@ import (
 // that collection. Items is the whole-item membership of a manual collection,
 // in order; a smart collection has none.
 type CollectionByRefInput struct {
-	ProfileID              string
-	ExternalRef            string
-	Name                   string
-	Description            string
-	CollectionType         string
-	IsShared               bool
-	QueryDefinition        string
-	SortConfig             string
-	DisplayQueryDefinition string
+	ProfileID      string
+	ExternalRef    string
+	Name           string
+	Description    string
+	CollectionType string
+	IsShared       bool
+	// IncludeInServerCollections is createCollection's flag of the same name.
+	IncludeInServerCollections bool
+	QueryDefinition            string
+	SortConfig                 string
+	DisplayQueryDefinition     string
 	// KeepPoster leaves a replaced collection's poster in place, for a
 	// caller that stores a new one after the commit; otherwise the write
 	// clears it.
@@ -46,6 +53,9 @@ type OwnedCollection struct {
 	StoredItems int
 	// Created is CreatedAt as a time, the page key.
 	Created time.Time
+	// ItemIDs lists the stored titles in order; GetOwnedCollection fills it
+	// in the same statement as the definition, so both are one version.
+	ItemIDs []string
 }
 
 // OwnedCollectionsPageKey is the position after which a page continues.
@@ -63,12 +73,12 @@ type CollectionAdminStore interface { //nolint:iface // implemented by pgstore, 
 	// keeps the collection's id and clears any import source.
 	UpsertCollectionByRef(ctx context.Context, input CollectionByRefInput) (CollectionByRefResult, error)
 	// CollectionIDsByExternalRef lists the account's collections with ref,
-	// on any profile.
-	CollectionIDsByExternalRef(ctx context.Context, ref string) ([]string, error)
+	// of profileID only when it is set, else on any profile.
+	CollectionIDsByExternalRef(ctx context.Context, profileID, ref string) ([]string, error)
 	// ListOwnedCollectionsPage lists the account's native personal
 	// collections, of profileID only when it is set, by creation time.
 	ListOwnedCollectionsPage(ctx context.Context, profileID string, after *OwnedCollectionsPageKey, limit int) ([]OwnedCollection, bool, error)
 	// GetOwnedCollection reads one native personal collection of the
-	// account; ErrCollectionNotFound when there is none.
+	// account with its ItemIDs; ErrCollectionNotFound when there is none.
 	GetOwnedCollection(ctx context.Context, id string) (*OwnedCollection, error)
 }
