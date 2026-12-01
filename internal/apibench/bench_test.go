@@ -178,6 +178,44 @@ func TestCaptureAppendTeardownEach(t *testing.T) {
 	}
 }
 
+func TestAfterEachStopsEverySessionItStarted(t *testing.T) {
+	var mu sync.Mutex
+	n := 0
+	live := map[string]bool{}
+	maxLive := 0
+	rec, srv := serve(t, func(_ *recorder, got recorded, w http.ResponseWriter) {
+		mu.Lock()
+		defer mu.Unlock()
+		if got.method == http.MethodDelete {
+			delete(live, strings.TrimPrefix(got.path, "/stop/"))
+			_, _ = io.WriteString(w, `{"outcome":"stopped"}`)
+			return
+		}
+		n++
+		id := fmt.Sprintf("s-%d", n)
+		live[id] = true
+		maxLive = max(maxLive, len(live))
+		_, _ = fmt.Fprintf(w, `{"outcome":"playable","session_id":%q}`, id)
+	})
+	plan := Plan{
+		NativeBaseURL: srv.URL, Concurrency: 1,
+		Paths: []Path{{
+			Name: "start", Method: http.MethodPost, URL: "/start", MaxRequests: 3, Warmup: intp(2),
+			Capture:   []Capture{{Name: "sid", JSON: "session_id"}},
+			AfterEach: &Step{Name: "stop", Method: http.MethodDelete, URL: "/stop/${sid}"},
+		}},
+	}
+	report := run(t, context.Background(), plan)
+	// Two warm-up starts and three measured ones, each stopped before the next.
+	starts, stops := rec.matching(http.MethodPost, "/start"), rec.matching(http.MethodDelete, "/stop/")
+	if len(starts) != 5 || len(stops) != 5 || maxLive != 1 || len(live) != 0 {
+		t.Fatalf("starts=%d stops=%d maxLive=%d live=%v", len(starts), len(stops), maxLive, live)
+	}
+	if stop := result(t, report, "stop", PhaseAfter, ""); stop.Requests != 3 || stop.OK != 3 {
+		t.Fatalf("after-each result = %+v", stop)
+	}
+}
+
 func TestExpectFailsA2xx(t *testing.T) {
 	_, srv := serve(t, func(_ *recorder, _ recorded, w http.ResponseWriter) {
 		_, _ = io.WriteString(w, `{"outcome":"stale_sample"}`)

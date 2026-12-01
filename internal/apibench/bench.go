@@ -52,6 +52,7 @@ const (
 	PhaseSetup    = "setup"
 	PhaseMeasure  = "measure"
 	PhaseTeardown = "teardown"
+	PhaseAfter    = "after"
 )
 
 // AllIdentities is the identity of the aggregate result of a path run by
@@ -96,6 +97,12 @@ type Path struct {
 	Setup        []Step        `json:"setup,omitempty"`
 	Teardown     []Step        `json:"teardown,omitempty"`
 	TeardownEach *TeardownEach `json:"teardown_each,omitempty"`
+	// AfterEach runs after every successful warm-up and measured request of
+	// the worker, with that response's captures in scope: the stop after a
+	// measured playback start, so a worker holds one live session at a time
+	// rather than accumulating them until teardown. A named AfterEach is
+	// timed and reported with phase "after".
+	AfterEach *Step `json:"after_each,omitempty"`
 	// Warmup overrides Plan.Warmup for this path; 0 disables it.
 	Warmup *int `json:"warmup,omitempty"`
 	// MaxRequests stops a worker after that many measured requests, or at
@@ -481,6 +488,9 @@ func (r *Runner) prepare() error {
 			r.keep[p.TeardownEach.Over] = true
 			addCaptures(p.TeardownEach.Step.Capture)
 		}
+		if p.AfterEach != nil {
+			addCaptures(p.AfterEach.Capture)
+		}
 	}
 
 	expand := func(s string) string { return expandEnv(s, r.keep) }
@@ -603,6 +613,7 @@ type pathRun struct {
 	setup       []*request
 	teardown    []*request
 	each        *request
+	after       *request
 	warmup      int
 	maxRequests int
 
@@ -652,7 +663,8 @@ func (r *Runner) runPath(ctx context.Context, p *Path) ([]PathResult, error) {
 	}
 	agg.Allocations = allocDelta(before, after, agg.Requests)
 	agg.Queries = queryDelta(beforeDB, afterDB, agg.Requests)
-	return append(append(run.stepResults(PhaseSetup), results...), run.stepResults(PhaseTeardown)...), nil
+	out := append(append(run.stepResults(PhaseSetup), results...), run.stepResults(PhaseAfter)...)
+	return append(out, run.stepResults(PhaseTeardown)...), nil
 }
 
 // newPathRun compiles a path's requests and assigns its workers to their
@@ -679,6 +691,11 @@ func (r *Runner) newPathRun(p *Path) (*pathRun, error) {
 	}
 	if p.TeardownEach != nil {
 		if run.each, err = r.compile(p.TeardownEach.Step, PhaseTeardown, p.Surface); err != nil {
+			return nil, err
+		}
+	}
+	if p.AfterEach != nil {
+		if run.after, err = r.compile(*p.AfterEach, PhaseAfter, p.Surface); err != nil {
 			return nil, err
 		}
 	}
@@ -754,7 +771,9 @@ func (r *Runner) setupAndWarm(ctx context.Context, run *pathRun) (ready []*worke
 			}
 		}
 		for i := 0; i < run.warmup && ctx.Err() == nil; i++ {
-			r.exec(ctx, w, run.main, nil)
+			if s := r.exec(ctx, w, run.main, nil); s.ok && run.after != nil {
+				r.exec(ctx, w, run.after, nil)
+			}
 		}
 	})
 	for _, w := range run.workers {
@@ -780,6 +799,9 @@ func (r *Runner) measureWindow(ctx context.Context, run *pathRun, ready []*worke
 			run.record(r, run.main, s)
 			if s.unsent {
 				return // an unresolved variable stays unresolved
+			}
+			if s.ok && run.after != nil {
+				run.record(r, run.after, r.exec(ctx, w, run.after, nil))
 			}
 		}
 	})
