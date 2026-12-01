@@ -25,20 +25,28 @@ report rather than reported as zero.
 
 ## Named hot paths
 
-`catalog_list`, `catalog_search`, `home_sections`, `playback_start`,
-`playback_replan`, `progress_write`, `jellycompat_browse`. The example plan
-under `testdata/plan.example.json` names all seven; copy it and fill in the
-`${...}` environment references. The two playback paths read their bodies from
-`playback-start.json` and `playback-replan.json` next to the plan (`body_file`
-resolves relative to the plan file's directory); they are synthetic v3 shapes
-whose ids are `${SILO_BENCH_*}` placeholders, so set those too. Playback start
-captures `session_id` from its first response so replan can target it.
-Mutating paths use `"once": true` so they run one request per worker instead
-of the full window.
+`catalog_list`, `catalog_recent`, `catalog_search`, `watch_history`,
+`home_sections`, `series_episodes`, `playback_start`, `playback_replan`,
+`progress_write`, `jellycompat_browse`. The example plan under
+`testdata/plan.example.json` names all ten; copy it and fill in the `${...}`
+environment references, which expand in URLs and bodies:
+`SILO_BENCH_BEARER`, `SILO_BENCH_PROFILE_ID`, `SILO_BENCH_EMBY_TOKEN`,
+`SILO_BENCH_SEARCH_TERM`, `SILO_BENCH_SERIES_ID`, and
+`SILO_BENCH_MEDIA_ITEM_ID`. An unset reference stays in the request as
+written. The two playback paths read their bodies from `playback-start.json`
+and `playback-replan.json` next to the plan (`body_file` resolves relative to
+the plan file's directory). Those bodies predate the current v3 start
+contract, which takes a string `file_id` and per-delivery capabilities, so the
+server rejects them with 422 until they are updated from a current client
+request. Playback start captures `session_id` from its first response so
+replan can target it. Mutating paths use `"once": true` so they run one
+request per worker instead of the full window.
 
 ## Running
 
-Not part of CI. It needs a reachable server and, for query counts, a read-only
+Not part of CI. It needs a reachable server with rate limiting off
+(`ratelimit.enabled` false, then a restart): otherwise most requests come back
+429 and the report measures the limiter. For query counts it also needs a read-only
 DSN for that server's database in `SILO_BENCH_DATABASE_URL` (or `-db`). The
 harness only reads `pg_stat_*` views; it never migrates or truncates, which is
 why it does not share the executor's `SILO_SCENARIO_DATABASE_URL`. The DSN is
@@ -48,13 +56,22 @@ do not print it.
 ```
 SILO_BENCH_BEARER=... SILO_BENCH_PROFILE_ID=... SILO_BENCH_DATABASE_URL=... \
 go run ./cmd/apibench -plan internal/apibench/testdata/plan.example.json \
-    -out /tmp/v1-baseline.json -metrics http://127.0.0.1:8080/metrics \
-    -concurrency 8 -duration 30s -label v1-baseline
+    -out /tmp/baseline.json -metrics http://127.0.0.1:8080/metrics \
+    -concurrency 8 -duration 30s -label baseline
 ```
 
-Run the same plan against the v2 candidate with `-label v2-candidate` in the
-same environment, cache state, and dataset, then compare the two reports.
+Run the same plan against the candidate with `-label candidate` in the same
+environment, cache state, and dataset, then compare the two reports.
 Streaming byte delivery is measured separately; it bypasses the JSON API.
+
+## Library size
+
+A query that is fast on a small library can be slow on a large one. Measure
+a change that touches catalog, home, history, or search queries at more than
+one size. `go run ./cmd/catalogsynth -tier <small|medium|large|xlarge>` writes
+a synthetic catalog of up to 200,000 movies and 1,000,000 episodes; import it
+into a disposable deployment, as its package comment describes, and run the
+baseline and candidate against the same import.
 
 ## Report shape
 

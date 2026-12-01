@@ -48,8 +48,9 @@ type Path struct {
 	// Surface is "native" (API listener) or "jellycompat".
 	Surface string `json:"surface"`
 	Method  string `json:"method"`
-	// URL is relative to the surface's base URL. ${session_id} is replaced
-	// with the session captured from a prior "capture_session_id" path.
+	// URL is relative to the surface's base URL. ${NAME} expands from the
+	// environment, and ${session_id} is replaced with the session captured
+	// from a prior "capture_session_id" path.
 	URL     string            `json:"url"`
 	Headers map[string]string `json:"headers,omitempty"`
 	// Body is an inline JSON body; BodyFile names a file to read instead,
@@ -284,7 +285,7 @@ func (r *Runner) runPath(ctx context.Context, p Path) (PathResult, error) {
 	}
 
 	build := func() (*http.Request, error) {
-		u := base + strings.ReplaceAll(p.URL, "${session_id}", r.currentSession())
+		u := base + strings.ReplaceAll(expandEnv(p.URL), "${session_id}", r.currentSession())
 		var rd io.Reader
 		if body != nil {
 			rd = bytes.NewReader(body)

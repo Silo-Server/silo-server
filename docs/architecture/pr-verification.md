@@ -68,6 +68,19 @@ case you could not exercise. Include the relevant capture or trimmed response.
   later chapter and verify the displayed chapter, actual position and
   progress after closing the player.
 
+## Performance and library size
+
+- **Queries and list endpoints.** A change to a catalog, home, history,
+  search, or Jellyfin browse query, or to an endpoint that lists titles, can
+  be fast on a fixture library and slow on a large one. Generate the `small`
+  and `large` tiers with `cmd/catalogsynth` (add `xlarge` when the change
+  targets scale), import each into a disposable deployment, and run
+  `cmd/apibench` against the base commit and the change on the same import.
+  Record p95 latency and statements per request for each affected path, and
+  the plan of each changed query from `EXPLAIN (ANALYZE, BUFFERS)` on the
+  largest tier you ran. Synthetic files do not exist, so measure playback
+  against fixture media. See the [apibench guide](../../internal/apibench/README.md).
+
 ## Accounts, operations, and integrations
 
 - **Accounts and admin settings.** In a test mailbox, open an invite or reset

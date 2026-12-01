@@ -9,14 +9,17 @@
   "duration": "20s",
   "warmup": 20,
   "cache_state": "warm",
-  "label": "v1-baseline",
+  "label": "baseline",
   "paths": [
-    { "name": "catalog_list", "surface": "native", "method": "GET", "url": "/api/v1/catalog?limit=40&offset=0" },
-    { "name": "catalog_search", "surface": "native", "method": "GET", "url": "/api/v1/catalog?q=${SILO_BENCH_SEARCH_TERM}&limit=40" },
-    { "name": "home_sections", "surface": "native", "method": "GET", "url": "/api/v1/home/sections" },
-    { "name": "playback_start", "surface": "native", "method": "POST", "url": "/api/v1/playback/start", "body_file": "playback-start.json", "capture_session_id": true, "once": true },
-    { "name": "playback_replan", "surface": "native", "method": "POST", "url": "/api/v1/playback/${session_id}/replan", "body_file": "playback-replan.json", "once": true },
-    { "name": "progress_write", "surface": "native", "method": "POST", "url": "/api/v1/sync/progress", "body": { "items": [ { "media_item_id": "${SILO_BENCH_MEDIA_ITEM_ID}", "position": 120, "duration": 5400 } ] } },
+    { "name": "catalog_list", "surface": "native", "method": "GET", "url": "/api/v2/catalog?type=movie&sort=title&limit=40" },
+    { "name": "catalog_recent", "surface": "native", "method": "GET", "url": "/api/v2/catalog?type=video&sort=-added_at&limit=40" },
+    { "name": "catalog_search", "surface": "native", "method": "GET", "url": "/api/v2/catalog?q=${SILO_BENCH_SEARCH_TERM}&limit=40" },
+    { "name": "watch_history", "surface": "native", "method": "GET", "url": "/api/v2/catalog?source=history&limit=40" },
+    { "name": "home_sections", "surface": "native", "method": "GET", "url": "/api/v2/home/sections" },
+    { "name": "series_episodes", "surface": "native", "method": "GET", "url": "/api/v2/catalog/series/${SILO_BENCH_SERIES_ID}/seasons/1/episodes" },
+    { "name": "playback_start", "surface": "native", "method": "POST", "url": "/api/v2/playback/start", "body_file": "playback-start.json", "capture_session_id": true, "once": true },
+    { "name": "playback_replan", "surface": "native", "method": "POST", "url": "/api/v2/playback/${session_id}/replan", "body_file": "playback-replan.json", "once": true },
+    { "name": "progress_write", "surface": "native", "method": "POST", "url": "/api/v2/sync/progress", "body": { "items": [ { "media_item_id": "${SILO_BENCH_MEDIA_ITEM_ID}", "position_ms": 120000, "duration_ms": 5400000 } ] } },
     { "name": "jellycompat_browse", "surface": "jellycompat", "method": "GET", "url": "/Items?Recursive=true&IncludeItemTypes=Movie&Limit=40&StartIndex=0" }
   ]
 }
