@@ -4337,7 +4337,8 @@ func main() {
 		adminJobRunner = adminjob.NewRunner(
 			adminjob.NewRepository(deps.DB),
 			catalogseed.NewService(deps.DB, catalog.NewPersonRepository(deps.DB), recommendations.NewRepo(deps.DB)).
-				WithEmbeddingModel(cfg.Recommendations.EmbeddingModel),
+				WithEmbeddingModel(cfg.Recommendations.EmbeddingModel).
+				WithLibraryCreated(sectionRepo.SeedNewLibrarySections),
 			artifactStore,
 			itemRefreshExecutor,
 			libraryRefreshExecutor,

@@ -3,8 +3,10 @@ package catalogseed
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -70,8 +72,9 @@ func TestSyntheticBundleIsExactAndRepeatable(t *testing.T) {
 }
 
 // An imported catalog gets no scan, so the import itself must add the episode
-// library memberships that make its episodes visible, and keep the provider
-// IDs that stop an opened episode from counting as unmatched. The target
+// library memberships that make its episodes visible, keep the provider IDs
+// that stop an opened episode from counting as unmatched, and set up the
+// libraries it creates. The target
 // holds a title already, as most do, so this covers the upsert path rather
 // than the COPY path for an empty catalog.
 func TestImportedEpisodesAreVisibleAndMatchedDB(t *testing.T) {
@@ -118,13 +121,22 @@ func TestImportedEpisodesAreVisibleAndMatchedDB(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	service := NewService(pool, catalog.NewPersonRepository(pool), nil)
+	var setUp []string
+	service := NewService(pool, catalog.NewPersonRepository(pool), nil).
+		WithLibraryCreated(func(_ context.Context, libraryID int, name, libraryType string) error {
+			setUp = append(setUp, fmt.Sprintf("%s %s %t", name, libraryType, libraryID > 0))
+			return nil
+		})
 	result, err := service.Import(ctx, data.Bytes(), ImportOptions{ConflictMode: ConflictModeSkipExisting})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if result.EpisodesCreated != spec.Episodes {
 		t.Fatalf("imported %d episodes, want %d", result.EpisodesCreated, spec.Episodes)
+	}
+	// The libraries it created get the Home rows a new library gets.
+	if want := []string{"Synthetic Movies movies true", "Synthetic TV series true"}; !slices.Equal(setUp, want) {
+		t.Fatalf("set up libraries %q, want %q", setUp, want)
 	}
 
 	var members, matched, seriesWithLatest int

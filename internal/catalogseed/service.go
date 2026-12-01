@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"sort"
@@ -55,7 +56,14 @@ type Service struct {
 	// bundle embeddings from the locked model, or from this one when no lock
 	// exists yet.
 	embeddingModel string
+	// libraryCreated sets up each library an import created, as creating a
+	// library in the editor does. It runs after the import commits.
+	libraryCreated LibraryCreatedFunc
 }
+
+// LibraryCreatedFunc adds what a new library starts with beyond its catalog,
+// such as its Home rows.
+type LibraryCreatedFunc func(ctx context.Context, libraryID int, name, libraryType string) error
 
 func NewService(pool *pgxpool.Pool, personRepo *catalog.PersonRepository, recsRepo *recommendations.Repo) *Service {
 	if personRepo == nil {
@@ -75,6 +83,35 @@ func (s *Service) WithEmbeddingModel(model string) *Service {
 		s.embeddingModel = strings.TrimSpace(model)
 	}
 	return s
+}
+
+// WithLibraryCreated sets the setup that each library an import creates gets
+// once the import commits, and returns the service.
+func (s *Service) WithLibraryCreated(fn LibraryCreatedFunc) *Service {
+	if s != nil {
+		s.libraryCreated = fn
+	}
+	return s
+}
+
+// createdLibrary is a library an import created, by its local ID.
+type createdLibrary struct {
+	id                int
+	name, libraryType string
+}
+
+// setUpCreatedLibraries runs the library setup for the libraries a committed
+// import created. The catalog is already in place, so a failure is logged
+// rather than failing the import.
+func (s *Service) setUpCreatedLibraries(ctx context.Context, created []createdLibrary) {
+	if s.libraryCreated == nil {
+		return
+	}
+	for _, library := range created {
+		if err := s.libraryCreated(ctx, library.id, library.name, library.libraryType); err != nil {
+			slog.WarnContext(ctx, "set up library created by catalog import", "component", "catalogseed", "library_id", library.id, "error", err)
+		}
+	}
 }
 
 func (s *Service) Export(ctx context.Context, opts ExportOptions) ([]byte, error) {
@@ -174,6 +211,7 @@ func (s *Service) ImportReader(ctx context.Context, r io.Reader, opts ImportOpti
 	bundle.Embeddings = nil
 	currentWork += result.EmbeddingsSkipped
 	folderIDMap := make(map[int]int, len(libraries))
+	var createdLibraries []createdLibrary
 	for _, library := range libraries {
 		localID, created, matched, importErr := importLibrary(ctx, tx, library, opts.ConflictMode == ConflictModeOverwrite)
 		if importErr != nil {
@@ -182,6 +220,7 @@ func (s *Service) ImportReader(ctx context.Context, r io.Reader, opts ImportOpti
 		folderIDMap[library.ExportedID] = localID
 		if created {
 			result.LibrariesCreated++
+			createdLibraries = append(createdLibraries, createdLibrary{id: localID, name: library.Name, libraryType: library.Type})
 		}
 		if matched {
 			result.LibrariesMatched++
@@ -365,6 +404,7 @@ func (s *Service) ImportReader(ctx context.Context, r io.Reader, opts ImportOpti
 		if err := tx.Commit(ctx); err != nil {
 			return nil, fmt.Errorf("committing catalog seed import: %w", err)
 		}
+		s.setUpCreatedLibraries(ctx, createdLibraries)
 
 		reportProgress("Catalog import completed", totalWork, totalWork)
 		return result, nil
@@ -584,6 +624,7 @@ func (s *Service) ImportReader(ctx context.Context, r io.Reader, opts ImportOpti
 	if err := tx.Commit(ctx); err != nil {
 		return nil, fmt.Errorf("committing catalog seed import: %w", err)
 	}
+	s.setUpCreatedLibraries(ctx, createdLibraries)
 
 	reportProgress("Catalog import completed", totalWork, totalWork)
 	return result, nil
