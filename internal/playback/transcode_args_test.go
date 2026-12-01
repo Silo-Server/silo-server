@@ -493,7 +493,7 @@ var mixedStageWant = []string{"-vf bwdif=mode=send_frame:deint=interlaced,format
 // (hwupload_cuda ignores -filter_hw_device), and let FFmpeg autorotate.
 var mixedStageForbid = []string{"-hwaccel cuda", "-hwaccel_device", "hwupload_cuda", "-noautorotate"}
 
-var fullHardwareNVENC = []string{"-c:v h264_nvenc", "-hwaccel cuda -hwaccel_output_format cuda -noautorotate -hwaccel_device 1 ", "-vf scale_cuda=w=-2:h=720:format=nv12"}
+var fullHardwareNVENC = []string{"-c:v h264_nvenc", "-hwaccel cuda -hwaccel_output_format cuda -noautorotate -hwaccel_device 1 ", "-vf bwdif_cuda=mode=send_frame:deint=interlaced,scale_cuda=w=-2:h=720:format=nv12"}
 
 func textBurnInDepth(name, hwAccel string, bitDepth int, wantVF string) ffmpegArgsTokenCase {
 	return ffmpegArgsTokenCase{
@@ -715,7 +715,7 @@ var buildFFmpegArgsEmitsRecipeTokensCases = []ffmpegArgsTokenCase{
 			InputPath: "/media/movie.mkv", OutputDir: "/tmp/out", SessionID: "session-vaapi", SourceVideoCodec: "h264",
 			TargetCodecVideo: "h264", TargetCodecAudio: "aac", SegmentDuration: 2, HWAccel: "vaapi", TargetResolution: "720p", TargetBitrateKbps: 2000,
 		},
-		want:   []string{"-hwaccel vaapi", "-vf scale_vaapi=w=-2:h=720:format=nv12"},
+		want:   []string{"-hwaccel vaapi", "-vf deinterlace_vaapi=rate=frame:auto=1,scale_vaapi=w=-2:h=720:format=nv12"},
 		forbid: []string{"-vf scale=-2:720", "bwdif"},
 	},
 	{
@@ -799,26 +799,26 @@ var buildFFmpegArgsEmitsRecipeTokensCases = []ffmpegArgsTokenCase{
 	},
 	{
 		// Only the subtitle bitmap is uploaded; the video stays on the VAAPI
-		// surface and is composited with overlay_vaapi.
+		// surface and is deinterlaced before overlay_vaapi.
 		name: "bitmap burn-in VAAPI composites on GPU",
 		opts: TranscodeOpts{
 			InputPath: "/media/movie.mkv", OutputDir: "/tmp/out", SessionID: "session-pgs-vaapi", SourceVideoCodec: "h264",
 			TargetCodecVideo: "h264", TargetCodecAudio: "aac", SegmentDuration: 2, HWAccel: "vaapi", TargetResolution: "720p",
 			SubtitleTrackIndex: 1, SubtitleBurnIn: true, SubtitleCodec: "hdmv_pgs_subtitle",
 		},
-		want:   []string{"-filter_complex [0:s:1]format=bgra,hwupload[sub];[0:v:0][sub]overlay_vaapi=eof_action=pass,scale_vaapi=w=-2:h=720:format=nv12[vout]", "-map [vout]", "-c:v h264_vaapi"},
+		want:   []string{"-filter_complex [0:s:1]format=bgra,hwupload[sub];[0:v:0]deinterlace_vaapi=rate=frame:auto=1[vdeint];[vdeint][sub]overlay_vaapi=eof_action=pass,scale_vaapi=w=-2:h=720:format=nv12[vout]", "-map [vout]", "-c:v h264_vaapi"},
 		forbid: []string{"hwdownload", "-vf "},
 	},
 	{
-		// GPU composite via overlay_vaapi, then map the VAAPI surface to QSV
-		// for the encoder; the video never leaves hardware memory.
+		// GPU deinterlace and composite via overlay_vaapi, then map the VAAPI
+		// surface to QSV for the encoder; the video never leaves hardware memory.
 		name: "bitmap burn-in QSV composites on GPU",
 		opts: TranscodeOpts{
 			InputPath: "/media/movie.mkv", OutputDir: "/tmp/out", SessionID: "session-pgs-qsv", SourceVideoCodec: "h264",
 			TargetCodecVideo: "h264", TargetCodecAudio: "aac", SegmentDuration: 2, HWAccel: "qsv", TargetResolution: "720p",
 			SubtitleTrackIndex: 1, SubtitleBurnIn: true, SubtitleCodec: "hdmv_pgs_subtitle",
 		},
-		want:   []string{"-filter_complex [0:s:1]format=bgra,hwupload[sub];[0:v:0][sub]overlay_vaapi=eof_action=pass,scale_vaapi=w=-2:h=720:format=nv12,hwmap=derive_device=qsv,format=qsv[vout]", "-c:v h264_qsv"},
+		want:   []string{"-filter_complex [0:s:1]format=bgra,hwupload[sub];[0:v:0]deinterlace_vaapi=rate=frame:auto=1[vdeint];[vdeint][sub]overlay_vaapi=eof_action=pass,scale_vaapi=w=-2:h=720:format=nv12,hwmap=derive_device=qsv,format=qsv[vout]", "-c:v h264_qsv"},
 		forbid: []string{"hwdownload", "-vf "},
 	},
 	{
@@ -827,19 +827,22 @@ var buildFFmpegArgsEmitsRecipeTokensCases = []ffmpegArgsTokenCase{
 		// the GPU as p010le and reach yuv420p through a second conversion.
 		// Requesting yuv420p from hwdownload itself fails the graph before
 		// the encoder opens, which took out every 10-bit HEVC burn-in attempt.
+		// CPU bwdif runs right after the download (rather than bwdif_cuda
+		// before it) to avoid FFmpeg's CUDA-deinterlace -> hwdownload context
+		// mismatch on progressive frames.
 		name: "bitmap burn-in NVENC downloads source depth",
 		opts: TranscodeOpts{
 			InputPath: "/media/movie.mkv", OutputDir: "/tmp/out", SessionID: "session-pgs-nvenc-10bit", SourceVideoCodec: "hevc",
 			SourceVideoProfile: "main10", SourceVideoBitDepth: 10, TargetCodecVideo: "h264", TargetCodecAudio: "aac", SegmentDuration: 2,
 			HWAccel: "nvenc", TargetResolution: "720p", SubtitleTrackIndex: 0, SubtitleBurnIn: true, SubtitleCodec: "hdmv_pgs_subtitle",
 		},
-		want:   []string{"-filter_complex [0:v:0]hwdownload,format=p010le,format=yuv420p,scale=-2:720[vmain];" + pgsComposite(0) + ",format=nv12,hwupload_cuda[vout]"},
-		forbid: []string{"hwdownload,format=yuv420p"},
+		want:   []string{"-filter_complex [0:v:0]hwdownload,format=p010le,format=yuv420p,bwdif=mode=send_frame:deint=interlaced,scale=-2:720[vmain];" + pgsComposite(0) + ",format=nv12,hwupload_cuda[vout]"},
+		forbid: []string{"hwdownload,format=yuv420p", "bwdif_cuda", "yadif_cuda"},
 	},
-	textBurnInDepth("NVENC8Bit", "nvenc", 8, "hwdownload,format=nv12,format=yuv420p,scale=-2:720,subtitles="),
-	textBurnInDepth("NVENC10Bit", "nvenc", 10, "hwdownload,format=p010le,format=yuv420p,scale=-2:720,subtitles="),
-	textBurnInDepth("VAAPI10Bit", "vaapi", 10, "hwdownload,format=p010le,format=yuv420p,scale=-2:720,subtitles="),
-	textBurnInDepth("QSV10Bit", "qsv", 10, "hwdownload,format=p010le,format=yuv420p,scale=-2:720,subtitles="),
+	textBurnInDepth("NVENC8Bit", "nvenc", 8, "hwdownload,format=nv12,format=yuv420p,bwdif=mode=send_frame:deint=interlaced,scale=-2:720,subtitles="),
+	textBurnInDepth("NVENC10Bit", "nvenc", 10, "hwdownload,format=p010le,format=yuv420p,bwdif=mode=send_frame:deint=interlaced,scale=-2:720,subtitles="),
+	textBurnInDepth("VAAPI10Bit", "vaapi", 10, "deinterlace_vaapi=rate=frame:auto=1,hwdownload,format=p010le,format=yuv420p,scale=-2:720,subtitles="),
+	textBurnInDepth("QSV10Bit", "qsv", 10, "deinterlace_vaapi=rate=frame:auto=1,hwdownload,format=p010le,format=yuv420p,scale=-2:720,subtitles="),
 	{
 		name: "text burn-in still uses subtitles filter",
 		opts: TranscodeOpts{
@@ -874,7 +877,8 @@ var buildFFmpegArgsEmitsRecipeTokensCases = []ffmpegArgsTokenCase{
 		order: []string{"tonemapx=tonemap=bt2390", "scale=-2:1080", "split[bsmain][bsref]"},
 	},
 	{
-		// VideoToolbox decode outputs software frames and takes no x264 preset.
+		// VideoToolbox SDR decode outputs software frames, so CPU bwdif and
+		// scale apply directly without a roundtrip, and no x264 preset is used.
 		name: "VideoToolbox H.264 uses software filters",
 		opts: TranscodeOpts{
 			InputPath: "/media/movie.mkv", OutputDir: "/tmp/out", SessionID: "session-vt", SourceVideoCodec: "h264",
@@ -882,7 +886,7 @@ var buildFFmpegArgsEmitsRecipeTokensCases = []ffmpegArgsTokenCase{
 		},
 		videoToolbox: true,
 		want: []string{
-			"-hwaccel videotoolbox", "-c:v h264_videotoolbox", "-pix_fmt yuv420p", "-vf scale=-2:720",
+			"-hwaccel videotoolbox", "-c:v h264_videotoolbox", "-pix_fmt yuv420p", "-vf bwdif=mode=send_frame:deint=interlaced,scale=-2:720",
 			"-b:v 2000k -maxrate 2000k -bufsize 4000k", "-g 60 -keyint_min 60",
 		},
 		forbid: []string{"-hwaccel_output_format", "-preset"},
