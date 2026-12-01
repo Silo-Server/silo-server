@@ -117,7 +117,6 @@ func TestTUFTrustRootNeverFallsBackToARefusedCache(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("privatedir checks ownership and mode only on unix")
 	}
-	t.Setenv("TMPDIR", filepath.Join(t.TempDir(), "missing"))
 	repo := newTestTUFRepo(t)
 	server := httptest.NewServer(repo)
 	t.Cleanup(server.Close)
@@ -128,6 +127,9 @@ func TestTUFTrustRootNeverFallsBackToARefusedCache(t *testing.T) {
 	if err := os.Chmod(refused, 0o770); err != nil {
 		t.Fatal(err)
 	}
+	// Point TMPDIR at a missing directory only after the test's own temp
+	// directories exist, so no temporary cache can be made.
+	t.Setenv("TMPDIR", filepath.Join(t.TempDir(), "missing"))
 	trust := NewTUFTrustRoot(TUFTrustRootOptions{
 		CacheDir:      refused,
 		Transport:     http.DefaultTransport,
