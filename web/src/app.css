@@ -782,10 +782,11 @@ html[data-navigation-direction]::view-transition-new(main-content) {
      element's way is already at its start. Firefox and WebKit draw the "…"
      correctly with the page's alignment, so they keep it: scroll-state
      support stands in for Chromium here, and an engine that gains it later
-     would still show the "…". */
+     would still show the "…". A clamped name with `align-with-page` has the
+     same alignment and takes the same rule. */
   @supports (container-type: scroll-state) {
-    :dir(ltr) > .bidi-text[data-clamp-cut]:dir(rtl),
-    :dir(rtl) > .bidi-text[data-clamp-cut]:dir(ltr) {
+    :dir(ltr) > :is(.bidi-text, .align-with-page)[data-clamp-cut]:dir(rtl),
+    :dir(rtl) > :is(.bidi-text, .align-with-page)[data-clamp-cut]:dir(ltr) {
       text-align: start;
     }
   }
