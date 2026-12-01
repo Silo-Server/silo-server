@@ -382,14 +382,16 @@ func (h *PlaybackHandler) publishSequencedPause(ctx context.Context, sessionID s
 	h.publishLifecycle(ctx, t, PlaybackSessionsQuery{SessionID: sessionID})
 }
 
-// noteProgressReceipt announces a pause or resume a report made, and counts an
-// applied report as playback progress. The clock judges each report against
-// the one before, so a replayed or stale one must not reach it.
+// noteProgressReceipt counts an applied report as playback progress, and
+// announces a pause or resume a report made. The clock judges each report
+// against the one before, so a replayed or stale one must not reach it. The
+// announcement can wait on the database or the event bus, so it comes second,
+// or a later report could reach the clock first.
 func (h *PlaybackHandler) noteProgressReceipt(ctx context.Context, record *playback.AttemptRecordV3, sample playback.ProgressSampleV3, receipt playback.ProgressReceiptV3) {
-	h.publishSequencedPause(ctx, record.SessionID, receipt.Lifecycle)
 	if receipt.Outcome == playback.ProgressAppliedV3 {
 		h.touchPositionProgress(record, sample)
 	}
+	h.publishSequencedPause(ctx, record.SessionID, receipt.Lifecycle)
 }
 
 // touchPositionProgress counts an accepted report as playback progress when it

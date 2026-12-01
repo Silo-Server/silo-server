@@ -2354,7 +2354,7 @@ func (m *SessionManager) countsTowardLimitsLocked(s *Session, now time.Time, pau
 	// client keeps reporting, Jellyfin sessions included. This
 	// replica judges it from its own copy, since admission is per process
 	// (activeCountLocked counts local sessions, #305). That copy does not see
-	// progress another replica sees for the play without a copy of its own.
+	// progress another replica sees for the play.
 	if pausedSlotGrace > 0 && playbackStalled(s, now, NoProgressSlotGrace) {
 		return false
 	}

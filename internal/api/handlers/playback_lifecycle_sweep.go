@@ -367,8 +367,9 @@ func (h *PlaybackHandler) expireIdleJellyfinSession(ctx context.Context, pool *p
 		return
 	}
 	if configured && !claimed[c.sessionID] {
-		// Media or a report arrived, and the play goes on. A report is only
-		// contact, so it is not recorded: activity_at is the play's progress.
+		// Media or a report arrived, and the play goes on. It is not recorded
+		// here: activity_at is the play's progress, which a report alone may
+		// not show, and the server that saw any progress saves it.
 		return
 	}
 	h.endLifecycleFromFacts(ctx, pool, c.sessionID, PlaybackEndExpired, now)

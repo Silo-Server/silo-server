@@ -199,9 +199,9 @@ Without a shared store, the server's own copy decides at 30 minutes. `SaveProgre
 - Progress that restarts just as the 31 minutes pass can lose to the end, until the next
   sweep saves it.
 - The 5-minute release uses each server's own copy, because admission is per process
-  (`activeCountLocked`, #305). Segments relayed, or reports received, by one
-  server do not move another's clock for it, whether or not both hold a copy. A play no server holds uses no
-  stream slot, and its reports can keep it that way after a restart.
+  (`activeCountLocked`, #305). Segments relayed, or reports received, by one server do
+  not move another's clock for it, whether or not both hold a copy. A play no server
+  holds uses no stream slot, and its reports can keep it that way after a restart.
 - A remux that is open when its play ends is stopped. An open direct or Audiobookshelf
   response that is sending nothing is closed by its write timeout
   (`httpstream.StallWindow`), and new requests are refused.
@@ -214,10 +214,11 @@ Without a shared store, the server's own copy decides at 30 minutes. `SaveProgre
   Reports and segments rarely write it, so after a play moves to another server, the old
   server's copy can still retire it. That predates these rules.
 - A server from before these rules saves no progress time, so while servers of both
-  versions run, a newer server can end a play only the older one is serving. An older server's sweep
-  can also save contact as progress. That delays an idle play's end, but it also makes
-  an unknown progress time known, so the play can then end for lack of progress. A node
-  from before these rules records every playback response, playlists included, as media.
+  versions run, a newer server can end a play only the older one is serving. An older
+  server's sweep can also save contact as progress. That delays an idle play's end, but
+  it also makes an unknown progress time known, so the play can then end for lack of
+  progress. A node from before these rules records every playback response, playlists
+  included, as media.
 
 ## Ending a session
 
