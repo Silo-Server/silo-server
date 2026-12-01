@@ -149,10 +149,9 @@ func (r *Runner) build(ctx context.Context, id *Identity, q *request, lookup fun
 	if q.body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	for k, v := range id.authHeaders(q.surface) {
-		req.Header.Set(k, v)
-	}
-	for _, hs := range []map[string]string{q.headers, id.Headers} {
+	// A credential still naming an unset ${VAR} fails the request rather than
+	// sending the placeholder as a token.
+	for _, hs := range []map[string]string{id.authHeaders(q.surface), q.headers, id.Headers} {
 		for k, v := range hs {
 			v, err := expandVars(v, lookup)
 			if err != nil {

@@ -31,6 +31,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
@@ -117,8 +118,11 @@ func execute(plan apibench.Plan, o options) (interrupted bool, err error) {
 		if err != nil {
 			return false, fmt.Errorf("open request log: %w", err)
 		}
-		defer func() { _ = f.Close() }()
-		runner.RequestLog = f
+		// Buffered, so workers hand lines to memory under the log's lock
+		// rather than waiting on a file write per request.
+		buf := bufio.NewWriterSize(f, 1<<16)
+		defer func() { _ = buf.Flush(); _ = f.Close() }()
+		runner.RequestLog = buf
 	}
 	if o.metricsURL != "" {
 		runner.Metrics = &apibench.PrometheusSampler{URL: o.metricsURL}

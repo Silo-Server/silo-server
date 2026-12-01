@@ -65,6 +65,9 @@ type worker struct {
 	slot     *slotState
 	seq      int64
 	setupErr error
+	// setupDone counts the setup steps that succeeded, so teardown still
+	// closes what the earlier steps opened when a later one fails.
+	setupDone int
 }
 
 // pathRun is one path's compiled requests, workers, and samples.
@@ -230,10 +233,13 @@ func (r *Runner) setupAndWarm(ctx context.Context, run *pathRun) (ready []*worke
 				w.setupErr = fmt.Errorf("setup %s %s: %s", q.method, q.url, s.reason())
 				return
 			}
+			w.setupDone++
 		}
+		actx, stop := teardownContext(ctx)
+		defer stop()
 		for i := 0; i < run.warmup && ctx.Err() == nil; i++ {
 			if s := r.exec(ctx, w, run.main, nil); s.ok && run.after != nil {
-				r.exec(ctx, w, run.after, nil)
+				r.exec(actx, w, run.after, nil)
 			}
 		}
 	})
@@ -248,6 +254,10 @@ func (r *Runner) setupAndWarm(ctx context.Context, run *pathRun) (ready []*worke
 }
 
 func (r *Runner) measureWindow(ctx context.Context, run *pathRun, ready []*worker, deadline time.Time) {
+	// after_each cleans up what a request just opened, so like teardown it
+	// outlives an interruption by teardownGrace.
+	actx, stop := teardownContext(ctx)
+	defer stop()
 	eachWorker(ready, func(w *worker) {
 		for n := 0; run.maxRequests == 0 || n < run.maxRequests; n++ {
 			if ctx.Err() != nil || time.Now().After(deadline) {
@@ -262,15 +272,16 @@ func (r *Runner) measureWindow(ctx context.Context, run *pathRun, ready []*worke
 				return // an unresolved variable stays unresolved
 			}
 			if s.ok && run.after != nil {
-				run.record(r, run.after, r.exec(ctx, w, run.after, nil))
+				run.record(r, run.after, r.exec(actx, w, run.after, nil))
 			}
 		}
 	})
 }
 
 // tearDown runs teardown_each over every worker's captured list, then the
-// teardown steps of every worker whose setup succeeded. Once ctx is
-// canceled it allows teardownGrace more.
+// teardown steps of every worker whose setup got at least one step in (a
+// worker with no setup counts). Once ctx is canceled it allows
+// teardownGrace more.
 func (r *Runner) tearDown(ctx context.Context, run *pathRun) {
 	tctx, stop := teardownContext(ctx)
 	defer stop()
@@ -283,7 +294,7 @@ func (r *Runner) tearDown(ctx context.Context, run *pathRun) {
 				run.record(r, run.each, r.exec(tctx, w, run.each, map[string]string{te.As: v}))
 			}
 		}
-		if w.setupErr != nil {
+		if w.setupErr != nil && w.setupDone == 0 {
 			return
 		}
 		for _, q := range run.teardown {

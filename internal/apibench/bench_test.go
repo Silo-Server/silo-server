@@ -284,6 +284,44 @@ func TestIdentitiesAreFreshEachRunAndNamedOncePerPath(t *testing.T) {
 	}
 }
 
+func TestTeardownClosesWhatAPartialSetupOpened(t *testing.T) {
+	rec, srv := serve(t, func(_ *recorder, got recorded, w http.ResponseWriter) {
+		switch got.path {
+		case "/start":
+			_, _ = io.WriteString(w, `{"session_id":"s-1"}`)
+		case "/configure":
+			w.WriteHeader(http.StatusInternalServerError)
+		default:
+			_, _ = io.WriteString(w, `{}`)
+		}
+	})
+	plan := Plan{NativeBaseURL: srv.URL, Concurrency: 1, Paths: []Path{{
+		Name: "p", Method: http.MethodGet, URL: "/p",
+		Setup: []Step{
+			{Method: http.MethodPost, URL: "/start", Capture: []Capture{{Name: "sid", JSON: "session_id"}}},
+			{Method: http.MethodPost, URL: "/configure"},
+		},
+		Teardown: []Step{{Method: http.MethodDelete, URL: "/stop/${sid}"}},
+	}}}
+	run(t, context.Background(), plan)
+	if stops := rec.matching(http.MethodDelete, "/stop/"); len(stops) != 1 || stops[0].path != "/stop/s-1" {
+		t.Fatalf("stops = %+v, want the session the first setup step opened", stops)
+	}
+}
+
+func TestUnsetCredentialIsNotSentAsAToken(t *testing.T) {
+	rec, srv := serve(t, func(_ *recorder, _ recorded, w http.ResponseWriter) { _, _ = io.WriteString(w, `{}`) })
+	plan := Plan{NativeBaseURL: srv.URL, Concurrency: 1, Bearer: "${SILO_BENCH_TEST_UNSET_TOKEN}",
+		Paths: []Path{{Name: "p", Method: http.MethodGet, URL: "/p", MaxRequests: 1, Warmup: intp(0)}}}
+	report := run(t, context.Background(), plan)
+	if got := rec.matching(http.MethodGet, "/p"); len(got) != 0 {
+		t.Fatalf("sent %d requests with header %q", len(got), got[0].header.Get("Authorization"))
+	}
+	if res := result(t, report, "p", PhaseMeasure, ""); res.Failed != 1 {
+		t.Fatalf("result = %+v, want one failed (unsent) request", res)
+	}
+}
+
 func TestExpectFailsA2xx(t *testing.T) {
 	_, srv := serve(t, func(_ *recorder, _ recorded, w http.ResponseWriter) {
 		_, _ = io.WriteString(w, `{"outcome":"stale_sample"}`)
