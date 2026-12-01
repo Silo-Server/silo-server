@@ -127,7 +127,8 @@ that shows playback moving forward:
   enough to have been played does.
 - The position must also move at a quarter of real time or faster, judged over at least
   5 seconds of playing, so a stuck player that creeps forward does not count however
-  close together its reports are. It must not be past the end of the file or book. With
+  close together its reports are. That time adds up across pauses, for a viewer who
+  plays less than that at a time. It must not be past the end of the file or book. With
   no known runtime, no report counts.
 - Each server compares only the reports it received, so one that missed a pause can take
   a seek made during it for playback, once.

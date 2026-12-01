@@ -25,9 +25,10 @@ type PositionReport struct {
 // move, or moved some other way. Its zero value is ready to use.
 type positionProgress struct {
 	watch WatchTime
-	// since is when the window being judged began, and played is what watch
-	// had credited by then. A window holds only playing time.
-	since  time.Time
+	// window is the playing time being judged, in seconds, and played is what
+	// watch had credited when it began. It carries over pauses, since a viewer
+	// can keep playing for less than positionMinWindow at a time.
+	window float64
 	played float64
 }
 
@@ -36,15 +37,17 @@ type positionProgress struct {
 // decides what playback can explain, so the first report, a pause, a rewind
 // and a jump too large to have been played do not count.
 func (p *positionProgress) observe(report PositionReport, now time.Time) bool {
-	starts := !p.watch.Measured || p.watch.lastPaused
+	playing := p.watch.Measured && !p.watch.lastPaused
+	if playing {
+		p.window += secondsBetween(p.watch.Until, now)
+	}
 	p.watch.Observe(report.Position, report.Paused, now)
-	window := secondsBetween(p.since, now)
-	if !starts && window < positionMinWindow {
+	if !playing || p.window < positionMinWindow {
 		return false
 	}
-	played := p.watch.PlayedSeconds - p.played
-	p.since, p.played = now, p.watch.PlayedSeconds
-	return !starts && played >= window*positionMinRate && report.Position <= report.Runtime
+	moved := p.watch.PlayedSeconds-p.played >= p.window*positionMinRate
+	p.window, p.played = 0, p.watch.PlayedSeconds
+	return moved && report.Position <= report.Runtime
 }
 
 // TouchPosition records a report as playback progress when it shows playback

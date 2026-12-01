@@ -74,6 +74,37 @@ func TestPositionIsJudgedOverEnoughPlayingTime(t *testing.T) {
 	}
 }
 
+// A viewer who keeps pausing can play less than that at a time, so playing time
+// adds up across pauses. The time spent paused is not part of it.
+func TestShortStretchesOfPlaybackAddUp(t *testing.T) {
+	for name, tc := range map[string]struct {
+		advance float64
+		want    int
+	}{
+		"played": {3, 5},
+		"stuck":  {0.1, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var p positionProgress
+			now, position, counted := time.Now(), 100.0, 0
+			observe := func(paused bool) {
+				if p.observe(PositionReport{Position: position, Paused: paused, Runtime: 3600}, now) {
+					counted++
+				}
+			}
+			for range 10 {
+				observe(false)
+				now, position = now.Add(3*time.Second), position+tc.advance
+				observe(true)
+				now = now.Add(time.Minute)
+			}
+			if counted != tc.want {
+				t.Fatalf("counted %d times, want %d", counted, tc.want)
+			}
+		})
+	}
+}
+
 // A client that downloaded the whole file keeps its stream slot and its session
 // for as long as it plays, without any more media. Once its position stops, the
 // usual limits run from there, however often it reports.
