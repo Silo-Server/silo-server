@@ -14,21 +14,27 @@ import (
 	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
 )
 
+func openContinueWatchingTestPool(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("SILO_TEST_DATABASE_URL is not set")
+	}
+	pool, err := pgxpool.New(t.Context(), dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	return pool
+}
+
 // TestSupersededCutoffIgnoresInProgressMoviesPostgres pins that only episodes
 // set the completed-walk cutoff: a movie left unfinished long ago can be
 // superseded by nothing, and letting it pull the cutoff back made every
 // Continue Watching load read the profile's whole recent completed history.
 func TestSupersededCutoffIgnoresInProgressMoviesPostgres(t *testing.T) {
-	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skip("SILO_TEST_DATABASE_URL is not set")
-	}
 	ctx := t.Context()
-	pool, err := pgxpool.New(ctx, dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(pool.Close)
+	pool := openContinueWatchingTestPool(t)
 	cleanup := func() {
 		_, _ = pool.Exec(context.Background(), `DELETE FROM episodes WHERE content_id LIKE 'cwcut-%'`)
 		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id LIKE 'cwcut-%'`)
@@ -81,16 +87,8 @@ func TestSupersededCutoffIgnoresInProgressMoviesPostgres(t *testing.T) {
 // have no airing position, leave Continue Watching only for a later special:
 // finishing a regular episode afterwards keeps a half-watched special.
 func TestSupersededSpecialsNeedALaterSpecialPostgres(t *testing.T) {
-	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skip("SILO_TEST_DATABASE_URL is not set")
-	}
 	ctx := t.Context()
-	pool, err := pgxpool.New(ctx, dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(pool.Close)
+	pool := openContinueWatchingTestPool(t)
 	cleanup := func() {
 		_, _ = pool.Exec(context.Background(), `DELETE FROM episodes WHERE content_id LIKE 'cwspecial-%'`)
 		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id LIKE 'cwspecial-%'`)
@@ -138,16 +136,8 @@ func TestSupersededSpecialsNeedALaterSpecialPostgres(t *testing.T) {
 // than supersededProgressMaxRows newer completions, still leaves Continue
 // Watching. The old newest-first walk stopped at the row cap and kept it.
 func TestSupersededPastCompletedHistoryCapPostgres(t *testing.T) {
-	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skip("SILO_TEST_DATABASE_URL is not set")
-	}
 	ctx := t.Context()
-	pool, err := pgxpool.New(ctx, dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(pool.Close)
+	pool := openContinueWatchingTestPool(t)
 	const prefix = "cwcap-5090"
 	cleanup := func() {
 		bg := context.Background()
@@ -249,16 +239,8 @@ func TestSupersededPastCompletedHistoryCapPostgres(t *testing.T) {
 }
 
 func TestSupersededByItemPostgres(t *testing.T) {
-	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skip("SILO_TEST_DATABASE_URL is not set")
-	}
 	ctx := t.Context()
-	pool, err := pgxpool.New(ctx, dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(pool.Close)
+	pool := openContinueWatchingTestPool(t)
 	t.Cleanup(func() {
 		bg := context.Background()
 		_, _ = pool.Exec(bg, `DELETE FROM user_watch_progress WHERE profile_id IN ('cwbyitem-a', 'cwbyitem-b')`)
@@ -268,21 +250,13 @@ func TestSupersededByItemPostgres(t *testing.T) {
 		_, _ = pool.Exec(bg, `DELETE FROM media_items WHERE content_id IN ('cwbyitem-mixed', 'cwbyitem-long')`)
 	})
 
-	var userID int
-	if err := pool.QueryRow(ctx, `INSERT INTO users(username,role) VALUES('cwbyitem','user') RETURNING id`).Scan(&userID); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pool.Exec(ctx, `
- INSERT INTO user_profiles(id,user_id,name) VALUES ('cwbyitem-a',$1,'A'), ('cwbyitem-b',$1,'B')`, userID); err != nil {
-		t.Fatal(err)
-	}
+	userID := seedContinueWatchingTestProfiles(t, pool)
 	store, err := pgstore.NewPostgresProvider(pool).ForUser(ctx, userID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	filter := NewContinueWatchingProgressFilter(pool)
 	startedAt := time.Date(2026, 9, 1, 12, 0, 0, 0, time.UTC)
-
 	t.Run("specials and profile isolation", func(t *testing.T) {
 		ctx := t.Context()
 		if _, err := pool.Exec(ctx, `
@@ -358,6 +332,20 @@ func TestSupersededByItemPostgres(t *testing.T) {
 			t.Fatalf("superseded = %v, want only cwbyitem-long-1", got)
 		}
 	})
+}
+
+func seedContinueWatchingTestProfiles(t *testing.T, pool *pgxpool.Pool) int {
+	t.Helper()
+	ctx := t.Context()
+	var userID int
+	if err := pool.QueryRow(ctx, `INSERT INTO users(username,role) VALUES('cwbyitem','user') RETURNING id`).Scan(&userID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `
+ INSERT INTO user_profiles(id,user_id,name) VALUES ('cwbyitem-a',$1,'A'), ('cwbyitem-b',$1,'B')`, userID); err != nil {
+		t.Fatal(err)
+	}
+	return userID
 }
 
 type countingItemsLister struct {
