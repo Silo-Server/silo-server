@@ -207,14 +207,25 @@ func (h *CollectionHandler) putPosterObjects(ctx context.Context, dir string, ke
 				continue
 			}
 		}
-		if len(written) > 0 {
-			if _, cleanupErr := h.ArtworkStore.Delete(context.WithoutCancel(ctx), written); cleanupErr != nil {
-				slog.WarnContext(ctx, "collection poster copy: removing a partial copy failed", "component", "api", "error", cleanupErr)
-			}
-		}
+		h.removePartialPosterCopy(ctx, written)
 		return err
 	}
 	return nil
+}
+
+// removePartialPosterCopy deletes the objects a failed copy wrote. It
+// outlives a canceled request, bounded like the other artwork cleanup, and a
+// failure only logs: the worst case is an orphaned revision in the
+// collection's own directory, removed with the collection.
+func (h *CollectionHandler) removePartialPosterCopy(ctx context.Context, written []string) {
+	if len(written) == 0 {
+		return
+	}
+	cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), collectionImageCleanupTimeout)
+	defer cancel()
+	if _, err := h.ArtworkStore.Delete(cleanupCtx, written); err != nil {
+		slog.WarnContext(ctx, "collection poster copy: removing a partial copy failed", "component", "api", "error", err)
+	}
 }
 
 // readStoredPoster reads one stored poster object, bounded like an upload.
