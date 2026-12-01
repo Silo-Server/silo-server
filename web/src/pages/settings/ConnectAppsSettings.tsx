@@ -588,17 +588,22 @@ export default function ConnectAppsSettings() {
             </div>
 
             <div className="border-border/70 space-y-2 rounded-md border border-dashed px-3.5 py-2.5">
-              <p className="text-muted-foreground flex items-start gap-1.5 text-xs leading-relaxed">
+              {/* A div, not a p: the placeholder is a div, which a p cannot hold. */}
+              <div className="text-muted-foreground flex items-start gap-1.5 text-xs leading-relaxed">
                 <Tv className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                <span>
-                  {t("web.settings.connectApps.provider.tvCode", {
-                    activate_url: `${siloServerURL}/activate`,
-                    url: (chunks) => (
-                      <code className="text-foreground font-mono break-all">{chunks}</code>
-                    ),
-                  })}
-                </span>
-              </p>
+                {publicURLLoading ? (
+                  <Skeleton className="h-4 w-64 max-w-full" />
+                ) : (
+                  <span>
+                    {t("web.settings.connectApps.provider.tvCode", {
+                      activate_url: `${siloServerURL}/activate`,
+                      url: (chunks) => (
+                        <code className="text-foreground font-mono break-all">{chunks}</code>
+                      ),
+                    })}
+                  </span>
+                )}
+              </div>
               <p className="text-muted-foreground text-xs leading-relaxed">
                 {t("web.settings.connectApps.profilePickerNote")}
               </p>

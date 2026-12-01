@@ -375,6 +375,20 @@ describe("ConnectAppsSettings", () => {
     expect(container.textContent).toContain("profile picker");
   });
 
+  // The other reads can finish before the public-address read. The TV-code
+  // line must wait for it instead of showing the page address a phone can't use.
+  it("keeps the page address off the TV-code line while the public address loads", () => {
+    signInWithOIDCOnly();
+    mocks.usePublicServerURL.mockReturnValue({ data: undefined, isLoading: true });
+
+    render("silo");
+
+    expect(container.textContent).toContain("Choose Company SSO on the sign-in screen");
+    expect(container.textContent).toContain("profile picker");
+    expect(container.textContent).not.toContain("/activate");
+    expect(container.textContent).not.toContain(window.location.origin);
+  });
+
   // Opened over a LAN address, the page must still hand phones the address
   // the server publishes. The recovery links stay on the page address.
   it("shows and copies the public address in the Silo Server field", async () => {
