@@ -422,6 +422,84 @@ func TestRunImageSoftwareSDRBaseLayerAllowedWhenSoftwareToneMapDisabled(t *testi
 	}
 }
 
+// Stock FFmpeg 6.1 lists tonemap_opencl without bt2390 or apply_dovi. Intel
+// QSV/VAAPI must bypass OpenCLToneMapFilter when the filter lacks Jellyfin's
+// extensions, using P010 download + software conversion when permitted or
+// refusing before exec when software tone mapping is disabled.
+func TestRunImageSkipsStockOpenCLWithoutJellyfinOptions(t *testing.T) {
+	filters := filtersFixture +
+		" .S. zscale            V->V       Apply resizing, colorspace and bit depth conversion.\n" +
+		" ... tonemap           V->V       Conversion to/from different dynamic ranges.\n" +
+		" ... scale_vaapi       V->V       Scale to/from different pixel formats.\n" +
+		" ... hwmap             V->V       Map hardware frames\n" +
+		" ... tonemap_opencl    V->V       Perform HDR to SDR conversion with tonemapping.\n" +
+		" ... hwdownload        V->V       Download a hardware frame to a normal frame\n"
+	stockOpenCLHelp := "Filter tonemap_opencl\ntonemap_opencl AVOptions:\n" +
+		"   tonemap           <int>        ..FV....... tonemap algorithm selection (from 0 to 6) (default none)\n" +
+		"     hable           5            ..FV.......\n" +
+		"     mobius          6            ..FV.......\n"
+	capsCache.Lock()
+	previous := capsCache.list
+	capsCache.list = func(_ context.Context, _ string, _ []byte, args ...string) ([]byte, error) {
+		switch strings.Join(args, " ") {
+		case "-hide_banner -filters":
+			return []byte(filters), nil
+		case "-hide_banner -muxers":
+			return []byte(muxersFixture), nil
+		case "-hide_banner -h muxer=chromaprint":
+			return []byte(chromaprintHelpFixture), nil
+		case "-hide_banner -h filter=tonemap_opencl":
+			return []byte(stockOpenCLHelp), nil
+		default:
+			return []byte(concatCheckFixture), errors.New("exit status 254")
+		}
+	}
+	capsCache.Unlock()
+	InvalidateCapabilities()
+	t.Cleanup(func() {
+		capsCache.Lock()
+		capsCache.list = previous
+		capsCache.Unlock()
+		InvalidateCapabilities()
+	})
+	binary := fakeBinary(t)
+
+	t.Run("falls back to p010 download and software hable when allowed", func(t *testing.T) {
+		fake := &fakeImage{}
+		runner := Runner{
+			FFmpegPath: binary,
+			HWAccel:    "qsv",
+			HWDevice:   "/dev/dri/renderD128",
+			Exec:       fake.exec,
+		}
+		req := imageRequest(&ToneMap{AllowSoftware: true, Source: tonemap.SourcePQ}, Attempt{Hardware: true})
+		req.Images.Width = 300
+		if _, err := runner.Run(context.Background(), req); err != nil {
+			t.Fatalf("Run() error = %v", err)
+		}
+		graph := graphOf(fake.calls[0])
+		if strings.Contains(graph, "tonemap_opencl") || !strings.Contains(graph, "scale_vaapi=w=min(iw\\,1200):h=-2:format=p010,hwdownload,format=p010le") || !strings.Contains(graph, "tonemap=hable") {
+			t.Fatalf("unexpected graph for stock OpenCL fallback: %q", graph)
+		}
+	})
+
+	t.Run("refuses pre-exec when software tone mapping disabled", func(t *testing.T) {
+		fake := &fakeImage{}
+		runner := Runner{
+			FFmpegPath:   binary,
+			HWAccel:      "vaapi",
+			HWDevice:     "/dev/dri/renderD128",
+			Exec:         fake.exec,
+			IsIntelVAAPI: func(string) bool { return true },
+		}
+		req := imageRequest(&ToneMap{AllowSoftware: false, Source: tonemap.SourcePQ}, Attempt{Hardware: true})
+		_, err := runner.Run(context.Background(), req)
+		if Classify(err) != ReasonUnsupported || !errors.Is(err, ErrToneMapUnsupported) || len(fake.calls) != 0 {
+			t.Fatalf("err=%v calls=%d, want ErrToneMapUnsupported before ffmpeg", err, len(fake.calls))
+		}
+	})
+}
+
 func TestRunImageCUDAFallsBackToSoftwareOnUnsupportedCodec(t *testing.T) {
 	var loads atomic.Int32
 	fake := &fakeImage{

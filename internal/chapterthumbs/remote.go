@@ -82,7 +82,7 @@ func (e *httpRemoteFrameExtractor) ExtractFrame(
 		return nil, reasonChapterExtractFailed, fmt.Errorf("chapter thumbnail remote extract: marshal request: %w", err)
 	}
 
-	timeout := remoteExtractTimeout(req.ToneMap, req.AllowSoftwareToneMap)
+	timeout := remoteExtractTimeout(req.ToneMap, req.ToneMapSource, req.AllowSoftwareToneMap)
 	requestCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
@@ -139,9 +139,9 @@ func (e *httpRemoteFrameExtractor) ExtractFrame(
 	return data, "", nil
 }
 
-func remoteExtractTimeout(toneMap bool, allowSoftwareToneMap bool) time.Duration {
+func remoteExtractTimeout(toneMap bool, toneMapSource tonemap.SourceKind, allowSoftwareToneMap bool) time.Duration {
 	timeout := extractTimeoutForAttempt(true, toneMap) + remoteExtractOverheadBuffer
-	if !toneMap || allowSoftwareToneMap {
+	if !toneMap || allowSoftwareToneMap || tonemap.IsSDRSource(toneMapSource) {
 		timeout += extractTimeoutForAttempt(false, toneMap)
 	}
 	if toneMap {

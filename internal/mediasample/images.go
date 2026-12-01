@@ -380,11 +380,11 @@ func (r Runner) selectHardwareImageToneMap(caps Capabilities, hw hardwareDecode,
 	}
 	switch {
 	case hw.Accel == hwAccelQSV || (hw.Accel == hwAccelVAAPI && r.isIntelVAAPI(hw.Device)):
-		if caps.HasFilter(tonemap.HardwareFilterOpenCL) && caps.HasFilter("hwmap") && caps.HasFilter("scale_vaapi") && caps.HasFilter("hwdownload") {
+		if caps.openCLToneMap && caps.HasFilter("hwmap") && caps.HasFilter("scale_vaapi") && caps.HasFilter("hwdownload") {
 			return imageToneMapPlan{mode: imageToneMapOpenCL, kind: kind}, true
 		}
 	case hw.Accel == hwAccelNVENC:
-		if caps.HasFilter(tonemap.HardwareFilterCUDA) && caps.HasFilter("hwdownload") && (width <= 0 || caps.HasFilter("scale_cuda")) {
+		if caps.cudaToneMap && caps.HasFilter("hwdownload") && (width <= 0 || caps.HasFilter("scale_cuda")) {
 			return imageToneMapPlan{mode: imageToneMapCUDA, kind: kind}, true
 		}
 	case hw.Accel == hwAccelVideoToolbox:

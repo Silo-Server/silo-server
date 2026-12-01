@@ -303,7 +303,10 @@ handing HDR frames to software tone mapping (`hwdownload,format=p010le`).
   when the accelerator and FFmpeg binary support the signal: OpenCL
   (`tonemap_opencl`, BT.2390 with `peak=100:desat=0` and `apply_dovi` for
   Dolby Vision) on Intel QSV and Intel VAAPI; `tonemap_cuda` on NVENC; and
-  `scale_vt` on VideoToolbox for standard HDR/SDR-base signals. SDR base layers
+  `scale_vt` on VideoToolbox for standard HDR/SDR-base signals. `LoadCapabilities`
+  probes `-h filter=tonemap_opencl` and `-h filter=tonemap_cuda` for `bt2390`
+  and `apply_dovi` so stock FFmpeg builds that ship upstream `tonemap_opencl`
+  without Jellyfin's options do not select the OpenCL plan. SDR base layers
   (`SourceSDRBT709`, `SourceSDRBT2020`) on non-VideoToolbox backends normalize
   gamut via `zscale` (`tonemap.SoftwareConversionFilter`), since `scale_vaapi`
   leaves BT.2020 primaries unconverted on Intel.

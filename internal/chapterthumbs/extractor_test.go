@@ -45,20 +45,27 @@ func TestExtractFrameRetriesTransientSoftwareProbeFailure(t *testing.T) {
 
 func TestRemoteExtractTimeoutBudgetsOnlyAllowedAttempts(t *testing.T) {
 	sdrExtractBudget := extractTimeoutForAttempt(true, false) + extractTimeoutForAttempt(false, false)
-	if got := remoteExtractTimeout(false, false); got <= sdrExtractBudget {
+	if got := remoteExtractTimeout(false, "", false); got <= sdrExtractBudget {
 		t.Fatalf("remoteExtractTimeout(SDR) = %s, want more than extract budget %s", got, sdrExtractBudget)
 	}
 
 	hardwareHDRBudget := extractTimeoutForAttempt(true, true)
 	softwareHDRBudget := extractTimeoutForAttempt(false, true)
-	if got := remoteExtractTimeout(true, false); got <= hardwareHDRBudget || got >= hardwareHDRBudget+softwareHDRBudget {
+	if got := remoteExtractTimeout(true, tonemap.SourcePQ, false); got <= hardwareHDRBudget || got >= hardwareHDRBudget+softwareHDRBudget {
 		t.Fatalf("remoteExtractTimeout(HDR hardware only) = %s, want hardware plus overhead without CPU budget", got)
 	}
 
 	hdrExtractBudget := hardwareHDRBudget + softwareHDRBudget
-	if got := remoteExtractTimeout(true, true); got-hdrExtractBudget <= softwareToneMapProbeTimeout {
+	if got := remoteExtractTimeout(true, tonemap.SourcePQ, true); got-hdrExtractBudget <= softwareToneMapProbeTimeout {
 		t.Fatalf(
 			"remoteExtractTimeout(HDR with CPU) overhead = %s, want more than probe budget %s",
+			got-hdrExtractBudget,
+			softwareToneMapProbeTimeout,
+		)
+	}
+	if got := remoteExtractTimeout(true, tonemap.SourceSDRBT2020, false); got-hdrExtractBudget <= softwareToneMapProbeTimeout {
+		t.Fatalf(
+			"remoteExtractTimeout(SDR base layer with software HDR disabled) overhead = %s, want software fallback plus probe budget %s",
 			got-hdrExtractBudget,
 			softwareToneMapProbeTimeout,
 		)
