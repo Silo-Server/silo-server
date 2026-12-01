@@ -161,7 +161,11 @@ type TranscodeOpts struct {
 	// cuts at every keyframe into <prefix>NNNNNN.m4s groups the session
 	// joins into the planned segments (copy_group_assembler.go). Derived per
 	// run, never frozen into a recipe.
-	copyGroupPrefix            string
+	copyGroupPrefix string
+	// nvencOverlayCUDAState snapshots whether this command build uses GPU
+	// overlay_cuda (0 = unset, 1 = disabled, 2 = enabled) so appendHWAccelArgs
+	// and appendVideoFilterArgs always agree within a single command build.
+	nvencOverlayCUDAState      uint8
 	ToneMapPolicy              tonemap.Policy
 	ToneMapMode                tonemap.Mode
 	ToneMapSourceKind          tonemap.SourceKind
@@ -1059,6 +1063,7 @@ const HLSMPEGTSTimestampOffset90k = 2 * hlsMuxMaxDelayMicros * 90_000 / 1_000_00
 // buildFFmpegArgs constructs the full ffmpeg argument list from TranscodeOpts.
 func buildFFmpegArgs(opts TranscodeOpts) []string {
 	opts = normalizeTranscodeOpts(opts)
+	opts = resolveNVENCOverlayCUDA(opts)
 
 	isVideoCopy := strings.EqualFold(opts.TargetCodecVideo, "copy")
 	isAudioCopy := opts.TargetCodecAudio == "copy"
@@ -1456,13 +1461,20 @@ func appendHWAccelArgs(args []string, opts TranscodeOpts) []string {
 			// No -noautorotate: frames are decoded to system memory, so
 			// FFmpeg's automatic transpose runs before the upload, as it does
 			// for the libx264 path.
-			cudaDevice := "cuda=" + nvencFilterDeviceAlias
-			if hwDevice := strings.TrimSpace(opts.HWDevice); hwDevice != "" {
-				cudaDevice += ":" + hwDevice
-			}
+			args = append(args, tonemap.CUDAInitDeviceArgs(nvencFilterDeviceAlias, opts.HWDevice)...)
+			return append(args, "-filter_hw_device", nvencFilterDeviceAlias)
+		}
+		if nvencGPUOverlayActive(opts) {
+			// Bind hardware decode and the subtitle hwupload filter to the same
+			// named CUDA device so multi-GPU indexes and UUIDs never upload the
+			// subtitle onto a different CUDA context than the decoded video.
+			args = append(args, tonemap.CUDAInitDeviceArgs(nvencFilterDeviceAlias, opts.HWDevice)...)
 			return append(args,
-				"-init_hw_device", cudaDevice,
 				"-filter_hw_device", nvencFilterDeviceAlias,
+				"-hwaccel", "cuda",
+				"-hwaccel_device", nvencFilterDeviceAlias,
+				"-hwaccel_output_format", "cuda",
+				"-noautorotate",
 			)
 		}
 		args = append(args,
@@ -1902,21 +1914,37 @@ func appendToneMappedBitmapSubtitleArgs(args []string, opts TranscodeOpts) []str
 	switch opts.HWAccel {
 	case transcodeHWQSV:
 		if tonemap.IsSDRSource(opts.ToneMapSourceKind) {
-			graph = "[0:v:0]" + softwareToneMapUploadFilter(opts) + tonemap.IntelFilter(opts.ToneMapSourceKind, 0) + "[vmain];" +
-				subInput + "format=bgra,hwupload[sub];[vmain][sub]overlay_vaapi=eof_action=pass," +
-				qsvToneMapScaleFilter(opts.TargetResolution) + "," + tonemap.HDRMetadataRemovalFilter() + "[vout]"
+			fitMode := resolveGPUBitmapFitMode(opts)
+			height := 0
+			postScale := opts.TargetResolution
+			if fitMode != gpuBitmapFitNone {
+				height, _ = scaleTargetHeight(opts.TargetResolution)
+				postScale = ""
+			}
+			mainPrefix := softwareToneMapUploadFilter(opts) + tonemap.IntelFilter(opts.ToneMapSourceKind, height)
+			postTail := qsvToneMapScaleFilter(postScale) + "," + tonemap.HDRMetadataRemovalFilter()
+			graph = gpuBitmapSubtitleGraph(mainPrefix, subInput, vaapiBitmapSubtitleUploadFilter, overlayVAAPIFilter, postTail, fitMode)
 		} else {
-			graph = "[0:v:0]" + softwareToneMapUploadFilter(opts) + openCLBitmapSubtitleGraph(opts, subInput)
+			graph = openCLBitmapSubtitleGraph(opts, subInput)
 		}
 	case transcodeHWVAAPI:
 		if vaapiOpenCLToneMap(opts) {
-			graph = "[0:v:0]" + softwareToneMapUploadFilter(opts) + openCLBitmapSubtitleGraph(opts, subInput)
+			graph = openCLBitmapSubtitleGraph(opts, subInput)
 		} else {
-			graph = "[0:v:0]" + softwareToneMapUploadFilter(opts) + tonemap.VAAPIFilter(opts.ToneMapSourceKind) + "[vmain];" +
-				subInput + "format=bgra,hwupload[sub];[vmain][sub]overlay_vaapi=eof_action=pass," +
-				vaapiScaleFilter(opts.TargetResolution) + "," + tonemap.HDRMetadataRemovalFilter() + "[vout]"
+			fitMode := resolveGPUBitmapFitMode(opts)
+			mainPrefix := softwareToneMapUploadFilter(opts) + tonemap.VAAPIFilter(opts.ToneMapSourceKind)
+			postTail := vaapiScaleFilter(opts.TargetResolution) + "," + tonemap.HDRMetadataRemovalFilter()
+			if fitMode != gpuBitmapFitNone {
+				mainPrefix = joinFilters(mainPrefix, vaapiTargetScaleFilter(opts.TargetResolution))
+				postTail = vaapiNV12Filter + "," + tonemap.HDRMetadataRemovalFilter()
+			}
+			graph = gpuBitmapSubtitleGraph(mainPrefix, subInput, vaapiBitmapSubtitleUploadFilter, overlayVAAPIFilter, postTail, fitMode)
 		}
 	case transcodeHWNVENC:
+		if !tonemap.IsSDRSource(opts.ToneMapSourceKind) && nvencGPUOverlayActive(opts) {
+			graph = cudaToneMappedBitmapSubtitleGraph(opts, subInput)
+			break
+		}
 		var filters string
 		if tonemap.IsSDRSource(opts.ToneMapSourceKind) {
 			filters = nvencSDRFallbackDownload(opts) + "," + tonemap.SoftwareFilter(opts.ToneMapSourceKind, "")
@@ -1935,31 +1963,58 @@ func appendToneMappedBitmapSubtitleArgs(args []string, opts TranscodeOpts) []str
 	return append(args, "-filter_complex", graph)
 }
 
+// cudaToneMappedBitmapSubtitleGraph tone-maps HDR frames on CUDA, composites
+// the bitmap subtitle directly on CUDA via overlay_cuda, and returns an NV12
+// CUDA surface with HDR metadata stripped. Fitted PGS tracks scale to the
+// target resolution before the overlay so the canvas is fitted at output size;
+// other bitmap codecs overlay at source resolution and scale after.
+func cudaToneMappedBitmapSubtitleGraph(opts TranscodeOpts, subInput string) string {
+	fitMode := resolveGPUBitmapFitMode(opts)
+	toneMapPrefix := tonemap.SourceParameters(opts.ToneMapSourceKind) + "," + tonemap.CUDAFilter(opts.ToneMapSourceKind)
+	var mainPrefix, postTail string
+	if fitMode != gpuBitmapFitNone {
+		mainPrefix = toneMapPrefix + "," + nvencOverlayScaleFilter(opts.TargetResolution)
+		postTail = nvencScaleFilter("") + "," + tonemap.HDRMetadataRemovalFilter()
+	} else {
+		mainPrefix = toneMapPrefix + "," + nvencOverlayScaleFilter("")
+		postTail = nvencScaleFilter(opts.TargetResolution) + "," + tonemap.HDRMetadataRemovalFilter()
+	}
+	return gpuBitmapSubtitleGraph(mainPrefix, subInput, cudaBitmapSubtitleUploadFilter, overlayCUDAFilter, postTail, fitMode)
+}
+
 // openCLBitmapSubtitleGraph composites a bitmap subtitle onto an HDR frame
-// while it is still on the OpenCL device after tone mapping, then scales it
-// there, for QSV and for VAAPI on an Intel GPU. overlay_vaapi reading the
-// tone-mapped surface corrupts frames the same way a scale_vaapi does (see
-// tonemap.IntelFilter). The subtitle goes on at the source resolution before
-// the scale, as with overlay_vaapi, and its RGB frames are converted with the
-// BT.709 matrix of the tone-mapped frame.
+// while it is still on the OpenCL device after tone mapping, then returns it
+// to VAAPI/QSV. overlay_vaapi reading the tone-mapped surface corrupts frames
+// the same way a scale_vaapi does (see tonemap.IntelFilter). Fitted PGS tracks
+// scale before tone mapping (matching tonemap.IntelFilter) so the subtitle
+// canvas is fitted at the output resolution; other bitmap codecs overlay at
+// source resolution and scale on OpenCL afterward. Subtitle RGB frames are
+// converted with the BT.709 matrix and limited range of the tone-mapped frame.
 //
 // scale_opencl, overlay_opencl's eof_action and YUVA overlays, and a shared
 // OpenCL device for both hwupload and hwmap come from Jellyfin FFmpeg, which
 // the OpenCL tone-map path already requires for tonemap_opencl's bt2390 curve.
 // The probe's listing gate checks that both filters exist.
 func openCLBitmapSubtitleGraph(opts TranscodeOpts, subInput string) string {
-	scale := ""
-	if height, ok := scaleTargetHeight(opts.TargetResolution); ok {
-		scale = fmt.Sprintf("scale_opencl=w=-2:h=%d,", height)
-	}
+	fitMode := resolveGPUBitmapFitMode(opts)
 	tail := tonemap.IntelOpenCLReturnFilter()
 	if opts.HWAccel == transcodeHWQSV {
 		tail += "," + tonemap.QSVInteropFilter()
 	}
-	return tonemap.IntelOpenCLToneMapFilter(opts.ToneMapSourceKind, 0) + "[vmain];" +
-		subInput + "scale=out_color_matrix=bt709:out_range=tv,format=yuva420p,hwupload=derive_device=opencl[sub];" +
-		"[vmain][sub]overlay_opencl=eof_action=pass," + scale +
-		tail + "," + tonemap.HDRMetadataRemovalFilter() + "[vout]"
+	var mainPrefix, postTail string
+	if fitMode != gpuBitmapFitNone {
+		height, _ := scaleTargetHeight(opts.TargetResolution)
+		mainPrefix = softwareToneMapUploadFilter(opts) + tonemap.IntelOpenCLToneMapFilter(opts.ToneMapSourceKind, height)
+		postTail = tail + "," + tonemap.HDRMetadataRemovalFilter()
+	} else {
+		scale := ""
+		if height, ok := scaleTargetHeight(opts.TargetResolution); ok {
+			scale = fmt.Sprintf("scale_opencl=w=-2:h=%d", height)
+		}
+		mainPrefix = softwareToneMapUploadFilter(opts) + tonemap.IntelOpenCLToneMapFilter(opts.ToneMapSourceKind, 0)
+		postTail = joinFilters(scale, tail, tonemap.HDRMetadataRemovalFilter())
+	}
+	return gpuBitmapSubtitleGraph(mainPrefix, subInput, openCLBitmapSubtitleUploadFilter, overlayOpenCLFilter, postTail, fitMode)
 }
 
 // vaapiOpenCLToneMap reports whether a VAAPI recipe tone maps on OpenCL, as
@@ -2140,15 +2195,81 @@ var (
 	// scaleReferenceRetry holds when a probe that gave no answer may run again.
 	scaleReferenceRetry map[string]time.Time
 
-	// scaleReferenceSupported is the probe bitmap burn-in consults; tests
-	// replace it because they build arguments for fake FFmpeg paths.
+	scale2RefMu    sync.Mutex
+	scale2RefCache map[string]bool
+	scale2RefRetry map[string]time.Time
+
+	// scaleReferenceSupported is the probe bitmap burn-in consults for FFmpeg
+	// 7.1+ scale reference inputs; tests replace it for fake FFmpeg paths.
 	scaleReferenceSupported = supportsScaleReference
+	// scale2RefSupported is the fallback probe GPU PGS canvas fitting consults
+	// on older FFmpeg builds (e.g. 6.x) where scale lacks reference inputs.
+	scale2RefSupported = supportsScale2Ref
+	// overlayCUDASupported is the probe NVENC bitmap burn-in consults before
+	// selecting the GPU overlay_cuda graph; tests replace it for fake paths.
+	overlayCUDASupported = supportsOverlayCUDA
 )
 
 // scaleReferenceRetryAfter is how long a probe that gave no answer waits
 // before it runs again, so a struggling host doesn't pay its timeout on every
 // PGS transcode.
 const scaleReferenceRetryAfter = time.Minute
+
+// probeScaleFilter runs a tiny lavfi graph against bin to check whether a
+// scale/reference filter syntax is supported, caching definite answers per
+// binary path and backing off transient failures for scaleReferenceRetryAfter.
+func probeScaleFilter(
+	bin string,
+	filterName string,
+	args []string,
+	rejectTokens [][]byte,
+	mu *sync.Mutex,
+	cache *map[string]bool,
+	retry *map[string]time.Time,
+) bool {
+	mu.Lock()
+	defer mu.Unlock()
+	if available, ok := (*cache)[bin]; ok {
+		return available
+	}
+	if until, ok := (*retry)[bin]; ok && time.Now().Before(until) {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	var stderr bytes.Buffer
+	cmd := procgroup.CommandContext(ctx, bin, args...)
+	cmd.Stderr = &stderr
+	err := cmd.Run()
+	available := err == nil
+	var exitErr *exec.ExitError
+	rejected := false
+	if !available && ctx.Err() == nil && errors.As(err, &exitErr) {
+		for _, token := range rejectTokens {
+			if bytes.Contains(stderr.Bytes(), token) {
+				rejected = true
+				break
+			}
+		}
+	}
+	if !available && !rejected {
+		slog.Warn("could not probe ffmpeg scale filter; PGS burn-in keeps the plain overlay for now", "filter", filterName, "ffmpeg", bin, "error", err)
+		if *retry == nil {
+			*retry = make(map[string]time.Time)
+		}
+		(*retry)[bin] = time.Now().Add(scaleReferenceRetryAfter)
+		return false
+	}
+	if rejected {
+		slog.Warn("ffmpeg scale filter lacks reference-input PGS fitting; PGS burn-in keeps the plain overlay", "filter", filterName, "ffmpeg", bin)
+	}
+	if *cache == nil {
+		*cache = make(map[string]bool)
+	}
+	(*cache)[bin] = available
+	delete(*retry, bin)
+	return available
+}
 
 // supportsScaleReference reports whether the given FFmpeg binary's scale
 // filter takes a second, reference input whose size the rw and rh expressions
@@ -2158,45 +2279,169 @@ const scaleReferenceRetryAfter = time.Minute
 // Anything else (a timeout, a binary that won't start, another error) answers
 // no for now and probes again after scaleReferenceRetryAfter.
 func supportsScaleReference(bin string) bool {
-	scaleReferenceMu.Lock()
-	defer scaleReferenceMu.Unlock()
-	if available, ok := scaleReferenceCache[bin]; ok {
-		return available
+	return probeScaleFilter(
+		bin,
+		"scale",
+		[]string{
+			ffmpegFlagHideBanner, ffmpegFlagNoStdin, "-v", ffmpegLogLevelError,
+			"-f", ffmpegInputFormatLavfiV3, "-i", "color=s=16x16:d=0.04",
+			"-f", ffmpegInputFormatLavfiV3, "-i", "color=s=32x32:d=0.04",
+			"-filter_complex", "[0:v][1:v]scale=w='min(rw,iw*rw/(ih*rdar))':h=rh",
+			"-f", ffmpegNullMuxer, "-",
+		},
+		[][]byte{[]byte("Cannot parse expression")},
+		&scaleReferenceMu,
+		&scaleReferenceCache,
+		&scaleReferenceRetry,
+	)
+}
+
+// supportsScale2Ref reports whether the given FFmpeg binary provides scale2ref
+// for GPU PGS canvas fitting when scale's FFmpeg 7.1+ reference input is absent.
+func supportsScale2Ref(bin string) bool {
+	return probeScaleFilter(
+		bin,
+		"scale2ref",
+		[]string{
+			ffmpegFlagHideBanner, ffmpegFlagNoStdin, "-v", ffmpegLogLevelError,
+			"-f", ffmpegInputFormatLavfiV3, "-i", "color=s=16x16:d=0.04",
+			"-f", ffmpegInputFormatLavfiV3, "-i", "color=s=32x32:d=0.04",
+			"-filter_complex", "[0:v][1:v]scale2ref=w='min(iw,main_w*iw/(main_h*dar))':h=ih:eval=frame[s][r];[r]nullsink",
+			"-map", "[s]", "-f", ffmpegNullMuxer, "-",
+		},
+		[][]byte{[]byte("No such filter"), []byte("Cannot parse expression")},
+		&scale2RefMu,
+		&scale2RefCache,
+		&scale2RefRetry,
+	)
+}
+
+// gpuBitmapFitMode selects how GPU bitmap burn-in fits a PGS canvas to the
+// video frame without downloading hardware surfaces.
+type gpuBitmapFitMode uint8
+
+const (
+	gpuBitmapFitNone gpuBitmapFitMode = iota
+	// gpuBitmapFitScaleRef uses FFmpeg 7.1+ scale's reference input (rw/rh/rdar).
+	gpuBitmapFitScaleRef
+	// gpuBitmapFitScale2Ref falls back to scale2ref on older FFmpeg builds (e.g. 6.x).
+	gpuBitmapFitScale2Ref
+)
+
+const (
+	vaapiBitmapSubtitleUploadFilter  = "format=bgra,hwupload"
+	openCLBitmapSubtitleUploadFilter = "scale=out_color_matrix=bt709:out_range=tv,format=yuva420p,hwupload=derive_device=opencl"
+	cudaBitmapSubtitleUploadFilter   = "scale=out_color_matrix=bt709:out_range=tv,format=yuva420p,hwupload"
+
+	overlayVAAPIFilter  = "overlay_vaapi=eof_action=pass"
+	overlayOpenCLFilter = "overlay_opencl=eof_action=pass"
+	overlayCUDAFilter   = "overlay_cuda=eof_action=pass"
+)
+
+const (
+	nvencOverlayCUDAUnset    uint8 = 0
+	nvencOverlayCUDADisabled uint8 = 1
+	nvencOverlayCUDAEnabled  uint8 = 2
+)
+
+// resolveNVENCOverlayCUDA snapshots overlay_cuda availability once per command
+// build so appendHWAccelArgs and appendVideoFilterArgs never disagree across a
+// cache TTL boundary.
+func resolveNVENCOverlayCUDA(opts TranscodeOpts) TranscodeOpts {
+	if nvencGPUOverlayActive(opts) {
+		opts.nvencOverlayCUDAState = nvencOverlayCUDAEnabled
+	} else {
+		opts.nvencOverlayCUDAState = nvencOverlayCUDADisabled
 	}
-	if retry, ok := scaleReferenceRetry[bin]; ok && time.Now().Before(retry) {
+	return opts
+}
+
+// nvencGPUOverlayActive reports whether an NVENC bitmap burn-in transcode
+// composites directly on CUDA via overlay_cuda rather than downloading frames
+// to CPU. SoftwareVideoDecode keeps CPU composition because frames are already
+// in system memory; SDR Dolby Vision base layers under tone mapping already
+// download for CPU gamut conversion.
+func nvencGPUOverlayActive(opts TranscodeOpts) bool {
+	switch opts.nvencOverlayCUDAState {
+	case nvencOverlayCUDAEnabled:
+		return true
+	case nvencOverlayCUDADisabled:
 		return false
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	var stderr bytes.Buffer
-	cmd := procgroup.CommandContext(ctx, bin, "-hide_banner", "-nostdin", "-v", "error",
-		"-f", "lavfi", "-i", "color=s=16x16:d=0.04",
-		"-f", "lavfi", "-i", "color=s=32x32:d=0.04",
-		"-filter_complex", "[0:v][1:v]scale=w='min(rw,iw*rw/(ih*rdar))':h=rh",
-		"-f", "null", "-")
-	cmd.Stderr = &stderr
-	err := cmd.Run()
-	available := err == nil
-	var exitErr *exec.ExitError
-	rejected := !available && ctx.Err() == nil && errors.As(err, &exitErr) &&
-		bytes.Contains(stderr.Bytes(), []byte("Cannot parse expression"))
-	if !available && !rejected {
-		slog.Warn("could not probe ffmpeg's scale filter; PGS burn-in keeps the plain overlay for now", "ffmpeg", bin, "error", err)
-		if scaleReferenceRetry == nil {
-			scaleReferenceRetry = make(map[string]time.Time)
+	if opts.HWAccel != transcodeHWNVENC || opts.SoftwareVideoDecode || !bitmapBurnInActive(opts) {
+		return false
+	}
+	if opts.ToneMapMode != "" && (opts.ToneMapMode != tonemap.ModeHardware || tonemap.IsSDRSource(opts.ToneMapSourceKind)) {
+		return false
+	}
+	return overlayCUDASupported(ResolveFFmpegPath(opts.FFmpegPath), opts.HWDevice)
+}
+
+// resolveGPUBitmapFitMode reports how GPU bitmap burn-in fits the subtitle
+// canvas to the video frame: only PGS tracks are fitted, preferring FFmpeg
+// 7.1+ scale reference inputs and falling back to scale2ref on older builds.
+func resolveGPUBitmapFitMode(opts TranscodeOpts) gpuBitmapFitMode {
+	if !IsPGS(opts.SubtitleCodec) {
+		return gpuBitmapFitNone
+	}
+	bin := ResolveFFmpegPath(opts.FFmpegPath)
+	if scaleReferenceSupported(bin) {
+		return gpuBitmapFitScaleRef
+	}
+	if scale2RefSupported(bin) {
+		return gpuBitmapFitScale2Ref
+	}
+	return gpuBitmapFitNone
+}
+
+// gpuBitmapSubtitleGraph builds the GPU bitmap subtitle burn-in filter graph
+// shared by overlay_vaapi, overlay_opencl, and overlay_cuda.
+//
+// When fitMode is active (PGS), the main hardware video is zero-copy split to
+// supply live frame dimensions to CPU subtitle scaling without downloading
+// video pixels. Each PGS frame is fitted proportionally in display proportions
+// and centered on an exact video-sized transparent RGBA canvas before hwupload.
+// Padding to the frame's exact dimensions before upload avoids mid-stream
+// hardware frame-size changes when late PGS cues switch sub2video from the
+// video size to 1920x1080, keeps chroma offsets even-aligned on YUVA420P
+// overlays, and works uniformly with overlay_opencl's integer-only x/y and
+// overlay_vaapi's init-time coordinate evaluation.
+func gpuBitmapSubtitleGraph(mainPrefix, subInput, subUpload, gpuOverlay, postTail string, fitMode gpuBitmapFitMode) string {
+	overlayTail := joinFilters(gpuOverlay, postTail)
+	if fitMode == gpuBitmapFitNone {
+		if mainPrefix == "" {
+			return subInput + subUpload + "[sub];[0:v:0][sub]" + overlayTail + "[vout]"
 		}
-		scaleReferenceRetry[bin] = time.Now().Add(scaleReferenceRetryAfter)
-		return false
+		return "[0:v:0]" + mainPrefix + "[vmain];" + subInput + subUpload + "[sub];[vmain][sub]" + overlayTail + "[vout]"
 	}
-	if rejected {
-		slog.Warn("ffmpeg's scale filter has no reference input; PGS burn-in keeps the plain overlay and needs FFmpeg 7.1+ to fit cropped and scaled frames", "ffmpeg", bin)
+	mainSplit := "[0:v:0]split=3[bsmain][bsref1][bsref2];"
+	if mainPrefix != "" {
+		mainSplit = "[0:v:0]" + mainPrefix + ",split=3[bsmain][bsref1][bsref2];"
 	}
-	if scaleReferenceCache == nil {
-		scaleReferenceCache = make(map[string]bool)
+	return mainSplit +
+		gpuFittedSubtitleSubgraph(subInput, fitMode, subUpload) +
+		"[bsmain][sub]" + overlayTail + "[vout]"
+}
+
+// gpuFittedSubtitleSubgraph builds the CPU PGS fit-and-pad subgraph feeding
+// [sub] for gpuBitmapSubtitleGraph. No format or premultiply filter precedes
+// the subtitle split/scale so FFmpeg never inserts an eval=init auto_scale
+// that would squash late-arriving 1920x1080 PGS frames into a cropped canvas.
+func gpuFittedSubtitleSubgraph(subInput string, fitMode gpuBitmapFitMode, subUpload string) string {
+	canvasSeed := subInput + "split[bfg][bbg];" +
+		"[bbg]scale=w=1:h=1:flags=neighbor:eval=frame,format=rgba,lut=c0=0:c1=0:c2=0:c3=0[bpx];"
+	var scaleStage string
+	if fitMode == gpuBitmapFitScaleRef {
+		scaleStage = "[bpx][bsref1]scale=w=rw:h=rh:flags=neighbor:eval=frame,format=rgba[bcanvas];" +
+			"[bfg][bsref2]scale=w='min(rw,iw*rw/(ih*rdar))':h='min(rh,ih*rdar*rh/iw)':eval=frame,format=rgba[bsub];"
+	} else {
+		// In scale2ref, iw/ih/dar read the reference input (video) and
+		// main_w/main_h read the primary input (subtitle).
+		scaleStage = "[bpx][bsref1]scale2ref=w=iw:h=ih:flags=neighbor:eval=frame[bcanvas][bssink1];[bssink1]nullsink;" +
+			"[bfg][bsref2]scale2ref=w='min(iw,main_w*iw/(main_h*dar))':h='min(ih,main_h*dar*ih/main_w)':eval=frame[bsub][bssink2];[bssink2]nullsink;"
 	}
-	scaleReferenceCache[bin] = available
-	delete(scaleReferenceRetry, bin)
-	return available
+	return canvasSeed + scaleStage +
+		"[bcanvas][bsub]overlay=x=(main_w-overlay_w)/2:y=(main_h-overlay_h)/2:format=rgb:eof_action=pass," + subUpload + "[sub];"
 }
 
 // fitsBitmapSubtitle reports whether the burn-in fits the subtitle canvas to
@@ -2217,8 +2462,8 @@ func fitsBitmapSubtitle(opts TranscodeOpts) bool {
 // The fit sizes the subtitle from the video
 // frame with scale's reference input, which needs FFmpeg 7.1 or later; with an
 // older FFmpeg, PGS falls back to the plain overlay at 0,0, which other bitmap
-// codecs always use. The GPU composites (overlay_vaapi, overlay_opencl) are not
-// built here and still place the canvas at 0,0.
+// codecs always use. GPU composites (overlay_vaapi, overlay_opencl,
+// overlay_cuda) fit PGS canvases via gpuBitmapSubtitleGraph.
 func bitmapSubtitleComposite(opts TranscodeOpts, main, sub string) string {
 	if !fitsBitmapSubtitle(opts) {
 		return main + sub + "overlay=eof_action=pass"
@@ -2277,22 +2522,22 @@ func bitmapSubtitleGraph(opts TranscodeOpts, sub, filters, tail string) string {
 // pad [vout] replaces the raw video stream in stream mapping (see
 // appendStreamSelectionArgs), so -vf must never be emitted alongside this.
 //
-// On the CPU paths a PGS track is scaled to the target first and its canvas
-// fitted to the frame when FFmpeg supports it (see bitmapSubtitleComposite);
-// other bitmap codecs, and the GPU composites, overlay at the source resolution
-// and scale after.
+// On both CPU and GPU paths a PGS track is scaled to the target first and its
+// canvas fitted to the frame when FFmpeg supports it (see
+// bitmapSubtitleComposite and gpuBitmapSubtitleGraph); other bitmap codecs
+// overlay at the source resolution and scale after.
 // eof_action=pass keeps the video flowing untouched once the subtitle stream
 // ends instead of freezing the last overlay frame on screen.
 //
-// QSV/VAAPI composite ON the GPU via overlay_vaapi: the decoded video never
-// leaves its VAAPI surface, and only the small, low-frequency subtitle bitmap is
-// uploaded. This avoids the full-frame GPU→CPU→GPU roundtrip a software overlay
-// forces — that roundtrip runs below realtime on 1080p sources (~0.7x), starving
-// the client, and can crash the QSV buffer path with SIGBUS. See
-// appendSubtitleBurnInArgs for the TEXT path, which must stay on CPU because
-// libass is a software renderer. NVENC and CPU encodes keep the software overlay:
-// overlay_cuda is unverified on this build, so the CUDA path retains the safe
-// (if slower) roundtrip rather than risk a broken graph.
+// QSV/VAAPI composite on the GPU via overlay_vaapi and NVENC composites on the
+// GPU via overlay_cuda (when probed on the configured CUDA device): the decoded
+// video never leaves hardware memory, and only the small, low-frequency
+// subtitle bitmap is uploaded. This avoids the full-frame GPU→CPU→GPU roundtrip
+// a software overlay forces — that roundtrip runs below realtime on 1080p
+// sources (~0.7x), starving the client, and can crash the QSV buffer path with
+// SIGBUS. NVENC falls back to the CPU roundtrip only when overlay_cuda is
+// unavailable or fails verification. See appendSubtitleBurnInArgs for the TEXT
+// path, which must stay on CPU because libass is a software renderer.
 func appendBitmapSubtitleBurnInArgs(args []string, opts TranscodeOpts) []string {
 	// [0:s:N] indexes subtitle streams only, matching the si=N semantics of
 	// the text path — SubtitleTrackIndex is the embedded subtitle ordinal.
@@ -2306,10 +2551,17 @@ func appendBitmapSubtitleBurnInArgs(args []string, opts TranscodeOpts) []string 
 			break
 		}
 		// GPU composite: upload only the subtitle bitmap, overlay it onto the
-		// VAAPI video surface, scale, then map to QSV for the encoder. The scale
-		// helper already appends the hwmap=derive_device=qsv tail.
-		graph = subInput + "format=bgra,hwupload[sub];" +
-			"[0:v:0][sub]overlay_vaapi=eof_action=pass," + qsvScaleFilter(opts.TargetResolution) + "[vout]"
+		// VAAPI video surface, then map to QSV for the encoder. Fitted PGS
+		// tracks scale before the overlay; other bitmap codecs scale after.
+		fitMode := resolveGPUBitmapFitMode(opts)
+		var mainPrefix, postTail string
+		if fitMode != gpuBitmapFitNone {
+			mainPrefix = vaapiTargetScaleFilter(opts.TargetResolution)
+			postTail = qsvScaleFilter("")
+		} else {
+			postTail = qsvScaleFilter(opts.TargetResolution)
+		}
+		graph = gpuBitmapSubtitleGraph(mainPrefix, subInput, vaapiBitmapSubtitleUploadFilter, overlayVAAPIFilter, postTail, fitMode)
 	case "vaapi":
 		if opts.SoftwareVideoDecode {
 			graph = softwareDecodedBitmapBurnInGraph(opts, subInput, false)
@@ -2317,23 +2569,48 @@ func appendBitmapSubtitleBurnInArgs(args []string, opts TranscodeOpts) []string 
 		}
 		// GPU composite: same as QSV but the frames stay on VAAPI through the
 		// encoder, so no cross-device map is needed.
-		graph = subInput + "format=bgra,hwupload[sub];" +
-			"[0:v:0][sub]overlay_vaapi=eof_action=pass," + vaapiScaleFilter(opts.TargetResolution) + "[vout]"
-	default:
-		// NVENC and CPU: software overlay on CPU frames.
-		before, after := bitmapSubtitleScale(opts)
-		if opts.HWAccel == transcodeHWNVENC && opts.SoftwareVideoDecode {
+		fitMode := resolveGPUBitmapFitMode(opts)
+		var mainPrefix, postTail string
+		if fitMode != gpuBitmapFitNone {
+			mainPrefix = vaapiTargetScaleFilter(opts.TargetResolution)
+			postTail = vaapiNV12Filter
+		} else {
+			postTail = vaapiScaleFilter(opts.TargetResolution)
+		}
+		graph = gpuBitmapSubtitleGraph(mainPrefix, subInput, vaapiBitmapSubtitleUploadFilter, overlayVAAPIFilter, postTail, fitMode)
+	case transcodeHWNVENC:
+		if opts.SoftwareVideoDecode {
 			// CPU-decoded frames need no download; upload the composite to the
 			// configured CUDA device.
 			graph = softwareDecodedBitmapBurnInGraph(opts, subInput, false)
-		} else if opts.HWAccel == transcodeHWNVENC {
-			// Download to CPU for the overlay, then re-upload to CUDA.
-			graph = bitmapSubtitleGraph(opts, subInput, joinFilters(hwSurfaceToCPUFilter(opts), before),
-				joinFilters(after, "format=nv12,hwupload_cuda"))
-		} else {
-			// CPU encoding: overlay directly on decoded frames.
-			graph = bitmapSubtitleGraph(opts, subInput, before, after)
+			break
 		}
+		if nvencGPUOverlayActive(opts) {
+			// GPU composite on CUDA: normalize NV12/P010LE decoded surfaces to
+			// YUV420P (accepted with YUVA420P overlays by overlay_cuda in both
+			// upstream FFmpeg 6.x and jellyfin-ffmpeg 8.x), composite on GPU,
+			// then convert back to NV12 for NVENC.
+			fitMode := resolveGPUBitmapFitMode(opts)
+			var mainPrefix, postTail string
+			if fitMode != gpuBitmapFitNone {
+				mainPrefix = nvencOverlayScaleFilter(opts.TargetResolution)
+				postTail = nvencScaleFilter("")
+			} else {
+				mainPrefix = nvencOverlayScaleFilter("")
+				postTail = nvencScaleFilter(opts.TargetResolution)
+			}
+			graph = gpuBitmapSubtitleGraph(mainPrefix, subInput, cudaBitmapSubtitleUploadFilter, overlayCUDAFilter, postTail, fitMode)
+			break
+		}
+		// Fallback when overlay_cuda is unavailable or fails verification:
+		// download to CPU for software overlay, then re-upload to CUDA.
+		before, after := bitmapSubtitleScale(opts)
+		graph = bitmapSubtitleGraph(opts, subInput, joinFilters(hwSurfaceToCPUFilter(opts), before),
+			joinFilters(after, "format=nv12,hwupload_cuda"))
+	default:
+		// CPU encoding: overlay directly on decoded frames.
+		before, after := bitmapSubtitleScale(opts)
+		graph = bitmapSubtitleGraph(opts, subInput, before, after)
 	}
 
 	return append(args, "-filter_complex", graph)
@@ -2477,10 +2754,19 @@ func qsvSoftwareDecodeFilter(res string) string {
 // browser-compatible encoder format. Using the CPU scale filter on VAAPI frames
 // causes FFmpeg auto_scale format-negotiation failures.
 func vaapiScaleFilter(res string) string {
+	if scale := vaapiTargetScaleFilter(res); scale != "" {
+		return scale
+	}
+	return vaapiNV12Filter
+}
+
+// vaapiTargetScaleFilter returns scale_vaapi for an explicit target height, or
+// empty when the frame stays at its source size.
+func vaapiTargetScaleFilter(res string) string {
 	if height, ok := scaleTargetHeight(res); ok {
 		return fmt.Sprintf("scale_vaapi=w=-2:h=%d:format=nv12", height)
 	}
-	return vaapiNV12Filter
+	return ""
 }
 
 func vaapiSoftwareDecodeFilter(res string) string {
@@ -2502,6 +2788,17 @@ func nvencScaleFilter(res string) string {
 		return fmt.Sprintf("scale_cuda=w=-2:h=%d:format=nv12", height)
 	}
 	return "scale_cuda=format=nv12"
+}
+
+// nvencOverlayScaleFilter converts CUDA video surfaces (nv12 or p010le) to
+// yuv420p on the GPU for overlay_cuda compatibility across both upstream
+// FFmpeg 6.x (which accepts yuva420p only over yuv420p) and jellyfin-ffmpeg
+// 8.x, optionally scaling to the target resolution in the same pass.
+func nvencOverlayScaleFilter(res string) string {
+	if height, ok := scaleTargetHeight(res); ok {
+		return fmt.Sprintf("scale_cuda=w=-2:h=%d:format=yuv420p", height)
+	}
+	return "scale_cuda=format=yuv420p"
 }
 
 // filterPathReplacer escapes special characters in file paths for ffmpeg filter syntax.
