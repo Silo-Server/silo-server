@@ -455,6 +455,10 @@ type Dependencies struct {
 	// AdminProfileSections reads and writes any account's profile page
 	// layouts for an administrator (*handlers.SectionHandler).
 	AdminProfileSections AdminProfileSectionService
+	// AdminPersonalCollections reads any account's personal collections and
+	// writes collections onto its profiles for an administrator
+	// (*handlers.CollectionHandler).
+	AdminPersonalCollections AdminPersonalCollectionService
 	// Requests serves media requests and the discovery surface
 	// (*requests.Service).
 	AdminSubtitleInspection AdminSubtitleInspectionService

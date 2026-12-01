@@ -562,18 +562,6 @@ func (s *PostgresUserStore) ListCollectionItems(ctx context.Context, collectionI
 // occurrence of a repeated media item wins. The statement count does not grow
 // with the list size.
 func (s *PostgresUserStore) ReplaceCollectionItems(ctx context.Context, collectionID string, items []userstore.CollectionItemReplacement) error {
-	ids := make([]string, 0, len(items))
-	positions := make([]int, 0, len(items))
-	seen := make(map[string]struct{}, len(items))
-	for _, item := range items {
-		if _, dup := seen[item.MediaItemID]; dup {
-			continue
-		}
-		seen[item.MediaItemID] = struct{}{}
-		ids = append(ids, item.MediaItemID)
-		positions = append(positions, item.Position)
-	}
-
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("beginning collection items replace: %w", err)
@@ -586,6 +574,27 @@ func (s *PostgresUserStore) ReplaceCollectionItems(ctx context.Context, collecti
 	if err := s.lockExistingCollectionRow(ctx, tx, collectionID); err != nil {
 		return err
 	}
+	if err := s.replaceCollectionItems(ctx, tx, collectionID, items); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+// replaceCollectionItems is ReplaceCollectionItems in tx, which already
+// holds the collection's row lock.
+func (s *PostgresUserStore) replaceCollectionItems(ctx context.Context, tx pgx.Tx, collectionID string, items []userstore.CollectionItemReplacement) error {
+	ids := make([]string, 0, len(items))
+	positions := make([]int, 0, len(items))
+	seen := make(map[string]struct{}, len(items))
+	for _, item := range items {
+		if _, dup := seen[item.MediaItemID]; dup {
+			continue
+		}
+		seen[item.MediaItemID] = struct{}{}
+		ids = append(ids, item.MediaItemID)
+		positions = append(positions, item.Position)
+	}
+
 	// Lock the current members before the first write. Each item statement's
 	// trigger then holds the revision row until commit, and a provider-ID
 	// merge locks a member row before it takes that revision row. Waiting on
@@ -633,8 +642,7 @@ func (s *PostgresUserStore) ReplaceCollectionItems(ctx context.Context, collecti
 	); err != nil {
 		return fmt.Errorf("inserting collection items: %w", err)
 	}
-
-	return tx.Commit(ctx)
+	return nil
 }
 
 func (s *PostgresUserStore) UpdateCollectionSyncState(ctx context.Context, input userstore.UpdateCollectionSyncStateInput) error {

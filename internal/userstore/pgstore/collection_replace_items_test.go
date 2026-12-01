@@ -118,6 +118,80 @@ func TestPostgresReplaceCollectionItemsWaitsOutADelete(t *testing.T) {
 	}
 }
 
+// TestPostgresUpsertCollectionByRefReplacesByExternalRef pins the admin
+// write: a repeat with the same external reference on the same profile
+// replaces that collection's definition and items and keeps its id, and the
+// same reference on another profile is a separate collection.
+func TestPostgresUpsertCollectionByRefReplacesByExternalRef(t *testing.T) {
+	f := newReplaceItemsFixture(t)
+	ctx := t.Context()
+	const other = "copy-other"
+	if err := f.store.CreateProfile(ctx, userstore.Profile{ID: other, Name: "Other"}); err != nil {
+		t.Fatal(err)
+	}
+	items := func(ids ...string) []userstore.CollectionItemReplacement {
+		out := make([]userstore.CollectionItemReplacement, len(ids))
+		for i, id := range ids {
+			out[i] = userstore.CollectionItemReplacement{MediaItemID: id, Position: i}
+		}
+		return out
+	}
+	first, err := f.store.UpsertCollectionByRef(ctx, userstore.CollectionByRefInput{
+		ProfileID: "replace-profile", ExternalRef: "kronos:1", Name: "Rainy", Description: "Wet",
+		CollectionType: "manual", Items: items("c", "a", "b"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !first.Created || first.ID == "" {
+		t.Fatalf("first write = %+v, want created", first)
+	}
+	f.collectionID = first.ID
+	f.expect(t, "c", "a", "b")
+	if _, err := f.pool.Exec(ctx, `UPDATE user_personal_collections SET poster_url = 'https://img.example/p.jpg' WHERE user_id = $1 AND id = $2`, f.userID, first.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	again, err := f.store.UpsertCollectionByRef(ctx, userstore.CollectionByRefInput{
+		ProfileID: "replace-profile", ExternalRef: "kronos:1", Name: "Rainy days",
+		CollectionType: "smart", QueryDefinition: `{"rules":[{"field":"genre","op":"eq","value":"Drama"}]}`,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again.Created || again.ID != first.ID || again.PreviousPosterURL != "https://img.example/p.jpg" {
+		t.Fatalf("repeat write = %+v, want the same id %s not created, clearing its poster", again, first.ID)
+	}
+	got, err := f.store.GetOwnedCollection(ctx, first.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Name != "Rainy days" || got.Description != "" || got.CollectionType != "smart" || got.QueryDefinition == "{}" || got.PosterURL != "" || got.ExternalRef != "kronos:1" {
+		t.Fatalf("replaced collection = %+v", got)
+	}
+	f.expect(t)
+
+	elsewhere, err := f.store.UpsertCollectionByRef(ctx, userstore.CollectionByRefInput{
+		ProfileID: other, ExternalRef: "kronos:1", Name: "Rainy", CollectionType: "manual",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !elsewhere.Created || elsewhere.ID == first.ID {
+		t.Fatalf("write on another profile = %+v, want a new collection", elsewhere)
+	}
+	ids, err := f.store.CollectionIDsByExternalRef(ctx, "kronos:1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	slices.Sort(ids)
+	want := []string{first.ID, elsewhere.ID}
+	slices.Sort(want)
+	if !slices.Equal(ids, want) {
+		t.Fatalf("ids by reference = %v, want %v", ids, want)
+	}
+}
+
 type replaceItemsFixture struct {
 	pool         *pgxpool.Pool
 	store        *PostgresUserStore

@@ -3482,6 +3482,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 	}
 	if collectionHandler != nil {
 		v2deps.PersonalCollections = collectionHandler
+		v2deps.AdminPersonalCollections = collectionHandler
 	}
 	if userImportHandler != nil {
 		v2deps.CollectionImports = userImportHandler
