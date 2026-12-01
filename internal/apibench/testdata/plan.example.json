@@ -57,7 +57,8 @@
           "capture": [
             { "name": "session_id", "json": "session_id" },
             { "name": "plan_id", "json": "playback_plan.plan_id" },
-            { "name": "plan_attempt_key", "json": "playback_plan.plan_attempt_key" }
+            { "name": "plan_attempt_key", "json": "playback_plan.plan_attempt_key" },
+            { "name": "selected_tracks", "json": "playback_plan.selected_tracks" }
           ]
         }
       ],

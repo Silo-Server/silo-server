@@ -13,7 +13,7 @@
   "attempt_count": 1,
   "position_seconds": 600,
   "quality_preference": "auto",
-  "selected_tracks": {},
+  "selected_tracks": ${selected_tracks},
   "client_features": [],
   "client_capabilities": {
     "video_evidence": "declared",

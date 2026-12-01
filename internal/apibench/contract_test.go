@@ -177,6 +177,8 @@ func plausibleValue(name string) (string, bool) {
 		return "0", true
 	case varUUID:
 		return "6f1c3c1e-0a8e-4c55-9d0e-3b2f6f0e9a41", true
+	case "selected_tracks":
+		return "{}", true // captured as the JSON object the plan selected
 	}
 	return "bench-value-" + name, true
 }
