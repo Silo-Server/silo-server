@@ -161,3 +161,37 @@ func TestUnconfiguredJellyfinPathSkipsBeforeReadingItsBody(t *testing.T) {
 		t.Fatalf("result = %+v, want skipped", res)
 	}
 }
+
+type fixedSampler struct {
+	mu sync.Mutex
+	n  float64
+}
+
+func (f *fixedSampler) Name() string { return "fixed" }
+
+func (f *fixedSampler) Sample(context.Context) (map[string]float64, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.n += 100
+	return map[string]float64{"go_memstats_mallocs_total": f.n, "go_memstats_alloc_bytes_total": f.n}, nil
+}
+
+func TestAfterEachDeltasAreMarked(t *testing.T) {
+	_, srv := serve(t, func(_ *recorder, _ recorded, w http.ResponseWriter) { _, _ = io.WriteString(w, `{"session_id":"s"}`) })
+	plan := Plan{NativeBaseURL: srv.URL, Concurrency: 1, Paths: []Path{
+		{Name: "start", Method: http.MethodPost, URL: "/start", MaxRequests: 1, Warmup: intp(0),
+			Capture: []Capture{{Name: "sid", JSON: "session_id"}}, AfterEach: &Step{Method: http.MethodDelete, URL: "/stop/${sid}"}},
+		{Name: "plain", Method: http.MethodGet, URL: "/plain", MaxRequests: 1, Warmup: intp(0)},
+	}}
+	r := &Runner{Plan: plan, Metrics: &fixedSampler{}}
+	report, err := r.Run(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a := result(t, report, "start", PhaseMeasure, "").Allocations; a == nil || !a.IncludesAfterEach {
+		t.Fatalf("start allocations = %+v, want marked as including after_each", a)
+	}
+	if a := result(t, report, "plain", PhaseMeasure, "").Allocations; a == nil || a.IncludesAfterEach {
+		t.Fatalf("plain allocations = %+v, want unmarked", a)
+	}
+}

@@ -328,6 +328,9 @@ type AllocDelta struct {
 	AllocBytesTotal  float64 `json:"alloc_bytes_total"`
 	MallocsPerReq    float64 `json:"mallocs_per_request"`
 	AllocBytesPerReq float64 `json:"alloc_bytes_per_request"`
+	// IncludesAfterEach: the window also held the path's after_each requests,
+	// so per-request figures cost one measured request plus its cleanup.
+	IncludesAfterEach bool `json:"includes_after_each,omitempty"`
 }
 
 // QueryDelta is the database activity delta over the window.
@@ -340,6 +343,9 @@ type QueryDelta struct {
 	StatementCalls *int64  `json:"statement_calls,omitempty"`
 	CallsPerReq    float64 `json:"statement_calls_per_request,omitempty"`
 	XactPerReq     float64 `json:"xact_commit_per_request"`
+	// IncludesAfterEach: the window also held the path's after_each requests,
+	// so per-request figures cost one measured request plus its cleanup.
+	IncludesAfterEach bool `json:"includes_after_each,omitempty"`
 }
 
 // Sampler observes server-side counters before and after a window.

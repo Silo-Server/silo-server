@@ -132,6 +132,14 @@ func (r *Runner) runPath(ctx context.Context, p *Path) ([]PathResult, error) {
 	}
 	agg.Allocations = allocDelta(before, after, agg.Requests)
 	agg.Queries = queryDelta(beforeDB, afterDB, agg.Requests)
+	if run.after != nil {
+		if agg.Allocations != nil {
+			agg.Allocations.IncludesAfterEach = true
+		}
+		if agg.Queries != nil {
+			agg.Queries.IncludesAfterEach = true
+		}
+	}
 	out := append(append(run.stepResults(PhaseSetup), results...), run.stepResults(PhaseAfter)...)
 	return append(out, run.stepResults(PhaseTeardown)...), nil
 }
