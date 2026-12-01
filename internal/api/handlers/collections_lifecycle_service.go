@@ -405,13 +405,7 @@ func (h *CollectionHandler) DeletePersonalCollectionImage(ctx context.Context, u
 		}
 		return apiError(http.StatusInternalServerError, "internal_error", "Failed to clear poster")
 	}
-	cleanUpReplacedCollectionImage(ctx, h.ArtworkStore, userCollectionImagePrefix, collectionID, imageType, oldPath, func(ctx context.Context) (string, error) {
-		current, err := store.GetCollection(ctx, collectionID)
-		if err != nil {
-			return "", err
-		}
-		return current.PosterURL, nil
-	})
+	cleanUpReplacedCollectionImage(ctx, h.ArtworkStore, userCollectionImagePrefix, collectionID, imageType, oldPath, currentPersonalPoster(store, collectionID))
 	// The collection shows its collage again.
 	collection.PosterURL = ""
 	h.refreshCollage(ctx, store, userID, collection)

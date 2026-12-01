@@ -105,6 +105,33 @@ type PersonalCollectionCreate struct {
 	PosterSourceURL            *string         `json:"poster_source_url,omitempty" format:"uri-reference" nullable:"false" doc:"An image URL the server fetches and stores as the poster" example:""`
 }
 
+// request lowers the body to the create request, an omitted member to its
+// default.
+func (b PersonalCollectionCreate) request() handlers.PersonalCollectionCreateRequest {
+	req := handlers.PersonalCollectionCreateRequest{
+		Name:                   b.Name,
+		QueryDefinition:        b.QueryDefinition,
+		SortConfig:             b.SortConfig,
+		DisplayQueryDefinition: b.DisplayQueryDefinition,
+	}
+	if b.Description != nil {
+		req.Description = *b.Description
+	}
+	if b.CollectionType != nil {
+		req.CollectionType = *b.CollectionType
+	}
+	if b.IsShared != nil {
+		req.IsShared = *b.IsShared
+	}
+	if b.IncludeInServerCollections != nil {
+		req.IncludeInServerCollections = *b.IncludeInServerCollections
+	}
+	if b.PosterSourceURL != nil {
+		req.PosterSourceURL = *b.PosterSourceURL
+	}
+	return req
+}
+
 // PersonalCollectionCreateInput is the createCollection request.
 type PersonalCollectionCreateInput struct {
 	Body    PersonalCollectionCreate
@@ -700,30 +727,8 @@ func (reg *Registry) createCollection(ctx context.Context, in *PersonalCollectio
 	if p := rejectNonNullableNulls(in.RawBody, nil); p != nil {
 		return nil, p
 	}
-	b := in.Body
-	req := handlers.PersonalCollectionCreateRequest{
-		Name:                   b.Name,
-		QueryDefinition:        b.QueryDefinition,
-		SortConfig:             b.SortConfig,
-		DisplayQueryDefinition: b.DisplayQueryDefinition,
-	}
-	if b.Description != nil {
-		req.Description = *b.Description
-	}
-	if b.CollectionType != nil {
-		req.CollectionType = *b.CollectionType
-	}
-	if b.IsShared != nil {
-		req.IsShared = *b.IsShared
-	}
-	if b.IncludeInServerCollections != nil {
-		req.IncludeInServerCollections = *b.IncludeInServerCollections
-	}
-	if b.PosterSourceURL != nil {
-		req.PosterSourceURL = *b.PosterSourceURL
-	}
 	view, err := svc.CreatePersonalCollection(ctx, handlers.PersonalCollectionCreateCommand{
-		UserID: userID, ProfileID: profileFrom(ctx), Request: req,
+		UserID: userID, ProfileID: profileFrom(ctx), Request: in.Body.request(),
 	})
 	if err != nil {
 		return nil, collectionProblem(err)

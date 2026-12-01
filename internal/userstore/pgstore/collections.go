@@ -574,6 +574,13 @@ func (s *PostgresUserStore) ReplaceCollectionItems(ctx context.Context, collecti
 	if err := s.lockExistingCollectionRow(ctx, tx, collectionID); err != nil {
 		return err
 	}
+	// Lock the current members before the first write. Each item statement's
+	// trigger then holds the revision row until commit, and a provider-ID
+	// merge locks a member row before it takes that revision row. Waiting on
+	// a member after the DELETE would close that cycle into a deadlock.
+	if err := s.lockCollectionMembers(ctx, tx, collectionID); err != nil {
+		return err
+	}
 	if err := s.replaceCollectionItems(ctx, tx, collectionID, items); err != nil {
 		return err
 	}
@@ -581,7 +588,7 @@ func (s *PostgresUserStore) ReplaceCollectionItems(ctx context.Context, collecti
 }
 
 // replaceCollectionItems is ReplaceCollectionItems in tx, which already
-// holds the collection's row lock.
+// holds the collection's row lock and its members' locks.
 func (s *PostgresUserStore) replaceCollectionItems(ctx context.Context, tx pgx.Tx, collectionID string, items []userstore.CollectionItemReplacement) error {
 	ids := make([]string, 0, len(items))
 	positions := make([]int, 0, len(items))
@@ -593,14 +600,6 @@ func (s *PostgresUserStore) replaceCollectionItems(ctx context.Context, tx pgx.T
 		seen[item.MediaItemID] = struct{}{}
 		ids = append(ids, item.MediaItemID)
 		positions = append(positions, item.Position)
-	}
-
-	// Lock the current members before the first write. Each item statement's
-	// trigger then holds the revision row until commit, and a provider-ID
-	// merge locks a member row before it takes that revision row. Waiting on
-	// a member after the DELETE would close that cycle into a deadlock.
-	if err := s.lockCollectionMembers(ctx, tx, collectionID); err != nil {
-		return err
 	}
 
 	if _, err := tx.Exec(ctx, `

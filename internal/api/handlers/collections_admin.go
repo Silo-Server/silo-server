@@ -7,6 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
@@ -182,9 +183,6 @@ func (h *CollectionHandler) GetAdminOwnedCollection(ctx context.Context, userID 
 		return AdminCollectionView{}, err
 	}
 	view := h.adminCollectionView(ctx, *c, names)
-	if view.ItemIDs == nil {
-		view.ItemIDs = []string{}
-	}
 	return view, nil
 }
 
@@ -243,9 +241,6 @@ func (h *CollectionHandler) PutAdminCollection(ctx context.Context, cmd AdminCol
 	if err := h.finishAdminPoster(ctx, store, result, cmd.ProfileID, poster); err != nil {
 		return none, err
 	}
-	if skipped == nil {
-		skipped = []AdminCollectionItemSkip{}
-	}
 	return AdminCollectionPutView{ID: result.ID, Created: result.Created, ItemsAdded: len(items), Skipped: skipped}, nil
 }
 
@@ -266,19 +261,13 @@ func (h *CollectionHandler) visibleItemsFor(ctx context.Context, userID int, pro
 	if err != nil {
 		return nil, nil, apiError(http.StatusInternalServerError, "internal_error", "Failed to resolve the profile's access")
 	}
-	reader, err := h.itemReader()
+	reader, err := h.accessibleIDsReader()
 	if err != nil {
 		return nil, nil, err
 	}
-	found, err := reader.GetByIDsWithAccess(ctx, ids, filter)
+	visible, err := reader.EnsureAccessibleIDs(ctx, ids, filter)
 	if err != nil {
 		return nil, nil, apiError(http.StatusInternalServerError, "internal_error", "Failed to check collection item access")
-	}
-	visible := make(map[string]bool, len(found))
-	for _, item := range found {
-		if item != nil {
-			visible[item.ContentID] = true
-		}
 	}
 	kept := make([]userstore.CollectionItemReplacement, 0, len(visible))
 	seen := make(map[string]bool, len(ids))
@@ -295,6 +284,24 @@ func (h *CollectionHandler) visibleItemsFor(ctx context.Context, userID int, pro
 		kept = append(kept, userstore.CollectionItemReplacement{MediaItemID: id, Position: len(kept)})
 	}
 	return kept, skipped, nil
+}
+
+// accessibleIDsReader answers which of a list of titles a viewer may access,
+// with the predicates of GetByIDsWithAccess but without reading the rows.
+type accessibleIDsReader interface {
+	EnsureAccessibleIDs(ctx context.Context, contentIDs []string, filter catalog.AccessFilter) (map[string]bool, error)
+}
+
+// accessibleIDsReader is the injected item reader when it can answer by ID,
+// else the catalog behind the executor.
+func (h *CollectionHandler) accessibleIDsReader() (accessibleIDsReader, error) {
+	if reader, ok := h.ItemReader.(accessibleIDsReader); ok {
+		return reader, nil
+	}
+	if h.Executor != nil && h.Executor.Pool != nil {
+		return catalog.NewItemRepository(h.Executor.Pool), nil
+	}
+	return nil, apiError(http.StatusServiceUnavailable, "unavailable", "Catalog access is unavailable")
 }
 
 // DeleteAdminCollectionsByRef deletes every collection on the account named

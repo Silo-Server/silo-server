@@ -6488,7 +6488,7 @@ export interface paths {
     get?: never;
     /**
      * Create or replace a personal collection on an account's profile.
-     * @description Writes the profile's collection named external_ref in one transaction: creates it, or replaces the definition and titles of the one the profile already has under that reference and keeps its id, so an immediate repeat changes nothing more. It stays non_retryable: a delayed retry would undo a newer write under the same reference. The body takes the createCollection fields with the same validation. A manual collection stores the item_ids the profile can see, in order; the rest are skipped, not failed, and listed in items_skipped. A smart collection takes no item_ids and is evaluated with the profile's access. external_ref: The caller's opaque name for the collection, limited to characters that address it unescaped in a path segment. It is unique per profile: a write with a reference the profile already has replaces that collection. 404 not_found when the account does not exist; 422 validation_failed when profile_id is not a profile of the account.
+     * @description Writes the profile's collection named external_ref in one transaction: creates it, or replaces the definition and titles of the one the profile already has under that reference and keeps its id, so an immediate repeat changes nothing more. It stays non_retryable: a delayed retry would undo a newer write under the same reference. The body takes the createCollection fields with the same validation, profile_id, item_ids and poster_from; poster_from and poster_source_url are exclusive. An imported collection read from another account is written as manual with its item_ids. A manual collection stores the item_ids the profile can see, in order; the rest are skipped, not failed, and listed in items_skipped. A smart collection takes no item_ids and is evaluated with the profile's access. external_ref: The caller's opaque name for the collection, limited to characters that address it unescaped in a path segment. It is unique per profile: a write with a reference the profile already has replaces that collection. 404 not_found when the account does not exist; 422 validation_failed when profile_id is not a profile of the account.
      */
     put: operations["putAdminUserCollection"];
     post?: never;
@@ -15148,25 +15148,22 @@ export interface components {
     };
     AdminAccountCollectionPut: {
       /**
-       * @description Defaults to manual. An imported collection read from another account is written as manual with its item_ids
+       * @description Defaults to manual
        * @example manual
        * @enum {string}
        */
       collection_type?: "manual" | "smart";
       /**
-       * @description Empty when omitted
+       * @description Empty when omitted. Send only when getCollectionCapabilities reports create_description; otherwise the request fails
        * @example For wet afternoons
        */
       description?: string;
       /** @description Display filter fragment */
       display_query_definition?: unknown;
-      /**
-       * @description As on createCollection; defaults to false
-       * @example false
-       */
+      /** @example false */
       include_in_server_collections?: boolean;
       /**
-       * @description Show the collection read-only to every profile on the account; defaults to false
+       * @description Show the collection to every profile on the login; defaults to false
        * @example false
        */
       is_shared?: boolean;
@@ -15178,7 +15175,7 @@ export interface components {
       poster_from?: components["schemas"]["AdminAccountCollectionPosterFrom"];
       /**
        * Format: uri-reference
-       * @description An image URL the server fetches and stores as the poster, as on createCollection. Not with poster_from. Without either the collection shows its generated collage, and a replace clears an earlier poster
+       * @description An image URL the server fetches and stores as the poster
        * @example
        */
       poster_source_url?: string;
@@ -15187,7 +15184,7 @@ export interface components {
        * @example p-friend
        */
       profile_id: string;
-      /** @description Smart-collection query document, validated as createCollection validates it */
+      /** @description Smart-collection query document; required to be valid when collection_type is smart */
       query_definition?: unknown;
       /** @description Default sort document */
       sort_config?: unknown;

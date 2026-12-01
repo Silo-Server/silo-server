@@ -131,13 +131,16 @@ func (s *PostgresUserStore) CollectionIDsByExternalRef(ctx context.Context, prof
 	return ids, nil
 }
 
-// ownedCollectionSelect reads native collections with each one's reference,
-// stored title count and creation time, the page key.
-const ownedCollectionSelect = `
+// ownedCollectionColumns are the collection columns and each one's
+// reference, stored title count and creation time, the page key.
+const ownedCollectionColumns = `
 		SELECT ` + collectionSelectColumns + `, COALESCE(c.external_ref, ''),
 			(SELECT count(*) FROM user_personal_collection_items i
 			 WHERE i.user_id = c.user_id AND i.collection_id = c.id AND i.sub_item_id = '')::int,
-			c.created_at
+			c.created_at`
+
+// ownedCollectionFrom reads the account's native collections.
+const ownedCollectionFrom = `
 		FROM user_personal_collections c
 		WHERE c.user_id = $1 AND c.native`
 
@@ -159,7 +162,7 @@ func (s *PostgresUserStore) ListOwnedCollectionsPage(ctx context.Context, profil
 	if after != nil {
 		afterAt, afterID = &after.CreatedAt, after.ID
 	}
-	rows, err := s.pool.Query(ctx, ownedCollectionSelect+`
+	rows, err := s.pool.Query(ctx, ownedCollectionColumns+ownedCollectionFrom+`
 		  AND ($2 = '' OR c.creator_profile_id = $2)
 		  AND ($3::timestamptz IS NULL OR (c.created_at, c.id) > ($3, $4))
 		ORDER BY c.created_at, c.id
@@ -186,31 +189,23 @@ func (s *PostgresUserStore) ListOwnedCollectionsPage(ctx context.Context, profil
 	return out, more, nil
 }
 
-// GetOwnedCollection reads one native personal collection of the account.
+// GetOwnedCollection reads one native personal collection of the account
+// with its titles, read in the same statement so the definition and the
+// membership are one committed version.
 func (s *PostgresUserStore) GetOwnedCollection(ctx context.Context, id string) (*userstore.OwnedCollection, error) {
-	// The titles are read in the same statement, so the definition and the
-	// membership are one committed version.
-	var owned userstore.OwnedCollection
-	c, err := scanCollection(scanAppend{s.pool.QueryRow(ctx, `
-		SELECT `+collectionSelectColumns+`, COALESCE(c.external_ref, ''),
-			(SELECT count(*) FROM user_personal_collection_items i
-			 WHERE i.user_id = c.user_id AND i.collection_id = c.id AND i.sub_item_id = '')::int,
-			c.created_at,
+	var itemIDs []string
+	owned, err := scanOwnedCollection(scanAppend{s.pool.QueryRow(ctx, ownedCollectionColumns+`,
 			ARRAY(SELECT i.media_item_id FROM user_personal_collection_items i
 			      WHERE i.user_id = c.user_id AND i.collection_id = c.id AND i.sub_item_id = ''
-			      ORDER BY i.position, i.media_item_id)
-		FROM user_personal_collections c
-		WHERE c.user_id = $1 AND c.native AND c.id = $2`, s.userID, id), []any{&owned.ExternalRef, &owned.StoredItems, &owned.Created, &owned.ItemIDs}})
-	if err == nil {
-		owned.Collection = *c
-	}
+			      ORDER BY i.position, i.media_item_id)`+ownedCollectionFrom+` AND c.id = $2`, s.userID, id), []any{&itemIDs}})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, fmt.Errorf("collection %s: %w", id, userstore.ErrCollectionNotFound)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("getting owned collection: %w", err)
 	}
-	return &owned, nil
+	owned.ItemIDs = itemIDs
+	return owned, nil
 }
 
 // scanAppend scans a row whose leading columns scanCollection reads and whose

@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/Silo-Server/silo-server/internal/artworkkey"
@@ -82,7 +83,7 @@ type storedPosterCopy struct {
 
 // resolveAdminPoster prepares the poster a write asks for, before anything is
 // written: poster_source_url fetched as on createCollection, or poster_from
-// another collection. Asking for both is a field error.
+// another collection. The API refuses a request that sends both.
 func (h *CollectionHandler) resolveAdminPoster(ctx context.Context, cmd AdminCollectionPutCommand) (adminPoster, error) {
 	if cmd.PosterFrom == nil {
 		prepared, err := h.prepareCollectionPoster(ctx, nil, cmd.Request.PosterSourceURL)
@@ -91,25 +92,26 @@ func (h *CollectionHandler) resolveAdminPoster(ctx context.Context, cmd AdminCol
 		}
 		return adminPoster{prepared: prepared}, nil
 	}
-	if cmd.Request.PosterSourceURL != "" {
-		return adminPoster{}, errPosterFromConflict()
-	}
-	_, admin, err := h.adminStore(ctx, cmd.PosterFrom.UserID)
+	source, _, err := h.adminStore(ctx, cmd.PosterFrom.UserID)
 	if err != nil {
 		return adminPoster{}, err
 	}
-	source, err := admin.GetOwnedCollection(ctx, cmd.PosterFrom.CollectionID)
+	from, err := source.GetCollection(ctx, cmd.PosterFrom.CollectionID)
 	if errors.Is(err, userstore.ErrCollectionNotFound) {
 		return adminPoster{}, fieldError("poster_from", "The account has no such collection")
 	}
 	if err != nil {
 		return adminPoster{}, apiError(http.StatusInternalServerError, "internal_error", "Failed to load the poster's collection")
 	}
-	switch posterSourceOf(source.ID, source.PosterURL) {
+	switch posterSourceOf(from.ID, from.PosterURL) {
 	case CollectionPosterURL:
-		return adminPoster{url: source.PosterURL, thumbhash: source.PosterThumbhash}, nil
+		return adminPoster{url: from.PosterURL, thumbhash: from.PosterThumbhash}, nil
 	case CollectionPosterStored:
-		return h.storedAdminPoster(ctx, source.PosterURL, source.PosterThumbhash)
+		poster, err := h.storedAdminPoster(ctx, from.PosterURL, from.PosterThumbhash)
+		if err != nil {
+			return adminPoster{}, personalCollectionPosterError(ctx, "", err)
+		}
+		return poster, nil
 	}
 	return adminPoster{}, nil
 }
@@ -133,14 +135,9 @@ func (h *CollectionHandler) storedAdminPoster(ctx context.Context, original, thu
 	}
 	prepared, err := h.prepareCollectionPoster(ctx, data, "")
 	if err != nil {
-		return adminPoster{}, personalCollectionPosterError(ctx, "", err)
+		return adminPoster{}, err
 	}
 	return adminPoster{prepared: prepared}, nil
-}
-
-// errPosterFromConflict refuses poster_from sent with poster_source_url.
-func errPosterFromConflict() error {
-	return fieldError("poster_from", "Send poster_from or poster_source_url, not both")
 }
 
 // storedPosterObjects lists the objects of a stored poster's revision: its
@@ -149,22 +146,9 @@ func (h *CollectionHandler) storedPosterObjects(ctx context.Context, original st
 	if h.ArtworkStore == nil {
 		return nil, apiError(http.StatusServiceUnavailable, "unavailable", "Collection artwork storage is unavailable")
 	}
-	dir := artworkkey.Directory(original)
-	items, _, err := h.ArtworkStore.List(ctx, dir, "", 0)
-	if err != nil {
-		return nil, sourcePosterUnreadable(err)
-	}
-	revision := artworkkey.Revision(original)
-	var keys []string
-	found := false
-	for _, item := range items {
-		if isCollectionImageKeyIn(dir, item.Key) && artworkkey.Revision(item.Key) == revision {
-			keys = append(keys, item.Key)
-			found = found || item.Key == original
-		}
-	}
-	if !found {
-		return nil, nil
+	keys, err := collectionImageRevisionKeys(ctx, h.ArtworkStore, artworkkey.Directory(original), artworkkey.Revision(original))
+	if err != nil || !slices.Contains(keys, original) {
+		return nil, err
 	}
 	return keys, nil
 }
@@ -178,7 +162,7 @@ func (h *CollectionHandler) storeCopiedPoster(ctx context.Context, store usersto
 	target := dir + "/" + path.Base(poster.original)
 	existing, err := store.GetCollection(ctx, collectionID)
 	if err != nil {
-		return sourcePosterUnreadable(err)
+		return fmt.Errorf("loading collection: %w", err)
 	}
 	// The collection is the source, or already shows this copy: the key
 	// names the content, so there is nothing to write.
@@ -188,40 +172,24 @@ func (h *CollectionHandler) storeCopiedPoster(ctx context.Context, store usersto
 	if err := h.putPosterObjects(ctx, dir, poster.keys); err != nil {
 		return err
 	}
-	if err := store.UpdateCollection(ctx, userstore.UpdateCollectionInput{
-		ID: collectionID, RequestProfileID: profileID, PosterURL: &target, PosterThumbhash: &poster.thumbhash,
-	}); err != nil {
-		return sourcePosterUnreadable(err)
-	}
-	cleanUpReplacedCollectionImage(ctx, h.ArtworkStore, userCollectionImagePrefix, collectionID, collectionImagePoster, existing.PosterURL, func(ctx context.Context) (string, error) {
-		current, err := store.GetCollection(ctx, collectionID)
-		if err != nil {
-			return "", err
-		}
-		return current.PosterURL, nil
-	})
-	return nil
+	return h.pointCollectionAtPoster(ctx, store, collectionID, profileID, existing.PosterURL, target, poster.thumbhash)
 }
 
 // finishAdminPoster stores the poster a committed write asked for: a copied
 // or fetched image goes into the collection's own storage, and a poster the
 // write replaced or cleared is removed.
 func (h *CollectionHandler) finishAdminPoster(ctx context.Context, store userstore.UserStore, result userstore.CollectionByRefResult, profileID string, poster adminPoster) error {
+	var err error
 	switch {
 	case poster.copy != nil:
-		return h.storeCopiedPoster(ctx, store, result.ID, profileID, poster.copy)
+		err = h.storeCopiedPoster(ctx, store, result.ID, profileID, poster.copy)
 	case poster.prepared != nil:
-		if err := h.storeCollectionPoster(ctx, store, result.ID, profileID, poster.prepared); err != nil {
-			return personalCollectionPosterError(ctx, result.ID, err)
-		}
+		err = h.storeCollectionPoster(ctx, store, result.ID, profileID, poster.prepared)
 	case result.PreviousPosterURL != "":
-		cleanUpReplacedCollectionImage(ctx, h.ArtworkStore, userCollectionImagePrefix, result.ID, collectionImagePoster, result.PreviousPosterURL, func(ctx context.Context) (string, error) {
-			current, err := store.GetCollection(ctx, result.ID)
-			if err != nil {
-				return "", err
-			}
-			return current.PosterURL, nil
-		})
+		cleanUpReplacedCollectionImage(ctx, h.ArtworkStore, userCollectionImagePrefix, result.ID, collectionImagePoster, result.PreviousPosterURL, currentPersonalPoster(store, result.ID))
+	}
+	if err != nil {
+		return personalCollectionPosterError(ctx, result.ID, err)
 	}
 	return nil
 }
@@ -238,7 +206,6 @@ func (h *CollectionHandler) putPosterObjects(ctx context.Context, dir string, ke
 				written = append(written, dst)
 				continue
 			}
-			err = sourcePosterUnreadable(err)
 		}
 		if len(written) > 0 {
 			if _, cleanupErr := h.ArtworkStore.Delete(context.WithoutCancel(ctx), written); cleanupErr != nil {
@@ -254,21 +221,15 @@ func (h *CollectionHandler) putPosterObjects(ctx context.Context, dir string, ke
 func (h *CollectionHandler) readStoredPoster(ctx context.Context, key string) ([]byte, error) {
 	body, _, err := h.ArtworkStore.Get(ctx, key)
 	if err != nil {
-		return nil, sourcePosterUnreadable(err)
+		return nil, fmt.Errorf("reading poster %s: %w", key, err)
 	}
 	defer body.Close() //nolint:errcheck // a read-only object
 	data, err := io.ReadAll(io.LimitReader(body, collectionImageMaxBytes+1))
-	if err == nil && len(data) > collectionImageMaxBytes {
-		err = fmt.Errorf("stored poster exceeds %d bytes", collectionImageMaxBytes)
-	}
 	if err != nil {
-		return nil, sourcePosterUnreadable(err)
+		return nil, fmt.Errorf("reading poster %s: %w", key, err)
+	}
+	if len(data) > collectionImageMaxBytes {
+		return nil, fmt.Errorf("stored poster %s exceeds %d bytes", key, collectionImageMaxBytes)
 	}
 	return data, nil
-}
-
-// sourcePosterUnreadable is a 500 that keeps the storage error as its cause
-// and out of the message.
-func sourcePosterUnreadable(cause error) error {
-	return &APIError{Status: http.StatusInternalServerError, Code: codeInternalError, Message: "Failed to copy the poster", cause: cause}
 }

@@ -26,11 +26,15 @@ import (
 // visibleItemsReader answers the requested titles that are in visible.
 type visibleItemsReader struct{ visible map[string]bool }
 
-func (r visibleItemsReader) GetByIDsWithAccess(_ context.Context, ids []string, _ catalog.AccessFilter) ([]*models.MediaItem, error) {
-	var out []*models.MediaItem
+func (r visibleItemsReader) GetByIDsWithAccess(context.Context, []string, catalog.AccessFilter) ([]*models.MediaItem, error) {
+	return nil, errors.New("the admin write checks access by ID")
+}
+
+func (r visibleItemsReader) EnsureAccessibleIDs(_ context.Context, ids []string, _ catalog.AccessFilter) (map[string]bool, error) {
+	out := make(map[string]bool, len(ids))
 	for _, id := range ids {
 		if r.visible[id] {
-			out = append(out, &models.MediaItem{ContentID: id})
+			out[id] = true
 		}
 	}
 	return out, nil
@@ -55,7 +59,7 @@ func TestAdminCollectionWriteDB(t *testing.T) {
 	t.Run("a profile of another account is refused", f.foreignProfileRefused)
 	t.Run("a stored poster is copied into the new collection", f.storedPosterCopied)
 	t.Run("an image-URL poster is reused", f.urlPosterReused)
-	t.Run("poster_from is refused with poster_source_url or an unknown source", f.posterFromRefused)
+	t.Run("poster_from an unknown collection is refused", f.posterFromRefused)
 	t.Run("a stored poster whose image is gone leaves the collage", f.missingPosterImage)
 	t.Run("a legacy poster is stored anew under a content revision", f.legacyPosterRevisioned)
 }
@@ -250,10 +254,6 @@ func (f *adminCollectionFixture) urlPosterReused(t *testing.T) {
 }
 
 func (f *adminCollectionFixture) posterFromRefused(t *testing.T) {
-	source := f.ownerCollection(t, "Any")
-	if _, err := f.putPosterFrom(t, "ref-both", source, PersonalCollectionCreateRequest{Name: "X", PosterSourceURL: "https://img.example.test/p.jpg"}); fieldOf(err) != "poster_from" {
-		t.Fatalf("poster_from with poster_source_url = %v", err)
-	}
 	if _, err := f.putPosterFrom(t, "ref-missing", "no-such-collection", PersonalCollectionCreateRequest{Name: "X"}); fieldOf(err) != "poster_from" {
 		t.Fatalf("poster_from an unknown collection = %v", err)
 	}
