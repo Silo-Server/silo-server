@@ -174,7 +174,7 @@ with `limit` 1–200 (default 50) and an opaque cursor bound to the caller,
 | `q` | Case-insensitive substring of `title`, `sort_title` or `original_title`; `%` and `_` match literally |
 | `type` | `movie` or `series` |
 | `filter=locked` | The item, or one of a series' seasons or episodes, has a non-empty `locked_fields` |
-| `filter=missing_artwork` | The item has no `poster_path` or `backdrop_path`, or a series has a season without a `poster_path` or an episode without a `still_path`, counting only seasons and episodes served by a present file (a multi-episode file serves every episode it spans), and with `library_id`, a file in that library |
+| `filter=missing_artwork` | The item has no `poster_path` or `backdrop_path`, or a series has a season without a `poster_path` or an episode without a `still_path`, counting only seasons and episodes served by a present file in an enabled library (a multi-episode file serves every episode it spans), and with `library_id`, a file in that library |
 
 `filter` repeats; an item must match each one. An empty path and the `-`
 placeholder both count as missing artwork.

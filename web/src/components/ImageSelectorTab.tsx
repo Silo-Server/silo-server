@@ -6,7 +6,12 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import type { ItemDetail, RemoteImage } from "@/api/types";
-import { useItemImages, useApplyItemImage, useUploadItemImage } from "@/hooks/queries/items";
+import {
+  useItemImages,
+  useApplyItemImage,
+  useItemMetadataSavePending,
+  useUploadItemImage,
+} from "@/hooks/queries/items";
 import { numberText, useT, type MessageKey } from "@/i18n";
 
 import { cn } from "@/lib/utils";
@@ -95,7 +100,10 @@ export default function ImageSelectorTab({ item, enabled, inline = false }: Imag
   const applyMutation = useApplyItemImage();
   const uploadMutation = useUploadItemImage();
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const pending = applyMutation.isPending || uploadMutation.isPending;
+  // A metadata save sends the whole lock list: an image applied meanwhile
+  // could lose the lock it adds.
+  const metadataSaving = useItemMetadataSavePending(item.content_id);
+  const pending = applyMutation.isPending || uploadMutation.isPending || metadataSaving;
 
   const images = useMemo(() => data?.images ?? [], [data]);
 

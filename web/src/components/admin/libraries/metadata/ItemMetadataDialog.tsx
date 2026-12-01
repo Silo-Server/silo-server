@@ -5,6 +5,7 @@ import { useState } from "react";
 import type { ItemDetail } from "@/api/types";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { FloatingSaveBarSlot } from "@/components/FloatingSaveBar";
+import { UnsavedChangesGuard } from "@/components/UnsavedChangesGuard";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { useHasUnsavedChanges } from "@/hooks/useUnsavedChanges";
 import { useT } from "@/i18n";
@@ -58,6 +59,8 @@ export default function ItemMetadataDialog({ item, onClose }: ItemMetadataDialog
           </FloatingSaveBarSlot>
         </DialogContent>
       </Dialog>
+      {/* Leaving the page while the dialog holds unsaved edits asks first. */}
+      <UnsavedChangesGuard />
       <ConfirmDialog
         open={confirmClose}
         onOpenChange={setConfirmClose}

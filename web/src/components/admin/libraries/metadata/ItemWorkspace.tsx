@@ -71,7 +71,7 @@ export function ItemWorkspace({
   initialEpisodeId?: string;
 }) {
   const t = useT();
-  const { data: item, isLoading, isError } = useCatalogItemDetail(id);
+  const { data: item, isLoading } = useCatalogItemDetail(id);
   const [tab, setTab] = useState<WorkspaceTab>(initialSeason === undefined ? "details" : "seasons");
   const [ownSeason, setOwnSeason] = useState<string | null>(
     initialSeason === undefined ? null : String(initialSeason),
@@ -95,7 +95,8 @@ export function ItemWorkspace({
   if (isLoading) {
     return <WorkspaceSkeleton />;
   }
-  if (isError || !item) {
+  // A failed background refetch keeps the cached title on screen.
+  if (!item) {
     return (
       <div className="bg-card border-border/60 text-muted-foreground rounded-xl border p-8 text-sm">
         {t("web.admin.metadata.loadFailed")}

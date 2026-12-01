@@ -22,6 +22,7 @@ type adminMetadataFixture struct {
 	seasonLock, episodeLock     string
 	seasonNoArt, episodeNoStill string
 	disabledOnly, audiobook     string
+	disabled                    int
 }
 
 func seedAdminMetadataItems(t *testing.T, pool *pgxpool.Pool) adminMetadataFixture {
@@ -45,6 +46,7 @@ func seedAdminMetadataItems(t *testing.T, pool *pgxpool.Pool) adminMetadataFixtu
 	f := adminMetadataFixture{prefix: p}
 	f.moviesA, f.moviesB, f.tv = folder("movies", true), folder("movies", true), folder("series", true)
 	disabled, books := folder("movies", false), folder("audiobooks", true)
+	f.disabled = disabled
 	folders := []int{f.moviesA, f.moviesB, f.tv, disabled, books}
 	t.Cleanup(func() {
 		ctx := context.Background()
@@ -144,7 +146,8 @@ func listAdminMetadata(t *testing.T, repo *ItemRepository, f adminMetadataFixtur
 // the fixture's shows: the episode-without-still show with no file there, and
 // the clean show with a multi-episode file whose range spans a new episode
 // without a still. An episode counts toward missing artwork in a library only
-// when a file there serves it, a spanning file included.
+// when a file there serves it, a spanning file included, and never through a
+// disabled library.
 func assertSelectedLibraryMissingArtwork(t *testing.T, pool *pgxpool.Pool, f adminMetadataFixture, list func(AdminMetadataItemFilter) []string) {
 	t.Helper()
 	ctx := t.Context()
@@ -164,11 +167,21 @@ func assertSelectedLibraryMissingArtwork(t *testing.T, pool *pgxpool.Pool, f adm
 	}{
 		{`INSERT INTO media_item_libraries (content_id,media_folder_id) VALUES ($1,$2), ($3,$2)`, []any{f.episodeNoStill, other, f.seriesClean}},
 		{`INSERT INTO episodes (content_id,series_id,season_number,episode_number,still_path) VALUES ($1||'-e2',$1,1,2,'')`, []any{f.seriesClean}},
-		{`INSERT INTO media_files (media_folder_id,file_path,episode_id,multi_episode_start,multi_episode_end) VALUES ($1,$2||'/s1e1-e2.mkv',$2||'-e1',1,2)`, []any{other, f.seriesClean}},
 	} {
 		if _, err := pool.Exec(ctx, row.sql, row.args...); err != nil {
 			t.Fatalf("%s: %v", row.sql, err)
 		}
+	}
+	// The new episode's only direct file is in a disabled library, which
+	// holds nothing, so it doesn't count yet.
+	if _, err := pool.Exec(ctx, `INSERT INTO media_files (media_folder_id,file_path,episode_id) VALUES ($1,$2||'/s1e2.mkv',$2||'-e2')`, f.disabled, f.seriesClean); err != nil {
+		t.Fatal(err)
+	}
+	if got := list(AdminMetadataItemFilter{MissingArtwork: true}); slices.Contains(got, f.seriesClean) {
+		t.Fatalf("missing artwork = %v, want no show whose episode only a disabled library has", got)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO media_files (media_folder_id,file_path,episode_id,multi_episode_start,multi_episode_end) VALUES ($1,$2||'/s1e1-e2.mkv',$2||'-e1',1,2)`, other, f.seriesClean); err != nil {
+		t.Fatal(err)
 	}
 	if got := list(AdminMetadataItemFilter{LibraryID: other}); !slices.Equal(got, []string{f.seriesClean, f.episodeNoStill}) {
 		t.Fatalf("other library = %v, want both shows", got)

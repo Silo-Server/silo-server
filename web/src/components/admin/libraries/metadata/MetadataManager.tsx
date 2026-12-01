@@ -267,7 +267,9 @@ function ItemList(props: ItemListProps) {
                       <ArtworkImg src={item.poster_url} className="h-full w-full object-cover" />
                     </div>
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-sm font-medium">{item.title}</div>
+                      <div dir="auto" className="bidi-text truncate text-sm font-medium">
+                        {item.title}
+                      </div>
                       <div className="text-muted-foreground flex items-center gap-1.5 text-xs">
                         {item.type === "series" ? (
                           <Tv className="size-3" aria-hidden />

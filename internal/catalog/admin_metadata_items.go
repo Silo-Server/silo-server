@@ -69,13 +69,14 @@ func adminMetadataNoArt(column string) string {
 
 // adminMetadataEpisodeHeld holds when a library has a present file serving
 // episode e: one linked to it, or a multi-episode file linked to an earlier
-// episode whose range spans it. libraryArg limits it to that library when it
-// names one. Missing artwork counts only seasons and episodes the library
+// episode whose range spans it, in an enabled library. libraryArg limits it
+// to that library when it names one. Missing artwork counts only seasons and episodes the library
 // holds: a provider lists every episode of a show, most with no still yet.
 func adminMetadataEpisodeHeld(libraryArg string) string {
-	inLibrary := ""
+	// Only enabled libraries hold a file: a disabled one serves nothing.
+	inLibrary := ` AND EXISTS (SELECT 1 FROM media_folders hf WHERE hf.id = mf.media_folder_id AND hf.enabled)`
 	if libraryArg != "" {
-		inLibrary = ` AND mf.media_folder_id = ` + libraryArg
+		inLibrary += ` AND mf.media_folder_id = ` + libraryArg
 	}
 	return `(EXISTS (SELECT 1 FROM media_files mf WHERE mf.episode_id = e.content_id AND mf.missing_since IS NULL` + inLibrary + `)
 		OR EXISTS (SELECT 1 FROM episodes covered` + spannedEpisodeJoin("AND mf.missing_since IS NULL"+inLibrary) + `
