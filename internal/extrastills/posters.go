@@ -190,9 +190,13 @@ func (p *posterPass) recordFailure(ctx context.Context, file *models.MediaFile, 
 	}
 	identity := mediaartifact.Identity{FileHash: file.FileHash, FileSize: file.FileSize, DurationSeconds: float64(file.Duration)}
 	if errors.Is(err, chapterthumbs.ErrHDRDisabled) {
+		// A fixed deferral rather than a failure: the policy says nothing about
+		// the file, so it must not grow the backoff while the policy stays
+		// disabled and leave the file waiting days once it is enabled again.
 		slog.InfoContext(ctx, "frame posters: skipping HDR file while HDR thumbnail policy is disabled", attrs...)
 		if err := p.failures.RecordFailure(ctx, mediaartifact.Failure{
 			MediaFileID: file.ID, Key: framePosterKey, Identity: identity, RecordedBy: framePosterRecorder, Error: err.Error(),
+			Defer: retryDelay,
 		}); err != nil {
 			slog.WarnContext(ctx, "frame posters: recording failure failed", append(attrs, "error", err)...)
 		}

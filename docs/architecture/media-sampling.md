@@ -318,10 +318,17 @@ handing HDR frames to software tone mapping (`hwdownload,format=p010le`).
   download, while VideoToolbox delivers system-memory frames directly — before
   converting in software with `tonemap.SoftwareConversionFilter` (no HDR
   side-data deletion, since MJPEG writes no HDR side data and stock FFmpeg 6.1
-  lacks `DOVI_RPU_BUFFER` in `sidedata`). Legacy hardware requests with an empty `Source` (for example an
-  older core talking to a newer transcode node during a rolling upgrade)
-  default to `SourcePQ` so hardware-only nodes keep using GPU tone mapping.
-  Software luminance tone mapping requires `ToneMap.AllowSoftware` (SDR base
+  lacks `DOVI_RPU_BUFFER` in `sidedata`).
+- A hardware attempt with an empty `Source` treats the input as `SourcePQ`.
+  An older core talking to a newer transcode node during a rolling upgrade
+  sends no `Source`, and the current core sends none for an HDR file whose
+  catalog facts `tonemap.SampledFrameSource` cannot classify. A node with a
+  verified GPU tone mapper keeps converting on the GPU. One without it
+  (non-Intel VAAPI, or an FFmpeg without Jellyfin's `tonemap_opencl` or
+  `tonemap_cuda` options) converts in software when that is allowed and
+  otherwise refuses, where the removed `tonemap_vaapi` chain converted on the
+  GPU. Software attempts with an empty `Source` keep the best-effort chain.
+- Software luminance tone mapping requires `ToneMap.AllowSoftware` (SDR base
   layers only normalize gamut with `zscale`, so they remain allowed);
   otherwise the attempt fails before ffmpeg starts as `unsupported` wrapping
   `ErrToneMapUnsupported`.

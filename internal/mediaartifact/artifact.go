@@ -94,6 +94,11 @@ type Failure struct {
 	// stored that the kind no longer trusts. No current writer may store
 	// them, or a failure could overwrite a verdict settled meanwhile.
 	ReplacesUnusable []string
+	// Defer, when positive, records a refusal that says nothing about the
+	// file, such as a setting that turns the work off: the file is retried
+	// after exactly Defer, and the refusal neither counts as a failure nor
+	// escalates the backoff.
+	Defer time.Duration
 }
 
 // State is what a stored artifact means for a file now.
@@ -131,8 +136,12 @@ func (a *Artifact) State(identity Identity, node string, now time.Time) State {
 // NextFailure returns the failure count and retry time to record for
 // failure, given the row stored before it. Backoff escalates only over one
 // server's consecutive failures on unchanged inputs, and a failure inside the
-// current backoff window (a forced analysis) does not escalate it.
+// current backoff window (a forced analysis) does not escalate it. A deferral
+// (Failure.Defer) records no failure count and retries after its own delay.
 func NextFailure(previous *Artifact, failure Failure) (int, time.Time) {
+	if failure.Defer > 0 {
+		return 0, failure.At.Add(failure.Defer)
+	}
 	if previous == nil || previous.Status != StatusFailed ||
 		previous.RecordedBy != failure.RecordedBy ||
 		previous.Identity != failure.Identity {

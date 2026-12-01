@@ -31,7 +31,6 @@ func TestExtractStillClassifiesFailures(t *testing.T) {
 			wrapReason(chapterThumbnailNodeCapacityExhaustedReason, fmt.Errorf("%w for chapter thumbnail extraction", errNoTranscodeNode)), ErrExtractionUnavailable},
 		{"node response naming itself unavailable", chapterThumbnailNodeUnavailableReason, errors.New("remote 400"), nil},
 		{"undecodable data", reasonDecodeInvalidData, errors.New("invalid data"), ErrUndecodableFile},
-		{"hdr policy disabled reason wraps sentinel", reasonHDRPolicyDisabled, errors.New("hdr disabled"), ErrHDRDisabled},
 		{"probe failure", reasonFFmpegProbeFailed, errors.New("probe"), nil},
 	} {
 		s := &Service{extractFrameFunc: func(context.Context, *models.MediaFile, float64, string) ([]byte, string, error) {

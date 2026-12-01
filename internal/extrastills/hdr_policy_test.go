@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/chapterthumbs"
@@ -47,11 +48,13 @@ func (f *stubHDRFrames) ExtractStill(_ context.Context, file *models.MediaFile, 
 
 type stubPosterFailures struct {
 	recorded []int
+	failures []mediaartifact.Failure
 }
 
 func (f *stubPosterFailures) Upsert(context.Context, mediaartifact.Artifact) error { return nil }
 func (f *stubPosterFailures) RecordFailure(_ context.Context, failure mediaartifact.Failure) error {
 	f.recorded = append(f.recorded, failure.MediaFileID)
+	f.failures = append(f.failures, failure)
 	return nil
 }
 
@@ -104,5 +107,34 @@ func TestPosterPassHDRDisabledPreservesFailureStreak(t *testing.T) {
 	}
 	if len(frames.tried) != 4 || frames.tried[3] != 4 {
 		t.Fatalf("tried = %v, want pass to stop after 3 real SDR failures across the HDR skip (without trying movie 5)", frames.tried)
+	}
+}
+
+// An HDR-disabled skip is a setting, not a failure of the file: recording it
+// must not grow the frame-poster backoff toward a week, or HDR movies wait
+// days for posters after the policy is enabled again.
+func TestPosterPassHDRDisabledDoesNotEscalateBackoff(t *testing.T) {
+	store := &stubPosterStore{pending: []catalog.PendingFramePoster{{ContentID: "hdr-1", FileID: 1, Duration: 600}}}
+	failures := &stubPosterFailures{}
+	pass := &posterPass{items: store, files: stubFileLoader{}, frames: &stubHDRFrames{hdrIDs: map[int]bool{1: true}}, failures: failures}
+
+	if _, err := pass.run(t.Context(), 10); err != nil {
+		t.Fatalf("run() error = %v", err)
+	}
+	if len(failures.failures) != 1 {
+		t.Fatalf("recorded failures = %d, want 1", len(failures.failures))
+	}
+	now := time.Now()
+	skip := failures.failures[0]
+	skip.At = now
+	expired := now.Add(-time.Minute)
+	previous := &mediaartifact.Artifact{
+		Key: framePosterKey, Identity: skip.Identity, Status: mediaartifact.StatusFailed,
+		FailureCount: 5, RetryAfter: &expired, RecordedBy: framePosterRecorder,
+	}
+	count, retryAfter := mediaartifact.NextFailure(previous, skip)
+	if count > previous.FailureCount || retryAfter.After(now.Add(retryDelay)) {
+		t.Fatalf("NextFailure() = %d, retry in %s; want no escalation past %d and a retry within %s",
+			count, retryAfter.Sub(now), previous.FailureCount, retryDelay)
 	}
 }

@@ -37,8 +37,9 @@ type ToneMap struct {
 	// Source is the base signal tonemap.ResolveSource classified the input's
 	// video as. With it, Images and Sheets convert according to the source's
 	// actual transfer, primaries, range, and Dolby Vision RPU rather than
-	// assuming PQ. Empty keeps the best-effort software chains for sources
-	// whose catalog facts cannot classify them.
+	// assuming PQ. Empty, for sources whose catalog facts cannot classify
+	// them (or a request from an older core), keeps the best-effort software
+	// chains on software attempts; an Images hardware attempt assumes PQ.
 	Source tonemap.SourceKind `json:"source,omitempty"`
 }
 

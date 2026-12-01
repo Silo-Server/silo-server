@@ -165,6 +165,25 @@ type SourceResolution struct {
 	PreflightRequired bool
 }
 
+// SampledFrameSource classifies file's base signal for sampled frames
+// (trickplay sheets and chapter, marker, and extra stills). A candidate that
+// playback would confirm by decoding frames first is taken as it is, since
+// sampled frames have always been best effort. A file the facts cannot
+// classify, such as a legacy row without Dolby Vision presence flags, stays
+// unclassified, except a Profile 5 one: its base is not a signal any chain
+// without its RPU can show, so it takes the Dolby Vision signal and an
+// RPU-applying executor.
+func SampledFrameSource(file *models.MediaFile) SourceKind {
+	if file == nil {
+		return ""
+	}
+	source := ResolveSource(MetadataForFile(file)).Kind
+	if source == "" && file.PrimaryDVProfile() == 5 {
+		return SourceDolbyVision
+	}
+	return source
+}
+
 // MetadataForFile extracts tone-map classification facts from a media file's
 // primary video track, retaining an HDR fallback for legacy catalog rows.
 func MetadataForFile(file *models.MediaFile) SourceMetadata {

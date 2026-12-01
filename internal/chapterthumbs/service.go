@@ -764,8 +764,6 @@ func (s *Service) ExtractStill(ctx context.Context, file *models.MediaFile, seek
 	switch {
 	case errors.Is(err, ErrHDRDisabled):
 		return nil, err
-	case reason == reasonHDRPolicyDisabled:
-		return nil, fmt.Errorf("%w: %w", ErrHDRDisabled, err)
 	case errors.Is(err, errNoTranscodeNode):
 		return nil, fmt.Errorf("%w: %w", ErrExtractionUnavailable, err)
 	case reason == reasonDecodeInvalidData:
@@ -803,7 +801,7 @@ func (s *Service) extractFrameAtWidth(
 	toneMap := needsTonemap(file) && hdrPolicy == chapterThumbnailHDRPolicyBestEffort
 	var toneMapSource tonemap.SourceKind
 	if toneMap {
-		toneMapSource = toneMapSourceForFile(file)
+		toneMapSource = tonemap.SampledFrameSource(file)
 	}
 	allowSoftwareToneMap := toneMap && s.chapterThumbnailSoftwareToneMapEnabled(ctx)
 	bitDepth := primaryVideoBitDepth(file)
@@ -849,21 +847,6 @@ func (s *Service) extractFrameAtWidth(
 	}
 
 	return nil, reason, err
-}
-
-// toneMapSourceForFile classifies file's primary video base signal for HDR
-// tone mapping, matching trickplay's sheetsToneMap classification: a legacy
-// Profile 5 row without Dolby Vision presence flags still requires an
-// RPU-applying executor rather than producing green and magenta images.
-func toneMapSourceForFile(file *models.MediaFile) tonemap.SourceKind {
-	if file == nil {
-		return ""
-	}
-	source := tonemap.ResolveSource(tonemap.MetadataForFile(file)).Kind
-	if source == "" && file.PrimaryDVProfile() == 5 {
-		return tonemap.SourceDolbyVision
-	}
-	return source
 }
 
 func primaryVideoBitDepth(file *models.MediaFile) int {
