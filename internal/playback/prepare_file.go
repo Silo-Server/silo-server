@@ -444,7 +444,7 @@ func PrepareFile(ctx context.Context, opts TranscodeOpts, outputPath string) err
 			logs.event("ffmpeg process exit error", formatWaitError(err))
 			retained := stderr.String()
 			if tail := truncateStderr(retained); tail != "" {
-				return classifyFFmpegFailure(fmt.Errorf("%w: %w (stderr: %s)", ErrTranscodeFailed, err, tail), retained)
+				return classifyGenerationFailure(fmt.Errorf("%w: %w (stderr: %s)", ErrTranscodeFailed, err, tail), runOpts, retained)
 			}
 			return fmt.Errorf("%w: %w", ErrTranscodeFailed, err)
 		}
