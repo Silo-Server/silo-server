@@ -191,7 +191,7 @@ func runTranscodeStartup(ctx context.Context, pipeline *AutoTranscodePipeline, s
 		failedDevice := session.Opts().HWDevice
 		next := false
 		if !wasRunning {
-			if pipeline.AdvanceAfterFailure(failedDevice) {
+			if pipeline.RetryOnCPUComposite(err) || pipeline.AdvanceAfterFailure(failedDevice) {
 				attempt = pipeline.Current()
 				next = true
 			} else if decodeRetry := legacyDecodeRetryPipeline(startup.LegacyRetry, pipeline, legacyRetryUsed, attempt, err); decodeRetry.Enabled() {
@@ -245,8 +245,12 @@ func runTranscodeStartup(ctx context.Context, pipeline *AutoTranscodePipeline, s
 var hardwareDecodeUnsupportedMarkers = []string{
 	"Hardware is lacking required capabilities",
 	ffmpegAV1HardwareDecodeUnavailable,
-	"Impossible to convert between the formats supported by the filter",
+	ffmpegFormatNegotiationFailure,
 }
+
+// ffmpegFormatNegotiationFailure is the line FFmpeg prints when two linked
+// filters share no pixel format, colorspace or range it can convert between.
+const ffmpegFormatNegotiationFailure = "Impossible to convert between the formats supported by the filter"
 
 // ffmpegAV1HardwareDecodeUnavailable is the line FFmpeg's native AV1 decoder
 // prints when the GPU has no AV1 decoder (an Intel Coffee Lake UHD 630, for
@@ -288,6 +292,44 @@ func classifyFFmpegFailure(err error, stderr string) error {
 	return err
 }
 
+// ErrGPUCompositeFailed marks an FFmpeg failure of a generation that
+// composited bitmap subtitles on the GPU with overlay_cuda and could not
+// configure its filter graph. errors.Is finds it on the same errors as
+// ErrHardwareDecodeUnsupported; NewSoftwareDecodeRetryPipeline answers it
+// first.
+var ErrGPUCompositeFailed = errors.New("GPU subtitle composite failed")
+
+// gpuCompositeFailure reports whether a generation that ran with opts
+// composited bitmap subtitles with overlay_cuda and its stderr says FFmpeg
+// could not configure the filter graph. The one-frame probe that enabled
+// overlay_cuda cannot prove every source's graph, so this is how a real
+// graph's failure shows.
+func gpuCompositeFailure(opts TranscodeOpts, stderr string) bool {
+	return nvencGPUOverlayActive(opts) &&
+		(strings.Contains(stderr, ffmpegFilterSetupFailure) || strings.Contains(stderr, ffmpegFormatNegotiationFailure))
+}
+
+// classifyGenerationFailure classifies an FFmpeg failure like
+// classifyFFmpegFailure and also marks it with ErrGPUCompositeFailed when the
+// generation that ran with opts failed its GPU subtitle composite.
+func classifyGenerationFailure(err error, opts TranscodeOpts, stderr string) error {
+	err = classifyFFmpegFailure(err, stderr)
+	if err != nil && gpuCompositeFailure(opts, stderr) {
+		return &gpuCompositeFailedError{err: err}
+	}
+	return err
+}
+
+type gpuCompositeFailedError struct{ err error }
+
+func (e *gpuCompositeFailedError) Error() string { return e.err.Error() }
+
+func (e *gpuCompositeFailedError) Unwrap() error { return e.err }
+
+func (e *gpuCompositeFailedError) Is(target error) bool {
+	return target == ErrGPUCompositeFailed
+}
+
 type hardwareDecodeUnsupportedError struct{ err error }
 
 func (e *hardwareDecodeUnsupportedError) Error() string { return e.err.Error() }
@@ -306,9 +348,26 @@ func (e *hardwareDecodeUnsupportedError) Is(target error) bool {
 // reaches software when it does not. The pipeline keeps its own cache, so an
 // explicit setting never changes what hw_accel=auto prefers.
 //
+// A failed GPU subtitle composite (ErrGPUCompositeFailed) is answered first:
+// the same GPU decode and encoder with the subtitle composited on the CPU, then
+// the order above when the attempt was HardwareDecodeRetryEligible. A
+// tone-mapped attempt gets only the first stage, because its graph names its
+// executor.
+//
 // The returned pipeline is disabled (Enabled reports false) when the cause is
 // any other failure or the attempt was not HardwareDecodeRetryEligible.
 func NewSoftwareDecodeRetryPipeline(failed TranscodeOpts, cause error) *AutoTranscodePipeline {
+	if errors.Is(cause, ErrGPUCompositeFailed) && !failed.gpuCompositeFailed {
+		retry := failed
+		retry.gpuCompositeFailed = true
+		pipeline := &AutoTranscodePipeline{base: retry, cache: newAutoTranscodePipelineCache(), enabled: true}
+		pipeline.stages = []autoTranscodeStage{autoTranscodeFullHardware}
+		if HardwareDecodeRetryEligible(failed) {
+			pipeline.stages = append(pipeline.stages, autoTranscodeMixed, autoTranscodeSoftware)
+		}
+		pipeline.cacheKey = autoTranscodePipelineCacheKey(retry)
+		return pipeline
+	}
 	if !IsHardwareDecodeUnsupported(cause) || !HardwareDecodeRetryEligible(failed) {
 		return &AutoTranscodePipeline{base: failed}
 	}

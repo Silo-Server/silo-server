@@ -143,6 +143,12 @@ type TranscodeOpts struct {
 	// stream tokens never freeze it: a reconstruct under auto rebuilds the
 	// pipeline and derives it again from live configuration.
 	nvencSoftwareDecode bool
+	// gpuCompositeFailed moves NVENC bitmap subtitle burn-in from overlay_cuda
+	// to the CPU composite after a generation that composited on CUDA could
+	// not configure its filter graph (see gpuCompositeFailure). Hardware
+	// decode and NVENC stay. Unexported like nvencSoftwareDecode, so a fresh
+	// start probes overlay_cuda again.
+	gpuCompositeFailed bool
 	// gpuDecodeFailed moves a running QSV or VAAPI session to CPU decode after
 	// its GPU-decoded generation failed (see gpuDecodeFailedFilterSetupLocked).
 	// On VAAPI it also stops FFmpeg rotating the CPU-decoded frames by the
@@ -2322,6 +2328,9 @@ func resolveNVENCOverlayCUDA(opts TranscodeOpts) TranscodeOpts {
 // in system memory; SDR Dolby Vision base layers under tone mapping already
 // download for CPU gamut conversion.
 func nvencGPUOverlayActive(opts TranscodeOpts) bool {
+	if opts.gpuCompositeFailed {
+		return false
+	}
 	switch opts.nvencOverlayCUDAState {
 	case nvencOverlayCUDAEnabled:
 		return true
@@ -2335,7 +2344,7 @@ func nvencGPUOverlayActive(opts TranscodeOpts) bool {
 // nvencGPUOverlayEligible reports whether an NVENC transcode's options allow
 // the overlay_cuda composite, before asking whether FFmpeg supports it.
 func nvencGPUOverlayEligible(opts TranscodeOpts) bool {
-	if opts.HWAccel != transcodeHWNVENC || opts.SoftwareVideoDecode || !bitmapBurnInActive(opts) {
+	if opts.HWAccel != transcodeHWNVENC || opts.SoftwareVideoDecode || opts.gpuCompositeFailed || !bitmapBurnInActive(opts) {
 		return false
 	}
 	return opts.ToneMapMode == "" || (opts.ToneMapMode == tonemap.ModeHardware && !tonemap.IsSDRSource(opts.ToneMapSourceKind))
@@ -2911,7 +2920,7 @@ func (s *TranscodeSession) getManifest(currentGeneration bool) ([]byte, error) {
 				if s.waitErr != nil {
 					retained := s.stderr.String()
 					if stderr := truncateStderr(retained); stderr != "" {
-						return nil, classifyFFmpegFailure(fmt.Errorf("%w: %w (stderr: %s)", ErrTranscodeFailed, s.waitErr, stderr), retained)
+						return nil, classifyGenerationFailure(fmt.Errorf("%w: %w (stderr: %s)", ErrTranscodeFailed, s.waitErr, stderr), s.opts, retained)
 					}
 					return nil, fmt.Errorf("%w: %w", ErrTranscodeFailed, s.waitErr)
 				}
@@ -4482,16 +4491,29 @@ func (s *TranscodeSession) gpuDecodeFailedFilterSetupLocked() bool {
 		strings.Contains(stderr, ffmpegAV1HardwareDecodeUnavailable)
 }
 
+// gpuCompositeFailedLocked reports whether the last generation composited
+// bitmap subtitles with overlay_cuda and exited by itself because FFmpeg could
+// not configure its filter graph. The same command fails the same way, so the
+// restart moves the subtitle to the CPU composite and keeps hardware decode
+// and NVENC. The caller holds s.mu.
+func (s *TranscodeSession) gpuCompositeFailedLocked() bool {
+	if s.running || s.waitErr == nil || s.stderr == nil {
+		return false
+	}
+	return gpuCompositeFailure(s.opts, s.stderr.String())
+}
+
 // crashState reports, in one read, whether FFmpeg exited with an error and has
 // not been restarted, and whether the next restart would then move the session
-// from GPU to CPU decode (see gpuDecodeFailedFilterSetupLocked).
+// to a CPU path: CPU decode (see gpuDecodeFailedFilterSetupLocked) or the CPU
+// subtitle composite (see gpuCompositeFailedLocked).
 func (s *TranscodeSession) crashState() (crashed, restartsOnCPU bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.running || s.waitErr == nil {
 		return false, false
 	}
-	return true, s.gpuDecodeFailedFilterSetupLocked()
+	return true, s.gpuDecodeFailedFilterSetupLocked() || s.gpuCompositeFailedLocked()
 }
 
 // restartToneMapValidationTimeout bounds the tone-map source recheck on a
@@ -4531,6 +4553,7 @@ func (s *TranscodeSession) restart(
 	s.restarting = flight
 	opts := s.opts
 	decodeOnCPU := s.gpuDecodeFailedFilterSetupLocked()
+	compositeOnCPU := s.gpuCompositeFailedLocked()
 	cancelCurrent := s.cancel
 	done := s.done
 	s.mu.Unlock()
@@ -4539,6 +4562,9 @@ func (s *TranscodeSession) restart(
 		// before the tone-map recheck below, so it validates the route this
 		// restart will run.
 		opts.gpuDecodeFailed = true
+	}
+	if compositeOnCPU {
+		opts.gpuCompositeFailed = true
 	}
 	// A tone-map recipe is valid only for the frozen source revision. Recheck it
 	// while the current process is still serving so replacement bytes can never
@@ -5081,6 +5107,7 @@ func (s *TranscodeSession) manifestTimeoutError(timeout time.Duration) error {
 	s.mu.Lock()
 	running := s.running
 	waitErr := s.waitErr
+	opts := s.opts
 	retained := ""
 	if s.stderr != nil {
 		retained = s.stderr.String()
@@ -5090,7 +5117,7 @@ func (s *TranscodeSession) manifestTimeoutError(timeout time.Duration) error {
 
 	switch {
 	case waitErr != nil && stderr != "":
-		return classifyFFmpegFailure(fmt.Errorf("%w after %s: ffmpeg exited: %w (stderr: %s)", ErrManifestNotReady, timeout, waitErr, stderr), retained)
+		return classifyGenerationFailure(fmt.Errorf("%w after %s: ffmpeg exited: %w (stderr: %s)", ErrManifestNotReady, timeout, waitErr, stderr), opts, retained)
 	case waitErr != nil:
 		return fmt.Errorf("%w after %s: ffmpeg exited: %w", ErrManifestNotReady, timeout, waitErr)
 	case running:

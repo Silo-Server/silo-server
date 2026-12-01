@@ -416,3 +416,57 @@ func TestCrashCleanupLeavesARestartsCPUFallbackToItsMonitor(t *testing.T) {
 		})
 	}
 }
+
+// An NVENC generation that composited bitmap subtitles with overlay_cuda and
+// then failed its filter graph fails the same way when restarted, so the exit
+// monitor restarts it with the subtitle composited on the CPU and keeps GPU
+// decode and NVENC.
+func TestLocalExitMonitorRestartsFailedGPUCompositeOnCPUComposite(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const sessionID = "composite-local"
+		dir := t.TempDir()
+		argsPath := filepath.Join(dir, "restart-args")
+		ffmpegPath := filepath.Join(dir, "ffmpeg")
+		script := "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"" + argsPath + "\"\n"
+		if err := os.WriteFile(ffmpegPath, []byte(script), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		exited := make(chan struct{})
+		close(exited)
+		stderr := newBoundedTailBuffer(0)
+		_, _ = stderr.Write([]byte("[fc#0 @ 0x5684e1561f40] Error reinitializing filters!\n"))
+		s := &TranscodeSession{
+			outputDir: dir, done: exited, waitErr: errors.New("exit status 218"), stderr: stderr,
+			lastRequestedSegment: 12,
+			opts: TranscodeOpts{
+				InputPath: "/nonexistent/input.mkv", OutputDir: dir, SessionID: sessionID,
+				SourceVideoCodec: "h264", TargetCodecVideo: "h264", TargetCodecAudio: "aac", SegmentDuration: 2,
+				FFmpegPath: ffmpegPath, HWAccel: transcodeHWNVENC,
+				SubtitleTrackIndex: 0, SubtitleBurnIn: true, SubtitleCodec: "dvd_subtitle",
+				nvencOverlayCUDAState: nvencOverlayCUDAEnabled,
+			},
+		}
+		m := NewTranscodeManager()
+		m.RegisterTranscodeSession(sessionID, s)
+		m.MonitorLocalTranscodeExit(sessionID, s)
+		time.Sleep(3 * time.Second) //nolint:forbidigo // synctest advances virtual time past the monitor's two-second delay
+		synctest.Wait()
+
+		if m.GetTranscodeSession(sessionID) != s {
+			t.Fatal("the exit monitor dropped a session it could restart on the CPU composite")
+		}
+		args, err := os.ReadFile(argsPath)
+		if err != nil {
+			t.Fatalf("the exit monitor did not restart the session: %v", err)
+		}
+		restart := "\n" + string(args)
+		if strings.Contains(restart, "overlay_cuda") {
+			t.Fatalf("the restart repeated the overlay_cuda graph that had just failed:\n%s", restart)
+		}
+		for _, want := range []string{"\n-hwaccel\ncuda\n", "hwdownload", "hwupload_cuda", "\nh264_nvenc\n"} {
+			if !strings.Contains(restart, want) {
+				t.Fatalf("the restart is missing %q; it should keep GPU decode and NVENC:\n%s", want, restart)
+			}
+		}
+	})
+}
