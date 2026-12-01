@@ -39,6 +39,10 @@ func TestRecipeValidateErrorsDoNotEchoValues(t *testing.T) {
 		{"seasonal holiday end", "seasonal_themed", `{"custom_holidays":[{"name":"zzholiday","start":"01-01","end":"zz-zz","list_url":"https://mdblist.com/lists/a/b"}]}`, "zz-zz", "custom holiday 1"},
 		{"seasonal holiday list_url", "seasonal_themed", `{"custom_holidays":[{"name":"zzholiday","start":"01-01","end":"01-02","list_url":"https://zzhost.example/x"}]}`, "zzhost", "custom holiday 1"},
 		{"custom_filter filter shape", "custom_filter", `{"filter":[1]}`, "interface", "filter"},
+		// A map's keys are admin-typed, so a wrong-typed value under one names
+		// only the config key that holds the map.
+		{"seasonal vibes wrong type", "seasonal_themed", `{"vibes":{"zztheme":7}}`, "zztheme", "vibes"},
+		{"seasonal theme_dates wrong type", "seasonal_themed", `{"theme_dates":{"zztheme":{"start":7}}}`, "zztheme", "theme_dates"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			assertValidateRejectsWithoutEcho(t, tc.recipe, tc.config, tc.rejected, tc.wantKey)

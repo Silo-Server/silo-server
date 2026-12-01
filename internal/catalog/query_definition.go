@@ -655,7 +655,7 @@ func NormalizeLegacySectionFilter(config json.RawMessage) (QueryDefinition, erro
 	}
 	if len(config) > 0 {
 		if err := json.Unmarshal(config, &legacy); err != nil {
-			return QueryDefinition{}, configDecodeError(err)
+			return QueryDefinition{}, ConfigDecodeError(err, invalidQueryDefinitionText)
 		}
 	}
 

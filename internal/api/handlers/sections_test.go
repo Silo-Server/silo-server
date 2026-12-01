@@ -109,6 +109,9 @@ func TestPreviewAdminSectionValidatesLikeSave(t *testing.T) {
 	}{
 		{"random sort", `{"media_scope":"series","match":"all","groups":[],"sort":{"field":"random","order":"desc"}}`, 0, "invalid_config", "random"},
 		{"last_air_date not a date", `{"media_scope":"series","match":"all","groups":[{"match":"all","rules":[{"field":"last_air_date","op":"lt","value":"tomorrow"}]}],"sort":{"field":"added_at","order":"desc"}}`, 0, "invalid_config", ""},
+		// The shared continue_type check decodes every config; a wrong-typed
+		// key must not come back as the decoder's Go type names.
+		{"wrong-typed media_scope", `{"media_scope":7}`, 0, "invalid_config", "Go struct field"},
 		{"valid custom filter", valid, 1, "", ""},
 	}
 	for _, tt := range tests {

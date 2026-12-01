@@ -3,7 +3,6 @@ package recipes
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -134,19 +133,12 @@ func oneOf(field, value string, allowed ...string) error {
 }
 
 // decodeParams decodes a recipe's params into dst. A failure names the recipe
-// and, for a wrong-typed value, the config key. The decoder's own text carries
-// the rejected number, a character of the input and Go type names, which an
-// API response must not repeat.
+// and, for a wrong-typed value, the config key, never the rejected input.
 func decodeParams(recipe string, raw json.RawMessage, dst any) error {
-	err := json.Unmarshal(raw, dst)
-	if err == nil {
-		return nil
+	if err := json.Unmarshal(raw, dst); err != nil {
+		return fmt.Errorf("%s: %w", recipe, catalog.ConfigDecodeError(err, "config is not valid"))
 	}
-	var typeErr *json.UnmarshalTypeError
-	if errors.As(err, &typeErr) && typeErr.Field != "" {
-		return fmt.Errorf("%s: %s has the wrong type", recipe, typeErr.Field)
-	}
-	return fmt.Errorf("%s: config is not valid", recipe)
+	return nil
 }
 
 // Recipe is the contract every section type implements.
