@@ -244,9 +244,24 @@ func TestDirectDownloadLinkDelivery(t *testing.T) {
 		t.Fatal(err)
 	}
 	valid := sign("s5", "p-kid", 42)
+	// Tamper by changing one character in the middle of the signature.
+	//
+	// Not the last characters: an HMAC-SHA256 signature is 32 bytes, so its
+	// base64url encoding is 43 characters and the last one carries only four
+	// significant bits. Four characters decode to the same trailing byte, and
+	// the JWT parser ignores the unused bits, so overwriting the tail leaves
+	// the decoded signature unchanged for about one link in 1,024, and that
+	// link still validates. A character in the middle carries all six bits, so
+	// a different one always changes the decoded signature.
+	middle := len(valid) - 20
+	flipped := byte('A')
+	if valid[middle] == flipped {
+		flipped = 'B'
+	}
+	tampered := valid[:middle] + string(flipped) + valid[middle+1:]
 	for name, dl := range map[string]string{
 		"expired":      expired,
-		"tampered":     valid[:len(valid)-2] + "xx",
+		"tampered":     tampered,
 		"access token": access,
 		"empty":        "",
 	} {
