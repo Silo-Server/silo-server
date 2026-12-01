@@ -398,7 +398,7 @@ func (s *Service) ImportReader(ctx context.Context, r io.Reader, opts ImportOpti
 		bundle.LibraryLinks = nil
 
 		reportProgress("Finalizing catalog import", currentWork, totalWork)
-		if err := catalog.RestoreEpisodeMemberships(ctx, tx, importedFolderIDs(folderIDMap)); err != nil {
+		if err := restoreEpisodeMemberships(ctx, tx, importedFolderIDs(folderIDMap)); err != nil {
 			return nil, err
 		}
 		if err := tx.Commit(ctx); err != nil {
@@ -617,7 +617,7 @@ func (s *Service) ImportReader(ctx context.Context, r io.Reader, opts ImportOpti
 	}
 	currentWork++
 	reportProgress("Finalizing catalog import", currentWork, totalWork)
-	if err := catalog.RestoreEpisodeMemberships(ctx, tx, importedFolderIDs(folderIDMap)); err != nil {
+	if err := restoreEpisodeMemberships(ctx, tx, importedFolderIDs(folderIDMap)); err != nil {
 		return nil, err
 	}
 
@@ -721,6 +721,18 @@ func importEpisodeProviderIDs(ctx context.Context, tx pgx.Tx, episodes []Episode
 		}
 	}
 	return nil
+}
+
+// restoreEpisodeMemberships adds the episode memberships the imported files
+// imply. The import has just written its rows in this transaction, while the
+// planner still has the statistics from before it, which can be sized for a
+// small fraction of those rows. ANALYZE in the transaction counts the
+// transaction's own rows.
+func restoreEpisodeMemberships(ctx context.Context, tx pgx.Tx, folderIDs []int) error {
+	if _, err := tx.Exec(ctx, "ANALYZE media_items, episodes, media_files"); err != nil {
+		return fmt.Errorf("analyzing imported catalog tables: %w", err)
+	}
+	return catalog.RestoreEpisodeMemberships(ctx, tx, folderIDs)
 }
 
 // importedFolderIDs returns the local IDs of the libraries an import wrote.

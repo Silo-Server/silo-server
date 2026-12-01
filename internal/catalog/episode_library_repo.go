@@ -158,6 +158,15 @@ func RestoreEpisodeMemberships(ctx context.Context, tx pgx.Tx, folderIDs []int) 
 		}
 		seriesIDs = append(append(seriesIDs, inserted...), spanned...)
 	}
+	if len(seriesIDs) == 0 {
+		return nil
+	}
+	// The recompute joins the memberships just added. Planned with the
+	// statistics from before a bulk import, it reads every membership once
+	// per series.
+	if _, err := tx.Exec(ctx, "ANALYZE episode_libraries"); err != nil {
+		return fmt.Errorf("analyzing episode library membership: %w", err)
+	}
 	return RecomputeSeriesEpisodeMembershipDenorms(ctx, tx, seriesIDs)
 }
 
