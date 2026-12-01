@@ -113,7 +113,7 @@ func TestQSVToneMapBitmapSubtitlesCompositeOnOpenCL(t *testing.T) {
 	}
 
 	wantPGS := "[0:v:0]" + tonemap.IntelOpenCLToneMapFilter(tonemap.SourcePQ, 1080) + ",split=3[bsmain][bsref1][bsref2];" +
-		gpuPGSFitSubgraph(0, false, openCLBitmapSubtitleUploadFilter) +
+		gpuPGSFitSubgraph(0, openCLBitmapSubtitleUploadFilter) +
 		"[bsmain][sub]overlay_opencl=eof_action=pass," +
 		tonemap.IntelOpenCLReturnFilter() + "," + tonemap.QSVInteropFilter() + "," + tonemap.HDRMetadataRemovalFilter() + "[vout]"
 	if got := graphFor(tonemap.SourcePQ, "1080p", "hdmv_pgs_subtitle", false); got != wantPGS {
@@ -475,17 +475,13 @@ func pgsComposite(index int) string {
 
 // gpuPGSFitSubgraph is the independent expected GPU PGS canvas-fitting and
 // transparent-padding subgraph feeding [sub] before a GPU overlay filter.
-func gpuPGSFitSubgraph(index int, useScale2Ref bool, subUpload string) string {
+func gpuPGSFitSubgraph(index int, subUpload string) string {
 	seed := fmt.Sprintf(
 		"[0:s:%d]split[bfg][bbg];[bbg]scale=w=1:h=1:flags=neighbor:eval=frame,format=rgba,lut=c0=0:c1=0:c2=0:c3=0[bpx];",
 		index,
 	)
 	scaleStage := "[bpx][bsref1]scale=w=rw:h=rh:flags=neighbor:eval=frame,format=rgba[bcanvas];" +
 		"[bfg][bsref2]scale=w='min(rw,iw*rw/(ih*rdar))':h='min(rh,ih*rdar*rh/iw)':eval=frame,format=rgba[bsub];"
-	if useScale2Ref {
-		scaleStage = "[bpx][bsref1]scale2ref=w=iw:h=ih:flags=neighbor:eval=frame[bcanvas][bssink1];[bssink1]nullsink;" +
-			"[bfg][bsref2]scale2ref=w='min(iw,main_w*iw/(main_h*dar))':h='min(ih,main_h*dar*ih/main_w)':eval=frame[bsub][bssink2];[bssink2]nullsink;"
-	}
 	return seed + scaleStage +
 		"[bcanvas][bsub]overlay=x=(main_w-overlay_w)/2:y=(main_h-overlay_h)/2:format=rgb:eof_action=pass," +
 		subUpload + "[sub];"
@@ -846,7 +842,7 @@ var buildFFmpegArgsEmitsRecipeTokensCases = []ffmpegArgsTokenCase{
 		},
 		want: []string{
 			"-filter_complex [0:v:0]deinterlace_vaapi=rate=frame:auto=1[vdeint];[vdeint]scale_vaapi=w=-2:h=720:format=nv12,split=3[bsmain][bsref1][bsref2];" +
-				gpuPGSFitSubgraph(1, false, vaapiBitmapSubtitleUploadFilter) +
+				gpuPGSFitSubgraph(1, vaapiBitmapSubtitleUploadFilter) +
 				"[bsmain][sub]overlay_vaapi=eof_action=pass,scale_vaapi=format=nv12[vout]",
 			"-map [vout]", "-c:v h264_vaapi",
 		},
@@ -874,7 +870,7 @@ var buildFFmpegArgsEmitsRecipeTokensCases = []ffmpegArgsTokenCase{
 		},
 		want: []string{
 			"-filter_complex [0:v:0]deinterlace_vaapi=rate=frame:auto=1[vdeint];[vdeint]scale_vaapi=w=-2:h=720:format=nv12,split=3[bsmain][bsref1][bsref2];" +
-				gpuPGSFitSubgraph(1, false, vaapiBitmapSubtitleUploadFilter) +
+				gpuPGSFitSubgraph(1, vaapiBitmapSubtitleUploadFilter) +
 				"[bsmain][sub]overlay_vaapi=eof_action=pass,scale_vaapi=format=nv12,hwmap=derive_device=qsv,format=qsv[vout]",
 			"-c:v h264_qsv",
 		},
@@ -902,7 +898,7 @@ var buildFFmpegArgsEmitsRecipeTokensCases = []ffmpegArgsTokenCase{
 		want: []string{
 			"-init_hw_device cuda=cu:1 -filter_hw_device cu -hwaccel cuda -hwaccel_device cu -hwaccel_output_format cuda -noautorotate",
 			"-filter_complex [0:v:0]bwdif_cuda=mode=send_frame:deint=interlaced[vdeint];[vdeint]scale_cuda=w=-2:h=720:format=yuv420p,split=3[bsmain][bsref1][bsref2];" +
-				gpuPGSFitSubgraph(0, false, cudaBitmapSubtitleUploadFilter) +
+				gpuPGSFitSubgraph(0, cudaBitmapSubtitleUploadFilter) +
 				"[bsmain][sub]overlay_cuda=eof_action=pass,scale_cuda=format=nv12[vout]",
 			"-map [vout]", "-c:v h264_nvenc",
 		},
@@ -942,7 +938,7 @@ var buildFFmpegArgsEmitsRecipeTokensCases = []ffmpegArgsTokenCase{
 			"-init_hw_device cuda=cu:GPU-test-uuid -filter_hw_device cu -hwaccel cuda -hwaccel_device cu -hwaccel_output_format cuda -noautorotate",
 			"-filter_complex [0:v:0]" + tonemap.SourceParameters(tonemap.SourcePQ) + "," + tonemap.CUDAFilter(tonemap.SourcePQ) +
 				",scale_cuda=w=-2:h=1080:format=yuv420p,split=3[bsmain][bsref1][bsref2];" +
-				gpuPGSFitSubgraph(0, false, cudaBitmapSubtitleUploadFilter) +
+				gpuPGSFitSubgraph(0, cudaBitmapSubtitleUploadFilter) +
 				"[bsmain][sub]overlay_cuda=eof_action=pass,scale_cuda=format=nv12," + tonemap.HDRMetadataRemovalFilter() + "[vout]",
 			"-c:v h264_nvenc", "-color_range tv", "-color_primaries bt709", "-color_trc bt709",
 		},
@@ -1265,25 +1261,6 @@ func TestScaleReferenceProbeDoesNotCacheAFailedStart(t *testing.T) {
 	}
 }
 
-// TestScale2RefProbeDoesNotCacheAFailedStart verifies the FFmpeg 6.x fallback
-// probe backs off without permanently caching a binary that failed to start.
-func TestScale2RefProbeDoesNotCacheAFailedStart(t *testing.T) {
-	bin := filepath.Join(t.TempDir(), "missing-ffmpeg-s2r")
-	if supportsScale2Ref(bin) {
-		t.Fatal("a missing binary reported scale2ref support")
-	}
-	scale2RefMu.Lock()
-	_, cached := scale2RefCache[bin]
-	retry, backingOff := scale2RefRetry[bin]
-	scale2RefMu.Unlock()
-	if cached {
-		t.Fatal("a scale2ref probe that could not start was cached")
-	}
-	if !backingOff || !retry.After(time.Now()) {
-		t.Fatal("a scale2ref probe that could not start is retried on the next transcode; want it to wait")
-	}
-}
-
 // TestNVENCBitmapBurnInFallsBackToCPUWhenOverlayCUDAUnavailable verifies both
 // SDR (preserving 10-bit p010le download depth) and HDR tonemap_cuda graphs
 // fall back to the CPU roundtrip when overlay_cuda is unavailable or fails
@@ -1344,24 +1321,17 @@ func TestNVENCBitmapBurnInFallsBackToCPUWhenOverlayCUDAUnavailable(t *testing.T)
 	}
 }
 
-// TestGPUPGSBurnInScale2RefAndPlainFallbacks verifies that GPU PGS canvas
-// fitting uses scale2ref on FFmpeg 6.x builds (where scale lacks reference
-// inputs) and falls back to plain 0,0 GPU overlays only when neither filter
-// syntax is available.
-func TestGPUPGSBurnInScale2RefAndPlainFallbacks(t *testing.T) {
-	prevScaleRef, prevScale2Ref := scaleReferenceSupported, scale2RefSupported
-	t.Cleanup(func() {
-		scaleReferenceSupported = prevScaleRef
-		scale2RefSupported = prevScale2Ref
-	})
+// TestGPUPGSBurnInWithoutScaleReferenceKeepsPlainOverlay verifies that the
+// GPU composites keep the plain 0,0 overlay, scaled after it, when FFmpeg's
+// scale has no reference input to fit the PGS canvas with.
+func TestGPUPGSBurnInWithoutScaleReferenceKeepsPlainOverlay(t *testing.T) {
+	prevScaleRef := scaleReferenceSupported
+	t.Cleanup(func() { scaleReferenceSupported = prevScaleRef })
 	scaleReferenceSupported = func(string) bool { return false }
 
 	backends := []struct {
 		name           string
 		opts           TranscodeOpts
-		overlay        string
-		subUpload      string
-		preScaleToken  string
 		postScaleToken string
 	}{
 		{
@@ -1371,9 +1341,6 @@ func TestGPUPGSBurnInScale2RefAndPlainFallbacks(t *testing.T) {
 				SegmentDuration: 2, HWAccel: "nvenc", TargetResolution: "720p",
 				SubtitleTrackIndex: 0, SubtitleBurnIn: true, SubtitleCodec: "hdmv_pgs_subtitle",
 			},
-			overlay:        "overlay_cuda=eof_action=pass",
-			subUpload:      cudaBitmapSubtitleUploadFilter,
-			preScaleToken:  "scale_cuda=w=-2:h=720:format=yuv420p,split=3",
 			postScaleToken: "overlay_cuda=eof_action=pass,scale_cuda=w=-2:h=720:format=nv12",
 		},
 		{
@@ -1383,9 +1350,6 @@ func TestGPUPGSBurnInScale2RefAndPlainFallbacks(t *testing.T) {
 				SegmentDuration: 2, HWAccel: "vaapi", TargetResolution: "720p",
 				SubtitleTrackIndex: 0, SubtitleBurnIn: true, SubtitleCodec: "hdmv_pgs_subtitle",
 			},
-			overlay:        "overlay_vaapi=eof_action=pass",
-			subUpload:      vaapiBitmapSubtitleUploadFilter,
-			preScaleToken:  "scale_vaapi=w=-2:h=720:format=nv12,split=3",
 			postScaleToken: "overlay_vaapi=eof_action=pass,scale_vaapi=w=-2:h=720:format=nv12",
 		},
 		{
@@ -1399,38 +1363,19 @@ func TestGPUPGSBurnInScale2RefAndPlainFallbacks(t *testing.T) {
 				ToneMapRecipeVersion: TransformationHDRToSDRToneMapRecipeVersionV3,
 				SubtitleTrackIndex:   0, SubtitleBurnIn: true, SubtitleCodec: "hdmv_pgs_subtitle",
 			},
-			overlay:        "overlay_opencl=eof_action=pass",
-			subUpload:      openCLBitmapSubtitleUploadFilter,
-			preScaleToken:  "scale_vaapi=w=-2:h=1080:format=p010",
 			postScaleToken: "overlay_opencl=eof_action=pass,scale_opencl=w=-2:h=1080,",
 		},
 	}
 
-	scale2RefSupported = func(string) bool { return true }
 	for _, tc := range backends {
-		t.Run("scale2ref/"+tc.name, func(t *testing.T) {
-			opts := tc.opts
-			opts.OutputDir = t.TempDir()
-			joined := strings.Join(buildFFmpegArgs(opts), " ")
-			wantSub := gpuPGSFitSubgraph(0, true, tc.subUpload)
-			for _, token := range []string{tc.preScaleToken, wantSub, tc.overlay} {
-				if !strings.Contains(joined, token) {
-					t.Fatalf("missing %q in:\n%s", token, joined)
-				}
-			}
-		})
-	}
-
-	scale2RefSupported = func(string) bool { return false }
-	for _, tc := range backends {
-		t.Run("plain/"+tc.name, func(t *testing.T) {
+		t.Run(tc.name, func(t *testing.T) {
 			opts := tc.opts
 			opts.OutputDir = t.TempDir()
 			joined := strings.Join(buildFFmpegArgs(opts), " ")
 			if !strings.Contains(joined, tc.postScaleToken) {
 				t.Fatalf("missing plain post-scale %q in:\n%s", tc.postScaleToken, joined)
 			}
-			for _, forbid := range []string{"split=3", "scale2ref", "rw"} {
+			for _, forbid := range []string{"split=3", "rw"} {
 				if strings.Contains(joined, forbid) {
 					t.Fatalf("plain fallback unexpectedly contains %q:\n%s", forbid, joined)
 				}

@@ -1501,8 +1501,7 @@ func probeFFmpegOverlayCUDAContext(ctx context.Context, ffmpegPath, device strin
 
 // overlayCUDASmokeArgs builds the single-frame lavfi verification graph for
 // CUDA GPU bitmap subtitle compositing. It exercises the exact CUDA device
-// init, hwupload, yuv420p/yuva420p format negotiation (compatible with both
-// upstream FFmpeg 6.x and jellyfin-ffmpeg 8.x), overlay_cuda kernel launch,
+// init, hwupload, yuv420p/yuva420p format negotiation, overlay_cuda kernel launch,
 // and NV12 output conversion without consuming an NVENC encoder session. The
 // main frame is tagged BT.601 on the GPU, as a decoded SD frame is, so the
 // colorspace negotiation FFmpeg 7.1+ runs on the real graph runs here too.

@@ -12,7 +12,6 @@ import (
 // it.
 func TestMain(m *testing.M) {
 	scaleReferenceSupported = func(string) bool { return true }
-	scale2RefSupported = func(string) bool { return false }
 	overlayCUDASupported = func(context.Context, string, string) bool { return true }
 	hardwareDeinterlaceFilter = defaultHardwareDeinterlaceFilterForTest
 	os.Exit(m.Run())

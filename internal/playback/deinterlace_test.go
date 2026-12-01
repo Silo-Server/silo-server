@@ -154,7 +154,7 @@ var hardwareDeinterlaceGraphCases = []hardwareDeinterlaceGraphCase{
 		},
 		hwFilter: "",
 		want: []string{"-filter_complex [0:v:0]scale_vaapi=w=-2:h=720:format=nv12,split=3[bsmain][bsref1][bsref2];" +
-			gpuPGSFitSubgraph(1, false, vaapiBitmapSubtitleUploadFilter) +
+			gpuPGSFitSubgraph(1, vaapiBitmapSubtitleUploadFilter) +
 			"[bsmain][sub]overlay_vaapi=eof_action=pass,scale_vaapi=format=nv12[vout]"},
 		forbid: []string{"deinterlace_vaapi", "bwdif", "hwdownload"},
 	},
