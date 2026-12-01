@@ -1,23 +1,67 @@
-import { createContext, useContext, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
 import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/utils";
 
-// One fixed stack at the bottom of the screen that every editor on the page
-// with unsaved changes adds its bar to, so two dirty editors (a season and one
-// of its episodes) show two bars instead of one on top of the other.
-const SlotContext = createContext<HTMLElement | null>(null);
+// One container that every inline editor with unsaved changes adds its bar to,
+// so two dirty editors (e.g. text edits and a chosen image) show two bars
+// instead of one on top of the other. In a page the stack floats at the bottom
+// end corner; in a dialog it docks cleanly as the dialog's footer bar.
+interface SlotContextValue {
+  slot: HTMLElement | null;
+  docked: boolean;
+  register: () => () => void;
+}
+
+const SlotContext = createContext<SlotContextValue | null>(null);
 
 const STACK_CLASS =
   "pointer-events-none fixed inset-x-0 bottom-0 z-40 flex flex-col items-stretch gap-2 px-[max(1rem,env(safe-area-inset-left,0px))] pb-[calc(1rem+env(safe-area-inset-bottom,0px))] sm:inset-x-auto sm:end-6 sm:bottom-6 sm:items-end sm:px-0 sm:pb-0";
 
-export function FloatingSaveBarSlot({ children }: { children: ReactNode }) {
+export function FloatingSaveBarSlot({
+  children,
+  variant = "floating",
+  idleFooter,
+}: {
+  children: ReactNode;
+  variant?: "floating" | "docked";
+  /** Shown in the docked footer while no editor has unsaved changes. */
+  idleFooter?: ReactNode;
+}) {
   const [slot, setSlot] = useState<HTMLElement | null>(null);
+  const [activeCount, setActiveCount] = useState(0);
+  const docked = variant === "docked";
+
+  const register = useCallback(() => {
+    setActiveCount((n) => n + 1);
+    return () => setActiveCount((n) => Math.max(0, n - 1));
+  }, []);
+
+  const ctx = useMemo<SlotContextValue>(
+    () => ({ slot, docked, register }),
+    [slot, docked, register],
+  );
+
   return (
-    <SlotContext.Provider value={slot}>
+    <SlotContext.Provider value={ctx}>
       {children}
-      <div ref={setSlot} className={STACK_CLASS} />
+      {docked ? (
+        <div className="border-border/60 bg-muted/20 shrink-0 border-t">
+          <div ref={setSlot} className="divide-border/60 divide-y empty:hidden" />
+          {activeCount === 0 && idleFooter}
+        </div>
+      ) : (
+        <div ref={setSlot} className={STACK_CLASS} />
+      )}
     </SlotContext.Provider>
   );
 }
@@ -41,7 +85,53 @@ export function FloatingSaveBar({
   savingLabel?: string;
 }) {
   const t = useT();
-  const slot = useContext(SlotContext);
+  const ctx = useContext(SlotContext);
+  const register = ctx?.register;
+
+  useEffect(() => register?.(), [register]);
+
+  const actionLabel = saving
+    ? (savingLabel ?? t("web.item.dialog.saving"))
+    : (saveLabel ?? t("web.item.editMetadata.saveChanges"));
+
+  const actionContent = saving ? (
+    (savingLabel ?? t("web.item.dialog.saving"))
+  ) : saveLabel ? (
+    saveLabel
+  ) : (
+    <>
+      <span className="sm:hidden">{t("web.item.editMetadata.saveBar.saveShort")}</span>
+      <span className="max-sm:hidden">{t("web.item.editMetadata.saveChanges")}</span>
+    </>
+  );
+
+  if (ctx?.docked && ctx.slot) {
+    return createPortal(
+      <div
+        role="region"
+        aria-label={t("web.item.editMetadata.saveBar.label", { title })}
+        className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 sm:gap-3 sm:px-6"
+      >
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="size-1.5 shrink-0 rounded-full bg-amber-500" aria-hidden />
+          <span className="truncate text-sm font-medium">
+            {t("web.item.editMetadata.saveBar.title")}
+          </span>
+          <span className="text-muted-foreground hidden truncate text-xs sm:inline">{title}</span>
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
+          <Button variant="outline" size="sm" onClick={onDiscard} disabled={saving}>
+            {t("web.shell.unsavedChanges.discard")}
+          </Button>
+          <Button size="sm" onClick={onSave} disabled={disabled} aria-label={actionLabel}>
+            {actionContent}
+          </Button>
+        </div>
+      </div>,
+      ctx.slot,
+    );
+  }
+
   const bar = (
     <div
       role="region"
@@ -60,29 +150,11 @@ export function FloatingSaveBar({
       <Button variant="outline" size="sm" onClick={onDiscard} disabled={saving}>
         {t("web.shell.unsavedChanges.discard")}
       </Button>
-      <Button
-        size="sm"
-        onClick={onSave}
-        disabled={disabled}
-        aria-label={
-          saving
-            ? (savingLabel ?? t("web.item.dialog.saving"))
-            : (saveLabel ?? t("web.item.editMetadata.saveChanges"))
-        }
-      >
-        {saving ? (
-          (savingLabel ?? t("web.item.dialog.saving"))
-        ) : saveLabel ? (
-          saveLabel
-        ) : (
-          <>
-            <span className="sm:hidden">{t("web.item.editMetadata.saveBar.saveShort")}</span>
-            <span className="max-sm:hidden">{t("web.item.editMetadata.saveChanges")}</span>
-          </>
-        )}
+      <Button size="sm" onClick={onSave} disabled={disabled} aria-label={actionLabel}>
+        {actionContent}
       </Button>
     </div>
   );
-  if (slot) return createPortal(bar, slot);
+  if (ctx?.slot) return createPortal(bar, ctx.slot);
   return <div className={STACK_CLASS}>{bar}</div>;
 }

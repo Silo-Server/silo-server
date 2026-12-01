@@ -1,11 +1,18 @@
-// The Metadata Manager title editor's Artwork tab: every image of a movie or
-// series and its seasons, each with its own lock, and the lock toggle the
-// episode rows share.
-import { Lock, Unlock } from "lucide-react";
+// The Metadata Manager title editor's Artwork tab: a master-detail workspace
+// pairing every artwork slot and its lock on the left with the provider picker
+// and upload on the right. Curators without image-edit access see the slots
+// and locks only.
+import { useMemo, useState } from "react";
+import { ImageIcon, Loader2, Lock, Unlock } from "lucide-react";
 import type { ItemDetail } from "@/api/types";
 import { useCatalogItemDetail, useCatalogSeriesSeasons } from "@/hooks/queries/catalogRead";
-import { useItemLockListWritePending, useUpdateItemMetadata } from "@/hooks/queries/items";
+import {
+  useItemImages,
+  useItemLockListWritePending,
+  useUpdateItemMetadata,
+} from "@/hooks/queries/items";
 import { ArtworkImg } from "@/components/ArrangeSeasonsRows";
+import ImageSelectorTab from "@/components/ImageSelectorTab";
 import {
   FIELD_BACKDROP,
   FIELD_IMAGES,
@@ -13,7 +20,7 @@ import {
   FIELD_POSTER,
 } from "@/components/EditMetadataDialog.form";
 import { Button } from "@/components/ui/button";
-import { useT } from "@/i18n";
+import { numberText, useT } from "@/i18n";
 import { cn } from "@/lib/utils";
 
 // One image's lock toggle. A save sends the whole lock list, so no toggle
@@ -26,6 +33,7 @@ export function SlotLockToggle({
   label,
   lockedHint,
   unlockedHint,
+  iconOnly = false,
   className,
   stateClassName,
 }: {
@@ -36,6 +44,8 @@ export function SlotLockToggle({
   label: string;
   lockedHint: string;
   unlockedHint: string;
+  /** Shows the icon without the "Locked" text inside compact rail rows. */
+  iconOnly?: boolean;
   className?: string;
   stateClassName: (locked: boolean) => string;
 }) {
@@ -61,13 +71,13 @@ export function SlotLockToggle({
         owner && update.mutate({ locked_fields: toggled(owner.locked_fields, field, !ownLock) })
       }
       className={cn(
-        "focus-visible:ring-ring/50 inline-flex min-h-6 items-center gap-1 rounded-md px-1.5 text-[0.625rem] font-medium outline-none focus-visible:ring-[3px] disabled:cursor-not-allowed",
+        "focus-visible:ring-ring/50 inline-flex min-h-6 min-w-6 items-center justify-center gap-1 rounded-md px-1.5 text-[0.625rem] font-medium outline-none focus-visible:ring-[3px] disabled:cursor-not-allowed",
         className,
         stateClassName(locked),
       )}
     >
       {locked ? <Lock className="size-3" aria-hidden /> : <Unlock className="size-3" aria-hidden />}
-      {locked ? t("web.admin.metadata.lock.locked") : null}
+      {locked && !iconOnly ? t("web.admin.metadata.lock.locked") : null}
     </button>
   );
 }
@@ -81,171 +91,467 @@ const SLOT_LOCK = {
 } as const;
 type Slot = keyof typeof SLOT_LOCK;
 
+type ArtworkTarget =
+  | { kind: "item"; slot: Slot }
+  | { kind: "season"; contentId: string; slot: "poster" | "backdrop" };
+
 export function ArtworkOverview({
   item,
-  onEditItemArtwork,
-  onEditSeasonArtwork,
+  canEditImages = true,
 }: {
   item: ItemDetail;
-  /** Absent for a caller who may not change artwork, only lock it. */
-  onEditItemArtwork?: () => void;
-  onEditSeasonArtwork?: (seasonNum: number) => void;
+  /** False for a curator who may lock artwork but not search or upload images. */
+  canEditImages?: boolean;
 }) {
   const t = useT();
   const allLocked = item.locked_fields?.includes(FIELD_IMAGES) ?? false;
   const update = useUpdateItemMetadata(item.content_id);
   const writing = useItemLockListWritePending(item.content_id);
-  const { data } = useCatalogSeriesSeasons(item.type === "series" ? item.content_id : undefined);
-  const seasons = data?.seasons ?? [];
+  const { data: seasonsData } = useCatalogSeriesSeasons(
+    item.type === "series" ? item.content_id : undefined,
+  );
+  const seasons = seasonsData?.seasons ?? [];
+  const { data: itemImagesData } = useItemImages(item.content_id, canEditImages);
+
+  const [target, setTarget] = useState<ArtworkTarget>({ kind: "item", slot: "poster" });
+  const [seenItemId, setSeenItemId] = useState(item.content_id);
+  if (item.content_id !== seenItemId) {
+    setSeenItemId(item.content_id);
+    setTarget({ kind: "item", slot: "poster" });
+  }
+
+  const slotCounts = useMemo(() => {
+    const counts: Record<Slot, number> = { poster: 0, backdrop: 0, logo: 0 };
+    for (const img of itemImagesData?.images ?? []) {
+      if (img.type === "poster" || img.type === "backdrop" || img.type === "logo") {
+        counts[img.type] += 1;
+      }
+    }
+    return counts;
+  }, [itemImagesData]);
+
+  const lockAllHint = allLocked
+    ? item.type === "series"
+      ? t("web.admin.metadata.artwork.allLockedShow")
+      : t("web.admin.metadata.artwork.allLocked")
+    : t("web.admin.metadata.artwork.intro");
+
+  const toggleAllLock = () =>
+    update.mutate({ locked_fields: toggled(item.locked_fields, FIELD_IMAGES, !allLocked) });
+
+  // Curators can lock artwork but cannot browse providers or upload images.
+  if (!canEditImages) {
+    return (
+      <div className="min-h-0 flex-1 space-y-6 overflow-y-auto p-4 sm:p-6">
+        <div className="bg-muted/30 border-border/60 flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm">
+          <div className="flex min-w-0 items-center gap-2">
+            {allLocked ? (
+              <Lock className="size-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden />
+            ) : (
+              <Unlock className="text-muted-foreground size-4 shrink-0" aria-hidden />
+            )}
+            <span>{lockAllHint}</span>
+          </div>
+          <Button size="sm" variant="outline" disabled={writing} onClick={toggleAllLock}>
+            {t(
+              allLocked
+                ? "web.admin.metadata.artwork.unlockAll"
+                : "web.admin.metadata.artwork.lockAll",
+            )}
+          </Button>
+        </div>
+
+        <section>
+          <h3 className="text-muted-foreground mb-3 text-xs font-semibold tracking-wide uppercase">
+            {t(
+              item.type === "series"
+                ? "web.admin.metadata.artwork.show"
+                : "web.admin.metadata.artwork.movie",
+            )}
+          </h3>
+          <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-[repeat(auto-fill,minmax(220px,1fr))]">
+            {(
+              [
+                ["poster", t("web.admin.metadata.artwork.poster"), item.poster_url],
+                ["backdrop", t("web.admin.metadata.artwork.backdrop"), item.backdrop_url],
+                ["logo", t("web.admin.metadata.artwork.logo"), item.logo_url],
+              ] as const
+            ).map(([slot, label, src]) => (
+              <CuratorArtworkCard
+                key={slot}
+                owner={item}
+                slot={slot}
+                label={label}
+                src={src}
+                inheritedLock={allLocked}
+              />
+            ))}
+          </div>
+        </section>
+
+        {seasons.length > 0 && (
+          <section>
+            <h3 className="text-muted-foreground mb-3 text-xs font-semibold tracking-wide uppercase">
+              {t("web.admin.metadata.artwork.seasonPosters")}
+            </h3>
+            <div className="grid grid-cols-2 items-start gap-3 sm:grid-cols-[repeat(auto-fill,minmax(165px,1fr))]">
+              {seasons.map((s) => (
+                <CuratorSeasonArtworkCard
+                  key={s.content_id}
+                  contentId={s.content_id}
+                  slot="poster"
+                  label={s.title}
+                  inheritedLock={allLocked}
+                />
+              ))}
+            </div>
+          </section>
+        )}
+
+        {seasons.length > 0 && (
+          <section>
+            <h3 className="text-muted-foreground mb-3 text-xs font-semibold tracking-wide uppercase">
+              {t("web.admin.metadata.artwork.seasonBackdrops")}
+            </h3>
+            <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-[repeat(auto-fill,minmax(240px,1fr))]">
+              {seasons.map((s) => (
+                <CuratorSeasonArtworkCard
+                  key={s.content_id}
+                  contentId={s.content_id}
+                  slot="backdrop"
+                  label={s.title}
+                  inheritedLock={allLocked}
+                />
+              ))}
+            </div>
+          </section>
+        )}
+      </div>
+    );
+  }
+
+  const lockAllButton = (compact: boolean) => (
+    <Button
+      size="sm"
+      variant="outline"
+      disabled={writing}
+      title={lockAllHint}
+      onClick={toggleAllLock}
+      className={cn(
+        "text-xs",
+        compact ? "h-7 px-2.5" : "w-full justify-center",
+        allLocked &&
+          "border-amber-500/40 bg-amber-500/10 text-amber-700 hover:bg-amber-500/15 hover:text-amber-700 dark:text-amber-300 dark:hover:text-amber-200",
+      )}
+    >
+      {allLocked ? (
+        <Lock className="size-3.5" aria-hidden />
+      ) : (
+        <Unlock className="size-3.5" aria-hidden />
+      )}
+      {t(allLocked ? "web.admin.metadata.artwork.unlockAll" : "web.admin.metadata.artwork.lockAll")}
+    </Button>
+  );
 
   return (
-    <div className="space-y-6">
-      <div className="bg-card border-border/60 flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm">
-        <div className="flex min-w-0 items-center gap-2">
-          {allLocked ? (
-            <Lock className="size-4 shrink-0 text-amber-500" aria-hidden />
-          ) : (
-            <Unlock className="text-muted-foreground size-4 shrink-0" aria-hidden />
-          )}
-          <span>
-            {allLocked
-              ? item.type === "series"
-                ? t("web.admin.metadata.artwork.allLockedShow")
-                : t("web.admin.metadata.artwork.allLocked")
-              : t("web.admin.metadata.artwork.intro")}
-          </span>
-        </div>
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={writing}
-          onClick={() =>
-            update.mutate({ locked_fields: toggled(item.locked_fields, FIELD_IMAGES, !allLocked) })
-          }
-        >
-          {t(
-            allLocked
-              ? "web.admin.metadata.artwork.unlockAll"
-              : "web.admin.metadata.artwork.lockAll",
-          )}
-        </Button>
-      </div>
+    <div className="@container/artwork flex min-h-0 flex-1 flex-col">
+      <div className="flex min-h-0 flex-1 flex-col @3xl/artwork:flex-row">
+        {/* Master rail: horizontal slot strip below 768px container width (phone, portrait tablet);
+          vertical side rail from 768px up. */}
+        <aside className="border-border/60 bg-muted/20 flex shrink-0 flex-col border-b @3xl/artwork:w-72 @3xl/artwork:border-e @3xl/artwork:border-b-0 @5xl/artwork:w-80">
+          {/* Narrow header with Lock All inline so slot cards stay one horizontal strip */}
+          <div className="flex items-center justify-between gap-2 px-3 pt-2.5 pb-1.5 @3xl/artwork:hidden">
+            <h3 className="text-muted-foreground text-[0.6875rem] font-semibold tracking-wider uppercase">
+              {t(
+                item.type === "series"
+                  ? "web.admin.metadata.artwork.show"
+                  : "web.admin.metadata.artwork.movie",
+              )}
+            </h3>
+            {lockAllButton(true)}
+          </div>
 
-      <section>
-        <h3 className="text-muted-foreground mb-3 text-xs font-semibold tracking-wide uppercase">
-          {t(
-            item.type === "series"
-              ? "web.admin.metadata.artwork.show"
-              : "web.admin.metadata.artwork.movie",
-          )}
-        </h3>
-        <div className="grid grid-cols-2 items-start gap-4 sm:grid-cols-[repeat(auto-fill,minmax(160px,1fr))]">
-          {(
-            [
-              ["poster", t("web.admin.metadata.artwork.poster"), item.poster_url],
-              ["backdrop", t("web.admin.metadata.artwork.backdrop"), item.backdrop_url],
-              ["logo", t("web.admin.metadata.artwork.logo"), item.logo_url],
-            ] as const
-          ).map(([slot, label, src]) => (
-            <ArtworkSlot
-              key={slot}
-              owner={item}
-              slot={slot}
-              label={label}
-              src={src}
-              inheritedLock={allLocked}
-              onChange={onEditItemArtwork}
+          <div className="flex min-h-0 gap-2 overflow-x-auto px-3 pb-3 @3xl/artwork:flex-1 @3xl/artwork:flex-col @3xl/artwork:gap-4 @3xl/artwork:overflow-x-visible @3xl/artwork:overflow-y-auto @3xl/artwork:p-3">
+            <div className="flex shrink-0 gap-2 @3xl/artwork:flex-col @3xl/artwork:gap-1.5">
+              <h3 className="text-muted-foreground hidden px-1 text-[0.6875rem] font-semibold tracking-wider uppercase @3xl/artwork:block">
+                {t(
+                  item.type === "series"
+                    ? "web.admin.metadata.artwork.show"
+                    : "web.admin.metadata.artwork.movie",
+                )}
+              </h3>
+              {(
+                [
+                  ["poster", t("web.admin.metadata.artwork.poster"), item.poster_url],
+                  ["backdrop", t("web.admin.metadata.artwork.backdrop"), item.backdrop_url],
+                  ["logo", t("web.admin.metadata.artwork.logo"), item.logo_url],
+                ] as const
+              ).map(([slot, label, src]) => (
+                <SlotRailRow
+                  key={slot}
+                  owner={item}
+                  slot={slot}
+                  label={label}
+                  src={src}
+                  count={itemImagesData ? slotCounts[slot] : undefined}
+                  active={target.kind === "item" && target.slot === slot}
+                  inheritedLock={allLocked}
+                  onSelect={() => setTarget({ kind: "item", slot })}
+                />
+              ))}
+            </div>
+
+            {seasons.length > 0 && (
+              <>
+                <div className="bg-border/60 my-1 w-px shrink-0 @3xl/artwork:hidden" aria-hidden />
+                <div className="flex shrink-0 gap-2 @3xl/artwork:flex-col @3xl/artwork:gap-1.5">
+                  <h3 className="text-muted-foreground hidden px-1 text-[0.6875rem] font-semibold tracking-wider uppercase @3xl/artwork:block">
+                    {t("web.admin.metadata.artwork.seasonPosters")}
+                  </h3>
+                  {seasons.map((s) => (
+                    <SeasonSlotRailRow
+                      key={`${s.content_id}:poster`}
+                      contentId={s.content_id}
+                      slot="poster"
+                      label={s.title}
+                      active={
+                        target.kind === "season" &&
+                        target.contentId === s.content_id &&
+                        target.slot === "poster"
+                      }
+                      inheritedLock={allLocked}
+                      onSelect={() =>
+                        setTarget({ kind: "season", contentId: s.content_id, slot: "poster" })
+                      }
+                    />
+                  ))}
+                </div>
+                <div className="bg-border/60 my-1 w-px shrink-0 @3xl/artwork:hidden" aria-hidden />
+                <div className="flex shrink-0 gap-2 @3xl/artwork:flex-col @3xl/artwork:gap-1.5">
+                  <h3 className="text-muted-foreground hidden px-1 text-[0.6875rem] font-semibold tracking-wider uppercase @3xl/artwork:block">
+                    {t("web.admin.metadata.artwork.seasonBackdrops")}
+                  </h3>
+                  {seasons.map((s) => (
+                    <SeasonSlotRailRow
+                      key={`${s.content_id}:backdrop`}
+                      contentId={s.content_id}
+                      slot="backdrop"
+                      label={s.title}
+                      active={
+                        target.kind === "season" &&
+                        target.contentId === s.content_id &&
+                        target.slot === "backdrop"
+                      }
+                      inheritedLock={allLocked}
+                      onSelect={() =>
+                        setTarget({ kind: "season", contentId: s.content_id, slot: "backdrop" })
+                      }
+                    />
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+
+          <div className="border-border/60 hidden shrink-0 border-t p-2.5 @3xl/artwork:block">
+            {lockAllButton(false)}
+          </div>
+        </aside>
+
+        {/* Detail pane: provider picker and upload for the selected slot */}
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col p-4 sm:p-5">
+          {target.kind === "item" ? (
+            <ImageSelectorTab
+              key={item.content_id}
+              item={item}
+              controlledTab={target.slot}
+              enabled
+              inline
             />
-          ))}
+          ) : (
+            <SeasonImagePicker contentId={target.contentId} slot={target.slot} />
+          )}
         </div>
-      </section>
-
-      {seasons.length > 0 && (
-        <section>
-          <h3 className="text-muted-foreground mb-3 text-xs font-semibold tracking-wide uppercase">
-            {t("web.admin.metadata.artwork.seasonPosters")}
-          </h3>
-          <div className="grid grid-cols-2 items-start gap-3 sm:grid-cols-[repeat(auto-fill,minmax(140px,1fr))]">
-            {seasons.map((s) => (
-              <SeasonArtworkSlot
-                key={s.content_id}
-                contentId={s.content_id}
-                slot="poster"
-                label={s.title}
-                inheritedLock={allLocked}
-                onChange={onEditSeasonArtwork && (() => onEditSeasonArtwork(s.season_number))}
-              />
-            ))}
-          </div>
-        </section>
-      )}
-
-      {seasons.length > 0 && (
-        <section>
-          <h3 className="text-muted-foreground mb-3 text-xs font-semibold tracking-wide uppercase">
-            {t("web.admin.metadata.artwork.seasonBackdrops")}
-          </h3>
-          <div className="grid grid-cols-2 items-start gap-3 sm:grid-cols-[repeat(auto-fill,minmax(200px,1fr))]">
-            {seasons.map((s) => (
-              <SeasonArtworkSlot
-                key={s.content_id}
-                contentId={s.content_id}
-                slot="backdrop"
-                label={s.title}
-                inheritedLock={allLocked}
-                onChange={onEditSeasonArtwork && (() => onEditSeasonArtwork(s.season_number))}
-              />
-            ))}
-          </div>
-        </section>
-      )}
+      </div>
     </div>
   );
 }
 
-function toggled(fields: number[] | undefined, field: number, on: boolean): number[] {
-  const set = new Set(fields ?? []);
-  if (on) set.add(field);
-  else set.delete(field);
-  return [...set].sort((a, b) => a - b);
+function SeasonImagePicker({
+  contentId,
+  slot,
+}: {
+  contentId: string;
+  slot: "poster" | "backdrop";
+}) {
+  const { data: season, isLoading } = useCatalogItemDetail(contentId);
+  if (isLoading || !season) {
+    return (
+      <div className="flex flex-1 items-center justify-center">
+        <Loader2 className="text-muted-foreground size-6 animate-spin" />
+      </div>
+    );
+  }
+  return (
+    <ImageSelectorTab key={season.content_id} item={season} controlledTab={slot} enabled inline />
+  );
 }
 
-// A season's poster or backdrop, read from the season so it shows the
-// season's own image and locks.
-function SeasonArtworkSlot(props: {
+function SeasonSlotRailRow({
+  contentId,
+  slot,
+  label,
+  active,
+  inheritedLock,
+  onSelect,
+}: {
+  contentId: string;
+  slot: "poster" | "backdrop";
+  label: string;
+  active: boolean;
+  inheritedLock: boolean;
+  onSelect: () => void;
+}) {
+  const { data: season } = useCatalogItemDetail(contentId);
+  return (
+    <SlotRailRow
+      owner={season}
+      slot={slot}
+      label={label}
+      src={slot === "poster" ? season?.poster_url : season?.backdrop_url}
+      active={active}
+      inheritedLock={inheritedLock}
+      onSelect={onSelect}
+    />
+  );
+}
+
+const SEPARATOR = "·";
+
+function SlotRailRow({
+  owner,
+  slot,
+  label,
+  src,
+  count,
+  active,
+  inheritedLock,
+  onSelect,
+}: {
+  owner: ItemDetail | undefined;
+  slot: Slot;
+  label: string;
+  src?: string;
+  count?: number;
+  active: boolean;
+  inheritedLock: boolean;
+  onSelect: () => void;
+}) {
+  const t = useT();
+  const locked = inheritedLock || (owner?.locked_fields?.includes(SLOT_LOCK[slot]) ?? false);
+  const wide = slot !== "poster";
+  const contain = slot === "logo";
+
+  return (
+    <div
+      className={cn(
+        "bg-card flex shrink-0 items-center gap-1 rounded-lg border pe-1.5 transition-colors @3xl/artwork:w-full",
+        wide ? "w-56" : "w-48",
+        active
+          ? "border-primary bg-primary/8"
+          : locked
+            ? "border-amber-500/35 hover:border-amber-500/55"
+            : "border-border/60 hover:border-foreground/20",
+      )}
+    >
+      <button
+        type="button"
+        onClick={onSelect}
+        aria-current={active ? "true" : undefined}
+        className="focus-visible:ring-ring/50 flex min-w-0 flex-1 items-center gap-2.5 rounded-lg p-2 text-start outline-none focus-visible:ring-[3px]"
+      >
+        <div
+          className={cn(
+            "bg-muted border-border/50 shrink-0 overflow-hidden rounded border",
+            wide ? "aspect-video w-20 @3xl/artwork:w-24" : "aspect-[2/3] w-11 @3xl/artwork:w-14",
+            contain &&
+              "bg-[repeating-conic-gradient(var(--muted)_0_25%,transparent_0_50%)] bg-[length:10px_10px]",
+          )}
+        >
+          {src ? (
+            <ArtworkImg
+              src={src}
+              className={cn("h-full w-full", contain ? "object-contain p-1.5" : "object-cover")}
+            />
+          ) : (
+            <div className="text-muted-foreground flex h-full items-center justify-center">
+              <ImageIcon className="size-4 opacity-50" aria-hidden />
+            </div>
+          )}
+        </div>
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-xs font-medium">{label}</div>
+          <div className="text-muted-foreground flex items-center gap-1 truncate text-[0.6875rem] tabular-nums">
+            <span className="truncate">
+              {src ? t("web.item.images.current") : t("web.admin.metadata.artwork.none")}
+            </span>
+            {count !== undefined && count > 0 ? (
+              <>
+                <span aria-hidden>{SEPARATOR}</span>
+                <span>{numberText(count)}</span>
+              </>
+            ) : null}
+          </div>
+        </div>
+      </button>
+      <SlotLockToggle
+        owner={owner}
+        field={SLOT_LOCK[slot]}
+        inheritedLock={inheritedLock}
+        iconOnly
+        label={t("web.admin.metadata.lock.slot", { name: label })}
+        lockedHint={t("web.admin.metadata.lock.lockedHint")}
+        unlockedHint={t("web.admin.metadata.lock.unlockedHint")}
+        stateClassName={(isLocked) =>
+          isLocked
+            ? "bg-amber-500/12 text-amber-600 hover:bg-amber-500/20 dark:text-amber-400"
+            : "text-muted-foreground/70 hover:bg-muted hover:text-foreground"
+        }
+      />
+    </div>
+  );
+}
+
+function CuratorSeasonArtworkCard(props: {
   contentId: string;
   slot: "poster" | "backdrop";
   label: string;
   inheritedLock: boolean;
-  onChange?: () => void;
 }) {
   const { data: season } = useCatalogItemDetail(props.contentId);
   return (
-    <ArtworkSlot
+    <CuratorArtworkCard
       owner={season}
       slot={props.slot}
       label={props.label}
       src={props.slot === "poster" ? season?.poster_url : season?.backdrop_url}
       inheritedLock={props.inheritedLock}
-      onChange={props.onChange}
     />
   );
 }
 
-function ArtworkSlot({
+function CuratorArtworkCard({
   owner,
   slot,
   label,
   src,
   inheritedLock,
-  onChange,
 }: {
   owner: ItemDetail | undefined;
   slot: Slot;
   label: string;
   src?: string;
   inheritedLock: boolean;
-  onChange?: () => void;
 }) {
   const t = useT();
   const locked = inheritedLock || (owner?.locked_fields?.includes(SLOT_LOCK[slot]) ?? false);
@@ -269,7 +575,7 @@ function ArtworkSlot({
           unlockedHint={t("web.admin.metadata.lock.unlockedHint")}
           stateClassName={(isLocked) =>
             isLocked
-              ? "text-amber-500 hover:text-amber-400"
+              ? "text-amber-600 hover:text-amber-500 dark:text-amber-400 dark:hover:text-amber-300"
               : "text-muted-foreground/70 hover:text-muted-foreground"
           }
         />
@@ -293,11 +599,13 @@ function ArtworkSlot({
           </div>
         )}
       </div>
-      {onChange && (
-        <Button size="sm" variant="outline" className="w-full" onClick={onChange}>
-          {t("web.admin.metadata.artwork.change")}
-        </Button>
-      )}
     </div>
   );
+}
+
+function toggled(fields: number[] | undefined, field: number, on: boolean): number[] {
+  const set = new Set(fields ?? []);
+  if (on) set.add(field);
+  else set.delete(field);
+  return [...set].sort((a, b) => a - b);
 }

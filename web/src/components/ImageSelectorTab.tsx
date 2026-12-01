@@ -19,7 +19,7 @@ import { cn } from "@/lib/utils";
 import { FloatingSaveBar } from "@/components/FloatingSaveBar";
 import { useReportUnsavedChanges } from "@/hooks/useUnsavedChanges";
 
-type ImageTab = "poster" | "backdrop" | "logo" | "still";
+export type ImageTab = "poster" | "backdrop" | "logo" | "still";
 
 const IMAGE_TABS: {
   key: ImageTab;
@@ -83,17 +83,36 @@ interface ImageSelectorTabProps {
    * applied or dropped from the floating save bar instead of a button below it.
    */
   inline?: boolean;
+  /**
+   * When the host switches image slots (Artwork master-detail rail), hide the
+   * internal Posters/Backdrops/Logos tabs and keep providers + actions on one row.
+   */
+  controlledTab?: ImageTab;
 }
 
-export default function ImageSelectorTab({ item, enabled, inline = false }: ImageSelectorTabProps) {
+export default function ImageSelectorTab({
+  item,
+  enabled,
+  inline = false,
+  controlledTab,
+}: ImageSelectorTabProps) {
   const t = useT();
   const availableTabs =
     item.type === "season" ? SEASON_TABS : item.type === "episode" ? EPISODE_TABS : ITEM_TABS;
-  const [activeTab, setActiveTab] = useState<ImageTab>(availableTabs[0]!.key);
+  const [ownTab, setOwnTab] = useState<ImageTab>(controlledTab ?? availableTabs[0]!.key);
+  const activeTab = controlledTab ?? ownTab;
   const [textlessOnly, setTextlessOnly] = useState(false);
   // null shows every provider's choices.
   const [providerFilter, setProviderFilter] = useState<string | null>(null);
   const [selectedImage, setSelectedImage] = useState<RemoteImage | null>(null);
+  // Switching slots from the host rail drops the previous slot's selection and filters.
+  const [seenControlledTab, setSeenControlledTab] = useState(controlledTab);
+  if (controlledTab !== seenControlledTab) {
+    setSeenControlledTab(controlledTab);
+    setSelectedImage(null);
+    setTextlessOnly(false);
+    setProviderFilter(null);
+  }
   // Track which images were applied in this session (original_url per type).
   const [appliedImages, setAppliedImages] = useState<Record<string, string>>({});
 
@@ -217,8 +236,36 @@ export default function ImageSelectorTab({ item, enabled, inline = false }: Imag
     );
   };
 
+  const providerFilterChips = providers.length > 1 && (
+    <div
+      role="group"
+      aria-label={t("web.item.images.filterByProvider")}
+      className="flex shrink-0 flex-wrap items-center gap-1"
+    >
+      {[{ id: null, count: visibleImages.length }, ...providers].map((p) => (
+        <button
+          key={p.id === null ? "all" : `provider:${p.id}`}
+          type="button"
+          aria-pressed={activeProvider === p.id}
+          onClick={() => selectProvider(p.id)}
+          className={cn(
+            "flex items-center gap-1 rounded-md px-2.5 py-1 text-[0.6875rem] font-medium transition-colors",
+            activeProvider === p.id
+              ? "bg-primary/10 text-primary"
+              : "text-muted-foreground hover:bg-muted hover:text-foreground",
+          )}
+        >
+          {p.id === null ? t("web.item.images.allProviders") : p.id.toUpperCase()}
+          <span className="text-muted-foreground font-normal tabular-nums">
+            {numberText(p.count)}
+          </span>
+        </button>
+      ))}
+    </div>
+  );
+
   return (
-    <div className="flex h-full flex-col gap-3">
+    <div className="flex h-full min-h-0 flex-col gap-3">
       {/* Info banner; in the page the save bar applies a choice instead. */}
       {!inline && (
         <div className="bg-muted/50 text-muted-foreground shrink-0 rounded-lg px-3 py-2 text-[0.6875rem]">
@@ -233,28 +280,30 @@ export default function ImageSelectorTab({ item, enabled, inline = false }: Imag
         </div>
       )}
 
-      {/* Image type tabs; the filter and upload controls wrap below them on narrow screens */}
-      <div className="flex shrink-0 flex-wrap items-center gap-1">
-        {availableTabs.map((tab) => (
-          <button
-            key={tab.key}
-            type="button"
-            onClick={() => {
-              setActiveTab(tab.key);
-              setSelectedImage(null);
-              setTextlessOnly(false);
-              setProviderFilter(null);
-            }}
-            className={cn(
-              "rounded-md px-3 py-1.5 text-[0.75rem] font-medium transition-colors",
-              activeTab === tab.key
-                ? "bg-primary text-primary-foreground"
-                : "text-muted-foreground hover:bg-muted hover:text-foreground",
-            )}
-          >
-            {t(tab.label)}
-          </button>
-        ))}
+      {/* Toolbar: slot tabs (standalone) or provider chips (when host picks the slot), plus Textless & Upload */}
+      <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+        {controlledTab === undefined
+          ? availableTabs.map((tab) => (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => {
+                  setOwnTab(tab.key);
+                  setSelectedImage(null);
+                  setTextlessOnly(false);
+                  setProviderFilter(null);
+                }}
+                className={cn(
+                  "rounded-md px-3 py-1.5 text-[0.75rem] font-medium transition-colors",
+                  activeTab === tab.key
+                    ? "bg-primary text-primary-foreground"
+                    : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                )}
+              >
+                {t(tab.label)}
+              </button>
+            ))
+          : providerFilterChips}
 
         <div className="ms-auto flex items-center gap-1">
           {/* Textless filter, hidden for logos and stills, which carry no language */}
@@ -321,34 +370,8 @@ export default function ImageSelectorTab({ item, enabled, inline = false }: Imag
         </div>
       </div>
 
-      {/* Provider filter — only useful with more than one source */}
-      {providers.length > 1 && (
-        <div
-          role="group"
-          aria-label={t("web.item.images.filterByProvider")}
-          className="flex shrink-0 flex-wrap items-center gap-1"
-        >
-          {[{ id: null, count: visibleImages.length }, ...providers].map((p) => (
-            <button
-              key={p.id === null ? "all" : `provider:${p.id}`}
-              type="button"
-              aria-pressed={activeProvider === p.id}
-              onClick={() => selectProvider(p.id)}
-              className={cn(
-                "flex items-center gap-1 rounded-md px-2.5 py-1 text-[0.6875rem] font-medium transition-colors",
-                activeProvider === p.id
-                  ? "bg-primary/10 text-primary"
-                  : "text-muted-foreground hover:bg-muted hover:text-foreground",
-              )}
-            >
-              {p.id === null ? t("web.item.images.allProviders") : p.id.toUpperCase()}
-              <span className="text-muted-foreground font-normal tabular-nums">
-                {numberText(p.count)}
-              </span>
-            </button>
-          ))}
-        </div>
-      )}
+      {/* Provider filter on its own row only when standalone slot tabs take the first row */}
+      {controlledTab === undefined && providerFilterChips}
 
       {/* Provider errors */}
       {providerErrors && Object.keys(providerErrors).length > 0 && (
@@ -381,8 +404,11 @@ export default function ImageSelectorTab({ item, enabled, inline = false }: Imag
         <ScrollArea className="min-h-0 flex-1">
           <div
             className={cn(
-              "grid gap-2 pe-3 pb-1",
-              activeTab === "poster" ? "grid-cols-3 sm:grid-cols-4" : "grid-cols-2 sm:grid-cols-3",
+              "grid p-0.5 pe-3 pb-1",
+              controlledTab !== undefined ? "gap-3" : "gap-2.5",
+              activeTab === "poster"
+                ? "grid-cols-[repeat(auto-fill,minmax(145px,1fr))] sm:grid-cols-[repeat(auto-fill,minmax(168px,1fr))]"
+                : "grid-cols-1 sm:grid-cols-[repeat(auto-fill,minmax(260px,1fr))]",
             )}
           >
             {filteredImages.map((img, index) => {
@@ -391,6 +417,7 @@ export default function ImageSelectorTab({ item, enabled, inline = false }: Imag
                 isUploadedImage(img) ||
                 img.original_url === currentOriginalUrl ||
                 img.original_url === currentStoredPath;
+              const isLogo = activeTab === "logo";
 
               return (
                 <button
@@ -406,12 +433,22 @@ export default function ImageSelectorTab({ item, enabled, inline = false }: Imag
                         : "border-border hover:border-foreground/20",
                   )}
                 >
-                  <div className={cn(tabConfig.aspect, "bg-muted")}>
+                  <div
+                    className={cn(
+                      tabConfig.aspect,
+                      "bg-muted",
+                      isLogo &&
+                        "bg-[repeating-conic-gradient(var(--muted)_0_25%,transparent_0_50%)] bg-[length:16px_16px]",
+                    )}
+                  >
                     <img
                       src={img.url}
                       alt=""
                       loading="lazy"
-                      className="absolute inset-0 h-full w-full object-cover"
+                      className={cn(
+                        "absolute inset-0 h-full w-full",
+                        isLogo ? "object-contain p-3" : "object-cover",
+                      )}
                       onError={(e) => {
                         e.currentTarget.style.display = "none";
                       }}

@@ -1,10 +1,8 @@
-// The editor for one movie or series: details, seasons and episodes, artwork
-// and locks. The Metadata Manager page and the item page's Edit Metadata
-// dialog both show it.
-import { useState } from "react";
+// The Edit Metadata workspace for one movie or series: details, seasons and
+// episodes, artwork and locks, rendered inside ItemMetadataDialog.
+import { useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Link } from "react-router";
-import { ArrowLeft, ExternalLink, ImageIcon, Lock, RefreshCw, Unlock } from "lucide-react";
+import { ImageIcon, Lock, RefreshCw, Unlock } from "lucide-react";
 import type { ItemDetail } from "@/api/types";
 import { catalogKeys } from "@/hooks/queries/keys";
 import {
@@ -31,13 +29,10 @@ import { formatDate } from "@/lib/datetime";
 import { cn } from "@/lib/utils";
 
 // Between the facts of a title or episode line.
-export const SEPARATOR = "·";
+const SEPARATOR = "·";
 
 // Content fades in when it replaces its placeholder.
 const FADE_IN = "animate-in fade-in duration-300 motion-reduce:animate-none";
-
-// A kept tab stays mounted while hidden, so its editors keep unsaved edits.
-const KEPT_TAB = "pt-4 data-[state=inactive]:hidden";
 
 interface SeasonSectionRequest extends SectionRequest {
   season: number;
@@ -47,22 +42,14 @@ type WorkspaceTab = "details" | "seasons" | "artwork";
 
 export function ItemWorkspace({
   id,
-  seasonParam: seasonParamProp,
-  onSeasonChange: onSeasonChangeProp,
-  onBack,
-  inDialog = false,
+  closeButton,
   initialSeason,
   openSeasonEditor = false,
   initialEpisodeId,
 }: {
   id: string;
-  /** The chosen season; without it the workspace keeps its own. */
-  seasonParam?: string | null;
-  onSeasonChange?: (n: number) => void;
-  /** Back to the list, at phone width. */
-  onBack?: () => void;
-  /** Shown over the title's own page, so it drops the link to that page. */
-  inDialog?: boolean;
+  /** Dialog close control rendered flush in the hero's top-end corner. */
+  closeButton?: ReactNode;
   /** Opens on this season of a series, as Edit Metadata on a season page does. */
   initialSeason?: number;
   /** With initialSeason, also opens that season's editor. */
@@ -73,36 +60,29 @@ export function ItemWorkspace({
   const t = useT();
   const { data: item, isLoading } = useCatalogItemDetail(id);
   const [tab, setTab] = useState<WorkspaceTab>(initialSeason === undefined ? "details" : "seasons");
-  const [ownSeason, setOwnSeason] = useState<string | null>(
+  // Load Artwork lazily on first visit, then keep it mounted so a chosen image survives tab switches.
+  const [artworkVisited, setArtworkVisited] = useState(false);
+  const [seasonParam, setSeasonParam] = useState<string | null>(
     initialSeason === undefined ? null : String(initialSeason),
   );
   // Image search and upload are administrator operations; a curator edits
-  // text and locks only, as in the item page's editor.
+  // text and locks only.
   const canEditImages = useIsActingAdmin();
   // The episode to open once; closing its editor spends it, so coming back
   // to its season later does not open it again.
   const [pendingEpisode, setPendingEpisode] = useState(initialEpisodeId);
-  const seasonParam = onSeasonChangeProp ? (seasonParamProp ?? null) : ownSeason;
-  const onSeasonChange = onSeasonChangeProp ?? ((n: number) => setOwnSeason(String(n)));
+  const onSeasonChange = (n: number) => setSeasonParam(String(n));
   // Each request object opens a section once; editors stay mounted across tabs.
-  const [detailsRequest, setDetailsRequest] = useState<SectionRequest | undefined>(undefined);
   const [seasonRequest, setSeasonRequest] = useState<SeasonSectionRequest | undefined>(
     openSeasonEditor && initialSeason !== undefined
       ? { season: initialSeason, section: "general" }
       : undefined,
   );
 
-  // At phone width the list is hidden while a title is open, so Back shows
-  // while it loads and when it fails too.
-  const back = onBack && (
-    <Button variant="ghost" size="sm" className="lg:hidden" onClick={onBack}>
-      <ArrowLeft className="me-1 size-4" aria-hidden /> {t("web.admin.metadata.back")}
-    </Button>
-  );
   if (isLoading) {
     return (
-      <div className="space-y-4">
-        {back}
+      <div className="relative flex min-h-0 flex-1 flex-col p-5 sm:p-6">
+        {closeButton && <div className="absolute end-4 top-4">{closeButton}</div>}
         <WorkspaceSkeleton />
       </div>
     );
@@ -110,9 +90,9 @@ export function ItemWorkspace({
   // A failed background refetch keeps the cached title on screen.
   if (!item) {
     return (
-      <div className="space-y-4">
-        {back}
-        <div className="bg-card border-border/60 text-muted-foreground rounded-xl border p-8 text-sm">
+      <div className="relative flex min-h-0 flex-1 flex-col p-5 sm:p-6">
+        {closeButton && <div className="absolute end-4 top-4">{closeButton}</div>}
+        <div className="text-muted-foreground flex flex-1 items-center justify-center p-8 text-sm">
           {t("web.admin.metadata.loadFailed")}
         </div>
       </div>
@@ -120,29 +100,56 @@ export function ItemWorkspace({
   }
 
   const isSeries = item.type === "series";
+  const handleTabChange = (next: string) => {
+    const value = next as WorkspaceTab;
+    setTab(value);
+    if (value === "artwork") setArtworkVisited(true);
+  };
+
   return (
-    <div className={cn("space-y-4", FADE_IN)}>
-      {back}
-      <ItemHero item={item} showTitleLink={!inDialog} />
-      <Tabs value={tab} onValueChange={(v) => setTab(v as WorkspaceTab)}>
-        <TabsList variant="line" className="border-border w-full justify-start border-b">
-          <TabsTrigger value="details" className="flex-none">
-            {t("web.admin.metadata.tab.details")}
-          </TabsTrigger>
-          {isSeries && (
-            <TabsTrigger value="seasons" className="flex-none">
-              {t("web.admin.metadata.tab.seasons")}
-            </TabsTrigger>
-          )}
-          <TabsTrigger value="artwork" className="flex-none">
-            {t("web.admin.metadata.tab.artwork")}
-          </TabsTrigger>
-        </TabsList>
-        <TabsContent value="details" forceMount className={KEPT_TAB}>
-          <EditMetadataPanel item={item} sectionRequest={detailsRequest} />
+    <div className={cn("flex min-h-0 flex-1 flex-col", FADE_IN)}>
+      <Tabs
+        value={tab}
+        onValueChange={handleTabChange}
+        className="flex min-h-0 flex-1 flex-col gap-0"
+      >
+        <ItemHero
+          item={item}
+          closeButton={closeButton}
+          tabs={
+            <TabsList
+              variant="line"
+              className="relative w-full justify-start gap-2 overflow-x-auto bg-transparent px-4 sm:px-6"
+            >
+              <TabsTrigger value="details" className="flex-none">
+                {t("web.admin.metadata.tab.details")}
+              </TabsTrigger>
+              {isSeries && (
+                <TabsTrigger value="seasons" className="flex-none">
+                  {t("web.admin.metadata.tab.seasons")}
+                </TabsTrigger>
+              )}
+              <TabsTrigger value="artwork" className="flex-none">
+                {t("web.admin.metadata.tab.artwork")}
+              </TabsTrigger>
+            </TabsList>
+          }
+        />
+
+        <TabsContent
+          value="details"
+          forceMount
+          className="flex min-h-0 flex-1 flex-col data-[state=inactive]:hidden"
+        >
+          <EditMetadataPanel item={item} flush hideImages />
         </TabsContent>
+
         {isSeries && (
-          <TabsContent value="seasons" forceMount className={KEPT_TAB}>
+          <TabsContent
+            value="seasons"
+            forceMount
+            className="min-h-0 flex-1 overflow-y-auto p-4 data-[state=inactive]:hidden sm:p-6"
+          >
             <SeasonsEditor
               seriesId={item.content_id}
               seasonParam={seasonParam}
@@ -156,34 +163,30 @@ export function ItemWorkspace({
             />
           </TabsContent>
         )}
-        <TabsContent value="artwork" className="pt-4">
-          <ArtworkOverview
-            item={item}
-            onEditItemArtwork={
-              canEditImages
-                ? () => {
-                    setDetailsRequest({ section: "images" });
-                    setTab("details");
-                  }
-                : undefined
-            }
-            onEditSeasonArtwork={
-              canEditImages
-                ? (n) => {
-                    onSeasonChange(n);
-                    setSeasonRequest({ season: n, section: "images" });
-                    setTab("seasons");
-                  }
-                : undefined
-            }
-          />
+
+        <TabsContent
+          value="artwork"
+          forceMount
+          className="flex min-h-0 flex-1 flex-col data-[state=inactive]:hidden"
+        >
+          {(artworkVisited || tab === "artwork") && (
+            <ArtworkOverview item={item} canEditImages={canEditImages} />
+          )}
         </TabsContent>
       </Tabs>
     </div>
   );
 }
 
-function ItemHero({ item, showTitleLink }: { item: ItemDetail; showTitleLink: boolean }) {
+function ItemHero({
+  item,
+  closeButton,
+  tabs,
+}: {
+  item: ItemDetail;
+  closeButton?: ReactNode;
+  tabs: ReactNode;
+}) {
   const t = useT();
   const refresh = useRefreshItemMetadata();
   const locked = item.locked_fields?.length ?? 0;
@@ -191,72 +194,62 @@ function ItemHero({ item, showTitleLink }: { item: ItemDetail; showTitleLink: bo
     item.type === "series" ? "web.admin.metadata.type.show" : "web.admin.metadata.type.movie",
   );
   return (
-    <section className="border-border/60 bg-card relative overflow-hidden rounded-xl border">
-      {item.backdrop_url ? (
-        <img
-          src={item.backdrop_url}
-          alt=""
-          className="absolute inset-0 h-full w-full object-cover opacity-30"
-          aria-hidden
-        />
-      ) : null}
-      <div className="from-card via-card/85 to-card/40 absolute inset-0 bg-gradient-to-r" />
-      <div className="relative flex gap-4 p-4 sm:gap-5 sm:p-5">
-        <div className="bg-muted aspect-[2/3] w-20 shrink-0 overflow-hidden rounded-lg shadow-lg sm:w-24">
+    <section className="border-border/60 bg-card @container/hero relative shrink-0 border-b">
+      <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden>
+        {item.backdrop_url ? (
+          <img src={item.backdrop_url} alt="" className="h-full w-full object-cover opacity-25" />
+        ) : null}
+        <div className="from-card via-card/85 to-card/45 absolute inset-0 bg-gradient-to-r" />
+      </div>
+      <div className="relative flex items-center gap-3.5 px-4 pt-4 pb-2.5 sm:gap-4 sm:px-6">
+        <div className="bg-muted border-border/50 aspect-[2/3] w-12 shrink-0 overflow-hidden rounded-md border shadow-md sm:w-14">
           <ArtworkImg src={item.poster_url} lazy={false} className="h-full w-full object-cover" />
         </div>
-        <div className="flex min-w-0 flex-1 flex-col justify-between gap-3">
-          <div className="min-w-0">
-            <h2 className="text-xl font-semibold tracking-tight text-balance sm:text-2xl">
-              {item.title}
-            </h2>
-            <div className="text-muted-foreground mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-              <span>{typeLabel}</span>
-              {item.year ? (
-                <span>
-                  {SEPARATOR} {item.year}
-                </span>
-              ) : null}
-              {item.status === "unmatched" ? (
-                <span className="bg-warning/15 text-warning rounded px-1.5 py-0.5 text-xs font-semibold">
-                  {t("web.admin.metadata.unmatched")}
-                </span>
-              ) : null}
-              <span className="inline-flex items-center gap-1">
-                {SEPARATOR}
-                {locked > 0 ? (
-                  <>
-                    <Lock className="size-3 text-amber-500" aria-hidden />
-                    {t("web.admin.metadata.lockedFields", { count: numberText(locked) })}
-                  </>
-                ) : (
-                  <>
-                    <Unlock className="size-3" aria-hidden /> {t("web.admin.metadata.noLocks")}
-                  </>
-                )}
+        <div className="min-w-0 flex-1">
+          <h2 className="truncate text-lg font-semibold tracking-tight sm:text-xl">{item.title}</h2>
+          <div className="text-muted-foreground mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs sm:text-sm">
+            <span className="whitespace-nowrap">{typeLabel}</span>
+            {item.year ? (
+              <span className="whitespace-nowrap">
+                {SEPARATOR} {item.year}
               </span>
-            </div>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={refresh.isPending}
-              onClick={() => refresh.mutate({ item, mode: "quick" })}
-            >
-              <RefreshCw className={cn("me-1 size-3.5", refresh.isPending && "animate-spin")} />
-              {t("web.admin.metadata.refresh")}
-            </Button>
-            {showTitleLink && (
-              <Button variant="outline" size="sm" asChild>
-                <Link to={`/item/${encodeURIComponent(item.content_id)}`}>
-                  <ExternalLink className="me-1 size-3.5" /> {t("web.admin.metadata.openTitle")}
-                </Link>
-              </Button>
-            )}
+            ) : null}
+            {item.status === "unmatched" ? (
+              <span className="bg-warning/15 text-warning rounded px-1.5 py-0.5 text-xs font-semibold whitespace-nowrap">
+                {t("web.admin.metadata.unmatched")}
+              </span>
+            ) : null}
+            <span className="inline-flex items-center gap-1 whitespace-nowrap">
+              <span aria-hidden>{SEPARATOR}</span>
+              {locked > 0 ? (
+                <span className="inline-flex items-center gap-1 font-medium text-amber-600 dark:text-amber-400">
+                  <Lock className="size-3" aria-hidden />
+                  {t("web.admin.metadata.lockedFields", { count: numberText(locked) })}
+                </span>
+              ) : (
+                <>
+                  <Unlock className="size-3" aria-hidden /> {t("web.admin.metadata.noLocks")}
+                </>
+              )}
+            </span>
           </div>
         </div>
+        <div className="flex shrink-0 items-center justify-end gap-1.5 self-start">
+          <Button
+            variant="outline"
+            size="sm"
+            aria-label={t("web.admin.metadata.refresh")}
+            title={t("web.admin.metadata.refresh")}
+            disabled={refresh.isPending}
+            onClick={() => refresh.mutate({ item, mode: "quick" })}
+          >
+            <RefreshCw className={cn("size-3.5", refresh.isPending && "animate-spin")} />
+            <span className="hidden @xl/hero:inline">{t("web.admin.metadata.refresh")}</span>
+          </Button>
+          {closeButton}
+        </div>
       </div>
+      {tabs}
     </section>
   );
 }
@@ -306,7 +299,7 @@ function SeasonsEditor({
     return <p className="text-muted-foreground text-sm">{t("web.admin.metadata.noSeasons")}</p>;
 
   return (
-    <div className="space-y-5">
+    <div className="@container/seasons space-y-5">
       <div className="-mx-1.5 flex gap-3 overflow-x-auto px-1.5 pt-1.5 pb-2">
         {seasons.map((s) => {
           const active = s.season_number === selectedNum;
@@ -318,7 +311,7 @@ function SeasonsEditor({
               onPointerEnter={() => prefetchSeason(s)}
               onFocus={() => prefetchSeason(s)}
               aria-pressed={active}
-              className="group w-24 shrink-0 text-start"
+              className="group w-24 shrink-0 text-start sm:w-28"
             >
               <div
                 className={cn(
@@ -405,53 +398,54 @@ function SeasonBlock({
   if (!season || episodes.isLoading) return <SeasonSkeleton />;
   const locked = season.locked_fields?.length ?? 0;
   return (
-    <div className={cn("space-y-5", FADE_IN)}>
-      <section className="bg-card border-border/60 flex gap-4 rounded-xl border p-4">
-        <div className="bg-muted aspect-[2/3] w-16 shrink-0 overflow-hidden rounded-md sm:w-20">
-          <ArtworkImg src={season.poster_url} className="h-full w-full object-cover" />
-        </div>
+    <div className={cn("space-y-4", FADE_IN)}>
+      <section className="bg-muted/20 border-border/60 flex flex-col gap-3 rounded-xl border px-4 py-3 @xl/seasons:flex-row @xl/seasons:items-center @xl/seasons:justify-between">
         <div className="min-w-0 flex-1">
-          <h3 className="text-base font-semibold">{season.title}</h3>
-          <div className="text-muted-foreground mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs">
-            {season.air_date ? (
-              <>
-                <span>{formatDate(season.air_date, "medium")}</span>
-                <span aria-hidden>{SEPARATOR}</span>
-              </>
-            ) : null}
-            <span>
-              {t("web.admin.metadata.episodeCount", {
-                count: numberText(episodes.data?.episodes.length ?? 0),
-              })}
-            </span>
-            {locked > 0 && (
-              <>
-                <span aria-hidden>{SEPARATOR}</span>
-                <span className="inline-flex items-center gap-1">
-                  <Lock className="size-3 text-amber-500" aria-hidden />
-                  {t("web.admin.metadata.lockedFields", { count: numberText(locked) })}
-                </span>
-              </>
-            )}
+          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+            <h3 className="text-base font-semibold">{season.title}</h3>
+            <div className="text-muted-foreground flex flex-wrap items-center gap-x-1.5 text-xs">
+              {season.air_date ? (
+                <>
+                  <span>{formatDate(season.air_date, "medium")}</span>
+                  <span aria-hidden>{SEPARATOR}</span>
+                </>
+              ) : null}
+              <span>
+                {t("web.admin.metadata.episodeCount", {
+                  count: numberText(episodes.data?.episodes.length ?? 0),
+                })}
+              </span>
+              {locked > 0 && (
+                <>
+                  <span aria-hidden>{SEPARATOR}</span>
+                  <span className="inline-flex items-center gap-1 font-medium text-amber-600 dark:text-amber-400">
+                    <Lock className="size-3" aria-hidden />
+                    {t("web.admin.metadata.lockedFields", { count: numberText(locked) })}
+                  </span>
+                </>
+              )}
+            </div>
           </div>
-          <p className="text-muted-foreground mt-2 line-clamp-2 max-w-prose text-sm">
-            {season.overview || t("web.admin.metadata.noOverview")}
-          </p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <Button size="sm" variant="outline" onClick={() => setEditing({})}>
-              {t("web.admin.metadata.editSeason")}
+          {season.overview ? (
+            <p className="text-muted-foreground mt-1.5 line-clamp-2 max-w-prose text-sm">
+              {season.overview}
+            </p>
+          ) : null}
+        </div>
+        <div className="flex shrink-0 flex-wrap gap-2">
+          <Button size="sm" variant="outline" onClick={() => setEditing({})}>
+            {t("web.admin.metadata.editSeason")}
+          </Button>
+          {canEditImages && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setEditing({ request: { section: "images" } })}
+            >
+              <ImageIcon className="me-1 size-3.5" aria-hidden />
+              {t("web.admin.metadata.changeArtwork")}
             </Button>
-            {canEditImages && (
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => setEditing({ request: { section: "images" } })}
-              >
-                <ImageIcon className="me-1 size-3.5" aria-hidden />
-                {t("web.admin.metadata.changeArtwork")}
-              </Button>
-            )}
-          </div>
+          )}
         </div>
       </section>
       {editing && (
@@ -482,10 +476,9 @@ function SeasonBlock({
 // replaces them does not move the page.
 function WorkspaceSkeleton() {
   return (
-    <div className="space-y-4" aria-busy>
-      <Skeleton className="h-[148px] w-full rounded-xl sm:h-[164px]" />
-      <Skeleton className="h-9 w-72 rounded-md" />
-      <Skeleton className="h-[480px] w-full rounded-xl" />
+    <div className="flex flex-1 flex-col space-y-4" aria-busy>
+      <Skeleton className="h-[104px] w-full shrink-0 rounded-xl" />
+      <Skeleton className="w-full flex-1 rounded-xl" />
     </div>
   );
 }
@@ -552,10 +545,10 @@ function EpisodeList({
             key={ep.content_id}
             onPointerEnter={() => prefetch(ep.content_id)}
             onFocus={() => prefetch(ep.content_id)}
-            className="bg-card border-border/60 overflow-hidden rounded-xl border"
+            className="bg-muted/20 border-border/60 overflow-hidden rounded-xl border"
           >
-            <div className="flex flex-col gap-3 p-3 sm:flex-row sm:items-start">
-              <div className="bg-muted relative aspect-video w-full shrink-0 overflow-hidden rounded-md sm:w-40">
+            <div className="flex flex-col gap-3 p-3 @lg/seasons:flex-row @lg/seasons:items-start @lg/seasons:gap-4">
+              <div className="bg-muted relative aspect-video w-full shrink-0 overflow-hidden rounded-md @lg/seasons:w-48 @3xl/seasons:w-56">
                 <ArtworkImg src={ep.still_url} className="h-full w-full object-cover" />
                 {opened.includes(ep.content_id) && (
                   <EpisodeStillLock
