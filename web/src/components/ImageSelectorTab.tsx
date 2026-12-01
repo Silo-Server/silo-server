@@ -187,7 +187,9 @@ export default function ImageSelectorTab({ item, enabled, inline = false }: Imag
     const file = event.target.files?.[0];
     // Clear the input so choosing the same file again uploads it again.
     event.target.value = "";
-    if (!file) return;
+    // The picker may have opened before a save, reset or other image write
+    // started; don't start this one beside it.
+    if (!file || pending) return;
     // A browser that cannot name the type leaves it empty; the server checks
     // those bytes itself.
     if (file.type && !UPLOAD_TYPES.includes(file.type)) {
