@@ -364,10 +364,15 @@ describe("ConnectAppsSettings", () => {
     expect(container.textContent).toContain(`${publicURL}/activate`);
     expect(container.textContent).not.toContain(window.location.origin);
     // The Server row's own element holds the bare public address; the TV-code
-    // link's element holds the address plus /activate.
+    // link's element holds the address plus /activate, and reads left to right.
     expect(
       Array.from(container.querySelectorAll("code")).some((code) => code.textContent === publicURL),
     ).toBe(true);
+    expect(
+      Array.from(container.querySelectorAll("code")).find(
+        (code) => code.textContent === `${publicURL}/activate`,
+      )?.dir,
+    ).toBe("ltr");
     expect(container.textContent).not.toContain("your password");
     expect(container.textContent).not.toContain("Your account password");
     expect(container.textContent).not.toContain("Don't add a # to either field here.");

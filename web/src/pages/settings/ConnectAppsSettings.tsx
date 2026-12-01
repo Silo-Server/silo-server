@@ -18,7 +18,7 @@ import { toast } from "sonner";
 import type { Profile } from "@/api/types";
 import { PageHeader } from "@/components/page/PageHeader";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { PathText } from "@/components/PathText";
+import { PathCode, PathText } from "@/components/PathText";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -598,7 +598,9 @@ export default function ConnectAppsSettings() {
                     {t("web.settings.connectApps.provider.tvCode", {
                       activate_url: `${siloServerURL}/activate`,
                       url: (chunks) => (
-                        <code className="text-foreground font-mono break-all">{chunks}</code>
+                        <PathCode className="text-foreground font-mono break-all">
+                          {chunks}
+                        </PathCode>
                       ),
                     })}
                   </span>
