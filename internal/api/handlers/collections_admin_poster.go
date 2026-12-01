@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log/slog"
 	"net/http"
 	"path"
 	"slices"
@@ -169,7 +168,13 @@ func (h *CollectionHandler) storeCopiedPoster(ctx context.Context, store usersto
 	if target == poster.original || existing.PosterURL == target {
 		return nil
 	}
-	if err := h.putPosterObjects(ctx, dir, poster.keys); err != nil {
+	if wrote, err := h.putPosterObjects(ctx, dir, poster.keys); err != nil {
+		// Remove what this copy wrote, unless the collection points at that
+		// revision now: a concurrent copy of the same image writes the same
+		// keys, and the guarded cleanup leaves a revision the row holds.
+		if wrote {
+			cleanUpReplacedCollectionImage(ctx, h.ArtworkStore, userCollectionImagePrefix, collectionID, collectionImagePoster, target, currentPersonalPoster(store, collectionID))
+		}
 		return err
 	}
 	return h.pointCollectionAtPoster(ctx, store, collectionID, profileID, existing.PosterURL, target, poster.thumbhash)
@@ -194,38 +199,20 @@ func (h *CollectionHandler) finishAdminPoster(ctx context.Context, store usersto
 	return nil
 }
 
-// putPosterObjects copies keys into dir under their own names. On a failure
-// it removes what it wrote: no row names those objects yet.
-func (h *CollectionHandler) putPosterObjects(ctx context.Context, dir string, keys []string) error {
-	written := make([]string, 0, len(keys))
-	for _, key := range keys {
+// putPosterObjects copies keys into dir under their own names, and reports
+// whether it wrote any of them.
+func (h *CollectionHandler) putPosterObjects(ctx context.Context, dir string, keys []string) (bool, error) {
+	for i, key := range keys {
 		data, err := h.readStoredPoster(ctx, key)
-		if err == nil {
-			dst := dir + "/" + path.Base(key)
-			if err = h.ArtworkStore.Put(ctx, dst, data); err == nil {
-				written = append(written, dst)
-				continue
-			}
+		if err != nil {
+			return i > 0, err
 		}
-		h.removePartialPosterCopy(ctx, written)
-		return err
+		if err := h.ArtworkStore.Put(ctx, dir+"/"+path.Base(key), data); err != nil {
+			// A failed put may have left a partial object.
+			return true, err
+		}
 	}
-	return nil
-}
-
-// removePartialPosterCopy deletes the objects a failed copy wrote. It
-// outlives a canceled request, bounded like the other artwork cleanup, and a
-// failure only logs: the worst case is an orphaned revision in the
-// collection's own directory, removed with the collection.
-func (h *CollectionHandler) removePartialPosterCopy(ctx context.Context, written []string) {
-	if len(written) == 0 {
-		return
-	}
-	cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), collectionImageCleanupTimeout)
-	defer cancel()
-	if _, err := h.ArtworkStore.Delete(cleanupCtx, written); err != nil {
-		slog.WarnContext(ctx, "collection poster copy: removing a partial copy failed", "component", "api", "error", err)
-	}
+	return len(keys) > 0, nil
 }
 
 // readStoredPoster reads one stored poster object, bounded like an upload.
