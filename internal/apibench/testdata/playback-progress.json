@@ -1,0 +1,6 @@
+{
+  "installation_id": "${installation_id}",
+  "sequence": ${seq},
+  "position": ${seq},
+  "is_paused": false
+}
