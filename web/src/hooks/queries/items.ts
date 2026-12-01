@@ -423,6 +423,15 @@ export function useItemImageWritePending(contentId: string) {
   return useIsMutating({ mutationKey: itemImageWriteKey, predicate: startedFor(contentId) }) > 0;
 }
 
+// Whether a write to the item's lock list is still running: a metadata save
+// sends the whole list, and an image apply or upload adds its slot's lock.
+// A lock toggle waits for both, or its stale list would drop a lock.
+export function useItemLockListWritePending(contentId: string) {
+  const metadataWriting = useItemMetadataSavePending(contentId);
+  const imageWriting = useItemImageWritePending(contentId);
+  return metadataWriting || imageWriting;
+}
+
 // Whether a Reset to Provider for the item is still running, until the item
 // has refetched. Only a reset clears the item's locks.
 export function useItemMetadataResetPending(contentId: string) {

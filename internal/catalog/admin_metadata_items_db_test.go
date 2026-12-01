@@ -140,6 +140,47 @@ func listAdminMetadata(t *testing.T, repo *ItemRepository, f adminMetadataFixtur
 	}
 }
 
+// assertSelectedLibraryMissingArtwork adds a second TV library holding two of
+// the fixture's shows: the episode-without-still show with no file there, and
+// the clean show with a multi-episode file whose range spans a new episode
+// without a still. An episode counts toward missing artwork in a library only
+// when a file there serves it, a spanning file included.
+func assertSelectedLibraryMissingArtwork(t *testing.T, pool *pgxpool.Pool, f adminMetadataFixture, list func(AdminMetadataItemFilter) []string) {
+	t.Helper()
+	ctx := t.Context()
+	var other int
+	if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type,name,enabled) VALUES ('series',$1,true) RETURNING id`, f.prefix+"-other").Scan(&other); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		ctx := context.Background()
+		_, _ = pool.Exec(ctx, `DELETE FROM media_files WHERE media_folder_id = $1`, other)
+		_, _ = pool.Exec(ctx, `DELETE FROM media_item_libraries WHERE media_folder_id = $1`, other)
+		_, _ = pool.Exec(ctx, `DELETE FROM media_folders WHERE id = $1`, other)
+	})
+	for _, row := range []struct {
+		sql  string
+		args []any
+	}{
+		{`INSERT INTO media_item_libraries (content_id,media_folder_id) VALUES ($1,$2), ($3,$2)`, []any{f.episodeNoStill, other, f.seriesClean}},
+		{`INSERT INTO episodes (content_id,series_id,season_number,episode_number,still_path) VALUES ($1||'-e2',$1,1,2,'')`, []any{f.seriesClean}},
+		{`INSERT INTO media_files (media_folder_id,file_path,episode_id,multi_episode_start,multi_episode_end) VALUES ($1,$2||'/s1e1-e2.mkv',$2||'-e1',1,2)`, []any{other, f.seriesClean}},
+	} {
+		if _, err := pool.Exec(ctx, row.sql, row.args...); err != nil {
+			t.Fatalf("%s: %v", row.sql, err)
+		}
+	}
+	if got := list(AdminMetadataItemFilter{LibraryID: other}); !slices.Equal(got, []string{f.seriesClean, f.episodeNoStill}) {
+		t.Fatalf("other library = %v, want both shows", got)
+	}
+	if got := list(AdminMetadataItemFilter{LibraryID: other, MissingArtwork: true}); !slices.Equal(got, []string{f.seriesClean}) {
+		t.Fatalf("missing artwork in the other library = %v, want only the show whose spanned episode lacks a still", got)
+	}
+	if got := list(AdminMetadataItemFilter{LibraryID: f.tv, MissingArtwork: true}); !slices.Contains(got, f.episodeNoStill) || slices.Contains(got, f.seriesClean) {
+		t.Fatalf("missing artwork in the first TV library = %v, want the episode-without-still show only", got)
+	}
+}
+
 func adminMetadataIDs(items []AdminMetadataItem) []string {
 	out := make([]string, 0, len(items))
 	for _, item := range items {
@@ -221,26 +262,7 @@ func TestListAdminMetadataItemsDB(t *testing.T) {
 	// episode without a still counts toward missing artwork only in the
 	// library that holds its file.
 	t.Run("missing artwork in the selected library", func(t *testing.T) {
-		var other int
-		if err := pool.QueryRow(t.Context(), `INSERT INTO media_folders (type,name,enabled) VALUES ('series',$1,true) RETURNING id`, f.prefix+"-other").Scan(&other); err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() {
-			_, _ = pool.Exec(context.Background(), `DELETE FROM media_item_libraries WHERE media_folder_id = $1`, other)
-			_, _ = pool.Exec(context.Background(), `DELETE FROM media_folders WHERE id = $1`, other)
-		})
-		if _, err := pool.Exec(t.Context(), `INSERT INTO media_item_libraries (content_id,media_folder_id) VALUES ($1,$2)`, f.episodeNoStill, other); err != nil {
-			t.Fatal(err)
-		}
-		if got := list(AdminMetadataItemFilter{LibraryID: other}); !slices.Equal(got, []string{f.episodeNoStill}) {
-			t.Fatalf("other library = %v, want the show", got)
-		}
-		if got := list(AdminMetadataItemFilter{LibraryID: other, MissingArtwork: true}); len(got) != 0 {
-			t.Fatalf("missing artwork in a library without the episode's file = %v, want none", got)
-		}
-		if got := list(AdminMetadataItemFilter{LibraryID: f.tv, MissingArtwork: true}); !slices.Contains(got, f.episodeNoStill) {
-			t.Fatalf("missing artwork in the library with the file = %v, want the show", got)
-		}
+		assertSelectedLibraryMissingArtwork(t, pool, f, list)
 	})
 
 	t.Run("row facts", func(t *testing.T) {
