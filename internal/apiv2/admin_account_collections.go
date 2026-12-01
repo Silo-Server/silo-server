@@ -98,7 +98,7 @@ type AdminAccountCollectionPut struct {
 // AdminAccountCollectionPosterFrom names the collection whose poster a write
 // takes, as listAdminUserCollections and getAdminUserCollection address it.
 type AdminAccountCollectionPosterFrom struct {
-	UserID       ID     `json:"user_id" doc:"The account that owns the collection" example:"7"`
+	UserID       ID     `json:"user_id" pattern:"^[1-9][0-9]*$" doc:"The account that owns the collection" example:"7"`
 	CollectionID string `json:"collection_id" minLength:"1" maxLength:"128" example:"01J9Z8C3W4R5T6Y7U8I9O0P1Q4"`
 }
 
