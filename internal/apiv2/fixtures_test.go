@@ -1801,6 +1801,7 @@ func fixtureCases() []fixtureCase {
 	cases = append(cases, adminInsightsFixtureCases()...)
 	cases = append(cases, localPasswordOffFixtureCases()...)
 	cases = append(cases, adminSessionEgressFixtureCases()...)
+	cases = append(cases, adminMetadataItemsFixtureCases()...)
 	return cases
 }
 
@@ -2222,6 +2223,7 @@ func fixtureDeps() Dependencies {
 	deps.AdminUnmatchedFiles = &fakeAdminUnmatched{}
 	deps.AdminCatalogImages = &fakeAdminImages{}
 	deps.PermissionGates[policy.PermissionMetadataCuration] = adminTranslationGate
+	deps.PermissionLibraryGates = map[string]func(http.Handler) http.Handler{policy.PermissionMetadataCuration: func(next http.Handler) http.Handler { return next }}
 	deps.LibraryJobs = &fixtureAdminCollectionJobs{fakeLibraryJobs: *deps.LibraryJobs.(*fakeLibraryJobs)}
 	deps.LibrarySections = &fakeLibraryViews{}
 	deps.LibraryCollections = &fakeLibraryViews{}
@@ -2289,6 +2291,7 @@ func fixtureDeps() Dependencies {
 	deps.AdminPlaybackHistory = &fakeAdminPlaybackHistory{}
 	deps.AdminInsights = &fakeAdminInsights{}
 	deps.AdminCatalogItems = &fakeAdminCatalogItems{}
+	deps.AdminMetadataItems = &fakeAdminMetadataItems{}
 	deps.AdminSubtitleMetadata = fixtureAdminSubtitleMetadata()
 	deps.AdminSubtitleProviderConfiguration = fixtureAdminProviderConfiguration()
 	deps.SubtitleAICancel = &fakeSubtitleAICancel{}

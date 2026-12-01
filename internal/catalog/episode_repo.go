@@ -390,7 +390,7 @@ func scanEpisodes(rows pgx.Rows) ([]*models.Episode, error) {
 
 // episodeArtworkAssignments keeps an episode still an admin picked after the
 // writer read the episode; see lockedArtworkAssignments.
-var episodeArtworkAssignments = lockedArtworkAssignments("episodes", seriesImagesLockedSQL("episodes"),
+var episodeArtworkAssignments = lockedArtworkAssignments("episodes", childSlotLockedSQL("episodes", fieldStillLocked),
 	"still_path", "still_source_path", "still_thumbhash")
 
 // Upsert inserts a new episode or updates all mutable fields if the
@@ -1376,7 +1376,7 @@ func (r *EpisodeRepository) UpdateMetadata(ctx context.Context, contentID string
 	addString(childColumnTagline, upd.Tagline)
 	if upd.LockedFields != nil {
 		setClauses = append(setClauses, fmt.Sprintf("locked_fields = $%d", argIdx))
-		args = append(args, lockableFields(*upd.LockedFields, episodeLockedColumns))
+		args = append(args, lockableFields(*upd.LockedFields, episodeLockedColumns, episodeArtworkLocks))
 		argIdx++
 	}
 	addInt("episode_number", upd.EpisodeNumber)
