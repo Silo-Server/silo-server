@@ -168,13 +168,11 @@ func (h *CollectionHandler) storeCopiedPoster(ctx context.Context, store usersto
 	if target == poster.original || existing.PosterURL == target {
 		return nil
 	}
-	if wrote, err := h.putPosterObjects(ctx, dir, poster.keys); err != nil {
-		// Remove what this copy wrote, unless the collection points at that
-		// revision now: a concurrent copy of the same image writes the same
-		// keys, and the guarded cleanup leaves a revision the row holds.
-		if wrote {
-			cleanUpReplacedCollectionImage(ctx, h.ArtworkStore, userCollectionImagePrefix, collectionID, collectionImagePoster, target, currentPersonalPoster(store, collectionID))
-		}
+	// A copy that fails partway leaves what it wrote: a concurrent copy of
+	// the same image writes the same keys and may be about to publish them.
+	// The objects stay in the collection's own directory, are never served
+	// unless published, and go with the collection.
+	if err := h.putPosterObjects(ctx, dir, poster.keys); err != nil {
 		return err
 	}
 	return h.pointCollectionAtPoster(ctx, store, collectionID, profileID, existing.PosterURL, target, poster.thumbhash)
@@ -199,20 +197,18 @@ func (h *CollectionHandler) finishAdminPoster(ctx context.Context, store usersto
 	return nil
 }
 
-// putPosterObjects copies keys into dir under their own names, and reports
-// whether it wrote any of them.
-func (h *CollectionHandler) putPosterObjects(ctx context.Context, dir string, keys []string) (bool, error) {
-	for i, key := range keys {
+// putPosterObjects copies keys into dir under their own names.
+func (h *CollectionHandler) putPosterObjects(ctx context.Context, dir string, keys []string) error {
+	for _, key := range keys {
 		data, err := h.readStoredPoster(ctx, key)
 		if err != nil {
-			return i > 0, err
+			return err
 		}
 		if err := h.ArtworkStore.Put(ctx, dir+"/"+path.Base(key), data); err != nil {
-			// A failed put may have left a partial object.
-			return true, err
+			return err
 		}
 	}
-	return len(keys) > 0, nil
+	return nil
 }
 
 // readStoredPoster reads one stored poster object, bounded like an upload.
