@@ -122,9 +122,10 @@ that shows playback moving forward:
   or transcoded, count only media: their clients fetch as they play, and a stuck one can
   hold an encoder (#666).
 - `WatchTime` decides what playback can explain: forward, while playing, and at most
-  twice real time plus 2 seconds between two reports. The first report a server sees, a
-  pause, the report that resumes, a rewind and a larger jump do not count. A jump small
-  enough to have been played does.
+  twice real time plus 2 seconds between two reports. The first report a server sees,
+  a repeated position, movement while paused (up to the report that resumes), a rewind
+  and a larger jump do not count. The report of a pause can, for what was played before
+  it, and so can a jump small enough to have been played.
 - The position must also move at a quarter of real time or faster, judged over at least
   5 seconds of playing, so a stuck player that creeps forward does not count however
   close together its reports are. That time adds up across pauses, for a viewer who
@@ -198,8 +199,8 @@ Without a shared store, the server's own copy decides at 30 minutes. `SaveProgre
 - Progress that restarts just as the 31 minutes pass can lose to the end, until the next
   sweep saves it.
 - The 5-minute release uses each server's own copy, because admission is per process
-  (`activeCountLocked`, #305). Segments relayed, or reports received, by a server
-  without a copy do not move the holder's clock for it. A play no server holds uses no
+  (`activeCountLocked`, #305). Segments relayed, or reports received, by one
+  server do not move another's clock for it, whether or not both hold a copy. A play no server holds uses no
   stream slot, and its reports can keep it that way after a restart.
 - A remux that is open when its play ends is stopped. An open direct or Audiobookshelf
   response that is sending nothing is closed by its write timeout
@@ -213,8 +214,10 @@ Without a shared store, the server's own copy decides at 30 minutes. `SaveProgre
   Reports and segments rarely write it, so after a play moves to another server, the old
   server's copy can still retire it. That predates these rules.
 - A server from before these rules saves no progress time, so while servers of both
-  versions run, a newer server can end a play only the older one is serving. A node from before
-  these rules records every playback response, playlists included, as media.
+  versions run, a newer server can end a play only the older one is serving. An older server's sweep
+  can also save contact as progress. That delays an idle play's end, but it also makes
+  an unknown progress time known, so the play can then end for lack of progress. A node
+  from before these rules records every playback response, playlists included, as media.
 
 ## Ending a session
 

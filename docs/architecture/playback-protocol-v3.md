@@ -361,8 +361,8 @@ counts once. A segment whose index is among the last four distinct ones sent
 for the session does not count; a loop over five or more segments still does.
 
 Reports answered `applied` show playback moving forward when, over at least 5
-seconds without a pause, the position advances by at least a quarter of that
-time. An advance between two reports of more than twice the time between them
+seconds of playing, added up across pauses, the position advances by at least a
+quarter of that time. An advance between two reports of more than twice the time between them
 plus 2 seconds is a seek and adds nothing. The position must also be within the
 runtime the plan's source gives; without one, no report counts. This keeps a
 client that has already downloaded the rest of its file. The server goes by when

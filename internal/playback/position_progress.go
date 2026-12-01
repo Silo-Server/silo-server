@@ -34,18 +34,24 @@ type positionProgress struct {
 
 // observe records a report made at now and reports whether it ends a window in
 // which playback moved the position forward, within the runtime. WatchTime
-// decides what playback can explain, so the first report, a pause, a rewind
-// and a jump too large to have been played do not count.
+// decides what playback can explain, so the first report, movement while
+// paused, a rewind and a jump too large to have been played do not count.
 func (p *positionProgress) observe(report PositionReport, now time.Time) bool {
 	playing := p.watch.Measured && !p.watch.lastPaused
 	if playing {
 		p.window += secondsBetween(p.watch.Until, now)
 	}
+	before := p.watch.PlayedSeconds
 	p.watch.Observe(report.Position, report.Paused, now)
 	if !playing || p.window < positionMinWindow {
 		return false
 	}
 	moved := p.watch.PlayedSeconds-p.played >= p.window*positionMinRate
+	if moved && p.watch.PlayedSeconds == before {
+		// Wait for a report that moves the position itself, or playback from
+		// before a pause would count for a client that resumed and froze.
+		return false
+	}
 	p.window, p.played = 0, p.watch.PlayedSeconds
 	return moved && report.Position <= report.Runtime
 }

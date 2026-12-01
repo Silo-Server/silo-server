@@ -72,6 +72,13 @@ func TestPositionIsJudgedOverEnoughPlayingTime(t *testing.T) {
 	}); n != 12 {
 		t.Fatalf("a minute of one-second reports counted %d times, want 12", n)
 	}
+	// With whole-second positions, every other report repeats the one before,
+	// including the one that completes each 5 seconds.
+	if n := counted(121, func(step int) (time.Duration, float64) {
+		return time.Duration(step) * 500 * time.Millisecond, float64(100 + (step+1)/2)
+	}); n < 10 {
+		t.Fatalf("a minute of reports with whole-second positions counted %d times, want at least 10", n)
+	}
 }
 
 // A viewer who keeps pausing can play less than that at a time, so playing time
@@ -102,6 +109,29 @@ func TestShortStretchesOfPlaybackAddUp(t *testing.T) {
 				t.Fatalf("counted %d times, want %d", counted, tc.want)
 			}
 		})
+	}
+}
+
+// Playing time from before a pause must not make a client that resumes and
+// freezes look like it is playing: its position has not moved since.
+func TestCarriedPlaybackDoesNotCountForAFrozenPosition(t *testing.T) {
+	var p positionProgress
+	now := time.Now()
+	for _, step := range []struct {
+		after    time.Duration
+		position float64
+		paused   bool
+	}{
+		{0, 100, false},
+		{4500 * time.Millisecond, 104.5, true},
+		{29 * time.Minute, 104.5, false},
+		{10 * time.Second, 104.5, false},
+		{10 * time.Second, 104.5, false},
+	} {
+		now = now.Add(step.after)
+		if p.observe(PositionReport{Position: step.position, Paused: step.paused, Runtime: 3600}, now) {
+			t.Fatalf("a report at %v, %v after the one before, counted", step.position, step.after)
+		}
 	}
 }
 
