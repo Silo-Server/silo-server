@@ -14,6 +14,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Silo-Server/silo-server/internal/artworkkey"
 	"github.com/Silo-Server/silo-server/internal/blobstore"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -56,6 +57,7 @@ func TestAdminCollectionWriteDB(t *testing.T) {
 	t.Run("an image-URL poster is reused", f.urlPosterReused)
 	t.Run("poster_from is refused with poster_source_url or an unknown source", f.posterFromRefused)
 	t.Run("a stored poster whose image is gone leaves the collage", f.missingPosterImage)
+	t.Run("a legacy poster is stored anew under a content revision", f.legacyPosterRevisioned)
 }
 
 type adminCollectionFixture struct {
@@ -187,6 +189,25 @@ func (f *adminCollectionFixture) missingPosterImage(t *testing.T) {
 	c, err := f.putPosterFrom(t, "ref-lost-poster", source, PersonalCollectionCreateRequest{Name: "Copy"})
 	if err != nil || c.PosterURL != "" {
 		t.Fatalf("copy of a lost poster = %+v, %v; want written with no poster", c, err)
+	}
+}
+
+func (f *adminCollectionFixture) legacyPosterRevisioned(t *testing.T) {
+	ctx := t.Context()
+	source := f.ownerCollection(t, "Legacy poster")
+	legacy := userCollectionImagePrefix + "/" + source + "/poster/original.jpg"
+	if err := f.h.ArtworkStore.Put(ctx, legacy, testCollectionSolidJPEG(t)); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.owner.UpdateCollection(ctx, userstore.UpdateCollectionInput{ID: source, RequestProfileID: "owner-main", PosterURL: &legacy}); err != nil {
+		t.Fatal(err)
+	}
+	c, err := f.putPosterFrom(t, "ref-legacy-poster", source, PersonalCollectionCreateRequest{Name: "Copy"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !usercollections.OwnsPosterKey(c.ID, c.PosterURL) || artworkkey.Revision(c.PosterURL) == "" {
+		t.Fatalf("copy of a legacy poster = %q, want a revisioned key of its own", c.PosterURL)
 	}
 }
 

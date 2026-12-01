@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"path"
 	"strings"
@@ -108,14 +109,33 @@ func (h *CollectionHandler) resolveAdminPoster(ctx context.Context, cmd AdminCol
 	case CollectionPosterURL:
 		return adminPoster{url: source.PosterURL, thumbhash: source.PosterThumbhash}, nil
 	case CollectionPosterStored:
-		keys, err := h.storedPosterObjects(ctx, source.PosterURL)
-		if err != nil || len(keys) == 0 {
-			// A stored poster whose image is gone shows as no poster.
-			return adminPoster{}, err
-		}
-		return adminPoster{copy: &storedPosterCopy{original: source.PosterURL, thumbhash: source.PosterThumbhash, keys: keys}}, nil
+		return h.storedAdminPoster(ctx, source.PosterURL, source.PosterThumbhash)
 	}
 	return adminPoster{}, nil
+}
+
+// storedAdminPoster takes another collection's stored poster. A revisioned
+// one is copied byte for byte after the commit. A legacy one, named without a
+// content revision, is decoded and stored anew under one, so a later poster
+// from another collection can never be served at the same URL. A stored
+// poster whose image is gone is no poster.
+func (h *CollectionHandler) storedAdminPoster(ctx context.Context, original, thumbhash string) (adminPoster, error) {
+	keys, err := h.storedPosterObjects(ctx, original)
+	if err != nil || len(keys) == 0 {
+		return adminPoster{}, err
+	}
+	if artworkkey.Revision(original) != "" {
+		return adminPoster{copy: &storedPosterCopy{original: original, thumbhash: thumbhash, keys: keys}}, nil
+	}
+	data, err := h.readStoredPoster(ctx, original)
+	if err != nil {
+		return adminPoster{}, err
+	}
+	prepared, err := h.prepareCollectionPoster(ctx, data, "")
+	if err != nil {
+		return adminPoster{}, personalCollectionPosterError(ctx, "", err)
+	}
+	return adminPoster{prepared: prepared}, nil
 }
 
 // errPosterFromConflict refuses poster_from sent with poster_source_url.
@@ -156,21 +176,17 @@ func (h *CollectionHandler) storedPosterObjects(ctx context.Context, original st
 func (h *CollectionHandler) storeCopiedPoster(ctx context.Context, store userstore.UserStore, collectionID, profileID string, poster *storedPosterCopy) error {
 	dir := collectionImageDir(userCollectionImagePrefix, collectionID, collectionImagePoster)
 	target := dir + "/" + path.Base(poster.original)
-	if target == poster.original {
-		return nil
-	}
-	for _, key := range poster.keys {
-		data, err := h.readStoredPoster(ctx, key)
-		if err != nil {
-			return err
-		}
-		if err := h.ArtworkStore.Put(ctx, dir+"/"+path.Base(key), data); err != nil {
-			return sourcePosterUnreadable(err)
-		}
-	}
 	existing, err := store.GetCollection(ctx, collectionID)
 	if err != nil {
 		return sourcePosterUnreadable(err)
+	}
+	// The collection is the source, or already shows this copy: the key
+	// names the content, so there is nothing to write.
+	if target == poster.original || existing.PosterURL == target {
+		return nil
+	}
+	if err := h.putPosterObjects(ctx, dir, poster.keys); err != nil {
+		return err
 	}
 	if err := store.UpdateCollection(ctx, userstore.UpdateCollectionInput{
 		ID: collectionID, RequestProfileID: profileID, PosterURL: &target, PosterThumbhash: &poster.thumbhash,
@@ -206,6 +222,30 @@ func (h *CollectionHandler) finishAdminPoster(ctx context.Context, store usersto
 			}
 			return current.PosterURL, nil
 		})
+	}
+	return nil
+}
+
+// putPosterObjects copies keys into dir under their own names. On a failure
+// it removes what it wrote: no row names those objects yet.
+func (h *CollectionHandler) putPosterObjects(ctx context.Context, dir string, keys []string) error {
+	written := make([]string, 0, len(keys))
+	for _, key := range keys {
+		data, err := h.readStoredPoster(ctx, key)
+		if err == nil {
+			dst := dir + "/" + path.Base(key)
+			if err = h.ArtworkStore.Put(ctx, dst, data); err == nil {
+				written = append(written, dst)
+				continue
+			}
+			err = sourcePosterUnreadable(err)
+		}
+		if len(written) > 0 {
+			if _, cleanupErr := h.ArtworkStore.Delete(context.WithoutCancel(ctx), written); cleanupErr != nil {
+				slog.WarnContext(ctx, "collection poster copy: removing a partial copy failed", "component", "api", "error", cleanupErr)
+			}
+		}
+		return err
 	}
 	return nil
 }
