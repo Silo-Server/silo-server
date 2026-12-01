@@ -6,6 +6,7 @@ import { PageHeader } from "@/components/page/PageHeader";
 import { MetadataManager } from "@/components/admin/libraries/metadata/MetadataManager";
 import { useAuth } from "@/hooks/useAuth";
 import { useCurrentProfile } from "@/hooks/useCurrentProfile";
+import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { useIsActingAdmin } from "@/hooks/useIsActingAdmin";
 import { useUserLibraries } from "@/hooks/queries/libraries";
 import { useT } from "@/i18n";
@@ -20,6 +21,7 @@ export default function MetadataManagerPage() {
   const { profile } = useCurrentProfile();
   const actingAdmin = useIsActingAdmin();
   const { data: libraries = NO_LIBRARIES } = useUserLibraries();
+  useDocumentTitle(t("web.metadataManager.page.title"));
   if (actingAdmin) return <Navigate to="/admin/metadata" replace />;
   if (!canCurateMetadata(user, profile ?? null)) return <Navigate to="/" replace />;
   return (
