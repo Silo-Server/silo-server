@@ -63,6 +63,14 @@ type TranscodeOpts struct {
 	SourceVideoBitDepth  int
 	VideoBitstreamFilter string // validated copy-mode BSF: DV7ToHDR10BitstreamFilter
 	VideoSampleEntry     string // allowlisted copy-HLS sample entry: dvh1 or hvc1
+	// SourceVideoProgressive reports that the catalog has a video track for
+	// the source and that track is not flagged interlaced. The flag needs an
+	// interlaced field order from the probe, so a track whose field order is
+	// unknown counts as progressive. VAAPI and QSV then skip deinterlace_vaapi,
+	// which copies every progressive frame through VPP and drops its reference
+	// frames. False, for an interlaced or unprobed source or a caller that
+	// predates the field, keeps the hardware deinterlacer.
+	SourceVideoProgressive bool
 	// VideoRange is the HLS VIDEO-RANGE a copy remux's subtitle rendition
 	// variant names (CopyHLSVideoRange): "", PQ, or HLG.
 	VideoRange string
@@ -154,6 +162,11 @@ type TranscodeOpts struct {
 	// device offers for the target encoder ("VBR" or "CBR"; empty for an
 	// uncapped encode); see resolveVAAPIRateControl. Derived on every start.
 	vaapiRateControl string
+	// hwDeinterlaceFilter is the verified GPU deinterlace filter expression
+	// selected for this hardware-decoded SDR run (empty when unsupported or
+	// unneeded); see resolveHardwareDeinterlace. Derived on every start.
+	hwDeinterlaceFilter   string
+	hwDeinterlaceResolved bool
 	// preparedFileEncode marks a single-file download encode. Nothing waits on
 	// it in real time, so it trades encode speed for quality; HLS never sets it.
 	preparedFileEncode bool
@@ -576,6 +589,10 @@ func StartTranscode(ctx context.Context, opts TranscodeOpts) (*TranscodeSession,
 		releaseHWDevice()
 		hwWorkloadDevice = ""
 	}
+	if opts, encoderErr = resolveHardwareDeinterlace(ctx, opts); encoderErr != nil {
+		releaseHWDevice()
+		return nil, encoderErr
+	}
 	if err := validateToneMapSource(ctx, opts); err != nil {
 		releaseHWDevice()
 		return nil, err
@@ -849,6 +866,12 @@ func SourceVideoTranscodeFacts(file *models.MediaFile) (codec, profile string, b
 		codec = track.Codec
 	}
 	return codec, track.Profile, models.NormalizeVideoBitDepth(track.BitDepth, track.PixelFormat, track.Profile)
+}
+
+// SourceVideoProgressive reports whether file has a video track and its first
+// one is not flagged interlaced. See TranscodeOpts.SourceVideoProgressive.
+func SourceVideoProgressive(file *models.MediaFile) bool {
+	return file != nil && len(file.VideoTracks) > 0 && !file.VideoTracks[0].Interlaced
 }
 
 func resolveSoftwareVideoDecode(opts TranscodeOpts) TranscodeOpts {
@@ -1705,10 +1728,11 @@ func appendVideoToolboxRateControl(args []string, opts TranscodeOpts) []string {
 	)
 }
 
-// appendVideoFilterArgs appends the -vf selection for an encoding (non-copy)
-// video stream: the subtitle burn-in chain (which includes scaling and hw
-// download/upload for QSV/VAAPI) or the hwaccel-appropriate standalone scale
-// filter, led by cpuDeinterlaceFilter when the video is decoded on the CPU.
+// appendVideoFilterArgs appends the -vf or -filter_complex selection for an
+// encoding (non-copy) video stream: the subtitle burn-in chain (which includes
+// scaling and hw download/upload where needed) or the hwaccel-appropriate
+// standalone scale filter, paired with CPU or hardware deinterlacing for SDR
+// transcodes (see appendSDRDeinterlaceFilter).
 // The ONE home of this decision — the HLS builder and the single-file
 // prepare builder must always produce identical filter chains (a fix landing
 // in only one of them silently ships wrong cached artifacts).
@@ -1718,45 +1742,14 @@ func appendVideoFilterArgs(args []string, opts TranscodeOpts) []string {
 	}
 	start := len(args)
 	args = appendSDRVideoFilterArgs(args, opts)
-	// Only video decoded on the CPU is deinterlaced here. Frames a hardware
-	// decoder produced stay as they are, including in the burn-in graphs that
-	// download them for subtitles.
-	if opts.SoftwareVideoDecode || !isHardwareTranscodeBackend(opts.HWAccel) {
-		args = prependCPUDeinterlace(args, start)
-	}
-	return args
+	return appendSDRDeinterlaceFilter(args, start, opts)
 }
-
-// cpuDeinterlaceFilter deinterlaces the frames a software decoder flags as
-// interlaced and passes every other frame through untouched, one output frame
-// per input frame, so progressive sources keep their pixels, frame rate and
-// timestamps. Without it both fields of an interlaced frame are encoded into
-// one picture that the output then labels progressive.
-const cpuDeinterlaceFilter = "bwdif=mode=send_frame:deint=interlaced"
 
 // The FFmpeg options that carry a video filter graph.
 const (
 	videoFilterOption        = "-vf"
 	videoFilterComplexOption = "-filter_complex"
 )
-
-// prependCPUDeinterlace makes cpuDeinterlaceFilter the first filter the
-// decoded video reaches in the graph appended at args[start:], or adds a graph
-// holding only that filter when none was appended.
-func prependCPUDeinterlace(args []string, start int) []string {
-	for i := start; i+1 < len(args); i++ {
-		switch args[i] {
-		case videoFilterOption:
-			args[i+1] = cpuDeinterlaceFilter + "," + args[i+1]
-			return args
-		case videoFilterComplexOption:
-			const video = "[0:v:0]"
-			args[i+1] = strings.Replace(args[i+1], video, video+cpuDeinterlaceFilter+"[vdeint];[vdeint]", 1)
-			return args
-		}
-	}
-	return append(args, videoFilterOption, cpuDeinterlaceFilter)
-}
 
 // appendSDRVideoFilterArgs appends the subtitle burn-in or scale graph of a
 // transcode that does no tone mapping, or nothing when the encoder takes the

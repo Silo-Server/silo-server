@@ -20,6 +20,7 @@ func recipeCardFixtureOpts(revision tonemap.SourceRevision) TranscodeOpts {
 		SourceVideoCodec:         "hevc",
 		SourceVideoProfile:       "Main 10",
 		SourceVideoBitDepth:      10,
+		SourceVideoProgressive:   true,
 		SoftwareVideoDecode:      true,
 		ToneMapPolicy:            tonemap.PolicyHardwareThenSoftware,
 		ToneMapMode:              tonemap.ModeHardware,
@@ -171,6 +172,7 @@ func TestRecipeCardClaimsRoundTrip(t *testing.T) {
 	// Byte-affecting encode parameters.
 	if got.InputPath != card.InputPath || got.SourceVideoCodec != card.SourceVideoCodec ||
 		got.SourceVideoProfile != card.SourceVideoProfile || got.SourceVideoBitDepth != card.SourceVideoBitDepth ||
+		got.SourceVideoProgressive != card.SourceVideoProgressive ||
 		got.SourceAudioChannels != 0 ||
 		got.SoftwareVideoDecode != card.SoftwareVideoDecode ||
 		got.ToneMapPolicy != card.ToneMapPolicy || got.ToneMapMode != card.ToneMapMode ||
