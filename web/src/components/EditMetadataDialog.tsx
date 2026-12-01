@@ -336,7 +336,7 @@ function EditMetadataForm({
           // sign it's a control) and stays quieter than locked amber, also in high
           // contrast mode, which brightens the muted colour.
           isLocked
-            ? "text-amber-600 hover:text-amber-500 dark:text-amber-400 dark:hover:text-amber-300"
+            ? "text-amber-800 hover:text-amber-900 dark:text-amber-300 dark:hover:text-amber-200"
             : "text-muted-foreground/70 hover:text-muted-foreground",
         )}
         title={

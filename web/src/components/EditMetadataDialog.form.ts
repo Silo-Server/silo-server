@@ -124,3 +124,14 @@ export function initFormState(item: ItemDetail) {
     episode_number: item.episode_number ?? undefined,
   };
 }
+
+export function toggleLockedField(
+  fields: number[] | undefined,
+  field: number,
+  on: boolean,
+): number[] {
+  const set = new Set(fields ?? []);
+  if (on) set.add(field);
+  else set.delete(field);
+  return [...set].sort((a, b) => a - b);
+}

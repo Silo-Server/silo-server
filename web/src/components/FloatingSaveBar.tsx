@@ -112,12 +112,17 @@ export function FloatingSaveBar({
         aria-label={t("web.item.editMetadata.saveBar.label", { title })}
         className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 sm:gap-3 sm:px-6"
       >
-        <div className="flex min-w-0 items-center gap-2">
+        <div className="flex min-w-0 flex-1 items-center gap-2">
           <span className="size-1.5 shrink-0 rounded-full bg-amber-500" aria-hidden />
-          <span className="truncate text-sm font-medium">
+          <span className="shrink-0 text-sm font-medium">
             {t("web.item.editMetadata.saveBar.title")}
           </span>
-          <span className="text-muted-foreground hidden truncate text-xs sm:inline">{title}</span>
+          <span
+            dir="auto"
+            className="bidi-text text-muted-foreground hidden min-w-0 truncate text-xs sm:inline"
+          >
+            {title}
+          </span>
         </div>
         <div className="flex shrink-0 items-center gap-2">
           <Button variant="outline" size="sm" onClick={onDiscard} disabled={saving}>
@@ -145,7 +150,9 @@ export function FloatingSaveBar({
         <div className="truncate text-sm font-medium">
           {t("web.item.editMetadata.saveBar.title")}
         </div>
-        <div className="text-muted-foreground truncate text-xs">{title}</div>
+        <div dir="auto" className="bidi-text text-muted-foreground truncate text-xs">
+          {title}
+        </div>
       </div>
       <Button variant="outline" size="sm" onClick={onDiscard} disabled={saving}>
         {t("web.shell.unsavedChanges.discard")}

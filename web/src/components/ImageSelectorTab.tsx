@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback, useRef, type ChangeEvent } from "react";
+import { useState, useMemo, useCallback, useEffect, useRef, type ChangeEvent } from "react";
 import { joinList } from "@/lib/appLocale";
 import { Check, Loader2, AlertCircle, Upload } from "lucide-react";
 import { toast } from "sonner";
@@ -9,6 +9,7 @@ import type { ItemDetail, RemoteImage } from "@/api/types";
 import {
   useItemImages,
   useApplyItemImage,
+  useItemImageWritePending,
   useItemMetadataResetPending,
   useItemMetadataSavePending,
   useUploadItemImage,
@@ -16,6 +17,7 @@ import {
 import { numberText, useT, type MessageKey } from "@/i18n";
 
 import { cn } from "@/lib/utils";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { FloatingSaveBar } from "@/components/FloatingSaveBar";
 import { useReportUnsavedChanges } from "@/hooks/useUnsavedChanges";
 
@@ -88,6 +90,11 @@ interface ImageSelectorTabProps {
    * internal Posters/Backdrops/Logos tabs and keep providers + actions on one row.
    */
   controlledTab?: ImageTab;
+  /**
+   * Reports whether the user has an unapplied image selected so a host rail
+   * can confirm before switching slots or unmounting this picker.
+   */
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
 export default function ImageSelectorTab({
@@ -95,6 +102,7 @@ export default function ImageSelectorTab({
   enabled,
   inline = false,
   controlledTab,
+  onDirtyChange,
 }: ImageSelectorTabProps) {
   const t = useT();
   const availableTabs =
@@ -105,7 +113,8 @@ export default function ImageSelectorTab({
   // null shows every provider's choices.
   const [providerFilter, setProviderFilter] = useState<string | null>(null);
   const [selectedImage, setSelectedImage] = useState<RemoteImage | null>(null);
-  // Switching slots from the host rail drops the previous slot's selection and filters.
+  const [pendingOwnTab, setPendingOwnTab] = useState<ImageTab | null>(null);
+  // Reset local selection and filters after the host confirms a slot change.
   const [seenControlledTab, setSeenControlledTab] = useState(controlledTab);
   if (controlledTab !== seenControlledTab) {
     setSeenControlledTab(controlledTab);
@@ -116,16 +125,21 @@ export default function ImageSelectorTab({
   // Track which images were applied in this session (original_url per type).
   const [appliedImages, setAppliedImages] = useState<Record<string, string>>({});
 
-  const { data, isLoading, isError } = useItemImages(item.content_id, enabled);
+  const { data, isLoading, isError, isFetching, refetch } = useItemImages(item.content_id, enabled);
   const applyMutation = useApplyItemImage();
   const uploadMutation = useUploadItemImage();
   const fileInputRef = useRef<HTMLInputElement>(null);
-  // A metadata save sends the whole lock list, and a reset clears it: an
-  // image applied meanwhile could lose the lock it adds.
+  // Another mounted or recently unmounted picker for this item may still have
+  // an image write running, and a metadata save or reset writes the lock list.
+  const imageWriting = useItemImageWritePending(item.content_id);
   const metadataSaving = useItemMetadataSavePending(item.content_id);
   const resetting = useItemMetadataResetPending(item.content_id);
   const pending =
-    applyMutation.isPending || uploadMutation.isPending || metadataSaving || resetting;
+    applyMutation.isPending ||
+    uploadMutation.isPending ||
+    imageWriting ||
+    metadataSaving ||
+    resetting;
 
   const images = useMemo(() => data?.images ?? [], [data]);
 
@@ -178,29 +192,50 @@ export default function ImageSelectorTab({
   }, [current, activeTab]);
 
   const handleApply = useCallback(() => {
-    if (!selectedImage) return;
+    if (!selectedImage || pending) return;
+    const submitted = selectedImage;
     applyMutation.mutate(
       {
         item,
         request: {
-          original_url: selectedImage.original_url,
-          type: selectedImage.type,
-          provider_id: selectedImage.provider_id,
+          original_url: submitted.original_url,
+          type: submitted.type,
+          provider_id: submitted.provider_id,
         },
       },
       {
         onSuccess: () => {
           setAppliedImages((prev) => ({
             ...prev,
-            [selectedImage.type]: selectedImage.original_url,
+            [submitted.type]: submitted.original_url,
           }));
-          setSelectedImage(null);
+          // Only clear the draft if it still belongs to the write that finished.
+          setSelectedImage((current) =>
+            current &&
+            current.type === submitted.type &&
+            current.original_url === submitted.original_url &&
+            current.provider_id === submitted.provider_id
+              ? null
+              : current,
+          );
         },
       },
     );
-  }, [selectedImage, applyMutation, item]);
+  }, [selectedImage, pending, applyMutation, item]);
   // A chosen image that was never applied counts as an unsaved change.
-  useReportUnsavedChanges(inline && selectedImage !== null);
+  const hasSelection = selectedImage !== null;
+  useReportUnsavedChanges(inline && hasSelection);
+  useEffect(() => {
+    onDirtyChange?.(hasSelection);
+  }, [onDirtyChange, hasSelection]);
+  useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
+
+  const switchOwnTab = (next: ImageTab) => {
+    setOwnTab(next);
+    setSelectedImage(null);
+    setTextlessOnly(false);
+    setProviderFilter(null);
+  };
 
   const handleUpload = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -220,6 +255,7 @@ export default function ImageSelectorTab({
       return;
     }
     const type = activeTab;
+    const draftAtUpload = selectedImage;
     uploadMutation.mutate(
       { item, type, file },
       {
@@ -230,7 +266,10 @@ export default function ImageSelectorTab({
             delete next[type];
             return next;
           });
-          setSelectedImage(null);
+          // Only clear a draft that predates this upload on the same slot.
+          setSelectedImage((current) =>
+            current && current.type === type && current === draftAtUpload ? null : current,
+          );
         },
       },
     );
@@ -274,7 +313,7 @@ export default function ImageSelectorTab({
       )}
 
       {item.type === "season" && (
-        <div className="flex shrink-0 items-center gap-2 rounded-lg border border-amber-500/20 bg-amber-500/5 px-3 py-1.5 text-[0.6875rem] text-amber-600 dark:text-amber-400">
+        <div className="flex shrink-0 items-center gap-2 rounded-lg border border-amber-500/20 bg-amber-500/5 px-3 py-1.5 text-[0.6875rem] text-amber-800 dark:text-amber-300">
           <AlertCircle className="size-3.5 shrink-0" />
           <span>{t("web.item.images.seasonNotice")}</span>
         </div>
@@ -288,10 +327,12 @@ export default function ImageSelectorTab({
                 key={tab.key}
                 type="button"
                 onClick={() => {
-                  setOwnTab(tab.key);
-                  setSelectedImage(null);
-                  setTextlessOnly(false);
-                  setProviderFilter(null);
+                  if (tab.key === activeTab) return;
+                  if (selectedImage !== null) {
+                    setPendingOwnTab(tab.key);
+                    return;
+                  }
+                  switchOwnTab(tab.key);
                 }}
                 className={cn(
                   "rounded-md px-3 py-1.5 text-[0.75rem] font-medium transition-colors",
@@ -375,7 +416,7 @@ export default function ImageSelectorTab({
 
       {/* Provider errors */}
       {providerErrors && Object.keys(providerErrors).length > 0 && (
-        <div className="flex shrink-0 items-center gap-2 rounded-lg border border-amber-500/20 bg-amber-500/5 px-3 py-1.5 text-[0.6875rem] text-amber-600 dark:text-amber-400">
+        <div className="flex shrink-0 items-center gap-2 rounded-lg border border-amber-500/20 bg-amber-500/5 px-3 py-1.5 text-[0.6875rem] text-amber-800 dark:text-amber-300">
           <AlertCircle className="size-3.5 shrink-0" />
           <span>
             {t("web.item.images.providerErrors", {
@@ -385,14 +426,39 @@ export default function ImageSelectorTab({
         </div>
       )}
 
+      {/* Refresh error when cached images remain visible */}
+      {isError && data && (
+        <div
+          role="alert"
+          className="border-destructive/30 bg-destructive/10 text-destructive-label flex shrink-0 items-center justify-between gap-2 rounded-lg border px-3 py-1.5 text-xs"
+        >
+          <span>{t("web.item.images.loadFailed")}</span>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={isFetching}
+            onClick={() => void refetch()}
+            className="h-6 px-2 text-xs"
+          >
+            {t("common.tryAgain")}
+          </Button>
+        </div>
+      )}
+
       {/* Image grid */}
-      {isLoading ? (
+      {isLoading && !data ? (
         <div className="flex flex-1 items-center justify-center">
           <Loader2 className="text-muted-foreground size-6 animate-spin" />
         </div>
-      ) : isError ? (
-        <div className="flex flex-1 items-center justify-center">
+      ) : isError && !data ? (
+        <div
+          role="alert"
+          className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center"
+        >
           <p className="text-muted-foreground text-sm">{t("web.item.images.loadFailed")}</p>
+          <Button size="sm" variant="outline" disabled={isFetching} onClick={() => void refetch()}>
+            {t("common.tryAgain")}
+          </Button>
         </div>
       ) : filteredImages.length === 0 ? (
         <div className="flex flex-1 items-center justify-center">
@@ -489,7 +555,7 @@ export default function ImageSelectorTab({
       {inline && selectedImage && (
         <FloatingSaveBar
           title={item.title}
-          saving={applyMutation.isPending}
+          saving={applyMutation.isPending && applyMutation.variables?.request.type === activeTab}
           disabled={pending}
           onDiscard={() => setSelectedImage(null)}
           onSave={handleApply}
@@ -497,6 +563,23 @@ export default function ImageSelectorTab({
           savingLabel={t("web.item.dialog.applying")}
         />
       )}
+
+      <ConfirmDialog
+        open={pendingOwnTab !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingOwnTab(null);
+        }}
+        title={t("web.shell.unsavedChanges.title")}
+        description={t("web.shell.unsavedChanges.description")}
+        confirmLabel={t("web.shell.unsavedChanges.discard")}
+        variant="destructive"
+        onConfirm={() => {
+          if (!pendingOwnTab) return;
+          const next = pendingOwnTab;
+          setPendingOwnTab(null);
+          switchOwnTab(next);
+        }}
+      />
     </div>
   );
 }

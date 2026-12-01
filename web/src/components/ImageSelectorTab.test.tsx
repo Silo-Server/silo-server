@@ -36,17 +36,24 @@ function show() {
         type: "poster",
         language: "en",
       },
+      {
+        provider_id: "tmdb",
+        url: "/bd.jpg",
+        original_url: "tmdb://bd.jpg",
+        type: "backdrop",
+        language: "en",
+      },
     ],
     current: { poster_url: "tmdb://a.jpg" },
   });
   api.applyAdminItemImage.mockResolvedValue({ content_id: "movie-1", stored_path: "p" });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
-    <QueryClientProvider
-      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
-    >
+    <QueryClientProvider client={client}>
       <ImageSelectorTab item={movie} enabled inline />
     </QueryClientProvider>,
   );
+  return client;
 }
 
 describe("ImageSelectorTab inline", () => {
@@ -77,5 +84,54 @@ describe("ImageSelectorTab inline", () => {
 
     expect(screen.queryByRole("region", { name: /Unsaved changes/ })).not.toBeInTheDocument();
     expect(api.applyAdminItemImage).not.toHaveBeenCalled();
+  });
+
+  it("confirms before switching tabs away from an unapplied image", async () => {
+    show();
+    const choices = await screen.findAllByRole("button", { name: /TMDB/ });
+    fireEvent.click(choices[1]!);
+    await screen.findByRole("region", { name: "Unsaved changes to Arrival" });
+
+    fireEvent.click(screen.getByRole("button", { name: "Backdrops" }));
+    const confirm = await screen.findByRole("alertdialog");
+    fireEvent.click(within(confirm).getByRole("button", { name: "Cancel" }));
+    expect(screen.getByRole("region", { name: "Unsaved changes to Arrival" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Backdrops" }));
+    const confirmAgain = await screen.findByRole("alertdialog");
+    fireEvent.click(within(confirmAgain).getByRole("button", { name: "Discard" }));
+    expect(screen.queryByRole("region", { name: /Unsaved changes/ })).not.toBeInTheDocument();
+  });
+
+  it("keeps a newer selection when an earlier image write resolves afterward", async () => {
+    show();
+    let resolveApply!: (value: { content_id: string; stored_path: string }) => void;
+    api.applyAdminItemImage.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveApply = resolve;
+        }),
+    );
+
+    const posterChoices = await screen.findAllByRole("button", { name: /TMDB/ });
+    fireEvent.click(posterChoices[1]!);
+    const posterBar = await screen.findByRole("region", { name: "Unsaved changes to Arrival" });
+    fireEvent.click(within(posterBar).getByRole("button", { name: "Apply Poster" }));
+
+    // Switch to Backdrops while the poster write is still in flight and choose a backdrop.
+    fireEvent.click(screen.getByRole("button", { name: "Backdrops" }));
+    const confirm = await screen.findByRole("alertdialog");
+    fireEvent.click(within(confirm).getByRole("button", { name: "Discard" }));
+
+    const backdropChoices = await screen.findAllByRole("button", { name: /TMDB/ });
+    fireEvent.click(backdropChoices[0]!);
+    const backdropBar = await screen.findByRole("region", { name: "Unsaved changes to Arrival" });
+    expect(within(backdropBar).getByRole("button", { name: "Apply Backdrop" })).toBeDisabled();
+
+    resolveApply({ content_id: "movie-1", stored_path: "p" });
+    await vi.waitFor(() =>
+      expect(within(backdropBar).getByRole("button", { name: "Apply Backdrop" })).toBeEnabled(),
+    );
+    expect(screen.getByRole("region", { name: "Unsaved changes to Arrival" })).toBeInTheDocument();
   });
 });
