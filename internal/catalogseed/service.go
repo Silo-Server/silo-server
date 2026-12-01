@@ -102,11 +102,13 @@ type createdLibrary struct {
 
 // setUpCreatedLibraries runs the library setup for the libraries a committed
 // import created. The catalog is already in place, so a failure is logged
-// rather than failing the import.
+// rather than failing the import, and a canceled request does not stop it: a
+// later import finds the library and does not create it again.
 func (s *Service) setUpCreatedLibraries(ctx context.Context, created []createdLibrary) {
 	if s.libraryCreated == nil {
 		return
 	}
+	ctx = context.WithoutCancel(ctx)
 	for _, library := range created {
 		if err := s.libraryCreated(ctx, library.id, library.name, library.libraryType); err != nil {
 			slog.WarnContext(ctx, "set up library created by catalog import", "component", "catalogseed", "library_id", library.id, "error", err)
@@ -752,11 +754,10 @@ const bulkImportFiles = 10_000
 // planner still has the statistics from before it, which can be sized for a
 // small fraction of those rows: the recompute then read every membership once
 // per series, most of a 100,000-episode import. ANALYZE in the transaction
-// counts the transaction's own rows.
+// counts the transaction's own rows. It runs even when the import wrote no
+// files, so importing a catalog again restores memberships an earlier import
+// left out.
 func reconcileEpisodeMemberships(ctx context.Context, tx pgx.Tx, folderIDs []int, importedFiles int) error {
-	if importedFiles == 0 {
-		return nil
-	}
 	bulk := importedFiles >= bulkImportFiles
 	if bulk {
 		if _, err := tx.Exec(ctx, "ANALYZE media_items, episodes, media_files, episode_libraries"); err != nil {

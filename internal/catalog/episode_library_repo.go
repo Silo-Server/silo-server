@@ -165,9 +165,14 @@ const missingFolderMembershipSeriesSQL = `
 // its episodes are hidden.
 //
 // Every series it may change is locked first, in content ID order, since
-// curation locks a series before it changes the series' memberships.
+// curation locks a series before it changes the series' memberships. It
+// removes only the memberships that were stale when it took the locks: one
+// that goes stale later may belong to a series it does not hold, and locking
+// that series then could invert curation's order. The folder's next scan
+// removes it.
 func ReconcileEpisodeMembershipsInTx(ctx context.Context, tx pgx.Tx, folderIDs []int) ([]string, error) {
 	var lockIDs []string
+	staleEpisodes := make(map[int][]string, len(folderIDs))
 	for _, folderID := range folderIDs {
 		var missing []string
 		if err := tx.QueryRow(ctx, missingFolderMembershipSeriesSQL, folderID).Scan(&missing); err != nil {
@@ -177,11 +182,12 @@ func ReconcileEpisodeMembershipsInTx(ctx context.Context, tx pgx.Tx, folderIDs [
 		if err != nil {
 			return nil, err
 		}
-		_, stale, err := findStaleEpisodeMemberships(ctx, tx, folderID, nil)
+		staleEpisodeIDs, staleSeriesIDs, err := findStaleEpisodeMemberships(ctx, tx, folderID, nil)
 		if err != nil {
 			return nil, err
 		}
-		lockIDs = append(append(append(lockIDs, missing...), spanned...), stale...)
+		staleEpisodes[folderID] = staleEpisodeIDs
+		lockIDs = append(append(append(lockIDs, missing...), spanned...), staleSeriesIDs...)
 	}
 	if len(lockIDs) == 0 {
 		return nil, nil
@@ -200,11 +206,14 @@ func ReconcileEpisodeMembershipsInTx(ctx context.Context, tx pgx.Tx, folderIDs [
 		if err != nil {
 			return nil, err
 		}
-		_, deleted, err := deleteStaleEpisodeMemberships(ctx, tx, folderID, nil)
-		if err != nil {
-			return nil, err
+		changed = append(append(changed, inserted...), spanned...)
+		if stale := staleEpisodes[folderID]; len(stale) > 0 {
+			_, deleted, err := deleteStaleEpisodeMemberships(ctx, tx, folderID, stale)
+			if err != nil {
+				return nil, err
+			}
+			changed = append(changed, deleted...)
 		}
-		changed = append(append(append(changed, inserted...), spanned...), deleted...)
 	}
 	return changed, nil
 }

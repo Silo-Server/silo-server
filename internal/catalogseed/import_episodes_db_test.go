@@ -90,6 +90,22 @@ func TestImportedEpisodesAreVisibleAndMatchedDB(t *testing.T) {
 		t.Fatalf("memberships %d, matched episodes %d, series with a latest episode %d; want %d, %d, %d",
 			members, matched, seriesWithLatest, episodes, episodes, seriesCount)
 	}
+
+	// A catalog imported before imports added memberships has none. Importing
+	// it again restores them, though every file is already in place, and sets
+	// up no library a second time.
+	if _, err := pool.Exec(ctx, `DELETE FROM episode_libraries el USING episodes e WHERE e.content_id = el.episode_id AND e.series_id = ANY($1)`, itemIDs); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.Import(ctx, data, ImportOptions{ConflictMode: ConflictModeSkipExisting}); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM episode_libraries el JOIN episodes e ON e.content_id = el.episode_id WHERE e.series_id = ANY($1)`, itemIDs).Scan(&members); err != nil {
+		t.Fatal(err)
+	}
+	if members != episodes || len(setUp) != 2 {
+		t.Fatalf("after importing again: memberships %d, libraries set up %d; want %d, 2", members, len(setUp), episodes)
+	}
 }
 
 // importTestBundle is a catalog export of one movie and a few one-season
