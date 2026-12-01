@@ -11,6 +11,8 @@ import (
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
+var _ userstore.CollectionAdminStore = (*PostgresUserStore)(nil)
+
 // UpsertCollectionByRef writes an administrator's collection and its items in
 // one transaction. The insert's conflict arm replaces the collection with the
 // same (profile, reference), keeping its id, place in the profile's order and

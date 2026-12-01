@@ -173,7 +173,7 @@ func (f *adminCollectionFixture) foreignProfileRefused(t *testing.T) {
 	if _, err := f.put(t, "stranger-main", "ref-stranger", PersonalCollectionCreateRequest{Name: "X"}, "a"); fieldOf(err) != "profile_id" {
 		t.Fatalf("write to a foreign profile = %v", err)
 	}
-	ids, err := f.friend.(collectionAdminStore).CollectionIDsByExternalRef(t.Context(), "ref-stranger")
+	ids, err := f.friend.(userstore.CollectionAdminStore).CollectionIDsByExternalRef(t.Context(), "ref-stranger")
 	if err != nil || len(ids) != 0 {
 		t.Fatalf("foreign profile write left %v (%v)", ids, err)
 	}

@@ -84,31 +84,12 @@ func (h *CollectionHandler) AdminCollectionsAvailable() bool {
 	return ok && shared.StoresAccountsIn(h.Executor.Pool)
 }
 
-// collectionAdminStore is the optional user-store capability behind the
-// administrator's personal collection operations. The PostgreSQL store
-// provides it.
-type collectionAdminStore interface {
-	// UpsertCollectionByRef creates or replaces the collection named by
-	// (ProfileID, ExternalRef) and its items in one transaction. A replace
-	// keeps the collection's id and clears any import source.
-	UpsertCollectionByRef(ctx context.Context, input userstore.CollectionByRefInput) (userstore.CollectionByRefResult, error)
-	// CollectionIDsByExternalRef lists the account's collections with ref,
-	// on any profile.
-	CollectionIDsByExternalRef(ctx context.Context, ref string) ([]string, error)
-	// ListOwnedCollectionsPage lists the account's native personal
-	// collections, of profileID only when it is set, by creation time.
-	ListOwnedCollectionsPage(ctx context.Context, profileID string, after *userstore.OwnedCollectionsPageKey, limit int) ([]userstore.OwnedCollection, bool, error)
-	// GetOwnedCollection reads one native personal collection of the
-	// account; userstore.ErrCollectionNotFound when there is none.
-	GetOwnedCollection(ctx context.Context, id string) (*userstore.OwnedCollection, error)
-}
-
-func (h *CollectionHandler) adminStore(ctx context.Context, userID int) (userstore.UserStore, collectionAdminStore, error) {
+func (h *CollectionHandler) adminStore(ctx context.Context, userID int) (userstore.UserStore, userstore.CollectionAdminStore, error) {
 	store, err := h.storeProvider.ForUser(ctx, userID)
 	if err != nil {
 		return nil, nil, apiError(http.StatusInternalServerError, "internal_error", "Failed to access user store")
 	}
-	admin, ok := store.(collectionAdminStore)
+	admin, ok := store.(userstore.CollectionAdminStore)
 	if !ok {
 		return nil, nil, apiError(http.StatusNotImplemented, "unsupported", "This user store cannot administer collections")
 	}

@@ -1,6 +1,9 @@
 package userstore
 
-import "time"
+import (
+	"context"
+	"time"
+)
 
 // CollectionByRefInput is a personal collection an administrator writes into
 // this account for one of its profiles. ExternalRef is the caller's opaque
@@ -49,4 +52,23 @@ type OwnedCollection struct {
 type OwnedCollectionsPageKey struct {
 	CreatedAt time.Time `json:"c"`
 	ID        string    `json:"i"`
+}
+
+// CollectionAdminStore is the optional user-store capability behind the
+// administrator's personal collection operations. The PostgreSQL store
+// provides it.
+type CollectionAdminStore interface { //nolint:iface // implemented by pgstore, asserted by the admin collection handlers
+	// UpsertCollectionByRef creates or replaces the collection named by
+	// (ProfileID, ExternalRef) and its items in one transaction. A replace
+	// keeps the collection's id and clears any import source.
+	UpsertCollectionByRef(ctx context.Context, input CollectionByRefInput) (CollectionByRefResult, error)
+	// CollectionIDsByExternalRef lists the account's collections with ref,
+	// on any profile.
+	CollectionIDsByExternalRef(ctx context.Context, ref string) ([]string, error)
+	// ListOwnedCollectionsPage lists the account's native personal
+	// collections, of profileID only when it is set, by creation time.
+	ListOwnedCollectionsPage(ctx context.Context, profileID string, after *OwnedCollectionsPageKey, limit int) ([]OwnedCollection, bool, error)
+	// GetOwnedCollection reads one native personal collection of the
+	// account; ErrCollectionNotFound when there is none.
+	GetOwnedCollection(ctx context.Context, id string) (*OwnedCollection, error)
 }
