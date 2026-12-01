@@ -1700,7 +1700,10 @@ func (s *Server) handleChapterThumbnailExtract(w http.ResponseWriter, r *http.Re
 		HWAccel:              cfg.Playback.HWAccel,
 		HWDevice:             cfg.Playback.HWDevice,
 		ToneMap:              req.ToneMap,
+		ToneMapSource:        req.ToneMapSource,
 		AllowSoftwareToneMap: req.AllowSoftwareToneMap,
+		Width:                req.Width,
+		VideoBitDepth:        req.VideoBitDepth,
 	})
 	if err != nil {
 		writeChapterThumbnailError(w, http.StatusUnprocessableEntity, reason, err.Error())

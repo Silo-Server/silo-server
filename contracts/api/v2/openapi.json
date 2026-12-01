@@ -267810,6 +267810,17 @@
           },
           "tone_map": {
             "type": "boolean"
+          },
+          "tone_map_source": {
+            "type": "string"
+          },
+          "video_bit_depth": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "width": {
+            "format": "int64",
+            "type": "integer"
           }
         },
         "required": [

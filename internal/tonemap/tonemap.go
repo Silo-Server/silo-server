@@ -697,21 +697,29 @@ func SourceParameters(kind SourceKind) string {
 	return "setparams=" + rangeParameter + "color_primaries=" + SourcePrimaries(kind) + ":color_trc=" + SourceTransfer(kind) + ":colorspace=" + SourceMatrix(kind)
 }
 
-// SoftwareFilter builds the complete software conversion graph for a source
-// kind using the filter selected during capability probing.
-func SoftwareFilter(kind SourceKind, filterName string) string {
+// SoftwareConversionFilter builds the software HDR-to-SDR conversion graph for
+// a source kind using the selected filter, without removing HDR frame side
+// data. Still-image outputs (MJPEG) never carry HDR side data and may run on
+// FFmpeg builds whose sidedata filter does not know DOVI_RPU_BUFFER.
+func SoftwareConversionFilter(kind SourceKind, filterName string) string {
 	if IsSDRSource(kind) {
 		return SourceParameters(kind) +
-			",zscale=p=bt709:t=bt709:m=bt709:r=tv,format=yuv420p," + HDRMetadataRemovalFilter()
+			",zscale=p=bt709:t=bt709:m=bt709:r=tv,format=yuv420p"
 	}
 	if filterName == SoftwareFilterBT2390 {
 		return SourceParameters(kind) +
 			",tonemapx=tonemap=bt2390" + toneMapPeakOption + softwareDolbyVisionOption(kind) +
-			",zscale=p=bt709:t=bt709:m=bt709:r=tv,format=yuv420p," + HDRMetadataRemovalFilter()
+			",zscale=p=bt709:t=bt709:m=bt709:r=tv,format=yuv420p"
 	}
 	return SourceParameters(kind) +
 		",zscale=t=linear:npl=100,format=gbrpf32le,tonemap=hable" +
-		",zscale=p=bt709:t=bt709:m=bt709:r=tv,format=yuv420p," + HDRMetadataRemovalFilter()
+		",zscale=p=bt709:t=bt709:m=bt709:r=tv,format=yuv420p"
+}
+
+// SoftwareFilter builds the complete software conversion graph for a source
+// kind using the filter selected during capability probing.
+func SoftwareFilter(kind SourceKind, filterName string) string {
+	return SoftwareConversionFilter(kind, filterName) + "," + HDRMetadataRemovalFilter()
 }
 
 // SelectSoftwareFilter inspects an FFmpeg -filters listing and returns the
@@ -807,6 +815,13 @@ func IntelOpenCLReturnFilter() string {
 // frame's peak from its RPU instead, and a title mastered at 4000 nits comes
 // out about a third darker in the midtones.
 const toneMapPeakOption = ":peak=100"
+
+// OpenCLToneMapFilter returns Jellyfin's BT.2390 OpenCL GPU tone-map stage for
+// kind. Callers supply SourceParameters(kind) and map the VAAPI P010 surface
+// onto OpenCL ahead of it.
+func OpenCLToneMapFilter(kind SourceKind) string {
+	return openCLToneMapFilter(kind)
+}
 
 // openCLToneMapFilter matches Jellyfin's BT.2390 GPU recipe.
 func openCLToneMapFilter(kind SourceKind) string {

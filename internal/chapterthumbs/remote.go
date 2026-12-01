@@ -13,6 +13,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/mediasample"
 	"github.com/Silo-Server/silo-server/internal/nodeauth"
 	"github.com/Silo-Server/silo-server/internal/telemetry"
+	"github.com/Silo-Server/silo-server/internal/tonemap"
 
 	"github.com/Silo-Server/silo-server/internal/nodepool"
 )
@@ -41,10 +42,13 @@ type RemoteExtractRequest struct {
 	InputPath string `json:"input_path"`
 	// SourceGrant is the core's source grant for InputPath, naming the node
 	// the request is sent to.
-	SourceGrant          string  `json:"source_grant,omitempty" required:"true"`
-	SeekSeconds          float64 `json:"seek_seconds"`
-	ToneMap              bool    `json:"tone_map"`
-	AllowSoftwareToneMap bool    `json:"allow_software_tone_map"`
+	SourceGrant          string             `json:"source_grant,omitempty" required:"true"`
+	SeekSeconds          float64            `json:"seek_seconds"`
+	ToneMap              bool               `json:"tone_map"`
+	ToneMapSource        tonemap.SourceKind `json:"tone_map_source,omitempty"`
+	AllowSoftwareToneMap bool               `json:"allow_software_tone_map"`
+	Width                int                `json:"width,omitempty"`
+	VideoBitDepth        int                `json:"video_bit_depth,omitempty"`
 }
 
 type RemoteExtractErrorResponse struct {
@@ -140,7 +144,7 @@ func remoteExtractTimeout(toneMap bool, allowSoftwareToneMap bool) time.Duration
 	if !toneMap || allowSoftwareToneMap {
 		timeout += extractTimeoutForAttempt(false, toneMap)
 	}
-	if toneMap && allowSoftwareToneMap {
+	if toneMap {
 		timeout += softwareToneMapProbeTimeout
 	}
 	return timeout

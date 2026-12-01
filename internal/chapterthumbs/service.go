@@ -549,7 +549,7 @@ func (s *Service) processRequest(ctx context.Context, req ChapterThumbnailReques
 
 	for _, candidate := range selected {
 		chapter := updated.Chapters[candidate.offset]
-		frame, reason, err := s.extractChapterFrame(ctx, &updated, chapter, hdrPolicy)
+		frame, reason, err := s.extractChapterFrame(ctx, &updated, chapter, hdrPolicy, width)
 		if err != nil {
 			slog.WarnContext(ctx,
 				"chapter thumbnail extract failed", "component", "chapterthumbs",
@@ -743,6 +743,9 @@ var (
 	// frame is over mediasample's size limits; trying again only helps once
 	// the file changes.
 	ErrUndecodableFile = errors.New("file cannot be decoded")
+	// ErrHDRDisabled: the file requires HDR tone mapping, and
+	// playback.chapter_thumbnail_hdr_policy is set to disabled.
+	ErrHDRDisabled = errors.New("HDR thumbnail extraction is disabled")
 )
 
 // errNoTranscodeNode marks extractFrame failing before any request, because
@@ -759,6 +762,10 @@ func (s *Service) ExtractStill(ctx context.Context, file *models.MediaFile, seek
 		return data, nil
 	}
 	switch {
+	case errors.Is(err, ErrHDRDisabled):
+		return nil, err
+	case reason == reasonHDRPolicyDisabled:
+		return nil, fmt.Errorf("%w: %w", ErrHDRDisabled, err)
 	case errors.Is(err, errNoTranscodeNode):
 		return nil, fmt.Errorf("%w: %w", ErrExtractionUnavailable, err)
 	case reason == reasonDecodeInvalidData:
@@ -774,17 +781,35 @@ func (s *Service) extractFrame(
 	seekSeconds float64,
 	hdrPolicy string,
 ) ([]byte, string, error) {
+	return s.extractFrameAtWidth(ctx, file, seekSeconds, hdrPolicy, 0)
+}
+
+func (s *Service) extractFrameAtWidth(
+	ctx context.Context,
+	file *models.MediaFile,
+	seekSeconds float64,
+	hdrPolicy string,
+	width int,
+) ([]byte, string, error) {
 	if err := checkFrameSize(file); err != nil {
 		return nil, reasonDecodeInvalidData, wrapReason(reasonDecodeInvalidData, err)
+	}
+	if needsTonemap(file) && hdrPolicy == chapterThumbnailHDRPolicyDisabled {
+		return nil, reasonHDRPolicyDisabled, wrapReason(reasonHDRPolicyDisabled, ErrHDRDisabled)
 	}
 	if s.extractFrameFunc != nil {
 		return s.extractFrameFunc(ctx, file, seekSeconds, hdrPolicy)
 	}
 	toneMap := needsTonemap(file) && hdrPolicy == chapterThumbnailHDRPolicyBestEffort
+	var toneMapSource tonemap.SourceKind
+	if toneMap {
+		toneMapSource = toneMapSourceForFile(file)
+	}
 	allowSoftwareToneMap := toneMap && s.chapterThumbnailSoftwareToneMapEnabled(ctx)
+	bitDepth := primaryVideoBitDepth(file)
 	mode := s.chapterThumbnailExecutionMode(ctx)
 	if mode == chapterThumbnailExecutionLocal {
-		return s.extractFrameLocal(ctx, file.FilePath, seekSeconds, toneMap, allowSoftwareToneMap)
+		return s.extractFrameLocal(ctx, file.FilePath, seekSeconds, toneMap, toneMapSource, allowSoftwareToneMap, width, bitDepth)
 	}
 
 	node, release, nodeReason := s.reserveRemoteNode(ctx)
@@ -797,13 +822,13 @@ func (s *Service) extractFrame(
 				"reason",
 				nodeReason,
 			)
-			return s.extractFrameLocal(ctx, file.FilePath, seekSeconds, toneMap, allowSoftwareToneMap)
+			return s.extractFrameLocal(ctx, file.FilePath, seekSeconds, toneMap, toneMapSource, allowSoftwareToneMap, width, bitDepth)
 		}
 		return nil, nodeReason, wrapReason(nodeReason, fmt.Errorf("%w for chapter thumbnail extraction", errNoTranscodeNode))
 	}
 	defer release()
 
-	data, reason, err := s.extractFrameRemote(ctx, node, file, seekSeconds, toneMap, allowSoftwareToneMap)
+	data, reason, err := s.extractFrameRemote(ctx, node, file, seekSeconds, toneMap, toneMapSource, allowSoftwareToneMap, width, bitDepth)
 	if err == nil {
 		return data, "", nil
 	}
@@ -820,10 +845,33 @@ func (s *Service) extractFrame(
 			"error",
 			err,
 		)
-		return s.extractFrameLocal(ctx, file.FilePath, seekSeconds, toneMap, allowSoftwareToneMap)
+		return s.extractFrameLocal(ctx, file.FilePath, seekSeconds, toneMap, toneMapSource, allowSoftwareToneMap, width, bitDepth)
 	}
 
 	return nil, reason, err
+}
+
+// toneMapSourceForFile classifies file's primary video base signal for HDR
+// tone mapping, matching trickplay's sheetsToneMap classification: a legacy
+// Profile 5 row without Dolby Vision presence flags still requires an
+// RPU-applying executor rather than producing green and magenta images.
+func toneMapSourceForFile(file *models.MediaFile) tonemap.SourceKind {
+	if file == nil {
+		return ""
+	}
+	source := tonemap.ResolveSource(tonemap.MetadataForFile(file)).Kind
+	if source == "" && file.PrimaryDVProfile() == 5 {
+		return tonemap.SourceDolbyVision
+	}
+	return source
+}
+
+func primaryVideoBitDepth(file *models.MediaFile) int {
+	if file == nil || len(file.VideoTracks) == 0 {
+		return 0
+	}
+	t := file.VideoTracks[0]
+	return models.NormalizeVideoBitDepth(t.BitDepth, t.PixelFormat, t.Profile)
 }
 
 // checkFrameSize refuses a file whose every video track with known
@@ -862,7 +910,10 @@ func (s *Service) extractFrameRemote(
 	file *models.MediaFile,
 	seekSeconds float64,
 	toneMap bool,
+	toneMapSource tonemap.SourceKind,
 	allowSoftwareToneMap bool,
+	width int,
+	bitDepth int,
 ) ([]byte, string, error) {
 	grant, err := nodesource.GrantFile(ctx, s.sourceGrants, node.ID, file)
 	if err != nil {
@@ -873,7 +924,10 @@ func (s *Service) extractFrameRemote(
 		SourceGrant:          grant,
 		SeekSeconds:          seekSeconds,
 		ToneMap:              toneMap,
+		ToneMapSource:        toneMapSource,
 		AllowSoftwareToneMap: allowSoftwareToneMap,
+		Width:                width,
+		VideoBitDepth:        bitDepth,
 	})
 }
 
@@ -882,7 +936,10 @@ func (s *Service) extractFrameLocal(
 	inputPath string,
 	seekSeconds float64,
 	toneMap bool,
+	toneMapSource tonemap.SourceKind,
 	allowSoftwareToneMap bool,
+	width int,
+	bitDepth int,
 ) ([]byte, string, error) {
 	resolvedAccel, resolvedDevice := s.resolveHWConfig(ctx)
 	return ExtractFrame(ctx, FrameExtractOptions{
@@ -892,7 +949,10 @@ func (s *Service) extractFrameLocal(
 		HWAccel:              resolvedAccel,
 		HWDevice:             resolvedDevice,
 		ToneMap:              toneMap,
+		ToneMapSource:        toneMapSource,
 		AllowSoftwareToneMap: allowSoftwareToneMap,
+		Width:                width,
+		VideoBitDepth:        bitDepth,
 		RunFunc:              s.runFFmpegFrameExtractFunc,
 	})
 }
@@ -1599,9 +1659,9 @@ func classifyProbeError(err error) string {
 // (invalid data, a timeout, tone mapping, a node) keeps it, so the backoff it
 // sets doesn't change. When the retry fails too, the capture time's reason is
 // kept for the same reason, and the error carries both failures.
-func (s *Service) extractChapterFrame(ctx context.Context, file *models.MediaFile, chapter models.MediaChapter, hdrPolicy string) ([]byte, string, error) {
+func (s *Service) extractChapterFrame(ctx context.Context, file *models.MediaFile, chapter models.MediaChapter, hdrPolicy string, width int) ([]byte, string, error) {
 	capture := chapterCaptureTime(chapter)
-	frame, reason, err := s.extractFrame(ctx, file, capture, hdrPolicy)
+	frame, reason, err := s.extractFrameAtWidth(ctx, file, capture, hdrPolicy, width)
 	if err == nil || reason != reasonChapterExtractFailed || ctx.Err() != nil || !noFrameAtSeek(err) ||
 		capture <= chapter.StartSeconds || chapter.StartSeconds < 0 {
 		return frame, reason, err
@@ -1613,7 +1673,7 @@ func (s *Service) extractChapterFrame(ctx context.Context, file *models.MediaFil
 		"capture_seconds", capture,
 		"start_seconds", chapter.StartSeconds,
 	)
-	retryFrame, _, retryErr := s.extractFrame(ctx, file, chapter.StartSeconds, hdrPolicy)
+	retryFrame, _, retryErr := s.extractFrameAtWidth(ctx, file, chapter.StartSeconds, hdrPolicy, width)
 	if retryErr != nil {
 		return nil, reason, fmt.Errorf("%w; at the chapter start: %w", err, retryErr)
 	}
