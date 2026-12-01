@@ -255,6 +255,7 @@ var householdGateExemptOperations = map[string]string{
 	"createPersonalAPIKey":             exemptAccount,
 	"applyAdminItemMatch":              exemptAdminCuration,
 	"getAdminItemMatchHints":           exemptAdminCuration,
+	"listAdminMetadataItems":           exemptAdminCuration,
 	"cancelAdminMetadataTranslation":   exemptAdminCuration,
 	"listAdminMetadataTranslationJobs": exemptAdminCuration,
 	"refreshAdminItemMetadata":         exemptAdminCuration,

@@ -3724,6 +3724,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/admin/metadata/items": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List the movies and series present in enabled libraries for metadata curation, in title order, with their lock and missing-artwork facts. */
+    get: operations["listAdminMetadataItems"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/admin/network-access/{provider}/connect": {
     parameters: {
       query?: never;
@@ -16682,6 +16699,10 @@ export interface components {
     AdminCatalogCapabilities: {
       /** @description Whether the current principal may use the capability */
       allowed: boolean;
+      /** @description listAdminItemImages lists an episode's still choices and current still_url, and uploadAdminItemImage accepts type still for an episode */
+      episode_stills: boolean;
+      /** @description locked_fields accepts one lock per image (14 poster, 15 backdrop, 16 logo, 17 episode still), and choosing or uploading an image locks only that image on its own item, season or episode */
+      image_slot_locks: boolean;
       /** @description catalog.item.changed on the v2 events socket also carries change added, removed and files_changed to administrators */
       item_change_events: boolean;
       /** @description listAdminCatalogItems accepts include_file_paths from this caller: a login session, an unscoped key, or a key holding admin:catalog:paths */
@@ -16701,6 +16722,8 @@ export interface components {
       item_metadata_reset: boolean;
       /** @description listAdminCatalogItems returns poster_url, and admin poster URLs (here and on session rows) are always paths on this server */
       item_posters: boolean;
+      /** @description listAdminMetadataItems is served: movies and series with lock counts and missing-artwork flags, filterable by locked and missing_artwork */
+      metadata_listing: boolean;
       /** @description Opaque revision of this document */
       revision: string;
       /**
@@ -19516,10 +19539,10 @@ export interface components {
        */
       image: string;
       /**
-       * @description The slot the image fills. Seasons take poster or backdrop.
+       * @description The slot the image fills. Seasons take poster or backdrop; episodes take still.
        * @enum {string}
        */
-      type: "poster" | "backdrop" | "logo";
+      type: "poster" | "backdrop" | "logo" | "still";
     };
     AdminInsightsActivity: {
       /** @enum {string} */
@@ -21686,6 +21709,43 @@ export interface components {
     };
     AdminMergeResult: {
       merged_into: string;
+    };
+    AdminMetadataItem: {
+      /** @example movie-tmdb-949 */
+      content_id: string;
+      /** @description Every enabled library the item is present in, whatever library_id filters */
+      library_ids: string[];
+      /**
+       * Format: int64
+       * @description Locked fields on the item plus, for a series, on its seasons and episodes
+       */
+      lock_count: number;
+      /** @description The item has no poster or backdrop, or a series has a season without a poster or an episode without a still among the episodes this server has a file for */
+      missing_artwork: boolean;
+      /**
+       * Format: uri-reference
+       * @description Card-size poster as a signed path on this server, the same URL listAdminCatalogItems returns. Absent when there is no poster or the server cannot issue poster links. The URL expires
+       */
+      poster_url?: string;
+      /**
+       * @description Metadata match state
+       * @example matched
+       */
+      status: string;
+      title: string;
+      /** @enum {string} */
+      type: "movie" | "series";
+      /**
+       * Format: int64
+       * @description Release year; absent when unknown
+       */
+      year?: number;
+    };
+    AdminMetadataItemCollection: {
+      /** @description The page's items; empty, never null */
+      items: components["schemas"]["AdminMetadataItem"][];
+      /** @description Cursor state; absent for bounded unpaginated collections */
+      page?: components["schemas"]["PageInfo"];
     };
     AdminMetadataTranslationJobs: {
       /** @description The newest 50 jobs for this content ID; empty, never null. */
@@ -29027,6 +29087,8 @@ export interface components {
       logo_url?: string;
       /** @description Stored artwork reference (storage key, plugin path, or URL), not a fetchable URL; not validated as a URI */
       poster_url?: string;
+      /** @description An episode's stored still reference, not a fetchable URL; not validated as a URI. Set only for episodes, which have no poster, backdrop or logo. */
+      still_url?: string;
     };
     CustomSeasonPoster: {
       /** @description Names a poster uploadAdminCustomSeasonPoster stored for this series; a save that names any other answers 422 */
@@ -75418,6 +75480,125 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["AdminMarkerProviderValidation"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  listAdminMetadataItems: {
+    parameters: {
+      query?: {
+        /** @description Opaque cursor from page.next_cursor; valid only with the query that produced it */
+        cursor?: string;
+        /** @description Repeat for several; an item must match each. locked: the item, or one of a series' seasons or episodes, has a locked field. missing_artwork: the item has no poster or backdrop, or a series has a season without a poster or an episode without a still among the episodes this server has a file for */
+        filter?: ("locked" | "missing_artwork")[];
+        /** @description Only items present in this library; omitted lists every enabled library */
+        library_id?: string;
+        /** @description Page size; default 50, maximum 200 */
+        limit?: number;
+        /** @description Case-insensitive substring of the title, sort title or original title; surrounding spaces are ignored */
+        q?: string;
+        /** @description Only items of this type */
+        type?: "movie" | "series";
+      };
+      header?: {
+        /** @description Optional. When present, it must name a profile of the authenticated account. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminMetadataItemCollection"];
         };
       };
       /** @description Bad Request */

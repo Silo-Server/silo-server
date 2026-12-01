@@ -757,7 +757,7 @@ reports a section that differs only by its key as changed. Readers accept versio
 | `plugins` | per installation: plugin id, version, enabled state, installation id, the stored archive (`plugin_archives`, a record only: never installed), and `plugin_runtime_configs` rows as stored | none |
 | `settings` | `server_settings` rows the restore table offers, as stored | none |
 | `users` | one document per account: the account's fields, its profiles with their fields and data by data type, and the items that data names (see [Users](#users)) | `profile-avatars/` (operational store), `user-collection-images/` |
-| `collections` | manually managed admin collections with their library scope, group, and items; template-bundle collections (see below); uploaded item and season artwork (`upload://` sources); branding assets | `collection-images/`, `local/`, `branding/` |
+| `collections` | manually managed admin collections with their library scope, group, and items; template-bundle collections (see below); uploaded item, season and episode artwork (`upload://` sources); branding assets | `collection-images/`, `local/`, `branding/` |
 | `home_sections` | every admin `page_sections` row of the home page and each library page as it is now, and the collection a section manages | none |
 
 Encrypted values stay ciphertext under their source AAD: settings under
@@ -1084,7 +1084,7 @@ library or created; only an ungrouped membership is changed, so a group an
 admin chose since stays, and a re-run repairs a membership left ungrouped. Items not in this catalog
 are left out. Uploaded item and season artwork is published for the same
 content id, whose blob key is the same on every server, as an upload does,
-with the images lock. Branding assets write their blob and then their setting
+with the lock of its slot. Branding assets write their blob and then their setting
 through the admin settings write path. Item artwork or a branding asset this
 server already shows as the backup has it is the same only when its files
 (the artwork's stored family, the branding blob) are in the assets store,
