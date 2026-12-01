@@ -22,6 +22,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -82,18 +83,28 @@ func buildSpec(tier string, movies, series, episodes int) (catalogseed.Synthetic
 	return spec, nil
 }
 
+// write writes the bundle beside path and moves it into place once it is
+// complete, so a failed run leaves an existing bundle as it was.
 func write(path string, spec catalogseed.SyntheticSpec) error {
 	start := time.Now()
-	file, err := os.Create(path) //nolint:gosec // G304: the output path the operator chose
+	file, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".*.tmp")
 	if err != nil {
 		return err
 	}
 	summary, err := catalogseed.WriteSyntheticBundle(file, spec)
+	if err == nil {
+		// CreateTemp makes the file private; the server reading it may run
+		// as another user.
+		err = file.Chmod(0o644)
+	}
 	if closeErr := file.Close(); err == nil {
 		err = closeErr
 	}
+	if err == nil {
+		err = os.Rename(file.Name(), path)
+	}
 	if err != nil {
-		_ = os.Remove(path)
+		_ = os.Remove(file.Name())
 		return err
 	}
 	info, err := os.Stat(path)
