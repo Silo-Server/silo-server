@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"path"
 	"strings"
 
+	"github.com/Silo-Server/silo-server/internal/artworkkey"
 	"github.com/Silo-Server/silo-server/internal/usercollections"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
@@ -58,10 +60,23 @@ func shareablePosterURL(path string) bool {
 }
 
 // adminPoster is the poster a write sets: an image URL set in the write
-// itself, or a prepared image stored after the commit. Neither is no poster.
+// itself, an image fetched from poster_source_url, or another collection's
+// stored image copied in after the commit. None of them is no poster.
 type adminPoster struct {
 	url, thumbhash string
 	prepared       *preparedCollectionPoster
+	copy           *storedPosterCopy
+}
+
+// keepsPoster reports whether the write keeps the current poster for an
+// image stored after the commit.
+func (p adminPoster) keepsPoster() bool { return p.prepared != nil || p.copy != nil }
+
+// storedPosterCopy is another collection's stored poster: the objects of its
+// revision, copied byte for byte so the copy shows the same image.
+type storedPosterCopy struct {
+	original, thumbhash string
+	keys                []string
 }
 
 // resolveAdminPoster prepares the poster a write asks for, before anything is
@@ -76,7 +91,7 @@ func (h *CollectionHandler) resolveAdminPoster(ctx context.Context, cmd AdminCol
 		return adminPoster{prepared: prepared}, nil
 	}
 	if cmd.Request.PosterSourceURL != "" {
-		return adminPoster{}, fieldError("poster_from", "Send poster_from or poster_source_url, not both")
+		return adminPoster{}, errPosterFromConflict()
 	}
 	_, admin, err := h.adminStore(ctx, cmd.PosterFrom.UserID)
 	if err != nil {
@@ -93,28 +108,110 @@ func (h *CollectionHandler) resolveAdminPoster(ctx context.Context, cmd AdminCol
 	case CollectionPosterURL:
 		return adminPoster{url: source.PosterURL, thumbhash: source.PosterThumbhash}, nil
 	case CollectionPosterStored:
-		// The copy gets its own stored image: the source's is removed with
-		// the source, and a poster key outside a collection's directory is
-		// never served.
-		data, err := h.readStoredPoster(ctx, source.PosterURL)
-		if err != nil {
+		keys, err := h.storedPosterObjects(ctx, source.PosterURL)
+		if err != nil || len(keys) == 0 {
+			// A stored poster whose image is gone shows as no poster.
 			return adminPoster{}, err
 		}
-		prepared, err := h.prepareCollectionPoster(ctx, data, "")
-		if err != nil {
-			return adminPoster{}, personalCollectionPosterError(ctx, "", err)
-		}
-		return adminPoster{prepared: prepared}, nil
+		return adminPoster{copy: &storedPosterCopy{original: source.PosterURL, thumbhash: source.PosterThumbhash, keys: keys}}, nil
 	}
 	return adminPoster{}, nil
 }
 
-// readStoredPoster reads a stored poster's original image, bounded like an
-// upload.
-func (h *CollectionHandler) readStoredPoster(ctx context.Context, key string) ([]byte, error) {
+// errPosterFromConflict refuses poster_from sent with poster_source_url.
+func errPosterFromConflict() error {
+	return fieldError("poster_from", "Send poster_from or poster_source_url, not both")
+}
+
+// storedPosterObjects lists the objects of a stored poster's revision: its
+// original and the sizes made from it. None when the original is gone.
+func (h *CollectionHandler) storedPosterObjects(ctx context.Context, original string) ([]string, error) {
 	if h.ArtworkStore == nil {
 		return nil, apiError(http.StatusServiceUnavailable, "unavailable", "Collection artwork storage is unavailable")
 	}
+	dir := artworkkey.Directory(original)
+	items, _, err := h.ArtworkStore.List(ctx, dir, "", 0)
+	if err != nil {
+		return nil, sourcePosterUnreadable(err)
+	}
+	revision := artworkkey.Revision(original)
+	var keys []string
+	found := false
+	for _, item := range items {
+		if isCollectionImageKeyIn(dir, item.Key) && artworkkey.Revision(item.Key) == revision {
+			keys = append(keys, item.Key)
+			found = found || item.Key == original
+		}
+	}
+	if !found {
+		return nil, nil
+	}
+	return keys, nil
+}
+
+// storeCopiedPoster copies a stored poster's objects into collectionID's own
+// poster directory and points the collection at the copy, after the write
+// committed, as storeCollectionPoster does for a new image. A collection that
+// already shows that poster is left alone.
+func (h *CollectionHandler) storeCopiedPoster(ctx context.Context, store userstore.UserStore, collectionID, profileID string, poster *storedPosterCopy) error {
+	dir := collectionImageDir(userCollectionImagePrefix, collectionID, collectionImagePoster)
+	target := dir + "/" + path.Base(poster.original)
+	if target == poster.original {
+		return nil
+	}
+	for _, key := range poster.keys {
+		data, err := h.readStoredPoster(ctx, key)
+		if err != nil {
+			return err
+		}
+		if err := h.ArtworkStore.Put(ctx, dir+"/"+path.Base(key), data); err != nil {
+			return sourcePosterUnreadable(err)
+		}
+	}
+	existing, err := store.GetCollection(ctx, collectionID)
+	if err != nil {
+		return sourcePosterUnreadable(err)
+	}
+	if err := store.UpdateCollection(ctx, userstore.UpdateCollectionInput{
+		ID: collectionID, RequestProfileID: profileID, PosterURL: &target, PosterThumbhash: &poster.thumbhash,
+	}); err != nil {
+		return sourcePosterUnreadable(err)
+	}
+	cleanUpReplacedCollectionImage(ctx, h.ArtworkStore, userCollectionImagePrefix, collectionID, collectionImagePoster, existing.PosterURL, func(ctx context.Context) (string, error) {
+		current, err := store.GetCollection(ctx, collectionID)
+		if err != nil {
+			return "", err
+		}
+		return current.PosterURL, nil
+	})
+	return nil
+}
+
+// finishAdminPoster stores the poster a committed write asked for: a copied
+// or fetched image goes into the collection's own storage, and a poster the
+// write replaced or cleared is removed.
+func (h *CollectionHandler) finishAdminPoster(ctx context.Context, store userstore.UserStore, result userstore.CollectionByRefResult, profileID string, poster adminPoster) error {
+	switch {
+	case poster.copy != nil:
+		return h.storeCopiedPoster(ctx, store, result.ID, profileID, poster.copy)
+	case poster.prepared != nil:
+		if err := h.storeCollectionPoster(ctx, store, result.ID, profileID, poster.prepared); err != nil {
+			return personalCollectionPosterError(ctx, result.ID, err)
+		}
+	case result.PreviousPosterURL != "":
+		cleanUpReplacedCollectionImage(ctx, h.ArtworkStore, userCollectionImagePrefix, result.ID, collectionImagePoster, result.PreviousPosterURL, func(ctx context.Context) (string, error) {
+			current, err := store.GetCollection(ctx, result.ID)
+			if err != nil {
+				return "", err
+			}
+			return current.PosterURL, nil
+		})
+	}
+	return nil
+}
+
+// readStoredPoster reads one stored poster object, bounded like an upload.
+func (h *CollectionHandler) readStoredPoster(ctx context.Context, key string) ([]byte, error) {
 	body, _, err := h.ArtworkStore.Get(ctx, key)
 	if err != nil {
 		return nil, sourcePosterUnreadable(err)
@@ -133,5 +230,5 @@ func (h *CollectionHandler) readStoredPoster(ctx context.Context, key string) ([
 // sourcePosterUnreadable is a 500 that keeps the storage error as its cause
 // and out of the message.
 func sourcePosterUnreadable(cause error) error {
-	return &APIError{Status: http.StatusInternalServerError, Code: codeInternalError, Message: "Failed to read the source poster", cause: cause}
+	return &APIError{Status: http.StatusInternalServerError, Code: codeInternalError, Message: "Failed to copy the poster", cause: cause}
 }

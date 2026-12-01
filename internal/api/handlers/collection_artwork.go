@@ -104,7 +104,7 @@ func personalCollectionPosterURL(ctx context.Context, resolver artworkurl.Resolv
 	if path == "" {
 		return ""
 	}
-	if strings.HasPrefix(path, "http://") || strings.HasPrefix(path, "https://") || strings.HasPrefix(path, "/") {
+	if shareablePosterURL(path) {
 		return catalog.ImageURLOrEmpty(path)
 	}
 	if resolver == nil || !usercollections.OwnsPosterKey(collectionID, path) {

@@ -461,8 +461,10 @@ The poster comes from one of two body members, never both (422 at
   `createCollection`.
 - `poster_from`: `{"user_id", "collection_id"}`, any account's personal
   collection, to take its poster. A `stored` poster is copied into the written
-  collection's own storage, so it outlives its source; a `url` poster is reused;
-  `none` leaves the generated collage. A collection that does not exist is 422 at
+  collection's own storage byte for byte, so it is the same image and outlives its
+  source; a `url` poster is reused; `none`, or a stored image that is gone, leaves
+  the generated collage. A repeat with the same `poster_from` keeps the stored
+  copy as it is. A collection that does not exist is 422 at
   `body.poster_from`. Replicating a collection sends its own account and id here.
 
 The image is read and checked before anything is written, so a poster the server

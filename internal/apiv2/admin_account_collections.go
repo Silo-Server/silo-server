@@ -97,8 +97,8 @@ type AdminAccountCollectionPut struct {
 	QueryDefinition            json.RawMessage                   `json:"query_definition,omitempty" doc:"Smart-collection query document, validated as createCollection validates it"`
 	SortConfig                 json.RawMessage                   `json:"sort_config,omitempty" doc:"Default sort document"`
 	DisplayQueryDefinition     json.RawMessage                   `json:"display_query_definition,omitempty" doc:"Display filter fragment"`
-	PosterSourceURL            *string                           `json:"poster_source_url,omitempty" format:"uri-reference" nullable:"false" doc:"An image URL the server fetches and stores as the poster, as on createCollection. Without one the collection shows its generated collage, and a replace clears an earlier poster" example:""`
-	PosterFrom                 *AdminAccountCollectionPosterFrom `json:"poster_from,omitempty" nullable:"false" doc:"Take the poster of this personal collection: a stored image is copied into the collection's own storage, an image URL is reused, and none leaves the generated collage. Not with poster_source_url"`
+	PosterSourceURL            *string                           `json:"poster_source_url,omitempty" format:"uri-reference" nullable:"false" doc:"An image URL the server fetches and stores as the poster, as on createCollection. Not with poster_from. Without either the collection shows its generated collage, and a replace clears an earlier poster" example:""`
+	PosterFrom                 *AdminAccountCollectionPosterFrom `json:"poster_from,omitempty" nullable:"false" doc:"Take the poster of this personal collection: a stored image is copied byte for byte into the collection's own storage, an image URL is reused, and none, or a stored image that is gone, leaves the generated collage. Not with poster_source_url"`
 	ItemIDs                    []ID                              `json:"item_ids,omitempty" maxItems:"10000" doc:"A manual collection's titles in order; a smart collection takes none. Titles the profile cannot see are skipped and listed in items_skipped"`
 }
 
@@ -298,13 +298,8 @@ func (reg *Registry) putAdminAccountCollection(ctx context.Context, in *AdminAcc
 	cmd := handlers.AdminCollectionPutCommand{
 		UserID: id, ProfileID: b.ProfileID, ExternalRef: in.ExternalRef, Request: req, ItemIDs: stringsOfIDs(b.ItemIDs),
 	}
-	if b.PosterFrom != nil {
-		owner, err := intOfID(b.PosterFrom.UserID)
-		if err != nil || owner <= 0 {
-			return nil, NewProblem(TypeValidationFailed, "The request did not pass validation; see errors.").
-				WithErrors(ProblemError{Location: locationBody + ".poster_from.user_id", Code: codeInvalid, Detail: "Expected a positive account identifier."})
-		}
-		cmd.PosterFrom = &handlers.AdminCollectionPosterFrom{UserID: owner, CollectionID: b.PosterFrom.CollectionID}
+	if cmd.PosterFrom, p = adminPosterFromOf(b); p != nil {
+		return nil, p
 	}
 	view, err := svc.PutAdminCollection(ctx, cmd)
 	if err != nil {
@@ -318,4 +313,24 @@ func (reg *Registry) putAdminAccountCollection(ctx context.Context, in *AdminAcc
 		ID: ID(view.ID), Created: view.Created, ItemsAdded: view.ItemsAdded,
 		ItemsSkipped: AdminAccountCollectionItemsSkipped{Count: len(skipped), Items: skipped},
 	}}, nil
+}
+
+// adminPosterFromOf lowers poster_from: the account id must be one, and
+// poster_source_url, even empty, must not come with it.
+func adminPosterFromOf(b AdminAccountCollectionPut) (*handlers.AdminCollectionPosterFrom, *Problem) {
+	if b.PosterFrom == nil {
+		return nil, nil
+	}
+	invalid := func(member, detail string) *Problem {
+		return NewProblem(TypeValidationFailed, "The request did not pass validation; see errors.").
+			WithErrors(ProblemError{Location: locationBody + "." + member, Code: codeInvalid, Detail: detail})
+	}
+	if b.PosterSourceURL != nil {
+		return nil, invalid("poster_from", "Send poster_from or poster_source_url, not both")
+	}
+	owner, err := intOfID(b.PosterFrom.UserID)
+	if err != nil {
+		return nil, invalid("poster_from.user_id", "Expected a positive account identifier.")
+	}
+	return &handlers.AdminCollectionPosterFrom{UserID: owner, CollectionID: b.PosterFrom.CollectionID}, nil
 }

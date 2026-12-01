@@ -15174,11 +15174,11 @@ export interface components {
       item_ids?: string[];
       /** @example Rainy days */
       name: string;
-      /** @description Take the poster of this personal collection: a stored image is copied into the collection's own storage, an image URL is reused, and none leaves the generated collage. Not with poster_source_url */
+      /** @description Take the poster of this personal collection: a stored image is copied byte for byte into the collection's own storage, an image URL is reused, and none, or a stored image that is gone, leaves the generated collage. Not with poster_source_url */
       poster_from?: components["schemas"]["AdminAccountCollectionPosterFrom"];
       /**
        * Format: uri-reference
-       * @description An image URL the server fetches and stores as the poster, as on createCollection. Without one the collection shows its generated collage, and a replace clears an earlier poster
+       * @description An image URL the server fetches and stores as the poster, as on createCollection. Not with poster_from. Without either the collection shows its generated collage, and a replace clears an earlier poster
        * @example
        */
       poster_source_url?: string;

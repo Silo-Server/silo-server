@@ -1,10 +1,12 @@
 package handlers
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"slices"
 	"testing"
@@ -53,6 +55,7 @@ func TestAdminCollectionWriteDB(t *testing.T) {
 	t.Run("a stored poster is copied into the new collection", f.storedPosterCopied)
 	t.Run("an image-URL poster is reused", f.urlPosterReused)
 	t.Run("poster_from is refused with poster_source_url or an unknown source", f.posterFromRefused)
+	t.Run("a stored poster whose image is gone leaves the collage", f.missingPosterImage)
 }
 
 type adminCollectionFixture struct {
@@ -138,23 +141,68 @@ func (f *adminCollectionFixture) storedPosterCopied(t *testing.T) {
 	if _, err := f.h.UploadPersonalCollectionPoster(ctx, f.ownerID, "owner-main", source, testCollectionSolidJPEG(t)); err != nil {
 		t.Fatal(err)
 	}
-	src, err := f.h.GetAdminOwnedCollection(ctx, f.ownerID, source)
+	src, err := f.owner.GetCollection(ctx, source)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if src.PosterSource != CollectionPosterStored {
-		t.Fatalf("source poster_source = %q, want stored", src.PosterSource)
+	if got := posterSourceOf(src.ID, src.PosterURL); got != CollectionPosterStored {
+		t.Fatalf("source poster_source = %q, want stored", got)
 	}
 	c, err := f.putPosterFrom(t, "ref-stored-poster", source, PersonalCollectionCreateRequest{Name: "Copy"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !usercollections.OwnsPosterKey(c.ID, c.PosterURL) || c.PosterThumbhash == "" {
-		t.Fatalf("copy poster %q (thumbhash %q) is not the copy's own stored poster", c.PosterURL, c.PosterThumbhash)
+	// The copy is the source's bytes in the copy's own directory: not a
+	// re-encode, so a repeat or a chain of copies keeps the same image.
+	if !usercollections.OwnsPosterKey(c.ID, c.PosterURL) || c.PosterThumbhash != src.PosterThumbhash || !bytes.Equal(f.object(t, c.PosterURL), f.object(t, src.PosterURL)) {
+		t.Fatalf("copy poster %q (thumbhash %q) is not the source's image in the copy's storage", c.PosterURL, c.PosterThumbhash)
 	}
-	if _, err := f.h.ArtworkStore.Stat(ctx, c.PosterURL); err != nil {
-		t.Fatalf("copied poster object: %v", err)
+	again, err := f.putPosterFrom(t, "ref-stored-poster", source, PersonalCollectionCreateRequest{Name: "Copy"})
+	if err != nil || again.ID != c.ID || again.PosterURL != c.PosterURL {
+		t.Fatalf("repeat copy = %+v, %v; want poster %q kept", again, err, c.PosterURL)
 	}
+
+	// Replacing the copied poster removes the copy's files, never the source's.
+	replaced, err := f.put(t, "friend-main", "ref-stored-poster", PersonalCollectionCreateRequest{Name: "Copy"})
+	if err != nil || replaced.ID != c.ID {
+		t.Fatalf("replace = %+v, %v", replaced, err)
+	}
+	if _, err := f.h.ArtworkStore.Stat(ctx, c.PosterURL); !errors.Is(err, blobstore.ErrNotFound) {
+		t.Fatalf("replaced copy poster still stored: %v", err)
+	}
+	if _, err := f.h.ArtworkStore.Stat(ctx, src.PosterURL); err != nil {
+		t.Fatalf("source poster after the copy's replace: %v", err)
+	}
+}
+
+func (f *adminCollectionFixture) missingPosterImage(t *testing.T) {
+	ctx := t.Context()
+	source := f.ownerCollection(t, "Lost poster")
+	if _, err := f.h.UploadPersonalCollectionPoster(ctx, f.ownerID, "owner-main", source, testCollectionSolidJPEG(t)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.h.ArtworkStore.DeletePrefix(ctx, userCollectionImagePrefix+"/"+source+"/"); err != nil {
+		t.Fatal(err)
+	}
+	c, err := f.putPosterFrom(t, "ref-lost-poster", source, PersonalCollectionCreateRequest{Name: "Copy"})
+	if err != nil || c.PosterURL != "" {
+		t.Fatalf("copy of a lost poster = %+v, %v; want written with no poster", c, err)
+	}
+}
+
+// object reads one stored artwork object.
+func (f *adminCollectionFixture) object(t *testing.T, key string) []byte {
+	t.Helper()
+	body, _, err := f.h.ArtworkStore.Get(t.Context(), key)
+	if err != nil {
+		t.Fatalf("reading %s: %v", key, err)
+	}
+	defer body.Close() //nolint:errcheck // a test read
+	data, err := io.ReadAll(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
 }
 
 func (f *adminCollectionFixture) urlPosterReused(t *testing.T) {

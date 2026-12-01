@@ -232,7 +232,7 @@ func (h *CollectionHandler) PutAdminCollection(ctx context.Context, cmd AdminCol
 		ProfileID: cmd.ProfileID, ExternalRef: cmd.ExternalRef, Name: req.Name, Description: req.Description,
 		CollectionType: def.collectionType, IsShared: req.IsShared, IncludeInServerCollections: req.IncludeInServerCollections, QueryDefinition: def.query,
 		SortConfig: def.sort, DisplayQueryDefinition: def.display, Items: items,
-		PosterURL: poster.url, PosterThumbhash: poster.thumbhash, KeepPoster: poster.prepared != nil,
+		PosterURL: poster.url, PosterThumbhash: poster.thumbhash, KeepPoster: poster.keepsPoster(),
 	})
 	if errors.Is(err, userstore.ErrCollectionProfileNotFound) {
 		return none, errNoSuchCollectionProfile()
@@ -240,18 +240,8 @@ func (h *CollectionHandler) PutAdminCollection(ctx context.Context, cmd AdminCol
 	if err != nil {
 		return none, apiError(http.StatusInternalServerError, "internal_error", "Failed to write collection")
 	}
-	if poster.prepared != nil {
-		if err := h.storeCollectionPoster(ctx, store, result.ID, cmd.ProfileID, poster.prepared); err != nil {
-			return none, personalCollectionPosterError(ctx, result.ID, err)
-		}
-	} else if result.PreviousPosterURL != "" {
-		cleanUpReplacedCollectionImage(ctx, h.ArtworkStore, userCollectionImagePrefix, result.ID, collectionImagePoster, result.PreviousPosterURL, func(ctx context.Context) (string, error) {
-			current, err := store.GetCollection(ctx, result.ID)
-			if err != nil {
-				return "", err
-			}
-			return current.PosterURL, nil
-		})
+	if err := h.finishAdminPoster(ctx, store, result, cmd.ProfileID, poster); err != nil {
+		return none, err
 	}
 	if skipped == nil {
 		skipped = []AdminCollectionItemSkip{}

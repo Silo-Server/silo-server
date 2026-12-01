@@ -133,6 +133,7 @@ func TestAdminUserCollectionsOperations(t *testing.T) {
 		t.Fatalf("poster_from %d %s, command %+v", withPoster.Code, withPoster.Body, svc.last.PosterFrom)
 	}
 	requireProblem(t, do(t, h, http.MethodPut, refPath, `{"profile_id":"p-friend","name":"X","poster_from":{"user_id":"seven","collection_id":"c1"}}`, admin), TypeValidationFailed)
+	requireProblem(t, do(t, h, http.MethodPut, refPath, `{"profile_id":"p-friend","name":"X","poster_source_url":"","poster_from":{"user_id":"7","collection_id":"c1"}}`, admin), TypeValidationFailed)
 	requireProblem(t, do(t, h, http.MethodPut, refPath, `{"profile_id":"p-stranger","name":"X"}`, admin), TypeValidationFailed)
 	requireProblem(t, do(t, h, http.MethodPut, adminCollectionsBase+"/by-ref/"+strings.Repeat("x", 256), `{"profile_id":"p-friend","name":"X"}`, admin), TypeValidationFailed)
 	requireProblem(t, do(t, h, http.MethodPut, adminCollectionsBase+"/by-ref/has%20space", `{"profile_id":"p-friend","name":"X"}`, admin), TypeValidationFailed)
