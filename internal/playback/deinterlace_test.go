@@ -23,8 +23,11 @@ type hardwareDeinterlaceGraphCase struct {
 	name     string
 	opts     TranscodeOpts
 	hwFilter string
-	want     []string
-	forbid   []string
+	// noOverlayCUDA reports overlay_cuda as unavailable, so NVENC bitmap
+	// burn-in takes the CPU composite.
+	noOverlayCUDA bool
+	want          []string
+	forbid        []string
 }
 
 var hardwareDeinterlaceGraphCases = []hardwareDeinterlaceGraphCase{
@@ -73,15 +76,29 @@ var hardwareDeinterlaceGraphCases = []hardwareDeinterlaceGraphCase{
 		forbid:   []string{"bwdif_cuda", "yadif_cuda", "bwdif=mode=", "hwdownload"},
 	},
 	{
-		name: "NVENC VobSub burn-in without scale runs CPU bwdif after hwdownload",
+		// overlay_cuda keeps the frames on the GPU, so the CUDA deinterlacer
+		// runs ahead of the scale_cuda conversion the overlay needs.
+		name: "NVENC VobSub burn-in on overlay_cuda runs bwdif_cuda before scale_cuda",
 		opts: TranscodeOpts{
 			InputPath: "/media/dvd.mkv", OutputDir: "/tmp/out", SessionID: "s-nvenc-vobsub",
 			SourceVideoCodec: "mpeg2video", TargetCodecVideo: "h264", TargetCodecAudio: "aac",
 			HWAccel: transcodeHWNVENC, SubtitleTrackIndex: 1, SubtitleBurnIn: true, SubtitleCodec: "dvd_subtitle",
 		},
 		hwFilter: cudaBWDIFDeinterlaceFilter,
-		want:     []string{"-filter_complex [0:v:0]hwdownload,format=nv12,format=yuv420p,bwdif=mode=send_frame:deint=interlaced[vmain];[vmain][0:s:1]overlay=eof_action=pass,format=nv12,hwupload_cuda[vout]"},
-		forbid:   []string{"bwdif_cuda", "yadif_cuda"},
+		want:     []string{"-filter_complex [0:v:0]bwdif_cuda=mode=send_frame:deint=interlaced[vdeint];[vdeint]scale_cuda=format=yuv420p[vmain];"},
+		forbid:   []string{"hwdownload", "bwdif=mode"},
+	},
+	{
+		name: "NVENC VobSub burn-in without overlay_cuda runs CPU bwdif after hwdownload",
+		opts: TranscodeOpts{
+			InputPath: "/media/dvd.mkv", OutputDir: "/tmp/out", SessionID: "s-nvenc-vobsub-cpu",
+			SourceVideoCodec: "mpeg2video", TargetCodecVideo: "h264", TargetCodecAudio: "aac",
+			HWAccel: transcodeHWNVENC, SubtitleTrackIndex: 1, SubtitleBurnIn: true, SubtitleCodec: "dvd_subtitle",
+		},
+		hwFilter:      cudaBWDIFDeinterlaceFilter,
+		noOverlayCUDA: true,
+		want:          []string{"-filter_complex [0:v:0]hwdownload,format=nv12,format=yuv420p,bwdif=mode=send_frame:deint=interlaced[vmain];[vmain][0:s:1]overlay=eof_action=pass,format=nv12,hwupload_cuda[vout]"},
+		forbid:        []string{"bwdif_cuda", "yadif_cuda"},
 	},
 	{
 		name: "QSV source size uses deinterlace_vaapi before scale_vaapi and hwmap",
@@ -231,6 +248,11 @@ func TestHardwareDeinterlaceGraphsAndFallbacks(t *testing.T) {
 			withHardwareDeinterlaceStub(t, func(context.Context, string, string, string, int) string {
 				return tc.hwFilter
 			})
+			if tc.noOverlayCUDA {
+				prevOverlay := overlayCUDASupported
+				overlayCUDASupported = func(string, string) bool { return false }
+				t.Cleanup(func() { overlayCUDASupported = prevOverlay })
+			}
 			opts := tc.opts
 			if opts.HWAccel == transcodeHWVideoToolbox {
 				opts.FFmpegPath = videoToolboxTestFFmpeg(t)
@@ -437,8 +459,9 @@ func TestResolveHardwareDeinterlaceSkipsUnneededCases(t *testing.T) {
 	})
 
 	for _, tc := range []struct {
-		name string
-		opts TranscodeOpts
+		name          string
+		noOverlayCUDA bool
+		opts          TranscodeOpts
 	}{
 		{name: "copy video", opts: TranscodeOpts{HWAccel: transcodeHWNVENC, TargetCodecVideo: "copy"}},
 		{name: "software decode", opts: TranscodeOpts{HWAccel: transcodeHWQSV, TargetCodecVideo: "h264", SoftwareVideoDecode: true}},
@@ -448,9 +471,14 @@ func TestResolveHardwareDeinterlaceSkipsUnneededCases(t *testing.T) {
 		{name: "NVENC text burn-in", opts: TranscodeOpts{HWAccel: transcodeHWNVENC, TargetCodecVideo: "h264", SubtitleBurnIn: true, SubtitleTrackIndex: 0, SubtitleCodec: "subrip"}},
 		{name: "VAAPI progressive source", opts: TranscodeOpts{HWAccel: transcodeHWVAAPI, TargetCodecVideo: "h264", SourceVideoProgressive: true}},
 		{name: "QSV progressive source", opts: TranscodeOpts{HWAccel: transcodeHWQSV, TargetCodecVideo: "h264", SourceVideoProgressive: true}},
-		{name: "NVENC bitmap burn-in", opts: TranscodeOpts{HWAccel: transcodeHWNVENC, TargetCodecVideo: "h264", SubtitleBurnIn: true, SubtitleTrackIndex: 0, SubtitleCodec: "hdmv_pgs_subtitle"}},
+		{name: "NVENC bitmap burn-in without overlay_cuda", noOverlayCUDA: true, opts: TranscodeOpts{HWAccel: transcodeHWNVENC, TargetCodecVideo: "h264", SubtitleBurnIn: true, SubtitleTrackIndex: 0, SubtitleCodec: "hdmv_pgs_subtitle"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			if tc.noOverlayCUDA {
+				prevOverlay := overlayCUDASupported
+				overlayCUDASupported = func(string, string) bool { return false }
+				t.Cleanup(func() { overlayCUDASupported = prevOverlay })
+			}
 			probed = false
 			resolved, err := resolveHardwareDeinterlace(context.Background(), tc.opts)
 			if err != nil {
