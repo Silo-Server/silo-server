@@ -152,8 +152,6 @@ export function useRefreshItemMetadata() {
       return { job: completed };
     },
     onSuccess: async ({ job }, { item, mode, onReplaced }, context) => {
-      // A refresh can change a title's artwork and lock facts in the Metadata Manager list.
-      void queryClient.invalidateQueries({ queryKey: adminKeys.metadataItemsRoot() });
       const result = (job.result_payload ?? {}) as ItemRefreshJobResult;
       const refreshContentID = result.refresh_content_id;
       const detailContentID = result.detail_content_id;
@@ -390,8 +388,6 @@ export function useUpdateItemMetadata(contentId: string) {
     // list it sends, from the item, so it must not see the pre-save item.
     onSuccess: () => {
       toast.success(t("web.item.toast.metadataSaved"));
-      // The Metadata Manager list shows each title's lock count.
-      void queryClient.invalidateQueries({ queryKey: adminKeys.metadataItemsRoot() });
       return invalidateMediaSurfaceQueries(queryClient, { itemId: contentId }).then(() => {
         bumpHomeRefreshSignal(queryClient);
       });
@@ -747,8 +743,6 @@ function imageErrorMessage(err: unknown, fallback: string) {
 async function invalidateAppliedImage(queryClient: QueryClient, item: ApplyImageItem) {
   await Promise.all([
     queryClient.invalidateQueries({ queryKey: adminKeys.itemImages(item.content_id) }),
-    // An applied image changes a title's locks and missing-artwork state.
-    queryClient.invalidateQueries({ queryKey: adminKeys.metadataItemsRoot() }),
     queryClient.invalidateQueries({ queryKey: ["items", "detail", item.content_id] }),
     queryClient.invalidateQueries({
       queryKey: ["catalog", "items", item.content_id, "detail"],

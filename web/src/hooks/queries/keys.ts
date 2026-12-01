@@ -480,10 +480,6 @@ export const adminKeys = {
   issueCounts: () => ["admin", "issues", "counts"] as const,
   issue: (id: string) => ["admin", "issues", "one", id] as const,
   issueSettings: () => ["admin", "issueSettings"] as const,
-  // Metadata Manager rows; every list sits under metadataItemsRoot so a
-  // metadata write can refresh them all.
-  metadataItemsRoot: () => ["admin", "metadataItems"] as const,
-  metadataItems: (params: Record<string, unknown>) => ["admin", "metadataItems", params] as const,
   issueTrackerKinds: () => ["admin", "issueTrackers", "kinds"] as const,
   issueTrackerConnections: () => ["admin", "issueTrackers", "connections"] as const,
   requestsRoot: () => ["admin", "requests"] as const,

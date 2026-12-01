@@ -28,7 +28,6 @@ import {
   LayoutDashboard,
   LayoutPanelTop,
   Library,
-  LibraryBig,
   MonitorSmartphone,
   PlayCircle,
   Puzzle,
@@ -165,13 +164,6 @@ const PAGES = {
     keywords: ["library", "paths", "scan", "catalog", "seed"],
     icon: Library,
     href: "/admin/libraries",
-  },
-  metadataManager: {
-    labelKey: "web.admin.shell.nav.page.metadataManager.label",
-    descriptionKey: "web.admin.shell.nav.page.metadataManager.description",
-    keywords: ["metadata", "artwork", "posters", "backdrops", "locks", "episodes", "seasons"],
-    icon: LibraryBig,
-    href: "/admin/metadata",
   },
   autoscanSources: {
     labelKey: "web.admin.shell.nav.page.autoscanSources.label",
@@ -539,7 +531,6 @@ export const ADMIN_NAV_SECTIONS: AdminNavSection[] = [
   navSection("manage", "web.admin.shell.nav.section.manage", [
     navTopic("libraries", "web.admin.shell.nav.topic.libraries", Library, [
       navPage(PAGES.libraries),
-      navPage(PAGES.metadataManager),
       navPage(PAGES.collections),
       navPage(PAGES.sections, "web.admin.shell.nav.item.homeSections"),
       navPage(PAGES.subtitleFiles),

@@ -122,8 +122,6 @@ const Issues = lazy(() => import("@/pages/Issues"));
 const IssueDetail = lazy(() => import("@/pages/IssueDetail"));
 const AdminDevices = lazy(() => import("@/pages/AdminDevices"));
 const AdminLibraries = lazy(() => import("@/pages/AdminLibraries"));
-const AdminMetadata = lazy(() => import("@/pages/AdminMetadata"));
-const MetadataManagerPage = lazy(() => import("@/pages/MetadataManagerPage"));
 const AdminAutoscan = lazy(() => import("@/pages/AdminAutoscan"));
 const AdminAutoscanActivity = lazy(() => import("@/pages/AdminAutoscanActivity"));
 const AdminSettingsLayout = lazy(() => import("@/pages/admin-settings/AdminSettingsLayout"));
@@ -597,7 +595,6 @@ function AppRoutes() {
                   <Route path="logs" element={<AdminLogs />} />
                   <Route path="diagnostics" element={<AdminDiagnostics />} />
                   <Route path="libraries" element={<AdminLibraries />} />
-                  <Route path="metadata" element={<AdminMetadata />} />
                   <Route path="maintenance" element={<AdminMaintenance />} />
                   <Route path="backups" element={<AdminBackups />} />
                   <Route path="backups/:id/restore" element={<AdminBackupRestore />} />
@@ -775,7 +772,6 @@ function AppRoutes() {
                             path="/collections/:id"
                             element={<LegacyUserCollectionRedirect />}
                           />
-                          <Route path="/metadata" element={<MetadataManagerPage />} />
                           <Route
                             path="/requests"
                             element={

@@ -18,7 +18,6 @@ import { useT } from "@/i18n";
 import { useSidebarEntrance, type SidebarSwap } from "@/hooks/useSidebarSwap";
 import { useCurrentProfile } from "@/hooks/useCurrentProfile";
 import { useIsActingAdmin } from "@/hooks/useIsActingAdmin";
-import { canCurateMetadata } from "@/lib/permissions";
 import { navigateToPluginRoute } from "@/lib/buildPluginHref";
 import { useUserLibraries } from "@/hooks/queries/libraries";
 import { useProfiles } from "@/hooks/queries/profiles";
@@ -55,7 +54,6 @@ import {
 } from "@/components/ui/dropdown-menu";
 import {
   Library,
-  LibraryBig,
   Search,
   Heart,
   List,
@@ -245,9 +243,6 @@ export default function AppSidebar({ onNavigate, collapsed = false, swap }: AppS
       canSwitchProfile(household.data.length, household.maxProfiles));
   const displayName = profile?.name ?? user?.username ?? t("web.shell.profile.fallbackName");
   const showAdminNav = useIsActingAdmin();
-  // A metadata curator has no admin area; the Metadata Manager is their way
-  // into the catalog's metadata.
-  const showMetadataNav = !showAdminNav && canCurateMetadata(user, profile ?? null);
   const { data: libraries } = useUserLibraries();
   const { pins } = useSidebarPins();
   const { togglePin, canToggle } = useToggleSidebarPin();
@@ -1116,19 +1111,6 @@ export default function AppSidebar({ onNavigate, collapsed = false, swap }: AppS
 
         {/* Footer */}
         <div className="sidebar-footer border-sidebar-border/70 space-y-2 border-t px-3 py-3">
-          {showMetadataNav && (
-            <Link
-              to="/metadata"
-              onClick={onNavigate}
-              className={navLinkClass("/metadata")}
-              aria-current={isActive("/metadata") ? "page" : undefined}
-            >
-              <LibraryBig className="h-[18px] w-[18px] shrink-0" />
-              <SidebarLabel show={showLabels}>
-                {t("web.shell.sidebar.metadataManager")}
-              </SidebarLabel>
-            </Link>
-          )}
           {showAdminNav && (
             <Link
               to="/admin"
