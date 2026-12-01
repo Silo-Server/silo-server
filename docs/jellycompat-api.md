@@ -960,26 +960,16 @@ while an already-retired session rejects the ping. A shared-store failure defers
 compat session cleanup instead of treating unknown activity as inactivity.
 Retained compatibility sessions count toward stream and transcode limits until
 removal; shared-store failures conservatively retain that capacity. The one
-exception is a session that makes no playback progress. Media that reaches the
-client counts: bytes of a successful direct, remux or HLS media segment response,
-sent or relayed by any server or sent by a proxy node. A segment among the last
-four distinct ones sent for the session does not count. For a direct or
-progressive remux play, so do reports that show the position moving forward at
-playback speed, within the runtime of the version it streams: its client may
-already have the whole file. Other reports, such as a repeated position, a larger
-jump or a resume, do not count, and neither do pings, playlists, init segments,
-failed requests or any report of an HLS play.
+exception is a session that makes no playback progress, whatever its client
+pings or reports. Progress is media reaching the client or, for a direct or
+progressive remux play, reports that show playback moving forward. After 5
+minutes without it, a session stops counting toward the stream limit but stays
+resumable and keeps its transcode slot. After 30 minutes it is offered to the
+shared expiry claim, which retires the play once no server has saved progress for
+31 minutes, and refuses one whose last progress is unknown or being saved. A
+session offered because its contact stopped is judged by `UpdatedAt`. See
+[playback lifecycle](architecture/playback-lifecycle.md#liveness-and-playback-progress).
 
-After 5 minutes without progress, a session stops counting toward the stream
-limit, paused or not. It stays resumable, keeps its transcode slot, and counts
-again once it progresses. After 30 minutes it is offered to the shared expiry
-claim, which retires the play when no server has saved progress for it for 31
-minutes, however often its client pings. That ends the session and stops its
-encoder. The claim refuses a play whose last progress is unknown or is being saved at that
-moment. A session offered because its contact stopped is judged by `UpdatedAt`,
-as before.
-[Playback lifecycle](architecture/playback-lifecycle.md#liveness-and-playback-progress)
-describes both rules and their limits.
 Pings do not extend the absolute playback-grant lifetime; expiry requires fresh
 playback negotiation. `/socket` uses the Jellyfin keepalive
 exchange: `ForceKeepAlive` with a 60-second timeout and `KeepAlive`

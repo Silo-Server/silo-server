@@ -78,63 +78,56 @@ func TestPositionIsJudgedOverEnoughPlayingTime(t *testing.T) {
 // for as long as it plays, without any more media. Once its position stops, the
 // usual limits run from there, however often it reports.
 func TestPlayingDownloadedMediaKeepsThePlay(t *testing.T) {
-	for _, compat := range []bool{false, true} {
-		synctest.Test(t, func(t *testing.T) {
-			manager := NewSessionManager(1, 0)
-			session := startPlaybackTestSession(t, manager, 1, "profile", 1, PlayDirect)
-			session.IsJellyfinCompat = compat
-			if _, err := manager.TouchPlayback(session.ID, WholeStream); err != nil {
+	synctest.Test(t, func(t *testing.T) {
+		manager := NewSessionManager(1, 0)
+		session := startPlaybackTestSession(t, manager, 1, "profile", 1, PlayDirect)
+		manager.TouchPlayback(session.ID, WholeStream)
+		position := 0.0
+		// report runs a 10-second report and reap, as a live client and
+		// the reconciler do, and reports whether the play is still held.
+		report := func(advance float64) bool {
+			t.Helper()
+			time.Sleep(10 * time.Second) //nolint:forbidigo // synctest's fake clock
+			position += advance
+			if err := manager.UpdateProgress(session.ID, position, false); err != nil {
 				t.Fatal(err)
 			}
-			position := 0.0
-			// report runs a 10-second report and reap, as a live client and
-			// the reconciler do, and reports whether the play is still held.
-			report := func(advance float64) bool {
-				t.Helper()
-				time.Sleep(10 * time.Second) //nolint:forbidigo // synctest's fake clock
-				position += advance
-				if err := manager.UpdateProgress(session.ID, position, false); err != nil {
-					t.Fatal(err)
-				}
-				if _, err := manager.TouchPosition(session.ID, PositionReport{Position: position, Runtime: 7200}); err != nil {
-					t.Fatal(err)
-				}
-				return len(manager.CleanStale()) == 0
+			manager.TouchPosition(session.ID, PositionReport{Position: position, Runtime: 7200})
+			return len(manager.CleanStale()) == 0
+		}
+		secondStream := func() error {
+			second, err := manager.StartSession(1, "other-profile", 2, PlayDirect, false)
+			if err == nil {
+				err = manager.StopSession(second.ID)
 			}
-			secondStream := func() error {
-				second, err := manager.StartSession(1, "other-profile", 2, PlayDirect, false)
-				if err == nil {
-					err = manager.StopSession(second.ID)
-				}
-				return err
-			}
+			return err
+		}
 
-			for range 6 * 60 {
-				if !report(10) {
-					t.Fatalf("compat=%v: ended a playing client at %.0f s", compat, position)
-				}
+		for range 6 * 60 {
+			if !report(10) {
+				t.Fatalf("ended a playing client at %.0f s", position)
 			}
-			if err := secondStream(); !errors.Is(err, ErrTooManyStreams) {
-				t.Fatalf("compat=%v: second stream while playing = %v, want %v", compat, err, ErrTooManyStreams)
-			}
+		}
+		if err := secondStream(); !errors.Is(err, ErrTooManyStreams) {
+			t.Fatalf("second stream while playing = %v, want %v", err, ErrTooManyStreams)
+		}
 
-			stopped := time.Now()
-			for time.Since(stopped) < NoProgressSlotGrace {
-				report(0)
+		stopped := time.Now()
+		for time.Since(stopped) < NoProgressSlotGrace {
+			report(0)
+		}
+		if err := secondStream(); err != nil {
+			t.Fatalf("a stopped position still holds the stream slot: %v", err)
+		}
+		for report(0) {
+			if time.Since(stopped) > NoProgressSessionGrace {
+				t.Fatalf("a stopped position still holds the play")
 			}
-			if err := secondStream(); err != nil {
-				t.Fatalf("compat=%v: a stopped position still holds the stream slot: %v", compat, err)
-			}
-			for report(0) {
-				if time.Since(stopped) > NoProgressSessionGrace {
-					t.Fatalf("compat=%v: a stopped position still holds the play", compat)
-				}
-			}
-			if held := time.Since(stopped); held < NoProgressSessionGrace-10*time.Second {
-				t.Fatalf("compat=%v: ended %v after the position stopped", compat, held)
-			}
-		})
-	}
+		}
+		if held := time.Since(stopped); held < NoProgressSessionGrace-10*time.Second {
+			t.Fatalf("ended %v after the position stopped", held)
+		}
+	})
 }
 
 // After a restart, a client that needs no more media sends only reports, so
@@ -150,9 +143,7 @@ func TestPositionOfASessionHeldNowhereIsShared(t *testing.T) {
 		saves := func(position float64) int {
 			t.Helper()
 			time.Sleep(time.Minute) //nolint:forbidigo // synctest's fake clock
-			if _, err := manager.TouchPosition(id, PositionReport{Position: position, Runtime: 3600}); !errors.Is(err, ErrSessionNotFound) {
-				t.Fatalf("TouchPosition = %v, want ErrSessionNotFound", err)
-			}
+			manager.TouchPosition(id, PositionReport{Position: position, Runtime: 3600})
 			store.saved = nil
 			manager.CleanStale()
 			return len(store.saved)

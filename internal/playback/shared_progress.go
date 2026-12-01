@@ -31,9 +31,10 @@ const (
 
 // SharedProgressSQL is when lifecycle row lc's play last made playback
 // progress (Session.LastPlaybackAt) on any server or node, or when the play
-// started, by the database's clock. It is NULL when that is unknown: the row was written before
-// progress was saved, or it is stopped and saves no more (a rebuilt Jellyfin
-// play can outlive its row). Such a play must not be ended for lack of progress.
+// started, by the database's clock. It is NULL when that is unknown: the row was
+// written before progress was saved, or it is stopped and saves no more (a
+// rebuilt Jellyfin play can outlive its row). Such a play must not be ended for
+// lack of progress.
 const SharedProgressSQL = `(CASE WHEN lc.state <> 'stopped' THEN lc.activity_at END)`
 
 // SharedProgressStore keeps one last-progress time per play for every server,
@@ -44,9 +45,9 @@ type SharedProgressStore interface {
 	// never moves a play's progress back.
 	SaveProgress(ctx context.Context, ages map[string]time.Duration) error
 	// ExpireStalled ends a play that is not Jellyfin's under stopID if no
-	// server has seen it make progress, paused or not, checking and ending it in one
-	// step, and reports whether the play is over: this call ended it, or it
-	// was already stopped. An error or unknown progress keeps it.
+	// server has seen it make progress, paused or not, checking and ending it
+	// in one step, and reports whether the play is over: this call ended it,
+	// or it was already stopped. An error or unknown progress keeps it.
 	ExpireStalled(ctx context.Context, sessionID, stopID string) (ended bool, err error)
 	// ProgressAge reports how long ago the play last made progress; ok is
 	// false when that is unknown.
@@ -87,17 +88,9 @@ func (s *Session) progressLocked(at time.Time) {
 	}
 }
 
-// touchUnheldLocked is TouchPlayback for a session this server holds no copy
-// of. There is no local clock to move, only the shared one.
-func (m *SessionManager) touchUnheldLocked(sessionID string, segment int) {
-	now := time.Now()
-	if u := m.unheldLocked(sessionID, now); u != nil && u.segments.Progress(segment) {
-		u.at = now
-	}
-}
-
 // unheldLocked returns the progress tracked for a session this server holds no
-// copy of, seen now, or nil when no store shares it.
+// copy of, seen now, or nil when no store shares it. Such a session has no
+// local clock to move, only the shared one.
 func (m *SessionManager) unheldLocked(sessionID string, now time.Time) *unheldProgress {
 	if m.sharedProgress == nil {
 		return nil

@@ -31,7 +31,7 @@ type PlaybackSessionManager interface {
 	EndTransport(sessionID string) error
 	// TouchPlayback records that media reached the client. That, or a report
 	// showing playback moving, keeps the session from counting as stalled.
-	TouchPlayback(sessionID string, segment int) (bool, error)
+	TouchPlayback(sessionID string, segment int)
 	SetProgressPersistenceDisabled(sessionID string, disabled bool) error
 	// SetTimelineDuration records the whole book's length, since ABS reports
 	// positions in the book rather than in the session's first file.

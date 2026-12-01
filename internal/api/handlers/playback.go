@@ -69,10 +69,10 @@ type SessionManagerInterface interface {
 	// TouchPlayback is required rather than probed for at run time: segments
 	// are how an HLS play shows it is still playing, so an implementation
 	// without it would release the stream slot of a play that is being watched.
-	TouchPlayback(sessionID string, segment int) (bool, error)
+	TouchPlayback(sessionID string, segment int)
 	// TouchPosition records a report that shows playback moving, for a client
 	// that already has all its media (see playback.SessionManager.TouchPosition).
-	TouchPosition(sessionID string, report playback.PositionReport) (bool, error)
+	TouchPosition(sessionID string, report playback.PositionReport)
 	BeginTransport(sessionID string) error
 	EndTransport(sessionID string) error
 	// WatchTransportStop is required rather than probed for at run time: it is
@@ -1477,18 +1477,6 @@ func (h *PlaybackHandler) touchSessionActivity(sessionID string) {
 	}
 }
 
-// touchPlaybackProgress records that media segment (playback.WholeStream for a
-// direct or progressive response) reached the session's client (see
-// playback.SessionManager.TouchPlayback).
-func (h *PlaybackHandler) touchPlaybackProgress(sessionID string, segment int) {
-	if h == nil || sessionID == "" {
-		return
-	}
-	if _, err := h.sessionMgr.TouchPlayback(sessionID, segment); err != nil && !errors.Is(err, playback.ErrSessionNotFound) {
-		slog.Warn("failed to record playback progress", "session", sessionID, "error", err, "playback_session_id", sessionID)
-	}
-}
-
 // finalizeSessionStopWithResult ends a playback session and reports the
 // history writer's result, which the v2 stop receipt carries. reason is why the
 // attempt ended; a system teardown the client can rebuild under the same id
@@ -2559,7 +2547,7 @@ func (h *PlaybackHandler) HandleGetTranscodeSegment(w http.ResponseWriter, r *ht
 		// Whichever path below serves or relays the segment, it is playback
 		// progress once its bytes are out. A name without an index is an init
 		// segment, which a player that is playing follows with media.
-		w = httpstream.NotifyDelivery(w, r, func() { h.touchPlaybackProgress(sessionID, requestedSegment) })
+		w = httpstream.NotifyDelivery(w, r, func() { h.sessionMgr.TouchPlayback(sessionID, requestedSegment) })
 	}
 
 	transcodeSession := h.tm.GetTranscodeSession(sessionID)

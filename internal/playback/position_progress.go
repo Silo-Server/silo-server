@@ -56,24 +56,19 @@ func (p *positionProgress) observe(report PositionReport, now time.Time) bool {
 // response: direct play, or a progressive remux. HLS plays are fetched as they
 // play and can hold an encoder, so only media keeps those.
 //
-// With no copy of the session here it returns ErrSessionNotFound, and the
-// report still counts as the play's shared progress: after a restart, a client
-// that needs no more media sends nothing that would rebuild its session.
-func (m *SessionManager) TouchPosition(sessionID string, report PositionReport) (bool, error) {
+// With no copy of the session here, the report still counts as the play's
+// shared progress: after a restart, a client that needs no more media sends
+// nothing that would rebuild its session.
+func (m *SessionManager) TouchPosition(sessionID string, report PositionReport) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
 	now := time.Now()
-	s, ok := m.sessions[sessionID]
-	if !ok {
-		if u := m.unheldLocked(sessionID, now); u != nil && u.position.observe(report, now) {
-			u.at = now
+	if s, ok := m.sessions[sessionID]; ok {
+		if s.position.observe(report, now) {
+			s.progressLocked(now)
 		}
-		return false, ErrSessionNotFound
+	} else if u := m.unheldLocked(sessionID, now); u != nil && u.position.observe(report, now) {
+		u.at = now
 	}
-	if !s.position.observe(report, now) {
-		return false, nil
-	}
-	s.progressLocked(now)
-	return true, nil
 }

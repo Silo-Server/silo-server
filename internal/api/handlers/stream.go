@@ -219,7 +219,7 @@ func (h *StreamHandler) HandleStream(w http.ResponseWriter, r *http.Request) {
 	}
 	attachPlaybackSession(r.Context(), session, claims)
 	w = httpstream.NotifyDelivery(w, r, func() {
-		_, _ = h.sessionMgr.TouchPlayback(sessionID, playback.WholeStream)
+		h.sessionMgr.TouchPlayback(sessionID, playback.WholeStream)
 	})
 
 	switch session.PlayMethod {

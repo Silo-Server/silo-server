@@ -388,14 +388,14 @@ func (h *PlaybackHandler) publishSequencedPause(ctx context.Context, sessionID s
 func (h *PlaybackHandler) noteProgressReceipt(ctx context.Context, record *playback.AttemptRecordV3, sample playback.ProgressSampleV3, receipt playback.ProgressReceiptV3) {
 	h.publishSequencedPause(ctx, record.SessionID, receipt.Lifecycle)
 	if receipt.Outcome == playback.ProgressAppliedV3 {
-		h.touchPositionProgress(ctx, record, sample)
+		h.touchPositionProgress(record, sample)
 	}
 }
 
 // touchPositionProgress counts an accepted report as playback progress when it
 // shows a play sent as one response moving forward, whether or not this server
 // holds the session.
-func (h *PlaybackHandler) touchPositionProgress(ctx context.Context, record *playback.AttemptRecordV3, sample playback.ProgressSampleV3) {
+func (h *PlaybackHandler) touchPositionProgress(record *playback.AttemptRecordV3, sample playback.ProgressSampleV3) {
 	plan := &record.CurrentPlan
 	if plan.Delivery != playback.DeliveryOriginalHTTPV3 && plan.Delivery != playback.DeliveryRemuxProgressiveV3 {
 		return
@@ -404,10 +404,7 @@ func (h *PlaybackHandler) touchPositionProgress(ctx context.Context, record *pla
 	if plan.Source.DurationSeconds != nil {
 		report.Runtime = *plan.Source.DurationSeconds
 	}
-	if _, err := h.sessionMgr.TouchPosition(record.SessionID, report); err != nil && !errors.Is(err, playback.ErrSessionNotFound) {
-		slog.WarnContext(ctx, "could not record playback position progress", "component", "api",
-			"session", record.SessionID, "playback_session_id", record.SessionID, "error", err)
-	}
+	h.sessionMgr.TouchPosition(record.SessionID, report)
 }
 
 // lifecycleWriteTimeout bounds the lifecycle work a start or a progress

@@ -130,16 +130,14 @@ func (m *testCompatSessionManager) UpdateProgress(sessionID string, position flo
 	return nil
 }
 
-func (m *testCompatSessionManager) TouchPlayback(_ string, segment int) (bool, error) {
+func (m *testCompatSessionManager) TouchPlayback(_ string, segment int) {
 	m.deliveredMu.Lock()
 	defer m.deliveredMu.Unlock()
 	m.delivered = append(m.delivered, segment)
-	return true, nil
 }
 
-func (m *testCompatSessionManager) TouchPosition(_ string, report playback.PositionReport) (bool, error) {
+func (m *testCompatSessionManager) TouchPosition(_ string, report playback.PositionReport) {
 	m.positionReports = append(m.positionReports, report)
-	return true, nil
 }
 
 func (m *testCompatSessionManager) BeginTransport(sessionID string) error {

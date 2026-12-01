@@ -86,8 +86,8 @@ func (m *SessionManager) refreshCompatActivity(activeIdle, pausedIdle, startupId
 }
 
 // refreshExternalActivity merges activity recorded outside this replica into
-// the sessions that include selects; include is told whether the session is already inactive. It returns the
-// sessions whose lookup failed.
+// the sessions that include selects; include is told whether the session is
+// already inactive. It returns the sessions whose lookup failed.
 func (m *SessionManager) refreshExternalActivity(source string, reader DeliveryActivityReader, activeIdle, pausedIdle, startupIdle time.Duration, include func(s *Session, inactive bool) bool) map[*Session]bool {
 	if reader == nil {
 		return nil

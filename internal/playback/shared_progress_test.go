@@ -118,9 +118,7 @@ func TestMediaForASessionHeldElsewhereIsShared(t *testing.T) {
 		const id = "held-elsewhere"
 		deliver := func() (saves int) {
 			for segment := range 2 {
-				if _, err := manager.TouchPlayback(id, segment); !errors.Is(err, ErrSessionNotFound) {
-					t.Fatalf("TouchPlayback = %v, want ErrSessionNotFound", err)
-				}
+				manager.TouchPlayback(id, segment)
 			}
 			store.saved = nil
 			manager.CleanStale()
@@ -210,9 +208,7 @@ func TestProgressIsSavedForOtherServers(t *testing.T) {
 		notSaved()
 		deliver := func() {
 			t.Helper()
-			if _, err := manager.TouchPlayback(session.ID, WholeStream); err != nil {
-				t.Fatal(err)
-			}
+			manager.TouchPlayback(session.ID, WholeStream)
 		}
 		deliver()
 		wait(5 * time.Second)

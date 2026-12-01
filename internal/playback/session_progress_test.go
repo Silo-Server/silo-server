@@ -63,9 +63,7 @@ func TestOnlyMediaMovesTheProgressClock(t *testing.T) {
 			if !progressClock(manager, session.ID).Equal(stalled) {
 				t.Fatal("moved the clock without any media")
 			}
-			if _, err := manager.TouchPlayback(session.ID, WholeStream); err != nil {
-				t.Fatal(err)
-			}
+			manager.TouchPlayback(session.ID, WholeStream)
 			if !progressClock(manager, session.ID).After(stalled) {
 				t.Fatal("media did not move the clock")
 			}
@@ -111,9 +109,7 @@ func TestPlayWithoutMediaReleasesItsStreamSlot(t *testing.T) {
 				if err := manager.StopSession(second.ID); err != nil {
 					t.Fatal(err)
 				}
-				if _, err := manager.TouchPlayback(session.ID, WholeStream); err != nil {
-					t.Fatal(err)
-				}
+				manager.TouchPlayback(session.ID, WholeStream)
 				if _, err := manager.StartSession(1, "other-profile", 2, PlayDirect, false); !errors.Is(err, ErrTooManyStreams) {
 					t.Fatalf("second stream after media: %v, want %v", err, ErrTooManyStreams)
 				}
@@ -156,9 +152,7 @@ func TestPlayWithoutMediaEnds(t *testing.T) {
 				open.ID: true, replanned.ID: true, quiet.ID: false,
 			}
 			watched := start(42, true)
-			if _, err := manager.TouchPlayback(watched.ID, WholeStream); err != nil {
-				t.Fatal(err)
-			}
+			manager.TouchPlayback(watched.ID, WholeStream)
 			if compat {
 				manager.SetCompatExpiryClaimer(func(_ context.Context, candidates []SessionExpiryCandidate) (map[string]bool, error) {
 					claimed := map[string]bool{}
@@ -230,9 +224,7 @@ func TestSegmentRefetchIsNotProgress(t *testing.T) {
 		t.Helper()
 		stallPlaybackTestSession(manager, session.ID, time.Hour)
 		stalled := progressClock(manager, session.ID)
-		if _, err := manager.TouchPlayback(session.ID, segment); err != nil {
-			t.Fatal(err)
-		}
+		manager.TouchPlayback(session.ID, segment)
 		return progressClock(manager, session.ID).After(stalled)
 	}
 	for segment := range 6 {

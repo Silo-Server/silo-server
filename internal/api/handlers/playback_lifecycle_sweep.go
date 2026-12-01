@@ -50,8 +50,8 @@ type lifecycleCandidate struct {
 	profileID string
 	paused    bool
 	activity  time.Time
-	// stalled is a play no server or node has sent media for long enough to
-	// end it, whatever its client reports.
+	// stalled is a play that has made no playback progress anywhere for long
+	// enough to end it.
 	stalled      bool
 	attemptFound bool
 	attemptLive  bool

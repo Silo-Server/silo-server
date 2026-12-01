@@ -1814,25 +1814,21 @@ func (m *SessionManager) TouchActivity(sessionID string) error {
 // NoProgressSlotGrace and NoProgressSessionGrace.
 //
 // segment is the media segment's index, or WholeStream for a direct or
-// progressive response; httpstream.RecentSegments says which ones count.
-// It reports whether the media counted as progress. With no copy of the session
-// here it returns ErrSessionNotFound, and the media still counts as the play's
-// shared progress.
-func (m *SessionManager) TouchPlayback(sessionID string, segment int) (bool, error) {
+// progressive response; httpstream.RecentSegments says which ones count. With
+// no copy of the session here, the media still counts as the play's shared
+// progress.
+func (m *SessionManager) TouchPlayback(sessionID string, segment int) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	s, ok := m.sessions[sessionID]
-	if !ok {
-		m.touchUnheldLocked(sessionID, segment)
-		return false, ErrSessionNotFound
+	now := time.Now()
+	if s, ok := m.sessions[sessionID]; ok {
+		if s.recentSegments.Progress(segment) {
+			s.progressLocked(now)
+		}
+	} else if u := m.unheldLocked(sessionID, now); u != nil && u.segments.Progress(segment) {
+		u.at = now
 	}
-
-	if !s.recentSegments.Progress(segment) {
-		return false, nil
-	}
-	s.progressLocked(time.Now())
-	return true, nil
 }
 
 // WholeStream is the TouchPlayback segment of a direct or progressive response.

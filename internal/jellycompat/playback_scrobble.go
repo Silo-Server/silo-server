@@ -299,7 +299,7 @@ func (h *PlaybackHandler) touchCompatPosition(playSession *PlaybackSession, repo
 	if source == nil {
 		return
 	}
-	_, _ = h.sessionMgr.TouchPosition(playSession.UpstreamSessionID, playback.PositionReport{
+	h.sessionMgr.TouchPosition(playSession.UpstreamSessionID, playback.PositionReport{
 		Position: position, Paused: paused, Runtime: float64(source.Version.Duration),
 	})
 }

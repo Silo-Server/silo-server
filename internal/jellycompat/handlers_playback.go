@@ -138,13 +138,12 @@ type SessionManagerInterface interface {
 	SetTranscodeNodeURL(sessionID, url string) error
 	BeginTransport(sessionID string) error
 	EndTransport(sessionID string) error
-	// TouchPlayback records an HLS segment served or relayed for the session:
-	// playback progress that keeps its stream slot (see
-	// playback.SessionManager.TouchPlayback).
-	TouchPlayback(sessionID string, segment int) (bool, error)
+	// TouchPlayback records media that reached the client, which is playback
+	// progress (see playback.SessionManager.TouchPlayback).
+	TouchPlayback(sessionID string, segment int)
 	// TouchPosition records a report that shows playback moving, for a client
 	// that already has all its media (see playback.SessionManager.TouchPosition).
-	TouchPosition(sessionID string, report playback.PositionReport) (bool, error)
+	TouchPosition(sessionID string, report playback.PositionReport)
 }
 
 type sessionStarterContext interface {
