@@ -472,14 +472,22 @@ func pgsComposite(index int) string {
 		"[bsmain][bsub]overlay=x=(main_w-overlay_w)/2:y=(main_h-overlay_h)/2:eof_action=pass:alpha=premultiplied", index)
 }
 
-// gpuPGSFitSubgraph is the GPU PGS canvas-fitting and transparent-padding
-// subgraph that feeds [sub] before a GPU overlay filter.
+// gpuPGSFitSubgraph is the independent expected GPU PGS canvas-fitting and
+// transparent-padding subgraph feeding [sub] before a GPU overlay filter.
 func gpuPGSFitSubgraph(index int, useScale2Ref bool, subUpload string) string {
-	mode := gpuBitmapFitScaleRef
+	seed := fmt.Sprintf(
+		"[0:s:%d]split[bfg][bbg];[bbg]scale=w=1:h=1:flags=neighbor:eval=frame,format=rgba,lut=c0=0:c1=0:c2=0:c3=0[bpx];",
+		index,
+	)
+	scaleStage := "[bpx][bsref1]scale=w=rw:h=rh:flags=neighbor:eval=frame,format=rgba[bcanvas];" +
+		"[bfg][bsref2]scale=w='min(rw,iw*rw/(ih*rdar))':h='min(rh,ih*rdar*rh/iw)':eval=frame,format=rgba[bsub];"
 	if useScale2Ref {
-		mode = gpuBitmapFitScale2Ref
+		scaleStage = "[bpx][bsref1]scale2ref=w=iw:h=ih:flags=neighbor:eval=frame[bcanvas][bssink1];[bssink1]nullsink;" +
+			"[bfg][bsref2]scale2ref=w='min(iw,main_w*iw/(main_h*dar))':h='min(ih,main_h*dar*ih/main_w)':eval=frame[bsub][bssink2];[bssink2]nullsink;"
 	}
-	return gpuFittedSubtitleSubgraph(fmt.Sprintf("[0:s:%d]", index), mode, subUpload)
+	return seed + scaleStage +
+		"[bcanvas][bsub]overlay=x=(main_w-overlay_w)/2:y=(main_h-overlay_h)/2:format=rgb:eof_action=pass," +
+		subUpload + "[sub];"
 }
 
 // TestPGSBurnInWithoutScaleReferenceKeepsPlainOverlay verifies that an FFmpeg
