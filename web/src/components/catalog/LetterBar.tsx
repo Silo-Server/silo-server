@@ -126,6 +126,8 @@ export default function LetterBar({ letters, activeLetter, onJump, columns }: Le
       aria-label={t("web.catalog.letters.toolbar")}
       aria-orientation="vertical"
       aria-busy={loading || undefined}
+      // The library header leaves room at its end for the two-column rail.
+      data-letter-bar-columns={columns}
       onKeyDown={onKeyDown}
       onPointerDown={(event) => {
         if (event.pointerType === "mouse") return;
