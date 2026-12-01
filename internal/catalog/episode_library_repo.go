@@ -86,33 +86,7 @@ func (r *EpisodeLibraryRepository) reconcileFolderMembershipOnce(ctx context.Con
 				return 0, fmt.Errorf("locking series for episode library membership: %w", err)
 			}
 		}
-		if err := tx.QueryRow(ctx, `
-		WITH inserted AS (
-			INSERT INTO episode_libraries (
-				episode_id, media_folder_id, first_seen_at, first_seen_scan_run_id
-			)
-			SELECT mf.episode_id,
-			       mf.media_folder_id,
-			       MIN(mf.created_at),
-			       (array_agg(mf.first_seen_scan_run_id ORDER BY mf.created_at ASC, mf.id ASC))[1]
-			FROM media_files mf
-			JOIN episodes e ON e.content_id = mf.episode_id
-			WHERE mf.media_folder_id = $1
-			  AND mf.missing_since IS NULL
-			  AND mf.episode_id IS NOT NULL
-			  AND NOT EXISTS (
-				SELECT 1 FROM episode_libraries el
-				WHERE el.episode_id = mf.episode_id
-				  AND el.media_folder_id = mf.media_folder_id
-			  )
-			GROUP BY mf.episode_id, mf.media_folder_id
-			ON CONFLICT (episode_id, media_folder_id) DO NOTHING
-			RETURNING episode_id
-		)
-		SELECT COALESCE(array_agg(DISTINCT e.series_id), ARRAY[]::text[])
-		FROM inserted i
-		JOIN episodes e ON e.content_id = i.episode_id
-	`, folderID).Scan(&insertedSeriesIDs); err != nil {
+		if err := tx.QueryRow(ctx, restoreFolderEpisodeMembershipSQL, folderID).Scan(&insertedSeriesIDs); err != nil {
 			return 0, fmt.Errorf("restoring episode library membership: %w", err)
 		}
 		addedSeriesIDs, err := InsertSpannedEpisodeMemberships(ctx, tx, "mf.media_folder_id = $1", folderID)
@@ -135,6 +109,56 @@ func (r *EpisodeLibraryRepository) reconcileFolderMembershipOnce(ctx context.Con
 		return 0, fmt.Errorf("committing episode membership reconciliation transaction: %w", err)
 	}
 	return removed, nil
+}
+
+// restoreFolderEpisodeMembershipSQL adds the missing memberships that the
+// present episode files in folder $1 imply and returns their series.
+const restoreFolderEpisodeMembershipSQL = `
+	WITH inserted AS (
+		INSERT INTO episode_libraries (
+			episode_id, media_folder_id, first_seen_at, first_seen_scan_run_id
+		)
+		SELECT mf.episode_id,
+		       mf.media_folder_id,
+		       MIN(mf.created_at),
+		       (array_agg(mf.first_seen_scan_run_id ORDER BY mf.created_at ASC, mf.id ASC))[1]
+		FROM media_files mf
+		JOIN episodes e ON e.content_id = mf.episode_id
+		WHERE mf.media_folder_id = $1
+		  AND mf.missing_since IS NULL
+		  AND mf.episode_id IS NOT NULL
+		  AND NOT EXISTS (
+			SELECT 1 FROM episode_libraries el
+			WHERE el.episode_id = mf.episode_id
+			  AND el.media_folder_id = mf.media_folder_id
+		  )
+		GROUP BY mf.episode_id, mf.media_folder_id
+		ON CONFLICT (episode_id, media_folder_id) DO NOTHING
+		RETURNING episode_id
+	)
+	SELECT COALESCE(array_agg(DISTINCT e.series_id), ARRAY[]::text[])
+	FROM inserted i
+	JOIN episodes e ON e.content_id = i.episode_id`
+
+// RestoreEpisodeMemberships adds, in tx, the episode library memberships
+// that the present episode files in folderIDs imply, and recomputes the series
+// columns that depend on them. A scan adds these as it finds files; a catalog
+// import writes files directly and no scan follows, so it calls this before
+// committing. Without the memberships the imported episodes are hidden.
+func RestoreEpisodeMemberships(ctx context.Context, tx pgx.Tx, folderIDs []int) error {
+	var seriesIDs []string
+	for _, folderID := range folderIDs {
+		var inserted []string
+		if err := tx.QueryRow(ctx, restoreFolderEpisodeMembershipSQL, folderID).Scan(&inserted); err != nil {
+			return fmt.Errorf("adding episode library membership: %w", err)
+		}
+		spanned, err := InsertSpannedEpisodeMemberships(ctx, tx, "mf.media_folder_id = $1", folderID)
+		if err != nil {
+			return err
+		}
+		seriesIDs = append(append(seriesIDs, inserted...), spanned...)
+	}
+	return RecomputeSeriesEpisodeMembershipDenorms(ctx, tx, seriesIDs)
 }
 
 // deleteStaleEpisodeMemberships removes the folder's memberships whose
