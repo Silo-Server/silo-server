@@ -89,6 +89,31 @@ var hardwareDeinterlaceGraphCases = []hardwareDeinterlaceGraphCase{
 		forbid:   []string{"hwdownload", "bwdif=mode"},
 	},
 	{
+		// No CUDA deinterlacer passed, and the overlay_cuda graph has no
+		// download for CPU bwdif to follow, so the CPU composite deinterlaces.
+		name: "NVENC VobSub burn-in without a CUDA deinterlacer takes the CPU composite",
+		opts: TranscodeOpts{
+			InputPath: "/media/dvd.mkv", OutputDir: "/tmp/out", SessionID: "s-nvenc-vobsub-nodeint",
+			SourceVideoCodec: "mpeg2video", TargetCodecVideo: "h264", TargetCodecAudio: "aac",
+			HWAccel: transcodeHWNVENC, SubtitleTrackIndex: 1, SubtitleBurnIn: true, SubtitleCodec: "dvd_subtitle",
+		},
+		hwFilter: "",
+		want:     []string{"-filter_complex [0:v:0]hwdownload,format=nv12,format=yuv420p,bwdif=mode=send_frame:deint=interlaced[vmain];"},
+		forbid:   []string{"overlay_cuda", "bwdif_cuda"},
+	},
+	{
+		// A progressive source needs no deinterlacer and keeps overlay_cuda.
+		name: "NVENC VobSub burn-in on a progressive source keeps overlay_cuda without a CUDA deinterlacer",
+		opts: TranscodeOpts{
+			InputPath: "/media/movie.mkv", OutputDir: "/tmp/out", SessionID: "s-nvenc-vobsub-progressive",
+			SourceVideoCodec: "h264", TargetCodecVideo: "h264", TargetCodecAudio: "aac", SourceVideoProgressive: true,
+			HWAccel: transcodeHWNVENC, SubtitleTrackIndex: 1, SubtitleBurnIn: true, SubtitleCodec: "dvd_subtitle",
+		},
+		hwFilter: "",
+		want:     []string{"-filter_complex [0:v:0]scale_cuda=format=yuv420p[vmain];", "overlay_cuda=eof_action=pass"},
+		forbid:   []string{"hwdownload", "bwdif"},
+	},
+	{
 		name: "NVENC VobSub burn-in without overlay_cuda runs CPU bwdif after hwdownload",
 		opts: TranscodeOpts{
 			InputPath: "/media/dvd.mkv", OutputDir: "/tmp/out", SessionID: "s-nvenc-vobsub-cpu",

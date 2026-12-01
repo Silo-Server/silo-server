@@ -1371,13 +1371,14 @@ func TestGPUPGSBurnInWithoutScaleReferenceKeepsPlainOverlay(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			opts := tc.opts
 			opts.OutputDir = t.TempDir()
-			joined := strings.Join(buildFFmpegArgs(opts), " ")
-			if !strings.Contains(joined, tc.postScaleToken) {
-				t.Fatalf("missing plain post-scale %q in:\n%s", tc.postScaleToken, joined)
+			args := buildFFmpegArgs(opts)
+			graph := args[slices.Index(args, "-filter_complex")+1]
+			if !strings.Contains(graph, tc.postScaleToken) {
+				t.Fatalf("missing plain post-scale %q in:\n%s", tc.postScaleToken, graph)
 			}
 			for _, forbid := range []string{"split=3", "rw"} {
-				if strings.Contains(joined, forbid) {
-					t.Fatalf("plain fallback unexpectedly contains %q:\n%s", forbid, joined)
+				if strings.Contains(graph, forbid) {
+					t.Fatalf("plain fallback unexpectedly contains %q:\n%s", forbid, graph)
 				}
 			}
 		})
@@ -1412,5 +1413,24 @@ func TestResolveNVENCOverlayCUDAContextPinsTheStart(t *testing.T) {
 	supported = false
 	if joined := strings.Join(buildFFmpegArgs(resolved), " "); !strings.Contains(joined, "overlay_cuda") {
 		t.Fatalf("a start that resolved overlay_cuda lost it when the probe changed:\n%s", joined)
+	}
+}
+
+// TestResolveBitmapSubtitleFitPinsTheStart verifies that a start records
+// whether it fits the PGS canvas, so a scale probe that answers differently
+// later cannot move the subtitle at a seek restart.
+func TestResolveBitmapSubtitleFitPinsTheStart(t *testing.T) {
+	prevScaleRef := scaleReferenceSupported
+	t.Cleanup(func() { scaleReferenceSupported = prevScaleRef })
+	scaleReferenceSupported = func(string) bool { return false }
+	opts := resolveBitmapSubtitleFit(TranscodeOpts{
+		InputPath: "/media/movie.mkv", OutputDir: t.TempDir(), SessionID: "session-pin-fit",
+		SourceVideoCodec: "h264", TargetCodecVideo: "h264", TargetCodecAudio: "aac", SegmentDuration: 2,
+		HWAccel: "vaapi", TargetResolution: "720p",
+		SubtitleTrackIndex: 0, SubtitleBurnIn: true, SubtitleCodec: "hdmv_pgs_subtitle",
+	})
+	scaleReferenceSupported = func(string) bool { return true }
+	if graph := strings.Join(buildFFmpegArgs(opts), " "); strings.Contains(graph, "split=3") {
+		t.Fatalf("a start that resolved the plain overlay switched to the fitted graph:\n%s", graph)
 	}
 }

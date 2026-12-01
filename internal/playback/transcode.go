@@ -178,7 +178,13 @@ type TranscodeOpts struct {
 	// nvencOverlayCUDAState snapshots whether this command build uses GPU
 	// overlay_cuda (0 = unset, 1 = disabled, 2 = enabled) so appendHWAccelArgs
 	// and appendVideoFilterArgs always agree within a single command build.
-	nvencOverlayCUDAState      uint8
+	nvencOverlayCUDAState uint8
+	// bitmapFitResolved and bitmapFit record, once per start, whether bitmap
+	// burn-in fits the PGS canvas to the frame (see fitsBitmapSubtitle), so a
+	// seek restart cannot move the subtitle when a scale probe that gave no
+	// answer at the start answers later. See resolveBitmapSubtitleFit.
+	bitmapFitResolved          bool
+	bitmapFit                  bool
 	ToneMapPolicy              tonemap.Policy
 	ToneMapMode                tonemap.Mode
 	ToneMapSourceKind          tonemap.SourceKind
@@ -593,6 +599,7 @@ func StartTranscode(ctx context.Context, opts TranscodeOpts) (*TranscodeSession,
 		releaseHWDevice()
 		return nil, encoderErr
 	}
+	opts = resolveBitmapSubtitleFit(opts)
 	if opts, encoderErr = resolveHardwareDeinterlace(ctx, opts); encoderErr != nil {
 		releaseHWDevice()
 		return nil, encoderErr
@@ -2306,7 +2313,7 @@ func resolveNVENCOverlayCUDA(opts TranscodeOpts) TranscodeOpts {
 	} else {
 		opts.nvencOverlayCUDAState = nvencOverlayCUDADisabled
 	}
-	return opts
+	return keepNVENCOverlayDeinterlaced(opts)
 }
 
 // nvencGPUOverlayActive reports whether an NVENC bitmap burn-in transcode
@@ -2379,7 +2386,19 @@ func gpuFittedSubtitleSubgraph(subInput, subUpload string) string {
 // the frame: only PGS, and only when the FFmpeg that runs the graph supports
 // scale's reference input.
 func fitsBitmapSubtitle(opts TranscodeOpts) bool {
+	if opts.bitmapFitResolved {
+		return opts.bitmapFit
+	}
 	return IsPGS(opts.SubtitleCodec) && scaleReferenceSupported(ResolveFFmpegPath(opts.FFmpegPath))
+}
+
+// resolveBitmapSubtitleFit records fitsBitmapSubtitle on a start's options, so
+// the session's restarts keep the subtitle placement its first segments used.
+func resolveBitmapSubtitleFit(opts TranscodeOpts) TranscodeOpts {
+	opts.bitmapFitResolved = false
+	opts.bitmapFit = bitmapBurnInActive(opts) && fitsBitmapSubtitle(opts)
+	opts.bitmapFitResolved = true
+	return opts
 }
 
 // bitmapSubtitleComposite overlays the decoded bitmap subtitle sub onto the CPU

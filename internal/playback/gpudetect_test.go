@@ -788,19 +788,29 @@ func TestSupportsOverlayCUDAProbe(t *testing.T) {
 		t.Fatalf("render path spawned ffmpeg (%d -> %d calls)", beforeLines, afterLines)
 	}
 
-	// Failed verdict is negatively cached until hwProbeNegativeTTL elapses,
-	// then re-probed and recovers once the driver/binary works.
-	recovering := writeFakeFFmpeg(t, fakeFFmpegProbe{overlayCUDA: false})
+	// A failed verdict is cached until hwProbeNegativeTTL elapses, then probed
+	// again. The binary never changes, since its identity is part of the cache
+	// key; a marker file next to it decides whether the probe passes.
+	dir := t.TempDir()
+	recovering := fakeFFmpegBinary{path: filepath.Join(dir, "ffmpeg"), logPath: filepath.Join(dir, "probe.log")}
+	marker := filepath.Join(dir, "overlay-ok")
+	script := "#!/bin/sh\nprintf '%s\\n' \"$*\" >> " + recovering.logPath + "\n" +
+		"[ -f " + marker + " ] && exit 0\necho \"No such filter: 'overlay_cuda'\" >&2\nexit 1\n"
+	if err := os.WriteFile(recovering.path, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	if supportsOverlayCUDA(context.Background(), recovering.path, "0") {
 		t.Fatal("failing overlay_cuda probe reported true")
 	}
+	if err := os.WriteFile(marker, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
 	if supportsOverlayCUDA(context.Background(), recovering.path, "0") {
-		t.Fatal("cached failing overlay_cuda probe reported true")
+		t.Fatal("a failed overlay_cuda verdict was probed again before hwProbeNegativeTTL")
 	}
 	if calls := len(strings.Split(strings.TrimSpace(fakeFFmpegLog(t, recovering)), "\n")); calls != 1 {
 		t.Fatalf("negative overlay_cuda cache ran %d times, want 1", calls)
 	}
-	writeFakeFFmpegScript(t, recovering.path, recovering.logPath, fakeFFmpegProbe{overlayCUDA: true})
 	now = now.Add(hwProbeNegativeTTL + time.Second)
 	if !supportsOverlayCUDA(context.Background(), recovering.path, "0") {
 		t.Fatal("expired negative overlay_cuda probe did not recover")

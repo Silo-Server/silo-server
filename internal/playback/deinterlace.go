@@ -104,7 +104,20 @@ func resolveHardwareDeinterlace(ctx context.Context, opts TranscodeOpts) (Transc
 	}
 	opts.hwDeinterlaceFilter = filter
 	opts.hwDeinterlaceResolved = true
-	return opts, nil
+	return keepNVENCOverlayDeinterlaced(opts), nil
+}
+
+// keepNVENCOverlayDeinterlaced turns overlay_cuda off for an SDR source that
+// may be interlaced when no CUDA deinterlacer passed its probe. The
+// overlay_cuda graph never downloads, so CPU bwdif has nowhere to run in it;
+// the CPU composite deinterlaces right after its download, as before
+// overlay_cuda. Tone-mapped graphs never deinterlace and are left alone.
+func keepNVENCOverlayDeinterlaced(opts TranscodeOpts) TranscodeOpts {
+	if opts.nvencOverlayCUDAState == nvencOverlayCUDAEnabled && !opts.SourceVideoProgressive &&
+		needsHardwareDeinterlaceProbe(opts) && effectiveHardwareDeinterlaceFilter(opts) == "" {
+		opts.nvencOverlayCUDAState = nvencOverlayCUDADisabled
+	}
+	return opts
 }
 
 // effectiveHardwareDeinterlaceFilter returns the hardware deinterlace filter
