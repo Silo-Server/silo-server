@@ -2,10 +2,15 @@ package catalog
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"os"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // TestCatalogQueryRequestedLibraryOutsideAccessDB pins the catalog query
@@ -311,5 +316,102 @@ func TestListResolutionsOrdersHighestFirstDB(t *testing.T) {
 	want := []string{"4320p", "2160p", "4k", "1080p", "720p", "480p", "mystery"}
 	if !slices.Equal(filters.Resolutions, want) {
 		t.Fatalf("resolutions = %v, want %v", filters.Resolutions, want)
+	}
+}
+
+// TestFacetListsServedFromCachePerScopeDB pins what a repeated filter list
+// costs: the GET /api/v2/catalog/filters lists, and the lists that the
+// Jellyfin-compatible genre, studio and filter routes and the metadata
+// language suggestions read, are served again from the node's cache with no
+// statement. A viewer with other library access is listed afresh, never from
+// another scope's lists.
+func TestFacetListsServedFromCachePerScopeDB(t *testing.T) {
+	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("SILO_TEST_DATABASE_URL is not set")
+	}
+	ctx := context.Background()
+	config, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		t.Fatalf("parse test database URL: %v", err)
+	}
+	tracer := &statementCountTracer{}
+	config.ConnConfig.Tracer = tracer
+	pool, err := pgxpool.NewWithConfig(ctx, config)
+	if err != nil {
+		t.Fatalf("connect test database: %v", err)
+	}
+	t.Cleanup(pool.Close)
+
+	prefix := fmt.Sprintf("facet-list-cache-%d", time.Now().UnixNano())
+	libraries := make([]int, 2)
+	for i := range libraries {
+		if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name, enabled) VALUES ('movies', $1, true) RETURNING id`, fmt.Sprintf("%s-%d", prefix, i)).Scan(&libraries[i]); err != nil {
+			t.Fatalf("seed folder: %v", err)
+		}
+	}
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id LIKE $1`, prefix+"%")
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_folders WHERE id = ANY($1)`, libraries)
+	})
+	genre := func(library int) string { return fmt.Sprintf("%s-genre-%d", prefix, library) }
+	for i, library := range libraries {
+		contentID := fmt.Sprintf("%s-%d", prefix, i)
+		batchEquivExec(t, pool, `INSERT INTO media_items (content_id, type, title, genres, studios, content_rating, original_language, year)
+			VALUES ($1, 'movie', $1, ARRAY[$2], ARRAY[$1], $1, $1, $3)`, contentID, genre(library), 2000+i)
+		batchEquivExec(t, pool, `INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, contentID, library)
+	}
+
+	resolver := NewCatalogResolver(NewBrowseRepository(pool), NewItemRepository(pool))
+	browse := NewBrowseRepository(pool)
+	for _, path := range []struct {
+		name string
+		// read returns the scope's genres and every list the path serves.
+		read func(t *testing.T, library int) (genres []string, lists any)
+	}{{
+		name: "native filters",
+		read: func(t *testing.T, library int) ([]string, any) {
+			got, err := resolver.ListFiltersWithOptions(ctx, CatalogRequest{Source: CatalogSourceQuery, Query: QueryDefinition{MediaScope: "movie"}},
+				AccessFilter{AllowedLibraryIDs: []int{library}}, CatalogFilterOptions{IncludeTechnical: true})
+			if err != nil {
+				t.Fatalf("list filters: %v", err)
+			}
+			return got.Genres, got
+		},
+	}, {
+		name: "browse lists",
+		read: func(t *testing.T, library int) ([]string, any) {
+			filters := BrowseFilters{Type: "movie", LibraryIDs: []int{library}}
+			genres, err := browse.ListGenres(ctx, filters)
+			studios, err2 := browse.ListStudios(ctx, filters)
+			ratings, err3 := browse.ListContentRatings(ctx, filters)
+			years, err4 := browse.ListYears(ctx, filters)
+			languages, err5 := browse.ListOriginalLanguages(ctx, BrowseFilters{LibraryIDs: []int{library}})
+			if err := errors.Join(err, err2, err3, err4, err5); err != nil {
+				t.Fatalf("list: %v", err)
+			}
+			return genres, []any{genres, studios, ratings, years, languages}
+		},
+	}} {
+		t.Run(path.name, func(t *testing.T) {
+			genres, first := path.read(t, libraries[0])
+			if !slices.Equal(genres, []string{genre(libraries[0])}) {
+				t.Fatalf("genres = %v, want only %s", genres, genre(libraries[0]))
+			}
+			tracer.statements.Store(0)
+			if _, again := path.read(t, libraries[0]); !reflect.DeepEqual(again, first) {
+				t.Fatalf("second read = %v, want %v", again, first)
+			}
+			if n := tracer.statements.Load(); n != 0 {
+				t.Fatalf("second read of the same scope sent %d statements, want 0", n)
+			}
+			genres, lists := path.read(t, libraries[1])
+			if !slices.Equal(genres, []string{genre(libraries[1])}) {
+				t.Fatalf("other scope's genres = %v, want only %s", genres, genre(libraries[1]))
+			}
+			if browse, ok := lists.([]any); ok && !reflect.DeepEqual(browse[3], []int{2001}) {
+				t.Fatalf("other scope's years = %v, want [2001]", browse[3])
+			}
+		})
 	}
 }

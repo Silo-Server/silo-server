@@ -100,6 +100,10 @@ type BrowseRepository struct {
 	// technicalFacets caches the resolution and track language lists of
 	// scopes; see technicalFacetCache.
 	technicalFacets *technicalFacetCache
+	// facetLists caches the column, people and series lists of scopes, and
+	// facetYears their year lists; see newFacetListCache.
+	facetLists *queryCache[[]string]
+	facetYears *queryCache[[]int]
 }
 
 // NewBrowseRepository creates a new BrowseRepository.
@@ -108,12 +112,14 @@ func NewBrowseRepository(pool *pgxpool.Pool) *BrowseRepository {
 		pool:            pool,
 		facetValues:     newFacetValueCache(facetValueCacheTTL, facetValueCacheBudget),
 		technicalFacets: newTechnicalFacetCache(),
+		facetLists:      newFacetListCache[string](),
+		facetYears:      newFacetListCache[int](),
 	}
 }
 
 // facetFetcher returns the production facetFetcher over this repository.
 func (r *BrowseRepository) facetFetcher() *pgxFacetFetcher {
-	return &pgxFacetFetcher{pool: r.pool, values: r.facetValues, technical: r.technicalFacets}
+	return &pgxFacetFetcher{pool: r.pool, values: r.facetValues, technical: r.technicalFacets, lists: r.facetLists}
 }
 
 // Pool returns the underlying pgx pool for ad-hoc queries.
@@ -809,12 +815,13 @@ func filterWhereClauseForSource(filters BrowseFilters, baseRelation string, medi
 // listDistinctArrayColumn returns sorted distinct non-empty values from an
 // array column (genres, studios, networks, countries).
 func (r *BrowseRepository) listDistinctArrayColumn(ctx context.Context, column string, filters BrowseFilters) ([]string, error) {
-	return listDistinctArrayColumnWithSource(ctx, r.pool, column, filters, "media_items mi", "")
+	return listDistinctArrayColumnWithSource(ctx, r.pool, r.facetLists, column, filters, "media_items mi", "")
 }
 
 func listDistinctArrayColumnWithSource(
 	ctx context.Context,
 	pool *pgxpool.Pool,
+	cache *queryCache[[]string],
 	column string,
 	filters BrowseFilters,
 	baseRelation string,
@@ -836,7 +843,14 @@ func listDistinctArrayColumnWithSource(
 		ORDER BY val ASC
 		LIMIT %d
 	`, column, fromClause, whereClause, catalogFacetMaxValues)
+	return cachedFacetList(ctx, cache, query, args, func(ctx context.Context) ([]string, error) {
+		return queryColumnFacetValues(ctx, pool, column, query, args)
+	})
+}
 
+// queryColumnFacetValues runs a column facet query and returns its values
+// trimmed, without blank ones, in byte order.
+func queryColumnFacetValues(ctx context.Context, pool *pgxpool.Pool, column, query string, args []any) ([]string, error) {
 	rows, err := pool.Query(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("listing %s: %w", column, err)
@@ -866,12 +880,13 @@ func listDistinctArrayColumnWithSource(
 // listDistinctScalarColumn returns sorted distinct non-empty values from a
 // scalar text column (e.g. content_rating).
 func (r *BrowseRepository) listDistinctScalarColumn(ctx context.Context, column string, filters BrowseFilters) ([]string, error) {
-	return listDistinctScalarColumnWithSource(ctx, r.pool, column, filters, "media_items mi", "")
+	return listDistinctScalarColumnWithSource(ctx, r.pool, r.facetLists, column, filters, "media_items mi", "")
 }
 
 func listDistinctScalarColumnWithSource(
 	ctx context.Context,
 	pool *pgxpool.Pool,
+	cache *queryCache[[]string],
 	column string,
 	filters BrowseFilters,
 	baseRelation string,
@@ -901,31 +916,9 @@ func listDistinctScalarColumnWithSource(
 			LIMIT %d
 		`, column, fromClause, column, column, catalogFacetMaxValues)
 	}
-
-	rows, err := pool.Query(ctx, query, args...)
-	if err != nil {
-		return nil, fmt.Errorf("listing %s: %w", column, err)
-	}
-	defer rows.Close()
-
-	values := make([]string, 0)
-	for rows.Next() {
-		var v string
-		if err := rows.Scan(&v); err != nil {
-			return nil, fmt.Errorf("scan %s: %w", column, err)
-		}
-		v = strings.TrimSpace(v)
-		if v == "" {
-			continue
-		}
-		values = append(values, v)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate %s: %w", column, err)
-	}
-
-	slices.Sort(values)
-	return values, nil
+	return cachedFacetList(ctx, cache, query, args, func(ctx context.Context) ([]string, error) {
+		return queryColumnFacetValues(ctx, pool, column, query, args)
+	})
 }
 
 // ListGenres returns the distinct genres matching the supplied browse filters.
@@ -989,9 +982,36 @@ func newTechnicalFacetCache() *technicalFacetCache {
 		func(values []string) int { return len(values) })
 }
 
-// cachedTechnicalFacet answers a technical facet query from cache, running
-// load on a miss. Each caller gets its own copy of the cached list.
-func cachedTechnicalFacet(ctx context.Context, cache *technicalFacetCache, query string, args []any, load func(context.Context) ([]string, error)) ([]string, error) {
+const (
+	// facetListCacheTTL bounds how stale a scope's genre, studio, network,
+	// country, original language, content rating, author, narrator, series
+	// and year lists can be. Building one reads every title in the scope,
+	// hundreds of milliseconds on a catalog of a few hundred thousand, and
+	// a filters request reads up to nine. It matches facetValueCacheTTL:
+	// the typeahead lists hold the same column values, so a title added,
+	// removed or re-tagged reaches both within one window.
+	facetListCacheTTL = facetValueCacheTTL
+	// facetListCacheBudget caps the values held across all cached lists of
+	// one kind; one list holds at most catalogFacetMaxValues.
+	facetListCacheBudget = 100_000
+	// facetListFillLimit caps how many lists one cache builds at once, so a
+	// burst of misses across scopes holds a bounded number of pool
+	// connections; the rest wait for a slot.
+	facetListFillLimit = 4
+)
+
+// newFacetListCache returns a cache of the facet lists of catalog scopes;
+// see queryCache. A list weighs its value count. A build may run as long as
+// a technical facet build, for the same reason.
+func newFacetListCache[T any]() *queryCache[[]T] {
+	return newQueryCache(facetListCacheTTL, facetListCacheBudget, facetListFillLimit, technicalFacetLoadTimeout,
+		func(values []T) int { return len(values) })
+}
+
+// cachedFacetList answers a facet list query from cache, running load on a
+// miss. Each caller gets its own copy of the cached list. A nil cache just
+// loads.
+func cachedFacetList[T any](ctx context.Context, cache *queryCache[[]T], query string, args []any, load func(context.Context) ([]T, error)) ([]T, error) {
 	key, ok := queryCacheKey(query, args)
 	if !ok {
 		return load(ctx)
@@ -1029,7 +1049,7 @@ func listResolutionsWithSource(
 		GROUP BY mf.resolution
 		ORDER BY %s DESC, mf.resolution ASC
 	`, fromClause, mediaFileJoin, browseFilterPrefix(whereClause), overlaySummaryResolutionRankSQL)
-	return cachedTechnicalFacet(ctx, cache, query, args, func(ctx context.Context) ([]string, error) {
+	return cachedFacetList(ctx, cache, query, args, func(ctx context.Context) ([]string, error) {
 		return queryDistinctStrings(ctx, pool, query, args)
 	})
 }
@@ -1089,7 +1109,7 @@ func listSubtitleLanguagesWithSource(
 		ORDER BY value ASC
 		LIMIT %d
 	`, fromClause, mediaFileJoin, browseFilterPrefix(whereClause), fileAccess, fromClause, mediaFileJoin, browseFilterPrefix(whereClause), fileAccess, catalogFacetMaxValues)
-	return cachedTechnicalFacet(ctx, cache, query, args, func(ctx context.Context) ([]string, error) {
+	return cachedFacetList(ctx, cache, query, args, func(ctx context.Context) ([]string, error) {
 		values, err := queryDistinctStrings(ctx, pool, query, args)
 		if err != nil {
 			return nil, err
@@ -1137,6 +1157,7 @@ func (r *BrowseRepository) listDistinctJSONBLanguageWithFilters(ctx context.Cont
 func listDistinctPeopleByKindWithSource(
 	ctx context.Context,
 	pool *pgxpool.Pool,
+	cache *queryCache[[]string],
 	kind models.PersonKind,
 	filters BrowseFilters,
 	baseRelation string,
@@ -1159,7 +1180,9 @@ func listDistinctPeopleByKindWithSource(
 		ORDER BY p.name ASC
 		LIMIT %d
 	`, fromClause, kindIdx, browseFilterPrefix(whereClause), catalogFacetMaxValues)
-	return queryDistinctStrings(ctx, pool, query, args)
+	return cachedFacetList(ctx, cache, query, args, func(ctx context.Context) ([]string, error) {
+		return queryDistinctStrings(ctx, pool, query, args)
+	})
 }
 
 // listDistinctAudiobookSeriesWithSource returns distinct series_name values
@@ -1175,6 +1198,7 @@ func listDistinctPeopleByKindWithSource(
 func listDistinctAudiobookSeriesWithSource(
 	ctx context.Context,
 	pool *pgxpool.Pool,
+	cache *queryCache[[]string],
 	filters BrowseFilters,
 	baseRelation string,
 	mediaScope string,
@@ -1195,7 +1219,9 @@ func listDistinctAudiobookSeriesWithSource(
 		ORDER BY LOWER(name) ASC
 		LIMIT %d
 	`, fromClause, bookSeriesTableForMediaScope(mediaScope), browseFilterPrefix(whereClause), catalogFacetMaxValues)
-	return queryDistinctStrings(ctx, pool, query, args)
+	return cachedFacetList(ctx, cache, query, args, func(ctx context.Context) ([]string, error) {
+		return queryDistinctStrings(ctx, pool, query, args)
+	})
 }
 
 // searchDistinctPeopleByKindWithSource is the typeahead equivalent of
@@ -1320,7 +1346,7 @@ func listDistinctJSONBLanguageWithSource(
 			ORDER BY value ASC
 			LIMIT %d
 		`, fromClause, mediaFileJoin, arrayColumn, browseFilterPrefix(whereClause), fileAccess, catalogFacetMaxValues)
-		return cachedTechnicalFacet(ctx, cache, query, args, func(ctx context.Context) ([]string, error) {
+		return cachedFacetList(ctx, cache, query, args, func(ctx context.Context) ([]string, error) {
 			return queryDistinctStrings(ctx, pool, query, args)
 		})
 	}
@@ -1336,7 +1362,7 @@ func listDistinctJSONBLanguageWithSource(
 		ORDER BY value ASC
 		LIMIT %d
 	`, fromClause, mediaFileJoin, column, browseFilterPrefix(whereClause), fileAccess, catalogFacetMaxValues)
-	return cachedTechnicalFacet(ctx, cache, query, args, func(ctx context.Context) ([]string, error) {
+	return cachedFacetList(ctx, cache, query, args, func(ctx context.Context) ([]string, error) {
 		return queryDistinctStrings(ctx, pool, query, args)
 	})
 }
@@ -1898,18 +1924,21 @@ func (r *BrowseRepository) ListYears(ctx context.Context, filters BrowseFilters)
 	} else {
 		where += " AND mi.year > 0"
 	}
-	rows, err := r.pool.Query(ctx, "SELECT DISTINCT mi.year FROM "+from+" "+where+fmt.Sprintf(" ORDER BY mi.year DESC LIMIT %d", catalogFacetMaxValues), args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	years := []int{}
-	for rows.Next() {
-		var year int
-		if err := rows.Scan(&year); err != nil {
+	query := "SELECT DISTINCT mi.year FROM " + from + " " + where + fmt.Sprintf(" ORDER BY mi.year DESC LIMIT %d", catalogFacetMaxValues)
+	return cachedFacetList(ctx, r.facetYears, query, args, func(ctx context.Context) ([]int, error) {
+		rows, err := r.pool.Query(ctx, query, args...)
+		if err != nil {
 			return nil, err
 		}
-		years = append(years, year)
-	}
-	return years, rows.Err()
+		defer rows.Close()
+		years := []int{}
+		for rows.Next() {
+			var year int
+			if err := rows.Scan(&year); err != nil {
+				return nil, err
+			}
+			years = append(years, year)
+		}
+		return years, rows.Err()
+	})
 }

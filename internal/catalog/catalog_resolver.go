@@ -106,20 +106,22 @@ type facetFetcher interface {
 
 // pgxFacetFetcher is the production facetFetcher. It dispatches each method to
 // the existing package-level helpers using the supplied pool. values caches
-// column facet value lists for typeahead and technical the resolution and
-// track language lists; a nil cache disables caching.
+// column facet value lists for typeahead, technical the resolution and track
+// language lists, and lists the column, people and series lists; a nil cache
+// disables caching.
 type pgxFacetFetcher struct {
 	pool      *pgxpool.Pool
 	values    *facetValueCache
 	technical *technicalFacetCache
+	lists     *queryCache[[]string]
 }
 
 func (f *pgxFacetFetcher) DistinctArrayColumn(ctx context.Context, column string, filters BrowseFilters, baseRelation string, mediaScope string) ([]string, error) {
-	return listDistinctArrayColumnWithSource(ctx, f.pool, column, filters, baseRelation, mediaScope)
+	return listDistinctArrayColumnWithSource(ctx, f.pool, f.lists, column, filters, baseRelation, mediaScope)
 }
 
 func (f *pgxFacetFetcher) DistinctScalarColumn(ctx context.Context, column string, filters BrowseFilters, baseRelation string, mediaScope string) ([]string, error) {
-	return listDistinctScalarColumnWithSource(ctx, f.pool, column, filters, baseRelation, mediaScope)
+	return listDistinctScalarColumnWithSource(ctx, f.pool, f.lists, column, filters, baseRelation, mediaScope)
 }
 
 func (f *pgxFacetFetcher) Resolutions(ctx context.Context, filters BrowseFilters, baseRelation string, mediaScope string) ([]string, error) {
@@ -135,11 +137,11 @@ func (f *pgxFacetFetcher) SubtitleLanguages(ctx context.Context, filters BrowseF
 }
 
 func (f *pgxFacetFetcher) PeopleByKind(ctx context.Context, kind models.PersonKind, filters BrowseFilters, baseRelation string, mediaScope string) ([]string, error) {
-	return listDistinctPeopleByKindWithSource(ctx, f.pool, kind, filters, baseRelation, mediaScope)
+	return listDistinctPeopleByKindWithSource(ctx, f.pool, f.lists, kind, filters, baseRelation, mediaScope)
 }
 
 func (f *pgxFacetFetcher) AudiobookSeries(ctx context.Context, filters BrowseFilters, baseRelation string, mediaScope string) ([]string, error) {
-	return listDistinctAudiobookSeriesWithSource(ctx, f.pool, filters, baseRelation, mediaScope)
+	return listDistinctAudiobookSeriesWithSource(ctx, f.pool, f.lists, filters, baseRelation, mediaScope)
 }
 
 func (f *pgxFacetFetcher) SearchColumnValues(ctx context.Context, column facetColumn, filters BrowseFilters, baseRelation string, mediaScope string, search facetSearch) ([]FacetValue, bool, error) {

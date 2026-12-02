@@ -373,3 +373,8 @@
 # Series root queue scoped sync: root discovery bounds file_path on the folder path
 # index under a generic plan instead of reading every file in the folder.
 ./internal/metadata TestSeriesRootSyncInScopeUsesPathRangeUnderGenericPlanDB
+
+# Catalog filter lists: a scope asking again for its /api/v2/catalog/filters lists,
+# or the browse lists behind the Jellyfin genre, studio and filter routes and the
+# metadata language suggestions, sends no statement; another scope is listed afresh.
+./internal/catalog TestFacetListsServedFromCachePerScopeDB
