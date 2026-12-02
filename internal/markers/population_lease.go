@@ -308,7 +308,11 @@ type shownOverlay struct {
 	path     string
 	segments []models.MarkerSegment
 	base     []models.MarkerSegment
-	expires  time.Time
+	// images are the marker image identities the file's shared inventory held
+	// after the handoff prepared it. Another replica that prepares a
+	// different overlay replaces that inventory.
+	images  []string
+	expires time.Time
 }
 
 func newShownOverlay(file *models.MediaFile, expires time.Time) shownOverlay {
@@ -316,12 +320,26 @@ func newShownOverlay(file *models.MediaFile, expires time.Time) shownOverlay {
 		path:     file.FilePath,
 		segments: models.EffectiveMarkerSegments(file),
 		base:     slices.Clone(file.MarkerThumbnailBaseSegments),
+		images:   markerImageIdentities(file),
 		expires:  expires,
 	}
 }
 
-// shows reports whether a pass showing file would hand off nothing new.
+// shows reports whether a pass showing file would hand off nothing new: the
+// same ranges over the same base, and a marker image inventory that no other
+// replica has replaced since.
 func (o shownOverlay) shows(file *models.MediaFile) bool {
 	return o.path == file.FilePath && slices.Equal(o.segments, models.EffectiveMarkerSegments(file)) &&
-		slices.Equal(o.base, file.MarkerThumbnailBaseSegments)
+		slices.Equal(o.base, file.MarkerThumbnailBaseSegments) && slices.Equal(o.images, markerImageIdentities(file))
+}
+
+// markerImageIdentities lists, sorted, the identities in file's stored marker
+// image inventory.
+func markerImageIdentities(file *models.MediaFile) []string {
+	ids := make([]string, len(file.MarkerThumbnails))
+	for i, image := range file.MarkerThumbnails {
+		ids[i] = image.Identity
+	}
+	slices.Sort(ids)
+	return ids
 }

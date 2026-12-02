@@ -872,6 +872,11 @@ func TestPopulationOnDemandReadPublishesChangedOverlay(t *testing.T) {
 			start, end, source := 0.0, 12.0, models.MarkerSourceManual
 			file.IntroStart, file.IntroEnd, file.IntroMarkersSource = &start, &end, &source
 		}},
+		// Another replica prepared its own overlay's images, replacing the
+		// file's shared inventory; the ranges here are unchanged.
+		{name: "image inventory replaced", introEnd: 30, change: func(_ map[string]ProviderConfig, file *models.MediaFile) {
+			file.MarkerThumbnails = []models.MarkerThumbnail{{Kind: models.MarkerSegmentIntro, Identity: "another-replica"}}
+		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			intro := func(end time.Duration) []Marker {
