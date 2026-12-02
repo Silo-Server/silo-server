@@ -29928,6 +29928,12 @@
       "value": "Lịch sử dấu"
     }
   ],
+  "web.admin.common.title.header.metadata": [
+    {
+      "type": 0,
+      "value": "Trình quản lý siêu dữ liệu"
+    }
+  ],
   "web.admin.common.title.header.nodes": [
     {
       "type": 0,
@@ -30130,6 +30136,12 @@
     {
       "type": 0,
       "value": "Quản trị lịch sử dấu"
+    }
+  ],
+  "web.admin.common.title.tab.metadata": [
+    {
+      "type": 0,
+      "value": "Quản trị · Trình quản lý siêu dữ liệu"
     }
   ],
   "web.admin.common.title.tab.nodes": [
@@ -54431,6 +54443,420 @@
     {
       "type": 0,
       "value": "Đã kết nối thành công với nhà cung cấp điểm đánh dấu"
+    }
+  ],
+  "web.admin.metadata.allLibraries": [
+    {
+      "type": 0,
+      "value": "Tất cả thư viện"
+    }
+  ],
+  "web.admin.metadata.artwork.allLocked": [
+    {
+      "type": 0,
+      "value": "Đã khóa toàn bộ hình ảnh."
+    }
+  ],
+  "web.admin.metadata.artwork.allLockedShow": [
+    {
+      "type": 0,
+      "value": "Đã khóa toàn bộ hình ảnh, kể cả các mùa và tập."
+    }
+  ],
+  "web.admin.metadata.artwork.backdrop": [
+    {
+      "type": 0,
+      "value": "Ảnh nền"
+    }
+  ],
+  "web.admin.metadata.artwork.change": [
+    {
+      "type": 0,
+      "value": "Thay đổi"
+    }
+  ],
+  "web.admin.metadata.artwork.intro": [
+    {
+      "type": 0,
+      "value": "Khóa một hình ảnh để giữ nguyên hình ảnh đó khi làm mới siêu dữ liệu. Khi chọn hoặc tải lên một hình ảnh, hình ảnh đó sẽ được khóa."
+    }
+  ],
+  "web.admin.metadata.artwork.lockAll": [
+    {
+      "type": 0,
+      "value": "Khóa toàn bộ hình ảnh"
+    }
+  ],
+  "web.admin.metadata.artwork.logo": [
+    {
+      "type": 0,
+      "value": "Logo"
+    }
+  ],
+  "web.admin.metadata.artwork.movie": [
+    {
+      "type": 0,
+      "value": "Hình ảnh phim"
+    }
+  ],
+  "web.admin.metadata.artwork.none": [
+    {
+      "type": 0,
+      "value": "Không có"
+    }
+  ],
+  "web.admin.metadata.artwork.poster": [
+    {
+      "type": 0,
+      "value": "Áp phích"
+    }
+  ],
+  "web.admin.metadata.artwork.seasonBackdrops": [
+    {
+      "type": 0,
+      "value": "Ảnh nền của mùa"
+    }
+  ],
+  "web.admin.metadata.artwork.seasonPosters": [
+    {
+      "type": 0,
+      "value": "Áp phích của mùa"
+    }
+  ],
+  "web.admin.metadata.artwork.show": [
+    {
+      "type": 0,
+      "value": "Hình ảnh phim bộ"
+    }
+  ],
+  "web.admin.metadata.artwork.unlockAll": [
+    {
+      "type": 0,
+      "value": "Mở khóa toàn bộ hình ảnh"
+    }
+  ],
+  "web.admin.metadata.back": [
+    {
+      "type": 0,
+      "value": "Tất cả tựa phim"
+    }
+  ],
+  "web.admin.metadata.changeArtwork": [
+    {
+      "type": 0,
+      "value": "Thay đổi hình ảnh"
+    }
+  ],
+  "web.admin.metadata.changeStill": [
+    {
+      "type": 0,
+      "value": "Thay đổi ảnh tĩnh"
+    }
+  ],
+  "web.admin.metadata.count": [
+    {
+      "type": 0,
+      "value": "Số tựa phim: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.countMore": [
+    {
+      "type": 0,
+      "value": "Số tựa phim: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "+"
+    }
+  ],
+  "web.admin.metadata.editEpisode": [
+    {
+      "type": 0,
+      "value": "Sửa tập"
+    }
+  ],
+  "web.admin.metadata.editSeason": [
+    {
+      "type": 0,
+      "value": "Sửa mùa"
+    }
+  ],
+  "web.admin.metadata.empty.body": [
+    {
+      "type": 0,
+      "value": "Sửa văn bản và hình ảnh, rồi khóa những gì bạn thay đổi để giữ nguyên khi làm mới siêu dữ liệu."
+    }
+  ],
+  "web.admin.metadata.empty.title": [
+    {
+      "type": 0,
+      "value": "Chọn một phim hoặc phim bộ"
+    }
+  ],
+  "web.admin.metadata.episodeCount": [
+    {
+      "type": 0,
+      "value": "Số tập: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.episodeFallback": [
+    {
+      "type": 0,
+      "value": "Tập "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    }
+  ],
+  "web.admin.metadata.episodeNumber": [
+    {
+      "type": 0,
+      "value": "T"
+    },
+    {
+      "type": 1,
+      "value": "number"
+    }
+  ],
+  "web.admin.metadata.episodes": [
+    {
+      "type": 0,
+      "value": "Các tập"
+    }
+  ],
+  "web.admin.metadata.filter.all": [
+    {
+      "type": 0,
+      "value": "Tất cả"
+    }
+  ],
+  "web.admin.metadata.filter.locked": [
+    {
+      "type": 0,
+      "value": "Có khóa"
+    }
+  ],
+  "web.admin.metadata.filter.missingArtwork": [
+    {
+      "type": 0,
+      "value": "Thiếu hình ảnh"
+    }
+  ],
+  "web.admin.metadata.filter.movies": [
+    {
+      "type": 0,
+      "value": "Phim"
+    }
+  ],
+  "web.admin.metadata.filter.shows": [
+    {
+      "type": 0,
+      "value": "Phim bộ"
+    }
+  ],
+  "web.admin.metadata.library": [
+    {
+      "type": 0,
+      "value": "Thư viện"
+    }
+  ],
+  "web.admin.metadata.listFailed": [
+    {
+      "type": 0,
+      "value": "Không thể tải các tựa phim."
+    }
+  ],
+  "web.admin.metadata.loadFailed": [
+    {
+      "type": 0,
+      "value": "Không thể tải tựa phim này."
+    }
+  ],
+  "web.admin.metadata.loading": [
+    {
+      "type": 0,
+      "value": "Đang tải…"
+    }
+  ],
+  "web.admin.metadata.lock.inheritedHint": [
+    {
+      "type": 0,
+      "value": "Đã khóa bởi “Khóa toàn bộ hình ảnh”"
+    }
+  ],
+  "web.admin.metadata.lock.locked": [
+    {
+      "type": 0,
+      "value": "Đã khóa"
+    }
+  ],
+  "web.admin.metadata.lock.lockedHint": [
+    {
+      "type": 0,
+      "value": "Đã khóa: hình ảnh này được giữ nguyên khi làm mới. Nhấp để mở khóa."
+    }
+  ],
+  "web.admin.metadata.lock.slot": [
+    {
+      "type": 0,
+      "value": "Khóa "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.metadata.lock.still": [
+    {
+      "type": 0,
+      "value": "Khóa ảnh tĩnh"
+    }
+  ],
+  "web.admin.metadata.lock.stillLockedHint": [
+    {
+      "type": 0,
+      "value": "Đã khóa: ảnh tĩnh này được giữ nguyên khi làm mới. Nhấp để mở khóa."
+    }
+  ],
+  "web.admin.metadata.lock.stillUnlockedHint": [
+    {
+      "type": 0,
+      "value": "Chưa khóa: khi làm mới, ảnh tĩnh này có thể bị thay thế. Nhấp để khóa."
+    }
+  ],
+  "web.admin.metadata.lock.unlockedHint": [
+    {
+      "type": 0,
+      "value": "Chưa khóa: khi làm mới, hình ảnh này có thể bị thay thế. Nhấp để khóa."
+    }
+  ],
+  "web.admin.metadata.lockCount": [
+    {
+      "type": 0,
+      "value": "Đã khóa: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.lockedFields": [
+    {
+      "type": 0,
+      "value": "Trường đã khóa: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.noLocks": [
+    {
+      "type": 0,
+      "value": "Không có trường nào bị khóa"
+    }
+  ],
+  "web.admin.metadata.noMatches": [
+    {
+      "type": 0,
+      "value": "Không có tựa phim nào khớp với các bộ lọc này."
+    }
+  ],
+  "web.admin.metadata.noOverview": [
+    {
+      "type": 0,
+      "value": "Chưa có tóm tắt."
+    }
+  ],
+  "web.admin.metadata.noSeasons": [
+    {
+      "type": 0,
+      "value": "Phim bộ này chưa có mùa nào."
+    }
+  ],
+  "web.admin.metadata.openTitle": [
+    {
+      "type": 0,
+      "value": "Mở trang tựa phim"
+    }
+  ],
+  "web.admin.metadata.page.subtitle": [
+    {
+      "type": 0,
+      "value": "Sửa thông tin chi tiết và hình ảnh của mọi phim và phim bộ, rồi khóa những gì cần giữ nguyên khi làm mới."
+    }
+  ],
+  "web.admin.metadata.page.title": [
+    {
+      "type": 0,
+      "value": "Trình quản lý siêu dữ liệu"
+    }
+  ],
+  "web.admin.metadata.refresh": [
+    {
+      "type": 0,
+      "value": "Làm mới siêu dữ liệu"
+    }
+  ],
+  "web.admin.metadata.retry": [
+    {
+      "type": 0,
+      "value": "Thử lại"
+    }
+  ],
+  "web.admin.metadata.search": [
+    {
+      "type": 0,
+      "value": "Tìm tựa phim"
+    }
+  ],
+  "web.admin.metadata.tab.artwork": [
+    {
+      "type": 0,
+      "value": "Hình ảnh"
+    }
+  ],
+  "web.admin.metadata.tab.details": [
+    {
+      "type": 0,
+      "value": "Chi tiết"
+    }
+  ],
+  "web.admin.metadata.tab.seasons": [
+    {
+      "type": 0,
+      "value": "Mùa và tập"
+    }
+  ],
+  "web.admin.metadata.type.movie": [
+    {
+      "type": 0,
+      "value": "Phim"
+    }
+  ],
+  "web.admin.metadata.type.show": [
+    {
+      "type": 0,
+      "value": "Phim bộ"
+    }
+  ],
+  "web.admin.metadata.unmatched": [
+    {
+      "type": 0,
+      "value": "Chưa khớp"
     }
   ],
   "web.admin.nodes.backend.devicesInaccessible": [
@@ -83962,6 +84388,18 @@
       "value": "Điểm đánh dấu"
     }
   ],
+  "web.admin.shell.nav.page.metadataManager.description": [
+    {
+      "type": 0,
+      "value": "Sửa thông tin chi tiết và hình ảnh của mọi phim và phim bộ, rồi khóa để giữ nguyên khi làm mới"
+    }
+  ],
+  "web.admin.shell.nav.page.metadataManager.label": [
+    {
+      "type": 0,
+      "value": "Trình quản lý siêu dữ liệu"
+    }
+  ],
   "web.admin.shell.nav.page.nodes.description": [
     {
       "type": 0,
@@ -85853,7 +86291,7 @@
   "web.admin.tasks.task.contribute_markers.description": [
     {
       "type": 0,
-      "value": "Gửi các đoạn mở đầu và đoạn danh đề đủ điều kiện được phát hiện trên máy chủ này đến các nhà cung cấp đã bật chia sẻ tự động, cùng các chỉnh sửa thủ công mà lần lưu không gửi được đến các nhà cung cấp chấp nhận chỉnh sửa."
+      "value": "Gửi các đoạn mở đầu và đoạn danh đề đủ điều kiện được phát hiện trên máy chủ này đến các nhà cung cấp đã bật chia sẻ tự động, đồng thời gửi lại các điểm đánh dấu thủ công mà lần lưu không gửi được."
     }
   ],
   "web.admin.tasks.task.contribute_markers.name": [
@@ -127121,6 +127559,28 @@
       "value": "Thời lượng (phút)"
     }
   ],
+  "web.item.editMetadata.saveBar.label": [
+    {
+      "type": 0,
+      "value": "Thay đổi chưa lưu cho "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.item.editMetadata.saveBar.saveShort": [
+    {
+      "type": 0,
+      "value": "Lưu"
+    }
+  ],
+  "web.item.editMetadata.saveBar.title": [
+    {
+      "type": 0,
+      "value": "Thay đổi chưa lưu"
+    }
+  ],
   "web.item.editMetadata.saveChanges": [
     {
       "type": 0,
@@ -128117,6 +128577,12 @@
       "value": "Áp dụng áp phích"
     }
   ],
+  "web.item.images.applyStill": [
+    {
+      "type": 0,
+      "value": "Áp dụng ảnh tĩnh"
+    }
+  ],
   "web.item.images.backdrops": [
     {
       "type": 0,
@@ -128187,6 +128653,12 @@
       "value": "Chỉ thấy một áp phích? Kiểm tra bản cập nhật plugin và cập nhật TMDB và TVDB để tải đầy đủ ảnh minh họa của mùa."
     }
   ],
+  "web.item.images.stills": [
+    {
+      "type": 0,
+      "value": "Ảnh tĩnh"
+    }
+  ],
   "web.item.images.textless": [
     {
       "type": 0,
@@ -128221,6 +128693,12 @@
     {
       "type": 0,
       "value": "Tải lên áp phích"
+    }
+  ],
+  "web.item.images.uploadStill": [
+    {
+      "type": 0,
+      "value": "Tải lên ảnh tĩnh"
     }
   ],
   "web.item.images.uploading": [
@@ -130607,6 +131085,18 @@
     {
       "type": 0,
       "value": "Không thể lưu điểm đánh dấu"
+    }
+  ],
+  "web.metadataManager.page.subtitle": [
+    {
+      "type": 0,
+      "value": "Sửa thông tin chi tiết của phim và phim bộ trong thư viện của bạn, rồi khóa những gì cần giữ nguyên khi làm mới."
+    }
+  ],
+  "web.metadataManager.page.title": [
+    {
+      "type": 0,
+      "value": "Trình quản lý siêu dữ liệu"
     }
   ],
   "web.notifications.inbox.dayOlder": [
@@ -154069,6 +154559,12 @@
     {
       "type": 0,
       "value": "Điều hướng chính"
+    }
+  ],
+  "web.shell.sidebar.metadataManager": [
+    {
+      "type": 0,
+      "value": "Trình quản lý siêu dữ liệu"
     }
   ],
   "web.shell.sidebar.notifications": [

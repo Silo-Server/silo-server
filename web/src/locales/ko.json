@@ -27211,6 +27211,12 @@
       "value": "마커 기록"
     }
   ],
+  "web.admin.common.title.header.metadata": [
+    {
+      "type": 0,
+      "value": "메타데이터 관리자"
+    }
+  ],
   "web.admin.common.title.header.nodes": [
     {
       "type": 0,
@@ -27413,6 +27419,12 @@
     {
       "type": 0,
       "value": "관리자 마커 기록"
+    }
+  ],
+  "web.admin.common.title.tab.metadata": [
+    {
+      "type": 0,
+      "value": "관리: 메타데이터 관리자"
     }
   ],
   "web.admin.common.title.tab.nodes": [
@@ -48670,6 +48682,420 @@
     {
       "type": 0,
       "value": "마커 제공자 연결에 성공했어요."
+    }
+  ],
+  "web.admin.metadata.allLibraries": [
+    {
+      "type": 0,
+      "value": "모든 라이브러리"
+    }
+  ],
+  "web.admin.metadata.artwork.allLocked": [
+    {
+      "type": 0,
+      "value": "모든 아트워크가 잠겨 있어요."
+    }
+  ],
+  "web.admin.metadata.artwork.allLockedShow": [
+    {
+      "type": 0,
+      "value": "시즌과 에피소드를 포함한 모든 아트워크가 잠겨 있어요."
+    }
+  ],
+  "web.admin.metadata.artwork.backdrop": [
+    {
+      "type": 0,
+      "value": "배경 이미지"
+    }
+  ],
+  "web.admin.metadata.artwork.change": [
+    {
+      "type": 0,
+      "value": "변경"
+    }
+  ],
+  "web.admin.metadata.artwork.intro": [
+    {
+      "type": 0,
+      "value": "이미지를 잠그면 메타데이터를 새로고침해도 유지돼요. 이미지를 선택하거나 업로드하면 잠겨요."
+    }
+  ],
+  "web.admin.metadata.artwork.lockAll": [
+    {
+      "type": 0,
+      "value": "아트워크 모두 잠금"
+    }
+  ],
+  "web.admin.metadata.artwork.logo": [
+    {
+      "type": 0,
+      "value": "로고"
+    }
+  ],
+  "web.admin.metadata.artwork.movie": [
+    {
+      "type": 0,
+      "value": "영화 아트워크"
+    }
+  ],
+  "web.admin.metadata.artwork.none": [
+    {
+      "type": 0,
+      "value": "없음"
+    }
+  ],
+  "web.admin.metadata.artwork.poster": [
+    {
+      "type": 0,
+      "value": "포스터"
+    }
+  ],
+  "web.admin.metadata.artwork.seasonBackdrops": [
+    {
+      "type": 0,
+      "value": "시즌 배경 이미지"
+    }
+  ],
+  "web.admin.metadata.artwork.seasonPosters": [
+    {
+      "type": 0,
+      "value": "시즌 포스터"
+    }
+  ],
+  "web.admin.metadata.artwork.show": [
+    {
+      "type": 0,
+      "value": "시리즈 아트워크"
+    }
+  ],
+  "web.admin.metadata.artwork.unlockAll": [
+    {
+      "type": 0,
+      "value": "아트워크 모두 잠금 해제"
+    }
+  ],
+  "web.admin.metadata.back": [
+    {
+      "type": 0,
+      "value": "모든 작품"
+    }
+  ],
+  "web.admin.metadata.changeArtwork": [
+    {
+      "type": 0,
+      "value": "아트워크 변경"
+    }
+  ],
+  "web.admin.metadata.changeStill": [
+    {
+      "type": 0,
+      "value": "스틸컷 변경"
+    }
+  ],
+  "web.admin.metadata.count": [
+    {
+      "type": 0,
+      "value": "작품: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.countMore": [
+    {
+      "type": 0,
+      "value": "작품: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "+"
+    }
+  ],
+  "web.admin.metadata.editEpisode": [
+    {
+      "type": 0,
+      "value": "에피소드 편집"
+    }
+  ],
+  "web.admin.metadata.editSeason": [
+    {
+      "type": 0,
+      "value": "시즌 편집"
+    }
+  ],
+  "web.admin.metadata.empty.body": [
+    {
+      "type": 0,
+      "value": "텍스트와 아트워크를 편집하고, 변경한 내용을 잠가서 메타데이터를 새로고침해도 유지되게 하세요."
+    }
+  ],
+  "web.admin.metadata.empty.title": [
+    {
+      "type": 0,
+      "value": "영화 또는 시리즈를 선택하세요"
+    }
+  ],
+  "web.admin.metadata.episodeCount": [
+    {
+      "type": 0,
+      "value": "에피소드: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.episodeFallback": [
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": "화"
+    }
+  ],
+  "web.admin.metadata.episodeNumber": [
+    {
+      "type": 0,
+      "value": "E"
+    },
+    {
+      "type": 1,
+      "value": "number"
+    }
+  ],
+  "web.admin.metadata.episodes": [
+    {
+      "type": 0,
+      "value": "에피소드"
+    }
+  ],
+  "web.admin.metadata.filter.all": [
+    {
+      "type": 0,
+      "value": "전체"
+    }
+  ],
+  "web.admin.metadata.filter.locked": [
+    {
+      "type": 0,
+      "value": "잠금 있음"
+    }
+  ],
+  "web.admin.metadata.filter.missingArtwork": [
+    {
+      "type": 0,
+      "value": "아트워크 없음"
+    }
+  ],
+  "web.admin.metadata.filter.movies": [
+    {
+      "type": 0,
+      "value": "영화"
+    }
+  ],
+  "web.admin.metadata.filter.shows": [
+    {
+      "type": 0,
+      "value": "시리즈"
+    }
+  ],
+  "web.admin.metadata.library": [
+    {
+      "type": 0,
+      "value": "라이브러리"
+    }
+  ],
+  "web.admin.metadata.listFailed": [
+    {
+      "type": 0,
+      "value": "작품을 불러올 수 없어요."
+    }
+  ],
+  "web.admin.metadata.loadFailed": [
+    {
+      "type": 0,
+      "value": "이 작품을 불러올 수 없어요."
+    }
+  ],
+  "web.admin.metadata.loading": [
+    {
+      "type": 0,
+      "value": "불러오는 중…"
+    }
+  ],
+  "web.admin.metadata.lock.inheritedHint": [
+    {
+      "type": 0,
+      "value": "“아트워크 모두 잠금”으로 잠김"
+    }
+  ],
+  "web.admin.metadata.lock.locked": [
+    {
+      "type": 0,
+      "value": "잠김"
+    }
+  ],
+  "web.admin.metadata.lock.lockedHint": [
+    {
+      "type": 0,
+      "value": "잠김: 새로고침해도 이 이미지가 유지돼요. 클릭하면 잠금이 해제돼요."
+    }
+  ],
+  "web.admin.metadata.lock.slot": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 잠금"
+    }
+  ],
+  "web.admin.metadata.lock.still": [
+    {
+      "type": 0,
+      "value": "스틸컷 잠금"
+    }
+  ],
+  "web.admin.metadata.lock.stillLockedHint": [
+    {
+      "type": 0,
+      "value": "잠김: 새로고침해도 이 스틸컷이 유지돼요. 클릭하면 잠금이 해제돼요."
+    }
+  ],
+  "web.admin.metadata.lock.stillUnlockedHint": [
+    {
+      "type": 0,
+      "value": "잠금 해제됨: 새로고침하면 이 스틸컷이 바뀔 수 있어요. 클릭하면 잠겨요."
+    }
+  ],
+  "web.admin.metadata.lock.unlockedHint": [
+    {
+      "type": 0,
+      "value": "잠금 해제됨: 새로고침하면 이 이미지가 바뀔 수 있어요. 클릭하면 잠겨요."
+    }
+  ],
+  "web.admin.metadata.lockCount": [
+    {
+      "type": 0,
+      "value": "잠김: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.lockedFields": [
+    {
+      "type": 0,
+      "value": "잠긴 필드: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.noLocks": [
+    {
+      "type": 0,
+      "value": "잠긴 필드 없음"
+    }
+  ],
+  "web.admin.metadata.noMatches": [
+    {
+      "type": 0,
+      "value": "이 필터와 일치하는 작품이 없어요."
+    }
+  ],
+  "web.admin.metadata.noOverview": [
+    {
+      "type": 0,
+      "value": "개요가 없어요."
+    }
+  ],
+  "web.admin.metadata.noSeasons": [
+    {
+      "type": 0,
+      "value": "이 시리즈에는 아직 시즌이 없어요."
+    }
+  ],
+  "web.admin.metadata.openTitle": [
+    {
+      "type": 0,
+      "value": "작품 페이지 열기"
+    }
+  ],
+  "web.admin.metadata.page.subtitle": [
+    {
+      "type": 0,
+      "value": "모든 영화와 시리즈의 세부 정보와 아트워크를 편집하고, 새로고침해도 유지할 항목을 잠그세요."
+    }
+  ],
+  "web.admin.metadata.page.title": [
+    {
+      "type": 0,
+      "value": "메타데이터 관리자"
+    }
+  ],
+  "web.admin.metadata.refresh": [
+    {
+      "type": 0,
+      "value": "메타데이터 새로고침"
+    }
+  ],
+  "web.admin.metadata.retry": [
+    {
+      "type": 0,
+      "value": "다시 시도"
+    }
+  ],
+  "web.admin.metadata.search": [
+    {
+      "type": 0,
+      "value": "작품 검색"
+    }
+  ],
+  "web.admin.metadata.tab.artwork": [
+    {
+      "type": 0,
+      "value": "아트워크"
+    }
+  ],
+  "web.admin.metadata.tab.details": [
+    {
+      "type": 0,
+      "value": "세부 정보"
+    }
+  ],
+  "web.admin.metadata.tab.seasons": [
+    {
+      "type": 0,
+      "value": "시즌 및 에피소드"
+    }
+  ],
+  "web.admin.metadata.type.movie": [
+    {
+      "type": 0,
+      "value": "영화"
+    }
+  ],
+  "web.admin.metadata.type.show": [
+    {
+      "type": 0,
+      "value": "시리즈"
+    }
+  ],
+  "web.admin.metadata.unmatched": [
+    {
+      "type": 0,
+      "value": "매칭 안 됨"
     }
   ],
   "web.admin.nodes.backend.devicesInaccessible": [
@@ -76819,6 +77245,18 @@
       "value": "마커"
     }
   ],
+  "web.admin.shell.nav.page.metadataManager.description": [
+    {
+      "type": 0,
+      "value": "모든 영화와 시리즈의 세부 정보와 아트워크 편집 및 새로고침 방지 잠금"
+    }
+  ],
+  "web.admin.shell.nav.page.metadataManager.label": [
+    {
+      "type": 0,
+      "value": "메타데이터 관리자"
+    }
+  ],
   "web.admin.shell.nav.page.nodes.description": [
     {
       "type": 0,
@@ -78628,7 +79066,7 @@
   "web.admin.tasks.task.contribute_markers.description": [
     {
       "type": 0,
-      "value": "이 서버에서 감지한 공유 가능한 인트로와 크레딧을 자동 공유가 켜진 제공자에게 보내고, 저장 시 전달하지 못한 수동 수정 사항을 수정을 받는 제공자에게 보내요."
+      "value": "이 서버에서 감지한 공유 가능한 인트로와 크레딧을 자동 공유가 켜진 제공자에게 보내고, 저장할 때 전달하지 못한 수동 마커를 다시 보내요."
     }
   ],
   "web.admin.tasks.task.contribute_markers.name": [
@@ -116316,6 +116754,28 @@
       "value": "재생 시간(분)"
     }
   ],
+  "web.item.editMetadata.saveBar.label": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "의 저장되지 않은 변경 사항"
+    }
+  ],
+  "web.item.editMetadata.saveBar.saveShort": [
+    {
+      "type": 0,
+      "value": "저장"
+    }
+  ],
+  "web.item.editMetadata.saveBar.title": [
+    {
+      "type": 0,
+      "value": "저장되지 않은 변경 사항"
+    }
+  ],
   "web.item.editMetadata.saveChanges": [
     {
       "type": 0,
@@ -117236,6 +117696,12 @@
       "value": "포스터 적용"
     }
   ],
+  "web.item.images.applyStill": [
+    {
+      "type": 0,
+      "value": "스틸컷 적용"
+    }
+  ],
   "web.item.images.backdrops": [
     {
       "type": 0,
@@ -117306,6 +117772,12 @@
       "value": "포스터가 하나만 보이나요? 플러그인 업데이트를 확인하고 TMDB와 TVDB를 업데이트하면 전체 시즌 아트워크 갤러리를 불러올 수 있어요."
     }
   ],
+  "web.item.images.stills": [
+    {
+      "type": 0,
+      "value": "스틸컷"
+    }
+  ],
   "web.item.images.textless": [
     {
       "type": 0,
@@ -117340,6 +117812,12 @@
     {
       "type": 0,
       "value": "포스터 업로드"
+    }
+  ],
+  "web.item.images.uploadStill": [
+    {
+      "type": 0,
+      "value": "스틸컷 업로드"
     }
   ],
   "web.item.images.uploading": [
@@ -119598,6 +120076,18 @@
     {
       "type": 0,
       "value": "마커를 저장하지 못했어요"
+    }
+  ],
+  "web.metadataManager.page.subtitle": [
+    {
+      "type": 0,
+      "value": "라이브러리에 있는 영화와 시리즈의 세부 정보를 편집하고, 새로고침해도 유지할 항목을 잠그세요."
+    }
+  ],
+  "web.metadataManager.page.title": [
+    {
+      "type": 0,
+      "value": "메타데이터 관리자"
     }
   ],
   "web.notifications.inbox.dayOlder": [
@@ -141759,6 +142249,12 @@
     {
       "type": 0,
       "value": "기본 내비게이션"
+    }
+  ],
+  "web.shell.sidebar.metadataManager": [
+    {
+      "type": 0,
+      "value": "메타데이터 관리자"
     }
   ],
   "web.shell.sidebar.notifications": [
