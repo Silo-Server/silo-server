@@ -4019,8 +4019,26 @@ func (h *ItemsHandler) loadProgressPage(ctx context.Context, session *Session, s
 	items := make([]progressHydratedItem, 0, progressPageCapacity(query.limit))
 	matchedCount := 0
 	offset := 0
+	// Clients paginate the watched list on an exact TotalRecordCount. Once the
+	// page is full (at once for Limit=0, which asks only for the total), one
+	// count statement supplies it instead of hydrating the rest of the history
+	// only to count it; countTotal turns off when the count is unavailable and
+	// the walk counts as before. The in-progress list hides rows in memory, so
+	// only the walk can count it.
+	countTotal := status == progressStatusCompleted && query.enableTotalRecordCount
 
 	for {
+		if countTotal && len(items) >= query.limit {
+			count, ok, err := h.countVisiblePlayed(ctx, session, filteredTypes, typeSet, libraryID)
+			if err != nil {
+				return nil, 0, err
+			}
+			if ok {
+				matchedCount = count
+				break
+			}
+			countTotal = false
+		}
 		progressEntries, err := fetchProgress(offset)
 		if err != nil {
 			return nil, 0, err
@@ -4040,15 +4058,7 @@ func (h *ItemsHandler) loadProgressPage(ctx context.Context, session *Session, s
 		if err != nil {
 			return nil, 0, err
 		}
-		for _, item := range hydrated {
-			if len(typeSet) > 0 && !typeSet[item.itemType] {
-				continue
-			}
-			if matchedCount >= query.startIndex && len(items) < query.limit {
-				items = append(items, item)
-			}
-			matchedCount++
-		}
+		items, matchedCount = collectProgressPage(items, hydrated, typeSet, query, matchedCount)
 
 		offset += rawCount
 		if rawCount < batchSize {
@@ -4081,6 +4091,74 @@ func (h *ItemsHandler) loadProgressPage(ctx context.Context, session *Session, s
 		total = matchedCount
 	}
 	return h.finishProgressPage(ctx, session, items, query, libraryID), total, nil
+}
+
+// collectProgressPage counts the hydrated rows typeSet admits onto
+// matchedCount and appends those from query.startIndex on until the page
+// holds query.limit.
+func collectProgressPage(items, hydrated []progressHydratedItem, typeSet map[string]bool, query itemsQuery, matchedCount int) ([]progressHydratedItem, int) {
+	for _, item := range hydrated {
+		if len(typeSet) > 0 && !typeSet[item.itemType] {
+			continue
+		}
+		if matchedCount >= query.startIndex && len(items) < query.limit {
+			items = append(items, item)
+		}
+		matchedCount++
+	}
+	return items, matchedCount
+}
+
+// playedCounter is the user-data service's played count; see
+// directUserDataService.CountPlayedProgress.
+type playedCounter interface {
+	CountPlayedProgress(ctx context.Context, session *Session, types []string, libraryID *int, visible userstore.ItemSQLPredicate) (int, bool, error)
+}
+
+// countVisiblePlayed counts, in one statement, the completed progress rows
+// loadProgressPage's walk would count over the whole history: the rows the
+// store lists for types and libraryID whose item hydrateProgressItems keeps
+// for typeSet. Item visibility uses the batch loaders' own access conditions
+// (applyCompatItemAccess), and follows hydration's lookup order: a media_items
+// row the viewer can see decides the row by its type, and only without one
+// does a visible episode count, when typeSet admits episodes. ok is false
+// when the count is unavailable, without the catalog pool the loaders query or
+// with a store that cannot count, and the caller keeps walking.
+func (h *ItemsHandler) countVisiblePlayed(ctx context.Context, session *Session, types []string, typeSet map[string]bool, libraryID *int) (int, bool, error) {
+	counter, ok := h.userData.(playedCounter)
+	if !ok || h.compatPool() == nil {
+		return 0, false, nil
+	}
+	access := h.resolveAccessFilter(ctx, session)
+	visible := func(idExpr string, args []any) (string, []any) {
+		argIdx := len(args) + 1
+		// Access first: a scope that admits nothing binds no values, and the
+		// condition must not leave the type list bound without a placeholder.
+		itemConditions := []string{"mi.content_id = " + idExpr}
+		if !applyCompatItemAccess(access, libraryID, "mi", &itemConditions, &args, &argIdx) {
+			return "FALSE", args
+		}
+		itemMatch := "TRUE"
+		if len(typeSet) > 0 {
+			args = append(args, sortedTypeSet(typeSet))
+			itemMatch = fmt.Sprintf("lower(mi.type) = ANY($%d)", argIdx)
+			argIdx++
+		}
+		episode := "FALSE"
+		if len(typeSet) == 0 || typeSet["episode"] {
+			episodeConditions := []string{"e.content_id = " + idExpr}
+			// The same access and library were accepted for the item above,
+			// so this cannot report an empty scope.
+			applyCompatItemAccess(access, libraryID, "si", &episodeConditions, &args, &argIdx)
+			episode = "EXISTS (SELECT 1 FROM episodes e JOIN media_items si ON e.series_id = si.content_id WHERE " +
+				strings.Join(episodeConditions, " AND ") + ")"
+		}
+		// media_items.content_id is the primary key, so the subquery yields
+		// one row or none; none (NULL) falls through to the episode check.
+		return fmt.Sprintf("COALESCE((SELECT %s FROM media_items mi WHERE %s), %s)",
+			itemMatch, strings.Join(itemConditions, " AND "), episode), args
+	}
+	return counter.CountPlayedProgress(ctx, session, types, libraryID, visible)
 }
 
 // finishProgressPage upgrades the returned page to detail-mapped DTOs when

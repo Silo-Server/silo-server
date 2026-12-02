@@ -238,6 +238,7 @@ var _ userstore.WatchedBatchWriter = (*interestTrackingStoreWithDevices)(nil)
 var _ userstore.VisibleHistoryAdder = (*interestTrackingStoreWithDevices)(nil)
 var _ userstore.HistoryVisibilityStore = (*interestTrackingStoreWithDevices)(nil)
 var _ userstore.ItemUserFlagStore = (*interestTrackingStore)(nil)
+var _ userstore.JellycompatPlayedCounter = (*interestTrackingStore)(nil)
 var _ userstore.SeriesEpisodeRollupStore = (*interestTrackingStoreWithRollup)(nil)
 var _ userstore.SeriesEpisodeRollupStore = (*interestTrackingStoreWithDevicesAndRollup)(nil)
 var _ userstore.DeviceRegistry = (*interestTrackingStoreWithDevicesAndRollup)(nil)
@@ -483,6 +484,10 @@ func (s *interestTrackingStore) ListJellycompatProgressDates(ctx context.Context
 
 func (s *interestTrackingStore) ListJellycompatPlayedByDate(ctx context.Context, profileID string, types []string, libraryID *int, ascending bool, limit, offset int) ([]userstore.WatchProgress, error) {
 	return userstore.ListJellycompatPlayedByDate(ctx, s.UserStore, profileID, types, libraryID, ascending, limit, offset)
+}
+
+func (s *interestTrackingStore) CountJellycompatPlayed(ctx context.Context, profileID string, types []string, libraryID *int, visible userstore.ItemSQLPredicate) (int, bool, error) {
+	return userstore.CountJellycompatPlayed(ctx, s.UserStore, profileID, types, libraryID, visible)
 }
 
 func (s *interestTrackingStore) SetProgressIfNewer(ctx context.Context, profileID, mediaItemID string, position, duration float64, completed bool, updatedAt time.Time) (bool, error) {

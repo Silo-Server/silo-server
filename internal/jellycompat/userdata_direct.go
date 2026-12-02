@@ -221,6 +221,17 @@ func (s *directUserDataService) ListPlayedProgressByDate(ctx context.Context, se
 	return completedProgressWithPlayDates(ctx, store, session.ProfileID, progressStatusCompleted, entries)
 }
 
+// CountPlayedProgress counts the completed progress ListPlayedProgressByDate
+// lists for types and libraryID whose item visible accepts. ok is false when
+// the store cannot count it.
+func (s *directUserDataService) CountPlayedProgress(ctx context.Context, session *Session, types []string, libraryID *int, visible userstore.ItemSQLPredicate) (int, bool, error) {
+	store, err := s.storeProvider.ForUser(ctx, session.StreamAppUserID)
+	if err != nil {
+		return 0, false, fmt.Errorf("open user store: %w", err)
+	}
+	return userstore.CountJellycompatPlayed(ctx, store, session.ProfileID, types, libraryID, visible)
+}
+
 // completedProgressWithPlayDates converts a progress page and, for completed
 // pages, reports each row's play date instead of its write time, matching
 // GetProgress and ListProgressByMediaItems. In-progress pages keep the write

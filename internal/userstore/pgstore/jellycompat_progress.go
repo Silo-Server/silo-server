@@ -59,6 +59,25 @@ func (s *PostgresUserStore) ListJellycompatPlayedByDate(ctx context.Context, pro
 	return s.queryProgressRows(ctx, query, args...)
 }
 
+// CountJellycompatPlayed implements userstore.JellycompatPlayedCounter: the
+// rows ListJellycompatPlayedByDate lists, which are also the rows the
+// completed ListProgress and ListProgressFiltered list, counted in one
+// statement with visible ANDed in.
+func (s *PostgresUserStore) CountJellycompatPlayed(ctx context.Context, profileID string, types []string, libraryID *int, visible userstore.ItemSQLPredicate) (int, bool, error) {
+	filter, args := buildProgressCatalogFilter(types, libraryID, []any{s.userID, profileID})
+	query := `SELECT count(*)` + progressVisibleFrom + progressStatusPredicate("completed") + filter
+	if visible != nil {
+		var condition string
+		condition, args = visible("user_watch_progress.media_item_id", args)
+		query += "\n\t\t  AND (" + condition + ")"
+	}
+	var count int
+	if err := s.pool.QueryRow(ctx, query, args...).Scan(&count); err != nil {
+		return 0, false, fmt.Errorf("counting played progress: %w", err)
+	}
+	return count, true, nil
+}
+
 func (s *PostgresUserStore) ApplyJellycompatProgress(ctx context.Context, profileID string, edit userstore.JellycompatProgressEdit) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
