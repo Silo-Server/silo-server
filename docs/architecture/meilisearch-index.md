@@ -34,6 +34,35 @@ A change reaches an existing index one of two ways:
 A rebuild records the fingerprint along with the rest of the state, so it
 never also needs an in-place update.
 
+## Pending events
+
+Writes to the catalog queue events in `catalog_search_index_events`: an upsert,
+a delete, or a rename (new and previous content ID). Each producer writes its
+event in the transaction that makes the change, so the event commits with it.
+A run of the sync task reads the outbox this way:
+
+- It reads the oldest ready events, at most `sync_batch_size`, and every
+  pending upsert and delete event of the same titles, backed-off ones
+  included. A rename merges only when it is among the oldest ready events.
+- It loads each title the events name, and a rename's previous title, from
+  PostgreSQL. It upserts the titles it finds and deletes the rest. The action
+  of an event does not decide which; PostgreSQL does.
+- It marks exactly the events its two reads returned (the oldest ready events
+  and the other events of their titles) as processed, in one statement. A
+  matching event that commits before the second read is read and marked. An
+  event that neither read returned stays pending for the next run.
+- When a run fails before the mark (a read, loading the titles, or
+  Meilisearch), the oldest ready events back off and are dead-lettered after 10
+  attempts. The events merged into the run keep their attempts and stay
+  pending.
+- A node lost before the mark commits leaves every event it read pending.
+
+A title with many pending events is therefore sent once per run, not once per
+batch. The merge happens when a run reads, not when producers write: producers
+write inside catalog transactions and would contend on one row per title, and
+the outbox already holds events that a write-time merge would need a migration
+to fix.
+
 ## People match whole words
 
 Cast and crew names (the `people` attribute) match only when the search's
