@@ -4372,6 +4372,11 @@ func configureCopyRemuxTimelineV3(plan *playback.PlanV3, origin float64) {
 //   - a resume's playlist starts at its origin, so its window runs from there
 //     to the playlist's end, and a seek before the origin still needs one.
 //
+// The playlist ends with the video, so a source whose other tracks run on
+// well past it (more than a segment) has a runtime the playlist doesn't
+// reach. Planned from the start, it then gets the closed window too, so a
+// seek past the video's end isn't taken as local.
+//
 // A copy that kept FFmpeg's growing playlist, or a resume whose executor
 // didn't report its playlist's length (a node from before that), keeps the
 // open window configureCopyRemuxTimelineV3 gave it.
@@ -4379,7 +4384,8 @@ func configurePlannedCopyTimelineV3(plan *playback.PlanV3, report keyframePlanV3
 	if plan == nil || !report.planned || plan.Delivery != playback.DeliveryRemuxHLSV3 {
 		return
 	}
-	if report.resume {
+	runtime := plan.Source.DurationSeconds
+	if report.resume || report.seconds > 0 && runtime != nil && report.seconds+playback.DefaultSegmentDuration < *runtime {
 		if report.seconds <= 0 || plan.Timeline.SeekWindowStartSeconds == nil {
 			return
 		}
