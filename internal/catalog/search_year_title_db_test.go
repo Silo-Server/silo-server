@@ -4,15 +4,20 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // Providers disambiguate remakes and reboots with the year ("Castle (2009)").
 // Searching the bare title must treat that item as an exact title match on the
 // cursor and offset paths, including the short whole-title path ("Spy").
 func TestSearchYearSuffixedTitleIsExactPostgres(t *testing.T) {
-	pool := searchOptimizationPool(t, nil)
+	counts := &searchCountTracer{}
+	pool := searchOptimizationPool(t, counts)
 	ctx := t.Context()
 	prefix := fmt.Sprintf("search-year-title-%d", time.Now().UnixNano())
 	var library int
@@ -43,6 +48,13 @@ func TestSearchYearSuffixedTitleIsExactPostgres(t *testing.T) {
 		{"castle-freak", "movie", "Castle Freak", "", 1996},
 		{"castle-2001", "movie", "Castle", "", 2001},
 		{"spy-2015", "movie", "Spy (2015)", "", 2015},
+		// The short whole-title path reads only titles whose next word starts
+		// with a digit: a year of any length, through '9', still counts; a
+		// following word or a number other than the item's year does not.
+		{"spy-999", "movie", "Spy 999", "", 999},
+		{"spy-10000", "movie", "Spy 10000", "", 10000},
+		{"spy-1999", "movie", "Spy 1999", "", 2015},
+		{"spy-kids", "movie", "Spy Kids", "", 2001},
 		{"spyder", "movie", "Spyder", "", 2017},
 	} {
 		exec(`INSERT INTO media_items(content_id,type,title,original_title,year) VALUES($1,$2,$3,$4,$5)`, id(item.name), item.kind, item.title, item.original, item.year)
@@ -84,8 +96,8 @@ func TestSearchYearSuffixedTitleIsExactPostgres(t *testing.T) {
 			}
 		}},
 		{query: "Spy", want: func(t *testing.T, ids []string) {
-			if !slices.Equal(ids, []string{id("spy-2015")}) {
-				t.Fatalf("short whole-title results = %v, want only the year-suffixed title", ids)
+			if got, want := slices.Sorted(slices.Values(ids)), []string{id("spy-10000"), id("spy-2015"), id("spy-999")}; !slices.Equal(got, want) {
+				t.Fatalf("short whole-title results = %v, want only the year-suffixed titles %v", ids, want)
 			}
 		}},
 	} {
@@ -97,4 +109,50 @@ func TestSearchYearSuffixedTitleIsExactPostgres(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("Spy totals", func(t *testing.T) { checkSpySearchTotals(t, repo, counts, filter) })
 }
+
+// checkSpySearchTotals pages the "Spy" family at several limits. A first page
+// that holds every match reports its own length as the total without a count.
+// A first page with more matches after it, and every later page, must still
+// count the whole family.
+func checkSpySearchTotals(t *testing.T, repo *ItemRepository, counts *searchCountTracer, filter AccessFilter) {
+	t.Helper()
+	for _, limit := range []int{1, 2, 20} {
+		var after *SearchCursor
+		for pageNumber := 1; pageNumber <= 3; pageNumber++ {
+			before := counts.queries.Load()
+			page, err := repo.SearchCursorPage(t.Context(), "Spy", nil, limit, after, filter, true)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if page.Total != 3 || !page.TotalExact {
+				t.Fatalf("limit %d page %d: total = %d (exact %v), want 3", limit, pageNumber, page.Total, page.TotalExact)
+			}
+			counted := counts.queries.Load() > before
+			if limit == 20 && counted {
+				t.Fatalf("limit %d: a first page holding every match ran a count", limit)
+			}
+			if pageNumber > 1 && !counted {
+				t.Fatalf("limit %d page %d: a later page reported its total without a count", limit, pageNumber)
+			}
+			if page.Next == nil {
+				break
+			}
+			after = page.Next
+		}
+	}
+}
+
+// searchCountTracer counts the search total statements a pool runs.
+type searchCountTracer struct{ queries atomic.Int64 }
+
+func (tracer *searchCountTracer) TraceQueryStart(ctx context.Context, _ *pgx.Conn, data pgx.TraceQueryStartData) context.Context {
+	if strings.Contains(data.SQL, "SELECT COUNT(*)") {
+		tracer.queries.Add(1)
+	}
+	return ctx
+}
+
+func (*searchCountTracer) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
