@@ -116,7 +116,9 @@ func (p *candidatePlannerV3) videoFacts() *PlannerResultV3 {
 	stripUnsupported := p.dolbyVisionFacts()
 	// Name the real cause, a source whose Dolby Vision metadata cannot be
 	// removed, when nothing else can play it and no tone-map encode can run.
-	if stripUnsupported && !f.originalRangeOK() && !f.serverDV81 && !f.clientDV81 && !f.clientHDR10 &&
+	// With transcoding off, the transcode gate names the cause instead
+	// (transcoding_disabled), and another version may still play.
+	if stripUnsupported && in.Settings.transcodes() && !f.originalRangeOK() && !f.serverDV81 && !f.clientDV81 && !f.clientHDR10 &&
 		(!resolveToneMapRecipeV3(in, source, nil).ok || !encodeCanRunV3(in, source)) {
 		return refusalV3(terminalPlannerResultV3(TerminalDVConversionUnsupportedV3,
 			"This source's Dolby Vision metadata cannot be removed cleanly, and this device cannot play the source as it is.", false))
