@@ -26,8 +26,11 @@ type CoordinationStore interface {
 	// PutDeviceReplacing is PutDevice, and returns the node key its write replaced
 	// instead of whether it replaced one. The read of that key and the write are
 	// one atomic step, so a concurrent enrollment's key is never missed. The key
-	// is zero when the device had no live entry or kept its key.
-	PutDeviceReplacing(ctx context.Context, d server.Device, maxPerAccount int, now time.Time) (protocol.NodeKey, error)
+	// is zero when the device had no live entry or kept its key. When the write
+	// does replace another key, the store keeps replacing instead of d.Policy, in
+	// the same step, so the entry never stands with a policy that belongs to the
+	// key it replaced. An empty replacing keeps d.Policy.
+	PutDeviceReplacing(ctx context.Context, d server.Device, replacing []byte, maxPerAccount int, now time.Time) (protocol.NodeKey, error)
 	// SwapDevicePolicy replaces the policy of ref's live entry with policy when
 	// the entry holds nodeKey and expected. It reports whether it wrote; the
 	// lease, the indices and the registration stay as they are.
@@ -73,12 +76,15 @@ func (m *memoryStore) PutDevice(ctx context.Context, d server.Device, maxPerAcco
 	return m.Store.PutDevice(ctx, d, maxPerAccount, now)
 }
 
-func (m *memoryStore) PutDeviceReplacing(ctx context.Context, d server.Device, maxPerAccount int, now time.Time) (protocol.NodeKey, error) {
+func (m *memoryStore) PutDeviceReplacing(ctx context.Context, d server.Device, replacing []byte, maxPerAccount int, now time.Time) (protocol.NodeKey, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	stored, err := m.Device(ctx, d.Ref, now)
 	if err != nil && !errors.Is(err, server.ErrNotFound) {
 		return protocol.NodeKey{}, err
+	}
+	if err == nil && stored.NodeKey != d.NodeKey && len(replacing) > 0 {
+		d.Policy = replacing
 	}
 	replaced, err := m.Store.PutDevice(ctx, d, maxPerAccount, now)
 	if err != nil || !replaced {

@@ -401,6 +401,12 @@
       "value": "Questa password è troppo corta."
     }
   ],
+  "error.field.reordered_series": [
+    {
+      "type": 0,
+      "value": "Questa serie usa un proprio ordine degli episodi. Ripristina l’intera serie anziché una singola stagione o un episodio."
+    }
+  ],
   "error.field.required": [
     {
       "type": 0,
@@ -28821,6 +28827,70 @@
       "value": "Quando i provider non hanno una traduzione nella lingua di questa libreria, traduci le descrizioni con l’IA dopo ogni aggiornamento. Richiede la traduzione delle descrizioni con IA in Impostazioni di amministrazione → IA."
     }
   ],
+  "web.admin.common.libraryEditor.metadata.episodeOrder": [
+    {
+      "type": 0,
+      "value": "Ordine episodi"
+    }
+  ],
+  "web.admin.common.libraryEditor.metadata.episodeOrderChange": [
+    {
+      "type": 0,
+      "value": "Salvando un nuovo ordine, le serie della libreria vengono aggiornate e i loro episodi rinumerati. La cronologia di visione resta associata a ogni episodio."
+    }
+  ],
+  "web.admin.common.libraryEditor.metadata.episodeOrderFallback": [
+    {
+      "type": 0,
+      "value": "Quando "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " non ha episodi per una serie, Silo usa invece l’ordine di "
+    },
+    {
+      "type": 1,
+      "value": "other"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.common.libraryEditor.metadata.episodeOrderHelp": [
+    {
+      "type": 0,
+      "value": "Il provider di cui le serie di questa libreria seguono stagioni e numeri degli episodi. I nomi dei file vengono letti secondo questo ordine."
+    }
+  ],
+  "web.admin.common.libraryEditor.metadata.episodeOrderNoFallback": [
+    {
+      "type": 1,
+      "value": "other"
+    },
+    {
+      "type": 0,
+      "value": " è disattivato per gli episodi, quindi una serie che "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " non conosce mantiene i numeri dei suoi nomi file."
+    }
+  ],
+  "web.admin.common.libraryEditor.metadata.episodeOrderOverride": [
+    {
+      "type": 0,
+      "value": "Ogni serie può ignorare questa impostazione dalla sua pagina: Gestisci → Ordine episodi."
+    }
+  ],
   "web.admin.common.libraryEditor.metadata.language": [
     {
       "type": 0,
@@ -32605,6 +32675,12 @@
       "value": "Analisi"
     }
   ],
+  "web.admin.common.title.header.issues": [
+    {
+      "type": 0,
+      "value": "Segnalazioni"
+    }
+  ],
   "web.admin.common.title.header.libraries": [
     {
       "type": 0,
@@ -32627,6 +32703,12 @@
     {
       "type": 0,
       "value": "Cronologia marcatori"
+    }
+  ],
+  "web.admin.common.title.header.metadata": [
+    {
+      "type": 0,
+      "value": "Gestione metadati"
     }
   ],
   "web.admin.common.title.header.nodes": [
@@ -32803,6 +32885,12 @@
       "value": "Analisi admin"
     }
   ],
+  "web.admin.common.title.tab.issues": [
+    {
+      "type": 0,
+      "value": "Segnalazioni admin"
+    }
+  ],
   "web.admin.common.title.tab.libraries": [
     {
       "type": 0,
@@ -32825,6 +32913,12 @@
     {
       "type": 0,
       "value": "Admin: Cronologia marcatori"
+    }
+  ],
+  "web.admin.common.title.tab.metadata": [
+    {
+      "type": 0,
+      "value": "Admin Gestione metadati"
     }
   ],
   "web.admin.common.title.tab.nodes": [
@@ -55864,6 +55958,1169 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.admin.issues.activity.reporter": [
+    {
+      "type": 0,
+      "value": "Chi ha segnalato"
+    }
+  ],
+  "web.admin.issues.activity.tracker": [
+    {
+      "type": 0,
+      "value": "Issue tracker"
+    }
+  ],
+  "web.admin.issues.audience.admins": [
+    {
+      "type": 0,
+      "value": "Solo amministratori"
+    }
+  ],
+  "web.admin.issues.audience.everyone": [
+    {
+      "type": 0,
+      "value": "Chiunque abbia segnalato"
+    }
+  ],
+  "web.admin.issues.audience.oneReporter": [
+    {
+      "type": 0,
+      "value": "Solo "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.issues.errors.reloadFirst": [
+    {
+      "type": 0,
+      "value": "Ricarica questa pagina prima di apportare modifiche."
+    }
+  ],
+  "web.admin.issues.nav.openBadge": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": ", "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " problema aperto"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": ", "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " di problemi aperti"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": ", "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " problemi aperti"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.issues.observations.decodeEngine": [
+    {
+      "type": 0,
+      "value": "Decoder"
+    }
+  ],
+  "web.admin.issues.observations.droppedFrames": [
+    {
+      "type": 0,
+      "value": "Fotogrammi persi"
+    }
+  ],
+  "web.admin.issues.observations.ms": [
+    {
+      "type": 1,
+      "value": "ms"
+    },
+    {
+      "type": 0,
+      "value": " ms"
+    }
+  ],
+  "web.admin.issues.observations.subtitleDelay": [
+    {
+      "type": 0,
+      "value": "Ritardo sottotitoli"
+    }
+  ],
+  "web.admin.issues.page.settingsLink": [
+    {
+      "type": 0,
+      "value": "Impostazioni"
+    }
+  ],
+  "web.admin.issues.page.subtitle": [
+    {
+      "type": 0,
+      "value": "Problemi segnalati sui titoli della tua libreria. Chi segnala vede le tue risposte e i cambi di stato, mai le segnalazioni degli altri."
+    }
+  ],
+  "web.admin.issues.page.title": [
+    {
+      "type": 0,
+      "value": "Problemi"
+    }
+  ],
+  "web.admin.issues.playback.adaptation": [
+    {
+      "type": 0,
+      "value": "Motivi dell’adattamento"
+    }
+  ],
+  "web.admin.issues.playback.audioDecision": [
+    {
+      "type": 0,
+      "value": "Audio"
+    }
+  ],
+  "web.admin.issues.playback.audioTrack": [
+    {
+      "type": 0,
+      "value": "Traccia audio"
+    }
+  ],
+  "web.admin.issues.playback.client": [
+    {
+      "type": 0,
+      "value": "App"
+    }
+  ],
+  "web.admin.issues.playback.container": [
+    {
+      "type": 0,
+      "value": "Container"
+    }
+  ],
+  "web.admin.issues.playback.endReason": [
+    {
+      "type": 0,
+      "value": "Motivo della fine"
+    }
+  ],
+  "web.admin.issues.playback.hardwareAccel": [
+    {
+      "type": 0,
+      "value": "Accelerazione hardware"
+    }
+  ],
+  "web.admin.issues.playback.kbps": [
+    {
+      "type": 1,
+      "value": "kbps"
+    },
+    {
+      "type": 0,
+      "value": " kbps"
+    }
+  ],
+  "web.admin.issues.playback.planId": [
+    {
+      "type": 0,
+      "value": "Piano"
+    }
+  ],
+  "web.admin.issues.playback.platform": [
+    {
+      "type": 0,
+      "value": "Piattaforma"
+    }
+  ],
+  "web.admin.issues.playback.playMethod": [
+    {
+      "type": 0,
+      "value": "Metodo di riproduzione"
+    }
+  ],
+  "web.admin.issues.playback.protocol": [
+    {
+      "type": 0,
+      "value": "Protocollo"
+    }
+  ],
+  "web.admin.issues.playback.session": [
+    {
+      "type": 0,
+      "value": "Sessione"
+    }
+  ],
+  "web.admin.issues.playback.targetAudio": [
+    {
+      "type": 0,
+      "value": "Codec audio inviato"
+    }
+  ],
+  "web.admin.issues.playback.targetBitrate": [
+    {
+      "type": 0,
+      "value": "Bitrate inviato"
+    }
+  ],
+  "web.admin.issues.playback.targetResolution": [
+    {
+      "type": 0,
+      "value": "Risoluzione inviata"
+    }
+  ],
+  "web.admin.issues.playback.targetVideo": [
+    {
+      "type": 0,
+      "value": "Codec video inviato"
+    }
+  ],
+  "web.admin.issues.playback.toneMap": [
+    {
+      "type": 0,
+      "value": "Tone mapping"
+    }
+  ],
+  "web.admin.issues.playback.videoDecision": [
+    {
+      "type": 0,
+      "value": "Video"
+    }
+  ],
+  "web.admin.issues.queue.allCategories": [
+    {
+      "type": 0,
+      "value": "Tutte le categorie"
+    }
+  ],
+  "web.admin.issues.queue.allClear": [
+    {
+      "type": 0,
+      "value": "Tutto a posto"
+    }
+  ],
+  "web.admin.issues.queue.categoryLabel": [
+    {
+      "type": 0,
+      "value": "Categoria"
+    }
+  ],
+  "web.admin.issues.queue.clearTitleFilter": [
+    {
+      "type": 0,
+      "value": "Mostra tutti i titoli"
+    }
+  ],
+  "web.admin.issues.queue.disabled": [
+    {
+      "type": 0,
+      "value": "I problemi sono disattivati, quindi nessuno può segnalarne di nuovi. Attivali nelle "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "Impostazioni"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.issues.queue.empty.dismissed": [
+    {
+      "type": 0,
+      "value": "Nessun problema ignorato."
+    }
+  ],
+  "web.admin.issues.queue.empty.open": [
+    {
+      "type": 0,
+      "value": "Nessun problema aperto al momento."
+    }
+  ],
+  "web.admin.issues.queue.empty.resolved": [
+    {
+      "type": 0,
+      "value": "Ancora nessun problema risolto."
+    }
+  ],
+  "web.admin.issues.queue.listLabel": [
+    {
+      "type": 0,
+      "value": "Problemi"
+    }
+  ],
+  "web.admin.issues.queue.loadFailed": [
+    {
+      "type": 0,
+      "value": "Impossibile caricare i problemi"
+    }
+  ],
+  "web.admin.issues.queue.loadMore": [
+    {
+      "type": 0,
+      "value": "Carica altri"
+    }
+  ],
+  "web.admin.issues.queue.loadingMore": [
+    {
+      "type": 0,
+      "value": "Caricamento…"
+    }
+  ],
+  "web.admin.issues.queue.moreFailed": [
+    {
+      "type": 0,
+      "value": "Impossibile caricare altri problemi."
+    }
+  ],
+  "web.admin.issues.queue.noMatches": [
+    {
+      "type": 0,
+      "value": "Nessun risultato"
+    }
+  ],
+  "web.admin.issues.queue.noMatchesDetail": [
+    {
+      "type": 0,
+      "value": "Prova un’altra ricerca o un altro filtro."
+    }
+  ],
+  "web.admin.issues.queue.refresh": [
+    {
+      "type": 0,
+      "value": "Aggiorna"
+    }
+  ],
+  "web.admin.issues.queue.reportCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " segnalazione"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " di segnalazioni"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " segnalazioni"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.issues.queue.searchLabel": [
+    {
+      "type": 0,
+      "value": "Cerca problemi"
+    }
+  ],
+  "web.admin.issues.queue.searchPlaceholder": [
+    {
+      "type": 0,
+      "value": "Cerca per titolo"
+    }
+  ],
+  "web.admin.issues.queue.tabsLabel": [
+    {
+      "type": 0,
+      "value": "Stato del problema"
+    }
+  ],
+  "web.admin.issues.queue.titleFilter": [
+    {
+      "type": 0,
+      "value": "Problemi di "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.admin.issues.queue.titleFilterUnknown": [
+    {
+      "type": 0,
+      "value": "Filtrati per un titolo"
+    }
+  ],
+  "web.admin.issues.reply.everyone": [
+    {
+      "type": 0,
+      "value": "Chiunque abbia segnalato"
+    }
+  ],
+  "web.admin.issues.reply.label": [
+    {
+      "type": 0,
+      "value": "Risposta"
+    }
+  ],
+  "web.admin.issues.reply.onlyReporter": [
+    {
+      "type": 0,
+      "value": "Solo "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.issues.reply.placeholder": [
+    {
+      "type": 0,
+      "value": "Chi ha segnalato riceverà una notifica della tua risposta"
+    }
+  ],
+  "web.admin.issues.reply.send": [
+    {
+      "type": 0,
+      "value": "Invia risposta"
+    }
+  ],
+  "web.admin.issues.reply.to": [
+    {
+      "type": 0,
+      "value": "A"
+    }
+  ],
+  "web.admin.issues.reply.tooLong": [
+    {
+      "type": 0,
+      "value": "Usa meno di "
+    },
+    {
+      "type": 1,
+      "value": "max"
+    },
+    {
+      "type": 0,
+      "value": " caratteri."
+    }
+  ],
+  "web.admin.issues.settings.general.connectionOff": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " (disattivato)"
+    }
+  ],
+  "web.admin.issues.settings.general.destination": [
+    {
+      "type": 0,
+      "value": "Invia i problemi a"
+    }
+  ],
+  "web.admin.issues.settings.general.destinationDescription": [
+    {
+      "type": 0,
+      "value": "Silo conserva sempre ogni problema. Un tracker collegato ne riceve anche una copia e sincronizza i cambi di stato."
+    }
+  ],
+  "web.admin.issues.settings.general.enabled": [
+    {
+      "type": 0,
+      "value": "Consenti le segnalazioni"
+    }
+  ],
+  "web.admin.issues.settings.general.enabledDescription": [
+    {
+      "type": 0,
+      "value": "Consenti di segnalare problemi con film, serie, stagioni ed episodi dalla pagina di un titolo o dal player."
+    }
+  ],
+  "web.admin.issues.settings.general.label": [
+    {
+      "type": 0,
+      "value": "Generali"
+    }
+  ],
+  "web.admin.issues.settings.general.siloOnly": [
+    {
+      "type": 0,
+      "value": "Solo Silo"
+    }
+  ],
+  "web.admin.issues.settings.loadFailed": [
+    {
+      "type": 0,
+      "value": "Impossibile caricare le impostazioni."
+    }
+  ],
+  "web.admin.issues.settings.queueLink": [
+    {
+      "type": 0,
+      "value": "Apri la coda"
+    }
+  ],
+  "web.admin.issues.settings.saveFailed": [
+    {
+      "type": 0,
+      "value": "Impossibile salvare le impostazioni."
+    }
+  ],
+  "web.admin.issues.settings.saved": [
+    {
+      "type": 0,
+      "value": "Impostazioni salvate"
+    }
+  ],
+  "web.admin.issues.settings.title": [
+    {
+      "type": 0,
+      "value": "Problemi"
+    }
+  ],
+  "web.admin.issues.sheet.created": [
+    {
+      "type": 0,
+      "value": "Prima segnalazione"
+    }
+  ],
+  "web.admin.issues.sheet.delete": [
+    {
+      "type": 0,
+      "value": "Elimina"
+    }
+  ],
+  "web.admin.issues.sheet.deleteConfirm.description": [
+    {
+      "type": 0,
+      "value": "Il problema, le sue segnalazioni e la sua cronologia verranno eliminati. Le eventuali copie nell’issue tracker restano."
+    }
+  ],
+  "web.admin.issues.sheet.deleteConfirm.title": [
+    {
+      "type": 0,
+      "value": "Eliminare questo problema?"
+    }
+  ],
+  "web.admin.issues.sheet.dismiss": [
+    {
+      "type": 0,
+      "value": "Ignora"
+    }
+  ],
+  "web.admin.issues.sheet.forward": [
+    {
+      "type": 0,
+      "value": "Invia di nuovo al tracker"
+    }
+  ],
+  "web.admin.issues.sheet.loadFailed": [
+    {
+      "type": 0,
+      "value": "Impossibile caricare questo problema."
+    }
+  ],
+  "web.admin.issues.sheet.loadingTitle": [
+    {
+      "type": 0,
+      "value": "Problema"
+    }
+  ],
+  "web.admin.issues.sheet.noActivity": [
+    {
+      "type": 0,
+      "value": "Ancora nessuna risposta o cambio di stato."
+    }
+  ],
+  "web.admin.issues.sheet.noDescription": [
+    {
+      "type": 0,
+      "value": "Nessuna descrizione"
+    }
+  ],
+  "web.admin.issues.sheet.notFound": [
+    {
+      "type": 0,
+      "value": "Questo problema è stato eliminato."
+    }
+  ],
+  "web.admin.issues.sheet.note": [
+    {
+      "type": 0,
+      "value": "Nota per chi ha segnalato"
+    }
+  ],
+  "web.admin.issues.sheet.observations": [
+    {
+      "type": 0,
+      "value": "Dettagli del client"
+    }
+  ],
+  "web.admin.issues.sheet.playback": [
+    {
+      "type": 0,
+      "value": "Dettagli della riproduzione"
+    }
+  ],
+  "web.admin.issues.sheet.playbackEnded": [
+    {
+      "type": 0,
+      "value": "Dettagli della riproduzione (sessione già terminata)"
+    }
+  ],
+  "web.admin.issues.sheet.reopen": [
+    {
+      "type": 0,
+      "value": "Riapri"
+    }
+  ],
+  "web.admin.issues.sheet.replyToReport": [
+    {
+      "type": 0,
+      "value": "Rispondi"
+    }
+  ],
+  "web.admin.issues.sheet.reportedAtPosition": [
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": " · a "
+    },
+    {
+      "type": 1,
+      "value": "position"
+    }
+  ],
+  "web.admin.issues.sheet.reports": [
+    {
+      "type": 0,
+      "value": "Segnalazioni"
+    }
+  ],
+  "web.admin.issues.sheet.reportsHeading": [
+    {
+      "type": 0,
+      "value": "Segnalazioni"
+    }
+  ],
+  "web.admin.issues.sheet.resolve": [
+    {
+      "type": 0,
+      "value": "Risolvi"
+    }
+  ],
+  "web.admin.issues.sheet.timeline": [
+    {
+      "type": 0,
+      "value": "Cronologia"
+    }
+  ],
+  "web.admin.issues.sheet.tracker": [
+    {
+      "type": 0,
+      "value": "Issue tracker"
+    }
+  ],
+  "web.admin.issues.sheet.trackerError": [
+    {
+      "type": 0,
+      "value": "Ultimo errore: "
+    },
+    {
+      "type": 1,
+      "value": "error"
+    }
+  ],
+  "web.admin.issues.sheet.trackerId": [
+    {
+      "type": 0,
+      "value": "Problema nel tracker"
+    }
+  ],
+  "web.admin.issues.sheet.trackerState": [
+    {
+      "type": 0,
+      "value": "Stato"
+    }
+  ],
+  "web.admin.issues.sheet.trackerSynced": [
+    {
+      "type": 0,
+      "value": "Ultimo controllo"
+    }
+  ],
+  "web.admin.issues.sheet.updated": [
+    {
+      "type": 0,
+      "value": "Ultimo aggiornamento"
+    }
+  ],
+  "web.admin.issues.sheet.version": [
+    {
+      "type": 0,
+      "value": "Versione"
+    }
+  ],
+  "web.admin.issues.statusDialog.description": [
+    {
+      "type": 0,
+      "value": "Chi ha inviato la segnalazione riceve una notifica e vede le note che aggiungi."
+    }
+  ],
+  "web.admin.issues.statusDialog.dismissTitle": [
+    {
+      "type": 0,
+      "value": "Archiviare questa segnalazione?"
+    }
+  ],
+  "web.admin.issues.statusDialog.noteLabel": [
+    {
+      "type": 0,
+      "value": "Nota (facoltativa)"
+    }
+  ],
+  "web.admin.issues.statusDialog.resolveTitle": [
+    {
+      "type": 0,
+      "value": "Risolvere questa segnalazione?"
+    }
+  ],
+  "web.admin.issues.toast.deleteFailed": [
+    {
+      "type": 0,
+      "value": "Impossibile eliminare la segnalazione."
+    }
+  ],
+  "web.admin.issues.toast.deleted": [
+    {
+      "type": 0,
+      "value": "Segnalazione eliminata"
+    }
+  ],
+  "web.admin.issues.toast.failed": [
+    {
+      "type": 0,
+      "value": "Impossibile aggiornare la segnalazione."
+    }
+  ],
+  "web.admin.issues.tracker.state.detached": [
+    {
+      "type": 0,
+      "value": "Non più nel tracker"
+    }
+  ],
+  "web.admin.issues.tracker.state.failed": [
+    {
+      "type": 0,
+      "value": "Invio al tracker non riuscito"
+    }
+  ],
+  "web.admin.issues.tracker.state.none": [
+    {
+      "type": 0,
+      "value": "Non nel tracker"
+    }
+  ],
+  "web.admin.issues.tracker.state.pending": [
+    {
+      "type": 0,
+      "value": "Invio al tracker in corso"
+    }
+  ],
+  "web.admin.issues.tracker.state.sent": [
+    {
+      "type": 0,
+      "value": "Nel tracker"
+    }
+  ],
+  "web.admin.issues.tracker.state.unsupported": [
+    {
+      "type": 0,
+      "value": "Non supportata dal tracker"
+    }
+  ],
+  "web.admin.issues.trackers.active": [
+    {
+      "type": 0,
+      "value": "Attivo"
+    }
+  ],
+  "web.admin.issues.trackers.add": [
+    {
+      "type": 0,
+      "value": "Aggiungi tracker"
+    }
+  ],
+  "web.admin.issues.trackers.checkFailed": [
+    {
+      "type": 0,
+      "value": "Connessione non riuscita "
+    },
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "message"
+    }
+  ],
+  "web.admin.issues.trackers.checkPassed": [
+    {
+      "type": 0,
+      "value": "Connesso "
+    },
+    {
+      "type": 1,
+      "value": "when"
+    }
+  ],
+  "web.admin.issues.trackers.delete": [
+    {
+      "type": 0,
+      "value": "Elimina"
+    }
+  ],
+  "web.admin.issues.trackers.deleteConfirm.description": [
+    {
+      "type": 0,
+      "value": "Le segnalazioni inviate a "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " non verranno più sincronizzate. Le segnalazioni esistenti restano in Silo e nel tracker."
+    }
+  ],
+  "web.admin.issues.trackers.deleteConfirm.title": [
+    {
+      "type": 0,
+      "value": "Eliminare questo tracker?"
+    }
+  ],
+  "web.admin.issues.trackers.description": [
+    {
+      "type": 0,
+      "value": "Tracker di segnalazioni esterni forniti dai plugin."
+    }
+  ],
+  "web.admin.issues.trackers.edit": [
+    {
+      "type": 0,
+      "value": "Modifica"
+    }
+  ],
+  "web.admin.issues.trackers.editor.addTitle": [
+    {
+      "type": 0,
+      "value": "Aggiungi tracker di segnalazioni"
+    }
+  ],
+  "web.admin.issues.trackers.editor.apiKey": [
+    {
+      "type": 0,
+      "value": "Chiave API"
+    }
+  ],
+  "web.admin.issues.trackers.editor.apiKeyKeep": [
+    {
+      "type": 0,
+      "value": "Lascia vuoto per mantenere la chiave salvata."
+    }
+  ],
+  "web.admin.issues.trackers.editor.apiKeyOptional": [
+    {
+      "type": 0,
+      "value": "Chiave API (facoltativa)"
+    }
+  ],
+  "web.admin.issues.trackers.editor.apiKeyStored": [
+    {
+      "type": 0,
+      "value": "Salvata"
+    }
+  ],
+  "web.admin.issues.trackers.editor.description": [
+    {
+      "type": 0,
+      "value": "Le segnalazioni vengono copiate nel tracker e il loro stato si sincronizza in entrambe le direzioni."
+    }
+  ],
+  "web.admin.issues.trackers.editor.editTitle": [
+    {
+      "type": 0,
+      "value": "Modifica tracker di segnalazioni"
+    }
+  ],
+  "web.admin.issues.trackers.editor.enabled": [
+    {
+      "type": 0,
+      "value": "Attivo"
+    }
+  ],
+  "web.admin.issues.trackers.editor.enabledDescription": [
+    {
+      "type": 0,
+      "value": "Se disattivi questo tracker, la sincronizzazione delle sue segnalazioni resta in pausa finché non lo riattivi."
+    }
+  ],
+  "web.admin.issues.trackers.editor.kind": [
+    {
+      "type": 0,
+      "value": "Tracker"
+    }
+  ],
+  "web.admin.issues.trackers.editor.kindMissing": [
+    {
+      "type": 0,
+      "value": "Il plugin "
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " non è attivo, quindi non è possibile mostrarne le impostazioni."
+    }
+  ],
+  "web.admin.issues.trackers.editor.kindPlaceholder": [
+    {
+      "type": 0,
+      "value": "Scegli un tracker"
+    }
+  ],
+  "web.admin.issues.trackers.editor.matchByEmail": [
+    {
+      "type": 0,
+      "value": "Abbina chi segnala tramite email"
+    }
+  ],
+  "web.admin.issues.trackers.editor.matchByEmailDescription": [
+    {
+      "type": 0,
+      "value": "Condividi con il tracker gli indirizzi email di chi segnala, così le segnalazioni vengono registrate con i rispettivi account del tracker."
+    }
+  ],
+  "web.admin.issues.trackers.editor.name": [
+    {
+      "type": 0,
+      "value": "Nome"
+    }
+  ],
+  "web.admin.issues.trackers.editor.requestServer": [
+    {
+      "type": 0,
+      "value": "Riusa URL e chiave API di un server di richieste"
+    }
+  ],
+  "web.admin.issues.trackers.editor.requestServerDescription": [
+    {
+      "type": 0,
+      "value": "Sono elencati solo i server di richieste dello stesso plugin. Le modifiche a quel server valgono anche qui."
+    }
+  ],
+  "web.admin.issues.trackers.editor.requestServerNone": [
+    {
+      "type": 0,
+      "value": "No, inseriscili qui"
+    }
+  ],
+  "web.admin.issues.trackers.editor.save": [
+    {
+      "type": 0,
+      "value": "Salva"
+    }
+  ],
+  "web.admin.issues.trackers.editor.saveFailed": [
+    {
+      "type": 0,
+      "value": "Impossibile salvare il tracker."
+    }
+  ],
+  "web.admin.issues.trackers.editor.saving": [
+    {
+      "type": 0,
+      "value": "Salvataggio…"
+    }
+  ],
+  "web.admin.issues.trackers.editor.url": [
+    {
+      "type": 0,
+      "value": "URL"
+    }
+  ],
+  "web.admin.issues.trackers.editor.urlOptional": [
+    {
+      "type": 0,
+      "value": "URL (facoltativo)"
+    }
+  ],
+  "web.admin.issues.trackers.empty": [
+    {
+      "type": 0,
+      "value": "Ancora nessun tracker. Le segnalazioni restano in Silo."
+    }
+  ],
+  "web.admin.issues.trackers.label": [
+    {
+      "type": 0,
+      "value": "Tracker di segnalazioni"
+    }
+  ],
+  "web.admin.issues.trackers.loadFailed": [
+    {
+      "type": 0,
+      "value": "Impossibile caricare le connessioni ai tracker."
+    }
+  ],
+  "web.admin.issues.trackers.noPlugin": [
+    {
+      "type": 0,
+      "value": "Nessun plugin di tracker di segnalazioni installato. Trovane uno in "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "Plugin"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.issues.trackers.off": [
+    {
+      "type": 0,
+      "value": "Disattivato"
+    }
+  ],
+  "web.admin.issues.trackers.pluginUnavailable": [
+    {
+      "type": 0,
+      "value": "Plugin del tracker non disponibile"
+    }
+  ],
+  "web.admin.issues.trackers.test": [
+    {
+      "type": 0,
+      "value": "Prova"
+    }
+  ],
+  "web.admin.issues.trackers.toast.deleteFailed": [
+    {
+      "type": 0,
+      "value": "Impossibile eliminare il tracker."
+    }
+  ],
+  "web.admin.issues.trackers.toast.deleted": [
+    {
+      "type": 0,
+      "value": "Tracker eliminato"
+    }
+  ],
+  "web.admin.issues.trackers.toast.saved": [
+    {
+      "type": 0,
+      "value": "Tracker salvato"
+    }
+  ],
+  "web.admin.issues.trackers.toast.testFailed": [
+    {
+      "type": 0,
+      "value": "Connessione non riuscita"
+    }
+  ],
+  "web.admin.issues.trackers.toast.testFailedReason": [
+    {
+      "type": 0,
+      "value": "Connessione non riuscita: "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "web.admin.issues.trackers.toast.testPassed": [
+    {
+      "type": 0,
+      "value": "Connesso"
+    }
+  ],
   "web.admin.libraries.activeWork.cancelRefresh": [
     {
       "type": 0,
@@ -59074,6 +60331,420 @@
     {
       "type": 0,
       "value": "Connessione al provider di marcatori riuscita"
+    }
+  ],
+  "web.admin.metadata.allLibraries": [
+    {
+      "type": 0,
+      "value": "Tutte le librerie"
+    }
+  ],
+  "web.admin.metadata.artwork.allLocked": [
+    {
+      "type": 0,
+      "value": "Tutte le immagini sono bloccate."
+    }
+  ],
+  "web.admin.metadata.artwork.allLockedShow": [
+    {
+      "type": 0,
+      "value": "Tutte le immagini sono bloccate, incluse quelle di stagioni ed episodi."
+    }
+  ],
+  "web.admin.metadata.artwork.backdrop": [
+    {
+      "type": 0,
+      "value": "Sfondo"
+    }
+  ],
+  "web.admin.metadata.artwork.change": [
+    {
+      "type": 0,
+      "value": "Cambia"
+    }
+  ],
+  "web.admin.metadata.artwork.intro": [
+    {
+      "type": 0,
+      "value": "Blocca un’immagine per mantenerla negli aggiornamenti dei metadati. Scegliere o caricare un’immagine la blocca."
+    }
+  ],
+  "web.admin.metadata.artwork.lockAll": [
+    {
+      "type": 0,
+      "value": "Blocca tutte le immagini"
+    }
+  ],
+  "web.admin.metadata.artwork.logo": [
+    {
+      "type": 0,
+      "value": "Logo"
+    }
+  ],
+  "web.admin.metadata.artwork.movie": [
+    {
+      "type": 0,
+      "value": "Immagini del film"
+    }
+  ],
+  "web.admin.metadata.artwork.none": [
+    {
+      "type": 0,
+      "value": "Nessuna"
+    }
+  ],
+  "web.admin.metadata.artwork.poster": [
+    {
+      "type": 0,
+      "value": "Poster"
+    }
+  ],
+  "web.admin.metadata.artwork.seasonBackdrops": [
+    {
+      "type": 0,
+      "value": "Sfondi delle stagioni"
+    }
+  ],
+  "web.admin.metadata.artwork.seasonPosters": [
+    {
+      "type": 0,
+      "value": "Poster delle stagioni"
+    }
+  ],
+  "web.admin.metadata.artwork.show": [
+    {
+      "type": 0,
+      "value": "Immagini della serie"
+    }
+  ],
+  "web.admin.metadata.artwork.unlockAll": [
+    {
+      "type": 0,
+      "value": "Sblocca tutte le immagini"
+    }
+  ],
+  "web.admin.metadata.back": [
+    {
+      "type": 0,
+      "value": "Tutti i titoli"
+    }
+  ],
+  "web.admin.metadata.changeArtwork": [
+    {
+      "type": 0,
+      "value": "Cambia immagini"
+    }
+  ],
+  "web.admin.metadata.changeStill": [
+    {
+      "type": 0,
+      "value": "Cambia fotogramma"
+    }
+  ],
+  "web.admin.metadata.count": [
+    {
+      "type": 0,
+      "value": "Titoli: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.countMore": [
+    {
+      "type": 0,
+      "value": "Titoli: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "+"
+    }
+  ],
+  "web.admin.metadata.editEpisode": [
+    {
+      "type": 0,
+      "value": "Modifica episodio"
+    }
+  ],
+  "web.admin.metadata.editSeason": [
+    {
+      "type": 0,
+      "value": "Modifica stagione"
+    }
+  ],
+  "web.admin.metadata.empty.body": [
+    {
+      "type": 0,
+      "value": "Modificane testi e immagini, e blocca ciò che cambi in modo che un aggiornamento dei metadati lo mantenga."
+    }
+  ],
+  "web.admin.metadata.empty.title": [
+    {
+      "type": 0,
+      "value": "Scegli un film o una serie"
+    }
+  ],
+  "web.admin.metadata.episodeCount": [
+    {
+      "type": 0,
+      "value": "Episodi: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.episodeFallback": [
+    {
+      "type": 0,
+      "value": "Episodio "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    }
+  ],
+  "web.admin.metadata.episodeNumber": [
+    {
+      "type": 0,
+      "value": "E"
+    },
+    {
+      "type": 1,
+      "value": "number"
+    }
+  ],
+  "web.admin.metadata.episodes": [
+    {
+      "type": 0,
+      "value": "Episodi"
+    }
+  ],
+  "web.admin.metadata.filter.all": [
+    {
+      "type": 0,
+      "value": "Tutti"
+    }
+  ],
+  "web.admin.metadata.filter.locked": [
+    {
+      "type": 0,
+      "value": "Con blocchi"
+    }
+  ],
+  "web.admin.metadata.filter.missingArtwork": [
+    {
+      "type": 0,
+      "value": "Immagini mancanti"
+    }
+  ],
+  "web.admin.metadata.filter.movies": [
+    {
+      "type": 0,
+      "value": "Film"
+    }
+  ],
+  "web.admin.metadata.filter.shows": [
+    {
+      "type": 0,
+      "value": "Serie"
+    }
+  ],
+  "web.admin.metadata.library": [
+    {
+      "type": 0,
+      "value": "Libreria"
+    }
+  ],
+  "web.admin.metadata.listFailed": [
+    {
+      "type": 0,
+      "value": "Impossibile caricare i titoli."
+    }
+  ],
+  "web.admin.metadata.loadFailed": [
+    {
+      "type": 0,
+      "value": "Impossibile caricare questo titolo."
+    }
+  ],
+  "web.admin.metadata.loading": [
+    {
+      "type": 0,
+      "value": "Caricamento…"
+    }
+  ],
+  "web.admin.metadata.lock.inheritedHint": [
+    {
+      "type": 0,
+      "value": "Bloccata da “Blocca tutte le immagini”"
+    }
+  ],
+  "web.admin.metadata.lock.locked": [
+    {
+      "type": 0,
+      "value": "Bloccata"
+    }
+  ],
+  "web.admin.metadata.lock.lockedHint": [
+    {
+      "type": 0,
+      "value": "Bloccata: gli aggiornamenti mantengono questa immagine. Fai clic per sbloccarla."
+    }
+  ],
+  "web.admin.metadata.lock.slot": [
+    {
+      "type": 0,
+      "value": "Blocca "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.metadata.lock.still": [
+    {
+      "type": 0,
+      "value": "Blocca fotogramma"
+    }
+  ],
+  "web.admin.metadata.lock.stillLockedHint": [
+    {
+      "type": 0,
+      "value": "Bloccato: gli aggiornamenti mantengono questo fotogramma. Fai clic per sbloccarlo."
+    }
+  ],
+  "web.admin.metadata.lock.stillUnlockedHint": [
+    {
+      "type": 0,
+      "value": "Sbloccato: un aggiornamento potrebbe sostituire questo fotogramma. Fai clic per bloccarlo."
+    }
+  ],
+  "web.admin.metadata.lock.unlockedHint": [
+    {
+      "type": 0,
+      "value": "Sbloccata: un aggiornamento potrebbe sostituire questa immagine. Fai clic per bloccarla."
+    }
+  ],
+  "web.admin.metadata.lockCount": [
+    {
+      "type": 0,
+      "value": "Bloccati: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.lockedFields": [
+    {
+      "type": 0,
+      "value": "Campi bloccati: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.noLocks": [
+    {
+      "type": 0,
+      "value": "Nessun campo bloccato"
+    }
+  ],
+  "web.admin.metadata.noMatches": [
+    {
+      "type": 0,
+      "value": "Nessun titolo corrisponde a questi filtri."
+    }
+  ],
+  "web.admin.metadata.noOverview": [
+    {
+      "type": 0,
+      "value": "Nessuna trama."
+    }
+  ],
+  "web.admin.metadata.noSeasons": [
+    {
+      "type": 0,
+      "value": "Questa serie non ha ancora stagioni."
+    }
+  ],
+  "web.admin.metadata.openTitle": [
+    {
+      "type": 0,
+      "value": "Apri la pagina del titolo"
+    }
+  ],
+  "web.admin.metadata.page.subtitle": [
+    {
+      "type": 0,
+      "value": "Modifica dettagli e immagini di ogni film e serie, e blocca ciò che un aggiornamento deve mantenere."
+    }
+  ],
+  "web.admin.metadata.page.title": [
+    {
+      "type": 0,
+      "value": "Gestione metadati"
+    }
+  ],
+  "web.admin.metadata.refresh": [
+    {
+      "type": 0,
+      "value": "Aggiorna metadati"
+    }
+  ],
+  "web.admin.metadata.retry": [
+    {
+      "type": 0,
+      "value": "Riprova"
+    }
+  ],
+  "web.admin.metadata.search": [
+    {
+      "type": 0,
+      "value": "Cerca titoli"
+    }
+  ],
+  "web.admin.metadata.tab.artwork": [
+    {
+      "type": 0,
+      "value": "Immagini"
+    }
+  ],
+  "web.admin.metadata.tab.details": [
+    {
+      "type": 0,
+      "value": "Dettagli"
+    }
+  ],
+  "web.admin.metadata.tab.seasons": [
+    {
+      "type": 0,
+      "value": "Stagioni ed episodi"
+    }
+  ],
+  "web.admin.metadata.type.movie": [
+    {
+      "type": 0,
+      "value": "Film"
+    }
+  ],
+  "web.admin.metadata.type.show": [
+    {
+      "type": 0,
+      "value": "Serie"
+    }
+  ],
+  "web.admin.metadata.unmatched": [
+    {
+      "type": 0,
+      "value": "Senza corrispondenza"
     }
   ],
   "web.admin.nodes.backend.devicesInaccessible": [
@@ -75136,6 +76807,18 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.description": [
+    {
+      "type": 0,
+      "value": "Indirizzi aggiuntivi che i dispositivi possono provare per raggiungere direttamente questo server: fino a otto voci host:port, separate da virgole, come indirizzi IP o nomi DNS. Usa la porta esterna inoltrata dal router o dal firewall; può essere diversa dalla porta UDP del server stesso."
+    }
+  ],
+  "web.admin.settings.network.direct.announcedEndpoints.label": [
+    {
+      "type": 0,
+      "value": "Endpoint annunciati"
+    }
+  ],
   "web.admin.settings.network.direct.congestionControl": [
     {
       "type": 0,
@@ -75162,12 +76845,6 @@
     {
       "type": 0,
       "value": "Dispositivo"
-    }
-  ],
-  "web.admin.settings.network.direct.connected.empty": [
-    {
-      "type": 0,
-      "value": "Nessun dispositivo è connesso direttamente."
     }
   ],
   "web.admin.settings.network.direct.connected.emptyOnThisServer": [
@@ -75364,6 +77041,16 @@
       "value": "address"
     }
   ],
+  "web.admin.settings.network.direct.outsideObservedAt": [
+    {
+      "type": 0,
+      "value": "Ultima connessione diretta dall’esterno: "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "web.admin.settings.network.direct.portMapping.description": [
     {
       "type": 0,
@@ -75530,6 +77217,12 @@
     {
       "type": 0,
       "value": "Capability NET_ADMIN mancante"
+    }
+  ],
+  "web.admin.settings.network.direct.reason.no_outside_peer": [
+    {
+      "type": 0,
+      "value": "Nessun dispositivo esterno negli ultimi 7 giorni"
     }
   ],
   "web.admin.settings.network.direct.reason.not_allowed": [
@@ -77164,6 +78857,12 @@
       "value": "Aggiungi canale server"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.configureEmail": [
+    {
+      "type": 0,
+      "value": "Impostazioni email"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.create": [
     {
       "type": 0,
@@ -77238,6 +78937,12 @@
       "value": "Pubblica gli eventi a livello di server in un canale condiviso, senza filtrare per account o accesso alle librerie. Gli URL dei webhook di Discord pubblicano come embed; gli altri URL HTTPS ricevono JSON firmato."
     }
   ],
+  "web.admin.settings.notifications.serverChannels.dialogDescriptionEmail": [
+    {
+      "type": 0,
+      "value": "Invia gli avvisi sui problemi dei contenuti a un indirizzo email usando le impostazioni SMTP del server."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.disabled": [
     {
       "type": 0,
@@ -77278,16 +78983,64 @@
       "value": "”"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.emailAddress": [
+    {
+      "type": 0,
+      "value": "Indirizzo email"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailIssuesOnlyHint": [
+    {
+      "type": 0,
+      "value": "I canali email inviano solo gli avvisi sui problemi dei contenuti."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailRequired": [
+    {
+      "type": 0,
+      "value": "L’indirizzo email è obbligatorio"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.empty": [
     {
       "type": 0,
-      "value": "Nessun canale del server. Creane uno per annunciare nuovi contenuti e l’attività delle richieste."
+      "value": "Nessun canale del server. Creane uno per annunciare nuovi contenuti, l’attività delle richieste o i problemi dei contenuti."
     }
   ],
   "web.admin.settings.notifications.serverChannels.enabled": [
     {
       "type": 0,
       "value": "Attivo"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueCreated": [
+    {
+      "type": 0,
+      "value": "Problema segnalato"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueDismissed": [
+    {
+      "type": 0,
+      "value": "Problema archiviato"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueReopened": [
+    {
+      "type": 0,
+      "value": "Problema riaperto"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueResolved": [
+    {
+      "type": 0,
+      "value": "Problema risolto"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.mediaIssues": [
+    {
+      "type": 0,
+      "value": "Problemi dei contenuti"
     }
   ],
   "web.admin.settings.notifications.serverChannels.events.mediaRequests": [
@@ -77366,6 +79119,24 @@
       "value": "status"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetails": [
+    {
+      "type": 0,
+      "value": "Includi nome e nota di chi segnala"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsBadge": [
+    {
+      "type": 0,
+      "value": "Include i dettagli di chi segnala"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsHint": [
+    {
+      "type": 0,
+      "value": "Disattivato per impostazione predefinita. Se non è attivo, invia solo titolo, categoria e stato. Quando è attivo, chi segnala viene avvisato che la segnalazione potrebbe essere condivisa con i canali di notifica."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.lastFailure": [
     {
       "type": 0,
@@ -77378,6 +79149,42 @@
     {
       "type": 0,
       "value": ". Controlla l’URL del webhook."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmail": [
+    {
+      "type": 0,
+      "value": "Ultimo errore: "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". Controlla le impostazioni email e l’indirizzo del destinatario."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmailWhen": [
+    {
+      "type": 0,
+      "value": "Ultimo errore "
+    },
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". Controlla le impostazioni email e l’indirizzo del destinatario."
     }
   ],
   "web.admin.settings.notifications.serverChannels.lastFailureWhen": [
@@ -77446,6 +79253,12 @@
     {
       "type": 0,
       "value": "Salvataggio…"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.smtpNotConfigured": [
+    {
+      "type": 0,
+      "value": "SMTP non è configurato. Gli avvisi email resteranno in attesa finché l’invio delle email non sarà configurato."
     }
   ],
   "web.admin.settings.notifications.serverChannels.test": [
@@ -77690,6 +79503,24 @@
           ]
         }
       }
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.type": [
+    {
+      "type": 0,
+      "value": "Tipo di destinazione"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeEmail": [
+    {
+      "type": 0,
+      "value": "Email"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeWebhook": [
+    {
+      "type": 0,
+      "value": "Webhook (Discord o generico)"
     }
   ],
   "web.admin.settings.notifications.serverChannels.url": [
@@ -78738,6 +80569,18 @@
     {
       "type": 0,
       "value": "Carico elevato sulla maggior parte dell’hardware."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.allowAv1": [
+    {
+      "type": 0,
+      "value": "Consenti la codifica AV1"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.allowAv1Description": [
+    {
+      "type": 0,
+      "value": "Se attivo, le transcodifiche usano AV1 per i client che supportano AV1 tramite HLS, sui server e sui nodi di transcodifica con un encoder AV1 hardware. Le altre transcodifiche usano HEVC o H.264."
     }
   ],
   "web.admin.settings.playback.transcoding.allowHevc": [
@@ -84315,6 +86158,18 @@
       "value": "Ricerca nel catalogo"
     }
   ],
+  "web.admin.settings.search.issues.description": [
+    {
+      "type": 0,
+      "value": "Attiva o disattiva le segnalazioni e connetti un sistema di tracciamento."
+    }
+  ],
+  "web.admin.settings.search.issues.label": [
+    {
+      "type": 0,
+      "value": "Segnalazioni"
+    }
+  ],
   "web.admin.settings.search.library.description": [
     {
       "type": 0,
@@ -84787,6 +86642,12 @@
     {
       "type": 0,
       "value": "Consenti transcodifica 4K"
+    }
+  ],
+  "web.admin.settings.search.playback.setting.allowAv1Encoding": [
+    {
+      "type": 0,
+      "value": "Consenti la codifica AV1"
     }
   ],
   "web.admin.settings.search.playback.setting.allowHevcEncoding": [
@@ -89509,6 +91370,18 @@
       "value": "Statistiche"
     }
   ],
+  "web.admin.shell.nav.page.issues.description": [
+    {
+      "type": 0,
+      "value": "Esamina le segnalazioni ricevute e rispondi a chi le ha inviate."
+    }
+  ],
+  "web.admin.shell.nav.page.issues.label": [
+    {
+      "type": 0,
+      "value": "Segnalazioni"
+    }
+  ],
   "web.admin.shell.nav.page.libraries.description": [
     {
       "type": 0,
@@ -89555,6 +91428,18 @@
     {
       "type": 0,
       "value": "Marcatori"
+    }
+  ],
+  "web.admin.shell.nav.page.metadataManager.description": [
+    {
+      "type": 0,
+      "value": "Modifica dettagli e immagini di ogni film e serie, e bloccali contro gli aggiornamenti"
+    }
+  ],
+  "web.admin.shell.nav.page.metadataManager.label": [
+    {
+      "type": 0,
+      "value": "Gestione metadati"
     }
   ],
   "web.admin.shell.nav.page.nodes.description": [
@@ -89779,6 +91664,12 @@
     {
       "type": 0,
       "value": "Integrazioni"
+    }
+  ],
+  "web.admin.shell.nav.topic.issues": [
+    {
+      "type": 0,
+      "value": "Segnalazioni"
     }
   ],
   "web.admin.shell.nav.topic.libraries": [
@@ -91520,7 +93411,7 @@
   "web.admin.tasks.task.contribute_markers.description": [
     {
       "type": 0,
-      "value": "Invia le intro e i titoli di coda idonei rilevati su questo server ai provider con la condivisione automatica attiva, e le correzioni manuali che un salvataggio non è riuscito a consegnare ai provider che accettano correzioni."
+      "value": "Invia le intro e i titoli di coda idonei rilevati su questo server ai provider con la condivisione automatica attiva e invia di nuovo i marcatori manuali che un salvataggio non è riuscito a consegnare."
     }
   ],
   "web.admin.tasks.task.contribute_markers.name": [
@@ -91575,6 +93466,18 @@
     {
       "type": 0,
       "value": "Generazione miniature degli extra"
+    }
+  ],
+  "web.admin.tasks.task.issue_work.description": [
+    {
+      "type": 0,
+      "value": "Avvisa chi ha inviato le segnalazioni degli aggiornamenti e sincronizza lo stato con il sistema di tracciamento"
+    }
+  ],
+  "web.admin.tasks.task.issue_work.name": [
+    {
+      "type": 0,
+      "value": "Elabora segnalazioni"
     }
   ],
   "web.admin.tasks.task.match_media.description": [
@@ -122077,6 +123980,12 @@
       "value": "Modifica metadati"
     }
   ],
+  "web.detail.actions.episodeOrder": [
+    {
+      "type": 0,
+      "value": "Ordine episodi"
+    }
+  ],
   "web.detail.actions.favorite": [
     {
       "type": 0,
@@ -126920,6 +128829,16 @@
     {
       "type": 1,
       "value": "rule"
+    }
+  ],
+  "web.home.addRow.preview.rejected": [
+    {
+      "type": 0,
+      "value": "L’anteprima non può mostrare questa riga: "
+    },
+    {
+      "type": 1,
+      "value": "reason"
     }
   ],
   "web.home.addRow.preview.untitled": [
@@ -134264,6 +136183,1428 @@
       "value": "Scegli cosa ami"
     }
   ],
+  "web.issues.actions.reportProblem": [
+    {
+      "type": 0,
+      "value": "Segnala un problema"
+    }
+  ],
+  "web.issues.actions.viewProblemReports": [
+    {
+      "type": 0,
+      "value": "Vedi segnalazioni"
+    }
+  ],
+  "web.issues.activity.author.admin": [
+    {
+      "type": 0,
+      "value": "Admin"
+    }
+  ],
+  "web.issues.activity.author.system": [
+    {
+      "type": 0,
+      "value": "Server"
+    }
+  ],
+  "web.issues.activity.author.you": [
+    {
+      "type": 0,
+      "value": "Tu"
+    }
+  ],
+  "web.issues.activity.byline": [
+    {
+      "type": 1,
+      "value": "author"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.issues.activity.dismissed": [
+    {
+      "type": 0,
+      "value": "Respinta"
+    }
+  ],
+  "web.issues.activity.reopened": [
+    {
+      "type": 0,
+      "value": "Riaperta"
+    }
+  ],
+  "web.issues.activity.resolved": [
+    {
+      "type": 0,
+      "value": "Risolta"
+    }
+  ],
+  "web.issues.activity.statusChanged": [
+    {
+      "type": 0,
+      "value": "Stato cambiato in "
+    },
+    {
+      "type": 1,
+      "value": "status"
+    }
+  ],
+  "web.issues.activity.updated": [
+    {
+      "type": 0,
+      "value": "Aggiornata"
+    }
+  ],
+  "web.issues.category.audio": [
+    {
+      "type": 0,
+      "value": "Audio"
+    }
+  ],
+  "web.issues.category.metadata": [
+    {
+      "type": 0,
+      "value": "Dettagli o immagini"
+    }
+  ],
+  "web.issues.category.otherProblem": [
+    {
+      "type": 0,
+      "value": "Altro"
+    }
+  ],
+  "web.issues.category.subtitles": [
+    {
+      "type": 0,
+      "value": "Sottotitoli"
+    }
+  ],
+  "web.issues.category.version": [
+    {
+      "type": 0,
+      "value": "Versione o edizione sbagliata"
+    }
+  ],
+  "web.issues.category.video": [
+    {
+      "type": 0,
+      "value": "Video"
+    }
+  ],
+  "web.issues.detail.actionFailed": [
+    {
+      "type": 0,
+      "value": "Si è verificato un errore. Riprova."
+    }
+  ],
+  "web.issues.detail.adminNote": [
+    {
+      "type": 0,
+      "value": "Nota dell’admin"
+    }
+  ],
+  "web.issues.detail.back": [
+    {
+      "type": 0,
+      "value": "Tutte le segnalazioni"
+    }
+  ],
+  "web.issues.detail.commentLabel": [
+    {
+      "type": 0,
+      "value": "Aggiungi un commento"
+    }
+  ],
+  "web.issues.detail.commentPlaceholder": [
+    {
+      "type": 0,
+      "value": "I commenti sono visibili solo a te e agli admin"
+    }
+  ],
+  "web.issues.detail.commentSend": [
+    {
+      "type": 0,
+      "value": "Invia commento"
+    }
+  ],
+  "web.issues.detail.dismissedAt": [
+    {
+      "type": 0,
+      "value": "Respinta"
+    }
+  ],
+  "web.issues.detail.fixedForMe": [
+    {
+      "type": 0,
+      "value": "Per me è risolto"
+    }
+  ],
+  "web.issues.detail.fixedForMeHint": [
+    {
+      "type": 0,
+      "value": "Comunica agli admin che ora per te funziona."
+    }
+  ],
+  "web.issues.detail.fixedThanks": [
+    {
+      "type": 0,
+      "value": "Grazie. Abbiamo avvisato gli admin."
+    }
+  ],
+  "web.issues.detail.loadFailed": [
+    {
+      "type": 0,
+      "value": "Impossibile caricare questa segnalazione."
+    }
+  ],
+  "web.issues.detail.notFound": [
+    {
+      "type": 0,
+      "value": "Questa segnalazione non esiste o è stata ritirata."
+    }
+  ],
+  "web.issues.detail.playbackAttached": [
+    {
+      "type": 0,
+      "value": "Sono stati inclusi i dettagli della riproduzione."
+    }
+  ],
+  "web.issues.detail.position": [
+    {
+      "type": 0,
+      "value": "Minutaggio"
+    }
+  ],
+  "web.issues.detail.reopen": [
+    {
+      "type": 0,
+      "value": "Riapri"
+    }
+  ],
+  "web.issues.detail.reopenConflict": [
+    {
+      "type": 0,
+      "value": "Un’altra segnalazione aperta riguarda già questo problema."
+    }
+  ],
+  "web.issues.detail.reopenHint": [
+    {
+      "type": 0,
+      "value": "Il problema persiste? Riapri la segnalazione."
+    }
+  ],
+  "web.issues.detail.reopened": [
+    {
+      "type": 0,
+      "value": "Segnalazione riaperta"
+    }
+  ],
+  "web.issues.detail.reported": [
+    {
+      "type": 0,
+      "value": "Inviata"
+    }
+  ],
+  "web.issues.detail.resolvedAt": [
+    {
+      "type": 0,
+      "value": "Risolta"
+    }
+  ],
+  "web.issues.detail.timeline": [
+    {
+      "type": 0,
+      "value": "Aggiornamenti"
+    }
+  ],
+  "web.issues.detail.updated": [
+    {
+      "type": 0,
+      "value": "Ultimo aggiornamento"
+    }
+  ],
+  "web.issues.detail.version": [
+    {
+      "type": 0,
+      "value": "Versione"
+    }
+  ],
+  "web.issues.detail.withdraw": [
+    {
+      "type": 0,
+      "value": "Ritira segnalazione"
+    }
+  ],
+  "web.issues.detail.withdrawConfirm.description": [
+    {
+      "type": 0,
+      "value": "La segnalazione e i tuoi commenti verranno eliminati."
+    }
+  ],
+  "web.issues.detail.withdrawConfirm.title": [
+    {
+      "type": 0,
+      "value": "Ritirare questa segnalazione?"
+    }
+  ],
+  "web.issues.detail.withdrawHint": [
+    {
+      "type": 0,
+      "value": "Rimuove la segnalazione e i tuoi commenti da questo server."
+    }
+  ],
+  "web.issues.detail.withdrawn": [
+    {
+      "type": 0,
+      "value": "Segnalazione ritirata"
+    }
+  ],
+  "web.issues.detail.yourDescription": [
+    {
+      "type": 0,
+      "value": "La tua descrizione"
+    }
+  ],
+  "web.issues.list.empty.detail": [
+    {
+      "type": 0,
+      "value": "Se qualcosa non si riproduce bene o sembra sbagliato, scegli Segnala un problema dal menu di un titolo o dal player."
+    }
+  ],
+  "web.issues.list.empty.title": [
+    {
+      "type": 0,
+      "value": "Ancora nessuna segnalazione"
+    }
+  ],
+  "web.issues.list.filter.all": [
+    {
+      "type": 0,
+      "value": "Tutte"
+    }
+  ],
+  "web.issues.list.filter.label": [
+    {
+      "type": 0,
+      "value": "Filtra per stato"
+    }
+  ],
+  "web.issues.list.loadFailed": [
+    {
+      "type": 0,
+      "value": "Impossibile caricare le tue segnalazioni."
+    }
+  ],
+  "web.issues.list.loadMore": [
+    {
+      "type": 0,
+      "value": "Carica altre"
+    }
+  ],
+  "web.issues.list.loadingMore": [
+    {
+      "type": 0,
+      "value": "Caricamento…"
+    }
+  ],
+  "web.issues.list.noMatches": [
+    {
+      "type": 0,
+      "value": "Nessuna segnalazione con questo stato"
+    }
+  ],
+  "web.issues.list.rowDetail": [
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "category"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.issues.list.rowDetailNoTarget": [
+    {
+      "type": 1,
+      "value": "category"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.issues.notice.dismissed": [
+    {
+      "type": 0,
+      "value": "La tua segnalazione è stata respinta"
+    }
+  ],
+  "web.issues.notice.dismissedNote": [
+    {
+      "type": 0,
+      "value": "Respinta: "
+    },
+    {
+      "type": 1,
+      "value": "note"
+    }
+  ],
+  "web.issues.notice.reply": [
+    {
+      "type": 0,
+      "value": "Un admin ha risposto alla tua segnalazione"
+    }
+  ],
+  "web.issues.notice.replyNote": [
+    {
+      "type": 0,
+      "value": "Risposta dell’admin: "
+    },
+    {
+      "type": 1,
+      "value": "note"
+    }
+  ],
+  "web.issues.notice.resolved": [
+    {
+      "type": 0,
+      "value": "La tua segnalazione è stata risolta"
+    }
+  ],
+  "web.issues.notice.resolvedNote": [
+    {
+      "type": 0,
+      "value": "Risolta: "
+    },
+    {
+      "type": 1,
+      "value": "note"
+    }
+  ],
+  "web.issues.notice.subjectEpisode": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "code"
+    }
+  ],
+  "web.issues.notice.subjectSeason": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " · Stagione "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    }
+  ],
+  "web.issues.notice.untitled": [
+    {
+      "type": 0,
+      "value": "Una tua segnalazione"
+    }
+  ],
+  "web.issues.page.subtitle": [
+    {
+      "type": 0,
+      "value": "Le segnalazioni che hai inviato su questo server."
+    }
+  ],
+  "web.issues.page.title": [
+    {
+      "type": 0,
+      "value": "Segnalazioni"
+    }
+  ],
+  "web.issues.receipt.detail": [
+    {
+      "type": 0,
+      "value": "Non puoi più aprire questo titolo, quindi viene mostrato solo lo stato della segnalazione."
+    }
+  ],
+  "web.issues.receipt.title": [
+    {
+      "type": 0,
+      "value": "Un titolo che non puoi più aprire"
+    }
+  ],
+  "web.issues.report.categoryLabel": [
+    {
+      "type": 0,
+      "value": "Qual è il problema?"
+    }
+  ],
+  "web.issues.report.description": [
+    {
+      "type": 0,
+      "value": "Fai sapere agli admin qual è il problema. Le altre persone su questo server non la vedono."
+    }
+  ],
+  "web.issues.report.descriptionChannels": [
+    {
+      "type": 0,
+      "value": "Fai sapere agli admin qual è il problema. Le altre persone su questo server non la vedono in Silo, ma viene anche inviata, con il tuo nome, ai canali di notifica usati dagli admin."
+    }
+  ],
+  "web.issues.report.descriptionTracker": [
+    {
+      "type": 0,
+      "value": "Fai sapere agli admin qual è il problema. Le altre persone su questo server non la vedono. Viene anche inviata, con il tuo nome, al sistema di tracciamento delle segnalazioni usato dagli admin."
+    }
+  ],
+  "web.issues.report.descriptionTrackerAndChannels": [
+    {
+      "type": 0,
+      "value": "Fai sapere agli admin qual è il problema. Le altre persone su questo server non la vedono in Silo, ma viene anche inviata, con il tuo nome, al sistema di tracciamento delle segnalazioni e ai canali di notifica usati dagli admin."
+    }
+  ],
+  "web.issues.report.error.disabled": [
+    {
+      "type": 0,
+      "value": "Le segnalazioni sono disattivate su questo server."
+    }
+  ],
+  "web.issues.report.error.generic": [
+    {
+      "type": 0,
+      "value": "Impossibile inviare la segnalazione. Riprova."
+    }
+  ],
+  "web.issues.report.error.later": [
+    {
+      "type": 0,
+      "value": "Al momento non puoi inviare altre segnalazioni. Riprova più tardi."
+    }
+  ],
+  "web.issues.report.error.quota": [
+    {
+      "type": 0,
+      "value": "Hai troppe segnalazioni aperte. Potrai inviarne altre quando alcune saranno risolte."
+    }
+  ],
+  "web.issues.report.error.unavailable": [
+    {
+      "type": 0,
+      "value": "Questo titolo non è più disponibile per te."
+    }
+  ],
+  "web.issues.report.noteLabel": [
+    {
+      "type": 0,
+      "value": "Dettagli (facoltativi)"
+    }
+  ],
+  "web.issues.report.noteLabelRequired": [
+    {
+      "type": 0,
+      "value": "Dettagli"
+    }
+  ],
+  "web.issues.report.notePlaceholder": [
+    {
+      "type": 0,
+      "value": "Ad esempio, l’audio non è sincronizzato dopo la sigla iniziale"
+    }
+  ],
+  "web.issues.report.noteRequiredHint": [
+    {
+      "type": 0,
+      "value": "Descrivi il problema per segnalarlo in Altro."
+    }
+  ],
+  "web.issues.report.noteTooLong": [
+    {
+      "type": 0,
+      "value": "Non superare i "
+    },
+    {
+      "type": 1,
+      "value": "max"
+    },
+    {
+      "type": 0,
+      "value": " caratteri."
+    }
+  ],
+  "web.issues.report.playbackIncluded": [
+    {
+      "type": 0,
+      "value": "I dettagli della riproduzione (versione e minutaggio) vengono inclusi per gli admin."
+    }
+  ],
+  "web.issues.report.send": [
+    {
+      "type": 0,
+      "value": "Invia segnalazione"
+    }
+  ],
+  "web.issues.report.sending": [
+    {
+      "type": 0,
+      "value": "Invio…"
+    }
+  ],
+  "web.issues.report.sent.description": [
+    {
+      "type": 0,
+      "value": "Grazie. Riceverai una notifica quando un admin risponderà o la aggiornerà."
+    }
+  ],
+  "web.issues.report.sent.title": [
+    {
+      "type": 0,
+      "value": "Segnalazione inviata"
+    }
+  ],
+  "web.issues.report.sent.view": [
+    {
+      "type": 0,
+      "value": "Vedi segnalazione"
+    }
+  ],
+  "web.issues.report.subjectAtPosition": [
+    {
+      "type": 1,
+      "value": "subject"
+    },
+    {
+      "type": 0,
+      "value": " · a "
+    },
+    {
+      "type": 1,
+      "value": "position"
+    }
+  ],
+  "web.issues.report.title": [
+    {
+      "type": 0,
+      "value": "Segnala un problema"
+    }
+  ],
+  "web.issues.report.versionLabel": [
+    {
+      "type": 0,
+      "value": "Versione"
+    }
+  ],
+  "web.issues.sidebar.label": [
+    {
+      "type": 0,
+      "value": "Segnalazioni"
+    }
+  ],
+  "web.issues.status.dismissed": [
+    {
+      "type": 0,
+      "value": "Respinta"
+    }
+  ],
+  "web.issues.status.open": [
+    {
+      "type": 0,
+      "value": "Aperta"
+    }
+  ],
+  "web.issues.status.resolved": [
+    {
+      "type": 0,
+      "value": "Risolta"
+    }
+  ],
+  "web.issues.target.episodeWithTitle": [
+    {
+      "type": 1,
+      "value": "code"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.issues.target.season": [
+    {
+      "type": 0,
+      "value": "Stagione "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    }
+  ],
+  "web.issues.target.titleWithDetail": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    }
+  ],
+  "web.issues.target.untitled": [
+    {
+      "type": 0,
+      "value": "Senza titolo"
+    }
+  ],
+  "web.issues.version.all": [
+    {
+      "type": 0,
+      "value": "Tutte le versioni"
+    }
+  ],
+  "web.issues.version.editionQuality": [
+    {
+      "type": 1,
+      "value": "edition"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "quality"
+    }
+  ],
+  "web.issues.version.part": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": " · Parte "
+    },
+    {
+      "type": 1,
+      "value": "part"
+    }
+  ],
+  "web.issues.version.unnamed": [
+    {
+      "type": 0,
+      "value": "Versione specifica"
+    }
+  ],
+  "web.item.arrangeSeasons.addSeason": [
+    {
+      "type": 0,
+      "value": "Aggiungi stagione"
+    }
+  ],
+  "web.item.arrangeSeasons.clear": [
+    {
+      "type": 0,
+      "value": "Cancella"
+    }
+  ],
+  "web.item.arrangeSeasons.conflictInline": [
+    {
+      "type": 0,
+      "value": "Qualcun altro ha modificato le stagioni di questa serie dopo che le hai aperte. Salva di nuovo per sostituire le sue modifiche, oppure ricomincia."
+    }
+  ],
+  "web.item.arrangeSeasons.custom": [
+    {
+      "type": 0,
+      "value": "Personalizzato"
+    }
+  ],
+  "web.item.arrangeSeasons.delete": [
+    {
+      "type": 0,
+      "value": "Elimina stagione"
+    }
+  ],
+  "web.item.arrangeSeasons.deleteBody": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Il suo episodio viene spostato"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "I suoi "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " di episodi vengono spostati"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "I suoi "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episodi vengono spostati"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " in "
+    },
+    {
+      "type": 1,
+      "value": "heir"
+    },
+    {
+      "type": 0,
+      "value": ". Nulla viene eliminato dal disco."
+    }
+  ],
+  "web.item.arrangeSeasons.deleteConfirm": [
+    {
+      "type": 0,
+      "value": "Elimina stagione"
+    }
+  ],
+  "web.item.arrangeSeasons.deleteTitle": [
+    {
+      "type": 0,
+      "value": "Eliminare "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": "?"
+    }
+  ],
+  "web.item.arrangeSeasons.descriptionLabel": [
+    {
+      "type": 0,
+      "value": "Descrizione"
+    }
+  ],
+  "web.item.arrangeSeasons.descriptionPlaceholder": [
+    {
+      "type": 0,
+      "value": "Scrivi una descrizione per questa stagione"
+    }
+  ],
+  "web.item.arrangeSeasons.discard": [
+    {
+      "type": 0,
+      "value": "Scarta"
+    }
+  ],
+  "web.item.arrangeSeasons.discardBody": [
+    {
+      "type": 0,
+      "value": "Le stagioni restano com’erano quando le hai aperte."
+    }
+  ],
+  "web.item.arrangeSeasons.discardTitle": [
+    {
+      "type": 0,
+      "value": "Scartare le modifiche?"
+    }
+  ],
+  "web.item.arrangeSeasons.drag": [
+    {
+      "type": 0,
+      "value": "Trascina "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.item.arrangeSeasons.dragMany": [
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " episodi"
+    }
+  ],
+  "web.item.arrangeSeasons.dragTip": [
+    {
+      "type": 0,
+      "value": "Suggerimento: trascina una riga selezionata su una stagione"
+    }
+  ],
+  "web.item.arrangeSeasons.empty": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "names"
+            },
+            {
+              "type": 0,
+              "value": " è vuota. Chi guarda non la vedrà finché non conterrà un episodio."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 1,
+              "value": "names"
+            },
+            {
+              "type": 0,
+              "value": " sono vuote. Chi guarda non le vedrà finché non conterranno un episodio."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "names"
+            },
+            {
+              "type": 0,
+              "value": " sono vuote. Chi guarda non le vedrà finché non conterranno un episodio."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.item.arrangeSeasons.episodeCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episodio"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " di episodi"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episodi"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.item.arrangeSeasons.failed": [
+    {
+      "type": 0,
+      "value": "Impossibile caricare le stagioni. Verifica che i provider di metadati siano raggiungibili."
+    }
+  ],
+  "web.item.arrangeSeasons.footer": [
+    {
+      "type": 0,
+      "value": "La cronologia di visione resta associata a ogni episodio. I file sul disco non vengono mai rinominati né spostati."
+    }
+  ],
+  "web.item.arrangeSeasons.from": [
+    {
+      "type": 0,
+      "value": "Episodi da "
+    },
+    {
+      "type": 1,
+      "value": "order"
+    }
+  ],
+  "web.item.arrangeSeasons.fromCode": [
+    {
+      "type": 0,
+      "value": "da "
+    },
+    {
+      "type": 8,
+      "value": "mono",
+      "children": [
+        {
+          "type": 1,
+          "value": "provider"
+        },
+        {
+          "type": 0,
+          "value": " "
+        },
+        {
+          "type": 1,
+          "value": "episode"
+        }
+      ]
+    }
+  ],
+  "web.item.arrangeSeasons.fromProvider": [
+    {
+      "type": 0,
+      "value": "Da "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": ", stagione "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    }
+  ],
+  "web.item.arrangeSeasons.keepEditing": [
+    {
+      "type": 0,
+      "value": "Continua a modificare"
+    }
+  ],
+  "web.item.arrangeSeasons.metaNoteNoProvider": [
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " non ha dettagli per la stagione "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": ". Un titolo, una descrizione o un poster che aggiungi qui restano associati a questa stagione ovunque venga spostata."
+    }
+  ],
+  "web.item.arrangeSeasons.metaNoteSeasons": [
+    {
+      "type": 0,
+      "value": "I dettagli della stagione provengono da "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " in base al numero di stagione. Se sposti questa stagione, assume i dettagli del nuovo numero; un titolo, una descrizione o un poster personalizzati restano associati alla stagione."
+    }
+  ],
+  "web.item.arrangeSeasons.moveTo": [
+    {
+      "type": 0,
+      "value": "Sposta in…"
+    }
+  ],
+  "web.item.arrangeSeasons.moved": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episodio spostato in "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " di episodi spostati in "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episodi spostati in "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.item.arrangeSeasons.newSeason": [
+    {
+      "type": 0,
+      "value": "Nuova stagione"
+    }
+  ],
+  "web.item.arrangeSeasons.noEpisodes": [
+    {
+      "type": 0,
+      "value": "Ancora nessun episodio. Seleziona gli episodi in un’altra stagione e spostali qui, oppure trascinali su questa stagione."
+    }
+  ],
+  "web.item.arrangeSeasons.noFile": [
+    {
+      "type": 0,
+      "value": "Nessun file"
+    }
+  ],
+  "web.item.arrangeSeasons.none": [
+    {
+      "type": 0,
+      "value": "Nessuna"
+    }
+  ],
+  "web.item.arrangeSeasons.placedAutomatically": [
+    {
+      "type": 0,
+      "value": "Posizionato automaticamente"
+    }
+  ],
+  "web.item.arrangeSeasons.posterFailed": [
+    {
+      "type": 0,
+      "value": "Impossibile caricare il poster. Usa un’immagine JPEG, PNG o WebP di massimo 10 MB."
+    }
+  ],
+  "web.item.arrangeSeasons.posterNone": [
+    {
+      "type": 0,
+      "value": "Nessun poster"
+    }
+  ],
+  "web.item.arrangeSeasons.posterRemove": [
+    {
+      "type": 0,
+      "value": "Rimuovi"
+    }
+  ],
+  "web.item.arrangeSeasons.posterReplace": [
+    {
+      "type": 0,
+      "value": "Sostituisci"
+    }
+  ],
+  "web.item.arrangeSeasons.posterUpload": [
+    {
+      "type": 0,
+      "value": "Carica poster"
+    }
+  ],
+  "web.item.arrangeSeasons.rename": [
+    {
+      "type": 0,
+      "value": "Rinomina stagione"
+    }
+  ],
+  "web.item.arrangeSeasons.save": [
+    {
+      "type": 0,
+      "value": "Salva stagioni"
+    }
+  ],
+  "web.item.arrangeSeasons.seasonCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " stagione"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " di stagioni"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " stagioni"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.item.arrangeSeasons.seasonTitled": [
+    {
+      "type": 0,
+      "value": "Stagione "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.item.arrangeSeasons.seasons": [
+    {
+      "type": 0,
+      "value": "Stagioni"
+    }
+  ],
+  "web.item.arrangeSeasons.seasonsHint": [
+    {
+      "type": 0,
+      "value": "Trascina per riordinare · rilascia qui gli episodi"
+    }
+  ],
+  "web.item.arrangeSeasons.select": [
+    {
+      "type": 0,
+      "value": "Seleziona "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.item.arrangeSeasons.selected": [
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " selezionati"
+    }
+  ],
+  "web.item.arrangeSeasons.specialsMeta": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episodio"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " di episodi"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episodi"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " · stagione 0"
+    }
+  ],
+  "web.item.arrangeSeasons.splitHere": [
+    {
+      "type": 0,
+      "value": "Nuova stagione da qui"
+    }
+  ],
+  "web.item.arrangeSeasons.splitTitle": [
+    {
+      "type": 0,
+      "value": "Inizia una nuova stagione con questo episodio"
+    }
+  ],
+  "web.item.arrangeSeasons.startOver": [
+    {
+      "type": 0,
+      "value": "Ricomincia"
+    }
+  ],
+  "web.item.arrangeSeasons.startOverBody": [
+    {
+      "type": 0,
+      "value": "Le modifiche andranno perse e le stagioni ripartiranno dall’ordine."
+    }
+  ],
+  "web.item.arrangeSeasons.titleDefault": [
+    {
+      "type": 0,
+      "value": "Predefinito"
+    }
+  ],
+  "web.item.arrangeSeasons.titleLabel": [
+    {
+      "type": 0,
+      "value": "Titolo"
+    }
+  ],
+  "web.item.arrangeSeasons.useProvider": [
+    {
+      "type": 0,
+      "value": "Usa quello di "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    }
+  ],
   "web.item.card.addedAgo": [
     {
       "type": 0,
@@ -134720,6 +138061,36 @@
       "value": "Verranno sbloccati tutti i campi di questa serie e aggiornati i metadati dai tuoi provider. Le modifiche manuali alla serie verranno sovrascritte. Le stagioni e gli episodi bloccati mantengono le loro modifiche."
     }
   ],
+  "web.item.editMetadata.resetReorderedSeries": [
+    {
+      "type": 0,
+      "value": "Questa serie usa un proprio ordine degli episodi, quindi "
+    },
+    {
+      "type": 1,
+      "value": "reset"
+    },
+    {
+      "type": 0,
+      "value": " funziona solo sull’intera serie. Per cambiare l’ordine, apri la serie e scegli "
+    },
+    {
+      "type": 1,
+      "value": "manage"
+    },
+    {
+      "type": 0,
+      "value": " → "
+    },
+    {
+      "type": 1,
+      "value": "episode_order"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
   "web.item.editMetadata.resetToProvider": [
     {
       "type": 0,
@@ -134742,6 +138113,28 @@
     {
       "type": 0,
       "value": "Durata (min)"
+    }
+  ],
+  "web.item.editMetadata.saveBar.label": [
+    {
+      "type": 0,
+      "value": "Modifiche non salvate: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.item.editMetadata.saveBar.saveShort": [
+    {
+      "type": 0,
+      "value": "Salva"
+    }
+  ],
+  "web.item.editMetadata.saveBar.title": [
+    {
+      "type": 0,
+      "value": "Modifiche non salvate"
     }
   ],
   "web.item.editMetadata.saveChanges": [
@@ -134882,6 +138275,924 @@
       "value": "Modifica metadati persona"
     }
   ],
+  "web.item.episodeOrder.airedOrder": [
+    {
+      "type": 0,
+      "value": "ordine di messa in onda"
+    }
+  ],
+  "web.item.episodeOrder.appliedBody": [
+    {
+      "type": 0,
+      "value": "Silo sta rinumerando gli episodi. La cronologia di visione resta associata a ciascun episodio."
+    }
+  ],
+  "web.item.episodeOrder.appliedDone": [
+    {
+      "type": 0,
+      "value": "Rinumerazione di "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " completata"
+    }
+  ],
+  "web.item.episodeOrder.apply": [
+    {
+      "type": 0,
+      "value": "Applica ordine"
+    }
+  ],
+  "web.item.episodeOrder.applyFailed": [
+    {
+      "type": 0,
+      "value": "L’ordine è stato salvato, ma la rinumerazione di "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " non è riuscita. Aggiorna la serie per riprovare."
+    }
+  ],
+  "web.item.episodeOrder.applying": [
+    {
+      "type": 0,
+      "value": "Rinumerazione di "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "…"
+    }
+  ],
+  "web.item.episodeOrder.change": [
+    {
+      "type": 0,
+      "value": "Cambia"
+    }
+  ],
+  "web.item.episodeOrder.conflictInline": [
+    {
+      "type": 0,
+      "value": "Qualcun altro ha cambiato l’ordine degli episodi di questa serie dopo che l’hai aperta. Rivedi la tua scelta, poi applicala di nuovo per sostituirlo."
+    }
+  ],
+  "web.item.episodeOrder.conflictInlineNow": [
+    {
+      "type": 0,
+      "value": "Qualcun altro ha cambiato l’ordine degli episodi di questa serie dopo che l’hai aperta. Ora è "
+    },
+    {
+      "type": 1,
+      "value": "order"
+    },
+    {
+      "type": 0,
+      "value": ". Rivedi la tua scelta, poi applicala di nuovo per sostituirlo."
+    }
+  ],
+  "web.item.episodeOrder.description": [
+    {
+      "type": 0,
+      "value": "Scegli quale ordine del provider Silo usa per questa serie e come sono disposte le sue stagioni."
+    }
+  ],
+  "web.item.episodeOrder.discardBody": [
+    {
+      "type": 0,
+      "value": "La serie mantiene l’ordine degli episodi attuale."
+    }
+  ],
+  "web.item.episodeOrder.files.compact": [
+    {
+      "type": 0,
+      "value": "Nomi dei file: "
+    },
+    {
+      "type": 1,
+      "value": "naming"
+    }
+  ],
+  "web.item.episodeOrder.files.fit": [
+    {
+      "type": 1,
+      "value": "matched"
+    },
+    {
+      "type": 0,
+      "value": " su "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    },
+    {
+      "type": 0,
+      "value": " file collocati"
+    }
+  ],
+  "web.item.episodeOrder.files.fitsAll": [
+    {
+      "type": 0,
+      "value": "Tutti i file collocati"
+    }
+  ],
+  "web.item.episodeOrder.files.help": [
+    {
+      "type": 0,
+      "value": "Come Silo legge i nomi dei file: S02E05 è la stagione 2, episodio 5 di questo ordine. Ogni episodio va poi dove lo colloca l’ordine sopra."
+    }
+  ],
+  "web.item.episodeOrder.files.label": [
+    {
+      "type": 0,
+      "value": "Nomi dei file"
+    }
+  ],
+  "web.item.episodeOrder.files.titlesMatch": [
+    {
+      "type": 1,
+      "value": "matches"
+    },
+    {
+      "type": 0,
+      "value": " su "
+    },
+    {
+      "type": 1,
+      "value": "titled"
+    },
+    {
+      "type": 0,
+      "value": " titoli dei file corrispondono"
+    }
+  ],
+  "web.item.episodeOrder.footer": [
+    {
+      "type": 0,
+      "value": "Cronologia di visione, avanzamento e valutazioni restano associati a ciascun episodio. I file sul disco non vengono mai rinominati né spostati."
+    }
+  ],
+  "web.item.episodeOrder.kind.absolute": [
+    {
+      "type": 0,
+      "value": "Numerazione continua"
+    }
+  ],
+  "web.item.episodeOrder.kind.aired": [
+    {
+      "type": 0,
+      "value": "Messa in onda"
+    }
+  ],
+  "web.item.episodeOrder.kind.alternate": [
+    {
+      "type": 0,
+      "value": "Alternativo"
+    }
+  ],
+  "web.item.episodeOrder.kind.digital": [
+    {
+      "type": 0,
+      "value": "Digitale"
+    }
+  ],
+  "web.item.episodeOrder.kind.dvd": [
+    {
+      "type": 0,
+      "value": "DVD"
+    }
+  ],
+  "web.item.episodeOrder.kind.production": [
+    {
+      "type": 0,
+      "value": "Produzione"
+    }
+  ],
+  "web.item.episodeOrder.kind.storyArc": [
+    {
+      "type": 0,
+      "value": "Archi narrativi"
+    }
+  ],
+  "web.item.episodeOrder.kind.tv": [
+    {
+      "type": 0,
+      "value": "TV"
+    }
+  ],
+  "web.item.episodeOrder.layout.absolute": [
+    {
+      "type": 0,
+      "value": "Stagione unica"
+    }
+  ],
+  "web.item.episodeOrder.layout.absoluteBody": [
+    {
+      "type": 0,
+      "value": "Una sola stagione, con episodi numerati da 1 in questo ordine. Gli speciali restano separati."
+    }
+  ],
+  "web.item.episodeOrder.layout.custom": [
+    {
+      "type": 0,
+      "value": "Organizza manualmente"
+    }
+  ],
+  "web.item.episodeOrder.layout.customBody": [
+    {
+      "type": 0,
+      "value": "Parti da questo ordine, poi aggiungi, rimuovi, rinomina e riempi le stagioni da te."
+    }
+  ],
+  "web.item.episodeOrder.layout.label": [
+    {
+      "type": 0,
+      "value": "Disposizione stagioni"
+    }
+  ],
+  "web.item.episodeOrder.layout.seasons": [
+    {
+      "type": 0,
+      "value": "Stagioni del provider"
+    }
+  ],
+  "web.item.episodeOrder.layout.seasonsBody": [
+    {
+      "type": 0,
+      "value": "Mantiene le stagioni come le elenca "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " in questo ordine."
+    }
+  ],
+  "web.item.episodeOrder.namedOrder": [
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " “"
+    },
+    {
+      "type": 1,
+      "value": "order"
+    },
+    {
+      "type": 0,
+      "value": "”"
+    }
+  ],
+  "web.item.episodeOrder.order.defaultName": [
+    {
+      "type": 0,
+      "value": "Ordine di messa in onda"
+    }
+  ],
+  "web.item.episodeOrder.order.episodes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episodio"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " di episodi"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episodi"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.item.episodeOrder.order.failed": [
+    {
+      "type": 0,
+      "value": "Impossibile caricare gli ordini di questo provider. Riprova più tardi."
+    }
+  ],
+  "web.item.episodeOrder.order.help": [
+    {
+      "type": 0,
+      "value": "Da dove provengono stagioni, numeri e titoli degli episodi."
+    }
+  ],
+  "web.item.episodeOrder.order.helpLibrary": [
+    {
+      "type": 0,
+      "value": "Scegli TVDB o TMDB in Sorgente per usare un altro ordine."
+    }
+  ],
+  "web.item.episodeOrder.order.label": [
+    {
+      "type": 0,
+      "value": "Ordine"
+    }
+  ],
+  "web.item.episodeOrder.order.seasons": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " stagione"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " di stagioni"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " stagioni"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.item.episodeOrder.order.unsupported": [
+    {
+      "type": 0,
+      "value": "Il plugin di questo provider offre solo il suo ordine predefinito."
+    }
+  ],
+  "web.item.episodeOrder.preview.empty": [
+    {
+      "type": 0,
+      "value": "Né TVDB né TMDB hanno restituito episodi per questa serie, quindi mantiene i numeri dei nomi dei file."
+    }
+  ],
+  "web.item.episodeOrder.preview.failed": [
+    {
+      "type": 0,
+      "value": "Impossibile caricare l’anteprima. Verifica che i provider di metadati siano raggiungibili."
+    }
+  ],
+  "web.item.episodeOrder.preview.fallback": [
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " non ha episodi per questa serie, quindi segue "
+    },
+    {
+      "type": 1,
+      "value": "other"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.item.episodeOrder.preview.hideFiles": [
+    {
+      "type": 0,
+      "value": "Nascondi file"
+    }
+  ],
+  "web.item.episodeOrder.preview.loading": [
+    {
+      "type": 0,
+      "value": "Caricamento dell’anteprima…"
+    }
+  ],
+  "web.item.episodeOrder.preview.moreFiles": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "e "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " altro"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "e altri "
+            },
+            {
+              "type": 7
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "e altri "
+            },
+            {
+              "type": 7
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.item.episodeOrder.preview.readAs": [
+    {
+      "type": 0,
+      "value": "Leggi i file come "
+    },
+    {
+      "type": 1,
+      "value": "order"
+    }
+  ],
+  "web.item.episodeOrder.preview.showFiles": [
+    {
+      "type": 0,
+      "value": "Mostra file"
+    }
+  ],
+  "web.item.episodeOrder.preview.specialsWithFile": [
+    {
+      "type": 0,
+      "value": "File per "
+    },
+    {
+      "type": 1,
+      "value": "linked"
+    },
+    {
+      "type": 0,
+      "value": " su "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " speciale"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " di speciali"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " speciali"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.item.episodeOrder.preview.titleMismatch": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " file verrebbe riprodotto con il titolo di un altro episodio"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " di file verrebbero riprodotti con il titolo di un altro episodio"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " file verrebbero riprodotti con il titolo di un altro episodio"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.item.episodeOrder.preview.titleMismatchBody": [
+    {
+      "type": 0,
+      "value": "I loro numeri corrispondono a questo ordine, ma i titoli nei loro nomi appartengono ad altri episodi. Probabilmente sono nominati secondo un altro ordine."
+    }
+  ],
+  "web.item.episodeOrder.preview.unmatchedTitle": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " file non rientra in questo ordine e non verrà collocato"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " di file non rientrano in questo ordine e non verranno collocati"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " file non rientrano in questo ordine e non verranno collocati"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.item.episodeOrder.preview.withFile": [
+    {
+      "type": 0,
+      "value": "File per "
+    },
+    {
+      "type": 1,
+      "value": "linked"
+    },
+    {
+      "type": 0,
+      "value": " su "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episodio"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " di episodi"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episodi"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.item.episodeOrder.providerOrder": [
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "order"
+    }
+  ],
+  "web.item.episodeOrder.readOnlyHint": [
+    {
+      "type": 0,
+      "value": "Per spostare episodi, dividere stagioni o rinominarle, scegli Organizza manualmente."
+    }
+  ],
+  "web.item.episodeOrder.refreshSeries": [
+    {
+      "type": 0,
+      "value": "Aggiorna serie"
+    }
+  ],
+  "web.item.episodeOrder.renumbering": [
+    {
+      "type": 0,
+      "value": "Rinumerazione…"
+    }
+  ],
+  "web.item.episodeOrder.saveFailed": [
+    {
+      "type": 0,
+      "value": "Impossibile salvare l’ordine degli episodi."
+    }
+  ],
+  "web.item.episodeOrder.savedNotApplied": [
+    {
+      "type": 0,
+      "value": "L’ordine degli episodi è stato salvato, ma la rinumerazione non è partita."
+    }
+  ],
+  "web.item.episodeOrder.source.label": [
+    {
+      "type": 0,
+      "value": "Sorgente"
+    }
+  ],
+  "web.item.episodeOrder.source.library": [
+    {
+      "type": 0,
+      "value": "Predefinito della libreria · "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    }
+  ],
+  "web.item.episodeOrder.source.libraryBody": [
+    {
+      "type": 0,
+      "value": "Usa l’ordine predefinito di "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " e "
+    },
+    {
+      "type": 1,
+      "value": "other"
+    },
+    {
+      "type": 0,
+      "value": " quando "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " non ha episodi per questa serie."
+    }
+  ],
+  "web.item.episodeOrder.source.tmdbBody": [
+    {
+      "type": 0,
+      "value": "Stagioni predefinite o uno dei gruppi di episodi di TMDB."
+    }
+  ],
+  "web.item.episodeOrder.source.tvdbBody": [
+    {
+      "type": 0,
+      "value": "Ordine di messa in onda, DVD, assoluto o alternativo (tipi di stagione TVDB)."
+    }
+  ],
+  "web.item.episodeOrder.summary": [
+    {
+      "type": 0,
+      "value": "Ordine degli episodi: "
+    },
+    {
+      "type": 1,
+      "value": "summary"
+    }
+  ],
+  "web.item.episodeOrder.summaryAbsolute": [
+    {
+      "type": 1,
+      "value": "order"
+    },
+    {
+      "type": 0,
+      "value": " · stagione unica"
+    }
+  ],
+  "web.item.episodeOrder.summaryCustom": [
+    {
+      "type": 1,
+      "value": "order"
+    },
+    {
+      "type": 0,
+      "value": " · organizzato manualmente"
+    }
+  ],
+  "web.item.episodeOrder.summaryFiles": [
+    {
+      "type": 1,
+      "value": "order"
+    },
+    {
+      "type": 0,
+      "value": " · file nominati secondo "
+    },
+    {
+      "type": 1,
+      "value": "files"
+    }
+  ],
+  "web.item.episodeOrder.summaryLibrary": [
+    {
+      "type": 1,
+      "value": "summary"
+    },
+    {
+      "type": 0,
+      "value": " (predefinito della libreria)"
+    }
+  ],
+  "web.item.episodeOrder.title": [
+    {
+      "type": 0,
+      "value": "Ordine degli episodi"
+    }
+  ],
+  "web.item.episodeOrder.unplacedShort": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " file non verrà collocato"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " di file non verranno collocati"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " file non verranno collocati"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.item.images.allProviders": [
     {
       "type": 0,
@@ -134904,6 +139215,12 @@
     {
       "type": 0,
       "value": "Applica poster"
+    }
+  ],
+  "web.item.images.applyStill": [
+    {
+      "type": 0,
+      "value": "Applica fotogramma"
     }
   ],
   "web.item.images.backdrops": [
@@ -134976,6 +139293,12 @@
       "value": "Vedi un solo poster? Controlla gli aggiornamenti dei plugin e aggiorna TMDB e TVDB per caricare le gallerie complete delle stagioni."
     }
   ],
+  "web.item.images.stills": [
+    {
+      "type": 0,
+      "value": "Fotogrammi"
+    }
+  ],
   "web.item.images.textless": [
     {
       "type": 0,
@@ -135010,6 +139333,12 @@
     {
       "type": 0,
       "value": "Carica poster"
+    }
+  ],
+  "web.item.images.uploadStill": [
+    {
+      "type": 0,
+      "value": "Carica fotogramma"
     }
   ],
   "web.item.images.uploading": [
@@ -137540,6 +141869,18 @@
     {
       "type": 0,
       "value": "Impossibile salvare i marcatori"
+    }
+  ],
+  "web.metadataManager.page.subtitle": [
+    {
+      "type": 0,
+      "value": "Modifica i dettagli di film e serie nelle tue librerie, e blocca ciò che un aggiornamento deve mantenere."
+    }
+  ],
+  "web.metadataManager.page.title": [
+    {
+      "type": 0,
+      "value": "Gestione metadati"
     }
   ],
   "web.notifications.inbox.dayOlder": [
@@ -146820,6 +151161,12 @@
       "value": "Film"
     }
   ],
+  "web.search.typePodcast": [
+    {
+      "type": 0,
+      "value": "Podcast"
+    }
+  ],
   "web.search.typeSeason": [
     {
       "type": 0,
@@ -153209,13 +157556,13 @@
   "web.settings.notifications.episodes.enableHint": [
     {
       "type": 0,
-      "value": "Interruttore generale per questo profilo"
+      "value": "Interruttore generale per questo profilo, inclusi gli aggiornamenti sui problemi segnalati"
     }
   ],
   "web.settings.notifications.episodes.nextUpDescription": [
     {
       "type": 0,
-      "value": "Ricevi una notifica quando arriva un nuovo episodio di una serie con cui sei in pari, o quando arriva un titolo che hai aggiunto a Da guardare o che hai richiesto."
+      "value": "Ricevi una notifica quando arriva un nuovo episodio di una serie con cui sei in pari, quando arriva un titolo che hai aggiunto a Da guardare o che hai richiesto, o quando un admin aggiorna un problema dei contenuti che hai segnalato."
     }
   ],
   "web.settings.notifications.episodes.seriesLink": [
@@ -153496,6 +157843,12 @@
     {
       "type": 0,
       "value": "Preferiti"
+    }
+  ],
+  "web.settings.notifications.reason.issues": [
+    {
+      "type": 0,
+      "value": "Problemi segnalati"
     }
   ],
   "web.settings.notifications.reason.nextUp": [
@@ -162103,6 +166456,12 @@
       "value": "Navigazione principale"
     }
   ],
+  "web.shell.sidebar.metadataManager": [
+    {
+      "type": 0,
+      "value": "Gestione metadati"
+    }
+  ],
   "web.shell.sidebar.notifications": [
     {
       "type": 0,
@@ -162281,6 +166640,12 @@
     {
       "type": 0,
       "value": "Attiva sottotitoli"
+    }
+  ],
+  "web.subtitles.menu.generateWithAi": [
+    {
+      "type": 0,
+      "value": "Genera sottotitoli con l’AI…"
     }
   ],
   "web.subtitles.menu.heading": [

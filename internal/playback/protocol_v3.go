@@ -563,6 +563,11 @@ const TerminalBitratePolicyUnavailableV3 = "bitrate_policy_unavailable"
 // it, so a client sees it only when no version plays.
 const TerminalNoAlternateVersionV3 = "no_alternate_version"
 
+// TerminalTranscodingDisabledV3 reports that the version needs a video
+// transcode and transcoding is off, on the server or for the viewer's account.
+// Another version may play without one.
+const TerminalTranscodingDisabledV3 = "transcoding_disabled"
+
 // TerminalSubtitleConversionUnsupportedV3 reports that the selected subtitle
 // cannot be delivered: its format cannot meet the fidelity policy, or it needs
 // a burn-in transcode the source cannot take.

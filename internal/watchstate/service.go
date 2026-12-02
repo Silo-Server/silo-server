@@ -328,10 +328,20 @@ func (s *Service) RecordImportedWatchWithSource(
 	if err != nil {
 		return false, err
 	}
+	// History first: adding it again for the same watched time is a no-op,
+	// and progress is what callers compare a redelivered event against
+	// (webhook sync's stale check). If the history write fails, progress
+	// stays as it was, so the event still looks new and its retry writes
+	// both (#5525). A provider that stamps events on receipt (Plex) gives a
+	// retry a new watched time, so only same-second dedup applies to it.
+	added, err := s.addImportedHistoryIfMissingWithSource(ctx, store, profileID, targetID, duration, completed, watchedAt, source)
+	if err != nil {
+		return false, err
+	}
 	if err := store.SetProgressAt(ctx, profileID, targetID, position, duration, completed, updatedAt); err != nil {
 		return false, err
 	}
-	return s.addImportedHistoryIfMissingWithSource(ctx, store, profileID, targetID, duration, completed, watchedAt, source)
+	return added, nil
 }
 
 func (s *Service) RecordImportedWatchIfNewerWithSource(

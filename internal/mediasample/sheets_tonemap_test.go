@@ -74,24 +74,20 @@ func TestRunSheetsToneMapsDolbyVisionWithTheRPU(t *testing.T) {
 	}
 }
 
-// TestRunRefusesCUDAForStatsAndImages keeps the outputs whose chains assume
-// VAAPI surfaces off CUDA: their hardware attempts fail as unsupported
-// without starting ffmpeg.
-func TestRunRefusesCUDAForStatsAndImages(t *testing.T) {
-	for name, req := range map[string]Request{
-		"stats":  creditsTailRequest(),
-		"images": imageRequest(nil),
-	} {
-		var started atomic.Int32
-		runner := Runner{HWAccel: "nvenc", Exec: func(context.Context, string, []string, io.Reader, io.Writer, io.Writer) error {
-			started.Add(1)
-			return nil
-		}}
-		req.Attempts = []Attempt{{Hardware: true}}
-		_, err := runner.Run(t.Context(), req)
-		if failure, ok := errors.AsType[*Error](err); !ok || failure.Reason != ReasonUnsupported || started.Load() != 0 {
-			t.Errorf("%s: error %v after %d processes, want unsupported before ffmpeg", name, err, started.Load())
-		}
+// TestRunRefusesCUDAForStats keeps Stats outputs whose chains assume VAAPI
+// surfaces off CUDA: their hardware attempts fail as unsupported without
+// starting ffmpeg.
+func TestRunRefusesCUDAForStats(t *testing.T) {
+	var started atomic.Int32
+	runner := Runner{HWAccel: "nvenc", Exec: func(context.Context, string, []string, io.Reader, io.Writer, io.Writer) error {
+		started.Add(1)
+		return nil
+	}}
+	req := creditsTailRequest()
+	req.Attempts = []Attempt{{Hardware: true}}
+	_, err := runner.Run(t.Context(), req)
+	if failure, ok := errors.AsType[*Error](err); !ok || failure.Reason != ReasonUnsupported || started.Load() != 0 {
+		t.Errorf("stats: error %v after %d processes, want unsupported before ffmpeg", err, started.Load())
 	}
 }
 

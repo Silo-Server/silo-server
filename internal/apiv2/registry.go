@@ -51,6 +51,7 @@ var classes = map[Class]bool{
 const (
 	metaClass           = "silo.class"
 	metaPermission      = "silo.permission"
+	metaLibraryScoped   = "silo.library_scoped"
 	metaDemoRestricted  = "silo.demo_restricted"
 	metaProfileOptional = "silo.profile_optional"
 	metaHouseholdGate   = "silo.household_profile_gate"
@@ -142,6 +143,11 @@ type Operation struct {
 	// engine's permissions. metadata_curation is item-scoped: its gate reads
 	// the {id} path parameter, so an operation naming it must declare one.
 	Permission string
+	// LibraryScoped runs the permission's library gate instead of its item
+	// gate, for an operation with no single target item, such as a listing.
+	// The gate records the caller's library scope (for metadata_curation,
+	// access.MetadataCurationScope) and the handler holds its results to it.
+	LibraryScoped bool
 	// DemoRestricted marks a mutation that demo mode refuses to non-admins.
 	// It is refused on reads and on ClassPublic, where no gate runs.
 	DemoRestricted bool
@@ -311,6 +317,7 @@ func Register[I, O any](reg *Registry, op Operation, handler func(context.Contex
 	}
 	op.Metadata[metaClass] = op.Class
 	op.Metadata[metaPermission] = op.Permission
+	op.Metadata[metaLibraryScoped] = op.LibraryScoped
 	op.Metadata[metaDemoRestricted] = op.DemoRestricted
 	op.Metadata[metaProfileOptional] = op.ProfileOptional
 	op.Metadata[metaHouseholdGate] = op.HouseholdProfileGate
@@ -436,7 +443,10 @@ func checkOperation(op Operation) error {
 	if op.Permission != "" && !knownPermissions[op.Permission] {
 		return fmt.Errorf("permission %q is not a policy permission; a name the policy engine does not know decides nothing", op.Permission)
 	}
-	if op.Permission == policy.PermissionMetadataCuration && !declaresPathParam(op.Path, "id") {
+	if op.LibraryScoped && op.Permission != policy.PermissionMetadataCuration {
+		return fmt.Errorf("library scope is only defined for permission %s", policy.PermissionMetadataCuration)
+	}
+	if op.Permission == policy.PermissionMetadataCuration && !op.LibraryScoped && !declaresPathParam(op.Path, "id") {
 		return fmt.Errorf("permission %s is item scoped and its gate reads the {id} path parameter, "+
 			"but path %q declares none", policy.PermissionMetadataCuration, op.Path)
 	}

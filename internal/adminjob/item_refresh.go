@@ -135,6 +135,7 @@ type ItemRefreshResolver struct {
 	episodeRepo itemRefreshEpisodeRepo
 	folderRepo  itemRefreshFolderRepo
 	fileRepo    itemRefreshFileRepo
+	resetGuard  ChildResetGuard
 }
 
 func NewItemRefreshResolver(
@@ -259,6 +260,9 @@ func (r *ItemRefreshResolver) resolveSeason(ctx context.Context, season *models.
 	if err != nil {
 		return nil, err
 	}
+	if err := r.checkChildReset(ctx, mode, season.SeriesID, file.MediaFolderID); err != nil {
+		return nil, err
+	}
 	req := &ItemRefreshRequest{
 		RequestedContentID:    season.ContentID,
 		RequestedType:         "season",
@@ -286,6 +290,9 @@ func (r *ItemRefreshResolver) resolveEpisode(ctx context.Context, episode *model
 		if err != nil {
 			return nil, err
 		}
+	}
+	if err := r.checkChildReset(ctx, mode, episode.SeriesID, file.MediaFolderID); err != nil {
+		return nil, err
 	}
 	req := &ItemRefreshRequest{
 		RequestedContentID:     episode.ContentID,
@@ -372,72 +379,6 @@ func shouldRefreshSeriesCanonicalRoot(folder *models.MediaFolder, file *models.M
 		return true
 	default:
 		return false
-	}
-}
-
-func (r *ItemRefreshResolver) findSeriesRepresentativeFile(ctx context.Context, seriesID string, libraryID int) (*models.MediaFile, error) {
-	episodes, err := r.episodeRepo.ListBySeries(ctx, seriesID)
-	if err != nil {
-		return nil, err
-	}
-	for _, episode := range episodes {
-		files, fileErr := r.fileRepo.GetByEpisodeID(ctx, episode.ContentID)
-		if fileErr != nil {
-			return nil, fileErr
-		}
-		if file, pickErr := firstPresentFileInLibrary(files, libraryID); pickErr == nil {
-			return file, nil
-		}
-	}
-
-	files, err := r.fileRepo.GetByContentID(ctx, seriesID)
-	if err != nil {
-		return nil, err
-	}
-	return firstPresentFileInLibrary(files, libraryID)
-}
-
-func (r *ItemRefreshResolver) findSeasonRepresentativeFile(ctx context.Context, seriesID string, seasonNumber int, seasonID string, libraryID int) (*models.MediaFile, error) {
-	var (
-		episodes []*models.Episode
-		err      error
-	)
-	if seasonID != "" {
-		episodes, err = r.episodeRepo.ListBySeasonID(ctx, seasonID)
-	} else {
-		episodes, err = r.episodeRepo.ListBySeason(ctx, seriesID, seasonNumber)
-	}
-	if err != nil {
-		return nil, err
-	}
-	for _, episode := range episodes {
-		files, fileErr := r.fileRepo.GetByEpisodeID(ctx, episode.ContentID)
-		if fileErr != nil {
-			return nil, fileErr
-		}
-		if file, pickErr := firstPresentFileInLibrary(files, libraryID); pickErr == nil {
-			return file, nil
-		}
-	}
-	return nil, &ScopeResolutionError{
-		StatusCode: 409,
-		Message:    ErrScopeHasNoFiles.Error(),
-	}
-}
-
-func firstPresentFileInLibrary(files []*models.MediaFile, libraryID int) (*models.MediaFile, error) {
-	for _, file := range files {
-		if file == nil || file.MissingSince != nil {
-			continue
-		}
-		if libraryID > 0 && file.MediaFolderID != libraryID {
-			continue
-		}
-		return file, nil
-	}
-	return nil, &ScopeResolutionError{
-		StatusCode: 409,
-		Message:    ErrScopeHasNoFiles.Error(),
 	}
 }
 

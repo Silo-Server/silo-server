@@ -306,7 +306,7 @@ const nodeConfigReloadTimeout = 10 * time.Second
 // Fenced on the node's URL by the pools themselves, like every other health
 // write: the row can be repointed while a check is in flight.
 func (h *NodeHandler) applyHealthToPools(node *nodepool.Node, report nodepool.HealthReport) {
-	checkedAt := time.Now()
+	checkedAt := report.CheckedAt()
 	switch node.Type {
 	case nodepool.NodeTypeProxy:
 		if h.proxyPool != nil {

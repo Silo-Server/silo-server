@@ -4,6 +4,7 @@ import { normalizeQueryDefinition, type QueryDefinition } from "@/api/types";
 import AudiobookGroupsView from "@/components/audiobooks/AudiobookGroupsView";
 import CatalogFiltersPanel from "@/components/catalog/CatalogFiltersPanel";
 import LetterBar from "@/components/catalog/LetterBar";
+import { useLetterBarColumns } from "@/components/catalog/letterBarLayout";
 import { letterAtIndex } from "@/components/catalog/letterIndex";
 import ItemGrid, { type ItemGridHandle } from "@/components/ItemGrid";
 import LibraryEmptyState from "@/components/LibraryEmptyState";
@@ -287,6 +288,7 @@ export default function LibraryBrowse({
   // index can't be read at all.
   const lettersReadable = !(lettersQuery.isError && !lettersQuery.data);
   const reservesLetterBar = titleOrdered && !browseCameBackEmpty && lettersReadable;
+  const letterBarColumns = useLetterBarColumns();
   // The count beside the filters, from the cheapest read that already knows
   // it: the letter index in title order, else a first page that holds the
   // whole result, else a count of its own, read only once the first page shows
@@ -456,7 +458,7 @@ export default function LibraryBrowse({
       ) : (
         <div
           className={
-            reservesLetterBar ? "pe-6 sm:pe-9 [@media(max-height:599px)]:pe-14" : undefined
+            reservesLetterBar ? (letterBarColumns === 1 ? "pe-6 sm:pe-9" : "pe-14") : undefined
           }
         >
           <ItemGrid
@@ -486,6 +488,7 @@ export default function LibraryBrowse({
             setJumpedLetter(letter.letter);
             gridRef.current?.scrollToItem(letter.position);
           }}
+          columns={letterBarColumns}
         />
       ) : null}
       <ScrollToTopButton />

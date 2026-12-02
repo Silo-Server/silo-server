@@ -708,14 +708,17 @@ users/<account id>.json           version 2 and later
 blobs/<object key>
 ```
 
-`restore-set.json` has `format: "silo-restore-set"`, `version` (7: version 2
+`restore-set.json` has `format: "silo-restore-set"`, `version` (8: version 2
 added the users section; version 3 the home sections section, template
 collections in `collections.json`, and an omitted item's `cause` and
 `error`; version 4 a home section's `web_only`; version 5 no new field, but a
 server smart collection's rules now draw from their own `library_ids`, so a
 restore pins an older set's smart collection rules to the collection's
 libraries; version 6 a home section's `title_key` and `title_args`; version 7
-a rating's `score`, 1 to 10, in place of its whole stars), the source
+a rating's `score`, 1 to 10, in place of its whole stars; version 8 a
+library's `episode_order_provider`, and an episode reference's `season` and
+`episode` in its provider's default order, which restore matches by, rather
+than the numbers a series shown in another order shows), the source
 server id and name, Silo version, creation time, `SECRET_KEY` check value, and
 a section index: for each section its item count, each of its files with
 size and SHA-256, and the blob keys its documents reference. Plugin archive
@@ -737,7 +740,8 @@ format version: an older reader refuses a newer set as "from a newer Silo"
 instead of failing on what it does not know, and a set that claims an older
 version while holding something added later (`users` in version 1,
 `home_sections` or template collections in version 2, a `web_only` section
-in version 3, a `title_key` section in version 5) is refused. A set without
+in version 3, a `title_key` section in version 5, a library episode order in
+version 7) is refused. A set without
 `web_only` reads it as false, the column's default. A set without `title_key`
 reads every title as typed text, so a restored title never gains a key; a
 keyed title keeps its key and arguments when a restore creates or replaces the
@@ -745,7 +749,7 @@ section. A restore never takes a key away: replacing a section with a title
 that has no key leaves the key the section already has when the title is the
 same text, because the two then show the same English, and a set written
 before version 6 cannot say whether its title was typed. The restore preview
-reports a section that differs only by its key as changed. Readers accept versions 1 to 7; version 7 is always written.
+reports a section that differs only by its key as changed. Readers accept versions 1 to 8; version 8 is always written.
 
 | Section | Holds | Blob prefixes |
 |---|---|---|
@@ -753,7 +757,7 @@ reports a section that differs only by its key as changed. Readers accept versio
 | `plugins` | per installation: plugin id, version, enabled state, installation id, the stored archive (`plugin_archives`, a record only: never installed), and `plugin_runtime_configs` rows as stored | none |
 | `settings` | `server_settings` rows the restore table offers, as stored | none |
 | `users` | one document per account: the account's fields, its profiles with their fields and data by data type, and the items that data names (see [Users](#users)) | `profile-avatars/` (operational store), `user-collection-images/` |
-| `collections` | manually managed admin collections with their library scope, group, and items; template-bundle collections (see below); uploaded item and season artwork (`upload://` sources); branding assets | `collection-images/`, `local/`, `branding/` |
+| `collections` | manually managed admin collections with their library scope, group, and items; template-bundle collections (see below); uploaded item, season and episode artwork (`upload://` sources); branding assets | `collection-images/`, `local/`, `branding/` |
 | `home_sections` | every admin `page_sections` row of the home page and each library page as it is now, and the collection a section manages | none |
 
 Encrypted values stay ciphertext under their source AAD: settings under
@@ -1080,7 +1084,7 @@ library or created; only an ungrouped membership is changed, so a group an
 admin chose since stays, and a re-run repairs a membership left ungrouped. Items not in this catalog
 are left out. Uploaded item and season artwork is published for the same
 content id, whose blob key is the same on every server, as an upload does,
-with the images lock. Branding assets write their blob and then their setting
+with the lock of its slot. Branding assets write their blob and then their setting
 through the admin settings write path. Item artwork or a branding asset this
 server already shows as the backup has it is the same only when its files
 (the artwork's stored family, the branding blob) are in the assets store,
@@ -2045,13 +2049,19 @@ that holds a bearer secret or a public capability, each one way:
   are compared, but their limits roll back with the accounts.
 - Restored with live credentials (`secretScrubbed`): connections to outside
   services that other restored data refers to (history import sources,
-  subtitle provider accounts, autoscan targets, request integrations). The
-  backup's rows come back, but each takes its address and credentials from
-  the live row with its key, so neither the backup's credentials reach a
-  service again nor the live ones the backup's address; a row the live
-  server does not have (deleted since, or any row of another deployment's
-  backup) comes back with its credentials cleared and turned off, and the
-  command lists it.
+  subtitle provider accounts, autoscan targets, request integrations, issue
+  tracker connections). The backup's rows come back, but each takes its
+  address and credentials from the live row with its key, so neither the
+  backup's credentials reach a service again nor the live ones the backup's
+  address; a row the live server does not have (deleted since, or any row of
+  another deployment's backup) comes back with its credentials cleared and
+  turned off, and the command lists it. A column naming another restored row
+  (`fromLiveRefs`: a tracker connection's borrowed request server) takes the
+  live value when the restore brought that row back. Otherwise the live
+  choice can't be kept and replaced the backup's, so the row comes back with
+  neither, turned off, and the command lists it. A borrowed server the live
+  server no longer has comes back turned off, and a turned-off server lends a
+  tracker nothing.
 - Restored with the data: what looks like a secret admits no one to this
   server or belongs to the record it comes with (URL slugs, worker leases,
   delivery histories, account passwords and profile PINs with their
