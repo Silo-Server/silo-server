@@ -1690,6 +1690,13 @@
 ./internal/opslog TestInsertNodeBatchStampsTheNodeAndClearsABadAddressDB
 ./internal/opslog TestInsertNodeBatchClampsTimestampsDB
 
+# The operational log row cap keeps the newest rows across a timestamp tie.
+./internal/opslog TestRowCapKeepsNewestRowsAcrossTimestampTieDB
+
+# A failed cutoff read of the operational log row cap or size cap is logged, and
+# a read that finds no row stays silent.
+./internal/opslog TestCutoffReadFailureIsLoggedDB
+
 # A transcode node's source grant is honored only while the catalog has its
 # exact media file: the row id, at exactly the granted path, not missing.
 ./internal/scanner TestFileRepositoryIsActiveFileDB
