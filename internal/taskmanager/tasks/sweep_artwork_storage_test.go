@@ -57,3 +57,23 @@ func TestSweepArtworkStorageLeavesTheCheckpointAloneWhenSkipped(t *testing.T) {
 		t.Fatalf("checkpoint after a skipped run = %+v; another node's cursor must not be overwritten", saved)
 	}
 }
+
+// Mediux originals that lose their last reference outside a supersession are
+// never enqueued for the revision GC, so the sweep has to walk mediux/ too.
+func TestSweepArtworkStorageWalksMediux(t *testing.T) {
+	runner := &fakeSweepRunner{stats: metadata.ArtworkStorageSweepStats{NextToken: "mediux/page-2"}}
+	saved := sweepCheckpointAfter(t, artworkSweepCheckpoint{Prefix: "mediux/", Token: "mediux/page-1"}, runner)
+	if saved.Prefix != "mediux/" || saved.Token != "mediux/page-2" {
+		t.Fatalf("checkpoint after a mediux/ run = %+v, want mediux/ at mediux/page-2", saved)
+	}
+
+	seen := map[string]bool{}
+	prefix := artworkSweepPrefixes[0]
+	for range artworkSweepPrefixes {
+		seen[prefix] = true
+		prefix = nextPrefix(prefix)
+	}
+	if !seen["mediux/"] {
+		t.Fatalf("one sweep cycle visits %v, want it to include mediux/", seen)
+	}
+}
