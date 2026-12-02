@@ -521,8 +521,9 @@ port from 1 to 65535; the list holds at most eight entries, and the engine uses 
 most 16 resolved candidates. A save checks syntax only. The replica that runs the
 engine resolves each name every 5 minutes, keeps a name's last good answers for up
 to 1 hour, and logs one Warn record each time a name changes state. A change applies
-to the running engine without a restart. The announced entries stay first when the
-engine's endpoint list reaches its 64-entry cap. The
+to the running engine without a restart. When the engine's endpoint list reaches its
+64-entry cap, the announced entries share the first priority group with the STUN,
+router-mapped and guessed addresses. The
 [architecture notes](architecture/direct-connections.md#announced-endpoints-and-outside-reachability)
 state the rules.
 

@@ -285,7 +285,8 @@ The replica that runs the engine owns one announcer per engine
 (`internal/directconn/announce.go`), the only caller of the engine's
 `SetStaticEndpoints`. A list change reaches the running engine without a restart and
 starts no readiness check. The engine adds the announced endpoints to the endpoints it
-discovers and keeps them first when the combined list reaches its 64-endpoint cap.
+discovers. When the combined list reaches its 64-endpoint cap, the announced endpoints
+share the first priority group with the STUN, router-mapped and guessed addresses.
 
 | Rule | Value |
 |---|---|
