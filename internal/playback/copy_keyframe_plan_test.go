@@ -184,6 +184,20 @@ func TestPlannedSegmentRecoveryDecision(t *testing.T) {
 		}
 	}
 
+	// A segment assembled between the request finding it missing and the
+	// decision is served, though the head has passed it.
+	dir := t.TempDir()
+	plan := &copySegmentPlan{durations: make([]float64, 500), keyframes: make([]float64, 500), firstKey: make([]int, 500)}
+	s.copyGroups = newCopyGroupAssembler(dir, plan)
+	s.copyGroups.assembled[15] = true
+	if err := os.WriteFile(filepath.Join(dir, plannedSegmentName(15)), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := decide(15, SegmentProgress{Running: true, StartSegmentNumber: 10, ProducedHead: 20}); !got.Wait {
+		t.Fatalf("assembled behind the head: %+v, want a wait", got)
+	}
+	s.copyGroups = nil
+
 	restarting := decide(10, SegmentProgress{Restarting: true})
 	if !restarting.Wait || restarting.RestartOnTimeout {
 		t.Fatalf("restarting: %+v, want a wait", restarting)

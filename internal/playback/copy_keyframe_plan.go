@@ -507,6 +507,14 @@ func (s *TranscodeSession) plannedSegmentRecoveryDecision(segNum int, decision S
 		decision.WaitTimeout = activeSegmentWait
 		decision.RestartOnTimeout = false
 		decision.Reason = segmentReasonRestarting
+	case s.copyGroups != nil && s.copyGroups.segmentOnDisk(segNum):
+		// Assembled after the request found it missing, so the progress
+		// read above already counts it: serve it rather than take it for
+		// pruned. A player fetching several segments at once meets this.
+		decision.Wait = true
+		decision.WaitTimeout = activeSegmentWait
+		decision.RestartOnTimeout = true
+		decision.Reason = "planned_segment_assembled"
 	// A missing segment at or behind the produced head was pruned: the
 	// running FFmpeg has passed it and won't write it again.
 	case progress.Running && segNum > progress.ProducedHead && segNum >= progress.StartSegmentNumber &&

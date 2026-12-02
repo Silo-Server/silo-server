@@ -603,6 +603,17 @@ func (a *copyGroupAssembler) hasSegment(n int) bool {
 	return n >= 0 && n < len(a.assembled) && a.assembled[n]
 }
 
+// segmentOnDisk reports whether planned segment n is assembled and its file
+// is still there: the pruner removes the file before it reports the segment
+// (forget).
+func (a *copyGroupAssembler) segmentOnDisk(n int) bool {
+	if !a.hasSegment(n) {
+		return false
+	}
+	_, err := os.Stat(filepath.Join(a.dir, a.format.segmentName(n)))
+	return err == nil
+}
+
 func (a *copyGroupAssembler) progress() (start, head int, count int, last time.Time) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
