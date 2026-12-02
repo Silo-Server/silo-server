@@ -175,6 +175,18 @@
 ./internal/catalog TestSearchTextFoldMatchesGoPostgres
 ./internal/catalog TestFoldSearchDiacriticsMigrationPostgres
 
+# The Meilisearch event sync sends a title once per run however many of its
+# events are pending, and reconciles each title against PostgreSQL. It marks
+# only the events its two reads returned, so an event that neither read returned
+# waits for the next run, and it backs off only the events it started from when
+# a run fails before the mark. A run reads at most 25 times the batch size of
+# the anchors' other events, so it marks at most the anchors plus that cap and
+# a later run clears the rest.
+./internal/catalog TestSearchIndexSyncMergesTitlesAcrossBatchesDB
+./internal/catalog TestSearchIndexSyncLeavesALateCommitPendingDB
+./internal/catalog TestSearchIndexSyncFailureBacksOffAnchorsOnlyDB
+./internal/catalog TestSearchIndexSyncCapsFanOutPerRunDB
+
 # Sorting by latest episode added works when episodes can appear: mixed search
 # and the episode scope, in search and browse, with episodes and movies last.
 ./internal/catalog TestSortLatestEpisodeAddedWithEpisodesDB
@@ -620,6 +632,7 @@
 ./internal/markers TestContributionStoreAllowsOnlyOneConcurrentStaleTakeover
 ./internal/markers TestContributionStoreBlocksSameTargetWithDifferentTimes
 ./internal/markers TestContributionStoreCandidatesApplyEachProvidersRules
+./internal/markers TestContributionStoreContributesDetectedMovieMarkers
 ./internal/markers TestProviderConfigDefaultSharingDB
 ./internal/markers TestProviderConfigEnsureDefaultSharingDB
 ./internal/markers TestProviderConfigPatchKeepsConcurrentOptOutDB
@@ -1677,6 +1690,13 @@
 ./internal/nodecontrol TestRequireNodeWithTheCredentialRegistryDB
 ./internal/opslog TestInsertNodeBatchStampsTheNodeAndClearsABadAddressDB
 ./internal/opslog TestInsertNodeBatchClampsTimestampsDB
+
+# The operational log row cap keeps the newest rows across a timestamp tie.
+./internal/opslog TestRowCapKeepsNewestRowsAcrossTimestampTieDB
+
+# A failed cutoff read of the operational log row cap or size cap is logged, and
+# a read that finds no row stays silent.
+./internal/opslog TestCutoffReadFailureIsLoggedDB
 
 # A transcode node's source grant is honored only while the catalog has its
 # exact media file: the row id, at exactly the granted path, not missing.
