@@ -256,6 +256,49 @@ func TestPostgresUpsertCollectionByRefWaitsOutAProfileDelete(t *testing.T) {
 	}
 }
 
+// An account delete that locked the account row before a first write by
+// reference started must finish, and the write must then find no profile,
+// rather than the two deadlocking over the profile and the account rows.
+func TestPostgresUpsertCollectionByRefWaitsOutAnAccountDelete(t *testing.T) {
+	f := newReplaceItemsFixture(t)
+	ctx := t.Context()
+
+	// An account delete as MutateAdminAccount runs it: the account row for
+	// update first, the cascade into the profiles later.
+	tx, err := f.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(context.WithoutCancel(ctx)) //nolint:errcheck // a no-op after the commit
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM users WHERE id = $1 FOR UPDATE`, f.userID); err != nil {
+		t.Fatal(err)
+	}
+
+	writerPool, app := newDeleteSessionPool(t)
+	writer := newStore(writerPool, f.userID)
+	done := make(chan error, 1)
+	go func() {
+		_, err := writer.UpsertCollectionByRef(ctx, userstore.CollectionByRefInput{ProfileID: "replace-profile", ExternalRef: "panel:1", Name: "Copy"})
+		done <- err
+	}()
+	waitForBlockedDelete(t, writerPool, app, func() {
+		select {
+		case err := <-done:
+			t.Fatalf("the write finished while the account delete was open: %v", err)
+		default:
+		}
+	})
+	if _, err := tx.Exec(ctx, `DELETE FROM users WHERE id = $1`, f.userID); err != nil {
+		t.Fatalf("account delete: %v", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; !errors.Is(err, userstore.ErrCollectionProfileNotFound) {
+		t.Fatalf("write after the account delete = %v, want ErrCollectionProfileNotFound", err)
+	}
+}
+
 type replaceItemsFixture struct {
 	pool         *pgxpool.Pool
 	store        *PostgresUserStore

@@ -45,6 +45,17 @@ func (s *PostgresUserStore) UpsertCollectionByRef(ctx context.Context, input use
 	if err := LockAccountForImport(ctx, tx, s.userID); err != nil {
 		return none, err
 	}
+	// Then the account row, for key share, before any profile or collection
+	// row. Account deletion locks the row for update and then cascades into
+	// the profiles; a write that already held the profile and then waited on
+	// the account row for the insert's foreign key would deadlock with it.
+	var account int
+	if err := tx.QueryRow(ctx, `SELECT 1 FROM users WHERE id = $1 FOR KEY SHARE`, s.userID).Scan(&account); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return none, userstore.ErrCollectionProfileNotFound
+		}
+		return none, fmt.Errorf("locking collection account: %w", err)
+	}
 
 	// The current poster, read under the row lock, is the one the caller
 	// removes once a replace that clears it commits.
