@@ -60,7 +60,7 @@ func registerArtwork(reg *Registry) {
 			responses["206"].Content = responses["200"].Content
 		}
 		op.Responses = responses
-		RegisterRaw(reg, RawOperation{Operation: op, WildcardParam: fieldKey, Protocol: artworkImageProtocol, Reason: "Artwork bytes and range semantics bypass JSON encoding."}, http.HandlerFunc(reg.serveArtwork))
+		RegisterRaw(reg, RawOperation{Operation: op, WildcardParam: fieldKey, Protocol: artworkImageProtocol, Reason: "Artwork bytes and range semantics bypass JSON encoding.", CrossOrigin: true}, http.HandlerFunc(reg.serveArtwork))
 	}
 }
 

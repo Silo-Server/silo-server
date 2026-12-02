@@ -181,7 +181,7 @@ func registerOverlayImages(reg *Registry) {
 			"500": {Description: "Image could not be read"},
 			"503": {Description: "Overlay images are not available on this server"},
 		}
-		RegisterRaw(reg, RawOperation{Operation: Operation{Operation: raw, Class: ClassPublic, ServiceBacked: true}, Protocol: "overlay-image", Reason: "Image bytes and HEAD/conditional HTTP semantics bypass JSON encoding."}, http.HandlerFunc(reg.serveOverlayImage))
+		RegisterRaw(reg, RawOperation{Operation: Operation{Operation: raw, Class: ClassPublic, ServiceBacked: true}, Protocol: "overlay-image", Reason: "Image bytes and HEAD/conditional HTTP semantics bypass JSON encoding.", CrossOrigin: true}, http.HandlerFunc(reg.serveOverlayImage))
 	}
 }
 

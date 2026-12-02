@@ -25,8 +25,8 @@ type RawOperation struct {
 	WildcardParam string
 	// CrossOrigin sends uncredentialed wildcard CORS on every answer,
 	// authorization refusals included, so a player page on another origin (a
-	// Google Cast receiver) can read the response. Only for media a URL or
-	// header token authorizes, never a cookie.
+	// Google Cast receiver) can read the response. Only for media and images
+	// that are public or that a URL or header token authorizes, never a cookie.
 	CrossOrigin bool
 }
 

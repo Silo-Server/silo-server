@@ -484,7 +484,7 @@ without `parallel_range_url` is read from `stream.url`.
 `stream.url` stays valid; a client may also read the warm head, overflow ranges,
 or a natively played file from it.
 
-Three kinds of response are readable from another origin. Each carries
+Three kinds of playback response are readable from another origin. Each carries
 `Access-Control-Allow-Origin: *` and no `Access-Control-Allow-Credentials`:
 
 - The original-file stream, `GET` and `HEAD` on `/api/v2/stream/{session_id}`,

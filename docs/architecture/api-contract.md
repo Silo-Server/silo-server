@@ -1121,7 +1121,7 @@ and plugin pages use the server's own origin, while Apple, Android, and other na
 not governed by browser CORS. The narrow plugin launch cookie remains same-origin and path-scoped;
 it does not authorize cross-origin API access.
 
-Three kinds of native media response are readable cross-origin, each with
+Five kinds of native media response are readable cross-origin, each with
 `Access-Control-Allow-Origin: *` and no credentials:
 
 - The original-file stream route, `/api/v2/stream/{session_id}`. `GET` and `HEAD` set
@@ -1135,6 +1135,11 @@ Three kinds of native media response are readable cross-origin, each with
   every answer. They answer no preflight.
 - Subtitle sidecar responses (`/api/v2/stream/{session_id}/subtitles/{track}`), which send the
   wildcard from their handler; a refusal before the handler runs carries no CORS header.
+- Artwork (`/api/v2/artwork/{key}`), through `RawOperation.CrossOrigin`, on every answer, so a TV
+  client whose page has another origin can draw it to a canvas. The URL's signature authorizes
+  the read. It answers no preflight.
+- Card overlay images (`/api/v2/overlay-images/{ref}`), the same way. They are public, and their
+  `ref` is a content hash.
 
 Every other native `/api/v2` route answers without CORS headers.
 
