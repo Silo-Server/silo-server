@@ -26,7 +26,10 @@ export function RestartBadge({ className }: { className?: string }) {
         className,
       )}
     >
-      <RotateCw className="size-2.5 shrink-0" aria-hidden="true" />
+      {/* One label line tall, so a wrapped label keeps the icon beside its first line. */}
+      <span className="flex h-lh shrink-0 items-center self-start">
+        <RotateCw className="size-2.5" aria-hidden="true" />
+      </span>
       {/* The label, not the icon, is the badge's baseline, so text aligned on it lines up. */}
       <span className="min-w-0 self-baseline break-words">
         {t("web.settings.restartBadge.label")}
