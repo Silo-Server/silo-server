@@ -780,9 +780,10 @@ interface UserSettingsChangedPayload {
  * queries stale and let react-query refetch the ones a mounted screen is
  * actually reading. Nothing is written into the cache from the socket.
  *
- * A burst (a settings screen saving several keys, or a profile sync writing a
- * batch) costs one refetch, not one per event: invalidateQueries only marks
- * the entries stale and react-query coalesces the resulting fetches per key.
+ * In a burst (a settings screen saving several keys, a profile sync writing a
+ * batch, a device reset) each event restarts the mounted value reads, which
+ * read one profile and are cheap. The device lists, which can read every
+ * account, refresh once per burst instead (DEVICE_COUNT_SETTLE_MS).
  */
 export function useSettingValuesRealtime() {
   const qc = useQueryClient();
