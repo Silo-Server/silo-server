@@ -41,11 +41,13 @@ type CollectionByRefInput struct {
 
 // CollectionByRefResult names the collection and whether this write created
 // it. PreviousPosterURL is the poster a replace dropped, for the caller to
-// remove after the commit.
+// remove after the commit; PreviousName is the name a replace found, for the
+// caller to retitle the rows that follow it.
 type CollectionByRefResult struct {
 	ID                string
 	Created           bool
 	PreviousPosterURL string
+	PreviousName      string
 }
 
 // OwnedCollection is one of the account's native personal collections as

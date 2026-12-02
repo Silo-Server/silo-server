@@ -237,6 +237,11 @@ func (h *CollectionHandler) PutAdminCollection(ctx context.Context, cmd AdminCol
 	if err != nil {
 		return none, apiError(http.StatusInternalServerError, "internal_error", "Failed to write collection")
 	}
+	// Home rows titled with the replaced name follow it, as a household
+	// rename's do.
+	if !result.Created {
+		followCollectionRename(ctx, store, result.ID, result.PreviousName, req.Name)
+	}
 	if err := h.finishAdminPoster(ctx, store, result, cmd.ProfileID, poster); err != nil {
 		return none, err
 	}

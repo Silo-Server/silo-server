@@ -471,8 +471,10 @@ The poster comes from one of two body members, never both (422 at
   copy as it is. A collection that does not exist is 422 at
   `body.poster_from`. Replicating a collection sends its own account and id here.
 
-The image is read and checked before anything is written, so a poster the server
-cannot use writes nothing. Storing it in the collection's artwork comes after the
+An image from `poster_source_url`, or a legacy stored poster, is read and checked
+before anything is written, so one the server cannot use writes nothing. A
+revisioned stored poster is only checked to exist before the write; its bytes are
+copied after the commit. Storing any image in the collection's artwork comes after the
 definition and titles commit; if that last step fails, the request answers an
 error with the collection already written, so read it back by profile and
 `external_ref` before repeating. With neither member the collection shows its

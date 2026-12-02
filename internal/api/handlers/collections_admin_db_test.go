@@ -64,6 +64,7 @@ func TestAdminCollectionWriteDB(t *testing.T) {
 	t.Run("a stored poster whose image is gone leaves the collage", f.missingPosterImage)
 	t.Run("a legacy poster is stored anew under a content revision", f.legacyPosterRevisioned)
 	t.Run("a poster for a collection that went away is not a permission error", f.posterTargetGone)
+	t.Run("a replace that renames retitles the rows following the name", f.renameRetitlesRows)
 }
 
 type adminCollectionFixture struct {
@@ -180,6 +181,30 @@ func (f *adminCollectionFixture) storedPosterCopied(t *testing.T) {
 	}
 	if _, err := f.h.ArtworkStore.Stat(ctx, src.PosterURL); err != nil {
 		t.Fatalf("source poster after the copy's replace: %v", err)
+	}
+}
+
+func (f *adminCollectionFixture) renameRetitlesRows(t *testing.T) {
+	ctx := t.Context()
+	written, err := f.put(t, "friend-main", "ref-rename", PersonalCollectionCreateRequest{Name: "Before"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.friend.SaveSectionOverrides(ctx, "friend-main", "home", "", []userstore.SectionOverride{{
+		ID: "row", IsUserAdded: true, UserSectionType: "collection", UserTitle: "Before",
+		UserConfig: `{"user_collection_id":"` + written.ID + `"}`,
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.put(t, "friend-main", "ref-rename", PersonalCollectionCreateRequest{Name: "After"}); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := f.friend.ListSectionOverrides(ctx, "friend-main", "home", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 1 || rows[0].UserTitle != "After" {
+		t.Fatalf("rows after the rename = %+v, want the row titled After", rows)
 	}
 }
 

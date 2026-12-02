@@ -178,30 +178,8 @@ func (h *CollectionHandler) UpdatePersonalCollection(ctx context.Context, cmd Pe
 		}
 		return none, apiError(http.StatusInternalServerError, "internal_error", "Failed to update collection")
 	}
-	// Rows titled with the old name follow the rename, on the profiles that
-	// can see the collection as it now stands, and keep following while an
-	// overlapping rename lands (userstore.FollowCollectionTitle); a failure
-	// leaves them on it. The rename has committed, so a dropped request must
-	// not cut this short; it gets its own deadline instead.
-	if oldName := strings.TrimSpace(existing.Name); req.Name != nil && oldName != "" && strings.TrimSpace(*req.Name) != oldName {
-		var latest *userstore.Collection
-		currentTitle := func(ctx context.Context) (string, error) {
-			c, err := store.GetCollection(ctx, collectionID)
-			if err != nil {
-				return "", err
-			}
-			latest = c
-			return c.Name, nil
-		}
-		retitleCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), userstore.RetitleTimeout)
-		err := userstore.FollowCollectionTitle(retitleCtx, existing.Name, currentTitle, func(ctx context.Context, from, to string) error {
-			return store.RenameCollectionRows(ctx, userstore.CollectionKindUser, collectionID, from, to, latest.VisibleTo)
-		})
-		cancel()
-		if err != nil {
-			slog.WarnContext(ctx, "collection rename: retitling rows failed", "component", "api",
-				"collection_id", collectionID, "error", err)
-		}
+	if req.Name != nil {
+		followCollectionRename(ctx, store, collectionID, existing.Name, *req.Name)
 	}
 
 	if poster != nil {
@@ -410,6 +388,36 @@ func (h *CollectionHandler) DeletePersonalCollectionImage(ctx context.Context, u
 	collection.PosterURL = ""
 	h.refreshCollage(ctx, store, userID, collection)
 	return nil
+}
+
+// followCollectionRename retitles the rows titled with a collection's old
+// name after a committed rename, on the profiles that can see the collection
+// as it now stands, and keeps following while an overlapping rename lands
+// (userstore.FollowCollectionTitle); a failure leaves them on it. The rename
+// has committed, so a dropped request must not cut this short; it gets its
+// own deadline instead.
+func followCollectionRename(ctx context.Context, store userstore.UserStore, collectionID, oldName, newName string) {
+	if trimmed := strings.TrimSpace(oldName); trimmed == "" || strings.TrimSpace(newName) == trimmed {
+		return
+	}
+	var latest *userstore.Collection
+	currentTitle := func(ctx context.Context) (string, error) {
+		c, err := store.GetCollection(ctx, collectionID)
+		if err != nil {
+			return "", err
+		}
+		latest = c
+		return c.Name, nil
+	}
+	retitleCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), userstore.RetitleTimeout)
+	defer cancel()
+	err := userstore.FollowCollectionTitle(retitleCtx, oldName, currentTitle, func(ctx context.Context, from, to string) error {
+		return store.RenameCollectionRows(ctx, userstore.CollectionKindUser, collectionID, from, to, latest.VisibleTo)
+	})
+	if err != nil {
+		slog.WarnContext(ctx, "collection rename: retitling rows failed", "component", "api",
+			"collection_id", collectionID, "error", err)
+	}
 }
 
 // refreshCollage builds, in the background, the collage the acting profile

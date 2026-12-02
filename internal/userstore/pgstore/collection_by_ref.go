@@ -57,13 +57,14 @@ func (s *PostgresUserStore) UpsertCollectionByRef(ctx context.Context, input use
 		return none, fmt.Errorf("locking collection account: %w", err)
 	}
 
-	// The current poster, read under the row lock, is the one the caller
-	// removes once a replace that clears it commits.
-	var existingID, previousPoster string
+	// The current poster and name, read under the row lock: the caller
+	// removes the poster once a replace that clears it commits, and retitles
+	// rows that follow the name.
+	var existingID, previousPoster, previousName string
 	err = tx.QueryRow(ctx, `
-		SELECT id, poster_url FROM user_personal_collections
+		SELECT id, poster_url, name FROM user_personal_collections
 		WHERE user_id = $1 AND profile_id = $2 AND external_ref = $3
-		FOR UPDATE`, s.userID, input.ProfileID, input.ExternalRef).Scan(&existingID, &previousPoster)
+		FOR UPDATE`, s.userID, input.ProfileID, input.ExternalRef).Scan(&existingID, &previousPoster, &previousName)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return none, fmt.Errorf("reading collection by reference: %w", err)
 	}
@@ -120,6 +121,9 @@ func (s *PostgresUserStore) UpsertCollectionByRef(ctx context.Context, input use
 	}
 	if !result.Created && !input.KeepPoster && previousPoster != input.PosterURL {
 		result.PreviousPosterURL = previousPoster
+	}
+	if !result.Created {
+		result.PreviousName = previousName
 	}
 	if err := s.replaceCollectionItems(ctx, tx, result.ID, input.Items); err != nil {
 		return none, err
