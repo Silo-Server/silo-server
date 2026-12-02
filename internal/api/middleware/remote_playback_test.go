@@ -55,6 +55,7 @@ func TestRequireAuthBindsRemotePlaybackSession(t *testing.T) {
 	}{
 		{"play without a profile header", http.MethodPost, "/api/v2/playback/start", "", true},
 		{"play as the bound profile", http.MethodPost, "/api/v2/playback/start", handoffProfile, true},
+		{"preview a start", http.MethodPost, "/api/v2/playback/preview", handoffProfile, true},
 		{"read the account", http.MethodGet, "/api/v2/account/me", handoffProfile, true},
 		{"sign out", http.MethodPost, "/api/v2/auth/logout", handoffProfile, true},
 		{"play as another profile", http.MethodPost, "/api/v2/playback/start", "parent", false},

@@ -11667,6 +11667,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/playback/preview": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Preview the decision a start with this request would make now: which version would play and how. Nothing starts, nothing is stored, and no stream is reserved. */
+    post: operations["previewPlayback"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/playback/route-events": {
     parameters: {
       query?: never;
@@ -35531,6 +35548,122 @@ export interface components {
        * @description RFC 3339 instant in UTC with millisecond precision
        */
       reported_at: string;
+    };
+    PlaybackPreview: {
+      /** @description As on a playback plan. */
+      active_quality?: string;
+      decision_reason?: string;
+      /** @description As on a playback plan: what the start would change from the request, such as another version, a missing track, or a subtitle it cannot show. */
+      degradation_warnings: components["schemas"]["DegradationWarningV3"][];
+      /** @description How a start would deliver it. Present when outcome is playable. */
+      delivery?: string;
+      /**
+       * @description The version a start would play. Present when outcome is playable; it differs from requested_media_file_id when the server would play another version.
+       * @example 1
+       */
+      effective_media_file_id?: string;
+      /** @description What a start would send: the output's codecs, resolution, bitrate and audio channels, as on a playback plan. Present when outcome is playable. */
+      effective_recipe?: components["schemas"]["EffectiveRecipeV3"];
+      /** @description playable, or adaptation_unavailable when a start would end in terminal. */
+      outcome: string;
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      requested_media_file_id: string;
+      /** @description The audio and subtitle tracks a start would play, in the effective version's track ids. The server picks the audio when the request names none. Present when outcome is playable. */
+      selected_tracks?: components["schemas"]["SelectedTracksV3"];
+      /** @description The stored metadata of the version a start would play. Present when outcome is playable. */
+      source?: components["schemas"]["PlaybackSource"];
+      /** @description How a start would show the selected subtitle. Present when outcome is playable. */
+      subtitle?: components["schemas"]["PlaybackPreviewSubtitle"];
+      /** @description Why a start would not play. Present when outcome is adaptation_unavailable. */
+      terminal?: components["schemas"]["TerminalV3"];
+      /** @description The conversions a start would apply, as on a playback plan. */
+      transformations: components["schemas"]["TransformationV3"][];
+    };
+    PlaybackPreviewBody: {
+      /** @description As on startPlayback. False previews only the requested file. */
+      allow_alternate_versions?: boolean;
+      audio_track_id?: string;
+      /** Format: int64 */
+      audio_track_index?: number;
+      /** Format: int64 */
+      bandwidth_cap_kbps?: number;
+      /**
+       * Format: int64
+       * @description As on startPlayback.
+       */
+      bandwidth_estimate_kbps?: number;
+      /**
+       * @description As on startPlayback. A preview plans with an observed_rebuffer estimate and learns no limit from it.
+       * @enum {string}
+       */
+      bandwidth_estimate_source?: "probe" | "observed_rebuffer";
+      client_capabilities: components["schemas"]["ClientCodecCapabilitiesV3"];
+      client_features: string[];
+      client_playback_context: components["schemas"]["ClientPlaybackContextV3"];
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      file_id: string;
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      installation_id: string;
+      /**
+       * @description ignore previews without the connection's learned limit, and clear previews what a start that clears it would play. A preview never clears or records a limit.
+       * @enum {string}
+       */
+      learned_limit?: "ignore" | "clear";
+      /** @enum {string} */
+      media_transport?: "regular" | "direct";
+      /**
+       * @deprecated
+       * @description Deprecated; ignored, as on startPlayback.
+       */
+      metered?: boolean;
+      /**
+       * Format: int64
+       * @description As on startPlayback.
+       */
+      observed_throughput_kbps?: number;
+      /** @description Ignored: a preview has no attempt, and a start may reuse this id. */
+      playback_attempt_id?: string;
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      profile_id: string;
+      /**
+       * @description Validated as on startPlayback, then ignored: it applies to a started session.
+       * @enum {string}
+       */
+      progress_persistence?: "server" | "client";
+      /** Format: int64 */
+      protocol_version: number;
+      /** @description As on startPlayback. */
+      quality_preference: string;
+      /**
+       * Format: double
+       * @description As on startPlayback. Omitted means the saved resume point, which picks the part of a multipart item.
+       */
+      start_position?: number;
+      subtitle_fidelity_preference: string;
+      subtitle_track_id?: string;
+      /** Format: int64 */
+      subtitle_track_index?: number;
+    };
+    PlaybackPreviewSubtitle: {
+      /**
+       * @description off when no subtitle would show; render when the client draws the track, which an HLS stream or a sidecar may carry as WebVTT; convert when the server converts it to a format the client draws; burn_in when the server draws it into the video, which transcodes the video.
+       * @enum {string}
+       */
+      mode: "off" | "render" | "convert" | "burn_in";
+      /** @description The subtitle track a start would show. Absent when mode is off. */
+      track_id?: string;
     };
     PlaybackProbe: {
       /** Format: int64 */
@@ -144547,6 +144680,173 @@ export interface operations {
       };
       /** @description Not Acceptable */
       406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  previewPlayback: {
+    parameters: {
+      query?: never;
+      header: {
+        "User-Agent"?: string;
+        "X-Client-Build"?: string;
+        "X-Client-Channel"?: string;
+        "X-Client-Model"?: string;
+        /** @description App name; when non-blank, the X-Client-* headers supply the whole client identity and X-Silo-Client* is ignored */
+        "X-Client-Name"?: string;
+        "X-Client-OS-Version"?: string;
+        "X-Client-Platform"?: string;
+        "X-Client-Version"?: string;
+        "X-Device-ID"?: string;
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+        /** @description App name the first-party clients send on every request; when non-blank and X-Client-Name is absent or blank, the X-Silo-Client* headers supply the client identity */
+        "X-Silo-Client"?: string;
+        /** @description Opaque build identifier paired with X-Silo-Client */
+        "X-Silo-Client-Build"?: string;
+        /** @description Opaque distribution channel paired with X-Silo-Client */
+        "X-Silo-Client-Channel"?: string;
+        /** @description Marketing version paired with X-Silo-Client */
+        "X-Silo-Client-Version"?: string;
+        /** @description The client's stable device identifier; a successful start records it in the profile's device registry (first 128 characters) */
+        "X-Silo-Device-Id"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PlaybackPreviewBody"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          "Cache-Control"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PlaybackPreview"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
         headers: {
           [name: string]: unknown;
         };

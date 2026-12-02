@@ -341,6 +341,20 @@ func (e *PlaybackProbeEnsurer) EnsureCopySafetyCached(ctx context.Context, file 
 	return current, nil
 }
 
+// KnownCopySafety stamps the copy-safety verdict when the process cache or the
+// row already holds it, and does nothing else: it runs no ffprobe or ffmpeg,
+// repairs no probe metadata and writes nothing. A playback preview reads files
+// through it, so a preview never touches the media on disk.
+func (e *PlaybackProbeEnsurer) KnownCopySafety(file *models.MediaFile) *models.MediaFile {
+	if e == nil || file == nil || !needsCopySafetyProbe(file) {
+		return file
+	}
+	if multi, ok := e.knownCopySafetyVerdict(file); ok {
+		return fileWithMultiplePPS(file, multi)
+	}
+	return file
+}
+
 // NeedsCopySafetyScan reports whether an asynchronous ScanCopySafety would do
 // real work for this file: an H.264 video whose verdict is neither cached nor
 // persisted, on a server that has an ffmpeg to scan with.

@@ -13,6 +13,7 @@ unavailable store is `503`.
 | --- | --- | --- |
 | `getPlaybackCapabilities` | GET `/api/v2/playback/capabilities` | 200 capability state |
 | `startPlayback` | POST `/api/v2/playback/start` | 201 v3 decision |
+| `previewPlayback` | POST `/api/v2/playback/preview` | 200 preview of the start decision |
 | `updatePlaybackProgress` | POST `/api/v2/playback/{session_id}/progress` | 200 mutation receipt |
 | `stopPlayback` | DELETE `/api/v2/playback/{session_id}` | 200 mutation receipt |
 | `replanPlayback` | POST `/api/v2/playback/{session_id}/replan` | 200 v3 decision |
@@ -31,7 +32,7 @@ and `allowed` is `true`; a server without playback wired answers
 server instance UUID that diagnostics also report. `protocol_versions` is
 `[3]`. `features` is the v3 server feature set plus `sequenced_progress_v1`,
 `fixed_media_file_v1`, `marker_segments_v1`, `trickplay_v1`,
-`bandwidth_probe_v1` and `connection_speed_v1`. With `connection_speed_v1` the
+`bandwidth_probe_v1`, `connection_speed_v1` and `playback_preview_v1`. With `connection_speed_v1` the
 response adds `bandwidth_probe_url`, the media-path probe below, on the origin
 the request arrived on, with `X-Forwarded-Proto` and `X-Forwarded-Host`
 counted only from a trusted proxy. A reverse proxy that rewrites `Host` to a
@@ -57,6 +58,71 @@ membership, command-aware readiness, and ready/buffering/syncing member status.
 `deliveries` lists `original_http`, `server_remux_progressive`,
 `server_remux_hls` and, when transcoding is enabled, `server_transcode_hls`.
 `revision` is a digest of the rest.
+
+## Preview
+
+`previewPlayback` (feature `playback_preview_v1`) answers which version a start
+with the same request would play, and how, without starting anything. The body
+is the start body, so a client can preview the body it is about to start with.
+`playback_attempt_id`, `progress_persistence` and the deprecated `metered` are
+validated as on start and then ignored. Validation, the installation check and
+authorization are the same as start's, and so is the handoff allowlist: a
+remote-playback handoff session may call it.
+
+The server runs the same planning a start runs: the profile's saved audio
+choice and the server's audio pick when the request names no track, the
+quality ceiling, the connection's speed reading and learned limit, the
+bandwidth budget's lower-version choice, and the alternate-version fallback
+after a 4K, HDR, bitrate-policy, subtitle or unreadable-file refusal. It then
+asks the account's admission what it would say to that plan now: transcoding
+or audio transcoding off for the account, its stream and transcode counts, and
+server policy. A refusal is the terminal a start gives, after the same
+surround-conversion fallback. It then stops before the commit: it stores no
+attempt, opens no session, starts nothing on a node, records or clears no
+learned limit, registers no device, sends no route event, and writes no policy
+decision log entry for the admission it asked. `learned_limit`
+`clear` previews what a start that clears the limit would play, and leaves the
+limit in place; an `observed_rebuffer` estimate is planned with and not
+learned.
+
+It plans from stored metadata and reads no media file:
+
+- It runs no probe. A file the scanner has not probed yet previews as the
+  retryable `source_metadata_incomplete` terminal; a start probes it first.
+- It does not check that the file is still on disk. It relies on the scanner's
+  missing-file record, so a file removed since the last scan previews as
+  playable, while a start finds it gone and falls back or refuses.
+- It assumes a Dolby Vision source's enhancement layer can be stripped, the
+  answer a start uses when its check cannot decide. A start checks the file.
+- It reads no subtitle cue index beside the file, so it plans no on-demand HLS
+  subtitle renditions. No field of the response depends on them: the subtitle
+  mode and track are the same as a start's.
+
+Planning reads shared server state the same way a start does. On a cold
+capability cache it fetches a node's capabilities. When a request may be served
+from a proxy, checking the route takes a node reservation and releases it at
+once, and advances the proxy rotation.
+
+When the outcome is `playable`, the response names the version
+(`effective_media_file_id`, with its stored metadata in `source`), how it would
+be delivered (`delivery`, `decision_reason`, `active_quality`), the tracks
+(`selected_tracks`, in that version's track ids), how the subtitle would show
+(`subtitle.mode`: `off`, `render` when the client draws the track, which an
+HLS stream or sidecar may carry as WebVTT, `convert`, or `burn_in`; and
+`subtitle.track_id`), what would be sent (`effective_recipe`, as on a plan) and
+the conversions (`transformations`). `degradation_warnings` says what a start
+would change from the request, such as another version, a missing audio or
+subtitle track, or a subtitle it cannot show. When the outcome is
+`adaptation_unavailable`, `terminal` carries the reason a start would report.
+There is no session, plan id or URL.
+
+A preview is a prediction. A start made later can choose differently when the
+server's state changes in between: node capacity or capabilities, the
+connection's learned limit, the account's other streams, settings, or the
+catalog. A start can also be refused when it starts the stream on a node, which
+a preview never does. A client that must play exactly the previewed version can
+start it with `allow_alternate_versions: false`, giving up the server's
+fallback for that attempt.
 
 ## Bandwidth probe
 

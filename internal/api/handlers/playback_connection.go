@@ -139,7 +139,13 @@ func (h *PlaybackHandler) applyLearnedLimit(r *http.Request, req *playback.Start
 	if req.LearnedLimit == playback.LearnedLimitIgnoreV3 {
 		return nil, nil
 	}
-	if clientSent && req.BandwidthEstimateSource == playback.BandwidthEstimateObservedRebufferV3 && req.BandwidthEstimateKbps != nil && req.QualityPreference == playback.QualityAutoV3 {
+	rebuffer := req.BandwidthEstimateSource == playback.BandwidthEstimateObservedRebufferV3 && req.BandwidthEstimateKbps != nil && req.QualityPreference == playback.QualityAutoV3
+	if rebuffer && playbackPreviewV3(r.Context()) && device != "" && record != "" && key == record {
+		// A start records this estimate as the connection's limit before it
+		// reads the limit back, so it plans with the estimate itself.
+		return nil, nil
+	}
+	if clientSent && rebuffer {
 		switch {
 		case device == "" || record == "":
 			// Observe stores nothing without a device and a connection, so

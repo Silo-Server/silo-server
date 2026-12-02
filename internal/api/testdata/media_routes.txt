@@ -907,6 +907,7 @@ POST /api/v2/playback/bandwidth-probe/results	non-media
 GET /api/v2/playback/capabilities	non-media
 GET /api/v2/playback/connection	non-media
 DELETE /api/v2/playback/connection/learned-limit	non-media
+POST /api/v2/playback/preview	non-media
 POST /api/v2/playback/route-events	non-media
 GET /api/v2/playback/sessions/control/capabilities	non-media
 GET /api/v2/playback/sessions/{session_id}/control/ws	non-media
@@ -2036,6 +2037,7 @@ POST /api/v2/playback/bandwidth-probe/results	non-media
 GET /api/v2/playback/capabilities	non-media
 GET /api/v2/playback/connection	non-media
 DELETE /api/v2/playback/connection/learned-limit	non-media
+POST /api/v2/playback/preview	non-media
 POST /api/v2/playback/route-events	non-media
 GET /api/v2/playback/sessions/control/capabilities	non-media
 GET /api/v2/playback/sessions/{session_id}/control/ws	non-media

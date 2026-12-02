@@ -545,6 +545,12 @@ func (h *PlaybackHandler) ensurePlaybackProbe(ctx context.Context, file *models.
 	if h == nil || h.ProbeEnsurer == nil || file == nil {
 		return file
 	}
+	if playbackPreviewV3(ctx) {
+		if known, ok := h.ProbeEnsurer.(playbackKnownCopySafety); ok {
+			return known.KnownCopySafety(file)
+		}
+		return file
+	}
 	repaired, err := h.ProbeEnsurer.EnsureCopySafetyCached(ctx, file)
 	if err != nil {
 		slog.WarnContext(ctx, "playback probe repair failed", "component", "api", "file_id", file.ID, "path", file.FilePath, "error", err)

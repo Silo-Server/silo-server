@@ -24,6 +24,20 @@ func WithDecisionLogger(logger *DecisionLogger) PDPOption {
 	}
 }
 
+type unloggedDecisionKey struct{}
+
+// WithoutDecisionLog marks ctx as a dry run: action decisions made under it
+// are evaluated as usual and not written to the decision log. A playback
+// preview asks admission what it would say to a start that never happens.
+func WithoutDecisionLog(ctx context.Context) context.Context {
+	return context.WithValue(ctx, unloggedDecisionKey{}, true)
+}
+
+func decisionLogSkipped(ctx context.Context) bool {
+	skipped, _ := ctx.Value(unloggedDecisionKey{}).(bool)
+	return skipped
+}
+
 // NewPDP creates a policy decision point from a compiled engine.
 func NewPDP(engine *Engine, opts ...PDPOption) *PDP {
 	pdp := &PDP{engine: engine}
@@ -119,7 +133,7 @@ func (p *PDP) logPermissionDecision(ctx context.Context, input PermissionInput, 
 }
 
 func (p *PDP) logActionDecision(ctx context.Context, input ActionInput, result any, meta Meta, evalErr error) {
-	if p == nil || p.decisionLogger == nil {
+	if p == nil || p.decisionLogger == nil || decisionLogSkipped(ctx) {
 		return
 	}
 
