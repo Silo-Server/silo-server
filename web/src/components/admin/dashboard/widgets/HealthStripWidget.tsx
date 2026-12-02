@@ -74,9 +74,12 @@ export function HealthStripWidget() {
     // window, and rem keeps the cells' room for their rem-sized text the same
     // at any browser font size. Three columns wrap to a second line of cells,
     // which a one-row strip scrolls to rather than spilling into the widget
-    // below; safe centering keeps the first line reachable.
+    // below; safe centering keeps the first line reachable. The scroller takes
+    // over the card's vertical padding, since a line of cells is a little
+    // taller than the row leaves inside it and would otherwise lose its bottom
+    // edge.
     <Card className="@container/health h-full py-3">
-      <CardContent className="grid min-h-0 flex-1 grid-cols-2 content-center gap-3 sm:grid-cols-3 @max-2xl/health:content-center-safe @max-2xl/health:overflow-y-auto lg:min-[1024px]:@2xl/health:grid-cols-6">
+      <CardContent className="grid min-h-0 flex-1 grid-cols-2 content-center gap-3 sm:grid-cols-3 @max-2xl/health:-my-3 @max-2xl/health:content-center-safe @max-2xl/health:overflow-y-auto @max-2xl/health:py-3 lg:min-[1024px]:@2xl/health:grid-cols-6">
         <HealthCell
           icon={Tag}
           label={t("web.admin.dashboard.widgets.healthStrip.version")}
