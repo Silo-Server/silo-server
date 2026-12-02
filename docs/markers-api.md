@@ -88,8 +88,10 @@ edited special's markers is allowed.
 Automatic sharing selects an episode file only while some provider would
 submit it: the marker meets that provider's minimum confidence, the series has
 every external ID the provider requires, and the provider has not already
-claimed the episode. A file that every provider declines is not selected again
-until one of those inputs changes, for example when the series gains a TMDB ID.
+claimed the episode for the marker's detector. A file that every provider
+declines is not selected again until one of those inputs changes, for example
+when the series gains a TMDB ID or a new detector version finds the marker
+again.
 
 A provider whose marker capability declares `supports_amend` replaces its
 earlier submission instead. It holds one submission per file, and a file is
@@ -99,6 +101,8 @@ new file hash or size, or a change to the series or episode IDs or the episode
 numbering. The daily task
 also resends to such a provider a manual correction that the save did not
 deliver, when the provider already holds a submission for that file and kind.
+To a provider without amend, the daily task resends a manual marker or clear
+whose submission from the save failed with a retryable error.
 
 The daily **Share detected markers** task is scheduled at 04:00 in server-local
 time by default, after local detection at 03:30. Each scheduled run starts at a
