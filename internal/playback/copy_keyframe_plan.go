@@ -267,6 +267,7 @@ func resolveCopyPlan(ctx context.Context, opts TranscodeOpts) (*copySegmentPlan,
 					// whose segments the recorded playlist doesn't name.
 					return nil, fmt.Errorf("%w: its recorded segments are in another container", ErrKeyframePlanChanged)
 				}
+				keepCarriedTimeline(path, plan, opts)
 				return plan, nil
 			}
 			if rec.durationsOnly() {
@@ -278,9 +279,10 @@ func resolveCopyPlan(ctx context.Context, opts TranscodeOpts) (*copySegmentPlan,
 	}
 
 	resume := resumesAtAnchor(opts)
-	// A resume that must serve its earlier plan: a rebuild, or a move to
-	// another node, of one that planned.
-	mustPlan := resume && opts.KeyframePlanResume
+	// A session that must serve its earlier plan: a rebuild, or a move to
+	// another node, of a resume that planned, or a rebuild of any session
+	// whose recipe records that it planned, whose player holds that playlist.
+	mustPlan := resume && opts.KeyframePlanResume || opts.Reconstructed && opts.KeyframePlanned
 	if resume && opts.Reconstructed && !opts.KeyframePlanResume {
 		log.Printf("playback: rebuilt session %s resumes without a keyframe plan; using FFmpeg's playlist", opts.SessionID)
 		return nil, nil
@@ -314,7 +316,7 @@ func resolveCopyPlan(ctx context.Context, opts TranscodeOpts) (*copySegmentPlan,
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		return nil, fmt.Errorf("%w: the resume's keyframe index gives no plan", ErrKeyframePlanChanged)
+		return nil, fmt.Errorf("%w: the source's keyframe index gives no plan", ErrKeyframePlanChanged)
 	}
 	if err := writeCopyPlanRecord(path, plan); err != nil {
 		// Without a record a rebuilt session can't promise the same
@@ -326,6 +328,22 @@ func resolveCopyPlan(ctx context.Context, opts TranscodeOpts) (*copySegmentPlan,
 		return nil, nil
 	}
 	return plan, nil
+}
+
+// keepCarriedTimeline puts a recorded plan on the timeline a start carries
+// (TranscodeOpts.KeyframePlanTimeline): a session moved back to a node that
+// still has its directory, whose record may hold no timeline or another one.
+// The record's segments were removed (removeInheritedSegments), so the
+// timeline the player's segments use wins, and the record keeps it.
+func keepCarriedTimeline(path string, plan *copySegmentPlan, opts TranscodeOpts) {
+	if !validPlanTimeline(opts.KeyframePlanTimeline) || plan.timeline != nil && *plan.timeline == *opts.KeyframePlanTimeline {
+		return
+	}
+	timeline := *opts.KeyframePlanTimeline
+	plan.timeline = &timeline
+	if err := writeCopyPlanRecord(path, plan); err != nil {
+		log.Printf("playback: session %s: record the carried keyframe plan timeline: %v", opts.SessionID, err)
+	}
 }
 
 // ErrKeyframePlanChanged reports a rebuilt session whose recorded keyframe

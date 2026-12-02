@@ -603,6 +603,39 @@ func TestRelayMoveRequiresTheKeyframePlan(t *testing.T) {
 	}
 }
 
+// TestRelayMoveKeepsATimelineLearnedAfterTheToken pins that a move of a
+// transport whose stream token predates its timeline takes the one its stored
+// recipe learned on an earlier move.
+func TestRelayMoveKeepsATimelineLearnedAfterTheToken(t *testing.T) {
+	node := newFakeRehomeNode(t, false)
+	node.keyframeEcho = true
+	f := newRehomeFixture(t, []*nodepool.Node{
+		pooledNode(1, unreachableNodeURL(t)),
+		pooledNode(2, node.server.URL),
+	}, "ffmpeg")
+	previous := f.handler.PlaybackConfig
+	f.handler.PlaybackConfig = func() config.PlaybackConfig {
+		cfg := previous()
+		cfg.Routing = config.DefaultPlaybackRoutingPolicy()
+		cfg.Routing.RemuxExecution = config.PlaybackExecutionWorkerOnly
+		return cfg
+	}
+	card, _ := verifiedStreamCardFromToken(f.token, f.session.ID, f.handler.JWTSecret)
+	card.PlayMethod, card.CopyFMP4RecipeVersion = streamtoken.PlayMethodCopyFMP4Transcode, playback.CopyFMP4RecipeVersion
+	card.SourceVideoCodec, card.TargetCodecVideo, card.TargetCodecAudio = "h264", "copy", "copy"
+	card.KeyframePlaylist, card.KeyframePlanned = true, true
+	f.token = f.handler.signSessionToken(*card, false)
+	stored := *card
+	timeline := 0.083
+	stored.KeyframePlanTimeline = &timeline
+	f.handler.NodeRecipeStore = newSharedRecipeStore(stored)
+
+	_ = f.segment("seg_00003.ts")
+	if start := node.lastStart(); node.starts.Load() != 1 || start.KeyframePlanTimeline == nil || *start.KeyframePlanTimeline != timeline {
+		t.Fatalf("starts = %d, request timeline = %v; want one start carrying the stored %v", node.starts.Load(), start.KeyframePlanTimeline, timeline)
+	}
+}
+
 // TestRelayMoveKeepsStoredRecipeAfterRefusedStart pins that a move that finds
 // no executor leaves a tokenless session the only recipe it has: neither the
 // candidate's rollback release nor anything else in the move removes it.

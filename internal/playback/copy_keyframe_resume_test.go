@@ -78,6 +78,40 @@ func TestResolveCopyPlanKeepsAMovedSessionsTimeline(t *testing.T) {
 	}
 }
 
+// A session moved back to a node that still has its directory plans on the
+// timeline it carries, whatever the directory's record says, and keeps it
+// there.
+func TestResolveCopyPlanPutsARecordOnTheCarriedTimeline(t *testing.T) {
+	stubKeyframeIndex(t, keyframes.Index{Keyframes: []float64{0, 2, 4, 6, 8}, VideoEnd: 10}, nil)
+	opts := plannedOpts()
+	opts.OutputDir = t.TempDir()
+	recorded := 0.04
+	opts.KeyframePlanTimeline = &recorded
+	mustResolveCopyPlan(t, t.Context(), opts)
+	carried := 0.083
+	opts.KeyframePlanTimeline = &carried
+	if plan := mustResolveCopyPlan(t, t.Context(), opts); plan == nil || plan.timeline == nil || *plan.timeline != carried {
+		t.Fatalf("plan = %+v, want the carried timeline %v", plan, carried)
+	}
+	opts.KeyframePlanTimeline = nil
+	if plan := mustResolveCopyPlan(t, t.Context(), opts); plan == nil || plan.timeline == nil || *plan.timeline != carried {
+		t.Fatalf("the record didn't keep the carried timeline: %+v", plan)
+	}
+}
+
+// A rebuild of a session whose recipe says it served a keyframe plan, which
+// its player holds, fails rather than serve FFmpeg's playlist when the plan
+// can't be made again.
+func TestResolveCopyPlanFailsAPlannedRebuildThatCannotPlan(t *testing.T) {
+	stubKeyframeIndex(t, keyframes.Index{}, keyframes.ErrNoIndex)
+	opts := plannedOpts()
+	opts.OutputDir = t.TempDir()
+	opts.Reconstructed, opts.KeyframePlanned = true, true
+	if plan, err := resolveCopyPlan(t.Context(), opts); !errors.Is(err, ErrKeyframePlanChanged) {
+		t.Fatalf("rebuild = %v, %v; want ErrKeyframePlanChanged", plan, err)
+	}
+}
+
 // The origin trails its keyframe by up to a B-frame delay and never leads it,
 // so a later keyframe nearer the origin isn't the one the stream starts at.
 func TestPlanCopySegmentsForAResumeTakesTheKeyframeBefore(t *testing.T) {
