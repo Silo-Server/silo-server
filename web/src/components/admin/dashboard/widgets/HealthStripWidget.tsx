@@ -67,9 +67,10 @@ export function HealthStripWidget() {
 
   return (
     // One row tall by default, so the card's own padding is the compact one the
-    // loading skeleton has always promised rather than the Card default.
+    // loading skeleton has always promised rather than the Card default. Six
+    // columns need the 12-column layout's lg-and-1024px pair (see app.css).
     <Card className="h-full py-3">
-      <CardContent className="grid min-h-0 flex-1 grid-cols-2 content-center gap-3 sm:grid-cols-3 lg:grid-cols-6">
+      <CardContent className="grid min-h-0 flex-1 grid-cols-2 content-center gap-3 sm:grid-cols-3 lg:min-[1024px]:grid-cols-6">
         <HealthCell
           icon={Tag}
           label={t("web.admin.dashboard.widgets.healthStrip.version")}

@@ -418,7 +418,7 @@ freshness or worker protocol compatibility.
 | `active_jobs`, `egress_kbps` | int | Last health-reported load. `egress_kbps` is a rolling average and is currently non-zero for proxy nodes only. |
 | `group` | string \| null | Co-location group. A group is only eligible while every enabled member is healthy. |
 | `max_jobs`, `max_bandwidth_kbps` | int \| null | Capacity caps. `null` means unlimited. `max_jobs` limits streams and file downloads on a proxy and transcodes on a transcode node. `max_bandwidth_kbps` limits a proxy's egress, and a proxy with it set takes no file downloads, because a download's rate is unknown and cannot be reserved; it is stored for a transcode node but not enforced, because a transcode node's output leaves through a proxy or the API server. |
-| `last_health_check` | RFC3339 string \| null | When the node was last checked. |
+| `last_health_check` | RFC3339 string \| null | When the node's last health check was sent. The load and sample fields come from that check's answer. |
 | `created_at` | RFC3339 string | When the node was registered. |
 | `capabilities` | object | The node's last stored capability report — the same body `GET /hw-capabilities` returns on the node. Omitted until one has been stored. |
 | `capabilities_hash` | string | Identity of that report, as computed by the node. Omitted with `capabilities`. |
@@ -431,7 +431,7 @@ freshness or worker protocol compatibility.
 | `download_artifact_max_bytes_override` | int64 | This node's own prepared-download budget in bytes; `0` means no budget. Omitted when the node uses `download.artifact_max_bytes`. |
 | `capability_drift` | string | Human-readable note describing how the node's hardware got worse at the last capability refetch. Omitted when the last refetch found no regression (see below). |
 | `capability_drift_baseline` | object | What that note is waiting on — `{"backends": ["nvenc"], "devices": [{"uuid": "GPU-8a7b…", "aliases": ["GPU-8a7b…", "0000:03:00.0", "/dev/dri/renderD128"]}]}`. Never present without `capability_drift`; absent with it only for a note written before this field existed (see below). Each device carries every stable name it answered to, so it is recognized if it returns renumbered; `uuid` is held apart because it is the only name that can prove a *different* card, a replacement in the same slot inheriting both the slot and the render path. Either key is omitted when empty. |
-| `network_access` | object | The node's last report about the network access provider plugins running beside it, keyed by provider slug — `{"tailscale": {"state": "connected", "origin": "https://proxy-1.tail1234.ts.net", "hostname": "proxy-1.tail1234.ts.net", "updated_at": "…"}}`. `state` is one of `disconnected`, `awaiting_authorization`, `connecting`, `connected`, `error`; `origin`, `hostname` and `updated_at` are omitted when the provider did not report them. Written by the same health check that writes `last_stats`, so it is exactly as fresh as `last_health_check`, and a check that carries no report clears it. Omitted when the node reports no providers. Only proxy nodes report it: clients never talk to transcode nodes. See [proxy origins by access path](#proxy-origins-by-access-path). |
+| `network_access` | object | The node's last report about the network access provider plugins running beside it, keyed by provider slug — `{"tailscale": {"state": "connected", "origin": "https://proxy-1.tail1234.ts.net", "hostname": "proxy-1.tail1234.ts.net", "updated_at": "…"}}`. `state` is one of `disconnected`, `awaiting_authorization`, `connecting`, `connected`, `error`; `origin`, `hostname` and `updated_at` are omitted when the provider did not report them. Written by the same health check that writes `last_stats`, so it comes from the same check as `last_health_check`, and a check that carries no report clears it. Omitted when the node reports no providers. Only proxy nodes report it: clients never talk to transcode nodes. See [proxy origins by access path](#proxy-origins-by-access-path). |
 
 ### `GET /api/v2/admin/nodes/summary`
 
@@ -632,8 +632,10 @@ declaration again every 30 seconds until the main server takes it.
 
 ### `last_stats`
 
-Written by the same 30-second health check that writes `active_jobs`, so it is
-exactly as old as `last_health_check` and never fresher. It is the current
+Written by the same 30-second health check that writes `active_jobs`, from the
+answer to the check `last_health_check` records. That field is when the check
+was sent, so the sample can be up to the check's five-second timeout newer than
+it. It is the current
 sample only: nothing here is a time series, and operators who want history
 scrape the node's own `GET /metrics` (unauthenticated, on the node's listener,
 same `streamapp_node_*` gauges, with disk series labeled by role rather than by

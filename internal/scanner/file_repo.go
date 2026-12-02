@@ -23,7 +23,10 @@ import (
 
 // Sentinel errors for file repository operations.
 var (
-	ErrFileNotFound      = errors.New("media file not found")
+	ErrFileNotFound = errors.New("media file not found")
+	// ErrFileChanged means a media file's bytes changed since a reader saw
+	// them (FileRevision), so a result made from them is not written.
+	ErrFileChanged       = errors.New("media file changed since it was read")
 	ErrStaleMarkerUpdate = errors.New("marker result superseded by a newer file identity")
 	// ErrStaleCopySafetyScan reports that a multi-PPS verdict was computed from
 	// a generation of the file the row no longer holds — it was rewritten (or
@@ -636,6 +639,29 @@ func (r *FileRepository) upsertWithQueryer(ctx context.Context, queryer fileQuer
 				THEN media_files.probe_failed_at
 			ELSE NULL
 		END,
+		-- The chapter thumbnail hold describes the bytes it failed on, so
+		-- changed bytes start it over, as for a probe rejection (#5559).
+		chapter_thumbnail_retry_after = CASE
+			WHEN media_files.file_size IS NOT DISTINCT FROM EXCLUDED.file_size
+				AND date_trunc('microseconds', media_files.file_modified_at)
+					IS NOT DISTINCT FROM date_trunc('microseconds', EXCLUDED.file_modified_at)
+				THEN media_files.chapter_thumbnail_retry_after
+			ELSE NULL
+		END,
+		chapter_thumbnail_failure_count = CASE
+			WHEN media_files.file_size IS NOT DISTINCT FROM EXCLUDED.file_size
+				AND date_trunc('microseconds', media_files.file_modified_at)
+					IS NOT DISTINCT FROM date_trunc('microseconds', EXCLUDED.file_modified_at)
+				THEN media_files.chapter_thumbnail_failure_count
+			ELSE 0
+		END,
+		chapter_thumbnail_last_error = CASE
+			WHEN media_files.file_size IS NOT DISTINCT FROM EXCLUDED.file_size
+				AND date_trunc('microseconds', media_files.file_modified_at)
+					IS NOT DISTINCT FROM date_trunc('microseconds', EXCLUDED.file_modified_at)
+				THEN media_files.chapter_thumbnail_last_error
+			ELSE NULL
+		END,
 		match_suppressed_at = NULL,
 		missing_since = NULL,
 		-- A file written onto a retitle's stand-in is a real file now.
@@ -836,6 +862,27 @@ func identityArgs(key any, mf models.MediaFile, externalSubtitlesJSON []byte) []
 	}
 }
 
+// FileRevision is a media file's bytes as a reader saw them: its size and
+// modification time. A write guarded by it lands only while the row still
+// describes those bytes.
+type FileRevision struct {
+	Size       int64
+	ModifiedAt *time.Time
+}
+
+// FileRevisionOf is f's revision.
+func FileRevisionOf(f *models.MediaFile) FileRevision {
+	return FileRevision{Size: f.FileSize, ModifiedAt: f.FileModifiedAt}
+}
+
+// fileRevisionMatches is the WHERE condition that media_files still
+// describes the revision in $sizeArg and $mtimeArg, as the scanner's upsert
+// compares bytes.
+func fileRevisionMatches(sizeArg, mtimeArg int) string {
+	return fmt.Sprintf(`file_size IS NOT DISTINCT FROM $%d
+		  AND date_trunc('microseconds', file_modified_at) IS NOT DISTINCT FROM date_trunc('microseconds', $%d::timestamptz)`, sizeArg, mtimeArg)
+}
+
 type ChapterThumbnailFailureState struct {
 	Apply        bool
 	RetryAfter   *time.Time
@@ -843,9 +890,14 @@ type ChapterThumbnailFailureState struct {
 	LastError    string
 }
 
+// UpdateChapterThumbnailState writes the chapters and failure state an
+// extraction made from revision. A rescan that changed the file since
+// replaced its chapters and cleared its hold, so a stale result would put
+// them back; it returns ErrFileChanged instead (#5629 review).
 func (r *FileRepository) UpdateChapterThumbnailState(
 	ctx context.Context,
 	fileID int,
+	revision FileRevision,
 	chapters []models.MediaChapter,
 	fileFailure *ChapterThumbnailFailureState,
 ) (*models.MediaFile, error) {
@@ -869,7 +921,8 @@ func (r *FileRepository) UpdateChapterThumbnailState(
 
 	// Commit through the session holding the chapter lock. If that session
 	// dies during extraction, its former owner cannot save after takeover.
-	row := r.chapterStateWriter(ctx, fileID).QueryRow(ctx, `
+	writer := r.chapterStateWriter(ctx, fileID)
+	row := writer.QueryRow(ctx, `
 		UPDATE media_files
 		SET chapters = $2,
 		    chapter_thumbnail_retry_after = CASE WHEN $3 THEN $4 ELSE chapter_thumbnail_retry_after END,
@@ -880,6 +933,7 @@ func (r *FileRepository) UpdateChapterThumbnailState(
 		    chapter_thumbnail_last_error = CASE WHEN $3 THEN $6 ELSE chapter_thumbnail_last_error END,
 		    updated_at = NOW()
 		WHERE id = $1
+		  AND `+fileRevisionMatches(7, 8)+`
 		RETURNING `+fileColumns,
 		fileID,
 		chaptersJSON,
@@ -887,14 +941,39 @@ func (r *FileRepository) UpdateChapterThumbnailState(
 		retryAfter,
 		failureCount,
 		lastError,
+		revision.Size,
+		revision.ModifiedAt,
 	)
 
-	return scanMediaFile(row)
+	file, err := scanMediaFile(row)
+	if errors.Is(err, ErrFileNotFound) || errors.Is(err, pgx.ErrNoRows) {
+		return nil, fileMissingOrChanged(ctx, writer, fileID)
+	}
+	return file, err
 }
 
+// fileMissingOrChanged tells a write that matched no row whether fileID is
+// gone (ErrFileNotFound) or its bytes changed (ErrFileChanged).
+func fileMissingOrChanged(ctx context.Context, q interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}, fileID int) error {
+	var exists bool
+	if err := q.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM media_files WHERE id = $1)`, fileID).Scan(&exists); err != nil {
+		return fmt.Errorf("checking media file %d: %w", fileID, err)
+	}
+	if exists {
+		return ErrFileChanged
+	}
+	return ErrFileNotFound
+}
+
+// SetChapterThumbnailFailure records a failure an extraction of revision
+// met. When the file changed since, nothing is recorded and it returns nil:
+// the changed bytes start their hold over (#5629 review).
 func (r *FileRepository) SetChapterThumbnailFailure(
 	ctx context.Context,
 	fileID int,
+	revision FileRevision,
 	retryAfter time.Time,
 	failureCount int,
 	lastError string,
@@ -903,23 +982,30 @@ func (r *FileRepository) SetChapterThumbnailFailure(
 	if lastError != "" {
 		lastErrorPtr = &lastError
 	}
-	tag, err := r.chapterStateWriter(ctx, fileID).Exec(ctx, `
+	writer := r.chapterStateWriter(ctx, fileID)
+	tag, err := writer.Exec(ctx, `
 		UPDATE media_files
 		SET chapter_thumbnail_retry_after = $2,
 		    chapter_thumbnail_failure_count = $3,
 		    chapter_thumbnail_last_error = $4,
 		    updated_at = NOW()
-		WHERE id = $1`,
+		WHERE id = $1
+		  AND `+fileRevisionMatches(5, 6),
 		fileID,
 		retryAfter,
 		failureCount,
 		lastErrorPtr,
+		revision.Size,
+		revision.ModifiedAt,
 	)
 	if err != nil {
 		return fmt.Errorf("updating chapter thumbnail failure state: %w", err)
 	}
 	if tag.RowsAffected() == 0 {
-		return ErrFileNotFound
+		if err := fileMissingOrChanged(ctx, writer, fileID); !errors.Is(err, ErrFileChanged) {
+			return err
+		}
+		return nil
 	}
 	return nil
 }

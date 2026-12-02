@@ -370,6 +370,44 @@ export interface UpdateItemMetadataRequest {
 const itemMetadataWriteKey = (contentId: string) => ["items", "metadata-write", contentId] as const;
 const itemImageWriteKey = ["items", "image-write"] as const;
 
+// Merge only the metadata fields PATCH /api/v2/admin/items/{id}/metadata owns.
+// The admin PATCH runs without viewer context, so copying the whole response
+// would clear viewer-scoped fields (play_content_id, play_season_number,
+// user_data, effective playback choices) and unsized artwork URLs.
+function applySavedMetadata(current: ItemDetail, updated: ItemDetail): ItemDetail {
+  return {
+    ...current,
+    title: updated.title,
+    sort_title: updated.sort_title,
+    original_title: updated.original_title,
+    overview: updated.overview,
+    tagline: updated.tagline,
+    content_rating: updated.content_rating,
+    year: updated.year,
+    runtime: updated.runtime,
+    genres: updated.genres,
+    studios: updated.studios,
+    networks: updated.networks,
+    countries: updated.countries,
+    release_date: updated.release_date,
+    first_air_date: updated.first_air_date,
+    last_air_date: updated.last_air_date,
+    air_time: updated.air_time,
+    air_timezone: updated.air_timezone,
+    air_date: updated.air_date,
+    rating_imdb: updated.rating_imdb,
+    rating_tmdb: updated.rating_tmdb,
+    rating_rt_critic: updated.rating_rt_critic,
+    rating_rt_audience: updated.rating_rt_audience,
+    imdb_id: updated.imdb_id,
+    tmdb_id: updated.tmdb_id,
+    tvdb_id: updated.tvdb_id,
+    season_number: updated.season_number,
+    episode_number: updated.episode_number,
+    locked_fields: updated.locked_fields,
+  };
+}
+
 export function useUpdateItemMetadata(contentId: string) {
   const queryClient = useQueryClient();
   return useMutation({
@@ -383,10 +421,14 @@ export function useUpdateItemMetadata(contentId: string) {
           retryAuthentication: false,
         }),
       ),
-    // Returning the refetch keeps the save pending until the item is
-    // refetched. A reopened Edit Metadata seeds its form, and the whole lock
-    // list it sends, from the item, so it must not see the pre-save item.
-    onSuccess: () => {
+    // Merge saved metadata fields (especially locked_fields) into cached detail
+    // entries immediately so a failed follow-up refetch cannot leave stale locks
+    // behind for the next toggle or edit. Returning the refetch keeps the save
+    // pending until the refetch finishes.
+    onSuccess: (updated) => {
+      updateCatalogItemDetail(queryClient, contentId, (current) =>
+        applySavedMetadata(current, updated),
+      );
       toast.success(t("web.item.toast.metadataSaved"));
       return invalidateMediaSurfaceQueries(queryClient, { itemId: contentId }).then(() => {
         bumpHomeRefreshSignal(queryClient);
@@ -417,6 +459,17 @@ function startedFor(contentId: string) {
 // Whether an image apply or upload for the item is still running.
 export function useItemImageWritePending(contentId: string) {
   return useIsMutating({ mutationKey: itemImageWriteKey, predicate: startedFor(contentId) }) > 0;
+}
+
+// Whether a write to the item's lock list is still running: a metadata save
+// sends the whole list, an image apply or upload adds its slot's lock, and a
+// Reset to Provider clears it. A lock toggle waits for all three, or its stale
+// list would drop or restore a lock.
+export function useItemLockListWritePending(contentId: string) {
+  const metadataWriting = useItemMetadataSavePending(contentId);
+  const imageWriting = useItemImageWritePending(contentId);
+  const resetting = useItemMetadataResetPending(contentId);
+  return metadataWriting || imageWriting || resetting;
 }
 
 // Whether a Reset to Provider for the item is still running, until the item

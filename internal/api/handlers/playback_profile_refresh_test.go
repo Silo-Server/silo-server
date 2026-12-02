@@ -72,6 +72,10 @@ func TestPlaybackProgressRefreshesTasteProfileOnlyOnCompletionAndStop(t *testing
 			h.StoreProvider = testUserStoreProvider{store: newPlaybackTestStore(t)}
 			notifier := &countingSignalsNotifier{}
 			h.SetSignalsChangedNotifier(notifier)
+			// The crossing also reports the watch, which takes a finished
+			// movie off the watchlist even if the stop never arrives.
+			completions := &recordingCompletionObserver{}
+			h.CompletionObserver = completions
 			driver := newDriver(t, h, manager, file)
 			assertRefreshes := func(stage string, want int) {
 				t.Helper()
@@ -91,9 +95,18 @@ func TestPlaybackProgressRefreshesTasteProfileOnlyOnCompletionAndStop(t *testing
 				driver.ping(t, position)
 			}
 			assertRefreshes("after the completion crossing", 1)
+			if len(completions.calls) != 1 || len(completions.calls[0]) != 1 || completions.calls[0][0] != "movie-1" {
+				t.Fatalf("after the completion crossing: completions = %v, want one for movie-1", completions.calls)
+			}
 
 			driver.stop(t)
 			assertRefreshes("after stop", 2)
 		})
 	}
+}
+
+type recordingCompletionObserver struct{ calls [][]string }
+
+func (r *recordingCompletionObserver) HandleWatchedCompleted(_ context.Context, _ int, _ string, ids []string) {
+	r.calls = append(r.calls, append([]string(nil), ids...))
 }

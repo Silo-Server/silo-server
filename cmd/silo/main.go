@@ -2186,6 +2186,21 @@ func main() {
 		// supervisor through the host's exit watcher so they restart with
 		// backoff instead of waiting for the next lazy RPC.
 		pluginHost.SetExitHandler(pluginService.HandleResidentExit)
+		// A request router plugin installed again has a new installation id;
+		// its request servers follow it. Registering runs this once at startup,
+		// which also rebinds servers orphaned before this hook existed, and a
+		// failed rebind is retried on later lifecycle polls.
+		requestServers := mediarequests.NewRepository(deps.DB, deps.SecretCipher)
+		pluginService.AddRetryableLifecycleHook(appCtx, "request server rebind", func(ctx context.Context) error {
+			rebound, err := requestServers.RebindOrphanedIntegrations(ctx)
+			if err != nil {
+				return err
+			}
+			if len(rebound) > 0 {
+				slog.InfoContext(ctx, "rebound request servers to their reinstalled plugin", "component", "app", "integration_ids", rebound)
+			}
+			return nil
+		})
 		if watchProviderRegistry != nil {
 			reloadWatchProviders := func(ctx context.Context) {
 				if err := reloadWatchSyncPluginProviders(ctx, watchProviderRegistry, installationStore, pluginService, watchProviderRepo, watchProviderRepo); err != nil {
@@ -4322,7 +4337,8 @@ func main() {
 		adminJobRunner = adminjob.NewRunner(
 			adminjob.NewRepository(deps.DB),
 			catalogseed.NewService(deps.DB, catalog.NewPersonRepository(deps.DB), recommendations.NewRepo(deps.DB)).
-				WithEmbeddingModel(cfg.Recommendations.EmbeddingModel),
+				WithEmbeddingModel(cfg.Recommendations.EmbeddingModel).
+				WithLibraryCreated(sectionRepo.SeedNewLibrarySections),
 			artifactStore,
 			itemRefreshExecutor,
 			libraryRefreshExecutor,

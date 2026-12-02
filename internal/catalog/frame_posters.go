@@ -55,7 +55,7 @@ func (r *ItemRepository) ListPendingFramePosters(ctx context.Context, failures m
 			AND mi.type = 'movie'
 			AND (mi.poster_source_path = '' OR starts_with(mi.poster_source_path, $1))
 			AND mi.status IS DISTINCT FROM 'pending'
-			AND NOT (`+imagesLockedSQL("mi.locked_fields")+`)
+			AND NOT `+itemSlotLockedSQL("mi.locked_fields", fieldPosterLocked)+`
 			AND NOT `+spansLibrariesSQL("mi.content_id")+`
 			AND NOT COALESCE(
 				art.file_hash = COALESCE(f.file_hash, '')
@@ -87,7 +87,7 @@ func (r *ItemRepository) ListPendingFramePosters(ctx context.Context, failures m
 
 // SetFramePosterIfSource records a poster taken from the item's video. It
 // applies only while the poster slot is still empty with expectedSource as
-// its source, the images are unlocked, and the item's live main files are
+// its source, the poster is unlocked, and the item's live main files are
 // still in one library, so a sidecar, provider image, upload or admin pick
 // that landed meanwhile is never overwritten, and a movie that gained a file
 // in another library meanwhile gets no frame; the frame is then left to the
@@ -99,7 +99,7 @@ func (r *ItemRepository) SetFramePosterIfSource(ctx context.Context, contentID, 
 		WHERE content_id = $1
 			AND poster_path = ''
 			AND poster_source_path = $2
-			AND NOT (`+imagesLockedSQL("locked_fields")+`)
+			AND NOT `+itemSlotLockedSQL("locked_fields", fieldPosterLocked)+`
 			AND NOT `+spansLibrariesSQL("media_items.content_id"),
 		contentID, expectedSource, path, source, thumbhash)
 	if err != nil {

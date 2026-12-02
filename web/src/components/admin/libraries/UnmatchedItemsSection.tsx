@@ -217,9 +217,14 @@ export function UnmatchedItemsSection({ embedded = false }: { embedded?: boolean
             setPage(0);
           }}
         >
+          {/* Sized to the selected label (180px at least) so longer translations aren't cut off. */}
           <SelectTrigger
             aria-label={t("web.admin.libraries.unmatched.viewLabel")}
-            className={cn("h-8 w-full text-xs sm:w-[180px]", TOUCH_CONTROL_CLASS, "max-lg:text-sm")}
+            className={cn(
+              "h-8 w-full text-xs sm:w-auto sm:min-w-[180px] sm:shrink-0",
+              TOUCH_CONTROL_CLASS,
+              "max-lg:text-sm",
+            )}
           >
             <SelectValue />
           </SelectTrigger>

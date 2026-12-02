@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"slices"
 	"sync"
 	"time"
@@ -37,6 +38,9 @@ type engineHandle interface {
 	IsPeer(protocol.NodeKey) bool
 	Registration() (protocol.Registration, error)
 	Path(protocol.NodeKey) engine.PathStatus
+	SetStaticEndpoints([]netip.AddrPort) error
+	STUNEndpoints() []netip.AddrPort
+	LiveConfirmations() []engine.LiveConfirmation
 	Close() error
 }
 
@@ -97,6 +101,18 @@ type engineState struct {
 	paths        *pathTracker
 	storeDown    bool
 	coordWorkers sync.WaitGroup
+
+	// outside is the current engine's outside-reachability record; mu protects
+	// it, and every site that clears current clears it.
+	outside *outsideRecord
+	// announcer owns the current engine's announced endpoint list. The control
+	// goroutine starts, hands to and joins it.
+	announcer *announcer
+	// hostMayStand is set when this process may have written a host entry that
+	// is still in the store, because a write can apply while its reply is lost.
+	// A delete the store accepts or the lease fence refuses clears it. mu
+	// protects it.
+	hostMayStand bool
 }
 
 // errStaleStart marks a candidate engine closed unpublished because the
@@ -338,6 +354,11 @@ func (s *Service) reconcileEngine(drift engineHandle) {
 		l.graceless = values.enabled && reason == gate.Reason
 		s.stopEngine(reason, nil)
 		l.graceless = false
+		if reason == reasonDisabled {
+			// The engine is closed and the lease is still held: the host entry
+			// this process published goes before the release.
+			s.withdrawHost()
+		}
 		if s.replica != nil && !values.enabled {
 			// The engine is closed first, so the lease outlives it.
 			s.haltReplica()
@@ -348,13 +369,17 @@ func (s *Service) reconcileEngine(drift engineHandle) {
 		l.mu.Unlock()
 		return
 	}
-	if l.current != nil && (drift == l.current || l.applied != values) {
+	if l.current != nil && (drift == l.current || l.applied.withoutAnnounced() != values.withoutAnnounced()) {
 		s.stopEngine("", nil)
 		// Re-read settings and the lease after teardown before starting again.
 		s.wakeEngine()
 		return
 	}
 	if l.current != nil {
+		// A list-only change reaches the running engine here, with no restart.
+		if l.announcer != nil {
+			l.announcer.update(values.announced)
+		}
 		l.mu.Lock()
 		l.feature.Reason = s.liveReason(gate)
 		l.mu.Unlock()
@@ -413,6 +438,7 @@ func (s *Service) serveExited() {
 	l.mu.Lock()
 	e := l.current
 	l.current = nil
+	l.outside = nil
 	l.feature.State, l.feature.Reason = stateOff, reasonEngineStartFailed
 	l.pending = append(l.pending, l.feature)
 	l.exitReads = l.reads
@@ -438,18 +464,6 @@ func (s *Service) serveExited() {
 		_ = s.deleteHost(coord, "host withdrawal")
 	}
 	s.closeEngine(e, reasonEngineStartFailed, nil)
-}
-
-// deleteHost removes the API host entry and every confirmation under it,
-// bounded by storeTimeout, and classifies the result as the store write what.
-// On Redis the removal is fenced by the lease: while another process holds it,
-// the removal is refused and that process's entries stay.
-func (s *Service) deleteHost(c *Coordination, what string) error {
-	ctx, cancel := context.WithTimeout(s.ctx, storeTimeout)
-	defer cancel()
-	err := c.srv.DeleteHost(ctx, coordinationHostLabel)
-	s.storeResult(ctx, what, err)
-	return err //nolint:wrapcheck // The caller only branches on success; storeResult logged the error.
 }
 
 // haltReplica stops the census and lease and releases the lease. A release
@@ -496,7 +510,8 @@ func (s *Service) startEngine(values settings) error {
 	// The engine dials its own region at construction. The gate holds that dial
 	// until the host entry exists, so the region never misses the API host.
 	coord, paths := s.coordination()
-	host := &hostPublication{fence: fence}
+	outside := &outsideRecord{fence: fence}
+	host := &hostPublication{fence: fence, outside: outside}
 	if coord != nil {
 		host.gate = newDialGate()
 		c.Signaling = &engine.Signaling{RegionID: 0, Dial: coord.dialLocal(host.gate, s.ctx)}
@@ -526,6 +541,7 @@ func (s *Service) startEngine(values settings) error {
 	}
 	if !stale {
 		l.current = e
+		l.outside = outside
 	}
 	l.mu.Unlock()
 	l.peersMu.Unlock()
@@ -564,6 +580,10 @@ func (s *Service) startEngine(values settings) error {
 	eventsCtx, cancel := context.WithCancel(s.ctx)
 	l.eventsCancel, l.eventsDone = cancel, make(chan struct{})
 	go s.engineEvents(eventsCtx, e, host, l.eventsDone)
+	// The announcer starts with this start's own list: a list saved during
+	// construction made the start stale, so a surviving start carries the latest.
+	l.announcer = newAnnouncer(e, net.DefaultResolver, time.Now, s.cfg.Logger)
+	l.announcer.start(s.ctx, values.announced)
 	l.applied = values
 	l.mu.Lock()
 	l.feature.State, l.feature.Reason = stateOn, s.liveReason(l.gate)
@@ -600,8 +620,17 @@ func (s *Service) engineEvents(ctx context.Context, e engineHandle, host *hostPu
 		case <-ticker.C:
 			renew = true
 		}
+		// STUN endpoints are read before the coordination check, so the row detail
+		// shows them without coordination.
+		if host.outside != nil {
+			host.outside.setSTUN(e.STUNEndpoints())
+		}
 		if coord == nil {
 			continue
+		}
+		// With coordination there are leased peers to classify.
+		if host.outside != nil {
+			host.outside.sample(e, true)
 		}
 		if reg, ok := s.publishHost(coord, e, host); ok {
 			published = s.syncConfirmations(ctx, coord, host.fence, reg.Confirmations, published, renew)
@@ -619,6 +648,9 @@ type hostPublication struct {
 	cleared bool
 	// fence is the engine's grant fence; nil without a lease.
 	fence *grantFence
+	// outside is the engine's outside-reachability record; nil in a fixture
+	// that exercises only the host entry.
+	outside *outsideRecord
 }
 
 // publishHost writes the engine's host entry. Before the first write it removes
@@ -645,6 +677,8 @@ func (s *Service) publishHost(c *Coordination, e engineHandle, host *hostPublica
 	if !host.fence.open() {
 		return reg, false
 	}
+	// The write can apply with its reply lost, so the entry may stand from here.
+	s.setHostMayStand(true)
 	ctx, cancel := context.WithTimeout(s.ctx, storeTimeout)
 	defer cancel()
 	err = c.putHost(ctx, reg)
@@ -772,6 +806,7 @@ func (s *Service) stopEngine(reason string, shutdownCtx context.Context) {
 	e := l.current
 	// Peer updates now target the next start rather than the closing engine.
 	l.current = nil
+	l.outside = nil
 	l.mu.Unlock()
 	l.peersMu.Unlock()
 	s.teardownEngine(e, reason, shutdownCtx)
@@ -790,14 +825,21 @@ func (s *Service) teardownEngine(e engineHandle, reason string, shutdownCtx cont
 	s.closeEngine(e, reason, shutdownCtx)
 }
 
-// joinEngineEvents cancels and joins the event worker of the engine just
-// detached, so no host or confirmation write runs once it returns.
+// joinEngineEvents cancels and joins the event worker and the announcer of the
+// engine just detached, so no host or confirmation write and no endpoint list
+// reaches the engine once it returns.
 func (s *Service) joinEngineEvents() {
 	l := s.lifecycle
 	if l.eventsCancel != nil {
 		l.eventsCancel()
 		<-l.eventsDone
 		l.eventsCancel = nil
+	}
+	// The announcer is the only caller of the engine's setter: once it is
+	// joined, no list reaches an engine that teardown is about to close.
+	if l.announcer != nil {
+		l.announcer.stop()
+		l.announcer = nil
 	}
 }
 

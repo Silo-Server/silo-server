@@ -46,6 +46,16 @@ const (
 	// First/LastAirDate so a refresh (or an NFO at priority 1) cannot
 	// overwrite manual corrections.
 	FieldReleaseDates
+	// FieldPoster, FieldBackdrop, FieldLogo and FieldStill each lock one
+	// image on the row that holds the lock: a movie or series (poster,
+	// backdrop, logo), a season (poster, backdrop) or an episode (still).
+	// An admin image pick sets the one it fills. FieldImages still locks
+	// every image of a movie or series, and of a series' seasons and
+	// episodes. Their values (14-17) are part of the API contract.
+	FieldPoster
+	FieldBackdrop
+	FieldLogo
+	FieldStill
 )
 
 // RefreshPriority controls queue ordering.

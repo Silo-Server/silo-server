@@ -218,6 +218,9 @@ type previewPagePlan struct {
 	// titleKey is the scope's title sort key, which title order sorts by and
 	// the letter index files items under. It binds no arguments.
 	titleKey string
+	// titleOrder is true when the plan sorts by the scope's title key with no
+	// source ordering. Seek anchors apply only to it.
+	titleOrder bool
 }
 
 // countSQL renders a count-only query that returns the total number of rows
@@ -531,6 +534,8 @@ func (e *QueryExecutor) buildPreviewPagePlan(
 		limitArgIdx += cteShift
 	}
 
+	titleOrder := NormalizeQuerySort(def.Sort).Field == querySortTitle && len(e.SourceOrder) == 0
+
 	plan := previewPagePlan{
 		cursorTerms:     sortPlan.terms,
 		ctes:            ctes,
@@ -546,13 +551,13 @@ func (e *QueryExecutor) buildPreviewPagePlan(
 		maxResults:      maxResults,
 		limitArgIdx:     limitArgIdx,
 		titleKey:        builder.normalizedTitleExpr(),
+		titleOrder:      titleOrder,
 		// Keep non-episode relations, sort joins, history CTEs and source-ordered
 		// plans on their existing paths. Only the built-in episode relation
 		// guarantees the unique IDs and simple, deterministic title sort required
 		// by deferred hydration.
 		deferEpisodeHydration: isEpisodeCatalogScope(effectiveScope) && offset > 0 &&
-			NormalizeQuerySort(def.Sort).Field == querySortTitle && len(sortPlan.Joins) == 0 && len(ctes) == 0 &&
-			len(e.SourceOrder) == 0 && e.SourceJoin == "",
+			titleOrder && len(sortPlan.Joins) == 0 && len(ctes) == 0 && e.SourceJoin == "",
 	}
 	if e.GroupByWork {
 		return plan.groupedByWork(), nil

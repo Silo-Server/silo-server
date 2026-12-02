@@ -237,6 +237,7 @@ export const v2Operations = {
   "GET /api/v2/admin/markers/history": "listAdminMarkerHistory",
   "GET /api/v2/admin/markers/items/{id}/history": "listAdminItemMarkerHistory",
   "GET /api/v2/admin/markers/providers": "listAdminMarkerProviders",
+  "GET /api/v2/admin/metadata/items": "listAdminMetadataItems",
   "GET /api/v2/admin/network-access/{provider}/status": "getAdminNetworkAccessStatus",
   "GET /api/v2/admin/node-sessions": "listAdminNodeSessions",
   "GET /api/v2/admin/nodes": "listAdminNodes",

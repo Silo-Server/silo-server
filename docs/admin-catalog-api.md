@@ -152,8 +152,45 @@ carries those changes, `item_match_hints`, true when
 when items carry the stored metadata above and the listing accepts
 `include_people`, `item_file_paths`, true when this caller may send
 `include_file_paths`, `item_posters`, true when items carry `poster_url` under
-that rule, and `item_metadata_reset`, true when
-`POST /api/v2/admin/items/{id}/refresh-metadata` accepts `mode: "reset"`.
+that rule, `item_metadata_reset`, true when
+`POST /api/v2/admin/items/{id}/refresh-metadata` accepts `mode: "reset"`,
+`metadata_listing`, true when `GET /api/v2/admin/metadata/items` is served,
+`image_slot_locks`, true when `locked_fields` takes one lock per image and an
+image pick locks only that image, and `episode_stills`, true when an episode's
+image list offers stills and an upload accepts `type: "still"`.
+
+## Metadata item listing
+
+`GET /api/v2/admin/metadata/items` (`listAdminMetadataItems`) feeds the
+Metadata Manager. It lists movies and series that have a membership row in an
+enabled library, in title order: the catalog's default sort key
+(`LOWER(COALESCE(NULLIF(BTRIM(sort_title), ''), title))`), then `content_id`,
+with `limit` 1–200 (default 50) and an opaque cursor bound to the caller,
+`limit` and every filter.
+
+| Filter | Effect |
+| --- | --- |
+| `library_id` | Items present in that enabled library |
+| `q` | Case-insensitive substring of `title`, `sort_title` or `original_title`; `%` and `_` match literally |
+| `type` | `movie` or `series` |
+| `filter=locked` | The item, or one of a series' seasons or episodes, has a non-empty `locked_fields` |
+| `filter=missing_artwork` | The item has no `poster_path` or `backdrop_path`, or a series has a season without a `poster_path` or an episode without a `still_path`, counting only seasons and episodes served by a present file in an enabled library (a multi-episode file serves every episode it spans), and with `library_id`, a file in that library |
+
+`filter` repeats; an item must match each one. An empty path and the `-`
+placeholder both count as missing artwork.
+
+Each row carries `content_id`, `type`, `title`, `year`, `status`,
+`library_ids` (every enabled library the item is in), `poster_url` (the same
+server-path poster URL `listAdminCatalogItems` returns), `lock_count` (locked
+fields on the item plus its seasons and episodes) and `missing_artwork`, by the
+same rule as the filter, `library_id` included.
+
+The operation requires `metadata_curation`. It runs that permission's library
+gate (`Operation.LibraryScoped`) rather than its item gate, since a listing has
+no single item to check. An acting administrator lists every library. A
+delegated curator lists only titles whose every library membership, enabled or
+not, is one of their assigned libraries: the rule the item gate applies before
+an edit, so every listed title is one they may open and change.
 
 ## Export and import
 
@@ -482,10 +519,17 @@ that a reset in another language than the series' own keeps the sort title,
 original title and tagline, as it keeps the title and overview.
 
 `locked_fields` holds the `MetadataField` numbers a refresh, library scan or
-seed import must keep. A season accepts the name, overview and release-date
-locks, which cover its title, overview and air date; an episode also accepts the
-runtime lock. Any other number on those targets is dropped without an error:
-their artwork locks on the parent series, and their numbers can't lock because
+seed import must keep. Artwork locks one image at a time: `14` the poster,
+`15` the backdrop, `16` the logo and `17` an episode's still, each on the row
+that shows it, so a movie or series takes `14`-`16`, a season `14` and `15`, and
+an episode `17`. Applying or uploading an image sets the lock of the slot it
+fills on that row and nothing else. `10` (Images) on a movie or series still
+locks every image it shows, including its banner, thumb, clear art and disc
+art, which have no lock of their own, and on a series every season and episode
+image too. A season also accepts the name, overview and release-date
+locks, which cover its title, overview and air date; an episode also accepts
+those and the runtime lock. Any other number on those targets is dropped without an error:
+`10` locks on the parent series, and their numbers can't lock because
 refreshes find the rows by them. Each row's locks are its own, so clearing a
 series' locks leaves its seasons' and episodes' in place. A correction that
 replaces the show, by an Identify or a corrected NFO, clears the season and
@@ -888,15 +932,16 @@ for that type again; any other upload returns `422`, since an upload is
 stored nowhere else.
 The operation preserves target validation before remote work,
 episode-to-still coercion, parent/season/episode cache identity, immutable upload,
-transactional catalog publication and orphan-GC scheduling after publication
-failure. Success returns the stored path, thumbhash and available revision/display
+transactional catalog publication with the slot's lock (see `locked_fields`
+above) and orphan-GC scheduling after publication failure. Success returns the stored path, thumbhash and available revision/display
 URL. This is synchronous and may fail after upload; it is not a persisted job
 or replay-safe operation. Both web retry layers are disabled.
 
 `POST /api/v2/admin/items/{id}/images/upload` takes a multipart form with
-`type` (`poster`, `backdrop` or `logo`) and `image`, a JPEG, PNG or WebP file
-of at most 10 MiB. Movies and series take all three types and seasons take a
-poster; episodes and other item types return `422`. The bytes decide the
+`type` (`poster`, `backdrop`, `logo` or `still`) and `image`, a JPEG, PNG or
+WebP file of at most 10 MiB. Movies and series take `poster`, `backdrop` and
+`logo`, seasons take `poster` and `backdrop`, and episodes take `still` (when
+`episode_stills` is advertised); any other type or item type returns `422`. The bytes decide the
 format, not the part's declared type, so a part sent as
 `application/octet-stream` is accepted when the image is. Anything else
 returns `422`, except that a JPEG or PNG over 4 megapixels whose header reads
@@ -904,7 +949,7 @@ but whose pixel data is damaged returns `500`, as collection artwork uploads
 do. A larger file returns `413`, and a server without artwork storage `503`.
 The image is stored as the item's local artwork and published like an applied
 image, with the same
-images lock, source record (`upload://` and the image's SHA-256), orphan
+slot lock, source record (`upload://` and the image's SHA-256), orphan
 cleanup and response. The upload replaces the current image of its type, and
 the replaced revision is collected after the usual grace period. It is
 synchronous and non-retryable. The web metadata editor is

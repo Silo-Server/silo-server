@@ -2705,6 +2705,11 @@ func (h *PlaybackHandler) handlePlaybackReport(w http.ResponseWriter, r *http.Re
 			completed, err := userstore.UpdateProgressReportingCompletion(r.Context(), store, session.ProfileID, playSession.ItemID, positionSeconds, duration, h.sourceThresholds(r.Context(), source, identified))
 			if err == nil && completed {
 				refreshTasteProfile = true
+				// A player that never sends Stopped still finished the item;
+				// the observer takes a finished movie off the watchlist.
+				if h.completionObserver != nil {
+					h.completionObserver.HandleWatchedCompleted(r.Context(), session.StreamAppUserID, session.ProfileID, []string{playSession.ItemID})
+				}
 			}
 		}
 	}
@@ -3362,6 +3367,7 @@ func (h *PlaybackHandler) ensureTranscodeSessionWithToneMapMode(
 		SourceVideoCodec:       sourceVideoCodec,
 		SourceVideoProfile:     sourceVideoProfile,
 		SourceVideoBitDepth:    sourceVideoBitDepth,
+		SourceVideoProgressive: playback.SourceVideoProgressive(file),
 		OutputDir:              filepath.Join(h.TranscodeDir, upstreamSessionID),
 		SeekSeconds:            initialSeekSeconds,
 		StreamOriginSeconds:    streamOriginSeconds,
@@ -3618,7 +3624,7 @@ func (h *PlaybackHandler) awaitCompatAutoTranscode(
 		failedDevice := transcodeSession.Opts().HWDevice
 		advanced := true
 		if pipeline.Enabled() {
-			advanced = pipeline.AdvanceAfterFailure(failedDevice)
+			advanced = pipeline.RetryOnCPUComposite(readyErr) || pipeline.AdvanceAfterFailure(failedDevice)
 		} else {
 			// An explicit backend: only a decoder rejection has a safer path.
 			pipeline = playback.NewSoftwareDecodeRetryPipeline(pipeline.Current(), readyErr)
