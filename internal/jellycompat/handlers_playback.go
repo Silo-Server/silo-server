@@ -152,19 +152,15 @@ type playbackLimitsReader interface {
 }
 
 // compatPlaybackLimits returns the account limits admission enforces, so
-// negotiation offers only routes admission accepts. Admission stays the
-// authority: a manager without limits or a failed lookup returns no limits.
-func compatPlaybackLimits(ctx context.Context, manager any, userID int) playback.SessionLimits {
+// negotiation offers only routes admission accepts. A manager without limits
+// reports none. A failed lookup is returned: admission refuses every play
+// while it fails, so no route negotiated without the limits would start.
+func compatPlaybackLimits(ctx context.Context, manager any, userID int) (playback.SessionLimits, error) {
 	reader, ok := manager.(playbackLimitsReader)
 	if !ok || userID <= 0 {
-		return playback.SessionLimits{}
+		return playback.SessionLimits{}, nil
 	}
-	limits, err := reader.LimitsForUser(ctx, userID)
-	if err != nil {
-		slog.WarnContext(ctx, "jellycompat could not load playback limits", "component", "jellycompat", "user_id", userID, "error", err)
-		return playback.SessionLimits{}
-	}
-	return limits
+	return reader.LimitsForUser(ctx, userID)
 }
 
 type sessionStarterContext interface {
@@ -2502,7 +2498,13 @@ func (h *PlaybackHandler) HandlePlaybackInfo(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	req.streamLocation = string(streamlocation.FromContext(r.Context()))
-	req.accountTranscodingDisabled = compatPlaybackLimits(r.Context(), h.sessionMgr, session.StreamAppUserID).TranscodingDisabled
+	limits, err := compatPlaybackLimits(r.Context(), h.sessionMgr, session.StreamAppUserID)
+	if err != nil {
+		slog.WarnContext(r.Context(), "jellycompat could not load playback limits", "component", "jellycompat", "error", err)
+		writeError(w, http.StatusServiceUnavailable, "PlaybackUnavailable", "The server could not load the account's playback limits")
+		return
+	}
+	req.accountTranscodingDisabled = limits.TranscodingDisabled
 	// PlaybackInfo is authorized by the token-derived session. Some clients
 	// retain a previous UserId in their request body while moving to the next
 	// item; that advisory value must not turn an otherwise authorized playback

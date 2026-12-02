@@ -3,6 +3,7 @@ package jellycompat
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -19,10 +20,11 @@ import (
 type limitsCompatSessionManager struct {
 	*testCompatSessionManager
 	limits playback.SessionLimits
+	err    error
 }
 
 func (m *limitsCompatSessionManager) LimitsForUser(context.Context, int) (playback.SessionLimits, error) {
-	return m.limits, nil
+	return m.limits, m.err
 }
 
 // The client's profile takes the source's codecs in MP4 and HLS but not the
@@ -95,6 +97,16 @@ func TestPlaybackInfoOffersNoTranscodingURLWhenAccountTranscodingIsOff(t *testin
 	}
 	if !source.SupportsDirectStream {
 		t.Fatalf("account with transcoding off lost the progressive remux: %+v", source)
+	}
+}
+
+// Admission refuses every play while the limits lookup fails, so PlaybackInfo
+// answers that it's unavailable rather than offering a route that can't start.
+func TestPlaybackInfoUnavailableWhenAccountLimitsFail(t *testing.T) {
+	handler, routeID := newTranscodePolicyHandler(t)
+	handler.sessionMgr = &limitsCompatSessionManager{testCompatSessionManager: &testCompatSessionManager{}, err: errors.New("database unavailable")}
+	if rr := servePlaybackInfoAs(handler, routeID, transcodePolicyPlaybackInfoBody); rr.Code != http.StatusServiceUnavailable {
+		t.Fatalf("PlaybackInfo status = %d, want 503, body = %s", rr.Code, rr.Body.String())
 	}
 }
 
