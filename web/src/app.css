@@ -911,12 +911,16 @@ html[data-navigation-direction]::view-transition-new(main-content) {
     text-decoration-line: underline;
     text-decoration-color: var(--foreground);
   }
-  html[data-high-contrast="true"] .border-border,
-  html[data-high-contrast="true"] .border-border\/50,
-  html[data-high-contrast="true"] .border-border\/60,
-  html[data-high-contrast="true"] .border-border\/70,
-  html[data-high-contrast="true"] .border-border\/80 {
-    border-color: var(--border) !important;
+  /* Out of forced colors for the same reason as muted text: it would
+     override the selected controls' Highlight border. */
+  @media (forced-colors: none) {
+    html[data-high-contrast="true"] .border-border,
+    html[data-high-contrast="true"] .border-border\/50,
+    html[data-high-contrast="true"] .border-border\/60,
+    html[data-high-contrast="true"] .border-border\/70,
+    html[data-high-contrast="true"] .border-border\/80 {
+      border-color: var(--border) !important;
+    }
   }
   /* Buttons are activatable, so they get the activatable cursor. Declared in
      `base` rather than as a utility, so an explicit `cursor-*` class — a
