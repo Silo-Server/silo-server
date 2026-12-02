@@ -105,6 +105,7 @@
 ./migrations TestEpisodeSearchRefreshMigrationPostgres
 ./migrations TestSkipUnchangedEpisodeCatalogRefreshMigrationPostgres
 ./migrations TestSkipUnchangedEpisodeSearchEventsMigrationPostgres
+./migrations TestSkipStillOnlyEpisodeSearchEventsMigrationPostgres
 ./migrations TestEpisodeExactSearchIndexMigrationPostgres
 ./internal/catalog TestMediaSearchDocumentsPostgres
 ./internal/catalog TestSearchOptimizedAccuracyPostgres
@@ -117,6 +118,11 @@
 ./internal/catalog TestEpisodeSearchRefreshWorkPostgres
 ./internal/catalog TestEpisodeExactTierCursorAndPlanPostgres
 ./internal/catalog TestSearchYearSuffixedTitleIsExactPostgres
+
+# Meilisearch event outbox: the once-a-minute pending check reads the oldest
+# pending row from the ready index, not the processed history, after a burst of
+# events.
+./internal/catalog TestSearchIndexPendingCheckUsesReadyIndexDB
 
 # People search: each query is planned for its own words, exact names rank
 # first, and viewer access applies before the limit.
@@ -172,8 +178,10 @@
 
 # Metadata refresh: season and episode writes cost the same number of
 # statements for 1 and 100 episodes; episode refresh debt the same for 1, 100
-# and 1000, with one DELETE per sync.
+# and 1000, with one DELETE per sync; an episode rewrite that changes nothing
+# writes no row.
 ./internal/metadata TestPersistSeasonsAndEpisodes_QueryCountIsBounded
+./internal/catalog TestEpisodeUpsertsWriteOnlyChangedRowsDB
 ./internal/metadata TestRefreshSeriesEpisodeMetadataStateDebtQueries
 ./internal/metadata TestRefreshSeriesEpisodeMetadataStateRetainsFailureDuringIncompleteSync
 
