@@ -319,7 +319,9 @@ func TestEpisodeUpsertsWriteOnlyChangedRowsDB(t *testing.T) {
 	})
 
 	// One batch moves an ID to another episode and keeps the first one's
-	// other ID: the first loses only the moved one.
+	// other ID: the first loses only the moved one. Losing an ID changes the
+	// first episode's identity, so its updated_at advances even though its
+	// own upsert then writes nothing: marker polling re-checks episodes by it.
 	t.Run("mixed ownership", func(t *testing.T) {
 		f := newArtworkLockFixture(t, "write-mixed")
 		imdbID, tmdbID := f.seriesID+"-imdb1", f.seriesID+"-tmdb2"
@@ -337,6 +339,8 @@ func TestEpisodeUpsertsWriteOnlyChangedRowsDB(t *testing.T) {
 		}
 		if got := f.storedEpisode(t, 1); got.ImdbID != imdbID || got.TmdbID != "" {
 			t.Errorf("episode 1 IDs = %q, %q, want %q and none", got.ImdbID, got.TmdbID, imdbID)
+		} else if !got.UpdatedAt.After(first.UpdatedAt) {
+			t.Errorf("episode 1 updated_at = %v after losing its TMDB ID, want later than %v", got.UpdatedAt, first.UpdatedAt)
 		}
 		if got := f.storedEpisode(t, 2); got.TmdbID != tmdbID {
 			t.Errorf("episode 2 TMDB ID = %q, want %q", got.TmdbID, tmdbID)

@@ -488,7 +488,8 @@ func upsertEpisode(ctx context.Context, db episodeUpsertDB, ep *models.Episode, 
 		UPDATE episodes SET
 			imdb_id = CASE WHEN $2 <> '' AND imdb_id = $2 THEN '' ELSE imdb_id END,
 			tmdb_id = CASE WHEN $3 <> '' AND tmdb_id = $3 THEN '' ELSE tmdb_id END,
-			tvdb_id = CASE WHEN $4 <> '' AND tvdb_id = $4 THEN '' ELSE tvdb_id END
+			tvdb_id = CASE WHEN $4 <> '' AND tvdb_id = $4 THEN '' ELSE tvdb_id END,
+			updated_at = NOW()
 		WHERE series_id = $1
 		  AND (season_number, episode_number) <> ($5, $6)
 		  AND (($2 <> '' AND imdb_id = $2) OR ($3 <> '' AND tmdb_id = $3) OR ($4 <> '' AND tvdb_id = $4))`
@@ -599,7 +600,9 @@ func storedEpisodeContentID(ctx context.Context, tx pgx.Tx, ep *models.Episode) 
 // TMDB and TVDB IDs, $5 and $6 the season and episode numbers that own them. A
 // provider's ID is cleared on a row that holds an incoming ID of that provider
 // and is not its owner. The WHERE is the OR of those clear tests, so a row that
-// owns every incoming ID it holds is not written.
+// owns every incoming ID it holds is not written. A row that loses an ID gets a
+// new updated_at: its identity changed, and its own conflict update may write
+// nothing.
 var bulkClearEpisodeIDsSQL = func() string {
 	providers := []struct {
 		column string
@@ -615,7 +618,7 @@ var bulkClearEpisodeIDsSQL = func() string {
 				))`, p.column, p.ids)
 		sets[i] = fmt.Sprintf("%[1]s = CASE WHEN %[2]s THEN '' ELSE %[1]s END", p.column, tests[i])
 	}
-	return "\n\t\tUPDATE episodes SET\n\t\t\t" + strings.Join(sets, ",\n\t\t\t") +
+	return "\n\t\tUPDATE episodes SET\n\t\t\t" + strings.Join(sets, ",\n\t\t\t") + ",\n\t\t\tupdated_at = NOW()" +
 		"\n\t\tWHERE series_id = $1\n\t\t  AND (\n\t\t\t" + strings.Join(tests, "\n\t\t\tOR ") + "\n\t\t  )"
 }()
 
