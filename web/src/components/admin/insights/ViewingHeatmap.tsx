@@ -103,7 +103,7 @@ export function ViewingHeatmap({
     <div className={compact ? "space-y-2" : "space-y-3"}>
       {/* The readout opens at once and renders in a portal, so the scrolling
           grid never clips it and it flips at the viewport edges by itself. */}
-      <TooltipProvider delayDuration={0} skipDelayDuration={0} disableHoverableContent>
+      <TooltipProvider delayDuration={0} disableHoverableContent>
         <div className="overflow-x-auto">
           <div
             role="grid"
@@ -174,15 +174,17 @@ export function ViewingHeatmap({
                           )}
                         />
                       </TooltipTrigger>
-                      {/* aria-label makes Radix's screen-reader copy match the
-                          cell's own label, so it is not announced twice. No
-                          close animation or pointer events: the readout covers
-                          neighbouring cells, and a fading one would linger
-                          over the next. */}
+                      {/* aria-label gives Radix's screen-reader copy the cell's
+                          own sentence rather than the card's run-together
+                          text. No close animation: the readout covers
+                          neighbouring cells, so it has to unmount the moment
+                          the pointer leaves, or it would linger over the next
+                          cell and catch the pointer. */}
                       <TooltipContent
                         aria-label={label}
                         sideOffset={4}
-                        className="pointer-events-none border-0 bg-transparent p-0 shadow-none data-[state=closed]:animate-none!"
+                        collisionPadding={8}
+                        className="border-0 bg-transparent p-0 shadow-none data-[state=closed]:animate-none!"
                       >
                         <ChartTooltipCard title={[dayLabel, hourLabel].join(" · ")}>
                           <ChartTooltipRow
