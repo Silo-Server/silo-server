@@ -275,7 +275,7 @@ func registerItemPosters(reg *Registry) {
 		},
 		"503": {Description: "Poster fetches are busy or not configured; retry after Retry-After"},
 	}
-	RegisterRaw(reg, RawOperation{Operation: op, Protocol: artworkImageProtocol, Reason: "Poster bytes and redirects bypass JSON encoding."}, h)
+	RegisterRaw(reg, RawOperation{Operation: op, Protocol: artworkImageProtocol, Reason: "Poster bytes and redirects bypass JSON encoding.", CrossOrigin: true}, h)
 }
 
 func (h *itemPosterHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {

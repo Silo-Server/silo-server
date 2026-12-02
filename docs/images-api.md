@@ -8,9 +8,10 @@ The URL is either a direct object-storage URL or a signed server route. By defau
 narrow images, hero areas get wide ones. A client that knows better can ask for a
 specific size instead.
 
-The signed server route answers with `Access-Control-Allow-Origin: *`, so a page on another
-origin can load the image with `crossorigin="anonymous"`. It answers no preflight. A direct
-object-storage URL follows the bucket's own CORS policy.
+The signed server route and the item poster route below answer with
+`Access-Control-Allow-Origin: *`, so a page on another origin can load the image with
+`crossorigin="anonymous"`. They answer no preflight. A direct object-storage URL follows the
+bucket's own CORS policy.
 
 Commands and paths in this document are relative to the repository root.
 

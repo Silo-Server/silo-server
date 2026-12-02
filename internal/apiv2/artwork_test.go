@@ -81,7 +81,7 @@ type overlayImageBytes struct{ OverlayImageService }
 
 func (overlayImageBytes) Get(context.Context, string) ([]byte, error) { return []byte("image"), nil }
 
-// A TV client draws artwork and overlay images to a canvas from a page on
+// A TV client draws artwork, item posters and overlay images to a canvas from a page on
 // another origin.
 func TestImageRoutesAnswerCrossOrigin(t *testing.T) {
 	store, err := blobstore.NewFilesystem(t.TempDir())
@@ -93,7 +93,12 @@ func TestImageRoutesAnswerCrossOrigin(t *testing.T) {
 		t.Fatal(err)
 	}
 	signer := artworkurl.NewSigner("test-secret", time.Hour)
-	h := NewHandler(Dependencies{ArtworkStore: store, ArtworkSigner: signer, OverlayImages: overlayImageBytes{}})
+	posters := newTestItemPosters(&posterPresignFake{})
+	source := &posterSourceFake{paths: map[string]string{"movie-plugin": "tmdb://poster/1"}}
+	h := NewHandler(Dependencies{
+		ArtworkStore: store, ArtworkSigner: signer, OverlayImages: overlayImageBytes{},
+		ItemPosters: posters, ItemPosterSource: source,
+	})
 	artwork, _ := signer.Sign(key, time.Now())
 	overlay := Prefix + "/overlay-images/" + strings.Repeat("a", 64) + ".webp"
 	for _, tc := range []struct {
@@ -103,6 +108,8 @@ func TestImageRoutesAnswerCrossOrigin(t *testing.T) {
 		{http.MethodGet, artwork, http.StatusOK},
 		{http.MethodHead, artwork, http.StatusOK},
 		{http.MethodGet, artwork + "tampered", http.StatusNotFound},
+		{http.MethodGet, posters.Link("movie-plugin", time.Now()), http.StatusFound},
+		{http.MethodGet, posters.Link("movie-plugin", time.Now()) + "tampered", http.StatusNotFound},
 		{http.MethodGet, overlay, http.StatusOK},
 		{http.MethodHead, overlay, http.StatusOK},
 	} {
