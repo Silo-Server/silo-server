@@ -91,7 +91,7 @@ func (f contributionStoreFixture) row(fileID int, hash string) ContributionRow {
 		MediaFileID:      fileID,
 		Provider:         f.provider,
 		SegmentKind:      "intro",
-		Source:           "manual",
+		Source:           models.MarkerSourceScanner,
 		SubmittedStartMs: &start,
 		SubmittedEndMs:   &end,
 		VideoDurationMs:  &duration,
@@ -1063,6 +1063,29 @@ func TestContributionStoreResendRefusesAnEditedMarker(t *testing.T) {
 		t.Fatal("the failed marker is not offered")
 	}
 	// The user moves the marker before the run reads the file again.
+	m.save(file, MarkerKindIntro, 20, 60)
+	outcomes := m.contribute(stale, ContributeOptions{Manual: true})
+	if len(outcomes) != 1 || outcomes[0].Reason != contributionSupersededReason {
+		t.Fatalf("stale resend = %+v; want a superseded skip", outcomes)
+	}
+}
+
+// A manual marker saved before markers carried a detector is checked the same
+// way: an edit after the run read it is not resent with the old bounds.
+func TestContributionStoreResendRefusesAnEditedLegacyMarker(t *testing.T) {
+	m := newFailedManual(t)
+	file := m.fixture.seedEpisodeFile(t, "resend-edited-legacy", 5, 2)
+	stale := m.save(file, MarkerKindIntro, 14, 60)
+	m.fixture.exec(t, `UPDATE media_files SET intro_markers_algorithm = NULL WHERE id = $1`, file.ID)
+	stale.IntroMarkersAlgorithm = nil
+	m.down()
+	if outcomes := m.contribute(stale, ContributeOptions{}); len(outcomes) != 1 || outcomes[0].Status != OutcomeStatusError {
+		t.Fatalf("failed submission = %+v; want one retryable error", outcomes)
+	}
+	m.up()
+	if !m.owed(file.ID, MarkerKindIntro) {
+		t.Fatal("the failed legacy marker is not offered")
+	}
 	m.save(file, MarkerKindIntro, 20, 60)
 	outcomes := m.contribute(stale, ContributeOptions{Manual: true})
 	if len(outcomes) != 1 || outcomes[0].Reason != contributionSupersededReason {

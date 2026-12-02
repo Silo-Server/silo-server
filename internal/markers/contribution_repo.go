@@ -249,14 +249,13 @@ func (s *ContributionStore) Claim(ctx context.Context, row ContributionRow, stal
 			return ContributionClaim{}, false, errContributionSuperseded
 		}
 	}
-	legacyClear := row.Source == models.MarkerSourceManual && row.SubmittedStartMs == nil && row.SubmittedEndMs == nil
-	if !row.Amend && (row.Algorithm != "" || legacyClear) {
+	if !row.Amend && (row.Algorithm != "" || row.Source == models.MarkerSourceManual) {
 		// A save or a detection can replace the marker between the read that
 		// produced this row and this claim. An amend row catches that with its
 		// content hash above; a provider that takes no amend has none, so the
 		// marker the row describes is compared with the file's own under the
-		// same lock: source, bounds, and detector. A manual clear saved before
-		// clears carried provenance names no detector and is checked too.
+		// same lock: source, bounds, and detector. A manual marker saved before
+		// markers carried provenance names no detector and is checked too.
 		var (
 			startS, endS      *float64
 			source, algorithm *string
