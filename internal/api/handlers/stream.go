@@ -18,6 +18,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/activitylog"
 	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
 	"github.com/Silo-Server/silo-server/internal/config"
+	"github.com/Silo-Server/silo-server/internal/ctxerr"
 	evt "github.com/Silo-Server/silo-server/internal/events"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/playback"
@@ -772,7 +773,7 @@ func (h *StreamHandler) syncSessionsNow(ctx context.Context, reason string) {
 		return
 	}
 	if err := h.SessionSyncer.SyncNow(ctx); err != nil {
-		slog.ErrorContext(ctx, "failed to sync sessions", "component", "api", "reason", reason, "error", err)
+		slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelError), "failed to sync sessions", "component", "api", "reason", reason, "error", err)
 	}
 }
 

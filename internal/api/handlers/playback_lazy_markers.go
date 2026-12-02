@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/ctxerr"
 	"github.com/Silo-Server/silo-server/internal/intromarkers"
 	"github.com/Silo-Server/silo-server/internal/markers"
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -52,7 +53,7 @@ func (h *PlaybackHandler) maybeQueueLazyPlaybackMarkers(
 
 	lazy, err := h.SettingsRepo.Get(ctx, markers.SettingLazyPlayback)
 	if err != nil {
-		slog.WarnContext(ctx, "playback lazy markers: load lazy setting failed", "component", "api",
+		slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelWarn), "playback lazy markers: load lazy setting failed", "component", "api",
 			"session_id", session.ID,
 			"file_id", file.ID,
 			"episode_id", file.EpisodeID,
@@ -62,7 +63,7 @@ func (h *PlaybackHandler) maybeQueueLazyPlaybackMarkers(
 
 	rawMode, err := h.SettingsRepo.Get(ctx, markers.SettingMode)
 	if err != nil {
-		slog.WarnContext(ctx, "playback lazy markers: load marker mode failed", "component", "api",
+		slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelWarn), "playback lazy markers: load marker mode failed", "component", "api",
 			"session_id", session.ID,
 			"file_id", file.ID,
 			"episode_id", file.EpisodeID,
@@ -92,7 +93,7 @@ func (h *PlaybackHandler) maybeQueueLazyPlaybackMarkers(
 		// Online providers work for any enabled library (movies and series alike).
 		ok, err := h.IntroRepository.IsFileInEnabledLibrary(ctx, file.ID)
 		if err != nil {
-			slog.WarnContext(ctx, "playback lazy markers: online eligibility check failed", "component", "api",
+			slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelWarn), "playback lazy markers: online eligibility check failed", "component", "api",
 				"session_id", session.ID,
 				"file_id", file.ID,
 				"error", err)
@@ -110,7 +111,7 @@ func (h *PlaybackHandler) maybeQueueLazyPlaybackMarkers(
 	if shouldRunLocal {
 		enabled, err := intromarkers.EnabledMarkerKinds(ctx, h.SettingsRepo)
 		if err != nil {
-			slog.WarnContext(ctx, "playback lazy markers: load detection kinds failed", "component", "api",
+			slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelWarn), "playback lazy markers: load detection kinds failed", "component", "api",
 				"session_id", session.ID,
 				"file_id", file.ID,
 				"episode_id", file.EpisodeID,
@@ -125,7 +126,7 @@ func (h *PlaybackHandler) maybeQueueLazyPlaybackMarkers(
 		// needs an analyzer.
 		ok, err := h.IntroRepository.IntroDetectionEligibleForPlayback(ctx, file.ID)
 		if err != nil {
-			slog.WarnContext(ctx, "playback lazy markers: local eligibility check failed", "component", "api",
+			slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelWarn), "playback lazy markers: local eligibility check failed", "component", "api",
 				"session_id", session.ID,
 				"file_id", file.ID,
 				"episode_id", file.EpisodeID,
@@ -315,7 +316,7 @@ func (h *PlaybackHandler) reloadPlaybackMarkerFile(ctx context.Context, fileID i
 	}
 	refreshed, err := h.fileResolver.GetByID(ctx, fileID)
 	if err != nil {
-		slog.WarnContext(ctx, "playback lazy markers: reload file failed", "component", "api", "file_id", fileID, "error", err)
+		slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelWarn), "playback lazy markers: reload file failed", "component", "api", "file_id", fileID, "error", err)
 		return nil
 	}
 	return refreshed

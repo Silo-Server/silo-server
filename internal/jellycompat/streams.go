@@ -22,6 +22,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/Silo-Server/silo-server/internal/ctxerr"
 	"github.com/Silo-Server/silo-server/internal/fspath"
 
 	"github.com/Silo-Server/silo-server/internal/config"
@@ -2547,7 +2548,7 @@ func (h *PlaybackHandler) syncSessionsNow(ctx context.Context, reason string) {
 	ctx, cancel := context.WithTimeout(ctx, compatSessionSyncTimeout)
 	defer cancel()
 	if err := h.SessionSyncer.SyncNow(ctx); err != nil {
-		slog.ErrorContext(ctx, "jellycompat: failed to sync sessions", "component", "jellycompat", "reason", reason, "error", err)
+		slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelError), "jellycompat: failed to sync sessions", "component", "jellycompat", "reason", reason, "error", err)
 	}
 }
 
