@@ -387,14 +387,14 @@ type slotState struct {
 // current path's workers stop, its teardown still runs, and the partial
 // report is returned with Interrupted set.
 func (r *Runner) Run(ctx context.Context) (*Report, error) {
+	if r.Plan.Concurrency <= 0 {
+		r.Plan.Concurrency = 1
+	}
 	if r.Client == nil {
-		r.Client = &http.Client{Timeout: 60 * time.Second}
+		r.Client = newClient(r.Plan.Concurrency * max(1, len(r.Plan.Identities)))
 	}
 	if r.Log == nil {
 		r.Log = io.Discard
-	}
-	if r.Plan.Concurrency <= 0 {
-		r.Plan.Concurrency = 1
 	}
 	if time.Duration(r.Plan.Duration) <= 0 {
 		r.Plan.Duration = Duration(10 * time.Second)
@@ -457,6 +457,22 @@ func skipSuffix(res PathResult) string {
 		return ""
 	}
 	return " skipped: " + res.Skipped
+}
+
+// newClient keeps one idle connection per worker, so each worker reuses its
+// connection. Go's default transport keeps two per host and closes the rest
+// after every request; at a few dozen workers the closed connections' TIME_WAIT
+// sockets use up the client's ephemeral ports within a minute, and later
+// requests fail to connect.
+func newClient(workers int) *http.Client {
+	base, ok := http.DefaultTransport.(*http.Transport)
+	if !ok {
+		base = &http.Transport{}
+	}
+	t := base.Clone()
+	t.MaxIdleConns = 0 // no limit across hosts
+	t.MaxIdleConnsPerHost = workers
+	return &http.Client{Timeout: 60 * time.Second, Transport: t}
 }
 
 // prepare resolves identities, expands ${ENV} references at load time, and
