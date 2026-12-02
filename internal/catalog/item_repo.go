@@ -1180,9 +1180,15 @@ func (r *ItemRepository) GetByExternalIDs(ctx context.Context, batch ExternalIDB
 // would pick. A row can carry another chunk's ID in a column it did not match
 // on; only IDs this chunk asked for are kept, so that ID is decided by its own
 // chunk's ordering.
+//
+// The statement is planned for its own IDs on every run. A cached statement
+// switches to a generic plan after five runs on a connection, and for up to
+// three thousand IDs that plan scans every title of the type and tests each
+// against all three arrays: seconds on a large catalog where the ID indexes
+// answer in milliseconds.
 func (r *ItemRepository) getByExternalIDsChunk(ctx context.Context, batch ExternalIDBatch, itemType string, out *ExternalIDLookup) error {
 	sql, args := r.buildGetByExternalIDsSQL(batch, itemType)
-	rows, err := r.pool.Query(ctx, sql, args...)
+	rows, err := r.pool.Query(ctx, sql, append([]any{pgx.QueryExecModeCacheDescribe}, args...)...)
 	if err != nil {
 		return fmt.Errorf("fetching media items by external IDs: %w", err)
 	}
