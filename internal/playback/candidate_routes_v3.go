@@ -292,7 +292,7 @@ func (p *candidatePlannerV3) encodePlan(setup *transcodeSetupV3, codec string, q
 // through, without its refusals. The 4K test runs first so that a 4K source
 // with 4K transcoding off makes no lookups.
 func encodeCanRunV3(input PlannerInputV3, source SourceDescriptorV3) bool {
-	if !deliveryAvailableV3(input.Request, DeliveryClassHLSV3) || !input.Settings.TranscodeEnabled ||
+	if !deliveryAvailableV3(input.Request, DeliveryClassHLSV3) || !input.Settings.transcodes() ||
 		is4KSourceV3(input.EffectiveFile, source) && !input.Settings.Allow4KTranscode ||
 		source.DynamicRange != "" && source.DynamicRange != DynamicRangeSDRV3 && !resolveToneMapRecipeV3(input, source, nil).ok {
 		return false
@@ -317,10 +317,10 @@ func (p *candidatePlannerV3) transcodeGates() (*transcodeSetupV3, *PlannerResult
 		return nil, refusalV3(terminalPlannerResultV3("client_hls_unsupported", "The client cannot execute the required HLS adaptation route.", false))
 	case f.hlsSubtitle.Terminal != nil:
 		return nil, &PlannerResultV3{Terminal: f.hlsSubtitle.Terminal, SubtitleTrackIndex: -1, SubtitleTransportTrackIndex: -1}
-	case !in.Settings.TranscodeEnabled && f.subtitleForced:
+	case !in.Settings.transcodes() && f.subtitleForced:
 		return nil, refusalV3(terminalPlannerResultV3(TerminalSubtitleConversionUnsupportedV3, "The selected subtitle must be burned into the video, but transcoding is unavailable.", false))
-	case !in.Settings.TranscodeEnabled:
-		return nil, refusalV3(terminalPlannerResultV3("transcoding_disabled", "The source requires video adaptation, but transcoding is unavailable.", false))
+	case !in.Settings.transcodes():
+		return nil, refusalV3(terminalPlannerResultV3(TerminalTranscodingDisabledV3, "The source requires video adaptation, but transcoding is unavailable.", false))
 	}
 	setup := &transcodeSetupV3{}
 	var registry *TransformationRegistryV3
