@@ -270315,6 +270315,10 @@
           "keyframe_plan_resume": {
             "type": "boolean"
           },
+          "keyframe_plan_timeline": {
+            "format": "double",
+            "type": "number"
+          },
           "keyframe_planned": {
             "type": "boolean"
           },
@@ -270958,6 +270962,10 @@
           "keyframe_plan_resume": {
             "type": "boolean"
           },
+          "keyframe_plan_timeline": {
+            "format": "double",
+            "type": "number"
+          },
           "keyframe_playlist": {
             "type": "boolean"
           },
@@ -271149,6 +271157,10 @@
           },
           "keyframe_plan_resume": {
             "type": "boolean"
+          },
+          "keyframe_plan_timeline": {
+            "format": "double",
+            "type": "number"
           },
           "keyframe_planned": {
             "type": "boolean"
