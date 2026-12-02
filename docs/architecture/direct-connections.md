@@ -300,10 +300,10 @@ discovers and keeps them first when the combined list reaches its 64-endpoint ca
   name's answers younger than one hour in setting order, IPv4 before IPv6, each family
   sorted, duplicates removed with the first kept, cut at 16 entries. A name listed on
   two ports contributes its answers once per port.
-- A pass resolves each distinct name once, in setting order, one after another, under
-  one budget. Lookups that completed when the budget ends stand; the lookup in flight
-  and the names not yet tried count as failed. A new list or an engine stop cancels the
-  pass in flight and discards its results.
+- A pass resolves each distinct name once, all names at the same time, under one
+  budget, so a name whose lookup hangs doesn't keep the others from resolving. A lookup
+  still in flight when the budget ends counts as failed. A new list or an engine stop
+  cancels the pass in flight and discards its results.
 - A lookup with at least one usable answer replaces the name's answers. An answer in a
   class the setting refuses is dropped, and a name with no usable answer is a failed
   lookup. A failed lookup changes nothing; the age rule removes old answers.

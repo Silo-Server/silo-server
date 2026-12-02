@@ -20,7 +20,7 @@ const (
 	announceMaxCandidates = 16
 	// announceRefresh is the period of name resolution while the list holds a name.
 	announceRefresh = 5 * time.Minute
-	// announcePassBudget bounds the lookups of one pass together.
+	// announcePassBudget bounds the lookups of one pass, which run together.
 	announcePassBudget = 10 * time.Second
 	// announceKeep is how long the last good answers of a name stay in the list
 	// after its last successful lookup.
@@ -240,26 +240,29 @@ func (a *announcer) run(ctx context.Context) {
 	}
 }
 
-// pass resolves names one after another under one budget and sends the results
-// unless its context ended: a list change or a stop discards the pass. A lookup
-// that the budget ends and a name the budget left untried count as failed.
+// pass resolves the names concurrently, at most eight, under one budget, so a
+// lookup that hangs costs the others nothing. It sends the results in the order
+// of names unless its context ended: a list change or a stop discards the pass.
+// A lookup that the budget ends counts as failed.
 func (a *announcer) pass(ctx context.Context, names []string, out chan<- []lookupResult) {
 	defer a.passes.Done()
 	budget, cancel := context.WithTimeout(ctx, announcePassBudget)
 	defer cancel()
-	res := make([]lookupResult, 0, len(names))
-	for _, name := range names {
-		r := lookupResult{name: name}
-		if budget.Err() == nil {
+	res := make([]lookupResult, len(names))
+	var lookups sync.WaitGroup
+	for i, name := range names {
+		lookups.Go(func() {
+			r := lookupResult{name: name}
 			addrs, err := a.resolver.LookupNetIP(budget, "ip", name)
 			r.at = a.now()
 			if err == nil {
 				r.addrs = usableAnswers(addrs)
 				r.ok = len(r.addrs) > 0
 			}
-		}
-		res = append(res, r)
+			res[i] = r
+		})
 	}
+	lookups.Wait()
 	if ctx.Err() == nil {
 		out <- res
 	}

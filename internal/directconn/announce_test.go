@@ -240,15 +240,17 @@ func TestAnnouncerBudgetKeepsCompletedLookups(t *testing.T) {
 		rig.a.start(t.Context(), "a.example.net:1,b.example.net:1,c.example.net:1")
 		defer rig.a.stop()
 		rig.at(11 * time.Second)
-		if got, want := rig.setter.last(t), addrPorts("198.51.100.1:1"); !slices.Equal(got, want) {
-			t.Fatalf("pass-end setter list = %v, want only a's answer %v", got, want)
+		if got, want := rig.setter.last(t), addrPorts("198.51.100.1:1", "198.51.100.3:1"); !slices.Equal(got, want) {
+			t.Fatalf("pass-end setter list = %v, want a's and c's answers %v: a lookup that hangs costs the other names nothing", got, want)
 		}
-		if got, want := rig.resolver.names(), []string{"a.example.net", "b.example.net"}; !slices.Equal(got, want) {
-			t.Fatalf("lookups = %v, want %v: c is not tried once the budget has ended", got, want)
+		got := rig.resolver.names()
+		slices.Sort(got)
+		if want := []string{"a.example.net", "b.example.net", "c.example.net"}; !slices.Equal(got, want) {
+			t.Fatalf("lookups = %v, want %v: every name is tried in each pass", got, want)
 		}
-		want := []stateRecord{{"b.example.net", nameDropped}, {"c.example.net", nameDropped}}
+		want := []stateRecord{{"b.example.net", nameDropped}}
 		if got := rig.logs.snapshot(); !slices.Equal(got, want) {
-			t.Fatalf("Warn records = %v, want %v: a new name that fails logs dropped, and a that answered logs nothing", got, want)
+			t.Fatalf("Warn records = %v, want %v: a new name that fails logs dropped, and the names that answered log nothing", got, want)
 		}
 	})
 }
@@ -339,7 +341,9 @@ func TestAnnouncerBoundsAndOrdersCandidates(t *testing.T) {
 		rig.a.start(t.Context(), "home.example.net:51820,203.0.113.7:51820,home.example.net:51821,[2001:db8::7]:50000,other.example.net:40000")
 		defer rig.a.stop()
 		synctest.Wait()
-		if got, want := rig.resolver.names(), []string{"home.example.net", "other.example.net"}; !slices.Equal(got, want) {
+		lookups := rig.resolver.names()
+		slices.Sort(lookups)
+		if got, want := lookups, []string{"home.example.net", "other.example.net"}; !slices.Equal(got, want) {
 			t.Fatalf("lookups = %v, want one per distinct name %v", got, want)
 		}
 		// The two literals; then the first name's answers on its first port, IPv4
