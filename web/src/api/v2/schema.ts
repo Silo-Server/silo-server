@@ -25713,7 +25713,7 @@ export interface components {
        */
       sheet_bytes?: number;
       /**
-       * @description off when the file's library does not generate previews; unusable when the file cannot yield them until it changes; missing when the last scan did not find the file
+       * @description off when the file's library does not generate previews; unusable when the file cannot yield them until it changes; missing when the scanner has taken the file out of the library (deleted, moved, or holding no video)
        * @enum {string}
        */
       state: "off" | "pending" | "running" | "ready" | "unusable" | "missing";

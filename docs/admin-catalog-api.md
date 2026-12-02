@@ -694,7 +694,8 @@ Each file reports `state`, `servable`, and `failures`, with optional
 `last_error`, `generated_at`, `thumbnail_count`, `thumbnail_width`, `interval_ms`,
 and `sheet_bytes`. `state` is `off` for a disabled library, a library with an
 unsupported type, or one with previews turned off; `missing` for a file the
-last scan did not find; `unusable` for another ineligible file or one whose
+scanner has taken out of the library (deleted, moved, or holding no video);
+`unusable` for another ineligible file or one whose
 sampling failed on the file's data several times in a row; otherwise it
 reflects `pending`,
 `running`, or `ready`. An eligible file with

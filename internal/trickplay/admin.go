@@ -37,16 +37,17 @@ func NewAdmin(pool *pgxpool.Pool, store interface{ Identity() string }, kick fun
 	return &Admin{pool: pool, repo: NewRepository(pool), store: store, kick: kick}
 }
 
-// stateMissing reports a file the last scan did not find. It is a status,
-// never a queue row's state: the row keeps its state and sheets in case the
-// file returns before the scanner deletes it.
+// stateMissing reports a file the scanner has taken out of the library. It
+// is a status, never a queue row's state: the row keeps its state and sheets
+// in case the file returns before the scanner deletes it.
 const stateMissing = "missing"
 
 // FileStatus is one media file's previews.
 type FileStatus struct {
 	FileID int
-	// State is pending, running, ready, or unusable, or off when the file's
-	// library does not generate previews.
+	// State is pending, running, ready, or unusable; off when the file's
+	// library does not generate previews; or missing when the scanner has
+	// taken the file out of the library.
 	State string
 	// Servable reports sheets players are served now; a regeneration keeps
 	// serving the previous sheets until it publishes.
