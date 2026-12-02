@@ -186,7 +186,9 @@ func TestContributeSkipsChangedTimesForSubmittedTarget(t *testing.T) {
 	if len(outcomes) != 1 || outcomes[0].Status != OutcomeStatusSkipped {
 		t.Fatalf("second outcomes = %+v, want skipped", outcomes)
 	}
-	if rec.recorded[0].TargetKey != "episode|tmdb:1234|1|3" {
+	// The target names the detector too: the same item found by another one is
+	// a submission the provider has not seen.
+	if rec.recorded[0].TargetKey != "episode|tmdb:1234|1|3|" {
 		t.Fatalf("target key = %q", rec.recorded[0].TargetKey)
 	}
 }

@@ -481,7 +481,7 @@ func maskKeyValueSecrets(msg string) string {
 		if !submissionSecretKey(m[1]) {
 			return m[1] + m[2] + maskKeyValueSecrets(m[3])
 		}
-		// "Authorization: Bearer [REDACTED]": the scheme word is not the
+		// "Authorization: Bearer ***": the scheme word is not the
 		// secret, and the pass above already masked what follows it.
 		if strings.EqualFold(m[3], "bearer") || strings.EqualFold(m[3], "basic") {
 			return pair
@@ -564,7 +564,6 @@ func (s *ContributionService) contributeSegment(
 
 	row := newContributionRow(sub, file, ids, seg, source)
 	row.Correction = opts.Corrections
-	row.Resend = opts.Manual
 	claim, claimed, err := s.store.Claim(ctx, row, contributionClaimLease)
 	if errors.Is(err, errContributionNotCorrection) {
 		return ContributionOutcome{}, false
@@ -687,8 +686,16 @@ func newContributionRow(sub Submitter, file *models.MediaFile, ids ExternalIDs, 
 	if seg.algorithm != nil {
 		algorithm = *seg.algorithm
 	}
+	// The detector is part of the row's identity as it is part of the target:
+	// the same item, segment and bounds found by a new detector is a different
+	// submission, and the unique (file, provider, kind, content_hash) key must
+	// let it in. An amend row already hashes it, from currentAmendHashSQL's own
+	// order.
 	hashParts := contributionTargetParts(ids)
-	targetKey := contributionTargetKey(ids, reqs.RequiredExternalIDs)
+	if !reqs.SupportsAmend {
+		hashParts = append(hashParts, algorithm)
+	}
+	targetKey := contributionTargetKey(ids, reqs.RequiredExternalIDs, algorithm)
 	if reqs.SupportsAmend {
 		hashParts = append(hashParts,
 			ids.Episode.TmdbID, ids.Episode.ImdbID, ids.Episode.TvdbID, ids.EpisodeNumbering,
@@ -738,17 +745,21 @@ func amendTargetKey(fileID int) string {
 	return "file:" + strconv.Itoa(fileID)
 }
 
-// contributionTargetKey names the provider-side item a segment is submitted
-// against, independent of the submitted times. Most providers accept one
-// submission per account for each item and segment and offer no way to amend
-// it, so an active claim on this key blocks every later payload for the same
-// item. A provider that supports amend uses amendTargetKey instead.
+// contributionTargetKey names the provider-side item and detector a segment is
+// submitted against, independent of the submitted times. Most providers accept
+// one submission per account for each item and segment and offer no way to
+// amend it, so an active claim on this key blocks every later payload for the
+// same item. The detector belongs to the key because a changed one carries
+// different timings: a marker chromaprint:v5 found again is a submission the
+// provider has not seen, while a re-analysis that lands on the same detector
+// (same times, a new confidence) is not. A provider that supports amend uses
+// amendTargetKey instead.
 //
 // The item is identified by the first external ID the provider keys
 // submissions by, or else by TMDB, TVDB, then IMDb. The candidate query
 // derives the same key in SQL; the migration that introduced the column
 // derived only the second form.
-func contributionTargetKey(ids ExternalIDs, keyedBy []string) string {
+func contributionTargetKey(ids ExternalIDs, keyedBy []string, algorithm string) string {
 	id := ""
 	values := ids.AsRequestMap()
 	for _, key := range append(append([]string(nil), keyedBy...), ExternalIDKeyTMDB, ExternalIDKeyTVDB, ExternalIDKeyIMDB) {
@@ -757,7 +768,7 @@ func contributionTargetKey(ids ExternalIDs, keyedBy []string) string {
 			break
 		}
 	}
-	return strings.Join([]string{itemTypeName(ids.Kind), id, strconv.Itoa(ids.SeasonNumber), strconv.Itoa(ids.EpisodeNumber)}, "|")
+	return strings.Join([]string{itemTypeName(ids.Kind), id, strconv.Itoa(ids.SeasonNumber), strconv.Itoa(ids.EpisodeNumber), algorithm}, "|")
 }
 
 // submissionRequirements returns what the provider declares, or nothing for a

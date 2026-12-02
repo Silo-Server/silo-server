@@ -49,10 +49,6 @@ type ContributionRow struct {
 	// an earlier submission: the provider has a row for the file's segment.
 	// The daily task resends manual markers this way. It is not stored.
 	Correction bool
-	// Resend makes Claim verify that the file still holds the marker this row
-	// describes, so a resend cannot submit bounds an edit replaced. It is set
-	// by the daily task's manual resend pass and is not stored.
-	Resend bool
 }
 
 // ContributionClaim identifies one ownership generation of a contribution
@@ -217,28 +213,30 @@ func (s *ContributionStore) Claim(ctx context.Context, row ContributionRow, stal
 			return ContributionClaim{}, false, errContributionSuperseded
 		}
 	}
-	if row.Resend {
-		// A save can replace the marker between the candidate query and this
-		// claim. An amend row catches that with its content hash; a provider
-		// that takes no amend has no such hash, so the row's own bounds are
-		// compared with the file's current ones under the same lock.
+	if row.Algorithm != "" {
+		// A save or a detection can replace the marker between the read that
+		// produced this row and this claim. An amend row catches that with its
+		// content hash; a provider that takes no amend has none, so the marker
+		// the row describes is compared with the file's own under the same
+		// lock, detector included. A row that names no detector, as a payload
+		// from a host that predates them does, is left unchecked.
 		var current bool
 		if err := tx.QueryRow(ctx, `
 			SELECT EXISTS (
 			    SELECT 1
 			    FROM media_files mf
 			    CROSS JOIN LATERAL (VALUES
-			        ('intro', mf.intro_start, mf.intro_end, mf.intro_markers_source),
-			        ('credits', mf.credits_start, mf.credits_end, mf.credits_markers_source),
-			        ('recap', mf.recap_start, mf.recap_end, mf.recap_markers_source),
-			        ('preview', mf.preview_start, mf.preview_end, mf.preview_markers_source)
-			    ) AS seg(kind, start_s, end_s, source)
-			    WHERE mf.id = $1 AND seg.kind = $2 AND seg.source = $3
+			        ('intro', mf.intro_start, mf.intro_end, mf.intro_markers_algorithm),
+			        ('credits', mf.credits_start, mf.credits_end, mf.credits_markers_algorithm),
+			        ('recap', mf.recap_start, mf.recap_end, mf.recap_markers_algorithm),
+			        ('preview', mf.preview_start, mf.preview_end, mf.preview_markers_algorithm)
+			    ) AS seg(kind, start_s, end_s, algorithm)
+			    WHERE mf.id = $1 AND seg.kind = $2 AND COALESCE(seg.algorithm, '') = $3
 			      AND COALESCE(trunc(seg.start_s * 1000)::bigint, 0) = COALESCE($4::bigint, 0)
 			      AND COALESCE(trunc(seg.end_s * 1000)::bigint, 0) = COALESCE($5::bigint, 0)
-			)`, row.MediaFileID, row.SegmentKind, models.MarkerSourceManual,
+			)`, row.MediaFileID, row.SegmentKind, row.Algorithm,
 			row.SubmittedStartMs, row.SubmittedEndMs).Scan(&current); err != nil {
-			return ContributionClaim{}, false, fmt.Errorf("check marker resend is current: %w", err)
+			return ContributionClaim{}, false, fmt.Errorf("check marker submission is current: %w", err)
 		}
 		if !current {
 			return ContributionClaim{}, false, errContributionSuperseded
@@ -443,7 +441,8 @@ func (s *ContributionStore) CandidateLocalMarkerFiles(ctx context.Context, kind 
 	}
 	// series_ids holds the series' non-blank external IDs. The target key
 	// follows contributionTargetKey: the provider's first required ID, or else
-	// TMDB, TVDB, then IMDb; an amend provider's is amendTargetKey.
+	// TMDB, TVDB, then IMDb, then the detector that placed the marker; an amend
+	// provider's is amendTargetKey.
 	rows, err := s.pool.Query(ctx, `
 		SELECT mf.id, seg.confidence
 		FROM media_files mf
@@ -486,7 +485,8 @@ func (s *ContributionStore) CandidateLocalMarkerFiles(ctx context.Context, kind 
 		                      'tvdb:' || (series_ids.ids ->> 'tvdb'),
 		                      'imdb:' || (series_ids.ids ->> 'imdb')
 		                  ) || '|' || `+providerSeasonSQL+`
-		                    || '|' || `+providerEpisodeSQL+` END
+		                    || '|' || `+providerEpisodeSQL+`
+		                    || '|' || COALESCE(seg.algorithm, '') END
 		              AND NOT (mc.status = $7 AND mc.updated_at < now() - ($8 * interval '1 second'))
 		              AND NOT (mc.status = $9 AND mc.updated_at < now() - ($10 * interval '1 second'))
 		              AND (NOT p.amend OR mc.status = $7 OR mc.content_hash = `+currentAmendHashSQL+`)

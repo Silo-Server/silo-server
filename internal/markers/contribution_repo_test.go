@@ -275,8 +275,8 @@ func TestContributionStoreCandidatesApplyEachProvidersRules(t *testing.T) {
 		}
 		if err := fixture.pool.QueryRow(ctx, `
 			INSERT INTO media_files (media_folder_id, file_path, episode_id, intro_start, intro_end,
-			                         intro_markers_source, intro_markers_confidence)
-			VALUES ($1, $2, $3, 0, 60, 'scanner', $4)
+			                         intro_markers_source, intro_markers_confidence, intro_markers_algorithm)
+			VALUES ($1, $2, $3, 0, 60, 'scanner', $4, 'chromaprint:v5')
 			RETURNING id`, fixture.folderID, fmt.Sprintf("/claim-test/%d-rules-%d.mkv", fixture.suffix, i),
 			seriesID+"-e1", sd.confidence).Scan(&fileIDs[i]); err != nil {
 			t.Fatalf("seed candidate file: %v", err)
@@ -330,8 +330,8 @@ func TestContributionStoreCandidatesApplyEachProvidersRules(t *testing.T) {
 			t.Fatalf("seed claim = (%v, %v)", ok, err)
 		}
 	}
-	claim(needsTMDB.Provider, fileIDs[1], "episode|tmdb:1396|1|1")
-	claim(strictTVDB.Provider, fileIDs[0], "episode|tvdb:81189|1|1")
+	claim(needsTMDB.Provider, fileIDs[1], "episode|tmdb:1396|1|1|chromaprint:v5")
+	claim(strictTVDB.Provider, fileIDs[0], "episode|tvdb:81189|1|1|chromaprint:v5")
 	if got := candidates(needsTMDB, strictTVDB); len(got) != 0 {
 		t.Fatalf("candidates after both claims = %v, want none", got)
 	}
@@ -427,28 +427,44 @@ func TestContributionStoreAmendResubmitsChangedMarkers(t *testing.T) {
 		if !candidate(amend.id) || candidate(once.id) {
 			t.Fatalf("after %s, want a candidate for the amend provider only", what)
 		}
-		n := len(amend.submitted)
+		n, unchanged := len(amend.submitted), len(once.submitted)
 		contribute()
-		if len(amend.submitted) != n+1 || !sent(amend.submitted[n]) || len(once.submitted) != 1 {
-			t.Fatalf("submissions after %s: amend %d, once %d; want %d with the change sent, and 1", what, len(amend.submitted), len(once.submitted), n+1)
+		if len(amend.submitted) != n+1 || !sent(amend.submitted[n]) || len(once.submitted) != unchanged {
+			t.Fatalf("submissions after %s: amend %d, once %d; want %d with the change sent, and the provider without amend untouched",
+				what, len(amend.submitted), len(once.submitted), n+1)
 		}
 		if candidate(amend.id) {
 			t.Fatalf("after %s, the resent marker is still a candidate", what)
 		}
 	}
-	resent("a new detection version", func() {
-		stale := *file
-		file.IntroMarkersAlgorithm = strPtr("chapter:silence:v2")
-		fixture.exec(t, `UPDATE media_files SET intro_markers_algorithm = $2 WHERE id = $1`, file.ID, *file.IntroMarkersAlgorithm)
-		// A payload with the same times but a version the file no longer
-		// holds, as from a run that read the file earlier, must not take the
-		// target.
-		stale.IntroMarkersAlgorithm = strPtr("chapter:silence:v0")
-		outcomes, err := svc.ContributeFile(ctx, &stale, ContributeOptions{Auto: true, Provider: amend.id})
-		if err != nil || len(outcomes) != 1 || outcomes[0].Reason != contributionSupersededReason || len(amend.submitted) != 1 {
-			t.Fatalf("stale detection version: outcomes %+v, err %v; want a superseded skip", outcomes, err)
-		}
-	}, func(req SubmissionRequest) bool { return req.Algorithm == "chapter:silence:v2" })
+	// A new detection version carries new timings, so both providers are owed
+	// it: the amend provider as a correction, and the one without amend as a
+	// submission it has not seen.
+	stale := *file
+	file.IntroMarkersAlgorithm = strPtr("chapter:silence:v2")
+	detectIntro()
+	if !candidate(amend.id) || !candidate(once.id) {
+		t.Fatal("after a new detection version, want both providers offered the file")
+	}
+	// A payload with the same times but a version the file no longer holds, as
+	// from a run that read the file earlier, must take neither target.
+	stale.IntroMarkersAlgorithm = strPtr("chapter:silence:v0")
+	if outcomes, err := svc.ContributeFile(ctx, &stale, ContributeOptions{Auto: true}); err != nil ||
+		len(outcomes) != 2 || outcomes[0].Reason != contributionSupersededReason ||
+		outcomes[1].Reason != contributionSupersededReason ||
+		len(amend.submitted) != 1 || len(once.submitted) != 1 {
+		t.Fatalf("stale detection version: outcomes %+v, err %v; want a superseded skip from both", outcomes, err)
+	}
+	contribute()
+	if len(amend.submitted) != 2 || amend.submitted[1].Algorithm != "chapter:silence:v2" ||
+		len(once.submitted) != 2 || once.submitted[1].Algorithm != "chapter:silence:v2" {
+		t.Fatalf("submissions after a new detection version: amend %d, once %d; want the new version from both",
+			len(amend.submitted), len(once.submitted))
+	}
+	if candidate(amend.id) || candidate(once.id) {
+		t.Fatal("the new detection version is still a candidate after both providers took it")
+	}
+
 	// A corrected episode ID can name another episode at the provider.
 	resent("an episode ID correction", func() {
 		fixture.exec(t, `UPDATE episodes SET tvdb_id = '349232' WHERE content_id = $1`, file.EpisodeID)
@@ -1091,5 +1107,81 @@ func TestContributionStoreResendWaitsOutAnInFlightAttempt(t *testing.T) {
 	m.fixture.exec(t, `UPDATE marker_contributions SET updated_at = now() - interval '1 hour' WHERE media_file_id = $1`, file.ID)
 	if !m.owed(file.ID, MarkerKindIntro) {
 		t.Fatal("a submission that never recorded its outcome is not offered again")
+	}
+}
+
+// A detected marker is submitted once per detector. Re-analysis that lands on a
+// new detector carries new timings, so the provider has not seen that submission
+// and it goes out; re-analysis that only re-scores the same detector does not.
+func TestContributionStoreResubmitsADetectionWhenTheDetectorChanges(t *testing.T) {
+	fixture := newContributionStoreFixture(t)
+	ctx := context.Background()
+	file := fixture.seedEpisodeFile(t, "detector-change", 1, 7)
+	setMarker := func(algorithm string, confidence float64) {
+		t.Helper()
+		fixture.exec(t, `
+			UPDATE media_files SET intro_start = 10, intro_end = 60, intro_markers_source = 'scanner',
+			       intro_markers_confidence = $2, intro_markers_algorithm = $3
+			WHERE id = $1`, file.ID, confidence, algorithm)
+	}
+
+	sub := &fakeSubmitter{id: fixture.provider}
+	reg := NewRegistry(nil)
+	_ = reg.Register(sub)
+	cfg := fakeConfig{sub.id: {Provider: sub.id, ContributeEnabled: true, ContributeAutoLocal: true}}
+	svc := NewContributionService(reg, NewDBExternalIDResolver(fixture.pool), cfg, fixture.store, nil)
+	provider := AutoContributor{Provider: sub.id, MinConfidence: 0.9, RequiredExternalIDs: []string{ExternalIDKeyTMDB}}
+	offered := func() bool {
+		t.Helper()
+		page, err := fixture.store.CandidateLocalMarkerFiles(ctx, MarkerKindIntro, []AutoContributor{provider}, nil, 10_000)
+		if err != nil {
+			t.Fatalf("CandidateLocalMarkerFiles: %v", err)
+		}
+		return slices.ContainsFunc(page, func(c ContributionCandidate) bool { return c.FileID == file.ID })
+	}
+	share := func(algorithm string) {
+		t.Helper()
+		saved := &models.MediaFile{
+			ID: file.ID, EpisodeID: file.EpisodeID, Duration: 1800,
+			SeasonNumber: 1, EpisodeNumber: 7,
+			IntroStart: floatPtr(10), IntroEnd: floatPtr(60),
+			IntroMarkersSource:     strPtr(models.MarkerSourceScanner),
+			IntroMarkersAlgorithm:  strPtr(algorithm),
+			IntroMarkersConfidence: floatPtr(0.95),
+		}
+		outcomes, err := svc.ContributeFile(ctx, saved, ContributeOptions{Segments: []MarkerKind{MarkerKindIntro}, Auto: true})
+		if err != nil {
+			t.Fatalf("ContributeFile: %v", err)
+		}
+		if len(outcomes) != 1 || outcomes[0].Status != SubmissionStatusPending {
+			t.Fatalf("outcomes = %+v, want one pending submission", outcomes)
+		}
+	}
+
+	setMarker("chromaprint:v4", 0.95)
+	if !offered() {
+		t.Fatal("a detected marker is not offered before it is submitted")
+	}
+	share("chromaprint:v4")
+	if offered() {
+		t.Fatal("a submitted detection is offered again for the same detector")
+	}
+	// Re-scoring the same detector is not a new submission: the timings it
+	// would carry are the ones the provider already has.
+	setMarker("chromaprint:v4", 0.99)
+	if offered() {
+		t.Fatal("a confidence change is offered as a new submission")
+	}
+
+	setMarker("chromaprint:v5", 0.95)
+	if !offered() {
+		t.Fatal("a marker found by a new detector is not offered")
+	}
+	share("chromaprint:v5")
+	if len(sub.submitted) != 2 {
+		t.Fatalf("submissions = %d, want the second detector's marker too", len(sub.submitted))
+	}
+	if offered() {
+		t.Fatal("the new detector's marker is offered after it was submitted")
 	}
 }
