@@ -96,10 +96,14 @@ var installationRowLockers = map[string]string{
 	"internal/plugins/provision_apply.go:applyValues":                    beforeSettings,
 	"internal/plugins/runtime_config.go:compareAndSwapGlobalConfig":      beforeSettings,
 	// A key-share lock through a JOIN, in one statement of its own.
-	"internal/plugins/event_delivery_store.go:Enqueue":       beforeSettings,
-	"internal/backup/plugin_releases.go:CarryPluginReleases": restoredDatabase,
-	"internal/backup/plugin_releases.go:copyPluginRelease":   restoredDatabase,
-	"internal/backup/plugin_releases.go:DisablePlugins":      restoredDatabase,
+	"internal/plugins/event_delivery_store.go:Enqueue": beforeSettings,
+	// Key share, in id order, under the request routing lock: its callers
+	// (the reinstall rebind and a request server delete) take no settings
+	// lock.
+	"internal/requests/router_rebind.go:rebindOrphanedIntegrations": beforeSettings,
+	"internal/backup/plugin_releases.go:CarryPluginReleases":        restoredDatabase,
+	"internal/backup/plugin_releases.go:copyPluginRelease":          restoredDatabase,
+	"internal/backup/plugin_releases.go:DisablePlugins":             restoredDatabase,
 }
 
 // installationRowLock matches SQL that locks plugin_installations rows
