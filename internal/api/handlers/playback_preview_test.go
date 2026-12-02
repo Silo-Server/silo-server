@@ -27,7 +27,7 @@ func TestPreviewPlaybackV2NamesTheStartVersionAndStoresNothing(t *testing.T) {
 	source, alternate := previewFixtureFilesV3(t)
 
 	sessions := playback.NewSessionManager(0, 0)
-	handler := previewFixtureHandlerV3(sessions, source, alternate)
+	handler := previewFixtureHandlerV3(t, sessions, source, alternate)
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"allow_4k_transcode": "false"}}
 	store := &attemptCountingPlanStoreV3{PlanStoreV3: handler.PlanStoreV3}
 	handler.PlanStoreV3 = store
@@ -78,7 +78,7 @@ func TestPreviewPlaybackV2AppliesTheAccountTranscodeLimit(t *testing.T) {
 	sessions := playback.NewSessionManager(0, 0)
 	limits := playback.SessionLimits{}
 	sessions.SetLimitProvider(func(context.Context, int) (playback.SessionLimits, error) { return limits, nil })
-	handler := previewFixtureHandlerV3(sessions, source)
+	handler := previewFixtureHandlerV3(t, sessions, source)
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"allow_4k_transcode": "true"}}
 	caller := PlaybackCaller{UserID: 1, ProfileID: "profile-1", InstallationID: serviceInstallation}
 	request := previewFixtureRequestV3()
@@ -125,12 +125,19 @@ func previewFixtureFilesV3(t *testing.T) (*models.MediaFile, *models.MediaFile) 
 	return source, alternate
 }
 
-func previewFixtureHandlerV3(sessions *playback.SessionManager, source *models.MediaFile, versions ...*models.MediaFile) *PlaybackHandler {
+func previewFixtureHandlerV3(t *testing.T, sessions *playback.SessionManager, source *models.MediaFile, versions ...*models.MediaFile) *PlaybackHandler {
+	t.Helper()
 	handler := newKeyedPlaybackHandler(sessions, testPlaybackFileResolver{file: source})
 	handler.FileVersionFetcher = testPlaybackFileVersionFetcher{byContent: map[string][]*models.MediaFile{
 		source.ContentID: append([]*models.MediaFile{source}, versions...),
 	}}
-	handler.PlaybackConfig = playbackTestConfig("", "")
+	// A stand-in FFmpeg and encoder registry, so a transcode plans on a host
+	// without FFmpeg.
+	handler.PlaybackConfig = playbackTestConfig(writePlaybackTestFFmpeg(t), t.TempDir())
+	presetLocalRegistryV3(handler, playback.NewTransformationRegistryV3([]playback.TransformationSpecV3{
+		{Name: playback.TransformationAudioToAACV3, RecipeVersion: playback.TransformationAudioToAACRecipeVersionV3, Available: true},
+		{Name: playback.TransformationVideoToH264V3, RecipeVersion: "2", Available: true},
+	}))
 	handler.ItemAccess = allowAllPlaybackItemAccess{}
 	handler.InstallationID = serviceInstallation
 	return handler
