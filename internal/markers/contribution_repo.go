@@ -70,7 +70,7 @@ func NewContributionStore(pool *pgxpool.Pool) *ContributionStore {
 }
 
 // ContentHash is a stable hash over the contributed value, the resolved target,
-// and for amend providers the marker's source and algorithm. A marker
+// the marker's algorithm, and for amend providers its source. A marker
 // correction or rematch hashes differently; only a provider that supports
 // amend is sent the new value for a target it already holds.
 func ContentHash(segmentKind string, startMs, endMs, durationMs *int64, parts ...string) string {
@@ -145,9 +145,10 @@ var errContributionInFlight = errors.New("another marker submission for this tar
 
 // errContributionSuperseded is Claim's answer when row.Amend is set and row's
 // content hash is no longer the one the file's current state gives
-// (currentAmendHashSQL), or when row.Resend is set and the file no longer holds
-// the marker's bounds: a later save, detection, probe, or metadata change
-// replaced something the payload carries, and the new state is sent instead.
+// (currentAmendHashSQL), or, for a provider without amend, when the file no
+// longer holds the marker row describes (sameMarker): a later save, detection,
+// probe, or metadata change replaced something the payload carries, and the
+// new state is sent instead.
 var errContributionSuperseded = errors.New("the file's marker changed since it was read")
 
 // errContributionNotCorrection is Claim's answer when row.Correction is set
@@ -155,30 +156,38 @@ var errContributionSuperseded = errors.New("the file's marker changed since it w
 var errContributionNotCorrection = errors.New("the manual marker is not a correction for this provider")
 
 // sameMarker reports whether the file's stored marker is the one row describes:
-// the same bounds, and the same detector. A clear saved before clears carried
-// provenance stores no detector, and still matches the manual one the row
-// supplies for it.
-func sameMarker(algorithm *string, startS, endS *float64, row ContributionRow) bool {
-	ms := func(v *float64) int64 {
-		if v == nil {
-			return 0
-		}
-		return int64(*v * 1000)
+// the same source, bounds, and detector. A manual clear saved before clears
+// carried provenance stores no detector, and matches a row naming the manual
+// one.
+func sameMarker(source, algorithm *string, startS, endS *float64, row ContributionRow) bool {
+	if source == nil || *source != row.Source {
+		return false
 	}
-	bound := func(v *int64) int64 {
-		if v == nil {
-			return 0
+	if !sameMs(startS, row.SubmittedStartMs) || !sameMs(endS, row.SubmittedEndMs) {
+		return false
+	}
+	legacyClear := startS == nil && endS == nil && row.Source == models.MarkerSourceManual
+	detector := func(a string) string {
+		if a == "" && legacyClear {
+			return ManualAlgorithm
 		}
-		return *v
+		return a
 	}
 	stored := ""
 	if algorithm != nil {
-		stored = strings.TrimSpace(*algorithm)
+		stored = *algorithm
 	}
-	if stored == "" && ms(startS) == 0 && ms(endS) == 0 {
-		stored = row.Algorithm
+	return detector(stored) == detector(row.Algorithm)
+}
+
+// sameMs reports whether a stored bound in seconds is the submitted one in
+// milliseconds, as newContributionRow converts it; a missing bound matches only
+// a missing one.
+func sameMs(s *float64, ms *int64) bool {
+	if s == nil || ms == nil {
+		return s == nil && ms == nil
 	}
-	return stored == row.Algorithm && ms(startS) == bound(row.SubmittedStartMs) && ms(endS) == bound(row.SubmittedEndMs)
+	return int64(*s*1000) == *ms
 }
 
 // Claim atomically reserves a provider target before the network call. An
@@ -240,37 +249,35 @@ func (s *ContributionStore) Claim(ctx context.Context, row ContributionRow, stal
 			return ContributionClaim{}, false, errContributionSuperseded
 		}
 	}
-	if row.Algorithm != "" {
+	legacyClear := row.Source == models.MarkerSourceManual && row.SubmittedStartMs == nil && row.SubmittedEndMs == nil
+	if !row.Amend && (row.Algorithm != "" || legacyClear) {
 		// A save or a detection can replace the marker between the read that
 		// produced this row and this claim. An amend row catches that with its
-		// content hash; a provider that takes no amend has none, so the marker
-		// the row describes is compared with the file's own under the same
-		// lock, detector included. The row is locked shared through the commit,
-		// so a marker writer cannot land between the read and the claim. A row
-		// that names no detector, as a payload from a host that predates them
-		// does, is left unchecked.
+		// content hash above; a provider that takes no amend has none, so the
+		// marker the row describes is compared with the file's own under the
+		// same lock: source, bounds, and detector. A manual clear saved before
+		// clears carried provenance names no detector and is checked too.
 		var (
-			startS, endS *float64
-			algorithm    *string
+			startS, endS      *float64
+			source, algorithm *string
 		)
 		err := tx.QueryRow(ctx, `
-			SELECT seg.start_s, seg.end_s, seg.algorithm
+			SELECT seg.source, seg.start_s, seg.end_s, seg.algorithm
 			FROM media_files mf
 			CROSS JOIN LATERAL (VALUES
-			    ('intro', mf.intro_start, mf.intro_end, mf.intro_markers_algorithm),
-			    ('credits', mf.credits_start, mf.credits_end, mf.credits_markers_algorithm),
-			    ('recap', mf.recap_start, mf.recap_end, mf.recap_markers_algorithm),
-			    ('preview', mf.preview_start, mf.preview_end, mf.preview_markers_algorithm)
-			) AS seg(kind, start_s, end_s, algorithm)
+			    ('intro', mf.intro_markers_source, mf.intro_start, mf.intro_end, mf.intro_markers_algorithm),
+			    ('credits', mf.credits_markers_source, mf.credits_start, mf.credits_end, mf.credits_markers_algorithm),
+			    ('recap', mf.recap_markers_source, mf.recap_start, mf.recap_end, mf.recap_markers_algorithm),
+			    ('preview', mf.preview_markers_source, mf.preview_start, mf.preview_end, mf.preview_markers_algorithm)
+			) AS seg(kind, source, start_s, end_s, algorithm)
 			WHERE mf.id = $1 AND seg.kind = $2
-			FOR SHARE OF mf`, row.MediaFileID, row.SegmentKind).Scan(&startS, &endS, &algorithm)
-		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-			return ContributionClaim{}, false, fmt.Errorf("check marker submission is current: %w", err)
-		}
-		if err == nil && !sameMarker(algorithm, startS, endS, row) {
+			FOR SHARE OF mf`, row.MediaFileID, row.SegmentKind).Scan(&source, &startS, &endS, &algorithm)
+		switch {
+		case errors.Is(err, pgx.ErrNoRows):
 			return ContributionClaim{}, false, errContributionSuperseded
-		}
-		if errors.Is(err, pgx.ErrNoRows) {
+		case err != nil:
+			return ContributionClaim{}, false, fmt.Errorf("check marker submission is current: %w", err)
+		case !sameMarker(source, algorithm, startS, endS, row):
 			return ContributionClaim{}, false, errContributionSuperseded
 		}
 	}
@@ -644,12 +651,14 @@ func (s *ContributionStore) CandidateManualCorrections(ctx context.Context, prov
 }
 
 // CandidateFailedManualSubmissions returns the (file, provider, kind) triples
-// whose submission to provider is still owed, ordered by file id and then by
-// provider and kind: a row for the file's segment that the provider refused as
-// retryable, an attempt that never recorded its outcome and is past the claim
-// lease, or an invalid refusal due for its recheck, and no claim of theirs still
-// holding the segment. A manual clear counts only when the provider supports
-// absent submissions.
+// whose manual submission to provider is still owed, ordered by file id and
+// then by provider and kind: a manual row for the file's segment that the
+// provider refused as retryable, an attempt that never recorded its outcome and
+// is past the claim lease, or an invalid refusal due for its recheck, and no
+// manual claim still holding the segment. A detection's active claim does not
+// count: its target names its own detector, so it does not block the manual
+// one. A manual clear counts only when the provider supports absent
+// submissions.
 //
 // It is the counterpart of CandidateManualCorrections for a provider no
 // correction can carry: a save contributes the marker once, so without this
@@ -683,21 +692,29 @@ func (s *ContributionStore) CandidateFailedManualSubmissions(ctx context.Context
 		    ('preview', mf.preview_markers_source, mf.preview_markers_algorithm, mf.preview_start, mf.preview_end)
 		) AS seg(kind, source, algorithm, start_s, end_s)
 		CROSS JOIN unnest($1::text[], $11::boolean[]) AS p(provider, absent)
-		WHERE (mf.id, p.provider, seg.kind) > ($2, $3, $4)
-		  AND seg.source = $5 AND (seg.algorithm = $6 OR (p.absent AND seg.algorithm IS NULL))
+		WHERE mf.id >= $2
+		  AND mf.id IN (
+		      SELECT media_file_id FROM marker_contributions
+		      WHERE provider = ANY($1::text[]) AND source = $5 AND status IN ($7, $8, $12)
+		  )
+		  AND (mf.id, p.provider, seg.kind) > ($2, $3, $4)
+		  AND seg.source = $5 AND COALESCE(seg.algorithm, $6) = $6
 		  AND ((seg.start_s IS NOT NULL AND seg.end_s IS NOT NULL)
 		       OR (p.absent AND seg.start_s IS NULL AND seg.end_s IS NULL))
 		  AND EXISTS (
 		      SELECT 1 FROM marker_contributions mc
 		      WHERE mc.media_file_id = mf.id AND mc.provider = p.provider AND mc.segment_kind = seg.kind
+		        AND mc.source = $5
 		        AND (mc.status = $7
 		             OR (mc.status = $8 AND mc.updated_at < now() - ($9 * interval '1 second'))
 		             OR (mc.status = $12 AND mc.updated_at < now() - ($13 * interval '1 second')))
 		  )
 		  AND NOT EXISTS (
+		      -- A detection's claim names its own detector, so only a manual
+		      -- claim holds the target this resend would take.
 		      SELECT 1 FROM marker_contributions mc
 		      WHERE mc.media_file_id = mf.id AND mc.provider = p.provider AND mc.segment_kind = seg.kind
-		        AND mc.claim_active
+		        AND mc.source = $5 AND mc.claim_active
 		        AND NOT (mc.status = $8 AND mc.updated_at < now() - ($9 * interval '1 second'))
 		        AND NOT (mc.status = $12 AND mc.updated_at < now() - ($13 * interval '1 second'))
 		  )

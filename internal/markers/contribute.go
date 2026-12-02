@@ -481,7 +481,7 @@ func maskKeyValueSecrets(msg string) string {
 		if !submissionSecretKey(m[1]) {
 			return m[1] + m[2] + maskKeyValueSecrets(m[3])
 		}
-		// "Authorization: Bearer ***": the scheme word is not the
+		// "Authorization: Bearer [REDACTED]": the scheme word is not the
 		// secret, and the pass above already masked what follows it.
 		if strings.EqualFold(m[3], "bearer") || strings.EqualFold(m[3], "basic") {
 			return pair

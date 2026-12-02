@@ -3,6 +3,7 @@ package tasks
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"testing"
 	"time"
 
@@ -203,6 +204,38 @@ func TestContributeMarkersTaskResendsFailedManualSubmissions(t *testing.T) {
 	}
 	if data["submitted"] != 1 || data["failed"] != 0 {
 		t.Fatalf("result = %v, want one submission and no failure", data)
+	}
+}
+
+// Each resend goes to one provider, so one that keeps failing ends the resend
+// pass alone: the auto pass still runs for the providers that answer.
+func TestContributeMarkersTaskResendFailuresDoNotStopSharing(t *testing.T) {
+	failed := []markers.ContributionOutcome{{Provider: "introdb", Segment: markers.MarkerKindIntro, Status: markers.OutcomeStatusError, Reason: "HTTP 503"}}
+	var sequence [][]markers.ContributionOutcome
+	var resends []markers.ContributionCandidate
+	// The streak ends the pass after one more failed file than it waits for,
+	// before the last candidate is tried.
+	for i := range contributionMaxErrorWaits + 2 {
+		if i <= contributionMaxErrorWaits {
+			sequence = append(sequence, failed)
+		}
+		resends = append(resends, markers.ContributionCandidate{FileID: 100 + i, Provider: "introdb", Segment: markers.MarkerKindIntro})
+	}
+	runner := &fakeContribRunner{
+		auto:     []markers.AutoContributor{{Provider: "markers"}},
+		resend:   []markers.FailedSubmissionContributor{{Provider: "introdb"}},
+		sequence: sequence,
+		outcomes: []markers.ContributionOutcome{{Provider: "markers", Segment: markers.MarkerKindIntro, Status: markers.SubmissionStatusPending}},
+	}
+	cands := &fakeCandidates{ids: []int{10}, resends: resends}
+	task := NewContributeMarkersTask(runner, cands, fakeFileLoader{})
+	task.wait = noWait
+
+	if err := task.Execute(context.Background(), &contribTestProgress{}); err != nil {
+		t.Fatalf("Execute: %v", err)
+	}
+	if !slices.Contains(runner.calls, 10) {
+		t.Fatalf("calls = %v; the auto pass did not run after the failing resends", runner.calls)
 	}
 }
 

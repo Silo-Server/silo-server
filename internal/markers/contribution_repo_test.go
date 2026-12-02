@@ -1089,6 +1089,32 @@ func TestContributionStoreResendSkipsADetection(t *testing.T) {
 	}
 }
 
+// A detection the provider already holds names its own detector in its target,
+// so it does not block a manual marker saved over it: when that save's
+// submission fails, the resend pass still offers it.
+func TestContributionStoreResendIsNotHeldByADetectionsClaim(t *testing.T) {
+	m := newFailedManual(t)
+	file := m.fixture.seedEpisodeFile(t, "resend-over-detection", 7, 1)
+	m.fixture.exec(t, `
+		INSERT INTO marker_contributions (media_file_id, provider, segment_kind, source,
+		       content_hash, target_key, status, claim_active, claim_token, updated_at)
+		VALUES ($1, $2, 'intro', 'scanner', $3, $4, $5, true, gen_random_uuid(), now() - interval '1 day')`,
+		file.ID, m.fixture.provider, fmt.Sprintf("detected-%d", file.ID),
+		"episode|tmdb:1|7|1|chromaprint:v5", SubmissionStatusPending)
+	m.down()
+	saved := m.save(file, MarkerKindIntro, 15, 60)
+	if outcomes := m.contribute(saved, ContributeOptions{}); len(outcomes) != 1 || outcomes[0].Status != OutcomeStatusError {
+		t.Fatalf("failed manual submission = %+v; want one retryable error", outcomes)
+	}
+	if !m.owed(file.ID, MarkerKindIntro) {
+		t.Fatal("a failed manual marker is held back by the detection's claim")
+	}
+	m.up()
+	if outcomes := m.contribute(saved, ContributeOptions{Manual: true}); len(outcomes) != 1 || outcomes[0].Status != SubmissionStatusPending {
+		t.Fatalf("resend = %+v; want one pending submission", outcomes)
+	}
+}
+
 // An attempt that never recorded its outcome leaves a claim in flight: it is
 // offered again once the claim lease is over, and not before.
 func TestContributionStoreResendWaitsOutAnInFlightAttempt(t *testing.T) {
