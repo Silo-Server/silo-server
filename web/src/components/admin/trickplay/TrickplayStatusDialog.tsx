@@ -144,7 +144,7 @@ function TrickplayStatusDialogContent({
             {t("web.admin.common.trickplay.dialog.close")}
           </Button>
           <Button
-            disabled={!status.isSuccess || allOff || regenerate.isPending}
+            disabled={!status.isSuccess || files.length === 0 || allOff || regenerate.isPending}
             onClick={() => regenerate.mutate(itemId)}
           >
             <RefreshCw className={`size-4 ${regenerate.isPending ? "animate-spin" : ""}`} />

@@ -39,7 +39,7 @@ export function libraryTrickplayDetail(library: AdminTrickplayLibrary): string {
   return t("web.admin.common.trickplay.badge.detail", { details: parts.join(" · ") });
 }
 
-/** A file the last scan did not find; the status dialog leaves it out. */
+/** A file the status dialog lists: any state but missing, a file the last scan did not find. */
 export type ListedTrickplayFile = AdminTrickplayFile & {
   state: Exclude<AdminTrickplayFile["state"], "missing">;
 };
