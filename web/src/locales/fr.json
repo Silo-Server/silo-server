@@ -76301,12 +76301,6 @@
       "value": "Appareil"
     }
   ],
-  "web.admin.settings.network.direct.connected.empty": [
-    {
-      "type": 0,
-      "value": "Aucun appareil n’est connecté directement."
-    }
-  ],
   "web.admin.settings.network.direct.connected.emptyOnThisServer": [
     {
       "type": 0,

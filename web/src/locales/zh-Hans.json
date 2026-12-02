@@ -62698,12 +62698,6 @@
       "value": "设备"
     }
   ],
-  "web.admin.settings.network.direct.connected.empty": [
-    {
-      "type": 0,
-      "value": "当前没有直连的设备。"
-    }
-  ],
   "web.admin.settings.network.direct.connected.emptyOnThisServer": [
     {
       "type": 0,

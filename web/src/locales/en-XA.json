@@ -75498,6 +75498,18 @@
       "value": "~~~~⟧"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.description": [
+    {
+      "type": 0,
+      "value": "⟦Éẋţŕå åđđŕéššéš đéṽîçéš çåñ ţŕý ţö ŕéåçĥ ţĥîš šéŕṽéŕ đîŕéçţļý: ûþ ţö éîĝĥţ ĥöšţ:þöŕţ éñţŕîéš, šéþåŕåţéđ ƀý çöɱɱåš, åš ÎÞ åđđŕéššéš öŕ ĐÑŠ ñåɱéš. Ûšé ţĥé öûţšîđé þöŕţ ýöûŕ ŕöûţéŕ öŕ ƒîŕéŵåļļ ƒöŕŵåŕđš; îţ çåñ đîƒƒéŕ ƒŕöɱ ţĥé šéŕṽéŕ'š öŵñ ÛĐÞ þöŕţ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.network.direct.announcedEndpoints.label": [
+    {
+      "type": 0,
+      "value": "⟦Åññöûñçéđ éñđþöîñţš~~~~~~~~⟧"
+    }
+  ],
   "web.admin.settings.network.direct.congestionControl": [
     {
       "type": 0,
@@ -75528,12 +75540,6 @@
     {
       "type": 0,
       "value": "⟦Đéṽîçé~~~⟧"
-    }
-  ],
-  "web.admin.settings.network.direct.connected.empty": [
-    {
-      "type": 0,
-      "value": "⟦Ñö đéṽîçé îš çöññéçţéđ đîŕéçţļý.~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.settings.network.direct.connected.emptyOnThisServer": [
@@ -75750,6 +75756,20 @@
       "value": "~~~~~~~~~~⟧"
     }
   ],
+  "web.admin.settings.network.direct.outsideObservedAt": [
+    {
+      "type": 0,
+      "value": "⟦Ļåšţ đîŕéçţ çöññéçţîöñ ƒŕöɱ öûţšîđé: "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~~~~~~~~~~⟧"
+    }
+  ],
   "web.admin.settings.network.direct.portMapping.description": [
     {
       "type": 0,
@@ -75920,6 +75940,12 @@
     {
       "type": 0,
       "value": "⟦ÑÉŢ_ÅĐṀÎÑ çåþåƀîļîţý ɱîššîñĝ~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.network.direct.reason.no_outside_peer": [
+    {
+      "type": 0,
+      "value": "⟦Ñö öûţšîđé đéṽîçé îñ ţĥé ļåšţ 7 đåýš~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.settings.network.direct.reason.not_allowed": [

@@ -73142,6 +73142,18 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EExtra addresses devices can try to reach this server directly: up to eight host:port entries, separated by commas, as IP addresses or DNS names. Use the outside port your router or firewall forwards; it can differ from the server's own UDP port.\u202C"
+    }
+  ],
+  "web.admin.settings.network.direct.announcedEndpoints.label": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAnnounced endpoints\u202C"
+    }
+  ],
   "web.admin.settings.network.direct.congestionControl": [
     {
       "type": 0,
@@ -73168,12 +73180,6 @@
     {
       "type": 0,
       "value": "\u200F\u202EDevice\u202C"
-    }
-  ],
-  "web.admin.settings.network.direct.connected.empty": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ENo device is connected directly.\u202C"
     }
   ],
   "web.admin.settings.network.direct.connected.emptyOnThisServer": [
@@ -73370,6 +73376,16 @@
       "value": "address"
     }
   ],
+  "web.admin.settings.network.direct.outsideObservedAt": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELast direct connection from outside: \u202C"
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "web.admin.settings.network.direct.portMapping.description": [
     {
       "type": 0,
@@ -73536,6 +73552,12 @@
     {
       "type": 0,
       "value": "\u200F\u202ENET_ADMIN capability missing\u202C"
+    }
+  ],
+  "web.admin.settings.network.direct.reason.no_outside_peer": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENo outside device in the last 7 days\u202C"
     }
   ],
   "web.admin.settings.network.direct.reason.not_allowed": [

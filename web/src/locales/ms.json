@@ -62154,12 +62154,6 @@
       "value": "Peranti"
     }
   ],
-  "web.admin.settings.network.direct.connected.empty": [
-    {
-      "type": 0,
-      "value": "Tiada peranti disambungkan secara terus."
-    }
-  ],
   "web.admin.settings.network.direct.connected.emptyOnThisServer": [
     {
       "type": 0,

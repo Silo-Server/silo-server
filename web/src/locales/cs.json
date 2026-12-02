@@ -84072,12 +84072,6 @@
       "value": "Zařízení"
     }
   ],
-  "web.admin.settings.network.direct.connected.empty": [
-    {
-      "type": 0,
-      "value": "Žádné zařízení není připojeno přímo."
-    }
-  ],
   "web.admin.settings.network.direct.connected.emptyOnThisServer": [
     {
       "type": 0,

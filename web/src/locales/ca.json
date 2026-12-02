@@ -76653,12 +76653,6 @@
       "value": "Dispositiu"
     }
   ],
-  "web.admin.settings.network.direct.connected.empty": [
-    {
-      "type": 0,
-      "value": "No hi ha cap dispositiu connectat directament."
-    }
-  ],
   "web.admin.settings.network.direct.connected.emptyOnThisServer": [
     {
       "type": 0,

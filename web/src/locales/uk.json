@@ -83835,12 +83835,6 @@
       "value": "Пристрій"
     }
   ],
-  "web.admin.settings.network.direct.connected.empty": [
-    {
-      "type": 0,
-      "value": "Жоден пристрій не під’єднано напряму."
-    }
-  ],
   "web.admin.settings.network.direct.connected.emptyOnThisServer": [
     {
       "type": 0,

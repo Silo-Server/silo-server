@@ -63218,12 +63218,6 @@
       "value": "อุปกรณ์"
     }
   ],
-  "web.admin.settings.network.direct.connected.empty": [
-    {
-      "type": 0,
-      "value": "ไม่มีอุปกรณ์ที่เชื่อมต่อโดยตรง"
-    }
-  ],
   "web.admin.settings.network.direct.connected.emptyOnThisServer": [
     {
       "type": 0,

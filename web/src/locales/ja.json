@@ -62282,12 +62282,6 @@
       "value": "デバイス"
     }
   ],
-  "web.admin.settings.network.direct.connected.empty": [
-    {
-      "type": 0,
-      "value": "ダイレクト接続しているデバイスはありません。"
-    }
-  ],
   "web.admin.settings.network.direct.connected.emptyOnThisServer": [
     {
       "type": 0,

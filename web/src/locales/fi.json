@@ -69334,12 +69334,6 @@
       "value": "Laite"
     }
   ],
-  "web.admin.settings.network.direct.connected.empty": [
-    {
-      "type": 0,
-      "value": "Yhtään laitetta ei ole yhdistetty suoraan."
-    }
-  ],
   "web.admin.settings.network.direct.connected.emptyOnThisServer": [
     {
       "type": 0,

@@ -84702,12 +84702,6 @@
       "value": "Urządzenie"
     }
   ],
-  "web.admin.settings.network.direct.connected.empty": [
-    {
-      "type": 0,
-      "value": "Żadne urządzenie nie jest połączone bezpośrednio."
-    }
-  ],
   "web.admin.settings.network.direct.connected.emptyOnThisServer": [
     {
       "type": 0,

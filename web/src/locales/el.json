@@ -69582,12 +69582,6 @@
       "value": "Συσκευή"
     }
   ],
-  "web.admin.settings.network.direct.connected.empty": [
-    {
-      "type": 0,
-      "value": "Δεν υπάρχει συσκευή με απευθείας σύνδεση."
-    }
-  ],
   "web.admin.settings.network.direct.connected.emptyOnThisServer": [
     {
       "type": 0,

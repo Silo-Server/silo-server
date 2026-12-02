@@ -62166,12 +62166,6 @@
       "value": "Perangkat"
     }
   ],
-  "web.admin.settings.network.direct.connected.empty": [
-    {
-      "type": 0,
-      "value": "Tidak ada perangkat yang terhubung langsung."
-    }
-  ],
   "web.admin.settings.network.direct.connected.emptyOnThisServer": [
     {
       "type": 0,

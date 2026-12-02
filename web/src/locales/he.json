@@ -75861,12 +75861,6 @@
       "value": "מכשיר"
     }
   ],
-  "web.admin.settings.network.direct.connected.empty": [
-    {
-      "type": 0,
-      "value": "אין מכשיר שמחובר ישירות."
-    }
-  ],
   "web.admin.settings.network.direct.connected.emptyOnThisServer": [
     {
       "type": 0,

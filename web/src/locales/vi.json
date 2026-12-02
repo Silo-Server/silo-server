@@ -69550,12 +69550,6 @@
       "value": "Thiết bị"
     }
   ],
-  "web.admin.settings.network.direct.connected.empty": [
-    {
-      "type": 0,
-      "value": "Không có thiết bị nào kết nối trực tiếp."
-    }
-  ],
   "web.admin.settings.network.direct.connected.emptyOnThisServer": [
     {
       "type": 0,

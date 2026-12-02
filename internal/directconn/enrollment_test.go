@@ -632,8 +632,8 @@ func TestConcurrentRekeyRemovesTheKeyTheWriteReplaced(t *testing.T) {
 // the reply arrived.
 type lostReplyStore struct{ CoordinationStore }
 
-func (s lostReplyStore) PutDeviceReplacing(ctx context.Context, d server.Device, maxPerAccount int, now time.Time) (protocol.NodeKey, error) {
-	if _, err := s.CoordinationStore.PutDeviceReplacing(ctx, d, maxPerAccount, now); err != nil {
+func (s lostReplyStore) PutDeviceReplacing(ctx context.Context, d server.Device, replacing []byte, maxPerAccount int, now time.Time) (protocol.NodeKey, error) {
+	if _, err := s.CoordinationStore.PutDeviceReplacing(ctx, d, replacing, maxPerAccount, now); err != nil {
 		return protocol.NodeKey{}, err
 	}
 	return protocol.NodeKey{}, fmt.Errorf("%w: reply lost", server.ErrUnavailable)
@@ -664,8 +664,8 @@ type cancelAfterWriteStore struct {
 	cancel context.CancelFunc
 }
 
-func (s cancelAfterWriteStore) PutDeviceReplacing(ctx context.Context, d server.Device, maxPerAccount int, now time.Time) (protocol.NodeKey, error) {
-	replaced, err := s.CoordinationStore.PutDeviceReplacing(ctx, d, maxPerAccount, now)
+func (s cancelAfterWriteStore) PutDeviceReplacing(ctx context.Context, d server.Device, replacing []byte, maxPerAccount int, now time.Time) (protocol.NodeKey, error) {
+	replaced, err := s.CoordinationStore.PutDeviceReplacing(ctx, d, replacing, maxPerAccount, now)
 	s.cancel()
 	return replaced, err
 }
@@ -757,5 +757,332 @@ func TestProfileRevocationGoesOnPastAnEntryAnotherProfileTookOver(t *testing.T) 
 	}
 	if _, _, err := c.Authorize(t.Context(), renewed.Ticket); err != nil {
 		t.Fatalf("the entry another profile took over: %v, want it kept", err)
+	}
+}
+
+// observeWriteStore calls afterWrite with the stored entry right after each
+// device write returns, before the enrollment does anything else.
+type observeWriteStore struct {
+	CoordinationStore
+	afterWrite func(server.Device)
+}
+
+func (s *observeWriteStore) PutDeviceReplacing(ctx context.Context, d server.Device, replacing []byte, maxPerAccount int, now time.Time) (protocol.NodeKey, error) {
+	replaced, err := s.CoordinationStore.PutDeviceReplacing(ctx, d, replacing, maxPerAccount, now)
+	if err == nil && s.afterWrite != nil {
+		if stored, readErr := s.Device(ctx, d.Ref, now); readErr == nil {
+			s.afterWrite(stored)
+		}
+	}
+	return replaced, err //nolint:wrapcheck // A test double passes the store's result through.
+}
+
+// loseNextReplyStore applies the next device write when lose is set and reports
+// it as failed with server.ErrUnavailable. afterLoss, when set, runs once right
+// after that write, before the failure is returned.
+type loseNextReplyStore struct {
+	CoordinationStore
+	lose      bool
+	afterLoss func()
+}
+
+func (s *loseNextReplyStore) PutDeviceReplacing(ctx context.Context, d server.Device, replacing []byte, maxPerAccount int, now time.Time) (protocol.NodeKey, error) {
+	replaced, err := s.CoordinationStore.PutDeviceReplacing(ctx, d, replacing, maxPerAccount, now)
+	if err != nil || !s.lose {
+		return replaced, err //nolint:wrapcheck // A test double passes the store's result through.
+	}
+	s.lose = false
+	if after := s.afterLoss; after != nil {
+		s.afterLoss = nil
+		after()
+	}
+	return protocol.NodeKey{}, fmt.Errorf("%w: reply lost", server.ErrUnavailable)
+}
+
+// auditingCoordination is a coordination whose audit always succeeds, so the
+// entries it enrolls carry the audit marker once enrolled.
+func auditingCoordination(t *testing.T, store CoordinationStore, removed func(protocol.NodeKey)) *Coordination {
+	t.Helper()
+	c, err := NewCoordination(CoordinationConfig{Store: store, AuthSecret: testAuthSecret, Clock: newTestClock().Now, OnRemoved: removed,
+		Logger: slog.New(slog.DiscardHandler),
+		Audit:  func(context.Context, string, protocol.NodeKey) error { return nil }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+func enrollKey(t *testing.T, c *Coordination, key protocol.NodeKey) {
+	t.Helper()
+	if _, err := c.Enroll(t.Context(), EnrollRequest{UserID: 7, ProfileID: "profile-1", SessionID: testSessionID, DeviceID: "tv", NodeKey: key, ConnectionPath: "automatic"}); err != nil {
+		t.Fatalf("Enroll(%v) = %v", key, err)
+	}
+}
+
+// A write that replaces another key stores a policy without the audit marker in
+// the same store call, so no request reads the entry as audited between the
+// write and the enrollment's own audit. The audit then marks it. When the login
+// session ends while that write is in flight, the session check withdraws the
+// replacing bytes the store holds, and the entry is gone after Enroll returns.
+func TestReplacementCarriesNoAuditMarkerBeforeItsAudit(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		endSession bool
+	}{
+		{name: "session live"},
+		{name: "session ended", endSession: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			race := &raceBeforeWriteStore{CoordinationStore: newMemoryStore()}
+			var marked []bool
+			store := &observeWriteStore{CoordinationStore: race, afterWrite: func(d server.Device) { marked = append(marked, policyAudited(d.Policy)) }}
+			sessionEnded := false
+			c, err := NewCoordination(CoordinationConfig{Store: store, AuthSecret: testAuthSecret, Clock: newTestClock().Now,
+				Logger:        slog.New(slog.DiscardHandler),
+				Audit:         func(context.Context, string, protocol.NodeKey) error { return nil },
+				SessionActive: func(context.Context, string) (bool, error) { return !sessionEnded, nil }})
+			if err != nil {
+				t.Fatal(err)
+			}
+			enrollKey(t, c, testNodeKey(1))
+			// The renewal of key 1 reads key 1, audited; key 2 lands before its write.
+			race.before = func() {
+				enrollKey(t, c, testNodeKey(2))
+				sessionEnded = tc.endSession
+			}
+
+			_, err = c.Enroll(t.Context(), EnrollRequest{UserID: 7, ProfileID: "profile-1", SessionID: testSessionID, DeviceID: "tv", NodeKey: testNodeKey(1), ConnectionPath: "automatic"})
+
+			if want := []bool{false, false, false}; !slices.Equal(marked, want) {
+				t.Fatalf("audit marker of the entry right after each write = %v, want %v: the write over another key stored the marker", marked, want)
+			}
+			stored, readErr := race.Device(t.Context(), deviceRef(7, "tv"), c.clock())
+			if tc.endSession {
+				if !errors.Is(err, ErrSessionEnded) {
+					t.Fatalf("Enroll = %v, want ErrSessionEnded", err)
+				}
+				if !errors.Is(readErr, server.ErrNotFound) {
+					t.Fatalf("entry after the session check refused the replacement: %v, want none: the withdrawal must match the replacing bytes", readErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("Enroll = %v", err)
+			}
+			if readErr != nil || !policyAudited(stored.Policy) {
+				t.Fatalf("entry after the audit = audited %t, %v; want the audit to have marked it", policyAudited(stored.Policy), readErr)
+			}
+		})
+	}
+}
+
+// When the write that displaced another key returns an unavailable error, the
+// store may hold the replacing policy, so the withdrawal tries it as well as the
+// policy the request built. The withdrawal matches this request's revision only,
+// so a later revision written before it runs stays.
+func TestUnavailableReplacingWriteIsWithdrawn(t *testing.T) {
+	t.Run("the request's own entry is withdrawn", func(t *testing.T) {
+		race := &raceBeforeWriteStore{CoordinationStore: newMemoryStore()}
+		store := &loseNextReplyStore{CoordinationStore: race}
+		c := auditingCoordination(t, store, nil)
+		enrollKey(t, c, testNodeKey(1))
+		race.before = func() {
+			enrollKey(t, c, testNodeKey(2))
+			store.lose = true
+		}
+
+		_, err := c.Enroll(t.Context(), EnrollRequest{UserID: 7, ProfileID: "profile-1", SessionID: testSessionID, DeviceID: "tv", NodeKey: testNodeKey(1), ConnectionPath: "automatic"})
+
+		if !errors.Is(err, server.ErrUnavailable) {
+			t.Fatalf("Enroll = %v, want server.ErrUnavailable", err)
+		}
+		if _, err := race.Device(t.Context(), deviceRef(7, "tv"), c.clock()); !errors.Is(err, server.ErrNotFound) {
+			t.Fatalf("entry after the refused replacing write: %v, want none", err)
+		}
+	})
+
+	t.Run("a later revision written after it survives", func(t *testing.T) {
+		race := &raceBeforeWriteStore{CoordinationStore: newMemoryStore()}
+		var lostRevision string
+		store := &loseNextReplyStore{CoordinationStore: race}
+		c := auditingCoordination(t, store, nil)
+		enrollKey(t, c, testNodeKey(1))
+		race.before = func() {
+			enrollKey(t, c, testNodeKey(2))
+			store.lose = true
+		}
+		// Right after the write that applied and lost its reply, a later request
+		// renews the same key: its entry carries another revision.
+		store.afterLoss = func() {
+			stored, err := race.Device(t.Context(), deviceRef(7, "tv"), c.clock())
+			if err != nil {
+				t.Errorf("entry after the write whose reply was lost: %v, want it stored", err)
+				return
+			}
+			lostRevision = policyRevision(stored.Policy)
+			enrollKey(t, c, testNodeKey(1))
+		}
+
+		_, err := c.Enroll(t.Context(), EnrollRequest{UserID: 7, ProfileID: "profile-1", SessionID: testSessionID, DeviceID: "tv", NodeKey: testNodeKey(1), ConnectionPath: "automatic"})
+
+		if !errors.Is(err, server.ErrUnavailable) {
+			t.Fatalf("Enroll = %v, want server.ErrUnavailable", err)
+		}
+		stored, err := race.Device(t.Context(), deviceRef(7, "tv"), c.clock())
+		if err != nil {
+			t.Fatalf("entry after the withdrawal: %v, want the later revision to stand", err)
+		}
+		if got := policyRevision(stored.Policy); got == "" || got == lostRevision {
+			t.Fatalf("revision of the entry after the withdrawal = %q, want a revision other than the withdrawn request's %q", got, lostRevision)
+		}
+	})
+}
+
+// Withdraw reads the entry again when a concurrent enrollment re-keys it between
+// the read and the delete, and reports the key of the entry it removed.
+func TestWithdrawRacesAReKey(t *testing.T) {
+	store := &afterReadStore{CoordinationStore: newMemoryStore()}
+	var removed []protocol.NodeKey
+	c := auditingCoordination(t, store, func(k protocol.NodeKey) { removed = append(removed, k) })
+	first, second := testNodeKey(1), testNodeKey(2)
+	enrollKey(t, c, first)
+	store.after = func() { enrollKey(t, c, second) }
+
+	if err := c.Withdraw(t.Context(), 7, "tv"); err != nil {
+		t.Fatalf("Withdraw = %v", err)
+	}
+
+	if _, err := store.Device(t.Context(), deviceRef(7, "tv"), c.clock()); !errors.Is(err, server.ErrNotFound) {
+		t.Fatalf("entry after Withdraw: %v, want none", err)
+	}
+	if !slices.Contains(removed, second) {
+		t.Fatalf("keys reported removed = %v, want the re-keyed entry's key %v among them", removed, second)
+	}
+}
+
+// An entry that changes before every delete is given up on after revokeAttempts
+// tries, with an error that reads as a store outage; nothing is reported
+// removed for it.
+func TestWithdrawGivesUpOnAnEntryThatKeepsChanging(t *testing.T) {
+	store := &renewBeforeDeleteStore{CoordinationStore: newMemoryStore()}
+	var removed []protocol.NodeKey
+	c := auditingCoordination(t, store, func(k protocol.NodeKey) { removed = append(removed, k) })
+	key := testNodeKey(1)
+	enrollKey(t, c, key)
+	deletes := 0
+	store.renew = func() {
+		deletes++
+		enrollKey(t, c, key)
+	}
+
+	err := c.Withdraw(t.Context(), 7, "tv")
+
+	if !errors.Is(err, errEntryChanging) || !errors.Is(err, server.ErrUnavailable) {
+		t.Fatalf("Withdraw = %v, want errEntryChanging that also matches server.ErrUnavailable", err)
+	}
+	if deletes != revokeAttempts {
+		t.Fatalf("conditional deletes = %d, want %d", deletes, revokeAttempts)
+	}
+	if len(removed) != 0 {
+		t.Fatalf("keys reported removed = %v, want none for an entry that was not removed", removed)
+	}
+}
+
+// lostDeleteReplyStore applies the next conditional delete and reports it as not
+// removed, as a client's own retry does after the first reply was lost.
+// afterLoss, when set, runs once right after that delete, before it returns: a
+// later enrollment lands in the slot the applied delete emptied.
+type lostDeleteReplyStore struct {
+	CoordinationStore
+	lose      bool
+	afterLoss func()
+}
+
+func (s *lostDeleteReplyStore) DeleteDeviceIf(ctx context.Context, ref server.DeviceRef, nodeKey protocol.NodeKey, policy []byte, now time.Time) (bool, error) {
+	removed, err := s.CoordinationStore.DeleteDeviceIf(ctx, ref, nodeKey, policy, now)
+	if err != nil || !s.lose {
+		return removed, err //nolint:wrapcheck // A test double passes the store's result through.
+	}
+	s.lose = false
+	if after := s.afterLoss; after != nil {
+		s.afterLoss = nil
+		after()
+	}
+	return false, nil
+}
+
+// A delete the store applied but reported as not removed leaves nothing for the
+// reread to find, so Withdraw succeeds and invalidates the key it last read.
+func TestWithdrawInvalidatesAfterALostDeleteReply(t *testing.T) {
+	store := &lostDeleteReplyStore{CoordinationStore: newMemoryStore()}
+	var removed []protocol.NodeKey
+	c := auditingCoordination(t, store, func(k protocol.NodeKey) { removed = append(removed, k) })
+	key := testNodeKey(1)
+	enrollKey(t, c, key)
+	store.lose = true
+
+	if err := c.Withdraw(t.Context(), 7, "tv"); err != nil {
+		t.Fatalf("Withdraw = %v, want success: the reread finds no entry", err)
+	}
+
+	if !slices.Equal(removed, []protocol.NodeKey{key}) {
+		t.Fatalf("keys reported removed = %v, want [%v]", removed, key)
+	}
+}
+
+// A delete the store applied but reported as not removed can leave the slot to a
+// later enrollment before the reread. Withdraw then deletes that entry too, and
+// both keys are invalidated: the one it read first is no longer in the store, and
+// no later call would name it.
+func TestWithdrawInvalidatesTheFirstKeyWhenALaterEnrollmentTookItsSlot(t *testing.T) {
+	store := &lostDeleteReplyStore{CoordinationStore: newMemoryStore()}
+	var removed []protocol.NodeKey
+	c := auditingCoordination(t, store, func(k protocol.NodeKey) { removed = append(removed, k) })
+	first, second := testNodeKey(1), testNodeKey(2)
+	enrollKey(t, c, first)
+	store.lose = true
+	store.afterLoss = func() { enrollKey(t, c, second) }
+
+	if err := c.Withdraw(t.Context(), 7, "tv"); err != nil {
+		t.Fatalf("Withdraw = %v, want success", err)
+	}
+
+	if _, err := store.Device(t.Context(), deviceRef(7, "tv"), c.clock()); !errors.Is(err, server.ErrNotFound) {
+		t.Fatalf("entry after Withdraw: %v, want none", err)
+	}
+	if !slices.Contains(removed, first) {
+		t.Fatalf("keys reported removed = %v, want the key whose delete applied (%v) among them", removed, first)
+	}
+	if !slices.Contains(removed, second) {
+		t.Fatalf("keys reported removed = %v, want the later entry's key (%v) among them", removed, second)
+	}
+}
+
+// failingReadStore fails every device read.
+type failingReadStore struct {
+	CoordinationStore
+	err error
+}
+
+func (s failingReadStore) Device(context.Context, server.DeviceRef, time.Time) (server.Device, error) {
+	return server.Device{}, s.err
+}
+
+// A read that fails is an unknown entry, not an absent one: Withdraw returns the
+// error, wrapped so it still reads as a store outage, and deletes nothing.
+func TestWithdrawReturnsAFailedRead(t *testing.T) {
+	mem := newMemoryStore()
+	c := auditingCoordination(t, failingReadStore{CoordinationStore: mem, err: fmt.Errorf("%w: read failed", server.ErrUnavailable)}, nil)
+	if _, err := mem.PutDeviceReplacing(t.Context(), server.Device{Ref: deviceRef(7, "tv"), NodeKey: testNodeKey(1), Policy: marshalPolicy(devicePolicy{SessionID: testSessionID}), LeaseExpires: c.clock().Add(time.Hour)}, nil, maxDirectDevicesPerAccount, c.clock()); err != nil {
+		t.Fatal(err)
+	}
+
+	err := c.Withdraw(t.Context(), 7, "tv")
+
+	if !errors.Is(err, server.ErrUnavailable) {
+		t.Fatalf("Withdraw = %v, want an error matching server.ErrUnavailable", err)
+	}
+	if _, err := mem.Device(t.Context(), deviceRef(7, "tv"), c.clock()); err != nil {
+		t.Fatalf("entry after the failed read: %v, want it kept", err)
 	}
 }

@@ -68982,12 +68982,6 @@
       "value": "डिवाइस"
     }
   ],
-  "web.admin.settings.network.direct.connected.empty": [
-    {
-      "type": 0,
-      "value": "कोई डिवाइस सीधे कनेक्ट नहीं है।"
-    }
-  ],
   "web.admin.settings.network.direct.connected.emptyOnThisServer": [
     {
       "type": 0,

@@ -84140,12 +84140,6 @@
       "value": "Zariadenie"
     }
   ],
-  "web.admin.settings.network.direct.connected.empty": [
-    {
-      "type": 0,
-      "value": "Priamo nie je pripojené žiadne zariadenie."
-    }
-  ],
   "web.admin.settings.network.direct.connected.emptyOnThisServer": [
     {
       "type": 0,

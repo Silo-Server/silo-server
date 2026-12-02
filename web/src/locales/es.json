@@ -76545,12 +76545,6 @@
       "value": "Dispositivo"
     }
   ],
-  "web.admin.settings.network.direct.connected.empty": [
-    {
-      "type": 0,
-      "value": "No hay ningún dispositivo conectado directamente."
-    }
-  ],
   "web.admin.settings.network.direct.connected.emptyOnThisServer": [
     {
       "type": 0,
