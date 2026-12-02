@@ -6698,7 +6698,7 @@
       "response_headers": {
         "Cache-Control": "private, no-cache",
         "Content-Type": "application/json",
-        "ETag": "\"1a53e61b4c2f6dac9f73962dd3d6a0cd1692be25ca0656446cbc0c6312cd6d0f\""
+        "ETag": "\"343e4b7e1fa003c75f691b2dbf587d681e5fe937aba1f36a5fed2c6fcb723fb1\""
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/AdminCollectionCapabilityOutputBody",

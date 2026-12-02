@@ -223,6 +223,7 @@ var restoredFlagColumns = map[string]string{
 	"episodes.unlisted":                                       whyFacts,
 	"item_videos.is_official":                                 whyFacts,
 	"library_collections.featured":                            whyShown,
+	"library_collections.hide_watched":                        whyShown,
 	"library_collections.poster_auto_generated":               whyShown,
 	"library_collections.poster_from_template":                whyShown,
 	"library_provider_chains.enabled":                         "orders metadata providers; each provider's plugin switch and credentials gate it",

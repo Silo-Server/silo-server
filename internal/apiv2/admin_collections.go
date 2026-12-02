@@ -135,6 +135,7 @@ type AdminCollectionCapabilityOutputBody struct {
 	MDBListAccountLists bool                       `json:"mdblist_account_lists" doc:"listAdminMDBListLists returns the lists of the account that owns the server's MDBList API key, and server collections sync that account's private lists; false when the server has no MDBList API key" example:"true"`
 	ScheduleTimeZone    CollectionScheduleTimeZone `json:"schedule_time_zone"`
 	SectionReferences   bool                       `json:"section_references" doc:"listAdminCollectionSections lists the rows that show a collection, and listAdminCollections items carry home_row_count and row_count" example:"true"`
+	HideWatched         bool                       `json:"hide_watched" doc:"Collections take hide_watched on create and update, and answer it" example:"true"`
 }
 
 func adminCollectionOperation(method, path, id, summary string, guarded bool) Operation {
@@ -191,6 +192,7 @@ func registerAdminCollections(reg *Registry) {
 		out.Body.Artwork = v.Artwork
 		out.Body.ItemReorder = v.ItemReorder
 		out.Body.TemplateSummaries = true
+		out.Body.HideWatched = true
 		return out, nil
 	})
 	Register(reg, adminCollectionOperation(http.MethodGet, "/admin/collections/mdblist/lists", "listAdminMDBListLists", "List the lists of the MDBList account that owns the server's MDBList API key, private ones included, to sync as server collections.", false), reg.listAdminMDBListLists)

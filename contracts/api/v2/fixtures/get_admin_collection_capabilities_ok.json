@@ -1,5 +1,5 @@
 {
-  "revision": "f546a01d7936a53eaf9f8e9cfcee85544726b7ce593dbc711ad6a44fa5084e70",
+  "revision": "df33440242773be1b15a3a91c6fa5a17e490f5a146784f4bc3defe6f37cef151",
   "state": "available",
   "allowed": true,
   "groups": true,
@@ -19,5 +19,6 @@
     "abbreviation": "CDT",
     "name": "America/Chicago"
   },
-  "section_references": true
+  "section_references": true,
+  "hide_watched": true
 }
