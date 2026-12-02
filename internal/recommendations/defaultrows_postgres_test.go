@@ -540,6 +540,10 @@ func TestTasteSeedPickerReusesEachScopesBasePostgres(t *testing.T) {
 	if got := pick(sameScope); !slices.Equal(got, []string{first, elsewhere}) {
 		t.Fatalf("picker = %v, want the scope's earlier candidates", got)
 	}
+	// A page past the short base reads the titles added since.
+	if got, err := repo.GetTasteSeedCandidates(t.Context(), sameScope, 60, 2); err != nil || !slices.Equal(got, []string{added}) {
+		t.Fatalf("page past the short base = %v, %v; want %s", got, err, added)
+	}
 	if got := pick(catalog.AccessFilter{AllowedLibraryIDs: []int{lib}}); !slices.Equal(got, []string{first, added}) {
 		t.Fatalf("one library's picker = %v, want its own movies", got)
 	}

@@ -2412,7 +2412,10 @@ func (r *Repo) GetTasteSeedCandidates(ctx context.Context, filter catalog.Access
 	}
 	ids := make([]string, 0, limit)
 	ids = append(ids, base[min(offset, len(base)):min(offset+limit, len(base))]...)
-	if len(base) < tasteSeedGenreRoundRobinBase {
+	// A short base held every title the scope admitted when it was read, so
+	// a page that starts in it ends with it. A page past it still reads the
+	// live ranking below, which holds only titles added since.
+	if len(base) < tasteSeedGenreRoundRobinBase && offset < len(base) {
 		return ids, nil
 	}
 	// Past the base, the live ranking continues without the base's titles.
