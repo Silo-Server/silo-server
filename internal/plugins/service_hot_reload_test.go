@@ -194,6 +194,10 @@ func (f *fakePluginClient) NotificationChannel(string) (*pluginhost.Notification
 	return nil, nil
 }
 
+func (f *fakePluginClient) IssueTracker(string) (*pluginhost.IssueTrackerClient, error) {
+	return nil, nil
+}
+
 func (f *fakePluginClient) ConfigurationChecks() (*pluginhost.ConfigurationChecksClient, error) {
 	if f.configurationCheckErr != nil {
 		return nil, f.configurationCheckErr

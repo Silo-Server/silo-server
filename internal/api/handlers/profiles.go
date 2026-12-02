@@ -66,6 +66,11 @@ type ProfileHandler struct {
 	WatchlistTitlesPurger interface {
 		PurgeProfile(ctx context.Context, userID int, profileID string) error
 	}
+	// IssueReportsPurger removes a deleted profile's issue reports, which
+	// live in Postgres whichever store holds the profile.
+	IssueReportsPurger interface {
+		PurgeProfile(ctx context.Context, userID int, profileID string) error
+	}
 	// EbookReaderPurger removes a deleted profile's ebook reading progress,
 	// reader settings and annotations, which live in Postgres whichever
 	// store holds the profile.

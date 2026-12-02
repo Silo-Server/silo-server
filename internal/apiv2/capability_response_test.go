@@ -27,7 +27,7 @@ func capabilityOperations(t *testing.T) (map[string]any, map[string]map[string]a
 		if !ok {
 			continue
 		}
-		if strings.Contains(path, "/capabilities") || strings.HasSuffix(path, "/capability") || strings.HasSuffix(path, "/command-capabilities") || path == Prefix+"/requests/status" || path == Prefix+"/subtitles/providers/status" || path == Prefix+"/subtitles/ai/status" {
+		if strings.Contains(path, "/capabilities") || strings.HasSuffix(path, "/capability") || strings.HasSuffix(path, "/command-capabilities") || path == Prefix+"/requests/status" || path == Prefix+"/issues/status" || path == Prefix+"/subtitles/providers/status" || path == Prefix+"/subtitles/ai/status" {
 			operations[path] = operation
 		}
 	}

@@ -112,6 +112,21 @@ func TestSeasonEpisodeLockedFieldsSurviveUpsertsDB(t *testing.T) {
 		}
 	})
 
+	t.Run("an edit saves image slot locks", func(t *testing.T) {
+		f := newArtworkLockFixture(t, "locks-artwork")
+		seasonLocks, episodeLocks := []int{fieldPosterLocked, fieldBackdropLocked}, []int{fieldStillLocked}
+		if err := f.seasons.UpdateMetadata(ctx, f.season.ContentID, &MetadataUpdate{LockedFields: &seasonLocks}); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.episodes.UpdateMetadata(ctx, f.episode.ContentID, &MetadataUpdate{LockedFields: &episodeLocks}); err != nil {
+			t.Fatal(err)
+		}
+		_, season, episode := f.read(t)
+		if !slices.Equal(season.LockedFields, seasonLocks) || !slices.Equal(episode.LockedFields, episodeLocks) {
+			t.Errorf("locks = %v, %v, want %v, %v", season.LockedFields, episode.LockedFields, seasonLocks, episodeLocks)
+		}
+	})
+
 	t.Run("details report the row's own locks", func(t *testing.T) {
 		f := newArtworkLockFixture(t, "locks-detail")
 		f.edit(t, []int{fieldNameLocked})
@@ -127,15 +142,16 @@ func TestSeasonEpisodeLockedFieldsSurviveUpsertsDB(t *testing.T) {
 	})
 }
 
-// Artwork locks on the series, and a season has no runtime, so either lock on
-// these rows would count without guarding anything.
+// A season has no runtime, still or logo, an episode no poster or backdrop,
+// and FieldImages locks on the series, so any of those locks on these rows
+// would count without guarding anything. Each slot a row shows can lock.
 func TestLockableFieldsKeepOnlyWhatARowCanHonor(t *testing.T) {
-	requested := []int{fieldNameLocked, fieldRuntimeLocked, fieldImagesLocked}
-	if got := lockableFields(requested, seasonLockedColumns); !slices.Equal(got, []int{fieldNameLocked}) {
-		t.Errorf("season keeps %v, want only the name lock", got)
+	requested := []int{fieldNameLocked, fieldRuntimeLocked, fieldImagesLocked, fieldPosterLocked, fieldBackdropLocked, fieldLogoLocked, fieldStillLocked}
+	if got := lockableFields(requested, seasonLockedColumns, seasonArtworkLocks); !slices.Equal(got, []int{fieldNameLocked, fieldPosterLocked, fieldBackdropLocked}) {
+		t.Errorf("season keeps %v, want the name, poster and backdrop locks", got)
 	}
-	if got := lockableFields(requested, episodeLockedColumns); !slices.Equal(got, []int{fieldNameLocked, fieldRuntimeLocked}) {
-		t.Errorf("episode keeps %v, want the name and runtime locks", got)
+	if got := lockableFields(requested, episodeLockedColumns, episodeArtworkLocks); !slices.Equal(got, []int{fieldNameLocked, fieldRuntimeLocked, fieldStillLocked}) {
+		t.Errorf("episode keeps %v, want the name, runtime and still locks", got)
 	}
 }
 

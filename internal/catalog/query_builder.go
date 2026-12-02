@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"strconv"
@@ -2004,27 +2005,31 @@ var postgresMinTimestamp = time.Date(-4713, time.November, 24, 0, 0, 0, 0, time.
 // check; in every unit it reaches far past 4714 BC.
 const maxSpanAmount = 100_000_000
 
+// errInvalidDuration names the accepted form without repeating the rejected
+// value, since validation errors reach API responses.
+var errInvalidDuration = errors.New("duration must be a positive whole number followed by h, d, w, m, or y, such as 30d")
+
 func parseDurationSpec(s string) (relativeDuration, error) {
 	normalized := strings.ToLower(strings.TrimSpace(s))
 	if len(normalized) < 2 {
-		return relativeDuration{}, fmt.Errorf("invalid duration: %q", s)
+		return relativeDuration{}, errInvalidDuration
 	}
 
 	value := strings.TrimSpace(normalized[:len(normalized)-1])
 	unit := normalized[len(normalized)-1]
 	amount, err := strconv.Atoi(value)
 	if err != nil || amount <= 0 {
-		return relativeDuration{}, fmt.Errorf("invalid duration: %q", s)
+		return relativeDuration{}, errInvalidDuration
 	}
 
 	switch unit {
 	case 'h', 'd', 'w', 'm', 'y':
 	default:
-		return relativeDuration{}, fmt.Errorf("unsupported duration unit %q", unit)
+		return relativeDuration{}, errInvalidDuration
 	}
 	spec := relativeDuration{amount: amount, unit: unit}
 	if amount > maxSpanAmount || spec.cutoffTime(time.Now().UTC()).Before(postgresMinTimestamp) {
-		return relativeDuration{}, fmt.Errorf("invalid duration: %q", s)
+		return relativeDuration{}, errInvalidDuration
 	}
 	return spec, nil
 }

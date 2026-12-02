@@ -137,6 +137,23 @@ type HealthReport struct {
 	// Reason says why an unhealthy node is unhealthy (Unhealthy*); empty for
 	// a healthy one.
 	Reason string
+	// AskedAt is when the check's request was sent (CheckNodeReport). It is
+	// recorded as the node's last health check time: a reservation the planner
+	// made after it keeps counting until a later check (pendingReservations),
+	// even when the node answered before that start arrived (#5447). A start
+	// reserved before it but still on its way to the node is not in the
+	// report, and stops counting anyway; closing that needs the node to name
+	// the sessions it admitted.
+	AskedAt time.Time
+}
+
+// CheckedAt is the time to record the report as the node's last health check:
+// AskedAt, or now for a report that carries none.
+func (r HealthReport) CheckedAt() time.Time {
+	if r.AskedAt.IsZero() {
+		return time.Now()
+	}
+	return r.AskedAt
 }
 
 // CheckNodeReport is CheckNode returning the whole report. A node that did not
@@ -145,6 +162,13 @@ type HealthReport struct {
 // predates the node control protocol, is unhealthy with its answer otherwise
 // kept, so the admin views still show its resources and build.
 func CheckNodeReport(ctx context.Context, n *Node) HealthReport {
+	askedAt := time.Now()
+	report := checkNodeReport(ctx, n)
+	report.AskedAt = askedAt
+	return report
+}
+
+func checkNodeReport(ctx context.Context, n *Node) HealthReport {
 	unreachable := HealthReport{DrainState: DrainStateNone, Reason: UnhealthyUnreachable}
 	client := &http.Client{Timeout: 5 * time.Second, CheckRedirect: RefuseRedirects}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
@@ -527,7 +551,8 @@ func (hc *HealthChecker) checkOne(ctx context.Context, n *Node, applyHealth appl
 }
 
 // publishHealth publishes one health check's result for n to its pool and the
-// database. The caller holds n's check lock.
+// database, both at the time the check was asked (HealthReport.AskedAt). The
+// caller holds n's check lock.
 func (hc *HealthChecker) publishHealth(ctx context.Context, n *Node, report HealthReport, applyHealth applyHealthFunc, applyCapabilities applyCapabilitiesFunc) {
 	healthy, capabilitiesHash := report.Healthy, report.CapabilitiesHash
 
@@ -535,7 +560,7 @@ func (hc *HealthChecker) publishHealth(ctx context.Context, n *Node, report Heal
 	// a Node struct mutated in place (the pool swaps in a copy). Fenced
 	// on the checked URL, like the database write below: the pool can be
 	// reloaded with a different worker on this id while the check runs.
-	applyHealth(n.ID, n.URL, report, time.Now())
+	applyHealth(n.ID, n.URL, report, report.CheckedAt())
 
 	if n.Healthy && !healthy {
 		slog.WarnContext(ctx, "stream node unhealthy", "component", "nodepool", "id", n.ID, "name", n.Name, "url", n.URL,

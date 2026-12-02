@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -4478,7 +4479,7 @@ func (h *PlaybackHandler) prepareLocalTransportV3(r *http.Request, session *play
 	sourceMetadata := sourceExecutionMetadataV3(file, result)
 	sourceProfile, sourceBitDepth := sourceVideoTranscodeFactsV3(file, result)
 	unlock := h.tm.LockSessionLifecycle(session.ID)
-	opts := playback.TranscodeOpts{InputPath: file.FilePath, MediaFileID: file.ID, OutputDir: outputDir, OutputSubdir: outputSubdir, SessionID: session.ID, SourceVideoCodec: sourceMetadata.VideoCodec, SourceVideoProfile: sourceProfile, SourceVideoBitDepth: sourceBitDepth, SourceAudioChannels: result.SourceAudioChannels, SoftwareVideoDecode: sourceMetadata.SoftwareVideoDecode, ToneMapPolicy: result.ToneMapPolicy, ToneMapMode: result.ToneMapMode, ToneMapSourceKind: result.ToneMapSourceKind, ToneMapRecipeVersion: result.ToneMapRecipeVersion, ToneMapPreflightRequired: result.ToneMapPreflightRequired, ToneMapSourceRevision: result.ToneMapSourceRevision, VideoBitstreamFilter: videoBitstreamFilterForPlanV3(result.Plan), VideoSampleEntry: videoSampleEntryForPlanV3(result.Plan), VideoRange: copyHLSVideoRangeV3(file, result, videoCodec), SeekSeconds: timeline.seekSeconds, StreamOriginSeconds: timeline.streamOriginSeconds, CopySeekAnchorResolved: timeline.copySeekAnchorResolved, StartSegmentNumber: timeline.startSegmentNumber, TargetResolution: result.TargetResolution, TargetCodecVideo: videoCodec, TargetCodecAudio: result.TargetAudioCodec, TargetAudioChannels: result.TargetAudioChannels, TargetAudioBitrateKbps: result.TargetAudioBitrateKbps, TargetBitrateKbps: result.TargetBitrateKbps, SegmentDuration: playback.DefaultSegmentDuration, KeyframePlaylist: cfg.KeyframePlaylist && videoCodec == "copy", SegmentRetentionSeconds: cfg.SegmentRetentionSeconds, FFmpegPath: cfg.FFmpegPath, HWAccel: cfg.HWAccel, HWDevice: cfg.HWDevice, AudioTrackIndex: plannedAudioTrackIndexV3(result, session.AudioTrackIndex), SubtitleTrackIndex: result.SubtitleTransportTrackIndex, SubtitleBurnIn: result.SubtitleBurnIn, SubtitleCodec: result.SubtitleCodec, SubtitleRendition: result.SubtitleRendition, SubtitleRenditionTracks: result.SubtitleRenditionTracks, SubtitleRenditionSource: result.SubtitleRenditionSource, TotalDuration: sourceMetadata.DurationSeconds, FastStart: true, NodeType: playbackNodeIntegratedV3, ExecutionMode: playbackNodeIntegratedV3, FFmpegLogSink: h.FFmpegLogSink}
+	opts := playback.TranscodeOpts{InputPath: file.FilePath, MediaFileID: file.ID, OutputDir: outputDir, OutputSubdir: outputSubdir, SessionID: session.ID, SourceVideoCodec: sourceMetadata.VideoCodec, SourceVideoProfile: sourceProfile, SourceVideoBitDepth: sourceBitDepth, SourceVideoProgressive: sourceMetadata.VideoProgressive, SourceAudioChannels: result.SourceAudioChannels, SoftwareVideoDecode: sourceMetadata.SoftwareVideoDecode, ToneMapPolicy: result.ToneMapPolicy, ToneMapMode: result.ToneMapMode, ToneMapSourceKind: result.ToneMapSourceKind, ToneMapRecipeVersion: result.ToneMapRecipeVersion, ToneMapPreflightRequired: result.ToneMapPreflightRequired, ToneMapSourceRevision: result.ToneMapSourceRevision, VideoBitstreamFilter: videoBitstreamFilterForPlanV3(result.Plan), VideoSampleEntry: videoSampleEntryForPlanV3(result.Plan), VideoRange: copyHLSVideoRangeV3(file, result, videoCodec), SeekSeconds: timeline.seekSeconds, StreamOriginSeconds: timeline.streamOriginSeconds, CopySeekAnchorResolved: timeline.copySeekAnchorResolved, StartSegmentNumber: timeline.startSegmentNumber, TargetResolution: result.TargetResolution, TargetCodecVideo: videoCodec, TargetCodecAudio: result.TargetAudioCodec, TargetAudioChannels: result.TargetAudioChannels, TargetAudioBitrateKbps: result.TargetAudioBitrateKbps, TargetBitrateKbps: result.TargetBitrateKbps, SegmentDuration: playback.DefaultSegmentDuration, KeyframePlaylist: cfg.KeyframePlaylist && videoCodec == "copy", SegmentRetentionSeconds: cfg.SegmentRetentionSeconds, FFmpegPath: cfg.FFmpegPath, HWAccel: cfg.HWAccel, HWDevice: cfg.HWDevice, AudioTrackIndex: plannedAudioTrackIndexV3(result, session.AudioTrackIndex), SubtitleTrackIndex: result.SubtitleTransportTrackIndex, SubtitleBurnIn: result.SubtitleBurnIn, SubtitleCodec: result.SubtitleCodec, SubtitleRendition: result.SubtitleRendition, SubtitleRenditionTracks: result.SubtitleRenditionTracks, SubtitleRenditionSource: result.SubtitleRenditionSource, TotalDuration: sourceMetadata.DurationSeconds, FastStart: true, NodeType: playbackNodeIntegratedV3, ExecutionMode: playbackNodeIntegratedV3, FFmpegLogSink: h.FFmpegLogSink}
 	opts.CopyVideoMPEGTS = playback.PlanCopiesVideoAsMPEGTSV3(*result.Plan)
 	opts.CopyAudioCodec = copiedAudioCodecV3(result)
 	if opts.ToneMapMode != "" {
@@ -4759,7 +4760,7 @@ func (h *PlaybackHandler) prepareRemoteTransportV3(r *http.Request, session *pla
 			hwAccel = playback.HWAccelNone
 		}
 	}
-	req := transcodenode.TranscodeStartRequest{SessionID: transportID, PlaybackSessionID: session.ID, UserID: session.UserID, ProfileID: session.ProfileID, MediaFileID: file.ID, InputPath: file.FilePath, SourceVideoCodec: sourceMetadata.VideoCodec, SourceVideoProfile: sourceProfile, SourceVideoBitDepth: sourceBitDepth, SourceAudioChannels: result.SourceAudioChannels, SoftwareVideoDecode: sourceMetadata.SoftwareVideoDecode, ToneMapPolicy: result.ToneMapPolicy, ToneMapMode: result.ToneMapMode, ToneMapSourceKind: result.ToneMapSourceKind, ToneMapRecipeVersion: result.ToneMapRecipeVersion, ToneMapPreflightRequired: result.ToneMapPreflightRequired, ToneMapSourceRevision: result.ToneMapSourceRevision, VideoBitstreamFilter: videoBitstreamFilterForPlanV3(result.Plan), VideoSampleEntry: videoSampleEntryForPlanV3(result.Plan), VideoRange: copyHLSVideoRangeV3(file, result, videoCodec), SeekSeconds: timeline.seekSeconds, StreamOriginSeconds: timeline.streamOriginSeconds, CopySeekAnchorResolved: timeline.copySeekAnchorResolved, StartSegmentNumber: timeline.startSegmentNumber, TargetResolution: result.TargetResolution, TargetCodecVideo: videoCodec, TargetCodecAudio: result.TargetAudioCodec, TargetAudioChannels: result.TargetAudioChannels, TargetAudioBitrateKbps: result.TargetAudioBitrateKbps, TargetBitrateKbps: result.TargetBitrateKbps, SegmentDuration: playback.DefaultSegmentDuration, KeyframePlaylist: h.playbackConfig().KeyframePlaylist && videoCodec == "copy", HWAccel: hwAccel, AudioTrackIndex: plannedAudioTrackIndexV3(result, session.AudioTrackIndex), SubtitleTrackIndex: result.SubtitleTransportTrackIndex, SubtitleBurnIn: result.SubtitleBurnIn, SubtitleCodec: result.SubtitleCodec, SubtitleRendition: result.SubtitleRendition, SubtitleRenditionTracks: result.SubtitleRenditionTracks, SubtitleRenditionSource: result.SubtitleRenditionSource, TotalDuration: sourceMetadata.DurationSeconds, RequireReady: true}
+	req := transcodenode.TranscodeStartRequest{SessionID: transportID, PlaybackSessionID: session.ID, UserID: session.UserID, ProfileID: session.ProfileID, MediaFileID: file.ID, InputPath: file.FilePath, SourceVideoCodec: sourceMetadata.VideoCodec, SourceVideoProfile: sourceProfile, SourceVideoBitDepth: sourceBitDepth, SourceVideoProgressive: sourceMetadata.VideoProgressive, SourceAudioChannels: result.SourceAudioChannels, SoftwareVideoDecode: sourceMetadata.SoftwareVideoDecode, ToneMapPolicy: result.ToneMapPolicy, ToneMapMode: result.ToneMapMode, ToneMapSourceKind: result.ToneMapSourceKind, ToneMapRecipeVersion: result.ToneMapRecipeVersion, ToneMapPreflightRequired: result.ToneMapPreflightRequired, ToneMapSourceRevision: result.ToneMapSourceRevision, VideoBitstreamFilter: videoBitstreamFilterForPlanV3(result.Plan), VideoSampleEntry: videoSampleEntryForPlanV3(result.Plan), VideoRange: copyHLSVideoRangeV3(file, result, videoCodec), SeekSeconds: timeline.seekSeconds, StreamOriginSeconds: timeline.streamOriginSeconds, CopySeekAnchorResolved: timeline.copySeekAnchorResolved, StartSegmentNumber: timeline.startSegmentNumber, TargetResolution: result.TargetResolution, TargetCodecVideo: videoCodec, TargetCodecAudio: result.TargetAudioCodec, TargetAudioChannels: result.TargetAudioChannels, TargetAudioBitrateKbps: result.TargetAudioBitrateKbps, TargetBitrateKbps: result.TargetBitrateKbps, SegmentDuration: playback.DefaultSegmentDuration, KeyframePlaylist: h.playbackConfig().KeyframePlaylist && videoCodec == "copy", HWAccel: hwAccel, AudioTrackIndex: plannedAudioTrackIndexV3(result, session.AudioTrackIndex), SubtitleTrackIndex: result.SubtitleTransportTrackIndex, SubtitleBurnIn: result.SubtitleBurnIn, SubtitleCodec: result.SubtitleCodec, SubtitleRendition: result.SubtitleRendition, SubtitleRenditionTracks: result.SubtitleRenditionTracks, SubtitleRenditionSource: result.SubtitleRenditionSource, TotalDuration: sourceMetadata.DurationSeconds, RequireReady: true}
 	req.ThrottleSeconds = playback.ConfiguredTranscodeThrottleSeconds(r.Context(), h.SettingsRepo)
 	if strings.EqualFold(videoCodec, "copy") {
 		req.CopyFMP4RecipeVersion = playback.CopyFMP4RecipeVersion
@@ -5005,7 +5006,7 @@ func (h *PlaybackHandler) liveTranscodeRouteV3(session *playback.Session) (nodeU
 // not part of the node's request/response contract, so the caller supplies it.
 func remoteTranscodeRecipeCardV3(session *playback.Session, file *models.MediaFile, nodeURL, transportID string, req transcodenode.TranscodeStartRequest, nodeResp transcodenode.TranscodeStartResponse, toneMapFilter string) playback.RecipeCard {
 	hw := firstNonEmptyHandlerV3(strings.TrimSpace(nodeResp.HWAccel), strings.TrimSpace(req.HWAccel))
-	card := playback.NewRecipeCard(session.UserID, session.ProfileID, file.ID, nodeURL, playback.TranscodeOpts{InputPath: req.InputPath, SessionID: session.ID, TranscodeTransportID: transportID, SourceVideoCodec: req.SourceVideoCodec, SourceVideoProfile: req.SourceVideoProfile, SourceVideoBitDepth: req.SourceVideoBitDepth, SourceAudioChannels: req.SourceAudioChannels, SoftwareVideoDecode: req.SoftwareVideoDecode || nodeResp.SoftwareVideoDecode, ToneMapPolicy: req.ToneMapPolicy, ToneMapMode: req.ToneMapMode, ToneMapSourceKind: req.ToneMapSourceKind, ToneMapFilter: toneMapFilter, ToneMapRecipeVersion: req.ToneMapRecipeVersion, ToneMapPreflightRequired: req.ToneMapPreflightRequired, ToneMapSourceRevision: req.ToneMapSourceRevision, VideoBitstreamFilter: req.VideoBitstreamFilter, VideoSampleEntry: req.VideoSampleEntry, VideoRange: req.VideoRange, SeekSeconds: req.SeekSeconds, StreamOriginSeconds: req.StreamOriginSeconds, CopySeekAnchorResolved: req.CopySeekAnchorResolved, StartSegmentNumber: req.StartSegmentNumber, TargetResolution: req.TargetResolution, TargetCodecVideo: req.TargetCodecVideo, TargetCodecAudio: req.TargetCodecAudio, TargetAudioChannels: req.TargetAudioChannels, TargetAudioBitrateKbps: req.TargetAudioBitrateKbps, TargetBitrateKbps: req.TargetBitrateKbps, SegmentDuration: req.SegmentDuration, KeyframePlaylist: req.KeyframePlaylist, KeyframePlanResume: nodeResp.KeyframePlanResume, HWAccel: hw, AudioTrackIndex: req.AudioTrackIndex, RequireAudioTrack: req.RequireAudioTrack, SubtitleTrackIndex: req.SubtitleTrackIndex, SubtitleBurnIn: req.SubtitleBurnIn, SubtitleCodec: req.SubtitleCodec, SubtitleRendition: req.SubtitleRendition, SubtitleRenditionTracks: req.SubtitleRenditionTracks, SubtitleRenditionSource: req.SubtitleRenditionSource, TotalDuration: req.TotalDuration, ThrottleSeconds: req.ThrottleSeconds})
+	card := playback.NewRecipeCard(session.UserID, session.ProfileID, file.ID, nodeURL, playback.TranscodeOpts{InputPath: req.InputPath, SessionID: session.ID, TranscodeTransportID: transportID, SourceVideoCodec: req.SourceVideoCodec, SourceVideoProfile: req.SourceVideoProfile, SourceVideoBitDepth: req.SourceVideoBitDepth, SourceVideoProgressive: req.SourceVideoProgressive, SourceAudioChannels: req.SourceAudioChannels, SoftwareVideoDecode: req.SoftwareVideoDecode || nodeResp.SoftwareVideoDecode, ToneMapPolicy: req.ToneMapPolicy, ToneMapMode: req.ToneMapMode, ToneMapSourceKind: req.ToneMapSourceKind, ToneMapFilter: toneMapFilter, ToneMapRecipeVersion: req.ToneMapRecipeVersion, ToneMapPreflightRequired: req.ToneMapPreflightRequired, ToneMapSourceRevision: req.ToneMapSourceRevision, VideoBitstreamFilter: req.VideoBitstreamFilter, VideoSampleEntry: req.VideoSampleEntry, VideoRange: req.VideoRange, SeekSeconds: req.SeekSeconds, StreamOriginSeconds: req.StreamOriginSeconds, CopySeekAnchorResolved: req.CopySeekAnchorResolved, StartSegmentNumber: req.StartSegmentNumber, TargetResolution: req.TargetResolution, TargetCodecVideo: req.TargetCodecVideo, TargetCodecAudio: req.TargetCodecAudio, TargetAudioChannels: req.TargetAudioChannels, TargetAudioBitrateKbps: req.TargetAudioBitrateKbps, TargetBitrateKbps: req.TargetBitrateKbps, SegmentDuration: req.SegmentDuration, KeyframePlaylist: req.KeyframePlaylist, KeyframePlanResume: nodeResp.KeyframePlanResume, HWAccel: hw, AudioTrackIndex: req.AudioTrackIndex, RequireAudioTrack: req.RequireAudioTrack, SubtitleTrackIndex: req.SubtitleTrackIndex, SubtitleBurnIn: req.SubtitleBurnIn, SubtitleCodec: req.SubtitleCodec, SubtitleRendition: req.SubtitleRendition, SubtitleRenditionTracks: req.SubtitleRenditionTracks, SubtitleRenditionSource: req.SubtitleRenditionSource, TotalDuration: req.TotalDuration, ThrottleSeconds: req.ThrottleSeconds})
 	card.ToneMapDVConfigPresent = req.ToneMapDVConfigPresent
 	card.CopyVideoMPEGTS = req.CopyVideoMPEGTS
 	card.CopyAudioCodec = req.CopyAudioCodec
@@ -5066,6 +5067,7 @@ func sourceExecutionMetadataV3(file *models.MediaFile, result playback.PlannerRe
 		VideoCodec:                 videoCodec,
 		VideoProfile:               profile,
 		VideoBitDepth:              bitDepth,
+		VideoProgressive:           playback.SourceVideoProgressive(file),
 		SoftwareVideoDecode:        playback.RequiresSoftwareVideoDecode(videoCodec, profile, bitDepth),
 		DurationSeconds:            float64(file.Duration),
 		ToneMapSourceKind:          result.ToneMapSourceKind,
@@ -5916,23 +5918,27 @@ func (h *PlaybackHandler) planReplanAlternateV3(r *http.Request, p replanPlannin
 	return chosen, subtitleDegraded, subtitleNotShown
 }
 
-// reuseActiveHLSTransportV3 keeps the active HLS generation for a replan
-// that changes only a sidecar subtitle.
+// reuseActiveTransportV3 keeps the active transport for a replan that changes
+// only a sidecar subtitle: a sidecar selection changes the plan and subtitle
+// artifact, but not the audio and video bytes the stream carries.
 //
-// A sidecar selection changes the plan and subtitle artifact, but it does not
-// change the bytes FFmpeg produces. Keep the active HLS generation and its
+// For HLS those bytes are FFmpeg's output. Keep the active HLS generation and its
 // transport window so a client remount cannot strand itself between the
 // killed old window and a replacement window that starts elsewhere. The
 // requested source position still belongs to this replan: translate it onto
 // the reused window instead of rewinding to the previous plan's start.
-func (h *PlaybackHandler) reuseActiveHLSTransportV3(ctx context.Context, session *playback.Session, record *playback.AttemptRecordV3, plan *playback.PlanV3, adaptationReasons []string, mode mediaAuthModeV3) preparedTransportV3 {
+//
+// Direct play keeps its stream URL the same way. A proxy URL carries a
+// freshly signed token in its path, so a re-signed URL for the same file
+// would look like a new stream and make the client reopen it from byte 0.
+func (h *PlaybackHandler) reuseActiveTransportV3(ctx context.Context, session *playback.Session, record *playback.AttemptRecordV3, plan *playback.PlanV3, adaptationReasons []string, mode mediaAuthModeV3) preparedTransportV3 {
 	plan.Stream = record.CurrentPlan.Stream
 	reusedTimeline := record.CurrentPlan.Timeline
 	reusedTimeline.SourceStartSeconds = plan.Timeline.SourceStartSeconds
 	reusedTimeline.PlayerStartSeconds = max(0, reusedTimeline.SourceStartSeconds-reusedTimeline.StreamOriginSeconds)
 	plan.Timeline = reusedTimeline
 	plan.ExpiresAt = record.CurrentPlan.ExpiresAt
-	transport := reusedHLSTransportV3(session, record.CurrentPlan.Stream.URL)
+	transport := reusedTransportV3(session, record.CurrentPlan.Stream.URL)
 	if mode.headerAuth {
 		transport.sessionRecipe = h.reusedSessionRecipeV3(ctx, session.ID, record.CurrentPlanID)
 		if transport.sessionRecipe != nil {
@@ -5942,8 +5948,9 @@ func (h *PlaybackHandler) reuseActiveHLSTransportV3(ctx context.Context, session
 			transport.sessionRecipe.Subtitle = playback.SessionSubtitleFromPlanV3(plan)
 		}
 	}
-	slog.InfoContext(ctx, "protocol v3 replan reused active HLS A/V transport",
+	slog.InfoContext(ctx, "protocol v3 replan reused active A/V transport",
 		logComponentKey, playbackLogValueV3,
+		"delivery", plan.Delivery,
 		"playback_session_id", session.ID,
 		"previous_plan_id", record.CurrentPlanID,
 		"plan_id", plan.PlanID,
@@ -6574,18 +6581,19 @@ func (h *PlaybackHandler) executeReplanV3(r *http.Request, record *playback.Atte
 			}
 		}
 		transportReused = false
-		if trackChange && len(unreachableNodes) == 0 && h.hasActiveHLSTransportV3(session) {
+		if trackChange && len(unreachableNodes) == 0 && h.hasActiveTransportV3(session, record) && retainedPlanLastsV3(record, time.Now()) {
 			proxyAllowed := mode.proxyEgress || (!mode.headerAuth && h.JWTSecret != "")
 			policy := h.playbackRoutingPolicyForContextV3(r.Context())
-			if reusedRecipe, ok := sidecarOnlyHLSReplanV3(record, result.Plan, artifactRecipe, req.ClientPlaybackContext.Output.OutputContextID); ok &&
-				reusedHLSRouteAllowedV3(r.Context(), session, result, policy, proxyAllowed) {
+			if reusedRecipe, ok := sidecarOnlyReplanV3(record, result.Plan, artifactRecipe, req.ClientPlaybackContext.Output.OutputContextID); ok &&
+				reusedRouteAllowedV3(r.Context(), session, result, policy, proxyAllowed) &&
+				h.reusedMediaOriginCurrentV3(r.Context(), session, record.CurrentPlan.Stream.URL) {
 				artifactRecipe = reusedRecipe
 				result.ToneMapMode = reusedRecipe.ToneMapMode
 				transportReused = true
 			}
 		}
 		if transportReused {
-			transport = h.reuseActiveHLSTransportV3(r.Context(), session, record, result.Plan, result.AdaptationReasons, mode)
+			transport = h.reuseActiveTransportV3(r.Context(), session, record, result.Plan, result.AdaptationReasons, mode)
 		} else {
 			var transportErr *transportErrorV3
 			transport, transportErr = h.prepareTransportV3(r, session, effectiveFile, result, mode)
@@ -6766,6 +6774,7 @@ func (h *PlaybackHandler) freezeExecutableRecipeV3(_ context.Context, file *mode
 		recipe.SourceVideoCodec = sourceMetadata.VideoCodec
 		recipe.SourceVideoProfile = sourceMetadata.VideoProfile
 		recipe.SourceVideoBitDepth = sourceMetadata.VideoBitDepth
+		recipe.SourceVideoProgressive = sourceMetadata.VideoProgressive
 		recipe.SoftwareVideoDecode = sourceMetadata.SoftwareVideoDecode
 		recipe.SourceDurationSeconds = sourceMetadata.DurationSeconds
 	}
@@ -7028,19 +7037,20 @@ func sameStringMultisetV3(left, right []string) bool {
 	return true
 }
 
-// sidecarOnlyHLSReplanV3 proves that a track-change plan can keep the active
-// HLS A/V generation. Subtitle identity and claims are intentionally excluded:
+// sidecarOnlyReplanV3 proves that a track-change plan can keep the active
+// A/V transport: the HLS generation, or the original file a direct play
+// streams. Subtitle identity and claims are intentionally excluded:
 // those are the point of the replan and are delivered by the independently
-// addressed sidecar artifact. Every field that can change FFmpeg's audio/video
-// output remains part of the comparison.
-func sidecarOnlyHLSReplanV3(record *playback.AttemptRecordV3, candidate *playback.PlanV3, candidateRecipe playback.ExecutableRecipeV3, outputContextID string) (playback.ExecutableRecipeV3, bool) {
+// addressed sidecar artifact. Every field that can change the audio and video
+// bytes the stream carries remains part of the comparison.
+func sidecarOnlyReplanV3(record *playback.AttemptRecordV3, candidate *playback.PlanV3, candidateRecipe playback.ExecutableRecipeV3, outputContextID string) (playback.ExecutableRecipeV3, bool) {
 	if record == nil || candidate == nil || record.CurrentPlan.Stream.URL == "" ||
 		!record.FrozenRecipe.ValidFor(record.CurrentPlan) || !candidateRecipe.ValidFor(*candidate) ||
 		record.NormalizedRequest.ClientPlaybackContext.Output.OutputContextID != outputContextID ||
 		record.EffectiveMediaFileID != candidate.EffectiveMediaFileID ||
 		record.CurrentPlan.RequestedMediaFileID != candidate.RequestedMediaFileID ||
 		record.CurrentPlan.EffectiveMediaFileID != candidate.EffectiveMediaFileID ||
-		!isHLSDeliveryV3(record.CurrentPlan.Delivery) || record.CurrentPlan.Delivery != candidate.Delivery ||
+		!reusableDeliveryV3(record.CurrentPlan.Delivery) || record.CurrentPlan.Delivery != candidate.Delivery ||
 		record.CurrentPlan.Subtitle.Mode == playback.SubtitleBurnInV3 || candidate.Subtitle.Mode == playback.SubtitleBurnInV3 ||
 		!subtitleRenditionsServedV3(record, candidate, candidateRecipe) ||
 		!sameTrackIdentityV3(record.CurrentPlan.SelectedTracks.Audio, candidate.SelectedTracks.Audio) {
@@ -7073,6 +7083,12 @@ func sidecarOnlyHLSReplanV3(record *playback.AttemptRecordV3, candidate *playbac
 
 func isHLSDeliveryV3(delivery playback.DeliveryV3) bool {
 	return delivery == playback.DeliveryRemuxHLSV3 || delivery == playback.DeliveryTranscodeHLSV3
+}
+
+// reusableDeliveryV3 reports whether a sidecar-only replan can keep a
+// delivery's running transport.
+func reusableDeliveryV3(delivery playback.DeliveryV3) bool {
+	return isHLSDeliveryV3(delivery) || delivery == playback.DeliveryOriginalHTTPV3
 }
 
 // subtitleRenditionsServedV3 reports whether the running stream already
@@ -7119,6 +7135,7 @@ func sameExecutableAVRecipeV3(left, right playback.ExecutableRecipeV3) bool {
 		left.SourceVideoCodec == right.SourceVideoCodec &&
 		left.SourceVideoProfile == right.SourceVideoProfile &&
 		left.SourceVideoBitDepth == right.SourceVideoBitDepth &&
+		left.SourceVideoProgressive == right.SourceVideoProgressive &&
 		left.SoftwareVideoDecode == right.SoftwareVideoDecode &&
 		left.SourceDurationSeconds == right.SourceDurationSeconds &&
 		left.ToneMapPolicy == right.ToneMapPolicy &&
@@ -7144,8 +7161,9 @@ func sameEffectiveAVRecipeV3(left, right playback.EffectiveRecipeV3) bool {
 		optionalIntEqualV3(left.AudioChannels, right.AudioChannels) && left.AudioLayout == right.AudioLayout
 }
 
-// reusedHLSTransportV3 reconstructs transport facts for an existing HLS session.
-func reusedHLSTransportV3(session *playback.Session, streamURL string) preparedTransportV3 {
+// reusedTransportV3 reconstructs transport facts for a session's running
+// transport.
+func reusedTransportV3(session *playback.Session, streamURL string) preparedTransportV3 {
 	transport := preparedTransportV3{url: streamURL}
 	if session != nil {
 		transport.routingWorkload = noderouting.Workload(session.RoutingWorkload)
@@ -7172,11 +7190,11 @@ func reusedHLSTransportV3(session *playback.Session, streamURL string) preparedT
 	return transport
 }
 
-// reusedHLSRouteAllowedV3 checks the running transport against the routing
+// reusedRouteAllowedV3 checks the running transport against the routing
 // snapshot for this replan. Soft preferences do not interrupt healthy bytes,
 // but a hard execution/egress boundary or client-incompatible proxy route must
 // force normal replacement preparation.
-func reusedHLSRouteAllowedV3(ctx context.Context, session *playback.Session, result playback.PlannerResultV3, policy config.PlaybackRoutingPolicy, proxyAllowed bool) bool {
+func reusedRouteAllowedV3(ctx context.Context, session *playback.Session, result playback.PlannerResultV3, policy config.PlaybackRoutingPolicy, proxyAllowed bool) bool {
 	workload, delivery, ok := routingClassV3(result)
 	if !ok || session == nil {
 		return false
@@ -7197,9 +7215,72 @@ func reusedHLSRouteAllowedV3(ctx context.Context, session *playback.Session, res
 	return false
 }
 
-func (h *PlaybackHandler) hasActiveHLSTransportV3(session *playback.Session) bool {
+// reuseExpiryMarginV3 is how long the plan a sidecar-only replan would keep
+// must still run. A reused transport keeps the plan's expiry and the stream
+// credential issued with it; within this margin of that deadline the replan
+// prepares a fresh transport instead, which renews the attempt.
+const reuseExpiryMarginV3 = time.Hour
+
+// retainedPlanLastsV3 reports whether the current plan runs long enough past
+// now for a replan to keep its transport.
+func retainedPlanLastsV3(record *playback.AttemptRecordV3, now time.Time) bool {
+	expiresAt, err := time.Parse(time.RFC3339, record.CurrentPlan.ExpiresAt)
+	return err == nil && expiresAt.Sub(now) > reuseExpiryMarginV3
+}
+
+// reusedMediaOriginCurrentV3 reports whether the running transport's stream
+// URL and media transport are still what a fresh preparation would publish to
+// this request, so a replan may hand them back unchanged. The media transport
+// must be the one attributeTransportV3 would choose (direct on the API host's
+// current direct path, regular otherwise): a client leaving a failed direct
+// path must not be told to stay on it. A proxy URL must still be that proxy's
+// published base for the client's access path followed by its /stream/
+// routes: the client may have moved to another path, or the proxy may have
+// lost or changed the base it publishes. The proxy must also still be the
+// enabled node the session's egress names: a direct-play token carries that
+// node's id, which a proxy registered again at the same URL refuses.
+func (h *PlaybackHandler) reusedMediaOriginCurrentV3(ctx context.Context, session *playback.Session, streamURL string) bool {
+	if session == nil {
+		return false
+	}
+	egress := noderouting.Egress(session.RoutingEgress)
+	if d := directRequestFromContext(ctx); d != nil {
+		want, generation := d.mediaTransportFor(egress)
+		if cmp.Or(session.MediaTransport, playback.MediaTransportRegularV3) != want ||
+			(want == playback.MediaTransportDirectV3 && session.PathGeneration != generation) {
+			return false
+		}
+	}
+	if egress != noderouting.EgressProxy {
+		// The API publishes only paths of its own. An absolute URL here is a
+		// proxy route another process committed while this session kept an
+		// older one.
+		return strings.HasPrefix(streamURL, "/")
+	}
+	lookup, ok := h.NodePlanner.(proxyNodeLookupV3)
+	if !ok {
+		return false
+	}
+	node, ok := lookup.ProxyNodeByURL(session.RoutingEgressNodeURL)
+	if !ok || !node.Enabled || node.ID != session.RoutingEgressNodeID {
+		return false
+	}
+	base := node.MediaURLFor(netaccess.PathFromContext(ctx), directMediaFromContext(ctx))
+	return base != "" && strings.HasPrefix(streamURL, base+"/stream/")
+}
+
+// hasActiveTransportV3 reports whether the session still runs the transport
+// its current plan published. Direct play has nothing to keep running: the
+// URL it published serves the file for as long as its token is valid. Its
+// routing checks read this process's session, so that session must be the one
+// that committed the current plan; a session another API process rebuilt from
+// an older stream token carries no plan and may name an older route.
+func (h *PlaybackHandler) hasActiveTransportV3(session *playback.Session, record *playback.AttemptRecordV3) bool {
 	if h == nil || session == nil {
 		return false
+	}
+	if record != nil && record.CurrentPlan.Delivery == playback.DeliveryOriginalHTTPV3 {
+		return session.PlayMethod == playback.PlayDirect && session.PlanID != "" && session.PlanID == record.CurrentPlanID
 	}
 	if session.TranscodeNodeURL != "" {
 		return true
@@ -7714,7 +7795,9 @@ type viewerLimitsReaderV3 interface {
 
 // viewerTranscodeDisabledV3 looks up, concurrently with the server settings,
 // whether the requesting account may start a video transcode. Admission is the
-// authority; a failed lookup only leaves the quality ladder advertised.
+// authority. A failed lookup plans as though the account may transcode: the
+// quality ladder stays advertised, and a version that needs a transcode is not
+// passed over for one that plays as it is, so admission refuses it.
 func (h *PlaybackHandler) viewerTranscodeDisabledV3(ctx context.Context) <-chan bool {
 	result := make(chan bool, 1)
 	userID := apimw.GetUserID(ctx)

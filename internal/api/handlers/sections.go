@@ -257,7 +257,9 @@ func validateSectionConfig(sectionType sections.SectionType, config json.RawMess
 			return "filter_library_ids must contain positive library IDs", false
 		}
 	}
-	if sectionType == sections.SectionCustomFilter || sectionType == sections.SectionGenre || sectionType == sections.SectionRandom || len(config) > 0 {
+	// A recipe-param row, such as format_showcase's {"sort":"recent"}, has no
+	// query definition to parse; its recipe checks the config.
+	if sections.ReadsQueryDefinition(sectionType) {
 		if _, err := sections.ParseQueryDefinition(config); err != nil {
 			return err.Error(), false
 		}

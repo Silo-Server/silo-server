@@ -369,3 +369,7 @@
 # Skipped-root upsert: descendant file_count bounds file_path on the folder path
 # index under a generic plan instead of scanning every file in the library.
 ./internal/metadata TestUpsertObservedFileUsesPathRangeUnderGenericPlanDB
+
+# Series root queue scoped sync: root discovery bounds file_path on the folder path
+# index under a generic plan instead of reading every file in the folder.
+./internal/metadata TestSeriesRootSyncInScopeUsesPathRangeUnderGenericPlanDB

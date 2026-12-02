@@ -189,6 +189,9 @@ type AuthHandler struct {
 	// passwordSignIn answers whether the account signs in with a password
 	// here (auth.Service.PasswordSignInFor). Nil reports that it does.
 	passwordSignIn passwordSignInReader
+	// playbackLimits reports the account's transcoding policy; nil reports
+	// transcoding allowed.
+	playbackLimits playbackLimitsReader
 }
 
 // passwordSignInReader is auth.Service.PasswordSignInFor: whether a password

@@ -416,7 +416,13 @@ A client therefore:
    and, if the viewer is still watching, starts a new attempt (§6.2). A
    `410 playback_session_ended` means an administrator ended it, and the
    client leaves playback instead. So does
-   `410 playback_session_paused_timeout` (§6.3).
+   `410 playback_session_paused_timeout` (§6.3). Media requests for an ended
+   session answer the same way: `410 playback_session_ended` after an
+   administrator's or the paused timeout's end, `404` after any other
+   ([Playback API](../playback-api.md#revocation)). A proxy node, and a
+   request authorized only by the plan URL's `st`, answer every ended session
+   `410`, so a client confirms a media `404` or `410` with a replan or
+   progress post before it leaves.
 4. If it opens the control socket, answers every command it receives with a
    `result` before the command's `deadline_ms` (below).
 
@@ -1987,6 +1993,17 @@ subtitle selection changed, which the client applies in place. Inventory URLs
 stay published on native-selectable entries as the fallback; a bitmap track
 delivered only by burn-in has none.
 
+A `track_change` that only switches a subtitle the client draws over an
+`original_http` plan keeps the stream the same way: the answer carries the
+playing `stream.url` unchanged, including a proxy URL whose stream token is in
+its path, and keeps the plan's `expires_at`. These get a new stream instead:
+a change to the audio track, the file or the delivery; a burn-in on either
+side; an unreachable node; a route the policy no longer allows; a request the
+server would now serve over another media transport than the one playing
+(direct or regular, as the plan's `media_transport` reports it) or over another
+direct path; a proxy whose origin for the client's network access path is no
+longer the one in the URL; and a plan that expires within the hour.
+
 A confirmed native selection failure triggers `failure_recovery` with `failure.classification: "subtitle_embedded_failed"`. The server disables native selection for the rest of that playback attempt, including later capability refreshes, and replans with an executable fallback. The native identity participates in both plan identifiers, so the same video route with extracted subtitles is a distinct attempt. Seek reanchors preserve the native identity and reject source drift.
 
 Subtitle artifact, inventory and font-bundle URLs are session-scoped and carry
@@ -2361,8 +2378,11 @@ device limit needs a lower quality; that reduction also comes from the lower
 version, transcoded to fit, rather than the 4K source at original quality.
 When no version can play the reduction, the 4K version plans as though it had
 no lower version. The menu stays the same while the lower version plays. It
-needs HLS and transcoding enabled, because the 4K refusal under any other
-policy is not one the fallback acts on.
+needs HLS and transcoding enabled on the server; otherwise the menu stays as
+it was. With transcoding off, for the server or the viewer's account, a source
+that needs a transcode is refused with `transcoding_disabled`, and the
+alternate-version fallback plays a version the device plays as it is, when
+there is one.
 
 | label | display_name | height | kbps |
 | --- | --- | --- | --- |
@@ -2540,13 +2560,42 @@ webOS) drop to HDR10 for `dvh1`. There is no MPEG-TS or progressive form.
 `video_to_h264` only when `playback.allow_hevc_encoding` is on and the client's
 HLS delivery lists HEVC and can decode that output.
 
-`video_to_h264` and `video_to_hevc` deinterlace the frames an executor decodes
-on the CPU: FFmpeg's `bwdif` converts each frame the decoder flags as interlaced
-and passes the others through, one output frame per input frame. Frames from a
-hardware decoder, and every tone-mapped transcode, are encoded as decoded, so
-an interlaced source can still reach the client with both fields in each frame.
+`video_to_h264` and `video_to_hevc` deinterlace frames flagged as interlaced in
+SDR transcodes:
+
+- CPU-decoded streams and SDR VideoToolbox (whose decoded frames land in system
+  memory without `-hwaccel_output_format`) run `bwdif=mode=send_frame:deint=interlaced`.
+- NVENC/CUDA hardware-decoded streams run `bwdif_cuda=mode=send_frame:deint=interlaced`
+  (falling back to `yadif_cuda=mode=send_frame:deint=interlaced` when `bwdif_cuda`
+  is absent or fails its probe) on GPU-only graphs, and CPU `bwdif` after
+  `hwdownload` on subtitle burn-in graphs that already download to CPU.
+- VAAPI and QSV hardware-decoded streams run `deinterlace_vaapi=rate=frame:auto=1`
+  on the VAAPI surface before scaling, `overlay_vaapi`, `hwdownload`, or
+  `hwmap=derive_device=qsv`, but only when the catalog flags the source's video
+  track interlaced or has no video track for it.
+- `bwdif`, `bwdif_cuda`, and `yadif_cuda` emit one output frame per input frame
+  and pass progressive frames through unchanged, so they also run on sources
+  the catalog does not flag. `deinterlace_vaapi` instead copies every
+  progressive frame through a VPP pass, and holds back the reference frames its
+  driver asks for, so each FFmpeg run loses that many frames at its start or
+  end. The catalog flags a track interlaced only when the probe reports an
+  interlaced field order, so on VAAPI and QSV a source whose field order is
+  unknown is not deinterlaced.
+- The skip travels as `source_video_progressive` in frozen recipes, recipe
+  cards, stream tokens, transcode-node start requests, and download prepare
+  requests. A request without it keeps `deinterlace_vaapi`. Download execution
+  fingerprints leave it out, so existing artifacts keep their keys.
+- Hardware deinterlace filters are probed per FFmpeg binary, device, and surface
+  bit depth; when a build or driver lacks them, GPU-only graphs skip hardware
+  deinterlacing (and VAAPI/QSV text burn-in falls back to CPU `bwdif` after
+  `hwdownload`) so startup never fails.
+- Tone-mapped transcodes keep their frozen, preflight-verified conversion graphs
+  without a deinterlacer.
+
 The recipe versions did not change for this: an executor from before it serves
-the same plans and differs only in the pictures of interlaced sources.
+the same plans and differs in the pictures of interlaced sources and, on VAAPI
+and QSV, in the frames `deinterlace_vaapi` holds back from sources the catalog
+flags interlaced or has no video track for.
 
 `audio_to_aac` recipe version 4 treats the selected source channel count as a
 byte-affecting input, as version 2 began doing, and passes every AAC encode,

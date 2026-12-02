@@ -54,12 +54,13 @@ func classGate(deps Dependencies) func(huma.Context, func(huma.Context)) {
 		op := ctx.Operation()
 		class, _ := op.Metadata[metaClass].(Class)
 		permission, _ := op.Metadata[metaPermission].(string)
+		libraryScoped, _ := op.Metadata[metaLibraryScoped].(bool)
 		demoRestricted, _ := op.Metadata[metaDemoRestricted].(bool)
 		profileOptional, _ := op.Metadata[metaProfileOptional].(bool)
 		household, _ := op.Metadata[metaHouseholdGate].(bool)
 		bucket, _ := op.Metadata[metaRateLimitBucket].(string)
 		origins, _ := op.Metadata[metaOriginDecisions].(OriginDecisions)
-		chain, missing := gateChain(deps, class, permission, origins, demoRestricted, profileOptional, household, bucket)
+		chain, missing := gateChain(deps, class, permission, origins, libraryScoped, demoRestricted, profileOptional, household, bucket)
 		if op.OperationID == notificationApplePushDisplayOperation {
 			chain, missing = notificationDisplayGateChain(deps, origins)
 		}
@@ -106,7 +107,7 @@ func classGate(deps Dependencies) func(huma.Context, func(huma.Context)) {
 // request without X-Profile-Id on a household with a limited profile is
 // refused before any permission gate or handler sees it. The second result
 // names the first gate the wiring lacks.
-func gateChain(deps Dependencies, class Class, permission string, origins OriginDecisions, demoRestricted, profileOptional, household bool, bucket string) ([]func(http.Handler) http.Handler, string) {
+func gateChain(deps Dependencies, class Class, permission string, origins OriginDecisions, libraryScoped, demoRestricted, profileOptional, household bool, bucket string) ([]func(http.Handler) http.Handler, string) {
 	if class == ClassPublic {
 		// A public operation with a named budget runs the per-endpoint
 		// limiter and nothing else; a missing limiter leaves it unlimited,
@@ -152,6 +153,9 @@ func gateChain(deps Dependencies, class Class, permission string, origins Origin
 		chain = append(chain, deps.ViewerAccess.RequireViewerAccess, apimw.RequireActingAdminWith(deps.ActingAdmin))
 	case ClassPermissionGated:
 		gate := deps.PermissionGates[permission]
+		if libraryScoped {
+			gate = deps.PermissionLibraryGates[permission]
+		}
 		if gate == nil {
 			return nil, "permission " + permission
 		}

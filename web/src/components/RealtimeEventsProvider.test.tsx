@@ -17,7 +17,7 @@ import {
 } from "./realtimeEventsContext";
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { act, cleanup, render, renderHook } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import {
   adminKeys,
   catalogKeys,
@@ -394,6 +394,125 @@ describe("RealtimeEventsProvider", () => {
       });
 
       await expect(settled).resolves.toMatchObject({ job: { id: "job-2", status: "completed" } });
+    });
+  });
+
+  describe("when the ticket mint keeps failing", () => {
+    // Answers the ticket mint with `failure` while `failing()` holds; every
+    // other request gets the usual ticket.
+    function failMints(failing: () => boolean, failure: () => Response) {
+      const ticket = vi.mocked(fetch).getMockImplementation()!;
+      vi.mocked(fetch).mockImplementation(async (input, init) =>
+        failing() && String(input).endsWith("/api/v2/events/ws-ticket")
+          ? failure()
+          : ticket(input, init),
+      );
+      return () =>
+        vi
+          .mocked(fetch)
+          .mock.calls.filter(([url]) => String(url).endsWith("/api/v2/events/ws-ticket")).length;
+    }
+    afterEach(() => {
+      vi.mocked(Math.random).mockRestore();
+    });
+
+    const badGateway = () =>
+      new Response("<html><body>502 Bad Gateway</body></html>", {
+        status: 502,
+        headers: { "Content-Type": "text/html" },
+      });
+
+    async function advance(ms: number) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(ms);
+      });
+    }
+
+    it("waits longer after each failure, up to 30 seconds", async () => {
+      // No jitter taken off: each wait is the whole backoff step.
+      vi.spyOn(Math, "random").mockReturnValue(0);
+      const mints = failMints(() => true, badGateway);
+      await renderProvider(new QueryClient());
+      expect(mints()).toBe(1);
+
+      // Retries 1, 2, 4, 8 and 16 seconds apart, then every 30 seconds.
+      for (const [wait, total] of [
+        [999, 1],
+        [1, 2],
+        [2_000, 3],
+        [4_000, 4],
+        [8_000, 5],
+        [16_000, 6],
+        [29_999, 6],
+        [1, 7],
+        [30_000, 8],
+      ] as const) {
+        await advance(wait);
+        expect(mints()).toBe(total);
+      }
+      expect(FakeWebSocket.instances).toHaveLength(0);
+    });
+
+    it("spreads retries with jitter of up to half the step", async () => {
+      vi.spyOn(Math, "random").mockReturnValue(0.999_999);
+      const mints = failMints(() => true, badGateway);
+      await renderProvider(new QueryClient());
+
+      await advance(499);
+      expect(mints()).toBe(1);
+      await advance(2);
+      expect(mints()).toBe(2);
+    });
+
+    it("never retries sooner than the server's Retry-After", async () => {
+      vi.spyOn(Math, "random").mockReturnValue(0);
+      const mints = failMints(
+        () => true,
+        () =>
+          new Response(
+            JSON.stringify({ type: "about:blank", title: "Service Unavailable", status: 503 }),
+            {
+              status: 503,
+              headers: { "Content-Type": "application/problem+json", "Retry-After": "20" },
+            },
+          ),
+      );
+      await renderProvider(new QueryClient());
+
+      await advance(19_999);
+      expect(mints()).toBe(1);
+      await advance(1);
+      expect(mints()).toBe(2);
+    });
+
+    it("starts again from a short wait once a socket connects", async () => {
+      vi.spyOn(Math, "random").mockReturnValue(0);
+      let failing = true;
+      const mints = failMints(() => failing, badGateway);
+      await renderProvider(new QueryClient());
+      // Failures at 0, 1 and 3 seconds; the next try is due 4 seconds later.
+      await advance(3_000);
+      expect(mints()).toBe(3);
+
+      failing = false;
+      await advance(4_000);
+      expect(mints()).toBe(4);
+      const socket = FakeWebSocket.instances[0]!;
+      await act(async () => {
+        socket.readyState = FakeWebSocket.OPEN;
+        socket.onopen?.();
+        socket.emitMessage({ type: "hello" });
+      });
+
+      // The server restarts again: the first retry comes a second after the drop.
+      failing = true;
+      await act(async () => {
+        socket.emitClose(1006);
+      });
+      await advance(1_000);
+      expect(mints()).toBe(5);
+      await advance(2_000);
+      expect(mints()).toBe(6);
     });
   });
 
@@ -1443,6 +1562,9 @@ describe("RealtimeEventsProvider", () => {
     });
 
     it("keeps cached data and the usual backoff on an ordinary close", async () => {
+      // No jitter taken off: the first reconnect waits the whole second.
+      const random = vi.spyOn(Math, "random").mockReturnValue(0);
+      onTestFinished(() => random.mockRestore());
       const queryClient = await renderWithAccessData();
 
       await act(async () => {

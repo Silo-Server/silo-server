@@ -60,6 +60,14 @@ func (h *AuthHandler) resolvedUserDTO(ctx context.Context, session *Session) (us
 		hasPassword = true
 	}
 	dto := h.userDTO(session, hasPassword)
+	// Admission refuses an audio transcode only when video transcoding is off
+	// too. The policy is informational, so a failed lookup reports the defaults.
+	limits, err := compatPlaybackLimits(ctx, h.playbackLimits, session.StreamAppUserID)
+	if err != nil {
+		slog.WarnContext(ctx, "jellycompat could not load playback limits for the user policy", "component", "jellycompat", "error", err)
+	}
+	dto.Policy.EnableVideoPlaybackTranscoding = !limits.TranscodingDisabled
+	dto.Policy.EnableAudioPlaybackTranscoding = !limits.TranscodingDisabled || !limits.AudioTranscodingDisabled
 	if h.storeProvider == nil {
 		return dto, nil
 	}

@@ -11,6 +11,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/mediasample"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/processmetrics"
+	"github.com/Silo-Server/silo-server/internal/tonemap"
 )
 
 type FrameExtractOptions struct {
@@ -20,28 +21,36 @@ type FrameExtractOptions struct {
 	HWAccel              string
 	HWDevice             string
 	ToneMap              bool
+	ToneMapSource        tonemap.SourceKind
 	AllowSoftwareToneMap bool
+	// Width caps the output JPEG's display width, keeping aspect ratio and
+	// leaving narrower sources un-upscaled. Zero keeps the full display size.
+	Width int
+	// VideoBitDepth is the primary video stream's bit depth, or zero when
+	// unknown (used to pick the VideoToolbox surface download format).
+	VideoBitDepth int
 	// RunFunc runs ffmpeg in place of a process; tests set it. It returns the
 	// JPEG frame, or an error whose text carries ffmpeg's log.
 	RunFunc func(ctx context.Context, ffmpegPath string, args []string) ([]byte, error)
 
 	loadCapabilities func(ctx context.Context, ffmpegPath string) (mediasample.Capabilities, error)
 	resolveHWAccel   func(ctx context.Context, hwAccel, ffmpegPath, hwDevice string) string
+	isIntelVAAPI     func(device string) bool
 }
 
 const (
 	hwAccelNone                = "none"
-	hwAccelVideoToolbox        = "videotoolbox"
 	reasonChapterExtractFailed = "chapter_extract_failed"
 	reasonChapterUploadFailed  = "chapter_upload_failed"
 	reasonDecodeInvalidData    = "decode_invalid_data"
 	reasonFFmpegProbeFailed    = "ffmpeg_probe_failed"
+	reasonHDRPolicyDisabled    = "hdr_policy_disabled"
 	reasonToneMapUnsupported   = "tonemap_unsupported"
 	reasonHWKilled             = "hw_killed"
 	reasonHWTimeout            = "hw_timeout"
 	reasonCPUTimeout           = "cpu_timeout"
 	// softwareToneMapProbeTimeout budgets the ffmpeg capability listings
-	// that software tone mapping needs before its first extraction; see
+	// that HDR tone mapping needs before its first extraction; see
 	// mediasample.LoadCapabilities.
 	softwareToneMapProbeTimeout = mediasample.CapabilitiesTimeout
 )
@@ -57,16 +66,21 @@ func ExtractFrame(ctx context.Context, opts FrameExtractOptions) ([]byte, string
 	}
 	resolvedAccel := resolveHWAccel(ctx, opts.HWAccel, ffmpegPath, opts.HWDevice)
 
-	attempts := extractAttempts(resolvedAccel, opts.ToneMap, opts.AllowSoftwareToneMap)
+	allowSoftwareFallback := opts.AllowSoftwareToneMap || tonemap.IsSDRSource(opts.ToneMapSource)
+	attempts := extractAttempts(resolvedAccel, opts.ToneMap, allowSoftwareFallback)
 	plan := extractPlan{attempts: attempts, accel: resolvedAccel, toneMap: opts.ToneMap}
 	req := mediasample.Request{
-		Input:    opts.InputPath,
-		At:       &mediasample.At{Seconds: opts.SeekSeconds},
-		Images:   &mediasample.ImageOutput{},
-		Attempts: attempts,
+		Input:         opts.InputPath,
+		At:            &mediasample.At{Seconds: opts.SeekSeconds},
+		Images:        &mediasample.ImageOutput{Width: opts.Width},
+		Attempts:      attempts,
+		VideoBitDepth: mediasample.VideoBitDepthHint(opts.VideoBitDepth),
 	}
 	if opts.ToneMap {
-		req.Images.ToneMap = &mediasample.ToneMap{AllowSoftware: opts.AllowSoftwareToneMap}
+		req.Images.ToneMap = &mediasample.ToneMap{
+			AllowSoftware: opts.AllowSoftwareToneMap,
+			Source:        opts.ToneMapSource,
+		}
 	}
 	runner := mediasample.Runner{
 		FFmpegPath:   ffmpegPath,
@@ -74,6 +88,7 @@ func ExtractFrame(ctx context.Context, opts FrameExtractOptions) ([]byte, string
 		HWDevice:     opts.HWDevice,
 		Workload:     processmetrics.Thumbnail,
 		Capabilities: opts.loadCapabilities,
+		IsIntelVAAPI: opts.isIntelVAAPI,
 		Fallback:     plan.fallback,
 	}
 	if opts.RunFunc != nil {
@@ -87,17 +102,16 @@ func ExtractFrame(ctx context.Context, opts FrameExtractOptions) ([]byte, string
 	return result.Images[0].JPEG, "", nil
 }
 
-// extractAttempts plans the decode attempts. A backend that decodes in
-// hardware tries hardware first and falls back to software, unless tone
-// mapping is needed and software tone mapping is not allowed. Any other
-// configured backend (such as NVENC) tries an SDR frame twice in software,
-// first on the hardware attempt's shorter budget. Without a backend there is
-// one software attempt. mediasample refuses an attempt that would tone map in
-// software when that is not allowed.
+// extractAttempts plans the decode attempts. A backend that decodes images in
+// hardware (QSV, VAAPI, VideoToolbox, NVENC/CUDA) tries hardware first and
+// falls back to software, unless tone mapping is needed and software tone
+// mapping is not allowed. Any other configured backend tries an SDR frame
+// twice in software, first on the hardware attempt's shorter budget. Without a
+// backend there is one software attempt.
 func extractAttempts(accel string, toneMap bool, allowSoftwareToneMap bool) []mediasample.Attempt {
 	software := extractAttempt(false, false, toneMap)
 	switch {
-	case mediasample.SupportsHardwareDecode(accel):
+	case mediasample.SupportsHardwareImages(accel):
 		attempts := []mediasample.Attempt{extractAttempt(true, true, toneMap)}
 		if !toneMap || allowSoftwareToneMap {
 			attempts = append(attempts, software)
@@ -144,14 +158,15 @@ type extractPlan struct {
 
 // fallback reports whether a failed attempt moves on to the next one. Only a
 // hardware attempt ends the run early: when its decode found invalid data,
-// which software decoding would find too, or when VideoToolbox's software
-// tone mapping was refused before ffmpeg started, which the software attempt
-// would repeat.
+// which software decoding would find too, or when tone mapping was refused
+// before ffmpeg started (policy disabled, missing filter for the source
+// signal, or failed capability listing), which the software attempt would
+// repeat.
 func (p extractPlan) fallback(attempt mediasample.Attempt, failure mediasample.AttemptError) bool {
 	if !attempt.Hardware {
 		return true
 	}
-	if p.refusedSoftwareToneMap(attempt, failure) {
+	if p.refusedToneMap(attempt, failure) {
 		return false
 	}
 	return p.reason(attempt, failure, true) != reasonDecodeInvalidData
@@ -198,7 +213,7 @@ func (p extractPlan) reason(attempt mediasample.Attempt, failure mediasample.Att
 		// Refused before ffmpeg started. A hardware attempt that the host
 		// cannot build (no render device) and that software follows is an
 		// ordinary failure; every other refusal leaves no way to tone map.
-		if attempt.Hardware && !lastPlanned && !p.refusedSoftwareToneMap(attempt, failure) {
+		if attempt.Hardware && !lastPlanned && !p.refusedToneMap(attempt, failure) {
 			return reasonChapterExtractFailed
 		}
 		return reasonToneMapUnsupported
@@ -232,13 +247,18 @@ func (p extractPlan) reason(attempt mediasample.Attempt, failure mediasample.Att
 	return reasonChapterExtractFailed
 }
 
-// refusedSoftwareToneMap reports a VideoToolbox HDR attempt refused before
-// ffmpeg started. VideoToolbox frames tone map in software, and its
-// arguments need no device, so the refusal is software tone mapping's:
-// disabled, missing filters, or a failed capability listing.
-func (p extractPlan) refusedSoftwareToneMap(attempt mediasample.Attempt, failure mediasample.AttemptError) bool {
-	refused := failure.Reason == mediasample.ReasonUnsupported || failure.Reason == mediasample.ReasonCapabilities
-	return refused && attempt.Hardware && p.toneMap && p.accel == hwAccelVideoToolbox
+// refusedToneMap reports a hardware HDR attempt refused before ffmpeg started
+// because of tone-mapping policy, missing filters for the source signal, or a
+// failed capability listing. A missing render device does not wrap
+// ErrToneMapUnsupported and still falls back to software.
+func (p extractPlan) refusedToneMap(attempt mediasample.Attempt, failure mediasample.AttemptError) bool {
+	if !attempt.Hardware || !p.toneMap {
+		return false
+	}
+	if failure.Reason == mediasample.ReasonCapabilities {
+		return true
+	}
+	return failure.Reason == mediasample.ReasonUnsupported && errors.Is(failure.Err, mediasample.ErrToneMapUnsupported)
 }
 
 func isDeadlineError(err error) bool {

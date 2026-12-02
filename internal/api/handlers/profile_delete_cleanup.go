@@ -78,6 +78,9 @@ func (h *ProfileHandler) afterProfileDeleted(
 	if h.WatchlistTitlesPurger != nil {
 		purge("watchlist-title purge", func(c context.Context) error { return h.WatchlistTitlesPurger.PurgeProfile(c, userID, profileID) })
 	}
+	if h.IssueReportsPurger != nil {
+		purge("issue report purge", func(c context.Context) error { return h.IssueReportsPurger.PurgeProfile(c, userID, profileID) })
+	}
 	if h.EbookReaderPurger != nil {
 		purge("ebook reader purge", func(c context.Context) error { return h.EbookReaderPurger.PurgeProfile(c, userID, profileID) })
 	}
