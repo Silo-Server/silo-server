@@ -876,7 +876,8 @@ func hardwareSmokeArgs(fixturePath, backend, filter, hardwareDevice string, kind
 		if cudaDevice == "" {
 			cudaDevice = "0"
 		}
-		base = append(base, "-init_hw_device", "cuda=cu:"+cudaDevice, "-filter_hw_device", "cu", "-hwaccel", "cuda", "-hwaccel_output_format", "cuda")
+		base = append(base, CUDAInitDeviceArgs("cu", cudaDevice)...)
+		base = append(base, "-filter_hw_device", "cu", "-hwaccel", "cuda", "-hwaccel_output_format", "cuda")
 	case BackendVideoToolbox:
 		base = append(base, "-hwaccel", BackendVideoToolbox, "-hwaccel_output_format", "videotoolbox_vld")
 	}

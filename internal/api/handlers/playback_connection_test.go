@@ -567,10 +567,36 @@ func requireDirectReadingsV3(t *testing.T, pool *pgxpool.Pool, user int, connect
 	sessions := playback.NewSessionManager(0, 0)
 	h := NewPlaybackHandler(sessions)
 	h.Connections, h.JWTSecret, h.DirectState = connections, secret, state
-	sessions.RegisterReconstructed(&playback.Session{ID: "session-direct", UserID: user, MediaTransport: playback.MediaTransportDirectV3, PathGeneration: 3})
-	sessions.RegisterReconstructed(&playback.Session{ID: "session-proxy", UserID: user, MediaTransport: playback.MediaTransportRegularV3})
+	// The attempts carry the attribution a start writes: one plan on the
+	// direct path at generation 3, one on a regular proxy.
+	attempts := playback.NewMemoryPlanStoreV3()
+	h.PlanStoreV3 = attempts
+	for _, attempt := range []struct {
+		session, plan string
+		entry         playback.PlanAttributionEntryV3
+	}{
+		{"session-direct", "plan-direct", playback.PlanAttributionEntryV3{PlanID: "plan-direct", MediaTransport: playback.MediaTransportDirectV3, PathGeneration: 3}},
+		{"session-proxy", "plan-proxy", playback.PlanAttributionEntryV3{PlanID: "plan-proxy", MediaTransport: playback.MediaTransportRegularV3}},
+	} {
+		if err := attempts.SaveAttempt(ctx, playback.AttemptRecordV3{
+			PlaybackAttemptID: "attempt-" + attempt.session, SessionID: attempt.session, UserID: user, ProfileID: "profile-1",
+			CurrentPlanID: attempt.plan, ExpiresAt: time.Now().Add(time.Hour),
+			PlanAttribution: playback.StartPlanAttribution(&attempt.entry),
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
 	remote := clientip.SetContext(apimw.SetClaims(ctx, &auth.Claims{UserID: user, Role: "user", TokenType: auth.TokenTypeAccess}), "203.0.113.7")
 	regularKey, _ := connectionstore.Key(remote, secret, connectionstore.ClassRegular, "")
+	// sampleKey is the key a plan summary reporting plan on session is sampled under.
+	sampleKey := func(session, plan string) string {
+		t.Helper()
+		identity, err := attempts.GetAttemptPlanIdentity(ctx, session, plan)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return h.sampleConnectionKeyV3(remote, user, "tv-1", identity)
+	}
 	report := func(key string, kbps int) {
 		t.Helper()
 		event := playback.RouteEventRecordV3{RouteEventV3: playback.RouteEventV3{Event: playback.RouteEventPlanSummaryV3, PlanID: "plan-direct", Diagnostics: map[string]string{"throughput_kbps": strconv.Itoa(kbps)}},
@@ -588,8 +614,8 @@ func requireDirectReadingsV3(t *testing.T, pool *pgxpool.Pool, user int, connect
 
 	// (a) A direct API plan's reading and a regular proxy plan's reading stay
 	// in separate entries, each under its own class label.
-	directSampleKey := h.sampleConnectionKeyV3(remote, user, "tv-1", "session-direct")
-	proxySampleKey := h.sampleConnectionKeyV3(remote, user, "tv-1", "session-proxy")
+	directSampleKey := sampleKey("session-direct", "plan-direct")
+	proxySampleKey := sampleKey("session-proxy", "plan-proxy")
 	if directSampleKey != directKey || proxySampleKey != regularKey {
 		t.Fatalf("sample keys %q and %q, want the direct key and the regular key", directSampleKey, proxySampleKey)
 	}
@@ -605,10 +631,10 @@ func requireDirectReadingsV3(t *testing.T, pool *pgxpool.Pool, user int, connect
 	// (b) The path was replaced after the plan started: its reading belongs to
 	// a connection that no longer exists and is dropped.
 	state.device.PathGeneration = 4
-	if key := h.sampleConnectionKeyV3(remote, user, "tv-1", "session-direct"); key != "" {
+	if key := sampleKey("session-direct", "plan-direct"); key != "" {
 		t.Fatalf("a reading from an earlier path generation kept key %q", key)
 	}
-	report(h.sampleConnectionKeyV3(remote, user, "tv-1", "session-direct"), 99000)
+	report(sampleKey("session-direct", "plan-direct"), 99000)
 	if kbps, _ := sampleOf(directKey); kbps != 90000 {
 		t.Fatalf("a stale-generation reading changed the direct entry to %d", kbps)
 	}
@@ -638,6 +664,86 @@ func requireDirectReadingsV3(t *testing.T, pool *pgxpool.Pool, user int, connect
 				t.Fatalf("%s, %s start planned under %d, want %d", name, transport, got, want)
 			}
 		}
+	}
+}
+
+// TestSampleKeyFollowsTheReportedPlan: a plan summary's throughput sample is
+// keyed by the transport the reported plan was served on, which the attempt's
+// stored attribution says, not by the session's current transport. A plan the
+// attribution holds once is keyed by that entry; a plan it does not hold, holds
+// twice or holds in a value that is not current has no key, so no sample is
+// written for it.
+func TestSampleKeyFollowsTheReportedPlan(t *testing.T) {
+	const secret, directKey = "sample-key-secret", "direct:path-record-1"
+	ctx := clientip.SetContext(apimw.SetClaims(t.Context(), &auth.Claims{UserID: 1, Role: "user", TokenType: auth.TokenTypeAccess}), "203.0.113.7")
+	regularKey, _ := connectionstore.Key(ctx, secret, connectionstore.ClassRegular, "")
+	entry := func(plan, transport string, generation uint64) playback.PlanAttributionEntryV3 {
+		return playback.PlanAttributionEntryV3{PlanID: plan, MediaTransport: transport, PathGeneration: generation}
+	}
+	const direct, regular = playback.MediaTransportDirectV3, playback.MediaTransportRegularV3
+	current := func(plans ...playback.PlanAttributionEntryV3) *playback.PlanAttributionV3 {
+		return &playback.PlanAttributionV3{Rev: "replan-2", Plans: plans}
+	}
+	for _, tc := range []struct {
+		name string
+		// attribution is the stored value, whose Rev is replan-2; the row's
+		// current_replan_request_id is currentRev.
+		attribution *playback.PlanAttributionV3
+		currentRev  string
+		reported    string
+		// byAttempt resolves the attempt by playback_attempt_id, as a summary
+		// without session_id does.
+		byAttempt bool
+		// generation is the device's current path generation; notEnrolled and
+		// noDirectState configure the device read.
+		generation                 uint64
+		notEnrolled, noDirectState bool
+		want                       string
+	}{
+		{name: "no stored value", attribution: nil, currentRev: "replan-2", reported: "plan-1", generation: 7, want: ""},
+		{name: "a value that is not current", attribution: current(entry("plan-1", regular, 0)), currentRev: "replan-3", reported: "plan-1", generation: 7, want: ""},
+		{name: "the plan is not in the value", attribution: current(entry("plan-2", regular, 0)), currentRev: "replan-2", reported: "plan-1", generation: 7, want: ""},
+		{name: "one regular entry", attribution: current(entry("plan-1", regular, 0)), currentRev: "replan-2", reported: "plan-1", generation: 7, want: regularKey},
+		{name: "one direct entry at the device's generation", attribution: current(entry("plan-1", direct, 7)), currentRev: "replan-2", reported: "plan-1", generation: 7, want: directKey},
+		{name: "one direct entry after the path was replaced", attribution: current(entry("plan-1", direct, 7)), currentRev: "replan-2", reported: "plan-1", generation: 8, want: ""},
+		{name: "one direct entry on a device that is not enrolled", attribution: current(entry("plan-1", direct, 7)), currentRev: "replan-2", reported: "plan-1", generation: 7, notEnrolled: true, want: ""},
+		{name: "a plan served direct and regular", attribution: current(entry("plan-1", direct, 7), entry("plan-1", regular, 0)), currentRev: "replan-2", reported: "plan-1", generation: 7, want: ""},
+		{name: "a plan served direct at two generations", attribution: current(entry("plan-1", direct, 6), entry("plan-1", direct, 7)), currentRev: "replan-2", reported: "plan-1", generation: 7, want: ""},
+		{name: "a different recipe: the late summary of the direct plan", attribution: current(entry("plan-1", direct, 7), entry("plan-2", regular, 0)), currentRev: "replan-2", reported: "plan-1", generation: 7, want: directKey},
+		{name: "a different recipe: the summary of the regular plan", attribution: current(entry("plan-1", direct, 7), entry("plan-2", regular, 0)), currentRev: "replan-2", reported: "plan-2", generation: 7, want: regularKey},
+		{name: "a summary without session_id, resolved by attempt", attribution: current(entry("plan-1", direct, 7)), currentRev: "replan-2", reported: "plan-1", byAttempt: true, generation: 7, want: directKey},
+		{name: "direct state not configured", attribution: current(entry("plan-1", direct, 7)), currentRev: "replan-2", reported: "plan-1", generation: 7, noDirectState: true, want: regularKey},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store := playback.NewMemoryPlanStoreV3()
+			record := playback.AttemptRecordV3{
+				PlaybackAttemptID: "attempt-0001", SessionID: "session-0001", UserID: 1, ProfileID: "profile-1",
+				CurrentPlanID: tc.reported, CurrentReplanRequestID: tc.currentRev, ExpiresAt: time.Now().Add(time.Hour),
+				PlanAttribution: tc.attribution,
+			}
+			if err := store.SaveAttempt(ctx, record); err != nil {
+				t.Fatal(err)
+			}
+			h := NewPlaybackHandler(playback.NewSessionManager(0, 0))
+			h.JWTSecret, h.PlanStoreV3 = secret, store
+			if !tc.noDirectState {
+				h.DirectState = &directStateV3{enrolled: !tc.notEnrolled, generation: tc.generation,
+					device: directconn.DeviceDirect{Policy: "automatic", APIReady: true, ConnectionKey: directKey, PathGeneration: tc.generation}}
+			}
+			var identity *playback.AttemptPlanIdentityV3
+			var err error
+			if tc.byAttempt {
+				identity, err = store.GetAttemptPlanIdentityByPlaybackAttemptID(ctx, "attempt-0001", tc.reported)
+			} else {
+				identity, err = store.GetAttemptPlanIdentity(ctx, "session-0001", tc.reported)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := h.sampleConnectionKeyV3(ctx, 1, "tv-1", identity); got != tc.want {
+				t.Fatalf("sample key for plan %s = %q, want %q", tc.reported, got, tc.want)
+			}
+		})
 	}
 }
 

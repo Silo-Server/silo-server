@@ -327,8 +327,14 @@ and the start or replan ends in the final `routing_policy_unsatisfied`; a start 
 replan whose enrollment cannot be read answers `503` `dependency_unavailable` with
 `Retry-After` and stores no decision, so the client sends the same request again.
 A replay of a start or a completed replan made before the device switched to
-`direct_only` returns the stored decision, which can still hold a proxy URL; every
-new start, replan and seek follows the rule.
+`direct_only` follows the rule too, by the stored decision's primary `stream.url`
+alone. A relative URL is the API host's, so the decision replays as stored. An
+absolute `http` or `https` URL is a proxy's: once the device is `direct_only` the
+replay answers the terminal `replacement_required` with `retryable: true`, inside
+the usual `201` (start) or `200` (replan), and the stored attempt and the session
+stay as they were. A replay for a device whose enrollment cannot be read answers
+`503` `dependency_unavailable` with `Retry-After`. The terminal's `message` is
+diagnostic English text, not for display.
 
 A seek of a session whose plan is `direct` is planned without proxy shapes: it stays
 on the API host when a legal API route exists and ends in the final
@@ -425,6 +431,10 @@ follows the wire rule.
    active local route covers. Otherwise it stops and tells the user, with a
    one-tap switch to Automatic. A failure of a `direct_only` client does not
    lower its learned bandwidth limit.
+   When a start replay or a replan replay answers the terminal
+   `replacement_required`, the client shows no error. After a replan replay it
+   stops that session (`stopPlayback`) and starts a new attempt with a fresh ID;
+   after a start replay it starts a new attempt.
 6. Probe: a client that runs the paired bandwidth test uses the receipt rules in
    [Probe Receipt](#probe-receipt).
 7. Path labels: a client that shows the path uses Local, Direct, Direct (mapped
@@ -504,23 +514,48 @@ identify the replica.
 Generated [OpenAPI](../contracts/api/v2/openapi.json) defines the exact schemas
 and additive feature, state, and reason vocabularies.
 
+The administrator setting `direct_connections.announced_endpoints` lists the
+`host:port` entries the server announces to devices beside the endpoints it
+discovers. It is empty by default. An entry is an IP literal or a DNS name with a
+port from 1 to 65535; the list holds at most eight entries, and the engine uses at
+most 16 resolved candidates. A save checks syntax only. The replica that runs the
+engine resolves each name every 5 minutes, keeps a name's last good answers for up
+to 1 hour, and logs one Warn record each time a name changes state. A change applies
+to the running engine without a restart. When the engine's endpoint list reaches its
+64-entry cap, the announced entries share the first priority group with the STUN,
+router-mapped and guessed addresses. The
+[architecture notes](architecture/direct-connections.md#announced-endpoints-and-outside-reachability)
+state the rules.
+
 Each feature contains `feature`, `kind` (`local` or `network`), `state`, and
-optional `reason`, `requested`, `granted`, and `detail`. Byte counts in feature
+optional `reason`, `requested`, `granted`, `detail`, and `observed_at` (an
+Instant, present only on a row that reports when it last observed something; today
+only `reachability`). Byte counts in feature
 rows are decimal strings; Linux socket-buffer grants report the usable size,
 half the kernel's doubled readback (socket(7)).
 Disabled network rows are `off` with reason `disabled`, with no network probes.
-When enabled but router discovery is disabled, `port_mapping` is `off` with
-reason `admin_off`. Probe errors and timeouts produce `degraded/probe_failed`
-for the affected observations. A probe that gets no STUN reply leaves
-`nat_mapping`, `ipv4`, and `ipv6` at `off/probe_failed`. When a NAT probe
-succeeds but a family has no available address, its `ipv4` or `ipv6` row is
-`off/not_available`, except for a family that no configured STUN server can
-answer in. The prober sends to an IP literal only in its own family, so a list
-of IPv4 literals cannot show whether IPv6 works. That family's row reads
-`unknown/not_measured`. A host name, or an entry that does not parse, covers both
-families.
-Hairpin and mapped-address reachability remain
-`unknown/not_measured`; reachability includes a mapped address when observed.
+When enabled but `direct_connections.port_mapping` is false, router service
+discovery and port mapping are off and `port_mapping` is `off` with reason
+`admin_off`. Probe errors and timeouts produce `degraded/probe_failed`
+for the affected observations. A probe that sends and gets no STUN reply in either
+family leaves `nat_mapping`, `ipv4`, and `ipv6` at `off/probe_failed`.
+Otherwise the `ipv4` and `ipv6` rows follow the probe's evidence for their family.
+A reply in the family makes the row `on`, with the address. A family the probe did
+not send in, where the host has no address, is `off/not_available`. A family the
+probe did not send in, where the host has an address, is `unknown/not_measured`,
+also when no reply came at all: a list of IPv4 literals cannot show whether IPv6
+works. A family the probe sent in, with a reply only in the other family, is
+`off/not_available`.
+The `reachability` row is a passive estimate and sends no probe. It is `on` while an
+enrolled device outside the server's networks reached this server directly within the
+last 7 days, with `observed_at` set to the latest such time and `detail` listing the
+server's STUN-observed endpoints. After 7 days without one it is
+`unknown/no_outside_peer`, still carrying `observed_at`. It is `unknown/not_measured`
+on a replica that does not run the engine, and on an engine that no outside device has
+reached yet. The row never names which server address a device used. Hairpin and
+unsolicited inbound reachability remain unmeasured. The
+[architecture notes](architecture/direct-connections.md#outside-reachability) state
+how the estimate is made and when it is wrong.
 On a non-Linux platform the probe's local rows, including `direct`, are
 `off/unsupported_platform`. The `engine` row is added by the engine lifecycle and
 does not follow that rule.

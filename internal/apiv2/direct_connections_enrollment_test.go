@@ -124,11 +124,11 @@ func (s *directFlakyStore) PutDevice(ctx context.Context, d server.Device, maxPe
 	return s.CoordinationStore.PutDevice(ctx, d, maxPerAccount, now)
 }
 
-func (s *directFlakyStore) PutDeviceReplacing(ctx context.Context, d server.Device, maxPerAccount int, now time.Time) (protocol.NodeKey, error) {
+func (s *directFlakyStore) PutDeviceReplacing(ctx context.Context, d server.Device, replacing []byte, maxPerAccount int, now time.Time) (protocol.NodeKey, error) {
 	if s.isDown() {
 		return protocol.NodeKey{}, s.outage()
 	}
-	return s.CoordinationStore.PutDeviceReplacing(ctx, d, maxPerAccount, now)
+	return s.CoordinationStore.PutDeviceReplacing(ctx, d, replacing, maxPerAccount, now)
 }
 
 func (s *directFlakyStore) Device(ctx context.Context, ref server.DeviceRef, now time.Time) (server.Device, error) {

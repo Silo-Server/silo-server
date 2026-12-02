@@ -29,13 +29,17 @@ func settingsRefusalV3(reason, message string) PlannerResultV3 {
 //
 // source_unreadable belongs here because the refusal is about one damaged
 // file, not the item: a readable version of the same item still plays.
+//
+// transcoding_disabled belongs here because transcoding is off for the
+// server or the viewer's account, and a version the device plays without a
+// transcode, such as a 1080p H.264 copy of a 4K HEVC film, still plays.
 func (result PlannerResultV3) AnotherVersionMayPlay() bool {
 	if result.Terminal == nil {
 		return false
 	}
 	switch result.Terminal.Reason {
 	case TerminalNoAlternateVersionV3, TerminalHDRTranscodeUnsupportedV3, TerminalSubtitleConversionUnsupportedV3,
-		TerminalBitratePolicyUnavailableV3, TerminalSourceUnreadableV3:
+		TerminalBitratePolicyUnavailableV3, TerminalSourceUnreadableV3, TerminalTranscodingDisabledV3:
 		return true
 	default:
 		return false

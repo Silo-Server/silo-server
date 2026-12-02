@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback, useId } from "react";
+import { useState, useMemo, useCallback, useId, type ReactNode } from "react";
 import { Lock, Unlock } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -9,6 +9,7 @@ import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { MetadataTranslatePanel } from "@/components/MetadataTranslatePanel";
 import { TagInput } from "@/components/TagInput";
 import ImageSelectorTab from "@/components/ImageSelectorTab";
+import { FloatingSaveBar } from "@/components/FloatingSaveBar";
 import type { ItemDetail } from "@/api/types";
 import {
   useItemImageWritePending,
@@ -20,13 +21,14 @@ import {
 } from "@/hooks/queries/items";
 import { useEpisodeOrder } from "@/hooks/queries/episodeOrder";
 import { useIsActingAdmin } from "@/hooks/useIsActingAdmin";
+import { useReportUnsavedChanges } from "@/hooks/useUnsavedChanges";
+import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useT, type MessageKey } from "@/i18n";
 import { cn } from "@/lib/utils";
 import {
   AIR_TIMEZONES,
   EXAMPLE_IMDB_ID,
   EXAMPLE_TIMEZONE,
-  FIELD_IMAGES,
   FIELD_LOCK_MAP,
   FIELD_NAME,
   FIELD_OVERVIEW,
@@ -75,6 +77,51 @@ interface EditMetadataDialogProps {
   item: ItemDetail;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Renders the editor in place (Metadata Manager) instead of in a dialog. */
+  inline?: boolean;
+  /** Omits the outer card border and duplicate title header (when hosted inside ItemWorkspace). */
+  flush?: boolean;
+  /** Omits the Images section when artwork lives in the host's Artwork tab. */
+  hideImages?: boolean;
+  /** Opens this section; a new request object opens it again. */
+  sectionRequest?: SectionRequest;
+  /** Optional inline notice shown below the dialog header (e.g. stale refresh warning). */
+  banner?: ReactNode;
+}
+
+/** Asks an inline editor to show a section, keeping its unsaved edits. */
+export interface SectionRequest {
+  section: Section;
+}
+
+/**
+ * The same editor as EditMetadataDialog, laid out in the page. Saving or
+ * discarding starts a fresh form from the item as it now is.
+ */
+export function EditMetadataPanel({
+  item,
+  sectionRequest,
+  flush = false,
+  hideImages = false,
+}: {
+  item: ItemDetail;
+  sectionRequest?: SectionRequest;
+  flush?: boolean;
+  hideImages?: boolean;
+}) {
+  const [generation, setGeneration] = useState(0);
+  return (
+    <EditMetadataForm
+      key={`${item.content_id}:${generation}`}
+      item={item}
+      open
+      inline
+      flush={flush}
+      hideImages={hideImages}
+      sectionRequest={sectionRequest}
+      onOpenChange={() => setGeneration((g) => g + 1)}
+    />
+  );
 }
 
 // The item pages keep this dialog mounted while it is closed, and a page stays
@@ -92,9 +139,24 @@ export default function EditMetadataDialog(props: EditMetadataDialogProps) {
   return <EditMetadataForm key={`${props.item.content_id}:${opening.count}`} {...props} />;
 }
 
-function EditMetadataForm({ item, open, onOpenChange }: EditMetadataDialogProps) {
+function EditMetadataForm({
+  item,
+  open,
+  onOpenChange,
+  inline = false,
+  flush = false,
+  hideImages = false,
+  sectionRequest,
+  banner,
+}: EditMetadataDialogProps) {
   const t = useT();
-  const [activeSection, setActiveSection] = useState<Section>("general");
+  const [activeSection, setActiveSection] = useState<Section>(sectionRequest?.section ?? "general");
+  // A new request switches sections without a remount, which would drop edits.
+  const [seenRequest, setSeenRequest] = useState(sectionRequest);
+  if (sectionRequest !== seenRequest) {
+    setSeenRequest(sectionRequest);
+    if (sectionRequest) setActiveSection(sectionRequest.section);
+  }
   // Keep only the fields this opening edited, like the locks below. The rest
   // show the item as it is now, so a refetch that lands while the dialog is
   // open, after a save or Reset to Provider, shows through instead of being
@@ -116,7 +178,6 @@ function EditMetadataForm({ item, open, onOpenChange }: EditMetadataDialogProps)
   // one started while another write is running could leave the locks wrong.
   const writePending = savePending || imageWritePending || resetPending;
 
-  const ownsImageLock = item.type === "movie" || item.type === "series";
   // A season or episode has the series' content rating, which decides age limits.
   const ownsContentRating = item.type !== "season" && item.type !== "episode";
   // Seasons order by number, so a sort title would do nothing.
@@ -132,7 +193,7 @@ function EditMetadataForm({ item, open, onOpenChange }: EditMetadataDialogProps)
   const seriesOrder = useEpisodeOrder(seriesId, false, open && canResetToProvider);
   const resetRefused = seriesOrder.data?.inherited === false;
   const resetRefusedId = useId();
-  const canEditImages = useIsActingAdmin();
+  const canEditImages = useIsActingAdmin() && !hideImages;
   const visibleSections = SECTIONS.filter(
     (s) => s.types.includes(item.type) && (s.key !== "images" || canEditImages),
   );
@@ -171,15 +232,10 @@ function EditMetadataForm({ item, open, onOpenChange }: EditMetadataDialogProps)
     [lockedFields],
   );
 
-  const handleImageApplied = useCallback(() => {
-    if (ownsImageLock) {
-      setLockOverrides((prev) => new Map(prev).set(FIELD_IMAGES, true));
-    }
-  }, [ownsImageLock]);
-
   const lockedCount = lockedFields.size;
 
-  function handleSave() {
+  // The fields and locks this opening changed, as the save would send them.
+  function pendingChanges(): UpdateItemMetadataRequest {
     const data: UpdateItemMetadataRequest = {};
 
     if (form.title !== originalForm.title) data.title = form.title;
@@ -231,7 +287,16 @@ function EditMetadataForm({ item, open, onOpenChange }: EditMetadataDialogProps)
         data.locked_fields = currentLocked;
       }
     }
+    return data;
+  }
 
+  const hasChanges = Object.keys(pendingChanges()).length > 0;
+  // The dialog's Cancel is its own guard; an inline editor reports its edits so
+  // leaving the page asks first.
+  useReportUnsavedChanges(inline && hasChanges);
+
+  function handleSave() {
+    const data = pendingChanges();
     if (Object.keys(data).length === 0) {
       onOpenChange(false);
       return;
@@ -264,11 +329,17 @@ function EditMetadataForm({ item, open, onOpenChange }: EditMetadataDialogProps)
         aria-pressed={isLocked}
         className={cn(
           "inline-flex items-center gap-1 text-[0.625rem] transition-colors",
+          // A 24px target (WCAG 2.5.8) whose padding keeps the focus ring off the
+          // icon and label. The negative margins keep the label row's height and
+          // the icon flush with the field's end edge. On touch, the hit area grows
+          // to 44px wide and into the space above, but never down into the field.
+          "focus-visible:ring-ring/50 relative -my-[3px] -me-1.5 min-h-6 min-w-6 justify-center rounded-md px-1.5 outline-none focus-visible:ring-[3px]",
+          "pointer-coarse:after:absolute pointer-coarse:after:-start-4 pointer-coarse:after:-end-1 pointer-coarse:after:-top-2.5 pointer-coarse:after:bottom-0",
           // Unlocked keeps 3:1 on the dialog surface (the icon is the only visible
           // sign it's a control) and stays quieter than locked amber, also in high
           // contrast mode, which brightens the muted colour.
           isLocked
-            ? "text-amber-500 hover:text-amber-400"
+            ? "text-amber-800 hover:text-amber-900 dark:text-amber-300 dark:hover:text-amber-200"
             : "text-muted-foreground/70 hover:text-muted-foreground",
         )}
         title={
@@ -284,22 +355,53 @@ function EditMetadataForm({ item, open, onOpenChange }: EditMetadataDialogProps)
   }
 
   const typeLabel = t(TYPE_LABEL_KEYS[item.type] ?? "web.item.editMetadata.typeEpisode");
+  // From sm up the section list is a column with room at its foot for Reset;
+  // on a phone it is a row of tabs, so Reset stays in the footer.
+  const resetInList = useMediaQuery("(min-width: 640px)");
+  const resetControls = canResetToProvider && (
+    <>
+      <Button
+        variant="ghost"
+        size="sm"
+        onClick={() => setShowResetConfirm(true)}
+        disabled={writePending || resetRefused}
+        aria-describedby={resetRefused ? resetRefusedId : undefined}
+        className="text-muted-foreground hover:text-foreground"
+      >
+        {t("web.item.editMetadata.resetToProvider")}
+      </Button>
+      {resetRefused && (
+        <p id={resetRefusedId} className="text-muted-foreground px-3 text-xs leading-snug">
+          {t("web.item.editMetadata.resetReorderedSeries", {
+            reset: t("web.item.editMetadata.resetToProvider"),
+            manage: t("web.detail.actions.manage"),
+            episode_order: t("web.detail.actions.episodeOrder"),
+          })}
+        </p>
+      )}
+    </>
+  );
+  const Header = inline ? "div" : DialogHeader;
+  const Title = inline ? "h3" : DialogTitle;
+  const Frame = flush ? FlushFrame : inline ? InlineFrame : DialogFrame;
 
   return (
     <>
-      <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent
-          className="flex max-w-5xl flex-col gap-0 overflow-hidden p-0 sm:max-w-5xl"
-          showCloseButton
-        >
-          {/* Header */}
-          {/* The chip and lock count wrap to their own lines on a narrow phone, so
+      <Frame open={open} onOpenChange={onOpenChange}>
+        {/* Header — omitted when hosted flush under ItemWorkspace's hero */}
+        {/* The chip and lock count wrap to their own lines on a narrow phone, so
               the title keeps its whole words instead of breaking mid-word. */}
-          <DialogHeader className="border-border/10 shrink-0 flex-row flex-wrap items-center justify-between gap-x-4 gap-y-1.5 border-b px-5 py-4 pe-12">
+        {!flush && (
+          <Header
+            className={cn(
+              "border-border/10 flex shrink-0 flex-row flex-wrap items-center justify-between gap-x-4 gap-y-1.5 border-b px-5 py-4",
+              !inline && "pe-12",
+            )}
+          >
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
-              <DialogTitle className="text-[0.9375rem] font-semibold">
-                {t("web.item.dialog.editMetadataTitle")}
-              </DialogTitle>
+              <Title className="text-[0.9375rem] font-semibold">
+                {inline ? item.title : t("web.item.dialog.editMetadataTitle")}
+              </Title>
               <span className="bg-muted/50 text-muted-foreground rounded px-2 py-0.5 text-[0.6875rem]">
                 {typeLabel}
               </span>
@@ -310,556 +412,605 @@ function EditMetadataForm({ item, open, onOpenChange }: EditMetadataDialogProps)
                 {t("web.item.editMetadata.lockedCount", { count: lockedCount })}
               </span>
             )}
-          </DialogHeader>
+          </Header>
+        )}
 
-          <div
-            className="flex min-h-0 flex-1 flex-col sm:flex-row"
-            style={{ height: "min(70vh, 580px)" }}
+        {banner ? <div className="shrink-0 px-5 pt-3">{banner}</div> : null}
+
+        {/* The dialog keeps one height for every section, so its section list
+            and buttons stay put. A flex-1 basis would override that height and
+            size it to each section's content. */}
+        <div
+          className={cn(
+            "flex min-h-0 flex-col",
+            flush ? "flex-1 @2xl/editor:flex-row" : inline ? "flex-1 sm:flex-row" : "sm:flex-row",
+          )}
+          style={inline ? (flush ? undefined : { minHeight: 480 }) : { height: "min(70vh, 580px)" }}
+        >
+          {/* Sidebar — horizontal tabs on narrow containers, vertical when wide enough */}
+          <nav
+            className={cn(
+              "flex flex-shrink-0 overflow-x-auto border-b",
+              flush
+                ? "border-border/60 bg-muted/20 gap-0.5 px-2 @2xl/editor:w-48 @2xl/editor:flex-col @2xl/editor:overflow-y-auto @2xl/editor:border-e @2xl/editor:border-b-0 @2xl/editor:px-2.5 @2xl/editor:py-3"
+                : "border-border/10 bg-black/10 sm:w-[160px] sm:flex-col sm:overflow-y-auto sm:border-e sm:border-b-0 sm:py-2",
+            )}
           >
-            {/* Sidebar — horizontal tabs on mobile, vertical on sm+ */}
-            <nav className="border-border/10 flex flex-shrink-0 overflow-x-auto border-b bg-black/10 sm:w-[160px] sm:flex-col sm:overflow-y-auto sm:border-e sm:border-b-0 sm:py-2">
-              {visibleSections.map((section) => (
-                <button
-                  key={section.key}
-                  type="button"
-                  onClick={() => setActiveSection(section.key)}
-                  className={cn(
-                    "px-4 py-2 text-start text-[0.8125rem] font-medium whitespace-nowrap transition-colors sm:break-words sm:whitespace-normal sm:focus-visible:-outline-offset-2!",
-                    effectiveActiveSection === section.key
-                      ? "border-primary bg-primary/8 text-primary max-sm:border-b-2 sm:border-e-2"
-                      : "text-muted-foreground hover:text-foreground",
-                  )}
-                >
-                  {t(section.label)}
-                </button>
-              ))}
-            </nav>
+            {visibleSections.map((section) => (
+              <button
+                key={section.key}
+                type="button"
+                onClick={() => setActiveSection(section.key)}
+                className={cn(
+                  "text-start text-[0.8125rem] font-medium whitespace-nowrap transition-colors",
+                  flush
+                    ? cn(
+                        "px-3 py-2 @2xl/editor:rounded-md @2xl/editor:py-1.5 @2xl/editor:break-words @2xl/editor:whitespace-normal @2xl/editor:focus-visible:-outline-offset-2!",
+                        effectiveActiveSection === section.key
+                          ? "border-primary text-foreground @2xl/editor:bg-secondary border-b-2 @2xl/editor:border-b-0 @2xl/editor:font-semibold"
+                          : "text-muted-foreground hover:text-foreground @2xl/editor:hover:bg-accent/60",
+                      )
+                    : cn(
+                        "px-4 py-2 sm:break-words sm:whitespace-normal sm:focus-visible:-outline-offset-2!",
+                        effectiveActiveSection === section.key
+                          ? "border-primary bg-primary/8 text-primary max-sm:border-b-2 sm:border-e-2"
+                          : "text-muted-foreground hover:text-foreground",
+                      ),
+                )}
+              >
+                {t(section.label)}
+              </button>
+            ))}
+            {/* Reset sits at the foot of the vertical section list when wide enough;
+                in narrow layouts it sits in the footer below the form. */}
+            {flush
+              ? resetControls && (
+                  <div className="border-border/60 mt-auto hidden flex-col items-start gap-1 border-t px-1 pt-3 pb-1 @2xl/editor:flex">
+                    {resetControls}
+                  </div>
+                )
+              : resetInList &&
+                resetControls && (
+                  <div className="mt-auto flex flex-col items-center gap-1 px-2 pt-4 pb-2 text-center">
+                    {resetControls}
+                  </div>
+                )}
+          </nav>
 
-            {/* Content */}
-            <div className="min-h-0 min-w-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5">
-              {effectiveActiveSection === "general" && (
-                <div className="space-y-4">
-                  <FieldRow
-                    label={t("web.item.dialog.fieldTitle")}
-                    lockIcon={renderLockIcon("title")}
-                  >
-                    {(id) => (
-                      <Input
-                        id={id}
-                        value={form.title}
-                        onChange={(e) => setField("title", e.target.value)}
-                      />
-                    )}
-                  </FieldRow>
-
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    {ownsSortTitle && (
-                      <FieldRow
-                        label={t("web.item.editMetadata.sortTitle")}
-                        lockIcon={renderLockIcon("sort_title")}
-                      >
-                        {(id) => (
-                          <Input
-                            id={id}
-                            value={form.sort_title}
-                            onChange={(e) => setField("sort_title", e.target.value)}
-                          />
-                        )}
-                      </FieldRow>
-                    )}
+          {/* Content */}
+          <div className="min-h-0 min-w-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5">
+            <div className={cn(flush && "max-w-3xl")}>
+              {/* Fields stay read-only while a save runs: the save sends what was
+                  there when it started, and the fresh form it ends with would drop
+                  anything typed meanwhile. */}
+              <fieldset disabled={savePending} className="contents">
+                {effectiveActiveSection === "general" && (
+                  <div className="space-y-4">
                     <FieldRow
-                      label={t("web.item.editMetadata.originalTitle")}
-                      lockIcon={renderLockIcon("original_title")}
+                      label={t("web.item.dialog.fieldTitle")}
+                      lockIcon={renderLockIcon("title")}
                     >
                       {(id) => (
                         <Input
                           id={id}
-                          value={form.original_title}
-                          onChange={(e) => setField("original_title", e.target.value)}
+                          value={form.title}
+                          onChange={(e) => setField("title", e.target.value)}
                         />
                       )}
                     </FieldRow>
-                  </div>
 
-                  <FieldRow
-                    label={t("web.item.editMetadata.overview")}
-                    lockIcon={renderLockIcon("overview")}
-                  >
-                    {(id) => (
-                      <Textarea
-                        id={id}
-                        value={form.overview}
-                        onChange={(e) => setField("overview", e.target.value)}
-                        rows={4}
-                        className="resize-y"
-                      />
-                    )}
-                  </FieldRow>
-
-                  <FieldRow
-                    label={t("web.item.editMetadata.tagline")}
-                    lockIcon={renderLockIcon("tagline")}
-                  >
-                    {(id) => (
-                      <Input
-                        id={id}
-                        value={form.tagline}
-                        onChange={(e) => setField("tagline", e.target.value)}
-                        placeholder={t("web.item.editMetadata.noTagline")}
-                      />
-                    )}
-                  </FieldRow>
-
-                  {["movie", "series", "season", "episode"].includes(item.type) && (
-                    <MetadataTranslatePanel item={item} />
-                  )}
-
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    {ownsContentRating && (
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                      {ownsSortTitle && (
+                        <FieldRow
+                          label={t("web.item.editMetadata.sortTitle")}
+                          lockIcon={renderLockIcon("sort_title")}
+                        >
+                          {(id) => (
+                            <Input
+                              id={id}
+                              value={form.sort_title}
+                              onChange={(e) => setField("sort_title", e.target.value)}
+                            />
+                          )}
+                        </FieldRow>
+                      )}
                       <FieldRow
-                        label={t("web.item.editMetadata.contentRating")}
-                        lockIcon={renderLockIcon("content_rating")}
+                        label={t("web.item.editMetadata.originalTitle")}
+                        lockIcon={renderLockIcon("original_title")}
                       >
                         {(id) => (
                           <Input
                             id={id}
-                            value={form.content_rating}
-                            onChange={(e) => setField("content_rating", e.target.value)}
+                            value={form.original_title}
+                            onChange={(e) => setField("original_title", e.target.value)}
                           />
                         )}
                       </FieldRow>
+                    </div>
+
+                    <FieldRow
+                      label={t("web.item.editMetadata.overview")}
+                      lockIcon={renderLockIcon("overview")}
+                    >
+                      {(id) => (
+                        <Textarea
+                          id={id}
+                          value={form.overview}
+                          onChange={(e) => setField("overview", e.target.value)}
+                          rows={4}
+                          className="resize-y"
+                        />
+                      )}
+                    </FieldRow>
+
+                    <FieldRow
+                      label={t("web.item.editMetadata.tagline")}
+                      lockIcon={renderLockIcon("tagline")}
+                    >
+                      {(id) => (
+                        <Input
+                          id={id}
+                          value={form.tagline}
+                          onChange={(e) => setField("tagline", e.target.value)}
+                          placeholder={t("web.item.editMetadata.noTagline")}
+                        />
+                      )}
+                    </FieldRow>
+
+                    {["movie", "series", "season", "episode"].includes(item.type) && (
+                      <MetadataTranslatePanel item={item} />
                     )}
 
-                    {item.type === "movie" && (
-                      <FieldRow
-                        label={t("web.item.editMetadata.runtime")}
-                        lockIcon={renderLockIcon("runtime")}
-                      >
-                        {(id) => (
-                          <Input
-                            id={id}
-                            type="number"
-                            value={form.runtime || ""}
-                            onChange={(e) => setField("runtime", parseInt(e.target.value) || 0)}
-                          />
-                        )}
-                      </FieldRow>
-                    )}
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                      {ownsContentRating && (
+                        <FieldRow
+                          label={t("web.item.editMetadata.contentRating")}
+                          lockIcon={renderLockIcon("content_rating")}
+                        >
+                          {(id) => (
+                            <Input
+                              id={id}
+                              value={form.content_rating}
+                              onChange={(e) => setField("content_rating", e.target.value)}
+                            />
+                          )}
+                        </FieldRow>
+                      )}
 
-                    {item.type === "season" && (
-                      <FieldRow label={t("web.item.editMetadata.seasonNumber")}>
-                        {(id) => (
-                          <Input
-                            id={id}
-                            type="number"
-                            value={form.season_number ?? ""}
-                            onChange={(e) =>
-                              setField("season_number", parseInt(e.target.value) || undefined)
-                            }
-                          />
-                        )}
-                      </FieldRow>
-                    )}
+                      {item.type === "movie" && (
+                        <FieldRow
+                          label={t("web.item.editMetadata.runtime")}
+                          lockIcon={renderLockIcon("runtime")}
+                        >
+                          {(id) => (
+                            <Input
+                              id={id}
+                              type="number"
+                              value={form.runtime || ""}
+                              onChange={(e) => setField("runtime", parseInt(e.target.value) || 0)}
+                            />
+                          )}
+                        </FieldRow>
+                      )}
+
+                      {item.type === "season" && (
+                        <FieldRow label={t("web.item.editMetadata.seasonNumber")}>
+                          {(id) => (
+                            <Input
+                              id={id}
+                              type="number"
+                              value={form.season_number ?? ""}
+                              onChange={(e) =>
+                                setField("season_number", parseInt(e.target.value) || undefined)
+                              }
+                            />
+                          )}
+                        </FieldRow>
+                      )}
+
+                      {item.type === "episode" && (
+                        <FieldRow label={t("web.item.editMetadata.seasonNumber")}>
+                          {(id) => (
+                            <Input
+                              id={id}
+                              type="number"
+                              value={form.season_number ?? ""}
+                              disabled
+                              className="opacity-50"
+                            />
+                          )}
+                        </FieldRow>
+                      )}
+                    </div>
 
                     {item.type === "episode" && (
-                      <FieldRow label={t("web.item.editMetadata.seasonNumber")}>
-                        {(id) => (
-                          <Input
-                            id={id}
-                            type="number"
-                            value={form.season_number ?? ""}
-                            disabled
-                            className="opacity-50"
-                          />
-                        )}
-                      </FieldRow>
+                      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                        <FieldRow label={t("web.item.editMetadata.episodeNumber")}>
+                          {(id) => (
+                            <Input
+                              id={id}
+                              type="number"
+                              value={form.episode_number ?? ""}
+                              onChange={(e) =>
+                                setField("episode_number", parseInt(e.target.value) || undefined)
+                              }
+                            />
+                          )}
+                        </FieldRow>
+                        <FieldRow
+                          label={t("web.item.editMetadata.runtime")}
+                          lockIcon={renderLockIcon("runtime")}
+                        >
+                          {(id) => (
+                            <Input
+                              id={id}
+                              type="number"
+                              value={form.runtime || ""}
+                              onChange={(e) => setField("runtime", parseInt(e.target.value) || 0)}
+                            />
+                          )}
+                        </FieldRow>
+                      </div>
                     )}
                   </div>
+                )}
 
-                  {item.type === "episode" && (
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                      <FieldRow label={t("web.item.editMetadata.episodeNumber")}>
-                        {(id) => (
-                          <Input
-                            id={id}
-                            type="number"
-                            value={form.episode_number ?? ""}
-                            onChange={(e) =>
-                              setField("episode_number", parseInt(e.target.value) || undefined)
-                            }
-                          />
-                        )}
-                      </FieldRow>
-                      <FieldRow
-                        label={t("web.item.editMetadata.runtime")}
-                        lockIcon={renderLockIcon("runtime")}
-                      >
-                        {(id) => (
-                          <Input
-                            id={id}
-                            type="number"
-                            value={form.runtime || ""}
-                            onChange={(e) => setField("runtime", parseInt(e.target.value) || 0)}
-                          />
-                        )}
-                      </FieldRow>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {effectiveActiveSection === "dates" && (
-                <div className="space-y-4">
-                  {(item.type === "movie" ||
-                    item.type === "series" ||
-                    item.type === "audiobook") && (
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                      <FieldRow
-                        label={t("web.item.dialog.fieldYear")}
-                        lockIcon={renderLockIcon("year")}
-                      >
-                        {(id) => (
-                          <Input
-                            id={id}
-                            type="number"
-                            value={form.year || ""}
-                            onChange={(e) => setField("year", parseInt(e.target.value) || 0)}
-                          />
-                        )}
-                      </FieldRow>
-
-                      {(item.type === "movie" || item.type === "audiobook") && (
+                {effectiveActiveSection === "dates" && (
+                  <div className="space-y-4">
+                    {(item.type === "movie" ||
+                      item.type === "series" ||
+                      item.type === "audiobook") && (
+                      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                         <FieldRow
-                          label={t("web.item.editMetadata.releaseDate")}
-                          lockIcon={renderLockIcon("release_date")}
+                          label={t("web.item.dialog.fieldYear")}
+                          lockIcon={renderLockIcon("year")}
+                        >
+                          {(id) => (
+                            <Input
+                              id={id}
+                              type="number"
+                              value={form.year || ""}
+                              onChange={(e) => setField("year", parseInt(e.target.value) || 0)}
+                            />
+                          )}
+                        </FieldRow>
+
+                        {(item.type === "movie" || item.type === "audiobook") && (
+                          <FieldRow
+                            label={t("web.item.editMetadata.releaseDate")}
+                            lockIcon={renderLockIcon("release_date")}
+                          >
+                            {(id) => (
+                              <Input
+                                id={id}
+                                type="date"
+                                value={form.release_date}
+                                onChange={(e) => setField("release_date", e.target.value)}
+                              />
+                            )}
+                          </FieldRow>
+                        )}
+
+                        {item.type === "series" && (
+                          <FieldRow
+                            label={t("web.item.editMetadata.firstAirDate")}
+                            lockIcon={renderLockIcon("first_air_date")}
+                          >
+                            {(id) => (
+                              <Input
+                                id={id}
+                                type="date"
+                                value={form.first_air_date}
+                                onChange={(e) => setField("first_air_date", e.target.value)}
+                              />
+                            )}
+                          </FieldRow>
+                        )}
+                      </div>
+                    )}
+
+                    {item.type === "series" && (
+                      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3">
+                        <FieldRow
+                          label={t("web.item.editMetadata.lastAirDate")}
+                          lockIcon={renderLockIcon("last_air_date")}
                         >
                           {(id) => (
                             <Input
                               id={id}
                               type="date"
-                              value={form.release_date}
-                              onChange={(e) => setField("release_date", e.target.value)}
+                              value={form.last_air_date}
+                              onChange={(e) => setField("last_air_date", e.target.value)}
                             />
                           )}
                         </FieldRow>
-                      )}
-
-                      {item.type === "series" && (
                         <FieldRow
-                          label={t("web.item.editMetadata.firstAirDate")}
-                          lockIcon={renderLockIcon("first_air_date")}
+                          label={t("web.item.editMetadata.airTime")}
+                          lockIcon={renderLockIcon("air_time")}
                         >
                           {(id) => (
                             <Input
                               id={id}
-                              type="date"
-                              value={form.first_air_date}
-                              onChange={(e) => setField("first_air_date", e.target.value)}
+                              type="time"
+                              value={form.air_time}
+                              onChange={(e) => setField("air_time", e.target.value)}
                             />
                           )}
                         </FieldRow>
-                      )}
-                    </div>
-                  )}
+                        <FieldRow
+                          label={t("web.item.editMetadata.airTimezone")}
+                          lockIcon={renderLockIcon("air_timezone")}
+                        >
+                          {(id) => (
+                            <>
+                              <Input
+                                id={id}
+                                list="air-timezone-options"
+                                value={form.air_timezone}
+                                placeholder={EXAMPLE_TIMEZONE}
+                                onChange={(e) => setField("air_timezone", e.target.value)}
+                              />
+                              <datalist id="air-timezone-options">
+                                {AIR_TIMEZONES.map((timezone) => (
+                                  <option key={timezone} value={timezone} />
+                                ))}
+                              </datalist>
+                            </>
+                          )}
+                        </FieldRow>
+                      </div>
+                    )}
 
-                  {item.type === "series" && (
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3">
+                    {(item.type === "season" || item.type === "episode") && (
                       <FieldRow
-                        label={t("web.item.editMetadata.lastAirDate")}
-                        lockIcon={renderLockIcon("last_air_date")}
+                        label={t("web.item.editMetadata.airDate")}
+                        lockIcon={renderLockIcon("air_date")}
                       >
                         {(id) => (
                           <Input
                             id={id}
                             type="date"
-                            value={form.last_air_date}
-                            onChange={(e) => setField("last_air_date", e.target.value)}
+                            value={form.air_date}
+                            onChange={(e) => setField("air_date", e.target.value)}
                           />
                         )}
                       </FieldRow>
-                      <FieldRow
-                        label={t("web.item.editMetadata.airTime")}
-                        lockIcon={renderLockIcon("air_time")}
-                      >
-                        {(id) => (
-                          <Input
-                            id={id}
-                            type="time"
-                            value={form.air_time}
-                            onChange={(e) => setField("air_time", e.target.value)}
-                          />
-                        )}
-                      </FieldRow>
-                      <FieldRow
-                        label={t("web.item.editMetadata.airTimezone")}
-                        lockIcon={renderLockIcon("air_timezone")}
-                      >
-                        {(id) => (
-                          <>
-                            <Input
-                              id={id}
-                              list="air-timezone-options"
-                              value={form.air_timezone}
-                              placeholder={EXAMPLE_TIMEZONE}
-                              onChange={(e) => setField("air_timezone", e.target.value)}
-                            />
-                            <datalist id="air-timezone-options">
-                              {AIR_TIMEZONES.map((timezone) => (
-                                <option key={timezone} value={timezone} />
-                              ))}
-                            </datalist>
-                          </>
-                        )}
-                      </FieldRow>
-                    </div>
-                  )}
-
-                  {(item.type === "season" || item.type === "episode") && (
-                    <FieldRow
-                      label={t("web.item.editMetadata.airDate")}
-                      lockIcon={renderLockIcon("air_date")}
-                    >
-                      {(id) => (
-                        <Input
-                          id={id}
-                          type="date"
-                          value={form.air_date}
-                          onChange={(e) => setField("air_date", e.target.value)}
-                        />
-                      )}
-                    </FieldRow>
-                  )}
-
-                  {(item.type === "movie" || item.type === "series") && (
-                    <>
-                      <div className="text-muted-foreground pt-2 text-[0.6875rem] font-semibold tracking-wider uppercase">
-                        {t("web.item.editMetadata.ratings")}
-                      </div>
-                      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                        <FieldRow
-                          label={t("web.item.editMetadata.imdbRating")}
-                          lockIcon={renderLockIcon("rating_imdb")}
-                        >
-                          {(id) => (
-                            <Input
-                              id={id}
-                              type="number"
-                              step="0.1"
-                              min="0"
-                              max="10"
-                              value={form.rating_imdb ?? ""}
-                              onChange={(e) =>
-                                setField(
-                                  "rating_imdb",
-                                  e.target.value ? parseFloat(e.target.value) : null,
-                                )
-                              }
-                            />
-                          )}
-                        </FieldRow>
-                        <FieldRow
-                          label={t("web.item.editMetadata.tmdbRating")}
-                          lockIcon={renderLockIcon("rating_tmdb")}
-                        >
-                          {(id) => (
-                            <Input
-                              id={id}
-                              type="number"
-                              step="0.1"
-                              min="0"
-                              max="10"
-                              value={form.rating_tmdb ?? ""}
-                              onChange={(e) =>
-                                setField(
-                                  "rating_tmdb",
-                                  e.target.value ? parseFloat(e.target.value) : null,
-                                )
-                              }
-                            />
-                          )}
-                        </FieldRow>
-                        <FieldRow
-                          label={t("web.item.editMetadata.rtCritic")}
-                          lockIcon={renderLockIcon("rating_rt_critic")}
-                        >
-                          {(id) => (
-                            <Input
-                              id={id}
-                              type="number"
-                              min="0"
-                              max="100"
-                              value={form.rating_rt_critic ?? ""}
-                              onChange={(e) =>
-                                setField(
-                                  "rating_rt_critic",
-                                  e.target.value ? parseInt(e.target.value) : null,
-                                )
-                              }
-                            />
-                          )}
-                        </FieldRow>
-                        <FieldRow
-                          label={t("web.item.editMetadata.rtAudience")}
-                          lockIcon={renderLockIcon("rating_rt_audience")}
-                        >
-                          {(id) => (
-                            <Input
-                              id={id}
-                              type="number"
-                              min="0"
-                              max="100"
-                              value={form.rating_rt_audience ?? ""}
-                              onChange={(e) =>
-                                setField(
-                                  "rating_rt_audience",
-                                  e.target.value ? parseInt(e.target.value) : null,
-                                )
-                              }
-                            />
-                          )}
-                        </FieldRow>
-                      </div>
-                    </>
-                  )}
-                </div>
-              )}
-
-              {effectiveActiveSection === "tags" && (
-                <div className="space-y-4">
-                  <FieldRow
-                    label={t("web.item.editMetadata.genres")}
-                    lockIcon={renderLockIcon("genres")}
-                  >
-                    {(id) => (
-                      <TagInput
-                        id={id}
-                        value={form.genres}
-                        onChange={(v) => setField("genres", v)}
-                        placeholder={t("web.item.editMetadata.addGenre")}
-                      />
                     )}
-                  </FieldRow>
 
-                  <FieldRow
-                    label={t("web.item.editMetadata.studios")}
-                    lockIcon={renderLockIcon("studios")}
-                  >
-                    {(id) => (
-                      <TagInput
-                        id={id}
-                        value={form.studios}
-                        onChange={(v) => setField("studios", v)}
-                        placeholder={t("web.item.editMetadata.addStudio")}
-                      />
+                    {(item.type === "movie" || item.type === "series") && (
+                      <>
+                        <div className="text-muted-foreground pt-2 text-[0.6875rem] font-semibold tracking-wider uppercase">
+                          {t("web.item.editMetadata.ratings")}
+                        </div>
+                        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                          <FieldRow
+                            label={t("web.item.editMetadata.imdbRating")}
+                            lockIcon={renderLockIcon("rating_imdb")}
+                          >
+                            {(id) => (
+                              <Input
+                                id={id}
+                                type="number"
+                                step="0.1"
+                                min="0"
+                                max="10"
+                                value={form.rating_imdb ?? ""}
+                                onChange={(e) =>
+                                  setField(
+                                    "rating_imdb",
+                                    e.target.value ? parseFloat(e.target.value) : null,
+                                  )
+                                }
+                              />
+                            )}
+                          </FieldRow>
+                          <FieldRow
+                            label={t("web.item.editMetadata.tmdbRating")}
+                            lockIcon={renderLockIcon("rating_tmdb")}
+                          >
+                            {(id) => (
+                              <Input
+                                id={id}
+                                type="number"
+                                step="0.1"
+                                min="0"
+                                max="10"
+                                value={form.rating_tmdb ?? ""}
+                                onChange={(e) =>
+                                  setField(
+                                    "rating_tmdb",
+                                    e.target.value ? parseFloat(e.target.value) : null,
+                                  )
+                                }
+                              />
+                            )}
+                          </FieldRow>
+                          <FieldRow
+                            label={t("web.item.editMetadata.rtCritic")}
+                            lockIcon={renderLockIcon("rating_rt_critic")}
+                          >
+                            {(id) => (
+                              <Input
+                                id={id}
+                                type="number"
+                                min="0"
+                                max="100"
+                                value={form.rating_rt_critic ?? ""}
+                                onChange={(e) =>
+                                  setField(
+                                    "rating_rt_critic",
+                                    e.target.value ? parseInt(e.target.value) : null,
+                                  )
+                                }
+                              />
+                            )}
+                          </FieldRow>
+                          <FieldRow
+                            label={t("web.item.editMetadata.rtAudience")}
+                            lockIcon={renderLockIcon("rating_rt_audience")}
+                          >
+                            {(id) => (
+                              <Input
+                                id={id}
+                                type="number"
+                                min="0"
+                                max="100"
+                                value={form.rating_rt_audience ?? ""}
+                                onChange={(e) =>
+                                  setField(
+                                    "rating_rt_audience",
+                                    e.target.value ? parseInt(e.target.value) : null,
+                                  )
+                                }
+                              />
+                            )}
+                          </FieldRow>
+                        </div>
+                      </>
                     )}
-                  </FieldRow>
+                  </div>
+                )}
 
-                  {item.type === "series" && (
+                {effectiveActiveSection === "tags" && (
+                  <div className="space-y-4">
                     <FieldRow
-                      label={t("web.item.editMetadata.networks")}
-                      lockIcon={renderLockIcon("networks")}
+                      label={t("web.item.editMetadata.genres")}
+                      lockIcon={renderLockIcon("genres")}
                     >
                       {(id) => (
                         <TagInput
                           id={id}
-                          value={form.networks}
-                          onChange={(v) => setField("networks", v)}
-                          placeholder={t("web.item.editMetadata.addNetwork")}
+                          value={form.genres}
+                          onChange={(v) => setField("genres", v)}
+                          placeholder={t("web.item.editMetadata.addGenre")}
                         />
                       )}
                     </FieldRow>
-                  )}
 
-                  <FieldRow
-                    label={t("web.item.editMetadata.countries")}
-                    lockIcon={renderLockIcon("countries")}
+                    <FieldRow
+                      label={t("web.item.editMetadata.studios")}
+                      lockIcon={renderLockIcon("studios")}
+                    >
+                      {(id) => (
+                        <TagInput
+                          id={id}
+                          value={form.studios}
+                          onChange={(v) => setField("studios", v)}
+                          placeholder={t("web.item.editMetadata.addStudio")}
+                        />
+                      )}
+                    </FieldRow>
+
+                    {item.type === "series" && (
+                      <FieldRow
+                        label={t("web.item.editMetadata.networks")}
+                        lockIcon={renderLockIcon("networks")}
+                      >
+                        {(id) => (
+                          <TagInput
+                            id={id}
+                            value={form.networks}
+                            onChange={(v) => setField("networks", v)}
+                            placeholder={t("web.item.editMetadata.addNetwork")}
+                          />
+                        )}
+                      </FieldRow>
+                    )}
+
+                    <FieldRow
+                      label={t("web.item.editMetadata.countries")}
+                      lockIcon={renderLockIcon("countries")}
+                    >
+                      {(id) => (
+                        <TagInput
+                          id={id}
+                          value={form.countries}
+                          onChange={(v) => setField("countries", v)}
+                          placeholder={t("web.item.editMetadata.addCountry")}
+                        />
+                      )}
+                    </FieldRow>
+                  </div>
+                )}
+
+                {effectiveActiveSection === "ids" && (
+                  <div className="space-y-4">
+                    <FieldRow label={t("web.item.dialog.imdbId")}>
+                      {(id) => (
+                        <Input
+                          id={id}
+                          value={form.imdb_id}
+                          onChange={(e) => setField("imdb_id", e.target.value)}
+                          placeholder={EXAMPLE_IMDB_ID}
+                        />
+                      )}
+                    </FieldRow>
+                    <FieldRow label={t("web.item.dialog.tmdbId")}>
+                      {(id) => (
+                        <Input
+                          id={id}
+                          value={form.tmdb_id}
+                          onChange={(e) => setField("tmdb_id", e.target.value)}
+                        />
+                      )}
+                    </FieldRow>
+                    <FieldRow label={t("web.item.dialog.tvdbId")}>
+                      {(id) => (
+                        <Input
+                          id={id}
+                          value={form.tvdb_id}
+                          onChange={(e) => setField("tvdb_id", e.target.value)}
+                        />
+                      )}
+                    </FieldRow>
+                  </div>
+                )}
+
+                {canEditImages && (
+                  <div
+                    className={
+                      effectiveActiveSection === "images" ? "flex h-full flex-col" : "hidden"
+                    }
                   >
-                    {(id) => (
-                      <TagInput
-                        id={id}
-                        value={form.countries}
-                        onChange={(v) => setField("countries", v)}
-                        placeholder={t("web.item.editMetadata.addCountry")}
-                      />
-                    )}
-                  </FieldRow>
-                </div>
-              )}
-
-              {effectiveActiveSection === "ids" && (
-                <div className="space-y-4">
-                  <FieldRow label={t("web.item.dialog.imdbId")}>
-                    {(id) => (
-                      <Input
-                        id={id}
-                        value={form.imdb_id}
-                        onChange={(e) => setField("imdb_id", e.target.value)}
-                        placeholder={EXAMPLE_IMDB_ID}
-                      />
-                    )}
-                  </FieldRow>
-                  <FieldRow label={t("web.item.dialog.tmdbId")}>
-                    {(id) => (
-                      <Input
-                        id={id}
-                        value={form.tmdb_id}
-                        onChange={(e) => setField("tmdb_id", e.target.value)}
-                      />
-                    )}
-                  </FieldRow>
-                  <FieldRow label={t("web.item.dialog.tvdbId")}>
-                    {(id) => (
-                      <Input
-                        id={id}
-                        value={form.tvdb_id}
-                        onChange={(e) => setField("tvdb_id", e.target.value)}
-                      />
-                    )}
-                  </FieldRow>
-                </div>
-              )}
-
-              {canEditImages && (
-                <div
-                  className={
-                    effectiveActiveSection === "images" ? "flex h-full flex-col" : "hidden"
-                  }
-                >
-                  <ImageSelectorTab
-                    item={item}
-                    enabled={effectiveActiveSection === "images"}
-                    onImageApplied={handleImageApplied}
-                  />
-                </div>
-              )}
+                    <ImageSelectorTab
+                      item={item}
+                      enabled={effectiveActiveSection === "images"}
+                      inline={inline}
+                    />
+                  </div>
+                )}
+              </fieldset>
             </div>
           </div>
+        </div>
 
-          {/* Footer */}
-          <div className="border-border/10 flex shrink-0 flex-col-reverse gap-2 border-t px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-3.5">
-            <div className="flex min-w-0 flex-col items-start gap-1 sm:max-w-md">
-              {canResetToProvider && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setShowResetConfirm(true)}
-                  disabled={writePending || resetRefused}
-                  aria-describedby={resetRefused ? resetRefusedId : undefined}
-                  className="text-muted-foreground hover:text-foreground"
-                >
-                  {t("web.item.editMetadata.resetToProvider")}
-                </Button>
-              )}
-              {canResetToProvider && resetRefused && (
-                <p id={resetRefusedId} className="text-muted-foreground px-3 text-xs leading-snug">
-                  {t("web.item.editMetadata.resetReorderedSeries", {
-                    reset: t("web.item.editMetadata.resetToProvider"),
-                    manage: t("web.detail.actions.manage"),
-                    episode_order: t("web.detail.actions.episodeOrder"),
-                  })}
-                </p>
-              )}
-            </div>
+        {/* Footer */}
+        <div
+          className={cn(
+            "border-border/10 flex shrink-0 flex-col-reverse gap-2 border-t px-4 py-3 sm:flex-row sm:items-center sm:justify-end sm:px-5 sm:py-3.5",
+            // When wide enough, Reset sits in the section list, so the footer holds
+            // only the dialog's Cancel and Save; inline panels hide it there.
+            flush
+              ? !resetControls
+                ? "hidden"
+                : "@2xl/editor:hidden"
+              : inline && (resetInList || !resetControls) && "hidden",
+          )}
+        >
+          {(flush || !resetInList) && (
+            <div className="flex min-w-0 flex-col items-start gap-1">{resetControls}</div>
+          )}
+          {inline ? (
+            hasChanges && (
+              <FloatingSaveBar
+                title={item.title}
+                saving={savePending}
+                disabled={writePending}
+                onDiscard={() => onOpenChange(false)}
+                onSave={handleSave}
+              />
+            )
+          ) : (
             <div className="flex gap-2 max-sm:w-full">
               <Button
                 variant="outline"
@@ -878,9 +1029,9 @@ function EditMetadataForm({ item, open, onOpenChange }: EditMetadataDialogProps)
                 {savePending ? t("web.item.dialog.saving") : t("web.item.editMetadata.saveChanges")}
               </Button>
             </div>
-          </div>
-        </DialogContent>
-      </Dialog>
+          )}
+        </div>
+      </Frame>
 
       <ConfirmDialog
         open={showResetConfirm}
@@ -920,4 +1071,35 @@ function FieldRow({
       {children(id)}
     </div>
   );
+}
+
+type FrameProps = {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  children: React.ReactNode;
+};
+
+function DialogFrame({ open, onOpenChange, children }: FrameProps) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent
+        className="flex max-w-5xl flex-col gap-0 overflow-hidden p-0 sm:max-w-5xl"
+        showCloseButton
+      >
+        {children}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function InlineFrame({ children }: FrameProps) {
+  return (
+    <section className="bg-card border-border/60 flex flex-col overflow-hidden rounded-xl border">
+      {children}
+    </section>
+  );
+}
+
+function FlushFrame({ children }: FrameProps) {
+  return <div className="@container/editor flex min-h-0 flex-1 flex-col">{children}</div>;
 }

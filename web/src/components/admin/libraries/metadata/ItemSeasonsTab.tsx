@@ -1,0 +1,581 @@
+// The Seasons & episodes tab of the Edit Metadata workspace: season strip,
+// season summary card, episode list, episode edit dialog, and still lock toggle.
+import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { ImageIcon, Loader2, Lock, RotateCw } from "lucide-react";
+import { catalogKeys } from "@/hooks/queries/keys";
+import {
+  fetchCatalogSeasonEpisodes,
+  prefetchCatalogItemDetail,
+  useCatalogItemDetail,
+  useCatalogSeasonEpisodes,
+  useCatalogSeriesSeasons,
+} from "@/hooks/queries/catalogRead";
+import { ArtworkImg } from "@/components/ArrangeSeasonsRows";
+import EditMetadataDialog, { type SectionRequest } from "@/components/EditMetadataDialog";
+import { FIELD_IMAGES, FIELD_STILL, type Section } from "@/components/EditMetadataDialog.form";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Skeleton } from "@/components/ui/skeleton";
+import { numberText, useT } from "@/i18n";
+import { formatDate } from "@/lib/datetime";
+import { cn } from "@/lib/utils";
+import { ClampedBidiParagraph, RefreshErrorNotice, SlotLockToggle } from "./metadataControls";
+
+const SEPARATOR = "·";
+const FADE_IN = "animate-in fade-in duration-300 motion-reduce:animate-none";
+
+export interface SeasonSectionRequest extends SectionRequest {
+  season: number;
+}
+
+export function SeasonsEditor({
+  seriesId,
+  seasonParam,
+  onSeasonChange,
+  seasonRequest,
+  onSeasonRequestDone,
+  seriesImagesLocked,
+  initialEpisodeId,
+  onInitialEpisodeDone,
+  canEditImages,
+}: {
+  seriesId: string;
+  seasonParam: string | null;
+  onSeasonChange: (n: number) => void;
+  seasonRequest?: SeasonSectionRequest;
+  /** The season editor a request opened has closed: don't open it again. */
+  onSeasonRequestDone: () => void;
+  seriesImagesLocked: boolean;
+  initialEpisodeId?: string;
+  onInitialEpisodeDone?: () => void;
+  canEditImages: boolean;
+}) {
+  const t = useT();
+  const { data, isLoading, isError, isFetching, refetch } = useCatalogSeriesSeasons(seriesId);
+  const queryClient = useQueryClient();
+  // Hovering a season loads it, so choosing it shows its editor at once.
+  const prefetchSeason = (s: { content_id: string; season_number: number }) => {
+    void prefetchCatalogItemDetail(queryClient, s.content_id);
+    void queryClient.prefetchQuery({
+      queryKey: catalogKeys.seasonEpisodes(seriesId, s.season_number),
+      queryFn: ({ signal }) =>
+        fetchCatalogSeasonEpisodes(seriesId, s.season_number, undefined, { signal }),
+    });
+  };
+  const seasons = data?.seasons ?? [];
+  const selectedNum =
+    seasonParam !== null && seasons.some((s) => s.season_number === Number(seasonParam))
+      ? Number(seasonParam)
+      : (seasons.find((s) => s.season_number > 0) ?? seasons[0])?.season_number;
+
+  if (isLoading && !data) return <SeasonSkeleton withStrip />;
+  if (isError && seasons.length === 0) {
+    return (
+      <div
+        role="alert"
+        className="flex flex-col items-center justify-center gap-3 rounded-xl border p-8 text-center"
+      >
+        <p className="text-muted-foreground text-sm">{t("web.admin.metadata.loadFailed")}</p>
+        <Button size="sm" variant="outline" disabled={isFetching} onClick={() => void refetch()}>
+          {t("web.admin.metadata.retry")}
+        </Button>
+      </div>
+    );
+  }
+  if (seasons.length === 0)
+    return <p className="text-muted-foreground text-sm">{t("web.admin.metadata.noSeasons")}</p>;
+
+  return (
+    <div className="@container/seasons space-y-5">
+      {isError && <RefreshErrorNotice isFetching={isFetching} onRetry={() => void refetch()} />}
+      <div className="-mx-1.5 flex gap-3 overflow-x-auto px-1.5 pt-1.5 pb-2">
+        {seasons.map((s) => {
+          const active = s.season_number === selectedNum;
+          return (
+            <button
+              key={s.content_id}
+              type="button"
+              onClick={() => onSeasonChange(s.season_number)}
+              onPointerEnter={() => prefetchSeason(s)}
+              onFocus={() => prefetchSeason(s)}
+              aria-pressed={active}
+              className="group w-24 shrink-0 text-start sm:w-28"
+            >
+              <div
+                className={cn(
+                  "bg-muted aspect-[2/3] overflow-hidden rounded-lg ring-2 ring-offset-2 ring-offset-[var(--background)] transition",
+                  active ? "ring-foreground" : "group-hover:ring-border ring-transparent",
+                )}
+              >
+                <ArtworkImg src={s.poster_url} className="h-full w-full object-cover" />
+              </div>
+              <div
+                dir="auto"
+                className={cn(
+                  "bidi-text mt-1.5 truncate text-xs font-medium",
+                  active ? "text-foreground" : "text-muted-foreground",
+                )}
+              >
+                {s.title}
+              </div>
+              <div className="text-muted-foreground text-[0.6875rem]">
+                {t("web.admin.metadata.episodeCount", { count: numberText(s.episode_count) })}
+              </div>
+            </button>
+          );
+        })}
+      </div>
+
+      {seasons
+        .filter((s) => s.season_number === selectedNum)
+        .map((s) => (
+          <SeasonBlock
+            key={s.content_id}
+            seriesId={seriesId}
+            contentId={s.content_id}
+            seasonNum={s.season_number}
+            sectionRequest={seasonRequest?.season === s.season_number ? seasonRequest : undefined}
+            onSectionRequestDone={onSeasonRequestDone}
+            seriesImagesLocked={seriesImagesLocked}
+            initialEpisodeId={initialEpisodeId}
+            onInitialEpisodeDone={onInitialEpisodeDone}
+            canEditImages={canEditImages}
+          />
+        ))}
+    </div>
+  );
+}
+
+// A season's summary and its episodes. The season's own editor opens in a
+// dialog, as an episode's does, so the episodes stay in view.
+function SeasonBlock({
+  seriesId,
+  contentId,
+  seasonNum,
+  sectionRequest,
+  onSectionRequestDone,
+  seriesImagesLocked,
+  initialEpisodeId,
+  onInitialEpisodeDone,
+  canEditImages,
+}: {
+  seriesId: string;
+  contentId: string;
+  seasonNum: number;
+  sectionRequest?: SectionRequest;
+  onSectionRequestDone: () => void;
+  seriesImagesLocked: boolean;
+  initialEpisodeId?: string;
+  onInitialEpisodeDone?: () => void;
+  canEditImages: boolean;
+}) {
+  const t = useT();
+  const {
+    data: season,
+    isLoading: seasonLoading,
+    isError: seasonError,
+    isFetching: seasonFetching,
+    refetch: refetchSeason,
+  } = useCatalogItemDetail(contentId);
+  const episodes = useCatalogSeasonEpisodes(seriesId, seasonNum);
+  // A request opens this season's editor: the Artwork tab's Change, or Edit
+  // Metadata on the season's page. It may arrive with the block's first
+  // render, when choosing it also switched seasons.
+  const [editing, setEditing] = useState<{ request?: SectionRequest } | null>(
+    sectionRequest ? { request: sectionRequest } : null,
+  );
+  const [seenRequest, setSeenRequest] = useState(sectionRequest);
+  if (sectionRequest !== seenRequest) {
+    setSeenRequest(sectionRequest);
+    if (sectionRequest) setEditing({ request: sectionRequest });
+  }
+  if (seasonLoading && !season) return <SeasonSkeleton />;
+  if (!season) {
+    return (
+      <div
+        role="alert"
+        className="flex flex-col items-center justify-center gap-3 rounded-xl border p-8 text-center"
+      >
+        <p className="text-muted-foreground text-sm">{t("web.admin.metadata.loadFailed")}</p>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={seasonFetching}
+          onClick={() => void refetchSeason()}
+        >
+          {t("web.admin.metadata.retry")}
+        </Button>
+      </div>
+    );
+  }
+  const locked = season.locked_fields?.length ?? 0;
+  const episodeCount = episodes.data?.episodes.length;
+  return (
+    <div className={cn("space-y-4", FADE_IN)}>
+      {seasonError && (
+        <RefreshErrorNotice isFetching={seasonFetching} onRetry={() => void refetchSeason()} />
+      )}
+      <section className="bg-muted/20 border-border/60 flex flex-col gap-3 rounded-xl border px-4 py-3 @xl/seasons:flex-row @xl/seasons:items-center @xl/seasons:justify-between">
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+            <h3 dir="auto" className="bidi-text text-base font-semibold">
+              {season.title}
+            </h3>
+            <div className="text-muted-foreground flex flex-wrap items-center gap-x-1.5 text-xs">
+              {season.air_date ? <span>{formatDate(season.air_date, "medium")}</span> : null}
+              {episodeCount !== undefined ? (
+                <>
+                  {season.air_date ? <span aria-hidden>{SEPARATOR}</span> : null}
+                  <span>
+                    {t("web.admin.metadata.episodeCount", {
+                      count: numberText(episodeCount),
+                    })}
+                  </span>
+                </>
+              ) : null}
+              {locked > 0 && (
+                <>
+                  {season.air_date || episodeCount !== undefined ? (
+                    <span aria-hidden>{SEPARATOR}</span>
+                  ) : null}
+                  <span className="inline-flex items-center gap-1 font-medium text-amber-800 dark:text-amber-300">
+                    <Lock className="size-3" aria-hidden />
+                    {t("web.admin.metadata.lockedFields", { count: numberText(locked) })}
+                  </span>
+                </>
+              )}
+            </div>
+          </div>
+          {season.overview ? (
+            <ClampedBidiParagraph
+              text={season.overview}
+              className="text-muted-foreground mt-1.5 max-w-prose text-sm"
+            />
+          ) : null}
+        </div>
+        <div className="flex shrink-0 flex-wrap gap-2">
+          <Button size="sm" variant="outline" onClick={() => setEditing({})}>
+            {t("web.admin.metadata.editSeason")}
+          </Button>
+          {canEditImages && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setEditing({ request: { section: "images" } })}
+            >
+              <ImageIcon className="me-1 size-3.5" aria-hidden />
+              {t("web.admin.metadata.changeArtwork")}
+            </Button>
+          )}
+        </div>
+      </section>
+      {editing && (
+        <EditMetadataDialog
+          item={season}
+          open
+          onOpenChange={(open) => {
+            if (open) return;
+            if (editing.request) onSectionRequestDone();
+            setEditing(null);
+          }}
+          sectionRequest={editing.request}
+          banner={
+            seasonError ? (
+              <RefreshErrorNotice
+                isFetching={seasonFetching}
+                onRetry={() => void refetchSeason()}
+              />
+            ) : undefined
+          }
+        />
+      )}
+      <EpisodeList
+        seriesId={seriesId}
+        seasonNum={seasonNum}
+        seriesImagesLocked={seriesImagesLocked}
+        initialEpisodeId={initialEpisodeId}
+        onInitialEpisodeDone={onInitialEpisodeDone}
+        canEditImages={canEditImages}
+      />
+    </div>
+  );
+}
+
+function SeasonSkeleton({ withStrip = false }: { withStrip?: boolean }) {
+  return (
+    <div className="space-y-5" aria-busy>
+      {withStrip && (
+        <div className="flex gap-3 pt-1.5">
+          {Array.from({ length: 3 }, (_, i) => (
+            <Skeleton key={i} className="aspect-[2/3] w-24 rounded-lg" />
+          ))}
+        </div>
+      )}
+      <Skeleton className="h-[140px] w-full rounded-xl sm:h-[156px]" />
+      {Array.from({ length: 3 }, (_, i) => (
+        <Skeleton key={i} className="h-[110px] w-full rounded-xl" />
+      ))}
+    </div>
+  );
+}
+
+function EpisodeList({
+  seriesId,
+  seasonNum,
+  seriesImagesLocked,
+  initialEpisodeId,
+  onInitialEpisodeDone,
+  canEditImages,
+}: {
+  seriesId: string;
+  seasonNum: number;
+  seriesImagesLocked: boolean;
+  /** Opens this episode's editor on mount, for Edit Metadata on its page. */
+  initialEpisodeId?: string;
+  onInitialEpisodeDone?: () => void;
+  canEditImages: boolean;
+}) {
+  const t = useT();
+  const queryClient = useQueryClient();
+  const { data, isLoading, isError, isFetching, refetch } = useCatalogSeasonEpisodes(
+    seriesId,
+    seasonNum,
+  );
+  // The episode being edited, in a dialog so the list doesn't shift. Episodes
+  // opened once show their still lock; only they load their detail.
+  const [editing, setEditing] = useState<{ id: string; request?: SectionRequest } | null>(
+    initialEpisodeId ? { id: initialEpisodeId } : null,
+  );
+  const [opened, setOpened] = useState<string[]>(initialEpisodeId ? [initialEpisodeId] : []);
+  const episodes = data?.episodes ?? [];
+  const edit = (id: string, section?: Section) => {
+    setEditing({ id, request: section ? { section } : undefined });
+    if (!opened.includes(id)) setOpened([...opened, id]);
+  };
+  // Hovering a row loads the episode, so its editor opens without a wait.
+  const prefetch = (id: string) => void prefetchCatalogItemDetail(queryClient, id);
+
+  return (
+    <section className="space-y-2">
+      <h3 className="text-muted-foreground px-1 text-xs font-semibold tracking-wide uppercase">
+        {t("web.admin.metadata.episodes")}
+      </h3>
+      {isError && data && (
+        <RefreshErrorNotice isFetching={isFetching} onRetry={() => void refetch()} />
+      )}
+      {isLoading && !data ? (
+        <div className="space-y-2" aria-busy>
+          {Array.from({ length: 3 }, (_, i) => (
+            <Skeleton key={i} className="h-[110px] w-full rounded-xl" />
+          ))}
+        </div>
+      ) : isError && !data ? (
+        <div
+          role="alert"
+          className="flex flex-col items-center justify-center gap-3 rounded-xl border p-6 text-center"
+        >
+          <p className="text-muted-foreground text-sm">{t("web.admin.metadata.loadFailed")}</p>
+          <Button size="sm" variant="outline" disabled={isFetching} onClick={() => void refetch()}>
+            {t("web.admin.metadata.retry")}
+          </Button>
+        </div>
+      ) : (
+        <ul className="space-y-2">
+          {episodes.map((ep) => (
+            <li
+              key={ep.content_id}
+              onPointerEnter={() => prefetch(ep.content_id)}
+              onFocus={() => prefetch(ep.content_id)}
+              className="bg-muted/20 border-border/60 overflow-hidden rounded-xl border"
+            >
+              <div className="flex flex-col gap-3 p-3 @lg/seasons:flex-row @lg/seasons:items-start @lg/seasons:gap-4">
+                <div className="bg-muted relative aspect-video w-full shrink-0 overflow-hidden rounded-md @lg/seasons:w-48 @3xl/seasons:w-56">
+                  <ArtworkImg src={ep.still_url} className="h-full w-full object-cover" />
+                  {opened.includes(ep.content_id) && (
+                    <EpisodeStillLock
+                      contentId={ep.content_id}
+                      seriesImagesLocked={seriesImagesLocked}
+                    />
+                  )}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap gap-x-1.5 text-sm font-medium">
+                    <span className="text-muted-foreground tabular-nums">
+                      {t("web.admin.metadata.episodeNumber", {
+                        number: numberText(ep.episode_number),
+                      })}
+                    </span>
+                    <span aria-hidden>{SEPARATOR}</span>
+                    <span dir="auto" className="bidi-text">
+                      {ep.title ||
+                        t("web.admin.metadata.episodeFallback", {
+                          number: numberText(ep.episode_number),
+                        })}
+                    </span>
+                  </div>
+                  {ep.overview ? (
+                    <ClampedBidiParagraph
+                      text={ep.overview}
+                      className="text-muted-foreground mt-1 text-sm"
+                    />
+                  ) : (
+                    <p className="text-muted-foreground mt-1 line-clamp-2 text-sm">
+                      {t("web.admin.metadata.noOverview")}
+                    </p>
+                  )}
+                  <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                    <Button size="sm" variant="outline" onClick={() => edit(ep.content_id)}>
+                      {t("web.admin.metadata.editEpisode")}
+                    </Button>
+                    {canEditImages && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => edit(ep.content_id, "images")}
+                      >
+                        <ImageIcon className="me-1 size-3.5" aria-hidden />
+                        {t("web.admin.metadata.changeStill")}
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {editing && (
+        <EpisodeEditDialog
+          key={editing.id}
+          contentId={editing.id}
+          sectionRequest={editing.request}
+          onClose={() => {
+            if (editing.id === initialEpisodeId) onInitialEpisodeDone?.();
+            setEditing(null);
+          }}
+        />
+      )}
+    </section>
+  );
+}
+
+// The episode editor, the item page's Edit Metadata dialog. It opens once the
+// episode has loaded, which a hover on its row usually did already.
+function EpisodeEditDialog({
+  contentId,
+  sectionRequest,
+  onClose,
+}: {
+  contentId: string;
+  sectionRequest?: SectionRequest;
+  onClose: () => void;
+}) {
+  const t = useT();
+  const {
+    data: episode,
+    isLoading,
+    isError,
+    isFetching,
+    refetch,
+  } = useCatalogItemDetail(contentId);
+  if (episode) {
+    return (
+      <EditMetadataDialog
+        item={episode}
+        open
+        onOpenChange={(open) => !open && onClose()}
+        sectionRequest={sectionRequest}
+        banner={
+          isError ? (
+            <RefreshErrorNotice isFetching={isFetching} onRetry={() => void refetch()} />
+          ) : undefined
+        }
+      />
+    );
+  }
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{t("web.admin.metadata.editEpisode")}</DialogTitle>
+          <DialogDescription className="sr-only">
+            {isError ? t("web.admin.metadata.loadFailed") : t("web.admin.metadata.loading")}
+          </DialogDescription>
+        </DialogHeader>
+        {isLoading && !isError ? (
+          <div className="text-muted-foreground flex items-center justify-center gap-2 py-8 text-sm">
+            <Loader2 className="size-4 animate-spin" aria-hidden />
+            <span>{t("web.admin.metadata.loading")}</span>
+          </div>
+        ) : (
+          <div role="alert" className="space-y-4 py-2">
+            <p className="text-muted-foreground text-sm">{t("web.admin.metadata.loadFailed")}</p>
+            <DialogFooter>
+              <Button variant="outline" size="sm" onClick={onClose}>
+                {t("web.ui.close")}
+              </Button>
+              <Button size="sm" disabled={isFetching} onClick={() => void refetch()}>
+                {t("web.admin.metadata.retry")}
+              </Button>
+            </DialogFooter>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// The still's own lock, on the episode row. A series' "Lock all artwork"
+// covers it too; that lock is changed on the Artwork tab.
+function EpisodeStillLock({
+  contentId,
+  seriesImagesLocked,
+}: {
+  contentId: string;
+  seriesImagesLocked: boolean;
+}) {
+  const t = useT();
+  const { data: episode, isError, isFetching, refetch } = useCatalogItemDetail(contentId);
+  if (!episode && !isError) return null;
+  const episodeImagesLocked = episode?.locked_fields?.includes(FIELD_IMAGES) ?? false;
+  return (
+    <div className="absolute end-1.5 top-1.5 flex items-center gap-1">
+      {isError && (
+        <span role="alert" className="inline-flex">
+          <button
+            type="button"
+            disabled={isFetching}
+            title={t("web.admin.metadata.loadFailed")}
+            onClick={() => void refetch()}
+            className="bg-destructive-fill text-destructive-foreground focus-visible:ring-ring/50 inline-flex min-h-6 items-center gap-1 rounded-md px-1.5 text-[0.625rem] font-medium outline-none focus-visible:ring-[3px] disabled:opacity-50"
+          >
+            <RotateCw className={cn("size-3", isFetching && "animate-spin")} aria-hidden />
+            {t("web.admin.metadata.retry")}
+          </button>
+        </span>
+      )}
+      {episode && (
+        <SlotLockToggle
+          owner={episode}
+          field={FIELD_STILL}
+          inheritedLock={seriesImagesLocked || episodeImagesLocked}
+          label={t("web.admin.metadata.lock.still")}
+          lockedHint={t("web.admin.metadata.lock.stillLockedHint")}
+          unlockedHint={t("web.admin.metadata.lock.stillUnlockedHint")}
+          className="bg-black/75 backdrop-blur-sm"
+          stateClassName={(locked) =>
+            locked ? "text-amber-300 hover:text-amber-200" : "text-white/85 hover:text-white"
+          }
+        />
+      )}
+    </div>
+  );
+}

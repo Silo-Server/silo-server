@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -417,6 +418,11 @@ type poolHarness struct {
 	queue   []*Artifact
 	running map[string]chan struct{}
 	started int
+	// claimErr, when set, fails the next claim once.
+	claimErr error
+	// expired, when set, makes every running job claimable again, as a
+	// running row is once its lease lapses.
+	expired bool
 }
 
 func newPoolHarness(jobs, limit int) *poolHarness {
@@ -428,9 +434,20 @@ func newPoolHarness(jobs, limit int) *poolHarness {
 	return h
 }
 
-func (h *poolHarness) claim(context.Context) (*Artifact, error) {
+func (h *poolHarness) claim(_ context.Context, running []string) (*Artifact, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	if err := h.claimErr; err != nil {
+		h.claimErr = nil
+		return nil, err
+	}
+	if h.expired {
+		for id := range h.running {
+			if !slices.Contains(running, id) {
+				return &Artifact{ID: id}, nil
+			}
+		}
+	}
 	if len(h.queue) == 0 {
 		return nil, ErrNoArtifactJob
 	}
@@ -453,6 +470,12 @@ func (h *poolHarness) run(ctx context.Context, a *Artifact) {
 	}
 	h.mu.Lock()
 	delete(h.running, a.ID)
+	h.mu.Unlock()
+}
+
+func (h *poolHarness) enqueue(id string) {
+	h.mu.Lock()
+	h.queue = append(h.queue, &Artifact{ID: id})
 	h.mu.Unlock()
 }
 
@@ -506,6 +529,103 @@ func TestDrainPoolAppliesRaisedLimitToRunningQueue(t *testing.T) {
 		}
 		if err := <-done; err != nil {
 			t.Fatalf("drainPool: %v", err)
+		}
+	})
+}
+
+// A job queued after the queue ran empty, while an earlier job still encodes,
+// takes a free slot at once instead of waiting for that encode to finish.
+func TestDrainPoolClaimsJobQueuedWhileOthersRun(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newPoolHarness(1, 2)
+		done := h.start(t)
+		if running, _ := h.counts(); running != 1 {
+			t.Fatalf("running = %d with one queued job, want 1", running)
+		}
+
+		h.enqueue("late")
+		settle()
+		if running, started := h.counts(); running != 2 || started != 2 {
+			t.Fatalf("after queuing a job beside a running one: running = %d, started = %d; want 2, 2", running, started)
+		}
+
+		for range 2 {
+			h.finishOne()
+			settle()
+		}
+		if err := <-done; err != nil {
+			t.Fatalf("drainPool: %v", err)
+		}
+	})
+}
+
+// A failed claim while a job runs, such as a database blip, doesn't stop the
+// pool claiming: a job queued after it still starts beside the running one.
+func TestDrainPoolRetriesFailedClaimWhileJobsRun(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newPoolHarness(1, 2)
+		done := h.start(t)
+		h.mu.Lock()
+		h.claimErr = errors.New("connection reset")
+		h.mu.Unlock()
+		settle()
+
+		h.enqueue("late")
+		settle()
+		if running, started := h.counts(); running != 2 || started != 2 {
+			t.Fatalf("after a failed claim: running = %d, started = %d; want 2, 2", running, started)
+		}
+
+		for range 2 {
+			h.finishOne()
+			settle()
+		}
+		if err := <-done; err != nil {
+			t.Fatalf("drainPool: %v", err)
+		}
+	})
+}
+
+// A running job whose lease lapsed, as when its heartbeat failed through a
+// database outage, is claimable again. The pool must not claim and start it a
+// second time, which would encode the same output path twice.
+func TestDrainPoolDoesNotReclaimItsRunningJob(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newPoolHarness(1, 2)
+		done := h.start(t)
+		h.mu.Lock()
+		h.expired = true
+		h.mu.Unlock()
+		settle()
+		if running, started := h.counts(); running != 1 || started != 1 {
+			t.Fatalf("after its lease lapsed: running = %d, started = %d; want 1, 1", running, started)
+		}
+
+		h.finishOne()
+		settle()
+		if err := <-done; err != nil {
+			t.Fatalf("drainPool: %v", err)
+		}
+	})
+}
+
+// Shutdown while the queue is empty and a job still runs ends the pool and
+// its worker; synctest fails the test if either goroutine is left behind.
+func TestDrainPoolStopsOnCancelWhileJobsRun(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newPoolHarness(1, 2)
+		ctx, cancel := context.WithCancel(t.Context())
+		done := make(chan error, 1)
+		go func() {
+			done <- drainPool(ctx, func() int { return int(h.limit.Load()) }, prepareLimitRecheck, h.claim, h.run)
+		}()
+		settle()
+		cancel()
+		if err := <-done; !errors.Is(err, context.Canceled) {
+			t.Fatalf("drainPool after cancel = %v, want context.Canceled", err)
+		}
+		if running, _ := h.counts(); running != 0 {
+			t.Fatalf("running = %d after drainPool returned, want 0", running)
 		}
 	})
 }

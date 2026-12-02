@@ -68,7 +68,7 @@ Supported:
 |---|---|
 | Sampling mode | `Window` (start and duration; `KeyframesOnly` decodes only video keyframes and needs `Stats`), `Samples` (the keyframe at or before each of a list of times; `Stats` or `Sheets`), `At` (the frame at a time; `Images` only) |
 | Outputs | `Audio.Fingerprint` (raw Chromaprint points), `Audio.Silence` (silencedetect intervals, on the source's channels or, with `Stereo`, on its stereo downmix), `Audio.Speech` (speech-band level every 10 ms), `Stats` (per-frame picture statistics), `Images` (JPEG images), `Sheets` (JPEG sprite sheets of the samples) |
-| Attempts | software; hardware (QSV, VAAPI, VideoToolbox) for requests with a video output (`Images`, `Stats`, or `Sheets`), and NVENC's CUDA decoder for `Sheets`; see [Hardware decode](#hardware-decode) |
+| Attempts | software; hardware (QSV, VAAPI, VideoToolbox) for requests with a video output (`Images`, `Stats`, or `Sheets`), and NVENC's CUDA decoder for `Images` and `Sheets`; see [Hardware decode](#hardware-decode) |
 
 Audio and `Stats` may share one run: ffmpeg reads the input once and writes
 the audio output first and the statistics of the first video stream
@@ -196,26 +196,30 @@ An attempt with `Hardware` set decodes the request's video on the runner's
 configured pair until the playback probe cache is invalidated, and asks again
 after `HardwareRetryInterval` when `auto` resolved to no hardware; credits
 detection uses one. QSV, VAAPI, and VideoToolbox decode
-every video output (`SupportsHardwareDecode`); NVENC decodes only `Sheets`
-(`SupportsHardwareSheets`), on CUDA, so the stats chains cached intro
-fingerprints come from and the chapter-thumbnail images stay as they were. A
+every video output (`SupportsHardwareDecode`); NVENC decodes `Images`
+(`SupportsHardwareImages`) and `Sheets` (`SupportsHardwareSheets`) on CUDA,
+leaving the stats chains cached intro fingerprints come from unchanged. A
 hardware attempt needs a video output (`Images`, `Stats`, or `Sheets`); one
 whose output its accelerator does not decode fails as `unsupported` without
 starting ffmpeg. Audio in the same run always decodes in software.
 
 - QSV and VAAPI decode into VAAPI surfaces on a render device. QSV
   initializes its VAAPI parent device the way playback does
-  (`tonemap.QSVInitDeviceArgs`) and decodes through it.
+  (`tonemap.QSVInitDeviceArgs`) and decodes through it. Intel OpenCL HDR image
+  tone mapping also derives an OpenCL device (`opencl=ocl@va` or
+  `opencl=ocl@hw`).
 - NVENC decodes into CUDA surfaces on the CUDA device `HWDevice` names (an
   index, or the default when empty), declared as the filters' device too:
   `-init_hw_device cuda=cu[:N] -filter_hw_device cu -hwaccel cuda
   -hwaccel_output_format cuda`.
-- VideoToolbox decodes `Images` into system-memory frames, so software
-  filters apply to them directly. `Stats` asks for VideoToolbox surfaces
-  (`-hwaccel_output_format videotoolbox_vld`) and downloads them, because
-  only surfaces prove the decode ran on hardware: given a stream VideoToolbox
-  cannot decode, such as VP8, plain `-hwaccel videotoolbox` quietly decodes
-  in software, while the download of a software frame fails the attempt.
+- VideoToolbox decodes plain SDR (`ToneMap == nil`) and software-converted HDR
+  `Images` into system-memory frames so software filters apply directly, and
+  asks for VideoToolbox surfaces (`-hwaccel_output_format videotoolbox_vld`)
+  when converting standard HDR or classified SDR base layers through `scale_vt`
+  (when `scale_vt` and `hwdownload` are available) or running `Stats`. For
+  `Stats`, surfaces also prove the decode ran on hardware: given a stream
+  VideoToolbox cannot decode, such as VP8, plain `-hwaccel videotoolbox` quietly
+  decodes in software, while the download of a software frame fails the attempt.
 - Each hardware attempt reserves one device through
   `playback.AcquireHWDevice`, falling back to `playback.PickRenderDevice` for
   QSV and VAAPI, before its timeout starts, and releases it when the attempt ends, before
@@ -282,40 +286,79 @@ non-square-pixel video, such as 1440x1080 HDV or a DVD rip, comes out at its
 display width instead of squeezed. A square-pixel source, or one without a
 sample aspect ratio, scales to its own size, which ffmpeg passes through
 unchanged; a ratio outside 1:4 to 4:1 is taken for bad metadata and ignored.
-`ImageOutput.Width` then scales the image to an even width, keeping the
-aspect ratio; zero keeps that display size.
+`ImageOutput.Width` then caps the image to at most that even width with area
+scaling, keeping the aspect ratio and leaving narrower sources at their own
+width; zero keeps that display size. Every image chain converts to full-range
+BT.601 4:2:0 (`out_range=full:out_color_matrix=bt601,format=yuvj420p`) so JFIF
+decoders render BT.709 and tone-mapped frames without matrix or range shift.
 
-A hardware image attempt downloads VAAPI surfaces as NV12
-(`hwdownload,format=nv12`) before any scaling; see
-[Hardware decode](#hardware-decode).
+Hardware image attempts convert GPU surfaces (VAAPI, QSV, CUDA) on the GPU
+before downloading — scaling down to `4 * Width` when `Width > 0`, into NV12
+for SDR (`scale_vaapi` / `scale_cuda` + `hwdownload,format=nv12`) or P010 when
+handing HDR frames to software tone mapping (`hwdownload,format=p010le`).
 
-`ImageOutput.ToneMap` converts an HDR source to SDR with the tone-map chains
-chapter thumbnails have always used, kept byte for byte; they differ from the
-playback chains in `tonemap`. VAAPI and QSV tone map on the GPU
-(`procamp_vaapi` and `tonemap_vaapi` before the download). Software attempts
-and VideoToolbox attempts tone map in software, which only happens with
-`ToneMap.AllowSoftware`; otherwise the attempt fails as `unsupported` before
-ffmpeg starts. The software chain is `tonemapx` (BT.2390) when the binary
-lists it and the standard `tonemap` filter's Hable curve otherwise, and both
-need `zscale`. The runner loads the capabilities for that choice once per
-run, when the first attempt that needs them starts, so a hardware attempt
-that succeeds never loads them. A failed load fails the attempt as
-`capabilities`, a missing filter as `unsupported`.
+`ImageOutput.ToneMap` converts an HDR source to SDR using `ToneMap.Source`
+(`tonemap.SourceKind`), without legacy `procamp_vaapi` or `tonemap_vaapi`:
+
+- Classified sources (`ToneMap.Source != ""`) use verified GPU tone mapping
+  when the accelerator and FFmpeg binary support the signal: OpenCL
+  (`tonemap_opencl`, BT.2390 with `peak=100:desat=0` and `apply_dovi` for
+  Dolby Vision) on Intel QSV and Intel VAAPI; `tonemap_cuda` on NVENC; and
+  `scale_vt` on VideoToolbox for standard HDR/SDR-base signals. `LoadCapabilities`
+  probes `-h filter=tonemap_opencl` and `-h filter=tonemap_cuda` for `bt2390`
+  and `apply_dovi` so stock FFmpeg builds that ship upstream `tonemap_opencl`
+  without Jellyfin's options do not select the OpenCL plan. SDR base layers
+  (`SourceSDRBT709`, `SourceSDRBT2020`) on non-VideoToolbox backends normalize
+  gamut via `zscale` (`tonemap.SoftwareConversionFilter`), since `scale_vaapi`
+  leaves BT.2020 primaries unconverted on Intel.
+- When no verified GPU tone mapper can handle the signal (stock FFmpeg without
+  `tonemap_cuda` or `tonemap_opencl`, non-Intel VAAPI such as AMD, full-range
+  PQ, or Dolby Vision Profile 5 on VideoToolbox), hardware attempts still
+  decode on the GPU — with VAAPI, QSV, and CUDA prescaling GPU surfaces before
+  download, while VideoToolbox delivers system-memory frames directly — before
+  converting in software with `tonemap.SoftwareConversionFilter` (no HDR
+  side-data deletion, since MJPEG writes no HDR side data and stock FFmpeg 6.1
+  lacks `DOVI_RPU_BUFFER` in `sidedata`).
+- A hardware attempt with an empty `Source` treats the input as `SourcePQ`.
+  An older core talking to a newer transcode node during a rolling upgrade
+  sends no `Source`, and the current core sends none for an HDR file whose
+  catalog facts `tonemap.SampledFrameSource` cannot classify. A node with a
+  verified GPU tone mapper keeps converting on the GPU. One without it
+  (non-Intel VAAPI, or an FFmpeg without Jellyfin's `tonemap_opencl` or
+  `tonemap_cuda` options) converts in software when that is allowed and
+  otherwise refuses, where the removed `tonemap_vaapi` chain converted on the
+  GPU. Software attempts with an empty `Source` keep the best-effort chain.
+- Software luminance tone mapping requires `ToneMap.AllowSoftware` (SDR base
+  layers only normalize gamut with `zscale`, so they remain allowed);
+  otherwise the attempt fails before ffmpeg starts as `unsupported` wrapping
+  `ErrToneMapUnsupported`.
+- When `ImageOutput.Width > 0` and tone mapping runs in software, frames are
+  scaled down to the display width before tone mapping so CPU conversion only
+  touches thumbnail-sized pixels.
+- The runner caches capabilities once per run so a hardware attempt falling
+  back to software does not reload them. A failed load fails the attempt as
+  `capabilities`, a missing filter (such as Dolby Vision Profile 5 without
+  `tonemapx`) as `unsupported`.
 
 Chapter thumbnails keep their own attempt plan and failure reasons on top of
-this: a hardware-capable backend tries hardware and then software (unless
-software tone mapping is needed but not allowed), another configured backend
-such as NVENC tries an SDR frame twice in software, and no backend tries once
-in software. `chapterthumbs` maps each failed attempt to the reasons it
-persists (`decode_invalid_data`, `tonemap_unsupported`, `ffmpeg_probe_failed`,
-`hw_killed`, `hw_timeout`, `cpu_timeout`, `chapter_extract_failed`) with its
-own log rules rather than `Classify`, because those reasons decide per-file
-backoff. Its `Runner.Fallback` ends the run only after a hardware attempt
-that found invalid data or whose VideoToolbox software tone mapping was
-refused; every other failure moves on to the next planned attempt. When a
-frame was extracted but encoding or storing its image fails, the chapter
-records `chapter_upload_failed` and backs off on its own; the file is not
-marked failed.
+this: a hardware-capable backend (QSV, VAAPI, VideoToolbox, or NVENC) tries
+hardware and then software (unless HDR luminance tone mapping is needed and
+software tone mapping is not allowed), another configured backend tries an SDR
+frame twice in software, and no backend tries once in software. Chapter and marker thumbnails
+pass the configured `playback.preview_image_width` as `Width`; `ExtractStill`
+keeps `Width == 0` for full-resolution extra stills and frame posters and
+returns `ErrHDRDisabled` when `playback.chapter_thumbnail_hdr_policy` is
+`disabled` on an HDR file. `chapterthumbs` maps each failed attempt to the
+reasons it persists (`decode_invalid_data`, `tonemap_unsupported`,
+`ffmpeg_probe_failed`, `hw_killed`, `hw_timeout`, `cpu_timeout`,
+`chapter_extract_failed`) with its own log rules rather than `Classify`,
+because those reasons decide per-file backoff. Its `Runner.Fallback` ends the
+run after a hardware attempt that found invalid data or whose tone mapping was
+refused before ffmpeg started (`ErrToneMapUnsupported` or `capabilities`);
+every other failure (including a missing render device or an unsupported codec)
+moves on to the next planned attempt. When a frame was extracted but encoding
+or storing its image fails, the chapter records `chapter_upload_failed` and
+backs off on its own; the file is not marked failed.
 
 One extracted frame is bounded twice. `-max_pixels` before `-i` stops the
 decoder on a picture over `MaxImagePixels` (100 megapixels), and the runner
@@ -390,10 +433,9 @@ must use the returned height and reject chunks whose geometry differs.
   (Profile 5, compatibility id 0) without `tonemapx`, or one that does not
   allow software tone mapping, fails as `unsupported` before ffmpeg starts,
   so it makes no sheets rather than green and magenta ones. A base that is
-  already SDR only changes gamut. Without `Source` the [Images](#images)
-  chains apply, as best effort for sources whose catalog facts cannot be
-  classified; CUDA has none of those, so its attempt is `unsupported`. Images
-  take no `Source`.
+  already SDR only changes gamut. Without `Source` the best-effort chains apply
+  for sources whose catalog facts cannot be classified; CUDA sheets require
+  `Source`.
 - `metadata=print` logs a frame only when it carries metadata, so
   `metadata=mode=add` gives every frame a `sample` entry of -1 unless its
   packet was tagged. The log then counts every frame on stdout, and the Nth

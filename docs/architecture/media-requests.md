@@ -114,8 +114,10 @@ records the route that sent it. A server a route sends to cannot be deleted
 until the route stops using it, so deleting a server never silently reroutes
 titles. An enabled server with queued or downloading targets cannot be deleted
 either, since it can still finish them. A disabled server is never asked about
-its targets again, so deleting one fails its queued and downloading targets and
-settles their requests from what is left, leaving them retryable. A server also
+its targets again, and no plugin reports on a server whose installation is gone
+(after [rebinding](#without-a-router), which a delete runs first), so deleting
+either one fails its queued and downloading targets and settles their requests
+from what is left, leaving them retryable. A server also
 cannot be switched to the type the route's media type cannot use
 (Sonarr for movies, Radarr for series) or stop taking that media type. A chosen
 server that is disabled, not set up (no installation, or no key when its plugin
@@ -454,6 +456,14 @@ connection that exists but cannot be used (no API key, not bound to a plugin
 installation) is a setup problem instead: the submission retries with backoff
 and records the reason in `last_error`, so fixing the connection lets the
 request through.
+A connection records the plugin it belongs to in `plugin_id`, which a database
+trigger sets from the installation the row names whenever that changes.
+Uninstalling a plugin and installing it again gives it a new installation id,
+so a retryable plugin lifecycle hook, also run at startup, moves each
+connection whose installation is gone to the current installation of its own
+plugin. It never moves a connection, or its API key, to another plugin that
+offers the same capability. A connection with no recorded plugin stays unbound
+until an admin deletes it.
 A Retry of a request that delivered one quality is handled the same way, since
 the library cannot complete it. With no router to resend the failed tier, it
 backs off with the reason and then fails again.

@@ -3,8 +3,10 @@ package middleware
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"testing"
 	"time"
 
@@ -147,6 +149,72 @@ func TestCurationScopeCarriesPolicyIntoTransactions(t *testing.T) {
 			}
 		})
 	}
+}
+
+// The listing gate has no item to check: it lets a curator through with the
+// assigned libraries recorded as the request's scope, for the handler to hold
+// the listing to. Acting admins carry no scope and see every library.
+func TestMetadataCurationLibrariesGate(t *testing.T) {
+	restricted := &models.User{ID: 7, Role: "user", Enabled: true, LibraryIDs: []int{1, 3}, Permissions: []string{policy.PermissionMetadataCuration}}
+	unrestricted := &models.User{ID: 7, Role: "user", Enabled: true, Permissions: []string{policy.PermissionMetadataCuration}}
+	noPermission := &models.User{ID: 7, Role: "user", Enabled: true, LibraryIDs: []int{1}}
+	disabled := &models.User{ID: 7, Role: "user", Enabled: false, Permissions: []string{policy.PermissionMetadataCuration}}
+	childAdmin := &models.User{ID: 7, Role: "admin", Enabled: true}
+
+	tests := []struct {
+		name      string
+		claims    *auth.Claims
+		user      *models.User
+		profileID string
+		check     PrimaryProfileChecker
+		wantCode  int
+		wantScope *access.MetadataCurationScope // nil: no scope on the request
+	}{
+		{name: "missing_claims", wantCode: http.StatusUnauthorized},
+		{name: "acting_admin", claims: adminClaims(), profileID: "prof-1", check: primaryChecker(true, true, nil), wantCode: http.StatusNoContent},
+		{name: "non_primary_admin_without_permission", claims: adminClaims(), user: childAdmin, profileID: "prof-2", check: primaryChecker(false, true, nil), wantCode: http.StatusForbidden},
+		{name: "restricted_curator", claims: userClaims(), user: restricted, wantCode: http.StatusNoContent, wantScope: &access.MetadataCurationScope{LibraryIDs: []int{1, 3}}},
+		{name: "unrestricted_curator", claims: userClaims(), user: unrestricted, wantCode: http.StatusNoContent, wantScope: &access.MetadataCurationScope{}},
+		{name: "user_without_permission", claims: userClaims(), user: noPermission, wantCode: http.StatusForbidden},
+		{name: "disabled_curator", claims: userClaims(), user: disabled, wantCode: http.StatusForbidden},
+		{name: "user_not_found", claims: userClaims(), wantCode: http.StatusForbidden},
+	}
+	for _, test := range tests {
+		for _, legacy := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/legacy=%v", test.name, legacy), func(t *testing.T) {
+				var gate metadataCurationLibrariesGate = NewPolicyPermissionMiddleware(fakePermissionUserLoader{user: test.user}, nil, test.check, nil, newMiddlewarePolicyPDP(t))
+				if legacy {
+					gate = NewPermissionMiddleware(fakePermissionUserLoader{user: test.user}, nil, test.check, nil)
+				}
+				var gotScope *access.MetadataCurationScope
+				next := gate.RequireMetadataCurationLibraries(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					if scope, ok := access.MetadataCurationScopeFrom(r.Context()); ok {
+						gotScope = &scope
+					}
+					w.WriteHeader(http.StatusNoContent)
+				}))
+				req := httptest.NewRequest(http.MethodGet, "/admin/metadata/items", nil)
+				if test.profileID != "" {
+					req.Header.Set("X-Profile-Id", test.profileID)
+				}
+				if test.claims != nil {
+					req = req.WithContext(SetClaims(req.Context(), test.claims))
+				}
+				rec := httptest.NewRecorder()
+				next.ServeHTTP(rec, req)
+				if rec.Code != test.wantCode {
+					t.Fatalf("status = %d, want %d; body %s", rec.Code, test.wantCode, rec.Body.String())
+				}
+				if !reflect.DeepEqual(gotScope, test.wantScope) {
+					t.Fatalf("scope = %+v, want %+v", gotScope, test.wantScope)
+				}
+			})
+		}
+	}
+}
+
+type metadataCurationLibrariesGate interface {
+	RequireMetadataCurationLibraries(http.Handler) http.Handler
 }
 
 func assertCurationAuthority(t *testing.T, ctx context.Context, mode string, legacy bool) {
