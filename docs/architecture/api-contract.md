@@ -1116,37 +1116,57 @@ owning section instead of being flattened by foundation middleware.
 
 ### Browser origins
 
-The native `/api/v2` JSON surface has no global CORS middleware. Silo's bundled web application
-and plugin pages use the server's own origin, while Apple, Android, and other native clients are
-not governed by browser CORS. The narrow plugin launch cookie remains same-origin and path-scoped;
-it does not authorize cross-origin API access.
+Every native `/api/v2` answer is readable from a page on any origin. Packaged TV and desktop web
+apps load their pages from the device (`file://`, so `Origin: null`) or from a host name of their
+own, and call the server directly. The `crossOrigin` router middleware (`internal/apiv2/cors.go`)
+runs right after request ID and observation:
 
-Three kinds of native media response are readable cross-origin, each with
-`Access-Control-Allow-Origin: *` and no credentials:
+- Every answer, refusals and recovered panics included, carries `Access-Control-Allow-Origin: *`
+  and `Access-Control-Expose-Headers` (the wildcard, plus the names clients read for engines that
+  predate it). The headers do not depend on the request's `Origin`, so a cache that ignores `Vary`
+  still serves them.
+- A preflight (an `OPTIONS` carrying `Origin` and `Access-Control-Request-Method`) is answered
+  `204` before routing and authorization, with the methods the API uses, the requested headers
+  reflected (the wildcard would not cover `Authorization`), and `Access-Control-Max-Age: 7200`.
+  Any other `OPTIONS` is routed like any other method. The activity log records no row for an
+  answered preflight.
+- A preflight never grants a forwarding header (`Forwarded`, `X-Forwarded-For`,
+  `X-Forwarded-Host`, `X-Forwarded-Proto`, `X-Real-IP`, the ingress headers). The server honors
+  them from trusted proxies, by default every private address, so a page in a visitor's browser
+  must not be able to say where its request came from; the browser refuses a request whose
+  preflight left out a header it asked for.
+- No answer carries `Access-Control-Allow-Credentials`. A browser therefore never sends cookies
+  with a preflighted cross-origin request and never shows a page a response to one that carried
+  them, so the plugin launch and OAuth handshake cookies authorize nothing cross-origin.
+- Dynamic plugin mounts (`/api/v2/plugin-content/plugins/...` and `.../plugin-assets/...`) are left
+  alone: a plugin answers for its own responses.
 
-- The original-file stream route, `/api/v2/stream/{session_id}`. `GET` and `HEAD` set
-  `RawOperation.CrossOrigin`, so every answer, authorization refusals included, carries the
-  wildcard, allows the `Range` request header and exposes `Content-Range`; the web player reads ranges from the administrator's
-  media origin. The `OPTIONS` preflight is answered by the router's `playbackMediaCORS`
-  middleware with `204`, before authentication. Authorization stays in the URL's `token` and
-  `st`.
-- The HLS manifest and segment routes (`/api/v2/playback/transcode/{session_id}/...`), through
-  `RawOperation.CrossOrigin`, with the same wildcard and the `Range` request header allowed on
-  every answer. They answer no preflight.
-- Subtitle sidecar responses (`/api/v2/stream/{session_id}/subtitles/{track}`), which send the
-  wildcard from their handler; a refusal before the handler runs carries no CORS header.
+CORS is never an authorization mechanism. Native operations authorize by a credential the caller
+sends itself: a bearer token, an API key, or a signed URL. An operation that acts on what the
+request itself is instead sets `Operation.SameOrigin`: today first-run `setupServer` (no
+credential yet) and `signInWithNetworkIdentity` and `linkAccountIdentityWithNetwork` (the network
+access provider vouches for the device). Its answers carry no CORS headers and its preflight is
+not granted, so a browser sends a page's JSON request to it only from the server's own origin;
+its JSON body keeps a cross-site form post out. As a second line, its gate refuses a request
+whose `Sec-Fetch-Site` names another site with `403 permission_denied` before any other gate, so
+the refusal spends no rate-limit budget. Browsers send Fetch Metadata only to HTTPS and loopback
+origins, and native clients send none.
 
-Every other native `/api/v2` route answers without CORS headers.
+`listAuthProviders` must stay readable to every page, so it lists no network provider, and looks
+up no peer, for a browser request from another origin: `Sec-Fetch-Site` decides, and without it
+`Origin` is compared with the origin the request arrived on (`clientip.RequestOrigin`), failing
+closed on ambiguous proxy scheme metadata.
 
-Media proxy routes retain their explicit cross-origin behavior because a browser player can fetch
-streams from a separate proxy or transcode-node origin. Those routes still perform their normal
-token or bearer authorization and do not enable credentialed wildcard CORS; CORS is never an
-authorization mechanism. Jellyfin compatibility and other non-native surfaces retain their own
-tested policies. The native HLS manifest and segment routes send the same uncredentialed
-wildcard on every answer, authorization refusals included, because a Google Cast receiver plays
-them from a script on Google's origin; a raw operation opts in with `RawOperation.CrossOrigin`.
-Support for a separately hosted browser client may later add an explicit
-administrator-configured origin allowlist without changing the default native contract.
+The original-file stream and HLS routes also send `Timing-Allow-Origin: *`
+(`RawOperation.TimingAllowOrigin`), so a player on another origin can tell whether a range came
+over HTTP/2 or HTTP/3.
+
+The v2 WebSockets accept any `Origin`: they authorize with a single-use ticket in the handshake's
+subprotocols, which a page on any origin can mint with its own credential
+([native-raw-handshakes](native-raw-handshakes.md#websocket-origin)).
+
+Media proxy routes and the Jellyfin compatibility listener keep their own, equivalent wildcard
+policies.
 
 ### What Huma covers
 

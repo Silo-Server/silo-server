@@ -52,6 +52,33 @@ func TestMiddlewareRecordsAbandonedRequests(t *testing.T) {
 }
 
 // A play writes one row, at its start, and a range that fails keeps its row.
+// A preflight a browser sends before a page's cross-origin request is no
+// activity of its own, on any path; an OPTIONS the API refuses keeps its row.
+func TestMiddlewareSkipsAnsweredPreflights(t *testing.T) {
+	for _, tc := range []struct {
+		path      string
+		preflight bool
+		status    int
+		wantRows  int
+	}{
+		{"/api/v2/stream/s1", true, http.StatusNoContent, 0},
+		{"/api/v2/libraries", true, http.StatusNoContent, 0},
+		{"/api/v2/libraries", false, http.StatusMethodNotAllowed, 1},
+	} {
+		capture := &captureWriter{}
+		h := NewMiddleware(capture, "node")(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(tc.status) }))
+		req := httptest.NewRequest(http.MethodOptions, tc.path, nil)
+		if tc.preflight {
+			req.Header.Set("Origin", "null")
+			req.Header.Set("Access-Control-Request-Method", http.MethodGet)
+		}
+		h.ServeHTTP(httptest.NewRecorder(), req)
+		if len(capture.entries) != tc.wantRows {
+			t.Fatalf("%s preflight=%v: entries = %+v, want %d", tc.path, tc.preflight, capture.entries, tc.wantRows)
+		}
+	}
+}
+
 // Every range of a play carries the same playback session, so the first byte is
 // what tells a start from a continuation: a continuation that succeeded, or
 // that its client abandoned, adds nothing to the one row the play already has.
@@ -76,7 +103,6 @@ func TestMiddlewareLogsOneRowPerPlay(t *testing.T) {
 		{"abandoned range past byte 0", http.MethodGet, stream, "bytes=16777216-18874367", 0, true, 0, 0},
 		{"range that does not parse", http.MethodGet, stream, "bytes=abc", http.StatusRequestedRangeNotSatisfiable, false, 1, http.StatusRequestedRangeNotSatisfiable},
 		{"range past byte 0 answered with the stream from its origin", http.MethodGet, stream, "bytes=16777216-", http.StatusOK, false, 1, http.StatusOK},
-		{"answered preflight", http.MethodOptions, stream, "", http.StatusNoContent, false, 0, 0},
 		{"range past byte 0 outside the stream paths", http.MethodGet, "/api/v2/libraries", "bytes=100-", http.StatusPartialContent, false, 1, http.StatusPartialContent},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
