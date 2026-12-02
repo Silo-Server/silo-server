@@ -221,6 +221,17 @@ func autoContributedKind(kind MarkerKind) bool {
 	return slices.Contains(AutoContributedKinds(), kind)
 }
 
+// ManualContributedKinds lists the segment kinds a manual save can place, in
+// the order the resend pass asks for them. Any of the four can be placed by
+// hand; a local detection covers intros and credits only.
+func ManualContributedKinds() []MarkerKind {
+	return []MarkerKind{MarkerKindIntro, MarkerKindCredits, MarkerKindRecap, MarkerKindPreview}
+}
+
+func manualContributedKind(kind MarkerKind) bool {
+	return slices.Contains(ManualContributedKinds(), kind)
+}
+
 func (s *ContributionService) submitters() []Submitter {
 	if s == nil || s.registry == nil {
 		return nil
@@ -562,6 +573,7 @@ func (s *ContributionService) contributeSegment(
 
 	row := newContributionRow(sub, file, ids, seg, source)
 	row.Correction = opts.Corrections
+	row.Resend = opts.Manual
 	claim, claimed, err := s.store.Claim(ctx, row, contributionClaimLease)
 	if errors.Is(err, errContributionNotCorrection) {
 		return ContributionOutcome{}, false

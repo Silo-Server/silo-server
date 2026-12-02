@@ -28,7 +28,7 @@ type ContributionRunner interface {
 type ContributionCandidateSource interface {
 	CandidateLocalMarkerFiles(ctx context.Context, kind markers.MarkerKind, providers []markers.AutoContributor, after *markers.ContributionCandidate, limit int) ([]markers.ContributionCandidate, error)
 	CandidateManualCorrections(ctx context.Context, providers []markers.AmendContributor, after *markers.ContributionCandidate, limit int) ([]markers.ContributionCandidate, error)
-	CandidateFailedManualSubmissions(ctx context.Context, providers []markers.FailedSubmissionContributor, after *markers.ContributionCandidate, limit int) ([]markers.ContributionCandidate, error)
+	CandidateFailedManualSubmissions(ctx context.Context, provider markers.FailedSubmissionContributor, kind markers.MarkerKind, after *markers.ContributionCandidate, limit int) ([]markers.ContributionCandidate, error)
 }
 
 // ContributionFileLoader loads files by id (satisfied by *scanner.FileRepository).
@@ -147,16 +147,22 @@ func (t *ContributeMarkersTask) Execute(ctx context.Context, progress taskmanage
 			return state.counts.failedRun()
 		}
 	}
-	if len(resenders) > 0 {
-		resends := func(after *markers.ContributionCandidate) ([]markers.ContributionCandidate, error) {
-			return t.candidates.CandidateFailedManualSubmissions(ctx, resenders, after, contributionCandidateBatch)
-		}
-		stopped, err := t.contributeCandidates(ctx, progress, markers.ContributeOptions{Manual: true}, resends, &state)
-		if err != nil {
-			return err
-		}
-		if stopped {
-			return state.counts.failedRun()
+	// One provider and one kind at a time, so a pass carries only the marker
+	// that provider is still owed: never another provider's, and never a
+	// second kind of the same file.
+	for _, resender := range resenders {
+		for _, kind := range markers.ManualContributedKinds() {
+			resends := func(after *markers.ContributionCandidate) ([]markers.ContributionCandidate, error) {
+				return t.candidates.CandidateFailedManualSubmissions(ctx, resender, kind, after, contributionCandidateBatch)
+			}
+			opts := markers.ContributeOptions{Manual: true, Provider: resender.Provider, Segments: []markers.MarkerKind{kind}}
+			stopped, err := t.contributeCandidates(ctx, progress, opts, resends, &state)
+			if err != nil {
+				return err
+			}
+			if stopped {
+				return state.counts.failedRun()
+			}
 		}
 	}
 	// One pass per kind, intros first, so a pass asks each file for the one

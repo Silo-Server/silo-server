@@ -49,6 +49,10 @@ type ContributionRow struct {
 	// an earlier submission: the provider has a row for the file's segment.
 	// The daily task resends manual markers this way. It is not stored.
 	Correction bool
+	// Resend makes Claim verify that the file still holds the marker this row
+	// describes, so a resend cannot submit bounds an edit replaced. It is set
+	// by the daily task's manual resend pass and is not stored.
+	Resend bool
 }
 
 // ContributionClaim identifies one ownership generation of a contribution
@@ -145,7 +149,8 @@ var errContributionInFlight = errors.New("another marker submission for this tar
 
 // errContributionSuperseded is Claim's answer when row.Amend is set and row's
 // content hash is no longer the one the file's current state gives
-// (currentAmendHashSQL): a later save, detection, probe, or metadata change
+// (currentAmendHashSQL), or when row.Resend is set and the file no longer holds
+// the marker's bounds: a later save, detection, probe, or metadata change
 // replaced something the payload carries, and the new state is sent instead.
 var errContributionSuperseded = errors.New("the file's marker changed since it was read")
 
@@ -207,6 +212,33 @@ func (s *ContributionStore) Claim(ctx context.Context, row ContributionRow, stal
 			      AND `+currentAmendHashSQL+` = $3
 			)`, row.MediaFileID, row.SegmentKind, row.ContentHash).Scan(&current); err != nil {
 			return ContributionClaim{}, false, fmt.Errorf("check marker contribution is current: %w", err)
+		}
+		if !current {
+			return ContributionClaim{}, false, errContributionSuperseded
+		}
+	}
+	if row.Resend {
+		// A save can replace the marker between the candidate query and this
+		// claim. An amend row catches that with its content hash; a provider
+		// that takes no amend has no such hash, so the row's own bounds are
+		// compared with the file's current ones under the same lock.
+		var current bool
+		if err := tx.QueryRow(ctx, `
+			SELECT EXISTS (
+			    SELECT 1
+			    FROM media_files mf
+			    CROSS JOIN LATERAL (VALUES
+			        ('intro', mf.intro_start, mf.intro_end, mf.intro_markers_source),
+			        ('credits', mf.credits_start, mf.credits_end, mf.credits_markers_source),
+			        ('recap', mf.recap_start, mf.recap_end, mf.recap_markers_source),
+			        ('preview', mf.preview_start, mf.preview_end, mf.preview_markers_source)
+			    ) AS seg(kind, start_s, end_s, source)
+			    WHERE mf.id = $1 AND seg.kind = $2 AND seg.source = $3
+			      AND COALESCE(trunc(seg.start_s * 1000)::bigint, 0) = COALESCE($4::bigint, 0)
+			      AND COALESCE(trunc(seg.end_s * 1000)::bigint, 0) = COALESCE($5::bigint, 0)
+			)`, row.MediaFileID, row.SegmentKind, models.MarkerSourceManual,
+			row.SubmittedStartMs, row.SubmittedEndMs).Scan(&current); err != nil {
+			return ContributionClaim{}, false, fmt.Errorf("check marker resend is current: %w", err)
 		}
 		if !current {
 			return ContributionClaim{}, false, errContributionSuperseded
@@ -574,30 +606,28 @@ func (s *ContributionStore) CandidateManualCorrections(ctx context.Context, prov
 }
 
 // CandidateFailedManualSubmissions returns files, by ascending id, carrying a
-// manual marker (ManualAlgorithm, any kind, movie or episode) whose submission
-// to one of providers - all of which support no amend - is still owed: a row
-// for the file's segment that the provider refused as retryable, an attempt
-// that never recorded its outcome and is past the claim lease, or an invalid
-// refusal due for its recheck, and no claim of theirs still holding the
-// segment. A manual clear counts only for a provider that supports absent
-// submissions.
+// manual marker of kind (ManualAlgorithm, movie or episode) whose submission to
+// provider is still owed: a row for the file's segment that the provider
+// refused as retryable, an attempt that never recorded its outcome and is past
+// the claim lease, or an invalid refusal due for its recheck, and no claim of
+// theirs still holding the segment. A manual clear counts only when the
+// provider supports absent submissions.
 //
 // It is the counterpart of CandidateManualCorrections for a provider no
 // correction can carry: a save contributes the marker once, so without this
-// pass a submission that failed is never sent again. A segment the provider
-// already holds a settled submission for is not returned. Candidates are keyed
-// by file rather than by the provider's target, so two files of one episode
-// can both be listed; Claim decides which of them the provider still owes.
-// Paging is by keyset: pass the last candidate returned (nil for the first
-// page).
-func (s *ContributionStore) CandidateFailedManualSubmissions(ctx context.Context, providers []FailedSubmissionContributor, after *ContributionCandidate, limit int) ([]ContributionCandidate, error) {
-	if s == nil || s.pool == nil || len(providers) == 0 || limit <= 0 {
+// pass a submission that failed is never sent again. Both the provider and the
+// kind are the caller's, so a pass carries only the marker the provider is
+// actually owed - never another provider's, and never a second kind of the same
+// file. A segment the provider already holds a settled submission for is not
+// returned; candidates are keyed by file, so two files of one episode can both
+// be listed and Claim decides which of them the provider still owes. Paging is
+// by keyset: pass the last candidate returned (nil for the first page).
+func (s *ContributionStore) CandidateFailedManualSubmissions(ctx context.Context, provider FailedSubmissionContributor, kind MarkerKind, after *ContributionCandidate, limit int) ([]ContributionCandidate, error) {
+	if s == nil || s.pool == nil || limit <= 0 {
 		return nil, nil
 	}
-	ids := make([]string, len(providers))
-	absent := make([]bool, len(providers))
-	for i, p := range providers {
-		ids[i], absent[i] = p.Provider, p.SupportsAbsent
+	if !manualContributedKind(kind) {
+		return nil, fmt.Errorf("the resend pass does not carry %q markers", markerKindName(kind))
 	}
 	afterID := 0
 	if after != nil {
@@ -615,20 +645,20 @@ func (s *ContributionStore) CandidateFailedManualSubmissions(ctx context.Context
 		          ('recap', mf.recap_markers_source, mf.recap_markers_algorithm, mf.recap_start, mf.recap_end),
 		          ('preview', mf.preview_markers_source, mf.preview_markers_algorithm, mf.preview_start, mf.preview_end)
 		      ) AS seg(kind, source, algorithm, start_s, end_s)
-		      CROSS JOIN unnest($1::text[], $9::boolean[]) AS p(provider, absent)
-		      WHERE seg.source = $4 AND seg.algorithm = $5
+		      WHERE seg.kind = $1
+		        AND seg.source = $4 AND seg.algorithm = $5
 		        AND ((seg.start_s IS NOT NULL AND seg.end_s IS NOT NULL)
-		             OR (p.absent AND seg.start_s IS NULL AND seg.end_s IS NULL))
+		             OR ($9 AND seg.start_s IS NULL AND seg.end_s IS NULL))
 		        AND EXISTS (
 		            SELECT 1 FROM marker_contributions mc
-		            WHERE mc.media_file_id = mf.id AND mc.provider = p.provider AND mc.segment_kind = seg.kind
+		            WHERE mc.media_file_id = mf.id AND mc.provider = $12 AND mc.segment_kind = seg.kind
 		              AND (mc.status = $6
 		                   OR (mc.status = $7 AND mc.updated_at < now() - ($8 * interval '1 second'))
 		                   OR (mc.status = $10 AND mc.updated_at < now() - ($11 * interval '1 second')))
 		        )
 		        AND NOT EXISTS (
 		            SELECT 1 FROM marker_contributions mc
-		            WHERE mc.media_file_id = mf.id AND mc.provider = p.provider AND mc.segment_kind = seg.kind
+		            WHERE mc.media_file_id = mf.id AND mc.provider = $12 AND mc.segment_kind = seg.kind
 		              AND mc.claim_active
 		              AND NOT (mc.status = $7 AND mc.updated_at < now() - ($8 * interval '1 second'))
 		              AND NOT (mc.status = $10 AND mc.updated_at < now() - ($11 * interval '1 second'))
@@ -636,12 +666,13 @@ func (s *ContributionStore) CandidateFailedManualSubmissions(ctx context.Context
 		  )
 		ORDER BY mf.id
 		LIMIT $3`,
-		ids, afterID, limit,
+		markerKindName(kind), afterID, limit,
 		models.MarkerSourceManual, ManualAlgorithm,
 		OutcomeStatusError,
 		contributionStatusClaim, int64(contributionClaimLease/time.Second),
-		absent,
+		provider.SupportsAbsent,
 		OutcomeStatusInvalid, int64(contributionInvalidRecheck/time.Second),
+		provider.Provider,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("query failed manual submission candidates: %w", err)

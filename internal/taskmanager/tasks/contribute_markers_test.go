@@ -17,13 +17,14 @@ func (p *contribTestProgress) Report(float64, string)          {}
 func (p *contribTestProgress) SetResultData(d json.RawMessage) { p.data = d }
 
 type fakeContribRunner struct {
-	auto     []markers.AutoContributor
-	resend   []markers.FailedSubmissionContributor
-	manual   []bool
-	calls    []int
-	segments [][]markers.MarkerKind
-	autoSeen bool
-	outcomes []markers.ContributionOutcome
+	auto      []markers.AutoContributor
+	resend    []markers.FailedSubmissionContributor
+	manual    []bool
+	providers []string
+	calls     []int
+	segments  [][]markers.MarkerKind
+	autoSeen  bool
+	outcomes  []markers.ContributionOutcome
 	// sequence, when set, returns one entry per call before falling back to
 	// outcomes.
 	sequence [][]markers.ContributionOutcome
@@ -49,6 +50,7 @@ func (f *fakeContribRunner) ContributeFile(_ context.Context, file *models.Media
 	f.segments = append(f.segments, opts.Segments)
 	f.autoSeen = opts.Auto
 	f.manual = append(f.manual, opts.Manual)
+	f.providers = append(f.providers, opts.Provider)
 	if err := f.errs[call]; err != nil {
 		return nil, err
 	}
@@ -63,10 +65,15 @@ func (f *fakeContribRunner) ContributeFile(_ context.Context, file *models.Media
 // fakeCandidates returns ids once for the intro pass and credits once for the
 // credits pass.
 type fakeCandidates struct {
-	ids             []int
-	credits         []int
-	resends         []int
+	ids       []int
+	credits   []int
+	resends   []int
+	resendFor struct {
+		Provider string
+		Kind     markers.MarkerKind
+	}
 	resendSeen      []markers.FailedSubmissionContributor
+	resendKinds     []markers.MarkerKind
 	resendDelivered bool
 	gotProviders    []markers.AutoContributor
 	kinds           []markers.MarkerKind
@@ -101,9 +108,12 @@ func (f *fakeCandidates) CandidateManualCorrections(context.Context, []markers.A
 	return nil, nil
 }
 
-func (f *fakeCandidates) CandidateFailedManualSubmissions(_ context.Context, providers []markers.FailedSubmissionContributor, _ *markers.ContributionCandidate, _ int) ([]markers.ContributionCandidate, error) {
-	f.resendSeen = providers
-	if f.resendDelivered {
+// CandidateFailedManualSubmissions offers resends once for resendFor's exact
+// provider and kind, and nothing to any other pass.
+func (f *fakeCandidates) CandidateFailedManualSubmissions(_ context.Context, provider markers.FailedSubmissionContributor, kind markers.MarkerKind, _ *markers.ContributionCandidate, _ int) ([]markers.ContributionCandidate, error) {
+	f.resendSeen = append(f.resendSeen, provider)
+	f.resendKinds = append(f.resendKinds, kind)
+	if f.resendDelivered || provider.Provider != f.resendFor.Provider || kind != f.resendFor.Kind {
 		return nil, nil
 	}
 	f.resendDelivered = true
@@ -173,6 +183,7 @@ func TestContributeMarkersTaskResendsFailedManualSubmissions(t *testing.T) {
 		outcomes: []markers.ContributionOutcome{{Provider: "introdb", Segment: markers.MarkerKindIntro, Status: markers.SubmissionStatusPending}},
 	}
 	cands := &fakeCandidates{resends: []int{21}}
+	cands.resendFor.Provider, cands.resendFor.Kind = "introdb", markers.MarkerKindIntro
 	task := NewContributeMarkersTask(runner, cands, fakeFileLoader{})
 	task.wait = noWait
 
@@ -186,8 +197,20 @@ func TestContributeMarkersTaskResendsFailedManualSubmissions(t *testing.T) {
 	if len(runner.manual) != 1 || !runner.manual[0] {
 		t.Fatalf("manual options = %v, want one resend pass", runner.manual)
 	}
-	if len(cands.resendSeen) != 1 || cands.resendSeen[0].Provider != "introdb" {
-		t.Fatalf("resend providers = %+v, want the provider from FailedSubmissionContributors", cands.resendSeen)
+	// The pass carries the provider and kind the candidate query asked about,
+	// so no provider is sent a marker it was not missing.
+	if len(runner.providers) != 1 || runner.providers[0] != "introdb" {
+		t.Fatalf("resend providers = %v, want the owed provider alone", runner.providers)
+	}
+	if len(runner.segments) != 1 || len(runner.segments[0]) != 1 || runner.segments[0][0] != markers.MarkerKindIntro {
+		t.Fatalf("resend segments = %v, want the owed kind alone", runner.segments)
+	}
+	asked := map[markers.MarkerKind]bool{}
+	for _, kind := range cands.resendKinds {
+		asked[kind] = true
+	}
+	if len(asked) != len(markers.ManualContributedKinds()) {
+		t.Fatalf("candidate kinds = %v, want every manual kind", asked)
 	}
 	var data map[string]int
 	if err := json.Unmarshal(prog.data, &data); err != nil {
