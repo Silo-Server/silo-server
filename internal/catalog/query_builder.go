@@ -286,10 +286,11 @@ func (qb *QueryBuilder) BuildSortPlan(sortConfig QuerySort) (result QuerySortPla
 		plan.OrderBy = qb.orderByExpr(qb.releaseDateSortExpr(), dir, true, titleExpr)
 		return plan, nil
 	case "added_at":
-		expr, joins, args, nullsLast := qb.addedAtSortPlan()
+		expr, joins, args, nullsLast, notNull := qb.addedAtSortPlan()
 		plan.Joins = joins
 		plan.Args = args
 		plan.OrderBy = qb.orderByExpr(expr, dir, nullsLast, titleExpr)
+		qb.cursorTerms[0].notNull = notNull
 		return plan, nil
 	case "content_rating":
 		rankExpr := qb.contentRatingRankExpr()
@@ -1527,9 +1528,17 @@ func (qb *QueryBuilder) orderByExpr(expr, dir string, nullsLast bool, titleExpr 
 	return clause
 }
 
-func (qb *QueryBuilder) addedAtSortPlan() (string, []string, []any, bool) {
+// addedAtSortPlan returns the date-added sort expression, its joins and
+// arguments, whether NULLs sort last, and notNull: whether the expression can
+// never be NULL. Only the two single-library branches are notNull: they inner
+// join the library's membership row, and first_seen_at is NOT NULL on both
+// episode_libraries (migrations/sql/092_episode_libraries.sql) and
+// media_item_libraries (migrations/sql/001_schema.sql). The no-library branch
+// keeps today's seek; the multi-library branches read a LEFT JOINed MIN, which
+// can be NULL. The cursor seek bounds a leading notNull term.
+func (qb *QueryBuilder) addedAtSortPlan() (string, []string, []any, bool, bool) {
 	if len(qb.libraryIDs) == 0 {
-		return fmt.Sprintf("%s.created_at", qb.alias), nil, nil, false
+		return qb.alias + ".created_at", nil, nil, false, false
 	}
 
 	placeholders, args := qb.consumeIntArgs(qb.libraryIDs)
@@ -1540,7 +1549,7 @@ func (qb *QueryBuilder) addedAtSortPlan() (string, []string, []any, bool) {
 				qb.alias,
 				placeholders[0],
 			)
-			return "sort_added.first_seen_at", []string{joinSQL}, args, false
+			return "sort_added.first_seen_at", []string{joinSQL}, args, false, true
 		}
 
 		joinSQL := fmt.Sprintf(
@@ -1553,7 +1562,7 @@ func (qb *QueryBuilder) addedAtSortPlan() (string, []string, []any, bool) {
 			strings.Join(placeholders, ", "),
 			qb.alias,
 		)
-		return "sort_added.added_at", []string{joinSQL}, args, true
+		return "sort_added.added_at", []string{joinSQL}, args, true, false
 	}
 
 	if len(qb.libraryIDs) == 1 {
@@ -1568,7 +1577,7 @@ func (qb *QueryBuilder) addedAtSortPlan() (string, []string, []any, bool) {
 			qb.libraryContentExpr(),
 			placeholders[0],
 		)
-		return "sort_added.first_seen_at", []string{joinSQL}, args, false
+		return "sort_added.first_seen_at", []string{joinSQL}, args, false, true
 	}
 
 	joinSQL := fmt.Sprintf(
@@ -1581,7 +1590,7 @@ func (qb *QueryBuilder) addedAtSortPlan() (string, []string, []any, bool) {
 		strings.Join(placeholders, ", "),
 		qb.libraryContentExpr(),
 	)
-	return "sort_added.added_at", []string{joinSQL}, args, true
+	return "sort_added.added_at", []string{joinSQL}, args, true, false
 }
 
 // contentRatingRankExpr sorts by the stored minimum age, so ratings from

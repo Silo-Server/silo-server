@@ -153,11 +153,7 @@ func (i *CatalogSearchIndexer) ShouldSyncRun(ctx context.Context) (bool, error) 
 	case catalogSearchIndexApplySettings:
 		return true, nil
 	}
-	pending, err := i.events.PendingCount(ctx, SearchProviderMeilisearch)
-	if err != nil {
-		return false, err
-	}
-	return pending > 0, nil
+	return i.events.HasPending(ctx, SearchProviderMeilisearch)
 }
 
 // SyncOutbox brings the active index up to date: it rebuilds an index that
@@ -259,17 +255,32 @@ func (i *CatalogSearchIndexer) rebuildForSync(ctx context.Context, progress Sear
 	return stats, rebuildErr
 }
 
-// syncPendingEventsLocked applies one batch of pending catalog events to the
+// syncPendingEventsLocked applies one run of pending catalog events to the
 // active index. The caller must hold searchIndexMaintenanceLockID.
+//
+// A run starts from the oldest ready events (the anchors, at most
+// settings.SyncBatchSize) and merges other pending upsert and delete events of
+// the anchors' titles, at most searchIndexFanOutBatchMultiple times the batch
+// size of them, so a title with many pending events is sent once per run, not
+// once per batch. It reconciles each title the events name against PostgreSQL: a
+// title with a row is upserted, one without is deleted, whatever action the
+// events carry. It marks exactly the events its two reads returned, the anchors
+// and the fan-out, in one statement, so a run marks at most the anchors plus the
+// cap. A matching event that commits before the fan-out read can be read, and
+// only the events a read returns are marked: one that neither read returns,
+// including one the cap leaves out, stays pending for a later run. A node lost
+// before the mark commits leaves every event it read pending. Only a failure
+// before the mark (a read, the document load or Meilisearch) backs off the
+// anchors; the merged events keep their attempts and stay pending.
 func (i *CatalogSearchIndexer) syncPendingEventsLocked(ctx context.Context, progress SearchIndexProgressReporter, settings CatalogSearchSettings, client *meilisearchClient, state SearchIndexState, stats CatalogSearchIndexSyncStats) (CatalogSearchIndexSyncStats, error) {
 	stats.ActiveIndexUID = state.ActiveIndexUID
 
 	reportSearchIndexProgress(progress, 0, "Loading pending catalog search events")
-	events, err := i.events.ListPending(ctx, SearchProviderMeilisearch, settings.SyncBatchSize)
+	anchors, err := i.events.ListPending(ctx, SearchProviderMeilisearch, settings.SyncBatchSize)
 	if err != nil {
 		return stats, err
 	}
-	if len(events) == 0 {
+	if len(anchors) == 0 {
 		stats.DocumentCount = state.DocumentCount
 		if vectorCount, err := i.countIndexedVectors(ctx, settings.IndexTypes); err == nil {
 			stats.VectorDocCount = vectorCount
@@ -278,44 +289,120 @@ func (i *CatalogSearchIndexer) syncPendingEventsLocked(ctx context.Context, prog
 		reportSearchIndexProgress(progress, 100, "Catalog search index is already current")
 		return stats, nil
 	}
-	stats.Events = len(events)
+	anchorIDs := searchIndexEventIDs(anchors)
+
+	ids, titles, err := i.mergePendingEvents(ctx, anchors, searchIndexFanOutBatchMultiple*settings.SyncBatchSize)
+	if err != nil {
+		_ = i.events.MarkFailed(ctx, anchorIDs, err)
+		return stats, err
+	}
+	docCount, err := i.reconcileTitles(ctx, progress, settings, client, state, titles, &stats)
+	if err != nil {
+		_ = i.events.MarkFailed(ctx, anchorIDs, err)
+		return stats, err
+	}
+	stats.DocumentCount = docCount
+	if vectorCount, err := i.countIndexedVectors(ctx, settings.IndexTypes); err == nil {
+		stats.VectorDocCount = vectorCount
+	}
+
+	if err := i.events.MarkProcessed(ctx, ids); err != nil {
+		return stats, err
+	}
+	maxID := slices.Max(ids)
+	stats.Events = len(ids)
+	stats.LastProcessedID = maxID
+	if err := i.events.UpdateStateAfterSync(ctx, SearchProviderMeilisearch, maxID, docCount); err != nil {
+		return stats, err
+	}
+	setSearchIndexTaskResult(progress, stats)
+	reportSearchIndexProgress(progress, 100, fmt.Sprintf("Synced %d catalog search events", len(ids)))
+	return stats, nil
+}
+
+func searchIndexEventIDs(events []SearchIndexEvent) []int64 {
 	ids := make([]int64, 0, len(events))
-	maxID := int64(0)
 	for _, event := range events {
 		ids = append(ids, event.ID)
-		if event.ID > maxID {
-			maxID = event.ID
+	}
+	return ids
+}
+
+// searchIndexFanOutBatchMultiple sets how many other events one run's fan-out
+// read may return, as a multiple of the batch size. The measured backlog head
+// held about 23 more pending events per anchor title, so 25 leaves such a run
+// whole, and an outlier title with a huge backlog costs at most 25 batches of
+// fan-out reads per run. The anchors add one more batch to the mark, so a run
+// marks at most 26 batches. Events the cap leaves out stay pending, because a
+// run marks exactly the events it read.
+const searchIndexFanOutBatchMultiple = 25
+
+// mergePendingEvents returns the IDs a run marks and the titles it reconciles.
+// The IDs are the anchors' followed by those of up to fanOutLimit other pending
+// upsert and delete events of the anchors' titles, so at most the anchors plus
+// fanOutLimit. The titles are the distinct non-blank content IDs of the anchors,
+// plus the previous content ID of each rename anchor. Fan-out events name anchor
+// titles only and are never renames, so they add no title and the title set is
+// sized by the anchors. The action of an event does not decide whether its title
+// is upserted or deleted; PostgreSQL does.
+func (i *CatalogSearchIndexer) mergePendingEvents(ctx context.Context, anchors []SearchIndexEvent, fanOutLimit int) ([]int64, []string, error) {
+	ids := make([]int64, 0, len(anchors))
+	anchorSet := make(map[int64]struct{}, len(anchors))
+	anchorTitles := make([]string, 0, len(anchors))
+	for _, event := range anchors {
+		ids = append(ids, event.ID)
+		anchorSet[event.ID] = struct{}{}
+		anchorTitles = append(anchorTitles, event.ContentID)
+	}
+	anchorTitles = compactNonEmptyStrings(anchorTitles)
+
+	fanOut, err := i.events.ListPendingForTitles(ctx, SearchProviderMeilisearch, anchorTitles, fanOutLimit)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, event := range fanOut {
+		if _, isAnchor := anchorSet[event.ID]; !isAnchor {
+			ids = append(ids, event.ID)
 		}
 	}
 
-	upsertIDs, deleteIDs := coalesceSearchIndexEvents(events)
+	titles := anchorTitles
+	for _, event := range anchors {
+		if event.Action == SearchIndexEventRename {
+			titles = append(titles, event.PreviousContentID)
+		}
+	}
+	return ids, compactNonEmptyStrings(titles), nil
+}
+
+// reconcileTitles loads titles from PostgreSQL, deletes the ones with no
+// document from the active index, upserts the rest, and returns the index's
+// document count. It adds what it sent to stats.
+func (i *CatalogSearchIndexer) reconcileTitles(ctx context.Context, progress SearchIndexProgressReporter, settings CatalogSearchSettings, client *meilisearchClient, state SearchIndexState, titles []string, stats *CatalogSearchIndexSyncStats) (int, error) {
 	reportSearchIndexProgress(progress, 20, "Building changed catalog search documents")
-	docs, err := i.LoadDocumentsByIDs(ctx, upsertIDs, settings.IndexTypes, settings.Embedder, settings.SemanticEnabled, settings.BinaryQuantized)
+	docs, err := i.LoadDocumentsByIDs(ctx, titles, settings.IndexTypes, settings.Embedder, settings.SemanticEnabled, settings.BinaryQuantized)
 	if err != nil {
-		_ = i.events.MarkFailed(ctx, ids, err)
-		return stats, err
+		return 0, err
 	}
 	found := make(map[string]struct{}, len(docs))
 	for _, doc := range docs {
 		found[doc.ContentID] = struct{}{}
 	}
-	for _, id := range upsertIDs {
-		if _, ok := found[id]; !ok {
-			deleteIDs = append(deleteIDs, id)
+	var deleteIDs []string
+	for _, title := range titles {
+		if _, ok := found[title]; !ok {
+			deleteIDs = append(deleteIDs, title)
 		}
 	}
-	deleteIDs = compactNonEmptyStrings(deleteIDs)
 
 	if len(deleteIDs) > 0 {
 		reportSearchIndexProgress(progress, 45, "Deleting stale catalog search documents")
 		taskID, err := client.DeleteDocuments(ctx, state.ActiveIndexUID, deleteIDs)
 		if err != nil {
-			_ = i.events.MarkFailed(ctx, ids, err)
-			return stats, err
+			return 0, err
 		}
 		if err := client.WaitTask(ctx, taskID); err != nil {
-			_ = i.events.MarkFailed(ctx, ids, err)
-			return stats, err
+			return 0, err
 		}
 		stats.Deleted = len(deleteIDs)
 	}
@@ -333,30 +420,10 @@ func (i *CatalogSearchIndexer) syncPendingEventsLocked(ctx context.Context, prog
 			return nil
 		})
 		if err != nil {
-			_ = i.events.MarkFailed(ctx, ids, err)
-			return stats, err
+			return 0, err
 		}
 	}
-
-	docCount, err := client.Stats(ctx, state.ActiveIndexUID)
-	if err != nil {
-		_ = i.events.MarkFailed(ctx, ids, err)
-		return stats, err
-	}
-	stats.DocumentCount = docCount
-	if vectorCount, err := i.countIndexedVectors(ctx, settings.IndexTypes); err == nil {
-		stats.VectorDocCount = vectorCount
-	}
-	stats.LastProcessedID = maxID
-	if err := i.events.MarkProcessed(ctx, ids); err != nil {
-		return stats, err
-	}
-	if err := i.events.UpdateStateAfterSync(ctx, SearchProviderMeilisearch, maxID, docCount); err != nil {
-		return stats, err
-	}
-	setSearchIndexTaskResult(progress, stats)
-	reportSearchIndexProgress(progress, 100, fmt.Sprintf("Synced %d catalog search events", len(events)))
-	return stats, nil
+	return client.Stats(ctx, state.ActiveIndexUID)
 }
 
 // catalogSearchIndexMaintenance is what the sync task must do to the active
@@ -999,34 +1066,6 @@ func catalogSearchMeilisearchIndexSettings() map[string]any {
 			"maxTotalHits": meilisearchCandidateScanCap,
 		},
 	}
-}
-
-func coalesceSearchIndexEvents(events []SearchIndexEvent) (upsertIDs []string, deleteIDs []string) {
-	ops := make(map[string]string, len(events))
-	for _, event := range events {
-		switch event.Action {
-		case SearchIndexEventRename:
-			if event.PreviousContentID != "" {
-				ops[event.PreviousContentID] = SearchIndexEventDelete
-			}
-			if event.ContentID != "" {
-				ops[event.ContentID] = SearchIndexEventUpsert
-			}
-		case SearchIndexEventDelete:
-			ops[event.ContentID] = SearchIndexEventDelete
-		case SearchIndexEventUpsert:
-			ops[event.ContentID] = SearchIndexEventUpsert
-		}
-	}
-	for id, op := range ops {
-		switch op {
-		case SearchIndexEventDelete:
-			deleteIDs = append(deleteIDs, id)
-		case SearchIndexEventUpsert:
-			upsertIDs = append(upsertIDs, id)
-		}
-	}
-	return compactNonEmptyStrings(upsertIDs), compactNonEmptyStrings(deleteIDs)
 }
 
 func reportSearchIndexProgress(progress SearchIndexProgressReporter, percent float64, message string) {
