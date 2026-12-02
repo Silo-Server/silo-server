@@ -3073,6 +3073,9 @@ func main() {
 				update.ExpectedFile = file
 				return deps.FileRepo.UpsertMarkers(ctx, file.ID, update)
 			},
+			WouldWrite: func(file *models.MediaFile, result markers.Result) (bool, error) {
+				return scanner.MarkerUpdateChanges(file, scanner.MarkerUpdateFromPayload(markers.BuildUpdatePayload(result)))
+			},
 			Notify: func(ctx context.Context, file *models.MediaFile) {
 				if chapterThumbService != nil {
 					chapterThumbService.PrepareMarkerFile(ctx, file)

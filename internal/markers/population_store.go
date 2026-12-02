@@ -32,10 +32,36 @@ type FetchCompletion struct {
 	FetchedAt time.Time
 }
 
+// PopulationState is a file's fetch state as a read sees it, for telling
+// whether a pass would have anything to do. An on_demand read uses only Busy.
+type PopulationState struct {
+	// Busy reports that a pass holds the file lease, so a claim of it would
+	// fail until that pass ends.
+	Busy bool
+	// Idle reports that a pass would neither wait nor ask a provider: no lease
+	// on the file is held, the file lease names the file's current identity
+	// (or does not exist yet), and every provider is either in cooldown or
+	// holds a fresh answer for the lookup identity, as Claim would judge it.
+	Idle bool
+	// Unchecked reports that no pass has confirmed the lookup identity
+	// against every provider since the file's item or episode last changed.
+	// Such a pass stamps the file lease, which sync candidate selection reads.
+	Unchecked bool
+	// Cached holds the stored answer of each provider for the identity.
+	Cached map[string]Result
+}
+
 // PopulationStore coordinates provider requests across API replicas and caches
 // stored-mode responses. On-demand responses never enter this store.
 type PopulationStore interface {
 	Eligible(context.Context, int) (bool, error)
+	// State reads a file's fetch state for the file identity, the lookup
+	// identity and the enabled providers with their revisions. It writes
+	// nothing and takes no lease.
+	State(ctx context.Context, fileID int, fileIdentity, identity string, providers map[string]string) (PopulationState, error)
+	// Busy reports whether a pass holds the file lease, as State does, in a
+	// read of that lease alone. A read waiting for that pass polls it.
+	Busy(ctx context.Context, fileID int) (bool, error)
 	Claim(context.Context, int, string, string, string, bool) (FetchClaim, bool, error)
 	Complete(context.Context, FetchClaim, FetchCompletion) error
 	Release(context.Context, FetchClaim) error
@@ -61,6 +87,67 @@ func (s *DBPopulationStore) Eligible(ctx context.Context, fileID int) (bool, err
 		AND COALESCE(f.presentation_part_total,1)<=1
 	)`, fileID).Scan(&ok)
 	return ok, err
+}
+
+// State answers in one read. A provider counts as due on the same terms Claim
+// leases it without force: outside its cooldown, with no row, or with a row
+// for another identity or revision, past its retry time, or left by
+// on_demand mode. Any held lease makes the file busy rather than settled, so
+// a read still waits for a pass in flight and sees what it stores; Busy tells
+// a held file lease, which a claim would wait out, from a provider lease.
+func (s *DBPopulationStore) State(ctx context.Context, fileID int, fileIdentity, identity string, providers map[string]string) (PopulationState, error) {
+	providerIDs, revisions := providerArrays(providers)
+	state := PopulationState{Cached: make(map[string]Result)}
+	var cached []byte
+	err := s.pool.QueryRow(ctx, `SELECT
+		EXISTS (SELECT 1 FROM marker_fetch_state WHERE media_file_id=$1 AND provider=$6 AND lease_until>now()),
+		NOT EXISTS (SELECT 1 FROM marker_fetch_state WHERE media_file_id=$1 AND lease_until>now())
+		AND NOT EXISTS (SELECT 1 FROM marker_fetch_state WHERE media_file_id=$1 AND provider=$6 AND identity_key<>$3)
+		AND NOT EXISTS (
+			SELECT 1 FROM unnest($4::text[],$5::text[]) requested(provider,revision)
+			LEFT JOIN marker_fetch_state state ON state.media_file_id=$1 AND state.provider=requested.provider
+			WHERE NOT EXISTS (SELECT 1 FROM marker_provider_cooldowns c WHERE c.provider=requested.provider AND c.provider_revision=requested.revision AND c.retry_at>now())
+			AND (state.media_file_id IS NULL OR state.identity_key<>$2 OR state.provider_revision<>requested.revision
+				OR state.retry_at<=now() OR state.outcome='on_demand')
+		),
+		EXISTS (
+			SELECT 1 FROM media_files f
+			LEFT JOIN episodes episode ON episode.content_id=f.episode_id
+			LEFT JOIN media_items item ON item.content_id=COALESCE(episode.series_id,f.content_id)
+			LEFT JOIN marker_fetch_state checked ON checked.media_file_id=f.id AND checked.provider=$6
+			WHERE f.id=$1 AND (checked.fetched_at IS NULL OR item.updated_at>checked.fetched_at OR episode.updated_at>checked.fetched_at)
+		),
+		(SELECT jsonb_object_agg(provider,result) FROM marker_fetch_state
+			WHERE media_file_id=$1 AND identity_key=$2 AND result IS NOT NULL)`,
+		fileID, identity, fileIdentity, providerIDs, revisions, populationLease).Scan(&state.Busy, &state.Idle, &state.Unchecked, &cached)
+	if err != nil {
+		return PopulationState{}, fmt.Errorf("load marker fetch state: %w", err)
+	}
+	if len(cached) == 0 {
+		return state, nil
+	}
+	var payloads map[string]json.RawMessage
+	if err := json.Unmarshal(cached, &payloads); err != nil {
+		return PopulationState{}, fmt.Errorf("decode cached marker results: %w", err)
+	}
+	for provider, payload := range payloads {
+		var result Result
+		if err := json.Unmarshal(payload, &result); err != nil {
+			return PopulationState{}, fmt.Errorf("decode cached marker results: %w", err)
+		}
+		state.Cached[provider] = result
+	}
+	return state, nil
+}
+
+func (s *DBPopulationStore) Busy(ctx context.Context, fileID int) (bool, error) {
+	var busy bool
+	err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM marker_fetch_state WHERE media_file_id=$1 AND provider=$2 AND lease_until>now())`,
+		fileID, populationLease).Scan(&busy)
+	if err != nil {
+		return false, fmt.Errorf("load marker file lease: %w", err)
+	}
+	return busy, nil
 }
 
 // Claim uses an expiring lease rather than keeping a transaction open over the

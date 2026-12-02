@@ -3,10 +3,13 @@ package markers
 import (
 	"context"
 	"fmt"
+	"reflect"
 	"slices"
 	"strconv"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/models"
 )
@@ -232,4 +235,210 @@ type requestRecorder struct {
 func (r requestRecorder) FetchMarkers(ctx context.Context, req Request) (Result, error) {
 	*r.request = req
 	return r.populationProvider.FetchMarkers(ctx, req)
+}
+
+// writeCounter counts what population passes write to the fetch state. When
+// a read finds the file lease held, by a lease check or a refused claim, it
+// runs onBusy once, which lets a test end the other pass the read waits for.
+type writeCounter struct {
+	PopulationStore
+	writes, claims int
+	onBusy         func()
+}
+
+func (s *writeCounter) busy() {
+	if s.onBusy != nil {
+		s.onBusy()
+		s.onBusy = nil
+	}
+}
+
+func (s *writeCounter) Busy(ctx context.Context, fileID int) (bool, error) {
+	busy, err := s.PopulationStore.Busy(ctx, fileID)
+	if busy {
+		s.busy()
+	}
+	return busy, err
+}
+
+func (s *writeCounter) Claim(ctx context.Context, fileID int, provider, identity, revision string, force bool) (FetchClaim, bool, error) {
+	s.writes++
+	claim, claimed, err := s.PopulationStore.Claim(ctx, fileID, provider, identity, revision, force)
+	if claimed {
+		s.claims++
+	} else if provider == populationLease {
+		s.busy()
+	}
+	return claim, claimed, err
+}
+
+func (s *writeCounter) Complete(ctx context.Context, claim FetchClaim, result FetchCompletion) error {
+	s.writes++
+	return s.PopulationStore.Complete(ctx, claim, result)
+}
+
+func (s *writeCounter) Release(ctx context.Context, claim FetchClaim) error {
+	s.writes++
+	return s.PopulationStore.Release(ctx, claim)
+}
+
+func (s *writeCounter) Cooldown(ctx context.Context, provider, revision string, until time.Time) error {
+	s.writes++
+	return s.PopulationStore.Cooldown(ctx, provider, revision, until)
+}
+
+// settledRead is one movie whose first read fetched and stored a provider's
+// intro, so the file is settled.
+type settledRead struct {
+	pool     *pgxpool.Pool
+	itemID   string
+	fileIDs  []int
+	provider *populationProvider
+	config   *ProviderConfigStore
+	raw      *DBPopulationStore
+	store    *writeCounter
+	service  *PopulationService
+	// shown is what the file shows: the markers last written.
+	shown  []Marker
+	writes int
+}
+
+func newSettledRead(t *testing.T) *settledRead {
+	t.Helper()
+	fixture := newContributionStoreFixture(t)
+	itemID, fileIDs := fixture.seedMovieFiles(t)
+	r := &settledRead{pool: fixture.pool, itemID: itemID, fileIDs: fileIDs, raw: NewPopulationStore(fixture.pool)}
+	r.store = &writeCounter{PopulationStore: r.raw}
+	r.provider = &populationProvider{id: fixture.provider, revision: "rev1", fetch: func() (Result, error) {
+		return Result{Markers: []Marker{{Kind: MarkerKindIntro, Start: 0, End: 30 * time.Second, Confidence: 0.8}}}, nil
+	}}
+	r.config = &ProviderConfigStore{cache: map[string]ProviderConfig{r.provider.id: {Provider: r.provider.id, FetchEnabled: true}}}
+	registry := NewRegistry(nil)
+	if err := registry.Register(r.provider); err != nil {
+		t.Fatal(err)
+	}
+	registry.UseConfigStore(r.config)
+	r.service = NewPopulationService(PopulationOptions{
+		Registry: registry, Store: r.store, Resolver: NewDBExternalIDResolver(fixture.pool),
+		Settings: populationSettings{"setup.completed": "true", SettingMode: "online", SettingOnlineStorage: string(OnlineStorageStored), SettingLazyPlayback: "true"},
+		LoadFile: func(_ context.Context, id int) (*models.MediaFile, error) { return r.file(id), nil },
+		Write: func(_ context.Context, _ *models.MediaFile, result Result) (bool, error) {
+			changed := !reflect.DeepEqual(r.shown, result.Markers)
+			r.shown = result.Markers
+			r.writes++
+			return changed, nil
+		},
+		WouldWrite: func(_ *models.MediaFile, result Result) (bool, error) {
+			return !reflect.DeepEqual(r.shown, result.Markers), nil
+		},
+	})
+	r.read(t, fileIDs[0])
+	if r.provider.calls != 1 || r.writes != 1 {
+		t.Fatalf("first read: provider calls=%d writes=%d, want one each", r.provider.calls, r.writes)
+	}
+	return r
+}
+
+func (r *settledRead) file(id int) *models.MediaFile {
+	return &models.MediaFile{ID: id, ContentID: r.itemID, Duration: 1000}
+}
+
+func (r *settledRead) read(t *testing.T, fileID int) {
+	t.Helper()
+	if _, _, err := r.service.Populate(t.Context(), r.file(fileID)); err != nil {
+		t.Fatalf("Populate: %v", err)
+	}
+}
+
+func (r *settledRead) exec(t *testing.T, sql string, args ...any) {
+	t.Helper()
+	if _, err := r.pool.Exec(t.Context(), sql, args...); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A read of a settled file, whose provider holds a fresh answer the file
+// already shows or is cooling down without one, neither writes the fetch
+// state nor leases the file. A read with work to do still takes the lease: a
+// provider due, a new lookup identity or provider revision, a metadata edit
+// sync would list, or a provider setting that changes what the file shows. A
+// read that finds another pass holding the file waits for it without trying
+// the lease, then answers from what that pass left. Every read after that is
+// settled. Each row seeds
+// its own movie, so the test makes a few hundred round trips.
+func TestPopulationSettledReadTakesNoLeaseDB(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		// change returns the index of the file the read asks for.
+		change func(*testing.T, *settledRead) int
+		// lease is whether the read takes a lease, fetch whether it asks
+		// the provider, wait whether it waits for another pass.
+		lease, fetch, wait bool
+	}{
+		{name: "settled", change: func(*testing.T, *settledRead) int { return 0 }},
+		{name: "provider cooling down without an answer", change: func(t *testing.T, r *settledRead) int {
+			if err := r.raw.Cooldown(t.Context(), r.provider.id, r.provider.revision, time.Now().Add(time.Hour)); err != nil {
+				t.Fatal(err)
+			}
+			return 1
+		}},
+		{name: "provider due", lease: true, fetch: true, change: func(t *testing.T, r *settledRead) int {
+			r.exec(t, `UPDATE marker_fetch_state SET retry_at=now()-interval '1 second' WHERE media_file_id=$1 AND provider=$2`, r.fileIDs[0], r.provider.id)
+			return 0
+		}},
+		{name: "lookup identity changed", lease: true, fetch: true, change: func(t *testing.T, r *settledRead) int {
+			r.exec(t, `UPDATE media_items SET tmdb_id='43' WHERE content_id=$1`, r.itemID)
+			return 0
+		}},
+		{name: "provider revision changed", lease: true, fetch: true, change: func(_ *testing.T, r *settledRead) int {
+			r.provider.revision = "rev2"
+			return 0
+		}},
+		{name: "metadata edited since the last check", lease: true, change: func(t *testing.T, r *settledRead) int {
+			r.exec(t, `UPDATE media_items SET updated_at=now() WHERE content_id=$1`, r.itemID)
+			return 0
+		}},
+		{name: "provider setting hides the answer", lease: true, change: func(_ *testing.T, r *settledRead) int {
+			r.config.cache[r.provider.id] = ProviderConfig{Provider: r.provider.id, FetchEnabled: true, FetchMinConfidence: 0.9}
+			return 0
+		}},
+		{name: "another pass holds the file", wait: true, change: func(t *testing.T, r *settledRead) int {
+			file := r.file(r.fileIDs[0])
+			held, claimed, err := r.raw.Claim(t.Context(), file.ID, populationLease, models.MarkerFileIdentity(file), "", true)
+			if err != nil || !claimed {
+				t.Fatalf("hold file lease: claimed=%v err=%v", claimed, err)
+			}
+			r.store.onBusy = func() {
+				if err := r.raw.Release(context.Background(), held); err != nil {
+					t.Error(err)
+				}
+			}
+			return 0
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newSettledRead(t)
+			*r.store = writeCounter{PopulationStore: r.raw}
+			fileID := r.fileIDs[tc.change(t, r)]
+			calls := r.provider.calls
+			r.read(t, fileID)
+			if leased := r.store.claims > 0; leased != tc.lease {
+				t.Fatalf("read took %d leases, want leases=%v", r.store.claims, tc.lease)
+			}
+			if fetched := r.provider.calls > calls; fetched != tc.fetch {
+				t.Fatalf("read asked the provider %d times, want asked=%v", r.provider.calls-calls, tc.fetch)
+			}
+			if tc.wait && r.store.onBusy != nil {
+				t.Fatal("read did not wait for the pass holding the file")
+			}
+			if !tc.lease && r.store.writes != 0 {
+				t.Fatalf("read wrote fetch state %d times, want none", r.store.writes)
+			}
+			*r.store = writeCounter{PopulationStore: r.raw}
+			r.read(t, fileID)
+			if r.store.writes != 0 {
+				t.Fatalf("read after that wrote fetch state %d times, want a settled read", r.store.writes)
+			}
+		})
+	}
 }

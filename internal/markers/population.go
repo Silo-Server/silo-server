@@ -74,8 +74,13 @@ type PopulationOptions struct {
 	// revisions before a lookup and before its result is applied.
 	RefreshProviders func(context.Context) error
 	// Write must guard the expected file identity and preserve manual segments.
-	Write  func(context.Context, *models.MediaFile, Result) (bool, error)
-	Notify func(context.Context, *models.MediaFile)
+	Write func(context.Context, *models.MediaFile, Result) (bool, error)
+	// WouldWrite reports whether Write would change file, as loaded, by
+	// storing result. A read whose providers all hold fresh answers that file
+	// already reflects then returns without leasing the file. Without it,
+	// such a read leases the file and writes.
+	WouldWrite func(*models.MediaFile, Result) (bool, error)
+	Notify     func(context.Context, *models.MediaFile)
 }
 
 type cachedMarkerResult struct {
@@ -123,22 +128,60 @@ func ParseOnlineStorage(raw string) (OnlineStorage, error) {
 	return OnlineStorage(normalized), err
 }
 
-func (s *PopulationService) enabled(ctx context.Context) (bool, error) {
+const settingSetupCompleted = "setup.completed"
+
+// populationSettingKeys are the settings a pass reads, once per call.
+var populationSettingKeys = []string{SettingMode, settingSetupCompleted, SettingOnlineStorage, SettingLazyPlayback}
+
+// populationSettingValues is one read of populationSettingKeys.
+type populationSettingValues struct {
+	mode, setupCompleted, onlineStorage, lazyPlayback string
+}
+
+func (v populationSettingValues) storage() (OnlineStorage, error) {
+	return ParseOnlineStorage(v.onlineStorage)
+}
+
+// readSettings reads the settings a pass needs in one query when the store
+// can, so a pass does not read the same key several times. A pass that
+// fetched reads them again before saving, to catch a change made meanwhile.
+func (s *PopulationService) readSettings(ctx context.Context) (populationSettingValues, error) {
+	if s == nil || s.opts.Settings == nil {
+		return populationSettingValues{}, nil
+	}
+	var values map[string]string
+	if many, ok := s.opts.Settings.(interface {
+		GetMany(context.Context, ...string) (map[string]string, error)
+	}); ok {
+		read, err := many.GetMany(ctx, populationSettingKeys...)
+		if err != nil {
+			return populationSettingValues{}, err
+		}
+		values = read
+	} else {
+		values = make(map[string]string, len(populationSettingKeys))
+		for _, key := range populationSettingKeys {
+			value, err := s.opts.Settings.Get(ctx, key)
+			if err != nil {
+				return populationSettingValues{}, err
+			}
+			values[key] = value
+		}
+	}
+	return populationSettingValues{
+		mode: values[SettingMode], setupCompleted: values[settingSetupCompleted],
+		onlineStorage: values[SettingOnlineStorage], lazyPlayback: values[SettingLazyPlayback],
+	}, nil
+}
+
+func (s *PopulationService) enabled(ctx context.Context, settings populationSettingValues) bool {
 	if s == nil || s.opts.Registry == nil || s.opts.Resolver == nil || s.opts.Store == nil || s.opts.Settings == nil {
-		return false, nil
+		return false
 	}
-	raw, err := s.opts.Settings.Get(ctx, SettingMode)
-	if err != nil {
-		return false, err
+	if mode := NormalizeMode(settings.mode); mode != ModeOnline && mode != ModeBoth {
+		return false
 	}
-	if mode := NormalizeMode(raw); mode != ModeOnline && mode != ModeBoth {
-		return false, nil
-	}
-	complete, err := s.opts.Settings.Get(ctx, "setup.completed")
-	if err != nil {
-		return false, err
-	}
-	if strings.TrimSpace(complete) != settingEnabled {
+	if strings.TrimSpace(settings.setupCompleted) != settingEnabled {
 		// Online lookups wait for the setup wizard, which lets the admin turn
 		// them off first. A server set up without finishing the wizard would
 		// otherwise accept playback and refresh requests and fetch nothing,
@@ -146,33 +189,23 @@ func (s *PopulationService) enabled(ctx context.Context) (bool, error) {
 		if s.setupWaitLogged.CompareAndSwap(false, true) {
 			s.opts.Registry.log().WarnContext(ctx,
 				"online markers: lookups are paused until the setup wizard is finished",
-				"setting", "setup.completed", "value", complete)
+				"setting", settingSetupCompleted, "value", settings.setupCompleted)
 		}
-		return false, nil
+		return false
 	}
-	return true, nil
+	return true
 }
 
 // Populate returns an effective file even when one provider fails. Stored mode
-// persists the selected result; on-demand mode overlays it on a copy only. The
-// boolean reports a persisted change or an available on-demand overlay.
+// persists the selected result, and only with lazy playback on; on-demand mode
+// overlays it on a copy only. The boolean reports a persisted change or an
+// available on-demand overlay.
 func (s *PopulationService) Populate(ctx context.Context, file *models.MediaFile) (*models.MediaFile, bool, error) {
-	if s != nil && s.opts.Settings != nil {
-		storage, err := s.OnlineStorage(ctx)
-		if err != nil {
-			return file, false, err
-		}
-		if storage == OnlineStorageStored {
-			lazy, err := s.opts.Settings.Get(ctx, SettingLazyPlayback)
-			if err != nil {
-				return file, false, err
-			}
-			if strings.TrimSpace(lazy) != settingEnabled {
-				return file, false, nil
-			}
-		}
+	settings, err := s.readSettings(ctx)
+	if err != nil {
+		return file, false, err
 	}
-	return s.populate(ctx, file, false, true)
+	return s.populate(ctx, file, settings, passRead)
 }
 
 // ShowsStoredMarkers reports whether a player is shown a file's stored markers
@@ -181,40 +214,36 @@ func (s *PopulationService) Populate(ctx context.Context, file *models.MediaFile
 // caches in its own memory and drops, so no replica can tell later which
 // provider marker a player was shown.
 func (s *PopulationService) ShowsStoredMarkers(ctx context.Context) (bool, error) {
-	enabled, err := s.enabled(ctx)
-	if err != nil || !enabled {
-		return err == nil, err
+	settings, err := s.readSettings(ctx)
+	if err != nil {
+		return false, err
 	}
-	storage, err := s.OnlineStorage(ctx)
+	if !s.enabled(ctx, settings) {
+		return true, nil
+	}
+	storage, err := settings.storage()
 	return err == nil && storage == OnlineStorageStored, err
 }
 
 // Refresh bypasses successful cached results for an explicit refresh.
 // Active leases, provider cooldowns and failed-request backoff still apply.
 func (s *PopulationService) Refresh(ctx context.Context, file *models.MediaFile) (*models.MediaFile, bool, error) {
-	return s.populate(ctx, file, true, true)
-}
-
-func (s *PopulationService) populate(ctx context.Context, file *models.MediaFile, refresh, waitForLease bool) (*models.MediaFile, bool, error) {
-	if file == nil || file.ID <= 0 {
-		return file, false, nil
-	}
-	enabled, err := s.enabled(ctx)
-	if err != nil || !enabled {
-		return file, false, err
-	}
-	storage, err := s.OnlineStorage(ctx)
+	settings, err := s.readSettings(ctx)
 	if err != nil {
 		return file, false, err
 	}
-	if s.opts.RefreshProviders != nil {
-		if err := s.opts.RefreshProviders(ctx); err != nil {
-			return file, false, err
-		}
-	}
-	entries := s.opts.Registry.fetchEntries()
-	if len(entries) == 0 {
+	return s.populate(ctx, file, settings, passRefresh)
+}
+
+//nolint:funlen,gocyclo // the pass body predates this signature, which only adds the settings it reads and the kind of pass
+func (s *PopulationService) populate(ctx context.Context, file *models.MediaFile, settings populationSettingValues, kind passKind) (*models.MediaFile, bool, error) {
+	if file == nil || file.ID <= 0 {
 		return file, false, nil
+	}
+	refresh := kind == passRefresh
+	in, ok, err := s.prepare(ctx, settings, kind)
+	if err != nil || !ok {
+		return file, false, err
 	}
 	short := shortRead(ctx)
 	// A pass must finish writing before its two-minute leases expire, which
@@ -223,10 +252,11 @@ func (s *PopulationService) populate(ctx context.Context, file *models.MediaFile
 	// onto the same file from independently read cache snapshots.
 	ctx, cancelPass := context.WithTimeout(ctx, 90*time.Second)
 	defer cancelPass()
-	fileClaim, claimed, err := s.claimFile(ctx, file, waitForLease)
-	if err != nil || !claimed {
-		return file, false, err
+	fileClaim, in, answer, err := s.claimFile(ctx, file, in, kind)
+	if err != nil || answer.done {
+		return answer.file, answer.changed, err
 	}
+	storage, entries := in.storage, in.entries
 	verified := false
 	defer func() {
 		// Only a verified pass stamps fetched_at, which hides older metadata
@@ -284,6 +314,8 @@ func (s *PopulationService) populate(ctx context.Context, file *models.MediaFile
 		completion FetchCompletion
 	}
 	var pending []completedFetch
+	// fresh holds on_demand answers until the pass has checked them.
+	fresh := make(map[string]Result)
 	var failures []error
 	fetched := false
 	for _, entry := range entries {
@@ -362,7 +394,7 @@ func (s *PopulationService) populate(ctx context.Context, file *models.MediaFile
 		}
 		completion := FetchCompletion{Outcome: outcome, RetryAt: time.Now().Add(markerTTL(found, ids.Released)), Result: &result, FetchedAt: fileClaim.ClaimedAt}
 		if storage == OnlineStorageOnDemand {
-			s.remember(key, result)
+			fresh[key] = result
 			completion = FetchCompletion{Outcome: markerFetchOnDemand, RetryAt: time.Now()}
 			if err := s.complete(ctx, claim, completion); err != nil {
 				failures = append(failures, err)
@@ -387,8 +419,9 @@ func (s *PopulationService) populate(ctx context.Context, file *models.MediaFile
 	// the caller has gone.
 	saveCtx, cancelSave := context.WithDeadline(context.WithoutCancel(ctx), saveDeadline(ctx))
 	defer cancelSave()
-	stillEnabled, settingsErr := s.enabled(saveCtx)
-	currentStorage, storageErr := s.OnlineStorage(saveCtx)
+	latest, settingsErr := s.readSettings(saveCtx)
+	stillEnabled := settingsErr == nil && s.enabled(saveCtx, latest)
+	currentStorage, storageErr := latest.storage()
 	if settingsErr != nil || storageErr != nil || !stillEnabled || currentStorage != storage {
 		for _, fetch := range pending {
 			if err := s.complete(saveCtx, fetch.claim, FetchCompletion{Outcome: markerFetchError, RetryAt: time.Now().Add(time.Minute), Error: "marker settings changed"}); err != nil {
@@ -403,6 +436,8 @@ func (s *PopulationService) populate(ctx context.Context, file *models.MediaFile
 		if checkErr != nil {
 			return file, false, errors.Join(append(failures, checkErr)...)
 		}
+		// Only now may a read answer from memory without a pass.
+		s.remember(fresh)
 		effective := ApplyResult(file, s.selectResults(file, results))
 		effective.MarkerThumbnailBaseSegments = models.EffectiveMarkerSegments(file)
 		if s.opts.Notify != nil {
@@ -506,24 +541,6 @@ func withoutMisplacedCredits(file *models.MediaFile, found []Marker) []Marker {
 	return slices.DeleteFunc(slices.Clone(found), func(m Marker) bool {
 		return m.Kind == MarkerKindCredits && !m.Absent && limits.CheckCreditsPlacement(m.Start.Seconds(), m.End.Seconds(), duration, nil) != nil
 	})
-}
-
-func (s *PopulationService) claimFile(ctx context.Context, file *models.MediaFile, wait bool) (FetchClaim, bool, error) {
-	delay := 50 * time.Millisecond
-	for {
-		claim, claimed, err := s.opts.Store.Claim(ctx, file.ID, populationLease, models.MarkerFileIdentity(file), "", true)
-		if err != nil || claimed || !wait {
-			return claim, claimed, err
-		}
-		timer := time.NewTimer(delay)
-		select {
-		case <-ctx.Done():
-			timer.Stop()
-			return FetchClaim{}, false, ctx.Err()
-		case <-timer.C:
-		}
-		delay = min(2*delay, 500*time.Millisecond)
-	}
 }
 
 func (s *PopulationService) checkIdentity(ctx context.Context, file *models.MediaFile, identity string) (*models.MediaFile, error) {
@@ -641,26 +658,46 @@ func fetchRetry(failures int) time.Duration {
 }
 
 func (s *PopulationService) cachedMemory(key string) (Result, bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	entry, ok := s.memory[key]
+	answers, ok := s.memoryAnswers([]string{key})
 	if !ok {
 		return Result{}, false
 	}
-	if !time.Now().Before(entry.expires) {
-		delete(s.memory, key)
-		return Result{}, false
-	}
-	return entry.result, true
+	return answers[0], true
 }
 
-func (s *PopulationService) remember(key string, result Result) {
+// memoryAnswers returns the answer memory holds for each key, read under one
+// lock, or false when any key has none.
+func (s *PopulationService) memoryAnswers(keys []string) ([]Result, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if len(s.memory) >= markerMemoryLimit {
-		delete(s.memory, firstToExpire(s.memory, func(entry cachedMarkerResult) time.Time { return entry.expires }))
+	now := time.Now()
+	answers := make([]Result, len(keys))
+	for i, key := range keys {
+		entry, ok := s.memory[key]
+		if !ok {
+			return nil, false
+		}
+		if !now.Before(entry.expires) {
+			delete(s.memory, key)
+			return nil, false
+		}
+		answers[i] = entry.result
 	}
-	s.memory[key] = cachedMarkerResult{result: result, expires: time.Now().Add(markerMemoryTTL)}
+	return answers, true
+}
+
+// remember adds a checked pass's on_demand answers to memory at once, so a
+// read never finds some of a pass's answers without the rest.
+func (s *PopulationService) remember(results map[string]Result) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	expires := time.Now().Add(markerMemoryTTL)
+	for key, result := range results {
+		if _, ok := s.memory[key]; !ok && len(s.memory) >= markerMemoryLimit {
+			delete(s.memory, firstToExpire(s.memory, func(entry cachedMarkerResult) time.Time { return entry.expires }))
+		}
+		s.memory[key] = cachedMarkerResult{result: result, expires: expires}
+	}
 }
 
 // held reports whether short reads are holding off a provider for key.
@@ -733,17 +770,24 @@ func (s *PopulationService) syncFile(ctx context.Context, id int) (bool, error) 
 	if err != nil {
 		return false, err
 	}
-	_, changed, err := s.populate(ctx, file, false, false)
+	// Read the settings for each file, so a run stops asking providers as
+	// soon as an admin turns lookups off.
+	settings, err := s.readSettings(ctx)
+	if err != nil {
+		return false, err
+	}
+	_, changed, err := s.populate(ctx, file, settings, passSync)
 	return changed, err
 }
 
 func (s *PopulationService) Sync(ctx context.Context, progress func(float64, string)) (SyncSummary, error) {
 	summary := SyncSummary{}
-	enabled, err := s.enabled(ctx)
+	settings, err := s.readSettings(ctx)
 	if err != nil {
 		return summary, err
 	}
-	storage, err := s.OnlineStorage(ctx)
+	enabled := s.enabled(ctx, settings)
+	storage, err := settings.storage()
 	if err != nil {
 		return summary, err
 	}

@@ -1610,6 +1610,38 @@ func loadMarkerMutationState(ctx context.Context, tx pgx.Tx, fileID int) (marker
 		return markerMutationState{}, fmt.Errorf("load existing marker source: %w", err)
 	}
 	state.file.Duration = int(state.duration)
+	state.splitRanges(ranges)
+	return state, nil
+}
+
+// markerMutationStateFor is the state loadMarkerMutationState reads, taken
+// from file as fileColumns loaded it instead of from a locked read.
+func markerMutationStateFor(file *models.MediaFile) markerMutationState {
+	state := markerMutationState{
+		file: models.MediaFile{
+			ID: file.ID, FileHash: file.FileHash, FileSize: file.FileSize, FileModifiedAt: file.FileModifiedAt,
+			ContentID: file.ContentID, EpisodeID: file.EpisodeID, ExtraID: file.ExtraID,
+			SeasonNumber: file.SeasonNumber, EpisodeNumber: file.EpisodeNumber, Duration: file.Duration,
+		},
+		duration:           float64(file.Duration),
+		existingSource:     file.MarkersSource,
+		existingConfidence: file.MarkersConfidence,
+		intro: segmentState{start: file.IntroStart, end: file.IntroEnd, source: file.IntroMarkersSource, provider: file.IntroMarkersProvider,
+			confidence: file.IntroMarkersConfidence, algorithm: file.IntroMarkersAlgorithm, detectedAt: file.IntroMarkersDetectedAt},
+		credits: segmentState{start: file.CreditsStart, end: file.CreditsEnd, source: file.CreditsMarkersSource, provider: file.CreditsMarkersProvider,
+			confidence: file.CreditsMarkersConfidence, algorithm: file.CreditsMarkersAlgorithm, detectedAt: file.CreditsMarkersDetectedAt},
+		recap: segmentState{start: file.RecapStart, end: file.RecapEnd, source: file.RecapMarkersSource, provider: file.RecapMarkersProvider,
+			confidence: file.RecapMarkersConfidence, algorithm: file.RecapMarkersAlgorithm, detectedAt: file.RecapMarkersDetectedAt},
+		preview: segmentState{start: file.PreviewStart, end: file.PreviewEnd, source: file.PreviewMarkersSource, provider: file.PreviewMarkersProvider,
+			confidence: file.PreviewMarkersConfidence, algorithm: file.PreviewMarkersAlgorithm, detectedAt: file.PreviewMarkersDetectedAt},
+	}
+	state.splitRanges(file.MarkerSegments)
+	return state
+}
+
+// splitRanges gives each kind its effective occurrences from the stored
+// ranges and the kind's singular bounds.
+func (state *markerMutationState) splitRanges(ranges []models.MarkerSegment) {
 	for _, segment := range models.EffectiveMarkerSegments(&models.MediaFile{
 		MarkerSegments: ranges, IntroStart: state.intro.start, IntroEnd: state.intro.end,
 		CreditsStart: state.credits.start, CreditsEnd: state.credits.end,
@@ -1627,7 +1659,25 @@ func loadMarkerMutationState(ctx context.Context, tx pgx.Tx, fileID int) (marker
 			state.preview.ranges = append(state.preview.ranges, segment)
 		}
 	}
-	return state, nil
+}
+
+// MarkerUpdateChanges reports whether UpsertMarkers would change file's
+// markers, judged on file as GetByID loaded it. It runs the writer's own
+// mutation, so a caller holding a freshly loaded file can skip a write that
+// would store nothing new.
+func MarkerUpdateChanges(file *models.MediaFile, update MarkerUpdate) (bool, error) {
+	if update.MarkersSource == "" && len(update.RefreshedProviders) == 0 {
+		return false, errors.New("marker source is required")
+	}
+	if file == nil {
+		return false, ErrFileNotFound
+	}
+	if !update.HasAnySegment() {
+		return false, nil
+	}
+	state := markerMutationStateFor(file)
+	changed, err := applyMarkerMutation(&update, markerSegmentFlags{}, &state, time.Now().UTC())
+	return changed.any(), err
 }
 
 func applyMarkerUpdateToMutationState(update *MarkerUpdate, state *markerMutationState, mutationAt time.Time) (markerSegmentFlags, error) {
