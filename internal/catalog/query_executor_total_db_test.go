@@ -104,4 +104,56 @@ func TestQueryExecutorTerminalPageTotals(t *testing.T) {
 			}
 		})
 	}
+	testCursorPageTotals(t, executor, tracer, ids)
+}
+
+// testCursorPageTotals checks the cursor pager's totals over the 23 ids: only
+// a first page that reached the end knows its total without counting; a later
+// page counts live rows.
+func testCursorPageTotals(t *testing.T, executor *QueryExecutor, tracer *previewCountTracer, ids []string) {
+	t.Helper()
+	for _, tc := range []struct {
+		name                          string
+		limit, skip, cap, total, size int
+		counts                        int
+		empty, hasMore                bool
+	}{
+		{name: "cursor full first page counts", limit: 20, total: 23, size: 20, counts: 1, hasMore: true},
+		{name: "cursor short first page", limit: 30, total: 23, size: 23},
+		// The page reads limit+1 rows, so an exact fit finds no row past it.
+		{name: "cursor exactly full first page has no extra row", limit: 23, total: 23, size: 23},
+		{name: "cursor empty first page", limit: 20, empty: true},
+		{name: "cursor cap on first page", limit: 20, cap: 5, total: 5, size: 5},
+		{name: "cursor short later page counts", limit: 20, skip: 20, total: 23, size: 3, counts: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			definition := QueryDefinition{Sort: QuerySort{Field: "title", Order: "asc"}}
+			if tc.cap > 0 {
+				definition.Limit = new(tc.cap)
+			}
+			access := AccessFilter{AllowedContentIDs: ids}
+			if tc.empty {
+				access.AllowedContentIDs = []string{}
+			}
+			var after *QueryCursor
+			if tc.skip > 0 {
+				skipped, err := executor.PreviewCursorPage(t.Context(), definition, access, tc.skip, nil, false)
+				if err != nil {
+					t.Fatal(err)
+				}
+				after = skipped.Next
+			}
+			tracer.counts = 0
+			page, err := executor.PreviewCursorPage(t.Context(), definition, access, tc.limit, after, true)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(page.Items) != tc.size || page.Total != tc.total || !page.TotalExact || page.HasMore != tc.hasMore {
+				t.Fatalf("page = (size %d, total %d, exact %v, hasMore %v), want (%d, %d, true, %v)", len(page.Items), page.Total, page.TotalExact, page.HasMore, tc.size, tc.total, tc.hasMore)
+			}
+			if tracer.counts != tc.counts {
+				t.Fatalf("COUNT queries = %d, want %d", tracer.counts, tc.counts)
+			}
+		})
+	}
 }
