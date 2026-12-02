@@ -222,9 +222,12 @@ func (h *PlaybackHandler) sampleConnectionKeyV3(ctx context.Context, userID int,
 // absolute http or https URL is served by a proxy: it passes while direct
 // connections are off or the device's policy allows a proxy, and is replaced by
 // replacement_required, retryable, once the device is direct_only. A device
-// state that cannot be read is a 503 with Retry-After, as it is for a new
-// request. The gate writes no row, stops no session and revokes no URL: a
-// stream that is already playing continues.
+// state that cannot be read is a 503 with Retry-After, unlike a new request,
+// which plans as direct_only: sending every device to a new attempt during a
+// store outage would leave each one's live session holding its stream slot,
+// while the retry replays the stored decision once the state reads again. The
+// gate writes no row, stops no session and revokes no URL: a stream that is
+// already playing continues.
 func (h *PlaybackHandler) gateReplayV3(ctx context.Context, userID int, decision playback.DecisionResponseV3) (playback.DecisionResponseV3, error) {
 	if !proxyServedDecisionV3(decision) {
 		return decision, nil

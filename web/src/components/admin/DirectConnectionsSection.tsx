@@ -304,7 +304,9 @@ function HostRow({ host }: { host: DirectConnectionsHostStatus }) {
                   <p className="text-muted-foreground text-xs">
                     {feature.feature === "reachability" || feature.feature === "nat_mapping"
                       ? t("web.admin.settings.network.direct.observedAddress", {
-                          address: feature.detail,
+                          // Reachability lists the engine's STUN-observed
+                          // endpoints, one per family.
+                          address: joinList(feature.detail.split(",")),
                         })
                       : feature.feature === "port_mapping"
                         ? joinList(
