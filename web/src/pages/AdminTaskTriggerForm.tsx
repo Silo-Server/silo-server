@@ -230,7 +230,7 @@ export function TriggerFormRow({ trigger, onChange, onRemove }: TriggerFormRowPr
         {/* At large text sizes the label wraps above the box instead of widening the
             row past its panel; the box and its unit stay together. min-w-0 lets the
             label shrink below its longest word, so break-words can split a word that
-            is wider than the card. */}
+            is wider than its column. */}
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
           <label
             htmlFor={maxRuntimeId}
