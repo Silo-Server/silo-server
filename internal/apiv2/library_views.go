@@ -121,7 +121,7 @@ type Section struct {
 	Items       []CatalogItem           `json:"items" doc:"Empty, never null"`
 	HasMore     bool                    `json:"has_more,omitzero" doc:"The section holds more cards than items: reading it again without item_limit answers more. Sent only by getHomeSectionItems and getHomeLayout's included_sections when the request carried item_limit, and absent when false" example:"true"`
 	Collections []SectionCollectionCard `json:"collections,omitempty" doc:"The cards of a row of collections (section_type collection_posters), in the row's order: the collections the viewer can see. Such a section has no items, total_count is the number of collections, and item_limit does not apply. Absent on every other section. See getHomeCapabilities collection_rows"`
-	LibraryID   *ID                     `json:"library_id,omitempty" doc:"The one library the section's filter names. Absent when the filter names no library or several. Send it as library_id when opening the section's cards, as a library page sends its own library, so catalog.scope_versions_to_library applies to them; see Library-scoped version lists in docs/catalog-api.md" example:"1"`
+	LibraryID   *ID                     `json:"library_id,omitempty" doc:"The one library the section's filter names, when the viewer can open it. Absent when the filter names no library, several, or one outside the viewer's access. Send it as library_id when opening the section's cards, as a library page sends its own library, so catalog.scope_versions_to_library applies to them; see Library-scoped version lists in docs/catalog-api.md" example:"1"`
 	SectionTitleKey
 }
 

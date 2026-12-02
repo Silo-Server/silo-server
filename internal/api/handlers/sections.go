@@ -1256,7 +1256,7 @@ func (h *SectionHandler) buildSectionsWithUserStates(ctx context.Context, withIt
 			Collections: s.Collections,
 			TitleKey:    s.TitleKey,
 			TitleArgs:   s.TitleArgs,
-			LibraryID:   s.SingleLibraryID(),
+			LibraryID:   s.SingleLibraryID(viewerAccess),
 		})
 	}
 	availability.attach(ctx, resp.Sections)
