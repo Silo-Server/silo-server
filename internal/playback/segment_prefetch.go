@@ -1,0 +1,158 @@
+package playback
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+)
+
+// A player that fetches an HLS playlist in order over parallel connections
+// asks for a few segments past the one it is about to play. Roku requests up
+// to five at once, and they can reach the server up to two places out of
+// order. When the encoder is behind the player, those requests land past the
+// window a request waits in (maxSequentialMissingSegments). Restarting FFmpeg
+// at the farthest one strands the nearer ones: the new run starts past them,
+// their waits time out, and the player's retry restarts FFmpeg again.
+//
+// An encoded session therefore tells a prefetch from a seek (prefetchWaits).
+// A request past the window waits for the running FFmpeg when a request for
+// one of the segments just before it is already waiting, or when it lands
+// within prefetchReorderSegments of the highest segment requested from this
+// run and FFmpeg, at the rate it is writing segments, reaches it within
+// activeSegmentWait. Any other request past the window is a seek, and
+// restarts FFmpeg at once as before. A restart starts at the lowest segment
+// of the run of requests waiting just below the one it is for
+// (lowestWaitingSegment), so it never strands them.
+//
+// Copy-video sessions keep their own windows.
+
+// prefetchReorderSegments is how far past the highest segment a player has
+// requested its next in-order request can land, and how far below a request
+// another of the same fetch can be waiting.
+const prefetchReorderSegments = 3
+
+// productionRateSegments is how many of the running FFmpeg's newest segments
+// measure how fast it writes them.
+const productionRateSegments = 4
+
+// noteSegmentRequest records a request for media segment segNum.
+func (s *TranscodeSession) noteSegmentRequest(segNum int) {
+	s.mu.Lock()
+	s.requestFrontier = max(s.requestFrontier, segNum)
+	s.mu.Unlock()
+}
+
+// awaitSegment counts a request as waiting for media segment segNum, or
+// restarting FFmpeg for it, until the returned func is called.
+func (s *TranscodeSession) awaitSegment(segNum int) func() {
+	s.mu.Lock()
+	if s.segmentWaiters == nil {
+		s.segmentWaiters = make(map[int]int)
+	}
+	s.segmentWaiters[segNum]++
+	s.mu.Unlock()
+	return func() {
+		s.mu.Lock()
+		s.segmentWaiters[segNum]--
+		if s.segmentWaiters[segNum] <= 0 {
+			delete(s.segmentWaiters, segNum)
+		}
+		s.mu.Unlock()
+	}
+}
+
+// lowestWaitingSegment returns the lowest segment of the run of requests
+// waiting just below segNum, each within prefetchReorderSegments of the next,
+// or segNum when none is.
+func (s *TranscodeSession) lowestWaitingSegment(segNum int) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.lowestWaitingSegmentLocked(segNum)
+}
+
+func (s *TranscodeSession) lowestWaitingSegmentLocked(segNum int) int {
+	lowest := segNum
+	for gap := 1; gap <= prefetchReorderSegments; gap++ {
+		if s.segmentWaiters[lowest-gap] > 0 {
+			lowest -= gap
+			gap = 0
+		}
+	}
+	return lowest
+}
+
+// prefetchWaits reports whether a request for segNum of an encoded session,
+// past the window the running FFmpeg is about to write, is part of the
+// player's in-order fetch and waits for FFmpeg rather than restarting it.
+// Restarting FFmpeg can't serve the player sooner while it waits for an
+// earlier segment, so such a request always waits while FFmpeg is writing.
+// One without a request waiting below it continues the fetch only within
+// prefetchReorderSegments of the highest segment requested, and waits only
+// if FFmpeg reaches it within the wait: past that, a restart there is the
+// faster way to it.
+func (s *TranscodeSession) prefetchWaits(segNum int, progress SegmentProgress, now time.Time) bool {
+	if !progress.Running || segNum < progress.StartSegmentNumber || s.IsCopyVideo() ||
+		producedOutputStale(progress, now) {
+		return false
+	}
+	s.mu.Lock()
+	waitingBelow := s.lowestWaitingSegmentLocked(segNum) < segNum
+	frontier := s.requestFrontier
+	s.mu.Unlock()
+	if waitingBelow {
+		return true
+	}
+	if segNum > frontier+prefetchReorderSegments {
+		return false
+	}
+	return time.Duration(segNum-progress.ProducedHead)*s.productionInterval(progress) <= activeSegmentWait
+}
+
+// productionInterval is how long the running FFmpeg takes to write a
+// segment: the time between its newest segment and one up to
+// productionRateSegments before it, or the segment duration (real time)
+// until it has written two.
+func (s *TranscodeSession) productionInterval(progress SegmentProgress) time.Duration {
+	realTime := time.Duration(progress.SegmentDuration) * time.Second
+	span := min(productionRateSegments, progress.ProducedHead-progress.StartSegmentNumber)
+	if span < 1 || progress.LastProducedAt.IsZero() {
+		return realTime
+	}
+	earlier, err := os.Stat(filepath.Join(s.outputDir, segmentFilename(progress.ProducedHead-span, s.Opts())))
+	if err != nil || earlier.ModTime().Before(progress.GenerationStartedAt) {
+		return realTime
+	}
+	return progress.LastProducedAt.Sub(earlier.ModTime()) / time.Duration(span)
+}
+
+// belowRestartStart reports whether segNum of an encoded session lies just
+// below the segment the restart under way starts FFmpeg at, within
+// prefetchReorderSegments: a request of the same parallel fetch as the one
+// that restarted FFmpeg.
+func (s *TranscodeSession) belowRestartStart(segNum int) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.restarting == nil || strings.EqualFold(s.opts.TargetCodecVideo, "copy") {
+		return false
+	}
+	start := s.restarting.startSegment
+	return segNum < start && segNum >= start-prefetchReorderSegments
+}
+
+// encodedRunCoversSince reports whether an FFmpeg run newer than the one a
+// request decided to restart under (started at seenGeneration) writes
+// segNum soon enough that the request waits for it, as a request deciding
+// now would.
+func (s *TranscodeSession) encodedRunCoversSince(segNum int, seenGeneration time.Time) bool {
+	decision := s.SegmentRecoveryDecision(segNum, time.Now())
+	return !decision.Progress.GenerationStartedAt.Equal(seenGeneration) &&
+		decision.Wait && !decision.Progress.Restarting
+}
+
+// producedOutputStale reports whether the running FFmpeg has written
+// segments but none recently: it is stuck, and waiting for it is in vain.
+func producedOutputStale(progress SegmentProgress, now time.Time) bool {
+	return progress.ProducedHead >= progress.StartSegmentNumber &&
+		now.Sub(progress.LastProducedAt) > staleProducedWindow(progress.SegmentDuration)
+}

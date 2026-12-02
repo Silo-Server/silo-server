@@ -49,16 +49,19 @@ func OpenSegmentWithRecovery(
 	segmentName string,
 	opts SegmentRecoveryOptions,
 ) (*SegmentLease, error) {
-	lease, err := session.OpenSegment(segmentName)
-	if !errors.Is(err, ErrSegmentNotFound) {
-		return lease, err
-	}
-
 	parseName := opts.SegmentNumberName
 	if parseName == "" {
 		parseName = segmentName
 	}
 	segNum, parseErr := ParseSegmentNumber(parseName)
+	lease, err := session.OpenSegment(segmentName)
+	if !errors.Is(err, ErrSegmentNotFound) {
+		if err == nil && parseErr == nil {
+			session.noteSegmentRequest(segNum)
+		}
+		return lease, err
+	}
+
 	if parseErr != nil {
 		if session.IsRunning() {
 			// Non-numbered segment (e.g., init.mp4 for fMP4 HLS).
@@ -68,8 +71,14 @@ func OpenSegmentWithRecovery(
 		return nil, err
 	}
 
+	// Other requests of a parallel fetch see this one while it waits or
+	// restarts FFmpeg (see segment_prefetch.go). It is decided against the
+	// requests before it, then counted for those after it.
+	stopAwaiting := session.awaitSegment(segNum)
+	defer stopAwaiting()
 	now := time.Now()
 	decision := session.SegmentRecoveryDecision(segNum, now)
+	session.noteSegmentRequest(segNum)
 	lastProducedAgeMS := int64(-1)
 	if !decision.Progress.LastProducedAt.IsZero() {
 		lastProducedAgeMS = now.Sub(decision.Progress.LastProducedAt).Milliseconds()
@@ -130,7 +139,11 @@ func OpenSegmentWithRecovery(
 		return nil, err
 	}
 
-	logSegmentSeekRestart(ctx, decisionLogger, opts.Component, target)
+	if target.Joined {
+		decisionLogger.InfoContext(ctx, "transcode segment joins restarted run")
+	} else {
+		logSegmentSeekRestart(ctx, decisionLogger, opts.Component, target)
+	}
 
 	// Throttler + exit monitor re-arm via the session's restart hook.
 	lease, err = session.WaitForOpenSegmentContext(ctx, segmentName, postRestartSegmentWaitTimeout)

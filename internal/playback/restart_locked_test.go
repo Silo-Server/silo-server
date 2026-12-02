@@ -470,3 +470,68 @@ func TestLocalExitMonitorRestartsFailedGPUCompositeOnCPUComposite(t *testing.T) 
 		}
 	})
 }
+
+// encodedFakeFFmpegSession is newFakeFFmpegSession for an encoded transcode
+// with 2 s segments.
+func encodedFakeFFmpegSession(t *testing.T) *TranscodeSession {
+	t.Helper()
+	s := newFakeFFmpegSession(t)
+	s.opts.TargetCodecVideo = "h264"
+	s.opts.SegmentDuration = 2
+	t.Cleanup(func() { _ = s.Close() })
+	return s
+}
+
+// A restart for a segment that requests just below it are waiting for starts
+// at the lowest of them, so the new run writes theirs too: none of them times
+// out and comes back as a retry below the new run's start, which would
+// restart FFmpeg a second time.
+func TestRestartSegmentSince_StartsAtLowestWaitingSegment(t *testing.T) {
+	s := encodedFakeFFmpegSession(t)
+	for _, n := range []int{12, 13} {
+		t.Cleanup(s.awaitSegment(n))
+	}
+
+	target, ok, err := s.RestartSegmentSince(context.Background(), 14, time.Time{})
+	if err != nil || !ok {
+		t.Fatalf("RestartSegmentSince = %v, %v", ok, err)
+	}
+	if target.StartSegmentNumber != 12 || target.SeekSeconds != 24 {
+		t.Fatalf("restarted at segment %d (%gs), want 12 (24s)", target.StartSegmentNumber, target.SeekSeconds)
+	}
+	for _, n := range []int{12, 13, 14} {
+		if d := s.SegmentRecoveryDecision(n, time.Now()); !d.Wait {
+			t.Fatalf("segment %d after the restart: %s, want a wait for the new run", n, d.Reason)
+		}
+	}
+}
+
+// Issue #243: requests of one parallel fetch can each decide to restart
+// FFmpeg before any of them does. Once one has, a request the new run covers
+// waits for it rather than replacing it; one the run doesn't cover still
+// restarts.
+func TestRestartSegmentSince_JoinsNewerRunThatCoversIt(t *testing.T) {
+	s := encodedFakeFFmpegSession(t)
+	ctx := context.Background()
+	if err := s.Restart(ctx, 0, 0); err != nil {
+		t.Fatal(err)
+	}
+	seen := s.SegmentProgress(time.Now()).GenerationStartedAt
+	if _, _, err := s.RestartSegmentSince(ctx, 900, seen); err != nil {
+		t.Fatal(err)
+	}
+	run := s.SegmentProgress(time.Now()).GenerationStartedAt
+
+	target, ok, err := s.RestartSegmentSince(ctx, 901, seen)
+	if err != nil || !ok || !target.Joined {
+		t.Fatalf("RestartSegmentSince(901) = %+v, %v, %v, want to join the run at 900", target, ok, err)
+	}
+	if got := s.SegmentProgress(time.Now()).GenerationStartedAt; !got.Equal(run) {
+		t.Fatal("restarted FFmpeg for a segment the newer run writes")
+	}
+
+	target, ok, err = s.RestartSegmentSince(ctx, 950, seen)
+	if err != nil || !ok || target.Joined || target.StartSegmentNumber != 950 {
+		t.Fatalf("RestartSegmentSince(950) = %+v, %v, %v, want a restart at 950", target, ok, err)
+	}
+}
