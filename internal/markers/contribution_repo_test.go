@@ -1185,3 +1185,68 @@ func TestContributionStoreResubmitsADetectionWhenTheDetectorChanges(t *testing.T
 		t.Fatal("the new detector's marker is offered after it was submitted")
 	}
 }
+
+// A clear saved before clears carried provenance stores no detector. A failed
+// submission of one is still owed, and the claim accepts it while the file's
+// tombstone is unchanged.
+func TestContributionStoreResendsALegacyManualClear(t *testing.T) {
+	m := newFailedManual(t)
+	file := m.fixture.seedEpisodeFile(t, "resend-legacy-clear", 7, 1)
+	m.fixture.exec(t, `
+		UPDATE media_files SET intro_start = NULL, intro_end = NULL, intro_markers_source = 'manual',
+		       intro_markers_confidence = 1, intro_markers_algorithm = NULL
+		WHERE id = $1`, file.ID)
+	cleared := &models.MediaFile{
+		ID: file.ID, EpisodeID: file.EpisodeID, Duration: 1800,
+		IntroMarkersSource: strPtr(models.MarkerSourceManual),
+	}
+	sub := &fakeSubmitter{id: m.fixture.provider, absent: true,
+		err: errors.New("introdb: submit HTTP 503: submission unavailable")}
+	reg := NewRegistry(nil)
+	_ = reg.Register(sub)
+	cfg := fakeConfig{sub.id: {Provider: sub.id, ContributeEnabled: true}}
+	svc := NewContributionService(reg, NewDBExternalIDResolver(m.fixture.pool), cfg, m.fixture.store, nil)
+	outcomes, err := svc.ContributeFile(context.Background(), cleared, ContributeOptions{})
+	if err != nil || len(outcomes) != 1 || outcomes[0].Status != OutcomeStatusError {
+		t.Fatalf("failed clear = %+v, %v; want one retryable error", outcomes, err)
+	}
+	providers, err := svc.FailedSubmissionContributors(context.Background())
+	if err != nil || len(providers) != 1 {
+		t.Fatalf("FailedSubmissionContributors = %+v, %v", providers, err)
+	}
+	page, err := m.fixture.store.CandidateFailedManualSubmissions(context.Background(), providers, nil, 10_000)
+	if err != nil {
+		t.Fatalf("CandidateFailedManualSubmissions: %v", err)
+	}
+	if !slices.ContainsFunc(page, func(c ContributionCandidate) bool { return c.FileID == file.ID && c.Segment == MarkerKindIntro }) {
+		t.Fatal("a failed legacy clear is not offered again")
+	}
+	sub.err = nil
+	if outcomes, err := svc.ContributeFile(context.Background(), cleared, ContributeOptions{Manual: true}); err != nil ||
+		len(outcomes) != 1 || outcomes[0].Status != SubmissionStatusPending {
+		t.Fatalf("clear resend = %+v, %v; want one pending submission", outcomes, err)
+	}
+}
+
+// A save that keeps a provider's marker withholds it, at the same bounds. A
+// resend read before that save must not send it.
+func TestContributionStoreResendRefusesAWithheldMarker(t *testing.T) {
+	m := newFailedManual(t)
+	file := m.fixture.seedEpisodeFile(t, "resend-withheld", 8, 1)
+	m.down()
+	stale := m.save(file, MarkerKindIntro, 18, 60)
+	if outcomes := m.contribute(stale, ContributeOptions{}); len(outcomes) != 1 || outcomes[0].Status != OutcomeStatusError {
+		t.Fatalf("failed submission = %+v; want one retryable error", outcomes)
+	}
+	m.up()
+	if !m.owed(file.ID, MarkerKindIntro) {
+		t.Fatal("the failed marker is not offered")
+	}
+	// The user saves the same bounds again, which keeps the provider's marker:
+	// the file's algorithm becomes the withheld one.
+	m.fixture.exec(t, `UPDATE media_files SET intro_markers_algorithm = $2 WHERE id = $1`, file.ID, ManualWithheldAlgorithm)
+	outcomes := m.contribute(stale, ContributeOptions{Manual: true})
+	if len(outcomes) != 1 || outcomes[0].Reason != contributionSupersededReason {
+		t.Fatalf("withheld resend = %+v; want a superseded skip", outcomes)
+	}
+}

@@ -154,6 +154,33 @@ var errContributionSuperseded = errors.New("the file's marker changed since it w
 // and the provider may not take row as a correction.
 var errContributionNotCorrection = errors.New("the manual marker is not a correction for this provider")
 
+// sameMarker reports whether the file's stored marker is the one row describes:
+// the same bounds, and the same detector. A clear saved before clears carried
+// provenance stores no detector, and still matches the manual one the row
+// supplies for it.
+func sameMarker(algorithm *string, startS, endS *float64, row ContributionRow) bool {
+	ms := func(v *float64) int64 {
+		if v == nil {
+			return 0
+		}
+		return int64(*v * 1000)
+	}
+	bound := func(v *int64) int64 {
+		if v == nil {
+			return 0
+		}
+		return *v
+	}
+	stored := ""
+	if algorithm != nil {
+		stored = strings.TrimSpace(*algorithm)
+	}
+	if stored == "" && ms(startS) == 0 && ms(endS) == 0 {
+		stored = row.Algorithm
+	}
+	return stored == row.Algorithm && ms(startS) == bound(row.SubmittedStartMs) && ms(endS) == bound(row.SubmittedEndMs)
+}
+
 // Claim atomically reserves a provider target before the network call. An
 // active row for the same provider, segment, and target blocks the claim,
 // whatever times it carried, unless row.Amend is set and the row is settled
@@ -218,27 +245,32 @@ func (s *ContributionStore) Claim(ctx context.Context, row ContributionRow, stal
 		// produced this row and this claim. An amend row catches that with its
 		// content hash; a provider that takes no amend has none, so the marker
 		// the row describes is compared with the file's own under the same
-		// lock, detector included. A row that names no detector, as a payload
-		// from a host that predates them does, is left unchecked.
-		var current bool
-		if err := tx.QueryRow(ctx, `
-			SELECT EXISTS (
-			    SELECT 1
-			    FROM media_files mf
-			    CROSS JOIN LATERAL (VALUES
-			        ('intro', mf.intro_start, mf.intro_end, mf.intro_markers_algorithm),
-			        ('credits', mf.credits_start, mf.credits_end, mf.credits_markers_algorithm),
-			        ('recap', mf.recap_start, mf.recap_end, mf.recap_markers_algorithm),
-			        ('preview', mf.preview_start, mf.preview_end, mf.preview_markers_algorithm)
-			    ) AS seg(kind, start_s, end_s, algorithm)
-			    WHERE mf.id = $1 AND seg.kind = $2 AND COALESCE(seg.algorithm, '') = $3
-			      AND COALESCE(trunc(seg.start_s * 1000)::bigint, 0) = COALESCE($4::bigint, 0)
-			      AND COALESCE(trunc(seg.end_s * 1000)::bigint, 0) = COALESCE($5::bigint, 0)
-			)`, row.MediaFileID, row.SegmentKind, row.Algorithm,
-			row.SubmittedStartMs, row.SubmittedEndMs).Scan(&current); err != nil {
+		// lock, detector included. The row is locked shared through the commit,
+		// so a marker writer cannot land between the read and the claim. A row
+		// that names no detector, as a payload from a host that predates them
+		// does, is left unchecked.
+		var (
+			startS, endS *float64
+			algorithm    *string
+		)
+		err := tx.QueryRow(ctx, `
+			SELECT seg.start_s, seg.end_s, seg.algorithm
+			FROM media_files mf
+			CROSS JOIN LATERAL (VALUES
+			    ('intro', mf.intro_start, mf.intro_end, mf.intro_markers_algorithm),
+			    ('credits', mf.credits_start, mf.credits_end, mf.credits_markers_algorithm),
+			    ('recap', mf.recap_start, mf.recap_end, mf.recap_markers_algorithm),
+			    ('preview', mf.preview_start, mf.preview_end, mf.preview_markers_algorithm)
+			) AS seg(kind, start_s, end_s, algorithm)
+			WHERE mf.id = $1 AND seg.kind = $2
+			FOR SHARE OF mf`, row.MediaFileID, row.SegmentKind).Scan(&startS, &endS, &algorithm)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return ContributionClaim{}, false, fmt.Errorf("check marker submission is current: %w", err)
 		}
-		if !current {
+		if err == nil && !sameMarker(algorithm, startS, endS, row) {
+			return ContributionClaim{}, false, errContributionSuperseded
+		}
+		if errors.Is(err, pgx.ErrNoRows) {
 			return ContributionClaim{}, false, errContributionSuperseded
 		}
 	}
@@ -652,7 +684,7 @@ func (s *ContributionStore) CandidateFailedManualSubmissions(ctx context.Context
 		) AS seg(kind, source, algorithm, start_s, end_s)
 		CROSS JOIN unnest($1::text[], $11::boolean[]) AS p(provider, absent)
 		WHERE (mf.id, p.provider, seg.kind) > ($2, $3, $4)
-		  AND seg.source = $5 AND seg.algorithm = $6
+		  AND seg.source = $5 AND (seg.algorithm = $6 OR (p.absent AND seg.algorithm IS NULL))
 		  AND ((seg.start_s IS NOT NULL AND seg.end_s IS NOT NULL)
 		       OR (p.absent AND seg.start_s IS NULL AND seg.end_s IS NULL))
 		  AND EXISTS (
