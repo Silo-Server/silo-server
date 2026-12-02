@@ -508,8 +508,9 @@ func TestRestartSegmentSince_StartsAtLowestWaitingSegment(t *testing.T) {
 
 // Issue #243: requests of one parallel fetch can each decide to restart
 // FFmpeg before any of them does. Once one has, a request the new run covers
-// waits for it rather than replacing it; one the run doesn't cover still
-// restarts.
+// waits for it rather than replacing it, and so does one whose segment is on
+// disk (a request can't open any segment while a restart is under way); one
+// the run doesn't cover still restarts.
 func TestRestartSegmentSince_JoinsNewerRunThatCoversIt(t *testing.T) {
 	s := encodedFakeFFmpegSession(t)
 	ctx := context.Background()
@@ -528,6 +529,13 @@ func TestRestartSegmentSince_JoinsNewerRunThatCoversIt(t *testing.T) {
 	}
 	if got := s.SegmentProgress(time.Now()).GenerationStartedAt; !got.Equal(run) {
 		t.Fatal("restarted FFmpeg for a segment the newer run writes")
+	}
+
+	if err := os.WriteFile(filepath.Join(s.outputDir, "seg_00898.ts"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if target, _, err := s.RestartSegmentSince(ctx, 898, seen); err != nil || !target.Joined {
+		t.Fatalf("RestartSegmentSince(898) = %+v, %v, want no restart for a segment on disk", target, err)
 	}
 
 	target, ok, err = s.RestartSegmentSince(ctx, 950, seen)

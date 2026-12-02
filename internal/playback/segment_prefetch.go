@@ -140,14 +140,30 @@ func (s *TranscodeSession) belowRestartStart(segNum int) bool {
 	return segNum < start && segNum >= start-prefetchReorderSegments
 }
 
-// encodedRunCoversSince reports whether an FFmpeg run newer than the one a
-// request decided to restart under (started at seenGeneration) writes
-// segNum soon enough that the request waits for it, as a request deciding
-// now would.
+// encodedRunCoversSince reports whether a request that decided to restart
+// FFmpeg for segNum, while the run started at seenGeneration was running, no
+// longer needs to: the segment is on disk (no request can open one while a
+// restart is under way), or a newer run writes it soon enough that the
+// request waits for it, as a request deciding now would.
 func (s *TranscodeSession) encodedRunCoversSince(segNum int, seenGeneration time.Time) bool {
+	if info, err := os.Stat(filepath.Join(s.outputDir, segmentFilename(segNum, s.Opts()))); err == nil && info.Size() > 0 {
+		return true
+	}
 	decision := s.SegmentRecoveryDecision(segNum, time.Now())
 	return !decision.Progress.GenerationStartedAt.Equal(seenGeneration) &&
 		decision.Wait && !decision.Progress.Restarting
+}
+
+// videoPrefetchWaits reports whether a video request for segNum, past the
+// window the running FFmpeg is about to write, would wait for it as part of
+// the player's prefetch rather than restart it (prefetchWaits). Subtitle
+// rendition segments follow their video segment.
+func (s *TranscodeSession) videoPrefetchWaits(segNum int) bool {
+	if s.IsCopyVideo() {
+		return false
+	}
+	now := time.Now()
+	return s.prefetchWaits(segNum, s.SegmentProgress(now), now)
 }
 
 // producedOutputStale reports whether the running FFmpeg has written

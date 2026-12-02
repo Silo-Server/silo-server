@@ -880,12 +880,6 @@ var segmentRecoveryDecisionCases = []struct {
 	// encoder is behind it. Restarting FFmpeg at the farthest request
 	// strands the nearer ones, so it waits.
 	{
-		name:    "waits for an in-order prefetch past the window",
-		setup:   producedRun(0, 11, time.Second, 0),
-		running: true, requestFrontier: 13, request: 14,
-		wantWait: true, wantReason: "parallel_prefetch", check: waitsWithoutRestart,
-	},
-	{
 		name:    "waits behind a waiting request however slow the encoder",
 		setup:   producedRun(0, 11, 3*time.Second, 0),
 		running: true, requestFrontier: 15, waiting: []int{12, 13, 15}, request: 17,

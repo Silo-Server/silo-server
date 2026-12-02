@@ -84,6 +84,28 @@ func subtitleOriginTestSession(t *testing.T, ffmpegPath string, start int) *Tran
 	return session
 }
 
+// A subtitle segment follows its video segment. One past the window the
+// running FFmpeg is about to write waits for its cues, rather than answering
+// an empty document the player keeps, when its video request would wait as
+// part of the player's prefetch, as it does behind a waiting request.
+func TestSubtitleSegmentFollowsVideoPrefetch(t *testing.T) {
+	dir := t.TempDir()
+	producedRun(0, 11, time.Second, 0)(t, dir, time.Now())
+	session := &TranscodeSession{
+		outputDir:     dir,
+		running:       true,
+		opts:          TranscodeOpts{TargetCodecVideo: "h264", SegmentDuration: 2},
+		subtitleSpans: []subtitleCueSpan{{file: subtitleCueFileName(0), start: 0, end: -1}},
+	}
+	if _, _, _, imminent := session.subtitleSegmentSource(16); imminent {
+		t.Fatal("segment 16 is imminent with no video request near it")
+	}
+	t.Cleanup(session.awaitSegment(15))
+	if _, _, _, imminent := session.subtitleSegmentSource(16); !imminent {
+		t.Fatal("segment 16 is not imminent while its video request would wait behind 15")
+	}
+}
+
 func TestSubtitleSpanOriginIsObservedOncePerGeneration(t *testing.T) {
 	ffmpegPath, fake := fakeSubtitleFFprobe(t, "27.000000", false)
 	session := subtitleOriginTestSession(t, ffmpegPath, 10)
