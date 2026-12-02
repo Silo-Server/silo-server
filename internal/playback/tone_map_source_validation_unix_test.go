@@ -5,8 +5,10 @@ package playback
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -178,5 +180,60 @@ func toneMapValidationTrack(profile string) models.VideoTrack {
 		Codec: "hevc", Profile: profile, Level: 153, Width: 3840, Height: 2160, FrameRate: "23.976",
 		ColorRange: "tv", ColorPrimaries: "bt2020", ColorTransfer: "smpte2084", ColorSpace: "bt2020nc",
 		BitDepth: 10, PixelFormat: "yuv420p10le",
+	}
+}
+
+// A prepared hardware tone-mapped encode whose overlay_cuda graph fails
+// retries with the subtitle composited on the CPU, keeping the frozen CUDA
+// tone map, instead of failing the artifact.
+func TestPrepareFileRetriesAFailedGPUCompositeOnHardwareToneMap(t *testing.T) {
+	dir := t.TempDir()
+	inputPath := filepath.Join(dir, "movie.mkv")
+	if err := os.WriteFile(inputPath, []byte("source"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(inputPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	revision := tonemap.RevisionForFile(&models.MediaFile{
+		ID: 42, FileSize: info.Size(), VideoTracks: []models.VideoTrack{toneMapValidationTrack("Main 10")},
+	})
+	liveJSON := `{"streams":[{"index":0,"codec_name":"hevc","codec_type":"video","profile":"Main 10","level":153,"width":3840,"height":2160,"avg_frame_rate":"24000/1001","pix_fmt":"yuv420p10le","color_range":"tv","color_primaries":"bt2020","color_transfer":"smpte2084","color_space":"bt2020nc"}]}`
+	if err := os.WriteFile(filepath.Join(dir, "ffprobe"), []byte("#!/bin/sh\nprintf '%s' '"+liveJSON+"'\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	runs := filepath.Join(dir, "runs")
+	ffmpegPath := filepath.Join(dir, "ffmpeg")
+	script := fmt.Sprintf("#!/bin/sh\nprintf '%%s\\n' \"$*\" >> %q\n"+
+		"case \"$*\" in *overlay_cuda*) echo '[fc#0 @ 0x1] Error reinitializing filters!' >&2; exit 218 ;; esac\n"+
+		"for last; do :; done\nprintf output > \"$last\"\n", runs)
+	if err := os.WriteFile(ffmpegPath, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	opts := TranscodeOpts{
+		InputPath: inputPath, TargetCodecVideo: "h264", TargetCodecAudio: "aac", FFmpegPath: ffmpegPath,
+		SourceVideoCodec: "hevc", SourceVideoProfile: "Main 10", SourceVideoBitDepth: 10,
+		HWAccel: transcodeHWNVENC, HWDevice: "0",
+		ToneMapPolicy: tonemap.PolicyHardwareOnly, ToneMapMode: tonemap.ModeHardware,
+		ToneMapSourceKind: tonemap.SourcePQ, ToneMapFilter: tonemap.HardwareFilterCUDA,
+		ToneMapRecipeVersion:  TransformationHDRToSDRToneMapRecipeVersionV3,
+		ToneMapSourceRevision: revision,
+		SubtitleTrackIndex:    0, SubtitleBurnIn: true, SubtitleCodec: "hdmv_pgs_subtitle",
+	}
+
+	if err := PrepareFile(context.Background(), opts, filepath.Join(dir, "artifact.mp4")); err != nil {
+		t.Fatalf("PrepareFile() error = %v, want the CPU-composite retry to succeed", err)
+	}
+	data, err := os.ReadFile(runs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	attempts := strings.Split(strings.TrimSpace(string(data)), "\n")
+	if len(attempts) != 2 || !strings.Contains(attempts[0], "overlay_cuda") {
+		t.Fatalf("attempts = %d, want an overlay_cuda attempt and one retry:\n%s", len(attempts), data)
+	}
+	if retry := attempts[1]; strings.Contains(retry, "overlay_cuda") || !strings.Contains(retry, "tonemap_cuda") || !strings.Contains(retry, "-hwaccel cuda") {
+		t.Fatalf("retry should keep GPU decode and the CUDA tone map and composite on the CPU:\n%s", retry)
 	}
 }

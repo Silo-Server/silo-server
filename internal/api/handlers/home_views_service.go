@@ -188,6 +188,7 @@ func (h *SectionHandler) homeSectionRow(ctx context.Context, s sections.Resolved
 			HasMore:     hasMore,
 			TitleKey:    row.TitleKey,
 			TitleArgs:   row.TitleArgs,
+			LibraryID:   row.SingleLibraryID(viewer.Access),
 		}
 	}
 	built[0].HasMore = hasMore

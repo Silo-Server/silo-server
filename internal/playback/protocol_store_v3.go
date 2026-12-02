@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -174,6 +175,91 @@ type AttemptRecordV3 struct {
 	// can differ from CurrentPlan's selection after a version change had to
 	// fall back. Nil on rows written before it existed.
 	DesiredTracks *DesiredTracksV3
+	// PlanAttribution says which transport each plan of the attempt was
+	// served on. A read returns the stored value, nil for a row that has none
+	// (written before the column existed, or by an older writer). SaveAttempt
+	// stores the value as given. CompleteReplan reads it as the step this
+	// replan adds (ReplanPlanAttribution) and stores the advanced value
+	// (AdvancePlanAttribution) in the same compare-and-set as the plan.
+	PlanAttribution *PlanAttributionV3
+}
+
+// PlanAttributionEntryV3 is one plan of an attempt and the transport it was
+// served on. PathGeneration is the device's direct path generation the plan
+// was served at, and 0 for a regular plan.
+type PlanAttributionEntryV3 struct {
+	PlanID         string `json:"plan_id"`
+	MediaTransport string `json:"media_transport"`
+	PathGeneration uint64 `json:"path_generation"`
+}
+
+// PlanAttributionV3 is the stored value of an attempt's plan_attribution
+// column: every distinct (plan, transport, generation) the attempt served, in
+// commit order. Rev is the current_replan_request_id the value is current
+// through, empty for a start. A writer that predates the column moves
+// current_replan_request_id without moving Rev, which is how a reader finds the
+// value stale.
+type PlanAttributionV3 struct {
+	Rev   string                   `json:"rev"`
+	Plans []PlanAttributionEntryV3 `json:"plans"`
+}
+
+// StartPlanAttribution is the value a start stores: one entry for a playable
+// plan, and nil (a SQL NULL) for a terminal start, which serves no plan.
+func StartPlanAttribution(entry *PlanAttributionEntryV3) *PlanAttributionV3 {
+	if entry == nil {
+		return nil
+	}
+	return &PlanAttributionV3{Plans: []PlanAttributionEntryV3{*entry}}
+}
+
+// ReplanPlanAttribution is the step a replan hands CompleteReplan: the new
+// replan request ID and the entry the replan served, or none for a terminal
+// replan, which still moves the revision.
+func ReplanPlanAttribution(replanRequestID string, entry *PlanAttributionEntryV3) *PlanAttributionV3 {
+	step := &PlanAttributionV3{Rev: replanRequestID, Plans: []PlanAttributionEntryV3{}}
+	if entry != nil {
+		step.Plans = append(step.Plans, *entry)
+	}
+	return step
+}
+
+// AdvancePlanAttribution is the value a replan commit stores, and the one
+// function the memory and Postgres stores share. current is the stored value
+// and base the replan request ID the commit compares against. A value that is
+// missing, or whose Rev is not base, cannot be extended without guessing, so
+// the result is nil, and nil stays nil. Otherwise the result is current with
+// Rev moved to the step's and the step's entries appended unless already
+// present.
+func AdvancePlanAttribution(current *PlanAttributionV3, base string, step *PlanAttributionV3) *PlanAttributionV3 {
+	if current == nil || step == nil || current.Rev != base {
+		return nil
+	}
+	plans := make([]PlanAttributionEntryV3, len(current.Plans), len(current.Plans)+len(step.Plans))
+	copy(plans, current.Plans)
+	for _, entry := range step.Plans {
+		if !slices.Contains(plans, entry) {
+			plans = append(plans, entry)
+		}
+	}
+	return &PlanAttributionV3{Rev: step.Rev, Plans: plans}
+}
+
+// ReportedPlanAttribution reads a stored value for one reported plan: that
+// plan's entries, and whether the value is trusted, meaning it exists and is
+// current through the row's current_replan_request_id. An untrusted value
+// yields no entries.
+func ReportedPlanAttribution(value *PlanAttributionV3, currentReplanRequestID, planID string) ([]PlanAttributionEntryV3, bool) {
+	if value == nil || value.Rev != currentReplanRequestID {
+		return nil, false
+	}
+	var entries []PlanAttributionEntryV3
+	for _, entry := range value.Plans {
+		if entry.PlanID == planID {
+			entries = append(entries, entry)
+		}
+	}
+	return entries, true
 }
 
 // AttemptIdentityV3 carries only the ownership columns of an attempt so
@@ -194,6 +280,18 @@ type AttemptIdentityV3 struct {
 	// LoginSessionID is the login session that started the attempt, or
 	// empty; see AttemptRecordV3.LoginSessionID.
 	LoginSessionID string
+}
+
+// AttemptPlanIdentityV3 is an attempt's identity and what its plan
+// attribution says about one reported plan.
+type AttemptPlanIdentityV3 struct {
+	AttemptIdentityV3
+	// Entries are the reported plan's distinct entries in the stored value;
+	// empty when the plan is not in it or the value is not trusted.
+	Entries []PlanAttributionEntryV3
+	// Trusted reports that the value exists and its Rev equals the row's
+	// current_replan_request_id; see ReportedPlanAttribution.
+	Trusted bool
 }
 
 type RouteEventRecordV3 struct {
@@ -243,6 +341,11 @@ type PlanStoreV3 interface {
 	GetAttemptByPlaybackAttemptID(context.Context, string) (*AttemptRecordV3, error)
 	GetAttemptIdentity(context.Context, string) (*AttemptIdentityV3, error)
 	GetAttemptIdentityByPlaybackAttemptID(context.Context, string) (*AttemptIdentityV3, error)
+	// GetAttemptPlanIdentity and GetAttemptPlanIdentityByPlaybackAttemptID are
+	// the identity reads for a plan summary: the same keys plus the reported
+	// plan_id, answering the identity and that plan's attribution in one read.
+	GetAttemptPlanIdentity(ctx context.Context, sessionID, planID string) (*AttemptPlanIdentityV3, error)
+	GetAttemptPlanIdentityByPlaybackAttemptID(ctx context.Context, attemptID, planID string) (*AttemptPlanIdentityV3, error)
 	BeginReplan(context.Context, string, string, string, string, time.Time) (ReplanLeaseV3, error)
 	// ReleaseReplan abandons an owned, incomplete lease after the handler fails
 	// before producing a durable response. The token prevents cleanup from an
@@ -444,6 +547,7 @@ func (s *MemoryPlanStoreV3) CompleteReplan(_ context.Context, sessionID, request
 	entry.response = append(json.RawMessage(nil), response...)
 	s.replans[key] = entry
 	record.LastSequence, record.LastSample, record.StoppedAt, record.StopID = existing.LastSequence, existing.LastSample, existing.StoppedAt, existing.StopID
+	record.PlanAttribution = AdvancePlanAttribution(existing.PlanAttribution, baseReplanRequestID, record.PlanAttribution)
 	s.attempts[attemptID] = record
 	return nil
 }
@@ -453,7 +557,7 @@ func (s *MemoryPlanStoreV3) GetAttemptIdentity(ctx context.Context, sessionID st
 	if err != nil {
 		return nil, err
 	}
-	return &AttemptIdentityV3{PlaybackAttemptID: record.PlaybackAttemptID, SessionID: record.SessionID, UserID: record.UserID, ProfileID: record.ProfileID, Stopped: record.StoppedAt != nil, StopID: record.StopID, ClientFeatures: record.NormalizedRequest.ClientFeatures, LoginSessionID: record.LoginSessionID}, nil
+	return attemptIdentityFromRecordV3(record), nil
 }
 
 func (s *MemoryPlanStoreV3) GetAttemptIdentityByPlaybackAttemptID(ctx context.Context, attemptID string) (*AttemptIdentityV3, error) {
@@ -461,7 +565,33 @@ func (s *MemoryPlanStoreV3) GetAttemptIdentityByPlaybackAttemptID(ctx context.Co
 	if err != nil {
 		return nil, err
 	}
-	return &AttemptIdentityV3{PlaybackAttemptID: record.PlaybackAttemptID, SessionID: record.SessionID, UserID: record.UserID, ProfileID: record.ProfileID, Stopped: record.StoppedAt != nil, StopID: record.StopID, ClientFeatures: record.NormalizedRequest.ClientFeatures, LoginSessionID: record.LoginSessionID}, nil
+	return attemptIdentityFromRecordV3(record), nil
+}
+
+func attemptIdentityFromRecordV3(record *AttemptRecordV3) *AttemptIdentityV3 {
+	return &AttemptIdentityV3{PlaybackAttemptID: record.PlaybackAttemptID, SessionID: record.SessionID, UserID: record.UserID, ProfileID: record.ProfileID, Stopped: record.StoppedAt != nil, StopID: record.StopID, ClientFeatures: record.NormalizedRequest.ClientFeatures, LoginSessionID: record.LoginSessionID}
+}
+
+func attemptPlanIdentityFromRecordV3(record *AttemptRecordV3, planID string) *AttemptPlanIdentityV3 {
+	identity := &AttemptPlanIdentityV3{AttemptIdentityV3: *attemptIdentityFromRecordV3(record)}
+	identity.Entries, identity.Trusted = ReportedPlanAttribution(record.PlanAttribution, record.CurrentReplanRequestID, planID)
+	return identity
+}
+
+func (s *MemoryPlanStoreV3) GetAttemptPlanIdentity(ctx context.Context, sessionID, planID string) (*AttemptPlanIdentityV3, error) {
+	record, err := s.GetAttempt(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	return attemptPlanIdentityFromRecordV3(record, planID), nil
+}
+
+func (s *MemoryPlanStoreV3) GetAttemptPlanIdentityByPlaybackAttemptID(ctx context.Context, attemptID, planID string) (*AttemptPlanIdentityV3, error) {
+	record, err := s.GetAttemptByPlaybackAttemptID(ctx, attemptID)
+	if err != nil {
+		return nil, err
+	}
+	return attemptPlanIdentityFromRecordV3(record, planID), nil
 }
 
 func (s *MemoryPlanStoreV3) RecordRouteEvent(_ context.Context, record RouteEventRecordV3) (bool, error) {

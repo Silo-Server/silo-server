@@ -16,7 +16,6 @@ import { useMissingSeasonsRequestable } from "@/hooks/useCanRequest";
 import { RequestSeasonsDialog } from "@/components/RequestSeasonsDialog";
 import CastCarousel from "@/components/CastCarousel";
 import { buildCrewGroups } from "@/components/castCrewGroups";
-import EditMetadataDialog from "@/components/EditMetadataDialog";
 import EpisodeOrderDialog from "@/components/EpisodeOrderDialog";
 import EpisodeOrderSummary from "@/components/EpisodeOrderSummary";
 import MatchItemDialog from "@/components/MatchItemDialog";
@@ -45,6 +44,7 @@ import { cn } from "@/lib/utils";
 import { hasMachineTranslation } from "./components/machineTranslation";
 import EpisodesTranslationAction from "./components/EpisodesTranslationAction";
 import { useT } from "@/i18n";
+import { ItemMetadataDialogLoader } from "@/components/admin/libraries/metadata/ItemMetadataDialogLoader";
 
 /** Series lead with their creators; one without Creator credits keeps showing its directors. */
 const SERIES_LEAD_JOBS = ["Creator", "Director"] as const;
@@ -321,8 +321,8 @@ export default function SeriesContent({
       }
       overlays={
         <>
-          {canCurateMetadata && (
-            <EditMetadataDialog item={item} open={editOpen} onOpenChange={setEditOpen} />
+          {canCurateMetadata && editOpen && (
+            <ItemMetadataDialogLoader item={item} onClose={() => setEditOpen(false)} />
           )}
           {canCurateMetadata && (
             <MatchItemDialog

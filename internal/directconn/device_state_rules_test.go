@@ -86,12 +86,12 @@ type raceBeforeWriteStore struct {
 	before func()
 }
 
-func (s *raceBeforeWriteStore) PutDeviceReplacing(ctx context.Context, d server.Device, maxPerAccount int, now time.Time) (protocol.NodeKey, error) {
+func (s *raceBeforeWriteStore) PutDeviceReplacing(ctx context.Context, d server.Device, replacing []byte, maxPerAccount int, now time.Time) (protocol.NodeKey, error) {
 	if before := s.before; before != nil {
 		s.before = nil
 		before()
 	}
-	return s.CoordinationStore.PutDeviceReplacing(ctx, d, maxPerAccount, now) //nolint:wrapcheck // A test double passes the store's result through.
+	return s.CoordinationStore.PutDeviceReplacing(ctx, d, replacing, maxPerAccount, now) //nolint:wrapcheck // A test double passes the store's result through.
 }
 
 // A renewal whose write replaces a key another enrollment stored after the

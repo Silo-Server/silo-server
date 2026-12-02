@@ -710,6 +710,7 @@ func registerAll(reg *Registry) {
 	registerAdminCatalogMatch(reg)
 	registerAdminCatalogUnmatched(reg)
 	registerAdminCatalogItems(reg)
+	registerAdminMetadataItems(reg)
 	registerAdminCatalogImages(reg)
 	registerProfileSections(reg)
 	registerCatalogItems(reg)

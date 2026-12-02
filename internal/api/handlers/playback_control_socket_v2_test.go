@@ -443,6 +443,14 @@ func (failingAttemptStore) GetAttemptIdentity(context.Context, string) (*playbac
 	return nil, errors.New("store unreachable")
 }
 
+func (failingAttemptStore) GetAttemptPlanIdentity(context.Context, string, string) (*playback.AttemptPlanIdentityV3, error) {
+	return nil, errors.New("store unreachable")
+}
+
+func (failingAttemptStore) GetAttemptPlanIdentityByPlaybackAttemptID(context.Context, string, string) (*playback.AttemptPlanIdentityV3, error) {
+	return nil, errors.New("store unreachable")
+}
+
 // A restart empties the in-memory session map. A mint that misses there reads
 // the durable attempt, so the client can tell a session that will be rebuilt
 // from one that ended for good, and only the owner is told which.

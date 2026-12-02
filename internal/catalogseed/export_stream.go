@@ -636,7 +636,10 @@ func (s *Service) streamEpisodeRecords(ctx context.Context, folderIDs []int, fn 
 			e.locked_fields,
 			e.sort_title,
 			e.original_title,
-			e.tagline
+			e.tagline,
+			e.imdb_id,
+			e.tmdb_id,
+			e.tvdb_id
 		FROM episodes e
 		JOIN exported_series_ids ids ON ids.content_id = e.series_id
 		ORDER BY e.series_id ASC, e.season_number ASC, e.episode_number ASC`,
@@ -671,6 +674,9 @@ func (s *Service) streamEpisodeRecords(ctx context.Context, folderIDs []int, fn 
 			&record.SortTitle,
 			&record.OriginalTitle,
 			&record.Tagline,
+			&record.ImdbID,
+			&record.TmdbID,
+			&record.TvdbID,
 		); err != nil {
 			return fmt.Errorf("scanning export episode row: %w", err)
 		}

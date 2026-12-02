@@ -2546,7 +2546,8 @@ item has no poster; storage keys are never serialized. Creation, bulk creation, 
 and a PATCH that changes `section_type` or `config` run the recipe's own config check and answer
 `validation_failed` when it fails, for example an Editor's Picks list with no items; a PATCH that
 leaves both unchanged, including one that echoes their stored values, does not re-check the stored
-config. Capabilities report whether the
+config. Preview also runs the config checks single-row creation runs, so it answers
+`validation_failed` for any config those checks reject. Capabilities report whether the
 service, preview, and atomic profile reset are available. Clients do not automatically replay
 administrator section operations after a conflict or a partial multi-request flow.
 

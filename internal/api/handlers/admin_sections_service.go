@@ -315,6 +315,11 @@ func (h *SectionHandler) previewAdminSection(ctx context.Context, req AdminSecti
 	if err := rec.Validate(req.Config); err != nil {
 		return none, apiError(http.StatusBadRequest, "invalid_config", err.Error())
 	}
+	// Preview rejects what save rejects, so a config that cannot be saved
+	// answers 400 here instead of failing in the fetcher as a 500.
+	if msg, ok := validateSectionConfig(sections.SectionType(req.SectionType), req.Config); !ok {
+		return none, apiError(http.StatusBadRequest, "invalid_config", msg)
+	}
 
 	limit := req.ItemLimit
 	if limit <= 0 || limit > 50 {

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/mediasample"
+	"github.com/Silo-Server/silo-server/internal/tonemap"
 )
 
 func TestExtractFrameRetriesTransientSoftwareProbeFailure(t *testing.T) {
@@ -44,20 +45,27 @@ func TestExtractFrameRetriesTransientSoftwareProbeFailure(t *testing.T) {
 
 func TestRemoteExtractTimeoutBudgetsOnlyAllowedAttempts(t *testing.T) {
 	sdrExtractBudget := extractTimeoutForAttempt(true, false) + extractTimeoutForAttempt(false, false)
-	if got := remoteExtractTimeout(false, false); got <= sdrExtractBudget {
+	if got := remoteExtractTimeout(false, "", false); got <= sdrExtractBudget {
 		t.Fatalf("remoteExtractTimeout(SDR) = %s, want more than extract budget %s", got, sdrExtractBudget)
 	}
 
 	hardwareHDRBudget := extractTimeoutForAttempt(true, true)
 	softwareHDRBudget := extractTimeoutForAttempt(false, true)
-	if got := remoteExtractTimeout(true, false); got <= hardwareHDRBudget || got >= hardwareHDRBudget+softwareHDRBudget {
+	if got := remoteExtractTimeout(true, tonemap.SourcePQ, false); got <= hardwareHDRBudget || got >= hardwareHDRBudget+softwareHDRBudget {
 		t.Fatalf("remoteExtractTimeout(HDR hardware only) = %s, want hardware plus overhead without CPU budget", got)
 	}
 
 	hdrExtractBudget := hardwareHDRBudget + softwareHDRBudget
-	if got := remoteExtractTimeout(true, true); got-hdrExtractBudget <= softwareToneMapProbeTimeout {
+	if got := remoteExtractTimeout(true, tonemap.SourcePQ, true); got-hdrExtractBudget <= softwareToneMapProbeTimeout {
 		t.Fatalf(
 			"remoteExtractTimeout(HDR with CPU) overhead = %s, want more than probe budget %s",
+			got-hdrExtractBudget,
+			softwareToneMapProbeTimeout,
+		)
+	}
+	if got := remoteExtractTimeout(true, tonemap.SourceSDRBT2020, false); got-hdrExtractBudget <= softwareToneMapProbeTimeout {
+		t.Fatalf(
+			"remoteExtractTimeout(SDR base layer with software HDR disabled) overhead = %s, want software fallback plus probe budget %s",
 			got-hdrExtractBudget,
 			softwareToneMapProbeTimeout,
 		)
@@ -89,38 +97,50 @@ func capabilitiesWithFilters(t *testing.T, filters ...string) func(context.Conte
 }
 
 // TestExtractFrameKeepsLegacyReasonsAndFallback pins the persisted reasons
-// and fallback rules chapter thumbnails had before they moved onto
-// mediasample, where mediasample's own causes would differ.
+// and fallback rules chapter thumbnails use, where mediasample's own causes
+// would differ.
 func TestExtractFrameKeepsLegacyReasonsAndFallback(t *testing.T) {
+	openclFilters := []string{"zscale", "tonemapx", "scale_vaapi", "hwmap", "tonemap_opencl", "hwdownload"}
 	tests := []struct {
-		name       string
-		accel      string
-		toneMap    bool
-		results    []string
-		wantReason string
-		wantCalls  int
+		name          string
+		accel         string
+		toneMap       bool
+		toneMapSource tonemap.SourceKind
+		allowSoftware bool
+		intelVAAPI    bool
+		filters       []string
+		results       []string
+		wantReason    string
+		wantCalls     int
 	}{
 		{name: "unknown option is not a tone-map failure", accel: hwAccelNone, results: []string{"Unrecognized option 'x'.\nError splitting the argument list: Option not found"}, wantReason: reasonChapterExtractFailed, wantCalls: 1},
 		{name: "missing decoder is not a tone-map failure", accel: hwAccelNone, results: []string{"Decoder not found"}, wantReason: reasonChapterExtractFailed, wantCalls: 1},
 		{name: "missing filter is a tone-map failure", accel: hwAccelNone, results: []string{"[AVFilterGraph @ 0x1] No such filter: 'zscale'"}, wantReason: reasonToneMapUnsupported, wantCalls: 1},
-		{name: "hardware tone-map error", accel: "vaapi", toneMap: true, results: []string{"[Parsed_tonemap_vaapi_2 @ 0x1] Failed to create processing pipeline.\nError reinitializing filters!"}, wantReason: reasonToneMapUnsupported, wantCalls: 1},
-		{name: "hardware-only plan with a missing decoder", accel: "vaapi", toneMap: true, results: []string{"Decoder not found"}, wantReason: reasonChapterExtractFailed, wantCalls: 1},
+		{name: "hardware tone-map error", accel: "vaapi", toneMap: true, toneMapSource: tonemap.SourcePQ, intelVAAPI: true, filters: openclFilters, results: []string{"[Parsed_tonemap_opencl_2 @ 0x1] Failed to create processing pipeline.\nError reinitializing filters!"}, wantReason: reasonToneMapUnsupported, wantCalls: 1},
+		{name: "hardware-only plan with a missing decoder", accel: "vaapi", toneMap: true, toneMapSource: tonemap.SourcePQ, intelVAAPI: true, filters: openclFilters, results: []string{"Decoder not found"}, wantReason: reasonChapterExtractFailed, wantCalls: 1},
 		{name: "hardware without a stream falls back", accel: "vaapi", results: []string{"Output file #0 does not contain any stream", ""}, wantCalls: 2},
 		{name: "hardware killed while logging invalid data stops", accel: "qsv", results: []string{"signal: killed (Invalid data found when processing input)"}, wantReason: reasonDecodeInvalidData, wantCalls: 1},
-		{name: "sdr retry after invalid data", accel: "nvenc", results: []string{"Invalid data found when processing input", ""}, wantCalls: 2},
-		{name: "sdr retry fails twice", accel: "nvenc", results: []string{"Invalid data found when processing input", "signal: killed"}, wantReason: reasonChapterExtractFailed, wantCalls: 2},
+		{name: "nvenc unsupported codec falls back to software", accel: "nvenc", results: []string{"[h264 @ 0x1] Failed setup for format cuda: hwaccel initialisation returned error.", ""}, wantCalls: 2},
+		{name: "nvenc sdr base layer falls back to software even when software tone map disabled", accel: "nvenc", toneMap: true, toneMapSource: tonemap.SourceSDRBT2020, allowSoftware: false, filters: []string{"zscale", "scale_cuda", "hwdownload"}, results: []string{"[h264 @ 0x1] Failed setup for format cuda: hwaccel initialisation returned error.", ""}, wantCalls: 2},
+		{name: "nvenc invalid data stops after hardware attempt", accel: "nvenc", results: []string{"Invalid data found when processing input", ""}, wantReason: reasonDecodeInvalidData, wantCalls: 1},
+		{name: "non-hardware configured backend retries after invalid data", accel: "other", results: []string{"Invalid data found when processing input", ""}, wantCalls: 2},
+		{name: "non-hardware configured backend fails twice", accel: "other", results: []string{"Invalid data found when processing input", "signal: killed"}, wantReason: reasonChapterExtractFailed, wantCalls: 2},
+		{name: "dv5 without tonemapx stops before software fallback", accel: "nvenc", toneMap: true, toneMapSource: tonemap.SourceDolbyVision, allowSoftware: true, filters: []string{"zscale", "tonemap", "scale_cuda"}, wantReason: reasonToneMapUnsupported, wantCalls: 0},
 		{name: "frame over the pixel limit stops", accel: "vaapi", results: []string{"Picture size 16000x16000 exceeds specified max pixel count 100000000, see the documentation if you wish to increase it", ""}, wantReason: reasonDecodeInvalidData, wantCalls: 1},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			calls := 0
-			data, reason, err := ExtractFrame(context.Background(), FrameExtractOptions{
-				InputPath:      "/media/movie.mkv",
-				SeekSeconds:    42.5,
-				HWAccel:        tt.accel,
-				HWDevice:       "/dev/dri/renderD128",
-				ToneMap:        tt.toneMap,
-				resolveHWAccel: func(_ context.Context, accel, _, _ string) string { return accel },
+			opts := FrameExtractOptions{
+				InputPath:            "/media/movie.mkv",
+				SeekSeconds:          42.5,
+				HWAccel:              tt.accel,
+				HWDevice:             "/dev/dri/renderD128",
+				ToneMap:              tt.toneMap,
+				ToneMapSource:        tt.toneMapSource,
+				AllowSoftwareToneMap: tt.allowSoftware,
+				isIntelVAAPI:         func(string) bool { return tt.intelVAAPI },
+				resolveHWAccel:       func(_ context.Context, accel, _, _ string) string { return accel },
 				RunFunc: func(context.Context, string, []string) ([]byte, error) {
 					calls++
 					if message := tt.results[calls-1]; message != "" {
@@ -128,7 +148,11 @@ func TestExtractFrameKeepsLegacyReasonsAndFallback(t *testing.T) {
 					}
 					return []byte("frame"), nil
 				},
-			})
+			}
+			if len(tt.filters) > 0 {
+				opts.loadCapabilities = capabilitiesWithFilters(t, tt.filters...)
+			}
+			data, reason, err := ExtractFrame(context.Background(), opts)
 			if reason != tt.wantReason || calls != tt.wantCalls {
 				t.Fatalf("ExtractFrame() reason %q after %d calls (error %v), want %q after %d", reason, calls, err, tt.wantReason, tt.wantCalls)
 			}

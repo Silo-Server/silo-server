@@ -21,6 +21,7 @@
 ./internal/catalog TestLibraryCollectionNamesDB
 ./internal/catalog TestLibraryCollectionNameRacesDB
 ./internal/catalog TestCatalogManualCollectionCursorDB
+./internal/catalog TestListAdminMetadataItemsDB
 ./internal/catalog TestMixedCatalogMangaCounts
 ./internal/catalog TestContentRatingCeilingAcrossSystemsDB
 ./internal/catalog TestRatingsPageFollowsAccessDB
@@ -94,6 +95,8 @@
 ./internal/catalog TestSeasonEpisodeLockedFieldsSurviveUpsertsDB
 ./internal/catalog TestSeasonEpisodeEditsKeepTitleDetailsDB
 ./internal/catalogseed TestSeedCarriesSeasonEpisodeLocksDB
+./internal/catalogseed TestImportedEpisodesAreVisibleAndMatchedDB
+./internal/catalogseed TestImportSkipsProviderIDTakenConcurrentlyDB
 ./internal/metadata TestIdentify_SeasonEpisodeLocksFollowTheShow
 ./internal/metadata TestIdentify_SeasonEpisodeLocksClearOnEveryCorrectionPath
 ./internal/metadata TestResetToProvider_SeasonAndEpisodeRows
@@ -170,6 +173,18 @@
 ./internal/catalog TestSearchRelevancePostgres
 ./internal/catalog TestSearchTextFoldMatchesGoPostgres
 ./internal/catalog TestFoldSearchDiacriticsMigrationPostgres
+
+# The Meilisearch event sync sends a title once per run however many of its
+# events are pending, and reconciles each title against PostgreSQL. It marks
+# only the events its two reads returned, so an event that neither read returned
+# waits for the next run, and it backs off only the events it started from when
+# a run fails before the mark. A run reads at most 25 times the batch size of
+# the anchors' other events, so it marks at most the anchors plus that cap and
+# a later run clears the rest.
+./internal/catalog TestSearchIndexSyncMergesTitlesAcrossBatchesDB
+./internal/catalog TestSearchIndexSyncLeavesALateCommitPendingDB
+./internal/catalog TestSearchIndexSyncFailureBacksOffAnchorsOnlyDB
+./internal/catalog TestSearchIndexSyncCapsFanOutPerRunDB
 
 # Sorting by latest episode added works when episodes can appear: mixed search
 # and the episode scope, in search and browse, with episodes and movies last.
@@ -586,6 +601,12 @@
 ./internal/catalog TestClearSeasonBackdropsExceptDB
 ./internal/catalog TestRefreshKeepsArtworkOnARowCreatedAndPublishedMeanwhileDB
 
+# Picking an image locks only its slot, on the row that shows it, and a refresh
+# keeps each locked slot (or every slot under the images lock) while it
+# replaces the others.
+./internal/catalog TestPublishArtworkLocksOnlyItsSlotDB
+./internal/metadata TestRefreshKeepsLockedArtworkSlotsDB
+
 # Artwork publication, deletion locks and corrected metadata identity.
 ./internal/metadata TestArtworkPublicationSelectsWidestPublishedRungDB
 ./internal/metadata TestArtworkPublicationLifecycleDB
@@ -610,6 +631,7 @@
 ./internal/markers TestContributionStoreAllowsOnlyOneConcurrentStaleTakeover
 ./internal/markers TestContributionStoreBlocksSameTargetWithDifferentTimes
 ./internal/markers TestContributionStoreCandidatesApplyEachProvidersRules
+./internal/markers TestContributionStoreContributesDetectedMovieMarkers
 ./internal/markers TestProviderConfigDefaultSharingDB
 ./internal/markers TestProviderConfigEnsureDefaultSharingDB
 ./internal/markers TestProviderConfigPatchKeepsConcurrentOptOutDB
@@ -1236,6 +1258,7 @@
 ./internal/api/handlers TestLearnedLimitMarksOnlyAStartItLoweredDB
 ./internal/api/handlers TestLearnedLimitMarksOnlyAReplanItLoweredDB
 ./internal/api/handlers TestConnectionReadingsDB
+./internal/api/handlers TestAdminPeerNamesQueryCountDB
 ./internal/api/handlers TestDirectStartPassesUseMediaHostKeyDB
 ./internal/api/handlers TestDirectStartClearRemovesTheServingConnectionsLimitDB
 ./internal/api/handlers TestSourceRefusedRecoveryPlansUnderTheServingHostsKeyDB
@@ -1243,6 +1266,7 @@
 ./internal/api/handlers TestPairedProbeOnOneAccount
 ./internal/playback/planstore TestSummaryResolvesReplacedPlanDelivery
 ./internal/playback/planstore TestAttemptDesiredTracksRoundTrip
+./internal/playback/planstore TestAttemptPlanAttributionHistoryDB
 ./internal/playback/planstore TestProgressCommitsLifecycleStateDB
 ./internal/playback/planstore TestExpirePausedAttemptDB
 ./internal/playback/planstore TestExpirePausedAttemptExemptionsDB
@@ -1499,6 +1523,7 @@
 ./internal/backup TestBackupAndDeleteWithOnePoolConnectionDB
 ./internal/backup TestEveryTableIsClassifiedDB
 ./internal/backup TestSelectiveRestoreDB
+./internal/backup TestRestoreSetCarriesUploadedEpisodeStillsDB
 ./internal/backup TestSelectivePluginRestorePreviewsOwnedConfigDB
 ./internal/backup TestRestoreRechecksAccessSettingsUnderTheLockDB
 ./internal/backup TestRestoreNeverSendsLiveSecretsToARestoredAddressDB
@@ -1792,3 +1817,7 @@
 ./internal/webhooksync TestRedeliveredCompletionAfterFailedHistoryWriteDB
 ./internal/scanner TestReprobeOfChangedBytesStartsTheChapterThumbnailHoldOverDB
 ./internal/scanner TestChapterStateFromAnOlderRevisionIsNotWrittenDB
+
+# A scoped series root queue sync queues the roots with an eligible file at or
+# under the scope: a file, a season directory, and a parent of two roots.
+./internal/metadata TestSeriesRootSyncInScopeQueuesRootsUnderScopeDB

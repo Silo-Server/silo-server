@@ -268,6 +268,23 @@ func ParseConfigFilters(config json.RawMessage) SectionConfigFilters {
 	return f
 }
 
+// SingleLibraryID returns the one library the section's config filters to,
+// or nil when the config names no library or several, or names one the viewer
+// cannot reach: a row's config must not reveal a library outside the
+// viewer's access. A client opens the row's cards in that library, so a
+// detail read honors catalog.scope_versions_to_library from Home as it does
+// from a library page.
+func (s ResolvedSection) SingleLibraryID(viewer catalog.AccessFilter) *int {
+	ids := ParseConfigFilters(s.Config).LibraryIDs()
+	if len(ids) != 1 {
+		return nil
+	}
+	if _, none := viewer.LibraryScope(ids); none {
+		return nil
+	}
+	return &ids[0]
+}
+
 // GroupItemTypes returns the media_items types of a group media scope such
 // as "video", or nil for every other scope. A single-type scope is FilterType.
 func (f SectionConfigFilters) GroupItemTypes() []string {
@@ -319,4 +336,23 @@ func ParseCollectionConfig(config json.RawMessage) SectionCollectionConfig {
 // row's See All page does.
 func ParseQueryDefinition(config json.RawMessage) (catalog.QueryDefinition, error) {
 	return catalog.ParseSectionQueryDefinition(config)
+}
+
+// ReadsQueryDefinition reports whether rows of the type read their config as a
+// query definition: the filtered rows (fetchFiltered), and the library rows
+// whose media scope and libraries come from one (ParseConfigFilters). Next Up
+// and Next in Series read no config but keep the check they always had. Every
+// other type's config is its recipe's own parameters, which the recipe checks.
+// A query-definition parse of those would read a parameter such as
+// format_showcase's "sort":"recent" as a legacy query sort and reject it.
+func ReadsQueryDefinition(t SectionType) bool {
+	switch t {
+	case SectionGenre, SectionCustomFilter, SectionRandom,
+		SectionRecentlyAdded, SectionRecentlyReleased,
+		SectionContinueWatching, SectionNextUp, SectionNextInSeries,
+		SectionWatchlist, SectionFavorites:
+		return true
+	default:
+		return false
+	}
 }
