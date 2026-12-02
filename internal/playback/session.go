@@ -653,24 +653,8 @@ func (m *SessionManager) StartSessionWithFilesContext(
 		activeTranscodes := m.transcodeCountLocked(userID)
 		m.mu.Unlock()
 
-		decision, err := decider(ctx, AdmissionRequest{
-			UserID:                  userID,
-			Limits:                  limits,
-			CurrentActiveStreams:    activeStreams,
-			CurrentActiveTranscodes: activeTranscodes,
-			RequestedMethod:         method,
-			RequiresVideoTranscode:  method == PlayTranscode,
-			RequiresAudioTranscode:  transcodeAudio,
-		})
-		if err != nil {
-			// Fail closed, but make an engine outage distinguishable from a
-			// genuine concurrency-limit denial in the logs.
-			slog.WarnContext(ctx, "playback admission decider error; denying session", "component", "playback",
-				"user_id", userID, "method", method, "error", err)
-			return nil, admissionDenyError("")
-		}
-		if !decision.Allowed {
-			return nil, admissionDenyError(decision.ReasonCode)
+		if err := decideAdmission(ctx, decider, userID, limits, activeStreams, activeTranscodes, method, transcodeAudio); err != nil {
+			return nil, err
 		}
 
 		m.mu.Lock()
@@ -683,6 +667,51 @@ func (m *SessionManager) StartSessionWithFilesContext(
 		m.mu.Unlock()
 		return s, nil
 	}
+}
+
+// CheckAdmission answers whether StartSessionWithFilesContext would admit a
+// session for userID now, with the same limits, counts and policy decision,
+// without opening one. The answer can change before a start asks.
+func (m *SessionManager) CheckAdmission(ctx context.Context, userID int, method PlayMethod, transcodeAudio bool) error {
+	limits, err := m.limitsForUser(ctx, userID)
+	if err != nil {
+		return err
+	}
+	m.mu.Lock()
+	decider := m.admissionDecider
+	if decider == nil {
+		err := m.inlineAdmissionErrorLocked(userID, method, transcodeAudio, limits)
+		m.mu.Unlock()
+		return err
+	}
+	activeStreams := m.activeCountLocked(userID)
+	activeTranscodes := m.transcodeCountLocked(userID)
+	m.mu.Unlock()
+	return decideAdmission(ctx, decider, userID, limits, activeStreams, activeTranscodes, method, transcodeAudio)
+}
+
+// decideAdmission asks the policy decider whether a new session may start.
+func decideAdmission(ctx context.Context, decider AdmissionDecider, userID int, limits SessionLimits, activeStreams, activeTranscodes int, method PlayMethod, transcodeAudio bool) error {
+	decision, err := decider(ctx, AdmissionRequest{
+		UserID:                  userID,
+		Limits:                  limits,
+		CurrentActiveStreams:    activeStreams,
+		CurrentActiveTranscodes: activeTranscodes,
+		RequestedMethod:         method,
+		RequiresVideoTranscode:  method == PlayTranscode,
+		RequiresAudioTranscode:  transcodeAudio,
+	})
+	if err != nil {
+		// Fail closed, but make an engine outage distinguishable from a
+		// genuine concurrency-limit denial in the logs.
+		slog.WarnContext(ctx, "playback admission decider error; denying session", "component", "playback",
+			"user_id", userID, "method", method, "error", err)
+		return admissionDenyError("")
+	}
+	if !decision.Allowed {
+		return admissionDenyError(decision.ReasonCode)
+	}
+	return nil
 }
 
 func (m *SessionManager) inlineAdmissionErrorLocked(userID int, method PlayMethod, transcodeAudio bool, limits SessionLimits) error {

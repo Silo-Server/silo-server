@@ -26,7 +26,7 @@ var remotePlaybackRoutes = []scopeRoute{
 	{http.MethodGet, regexp.MustCompile(`^/api/v2/profiles$`)},
 	// Playback, its control socket and its media.
 	{http.MethodGet, regexp.MustCompile(`^/api/v2/playback/capabilities$`)},
-	{http.MethodPost, regexp.MustCompile(`^/api/v2/playback/(start|route-events)$`)},
+	{http.MethodPost, regexp.MustCompile(`^/api/v2/playback/(start|preview|route-events)$`)},
 	{http.MethodDelete, regexp.MustCompile(`^/api/v2/playback/[^/]+$`)},
 	{http.MethodPost, regexp.MustCompile(`^/api/v2/playback/[^/]+/(progress|replan)$`)},
 	{http.MethodGet, regexp.MustCompile(`^/api/v2/playback/transcode/[^/]+/(master\.m3u8|segment/[^/]+)$`)},

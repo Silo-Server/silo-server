@@ -28,6 +28,7 @@ const (
 	opStopPlayback             = "stopPlayback"
 	opReplanPlayback           = "replanPlayback"
 	opReportPlaybackRouteEvent = "reportPlaybackRouteEvent"
+	opPreviewPlayback          = "previewPlayback"
 )
 
 // PlaybackService is the application seam behind the v2 playback operations.
@@ -36,6 +37,7 @@ const (
 type PlaybackService interface {
 	PlaybackCapabilities(context.Context, int, string) (handlers.PlaybackCapabilitiesView, error)
 	StartPlaybackV2(context.Context, handlers.PlaybackCaller, playback.StartRequestV3) (playback.DecisionResponseV3, error)
+	PreviewPlaybackV2(context.Context, handlers.PlaybackCaller, playback.StartRequestV3) (playback.DecisionResponseV3, error)
 	ApplyProgressV2(context.Context, handlers.PlaybackCaller, string, handlers.PlaybackProgressCommand) (handlers.PlaybackMutationView, error)
 	StopPlaybackV2(context.Context, handlers.PlaybackCaller, string, handlers.PlaybackStopCommand) (handlers.PlaybackMutationView, error)
 	ReplanPlaybackV2(context.Context, handlers.PlaybackCaller, string, handlers.PlaybackReplanCommand) (playback.DecisionResponseV3, error)
@@ -326,6 +328,7 @@ func registerPlayback(reg *Registry) {
 		opStopPlayback:             "Stop the session with a client-minted stop id and an optional final sample. Every later stop for the session replays the stored receipt.",
 		opReplanPlayback:           "Replan the session after a route failure, a seek, or a track, quality or output change. The reply is a whole replacement plan.",
 		opReportPlaybackRouteEvent: "Record one playback route diagnostic for an attempt this profile owns. Never retried automatically; a 429 means drop the event.",
+		opPreviewPlayback:          "Preview the decision a start with this request would make now: which version would play and how. Nothing starts, nothing is stored, and no stream is reserved.",
 	}
 	op := func(method, path, id string) Operation {
 		operation := Operation{Operation: humaOp(method, Prefix+"/playback"+path, id, "playback", summaries[id]), Class: ClassProfileScoped, ServiceBacked: true}
@@ -336,6 +339,8 @@ func registerPlayback(reg *Registry) {
 		switch id {
 		case opStartPlayback:
 			operation.DefaultStatus = http.StatusCreated
+		case opPreviewPlayback:
+			operation.RetrySafety = RetrySafetyNaturalIdempotent
 		case opReplanPlayback:
 			operation.Errors = append(operation.Errors, http.StatusNotFound)
 		case opReportPlaybackRouteEvent:
@@ -412,6 +417,7 @@ func registerPlayback(reg *Registry) {
 		view, err := reg.deps.Playback.ApplyProgressV2(ctx, caller, string(in.SessionID), handlers.PlaybackProgressCommand{Sequence: in.Body.Sequence, Position: in.Body.Position, IsPaused: in.Body.IsPaused})
 		return playbackMutation(view, err)
 	})
+	registerPlaybackPreview(reg, op)
 	registerPlaybackReplan(reg, op)
 	registerPlaybackRouteEvents(reg, op)
 	Register(reg, op(http.MethodDelete, "/{session_id}", opStopPlayback), func(ctx context.Context, in *PlaybackStopInput) (*PlaybackMutationOutput, error) {

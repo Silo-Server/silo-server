@@ -367,7 +367,8 @@ func planUnderKeysV3[T any](h *PlaybackHandler, r *http.Request, record string, 
 	}
 	apiKey := h.connectionKeyV3(r.Context(), mediaHostAPI)
 	proxyKey := h.connectionKeyV3(r.Context(), mediaHostProxy)
-	first := plan(keyPassV3{read: apiKey, record: record, clearAlso: proxyKey, writes: true})
+	// A preview reads the learned limits and records nothing.
+	first := plan(keyPassV3{read: apiKey, record: record, clearAlso: proxyKey, writes: !playbackPreviewV3(r.Context())})
 	if proxyKey == apiKey {
 		return first, r
 	}

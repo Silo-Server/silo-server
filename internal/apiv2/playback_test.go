@@ -41,6 +41,9 @@ func (f *fakePlaybackService) StartPlaybackV2(_ context.Context, caller handlers
 	f.request = request
 	return f.response, f.err
 }
+func (f *fakePlaybackService) PreviewPlaybackV2(ctx context.Context, caller handlers.PlaybackCaller, request playback.StartRequestV3) (playback.DecisionResponseV3, error) {
+	return f.StartPlaybackV2(ctx, caller, request)
+}
 func (f *fakePlaybackService) ApplyProgressV2(_ context.Context, caller handlers.PlaybackCaller, session string, command handlers.PlaybackProgressCommand) (handlers.PlaybackMutationView, error) {
 	f.calls++
 	f.caller = caller

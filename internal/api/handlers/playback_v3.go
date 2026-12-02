@@ -1478,7 +1478,8 @@ func (reads *cueIndexReadsV3) readDeadline() time.Time {
 // for file, reading its index at most once per start or replan and within
 // that request's deadline. A failed read answers none.
 func cueIndexedSubtitleTracksV3(ctx context.Context, file *models.MediaFile) func() *playback.CueIndexedSubtitles {
-	if file == nil || strings.TrimSpace(file.FilePath) == "" {
+	// The index sits beside the media file; a preview reads nothing there.
+	if file == nil || strings.TrimSpace(file.FilePath) == "" || playbackPreviewV3(ctx) {
 		return nil
 	}
 	reads, ok := ctx.Value(cueIndexReadsKeyV3{}).(*cueIndexReadsV3)
@@ -2209,37 +2210,12 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 	userID := apimw.GetUserID(r.Context())
 	deviceID := deviceMetadataFromRequest(r).DeviceID
 	requestDigests := newPlaybackStartRequestDigestsV3(body, deviceID)
-	if existing, lookupErr := h.PlanStoreV3.GetAttemptByPlaybackAttemptID(r.Context(), req.PlaybackAttemptID); lookupErr == nil {
-		if existing.UserID != userID || existing.ProfileID != profileID || existing.RequestedMediaFileID != req.FileID ||
-			!requestDigests.matches(existing.RequestDigest) {
-			return playback.DecisionResponseV3{}, playbackOperationError(http.StatusConflict, "playback_attempt_reused", "The playback attempt ID belongs to a different request")
+	preview := playbackPreviewV3(r.Context())
+	// A preview stores no attempt, so there is none to replay.
+	if !preview {
+		if response, replayed, err := h.replayStartAttemptV3(r.Context(), req, userID, profileID, requestDigests); err != nil || replayed {
+			return response, err
 		}
-		response := decisionResponseFromAttemptV3(existing)
-		// A terminal publishes no subtitle URLs, so it replays on either
-		// surface; the surface check protects only a playable plan.
-		if response.Terminal != nil {
-			return response, nil
-		}
-		if err := requireAttemptAPISurfaceV3(existing, req.ClientFeatures); err != nil {
-			return playback.DecisionResponseV3{}, err
-		}
-		// The replayed plan is only usable while its session is alive; a dead
-		// session must surface as a retryable terminal so the client mints a
-		// fresh attempt instead of replaying a plan it can never stream. A
-		// stopped attempt is dead on every replica, whether or not this one
-		// still holds the session.
-		if existing.SessionID == "" {
-			return playback.DecisionResponseV3{}, playbackOperationError(http.StatusInternalServerError, "internal_error", "Stored playback attempt has no replayable decision")
-		}
-		if existing.StoppedAt != nil {
-			return playback.NewTerminalResponseV3(terminalSessionExpiredV3, "The playback session for this attempt has ended.", true), nil
-		}
-		if _, sessionErr := h.sessionMgr.GetSession(existing.SessionID); sessionErr != nil {
-			return playback.NewTerminalResponseV3(terminalSessionExpiredV3, "The playback session for this attempt has ended.", true), nil
-		}
-		return response, nil
-	} else if !errors.Is(lookupErr, playback.ErrSessionNotFound) {
-		return playback.DecisionResponseV3{}, playbackOperationError(http.StatusInternalServerError, "internal_error", "Failed to check playback attempt idempotency")
 	}
 	timings.mark("idempotency")
 	r = r.WithContext(withServerBitrateCapV3(r.Context(), requestBitrateCapV3(r.Context())))
@@ -2370,12 +2346,13 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 			"reason", result.Terminal.Reason,
 			"file_id", effectiveFile.ID,
 			"quality_preference", req.QualityPreference,
+			"playback_preview", preview,
 		}, clientInfo.LogAttrs()...)...)
 		response, persistErr := h.persistTerminalStartDecisionV3(r.Context(), userID, profileID, req, requestDigests, requestedFile.ID, effectiveFile.ID, playback.NewTerminalResponseV3(result.Terminal.Reason, result.Terminal.Message, result.Terminal.Retryable))
 		if persistErr != nil {
 			return playback.DecisionResponseV3{}, playbackPersistenceOperationError(persistErr)
 		}
-		if response.Terminal != nil {
+		if response.Terminal != nil && !preview {
 			h.enqueueRouteEventV3(playback.RouteEventRecordV3{RouteEventV3: playback.RouteEventV3{ProtocolVersion: playback.ProtocolV3, PlaybackAttemptID: req.PlaybackAttemptID, Event: playback.RouteEventTerminalV3, FallbackReason: response.Terminal.Reason, OutputContextID: req.ClientPlaybackContext.Output.OutputContextID}, UserID: userID, ProfileID: profileID, ClientName: clientInfo.Name, ClientVersion: clientInfo.Version, ClientBuild: clientInfo.Build, ClientChannel: clientInfo.Channel, ClientModel: req.ClientPlaybackContext.Device.Model})
 		}
 		return response, nil
@@ -2391,6 +2368,14 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 		return persistedResponse, nil
 	}
 	timings.mark("remux_escalation")
+	// Every version choice is made by now. What follows opens the session and
+	// admits the stream, which a preview never does.
+	if preview {
+		appendStartWarningsV3(&result, warnings)
+		return h.previewAdmittedDecisionV3(r, userID, warnings, result, func() (playback.PlannerInputV3, bool) {
+			return h.plannerInputV3(r.Context(), planning, req, effectiveFile, audioIndex), true
+		}, headerAuthenticatedMediaV3(req.ClientFeatures)), nil
+	}
 	// Marked on the plan that will run, after every fallback that can replace it.
 	markLearnedLimit(&result, learnedLimit, requestedFile, req, serverBitrateCapV3(r.Context()))
 	if result.Plan != nil && result.Plan.BandwidthLimit != nil {
@@ -2446,6 +2431,50 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 	}
 	timings.mark("response_ready")
 	return response, nil
+}
+
+// replayStartAttemptV3 answers a start whose attempt id is already stored:
+// the stored decision when the request matches, else the conflict. replayed is
+// false when the attempt is new and the start must plan.
+func (h *PlaybackHandler) replayStartAttemptV3(ctx context.Context, req playback.StartRequestV3, userID int, profileID string, requestDigests playbackStartRequestDigestsV3) (response playback.DecisionResponseV3, replayed bool, err error) {
+	existing, lookupErr := h.PlanStoreV3.GetAttemptByPlaybackAttemptID(ctx, req.PlaybackAttemptID)
+	if errors.Is(lookupErr, playback.ErrSessionNotFound) {
+		return playback.DecisionResponseV3{}, false, nil
+	}
+	if lookupErr != nil {
+		return playback.DecisionResponseV3{}, true, playbackOperationError(http.StatusInternalServerError, "internal_error", "Failed to check playback attempt idempotency")
+	}
+	if existing.UserID != userID || existing.ProfileID != profileID || existing.RequestedMediaFileID != req.FileID ||
+		!requestDigests.matches(existing.RequestDigest) {
+		return playback.DecisionResponseV3{}, true, playbackOperationError(http.StatusConflict, "playback_attempt_reused", "The playback attempt ID belongs to a different request")
+	}
+	response = decisionResponseFromAttemptV3(existing)
+	// A terminal publishes no subtitle URLs, so it replays on either
+	// surface; the surface check protects only a playable plan.
+	if response.Terminal != nil {
+		return response, true, nil
+	}
+	if err := requireAttemptAPISurfaceV3(existing, req.ClientFeatures); err != nil {
+		return playback.DecisionResponseV3{}, true, err
+	}
+	// The replayed plan is only usable while its session is alive; a dead
+	// session must surface as a retryable terminal so the client mints a
+	// fresh attempt instead of replaying a plan it can never stream. A
+	// stopped attempt is dead on every replica, whether or not this one
+	// still holds the session.
+	if existing.SessionID == "" {
+		return playback.DecisionResponseV3{}, true, playbackOperationError(http.StatusInternalServerError, "internal_error", "Stored playback attempt has no replayable decision")
+	}
+	if existing.StoppedAt != nil || !h.sessionLiveV3(existing.SessionID) {
+		return playback.NewTerminalResponseV3(terminalSessionExpiredV3, "The playback session for this attempt has ended.", true), true, nil
+	}
+	return response, true, nil
+}
+
+// sessionLiveV3 reports whether this replica holds the session.
+func (h *PlaybackHandler) sessionLiveV3(sessionID string) bool {
+	_, err := h.sessionMgr.GetSession(sessionID)
+	return err == nil
 }
 
 type playbackStartRequestDigestsV3 struct {
@@ -8014,6 +8043,9 @@ func sessionStartErrorV3(err error) *transportErrorV3 {
 }
 
 func (h *PlaybackHandler) persistTerminalStartDecisionV3(ctx context.Context, userID int, profileID string, req playback.StartRequestV3, requestDigests playbackStartRequestDigestsV3, requestedFileID, effectiveFileID int, response playback.DecisionResponseV3) (playback.DecisionResponseV3, error) {
+	if playbackPreviewV3(ctx) {
+		return response, nil
+	}
 	record := playback.AttemptRecordV3{
 		PlaybackAttemptID:    req.PlaybackAttemptID,
 		UserID:               userID,
@@ -8311,7 +8343,9 @@ func copyHLSVideoRangeV3(file *models.MediaFile, result playback.PlannerResultV3
 // suppressing the filter downstream would leave those claims describing a
 // stream the server is no longer producing.
 func (h *PlaybackHandler) lazyDVRPUStrippableV3(ctx context.Context, file *models.MediaFile) func() bool {
-	if file == nil || strings.TrimSpace(file.FilePath) == "" {
+	// A preview never reads the file. nil keeps the planner's default, the
+	// one a start falls back to when its probe cannot decide: strip.
+	if file == nil || strings.TrimSpace(file.FilePath) == "" || playbackPreviewV3(ctx) {
 		return nil
 	}
 	var once sync.Once

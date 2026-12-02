@@ -166,6 +166,10 @@ func preflightPlaybackFile(
 	if file.MissingSince != nil {
 		return &playbackFilePreflightError{notFound: true}
 	}
+	// A preview trusts the scanner's record: it never stats the file.
+	if playbackPreviewV3(ctx) {
+		return nil
+	}
 
 	if _, err := fspath.StatContext(ctx, file.FilePath); err != nil {
 		if os.IsNotExist(err) {
