@@ -18,6 +18,8 @@ func (p *contribTestProgress) SetResultData(d json.RawMessage) { p.data = d }
 
 type fakeContribRunner struct {
 	auto     []markers.AutoContributor
+	resend   []markers.FailedSubmissionContributor
+	manual   []bool
 	calls    []int
 	segments [][]markers.MarkerKind
 	autoSeen bool
@@ -37,11 +39,16 @@ func (f *fakeContribRunner) AmendContributors(context.Context) ([]markers.AmendC
 	return nil, nil
 }
 
+func (f *fakeContribRunner) FailedSubmissionContributors(context.Context) ([]markers.FailedSubmissionContributor, error) {
+	return f.resend, nil
+}
+
 func (f *fakeContribRunner) ContributeFile(_ context.Context, file *models.MediaFile, opts markers.ContributeOptions) ([]markers.ContributionOutcome, error) {
 	call := len(f.calls)
 	f.calls = append(f.calls, file.ID)
 	f.segments = append(f.segments, opts.Segments)
 	f.autoSeen = opts.Auto
+	f.manual = append(f.manual, opts.Manual)
 	if err := f.errs[call]; err != nil {
 		return nil, err
 	}
@@ -56,12 +63,15 @@ func (f *fakeContribRunner) ContributeFile(_ context.Context, file *models.Media
 // fakeCandidates returns ids once for the intro pass and credits once for the
 // credits pass.
 type fakeCandidates struct {
-	ids          []int
-	credits      []int
-	gotProviders []markers.AutoContributor
-	kinds        []markers.MarkerKind
-	afters       map[markers.MarkerKind][]*markers.ContributionCandidate
-	delivered    map[markers.MarkerKind]bool
+	ids             []int
+	credits         []int
+	resends         []int
+	resendSeen      []markers.FailedSubmissionContributor
+	resendDelivered bool
+	gotProviders    []markers.AutoContributor
+	kinds           []markers.MarkerKind
+	afters          map[markers.MarkerKind][]*markers.ContributionCandidate
+	delivered       map[markers.MarkerKind]bool
 }
 
 func (f *fakeCandidates) CandidateLocalMarkerFiles(_ context.Context, kind markers.MarkerKind, providers []markers.AutoContributor, after *markers.ContributionCandidate, _ int) ([]markers.ContributionCandidate, error) {
@@ -89,6 +99,19 @@ func (f *fakeCandidates) CandidateLocalMarkerFiles(_ context.Context, kind marke
 
 func (f *fakeCandidates) CandidateManualCorrections(context.Context, []markers.AmendContributor, *markers.ContributionCandidate, int) ([]markers.ContributionCandidate, error) {
 	return nil, nil
+}
+
+func (f *fakeCandidates) CandidateFailedManualSubmissions(_ context.Context, providers []markers.FailedSubmissionContributor, _ *markers.ContributionCandidate, _ int) ([]markers.ContributionCandidate, error) {
+	f.resendSeen = providers
+	if f.resendDelivered {
+		return nil, nil
+	}
+	f.resendDelivered = true
+	out := make([]markers.ContributionCandidate, len(f.resends))
+	for i, id := range f.resends {
+		out[i] = markers.ContributionCandidate{FileID: id}
+	}
+	return out, nil
 }
 
 func noWait(context.Context, time.Duration) error { return nil }
@@ -137,6 +160,41 @@ func TestContributeMarkersTaskWaitsOutShortRateLimit(t *testing.T) {
 	}
 	if data["submitted"] != 2 || data["retry_after_seconds"] != 0 {
 		t.Fatalf("result = %v, want two submissions and no pending reset", data)
+	}
+}
+
+// A manual marker whose submission to a provider without amend failed is resent
+// by the next run. Before the resend pass nothing offered it again: the
+// corrections pass needs amend support, and the auto pass reads only local
+// detections.
+func TestContributeMarkersTaskResendsFailedManualSubmissions(t *testing.T) {
+	runner := &fakeContribRunner{
+		resend:   []markers.FailedSubmissionContributor{{Provider: "introdb"}},
+		outcomes: []markers.ContributionOutcome{{Provider: "introdb", Segment: markers.MarkerKindIntro, Status: markers.SubmissionStatusPending}},
+	}
+	cands := &fakeCandidates{resends: []int{21}}
+	task := NewContributeMarkersTask(runner, cands, fakeFileLoader{})
+	task.wait = noWait
+
+	prog := &contribTestProgress{}
+	if err := task.Execute(context.Background(), prog); err != nil {
+		t.Fatalf("Execute: %v", err)
+	}
+	if len(runner.calls) != 1 || runner.calls[0] != 21 {
+		t.Fatalf("calls = %v, want the failed manual marker's file", runner.calls)
+	}
+	if len(runner.manual) != 1 || !runner.manual[0] {
+		t.Fatalf("manual options = %v, want one resend pass", runner.manual)
+	}
+	if len(cands.resendSeen) != 1 || cands.resendSeen[0].Provider != "introdb" {
+		t.Fatalf("resend providers = %+v, want the provider from FailedSubmissionContributors", cands.resendSeen)
+	}
+	var data map[string]int
+	if err := json.Unmarshal(prog.data, &data); err != nil {
+		t.Fatalf("decode result data: %v", err)
+	}
+	if data["submitted"] != 1 || data["failed"] != 0 {
+		t.Fatalf("result = %v, want one submission and no failure", data)
 	}
 }
 

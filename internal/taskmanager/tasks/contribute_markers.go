@@ -18,6 +18,7 @@ import (
 type ContributionRunner interface {
 	AutoContributors(ctx context.Context) ([]markers.AutoContributor, error)
 	AmendContributors(ctx context.Context) ([]markers.AmendContributor, error)
+	FailedSubmissionContributors(ctx context.Context) ([]markers.FailedSubmissionContributor, error)
 	ContributeFile(ctx context.Context, file *models.MediaFile, opts markers.ContributeOptions) ([]markers.ContributionOutcome, error)
 }
 
@@ -27,6 +28,7 @@ type ContributionRunner interface {
 type ContributionCandidateSource interface {
 	CandidateLocalMarkerFiles(ctx context.Context, kind markers.MarkerKind, providers []markers.AutoContributor, after *markers.ContributionCandidate, limit int) ([]markers.ContributionCandidate, error)
 	CandidateManualCorrections(ctx context.Context, providers []markers.AmendContributor, after *markers.ContributionCandidate, limit int) ([]markers.ContributionCandidate, error)
+	CandidateFailedManualSubmissions(ctx context.Context, providers []markers.FailedSubmissionContributor, after *markers.ContributionCandidate, limit int) ([]markers.ContributionCandidate, error)
 }
 
 // ContributionFileLoader loads files by id (satisfied by *scanner.FileRepository).
@@ -37,9 +39,10 @@ type ContributionFileLoader interface {
 var _ taskmanager.StartSpreader = (*ContributeMarkersTask)(nil)
 
 // ContributeMarkersTask submits high-confidence local intro and credits markers
-// to providers that have auto-contribution enabled, and resends manual
-// corrections a save did not deliver to providers that support amend. It is a
-// no-op when no provider opts in.
+// to providers that have auto-contribution enabled, and resends manual markers
+// a save did not deliver: a correction to a provider that supports amend, and
+// the marker itself to one that does not. It is a no-op when no provider opts
+// in.
 type ContributeMarkersTask struct {
 	service    ContributionRunner
 	candidates ContributionCandidateSource
@@ -86,7 +89,7 @@ func sleepContext(ctx context.Context, d time.Duration) error {
 func (t *ContributeMarkersTask) Key() string  { return "contribute_markers" }
 func (t *ContributeMarkersTask) Name() string { return "Share detected markers" }
 func (t *ContributeMarkersTask) Description() string {
-	return "Sends eligible intros and credits detected on this server to providers with automatic sharing enabled, and manual corrections a save could not deliver to providers that accept corrections."
+	return "Sends eligible intros and credits detected on this server to providers with automatic sharing enabled, and resends manual markers a save could not deliver."
 }
 func (t *ContributeMarkersTask) Category() taskmanager.TaskCategory {
 	return taskmanager.TaskCategoryLibrary
@@ -118,24 +121,43 @@ func (t *ContributeMarkersTask) Execute(ctx context.Context, progress taskmanage
 	if err != nil {
 		return fmt.Errorf("load marker sharing settings: %w", err)
 	}
-	if len(providers) == 0 && len(amenders) == 0 {
+	resenders, err := t.service.FailedSubmissionContributors(ctx)
+	if err != nil {
+		return fmt.Errorf("load marker sharing settings: %w", err)
+	}
+	if len(providers) == 0 && len(amenders) == 0 && len(resenders) == 0 {
 		progress.Report(100, "No provider has auto-contribution enabled")
 		return nil
 	}
 
 	var state contributionState
-	// Manual corrections first: there are few, and a backlog of local
+	// Manual markers first: there are fewer of them, and a backlog of local
 	// markers must not hold them back when a provider's daily limit ends the
-	// run.
-	corrections := func(after *markers.ContributionCandidate) ([]markers.ContributionCandidate, error) {
-		return t.candidates.CandidateManualCorrections(ctx, amenders, after, contributionCandidateBatch)
+	// run. A provider that supports amend takes a correction of its earlier
+	// submission; one that does not takes the marker again under its own claim.
+	if len(amenders) > 0 {
+		corrections := func(after *markers.ContributionCandidate) ([]markers.ContributionCandidate, error) {
+			return t.candidates.CandidateManualCorrections(ctx, amenders, after, contributionCandidateBatch)
+		}
+		stopped, err := t.contributeCandidates(ctx, progress, markers.ContributeOptions{Corrections: true}, corrections, &state)
+		if err != nil {
+			return err
+		}
+		if stopped {
+			return state.counts.failedRun()
+		}
 	}
-	stopped, err := t.contributeCandidates(ctx, progress, markers.ContributeOptions{Corrections: true}, corrections, &state)
-	if err != nil {
-		return err
-	}
-	if stopped {
-		return state.counts.failedRun()
+	if len(resenders) > 0 {
+		resends := func(after *markers.ContributionCandidate) ([]markers.ContributionCandidate, error) {
+			return t.candidates.CandidateFailedManualSubmissions(ctx, resenders, after, contributionCandidateBatch)
+		}
+		stopped, err := t.contributeCandidates(ctx, progress, markers.ContributeOptions{Manual: true}, resends, &state)
+		if err != nil {
+			return err
+		}
+		if stopped {
+			return state.counts.failedRun()
+		}
 	}
 	// One pass per kind, intros first, so a pass asks each file for the one
 	// segment it was selected for.

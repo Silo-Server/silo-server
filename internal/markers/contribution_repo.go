@@ -485,6 +485,16 @@ type AmendContributor struct {
 	SupportsAbsent bool
 }
 
+// FailedSubmissionContributor is a provider that takes a manual marker but
+// supports no amend, as the daily task's resend pass sees it. A save sends such
+// a provider the marker once; when that submission fails, nothing else offers
+// it again.
+type FailedSubmissionContributor struct {
+	Provider string
+	// SupportsAbsent means the provider also takes a manual clear.
+	SupportsAbsent bool
+}
+
 // CandidateManualCorrections returns files, by ascending id, carrying a manual
 // marker (ManualAlgorithm, any kind, movie or episode) that one of providers,
 // all supporting amend, may take as a correction (ContributionRow.Correction)
@@ -557,6 +567,92 @@ func (s *ContributionStore) CandidateManualCorrections(ctx context.Context, prov
 		var c ContributionCandidate
 		if err := rows.Scan(&c.FileID); err != nil {
 			return nil, fmt.Errorf("scan manual correction candidate: %w", err)
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+// CandidateFailedManualSubmissions returns files, by ascending id, carrying a
+// manual marker (ManualAlgorithm, any kind, movie or episode) whose submission
+// to one of providers - all of which support no amend - is still owed: a row
+// for the file's segment that the provider refused as retryable, an attempt
+// that never recorded its outcome and is past the claim lease, or an invalid
+// refusal due for its recheck, and no claim of theirs still holding the
+// segment. A manual clear counts only for a provider that supports absent
+// submissions.
+//
+// It is the counterpart of CandidateManualCorrections for a provider no
+// correction can carry: a save contributes the marker once, so without this
+// pass a submission that failed is never sent again. A segment the provider
+// already holds a settled submission for is not returned. Candidates are keyed
+// by file rather than by the provider's target, so two files of one episode
+// can both be listed; Claim decides which of them the provider still owes.
+// Paging is by keyset: pass the last candidate returned (nil for the first
+// page).
+func (s *ContributionStore) CandidateFailedManualSubmissions(ctx context.Context, providers []FailedSubmissionContributor, after *ContributionCandidate, limit int) ([]ContributionCandidate, error) {
+	if s == nil || s.pool == nil || len(providers) == 0 || limit <= 0 {
+		return nil, nil
+	}
+	ids := make([]string, len(providers))
+	absent := make([]bool, len(providers))
+	for i, p := range providers {
+		ids[i], absent[i] = p.Provider, p.SupportsAbsent
+	}
+	afterID := 0
+	if after != nil {
+		afterID = after.FileID
+	}
+	rows, err := s.pool.Query(ctx, `
+		SELECT mf.id
+		FROM media_files mf
+		WHERE mf.id > $2
+		  AND EXISTS (
+		      SELECT 1
+		      FROM (VALUES
+		          ('intro', mf.intro_markers_source, mf.intro_markers_algorithm, mf.intro_start, mf.intro_end),
+		          ('credits', mf.credits_markers_source, mf.credits_markers_algorithm, mf.credits_start, mf.credits_end),
+		          ('recap', mf.recap_markers_source, mf.recap_markers_algorithm, mf.recap_start, mf.recap_end),
+		          ('preview', mf.preview_markers_source, mf.preview_markers_algorithm, mf.preview_start, mf.preview_end)
+		      ) AS seg(kind, source, algorithm, start_s, end_s)
+		      CROSS JOIN unnest($1::text[], $9::boolean[]) AS p(provider, absent)
+		      WHERE seg.source = $4 AND seg.algorithm = $5
+		        AND ((seg.start_s IS NOT NULL AND seg.end_s IS NOT NULL)
+		             OR (p.absent AND seg.start_s IS NULL AND seg.end_s IS NULL))
+		        AND EXISTS (
+		            SELECT 1 FROM marker_contributions mc
+		            WHERE mc.media_file_id = mf.id AND mc.provider = p.provider AND mc.segment_kind = seg.kind
+		              AND (mc.status = $6
+		                   OR (mc.status = $7 AND mc.updated_at < now() - ($8 * interval '1 second'))
+		                   OR (mc.status = $10 AND mc.updated_at < now() - ($11 * interval '1 second')))
+		        )
+		        AND NOT EXISTS (
+		            SELECT 1 FROM marker_contributions mc
+		            WHERE mc.media_file_id = mf.id AND mc.provider = p.provider AND mc.segment_kind = seg.kind
+		              AND mc.claim_active
+		              AND NOT (mc.status = $7 AND mc.updated_at < now() - ($8 * interval '1 second'))
+		              AND NOT (mc.status = $10 AND mc.updated_at < now() - ($11 * interval '1 second'))
+		        )
+		  )
+		ORDER BY mf.id
+		LIMIT $3`,
+		ids, afterID, limit,
+		models.MarkerSourceManual, ManualAlgorithm,
+		OutcomeStatusError,
+		contributionStatusClaim, int64(contributionClaimLease/time.Second),
+		absent,
+		OutcomeStatusInvalid, int64(contributionInvalidRecheck/time.Second),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("query failed manual submission candidates: %w", err)
+	}
+	defer rows.Close()
+
+	var out []ContributionCandidate
+	for rows.Next() {
+		var c ContributionCandidate
+		if err := rows.Scan(&c.FileID); err != nil {
+			return nil, fmt.Errorf("scan failed manual submission candidate: %w", err)
 		}
 		out = append(out, c)
 	}

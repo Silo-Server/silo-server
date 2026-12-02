@@ -62,6 +62,12 @@ type ContributeOptions struct {
 	// and only as a correction of an earlier submission for the file's segment
 	// (see ContributionRow.Correction).
 	Corrections bool
+	// Manual marks the daily task's resend of a manual marker to a provider
+	// that does not support amend, so no correction can carry it: only a
+	// manual marker is contributed, and the file is only offered while the
+	// provider's claim on it is still owed
+	// (ContributionStore.CandidateFailedManualSubmissions).
+	Manual bool
 }
 
 // ContributionOutcome is the per (provider, segment) result of a run.
@@ -281,6 +287,33 @@ func (s *ContributionService) AmendContributors(ctx context.Context) ([]AmendCon
 	return out, nil
 }
 
+// FailedSubmissionContributors lists the registered submitters with
+// contribution enabled that take a manual marker but support no amend. A save
+// sends such a provider the marker once, and the corrections pass cannot
+// resend it, so a submission it refused as retryable is the daily task's to
+// repeat (CandidateFailedManualSubmissions). It reads the stored provider
+// config; a failed read lists none.
+func (s *ContributionService) FailedSubmissionContributors(ctx context.Context) ([]FailedSubmissionContributor, error) {
+	if s == nil || s.config == nil {
+		return nil, nil
+	}
+	configs, err := s.config.Load(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []FailedSubmissionContributor
+	for _, sub := range s.submitters() {
+		cfg, ok := configs[sub.ID()]
+		if !ok || !cfg.ContributeEnabled {
+			continue
+		}
+		if reqs := submissionRequirements(sub); !reqs.SupportsAmend {
+			out = append(out, FailedSubmissionContributor{Provider: sub.ID(), SupportsAbsent: reqs.SupportsAbsent})
+		}
+	}
+	return out, nil
+}
+
 // ContributeFile submits the file's eligible markers and returns one outcome
 // per (provider, segment) attempted (including explicit skips). It reads the
 // stored provider config for each call, so an opt-out saved on another node
@@ -491,6 +524,9 @@ func (s *ContributionService) contributeSegment(
 		return ContributionOutcome{}, false
 	}
 	if opts.Corrections && (source != models.MarkerSourceManual || !reqs.SupportsAmend) {
+		return ContributionOutcome{}, false
+	}
+	if opts.Manual && source != models.MarkerSourceManual {
 		return ContributionOutcome{}, false
 	}
 	if opts.Auto {
