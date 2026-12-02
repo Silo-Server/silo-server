@@ -684,7 +684,7 @@ playback priority. Admin refresh of a movie analyzes each of its files.
 Providers with contribution enabled receive this server's markers through
 `markers.ContributionService`: a manual save sends the saved kinds at once,
 and the daily "Share detected markers" task (`contribute_markers`) sends the
-scanner intros and credits of episodes, not specials or movies, at or above
+scanner intros and credits of episodes and movies, not specials, at or above
 each provider's minimum confidence to providers with automatic sharing on. Online
 and plugin markers are never sent, so a provider's data does not reach
 another provider through this server. Automated "nothing found" results are

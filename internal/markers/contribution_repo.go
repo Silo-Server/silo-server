@@ -442,12 +442,13 @@ type AutoContributor struct {
 	SupportsAmend bool
 }
 
-// CandidateLocalMarkerFiles returns episode files carrying a local (scanner)
-// marker of kind, an intro or credits, that at least one of providers would
-// submit, highest confidence first. A provider would submit a file when the
-// marker meets its minimum confidence, the series carries every external ID it
-// requires, and it holds no claim on the file's current target for that
-// segment, from this file or another version of the episode, that Claim would
+// CandidateLocalMarkerFiles returns episode and movie files carrying a local
+// (scanner) marker of kind, an intro or credits, that at least one of
+// providers would submit, highest confidence first. A provider would submit a
+// file when the marker meets its minimum confidence, the series or movie
+// carries every external ID it requires, and it holds no claim on the file's
+// current target for that segment, from this file or another version of the
+// episode or movie, that Claim would
 // not hand over; a claim on an older target, a stale in-flight claim, and an
 // invalid refusal due for its recheck leave the file eligible. For a provider
 // that supports amend the target is the file itself, and a settled claim whose
@@ -477,39 +478,44 @@ func (s *ContributionStore) CandidateLocalMarkerFiles(ctx context.Context, kind 
 	if after != nil {
 		afterConfidence, afterID = after.Confidence, after.FileID
 	}
-	// series_ids holds the series' non-blank external IDs. The target key
-	// follows contributionTargetKey: the provider's first required ID, or else
-	// TMDB, TVDB, then IMDb, then the detector that placed the marker; an amend
-	// provider's is amendTargetKey.
+	// A file is an episode's when it names one, else a movie's, as
+	// DBExternalIDResolver reads it. item_ids holds the series' or the movie's
+	// non-blank external IDs. The target key follows contributionTargetKey:
+	// the item type, the provider's first required ID, or else TMDB, TVDB,
+	// then IMDb, the season and episode (0 and 0 for a movie), then the
+	// detector that placed the marker; an amend provider's is amendTargetKey.
 	rows, err := s.pool.Query(ctx, `
 		SELECT mf.id, seg.confidence
 		FROM media_files mf
-		JOIN episodes e ON e.content_id = mf.episode_id
+		LEFT JOIN episodes e ON e.content_id = mf.episode_id
 		LEFT JOIN media_items series ON series.content_id = e.series_id
+		LEFT JOIN media_items movie ON NULLIF(BTRIM(mf.episode_id), '') IS NULL
+		    AND movie.content_id = NULLIF(BTRIM(mf.content_id), '') AND movie.type = 'movie'
+		CROSS JOIN LATERAL (SELECT CASE WHEN e.content_id IS NOT NULL THEN 'episode'
+		                                WHEN movie.content_id IS NOT NULL THEN 'movie' END AS kind) AS item
 		CROSS JOIN LATERAL (SELECT jsonb_strip_nulls(jsonb_build_object(
-		    'tmdb', NULLIF(BTRIM(series.tmdb_id), ''),
-		    'tvdb', NULLIF(BTRIM(series.tvdb_id), ''),
-		    'imdb', NULLIF(BTRIM(series.imdb_id), '')
-		)) AS ids) AS series_ids
+		    'tmdb', NULLIF(BTRIM(COALESCE(series.tmdb_id, movie.tmdb_id)), ''),
+		    'tvdb', NULLIF(BTRIM(COALESCE(series.tvdb_id, movie.tvdb_id)), ''),
+		    'imdb', NULLIF(BTRIM(COALESCE(series.imdb_id, movie.imdb_id)), '')
+		)) AS ids) AS item_ids
 		CROSS JOIN LATERAL (VALUES
 		    ('intro', mf.intro_markers_source, mf.intro_start, mf.intro_end, COALESCE(mf.intro_markers_confidence, 0), mf.intro_markers_algorithm),
 		    ('credits', mf.credits_markers_source, mf.credits_start, mf.credits_end, COALESCE(mf.credits_markers_confidence, 0), mf.credits_markers_algorithm)
 		) AS seg(kind, source, start_s, end_s, confidence, algorithm)
 		WHERE seg.kind = $11
-		  AND mf.episode_id IS NOT NULL
 		  AND seg.source = $1
 		  AND seg.start_s IS NOT NULL AND seg.end_s IS NOT NULL
 		  AND seg.confidence >= $2
-		  AND `+providerSeasonSQL+` > 0
-		  AND `+providerEpisodeSQL+` > 0
-		  AND series_ids.ids <> '{}'::jsonb
+		  AND (item.kind = 'movie'
+		       OR (item.kind = 'episode' AND `+providerSeasonSQL+` > 0 AND `+providerEpisodeSQL+` > 0))
+		  AND item_ids.ids <> '{}'::jsonb
 		  AND (seg.confidence, -mf.id) < ($3::double precision, -$4::integer)
 		  AND EXISTS (
 		      SELECT 1
 		      FROM unnest($5::text[], $12::double precision[], $13::text[], $14::boolean[]) AS p(provider, min_confidence, required, amend)
 		      CROSS JOIN LATERAL (SELECT string_to_array(NULLIF(p.required, ''), ',') AS keys) AS req
 		      WHERE seg.confidence >= p.min_confidence
-		        AND series_ids.ids ?& COALESCE(req.keys, '{}')
+		        AND item_ids.ids ?& COALESCE(req.keys, '{}')
 		        AND NOT EXISTS (
 		            SELECT 1
 		            FROM marker_contributions mc
@@ -517,13 +523,13 @@ func (s *ContributionStore) CandidateLocalMarkerFiles(ctx context.Context, kind 
 		              AND mc.segment_kind = seg.kind
 		              AND mc.claim_active
 		              AND mc.target_key = CASE WHEN p.amend THEN 'file:' || mf.id
-		                  ELSE 'episode|' || COALESCE(
-		                      req.keys[1] || ':' || (series_ids.ids ->> req.keys[1]),
-		                      'tmdb:' || (series_ids.ids ->> 'tmdb'),
-		                      'tvdb:' || (series_ids.ids ->> 'tvdb'),
-		                      'imdb:' || (series_ids.ids ->> 'imdb')
-		                  ) || '|' || `+providerSeasonSQL+`
-		                    || '|' || `+providerEpisodeSQL+`
+		                  ELSE item.kind || '|' || COALESCE(
+		                      req.keys[1] || ':' || (item_ids.ids ->> req.keys[1]),
+		                      'tmdb:' || (item_ids.ids ->> 'tmdb'),
+		                      'tvdb:' || (item_ids.ids ->> 'tvdb'),
+		                      'imdb:' || (item_ids.ids ->> 'imdb')
+		                  ) || '|' || CASE WHEN item.kind = 'movie' THEN '0|0'
+		                      ELSE `+providerSeasonSQL+` || '|' || `+providerEpisodeSQL+` END
 		                    || '|' || COALESCE(seg.algorithm, '') END
 		              AND NOT (mc.status = $7 AND mc.updated_at < now() - ($8 * interval '1 second'))
 		              AND NOT (mc.status = $9 AND mc.updated_at < now() - ($10 * interval '1 second'))

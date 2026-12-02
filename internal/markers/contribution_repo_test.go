@@ -1299,3 +1299,42 @@ func TestContributionStoreResendRefusesAWithheldMarker(t *testing.T) {
 		t.Fatalf("withheld resend = %+v; want a superseded skip", outcomes)
 	}
 }
+
+// TestContributionStoreCandidatesIncludeMovies: a movie's scanner marker is a
+// candidate like an episode's, and a claim on the target contributionTargetKey
+// gives the movie takes it out again, so the query and the task key a movie
+// the same way.
+func TestContributionStoreCandidatesIncludeMovies(t *testing.T) {
+	fixture := newContributionStoreFixture(t)
+	ctx := context.Background()
+	movie := fixture.seedMovieFile(t, "candidate-movie")
+	fixture.exec(t, `
+		UPDATE media_files SET intro_start = 0, intro_end = 60, intro_markers_source = 'scanner',
+		       intro_markers_confidence = 0.95, intro_markers_algorithm = 'chromaprint:v5'
+		WHERE id = $1`, movie.ID)
+	provider := AutoContributor{Provider: fixture.provider, MinConfidence: 0.9, RequiredExternalIDs: []string{ExternalIDKeyTMDB}}
+	isCandidate := func() bool {
+		t.Helper()
+		page, err := fixture.store.CandidateLocalMarkerFiles(ctx, MarkerKindIntro, []AutoContributor{provider}, nil, 10_000)
+		if err != nil {
+			t.Fatalf("CandidateLocalMarkerFiles: %v", err)
+		}
+		return slices.ContainsFunc(page, func(c ContributionCandidate) bool { return c.FileID == movie.ID })
+	}
+	if !isCandidate() {
+		t.Fatal("a movie with a scanner intro above the minimum confidence is not a candidate")
+	}
+
+	ids, err := NewDBExternalIDResolver(fixture.pool).ResolveForFile(ctx, movie)
+	if err != nil || ids.Kind != ItemKindMovie {
+		t.Fatalf("ResolveForFile = (%+v, %v), want the movie", ids, err)
+	}
+	row := fixture.row(movie.ID, "candidate-movie")
+	row.TargetKey = contributionTargetKey(ids, provider.RequiredExternalIDs, "chromaprint:v5")
+	if _, ok, err := fixture.store.Claim(ctx, row, contributionClaimLease); err != nil || !ok {
+		t.Fatalf("Claim(%s) = (%v, %v)", row.TargetKey, ok, err)
+	}
+	if isCandidate() {
+		t.Fatalf("the movie is still a candidate while %s is claimed", row.TargetKey)
+	}
+}
