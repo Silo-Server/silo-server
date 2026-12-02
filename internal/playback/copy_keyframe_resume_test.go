@@ -110,6 +110,16 @@ func TestResolveCopyPlanFailsAPlannedRebuildThatCannotPlan(t *testing.T) {
 	if plan, err := resolveCopyPlan(t.Context(), opts); !errors.Is(err, ErrKeyframePlanChanged) {
 		t.Fatalf("rebuild = %v, %v; want ErrKeyframePlanChanged", plan, err)
 	}
+	// Nor does a record it can't read, or one that says otherwise, let it
+	// serve FFmpeg's playlist.
+	for _, record := range []string{`{"planned":tr`, `{"planned":false}`} {
+		if err := os.WriteFile(filepath.Join(opts.OutputDir, copyPlanRecordFile), []byte(record), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if plan, err := resolveCopyPlan(t.Context(), opts); !errors.Is(err, ErrKeyframePlanChanged) {
+			t.Fatalf("rebuild with record %s = %v, %v; want ErrKeyframePlanChanged", record, plan, err)
+		}
+	}
 }
 
 // The origin trails its keyframe by up to a B-frame delay and never leads it,

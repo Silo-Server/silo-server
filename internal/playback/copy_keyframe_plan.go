@@ -254,11 +254,19 @@ func resolveCopyPlan(ctx context.Context, opts TranscodeOpts) (*copySegmentPlan,
 		}
 		return plan, nil
 	}
+	resume := resumesAtAnchor(opts)
+	// A session that must serve its earlier plan: a rebuild, or a move to
+	// another node, of a resume that planned, or a rebuild of any session
+	// whose recipe records that it planned, whose player holds that playlist.
+	mustPlan := resume && opts.KeyframePlanResume || opts.Reconstructed && opts.KeyframePlanned
 	path := filepath.Join(opts.OutputDir, copyPlanRecordFile)
 	if data, err := os.ReadFile(path); err == nil {
 		var rec copyPlanRecord
 		if err := json.Unmarshal(data, &rec); err == nil {
 			if !rec.Planned {
+				if mustPlan {
+					return nil, fmt.Errorf("%w: its record says it kept FFmpeg's playlist", ErrKeyframePlanChanged)
+				}
 				return nil, nil
 			}
 			if plan := rec.plan(); plan != nil {
@@ -274,15 +282,13 @@ func resolveCopyPlan(ctx context.Context, opts TranscodeOpts) (*copySegmentPlan,
 				return migrateCopyPlanRecord(ctx, opts, path, rec.Durations)
 			}
 		}
+		if mustPlan {
+			return nil, fmt.Errorf("%w: its keyframe plan record is unreadable", ErrKeyframePlanChanged)
+		}
 		log.Printf("playback: session %s has an unreadable keyframe plan record; using FFmpeg's playlist", opts.SessionID)
 		return nil, nil
 	}
 
-	resume := resumesAtAnchor(opts)
-	// A session that must serve its earlier plan: a rebuild, or a move to
-	// another node, of a resume that planned, or a rebuild of any session
-	// whose recipe records that it planned, whose player holds that playlist.
-	mustPlan := resume && opts.KeyframePlanResume || opts.Reconstructed && opts.KeyframePlanned
 	if resume && opts.Reconstructed && !opts.KeyframePlanResume {
 		log.Printf("playback: rebuilt session %s resumes without a keyframe plan; using FFmpeg's playlist", opts.SessionID)
 		return nil, nil
