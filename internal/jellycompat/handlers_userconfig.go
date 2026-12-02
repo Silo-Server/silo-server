@@ -32,6 +32,10 @@ func configurationKey(profileID string) string { return "jellycompat:configurati
 
 func (h *AuthHandler) resolvedUserDTO(ctx context.Context, session *Session) (userDTOResponse, error) {
 	dto := h.userDTO(session)
+	// Admission refuses an audio transcode only when video transcoding is off too.
+	limits := compatPlaybackLimits(ctx, h.playbackLimits, session.StreamAppUserID)
+	dto.Policy.EnableVideoPlaybackTranscoding = !limits.TranscodingDisabled
+	dto.Policy.EnableAudioPlaybackTranscoding = !limits.TranscodingDisabled || !limits.AudioTranscodingDisabled
 	if h.storeProvider == nil {
 		return dto, nil
 	}

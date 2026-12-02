@@ -99,6 +99,9 @@ func NewRouter(deps Dependencies) chi.Router {
 
 	systemHandler := NewSystemHandler(deps.CurrentConfig)
 	authHandler := NewAuthHandler(deps.CurrentConfig, deps.LoginResolver, deps.Authenticator).WithUserStore(deps.UserStoreProvider)
+	if reader, ok := deps.SessionMgr.(playbackLimitsReader); ok {
+		authHandler.playbackLimits = reader
+	}
 	nextUpRepo := catalog.NewNextUpRepository(deps.DB, deps.UserStoreProvider)
 	var subtitleRepo subtitles.Repository
 	if deps.SubtitleRepo != nil {

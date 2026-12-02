@@ -67,7 +67,12 @@ const (
 )
 
 type playbackInfoRequest struct {
-	serverBitrateCapKbps int
+	// accountTranscodingDisabled is the account's transcode_allowed=false.
+	// Every HLS route starts its session as a transcode, which admission
+	// refuses such an account, so it is offered none, as Jellyfin offers a
+	// user without EnableVideoPlaybackTranscoding none.
+	accountTranscodingDisabled bool
+	serverBitrateCapKbps       int
 	// episode says the item is an episode, which picks its end-credits
 	// window (see PlaybackMediaSource.EndCreditsStart).
 	episode                             bool
@@ -139,6 +144,27 @@ type SessionManagerInterface interface {
 	SetTranscodeNodeURL(sessionID, url string) error
 	BeginTransport(sessionID string) error
 	EndTransport(sessionID string) error
+}
+
+// playbackLimitsReader reads the account limits session admission enforces.
+type playbackLimitsReader interface {
+	LimitsForUser(ctx context.Context, userID int) (playback.SessionLimits, error)
+}
+
+// compatPlaybackLimits returns the account limits admission enforces, so
+// negotiation offers only routes admission accepts. Admission stays the
+// authority: a manager without limits or a failed lookup returns no limits.
+func compatPlaybackLimits(ctx context.Context, manager any, userID int) playback.SessionLimits {
+	reader, ok := manager.(playbackLimitsReader)
+	if !ok || userID <= 0 {
+		return playback.SessionLimits{}
+	}
+	limits, err := reader.LimitsForUser(ctx, userID)
+	if err != nil {
+		slog.WarnContext(ctx, "jellycompat could not load playback limits", "component", "jellycompat", "user_id", userID, "error", err)
+		return playback.SessionLimits{}
+	}
+	return limits
 }
 
 type sessionStarterContext interface {
@@ -2476,6 +2502,7 @@ func (h *PlaybackHandler) HandlePlaybackInfo(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	req.streamLocation = string(streamlocation.FromContext(r.Context()))
+	req.accountTranscodingDisabled = compatPlaybackLimits(r.Context(), h.sessionMgr, session.StreamAppUserID).TranscodingDisabled
 	// PlaybackInfo is authorized by the token-derived session. Some clients
 	// retain a previous UserId in their request body while moving to the next
 	// item; that advisory value must not turn an otherwise authorized playback
@@ -2975,7 +3002,7 @@ func (h *PlaybackHandler) buildPlaybackSource(
 	supportsDirectPlay = supportsDirectPlay && !bitrateRequiresEncode && !channelsRequireEncode
 	audioSupported := !channelsRequireEncode && profile.SupportsAudioCodecForDirectStreamForAudioStream(version, selectedAudioIndex)
 	videoSupported := !bitrateRequiresEncode && profile.SupportsVideoCodecForDirectStreamForAudioStream(version, selectedAudioIndex)
-	enableTranscoding := boolDefault(req.EnableTranscoding, true)
+	enableTranscoding := boolDefault(req.EnableTranscoding, true) && !req.accountTranscodingDisabled
 	// FFmpeg can neither decode nor MP4-copy an audio track the probe could
 	// not name, and direct-play matching would judge it by another track's
 	// codec, so no route carries an explicit choice of one.
