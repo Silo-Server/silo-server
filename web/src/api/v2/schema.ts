@@ -29195,7 +29195,7 @@ export interface components {
       audio_passthrough_codecs: string[];
       auth_header_refresh: boolean;
       containers: string[];
-      /** @description Dolby Vision Profile 8 base-layer compatibility ids this executor presents under client_dv8_base_layer_fallback_v1 (1 is HDR10, 4 is HLG, 2 is SDR). A source whose id is not listed does not take the claim; absent or empty keeps every standard id. Honored when the server advertises dv8_base_layer_compatibility_ids_v1. */
+      /** @description Dolby Vision Profile 8 base-layer compatibility ids this executor presents under client_dv8_base_layer_fallback_v1 (1 is HDR10, 4 is HLG, 2 is SDR), with no repeats. A source whose id is not listed does not take the claim; absent or empty keeps every standard id. Send it only to a server that advertises dv8_base_layer_compatibility_ids_v1. */
       dv8_base_layer_compatibility_ids?: number[];
       enabled: boolean;
       failure_reason?: string;

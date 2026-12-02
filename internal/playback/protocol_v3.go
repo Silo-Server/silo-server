@@ -153,10 +153,10 @@ const (
 	// FeatureDV8BaseLayerCompatibilityIDsV3 tells a client that the server
 	// honors an original_http delivery's dv8_base_layer_compatibility_ids:
 	// ClaimClientDV8BaseLayerFallbackV3 then covers only the ids it names. A
-	// server without it ignores the list and admits every standard id, so a
-	// client that has shown only some ids to work makes the claim only when
-	// this is advertised. It exists only on /api/v2 (see
-	// NativeServerFeaturesV3).
+	// server without it does not honor the list (a closed delivery schema
+	// rejects the unknown field), so a client sends the list, and makes the
+	// narrowed claim, only when this is advertised. It exists only on /api/v2
+	// (see NativeServerFeaturesV3).
 	FeatureDV8BaseLayerCompatibilityIDsV3 = "dv8_base_layer_compatibility_ids_v1"
 	// FailureSubtitleHLSRenditionFailedV3 is the failure_recovery
 	// classification a client sends when the plan's subtitle rendition never
@@ -852,8 +852,11 @@ type DeliveryCapabilityV3 struct {
 	HDRDetails         *HDRCapabilitiesV3 `json:"hdr_details,omitempty"`
 	// DV8BaseLayerCompatibilityIDs narrows ClaimClientDV8BaseLayerFallbackV3
 	// to the Profile 8 base-layer compatibility ids the executor presents.
-	// Empty keeps every standard id the claim allows.
-	DV8BaseLayerCompatibilityIDs []int                          `json:"dv8_base_layer_compatibility_ids,omitempty" maxItems:"16" uniqueItems:"true" minimum:"0" maximum:"15" doc:"Dolby Vision Profile 8 base-layer compatibility ids this executor presents under client_dv8_base_layer_fallback_v1 (1 is HDR10, 4 is HLG, 2 is SDR). A source whose id is not listed does not take the claim; absent or empty keeps every standard id. Honored when the server advertises dv8_base_layer_compatibility_ids_v1."`
+	// Empty keeps every standard id the claim allows. Repeats are refused by
+	// validateBLCompatibilityIDsV3, not a uniqueItems tag: huma hashes the
+	// elements before it checks their type, so an object or array element
+	// would panic into a 500 instead of a 422.
+	DV8BaseLayerCompatibilityIDs []int                          `json:"dv8_base_layer_compatibility_ids,omitempty" maxItems:"16" minimum:"0" maximum:"15" doc:"Dolby Vision Profile 8 base-layer compatibility ids this executor presents under client_dv8_base_layer_fallback_v1 (1 is HDR10, 4 is HLG, 2 is SDR), with no repeats. A source whose id is not listed does not take the claim; absent or empty keeps every standard id. Send it only to a server that advertises dv8_base_layer_compatibility_ids_v1."`
 	Subtitles                    DeliverySubtitleCapabilitiesV3 `json:"subtitles"`
 	Features                     []string                       `json:"features"`
 	AuthHeaderRefresh            bool                           `json:"auth_header_refresh"`
