@@ -431,8 +431,8 @@ type TranscodeSession struct {
 	// generations, since the media does not grow, and holds for the audio
 	// track it was learned with. Guarded by mu.
 	streamEnd learnedStreamEnd
-	// requestFrontier is the highest media segment requested since the
-	// current FFmpeg run started, and segmentWaiters counts the requests that
+	// requestFrontier is the highest media segment requested from the
+	// current FFmpeg run, and segmentWaiters counts the requests that
 	// are waiting for each media segment or restarting FFmpeg for it. An
 	// encoded session reads both to tell a player's parallel prefetch from a
 	// seek (see segment_prefetch.go). Guarded by mu.
@@ -4463,8 +4463,8 @@ func (s *TranscodeSession) RestartSegmentSince(ctx context.Context, segNum int, 
 	if !seenGeneration.IsZero() && s.plannedRunCoversSince(segNum, seenGeneration) {
 		return target, true, nil
 	}
-	// The restart reset the request frontier to its first segment; this
-	// request is the new run's.
+	// The restart reset the request frontier to the requests waiting on its
+	// run; this request is the new run's.
 	defer s.noteSegmentRequest(segNum)
 
 	if target.CopySeekAnchorResolved {
@@ -4668,7 +4668,9 @@ func (s *TranscodeSession) restart(
 	preStartRangePrunable := opts.SegmentRetentionSeconds > 0 && s.lastPruneFloor < startSegment
 	s.lastRequestedSegment = startSegment
 	s.lastCompletedSegment = startSegment - 1
-	s.requestFrontier = startSegment - 1
+	// The new run's first requests are the ones waiting at and just above
+	// its start, including those about to join it.
+	s.requestFrontier = s.waitingRunEndLocked(startSegment-1, 1)
 	if preStartRangePrunable {
 		// Every restart preserves files below startSegment. Keep an older prune
 		// cursor reachable until replacement downloads age out that range, even

@@ -506,6 +506,32 @@ func TestRestartSegmentSince_StartsAtLowestWaitingSegment(t *testing.T) {
 	}
 }
 
+// The requests of a fetch above the one that restarts FFmpeg wait for the new
+// run or join it. Once they have their segments, the next request past them
+// still continues the fetch rather than counting as a seek. A request waiting
+// for a seek of its own further on is not part of it.
+func TestRestartSegmentSince_KeepsTheFetchAboveItsStart(t *testing.T) {
+	s := encodedFakeFFmpegSession(t)
+	var releases []func()
+	for _, n := range []int{900, 901, 902, 903, 950} {
+		s.noteSegmentRequest(n)
+		releases = append(releases, s.awaitSegment(n))
+	}
+
+	if _, _, err := s.RestartSegmentSince(context.Background(), 900, time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	for _, release := range releases {
+		release()
+	}
+	if _, near := s.fetchNear(906); !near {
+		t.Fatal("segment 906 after the fetch of 900-903 counts as a seek")
+	}
+	if _, near := s.fetchNear(907); near {
+		t.Fatal("segment 907 counts as the fetch's: the request waiting at 950 joined it")
+	}
+}
+
 // Issue #243: requests of one parallel fetch can each decide to restart
 // FFmpeg before any of them does. Once one has, a request the new run covers
 // waits for it rather than replacing it, and so does one whose segment is on

@@ -68,18 +68,21 @@ func (s *TranscodeSession) awaitSegment(segNum int) func() {
 func (s *TranscodeSession) lowestWaitingSegment(segNum int) int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.lowestWaitingSegmentLocked(segNum)
+	return s.waitingRunEndLocked(segNum, -1)
 }
 
-func (s *TranscodeSession) lowestWaitingSegmentLocked(segNum int) int {
-	lowest := segNum
+// waitingRunEndLocked follows the run of requests waiting next to segNum,
+// each within prefetchReorderSegments of the next, below it (dir -1) or above
+// it (dir 1), and returns the run's last segment, or segNum when none is.
+func (s *TranscodeSession) waitingRunEndLocked(segNum, dir int) int {
+	end := segNum
 	for gap := 1; gap <= prefetchReorderSegments; gap++ {
-		if s.segmentWaiters[lowest-gap] > 0 {
-			lowest -= gap
+		if s.segmentWaiters[end+dir*gap] > 0 {
+			end += dir * gap
 			gap = 0
 		}
 	}
-	return lowest
+	return end
 }
 
 // prefetchWaits reports whether a request for segNum of an encoded session,
@@ -116,7 +119,7 @@ func (s *TranscodeSession) prefetchWaits(segNum int, progress SegmentProgress, n
 func (s *TranscodeSession) fetchNear(segNum int) (waitingBelow, nearFrontier bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.lowestWaitingSegmentLocked(segNum) < segNum, segNum <= s.requestFrontier+prefetchReorderSegments
+	return s.waitingRunEndLocked(segNum, -1) < segNum, segNum <= s.requestFrontier+prefetchReorderSegments
 }
 
 // productionInterval is how long the running FFmpeg takes to write a
