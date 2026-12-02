@@ -524,6 +524,14 @@ function refreshForSettingChange(queryClient: ReturnType<typeof useQueryClient>,
  */
 const ADMIN_DEFAULT_SETTLE_MS = 11_000;
 
+/**
+ * How long to gather device-level change events before refreshing the device
+ * lists once. A device reset sends one event per cleared key, all at once, and
+ * each Admin › Devices read walks every account's store; refreshing per event
+ * would start one such read per key.
+ */
+const DEVICE_COUNT_SETTLE_MS = 250;
+
 /** Refreshes the reads a setting write changes, as useSetSettingValue does. */
 export function invalidateSettingValueQueries(
   queryClient: ReturnType<typeof useQueryClient>,
@@ -779,11 +787,13 @@ interface UserSettingsChangedPayload {
 export function useSettingValuesRealtime() {
   const qc = useQueryClient();
   const settleTimers = useRef(new Set<ReturnType<typeof setTimeout>>());
+  const deviceRefreshPending = useRef(false);
   useEffect(() => {
     const timers = settleTimers.current;
     return () => {
       for (const timer of timers) clearTimeout(timer);
       timers.clear();
+      deviceRefreshPending.current = false;
     };
   }, []);
 
@@ -802,7 +812,15 @@ export function useSettingValuesRealtime() {
 
         const key = event.data?.key;
         void refreshForSettingChange(qc, key);
-        void refreshDeviceCountsForScope(qc, event.data?.scope);
+        if (event.data?.scope === "profile_device" && !deviceRefreshPending.current) {
+          deviceRefreshPending.current = true;
+          const timer = setTimeout(() => {
+            settleTimers.current.delete(timer);
+            deviceRefreshPending.current = false;
+            void refreshDeviceCountsForScope(qc, "profile_device");
+          }, DEVICE_COUNT_SETTLE_MS);
+          settleTimers.current.add(timer);
+        }
         if (event.data?.scope === "default") {
           const timer = setTimeout(() => {
             settleTimers.current.delete(timer);

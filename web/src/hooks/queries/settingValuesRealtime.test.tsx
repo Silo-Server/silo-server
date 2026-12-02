@@ -158,36 +158,47 @@ describe("useSettingValuesRealtime", () => {
   });
 
   // Another tab or device changing a device-level value changes the override
-  // counts the device lists show; other scopes leave them alone.
+  // counts the device lists show; other scopes leave them alone. A device
+  // reset sends one event per cleared key, and the lists refresh once for the
+  // burst, since an Admin › Devices read walks every account.
   it.each([
-    ["profile_device", true],
-    ["profile", false],
-  ])("marks the device lists stale after a %s change: %s", async (scope, stale) => {
-    const { queryClient, wrapper } = createHarness();
-    // Full keys as the screens cache them, so an exact-match invalidation of
-    // the prefixes would fail here as it would on the page.
-    const deviceLists = [
-      deviceKeys.list("own"),
-      [...adminKeys.devices(), "admin-authority"],
-      [...adminUsersKey(), ACCOUNT_DEVICES_QUERY, 1],
-      [...adminUsersKey(), ACCOUNT_SETTINGS_QUERY, 1],
-    ];
-    for (const key of deviceLists) queryClient.setQueryData(key, { items: [] });
-    render(<Subscriber />, { wrapper });
-    subscriptions
-      .find((entry) => entry.channel === "user_settings")
-      ?.handlers?.onEvent?.(
-        changedFrame({
-          key: SETTING_KEYS.PLAYBACK_AUDIO_LANGUAGE,
-          scope,
-          profile_id: "profile-1",
-        }),
-      );
-    await waitFor(() => {
-      for (const key of deviceLists) {
-        expect(queryClient.getQueryState(key)?.isInvalidated, JSON.stringify(key)).toBe(stale);
+    ["profile_device", 1],
+    ["profile", 0],
+  ])("refreshes the device lists after a burst of %s changes %d time(s)", async (scope, times) => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const { queryClient, wrapper } = createHarness();
+      // Full keys as the screens cache them, so an exact-match invalidation of
+      // the prefixes would fail here as it would on the page.
+      const deviceLists = [
+        deviceKeys.list("own"),
+        [...adminKeys.devices(), "admin-authority"],
+        [...adminUsersKey(), ACCOUNT_DEVICES_QUERY, 1],
+        [...adminUsersKey(), ACCOUNT_SETTINGS_QUERY, 1],
+      ];
+      for (const key of deviceLists) queryClient.setQueryData(key, { items: [] });
+      const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+      render(<Subscriber />, { wrapper });
+      const onEvent = subscriptions.find((entry) => entry.channel === "user_settings")?.handlers
+        ?.onEvent;
+      for (const key of [
+        SETTING_KEYS.PLAYBACK_AUDIO_LANGUAGE,
+        SETTING_KEYS.UI_THEME,
+        SETTING_KEYS.UI_NEXT_UP_MODE,
+      ]) {
+        onEvent?.(changedFrame({ key, scope, profile_id: "profile-1" }));
       }
-    });
+      await vi.advanceTimersByTimeAsync(1_000);
+      for (const key of deviceLists) {
+        expect(queryClient.getQueryState(key)?.isInvalidated, JSON.stringify(key)).toBe(times > 0);
+      }
+      const adminListRefreshes = invalidate.mock.calls.filter(
+        ([filters]) => JSON.stringify(filters?.queryKey) === JSON.stringify(adminKeys.devices()),
+      );
+      expect(adminListRefreshes).toHaveLength(times);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("ignores a change addressed to another profile on the same account", () => {
