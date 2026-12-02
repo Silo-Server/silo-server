@@ -479,105 +479,22 @@ func (s *ContributionStore) CandidateLocalMarkerFiles(ctx context.Context, kind 
 	if after != nil {
 		afterConfidence, afterID = after.Confidence, after.FileID
 	}
-	// series_ids holds the series' non-blank external IDs. The target key
-	// follows contributionTargetKey: the provider's first required ID, or else
-	// TMDB, TVDB, then IMDb, then the detector that placed the marker; an amend
-	// provider's is amendTargetKey.
 	rows, err := s.pool.Query(ctx, `
 		SELECT c.id, c.confidence
-		FROM (
-		    -- An episode is keyed by its series in the provider's numbering.
-				    SELECT mf.id AS id, seg.confidence AS confidence
-		    FROM media_files mf
+		FROM (`+
+		// An episode is keyed by its series in the provider's numbering.
+		localMarkerCandidateSQL("episode", "series", `
 		    JOIN episodes e ON e.content_id = mf.episode_id
-		    LEFT JOIN media_items series ON series.content_id = e.series_id
-		    CROSS JOIN LATERAL (SELECT jsonb_strip_nulls(jsonb_build_object(
-		        'tmdb', NULLIF(BTRIM(series.tmdb_id), ''),
-		        'tvdb', NULLIF(BTRIM(series.tvdb_id), ''),
-		        'imdb', NULLIF(BTRIM(series.imdb_id), '')
-		    )) AS ids) AS series_ids
-				CROSS JOIN LATERAL (VALUES
-		    ('intro', mf.intro_markers_source, mf.intro_start, mf.intro_end, COALESCE(mf.intro_markers_confidence, 0), mf.intro_markers_algorithm),
-		    ('credits', mf.credits_markers_source, mf.credits_start, mf.credits_end, COALESCE(mf.credits_markers_confidence, 0), mf.credits_markers_algorithm)
-		) AS seg(kind, source, start_s, end_s, confidence, algorithm)
-		    WHERE seg.kind = $11
-		      AND seg.source = $1
-		      AND seg.start_s IS NOT NULL AND seg.end_s IS NOT NULL
-		      AND seg.confidence >= $2
-		      AND `+providerSeasonSQL+` > 0
-		      AND `+providerEpisodeSQL+` > 0
-		      AND series_ids.ids <> '{}'::jsonb
-		      AND EXISTS (
-		          SELECT 1
-		          FROM unnest($5::text[], $12::double precision[], $13::text[], $14::boolean[]) AS p(provider, min_confidence, required, amend)
-		          CROSS JOIN LATERAL (SELECT string_to_array(NULLIF(p.required, ''), ',') AS keys) AS req
-		          WHERE seg.confidence >= p.min_confidence
-		            AND series_ids.ids ?& COALESCE(req.keys, '{}')
-		            AND NOT EXISTS (
-		                SELECT 1
-		                FROM marker_contributions mc
-		                WHERE mc.provider = p.provider
-		                  AND mc.segment_kind = seg.kind
-		                  AND mc.claim_active
-		                  AND mc.target_key = CASE WHEN p.amend THEN 'file:' || mf.id
-		                      ELSE 'episode|' || COALESCE(
-		                          req.keys[1] || ':' || (series_ids.ids ->> req.keys[1]),
-		                          'tmdb:' || (series_ids.ids ->> 'tmdb'),
-		                          'tvdb:' || (series_ids.ids ->> 'tvdb'),
-		                          'imdb:' || (series_ids.ids ->> 'imdb')
-		                      ) || '|' || `+providerSeasonSQL+`
-		                        || '|' || `+providerEpisodeSQL+`
-		                        || '|' || COALESCE(seg.algorithm, '') END
-		                  AND NOT (mc.status = $7 AND mc.updated_at < now() - ($8 * interval '1 second'))
-		                  AND NOT (mc.status = $9 AND mc.updated_at < now() - ($10 * interval '1 second'))
-		                  AND (NOT p.amend OR mc.status = $7 OR mc.content_hash = `+currentAmendHashSQL+`)
-		            )
-		      )
-		    UNION ALL
-		    -- A movie is keyed by the movie itself, with no coordinates.
-				    SELECT mf.id AS id, seg.confidence AS confidence
-		    FROM media_files mf
-		    JOIN media_items movie ON movie.content_id = mf.content_id AND movie.type = 'movie'
-		    CROSS JOIN LATERAL (SELECT jsonb_strip_nulls(jsonb_build_object(
-		        'tmdb', NULLIF(BTRIM(movie.tmdb_id), ''),
-		        'tvdb', NULLIF(BTRIM(movie.tvdb_id), ''),
-		        'imdb', NULLIF(BTRIM(movie.imdb_id), '')
-		    )) AS ids) AS movie_ids
-				CROSS JOIN LATERAL (VALUES
-		    ('intro', mf.intro_markers_source, mf.intro_start, mf.intro_end, COALESCE(mf.intro_markers_confidence, 0), mf.intro_markers_algorithm),
-		    ('credits', mf.credits_markers_source, mf.credits_start, mf.credits_end, COALESCE(mf.credits_markers_confidence, 0), mf.credits_markers_algorithm)
-		) AS seg(kind, source, start_s, end_s, confidence, algorithm)
-		    WHERE seg.kind = $11
-		      AND NULLIF(BTRIM(mf.episode_id), '') IS NULL
-		      AND seg.source = $1
-		      AND seg.start_s IS NOT NULL AND seg.end_s IS NOT NULL
-		      AND seg.confidence >= $2
-		      AND movie_ids.ids <> '{}'::jsonb
-		      AND EXISTS (
-		          SELECT 1
-		          FROM unnest($5::text[], $12::double precision[], $13::text[], $14::boolean[]) AS p(provider, min_confidence, required, amend)
-		          CROSS JOIN LATERAL (SELECT string_to_array(NULLIF(p.required, ''), ',') AS keys) AS req
-		          WHERE seg.confidence >= p.min_confidence
-		            AND movie_ids.ids ?& COALESCE(req.keys, '{}')
-		            AND NOT EXISTS (
-		                SELECT 1
-		                FROM marker_contributions mc
-		                WHERE mc.provider = p.provider
-		                  AND mc.segment_kind = seg.kind
-		                  AND mc.claim_active
-		                  AND mc.target_key = CASE WHEN p.amend THEN 'file:' || mf.id
-		                      ELSE 'movie|' || COALESCE(
-		                          req.keys[1] || ':' || (movie_ids.ids ->> req.keys[1]),
-		                          'tmdb:' || (movie_ids.ids ->> 'tmdb'),
-		                          'tvdb:' || (movie_ids.ids ->> 'tvdb'),
-		                          'imdb:' || (movie_ids.ids ->> 'imdb')
-		                      ) || '|0|0'
-		                        || '|' || COALESCE(seg.algorithm, '') END
-		                  AND NOT (mc.status = $7 AND mc.updated_at < now() - ($8 * interval '1 second'))
-		                  AND NOT (mc.status = $9 AND mc.updated_at < now() - ($10 * interval '1 second'))
-		                  AND (NOT p.amend OR mc.status = $7 OR mc.content_hash = `+currentAmendHashSQL+`)
-		            )
-		      )
+		    LEFT JOIN media_items series ON series.content_id = e.series_id`,
+			providerSeasonSQL+` > 0 AND `+providerEpisodeSQL+` > 0`,
+			providerSeasonSQL+` || '|' || `+providerEpisodeSQL)+`
+		    UNION ALL`+
+		// A movie is keyed by the movie itself, with no coordinates. One part of
+		// a multi-part film is not the movie, as detection and lookups agree.
+		localMarkerCandidateSQL("movie", "movie", `
+		    JOIN media_items movie ON movie.content_id = mf.content_id AND movie.type = 'movie'`,
+			`NULLIF(BTRIM(mf.episode_id), '') IS NULL AND COALESCE(mf.presentation_part_total, 1) <= 1`,
+			`'0|0'`)+`
 		) AS c
 		WHERE (c.confidence, -c.id) < ($3::double precision, -$4::integer)
 		ORDER BY c.confidence DESC, c.id
@@ -601,6 +518,60 @@ func (s *ContributionStore) CandidateLocalMarkerFiles(ctx context.Context, kind 
 		out = append(out, c)
 	}
 	return out, rows.Err()
+}
+
+// localMarkerCandidateSQL is one branch of CandidateLocalMarkerFiles, whose
+// parameters it reads: the id and confidence of each media file mf that joins
+// reach the media_items row named item, that meets itemFilter, and whose local
+// marker some provider would submit. item_ids.ids holds the item's non-blank
+// TMDB, TVDB, and IMDb IDs. The target key follows contributionTargetKey:
+// kind, the provider's first required ID or else TMDB, TVDB, then IMDb, the
+// item's coordinates (season and episode), then the detector that placed the
+// marker. An amend provider's is amendTargetKey.
+func localMarkerCandidateSQL(kind, item, joins, itemFilter, coordinates string) string {
+	return `
+		    SELECT mf.id AS id, seg.confidence AS confidence
+		    FROM media_files mf` + joins + `
+		    CROSS JOIN LATERAL (SELECT jsonb_strip_nulls(jsonb_build_object(
+		        'tmdb', NULLIF(BTRIM(` + item + `.tmdb_id), ''),
+		        'tvdb', NULLIF(BTRIM(` + item + `.tvdb_id), ''),
+		        'imdb', NULLIF(BTRIM(` + item + `.imdb_id), '')
+		    )) AS ids) AS item_ids
+		    CROSS JOIN LATERAL (VALUES
+		        ('intro', mf.intro_markers_source, mf.intro_start, mf.intro_end, COALESCE(mf.intro_markers_confidence, 0), mf.intro_markers_algorithm),
+		        ('credits', mf.credits_markers_source, mf.credits_start, mf.credits_end, COALESCE(mf.credits_markers_confidence, 0), mf.credits_markers_algorithm)
+		    ) AS seg(kind, source, start_s, end_s, confidence, algorithm)
+		    WHERE seg.kind = $11
+		      AND seg.source = $1
+		      AND seg.start_s IS NOT NULL AND seg.end_s IS NOT NULL
+		      AND seg.confidence >= $2
+		      AND ` + itemFilter + `
+		      AND item_ids.ids <> '{}'::jsonb
+		      AND EXISTS (
+		          SELECT 1
+		          FROM unnest($5::text[], $12::double precision[], $13::text[], $14::boolean[]) AS p(provider, min_confidence, required, amend)
+		          CROSS JOIN LATERAL (SELECT string_to_array(NULLIF(p.required, ''), ',') AS keys) AS req
+		          WHERE seg.confidence >= p.min_confidence
+		            AND item_ids.ids ?& COALESCE(req.keys, '{}')
+		            AND NOT EXISTS (
+		                SELECT 1
+		                FROM marker_contributions mc
+		                WHERE mc.provider = p.provider
+		                  AND mc.segment_kind = seg.kind
+		                  AND mc.claim_active
+		                  AND mc.target_key = CASE WHEN p.amend THEN 'file:' || mf.id
+		                      ELSE '` + kind + `|' || COALESCE(
+		                          req.keys[1] || ':' || (item_ids.ids ->> req.keys[1]),
+		                          'tmdb:' || (item_ids.ids ->> 'tmdb'),
+		                          'tvdb:' || (item_ids.ids ->> 'tvdb'),
+		                          'imdb:' || (item_ids.ids ->> 'imdb')
+		                      ) || '|' || ` + coordinates + `
+		                        || '|' || COALESCE(seg.algorithm, '') END
+		                  AND NOT (mc.status = $7 AND mc.updated_at < now() - ($8 * interval '1 second'))
+		                  AND NOT (mc.status = $9 AND mc.updated_at < now() - ($10 * interval '1 second'))
+		                  AND (NOT p.amend OR mc.status = $7 OR mc.content_hash = ` + currentAmendHashSQL + `)
+		            )
+		      )`
 }
 
 // AmendContributor is a provider that supports amend, as the daily task's
