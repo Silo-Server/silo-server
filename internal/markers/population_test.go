@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"maps"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -162,7 +163,7 @@ func TestPopulationOnDemandKeepsManualAndRepeatedRangesWithoutPersisting(t *test
 		return false, nil
 	}
 	notified := 0
-	service.opts.Notify = func(context.Context, *models.MediaFile) { notified++ }
+	service.opts.Notify = func(context.Context, *models.MediaFile) error { notified++; return nil }
 	for range 2 {
 		effective, changed, err := service.Populate(t.Context(), file)
 		if err != nil || !changed {
@@ -803,7 +804,7 @@ func TestPopulationOnDemandReadRereadsSettingsAfterWaiting(t *testing.T) {
 					}
 				}
 				notified := 0
-				service.opts.Notify = func(context.Context, *models.MediaFile) { notified++ }
+				service.opts.Notify = func(context.Context, *models.MediaFile) error { notified++; return nil }
 				got, changed, err := service.Populate(t.Context(), file)
 				if err != nil || changed || got.IntroEnd != nil || notified != 0 || provider.calls != 1 {
 					t.Fatalf("Populate: changed=%v err=%v intro=%v notified=%d provider calls=%d", changed, err, got.IntroEnd, notified, provider.calls)
@@ -848,6 +849,158 @@ func TestPopulationOnDemandReadRereadsProvidersAfterWaiting(t *testing.T) {
 			t.Fatalf("Populate: changed=%v err=%v intro end=%v first provider calls=%d", changed, err, got.IntroEnd, first.calls)
 		}
 	})
+}
+
+// An on_demand read whose overlay from memory is not the one this replica's
+// last pass published runs a pass, because only a pass notifies players and
+// prepares marker images. The selection and the stored markers can change
+// without changing the lookup identity. The pass takes its answers from
+// memory and publishes the new overlay, which later reads answer from memory.
+func TestPopulationOnDemandReadPublishesChangedOverlay(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		change   func(map[string]ProviderConfig, *models.MediaFile)
+		introEnd float64
+	}{
+		{name: "provider priority", introEnd: 40, change: func(configs map[string]ProviderConfig, _ *models.MediaFile) {
+			configs["first"] = ProviderConfig{Provider: "first", FetchEnabled: true, FetchPriority: 3}
+		}},
+		{name: "minimum confidence", introEnd: 40, change: func(configs map[string]ProviderConfig, _ *models.MediaFile) {
+			configs["first"] = ProviderConfig{Provider: "first", FetchEnabled: true, FetchPriority: 1, FetchMinConfidence: 0.6}
+		}},
+		{name: "manual edit", introEnd: 12, change: func(_ map[string]ProviderConfig, file *models.MediaFile) {
+			start, end, source := 0.0, 12.0, models.MarkerSourceManual
+			file.IntroStart, file.IntroEnd, file.IntroMarkersSource = &start, &end, &source
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			intro := func(end time.Duration) []Marker {
+				return []Marker{{Kind: MarkerKindIntro, Start: 0, End: end, Confidence: 0.5}}
+			}
+			first := &populationProvider{id: "first", fetch: func() (Result, error) { return Result{Markers: intro(30 * time.Second)}, nil }}
+			service, store := populationFixture(t, OnlineStorageOnDemand, first)
+			second := &populationProvider{id: "second", fetch: func() (Result, error) { return Result{Markers: intro(40 * time.Second)}, nil }}
+			if err := service.opts.Registry.Register(second); err != nil {
+				t.Fatal(err)
+			}
+			config := &ProviderConfigStore{cache: map[string]ProviderConfig{
+				"first":  {Provider: "first", FetchEnabled: true, FetchPriority: 1},
+				"second": {Provider: "second", FetchEnabled: true, FetchPriority: 2},
+			}}
+			service.opts.Registry.UseConfigStore(config)
+			var notified []float64
+			service.opts.Notify = func(_ context.Context, file *models.MediaFile) error {
+				notified = append(notified, *file.IntroEnd)
+				return nil
+			}
+			file := &models.MediaFile{ID: 1, Duration: 1000}
+			read := func(want float64) {
+				t.Helper()
+				got, changed, err := service.Populate(t.Context(), file)
+				if err != nil || !changed || got.IntroEnd == nil || *got.IntroEnd != want {
+					t.Fatalf("Populate: changed=%v err=%v intro end=%v, want %v", changed, err, got.IntroEnd, want)
+				}
+			}
+			read(30)
+			config.mu.Lock()
+			tc.change(config.cache, file)
+			config.mu.Unlock()
+			claims := store.claimed
+			read(tc.introEnd)
+			if store.claimed != claims+1 {
+				t.Fatalf("leases=%d, want a pass's file lease only", store.claimed-claims)
+			}
+			read(tc.introEnd)
+			if store.claimed != claims+1 {
+				t.Fatalf("leases=%d after the new overlay was published, want none", store.claimed-claims-1)
+			}
+			if len(notified) != 2 || notified[0] != 30 || notified[1] != tc.introEnd {
+				t.Fatalf("notified intro ends %v, want 30 then %v", notified, tc.introEnd)
+			}
+			if first.calls != 1 || second.calls != 1 {
+				t.Fatalf("provider calls=%d/%d, want the first read's only", first.calls, second.calls)
+			}
+		})
+	}
+}
+
+// A refresh that gets only some providers' answers hands off an overlay
+// without the others, while memory keeps their older answers. The next
+// on_demand read shows all of them, so it runs a pass, which hands that
+// overlay off from memory.
+func TestPopulationOnDemandReadAfterPartialRefreshRunsPass(t *testing.T) {
+	first := &populationProvider{id: "first", fetch: func() (Result, error) { return Result{Markers: introEndingAt(30 * time.Second)}, nil }}
+	service, store := populationFixture(t, OnlineStorageOnDemand, first)
+	second := &populationProvider{id: "second", fetch: func() (Result, error) {
+		return Result{Markers: []Marker{{Kind: MarkerKindCredits, Start: 800 * time.Second, End: 900 * time.Second}}}, nil
+	}}
+	if err := service.opts.Registry.Register(second); err != nil {
+		t.Fatal(err)
+	}
+	type overlay struct {
+		introEnd float64
+		credits  bool
+	}
+	var notified []overlay
+	service.opts.Notify = func(_ context.Context, file *models.MediaFile) error {
+		notified = append(notified, overlay{*file.IntroEnd, file.CreditsStart != nil})
+		return nil
+	}
+	file := &models.MediaFile{ID: 1, Duration: 1000}
+	if _, _, err := service.Populate(t.Context(), file); err != nil {
+		t.Fatal(err)
+	}
+	first.fetch = func() (Result, error) { return Result{Markers: introEndingAt(40 * time.Second)}, nil }
+	second.fetch = func() (Result, error) { return Result{}, errors.New("provider unavailable") }
+	if _, _, err := service.Refresh(t.Context(), file); err == nil {
+		t.Fatal("Refresh: want the second provider's error")
+	}
+	claims := store.claimed
+	for range 2 {
+		got, changed, err := service.Populate(t.Context(), file)
+		if err != nil || !changed || got.IntroEnd == nil || *got.IntroEnd != 40 || got.CreditsStart == nil {
+			t.Fatalf("Populate: changed=%v err=%v intro end=%v credits start=%v, want the new intro and the old credits", changed, err, got.IntroEnd, got.CreditsStart)
+		}
+	}
+	if store.claimed != claims+1 {
+		t.Fatalf("leases=%d, want one pass's file lease", store.claimed-claims)
+	}
+	if want := []overlay{{30, true}, {40, false}, {40, true}}; !slices.Equal(notified, want) {
+		t.Fatalf("notified %v, want %v", notified, want)
+	}
+	if first.calls != 2 || second.calls != 2 {
+		t.Fatalf("provider calls=%d/%d, want the read's and the refresh's only", first.calls, second.calls)
+	}
+}
+
+// A pass whose handoff to players or marker images fails leaves the next
+// on_demand read to a pass, which hands the overlay off again from memory.
+func TestPopulationOnDemandReadRedoesFailedHandoff(t *testing.T) {
+	provider := &populationProvider{id: "provider", fetch: func() (Result, error) { return Result{Markers: introEndingAt(30 * time.Second)}, nil }}
+	service, store := populationFixture(t, OnlineStorageOnDemand, provider)
+	notified := 0
+	service.opts.Notify = func(context.Context, *models.MediaFile) error {
+		notified++
+		if notified == 1 {
+			return errors.New("marker images not prepared")
+		}
+		return nil
+	}
+	file := &models.MediaFile{ID: 1, Duration: 1000}
+	read := func() {
+		t.Helper()
+		got, changed, err := service.Populate(t.Context(), file)
+		if err != nil || !changed || got.IntroEnd == nil || *got.IntroEnd != 30 {
+			t.Fatalf("Populate: changed=%v err=%v intro end=%v", changed, err, got.IntroEnd)
+		}
+	}
+	read()
+	claims := store.claimed
+	read()
+	read()
+	if store.claimed != claims+1 || notified != 2 || provider.calls != 1 {
+		t.Fatalf("leases=%d notified=%d provider calls=%d, want one pass from memory that hands off again", store.claimed-claims, notified, provider.calls)
+	}
 }
 
 // An on_demand read never sees part of a pass's answers: a pass adds them to
@@ -906,11 +1059,17 @@ func TestPopulationOnDemandOverlayIsNeverTorn(t *testing.T) {
 		t.Fatal(err)
 	}
 	entries := service.opts.Registry.fetchEntries()
+	file := &models.MediaFile{ID: 1, Duration: 1000}
 	publish := func(n int) {
-		service.remember(map[string]Result{
+		answers := map[string]Result{
 			"identity:first":  {Markers: introEndingAt(time.Duration(30+n) * time.Second)},
 			"identity:second": {Markers: []Marker{{Kind: MarkerKindCredits, Start: time.Duration(800+n) * time.Second, End: 900 * time.Second}}},
-		})
+		}
+		results := make([]providerResult, len(entries))
+		for i, entry := range entries {
+			results[i] = providerResult{entry: entry, result: answers["identity:"+entry.provider.ID()], refreshed: true}
+		}
+		service.remember("identity", answers, service.overlay(file, results))
 	}
 	publish(0)
 	stop := make(chan struct{})
@@ -929,7 +1088,6 @@ func TestPopulationOnDemandOverlayIsNeverTorn(t *testing.T) {
 		close(stop)
 		wg.Wait()
 	}()
-	file := &models.MediaFile{ID: 1, Duration: 1000}
 	for range 5000 {
 		answer, err := service.settledOverlay(t.Context(), file, "identity", entries)
 		if err != nil || !answer.done {

@@ -80,7 +80,9 @@ type PopulationOptions struct {
 	// already reflects then returns without leasing the file. Without it,
 	// such a read leases the file and writes.
 	WouldWrite func(*models.MediaFile, Result) (bool, error)
-	Notify     func(context.Context, *models.MediaFile)
+	// Notify hands a pass's markers to players and marker images. Its error
+	// says some did not get them, so the next on_demand read runs a pass.
+	Notify func(context.Context, *models.MediaFile) error
 }
 
 type cachedMarkerResult struct {
@@ -95,6 +97,10 @@ type PopulationService struct {
 	slots  chan struct{}
 	mu     sync.Mutex
 	memory map[string]cachedMarkerResult
+	// shown maps an identity to the overlay the last on_demand pass for it
+	// handed off to players and marker images. It is kept per replica, like
+	// memory.
+	shown map[string]shownOverlay
 	// holds maps an identity and provider to the end of its short-read hold.
 	// It is kept per replica, like memory.
 	holds map[string]time.Time
@@ -104,7 +110,10 @@ type PopulationService struct {
 }
 
 func NewPopulationService(opts PopulationOptions) *PopulationService {
-	return &PopulationService{opts: opts, slots: make(chan struct{}, 4), memory: make(map[string]cachedMarkerResult), holds: make(map[string]time.Time)}
+	return &PopulationService{
+		opts: opts, slots: make(chan struct{}, 4), memory: make(map[string]cachedMarkerResult),
+		shown: make(map[string]shownOverlay), holds: make(map[string]time.Time),
+	}
 }
 
 func (s *PopulationService) OnlineStorage(ctx context.Context) (OnlineStorage, error) {
@@ -436,13 +445,15 @@ func (s *PopulationService) populate(ctx context.Context, file *models.MediaFile
 		if checkErr != nil {
 			return file, false, errors.Join(append(failures, checkErr)...)
 		}
-		// Only now may a read answer from memory without a pass.
-		s.remember(fresh)
-		effective := ApplyResult(file, s.selectResults(file, results))
-		effective.MarkerThumbnailBaseSegments = models.EffectiveMarkerSegments(file)
-		if s.opts.Notify != nil {
-			s.opts.Notify(saveCtx, effective)
+		effective := s.overlay(file, results)
+		handedOff := effective
+		if s.opts.Notify != nil && s.opts.Notify(saveCtx, effective) != nil {
+			handedOff = nil
 		}
+		// Only now may a read answer from memory without a pass, and only
+		// while it would show the overlay this pass handed off. The file lease
+		// keeps reads waiting until then.
+		s.remember(identity, fresh, handedOff)
 		return effective, true, errors.Join(failures...)
 	}
 	var wrote bool
@@ -479,7 +490,9 @@ func (s *PopulationService) populate(ctx context.Context, file *models.MediaFile
 			}
 		}
 		if s.opts.Notify != nil {
-			s.opts.Notify(saveCtx, file)
+			// Reads return the stored markers, so a failed handoff holds
+			// nothing back from them.
+			_ = s.opts.Notify(saveCtx, file)
 		}
 	}
 	return file, wrote, errors.Join(failures...)
@@ -658,6 +671,8 @@ func fetchRetry(failures int) time.Duration {
 }
 
 func (s *PopulationService) cachedMemory(key string) (Result, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	answers, ok := s.memoryAnswers([]string{key})
 	if !ok {
 		return Result{}, false
@@ -665,11 +680,9 @@ func (s *PopulationService) cachedMemory(key string) (Result, bool) {
 	return answers[0], true
 }
 
-// memoryAnswers returns the answer memory holds for each key, read under one
-// lock, or false when any key has none.
+// memoryAnswers returns the answer memory holds for each key, or false when
+// any key has none. The caller holds s.mu.
 func (s *PopulationService) memoryAnswers(keys []string) ([]Result, bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	now := time.Now()
 	answers := make([]Result, len(keys))
 	for i, key := range keys {
@@ -686,9 +699,12 @@ func (s *PopulationService) memoryAnswers(keys []string) ([]Result, bool) {
 	return answers, true
 }
 
-// remember adds a checked pass's on_demand answers to memory at once, so a
-// read never finds some of a pass's answers without the rest.
-func (s *PopulationService) remember(results map[string]Result) {
+// remember adds a checked pass's on_demand answers to memory, with the
+// overlay the pass handed off for identity, at once, so a read never finds
+// some of a pass's answers without the rest or without that overlay. A nil
+// handedOff, from a pass whose handoff failed, leaves no overlay, so the next
+// read runs a pass.
+func (s *PopulationService) remember(identity string, results map[string]Result, handedOff *models.MediaFile) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	expires := time.Now().Add(markerMemoryTTL)
@@ -698,6 +714,14 @@ func (s *PopulationService) remember(results map[string]Result) {
 		}
 		s.memory[key] = cachedMarkerResult{result: result, expires: expires}
 	}
+	if handedOff == nil {
+		delete(s.shown, identity)
+		return
+	}
+	if _, ok := s.shown[identity]; !ok && len(s.shown) >= markerMemoryLimit {
+		delete(s.shown, firstToExpire(s.shown, func(entry shownOverlay) time.Time { return entry.expires }))
+	}
+	s.shown[identity] = newShownOverlay(handedOff, expires)
 }
 
 // held reports whether short reads are holding off a provider for key.

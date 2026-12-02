@@ -22,29 +22,32 @@ type markerThumbnailPreparer interface {
 }
 
 // PrepareMarkerFile is called after a successful provider lookup pass,
-// including an on-demand pass that takes answers from memory; a read answered
-// wholly from memory, with no pass, does not call it. It never fetches
-// providers in the background.
+// including an on-demand pass that takes answers from memory. A read answered
+// wholly from memory, with no pass, does not call it; such a read happens only
+// while it shows the ranges this replica's last pass prepared. It never
+// fetches providers in the background. It returns the error that kept it from
+// registering the images, which it also logs; a file it fences out, or whose
+// library has marker images off, is no error.
 // The caller owns file; refreshing its image metadata also supports watch reads.
-func (s *Service) PrepareMarkerFile(ctx context.Context, file *models.MediaFile) {
+func (s *Service) PrepareMarkerFile(ctx context.Context, file *models.MediaFile) error {
 	if file == nil {
-		return
+		return nil
 	}
 	if file.MarkerThumbnailBaseSegments == nil {
 		s.QueueFileIDs(ctx, []int{file.ID})
-		return
+		return nil
 	}
 	repo, ok := s.fileRepo.(markerThumbnailPreparer)
 	if !ok {
-		return
+		return nil
 	}
 	prepared, err := repo.PrepareMarkerThumbnailState(ctx, file)
 	if err != nil {
 		slog.WarnContext(ctx, "prepare on-demand marker thumbnails failed", "component", "chapterthumbs", "file_id", file.ID, "error", err)
-		return
+		return err
 	}
 	if prepared == nil {
-		return
+		return nil
 	}
 	file.MarkerThumbnails = prepared.MarkerThumbnails
 	snapshot := *prepared
@@ -73,6 +76,7 @@ func (s *Service) PrepareMarkerFile(ctx context.Context, file *models.MediaFile)
 	s.markerSnapshots[file.ID] = markerThumbnailSnapshot{file: snapshot, expires: now.Add(markerSnapshotTTL)}
 	s.mu.Unlock()
 	s.QueueFileIDs(ctx, []int{file.ID})
+	return nil
 }
 
 // markerSnapshotExpiry changes whenever a lookup stores a new snapshot.

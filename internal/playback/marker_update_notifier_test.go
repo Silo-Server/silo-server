@@ -171,7 +171,10 @@ func TestMarkerUpdateNotifierDeliversLocallyBeforePublishExhaustsContext(t *test
 	if err := notifier.UseEventBus(ctx, publish, subscribe); err != nil {
 		t.Fatal(err)
 	}
-	notifier.MarkersUpdated(ctx, &models.MediaFile{ID: 100})
+	// A marker lookup relies on the error to hand the update off again.
+	if err := notifier.Deliver(ctx, &models.MediaFile{ID: 100}); err == nil {
+		t.Fatal("Deliver reported no publish failure")
+	}
 	if len(conn.messages) != 1 {
 		t.Fatalf("local messages = %d, want 1 before publish failure", len(conn.messages))
 	}

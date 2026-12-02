@@ -2,6 +2,7 @@ package markers
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"time"
 
@@ -162,7 +163,8 @@ func (s *PopulationService) waitForFile(ctx context.Context, fileID int, delay t
 // file is reloaded as a pass would; an ineligible or unmatched file, and one
 // whose every provider holds a fresh answer already on it or sits in
 // cooldown, is answered as stored. In on_demand mode a file whose every
-// provider answer is in this replica's memory is answered with the overlay.
+// provider answer is in this replica's memory is answered with the overlay,
+// while it is the one this replica's last pass for the file handed off.
 // Anything else leaves it to a pass, and a file another pass holds is busy
 // in either mode, so the read waits for what that pass leaves.
 func (s *PopulationService) settled(ctx context.Context, file *models.MediaFile, in passInputs) (readAnswer, error) {
@@ -249,20 +251,26 @@ func (s *PopulationService) settled(ctx context.Context, file *models.MediaFile,
 }
 
 // settledOverlay answers an on_demand read from this replica's memory when it
-// holds every provider's answer. A pass adds its answers to memory together
-// and only once it has checked them against the current settings and file,
-// so memory never holds an answer a pass would not show. Such a read does not
-// notify players: the pass that added those answers already did, and a read
-// that notified later could deliver them after a newer pass's.
+// holds every provider's answer and they still make the overlay the last pass
+// handed off to players and marker images. A pass adds its answers to memory
+// together and only once it has checked them against the current settings and
+// file, so memory never holds an answer a pass would not show. Such a read
+// does not notify players: the pass that handed off the overlay already did,
+// and a read that notified later could deliver it after a newer pass's.
 func (s *PopulationService) settledOverlay(ctx context.Context, file *models.MediaFile, identity string, entries []fetchEntry) (readAnswer, error) {
 	keys := make([]string, len(entries))
 	for i, entry := range entries {
 		keys[i] = identity + ":" + entry.provider.ID()
 	}
 	// One read of memory, so a pass publishing meanwhile cannot leave one
-	// provider's old answer beside another's new one.
+	// provider's old answer beside another's new one, or beside another
+	// pass's overlay.
+	s.mu.Lock()
 	answers, ok := s.memoryAnswers(keys)
-	if !ok {
+	shown, published := s.shown[identity]
+	s.mu.Unlock()
+	if !ok || !published {
+		// No answers, or the last pass's handoff failed.
 		return readAnswer{}, nil
 	}
 	results := make([]providerResult, len(entries))
@@ -273,7 +281,47 @@ func (s *PopulationService) settledOverlay(ctx context.Context, file *models.Med
 		// As a pass would, show no overlay to a caller that has gone.
 		return readAnswer{file: file, done: true}, err
 	}
+	effective := s.overlay(file, results)
+	if !shown.shows(effective) {
+		// Players and marker images have not seen this overlay: a provider's
+		// priority or minimum confidence, or the file's stored ranges or path,
+		// changed since the last pass, or that pass, a refresh, got only some
+		// providers' answers and memory still holds the others' older ones.
+		// A pass hands the overlay off under the file lease.
+		return readAnswer{}, nil
+	}
+	return readAnswer{file: effective, changed: true, done: true}, nil
+}
+
+// overlay is the file an on_demand pass shows for results: the selected
+// answers laid over file, with file's stored ranges fencing marker images.
+func (s *PopulationService) overlay(file *models.MediaFile, results []providerResult) *models.MediaFile {
 	effective := ApplyResult(file, s.selectResults(file, results))
 	effective.MarkerThumbnailBaseSegments = models.EffectiveMarkerSegments(file)
-	return readAnswer{file: effective, changed: true, done: true}, nil
+	return effective
+}
+
+// shownOverlay is what the last on_demand pass for a file identity handed
+// off: the ranges it sent players and prepared marker images for, and the
+// stored ranges and path those images were prepared against.
+type shownOverlay struct {
+	path     string
+	segments []models.MarkerSegment
+	base     []models.MarkerSegment
+	expires  time.Time
+}
+
+func newShownOverlay(file *models.MediaFile, expires time.Time) shownOverlay {
+	return shownOverlay{
+		path:     file.FilePath,
+		segments: models.EffectiveMarkerSegments(file),
+		base:     slices.Clone(file.MarkerThumbnailBaseSegments),
+		expires:  expires,
+	}
+}
+
+// shows reports whether a pass showing file would hand off nothing new.
+func (o shownOverlay) shows(file *models.MediaFile) bool {
+	return o.path == file.FilePath && slices.Equal(o.segments, models.EffectiveMarkerSegments(file)) &&
+		slices.Equal(o.base, file.MarkerThumbnailBaseSegments)
 }

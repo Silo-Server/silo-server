@@ -81,9 +81,22 @@ func (n *MarkerUpdateNotifier) UseEventBus(
 	return nil
 }
 
+// MarkersUpdated sends file's markers to its active playback sessions on this
+// replica and, through the event bus, on the others. It logs what fails.
 func (n *MarkerUpdateNotifier) MarkersUpdated(ctx context.Context, file *models.MediaFile) {
-	if n == nil || file == nil || file.ID <= 0 || ctx.Err() != nil {
-		return
+	_ = n.Deliver(ctx, file)
+}
+
+// Deliver is MarkersUpdated, and also returns what kept the update from the
+// event bus, or the context's error. A session on this replica that fails to
+// receive it is logged, not returned: one connection's trouble is not a
+// failed handoff.
+func (n *MarkerUpdateNotifier) Deliver(ctx context.Context, file *models.MediaFile) error {
+	if n == nil || file == nil || file.ID <= 0 {
+		return nil
+	}
+	if err := ctx.Err(); err != nil {
+		return err
 	}
 
 	snapshot := markerUpdateSnapshot{
@@ -92,8 +105,8 @@ func (n *MarkerUpdateNotifier) MarkersUpdated(ctx context.Context, file *models.
 		Segments: models.EffectiveMarkerSegments(file),
 	}
 	n.dispatch(ctx, snapshot)
-	if ctx.Err() != nil {
-		return
+	if err := ctx.Err(); err != nil {
+		return err
 	}
 	n.mu.RLock()
 	publish := n.publish
@@ -107,8 +120,10 @@ func (n *MarkerUpdateNotifier) MarkersUpdated(ctx context.Context, file *models.
 		}
 		if err != nil {
 			slog.WarnContext(ctx, "failed to publish marker update", "component", "playback", "file_id", file.ID, "error", err)
+			return err
 		}
 	}
+	return nil
 }
 
 func (n *MarkerUpdateNotifier) dispatch(ctx context.Context, snapshot markerUpdateSnapshot) {

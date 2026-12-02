@@ -3076,11 +3076,12 @@ func main() {
 			WouldWrite: func(file *models.MediaFile, result markers.Result) (bool, error) {
 				return scanner.MarkerUpdateChanges(file, scanner.MarkerUpdateFromPayload(markers.BuildUpdatePayload(result)))
 			},
-			Notify: func(ctx context.Context, file *models.MediaFile) {
+			Notify: func(ctx context.Context, file *models.MediaFile) error {
+				var prepared error
 				if chapterThumbService != nil {
-					chapterThumbService.PrepareMarkerFile(ctx, file)
+					prepared = chapterThumbService.PrepareMarkerFile(ctx, file)
 				}
-				deps.MarkerUpdateNotifier.MarkersUpdated(ctx, file)
+				return errors.Join(prepared, deps.MarkerUpdateNotifier.Deliver(ctx, file))
 			},
 		})
 	}
