@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/imagesize"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/sections"
 	"github.com/Silo-Server/silo-server/internal/sections/recipes"
@@ -194,5 +196,39 @@ func requirePreviewRejection(t *testing.T, err error, wantCode, rejected string)
 	}
 	if rejected != "" && strings.Contains(apiErr.Message, rejected) {
 		t.Errorf("message %q repeats the rejected value %q", apiErr.Message, rejected)
+	}
+}
+
+// A row filtered to one library names it, so a client opens the row's cards
+// there and catalog.scope_versions_to_library applies from Home. A row over
+// no library or several names none, and so does a row whose library the
+// viewer cannot reach: the config must not reveal it.
+func TestBuildSectionsNamesARowsSingleLibrary(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		config string
+		access catalog.AccessFilter
+		want   *int
+	}{
+		{"legacy filter", `{"filter_library_ids":[7]}`, catalog.AccessFilter{}, new(7)},
+		{"query definition", `{"library_ids":[7]}`, catalog.AccessFilter{AllowedLibraryIDs: []int{3, 7}}, new(7)},
+		{"several libraries", `{"library_ids":[7,8]}`, catalog.AccessFilter{}, nil},
+		{"no library", `{}`, catalog.AccessFilter{}, nil},
+		{"library outside the viewer's access", `{"library_ids":[7]}`, catalog.AccessFilter{AllowedLibraryIDs: []int{3}}, nil},
+		{"disabled library", `{"library_ids":[7]}`, catalog.AccessFilter{DisabledLibraryIDs: []int{7}}, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			handler := &SectionHandler{episodeFetcher: &stubSectionEpisodeFetcher{}}
+			response := handler.buildSections(t.Context(), []sections.SectionWithItems{{
+				ResolvedSection: sections.ResolvedSection{ID: "row", SectionType: sections.SectionRecentlyAdded, Config: json.RawMessage(tc.config)},
+				Items:           []*models.MediaItem{{ContentID: "movie", Type: "movie", Title: "Movie"}},
+			}}, nil, tc.access, imagesize.Request{}, false)
+			if len(response.Sections) != 1 {
+				t.Fatalf("sections = %+v", response.Sections)
+			}
+			if got := response.Sections[0].LibraryID; !reflect.DeepEqual(got, tc.want) {
+				t.Fatalf("library = %v, want %v", got, tc.want)
+			}
+		})
 	}
 }
