@@ -709,7 +709,7 @@ export function DashboardGrid({
                     <span
                       aria-hidden="true"
                       className={cn(
-                        "bg-primary text-primary-foreground pointer-events-none absolute -top-3 left-1/2 z-30 hidden -translate-x-1/2 rounded-full px-2 py-0.5 text-[0.625rem] font-bold whitespace-nowrap tabular-nums shadow-md",
+                        "bg-primary text-primary-foreground pointer-events-none absolute start-3 -bottom-3 z-30 hidden rounded-full px-2 py-0.5 text-[0.625rem] font-bold whitespace-nowrap tabular-nums shadow-md",
                         isWidgetResizing ? "block" : FOCUSED_HANDLE_BADGE,
                       )}
                     >
