@@ -466,6 +466,41 @@ func TestTasteSeedPickerInterleavesGenresPostgres(t *testing.T) {
 	}
 }
 
+// The picker reads its base once per access scope and reuses it, and a
+// scope never gets another scope's base.
+func TestTasteSeedPickerReusesEachScopesBasePostgres(t *testing.T) {
+	pool := newEngineTestPool(t)
+	const prefix = "ttasteseed-reuse-"
+	cleanupRecoMediaItems(t, pool, prefix)
+	repo := NewRepo(pool)
+	lib, other := newTestLibrary(t, pool, prefix+"lib"), newTestLibrary(t, pool, prefix+"other")
+	const poster = "poster_path = '/p.jpg'"
+	first := seedTitle(t, pool, prefix+"movie-1", "movie", lib, poster)
+	elsewhere := seedTitle(t, pool, prefix+"movie-2", "movie", other, poster)
+	pick := func(filter catalog.AccessFilter) []string {
+		t.Helper()
+		page, err := repo.GetTasteSeedCandidates(t.Context(), filter, 60, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return slices.Sorted(slices.Values(page))
+	}
+	both := catalog.AccessFilter{AllowedLibraryIDs: []int{lib, other}}
+	if got := pick(both); !slices.Equal(got, []string{first, elsewhere}) {
+		t.Fatalf("picker = %v, want both libraries' movies", got)
+	}
+	added := seedTitle(t, pool, prefix+"movie-3", "movie", lib, poster)
+	// Another viewer with the same access shares the scope's base.
+	sameScope := both
+	sameScope.UserID, sameScope.ProfileID = 7, "another-profile"
+	if got := pick(sameScope); !slices.Equal(got, []string{first, elsewhere}) {
+		t.Fatalf("picker = %v, want the scope's earlier candidates", got)
+	}
+	if got := pick(catalog.AccessFilter{AllowedLibraryIDs: []int{lib}}); !slices.Equal(got, []string{first, added}) {
+		t.Fatalf("one library's picker = %v, want its own movies", got)
+	}
+}
+
 // The default rows are queried for each viewer at read time: a restricted
 // profile gets titles it can see, each profile loses only what it watched,
 // and the rows show with recommendations disabled (no refresher) on a server

@@ -278,7 +278,16 @@ TMDB rating below 9.5; higher scores are nearly always a few votes or a
 copied score), then that rating. Highly Rated, the picker and the quality
 prior use the same ratings. The 16 cached genres are those most accounts watched, once at
 least 2 share one, then the largest. The picker interleaves its best 600
-candidates by first genre, then continues in rank order.
+candidates by first genre, then continues in rank order. Ranking them counts
+every profile's viewing over 180 days and reads every title the viewer's
+access scope admits, but the result depends on that scope alone, so each
+server reuses a scope's interleaved 600 for 10 minutes: an expired set is
+served while a background read refreshes it, and a failed refresh keeps it
+for a minute. A scope with fewer eligible titles, such as a server still
+matching its first library, is read again after a minute. Pages past the 600
+are read live. Reads hydrate the
+candidates under the viewer's access filter, so a title that left the scope
+is never shown.
 
 Discover and its section pages serve two default rows live: Highly Rated in
 Your Library (a catalog rating of at least 7.0, movies and series

@@ -217,9 +217,10 @@ func interleaveByGenre(ranked []tasteSeedCandidate) []string {
 
 // Repo provides database operations for the recommendation system.
 type Repo struct {
-	pool        *pgxpool.Pool
-	titleCounts *titleCountCache
-	topGenre    topGenreCache
+	pool          *pgxpool.Pool
+	titleCounts   *titleCountCache
+	topGenre      topGenreCache
+	tasteSeedBase tasteSeedBaseCache
 }
 
 // NewRepo creates a new Repo with the given connection pool.
@@ -2390,7 +2391,10 @@ func (r *Repo) countTitlesByType(ctx context.Context, filter catalog.AccessFilte
 // (see interleaveByGenre); the rest follow in rank order, so paging continues
 // through the whole catalog. Episodes are resolved to their parent series.
 // Items without a poster are excluded, and so are those filter does not
-// admit, so a restricted profile gets full pages of titles it can pick.
+// admit, so a restricted profile gets full pages of titles it can pick. The
+// interleaved base is the same for every viewer with filter's access scope,
+// so each server reuses it for tasteSeedBaseTTL (see tasteSeedBaseCache);
+// pages past it are read live.
 func (r *Repo) GetTasteSeedCandidates(ctx context.Context, filter catalog.AccessFilter, limit, offset int) ([]string, error) {
 	if limit <= 0 || (filter.AllowedLibraryIDs != nil && len(filter.AllowedLibraryIDs) == 0) {
 		return []string{}, nil
@@ -2398,12 +2402,17 @@ func (r *Repo) GetTasteSeedCandidates(ctx context.Context, filter catalog.Access
 	offset = max(offset, 0)
 	ids := make([]string, 0, limit)
 	if offset < tasteSeedGenreRoundRobinBase {
-		base, err := r.tasteSeedCandidates(ctx, filter, tasteSeedGenreRoundRobinBase, 0)
+		base, err := r.tasteSeedBase.get(ctx, filter, func(ctx context.Context) ([]string, error) {
+			ranked, err := r.tasteSeedCandidates(ctx, filter, tasteSeedGenreRoundRobinBase, 0)
+			if err != nil {
+				return nil, err
+			}
+			return interleaveByGenre(ranked), nil
+		})
 		if err != nil {
 			return nil, err
 		}
-		interleaved := interleaveByGenre(base)
-		ids = append(ids, interleaved[min(offset, len(interleaved)):min(offset+limit, len(interleaved))]...)
+		ids = append(ids, base[min(offset, len(base)):min(offset+limit, len(base))]...)
 		if len(base) < tasteSeedGenreRoundRobinBase {
 			return ids, nil
 		}
