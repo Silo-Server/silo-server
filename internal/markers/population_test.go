@@ -178,15 +178,17 @@ func TestPopulationOnDemandKeepsManualAndRepeatedRangesWithoutPersisting(t *test
 	if provider.calls != 1 {
 		t.Fatalf("cached provider requests=%d, want 1", provider.calls)
 	}
-	// The second read answers from memory without leasing the file.
+	// The second read answers from memory without leasing the file or
+	// notifying players: the first read's pass notified them of those
+	// answers, and a later notice could follow a newer pass's.
 	if store.claimed != 2 {
 		t.Fatalf("leases=%d, want the first read's file and provider leases only", store.claimed)
 	}
 	if file.CreditsStart != nil || len(file.MarkerSegments) != 0 {
 		t.Fatal("on-demand mutated input")
 	}
-	if notified != 2 {
-		t.Fatalf("notifications=%d, want 2", notified)
+	if notified != 1 {
+		t.Fatalf("notifications=%d, want the first read's only", notified)
 	}
 	for _, completion := range store.completions {
 		if completion.Result != nil {
@@ -681,44 +683,62 @@ func TestPopulationReadsSettingsInOneBatch(t *testing.T) {
 // A read that finds another pass holding the file waits without trying to
 // lease it, reading only the lease while the file stays held, then returns
 // the answers that pass stored, as the file now shows them, without asking a
-// provider or leasing the file itself.
+// provider or leasing the file itself. It returns them as stored even when
+// lazy playback was turned off while it waited, so it runs no pass.
 func TestPopulationReadReturnsWhatThePassItWaitedForStored(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		provider := &populationProvider{id: "provider", fetch: func() (Result, error) {
-			t.Error("asked the provider after the other pass had answered")
-			return Result{}, nil
-		}}
-		service, store := populationFixture(t, OnlineStorageStored, provider)
-		current := &models.MediaFile{ID: 1, Duration: 1000}
-		service.opts.LoadFile = func(context.Context, int) (*models.MediaFile, error) { loaded := *current; return &loaded, nil }
-		service.opts.WouldWrite = func(file *models.MediaFile, _ Result) (bool, error) { return file.IntroEnd == nil, nil }
-		settings := &manySettings{t: t, values: service.opts.Settings.(populationSettings)}
-		service.opts.Settings = settings
-		refreshes := 0
-		service.opts.RefreshProviders = func(context.Context) error { refreshes++; return nil }
-		answer := Result{Markers: []Marker{{Kind: MarkerKindIntro, Start: 0, End: 30 * time.Second, ProviderID: "provider"}}}
-		// The other pass holds the file through the read's first lease read
-		// and its next two.
-		store.busy = 3
-		store.release = func() {
-			// The pass holding the file stores the provider's first answer
-			// and writes it to the file.
-			store.state.Idle = true
-			store.cached = map[string]Result{"provider": answer}
-			current = ApplyResult(current, answer)
-		}
-		got, changed, err := service.Populate(t.Context(), &models.MediaFile{ID: 1, Duration: 1000})
-		if err != nil || changed || got.IntroEnd == nil || *got.IntroEnd != 30 {
-			t.Fatalf("Populate: changed=%v err=%v file=%+v, want the stored intro", changed, err, got)
-		}
-		if store.claimed != 0 {
-			t.Fatalf("leases=%d, want none", store.claimed)
-		}
-		if settings.reads != 2 || refreshes != 2 || store.stateReads != 2 {
-			t.Fatalf("settings reads=%d provider refreshes=%d state reads=%d, want two each: on entry and once the file was free",
-				settings.reads, refreshes, store.stateReads)
-		}
-	})
+	for _, tc := range []struct {
+		name    string
+		lazyOff bool
+		// How often the read reads the settings, refreshes the providers and
+		// reads the fetch state: on entry, and again once the file is free
+		// only as far as the settings still call for a pass.
+		settingsReads, refreshes, stateReads int
+	}{
+		{name: "settled once the file is free", settingsReads: 2, refreshes: 2, stateReads: 2},
+		{name: "lazy playback turned off meanwhile", lazyOff: true, settingsReads: 2, refreshes: 1, stateReads: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				provider := &populationProvider{id: "provider", fetch: func() (Result, error) {
+					t.Error("asked the provider after the other pass had answered")
+					return Result{}, nil
+				}}
+				service, store := populationFixture(t, OnlineStorageStored, provider)
+				current := &models.MediaFile{ID: 1, Duration: 1000}
+				service.opts.LoadFile = func(context.Context, int) (*models.MediaFile, error) { loaded := *current; return &loaded, nil }
+				service.opts.WouldWrite = func(file *models.MediaFile, _ Result) (bool, error) { return file.IntroEnd == nil, nil }
+				settings := &manySettings{t: t, values: service.opts.Settings.(populationSettings)}
+				service.opts.Settings = settings
+				refreshes := 0
+				service.opts.RefreshProviders = func(context.Context) error { refreshes++; return nil }
+				answer := Result{Markers: []Marker{{Kind: MarkerKindIntro, Start: 0, End: 30 * time.Second, ProviderID: "provider"}}}
+				// The other pass holds the file through the read's first lease
+				// read and its next two.
+				store.busy = 3
+				store.release = func() {
+					// The pass holding the file stores the provider's first
+					// answer and writes it to the file.
+					store.state.Idle = true
+					store.cached = map[string]Result{"provider": answer}
+					current = ApplyResult(current, answer)
+					if tc.lazyOff {
+						settings.values[SettingLazyPlayback] = "false"
+					}
+				}
+				got, changed, err := service.Populate(t.Context(), &models.MediaFile{ID: 1, Duration: 1000})
+				if err != nil || changed || got.IntroEnd == nil || *got.IntroEnd != 30 {
+					t.Fatalf("Populate: changed=%v err=%v file=%+v, want the stored intro", changed, err, got)
+				}
+				if store.claimed != 0 {
+					t.Fatalf("leases=%d, want none", store.claimed)
+				}
+				if settings.reads != tc.settingsReads || refreshes != tc.refreshes || store.stateReads != tc.stateReads {
+					t.Fatalf("settings reads=%d provider refreshes=%d state reads=%d, want %d, %d and %d",
+						settings.reads, refreshes, store.stateReads, tc.settingsReads, tc.refreshes, tc.stateReads)
+				}
+			})
+		})
+	}
 }
 
 func introEndingAt(end time.Duration) []Marker {

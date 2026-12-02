@@ -75,7 +75,8 @@ type readAnswer struct {
 // candidates are already due, go straight to the lease. While another pass
 // holds the file, a waiting pass checks only the lease. Once the lease is free
 // it reads the settings and providers again, and the pass runs under the
-// inputs claimFile returns.
+// inputs claimFile returns; when they now rule a pass out, it returns the file
+// as stored.
 func (s *PopulationService) claimFile(ctx context.Context, file *models.MediaFile, in passInputs, kind passKind) (FetchClaim, passInputs, readAnswer, error) {
 	delay := 50 * time.Millisecond
 	for {
@@ -112,11 +113,30 @@ func (s *PopulationService) claimFile(ctx context.Context, file *models.MediaFil
 			return FetchClaim{}, in, readAnswer{file: file, done: true}, err
 		}
 		next, ok, err := s.prepare(ctx, settings, kind)
-		if err != nil || !ok {
+		if err != nil {
 			return FetchClaim{}, in, readAnswer{file: file, done: true}, err
+		}
+		if !ok {
+			// No pass runs now, but the one waited for may have written the
+			// file, so return it as stored.
+			stored, err := s.loadStored(ctx, file)
+			return FetchClaim{}, in, readAnswer{file: stored, done: true}, err
 		}
 		in = next
 	}
+}
+
+// loadStored returns the file as stored now, or file itself when there is no
+// loader, the file is gone, or loading it fails.
+func (s *PopulationService) loadStored(ctx context.Context, file *models.MediaFile) (*models.MediaFile, error) {
+	if s.opts.LoadFile == nil {
+		return file, nil
+	}
+	loaded, err := s.opts.LoadFile(ctx, file.ID)
+	if err != nil || loaded == nil {
+		return file, err
+	}
+	return loaded, nil
 }
 
 // waitForFile waits until no pass holds the file lease, reading only the
@@ -195,7 +215,10 @@ func (s *PopulationService) settled(ctx context.Context, file *models.MediaFile,
 	if state.Busy {
 		return readAnswer{busy: true}, nil
 	}
-	if !state.Idle {
+	// A file changed since it was loaded, such as by a pass that ended
+	// meanwhile, is not the one this state describes, so leave it to a pass,
+	// which loads the file under the lease.
+	if !state.Idle || !state.FileUpdatedAt.Equal(file.UpdatedAt) {
 		return readAnswer{}, nil
 	}
 	results := make([]providerResult, 0, len(in.entries))
@@ -228,7 +251,9 @@ func (s *PopulationService) settled(ctx context.Context, file *models.MediaFile,
 // settledOverlay answers an on_demand read from this replica's memory when it
 // holds every provider's answer. A pass adds its answers to memory together
 // and only once it has checked them against the current settings and file,
-// so memory never holds an answer a pass would not show.
+// so memory never holds an answer a pass would not show. Such a read does not
+// notify players: the pass that added those answers already did, and a read
+// that notified later could deliver them after a newer pass's.
 func (s *PopulationService) settledOverlay(ctx context.Context, file *models.MediaFile, identity string, entries []fetchEntry) (readAnswer, error) {
 	keys := make([]string, len(entries))
 	for i, entry := range entries {
@@ -250,11 +275,5 @@ func (s *PopulationService) settledOverlay(ctx context.Context, file *models.Med
 	}
 	effective := ApplyResult(file, s.selectResults(file, results))
 	effective.MarkerThumbnailBaseSegments = models.EffectiveMarkerSegments(file)
-	if s.opts.Notify != nil {
-		// Notify as a pass does, with time to finish if the caller goes.
-		notifyCtx, cancel := context.WithDeadline(context.WithoutCancel(ctx), saveDeadline(ctx))
-		defer cancel()
-		s.opts.Notify(notifyCtx, effective)
-	}
 	return readAnswer{file: effective, changed: true, done: true}, nil
 }

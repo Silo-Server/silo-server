@@ -49,6 +49,11 @@ type PopulationState struct {
 	Unchecked bool
 	// Cached holds the stored answer of each provider for the identity.
 	Cached map[string]Result
+	// FileUpdatedAt is the file row's updated_at as this state saw it, zero
+	// when the row is gone. A pass writes the file before it stores its
+	// answers and releases the lease, so a read whose loaded file has
+	// another stamp loaded it before that pass wrote.
+	FileUpdatedAt time.Time
 }
 
 // PopulationStore coordinates provider requests across API replicas and caches
@@ -99,6 +104,7 @@ func (s *DBPopulationStore) State(ctx context.Context, fileID int, fileIdentity,
 	providerIDs, revisions := providerArrays(providers)
 	state := PopulationState{Cached: make(map[string]Result)}
 	var cached []byte
+	var updatedAt *time.Time
 	err := s.pool.QueryRow(ctx, `SELECT
 		EXISTS (SELECT 1 FROM marker_fetch_state WHERE media_file_id=$1 AND provider=$6 AND lease_until>now()),
 		NOT EXISTS (SELECT 1 FROM marker_fetch_state WHERE media_file_id=$1 AND lease_until>now())
@@ -118,10 +124,14 @@ func (s *DBPopulationStore) State(ctx context.Context, fileID int, fileIdentity,
 			WHERE f.id=$1 AND (checked.fetched_at IS NULL OR item.updated_at>checked.fetched_at OR episode.updated_at>checked.fetched_at)
 		),
 		(SELECT jsonb_object_agg(provider,result) FROM marker_fetch_state
-			WHERE media_file_id=$1 AND identity_key=$2 AND result IS NOT NULL)`,
-		fileID, identity, fileIdentity, providerIDs, revisions, populationLease).Scan(&state.Busy, &state.Idle, &state.Unchecked, &cached)
+			WHERE media_file_id=$1 AND identity_key=$2 AND result IS NOT NULL),
+		(SELECT updated_at FROM media_files WHERE id=$1)`,
+		fileID, identity, fileIdentity, providerIDs, revisions, populationLease).Scan(&state.Busy, &state.Idle, &state.Unchecked, &cached, &updatedAt)
 	if err != nil {
 		return PopulationState{}, fmt.Errorf("load marker fetch state: %w", err)
+	}
+	if updatedAt != nil {
+		state.FileUpdatedAt = *updatedAt
 	}
 	if len(cached) == 0 {
 		return state, nil

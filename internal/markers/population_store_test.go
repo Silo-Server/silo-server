@@ -301,6 +301,9 @@ type settledRead struct {
 	// shown is what the file shows: the markers last written.
 	shown  []Marker
 	writes int
+	// afterLoad, when set, runs once just after a load of the file, as a
+	// write by another pass between the read's load and its state read.
+	afterLoad func()
 }
 
 func newSettledRead(t *testing.T) *settledRead {
@@ -321,7 +324,17 @@ func newSettledRead(t *testing.T) *settledRead {
 	r.service = NewPopulationService(PopulationOptions{
 		Registry: registry, Store: r.store, Resolver: NewDBExternalIDResolver(fixture.pool),
 		Settings: populationSettings{"setup.completed": "true", SettingMode: "online", SettingOnlineStorage: string(OnlineStorageStored), SettingLazyPlayback: "true"},
-		LoadFile: func(_ context.Context, id int) (*models.MediaFile, error) { return r.file(id), nil },
+		LoadFile: func(ctx context.Context, id int) (*models.MediaFile, error) {
+			file := r.file(id)
+			if err := r.pool.QueryRow(ctx, `SELECT updated_at FROM media_files WHERE id=$1`, id).Scan(&file.UpdatedAt); err != nil {
+				return nil, err
+			}
+			if after := r.afterLoad; after != nil {
+				r.afterLoad = nil
+				after()
+			}
+			return file, nil
+		},
 		Write: func(_ context.Context, _ *models.MediaFile, result Result) (bool, error) {
 			changed := !reflect.DeepEqual(r.shown, result.Markers)
 			r.shown = result.Markers
@@ -361,11 +374,12 @@ func (r *settledRead) exec(t *testing.T, sql string, args ...any) {
 // already shows or is cooling down without one, neither writes the fetch
 // state nor leases the file. A read with work to do still takes the lease: a
 // provider due, a new lookup identity or provider revision, a metadata edit
-// sync would list, or a provider setting that changes what the file shows. A
-// read that finds another pass holding the file waits for it without trying
-// the lease, then answers from what that pass left. Every read after that is
-// settled. Each row seeds
-// its own movie, so the test makes a few hundred round trips.
+// sync would list, a provider setting that changes what the file shows, or a
+// file written after the read loaded it, such as by a pass that ended just
+// then. A read that finds another pass holding the file waits for it without
+// trying the lease, then answers from what that pass left. Every read after
+// that is settled. Each row seeds its own movie, so the test makes a few
+// hundred round trips.
 func TestPopulationSettledReadTakesNoLeaseDB(t *testing.T) {
 	for _, tc := range []struct {
 		name string
@@ -400,6 +414,12 @@ func TestPopulationSettledReadTakesNoLeaseDB(t *testing.T) {
 		}},
 		{name: "provider setting hides the answer", lease: true, change: func(_ *testing.T, r *settledRead) int {
 			r.config.cache[r.provider.id] = ProviderConfig{Provider: r.provider.id, FetchEnabled: true, FetchMinConfidence: 0.9}
+			return 0
+		}},
+		{name: "file written after the read loaded it", lease: true, change: func(t *testing.T, r *settledRead) int {
+			r.afterLoad = func() {
+				r.exec(t, `UPDATE media_files SET updated_at=now() WHERE id=$1`, r.fileIDs[0])
+			}
 			return 0
 		}},
 		{name: "another pass holds the file", wait: true, change: func(t *testing.T, r *settledRead) int {

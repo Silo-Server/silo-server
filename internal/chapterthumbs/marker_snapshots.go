@@ -21,8 +21,10 @@ type markerThumbnailPreparer interface {
 	PrepareMarkerThumbnailState(context.Context, *models.MediaFile) (*models.MediaFile, error)
 }
 
-// PrepareMarkerFile is called after a successful provider lookup, including a
-// cached on-demand lookup. It never fetches providers in the background.
+// PrepareMarkerFile is called after a successful provider lookup pass,
+// including an on-demand pass that takes answers from memory; a read answered
+// wholly from memory, with no pass, does not call it. It never fetches
+// providers in the background.
 // The caller owns file; refreshing its image metadata also supports watch reads.
 func (s *Service) PrepareMarkerFile(ctx context.Context, file *models.MediaFile) {
 	if file == nil {

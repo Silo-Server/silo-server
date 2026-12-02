@@ -194,9 +194,12 @@ extra ffmpeg slot of its own. A change applies without a restart; extractions
 already running finish first.
 
 Replicas coordinate fetches with expiring database leases. A playback read
-whose provider answers are already current, in cooldown, or held in the
-replica's on_demand memory takes no lease and writes nothing; a read that finds
-another pass holding the file waits for that pass's answers. File replacement or
+takes no lease and writes nothing only when every provider holds a current
+answer or is in cooldown and the stored markers already match what the marker
+writer would produce from those answers under the current settings, or, with
+`on_demand` storage, when the replica's memory holds every provider's answer.
+A read that finds another pass holding the file waits for that pass and
+returns what it left. File replacement or
 rematching invalidates derived markers; a result fetched for the previous file
 identity cannot overwrite the new one. Successful provider refreshes can correct
 or withdraw that provider's existing ranges.
