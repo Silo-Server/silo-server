@@ -6,7 +6,7 @@ require (
 	filippo.io/age v1.3.2
 	github.com/DataDog/go-sqllexer v0.2.5
 	github.com/SherClockHolmes/webpush-go v1.4.0
-	github.com/Silo-Server/silo-plugin-sdk v0.36.0
+	github.com/Silo-Server/silo-plugin-sdk v0.38.0
 	github.com/abadojack/whatlanggo v1.0.1
 	github.com/alicebob/miniredis/v2 v2.40.0
 	github.com/andybalholm/brotli v1.2.8
@@ -57,7 +57,7 @@ require (
 	github.com/wneessen/go-mail v0.7.3
 	github.com/zishang520/socket.io/v2 v2.5.0
 	go.n16f.net/thumbhash v1.1.0
-	go.opentelemetry.io/contrib/bridges/otelslog v0.20.0
+	go.opentelemetry.io/contrib/bridges/otelslog v0.21.0
 	go.opentelemetry.io/otel v1.47.0
 	go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploggrpc v0.21.0
 	go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploghttp v0.21.0

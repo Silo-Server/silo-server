@@ -401,6 +401,12 @@
       "value": "Тази парола е твърде кратка."
     }
   ],
+  "error.field.reordered_series": [
+    {
+      "type": 0,
+      "value": "Този сериал използва собствен ред на епизодите. Нулирайте целия сериал вместо отделен сезон или епизод."
+    }
+  ],
   "error.field.required": [
     {
       "type": 0,
@@ -26406,6 +26412,74 @@
       "value": "Когато доставчиците нямат превод на езика на тази библиотека, описанията се превеждат с AI след всяко обновяване. Изисква превод на описания с AI в „Администраторски настройки → AI“."
     }
   ],
+  "web.admin.common.libraryEditor.metadata.episodeOrder": [
+    {
+      "type": 0,
+      "value": "Ред на епизодите"
+    }
+  ],
+  "web.admin.common.libraryEditor.metadata.episodeOrderChange": [
+    {
+      "type": 0,
+      "value": "Запазването на нов ред опреснява сериалите в библиотеката и преномерира епизодите им. Историята на гледане остава към всеки епизод."
+    }
+  ],
+  "web.admin.common.libraryEditor.metadata.episodeOrderFallback": [
+    {
+      "type": 0,
+      "value": "Когато доставчикът "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " няма епизоди за даден сериал, Silo използва реда на "
+    },
+    {
+      "type": 1,
+      "value": "other"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.common.libraryEditor.metadata.episodeOrderHelp": [
+    {
+      "type": 0,
+      "value": "Сезоните и номерата на епизодите на кой доставчик следват сериалите в тази библиотека. Имената на файловете се разчитат по този ред."
+    }
+  ],
+  "web.admin.common.libraryEditor.metadata.episodeOrderNoFallback": [
+    {
+      "type": 0,
+      "value": "Доставчикът "
+    },
+    {
+      "type": 1,
+      "value": "other"
+    },
+    {
+      "type": 0,
+      "value": " е изключен за епизоди, така че сериал, който "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " не познава, запазва номерата от имената на файловете си."
+    }
+  ],
+  "web.admin.common.libraryEditor.metadata.episodeOrderOverride": [
+    {
+      "type": 0,
+      "value": "Всеки сериал може да промени това от страницата си: Управление → Ред на епизодите."
+    }
+  ],
   "web.admin.common.libraryEditor.metadata.language": [
     {
       "type": 0,
@@ -29748,6 +29822,12 @@
       "value": "Анализи"
     }
   ],
+  "web.admin.common.title.header.issues": [
+    {
+      "type": 0,
+      "value": "Проблеми"
+    }
+  ],
   "web.admin.common.title.header.libraries": [
     {
       "type": 0,
@@ -29770,6 +29850,12 @@
     {
       "type": 0,
       "value": "История на маркерите"
+    }
+  ],
+  "web.admin.common.title.header.metadata": [
+    {
+      "type": 0,
+      "value": "Управление на метаданни"
     }
   ],
   "web.admin.common.title.header.nodes": [
@@ -29946,6 +30032,12 @@
       "value": "Административни анализи"
     }
   ],
+  "web.admin.common.title.tab.issues": [
+    {
+      "type": 0,
+      "value": "Проблеми – администриране"
+    }
+  ],
   "web.admin.common.title.tab.libraries": [
     {
       "type": 0,
@@ -29968,6 +30060,12 @@
     {
       "type": 0,
       "value": "Администриране – история на маркерите"
+    }
+  ],
+  "web.admin.common.title.tab.metadata": [
+    {
+      "type": 0,
+      "value": "Администриране – управление на метаданни"
     }
   ],
   "web.admin.common.title.tab.nodes": [
@@ -50175,6 +50273,1142 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.admin.issues.activity.reporter": [
+    {
+      "type": 0,
+      "value": "Подател"
+    }
+  ],
+  "web.admin.issues.activity.tracker": [
+    {
+      "type": 0,
+      "value": "Тракер за проблеми"
+    }
+  ],
+  "web.admin.issues.audience.admins": [
+    {
+      "type": 0,
+      "value": "Само за администратори"
+    }
+  ],
+  "web.admin.issues.audience.everyone": [
+    {
+      "type": 0,
+      "value": "Всички податели"
+    }
+  ],
+  "web.admin.issues.audience.oneReporter": [
+    {
+      "type": 0,
+      "value": "Само "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.issues.errors.reloadFirst": [
+    {
+      "type": 0,
+      "value": "Презаредете страницата, преди да правите промени."
+    }
+  ],
+  "web.admin.issues.nav.openBadge": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": ", "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " отворен проблем"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": ", "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " отворени проблема"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.issues.observations.decodeEngine": [
+    {
+      "type": 0,
+      "value": "Декодер"
+    }
+  ],
+  "web.admin.issues.observations.droppedFrames": [
+    {
+      "type": 0,
+      "value": "Пропуснати кадри"
+    }
+  ],
+  "web.admin.issues.observations.ms": [
+    {
+      "type": 1,
+      "value": "ms"
+    },
+    {
+      "type": 0,
+      "value": " мс"
+    }
+  ],
+  "web.admin.issues.observations.subtitleDelay": [
+    {
+      "type": 0,
+      "value": "Закъснение на субтитрите"
+    }
+  ],
+  "web.admin.issues.page.settingsLink": [
+    {
+      "type": 0,
+      "value": "Настройки"
+    }
+  ],
+  "web.admin.issues.page.subtitle": [
+    {
+      "type": 0,
+      "value": "Проблеми, докладвани за заглавия във вашата библиотека. Подателите виждат отговорите ви и промените в статуса, но никога сигналите на другите."
+    }
+  ],
+  "web.admin.issues.page.title": [
+    {
+      "type": 0,
+      "value": "Проблеми"
+    }
+  ],
+  "web.admin.issues.playback.adaptation": [
+    {
+      "type": 0,
+      "value": "Причини за адаптиране"
+    }
+  ],
+  "web.admin.issues.playback.audioDecision": [
+    {
+      "type": 0,
+      "value": "Аудио"
+    }
+  ],
+  "web.admin.issues.playback.audioTrack": [
+    {
+      "type": 0,
+      "value": "Аудиопътечка"
+    }
+  ],
+  "web.admin.issues.playback.client": [
+    {
+      "type": 0,
+      "value": "Приложение"
+    }
+  ],
+  "web.admin.issues.playback.container": [
+    {
+      "type": 0,
+      "value": "Контейнер"
+    }
+  ],
+  "web.admin.issues.playback.endReason": [
+    {
+      "type": 0,
+      "value": "Причина за край"
+    }
+  ],
+  "web.admin.issues.playback.hardwareAccel": [
+    {
+      "type": 0,
+      "value": "Хардуерно ускорение"
+    }
+  ],
+  "web.admin.issues.playback.kbps": [
+    {
+      "type": 1,
+      "value": "kbps"
+    },
+    {
+      "type": 0,
+      "value": " kbps"
+    }
+  ],
+  "web.admin.issues.playback.planId": [
+    {
+      "type": 0,
+      "value": "План"
+    }
+  ],
+  "web.admin.issues.playback.platform": [
+    {
+      "type": 0,
+      "value": "Платформа"
+    }
+  ],
+  "web.admin.issues.playback.playMethod": [
+    {
+      "type": 0,
+      "value": "Начин на възпроизвеждане"
+    }
+  ],
+  "web.admin.issues.playback.protocol": [
+    {
+      "type": 0,
+      "value": "Протокол"
+    }
+  ],
+  "web.admin.issues.playback.session": [
+    {
+      "type": 0,
+      "value": "Сесия"
+    }
+  ],
+  "web.admin.issues.playback.targetAudio": [
+    {
+      "type": 0,
+      "value": "Изпратен аудиокодек"
+    }
+  ],
+  "web.admin.issues.playback.targetBitrate": [
+    {
+      "type": 0,
+      "value": "Изпратен битрейт"
+    }
+  ],
+  "web.admin.issues.playback.targetResolution": [
+    {
+      "type": 0,
+      "value": "Изпратена резолюция"
+    }
+  ],
+  "web.admin.issues.playback.targetVideo": [
+    {
+      "type": 0,
+      "value": "Изпратен видеокодек"
+    }
+  ],
+  "web.admin.issues.playback.toneMap": [
+    {
+      "type": 0,
+      "value": "Тонално картографиране"
+    }
+  ],
+  "web.admin.issues.playback.videoDecision": [
+    {
+      "type": 0,
+      "value": "Видео"
+    }
+  ],
+  "web.admin.issues.queue.allCategories": [
+    {
+      "type": 0,
+      "value": "Всички категории"
+    }
+  ],
+  "web.admin.issues.queue.allClear": [
+    {
+      "type": 0,
+      "value": "Всичко е наред"
+    }
+  ],
+  "web.admin.issues.queue.categoryLabel": [
+    {
+      "type": 0,
+      "value": "Категория"
+    }
+  ],
+  "web.admin.issues.queue.clearTitleFilter": [
+    {
+      "type": 0,
+      "value": "Показване на всички заглавия"
+    }
+  ],
+  "web.admin.issues.queue.disabled": [
+    {
+      "type": 0,
+      "value": "Сигналите за проблеми са изключени, затова никой не може да докладва нови. Включете ги в "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "Настройки"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.issues.queue.empty.dismissed": [
+    {
+      "type": 0,
+      "value": "Няма отхвърлени проблеми."
+    }
+  ],
+  "web.admin.issues.queue.empty.open": [
+    {
+      "type": 0,
+      "value": "В момента няма отворени проблеми."
+    }
+  ],
+  "web.admin.issues.queue.empty.resolved": [
+    {
+      "type": 0,
+      "value": "Все още няма решени проблеми."
+    }
+  ],
+  "web.admin.issues.queue.listLabel": [
+    {
+      "type": 0,
+      "value": "Проблеми"
+    }
+  ],
+  "web.admin.issues.queue.loadFailed": [
+    {
+      "type": 0,
+      "value": "Не можаха да се заредят проблемите"
+    }
+  ],
+  "web.admin.issues.queue.loadMore": [
+    {
+      "type": 0,
+      "value": "Зареждане на още"
+    }
+  ],
+  "web.admin.issues.queue.loadingMore": [
+    {
+      "type": 0,
+      "value": "Зарежда се…"
+    }
+  ],
+  "web.admin.issues.queue.moreFailed": [
+    {
+      "type": 0,
+      "value": "Не можаха да се заредят още проблеми."
+    }
+  ],
+  "web.admin.issues.queue.noMatches": [
+    {
+      "type": 0,
+      "value": "Няма съвпадения"
+    }
+  ],
+  "web.admin.issues.queue.noMatchesDetail": [
+    {
+      "type": 0,
+      "value": "Опитайте с друго търсене или филтър."
+    }
+  ],
+  "web.admin.issues.queue.refresh": [
+    {
+      "type": 0,
+      "value": "Опресняване"
+    }
+  ],
+  "web.admin.issues.queue.reportCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " сигнал"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " сигнала"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.issues.queue.searchLabel": [
+    {
+      "type": 0,
+      "value": "Търсене на проблеми"
+    }
+  ],
+  "web.admin.issues.queue.searchPlaceholder": [
+    {
+      "type": 0,
+      "value": "Търсене по заглавие"
+    }
+  ],
+  "web.admin.issues.queue.tabsLabel": [
+    {
+      "type": 0,
+      "value": "Статус на проблема"
+    }
+  ],
+  "web.admin.issues.queue.titleFilter": [
+    {
+      "type": 0,
+      "value": "Проблеми за "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.admin.issues.queue.titleFilterUnknown": [
+    {
+      "type": 0,
+      "value": "Филтрирано по едно заглавие"
+    }
+  ],
+  "web.admin.issues.reply.everyone": [
+    {
+      "type": 0,
+      "value": "Всички податели"
+    }
+  ],
+  "web.admin.issues.reply.label": [
+    {
+      "type": 0,
+      "value": "Отговор"
+    }
+  ],
+  "web.admin.issues.reply.onlyReporter": [
+    {
+      "type": 0,
+      "value": "Само "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.issues.reply.placeholder": [
+    {
+      "type": 0,
+      "value": "Подателите ще получат известие за отговора ви"
+    }
+  ],
+  "web.admin.issues.reply.send": [
+    {
+      "type": 0,
+      "value": "Изпращане на отговора"
+    }
+  ],
+  "web.admin.issues.reply.to": [
+    {
+      "type": 0,
+      "value": "До"
+    }
+  ],
+  "web.admin.issues.reply.tooLong": [
+    {
+      "type": 0,
+      "value": "Използвайте по-малко от "
+    },
+    {
+      "type": 1,
+      "value": "max"
+    },
+    {
+      "type": 0,
+      "value": " знака."
+    }
+  ],
+  "web.admin.issues.settings.general.connectionOff": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " (изключена)"
+    }
+  ],
+  "web.admin.issues.settings.general.destination": [
+    {
+      "type": 0,
+      "value": "Изпращане на проблемите към"
+    }
+  ],
+  "web.admin.issues.settings.general.destinationDescription": [
+    {
+      "type": 0,
+      "value": "Silo винаги пази всички проблеми. Свързан тракер също получава копие и синхронизира промените в статуса."
+    }
+  ],
+  "web.admin.issues.settings.general.enabled": [
+    {
+      "type": 0,
+      "value": "Разрешаване на сигнали за проблеми"
+    }
+  ],
+  "web.admin.issues.settings.general.enabledDescription": [
+    {
+      "type": 0,
+      "value": "Позволете на хората да докладват проблеми с филми, сериали, сезони и епизоди от страницата на заглавието или от плейъра."
+    }
+  ],
+  "web.admin.issues.settings.general.label": [
+    {
+      "type": 0,
+      "value": "Общи"
+    }
+  ],
+  "web.admin.issues.settings.general.siloOnly": [
+    {
+      "type": 0,
+      "value": "Само Silo"
+    }
+  ],
+  "web.admin.issues.settings.loadFailed": [
+    {
+      "type": 0,
+      "value": "Не можаха да се заредят настройките."
+    }
+  ],
+  "web.admin.issues.settings.queueLink": [
+    {
+      "type": 0,
+      "value": "Отваряне на опашката"
+    }
+  ],
+  "web.admin.issues.settings.saveFailed": [
+    {
+      "type": 0,
+      "value": "Не можаха да се запазят настройките."
+    }
+  ],
+  "web.admin.issues.settings.saved": [
+    {
+      "type": 0,
+      "value": "Настройките са запазени"
+    }
+  ],
+  "web.admin.issues.settings.title": [
+    {
+      "type": 0,
+      "value": "Проблеми"
+    }
+  ],
+  "web.admin.issues.sheet.created": [
+    {
+      "type": 0,
+      "value": "Първи сигнал"
+    }
+  ],
+  "web.admin.issues.sheet.delete": [
+    {
+      "type": 0,
+      "value": "Изтриване"
+    }
+  ],
+  "web.admin.issues.sheet.deleteConfirm.description": [
+    {
+      "type": 0,
+      "value": "Проблемът, сигналите и хронологията му ще бъдат изтрити. Копието в тракера за проблеми, ако има такова, остава."
+    }
+  ],
+  "web.admin.issues.sheet.deleteConfirm.title": [
+    {
+      "type": 0,
+      "value": "Да се изтрие ли този проблем?"
+    }
+  ],
+  "web.admin.issues.sheet.dismiss": [
+    {
+      "type": 0,
+      "value": "Отхвърляне"
+    }
+  ],
+  "web.admin.issues.sheet.forward": [
+    {
+      "type": 0,
+      "value": "Повторно изпращане към тракера"
+    }
+  ],
+  "web.admin.issues.sheet.loadFailed": [
+    {
+      "type": 0,
+      "value": "Не можа да се зареди този проблем."
+    }
+  ],
+  "web.admin.issues.sheet.loadingTitle": [
+    {
+      "type": 0,
+      "value": "Проблем"
+    }
+  ],
+  "web.admin.issues.sheet.noActivity": [
+    {
+      "type": 0,
+      "value": "Все още няма отговори или промени в статуса."
+    }
+  ],
+  "web.admin.issues.sheet.noDescription": [
+    {
+      "type": 0,
+      "value": "Няма описание"
+    }
+  ],
+  "web.admin.issues.sheet.notFound": [
+    {
+      "type": 0,
+      "value": "Този проблем е изтрит."
+    }
+  ],
+  "web.admin.issues.sheet.note": [
+    {
+      "type": 0,
+      "value": "Бележка към подателите"
+    }
+  ],
+  "web.admin.issues.sheet.observations": [
+    {
+      "type": 0,
+      "value": "Данни от клиента"
+    }
+  ],
+  "web.admin.issues.sheet.playback": [
+    {
+      "type": 0,
+      "value": "Данни за възпроизвеждането"
+    }
+  ],
+  "web.admin.issues.sheet.playbackEnded": [
+    {
+      "type": 0,
+      "value": "Данни за възпроизвеждането (сесията е приключила)"
+    }
+  ],
+  "web.admin.issues.sheet.reopen": [
+    {
+      "type": 0,
+      "value": "Повторно отваряне"
+    }
+  ],
+  "web.admin.issues.sheet.replyToReport": [
+    {
+      "type": 0,
+      "value": "Отговор"
+    }
+  ],
+  "web.admin.issues.sheet.reportedAtPosition": [
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": " · на "
+    },
+    {
+      "type": 1,
+      "value": "position"
+    }
+  ],
+  "web.admin.issues.sheet.reports": [
+    {
+      "type": 0,
+      "value": "Сигнали"
+    }
+  ],
+  "web.admin.issues.sheet.reportsHeading": [
+    {
+      "type": 0,
+      "value": "Сигнали"
+    }
+  ],
+  "web.admin.issues.sheet.resolve": [
+    {
+      "type": 0,
+      "value": "Решаване"
+    }
+  ],
+  "web.admin.issues.sheet.timeline": [
+    {
+      "type": 0,
+      "value": "Хронология"
+    }
+  ],
+  "web.admin.issues.sheet.tracker": [
+    {
+      "type": 0,
+      "value": "Тракер за проблеми"
+    }
+  ],
+  "web.admin.issues.sheet.trackerError": [
+    {
+      "type": 0,
+      "value": "Последна грешка: "
+    },
+    {
+      "type": 1,
+      "value": "error"
+    }
+  ],
+  "web.admin.issues.sheet.trackerId": [
+    {
+      "type": 0,
+      "value": "Проблем в тракера"
+    }
+  ],
+  "web.admin.issues.sheet.trackerState": [
+    {
+      "type": 0,
+      "value": "Състояние"
+    }
+  ],
+  "web.admin.issues.sheet.trackerSynced": [
+    {
+      "type": 0,
+      "value": "Последна проверка"
+    }
+  ],
+  "web.admin.issues.sheet.updated": [
+    {
+      "type": 0,
+      "value": "Последна промяна"
+    }
+  ],
+  "web.admin.issues.sheet.version": [
+    {
+      "type": 0,
+      "value": "Версия"
+    }
+  ],
+  "web.admin.issues.statusDialog.description": [
+    {
+      "type": 0,
+      "value": "Подалите сигнала получават известие и виждат всяка бележка, която добавите."
+    }
+  ],
+  "web.admin.issues.statusDialog.dismissTitle": [
+    {
+      "type": 0,
+      "value": "Да се отхвърли ли този проблем?"
+    }
+  ],
+  "web.admin.issues.statusDialog.noteLabel": [
+    {
+      "type": 0,
+      "value": "Бележка (по избор)"
+    }
+  ],
+  "web.admin.issues.statusDialog.resolveTitle": [
+    {
+      "type": 0,
+      "value": "Да се маркира ли този проблем като решен?"
+    }
+  ],
+  "web.admin.issues.toast.deleteFailed": [
+    {
+      "type": 0,
+      "value": "Не можа да се изтрие проблемът."
+    }
+  ],
+  "web.admin.issues.toast.deleted": [
+    {
+      "type": 0,
+      "value": "Проблемът е изтрит"
+    }
+  ],
+  "web.admin.issues.toast.failed": [
+    {
+      "type": 0,
+      "value": "Не можа да се актуализира проблемът."
+    }
+  ],
+  "web.admin.issues.tracker.state.detached": [
+    {
+      "type": 0,
+      "value": "Вече не е в тракера"
+    }
+  ],
+  "web.admin.issues.tracker.state.failed": [
+    {
+      "type": 0,
+      "value": "Неуспешно изпращане към тракера"
+    }
+  ],
+  "web.admin.issues.tracker.state.none": [
+    {
+      "type": 0,
+      "value": "Не е в тракера"
+    }
+  ],
+  "web.admin.issues.tracker.state.pending": [
+    {
+      "type": 0,
+      "value": "Изпраща се към тракера…"
+    }
+  ],
+  "web.admin.issues.tracker.state.sent": [
+    {
+      "type": 0,
+      "value": "В тракера"
+    }
+  ],
+  "web.admin.issues.tracker.state.unsupported": [
+    {
+      "type": 0,
+      "value": "Не се поддържа от тракера"
+    }
+  ],
+  "web.admin.issues.trackers.active": [
+    {
+      "type": 0,
+      "value": "Активен"
+    }
+  ],
+  "web.admin.issues.trackers.add": [
+    {
+      "type": 0,
+      "value": "Добавяне на тракер"
+    }
+  ],
+  "web.admin.issues.trackers.checkFailed": [
+    {
+      "type": 0,
+      "value": "Неуспешна връзка "
+    },
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "message"
+    }
+  ],
+  "web.admin.issues.trackers.checkPassed": [
+    {
+      "type": 0,
+      "value": "Свързано "
+    },
+    {
+      "type": 1,
+      "value": "when"
+    }
+  ],
+  "web.admin.issues.trackers.delete": [
+    {
+      "type": 0,
+      "value": "Изтриване"
+    }
+  ],
+  "web.admin.issues.trackers.deleteConfirm.description": [
+    {
+      "type": 0,
+      "value": "Проблемите, изпратени към "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", вече няма да се синхронизират с тази връзка. Съществуващите проблеми остават в Silo и в тракера."
+    }
+  ],
+  "web.admin.issues.trackers.deleteConfirm.title": [
+    {
+      "type": 0,
+      "value": "Да се изтрие ли този тракер?"
+    }
+  ],
+  "web.admin.issues.trackers.description": [
+    {
+      "type": 0,
+      "value": "Външни тракери за проблеми, предоставени от плъгини."
+    }
+  ],
+  "web.admin.issues.trackers.edit": [
+    {
+      "type": 0,
+      "value": "Редактиране"
+    }
+  ],
+  "web.admin.issues.trackers.editor.addTitle": [
+    {
+      "type": 0,
+      "value": "Добавяне на тракер за проблеми"
+    }
+  ],
+  "web.admin.issues.trackers.editor.apiKey": [
+    {
+      "type": 0,
+      "value": "API ключ"
+    }
+  ],
+  "web.admin.issues.trackers.editor.apiKeyKeep": [
+    {
+      "type": 0,
+      "value": "Оставете празно, за да запазите съхранения ключ."
+    }
+  ],
+  "web.admin.issues.trackers.editor.apiKeyOptional": [
+    {
+      "type": 0,
+      "value": "API ключ (по избор)"
+    }
+  ],
+  "web.admin.issues.trackers.editor.apiKeyStored": [
+    {
+      "type": 0,
+      "value": "Съхранен"
+    }
+  ],
+  "web.admin.issues.trackers.editor.description": [
+    {
+      "type": 0,
+      "value": "Проблемите се копират в тракера и статусът им се синхронизира в двете посоки."
+    }
+  ],
+  "web.admin.issues.trackers.editor.editTitle": [
+    {
+      "type": 0,
+      "value": "Редактиране на тракер за проблеми"
+    }
+  ],
+  "web.admin.issues.trackers.editor.enabled": [
+    {
+      "type": 0,
+      "value": "Включено"
+    }
+  ],
+  "web.admin.issues.trackers.editor.enabledDescription": [
+    {
+      "type": 0,
+      "value": "Изключването на този тракер спира временно синхронизирането на проблемите му, докато не го включите отново."
+    }
+  ],
+  "web.admin.issues.trackers.editor.kind": [
+    {
+      "type": 0,
+      "value": "Тракер"
+    }
+  ],
+  "web.admin.issues.trackers.editor.kindMissing": [
+    {
+      "type": 0,
+      "value": "Плъгинът "
+    },
+    {
+      "type": 1,
+      "value": "plugin"
+    },
+    {
+      "type": 0,
+      "value": " не е включен, затова настройките му не могат да се покажат."
+    }
+  ],
+  "web.admin.issues.trackers.editor.kindPlaceholder": [
+    {
+      "type": 0,
+      "value": "Изберете тракер"
+    }
+  ],
+  "web.admin.issues.trackers.editor.matchByEmail": [
+    {
+      "type": 0,
+      "value": "Съпоставяне на подателите по имейл"
+    }
+  ],
+  "web.admin.issues.trackers.editor.matchByEmailDescription": [
+    {
+      "type": 0,
+      "value": "Споделяне на имейл адресите на подателите с тракера, за да се записват проблемите под съответните им акаунти в тракера."
+    }
+  ],
+  "web.admin.issues.trackers.editor.name": [
+    {
+      "type": 0,
+      "value": "Име"
+    }
+  ],
+  "web.admin.issues.trackers.editor.requestServer": [
+    {
+      "type": 0,
+      "value": "Използване на URL адреса и API ключа на сървър за заявки"
+    }
+  ],
+  "web.admin.issues.trackers.editor.requestServerDescription": [
+    {
+      "type": 0,
+      "value": "Показват се само сървъри за заявки от същия плъгин. Промените в този сървър се прилагат и тук."
+    }
+  ],
+  "web.admin.issues.trackers.editor.requestServerNone": [
+    {
+      "type": 0,
+      "value": "Не, ще ги въведа тук"
+    }
+  ],
+  "web.admin.issues.trackers.editor.save": [
+    {
+      "type": 0,
+      "value": "Запазване"
+    }
+  ],
+  "web.admin.issues.trackers.editor.saveFailed": [
+    {
+      "type": 0,
+      "value": "Не можа да се запази тракерът."
+    }
+  ],
+  "web.admin.issues.trackers.editor.saving": [
+    {
+      "type": 0,
+      "value": "Запазва се…"
+    }
+  ],
+  "web.admin.issues.trackers.editor.url": [
+    {
+      "type": 0,
+      "value": "URL"
+    }
+  ],
+  "web.admin.issues.trackers.editor.urlOptional": [
+    {
+      "type": 0,
+      "value": "URL (по избор)"
+    }
+  ],
+  "web.admin.issues.trackers.empty": [
+    {
+      "type": 0,
+      "value": "Все още няма тракери. Проблемите остават в Silo."
+    }
+  ],
+  "web.admin.issues.trackers.label": [
+    {
+      "type": 0,
+      "value": "Тракери за проблеми"
+    }
+  ],
+  "web.admin.issues.trackers.loadFailed": [
+    {
+      "type": 0,
+      "value": "Не можаха да се заредят връзките с тракерите."
+    }
+  ],
+  "web.admin.issues.trackers.noPlugin": [
+    {
+      "type": 0,
+      "value": "Няма инсталирани плъгини за тракери за проблеми. Намерете такъв в "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "Плъгини"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.issues.trackers.off": [
+    {
+      "type": 0,
+      "value": "Изключено"
+    }
+  ],
+  "web.admin.issues.trackers.pluginUnavailable": [
+    {
+      "type": 0,
+      "value": "Плъгинът за тракера не е наличен"
+    }
+  ],
+  "web.admin.issues.trackers.test": [
+    {
+      "type": 0,
+      "value": "Тестване"
+    }
+  ],
+  "web.admin.issues.trackers.toast.deleteFailed": [
+    {
+      "type": 0,
+      "value": "Не можа да се изтрие тракерът."
+    }
+  ],
+  "web.admin.issues.trackers.toast.deleted": [
+    {
+      "type": 0,
+      "value": "Тракерът е изтрит"
+    }
+  ],
+  "web.admin.issues.trackers.toast.saved": [
+    {
+      "type": 0,
+      "value": "Тракерът е запазен"
+    }
+  ],
+  "web.admin.issues.trackers.toast.testFailed": [
+    {
+      "type": 0,
+      "value": "Неуспешна връзка"
+    }
+  ],
+  "web.admin.issues.trackers.toast.testFailedReason": [
+    {
+      "type": 0,
+      "value": "Неуспешна връзка: "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "web.admin.issues.trackers.toast.testPassed": [
+    {
+      "type": 0,
+      "value": "Свързано"
+    }
+  ],
   "web.admin.libraries.activeWork.cancelRefresh": [
     {
       "type": 0,
@@ -53141,6 +54375,420 @@
     {
       "type": 0,
       "value": "Успешна връзка с доставчика на маркери"
+    }
+  ],
+  "web.admin.metadata.allLibraries": [
+    {
+      "type": 0,
+      "value": "Всички библиотеки"
+    }
+  ],
+  "web.admin.metadata.artwork.allLocked": [
+    {
+      "type": 0,
+      "value": "Всички изображения са заключени."
+    }
+  ],
+  "web.admin.metadata.artwork.allLockedShow": [
+    {
+      "type": 0,
+      "value": "Всички изображения са заключени, включително на сезоните и епизодите."
+    }
+  ],
+  "web.admin.metadata.artwork.backdrop": [
+    {
+      "type": 0,
+      "value": "Фон"
+    }
+  ],
+  "web.admin.metadata.artwork.change": [
+    {
+      "type": 0,
+      "value": "Смяна"
+    }
+  ],
+  "web.admin.metadata.artwork.intro": [
+    {
+      "type": 0,
+      "value": "Заключете изображение, за да се запази при опресняване на метаданните. Избирането или качването на изображение го заключва."
+    }
+  ],
+  "web.admin.metadata.artwork.lockAll": [
+    {
+      "type": 0,
+      "value": "Заключване на всички изображения"
+    }
+  ],
+  "web.admin.metadata.artwork.logo": [
+    {
+      "type": 0,
+      "value": "Лого"
+    }
+  ],
+  "web.admin.metadata.artwork.movie": [
+    {
+      "type": 0,
+      "value": "Изображения на филма"
+    }
+  ],
+  "web.admin.metadata.artwork.none": [
+    {
+      "type": 0,
+      "value": "Няма"
+    }
+  ],
+  "web.admin.metadata.artwork.poster": [
+    {
+      "type": 0,
+      "value": "Постер"
+    }
+  ],
+  "web.admin.metadata.artwork.seasonBackdrops": [
+    {
+      "type": 0,
+      "value": "Фонове на сезоните"
+    }
+  ],
+  "web.admin.metadata.artwork.seasonPosters": [
+    {
+      "type": 0,
+      "value": "Постери на сезоните"
+    }
+  ],
+  "web.admin.metadata.artwork.show": [
+    {
+      "type": 0,
+      "value": "Изображения на сериала"
+    }
+  ],
+  "web.admin.metadata.artwork.unlockAll": [
+    {
+      "type": 0,
+      "value": "Отключване на всички изображения"
+    }
+  ],
+  "web.admin.metadata.back": [
+    {
+      "type": 0,
+      "value": "Всички заглавия"
+    }
+  ],
+  "web.admin.metadata.changeArtwork": [
+    {
+      "type": 0,
+      "value": "Смяна на изображенията"
+    }
+  ],
+  "web.admin.metadata.changeStill": [
+    {
+      "type": 0,
+      "value": "Смяна на кадъра"
+    }
+  ],
+  "web.admin.metadata.count": [
+    {
+      "type": 0,
+      "value": "Заглавия: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.countMore": [
+    {
+      "type": 0,
+      "value": "Заглавия: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "+"
+    }
+  ],
+  "web.admin.metadata.editEpisode": [
+    {
+      "type": 0,
+      "value": "Редактиране на епизода"
+    }
+  ],
+  "web.admin.metadata.editSeason": [
+    {
+      "type": 0,
+      "value": "Редактиране на сезона"
+    }
+  ],
+  "web.admin.metadata.empty.body": [
+    {
+      "type": 0,
+      "value": "Редактирайте текста и изображенията и заключете промененото, за да се запази при опресняване на метаданните."
+    }
+  ],
+  "web.admin.metadata.empty.title": [
+    {
+      "type": 0,
+      "value": "Изберете филм или сериал"
+    }
+  ],
+  "web.admin.metadata.episodeCount": [
+    {
+      "type": 0,
+      "value": "Епизоди: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.episodeFallback": [
+    {
+      "type": 0,
+      "value": "Епизод "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    }
+  ],
+  "web.admin.metadata.episodeNumber": [
+    {
+      "type": 0,
+      "value": "Е"
+    },
+    {
+      "type": 1,
+      "value": "number"
+    }
+  ],
+  "web.admin.metadata.episodes": [
+    {
+      "type": 0,
+      "value": "Епизоди"
+    }
+  ],
+  "web.admin.metadata.filter.all": [
+    {
+      "type": 0,
+      "value": "Всички"
+    }
+  ],
+  "web.admin.metadata.filter.locked": [
+    {
+      "type": 0,
+      "value": "Със заключвания"
+    }
+  ],
+  "web.admin.metadata.filter.missingArtwork": [
+    {
+      "type": 0,
+      "value": "Липсващи изображения"
+    }
+  ],
+  "web.admin.metadata.filter.movies": [
+    {
+      "type": 0,
+      "value": "Филми"
+    }
+  ],
+  "web.admin.metadata.filter.shows": [
+    {
+      "type": 0,
+      "value": "Сериали"
+    }
+  ],
+  "web.admin.metadata.library": [
+    {
+      "type": 0,
+      "value": "Библиотека"
+    }
+  ],
+  "web.admin.metadata.listFailed": [
+    {
+      "type": 0,
+      "value": "Не можаха да се заредят заглавията."
+    }
+  ],
+  "web.admin.metadata.loadFailed": [
+    {
+      "type": 0,
+      "value": "Не можа да се зареди това заглавие."
+    }
+  ],
+  "web.admin.metadata.loading": [
+    {
+      "type": 0,
+      "value": "Зарежда се…"
+    }
+  ],
+  "web.admin.metadata.lock.inheritedHint": [
+    {
+      "type": 0,
+      "value": "Заключено чрез „Заключване на всички изображения“"
+    }
+  ],
+  "web.admin.metadata.lock.locked": [
+    {
+      "type": 0,
+      "value": "Заключено"
+    }
+  ],
+  "web.admin.metadata.lock.lockedHint": [
+    {
+      "type": 0,
+      "value": "Заключено: опресняванията запазват това изображение. Щракнете, за да го отключите."
+    }
+  ],
+  "web.admin.metadata.lock.slot": [
+    {
+      "type": 0,
+      "value": "Заключване: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.metadata.lock.still": [
+    {
+      "type": 0,
+      "value": "Заключване на кадъра"
+    }
+  ],
+  "web.admin.metadata.lock.stillLockedHint": [
+    {
+      "type": 0,
+      "value": "Заключено: опресняванията запазват този кадър. Щракнете, за да го отключите."
+    }
+  ],
+  "web.admin.metadata.lock.stillUnlockedHint": [
+    {
+      "type": 0,
+      "value": "Отключено: опресняване може да замени този кадър. Щракнете, за да го заключите."
+    }
+  ],
+  "web.admin.metadata.lock.unlockedHint": [
+    {
+      "type": 0,
+      "value": "Отключено: опресняване може да замени това изображение. Щракнете, за да го заключите."
+    }
+  ],
+  "web.admin.metadata.lockCount": [
+    {
+      "type": 0,
+      "value": "Заключени: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.lockedFields": [
+    {
+      "type": 0,
+      "value": "Заключени полета: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.noLocks": [
+    {
+      "type": 0,
+      "value": "Няма заключени полета"
+    }
+  ],
+  "web.admin.metadata.noMatches": [
+    {
+      "type": 0,
+      "value": "Няма заглавия, отговарящи на тези филтри."
+    }
+  ],
+  "web.admin.metadata.noOverview": [
+    {
+      "type": 0,
+      "value": "Няма описание."
+    }
+  ],
+  "web.admin.metadata.noSeasons": [
+    {
+      "type": 0,
+      "value": "Този сериал все още няма сезони."
+    }
+  ],
+  "web.admin.metadata.openTitle": [
+    {
+      "type": 0,
+      "value": "Отваряне на страницата на заглавието"
+    }
+  ],
+  "web.admin.metadata.page.subtitle": [
+    {
+      "type": 0,
+      "value": "Редактирайте данните и изображенията на всички филми и сериали и заключете това, което опресняването трябва да запази."
+    }
+  ],
+  "web.admin.metadata.page.title": [
+    {
+      "type": 0,
+      "value": "Управление на метаданни"
+    }
+  ],
+  "web.admin.metadata.refresh": [
+    {
+      "type": 0,
+      "value": "Опресняване на метаданните"
+    }
+  ],
+  "web.admin.metadata.retry": [
+    {
+      "type": 0,
+      "value": "Нов опит"
+    }
+  ],
+  "web.admin.metadata.search": [
+    {
+      "type": 0,
+      "value": "Търсене на заглавия"
+    }
+  ],
+  "web.admin.metadata.tab.artwork": [
+    {
+      "type": 0,
+      "value": "Изображения"
+    }
+  ],
+  "web.admin.metadata.tab.details": [
+    {
+      "type": 0,
+      "value": "Подробности"
+    }
+  ],
+  "web.admin.metadata.tab.seasons": [
+    {
+      "type": 0,
+      "value": "Сезони и епизоди"
+    }
+  ],
+  "web.admin.metadata.type.movie": [
+    {
+      "type": 0,
+      "value": "Филм"
+    }
+  ],
+  "web.admin.metadata.type.show": [
+    {
+      "type": 0,
+      "value": "Сериал"
+    }
+  ],
+  "web.admin.metadata.unmatched": [
+    {
+      "type": 0,
+      "value": "Без съвпадение"
     }
   ],
   "web.admin.nodes.backend.devicesInaccessible": [
@@ -71808,6 +73456,18 @@
       "value": "Силно натоварване за повечето хардуерни конфигурации."
     }
   ],
+  "web.admin.settings.playback.transcoding.allowAv1": [
+    {
+      "type": 0,
+      "value": "Разрешаване на кодиране в AV1"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.allowAv1Description": [
+    {
+      "type": 0,
+      "value": "Когато е включено, транскодирането използва AV1 за клиенти, които поддържат AV1 през HLS, на сървъри и възли за транскодиране с хардуерен AV1 енкодер. При останалото транскодиране се използва HEVC или H.264."
+    }
+  ],
   "web.admin.settings.playback.transcoding.allowHevc": [
     {
       "type": 0,
@@ -77356,6 +79016,18 @@
       "value": "Търсене в каталога"
     }
   ],
+  "web.admin.settings.search.issues.description": [
+    {
+      "type": 0,
+      "value": "Включване или изключване на сигналите и свързване на система за проследяване на проблеми."
+    }
+  ],
+  "web.admin.settings.search.issues.label": [
+    {
+      "type": 0,
+      "value": "Сигнали"
+    }
+  ],
   "web.admin.settings.search.library.description": [
     {
       "type": 0,
@@ -77828,6 +79500,12 @@
     {
       "type": 0,
       "value": "Разрешаване на транскодиране в 4K"
+    }
+  ],
+  "web.admin.settings.search.playback.setting.allowAv1Encoding": [
+    {
+      "type": 0,
+      "value": "Разрешаване на кодиране в AV1"
     }
   ],
   "web.admin.settings.search.playback.setting.allowHevcEncoding": [
@@ -82446,6 +84124,18 @@
       "value": "Анализи"
     }
   ],
+  "web.admin.shell.nav.page.issues.description": [
+    {
+      "type": 0,
+      "value": "Преглед на подадените сигнали и отговор на подателите им."
+    }
+  ],
+  "web.admin.shell.nav.page.issues.label": [
+    {
+      "type": 0,
+      "value": "Сигнали"
+    }
+  ],
   "web.admin.shell.nav.page.libraries.description": [
     {
       "type": 0,
@@ -82492,6 +84182,18 @@
     {
       "type": 0,
       "value": "Маркери"
+    }
+  ],
+  "web.admin.shell.nav.page.metadataManager.description": [
+    {
+      "type": 0,
+      "value": "Редактирайте данните и изображенията на всички филми и сериали и ги заключете срещу опресняване"
+    }
+  ],
+  "web.admin.shell.nav.page.metadataManager.label": [
+    {
+      "type": 0,
+      "value": "Управление на метаданни"
     }
   ],
   "web.admin.shell.nav.page.nodes.description": [
@@ -82716,6 +84418,12 @@
     {
       "type": 0,
       "value": "Интеграции"
+    }
+  ],
+  "web.admin.shell.nav.topic.issues": [
+    {
+      "type": 0,
+      "value": "Сигнали"
     }
   ],
   "web.admin.shell.nav.topic.libraries": [
@@ -84418,6 +86126,18 @@
     {
       "type": 0,
       "value": "Генериране на миниатюри за допълнителни материали"
+    }
+  ],
+  "web.admin.tasks.task.issue_work.description": [
+    {
+      "type": 0,
+      "value": "Известява подателите за промени в сигналите и синхронизира състоянието със системата за проследяване на проблеми"
+    }
+  ],
+  "web.admin.tasks.task.issue_work.name": [
+    {
+      "type": 0,
+      "value": "Обработка на сигнали"
     }
   ],
   "web.admin.tasks.task.match_media.description": [
@@ -112399,6 +114119,12 @@
       "value": "Редактиране на метаданните"
     }
   ],
+  "web.detail.actions.episodeOrder": [
+    {
+      "type": 0,
+      "value": "Ред на епизодите"
+    }
+  ],
   "web.detail.actions.favorite": [
     {
       "type": 0,
@@ -116940,6 +118666,16 @@
     {
       "type": 1,
       "value": "rule"
+    }
+  ],
+  "web.home.addRow.preview.rejected": [
+    {
+      "type": 0,
+      "value": "Прегледът не може да покаже този ред: "
+    },
+    {
+      "type": 1,
+      "value": "reason"
     }
   ],
   "web.home.addRow.preview.untitled": [
@@ -123886,6 +125622,1345 @@
       "value": "Изберете какво обичате"
     }
   ],
+  "web.issues.actions.reportProblem": [
+    {
+      "type": 0,
+      "value": "Сигнал за проблем"
+    }
+  ],
+  "web.issues.actions.viewProblemReports": [
+    {
+      "type": 0,
+      "value": "Преглед на сигналите"
+    }
+  ],
+  "web.issues.activity.author.admin": [
+    {
+      "type": 0,
+      "value": "Администратор"
+    }
+  ],
+  "web.issues.activity.author.system": [
+    {
+      "type": 0,
+      "value": "Сървър"
+    }
+  ],
+  "web.issues.activity.author.you": [
+    {
+      "type": 0,
+      "value": "Вие"
+    }
+  ],
+  "web.issues.activity.byline": [
+    {
+      "type": 1,
+      "value": "author"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.issues.activity.dismissed": [
+    {
+      "type": 0,
+      "value": "Отхвърлено"
+    }
+  ],
+  "web.issues.activity.reopened": [
+    {
+      "type": 0,
+      "value": "Отворено отново"
+    }
+  ],
+  "web.issues.activity.resolved": [
+    {
+      "type": 0,
+      "value": "Решено"
+    }
+  ],
+  "web.issues.activity.statusChanged": [
+    {
+      "type": 0,
+      "value": "Състоянието е променено на: "
+    },
+    {
+      "type": 1,
+      "value": "status"
+    }
+  ],
+  "web.issues.activity.updated": [
+    {
+      "type": 0,
+      "value": "Обновено"
+    }
+  ],
+  "web.issues.category.audio": [
+    {
+      "type": 0,
+      "value": "Аудио"
+    }
+  ],
+  "web.issues.category.metadata": [
+    {
+      "type": 0,
+      "value": "Подробности или изображения"
+    }
+  ],
+  "web.issues.category.otherProblem": [
+    {
+      "type": 0,
+      "value": "Друго"
+    }
+  ],
+  "web.issues.category.subtitles": [
+    {
+      "type": 0,
+      "value": "Субтитри"
+    }
+  ],
+  "web.issues.category.version": [
+    {
+      "type": 0,
+      "value": "Грешна версия или издание"
+    }
+  ],
+  "web.issues.category.video": [
+    {
+      "type": 0,
+      "value": "Видео"
+    }
+  ],
+  "web.issues.detail.actionFailed": [
+    {
+      "type": 0,
+      "value": "Нещо се обърка. Опитайте отново."
+    }
+  ],
+  "web.issues.detail.adminNote": [
+    {
+      "type": 0,
+      "value": "Бележка от администратора"
+    }
+  ],
+  "web.issues.detail.back": [
+    {
+      "type": 0,
+      "value": "Всички сигнали"
+    }
+  ],
+  "web.issues.detail.commentLabel": [
+    {
+      "type": 0,
+      "value": "Добавяне на коментар"
+    }
+  ],
+  "web.issues.detail.commentPlaceholder": [
+    {
+      "type": 0,
+      "value": "Коментарите се виждат само от вас и администраторите"
+    }
+  ],
+  "web.issues.detail.commentSend": [
+    {
+      "type": 0,
+      "value": "Изпращане на коментара"
+    }
+  ],
+  "web.issues.detail.dismissedAt": [
+    {
+      "type": 0,
+      "value": "Отхвърлено"
+    }
+  ],
+  "web.issues.detail.fixedForMe": [
+    {
+      "type": 0,
+      "value": "При мен вече е оправено"
+    }
+  ],
+  "web.issues.detail.fixedForMeHint": [
+    {
+      "type": 0,
+      "value": "Съобщава на администраторите, че вече работи при вас."
+    }
+  ],
+  "web.issues.detail.fixedThanks": [
+    {
+      "type": 0,
+      "value": "Благодарим ви. Уведомихме администраторите."
+    }
+  ],
+  "web.issues.detail.loadFailed": [
+    {
+      "type": 0,
+      "value": "Не можа да се зареди този сигнал."
+    }
+  ],
+  "web.issues.detail.notFound": [
+    {
+      "type": 0,
+      "value": "Този сигнал не съществува или е оттеглен."
+    }
+  ],
+  "web.issues.detail.playbackAttached": [
+    {
+      "type": 0,
+      "value": "Включени са данни за възпроизвеждането."
+    }
+  ],
+  "web.issues.detail.position": [
+    {
+      "type": 0,
+      "value": "Времева позиция"
+    }
+  ],
+  "web.issues.detail.reopen": [
+    {
+      "type": 0,
+      "value": "Повторно отваряне"
+    }
+  ],
+  "web.issues.detail.reopenConflict": [
+    {
+      "type": 0,
+      "value": "Вече има друг отворен сигнал за същото."
+    }
+  ],
+  "web.issues.detail.reopenHint": [
+    {
+      "type": 0,
+      "value": "Проблемът продължава? Отворете сигнала отново."
+    }
+  ],
+  "web.issues.detail.reopened": [
+    {
+      "type": 0,
+      "value": "Сигналът е отворен отново"
+    }
+  ],
+  "web.issues.detail.reported": [
+    {
+      "type": 0,
+      "value": "Подадено"
+    }
+  ],
+  "web.issues.detail.resolvedAt": [
+    {
+      "type": 0,
+      "value": "Решено"
+    }
+  ],
+  "web.issues.detail.timeline": [
+    {
+      "type": 0,
+      "value": "Актуализации"
+    }
+  ],
+  "web.issues.detail.updated": [
+    {
+      "type": 0,
+      "value": "Последна промяна"
+    }
+  ],
+  "web.issues.detail.version": [
+    {
+      "type": 0,
+      "value": "Версия"
+    }
+  ],
+  "web.issues.detail.withdraw": [
+    {
+      "type": 0,
+      "value": "Оттегляне на сигнала"
+    }
+  ],
+  "web.issues.detail.withdrawConfirm.description": [
+    {
+      "type": 0,
+      "value": "Сигналът и коментарите ви ще бъдат изтрити."
+    }
+  ],
+  "web.issues.detail.withdrawConfirm.title": [
+    {
+      "type": 0,
+      "value": "Да се оттегли ли този сигнал?"
+    }
+  ],
+  "web.issues.detail.withdrawHint": [
+    {
+      "type": 0,
+      "value": "Изтрива сигнала и коментарите ви от този сървър."
+    }
+  ],
+  "web.issues.detail.withdrawn": [
+    {
+      "type": 0,
+      "value": "Сигналът е оттеглен"
+    }
+  ],
+  "web.issues.detail.yourDescription": [
+    {
+      "type": 0,
+      "value": "Вашето описание"
+    }
+  ],
+  "web.issues.list.empty.detail": [
+    {
+      "type": 0,
+      "value": "Ако нещо не се възпроизвежда правилно или изглежда грешно, изберете „Сигнал за проблем“ от менюто на заглавието или от плейъра."
+    }
+  ],
+  "web.issues.list.empty.title": [
+    {
+      "type": 0,
+      "value": "Все още няма сигнали"
+    }
+  ],
+  "web.issues.list.filter.all": [
+    {
+      "type": 0,
+      "value": "Всички"
+    }
+  ],
+  "web.issues.list.filter.label": [
+    {
+      "type": 0,
+      "value": "Филтриране по състояние"
+    }
+  ],
+  "web.issues.list.loadFailed": [
+    {
+      "type": 0,
+      "value": "Не можаха да се заредят сигналите ви."
+    }
+  ],
+  "web.issues.list.loadMore": [
+    {
+      "type": 0,
+      "value": "Зареждане на още"
+    }
+  ],
+  "web.issues.list.loadingMore": [
+    {
+      "type": 0,
+      "value": "Зарежда се…"
+    }
+  ],
+  "web.issues.list.noMatches": [
+    {
+      "type": 0,
+      "value": "Няма сигнали с това състояние"
+    }
+  ],
+  "web.issues.list.rowDetail": [
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "category"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.issues.list.rowDetailNoTarget": [
+    {
+      "type": 1,
+      "value": "category"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.issues.notice.dismissed": [
+    {
+      "type": 0,
+      "value": "Сигналът ви е отхвърлен"
+    }
+  ],
+  "web.issues.notice.dismissedNote": [
+    {
+      "type": 0,
+      "value": "Отхвърлено: "
+    },
+    {
+      "type": 1,
+      "value": "note"
+    }
+  ],
+  "web.issues.notice.reply": [
+    {
+      "type": 0,
+      "value": "Администратор отговори на сигнала ви"
+    }
+  ],
+  "web.issues.notice.replyNote": [
+    {
+      "type": 0,
+      "value": "Отговор от администратор: "
+    },
+    {
+      "type": 1,
+      "value": "note"
+    }
+  ],
+  "web.issues.notice.resolved": [
+    {
+      "type": 0,
+      "value": "Сигналът ви е решен"
+    }
+  ],
+  "web.issues.notice.resolvedNote": [
+    {
+      "type": 0,
+      "value": "Решено: "
+    },
+    {
+      "type": 1,
+      "value": "note"
+    }
+  ],
+  "web.issues.notice.subjectEpisode": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "code"
+    }
+  ],
+  "web.issues.notice.subjectSeason": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " · Сезон "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    }
+  ],
+  "web.issues.notice.untitled": [
+    {
+      "type": 0,
+      "value": "Подаден от вас сигнал"
+    }
+  ],
+  "web.issues.page.subtitle": [
+    {
+      "type": 0,
+      "value": "Сигнали, които сте подали в този сървър."
+    }
+  ],
+  "web.issues.page.title": [
+    {
+      "type": 0,
+      "value": "Сигнали"
+    }
+  ],
+  "web.issues.receipt.detail": [
+    {
+      "type": 0,
+      "value": "Вече не можете да отваряте това заглавие, затова се показва само състоянието на сигнала."
+    }
+  ],
+  "web.issues.receipt.title": [
+    {
+      "type": 0,
+      "value": "Заглавие, което вече не можете да отваряте"
+    }
+  ],
+  "web.issues.report.categoryLabel": [
+    {
+      "type": 0,
+      "value": "Какъв е проблемът?"
+    }
+  ],
+  "web.issues.report.description": [
+    {
+      "type": 0,
+      "value": "Съобщете на администраторите какъв е проблемът. Другите хора в този сървър не виждат сигнала."
+    }
+  ],
+  "web.issues.report.descriptionTracker": [
+    {
+      "type": 0,
+      "value": "Съобщете на администраторите какъв е проблемът. Другите хора в този сървър не виждат сигнала. Той се изпраща и с вашето име в системата за проследяване на проблеми, която използват администраторите."
+    }
+  ],
+  "web.issues.report.error.disabled": [
+    {
+      "type": 0,
+      "value": "Сигналите са изключени в този сървър."
+    }
+  ],
+  "web.issues.report.error.generic": [
+    {
+      "type": 0,
+      "value": "Не можа да се подаде сигналът. Опитайте отново."
+    }
+  ],
+  "web.issues.report.error.later": [
+    {
+      "type": 0,
+      "value": "В момента не можете да подадете още сигнали. Опитайте отново по-късно."
+    }
+  ],
+  "web.issues.report.error.quota": [
+    {
+      "type": 0,
+      "value": "Имате твърде много отворени сигнали. Ще можете да подадете още, след като някои бъдат решени."
+    }
+  ],
+  "web.issues.report.error.unavailable": [
+    {
+      "type": 0,
+      "value": "Това заглавие вече не е достъпно за вас."
+    }
+  ],
+  "web.issues.report.noteLabel": [
+    {
+      "type": 0,
+      "value": "Подробности (по избор)"
+    }
+  ],
+  "web.issues.report.noteLabelRequired": [
+    {
+      "type": 0,
+      "value": "Подробности"
+    }
+  ],
+  "web.issues.report.notePlaceholder": [
+    {
+      "type": 0,
+      "value": "Например аудиото се разминава с картината след началните надписи"
+    }
+  ],
+  "web.issues.report.noteRequiredHint": [
+    {
+      "type": 0,
+      "value": "Опишете проблема, за да подадете сигнал в категорията „Друго“."
+    }
+  ],
+  "web.issues.report.noteTooLong": [
+    {
+      "type": 0,
+      "value": "Съкратете текста. Максимален брой знаци: "
+    },
+    {
+      "type": 1,
+      "value": "max"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.issues.report.playbackIncluded": [
+    {
+      "type": 0,
+      "value": "Данните за възпроизвеждането (версия и времева позиция) се изпращат на администраторите."
+    }
+  ],
+  "web.issues.report.send": [
+    {
+      "type": 0,
+      "value": "Подаване на сигнала"
+    }
+  ],
+  "web.issues.report.sending": [
+    {
+      "type": 0,
+      "value": "Изпраща се…"
+    }
+  ],
+  "web.issues.report.sent.description": [
+    {
+      "type": 0,
+      "value": "Благодарим ви. Ще получите известие, когато администратор отговори или обнови сигнала."
+    }
+  ],
+  "web.issues.report.sent.title": [
+    {
+      "type": 0,
+      "value": "Сигналът е подаден"
+    }
+  ],
+  "web.issues.report.sent.view": [
+    {
+      "type": 0,
+      "value": "Преглед на сигнала"
+    }
+  ],
+  "web.issues.report.subjectAtPosition": [
+    {
+      "type": 1,
+      "value": "subject"
+    },
+    {
+      "type": 0,
+      "value": " · при "
+    },
+    {
+      "type": 1,
+      "value": "position"
+    }
+  ],
+  "web.issues.report.title": [
+    {
+      "type": 0,
+      "value": "Сигнал за проблем"
+    }
+  ],
+  "web.issues.report.versionLabel": [
+    {
+      "type": 0,
+      "value": "Версия"
+    }
+  ],
+  "web.issues.sidebar.label": [
+    {
+      "type": 0,
+      "value": "Сигнали"
+    }
+  ],
+  "web.issues.status.dismissed": [
+    {
+      "type": 0,
+      "value": "Отхвърлено"
+    }
+  ],
+  "web.issues.status.open": [
+    {
+      "type": 0,
+      "value": "Отворено"
+    }
+  ],
+  "web.issues.status.resolved": [
+    {
+      "type": 0,
+      "value": "Решено"
+    }
+  ],
+  "web.issues.target.episodeWithTitle": [
+    {
+      "type": 1,
+      "value": "code"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.issues.target.season": [
+    {
+      "type": 0,
+      "value": "Сезон "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    }
+  ],
+  "web.issues.target.titleWithDetail": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    }
+  ],
+  "web.issues.target.untitled": [
+    {
+      "type": 0,
+      "value": "Без заглавие"
+    }
+  ],
+  "web.issues.version.all": [
+    {
+      "type": 0,
+      "value": "Всички версии"
+    }
+  ],
+  "web.issues.version.editionQuality": [
+    {
+      "type": 1,
+      "value": "edition"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "quality"
+    }
+  ],
+  "web.issues.version.part": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": " · Част "
+    },
+    {
+      "type": 1,
+      "value": "part"
+    }
+  ],
+  "web.issues.version.unnamed": [
+    {
+      "type": 0,
+      "value": "Конкретна версия"
+    }
+  ],
+  "web.item.arrangeSeasons.addSeason": [
+    {
+      "type": 0,
+      "value": "Добавяне на сезон"
+    }
+  ],
+  "web.item.arrangeSeasons.clear": [
+    {
+      "type": 0,
+      "value": "Изчистване"
+    }
+  ],
+  "web.item.arrangeSeasons.conflictInline": [
+    {
+      "type": 0,
+      "value": "Някой друг промени сезоните на този сериал, след като ги отворихте. Запазете отново, за да презапишете тези промени, или започнете отначало."
+    }
+  ],
+  "web.item.arrangeSeasons.custom": [
+    {
+      "type": 0,
+      "value": "Персонализирано"
+    }
+  ],
+  "web.item.arrangeSeasons.delete": [
+    {
+      "type": 0,
+      "value": "Изтриване на сезона"
+    }
+  ],
+  "web.item.arrangeSeasons.deleteBody": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Епизодът му се премества"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Неговите "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " епизода се преместват"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " в "
+    },
+    {
+      "type": 1,
+      "value": "heir"
+    },
+    {
+      "type": 0,
+      "value": ". Нищо не се изтрива от диска."
+    }
+  ],
+  "web.item.arrangeSeasons.deleteConfirm": [
+    {
+      "type": 0,
+      "value": "Изтриване на сезона"
+    }
+  ],
+  "web.item.arrangeSeasons.deleteTitle": [
+    {
+      "type": 0,
+      "value": "Да се изтрие ли "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": "?"
+    }
+  ],
+  "web.item.arrangeSeasons.descriptionLabel": [
+    {
+      "type": 0,
+      "value": "Описание"
+    }
+  ],
+  "web.item.arrangeSeasons.descriptionPlaceholder": [
+    {
+      "type": 0,
+      "value": "Напишете описание за този сезон"
+    }
+  ],
+  "web.item.arrangeSeasons.discard": [
+    {
+      "type": 0,
+      "value": "Отхвърляне"
+    }
+  ],
+  "web.item.arrangeSeasons.discardBody": [
+    {
+      "type": 0,
+      "value": "Сезоните остават такива, каквито бяха, когато отворихте това."
+    }
+  ],
+  "web.item.arrangeSeasons.discardTitle": [
+    {
+      "type": 0,
+      "value": "Да се отхвърлят ли промените ви?"
+    }
+  ],
+  "web.item.arrangeSeasons.drag": [
+    {
+      "type": 0,
+      "value": "Плъзгане на "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.item.arrangeSeasons.dragMany": [
+    {
+      "type": 0,
+      "value": "Епизоди: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.item.arrangeSeasons.dragTip": [
+    {
+      "type": 0,
+      "value": "Съвет: плъзнете избран ред върху сезон"
+    }
+  ],
+  "web.item.arrangeSeasons.empty": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "names"
+            },
+            {
+              "type": 0,
+              "value": " няма епизоди. Зрителите няма да го виждат, докато не получи епизод."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "names"
+            },
+            {
+              "type": 0,
+              "value": " нямат епизоди. Зрителите няма да ги виждат, докато не получат епизод."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.item.arrangeSeasons.episodeCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " епизод"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " епизода"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.item.arrangeSeasons.failed": [
+    {
+      "type": 0,
+      "value": "Не можаха да се заредят сезоните. Проверете дали доставчиците на метаданни са достъпни."
+    }
+  ],
+  "web.item.arrangeSeasons.footer": [
+    {
+      "type": 0,
+      "value": "Историята на гледане остава към всеки епизод. Файловете на диска никога не се преименуват и не се преместват."
+    }
+  ],
+  "web.item.arrangeSeasons.from": [
+    {
+      "type": 0,
+      "value": "Епизоди според "
+    },
+    {
+      "type": 1,
+      "value": "order"
+    }
+  ],
+  "web.item.arrangeSeasons.fromCode": [
+    {
+      "type": 0,
+      "value": "от "
+    },
+    {
+      "type": 8,
+      "value": "mono",
+      "children": [
+        {
+          "type": 1,
+          "value": "provider"
+        },
+        {
+          "type": 0,
+          "value": " "
+        },
+        {
+          "type": 1,
+          "value": "episode"
+        }
+      ]
+    }
+  ],
+  "web.item.arrangeSeasons.fromProvider": [
+    {
+      "type": 0,
+      "value": "От сезон "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": " в "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    }
+  ],
+  "web.item.arrangeSeasons.keepEditing": [
+    {
+      "type": 0,
+      "value": "Продължаване на редактирането"
+    }
+  ],
+  "web.item.arrangeSeasons.metaNoteNoProvider": [
+    {
+      "type": 0,
+      "value": "Доставчикът "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " няма данни за сезон "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": ". Заглавие, описание или постер, които добавите тук, остават с този сезон, където и да бъде преместен."
+    }
+  ],
+  "web.item.arrangeSeasons.metaNoteSeasons": [
+    {
+      "type": 0,
+      "value": "Данните за сезоните идват от "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " по номер на сезона. Ако преместите този сезон, той получава данните на новия си номер; персонализирано заглавие, описание или постер остават с него."
+    }
+  ],
+  "web.item.arrangeSeasons.moveTo": [
+    {
+      "type": 0,
+      "value": "Преместване в…"
+    }
+  ],
+  "web.item.arrangeSeasons.moved": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " епизод е преместен в "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " епизода са преместени в "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.item.arrangeSeasons.newSeason": [
+    {
+      "type": 0,
+      "value": "Нов сезон"
+    }
+  ],
+  "web.item.arrangeSeasons.noEpisodes": [
+    {
+      "type": 0,
+      "value": "Още няма епизоди. Изберете епизоди в друг сезон и ги преместете тук или ги плъзнете върху този сезон."
+    }
+  ],
+  "web.item.arrangeSeasons.noFile": [
+    {
+      "type": 0,
+      "value": "Няма файл"
+    }
+  ],
+  "web.item.arrangeSeasons.none": [
+    {
+      "type": 0,
+      "value": "Няма"
+    }
+  ],
+  "web.item.arrangeSeasons.placedAutomatically": [
+    {
+      "type": 0,
+      "value": "Поставено автоматично"
+    }
+  ],
+  "web.item.arrangeSeasons.posterFailed": [
+    {
+      "type": 0,
+      "value": "Не можа да се качи постерът. Използвайте изображение в JPEG, PNG или WebP с размер до 10 MB."
+    }
+  ],
+  "web.item.arrangeSeasons.posterNone": [
+    {
+      "type": 0,
+      "value": "Няма постер"
+    }
+  ],
+  "web.item.arrangeSeasons.posterRemove": [
+    {
+      "type": 0,
+      "value": "Премахване"
+    }
+  ],
+  "web.item.arrangeSeasons.posterReplace": [
+    {
+      "type": 0,
+      "value": "Замяна"
+    }
+  ],
+  "web.item.arrangeSeasons.posterUpload": [
+    {
+      "type": 0,
+      "value": "Качване на постер"
+    }
+  ],
+  "web.item.arrangeSeasons.rename": [
+    {
+      "type": 0,
+      "value": "Преименуване на сезона"
+    }
+  ],
+  "web.item.arrangeSeasons.save": [
+    {
+      "type": 0,
+      "value": "Запазване на сезоните"
+    }
+  ],
+  "web.item.arrangeSeasons.seasonCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " сезон"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " сезона"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.item.arrangeSeasons.seasonTitled": [
+    {
+      "type": 0,
+      "value": "Сезон "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.item.arrangeSeasons.seasons": [
+    {
+      "type": 0,
+      "value": "Сезони"
+    }
+  ],
+  "web.item.arrangeSeasons.seasonsHint": [
+    {
+      "type": 0,
+      "value": "Плъзнете за пренареждане · пуснете епизоди тук"
+    }
+  ],
+  "web.item.arrangeSeasons.select": [
+    {
+      "type": 0,
+      "value": "Избиране на "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.item.arrangeSeasons.selected": [
+    {
+      "type": 0,
+      "value": "Избрани: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.item.arrangeSeasons.specialsMeta": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " епизод"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " епизода"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " · сезон 0"
+    }
+  ],
+  "web.item.arrangeSeasons.splitHere": [
+    {
+      "type": 0,
+      "value": "Нов сезон оттук"
+    }
+  ],
+  "web.item.arrangeSeasons.splitTitle": [
+    {
+      "type": 0,
+      "value": "Започване на нов сезон с този епизод"
+    }
+  ],
+  "web.item.arrangeSeasons.startOver": [
+    {
+      "type": 0,
+      "value": "Започване отначало"
+    }
+  ],
+  "web.item.arrangeSeasons.startOverBody": [
+    {
+      "type": 0,
+      "value": "Промените ви ще бъдат загубени и сезоните ще започнат отново от реда."
+    }
+  ],
+  "web.item.arrangeSeasons.titleDefault": [
+    {
+      "type": 0,
+      "value": "По подразбиране"
+    }
+  ],
+  "web.item.arrangeSeasons.titleLabel": [
+    {
+      "type": 0,
+      "value": "Заглавие"
+    }
+  ],
+  "web.item.arrangeSeasons.useProvider": [
+    {
+      "type": 0,
+      "value": "Използване на текста от "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    }
+  ],
   "web.item.card.addedAgo": [
     {
       "type": 0,
@@ -124342,6 +127417,36 @@
       "value": "Това ще отключи всички полета на този сериал и ще опресни метаданните от вашите доставчици. Всички ръчни редакции на сериала ще бъдат презаписани. Заключените сезони и епизоди запазват редакциите си."
     }
   ],
+  "web.item.editMetadata.resetReorderedSeries": [
+    {
+      "type": 0,
+      "value": "Този сериал използва собствен ред на епизодите, затова бутонът „"
+    },
+    {
+      "type": 1,
+      "value": "reset"
+    },
+    {
+      "type": 0,
+      "value": "“ работи само за целия сериал. За да промените реда, отворете сериала и изберете „"
+    },
+    {
+      "type": 1,
+      "value": "manage"
+    },
+    {
+      "type": 0,
+      "value": "“ → „"
+    },
+    {
+      "type": 1,
+      "value": "episode_order"
+    },
+    {
+      "type": 0,
+      "value": "“."
+    }
+  ],
   "web.item.editMetadata.resetToProvider": [
     {
       "type": 0,
@@ -124364,6 +127469,28 @@
     {
       "type": 0,
       "value": "Продължителност (мин)"
+    }
+  ],
+  "web.item.editMetadata.saveBar.label": [
+    {
+      "type": 0,
+      "value": "Незапазени промени: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.item.editMetadata.saveBar.saveShort": [
+    {
+      "type": 0,
+      "value": "Запазване"
+    }
+  ],
+  "web.item.editMetadata.saveBar.title": [
+    {
+      "type": 0,
+      "value": "Незапазени промени"
     }
   ],
   "web.item.editMetadata.saveChanges": [
@@ -124504,6 +127631,836 @@
       "value": "Редактиране на метаданни за личност"
     }
   ],
+  "web.item.episodeOrder.airedOrder": [
+    {
+      "type": 0,
+      "value": "ред на излъчване"
+    }
+  ],
+  "web.item.episodeOrder.appliedBody": [
+    {
+      "type": 0,
+      "value": "Silo преномерира епизодите. Историята на гледане остава свързана с всеки епизод."
+    }
+  ],
+  "web.item.episodeOrder.appliedDone": [
+    {
+      "type": 0,
+      "value": "Сериалът "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " е преномериран"
+    }
+  ],
+  "web.item.episodeOrder.apply": [
+    {
+      "type": 0,
+      "value": "Прилагане на реда"
+    }
+  ],
+  "web.item.episodeOrder.applyFailed": [
+    {
+      "type": 0,
+      "value": "Редът е запазен, но преномерирането на сериала "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " не успя. Обновете сериала, за да опитате отново."
+    }
+  ],
+  "web.item.episodeOrder.applying": [
+    {
+      "type": 0,
+      "value": "Преномерира се сериалът "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "…"
+    }
+  ],
+  "web.item.episodeOrder.change": [
+    {
+      "type": 0,
+      "value": "Промяна"
+    }
+  ],
+  "web.item.episodeOrder.conflictInline": [
+    {
+      "type": 0,
+      "value": "Някой друг е променил реда на епизодите на този сериал, откакто го отворихте. Прегледайте избора си, след което приложете отново, за да го замените."
+    }
+  ],
+  "web.item.episodeOrder.conflictInlineNow": [
+    {
+      "type": 0,
+      "value": "Някой друг е променил реда на епизодите на този сериал, откакто го отворихте. Сега редът е: "
+    },
+    {
+      "type": 1,
+      "value": "order"
+    },
+    {
+      "type": 0,
+      "value": ". Прегледайте избора си, след което приложете отново, за да го замените."
+    }
+  ],
+  "web.item.episodeOrder.description": [
+    {
+      "type": 0,
+      "value": "Изберете кой ред от доставчика да използва Silo за този сериал и как да се подредят сезоните му."
+    }
+  ],
+  "web.item.episodeOrder.discardBody": [
+    {
+      "type": 0,
+      "value": "Сериалът запазва текущия си ред на епизодите."
+    }
+  ],
+  "web.item.episodeOrder.files.compact": [
+    {
+      "type": 0,
+      "value": "Именуване на файловете: "
+    },
+    {
+      "type": 1,
+      "value": "naming"
+    }
+  ],
+  "web.item.episodeOrder.files.fit": [
+    {
+      "type": 0,
+      "value": "Разпределени файлове: "
+    },
+    {
+      "type": 1,
+      "value": "matched"
+    },
+    {
+      "type": 0,
+      "value": " от "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    }
+  ],
+  "web.item.episodeOrder.files.fitsAll": [
+    {
+      "type": 0,
+      "value": "Всички файлове са разпределени"
+    }
+  ],
+  "web.item.episodeOrder.files.help": [
+    {
+      "type": 0,
+      "value": "Как Silo чете имената на файловете: S02E05 е сезон 2, епизод 5 от този ред. След това всеки епизод отива там, където го поставя горният ред."
+    }
+  ],
+  "web.item.episodeOrder.files.label": [
+    {
+      "type": 0,
+      "value": "Именуване на файловете"
+    }
+  ],
+  "web.item.episodeOrder.files.titlesMatch": [
+    {
+      "type": 0,
+      "value": "Съвпадащи заглавия на файлове: "
+    },
+    {
+      "type": 1,
+      "value": "matches"
+    },
+    {
+      "type": 0,
+      "value": " от "
+    },
+    {
+      "type": 1,
+      "value": "titled"
+    }
+  ],
+  "web.item.episodeOrder.footer": [
+    {
+      "type": 0,
+      "value": "Историята на гледане, напредъкът и оценките остават свързани с всеки епизод. Файловете на диска никога не се преименуват и не се преместват."
+    }
+  ],
+  "web.item.episodeOrder.kind.absolute": [
+    {
+      "type": 0,
+      "value": "Непрекъсната номерация"
+    }
+  ],
+  "web.item.episodeOrder.kind.aired": [
+    {
+      "type": 0,
+      "value": "По излъчване"
+    }
+  ],
+  "web.item.episodeOrder.kind.alternate": [
+    {
+      "type": 0,
+      "value": "Алтернативен"
+    }
+  ],
+  "web.item.episodeOrder.kind.digital": [
+    {
+      "type": 0,
+      "value": "Дигитален"
+    }
+  ],
+  "web.item.episodeOrder.kind.dvd": [
+    {
+      "type": 0,
+      "value": "DVD"
+    }
+  ],
+  "web.item.episodeOrder.kind.production": [
+    {
+      "type": 0,
+      "value": "По продукция"
+    }
+  ],
+  "web.item.episodeOrder.kind.storyArc": [
+    {
+      "type": 0,
+      "value": "Сюжетни линии"
+    }
+  ],
+  "web.item.episodeOrder.kind.tv": [
+    {
+      "type": 0,
+      "value": "ТВ"
+    }
+  ],
+  "web.item.episodeOrder.layout.absolute": [
+    {
+      "type": 0,
+      "value": "Един сезон"
+    }
+  ],
+  "web.item.episodeOrder.layout.absoluteBody": [
+    {
+      "type": 0,
+      "value": "Един сезон с епизоди, номерирани от 1 в този ред. Специалните епизоди остават отделно."
+    }
+  ],
+  "web.item.episodeOrder.layout.custom": [
+    {
+      "type": 0,
+      "value": "Ръчно подреждане"
+    }
+  ],
+  "web.item.episodeOrder.layout.customBody": [
+    {
+      "type": 0,
+      "value": "Започнете от този ред, след което сами добавяйте, премахвайте, преименувайте и попълвайте сезони."
+    }
+  ],
+  "web.item.episodeOrder.layout.label": [
+    {
+      "type": 0,
+      "value": "Подредба на сезоните"
+    }
+  ],
+  "web.item.episodeOrder.layout.seasons": [
+    {
+      "type": 0,
+      "value": "Сезони от доставчика"
+    }
+  ],
+  "web.item.episodeOrder.layout.seasonsBody": [
+    {
+      "type": 0,
+      "value": "Запазва сезоните така, както ги изброява "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " в този ред."
+    }
+  ],
+  "web.item.episodeOrder.namedOrder": [
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": ": „"
+    },
+    {
+      "type": 1,
+      "value": "order"
+    },
+    {
+      "type": 0,
+      "value": "“"
+    }
+  ],
+  "web.item.episodeOrder.order.defaultName": [
+    {
+      "type": 0,
+      "value": "Ред на излъчване"
+    }
+  ],
+  "web.item.episodeOrder.order.episodes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " епизод"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " епизода"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.item.episodeOrder.order.failed": [
+    {
+      "type": 0,
+      "value": "Не можаха да се заредят редовете на този доставчик. Опитайте отново по-късно."
+    }
+  ],
+  "web.item.episodeOrder.order.help": [
+    {
+      "type": 0,
+      "value": "Откъде идват сезоните, номерата и заглавията на епизодите."
+    }
+  ],
+  "web.item.episodeOrder.order.helpLibrary": [
+    {
+      "type": 0,
+      "value": "Изберете TVDB или TMDB в „Източник“, за да изберете друг ред."
+    }
+  ],
+  "web.item.episodeOrder.order.label": [
+    {
+      "type": 0,
+      "value": "Ред"
+    }
+  ],
+  "web.item.episodeOrder.order.seasons": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " сезон"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " сезона"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.item.episodeOrder.order.unsupported": [
+    {
+      "type": 0,
+      "value": "Плъгинът на този доставчик предлага само реда си по подразбиране."
+    }
+  ],
+  "web.item.episodeOrder.preview.empty": [
+    {
+      "type": 0,
+      "value": "Нито TVDB, нито TMDB върнаха епизоди за този сериал, затова той запазва номерата от имената на файловете си."
+    }
+  ],
+  "web.item.episodeOrder.preview.failed": [
+    {
+      "type": 0,
+      "value": "Не можа да се зареди визуализацията. Проверете дали доставчиците на метаданни са достъпни."
+    }
+  ],
+  "web.item.episodeOrder.preview.fallback": [
+    {
+      "type": 0,
+      "value": "Доставчикът "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " няма епизоди за този сериал, затова сериалът следва "
+    },
+    {
+      "type": 1,
+      "value": "other"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.item.episodeOrder.preview.hideFiles": [
+    {
+      "type": 0,
+      "value": "Скриване на файловете"
+    }
+  ],
+  "web.item.episodeOrder.preview.loading": [
+    {
+      "type": 0,
+      "value": "Зарежда се визуализацията…"
+    }
+  ],
+  "web.item.episodeOrder.preview.moreFiles": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "и още "
+            },
+            {
+              "type": 7
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "и още "
+            },
+            {
+              "type": 7
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.item.episodeOrder.preview.readAs": [
+    {
+      "type": 0,
+      "value": "Четене на файловете като "
+    },
+    {
+      "type": 1,
+      "value": "order"
+    }
+  ],
+  "web.item.episodeOrder.preview.showFiles": [
+    {
+      "type": 0,
+      "value": "Показване на файловете"
+    }
+  ],
+  "web.item.episodeOrder.preview.specialsWithFile": [
+    {
+      "type": 0,
+      "value": "Файлове за "
+    },
+    {
+      "type": 1,
+      "value": "linked"
+    },
+    {
+      "type": 0,
+      "value": " от "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " специален епизод"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " специални епизода"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.item.episodeOrder.preview.titleMismatch": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " файл ще се възпроизвежда със заглавието на друг епизод"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " файла ще се възпроизвеждат със заглавието на друг епизод"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.item.episodeOrder.preview.titleMismatchBody": [
+    {
+      "type": 0,
+      "value": "Номерата им пасват на този ред, но заглавията в имената им принадлежат на други епизоди. Вероятно са именувани по друг ред."
+    }
+  ],
+  "web.item.episodeOrder.preview.unmatchedTitle": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " файл не пасва на този ред и няма да бъде разпределен"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " файла не пасват на този ред и няма да бъдат разпределени"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.item.episodeOrder.preview.withFile": [
+    {
+      "type": 0,
+      "value": "Файлове за "
+    },
+    {
+      "type": 1,
+      "value": "linked"
+    },
+    {
+      "type": 0,
+      "value": " от "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " епизод"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " епизода"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.item.episodeOrder.providerOrder": [
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "order"
+    }
+  ],
+  "web.item.episodeOrder.readOnlyHint": [
+    {
+      "type": 0,
+      "value": "За да премествате епизоди, да разделяте сезони или да ги преименувате, изберете „Ръчно подреждане“."
+    }
+  ],
+  "web.item.episodeOrder.refreshSeries": [
+    {
+      "type": 0,
+      "value": "Обновяване на сериала"
+    }
+  ],
+  "web.item.episodeOrder.renumbering": [
+    {
+      "type": 0,
+      "value": "Преномерира се…"
+    }
+  ],
+  "web.item.episodeOrder.saveFailed": [
+    {
+      "type": 0,
+      "value": "Не можа да се запази редът на епизодите."
+    }
+  ],
+  "web.item.episodeOrder.savedNotApplied": [
+    {
+      "type": 0,
+      "value": "Редът на епизодите е запазен, но преномерирането не започна."
+    }
+  ],
+  "web.item.episodeOrder.source.label": [
+    {
+      "type": 0,
+      "value": "Източник"
+    }
+  ],
+  "web.item.episodeOrder.source.library": [
+    {
+      "type": 0,
+      "value": "По подразбиране за библиотеката · "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    }
+  ],
+  "web.item.episodeOrder.source.libraryBody": [
+    {
+      "type": 0,
+      "value": "Използва реда по подразбиране на "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": ", а "
+    },
+    {
+      "type": 1,
+      "value": "other"
+    },
+    {
+      "type": 0,
+      "value": ", когато "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " няма епизоди за този сериал."
+    }
+  ],
+  "web.item.episodeOrder.source.tmdbBody": [
+    {
+      "type": 0,
+      "value": "Сезони по подразбиране или една от групите епизоди в TMDB."
+    }
+  ],
+  "web.item.episodeOrder.source.tvdbBody": [
+    {
+      "type": 0,
+      "value": "Ред на излъчване, DVD, абсолютен или алтернативен ред (типове сезони в TVDB)."
+    }
+  ],
+  "web.item.episodeOrder.summary": [
+    {
+      "type": 0,
+      "value": "Ред на епизодите: "
+    },
+    {
+      "type": 1,
+      "value": "summary"
+    }
+  ],
+  "web.item.episodeOrder.summaryAbsolute": [
+    {
+      "type": 1,
+      "value": "order"
+    },
+    {
+      "type": 0,
+      "value": " · един сезон"
+    }
+  ],
+  "web.item.episodeOrder.summaryCustom": [
+    {
+      "type": 1,
+      "value": "order"
+    },
+    {
+      "type": 0,
+      "value": " · ръчно подредени"
+    }
+  ],
+  "web.item.episodeOrder.summaryFiles": [
+    {
+      "type": 1,
+      "value": "order"
+    },
+    {
+      "type": 0,
+      "value": " · файлове, именувани по "
+    },
+    {
+      "type": 1,
+      "value": "files"
+    }
+  ],
+  "web.item.episodeOrder.summaryLibrary": [
+    {
+      "type": 1,
+      "value": "summary"
+    },
+    {
+      "type": 0,
+      "value": " (по подразбиране за библиотеката)"
+    }
+  ],
+  "web.item.episodeOrder.title": [
+    {
+      "type": 0,
+      "value": "Ред на епизодите"
+    }
+  ],
+  "web.item.episodeOrder.unplacedShort": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " файл няма да бъде разпределен"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " файла няма да бъдат разпределени"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.item.images.allProviders": [
     {
       "type": 0,
@@ -124526,6 +128483,12 @@
     {
       "type": 0,
       "value": "Прилагане на постер"
+    }
+  ],
+  "web.item.images.applyStill": [
+    {
+      "type": 0,
+      "value": "Прилагане на кадър"
     }
   ],
   "web.item.images.backdrops": [
@@ -124598,6 +128561,12 @@
       "value": "Виждате само един постер? Проверете за актуализации на плъгините и актуализирайте TMDB и TVDB, за да се зареждат пълните галерии с изображения за сезоните."
     }
   ],
+  "web.item.images.stills": [
+    {
+      "type": 0,
+      "value": "Кадри"
+    }
+  ],
   "web.item.images.textless": [
     {
       "type": 0,
@@ -124632,6 +128601,12 @@
     {
       "type": 0,
       "value": "Качване на постер"
+    }
+  ],
+  "web.item.images.uploadStill": [
+    {
+      "type": 0,
+      "value": "Качване на кадър"
     }
   ],
   "web.item.images.uploading": [
@@ -127014,6 +130989,18 @@
     {
       "type": 0,
       "value": "Неуспешно запазване на маркерите"
+    }
+  ],
+  "web.metadataManager.page.subtitle": [
+    {
+      "type": 0,
+      "value": "Редактирайте данните на филмите и сериалите във вашите библиотеки и заключете това, което опресняването трябва да запази."
+    }
+  ],
+  "web.metadataManager.page.title": [
+    {
+      "type": 0,
+      "value": "Управление на метаданни"
     }
   ],
   "web.notifications.inbox.dayOlder": [
@@ -135738,6 +139725,12 @@
     {
       "type": 0,
       "value": "Филм"
+    }
+  ],
+  "web.search.typePodcast": [
+    {
+      "type": 0,
+      "value": "Подкаст"
     }
   ],
   "web.search.typeSeason": [
@@ -150570,6 +154563,12 @@
       "value": "Основна навигация"
     }
   ],
+  "web.shell.sidebar.metadataManager": [
+    {
+      "type": 0,
+      "value": "Управление на метаданни"
+    }
+  ],
   "web.shell.sidebar.notifications": [
     {
       "type": 0,
@@ -150748,6 +154747,12 @@
     {
       "type": 0,
       "value": "Включване на субтитрите"
+    }
+  ],
+  "web.subtitles.menu.generateWithAi": [
+    {
+      "type": 0,
+      "value": "Генериране на субтитри с AI…"
     }
   ],
   "web.subtitles.menu.heading": [

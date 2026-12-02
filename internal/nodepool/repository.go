@@ -61,9 +61,10 @@ type Node struct {
 	CapabilitiesRefreshedAt *time.Time `json:"capabilities_refreshed_at,omitempty"`
 	// LastStats is the node's resource sample from the last health check —
 	// {"system":…,"gpu":…} — kept opaque for the same reason as Capabilities.
-	// It is written by the same 30s health update that writes ActiveJobs, so it
-	// is exactly as fresh as LastHealthCheck and never fresher. Absent for a
-	// node that reports no sample.
+	// It is written by the same 30s health update that writes ActiveJobs, from
+	// the answer to the check LastHealthCheck records. LastHealthCheck is when
+	// that check was sent, so the sample can be up to the check's five-second
+	// timeout newer than it. Absent for a node that reports no sample.
 	LastStats json.RawMessage `json:"last_stats,omitempty"`
 	// HWAccelOverride and HWDeviceOverride are this node's own acceleration
 	// policy. nil means the node inherits the cluster-wide playback.hw_accel /
@@ -101,8 +102,8 @@ type Node struct {
 	CapabilityDriftBaseline json.RawMessage `json:"capability_drift_baseline,omitempty"`
 	// NetworkAccess is the node's last report about the network access
 	// provider plugins running beside it, keyed by provider slug. It is
-	// written by the same health update that writes LastStats, so it is exactly
-	// as fresh as LastHealthCheck: a check that carries no report — a node that
+	// written by the same health update that writes LastStats, so it comes from
+	// the same check as LastHealthCheck: a check that carries no report — a node that
 	// predates the field, runs no providers, or did not answer — clears it, for
 	// the same reason a check clears LastStats. A stale connected origin is
 	// worse than none: it would hand an overlay client a URL nobody serves,
@@ -796,28 +797,31 @@ func (r *Repository) Delete(ctx context.Context, id int) error {
 // admission reads, so one worker's disk reading landing on a row that now
 // addresses another can exclude a healthy node or admit a full one.
 func (r *Repository) UpdateHealth(ctx context.Context, id int, checkedURL string, healthy bool, activeJobs, egressKbps int, lastStats []byte, networkAccess netaccess.NodeNetworkAccess) error {
-	return r.updateHealth(ctx, id, checkedURL, healthy, activeJobs, egressKbps, lastStats, networkAccess, nil)
+	return r.updateHealth(ctx, id, checkedURL, healthy, activeJobs, egressKbps, lastStats, networkAccess, nil, nil)
 }
 
 // UpdateHealthReport persists one health check's full result, the node's drain
 // state included. It is UpdateHealth for callers that read the whole report.
 func (r *Repository) UpdateHealthReport(ctx context.Context, id int, checkedURL string, report HealthReport) error {
 	drainState := string(report.DrainState.normalized())
-	return r.updateHealth(ctx, id, checkedURL, report.Healthy, report.ActiveJobs, report.EgressKbps, report.LastStats, report.NetworkAccess, &drainState)
+	// Stored as the time the check was asked, as the pools hold it, so a pool
+	// reload keeps the same reservation boundary (#5626 review).
+	checkedAt := report.CheckedAt()
+	return r.updateHealth(ctx, id, checkedURL, report.Healthy, report.ActiveJobs, report.EgressKbps, report.LastStats, report.NetworkAccess, &drainState, &checkedAt)
 }
 
 // updateHealth writes a health result. A nil drainState leaves the stored
-// drain state as it is.
-func (r *Repository) updateHealth(ctx context.Context, id int, checkedURL string, healthy bool, activeJobs, egressKbps int, lastStats []byte, networkAccess netaccess.NodeNetworkAccess, drainState *string) error {
+// drain state as it is; a nil checkedAt stores now as the check time.
+func (r *Repository) updateHealth(ctx context.Context, id int, checkedURL string, healthy bool, activeJobs, egressKbps int, lastStats []byte, networkAccess netaccess.NodeNetworkAccess, drainState *string, checkedAt *time.Time) error {
 	networkAccessJSON, err := marshalNetworkAccess(networkAccess)
 	if err != nil {
 		return fmt.Errorf("update node health: %w", err)
 	}
 	tag, err := r.pool.Exec(ctx,
 		`UPDATE stream_nodes SET healthy = $2, active_jobs = $3, egress_kbps = $4, last_stats = $5, network_access = $7,
-		        drain_state = COALESCE($8, drain_state), last_health_check = NOW()
+		        drain_state = COALESCE($8, drain_state), last_health_check = COALESCE($9::timestamptz, NOW())
 		 WHERE id = $1 AND rtrim(url, '/') = rtrim($6, '/')`,
-		id, healthy, activeJobs, egressKbps, lastStats, checkedURL, networkAccessJSON, drainState)
+		id, healthy, activeJobs, egressKbps, lastStats, checkedURL, networkAccessJSON, drainState, checkedAt)
 	if err != nil {
 		return fmt.Errorf("update node health: %w", err)
 	}

@@ -34,6 +34,7 @@ const (
 
 const (
 	ffmpegFlagHideBanner = "-hide_banner"
+	ffmpegFlagNoStdin    = "-nostdin"
 	pixelFormatYUV420P   = "yuv420p"
 	ffmpegFlagLogLevel   = "-loglevel"
 	ffmpegLogLevelError  = "error"
@@ -1455,6 +1456,70 @@ func probeFFmpegNVENCContext(ctx context.Context, ffmpegPath, device string, com
 	}
 
 	return smokeEncodeResult(ctx, ffmpegPath, transcodeHWNVENC, device, commandTimeout)
+}
+
+const (
+	overlayCUDAProbeBackend = "nvenc_overlay_cuda"
+	// overlayCUDAProbeCommandMultiplier widens the single CUDA overlay smoke
+	// command beyond the ordinary 3s probe timeout so cold CUDA driver/PTX
+	// initialization on older cards succeeds while tests overriding
+	// hwProbeCommandTimeout remain fast.
+	overlayCUDAProbeCommandMultiplier = 3
+)
+
+// supportsOverlayCUDA reports whether the configured FFmpeg binary and CUDA
+// device can run Silo's GPU bitmap subtitle composite (scale_cuda to yuv420p,
+// yuva420p hwupload, overlay_cuda, and scale_cuda back to nv12). Positive
+// results are cached for the process lifetime (until InvalidateHWProbeCache);
+// failures expire after hwProbeNegativeTTL so transient driver contention
+// recovers without a restart. A caller whose ctx ends stops waiting; the probe
+// itself finishes and fills the cache.
+func supportsOverlayCUDA(ctx context.Context, ffmpegPath, hwDevice string) bool {
+	device := ParseHWDeviceSet(hwDevice).First()
+	if device != "" && !isCUDADeviceIdentity(device) {
+		return false
+	}
+	probe := hwBackendProbe{
+		commandCount: overlayCUDAProbeCommandMultiplier,
+		run:          probeFFmpegOverlayCUDAContext,
+	}
+	available, _ := cachedHardwareProbeContext(ctx, overlayCUDAProbeBackend, ffmpegPath, device, probe)
+	return available
+}
+
+func probeFFmpegOverlayCUDAContext(ctx context.Context, ffmpegPath, device string, commandTimeout time.Duration) hwProbeResult {
+	timeout := time.Duration(overlayCUDAProbeCommandMultiplier) * commandTimeout
+	output, err := runFFmpegProbe(ctx, timeout, ffmpegPath, overlayCUDASmokeArgs(device)...)
+	if err != nil {
+		reason := "overlay_cuda smoke test failed: " + FormatFFmpegProbeFailure(err, output)
+		slog.WarnContext(ctx, "overlay_cuda verification failed; NVENC bitmap subtitle burn-in will fall back to CPU overlay",
+			"ffmpeg", ffmpegPath, "device", device, "reason", reason)
+		return hwProbeResult{reason: reason}
+	}
+	return hwProbeResult{available: true}
+}
+
+// overlayCUDASmokeArgs builds the single-frame lavfi verification graph for
+// CUDA GPU bitmap subtitle compositing. It exercises the exact CUDA device
+// init, hwupload, yuv420p/yuva420p format negotiation, overlay_cuda kernel launch,
+// and NV12 output conversion without consuming an NVENC encoder session. The
+// main frame is tagged BT.601 on the GPU, as a decoded SD frame is, so the
+// colorspace negotiation FFmpeg 7.1+ runs on the real graph runs here too.
+func overlayCUDASmokeArgs(device string) []string {
+	args := []string{ffmpegFlagHideBanner, ffmpegFlagNoStdin, ffmpegFlagLogLevel, ffmpegLogLevelError}
+	args = append(args, tonemap.CUDAInitDeviceArgs(nvencFilterDeviceAlias, device)...)
+	return append(args,
+		"-filter_hw_device", nvencFilterDeviceAlias,
+		"-f", ffmpegInputFormatLavfiV3, "-i", "color=s=64x64:d=0.04",
+		"-f", ffmpegInputFormatLavfiV3, "-i", "color=c=red@0.5:s=32x32:d=0.04",
+		"-filter_complex",
+		"[0:v]format=nv12,hwupload,setparams=colorspace=smpte170m:range=tv,scale_cuda=format=yuv420p[m];"+
+			"[1:v]"+cudaBitmapSubtitleUploadFilter+"[s];"+
+			"[m][s]overlay_cuda=eof_action=pass,scale_cuda=format=nv12[out]",
+		"-map", "[out]",
+		"-frames:v", "1",
+		"-f", ffmpegNullMuxer, "-",
+	)
 }
 
 // probeFFmpegQSVContext verifies the VAAPI-derived QSV chain against a

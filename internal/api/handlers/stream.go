@@ -133,12 +133,13 @@ func (h *StreamHandler) HandleStream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	setPlaybackSessionLogContext(r, sessionID)
-	if h.StreamDeny.Denied(r.Context(), sessionID) {
-		writePlaybackSessionEnded(w)
+	// Before the deny answer, which tells the attempt's owner how it ended,
+	// and before the session is looked up or reconstructed from its recipe.
+	if !requireGrantedAppOwnStream(w, r, h.PlanStoreV3, sessionID) {
 		return
 	}
-	// Before the session is looked up or reconstructed from its recipe.
-	if !requireGrantedAppOwnStream(w, r, h.PlanStoreV3, sessionID) {
+	if h.StreamDeny.Denied(r.Context(), sessionID) {
+		writeDeniedPlaybackSession(w, r, h.PlanStoreV3, sessionID)
 		return
 	}
 
@@ -352,8 +353,12 @@ func (h *StreamHandler) handleSubtitle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	setPlaybackSessionLogContext(r, sessionID)
+	// Before the deny answer, which tells the attempt's owner how it ended.
+	if !requireGrantedAppOwnStream(w, r, h.PlanStoreV3, sessionID) {
+		return
+	}
 	if h.StreamDeny.Denied(r.Context(), sessionID) {
-		writePlaybackSessionEnded(w)
+		writeDeniedPlaybackSession(w, r, h.PlanStoreV3, sessionID)
 		return
 	}
 
@@ -722,8 +727,12 @@ func (h *StreamHandler) SubtitleFonts(ctx context.Context, in SubtitleFontReques
 	if lc := activitylog.GetPlaybackLogContext(ctx); lc != nil {
 		lc.PlaybackSessionID = in.SessionID
 	}
+	// Before the deny answer, which tells the attempt's owner how it ended.
+	if err := grantedAppStreamError(ctx, h.PlanStoreV3, in.SessionID); err != nil {
+		return nil, err
+	}
 	if h.StreamDeny.Denied(ctx, in.SessionID) {
-		return nil, apiError(http.StatusGone, playbackSessionEndedErrorCode, "Playback session has ended")
+		return nil, deniedPlaybackSessionError(ctx, h.PlanStoreV3, in.SessionID)
 	}
 	session, claims, err := h.loadSidecarSession(ctx, in.Query.Get(streamTokenParam), in.SessionID, userID)
 	if err != nil {

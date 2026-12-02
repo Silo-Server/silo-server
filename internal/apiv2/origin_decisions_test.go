@@ -133,6 +133,7 @@ func TestRefusedOperationsAnswerGrantedAppsFirst(t *testing.T) {
 	deps := parityDeps(false)
 	pass := func(next http.Handler) http.Handler { return next }
 	deps.PermissionGates[policy.PermissionMetadataCuration] = pass
+	deps.PermissionLibraryGates = map[string]func(http.Handler) http.Handler{policy.PermissionMetadataCuration: pass}
 	h := newTestHandler(t, deps)
 	refused := 0
 	for _, op := range documentOperations(t) {

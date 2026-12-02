@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 	"time"
@@ -12,13 +13,17 @@ import (
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
 	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
 	catalogsvc "github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/metadata"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/policy"
 	"github.com/Silo-Server/silo-server/internal/providerid"
 )
 
 type AdminItemMetadataService interface {
-	CreateItemMetadataRefresh(context.Context, string, adminjob.ItemRefreshMode, int) (*models.AdminJob, error)
+	// ResolveItemMetadataRefresh resolves a refresh without queueing it;
+	// QueueItemMetadataRefresh queues what it resolved.
+	ResolveItemMetadataRefresh(context.Context, string, adminjob.ItemRefreshMode) (*adminjob.ItemRefreshRequest, error)
+	QueueItemMetadataRefresh(context.Context, *adminjob.ItemRefreshRequest, int) (*models.AdminJob, error)
 	UpdateCatalogItemMetadata(context.Context, string, handlers.UpdateItemMetadataRequest, []string) (*catalogsvc.ItemDetail, error)
 }
 type AdminItemMetadataUpdate struct {
@@ -62,7 +67,7 @@ type AdminItemMetadataUpdateInput struct {
 type AdminItemMetadataRefreshInput struct {
 	ID   string `path:"id" minLength:"1" maxLength:"512"`
 	Body struct {
-		Mode string `json:"mode,omitempty" enum:"quick,complete,reset" default:"quick" doc:"quick rescans the item's folder and refreshes its metadata; complete rebuilds the item from its files first; reset is a quick refresh that also clears the item's field locks and every field its providers have no value for, and fails without changing the item when a provider lookup, search or fallback-language lookup fails for any reason other than a not-found answer or an enrichment provider whose key is missing or rejected, or when the item is pinned unmatched; through a library whose metadata language is not the item's own, it keeps the item's own-language title, overview and tagline. getAdminCatalogCapabilities reports item_metadata_reset when reset is accepted; a server without it rejects reset with 422"`
+		Mode string `json:"mode,omitempty" enum:"quick,complete,reset" default:"quick" doc:"quick rescans the item's folder and refreshes its metadata; complete rebuilds the item from its files first; reset is a quick refresh that also clears the item's field locks and every field its providers have no value for, and fails without changing the item when a provider lookup, search or fallback-language lookup fails for any reason other than a not-found answer or an enrichment provider whose key is missing or rejected, or when the item is pinned unmatched. A reset of one season or episode of a series that uses its own episode order answers 422 with the field code reordered_series on body.mode, before any job is queued; reset the series instead. Through a library whose metadata language is not the item's own, it keeps the item's own-language title, overview and tagline. getAdminCatalogCapabilities reports item_metadata_reset when reset is accepted; a server without it rejects reset with 422"`
 	}
 }
 
@@ -80,7 +85,11 @@ func (reg *Registry) refreshAdminItemMetadata(ctx context.Context, in *AdminItem
 		return nil, unavailable("item metadata")
 	}
 	claims := claimsFrom(ctx)
-	job, err := reg.deps.AdminItemMetadata.CreateItemMetadataRefresh(ctx, in.ID, adminjob.ItemRefreshMode(in.Body.Mode), claims.UserID)
+	payload, err := reg.deps.AdminItemMetadata.ResolveItemMetadataRefresh(ctx, in.ID, adminjob.ItemRefreshMode(in.Body.Mode))
+	if err != nil {
+		return nil, itemRefreshProblem(err)
+	}
+	job, err := reg.deps.AdminItemMetadata.QueueItemMetadataRefresh(ctx, payload, claims.UserID)
 	if err != nil {
 		return nil, collectionProblem(err)
 	}
@@ -89,6 +98,18 @@ func (reg *Registry) refreshAdminItemMetadata(ctx context.Context, in *AdminItem
 	actingAdmin, _ := apimw.ActingAdmin(ctx)
 	return &AdminCatalogJobAcceptedOutput{Location: Prefix + "/admin/jobs/" + job.ID, RetryAfter: "5", Body: reg.adminTaskJobOf(ctx, job, actingAdmin)}, nil
 }
+
+// itemRefreshProblem answers a refresh that does not resolve. A reset of one
+// season or episode of a series with its own episode order is refused on
+// the mode: resetting the series works.
+func itemRefreshProblem(err error) *Problem {
+	if errors.Is(err, metadata.ErrResetReorderedChild) {
+		return validationProblem(locationBody+".mode", codeReorderedSeries,
+			"This series uses its own episode order. Reset the whole series instead of one season or episode.")
+	}
+	return collectionProblem(err)
+}
+
 func (reg *Registry) updateAdminItemMetadata(ctx context.Context, in *AdminItemMetadataUpdateInput) (*CatalogItemDetailOutput, error) {
 	if reg.deps.AdminItemMetadata == nil {
 		return nil, unavailable("item metadata")

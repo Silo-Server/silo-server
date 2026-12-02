@@ -50,8 +50,9 @@ type childLockedColumn struct {
 	empty  string
 }
 
-// Artwork locks on the parent series instead, and numbers can't lock because
-// refreshes find these rows by them. Seasons have no runtime.
+// Numbers can't lock because refreshes find these rows by them. Seasons have
+// no runtime. Artwork locks per slot (seasonArtworkLocks, episodeArtworkLocks);
+// FieldImages locks on the parent series instead.
 var (
 	seasonLockedColumns = []childLockedColumn{
 		{childColumnTitle, fieldNameLocked, sqlDefaultSeasonTitle},
@@ -64,6 +65,13 @@ var (
 		{columnAirDate, fieldReleaseDatesLocked, sqlNull},
 		{childColumnRuntime, fieldRuntimeLocked, sqlNull},
 	}
+)
+
+// The image slots a season or episode shows, each with its own lock. The
+// artwork upserts read them (childSlotLockedSQL), not lockedAssignments.
+var (
+	seasonArtworkLocks  = []int{fieldPosterLocked, fieldBackdropLocked}
+	episodeArtworkLocks = []int{fieldStillLocked}
 )
 
 // The title details only an admin writes on a season or episode. No refresh
@@ -91,12 +99,18 @@ func joinColumns(columns []childLockedColumn, sep string, render func(childLocke
 	return strings.Join(rendered, sep)
 }
 
-// lockableFields keeps the requested locks that columns can honor.
-func lockableFields(fields []int, columns []childLockedColumn) []int {
+// lockableFields keeps the requested locks that columns or the row's image
+// slots (artwork) can honor.
+func lockableFields(fields []int, columns []childLockedColumn, artwork []int) []int {
 	kept := []int{}
 	for _, c := range columns {
 		if slices.Contains(fields, c.field) {
 			kept = append(kept, c.field)
+		}
+	}
+	for _, field := range artwork {
+		if slices.Contains(fields, field) {
+			kept = append(kept, field)
 		}
 	}
 	return kept

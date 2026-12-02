@@ -60,8 +60,9 @@ collection:
 ```
 
 The list holds 1 to 30 entries with no collection twice. An administrator row
-(`createAdminSection`, `updateAdminSection`, `bulkCreateAdminSections`) lists server collections
-only and answers `422` for a `user_collection_id`; a profile's own row may mix its visible personal
+(`createAdminSection`, `updateAdminSection`, `bulkCreateAdminSections`, and the preview
+`previewAdminSection`) lists server collections only and answers `422` for a
+`user_collection_id`; a profile's own row may mix its visible personal
 collections with server collections. A row of collections can't be the hero banner: saving one
 with `featured: true` stores it as not featured.
 
@@ -224,11 +225,13 @@ parameters, so an older server answers a prefetch read with `422`.
 `GET /api/v2/catalog/filters` (`getCatalogFilters`) lists the facet values of a
 scope. The `technical` lists (resolutions, audio languages, and subtitle
 languages) come from the scope's files, and building them reads every present
-file in the scope. Each node keeps them for five minutes, keyed by the scope's
-full SQL and arguments like the typeahead lists below, so viewers with
-different access never share them. A value that only a newly added or removed
-file brings or takes away can take up to five minutes to appear in or leave
-`technical`. The other lists are read on every request. Pass
+file in the scope. Resolutions are listed highest first (4320p, 2160p, 1080p,
+720p, 480p). Labels that share a rank, such as 2160p and 4k, are in text
+order, and labels with no rank come last. Each node keeps them for five
+minutes, keyed by the scope's full SQL and arguments like the typeahead lists
+below, so viewers with different access never share them. A value that only a
+newly added or removed file brings or takes away can take up to five minutes to
+appear in or leave `technical`. The other lists are read on every request. Pass
 `skip_technical=true` when a screen does not show the technical lists. The
 audio and subtitle language lists of the Jellyfin-compatible `/Items/Filters2`
 share these cached lists.

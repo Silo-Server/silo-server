@@ -653,19 +653,23 @@ func (r *ItemRepository) upsert(ctx context.Context, execer itemExecer, item *mo
 // itemArtworkAssignments keeps an item's artwork slots that an admin pick
 // locked after the writer read the item; see lockedArtworkAssignments.
 var itemArtworkAssignments = func() string {
-	locked := imagesLockedSQL("media_items.locked_fields")
-	slots := [][]string{
-		{"poster_path", "poster_source_path", "poster_thumbhash"},
-		{"backdrop_path", "backdrop_source_path", "backdrop_thumbhash"},
-		{"logo_path", "logo_source_path"},
-		{"banner_path", "banner_source_path", "banner_thumbhash"},
-		{"thumb_path", "thumb_source_path", "thumb_thumbhash"},
-		{"clearart_path", "clearart_source_path"},
-		{"disc_path", "disc_source_path"},
+	const lockedFields = "media_items.locked_fields"
+	// Banner, thumb, clear art and disc art have no lock of their own.
+	slots := []struct {
+		locked  string
+		columns []string
+	}{
+		{itemSlotLockedSQL(lockedFields, fieldPosterLocked), []string{"poster_path", "poster_source_path", "poster_thumbhash"}},
+		{itemSlotLockedSQL(lockedFields, fieldBackdropLocked), []string{"backdrop_path", "backdrop_source_path", "backdrop_thumbhash"}},
+		{itemSlotLockedSQL(lockedFields, fieldLogoLocked), []string{"logo_path", "logo_source_path"}},
+		{imagesLockedSQL(lockedFields), []string{"banner_path", "banner_source_path", "banner_thumbhash"}},
+		{imagesLockedSQL(lockedFields), []string{"thumb_path", "thumb_source_path", "thumb_thumbhash"}},
+		{imagesLockedSQL(lockedFields), []string{"clearart_path", "clearart_source_path"}},
+		{imagesLockedSQL(lockedFields), []string{"disc_path", "disc_source_path"}},
 	}
 	assignments := make([]string, len(slots))
 	for i, slot := range slots {
-		assignments[i] = lockedArtworkAssignments("media_items", locked, slot...)
+		assignments[i] = lockedArtworkAssignments("media_items", slot.locked, slot.columns...)
 	}
 	return strings.Join(assignments, ",\n\t\t\t")
 }()
@@ -2863,10 +2867,10 @@ func (r *ItemRepository) UpdateMetadata(ctx context.Context, contentID string, u
 
 // UpdateProvisionalArtwork applies upd, an artwork-only update, to the item
 // read describes while that item is still pending, unmatched or ambiguous,
-// its images lock is as read had it, and each poster, backdrop or logo slot upd
-// writes still has read's source. A match, an Identify, or an admin's artwork
-// pick or lock that committed since the read wins: nothing is written and it
-// returns false.
+// and each poster, backdrop or logo slot upd writes still has read's source
+// and is locked or unlocked as read had it. A match, an Identify, or an
+// admin's artwork pick or lock that committed since the read wins: nothing is
+// written and it returns false.
 func (r *ItemRepository) UpdateProvisionalArtwork(ctx context.Context, read *models.MediaItem, upd *MetadataUpdate) (bool, error) {
 	contentID := read.ContentID
 	tx, err := r.pool.Begin(ctx)
@@ -2882,20 +2886,26 @@ func (r *ItemRepository) UpdateProvisionalArtwork(ctx context.Context, read *mod
 		}
 		return &source
 	}
+	readLocked := func(slotField int) bool { return artworkSlotLocked(read.LockedFields, slotField) }
+	// slotUnchanged holds while sourceColumn still has the source bound to
+	// $sourceArg and the slot is locked as $lockedArg says.
+	slotUnchanged := func(sourceColumn string, sourceArg, slotField, lockedArg int) string {
+		return fmt.Sprintf("($%[2]d::text IS NULL OR (COALESCE(%[1]s, '') = $%[2]d AND COALESCE(%[3]s, false) = $%[4]d))",
+			sourceColumn, sourceArg, itemSlotLockedSQL("locked_fields", slotField), lockedArg)
+	}
 	var one int
 	err = tx.QueryRow(ctx, `
 		SELECT 1 FROM media_items
 		WHERE content_id = $1
 		  AND lower(trim(status)) IN ('pending', 'unmatched', 'ambiguous')
-		  AND ($2::text IS NULL OR COALESCE(poster_source_path, '') = $2)
-		  AND ($3::text IS NULL OR COALESCE(backdrop_source_path, '') = $3)
-		  AND ($4::text IS NULL OR COALESCE(logo_source_path, '') = $4)
-		  AND COALESCE(`+imagesLockedSQL("locked_fields")+`, false) = $5
+		  AND `+slotUnchanged(artworkPosterSourceColumn, 2, fieldPosterLocked, 5)+`
+		  AND `+slotUnchanged(artworkBackdropSourceColumn, 3, fieldBackdropLocked, 6)+`
+		  AND `+slotUnchanged(artworkLogoSourceColumn, 4, fieldLogoLocked, 7)+`
 		FOR UPDATE`, contentID,
 		expected(upd.PosterSourcePath, read.PosterSourcePath),
 		expected(upd.BackdropSourcePath, read.BackdropSourcePath),
 		expected(upd.LogoSourcePath, read.LogoSourcePath),
-		slices.Contains(read.LockedFields, fieldImagesLocked),
+		readLocked(fieldPosterLocked), readLocked(fieldBackdropLocked), readLocked(fieldLogoLocked),
 	).Scan(&one)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil

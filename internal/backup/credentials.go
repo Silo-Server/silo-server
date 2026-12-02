@@ -71,6 +71,13 @@ type scrubSpec struct {
 	// fromLive are the columns that say where the service is and how this
 	// server signs in to it, taken from the live row with the same key.
 	fromLive []string
+	// fromLiveRefs are fromLive columns that name a row of another table
+	// (column -> "table.key"). One takes the live value when it is NULL or
+	// names a row the restored table has. Otherwise the live choice can't be
+	// kept and the backup's was replaced, so the row gets neither: the
+	// column is cleared, the row turned off, and it is reported in
+	// result.Limited.
+	fromLiveRefs map[string]string
 	// cleared is the value, as SQL, each credential column gets where the
 	// live server has no such row.
 	cleared map[string]string
@@ -147,8 +154,10 @@ const (
 	columnInstallation  = "plugin_installation_id"
 	columnProfileID     = "profile_id"
 	columnBaseURL       = "base_url"
+	columnPluginConfig  = "plugin_config"
 	columnAPIKeyRef     = "api_key_ref" //nolint:gosec // G101: a column name, not a credential
 	columnURL           = "url"
+	columnBorrowedFrom  = "request_integration_id"
 )
 
 // ownerCarried is the SQL condition, over the live row r, that the account
@@ -421,9 +430,20 @@ var secretTables = []secretTable{
 		key: "id", fromLive: []string{columnBaseURL, columnAPIKeyRef}, cleared: map[string]string{columnAPIKeyRef: "''"},
 		describe: `format('autoscan connection %s %L', t.id, t.name)`,
 	}},
+	// Whether a connection borrows a request server's URL and key belongs
+	// with its own URL and key, so it comes from the live row too. When the
+	// live row borrows a request server the backup doesn't have, the
+	// backup's borrow was replaced, so the connection borrows nothing and is
+	// turned off until an administrator points it somewhere again.
+	{name: "issue_tracker_connections", handling: secretScrubbed, why: "issue tracker connections' API keys and settings", scrub: &scrubSpec{
+		key: "id", fromLive: []string{columnBaseURL, "api_key_ciphertext", "config_ciphertext", "secrets_url", columnBorrowedFrom},
+		fromLiveRefs: map[string]string{columnBorrowedFrom: "request_integrations.id"},
+		cleared:      map[string]string{"api_key_ciphertext": "''", "config_ciphertext": "''", "secrets_url": "''", columnBorrowedFrom: "NULL"}, off: columnEnabled,
+		describe: `format('issue tracker connection %s %L', t.id, t.name)`,
+	}},
 	{name: "request_integrations", handling: secretScrubbed, why: "request integrations' API keys", scrub: &scrubSpec{
-		key: "id", fromLive: []string{columnBaseURL, columnAPIKeyRef, "plugin_config"},
-		cleared: map[string]string{columnAPIKeyRef: "''", "plugin_config": "'{}'"}, off: columnEnabled,
+		key: "id", fromLive: []string{columnBaseURL, columnAPIKeyRef, columnPluginConfig},
+		cleared: map[string]string{columnAPIKeyRef: "''", columnPluginConfig: "'{}'"}, off: columnEnabled,
 		describe: `format('request integration %s %L', t.id, t.name)`,
 	}},
 	{name: tableLibraryCollections, handling: secretRestored, why: urlSlug},
@@ -769,65 +789,6 @@ func readLiveCredentials(ctx context.Context, liveURL string, tables []secretTab
 		return nil
 	})
 	return state, err
-}
-
-// scrubInto runs in the restored database: each row takes its address and
-// credentials from the live row with its key (live, a JSON array), and a
-// row the live server does not have gets its credentials cleared and is
-// turned off; those with any credential are reported in result.Cleared.
-// Only the columns the restored schema has are written: a backup taken
-// before a credential column was added has no such credential to clear.
-func (t secretTable) scrubInto(ctx context.Context, tx pgx.Tx, live string, result *CarriedCredentials) error {
-	s := t.scrub
-	columns, err := tableColumns(ctx, tx, t.name)
-	if err != nil {
-		return err
-	}
-	has := func(col string) bool { return slices.Contains(columns, col) }
-	rows := fmt.Sprintf(`json_populate_recordset(NULL::%s, $1::json) r`, t.name)
-	var set []string
-	for _, col := range slices.DeleteFunc(slices.Clone(s.fromLive), func(col string) bool { return !has(col) }) {
-		set = append(set, fmt.Sprintf("%s = r.%s", col, col))
-	}
-	if len(set) > 0 {
-		if _, err := tx.Exec(ctx, fmt.Sprintf(`UPDATE %s t SET %s FROM %s WHERE t.%s = r.%s`,
-			t.name, strings.Join(set, ", "), rows, s.key, s.key), live); err != nil {
-			return err
-		}
-	}
-	absent := fmt.Sprintf(`NOT EXISTS (SELECT 1 FROM %s WHERE r.%s = t.%s)`, rows, s.key, s.key)
-	var holds []string
-	set = set[:0]
-	for _, col := range slices.Sorted(maps.Keys(s.cleared)) {
-		if has(col) {
-			set = append(set, fmt.Sprintf("%s = %s", col, s.cleared[col]))
-			holds = append(holds, fmt.Sprintf("t.%s IS DISTINCT FROM %s", col, s.cleared[col]))
-		}
-	}
-	if len(holds) > 0 {
-		cleared, err := collectStrings(ctx, tx, fmt.Sprintf(`SELECT %s FROM %s t WHERE %s AND (%s)`,
-			s.describe, t.name, absent, strings.Join(holds, " OR ")), live)
-		if err != nil {
-			return err
-		}
-		result.Cleared = append(result.Cleared, cleared...)
-	}
-	if s.off != "" && has(s.off) {
-		set = append(set, s.off+" = false")
-	}
-	if len(set) == 0 {
-		return nil
-	}
-	_, err = tx.Exec(ctx, fmt.Sprintf(`UPDATE %s t SET %s WHERE %s`, t.name, strings.Join(set, ", "), absent), live)
-	return err
-}
-
-// tableColumns lists the written columns of table, in order.
-func tableColumns(ctx context.Context, tx pgx.Tx, table string) ([]string, error) {
-	return collectStrings(ctx, tx, `
-		SELECT attname::text FROM pg_attribute
-		WHERE attrelid = $1::regclass AND attnum > 0 AND NOT attisdropped AND attgenerated = ''
-		ORDER BY attnum`, table)
 }
 
 // carry runs in the restored database: it deletes the restored credentials

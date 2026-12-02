@@ -481,6 +481,9 @@ const (
 	// codeKeyEnrolled: the public key is already enrolled on this server, so
 	// the app makes a new one (docs/auth-api.md, "App codes").
 	codeKeyEnrolled = "key_enrolled"
+	// codeReorderedSeries refuses a change to one season or episode that
+	// only the whole series can take, because it uses its own episode order.
+	codeReorderedSeries = "reordered_series"
 
 	locationBody     = "body"
 	locationBodyFile = "body.file"

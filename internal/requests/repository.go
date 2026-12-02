@@ -1271,10 +1271,22 @@ func (r *Repository) deleteIntegration(ctx context.Context, tx pgx.Tx, id string
 		return fmt.Errorf("lock request integration: %w", err)
 	}
 
+	// A server whose plugin was installed again is rebound first, as the
+	// lifecycle hook would, so a delete that runs before the hook refuses
+	// while the reinstalled plugin still tracks its requests.
+	if _, err := rebindOrphanedIntegrations(ctx, tx, &id); err != nil {
+		return err
+	}
+	unbound, err := integrationUnbound(ctx, tx, id)
+	if err != nil {
+		return err
+	}
+
 	// An enabled server can still finish its queued and downloading targets,
 	// so it is kept until they do. A disabled one is never asked about them
-	// again (statusCheckable), so refusing would keep it forever: its live
-	// targets fail instead, below, and their requests can be retried.
+	// again (statusCheckable), and no plugin reports on an unbound one, so
+	// refusing would keep it forever: its live targets fail instead, below,
+	// and their requests can be retried.
 	var liveRequests int
 	if err := tx.QueryRow(ctx, `
 		SELECT count(DISTINCT request_id) FROM media_request_targets
@@ -1358,7 +1370,7 @@ func (r *Repository) deleteIntegration(ctx context.Context, tx pgx.Tx, id string
 
 	// Checked after the routes: disabling a server a route still sends to
 	// would not let its delete through, so it is not the advice to give.
-	if liveRequests > 0 && enabled {
+	if liveRequests > 0 && enabled && !unbound {
 		detail := "1 request is still in progress on this server. Let it finish, or disable the server first: deleting a disabled server marks it failed so it can be retried."
 		if liveRequests > 1 {
 			detail = strconv.Itoa(liveRequests) + " requests are still in progress on this server. Let them finish, or disable the server first: deleting a disabled server marks them failed so they can be retried."

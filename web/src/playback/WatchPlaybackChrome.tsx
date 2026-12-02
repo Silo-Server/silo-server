@@ -58,6 +58,7 @@ import { lastBufferingMode, rememberBufferingMode } from "@/player/buffering-mod
 import { useCurrentProfile } from "@/hooks/useCurrentProfile";
 import { useViewTransitionNavigate } from "@/hooks/useViewTransition";
 import { PlayerConfigProvider, type PlayerConfig } from "@/player/context/PlayerConfigContext";
+import { WatchIssueReport } from "./WatchIssueReport";
 import type { BufferingMode } from "@/player/buffering-quality";
 import type {
   EpisodeRef,
@@ -1305,29 +1306,36 @@ function WatchPlaybackHostContent() {
     <PlayerConfigProvider config={playerConfig}>
       {(isForeground || isPostRoll) && <WatchPlaybackTitle title={activeItem.title} />}
       <Suspense fallback={isForeground || isPostRoll ? <PlaybackPreparingScreen /> : null}>
-        <WatchPage
-          {...watchPageProps}
-          maxBitrateKbps={maxBitrateKbps ?? null}
-          networkTier={networkTier}
-          introSkipMode={introSkipMode}
-          showMarkerConfidence={showMarkerConfidence}
-          showMarkerSource={showMarkerSource}
-          bufferingMode={bufferingMode}
-          autoSkipRecap={autoSkipRecap}
-          canEditMarkers={canEditMarkers}
-          playbackRequestKey={requestKeyValue}
-          onNavigateEpisode={handleNavigateEpisode}
-          onEnded={handleEnded}
-          onExit={handleExit}
-          onMinimize={handleMinimize}
-          displayMode={playerDisplayMode}
-          autoEnterPictureInPicture={state.autoEnterPictureInPicture}
-          onPictureInPictureChange={handlePictureInPictureChange}
-          onPlaybackStateChange={handlePlaybackStateChange}
-          onPlaybackTransportReady={handlePlaybackTransportReady}
-          seekIntervals={{ back: seekPreferences.skipBack, forward: seekPreferences.skipForward }}
-          onReturnFromPostRoll={isPostRoll ? handleReturnFromPostRoll : undefined}
-        />
+        <WatchIssueReport
+          kind={watchPageProps.reportKind}
+          contentId={watchPageProps.contentId}
+          title={watchPageProps.title}
+          seriesContext={watchPageProps.seriesContext}
+        >
+          <WatchPage
+            {...watchPageProps}
+            maxBitrateKbps={maxBitrateKbps ?? null}
+            networkTier={networkTier}
+            introSkipMode={introSkipMode}
+            showMarkerConfidence={showMarkerConfidence}
+            showMarkerSource={showMarkerSource}
+            bufferingMode={bufferingMode}
+            autoSkipRecap={autoSkipRecap}
+            canEditMarkers={canEditMarkers}
+            playbackRequestKey={requestKeyValue}
+            onNavigateEpisode={handleNavigateEpisode}
+            onEnded={handleEnded}
+            onExit={handleExit}
+            onMinimize={handleMinimize}
+            displayMode={playerDisplayMode}
+            autoEnterPictureInPicture={state.autoEnterPictureInPicture}
+            onPictureInPictureChange={handlePictureInPictureChange}
+            onPlaybackStateChange={handlePlaybackStateChange}
+            onPlaybackTransportReady={handlePlaybackTransportReady}
+            seekIntervals={{ back: seekPreferences.skipBack, forward: seekPreferences.skipForward }}
+            onReturnFromPostRoll={isPostRoll ? handleReturnFromPostRoll : undefined}
+          />
+        </WatchIssueReport>
       </Suspense>
       {isPostRoll && (
         <LocalErrorBoundary onError={handlePostRollUnavailable}>

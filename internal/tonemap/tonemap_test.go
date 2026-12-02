@@ -213,3 +213,24 @@ func TestIntelFilterScalesHDRBeforeOpenCL(t *testing.T) {
 		}
 	}
 }
+
+func TestCUDAInitDeviceArgs(t *testing.T) {
+	tests := []struct {
+		name   string
+		alias  string
+		device string
+		want   string
+	}{
+		{name: "default device", alias: "cu", device: "", want: "-init_hw_device cuda=cu"},
+		{name: "blank device", alias: "cu", device: "   ", want: "-init_hw_device cuda=cu"},
+		{name: "index device", alias: "cu", device: "1", want: "-init_hw_device cuda=cu:1"},
+		{name: "uuid device", alias: "cu", device: " GPU-1234 ", want: "-init_hw_device cuda=cu:GPU-1234"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := strings.Join(CUDAInitDeviceArgs(tt.alias, tt.device), " "); got != tt.want {
+				t.Fatalf("CUDAInitDeviceArgs(%q, %q) = %q, want %q", tt.alias, tt.device, got, tt.want)
+			}
+		})
+	}
+}

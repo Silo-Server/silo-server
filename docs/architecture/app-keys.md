@@ -478,7 +478,7 @@ an own-only decision without its check, and a decision on a public or
 acting-admin operation, where no gate reads it (a grant is never redeemed on an
 administrator's account, and a promotion revokes the account's keys).
 `TestEveryOperationDecidesForGrantedApps` fails by name on an operation with no
-decision. Today 202 operations are allowed, 19 own-only and 228 refused,
+decision. Today 203 operations are allowed, 19 own-only and 246 refused,
 and none is left undecided. An
 operation refused or own-only for any judged kind declares 403 in the
 document. A capability read never reports as allowed an action whose
@@ -621,7 +621,11 @@ request.
 The handler checks that need only this fact read the claim
 (`sessionReachesOtherDevices`, `otherDevicesRule`, `grantedAppStreamError`).
 `grantedAppStreamError` runs on the media routes before the playback session
-is looked up, so a refused request loads, rebuilds and encodes nothing.
+is looked up, so a refused request loads, rebuilds and encodes nothing. It
+also runs before the deny marker is answered: that answer tells the stream's
+account and profile how it ended (410) and anyone else 404, so such a session
+gets the same 403 for every stream it did not start, ended or not, and 410
+only for its own.
 Checks that re-read the session under a lock inside a transaction
 (`SessionAllows` and its callers) still read the row.
 
