@@ -478,7 +478,7 @@ an own-only decision without its check, and a decision on a public or
 acting-admin operation, where no gate reads it (a grant is never redeemed on an
 administrator's account, and a promotion revokes the account's keys).
 `TestEveryOperationDecidesForGrantedApps` fails by name on an operation with no
-decision. Today 202 operations are allowed, 19 own-only and 228 refused,
+decision. Today 203 operations are allowed, 19 own-only and 246 refused,
 and none is left undecided. An
 operation refused or own-only for any judged kind declares 403 in the
 document. A capability read never reports as allowed an action whose

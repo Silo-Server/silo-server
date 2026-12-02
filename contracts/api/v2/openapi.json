@@ -108778,6 +108778,12 @@
           "admin-catalog"
         ],
         "x-silo-class": "permission_gated",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "verdict": "refused",
+            "reason": "refused for now: catalog edits under a delegated permission"
+          }
+        },
         "x-silo-permission": "metadata_curation",
         "x-silo-service-backed": true
       },
@@ -109028,6 +109034,12 @@
         "x-silo-class": "permission_gated",
         "x-silo-demo-restricted": true,
         "x-silo-guarded": true,
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "verdict": "refused",
+            "reason": "refused for now: catalog edits under a delegated permission"
+          }
+        },
         "x-silo-permission": "metadata_curation",
         "x-silo-retry-safety": "non_retryable",
         "x-silo-service-backed": true
@@ -109228,6 +109240,12 @@
         ],
         "x-silo-class": "permission_gated",
         "x-silo-demo-restricted": true,
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "verdict": "refused",
+            "reason": "refused for now: catalog edits under a delegated permission"
+          }
+        },
         "x-silo-permission": "metadata_curation",
         "x-silo-retry-safety": "natural_idempotent",
         "x-silo-service-backed": true
@@ -109400,6 +109418,12 @@
           "admin-catalog"
         ],
         "x-silo-class": "permission_gated",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "verdict": "refused",
+            "reason": "refused for now: catalog edits under a delegated permission"
+          }
+        },
         "x-silo-permission": "metadata_curation",
         "x-silo-service-backed": true
       },
@@ -109650,6 +109674,12 @@
         "x-silo-class": "permission_gated",
         "x-silo-demo-restricted": true,
         "x-silo-guarded": true,
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "verdict": "refused",
+            "reason": "refused for now: catalog edits under a delegated permission"
+          }
+        },
         "x-silo-permission": "metadata_curation",
         "x-silo-retry-safety": "non_retryable",
         "x-silo-service-backed": true
@@ -119445,6 +119475,12 @@
           "admin-catalog"
         ],
         "x-silo-class": "permission_gated",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "verdict": "refused",
+            "reason": "refused for now: catalog edits under a delegated permission"
+          }
+        },
         "x-silo-permission": "metadata_curation",
         "x-silo-service-backed": true
       }
@@ -209648,6 +209684,12 @@
           "issues"
         ],
         "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "verdict": "refused",
+            "reason": "refused by decision: issue reports go to the server's administrators, and can be shared with an outside tracker, so they stay with the person's own apps"
+          }
+        },
         "x-silo-service-backed": true
       },
       "post": {
@@ -209840,6 +209882,12 @@
         ],
         "x-silo-class": "profile_scoped",
         "x-silo-demo-restricted": true,
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "verdict": "refused",
+            "reason": "refused by decision: issue reports go to the server's administrators, and can be shared with an outside tracker, so they stay with the person's own apps"
+          }
+        },
         "x-silo-retry-safety": "unique_constraint",
         "x-silo-service-backed": true
       }
@@ -210052,6 +210100,12 @@
         ],
         "x-silo-class": "profile_scoped",
         "x-silo-conditional": true,
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "verdict": "refused",
+            "reason": "refused by decision: issue reports go to the server's administrators, and can be shared with an outside tracker, so they stay with the person's own apps"
+          }
+        },
         "x-silo-service-backed": true
       }
     },
@@ -210208,6 +210262,12 @@
         ],
         "x-silo-class": "profile_scoped",
         "x-silo-demo-restricted": true,
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "verdict": "refused",
+            "reason": "refused by decision: issue reports go to the server's administrators, and can be shared with an outside tracker, so they stay with the person's own apps"
+          }
+        },
         "x-silo-retry-safety": "natural_idempotent",
         "x-silo-service-backed": true
       },
@@ -210369,6 +210429,12 @@
           "issues"
         ],
         "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "verdict": "refused",
+            "reason": "refused by decision: issue reports go to the server's administrators, and can be shared with an outside tracker, so they stay with the person's own apps"
+          }
+        },
         "x-silo-service-backed": true
       }
     },
@@ -210572,6 +210638,12 @@
         ],
         "x-silo-class": "profile_scoped",
         "x-silo-demo-restricted": true,
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "verdict": "refused",
+            "reason": "refused by decision: issue reports go to the server's administrators, and can be shared with an outside tracker, so they stay with the person's own apps"
+          }
+        },
         "x-silo-retry-safety": "non_retryable",
         "x-silo-service-backed": true
       }
@@ -210736,6 +210808,12 @@
         ],
         "x-silo-class": "profile_scoped",
         "x-silo-demo-restricted": true,
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "verdict": "refused",
+            "reason": "refused by decision: issue reports go to the server's administrators, and can be shared with an outside tracker, so they stay with the person's own apps"
+          }
+        },
         "x-silo-retry-safety": "natural_idempotent",
         "x-silo-service-backed": true
       }
@@ -210900,6 +210978,12 @@
         ],
         "x-silo-class": "profile_scoped",
         "x-silo-demo-restricted": true,
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "verdict": "refused",
+            "reason": "refused by decision: issue reports go to the server's administrators, and can be shared with an outside tracker, so they stay with the person's own apps"
+          }
+        },
         "x-silo-retry-safety": "natural_idempotent",
         "x-silo-service-backed": true
       }

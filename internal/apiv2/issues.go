@@ -279,7 +279,7 @@ func registerIssues(reg *Registry) {
 }
 
 func issueOp(method, path, id, summary string) Operation {
-	o := Operation{Operation: humaOp(method, Prefix+path, id, issuesTag, summary), Class: ClassProfileScoped, ServiceBacked: true}
+	o := Operation{Operation: humaOp(method, Prefix+path, id, issuesTag, summary), Class: ClassProfileScoped, ServiceBacked: true, Origins: grantedRefusedIssueReports}
 	o.Errors = []int{http.StatusNotFound, http.StatusConflict, http.StatusTooManyRequests}
 	if method != http.MethodGet {
 		o.DemoRestricted = true

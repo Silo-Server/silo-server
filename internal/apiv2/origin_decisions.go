@@ -189,6 +189,7 @@ const (
 	reasonRefusedOtherProfiles    = "refused by decision: it is about the account's other profiles"
 	reasonRefusedTasteSeed        = "refused by decision: it records up to 200 picks as the profile's favorites at once and, when any is new, refreshes the profile's taste in one of the few immediate refreshes each API process runs at a time, or queues the refresh when none is free; such a session adds favorites one at a time instead"
 	reasonRefusedImpersonationEnd = "refused by decision: such a session is never a View as user session"
+	reasonRefusedIssueReports     = "refused by decision: issue reports go to the server's administrators, and can be shared with an outside tracker, so they stay with the person's own apps"
 )
 
 // Decisions shared by whole families: what a session another app's key
@@ -272,6 +273,7 @@ var (
 	grantedRefusedOtherProfiles    = grantedApp(decideRefused(reasonRefusedOtherProfiles))
 	grantedRefusedTasteSeed        = grantedApp(decideRefused(reasonRefusedTasteSeed))
 	grantedRefusedImpersonationEnd = grantedApp(decideRefused(reasonRefusedImpersonationEnd))
+	grantedRefusedIssueReports     = grantedApp(decideRefused(reasonRefusedIssueReports))
 )
 
 // extOriginDecisions documents OriginDecisions as {kind: {verdict, reason,

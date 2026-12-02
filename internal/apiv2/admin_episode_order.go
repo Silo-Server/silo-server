@@ -94,7 +94,7 @@ type AdminEpisodeOrderSaveInput struct {
 
 func registerAdminEpisodeOrder(reg *Registry) {
 	op := func(method, suffix, id, summary string) Operation {
-		return Operation{Operation: humaOp(method, Prefix+"/admin/items/{id}/episode-order"+suffix, id, "admin-catalog", summary), Class: ClassPermissionGated, Permission: policy.PermissionMetadataCuration, ServiceBacked: true, DemoRestricted: method == http.MethodPut, RetrySafety: RetrySafetyNonRetryable}
+		return Operation{Operation: humaOp(method, Prefix+"/admin/items/{id}/episode-order"+suffix, id, "admin-catalog", summary), Class: ClassPermissionGated, Permission: policy.PermissionMetadataCuration, ServiceBacked: true, DemoRestricted: method == http.MethodPut, RetrySafety: RetrySafetyNonRetryable, Origins: grantedRefusedCatalogEdit}
 	}
 	get := op(http.MethodGet, "", "getAdminEpisodeOrder", "Read a series' episode order and the orders its providers offer.")
 	get.RetrySafety = ""
@@ -302,7 +302,7 @@ type AdminCustomSeasonsSaveInput struct {
 
 func registerAdminCustomSeasons(reg *Registry) {
 	op := func(method, id, summary string) Operation {
-		return Operation{Operation: humaOp(method, Prefix+"/admin/items/{id}/custom-seasons", id, "admin-catalog", summary), Class: ClassPermissionGated, Permission: policy.PermissionMetadataCuration, ServiceBacked: true, DemoRestricted: method == http.MethodPut, RetrySafety: RetrySafetyNonRetryable}
+		return Operation{Operation: humaOp(method, Prefix+"/admin/items/{id}/custom-seasons", id, "admin-catalog", summary), Class: ClassPermissionGated, Permission: policy.PermissionMetadataCuration, ServiceBacked: true, DemoRestricted: method == http.MethodPut, RetrySafety: RetrySafetyNonRetryable, Origins: grantedRefusedCatalogEdit}
 	}
 	get := op(http.MethodGet, "getAdminCustomSeasons", "Read a series' arranged seasons, or a starting arrangement from an episode order.")
 	get.RetrySafety = ""
@@ -313,7 +313,7 @@ func registerAdminCustomSeasons(reg *Registry) {
 	upload := Operation{Operation: humaOp(http.MethodPost, Prefix+"/admin/items/{id}/custom-seasons/posters", "uploadAdminCustomSeasonPoster", "admin-catalog",
 		"Store an uploaded poster for an arranged season without publishing it; saving an arrangement that names it puts it on that season."),
 		Class: ClassPermissionGated, Permission: policy.PermissionMetadataCuration, ServiceBacked: true, DemoRestricted: true,
-		RetrySafety: RetrySafetyNaturalIdempotent, MaxBodyBytes: maxPosterBytes + posterFormOverhead}
+		RetrySafety: RetrySafetyNaturalIdempotent, MaxBodyBytes: maxPosterBytes + posterFormOverhead, Origins: grantedRefusedCatalogEdit}
 	Register(reg, upload, reg.uploadAdminCustomSeasonPoster)
 }
 
