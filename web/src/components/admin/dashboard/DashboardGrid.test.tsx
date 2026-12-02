@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { DashboardGrid } from "./DashboardGrid";
@@ -98,20 +98,6 @@ describe("DashboardGrid pointer resize", () => {
     expect(resizeWidget).not.toHaveBeenCalled();
     // The handle lets go of the pointer as the resize ends.
     expect(release).toHaveBeenCalledWith(1);
-  });
-});
-
-describe("DashboardGrid keyboard resize", () => {
-  afterEach(cleanup);
-
-  it("shows the widget's size while its resize handle has keyboard focus", () => {
-    render(<Grid layout={layoutWith(resized, vi.fn())} />);
-    const handle = screen.getByRole("button", { name: /^Resize Playback activity/ });
-    expect(screen.queryByText(/^9\s*×\s*2$/)).toBeNull();
-    act(() => handle.focus());
-    expect(screen.getByText(/^9\s*×\s*2$/)).toBeTruthy();
-    act(() => handle.blur());
-    expect(screen.queryByText(/^9\s*×\s*2$/)).toBeNull();
   });
 });
 

@@ -18,6 +18,8 @@ import { cn } from "@/lib/utils";
 import { type AutoScrollGesture, useDragAutoScroll } from "./dragAutoScroll";
 import {
   CUSTOMIZE_GRID_CLASS,
+  FOCUSED_HANDLE_BADGE,
+  FOCUSED_HANDLE_OUTLINE,
   GRID_COLUMNS,
   readColumnGapPx,
   readRowGapPx,
@@ -92,7 +94,6 @@ export function DashboardGrid({
   const [addDragId, setAddDragId] = useState<WidgetId | null>(null);
   const [dropIndicator, setDropIndicator] = useState<DropIndicator | null>(null);
   const [resizePreview, setResizePreview] = useState<ResizePreview | null>(null);
-  const [keyboardResizeId, setKeyboardResizeId] = useState<WidgetId | null>(null);
   const [liveMessage, setLiveMessage] = useState("");
   // Widgets that have reported they have nothing to show. Only the ones whose
   // registry entry sets `collapsedRows` act on it; recording every report keeps
@@ -581,7 +582,6 @@ export function DashboardGrid({
           // because its data went quiet would be unresizable.
           const isCollapsed =
             !isCustomizing && widget.collapsedRows !== undefined && collapsedIds.includes(entry.id);
-          const showsSize = isWidgetResizing || keyboardResizeId === entry.id;
           const span = isWidgetResizing ? resizePreview.span : entry.span;
           const rows = isWidgetResizing
             ? resizePreview.rows
@@ -598,7 +598,7 @@ export function DashboardGrid({
               data-widget-id={entry.id}
               data-collapsed={isCollapsed ? "true" : undefined}
               className={cn(
-                "admin-widget",
+                "admin-widget group/widget",
                 span >= 6 && "admin-widget-wide",
                 isCustomizing && "rounded-2xl",
                 draggedId === entry.id && "opacity-40",
@@ -626,7 +626,7 @@ export function DashboardGrid({
                     aria-hidden="true"
                     className={cn(
                       "border-primary/40 pointer-events-none absolute -inset-1 z-10 rounded-2xl border-2 border-dashed",
-                      showsSize && "border-primary/80 border-solid",
+                      isWidgetResizing ? "border-primary/80 border-solid" : FOCUSED_HANDLE_OUTLINE,
                     )}
                   />
 
@@ -685,6 +685,7 @@ export function DashboardGrid({
                   {canResize && (
                     <button
                       type="button"
+                      data-resize-handle
                       aria-label={t("web.admin.dashboard.grid.resizeLabel", { title })}
                       title={t("web.admin.dashboard.grid.resizeHint")}
                       className={cn(
@@ -701,18 +702,16 @@ export function DashboardGrid({
                       onKeyDown={(event) =>
                         handleResizeKeyDown(event, entry.id, entry.span, entry.rows)
                       }
-                      onFocus={(event) =>
-                        event.currentTarget.matches(":focus-visible") &&
-                        setKeyboardResizeId(entry.id)
-                      }
-                      onBlur={() => setKeyboardResizeId(null)}
                     />
                   )}
 
-                  {showsSize && (
+                  {canResize && (
                     <span
                       aria-hidden="true"
-                      className="bg-primary text-primary-foreground pointer-events-none absolute -top-3 left-1/2 z-30 -translate-x-1/2 rounded-full px-2 py-0.5 text-[0.625rem] font-bold whitespace-nowrap tabular-nums shadow-md"
+                      className={cn(
+                        "bg-primary text-primary-foreground pointer-events-none absolute -top-3 left-1/2 z-30 hidden -translate-x-1/2 rounded-full px-2 py-0.5 text-[0.625rem] font-bold whitespace-nowrap tabular-nums shadow-md",
+                        isWidgetResizing ? "block" : FOCUSED_HANDLE_BADGE,
+                      )}
                     >
                       {t("web.admin.dashboard.grid.sizeBadge", {
                         span: span,
