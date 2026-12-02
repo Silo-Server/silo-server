@@ -970,7 +970,9 @@ the caller runs the job elsewhere. A chapter thumbnail job refused for those
 two reasons, or because the node is draining or re-probing its hardware,
 carries reason `transcode_node_unavailable`, which the core's chapter client
 answers by extracting the frame itself under `prefer_transcode_nodes`
-(`chapterthumbs.IsInfrastructureRemoteFailure`). Each job holds its source for its life (a
+(`chapterthumbs.IsInfrastructureRemoteFailure`). After a `409` the core sends
+none of that file's frames to that node for an hour (`chapterthumbs.mountRefusals`):
+a mismatch holds for the node's mount, not for one frame. Each job holds its source for its life (a
 transcode session across FFmpeg restarts and seeks, one remux request, one
 preparation, one trickplay, chapter or sample run) and derives its context from
 it, so a source the core withdraws ends the job (`watchSessionSource` for HLS
