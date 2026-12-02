@@ -259,17 +259,19 @@ func (i *CatalogSearchIndexer) rebuildForSync(ctx context.Context, progress Sear
 // active index. The caller must hold searchIndexMaintenanceLockID.
 //
 // A run starts from the oldest ready events (the anchors, at most
-// settings.SyncBatchSize) and merges every other pending upsert and delete event
-// of the anchors' titles, so a title with many pending events is sent once per
-// run, not once per batch. It reconciles each title the events name against
-// PostgreSQL: a title with a row is upserted, one without is deleted, whatever
-// action the events carry. It marks exactly the events its two reads returned,
-// the anchors and the fan-out, in one statement. An event that commits before
-// the fan-out read is read and marked; one that neither read returns stays
-// pending for the next run. A node lost before the mark commits leaves every
-// event it read pending. Only a failure before the mark (a read, the document
-// load or Meilisearch) backs off the anchors; the merged events keep their
-// attempts and stay pending.
+// settings.SyncBatchSize) and merges other pending upsert and delete events of
+// the anchors' titles, at most searchIndexFanOutBatchMultiple times the batch
+// size of them, so a title with many pending events is sent once per run, not
+// once per batch. It reconciles each title the events name against PostgreSQL: a
+// title with a row is upserted, one without is deleted, whatever action the
+// events carry. It marks exactly the events its two reads returned, the anchors
+// and the fan-out, in one statement, so a run marks at most the anchors plus the
+// cap. A matching event that commits before the fan-out read can be read, and
+// only the events a read returns are marked: one that neither read returns,
+// including one the cap leaves out, stays pending for a later run. A node lost
+// before the mark commits leaves every event it read pending. Only a failure
+// before the mark (a read, the document load or Meilisearch) backs off the
+// anchors; the merged events keep their attempts and stay pending.
 func (i *CatalogSearchIndexer) syncPendingEventsLocked(ctx context.Context, progress SearchIndexProgressReporter, settings CatalogSearchSettings, client *meilisearchClient, state SearchIndexState, stats CatalogSearchIndexSyncStats) (CatalogSearchIndexSyncStats, error) {
 	stats.ActiveIndexUID = state.ActiveIndexUID
 
@@ -289,7 +291,7 @@ func (i *CatalogSearchIndexer) syncPendingEventsLocked(ctx context.Context, prog
 	}
 	anchorIDs := searchIndexEventIDs(anchors)
 
-	ids, titles, err := i.mergePendingEvents(ctx, anchors)
+	ids, titles, err := i.mergePendingEvents(ctx, anchors, searchIndexFanOutBatchMultiple*settings.SyncBatchSize)
 	if err != nil {
 		_ = i.events.MarkFailed(ctx, anchorIDs, err)
 		return stats, err
@@ -326,14 +328,24 @@ func searchIndexEventIDs(events []SearchIndexEvent) []int64 {
 	return ids
 }
 
+// searchIndexFanOutBatchMultiple sets how many other events one run's fan-out
+// read may return, as a multiple of the batch size. The measured backlog head
+// held about 23 more pending events per anchor title, so 25 leaves such a run
+// whole, and an outlier title with a huge backlog costs at most 25 batches of
+// fan-out reads per run. The anchors add one more batch to the mark, so a run
+// marks at most 26 batches. Events the cap leaves out stay pending, because a
+// run marks exactly the events it read.
+const searchIndexFanOutBatchMultiple = 25
+
 // mergePendingEvents returns the IDs a run marks and the titles it reconciles.
-// The IDs are the anchors' followed by those of every other pending upsert and
-// delete event of the anchors' titles. The titles are the distinct non-blank
-// content IDs of the anchors, plus the previous content ID of each rename
-// anchor. Fan-out events name anchor titles only and are never renames, so they
-// add no title and the title set is sized by the anchors. The action of an event
-// does not decide whether its title is upserted or deleted; PostgreSQL does.
-func (i *CatalogSearchIndexer) mergePendingEvents(ctx context.Context, anchors []SearchIndexEvent) ([]int64, []string, error) {
+// The IDs are the anchors' followed by those of up to fanOutLimit other pending
+// upsert and delete events of the anchors' titles, so at most the anchors plus
+// fanOutLimit. The titles are the distinct non-blank content IDs of the anchors,
+// plus the previous content ID of each rename anchor. Fan-out events name anchor
+// titles only and are never renames, so they add no title and the title set is
+// sized by the anchors. The action of an event does not decide whether its title
+// is upserted or deleted; PostgreSQL does.
+func (i *CatalogSearchIndexer) mergePendingEvents(ctx context.Context, anchors []SearchIndexEvent, fanOutLimit int) ([]int64, []string, error) {
 	ids := make([]int64, 0, len(anchors))
 	anchorSet := make(map[int64]struct{}, len(anchors))
 	anchorTitles := make([]string, 0, len(anchors))
@@ -344,7 +356,7 @@ func (i *CatalogSearchIndexer) mergePendingEvents(ctx context.Context, anchors [
 	}
 	anchorTitles = compactNonEmptyStrings(anchorTitles)
 
-	fanOut, err := i.events.ListPendingForTitles(ctx, SearchProviderMeilisearch, anchorTitles)
+	fanOut, err := i.events.ListPendingForTitles(ctx, SearchProviderMeilisearch, anchorTitles, fanOutLimit)
 	if err != nil {
 		return nil, nil, err
 	}

@@ -343,15 +343,19 @@ func (r *SearchIndexEventRepository) ListPending(ctx context.Context, provider s
 	return events, nil
 }
 
-// ListPendingForTitles returns every pending upsert and delete event, ready or
-// backed off, whose content ID is one of contentIDs. It reads only what a sync
-// run merges: the ID, action and content IDs. Rename events are left out: a
-// rename merges into a run only when it is one of the run's own oldest ready
-// events. The result includes the run's own upsert and delete anchors; the
-// caller skips them by ID, so the statement has no parameter-sized filter that a
-// reused generic plan would scan once per row.
-func (r *SearchIndexEventRepository) ListPendingForTitles(ctx context.Context, provider string, contentIDs []string) ([]SearchIndexEvent, error) {
-	if r == nil || r.pool == nil || len(contentIDs) == 0 {
+// ListPendingForTitles returns up to limit pending upsert and delete events,
+// ready or backed off, whose content ID is one of contentIDs. It reads only what
+// a sync run merges: the ID, action and content IDs. Rename events are left out:
+// a rename merges into a run only when it is one of the run's own oldest ready
+// events. Events past limit stay pending for a later run. The result has no
+// order: an ORDER BY would make a reused generic plan walk the ready index and
+// test every row against the whole contentIDs array, or sort every matching row
+// before the first leaves. The result may include some of the run's own upsert
+// and delete anchors and leave others out. The caller skips the ones it gets by
+// ID and already holds the rest, so the statement has no parameter-sized filter
+// that a reused generic plan would scan once per row.
+func (r *SearchIndexEventRepository) ListPendingForTitles(ctx context.Context, provider string, contentIDs []string, limit int) ([]SearchIndexEvent, error) {
+	if r == nil || r.pool == nil || len(contentIDs) == 0 || limit <= 0 {
 		return nil, nil
 	}
 	rows, err := r.pool.Query(ctx, `
@@ -361,7 +365,8 @@ func (r *SearchIndexEventRepository) ListPendingForTitles(ctx context.Context, p
 		  AND processed_at IS NULL
 		  AND action <> 'rename'
 		  AND content_id = ANY($2::text[])
-	`, provider, contentIDs)
+		LIMIT $3
+	`, provider, contentIDs, limit)
 	if err != nil {
 		if isSearchIndexSchemaUnavailable(err) {
 			return nil, nil
@@ -384,25 +389,32 @@ func (r *SearchIndexEventRepository) ListPendingForTitles(ctx context.Context, p
 	return events, nil
 }
 
-// HasPending reports whether any event of provider is pending. It answers the
-// question PendingCount's `> 0` answers, without counting every pending row.
+// HasPending reports whether any event of provider is pending, backed-off ones
+// included. It answers the question PendingCount's `> 0` answers, without
+// counting every pending row. The statement reads the oldest pending row through
+// a scalar subquery, not EXISTS: PostgreSQL drops the ORDER BY and LIMIT inside
+// EXISTS and plans it for the first row, which picks a sequential scan once about
+// 7-9% of the table is pending, while the ORDER BY here can only be served by
+// idx_catalog_search_index_events_ready.
 func (r *SearchIndexEventRepository) HasPending(ctx context.Context, provider string) (bool, error) {
 	if r == nil || r.pool == nil {
 		return false, nil
 	}
-	var exists bool
+	var pending bool
 	err := r.pool.QueryRow(ctx, `
-		SELECT EXISTS (
-			SELECT 1
+		SELECT (
+			SELECT id
 			FROM catalog_search_index_events
 			WHERE provider = $1
 			  AND processed_at IS NULL
-		)
-	`, provider).Scan(&exists)
+			ORDER BY available_at, id
+			LIMIT 1
+		) IS NOT NULL
+	`, provider).Scan(&pending)
 	if isSearchIndexSchemaUnavailable(err) {
 		return false, nil
 	}
-	return exists, err
+	return pending, err
 }
 
 func (r *SearchIndexEventRepository) PendingCount(ctx context.Context, provider string) (int, error) {

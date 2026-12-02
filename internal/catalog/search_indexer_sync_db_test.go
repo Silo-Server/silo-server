@@ -320,6 +320,72 @@ func TestSearchIndexSyncMergesTitlesAcrossBatchesDB(t *testing.T) {
 	})
 }
 
+// One run reads at most 25 times the batch size of the anchors' other events, so
+// a title with a huge backlog costs a bounded read and mark per run. The events
+// the cap leaves out stay pending and later runs clear them. The test pins the
+// multiple itself: the anchors are renames, which the fan-out read never
+// returns, so the first run marks exactly the anchors plus 25 times the batch,
+// and a multiple of 24 or 26 marks a different count.
+func TestSearchIndexSyncCapsFanOutPerRunDB(t *testing.T) {
+	const batch = 2
+	// The approved cap: 25 times the batch size. The test states it rather than
+	// reading the production constant, so a changed multiple fails here.
+	const fanOutCap = 25 * batch
+	// More pending upserts than the cap, with a remainder of 10 so that the
+	// second run's read holds all that is left.
+	const upserts = fanOutCap + 10
+	fx := newSearchSyncFixture(t, batch)
+	fx.addMovie("A", "Title A")
+	// The two oldest ready events are the run's anchors: renames onto A from
+	// titles that have no row, so the run deletes those titles.
+	ids := make([]int64, 0, batch+upserts)
+	for i := range batch {
+		ids = append(ids, fx.addEvent(fx.pool, SearchIndexEventRename, "A", fmt.Sprintf("previous%d", i)))
+	}
+	for range upserts {
+		ids = append(ids, fx.addEvent(fx.pool, SearchIndexEventUpsert, "A", ""))
+	}
+	fx.requireOnlyEvents(ids...)
+	processed := func() int {
+		t.Helper()
+		var n int
+		if err := fx.pool.QueryRow(t.Context(), `
+			SELECT count(*) FROM catalog_search_index_events
+			WHERE starts_with(content_id, $1) AND processed_at IS NOT NULL`, fx.prefix).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+
+	stats, err := fx.run()
+	if err != nil {
+		t.Fatalf("first run: %v", err)
+	}
+	// The run marks the two rename anchors plus what the capped read returned.
+	// The read skips renames and more than fanOutCap upserts match, so it returns
+	// exactly fanOutCap rows whichever the unordered LIMIT picks: the run marks
+	// batch+fanOutCap = 52 events. A multiple of 24 marks 2+48 = 50 and one of 26
+	// marks 2+52 = 54. The uncapped statement marks all 62.
+	const wantMarked = batch + fanOutCap
+	if got := processed(); got != wantMarked {
+		t.Errorf("first run marked %d events, want %d (the anchors plus the cap)", got, wantMarked)
+	}
+	if stats.Events != processed() {
+		t.Errorf("first run reported %d events, want the %d it marked", stats.Events, processed())
+	}
+	if got, want := fx.sentCounts(), map[string]int{"A": 1}; !maps.Equal(got, want) {
+		t.Errorf("documents sent by the first run = %v, want %v", got, want)
+	}
+
+	// The 10 upserts the cap left out remain, which one run's read holds, so the
+	// second run clears them and no third run has work.
+	fx.runUntilCaughtUp()
+	fx.requireProcessed(true, ids...)
+	if got, want := fx.sentCounts(), map[string]int{"A": 2}; !maps.Equal(got, want) {
+		t.Errorf("documents sent over all runs = %v, want %v: one per run", got, want)
+	}
+}
+
 // An event that commits after a run read its titles carries a change the run's
 // documents may not hold, so the run must leave it pending for the next run.
 func TestSearchIndexSyncLeavesALateCommitPendingDB(t *testing.T) {

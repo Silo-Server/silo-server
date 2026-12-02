@@ -119,6 +119,11 @@
 ./internal/catalog TestEpisodeExactTierCursorAndPlanPostgres
 ./internal/catalog TestSearchYearSuffixedTitleIsExactPostgres
 
+# Meilisearch event outbox: the once-a-minute pending check reads the oldest
+# pending row from the ready index, not the processed history, after a burst of
+# events.
+./internal/catalog TestSearchIndexPendingCheckUsesReadyIndexDB
+
 # People search: each query is planned for its own words, exact names rank
 # first, and viewer access applies before the limit.
 ./internal/catalog TestPersonSearchRanksExactNamesFirstWithCustomPlansPostgres
