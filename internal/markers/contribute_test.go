@@ -269,18 +269,22 @@ func TestFailedSubmissionContributorsListsProvidersWithoutAmend(t *testing.T) {
 	}
 }
 
-// The resend pass repeats a manual marker only: a local detection is the auto
-// pass's, and a save already sent it.
+// The resend pass repeats a manual marker only, and only to a provider no
+// correction can carry: a local detection is the auto pass's, and an amend
+// provider's marker is the corrections pass's.
 func TestContributeManualRunSendsOnlyManualMarkers(t *testing.T) {
 	for _, tc := range []struct {
+		name   string
 		source string
+		amend  bool
 		want   int
 	}{
-		{models.MarkerSourceManual, 1},
-		{models.MarkerSourceScanner, 0},
+		{"manual", models.MarkerSourceManual, false, 1},
+		{"scanner", models.MarkerSourceScanner, false, 0},
+		{"manual to an amend provider", models.MarkerSourceManual, true, 0},
 	} {
-		t.Run(tc.source, func(t *testing.T) {
-			sub := &fakeSubmitter{id: "introdb"}
+		t.Run(tc.name, func(t *testing.T) {
+			sub := &fakeSubmitter{id: "introdb", amend: tc.amend}
 			svc := newContribService(sub, fakeConfig{"introdb": {Provider: "introdb", ContributeEnabled: true}}, &fakeRecorder{})
 			outcomes, err := svc.ContributeFile(context.Background(), newContribIntroFile(tc.source), ContributeOptions{Manual: true})
 			if err != nil {

@@ -958,14 +958,15 @@ func (m *failedManual) provider() FailedSubmissionContributor {
 	return providers[0]
 }
 
-// owed reports whether the resend pass offers fileID for kind.
+// owed reports whether the resend pass offers fileID for kind to the one
+// provider.
 func (m *failedManual) owed(fileID int, kind MarkerKind) bool {
 	m.t.Helper()
-	page, err := m.fixture.store.CandidateFailedManualSubmissions(context.Background(), m.provider(), kind, nil, 10_000)
+	page, err := m.fixture.store.CandidateFailedManualSubmissions(context.Background(), []FailedSubmissionContributor{m.provider()}, nil, 10_000)
 	if err != nil {
 		m.t.Fatalf("CandidateFailedManualSubmissions: %v", err)
 	}
-	return slices.ContainsFunc(page, func(c ContributionCandidate) bool { return c.FileID == fileID })
+	return slices.ContainsFunc(page, func(c ContributionCandidate) bool { return c.FileID == fileID && c.Segment == kind })
 }
 
 // A save sends a manual marker to each contributing provider once, so a

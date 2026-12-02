@@ -221,17 +221,6 @@ func autoContributedKind(kind MarkerKind) bool {
 	return slices.Contains(AutoContributedKinds(), kind)
 }
 
-// ManualContributedKinds lists the segment kinds a manual save can place, in
-// the order the resend pass asks for them. Any of the four can be placed by
-// hand; a local detection covers intros and credits only.
-func ManualContributedKinds() []MarkerKind {
-	return []MarkerKind{MarkerKindIntro, MarkerKindCredits, MarkerKindRecap, MarkerKindPreview}
-}
-
-func manualContributedKind(kind MarkerKind) bool {
-	return slices.Contains(ManualContributedKinds(), kind)
-}
-
 func (s *ContributionService) submitters() []Submitter {
 	if s == nil || s.registry == nil {
 		return nil
@@ -537,7 +526,9 @@ func (s *ContributionService) contributeSegment(
 	if opts.Corrections && (source != models.MarkerSourceManual || !reqs.SupportsAmend) {
 		return ContributionOutcome{}, false
 	}
-	if opts.Manual && source != models.MarkerSourceManual {
+	// A manual resend is for a provider no correction can carry; an amend
+	// provider's corrections pass owns its markers.
+	if opts.Manual && (source != models.MarkerSourceManual || reqs.SupportsAmend) {
 		return ContributionOutcome{}, false
 	}
 	if opts.Auto {

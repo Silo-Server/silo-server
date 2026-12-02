@@ -65,15 +65,10 @@ func (f *fakeContribRunner) ContributeFile(_ context.Context, file *models.Media
 // fakeCandidates returns ids once for the intro pass and credits once for the
 // credits pass.
 type fakeCandidates struct {
-	ids       []int
-	credits   []int
-	resends   []int
-	resendFor struct {
-		Provider string
-		Kind     markers.MarkerKind
-	}
+	ids             []int
+	credits         []int
+	resends         []markers.ContributionCandidate
 	resendSeen      []markers.FailedSubmissionContributor
-	resendKinds     []markers.MarkerKind
 	resendDelivered bool
 	gotProviders    []markers.AutoContributor
 	kinds           []markers.MarkerKind
@@ -108,20 +103,15 @@ func (f *fakeCandidates) CandidateManualCorrections(context.Context, []markers.A
 	return nil, nil
 }
 
-// CandidateFailedManualSubmissions offers resends once for resendFor's exact
-// provider and kind, and nothing to any other pass.
-func (f *fakeCandidates) CandidateFailedManualSubmissions(_ context.Context, provider markers.FailedSubmissionContributor, kind markers.MarkerKind, _ *markers.ContributionCandidate, _ int) ([]markers.ContributionCandidate, error) {
-	f.resendSeen = append(f.resendSeen, provider)
-	f.resendKinds = append(f.resendKinds, kind)
-	if f.resendDelivered || provider.Provider != f.resendFor.Provider || kind != f.resendFor.Kind {
+// CandidateFailedManualSubmissions offers the queued (file, provider, kind)
+// triples once, and nothing on the paging call that follows.
+func (f *fakeCandidates) CandidateFailedManualSubmissions(_ context.Context, providers []markers.FailedSubmissionContributor, _ *markers.ContributionCandidate, _ int) ([]markers.ContributionCandidate, error) {
+	f.resendSeen = providers
+	if f.resendDelivered {
 		return nil, nil
 	}
 	f.resendDelivered = true
-	out := make([]markers.ContributionCandidate, len(f.resends))
-	for i, id := range f.resends {
-		out[i] = markers.ContributionCandidate{FileID: id}
-	}
-	return out, nil
+	return f.resends, nil
 }
 
 func noWait(context.Context, time.Duration) error { return nil }
@@ -182,8 +172,9 @@ func TestContributeMarkersTaskResendsFailedManualSubmissions(t *testing.T) {
 		resend:   []markers.FailedSubmissionContributor{{Provider: "introdb"}},
 		outcomes: []markers.ContributionOutcome{{Provider: "introdb", Segment: markers.MarkerKindIntro, Status: markers.SubmissionStatusPending}},
 	}
-	cands := &fakeCandidates{resends: []int{21}}
-	cands.resendFor.Provider, cands.resendFor.Kind = "introdb", markers.MarkerKindIntro
+	cands := &fakeCandidates{resends: []markers.ContributionCandidate{
+		{FileID: 21, Provider: "introdb", Segment: markers.MarkerKindRecap},
+	}}
 	task := NewContributeMarkersTask(runner, cands, fakeFileLoader{})
 	task.wait = noWait
 
@@ -202,16 +193,10 @@ func TestContributeMarkersTaskResendsFailedManualSubmissions(t *testing.T) {
 	if len(runner.providers) != 1 || runner.providers[0] != "introdb" {
 		t.Fatalf("resend providers = %v, want the owed provider alone", runner.providers)
 	}
-	if len(runner.segments) != 1 || len(runner.segments[0]) != 1 || runner.segments[0][0] != markers.MarkerKindIntro {
+	if len(runner.segments) != 1 || len(runner.segments[0]) != 1 || runner.segments[0][0] != markers.MarkerKindRecap {
 		t.Fatalf("resend segments = %v, want the owed kind alone", runner.segments)
 	}
-	asked := map[markers.MarkerKind]bool{}
-	for _, kind := range cands.resendKinds {
-		asked[kind] = true
-	}
-	if len(asked) != len(markers.ManualContributedKinds()) {
-		t.Fatalf("candidate kinds = %v, want every manual kind", asked)
-	}
+
 	var data map[string]int
 	if err := json.Unmarshal(prog.data, &data); err != nil {
 		t.Fatalf("decode result data: %v", err)
