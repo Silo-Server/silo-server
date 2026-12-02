@@ -1299,3 +1299,66 @@ func TestContributionStoreResendRefusesAWithheldMarker(t *testing.T) {
 		t.Fatalf("withheld resend = %+v; want a superseded skip", outcomes)
 	}
 }
+
+// A movie is contributed the way an episode is: detected credits on a movie
+// file are listed for a provider that has every ID it requires, claimed on a
+// target with no coordinates, and submitted as a movie.
+func TestContributionStoreContributesDetectedMovieMarkers(t *testing.T) {
+	fixture := newContributionStoreFixture(t)
+	ctx := context.Background()
+	file := fixture.seedMovieFile(t, "movie-auto")
+	fixture.exec(t, `UPDATE media_items SET tvdb_id = '' WHERE content_id = $1`, file.ContentID)
+	fixture.exec(t, `
+		UPDATE media_files SET credits_start = 1700, credits_end = 1790, credits_markers_source = 'scanner',
+		       credits_markers_confidence = 0.95, credits_markers_algorithm = 'credits-chapter:v1'
+		WHERE id = $1`, file.ID)
+
+	offered := func(required string) bool {
+		t.Helper()
+		provider := AutoContributor{Provider: fixture.provider, MinConfidence: 0.9, RequiredExternalIDs: []string{required}}
+		page, err := fixture.store.CandidateLocalMarkerFiles(ctx, MarkerKindCredits, []AutoContributor{provider}, nil, 10_000)
+		if err != nil {
+			t.Fatalf("CandidateLocalMarkerFiles: %v", err)
+		}
+		return slices.ContainsFunc(page, func(c ContributionCandidate) bool { return c.FileID == file.ID })
+	}
+	if offered(ExternalIDKeyTVDB) {
+		t.Fatal("a movie missing a required ID is offered")
+	}
+	fixture.exec(t, `UPDATE media_files SET presentation_part_total = 2 WHERE id = $1`, file.ID)
+	if offered(ExternalIDKeyTMDB) {
+		t.Fatal("one part of a multi-part movie is offered")
+	}
+	fixture.exec(t, `UPDATE media_files SET presentation_part_total = NULL WHERE id = $1`, file.ID)
+	if !offered(ExternalIDKeyTMDB) {
+		t.Fatal("a detected movie marker is not offered")
+	}
+
+	sub := &fakeSubmitter{id: fixture.provider}
+	reg := NewRegistry(nil)
+	_ = reg.Register(sub)
+	svc := NewContributionService(reg, NewDBExternalIDResolver(fixture.pool),
+		fakeConfig{sub.id: {Provider: sub.id, ContributeEnabled: true, ContributeAutoLocal: true}}, fixture.store, nil)
+	file.CreditsStart, file.CreditsEnd = floatPtr(1700), floatPtr(1790)
+	file.CreditsMarkersSource, file.CreditsMarkersConfidence = strPtr(models.MarkerSourceScanner), floatPtr(0.95)
+	file.CreditsMarkersAlgorithm = strPtr("credits-chapter:v1")
+	if outcomes, err := svc.ContributeFile(ctx, file, ContributeOptions{Segments: []MarkerKind{MarkerKindCredits}, Auto: true}); err != nil ||
+		len(outcomes) != 1 || outcomes[0].Status != SubmissionStatusPending {
+		t.Fatalf("movie contribution = %+v, %v; want one pending submission", outcomes, err)
+	}
+	if len(sub.submitted) != 1 || sub.submitted[0].Kind != ItemKindMovie {
+		t.Fatalf("submissions = %+v, want one movie submission", sub.submitted)
+	}
+	var targetKey string
+	if err := fixture.pool.QueryRow(ctx, `SELECT target_key FROM marker_contributions WHERE media_file_id = $1 AND provider = $2`,
+		file.ID, sub.id).Scan(&targetKey); err != nil {
+		t.Fatalf("read claim: %v", err)
+	}
+	if targetKey != "movie|tmdb:1396|0|0|credits-chapter:v1" {
+		t.Fatalf("target key = %q, want the movie's own target", targetKey)
+	}
+	// The claim settles the movie, so the next run does not offer it again.
+	if offered(ExternalIDKeyTMDB) {
+		t.Fatal("a claimed movie marker is offered again")
+	}
+}
