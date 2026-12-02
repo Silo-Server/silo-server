@@ -1,6 +1,7 @@
 package transcodenode
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -2064,7 +2065,7 @@ func (s *Server) handleStart(w http.ResponseWriter, r *http.Request) {
 	}
 	response.SubtitleRenditionTracks = session.SubtitleRenditionTrackCount()
 	if err := json.NewEncoder(w).Encode(response); err != nil {
-		slog.WarnContext(r.Context(), "write transcode start response", "component", "transcodenode", "session", req.SessionID, "error", err)
+		slog.WarnContext(r.Context(), "write transcode start response", "component", "transcodenode", "session", req.SessionID, "playback_session_id", opts.LogSessionID(), "error", err)
 	}
 }
 
@@ -2145,13 +2146,13 @@ func (s *Server) spawnReconstruct(r *http.Request, sessionID string, requestedSe
 	// until this call returns, by which point activeJobs covers the session.
 	if !s.gpu.beginWork() {
 		slog.InfoContext(r.Context(), "transcode node reconstruct deferred while re-probing hardware",
-			"component", "transcodenode", "session", sessionID)
+			"component", "transcodenode", "session", sessionID, "playback_session_id", cmp.Or(resolution.PlaybackSessionID, sessionID))
 		return nil, nil
 	}
 	defer s.gpu.endWork()
 	source, err := s.openSource(r.Context(), resolution.SourceGrant)
 	if err != nil {
-		return nil, reconstructSourceError(r.Context(), sessionID, err)
+		return nil, reconstructSourceError(r.Context(), sessionID, cmp.Or(resolution.PlaybackSessionID, sessionID), err)
 	}
 	// The session owns the source once it registers, across FFmpeg restarts
 	// and seeks; until then every return closes it.
@@ -2262,8 +2263,8 @@ func (s *Server) spawnReconstruct(r *http.Request, sessionID string, requestedSe
 // granted: a refused grant or a mount that does not show the source is a
 // session this node cannot rebuild (nil, answered as not found), anything
 // else a core it could not ask.
-func reconstructSourceError(ctx context.Context, sessionID string, err error) error {
-	slog.WarnContext(ctx, "transcode node reconstruct input unavailable", "component", "transcodenode", "session", sessionID, "error", err)
+func reconstructSourceError(ctx context.Context, sessionID, playbackSessionID string, err error) error {
+	slog.WarnContext(ctx, "transcode node reconstruct input unavailable", "component", "transcodenode", "session", sessionID, "playback_session_id", playbackSessionID, "error", err)
 	if sourceRefused(err) || errors.Is(err, nodesource.ErrMountMismatch) {
 		return nil
 	}
@@ -2789,7 +2790,7 @@ func (s *Server) handleStop(w http.ResponseWriter, r *http.Request) {
 
 	if ok {
 		if err := os.RemoveAll(s.sessionOutputDir(sessionID)); err != nil {
-			slog.WarnContext(r.Context(), "remove transcode session directory", "component", "transcodenode", "session", sessionID, "error", err)
+			slog.WarnContext(r.Context(), "remove transcode session directory", "component", "transcodenode", "session", sessionID, "playback_session_id", session.Opts().LogSessionID(), "error", err)
 		}
 	}
 
