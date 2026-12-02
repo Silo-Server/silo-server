@@ -2400,26 +2400,27 @@ func (r *Repo) GetTasteSeedCandidates(ctx context.Context, filter catalog.Access
 		return []string{}, nil
 	}
 	offset = max(offset, 0)
-	ids := make([]string, 0, limit)
-	if offset < tasteSeedGenreRoundRobinBase {
-		base, err := r.tasteSeedBase.get(ctx, filter, func(ctx context.Context) ([]string, error) {
-			ranked, err := r.tasteSeedCandidates(ctx, filter, tasteSeedGenreRoundRobinBase, 0)
-			if err != nil {
-				return nil, err
-			}
-			return interleaveByGenre(ranked), nil
-		})
+	base, err := r.tasteSeedBase.get(ctx, filter, func(ctx context.Context) ([]string, error) {
+		ranked, err := r.tasteSeedCandidates(ctx, filter, nil, tasteSeedGenreRoundRobinBase, 0)
 		if err != nil {
 			return nil, err
 		}
-		ids = append(ids, base[min(offset, len(base)):min(offset+limit, len(base))]...)
-		if len(base) < tasteSeedGenreRoundRobinBase {
-			return ids, nil
-		}
+		return interleaveByGenre(ranked), nil
+	})
+	if err != nil {
+		return nil, err
 	}
-	// Past the base, positions match rank order.
-	if from := max(offset, tasteSeedGenreRoundRobinBase); offset+limit > from {
-		rest, err := r.tasteSeedCandidates(ctx, filter, offset+limit-from, from)
+	ids := make([]string, 0, limit)
+	ids = append(ids, base[min(offset, len(base)):min(offset+limit, len(base))]...)
+	if len(base) < tasteSeedGenreRoundRobinBase {
+		return ids, nil
+	}
+	// Past the base, the live ranking continues without the base's titles.
+	// The base can be minutes older than the ranking, so a title the ranking
+	// has since moved still appears once, and one it has since promoted is
+	// not skipped.
+	if from := max(offset, len(base)); offset+limit > from {
+		rest, err := r.tasteSeedCandidates(ctx, filter, base, offset+limit-from, from-len(base))
 		if err != nil {
 			return nil, err
 		}
@@ -2430,13 +2431,19 @@ func (r *Repo) GetTasteSeedCandidates(ctx context.Context, filter catalog.Access
 	return ids, nil
 }
 
-// tasteSeedCandidates reads limit picker candidates in rank order from offset.
-func (r *Repo) tasteSeedCandidates(ctx context.Context, filter catalog.AccessFilter, limit, offset int) ([]tasteSeedCandidate, error) {
+// tasteSeedCandidates reads limit picker candidates in rank order from
+// offset, leaving out the titles in exclude.
+func (r *Repo) tasteSeedCandidates(ctx context.Context, filter catalog.AccessFilter, exclude []string, limit, offset int) ([]tasteSeedCandidate, error) {
 	conditions := []string{"mi.type = ANY($1)"}
 	args := []any{recommendableMediaTypes}
 	argIdx := 2
 	catalog.ApplyLibraryAccessFilter("mi.content_id", filter, &conditions, &args, &argIdx)
 	catalog.ApplyMaturityLimits("mi", filter, &conditions, &args, &argIdx)
+	if len(exclude) > 0 {
+		conditions = append(conditions, fmt.Sprintf("NOT EXISTS (SELECT 1 FROM unnest($%d::text[]) AS seen(id) WHERE seen.id = mi.content_id)", argIdx))
+		args = append(args, exclude)
+		argIdx++
+	}
 	args = append(args, limit, offset)
 
 	rows, err := r.pool.Query(ctx, tasteSeedCandidateQuery(conditions, argIdx), args...)

@@ -466,6 +466,50 @@ func TestTasteSeedPickerInterleavesGenresPostgres(t *testing.T) {
 	}
 }
 
+// Pages past the cached base continue the live ranking without the base's
+// titles: a title the ranking promoted after the base was read appears once,
+// and no base title repeats.
+func TestTasteSeedPickerTailSkipsTheBasePostgres(t *testing.T) {
+	pool := newEngineTestPool(t)
+	const prefix = "ttasteseed-tail-"
+	cleanupRecoMediaItems(t, pool, prefix)
+	repo := NewRepo(pool)
+	lib := newTestLibrary(t, pool, prefix+"lib")
+	for i := range tasteSeedGenreRoundRobinBase + 1 {
+		seedRecoMediaItem(t, pool, fmt.Sprintf("%smovie-%04d", prefix, i), "movie", "matched")
+	}
+	if _, err := pool.Exec(t.Context(), `UPDATE media_items SET poster_path = '/p.jpg' WHERE content_id LIKE $1`, prefix+"%"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(t.Context(), `INSERT INTO media_item_libraries (content_id, media_folder_id)
+		SELECT content_id, $2 FROM media_items WHERE content_id LIKE $1`, prefix+"%", lib); err != nil {
+		t.Fatal(err)
+	}
+	filter := catalog.AccessFilter{AllowedLibraryIDs: []int{lib}}
+	base, err := repo.GetTasteSeedCandidates(t.Context(), filter, tasteSeedGenreRoundRobinBase, 0)
+	if err != nil || len(base) != tasteSeedGenreRoundRobinBase {
+		t.Fatalf("base page = %d titles, %v; want %d", len(base), err, tasteSeedGenreRoundRobinBase)
+	}
+	// The one title the base left out now ranks first.
+	left := fmt.Sprintf("%smovie-%04d", prefix, tasteSeedGenreRoundRobinBase)
+	if slices.Contains(base, left) {
+		t.Fatalf("the base holds %s; the fixture expects the last title to rank last", left)
+	}
+	var userID int
+	if err := pool.QueryRow(t.Context(), `INSERT INTO users (username, role) VALUES ($1, 'user') RETURNING id`, prefix+"viewer").Scan(&userID); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM users WHERE id = $1`, userID) })
+	watch(t, pool, userID, "viewer", left, time.Hour)
+	tail, err := repo.GetTasteSeedCandidates(t.Context(), filter, 10, tasteSeedGenreRoundRobinBase)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(tail, []string{left}) {
+		t.Fatalf("page past the base = %v, want only %s", tail, left)
+	}
+}
+
 // The picker reads its base once per access scope and reuses it, and a
 // scope never gets another scope's base.
 func TestTasteSeedPickerReusesEachScopesBasePostgres(t *testing.T) {

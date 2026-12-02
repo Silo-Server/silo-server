@@ -285,7 +285,8 @@ server reuses a scope's interleaved 600 for 10 minutes: an expired set is
 served while a background read refreshes it, and a failed refresh keeps it
 for a minute. A scope with fewer eligible titles, such as a server still
 matching its first library, is read again after a minute. Pages past the 600
-are read live. Reads hydrate the
+are read live and leave out the cached 600's titles, so a title the ranking
+moved since appears once and none is skipped. Reads hydrate the
 candidates under the viewer's access filter, so a title that left the scope
 is never shown.
 
