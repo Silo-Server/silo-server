@@ -69886,6 +69886,18 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.description": [
+    {
+      "type": 0,
+      "value": "Lisaaadressid, mille kaudu seadmed võivad proovida selle serverini otse jõuda: kuni kaheksa kirjet kujul host:port, komadega eraldatult, IP-aadresside või DNS-nimedena. Kasutage välist porti, mille teie ruuter või tulemüür edasi suunab; see võib erineda serveri enda UDP-pordist."
+    }
+  ],
+  "web.admin.settings.network.direct.announcedEndpoints.label": [
+    {
+      "type": 0,
+      "value": "Teatatud lõpp-punktid"
+    }
+  ],
   "web.admin.settings.network.direct.congestionControl": [
     {
       "type": 0,
@@ -70108,6 +70120,16 @@
       "value": "address"
     }
   ],
+  "web.admin.settings.network.direct.outsideObservedAt": [
+    {
+      "type": 0,
+      "value": "Viimane otseühendus väljastpoolt: "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "web.admin.settings.network.direct.portMapping.description": [
     {
       "type": 0,
@@ -70274,6 +70296,12 @@
     {
       "type": 0,
       "value": "NET_ADMIN-võimekus puudub"
+    }
+  ],
+  "web.admin.settings.network.direct.reason.no_outside_peer": [
+    {
+      "type": 0,
+      "value": "Viimase 7 päeva jooksul pole ühtki välist seadet"
     }
   ],
   "web.admin.settings.network.direct.reason.not_allowed": [
@@ -71908,6 +71936,12 @@
       "value": "Lisa serverikanal"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.configureEmail": [
+    {
+      "type": 0,
+      "value": "E-posti seaded"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.create": [
     {
       "type": 0,
@@ -71982,6 +72016,12 @@
       "value": "Postitab kogu serverit puudutavad sündmused ühisesse kanalisse ilma konto või meediakogu juurdepääsu järgi filtreerimata. Discordi webhooki URL-id postitatakse manustatud sõnumitena; muud HTTPS-i URL-id saavad allkirjastatud JSON-i."
     }
   ],
+  "web.admin.settings.notifications.serverChannels.dialogDescriptionEmail": [
+    {
+      "type": 0,
+      "value": "Saadab meediaprobleemide teavitused ühele e-posti aadressile, kasutades serveri SMTP-seadeid."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.disabled": [
     {
       "type": 0,
@@ -72022,16 +72062,64 @@
       "value": "“"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.emailAddress": [
+    {
+      "type": 0,
+      "value": "E-posti aadress"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailIssuesOnlyHint": [
+    {
+      "type": 0,
+      "value": "E-posti kanalid edastavad ainult meediaprobleemide teavitusi."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailRequired": [
+    {
+      "type": 0,
+      "value": "E-posti aadress on kohustuslik"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.empty": [
     {
       "type": 0,
-      "value": "Serverikanaleid veel pole. Looge kanal, et teavitada uuest sisust ja taotlustega seotud tegevusest."
+      "value": "Serverikanaleid veel pole. Looge kanal, et teavitada uuest sisust, taotlustega seotud tegevusest või meediaprobleemidest."
     }
   ],
   "web.admin.settings.notifications.serverChannels.enabled": [
     {
       "type": 0,
       "value": "Sees"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueCreated": [
+    {
+      "type": 0,
+      "value": "Probleemist teatatud"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueDismissed": [
+    {
+      "type": 0,
+      "value": "Probleem tagasi lükatud"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueReopened": [
+    {
+      "type": 0,
+      "value": "Probleem taasavatud"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueResolved": [
+    {
+      "type": 0,
+      "value": "Probleem lahendatud"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.mediaIssues": [
+    {
+      "type": 0,
+      "value": "Meediaprobleemid"
     }
   ],
   "web.admin.settings.notifications.serverChannels.events.mediaRequests": [
@@ -72110,6 +72198,24 @@
       "value": "status"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetails": [
+    {
+      "type": 0,
+      "value": "Kaasa teataja nimi ja märkus"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsBadge": [
+    {
+      "type": 0,
+      "value": "Sisaldab teataja andmeid"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsHint": [
+    {
+      "type": 0,
+      "value": "Vaikimisi väljas. Kui see pole sisse lülitatud, saadetakse ainult pealkiri, kategooria ja olek. Kui see on sees, teavitatakse teatajaid, et nende teadet võidakse jagada teavituskanalitega."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.lastFailure": [
     {
       "type": 0,
@@ -72122,6 +72228,42 @@
     {
       "type": 0,
       "value": ". Kontrollige webhooki URL-i."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmail": [
+    {
+      "type": 0,
+      "value": "Viimane tõrge: "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". Kontrollige e-posti seadeid ja saaja aadressi."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmailWhen": [
+    {
+      "type": 0,
+      "value": "Viimane tõrge "
+    },
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". Kontrollige e-posti seadeid ja saaja aadressi."
     }
   ],
   "web.admin.settings.notifications.serverChannels.lastFailureWhen": [
@@ -72190,6 +72332,12 @@
     {
       "type": 0,
       "value": "Salvestamine…"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.smtpNotConfigured": [
+    {
+      "type": 0,
+      "value": "SMTP pole seadistatud. E-posti teavitused ootavad, kuni e-posti edastus on seadistatud."
     }
   ],
   "web.admin.settings.notifications.serverChannels.test": [
@@ -72434,6 +72582,24 @@
           ]
         }
       }
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.type": [
+    {
+      "type": 0,
+      "value": "Sihtkoha tüüp"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeEmail": [
+    {
+      "type": 0,
+      "value": "E-post"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeWebhook": [
+    {
+      "type": 0,
+      "value": "Webhook (Discord või üldine)"
     }
   ],
   "web.admin.settings.notifications.serverChannels.url": [
@@ -126074,10 +126240,22 @@
       "value": "Andke administraatoritele teada, mis on valesti. Teised selle serveri kasutajad seda ei näe."
     }
   ],
+  "web.issues.report.descriptionChannels": [
+    {
+      "type": 0,
+      "value": "Andke administraatoritele teada, mis on valesti. Teised selle serveri kasutajad ei näe seda Silos, kuid see saadetakse koos teie nimega ka teavituskanalitesse, mida administraatorid kasutavad."
+    }
+  ],
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
       "value": "Andke administraatoritele teada, mis on valesti. Teised selle serveri kasutajad seda ei näe. See saadetakse koos teie nimega ka probleemide jälgimise süsteemi, mida administraatorid kasutavad."
+    }
+  ],
+  "web.issues.report.descriptionTrackerAndChannels": [
+    {
+      "type": 0,
+      "value": "Andke administraatoritele teada, mis on valesti. Teised selle serveri kasutajad ei näe seda Silos, kuid see saadetakse koos teie nimega ka probleemide jälgimise süsteemi ja teavituskanalitesse, mida administraatorid kasutavad."
     }
   ],
   "web.issues.report.error.disabled": [
@@ -145862,13 +146040,13 @@
   "web.settings.notifications.episodes.enableHint": [
     {
       "type": 0,
-      "value": "Selle profiili pealüliti"
+      "value": "Selle profiili pealüliti, kaasa arvatud teatatud probleemide värskendused"
     }
   ],
   "web.settings.notifications.episodes.nextUpDescription": [
     {
       "type": 0,
-      "value": "Teid teavitatakse, kui ilmub uus osa sarjast, mille olete järele jõudnud, või kui saabub pealkiri, mille lisasite vaatamisloendisse või mida taotlesite."
+      "value": "Teid teavitatakse, kui ilmub uus osa sarjast, mille olete järele jõudnud, kui saabub pealkiri, mille lisasite vaatamisloendisse või mida taotlesite, või kui administraator värskendab meediaprobleemi, millest teatasite."
     }
   ],
   "web.settings.notifications.episodes.seriesLink": [
@@ -146149,6 +146327,12 @@
     {
       "type": 0,
       "value": "Lemmikud"
+    }
+  ],
+  "web.settings.notifications.reason.issues": [
+    {
+      "type": 0,
+      "value": "Teatatud probleemid"
     }
   ],
   "web.settings.notifications.reason.nextUp": [

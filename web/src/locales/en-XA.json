@@ -32552,6 +32552,12 @@
       "value": "⟦Ṁåŕķéŕ Ĥîšţöŕý~~~~~~⟧"
     }
   ],
+  "web.admin.common.title.header.metadata": [
+    {
+      "type": 0,
+      "value": "⟦Ṁéţåđåţå ɱåñåĝéŕ~~~~~~~⟧"
+    }
+  ],
   "web.admin.common.title.header.nodes": [
     {
       "type": 0,
@@ -32754,6 +32760,12 @@
     {
       "type": 0,
       "value": "⟦Åđɱîñ Ṁåŕķéŕ Ĥîšţöŕý~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.common.title.tab.metadata": [
+    {
+      "type": 0,
+      "value": "⟦Åđɱîñ Ṁéţåđåţå ɱåñåĝéŕ~~~~~~~~~⟧"
     }
   ],
   "web.admin.common.title.tab.nodes": [
@@ -59349,6 +59361,448 @@
       "value": "⟦Ṁåŕķéŕ þŕöṽîđéŕ çöññéçţîöñ šûççéššƒûļ~~~~~~~~~~~~~~~⟧"
     }
   ],
+  "web.admin.metadata.allLibraries": [
+    {
+      "type": 0,
+      "value": "⟦Åļļ ļîƀŕåŕîéš~~~~~~⟧"
+    }
+  ],
+  "web.admin.metadata.artwork.allLocked": [
+    {
+      "type": 0,
+      "value": "⟦Åļļ åŕţŵöŕķ îš ļöçķéđ.~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.metadata.artwork.allLockedShow": [
+    {
+      "type": 0,
+      "value": "⟦Åļļ åŕţŵöŕķ îš ļöçķéđ, îñçļûđîñĝ šéåšöñš åñđ éþîšöđéš.~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.metadata.artwork.backdrop": [
+    {
+      "type": 0,
+      "value": "⟦Ɓåçķđŕöþ~~~~⟧"
+    }
+  ],
+  "web.admin.metadata.artwork.change": [
+    {
+      "type": 0,
+      "value": "⟦Çĥåñĝé~~~⟧"
+    }
+  ],
+  "web.admin.metadata.artwork.intro": [
+    {
+      "type": 0,
+      "value": "⟦Ļöçķ åñ îɱåĝé ţö ķééþ îţ ţĥŕöûĝĥ ɱéţåđåţå ŕéƒŕéšĥéš. Çĥööšîñĝ öŕ ûþļöåđîñĝ åñ îɱåĝé ļöçķš îţ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.metadata.artwork.lockAll": [
+    {
+      "type": 0,
+      "value": "⟦Ļöçķ åļļ åŕţŵöŕķ~~~~~~~⟧"
+    }
+  ],
+  "web.admin.metadata.artwork.logo": [
+    {
+      "type": 0,
+      "value": "⟦Ļöĝö~~⟧"
+    }
+  ],
+  "web.admin.metadata.artwork.movie": [
+    {
+      "type": 0,
+      "value": "⟦Ṁöṽîé åŕţŵöŕķ~~~~~~⟧"
+    }
+  ],
+  "web.admin.metadata.artwork.none": [
+    {
+      "type": 0,
+      "value": "⟦Ñöñé~~⟧"
+    }
+  ],
+  "web.admin.metadata.artwork.poster": [
+    {
+      "type": 0,
+      "value": "⟦Þöšţéŕ~~~⟧"
+    }
+  ],
+  "web.admin.metadata.artwork.seasonBackdrops": [
+    {
+      "type": 0,
+      "value": "⟦Šéåšöñ ƀåçķđŕöþš~~~~~~~⟧"
+    }
+  ],
+  "web.admin.metadata.artwork.seasonPosters": [
+    {
+      "type": 0,
+      "value": "⟦Šéåšöñ þöšţéŕš~~~~~~⟧"
+    }
+  ],
+  "web.admin.metadata.artwork.show": [
+    {
+      "type": 0,
+      "value": "⟦Šĥöŵ åŕţŵöŕķ~~~~~⟧"
+    }
+  ],
+  "web.admin.metadata.artwork.unlockAll": [
+    {
+      "type": 0,
+      "value": "⟦Ûñļöçķ åļļ åŕţŵöŕķ~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.metadata.back": [
+    {
+      "type": 0,
+      "value": "⟦Åļļ ţîţļéš~~~~⟧"
+    }
+  ],
+  "web.admin.metadata.changeArtwork": [
+    {
+      "type": 0,
+      "value": "⟦Çĥåñĝé åŕţŵöŕķ~~~~~~⟧"
+    }
+  ],
+  "web.admin.metadata.changeStill": [
+    {
+      "type": 0,
+      "value": "⟦Çĥåñĝé šţîļļ~~~~~⟧"
+    }
+  ],
+  "web.admin.metadata.count": [
+    {
+      "type": 0,
+      "value": "⟦Ţîţļéš: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "~~~~⟧"
+    }
+  ],
+  "web.admin.metadata.countMore": [
+    {
+      "type": 0,
+      "value": "⟦Ţîţļéš: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "+~~~~⟧"
+    }
+  ],
+  "web.admin.metadata.editEpisode": [
+    {
+      "type": 0,
+      "value": "⟦Éđîţ éþîšöđé~~~~~⟧"
+    }
+  ],
+  "web.admin.metadata.editSeason": [
+    {
+      "type": 0,
+      "value": "⟦Éđîţ šéåšöñ~~~~~⟧"
+    }
+  ],
+  "web.admin.metadata.empty.body": [
+    {
+      "type": 0,
+      "value": "⟦Éđîţ îţš ţéẋţ åñđ åŕţŵöŕķ, åñđ ļöçķ ŵĥåţ ýöû çĥåñĝé šö å ɱéţåđåţå ŕéƒŕéšĥ ķééþš îţ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.metadata.empty.title": [
+    {
+      "type": 0,
+      "value": "⟦Çĥööšé å ɱöṽîé öŕ šĥöŵ~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.metadata.episodeCount": [
+    {
+      "type": 0,
+      "value": "⟦Éþîšöđéš: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "~~~~⟧"
+    }
+  ],
+  "web.admin.metadata.episodeFallback": [
+    {
+      "type": 0,
+      "value": "⟦Éþîšöđé "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": "~~~~⟧"
+    }
+  ],
+  "web.admin.metadata.episodeNumber": [
+    {
+      "type": 0,
+      "value": "⟦É"
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": "~⟧"
+    }
+  ],
+  "web.admin.metadata.episodes": [
+    {
+      "type": 0,
+      "value": "⟦Éþîšöđéš~~~~⟧"
+    }
+  ],
+  "web.admin.metadata.filter.all": [
+    {
+      "type": 0,
+      "value": "⟦Åļļ~~⟧"
+    }
+  ],
+  "web.admin.metadata.filter.locked": [
+    {
+      "type": 0,
+      "value": "⟦Ĥåš ļöçķš~~~~⟧"
+    }
+  ],
+  "web.admin.metadata.filter.missingArtwork": [
+    {
+      "type": 0,
+      "value": "⟦Ṁîššîñĝ åŕţŵöŕķ~~~~~~⟧"
+    }
+  ],
+  "web.admin.metadata.filter.movies": [
+    {
+      "type": 0,
+      "value": "⟦Ṁöṽîéš~~~⟧"
+    }
+  ],
+  "web.admin.metadata.filter.shows": [
+    {
+      "type": 0,
+      "value": "⟦Šĥöŵš~~⟧"
+    }
+  ],
+  "web.admin.metadata.library": [
+    {
+      "type": 0,
+      "value": "⟦Ļîƀŕåŕý~~~⟧"
+    }
+  ],
+  "web.admin.metadata.listFailed": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥé ţîţļéš çöûļđ ñöţ ƀé ļöåđéđ.~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.metadata.loadFailed": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥîš ţîţļé çöûļđ ñöţ ƀé ļöåđéđ.~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.metadata.loading": [
+    {
+      "type": 0,
+      "value": "⟦Ļöåđîñĝ…~~~~⟧"
+    }
+  ],
+  "web.admin.metadata.lock.inheritedHint": [
+    {
+      "type": 0,
+      "value": "⟦Ļöçķéđ ƀý “Ļöçķ åļļ åŕţŵöŕķ”~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.metadata.lock.locked": [
+    {
+      "type": 0,
+      "value": "⟦Ļöçķéđ~~~⟧"
+    }
+  ],
+  "web.admin.metadata.lock.lockedHint": [
+    {
+      "type": 0,
+      "value": "⟦Ļöçķéđ: ŕéƒŕéšĥéš ķééþ ţĥîš îɱåĝé. Çļîçķ ţö ûñļöçķ.~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.metadata.lock.slot": [
+    {
+      "type": 0,
+      "value": "⟦Ļöçķ "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "~~⟧"
+    }
+  ],
+  "web.admin.metadata.lock.still": [
+    {
+      "type": 0,
+      "value": "⟦Ļöçķ šţîļļ~~~~⟧"
+    }
+  ],
+  "web.admin.metadata.lock.stillLockedHint": [
+    {
+      "type": 0,
+      "value": "⟦Ļöçķéđ: ŕéƒŕéšĥéš ķééþ ţĥîš šţîļļ. Çļîçķ ţö ûñļöçķ.~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.metadata.lock.stillUnlockedHint": [
+    {
+      "type": 0,
+      "value": "⟦Ûñļöçķéđ: å ŕéƒŕéšĥ ɱåý ŕéþļåçé ţĥîš šţîļļ. Çļîçķ ţö ļöçķ.~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.metadata.lock.unlockedHint": [
+    {
+      "type": 0,
+      "value": "⟦Ûñļöçķéđ: å ŕéƒŕéšĥ ɱåý ŕéþļåçé ţĥîš îɱåĝé. Çļîçķ ţö ļöçķ.~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.metadata.lockCount": [
+    {
+      "type": 0,
+      "value": "⟦Ļöçķéđ: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "~~~~⟧"
+    }
+  ],
+  "web.admin.metadata.lockedFields": [
+    {
+      "type": 0,
+      "value": "⟦Ļöçķéđ ƒîéļđš: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~⟧"
+    }
+  ],
+  "web.admin.metadata.noLocks": [
+    {
+      "type": 0,
+      "value": "⟦Ñö ļöçķéđ ƒîéļđš~~~~~~~⟧"
+    }
+  ],
+  "web.admin.metadata.noMatches": [
+    {
+      "type": 0,
+      "value": "⟦Ñö ţîţļéš ɱåţçĥ ţĥéšé ƒîļţéŕš.~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.metadata.noOverview": [
+    {
+      "type": 0,
+      "value": "⟦Ñö öṽéŕṽîéŵ.~~~~~⟧"
+    }
+  ],
+  "web.admin.metadata.noSeasons": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥîš šĥöŵ ĥåš ñö šéåšöñš ýéţ.~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.metadata.openTitle": [
+    {
+      "type": 0,
+      "value": "⟦Öþéñ ţîţļé þåĝé~~~~~~⟧"
+    }
+  ],
+  "web.admin.metadata.page.subtitle": [
+    {
+      "type": 0,
+      "value": "⟦Éđîţ đéţåîļš åñđ åŕţŵöŕķ ƒöŕ éṽéŕý ɱöṽîé åñđ šĥöŵ, åñđ ļöçķ ŵĥåţ å ŕéƒŕéšĥ šĥöûļđ ķééþ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.metadata.page.title": [
+    {
+      "type": 0,
+      "value": "⟦Ṁéţåđåţå ɱåñåĝéŕ~~~~~~~⟧"
+    }
+  ],
+  "web.admin.metadata.refresh": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéƒŕéšĥ ɱéţåđåţå~~~~~~~⟧"
+    }
+  ],
+  "web.admin.metadata.retry": [
+    {
+      "type": 0,
+      "value": "⟦Ţŕý åĝåîñ~~~~⟧"
+    }
+  ],
+  "web.admin.metadata.search": [
+    {
+      "type": 0,
+      "value": "⟦Šéåŕçĥ ţîţļéš~~~~~~⟧"
+    }
+  ],
+  "web.admin.metadata.tab.artwork": [
+    {
+      "type": 0,
+      "value": "⟦Åŕţŵöŕķ~~~⟧"
+    }
+  ],
+  "web.admin.metadata.tab.details": [
+    {
+      "type": 0,
+      "value": "⟦Đéţåîļš~~~⟧"
+    }
+  ],
+  "web.admin.metadata.tab.seasons": [
+    {
+      "type": 0,
+      "value": "⟦Šéåšöñš & éþîšöđéš~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.metadata.type.movie": [
+    {
+      "type": 0,
+      "value": "⟦Ṁöṽîé~~⟧"
+    }
+  ],
+  "web.admin.metadata.type.show": [
+    {
+      "type": 0,
+      "value": "⟦Šĥöŵ~~⟧"
+    }
+  ],
+  "web.admin.metadata.unmatched": [
+    {
+      "type": 0,
+      "value": "⟦Ûñɱåţçĥéđ~~~~⟧"
+    }
+  ],
   "web.admin.nodes.backend.devicesInaccessible": [
     {
       "type": 0,
@@ -77656,6 +78110,12 @@
       "value": "⟦Åđđ šéŕṽéŕ çĥåññéļ~~~~~~~~⟧"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.configureEmail": [
+    {
+      "type": 0,
+      "value": "⟦Éɱåîļ šéţţîñĝš~~~~~~⟧"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.create": [
     {
       "type": 0,
@@ -77734,6 +78194,12 @@
       "value": "⟦Þöšţš šéŕṽéŕ-ŵîđé éṽéñţš ţö å šĥåŕéđ çĥåññéļ ŵîţĥöûţ ƒîļţéŕîñĝ ƀý åççöûñţ öŕ ļîƀŕåŕý åççéšš. Đîšçöŕđ ŵéƀĥööķ ÛŔĻš þöšţ åš éɱƀéđš; öţĥéŕ ĤŢŢÞŠ ÛŔĻš ŕéçéîṽé šîĝñéđ ĴŠÖÑ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.dialogDescriptionEmail": [
+    {
+      "type": 0,
+      "value": "⟦Šéñđš ɱéđîå îššûé åļéŕţš ţö öñé éɱåîļ åđđŕéšš ûšîñĝ ţĥé šéŕṽéŕ’š ŠṀŢÞ šéţţîñĝš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.disabled": [
     {
       "type": 0,
@@ -77774,16 +78240,64 @@
       "value": "\"~~~⟧"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.emailAddress": [
+    {
+      "type": 0,
+      "value": "⟦Éɱåîļ åđđŕéšš~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailIssuesOnlyHint": [
+    {
+      "type": 0,
+      "value": "⟦Éɱåîļ çĥåññéļš đéļîṽéŕ ɱéđîå îššûé åļéŕţš öñļý.~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailRequired": [
+    {
+      "type": 0,
+      "value": "⟦Åñ éɱåîļ åđđŕéšš îš ŕéǫûîŕéđ~~~~~~~~~~~~⟧"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.empty": [
     {
       "type": 0,
-      "value": "⟦Ñö šéŕṽéŕ çĥåññéļš ýéţ. Çŕéåţé öñé ţö ƀŕöåđçåšţ ñéŵ çöñţéñţ åñđ ŕéǫûéšţ åçţîṽîţý.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+      "value": "⟦Ñö šéŕṽéŕ çĥåññéļš ýéţ. Çŕéåţé öñé ţö ƀŕöåđçåšţ ñéŵ çöñţéñţ, ŕéǫûéšţ åçţîṽîţý, öŕ ɱéđîå îššûéš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.settings.notifications.serverChannels.enabled": [
     {
       "type": 0,
       "value": "⟦Éñåƀļéđ~~~⟧"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueCreated": [
+    {
+      "type": 0,
+      "value": "⟦Îššûé ŕéþöŕţéđ~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueDismissed": [
+    {
+      "type": 0,
+      "value": "⟦Îššûé đîšɱîššéđ~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueReopened": [
+    {
+      "type": 0,
+      "value": "⟦Îššûé ŕéöþéñéđ~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueResolved": [
+    {
+      "type": 0,
+      "value": "⟦Îššûé ŕéšöļṽéđ~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.mediaIssues": [
+    {
+      "type": 0,
+      "value": "⟦Ṁéđîå îššûéš~~~~~⟧"
     }
   ],
   "web.admin.settings.notifications.serverChannels.events.mediaRequests": [
@@ -77866,6 +78380,24 @@
       "value": "~~⟧"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetails": [
+    {
+      "type": 0,
+      "value": "⟦Îñçļûđé ŕéþöŕţéŕ ñåɱé åñđ ñöţé~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsBadge": [
+    {
+      "type": 0,
+      "value": "⟦Îñçļûđéš ŕéþöŕţéŕ đéţåîļš~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsHint": [
+    {
+      "type": 0,
+      "value": "⟦Öƒƒ ƀý đéƒåûļţ. Šéñđš öñļý ţĥé ţîţļé, çåţéĝöŕý, åñđ šţåţûš ûñļéšš ţûŕñéđ öñ. Ŵĥîļé öñ, ŕéþöŕţéŕš åŕé ţöļđ ţĥéîŕ ŕéþöŕţ ɱåý ƀé šĥåŕéđ ŵîţĥ ñöţîƒîçåţîöñ çĥåññéļš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.lastFailure": [
     {
       "type": 0,
@@ -77878,6 +78410,42 @@
     {
       "type": 0,
       "value": ". Çĥéçķ ţĥé ŵéƀĥööķ ÛŔĻ.~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmail": [
+    {
+      "type": 0,
+      "value": "⟦Ļåšţ ƒåîļûŕé: "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". Çĥéçķ éɱåîļ šéţţîñĝš åñđ ţĥé ŕéçîþîéñţ åđđŕéšš.~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmailWhen": [
+    {
+      "type": 0,
+      "value": "⟦Ļåšţ ƒåîļûŕé "
+    },
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". Çĥéçķ éɱåîļ šéţţîñĝš åñđ ţĥé ŕéçîþîéñţ åđđŕéšš.~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.settings.notifications.serverChannels.lastFailureWhen": [
@@ -77950,6 +78518,12 @@
     {
       "type": 0,
       "value": "⟦Šåṽîñĝ…~~~⟧"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.smtpNotConfigured": [
+    {
+      "type": 0,
+      "value": "⟦ŠṀŢÞ îš ñöţ çöñƒîĝûŕéđ. Éɱåîļ åļéŕţš ŵîļļ ŵåîţ ûñţîļ éɱåîļ đéļîṽéŕý îš šéţ ûþ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.settings.notifications.serverChannels.test": [
@@ -78210,6 +78784,24 @@
     {
       "type": 0,
       "value": "~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.type": [
+    {
+      "type": 0,
+      "value": "⟦Đéšţîñåţîöñ ţýþé~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeEmail": [
+    {
+      "type": 0,
+      "value": "⟦Éɱåîļ~~⟧"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeWebhook": [
+    {
+      "type": 0,
+      "value": "⟦Ŵéƀĥööķ (Đîšçöŕđ öŕ ĝéñéŕîç)~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.settings.notifications.serverChannels.url": [
@@ -90718,6 +91310,18 @@
     {
       "type": 0,
       "value": "⟦Ṁåŕķéŕš~~~⟧"
+    }
+  ],
+  "web.admin.shell.nav.page.metadataManager.description": [
+    {
+      "type": 0,
+      "value": "⟦Éđîţ đéţåîļš åñđ åŕţŵöŕķ ƒöŕ éṽéŕý ɱöṽîé åñđ šĥöŵ, åñđ ļöçķ ţĥéɱ åĝåîñšţ ŕéƒŕéšĥéš~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.shell.nav.page.metadataManager.label": [
+    {
+      "type": 0,
+      "value": "⟦Ṁéţåđåţå ɱåñåĝéŕ~~~~~~~⟧"
     }
   ],
   "web.admin.shell.nav.page.nodes.description": [
@@ -136130,10 +136734,22 @@
       "value": "⟦Ļéţ ţĥé åđɱîñš ķñöŵ ŵĥåţ'š ŵŕöñĝ. Öţĥéŕ þéöþļé öñ ţĥîš šéŕṽéŕ đöñ'ţ šéé îţ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
+  "web.issues.report.descriptionChannels": [
+    {
+      "type": 0,
+      "value": "⟦Ļéţ ţĥé åđɱîñš ķñöŵ ŵĥåţ'š ŵŕöñĝ. Öţĥéŕ þéöþļé öñ ţĥîš šéŕṽéŕ đöñ'ţ šéé îţ îñ Šîļö, ƀûţ îţ'š åļšö šéñţ, ŵîţĥ ýöûŕ ñåɱé, ţö ţĥé ñöţîƒîçåţîöñ çĥåññéļš ţĥé åđɱîñš ûšé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
       "value": "⟦Ļéţ ţĥé åđɱîñš ķñöŵ ŵĥåţ'š ŵŕöñĝ. Öţĥéŕ þéöþļé öñ ţĥîš šéŕṽéŕ đöñ'ţ šéé îţ. Îţ'š åļšö šéñţ, ŵîţĥ ýöûŕ ñåɱé, ţö ţĥé îššûé ţŕåçķéŕ ţĥé åđɱîñš ûšé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.issues.report.descriptionTrackerAndChannels": [
+    {
+      "type": 0,
+      "value": "⟦Ļéţ ţĥé åđɱîñš ķñöŵ ŵĥåţ'š ŵŕöñĝ. Öţĥéŕ þéöþļé öñ ţĥîš šéŕṽéŕ đöñ'ţ šéé îţ îñ Šîļö, ƀûţ îţ'š åļšö šéñţ, ŵîţĥ ýöûŕ ñåɱé, ţö ţĥé îššûé ţŕåçķéŕ åñđ ñöţîƒîçåţîöñ çĥåññéļš ţĥé åđɱîñš ûšé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.issues.report.error.disabled": [
@@ -137661,6 +138277,32 @@
       "value": "⟦Ŕûñţîɱé (ɱîñ)~~~~~~⟧"
     }
   ],
+  "web.item.editMetadata.saveBar.label": [
+    {
+      "type": 0,
+      "value": "⟦Ûñšåṽéđ çĥåñĝéš ţö "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~~~⟧"
+    }
+  ],
+  "web.item.editMetadata.saveBar.saveShort": [
+    {
+      "type": 0,
+      "value": "⟦Šåṽé~~⟧"
+    }
+  ],
+  "web.item.editMetadata.saveBar.title": [
+    {
+      "type": 0,
+      "value": "⟦Ûñšåṽéđ çĥåñĝéš~~~~~~⟧"
+    }
+  ],
   "web.item.editMetadata.saveChanges": [
     {
       "type": 0,
@@ -138765,6 +139407,12 @@
       "value": "⟦Åþþļý Þöšţéŕ~~~~~⟧"
     }
   ],
+  "web.item.images.applyStill": [
+    {
+      "type": 0,
+      "value": "⟦Åþþļý Šţîļļ~~~~~⟧"
+    }
+  ],
   "web.item.images.backdrops": [
     {
       "type": 0,
@@ -138839,6 +139487,12 @@
       "value": "⟦Öñļý šééîñĝ öñé þöšţéŕ? Çĥéçķ ƒöŕ þļûĝîñ ûþđåţéš åñđ ûþđåţé ŢṀĐƁ åñđ ŢṼĐƁ ţö ļöåđ ƒûļļ šéåšöñ åŕţŵöŕķ ĝåļļéŕîéš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
+  "web.item.images.stills": [
+    {
+      "type": 0,
+      "value": "⟦Šţîļļš~~~⟧"
+    }
+  ],
   "web.item.images.textless": [
     {
       "type": 0,
@@ -138873,6 +139527,12 @@
     {
       "type": 0,
       "value": "⟦Ûþļöåđ þöšţéŕ~~~~~~⟧"
+    }
+  ],
+  "web.item.images.uploadStill": [
+    {
+      "type": 0,
+      "value": "⟦Ûþļöåđ šţîļļ~~~~~⟧"
     }
   ],
   "web.item.images.uploading": [
@@ -141511,6 +142171,18 @@
     {
       "type": 0,
       "value": "⟦Ƒåîļéđ ţö šåṽé ɱåŕķéŕš~~~~~~~~~⟧"
+    }
+  ],
+  "web.metadataManager.page.subtitle": [
+    {
+      "type": 0,
+      "value": "⟦Éđîţ đéţåîļš ƒöŕ ţĥé ɱöṽîéš åñđ šĥöŵš îñ ýöûŕ ļîƀŕåŕîéš, åñđ ļöçķ ŵĥåţ å ŕéƒŕéšĥ šĥöûļđ ķééþ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.metadataManager.page.title": [
+    {
+      "type": 0,
+      "value": "⟦Ṁéţåđåţå ɱåñåĝéŕ~~~~~~~⟧"
     }
   ],
   "web.notifications.inbox.dayOlder": [
@@ -157454,13 +158126,13 @@
   "web.settings.notifications.episodes.enableHint": [
     {
       "type": 0,
-      "value": "⟦Ṁåšţéŕ šŵîţçĥ ƒöŕ ţĥîš þŕöƒîļé~~~~~~~~~~~~⟧"
+      "value": "⟦Ṁåšţéŕ šŵîţçĥ ƒöŕ ţĥîš þŕöƒîļé, îñçļûđîñĝ ŕéþöŕţéđ îššûé ûþđåţéš~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.settings.notifications.episodes.nextUpDescription": [
     {
       "type": 0,
-      "value": "⟦Ĝéţ ñöţîƒîéđ ŵĥéñ å ñéŵ éþîšöđé åŕŕîṽéš ƒöŕ å šéŕîéš ýöû’ŕé çåûĝĥţ ûþ öñ, öŕ ŵĥéñ å ţîţļé ýöû ŵåţçĥļîšţéđ öŕ ŕéǫûéšţéđ åŕŕîṽéš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+      "value": "⟦Ĝéţ ñöţîƒîéđ ŵĥéñ å ñéŵ éþîšöđé åŕŕîṽéš ƒöŕ å šéŕîéš ýöû’ŕé çåûĝĥţ ûþ öñ, ŵĥéñ å ţîţļé ýöû ŵåţçĥļîšţéđ öŕ ŕéǫûéšţéđ åŕŕîṽéš, öŕ ŵĥéñ åñ åđɱîñ ûþđåţéš å ɱéđîå îššûé ýöû ŕéþöŕţéđ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.settings.notifications.episodes.seriesLink": [
@@ -157761,6 +158433,12 @@
     {
       "type": 0,
       "value": "⟦Ƒåṽöŕîţéš~~~~⟧"
+    }
+  ],
+  "web.settings.notifications.reason.issues": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéþöŕţéđ îššûéš~~~~~~⟧"
     }
   ],
   "web.settings.notifications.reason.nextUp": [
@@ -166515,6 +167193,12 @@
     {
       "type": 0,
       "value": "⟦Ṁåîñ ñåṽîĝåţîöñ~~~~~~⟧"
+    }
+  ],
+  "web.shell.sidebar.metadataManager": [
+    {
+      "type": 0,
+      "value": "⟦Ṁéţåđåţå ɱåñåĝéŕ~~~~~~~⟧"
     }
   ],
   "web.shell.sidebar.notifications": [

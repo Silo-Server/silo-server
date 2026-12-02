@@ -1,0 +1,125 @@
+package handlers
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/metadata"
+	"github.com/Silo-Server/silo-server/internal/models"
+)
+
+// episodeImageService answers the episode still calls; any other ImageService
+// call panics through the nil embedded interface.
+type episodeImageService struct {
+	ImageService
+	stills         []metadata.RemoteImage
+	season, number int
+	uploaded       *metadata.ApplyUploadedItemImageRequest
+}
+
+func (s *episodeImageService) FetchEpisodeImages(_ context.Context, _ map[string]string, _ string, _ int, season, episode int, _ map[string]string) ([]metadata.RemoteImage, map[string]string, error) {
+	s.season, s.number = season, episode
+	return s.stills, nil, nil
+}
+
+func (s *episodeImageService) ApplyUploadedItemImage(_ context.Context, req metadata.ApplyUploadedItemImageRequest) (*metadata.ApplyUploadedItemImageResult, error) {
+	s.uploaded = &req
+	return &metadata.ApplyUploadedItemImageResult{
+		ApplyItemImageResult: metadata.ApplyItemImageResult{StoredPath: "artwork/upload-still.jpg", Thumbhash: "th"},
+		SourcePath:           "upload://sha256:abc",
+	}, nil
+}
+
+type episodeItems struct{}
+
+func (episodeItems) GetByID(_ context.Context, id string) (*models.MediaItem, error) {
+	if id == "series-1" {
+		return &models.MediaItem{ContentID: "series-1", Type: "series", TmdbID: "95396", PosterPath: "series-poster.jpg"}, nil
+	}
+	return nil, catalog.ErrItemNotFound
+}
+
+type episodeSeasons struct{}
+
+func (episodeSeasons) GetByID(context.Context, string) (*models.Season, error) {
+	return nil, catalog.ErrSeasonNotFound
+}
+
+type episodeRows struct{}
+
+func (episodeRows) GetByID(_ context.Context, id string) (*models.Episode, error) {
+	if id != "episode-1" {
+		return nil, catalog.ErrEpisodeNotFound
+	}
+	return &models.Episode{
+		ContentID: "episode-1", SeriesID: "series-1", SeasonNumber: 1, EpisodeNumber: 2,
+		StillPath: "artwork/current-still.jpg",
+	}, nil
+}
+
+type recordingArtworkPublisher struct{ selection *catalog.ArtworkSelection }
+
+func (p *recordingArtworkPublisher) PublishArtworkSelection(_ context.Context, s catalog.ArtworkSelection) error {
+	p.selection = &s
+	return nil
+}
+
+func (p *recordingArtworkPublisher) QueueArtworkRevisionGC(context.Context, string, string, time.Time) error {
+	return nil
+}
+
+func newEpisodeImageHandler(svc *episodeImageService, pub *recordingArtworkPublisher) *AdminImageHandler {
+	return &AdminImageHandler{
+		items: episodeItems{}, seasons: episodeSeasons{}, episodes: episodeRows{},
+		imageSvc: svc, detailSvc: pub,
+	}
+}
+
+func TestAdminEpisodeImagesListStillsAndCurrentStill(t *testing.T) {
+	svc := &episodeImageService{stills: []metadata.RemoteImage{
+		{ProviderID: "tmdb", URL: "/tmdb-still.jpg", Type: metadata.ImageStill},
+		{ProviderID: "tvdb", URL: "https://tvdb.example/still.jpg", Type: metadata.ImageStill},
+	}}
+	view, err := newEpisodeImageHandler(svc, &recordingArtworkPublisher{}).GetAdminItemImages(context.Background(), "episode-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if svc.season != 1 || svc.number != 2 {
+		t.Fatalf("stills asked for S%dE%d, want S1E2", svc.season, svc.number)
+	}
+	if len(view.Images) != 2 || view.Images[0].Type != "still" || view.Images[1].ProviderID != "tvdb" {
+		t.Fatalf("images = %+v, want the two provider stills", view.Images)
+	}
+	if view.Current.StillURL != "artwork/current-still.jpg" || view.Current.PosterURL != "" {
+		t.Fatalf("current = %+v, want only the episode's still", view.Current)
+	}
+}
+
+func TestAdminEpisodeStillUpload(t *testing.T) {
+	svc := &episodeImageService{}
+	pub := &recordingArtworkPublisher{}
+	_, err := newEpisodeImageHandler(svc, pub).UploadAdminItemImage(context.Background(), "episode-1", "still", []byte("jpeg bytes"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	up := svc.uploaded
+	if up == nil || up.ContentID != "series-1" || up.ImageType != metadata.ImageStill ||
+		up.SeasonNumber == nil || *up.SeasonNumber != 1 || up.EpisodeNumber == nil || *up.EpisodeNumber != 2 {
+		t.Fatalf("upload request = %+v, want the series' S1E2 still", up)
+	}
+	sel := pub.selection
+	if sel == nil || sel.TargetType != "episode" || sel.TargetContentID != "episode-1" || sel.ImageType != "still" ||
+		sel.StoredPath != "artwork/upload-still.jpg" || sel.SourcePath != "upload://sha256:abc" {
+		t.Fatalf("published = %+v, want the uploaded still on episode-1", sel)
+	}
+}
+
+func TestAdminEpisodeUploadRefusesOtherSlots(t *testing.T) {
+	_, err := newEpisodeImageHandler(&episodeImageService{}, &recordingArtworkPublisher{}).
+		UploadAdminItemImage(context.Background(), "episode-1", "poster", []byte("jpeg bytes"))
+	if err == nil {
+		t.Fatal("an episode poster upload was accepted; episodes only have stills")
+	}
+}

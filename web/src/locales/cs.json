@@ -84044,6 +84044,18 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.description": [
+    {
+      "type": 0,
+      "value": "Další adresy, přes které se zařízení mohou pokusit připojit přímo k tomuto serveru: až osm položek host:port oddělených čárkami, ve formě IP adres nebo názvů DNS. Použijte vnější port, který přesměrovává váš router nebo firewall; může se lišit od portu UDP samotného serveru."
+    }
+  ],
+  "web.admin.settings.network.direct.announcedEndpoints.label": [
+    {
+      "type": 0,
+      "value": "Ohlašované koncové body"
+    }
+  ],
   "web.admin.settings.network.direct.congestionControl": [
     {
       "type": 0,
@@ -84266,6 +84278,16 @@
       "value": "address"
     }
   ],
+  "web.admin.settings.network.direct.outsideObservedAt": [
+    {
+      "type": 0,
+      "value": "Poslední přímé připojení zvenčí: "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "web.admin.settings.network.direct.portMapping.description": [
     {
       "type": 0,
@@ -84432,6 +84454,12 @@
     {
       "type": 0,
       "value": "Chybí oprávnění NET_ADMIN"
+    }
+  ],
+  "web.admin.settings.network.direct.reason.no_outside_peer": [
+    {
+      "type": 0,
+      "value": "Žádné vnější zařízení za posledních 7 dní"
     }
   ],
   "web.admin.settings.network.direct.reason.not_allowed": [
@@ -86066,6 +86094,12 @@
       "value": "Přidat kanál serveru"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.configureEmail": [
+    {
+      "type": 0,
+      "value": "Nastavení e-mailu"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.create": [
     {
       "type": 0,
@@ -86140,6 +86174,12 @@
       "value": "Odesílá události celého serveru do sdíleného kanálu bez filtrování podle účtu nebo přístupu ke knihovnám. Adresy URL webhooků Discord se odesílají jako embedy; ostatní adresy URL HTTPS dostávají podepsaný JSON."
     }
   ],
+  "web.admin.settings.notifications.serverChannels.dialogDescriptionEmail": [
+    {
+      "type": 0,
+      "value": "Odesílá upozornění na problémy s médii na jednu e-mailovou adresu pomocí nastavení SMTP serveru."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.disabled": [
     {
       "type": 0,
@@ -86180,16 +86220,64 @@
       "value": "“"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.emailAddress": [
+    {
+      "type": 0,
+      "value": "E-mailová adresa"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailIssuesOnlyHint": [
+    {
+      "type": 0,
+      "value": "E-mailové kanály doručují jen upozornění na problémy s médii."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailRequired": [
+    {
+      "type": 0,
+      "value": "E-mailová adresa je povinná"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.empty": [
     {
       "type": 0,
-      "value": "Zatím nemáte žádné serverové kanály. Vytvořte kanál pro oznamování nového obsahu a aktivity žádostí."
+      "value": "Zatím nemáte žádné serverové kanály. Vytvořte kanál pro oznamování nového obsahu, aktivity žádostí nebo problémů s médii."
     }
   ],
   "web.admin.settings.notifications.serverChannels.enabled": [
     {
       "type": 0,
       "value": "Zapnuto"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueCreated": [
+    {
+      "type": 0,
+      "value": "Problém nahlášen"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueDismissed": [
+    {
+      "type": 0,
+      "value": "Problém zamítnut"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueReopened": [
+    {
+      "type": 0,
+      "value": "Problém znovu otevřen"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueResolved": [
+    {
+      "type": 0,
+      "value": "Problém vyřešen"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.mediaIssues": [
+    {
+      "type": 0,
+      "value": "Problémy s médii"
     }
   ],
   "web.admin.settings.notifications.serverChannels.events.mediaRequests": [
@@ -86268,6 +86356,24 @@
       "value": "status"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetails": [
+    {
+      "type": 0,
+      "value": "Zahrnout jméno nahlašujícího a poznámku"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsBadge": [
+    {
+      "type": 0,
+      "value": "Zahrnuje údaje nahlašujícího"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsHint": [
+    {
+      "type": 0,
+      "value": "Ve výchozím stavu vypnuto. Pokud tuto možnost nezapnete, odesílá se jen název, kategorie a stav. Když je zapnutá, nahlašující se dozví, že jejich hlášení může být sdíleno s kanály oznámení."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.lastFailure": [
     {
       "type": 0,
@@ -86280,6 +86386,42 @@
     {
       "type": 0,
       "value": ". Zkontrolujte adresu URL webhooku."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmail": [
+    {
+      "type": 0,
+      "value": "Poslední selhání: "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". Zkontrolujte nastavení e-mailu a adresu příjemce."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmailWhen": [
+    {
+      "type": 0,
+      "value": "Poslední selhání "
+    },
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". Zkontrolujte nastavení e-mailu a adresu příjemce."
     }
   ],
   "web.admin.settings.notifications.serverChannels.lastFailureWhen": [
@@ -86348,6 +86490,12 @@
     {
       "type": 0,
       "value": "Ukládání…"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.smtpNotConfigured": [
+    {
+      "type": 0,
+      "value": "Server SMTP není nakonfigurován. E-mailová upozornění počkají, dokud nebude nastaveno doručování e-mailů."
     }
   ],
   "web.admin.settings.notifications.serverChannels.test": [
@@ -86592,6 +86740,24 @@
           ]
         }
       }
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.type": [
+    {
+      "type": 0,
+      "value": "Typ cíle"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeEmail": [
+    {
+      "type": 0,
+      "value": "E-mail"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeWebhook": [
+    {
+      "type": 0,
+      "value": "Webhook (Discord nebo obecný)"
     }
   ],
   "web.admin.settings.notifications.serverChannels.url": [
@@ -147732,10 +147898,22 @@
       "value": "Dejte správcům vědět, co je špatně. Ostatní uživatelé na tomto serveru hlášení nevidí."
     }
   ],
+  "web.issues.report.descriptionChannels": [
+    {
+      "type": 0,
+      "value": "Dejte správcům vědět, co je špatně. Ostatní uživatelé na tomto serveru hlášení v aplikaci Silo nevidí, ale spolu s vaším jménem se odešle také do kanálů oznámení, které správci používají."
+    }
+  ],
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
       "value": "Dejte správcům vědět, co je špatně. Ostatní uživatelé na tomto serveru hlášení nevidí. Hlášení se spolu s vaším jménem odešle také do systému pro sledování problémů, který správci používají."
+    }
+  ],
+  "web.issues.report.descriptionTrackerAndChannels": [
+    {
+      "type": 0,
+      "value": "Dejte správcům vědět, co je špatně. Ostatní uživatelé na tomto serveru hlášení v aplikaci Silo nevidí, ale spolu s vaším jménem se odešle také do systému pro sledování problémů a do kanálů oznámení, které správci používají."
     }
   ],
   "web.issues.report.error.disabled": [
@@ -170024,13 +170202,13 @@
   "web.settings.notifications.episodes.enableHint": [
     {
       "type": 0,
-      "value": "Hlavní vypínač pro tento profil"
+      "value": "Hlavní vypínač pro tento profil, včetně aktualizací nahlášených problémů"
     }
   ],
   "web.settings.notifications.episodes.nextUpDescription": [
     {
       "type": 0,
-      "value": "Dostávejte oznámení, když u seriálu, který máte dosledovaný, vyjde nový díl, nebo když do knihovny přibude titul z vašeho seznamu ke zhlédnutí či vámi vyžádaný titul."
+      "value": "Dostávejte oznámení, když u seriálu, který máte dosledovaný, vyjde nový díl, když do knihovny přibude titul z vašeho seznamu ke zhlédnutí či vámi vyžádaný titul, nebo když správce aktualizuje vámi nahlášený problém s médiem."
     }
   ],
   "web.settings.notifications.episodes.seriesLink": [
@@ -170311,6 +170489,12 @@
     {
       "type": 0,
       "value": "Oblíbené"
+    }
+  ],
+  "web.settings.notifications.reason.issues": [
+    {
+      "type": 0,
+      "value": "Nahlášené problémy"
     }
   ],
   "web.settings.notifications.reason.nextUp": [

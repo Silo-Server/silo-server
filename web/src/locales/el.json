@@ -69554,6 +69554,18 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.description": [
+    {
+      "type": 0,
+      "value": "Πρόσθετες διευθύνσεις μέσω των οποίων οι συσκευές μπορούν να επιχειρήσουν απευθείας σύνδεση σε αυτόν τον διακομιστή: έως οκτώ καταχωρίσεις host:port, χωρισμένες με κόμματα, ως διευθύνσεις IP ή ονόματα DNS. Χρησιμοποιήστε την εξωτερική θύρα που προωθεί ο δρομολογητής ή το τείχος προστασίας σας. Μπορεί να διαφέρει από τη θύρα UDP του ίδιου του διακομιστή."
+    }
+  ],
+  "web.admin.settings.network.direct.announcedEndpoints.label": [
+    {
+      "type": 0,
+      "value": "Ανακοινωμένα τελικά σημεία"
+    }
+  ],
   "web.admin.settings.network.direct.congestionControl": [
     {
       "type": 0,
@@ -69776,6 +69788,16 @@
       "value": "address"
     }
   ],
+  "web.admin.settings.network.direct.outsideObservedAt": [
+    {
+      "type": 0,
+      "value": "Τελευταία απευθείας σύνδεση από εξωτερικό δίκτυο: "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "web.admin.settings.network.direct.portMapping.description": [
     {
       "type": 0,
@@ -69942,6 +69964,12 @@
     {
       "type": 0,
       "value": "Λείπει η δυνατότητα NET_ADMIN"
+    }
+  ],
+  "web.admin.settings.network.direct.reason.no_outside_peer": [
+    {
+      "type": 0,
+      "value": "Καμία εξωτερική συσκευή τις τελευταίες 7 ημέρες"
     }
   ],
   "web.admin.settings.network.direct.reason.not_allowed": [
@@ -71576,6 +71604,12 @@
       "value": "Προσθήκη καναλιού διακομιστή"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.configureEmail": [
+    {
+      "type": 0,
+      "value": "Ρυθμίσεις email"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.create": [
     {
       "type": 0,
@@ -71650,6 +71684,12 @@
       "value": "Δημοσιεύει συμβάντα για ολόκληρο τον διακομιστή σε ένα κοινόχρηστο κανάλι χωρίς φιλτράρισμα με βάση την πρόσβαση λογαριασμού ή βιβλιοθήκης. Τα URL webhook του Discord δημοσιεύονται ως embed, ενώ τα άλλα URL HTTPS λαμβάνουν υπογεγραμμένο JSON."
     }
   ],
+  "web.admin.settings.notifications.serverChannels.dialogDescriptionEmail": [
+    {
+      "type": 0,
+      "value": "Στέλνει ειδοποιήσεις για προβλήματα πολυμέσων σε μία διεύθυνση email με τις ρυθμίσεις SMTP του διακομιστή."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.disabled": [
     {
       "type": 0,
@@ -71690,16 +71730,64 @@
       "value": "»"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.emailAddress": [
+    {
+      "type": 0,
+      "value": "Διεύθυνση email"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailIssuesOnlyHint": [
+    {
+      "type": 0,
+      "value": "Τα κανάλια email στέλνουν μόνο ειδοποιήσεις για προβλήματα πολυμέσων."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailRequired": [
+    {
+      "type": 0,
+      "value": "Απαιτείται διεύθυνση email"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.empty": [
     {
       "type": 0,
-      "value": "Δεν υπάρχουν ακόμη κανάλια διακομιστή. Δημιουργήστε ένα για να μεταδίδετε νέο περιεχόμενο και δραστηριότητα αιτημάτων."
+      "value": "Δεν υπάρχουν ακόμη κανάλια διακομιστή. Δημιουργήστε ένα για να μεταδίδετε νέο περιεχόμενο, δραστηριότητα αιτημάτων ή προβλήματα πολυμέσων."
     }
   ],
   "web.admin.settings.notifications.serverChannels.enabled": [
     {
       "type": 0,
       "value": "Ενεργό"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueCreated": [
+    {
+      "type": 0,
+      "value": "Αναφέρθηκε πρόβλημα"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueDismissed": [
+    {
+      "type": 0,
+      "value": "Το πρόβλημα απορρίφθηκε"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueReopened": [
+    {
+      "type": 0,
+      "value": "Το πρόβλημα άνοιξε ξανά"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueResolved": [
+    {
+      "type": 0,
+      "value": "Το πρόβλημα επιλύθηκε"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.mediaIssues": [
+    {
+      "type": 0,
+      "value": "Προβλήματα πολυμέσων"
     }
   ],
   "web.admin.settings.notifications.serverChannels.events.mediaRequests": [
@@ -71778,6 +71866,24 @@
       "value": "status"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetails": [
+    {
+      "type": 0,
+      "value": "Συμπερίληψη ονόματος και σημείωσης του χρήστη που έκανε την αναφορά"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsBadge": [
+    {
+      "type": 0,
+      "value": "Περιλαμβάνει στοιχεία αναφέροντος"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsHint": [
+    {
+      "type": 0,
+      "value": "Ανενεργό από προεπιλογή. Αν δεν ενεργοποιηθεί, αποστέλλονται μόνο ο τίτλος, η κατηγορία και η κατάσταση. Όσο είναι ενεργό, οι χρήστες που κάνουν αναφορά ενημερώνονται ότι η αναφορά τους μπορεί να κοινοποιηθεί σε κανάλια ειδοποιήσεων."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.lastFailure": [
     {
       "type": 0,
@@ -71790,6 +71896,42 @@
     {
       "type": 0,
       "value": ". Ελέγξτε το URL του webhook."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmail": [
+    {
+      "type": 0,
+      "value": "Τελευταία αποτυχία: "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". Ελέγξτε τις ρυθμίσεις email και τη διεύθυνση του παραλήπτη."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmailWhen": [
+    {
+      "type": 0,
+      "value": "Τελευταία αποτυχία ("
+    },
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": "): "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". Ελέγξτε τις ρυθμίσεις email και τη διεύθυνση του παραλήπτη."
     }
   ],
   "web.admin.settings.notifications.serverChannels.lastFailureWhen": [
@@ -71858,6 +72000,12 @@
     {
       "type": 0,
       "value": "Αποθήκευση…"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.smtpNotConfigured": [
+    {
+      "type": 0,
+      "value": "Το SMTP δεν έχει ρυθμιστεί. Οι ειδοποιήσεις email θα αναμένουν μέχρι να ρυθμιστεί η αποστολή email."
     }
   ],
   "web.admin.settings.notifications.serverChannels.test": [
@@ -72102,6 +72250,24 @@
           ]
         }
       }
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.type": [
+    {
+      "type": 0,
+      "value": "Τύπος προορισμού"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeEmail": [
+    {
+      "type": 0,
+      "value": "Email"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeWebhook": [
+    {
+      "type": 0,
+      "value": "Webhook (Discord ή γενικό)"
     }
   ],
   "web.admin.settings.notifications.serverChannels.url": [
@@ -125810,10 +125976,22 @@
       "value": "Ενημερώστε τους διαχειριστές για το πρόβλημα. Οι υπόλοιποι χρήστες αυτού του διακομιστή δεν το βλέπουν."
     }
   ],
+  "web.issues.report.descriptionChannels": [
+    {
+      "type": 0,
+      "value": "Ενημερώστε τους διαχειριστές για το πρόβλημα. Οι υπόλοιποι χρήστες αυτού του διακομιστή δεν το βλέπουν στο Silo, αλλά αποστέλλεται επίσης, μαζί με το όνομά σας, στα κανάλια ειδοποιήσεων που χρησιμοποιούν οι διαχειριστές."
+    }
+  ],
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
       "value": "Ενημερώστε τους διαχειριστές για το πρόβλημα. Οι υπόλοιποι χρήστες αυτού του διακομιστή δεν το βλέπουν. Αποστέλλεται επίσης, μαζί με το όνομά σας, στο σύστημα παρακολούθησης προβλημάτων που χρησιμοποιούν οι διαχειριστές."
+    }
+  ],
+  "web.issues.report.descriptionTrackerAndChannels": [
+    {
+      "type": 0,
+      "value": "Ενημερώστε τους διαχειριστές για το πρόβλημα. Οι υπόλοιποι χρήστες αυτού του διακομιστή δεν το βλέπουν στο Silo, αλλά αποστέλλεται επίσης, μαζί με το όνομά σας, στο σύστημα παρακολούθησης προβλημάτων και στα κανάλια ειδοποιήσεων που χρησιμοποιούν οι διαχειριστές."
     }
   ],
   "web.issues.report.error.disabled": [
@@ -145594,13 +145772,13 @@
   "web.settings.notifications.episodes.enableHint": [
     {
       "type": 0,
-      "value": "Γενικός διακόπτης για αυτό το προφίλ"
+      "value": "Γενικός διακόπτης για αυτό το προφίλ, μαζί με τις ενημερώσεις για προβλήματα που αναφέρατε"
     }
   ],
   "web.settings.notifications.episodes.nextUpDescription": [
     {
       "type": 0,
-      "value": "Λάβετε ειδοποίηση όταν φτάνει νέο επεισόδιο μιας σειράς της οποίας έχετε δει όλα τα επεισόδια ή όταν φτάνει ένα στοιχείο που προσθέσατε στη λίστα παρακολούθησης ή ζητήσατε."
+      "value": "Λάβετε ειδοποίηση όταν φτάνει νέο επεισόδιο μιας σειράς της οποίας έχετε δει όλα τα επεισόδια, όταν φτάνει ένα στοιχείο που προσθέσατε στη λίστα παρακολούθησης ή ζητήσατε ή όταν ένας διαχειριστής ενημερώνει ένα πρόβλημα πολυμέσων που αναφέρατε."
     }
   ],
   "web.settings.notifications.episodes.seriesLink": [
@@ -145881,6 +146059,12 @@
     {
       "type": 0,
       "value": "Αγαπημένα"
+    }
+  ],
+  "web.settings.notifications.reason.issues": [
+    {
+      "type": 0,
+      "value": "Προβλήματα που αναφέρατε"
     }
   ],
   "web.settings.notifications.reason.nextUp": [

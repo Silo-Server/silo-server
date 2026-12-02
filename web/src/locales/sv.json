@@ -69182,6 +69182,18 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.description": [
+    {
+      "type": 0,
+      "value": "Extra adresser som enheter kan använda för att försöka nå den här servern direkt: upp till åtta host:port-poster, avgränsade med kommatecken, som IP-adresser eller DNS-namn. Använd den externa port som din router eller brandvägg vidarebefordrar; den kan skilja sig från serverns egen UDP-port."
+    }
+  ],
+  "web.admin.settings.network.direct.announcedEndpoints.label": [
+    {
+      "type": 0,
+      "value": "Annonserade slutpunkter"
+    }
+  ],
   "web.admin.settings.network.direct.congestionControl": [
     {
       "type": 0,
@@ -69404,6 +69416,16 @@
       "value": "address"
     }
   ],
+  "web.admin.settings.network.direct.outsideObservedAt": [
+    {
+      "type": 0,
+      "value": "Senaste direkta anslutning utifrån: "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "web.admin.settings.network.direct.portMapping.description": [
     {
       "type": 0,
@@ -69570,6 +69592,12 @@
     {
       "type": 0,
       "value": "NET_ADMIN-behörighet saknas"
+    }
+  ],
+  "web.admin.settings.network.direct.reason.no_outside_peer": [
+    {
+      "type": 0,
+      "value": "Ingen enhet utanför nätverket de senaste 7 dagarna"
     }
   ],
   "web.admin.settings.network.direct.reason.not_allowed": [
@@ -71204,6 +71232,12 @@
       "value": "Lägg till serverkanal"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.configureEmail": [
+    {
+      "type": 0,
+      "value": "E-postinställningar"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.create": [
     {
       "type": 0,
@@ -71278,6 +71312,12 @@
       "value": "Publicerar händelser för hela servern i en delad kanal utan att filtrera efter konto- eller biblioteksåtkomst. Webhook-URL:er för Discord publiceras som inbäddningar; andra HTTPS-URL:er tar emot signerad JSON."
     }
   ],
+  "web.admin.settings.notifications.serverChannels.dialogDescriptionEmail": [
+    {
+      "type": 0,
+      "value": "Skickar aviseringar om medieproblem till en e-postadress med serverns SMTP-inställningar."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.disabled": [
     {
       "type": 0,
@@ -71318,16 +71358,64 @@
       "value": "”"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.emailAddress": [
+    {
+      "type": 0,
+      "value": "E-postadress"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailIssuesOnlyHint": [
+    {
+      "type": 0,
+      "value": "E-postkanaler skickar bara aviseringar om medieproblem."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailRequired": [
+    {
+      "type": 0,
+      "value": "En e-postadress krävs"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.empty": [
     {
       "type": 0,
-      "value": "Inga serverkanaler än. Skapa en för att sända nytt innehåll och aktivitet för förfrågningar."
+      "value": "Inga serverkanaler än. Skapa en för att sända nytt innehåll, aktivitet för förfrågningar eller medieproblem."
     }
   ],
   "web.admin.settings.notifications.serverChannels.enabled": [
     {
       "type": 0,
       "value": "Aktiverad"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueCreated": [
+    {
+      "type": 0,
+      "value": "Problem rapporterat"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueDismissed": [
+    {
+      "type": 0,
+      "value": "Problem avfärdat"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueReopened": [
+    {
+      "type": 0,
+      "value": "Problem återöppnat"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueResolved": [
+    {
+      "type": 0,
+      "value": "Problem löst"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.mediaIssues": [
+    {
+      "type": 0,
+      "value": "Medieproblem"
     }
   ],
   "web.admin.settings.notifications.serverChannels.events.mediaRequests": [
@@ -71406,6 +71494,24 @@
       "value": "status"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetails": [
+    {
+      "type": 0,
+      "value": "Inkludera rapportörens namn och kommentar"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsBadge": [
+    {
+      "type": 0,
+      "value": "Inkluderar rapportörens uppgifter"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsHint": [
+    {
+      "type": 0,
+      "value": "Av som standard. Skickar bara titel, kategori och status om det inte är påslaget. När det är på får de som rapporterar veta att rapporten kan delas med aviseringskanaler."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.lastFailure": [
     {
       "type": 0,
@@ -71418,6 +71524,42 @@
     {
       "type": 0,
       "value": ". Kontrollera webhook-URL:en."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmail": [
+    {
+      "type": 0,
+      "value": "Senaste fel: "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". Kontrollera e-postinställningarna och mottagarens adress."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmailWhen": [
+    {
+      "type": 0,
+      "value": "Senaste fel "
+    },
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". Kontrollera e-postinställningarna och mottagarens adress."
     }
   ],
   "web.admin.settings.notifications.serverChannels.lastFailureWhen": [
@@ -71486,6 +71628,12 @@
     {
       "type": 0,
       "value": "Sparar…"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.smtpNotConfigured": [
+    {
+      "type": 0,
+      "value": "SMTP är inte konfigurerat. E-postaviseringar väntar tills e-postleverans har konfigurerats."
     }
   ],
   "web.admin.settings.notifications.serverChannels.test": [
@@ -71730,6 +71878,24 @@
           ]
         }
       }
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.type": [
+    {
+      "type": 0,
+      "value": "Typ av mål"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeEmail": [
+    {
+      "type": 0,
+      "value": "E-post"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeWebhook": [
+    {
+      "type": 0,
+      "value": "Webhook (Discord eller generisk)"
     }
   ],
   "web.admin.settings.notifications.serverChannels.url": [
@@ -125130,10 +125296,22 @@
       "value": "Berätta för administratörerna vad som är fel. Andra på den här servern ser det inte."
     }
   ],
+  "web.issues.report.descriptionChannels": [
+    {
+      "type": 0,
+      "value": "Berätta för administratörerna vad som är fel. Andra på den här servern ser det inte i Silo, men det skickas också, med ditt namn, till de aviseringskanaler som administratörerna använder."
+    }
+  ],
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
       "value": "Berätta för administratörerna vad som är fel. Andra på den här servern ser det inte. Det skickas också, med ditt namn, till det ärendesystem som administratörerna använder."
+    }
+  ],
+  "web.issues.report.descriptionTrackerAndChannels": [
+    {
+      "type": 0,
+      "value": "Berätta för administratörerna vad som är fel. Andra på den här servern ser det inte i Silo, men det skickas också, med ditt namn, till det ärendesystem och de aviseringskanaler som administratörerna använder."
     }
   ],
   "web.issues.report.error.disabled": [
@@ -144798,13 +144976,13 @@
   "web.settings.notifications.episodes.enableHint": [
     {
       "type": 0,
-      "value": "Huvudreglage för den här profilen"
+      "value": "Huvudreglage för den här profilen, inklusive uppdateringar om rapporterade problem"
     }
   ],
   "web.settings.notifications.episodes.nextUpDescription": [
     {
       "type": 0,
-      "value": "Få en avisering när ett nytt avsnitt kommer i en serie som du har kommit ikapp i, eller när en titel som du har lagt på bevakningslistan eller begärt kommer."
+      "value": "Få en avisering när ett nytt avsnitt kommer i en serie som du har kommit ikapp i, när en titel som du har lagt på bevakningslistan eller begärt kommer, eller när en administratör uppdaterar ett medieproblem som du har rapporterat."
     }
   ],
   "web.settings.notifications.episodes.seriesLink": [
@@ -145085,6 +145263,12 @@
     {
       "type": 0,
       "value": "Favoriter"
+    }
+  ],
+  "web.settings.notifications.reason.issues": [
+    {
+      "type": 0,
+      "value": "Rapporterade problem"
     }
   ],
   "web.settings.notifications.reason.nextUp": [

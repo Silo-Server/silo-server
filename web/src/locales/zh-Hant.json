@@ -62820,6 +62820,18 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.description": [
+    {
+      "type": 0,
+      "value": "裝置可嘗試用來直接連線至此伺服器的額外位址：最多 8 個 host:port 項目，以逗號分隔，可使用 IP 位址或 DNS 名稱。請使用路由器或防火牆轉送的外部連接埠；它可能與伺服器本身的 UDP 連接埠不同。"
+    }
+  ],
+  "web.admin.settings.network.direct.announcedEndpoints.label": [
+    {
+      "type": 0,
+      "value": "公告端點"
+    }
+  ],
   "web.admin.settings.network.direct.congestionControl": [
     {
       "type": 0,
@@ -63042,6 +63054,16 @@
       "value": "address"
     }
   ],
+  "web.admin.settings.network.direct.outsideObservedAt": [
+    {
+      "type": 0,
+      "value": "上次從外部直接連線："
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "web.admin.settings.network.direct.portMapping.description": [
     {
       "type": 0,
@@ -63208,6 +63230,12 @@
     {
       "type": 0,
       "value": "缺少 NET_ADMIN 權能"
+    }
+  ],
+  "web.admin.settings.network.direct.reason.no_outside_peer": [
+    {
+      "type": 0,
+      "value": "過去 7 天內沒有外部裝置"
     }
   ],
   "web.admin.settings.network.direct.reason.not_allowed": [
@@ -64846,6 +64874,12 @@
       "value": "新增伺服器頻道"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.configureEmail": [
+    {
+      "type": 0,
+      "value": "電子郵件設定"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.create": [
     {
       "type": 0,
@@ -64920,6 +64954,12 @@
       "value": "將全伺服器事件發布到共用頻道，不依帳號或媒體庫存取權篩選。Discord Webhook 網址會以嵌入內容發布；其他 HTTPS 網址則會收到已簽署的 JSON。"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.dialogDescriptionEmail": [
+    {
+      "type": 0,
+      "value": "使用伺服器的 SMTP 設定，將媒體問題通知傳送至一個電子郵件地址。"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.disabled": [
     {
       "type": 0,
@@ -64960,16 +65000,64 @@
       "value": "」"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.emailAddress": [
+    {
+      "type": 0,
+      "value": "電子郵件地址"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailIssuesOnlyHint": [
+    {
+      "type": 0,
+      "value": "電子郵件頻道只會傳送媒體問題通知。"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailRequired": [
+    {
+      "type": 0,
+      "value": "必須填寫電子郵件地址"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.empty": [
     {
       "type": 0,
-      "value": "尚無伺服器頻道。建立一個頻道即可廣播新內容和請求動態。"
+      "value": "尚無伺服器頻道。建立一個頻道即可廣播新內容、請求動態或媒體問題。"
     }
   ],
   "web.admin.settings.notifications.serverChannels.enabled": [
     {
       "type": 0,
       "value": "已啟用"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueCreated": [
+    {
+      "type": 0,
+      "value": "已回報問題"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueDismissed": [
+    {
+      "type": 0,
+      "value": "已忽略問題"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueReopened": [
+    {
+      "type": 0,
+      "value": "已重新開啟問題"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueResolved": [
+    {
+      "type": 0,
+      "value": "已解決問題"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.mediaIssues": [
+    {
+      "type": 0,
+      "value": "媒體問題"
     }
   ],
   "web.admin.settings.notifications.serverChannels.events.mediaRequests": [
@@ -65048,6 +65136,24 @@
       "value": "status"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetails": [
+    {
+      "type": 0,
+      "value": "包含回報者名稱和備註"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsBadge": [
+    {
+      "type": 0,
+      "value": "包含回報者詳細資訊"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsHint": [
+    {
+      "type": 0,
+      "value": "預設為關閉。除非開啟，否則只會傳送作品名稱、類別和狀態。開啟時，系統會告知回報者其回報可能會分享給通知頻道。"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.lastFailure": [
     {
       "type": 0,
@@ -65060,6 +65166,42 @@
     {
       "type": 0,
       "value": "。請檢查 Webhook 網址。"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmail": [
+    {
+      "type": 0,
+      "value": "上次失敗："
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": "。請檢查電子郵件設定和收件者地址。"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmailWhen": [
+    {
+      "type": 0,
+      "value": "上次失敗 "
+    },
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": "："
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": "。請檢查電子郵件設定和收件者地址。"
     }
   ],
   "web.admin.settings.notifications.serverChannels.lastFailureWhen": [
@@ -65128,6 +65270,12 @@
     {
       "type": 0,
       "value": "正在儲存……"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.smtpNotConfigured": [
+    {
+      "type": 0,
+      "value": "尚未設定 SMTP。電子郵件通知會等到設定好電子郵件傳送後才寄出。"
     }
   ],
   "web.admin.settings.notifications.serverChannels.test": [
@@ -65372,6 +65520,24 @@
           ]
         }
       }
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.type": [
+    {
+      "type": 0,
+      "value": "目的地類型"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeEmail": [
+    {
+      "type": 0,
+      "value": "電子郵件"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeWebhook": [
+    {
+      "type": 0,
+      "value": "Webhook（Discord 或通用）"
     }
   ],
   "web.admin.settings.notifications.serverChannels.url": [
@@ -115549,10 +115715,22 @@
       "value": "讓管理員知道哪裡有問題。此伺服器上的其他人看不到。"
     }
   ],
+  "web.issues.report.descriptionChannels": [
+    {
+      "type": 0,
+      "value": "讓管理員知道哪裡有問題。此伺服器上的其他人在 Silo 中看不到，但此問題也會連同你的名稱，一併傳送至管理員使用的通知頻道。"
+    }
+  ],
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
       "value": "讓管理員知道哪裡有問題。此伺服器上的其他人看不到。此問題也會連同你的名稱，一併傳送至管理員使用的問題追蹤系統。"
+    }
+  ],
+  "web.issues.report.descriptionTrackerAndChannels": [
+    {
+      "type": 0,
+      "value": "讓管理員知道哪裡有問題。此伺服器上的其他人在 Silo 中看不到，但此問題也會連同你的名稱，一併傳送至管理員使用的問題追蹤系統和通知頻道。"
     }
   ],
   "web.issues.report.error.disabled": [
@@ -134175,13 +134353,13 @@
   "web.settings.notifications.episodes.enableHint": [
     {
       "type": 0,
-      "value": "此個人檔案的總開關"
+      "value": "此個人檔案的總開關，包括已回報問題的更新"
     }
   ],
   "web.settings.notifications.episodes.nextUpDescription": [
     {
       "type": 0,
-      "value": "當你已追上進度的影集有新的一集推出，或你加入待看清單或請求的作品上架時收到通知。"
+      "value": "當你已追上進度的影集有新的一集推出、你加入待看清單或請求的作品上架，或管理員更新你回報的媒體問題時收到通知。"
     }
   ],
   "web.settings.notifications.episodes.seriesLink": [
@@ -134458,6 +134636,12 @@
     {
       "type": 0,
       "value": "最愛"
+    }
+  ],
+  "web.settings.notifications.reason.issues": [
+    {
+      "type": 0,
+      "value": "已回報的問題"
     }
   ],
   "web.settings.notifications.reason.nextUp": [

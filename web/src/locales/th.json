@@ -63190,6 +63190,18 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.description": [
+    {
+      "type": 0,
+      "value": "ที่อยู่เพิ่มเติมที่อุปกรณ์ลองใช้เพื่อเข้าถึงเซิร์ฟเวอร์นี้โดยตรงได้: รายการ host:port สูงสุดแปดรายการ คั่นด้วยเครื่องหมายจุลภาค เป็นที่อยู่ IP หรือชื่อ DNS ใช้พอร์ตภายนอกที่เราเตอร์หรือไฟร์วอลล์ส่งต่อ ซึ่งอาจต่างจากพอร์ต UDP ของเซิร์ฟเวอร์เอง"
+    }
+  ],
+  "web.admin.settings.network.direct.announcedEndpoints.label": [
+    {
+      "type": 0,
+      "value": "เอนด์พอยต์ที่ประกาศ"
+    }
+  ],
   "web.admin.settings.network.direct.congestionControl": [
     {
       "type": 0,
@@ -63412,6 +63424,16 @@
       "value": "address"
     }
   ],
+  "web.admin.settings.network.direct.outsideObservedAt": [
+    {
+      "type": 0,
+      "value": "การเชื่อมต่อโดยตรงจากภายนอกครั้งล่าสุด: "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "web.admin.settings.network.direct.portMapping.description": [
     {
       "type": 0,
@@ -63578,6 +63600,12 @@
     {
       "type": 0,
       "value": "ไม่มีความสามารถ NET_ADMIN"
+    }
+  ],
+  "web.admin.settings.network.direct.reason.no_outside_peer": [
+    {
+      "type": 0,
+      "value": "ไม่มีอุปกรณ์ภายนอกเชื่อมต่อในช่วง 7 วันที่ผ่านมา"
     }
   ],
   "web.admin.settings.network.direct.reason.not_allowed": [
@@ -65188,6 +65216,12 @@
       "value": "เพิ่มช่องของเซิร์ฟเวอร์"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.configureEmail": [
+    {
+      "type": 0,
+      "value": "การตั้งค่าอีเมล"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.create": [
     {
       "type": 0,
@@ -65266,6 +65300,12 @@
       "value": "โพสต์เหตุการณ์ทั้งเซิร์ฟเวอร์ไปยังช่องที่ใช้ร่วมกันโดยไม่กรองตามบัญชีหรือสิทธิ์เข้าถึงคลัง URL เว็บฮุกของ Discord จะโพสต์เป็น embed ส่วน URL แบบ HTTPS อื่นจะได้รับ JSON ที่มีลายเซ็น"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.dialogDescriptionEmail": [
+    {
+      "type": 0,
+      "value": "ส่งการแจ้งเตือนปัญหาสื่อไปยังที่อยู่อีเมลเดียวโดยใช้การตั้งค่า SMTP ของเซิร์ฟเวอร์"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.disabled": [
     {
       "type": 0,
@@ -65306,16 +65346,64 @@
       "value": "”"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.emailAddress": [
+    {
+      "type": 0,
+      "value": "ที่อยู่อีเมล"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailIssuesOnlyHint": [
+    {
+      "type": 0,
+      "value": "ช่องอีเมลส่งการแจ้งเตือนปัญหาสื่อเท่านั้น"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailRequired": [
+    {
+      "type": 0,
+      "value": "ต้องระบุที่อยู่อีเมล"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.empty": [
     {
       "type": 0,
-      "value": "ยังไม่มีช่องของเซิร์ฟเวอร์ สร้างช่องเพื่อประกาศเนื้อหาใหม่และกิจกรรมคำขอ"
+      "value": "ยังไม่มีช่องของเซิร์ฟเวอร์ สร้างช่องเพื่อประกาศเนื้อหาใหม่ กิจกรรมคำขอ หรือปัญหาสื่อ"
     }
   ],
   "web.admin.settings.notifications.serverChannels.enabled": [
     {
       "type": 0,
       "value": "เปิด"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueCreated": [
+    {
+      "type": 0,
+      "value": "รายงานปัญหาแล้ว"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueDismissed": [
+    {
+      "type": 0,
+      "value": "ยกเลิกปัญหาแล้ว"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueReopened": [
+    {
+      "type": 0,
+      "value": "เปิดปัญหาอีกครั้งแล้ว"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueResolved": [
+    {
+      "type": 0,
+      "value": "แก้ไขปัญหาแล้ว"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.mediaIssues": [
+    {
+      "type": 0,
+      "value": "ปัญหาสื่อ"
     }
   ],
   "web.admin.settings.notifications.serverChannels.events.mediaRequests": [
@@ -65394,6 +65482,24 @@
       "value": "status"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetails": [
+    {
+      "type": 0,
+      "value": "รวมชื่อและหมายเหตุของผู้รายงาน"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsBadge": [
+    {
+      "type": 0,
+      "value": "มีรายละเอียดผู้รายงาน"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsHint": [
+    {
+      "type": 0,
+      "value": "ปิดโดยค่าเริ่มต้น หากไม่เปิดจะส่งชื่อเรื่อง หมวดหมู่ และสถานะเท่านั้น ขณะที่เปิดอยู่ ระบบจะแจ้งผู้รายงานว่าอาจแชร์รายงานกับช่องการแจ้งเตือน"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.lastFailure": [
     {
       "type": 0,
@@ -65406,6 +65512,42 @@
     {
       "type": 0,
       "value": " ตรวจสอบ URL เว็บฮุก"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmail": [
+    {
+      "type": 0,
+      "value": "ล้มเหลวครั้งล่าสุด: "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": " ตรวจสอบการตั้งค่าอีเมลและที่อยู่ผู้รับ"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmailWhen": [
+    {
+      "type": 0,
+      "value": "ล้มเหลวครั้งล่าสุด "
+    },
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": " ตรวจสอบการตั้งค่าอีเมลและที่อยู่ผู้รับ"
     }
   ],
   "web.admin.settings.notifications.serverChannels.lastFailureWhen": [
@@ -65474,6 +65616,12 @@
     {
       "type": 0,
       "value": "กำลังบันทึก…"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.smtpNotConfigured": [
+    {
+      "type": 0,
+      "value": "ยังไม่ได้กำหนดค่า SMTP การแจ้งเตือนทางอีเมลจะรอจนกว่าจะตั้งค่าการส่งอีเมล"
     }
   ],
   "web.admin.settings.notifications.serverChannels.test": [
@@ -65718,6 +65866,24 @@
           ]
         }
       }
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.type": [
+    {
+      "type": 0,
+      "value": "ประเภทปลายทาง"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeEmail": [
+    {
+      "type": 0,
+      "value": "อีเมล"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeWebhook": [
+    {
+      "type": 0,
+      "value": "เว็บฮุก (Discord หรือทั่วไป)"
     }
   ],
   "web.admin.settings.notifications.serverChannels.url": [
@@ -115587,10 +115753,22 @@
       "value": "แจ้งผู้ดูแลระบบว่าเกิดปัญหาอะไร ผู้ใช้อื่นบนเซิร์ฟเวอร์นี้จะไม่เห็นปัญหานี้"
     }
   ],
+  "web.issues.report.descriptionChannels": [
+    {
+      "type": 0,
+      "value": "แจ้งผู้ดูแลระบบว่าเกิดปัญหาอะไร ผู้ใช้อื่นบนเซิร์ฟเวอร์นี้จะไม่เห็นปัญหานี้ใน Silo แต่ระบบจะส่งปัญหานี้พร้อมชื่อของคุณไปยังช่องทางการแจ้งเตือนที่ผู้ดูแลระบบใช้ด้วย"
+    }
+  ],
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
       "value": "แจ้งผู้ดูแลระบบว่าเกิดปัญหาอะไร ผู้ใช้อื่นบนเซิร์ฟเวอร์นี้จะไม่เห็นปัญหานี้ ระบบจะส่งปัญหานี้พร้อมชื่อของคุณไปยังระบบติดตามปัญหาที่ผู้ดูแลระบบใช้ด้วย"
+    }
+  ],
+  "web.issues.report.descriptionTrackerAndChannels": [
+    {
+      "type": 0,
+      "value": "แจ้งผู้ดูแลระบบว่าเกิดปัญหาอะไร ผู้ใช้อื่นบนเซิร์ฟเวอร์นี้จะไม่เห็นปัญหานี้ใน Silo แต่ระบบจะส่งปัญหานี้พร้อมชื่อของคุณไปยังระบบติดตามปัญหาและช่องทางการแจ้งเตือนที่ผู้ดูแลระบบใช้ด้วย"
     }
   ],
   "web.issues.report.error.disabled": [
@@ -134241,13 +134419,13 @@
   "web.settings.notifications.episodes.enableHint": [
     {
       "type": 0,
-      "value": "สวิตช์หลักของโปรไฟล์นี้"
+      "value": "สวิตช์หลักของโปรไฟล์นี้ รวมถึงการอัปเดตปัญหาที่รายงานไว้"
     }
   ],
   "web.settings.notifications.episodes.nextUpDescription": [
     {
       "type": 0,
-      "value": "รับการแจ้งเตือนเมื่อมีตอนใหม่ของซีรีส์ที่คุณดูทันแล้ว หรือเมื่อเรื่องที่คุณเพิ่มลงในรายการที่อยากดูหรือขอไว้พร้อมให้ดู"
+      "value": "รับการแจ้งเตือนเมื่อมีตอนใหม่ของซีรีส์ที่คุณดูทันแล้ว เมื่อเรื่องที่คุณเพิ่มลงในรายการที่อยากดูหรือขอไว้พร้อมให้ดู หรือเมื่อผู้ดูแลระบบอัปเดตปัญหาสื่อที่คุณรายงานไว้"
     }
   ],
   "web.settings.notifications.episodes.seriesLink": [
@@ -134528,6 +134706,12 @@
     {
       "type": 0,
       "value": "รายการโปรด"
+    }
+  ],
+  "web.settings.notifications.reason.issues": [
+    {
+      "type": 0,
+      "value": "ปัญหาที่รายงานไว้"
     }
   ],
   "web.settings.notifications.reason.nextUp": [

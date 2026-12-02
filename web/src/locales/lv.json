@@ -77700,6 +77700,18 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.description": [
+    {
+      "type": 0,
+      "value": "Papildu adreses, kuras ierīces var izmantot, lai mēģinātu tieši sasniegt šo serveri: līdz astoņiem host:port ierakstiem, atdalītiem ar komatiem, kā IP adreses vai DNS nosaukumi. Izmantojiet ārējo portu, ko pāradresē jūsu maršrutētājs vai ugunsmūris; tas var atšķirties no paša servera UDP porta."
+    }
+  ],
+  "web.admin.settings.network.direct.announcedEndpoints.label": [
+    {
+      "type": 0,
+      "value": "Paziņotie galapunkti"
+    }
+  ],
   "web.admin.settings.network.direct.congestionControl": [
     {
       "type": 0,
@@ -77922,6 +77934,16 @@
       "value": "address"
     }
   ],
+  "web.admin.settings.network.direct.outsideObservedAt": [
+    {
+      "type": 0,
+      "value": "Pēdējais tiešais savienojums no ārpuses: "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "web.admin.settings.network.direct.portMapping.description": [
     {
       "type": 0,
@@ -78088,6 +78110,12 @@
     {
       "type": 0,
       "value": "Trūkst NET_ADMIN spējas"
+    }
+  ],
+  "web.admin.settings.network.direct.reason.no_outside_peer": [
+    {
+      "type": 0,
+      "value": "Pēdējās 7 dienās nav bijis nevienas ārējas ierīces"
     }
   ],
   "web.admin.settings.network.direct.reason.not_allowed": [
@@ -79726,6 +79754,12 @@
       "value": "Pievienot servera kanālu"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.configureEmail": [
+    {
+      "type": 0,
+      "value": "E-pasta iestatījumi"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.create": [
     {
       "type": 0,
@@ -79800,6 +79834,12 @@
       "value": "Publicē visa servera notikumus kopīgā kanālā bez filtrēšanas pēc konta vai piekļuves bibliotēkai. Uz Discord webhook URL tie tiek publicēti kā iegultas ziņas; citi HTTPS URL saņem parakstītu JSON."
     }
   ],
+  "web.admin.settings.notifications.serverChannels.dialogDescriptionEmail": [
+    {
+      "type": 0,
+      "value": "Nosūta brīdinājumus par multivides problēmām uz vienu e-pasta adresi, izmantojot servera SMTP iestatījumus."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.disabled": [
     {
       "type": 0,
@@ -79840,16 +79880,64 @@
       "value": "”"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.emailAddress": [
+    {
+      "type": 0,
+      "value": "E-pasta adrese"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailIssuesOnlyHint": [
+    {
+      "type": 0,
+      "value": "E-pasta kanāli piegādā tikai brīdinājumus par multivides problēmām."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailRequired": [
+    {
+      "type": 0,
+      "value": "Nepieciešama e-pasta adrese"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.empty": [
     {
       "type": 0,
-      "value": "Vēl nav servera kanālu. Izveidojiet kanālu, lai paziņotu par jaunu saturu un pieprasījumu darbībām."
+      "value": "Vēl nav servera kanālu. Izveidojiet kanālu, lai paziņotu par jaunu saturu, pieprasījumu darbībām vai multivides problēmām."
     }
   ],
   "web.admin.settings.notifications.serverChannels.enabled": [
     {
       "type": 0,
       "value": "Iespējots"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueCreated": [
+    {
+      "type": 0,
+      "value": "Ziņots par problēmu"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueDismissed": [
+    {
+      "type": 0,
+      "value": "Problēma noraidīta"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueReopened": [
+    {
+      "type": 0,
+      "value": "Problēma atkārtoti atvērta"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueResolved": [
+    {
+      "type": 0,
+      "value": "Problēma atrisināta"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.mediaIssues": [
+    {
+      "type": 0,
+      "value": "Multivides problēmas"
     }
   ],
   "web.admin.settings.notifications.serverChannels.events.mediaRequests": [
@@ -79928,6 +80016,24 @@
       "value": "status"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetails": [
+    {
+      "type": 0,
+      "value": "Iekļaut ziņotāja vārdu un piezīmi"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsBadge": [
+    {
+      "type": 0,
+      "value": "Iekļauj ziņotāja informāciju"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsHint": [
+    {
+      "type": 0,
+      "value": "Pēc noklusējuma izslēgts. Ja tas nav ieslēgts, tiek nosūtīts tikai nosaukums, kategorija un statuss. Kamēr tas ir ieslēgts, ziņotājiem tiek paziņots, ka viņu ziņojums var tikt kopīgots ar paziņojumu kanāliem."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.lastFailure": [
     {
       "type": 0,
@@ -79940,6 +80046,42 @@
     {
       "type": 0,
       "value": ". Pārbaudiet webhook URL."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmail": [
+    {
+      "type": 0,
+      "value": "Pēdējā kļūme: "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". Pārbaudiet e-pasta iestatījumus un adresāta adresi."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmailWhen": [
+    {
+      "type": 0,
+      "value": "Pēdējā kļūme "
+    },
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". Pārbaudiet e-pasta iestatījumus un adresāta adresi."
     }
   ],
   "web.admin.settings.notifications.serverChannels.lastFailureWhen": [
@@ -80008,6 +80150,12 @@
     {
       "type": 0,
       "value": "Notiek saglabāšana…"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.smtpNotConfigured": [
+    {
+      "type": 0,
+      "value": "SMTP nav konfigurēts. E-pasta brīdinājumi gaidīs, līdz tiks iestatīta e-pasta piegāde."
     }
   ],
   "web.admin.settings.notifications.serverChannels.test": [
@@ -80252,6 +80400,24 @@
           ]
         }
       }
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.type": [
+    {
+      "type": 0,
+      "value": "Galamērķa tips"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeEmail": [
+    {
+      "type": 0,
+      "value": "E-pasts"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeWebhook": [
+    {
+      "type": 0,
+      "value": "Webhook (Discord vai vispārīgs)"
     }
   ],
   "web.admin.settings.notifications.serverChannels.url": [
@@ -138248,10 +138414,22 @@
       "value": "Pastāstiet administratoriem, kas nav kārtībā. Citi šī servera lietotāji to neredz."
     }
   ],
+  "web.issues.report.descriptionChannels": [
+    {
+      "type": 0,
+      "value": "Pastāstiet administratoriem, kas nav kārtībā. Citi šī servera lietotāji to neredz Silo lietotnē, taču ziņojums kopā ar jūsu vārdu tiek nosūtīts arī uz paziņojumu kanāliem, ko izmanto administratori."
+    }
+  ],
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
       "value": "Pastāstiet administratoriem, kas nav kārtībā. Citi šī servera lietotāji to neredz. Ziņojums kopā ar jūsu vārdu tiek nosūtīts arī problēmu izsekošanas sistēmai, ko izmanto administratori."
+    }
+  ],
+  "web.issues.report.descriptionTrackerAndChannels": [
+    {
+      "type": 0,
+      "value": "Pastāstiet administratoriem, kas nav kārtībā. Citi šī servera lietotāji to neredz Silo lietotnē, taču ziņojums kopā ar jūsu vārdu tiek nosūtīts arī problēmu izsekošanas sistēmai un uz paziņojumu kanāliem, ko izmanto administratori."
     }
   ],
   "web.issues.report.error.disabled": [
@@ -159434,13 +159612,13 @@
   "web.settings.notifications.episodes.enableHint": [
     {
       "type": 0,
-      "value": "Galvenais slēdzis šim profilam"
+      "value": "Galvenais slēdzis šim profilam, ieskaitot atjauninājumus par ziņotajām problēmām"
     }
   ],
   "web.settings.notifications.episodes.nextUpDescription": [
     {
       "type": 0,
-      "value": "Saņemiet paziņojumu, kad pienāk jauna epizode seriālam, kura visas epizodes jau noskatījāties, vai kad pienāk nosaukums, kuru pievienojāt skatīšanās sarakstam vai pieprasījāt."
+      "value": "Saņemiet paziņojumu, kad pienāk jauna epizode seriālam, kura visas epizodes jau noskatījāties, kad pienāk nosaukums, kuru pievienojāt skatīšanās sarakstam vai pieprasījāt, vai kad administrators atjaunina jūsu ziņoto multivides problēmu."
     }
   ],
   "web.settings.notifications.episodes.seriesLink": [
@@ -159721,6 +159899,12 @@
     {
       "type": 0,
       "value": "Izlase"
+    }
+  ],
+  "web.settings.notifications.reason.issues": [
+    {
+      "type": 0,
+      "value": "Ziņotās problēmas"
     }
   ],
   "web.settings.notifications.reason.nextUp": [

@@ -76637,6 +76637,18 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.description": [
+    {
+      "type": 0,
+      "value": "Dodatne adrese putem kojih uređaji mogu pokušati izravno pristupiti ovom poslužitelju: do osam unosa host:port, odvojenih zarezima, u obliku IP adresa ili DNS naziva. Upotrijebite vanjski port koji prosljeđuje vaš usmjerivač ili vatrozid; može se razlikovati od UDP porta samog poslužitelja."
+    }
+  ],
+  "web.admin.settings.network.direct.announcedEndpoints.label": [
+    {
+      "type": 0,
+      "value": "Objavljene krajnje točke"
+    }
+  ],
   "web.admin.settings.network.direct.congestionControl": [
     {
       "type": 0,
@@ -76859,6 +76871,16 @@
       "value": "address"
     }
   ],
+  "web.admin.settings.network.direct.outsideObservedAt": [
+    {
+      "type": 0,
+      "value": "Posljednja izravna veza izvana: "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "web.admin.settings.network.direct.portMapping.description": [
     {
       "type": 0,
@@ -77025,6 +77047,12 @@
     {
       "type": 0,
       "value": "Nedostaje ovlast NET_ADMIN"
+    }
+  ],
+  "web.admin.settings.network.direct.reason.no_outside_peer": [
+    {
+      "type": 0,
+      "value": "Nema vanjskih uređaja u posljednjih 7 dana"
     }
   ],
   "web.admin.settings.network.direct.reason.not_allowed": [
@@ -78659,6 +78687,12 @@
       "value": "Dodaj kanal poslužitelja"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.configureEmail": [
+    {
+      "type": 0,
+      "value": "Postavke e-pošte"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.create": [
     {
       "type": 0,
@@ -78733,6 +78767,12 @@
       "value": "Objavljuje događaje na razini cijelog poslužitelja na zajedničkom kanalu bez filtriranja prema računu ili pristupu medijatekama. URL-ovi Discord webhookova objavljuju se kao embedovi; ostali HTTPS URL-ovi primaju potpisani JSON."
     }
   ],
+  "web.admin.settings.notifications.serverChannels.dialogDescriptionEmail": [
+    {
+      "type": 0,
+      "value": "Šalje upozorenja o problemima s medijima na jednu adresu e-pošte koristeći SMTP postavke poslužitelja."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.disabled": [
     {
       "type": 0,
@@ -78773,16 +78813,64 @@
       "value": "“"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.emailAddress": [
+    {
+      "type": 0,
+      "value": "Adresa e-pošte"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailIssuesOnlyHint": [
+    {
+      "type": 0,
+      "value": "Kanali e-pošte isporučuju samo upozorenja o problemima s medijima."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailRequired": [
+    {
+      "type": 0,
+      "value": "Adresa e-pošte je obavezna"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.empty": [
     {
       "type": 0,
-      "value": "Još nema kanala poslužitelja. Izradite kanal za objavljivanje novog sadržaja i aktivnosti zahtjeva."
+      "value": "Još nema kanala poslužitelja. Izradite kanal za objavljivanje novog sadržaja, aktivnosti zahtjeva ili problema s medijima."
     }
   ],
   "web.admin.settings.notifications.serverChannels.enabled": [
     {
       "type": 0,
       "value": "Uključeno"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueCreated": [
+    {
+      "type": 0,
+      "value": "Problem prijavljen"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueDismissed": [
+    {
+      "type": 0,
+      "value": "Problem odbačen"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueReopened": [
+    {
+      "type": 0,
+      "value": "Problem ponovno otvoren"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueResolved": [
+    {
+      "type": 0,
+      "value": "Problem riješen"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.mediaIssues": [
+    {
+      "type": 0,
+      "value": "Problemi s medijima"
     }
   ],
   "web.admin.settings.notifications.serverChannels.events.mediaRequests": [
@@ -78861,6 +78949,24 @@
       "value": "status"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetails": [
+    {
+      "type": 0,
+      "value": "Uključi ime osobe koja prijavljuje i napomenu"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsBadge": [
+    {
+      "type": 0,
+      "value": "Uključuje podatke o prijavi"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsHint": [
+    {
+      "type": 0,
+      "value": "Zadano je isključeno. Ako nije uključeno, šalju se samo naslov, kategorija i status. Dok je uključeno, osobe koje prijavljuju probleme obavještavaju se da se njihova prijava može podijeliti s kanalima obavijesti."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.lastFailure": [
     {
       "type": 0,
@@ -78873,6 +78979,42 @@
     {
       "type": 0,
       "value": ". Provjerite URL webhooka."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmail": [
+    {
+      "type": 0,
+      "value": "Posljednja pogreška: "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". Provjerite postavke e-pošte i adresu primatelja."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmailWhen": [
+    {
+      "type": 0,
+      "value": "Posljednja pogreška "
+    },
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". Provjerite postavke e-pošte i adresu primatelja."
     }
   ],
   "web.admin.settings.notifications.serverChannels.lastFailureWhen": [
@@ -78941,6 +79083,12 @@
     {
       "type": 0,
       "value": "Spremanje…"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.smtpNotConfigured": [
+    {
+      "type": 0,
+      "value": "SMTP nije konfiguriran. Upozorenja e-poštom čekat će dok se ne postavi isporuka e-pošte."
     }
   ],
   "web.admin.settings.notifications.serverChannels.test": [
@@ -79185,6 +79333,24 @@
           ]
         }
       }
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.type": [
+    {
+      "type": 0,
+      "value": "Vrsta odredišta"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeEmail": [
+    {
+      "type": 0,
+      "value": "E-pošta"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeWebhook": [
+    {
+      "type": 0,
+      "value": "Webhook (Discord ili generički)"
     }
   ],
   "web.admin.settings.notifications.serverChannels.url": [
@@ -136502,10 +136668,22 @@
       "value": "Javite administratorima što nije u redu. Ostali korisnici ovog poslužitelja to ne vide."
     }
   ],
+  "web.issues.report.descriptionChannels": [
+    {
+      "type": 0,
+      "value": "Javite administratorima što nije u redu. Ostali korisnici ovog poslužitelja to ne vide u Silu, ali prijava se, zajedno s vašim imenom, šalje i u kanale obavijesti koje administratori koriste."
+    }
+  ],
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
       "value": "Javite administratorima što nije u redu. Ostali korisnici ovog poslužitelja to ne vide. Prijava se, zajedno s vašim imenom, šalje i u sustav za praćenje problema koji administratori koriste."
+    }
+  ],
+  "web.issues.report.descriptionTrackerAndChannels": [
+    {
+      "type": 0,
+      "value": "Javite administratorima što nije u redu. Ostali korisnici ovog poslužitelja to ne vide u Silu, ali prijava se, zajedno s vašim imenom, šalje i u sustav za praćenje problema i kanale obavijesti koje administratori koriste."
     }
   ],
   "web.issues.report.error.disabled": [
@@ -157396,13 +157574,13 @@
   "web.settings.notifications.episodes.enableHint": [
     {
       "type": 0,
-      "value": "Glavni prekidač za ovaj profil"
+      "value": "Glavni prekidač za ovaj profil, uključujući novosti o prijavljenim problemima"
     }
   ],
   "web.settings.notifications.episodes.nextUpDescription": [
     {
       "type": 0,
-      "value": "Primajte obavijest kad stigne nova epizoda serije čije ste sve dostupne epizode pogledali ili kad stigne naslov koji ste dodali na popis za gledanje ili zatražili."
+      "value": "Primajte obavijest kad stigne nova epizoda serije čije ste sve dostupne epizode pogledali, kad stigne naslov koji ste dodali na popis za gledanje ili zatražili ili kad administrator ažurira problem s medijem koji ste prijavili."
     }
   ],
   "web.settings.notifications.episodes.seriesLink": [
@@ -157683,6 +157861,12 @@
     {
       "type": 0,
       "value": "Favoriti"
+    }
+  ],
+  "web.settings.notifications.reason.issues": [
+    {
+      "type": 0,
+      "value": "Prijavljeni problemi"
     }
   ],
   "web.settings.notifications.reason.nextUp": [

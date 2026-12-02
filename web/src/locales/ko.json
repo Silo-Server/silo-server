@@ -62646,6 +62646,18 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.description": [
+    {
+      "type": 0,
+      "value": "기기가 이 서버에 직접 연결을 시도할 수 있는 추가 주소예요. host:port 항목을 최대 8개까지 쉼표로 구분해 IP 주소나 DNS 이름으로 입력하세요. 라우터나 방화벽이 포워딩하는 외부 포트를 사용하세요. 이 포트는 서버 자체의 UDP 포트와 다를 수 있어요."
+    }
+  ],
+  "web.admin.settings.network.direct.announcedEndpoints.label": [
+    {
+      "type": 0,
+      "value": "공개 엔드포인트"
+    }
+  ],
   "web.admin.settings.network.direct.congestionControl": [
     {
       "type": 0,
@@ -62872,6 +62884,16 @@
       "value": "address"
     }
   ],
+  "web.admin.settings.network.direct.outsideObservedAt": [
+    {
+      "type": 0,
+      "value": "외부에서 마지막으로 직접 연결한 시간: "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "web.admin.settings.network.direct.portMapping.description": [
     {
       "type": 0,
@@ -63038,6 +63060,12 @@
     {
       "type": 0,
       "value": "NET_ADMIN 권한 없음"
+    }
+  ],
+  "web.admin.settings.network.direct.reason.no_outside_peer": [
+    {
+      "type": 0,
+      "value": "최근 7일 동안 연결한 외부 기기 없음"
     }
   ],
   "web.admin.settings.network.direct.reason.not_allowed": [
@@ -64660,6 +64688,12 @@
       "value": "서버 채널 추가"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.configureEmail": [
+    {
+      "type": 0,
+      "value": "이메일 설정"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.create": [
     {
       "type": 0,
@@ -64734,6 +64768,12 @@
       "value": "계정이나 라이브러리 접근 권한으로 필터링하지 않고 서버 전체 이벤트를 공유 채널에 게시해요. Discord 웹훅 URL은 임베드로 게시되며, 그 밖의 HTTPS URL은 서명된 JSON을 받아요."
     }
   ],
+  "web.admin.settings.notifications.serverChannels.dialogDescriptionEmail": [
+    {
+      "type": 0,
+      "value": "서버의 SMTP 설정을 사용해 미디어 문제 알림을 이메일 주소 하나로 보내요."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.disabled": [
     {
       "type": 0,
@@ -64774,16 +64814,64 @@
       "value": "” 채널 편집"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.emailAddress": [
+    {
+      "type": 0,
+      "value": "이메일 주소"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailIssuesOnlyHint": [
+    {
+      "type": 0,
+      "value": "이메일 채널은 미디어 문제 알림만 보내요."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailRequired": [
+    {
+      "type": 0,
+      "value": "이메일 주소를 입력해야 해요"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.empty": [
     {
       "type": 0,
-      "value": "아직 서버 채널이 없어요. 새 콘텐츠와 요청 활동을 알리려면 채널을 만드세요."
+      "value": "아직 서버 채널이 없어요. 새 콘텐츠, 요청 활동, 미디어 문제를 알리려면 채널을 만드세요."
     }
   ],
   "web.admin.settings.notifications.serverChannels.enabled": [
     {
       "type": 0,
       "value": "켬"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueCreated": [
+    {
+      "type": 0,
+      "value": "문제 신고됨"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueDismissed": [
+    {
+      "type": 0,
+      "value": "문제 무시됨"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueReopened": [
+    {
+      "type": 0,
+      "value": "문제 다시 열림"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueResolved": [
+    {
+      "type": 0,
+      "value": "문제 해결됨"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.mediaIssues": [
+    {
+      "type": 0,
+      "value": "미디어 문제"
     }
   ],
   "web.admin.settings.notifications.serverChannels.events.mediaRequests": [
@@ -64862,6 +64950,24 @@
       "value": "status"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetails": [
+    {
+      "type": 0,
+      "value": "신고자 이름 및 메모 포함"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsBadge": [
+    {
+      "type": 0,
+      "value": "신고자 정보 포함"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsHint": [
+    {
+      "type": 0,
+      "value": "기본값은 끔이에요. 켜지 않으면 제목, 카테고리, 상태만 보내요. 켜져 있는 동안에는 신고한 내용이 알림 채널에 공유될 수 있다고 신고자에게 안내해요."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.lastFailure": [
     {
       "type": 0,
@@ -64874,6 +64980,42 @@
     {
       "type": 0,
       "value": ". 웹훅 URL을 확인하세요."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmail": [
+    {
+      "type": 0,
+      "value": "마지막 실패: "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". 이메일 설정과 받는 사람 주소를 확인하세요."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmailWhen": [
+    {
+      "type": 0,
+      "value": "마지막 실패("
+    },
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": "): "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". 이메일 설정과 받는 사람 주소를 확인하세요."
     }
   ],
   "web.admin.settings.notifications.serverChannels.lastFailureWhen": [
@@ -64942,6 +65084,12 @@
     {
       "type": 0,
       "value": "저장 중…"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.smtpNotConfigured": [
+    {
+      "type": 0,
+      "value": "SMTP가 구성되지 않았어요. 이메일 전송을 설정할 때까지 이메일 알림은 대기해요."
     }
   ],
   "web.admin.settings.notifications.serverChannels.test": [
@@ -65186,6 +65334,24 @@
           ]
         }
       }
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.type": [
+    {
+      "type": 0,
+      "value": "대상 유형"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeEmail": [
+    {
+      "type": 0,
+      "value": "이메일"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeWebhook": [
+    {
+      "type": 0,
+      "value": "웹훅(Discord 또는 일반)"
     }
   ],
   "web.admin.settings.notifications.serverChannels.url": [
@@ -114831,10 +114997,22 @@
       "value": "어떤 문제가 있는지 관리자에게 알려 주세요. 이 서버의 다른 사용자는 볼 수 없어요."
     }
   ],
+  "web.issues.report.descriptionChannels": [
+    {
+      "type": 0,
+      "value": "어떤 문제가 있는지 관리자에게 알려 주세요. 이 서버의 다른 사용자는 Silo에서 볼 수 없지만, 신고 내용은 사용자 이름과 함께 관리자가 사용하는 알림 채널에도 전송돼요."
+    }
+  ],
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
       "value": "어떤 문제가 있는지 관리자에게 알려 주세요. 이 서버의 다른 사용자는 볼 수 없어요. 신고 내용은 사용자 이름과 함께 관리자가 사용하는 이슈 트래커에도 전송돼요."
+    }
+  ],
+  "web.issues.report.descriptionTrackerAndChannels": [
+    {
+      "type": 0,
+      "value": "어떤 문제가 있는지 관리자에게 알려 주세요. 이 서버의 다른 사용자는 Silo에서 볼 수 없지만, 신고 내용은 사용자 이름과 함께 관리자가 사용하는 이슈 트래커와 알림 채널에도 전송돼요."
     }
   ],
   "web.issues.report.error.disabled": [
@@ -133317,13 +133495,13 @@
   "web.settings.notifications.episodes.enableHint": [
     {
       "type": 0,
-      "value": "이 프로필의 전체 알림 스위치"
+      "value": "신고한 문제 업데이트를 포함한 이 프로필의 전체 알림 스위치"
     }
   ],
   "web.settings.notifications.episodes.nextUpDescription": [
     {
       "type": 0,
-      "value": "최신 에피소드까지 시청한 시리즈에 새 에피소드가 나오거나, 보고 싶은 목록에 추가했거나 요청한 콘텐츠가 라이브러리에 추가되면 알림을 받아요."
+      "value": "최신 에피소드까지 시청한 시리즈에 새 에피소드가 나오거나, 보고 싶은 목록에 추가했거나 요청한 콘텐츠가 라이브러리에 추가되거나, 신고한 미디어 문제를 관리자가 업데이트하면 알림을 받아요."
     }
   ],
   "web.settings.notifications.episodes.seriesLink": [
@@ -133604,6 +133782,12 @@
     {
       "type": 0,
       "value": "즐겨찾기"
+    }
+  ],
+  "web.settings.notifications.reason.issues": [
+    {
+      "type": 0,
+      "value": "신고한 문제"
     }
   ],
   "web.settings.notifications.reason.nextUp": [

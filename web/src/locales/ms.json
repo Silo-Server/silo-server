@@ -62126,6 +62126,18 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.description": [
+    {
+      "type": 0,
+      "value": "Alamat tambahan yang boleh dicuba oleh peranti untuk mencapai pelayan ini secara terus: sehingga lapan entri host:port, dipisahkan dengan koma, sebagai alamat IP atau nama DNS. Gunakan port luar yang dimajukan oleh penghala atau tembok api anda; port ini boleh berbeza daripada port UDP pelayan itu sendiri."
+    }
+  ],
+  "web.admin.settings.network.direct.announcedEndpoints.label": [
+    {
+      "type": 0,
+      "value": "Titik akhir yang diumumkan"
+    }
+  ],
   "web.admin.settings.network.direct.congestionControl": [
     {
       "type": 0,
@@ -62348,6 +62360,16 @@
       "value": "address"
     }
   ],
+  "web.admin.settings.network.direct.outsideObservedAt": [
+    {
+      "type": 0,
+      "value": "Sambungan terus terakhir dari luar: "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "web.admin.settings.network.direct.portMapping.description": [
     {
       "type": 0,
@@ -62514,6 +62536,12 @@
     {
       "type": 0,
       "value": "Keupayaan NET_ADMIN tiada"
+    }
+  ],
+  "web.admin.settings.network.direct.reason.no_outside_peer": [
+    {
+      "type": 0,
+      "value": "Tiada peranti dari luar dalam 7 hari lalu"
     }
   ],
   "web.admin.settings.network.direct.reason.not_allowed": [
@@ -64148,6 +64176,12 @@
       "value": "Tambah saluran pelayan"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.configureEmail": [
+    {
+      "type": 0,
+      "value": "Tetapan e-mel"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.create": [
     {
       "type": 0,
@@ -64222,6 +64256,12 @@
       "value": "Menyiarkan peristiwa seluruh pelayan ke saluran kongsi tanpa menapis mengikut akses akaun atau pustaka. URL webhook Discord disiarkan sebagai benaman; URL HTTPS lain menerima JSON yang ditandatangani."
     }
   ],
+  "web.admin.settings.notifications.serverChannels.dialogDescriptionEmail": [
+    {
+      "type": 0,
+      "value": "Menghantar makluman isu media ke satu alamat e-mel menggunakan tetapan SMTP pelayan."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.disabled": [
     {
       "type": 0,
@@ -64262,16 +64302,64 @@
       "value": "”"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.emailAddress": [
+    {
+      "type": 0,
+      "value": "Alamat e-mel"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailIssuesOnlyHint": [
+    {
+      "type": 0,
+      "value": "Saluran e-mel hanya menghantar makluman isu media."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailRequired": [
+    {
+      "type": 0,
+      "value": "Alamat e-mel diperlukan"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.empty": [
     {
       "type": 0,
-      "value": "Belum ada saluran pelayan. Cipta satu untuk menyiarkan kandungan baharu dan aktiviti permintaan."
+      "value": "Belum ada saluran pelayan. Cipta satu untuk menyiarkan kandungan baharu, aktiviti permintaan atau isu media."
     }
   ],
   "web.admin.settings.notifications.serverChannels.enabled": [
     {
       "type": 0,
       "value": "Hidup"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueCreated": [
+    {
+      "type": 0,
+      "value": "Isu dilaporkan"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueDismissed": [
+    {
+      "type": 0,
+      "value": "Isu diketepikan"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueReopened": [
+    {
+      "type": 0,
+      "value": "Isu dibuka semula"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueResolved": [
+    {
+      "type": 0,
+      "value": "Isu diselesaikan"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.mediaIssues": [
+    {
+      "type": 0,
+      "value": "Isu media"
     }
   ],
   "web.admin.settings.notifications.serverChannels.events.mediaRequests": [
@@ -64350,6 +64438,24 @@
       "value": "status"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetails": [
+    {
+      "type": 0,
+      "value": "Sertakan nama dan nota pelapor"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsBadge": [
+    {
+      "type": 0,
+      "value": "Termasuk butiran pelapor"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsHint": [
+    {
+      "type": 0,
+      "value": "Mati secara lalai. Hanya menghantar tajuk, kategori dan status melainkan dihidupkan. Semasa dihidupkan, pelapor dimaklumkan bahawa laporan mereka mungkin dikongsi dengan saluran pemberitahuan."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.lastFailure": [
     {
       "type": 0,
@@ -64362,6 +64468,42 @@
     {
       "type": 0,
       "value": ". Semak URL webhook."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmail": [
+    {
+      "type": 0,
+      "value": "Kegagalan terakhir: "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". Semak tetapan e-mel dan alamat penerima."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmailWhen": [
+    {
+      "type": 0,
+      "value": "Kegagalan terakhir "
+    },
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". Semak tetapan e-mel dan alamat penerima."
     }
   ],
   "web.admin.settings.notifications.serverChannels.lastFailureWhen": [
@@ -64430,6 +64572,12 @@
     {
       "type": 0,
       "value": "Menyimpan…"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.smtpNotConfigured": [
+    {
+      "type": 0,
+      "value": "SMTP belum dikonfigurasikan. Makluman e-mel akan menunggu sehingga penghantaran e-mel disediakan."
     }
   ],
   "web.admin.settings.notifications.serverChannels.test": [
@@ -64674,6 +64822,24 @@
           ]
         }
       }
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.type": [
+    {
+      "type": 0,
+      "value": "Jenis destinasi"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeEmail": [
+    {
+      "type": 0,
+      "value": "E-mel"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeWebhook": [
+    {
+      "type": 0,
+      "value": "Webhook (Discord atau generik)"
     }
   ],
   "web.admin.settings.notifications.serverChannels.url": [
@@ -114177,10 +114343,22 @@
       "value": "Beritahu pentadbir apa yang tidak kena. Pengguna lain di pelayan ini tidak dapat melihatnya."
     }
   ],
+  "web.issues.report.descriptionChannels": [
+    {
+      "type": 0,
+      "value": "Beritahu pentadbir apa yang tidak kena. Pengguna lain di pelayan ini tidak dapat melihatnya dalam Silo, tetapi isu ini juga dihantar, bersama nama anda, ke saluran pemberitahuan yang digunakan oleh pentadbir."
+    }
+  ],
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
       "value": "Beritahu pentadbir apa yang tidak kena. Pengguna lain di pelayan ini tidak dapat melihatnya. Isu ini juga dihantar, bersama nama anda, ke penjejak isu yang digunakan oleh pentadbir."
+    }
+  ],
+  "web.issues.report.descriptionTrackerAndChannels": [
+    {
+      "type": 0,
+      "value": "Beritahu pentadbir apa yang tidak kena. Pengguna lain di pelayan ini tidak dapat melihatnya dalam Silo, tetapi isu ini juga dihantar, bersama nama anda, ke penjejak isu dan saluran pemberitahuan yang digunakan oleh pentadbir."
     }
   ],
   "web.issues.report.error.disabled": [
@@ -132627,13 +132805,13 @@
   "web.settings.notifications.episodes.enableHint": [
     {
       "type": 0,
-      "value": "Suis utama untuk profil ini"
+      "value": "Suis utama untuk profil ini, termasuk kemas kini isu yang dilaporkan"
     }
   ],
   "web.settings.notifications.episodes.nextUpDescription": [
     {
       "type": 0,
-      "value": "Terima pemberitahuan apabila episod baharu tiba bagi siri yang sudah anda tonton sehingga terkini, atau apabila judul dalam senarai tontonan anda atau yang anda minta tiba."
+      "value": "Terima pemberitahuan apabila episod baharu tiba bagi siri yang sudah anda tonton sehingga terkini, apabila judul dalam senarai tontonan anda atau yang anda minta tiba, atau apabila pentadbir mengemas kini isu media yang anda laporkan."
     }
   ],
   "web.settings.notifications.episodes.seriesLink": [
@@ -132914,6 +133092,12 @@
     {
       "type": 0,
       "value": "Kegemaran"
+    }
+  ],
+  "web.settings.notifications.reason.issues": [
+    {
+      "type": 0,
+      "value": "Isu yang dilaporkan"
     }
   ],
   "web.settings.notifications.reason.nextUp": [

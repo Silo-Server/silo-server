@@ -3201,11 +3201,9 @@ func (s *MetadataService) mergeAndPersist(
 		}
 		applyBestImages(item, images, imageMode, req.Language, fallbackLanguage)
 		stored.restoreUnfilled(item)
-		if s.localArtworkUsable() || artworkLocked(item) {
-			// With local art unusable a pending local source is dropped too,
-			// so the slot's source is the provider image it serves.
-			keepUnconfirmedLocalItemArtwork(localArt, item, existingItem)
-		}
+		// With local art unusable a pending local source is dropped too, so
+		// an unlocked slot's source is the provider image it serves.
+		keepUnconfirmedLocalItemArtwork(localArt, item, existingItem, s.localArtworkUsable())
 		item.PosterThumbhash = mergedImageThumbhash(
 			existingImagePath(existingItem, ImagePoster),
 			existingImageThumbhash(existingItem, ImagePoster),
@@ -4274,12 +4272,42 @@ func (s *MetadataService) trailerVideosLocked(ctx context.Context, contentID str
 	return isFieldLocked(intSliceToFields(item.LockedFields), FieldVideos)
 }
 
-// artworkLocked reports that the item holds manually selected artwork. An
-// admin image selection locks FieldImages on the item, or on the parent series
-// for a season poster or episode still, so a refresh keeps existing artwork
-// under that lock and only fills empty slots.
+// artworkLocked reports that the item has FieldImages locked: every image of
+// it, and of a series' seasons and episodes, keeps what it shows, and a
+// refresh only fills empty slots. An admin image pick locks only the slot it
+// fills (artworkSlotLocked).
 func artworkLocked(item *models.MediaItem) bool {
 	return item != nil && isFieldLocked(intSliceToFields(item.LockedFields), FieldImages)
+}
+
+// imageSlotLock is the lock of the slot imageType fills on the row that
+// shows it. Banners, thumbs, clear art and disc art have none: only
+// FieldImages locks them.
+func imageSlotLock(imageType ImageType) (MetadataField, bool) {
+	switch imageType {
+	case ImagePoster:
+		return FieldPoster, true
+	case ImageBackdrop:
+		return FieldBackdrop, true
+	case ImageLogo:
+		return FieldLogo, true
+	case ImageStill:
+		return FieldStill, true
+	}
+	return 0, false
+}
+
+// slotLockedIn reports whether locks, a row's locked_fields, lock the slot
+// imageType fills on that row.
+func slotLockedIn(locks []int, imageType ImageType) bool {
+	field, ok := imageSlotLock(imageType)
+	return ok && slices.Contains(locks, int(field))
+}
+
+// artworkSlotLocked reports whether the item's slot for imageType keeps what
+// it shows: the slot has its own lock or the item has FieldImages locked.
+func artworkSlotLocked(item *models.MediaItem, imageType ImageType) bool {
+	return artworkLocked(item) || (item != nil && slotLockedIn(item.LockedFields, imageType))
 }
 
 // releaseTrailersRefreshClaim clears the cooldown slot this request consumed.
@@ -6166,6 +6194,10 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 				"series_id", seriesID, "season", season.SeasonNumber, "error", err)
 			return preparedSeasonWrite{}, false
 		}
+		// The series' Images lock covers both slots; a season's own slot
+		// lock covers that slot of that season only.
+		posterLocked := imagesLocked || (existingSeason != nil && slotLockedIn(existingSeason.LockedFields, ImagePoster))
+		backdropLocked := imagesLocked || (existingSeason != nil && slotLockedIn(existingSeason.LockedFields, ImageBackdrop))
 		providerSeason := season
 		providerSeason.PosterPath, providerSeason.PosterSourcePath = splitProviderImagePath(season.PosterPath)
 		if existingSeason != nil && isCanonicalWrite {
@@ -6181,7 +6213,7 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 				existingSeason.PosterThumbhash,
 				s.autoCacheImages.Load(),
 			)
-			if imagesLocked && existingSeason.PosterPath != "" {
+			if posterLocked && existingSeason.PosterPath != "" {
 				nextPath = existingSeason.PosterPath
 				nextThumbhash = existingSeason.PosterThumbhash
 				nextSourcePath = existingSeason.PosterSourcePath
@@ -6191,7 +6223,7 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 			mergedSeason.PosterSourcePath = nextSourcePath
 			providerSeason = mergedSeason
 		}
-		if !imagesLocked && providerSeason.PosterPath == "" {
+		if !posterLocked && providerSeason.PosterPath == "" {
 			// The stand-in is the remote poster local art displaced or, when
 			// retention kept a local source this refresh could not see, the
 			// remote poster the refresh chose.
@@ -6209,7 +6241,7 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 		// replacing it. A season that loses it takes the provider's poster
 		// again, which the cache then fetches over the stored copy.
 		switch custom := season.customPoster; {
-		case imagesLocked:
+		case posterLocked:
 		case custom != nil:
 			providerSeason.PosterPath, providerSeason.PosterSourcePath, providerSeason.PosterThumbhash =
 				custom.Path, custom.Source, custom.Thumbhash
@@ -6236,11 +6268,11 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 			// A fill-empty pass only fills an empty backdrop, as it does text;
 			// the repository checks it is still empty when it writes.
 			if season.BackdropPath != "" && (existingSeason == nil || existingSeason.BackdropPath == "") {
-				setProviderSeasonBackdrop(dbSeason, existingSeason, season.BackdropPath, imagesLocked, s.autoCacheImages.Load())
+				setProviderSeasonBackdrop(dbSeason, existingSeason, season.BackdropPath, backdropLocked, s.autoCacheImages.Load())
 				dbSeason.BackdropFillOnly = true
 			}
 		default:
-			setProviderSeasonBackdrop(dbSeason, existingSeason, season.BackdropPath, imagesLocked, s.autoCacheImages.Load())
+			setProviderSeasonBackdrop(dbSeason, existingSeason, season.BackdropPath, backdropLocked, s.autoCacheImages.Load())
 		}
 		if existingSeason != nil {
 			dbSeason.ContentID = existingSeason.ContentID
@@ -6459,7 +6491,8 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 			}
 			existingSeason, err := loadSeason(ep.SeasonNumber, false)
 			if backdropAuthority == seasonBackdropsReidentified {
-				setProviderSeasonBackdrop(seasonModel, existingSeason, "", imagesLocked, false)
+				backdropLocked := imagesLocked || (existingSeason != nil && slotLockedIn(existingSeason.LockedFields, ImageBackdrop))
+				setProviderSeasonBackdrop(seasonModel, existingSeason, "", backdropLocked, false)
 			}
 			if err == nil && existingSeason != nil {
 				seasonModel.ContentID = existingSeason.ContentID
@@ -6645,6 +6678,7 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 			if !isCanonicalWrite && structureKey != "" && !rowIsStructureEpisode(existingEpisode, ep, structureKey) {
 				return preparedEpisodeWrite{}, false
 			}
+			stillLocked := imagesLocked || (existingEpisode != nil && slotLockedIn(existingEpisode.LockedFields, ImageStill))
 			providerEpisode := ep
 			providerEpisode.StillPath, providerEpisode.StillSourcePath = splitProviderImagePath(ep.StillPath)
 			if existingEpisode != nil && isCanonicalWrite {
@@ -6660,7 +6694,7 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 					existingEpisode.StillThumbhash,
 					s.autoCacheImages.Load(),
 				)
-				if imagesLocked && existingEpisode.StillPath != "" {
+				if stillLocked && existingEpisode.StillPath != "" {
 					nextPath = existingEpisode.StillPath
 					nextThumbhash = existingEpisode.StillThumbhash
 					nextSourcePath = existingEpisode.StillSourcePath
@@ -6670,7 +6704,7 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 				mergedEpisode.StillSourcePath = nextSourcePath
 				providerEpisode = mergedEpisode
 			}
-			if !imagesLocked {
+			if !stillLocked {
 				// As for season posters, ep.StillPath stands in when retention
 				// kept a local source.
 				providerEpisode.StillPath = localArtworkFallbackPath(providerEpisode.StillPath, providerEpisode.StillSourcePath, firstNonEmpty(ep.stillFallback, ep.StillPath))
@@ -10097,13 +10131,12 @@ func applyBestImages(item *models.MediaItem, images []RemoteImage, mode MergeMod
 		ImageDisc:     selectBest(ImageDisc, logoFilters),
 	}
 
-	imagesLocked := artworkLocked(item)
-	applyIfBetter := func(current *string, b *best) {
+	applyIfBetter := func(imageType ImageType, current *string, b *best) {
 		if b.url == "" {
 			return
 		}
-		// Locked artwork keeps what the item has; only an empty slot fills.
-		if imagesLocked && *current != "" {
+		// A locked slot keeps what the item has; only an empty one fills.
+		if artworkSlotLocked(item, imageType) && *current != "" {
 			return
 		}
 		// Local sidecar candidates always apply: they carry rating 0, so an
@@ -10114,24 +10147,24 @@ func applyBestImages(item *models.MediaItem, images []RemoteImage, mode MergeMod
 			*current = b.url
 		}
 	}
-	applyIfBetter(&item.PosterPath, bestByType[ImagePoster])
-	applyIfBetter(&item.BackdropPath, bestByType[ImageBackdrop])
-	if bestByType[ImageLogo].url == "" && mode == MergeReplaceUnlocked && !imagesLocked && itemHasClearArtLogo(item) {
+	applyIfBetter(ImagePoster, &item.PosterPath, bestByType[ImagePoster])
+	applyIfBetter(ImageBackdrop, &item.BackdropPath, bestByType[ImageBackdrop])
+	if bestByType[ImageLogo].url == "" && mode == MergeReplaceUnlocked && !artworkSlotLocked(item, ImageLogo) && itemHasClearArtLogo(item) {
 		// A user-triggered refresh must not preserve clear art stored as the
-		// logo when no wordmark replacement exists. A logo kept under the
-		// Images lock was chosen by an admin and stays.
+		// logo when no wordmark replacement exists. A locked logo was chosen
+		// by an admin and stays.
 		item.LogoPath = ""
 		item.LogoSourcePath = ""
 	} else {
-		applyIfBetter(&item.LogoPath, bestByType[ImageLogo])
+		applyIfBetter(ImageLogo, &item.LogoPath, bestByType[ImageLogo])
 	}
 	for _, field := range itemOnlyArtworkFields(item) {
 		// These slots arrive carried over from the stored item, so under the
 		// lock a source still waiting for its cache job holds the slot too.
-		if imagesLocked && *field.source != "" {
+		if artworkSlotLocked(item, field.imageType) && *field.source != "" {
 			continue
 		}
-		applyIfBetter(field.path, bestByType[field.imageType])
+		applyIfBetter(field.imageType, field.path, bestByType[field.imageType])
 	}
 }
 
@@ -10259,12 +10292,13 @@ func (s *storedItemArtwork) slots(item *models.MediaItem) [3][2]*string {
 	return [3][2]*string{{&item.PosterPath, &s.poster}, {&item.BackdropPath, &s.backdrop}, {&item.LogoPath, &s.logo}}
 }
 
-// clearStoredItemArtwork empties the poster, backdrop and logo slots that
-// serve a stored copy, so applyBestImages fills them with any provider image.
+// clearStoredItemArtwork empties the unlocked poster, backdrop and logo slots
+// that serve a stored copy, so applyBestImages fills them with any provider
+// image. A locked slot keeps its copy.
 func clearStoredItemArtwork(item *models.MediaItem) storedItemArtwork {
 	var stored storedItemArtwork
-	for _, slot := range stored.slots(item) {
-		if isCachedImagePath(*slot[0]) {
+	for i, slot := range stored.slots(item) {
+		if isCachedImagePath(*slot[0]) && !artworkSlotLocked(item, [...]ImageType{ImagePoster, ImageBackdrop, ImageLogo}[i]) {
 			*slot[1], *slot[0] = *slot[0], ""
 		}
 	}
@@ -10278,7 +10312,7 @@ func clearStoredItemArtwork(item *models.MediaItem) storedItemArtwork {
 // slot keeps its frame.
 func clearFramePoster(item, existing *models.MediaItem) storedItemArtwork {
 	var stored storedItemArtwork
-	if existing != nil && !artworkLocked(item) && item.PosterPath != "" && item.PosterPath == existing.PosterPath &&
+	if existing != nil && !artworkSlotLocked(item, ImagePoster) && item.PosterPath != "" && item.PosterPath == existing.PosterPath &&
 		strings.HasPrefix(existing.PosterSourcePath, catalog.StillSourceFramePrefix) {
 		stored.poster, item.PosterPath = item.PosterPath, ""
 	}
@@ -10292,7 +10326,7 @@ func clearFramePoster(item, existing *models.MediaItem) storedItemArtwork {
 // slot serves what a slot with no stored copy would. The frame is left to the
 // artwork revision GC.
 func withoutReplacedFramePoster(item, existing *models.MediaItem) *models.MediaItem {
-	if existing == nil || artworkLocked(item) || item.PosterPath == existing.PosterPath ||
+	if existing == nil || artworkSlotLocked(item, ImagePoster) || item.PosterPath == existing.PosterPath ||
 		!strings.HasPrefix(existing.PosterSourcePath, catalog.StillSourceFramePrefix) {
 		return existing
 	}
@@ -10313,7 +10347,8 @@ func (s storedItemArtwork) restoreUnfilled(item *models.MediaItem) {
 
 // prepareItemImagesForQueue settles each artwork path before persistence.
 // keepStored is preserveCachedArtwork's: false while metadata.cache_images is
-// off and the item's artwork is not locked. Otherwise a cached copy keeps
+// off and the item's artwork is not locked; a slot with its own lock keeps
+// its stored copy regardless. Otherwise a cached copy keeps
 // serving until the new source's cache job lands. On an identify the item may
 // now be a different title, so a cached copy of a different source would show
 // the previous title's artwork. The new provider image is served instead until
@@ -10323,7 +10358,7 @@ func prepareItemImagesForQueue(item, existing *models.MediaItem, keepStored, ide
 		// applyBestImages intentionally clears a clear-art logo on a manual
 		// refresh when no wordmark replacement exists. Do not let the
 		// generic cached-art preservation path restore that rejected logo.
-		if field.imageType == ImageLogo && *field.path == "" && !artworkLocked(existing) && itemHasClearArtLogo(existing) {
+		if field.imageType == ImageLogo && *field.path == "" && !artworkSlotLocked(existing, ImageLogo) && itemHasClearArtLogo(existing) {
 			*field.source = ""
 			continue
 		}
@@ -10362,7 +10397,7 @@ func prepareItemImagesForQueue(item, existing *models.MediaItem, keepStored, ide
 			existingPath,
 			existingSource,
 			existingThumbhash,
-			keepStored,
+			keepStored || artworkSlotLocked(item, field.imageType),
 		)
 		*field.path = nextPath
 		*field.source = nextSource

@@ -69078,6 +69078,18 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.description": [
+    {
+      "type": 0,
+      "value": "További címek, amelyeken az eszközök megpróbálhatják közvetlenül elérni ezt a szervert: legfeljebb nyolc host:port bejegyzés vesszővel elválasztva, IP-címként vagy DNS-névként. Azt a külső portot adja meg, amelyet az útválasztó vagy a tűzfal továbbít; ez eltérhet a szerver saját UDP-portjától."
+    }
+  ],
+  "web.admin.settings.network.direct.announcedEndpoints.label": [
+    {
+      "type": 0,
+      "value": "Meghirdetett végpontok"
+    }
+  ],
   "web.admin.settings.network.direct.congestionControl": [
     {
       "type": 0,
@@ -69300,6 +69312,16 @@
       "value": "address"
     }
   ],
+  "web.admin.settings.network.direct.outsideObservedAt": [
+    {
+      "type": 0,
+      "value": "Utolsó közvetlen kapcsolat kívülről: "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "web.admin.settings.network.direct.portMapping.description": [
     {
       "type": 0,
@@ -69470,6 +69492,12 @@
     {
       "type": 0,
       "value": "Hiányzik a NET_ADMIN-képesség"
+    }
+  ],
+  "web.admin.settings.network.direct.reason.no_outside_peer": [
+    {
+      "type": 0,
+      "value": "Az elmúlt 7 napban nem csatlakozott külső eszköz"
     }
   ],
   "web.admin.settings.network.direct.reason.not_allowed": [
@@ -71104,6 +71132,12 @@
       "value": "Szervercsatorna hozzáadása"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.configureEmail": [
+    {
+      "type": 0,
+      "value": "E-mail-beállítások"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.create": [
     {
       "type": 0,
@@ -71182,6 +71216,12 @@
       "value": "Szerverszintű eseményeket tesz közzé egy közös csatornán, fiók- vagy könyvtárhozzáférés szerinti szűrés nélkül. A Discord-webhook URL-ek beágyazásként jelennek meg; a többi HTTPS-URL aláírt JSON-t kap."
     }
   ],
+  "web.admin.settings.notifications.serverChannels.dialogDescriptionEmail": [
+    {
+      "type": 0,
+      "value": "A médiaproblémákról szóló riasztásokat egyetlen e-mail-címre küldi a szerver SMTP-beállításaival."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.disabled": [
     {
       "type": 0,
@@ -71222,16 +71262,64 @@
       "value": "”"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.emailAddress": [
+    {
+      "type": 0,
+      "value": "E-mail-cím"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailIssuesOnlyHint": [
+    {
+      "type": 0,
+      "value": "Az e-mail-csatornák csak médiaproblémákról szóló riasztásokat kézbesítenek."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailRequired": [
+    {
+      "type": 0,
+      "value": "Az e-mail-cím megadása kötelező"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.empty": [
     {
       "type": 0,
-      "value": "Még nincsenek szervercsatornák. Hozzon létre egyet az új tartalmak és a kérésekkel kapcsolatos tevékenységek közzétételéhez."
+      "value": "Még nincsenek szervercsatornák. Hozzon létre egyet az új tartalmak, a kérésekkel kapcsolatos tevékenységek vagy a médiaproblémák közzétételéhez."
     }
   ],
   "web.admin.settings.notifications.serverChannels.enabled": [
     {
       "type": 0,
       "value": "Engedélyezve"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueCreated": [
+    {
+      "type": 0,
+      "value": "Probléma bejelentve"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueDismissed": [
+    {
+      "type": 0,
+      "value": "Probléma elvetve"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueReopened": [
+    {
+      "type": 0,
+      "value": "Probléma újranyitva"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueResolved": [
+    {
+      "type": 0,
+      "value": "Probléma megoldva"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.mediaIssues": [
+    {
+      "type": 0,
+      "value": "Médiaproblémák"
     }
   ],
   "web.admin.settings.notifications.serverChannels.events.mediaRequests": [
@@ -71310,6 +71398,24 @@
       "value": "status"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetails": [
+    {
+      "type": 0,
+      "value": "Bejelentő nevének és megjegyzésének belefoglalása"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsBadge": [
+    {
+      "type": 0,
+      "value": "Bejelentő adataival"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsHint": [
+    {
+      "type": 0,
+      "value": "Alapértelmezés szerint ki van kapcsolva. Bekapcsolás nélkül csak a címet, a kategóriát és az állapotot küldi el. Amíg be van kapcsolva, a bejelentők tájékoztatást kapnak arról, hogy a bejelentésüket megoszthatják az értesítési csatornákkal."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.lastFailure": [
     {
       "type": 0,
@@ -71322,6 +71428,42 @@
     {
       "type": 0,
       "value": ". Ellenőrizze a webhook URL-jét."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmail": [
+    {
+      "type": 0,
+      "value": "Legutóbbi hiba: "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". Ellenőrizze az e-mail-beállításokat és a címzett címét."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmailWhen": [
+    {
+      "type": 0,
+      "value": "Legutóbbi hiba ("
+    },
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": "): "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". Ellenőrizze az e-mail-beállításokat és a címzett címét."
     }
   ],
   "web.admin.settings.notifications.serverChannels.lastFailureWhen": [
@@ -71390,6 +71532,12 @@
     {
       "type": 0,
       "value": "Mentés…"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.smtpNotConfigured": [
+    {
+      "type": 0,
+      "value": "Az SMTP nincs beállítva. Az e-mail-riasztások addig várakoznak, amíg be nem állítja az e-mail-kézbesítést."
     }
   ],
   "web.admin.settings.notifications.serverChannels.test": [
@@ -71634,6 +71782,24 @@
           ]
         }
       }
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.type": [
+    {
+      "type": 0,
+      "value": "Céltípus"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeEmail": [
+    {
+      "type": 0,
+      "value": "E-mail"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeWebhook": [
+    {
+      "type": 0,
+      "value": "Webhook (Discord vagy általános)"
     }
   ],
   "web.admin.settings.notifications.serverChannels.url": [
@@ -124856,10 +125022,22 @@
       "value": "Jelezze a rendszergazdáknak, mi a probléma. Ezen a szerveren mások nem látják."
     }
   ],
+  "web.issues.report.descriptionChannels": [
+    {
+      "type": 0,
+      "value": "Jelezze a rendszergazdáknak, mi a probléma. Ezen a szerveren mások nem látják a Silóban, de a bejelentést az Ön nevével együtt a rendszergazdák által használt értesítési csatornákra is elküldjük."
+    }
+  ],
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
       "value": "Jelezze a rendszergazdáknak, mi a probléma. Ezen a szerveren mások nem látják. A bejelentést az Ön nevével együtt a rendszergazdák által használt hibakövető rendszerbe is elküldjük."
+    }
+  ],
+  "web.issues.report.descriptionTrackerAndChannels": [
+    {
+      "type": 0,
+      "value": "Jelezze a rendszergazdáknak, mi a probléma. Ezen a szerveren mások nem látják a Silóban, de a bejelentést az Ön nevével együtt a rendszergazdák által használt hibakövető rendszerbe és értesítési csatornákra is elküldjük."
     }
   ],
   "web.issues.report.error.disabled": [
@@ -144472,13 +144650,13 @@
   "web.settings.notifications.episodes.enableHint": [
     {
       "type": 0,
-      "value": "Főkapcsoló ehhez a profilhoz"
+      "value": "Főkapcsoló ehhez a profilhoz, a bejelentett problémák frissítéseit is beleértve"
     }
   ],
   "web.settings.notifications.episodes.nextUpDescription": [
     {
       "type": 0,
-      "value": "Értesítést kaphat, ha új epizód érkezik egy olyan sorozathoz, amelyben már utolérte magát, vagy ha megérkezik egy figyelőlistára tett vagy igényelt cím."
+      "value": "Értesítést kaphat, ha új epizód érkezik egy olyan sorozathoz, amelyben már utolérte magát, ha megérkezik egy figyelőlistára tett vagy igényelt cím, vagy ha egy rendszergazda frissít egy Ön által bejelentett médiaproblémát."
     }
   ],
   "web.settings.notifications.episodes.seriesLink": [
@@ -144759,6 +144937,12 @@
     {
       "type": 0,
       "value": "Kedvencek"
+    }
+  ],
+  "web.settings.notifications.reason.issues": [
+    {
+      "type": 0,
+      "value": "Bejelentett problémák"
     }
   ],
   "web.settings.notifications.reason.nextUp": [

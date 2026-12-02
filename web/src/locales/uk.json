@@ -83807,6 +83807,18 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.description": [
+    {
+      "type": 0,
+      "value": "Додаткові адреси, за якими пристрої можуть спробувати з’єднатися з цим сервером напряму: до восьми записів host:port, розділених комами, у вигляді IP-адрес або DNS-імен. Укажіть зовнішній порт, який переадресовує ваш маршрутизатор або брандмауер; він може відрізнятися від власного UDP-порту сервера."
+    }
+  ],
+  "web.admin.settings.network.direct.announcedEndpoints.label": [
+    {
+      "type": 0,
+      "value": "Оголошені кінцеві точки"
+    }
+  ],
   "web.admin.settings.network.direct.congestionControl": [
     {
       "type": 0,
@@ -84029,6 +84041,16 @@
       "value": "address"
     }
   ],
+  "web.admin.settings.network.direct.outsideObservedAt": [
+    {
+      "type": 0,
+      "value": "Останнє пряме з’єднання ззовні: "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "web.admin.settings.network.direct.portMapping.description": [
     {
       "type": 0,
@@ -84038,7 +84060,7 @@
   "web.admin.settings.network.direct.portMapping.label": [
     {
       "type": 0,
-      "value": "Переадресація портів"
+      "value": "Зіставлення портів"
     }
   ],
   "web.admin.settings.network.direct.range": [
@@ -84195,6 +84217,12 @@
     {
       "type": 0,
       "value": "Немає можливості NET_ADMIN"
+    }
+  ],
+  "web.admin.settings.network.direct.reason.no_outside_peer": [
+    {
+      "type": 0,
+      "value": "За останні 7 днів не було пристроїв ззовні"
     }
   ],
   "web.admin.settings.network.direct.reason.not_allowed": [
@@ -85829,6 +85857,12 @@
       "value": "Додати канал сервера"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.configureEmail": [
+    {
+      "type": 0,
+      "value": "Налаштування електронної пошти"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.create": [
     {
       "type": 0,
@@ -85903,6 +85937,12 @@
       "value": "Надсилає події всього сервера до спільного каналу без фільтрації за обліковим записом чи доступом до бібліотек. Для URL-адрес вебхуків Discord використовуються вбудовування; інші URL-адреси HTTPS отримують підписаний JSON."
     }
   ],
+  "web.admin.settings.notifications.serverChannels.dialogDescriptionEmail": [
+    {
+      "type": 0,
+      "value": "Надсилає сповіщення про проблеми з медіа на одну адресу електронної пошти за допомогою налаштувань SMTP сервера."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.disabled": [
     {
       "type": 0,
@@ -85943,16 +85983,64 @@
       "value": "»"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.emailAddress": [
+    {
+      "type": 0,
+      "value": "Адреса електронної пошти"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailIssuesOnlyHint": [
+    {
+      "type": 0,
+      "value": "Канали електронної пошти доставляють лише сповіщення про проблеми з медіа."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailRequired": [
+    {
+      "type": 0,
+      "value": "Потрібно вказати адресу електронної пошти"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.empty": [
     {
       "type": 0,
-      "value": "Серверних каналів ще немає. Створіть канал, щоб повідомляти про новий вміст і активність запитів."
+      "value": "Серверних каналів ще немає. Створіть канал, щоб повідомляти про новий вміст, активність запитів або проблеми з медіа."
     }
   ],
   "web.admin.settings.notifications.serverChannels.enabled": [
     {
       "type": 0,
       "value": "Увімкнено"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueCreated": [
+    {
+      "type": 0,
+      "value": "Про проблему повідомлено"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueDismissed": [
+    {
+      "type": 0,
+      "value": "Проблему відхилено"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueReopened": [
+    {
+      "type": 0,
+      "value": "Проблему знову відкрито"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueResolved": [
+    {
+      "type": 0,
+      "value": "Проблему вирішено"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.mediaIssues": [
+    {
+      "type": 0,
+      "value": "Проблеми з медіа"
     }
   ],
   "web.admin.settings.notifications.serverChannels.events.mediaRequests": [
@@ -86031,6 +86119,24 @@
       "value": "status"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetails": [
+    {
+      "type": 0,
+      "value": "Додавати ім’я та примітку автора повідомлення"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsBadge": [
+    {
+      "type": 0,
+      "value": "Містить дані автора повідомлення"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsHint": [
+    {
+      "type": 0,
+      "value": "Типово вимкнено. Якщо не ввімкнути, надсилаються лише назва, категорія та статус. Поки параметр увімкнено, авторів повідомлень попереджають, що їхнє повідомлення можуть передати в канали сповіщень."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.lastFailure": [
     {
       "type": 0,
@@ -86043,6 +86149,42 @@
     {
       "type": 0,
       "value": ". Перевірте URL-адресу вебхука."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmail": [
+    {
+      "type": 0,
+      "value": "Остання помилка: "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". Перевірте налаштування електронної пошти й адресу одержувача."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmailWhen": [
+    {
+      "type": 0,
+      "value": "Остання помилка "
+    },
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". Перевірте налаштування електронної пошти й адресу одержувача."
     }
   ],
   "web.admin.settings.notifications.serverChannels.lastFailureWhen": [
@@ -86111,6 +86253,12 @@
     {
       "type": 0,
       "value": "Збереження…"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.smtpNotConfigured": [
+    {
+      "type": 0,
+      "value": "SMTP не налаштовано. Сповіщення електронною поштою очікуватимуть, доки не буде налаштовано доставку пошти."
     }
   ],
   "web.admin.settings.notifications.serverChannels.test": [
@@ -86355,6 +86503,24 @@
           ]
         }
       }
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.type": [
+    {
+      "type": 0,
+      "value": "Тип призначення"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeEmail": [
+    {
+      "type": 0,
+      "value": "Електронна пошта"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeWebhook": [
+    {
+      "type": 0,
+      "value": "Вебхук (Discord або загальний)"
     }
   ],
   "web.admin.settings.notifications.serverChannels.url": [
@@ -147410,10 +147576,22 @@
       "value": "Повідомте адміністраторам, що не так. Інші користувачі цього сервера вашого повідомлення не бачать."
     }
   ],
+  "web.issues.report.descriptionChannels": [
+    {
+      "type": 0,
+      "value": "Повідомте адміністраторам, що не так. Інші користувачі цього сервера не бачать вашого повідомлення в Silo, але його також разом із вашим ім’ям буде надіслано в канали сповіщень, якими користуються адміністратори."
+    }
+  ],
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
       "value": "Повідомте адміністраторам, що не так. Інші користувачі цього сервера вашого повідомлення не бачать. Його також разом із вашим ім’ям буде надіслано до системи відстеження проблем, якою користуються адміністратори."
+    }
+  ],
+  "web.issues.report.descriptionTrackerAndChannels": [
+    {
+      "type": 0,
+      "value": "Повідомте адміністраторам, що не так. Інші користувачі цього сервера не бачать вашого повідомлення в Silo, але його також разом із вашим ім’ям буде надіслано до системи відстеження проблем і в канали сповіщень, якими користуються адміністратори."
     }
   ],
   "web.issues.report.error.disabled": [
@@ -169505,13 +169683,13 @@
   "web.settings.notifications.episodes.enableHint": [
     {
       "type": 0,
-      "value": "Головний перемикач для цього профілю"
+      "value": "Головний перемикач для цього профілю, зокрема для оновлень щодо проблем, про які ви повідомили"
     }
   ],
   "web.settings.notifications.episodes.nextUpDescription": [
     {
       "type": 0,
-      "value": "Отримуйте сповіщення, коли виходить новий епізод серіалу, усі доступні епізоди якого ви вже переглянули, або коли з’являється вміст, який ви додали до списку перегляду чи запитали."
+      "value": "Отримуйте сповіщення, коли виходить новий епізод серіалу, усі доступні епізоди якого ви вже переглянули, коли з’являється вміст, який ви додали до списку перегляду чи запитали, або коли адміністратор оновлює проблему з медіа, про яку ви повідомили."
     }
   ],
   "web.settings.notifications.episodes.seriesLink": [
@@ -169792,6 +169970,12 @@
     {
       "type": 0,
       "value": "Обране"
+    }
+  ],
+  "web.settings.notifications.reason.issues": [
+    {
+      "type": 0,
+      "value": "Проблеми, про які ви повідомили"
     }
   ],
   "web.settings.notifications.reason.nextUp": [

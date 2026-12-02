@@ -96461,6 +96461,18 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.description": [
+    {
+      "type": 0,
+      "value": "عناوين إضافية يمكن للأجهزة أن تحاول الوصول عبرها إلى هذا الخادم مباشرةً: حتى ثمانية إدخالات host:port، مفصولة بفواصل، في صورة عناوين IP أو أسماء DNS. استخدم المنفذ الخارجي الذي يعيد الموجّه أو جدار الحماية توجيهه؛ فقد يختلف عن منفذ UDP الخاص بالخادم نفسه."
+    }
+  ],
+  "web.admin.settings.network.direct.announcedEndpoints.label": [
+    {
+      "type": 0,
+      "value": "نقاط النهاية المعلنة"
+    }
+  ],
   "web.admin.settings.network.direct.congestionControl": [
     {
       "type": 0,
@@ -96683,6 +96695,16 @@
       "value": "address"
     }
   ],
+  "web.admin.settings.network.direct.outsideObservedAt": [
+    {
+      "type": 0,
+      "value": "آخر اتصال مباشر من الخارج: "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "web.admin.settings.network.direct.portMapping.description": [
     {
       "type": 0,
@@ -96849,6 +96871,12 @@
     {
       "type": 0,
       "value": "إمكانية NET_ADMIN غير موجودة"
+    }
+  ],
+  "web.admin.settings.network.direct.reason.no_outside_peer": [
+    {
+      "type": 0,
+      "value": "لا يوجد جهاز خارجي خلال آخر 7 أيام"
     }
   ],
   "web.admin.settings.network.direct.reason.not_allowed": [
@@ -98483,6 +98511,12 @@
       "value": "إضافة قناة خادم"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.configureEmail": [
+    {
+      "type": 0,
+      "value": "إعدادات البريد الإلكتروني"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.create": [
     {
       "type": 0,
@@ -98557,6 +98591,12 @@
       "value": "ينشر الأحداث على مستوى الخادم بأكمله في قناة مشتركة دون تصفية حسب الحساب أو صلاحية الوصول إلى المكتبة. تُنشر عناوين URL لخطافات Discord كتضمينات؛ وتستقبل عناوين HTTPS الأخرى بيانات JSON موقّعة."
     }
   ],
+  "web.admin.settings.notifications.serverChannels.dialogDescriptionEmail": [
+    {
+      "type": 0,
+      "value": "يرسل تنبيهات مشكلات الوسائط إلى عنوان بريد إلكتروني واحد باستخدام إعدادات SMTP في الخادم."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.disabled": [
     {
       "type": 0,
@@ -98597,16 +98637,64 @@
       "value": "»"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.emailAddress": [
+    {
+      "type": 0,
+      "value": "عنوان البريد الإلكتروني"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailIssuesOnlyHint": [
+    {
+      "type": 0,
+      "value": "لا تُرسل قنوات البريد الإلكتروني إلا تنبيهات مشكلات الوسائط."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailRequired": [
+    {
+      "type": 0,
+      "value": "عنوان البريد الإلكتروني مطلوب"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.empty": [
     {
       "type": 0,
-      "value": "لا توجد قنوات خادم بعد. أنشئ قناة لبث المحتوى الجديد ونشاط الطلبات."
+      "value": "لا توجد قنوات خادم بعد. أنشئ قناة لبث المحتوى الجديد أو نشاط الطلبات أو مشكلات الوسائط."
     }
   ],
   "web.admin.settings.notifications.serverChannels.enabled": [
     {
       "type": 0,
       "value": "مفعّل"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueCreated": [
+    {
+      "type": 0,
+      "value": "الإبلاغ عن مشكلة"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueDismissed": [
+    {
+      "type": 0,
+      "value": "تجاهل مشكلة"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueReopened": [
+    {
+      "type": 0,
+      "value": "إعادة فتح مشكلة"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueResolved": [
+    {
+      "type": 0,
+      "value": "حل مشكلة"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.mediaIssues": [
+    {
+      "type": 0,
+      "value": "مشكلات الوسائط"
     }
   ],
   "web.admin.settings.notifications.serverChannels.events.mediaRequests": [
@@ -98685,6 +98773,24 @@
       "value": "status"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetails": [
+    {
+      "type": 0,
+      "value": "تضمين اسم المُبلِّغ وملاحظته"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsBadge": [
+    {
+      "type": 0,
+      "value": "يتضمن تفاصيل المُبلِّغ"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsHint": [
+    {
+      "type": 0,
+      "value": "معطّل افتراضيًا. لا يُرسل إلا العنوان والفئة والحالة ما لم يُفعَّل. أثناء تفعيله، يُبلَّغ المُبلِّغون بأن بلاغهم قد تتم مشاركته مع قنوات الإشعارات."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.lastFailure": [
     {
       "type": 0,
@@ -98697,6 +98803,42 @@
     {
       "type": 0,
       "value": ". تحقق من عنوان URL للخطاف."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmail": [
+    {
+      "type": 0,
+      "value": "آخر فشل: "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". تحقق من إعدادات البريد الإلكتروني وعنوان المستلم."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmailWhen": [
+    {
+      "type": 0,
+      "value": "آخر فشل "
+    },
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". تحقق من إعدادات البريد الإلكتروني وعنوان المستلم."
     }
   ],
   "web.admin.settings.notifications.serverChannels.lastFailureWhen": [
@@ -98765,6 +98907,12 @@
     {
       "type": 0,
       "value": "جارٍ الحفظ…"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.smtpNotConfigured": [
+    {
+      "type": 0,
+      "value": "لم يتم إعداد SMTP. ستنتظر تنبيهات البريد الإلكتروني حتى يتم إعداد إرسال البريد."
     }
   ],
   "web.admin.settings.notifications.serverChannels.test": [
@@ -99009,6 +99157,24 @@
           ]
         }
       }
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.type": [
+    {
+      "type": 0,
+      "value": "نوع الوجهة"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeEmail": [
+    {
+      "type": 0,
+      "value": "البريد الإلكتروني"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeWebhook": [
+    {
+      "type": 0,
+      "value": "Webhook (Discord أو عام)"
     }
   ],
   "web.admin.settings.notifications.serverChannels.url": [
@@ -166412,10 +166578,22 @@
       "value": "أخبر المسؤولين بما هو خاطئ. لا يراه الآخرون على هذا الخادم."
     }
   ],
+  "web.issues.report.descriptionChannels": [
+    {
+      "type": 0,
+      "value": "أخبر المسؤولين بما هو خاطئ. لا يراه الآخرون على هذا الخادم في Silo، لكنه يُرسل أيضًا، مع اسمك، إلى قنوات الإشعارات التي يستخدمها المسؤولون."
+    }
+  ],
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
       "value": "أخبر المسؤولين بما هو خاطئ. لا يراه الآخرون على هذا الخادم. ويُرسل أيضًا، مع اسمك، إلى متتبّع المشكلات الذي يستخدمه المسؤولون."
+    }
+  ],
+  "web.issues.report.descriptionTrackerAndChannels": [
+    {
+      "type": 0,
+      "value": "أخبر المسؤولين بما هو خاطئ. لا يراه الآخرون على هذا الخادم في Silo، لكنه يُرسل أيضًا، مع اسمك، إلى متتبّع المشكلات وقنوات الإشعارات التي يستخدمها المسؤولون."
     }
   ],
   "web.issues.report.error.disabled": [
@@ -190493,13 +190671,13 @@
   "web.settings.notifications.episodes.enableHint": [
     {
       "type": 0,
-      "value": "المفتاح الرئيسي لهذا الملف الشخصي"
+      "value": "المفتاح الرئيسي لهذا الملف الشخصي، بما في ذلك تحديثات المشكلات المُبلَّغ عنها"
     }
   ],
   "web.settings.notifications.episodes.nextUpDescription": [
     {
       "type": 0,
-      "value": "تلقَّ إشعارًا عند وصول حلقة جديدة من مسلسل شاهدت كل حلقاته المتاحة، أو عند وصول عنوان أضفته إلى قائمة المشاهدة أو طلبته."
+      "value": "تلقَّ إشعارًا عند وصول حلقة جديدة من مسلسل شاهدت كل حلقاته المتاحة، أو عند وصول عنوان أضفته إلى قائمة المشاهدة أو طلبته، أو عندما يحدّث مسؤول مشكلة وسائط أبلغت عنها."
     }
   ],
   "web.settings.notifications.episodes.seriesLink": [
@@ -190780,6 +190958,12 @@
     {
       "type": 0,
       "value": "المفضلة"
+    }
+  ],
+  "web.settings.notifications.reason.issues": [
+    {
+      "type": 0,
+      "value": "المشكلات المُبلَّغ عنها"
     }
   ],
   "web.settings.notifications.reason.nextUp": [

@@ -76625,6 +76625,18 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.description": [
+    {
+      "type": 0,
+      "value": "Adreces addicionals que els dispositius poden provar per accedir directament a aquest servidor: fins a vuit entrades host:port, separades per comes, com a adreces IP o noms DNS. Utilitza el port extern que reenvia l’encaminador o el tallafoc; pot ser diferent del port UDP del mateix servidor."
+    }
+  ],
+  "web.admin.settings.network.direct.announcedEndpoints.label": [
+    {
+      "type": 0,
+      "value": "Punts de connexió anunciats"
+    }
+  ],
   "web.admin.settings.network.direct.congestionControl": [
     {
       "type": 0,
@@ -76847,6 +76859,16 @@
       "value": "address"
     }
   ],
+  "web.admin.settings.network.direct.outsideObservedAt": [
+    {
+      "type": 0,
+      "value": "Última connexió directa des de fora: "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "web.admin.settings.network.direct.portMapping.description": [
     {
       "type": 0,
@@ -77013,6 +77035,12 @@
     {
       "type": 0,
       "value": "Falta la capacitat NET_ADMIN"
+    }
+  ],
+  "web.admin.settings.network.direct.reason.no_outside_peer": [
+    {
+      "type": 0,
+      "value": "Cap dispositiu de fora en els últims 7 dies"
     }
   ],
   "web.admin.settings.network.direct.reason.not_allowed": [
@@ -78647,6 +78675,12 @@
       "value": "Afegeix un canal del servidor"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.configureEmail": [
+    {
+      "type": 0,
+      "value": "Configuració del correu electrònic"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.create": [
     {
       "type": 0,
@@ -78721,6 +78755,12 @@
       "value": "Publica esdeveniments de tot el servidor en un canal compartit sense filtrar per compte ni per accés a les biblioteques. Les URL de webhook de Discord es publiquen com a embeds; altres URL HTTPS reben JSON signat."
     }
   ],
+  "web.admin.settings.notifications.serverChannels.dialogDescriptionEmail": [
+    {
+      "type": 0,
+      "value": "Envia avisos d’incidències multimèdia a una adreça de correu electrònic amb la configuració SMTP del servidor."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.disabled": [
     {
       "type": 0,
@@ -78761,16 +78801,64 @@
       "value": "»"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.emailAddress": [
+    {
+      "type": 0,
+      "value": "Adreça de correu electrònic"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailIssuesOnlyHint": [
+    {
+      "type": 0,
+      "value": "Els canals de correu electrònic només envien avisos d’incidències multimèdia."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailRequired": [
+    {
+      "type": 0,
+      "value": "Cal una adreça de correu electrònic"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.empty": [
     {
       "type": 0,
-      "value": "Encara no hi ha cap canal del servidor. Crea’n un per difondre el contingut nou i l’activitat de les sol·licituds."
+      "value": "Encara no hi ha cap canal del servidor. Crea’n un per difondre el contingut nou, l’activitat de les sol·licituds o les incidències multimèdia."
     }
   ],
   "web.admin.settings.notifications.serverChannels.enabled": [
     {
       "type": 0,
       "value": "Activat"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueCreated": [
+    {
+      "type": 0,
+      "value": "Incidència informada"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueDismissed": [
+    {
+      "type": 0,
+      "value": "Incidència descartada"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueReopened": [
+    {
+      "type": 0,
+      "value": "Incidència reoberta"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueResolved": [
+    {
+      "type": 0,
+      "value": "Incidència resolta"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.mediaIssues": [
+    {
+      "type": 0,
+      "value": "Incidències multimèdia"
     }
   ],
   "web.admin.settings.notifications.serverChannels.events.mediaRequests": [
@@ -78849,6 +78937,24 @@
       "value": "status"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetails": [
+    {
+      "type": 0,
+      "value": "Inclou el nom i la nota de qui informa"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsBadge": [
+    {
+      "type": 0,
+      "value": "Inclou les dades de qui informa"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsHint": [
+    {
+      "type": 0,
+      "value": "Desactivat per defecte. Si no s’activa, només s’envia el títol, la categoria i l’estat. Mentre està activat, s’avisa qui informa que l’informe es pot compartir amb els canals de notificacions."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.lastFailure": [
     {
       "type": 0,
@@ -78861,6 +78967,42 @@
     {
       "type": 0,
       "value": ". Comprova l’URL del webhook."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmail": [
+    {
+      "type": 0,
+      "value": "Últim error: "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". Comprova la configuració del correu electrònic i l’adreça del destinatari."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmailWhen": [
+    {
+      "type": 0,
+      "value": "Últim error ("
+    },
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": "): "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". Comprova la configuració del correu electrònic i l’adreça del destinatari."
     }
   ],
   "web.admin.settings.notifications.serverChannels.lastFailureWhen": [
@@ -78929,6 +79071,12 @@
     {
       "type": 0,
       "value": "S’està desant…"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.smtpNotConfigured": [
+    {
+      "type": 0,
+      "value": "L’SMTP no està configurat. Els avisos per correu electrònic s’esperaran fins que es configuri l’enviament de correu."
     }
   ],
   "web.admin.settings.notifications.serverChannels.test": [
@@ -79173,6 +79321,24 @@
           ]
         }
       }
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.type": [
+    {
+      "type": 0,
+      "value": "Tipus de destinació"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeEmail": [
+    {
+      "type": 0,
+      "value": "Correu electrònic"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeWebhook": [
+    {
+      "type": 0,
+      "value": "Webhook (Discord o genèric)"
     }
   ],
   "web.admin.settings.notifications.serverChannels.url": [
@@ -136501,10 +136667,22 @@
       "value": "Explica als administradors quin és el problema. Les altres persones d’aquest servidor no ho veuen."
     }
   ],
+  "web.issues.report.descriptionChannels": [
+    {
+      "type": 0,
+      "value": "Explica als administradors quin és el problema. Les altres persones d’aquest servidor no ho veuen a Silo, però també s’envia, amb el teu nom, als canals de notificacions que utilitzen els administradors."
+    }
+  ],
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
       "value": "Explica als administradors quin és el problema. Les altres persones d’aquest servidor no ho veuen. També s’envia, amb el teu nom, al gestor d’incidències que utilitzen els administradors."
+    }
+  ],
+  "web.issues.report.descriptionTrackerAndChannels": [
+    {
+      "type": 0,
+      "value": "Explica als administradors quin és el problema. Les altres persones d’aquest servidor no ho veuen a Silo, però també s’envia, amb el teu nom, al gestor d’incidències i als canals de notificacions que utilitzen els administradors."
     }
   ],
   "web.issues.report.error.disabled": [
@@ -157488,13 +157666,13 @@
   "web.settings.notifications.episodes.enableHint": [
     {
       "type": 0,
-      "value": "Interruptor general per a aquest perfil"
+      "value": "Interruptor general per a aquest perfil, incloses les actualitzacions de les incidències informades"
     }
   ],
   "web.settings.notifications.episodes.nextUpDescription": [
     {
       "type": 0,
-      "value": "Rep una notificació quan arribi un episodi nou d’una sèrie que portes al dia, o quan arribi un títol que has afegit a la llista per veure o que has sol·licitat."
+      "value": "Rep una notificació quan arribi un episodi nou d’una sèrie que portes al dia, quan arribi un títol que has afegit a la llista per veure o que has sol·licitat, o quan un administrador actualitzi una incidència multimèdia que has informat."
     }
   ],
   "web.settings.notifications.episodes.seriesLink": [
@@ -157775,6 +157953,12 @@
     {
       "type": 0,
       "value": "Preferits"
+    }
+  ],
+  "web.settings.notifications.reason.issues": [
+    {
+      "type": 0,
+      "value": "Incidències informades"
     }
   ],
   "web.settings.notifications.reason.nextUp": [

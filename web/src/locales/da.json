@@ -69242,6 +69242,18 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.description": [
+    {
+      "type": 0,
+      "value": "Ekstra adresser, som enheder kan prøve for at nå denne server direkte: op til otte host:port-poster adskilt af kommaer, som IP-adresser eller DNS-navne. Brug den eksterne port, som din router eller firewall videresender; den kan afvige fra serverens egen UDP-port."
+    }
+  ],
+  "web.admin.settings.network.direct.announcedEndpoints.label": [
+    {
+      "type": 0,
+      "value": "Annoncerede endpoints"
+    }
+  ],
   "web.admin.settings.network.direct.congestionControl": [
     {
       "type": 0,
@@ -69464,6 +69476,16 @@
       "value": "address"
     }
   ],
+  "web.admin.settings.network.direct.outsideObservedAt": [
+    {
+      "type": 0,
+      "value": "Seneste direkte forbindelse udefra: "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "web.admin.settings.network.direct.portMapping.description": [
     {
       "type": 0,
@@ -69630,6 +69652,12 @@
     {
       "type": 0,
       "value": "NET_ADMIN-rettighed mangler"
+    }
+  ],
+  "web.admin.settings.network.direct.reason.no_outside_peer": [
+    {
+      "type": 0,
+      "value": "Ingen enhed udefra i de seneste 7 dage"
     }
   ],
   "web.admin.settings.network.direct.reason.not_allowed": [
@@ -71264,6 +71292,12 @@
       "value": "Tilføj serverkanal"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.configureEmail": [
+    {
+      "type": 0,
+      "value": "E-mailindstillinger"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.create": [
     {
       "type": 0,
@@ -71338,6 +71372,12 @@
       "value": "Sender hændelser for hele serveren til en delt kanal uden filtrering efter konto- eller biblioteksadgang. Discord-webhook-URL’er sendes som embeds; andre HTTPS-URL’er modtager signeret JSON."
     }
   ],
+  "web.admin.settings.notifications.serverChannels.dialogDescriptionEmail": [
+    {
+      "type": 0,
+      "value": "Sender advarsler om medieproblemer til én e-mailadresse ved hjælp af serverens SMTP-indstillinger."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.disabled": [
     {
       "type": 0,
@@ -71378,16 +71418,64 @@
       "value": "”"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.emailAddress": [
+    {
+      "type": 0,
+      "value": "E-mailadresse"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailIssuesOnlyHint": [
+    {
+      "type": 0,
+      "value": "E-mailkanaler leverer kun advarsler om medieproblemer."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailRequired": [
+    {
+      "type": 0,
+      "value": "En e-mailadresse er påkrævet"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.empty": [
     {
       "type": 0,
-      "value": "Ingen serverkanaler endnu. Opret en for at udsende nyt indhold og aktivitet for anmodninger."
+      "value": "Ingen serverkanaler endnu. Opret en for at udsende nyt indhold, aktivitet for anmodninger eller medieproblemer."
     }
   ],
   "web.admin.settings.notifications.serverChannels.enabled": [
     {
       "type": 0,
       "value": "Aktiveret"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueCreated": [
+    {
+      "type": 0,
+      "value": "Problem rapporteret"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueDismissed": [
+    {
+      "type": 0,
+      "value": "Problem afvist"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueReopened": [
+    {
+      "type": 0,
+      "value": "Problem genåbnet"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueResolved": [
+    {
+      "type": 0,
+      "value": "Problem løst"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.mediaIssues": [
+    {
+      "type": 0,
+      "value": "Medieproblemer"
     }
   ],
   "web.admin.settings.notifications.serverChannels.events.mediaRequests": [
@@ -71466,6 +71554,24 @@
       "value": "status"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetails": [
+    {
+      "type": 0,
+      "value": "Medtag indberetterens navn og note"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsBadge": [
+    {
+      "type": 0,
+      "value": "Indeholder oplysninger om indberetteren"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsHint": [
+    {
+      "type": 0,
+      "value": "Fra som standard. Sender kun titel, kategori og status, medmindre det er slået til. Mens det er slået til, får indberettere besked om, at deres rapport kan blive delt med notifikationskanaler."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.lastFailure": [
     {
       "type": 0,
@@ -71478,6 +71584,42 @@
     {
       "type": 0,
       "value": ". Tjek webhook-URL’en."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmail": [
+    {
+      "type": 0,
+      "value": "Seneste fejl: "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". Tjek e-mailindstillingerne og modtageradressen."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmailWhen": [
+    {
+      "type": 0,
+      "value": "Seneste fejl "
+    },
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". Tjek e-mailindstillingerne og modtageradressen."
     }
   ],
   "web.admin.settings.notifications.serverChannels.lastFailureWhen": [
@@ -71546,6 +71688,12 @@
     {
       "type": 0,
       "value": "Gemmer…"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.smtpNotConfigured": [
+    {
+      "type": 0,
+      "value": "SMTP er ikke konfigureret. E-mailadvarsler venter, indtil e-maillevering er sat op."
     }
   ],
   "web.admin.settings.notifications.serverChannels.test": [
@@ -71790,6 +71938,24 @@
           ]
         }
       }
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.type": [
+    {
+      "type": 0,
+      "value": "Destinationstype"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeEmail": [
+    {
+      "type": 0,
+      "value": "E-mail"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeWebhook": [
+    {
+      "type": 0,
+      "value": "Webhook (Discord eller generisk)"
     }
   ],
   "web.admin.settings.notifications.serverChannels.url": [
@@ -125084,10 +125250,22 @@
       "value": "Fortæl administratorerne, hvad der er galt. Andre på denne server kan ikke se det."
     }
   ],
+  "web.issues.report.descriptionChannels": [
+    {
+      "type": 0,
+      "value": "Fortæl administratorerne, hvad der er galt. Andre på denne server kan ikke se det i Silo, men det sendes også sammen med dit navn til de notifikationskanaler, som administratorerne bruger."
+    }
+  ],
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
       "value": "Fortæl administratorerne, hvad der er galt. Andre på denne server kan ikke se det. Det sendes også sammen med dit navn til det system til problemsporing, som administratorerne bruger."
+    }
+  ],
+  "web.issues.report.descriptionTrackerAndChannels": [
+    {
+      "type": 0,
+      "value": "Fortæl administratorerne, hvad der er galt. Andre på denne server kan ikke se det i Silo, men det sendes også sammen med dit navn til det system til problemsporing og de notifikationskanaler, som administratorerne bruger."
     }
   ],
   "web.issues.report.error.disabled": [
@@ -144716,13 +144894,13 @@
   "web.settings.notifications.episodes.enableHint": [
     {
       "type": 0,
-      "value": "Hovedkontakt for denne profil"
+      "value": "Hovedkontakt for denne profil, inklusive opdateringer om rapporterede problemer"
     }
   ],
   "web.settings.notifications.episodes.nextUpDescription": [
     {
       "type": 0,
-      "value": "Få besked, når der kommer et nyt afsnit af en serie, du er ajour med, eller når en titel, du har sat på din huskeliste eller anmodet om, kommer."
+      "value": "Få besked, når der kommer et nyt afsnit af en serie, du er ajour med, når en titel, du har sat på din huskeliste eller anmodet om, kommer, eller når en administrator opdaterer et medieproblem, du har rapporteret."
     }
   ],
   "web.settings.notifications.episodes.seriesLink": [
@@ -145003,6 +145181,12 @@
     {
       "type": 0,
       "value": "Favoritter"
+    }
+  ],
+  "web.settings.notifications.reason.issues": [
+    {
+      "type": 0,
+      "value": "Rapporterede problemer"
     }
   ],
   "web.settings.notifications.reason.nextUp": [

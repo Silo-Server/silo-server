@@ -21,6 +21,7 @@
 ./internal/catalog TestLibraryCollectionNamesDB
 ./internal/catalog TestLibraryCollectionNameRacesDB
 ./internal/catalog TestCatalogManualCollectionCursorDB
+./internal/catalog TestListAdminMetadataItemsDB
 ./internal/catalog TestMixedCatalogMangaCounts
 ./internal/catalog TestContentRatingCeilingAcrossSystemsDB
 ./internal/catalog TestRatingsPageFollowsAccessDB
@@ -587,6 +588,12 @@
 ./internal/catalog TestSeasonUpsertWritesTheBackdropOnlyWhenMarkedDB
 ./internal/catalog TestClearSeasonBackdropsExceptDB
 ./internal/catalog TestRefreshKeepsArtworkOnARowCreatedAndPublishedMeanwhileDB
+
+# Picking an image locks only its slot, on the row that shows it, and a refresh
+# keeps each locked slot (or every slot under the images lock) while it
+# replaces the others.
+./internal/catalog TestPublishArtworkLocksOnlyItsSlotDB
+./internal/metadata TestRefreshKeepsLockedArtworkSlotsDB
 
 # Artwork publication, deletion locks and corrected metadata identity.
 ./internal/metadata TestArtworkPublicationSelectsWidestPublishedRungDB
@@ -1503,6 +1510,7 @@
 ./internal/backup TestBackupAndDeleteWithOnePoolConnectionDB
 ./internal/backup TestEveryTableIsClassifiedDB
 ./internal/backup TestSelectiveRestoreDB
+./internal/backup TestRestoreSetCarriesUploadedEpisodeStillsDB
 ./internal/backup TestSelectivePluginRestorePreviewsOwnedConfigDB
 ./internal/backup TestRestoreRechecksAccessSettingsUnderTheLockDB
 ./internal/backup TestRestoreNeverSendsLiveSecretsToARestoredAddressDB
@@ -1796,3 +1804,7 @@
 ./internal/webhooksync TestRedeliveredCompletionAfterFailedHistoryWriteDB
 ./internal/scanner TestReprobeOfChangedBytesStartsTheChapterThumbnailHoldOverDB
 ./internal/scanner TestChapterStateFromAnOlderRevisionIsNotWrittenDB
+
+# A scoped series root queue sync queues the roots with an eligible file at or
+# under the scope: a file, a season directory, and a parent of two roots.
+./internal/metadata TestSeriesRootSyncInScopeQueuesRootsUnderScopeDB

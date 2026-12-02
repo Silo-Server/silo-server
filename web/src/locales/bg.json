@@ -69490,6 +69490,18 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.description": [
+    {
+      "type": 0,
+      "value": "Допълнителни адреси, на които устройствата могат да опитат да се свържат директно с този сървър: до осем записа host:port, разделени със запетаи, като IP адреси или DNS имена. Използвайте външния порт, който рутерът или защитната стена пренасочва; той може да се различава от собствения UDP порт на сървъра."
+    }
+  ],
+  "web.admin.settings.network.direct.announcedEndpoints.label": [
+    {
+      "type": 0,
+      "value": "Обявени крайни точки"
+    }
+  ],
   "web.admin.settings.network.direct.congestionControl": [
     {
       "type": 0,
@@ -69712,6 +69724,16 @@
       "value": "address"
     }
   ],
+  "web.admin.settings.network.direct.outsideObservedAt": [
+    {
+      "type": 0,
+      "value": "Последна директна връзка отвън: "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "web.admin.settings.network.direct.portMapping.description": [
     {
       "type": 0,
@@ -69878,6 +69900,12 @@
     {
       "type": 0,
       "value": "Липсва привилегия NET_ADMIN"
+    }
+  ],
+  "web.admin.settings.network.direct.reason.no_outside_peer": [
+    {
+      "type": 0,
+      "value": "Няма външно устройство през последните 7 дни"
     }
   ],
   "web.admin.settings.network.direct.reason.not_allowed": [
@@ -71512,6 +71540,12 @@
       "value": "Добавяне на сървърен канал"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.configureEmail": [
+    {
+      "type": 0,
+      "value": "Настройки за имейл"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.create": [
     {
       "type": 0,
@@ -71586,6 +71620,12 @@
       "value": "Публикува събития за целия сървър в споделен канал без филтриране по акаунт или достъп до библиотеки. URL адресите на уебхуци за Discord се публикуват като вградени съобщения; другите HTTPS адреси получават подписан JSON."
     }
   ],
+  "web.admin.settings.notifications.serverChannels.dialogDescriptionEmail": [
+    {
+      "type": 0,
+      "value": "Изпраща сигнали за проблеми със съдържанието до един имейл адрес чрез SMTP настройките на сървъра."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.disabled": [
     {
       "type": 0,
@@ -71626,16 +71666,64 @@
       "value": "“"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.emailAddress": [
+    {
+      "type": 0,
+      "value": "Имейл адрес"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailIssuesOnlyHint": [
+    {
+      "type": 0,
+      "value": "Имейл каналите доставят само сигнали за проблеми със съдържанието."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailRequired": [
+    {
+      "type": 0,
+      "value": "Изисква се имейл адрес"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.empty": [
     {
       "type": 0,
-      "value": "Още няма сървърни канали. Създайте канал, за да разпространявате новото съдържание и активността по заявките."
+      "value": "Още няма сървърни канали. Създайте канал, за да разпространявате новото съдържание, активността по заявките или проблемите със съдържанието."
     }
   ],
   "web.admin.settings.notifications.serverChannels.enabled": [
     {
       "type": 0,
       "value": "Включено"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueCreated": [
+    {
+      "type": 0,
+      "value": "Докладван проблем"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueDismissed": [
+    {
+      "type": 0,
+      "value": "Отхвърлен проблем"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueReopened": [
+    {
+      "type": 0,
+      "value": "Повторно отворен проблем"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueResolved": [
+    {
+      "type": 0,
+      "value": "Решен проблем"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.mediaIssues": [
+    {
+      "type": 0,
+      "value": "Проблеми със съдържанието"
     }
   ],
   "web.admin.settings.notifications.serverChannels.events.mediaRequests": [
@@ -71714,6 +71802,24 @@
       "value": "status"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetails": [
+    {
+      "type": 0,
+      "value": "Включване на името и бележката на подателя"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsBadge": [
+    {
+      "type": 0,
+      "value": "Включва данни за подателя"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsHint": [
+    {
+      "type": 0,
+      "value": "Изключено по подразбиране. Ако не е включено, се изпращат само заглавието, категорията и състоянието. Докато е включено, подателите на сигнали се уведомяват, че сигналът им може да бъде споделен с каналите за известия."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.lastFailure": [
     {
       "type": 0,
@@ -71726,6 +71832,42 @@
     {
       "type": 0,
       "value": ". Проверете URL адреса на уебхука."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmail": [
+    {
+      "type": 0,
+      "value": "Последна грешка: "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". Проверете настройките за имейл и адреса на получателя."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmailWhen": [
+    {
+      "type": 0,
+      "value": "Последна грешка "
+    },
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". Проверете настройките за имейл и адреса на получателя."
     }
   ],
   "web.admin.settings.notifications.serverChannels.lastFailureWhen": [
@@ -71794,6 +71936,12 @@
     {
       "type": 0,
       "value": "Запазва се…"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.smtpNotConfigured": [
+    {
+      "type": 0,
+      "value": "SMTP не е конфигуриран. Сигналите по имейл ще изчакват, докато се настрои доставката по имейл."
     }
   ],
   "web.admin.settings.notifications.serverChannels.test": [
@@ -72038,6 +72186,24 @@
           ]
         }
       }
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.type": [
+    {
+      "type": 0,
+      "value": "Тип местоназначение"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeEmail": [
+    {
+      "type": 0,
+      "value": "Имейл"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeWebhook": [
+    {
+      "type": 0,
+      "value": "Уебхук (Discord или общ)"
     }
   ],
   "web.admin.settings.notifications.serverChannels.url": [
@@ -125668,10 +125834,22 @@
       "value": "Съобщете на администраторите какъв е проблемът. Другите хора в този сървър не виждат сигнала."
     }
   ],
+  "web.issues.report.descriptionChannels": [
+    {
+      "type": 0,
+      "value": "Съобщете на администраторите какъв е проблемът. Другите хора в този сървър не виждат сигнала в Silo, но той се изпраща и с вашето име до каналите за известия, които използват администраторите."
+    }
+  ],
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
       "value": "Съобщете на администраторите какъв е проблемът. Другите хора в този сървър не виждат сигнала. Той се изпраща и с вашето име в системата за проследяване на проблеми, която използват администраторите."
+    }
+  ],
+  "web.issues.report.descriptionTrackerAndChannels": [
+    {
+      "type": 0,
+      "value": "Съобщете на администраторите какъв е проблемът. Другите хора в този сървър не виждат сигнала в Silo, но той се изпраща и с вашето име в системата за проследяване на проблеми и до каналите за известия, които използват администраторите."
     }
   ],
   "web.issues.report.error.disabled": [
@@ -145404,13 +145582,13 @@
   "web.settings.notifications.episodes.enableHint": [
     {
       "type": 0,
-      "value": "Главен превключвател за този профил"
+      "value": "Главен превключвател за този профил, включително актуализациите по докладваните проблеми"
     }
   ],
   "web.settings.notifications.episodes.nextUpDescription": [
     {
       "type": 0,
-      "value": "Получавайте известие, когато излезе нов епизод на сериал, който сте наваксали, или когато пристигне заглавие, което сте добавили в списъка за гледане или сте заявили."
+      "value": "Получавайте известие, когато излезе нов епизод на сериал, който сте наваксали, когато пристигне заглавие, което сте добавили в списъка за гледане или сте заявили, или когато администратор актуализира проблем със съдържанието, който сте докладвали."
     }
   ],
   "web.settings.notifications.episodes.seriesLink": [
@@ -145695,6 +145873,12 @@
     {
       "type": 0,
       "value": "Любими"
+    }
+  ],
+  "web.settings.notifications.reason.issues": [
+    {
+      "type": 0,
+      "value": "Докладвани проблеми"
     }
   ],
   "web.settings.notifications.reason.nextUp": [

@@ -68982,6 +68982,18 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.description": [
+    {
+      "type": 0,
+      "value": "Extra adressen waarop apparaten deze server rechtstreeks kunnen proberen te bereiken: maximaal acht host:port-items, gescheiden door komma’s, als IP-adressen of DNS-namen. Gebruik de externe poort die je router of firewall doorstuurt; die kan verschillen van de eigen UDP-poort van de server."
+    }
+  ],
+  "web.admin.settings.network.direct.announcedEndpoints.label": [
+    {
+      "type": 0,
+      "value": "Aangekondigde endpoints"
+    }
+  ],
   "web.admin.settings.network.direct.congestionControl": [
     {
       "type": 0,
@@ -69204,6 +69216,16 @@
       "value": "address"
     }
   ],
+  "web.admin.settings.network.direct.outsideObservedAt": [
+    {
+      "type": 0,
+      "value": "Laatste directe verbinding van buitenaf: "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "web.admin.settings.network.direct.portMapping.description": [
     {
       "type": 0,
@@ -69370,6 +69392,12 @@
     {
       "type": 0,
       "value": "NET_ADMIN-capability ontbreekt"
+    }
+  ],
+  "web.admin.settings.network.direct.reason.no_outside_peer": [
+    {
+      "type": 0,
+      "value": "Geen extern apparaat in de afgelopen 7 dagen"
     }
   ],
   "web.admin.settings.network.direct.reason.not_allowed": [
@@ -71004,6 +71032,12 @@
       "value": "Serverkanaal toevoegen"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.configureEmail": [
+    {
+      "type": 0,
+      "value": "E-mailinstellingen"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.create": [
     {
       "type": 0,
@@ -71082,6 +71116,12 @@
       "value": "Plaatst serverbrede gebeurtenissen in een gedeeld kanaal zonder te filteren op account- of bibliotheektoegang. Discord-webhook-URL’s worden als embeds geplaatst; andere HTTPS-URL’s ontvangen ondertekende JSON."
     }
   ],
+  "web.admin.settings.notifications.serverChannels.dialogDescriptionEmail": [
+    {
+      "type": 0,
+      "value": "Stuurt meldingen over mediaproblemen naar één e-mailadres via de SMTP-instellingen van de server."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.disabled": [
     {
       "type": 0,
@@ -71122,16 +71162,64 @@
       "value": "” bewerken"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.emailAddress": [
+    {
+      "type": 0,
+      "value": "E-mailadres"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailIssuesOnlyHint": [
+    {
+      "type": 0,
+      "value": "E-mailkanalen versturen alleen meldingen over mediaproblemen."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailRequired": [
+    {
+      "type": 0,
+      "value": "Een e-mailadres is vereist"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.empty": [
     {
       "type": 0,
-      "value": "Nog geen serverkanalen. Maak er een aan om nieuwe content en aanvraagactiviteit te delen."
+      "value": "Nog geen serverkanalen. Maak er een aan om nieuwe content, aanvraagactiviteit of mediaproblemen te delen."
     }
   ],
   "web.admin.settings.notifications.serverChannels.enabled": [
     {
       "type": 0,
       "value": "Ingeschakeld"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueCreated": [
+    {
+      "type": 0,
+      "value": "Probleem gemeld"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueDismissed": [
+    {
+      "type": 0,
+      "value": "Probleem afgewezen"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueReopened": [
+    {
+      "type": 0,
+      "value": "Probleem heropend"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueResolved": [
+    {
+      "type": 0,
+      "value": "Probleem opgelost"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.mediaIssues": [
+    {
+      "type": 0,
+      "value": "Mediaproblemen"
     }
   ],
   "web.admin.settings.notifications.serverChannels.events.mediaRequests": [
@@ -71210,6 +71298,24 @@
       "value": "status"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetails": [
+    {
+      "type": 0,
+      "value": "Naam en notitie van melder meesturen"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsBadge": [
+    {
+      "type": 0,
+      "value": "Bevat gegevens van melder"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsHint": [
+    {
+      "type": 0,
+      "value": "Standaard uit. Verstuurt alleen de titel, categorie en status, tenzij dit is ingeschakeld. Zolang dit aan staat, krijgen melders te horen dat hun probleemmelding met meldingskanalen kan worden gedeeld."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.lastFailure": [
     {
       "type": 0,
@@ -71222,6 +71328,42 @@
     {
       "type": 0,
       "value": ". Controleer de webhook-URL."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmail": [
+    {
+      "type": 0,
+      "value": "Laatste fout: "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". Controleer de e-mailinstellingen en het adres van de ontvanger."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmailWhen": [
+    {
+      "type": 0,
+      "value": "Laatste fout "
+    },
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". Controleer de e-mailinstellingen en het adres van de ontvanger."
     }
   ],
   "web.admin.settings.notifications.serverChannels.lastFailureWhen": [
@@ -71290,6 +71432,12 @@
     {
       "type": 0,
       "value": "Opslaan…"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.smtpNotConfigured": [
+    {
+      "type": 0,
+      "value": "SMTP is niet geconfigureerd. E-mailmeldingen wachten totdat e-mailbezorging is ingesteld."
     }
   ],
   "web.admin.settings.notifications.serverChannels.test": [
@@ -71534,6 +71682,24 @@
           ]
         }
       }
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.type": [
+    {
+      "type": 0,
+      "value": "Type bestemming"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeEmail": [
+    {
+      "type": 0,
+      "value": "E-mail"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeWebhook": [
+    {
+      "type": 0,
+      "value": "Webhook (Discord of algemeen)"
     }
   ],
   "web.admin.settings.notifications.serverChannels.url": [
@@ -124502,10 +124668,22 @@
       "value": "Laat de beheerders weten wat er mis is. Andere mensen op deze server zien het niet."
     }
   ],
+  "web.issues.report.descriptionChannels": [
+    {
+      "type": 0,
+      "value": "Laat de beheerders weten wat er mis is. Andere mensen op deze server zien het niet in Silo, maar het wordt ook, met je naam, naar de meldingskanalen van de beheerders gestuurd."
+    }
+  ],
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
       "value": "Laat de beheerders weten wat er mis is. Andere mensen op deze server zien het niet. Het wordt ook, met je naam, naar de issuetracker van de beheerders gestuurd."
+    }
+  ],
+  "web.issues.report.descriptionTrackerAndChannels": [
+    {
+      "type": 0,
+      "value": "Laat de beheerders weten wat er mis is. Andere mensen op deze server zien het niet in Silo, maar het wordt ook, met je naam, naar de issuetracker en de meldingskanalen van de beheerders gestuurd."
     }
   ],
   "web.issues.report.error.disabled": [
@@ -144066,13 +144244,13 @@
   "web.settings.notifications.episodes.enableHint": [
     {
       "type": 0,
-      "value": "Hoofdschakelaar voor dit profiel"
+      "value": "Hoofdschakelaar voor dit profiel, inclusief updates over gemelde problemen"
     }
   ],
   "web.settings.notifications.episodes.nextUpDescription": [
     {
       "type": 0,
-      "value": "Ontvang een melding wanneer er een nieuwe aflevering verschijnt van een serie waarmee je bij bent, of wanneer een titel binnenkomt die je op je kijklijst hebt gezet of hebt aangevraagd."
+      "value": "Ontvang een melding wanneer er een nieuwe aflevering verschijnt van een serie waarmee je bij bent, wanneer een titel binnenkomt die je op je kijklijst hebt gezet of hebt aangevraagd, of wanneer een beheerder een mediaprobleem bijwerkt dat je hebt gemeld."
     }
   ],
   "web.settings.notifications.episodes.seriesLink": [
@@ -144353,6 +144531,12 @@
     {
       "type": 0,
       "value": "Favorieten"
+    }
+  ],
+  "web.settings.notifications.reason.issues": [
+    {
+      "type": 0,
+      "value": "Gemelde problemen"
     }
   ],
   "web.settings.notifications.reason.nextUp": [

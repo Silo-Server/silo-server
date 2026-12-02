@@ -68954,6 +68954,18 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.description": [
+    {
+      "type": 0,
+      "value": "ऐसे अतिरिक्त पते जिनसे डिवाइस इस सर्वर तक सीधे पहुँचने की कोशिश कर सकते हैं: ज़्यादा से ज़्यादा आठ host:port एंट्री, कॉमा से अलग की गई, IP पते या DNS नाम के रूप में। वह बाहरी पोर्ट इस्तेमाल करें जिसे आपका राउटर या फ़ायरवॉल फ़ॉरवर्ड करता है; यह सर्वर के अपने UDP पोर्ट से अलग हो सकता है।"
+    }
+  ],
+  "web.admin.settings.network.direct.announcedEndpoints.label": [
+    {
+      "type": 0,
+      "value": "घोषित एंडपॉइंट"
+    }
+  ],
   "web.admin.settings.network.direct.congestionControl": [
     {
       "type": 0,
@@ -69180,6 +69192,16 @@
       "value": "address"
     }
   ],
+  "web.admin.settings.network.direct.outsideObservedAt": [
+    {
+      "type": 0,
+      "value": "बाहर से आखिरी डायरेक्ट कनेक्शन: "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "web.admin.settings.network.direct.portMapping.description": [
     {
       "type": 0,
@@ -69350,6 +69372,12 @@
     {
       "type": 0,
       "value": "NET_ADMIN क्षमता मौजूद नहीं है"
+    }
+  ],
+  "web.admin.settings.network.direct.reason.no_outside_peer": [
+    {
+      "type": 0,
+      "value": "पिछले 7 दिनों में बाहर का कोई डिवाइस नहीं"
     }
   ],
   "web.admin.settings.network.direct.reason.not_allowed": [
@@ -70976,6 +71004,12 @@
       "value": "सर्वर चैनल जोड़ें"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.configureEmail": [
+    {
+      "type": 0,
+      "value": "ईमेल सेटिंग"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.create": [
     {
       "type": 0,
@@ -71050,6 +71084,12 @@
       "value": "खाते या लाइब्रेरी ऐक्सेस के आधार पर फ़िल्टर किए बिना, पूरे सर्वर के इवेंट एक साझा चैनल पर पोस्ट करता है। Discord वेबहुक URL एम्बेड के रूप में पोस्ट होते हैं; दूसरे HTTPS URL को साइन किया हुआ JSON मिलता है।"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.dialogDescriptionEmail": [
+    {
+      "type": 0,
+      "value": "सर्वर की SMTP सेटिंग का इस्तेमाल करके, मीडिया से जुड़ी समस्याओं के अलर्ट एक ईमेल पते पर भेजता है।"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.disabled": [
     {
       "type": 0,
@@ -71090,16 +71130,64 @@
       "value": "” में बदलाव करें"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.emailAddress": [
+    {
+      "type": 0,
+      "value": "ईमेल पता"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailIssuesOnlyHint": [
+    {
+      "type": 0,
+      "value": "ईमेल चैनल सिर्फ़ मीडिया से जुड़ी समस्याओं के अलर्ट भेजते हैं।"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailRequired": [
+    {
+      "type": 0,
+      "value": "ईमेल पता ज़रूरी है"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.empty": [
     {
       "type": 0,
-      "value": "अभी कोई सर्वर चैनल नहीं है। नया कंटेंट और अनुरोधों की गतिविधि ब्रॉडकास्ट करने के लिए एक चैनल बनाएँ।"
+      "value": "अभी कोई सर्वर चैनल नहीं है। नया कंटेंट, अनुरोधों की गतिविधि या मीडिया से जुड़ी समस्याएँ ब्रॉडकास्ट करने के लिए एक चैनल बनाएँ।"
     }
   ],
   "web.admin.settings.notifications.serverChannels.enabled": [
     {
       "type": 0,
       "value": "चालू"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueCreated": [
+    {
+      "type": 0,
+      "value": "समस्या रिपोर्ट की गई"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueDismissed": [
+    {
+      "type": 0,
+      "value": "समस्या खारिज की गई"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueReopened": [
+    {
+      "type": 0,
+      "value": "समस्या फिर से खोली गई"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueResolved": [
+    {
+      "type": 0,
+      "value": "समस्या हल की गई"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.mediaIssues": [
+    {
+      "type": 0,
+      "value": "मीडिया से जुड़ी समस्याएँ"
     }
   ],
   "web.admin.settings.notifications.serverChannels.events.mediaRequests": [
@@ -71178,6 +71266,24 @@
       "value": "status"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetails": [
+    {
+      "type": 0,
+      "value": "रिपोर्ट करने वाले व्यक्ति का नाम और नोट शामिल करें"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsBadge": [
+    {
+      "type": 0,
+      "value": "रिपोर्ट करने वाले व्यक्ति की जानकारी शामिल है"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsHint": [
+    {
+      "type": 0,
+      "value": "डिफ़ॉल्ट रूप से बंद। चालू न होने पर सिर्फ़ टाइटल, कैटेगरी और स्टेटस भेजे जाते हैं। चालू रहने पर, रिपोर्ट करने वालों को बताया जाता है कि उनकी रिपोर्ट सूचना चैनलों के साथ शेयर की जा सकती है।"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.lastFailure": [
     {
       "type": 0,
@@ -71190,6 +71296,42 @@
     {
       "type": 0,
       "value": "। वेबहुक URL जाँचें।"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmail": [
+    {
+      "type": 0,
+      "value": "पिछली विफलता: "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": "। ईमेल सेटिंग और प्राप्तकर्ता का पता जाँचें।"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmailWhen": [
+    {
+      "type": 0,
+      "value": "पिछली विफलता "
+    },
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": "। ईमेल सेटिंग और प्राप्तकर्ता का पता जाँचें।"
     }
   ],
   "web.admin.settings.notifications.serverChannels.lastFailureWhen": [
@@ -71258,6 +71400,12 @@
     {
       "type": 0,
       "value": "सेव हो रहा है…"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.smtpNotConfigured": [
+    {
+      "type": 0,
+      "value": "SMTP कॉन्फ़िगर नहीं है। ईमेल डिलीवरी सेट अप होने तक ईमेल अलर्ट रुके रहेंगे।"
     }
   ],
   "web.admin.settings.notifications.serverChannels.test": [
@@ -71502,6 +71650,24 @@
           ]
         }
       }
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.type": [
+    {
+      "type": 0,
+      "value": "डेस्टिनेशन का प्रकार"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeEmail": [
+    {
+      "type": 0,
+      "value": "ईमेल"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeWebhook": [
+    {
+      "type": 0,
+      "value": "वेबहुक (Discord या सामान्य)"
     }
   ],
   "web.admin.settings.notifications.serverChannels.url": [
@@ -124538,10 +124704,22 @@
       "value": "एडमिन को बताएँ कि क्या गड़बड़ है। इस सर्वर पर दूसरे लोग इसे नहीं देखते।"
     }
   ],
+  "web.issues.report.descriptionChannels": [
+    {
+      "type": 0,
+      "value": "एडमिन को बताएँ कि क्या गड़बड़ है। इस सर्वर पर दूसरे लोग इसे Silo में नहीं देखते, लेकिन इसे आपके नाम के साथ उन सूचना चैनलों पर भी भेजा जाता है जिनका इस्तेमाल एडमिन करते हैं।"
+    }
+  ],
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
       "value": "एडमिन को बताएँ कि क्या गड़बड़ है। इस सर्वर पर दूसरे लोग इसे नहीं देखते। इसे आपके नाम के साथ उस इश्यू ट्रैकर पर भी भेजा जाता है, जिसका इस्तेमाल एडमिन करते हैं।"
+    }
+  ],
+  "web.issues.report.descriptionTrackerAndChannels": [
+    {
+      "type": 0,
+      "value": "एडमिन को बताएँ कि क्या गड़बड़ है। इस सर्वर पर दूसरे लोग इसे Silo में नहीं देखते, लेकिन इसे आपके नाम के साथ उस इश्यू ट्रैकर और उन सूचना चैनलों पर भी भेजा जाता है जिनका इस्तेमाल एडमिन करते हैं।"
     }
   ],
   "web.issues.report.error.disabled": [
@@ -144094,13 +144272,13 @@
   "web.settings.notifications.episodes.enableHint": [
     {
       "type": 0,
-      "value": "इस प्रोफ़ाइल का मुख्य स्विच"
+      "value": "इस प्रोफ़ाइल का मुख्य स्विच, रिपोर्ट की गई समस्याओं के अपडेट समेत"
     }
   ],
   "web.settings.notifications.episodes.nextUpDescription": [
     {
       "type": 0,
-      "value": "जिस सीरीज़ के सभी एपिसोड देखे जा चुके हैं, उसका नया एपिसोड आने पर, या वॉचलिस्ट में जोड़ा गया या अनुरोध किया गया कोई टाइटल आने पर सूचना पाएँ।"
+      "value": "जिस सीरीज़ के सभी एपिसोड देखे जा चुके हैं, उसका नया एपिसोड आने पर, वॉचलिस्ट में जोड़ा गया या अनुरोध किया गया कोई टाइटल आने पर, या किसी एडमिन के आपकी रिपोर्ट की गई मीडिया से जुड़ी समस्या अपडेट करने पर सूचना पाएँ।"
     }
   ],
   "web.settings.notifications.episodes.seriesLink": [
@@ -144381,6 +144559,12 @@
     {
       "type": 0,
       "value": "पसंदीदा"
+    }
+  ],
+  "web.settings.notifications.reason.issues": [
+    {
+      "type": 0,
+      "value": "रिपोर्ट की गई समस्याएँ"
     }
   ],
   "web.settings.notifications.reason.nextUp": [

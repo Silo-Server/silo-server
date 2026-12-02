@@ -76517,6 +76517,18 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.description": [
+    {
+      "type": 0,
+      "value": "Direcciones adicionales que los dispositivos pueden probar para conectarse directamente a este servidor: hasta ocho entradas host:port, separadas por comas, como direcciones IP o nombres DNS. Usa el puerto externo que reenvía tu router o firewall; puede ser distinto del puerto UDP propio del servidor."
+    }
+  ],
+  "web.admin.settings.network.direct.announcedEndpoints.label": [
+    {
+      "type": 0,
+      "value": "Endpoints anunciados"
+    }
+  ],
   "web.admin.settings.network.direct.congestionControl": [
     {
       "type": 0,
@@ -76739,6 +76751,16 @@
       "value": "address"
     }
   ],
+  "web.admin.settings.network.direct.outsideObservedAt": [
+    {
+      "type": 0,
+      "value": "Última conexión directa desde fuera: "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "web.admin.settings.network.direct.portMapping.description": [
     {
       "type": 0,
@@ -76905,6 +76927,12 @@
     {
       "type": 0,
       "value": "Falta la capacidad NET_ADMIN"
+    }
+  ],
+  "web.admin.settings.network.direct.reason.no_outside_peer": [
+    {
+      "type": 0,
+      "value": "Ningún dispositivo externo en los últimos 7 días"
     }
   ],
   "web.admin.settings.network.direct.reason.not_allowed": [
@@ -78539,6 +78567,12 @@
       "value": "Añadir canal del servidor"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.configureEmail": [
+    {
+      "type": 0,
+      "value": "Configuración de correo electrónico"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.create": [
     {
       "type": 0,
@@ -78613,6 +78647,12 @@
       "value": "Publica eventos de todo el servidor en un canal compartido sin filtrar por cuenta ni acceso a bibliotecas. Las URL de webhook de Discord se publican como embeds; las demás URL HTTPS reciben JSON firmado."
     }
   ],
+  "web.admin.settings.notifications.serverChannels.dialogDescriptionEmail": [
+    {
+      "type": 0,
+      "value": "Envía alertas de problemas de contenido a una dirección de correo electrónico usando la configuración SMTP del servidor."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.disabled": [
     {
       "type": 0,
@@ -78653,16 +78693,64 @@
       "value": "”"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.emailAddress": [
+    {
+      "type": 0,
+      "value": "Dirección de correo electrónico"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailIssuesOnlyHint": [
+    {
+      "type": 0,
+      "value": "Los canales de correo electrónico solo envían alertas de problemas de contenido."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailRequired": [
+    {
+      "type": 0,
+      "value": "Se requiere una dirección de correo electrónico"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.empty": [
     {
       "type": 0,
-      "value": "Aún no hay canales del servidor. Crea uno para difundir contenido nuevo y la actividad de solicitudes."
+      "value": "Aún no hay canales del servidor. Crea uno para difundir contenido nuevo, la actividad de solicitudes o los problemas de contenido."
     }
   ],
   "web.admin.settings.notifications.serverChannels.enabled": [
     {
       "type": 0,
       "value": "Activado"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueCreated": [
+    {
+      "type": 0,
+      "value": "Problema reportado"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueDismissed": [
+    {
+      "type": 0,
+      "value": "Problema descartado"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueReopened": [
+    {
+      "type": 0,
+      "value": "Problema reabierto"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueResolved": [
+    {
+      "type": 0,
+      "value": "Problema resuelto"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.mediaIssues": [
+    {
+      "type": 0,
+      "value": "Problemas de contenido"
     }
   ],
   "web.admin.settings.notifications.serverChannels.events.mediaRequests": [
@@ -78741,6 +78829,24 @@
       "value": "status"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetails": [
+    {
+      "type": 0,
+      "value": "Incluir el nombre y la nota de quien reporta"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsBadge": [
+    {
+      "type": 0,
+      "value": "Incluye datos de quien reporta"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsHint": [
+    {
+      "type": 0,
+      "value": "Desactivado de forma predeterminada. Si no se activa, solo envía el título, la categoría y el estado. Mientras esté activado, se avisa a quienes reportan de que su reporte puede compartirse con los canales de notificación."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.lastFailure": [
     {
       "type": 0,
@@ -78753,6 +78859,42 @@
     {
       "type": 0,
       "value": ". Revisa la URL del webhook."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmail": [
+    {
+      "type": 0,
+      "value": "Último fallo: "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". Revisa la configuración de correo electrónico y la dirección del destinatario."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmailWhen": [
+    {
+      "type": 0,
+      "value": "Último fallo "
+    },
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". Revisa la configuración de correo electrónico y la dirección del destinatario."
     }
   ],
   "web.admin.settings.notifications.serverChannels.lastFailureWhen": [
@@ -78821,6 +78963,12 @@
     {
       "type": 0,
       "value": "Guardando…"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.smtpNotConfigured": [
+    {
+      "type": 0,
+      "value": "SMTP no está configurado. Las alertas por correo electrónico esperarán hasta que se configure el envío de correo."
     }
   ],
   "web.admin.settings.notifications.serverChannels.test": [
@@ -79065,6 +79213,24 @@
           ]
         }
       }
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.type": [
+    {
+      "type": 0,
+      "value": "Tipo de destino"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeEmail": [
+    {
+      "type": 0,
+      "value": "Correo electrónico"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeWebhook": [
+    {
+      "type": 0,
+      "value": "Webhook (Discord o genérico)"
     }
   ],
   "web.admin.settings.notifications.serverChannels.url": [
@@ -136155,10 +136321,22 @@
       "value": "Cuéntales a los administradores qué pasa. Las demás personas de este servidor no lo ven."
     }
   ],
+  "web.issues.report.descriptionChannels": [
+    {
+      "type": 0,
+      "value": "Cuéntales a los administradores qué pasa. Las demás personas de este servidor no lo ven en Silo, pero también se envía, con tu nombre, a los canales de notificación que usan los administradores."
+    }
+  ],
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
       "value": "Cuéntales a los administradores qué pasa. Las demás personas de este servidor no lo ven. También se envía, con tu nombre, al gestor de problemas que usan los administradores."
+    }
+  ],
+  "web.issues.report.descriptionTrackerAndChannels": [
+    {
+      "type": 0,
+      "value": "Cuéntales a los administradores qué pasa. Las demás personas de este servidor no lo ven en Silo, pero también se envía, con tu nombre, al gestor de problemas y a los canales de notificación que usan los administradores."
     }
   ],
   "web.issues.report.error.disabled": [
@@ -157067,13 +157245,13 @@
   "web.settings.notifications.episodes.enableHint": [
     {
       "type": 0,
-      "value": "Interruptor general de este perfil"
+      "value": "Interruptor general de este perfil, incluidas las novedades de los problemas que reportaste"
     }
   ],
   "web.settings.notifications.episodes.nextUpDescription": [
     {
       "type": 0,
-      "value": "Recibe notificaciones cuando llegue un episodio nuevo de una serie con la que estés al día, o cuando llegue un título que añadiste a tu lista para ver o que solicitaste."
+      "value": "Recibe notificaciones cuando llegue un episodio nuevo de una serie con la que estés al día, cuando llegue un título que añadiste a tu lista para ver o que solicitaste, o cuando un administrador actualice un problema de contenido que reportaste."
     }
   ],
   "web.settings.notifications.episodes.seriesLink": [
@@ -157354,6 +157532,12 @@
     {
       "type": 0,
       "value": "Favoritos"
+    }
+  ],
+  "web.settings.notifications.reason.issues": [
+    {
+      "type": 0,
+      "value": "Problemas reportados"
     }
   ],
   "web.settings.notifications.reason.nextUp": [

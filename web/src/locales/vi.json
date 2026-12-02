@@ -69522,6 +69522,18 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.description": [
+    {
+      "type": 0,
+      "value": "Các địa chỉ bổ sung mà thiết bị có thể thử để kết nối trực tiếp đến máy chủ này: tối đa tám mục host:port, phân tách bằng dấu phẩy, dưới dạng địa chỉ IP hoặc tên DNS. Dùng cổng bên ngoài mà bộ định tuyến hoặc tường lửa của bạn chuyển tiếp; cổng này có thể khác với cổng UDP của chính máy chủ."
+    }
+  ],
+  "web.admin.settings.network.direct.announcedEndpoints.label": [
+    {
+      "type": 0,
+      "value": "Endpoint được công bố"
+    }
+  ],
   "web.admin.settings.network.direct.congestionControl": [
     {
       "type": 0,
@@ -69744,6 +69756,16 @@
       "value": "address"
     }
   ],
+  "web.admin.settings.network.direct.outsideObservedAt": [
+    {
+      "type": 0,
+      "value": "Kết nối trực tiếp gần nhất từ bên ngoài: "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "web.admin.settings.network.direct.portMapping.description": [
     {
       "type": 0,
@@ -69910,6 +69932,12 @@
     {
       "type": 0,
       "value": "Thiếu quyền NET_ADMIN"
+    }
+  ],
+  "web.admin.settings.network.direct.reason.no_outside_peer": [
+    {
+      "type": 0,
+      "value": "Không có thiết bị bên ngoài nào trong 7 ngày qua"
     }
   ],
   "web.admin.settings.network.direct.reason.not_allowed": [
@@ -71544,6 +71572,12 @@
       "value": "Thêm kênh máy chủ"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.configureEmail": [
+    {
+      "type": 0,
+      "value": "Cài đặt email"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.create": [
     {
       "type": 0,
@@ -71618,6 +71652,12 @@
       "value": "Đăng sự kiện trên toàn máy chủ lên kênh dùng chung mà không lọc theo tài khoản hay quyền truy cập thư viện. URL webhook Discord được đăng dưới dạng embed; các URL HTTPS khác nhận JSON có chữ ký."
     }
   ],
+  "web.admin.settings.notifications.serverChannels.dialogDescriptionEmail": [
+    {
+      "type": 0,
+      "value": "Gửi cảnh báo sự cố nội dung đến một địa chỉ email bằng cài đặt SMTP của máy chủ."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.disabled": [
     {
       "type": 0,
@@ -71658,16 +71698,64 @@
       "value": "”"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.emailAddress": [
+    {
+      "type": 0,
+      "value": "Địa chỉ email"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailIssuesOnlyHint": [
+    {
+      "type": 0,
+      "value": "Kênh email chỉ gửi cảnh báo sự cố nội dung."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailRequired": [
+    {
+      "type": 0,
+      "value": "Cần nhập địa chỉ email"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.empty": [
     {
       "type": 0,
-      "value": "Chưa có kênh máy chủ nào. Tạo một kênh để thông báo nội dung mới và hoạt động yêu cầu."
+      "value": "Chưa có kênh máy chủ nào. Tạo một kênh để thông báo nội dung mới, hoạt động yêu cầu hoặc sự cố nội dung."
     }
   ],
   "web.admin.settings.notifications.serverChannels.enabled": [
     {
       "type": 0,
       "value": "Đã bật"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueCreated": [
+    {
+      "type": 0,
+      "value": "Đã báo cáo sự cố"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueDismissed": [
+    {
+      "type": 0,
+      "value": "Đã bỏ qua sự cố"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueReopened": [
+    {
+      "type": 0,
+      "value": "Đã mở lại sự cố"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueResolved": [
+    {
+      "type": 0,
+      "value": "Đã giải quyết sự cố"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.mediaIssues": [
+    {
+      "type": 0,
+      "value": "Sự cố nội dung"
     }
   ],
   "web.admin.settings.notifications.serverChannels.events.mediaRequests": [
@@ -71746,6 +71834,24 @@
       "value": "status"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetails": [
+    {
+      "type": 0,
+      "value": "Kèm tên người báo cáo và ghi chú"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsBadge": [
+    {
+      "type": 0,
+      "value": "Có kèm thông tin người báo cáo"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsHint": [
+    {
+      "type": 0,
+      "value": "Mặc định tắt. Chỉ gửi tiêu đề, danh mục và trạng thái nếu không bật. Khi bật, người báo cáo sẽ được cho biết báo cáo của họ có thể được chia sẻ với các kênh thông báo."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.lastFailure": [
     {
       "type": 0,
@@ -71758,6 +71864,42 @@
     {
       "type": 0,
       "value": ". Kiểm tra URL webhook."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmail": [
+    {
+      "type": 0,
+      "value": "Lỗi gần nhất: "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". Kiểm tra cài đặt email và địa chỉ người nhận."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmailWhen": [
+    {
+      "type": 0,
+      "value": "Lỗi gần nhất "
+    },
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". Kiểm tra cài đặt email và địa chỉ người nhận."
     }
   ],
   "web.admin.settings.notifications.serverChannels.lastFailureWhen": [
@@ -71826,6 +71968,12 @@
     {
       "type": 0,
       "value": "Đang lưu…"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.smtpNotConfigured": [
+    {
+      "type": 0,
+      "value": "Chưa cấu hình SMTP. Cảnh báo qua email sẽ chờ cho đến khi thiết lập xong việc gửi email."
     }
   ],
   "web.admin.settings.notifications.serverChannels.test": [
@@ -72070,6 +72218,24 @@
           ]
         }
       }
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.type": [
+    {
+      "type": 0,
+      "value": "Loại đích gửi"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeEmail": [
+    {
+      "type": 0,
+      "value": "Email"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeWebhook": [
+    {
+      "type": 0,
+      "value": "Webhook (Discord hoặc loại chung)"
     }
   ],
   "web.admin.settings.notifications.serverChannels.url": [
@@ -125584,10 +125750,22 @@
       "value": "Cho quản trị viên biết có vấn đề gì. Người khác trên máy chủ này không thấy nội dung này."
     }
   ],
+  "web.issues.report.descriptionChannels": [
+    {
+      "type": 0,
+      "value": "Cho quản trị viên biết có vấn đề gì. Người khác trên máy chủ này không thấy nội dung này trong Silo, nhưng nội dung này cũng được gửi kèm tên của bạn đến các kênh thông báo mà quản trị viên sử dụng."
+    }
+  ],
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
       "value": "Cho quản trị viên biết có vấn đề gì. Người khác trên máy chủ này không thấy nội dung này. Nội dung này cũng được gửi kèm tên của bạn đến công cụ theo dõi sự cố mà quản trị viên sử dụng."
+    }
+  ],
+  "web.issues.report.descriptionTrackerAndChannels": [
+    {
+      "type": 0,
+      "value": "Cho quản trị viên biết có vấn đề gì. Người khác trên máy chủ này không thấy nội dung này trong Silo, nhưng nội dung này cũng được gửi kèm tên của bạn đến công cụ theo dõi sự cố và các kênh thông báo mà quản trị viên sử dụng."
     }
   ],
   "web.issues.report.error.disabled": [
@@ -145264,13 +145442,13 @@
   "web.settings.notifications.episodes.enableHint": [
     {
       "type": 0,
-      "value": "Công tắc chính cho hồ sơ này"
+      "value": "Công tắc chính cho hồ sơ này, bao gồm cả cập nhật về sự cố đã báo cáo"
     }
   ],
   "web.settings.notifications.episodes.nextUpDescription": [
     {
       "type": 0,
-      "value": "Nhận thông báo khi có tập mới của phim bộ bạn đã xem hết, hoặc khi một nội dung bạn đã thêm vào danh sách xem hay đã yêu cầu được bổ sung."
+      "value": "Nhận thông báo khi có tập mới của phim bộ bạn đã xem hết, khi một nội dung bạn đã thêm vào danh sách xem hay đã yêu cầu được bổ sung, hoặc khi quản trị viên cập nhật sự cố nội dung bạn đã báo cáo."
     }
   ],
   "web.settings.notifications.episodes.seriesLink": [
@@ -145551,6 +145729,12 @@
     {
       "type": 0,
       "value": "Yêu thích"
+    }
+  ],
+  "web.settings.notifications.reason.issues": [
+    {
+      "type": 0,
+      "value": "Sự cố đã báo cáo"
     }
   ],
   "web.settings.notifications.reason.nextUp": [

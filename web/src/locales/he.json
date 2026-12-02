@@ -75833,6 +75833,18 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.description": [
+    {
+      "type": 0,
+      "value": "כתובות נוספות שמכשירים יכולים לנסות כדי להגיע לשרת הזה ישירות: עד שמונה רשומות host:port, מופרדות בפסיקים, ככתובות IP או כשמות DNS. יש להשתמש ביציאה החיצונית שהנתב או חומת האש מעבירים; היא יכולה להיות שונה מיציאת ה-UDP של השרת עצמו."
+    }
+  ],
+  "web.admin.settings.network.direct.announcedEndpoints.label": [
+    {
+      "type": 0,
+      "value": "נקודות קצה מוכרזות"
+    }
+  ],
   "web.admin.settings.network.direct.congestionControl": [
     {
       "type": 0,
@@ -76055,6 +76067,16 @@
       "value": "address"
     }
   ],
+  "web.admin.settings.network.direct.outsideObservedAt": [
+    {
+      "type": 0,
+      "value": "החיבור הישיר האחרון מבחוץ: "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "web.admin.settings.network.direct.portMapping.description": [
     {
       "type": 0,
@@ -76221,6 +76243,12 @@
     {
       "type": 0,
       "value": "חסרה יכולת NET_ADMIN"
+    }
+  ],
+  "web.admin.settings.network.direct.reason.no_outside_peer": [
+    {
+      "type": 0,
+      "value": "אין מכשיר חיצוני ב-7 הימים האחרונים"
     }
   ],
   "web.admin.settings.network.direct.reason.not_allowed": [
@@ -77855,6 +77883,12 @@
       "value": "הוספת ערוץ שרת"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.configureEmail": [
+    {
+      "type": 0,
+      "value": "הגדרות אימייל"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.create": [
     {
       "type": 0,
@@ -77929,6 +77963,12 @@
       "value": "פרסום אירועים ברמת השרת כולו בערוץ משותף, ללא סינון לפי חשבון או לפי גישה לספריות. כתובות URL של webhook ב-Discord מפורסמות כהטמעות; כתובות HTTPS אחרות מקבלות JSON חתום."
     }
   ],
+  "web.admin.settings.notifications.serverChannels.dialogDescriptionEmail": [
+    {
+      "type": 0,
+      "value": "שליחת התראות על בעיות במדיה לכתובת אימייל אחת באמצעות הגדרות ה-SMTP של השרת."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.disabled": [
     {
       "type": 0,
@@ -77969,16 +78009,64 @@
       "value": "”"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.emailAddress": [
+    {
+      "type": 0,
+      "value": "כתובת אימייל"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailIssuesOnlyHint": [
+    {
+      "type": 0,
+      "value": "ערוצי אימייל שולחים רק התראות על בעיות במדיה."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailRequired": [
+    {
+      "type": 0,
+      "value": "נדרשת כתובת אימייל"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.empty": [
     {
       "type": 0,
-      "value": "אין עדיין ערוצי שרת. אפשר ליצור ערוץ כדי לפרסם תוכן חדש ופעילות של בקשות."
+      "value": "אין עדיין ערוצי שרת. אפשר ליצור ערוץ כדי לפרסם תוכן חדש, פעילות של בקשות או בעיות במדיה."
     }
   ],
   "web.admin.settings.notifications.serverChannels.enabled": [
     {
       "type": 0,
       "value": "מופעל"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueCreated": [
+    {
+      "type": 0,
+      "value": "בעיה דווחה"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueDismissed": [
+    {
+      "type": 0,
+      "value": "בעיה נדחתה"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueReopened": [
+    {
+      "type": 0,
+      "value": "בעיה נפתחה מחדש"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueResolved": [
+    {
+      "type": 0,
+      "value": "בעיה נפתרה"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.mediaIssues": [
+    {
+      "type": 0,
+      "value": "בעיות במדיה"
     }
   ],
   "web.admin.settings.notifications.serverChannels.events.mediaRequests": [
@@ -78057,6 +78145,24 @@
       "value": "status"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetails": [
+    {
+      "type": 0,
+      "value": "הכללת שם המדווח וההערה"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsBadge": [
+    {
+      "type": 0,
+      "value": "כולל את פרטי המדווח"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsHint": [
+    {
+      "type": 0,
+      "value": "כבוי כברירת מחדל. כל עוד האפשרות לא מופעלת, נשלחים רק שם הפריט, הקטגוריה והסטטוס. כשהאפשרות מופעלת, המדווחים מקבלים הודעה שהדיווח שלהם עשוי להיות משותף עם ערוצי התראות."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.lastFailure": [
     {
       "type": 0,
@@ -78069,6 +78175,42 @@
     {
       "type": 0,
       "value": ". יש לבדוק את כתובת ה-URL של ה-webhook."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmail": [
+    {
+      "type": 0,
+      "value": "הכשל האחרון: "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". יש לבדוק את הגדרות האימייל ואת כתובת הנמען."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmailWhen": [
+    {
+      "type": 0,
+      "value": "הכשל האחרון "
+    },
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". יש לבדוק את הגדרות האימייל ואת כתובת הנמען."
     }
   ],
   "web.admin.settings.notifications.serverChannels.lastFailureWhen": [
@@ -78137,6 +78279,12 @@
     {
       "type": 0,
       "value": "מתבצעת שמירה…"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.smtpNotConfigured": [
+    {
+      "type": 0,
+      "value": "שירות ה-SMTP לא מוגדר. התראות האימייל ימתינו עד שתוגדר שליחת אימייל."
     }
   ],
   "web.admin.settings.notifications.serverChannels.test": [
@@ -78381,6 +78529,24 @@
           ]
         }
       }
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.type": [
+    {
+      "type": 0,
+      "value": "סוג היעד"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeEmail": [
+    {
+      "type": 0,
+      "value": "אימייל"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeWebhook": [
+    {
+      "type": 0,
+      "value": "webhook (Discord או כללי)"
     }
   ],
   "web.admin.settings.notifications.serverChannels.url": [
@@ -135010,10 +135176,22 @@
       "value": "אפשר לספר למנהלים מה הבעיה. משתמשים אחרים בשרת הזה לא רואים את הדיווח."
     }
   ],
+  "web.issues.report.descriptionChannels": [
+    {
+      "type": 0,
+      "value": "אפשר לספר למנהלים מה הבעיה. משתמשים אחרים בשרת הזה לא רואים את הדיווח ב-Silo, אבל הדיווח נשלח גם, יחד עם השם שלך, לערוצי ההתראות שבהם המנהלים משתמשים."
+    }
+  ],
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
       "value": "אפשר לספר למנהלים מה הבעיה. משתמשים אחרים בשרת הזה לא רואים את הדיווח. הדיווח נשלח גם, יחד עם השם שלך, למערכת מעקב הבעיות שבה המנהלים משתמשים."
+    }
+  ],
+  "web.issues.report.descriptionTrackerAndChannels": [
+    {
+      "type": 0,
+      "value": "אפשר לספר למנהלים מה הבעיה. משתמשים אחרים בשרת הזה לא רואים את הדיווח ב-Silo, אבל הדיווח נשלח גם, יחד עם השם שלך, למערכת מעקב הבעיות ולערוצי ההתראות שבהם המנהלים משתמשים."
     }
   ],
   "web.issues.report.error.disabled": [
@@ -155642,13 +155820,13 @@
   "web.settings.notifications.episodes.enableHint": [
     {
       "type": 0,
-      "value": "מתג ראשי לפרופיל הזה"
+      "value": "מתג ראשי לפרופיל הזה, כולל עדכונים על בעיות שדווחו"
     }
   ],
   "web.settings.notifications.episodes.nextUpDescription": [
     {
       "type": 0,
-      "value": "קבלת התראה כשמגיע פרק חדש של סדרה שצפית בכל הפרקים שלה עד כה, או כשמגיע פריט שהוספת לרשימת הצפייה או ביקשת."
+      "value": "קבלת התראה כשמגיע פרק חדש של סדרה שצפית בכל הפרקים שלה עד כה, כשמגיע פריט שהוספת לרשימת הצפייה או ביקשת, או כשמנהל מעדכן בעיה במדיה שדיווחת עליה."
     }
   ],
   "web.settings.notifications.episodes.seriesLink": [
@@ -155929,6 +156107,12 @@
     {
       "type": 0,
       "value": "מועדפים"
+    }
+  ],
+  "web.settings.notifications.reason.issues": [
+    {
+      "type": 0,
+      "value": "בעיות שדווחו"
     }
   ],
   "web.settings.notifications.reason.nextUp": [

@@ -62254,6 +62254,18 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.description": [
+    {
+      "type": 0,
+      "value": "デバイスがこのサーバーへの直接接続を試みるための追加アドレスです。IPアドレスまたはDNS名で、host:port形式のエントリを最大8件までカンマ区切りで入力してください。ルーターまたはファイアウォールが転送する外部ポートを使用してください。サーバー自身のUDPポートとは異なる場合があります。"
+    }
+  ],
+  "web.admin.settings.network.direct.announcedEndpoints.label": [
+    {
+      "type": 0,
+      "value": "アナウンスするエンドポイント"
+    }
+  ],
   "web.admin.settings.network.direct.congestionControl": [
     {
       "type": 0,
@@ -62476,6 +62488,16 @@
       "value": "address"
     }
   ],
+  "web.admin.settings.network.direct.outsideObservedAt": [
+    {
+      "type": 0,
+      "value": "外部からの最後の直接接続："
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "web.admin.settings.network.direct.portMapping.description": [
     {
       "type": 0,
@@ -62642,6 +62664,12 @@
     {
       "type": 0,
       "value": "NET_ADMINケーパビリティがありません"
+    }
+  ],
+  "web.admin.settings.network.direct.reason.no_outside_peer": [
+    {
+      "type": 0,
+      "value": "過去7日間、外部デバイスからの直接接続なし"
     }
   ],
   "web.admin.settings.network.direct.reason.not_allowed": [
@@ -64268,6 +64296,12 @@
       "value": "サーバーチャンネルを追加"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.configureEmail": [
+    {
+      "type": 0,
+      "value": "メール設定"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.create": [
     {
       "type": 0,
@@ -64342,6 +64376,12 @@
       "value": "アカウントやライブラリのアクセス権でフィルタリングせず、サーバー全体のイベントを共有チャンネルに投稿します。DiscordのWebhook URLには埋め込みとして投稿され、その他のHTTPS URLには署名付きJSONが送信されます。"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.dialogDescriptionEmail": [
+    {
+      "type": 0,
+      "value": "サーバーのSMTP設定を使用して、メディアの問題のアラートを1つのメールアドレスに送信します。"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.disabled": [
     {
       "type": 0,
@@ -64382,16 +64422,64 @@
       "value": "」を編集"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.emailAddress": [
+    {
+      "type": 0,
+      "value": "メールアドレス"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailIssuesOnlyHint": [
+    {
+      "type": 0,
+      "value": "メールチャンネルではメディアの問題のアラートのみ配信されます。"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailRequired": [
+    {
+      "type": 0,
+      "value": "メールアドレスは必須です"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.empty": [
     {
       "type": 0,
-      "value": "サーバーチャンネルはまだありません。作成すると、新しいコンテンツやリクエストの動きを配信できます。"
+      "value": "サーバーチャンネルはまだありません。作成すると、新しいコンテンツ、リクエストの動き、メディアの問題を配信できます。"
     }
   ],
   "web.admin.settings.notifications.serverChannels.enabled": [
     {
       "type": 0,
       "value": "有効"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueCreated": [
+    {
+      "type": 0,
+      "value": "問題の報告"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueDismissed": [
+    {
+      "type": 0,
+      "value": "問題の却下"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueReopened": [
+    {
+      "type": 0,
+      "value": "問題の再開"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueResolved": [
+    {
+      "type": 0,
+      "value": "問題の解決"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.mediaIssues": [
+    {
+      "type": 0,
+      "value": "メディアの問題"
     }
   ],
   "web.admin.settings.notifications.serverChannels.events.mediaRequests": [
@@ -64470,6 +64558,24 @@
       "value": "status"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetails": [
+    {
+      "type": 0,
+      "value": "報告者の名前とメモを含める"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsBadge": [
+    {
+      "type": 0,
+      "value": "報告者の情報を含む"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsHint": [
+    {
+      "type": 0,
+      "value": "デフォルトはオフです。オンにしない限り、タイトル、カテゴリ、ステータスのみを送信します。オンの間は、報告が通知チャンネルと共有される場合があることが報告者に表示されます。"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.lastFailure": [
     {
       "type": 0,
@@ -64482,6 +64588,42 @@
     {
       "type": 0,
       "value": "。Webhook URLを確認してください。"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmail": [
+    {
+      "type": 0,
+      "value": "前回の失敗："
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": "。メール設定と受信者のアドレスを確認してください。"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmailWhen": [
+    {
+      "type": 0,
+      "value": "前回の失敗（"
+    },
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": "）："
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": "。メール設定と受信者のアドレスを確認してください。"
     }
   ],
   "web.admin.settings.notifications.serverChannels.lastFailureWhen": [
@@ -64550,6 +64692,12 @@
     {
       "type": 0,
       "value": "保存中…"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.smtpNotConfigured": [
+    {
+      "type": 0,
+      "value": "SMTPが設定されていません。メール配信が設定されるまで、メールアラートは保留されます。"
     }
   ],
   "web.admin.settings.notifications.serverChannels.test": [
@@ -64794,6 +64942,24 @@
           ]
         }
       }
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.type": [
+    {
+      "type": 0,
+      "value": "送信先の種類"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeEmail": [
+    {
+      "type": 0,
+      "value": "メール"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeWebhook": [
+    {
+      "type": 0,
+      "value": "Webhook（Discordまたは汎用）"
     }
   ],
   "web.admin.settings.notifications.serverChannels.url": [
@@ -113895,10 +114061,22 @@
       "value": "問題の内容を管理者に伝えます。このサーバーの他のユーザーには表示されません。"
     }
   ],
+  "web.issues.report.descriptionChannels": [
+    {
+      "type": 0,
+      "value": "問題の内容を管理者に伝えます。このサーバーの他のユーザーにはSilo上で表示されませんが、管理者が使用している通知チャンネルにも名前付きで送信されます。"
+    }
+  ],
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
       "value": "問題の内容を管理者に伝えます。このサーバーの他のユーザーには表示されません。また、管理者が使用している問題管理ツールにも名前付きで送信されます。"
+    }
+  ],
+  "web.issues.report.descriptionTrackerAndChannels": [
+    {
+      "type": 0,
+      "value": "問題の内容を管理者に伝えます。このサーバーの他のユーザーにはSilo上で表示されませんが、管理者が使用している問題管理ツールと通知チャンネルにも名前付きで送信されます。"
     }
   ],
   "web.issues.report.error.disabled": [
@@ -132213,13 +132391,13 @@
   "web.settings.notifications.episodes.enableHint": [
     {
       "type": 0,
-      "value": "このプロフィールの通知全体のスイッチ"
+      "value": "報告した問題の更新を含む、このプロフィールの通知全体のスイッチ"
     }
   ],
   "web.settings.notifications.episodes.nextUpDescription": [
     {
       "type": 0,
-      "value": "視聴が追いついているシリーズに新しいエピソードが追加されたとき、またはウォッチリストに追加したタイトルやリクエストしたタイトルがライブラリに追加されたときに通知されます。"
+      "value": "視聴が追いついているシリーズに新しいエピソードが追加されたとき、ウォッチリストに追加したタイトルやリクエストしたタイトルがライブラリに追加されたとき、または報告したメディアの問題を管理者が更新したときに通知されます。"
     }
   ],
   "web.settings.notifications.episodes.seriesLink": [
@@ -132496,6 +132674,12 @@
     {
       "type": 0,
       "value": "お気に入り"
+    }
+  ],
+  "web.settings.notifications.reason.issues": [
+    {
+      "type": 0,
+      "value": "報告した問題"
     }
   ],
   "web.settings.notifications.reason.nextUp": [

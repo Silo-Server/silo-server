@@ -69306,6 +69306,18 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.description": [
+    {
+      "type": 0,
+      "value": "Lisäosoitteet, joiden kautta laitteet voivat yrittää muodostaa suoran yhteyden tähän palvelimeen: enintään kahdeksan merkintää muodossa host:port pilkuilla erotettuina, IP-osoitteina tai DNS-niminä. Käytä ulkoista porttia, jonka reititin tai palomuuri välittää eteenpäin; se voi poiketa palvelimen omasta UDP-portista."
+    }
+  ],
+  "web.admin.settings.network.direct.announcedEndpoints.label": [
+    {
+      "type": 0,
+      "value": "Ilmoitetut päätepisteet"
+    }
+  ],
   "web.admin.settings.network.direct.congestionControl": [
     {
       "type": 0,
@@ -69528,6 +69540,16 @@
       "value": "address"
     }
   ],
+  "web.admin.settings.network.direct.outsideObservedAt": [
+    {
+      "type": 0,
+      "value": "Viimeisin suora yhteys ulkopuolelta: "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "web.admin.settings.network.direct.portMapping.description": [
     {
       "type": 0,
@@ -69694,6 +69716,12 @@
     {
       "type": 0,
       "value": "NET_ADMIN-oikeus puuttuu"
+    }
+  ],
+  "web.admin.settings.network.direct.reason.no_outside_peer": [
+    {
+      "type": 0,
+      "value": "Ei ulkopuolista laitetta viimeisen 7 päivän aikana"
     }
   ],
   "web.admin.settings.network.direct.reason.not_allowed": [
@@ -71328,6 +71356,12 @@
       "value": "Lisää palvelinkanava"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.configureEmail": [
+    {
+      "type": 0,
+      "value": "Sähköpostiasetukset"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.create": [
     {
       "type": 0,
@@ -71406,6 +71440,12 @@
       "value": "Julkaisee koko palvelimen tapahtumat yhteiselle kanavalle suodattamatta tili- tai kirjasto-oikeuksien mukaan. Discord-webhookien URL-osoitteet julkaistaan upotuksina; muut HTTPS-osoitteet saavat allekirjoitettua JSON-dataa."
     }
   ],
+  "web.admin.settings.notifications.serverChannels.dialogDescriptionEmail": [
+    {
+      "type": 0,
+      "value": "Lähettää mediaongelmien ilmoitukset yhteen sähköpostiosoitteeseen palvelimen SMTP-asetuksilla."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.disabled": [
     {
       "type": 0,
@@ -71446,16 +71486,64 @@
       "value": "”"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.emailAddress": [
+    {
+      "type": 0,
+      "value": "Sähköpostiosoite"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailIssuesOnlyHint": [
+    {
+      "type": 0,
+      "value": "Sähköpostikanavat toimittavat vain mediaongelmien ilmoituksia."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailRequired": [
+    {
+      "type": 0,
+      "value": "Sähköpostiosoite vaaditaan"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.empty": [
     {
       "type": 0,
-      "value": "Ei vielä palvelinkanavia. Luo kanava, jotta voit ilmoittaa uudesta sisällöstä ja pyyntöjen tapahtumista."
+      "value": "Ei vielä palvelinkanavia. Luo kanava, jotta voit ilmoittaa uudesta sisällöstä, pyyntöjen tapahtumista tai mediaongelmista."
     }
   ],
   "web.admin.settings.notifications.serverChannels.enabled": [
     {
       "type": 0,
       "value": "Käytössä"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueCreated": [
+    {
+      "type": 0,
+      "value": "Ongelma ilmoitettu"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueDismissed": [
+    {
+      "type": 0,
+      "value": "Ongelma ohitettu"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueReopened": [
+    {
+      "type": 0,
+      "value": "Ongelma avattu uudelleen"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueResolved": [
+    {
+      "type": 0,
+      "value": "Ongelma ratkaistu"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.mediaIssues": [
+    {
+      "type": 0,
+      "value": "Mediaongelmat"
     }
   ],
   "web.admin.settings.notifications.serverChannels.events.mediaRequests": [
@@ -71534,6 +71622,24 @@
       "value": "status"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetails": [
+    {
+      "type": 0,
+      "value": "Sisällytä ilmoittajan nimi ja huomautus"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsBadge": [
+    {
+      "type": 0,
+      "value": "Sisältää ilmoittajan tiedot"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsHint": [
+    {
+      "type": 0,
+      "value": "Oletuksena pois. Lähettää vain nimikkeen, luokan ja tilan, ellei asetusta ole otettu käyttöön. Kun asetus on päällä, ilmoittajille kerrotaan, että heidän ilmoituksensa voidaan jakaa ilmoituskanaville."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.lastFailure": [
     {
       "type": 0,
@@ -71546,6 +71652,42 @@
     {
       "type": 0,
       "value": ". Tarkista webhookin URL-osoite."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmail": [
+    {
+      "type": 0,
+      "value": "Viimeisin virhe: "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". Tarkista sähköpostiasetukset ja vastaanottajan osoite."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmailWhen": [
+    {
+      "type": 0,
+      "value": "Viimeisin virhe "
+    },
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". Tarkista sähköpostiasetukset ja vastaanottajan osoite."
     }
   ],
   "web.admin.settings.notifications.serverChannels.lastFailureWhen": [
@@ -71614,6 +71756,12 @@
     {
       "type": 0,
       "value": "Tallennetaan…"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.smtpNotConfigured": [
+    {
+      "type": 0,
+      "value": "SMTP:tä ei ole määritetty. Sähköposti-ilmoitukset odottavat, kunnes sähköpostin toimitus on määritetty."
     }
   ],
   "web.admin.settings.notifications.serverChannels.test": [
@@ -71858,6 +72006,24 @@
           ]
         }
       }
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.type": [
+    {
+      "type": 0,
+      "value": "Kohdetyyppi"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeEmail": [
+    {
+      "type": 0,
+      "value": "Sähköposti"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeWebhook": [
+    {
+      "type": 0,
+      "value": "Webhook (Discord tai yleinen)"
     }
   ],
   "web.admin.settings.notifications.serverChannels.url": [
@@ -125468,10 +125634,22 @@
       "value": "Kerro järjestelmänvalvojille, mikä on vialla. Muut tämän palvelimen käyttäjät eivät näe sitä."
     }
   ],
+  "web.issues.report.descriptionChannels": [
+    {
+      "type": 0,
+      "value": "Kerro järjestelmänvalvojille, mikä on vialla. Muut tämän palvelimen käyttäjät eivät näe sitä Silossa, mutta se lähetetään nimesi kanssa myös järjestelmänvalvojien käyttämille ilmoituskanaville."
+    }
+  ],
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
       "value": "Kerro järjestelmänvalvojille, mikä on vialla. Muut tämän palvelimen käyttäjät eivät näe sitä. Ilmoitus lähetetään nimesi kanssa myös järjestelmänvalvojien käyttämään ongelmienseurantajärjestelmään."
+    }
+  ],
+  "web.issues.report.descriptionTrackerAndChannels": [
+    {
+      "type": 0,
+      "value": "Kerro järjestelmänvalvojille, mikä on vialla. Muut tämän palvelimen käyttäjät eivät näe sitä Silossa, mutta se lähetetään nimesi kanssa myös järjestelmänvalvojien käyttämään ongelmienseurantajärjestelmään ja ilmoituskanaville."
     }
   ],
   "web.issues.report.error.disabled": [
@@ -145188,13 +145366,13 @@
   "web.settings.notifications.episodes.enableHint": [
     {
       "type": 0,
-      "value": "Tämän profiilin pääkytkin"
+      "value": "Tämän profiilin pääkytkin, koskee myös ilmoittamiesi ongelmien päivityksiä"
     }
   ],
   "web.settings.notifications.episodes.nextUpDescription": [
     {
       "type": 0,
-      "value": "Saat ilmoituksen, kun uusi jakso ilmestyy sarjaan, jonka kaikki jaksot olet jo katsonut, tai kun katselulistallesi lisäämäsi tai pyytämäsi nimike saapuu."
+      "value": "Saat ilmoituksen, kun uusi jakso ilmestyy sarjaan, jonka kaikki jaksot olet jo katsonut, kun katselulistallesi lisäämäsi tai pyytämäsi nimike saapuu tai kun järjestelmänvalvoja päivittää ilmoittamaasi mediaongelmaa."
     }
   ],
   "web.settings.notifications.episodes.seriesLink": [
@@ -145475,6 +145653,12 @@
     {
       "type": 0,
       "value": "Suosikit"
+    }
+  ],
+  "web.settings.notifications.reason.issues": [
+    {
+      "type": 0,
+      "value": "Ilmoitetut ongelmat"
     }
   ],
   "web.settings.notifications.reason.nextUp": [

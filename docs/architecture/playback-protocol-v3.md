@@ -2388,8 +2388,11 @@ device limit needs a lower quality; that reduction also comes from the lower
 version, transcoded to fit, rather than the 4K source at original quality.
 When no version can play the reduction, the 4K version plans as though it had
 no lower version. The menu stays the same while the lower version plays. It
-needs HLS and transcoding enabled, because the 4K refusal under any other
-policy is not one the fallback acts on.
+needs HLS and transcoding enabled on the server; otherwise the menu stays as
+it was. With transcoding off, for the server or the viewer's account, a source
+that needs a transcode is refused with `transcoding_disabled`, and the
+alternate-version fallback plays a version the device plays as it is, when
+there is one.
 
 | label | display_name | height | kbps |
 | --- | --- | --- | --- |

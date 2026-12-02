@@ -7821,7 +7821,9 @@ type viewerLimitsReaderV3 interface {
 
 // viewerTranscodeDisabledV3 looks up, concurrently with the server settings,
 // whether the requesting account may start a video transcode. Admission is the
-// authority; a failed lookup only leaves the quality ladder advertised.
+// authority. A failed lookup plans as though the account may transcode: the
+// quality ladder stays advertised, and a version that needs a transcode is not
+// passed over for one that plays as it is, so admission refuses it.
 func (h *PlaybackHandler) viewerTranscodeDisabledV3(ctx context.Context) <-chan bool {
 	result := make(chan bool, 1)
 	userID := apimw.GetUserID(ctx)

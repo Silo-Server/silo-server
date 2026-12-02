@@ -84767,6 +84767,18 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.description": [
+    {
+      "type": 0,
+      "value": "Papildomi adresai, kuriais įrenginiai gali bandyti tiesiogiai pasiekti šį serverį: iki aštuonių host:port įrašų, atskirtų kableliais, nurodytų kaip IP adresai arba DNS vardai. Naudokite išorinį prievadą, kurį persiunčia jūsų maršruto parinktuvas arba ugniasienė; jis gali skirtis nuo paties serverio UDP prievado."
+    }
+  ],
+  "web.admin.settings.network.direct.announcedEndpoints.label": [
+    {
+      "type": 0,
+      "value": "Skelbiami galiniai taškai"
+    }
+  ],
   "web.admin.settings.network.direct.congestionControl": [
     {
       "type": 0,
@@ -84989,6 +85001,16 @@
       "value": "address"
     }
   ],
+  "web.admin.settings.network.direct.outsideObservedAt": [
+    {
+      "type": 0,
+      "value": "Paskutinis tiesioginis ryšys iš išorės: "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "web.admin.settings.network.direct.portMapping.description": [
     {
       "type": 0,
@@ -85155,6 +85177,12 @@
     {
       "type": 0,
       "value": "Trūksta NET_ADMIN teisės"
+    }
+  ],
+  "web.admin.settings.network.direct.reason.no_outside_peer": [
+    {
+      "type": 0,
+      "value": "Per pastarąsias 7 dienas neprisijungė joks išorinis įrenginys"
     }
   ],
   "web.admin.settings.network.direct.reason.not_allowed": [
@@ -86793,6 +86821,12 @@
       "value": "Pridėti serverio kanalą"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.configureEmail": [
+    {
+      "type": 0,
+      "value": "El. pašto nustatymai"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.create": [
     {
       "type": 0,
@@ -86867,6 +86901,12 @@
       "value": "Skelbia viso serverio įvykius bendrame kanale, nefiltruojant pagal paskyros ar bibliotekos prieigą. „Discord“ webhook URL skelbia kaip įterptuosius pranešimus; kiti HTTPS URL gauna pasirašytą JSON."
     }
   ],
+  "web.admin.settings.notifications.serverChannels.dialogDescriptionEmail": [
+    {
+      "type": 0,
+      "value": "Siunčia įspėjimus apie medijos problemas vienu el. pašto adresu, naudodamas serverio SMTP nustatymus."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.disabled": [
     {
       "type": 0,
@@ -86907,16 +86947,64 @@
       "value": "“"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.emailAddress": [
+    {
+      "type": 0,
+      "value": "El. pašto adresas"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailIssuesOnlyHint": [
+    {
+      "type": 0,
+      "value": "El. pašto kanalai pristato tik įspėjimus apie medijos problemas."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailRequired": [
+    {
+      "type": 0,
+      "value": "Būtina nurodyti el. pašto adresą"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.empty": [
     {
       "type": 0,
-      "value": "Serverio kanalų dar nėra. Sukurkite kanalą, kad transliuotumėte pranešimus apie naują turinį ir užklausas."
+      "value": "Serverio kanalų dar nėra. Sukurkite kanalą, kad siųstumėte pranešimus apie naują turinį, užklausų veiklą ar medijos problemas."
     }
   ],
   "web.admin.settings.notifications.serverChannels.enabled": [
     {
       "type": 0,
       "value": "Įjungta"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueCreated": [
+    {
+      "type": 0,
+      "value": "Pranešta apie problemą"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueDismissed": [
+    {
+      "type": 0,
+      "value": "Problema atmesta"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueReopened": [
+    {
+      "type": 0,
+      "value": "Problema vėl atidaryta"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueResolved": [
+    {
+      "type": 0,
+      "value": "Problema išspręsta"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.mediaIssues": [
+    {
+      "type": 0,
+      "value": "Medijos problemos"
     }
   ],
   "web.admin.settings.notifications.serverChannels.events.mediaRequests": [
@@ -86995,6 +87083,24 @@
       "value": "status"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetails": [
+    {
+      "type": 0,
+      "value": "Įtraukti pranešėjo vardą ir pastabą"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsBadge": [
+    {
+      "type": 0,
+      "value": "Įtraukiama pranešėjo informacija"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsHint": [
+    {
+      "type": 0,
+      "value": "Numatytoji reikšmė – išjungta. Kol neįjungta, siunčiamas tik pavadinimas, kategorija ir būsena. Kai įjungta, pranešėjams nurodoma, kad jų pranešimas gali būti bendrinamas su pranešimų kanalais."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.lastFailure": [
     {
       "type": 0,
@@ -87007,6 +87113,42 @@
     {
       "type": 0,
       "value": ". Patikrinkite webhook URL."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmail": [
+    {
+      "type": 0,
+      "value": "Paskutinė klaida: "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". Patikrinkite el. pašto nustatymus ir gavėjo adresą."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmailWhen": [
+    {
+      "type": 0,
+      "value": "Paskutinė klaida ("
+    },
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": "): "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". Patikrinkite el. pašto nustatymus ir gavėjo adresą."
     }
   ],
   "web.admin.settings.notifications.serverChannels.lastFailureWhen": [
@@ -87075,6 +87217,12 @@
     {
       "type": 0,
       "value": "Išsaugoma…"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.smtpNotConfigured": [
+    {
+      "type": 0,
+      "value": "SMTP nesukonfigūruotas. El. pašto įspėjimai lauks, kol bus nustatytas el. laiškų pristatymas."
     }
   ],
   "web.admin.settings.notifications.serverChannels.test": [
@@ -87319,6 +87467,24 @@
           ]
         }
       }
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.type": [
+    {
+      "type": 0,
+      "value": "Paskirties tipas"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeEmail": [
+    {
+      "type": 0,
+      "value": "El. paštas"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeWebhook": [
+    {
+      "type": 0,
+      "value": "Webhook („Discord“ arba bendrasis)"
     }
   ],
   "web.admin.settings.notifications.serverChannels.url": [
@@ -149182,10 +149348,22 @@
       "value": "Praneškite administratoriams, kas negerai. Kiti šio serverio naudotojai to nemato."
     }
   ],
+  "web.issues.report.descriptionChannels": [
+    {
+      "type": 0,
+      "value": "Praneškite administratoriams, kas negerai. Kiti šio serverio naudotojai to nemato „Silo“ sistemoje, tačiau pranešimas kartu su jūsų vardu taip pat siunčiamas į administratorių naudojamus pranešimų kanalus."
+    }
+  ],
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
       "value": "Praneškite administratoriams, kas negerai. Kiti šio serverio naudotojai to nemato. Pranešimas kartu su jūsų vardu taip pat siunčiamas į problemų sekimo sistemą, kurią naudoja administratoriai."
+    }
+  ],
+  "web.issues.report.descriptionTrackerAndChannels": [
+    {
+      "type": 0,
+      "value": "Praneškite administratoriams, kas negerai. Kiti šio serverio naudotojai to nemato „Silo“ sistemoje, tačiau pranešimas kartu su jūsų vardu taip pat siunčiamas į administratorių naudojamą problemų sekimo sistemą ir pranešimų kanalus."
     }
   ],
   "web.issues.report.error.disabled": [
@@ -171633,13 +171811,13 @@
   "web.settings.notifications.episodes.enableHint": [
     {
       "type": 0,
-      "value": "Pagrindinis šio profilio jungiklis"
+      "value": "Pagrindinis šio profilio jungiklis, apimantis ir praneštų problemų naujinius"
     }
   ],
   "web.settings.notifications.episodes.nextUpDescription": [
     {
       "type": 0,
-      "value": "Gaukite pranešimą, kai pasirodo naujas serialo, kurį jau pasivijote, epizodas arba kai pasirodo kūrinys, kurį įtraukėte į žiūrėjimo sąrašą ar dėl kurio pateikėte užklausą."
+      "value": "Gaukite pranešimą, kai pasirodo naujas serialo, kurį jau pasivijote, epizodas, kai pasirodo kūrinys, kurį įtraukėte į žiūrėjimo sąrašą ar dėl kurio pateikėte užklausą, arba kai administratorius atnaujina jūsų praneštą medijos problemą."
     }
   ],
   "web.settings.notifications.episodes.seriesLink": [
@@ -171920,6 +172098,12 @@
     {
       "type": 0,
       "value": "Mėgstamiausi"
+    }
+  ],
+  "web.settings.notifications.reason.issues": [
+    {
+      "type": 0,
+      "value": "Praneštos problemos"
     }
   ],
   "web.settings.notifications.reason.nextUp": [

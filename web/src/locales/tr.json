@@ -68702,6 +68702,18 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.description": [
+    {
+      "type": 0,
+      "value": "Cihazların bu sunucuya doğrudan ulaşmayı deneyebileceği ek adresler: virgülle ayrılmış, IP adresi veya DNS adı biçiminde en fazla sekiz host:port girişi. Yönlendiricinizin veya güvenlik duvarınızın yönlendirdiği dış bağlantı noktasını kullanın; bu, sunucunun kendi UDP bağlantı noktasından farklı olabilir."
+    }
+  ],
+  "web.admin.settings.network.direct.announcedEndpoints.label": [
+    {
+      "type": 0,
+      "value": "Duyurulan uç noktalar"
+    }
+  ],
   "web.admin.settings.network.direct.congestionControl": [
     {
       "type": 0,
@@ -68924,6 +68936,16 @@
       "value": "address"
     }
   ],
+  "web.admin.settings.network.direct.outsideObservedAt": [
+    {
+      "type": 0,
+      "value": "Dışarıdan son doğrudan bağlantı: "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "web.admin.settings.network.direct.portMapping.description": [
     {
       "type": 0,
@@ -69094,6 +69116,12 @@
     {
       "type": 0,
       "value": "NET_ADMIN yetkisi eksik"
+    }
+  ],
+  "web.admin.settings.network.direct.reason.no_outside_peer": [
+    {
+      "type": 0,
+      "value": "Son 7 günde dışarıdan bağlanan cihaz yok"
     }
   ],
   "web.admin.settings.network.direct.reason.not_allowed": [
@@ -70720,6 +70748,12 @@
       "value": "Sunucu kanalı ekle"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.configureEmail": [
+    {
+      "type": 0,
+      "value": "E-posta ayarları"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.create": [
     {
       "type": 0,
@@ -70794,6 +70828,12 @@
       "value": "Hesap veya kitaplık erişimine göre filtreleme yapmadan sunucu genelindeki olayları ortak bir kanala gönderir. Discord webhook URL’leri gömülü içerik olarak paylaşılır; diğer HTTPS URL’leri imzalı JSON alır."
     }
   ],
+  "web.admin.settings.notifications.serverChannels.dialogDescriptionEmail": [
+    {
+      "type": 0,
+      "value": "Sunucunun SMTP ayarlarını kullanarak medya sorunu uyarılarını tek bir e-posta adresine gönderir."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.disabled": [
     {
       "type": 0,
@@ -70834,16 +70874,64 @@
       "value": "”"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.emailAddress": [
+    {
+      "type": 0,
+      "value": "E-posta adresi"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailIssuesOnlyHint": [
+    {
+      "type": 0,
+      "value": "E-posta kanalları yalnızca medya sorunu uyarılarını iletir."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailRequired": [
+    {
+      "type": 0,
+      "value": "E-posta adresi gerekli"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.empty": [
     {
       "type": 0,
-      "value": "Henüz sunucu kanalı yok. Yeni içerikleri ve istek etkinliğini duyurmak için bir kanal oluşturun."
+      "value": "Henüz sunucu kanalı yok. Yeni içerikleri, istek etkinliğini veya medya sorunlarını duyurmak için bir kanal oluşturun."
     }
   ],
   "web.admin.settings.notifications.serverChannels.enabled": [
     {
       "type": 0,
       "value": "Açık"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueCreated": [
+    {
+      "type": 0,
+      "value": "Sorun bildirildi"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueDismissed": [
+    {
+      "type": 0,
+      "value": "Sorun yok sayıldı"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueReopened": [
+    {
+      "type": 0,
+      "value": "Sorun yeniden açıldı"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueResolved": [
+    {
+      "type": 0,
+      "value": "Sorun çözüldü"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.mediaIssues": [
+    {
+      "type": 0,
+      "value": "Medya sorunları"
     }
   ],
   "web.admin.settings.notifications.serverChannels.events.mediaRequests": [
@@ -70922,6 +71010,24 @@
       "value": "status"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetails": [
+    {
+      "type": 0,
+      "value": "Bildiren kişinin adını ve notunu ekle"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsBadge": [
+    {
+      "type": 0,
+      "value": "Bildiren kişinin bilgilerini içerir"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsHint": [
+    {
+      "type": 0,
+      "value": "Varsayılan olarak kapalıdır. Açılmadığı sürece yalnızca başlık, kategori ve durum gönderilir. Açıkken, sorunu bildiren kişilere raporlarının bildirim kanallarıyla paylaşılabileceği belirtilir."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.lastFailure": [
     {
       "type": 0,
@@ -70934,6 +71040,42 @@
     {
       "type": 0,
       "value": ". Webhook URL’sini kontrol edin."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmail": [
+    {
+      "type": 0,
+      "value": "Son hata: "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". E-posta ayarlarını ve alıcı adresini kontrol edin."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmailWhen": [
+    {
+      "type": 0,
+      "value": "Son hata ("
+    },
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": "): "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". E-posta ayarlarını ve alıcı adresini kontrol edin."
     }
   ],
   "web.admin.settings.notifications.serverChannels.lastFailureWhen": [
@@ -71002,6 +71144,12 @@
     {
       "type": 0,
       "value": "Kaydediliyor…"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.smtpNotConfigured": [
+    {
+      "type": 0,
+      "value": "SMTP yapılandırılmamış. E-posta uyarıları, e-posta gönderimi ayarlanana kadar bekletilecek."
     }
   ],
   "web.admin.settings.notifications.serverChannels.test": [
@@ -71246,6 +71394,24 @@
           ]
         }
       }
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.type": [
+    {
+      "type": 0,
+      "value": "Hedef türü"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeEmail": [
+    {
+      "type": 0,
+      "value": "E-posta"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeWebhook": [
+    {
+      "type": 0,
+      "value": "Webhook (Discord veya genel)"
     }
   ],
   "web.admin.settings.notifications.serverChannels.url": [
@@ -123884,10 +124050,22 @@
       "value": "Yöneticilere sorunun ne olduğunu bildirin. Bu sunucudaki diğer kişiler bunu görmez."
     }
   ],
+  "web.issues.report.descriptionChannels": [
+    {
+      "type": 0,
+      "value": "Yöneticilere sorunun ne olduğunu bildirin. Bu sunucudaki diğer kişiler bunu Silo’da görmez, ancak sorun adınızla birlikte yöneticilerin kullandığı bildirim kanallarına da gönderilir."
+    }
+  ],
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
       "value": "Yöneticilere sorunun ne olduğunu bildirin. Bu sunucudaki diğer kişiler bunu görmez. Sorun, adınızla birlikte yöneticilerin kullandığı sorun takip sistemine de gönderilir."
+    }
+  ],
+  "web.issues.report.descriptionTrackerAndChannels": [
+    {
+      "type": 0,
+      "value": "Yöneticilere sorunun ne olduğunu bildirin. Bu sunucudaki diğer kişiler bunu Silo’da görmez, ancak sorun adınızla birlikte yöneticilerin kullandığı sorun takip sistemine ve bildirim kanallarına da gönderilir."
     }
   ],
   "web.issues.report.error.disabled": [
@@ -143284,13 +143462,13 @@
   "web.settings.notifications.episodes.enableHint": [
     {
       "type": 0,
-      "value": "Bu profil için ana anahtar"
+      "value": "Bu profil için ana anahtar; bildirilen sorunlarla ilgili güncellemeler dahil"
     }
   ],
   "web.settings.notifications.episodes.nextUpDescription": [
     {
       "type": 0,
-      "value": "Son bölümüne kadar izlediğiniz bir diziye yeni bölüm geldiğinde veya izleme listenize eklediğiniz ya da istediğiniz bir içerik geldiğinde bildirim alın."
+      "value": "Son bölümüne kadar izlediğiniz bir diziye yeni bölüm geldiğinde, izleme listenize eklediğiniz ya da istediğiniz bir içerik geldiğinde veya bir yönetici bildirdiğiniz bir medya sorununu güncellediğinde bildirim alın."
     }
   ],
   "web.settings.notifications.episodes.seriesLink": [
@@ -143571,6 +143749,12 @@
     {
       "type": 0,
       "value": "Favoriler"
+    }
+  ],
+  "web.settings.notifications.reason.issues": [
+    {
+      "type": 0,
+      "value": "Bildirilen sorunlar"
     }
   ],
   "web.settings.notifications.reason.nextUp": [

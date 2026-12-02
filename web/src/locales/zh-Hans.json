@@ -62670,6 +62670,18 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.description": [
+    {
+      "type": 0,
+      "value": "设备可尝试用来直接访问此服务器的额外地址：最多8个host:port条目，以逗号分隔，可以是IP地址或DNS名称。请使用路由器或防火墙转发的外部端口；它可能与服务器自身的UDP端口不同。"
+    }
+  ],
+  "web.admin.settings.network.direct.announcedEndpoints.label": [
+    {
+      "type": 0,
+      "value": "通告端点"
+    }
+  ],
   "web.admin.settings.network.direct.congestionControl": [
     {
       "type": 0,
@@ -62892,6 +62904,16 @@
       "value": "address"
     }
   ],
+  "web.admin.settings.network.direct.outsideObservedAt": [
+    {
+      "type": 0,
+      "value": "最近一次来自外部的直接连接："
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "web.admin.settings.network.direct.portMapping.description": [
     {
       "type": 0,
@@ -63058,6 +63080,12 @@
     {
       "type": 0,
       "value": "缺少NET_ADMIN权限"
+    }
+  ],
+  "web.admin.settings.network.direct.reason.no_outside_peer": [
+    {
+      "type": 0,
+      "value": "过去7天内没有外部设备"
     }
   ],
   "web.admin.settings.network.direct.reason.not_allowed": [
@@ -64696,6 +64724,12 @@
       "value": "添加服务器频道"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.configureEmail": [
+    {
+      "type": 0,
+      "value": "电子邮件设置"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.create": [
     {
       "type": 0,
@@ -64770,6 +64804,12 @@
       "value": "向共享频道发布全服务器事件，不按账户或媒体库访问权限筛选。Discord webhook URL会以嵌入内容形式发布；其他HTTPS URL将收到签名的JSON。"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.dialogDescriptionEmail": [
+    {
+      "type": 0,
+      "value": "使用服务器的SMTP设置，将媒体问题提醒发送到一个电子邮件地址。"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.disabled": [
     {
       "type": 0,
@@ -64810,16 +64850,64 @@
       "value": "”"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.emailAddress": [
+    {
+      "type": 0,
+      "value": "电子邮件地址"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailIssuesOnlyHint": [
+    {
+      "type": 0,
+      "value": "电子邮件频道仅发送媒体问题提醒。"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailRequired": [
+    {
+      "type": 0,
+      "value": "需要填写电子邮件地址"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.empty": [
     {
       "type": 0,
-      "value": "还没有服务器频道。创建一个频道来广播新内容和请求动态。"
+      "value": "还没有服务器频道。创建一个频道来广播新内容、请求动态或媒体问题。"
     }
   ],
   "web.admin.settings.notifications.serverChannels.enabled": [
     {
       "type": 0,
       "value": "已启用"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueCreated": [
+    {
+      "type": 0,
+      "value": "问题已报告"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueDismissed": [
+    {
+      "type": 0,
+      "value": "问题已忽略"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueReopened": [
+    {
+      "type": 0,
+      "value": "问题已重新打开"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueResolved": [
+    {
+      "type": 0,
+      "value": "问题已解决"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.mediaIssues": [
+    {
+      "type": 0,
+      "value": "媒体问题"
     }
   ],
   "web.admin.settings.notifications.serverChannels.events.mediaRequests": [
@@ -64898,6 +64986,24 @@
       "value": "status"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetails": [
+    {
+      "type": 0,
+      "value": "包含报告者名称和备注"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsBadge": [
+    {
+      "type": 0,
+      "value": "包含报告者详情"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsHint": [
+    {
+      "type": 0,
+      "value": "默认关闭。除非开启，否则仅发送标题、类别和状态。开启后，报告者会被告知其报告可能会分享到通知频道。"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.lastFailure": [
     {
       "type": 0,
@@ -64910,6 +65016,42 @@
     {
       "type": 0,
       "value": "。请检查webhook URL。"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmail": [
+    {
+      "type": 0,
+      "value": "上次失败："
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": "。请检查电子邮件设置和收件人地址。"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmailWhen": [
+    {
+      "type": 0,
+      "value": "上次失败（"
+    },
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": "）："
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": "。请检查电子邮件设置和收件人地址。"
     }
   ],
   "web.admin.settings.notifications.serverChannels.lastFailureWhen": [
@@ -64978,6 +65120,12 @@
     {
       "type": 0,
       "value": "正在保存……"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.smtpNotConfigured": [
+    {
+      "type": 0,
+      "value": "尚未配置SMTP。电子邮件提醒将等到设置好邮件发送后再发出。"
     }
   ],
   "web.admin.settings.notifications.serverChannels.test": [
@@ -65222,6 +65370,24 @@
           ]
         }
       }
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.type": [
+    {
+      "type": 0,
+      "value": "目标类型"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeEmail": [
+    {
+      "type": 0,
+      "value": "电子邮件"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeWebhook": [
+    {
+      "type": 0,
+      "value": "Webhook（Discord或通用）"
     }
   ],
   "web.admin.settings.notifications.serverChannels.url": [
@@ -115095,10 +115261,22 @@
       "value": "告诉管理员出了什么问题。此服务器上的其他人看不到。"
     }
   ],
+  "web.issues.report.descriptionChannels": [
+    {
+      "type": 0,
+      "value": "告诉管理员出了什么问题。此服务器上的其他人在Silo中看不到，但问题还会连同你的名字一起发送到管理员使用的通知渠道。"
+    }
+  ],
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
       "value": "告诉管理员出了什么问题。此服务器上的其他人看不到。问题还会连同你的名字一起发送到管理员使用的问题跟踪系统。"
+    }
+  ],
+  "web.issues.report.descriptionTrackerAndChannels": [
+    {
+      "type": 0,
+      "value": "告诉管理员出了什么问题。此服务器上的其他人在Silo中看不到，但问题还会连同你的名字一起发送到管理员使用的问题跟踪系统和通知渠道。"
     }
   ],
   "web.issues.report.error.disabled": [
@@ -133681,13 +133859,13 @@
   "web.settings.notifications.episodes.enableHint": [
     {
       "type": 0,
-      "value": "此个人资料的总开关"
+      "value": "此个人资料的总开关，包括已报告问题的更新"
     }
   ],
   "web.settings.notifications.episodes.nextUpDescription": [
     {
       "type": 0,
-      "value": "你已追上进度的剧集有新的一集，或你加入待看清单或请求的内容进入媒体库时通知你。"
+      "value": "你已追上进度的剧集有新的一集、你加入待看清单或请求的内容进入媒体库，或管理员更新了你报告的媒体问题时通知你。"
     }
   ],
   "web.settings.notifications.episodes.seriesLink": [
@@ -133968,6 +134146,12 @@
     {
       "type": 0,
       "value": "收藏"
+    }
+  ],
+  "web.settings.notifications.reason.issues": [
+    {
+      "type": 0,
+      "value": "已报告的问题"
     }
   ],
   "web.settings.notifications.reason.nextUp": [
