@@ -7,11 +7,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -594,6 +596,36 @@ func TestLatencyCoversSuccessesOnly(t *testing.T) {
 	if res.Latency.MaxMs != 4 || res.Latency.MeanMs != 3 || res.Requests != 4 || res.OK != 2 || res.Failed != 2 || res.Errors != 2 ||
 		res.StatusCounts[500] != 1 || res.FailureSamples[1].Error != io.ErrUnexpectedEOF.Error() {
 		t.Fatalf("result = %+v", res)
+	}
+}
+
+func TestWorkersReuseTheirConnections(t *testing.T) {
+	var opened atomic.Int64
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	srv.Config.ConnState = func(_ net.Conn, state http.ConnState) {
+		if state == http.StateNew {
+			opened.Add(1)
+		}
+	}
+	srv.Start()
+	t.Cleanup(srv.Close)
+
+	report := run(t, context.Background(), Plan{
+		NativeBaseURL: srv.URL, Concurrency: 4,
+		Identities: []Identity{{Name: "a"}, {Name: "b"}},
+		Paths:      []Path{{Name: "list", Method: http.MethodGet, URL: "/items", MaxRequests: 50}},
+	})
+	if all := result(t, report, "list", PhaseMeasure, AllIdentities); all.OK != 400 {
+		t.Fatalf("ok = %d, want 400", all.OK)
+	}
+	// Each of the eight workers holds one connection at a time; a dial that
+	// races a returning connection can add at most one more per worker. With
+	// two idle connections kept per host, most of the 400 requests would
+	// open their own.
+	if n := opened.Load(); n > 16 {
+		t.Fatalf("opened %d connections for 8 workers", n)
 	}
 }
 
