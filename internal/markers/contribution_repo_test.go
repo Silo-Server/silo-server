@@ -1299,3 +1299,97 @@ func TestContributionStoreResendRefusesAWithheldMarker(t *testing.T) {
 		t.Fatalf("withheld resend = %+v; want a superseded skip", outcomes)
 	}
 }
+
+// A movie is contributed the way an episode is: detection on a movie file is
+// listed for a provider that keys it by the movie's own ID, claimed on a target
+// with no coordinates, and submitted as a movie.
+func TestContributionStoreContributesDetectedMovieMarkers(t *testing.T) {
+	fixture := newContributionStoreFixture(t)
+	ctx := context.Background()
+	file := fixture.seedMovieFile(t, "movie-auto")
+	fixture.exec(t, `
+		UPDATE media_files SET intro_start = 10, intro_end = 60, intro_markers_source = 'scanner',
+		       intro_markers_confidence = 0.95, intro_markers_algorithm = 'chromaprint:v5'
+		WHERE id = $1`, file.ID)
+
+	sub := &fakeSubmitter{id: fixture.provider}
+	reg := NewRegistry(nil)
+	_ = reg.Register(sub)
+	svc := NewContributionService(reg, NewDBExternalIDResolver(fixture.pool),
+		fakeConfig{sub.id: {Provider: sub.id, ContributeEnabled: true, ContributeAutoLocal: true}}, fixture.store, nil)
+	provider := AutoContributor{Provider: sub.id, MinConfidence: 0.9, RequiredExternalIDs: []string{ExternalIDKeyTMDB}}
+
+	page, err := fixture.store.CandidateLocalMarkerFiles(ctx, MarkerKindIntro, []AutoContributor{provider}, nil, 10_000)
+	if err != nil {
+		t.Fatalf("CandidateLocalMarkerFiles: %v", err)
+	}
+	if !slices.ContainsFunc(page, func(c ContributionCandidate) bool { return c.FileID == file.ID }) {
+		t.Fatal("a detected movie marker is not offered")
+	}
+
+	file.IntroStart, file.IntroEnd = floatPtr(10), floatPtr(60)
+	file.IntroMarkersSource, file.IntroMarkersConfidence = strPtr(models.MarkerSourceScanner), floatPtr(0.95)
+	file.IntroMarkersAlgorithm = strPtr("chromaprint:v5")
+	if outcomes, err := svc.ContributeFile(ctx, file, ContributeOptions{Segments: []MarkerKind{MarkerKindIntro}, Auto: true}); err != nil ||
+		len(outcomes) != 1 || outcomes[0].Status != SubmissionStatusPending {
+		t.Fatalf("movie contribution = %+v, %v; want one pending submission", outcomes, err)
+	}
+	if len(sub.submitted) != 1 || sub.submitted[0].Kind != ItemKindMovie {
+		t.Fatalf("submissions = %+v, want one movie submission", sub.submitted)
+	}
+	var targetKey string
+	if err := fixture.pool.QueryRow(ctx, `SELECT target_key FROM marker_contributions WHERE media_file_id = $1 AND provider = $2`,
+		file.ID, sub.id).Scan(&targetKey); err != nil {
+		t.Fatalf("read claim: %v", err)
+	}
+	if targetKey != "movie|tmdb:1396|0|0|chromaprint:v5" {
+		t.Fatalf("target key = %q, want the movie's own target", targetKey)
+	}
+}
+
+// A movie the provider cannot key is not listed.
+func TestContributionStoreSkipsAMovieWithoutTheRequiredID(t *testing.T) {
+	fixture := newContributionStoreFixture(t)
+	ctx := context.Background()
+	file := fixture.seedMovieFile(t, "movie-no-imdb")
+	fixture.exec(t, `UPDATE media_items SET imdb_id = '' WHERE content_id = $1`, file.ContentID)
+	fixture.exec(t, `
+		UPDATE media_files SET intro_start = 10, intro_end = 60, intro_markers_source = 'scanner',
+		       intro_markers_confidence = 0.95, intro_markers_algorithm = 'chromaprint:v5'
+		WHERE id = $1`, file.ID)
+	provider := AutoContributor{Provider: fixture.provider, MinConfidence: 0.9,
+		RequiredExternalIDs: []string{ExternalIDKeyTMDB, ExternalIDKeyIMDB}}
+	page, err := fixture.store.CandidateLocalMarkerFiles(ctx, MarkerKindIntro, []AutoContributor{provider}, nil, 10_000)
+	if err != nil {
+		t.Fatalf("CandidateLocalMarkerFiles: %v", err)
+	}
+	if slices.ContainsFunc(page, func(c ContributionCandidate) bool { return c.FileID == file.ID }) {
+		t.Fatal("a movie missing a required ID is offered")
+	}
+}
+
+// A manual marker on a movie is contributed on save, on the movie's target.
+func TestContributionStoreContributesAManualMovieMarker(t *testing.T) {
+	fixture := newContributionStoreFixture(t)
+	ctx := context.Background()
+	file := fixture.seedMovieFile(t, "movie-manual")
+	fixture.exec(t, `
+		UPDATE media_files SET intro_start = 12, intro_end = 62, intro_markers_source = 'manual',
+		       intro_markers_confidence = 1, intro_markers_algorithm = $2
+		WHERE id = $1`, file.ID, ManualAlgorithm)
+	sub := &fakeSubmitter{id: fixture.provider}
+	reg := NewRegistry(nil)
+	_ = reg.Register(sub)
+	svc := NewContributionService(reg, NewDBExternalIDResolver(fixture.pool),
+		fakeConfig{sub.id: {Provider: sub.id, ContributeEnabled: true}}, fixture.store, nil)
+	file.IntroStart, file.IntroEnd = floatPtr(12), floatPtr(62)
+	file.IntroMarkersSource, file.IntroMarkersConfidence = strPtr(models.MarkerSourceManual), floatPtr(1)
+	file.IntroMarkersAlgorithm = strPtr(ManualAlgorithm)
+	if outcomes, err := svc.ContributeFile(ctx, file, ContributeOptions{}); err != nil ||
+		len(outcomes) != 1 || outcomes[0].Status != SubmissionStatusPending {
+		t.Fatalf("manual movie contribution = %+v, %v; want one pending submission", outcomes, err)
+	}
+	if len(sub.submitted) != 1 || sub.submitted[0].Kind != ItemKindMovie {
+		t.Fatalf("submissions = %+v, want one movie submission", sub.submitted)
+	}
+}
