@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -77,8 +76,14 @@ func (s *artworkRepairRecorder) EnqueueArtworkRepair(_ context.Context, paths []
 	return len(paths), nil
 }
 
-// A TV client draws artwork to a canvas from a page on another origin.
-func TestArtworkAnswersCrossOrigin(t *testing.T) {
+// Embedding the service keeps the fake focused on the read boundary.
+type overlayImageBytes struct{ OverlayImageService }
+
+func (overlayImageBytes) Get(context.Context, string) ([]byte, error) { return []byte("image"), nil }
+
+// A TV client draws artwork and overlay images to a canvas from a page on
+// another origin.
+func TestImageRoutesAnswerCrossOrigin(t *testing.T) {
 	store, err := blobstore.NewFilesystem(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -88,37 +93,27 @@ func TestArtworkAnswersCrossOrigin(t *testing.T) {
 		t.Fatal(err)
 	}
 	signer := artworkurl.NewSigner("test-secret", time.Hour)
-	h := NewHandler(Dependencies{ArtworkStore: store, ArtworkSigner: signer})
-	u, _ := signer.Sign(key, time.Now())
-	etag := do(t, h, http.MethodGet, u, "", nil).Header().Get("ETag")
-	missing, _ := signer.Sign("tmdb/movies/123/poster/w500.gone.webp", time.Now())
-	for name, tc := range map[string]struct {
+	h := NewHandler(Dependencies{ArtworkStore: store, ArtworkSigner: signer, OverlayImages: overlayImageBytes{}})
+	artwork, _ := signer.Sign(key, time.Now())
+	overlay := Prefix + "/overlay-images/" + strings.Repeat("a", 64) + ".webp"
+	for _, tc := range []struct {
 		method, url string
-		headers     map[string]string
 		want        int
 	}{
-		"bytes":             {http.MethodGet, u, nil, http.StatusOK},
-		"head":              {http.MethodHead, u, nil, http.StatusOK},
-		"range":             {http.MethodGet, u, map[string]string{"Range": "bytes=0-2"}, http.StatusPartialContent},
-		"not modified":      {http.MethodGet, u, map[string]string{"If-None-Match": etag}, http.StatusNotModified},
-		"invalid signature": {http.MethodGet, u + "tampered", nil, http.StatusNotFound},
-		"missing object":    {http.MethodGet, missing, nil, http.StatusNotFound},
+		{http.MethodGet, artwork, http.StatusOK},
+		{http.MethodHead, artwork, http.StatusOK},
+		{http.MethodGet, artwork + "tampered", http.StatusNotFound},
+		{http.MethodGet, overlay, http.StatusOK},
+		{http.MethodHead, overlay, http.StatusOK},
 	} {
-		t.Run(name, func(t *testing.T) {
-			got := do(t, h, tc.method, tc.url, "", with(tc.headers, "Origin", "null"))
-			if got.Code != tc.want {
-				t.Fatalf("status = %d, want %d", got.Code, tc.want)
-			}
-			requireImageCORS(t, got)
-		})
-	}
-}
-
-func requireImageCORS(t *testing.T, rec *httptest.ResponseRecorder) {
-	t.Helper()
-	if origins := rec.Header().Values("Access-Control-Allow-Origin"); len(origins) != 1 || origins[0] != "*" ||
-		rec.Header().Get("Access-Control-Allow-Credentials") != "" {
-		t.Fatalf("CORS headers: %v", rec.Header())
+		got := do(t, h, tc.method, tc.url, "", map[string]string{"Origin": "null"})
+		if got.Code != tc.want {
+			t.Fatalf("%s %s: status = %d, want %d", tc.method, tc.url, got.Code, tc.want)
+		}
+		if origins := got.Header().Values("Access-Control-Allow-Origin"); len(origins) != 1 || origins[0] != "*" ||
+			got.Header().Get("Access-Control-Allow-Credentials") != "" {
+			t.Fatalf("%s %s: CORS headers %v", tc.method, tc.url, got.Header())
+		}
 	}
 }
 

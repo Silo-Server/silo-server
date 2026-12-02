@@ -1135,9 +1135,10 @@ Five kinds of native media response are readable cross-origin, each with
   every answer. They answer no preflight.
 - Subtitle sidecar responses (`/api/v2/stream/{session_id}/subtitles/{track}`), which send the
   wildcard from their handler; a refusal before the handler runs carries no CORS header.
-- Artwork (`/api/v2/artwork/{key}`), through `RawOperation.CrossOrigin`, on every answer, so a TV
-  client whose page has another origin can draw it to a canvas. The URL's signature authorizes
-  the read. It answers no preflight.
+- Artwork (`/api/v2/artwork/{key}`), through `RawOperation.CrossOrigin`, on the route's `GET` and
+  `HEAD` answers, refusals included, so a TV client whose page has another origin can draw it to a
+  canvas. The URL's signature authorizes the read. It answers no preflight. An artwork URL that
+  points at object storage follows the bucket's own CORS policy.
 - Card overlay images (`/api/v2/overlay-images/{ref}`), the same way. They are public, and their
   `ref` is a content hash.
 

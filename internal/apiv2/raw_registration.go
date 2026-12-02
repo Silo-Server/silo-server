@@ -38,7 +38,7 @@ const (
 )
 
 // mediaCrossOrigin runs outside the authorization gate, so a refusal still
-// reaches the player as a readable status instead of an opaque CORS failure.
+// reaches the client as a readable status instead of an opaque CORS failure.
 // Only the original-file stream route answers a preflight (playbackMediaCORS).
 // Cast receivers fetch playlists and segments with plain GETs and have not
 // been seen to send one.
