@@ -177,9 +177,9 @@ type TranscodeOpts struct {
 	// it in real time, so it trades encode speed for quality; HLS never sets it.
 	preparedFileEncode bool
 	// copyGroupPrefix is set for a keyframe-planned session's FFmpeg run: it
-	// cuts at every keyframe into <prefix>NNNNNN.m4s groups the session
-	// joins into the planned segments (copy_group_assembler.go). Derived per
-	// run, never frozen into a recipe.
+	// cuts at every keyframe into <prefix>NNNNNN groups, with the segments'
+	// extension, that the session joins into the planned segments
+	// (copy_group_assembler.go). Derived per run, never frozen into a recipe.
 	copyGroupPrefix string
 	// nvencOverlayCUDAState snapshots whether this command build uses GPU
 	// overlay_cuda (0 = unset, 1 = disabled, 2 = enabled) so appendHWAccelArgs
@@ -1224,7 +1224,7 @@ func buildFFmpegArgs(opts TranscodeOpts) []string {
 		// A keyframe-planned run: a tiny target cuts at every keyframe, one
 		// group per file, and nothing reads FFmpeg's playlist, so it stays
 		// short instead of being rewritten whole after every group.
-		segmentPattern = filepath.Join(opts.OutputDir, opts.copyGroupPrefix+"%06d.m4s")
+		segmentPattern = filepath.Join(opts.OutputDir, opts.copyGroupPrefix+"%06d"+hlsSegmentExtension(opts))
 		manifestPath = filepath.Join(opts.OutputDir, copyGroupPlaylist)
 		hlsTime = "0.001"
 		hlsListSize = "5"
@@ -3581,9 +3581,12 @@ func parseManifestTimeline(manifest []byte) (manifestTimeline, error) {
 	return timeline, nil
 }
 
+// fmp4SegmentExt is the extension of an fMP4 session's media segments.
+const fmp4SegmentExt = ".m4s"
+
 func hlsSegmentExtension(opts TranscodeOpts) string {
 	if videoUsesFMP4(opts) {
-		return ".m4s"
+		return fmp4SegmentExt
 	}
 	return ".ts"
 }
