@@ -25713,10 +25713,10 @@ export interface components {
        */
       sheet_bytes?: number;
       /**
-       * @description off when the file's library does not generate previews; unusable when the file cannot yield them until it changes
+       * @description off when the file's library does not generate previews; unusable when the file cannot yield them until it changes; missing when the last scan did not find the file
        * @enum {string}
        */
-      state: "off" | "pending" | "running" | "ready" | "unusable";
+      state: "off" | "pending" | "running" | "ready" | "unusable" | "missing";
       /**
        * Format: int64
        * @example 720
@@ -25765,6 +25765,7 @@ export interface components {
       sheet_bytes: number;
       /**
        * Format: int64
+       * @description Files that cannot yield previews; missing files are not counted in any state
        * @example 2
        */
       unusable: number;

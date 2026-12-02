@@ -51,11 +51,15 @@ func TestAdminReclassifiesTrackedIneligibleFilesDB(t *testing.T) {
 	for _, change := range []struct {
 		name string
 		sql  string
+		// state is what the item status reports. A missing file left the
+		// library, so it reports missing and leaves the library's counts
+		// (#5749); its retained sheets still take storage.
+		state string
 	}{
-		{"missing", "missing_since=now()"},
-		{"unprobed", "probe_updated_at=NULL"},
-		{"zero-duration", "duration=0"},
-		{"audio-only", "video_tracks='[]'::jsonb"},
+		{"missing", "missing_since=now()", stateMissing},
+		{"unprobed", "probe_updated_at=NULL", stateUnusable},
+		{"zero-duration", "duration=0", stateUnusable},
+		{"audio-only", "video_tracks='[]'::jsonb", stateUnusable},
 	} {
 		for _, state := range []string{stateReady, statePending, stateRunning, stateUnusable} {
 			t.Run(change.name+"/"+state, func(t *testing.T) {
@@ -114,11 +118,15 @@ func TestAdminReclassifiesTrackedIneligibleFilesDB(t *testing.T) {
 				assertCurrentStatus := func() {
 					t.Helper()
 					files, err := admin.ItemStatus(t.Context(), content)
-					if err != nil || len(files) != 1 || files[0].State != stateUnusable {
+					if err != nil || len(files) != 1 || files[0].State != change.state {
 						t.Fatalf("current ineligible item status: %+v %v", files, err)
 					}
+					wantUnusable := 1
+					if change.state == stateMissing {
+						wantUnusable = 0
+					}
 					library := readLibrary()
-					if library.Pending != 0 || library.Running != 0 || library.Ready != 0 || library.Unusable != 1 || library.SheetBytes != before.SheetBytes {
+					if library.Pending != 0 || library.Running != 0 || library.Ready != 0 || library.Unusable != wantUnusable || library.SheetBytes != before.SheetBytes {
 						t.Fatalf("current ineligible library status: %+v; item status: %+v", library, files[0])
 					}
 				}
@@ -210,7 +218,7 @@ func TestAdminResolvesMultiEpisodeFileDB(t *testing.T) {
 	f.exec(t, `UPDATE public.media_files SET missing_since=now() WHERE id=$1`, fileID)
 	for _, episode := range []string{first, second} {
 		status, err := admin.ItemStatus(t.Context(), episode)
-		if err != nil || len(status) != 1 || status[0].FileID != fileID || status[0].State != stateUnusable || status[0].Servable {
+		if err != nil || len(status) != 1 || status[0].FileID != fileID || status[0].State != stateMissing || status[0].Servable {
 			t.Errorf("missing covered episode %s: %+v %v", episode, status, err)
 		}
 		if count, err := admin.Regenerate(t.Context(), episode); err != nil || count != 0 {
@@ -224,13 +232,16 @@ func TestAdminResolvesMultiEpisodeFileDB(t *testing.T) {
 
 func TestAdminClassifiesIneligibleFilesDB(t *testing.T) {
 	f := newFixture(t)
-	for _, change := range []string{"missing_since=now()", "probe_updated_at=NULL", "duration=0", "video_tracks='[]'::jsonb"} {
+	for change, want := range map[string]string{
+		"missing_since=now()": stateMissing, "probe_updated_at=NULL": stateUnusable,
+		"duration=0": stateUnusable, "video_tracks='[]'::jsonb": stateUnusable,
+	} {
 		folder := f.library(t, "movies", true)
 		file := f.file(t, folder, change)
 		content := fmt.Sprintf("movie:ineligible-%d", file)
 		f.exec(t, `UPDATE media_files SET content_id=$1, `+change+` WHERE id=$2`, content, file)
 		status, err := NewAdmin(f.pool, identityStore(testStore), nil).ItemStatus(t.Context(), content)
-		if err != nil || len(status) != 1 || status[0].State != stateUnusable {
+		if err != nil || len(status) != 1 || status[0].State != want {
 			t.Fatalf("%s: %+v %v", change, status, err)
 		}
 	}

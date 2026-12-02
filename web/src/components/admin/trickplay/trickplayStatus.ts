@@ -39,7 +39,16 @@ export function libraryTrickplayDetail(library: AdminTrickplayLibrary): string {
   return t("web.admin.common.trickplay.badge.detail", { details: parts.join(" · ") });
 }
 
-const STATE_LABELS: Record<AdminTrickplayFile["state"], MessageKey> = {
+/** A file the last scan did not find; the status dialog leaves it out. */
+export type ListedTrickplayFile = AdminTrickplayFile & {
+  state: Exclude<AdminTrickplayFile["state"], "missing">;
+};
+
+export function isListedTrickplayFile(file: AdminTrickplayFile): file is ListedTrickplayFile {
+  return file.state !== "missing";
+}
+
+const STATE_LABELS: Record<ListedTrickplayFile["state"], MessageKey> = {
   off: "web.admin.common.trickplay.state.off",
   pending: "web.admin.common.trickplay.state.pending",
   running: "web.admin.common.trickplay.state.running",
@@ -47,7 +56,7 @@ const STATE_LABELS: Record<AdminTrickplayFile["state"], MessageKey> = {
   unusable: "web.admin.common.trickplay.state.unusable",
 };
 
-export function trickplayStateLabel(file: AdminTrickplayFile): string {
+export function trickplayStateLabel(file: ListedTrickplayFile): string {
   // A file waiting after a failure is retried later; say so rather than "Waiting".
   if (file.state === "pending" && file.failures > 0) {
     return t("web.admin.common.trickplay.state.retrying", countValues(file.failures));

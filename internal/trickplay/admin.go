@@ -37,6 +37,11 @@ func NewAdmin(pool *pgxpool.Pool, store interface{ Identity() string }, kick fun
 	return &Admin{pool: pool, repo: NewRepository(pool), store: store, kick: kick}
 }
 
+// stateMissing reports a file the last scan did not find. It is a status,
+// never a queue row's state: the row keeps its state and sheets in case the
+// file returns before the scanner deletes it.
+const stateMissing = "missing"
+
 // FileStatus is one media file's previews.
 type FileStatus struct {
 	FileID int
@@ -101,8 +106,9 @@ func (a *Admin) ItemStatus(ctx context.Context, itemID string) ([]FileStatus, er
 		SELECT mf.id, CASE
 		       WHEN NOT f.trickplay_enabled OR f.enabled IS FALSE
 		         OR lower(btrim(f.type)) <> ALL($2::text[]) THEN 'off'
+		       WHEN mf.missing_since IS NOT NULL THEN $3
 		       WHEN lower(btrim(f.type)) = ANY($2::text[])
-		         AND mf.missing_since IS NULL AND mf.probe_updated_at IS NOT NULL AND mf.duration > 0
+		         AND mf.probe_updated_at IS NOT NULL AND mf.duration > 0
 		         AND jsonb_typeof(mf.video_tracks) = 'array' AND jsonb_array_length(mf.video_tracks) > 0
 		       THEN COALESCE(t.state, 'pending') ELSE 'unusable' END,
 		       COALESCE(t.failure_count, 0), COALESCE(t.last_error, ''),
@@ -112,7 +118,7 @@ func (a *Admin) ItemStatus(ctx context.Context, itemID string) ([]FileStatus, er
 		JOIN public.media_folders f ON f.id = mf.media_folder_id
 		LEFT JOIN public.media_file_trickplay t ON t.media_file_id = mf.id
 		WHERE mf.id = ANY($1)
-		ORDER BY mf.id`, ids, videoLibraryTypes)
+		ORDER BY mf.id`, ids, videoLibraryTypes, stateMissing)
 	if err != nil {
 		return nil, fmt.Errorf("read trickplay status: %w", err)
 	}
@@ -168,7 +174,10 @@ type LibraryStatus struct {
 }
 
 // LibraryStatuses reports every library that generates previews, with its
-// files' counts by state and the bytes its sheets take.
+// files' counts by state and the bytes its sheets take. Missing files are
+// not counted: they left the library, and a replaced file's old row must not
+// read as a failure (#5749). Their retained sheets still take storage until
+// the scanner deletes them.
 func (a *Admin) LibraryStatuses(ctx context.Context) ([]LibraryStatus, error) {
 	rows, err := a.pool.Query(ctx, `
 		WITH files AS (
@@ -176,7 +185,7 @@ func (a *Admin) LibraryStatuses(ctx context.Context) ([]LibraryStatus, error) {
 			       CASE WHEN mf.missing_since IS NULL AND mf.probe_updated_at IS NOT NULL AND mf.duration > 0
 			              AND jsonb_typeof(mf.video_tracks) = 'array' AND jsonb_array_length(mf.video_tracks) > 0
 			            THEN COALESCE(t.state, 'pending')
-			            WHEN t.media_file_id IS NOT NULL THEN 'unusable' END AS state
+			            WHEN mf.missing_since IS NULL AND t.media_file_id IS NOT NULL THEN 'unusable' END AS state
 			FROM public.media_folders f
 			LEFT JOIN public.media_files mf ON mf.media_folder_id = f.id
 			LEFT JOIN public.media_file_trickplay t ON t.media_file_id = mf.id
