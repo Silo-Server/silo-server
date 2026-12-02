@@ -290,6 +290,12 @@ func resolveCopyPlan(ctx context.Context, opts TranscodeOpts) (*copySegmentPlan,
 	// FFmpeg even if its caller has gone, and that session serves this
 	// playlist.
 	plan, err := planCopySegments(ctx, opts)
+	if plan != nil && validPlanTimeline(opts.KeyframePlanTimeline) {
+		// A session moved here keeps the timeline its player's segments
+		// were written on.
+		timeline := *opts.KeyframePlanTimeline
+		plan.timeline = &timeline
+	}
 	if err != nil {
 		// The source's start couldn't be probed (or the caller went away
 		// during the probe), which says nothing about the file, so record
@@ -411,7 +417,7 @@ func (r copyPlanRecord) plan() *copySegmentPlan {
 			return nil
 		}
 	}
-	if r.Timeline != nil && (math.IsNaN(*r.Timeline) || math.IsInf(*r.Timeline, 0)) {
+	if r.Timeline != nil && !validPlanTimeline(r.Timeline) {
 		return nil
 	}
 	if r.Container != "" && r.Container != copyPlanContainerMPEGTS {
@@ -428,6 +434,11 @@ func (p *copySegmentPlan) groupFormat() copyGroupFormat {
 		return mpegtsGroups
 	}
 	return fmp4Groups
+}
+
+// validPlanTimeline reports a timeline offset a plan can use.
+func validPlanTimeline(t *float64) bool {
+	return t != nil && !math.IsNaN(*t) && !math.IsInf(*t, 0)
 }
 
 // keyframeRange returns segment n's keyframes as [first, end) indices.
@@ -646,6 +657,19 @@ func (s *TranscodeSession) plannedManifestWhenReady() ([]byte, error) {
 func audioRecipeKey(opts TranscodeOpts) string {
 	return fmt.Sprintf("%d/%d/%s/%d/%d", opts.AudioTrackIndex, opts.SourceAudioChannels,
 		strings.ToLower(opts.TargetCodecAudio), opts.TargetAudioChannels, opts.TargetAudioBitrateKbps)
+}
+
+// KeyframePlanTimeline returns a planned session's timeline once a run has
+// set it (TranscodeOpts.KeyframePlanTimeline), or nil.
+func (s *TranscodeSession) KeyframePlanTimeline() *float64 {
+	if s.copyGroups == nil {
+		return nil
+	}
+	timeline, ok := s.copyGroups.timelineOffset()
+	if !ok {
+		return nil
+	}
+	return &timeline
 }
 
 // notePlannedSegmentRequest records a request for planned segment segNum,

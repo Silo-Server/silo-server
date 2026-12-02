@@ -135,6 +135,7 @@ type RecipeCard struct {
 	KeyframePlaylistMPEGTS     bool                   `json:"keyframe_playlist_mpegts,omitempty"`
 	KeyframePlanned            bool                   `json:"keyframe_planned,omitempty"`
 	KeyframePlanResume         bool                   `json:"keyframe_plan_resume,omitempty"`
+	KeyframePlanTimeline       *float64               `json:"keyframe_plan_timeline,omitempty"`
 	SeekSeconds                float64                `json:"seek_seconds"`
 	StreamOriginSeconds        float64                `json:"stream_origin_seconds,omitempty"`
 	CopySeekAnchorResolved     bool                   `json:"copy_seek_anchor_resolved,omitempty"`
@@ -300,6 +301,7 @@ func NewRecipeCard(userID int, profileID string, mediaFileID int, transcodeNodeU
 		KeyframePlaylistMPEGTS:     opts.KeyframePlaylistMPEGTS,
 		KeyframePlanned:            opts.KeyframePlanned,
 		KeyframePlanResume:         opts.KeyframePlanResume,
+		KeyframePlanTimeline:       opts.KeyframePlanTimeline,
 		SeekSeconds:                opts.SeekSeconds,
 		StreamOriginSeconds:        opts.StreamOriginSeconds,
 		CopySeekAnchorResolved:     opts.CopySeekAnchorResolved,
@@ -415,6 +417,7 @@ func (c RecipeCard) TranscodeOpts(outputDir, ffmpegPath string, logSink FFmpegLo
 		KeyframePlaylistMPEGTS:     c.KeyframePlaylistMPEGTS,
 		KeyframePlanned:            c.KeyframePlanned,
 		KeyframePlanResume:         c.KeyframePlanResume,
+		KeyframePlanTimeline:       c.KeyframePlanTimeline,
 		SeekSeconds:                c.SeekSeconds,
 		StreamOriginSeconds:        c.StreamOriginSeconds,
 		CopySeekAnchorResolved:     c.CopySeekAnchorResolved,
@@ -550,6 +553,8 @@ func (c RecipeCard) ToClaims() streamtoken.Claims {
 		CopyVideoMPEGTS:            c.CopyVideoMPEGTS,
 		KeyframePlaylist:           c.KeyframePlaylist,
 		KeyframePlaylistMPEGTS:     c.KeyframePlaylistMPEGTS,
+		KeyframePlanned:            c.KeyframePlanned,
+		KeyframePlanTimeline:       c.KeyframePlanTimeline,
 		KeyframePlanResume:         c.KeyframePlanResume,
 		SeekSeconds:                c.SeekSeconds,
 		StreamOriginSeconds:        c.StreamOriginSeconds,
@@ -690,6 +695,8 @@ func RecipeCardFromClaims(c *streamtoken.Claims) RecipeCard {
 		CopyVideoMPEGTS:               c.CopyVideoMPEGTS,
 		KeyframePlaylist:              c.KeyframePlaylist,
 		KeyframePlaylistMPEGTS:        c.KeyframePlaylistMPEGTS,
+		KeyframePlanned:               c.KeyframePlanned,
+		KeyframePlanTimeline:          c.KeyframePlanTimeline,
 		KeyframePlanResume:            c.KeyframePlanResume,
 		SeekSeconds:                   c.SeekSeconds,
 		StreamOriginSeconds:           c.StreamOriginSeconds,

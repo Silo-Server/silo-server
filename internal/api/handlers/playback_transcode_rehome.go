@@ -652,6 +652,13 @@ func (h *PlaybackHandler) moveTranscodeToNodeV3(
 	if err == nil && req.ToneMapMode != "" && response.ToneMapMode != req.ToneMapMode {
 		err = errors.New("transcode node did not confirm the tone-map recipe")
 	}
+	if err == nil && card.KeyframePlanned && !response.KeyframePlanned {
+		// The player holds the planned playlist. A node that echoes
+		// keyframe_playlist but keeps FFmpeg's (an older node with an MPEG-TS
+		// copy, or one whose index gives no plan) would serve segments that
+		// playlist doesn't list.
+		err = errors.New("transcode node did not plan the session's keyframe playlist")
+	}
 	if err != nil {
 		// A start that timed out may still have begun; stopping is harmless when
 		// it did not.
@@ -702,6 +709,10 @@ func (h *PlaybackHandler) moveTranscodeToNodeV3(
 	next.EncoderHWAccel = strings.TrimSpace(response.EncoderHWAccel)
 	next.SoftwareVideoDecode = req.SoftwareVideoDecode || response.SoftwareVideoDecode
 	next.ToneMapFilter = toneMapFilter
+	if next.KeyframePlanned && next.KeyframePlanTimeline == nil {
+		// A card recorded before nodes reported the timeline learns it now.
+		next.KeyframePlanTimeline = response.KeyframePlanTimeline
+	}
 	// The card is written as soon as the move commits, so a session whose
 	// URLs carry a token can rebuild on the new node if it restarts while the
 	// old node's retire is still waiting on a hung host. Nodes never touch the
@@ -789,6 +800,7 @@ func rehomeStartRequestV3(card playback.RecipeCard, transportID, hwAccel string,
 		KeyframePlaylist:           card.KeyframePlaylist && (!(card.CopySeekAnchorResolved && card.StreamOriginSeconds > 0) || card.KeyframePlanResume),
 		KeyframePlaylistMPEGTS:     card.KeyframePlaylistMPEGTS,
 		KeyframePlanResume:         card.KeyframePlanResume,
+		KeyframePlanTimeline:       card.KeyframePlanTimeline,
 		SeekSeconds:                card.SeekSeconds,
 		StreamOriginSeconds:        card.StreamOriginSeconds,
 		CopySeekAnchorResolved:     card.CopySeekAnchorResolved,

@@ -2,6 +2,7 @@ package playback
 
 import (
 	"errors"
+	"math"
 	"os"
 	"path/filepath"
 	"testing"
@@ -44,6 +45,37 @@ func TestPlanCopySegmentsForAResume(t *testing.T) {
 			t.Fatalf("plan = %v, want none", plan.durations)
 		}
 	})
+}
+
+// A session moved to another node plans on the timeline its first node's runs
+// used, rather than whatever the new node's first run measures. One that isn't
+// a number is ignored.
+func TestResolveCopyPlanKeepsAMovedSessionsTimeline(t *testing.T) {
+	stubKeyframeIndex(t, keyframes.Index{Keyframes: []float64{0, 2, 4, 6, 8}, VideoEnd: 10}, nil)
+	for name, tc := range map[string]struct {
+		timeline float64
+		want     bool
+	}{
+		"B-frame delay": {timeline: 0.083, want: true},
+		"not a number":  {timeline: math.NaN()},
+	} {
+		t.Run(name, func(t *testing.T) {
+			opts := plannedOpts()
+			opts.OutputDir = t.TempDir()
+			opts.KeyframePlanTimeline = &tc.timeline
+			plan := mustResolveCopyPlan(t, t.Context(), opts)
+			if plan == nil {
+				t.Fatal("no plan")
+			}
+			if got := plan.timeline != nil; got != tc.want || got && *plan.timeline != tc.timeline {
+				t.Fatalf("plan timeline = %v, want %v set %v", plan.timeline, tc.timeline, tc.want)
+			}
+			a := newCopyGroupAssembler(opts.OutputDir, plan)
+			if _, ok := a.timelineOffset(); ok != tc.want {
+				t.Fatalf("assembler has a timeline %v, want %v", ok, tc.want)
+			}
+		})
+	}
 }
 
 // The origin trails its keyframe by up to a B-frame delay and never leads it,

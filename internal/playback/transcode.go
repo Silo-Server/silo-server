@@ -108,6 +108,13 @@ type TranscodeOpts struct {
 	// can no longer plan fails. The session sets it when it starts a resume's
 	// plan, so its recipe and its node's start response carry it.
 	KeyframePlanResume bool
+	// KeyframePlanTimeline is a planned session's timeline offset
+	// (copyGroupAssembler.timeline), once its first run has set it. A start
+	// that carries it, a move of the session to another node, gives the new
+	// plan that timeline instead of letting the new node's first run decide,
+	// so the segments it writes line up with the ones the player has. It is
+	// durable for that move; a node reports it in its start response.
+	KeyframePlanTimeline *float64
 	// Reconstructed marks a session rebuilt from its recipe after its server
 	// or node lost it. It isn't durable: each rebuild sets it.
 	Reconstructed bool
