@@ -91,22 +91,32 @@ func (s *TranscodeSession) lowestWaitingSegmentLocked(segNum int) int {
 // prefetchReorderSegments of the highest segment requested, and waits only
 // if FFmpeg reaches it within the wait: past that, a restart there is the
 // faster way to it.
+//
+// A segment at or behind the running FFmpeg's head is never one: FFmpeg has
+// passed it and won't write it again.
 func (s *TranscodeSession) prefetchWaits(segNum int, progress SegmentProgress, now time.Time) bool {
-	if !progress.Running || segNum < progress.StartSegmentNumber || s.IsCopyVideo() ||
-		producedOutputStale(progress, now) {
+	if !progress.Running || segNum <= progress.ProducedHead || segNum < progress.StartSegmentNumber ||
+		s.IsCopyVideo() || producedOutputStale(progress, now) {
 		return false
 	}
-	s.mu.Lock()
-	waitingBelow := s.lowestWaitingSegmentLocked(segNum) < segNum
-	frontier := s.requestFrontier
-	s.mu.Unlock()
+	waitingBelow, nearFrontier := s.fetchNear(segNum)
 	if waitingBelow {
 		return true
 	}
-	if segNum > frontier+prefetchReorderSegments {
+	if !nearFrontier {
 		return false
 	}
 	return time.Duration(segNum-progress.ProducedHead)*s.productionInterval(progress) <= activeSegmentWait
+}
+
+// fetchNear reports whether a request is waiting just below segNum, and
+// whether segNum lands within prefetchReorderSegments of the highest segment
+// requested from the running FFmpeg: the two ways a request continues the
+// player's fetch.
+func (s *TranscodeSession) fetchNear(segNum int) (waitingBelow, nearFrontier bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.lowestWaitingSegmentLocked(segNum) < segNum, segNum <= s.requestFrontier+prefetchReorderSegments
 }
 
 // productionInterval is how long the running FFmpeg takes to write a
@@ -160,6 +170,11 @@ func (s *TranscodeSession) encodedRunCoversSince(segNum int, seenGeneration time
 // rendition segments follow their video segment.
 func (s *TranscodeSession) videoPrefetchWaits(segNum int) bool {
 	if s.IsCopyVideo() {
+		return false
+	}
+	// A subtitle request polls while it waits. Most far ahead of FFmpeg have
+	// no video request near them, and those skip reading FFmpeg's playlist.
+	if waitingBelow, nearFrontier := s.fetchNear(segNum); !waitingBelow && !nearFrontier {
 		return false
 	}
 	now := time.Now()

@@ -87,7 +87,9 @@ func subtitleOriginTestSession(t *testing.T, ffmpegPath string, start int) *Tran
 // A subtitle segment follows its video segment. One past the window the
 // running FFmpeg is about to write waits for its cues, rather than answering
 // an empty document the player keeps, when its video request would wait as
-// part of the player's prefetch, as it does behind a waiting request.
+// part of the player's prefetch, as it does behind a waiting request. One
+// with no video request near it doesn't read FFmpeg's playlist for that on
+// each poll, and one FFmpeg has passed is never part of a prefetch.
 func TestSubtitleSegmentFollowsVideoPrefetch(t *testing.T) {
 	dir := t.TempDir()
 	producedRun(0, 11, time.Second, 0)(t, dir, time.Now())
@@ -100,9 +102,16 @@ func TestSubtitleSegmentFollowsVideoPrefetch(t *testing.T) {
 	if _, _, _, imminent := session.subtitleSegmentSource(16); imminent {
 		t.Fatal("segment 16 is imminent with no video request near it")
 	}
+	if allocs := testing.AllocsPerRun(10, func() { session.videoPrefetchWaits(16) }); allocs != 0 {
+		t.Fatalf("checking segment 16 with no video request near it read the playlist (%v allocs)", allocs)
+	}
 	t.Cleanup(session.awaitSegment(15))
 	if _, _, _, imminent := session.subtitleSegmentSource(16); !imminent {
 		t.Fatal("segment 16 is not imminent while its video request would wait behind 15")
+	}
+	t.Cleanup(session.awaitSegment(9))
+	if session.videoPrefetchWaits(10) {
+		t.Fatal("segment 10, behind FFmpeg's head 11, counts as a prefetch")
 	}
 }
 

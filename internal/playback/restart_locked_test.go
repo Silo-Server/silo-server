@@ -543,3 +543,29 @@ func TestRestartSegmentSince_JoinsNewerRunThatCoversIt(t *testing.T) {
 		t.Fatalf("RestartSegmentSince(950) = %+v, %v, %v, want a restart at 950", target, ok, err)
 	}
 }
+
+// Stopping a session kills its FFmpeg. A request still waiting for a segment
+// then gets not found, which a player drops with the session, rather than
+// the transcode failure the kill's exit status would otherwise report.
+func TestWaitForSegmentEndsAsNotFoundWhenTheSessionStops(t *testing.T) {
+	s := encodedFakeFFmpegSession(t)
+	if err := s.Restart(context.Background(), 0, 0); err != nil {
+		t.Fatal(err)
+	}
+	waited := make(chan error, 1)
+	go func() {
+		_, err := s.WaitForOpenSegmentContext(context.Background(), "seg_00005.ts", 10*time.Second)
+		waited <- err
+	}()
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-waited:
+		if !errors.Is(err, ErrSegmentNotFound) || errors.Is(err, ErrTranscodeFailed) {
+			t.Fatalf("wait during stop = %v, want ErrSegmentNotFound", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the wait outlasted the stop")
+	}
+}
