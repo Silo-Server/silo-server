@@ -6508,7 +6508,12 @@ func (h *PlaybackHandler) executeReplanV3(r *http.Request, record *playback.Atte
 		}
 	}
 	if result.Terminal != nil {
-		return playback.NewTerminalResponseV3(result.Terminal.Reason, result.Terminal.Message, result.Terminal.Retryable), *record, nil, nil
+		// A terminal replan serves no plan; it still moves the revision the
+		// stored attribution is current through, as the transport-error branch of
+		// the caller does.
+		terminalRecord := *record
+		terminalRecord.PlanAttribution = playback.ReplanPlanAttribution(req.ReplanRequestID, nil)
+		return playback.NewTerminalResponseV3(result.Terminal.Reason, result.Terminal.Message, result.Terminal.Retryable), terminalRecord, nil, nil
 	}
 	// Replans degrade the same two ways starts do, and clients read the same
 	// contract: silently swapping audio to the default or turning subtitles

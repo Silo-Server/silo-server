@@ -139,7 +139,7 @@ func runReplacingPolicyConformance(t *testing.T, newStore func(*testing.T) Coord
 	t.Helper()
 	ctx := context.Background()
 	ref := labDevice("1", "tv", 1).Ref
-	put := func(store CoordinationStore, key byte, policy, replacing string) protocol.NodeKey {
+	put := func(t *testing.T, store CoordinationStore, key byte, policy, replacing string) protocol.NodeKey {
 		t.Helper()
 		d := labDevice("1", "tv", key)
 		d.Policy = []byte(policy)
@@ -149,7 +149,7 @@ func runReplacingPolicyConformance(t *testing.T, newStore func(*testing.T) Coord
 		}
 		return replaced
 	}
-	stored := func(store CoordinationStore) string {
+	stored := func(t *testing.T, store CoordinationStore) string {
 		t.Helper()
 		got, err := store.Device(ctx, ref, labNow)
 		if err != nil {
@@ -159,28 +159,28 @@ func runReplacingPolicyConformance(t *testing.T, newStore func(*testing.T) Coord
 	}
 	t.Run("a first write stores the entry's own policy", func(t *testing.T) {
 		store := newStore(t)
-		put(store, 1, "own-1", "replacing")
-		if got := stored(store); got != "own-1" {
+		put(t, store, 1, "own-1", "replacing")
+		if got := stored(t, store); got != "own-1" {
 			t.Fatalf("stored policy = %q, want own-1", got)
 		}
 	})
 	t.Run("a write over the same key stores the entry's own policy", func(t *testing.T) {
 		store := newStore(t)
-		put(store, 1, "own-1", "replacing")
-		if got := put(store, 1, "own-2", "replacing"); !got.IsZero() {
+		put(t, store, 1, "own-1", "replacing")
+		if got := put(t, store, 1, "own-2", "replacing"); !got.IsZero() {
 			t.Fatalf("renewal replaced %v, want no key", got)
 		}
-		if got := stored(store); got != "own-2" {
+		if got := stored(t, store); got != "own-2" {
 			t.Fatalf("stored policy = %q, want own-2", got)
 		}
 	})
 	t.Run("a write over another key stores the replacing policy in the one call", func(t *testing.T) {
 		store := newStore(t)
-		put(store, 1, "own-1", "replacing")
-		if got, want := put(store, 2, "own-2", "replacing-2"), (protocol.NodeKey{1}); got != want {
+		put(t, store, 1, "own-1", "replacing")
+		if got, want := put(t, store, 2, "own-2", "replacing-2"), (protocol.NodeKey{1}); got != want {
 			t.Fatalf("re-key replaced %v, want %v", got, want)
 		}
-		if got := stored(store); got != "replacing-2" {
+		if got := stored(t, store); got != "replacing-2" {
 			t.Fatalf("stored policy = %q, want replacing-2", got)
 		}
 	})

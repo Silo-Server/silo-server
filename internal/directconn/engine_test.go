@@ -1608,10 +1608,14 @@ func TestDisableWithdrawsTheHostBeforeRelease(t *testing.T) {
 		if len(first.Hosts) != 1 {
 			t.Fatalf("netmap before the disable lists %d hosts, want the api host", len(first.Hosts))
 		}
-		held := make(chan protocol.Netmap, 1)
+		type heldNetmap struct {
+			netmap protocol.Netmap
+			err    error
+		}
+		held := make(chan heldNetmap, 1)
 		go func() {
-			m, _ := coord.Netmap(t.Context(), device.principal, first.Version)
-			held <- m
+			m, err := coord.Netmap(t.Context(), device.principal, first.Version)
+			held <- heldNetmap{m, err}
 		}()
 		synctest.Wait()
 		begin := f.eventCount()
@@ -1621,9 +1625,12 @@ func TestDisableWithdrawsTheHostBeforeRelease(t *testing.T) {
 		f.wantHost("after the disable", false)
 		wantOrder(t, f.eventsSince(begin), "close 1", "delete host", "release")
 		select {
-		case m := <-held:
-			if len(m.Hosts) != 0 {
-				t.Fatalf("the held netmap lists %d hosts after the wake, want none", len(m.Hosts))
+		case got := <-held:
+			if got.err != nil {
+				t.Fatalf("the held netmap failed after the wake: %v, want an answer with no hosts", got.err)
+			}
+			if len(got.netmap.Hosts) != 0 {
+				t.Fatalf("the held netmap lists %d hosts after the wake, want none", len(got.netmap.Hosts))
 			}
 		default:
 			t.Fatal("the netmap held before the disable was not woken")
