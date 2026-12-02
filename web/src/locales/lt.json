@@ -36234,6 +36234,12 @@
       "value": "Žymų istorija"
     }
   ],
+  "web.admin.common.title.header.metadata": [
+    {
+      "type": 0,
+      "value": "Metaduomenų tvarkyklė"
+    }
+  ],
   "web.admin.common.title.header.nodes": [
     {
       "type": 0,
@@ -36436,6 +36442,12 @@
     {
       "type": 0,
       "value": "Administravimas: žymų istorija"
+    }
+  ],
+  "web.admin.common.title.tab.metadata": [
+    {
+      "type": 0,
+      "value": "Administravimas – metaduomenų tvarkyklė"
     }
   ],
   "web.admin.common.title.tab.nodes": [
@@ -67380,6 +67392,420 @@
       "value": "Ryšys su žymeklių teikėju veikia"
     }
   ],
+  "web.admin.metadata.allLibraries": [
+    {
+      "type": 0,
+      "value": "Visos bibliotekos"
+    }
+  ],
+  "web.admin.metadata.artwork.allLocked": [
+    {
+      "type": 0,
+      "value": "Visi paveikslėliai užrakinti."
+    }
+  ],
+  "web.admin.metadata.artwork.allLockedShow": [
+    {
+      "type": 0,
+      "value": "Visi paveikslėliai užrakinti, įskaitant sezonų ir epizodų."
+    }
+  ],
+  "web.admin.metadata.artwork.backdrop": [
+    {
+      "type": 0,
+      "value": "Fonas"
+    }
+  ],
+  "web.admin.metadata.artwork.change": [
+    {
+      "type": 0,
+      "value": "Pakeisti"
+    }
+  ],
+  "web.admin.metadata.artwork.intro": [
+    {
+      "type": 0,
+      "value": "Užrakinkite paveikslėlį, kad jis išliktų atnaujinant metaduomenis. Pasirinktas arba įkeltas paveikslėlis užrakinamas."
+    }
+  ],
+  "web.admin.metadata.artwork.lockAll": [
+    {
+      "type": 0,
+      "value": "Užrakinti visus paveikslėlius"
+    }
+  ],
+  "web.admin.metadata.artwork.logo": [
+    {
+      "type": 0,
+      "value": "Logotipas"
+    }
+  ],
+  "web.admin.metadata.artwork.movie": [
+    {
+      "type": 0,
+      "value": "Filmo paveikslėliai"
+    }
+  ],
+  "web.admin.metadata.artwork.none": [
+    {
+      "type": 0,
+      "value": "Nėra"
+    }
+  ],
+  "web.admin.metadata.artwork.poster": [
+    {
+      "type": 0,
+      "value": "Plakatas"
+    }
+  ],
+  "web.admin.metadata.artwork.seasonBackdrops": [
+    {
+      "type": 0,
+      "value": "Sezonų fonai"
+    }
+  ],
+  "web.admin.metadata.artwork.seasonPosters": [
+    {
+      "type": 0,
+      "value": "Sezonų plakatai"
+    }
+  ],
+  "web.admin.metadata.artwork.show": [
+    {
+      "type": 0,
+      "value": "Serialo paveikslėliai"
+    }
+  ],
+  "web.admin.metadata.artwork.unlockAll": [
+    {
+      "type": 0,
+      "value": "Atrakinti visus paveikslėlius"
+    }
+  ],
+  "web.admin.metadata.back": [
+    {
+      "type": 0,
+      "value": "Visi kūriniai"
+    }
+  ],
+  "web.admin.metadata.changeArtwork": [
+    {
+      "type": 0,
+      "value": "Pakeisti paveikslėlius"
+    }
+  ],
+  "web.admin.metadata.changeStill": [
+    {
+      "type": 0,
+      "value": "Pakeisti kadrą"
+    }
+  ],
+  "web.admin.metadata.count": [
+    {
+      "type": 0,
+      "value": "Kūrinių: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.countMore": [
+    {
+      "type": 0,
+      "value": "Kūrinių: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "+"
+    }
+  ],
+  "web.admin.metadata.editEpisode": [
+    {
+      "type": 0,
+      "value": "Redaguoti epizodą"
+    }
+  ],
+  "web.admin.metadata.editSeason": [
+    {
+      "type": 0,
+      "value": "Redaguoti sezoną"
+    }
+  ],
+  "web.admin.metadata.empty.body": [
+    {
+      "type": 0,
+      "value": "Redaguokite jo tekstą ir paveikslėlius, o pakeitimus užrakinkite, kad jie išliktų atnaujinant metaduomenis."
+    }
+  ],
+  "web.admin.metadata.empty.title": [
+    {
+      "type": 0,
+      "value": "Pasirinkite filmą arba serialą"
+    }
+  ],
+  "web.admin.metadata.episodeCount": [
+    {
+      "type": 0,
+      "value": "Epizodų: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.episodeFallback": [
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": " epizodas"
+    }
+  ],
+  "web.admin.metadata.episodeNumber": [
+    {
+      "type": 0,
+      "value": "E"
+    },
+    {
+      "type": 1,
+      "value": "number"
+    }
+  ],
+  "web.admin.metadata.episodes": [
+    {
+      "type": 0,
+      "value": "Epizodai"
+    }
+  ],
+  "web.admin.metadata.filter.all": [
+    {
+      "type": 0,
+      "value": "Visi"
+    }
+  ],
+  "web.admin.metadata.filter.locked": [
+    {
+      "type": 0,
+      "value": "Su užraktais"
+    }
+  ],
+  "web.admin.metadata.filter.missingArtwork": [
+    {
+      "type": 0,
+      "value": "Trūksta paveikslėlių"
+    }
+  ],
+  "web.admin.metadata.filter.movies": [
+    {
+      "type": 0,
+      "value": "Filmai"
+    }
+  ],
+  "web.admin.metadata.filter.shows": [
+    {
+      "type": 0,
+      "value": "Serialai"
+    }
+  ],
+  "web.admin.metadata.library": [
+    {
+      "type": 0,
+      "value": "Biblioteka"
+    }
+  ],
+  "web.admin.metadata.listFailed": [
+    {
+      "type": 0,
+      "value": "Nepavyko įkelti kūrinių."
+    }
+  ],
+  "web.admin.metadata.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nepavyko įkelti šio kūrinio."
+    }
+  ],
+  "web.admin.metadata.loading": [
+    {
+      "type": 0,
+      "value": "Įkeliama…"
+    }
+  ],
+  "web.admin.metadata.lock.inheritedHint": [
+    {
+      "type": 0,
+      "value": "Užrakinta mygtuku „Užrakinti visus paveikslėlius“"
+    }
+  ],
+  "web.admin.metadata.lock.locked": [
+    {
+      "type": 0,
+      "value": "Užrakinta"
+    }
+  ],
+  "web.admin.metadata.lock.lockedHint": [
+    {
+      "type": 0,
+      "value": "Užrakinta: atnaujinant šis paveikslėlis išlieka. Spustelėkite, kad atrakintumėte."
+    }
+  ],
+  "web.admin.metadata.lock.slot": [
+    {
+      "type": 0,
+      "value": "Užrakinti: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.metadata.lock.still": [
+    {
+      "type": 0,
+      "value": "Užrakinti kadrą"
+    }
+  ],
+  "web.admin.metadata.lock.stillLockedHint": [
+    {
+      "type": 0,
+      "value": "Užrakinta: atnaujinant šis kadras išlieka. Spustelėkite, kad atrakintumėte."
+    }
+  ],
+  "web.admin.metadata.lock.stillUnlockedHint": [
+    {
+      "type": 0,
+      "value": "Atrakinta: atnaujinant šis kadras gali būti pakeistas. Spustelėkite, kad užrakintumėte."
+    }
+  ],
+  "web.admin.metadata.lock.unlockedHint": [
+    {
+      "type": 0,
+      "value": "Atrakinta: atnaujinant šis paveikslėlis gali būti pakeistas. Spustelėkite, kad užrakintumėte."
+    }
+  ],
+  "web.admin.metadata.lockCount": [
+    {
+      "type": 0,
+      "value": "Užrakinta: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.lockedFields": [
+    {
+      "type": 0,
+      "value": "Užrakintų laukų: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.noLocks": [
+    {
+      "type": 0,
+      "value": "Nėra užrakintų laukų"
+    }
+  ],
+  "web.admin.metadata.noMatches": [
+    {
+      "type": 0,
+      "value": "Šiuos filtrus atitinkančių kūrinių nėra."
+    }
+  ],
+  "web.admin.metadata.noOverview": [
+    {
+      "type": 0,
+      "value": "Aprašymo nėra."
+    }
+  ],
+  "web.admin.metadata.noSeasons": [
+    {
+      "type": 0,
+      "value": "Šis serialas dar neturi sezonų."
+    }
+  ],
+  "web.admin.metadata.openTitle": [
+    {
+      "type": 0,
+      "value": "Atidaryti kūrinio puslapį"
+    }
+  ],
+  "web.admin.metadata.page.subtitle": [
+    {
+      "type": 0,
+      "value": "Redaguokite visų filmų ir serialų informaciją bei paveikslėlius ir užrakinkite tai, kas turi išlikti atnaujinant."
+    }
+  ],
+  "web.admin.metadata.page.title": [
+    {
+      "type": 0,
+      "value": "Metaduomenų tvarkyklė"
+    }
+  ],
+  "web.admin.metadata.refresh": [
+    {
+      "type": 0,
+      "value": "Atnaujinti metaduomenis"
+    }
+  ],
+  "web.admin.metadata.retry": [
+    {
+      "type": 0,
+      "value": "Bandyti dar kartą"
+    }
+  ],
+  "web.admin.metadata.search": [
+    {
+      "type": 0,
+      "value": "Ieškoti kūrinių"
+    }
+  ],
+  "web.admin.metadata.tab.artwork": [
+    {
+      "type": 0,
+      "value": "Paveikslėliai"
+    }
+  ],
+  "web.admin.metadata.tab.details": [
+    {
+      "type": 0,
+      "value": "Informacija"
+    }
+  ],
+  "web.admin.metadata.tab.seasons": [
+    {
+      "type": 0,
+      "value": "Sezonai ir epizodai"
+    }
+  ],
+  "web.admin.metadata.type.movie": [
+    {
+      "type": 0,
+      "value": "Filmas"
+    }
+  ],
+  "web.admin.metadata.type.show": [
+    {
+      "type": 0,
+      "value": "Serialas"
+    }
+  ],
+  "web.admin.metadata.unmatched": [
+    {
+      "type": 0,
+      "value": "Nesutapatinta"
+    }
+  ],
   "web.admin.nodes.backend.devicesInaccessible": [
     {
       "type": 0,
@@ -84767,6 +85193,18 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.description": [
+    {
+      "type": 0,
+      "value": "Papildomi adresai, kuriais įrenginiai gali bandyti tiesiogiai pasiekti šį serverį: iki aštuonių host:port įrašų, atskirtų kableliais, nurodytų kaip IP adresai arba DNS vardai. Naudokite išorinį prievadą, kurį persiunčia jūsų maršruto parinktuvas arba ugniasienė; jis gali skirtis nuo paties serverio UDP prievado."
+    }
+  ],
+  "web.admin.settings.network.direct.announcedEndpoints.label": [
+    {
+      "type": 0,
+      "value": "Skelbiami galiniai taškai"
+    }
+  ],
   "web.admin.settings.network.direct.congestionControl": [
     {
       "type": 0,
@@ -84793,12 +85231,6 @@
     {
       "type": 0,
       "value": "Įrenginys"
-    }
-  ],
-  "web.admin.settings.network.direct.connected.empty": [
-    {
-      "type": 0,
-      "value": "Joks įrenginys neprijungtas tiesiogiai."
     }
   ],
   "web.admin.settings.network.direct.connected.emptyOnThisServer": [
@@ -84995,6 +85427,16 @@
       "value": "address"
     }
   ],
+  "web.admin.settings.network.direct.outsideObservedAt": [
+    {
+      "type": 0,
+      "value": "Paskutinis tiesioginis ryšys iš išorės: "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "web.admin.settings.network.direct.portMapping.description": [
     {
       "type": 0,
@@ -85161,6 +85603,12 @@
     {
       "type": 0,
       "value": "Trūksta NET_ADMIN teisės"
+    }
+  ],
+  "web.admin.settings.network.direct.reason.no_outside_peer": [
+    {
+      "type": 0,
+      "value": "Per pastarąsias 7 dienas neprisijungė joks išorinis įrenginys"
     }
   ],
   "web.admin.settings.network.direct.reason.not_allowed": [
@@ -86799,6 +87247,12 @@
       "value": "Pridėti serverio kanalą"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.configureEmail": [
+    {
+      "type": 0,
+      "value": "El. pašto nustatymai"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.create": [
     {
       "type": 0,
@@ -86873,6 +87327,12 @@
       "value": "Skelbia viso serverio įvykius bendrame kanale, nefiltruojant pagal paskyros ar bibliotekos prieigą. „Discord“ webhook URL skelbia kaip įterptuosius pranešimus; kiti HTTPS URL gauna pasirašytą JSON."
     }
   ],
+  "web.admin.settings.notifications.serverChannels.dialogDescriptionEmail": [
+    {
+      "type": 0,
+      "value": "Siunčia įspėjimus apie medijos problemas vienu el. pašto adresu, naudodamas serverio SMTP nustatymus."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.disabled": [
     {
       "type": 0,
@@ -86913,16 +87373,64 @@
       "value": "“"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.emailAddress": [
+    {
+      "type": 0,
+      "value": "El. pašto adresas"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailIssuesOnlyHint": [
+    {
+      "type": 0,
+      "value": "El. pašto kanalai pristato tik įspėjimus apie medijos problemas."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailRequired": [
+    {
+      "type": 0,
+      "value": "Būtina nurodyti el. pašto adresą"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.empty": [
     {
       "type": 0,
-      "value": "Serverio kanalų dar nėra. Sukurkite kanalą, kad transliuotumėte pranešimus apie naują turinį ir užklausas."
+      "value": "Serverio kanalų dar nėra. Sukurkite kanalą, kad siųstumėte pranešimus apie naują turinį, užklausų veiklą ar medijos problemas."
     }
   ],
   "web.admin.settings.notifications.serverChannels.enabled": [
     {
       "type": 0,
       "value": "Įjungta"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueCreated": [
+    {
+      "type": 0,
+      "value": "Pranešta apie problemą"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueDismissed": [
+    {
+      "type": 0,
+      "value": "Problema atmesta"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueReopened": [
+    {
+      "type": 0,
+      "value": "Problema vėl atidaryta"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueResolved": [
+    {
+      "type": 0,
+      "value": "Problema išspręsta"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.mediaIssues": [
+    {
+      "type": 0,
+      "value": "Medijos problemos"
     }
   ],
   "web.admin.settings.notifications.serverChannels.events.mediaRequests": [
@@ -87001,6 +87509,24 @@
       "value": "status"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetails": [
+    {
+      "type": 0,
+      "value": "Įtraukti pranešėjo vardą ir pastabą"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsBadge": [
+    {
+      "type": 0,
+      "value": "Įtraukiama pranešėjo informacija"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsHint": [
+    {
+      "type": 0,
+      "value": "Numatytoji reikšmė – išjungta. Kol neįjungta, siunčiamas tik pavadinimas, kategorija ir būsena. Kai įjungta, pranešėjams nurodoma, kad jų pranešimas gali būti bendrinamas su pranešimų kanalais."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.lastFailure": [
     {
       "type": 0,
@@ -87013,6 +87539,42 @@
     {
       "type": 0,
       "value": ". Patikrinkite webhook URL."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmail": [
+    {
+      "type": 0,
+      "value": "Paskutinė klaida: "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". Patikrinkite el. pašto nustatymus ir gavėjo adresą."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmailWhen": [
+    {
+      "type": 0,
+      "value": "Paskutinė klaida ("
+    },
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": "): "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". Patikrinkite el. pašto nustatymus ir gavėjo adresą."
     }
   ],
   "web.admin.settings.notifications.serverChannels.lastFailureWhen": [
@@ -87081,6 +87643,12 @@
     {
       "type": 0,
       "value": "Išsaugoma…"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.smtpNotConfigured": [
+    {
+      "type": 0,
+      "value": "SMTP nesukonfigūruotas. El. pašto įspėjimai lauks, kol bus nustatytas el. laiškų pristatymas."
     }
   ],
   "web.admin.settings.notifications.serverChannels.test": [
@@ -87325,6 +87893,24 @@
           ]
         }
       }
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.type": [
+    {
+      "type": 0,
+      "value": "Paskirties tipas"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeEmail": [
+    {
+      "type": 0,
+      "value": "El. paštas"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeWebhook": [
+    {
+      "type": 0,
+      "value": "Webhook („Discord“ arba bendrasis)"
     }
   ],
   "web.admin.settings.notifications.serverChannels.url": [
@@ -99537,6 +100123,18 @@
       "value": "Žymės"
     }
   ],
+  "web.admin.shell.nav.page.metadataManager.description": [
+    {
+      "type": 0,
+      "value": "Redaguokite visų filmų ir serialų informaciją bei paveikslėlius ir užrakinkite juos, kad jie išliktų atnaujinant"
+    }
+  ],
+  "web.admin.shell.nav.page.metadataManager.label": [
+    {
+      "type": 0,
+      "value": "Metaduomenų tvarkyklė"
+    }
+  ],
   "web.admin.shell.nav.page.nodes.description": [
     {
       "type": 0,
@@ -101584,7 +102182,7 @@
   "web.admin.tasks.task.contribute_markers.description": [
     {
       "type": 0,
-      "value": "Siunčia tinkamas šiame serveryje aptiktas įžangas ir titrus teikėjams, kurių automatinis bendrinimas įjungtas, o rankinius pataisymus, kurių nepavyko pristatyti išsaugant, – teikėjams, kurie priima pataisymus."
+      "value": "Siunčia tinkamas šiame serveryje aptiktas įžangas ir titrus teikėjams, kuriems įjungtas automatinis bendrinimas, ir pakartotinai siunčia rankiniu būdu pridėtas žymes, kurių nepavyko pristatyti išsaugant."
     }
   ],
   "web.admin.tasks.task.contribute_markers.name": [
@@ -149188,10 +149786,22 @@
       "value": "Praneškite administratoriams, kas negerai. Kiti šio serverio naudotojai to nemato."
     }
   ],
+  "web.issues.report.descriptionChannels": [
+    {
+      "type": 0,
+      "value": "Praneškite administratoriams, kas negerai. Kiti šio serverio naudotojai to nemato „Silo“ sistemoje, tačiau pranešimas kartu su jūsų vardu taip pat siunčiamas į administratorių naudojamus pranešimų kanalus."
+    }
+  ],
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
       "value": "Praneškite administratoriams, kas negerai. Kiti šio serverio naudotojai to nemato. Pranešimas kartu su jūsų vardu taip pat siunčiamas į problemų sekimo sistemą, kurią naudoja administratoriai."
+    }
+  ],
+  "web.issues.report.descriptionTrackerAndChannels": [
+    {
+      "type": 0,
+      "value": "Praneškite administratoriams, kas negerai. Kiti šio serverio naudotojai to nemato „Silo“ sistemoje, tačiau pranešimas kartu su jūsų vardu taip pat siunčiamas į administratorių naudojamą problemų sekimo sistemą ir pranešimų kanalus."
     }
   ],
   "web.issues.report.error.disabled": [
@@ -150748,6 +151358,32 @@
       "value": "Trukmė (min.)"
     }
   ],
+  "web.item.editMetadata.saveBar.label": [
+    {
+      "type": 0,
+      "value": "Neišsaugoti elemento „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "“ pakeitimai"
+    }
+  ],
+  "web.item.editMetadata.saveBar.saveShort": [
+    {
+      "type": 0,
+      "value": "Išsaugoti"
+    }
+  ],
+  "web.item.editMetadata.saveBar.title": [
+    {
+      "type": 0,
+      "value": "Neišsaugoti pakeitimai"
+    }
+  ],
   "web.item.editMetadata.saveChanges": [
     {
       "type": 0,
@@ -151916,6 +152552,12 @@
       "value": "Taikyti plakatą"
     }
   ],
+  "web.item.images.applyStill": [
+    {
+      "type": 0,
+      "value": "Taikyti kadrą"
+    }
+  ],
   "web.item.images.backdrops": [
     {
       "type": 0,
@@ -151986,6 +152628,12 @@
       "value": "Matote tik vieną plakatą? Patikrinkite, ar yra papildinių naujinių, ir atnaujinkite TMDB bei TVDB, kad būtų įkeltos visos sezono paveikslėlių galerijos."
     }
   ],
+  "web.item.images.stills": [
+    {
+      "type": 0,
+      "value": "Kadrai"
+    }
+  ],
   "web.item.images.textless": [
     {
       "type": 0,
@@ -152020,6 +152668,12 @@
     {
       "type": 0,
       "value": "Įkelti plakatą"
+    }
+  ],
+  "web.item.images.uploadStill": [
+    {
+      "type": 0,
+      "value": "Įkelti kadrą"
     }
   ],
   "web.item.images.uploading": [
@@ -154762,6 +155416,18 @@
     {
       "type": 0,
       "value": "Nepavyko išsaugoti žymių"
+    }
+  ],
+  "web.metadataManager.page.subtitle": [
+    {
+      "type": 0,
+      "value": "Redaguokite savo bibliotekų filmų ir serialų informaciją ir užrakinkite tai, kas turi išlikti atnaujinant."
+    }
+  ],
+  "web.metadataManager.page.title": [
+    {
+      "type": 0,
+      "value": "Metaduomenų tvarkyklė"
     }
   ],
   "web.notifications.inbox.dayOlder": [
@@ -171639,13 +172305,13 @@
   "web.settings.notifications.episodes.enableHint": [
     {
       "type": 0,
-      "value": "Pagrindinis šio profilio jungiklis"
+      "value": "Pagrindinis šio profilio jungiklis, apimantis ir praneštų problemų naujinius"
     }
   ],
   "web.settings.notifications.episodes.nextUpDescription": [
     {
       "type": 0,
-      "value": "Gaukite pranešimą, kai pasirodo naujas serialo, kurį jau pasivijote, epizodas arba kai pasirodo kūrinys, kurį įtraukėte į žiūrėjimo sąrašą ar dėl kurio pateikėte užklausą."
+      "value": "Gaukite pranešimą, kai pasirodo naujas serialo, kurį jau pasivijote, epizodas, kai pasirodo kūrinys, kurį įtraukėte į žiūrėjimo sąrašą ar dėl kurio pateikėte užklausą, arba kai administratorius atnaujina jūsų praneštą medijos problemą."
     }
   ],
   "web.settings.notifications.episodes.seriesLink": [
@@ -171926,6 +172592,12 @@
     {
       "type": 0,
       "value": "Mėgstamiausi"
+    }
+  ],
+  "web.settings.notifications.reason.issues": [
+    {
+      "type": 0,
+      "value": "Praneštos problemos"
     }
   ],
   "web.settings.notifications.reason.nextUp": [
@@ -180954,6 +181626,12 @@
     {
       "type": 0,
       "value": "Pagrindinis naršymas"
+    }
+  ],
+  "web.shell.sidebar.metadataManager": [
+    {
+      "type": 0,
+      "value": "Metaduomenų tvarkyklė"
     }
   ],
   "web.shell.sidebar.notifications": [

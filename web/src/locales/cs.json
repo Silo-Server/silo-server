@@ -35918,6 +35918,12 @@
       "value": "Historie značek"
     }
   ],
+  "web.admin.common.title.header.metadata": [
+    {
+      "type": 0,
+      "value": "Správa metadat"
+    }
+  ],
   "web.admin.common.title.header.nodes": [
     {
       "type": 0,
@@ -36120,6 +36126,12 @@
     {
       "type": 0,
       "value": "Správa – Historie značek"
+    }
+  ],
+  "web.admin.common.title.tab.metadata": [
+    {
+      "type": 0,
+      "value": "Administrace: Správa metadat"
     }
   ],
   "web.admin.common.title.tab.nodes": [
@@ -66853,6 +66865,420 @@
       "value": "Připojení k poskytovateli značek proběhlo úspěšně"
     }
   ],
+  "web.admin.metadata.allLibraries": [
+    {
+      "type": 0,
+      "value": "Všechny knihovny"
+    }
+  ],
+  "web.admin.metadata.artwork.allLocked": [
+    {
+      "type": 0,
+      "value": "Všechny obrázky jsou zamčené."
+    }
+  ],
+  "web.admin.metadata.artwork.allLockedShow": [
+    {
+      "type": 0,
+      "value": "Všechny obrázky jsou zamčené, včetně řad a dílů."
+    }
+  ],
+  "web.admin.metadata.artwork.backdrop": [
+    {
+      "type": 0,
+      "value": "Pozadí"
+    }
+  ],
+  "web.admin.metadata.artwork.change": [
+    {
+      "type": 0,
+      "value": "Změnit"
+    }
+  ],
+  "web.admin.metadata.artwork.intro": [
+    {
+      "type": 0,
+      "value": "Zamkněte obrázek, aby se zachoval i při obnovení metadat. Výběrem nebo nahráním se obrázek zamkne."
+    }
+  ],
+  "web.admin.metadata.artwork.lockAll": [
+    {
+      "type": 0,
+      "value": "Zamknout všechny obrázky"
+    }
+  ],
+  "web.admin.metadata.artwork.logo": [
+    {
+      "type": 0,
+      "value": "Logo"
+    }
+  ],
+  "web.admin.metadata.artwork.movie": [
+    {
+      "type": 0,
+      "value": "Obrázky filmu"
+    }
+  ],
+  "web.admin.metadata.artwork.none": [
+    {
+      "type": 0,
+      "value": "Žádný"
+    }
+  ],
+  "web.admin.metadata.artwork.poster": [
+    {
+      "type": 0,
+      "value": "Plakát"
+    }
+  ],
+  "web.admin.metadata.artwork.seasonBackdrops": [
+    {
+      "type": 0,
+      "value": "Pozadí řad"
+    }
+  ],
+  "web.admin.metadata.artwork.seasonPosters": [
+    {
+      "type": 0,
+      "value": "Plakáty řad"
+    }
+  ],
+  "web.admin.metadata.artwork.show": [
+    {
+      "type": 0,
+      "value": "Obrázky seriálu"
+    }
+  ],
+  "web.admin.metadata.artwork.unlockAll": [
+    {
+      "type": 0,
+      "value": "Odemknout všechny obrázky"
+    }
+  ],
+  "web.admin.metadata.back": [
+    {
+      "type": 0,
+      "value": "Všechny tituly"
+    }
+  ],
+  "web.admin.metadata.changeArtwork": [
+    {
+      "type": 0,
+      "value": "Změnit obrázky"
+    }
+  ],
+  "web.admin.metadata.changeStill": [
+    {
+      "type": 0,
+      "value": "Změnit snímek"
+    }
+  ],
+  "web.admin.metadata.count": [
+    {
+      "type": 0,
+      "value": "Tituly: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.countMore": [
+    {
+      "type": 0,
+      "value": "Tituly: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "+"
+    }
+  ],
+  "web.admin.metadata.editEpisode": [
+    {
+      "type": 0,
+      "value": "Upravit díl"
+    }
+  ],
+  "web.admin.metadata.editSeason": [
+    {
+      "type": 0,
+      "value": "Upravit řadu"
+    }
+  ],
+  "web.admin.metadata.empty.body": [
+    {
+      "type": 0,
+      "value": "Upravte jeho texty a obrázky a zamkněte, co změníte, aby se to při obnovení metadat zachovalo."
+    }
+  ],
+  "web.admin.metadata.empty.title": [
+    {
+      "type": 0,
+      "value": "Vyberte film nebo seriál"
+    }
+  ],
+  "web.admin.metadata.episodeCount": [
+    {
+      "type": 0,
+      "value": "Díly: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.episodeFallback": [
+    {
+      "type": 0,
+      "value": "Díl "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    }
+  ],
+  "web.admin.metadata.episodeNumber": [
+    {
+      "type": 0,
+      "value": "D"
+    },
+    {
+      "type": 1,
+      "value": "number"
+    }
+  ],
+  "web.admin.metadata.episodes": [
+    {
+      "type": 0,
+      "value": "Díly"
+    }
+  ],
+  "web.admin.metadata.filter.all": [
+    {
+      "type": 0,
+      "value": "Vše"
+    }
+  ],
+  "web.admin.metadata.filter.locked": [
+    {
+      "type": 0,
+      "value": "Se zámky"
+    }
+  ],
+  "web.admin.metadata.filter.missingArtwork": [
+    {
+      "type": 0,
+      "value": "Chybějící obrázky"
+    }
+  ],
+  "web.admin.metadata.filter.movies": [
+    {
+      "type": 0,
+      "value": "Filmy"
+    }
+  ],
+  "web.admin.metadata.filter.shows": [
+    {
+      "type": 0,
+      "value": "Seriály"
+    }
+  ],
+  "web.admin.metadata.library": [
+    {
+      "type": 0,
+      "value": "Knihovna"
+    }
+  ],
+  "web.admin.metadata.listFailed": [
+    {
+      "type": 0,
+      "value": "Tituly se nepodařilo načíst."
+    }
+  ],
+  "web.admin.metadata.loadFailed": [
+    {
+      "type": 0,
+      "value": "Tento titul se nepodařilo načíst."
+    }
+  ],
+  "web.admin.metadata.loading": [
+    {
+      "type": 0,
+      "value": "Načítání…"
+    }
+  ],
+  "web.admin.metadata.lock.inheritedHint": [
+    {
+      "type": 0,
+      "value": "Zamčeno pomocí „Zamknout všechny obrázky“"
+    }
+  ],
+  "web.admin.metadata.lock.locked": [
+    {
+      "type": 0,
+      "value": "Zamčeno"
+    }
+  ],
+  "web.admin.metadata.lock.lockedHint": [
+    {
+      "type": 0,
+      "value": "Zamčeno: obnovení tento obrázek zachová. Kliknutím odemknete."
+    }
+  ],
+  "web.admin.metadata.lock.slot": [
+    {
+      "type": 0,
+      "value": "Zamknout: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.metadata.lock.still": [
+    {
+      "type": 0,
+      "value": "Zamknout snímek"
+    }
+  ],
+  "web.admin.metadata.lock.stillLockedHint": [
+    {
+      "type": 0,
+      "value": "Zamčeno: obnovení tento snímek zachová. Kliknutím odemknete."
+    }
+  ],
+  "web.admin.metadata.lock.stillUnlockedHint": [
+    {
+      "type": 0,
+      "value": "Odemčeno: obnovení může tento snímek nahradit. Kliknutím zamknete."
+    }
+  ],
+  "web.admin.metadata.lock.unlockedHint": [
+    {
+      "type": 0,
+      "value": "Odemčeno: obnovení může tento obrázek nahradit. Kliknutím zamknete."
+    }
+  ],
+  "web.admin.metadata.lockCount": [
+    {
+      "type": 0,
+      "value": "Zamčeno: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.lockedFields": [
+    {
+      "type": 0,
+      "value": "Zamčená pole: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.noLocks": [
+    {
+      "type": 0,
+      "value": "Žádná zamčená pole"
+    }
+  ],
+  "web.admin.metadata.noMatches": [
+    {
+      "type": 0,
+      "value": "Těmto filtrům neodpovídají žádné tituly."
+    }
+  ],
+  "web.admin.metadata.noOverview": [
+    {
+      "type": 0,
+      "value": "Bez popisu."
+    }
+  ],
+  "web.admin.metadata.noSeasons": [
+    {
+      "type": 0,
+      "value": "Tento seriál zatím nemá žádné řady."
+    }
+  ],
+  "web.admin.metadata.openTitle": [
+    {
+      "type": 0,
+      "value": "Otevřít stránku titulu"
+    }
+  ],
+  "web.admin.metadata.page.subtitle": [
+    {
+      "type": 0,
+      "value": "Upravujte podrobnosti a obrázky všech filmů a seriálů a zamkněte, co má obnovení zachovat."
+    }
+  ],
+  "web.admin.metadata.page.title": [
+    {
+      "type": 0,
+      "value": "Správa metadat"
+    }
+  ],
+  "web.admin.metadata.refresh": [
+    {
+      "type": 0,
+      "value": "Obnovit metadata"
+    }
+  ],
+  "web.admin.metadata.retry": [
+    {
+      "type": 0,
+      "value": "Zkusit znovu"
+    }
+  ],
+  "web.admin.metadata.search": [
+    {
+      "type": 0,
+      "value": "Hledat tituly"
+    }
+  ],
+  "web.admin.metadata.tab.artwork": [
+    {
+      "type": 0,
+      "value": "Obrázky"
+    }
+  ],
+  "web.admin.metadata.tab.details": [
+    {
+      "type": 0,
+      "value": "Podrobnosti"
+    }
+  ],
+  "web.admin.metadata.tab.seasons": [
+    {
+      "type": 0,
+      "value": "Řady a díly"
+    }
+  ],
+  "web.admin.metadata.type.movie": [
+    {
+      "type": 0,
+      "value": "Film"
+    }
+  ],
+  "web.admin.metadata.type.show": [
+    {
+      "type": 0,
+      "value": "Seriál"
+    }
+  ],
+  "web.admin.metadata.unmatched": [
+    {
+      "type": 0,
+      "value": "Nepřiřazeno"
+    }
+  ],
   "web.admin.nodes.backend.devicesInaccessible": [
     {
       "type": 0,
@@ -84044,6 +84470,18 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.description": [
+    {
+      "type": 0,
+      "value": "Další adresy, přes které se zařízení mohou pokusit připojit přímo k tomuto serveru: až osm položek host:port oddělených čárkami, ve formě IP adres nebo názvů DNS. Použijte vnější port, který přesměrovává váš router nebo firewall; může se lišit od portu UDP samotného serveru."
+    }
+  ],
+  "web.admin.settings.network.direct.announcedEndpoints.label": [
+    {
+      "type": 0,
+      "value": "Ohlašované koncové body"
+    }
+  ],
   "web.admin.settings.network.direct.congestionControl": [
     {
       "type": 0,
@@ -84070,12 +84508,6 @@
     {
       "type": 0,
       "value": "Zařízení"
-    }
-  ],
-  "web.admin.settings.network.direct.connected.empty": [
-    {
-      "type": 0,
-      "value": "Žádné zařízení není připojeno přímo."
     }
   ],
   "web.admin.settings.network.direct.connected.emptyOnThisServer": [
@@ -84272,6 +84704,16 @@
       "value": "address"
     }
   ],
+  "web.admin.settings.network.direct.outsideObservedAt": [
+    {
+      "type": 0,
+      "value": "Poslední přímé připojení zvenčí: "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "web.admin.settings.network.direct.portMapping.description": [
     {
       "type": 0,
@@ -84438,6 +84880,12 @@
     {
       "type": 0,
       "value": "Chybí oprávnění NET_ADMIN"
+    }
+  ],
+  "web.admin.settings.network.direct.reason.no_outside_peer": [
+    {
+      "type": 0,
+      "value": "Žádné vnější zařízení za posledních 7 dní"
     }
   ],
   "web.admin.settings.network.direct.reason.not_allowed": [
@@ -86072,6 +86520,12 @@
       "value": "Přidat kanál serveru"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.configureEmail": [
+    {
+      "type": 0,
+      "value": "Nastavení e-mailu"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.create": [
     {
       "type": 0,
@@ -86146,6 +86600,12 @@
       "value": "Odesílá události celého serveru do sdíleného kanálu bez filtrování podle účtu nebo přístupu ke knihovnám. Adresy URL webhooků Discord se odesílají jako embedy; ostatní adresy URL HTTPS dostávají podepsaný JSON."
     }
   ],
+  "web.admin.settings.notifications.serverChannels.dialogDescriptionEmail": [
+    {
+      "type": 0,
+      "value": "Odesílá upozornění na problémy s médii na jednu e-mailovou adresu pomocí nastavení SMTP serveru."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.disabled": [
     {
       "type": 0,
@@ -86186,16 +86646,64 @@
       "value": "“"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.emailAddress": [
+    {
+      "type": 0,
+      "value": "E-mailová adresa"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailIssuesOnlyHint": [
+    {
+      "type": 0,
+      "value": "E-mailové kanály doručují jen upozornění na problémy s médii."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailRequired": [
+    {
+      "type": 0,
+      "value": "E-mailová adresa je povinná"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.empty": [
     {
       "type": 0,
-      "value": "Zatím nemáte žádné serverové kanály. Vytvořte kanál pro oznamování nového obsahu a aktivity žádostí."
+      "value": "Zatím nemáte žádné serverové kanály. Vytvořte kanál pro oznamování nového obsahu, aktivity žádostí nebo problémů s médii."
     }
   ],
   "web.admin.settings.notifications.serverChannels.enabled": [
     {
       "type": 0,
       "value": "Zapnuto"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueCreated": [
+    {
+      "type": 0,
+      "value": "Problém nahlášen"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueDismissed": [
+    {
+      "type": 0,
+      "value": "Problém zamítnut"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueReopened": [
+    {
+      "type": 0,
+      "value": "Problém znovu otevřen"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueResolved": [
+    {
+      "type": 0,
+      "value": "Problém vyřešen"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.mediaIssues": [
+    {
+      "type": 0,
+      "value": "Problémy s médii"
     }
   ],
   "web.admin.settings.notifications.serverChannels.events.mediaRequests": [
@@ -86274,6 +86782,24 @@
       "value": "status"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetails": [
+    {
+      "type": 0,
+      "value": "Zahrnout jméno nahlašujícího a poznámku"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsBadge": [
+    {
+      "type": 0,
+      "value": "Zahrnuje údaje nahlašujícího"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsHint": [
+    {
+      "type": 0,
+      "value": "Ve výchozím stavu vypnuto. Pokud tuto možnost nezapnete, odesílá se jen název, kategorie a stav. Když je zapnutá, nahlašující se dozví, že jejich hlášení může být sdíleno s kanály oznámení."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.lastFailure": [
     {
       "type": 0,
@@ -86286,6 +86812,42 @@
     {
       "type": 0,
       "value": ". Zkontrolujte adresu URL webhooku."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmail": [
+    {
+      "type": 0,
+      "value": "Poslední selhání: "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". Zkontrolujte nastavení e-mailu a adresu příjemce."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmailWhen": [
+    {
+      "type": 0,
+      "value": "Poslední selhání "
+    },
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". Zkontrolujte nastavení e-mailu a adresu příjemce."
     }
   ],
   "web.admin.settings.notifications.serverChannels.lastFailureWhen": [
@@ -86354,6 +86916,12 @@
     {
       "type": 0,
       "value": "Ukládání…"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.smtpNotConfigured": [
+    {
+      "type": 0,
+      "value": "Server SMTP není nakonfigurován. E-mailová upozornění počkají, dokud nebude nastaveno doručování e-mailů."
     }
   ],
   "web.admin.settings.notifications.serverChannels.test": [
@@ -86598,6 +87166,24 @@
           ]
         }
       }
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.type": [
+    {
+      "type": 0,
+      "value": "Typ cíle"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeEmail": [
+    {
+      "type": 0,
+      "value": "E-mail"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeWebhook": [
+    {
+      "type": 0,
+      "value": "Webhook (Discord nebo obecný)"
     }
   ],
   "web.admin.settings.notifications.serverChannels.url": [
@@ -98734,6 +99320,18 @@
       "value": "Značky"
     }
   ],
+  "web.admin.shell.nav.page.metadataManager.description": [
+    {
+      "type": 0,
+      "value": "Upravujte podrobnosti a obrázky všech filmů a seriálů a zamkněte je proti obnovení"
+    }
+  ],
+  "web.admin.shell.nav.page.metadataManager.label": [
+    {
+      "type": 0,
+      "value": "Správa metadat"
+    }
+  ],
   "web.admin.shell.nav.page.nodes.description": [
     {
       "type": 0,
@@ -100749,7 +101347,7 @@
   "web.admin.tasks.task.contribute_markers.description": [
     {
       "type": 0,
-      "value": "Odesílá způsobilé úvody a závěrečné titulky rozpoznané na tomto serveru poskytovatelům se zapnutým automatickým sdílením a ruční opravy, které se při uložení nepodařilo doručit, poskytovatelům, kteří opravy přijímají."
+      "value": "Odesílá způsobilé úvody a závěrečné titulky rozpoznané na tomto serveru poskytovatelům se zapnutým automatickým sdílením a znovu odesílá ruční značky, které se při uložení nepodařilo doručit."
     }
   ],
   "web.admin.tasks.task.contribute_markers.name": [
@@ -147738,10 +148336,22 @@
       "value": "Dejte správcům vědět, co je špatně. Ostatní uživatelé na tomto serveru hlášení nevidí."
     }
   ],
+  "web.issues.report.descriptionChannels": [
+    {
+      "type": 0,
+      "value": "Dejte správcům vědět, co je špatně. Ostatní uživatelé na tomto serveru hlášení v aplikaci Silo nevidí, ale spolu s vaším jménem se odešle také do kanálů oznámení, které správci používají."
+    }
+  ],
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
       "value": "Dejte správcům vědět, co je špatně. Ostatní uživatelé na tomto serveru hlášení nevidí. Hlášení se spolu s vaším jménem odešle také do systému pro sledování problémů, který správci používají."
+    }
+  ],
+  "web.issues.report.descriptionTrackerAndChannels": [
+    {
+      "type": 0,
+      "value": "Dejte správcům vědět, co je špatně. Ostatní uživatelé na tomto serveru hlášení v aplikaci Silo nevidí, ale spolu s vaším jménem se odešle také do systému pro sledování problémů a do kanálů oznámení, které správci používají."
     }
   ],
   "web.issues.report.error.disabled": [
@@ -149279,6 +149889,28 @@
       "value": "Délka (min)"
     }
   ],
+  "web.item.editMetadata.saveBar.label": [
+    {
+      "type": 0,
+      "value": "Neuložené změny: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.item.editMetadata.saveBar.saveShort": [
+    {
+      "type": 0,
+      "value": "Uložit"
+    }
+  ],
+  "web.item.editMetadata.saveBar.title": [
+    {
+      "type": 0,
+      "value": "Neuložené změny"
+    }
+  ],
   "web.item.editMetadata.saveChanges": [
     {
       "type": 0,
@@ -150467,6 +151099,12 @@
       "value": "Použít plakát"
     }
   ],
+  "web.item.images.applyStill": [
+    {
+      "type": 0,
+      "value": "Použít snímek"
+    }
+  ],
   "web.item.images.backdrops": [
     {
       "type": 0,
@@ -150537,6 +151175,12 @@
       "value": "Vidíte jen jeden plakát? Zkontrolujte aktualizace pluginů a aktualizujte TMDB a TVDB, aby se načetly kompletní galerie obrázků řad."
     }
   ],
+  "web.item.images.stills": [
+    {
+      "type": 0,
+      "value": "Snímky"
+    }
+  ],
   "web.item.images.textless": [
     {
       "type": 0,
@@ -150571,6 +151215,12 @@
     {
       "type": 0,
       "value": "Nahrát plakát"
+    }
+  ],
+  "web.item.images.uploadStill": [
+    {
+      "type": 0,
+      "value": "Nahrát snímek"
     }
   ],
   "web.item.images.uploading": [
@@ -153273,6 +153923,18 @@
     {
       "type": 0,
       "value": "Značky se nepodařilo uložit"
+    }
+  ],
+  "web.metadataManager.page.subtitle": [
+    {
+      "type": 0,
+      "value": "Upravujte podrobnosti filmů a seriálů ve svých knihovnách a zamkněte, co má obnovení zachovat."
+    }
+  ],
+  "web.metadataManager.page.title": [
+    {
+      "type": 0,
+      "value": "Správa metadat"
     }
   ],
   "web.notifications.inbox.dayOlder": [
@@ -170030,13 +170692,13 @@
   "web.settings.notifications.episodes.enableHint": [
     {
       "type": 0,
-      "value": "Hlavní vypínač pro tento profil"
+      "value": "Hlavní vypínač pro tento profil, včetně aktualizací nahlášených problémů"
     }
   ],
   "web.settings.notifications.episodes.nextUpDescription": [
     {
       "type": 0,
-      "value": "Dostávejte oznámení, když u seriálu, který máte dosledovaný, vyjde nový díl, nebo když do knihovny přibude titul z vašeho seznamu ke zhlédnutí či vámi vyžádaný titul."
+      "value": "Dostávejte oznámení, když u seriálu, který máte dosledovaný, vyjde nový díl, když do knihovny přibude titul z vašeho seznamu ke zhlédnutí či vámi vyžádaný titul, nebo když správce aktualizuje vámi nahlášený problém s médiem."
     }
   ],
   "web.settings.notifications.episodes.seriesLink": [
@@ -170317,6 +170979,12 @@
     {
       "type": 0,
       "value": "Oblíbené"
+    }
+  ],
+  "web.settings.notifications.reason.issues": [
+    {
+      "type": 0,
+      "value": "Nahlášené problémy"
     }
   ],
   "web.settings.notifications.reason.nextUp": [
@@ -179285,6 +179953,12 @@
     {
       "type": 0,
       "value": "Hlavní navigace"
+    }
+  ],
+  "web.shell.sidebar.metadataManager": [
+    {
+      "type": 0,
+      "value": "Správa metadat"
     }
   ],
   "web.shell.sidebar.notifications": [

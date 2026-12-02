@@ -29928,6 +29928,12 @@
       "value": "Lịch sử dấu"
     }
   ],
+  "web.admin.common.title.header.metadata": [
+    {
+      "type": 0,
+      "value": "Trình quản lý siêu dữ liệu"
+    }
+  ],
   "web.admin.common.title.header.nodes": [
     {
       "type": 0,
@@ -30130,6 +30136,12 @@
     {
       "type": 0,
       "value": "Quản trị lịch sử dấu"
+    }
+  ],
+  "web.admin.common.title.tab.metadata": [
+    {
+      "type": 0,
+      "value": "Quản trị · Trình quản lý siêu dữ liệu"
     }
   ],
   "web.admin.common.title.tab.nodes": [
@@ -54433,6 +54445,420 @@
       "value": "Đã kết nối thành công với nhà cung cấp điểm đánh dấu"
     }
   ],
+  "web.admin.metadata.allLibraries": [
+    {
+      "type": 0,
+      "value": "Tất cả thư viện"
+    }
+  ],
+  "web.admin.metadata.artwork.allLocked": [
+    {
+      "type": 0,
+      "value": "Đã khóa toàn bộ hình ảnh."
+    }
+  ],
+  "web.admin.metadata.artwork.allLockedShow": [
+    {
+      "type": 0,
+      "value": "Đã khóa toàn bộ hình ảnh, kể cả các mùa và tập."
+    }
+  ],
+  "web.admin.metadata.artwork.backdrop": [
+    {
+      "type": 0,
+      "value": "Ảnh nền"
+    }
+  ],
+  "web.admin.metadata.artwork.change": [
+    {
+      "type": 0,
+      "value": "Thay đổi"
+    }
+  ],
+  "web.admin.metadata.artwork.intro": [
+    {
+      "type": 0,
+      "value": "Khóa một hình ảnh để giữ nguyên hình ảnh đó khi làm mới siêu dữ liệu. Khi chọn hoặc tải lên một hình ảnh, hình ảnh đó sẽ được khóa."
+    }
+  ],
+  "web.admin.metadata.artwork.lockAll": [
+    {
+      "type": 0,
+      "value": "Khóa toàn bộ hình ảnh"
+    }
+  ],
+  "web.admin.metadata.artwork.logo": [
+    {
+      "type": 0,
+      "value": "Logo"
+    }
+  ],
+  "web.admin.metadata.artwork.movie": [
+    {
+      "type": 0,
+      "value": "Hình ảnh phim"
+    }
+  ],
+  "web.admin.metadata.artwork.none": [
+    {
+      "type": 0,
+      "value": "Không có"
+    }
+  ],
+  "web.admin.metadata.artwork.poster": [
+    {
+      "type": 0,
+      "value": "Áp phích"
+    }
+  ],
+  "web.admin.metadata.artwork.seasonBackdrops": [
+    {
+      "type": 0,
+      "value": "Ảnh nền của mùa"
+    }
+  ],
+  "web.admin.metadata.artwork.seasonPosters": [
+    {
+      "type": 0,
+      "value": "Áp phích của mùa"
+    }
+  ],
+  "web.admin.metadata.artwork.show": [
+    {
+      "type": 0,
+      "value": "Hình ảnh phim bộ"
+    }
+  ],
+  "web.admin.metadata.artwork.unlockAll": [
+    {
+      "type": 0,
+      "value": "Mở khóa toàn bộ hình ảnh"
+    }
+  ],
+  "web.admin.metadata.back": [
+    {
+      "type": 0,
+      "value": "Tất cả tựa phim"
+    }
+  ],
+  "web.admin.metadata.changeArtwork": [
+    {
+      "type": 0,
+      "value": "Thay đổi hình ảnh"
+    }
+  ],
+  "web.admin.metadata.changeStill": [
+    {
+      "type": 0,
+      "value": "Thay đổi ảnh tĩnh"
+    }
+  ],
+  "web.admin.metadata.count": [
+    {
+      "type": 0,
+      "value": "Số tựa phim: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.countMore": [
+    {
+      "type": 0,
+      "value": "Số tựa phim: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "+"
+    }
+  ],
+  "web.admin.metadata.editEpisode": [
+    {
+      "type": 0,
+      "value": "Sửa tập"
+    }
+  ],
+  "web.admin.metadata.editSeason": [
+    {
+      "type": 0,
+      "value": "Sửa mùa"
+    }
+  ],
+  "web.admin.metadata.empty.body": [
+    {
+      "type": 0,
+      "value": "Sửa văn bản và hình ảnh, rồi khóa những gì bạn thay đổi để giữ nguyên khi làm mới siêu dữ liệu."
+    }
+  ],
+  "web.admin.metadata.empty.title": [
+    {
+      "type": 0,
+      "value": "Chọn một phim hoặc phim bộ"
+    }
+  ],
+  "web.admin.metadata.episodeCount": [
+    {
+      "type": 0,
+      "value": "Số tập: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.episodeFallback": [
+    {
+      "type": 0,
+      "value": "Tập "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    }
+  ],
+  "web.admin.metadata.episodeNumber": [
+    {
+      "type": 0,
+      "value": "T"
+    },
+    {
+      "type": 1,
+      "value": "number"
+    }
+  ],
+  "web.admin.metadata.episodes": [
+    {
+      "type": 0,
+      "value": "Các tập"
+    }
+  ],
+  "web.admin.metadata.filter.all": [
+    {
+      "type": 0,
+      "value": "Tất cả"
+    }
+  ],
+  "web.admin.metadata.filter.locked": [
+    {
+      "type": 0,
+      "value": "Có khóa"
+    }
+  ],
+  "web.admin.metadata.filter.missingArtwork": [
+    {
+      "type": 0,
+      "value": "Thiếu hình ảnh"
+    }
+  ],
+  "web.admin.metadata.filter.movies": [
+    {
+      "type": 0,
+      "value": "Phim"
+    }
+  ],
+  "web.admin.metadata.filter.shows": [
+    {
+      "type": 0,
+      "value": "Phim bộ"
+    }
+  ],
+  "web.admin.metadata.library": [
+    {
+      "type": 0,
+      "value": "Thư viện"
+    }
+  ],
+  "web.admin.metadata.listFailed": [
+    {
+      "type": 0,
+      "value": "Không thể tải các tựa phim."
+    }
+  ],
+  "web.admin.metadata.loadFailed": [
+    {
+      "type": 0,
+      "value": "Không thể tải tựa phim này."
+    }
+  ],
+  "web.admin.metadata.loading": [
+    {
+      "type": 0,
+      "value": "Đang tải…"
+    }
+  ],
+  "web.admin.metadata.lock.inheritedHint": [
+    {
+      "type": 0,
+      "value": "Đã khóa bởi “Khóa toàn bộ hình ảnh”"
+    }
+  ],
+  "web.admin.metadata.lock.locked": [
+    {
+      "type": 0,
+      "value": "Đã khóa"
+    }
+  ],
+  "web.admin.metadata.lock.lockedHint": [
+    {
+      "type": 0,
+      "value": "Đã khóa: hình ảnh này được giữ nguyên khi làm mới. Nhấp để mở khóa."
+    }
+  ],
+  "web.admin.metadata.lock.slot": [
+    {
+      "type": 0,
+      "value": "Khóa "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.metadata.lock.still": [
+    {
+      "type": 0,
+      "value": "Khóa ảnh tĩnh"
+    }
+  ],
+  "web.admin.metadata.lock.stillLockedHint": [
+    {
+      "type": 0,
+      "value": "Đã khóa: ảnh tĩnh này được giữ nguyên khi làm mới. Nhấp để mở khóa."
+    }
+  ],
+  "web.admin.metadata.lock.stillUnlockedHint": [
+    {
+      "type": 0,
+      "value": "Chưa khóa: khi làm mới, ảnh tĩnh này có thể bị thay thế. Nhấp để khóa."
+    }
+  ],
+  "web.admin.metadata.lock.unlockedHint": [
+    {
+      "type": 0,
+      "value": "Chưa khóa: khi làm mới, hình ảnh này có thể bị thay thế. Nhấp để khóa."
+    }
+  ],
+  "web.admin.metadata.lockCount": [
+    {
+      "type": 0,
+      "value": "Đã khóa: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.lockedFields": [
+    {
+      "type": 0,
+      "value": "Trường đã khóa: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.noLocks": [
+    {
+      "type": 0,
+      "value": "Không có trường nào bị khóa"
+    }
+  ],
+  "web.admin.metadata.noMatches": [
+    {
+      "type": 0,
+      "value": "Không có tựa phim nào khớp với các bộ lọc này."
+    }
+  ],
+  "web.admin.metadata.noOverview": [
+    {
+      "type": 0,
+      "value": "Chưa có tóm tắt."
+    }
+  ],
+  "web.admin.metadata.noSeasons": [
+    {
+      "type": 0,
+      "value": "Phim bộ này chưa có mùa nào."
+    }
+  ],
+  "web.admin.metadata.openTitle": [
+    {
+      "type": 0,
+      "value": "Mở trang tựa phim"
+    }
+  ],
+  "web.admin.metadata.page.subtitle": [
+    {
+      "type": 0,
+      "value": "Sửa thông tin chi tiết và hình ảnh của mọi phim và phim bộ, rồi khóa những gì cần giữ nguyên khi làm mới."
+    }
+  ],
+  "web.admin.metadata.page.title": [
+    {
+      "type": 0,
+      "value": "Trình quản lý siêu dữ liệu"
+    }
+  ],
+  "web.admin.metadata.refresh": [
+    {
+      "type": 0,
+      "value": "Làm mới siêu dữ liệu"
+    }
+  ],
+  "web.admin.metadata.retry": [
+    {
+      "type": 0,
+      "value": "Thử lại"
+    }
+  ],
+  "web.admin.metadata.search": [
+    {
+      "type": 0,
+      "value": "Tìm tựa phim"
+    }
+  ],
+  "web.admin.metadata.tab.artwork": [
+    {
+      "type": 0,
+      "value": "Hình ảnh"
+    }
+  ],
+  "web.admin.metadata.tab.details": [
+    {
+      "type": 0,
+      "value": "Chi tiết"
+    }
+  ],
+  "web.admin.metadata.tab.seasons": [
+    {
+      "type": 0,
+      "value": "Mùa và tập"
+    }
+  ],
+  "web.admin.metadata.type.movie": [
+    {
+      "type": 0,
+      "value": "Phim"
+    }
+  ],
+  "web.admin.metadata.type.show": [
+    {
+      "type": 0,
+      "value": "Phim bộ"
+    }
+  ],
+  "web.admin.metadata.unmatched": [
+    {
+      "type": 0,
+      "value": "Chưa khớp"
+    }
+  ],
   "web.admin.nodes.backend.devicesInaccessible": [
     {
       "type": 0,
@@ -69522,6 +69948,18 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.description": [
+    {
+      "type": 0,
+      "value": "Các địa chỉ bổ sung mà thiết bị có thể thử để kết nối trực tiếp đến máy chủ này: tối đa tám mục host:port, phân tách bằng dấu phẩy, dưới dạng địa chỉ IP hoặc tên DNS. Dùng cổng bên ngoài mà bộ định tuyến hoặc tường lửa của bạn chuyển tiếp; cổng này có thể khác với cổng UDP của chính máy chủ."
+    }
+  ],
+  "web.admin.settings.network.direct.announcedEndpoints.label": [
+    {
+      "type": 0,
+      "value": "Endpoint được công bố"
+    }
+  ],
   "web.admin.settings.network.direct.congestionControl": [
     {
       "type": 0,
@@ -69548,12 +69986,6 @@
     {
       "type": 0,
       "value": "Thiết bị"
-    }
-  ],
-  "web.admin.settings.network.direct.connected.empty": [
-    {
-      "type": 0,
-      "value": "Không có thiết bị nào kết nối trực tiếp."
     }
   ],
   "web.admin.settings.network.direct.connected.emptyOnThisServer": [
@@ -69750,6 +70182,16 @@
       "value": "address"
     }
   ],
+  "web.admin.settings.network.direct.outsideObservedAt": [
+    {
+      "type": 0,
+      "value": "Kết nối trực tiếp gần nhất từ bên ngoài: "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "web.admin.settings.network.direct.portMapping.description": [
     {
       "type": 0,
@@ -69916,6 +70358,12 @@
     {
       "type": 0,
       "value": "Thiếu quyền NET_ADMIN"
+    }
+  ],
+  "web.admin.settings.network.direct.reason.no_outside_peer": [
+    {
+      "type": 0,
+      "value": "Không có thiết bị bên ngoài nào trong 7 ngày qua"
     }
   ],
   "web.admin.settings.network.direct.reason.not_allowed": [
@@ -71550,6 +71998,12 @@
       "value": "Thêm kênh máy chủ"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.configureEmail": [
+    {
+      "type": 0,
+      "value": "Cài đặt email"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.create": [
     {
       "type": 0,
@@ -71624,6 +72078,12 @@
       "value": "Đăng sự kiện trên toàn máy chủ lên kênh dùng chung mà không lọc theo tài khoản hay quyền truy cập thư viện. URL webhook Discord được đăng dưới dạng embed; các URL HTTPS khác nhận JSON có chữ ký."
     }
   ],
+  "web.admin.settings.notifications.serverChannels.dialogDescriptionEmail": [
+    {
+      "type": 0,
+      "value": "Gửi cảnh báo sự cố nội dung đến một địa chỉ email bằng cài đặt SMTP của máy chủ."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.disabled": [
     {
       "type": 0,
@@ -71664,16 +72124,64 @@
       "value": "”"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.emailAddress": [
+    {
+      "type": 0,
+      "value": "Địa chỉ email"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailIssuesOnlyHint": [
+    {
+      "type": 0,
+      "value": "Kênh email chỉ gửi cảnh báo sự cố nội dung."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailRequired": [
+    {
+      "type": 0,
+      "value": "Cần nhập địa chỉ email"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.empty": [
     {
       "type": 0,
-      "value": "Chưa có kênh máy chủ nào. Tạo một kênh để thông báo nội dung mới và hoạt động yêu cầu."
+      "value": "Chưa có kênh máy chủ nào. Tạo một kênh để thông báo nội dung mới, hoạt động yêu cầu hoặc sự cố nội dung."
     }
   ],
   "web.admin.settings.notifications.serverChannels.enabled": [
     {
       "type": 0,
       "value": "Đã bật"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueCreated": [
+    {
+      "type": 0,
+      "value": "Đã báo cáo sự cố"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueDismissed": [
+    {
+      "type": 0,
+      "value": "Đã bỏ qua sự cố"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueReopened": [
+    {
+      "type": 0,
+      "value": "Đã mở lại sự cố"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueResolved": [
+    {
+      "type": 0,
+      "value": "Đã giải quyết sự cố"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.mediaIssues": [
+    {
+      "type": 0,
+      "value": "Sự cố nội dung"
     }
   ],
   "web.admin.settings.notifications.serverChannels.events.mediaRequests": [
@@ -71752,6 +72260,24 @@
       "value": "status"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetails": [
+    {
+      "type": 0,
+      "value": "Kèm tên người báo cáo và ghi chú"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsBadge": [
+    {
+      "type": 0,
+      "value": "Có kèm thông tin người báo cáo"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsHint": [
+    {
+      "type": 0,
+      "value": "Mặc định tắt. Chỉ gửi tiêu đề, danh mục và trạng thái nếu không bật. Khi bật, người báo cáo sẽ được cho biết báo cáo của họ có thể được chia sẻ với các kênh thông báo."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.lastFailure": [
     {
       "type": 0,
@@ -71764,6 +72290,42 @@
     {
       "type": 0,
       "value": ". Kiểm tra URL webhook."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmail": [
+    {
+      "type": 0,
+      "value": "Lỗi gần nhất: "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". Kiểm tra cài đặt email và địa chỉ người nhận."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmailWhen": [
+    {
+      "type": 0,
+      "value": "Lỗi gần nhất "
+    },
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". Kiểm tra cài đặt email và địa chỉ người nhận."
     }
   ],
   "web.admin.settings.notifications.serverChannels.lastFailureWhen": [
@@ -71832,6 +72394,12 @@
     {
       "type": 0,
       "value": "Đang lưu…"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.smtpNotConfigured": [
+    {
+      "type": 0,
+      "value": "Chưa cấu hình SMTP. Cảnh báo qua email sẽ chờ cho đến khi thiết lập xong việc gửi email."
     }
   ],
   "web.admin.settings.notifications.serverChannels.test": [
@@ -72076,6 +72644,24 @@
           ]
         }
       }
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.type": [
+    {
+      "type": 0,
+      "value": "Loại đích gửi"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeEmail": [
+    {
+      "type": 0,
+      "value": "Email"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeWebhook": [
+    {
+      "type": 0,
+      "value": "Webhook (Discord hoặc loại chung)"
     }
   ],
   "web.admin.settings.notifications.serverChannels.url": [
@@ -83802,6 +84388,18 @@
       "value": "Điểm đánh dấu"
     }
   ],
+  "web.admin.shell.nav.page.metadataManager.description": [
+    {
+      "type": 0,
+      "value": "Sửa thông tin chi tiết và hình ảnh của mọi phim và phim bộ, rồi khóa để giữ nguyên khi làm mới"
+    }
+  ],
+  "web.admin.shell.nav.page.metadataManager.label": [
+    {
+      "type": 0,
+      "value": "Trình quản lý siêu dữ liệu"
+    }
+  ],
   "web.admin.shell.nav.page.nodes.description": [
     {
       "type": 0,
@@ -85693,7 +86291,7 @@
   "web.admin.tasks.task.contribute_markers.description": [
     {
       "type": 0,
-      "value": "Gửi các đoạn mở đầu và đoạn danh đề đủ điều kiện được phát hiện trên máy chủ này đến các nhà cung cấp đã bật chia sẻ tự động, cùng các chỉnh sửa thủ công mà lần lưu không gửi được đến các nhà cung cấp chấp nhận chỉnh sửa."
+      "value": "Gửi các đoạn mở đầu và đoạn danh đề đủ điều kiện được phát hiện trên máy chủ này đến các nhà cung cấp đã bật chia sẻ tự động, đồng thời gửi lại các điểm đánh dấu thủ công mà lần lưu không gửi được."
     }
   ],
   "web.admin.tasks.task.contribute_markers.name": [
@@ -125590,10 +126188,22 @@
       "value": "Cho quản trị viên biết có vấn đề gì. Người khác trên máy chủ này không thấy nội dung này."
     }
   ],
+  "web.issues.report.descriptionChannels": [
+    {
+      "type": 0,
+      "value": "Cho quản trị viên biết có vấn đề gì. Người khác trên máy chủ này không thấy nội dung này trong Silo, nhưng nội dung này cũng được gửi kèm tên của bạn đến các kênh thông báo mà quản trị viên sử dụng."
+    }
+  ],
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
       "value": "Cho quản trị viên biết có vấn đề gì. Người khác trên máy chủ này không thấy nội dung này. Nội dung này cũng được gửi kèm tên của bạn đến công cụ theo dõi sự cố mà quản trị viên sử dụng."
+    }
+  ],
+  "web.issues.report.descriptionTrackerAndChannels": [
+    {
+      "type": 0,
+      "value": "Cho quản trị viên biết có vấn đề gì. Người khác trên máy chủ này không thấy nội dung này trong Silo, nhưng nội dung này cũng được gửi kèm tên của bạn đến công cụ theo dõi sự cố và các kênh thông báo mà quản trị viên sử dụng."
     }
   ],
   "web.issues.report.error.disabled": [
@@ -126949,6 +127559,28 @@
       "value": "Thời lượng (phút)"
     }
   ],
+  "web.item.editMetadata.saveBar.label": [
+    {
+      "type": 0,
+      "value": "Thay đổi chưa lưu cho "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.item.editMetadata.saveBar.saveShort": [
+    {
+      "type": 0,
+      "value": "Lưu"
+    }
+  ],
+  "web.item.editMetadata.saveBar.title": [
+    {
+      "type": 0,
+      "value": "Thay đổi chưa lưu"
+    }
+  ],
   "web.item.editMetadata.saveChanges": [
     {
       "type": 0,
@@ -127945,6 +128577,12 @@
       "value": "Áp dụng áp phích"
     }
   ],
+  "web.item.images.applyStill": [
+    {
+      "type": 0,
+      "value": "Áp dụng ảnh tĩnh"
+    }
+  ],
   "web.item.images.backdrops": [
     {
       "type": 0,
@@ -128015,6 +128653,12 @@
       "value": "Chỉ thấy một áp phích? Kiểm tra bản cập nhật plugin và cập nhật TMDB và TVDB để tải đầy đủ ảnh minh họa của mùa."
     }
   ],
+  "web.item.images.stills": [
+    {
+      "type": 0,
+      "value": "Ảnh tĩnh"
+    }
+  ],
   "web.item.images.textless": [
     {
       "type": 0,
@@ -128049,6 +128693,12 @@
     {
       "type": 0,
       "value": "Tải lên áp phích"
+    }
+  ],
+  "web.item.images.uploadStill": [
+    {
+      "type": 0,
+      "value": "Tải lên ảnh tĩnh"
     }
   ],
   "web.item.images.uploading": [
@@ -130435,6 +131085,18 @@
     {
       "type": 0,
       "value": "Không thể lưu điểm đánh dấu"
+    }
+  ],
+  "web.metadataManager.page.subtitle": [
+    {
+      "type": 0,
+      "value": "Sửa thông tin chi tiết của phim và phim bộ trong thư viện của bạn, rồi khóa những gì cần giữ nguyên khi làm mới."
+    }
+  ],
+  "web.metadataManager.page.title": [
+    {
+      "type": 0,
+      "value": "Trình quản lý siêu dữ liệu"
     }
   ],
   "web.notifications.inbox.dayOlder": [
@@ -145270,13 +145932,13 @@
   "web.settings.notifications.episodes.enableHint": [
     {
       "type": 0,
-      "value": "Công tắc chính cho hồ sơ này"
+      "value": "Công tắc chính cho hồ sơ này, bao gồm cả cập nhật về sự cố đã báo cáo"
     }
   ],
   "web.settings.notifications.episodes.nextUpDescription": [
     {
       "type": 0,
-      "value": "Nhận thông báo khi có tập mới của phim bộ bạn đã xem hết, hoặc khi một nội dung bạn đã thêm vào danh sách xem hay đã yêu cầu được bổ sung."
+      "value": "Nhận thông báo khi có tập mới của phim bộ bạn đã xem hết, khi một nội dung bạn đã thêm vào danh sách xem hay đã yêu cầu được bổ sung, hoặc khi quản trị viên cập nhật sự cố nội dung bạn đã báo cáo."
     }
   ],
   "web.settings.notifications.episodes.seriesLink": [
@@ -145557,6 +146219,12 @@
     {
       "type": 0,
       "value": "Yêu thích"
+    }
+  ],
+  "web.settings.notifications.reason.issues": [
+    {
+      "type": 0,
+      "value": "Sự cố đã báo cáo"
     }
   ],
   "web.settings.notifications.reason.nextUp": [
@@ -153891,6 +154559,12 @@
     {
       "type": 0,
       "value": "Điều hướng chính"
+    }
+  ],
+  "web.shell.sidebar.metadataManager": [
+    {
+      "type": 0,
+      "value": "Trình quản lý siêu dữ liệu"
     }
   ],
   "web.shell.sidebar.notifications": [

@@ -32845,6 +32845,12 @@
       "value": "Historial de marques"
     }
   ],
+  "web.admin.common.title.header.metadata": [
+    {
+      "type": 0,
+      "value": "Gestor de metadades"
+    }
+  ],
   "web.admin.common.title.header.nodes": [
     {
       "type": 0,
@@ -33047,6 +33053,12 @@
     {
       "type": 0,
       "value": "Administració: historial de marques"
+    }
+  ],
+  "web.admin.common.title.tab.metadata": [
+    {
+      "type": 0,
+      "value": "Administració · Gestor de metadades"
     }
   ],
   "web.admin.common.title.tab.nodes": [
@@ -60581,6 +60593,420 @@
       "value": "La connexió del proveïdor de marcadors funciona correctament"
     }
   ],
+  "web.admin.metadata.allLibraries": [
+    {
+      "type": 0,
+      "value": "Totes les biblioteques"
+    }
+  ],
+  "web.admin.metadata.artwork.allLocked": [
+    {
+      "type": 0,
+      "value": "Totes les imatges estan bloquejades."
+    }
+  ],
+  "web.admin.metadata.artwork.allLockedShow": [
+    {
+      "type": 0,
+      "value": "Totes les imatges estan bloquejades, incloses les de les temporades i els episodis."
+    }
+  ],
+  "web.admin.metadata.artwork.backdrop": [
+    {
+      "type": 0,
+      "value": "Fons"
+    }
+  ],
+  "web.admin.metadata.artwork.change": [
+    {
+      "type": 0,
+      "value": "Canvia"
+    }
+  ],
+  "web.admin.metadata.artwork.intro": [
+    {
+      "type": 0,
+      "value": "Bloqueja una imatge per conservar-la quan s’actualitzin les metadades. Triar o penjar una imatge la bloqueja."
+    }
+  ],
+  "web.admin.metadata.artwork.lockAll": [
+    {
+      "type": 0,
+      "value": "Bloqueja totes les imatges"
+    }
+  ],
+  "web.admin.metadata.artwork.logo": [
+    {
+      "type": 0,
+      "value": "Logotip"
+    }
+  ],
+  "web.admin.metadata.artwork.movie": [
+    {
+      "type": 0,
+      "value": "Imatges de la pel·lícula"
+    }
+  ],
+  "web.admin.metadata.artwork.none": [
+    {
+      "type": 0,
+      "value": "Cap"
+    }
+  ],
+  "web.admin.metadata.artwork.poster": [
+    {
+      "type": 0,
+      "value": "Pòster"
+    }
+  ],
+  "web.admin.metadata.artwork.seasonBackdrops": [
+    {
+      "type": 0,
+      "value": "Fons de les temporades"
+    }
+  ],
+  "web.admin.metadata.artwork.seasonPosters": [
+    {
+      "type": 0,
+      "value": "Pòsters de les temporades"
+    }
+  ],
+  "web.admin.metadata.artwork.show": [
+    {
+      "type": 0,
+      "value": "Imatges de la sèrie"
+    }
+  ],
+  "web.admin.metadata.artwork.unlockAll": [
+    {
+      "type": 0,
+      "value": "Desbloqueja totes les imatges"
+    }
+  ],
+  "web.admin.metadata.back": [
+    {
+      "type": 0,
+      "value": "Tots els títols"
+    }
+  ],
+  "web.admin.metadata.changeArtwork": [
+    {
+      "type": 0,
+      "value": "Canvia les imatges"
+    }
+  ],
+  "web.admin.metadata.changeStill": [
+    {
+      "type": 0,
+      "value": "Canvia el fotograma"
+    }
+  ],
+  "web.admin.metadata.count": [
+    {
+      "type": 0,
+      "value": "Títols: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.countMore": [
+    {
+      "type": 0,
+      "value": "Títols: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "+"
+    }
+  ],
+  "web.admin.metadata.editEpisode": [
+    {
+      "type": 0,
+      "value": "Edita l’episodi"
+    }
+  ],
+  "web.admin.metadata.editSeason": [
+    {
+      "type": 0,
+      "value": "Edita la temporada"
+    }
+  ],
+  "web.admin.metadata.empty.body": [
+    {
+      "type": 0,
+      "value": "Edita’n el text i les imatges, i bloqueja el que canviïs perquè una actualització de les metadades ho conservi."
+    }
+  ],
+  "web.admin.metadata.empty.title": [
+    {
+      "type": 0,
+      "value": "Tria una pel·lícula o una sèrie"
+    }
+  ],
+  "web.admin.metadata.episodeCount": [
+    {
+      "type": 0,
+      "value": "Episodis: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.episodeFallback": [
+    {
+      "type": 0,
+      "value": "Episodi "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    }
+  ],
+  "web.admin.metadata.episodeNumber": [
+    {
+      "type": 0,
+      "value": "E"
+    },
+    {
+      "type": 1,
+      "value": "number"
+    }
+  ],
+  "web.admin.metadata.episodes": [
+    {
+      "type": 0,
+      "value": "Episodis"
+    }
+  ],
+  "web.admin.metadata.filter.all": [
+    {
+      "type": 0,
+      "value": "Tot"
+    }
+  ],
+  "web.admin.metadata.filter.locked": [
+    {
+      "type": 0,
+      "value": "Amb bloquejos"
+    }
+  ],
+  "web.admin.metadata.filter.missingArtwork": [
+    {
+      "type": 0,
+      "value": "Falten imatges"
+    }
+  ],
+  "web.admin.metadata.filter.movies": [
+    {
+      "type": 0,
+      "value": "Pel·lícules"
+    }
+  ],
+  "web.admin.metadata.filter.shows": [
+    {
+      "type": 0,
+      "value": "Sèries"
+    }
+  ],
+  "web.admin.metadata.library": [
+    {
+      "type": 0,
+      "value": "Biblioteca"
+    }
+  ],
+  "web.admin.metadata.listFailed": [
+    {
+      "type": 0,
+      "value": "No s’han pogut carregar els títols."
+    }
+  ],
+  "web.admin.metadata.loadFailed": [
+    {
+      "type": 0,
+      "value": "No s’ha pogut carregar aquest títol."
+    }
+  ],
+  "web.admin.metadata.loading": [
+    {
+      "type": 0,
+      "value": "S’està carregant…"
+    }
+  ],
+  "web.admin.metadata.lock.inheritedHint": [
+    {
+      "type": 0,
+      "value": "Bloquejada per «Bloqueja totes les imatges»"
+    }
+  ],
+  "web.admin.metadata.lock.locked": [
+    {
+      "type": 0,
+      "value": "Bloquejada"
+    }
+  ],
+  "web.admin.metadata.lock.lockedHint": [
+    {
+      "type": 0,
+      "value": "Bloquejada: les actualitzacions conserven aquesta imatge. Fes clic per desbloquejar-la."
+    }
+  ],
+  "web.admin.metadata.lock.slot": [
+    {
+      "type": 0,
+      "value": "Bloqueja "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.metadata.lock.still": [
+    {
+      "type": 0,
+      "value": "Bloqueja el fotograma"
+    }
+  ],
+  "web.admin.metadata.lock.stillLockedHint": [
+    {
+      "type": 0,
+      "value": "Bloquejat: les actualitzacions conserven aquest fotograma. Fes clic per desbloquejar-lo."
+    }
+  ],
+  "web.admin.metadata.lock.stillUnlockedHint": [
+    {
+      "type": 0,
+      "value": "Desbloquejat: una actualització pot substituir aquest fotograma. Fes clic per bloquejar-lo."
+    }
+  ],
+  "web.admin.metadata.lock.unlockedHint": [
+    {
+      "type": 0,
+      "value": "Desbloquejada: una actualització pot substituir aquesta imatge. Fes clic per bloquejar-la."
+    }
+  ],
+  "web.admin.metadata.lockCount": [
+    {
+      "type": 0,
+      "value": "Bloquejats: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.lockedFields": [
+    {
+      "type": 0,
+      "value": "Camps bloquejats: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.noLocks": [
+    {
+      "type": 0,
+      "value": "Cap camp bloquejat"
+    }
+  ],
+  "web.admin.metadata.noMatches": [
+    {
+      "type": 0,
+      "value": "Cap títol coincideix amb aquests filtres."
+    }
+  ],
+  "web.admin.metadata.noOverview": [
+    {
+      "type": 0,
+      "value": "Sense sinopsi."
+    }
+  ],
+  "web.admin.metadata.noSeasons": [
+    {
+      "type": 0,
+      "value": "Aquesta sèrie encara no té temporades."
+    }
+  ],
+  "web.admin.metadata.openTitle": [
+    {
+      "type": 0,
+      "value": "Obre la pàgina del títol"
+    }
+  ],
+  "web.admin.metadata.page.subtitle": [
+    {
+      "type": 0,
+      "value": "Edita els detalls i les imatges de totes les pel·lícules i sèries, i bloqueja el que una actualització hagi de conservar."
+    }
+  ],
+  "web.admin.metadata.page.title": [
+    {
+      "type": 0,
+      "value": "Gestor de metadades"
+    }
+  ],
+  "web.admin.metadata.refresh": [
+    {
+      "type": 0,
+      "value": "Actualitza les metadades"
+    }
+  ],
+  "web.admin.metadata.retry": [
+    {
+      "type": 0,
+      "value": "Torna-ho a provar"
+    }
+  ],
+  "web.admin.metadata.search": [
+    {
+      "type": 0,
+      "value": "Cerca títols"
+    }
+  ],
+  "web.admin.metadata.tab.artwork": [
+    {
+      "type": 0,
+      "value": "Imatges"
+    }
+  ],
+  "web.admin.metadata.tab.details": [
+    {
+      "type": 0,
+      "value": "Detalls"
+    }
+  ],
+  "web.admin.metadata.tab.seasons": [
+    {
+      "type": 0,
+      "value": "Temporades i episodis"
+    }
+  ],
+  "web.admin.metadata.type.movie": [
+    {
+      "type": 0,
+      "value": "Pel·lícula"
+    }
+  ],
+  "web.admin.metadata.type.show": [
+    {
+      "type": 0,
+      "value": "Sèrie"
+    }
+  ],
+  "web.admin.metadata.unmatched": [
+    {
+      "type": 0,
+      "value": "Sense coincidència"
+    }
+  ],
   "web.admin.nodes.backend.devicesInaccessible": [
     {
       "type": 0,
@@ -76625,6 +77051,18 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.description": [
+    {
+      "type": 0,
+      "value": "Adreces addicionals que els dispositius poden provar per accedir directament a aquest servidor: fins a vuit entrades host:port, separades per comes, com a adreces IP o noms DNS. Utilitza el port extern que reenvia l’encaminador o el tallafoc; pot ser diferent del port UDP del mateix servidor."
+    }
+  ],
+  "web.admin.settings.network.direct.announcedEndpoints.label": [
+    {
+      "type": 0,
+      "value": "Punts de connexió anunciats"
+    }
+  ],
   "web.admin.settings.network.direct.congestionControl": [
     {
       "type": 0,
@@ -76651,12 +77089,6 @@
     {
       "type": 0,
       "value": "Dispositiu"
-    }
-  ],
-  "web.admin.settings.network.direct.connected.empty": [
-    {
-      "type": 0,
-      "value": "No hi ha cap dispositiu connectat directament."
     }
   ],
   "web.admin.settings.network.direct.connected.emptyOnThisServer": [
@@ -76853,6 +77285,16 @@
       "value": "address"
     }
   ],
+  "web.admin.settings.network.direct.outsideObservedAt": [
+    {
+      "type": 0,
+      "value": "Última connexió directa des de fora: "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "web.admin.settings.network.direct.portMapping.description": [
     {
       "type": 0,
@@ -77019,6 +77461,12 @@
     {
       "type": 0,
       "value": "Falta la capacitat NET_ADMIN"
+    }
+  ],
+  "web.admin.settings.network.direct.reason.no_outside_peer": [
+    {
+      "type": 0,
+      "value": "Cap dispositiu de fora en els últims 7 dies"
     }
   ],
   "web.admin.settings.network.direct.reason.not_allowed": [
@@ -78653,6 +79101,12 @@
       "value": "Afegeix un canal del servidor"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.configureEmail": [
+    {
+      "type": 0,
+      "value": "Configuració del correu electrònic"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.create": [
     {
       "type": 0,
@@ -78727,6 +79181,12 @@
       "value": "Publica esdeveniments de tot el servidor en un canal compartit sense filtrar per compte ni per accés a les biblioteques. Les URL de webhook de Discord es publiquen com a embeds; altres URL HTTPS reben JSON signat."
     }
   ],
+  "web.admin.settings.notifications.serverChannels.dialogDescriptionEmail": [
+    {
+      "type": 0,
+      "value": "Envia avisos d’incidències multimèdia a una adreça de correu electrònic amb la configuració SMTP del servidor."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.disabled": [
     {
       "type": 0,
@@ -78767,16 +79227,64 @@
       "value": "»"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.emailAddress": [
+    {
+      "type": 0,
+      "value": "Adreça de correu electrònic"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailIssuesOnlyHint": [
+    {
+      "type": 0,
+      "value": "Els canals de correu electrònic només envien avisos d’incidències multimèdia."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailRequired": [
+    {
+      "type": 0,
+      "value": "Cal una adreça de correu electrònic"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.empty": [
     {
       "type": 0,
-      "value": "Encara no hi ha cap canal del servidor. Crea’n un per difondre el contingut nou i l’activitat de les sol·licituds."
+      "value": "Encara no hi ha cap canal del servidor. Crea’n un per difondre el contingut nou, l’activitat de les sol·licituds o les incidències multimèdia."
     }
   ],
   "web.admin.settings.notifications.serverChannels.enabled": [
     {
       "type": 0,
       "value": "Activat"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueCreated": [
+    {
+      "type": 0,
+      "value": "Incidència informada"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueDismissed": [
+    {
+      "type": 0,
+      "value": "Incidència descartada"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueReopened": [
+    {
+      "type": 0,
+      "value": "Incidència reoberta"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueResolved": [
+    {
+      "type": 0,
+      "value": "Incidència resolta"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.mediaIssues": [
+    {
+      "type": 0,
+      "value": "Incidències multimèdia"
     }
   ],
   "web.admin.settings.notifications.serverChannels.events.mediaRequests": [
@@ -78855,6 +79363,24 @@
       "value": "status"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetails": [
+    {
+      "type": 0,
+      "value": "Inclou el nom i la nota de qui informa"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsBadge": [
+    {
+      "type": 0,
+      "value": "Inclou les dades de qui informa"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsHint": [
+    {
+      "type": 0,
+      "value": "Desactivat per defecte. Si no s’activa, només s’envia el títol, la categoria i l’estat. Mentre està activat, s’avisa qui informa que l’informe es pot compartir amb els canals de notificacions."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.lastFailure": [
     {
       "type": 0,
@@ -78867,6 +79393,42 @@
     {
       "type": 0,
       "value": ". Comprova l’URL del webhook."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmail": [
+    {
+      "type": 0,
+      "value": "Últim error: "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". Comprova la configuració del correu electrònic i l’adreça del destinatari."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmailWhen": [
+    {
+      "type": 0,
+      "value": "Últim error ("
+    },
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": "): "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". Comprova la configuració del correu electrònic i l’adreça del destinatari."
     }
   ],
   "web.admin.settings.notifications.serverChannels.lastFailureWhen": [
@@ -78935,6 +79497,12 @@
     {
       "type": 0,
       "value": "S’està desant…"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.smtpNotConfigured": [
+    {
+      "type": 0,
+      "value": "L’SMTP no està configurat. Els avisos per correu electrònic s’esperaran fins que es configuri l’enviament de correu."
     }
   ],
   "web.admin.settings.notifications.serverChannels.test": [
@@ -79179,6 +79747,24 @@
           ]
         }
       }
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.type": [
+    {
+      "type": 0,
+      "value": "Tipus de destinació"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeEmail": [
+    {
+      "type": 0,
+      "value": "Correu electrònic"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeWebhook": [
+    {
+      "type": 0,
+      "value": "Webhook (Discord o genèric)"
     }
   ],
   "web.admin.settings.notifications.serverChannels.url": [
@@ -91084,6 +91670,18 @@
       "value": "Marcadors"
     }
   ],
+  "web.admin.shell.nav.page.metadataManager.description": [
+    {
+      "type": 0,
+      "value": "Edita els detalls i les imatges de totes les pel·lícules i sèries, i bloqueja’ls perquè les actualitzacions no els canviïn"
+    }
+  ],
+  "web.admin.shell.nav.page.metadataManager.label": [
+    {
+      "type": 0,
+      "value": "Gestor de metadades"
+    }
+  ],
   "web.admin.shell.nav.page.nodes.description": [
     {
       "type": 0,
@@ -93029,7 +93627,7 @@
   "web.admin.tasks.task.contribute_markers.description": [
     {
       "type": 0,
-      "value": "Envia les introduccions i els crèdits aptes detectats en aquest servidor als proveïdors que tenen activada la compartició automàtica, i les correccions manuals que no s’han pogut lliurar en desar-les als proveïdors que accepten correccions."
+      "value": "Envia les introduccions i els crèdits aptes detectats en aquest servidor als proveïdors que tenen activada la compartició automàtica, i torna a enviar els marcadors manuals que no s’han pogut lliurar en desar-los."
     }
   ],
   "web.admin.tasks.task.contribute_markers.name": [
@@ -136507,10 +137105,22 @@
       "value": "Explica als administradors quin és el problema. Les altres persones d’aquest servidor no ho veuen."
     }
   ],
+  "web.issues.report.descriptionChannels": [
+    {
+      "type": 0,
+      "value": "Explica als administradors quin és el problema. Les altres persones d’aquest servidor no ho veuen a Silo, però també s’envia, amb el teu nom, als canals de notificacions que utilitzen els administradors."
+    }
+  ],
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
       "value": "Explica als administradors quin és el problema. Les altres persones d’aquest servidor no ho veuen. També s’envia, amb el teu nom, al gestor d’incidències que utilitzen els administradors."
+    }
+  ],
+  "web.issues.report.descriptionTrackerAndChannels": [
+    {
+      "type": 0,
+      "value": "Explica als administradors quin és el problema. Les altres persones d’aquest servidor no ho veuen a Silo, però també s’envia, amb el teu nom, al gestor d’incidències i als canals de notificacions que utilitzen els administradors."
     }
   ],
   "web.issues.report.error.disabled": [
@@ -137961,6 +138571,28 @@
       "value": "Durada (min)"
     }
   ],
+  "web.item.editMetadata.saveBar.label": [
+    {
+      "type": 0,
+      "value": "Canvis sense desar: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.item.editMetadata.saveBar.saveShort": [
+    {
+      "type": 0,
+      "value": "Desa"
+    }
+  ],
+  "web.item.editMetadata.saveBar.title": [
+    {
+      "type": 0,
+      "value": "Canvis sense desar"
+    }
+  ],
   "web.item.editMetadata.saveChanges": [
     {
       "type": 0,
@@ -139069,6 +139701,12 @@
       "value": "Aplica el pòster"
     }
   ],
+  "web.item.images.applyStill": [
+    {
+      "type": 0,
+      "value": "Aplica el fotograma"
+    }
+  ],
   "web.item.images.backdrops": [
     {
       "type": 0,
@@ -139139,6 +139777,12 @@
       "value": "Només veus un pòster? Comprova si hi ha actualitzacions dels connectors i actualitza TMDB i TVDB per carregar les galeries completes d’imatges de la temporada."
     }
   ],
+  "web.item.images.stills": [
+    {
+      "type": 0,
+      "value": "Fotogrames"
+    }
+  ],
   "web.item.images.textless": [
     {
       "type": 0,
@@ -139173,6 +139817,12 @@
     {
       "type": 0,
       "value": "Penja un pòster"
+    }
+  ],
+  "web.item.images.uploadStill": [
+    {
+      "type": 0,
+      "value": "Penja un fotograma"
     }
   ],
   "web.item.images.uploading": [
@@ -141719,6 +142369,18 @@
     {
       "type": 0,
       "value": "No s’han pogut desar els marcadors"
+    }
+  ],
+  "web.metadataManager.page.subtitle": [
+    {
+      "type": 0,
+      "value": "Edita els detalls de les pel·lícules i sèries de les teves biblioteques, i bloqueja el que una actualització hagi de conservar."
+    }
+  ],
+  "web.metadataManager.page.title": [
+    {
+      "type": 0,
+      "value": "Gestor de metadades"
     }
   ],
   "web.notifications.inbox.dayOlder": [
@@ -157494,13 +158156,13 @@
   "web.settings.notifications.episodes.enableHint": [
     {
       "type": 0,
-      "value": "Interruptor general per a aquest perfil"
+      "value": "Interruptor general per a aquest perfil, incloses les actualitzacions de les incidències informades"
     }
   ],
   "web.settings.notifications.episodes.nextUpDescription": [
     {
       "type": 0,
-      "value": "Rep una notificació quan arribi un episodi nou d’una sèrie que portes al dia, o quan arribi un títol que has afegit a la llista per veure o que has sol·licitat."
+      "value": "Rep una notificació quan arribi un episodi nou d’una sèrie que portes al dia, quan arribi un títol que has afegit a la llista per veure o que has sol·licitat, o quan un administrador actualitzi una incidència multimèdia que has informat."
     }
   ],
   "web.settings.notifications.episodes.seriesLink": [
@@ -157781,6 +158443,12 @@
     {
       "type": 0,
       "value": "Preferits"
+    }
+  ],
+  "web.settings.notifications.reason.issues": [
+    {
+      "type": 0,
+      "value": "Incidències informades"
     }
   ],
   "web.settings.notifications.reason.nextUp": [
@@ -166438,6 +167106,12 @@
     {
       "type": 0,
       "value": "Navegació principal"
+    }
+  ],
+  "web.shell.sidebar.metadataManager": [
+    {
+      "type": 0,
+      "value": "Gestor de metadades"
     }
   ],
   "web.shell.sidebar.notifications": [

@@ -27211,6 +27211,12 @@
       "value": "마커 기록"
     }
   ],
+  "web.admin.common.title.header.metadata": [
+    {
+      "type": 0,
+      "value": "메타데이터 관리자"
+    }
+  ],
   "web.admin.common.title.header.nodes": [
     {
       "type": 0,
@@ -27413,6 +27419,12 @@
     {
       "type": 0,
       "value": "관리자 마커 기록"
+    }
+  ],
+  "web.admin.common.title.tab.metadata": [
+    {
+      "type": 0,
+      "value": "관리: 메타데이터 관리자"
     }
   ],
   "web.admin.common.title.tab.nodes": [
@@ -48672,6 +48684,420 @@
       "value": "마커 제공자 연결에 성공했어요."
     }
   ],
+  "web.admin.metadata.allLibraries": [
+    {
+      "type": 0,
+      "value": "모든 라이브러리"
+    }
+  ],
+  "web.admin.metadata.artwork.allLocked": [
+    {
+      "type": 0,
+      "value": "모든 아트워크가 잠겨 있어요."
+    }
+  ],
+  "web.admin.metadata.artwork.allLockedShow": [
+    {
+      "type": 0,
+      "value": "시즌과 에피소드를 포함한 모든 아트워크가 잠겨 있어요."
+    }
+  ],
+  "web.admin.metadata.artwork.backdrop": [
+    {
+      "type": 0,
+      "value": "배경 이미지"
+    }
+  ],
+  "web.admin.metadata.artwork.change": [
+    {
+      "type": 0,
+      "value": "변경"
+    }
+  ],
+  "web.admin.metadata.artwork.intro": [
+    {
+      "type": 0,
+      "value": "이미지를 잠그면 메타데이터를 새로고침해도 유지돼요. 이미지를 선택하거나 업로드하면 잠겨요."
+    }
+  ],
+  "web.admin.metadata.artwork.lockAll": [
+    {
+      "type": 0,
+      "value": "아트워크 모두 잠금"
+    }
+  ],
+  "web.admin.metadata.artwork.logo": [
+    {
+      "type": 0,
+      "value": "로고"
+    }
+  ],
+  "web.admin.metadata.artwork.movie": [
+    {
+      "type": 0,
+      "value": "영화 아트워크"
+    }
+  ],
+  "web.admin.metadata.artwork.none": [
+    {
+      "type": 0,
+      "value": "없음"
+    }
+  ],
+  "web.admin.metadata.artwork.poster": [
+    {
+      "type": 0,
+      "value": "포스터"
+    }
+  ],
+  "web.admin.metadata.artwork.seasonBackdrops": [
+    {
+      "type": 0,
+      "value": "시즌 배경 이미지"
+    }
+  ],
+  "web.admin.metadata.artwork.seasonPosters": [
+    {
+      "type": 0,
+      "value": "시즌 포스터"
+    }
+  ],
+  "web.admin.metadata.artwork.show": [
+    {
+      "type": 0,
+      "value": "시리즈 아트워크"
+    }
+  ],
+  "web.admin.metadata.artwork.unlockAll": [
+    {
+      "type": 0,
+      "value": "아트워크 모두 잠금 해제"
+    }
+  ],
+  "web.admin.metadata.back": [
+    {
+      "type": 0,
+      "value": "모든 작품"
+    }
+  ],
+  "web.admin.metadata.changeArtwork": [
+    {
+      "type": 0,
+      "value": "아트워크 변경"
+    }
+  ],
+  "web.admin.metadata.changeStill": [
+    {
+      "type": 0,
+      "value": "스틸컷 변경"
+    }
+  ],
+  "web.admin.metadata.count": [
+    {
+      "type": 0,
+      "value": "작품: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.countMore": [
+    {
+      "type": 0,
+      "value": "작품: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "+"
+    }
+  ],
+  "web.admin.metadata.editEpisode": [
+    {
+      "type": 0,
+      "value": "에피소드 편집"
+    }
+  ],
+  "web.admin.metadata.editSeason": [
+    {
+      "type": 0,
+      "value": "시즌 편집"
+    }
+  ],
+  "web.admin.metadata.empty.body": [
+    {
+      "type": 0,
+      "value": "텍스트와 아트워크를 편집하고, 변경한 내용을 잠가서 메타데이터를 새로고침해도 유지되게 하세요."
+    }
+  ],
+  "web.admin.metadata.empty.title": [
+    {
+      "type": 0,
+      "value": "영화 또는 시리즈를 선택하세요"
+    }
+  ],
+  "web.admin.metadata.episodeCount": [
+    {
+      "type": 0,
+      "value": "에피소드: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.episodeFallback": [
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": "화"
+    }
+  ],
+  "web.admin.metadata.episodeNumber": [
+    {
+      "type": 0,
+      "value": "E"
+    },
+    {
+      "type": 1,
+      "value": "number"
+    }
+  ],
+  "web.admin.metadata.episodes": [
+    {
+      "type": 0,
+      "value": "에피소드"
+    }
+  ],
+  "web.admin.metadata.filter.all": [
+    {
+      "type": 0,
+      "value": "전체"
+    }
+  ],
+  "web.admin.metadata.filter.locked": [
+    {
+      "type": 0,
+      "value": "잠금 있음"
+    }
+  ],
+  "web.admin.metadata.filter.missingArtwork": [
+    {
+      "type": 0,
+      "value": "아트워크 없음"
+    }
+  ],
+  "web.admin.metadata.filter.movies": [
+    {
+      "type": 0,
+      "value": "영화"
+    }
+  ],
+  "web.admin.metadata.filter.shows": [
+    {
+      "type": 0,
+      "value": "시리즈"
+    }
+  ],
+  "web.admin.metadata.library": [
+    {
+      "type": 0,
+      "value": "라이브러리"
+    }
+  ],
+  "web.admin.metadata.listFailed": [
+    {
+      "type": 0,
+      "value": "작품을 불러올 수 없어요."
+    }
+  ],
+  "web.admin.metadata.loadFailed": [
+    {
+      "type": 0,
+      "value": "이 작품을 불러올 수 없어요."
+    }
+  ],
+  "web.admin.metadata.loading": [
+    {
+      "type": 0,
+      "value": "불러오는 중…"
+    }
+  ],
+  "web.admin.metadata.lock.inheritedHint": [
+    {
+      "type": 0,
+      "value": "“아트워크 모두 잠금”으로 잠김"
+    }
+  ],
+  "web.admin.metadata.lock.locked": [
+    {
+      "type": 0,
+      "value": "잠김"
+    }
+  ],
+  "web.admin.metadata.lock.lockedHint": [
+    {
+      "type": 0,
+      "value": "잠김: 새로고침해도 이 이미지가 유지돼요. 클릭하면 잠금이 해제돼요."
+    }
+  ],
+  "web.admin.metadata.lock.slot": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 잠금"
+    }
+  ],
+  "web.admin.metadata.lock.still": [
+    {
+      "type": 0,
+      "value": "스틸컷 잠금"
+    }
+  ],
+  "web.admin.metadata.lock.stillLockedHint": [
+    {
+      "type": 0,
+      "value": "잠김: 새로고침해도 이 스틸컷이 유지돼요. 클릭하면 잠금이 해제돼요."
+    }
+  ],
+  "web.admin.metadata.lock.stillUnlockedHint": [
+    {
+      "type": 0,
+      "value": "잠금 해제됨: 새로고침하면 이 스틸컷이 바뀔 수 있어요. 클릭하면 잠겨요."
+    }
+  ],
+  "web.admin.metadata.lock.unlockedHint": [
+    {
+      "type": 0,
+      "value": "잠금 해제됨: 새로고침하면 이 이미지가 바뀔 수 있어요. 클릭하면 잠겨요."
+    }
+  ],
+  "web.admin.metadata.lockCount": [
+    {
+      "type": 0,
+      "value": "잠김: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.lockedFields": [
+    {
+      "type": 0,
+      "value": "잠긴 필드: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.noLocks": [
+    {
+      "type": 0,
+      "value": "잠긴 필드 없음"
+    }
+  ],
+  "web.admin.metadata.noMatches": [
+    {
+      "type": 0,
+      "value": "이 필터와 일치하는 작품이 없어요."
+    }
+  ],
+  "web.admin.metadata.noOverview": [
+    {
+      "type": 0,
+      "value": "개요가 없어요."
+    }
+  ],
+  "web.admin.metadata.noSeasons": [
+    {
+      "type": 0,
+      "value": "이 시리즈에는 아직 시즌이 없어요."
+    }
+  ],
+  "web.admin.metadata.openTitle": [
+    {
+      "type": 0,
+      "value": "작품 페이지 열기"
+    }
+  ],
+  "web.admin.metadata.page.subtitle": [
+    {
+      "type": 0,
+      "value": "모든 영화와 시리즈의 세부 정보와 아트워크를 편집하고, 새로고침해도 유지할 항목을 잠그세요."
+    }
+  ],
+  "web.admin.metadata.page.title": [
+    {
+      "type": 0,
+      "value": "메타데이터 관리자"
+    }
+  ],
+  "web.admin.metadata.refresh": [
+    {
+      "type": 0,
+      "value": "메타데이터 새로고침"
+    }
+  ],
+  "web.admin.metadata.retry": [
+    {
+      "type": 0,
+      "value": "다시 시도"
+    }
+  ],
+  "web.admin.metadata.search": [
+    {
+      "type": 0,
+      "value": "작품 검색"
+    }
+  ],
+  "web.admin.metadata.tab.artwork": [
+    {
+      "type": 0,
+      "value": "아트워크"
+    }
+  ],
+  "web.admin.metadata.tab.details": [
+    {
+      "type": 0,
+      "value": "세부 정보"
+    }
+  ],
+  "web.admin.metadata.tab.seasons": [
+    {
+      "type": 0,
+      "value": "시즌 및 에피소드"
+    }
+  ],
+  "web.admin.metadata.type.movie": [
+    {
+      "type": 0,
+      "value": "영화"
+    }
+  ],
+  "web.admin.metadata.type.show": [
+    {
+      "type": 0,
+      "value": "시리즈"
+    }
+  ],
+  "web.admin.metadata.unmatched": [
+    {
+      "type": 0,
+      "value": "매칭 안 됨"
+    }
+  ],
   "web.admin.nodes.backend.devicesInaccessible": [
     {
       "type": 0,
@@ -62646,6 +63072,18 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.description": [
+    {
+      "type": 0,
+      "value": "기기가 이 서버에 직접 연결을 시도할 수 있는 추가 주소예요. host:port 항목을 최대 8개까지 쉼표로 구분해 IP 주소나 DNS 이름으로 입력하세요. 라우터나 방화벽이 포워딩하는 외부 포트를 사용하세요. 이 포트는 서버 자체의 UDP 포트와 다를 수 있어요."
+    }
+  ],
+  "web.admin.settings.network.direct.announcedEndpoints.label": [
+    {
+      "type": 0,
+      "value": "공개 엔드포인트"
+    }
+  ],
   "web.admin.settings.network.direct.congestionControl": [
     {
       "type": 0,
@@ -62672,12 +63110,6 @@
     {
       "type": 0,
       "value": "기기"
-    }
-  ],
-  "web.admin.settings.network.direct.connected.empty": [
-    {
-      "type": 0,
-      "value": "직접 연결된 기기가 없어요."
     }
   ],
   "web.admin.settings.network.direct.connected.emptyOnThisServer": [
@@ -62878,6 +63310,16 @@
       "value": "address"
     }
   ],
+  "web.admin.settings.network.direct.outsideObservedAt": [
+    {
+      "type": 0,
+      "value": "외부에서 마지막으로 직접 연결한 시간: "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "web.admin.settings.network.direct.portMapping.description": [
     {
       "type": 0,
@@ -63044,6 +63486,12 @@
     {
       "type": 0,
       "value": "NET_ADMIN 권한 없음"
+    }
+  ],
+  "web.admin.settings.network.direct.reason.no_outside_peer": [
+    {
+      "type": 0,
+      "value": "최근 7일 동안 연결한 외부 기기 없음"
     }
   ],
   "web.admin.settings.network.direct.reason.not_allowed": [
@@ -64666,6 +65114,12 @@
       "value": "서버 채널 추가"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.configureEmail": [
+    {
+      "type": 0,
+      "value": "이메일 설정"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.create": [
     {
       "type": 0,
@@ -64740,6 +65194,12 @@
       "value": "계정이나 라이브러리 접근 권한으로 필터링하지 않고 서버 전체 이벤트를 공유 채널에 게시해요. Discord 웹훅 URL은 임베드로 게시되며, 그 밖의 HTTPS URL은 서명된 JSON을 받아요."
     }
   ],
+  "web.admin.settings.notifications.serverChannels.dialogDescriptionEmail": [
+    {
+      "type": 0,
+      "value": "서버의 SMTP 설정을 사용해 미디어 문제 알림을 이메일 주소 하나로 보내요."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.disabled": [
     {
       "type": 0,
@@ -64780,16 +65240,64 @@
       "value": "” 채널 편집"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.emailAddress": [
+    {
+      "type": 0,
+      "value": "이메일 주소"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailIssuesOnlyHint": [
+    {
+      "type": 0,
+      "value": "이메일 채널은 미디어 문제 알림만 보내요."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailRequired": [
+    {
+      "type": 0,
+      "value": "이메일 주소를 입력해야 해요"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.empty": [
     {
       "type": 0,
-      "value": "아직 서버 채널이 없어요. 새 콘텐츠와 요청 활동을 알리려면 채널을 만드세요."
+      "value": "아직 서버 채널이 없어요. 새 콘텐츠, 요청 활동, 미디어 문제를 알리려면 채널을 만드세요."
     }
   ],
   "web.admin.settings.notifications.serverChannels.enabled": [
     {
       "type": 0,
       "value": "켬"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueCreated": [
+    {
+      "type": 0,
+      "value": "문제 신고됨"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueDismissed": [
+    {
+      "type": 0,
+      "value": "문제 무시됨"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueReopened": [
+    {
+      "type": 0,
+      "value": "문제 다시 열림"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueResolved": [
+    {
+      "type": 0,
+      "value": "문제 해결됨"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.mediaIssues": [
+    {
+      "type": 0,
+      "value": "미디어 문제"
     }
   ],
   "web.admin.settings.notifications.serverChannels.events.mediaRequests": [
@@ -64868,6 +65376,24 @@
       "value": "status"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetails": [
+    {
+      "type": 0,
+      "value": "신고자 이름 및 메모 포함"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsBadge": [
+    {
+      "type": 0,
+      "value": "신고자 정보 포함"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsHint": [
+    {
+      "type": 0,
+      "value": "기본값은 끔이에요. 켜지 않으면 제목, 카테고리, 상태만 보내요. 켜져 있는 동안에는 신고한 내용이 알림 채널에 공유될 수 있다고 신고자에게 안내해요."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.lastFailure": [
     {
       "type": 0,
@@ -64880,6 +65406,42 @@
     {
       "type": 0,
       "value": ". 웹훅 URL을 확인하세요."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmail": [
+    {
+      "type": 0,
+      "value": "마지막 실패: "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". 이메일 설정과 받는 사람 주소를 확인하세요."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmailWhen": [
+    {
+      "type": 0,
+      "value": "마지막 실패("
+    },
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": "): "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". 이메일 설정과 받는 사람 주소를 확인하세요."
     }
   ],
   "web.admin.settings.notifications.serverChannels.lastFailureWhen": [
@@ -64948,6 +65510,12 @@
     {
       "type": 0,
       "value": "저장 중…"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.smtpNotConfigured": [
+    {
+      "type": 0,
+      "value": "SMTP가 구성되지 않았어요. 이메일 전송을 설정할 때까지 이메일 알림은 대기해요."
     }
   ],
   "web.admin.settings.notifications.serverChannels.test": [
@@ -65192,6 +65760,24 @@
           ]
         }
       }
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.type": [
+    {
+      "type": 0,
+      "value": "대상 유형"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeEmail": [
+    {
+      "type": 0,
+      "value": "이메일"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeWebhook": [
+    {
+      "type": 0,
+      "value": "웹훅(Discord 또는 일반)"
     }
   ],
   "web.admin.settings.notifications.serverChannels.url": [
@@ -76659,6 +77245,18 @@
       "value": "마커"
     }
   ],
+  "web.admin.shell.nav.page.metadataManager.description": [
+    {
+      "type": 0,
+      "value": "모든 영화와 시리즈의 세부 정보와 아트워크 편집 및 새로고침 방지 잠금"
+    }
+  ],
+  "web.admin.shell.nav.page.metadataManager.label": [
+    {
+      "type": 0,
+      "value": "메타데이터 관리자"
+    }
+  ],
   "web.admin.shell.nav.page.nodes.description": [
     {
       "type": 0,
@@ -78468,7 +79066,7 @@
   "web.admin.tasks.task.contribute_markers.description": [
     {
       "type": 0,
-      "value": "이 서버에서 감지한 공유 가능한 인트로와 크레딧을 자동 공유가 켜진 제공자에게 보내고, 저장 시 전달하지 못한 수동 수정 사항을 수정을 받는 제공자에게 보내요."
+      "value": "이 서버에서 감지한 공유 가능한 인트로와 크레딧을 자동 공유가 켜진 제공자에게 보내고, 저장할 때 전달하지 못한 수동 마커를 다시 보내요."
     }
   ],
   "web.admin.tasks.task.contribute_markers.name": [
@@ -114837,10 +115435,22 @@
       "value": "어떤 문제가 있는지 관리자에게 알려 주세요. 이 서버의 다른 사용자는 볼 수 없어요."
     }
   ],
+  "web.issues.report.descriptionChannels": [
+    {
+      "type": 0,
+      "value": "어떤 문제가 있는지 관리자에게 알려 주세요. 이 서버의 다른 사용자는 Silo에서 볼 수 없지만, 신고 내용은 사용자 이름과 함께 관리자가 사용하는 알림 채널에도 전송돼요."
+    }
+  ],
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
       "value": "어떤 문제가 있는지 관리자에게 알려 주세요. 이 서버의 다른 사용자는 볼 수 없어요. 신고 내용은 사용자 이름과 함께 관리자가 사용하는 이슈 트래커에도 전송돼요."
+    }
+  ],
+  "web.issues.report.descriptionTrackerAndChannels": [
+    {
+      "type": 0,
+      "value": "어떤 문제가 있는지 관리자에게 알려 주세요. 이 서버의 다른 사용자는 Silo에서 볼 수 없지만, 신고 내용은 사용자 이름과 함께 관리자가 사용하는 이슈 트래커와 알림 채널에도 전송돼요."
     }
   ],
   "web.issues.report.error.disabled": [
@@ -116144,6 +116754,28 @@
       "value": "재생 시간(분)"
     }
   ],
+  "web.item.editMetadata.saveBar.label": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "의 저장되지 않은 변경 사항"
+    }
+  ],
+  "web.item.editMetadata.saveBar.saveShort": [
+    {
+      "type": 0,
+      "value": "저장"
+    }
+  ],
+  "web.item.editMetadata.saveBar.title": [
+    {
+      "type": 0,
+      "value": "저장되지 않은 변경 사항"
+    }
+  ],
   "web.item.editMetadata.saveChanges": [
     {
       "type": 0,
@@ -117064,6 +117696,12 @@
       "value": "포스터 적용"
     }
   ],
+  "web.item.images.applyStill": [
+    {
+      "type": 0,
+      "value": "스틸컷 적용"
+    }
+  ],
   "web.item.images.backdrops": [
     {
       "type": 0,
@@ -117134,6 +117772,12 @@
       "value": "포스터가 하나만 보이나요? 플러그인 업데이트를 확인하고 TMDB와 TVDB를 업데이트하면 전체 시즌 아트워크 갤러리를 불러올 수 있어요."
     }
   ],
+  "web.item.images.stills": [
+    {
+      "type": 0,
+      "value": "스틸컷"
+    }
+  ],
   "web.item.images.textless": [
     {
       "type": 0,
@@ -117168,6 +117812,12 @@
     {
       "type": 0,
       "value": "포스터 업로드"
+    }
+  ],
+  "web.item.images.uploadStill": [
+    {
+      "type": 0,
+      "value": "스틸컷 업로드"
     }
   ],
   "web.item.images.uploading": [
@@ -119426,6 +120076,18 @@
     {
       "type": 0,
       "value": "마커를 저장하지 못했어요"
+    }
+  ],
+  "web.metadataManager.page.subtitle": [
+    {
+      "type": 0,
+      "value": "라이브러리에 있는 영화와 시리즈의 세부 정보를 편집하고, 새로고침해도 유지할 항목을 잠그세요."
+    }
+  ],
+  "web.metadataManager.page.title": [
+    {
+      "type": 0,
+      "value": "메타데이터 관리자"
     }
   ],
   "web.notifications.inbox.dayOlder": [
@@ -133323,13 +133985,13 @@
   "web.settings.notifications.episodes.enableHint": [
     {
       "type": 0,
-      "value": "이 프로필의 전체 알림 스위치"
+      "value": "신고한 문제 업데이트를 포함한 이 프로필의 전체 알림 스위치"
     }
   ],
   "web.settings.notifications.episodes.nextUpDescription": [
     {
       "type": 0,
-      "value": "최신 에피소드까지 시청한 시리즈에 새 에피소드가 나오거나, 보고 싶은 목록에 추가했거나 요청한 콘텐츠가 라이브러리에 추가되면 알림을 받아요."
+      "value": "최신 에피소드까지 시청한 시리즈에 새 에피소드가 나오거나, 보고 싶은 목록에 추가했거나 요청한 콘텐츠가 라이브러리에 추가되거나, 신고한 미디어 문제를 관리자가 업데이트하면 알림을 받아요."
     }
   ],
   "web.settings.notifications.episodes.seriesLink": [
@@ -133610,6 +134272,12 @@
     {
       "type": 0,
       "value": "즐겨찾기"
+    }
+  ],
+  "web.settings.notifications.reason.issues": [
+    {
+      "type": 0,
+      "value": "신고한 문제"
     }
   ],
   "web.settings.notifications.reason.nextUp": [
@@ -141581,6 +142249,12 @@
     {
       "type": 0,
       "value": "기본 내비게이션"
+    }
+  ],
+  "web.shell.sidebar.metadataManager": [
+    {
+      "type": 0,
+      "value": "메타데이터 관리자"
     }
   ],
   "web.shell.sidebar.notifications": [

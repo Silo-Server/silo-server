@@ -127,6 +127,15 @@ var errSubtitleStoreUnavailableV3 = errors.New("subtitle store unavailable")
 // it should mint a new attempt.
 const terminalSessionExpiredV3 = "session_expired"
 
+// terminalReplacementRequiredV3 tells a client that the stored decision it asked
+// for replays a route its device may no longer use (the device is now
+// direct_only and the decision is served by a proxy), so it should start a new
+// attempt. It is retryable, and the existing session is untouched. The message
+// is English diagnostic text: clients do not show or translate it.
+const terminalReplacementRequiredV3 = "replacement_required"
+
+const terminalReplacementRequiredMessageV3 = "This device now takes its media over a direct connection only, so this playback decision can no longer be used. Start a new playback attempt."
+
 // v3NodeCapabilityKey names one cached node inventory: the node's canonical
 // URL and the kind of worker it was fetched from. The kind decides how the
 // fetch is signed (a proxy with the shared secret, a transcode node with its
@@ -2237,7 +2246,7 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 		if _, sessionErr := h.sessionMgr.GetSession(existing.SessionID); sessionErr != nil {
 			return playback.NewTerminalResponseV3(terminalSessionExpiredV3, "The playback session for this attempt has ended.", true), nil
 		}
-		return response, nil
+		return h.gateReplayV3(r.Context(), userID, response)
 	} else if !errors.Is(lookupErr, playback.ErrSessionNotFound) {
 		return playback.DecisionResponseV3{}, playbackOperationError(http.StatusInternalServerError, "internal_error", "Failed to check playback attempt idempotency")
 	}
@@ -2597,6 +2606,7 @@ func (h *PlaybackHandler) startPlannedPlaybackV3(r *http.Request, userID int, pr
 	}
 	h.setPlanStreamURLsV3(r.Context(), result.Plan, transport, req.ClientFeatures, apimw.LoginSessionID(r.Context()) != "")
 	attributeTransportV3(r.Context(), result.Plan, &transport, nil)
+	startEntry := planAttributionEntryV3(result.Plan, transport)
 	if err := h.attachSubtitleArtifactV3(r.Context(), session.ID, effectiveFile, result.Plan, result.SubtitleTrackIndex, &frozenRecipe, req.ClientFeatures); err != nil {
 		transport.rollback()
 		abort()
@@ -2607,6 +2617,7 @@ func (h *PlaybackHandler) startPlannedPlaybackV3(r *http.Request, userID int, pr
 	// The plan URL's st authorizes this attempt's media on its own only while
 	// the login session that started it is active.
 	record.LoginSessionID = apimw.LoginSessionID(r.Context())
+	record.PlanAttribution = playback.StartPlanAttribution(&startEntry)
 	if err := h.updateV3SessionState(r.Context(), session, effectiveFile, result, transport, mode); err != nil {
 		transport.rollback()
 		abort()
@@ -2676,7 +2687,12 @@ func (h *PlaybackHandler) replayDuplicateStartV3(ctx context.Context, userID int
 	if _, sessionErr := h.sessionMgr.GetSession(existing.SessionID); sessionErr != nil {
 		return playback.DecisionResponseV3{}, &transportErrorV3{reason: terminalSessionExpiredV3, message: "The playback session for this attempt has ended.", retryable: true}
 	}
-	return decisionResponseFromAttemptV3(existing), nil
+	replay, gateErr := h.gateReplayV3(ctx, userID, decisionResponseFromAttemptV3(existing))
+	if gateErr != nil {
+		// refuseStartV3 answers this with the 503 and stores no decision.
+		return playback.DecisionResponseV3{}, &transportErrorV3{reason: codeInternalError, message: gateErr.Error(), retryable: true, dependencyUnavailable: true}
+	}
+	return replay, nil
 }
 
 func (h *PlaybackHandler) enqueuePlaybackStartSideEffectsV3(ctx context.Context, session *playback.Session, file, preferenceFile *models.MediaFile, userID int, profileID string, legacyAudioTrackIndex *int) {
@@ -5573,7 +5589,7 @@ func (h *PlaybackHandler) replanPlaybackApplicationV3(r *http.Request, sessionID
 		if err := json.Unmarshal(lease.Response, &replay); err != nil {
 			return playback.DecisionResponseV3{}, playbackOperationError(http.StatusInternalServerError, "internal_error", "Failed to decode the completed replan decision")
 		}
-		return replay, nil
+		return h.gateReplayV3(r.Context(), userID, replay)
 	}
 	leaseCompleted := false
 	defer func() {
@@ -5603,6 +5619,9 @@ func (h *PlaybackHandler) replanPlaybackApplicationV3(r *http.Request, sessionID
 		encoded, _ := json.Marshal(response)
 		terminalRecord := *record
 		terminalRecord.CurrentReplanRequestID = req.ReplanRequestID
+		// A terminal replan serves no plan; it still moves the revision the
+		// stored attribution is current through.
+		terminalRecord.PlanAttribution = playback.ReplanPlanAttribution(req.ReplanRequestID, nil)
 		if err := h.PlanStoreV3.CompleteReplan(r.Context(), sessionID, req.ReplanRequestID, lease.LeaseToken, record.CurrentReplanRequestID, encoded, terminalRecord); err != nil {
 			if errors.Is(err, playback.ErrAttemptStoppedV3) {
 				return playback.DecisionResponseV3{}, replanSessionNotFoundV3()
@@ -6489,7 +6508,12 @@ func (h *PlaybackHandler) executeReplanV3(r *http.Request, record *playback.Atte
 		}
 	}
 	if result.Terminal != nil {
-		return playback.NewTerminalResponseV3(result.Terminal.Reason, result.Terminal.Message, result.Terminal.Retryable), *record, nil, nil
+		// A terminal replan serves no plan; it still moves the revision the
+		// stored attribution is current through, as the transport-error branch of
+		// the caller does.
+		terminalRecord := *record
+		terminalRecord.PlanAttribution = playback.ReplanPlanAttribution(req.ReplanRequestID, nil)
+		return playback.NewTerminalResponseV3(result.Terminal.Reason, result.Terminal.Message, result.Terminal.Retryable), terminalRecord, nil, nil
 	}
 	// Replans degrade the same two ways starts do, and clients read the same
 	// contract: silently swapping audio to the default or turning subtitles
@@ -6623,6 +6647,8 @@ func (h *PlaybackHandler) executeReplanV3(r *http.Request, record *playback.Atte
 	updated := *record
 	updated.CurrentPlanID = result.Plan.PlanID
 	updated.CurrentPlan = *result.Plan
+	replanEntry := planAttributionEntryV3(result.Plan, transport)
+	updated.PlanAttribution = playback.ReplanPlanAttribution(req.ReplanRequestID, &replanEntry)
 	// A seek reanchor replays the durable recipe verbatim (updated already
 	// carries it); re-freezing from live inventory could only re-introduce
 	// the drift this path exists to exclude. Every other replan just accepted
@@ -8047,7 +8073,7 @@ func (h *PlaybackHandler) persistTerminalStartDecisionV3(ctx context.Context, us
 			return playback.NewTerminalResponseV3(terminalSessionExpiredV3, "The playback session for this attempt has ended.", true), nil //nolint:nilerr // Expiration is a successful terminal protocol response.
 		}
 	}
-	return decisionResponseFromAttemptV3(existing), nil
+	return h.gateReplayV3(ctx, userID, decisionResponseFromAttemptV3(existing))
 }
 
 func (h *PlaybackHandler) startFailureDecisionV3(ctx context.Context, userID int, profileID string, req playback.StartRequestV3, requestDigests playbackStartRequestDigestsV3, requestedFileID, effectiveFileID int, failure *transportErrorV3) (playback.DecisionResponseV3, error) {

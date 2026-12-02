@@ -32777,6 +32777,12 @@
       "value": "Istoricul marcajelor"
     }
   ],
+  "web.admin.common.title.header.metadata": [
+    {
+      "type": 0,
+      "value": "Manager de metadate"
+    }
+  ],
   "web.admin.common.title.header.nodes": [
     {
       "type": 0,
@@ -32979,6 +32985,12 @@
     {
       "type": 0,
       "value": "Administrare: istoricul marcajelor"
+    }
+  ],
+  "web.admin.common.title.tab.metadata": [
+    {
+      "type": 0,
+      "value": "Administrare – Manager de metadate"
     }
   ],
   "web.admin.common.title.tab.nodes": [
@@ -60493,6 +60505,420 @@
       "value": "Conexiunea cu furnizorul de marcaje a reușit"
     }
   ],
+  "web.admin.metadata.allLibraries": [
+    {
+      "type": 0,
+      "value": "Toate bibliotecile"
+    }
+  ],
+  "web.admin.metadata.artwork.allLocked": [
+    {
+      "type": 0,
+      "value": "Toate imaginile sunt blocate."
+    }
+  ],
+  "web.admin.metadata.artwork.allLockedShow": [
+    {
+      "type": 0,
+      "value": "Toate imaginile sunt blocate, inclusiv cele ale sezoanelor și episoadelor."
+    }
+  ],
+  "web.admin.metadata.artwork.backdrop": [
+    {
+      "type": 0,
+      "value": "Fundal"
+    }
+  ],
+  "web.admin.metadata.artwork.change": [
+    {
+      "type": 0,
+      "value": "Schimbați"
+    }
+  ],
+  "web.admin.metadata.artwork.intro": [
+    {
+      "type": 0,
+      "value": "Blocați o imagine pentru a o păstra la reîmprospătarea metadatelor. Alegerea sau încărcarea unei imagini o blochează."
+    }
+  ],
+  "web.admin.metadata.artwork.lockAll": [
+    {
+      "type": 0,
+      "value": "Blocați toate imaginile"
+    }
+  ],
+  "web.admin.metadata.artwork.logo": [
+    {
+      "type": 0,
+      "value": "Logo"
+    }
+  ],
+  "web.admin.metadata.artwork.movie": [
+    {
+      "type": 0,
+      "value": "Imaginile filmului"
+    }
+  ],
+  "web.admin.metadata.artwork.none": [
+    {
+      "type": 0,
+      "value": "Niciuna"
+    }
+  ],
+  "web.admin.metadata.artwork.poster": [
+    {
+      "type": 0,
+      "value": "Poster"
+    }
+  ],
+  "web.admin.metadata.artwork.seasonBackdrops": [
+    {
+      "type": 0,
+      "value": "Fundalurile sezoanelor"
+    }
+  ],
+  "web.admin.metadata.artwork.seasonPosters": [
+    {
+      "type": 0,
+      "value": "Posterele sezoanelor"
+    }
+  ],
+  "web.admin.metadata.artwork.show": [
+    {
+      "type": 0,
+      "value": "Imaginile serialului"
+    }
+  ],
+  "web.admin.metadata.artwork.unlockAll": [
+    {
+      "type": 0,
+      "value": "Deblocați toate imaginile"
+    }
+  ],
+  "web.admin.metadata.back": [
+    {
+      "type": 0,
+      "value": "Toate titlurile"
+    }
+  ],
+  "web.admin.metadata.changeArtwork": [
+    {
+      "type": 0,
+      "value": "Schimbați imaginile"
+    }
+  ],
+  "web.admin.metadata.changeStill": [
+    {
+      "type": 0,
+      "value": "Schimbați cadrul"
+    }
+  ],
+  "web.admin.metadata.count": [
+    {
+      "type": 0,
+      "value": "Titluri: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.countMore": [
+    {
+      "type": 0,
+      "value": "Titluri: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "+"
+    }
+  ],
+  "web.admin.metadata.editEpisode": [
+    {
+      "type": 0,
+      "value": "Editați episodul"
+    }
+  ],
+  "web.admin.metadata.editSeason": [
+    {
+      "type": 0,
+      "value": "Editați sezonul"
+    }
+  ],
+  "web.admin.metadata.empty.body": [
+    {
+      "type": 0,
+      "value": "Editați textul și imaginile titlului și blocați ce modificați, ca reîmprospătarea metadatelor să le păstreze."
+    }
+  ],
+  "web.admin.metadata.empty.title": [
+    {
+      "type": 0,
+      "value": "Alegeți un film sau un serial"
+    }
+  ],
+  "web.admin.metadata.episodeCount": [
+    {
+      "type": 0,
+      "value": "Episoade: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.episodeFallback": [
+    {
+      "type": 0,
+      "value": "Episodul "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    }
+  ],
+  "web.admin.metadata.episodeNumber": [
+    {
+      "type": 0,
+      "value": "E"
+    },
+    {
+      "type": 1,
+      "value": "number"
+    }
+  ],
+  "web.admin.metadata.episodes": [
+    {
+      "type": 0,
+      "value": "Episoade"
+    }
+  ],
+  "web.admin.metadata.filter.all": [
+    {
+      "type": 0,
+      "value": "Toate"
+    }
+  ],
+  "web.admin.metadata.filter.locked": [
+    {
+      "type": 0,
+      "value": "Cu blocări"
+    }
+  ],
+  "web.admin.metadata.filter.missingArtwork": [
+    {
+      "type": 0,
+      "value": "Imagini lipsă"
+    }
+  ],
+  "web.admin.metadata.filter.movies": [
+    {
+      "type": 0,
+      "value": "Filme"
+    }
+  ],
+  "web.admin.metadata.filter.shows": [
+    {
+      "type": 0,
+      "value": "Seriale"
+    }
+  ],
+  "web.admin.metadata.library": [
+    {
+      "type": 0,
+      "value": "Bibliotecă"
+    }
+  ],
+  "web.admin.metadata.listFailed": [
+    {
+      "type": 0,
+      "value": "Nu s-au putut încărca titlurile."
+    }
+  ],
+  "web.admin.metadata.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nu s-a putut încărca acest titlu."
+    }
+  ],
+  "web.admin.metadata.loading": [
+    {
+      "type": 0,
+      "value": "Se încarcă…"
+    }
+  ],
+  "web.admin.metadata.lock.inheritedHint": [
+    {
+      "type": 0,
+      "value": "Blocată prin „Blocați toate imaginile”"
+    }
+  ],
+  "web.admin.metadata.lock.locked": [
+    {
+      "type": 0,
+      "value": "Blocată"
+    }
+  ],
+  "web.admin.metadata.lock.lockedHint": [
+    {
+      "type": 0,
+      "value": "Blocată: reîmprospătările păstrează această imagine. Faceți clic pentru deblocare."
+    }
+  ],
+  "web.admin.metadata.lock.slot": [
+    {
+      "type": 0,
+      "value": "Blocați: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.metadata.lock.still": [
+    {
+      "type": 0,
+      "value": "Blocați cadrul"
+    }
+  ],
+  "web.admin.metadata.lock.stillLockedHint": [
+    {
+      "type": 0,
+      "value": "Blocat: reîmprospătările păstrează acest cadru. Faceți clic pentru deblocare."
+    }
+  ],
+  "web.admin.metadata.lock.stillUnlockedHint": [
+    {
+      "type": 0,
+      "value": "Deblocat: o reîmprospătare poate înlocui acest cadru. Faceți clic pentru blocare."
+    }
+  ],
+  "web.admin.metadata.lock.unlockedHint": [
+    {
+      "type": 0,
+      "value": "Deblocată: o reîmprospătare poate înlocui această imagine. Faceți clic pentru blocare."
+    }
+  ],
+  "web.admin.metadata.lockCount": [
+    {
+      "type": 0,
+      "value": "Blocate: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.lockedFields": [
+    {
+      "type": 0,
+      "value": "Câmpuri blocate: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.noLocks": [
+    {
+      "type": 0,
+      "value": "Niciun câmp blocat"
+    }
+  ],
+  "web.admin.metadata.noMatches": [
+    {
+      "type": 0,
+      "value": "Niciun titlu nu corespunde acestor filtre."
+    }
+  ],
+  "web.admin.metadata.noOverview": [
+    {
+      "type": 0,
+      "value": "Fără rezumat."
+    }
+  ],
+  "web.admin.metadata.noSeasons": [
+    {
+      "type": 0,
+      "value": "Acest serial nu are încă sezoane."
+    }
+  ],
+  "web.admin.metadata.openTitle": [
+    {
+      "type": 0,
+      "value": "Deschideți pagina titlului"
+    }
+  ],
+  "web.admin.metadata.page.subtitle": [
+    {
+      "type": 0,
+      "value": "Editați detaliile și imaginile fiecărui film și serial și blocați ce trebuie păstrat la reîmprospătare."
+    }
+  ],
+  "web.admin.metadata.page.title": [
+    {
+      "type": 0,
+      "value": "Manager de metadate"
+    }
+  ],
+  "web.admin.metadata.refresh": [
+    {
+      "type": 0,
+      "value": "Reîmprospătați metadatele"
+    }
+  ],
+  "web.admin.metadata.retry": [
+    {
+      "type": 0,
+      "value": "Reîncercați"
+    }
+  ],
+  "web.admin.metadata.search": [
+    {
+      "type": 0,
+      "value": "Căutați titluri"
+    }
+  ],
+  "web.admin.metadata.tab.artwork": [
+    {
+      "type": 0,
+      "value": "Imagini"
+    }
+  ],
+  "web.admin.metadata.tab.details": [
+    {
+      "type": 0,
+      "value": "Detalii"
+    }
+  ],
+  "web.admin.metadata.tab.seasons": [
+    {
+      "type": 0,
+      "value": "Sezoane și episoade"
+    }
+  ],
+  "web.admin.metadata.type.movie": [
+    {
+      "type": 0,
+      "value": "Film"
+    }
+  ],
+  "web.admin.metadata.type.show": [
+    {
+      "type": 0,
+      "value": "Serial"
+    }
+  ],
+  "web.admin.metadata.unmatched": [
+    {
+      "type": 0,
+      "value": "Fără potrivire"
+    }
+  ],
   "web.admin.nodes.backend.devicesInaccessible": [
     {
       "type": 0,
@@ -76617,6 +77043,18 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.description": [
+    {
+      "type": 0,
+      "value": "Adrese suplimentare pe care dispozitivele le pot încerca pentru a ajunge direct la acest server: până la opt intrări host:port, separate prin virgule, sub formă de adrese IP sau nume DNS. Folosiți portul extern pe care îl redirecționează routerul sau firewallul; acesta poate fi diferit de portul UDP propriu al serverului."
+    }
+  ],
+  "web.admin.settings.network.direct.announcedEndpoints.label": [
+    {
+      "type": 0,
+      "value": "Endpointuri anunțate"
+    }
+  ],
   "web.admin.settings.network.direct.congestionControl": [
     {
       "type": 0,
@@ -76643,12 +77081,6 @@
     {
       "type": 0,
       "value": "Dispozitiv"
-    }
-  ],
-  "web.admin.settings.network.direct.connected.empty": [
-    {
-      "type": 0,
-      "value": "Niciun dispozitiv nu este conectat direct."
     }
   ],
   "web.admin.settings.network.direct.connected.emptyOnThisServer": [
@@ -76845,6 +77277,16 @@
       "value": "address"
     }
   ],
+  "web.admin.settings.network.direct.outsideObservedAt": [
+    {
+      "type": 0,
+      "value": "Ultima conexiune directă din exterior: "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "web.admin.settings.network.direct.portMapping.description": [
     {
       "type": 0,
@@ -77011,6 +77453,12 @@
     {
       "type": 0,
       "value": "Lipsește capabilitatea NET_ADMIN"
+    }
+  ],
+  "web.admin.settings.network.direct.reason.no_outside_peer": [
+    {
+      "type": 0,
+      "value": "Niciun dispozitiv din exterior în ultimele 7 zile"
     }
   ],
   "web.admin.settings.network.direct.reason.not_allowed": [
@@ -78645,6 +79093,12 @@
       "value": "Adăugați un canal de server"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.configureEmail": [
+    {
+      "type": 0,
+      "value": "Setări e-mail"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.create": [
     {
       "type": 0,
@@ -78719,6 +79173,12 @@
       "value": "Publică evenimente la nivelul întregului server într-un canal comun, fără filtrare după cont sau accesul la biblioteci. Adresele URL de webhook Discord se publică sub formă de mesaje embed; celelalte adrese URL HTTPS primesc JSON semnat."
     }
   ],
+  "web.admin.settings.notifications.serverChannels.dialogDescriptionEmail": [
+    {
+      "type": 0,
+      "value": "Trimite alertele privind problemele media către o adresă de e-mail, folosind setările SMTP ale serverului."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.disabled": [
     {
       "type": 0,
@@ -78759,16 +79219,64 @@
       "value": "”"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.emailAddress": [
+    {
+      "type": 0,
+      "value": "Adresă de e-mail"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailIssuesOnlyHint": [
+    {
+      "type": 0,
+      "value": "Canalele de e-mail trimit doar alerte privind problemele media."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailRequired": [
+    {
+      "type": 0,
+      "value": "Este necesară o adresă de e-mail"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.empty": [
     {
       "type": 0,
-      "value": "Încă nu există canale de server. Creați unul pentru a anunța conținutul nou și activitatea cererilor."
+      "value": "Încă nu există canale de server. Creați unul pentru a anunța conținutul nou, activitatea cererilor sau problemele media."
     }
   ],
   "web.admin.settings.notifications.serverChannels.enabled": [
     {
       "type": 0,
       "value": "Activat"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueCreated": [
+    {
+      "type": 0,
+      "value": "Problemă raportată"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueDismissed": [
+    {
+      "type": 0,
+      "value": "Problemă respinsă"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueReopened": [
+    {
+      "type": 0,
+      "value": "Problemă redeschisă"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueResolved": [
+    {
+      "type": 0,
+      "value": "Problemă rezolvată"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.mediaIssues": [
+    {
+      "type": 0,
+      "value": "Probleme media"
     }
   ],
   "web.admin.settings.notifications.serverChannels.events.mediaRequests": [
@@ -78847,6 +79355,24 @@
       "value": "status"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetails": [
+    {
+      "type": 0,
+      "value": "Includerea numelui și a notei raportorului"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsBadge": [
+    {
+      "type": 0,
+      "value": "Include detaliile raportorului"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsHint": [
+    {
+      "type": 0,
+      "value": "Dezactivat implicit. Dacă nu este activat, se trimit doar titlul, categoria și starea. Cât timp este activat, raportorii sunt informați că raportul lor poate fi partajat cu canalele de notificare."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.lastFailure": [
     {
       "type": 0,
@@ -78859,6 +79385,42 @@
     {
       "type": 0,
       "value": ". Verificați adresa URL de webhook."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmail": [
+    {
+      "type": 0,
+      "value": "Ultimul eșec: "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". Verificați setările de e-mail și adresa destinatarului."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmailWhen": [
+    {
+      "type": 0,
+      "value": "Ultimul eșec ("
+    },
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": "): "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". Verificați setările de e-mail și adresa destinatarului."
     }
   ],
   "web.admin.settings.notifications.serverChannels.lastFailureWhen": [
@@ -78927,6 +79489,12 @@
     {
       "type": 0,
       "value": "Se salvează…"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.smtpNotConfigured": [
+    {
+      "type": 0,
+      "value": "SMTP nu este configurat. Alertele prin e-mail vor aștepta până la configurarea trimiterii e-mailurilor."
     }
   ],
   "web.admin.settings.notifications.serverChannels.test": [
@@ -79171,6 +79739,24 @@
           ]
         }
       }
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.type": [
+    {
+      "type": 0,
+      "value": "Tip de destinație"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeEmail": [
+    {
+      "type": 0,
+      "value": "E-mail"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeWebhook": [
+    {
+      "type": 0,
+      "value": "Webhook (Discord sau generic)"
     }
   ],
   "web.admin.settings.notifications.serverChannels.url": [
@@ -91092,6 +91678,18 @@
       "value": "Marcaje"
     }
   ],
+  "web.admin.shell.nav.page.metadataManager.description": [
+    {
+      "type": 0,
+      "value": "Editați detaliile și imaginile fiecărui film și serial și protejați-le prin blocare la reîmprospătări"
+    }
+  ],
+  "web.admin.shell.nav.page.metadataManager.label": [
+    {
+      "type": 0,
+      "value": "Manager de metadate"
+    }
+  ],
   "web.admin.shell.nav.page.nodes.description": [
     {
       "type": 0,
@@ -93037,7 +93635,7 @@
   "web.admin.tasks.task.contribute_markers.description": [
     {
       "type": 0,
-      "value": "Trimite introducerile și genericele eligibile detectate pe acest server către furnizorii cu partajarea automată activată, precum și corecturile manuale pe care o salvare nu le-a putut livra către furnizorii care acceptă corecturi."
+      "value": "Trimite introducerile și genericele eligibile detectate pe acest server către furnizorii cu partajarea automată activată și retrimite marcajele manuale pe care o salvare nu le-a putut livra."
     }
   ],
   "web.admin.tasks.task.contribute_markers.name": [
@@ -136589,10 +137187,22 @@
       "value": "Spuneți-le administratorilor ce nu este în regulă. Celelalte persoane de pe acest server nu o văd."
     }
   ],
+  "web.issues.report.descriptionChannels": [
+    {
+      "type": 0,
+      "value": "Spuneți-le administratorilor ce nu este în regulă. Celelalte persoane de pe acest server nu o văd în Silo, dar problema este trimisă, împreună cu numele dvs., și către canalele de notificare pe care le folosesc administratorii."
+    }
+  ],
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
       "value": "Spuneți-le administratorilor ce nu este în regulă. Celelalte persoane de pe acest server nu o văd. Problema este trimisă, împreună cu numele dvs., și în sistemul de urmărire a problemelor pe care îl folosesc administratorii."
+    }
+  ],
+  "web.issues.report.descriptionTrackerAndChannels": [
+    {
+      "type": 0,
+      "value": "Spuneți-le administratorilor ce nu este în regulă. Celelalte persoane de pe acest server nu o văd în Silo, dar problema este trimisă, împreună cu numele dvs., și către sistemul de urmărire a problemelor și canalele de notificare pe care le folosesc administratorii."
     }
   ],
   "web.issues.report.error.disabled": [
@@ -138043,6 +138653,28 @@
       "value": "Durată (min)"
     }
   ],
+  "web.item.editMetadata.saveBar.label": [
+    {
+      "type": 0,
+      "value": "Modificări nesalvate: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.item.editMetadata.saveBar.saveShort": [
+    {
+      "type": 0,
+      "value": "Salvați"
+    }
+  ],
+  "web.item.editMetadata.saveBar.title": [
+    {
+      "type": 0,
+      "value": "Modificări nesalvate"
+    }
+  ],
   "web.item.editMetadata.saveChanges": [
     {
       "type": 0,
@@ -139119,6 +139751,12 @@
       "value": "Aplicați posterul"
     }
   ],
+  "web.item.images.applyStill": [
+    {
+      "type": 0,
+      "value": "Aplicați cadrul"
+    }
+  ],
   "web.item.images.backdrops": [
     {
       "type": 0,
@@ -139189,6 +139827,12 @@
       "value": "Vedeți un singur poster? Căutați actualizări ale pluginurilor și actualizați TMDB și TVDB pentru a încărca galeriile complete de imagini ale sezoanelor."
     }
   ],
+  "web.item.images.stills": [
+    {
+      "type": 0,
+      "value": "Cadre"
+    }
+  ],
   "web.item.images.textless": [
     {
       "type": 0,
@@ -139223,6 +139867,12 @@
     {
       "type": 0,
       "value": "Încărcați un poster"
+    }
+  ],
+  "web.item.images.uploadStill": [
+    {
+      "type": 0,
+      "value": "Încărcați un cadru"
     }
   ],
   "web.item.images.uploading": [
@@ -141769,6 +142419,18 @@
     {
       "type": 0,
       "value": "Nu s-au putut salva marcajele"
+    }
+  ],
+  "web.metadataManager.page.subtitle": [
+    {
+      "type": 0,
+      "value": "Editați detaliile filmelor și serialelor din bibliotecile dvs. și blocați ce trebuie păstrat la reîmprospătare."
+    }
+  ],
+  "web.metadataManager.page.title": [
+    {
+      "type": 0,
+      "value": "Manager de metadate"
     }
   ],
   "web.notifications.inbox.dayOlder": [
@@ -157536,13 +158198,13 @@
   "web.settings.notifications.episodes.enableHint": [
     {
       "type": 0,
-      "value": "Comutator principal pentru acest profil"
+      "value": "Comutator principal pentru acest profil, inclusiv actualizările problemelor raportate"
     }
   ],
   "web.settings.notifications.episodes.nextUpDescription": [
     {
       "type": 0,
-      "value": "Primiți notificări când apare un episod nou dintr-un serial la care sunteți la zi sau când sosește un titlu pe care l-ați adăugat în lista de vizionare ori l-ați solicitat."
+      "value": "Primiți notificări când apare un episod nou dintr-un serial la care sunteți la zi, când sosește un titlu pe care l-ați adăugat în lista de vizionare ori l-ați solicitat sau când un administrator actualizează o problemă media pe care ați raportat-o."
     }
   ],
   "web.settings.notifications.episodes.seriesLink": [
@@ -157823,6 +158485,12 @@
     {
       "type": 0,
       "value": "Favorite"
+    }
+  ],
+  "web.settings.notifications.reason.issues": [
+    {
+      "type": 0,
+      "value": "Probleme raportate"
     }
   ],
   "web.settings.notifications.reason.nextUp": [
@@ -166468,6 +167136,12 @@
     {
       "type": 0,
       "value": "Navigare principală"
+    }
+  ],
+  "web.shell.sidebar.metadataManager": [
+    {
+      "type": 0,
+      "value": "Manager de metadate"
     }
   ],
   "web.shell.sidebar.notifications": [

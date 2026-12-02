@@ -27151,6 +27151,12 @@
       "value": "标记历史"
     }
   ],
+  "web.admin.common.title.header.metadata": [
+    {
+      "type": 0,
+      "value": "元数据管理器"
+    }
+  ],
   "web.admin.common.title.header.nodes": [
     {
       "type": 0,
@@ -27353,6 +27359,12 @@
     {
       "type": 0,
       "value": "管理：标记历史"
+    }
+  ],
+  "web.admin.common.title.tab.metadata": [
+    {
+      "type": 0,
+      "value": "管理后台·元数据管理器"
     }
   ],
   "web.admin.common.title.tab.nodes": [
@@ -48600,6 +48612,424 @@
       "value": "标记提供商连接成功"
     }
   ],
+  "web.admin.metadata.allLibraries": [
+    {
+      "type": 0,
+      "value": "所有媒体库"
+    }
+  ],
+  "web.admin.metadata.artwork.allLocked": [
+    {
+      "type": 0,
+      "value": "所有图片均已锁定。"
+    }
+  ],
+  "web.admin.metadata.artwork.allLockedShow": [
+    {
+      "type": 0,
+      "value": "所有图片均已锁定，包括各季和各集的图片。"
+    }
+  ],
+  "web.admin.metadata.artwork.backdrop": [
+    {
+      "type": 0,
+      "value": "背景图"
+    }
+  ],
+  "web.admin.metadata.artwork.change": [
+    {
+      "type": 0,
+      "value": "更改"
+    }
+  ],
+  "web.admin.metadata.artwork.intro": [
+    {
+      "type": 0,
+      "value": "锁定图片后，刷新元数据时会保留它。选择或上传图片会自动锁定该图片。"
+    }
+  ],
+  "web.admin.metadata.artwork.lockAll": [
+    {
+      "type": 0,
+      "value": "锁定所有图片"
+    }
+  ],
+  "web.admin.metadata.artwork.logo": [
+    {
+      "type": 0,
+      "value": "标志"
+    }
+  ],
+  "web.admin.metadata.artwork.movie": [
+    {
+      "type": 0,
+      "value": "电影图片"
+    }
+  ],
+  "web.admin.metadata.artwork.none": [
+    {
+      "type": 0,
+      "value": "无"
+    }
+  ],
+  "web.admin.metadata.artwork.poster": [
+    {
+      "type": 0,
+      "value": "海报"
+    }
+  ],
+  "web.admin.metadata.artwork.seasonBackdrops": [
+    {
+      "type": 0,
+      "value": "季背景图"
+    }
+  ],
+  "web.admin.metadata.artwork.seasonPosters": [
+    {
+      "type": 0,
+      "value": "季海报"
+    }
+  ],
+  "web.admin.metadata.artwork.show": [
+    {
+      "type": 0,
+      "value": "剧集图片"
+    }
+  ],
+  "web.admin.metadata.artwork.unlockAll": [
+    {
+      "type": 0,
+      "value": "解锁所有图片"
+    }
+  ],
+  "web.admin.metadata.back": [
+    {
+      "type": 0,
+      "value": "所有作品"
+    }
+  ],
+  "web.admin.metadata.changeArtwork": [
+    {
+      "type": 0,
+      "value": "更改图片"
+    }
+  ],
+  "web.admin.metadata.changeStill": [
+    {
+      "type": 0,
+      "value": "更改剧照"
+    }
+  ],
+  "web.admin.metadata.count": [
+    {
+      "type": 0,
+      "value": "作品："
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.countMore": [
+    {
+      "type": 0,
+      "value": "作品："
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "+"
+    }
+  ],
+  "web.admin.metadata.editEpisode": [
+    {
+      "type": 0,
+      "value": "编辑集"
+    }
+  ],
+  "web.admin.metadata.editSeason": [
+    {
+      "type": 0,
+      "value": "编辑季"
+    }
+  ],
+  "web.admin.metadata.empty.body": [
+    {
+      "type": 0,
+      "value": "编辑其文字和图片，并锁定你更改的内容，以便刷新元数据时保留它们。"
+    }
+  ],
+  "web.admin.metadata.empty.title": [
+    {
+      "type": 0,
+      "value": "选择一部电影或剧集"
+    }
+  ],
+  "web.admin.metadata.episodeCount": [
+    {
+      "type": 0,
+      "value": "集数："
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.episodeFallback": [
+    {
+      "type": 0,
+      "value": "第"
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": "集"
+    }
+  ],
+  "web.admin.metadata.episodeNumber": [
+    {
+      "type": 0,
+      "value": "E"
+    },
+    {
+      "type": 1,
+      "value": "number"
+    }
+  ],
+  "web.admin.metadata.episodes": [
+    {
+      "type": 0,
+      "value": "集"
+    }
+  ],
+  "web.admin.metadata.filter.all": [
+    {
+      "type": 0,
+      "value": "全部"
+    }
+  ],
+  "web.admin.metadata.filter.locked": [
+    {
+      "type": 0,
+      "value": "有锁定项"
+    }
+  ],
+  "web.admin.metadata.filter.missingArtwork": [
+    {
+      "type": 0,
+      "value": "缺少图片"
+    }
+  ],
+  "web.admin.metadata.filter.movies": [
+    {
+      "type": 0,
+      "value": "电影"
+    }
+  ],
+  "web.admin.metadata.filter.shows": [
+    {
+      "type": 0,
+      "value": "剧集"
+    }
+  ],
+  "web.admin.metadata.library": [
+    {
+      "type": 0,
+      "value": "媒体库"
+    }
+  ],
+  "web.admin.metadata.listFailed": [
+    {
+      "type": 0,
+      "value": "无法加载作品。"
+    }
+  ],
+  "web.admin.metadata.loadFailed": [
+    {
+      "type": 0,
+      "value": "无法加载此作品。"
+    }
+  ],
+  "web.admin.metadata.loading": [
+    {
+      "type": 0,
+      "value": "正在加载……"
+    }
+  ],
+  "web.admin.metadata.lock.inheritedHint": [
+    {
+      "type": 0,
+      "value": "已由“锁定所有图片”锁定"
+    }
+  ],
+  "web.admin.metadata.lock.locked": [
+    {
+      "type": 0,
+      "value": "已锁定"
+    }
+  ],
+  "web.admin.metadata.lock.lockedHint": [
+    {
+      "type": 0,
+      "value": "已锁定：刷新时会保留此图片。点按即可解锁。"
+    }
+  ],
+  "web.admin.metadata.lock.slot": [
+    {
+      "type": 0,
+      "value": "锁定"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.metadata.lock.still": [
+    {
+      "type": 0,
+      "value": "锁定剧照"
+    }
+  ],
+  "web.admin.metadata.lock.stillLockedHint": [
+    {
+      "type": 0,
+      "value": "已锁定：刷新时会保留此剧照。点按即可解锁。"
+    }
+  ],
+  "web.admin.metadata.lock.stillUnlockedHint": [
+    {
+      "type": 0,
+      "value": "未锁定：刷新时可能会替换此剧照。点按即可锁定。"
+    }
+  ],
+  "web.admin.metadata.lock.unlockedHint": [
+    {
+      "type": 0,
+      "value": "未锁定：刷新时可能会替换此图片。点按即可锁定。"
+    }
+  ],
+  "web.admin.metadata.lockCount": [
+    {
+      "type": 0,
+      "value": "已锁定："
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.lockedFields": [
+    {
+      "type": 0,
+      "value": "已锁定字段："
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.noLocks": [
+    {
+      "type": 0,
+      "value": "没有已锁定的字段"
+    }
+  ],
+  "web.admin.metadata.noMatches": [
+    {
+      "type": 0,
+      "value": "没有符合这些筛选条件的作品。"
+    }
+  ],
+  "web.admin.metadata.noOverview": [
+    {
+      "type": 0,
+      "value": "无简介。"
+    }
+  ],
+  "web.admin.metadata.noSeasons": [
+    {
+      "type": 0,
+      "value": "此剧集还没有季。"
+    }
+  ],
+  "web.admin.metadata.openTitle": [
+    {
+      "type": 0,
+      "value": "打开作品页面"
+    }
+  ],
+  "web.admin.metadata.page.subtitle": [
+    {
+      "type": 0,
+      "value": "编辑每部电影和剧集的详细信息和图片，并锁定刷新时应保留的内容。"
+    }
+  ],
+  "web.admin.metadata.page.title": [
+    {
+      "type": 0,
+      "value": "元数据管理器"
+    }
+  ],
+  "web.admin.metadata.refresh": [
+    {
+      "type": 0,
+      "value": "刷新元数据"
+    }
+  ],
+  "web.admin.metadata.retry": [
+    {
+      "type": 0,
+      "value": "重试"
+    }
+  ],
+  "web.admin.metadata.search": [
+    {
+      "type": 0,
+      "value": "搜索作品"
+    }
+  ],
+  "web.admin.metadata.tab.artwork": [
+    {
+      "type": 0,
+      "value": "图片"
+    }
+  ],
+  "web.admin.metadata.tab.details": [
+    {
+      "type": 0,
+      "value": "详细信息"
+    }
+  ],
+  "web.admin.metadata.tab.seasons": [
+    {
+      "type": 0,
+      "value": "季和集"
+    }
+  ],
+  "web.admin.metadata.type.movie": [
+    {
+      "type": 0,
+      "value": "电影"
+    }
+  ],
+  "web.admin.metadata.type.show": [
+    {
+      "type": 0,
+      "value": "剧集"
+    }
+  ],
+  "web.admin.metadata.unmatched": [
+    {
+      "type": 0,
+      "value": "未匹配"
+    }
+  ],
   "web.admin.nodes.backend.devicesInaccessible": [
     {
       "type": 0,
@@ -62670,6 +63100,18 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.description": [
+    {
+      "type": 0,
+      "value": "设备可尝试用来直接访问此服务器的额外地址：最多8个host:port条目，以逗号分隔，可以是IP地址或DNS名称。请使用路由器或防火墙转发的外部端口；它可能与服务器自身的UDP端口不同。"
+    }
+  ],
+  "web.admin.settings.network.direct.announcedEndpoints.label": [
+    {
+      "type": 0,
+      "value": "通告端点"
+    }
+  ],
   "web.admin.settings.network.direct.congestionControl": [
     {
       "type": 0,
@@ -62696,12 +63138,6 @@
     {
       "type": 0,
       "value": "设备"
-    }
-  ],
-  "web.admin.settings.network.direct.connected.empty": [
-    {
-      "type": 0,
-      "value": "当前没有直连的设备。"
     }
   ],
   "web.admin.settings.network.direct.connected.emptyOnThisServer": [
@@ -62898,6 +63334,16 @@
       "value": "address"
     }
   ],
+  "web.admin.settings.network.direct.outsideObservedAt": [
+    {
+      "type": 0,
+      "value": "最近一次来自外部的直接连接："
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "web.admin.settings.network.direct.portMapping.description": [
     {
       "type": 0,
@@ -63064,6 +63510,12 @@
     {
       "type": 0,
       "value": "缺少NET_ADMIN权限"
+    }
+  ],
+  "web.admin.settings.network.direct.reason.no_outside_peer": [
+    {
+      "type": 0,
+      "value": "过去7天内没有外部设备"
     }
   ],
   "web.admin.settings.network.direct.reason.not_allowed": [
@@ -64702,6 +65154,12 @@
       "value": "添加服务器频道"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.configureEmail": [
+    {
+      "type": 0,
+      "value": "电子邮件设置"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.create": [
     {
       "type": 0,
@@ -64776,6 +65234,12 @@
       "value": "向共享频道发布全服务器事件，不按账户或媒体库访问权限筛选。Discord webhook URL会以嵌入内容形式发布；其他HTTPS URL将收到签名的JSON。"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.dialogDescriptionEmail": [
+    {
+      "type": 0,
+      "value": "使用服务器的SMTP设置，将媒体问题提醒发送到一个电子邮件地址。"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.disabled": [
     {
       "type": 0,
@@ -64816,16 +65280,64 @@
       "value": "”"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.emailAddress": [
+    {
+      "type": 0,
+      "value": "电子邮件地址"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailIssuesOnlyHint": [
+    {
+      "type": 0,
+      "value": "电子邮件频道仅发送媒体问题提醒。"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailRequired": [
+    {
+      "type": 0,
+      "value": "需要填写电子邮件地址"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.empty": [
     {
       "type": 0,
-      "value": "还没有服务器频道。创建一个频道来广播新内容和请求动态。"
+      "value": "还没有服务器频道。创建一个频道来广播新内容、请求动态或媒体问题。"
     }
   ],
   "web.admin.settings.notifications.serverChannels.enabled": [
     {
       "type": 0,
       "value": "已启用"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueCreated": [
+    {
+      "type": 0,
+      "value": "问题已报告"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueDismissed": [
+    {
+      "type": 0,
+      "value": "问题已忽略"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueReopened": [
+    {
+      "type": 0,
+      "value": "问题已重新打开"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueResolved": [
+    {
+      "type": 0,
+      "value": "问题已解决"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.mediaIssues": [
+    {
+      "type": 0,
+      "value": "媒体问题"
     }
   ],
   "web.admin.settings.notifications.serverChannels.events.mediaRequests": [
@@ -64904,6 +65416,24 @@
       "value": "status"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetails": [
+    {
+      "type": 0,
+      "value": "包含报告者名称和备注"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsBadge": [
+    {
+      "type": 0,
+      "value": "包含报告者详情"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsHint": [
+    {
+      "type": 0,
+      "value": "默认关闭。除非开启，否则仅发送标题、类别和状态。开启后，报告者会被告知其报告可能会分享到通知频道。"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.lastFailure": [
     {
       "type": 0,
@@ -64916,6 +65446,42 @@
     {
       "type": 0,
       "value": "。请检查webhook URL。"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmail": [
+    {
+      "type": 0,
+      "value": "上次失败："
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": "。请检查电子邮件设置和收件人地址。"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmailWhen": [
+    {
+      "type": 0,
+      "value": "上次失败（"
+    },
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": "）："
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": "。请检查电子邮件设置和收件人地址。"
     }
   ],
   "web.admin.settings.notifications.serverChannels.lastFailureWhen": [
@@ -64984,6 +65550,12 @@
     {
       "type": 0,
       "value": "正在保存……"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.smtpNotConfigured": [
+    {
+      "type": 0,
+      "value": "尚未配置SMTP。电子邮件提醒将等到设置好邮件发送后再发出。"
     }
   ],
   "web.admin.settings.notifications.serverChannels.test": [
@@ -65228,6 +65800,24 @@
           ]
         }
       }
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.type": [
+    {
+      "type": 0,
+      "value": "目标类型"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeEmail": [
+    {
+      "type": 0,
+      "value": "电子邮件"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeWebhook": [
+    {
+      "type": 0,
+      "value": "Webhook（Discord或通用）"
     }
   ],
   "web.admin.settings.notifications.serverChannels.url": [
@@ -76739,6 +77329,18 @@
       "value": "标记"
     }
   ],
+  "web.admin.shell.nav.page.metadataManager.description": [
+    {
+      "type": 0,
+      "value": "编辑每部电影和剧集的详细信息和图片，并锁定它们以免被刷新覆盖"
+    }
+  ],
+  "web.admin.shell.nav.page.metadataManager.label": [
+    {
+      "type": 0,
+      "value": "元数据管理器"
+    }
+  ],
   "web.admin.shell.nav.page.nodes.description": [
     {
       "type": 0,
@@ -78548,7 +79150,7 @@
   "web.admin.tasks.task.contribute_markers.description": [
     {
       "type": 0,
-      "value": "将此服务器检测到的符合条件的片头和片尾发送给已开启自动共享的提供商，并将保存时未能送达的手动更正发送给接受更正的提供商。"
+      "value": "将此服务器检测到的符合条件的片头和片尾发送给已开启自动共享的提供商，并重新发送保存时未能送达的手动标记。"
     }
   ],
   "web.admin.tasks.task.contribute_markers.name": [
@@ -115101,10 +115703,22 @@
       "value": "告诉管理员出了什么问题。此服务器上的其他人看不到。"
     }
   ],
+  "web.issues.report.descriptionChannels": [
+    {
+      "type": 0,
+      "value": "告诉管理员出了什么问题。此服务器上的其他人在Silo中看不到，但问题还会连同你的名字一起发送到管理员使用的通知渠道。"
+    }
+  ],
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
       "value": "告诉管理员出了什么问题。此服务器上的其他人看不到。问题还会连同你的名字一起发送到管理员使用的问题跟踪系统。"
+    }
+  ],
+  "web.issues.report.descriptionTrackerAndChannels": [
+    {
+      "type": 0,
+      "value": "告诉管理员出了什么问题。此服务器上的其他人在Silo中看不到，但问题还会连同你的名字一起发送到管理员使用的问题跟踪系统和通知渠道。"
     }
   ],
   "web.issues.report.error.disabled": [
@@ -116416,6 +117030,28 @@
       "value": "时长（分钟）"
     }
   ],
+  "web.item.editMetadata.saveBar.label": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "有未保存的更改"
+    }
+  ],
+  "web.item.editMetadata.saveBar.saveShort": [
+    {
+      "type": 0,
+      "value": "保存"
+    }
+  ],
+  "web.item.editMetadata.saveBar.title": [
+    {
+      "type": 0,
+      "value": "未保存的更改"
+    }
+  ],
   "web.item.editMetadata.saveChanges": [
     {
       "type": 0,
@@ -117312,6 +117948,12 @@
       "value": "应用海报"
     }
   ],
+  "web.item.images.applyStill": [
+    {
+      "type": 0,
+      "value": "应用剧照"
+    }
+  ],
   "web.item.images.backdrops": [
     {
       "type": 0,
@@ -117386,6 +118028,12 @@
       "value": "只看到一张海报？请检查插件更新，并更新TMDB和TVDB以加载完整的季图片库。"
     }
   ],
+  "web.item.images.stills": [
+    {
+      "type": 0,
+      "value": "剧照"
+    }
+  ],
   "web.item.images.textless": [
     {
       "type": 0,
@@ -117420,6 +118068,12 @@
     {
       "type": 0,
       "value": "上传海报"
+    }
+  ],
+  "web.item.images.uploadStill": [
+    {
+      "type": 0,
+      "value": "上传剧照"
     }
   ],
   "web.item.images.uploading": [
@@ -119666,6 +120320,18 @@
     {
       "type": 0,
       "value": "无法保存标记"
+    }
+  ],
+  "web.metadataManager.page.subtitle": [
+    {
+      "type": 0,
+      "value": "编辑你媒体库中电影和剧集的详细信息，并锁定刷新时应保留的内容。"
+    }
+  ],
+  "web.metadataManager.page.title": [
+    {
+      "type": 0,
+      "value": "元数据管理器"
     }
   ],
   "web.notifications.inbox.dayOlder": [
@@ -133687,13 +134353,13 @@
   "web.settings.notifications.episodes.enableHint": [
     {
       "type": 0,
-      "value": "此个人资料的总开关"
+      "value": "此个人资料的总开关，包括已报告问题的更新"
     }
   ],
   "web.settings.notifications.episodes.nextUpDescription": [
     {
       "type": 0,
-      "value": "你已追上进度的剧集有新的一集，或你加入待看清单或请求的内容进入媒体库时通知你。"
+      "value": "你已追上进度的剧集有新的一集、你加入待看清单或请求的内容进入媒体库，或管理员更新了你报告的媒体问题时通知你。"
     }
   ],
   "web.settings.notifications.episodes.seriesLink": [
@@ -133974,6 +134640,12 @@
     {
       "type": 0,
       "value": "收藏"
+    }
+  ],
+  "web.settings.notifications.reason.issues": [
+    {
+      "type": 0,
+      "value": "已报告的问题"
     }
   ],
   "web.settings.notifications.reason.nextUp": [
@@ -142041,6 +142713,12 @@
     {
       "type": 0,
       "value": "主导航"
+    }
+  ],
+  "web.shell.sidebar.metadataManager": [
+    {
+      "type": 0,
+      "value": "元数据管理器"
     }
   ],
   "web.shell.sidebar.notifications": [

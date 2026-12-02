@@ -36500,6 +36500,12 @@
       "value": "Historia znaczników"
     }
   ],
+  "web.admin.common.title.header.metadata": [
+    {
+      "type": 0,
+      "value": "Menedżer metadanych"
+    }
+  ],
   "web.admin.common.title.header.nodes": [
     {
       "type": 0,
@@ -36702,6 +36708,12 @@
     {
       "type": 0,
       "value": "Administracja: historia znaczników"
+    }
+  ],
+  "web.admin.common.title.tab.metadata": [
+    {
+      "type": 0,
+      "value": "Administracja: Menedżer metadanych"
     }
   ],
   "web.admin.common.title.tab.nodes": [
@@ -67351,6 +67363,420 @@
       "value": "Połączono z dostawcą znaczników"
     }
   ],
+  "web.admin.metadata.allLibraries": [
+    {
+      "type": 0,
+      "value": "Wszystkie biblioteki"
+    }
+  ],
+  "web.admin.metadata.artwork.allLocked": [
+    {
+      "type": 0,
+      "value": "Wszystkie grafiki są zablokowane."
+    }
+  ],
+  "web.admin.metadata.artwork.allLockedShow": [
+    {
+      "type": 0,
+      "value": "Wszystkie grafiki są zablokowane, także grafiki sezonów i odcinków."
+    }
+  ],
+  "web.admin.metadata.artwork.backdrop": [
+    {
+      "type": 0,
+      "value": "Tło"
+    }
+  ],
+  "web.admin.metadata.artwork.change": [
+    {
+      "type": 0,
+      "value": "Zmień"
+    }
+  ],
+  "web.admin.metadata.artwork.intro": [
+    {
+      "type": 0,
+      "value": "Zablokuj obraz, aby zachować go przy odświeżaniu metadanych. Wybranie lub przesłanie obrazu blokuje go."
+    }
+  ],
+  "web.admin.metadata.artwork.lockAll": [
+    {
+      "type": 0,
+      "value": "Zablokuj wszystkie grafiki"
+    }
+  ],
+  "web.admin.metadata.artwork.logo": [
+    {
+      "type": 0,
+      "value": "Logo"
+    }
+  ],
+  "web.admin.metadata.artwork.movie": [
+    {
+      "type": 0,
+      "value": "Grafiki filmu"
+    }
+  ],
+  "web.admin.metadata.artwork.none": [
+    {
+      "type": 0,
+      "value": "Brak"
+    }
+  ],
+  "web.admin.metadata.artwork.poster": [
+    {
+      "type": 0,
+      "value": "Plakat"
+    }
+  ],
+  "web.admin.metadata.artwork.seasonBackdrops": [
+    {
+      "type": 0,
+      "value": "Tła sezonów"
+    }
+  ],
+  "web.admin.metadata.artwork.seasonPosters": [
+    {
+      "type": 0,
+      "value": "Plakaty sezonów"
+    }
+  ],
+  "web.admin.metadata.artwork.show": [
+    {
+      "type": 0,
+      "value": "Grafiki serialu"
+    }
+  ],
+  "web.admin.metadata.artwork.unlockAll": [
+    {
+      "type": 0,
+      "value": "Odblokuj wszystkie grafiki"
+    }
+  ],
+  "web.admin.metadata.back": [
+    {
+      "type": 0,
+      "value": "Wszystkie tytuły"
+    }
+  ],
+  "web.admin.metadata.changeArtwork": [
+    {
+      "type": 0,
+      "value": "Zmień grafikę"
+    }
+  ],
+  "web.admin.metadata.changeStill": [
+    {
+      "type": 0,
+      "value": "Zmień kadr"
+    }
+  ],
+  "web.admin.metadata.count": [
+    {
+      "type": 0,
+      "value": "Tytuły: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.countMore": [
+    {
+      "type": 0,
+      "value": "Tytuły: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "+"
+    }
+  ],
+  "web.admin.metadata.editEpisode": [
+    {
+      "type": 0,
+      "value": "Edytuj odcinek"
+    }
+  ],
+  "web.admin.metadata.editSeason": [
+    {
+      "type": 0,
+      "value": "Edytuj sezon"
+    }
+  ],
+  "web.admin.metadata.empty.body": [
+    {
+      "type": 0,
+      "value": "Edytuj teksty i grafiki tytułu, a zmiany zablokuj, aby odświeżanie metadanych je zachowało."
+    }
+  ],
+  "web.admin.metadata.empty.title": [
+    {
+      "type": 0,
+      "value": "Wybierz film lub serial"
+    }
+  ],
+  "web.admin.metadata.episodeCount": [
+    {
+      "type": 0,
+      "value": "Odcinki: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.episodeFallback": [
+    {
+      "type": 0,
+      "value": "Odcinek "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    }
+  ],
+  "web.admin.metadata.episodeNumber": [
+    {
+      "type": 0,
+      "value": "O"
+    },
+    {
+      "type": 1,
+      "value": "number"
+    }
+  ],
+  "web.admin.metadata.episodes": [
+    {
+      "type": 0,
+      "value": "Odcinki"
+    }
+  ],
+  "web.admin.metadata.filter.all": [
+    {
+      "type": 0,
+      "value": "Wszystkie"
+    }
+  ],
+  "web.admin.metadata.filter.locked": [
+    {
+      "type": 0,
+      "value": "Z blokadami"
+    }
+  ],
+  "web.admin.metadata.filter.missingArtwork": [
+    {
+      "type": 0,
+      "value": "Brak grafik"
+    }
+  ],
+  "web.admin.metadata.filter.movies": [
+    {
+      "type": 0,
+      "value": "Filmy"
+    }
+  ],
+  "web.admin.metadata.filter.shows": [
+    {
+      "type": 0,
+      "value": "Seriale"
+    }
+  ],
+  "web.admin.metadata.library": [
+    {
+      "type": 0,
+      "value": "Biblioteka"
+    }
+  ],
+  "web.admin.metadata.listFailed": [
+    {
+      "type": 0,
+      "value": "Nie udało się wczytać tytułów."
+    }
+  ],
+  "web.admin.metadata.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nie udało się wczytać tego tytułu."
+    }
+  ],
+  "web.admin.metadata.loading": [
+    {
+      "type": 0,
+      "value": "Wczytywanie…"
+    }
+  ],
+  "web.admin.metadata.lock.inheritedHint": [
+    {
+      "type": 0,
+      "value": "Zablokowane przez „Zablokuj wszystkie grafiki”"
+    }
+  ],
+  "web.admin.metadata.lock.locked": [
+    {
+      "type": 0,
+      "value": "Zablokowane"
+    }
+  ],
+  "web.admin.metadata.lock.lockedHint": [
+    {
+      "type": 0,
+      "value": "Zablokowane: odświeżanie zachowa ten obraz. Kliknij, aby odblokować."
+    }
+  ],
+  "web.admin.metadata.lock.slot": [
+    {
+      "type": 0,
+      "value": "Zablokuj: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.metadata.lock.still": [
+    {
+      "type": 0,
+      "value": "Zablokuj kadr"
+    }
+  ],
+  "web.admin.metadata.lock.stillLockedHint": [
+    {
+      "type": 0,
+      "value": "Zablokowane: odświeżanie zachowa ten kadr. Kliknij, aby odblokować."
+    }
+  ],
+  "web.admin.metadata.lock.stillUnlockedHint": [
+    {
+      "type": 0,
+      "value": "Odblokowane: odświeżanie może zastąpić ten kadr. Kliknij, aby zablokować."
+    }
+  ],
+  "web.admin.metadata.lock.unlockedHint": [
+    {
+      "type": 0,
+      "value": "Odblokowane: odświeżanie może zastąpić ten obraz. Kliknij, aby zablokować."
+    }
+  ],
+  "web.admin.metadata.lockCount": [
+    {
+      "type": 0,
+      "value": "Zablokowane: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.lockedFields": [
+    {
+      "type": 0,
+      "value": "Zablokowane pola: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.noLocks": [
+    {
+      "type": 0,
+      "value": "Brak zablokowanych pól"
+    }
+  ],
+  "web.admin.metadata.noMatches": [
+    {
+      "type": 0,
+      "value": "Żaden tytuł nie pasuje do tych filtrów."
+    }
+  ],
+  "web.admin.metadata.noOverview": [
+    {
+      "type": 0,
+      "value": "Brak opisu."
+    }
+  ],
+  "web.admin.metadata.noSeasons": [
+    {
+      "type": 0,
+      "value": "Ten serial nie ma jeszcze sezonów."
+    }
+  ],
+  "web.admin.metadata.openTitle": [
+    {
+      "type": 0,
+      "value": "Otwórz stronę tytułu"
+    }
+  ],
+  "web.admin.metadata.page.subtitle": [
+    {
+      "type": 0,
+      "value": "Edytuj szczegóły i grafiki wszystkich filmów i seriali oraz zablokuj to, co ma zostać zachowane przy odświeżaniu."
+    }
+  ],
+  "web.admin.metadata.page.title": [
+    {
+      "type": 0,
+      "value": "Menedżer metadanych"
+    }
+  ],
+  "web.admin.metadata.refresh": [
+    {
+      "type": 0,
+      "value": "Odśwież metadane"
+    }
+  ],
+  "web.admin.metadata.retry": [
+    {
+      "type": 0,
+      "value": "Spróbuj ponownie"
+    }
+  ],
+  "web.admin.metadata.search": [
+    {
+      "type": 0,
+      "value": "Szukaj tytułów"
+    }
+  ],
+  "web.admin.metadata.tab.artwork": [
+    {
+      "type": 0,
+      "value": "Grafiki"
+    }
+  ],
+  "web.admin.metadata.tab.details": [
+    {
+      "type": 0,
+      "value": "Szczegóły"
+    }
+  ],
+  "web.admin.metadata.tab.seasons": [
+    {
+      "type": 0,
+      "value": "Sezony i odcinki"
+    }
+  ],
+  "web.admin.metadata.type.movie": [
+    {
+      "type": 0,
+      "value": "Film"
+    }
+  ],
+  "web.admin.metadata.type.show": [
+    {
+      "type": 0,
+      "value": "Serial"
+    }
+  ],
+  "web.admin.metadata.unmatched": [
+    {
+      "type": 0,
+      "value": "Bez dopasowania"
+    }
+  ],
   "web.admin.nodes.backend.devicesInaccessible": [
     {
       "type": 0,
@@ -84674,6 +85100,18 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.description": [
+    {
+      "type": 0,
+      "value": "Dodatkowe adresy, pod którymi urządzenia mogą próbować łączyć się bezpośrednio z tym serwerem: do ośmiu wpisów host:port rozdzielonych przecinkami, jako adresy IP lub nazwy DNS. Użyj portu zewnętrznego przekierowanego przez router lub zaporę; może się on różnić od portu UDP samego serwera."
+    }
+  ],
+  "web.admin.settings.network.direct.announcedEndpoints.label": [
+    {
+      "type": 0,
+      "value": "Ogłaszane punkty końcowe"
+    }
+  ],
   "web.admin.settings.network.direct.congestionControl": [
     {
       "type": 0,
@@ -84700,12 +85138,6 @@
     {
       "type": 0,
       "value": "Urządzenie"
-    }
-  ],
-  "web.admin.settings.network.direct.connected.empty": [
-    {
-      "type": 0,
-      "value": "Żadne urządzenie nie jest połączone bezpośrednio."
     }
   ],
   "web.admin.settings.network.direct.connected.emptyOnThisServer": [
@@ -84902,6 +85334,16 @@
       "value": "address"
     }
   ],
+  "web.admin.settings.network.direct.outsideObservedAt": [
+    {
+      "type": 0,
+      "value": "Ostatnie bezpośrednie połączenie z zewnątrz: "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "web.admin.settings.network.direct.portMapping.description": [
     {
       "type": 0,
@@ -85068,6 +85510,12 @@
     {
       "type": 0,
       "value": "Brak uprawnienia NET_ADMIN"
+    }
+  ],
+  "web.admin.settings.network.direct.reason.no_outside_peer": [
+    {
+      "type": 0,
+      "value": "Brak urządzeń z zewnątrz w ciągu ostatnich 7 dni"
     }
   ],
   "web.admin.settings.network.direct.reason.not_allowed": [
@@ -86702,6 +87150,12 @@
       "value": "Dodaj kanał serwera"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.configureEmail": [
+    {
+      "type": 0,
+      "value": "Ustawienia e-mail"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.create": [
     {
       "type": 0,
@@ -86776,6 +87230,12 @@
       "value": "Publikuje zdarzenia dotyczące całego serwera we wspólnym kanale bez filtrowania według konta ani dostępu do bibliotek. Adresy URL webhooków Discord są publikowane jako osadzenia; inne adresy URL HTTPS otrzymują podpisany JSON."
     }
   ],
+  "web.admin.settings.notifications.serverChannels.dialogDescriptionEmail": [
+    {
+      "type": 0,
+      "value": "Wysyła alerty o problemach z multimediami na jeden adres e-mail przy użyciu ustawień SMTP serwera."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.disabled": [
     {
       "type": 0,
@@ -86816,16 +87276,64 @@
       "value": "”"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.emailAddress": [
+    {
+      "type": 0,
+      "value": "Adres e-mail"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailIssuesOnlyHint": [
+    {
+      "type": 0,
+      "value": "Kanały e-mail dostarczają tylko alerty o problemach z multimediami."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailRequired": [
+    {
+      "type": 0,
+      "value": "Adres e-mail jest wymagany"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.empty": [
     {
       "type": 0,
-      "value": "Brak kanałów serwera. Utwórz kanał, aby ogłaszać nowe treści i aktywność dotyczącą próśb."
+      "value": "Brak kanałów serwera. Utwórz kanał, aby ogłaszać nowe treści, aktywność dotyczącą próśb lub problemy z multimediami."
     }
   ],
   "web.admin.settings.notifications.serverChannels.enabled": [
     {
       "type": 0,
       "value": "Włączone"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueCreated": [
+    {
+      "type": 0,
+      "value": "Zgłoszono problem"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueDismissed": [
+    {
+      "type": 0,
+      "value": "Odrzucono problem"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueReopened": [
+    {
+      "type": 0,
+      "value": "Ponownie otwarto problem"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueResolved": [
+    {
+      "type": 0,
+      "value": "Rozwiązano problem"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.mediaIssues": [
+    {
+      "type": 0,
+      "value": "Problemy z multimediami"
     }
   ],
   "web.admin.settings.notifications.serverChannels.events.mediaRequests": [
@@ -86904,6 +87412,24 @@
       "value": "status"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetails": [
+    {
+      "type": 0,
+      "value": "Dołącz nazwę osoby zgłaszającej i notatkę"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsBadge": [
+    {
+      "type": 0,
+      "value": "Zawiera dane osoby zgłaszającej"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsHint": [
+    {
+      "type": 0,
+      "value": "Domyślnie wyłączone. Bez włączenia tej opcji wysyłane są tylko tytuł, kategoria i status. Gdy opcja jest włączona, osoby zgłaszające są informowane, że ich zgłoszenie może zostać udostępnione kanałom powiadomień."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.lastFailure": [
     {
       "type": 0,
@@ -86916,6 +87442,42 @@
     {
       "type": 0,
       "value": ". Sprawdź adres URL webhooka."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmail": [
+    {
+      "type": 0,
+      "value": "Ostatnie niepowodzenie: "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". Sprawdź ustawienia e-mail i adres odbiorcy."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmailWhen": [
+    {
+      "type": 0,
+      "value": "Ostatnie niepowodzenie "
+    },
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". Sprawdź ustawienia e-mail i adres odbiorcy."
     }
   ],
   "web.admin.settings.notifications.serverChannels.lastFailureWhen": [
@@ -86984,6 +87546,12 @@
     {
       "type": 0,
       "value": "Zapisywanie…"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.smtpNotConfigured": [
+    {
+      "type": 0,
+      "value": "SMTP nie jest skonfigurowany. Alerty e-mail będą czekać, aż wysyłanie e-maili zostanie skonfigurowane."
     }
   ],
   "web.admin.settings.notifications.serverChannels.test": [
@@ -87228,6 +87796,24 @@
           ]
         }
       }
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.type": [
+    {
+      "type": 0,
+      "value": "Typ miejsca docelowego"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeEmail": [
+    {
+      "type": 0,
+      "value": "E-mail"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeWebhook": [
+    {
+      "type": 0,
+      "value": "Webhook (Discord lub ogólny)"
     }
   ],
   "web.admin.settings.notifications.serverChannels.url": [
@@ -99388,6 +99974,18 @@
       "value": "Znaczniki"
     }
   ],
+  "web.admin.shell.nav.page.metadataManager.description": [
+    {
+      "type": 0,
+      "value": "Edytuj szczegóły i grafiki wszystkich filmów i seriali oraz chroń je blokadą przed odświeżaniem"
+    }
+  ],
+  "web.admin.shell.nav.page.metadataManager.label": [
+    {
+      "type": 0,
+      "value": "Menedżer metadanych"
+    }
+  ],
   "web.admin.shell.nav.page.nodes.description": [
     {
       "type": 0,
@@ -101403,7 +102001,7 @@
   "web.admin.tasks.task.contribute_markers.description": [
     {
       "type": 0,
-      "value": "Wysyła kwalifikujące się czołówki i napisy końcowe wykryte na tym serwerze do dostawców z włączonym automatycznym udostępnianiem, a ręczne poprawki, których nie udało się dostarczyć przy zapisie, do dostawców przyjmujących poprawki."
+      "value": "Wysyła kwalifikujące się czołówki i napisy końcowe wykryte na tym serwerze do dostawców z włączonym automatycznym udostępnianiem oraz ponownie wysyła ręczne znaczniki, których nie udało się dostarczyć przy zapisie."
     }
   ],
   "web.admin.tasks.task.contribute_markers.name": [
@@ -148240,10 +148838,22 @@
       "value": "Daj znać administratorom, co jest nie tak. Inne osoby na tym serwerze tego nie widzą."
     }
   ],
+  "web.issues.report.descriptionChannels": [
+    {
+      "type": 0,
+      "value": "Daj znać administratorom, co jest nie tak. Inne osoby na tym serwerze nie widzą tego w aplikacji Silo, ale zgłoszenie trafia też, razem z twoją nazwą, do kanałów powiadomień używanych przez administratorów."
+    }
+  ],
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
       "value": "Daj znać administratorom, co jest nie tak. Inne osoby na tym serwerze tego nie widzą. Zgłoszenie trafia też, razem z twoją nazwą, do systemu zgłoszeń używanego przez administratorów."
+    }
+  ],
+  "web.issues.report.descriptionTrackerAndChannels": [
+    {
+      "type": 0,
+      "value": "Daj znać administratorom, co jest nie tak. Inne osoby na tym serwerze nie widzą tego w aplikacji Silo, ale zgłoszenie trafia też, razem z twoją nazwą, do systemu zgłoszeń i kanałów powiadomień używanych przez administratorów."
     }
   ],
   "web.issues.report.error.disabled": [
@@ -149753,6 +150363,28 @@
       "value": "Czas trwania (min)"
     }
   ],
+  "web.item.editMetadata.saveBar.label": [
+    {
+      "type": 0,
+      "value": "Niezapisane zmiany: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.item.editMetadata.saveBar.saveShort": [
+    {
+      "type": 0,
+      "value": "Zapisz"
+    }
+  ],
+  "web.item.editMetadata.saveBar.title": [
+    {
+      "type": 0,
+      "value": "Niezapisane zmiany"
+    }
+  ],
   "web.item.editMetadata.saveChanges": [
     {
       "type": 0,
@@ -150917,6 +151549,12 @@
       "value": "Zastosuj plakat"
     }
   ],
+  "web.item.images.applyStill": [
+    {
+      "type": 0,
+      "value": "Zastosuj kadr"
+    }
+  ],
   "web.item.images.backdrops": [
     {
       "type": 0,
@@ -150987,6 +151625,12 @@
       "value": "Widzisz tylko jeden plakat? Sprawdź aktualizacje wtyczek i zaktualizuj TMDB oraz TVDB, aby wczytać pełne galerie grafik sezonów."
     }
   ],
+  "web.item.images.stills": [
+    {
+      "type": 0,
+      "value": "Kadry"
+    }
+  ],
   "web.item.images.textless": [
     {
       "type": 0,
@@ -151021,6 +151665,12 @@
     {
       "type": 0,
       "value": "Prześlij plakat"
+    }
+  ],
+  "web.item.images.uploadStill": [
+    {
+      "type": 0,
+      "value": "Prześlij kadr"
     }
   ],
   "web.item.images.uploading": [
@@ -153719,6 +154369,18 @@
     {
       "type": 0,
       "value": "Nie udało się zapisać znaczników"
+    }
+  ],
+  "web.metadataManager.page.subtitle": [
+    {
+      "type": 0,
+      "value": "Edytuj szczegóły filmów i seriali w swoich bibliotekach i zablokuj to, co ma zostać zachowane przy odświeżaniu."
+    }
+  ],
+  "web.metadataManager.page.title": [
+    {
+      "type": 0,
+      "value": "Menedżer metadanych"
     }
   ],
   "web.notifications.inbox.dayOlder": [
@@ -170356,13 +171018,13 @@
   "web.settings.notifications.episodes.enableHint": [
     {
       "type": 0,
-      "value": "Główny przełącznik dla tego profilu"
+      "value": "Główny przełącznik dla tego profilu, także dla aktualizacji zgłoszonych problemów"
     }
   ],
   "web.settings.notifications.episodes.nextUpDescription": [
     {
       "type": 0,
-      "value": "Otrzymuj powiadomienia o nowym odcinku serialu, który oglądasz na bieżąco, oraz o pojawieniu się tytułu z twojej listy do obejrzenia lub z twojej prośby."
+      "value": "Otrzymuj powiadomienia o nowym odcinku serialu, który oglądasz na bieżąco, o pojawieniu się tytułu z twojej listy do obejrzenia lub z twojej prośby oraz o tym, że administrator zaktualizował zgłoszony przez ciebie problem z multimediami."
     }
   ],
   "web.settings.notifications.episodes.seriesLink": [
@@ -170643,6 +171305,12 @@
     {
       "type": 0,
       "value": "Ulubione"
+    }
+  ],
+  "web.settings.notifications.reason.issues": [
+    {
+      "type": 0,
+      "value": "Zgłoszone problemy"
     }
   ],
   "web.settings.notifications.reason.nextUp": [
@@ -179535,6 +180203,12 @@
     {
       "type": 0,
       "value": "Główna nawigacja"
+    }
+  ],
+  "web.shell.sidebar.metadataManager": [
+    {
+      "type": 0,
+      "value": "Menedżer metadanych"
     }
   ],
   "web.shell.sidebar.notifications": [

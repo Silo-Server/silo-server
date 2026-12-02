@@ -33565,6 +33565,12 @@
       "value": "Atzīmju vēsture"
     }
   ],
+  "web.admin.common.title.header.metadata": [
+    {
+      "type": 0,
+      "value": "Metadatu pārvaldnieks"
+    }
+  ],
   "web.admin.common.title.header.nodes": [
     {
       "type": 0,
@@ -33767,6 +33773,12 @@
     {
       "type": 0,
       "value": "Administratora atzīmju vēsture"
+    }
+  ],
+  "web.admin.common.title.tab.metadata": [
+    {
+      "type": 0,
+      "value": "Administrēšana: metadatu pārvaldnieks"
     }
   ],
   "web.admin.common.title.tab.nodes": [
@@ -61444,6 +61456,420 @@
       "value": "Savienojums ar marķieru nodrošinātāju ir veiksmīgs"
     }
   ],
+  "web.admin.metadata.allLibraries": [
+    {
+      "type": 0,
+      "value": "Visas bibliotēkas"
+    }
+  ],
+  "web.admin.metadata.artwork.allLocked": [
+    {
+      "type": 0,
+      "value": "Visi attēli ir bloķēti."
+    }
+  ],
+  "web.admin.metadata.artwork.allLockedShow": [
+    {
+      "type": 0,
+      "value": "Visi attēli ir bloķēti, ieskaitot sezonas un epizodes."
+    }
+  ],
+  "web.admin.metadata.artwork.backdrop": [
+    {
+      "type": 0,
+      "value": "Fona attēls"
+    }
+  ],
+  "web.admin.metadata.artwork.change": [
+    {
+      "type": 0,
+      "value": "Mainīt"
+    }
+  ],
+  "web.admin.metadata.artwork.intro": [
+    {
+      "type": 0,
+      "value": "Bloķējiet attēlu, lai tas tiktu saglabāts, atsvaidzinot metadatus. Izvēloties vai augšupielādējot attēlu, tas tiek bloķēts."
+    }
+  ],
+  "web.admin.metadata.artwork.lockAll": [
+    {
+      "type": 0,
+      "value": "Bloķēt visus attēlus"
+    }
+  ],
+  "web.admin.metadata.artwork.logo": [
+    {
+      "type": 0,
+      "value": "Logotips"
+    }
+  ],
+  "web.admin.metadata.artwork.movie": [
+    {
+      "type": 0,
+      "value": "Filmas attēli"
+    }
+  ],
+  "web.admin.metadata.artwork.none": [
+    {
+      "type": 0,
+      "value": "Nav"
+    }
+  ],
+  "web.admin.metadata.artwork.poster": [
+    {
+      "type": 0,
+      "value": "Plakāts"
+    }
+  ],
+  "web.admin.metadata.artwork.seasonBackdrops": [
+    {
+      "type": 0,
+      "value": "Sezonu fona attēli"
+    }
+  ],
+  "web.admin.metadata.artwork.seasonPosters": [
+    {
+      "type": 0,
+      "value": "Sezonu plakāti"
+    }
+  ],
+  "web.admin.metadata.artwork.show": [
+    {
+      "type": 0,
+      "value": "Seriāla attēli"
+    }
+  ],
+  "web.admin.metadata.artwork.unlockAll": [
+    {
+      "type": 0,
+      "value": "Atbloķēt visus attēlus"
+    }
+  ],
+  "web.admin.metadata.back": [
+    {
+      "type": 0,
+      "value": "Visi vienumi"
+    }
+  ],
+  "web.admin.metadata.changeArtwork": [
+    {
+      "type": 0,
+      "value": "Mainīt attēlus"
+    }
+  ],
+  "web.admin.metadata.changeStill": [
+    {
+      "type": 0,
+      "value": "Mainīt kadru"
+    }
+  ],
+  "web.admin.metadata.count": [
+    {
+      "type": 0,
+      "value": "Vienumi: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.countMore": [
+    {
+      "type": 0,
+      "value": "Vienumi: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "+"
+    }
+  ],
+  "web.admin.metadata.editEpisode": [
+    {
+      "type": 0,
+      "value": "Rediģēt epizodi"
+    }
+  ],
+  "web.admin.metadata.editSeason": [
+    {
+      "type": 0,
+      "value": "Rediģēt sezonu"
+    }
+  ],
+  "web.admin.metadata.empty.body": [
+    {
+      "type": 0,
+      "value": "Rediģējiet tā tekstu un attēlus un bloķējiet izmaiņas, lai metadatu atsvaidzināšana tās saglabātu."
+    }
+  ],
+  "web.admin.metadata.empty.title": [
+    {
+      "type": 0,
+      "value": "Izvēlieties filmu vai seriālu"
+    }
+  ],
+  "web.admin.metadata.episodeCount": [
+    {
+      "type": 0,
+      "value": "Epizodes: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.episodeFallback": [
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": ". epizode"
+    }
+  ],
+  "web.admin.metadata.episodeNumber": [
+    {
+      "type": 0,
+      "value": "E"
+    },
+    {
+      "type": 1,
+      "value": "number"
+    }
+  ],
+  "web.admin.metadata.episodes": [
+    {
+      "type": 0,
+      "value": "Epizodes"
+    }
+  ],
+  "web.admin.metadata.filter.all": [
+    {
+      "type": 0,
+      "value": "Visi"
+    }
+  ],
+  "web.admin.metadata.filter.locked": [
+    {
+      "type": 0,
+      "value": "Ar bloķējumiem"
+    }
+  ],
+  "web.admin.metadata.filter.missingArtwork": [
+    {
+      "type": 0,
+      "value": "Trūkst attēlu"
+    }
+  ],
+  "web.admin.metadata.filter.movies": [
+    {
+      "type": 0,
+      "value": "Filmas"
+    }
+  ],
+  "web.admin.metadata.filter.shows": [
+    {
+      "type": 0,
+      "value": "Seriāli"
+    }
+  ],
+  "web.admin.metadata.library": [
+    {
+      "type": 0,
+      "value": "Bibliotēka"
+    }
+  ],
+  "web.admin.metadata.listFailed": [
+    {
+      "type": 0,
+      "value": "Neizdevās ielādēt vienumus."
+    }
+  ],
+  "web.admin.metadata.loadFailed": [
+    {
+      "type": 0,
+      "value": "Neizdevās ielādēt šo vienumu."
+    }
+  ],
+  "web.admin.metadata.loading": [
+    {
+      "type": 0,
+      "value": "Notiek ielāde…"
+    }
+  ],
+  "web.admin.metadata.lock.inheritedHint": [
+    {
+      "type": 0,
+      "value": "Bloķēts ar pogu „Bloķēt visus attēlus”"
+    }
+  ],
+  "web.admin.metadata.lock.locked": [
+    {
+      "type": 0,
+      "value": "Bloķēts"
+    }
+  ],
+  "web.admin.metadata.lock.lockedHint": [
+    {
+      "type": 0,
+      "value": "Bloķēts: atsvaidzināšana saglabā šo attēlu. Noklikšķiniet, lai atbloķētu."
+    }
+  ],
+  "web.admin.metadata.lock.slot": [
+    {
+      "type": 0,
+      "value": "Bloķēt: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.metadata.lock.still": [
+    {
+      "type": 0,
+      "value": "Bloķēt kadru"
+    }
+  ],
+  "web.admin.metadata.lock.stillLockedHint": [
+    {
+      "type": 0,
+      "value": "Bloķēts: atsvaidzināšana saglabā šo kadru. Noklikšķiniet, lai atbloķētu."
+    }
+  ],
+  "web.admin.metadata.lock.stillUnlockedHint": [
+    {
+      "type": 0,
+      "value": "Atbloķēts: atsvaidzināšana var aizstāt šo kadru. Noklikšķiniet, lai bloķētu."
+    }
+  ],
+  "web.admin.metadata.lock.unlockedHint": [
+    {
+      "type": 0,
+      "value": "Atbloķēts: atsvaidzināšana var aizstāt šo attēlu. Noklikšķiniet, lai bloķētu."
+    }
+  ],
+  "web.admin.metadata.lockCount": [
+    {
+      "type": 0,
+      "value": "Bloķēti: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.lockedFields": [
+    {
+      "type": 0,
+      "value": "Bloķētie lauki: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.noLocks": [
+    {
+      "type": 0,
+      "value": "Nav bloķētu lauku"
+    }
+  ],
+  "web.admin.metadata.noMatches": [
+    {
+      "type": 0,
+      "value": "Šiem filtriem neatbilst neviens vienums."
+    }
+  ],
+  "web.admin.metadata.noOverview": [
+    {
+      "type": 0,
+      "value": "Nav apraksta."
+    }
+  ],
+  "web.admin.metadata.noSeasons": [
+    {
+      "type": 0,
+      "value": "Šim seriālam vēl nav sezonu."
+    }
+  ],
+  "web.admin.metadata.openTitle": [
+    {
+      "type": 0,
+      "value": "Atvērt vienuma lapu"
+    }
+  ],
+  "web.admin.metadata.page.subtitle": [
+    {
+      "type": 0,
+      "value": "Rediģējiet visu filmu un seriālu informāciju un attēlus un bloķējiet to, kas jāsaglabā atsvaidzināšanas laikā."
+    }
+  ],
+  "web.admin.metadata.page.title": [
+    {
+      "type": 0,
+      "value": "Metadatu pārvaldnieks"
+    }
+  ],
+  "web.admin.metadata.refresh": [
+    {
+      "type": 0,
+      "value": "Atsvaidzināt metadatus"
+    }
+  ],
+  "web.admin.metadata.retry": [
+    {
+      "type": 0,
+      "value": "Mēģināt vēlreiz"
+    }
+  ],
+  "web.admin.metadata.search": [
+    {
+      "type": 0,
+      "value": "Meklēt vienumus"
+    }
+  ],
+  "web.admin.metadata.tab.artwork": [
+    {
+      "type": 0,
+      "value": "Attēli"
+    }
+  ],
+  "web.admin.metadata.tab.details": [
+    {
+      "type": 0,
+      "value": "Informācija"
+    }
+  ],
+  "web.admin.metadata.tab.seasons": [
+    {
+      "type": 0,
+      "value": "Sezonas un epizodes"
+    }
+  ],
+  "web.admin.metadata.type.movie": [
+    {
+      "type": 0,
+      "value": "Filma"
+    }
+  ],
+  "web.admin.metadata.type.show": [
+    {
+      "type": 0,
+      "value": "Seriāls"
+    }
+  ],
+  "web.admin.metadata.unmatched": [
+    {
+      "type": 0,
+      "value": "Nav atbilstības"
+    }
+  ],
   "web.admin.nodes.backend.devicesInaccessible": [
     {
       "type": 0,
@@ -77700,6 +78126,18 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.description": [
+    {
+      "type": 0,
+      "value": "Papildu adreses, kuras ierīces var izmantot, lai mēģinātu tieši sasniegt šo serveri: līdz astoņiem host:port ierakstiem, atdalītiem ar komatiem, kā IP adreses vai DNS nosaukumi. Izmantojiet ārējo portu, ko pāradresē jūsu maršrutētājs vai ugunsmūris; tas var atšķirties no paša servera UDP porta."
+    }
+  ],
+  "web.admin.settings.network.direct.announcedEndpoints.label": [
+    {
+      "type": 0,
+      "value": "Paziņotie galapunkti"
+    }
+  ],
   "web.admin.settings.network.direct.congestionControl": [
     {
       "type": 0,
@@ -77726,12 +78164,6 @@
     {
       "type": 0,
       "value": "Ierīce"
-    }
-  ],
-  "web.admin.settings.network.direct.connected.empty": [
-    {
-      "type": 0,
-      "value": "Neviena ierīce nav savienota tieši."
     }
   ],
   "web.admin.settings.network.direct.connected.emptyOnThisServer": [
@@ -77928,6 +78360,16 @@
       "value": "address"
     }
   ],
+  "web.admin.settings.network.direct.outsideObservedAt": [
+    {
+      "type": 0,
+      "value": "Pēdējais tiešais savienojums no ārpuses: "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "web.admin.settings.network.direct.portMapping.description": [
     {
       "type": 0,
@@ -78094,6 +78536,12 @@
     {
       "type": 0,
       "value": "Trūkst NET_ADMIN spējas"
+    }
+  ],
+  "web.admin.settings.network.direct.reason.no_outside_peer": [
+    {
+      "type": 0,
+      "value": "Pēdējās 7 dienās nav bijis nevienas ārējas ierīces"
     }
   ],
   "web.admin.settings.network.direct.reason.not_allowed": [
@@ -79732,6 +80180,12 @@
       "value": "Pievienot servera kanālu"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.configureEmail": [
+    {
+      "type": 0,
+      "value": "E-pasta iestatījumi"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.create": [
     {
       "type": 0,
@@ -79806,6 +80260,12 @@
       "value": "Publicē visa servera notikumus kopīgā kanālā bez filtrēšanas pēc konta vai piekļuves bibliotēkai. Uz Discord webhook URL tie tiek publicēti kā iegultas ziņas; citi HTTPS URL saņem parakstītu JSON."
     }
   ],
+  "web.admin.settings.notifications.serverChannels.dialogDescriptionEmail": [
+    {
+      "type": 0,
+      "value": "Nosūta brīdinājumus par multivides problēmām uz vienu e-pasta adresi, izmantojot servera SMTP iestatījumus."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.disabled": [
     {
       "type": 0,
@@ -79846,16 +80306,64 @@
       "value": "”"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.emailAddress": [
+    {
+      "type": 0,
+      "value": "E-pasta adrese"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailIssuesOnlyHint": [
+    {
+      "type": 0,
+      "value": "E-pasta kanāli piegādā tikai brīdinājumus par multivides problēmām."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailRequired": [
+    {
+      "type": 0,
+      "value": "Nepieciešama e-pasta adrese"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.empty": [
     {
       "type": 0,
-      "value": "Vēl nav servera kanālu. Izveidojiet kanālu, lai paziņotu par jaunu saturu un pieprasījumu darbībām."
+      "value": "Vēl nav servera kanālu. Izveidojiet kanālu, lai paziņotu par jaunu saturu, pieprasījumu darbībām vai multivides problēmām."
     }
   ],
   "web.admin.settings.notifications.serverChannels.enabled": [
     {
       "type": 0,
       "value": "Iespējots"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueCreated": [
+    {
+      "type": 0,
+      "value": "Ziņots par problēmu"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueDismissed": [
+    {
+      "type": 0,
+      "value": "Problēma noraidīta"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueReopened": [
+    {
+      "type": 0,
+      "value": "Problēma atkārtoti atvērta"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueResolved": [
+    {
+      "type": 0,
+      "value": "Problēma atrisināta"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.mediaIssues": [
+    {
+      "type": 0,
+      "value": "Multivides problēmas"
     }
   ],
   "web.admin.settings.notifications.serverChannels.events.mediaRequests": [
@@ -79934,6 +80442,24 @@
       "value": "status"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetails": [
+    {
+      "type": 0,
+      "value": "Iekļaut ziņotāja vārdu un piezīmi"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsBadge": [
+    {
+      "type": 0,
+      "value": "Iekļauj ziņotāja informāciju"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsHint": [
+    {
+      "type": 0,
+      "value": "Pēc noklusējuma izslēgts. Ja tas nav ieslēgts, tiek nosūtīts tikai nosaukums, kategorija un statuss. Kamēr tas ir ieslēgts, ziņotājiem tiek paziņots, ka viņu ziņojums var tikt kopīgots ar paziņojumu kanāliem."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.lastFailure": [
     {
       "type": 0,
@@ -79946,6 +80472,42 @@
     {
       "type": 0,
       "value": ". Pārbaudiet webhook URL."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmail": [
+    {
+      "type": 0,
+      "value": "Pēdējā kļūme: "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". Pārbaudiet e-pasta iestatījumus un adresāta adresi."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmailWhen": [
+    {
+      "type": 0,
+      "value": "Pēdējā kļūme "
+    },
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". Pārbaudiet e-pasta iestatījumus un adresāta adresi."
     }
   ],
   "web.admin.settings.notifications.serverChannels.lastFailureWhen": [
@@ -80014,6 +80576,12 @@
     {
       "type": 0,
       "value": "Notiek saglabāšana…"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.smtpNotConfigured": [
+    {
+      "type": 0,
+      "value": "SMTP nav konfigurēts. E-pasta brīdinājumi gaidīs, līdz tiks iestatīta e-pasta piegāde."
     }
   ],
   "web.admin.settings.notifications.serverChannels.test": [
@@ -80258,6 +80826,24 @@
           ]
         }
       }
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.type": [
+    {
+      "type": 0,
+      "value": "Galamērķa tips"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeEmail": [
+    {
+      "type": 0,
+      "value": "E-pasts"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeWebhook": [
+    {
+      "type": 0,
+      "value": "Webhook (Discord vai vispārīgs)"
     }
   ],
   "web.admin.settings.notifications.serverChannels.url": [
@@ -92195,6 +92781,18 @@
       "value": "Marķieri"
     }
   ],
+  "web.admin.shell.nav.page.metadataManager.description": [
+    {
+      "type": 0,
+      "value": "Rediģēt visu filmu un seriālu informāciju un attēlus un bloķēt tos pret atsvaidzināšanu"
+    }
+  ],
+  "web.admin.shell.nav.page.metadataManager.label": [
+    {
+      "type": 0,
+      "value": "Metadatu pārvaldnieks"
+    }
+  ],
   "web.admin.shell.nav.page.nodes.description": [
     {
       "type": 0,
@@ -94152,7 +94750,7 @@
   "web.admin.tasks.task.contribute_markers.description": [
     {
       "type": 0,
-      "value": "Nosūta piemērotos šajā serverī noteiktos ievadus un titrus nodrošinātājiem, kuriem ir ieslēgta automātiskā kopīgošana, kā arī manuālos labojumus, kurus saglabāšanas laikā neizdevās nosūtīt nodrošinātājiem, kas pieņem labojumus."
+      "value": "Nosūta piemērotos šajā serverī noteiktos ievadus un titrus nodrošinātājiem, kuriem ir ieslēgta automātiskā kopīgošana, un atkārtoti nosūta manuālās atzīmes, kuras saglabāšanas laikā neizdevās nosūtīt."
     }
   ],
   "web.admin.tasks.task.contribute_markers.name": [
@@ -138254,10 +138852,22 @@
       "value": "Pastāstiet administratoriem, kas nav kārtībā. Citi šī servera lietotāji to neredz."
     }
   ],
+  "web.issues.report.descriptionChannels": [
+    {
+      "type": 0,
+      "value": "Pastāstiet administratoriem, kas nav kārtībā. Citi šī servera lietotāji to neredz Silo lietotnē, taču ziņojums kopā ar jūsu vārdu tiek nosūtīts arī uz paziņojumu kanāliem, ko izmanto administratori."
+    }
+  ],
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
       "value": "Pastāstiet administratoriem, kas nav kārtībā. Citi šī servera lietotāji to neredz. Ziņojums kopā ar jūsu vārdu tiek nosūtīts arī problēmu izsekošanas sistēmai, ko izmanto administratori."
+    }
+  ],
+  "web.issues.report.descriptionTrackerAndChannels": [
+    {
+      "type": 0,
+      "value": "Pastāstiet administratoriem, kas nav kārtībā. Citi šī servera lietotāji to neredz Silo lietotnē, taču ziņojums kopā ar jūsu vārdu tiek nosūtīts arī problēmu izsekošanas sistēmai un uz paziņojumu kanāliem, ko izmanto administratori."
     }
   ],
   "web.issues.report.error.disabled": [
@@ -139759,6 +140369,28 @@
       "value": "Ilgums (min)"
     }
   ],
+  "web.item.editMetadata.saveBar.label": [
+    {
+      "type": 0,
+      "value": "Nesaglabātas izmaiņas: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.item.editMetadata.saveBar.saveShort": [
+    {
+      "type": 0,
+      "value": "Saglabāt"
+    }
+  ],
+  "web.item.editMetadata.saveBar.title": [
+    {
+      "type": 0,
+      "value": "Nesaglabātas izmaiņas"
+    }
+  ],
   "web.item.editMetadata.saveChanges": [
     {
       "type": 0,
@@ -140839,6 +141471,12 @@
       "value": "Lietot plakātu"
     }
   ],
+  "web.item.images.applyStill": [
+    {
+      "type": 0,
+      "value": "Lietot kadru"
+    }
+  ],
   "web.item.images.backdrops": [
     {
       "type": 0,
@@ -140909,6 +141547,12 @@
       "value": "Redzat tikai vienu plakātu? Pārbaudiet, vai ir pieejami spraudņu atjauninājumi, un atjauniniet TMDB un TVDB, lai ielādētu pilnas sezonu attēlu galerijas."
     }
   ],
+  "web.item.images.stills": [
+    {
+      "type": 0,
+      "value": "Kadri"
+    }
+  ],
   "web.item.images.textless": [
     {
       "type": 0,
@@ -140943,6 +141587,12 @@
     {
       "type": 0,
       "value": "Augšupielādēt plakātu"
+    }
+  ],
+  "web.item.images.uploadStill": [
+    {
+      "type": 0,
+      "value": "Augšupielādēt kadru"
     }
   ],
   "web.item.images.uploading": [
@@ -143509,6 +144159,18 @@
     {
       "type": 0,
       "value": "Neizdevās saglabāt atzīmes"
+    }
+  ],
+  "web.metadataManager.page.subtitle": [
+    {
+      "type": 0,
+      "value": "Rediģējiet informāciju par filmām un seriāliem jūsu bibliotēkās un bloķējiet to, kas jāsaglabā atsvaidzināšanas laikā."
+    }
+  ],
+  "web.metadataManager.page.title": [
+    {
+      "type": 0,
+      "value": "Metadatu pārvaldnieks"
     }
   ],
   "web.notifications.inbox.dayOlder": [
@@ -159440,13 +160102,13 @@
   "web.settings.notifications.episodes.enableHint": [
     {
       "type": 0,
-      "value": "Galvenais slēdzis šim profilam"
+      "value": "Galvenais slēdzis šim profilam, ieskaitot atjauninājumus par ziņotajām problēmām"
     }
   ],
   "web.settings.notifications.episodes.nextUpDescription": [
     {
       "type": 0,
-      "value": "Saņemiet paziņojumu, kad pienāk jauna epizode seriālam, kura visas epizodes jau noskatījāties, vai kad pienāk nosaukums, kuru pievienojāt skatīšanās sarakstam vai pieprasījāt."
+      "value": "Saņemiet paziņojumu, kad pienāk jauna epizode seriālam, kura visas epizodes jau noskatījāties, kad pienāk nosaukums, kuru pievienojāt skatīšanās sarakstam vai pieprasījāt, vai kad administrators atjaunina jūsu ziņoto multivides problēmu."
     }
   ],
   "web.settings.notifications.episodes.seriesLink": [
@@ -159727,6 +160389,12 @@
     {
       "type": 0,
       "value": "Izlase"
+    }
+  ],
+  "web.settings.notifications.reason.issues": [
+    {
+      "type": 0,
+      "value": "Ziņotās problēmas"
     }
   ],
   "web.settings.notifications.reason.nextUp": [
@@ -168416,6 +169084,12 @@
     {
       "type": 0,
       "value": "Galvenā navigācija"
+    }
+  ],
+  "web.shell.sidebar.metadataManager": [
+    {
+      "type": 0,
+      "value": "Metadatu pārvaldnieks"
     }
   ],
   "web.shell.sidebar.notifications": [

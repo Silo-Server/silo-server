@@ -29832,6 +29832,12 @@
       "value": "Markørhistorikk"
     }
   ],
+  "web.admin.common.title.header.metadata": [
+    {
+      "type": 0,
+      "value": "Metadatabehandler"
+    }
+  ],
   "web.admin.common.title.header.nodes": [
     {
       "type": 0,
@@ -30034,6 +30040,12 @@
     {
       "type": 0,
       "value": "Admin – markørhistorikk"
+    }
+  ],
+  "web.admin.common.title.tab.metadata": [
+    {
+      "type": 0,
+      "value": "Admin Metadatabehandler"
     }
   ],
   "web.admin.common.title.tab.nodes": [
@@ -54345,6 +54357,420 @@
       "value": "Tilkoblingen til markørleverandøren var vellykket"
     }
   ],
+  "web.admin.metadata.allLibraries": [
+    {
+      "type": 0,
+      "value": "Alle biblioteker"
+    }
+  ],
+  "web.admin.metadata.artwork.allLocked": [
+    {
+      "type": 0,
+      "value": "Alle bilder er låst."
+    }
+  ],
+  "web.admin.metadata.artwork.allLockedShow": [
+    {
+      "type": 0,
+      "value": "Alle bilder er låst, inkludert sesonger og episoder."
+    }
+  ],
+  "web.admin.metadata.artwork.backdrop": [
+    {
+      "type": 0,
+      "value": "Bakgrunnsbilde"
+    }
+  ],
+  "web.admin.metadata.artwork.change": [
+    {
+      "type": 0,
+      "value": "Endre"
+    }
+  ],
+  "web.admin.metadata.artwork.intro": [
+    {
+      "type": 0,
+      "value": "Lås et bilde for å beholde det når metadata oppdateres. Et bilde du velger eller laster opp, blir låst."
+    }
+  ],
+  "web.admin.metadata.artwork.lockAll": [
+    {
+      "type": 0,
+      "value": "Lås alle bilder"
+    }
+  ],
+  "web.admin.metadata.artwork.logo": [
+    {
+      "type": 0,
+      "value": "Logo"
+    }
+  ],
+  "web.admin.metadata.artwork.movie": [
+    {
+      "type": 0,
+      "value": "Filmbilder"
+    }
+  ],
+  "web.admin.metadata.artwork.none": [
+    {
+      "type": 0,
+      "value": "Ingen"
+    }
+  ],
+  "web.admin.metadata.artwork.poster": [
+    {
+      "type": 0,
+      "value": "Plakat"
+    }
+  ],
+  "web.admin.metadata.artwork.seasonBackdrops": [
+    {
+      "type": 0,
+      "value": "Bakgrunnsbilder for sesonger"
+    }
+  ],
+  "web.admin.metadata.artwork.seasonPosters": [
+    {
+      "type": 0,
+      "value": "Sesongplakater"
+    }
+  ],
+  "web.admin.metadata.artwork.show": [
+    {
+      "type": 0,
+      "value": "Seriebilder"
+    }
+  ],
+  "web.admin.metadata.artwork.unlockAll": [
+    {
+      "type": 0,
+      "value": "Lås opp alle bilder"
+    }
+  ],
+  "web.admin.metadata.back": [
+    {
+      "type": 0,
+      "value": "Alle titler"
+    }
+  ],
+  "web.admin.metadata.changeArtwork": [
+    {
+      "type": 0,
+      "value": "Endre bilder"
+    }
+  ],
+  "web.admin.metadata.changeStill": [
+    {
+      "type": 0,
+      "value": "Endre stillbilde"
+    }
+  ],
+  "web.admin.metadata.count": [
+    {
+      "type": 0,
+      "value": "Titler: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.countMore": [
+    {
+      "type": 0,
+      "value": "Titler: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "+"
+    }
+  ],
+  "web.admin.metadata.editEpisode": [
+    {
+      "type": 0,
+      "value": "Rediger episode"
+    }
+  ],
+  "web.admin.metadata.editSeason": [
+    {
+      "type": 0,
+      "value": "Rediger sesong"
+    }
+  ],
+  "web.admin.metadata.empty.body": [
+    {
+      "type": 0,
+      "value": "Rediger tekst og bilder, og lås det du endrer, slik at en metadataoppdatering beholder det."
+    }
+  ],
+  "web.admin.metadata.empty.title": [
+    {
+      "type": 0,
+      "value": "Velg en film eller serie"
+    }
+  ],
+  "web.admin.metadata.episodeCount": [
+    {
+      "type": 0,
+      "value": "Episoder: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.episodeFallback": [
+    {
+      "type": 0,
+      "value": "Episode "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    }
+  ],
+  "web.admin.metadata.episodeNumber": [
+    {
+      "type": 0,
+      "value": "E"
+    },
+    {
+      "type": 1,
+      "value": "number"
+    }
+  ],
+  "web.admin.metadata.episodes": [
+    {
+      "type": 0,
+      "value": "Episoder"
+    }
+  ],
+  "web.admin.metadata.filter.all": [
+    {
+      "type": 0,
+      "value": "Alle"
+    }
+  ],
+  "web.admin.metadata.filter.locked": [
+    {
+      "type": 0,
+      "value": "Har låser"
+    }
+  ],
+  "web.admin.metadata.filter.missingArtwork": [
+    {
+      "type": 0,
+      "value": "Mangler bilder"
+    }
+  ],
+  "web.admin.metadata.filter.movies": [
+    {
+      "type": 0,
+      "value": "Filmer"
+    }
+  ],
+  "web.admin.metadata.filter.shows": [
+    {
+      "type": 0,
+      "value": "Serier"
+    }
+  ],
+  "web.admin.metadata.library": [
+    {
+      "type": 0,
+      "value": "Bibliotek"
+    }
+  ],
+  "web.admin.metadata.listFailed": [
+    {
+      "type": 0,
+      "value": "Kunne ikke laste inn titlene."
+    }
+  ],
+  "web.admin.metadata.loadFailed": [
+    {
+      "type": 0,
+      "value": "Kunne ikke laste inn denne tittelen."
+    }
+  ],
+  "web.admin.metadata.loading": [
+    {
+      "type": 0,
+      "value": "Laster inn …"
+    }
+  ],
+  "web.admin.metadata.lock.inheritedHint": [
+    {
+      "type": 0,
+      "value": "Låst av «Lås alle bilder»"
+    }
+  ],
+  "web.admin.metadata.lock.locked": [
+    {
+      "type": 0,
+      "value": "Låst"
+    }
+  ],
+  "web.admin.metadata.lock.lockedHint": [
+    {
+      "type": 0,
+      "value": "Låst: oppdateringer beholder dette bildet. Klikk for å låse opp."
+    }
+  ],
+  "web.admin.metadata.lock.slot": [
+    {
+      "type": 0,
+      "value": "Lås "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.metadata.lock.still": [
+    {
+      "type": 0,
+      "value": "Lås stillbilde"
+    }
+  ],
+  "web.admin.metadata.lock.stillLockedHint": [
+    {
+      "type": 0,
+      "value": "Låst: oppdateringer beholder dette stillbildet. Klikk for å låse opp."
+    }
+  ],
+  "web.admin.metadata.lock.stillUnlockedHint": [
+    {
+      "type": 0,
+      "value": "Ulåst: en oppdatering kan erstatte dette stillbildet. Klikk for å låse."
+    }
+  ],
+  "web.admin.metadata.lock.unlockedHint": [
+    {
+      "type": 0,
+      "value": "Ulåst: en oppdatering kan erstatte dette bildet. Klikk for å låse."
+    }
+  ],
+  "web.admin.metadata.lockCount": [
+    {
+      "type": 0,
+      "value": "Låst: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.lockedFields": [
+    {
+      "type": 0,
+      "value": "Låste felt: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.noLocks": [
+    {
+      "type": 0,
+      "value": "Ingen låste felt"
+    }
+  ],
+  "web.admin.metadata.noMatches": [
+    {
+      "type": 0,
+      "value": "Ingen titler samsvarer med disse filtrene."
+    }
+  ],
+  "web.admin.metadata.noOverview": [
+    {
+      "type": 0,
+      "value": "Ingen beskrivelse."
+    }
+  ],
+  "web.admin.metadata.noSeasons": [
+    {
+      "type": 0,
+      "value": "Denne serien har ingen sesonger ennå."
+    }
+  ],
+  "web.admin.metadata.openTitle": [
+    {
+      "type": 0,
+      "value": "Åpne tittelsiden"
+    }
+  ],
+  "web.admin.metadata.page.subtitle": [
+    {
+      "type": 0,
+      "value": "Rediger detaljer og bilder for alle filmer og serier, og lås det en oppdatering skal beholde."
+    }
+  ],
+  "web.admin.metadata.page.title": [
+    {
+      "type": 0,
+      "value": "Metadatabehandler"
+    }
+  ],
+  "web.admin.metadata.refresh": [
+    {
+      "type": 0,
+      "value": "Oppdater metadata"
+    }
+  ],
+  "web.admin.metadata.retry": [
+    {
+      "type": 0,
+      "value": "Prøv igjen"
+    }
+  ],
+  "web.admin.metadata.search": [
+    {
+      "type": 0,
+      "value": "Søk i titler"
+    }
+  ],
+  "web.admin.metadata.tab.artwork": [
+    {
+      "type": 0,
+      "value": "Bilder"
+    }
+  ],
+  "web.admin.metadata.tab.details": [
+    {
+      "type": 0,
+      "value": "Detaljer"
+    }
+  ],
+  "web.admin.metadata.tab.seasons": [
+    {
+      "type": 0,
+      "value": "Sesonger og episoder"
+    }
+  ],
+  "web.admin.metadata.type.movie": [
+    {
+      "type": 0,
+      "value": "Film"
+    }
+  ],
+  "web.admin.metadata.type.show": [
+    {
+      "type": 0,
+      "value": "Serie"
+    }
+  ],
+  "web.admin.metadata.unmatched": [
+    {
+      "type": 0,
+      "value": "Ikke matchet"
+    }
+  ],
   "web.admin.nodes.backend.devicesInaccessible": [
     {
       "type": 0,
@@ -69294,6 +69720,18 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.description": [
+    {
+      "type": 0,
+      "value": "Ekstra adresser som enheter kan prøve for å nå denne serveren direkte: opptil åtte host:port-oppføringer, atskilt med komma, som IP-adresser eller DNS-navn. Bruk den eksterne porten som ruteren eller brannmuren videresender. Den kan avvike fra serverens egen UDP-port."
+    }
+  ],
+  "web.admin.settings.network.direct.announcedEndpoints.label": [
+    {
+      "type": 0,
+      "value": "Annonserte endepunkter"
+    }
+  ],
   "web.admin.settings.network.direct.congestionControl": [
     {
       "type": 0,
@@ -69320,12 +69758,6 @@
     {
       "type": 0,
       "value": "Enhet"
-    }
-  ],
-  "web.admin.settings.network.direct.connected.empty": [
-    {
-      "type": 0,
-      "value": "Ingen enhet er koblet til direkte."
     }
   ],
   "web.admin.settings.network.direct.connected.emptyOnThisServer": [
@@ -69522,6 +69954,16 @@
       "value": "address"
     }
   ],
+  "web.admin.settings.network.direct.outsideObservedAt": [
+    {
+      "type": 0,
+      "value": "Siste direkte tilkobling utenfra: "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "web.admin.settings.network.direct.portMapping.description": [
     {
       "type": 0,
@@ -69688,6 +70130,12 @@
     {
       "type": 0,
       "value": "NET_ADMIN-rettighet mangler"
+    }
+  ],
+  "web.admin.settings.network.direct.reason.no_outside_peer": [
+    {
+      "type": 0,
+      "value": "Ingen enhet utenfra de siste 7 dagene"
     }
   ],
   "web.admin.settings.network.direct.reason.not_allowed": [
@@ -71322,6 +71770,12 @@
       "value": "Legg til serverkanal"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.configureEmail": [
+    {
+      "type": 0,
+      "value": "E-postinnstillinger"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.create": [
     {
       "type": 0,
@@ -71396,6 +71850,12 @@
       "value": "Publiserer hendelser for hele serveren til en felles kanal uten filtrering etter konto- eller bibliotektilgang. Discord-webhook-URL-er publiseres som embeds; andre HTTPS-URL-er mottar signert JSON."
     }
   ],
+  "web.admin.settings.notifications.serverChannels.dialogDescriptionEmail": [
+    {
+      "type": 0,
+      "value": "Sender varsler om medieproblemer til én e-postadresse med serverens SMTP-innstillinger."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.disabled": [
     {
       "type": 0,
@@ -71436,16 +71896,64 @@
       "value": "»"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.emailAddress": [
+    {
+      "type": 0,
+      "value": "E-postadresse"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailIssuesOnlyHint": [
+    {
+      "type": 0,
+      "value": "E-postkanaler leverer bare varsler om medieproblemer."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailRequired": [
+    {
+      "type": 0,
+      "value": "Du må oppgi en e-postadresse"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.empty": [
     {
       "type": 0,
-      "value": "Ingen serverkanaler ennå. Opprett en for å kunngjøre nytt innhold og aktivitet for forespørsler."
+      "value": "Ingen serverkanaler ennå. Opprett en for å kunngjøre nytt innhold, aktivitet for forespørsler eller medieproblemer."
     }
   ],
   "web.admin.settings.notifications.serverChannels.enabled": [
     {
       "type": 0,
       "value": "Aktivert"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueCreated": [
+    {
+      "type": 0,
+      "value": "Problem rapportert"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueDismissed": [
+    {
+      "type": 0,
+      "value": "Problem avvist"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueReopened": [
+    {
+      "type": 0,
+      "value": "Problem gjenåpnet"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueResolved": [
+    {
+      "type": 0,
+      "value": "Problem løst"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.mediaIssues": [
+    {
+      "type": 0,
+      "value": "Medieproblemer"
     }
   ],
   "web.admin.settings.notifications.serverChannels.events.mediaRequests": [
@@ -71524,6 +72032,24 @@
       "value": "status"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetails": [
+    {
+      "type": 0,
+      "value": "Ta med navn og merknad fra den som rapporterte"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsBadge": [
+    {
+      "type": 0,
+      "value": "Tar med opplysninger om den som rapporterte"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsHint": [
+    {
+      "type": 0,
+      "value": "Av som standard. Sender bare tittel, kategori og status med mindre dette er slått på. Når det er på, får de som rapporterer beskjed om at rapporten kan bli delt med varslingskanaler."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.lastFailure": [
     {
       "type": 0,
@@ -71536,6 +72062,42 @@
     {
       "type": 0,
       "value": ". Sjekk webhook-URL-en."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmail": [
+    {
+      "type": 0,
+      "value": "Siste feil: "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". Sjekk e-postinnstillingene og mottakeradressen."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmailWhen": [
+    {
+      "type": 0,
+      "value": "Siste feil "
+    },
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". Sjekk e-postinnstillingene og mottakeradressen."
     }
   ],
   "web.admin.settings.notifications.serverChannels.lastFailureWhen": [
@@ -71604,6 +72166,12 @@
     {
       "type": 0,
       "value": "Lagrer …"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.smtpNotConfigured": [
+    {
+      "type": 0,
+      "value": "SMTP er ikke konfigurert. E-postvarsler venter til e-postlevering er satt opp."
     }
   ],
   "web.admin.settings.notifications.serverChannels.test": [
@@ -71848,6 +72416,24 @@
           ]
         }
       }
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.type": [
+    {
+      "type": 0,
+      "value": "Destinasjonstype"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeEmail": [
+    {
+      "type": 0,
+      "value": "E-post"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeWebhook": [
+    {
+      "type": 0,
+      "value": "Webhook (Discord eller generisk)"
     }
   ],
   "web.admin.settings.notifications.serverChannels.url": [
@@ -83490,6 +84076,18 @@
       "value": "Markører"
     }
   ],
+  "web.admin.shell.nav.page.metadataManager.description": [
+    {
+      "type": 0,
+      "value": "Rediger detaljer og bilder for alle filmer og serier, og lås dem mot oppdateringer"
+    }
+  ],
+  "web.admin.shell.nav.page.metadataManager.label": [
+    {
+      "type": 0,
+      "value": "Metadatabehandler"
+    }
+  ],
   "web.admin.shell.nav.page.nodes.description": [
     {
       "type": 0,
@@ -85381,7 +85979,7 @@
   "web.admin.tasks.task.contribute_markers.description": [
     {
       "type": 0,
-      "value": "Sender kvalifiserte intro- og rulletekstmarkører oppdaget på denne serveren til leverandører med automatisk deling slått på, og manuelle rettelser som en lagring ikke kunne levere, til leverandører som tar imot rettelser."
+      "value": "Sender kvalifiserte intro- og rulletekstmarkører som er oppdaget på denne serveren, til leverandører med automatisk deling slått på, og sender manuelle markører som en lagring ikke kunne levere, på nytt."
     }
   ],
   "web.admin.tasks.task.contribute_markers.name": [
@@ -125252,10 +125850,22 @@
       "value": "Gi administratorene beskjed om hva som er galt. Andre på denne serveren ser det ikke."
     }
   ],
+  "web.issues.report.descriptionChannels": [
+    {
+      "type": 0,
+      "value": "Gi administratorene beskjed om hva som er galt. Andre på denne serveren ser det ikke i Silo, men det sendes også, med navnet ditt, til varslingskanalene som administratorene bruker."
+    }
+  ],
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
       "value": "Gi administratorene beskjed om hva som er galt. Andre på denne serveren ser det ikke. Det sendes også, med navnet ditt, til sporingsverktøyet for problemer som administratorene bruker."
+    }
+  ],
+  "web.issues.report.descriptionTrackerAndChannels": [
+    {
+      "type": 0,
+      "value": "Gi administratorene beskjed om hva som er galt. Andre på denne serveren ser det ikke i Silo, men det sendes også, med navnet ditt, til sporingsverktøyet for problemer og varslingskanalene som administratorene bruker."
     }
   ],
   "web.issues.report.error.disabled": [
@@ -126615,6 +127225,28 @@
       "value": "Spilletid (min)"
     }
   ],
+  "web.item.editMetadata.saveBar.label": [
+    {
+      "type": 0,
+      "value": "Ulagrede endringer i "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.item.editMetadata.saveBar.saveShort": [
+    {
+      "type": 0,
+      "value": "Lagre"
+    }
+  ],
+  "web.item.editMetadata.saveBar.title": [
+    {
+      "type": 0,
+      "value": "Ulagrede endringer"
+    }
+  ],
   "web.item.editMetadata.saveChanges": [
     {
       "type": 0,
@@ -127607,6 +128239,12 @@
       "value": "Bruk som plakat"
     }
   ],
+  "web.item.images.applyStill": [
+    {
+      "type": 0,
+      "value": "Bruk som stillbilde"
+    }
+  ],
   "web.item.images.backdrops": [
     {
       "type": 0,
@@ -127677,6 +128315,12 @@
       "value": "Ser du bare én plakat? Se etter oppdateringer for programtillegg, og oppdater TMDB og TVDB for å laste inn fullstendige bildegallerier for sesonger."
     }
   ],
+  "web.item.images.stills": [
+    {
+      "type": 0,
+      "value": "Stillbilder"
+    }
+  ],
   "web.item.images.textless": [
     {
       "type": 0,
@@ -127711,6 +128355,12 @@
     {
       "type": 0,
       "value": "Last opp plakat"
+    }
+  ],
+  "web.item.images.uploadStill": [
+    {
+      "type": 0,
+      "value": "Last opp stillbilde"
     }
   ],
   "web.item.images.uploading": [
@@ -130097,6 +130747,18 @@
     {
       "type": 0,
       "value": "Kunne ikke lagre markører"
+    }
+  ],
+  "web.metadataManager.page.subtitle": [
+    {
+      "type": 0,
+      "value": "Rediger detaljer for filmene og seriene i bibliotekene dine, og lås det en oppdatering skal beholde."
+    }
+  ],
+  "web.metadataManager.page.title": [
+    {
+      "type": 0,
+      "value": "Metadatabehandler"
     }
   ],
   "web.notifications.inbox.dayOlder": [
@@ -144884,13 +145546,13 @@
   "web.settings.notifications.episodes.enableHint": [
     {
       "type": 0,
-      "value": "Hovedbryter for denne profilen"
+      "value": "Hovedbryter for denne profilen, inkludert oppdateringer om rapporterte problemer"
     }
   ],
   "web.settings.notifications.episodes.nextUpDescription": [
     {
       "type": 0,
-      "value": "Få varsler når det kommer en ny episode av en serie du har sett alt av, eller når en tittel du har lagt på huskelisten eller forespurt, kommer."
+      "value": "Få varsler når det kommer en ny episode av en serie du har sett alt av, når en tittel du har lagt på huskelisten eller forespurt, kommer, eller når en administrator oppdaterer et medieproblem du har rapportert."
     }
   ],
   "web.settings.notifications.episodes.seriesLink": [
@@ -145171,6 +145833,12 @@
     {
       "type": 0,
       "value": "Favoritter"
+    }
+  ],
+  "web.settings.notifications.reason.issues": [
+    {
+      "type": 0,
+      "value": "Rapporterte problemer"
     }
   ],
   "web.settings.notifications.reason.nextUp": [
@@ -153529,6 +154197,12 @@
     {
       "type": 0,
       "value": "Hovednavigasjon"
+    }
+  ],
+  "web.shell.sidebar.metadataManager": [
+    {
+      "type": 0,
+      "value": "Metadatabehandler"
     }
   ],
   "web.shell.sidebar.notifications": [

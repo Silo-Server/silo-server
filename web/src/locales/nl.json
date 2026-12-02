@@ -29736,6 +29736,12 @@
       "value": "Markeringsgeschiedenis"
     }
   ],
+  "web.admin.common.title.header.metadata": [
+    {
+      "type": 0,
+      "value": "Metadatabeheer"
+    }
+  ],
   "web.admin.common.title.header.nodes": [
     {
       "type": 0,
@@ -29938,6 +29944,12 @@
     {
       "type": 0,
       "value": "Beheer: markeringsgeschiedenis"
+    }
+  ],
+  "web.admin.common.title.tab.metadata": [
+    {
+      "type": 0,
+      "value": "Beheer Metadatabeheer"
     }
   ],
   "web.admin.common.title.tab.nodes": [
@@ -54025,6 +54037,420 @@
       "value": "Verbinding met markeringsprovider geslaagd"
     }
   ],
+  "web.admin.metadata.allLibraries": [
+    {
+      "type": 0,
+      "value": "Alle bibliotheken"
+    }
+  ],
+  "web.admin.metadata.artwork.allLocked": [
+    {
+      "type": 0,
+      "value": "Alle afbeeldingen zijn vergrendeld."
+    }
+  ],
+  "web.admin.metadata.artwork.allLockedShow": [
+    {
+      "type": 0,
+      "value": "Alle afbeeldingen zijn vergrendeld, ook die van seizoenen en afleveringen."
+    }
+  ],
+  "web.admin.metadata.artwork.backdrop": [
+    {
+      "type": 0,
+      "value": "Achtergrond"
+    }
+  ],
+  "web.admin.metadata.artwork.change": [
+    {
+      "type": 0,
+      "value": "Wijzigen"
+    }
+  ],
+  "web.admin.metadata.artwork.intro": [
+    {
+      "type": 0,
+      "value": "Vergrendel een afbeelding om die te behouden bij het vernieuwen van metadata. Een afbeelding die je kiest of uploadt, wordt vergrendeld."
+    }
+  ],
+  "web.admin.metadata.artwork.lockAll": [
+    {
+      "type": 0,
+      "value": "Alle afbeeldingen vergrendelen"
+    }
+  ],
+  "web.admin.metadata.artwork.logo": [
+    {
+      "type": 0,
+      "value": "Logo"
+    }
+  ],
+  "web.admin.metadata.artwork.movie": [
+    {
+      "type": 0,
+      "value": "Afbeeldingen van de film"
+    }
+  ],
+  "web.admin.metadata.artwork.none": [
+    {
+      "type": 0,
+      "value": "Geen"
+    }
+  ],
+  "web.admin.metadata.artwork.poster": [
+    {
+      "type": 0,
+      "value": "Poster"
+    }
+  ],
+  "web.admin.metadata.artwork.seasonBackdrops": [
+    {
+      "type": 0,
+      "value": "Seizoensachtergronden"
+    }
+  ],
+  "web.admin.metadata.artwork.seasonPosters": [
+    {
+      "type": 0,
+      "value": "Seizoensposters"
+    }
+  ],
+  "web.admin.metadata.artwork.show": [
+    {
+      "type": 0,
+      "value": "Afbeeldingen van de serie"
+    }
+  ],
+  "web.admin.metadata.artwork.unlockAll": [
+    {
+      "type": 0,
+      "value": "Alle afbeeldingen ontgrendelen"
+    }
+  ],
+  "web.admin.metadata.back": [
+    {
+      "type": 0,
+      "value": "Alle titels"
+    }
+  ],
+  "web.admin.metadata.changeArtwork": [
+    {
+      "type": 0,
+      "value": "Afbeeldingen wijzigen"
+    }
+  ],
+  "web.admin.metadata.changeStill": [
+    {
+      "type": 0,
+      "value": "Still wijzigen"
+    }
+  ],
+  "web.admin.metadata.count": [
+    {
+      "type": 0,
+      "value": "Titels: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.countMore": [
+    {
+      "type": 0,
+      "value": "Titels: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "+"
+    }
+  ],
+  "web.admin.metadata.editEpisode": [
+    {
+      "type": 0,
+      "value": "Aflevering bewerken"
+    }
+  ],
+  "web.admin.metadata.editSeason": [
+    {
+      "type": 0,
+      "value": "Seizoen bewerken"
+    }
+  ],
+  "web.admin.metadata.empty.body": [
+    {
+      "type": 0,
+      "value": "Bewerk de tekst en afbeeldingen, en vergrendel wat je wijzigt zodat het bij het vernieuwen van metadata behouden blijft."
+    }
+  ],
+  "web.admin.metadata.empty.title": [
+    {
+      "type": 0,
+      "value": "Kies een film of serie"
+    }
+  ],
+  "web.admin.metadata.episodeCount": [
+    {
+      "type": 0,
+      "value": "Afleveringen: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.episodeFallback": [
+    {
+      "type": 0,
+      "value": "Aflevering "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    }
+  ],
+  "web.admin.metadata.episodeNumber": [
+    {
+      "type": 0,
+      "value": "A"
+    },
+    {
+      "type": 1,
+      "value": "number"
+    }
+  ],
+  "web.admin.metadata.episodes": [
+    {
+      "type": 0,
+      "value": "Afleveringen"
+    }
+  ],
+  "web.admin.metadata.filter.all": [
+    {
+      "type": 0,
+      "value": "Alles"
+    }
+  ],
+  "web.admin.metadata.filter.locked": [
+    {
+      "type": 0,
+      "value": "Met vergrendelingen"
+    }
+  ],
+  "web.admin.metadata.filter.missingArtwork": [
+    {
+      "type": 0,
+      "value": "Ontbrekende afbeeldingen"
+    }
+  ],
+  "web.admin.metadata.filter.movies": [
+    {
+      "type": 0,
+      "value": "Films"
+    }
+  ],
+  "web.admin.metadata.filter.shows": [
+    {
+      "type": 0,
+      "value": "Series"
+    }
+  ],
+  "web.admin.metadata.library": [
+    {
+      "type": 0,
+      "value": "Bibliotheek"
+    }
+  ],
+  "web.admin.metadata.listFailed": [
+    {
+      "type": 0,
+      "value": "Kan de titels niet laden."
+    }
+  ],
+  "web.admin.metadata.loadFailed": [
+    {
+      "type": 0,
+      "value": "Kan deze titel niet laden."
+    }
+  ],
+  "web.admin.metadata.loading": [
+    {
+      "type": 0,
+      "value": "Laden…"
+    }
+  ],
+  "web.admin.metadata.lock.inheritedHint": [
+    {
+      "type": 0,
+      "value": "Vergrendeld door “Alle afbeeldingen vergrendelen”"
+    }
+  ],
+  "web.admin.metadata.lock.locked": [
+    {
+      "type": 0,
+      "value": "Vergrendeld"
+    }
+  ],
+  "web.admin.metadata.lock.lockedHint": [
+    {
+      "type": 0,
+      "value": "Vergrendeld: deze afbeelding blijft behouden bij vernieuwen. Klik om te ontgrendelen."
+    }
+  ],
+  "web.admin.metadata.lock.slot": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " vergrendelen"
+    }
+  ],
+  "web.admin.metadata.lock.still": [
+    {
+      "type": 0,
+      "value": "Still vergrendelen"
+    }
+  ],
+  "web.admin.metadata.lock.stillLockedHint": [
+    {
+      "type": 0,
+      "value": "Vergrendeld: deze still blijft behouden bij vernieuwen. Klik om te ontgrendelen."
+    }
+  ],
+  "web.admin.metadata.lock.stillUnlockedHint": [
+    {
+      "type": 0,
+      "value": "Ontgrendeld: bij vernieuwen kan deze still worden vervangen. Klik om te vergrendelen."
+    }
+  ],
+  "web.admin.metadata.lock.unlockedHint": [
+    {
+      "type": 0,
+      "value": "Ontgrendeld: bij vernieuwen kan deze afbeelding worden vervangen. Klik om te vergrendelen."
+    }
+  ],
+  "web.admin.metadata.lockCount": [
+    {
+      "type": 0,
+      "value": "Vergrendeld: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.lockedFields": [
+    {
+      "type": 0,
+      "value": "Vergrendelde velden: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.noLocks": [
+    {
+      "type": 0,
+      "value": "Geen vergrendelde velden"
+    }
+  ],
+  "web.admin.metadata.noMatches": [
+    {
+      "type": 0,
+      "value": "Geen titels die aan deze filters voldoen."
+    }
+  ],
+  "web.admin.metadata.noOverview": [
+    {
+      "type": 0,
+      "value": "Geen beschrijving."
+    }
+  ],
+  "web.admin.metadata.noSeasons": [
+    {
+      "type": 0,
+      "value": "Deze serie heeft nog geen seizoenen."
+    }
+  ],
+  "web.admin.metadata.openTitle": [
+    {
+      "type": 0,
+      "value": "Titelpagina openen"
+    }
+  ],
+  "web.admin.metadata.page.subtitle": [
+    {
+      "type": 0,
+      "value": "Bewerk gegevens en afbeeldingen van elke film en serie, en vergrendel wat bij vernieuwen behouden moet blijven."
+    }
+  ],
+  "web.admin.metadata.page.title": [
+    {
+      "type": 0,
+      "value": "Metadatabeheer"
+    }
+  ],
+  "web.admin.metadata.refresh": [
+    {
+      "type": 0,
+      "value": "Metadata vernieuwen"
+    }
+  ],
+  "web.admin.metadata.retry": [
+    {
+      "type": 0,
+      "value": "Opnieuw proberen"
+    }
+  ],
+  "web.admin.metadata.search": [
+    {
+      "type": 0,
+      "value": "Titels zoeken"
+    }
+  ],
+  "web.admin.metadata.tab.artwork": [
+    {
+      "type": 0,
+      "value": "Afbeeldingen"
+    }
+  ],
+  "web.admin.metadata.tab.details": [
+    {
+      "type": 0,
+      "value": "Gegevens"
+    }
+  ],
+  "web.admin.metadata.tab.seasons": [
+    {
+      "type": 0,
+      "value": "Seizoenen en afleveringen"
+    }
+  ],
+  "web.admin.metadata.type.movie": [
+    {
+      "type": 0,
+      "value": "Film"
+    }
+  ],
+  "web.admin.metadata.type.show": [
+    {
+      "type": 0,
+      "value": "Serie"
+    }
+  ],
+  "web.admin.metadata.unmatched": [
+    {
+      "type": 0,
+      "value": "Niet gematcht"
+    }
+  ],
   "web.admin.nodes.backend.devicesInaccessible": [
     {
       "type": 0,
@@ -68982,6 +69408,18 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.description": [
+    {
+      "type": 0,
+      "value": "Extra adressen waarop apparaten deze server rechtstreeks kunnen proberen te bereiken: maximaal acht host:port-items, gescheiden door komma’s, als IP-adressen of DNS-namen. Gebruik de externe poort die je router of firewall doorstuurt; die kan verschillen van de eigen UDP-poort van de server."
+    }
+  ],
+  "web.admin.settings.network.direct.announcedEndpoints.label": [
+    {
+      "type": 0,
+      "value": "Aangekondigde endpoints"
+    }
+  ],
   "web.admin.settings.network.direct.congestionControl": [
     {
       "type": 0,
@@ -69008,12 +69446,6 @@
     {
       "type": 0,
       "value": "Apparaat"
-    }
-  ],
-  "web.admin.settings.network.direct.connected.empty": [
-    {
-      "type": 0,
-      "value": "Er is geen apparaat direct verbonden."
     }
   ],
   "web.admin.settings.network.direct.connected.emptyOnThisServer": [
@@ -69210,6 +69642,16 @@
       "value": "address"
     }
   ],
+  "web.admin.settings.network.direct.outsideObservedAt": [
+    {
+      "type": 0,
+      "value": "Laatste directe verbinding van buitenaf: "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "web.admin.settings.network.direct.portMapping.description": [
     {
       "type": 0,
@@ -69376,6 +69818,12 @@
     {
       "type": 0,
       "value": "NET_ADMIN-capability ontbreekt"
+    }
+  ],
+  "web.admin.settings.network.direct.reason.no_outside_peer": [
+    {
+      "type": 0,
+      "value": "Geen extern apparaat in de afgelopen 7 dagen"
     }
   ],
   "web.admin.settings.network.direct.reason.not_allowed": [
@@ -71010,6 +71458,12 @@
       "value": "Serverkanaal toevoegen"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.configureEmail": [
+    {
+      "type": 0,
+      "value": "E-mailinstellingen"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.create": [
     {
       "type": 0,
@@ -71088,6 +71542,12 @@
       "value": "Plaatst serverbrede gebeurtenissen in een gedeeld kanaal zonder te filteren op account- of bibliotheektoegang. Discord-webhook-URL’s worden als embeds geplaatst; andere HTTPS-URL’s ontvangen ondertekende JSON."
     }
   ],
+  "web.admin.settings.notifications.serverChannels.dialogDescriptionEmail": [
+    {
+      "type": 0,
+      "value": "Stuurt meldingen over mediaproblemen naar één e-mailadres via de SMTP-instellingen van de server."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.disabled": [
     {
       "type": 0,
@@ -71128,16 +71588,64 @@
       "value": "” bewerken"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.emailAddress": [
+    {
+      "type": 0,
+      "value": "E-mailadres"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailIssuesOnlyHint": [
+    {
+      "type": 0,
+      "value": "E-mailkanalen versturen alleen meldingen over mediaproblemen."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailRequired": [
+    {
+      "type": 0,
+      "value": "Een e-mailadres is vereist"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.empty": [
     {
       "type": 0,
-      "value": "Nog geen serverkanalen. Maak er een aan om nieuwe content en aanvraagactiviteit te delen."
+      "value": "Nog geen serverkanalen. Maak er een aan om nieuwe content, aanvraagactiviteit of mediaproblemen te delen."
     }
   ],
   "web.admin.settings.notifications.serverChannels.enabled": [
     {
       "type": 0,
       "value": "Ingeschakeld"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueCreated": [
+    {
+      "type": 0,
+      "value": "Probleem gemeld"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueDismissed": [
+    {
+      "type": 0,
+      "value": "Probleem afgewezen"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueReopened": [
+    {
+      "type": 0,
+      "value": "Probleem heropend"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueResolved": [
+    {
+      "type": 0,
+      "value": "Probleem opgelost"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.mediaIssues": [
+    {
+      "type": 0,
+      "value": "Mediaproblemen"
     }
   ],
   "web.admin.settings.notifications.serverChannels.events.mediaRequests": [
@@ -71216,6 +71724,24 @@
       "value": "status"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetails": [
+    {
+      "type": 0,
+      "value": "Naam en notitie van melder meesturen"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsBadge": [
+    {
+      "type": 0,
+      "value": "Bevat gegevens van melder"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsHint": [
+    {
+      "type": 0,
+      "value": "Standaard uit. Verstuurt alleen de titel, categorie en status, tenzij dit is ingeschakeld. Zolang dit aan staat, krijgen melders te horen dat hun probleemmelding met meldingskanalen kan worden gedeeld."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.lastFailure": [
     {
       "type": 0,
@@ -71228,6 +71754,42 @@
     {
       "type": 0,
       "value": ". Controleer de webhook-URL."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmail": [
+    {
+      "type": 0,
+      "value": "Laatste fout: "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". Controleer de e-mailinstellingen en het adres van de ontvanger."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmailWhen": [
+    {
+      "type": 0,
+      "value": "Laatste fout "
+    },
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". Controleer de e-mailinstellingen en het adres van de ontvanger."
     }
   ],
   "web.admin.settings.notifications.serverChannels.lastFailureWhen": [
@@ -71296,6 +71858,12 @@
     {
       "type": 0,
       "value": "Opslaan…"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.smtpNotConfigured": [
+    {
+      "type": 0,
+      "value": "SMTP is niet geconfigureerd. E-mailmeldingen wachten totdat e-mailbezorging is ingesteld."
     }
   ],
   "web.admin.settings.notifications.serverChannels.test": [
@@ -71540,6 +72108,24 @@
           ]
         }
       }
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.type": [
+    {
+      "type": 0,
+      "value": "Type bestemming"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeEmail": [
+    {
+      "type": 0,
+      "value": "E-mail"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeWebhook": [
+    {
+      "type": 0,
+      "value": "Webhook (Discord of algemeen)"
     }
   ],
   "web.admin.settings.notifications.serverChannels.url": [
@@ -83162,6 +83748,18 @@
       "value": "Markeringen"
     }
   ],
+  "web.admin.shell.nav.page.metadataManager.description": [
+    {
+      "type": 0,
+      "value": "Gegevens en afbeeldingen van elke film en serie bewerken en vergrendelen tegen vernieuwen"
+    }
+  ],
+  "web.admin.shell.nav.page.metadataManager.label": [
+    {
+      "type": 0,
+      "value": "Metadatabeheer"
+    }
+  ],
   "web.admin.shell.nav.page.nodes.description": [
     {
       "type": 0,
@@ -85053,7 +85651,7 @@
   "web.admin.tasks.task.contribute_markers.description": [
     {
       "type": 0,
-      "value": "Stuurt geschikte intro’s en aftitelingen die op deze server zijn gedetecteerd naar providers waarvoor automatisch delen is ingeschakeld, en handmatige correcties die bij het opslaan niet konden worden afgeleverd naar providers die correcties accepteren."
+      "value": "Stuurt geschikte intro’s en aftitelingen die op deze server zijn gedetecteerd naar providers waarvoor automatisch delen is ingeschakeld, en verstuurt handmatige markeringen opnieuw die bij het opslaan niet konden worden afgeleverd."
     }
   ],
   "web.admin.tasks.task.contribute_markers.name": [
@@ -124508,10 +125106,22 @@
       "value": "Laat de beheerders weten wat er mis is. Andere mensen op deze server zien het niet."
     }
   ],
+  "web.issues.report.descriptionChannels": [
+    {
+      "type": 0,
+      "value": "Laat de beheerders weten wat er mis is. Andere mensen op deze server zien het niet in Silo, maar het wordt ook, met je naam, naar de meldingskanalen van de beheerders gestuurd."
+    }
+  ],
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
       "value": "Laat de beheerders weten wat er mis is. Andere mensen op deze server zien het niet. Het wordt ook, met je naam, naar de issuetracker van de beheerders gestuurd."
+    }
+  ],
+  "web.issues.report.descriptionTrackerAndChannels": [
+    {
+      "type": 0,
+      "value": "Laat de beheerders weten wat er mis is. Andere mensen op deze server zien het niet in Silo, maar het wordt ook, met je naam, naar de issuetracker en de meldingskanalen van de beheerders gestuurd."
     }
   ],
   "web.issues.report.error.disabled": [
@@ -125863,6 +126473,28 @@
       "value": "Speelduur (min)"
     }
   ],
+  "web.item.editMetadata.saveBar.label": [
+    {
+      "type": 0,
+      "value": "Niet-opgeslagen wijzigingen in "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.item.editMetadata.saveBar.saveShort": [
+    {
+      "type": 0,
+      "value": "Opslaan"
+    }
+  ],
+  "web.item.editMetadata.saveBar.title": [
+    {
+      "type": 0,
+      "value": "Niet-opgeslagen wijzigingen"
+    }
+  ],
   "web.item.editMetadata.saveChanges": [
     {
       "type": 0,
@@ -126843,6 +127475,12 @@
       "value": "Poster toepassen"
     }
   ],
+  "web.item.images.applyStill": [
+    {
+      "type": 0,
+      "value": "Still toepassen"
+    }
+  ],
   "web.item.images.backdrops": [
     {
       "type": 0,
@@ -126917,6 +127555,12 @@
       "value": "Zie je maar één poster? Controleer of er updates voor plug-ins zijn en werk TMDB en TVDB bij om alle seizoensafbeeldingen te laden."
     }
   ],
+  "web.item.images.stills": [
+    {
+      "type": 0,
+      "value": "Stills"
+    }
+  ],
   "web.item.images.textless": [
     {
       "type": 0,
@@ -126951,6 +127595,12 @@
     {
       "type": 0,
       "value": "Poster uploaden"
+    }
+  ],
+  "web.item.images.uploadStill": [
+    {
+      "type": 0,
+      "value": "Still uploaden"
     }
   ],
   "web.item.images.uploading": [
@@ -129337,6 +129987,18 @@
     {
       "type": 0,
       "value": "Kan markeringen niet opslaan"
+    }
+  ],
+  "web.metadataManager.page.subtitle": [
+    {
+      "type": 0,
+      "value": "Bewerk gegevens van de films en series in je bibliotheken, en vergrendel wat bij vernieuwen behouden moet blijven."
+    }
+  ],
+  "web.metadataManager.page.title": [
+    {
+      "type": 0,
+      "value": "Metadatabeheer"
     }
   ],
   "web.notifications.inbox.dayOlder": [
@@ -144072,13 +144734,13 @@
   "web.settings.notifications.episodes.enableHint": [
     {
       "type": 0,
-      "value": "Hoofdschakelaar voor dit profiel"
+      "value": "Hoofdschakelaar voor dit profiel, inclusief updates over gemelde problemen"
     }
   ],
   "web.settings.notifications.episodes.nextUpDescription": [
     {
       "type": 0,
-      "value": "Ontvang een melding wanneer er een nieuwe aflevering verschijnt van een serie waarmee je bij bent, of wanneer een titel binnenkomt die je op je kijklijst hebt gezet of hebt aangevraagd."
+      "value": "Ontvang een melding wanneer er een nieuwe aflevering verschijnt van een serie waarmee je bij bent, wanneer een titel binnenkomt die je op je kijklijst hebt gezet of hebt aangevraagd, of wanneer een beheerder een mediaprobleem bijwerkt dat je hebt gemeld."
     }
   ],
   "web.settings.notifications.episodes.seriesLink": [
@@ -144359,6 +145021,12 @@
     {
       "type": 0,
       "value": "Favorieten"
+    }
+  ],
+  "web.settings.notifications.reason.issues": [
+    {
+      "type": 0,
+      "value": "Gemelde problemen"
     }
   ],
   "web.settings.notifications.reason.nextUp": [
@@ -152665,6 +153333,12 @@
     {
       "type": 0,
       "value": "Hoofdnavigatie"
+    }
+  ],
+  "web.shell.sidebar.metadataManager": [
+    {
+      "type": 0,
+      "value": "Metadatabeheer"
     }
   ],
   "web.shell.sidebar.notifications": [

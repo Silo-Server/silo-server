@@ -29768,6 +29768,12 @@
       "value": "मार्कर इतिहास"
     }
   ],
+  "web.admin.common.title.header.metadata": [
+    {
+      "type": 0,
+      "value": "मेटाडेटा मैनेजर"
+    }
+  ],
   "web.admin.common.title.header.nodes": [
     {
       "type": 0,
@@ -29970,6 +29976,12 @@
     {
       "type": 0,
       "value": "एडमिन मार्कर इतिहास"
+    }
+  ],
+  "web.admin.common.title.tab.metadata": [
+    {
+      "type": 0,
+      "value": "एडमिन मेटाडेटा मैनेजर"
     }
   ],
   "web.admin.common.title.tab.nodes": [
@@ -53909,6 +53921,420 @@
       "value": "मार्कर प्रोवाइडर से कनेक्शन सफल रहा"
     }
   ],
+  "web.admin.metadata.allLibraries": [
+    {
+      "type": 0,
+      "value": "सभी लाइब्रेरी"
+    }
+  ],
+  "web.admin.metadata.artwork.allLocked": [
+    {
+      "type": 0,
+      "value": "सारा आर्टवर्क लॉक है।"
+    }
+  ],
+  "web.admin.metadata.artwork.allLockedShow": [
+    {
+      "type": 0,
+      "value": "सीज़न और एपिसोड समेत सारा आर्टवर्क लॉक है।"
+    }
+  ],
+  "web.admin.metadata.artwork.backdrop": [
+    {
+      "type": 0,
+      "value": "बैकड्रॉप"
+    }
+  ],
+  "web.admin.metadata.artwork.change": [
+    {
+      "type": 0,
+      "value": "बदलें"
+    }
+  ],
+  "web.admin.metadata.artwork.intro": [
+    {
+      "type": 0,
+      "value": "मेटाडेटा रीफ़्रेश होने पर भी किसी इमेज को बनाए रखने के लिए उसे लॉक करें। इमेज चुनने या अपलोड करने पर वह लॉक हो जाती है।"
+    }
+  ],
+  "web.admin.metadata.artwork.lockAll": [
+    {
+      "type": 0,
+      "value": "सारा आर्टवर्क लॉक करें"
+    }
+  ],
+  "web.admin.metadata.artwork.logo": [
+    {
+      "type": 0,
+      "value": "लोगो"
+    }
+  ],
+  "web.admin.metadata.artwork.movie": [
+    {
+      "type": 0,
+      "value": "फ़िल्म का आर्टवर्क"
+    }
+  ],
+  "web.admin.metadata.artwork.none": [
+    {
+      "type": 0,
+      "value": "कोई नहीं"
+    }
+  ],
+  "web.admin.metadata.artwork.poster": [
+    {
+      "type": 0,
+      "value": "पोस्टर"
+    }
+  ],
+  "web.admin.metadata.artwork.seasonBackdrops": [
+    {
+      "type": 0,
+      "value": "सीज़न के बैकड्रॉप"
+    }
+  ],
+  "web.admin.metadata.artwork.seasonPosters": [
+    {
+      "type": 0,
+      "value": "सीज़न के पोस्टर"
+    }
+  ],
+  "web.admin.metadata.artwork.show": [
+    {
+      "type": 0,
+      "value": "सीरीज़ का आर्टवर्क"
+    }
+  ],
+  "web.admin.metadata.artwork.unlockAll": [
+    {
+      "type": 0,
+      "value": "सारा आर्टवर्क अनलॉक करें"
+    }
+  ],
+  "web.admin.metadata.back": [
+    {
+      "type": 0,
+      "value": "सभी टाइटल"
+    }
+  ],
+  "web.admin.metadata.changeArtwork": [
+    {
+      "type": 0,
+      "value": "आर्टवर्क बदलें"
+    }
+  ],
+  "web.admin.metadata.changeStill": [
+    {
+      "type": 0,
+      "value": "स्टिल बदलें"
+    }
+  ],
+  "web.admin.metadata.count": [
+    {
+      "type": 0,
+      "value": "टाइटल: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.countMore": [
+    {
+      "type": 0,
+      "value": "टाइटल: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "+"
+    }
+  ],
+  "web.admin.metadata.editEpisode": [
+    {
+      "type": 0,
+      "value": "एपिसोड एडिट करें"
+    }
+  ],
+  "web.admin.metadata.editSeason": [
+    {
+      "type": 0,
+      "value": "सीज़न एडिट करें"
+    }
+  ],
+  "web.admin.metadata.empty.body": [
+    {
+      "type": 0,
+      "value": "इसका टेक्स्ट और आर्टवर्क एडिट करें, और जो बदलें उसे लॉक करें ताकि मेटाडेटा रीफ़्रेश होने पर भी वह बना रहे।"
+    }
+  ],
+  "web.admin.metadata.empty.title": [
+    {
+      "type": 0,
+      "value": "कोई फ़िल्म या सीरीज़ चुनें"
+    }
+  ],
+  "web.admin.metadata.episodeCount": [
+    {
+      "type": 0,
+      "value": "एपिसोड: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.episodeFallback": [
+    {
+      "type": 0,
+      "value": "एपिसोड "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    }
+  ],
+  "web.admin.metadata.episodeNumber": [
+    {
+      "type": 0,
+      "value": "E"
+    },
+    {
+      "type": 1,
+      "value": "number"
+    }
+  ],
+  "web.admin.metadata.episodes": [
+    {
+      "type": 0,
+      "value": "एपिसोड"
+    }
+  ],
+  "web.admin.metadata.filter.all": [
+    {
+      "type": 0,
+      "value": "सभी"
+    }
+  ],
+  "web.admin.metadata.filter.locked": [
+    {
+      "type": 0,
+      "value": "लॉक वाले"
+    }
+  ],
+  "web.admin.metadata.filter.missingArtwork": [
+    {
+      "type": 0,
+      "value": "आर्टवर्क गायब"
+    }
+  ],
+  "web.admin.metadata.filter.movies": [
+    {
+      "type": 0,
+      "value": "फ़िल्में"
+    }
+  ],
+  "web.admin.metadata.filter.shows": [
+    {
+      "type": 0,
+      "value": "सीरीज़"
+    }
+  ],
+  "web.admin.metadata.library": [
+    {
+      "type": 0,
+      "value": "लाइब्रेरी"
+    }
+  ],
+  "web.admin.metadata.listFailed": [
+    {
+      "type": 0,
+      "value": "टाइटल लोड नहीं किए जा सके।"
+    }
+  ],
+  "web.admin.metadata.loadFailed": [
+    {
+      "type": 0,
+      "value": "यह टाइटल लोड नहीं किया जा सका।"
+    }
+  ],
+  "web.admin.metadata.loading": [
+    {
+      "type": 0,
+      "value": "लोड हो रहा है…"
+    }
+  ],
+  "web.admin.metadata.lock.inheritedHint": [
+    {
+      "type": 0,
+      "value": "“सारा आर्टवर्क लॉक करें” से लॉक है"
+    }
+  ],
+  "web.admin.metadata.lock.locked": [
+    {
+      "type": 0,
+      "value": "लॉक है"
+    }
+  ],
+  "web.admin.metadata.lock.lockedHint": [
+    {
+      "type": 0,
+      "value": "लॉक है: रीफ़्रेश होने पर भी यह इमेज बनी रहती है। अनलॉक करने के लिए क्लिक करें।"
+    }
+  ],
+  "web.admin.metadata.lock.slot": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " लॉक करें"
+    }
+  ],
+  "web.admin.metadata.lock.still": [
+    {
+      "type": 0,
+      "value": "स्टिल लॉक करें"
+    }
+  ],
+  "web.admin.metadata.lock.stillLockedHint": [
+    {
+      "type": 0,
+      "value": "लॉक है: रीफ़्रेश होने पर भी यह स्टिल बना रहता है। अनलॉक करने के लिए क्लिक करें।"
+    }
+  ],
+  "web.admin.metadata.lock.stillUnlockedHint": [
+    {
+      "type": 0,
+      "value": "अनलॉक है: रीफ़्रेश होने पर यह स्टिल बदल सकता है। लॉक करने के लिए क्लिक करें।"
+    }
+  ],
+  "web.admin.metadata.lock.unlockedHint": [
+    {
+      "type": 0,
+      "value": "अनलॉक है: रीफ़्रेश होने पर यह इमेज बदल सकती है। लॉक करने के लिए क्लिक करें।"
+    }
+  ],
+  "web.admin.metadata.lockCount": [
+    {
+      "type": 0,
+      "value": "लॉक: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.lockedFields": [
+    {
+      "type": 0,
+      "value": "लॉक किए गए फ़ील्ड: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.noLocks": [
+    {
+      "type": 0,
+      "value": "कोई फ़ील्ड लॉक नहीं है"
+    }
+  ],
+  "web.admin.metadata.noMatches": [
+    {
+      "type": 0,
+      "value": "इन फ़िल्टर से कोई टाइटल मेल नहीं खाता।"
+    }
+  ],
+  "web.admin.metadata.noOverview": [
+    {
+      "type": 0,
+      "value": "कोई विवरण नहीं।"
+    }
+  ],
+  "web.admin.metadata.noSeasons": [
+    {
+      "type": 0,
+      "value": "इस सीरीज़ में अभी कोई सीज़न नहीं है।"
+    }
+  ],
+  "web.admin.metadata.openTitle": [
+    {
+      "type": 0,
+      "value": "टाइटल पेज खोलें"
+    }
+  ],
+  "web.admin.metadata.page.subtitle": [
+    {
+      "type": 0,
+      "value": "हर फ़िल्म और सीरीज़ की जानकारी और आर्टवर्क एडिट करें, और रीफ़्रेश होने पर जो बना रहना चाहिए उसे लॉक करें।"
+    }
+  ],
+  "web.admin.metadata.page.title": [
+    {
+      "type": 0,
+      "value": "मेटाडेटा मैनेजर"
+    }
+  ],
+  "web.admin.metadata.refresh": [
+    {
+      "type": 0,
+      "value": "मेटाडेटा रीफ़्रेश करें"
+    }
+  ],
+  "web.admin.metadata.retry": [
+    {
+      "type": 0,
+      "value": "फिर से कोशिश करें"
+    }
+  ],
+  "web.admin.metadata.search": [
+    {
+      "type": 0,
+      "value": "टाइटल खोजें"
+    }
+  ],
+  "web.admin.metadata.tab.artwork": [
+    {
+      "type": 0,
+      "value": "आर्टवर्क"
+    }
+  ],
+  "web.admin.metadata.tab.details": [
+    {
+      "type": 0,
+      "value": "जानकारी"
+    }
+  ],
+  "web.admin.metadata.tab.seasons": [
+    {
+      "type": 0,
+      "value": "सीज़न और एपिसोड"
+    }
+  ],
+  "web.admin.metadata.type.movie": [
+    {
+      "type": 0,
+      "value": "फ़िल्म"
+    }
+  ],
+  "web.admin.metadata.type.show": [
+    {
+      "type": 0,
+      "value": "सीरीज़"
+    }
+  ],
+  "web.admin.metadata.unmatched": [
+    {
+      "type": 0,
+      "value": "मैच नहीं हुआ"
+    }
+  ],
   "web.admin.nodes.backend.devicesInaccessible": [
     {
       "type": 0,
@@ -68954,6 +69380,18 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.description": [
+    {
+      "type": 0,
+      "value": "ऐसे अतिरिक्त पते जिनसे डिवाइस इस सर्वर तक सीधे पहुँचने की कोशिश कर सकते हैं: ज़्यादा से ज़्यादा आठ host:port एंट्री, कॉमा से अलग की गई, IP पते या DNS नाम के रूप में। वह बाहरी पोर्ट इस्तेमाल करें जिसे आपका राउटर या फ़ायरवॉल फ़ॉरवर्ड करता है; यह सर्वर के अपने UDP पोर्ट से अलग हो सकता है।"
+    }
+  ],
+  "web.admin.settings.network.direct.announcedEndpoints.label": [
+    {
+      "type": 0,
+      "value": "घोषित एंडपॉइंट"
+    }
+  ],
   "web.admin.settings.network.direct.congestionControl": [
     {
       "type": 0,
@@ -68980,12 +69418,6 @@
     {
       "type": 0,
       "value": "डिवाइस"
-    }
-  ],
-  "web.admin.settings.network.direct.connected.empty": [
-    {
-      "type": 0,
-      "value": "कोई डिवाइस सीधे कनेक्ट नहीं है।"
     }
   ],
   "web.admin.settings.network.direct.connected.emptyOnThisServer": [
@@ -69186,6 +69618,16 @@
       "value": "address"
     }
   ],
+  "web.admin.settings.network.direct.outsideObservedAt": [
+    {
+      "type": 0,
+      "value": "बाहर से आखिरी डायरेक्ट कनेक्शन: "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "web.admin.settings.network.direct.portMapping.description": [
     {
       "type": 0,
@@ -69356,6 +69798,12 @@
     {
       "type": 0,
       "value": "NET_ADMIN क्षमता मौजूद नहीं है"
+    }
+  ],
+  "web.admin.settings.network.direct.reason.no_outside_peer": [
+    {
+      "type": 0,
+      "value": "पिछले 7 दिनों में बाहर का कोई डिवाइस नहीं"
     }
   ],
   "web.admin.settings.network.direct.reason.not_allowed": [
@@ -70982,6 +71430,12 @@
       "value": "सर्वर चैनल जोड़ें"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.configureEmail": [
+    {
+      "type": 0,
+      "value": "ईमेल सेटिंग"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.create": [
     {
       "type": 0,
@@ -71056,6 +71510,12 @@
       "value": "खाते या लाइब्रेरी ऐक्सेस के आधार पर फ़िल्टर किए बिना, पूरे सर्वर के इवेंट एक साझा चैनल पर पोस्ट करता है। Discord वेबहुक URL एम्बेड के रूप में पोस्ट होते हैं; दूसरे HTTPS URL को साइन किया हुआ JSON मिलता है।"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.dialogDescriptionEmail": [
+    {
+      "type": 0,
+      "value": "सर्वर की SMTP सेटिंग का इस्तेमाल करके, मीडिया से जुड़ी समस्याओं के अलर्ट एक ईमेल पते पर भेजता है।"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.disabled": [
     {
       "type": 0,
@@ -71096,16 +71556,64 @@
       "value": "” में बदलाव करें"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.emailAddress": [
+    {
+      "type": 0,
+      "value": "ईमेल पता"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailIssuesOnlyHint": [
+    {
+      "type": 0,
+      "value": "ईमेल चैनल सिर्फ़ मीडिया से जुड़ी समस्याओं के अलर्ट भेजते हैं।"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailRequired": [
+    {
+      "type": 0,
+      "value": "ईमेल पता ज़रूरी है"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.empty": [
     {
       "type": 0,
-      "value": "अभी कोई सर्वर चैनल नहीं है। नया कंटेंट और अनुरोधों की गतिविधि ब्रॉडकास्ट करने के लिए एक चैनल बनाएँ।"
+      "value": "अभी कोई सर्वर चैनल नहीं है। नया कंटेंट, अनुरोधों की गतिविधि या मीडिया से जुड़ी समस्याएँ ब्रॉडकास्ट करने के लिए एक चैनल बनाएँ।"
     }
   ],
   "web.admin.settings.notifications.serverChannels.enabled": [
     {
       "type": 0,
       "value": "चालू"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueCreated": [
+    {
+      "type": 0,
+      "value": "समस्या रिपोर्ट की गई"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueDismissed": [
+    {
+      "type": 0,
+      "value": "समस्या खारिज की गई"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueReopened": [
+    {
+      "type": 0,
+      "value": "समस्या फिर से खोली गई"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueResolved": [
+    {
+      "type": 0,
+      "value": "समस्या हल की गई"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.mediaIssues": [
+    {
+      "type": 0,
+      "value": "मीडिया से जुड़ी समस्याएँ"
     }
   ],
   "web.admin.settings.notifications.serverChannels.events.mediaRequests": [
@@ -71184,6 +71692,24 @@
       "value": "status"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetails": [
+    {
+      "type": 0,
+      "value": "रिपोर्ट करने वाले व्यक्ति का नाम और नोट शामिल करें"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsBadge": [
+    {
+      "type": 0,
+      "value": "रिपोर्ट करने वाले व्यक्ति की जानकारी शामिल है"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsHint": [
+    {
+      "type": 0,
+      "value": "डिफ़ॉल्ट रूप से बंद। चालू न होने पर सिर्फ़ टाइटल, कैटेगरी और स्टेटस भेजे जाते हैं। चालू रहने पर, रिपोर्ट करने वालों को बताया जाता है कि उनकी रिपोर्ट सूचना चैनलों के साथ शेयर की जा सकती है।"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.lastFailure": [
     {
       "type": 0,
@@ -71196,6 +71722,42 @@
     {
       "type": 0,
       "value": "। वेबहुक URL जाँचें।"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmail": [
+    {
+      "type": 0,
+      "value": "पिछली विफलता: "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": "। ईमेल सेटिंग और प्राप्तकर्ता का पता जाँचें।"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmailWhen": [
+    {
+      "type": 0,
+      "value": "पिछली विफलता "
+    },
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": "। ईमेल सेटिंग और प्राप्तकर्ता का पता जाँचें।"
     }
   ],
   "web.admin.settings.notifications.serverChannels.lastFailureWhen": [
@@ -71264,6 +71826,12 @@
     {
       "type": 0,
       "value": "सेव हो रहा है…"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.smtpNotConfigured": [
+    {
+      "type": 0,
+      "value": "SMTP कॉन्फ़िगर नहीं है। ईमेल डिलीवरी सेट अप होने तक ईमेल अलर्ट रुके रहेंगे।"
     }
   ],
   "web.admin.settings.notifications.serverChannels.test": [
@@ -71508,6 +72076,24 @@
           ]
         }
       }
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.type": [
+    {
+      "type": 0,
+      "value": "डेस्टिनेशन का प्रकार"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeEmail": [
+    {
+      "type": 0,
+      "value": "ईमेल"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeWebhook": [
+    {
+      "type": 0,
+      "value": "वेबहुक (Discord या सामान्य)"
     }
   ],
   "web.admin.settings.notifications.serverChannels.url": [
@@ -83158,6 +83744,18 @@
       "value": "मार्कर"
     }
   ],
+  "web.admin.shell.nav.page.metadataManager.description": [
+    {
+      "type": 0,
+      "value": "हर फ़िल्म और सीरीज़ की जानकारी और आर्टवर्क एडिट करें, और उन्हें रीफ़्रेश से बचाने के लिए लॉक करें"
+    }
+  ],
+  "web.admin.shell.nav.page.metadataManager.label": [
+    {
+      "type": 0,
+      "value": "मेटाडेटा मैनेजर"
+    }
+  ],
   "web.admin.shell.nav.page.nodes.description": [
     {
       "type": 0,
@@ -85033,7 +85631,7 @@
   "web.admin.tasks.task.contribute_markers.description": [
     {
       "type": 0,
-      "value": "इस सर्वर पर पहचाने गए योग्य इंट्रो और क्रेडिट उन प्रोवाइडर को भेजता है जिनके लिए ऑटोमैटिक शेयरिंग चालू है, और वे मैन्युअल सुधार भी जिन्हें सेव करते समय सुधार स्वीकार करने वाले प्रोवाइडर तक नहीं पहुँचाया जा सका।"
+      "value": "इस सर्वर पर पहचाने गए योग्य इंट्रो और क्रेडिट उन प्रोवाइडर को भेजता है जिनके लिए ऑटोमैटिक शेयरिंग चालू है, और वे मैन्युअल मार्कर फिर से भेजता है जिन्हें सेव करते समय नहीं भेजा जा सका।"
     }
   ],
   "web.admin.tasks.task.contribute_markers.name": [
@@ -124544,10 +125142,22 @@
       "value": "एडमिन को बताएँ कि क्या गड़बड़ है। इस सर्वर पर दूसरे लोग इसे नहीं देखते।"
     }
   ],
+  "web.issues.report.descriptionChannels": [
+    {
+      "type": 0,
+      "value": "एडमिन को बताएँ कि क्या गड़बड़ है। इस सर्वर पर दूसरे लोग इसे Silo में नहीं देखते, लेकिन इसे आपके नाम के साथ उन सूचना चैनलों पर भी भेजा जाता है जिनका इस्तेमाल एडमिन करते हैं।"
+    }
+  ],
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
       "value": "एडमिन को बताएँ कि क्या गड़बड़ है। इस सर्वर पर दूसरे लोग इसे नहीं देखते। इसे आपके नाम के साथ उस इश्यू ट्रैकर पर भी भेजा जाता है, जिसका इस्तेमाल एडमिन करते हैं।"
+    }
+  ],
+  "web.issues.report.descriptionTrackerAndChannels": [
+    {
+      "type": 0,
+      "value": "एडमिन को बताएँ कि क्या गड़बड़ है। इस सर्वर पर दूसरे लोग इसे Silo में नहीं देखते, लेकिन इसे आपके नाम के साथ उस इश्यू ट्रैकर और उन सूचना चैनलों पर भी भेजा जाता है जिनका इस्तेमाल एडमिन करते हैं।"
     }
   ],
   "web.issues.report.error.disabled": [
@@ -125915,6 +126525,28 @@
       "value": "अवधि (मिनट)"
     }
   ],
+  "web.item.editMetadata.saveBar.label": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " में बिना सेव किए बदलाव"
+    }
+  ],
+  "web.item.editMetadata.saveBar.saveShort": [
+    {
+      "type": 0,
+      "value": "सेव करें"
+    }
+  ],
+  "web.item.editMetadata.saveBar.title": [
+    {
+      "type": 0,
+      "value": "बिना सेव किए बदलाव"
+    }
+  ],
   "web.item.editMetadata.saveChanges": [
     {
       "type": 0,
@@ -126907,6 +127539,12 @@
       "value": "पोस्टर लागू करें"
     }
   ],
+  "web.item.images.applyStill": [
+    {
+      "type": 0,
+      "value": "स्टिल लागू करें"
+    }
+  ],
   "web.item.images.backdrops": [
     {
       "type": 0,
@@ -126977,6 +127615,12 @@
       "value": "क्या सिर्फ़ एक पोस्टर दिख रहा है? सीज़न की पूरी आर्टवर्क गैलरी लोड करने के लिए प्लगइन अपडेट देखें और TMDB और TVDB को अपडेट करें।"
     }
   ],
+  "web.item.images.stills": [
+    {
+      "type": 0,
+      "value": "स्टिल"
+    }
+  ],
   "web.item.images.textless": [
     {
       "type": 0,
@@ -127011,6 +127655,12 @@
     {
       "type": 0,
       "value": "पोस्टर अपलोड करें"
+    }
+  ],
+  "web.item.images.uploadStill": [
+    {
+      "type": 0,
+      "value": "स्टिल अपलोड करें"
     }
   ],
   "web.item.images.uploading": [
@@ -129389,6 +130039,18 @@
     {
       "type": 0,
       "value": "मार्कर सेव नहीं किए जा सके"
+    }
+  ],
+  "web.metadataManager.page.subtitle": [
+    {
+      "type": 0,
+      "value": "अपनी लाइब्रेरियों की फ़िल्मों और सीरीज़ की जानकारी एडिट करें, और रीफ़्रेश होने पर जो बना रहना चाहिए उसे लॉक करें।"
+    }
+  ],
+  "web.metadataManager.page.title": [
+    {
+      "type": 0,
+      "value": "मेटाडेटा मैनेजर"
     }
   ],
   "web.notifications.inbox.dayOlder": [
@@ -144100,13 +144762,13 @@
   "web.settings.notifications.episodes.enableHint": [
     {
       "type": 0,
-      "value": "इस प्रोफ़ाइल का मुख्य स्विच"
+      "value": "इस प्रोफ़ाइल का मुख्य स्विच, रिपोर्ट की गई समस्याओं के अपडेट समेत"
     }
   ],
   "web.settings.notifications.episodes.nextUpDescription": [
     {
       "type": 0,
-      "value": "जिस सीरीज़ के सभी एपिसोड देखे जा चुके हैं, उसका नया एपिसोड आने पर, या वॉचलिस्ट में जोड़ा गया या अनुरोध किया गया कोई टाइटल आने पर सूचना पाएँ।"
+      "value": "जिस सीरीज़ के सभी एपिसोड देखे जा चुके हैं, उसका नया एपिसोड आने पर, वॉचलिस्ट में जोड़ा गया या अनुरोध किया गया कोई टाइटल आने पर, या किसी एडमिन के आपकी रिपोर्ट की गई मीडिया से जुड़ी समस्या अपडेट करने पर सूचना पाएँ।"
     }
   ],
   "web.settings.notifications.episodes.seriesLink": [
@@ -144387,6 +145049,12 @@
     {
       "type": 0,
       "value": "पसंदीदा"
+    }
+  ],
+  "web.settings.notifications.reason.issues": [
+    {
+      "type": 0,
+      "value": "रिपोर्ट की गई समस्याएँ"
     }
   ],
   "web.settings.notifications.reason.nextUp": [
@@ -152633,6 +153301,12 @@
     {
       "type": 0,
       "value": "मुख्य नेविगेशन"
+    }
+  ],
+  "web.shell.sidebar.metadataManager": [
+    {
+      "type": 0,
+      "value": "मेटाडेटा मैनेजर"
     }
   ],
   "web.shell.sidebar.notifications": [

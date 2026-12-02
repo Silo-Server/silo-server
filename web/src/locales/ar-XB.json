@@ -73568,6 +73568,18 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EExtra addresses devices can try to reach this server directly: up to eight host:port entries, separated by commas, as IP addresses or DNS names. Use the outside port your router or firewall forwards; it can differ from the server's own UDP port.\u202C"
+    }
+  ],
+  "web.admin.settings.network.direct.announcedEndpoints.label": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAnnounced endpoints\u202C"
+    }
+  ],
   "web.admin.settings.network.direct.congestionControl": [
     {
       "type": 0,
@@ -73594,12 +73606,6 @@
     {
       "type": 0,
       "value": "\u200F\u202EDevice\u202C"
-    }
-  ],
-  "web.admin.settings.network.direct.connected.empty": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ENo device is connected directly.\u202C"
     }
   ],
   "web.admin.settings.network.direct.connected.emptyOnThisServer": [
@@ -73796,6 +73802,16 @@
       "value": "address"
     }
   ],
+  "web.admin.settings.network.direct.outsideObservedAt": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELast direct connection from outside: \u202C"
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "web.admin.settings.network.direct.portMapping.description": [
     {
       "type": 0,
@@ -73962,6 +73978,12 @@
     {
       "type": 0,
       "value": "\u200F\u202ENET_ADMIN capability missing\u202C"
+    }
+  ],
+  "web.admin.settings.network.direct.reason.no_outside_peer": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENo outside device in the last 7 days\u202C"
     }
   ],
   "web.admin.settings.network.direct.reason.not_allowed": [
@@ -75620,6 +75642,12 @@
       "value": "\u200F\u202EAdd server channel\u202C"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.configureEmail": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEmail settings\u202C"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.create": [
     {
       "type": 0,
@@ -75694,6 +75722,12 @@
       "value": "\u200F\u202EPosts server-wide events to a shared channel without filtering by account or library access. Discord webhook URLs post as embeds; other HTTPS URLs receive signed JSON.\u202C"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.dialogDescriptionEmail": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESends media issue alerts to one email address using the server’s SMTP settings.\u202C"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.disabled": [
     {
       "type": 0,
@@ -75734,16 +75768,64 @@
       "value": "\u202E\"\u202C"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.emailAddress": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEmail address\u202C"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailIssuesOnlyHint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEmail channels deliver media issue alerts only.\u202C"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailRequired": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAn email address is required\u202C"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.empty": [
     {
       "type": 0,
-      "value": "\u200F\u202ENo server channels yet. Create one to broadcast new content and request activity.\u202C"
+      "value": "\u200F\u202ENo server channels yet. Create one to broadcast new content, request activity, or media issues.\u202C"
     }
   ],
   "web.admin.settings.notifications.serverChannels.enabled": [
     {
       "type": 0,
       "value": "\u200F\u202EEnabled\u202C"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueCreated": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EIssue reported\u202C"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueDismissed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EIssue dismissed\u202C"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueReopened": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EIssue reopened\u202C"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueResolved": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EIssue resolved\u202C"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.mediaIssues": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMedia issues\u202C"
     }
   ],
   "web.admin.settings.notifications.serverChannels.events.mediaRequests": [
@@ -75822,6 +75904,24 @@
       "value": "status"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetails": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EInclude reporter name and note\u202C"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsBadge": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EIncludes reporter details\u202C"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsHint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOff by default. Sends only the title, category, and status unless turned on. While on, reporters are told their report may be shared with notification channels.\u202C"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.lastFailure": [
     {
       "type": 0,
@@ -75834,6 +75934,42 @@
     {
       "type": 0,
       "value": "\u202E. Check the webhook URL.\u202C"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmail": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELast failure: \u202C"
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": "\u202E. Check email settings and the recipient address.\u202C"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmailWhen": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELast failure \u202C"
+    },
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": "\u202E: \u202C"
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": "\u202E. Check email settings and the recipient address.\u202C"
     }
   ],
   "web.admin.settings.notifications.serverChannels.lastFailureWhen": [
@@ -75902,6 +76038,12 @@
     {
       "type": 0,
       "value": "\u200F\u202ESaving…\u202C"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.smtpNotConfigured": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESMTP is not configured. Email alerts will wait until email delivery is set up.\u202C"
     }
   ],
   "web.admin.settings.notifications.serverChannels.test": [
@@ -76154,6 +76296,24 @@
           ]
         }
       }
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.type": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDestination type\u202C"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeEmail": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEmail\u202C"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeWebhook": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EWebhook (Discord or generic)\u202C"
     }
   ],
   "web.admin.settings.notifications.serverChannels.url": [
@@ -90171,7 +90331,7 @@
   "web.admin.tasks.task.contribute_markers.description": [
     {
       "type": 0,
-      "value": "\u200F\u202ESends eligible intros and credits detected on this server to providers with automatic sharing enabled, and manual corrections a save could not deliver to providers that accept corrections.\u202C"
+      "value": "\u200F\u202ESends eligible intros and credits detected on this server to providers with automatic sharing enabled, and resends manual markers a save could not deliver.\u202C"
     }
   ],
   "web.admin.tasks.task.contribute_markers.name": [
@@ -131978,10 +132138,22 @@
       "value": "\u200F\u202ELet the admins know what's wrong. Other people on this server don't see it.\u202C"
     }
   ],
+  "web.issues.report.descriptionChannels": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELet the admins know what's wrong. Other people on this server don't see it in Silo, but it's also sent, with your name, to the notification channels the admins use.\u202C"
+    }
+  ],
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
       "value": "\u200F\u202ELet the admins know what's wrong. Other people on this server don't see it. It's also sent, with your name, to the issue tracker the admins use.\u202C"
+    }
+  ],
+  "web.issues.report.descriptionTrackerAndChannels": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELet the admins know what's wrong. Other people on this server don't see it in Silo, but it's also sent, with your name, to the issue tracker and notification channels the admins use.\u202C"
     }
   ],
   "web.issues.report.error.disabled": [
@@ -152602,13 +152774,13 @@
   "web.settings.notifications.episodes.enableHint": [
     {
       "type": 0,
-      "value": "\u200F\u202EMaster switch for this profile\u202C"
+      "value": "\u200F\u202EMaster switch for this profile, including reported issue updates\u202C"
     }
   ],
   "web.settings.notifications.episodes.nextUpDescription": [
     {
       "type": 0,
-      "value": "\u200F\u202EGet notified when a new episode arrives for a series you’re caught up on, or when a title you watchlisted or requested arrives.\u202C"
+      "value": "\u200F\u202EGet notified when a new episode arrives for a series you’re caught up on, when a title you watchlisted or requested arrives, or when an admin updates a media issue you reported.\u202C"
     }
   ],
   "web.settings.notifications.episodes.seriesLink": [
@@ -152893,6 +153065,12 @@
     {
       "type": 0,
       "value": "\u200F\u202EFavorites\u202C"
+    }
+  ],
+  "web.settings.notifications.reason.issues": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EReported issues\u202C"
     }
   ],
   "web.settings.notifications.reason.nextUp": [

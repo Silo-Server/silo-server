@@ -211,7 +211,12 @@ replays the original response verbatim. Reusing the id with a different body is
 this is, so reusing it for different intent is a client bug the server refuses to
 paper over. If the attempt is known but its session has since expired, the
 response is a `201` terminal with reason `session_expired` rather than a replay
-of a plan that no longer exists.
+of a plan that no longer exists. A stored decision whose primary `stream.url` is
+absolute is served by a media proxy; when the device has since become
+`direct_only`, its replay is a `201` terminal with reason `replacement_required`
+(retryable), and a replayed completed replan is the same terminal in a `200`. The
+stored attempt and the live session do not change. An enrollment that cannot be
+read answers `503 dependency_unavailable` with `Retry-After`.
 
 Playable and terminal decisions are both durable attempts. A terminal start has
 no `session_id` or plan identity, but its response and ownership are retained
@@ -1797,11 +1802,16 @@ HDR, 4K, or transcode-policy reason — deselecting the subtitle restores playba
 `audio_transcoding_disabled`,
 `transcode_start_failed`, `transcode_node_unavailable`,
 `transcode_node_capability_unavailable`, `track_unavailable`,
-`invalid_seek_position`, `invalid_replan`, `seek_reanchor_route_changed`,
+`invalid_seek_position`, `invalid_replan`, `replacement_required`,
+`seek_reanchor_route_changed`,
 `seek_reanchor_recipe_unavailable`,
 `seek_reanchor_intent_mismatch`, `seek_failure_recovery_intent_mismatch`,
 `policy_denied`, `routing_policy_unsatisfied`, `route_capacity_unavailable`,
 `route_capability_unavailable`, `route_preparation_failed`.
+`replacement_required` is only a replay answer, always retryable: the stored
+decision is served by a media proxy and the device is now `direct_only`. A client
+starts a new attempt with a fresh `playback_attempt_id` (after a replan replay it
+stops the session first); the stored attempt and the session are untouched.
 `stream_limit_reached` and `transcode_limit_reached` mean the account has used
 its `max_streams` or `max_transcodes` allowance, not that the server is short of
 capacity, which is `capacity_unavailable`. Both are retryable: a new attempt with

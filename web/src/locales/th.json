@@ -27411,6 +27411,12 @@
       "value": "ประวัติเครื่องหมาย"
     }
   ],
+  "web.admin.common.title.header.metadata": [
+    {
+      "type": 0,
+      "value": "ตัวจัดการข้อมูลเมตา"
+    }
+  ],
   "web.admin.common.title.header.nodes": [
     {
       "type": 0,
@@ -27613,6 +27619,12 @@
     {
       "type": 0,
       "value": "ผู้ดูแลระบบ: ประวัติเครื่องหมาย"
+    }
+  ],
+  "web.admin.common.title.tab.metadata": [
+    {
+      "type": 0,
+      "value": "ผู้ดูแลระบบ ตัวจัดการข้อมูลเมตา"
     }
   ],
   "web.admin.common.title.tab.nodes": [
@@ -49104,6 +49116,420 @@
       "value": "เชื่อมต่อผู้ให้บริการมาร์กเกอร์สำเร็จ"
     }
   ],
+  "web.admin.metadata.allLibraries": [
+    {
+      "type": 0,
+      "value": "คลังทั้งหมด"
+    }
+  ],
+  "web.admin.metadata.artwork.allLocked": [
+    {
+      "type": 0,
+      "value": "ล็อกภาพทั้งหมดแล้ว"
+    }
+  ],
+  "web.admin.metadata.artwork.allLockedShow": [
+    {
+      "type": 0,
+      "value": "ล็อกภาพทั้งหมดแล้ว รวมถึงซีซั่นและตอน"
+    }
+  ],
+  "web.admin.metadata.artwork.backdrop": [
+    {
+      "type": 0,
+      "value": "ภาพพื้นหลัง"
+    }
+  ],
+  "web.admin.metadata.artwork.change": [
+    {
+      "type": 0,
+      "value": "เปลี่ยน"
+    }
+  ],
+  "web.admin.metadata.artwork.intro": [
+    {
+      "type": 0,
+      "value": "ล็อกภาพเพื่อคงภาพไว้เมื่อรีเฟรชข้อมูลเมตา การเลือกหรืออัปโหลดภาพจะล็อกภาพนั้น"
+    }
+  ],
+  "web.admin.metadata.artwork.lockAll": [
+    {
+      "type": 0,
+      "value": "ล็อกภาพทั้งหมด"
+    }
+  ],
+  "web.admin.metadata.artwork.logo": [
+    {
+      "type": 0,
+      "value": "โลโก้"
+    }
+  ],
+  "web.admin.metadata.artwork.movie": [
+    {
+      "type": 0,
+      "value": "ภาพของภาพยนตร์"
+    }
+  ],
+  "web.admin.metadata.artwork.none": [
+    {
+      "type": 0,
+      "value": "ไม่มี"
+    }
+  ],
+  "web.admin.metadata.artwork.poster": [
+    {
+      "type": 0,
+      "value": "โปสเตอร์"
+    }
+  ],
+  "web.admin.metadata.artwork.seasonBackdrops": [
+    {
+      "type": 0,
+      "value": "ภาพพื้นหลังของซีซั่น"
+    }
+  ],
+  "web.admin.metadata.artwork.seasonPosters": [
+    {
+      "type": 0,
+      "value": "โปสเตอร์ของซีซั่น"
+    }
+  ],
+  "web.admin.metadata.artwork.show": [
+    {
+      "type": 0,
+      "value": "ภาพของซีรีส์"
+    }
+  ],
+  "web.admin.metadata.artwork.unlockAll": [
+    {
+      "type": 0,
+      "value": "ปลดล็อกภาพทั้งหมด"
+    }
+  ],
+  "web.admin.metadata.back": [
+    {
+      "type": 0,
+      "value": "ชื่อเรื่องทั้งหมด"
+    }
+  ],
+  "web.admin.metadata.changeArtwork": [
+    {
+      "type": 0,
+      "value": "เปลี่ยนภาพ"
+    }
+  ],
+  "web.admin.metadata.changeStill": [
+    {
+      "type": 0,
+      "value": "เปลี่ยนภาพนิ่ง"
+    }
+  ],
+  "web.admin.metadata.count": [
+    {
+      "type": 0,
+      "value": "ชื่อเรื่อง: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.countMore": [
+    {
+      "type": 0,
+      "value": "ชื่อเรื่อง: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "+"
+    }
+  ],
+  "web.admin.metadata.editEpisode": [
+    {
+      "type": 0,
+      "value": "แก้ไขตอน"
+    }
+  ],
+  "web.admin.metadata.editSeason": [
+    {
+      "type": 0,
+      "value": "แก้ไขซีซั่น"
+    }
+  ],
+  "web.admin.metadata.empty.body": [
+    {
+      "type": 0,
+      "value": "แก้ไขข้อความและภาพ แล้วล็อกสิ่งที่เปลี่ยนเพื่อให้คงไว้เมื่อรีเฟรชข้อมูลเมตา"
+    }
+  ],
+  "web.admin.metadata.empty.title": [
+    {
+      "type": 0,
+      "value": "เลือกภาพยนตร์หรือซีรีส์"
+    }
+  ],
+  "web.admin.metadata.episodeCount": [
+    {
+      "type": 0,
+      "value": "ตอน: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.episodeFallback": [
+    {
+      "type": 0,
+      "value": "ตอนที่ "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    }
+  ],
+  "web.admin.metadata.episodeNumber": [
+    {
+      "type": 0,
+      "value": "E"
+    },
+    {
+      "type": 1,
+      "value": "number"
+    }
+  ],
+  "web.admin.metadata.episodes": [
+    {
+      "type": 0,
+      "value": "ตอน"
+    }
+  ],
+  "web.admin.metadata.filter.all": [
+    {
+      "type": 0,
+      "value": "ทั้งหมด"
+    }
+  ],
+  "web.admin.metadata.filter.locked": [
+    {
+      "type": 0,
+      "value": "มีการล็อก"
+    }
+  ],
+  "web.admin.metadata.filter.missingArtwork": [
+    {
+      "type": 0,
+      "value": "ไม่มีภาพ"
+    }
+  ],
+  "web.admin.metadata.filter.movies": [
+    {
+      "type": 0,
+      "value": "ภาพยนตร์"
+    }
+  ],
+  "web.admin.metadata.filter.shows": [
+    {
+      "type": 0,
+      "value": "ซีรีส์"
+    }
+  ],
+  "web.admin.metadata.library": [
+    {
+      "type": 0,
+      "value": "คลัง"
+    }
+  ],
+  "web.admin.metadata.listFailed": [
+    {
+      "type": 0,
+      "value": "โหลดชื่อเรื่องไม่ได้"
+    }
+  ],
+  "web.admin.metadata.loadFailed": [
+    {
+      "type": 0,
+      "value": "โหลดชื่อเรื่องนี้ไม่ได้"
+    }
+  ],
+  "web.admin.metadata.loading": [
+    {
+      "type": 0,
+      "value": "กำลังโหลด…"
+    }
+  ],
+  "web.admin.metadata.lock.inheritedHint": [
+    {
+      "type": 0,
+      "value": "ล็อกโดย “ล็อกภาพทั้งหมด”"
+    }
+  ],
+  "web.admin.metadata.lock.locked": [
+    {
+      "type": 0,
+      "value": "ล็อกแล้ว"
+    }
+  ],
+  "web.admin.metadata.lock.lockedHint": [
+    {
+      "type": 0,
+      "value": "ล็อกแล้ว: การรีเฟรชจะคงภาพนี้ไว้ คลิกเพื่อปลดล็อก"
+    }
+  ],
+  "web.admin.metadata.lock.slot": [
+    {
+      "type": 0,
+      "value": "ล็อก "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.metadata.lock.still": [
+    {
+      "type": 0,
+      "value": "ล็อกภาพนิ่ง"
+    }
+  ],
+  "web.admin.metadata.lock.stillLockedHint": [
+    {
+      "type": 0,
+      "value": "ล็อกแล้ว: การรีเฟรชจะคงภาพนิ่งนี้ไว้ คลิกเพื่อปลดล็อก"
+    }
+  ],
+  "web.admin.metadata.lock.stillUnlockedHint": [
+    {
+      "type": 0,
+      "value": "ไม่ได้ล็อก: การรีเฟรชอาจแทนที่ภาพนิ่งนี้ คลิกเพื่อล็อก"
+    }
+  ],
+  "web.admin.metadata.lock.unlockedHint": [
+    {
+      "type": 0,
+      "value": "ไม่ได้ล็อก: การรีเฟรชอาจแทนที่ภาพนี้ คลิกเพื่อล็อก"
+    }
+  ],
+  "web.admin.metadata.lockCount": [
+    {
+      "type": 0,
+      "value": "ล็อกแล้ว: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.lockedFields": [
+    {
+      "type": 0,
+      "value": "ฟิลด์ที่ล็อก: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.noLocks": [
+    {
+      "type": 0,
+      "value": "ไม่มีฟิลด์ที่ล็อก"
+    }
+  ],
+  "web.admin.metadata.noMatches": [
+    {
+      "type": 0,
+      "value": "ไม่มีชื่อเรื่องที่ตรงกับตัวกรองเหล่านี้"
+    }
+  ],
+  "web.admin.metadata.noOverview": [
+    {
+      "type": 0,
+      "value": "ไม่มีเรื่องย่อ"
+    }
+  ],
+  "web.admin.metadata.noSeasons": [
+    {
+      "type": 0,
+      "value": "ซีรีส์นี้ยังไม่มีซีซั่น"
+    }
+  ],
+  "web.admin.metadata.openTitle": [
+    {
+      "type": 0,
+      "value": "เปิดหน้าชื่อเรื่อง"
+    }
+  ],
+  "web.admin.metadata.page.subtitle": [
+    {
+      "type": 0,
+      "value": "แก้ไขรายละเอียดและภาพของภาพยนตร์และซีรีส์ทุกเรื่อง และล็อกสิ่งที่ต้องการคงไว้เมื่อรีเฟรช"
+    }
+  ],
+  "web.admin.metadata.page.title": [
+    {
+      "type": 0,
+      "value": "ตัวจัดการข้อมูลเมตา"
+    }
+  ],
+  "web.admin.metadata.refresh": [
+    {
+      "type": 0,
+      "value": "รีเฟรชข้อมูลเมตา"
+    }
+  ],
+  "web.admin.metadata.retry": [
+    {
+      "type": 0,
+      "value": "ลองอีกครั้ง"
+    }
+  ],
+  "web.admin.metadata.search": [
+    {
+      "type": 0,
+      "value": "ค้นหาชื่อเรื่อง"
+    }
+  ],
+  "web.admin.metadata.tab.artwork": [
+    {
+      "type": 0,
+      "value": "ภาพ"
+    }
+  ],
+  "web.admin.metadata.tab.details": [
+    {
+      "type": 0,
+      "value": "รายละเอียด"
+    }
+  ],
+  "web.admin.metadata.tab.seasons": [
+    {
+      "type": 0,
+      "value": "ซีซั่นและตอน"
+    }
+  ],
+  "web.admin.metadata.type.movie": [
+    {
+      "type": 0,
+      "value": "ภาพยนตร์"
+    }
+  ],
+  "web.admin.metadata.type.show": [
+    {
+      "type": 0,
+      "value": "ซีรีส์"
+    }
+  ],
+  "web.admin.metadata.unmatched": [
+    {
+      "type": 0,
+      "value": "ไม่ได้จับคู่"
+    }
+  ],
   "web.admin.nodes.backend.devicesInaccessible": [
     {
       "type": 0,
@@ -63190,6 +63616,18 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.description": [
+    {
+      "type": 0,
+      "value": "ที่อยู่เพิ่มเติมที่อุปกรณ์ลองใช้เพื่อเข้าถึงเซิร์ฟเวอร์นี้โดยตรงได้: รายการ host:port สูงสุดแปดรายการ คั่นด้วยเครื่องหมายจุลภาค เป็นที่อยู่ IP หรือชื่อ DNS ใช้พอร์ตภายนอกที่เราเตอร์หรือไฟร์วอลล์ส่งต่อ ซึ่งอาจต่างจากพอร์ต UDP ของเซิร์ฟเวอร์เอง"
+    }
+  ],
+  "web.admin.settings.network.direct.announcedEndpoints.label": [
+    {
+      "type": 0,
+      "value": "เอนด์พอยต์ที่ประกาศ"
+    }
+  ],
   "web.admin.settings.network.direct.congestionControl": [
     {
       "type": 0,
@@ -63216,12 +63654,6 @@
     {
       "type": 0,
       "value": "อุปกรณ์"
-    }
-  ],
-  "web.admin.settings.network.direct.connected.empty": [
-    {
-      "type": 0,
-      "value": "ไม่มีอุปกรณ์ที่เชื่อมต่อโดยตรง"
     }
   ],
   "web.admin.settings.network.direct.connected.emptyOnThisServer": [
@@ -63418,6 +63850,16 @@
       "value": "address"
     }
   ],
+  "web.admin.settings.network.direct.outsideObservedAt": [
+    {
+      "type": 0,
+      "value": "การเชื่อมต่อโดยตรงจากภายนอกครั้งล่าสุด: "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "web.admin.settings.network.direct.portMapping.description": [
     {
       "type": 0,
@@ -63584,6 +64026,12 @@
     {
       "type": 0,
       "value": "ไม่มีความสามารถ NET_ADMIN"
+    }
+  ],
+  "web.admin.settings.network.direct.reason.no_outside_peer": [
+    {
+      "type": 0,
+      "value": "ไม่มีอุปกรณ์ภายนอกเชื่อมต่อในช่วง 7 วันที่ผ่านมา"
     }
   ],
   "web.admin.settings.network.direct.reason.not_allowed": [
@@ -65194,6 +65642,12 @@
       "value": "เพิ่มช่องของเซิร์ฟเวอร์"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.configureEmail": [
+    {
+      "type": 0,
+      "value": "การตั้งค่าอีเมล"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.create": [
     {
       "type": 0,
@@ -65272,6 +65726,12 @@
       "value": "โพสต์เหตุการณ์ทั้งเซิร์ฟเวอร์ไปยังช่องที่ใช้ร่วมกันโดยไม่กรองตามบัญชีหรือสิทธิ์เข้าถึงคลัง URL เว็บฮุกของ Discord จะโพสต์เป็น embed ส่วน URL แบบ HTTPS อื่นจะได้รับ JSON ที่มีลายเซ็น"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.dialogDescriptionEmail": [
+    {
+      "type": 0,
+      "value": "ส่งการแจ้งเตือนปัญหาสื่อไปยังที่อยู่อีเมลเดียวโดยใช้การตั้งค่า SMTP ของเซิร์ฟเวอร์"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.disabled": [
     {
       "type": 0,
@@ -65312,16 +65772,64 @@
       "value": "”"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.emailAddress": [
+    {
+      "type": 0,
+      "value": "ที่อยู่อีเมล"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailIssuesOnlyHint": [
+    {
+      "type": 0,
+      "value": "ช่องอีเมลส่งการแจ้งเตือนปัญหาสื่อเท่านั้น"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailRequired": [
+    {
+      "type": 0,
+      "value": "ต้องระบุที่อยู่อีเมล"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.empty": [
     {
       "type": 0,
-      "value": "ยังไม่มีช่องของเซิร์ฟเวอร์ สร้างช่องเพื่อประกาศเนื้อหาใหม่และกิจกรรมคำขอ"
+      "value": "ยังไม่มีช่องของเซิร์ฟเวอร์ สร้างช่องเพื่อประกาศเนื้อหาใหม่ กิจกรรมคำขอ หรือปัญหาสื่อ"
     }
   ],
   "web.admin.settings.notifications.serverChannels.enabled": [
     {
       "type": 0,
       "value": "เปิด"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueCreated": [
+    {
+      "type": 0,
+      "value": "รายงานปัญหาแล้ว"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueDismissed": [
+    {
+      "type": 0,
+      "value": "ยกเลิกปัญหาแล้ว"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueReopened": [
+    {
+      "type": 0,
+      "value": "เปิดปัญหาอีกครั้งแล้ว"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueResolved": [
+    {
+      "type": 0,
+      "value": "แก้ไขปัญหาแล้ว"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.mediaIssues": [
+    {
+      "type": 0,
+      "value": "ปัญหาสื่อ"
     }
   ],
   "web.admin.settings.notifications.serverChannels.events.mediaRequests": [
@@ -65400,6 +65908,24 @@
       "value": "status"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetails": [
+    {
+      "type": 0,
+      "value": "รวมชื่อและหมายเหตุของผู้รายงาน"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsBadge": [
+    {
+      "type": 0,
+      "value": "มีรายละเอียดผู้รายงาน"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsHint": [
+    {
+      "type": 0,
+      "value": "ปิดโดยค่าเริ่มต้น หากไม่เปิดจะส่งชื่อเรื่อง หมวดหมู่ และสถานะเท่านั้น ขณะที่เปิดอยู่ ระบบจะแจ้งผู้รายงานว่าอาจแชร์รายงานกับช่องการแจ้งเตือน"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.lastFailure": [
     {
       "type": 0,
@@ -65412,6 +65938,42 @@
     {
       "type": 0,
       "value": " ตรวจสอบ URL เว็บฮุก"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmail": [
+    {
+      "type": 0,
+      "value": "ล้มเหลวครั้งล่าสุด: "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": " ตรวจสอบการตั้งค่าอีเมลและที่อยู่ผู้รับ"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmailWhen": [
+    {
+      "type": 0,
+      "value": "ล้มเหลวครั้งล่าสุด "
+    },
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": " ตรวจสอบการตั้งค่าอีเมลและที่อยู่ผู้รับ"
     }
   ],
   "web.admin.settings.notifications.serverChannels.lastFailureWhen": [
@@ -65480,6 +66042,12 @@
     {
       "type": 0,
       "value": "กำลังบันทึก…"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.smtpNotConfigured": [
+    {
+      "type": 0,
+      "value": "ยังไม่ได้กำหนดค่า SMTP การแจ้งเตือนทางอีเมลจะรอจนกว่าจะตั้งค่าการส่งอีเมล"
     }
   ],
   "web.admin.settings.notifications.serverChannels.test": [
@@ -65724,6 +66292,24 @@
           ]
         }
       }
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.type": [
+    {
+      "type": 0,
+      "value": "ประเภทปลายทาง"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeEmail": [
+    {
+      "type": 0,
+      "value": "อีเมล"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeWebhook": [
+    {
+      "type": 0,
+      "value": "เว็บฮุก (Discord หรือทั่วไป)"
     }
   ],
   "web.admin.settings.notifications.serverChannels.url": [
@@ -77187,6 +77773,18 @@
       "value": "เครื่องหมาย"
     }
   ],
+  "web.admin.shell.nav.page.metadataManager.description": [
+    {
+      "type": 0,
+      "value": "แก้ไขรายละเอียดและภาพของภาพยนตร์และซีรีส์ทุกเรื่อง และล็อกไว้ไม่ให้การรีเฟรชเปลี่ยน"
+    }
+  ],
+  "web.admin.shell.nav.page.metadataManager.label": [
+    {
+      "type": 0,
+      "value": "ตัวจัดการข้อมูลเมตา"
+    }
+  ],
   "web.admin.shell.nav.page.nodes.description": [
     {
       "type": 0,
@@ -79004,7 +79602,7 @@
   "web.admin.tasks.task.contribute_markers.description": [
     {
       "type": 0,
-      "value": "ส่งช่วงอินโทรและเครดิตที่ตรวจพบในเซิร์ฟเวอร์นี้ซึ่งมีสิทธิ์ส่งไปยังผู้ให้บริการที่เปิดการแชร์อัตโนมัติ และส่งการแก้ไขด้วยตนเองที่การบันทึกส่งไม่สำเร็จไปยังผู้ให้บริการที่รับการแก้ไข"
+      "value": "ส่งช่วงอินโทรและเครดิตที่เข้าเกณฑ์ซึ่งตรวจพบในเซิร์ฟเวอร์นี้ไปยังผู้ให้บริการที่เปิดการแชร์อัตโนมัติ และส่งซ้ำมาร์กเกอร์ที่ตั้งด้วยตนเองซึ่งส่งไม่สำเร็จขณะบันทึก"
     }
   ],
   "web.admin.tasks.task.contribute_markers.name": [
@@ -115593,10 +116191,22 @@
       "value": "แจ้งผู้ดูแลระบบว่าเกิดปัญหาอะไร ผู้ใช้อื่นบนเซิร์ฟเวอร์นี้จะไม่เห็นปัญหานี้"
     }
   ],
+  "web.issues.report.descriptionChannels": [
+    {
+      "type": 0,
+      "value": "แจ้งผู้ดูแลระบบว่าเกิดปัญหาอะไร ผู้ใช้อื่นบนเซิร์ฟเวอร์นี้จะไม่เห็นปัญหานี้ใน Silo แต่ระบบจะส่งปัญหานี้พร้อมชื่อของคุณไปยังช่องทางการแจ้งเตือนที่ผู้ดูแลระบบใช้ด้วย"
+    }
+  ],
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
       "value": "แจ้งผู้ดูแลระบบว่าเกิดปัญหาอะไร ผู้ใช้อื่นบนเซิร์ฟเวอร์นี้จะไม่เห็นปัญหานี้ ระบบจะส่งปัญหานี้พร้อมชื่อของคุณไปยังระบบติดตามปัญหาที่ผู้ดูแลระบบใช้ด้วย"
+    }
+  ],
+  "web.issues.report.descriptionTrackerAndChannels": [
+    {
+      "type": 0,
+      "value": "แจ้งผู้ดูแลระบบว่าเกิดปัญหาอะไร ผู้ใช้อื่นบนเซิร์ฟเวอร์นี้จะไม่เห็นปัญหานี้ใน Silo แต่ระบบจะส่งปัญหานี้พร้อมชื่อของคุณไปยังระบบติดตามปัญหาและช่องทางการแจ้งเตือนที่ผู้ดูแลระบบใช้ด้วย"
     }
   ],
   "web.issues.report.error.disabled": [
@@ -116888,6 +117498,28 @@
       "value": "ความยาว (นาที)"
     }
   ],
+  "web.item.editMetadata.saveBar.label": [
+    {
+      "type": 0,
+      "value": "การเปลี่ยนแปลงที่ยังไม่ได้บันทึกของ "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.item.editMetadata.saveBar.saveShort": [
+    {
+      "type": 0,
+      "value": "บันทึก"
+    }
+  ],
+  "web.item.editMetadata.saveBar.title": [
+    {
+      "type": 0,
+      "value": "การเปลี่ยนแปลงที่ยังไม่ได้บันทึก"
+    }
+  ],
   "web.item.editMetadata.saveChanges": [
     {
       "type": 0,
@@ -117808,6 +118440,12 @@
       "value": "ใช้เป็นโปสเตอร์"
     }
   ],
+  "web.item.images.applyStill": [
+    {
+      "type": 0,
+      "value": "ใช้เป็นภาพนิ่ง"
+    }
+  ],
   "web.item.images.backdrops": [
     {
       "type": 0,
@@ -117882,6 +118520,12 @@
       "value": "เห็นโปสเตอร์เพียงภาพเดียวใช่ไหม ตรวจหาอัปเดตปลั๊กอิน แล้วอัปเดต TMDB และ TVDB เพื่อโหลดแกลเลอรีภาพของซีซั่นแบบครบถ้วน"
     }
   ],
+  "web.item.images.stills": [
+    {
+      "type": 0,
+      "value": "ภาพนิ่ง"
+    }
+  ],
   "web.item.images.textless": [
     {
       "type": 0,
@@ -117916,6 +118560,12 @@
     {
       "type": 0,
       "value": "อัปโหลดโปสเตอร์"
+    }
+  ],
+  "web.item.images.uploadStill": [
+    {
+      "type": 0,
+      "value": "อัปโหลดภาพนิ่ง"
     }
   ],
   "web.item.images.uploading": [
@@ -120182,6 +120832,18 @@
     {
       "type": 0,
       "value": "บันทึกเครื่องหมายไม่ได้"
+    }
+  ],
+  "web.metadataManager.page.subtitle": [
+    {
+      "type": 0,
+      "value": "แก้ไขรายละเอียดของภาพยนตร์และซีรีส์ในคลัง และล็อกสิ่งที่ต้องการคงไว้เมื่อรีเฟรช"
+    }
+  ],
+  "web.metadataManager.page.title": [
+    {
+      "type": 0,
+      "value": "ตัวจัดการข้อมูลเมตา"
     }
   ],
   "web.notifications.inbox.dayOlder": [
@@ -134247,13 +134909,13 @@
   "web.settings.notifications.episodes.enableHint": [
     {
       "type": 0,
-      "value": "สวิตช์หลักของโปรไฟล์นี้"
+      "value": "สวิตช์หลักของโปรไฟล์นี้ รวมถึงการอัปเดตปัญหาที่รายงานไว้"
     }
   ],
   "web.settings.notifications.episodes.nextUpDescription": [
     {
       "type": 0,
-      "value": "รับการแจ้งเตือนเมื่อมีตอนใหม่ของซีรีส์ที่คุณดูทันแล้ว หรือเมื่อเรื่องที่คุณเพิ่มลงในรายการที่อยากดูหรือขอไว้พร้อมให้ดู"
+      "value": "รับการแจ้งเตือนเมื่อมีตอนใหม่ของซีรีส์ที่คุณดูทันแล้ว เมื่อเรื่องที่คุณเพิ่มลงในรายการที่อยากดูหรือขอไว้พร้อมให้ดู หรือเมื่อผู้ดูแลระบบอัปเดตปัญหาสื่อที่คุณรายงานไว้"
     }
   ],
   "web.settings.notifications.episodes.seriesLink": [
@@ -134534,6 +135196,12 @@
     {
       "type": 0,
       "value": "รายการโปรด"
+    }
+  ],
+  "web.settings.notifications.reason.issues": [
+    {
+      "type": 0,
+      "value": "ปัญหาที่รายงานไว้"
     }
   ],
   "web.settings.notifications.reason.nextUp": [
@@ -142573,6 +143241,12 @@
     {
       "type": 0,
       "value": "การนำทางหลัก"
+    }
+  ],
+  "web.shell.sidebar.metadataManager": [
+    {
+      "type": 0,
+      "value": "ตัวจัดการข้อมูลเมตา"
     }
   ],
   "web.shell.sidebar.notifications": [

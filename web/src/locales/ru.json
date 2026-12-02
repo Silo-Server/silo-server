@@ -36548,6 +36548,12 @@
       "value": "История меток"
     }
   ],
+  "web.admin.common.title.header.metadata": [
+    {
+      "type": 0,
+      "value": "Управление метаданными"
+    }
+  ],
   "web.admin.common.title.header.nodes": [
     {
       "type": 0,
@@ -36750,6 +36756,12 @@
     {
       "type": 0,
       "value": "Администрирование: история меток"
+    }
+  ],
+  "web.admin.common.title.tab.metadata": [
+    {
+      "type": 0,
+      "value": "Администрирование: управление метаданными"
     }
   ],
   "web.admin.common.title.tab.nodes": [
@@ -67562,6 +67574,420 @@
       "value": "Подключение к провайдеру меток установлено"
     }
   ],
+  "web.admin.metadata.allLibraries": [
+    {
+      "type": 0,
+      "value": "Все медиатеки"
+    }
+  ],
+  "web.admin.metadata.artwork.allLocked": [
+    {
+      "type": 0,
+      "value": "Все изображения заблокированы."
+    }
+  ],
+  "web.admin.metadata.artwork.allLockedShow": [
+    {
+      "type": 0,
+      "value": "Все изображения заблокированы, включая сезоны и серии."
+    }
+  ],
+  "web.admin.metadata.artwork.backdrop": [
+    {
+      "type": 0,
+      "value": "Фон"
+    }
+  ],
+  "web.admin.metadata.artwork.change": [
+    {
+      "type": 0,
+      "value": "Изменить"
+    }
+  ],
+  "web.admin.metadata.artwork.intro": [
+    {
+      "type": 0,
+      "value": "Заблокируйте изображение, чтобы оно сохранялось при обновлении метаданных. Выбранное или загруженное изображение блокируется автоматически."
+    }
+  ],
+  "web.admin.metadata.artwork.lockAll": [
+    {
+      "type": 0,
+      "value": "Заблокировать все изображения"
+    }
+  ],
+  "web.admin.metadata.artwork.logo": [
+    {
+      "type": 0,
+      "value": "Логотип"
+    }
+  ],
+  "web.admin.metadata.artwork.movie": [
+    {
+      "type": 0,
+      "value": "Изображения фильма"
+    }
+  ],
+  "web.admin.metadata.artwork.none": [
+    {
+      "type": 0,
+      "value": "Нет"
+    }
+  ],
+  "web.admin.metadata.artwork.poster": [
+    {
+      "type": 0,
+      "value": "Постер"
+    }
+  ],
+  "web.admin.metadata.artwork.seasonBackdrops": [
+    {
+      "type": 0,
+      "value": "Фоны сезонов"
+    }
+  ],
+  "web.admin.metadata.artwork.seasonPosters": [
+    {
+      "type": 0,
+      "value": "Постеры сезонов"
+    }
+  ],
+  "web.admin.metadata.artwork.show": [
+    {
+      "type": 0,
+      "value": "Изображения сериала"
+    }
+  ],
+  "web.admin.metadata.artwork.unlockAll": [
+    {
+      "type": 0,
+      "value": "Разблокировать все изображения"
+    }
+  ],
+  "web.admin.metadata.back": [
+    {
+      "type": 0,
+      "value": "Все фильмы и сериалы"
+    }
+  ],
+  "web.admin.metadata.changeArtwork": [
+    {
+      "type": 0,
+      "value": "Изменить изображения"
+    }
+  ],
+  "web.admin.metadata.changeStill": [
+    {
+      "type": 0,
+      "value": "Изменить кадр"
+    }
+  ],
+  "web.admin.metadata.count": [
+    {
+      "type": 0,
+      "value": "Фильмов и сериалов: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.countMore": [
+    {
+      "type": 0,
+      "value": "Фильмов и сериалов: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "+"
+    }
+  ],
+  "web.admin.metadata.editEpisode": [
+    {
+      "type": 0,
+      "value": "Изменить серию"
+    }
+  ],
+  "web.admin.metadata.editSeason": [
+    {
+      "type": 0,
+      "value": "Изменить сезон"
+    }
+  ],
+  "web.admin.metadata.empty.body": [
+    {
+      "type": 0,
+      "value": "Измените текст и изображения и заблокируйте изменения, чтобы они сохранились при обновлении метаданных."
+    }
+  ],
+  "web.admin.metadata.empty.title": [
+    {
+      "type": 0,
+      "value": "Выберите фильм или сериал"
+    }
+  ],
+  "web.admin.metadata.episodeCount": [
+    {
+      "type": 0,
+      "value": "Серий: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.episodeFallback": [
+    {
+      "type": 0,
+      "value": "Серия "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    }
+  ],
+  "web.admin.metadata.episodeNumber": [
+    {
+      "type": 0,
+      "value": "E"
+    },
+    {
+      "type": 1,
+      "value": "number"
+    }
+  ],
+  "web.admin.metadata.episodes": [
+    {
+      "type": 0,
+      "value": "Серии"
+    }
+  ],
+  "web.admin.metadata.filter.all": [
+    {
+      "type": 0,
+      "value": "Все"
+    }
+  ],
+  "web.admin.metadata.filter.locked": [
+    {
+      "type": 0,
+      "value": "С блокировками"
+    }
+  ],
+  "web.admin.metadata.filter.missingArtwork": [
+    {
+      "type": 0,
+      "value": "Нет изображений"
+    }
+  ],
+  "web.admin.metadata.filter.movies": [
+    {
+      "type": 0,
+      "value": "Фильмы"
+    }
+  ],
+  "web.admin.metadata.filter.shows": [
+    {
+      "type": 0,
+      "value": "Сериалы"
+    }
+  ],
+  "web.admin.metadata.library": [
+    {
+      "type": 0,
+      "value": "Медиатека"
+    }
+  ],
+  "web.admin.metadata.listFailed": [
+    {
+      "type": 0,
+      "value": "Не удалось загрузить фильмы и сериалы."
+    }
+  ],
+  "web.admin.metadata.loadFailed": [
+    {
+      "type": 0,
+      "value": "Не удалось загрузить этот фильм или сериал."
+    }
+  ],
+  "web.admin.metadata.loading": [
+    {
+      "type": 0,
+      "value": "Загрузка…"
+    }
+  ],
+  "web.admin.metadata.lock.inheritedHint": [
+    {
+      "type": 0,
+      "value": "Заблокировано кнопкой «Заблокировать все изображения»"
+    }
+  ],
+  "web.admin.metadata.lock.locked": [
+    {
+      "type": 0,
+      "value": "Заблокировано"
+    }
+  ],
+  "web.admin.metadata.lock.lockedHint": [
+    {
+      "type": 0,
+      "value": "Заблокировано: при обновлении это изображение сохранится. Нажмите, чтобы разблокировать."
+    }
+  ],
+  "web.admin.metadata.lock.slot": [
+    {
+      "type": 0,
+      "value": "Заблокировать: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.metadata.lock.still": [
+    {
+      "type": 0,
+      "value": "Заблокировать кадр"
+    }
+  ],
+  "web.admin.metadata.lock.stillLockedHint": [
+    {
+      "type": 0,
+      "value": "Заблокировано: при обновлении этот кадр сохранится. Нажмите, чтобы разблокировать."
+    }
+  ],
+  "web.admin.metadata.lock.stillUnlockedHint": [
+    {
+      "type": 0,
+      "value": "Не заблокировано: при обновлении этот кадр может быть заменён. Нажмите, чтобы заблокировать."
+    }
+  ],
+  "web.admin.metadata.lock.unlockedHint": [
+    {
+      "type": 0,
+      "value": "Не заблокировано: при обновлении это изображение может быть заменено. Нажмите, чтобы заблокировать."
+    }
+  ],
+  "web.admin.metadata.lockCount": [
+    {
+      "type": 0,
+      "value": "Заблокировано: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.lockedFields": [
+    {
+      "type": 0,
+      "value": "Заблокированных полей: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.noLocks": [
+    {
+      "type": 0,
+      "value": "Нет заблокированных полей"
+    }
+  ],
+  "web.admin.metadata.noMatches": [
+    {
+      "type": 0,
+      "value": "Нет фильмов и сериалов, соответствующих этим фильтрам."
+    }
+  ],
+  "web.admin.metadata.noOverview": [
+    {
+      "type": 0,
+      "value": "Нет описания."
+    }
+  ],
+  "web.admin.metadata.noSeasons": [
+    {
+      "type": 0,
+      "value": "В этом сериале пока нет сезонов."
+    }
+  ],
+  "web.admin.metadata.openTitle": [
+    {
+      "type": 0,
+      "value": "Открыть страницу"
+    }
+  ],
+  "web.admin.metadata.page.subtitle": [
+    {
+      "type": 0,
+      "value": "Редактируйте сведения и изображения всех фильмов и сериалов и блокируйте то, что должно сохраняться при обновлении."
+    }
+  ],
+  "web.admin.metadata.page.title": [
+    {
+      "type": 0,
+      "value": "Управление метаданными"
+    }
+  ],
+  "web.admin.metadata.refresh": [
+    {
+      "type": 0,
+      "value": "Обновить метаданные"
+    }
+  ],
+  "web.admin.metadata.retry": [
+    {
+      "type": 0,
+      "value": "Повторить"
+    }
+  ],
+  "web.admin.metadata.search": [
+    {
+      "type": 0,
+      "value": "Поиск фильмов и сериалов"
+    }
+  ],
+  "web.admin.metadata.tab.artwork": [
+    {
+      "type": 0,
+      "value": "Изображения"
+    }
+  ],
+  "web.admin.metadata.tab.details": [
+    {
+      "type": 0,
+      "value": "Сведения"
+    }
+  ],
+  "web.admin.metadata.tab.seasons": [
+    {
+      "type": 0,
+      "value": "Сезоны и серии"
+    }
+  ],
+  "web.admin.metadata.type.movie": [
+    {
+      "type": 0,
+      "value": "Фильм"
+    }
+  ],
+  "web.admin.metadata.type.show": [
+    {
+      "type": 0,
+      "value": "Сериал"
+    }
+  ],
+  "web.admin.metadata.unmatched": [
+    {
+      "type": 0,
+      "value": "Не сопоставлено"
+    }
+  ],
   "web.admin.nodes.backend.devicesInaccessible": [
     {
       "type": 0,
@@ -84913,6 +85339,18 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.description": [
+    {
+      "type": 0,
+      "value": "Дополнительные адреса, по которым устройства могут попытаться подключиться к этому серверу напрямую: до восьми записей host:port через запятую, в виде IP-адресов или DNS-имён. Укажите внешний порт, который перенаправляет ваш маршрутизатор или брандмауэр; он может отличаться от собственного UDP-порта сервера."
+    }
+  ],
+  "web.admin.settings.network.direct.announcedEndpoints.label": [
+    {
+      "type": 0,
+      "value": "Объявляемые конечные точки"
+    }
+  ],
   "web.admin.settings.network.direct.congestionControl": [
     {
       "type": 0,
@@ -84939,12 +85377,6 @@
     {
       "type": 0,
       "value": "Устройство"
-    }
-  ],
-  "web.admin.settings.network.direct.connected.empty": [
-    {
-      "type": 0,
-      "value": "Нет устройств с прямым подключением."
     }
   ],
   "web.admin.settings.network.direct.connected.emptyOnThisServer": [
@@ -85141,6 +85573,16 @@
       "value": "address"
     }
   ],
+  "web.admin.settings.network.direct.outsideObservedAt": [
+    {
+      "type": 0,
+      "value": "Последнее прямое подключение извне: "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "web.admin.settings.network.direct.portMapping.description": [
     {
       "type": 0,
@@ -85307,6 +85749,12 @@
     {
       "type": 0,
       "value": "Нет привилегии NET_ADMIN"
+    }
+  ],
+  "web.admin.settings.network.direct.reason.no_outside_peer": [
+    {
+      "type": 0,
+      "value": "За последние 7 дней не было внешних устройств"
     }
   ],
   "web.admin.settings.network.direct.reason.not_allowed": [
@@ -86945,6 +87393,12 @@
       "value": "Добавить канал сервера"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.configureEmail": [
+    {
+      "type": 0,
+      "value": "Настройки электронной почты"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.create": [
     {
       "type": 0,
@@ -87019,6 +87473,12 @@
       "value": "Публикует события всего сервера в общий канал без фильтрации по аккаунтам и доступу к медиатекам. URL вебхуков Discord публикуются как встроенные карточки; другие URL HTTPS получают подписанный JSON."
     }
   ],
+  "web.admin.settings.notifications.serverChannels.dialogDescriptionEmail": [
+    {
+      "type": 0,
+      "value": "Отправляет оповещения о проблемах с медиа на один адрес электронной почты с использованием настроек SMTP сервера."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.disabled": [
     {
       "type": 0,
@@ -87059,16 +87519,64 @@
       "value": "»"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.emailAddress": [
+    {
+      "type": 0,
+      "value": "Адрес электронной почты"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailIssuesOnlyHint": [
+    {
+      "type": 0,
+      "value": "Каналы электронной почты доставляют только оповещения о проблемах с медиа."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailRequired": [
+    {
+      "type": 0,
+      "value": "Укажите адрес электронной почты"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.empty": [
     {
       "type": 0,
-      "value": "Серверных каналов пока нет. Создайте канал, чтобы оповещать о новом контенте и активности запросов."
+      "value": "Серверных каналов пока нет. Создайте канал, чтобы оповещать о новом контенте, активности запросов или проблемах с медиа."
     }
   ],
   "web.admin.settings.notifications.serverChannels.enabled": [
     {
       "type": 0,
       "value": "Включен"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueCreated": [
+    {
+      "type": 0,
+      "value": "Новое сообщение о проблеме"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueDismissed": [
+    {
+      "type": 0,
+      "value": "Проблема отклонена"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueReopened": [
+    {
+      "type": 0,
+      "value": "Проблема открыта повторно"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueResolved": [
+    {
+      "type": 0,
+      "value": "Проблема решена"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.mediaIssues": [
+    {
+      "type": 0,
+      "value": "Проблемы с медиа"
     }
   ],
   "web.admin.settings.notifications.serverChannels.events.mediaRequests": [
@@ -87147,6 +87655,24 @@
       "value": "status"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetails": [
+    {
+      "type": 0,
+      "value": "Включать имя автора и примечание"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsBadge": [
+    {
+      "type": 0,
+      "value": "Со сведениями об авторе"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsHint": [
+    {
+      "type": 0,
+      "value": "По умолчанию выключено. Пока параметр не включён, отправляются только название, категория и статус. Когда он включён, авторов сообщений предупреждают, что их сообщение может быть передано в каналы уведомлений."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.lastFailure": [
     {
       "type": 0,
@@ -87159,6 +87685,42 @@
     {
       "type": 0,
       "value": ". Проверьте URL вебхука."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmail": [
+    {
+      "type": 0,
+      "value": "Последний сбой: "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". Проверьте настройки электронной почты и адрес получателя."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmailWhen": [
+    {
+      "type": 0,
+      "value": "Последний сбой ("
+    },
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": "): "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". Проверьте настройки электронной почты и адрес получателя."
     }
   ],
   "web.admin.settings.notifications.serverChannels.lastFailureWhen": [
@@ -87227,6 +87789,12 @@
     {
       "type": 0,
       "value": "Сохранение…"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.smtpNotConfigured": [
+    {
+      "type": 0,
+      "value": "SMTP не настроен. Оповещения по электронной почте будут ждать, пока не будет настроена доставка почты."
     }
   ],
   "web.admin.settings.notifications.serverChannels.test": [
@@ -87471,6 +88039,24 @@
           ]
         }
       }
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.type": [
+    {
+      "type": 0,
+      "value": "Тип назначения"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeEmail": [
+    {
+      "type": 0,
+      "value": "Эл. почта"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeWebhook": [
+    {
+      "type": 0,
+      "value": "Веб-хук (Discord или универсальный)"
     }
   ],
   "web.admin.settings.notifications.serverChannels.url": [
@@ -99659,6 +100245,18 @@
       "value": "Метки"
     }
   ],
+  "web.admin.shell.nav.page.metadataManager.description": [
+    {
+      "type": 0,
+      "value": "Редактирование сведений и изображений всех фильмов и сериалов и их защита от перезаписи при обновлении"
+    }
+  ],
+  "web.admin.shell.nav.page.metadataManager.label": [
+    {
+      "type": 0,
+      "value": "Управление метаданными"
+    }
+  ],
   "web.admin.shell.nav.page.nodes.description": [
     {
       "type": 0,
@@ -101674,7 +102272,7 @@
   "web.admin.tasks.task.contribute_markers.description": [
     {
       "type": 0,
-      "value": "Отправляет подходящие заставки и титры, обнаруженные на этом сервере, провайдерам с включённой автоматической отправкой, а также ручные исправления, которые не удалось доставить при сохранении, провайдерам, принимающим исправления."
+      "value": "Отправляет подходящие заставки и титры, обнаруженные на этом сервере, провайдерам с включённой автоматической отправкой, а также повторно отправляет ручные метки, которые не удалось доставить при сохранении."
     }
   ],
   "web.admin.tasks.task.contribute_markers.name": [
@@ -148826,10 +149424,22 @@
       "value": "Сообщите администраторам, что не так. Другие пользователи этого сервера не увидят ваше сообщение."
     }
   ],
+  "web.issues.report.descriptionChannels": [
+    {
+      "type": 0,
+      "value": "Сообщите администраторам, что не так. Другие пользователи этого сервера не увидят ваше сообщение в Silo, но оно также будет отправлено вместе с вашим именем в каналы уведомлений, которые используют администраторы."
+    }
+  ],
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
       "value": "Сообщите администраторам, что не так. Другие пользователи этого сервера не увидят ваше сообщение. Оно также будет отправлено вместе с вашим именем в систему отслеживания проблем, которую используют администраторы."
+    }
+  ],
+  "web.issues.report.descriptionTrackerAndChannels": [
+    {
+      "type": 0,
+      "value": "Сообщите администраторам, что не так. Другие пользователи этого сервера не увидят ваше сообщение в Silo, но оно также будет отправлено вместе с вашим именем в систему отслеживания проблем и каналы уведомлений, которые используют администраторы."
     }
   ],
   "web.issues.report.error.disabled": [
@@ -150346,6 +150956,28 @@
       "value": "Длительность (мин)"
     }
   ],
+  "web.item.editMetadata.saveBar.label": [
+    {
+      "type": 0,
+      "value": "Несохранённые изменения: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.item.editMetadata.saveBar.saveShort": [
+    {
+      "type": 0,
+      "value": "Сохранить"
+    }
+  ],
+  "web.item.editMetadata.saveBar.title": [
+    {
+      "type": 0,
+      "value": "Несохранённые изменения"
+    }
+  ],
   "web.item.editMetadata.saveChanges": [
     {
       "type": 0,
@@ -151514,6 +152146,12 @@
       "value": "Применить постер"
     }
   ],
+  "web.item.images.applyStill": [
+    {
+      "type": 0,
+      "value": "Применить кадр"
+    }
+  ],
   "web.item.images.backdrops": [
     {
       "type": 0,
@@ -151584,6 +152222,12 @@
       "value": "Видите только один постер? Проверьте обновления плагинов и обновите TMDB и TVDB, чтобы загрузить полные галереи изображений сезонов."
     }
   ],
+  "web.item.images.stills": [
+    {
+      "type": 0,
+      "value": "Кадры"
+    }
+  ],
   "web.item.images.textless": [
     {
       "type": 0,
@@ -151618,6 +152262,12 @@
     {
       "type": 0,
       "value": "Загрузить постер"
+    }
+  ],
+  "web.item.images.uploadStill": [
+    {
+      "type": 0,
+      "value": "Загрузить кадр"
     }
   ],
   "web.item.images.uploading": [
@@ -154316,6 +154966,18 @@
     {
       "type": 0,
       "value": "Не удалось сохранить метки"
+    }
+  ],
+  "web.metadataManager.page.subtitle": [
+    {
+      "type": 0,
+      "value": "Редактируйте сведения о фильмах и сериалах в ваших медиатеках и блокируйте то, что должно сохраняться при обновлении."
+    }
+  ],
+  "web.metadataManager.page.title": [
+    {
+      "type": 0,
+      "value": "Управление метаданными"
     }
   ],
   "web.notifications.inbox.dayOlder": [
@@ -170981,13 +171643,13 @@
   "web.settings.notifications.episodes.enableHint": [
     {
       "type": 0,
-      "value": "Общий переключатель для этого профиля"
+      "value": "Общий переключатель для этого профиля, включая обновления по вашим сообщениям о проблемах"
     }
   ],
   "web.settings.notifications.episodes.nextUpDescription": [
     {
       "type": 0,
-      "value": "Получайте уведомления о новых сериях сериалов, все вышедшие серии которых вы уже посмотрели, а также о появлении материалов из вашего списка просмотра или по вашим запросам."
+      "value": "Получайте уведомления о новых сериях сериалов, все вышедшие серии которых вы уже посмотрели, о появлении материалов из вашего списка просмотра или по вашим запросам, а также когда администратор обновляет проблему с медиа, о которой вы сообщили."
     }
   ],
   "web.settings.notifications.episodes.seriesLink": [
@@ -171268,6 +171930,12 @@
     {
       "type": 0,
       "value": "Избранное"
+    }
+  ],
+  "web.settings.notifications.reason.issues": [
+    {
+      "type": 0,
+      "value": "Сообщения о проблемах"
     }
   ],
   "web.settings.notifications.reason.nextUp": [
@@ -180232,6 +180900,12 @@
     {
       "type": 0,
       "value": "Основная навигация"
+    }
+  ],
+  "web.shell.sidebar.metadataManager": [
+    {
+      "type": 0,
+      "value": "Управление метаданными"
     }
   ],
   "web.shell.sidebar.notifications": [

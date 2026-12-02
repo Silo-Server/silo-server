@@ -197,9 +197,15 @@ the same body returns the stored decision, and the same attempt id with a
 different body is `409 idempotency_conflict`. Replaying an attempt whose session
 has ended (stopped, expired, or no longer live on this server) returns `201`
 with `outcome: "adaptation_unavailable"`, `terminal.reason: "session_expired"`
-and `terminal.retryable: true`; mint a new attempt. Local direct and HLS media
-URLs in the plan are projected into the `/api/v2` namespace; the signed `st`
-query they carry is unchanged.
+and `terminal.retryable: true`; mint a new attempt. A replay of a stored
+decision that a media proxy serves (its primary `stream.url` is absolute) returns
+`201` with `outcome: "adaptation_unavailable"`, `terminal.reason:
+"replacement_required"` and `terminal.retryable: true` once the device is
+`direct_only`; start a new attempt with a fresh ID. The stored attempt and its
+live session are untouched. When the device's enrollment cannot be read, the
+replay answers `503 dependency_unavailable` with `Retry-After`. Local direct and
+HLS media URLs in the plan are projected into the `/api/v2` namespace; the signed
+`st` query they carry is unchanged.
 
 A start that returns a playable decision registers the device the client
 declares in `X-Silo-Device-Id` (with the optional `X-Silo-Device-Name` and
@@ -377,6 +383,14 @@ administrator ended is `410 playback_session_ended`; a session ended after it
 stayed paused too long is `410 playback_session_paused_timeout` for an attempt
 that listed `paused_timeout_v1` and `410 playback_session_ended` otherwise; any
 other ended session is `404`.
+
+A replay of a completed replan whose decision a media proxy serves (its primary
+`stream.url` is absolute) returns `200` with `outcome: "adaptation_unavailable"`,
+`terminal.reason: "replacement_required"` and `terminal.retryable: true` once the
+device is `direct_only`. Stop that session (`stopPlayback`) and start a new
+attempt with a fresh ID. The stored plan and the live session are untouched, and a
+stream that is already playing continues. When the device's enrollment cannot be
+read, the replay answers `503 dependency_unavailable` with `Retry-After`.
 
 Route events take the v3 event plus `installation_id` and a client-minted
 `event_id`. `202` acknowledges queueing, not a durable write. A retry with the
@@ -655,11 +669,17 @@ the rate the plan's media requests received data. The server keeps the highest
 per device and connection as `playback_sample`, replacing it with a later one
 that is higher or once it is older than the reading lifetime. A manual probe
 result clears it.
-The connection is the session's current media transport when the summary
-arrives, not the transport the reported plan used. A plan ID does not name its
-transport, so after a replan from direct to regular that keeps the recipe, a
-late summary from the direct plan can land on the regular connection. This is
-a known limit.
+The connection is the one the reported plan was served on. The attempt stores,
+with each plan it commits, the transport the plan was served on and, for a direct
+plan, the device's path generation. A summary counts for the regular connection
+when the reported plan was served only on a regular transport. It counts for the
+device's direct connection when the plan was served only over the direct path and
+the device's path is still at that generation, and for no connection once the path
+has been replaced. It counts for no connection when the attempt holds no current
+attribution for the plan (a row written before the attribution existed, or moved
+by an older server version), does not hold the reported plan, or holds it on more
+than one transport or path generation. The summary itself is still recorded and
+counted in the metrics.
 
 The admin device detail adds optional `connections`. Each entry has `id`, an
 opaque connection identifier, `connection` (`local`, `remote`,
@@ -697,9 +717,13 @@ client rules.
   media. Where the operator's `proxy_only` egress for every delivery leaves it no
   legal route, the start or replan ends in the final `routing_policy_unsatisfied`;
   a start or replan whose enrollment cannot be read answers `503` with
-  `Retry-After` and stores no decision. A replay of an earlier start or replan
-  returns its stored decision, which can still hold a proxy URL. A seek of a
-  session whose plan is `direct` is planned without proxy shapes and stays on the
+  `Retry-After` and stores no decision. A replay of an earlier start or completed
+  replan whose stored decision a proxy serves (an absolute primary `stream.url`)
+  answers the retryable terminal `replacement_required` in the usual `201` or
+  `200` once the device is `direct_only`, and `503` with `Retry-After` when the
+  enrollment cannot be read; a replayed decision on a relative URL, which the API
+  host serves, is returned as stored. The existing session is untouched. A seek of
+  a session whose plan is `direct` is planned without proxy shapes and stays on the
   API host.
 - The probe sends the header `Silo-Connection-Receipt` with the bytes when the
   request names its device. The receipt names the account, the device, the host

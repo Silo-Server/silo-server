@@ -29884,6 +29884,12 @@
       "value": "Jelölők előzményei"
     }
   ],
+  "web.admin.common.title.header.metadata": [
+    {
+      "type": 0,
+      "value": "Metaadat-kezelő"
+    }
+  ],
   "web.admin.common.title.header.nodes": [
     {
       "type": 0,
@@ -30086,6 +30092,12 @@
     {
       "type": 0,
       "value": "Adminisztráció: Jelölők előzményei"
+    }
+  ],
+  "web.admin.common.title.tab.metadata": [
+    {
+      "type": 0,
+      "value": "Admin – Metaadat-kezelő"
     }
   ],
   "web.admin.common.title.tab.nodes": [
@@ -54101,6 +54113,420 @@
       "value": "Sikeres kapcsolat a jelölőszolgáltatóval"
     }
   ],
+  "web.admin.metadata.allLibraries": [
+    {
+      "type": 0,
+      "value": "Összes könyvtár"
+    }
+  ],
+  "web.admin.metadata.artwork.allLocked": [
+    {
+      "type": 0,
+      "value": "Az összes kép zárolva van."
+    }
+  ],
+  "web.admin.metadata.artwork.allLockedShow": [
+    {
+      "type": 0,
+      "value": "Az összes kép zárolva van, az évadoké és az epizódoké is."
+    }
+  ],
+  "web.admin.metadata.artwork.backdrop": [
+    {
+      "type": 0,
+      "value": "Háttérkép"
+    }
+  ],
+  "web.admin.metadata.artwork.change": [
+    {
+      "type": 0,
+      "value": "Módosítás"
+    }
+  ],
+  "web.admin.metadata.artwork.intro": [
+    {
+      "type": 0,
+      "value": "Zároljon egy képet, hogy a metaadatok frissítésekor is megmaradjon. A kiválasztott vagy feltöltött kép automatikusan zárolódik."
+    }
+  ],
+  "web.admin.metadata.artwork.lockAll": [
+    {
+      "type": 0,
+      "value": "Az összes kép zárolása"
+    }
+  ],
+  "web.admin.metadata.artwork.logo": [
+    {
+      "type": 0,
+      "value": "Logó"
+    }
+  ],
+  "web.admin.metadata.artwork.movie": [
+    {
+      "type": 0,
+      "value": "A film képei"
+    }
+  ],
+  "web.admin.metadata.artwork.none": [
+    {
+      "type": 0,
+      "value": "Nincs"
+    }
+  ],
+  "web.admin.metadata.artwork.poster": [
+    {
+      "type": 0,
+      "value": "Poszter"
+    }
+  ],
+  "web.admin.metadata.artwork.seasonBackdrops": [
+    {
+      "type": 0,
+      "value": "Évadok háttérképei"
+    }
+  ],
+  "web.admin.metadata.artwork.seasonPosters": [
+    {
+      "type": 0,
+      "value": "Évadok poszterei"
+    }
+  ],
+  "web.admin.metadata.artwork.show": [
+    {
+      "type": 0,
+      "value": "A sorozat képei"
+    }
+  ],
+  "web.admin.metadata.artwork.unlockAll": [
+    {
+      "type": 0,
+      "value": "Az összes kép zárolásának feloldása"
+    }
+  ],
+  "web.admin.metadata.back": [
+    {
+      "type": 0,
+      "value": "Összes cím"
+    }
+  ],
+  "web.admin.metadata.changeArtwork": [
+    {
+      "type": 0,
+      "value": "Képek módosítása"
+    }
+  ],
+  "web.admin.metadata.changeStill": [
+    {
+      "type": 0,
+      "value": "Állókép módosítása"
+    }
+  ],
+  "web.admin.metadata.count": [
+    {
+      "type": 0,
+      "value": "Címek: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.countMore": [
+    {
+      "type": 0,
+      "value": "Címek: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "+"
+    }
+  ],
+  "web.admin.metadata.editEpisode": [
+    {
+      "type": 0,
+      "value": "Epizód szerkesztése"
+    }
+  ],
+  "web.admin.metadata.editSeason": [
+    {
+      "type": 0,
+      "value": "Évad szerkesztése"
+    }
+  ],
+  "web.admin.metadata.empty.body": [
+    {
+      "type": 0,
+      "value": "Szerkessze a szövegét és a képeit, és zárolja, amit módosít, hogy a metaadatok frissítése megtartsa."
+    }
+  ],
+  "web.admin.metadata.empty.title": [
+    {
+      "type": 0,
+      "value": "Válasszon filmet vagy sorozatot"
+    }
+  ],
+  "web.admin.metadata.episodeCount": [
+    {
+      "type": 0,
+      "value": "Epizódok: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.episodeFallback": [
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": ". epizód"
+    }
+  ],
+  "web.admin.metadata.episodeNumber": [
+    {
+      "type": 0,
+      "value": "E"
+    },
+    {
+      "type": 1,
+      "value": "number"
+    }
+  ],
+  "web.admin.metadata.episodes": [
+    {
+      "type": 0,
+      "value": "Epizódok"
+    }
+  ],
+  "web.admin.metadata.filter.all": [
+    {
+      "type": 0,
+      "value": "Összes"
+    }
+  ],
+  "web.admin.metadata.filter.locked": [
+    {
+      "type": 0,
+      "value": "Zárolással"
+    }
+  ],
+  "web.admin.metadata.filter.missingArtwork": [
+    {
+      "type": 0,
+      "value": "Hiányzó képek"
+    }
+  ],
+  "web.admin.metadata.filter.movies": [
+    {
+      "type": 0,
+      "value": "Filmek"
+    }
+  ],
+  "web.admin.metadata.filter.shows": [
+    {
+      "type": 0,
+      "value": "Sorozatok"
+    }
+  ],
+  "web.admin.metadata.library": [
+    {
+      "type": 0,
+      "value": "Könyvtár"
+    }
+  ],
+  "web.admin.metadata.listFailed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült betölteni a címeket."
+    }
+  ],
+  "web.admin.metadata.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült betölteni ezt a címet."
+    }
+  ],
+  "web.admin.metadata.loading": [
+    {
+      "type": 0,
+      "value": "Betöltés…"
+    }
+  ],
+  "web.admin.metadata.lock.inheritedHint": [
+    {
+      "type": 0,
+      "value": "Zárolva („Az összes kép zárolása”)"
+    }
+  ],
+  "web.admin.metadata.lock.locked": [
+    {
+      "type": 0,
+      "value": "Zárolva"
+    }
+  ],
+  "web.admin.metadata.lock.lockedHint": [
+    {
+      "type": 0,
+      "value": "Zárolva: a frissítések megtartják ezt a képet. Kattintson a feloldáshoz."
+    }
+  ],
+  "web.admin.metadata.lock.slot": [
+    {
+      "type": 0,
+      "value": "Zárolás: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.metadata.lock.still": [
+    {
+      "type": 0,
+      "value": "Állókép zárolása"
+    }
+  ],
+  "web.admin.metadata.lock.stillLockedHint": [
+    {
+      "type": 0,
+      "value": "Zárolva: a frissítések megtartják ezt az állóképet. Kattintson a feloldáshoz."
+    }
+  ],
+  "web.admin.metadata.lock.stillUnlockedHint": [
+    {
+      "type": 0,
+      "value": "Feloldva: egy frissítés lecserélheti ezt az állóképet. Kattintson a zároláshoz."
+    }
+  ],
+  "web.admin.metadata.lock.unlockedHint": [
+    {
+      "type": 0,
+      "value": "Feloldva: egy frissítés lecserélheti ezt a képet. Kattintson a zároláshoz."
+    }
+  ],
+  "web.admin.metadata.lockCount": [
+    {
+      "type": 0,
+      "value": "Zárolva: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.lockedFields": [
+    {
+      "type": 0,
+      "value": "Zárolt mezők: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.noLocks": [
+    {
+      "type": 0,
+      "value": "Nincs zárolt mező"
+    }
+  ],
+  "web.admin.metadata.noMatches": [
+    {
+      "type": 0,
+      "value": "Egy cím sem felel meg ezeknek a szűrőknek."
+    }
+  ],
+  "web.admin.metadata.noOverview": [
+    {
+      "type": 0,
+      "value": "Nincs leírás."
+    }
+  ],
+  "web.admin.metadata.noSeasons": [
+    {
+      "type": 0,
+      "value": "Ennek a sorozatnak még nincs évada."
+    }
+  ],
+  "web.admin.metadata.openTitle": [
+    {
+      "type": 0,
+      "value": "Az elem oldalának megnyitása"
+    }
+  ],
+  "web.admin.metadata.page.subtitle": [
+    {
+      "type": 0,
+      "value": "Szerkessze az összes film és sorozat adatait és képeit, és zárolja, amit egy frissítésnek meg kell tartania."
+    }
+  ],
+  "web.admin.metadata.page.title": [
+    {
+      "type": 0,
+      "value": "Metaadat-kezelő"
+    }
+  ],
+  "web.admin.metadata.refresh": [
+    {
+      "type": 0,
+      "value": "Metaadatok frissítése"
+    }
+  ],
+  "web.admin.metadata.retry": [
+    {
+      "type": 0,
+      "value": "Újra"
+    }
+  ],
+  "web.admin.metadata.search": [
+    {
+      "type": 0,
+      "value": "Keresés a címek között"
+    }
+  ],
+  "web.admin.metadata.tab.artwork": [
+    {
+      "type": 0,
+      "value": "Képek"
+    }
+  ],
+  "web.admin.metadata.tab.details": [
+    {
+      "type": 0,
+      "value": "Adatok"
+    }
+  ],
+  "web.admin.metadata.tab.seasons": [
+    {
+      "type": 0,
+      "value": "Évadok és epizódok"
+    }
+  ],
+  "web.admin.metadata.type.movie": [
+    {
+      "type": 0,
+      "value": "Film"
+    }
+  ],
+  "web.admin.metadata.type.show": [
+    {
+      "type": 0,
+      "value": "Sorozat"
+    }
+  ],
+  "web.admin.metadata.unmatched": [
+    {
+      "type": 0,
+      "value": "Nem egyeztetett"
+    }
+  ],
   "web.admin.nodes.backend.devicesInaccessible": [
     {
       "type": 0,
@@ -69078,6 +69504,18 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.description": [
+    {
+      "type": 0,
+      "value": "További címek, amelyeken az eszközök megpróbálhatják közvetlenül elérni ezt a szervert: legfeljebb nyolc host:port bejegyzés vesszővel elválasztva, IP-címként vagy DNS-névként. Azt a külső portot adja meg, amelyet az útválasztó vagy a tűzfal továbbít; ez eltérhet a szerver saját UDP-portjától."
+    }
+  ],
+  "web.admin.settings.network.direct.announcedEndpoints.label": [
+    {
+      "type": 0,
+      "value": "Meghirdetett végpontok"
+    }
+  ],
   "web.admin.settings.network.direct.congestionControl": [
     {
       "type": 0,
@@ -69104,12 +69542,6 @@
     {
       "type": 0,
       "value": "Eszköz"
-    }
-  ],
-  "web.admin.settings.network.direct.connected.empty": [
-    {
-      "type": 0,
-      "value": "Nincs közvetlenül csatlakozó eszköz."
     }
   ],
   "web.admin.settings.network.direct.connected.emptyOnThisServer": [
@@ -69306,6 +69738,16 @@
       "value": "address"
     }
   ],
+  "web.admin.settings.network.direct.outsideObservedAt": [
+    {
+      "type": 0,
+      "value": "Utolsó közvetlen kapcsolat kívülről: "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "web.admin.settings.network.direct.portMapping.description": [
     {
       "type": 0,
@@ -69476,6 +69918,12 @@
     {
       "type": 0,
       "value": "Hiányzik a NET_ADMIN-képesség"
+    }
+  ],
+  "web.admin.settings.network.direct.reason.no_outside_peer": [
+    {
+      "type": 0,
+      "value": "Az elmúlt 7 napban nem csatlakozott külső eszköz"
     }
   ],
   "web.admin.settings.network.direct.reason.not_allowed": [
@@ -71110,6 +71558,12 @@
       "value": "Szervercsatorna hozzáadása"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.configureEmail": [
+    {
+      "type": 0,
+      "value": "E-mail-beállítások"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.create": [
     {
       "type": 0,
@@ -71188,6 +71642,12 @@
       "value": "Szerverszintű eseményeket tesz közzé egy közös csatornán, fiók- vagy könyvtárhozzáférés szerinti szűrés nélkül. A Discord-webhook URL-ek beágyazásként jelennek meg; a többi HTTPS-URL aláírt JSON-t kap."
     }
   ],
+  "web.admin.settings.notifications.serverChannels.dialogDescriptionEmail": [
+    {
+      "type": 0,
+      "value": "A médiaproblémákról szóló riasztásokat egyetlen e-mail-címre küldi a szerver SMTP-beállításaival."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.disabled": [
     {
       "type": 0,
@@ -71228,16 +71688,64 @@
       "value": "”"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.emailAddress": [
+    {
+      "type": 0,
+      "value": "E-mail-cím"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailIssuesOnlyHint": [
+    {
+      "type": 0,
+      "value": "Az e-mail-csatornák csak médiaproblémákról szóló riasztásokat kézbesítenek."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailRequired": [
+    {
+      "type": 0,
+      "value": "Az e-mail-cím megadása kötelező"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.empty": [
     {
       "type": 0,
-      "value": "Még nincsenek szervercsatornák. Hozzon létre egyet az új tartalmak és a kérésekkel kapcsolatos tevékenységek közzétételéhez."
+      "value": "Még nincsenek szervercsatornák. Hozzon létre egyet az új tartalmak, a kérésekkel kapcsolatos tevékenységek vagy a médiaproblémák közzétételéhez."
     }
   ],
   "web.admin.settings.notifications.serverChannels.enabled": [
     {
       "type": 0,
       "value": "Engedélyezve"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueCreated": [
+    {
+      "type": 0,
+      "value": "Probléma bejelentve"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueDismissed": [
+    {
+      "type": 0,
+      "value": "Probléma elvetve"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueReopened": [
+    {
+      "type": 0,
+      "value": "Probléma újranyitva"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueResolved": [
+    {
+      "type": 0,
+      "value": "Probléma megoldva"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.mediaIssues": [
+    {
+      "type": 0,
+      "value": "Médiaproblémák"
     }
   ],
   "web.admin.settings.notifications.serverChannels.events.mediaRequests": [
@@ -71316,6 +71824,24 @@
       "value": "status"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetails": [
+    {
+      "type": 0,
+      "value": "Bejelentő nevének és megjegyzésének belefoglalása"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsBadge": [
+    {
+      "type": 0,
+      "value": "Bejelentő adataival"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsHint": [
+    {
+      "type": 0,
+      "value": "Alapértelmezés szerint ki van kapcsolva. Bekapcsolás nélkül csak a címet, a kategóriát és az állapotot küldi el. Amíg be van kapcsolva, a bejelentők tájékoztatást kapnak arról, hogy a bejelentésüket megoszthatják az értesítési csatornákkal."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.lastFailure": [
     {
       "type": 0,
@@ -71328,6 +71854,42 @@
     {
       "type": 0,
       "value": ". Ellenőrizze a webhook URL-jét."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmail": [
+    {
+      "type": 0,
+      "value": "Legutóbbi hiba: "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". Ellenőrizze az e-mail-beállításokat és a címzett címét."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmailWhen": [
+    {
+      "type": 0,
+      "value": "Legutóbbi hiba ("
+    },
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": "): "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". Ellenőrizze az e-mail-beállításokat és a címzett címét."
     }
   ],
   "web.admin.settings.notifications.serverChannels.lastFailureWhen": [
@@ -71396,6 +71958,12 @@
     {
       "type": 0,
       "value": "Mentés…"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.smtpNotConfigured": [
+    {
+      "type": 0,
+      "value": "Az SMTP nincs beállítva. Az e-mail-riasztások addig várakoznak, amíg be nem állítja az e-mail-kézbesítést."
     }
   ],
   "web.admin.settings.notifications.serverChannels.test": [
@@ -71640,6 +72208,24 @@
           ]
         }
       }
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.type": [
+    {
+      "type": 0,
+      "value": "Céltípus"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeEmail": [
+    {
+      "type": 0,
+      "value": "E-mail"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeWebhook": [
+    {
+      "type": 0,
+      "value": "Webhook (Discord vagy általános)"
     }
   ],
   "web.admin.settings.notifications.serverChannels.url": [
@@ -83318,6 +83904,18 @@
       "value": "Jelölők"
     }
   ],
+  "web.admin.shell.nav.page.metadataManager.description": [
+    {
+      "type": 0,
+      "value": "Az összes film és sorozat adatainak és képeinek szerkesztése, és zárolásuk a frissítések ellen"
+    }
+  ],
+  "web.admin.shell.nav.page.metadataManager.label": [
+    {
+      "type": 0,
+      "value": "Metaadat-kezelő"
+    }
+  ],
   "web.admin.shell.nav.page.nodes.description": [
     {
       "type": 0,
@@ -85189,7 +85787,7 @@
   "web.admin.tasks.task.contribute_markers.description": [
     {
       "type": 0,
-      "value": "Elküldi az ezen a szerveren észlelt, megosztható intrókat és stáblistákat az automatikus megosztást engedélyező szolgáltatóknak, valamint azokat a kézi javításokat, amelyeket mentéskor nem sikerült eljuttatni a javításokat fogadó szolgáltatóknak."
+      "value": "Elküldi az ezen a szerveren észlelt, megosztható intrókat és stáblistákat azoknak a szolgáltatóknak, amelyeknél be van kapcsolva az automatikus megosztás, és újraküldi azokat a kézi jelölőket, amelyeket mentéskor nem sikerült eljuttatni."
     }
   ],
   "web.admin.tasks.task.contribute_markers.name": [
@@ -124862,10 +125460,22 @@
       "value": "Jelezze a rendszergazdáknak, mi a probléma. Ezen a szerveren mások nem látják."
     }
   ],
+  "web.issues.report.descriptionChannels": [
+    {
+      "type": 0,
+      "value": "Jelezze a rendszergazdáknak, mi a probléma. Ezen a szerveren mások nem látják a Silóban, de a bejelentést az Ön nevével együtt a rendszergazdák által használt értesítési csatornákra is elküldjük."
+    }
+  ],
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
       "value": "Jelezze a rendszergazdáknak, mi a probléma. Ezen a szerveren mások nem látják. A bejelentést az Ön nevével együtt a rendszergazdák által használt hibakövető rendszerbe is elküldjük."
+    }
+  ],
+  "web.issues.report.descriptionTrackerAndChannels": [
+    {
+      "type": 0,
+      "value": "Jelezze a rendszergazdáknak, mi a probléma. Ezen a szerveren mások nem látják a Silóban, de a bejelentést az Ön nevével együtt a rendszergazdák által használt hibakövető rendszerbe és értesítési csatornákra is elküldjük."
     }
   ],
   "web.issues.report.error.disabled": [
@@ -126225,6 +126835,28 @@
       "value": "Játékidő (perc)"
     }
   ],
+  "web.item.editMetadata.saveBar.label": [
+    {
+      "type": 0,
+      "value": "Nem mentett módosítások: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.item.editMetadata.saveBar.saveShort": [
+    {
+      "type": 0,
+      "value": "Mentés"
+    }
+  ],
+  "web.item.editMetadata.saveBar.title": [
+    {
+      "type": 0,
+      "value": "Nem mentett módosítások"
+    }
+  ],
   "web.item.editMetadata.saveChanges": [
     {
       "type": 0,
@@ -127221,6 +127853,12 @@
       "value": "Poszter alkalmazása"
     }
   ],
+  "web.item.images.applyStill": [
+    {
+      "type": 0,
+      "value": "Állókép alkalmazása"
+    }
+  ],
   "web.item.images.backdrops": [
     {
       "type": 0,
@@ -127291,6 +127929,12 @@
       "value": "Csak egy posztert lát? Keressen bővítményfrissítéseket, és frissítse a TMDB és a TVDB bővítményt a teljes évadképgalériák betöltéséhez."
     }
   ],
+  "web.item.images.stills": [
+    {
+      "type": 0,
+      "value": "Állóképek"
+    }
+  ],
   "web.item.images.textless": [
     {
       "type": 0,
@@ -127325,6 +127969,12 @@
     {
       "type": 0,
       "value": "Poszter feltöltése"
+    }
+  ],
+  "web.item.images.uploadStill": [
+    {
+      "type": 0,
+      "value": "Állókép feltöltése"
     }
   ],
   "web.item.images.uploading": [
@@ -129703,6 +130353,18 @@
     {
       "type": 0,
       "value": "Nem sikerült menteni a jelölőket"
+    }
+  ],
+  "web.metadataManager.page.subtitle": [
+    {
+      "type": 0,
+      "value": "Szerkessze a könyvtárakban lévő filmek és sorozatok adatait, és zárolja, amit egy frissítésnek meg kell tartania."
+    }
+  ],
+  "web.metadataManager.page.title": [
+    {
+      "type": 0,
+      "value": "Metaadat-kezelő"
     }
   ],
   "web.notifications.inbox.dayOlder": [
@@ -144478,13 +145140,13 @@
   "web.settings.notifications.episodes.enableHint": [
     {
       "type": 0,
-      "value": "Főkapcsoló ehhez a profilhoz"
+      "value": "Főkapcsoló ehhez a profilhoz, a bejelentett problémák frissítéseit is beleértve"
     }
   ],
   "web.settings.notifications.episodes.nextUpDescription": [
     {
       "type": 0,
-      "value": "Értesítést kaphat, ha új epizód érkezik egy olyan sorozathoz, amelyben már utolérte magát, vagy ha megérkezik egy figyelőlistára tett vagy igényelt cím."
+      "value": "Értesítést kaphat, ha új epizód érkezik egy olyan sorozathoz, amelyben már utolérte magát, ha megérkezik egy figyelőlistára tett vagy igényelt cím, vagy ha egy rendszergazda frissít egy Ön által bejelentett médiaproblémát."
     }
   ],
   "web.settings.notifications.episodes.seriesLink": [
@@ -144765,6 +145427,12 @@
     {
       "type": 0,
       "value": "Kedvencek"
+    }
+  ],
+  "web.settings.notifications.reason.issues": [
+    {
+      "type": 0,
+      "value": "Bejelentett problémák"
     }
   ],
   "web.settings.notifications.reason.nextUp": [
@@ -153091,6 +153759,12 @@
     {
       "type": 0,
       "value": "Fő navigáció"
+    }
+  ],
+  "web.shell.sidebar.metadataManager": [
+    {
+      "type": 0,
+      "value": "Metaadat-kezelő"
     }
   ],
   "web.shell.sidebar.notifications": [

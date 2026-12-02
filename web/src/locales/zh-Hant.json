@@ -27253,6 +27253,12 @@
       "value": "標記記錄"
     }
   ],
+  "web.admin.common.title.header.metadata": [
+    {
+      "type": 0,
+      "value": "中繼資料管理"
+    }
+  ],
   "web.admin.common.title.header.nodes": [
     {
       "type": 0,
@@ -27455,6 +27461,12 @@
     {
       "type": 0,
       "value": "管理：標記記錄"
+    }
+  ],
+  "web.admin.common.title.tab.metadata": [
+    {
+      "type": 0,
+      "value": "管理：中繼資料管理"
     }
   ],
   "web.admin.common.title.tab.nodes": [
@@ -48738,6 +48750,424 @@
       "value": "標記提供者連線成功"
     }
   ],
+  "web.admin.metadata.allLibraries": [
+    {
+      "type": 0,
+      "value": "所有媒體庫"
+    }
+  ],
+  "web.admin.metadata.artwork.allLocked": [
+    {
+      "type": 0,
+      "value": "所有圖片皆已鎖定。"
+    }
+  ],
+  "web.admin.metadata.artwork.allLockedShow": [
+    {
+      "type": 0,
+      "value": "所有圖片皆已鎖定，包括各季與各集。"
+    }
+  ],
+  "web.admin.metadata.artwork.backdrop": [
+    {
+      "type": 0,
+      "value": "背景圖"
+    }
+  ],
+  "web.admin.metadata.artwork.change": [
+    {
+      "type": 0,
+      "value": "變更"
+    }
+  ],
+  "web.admin.metadata.artwork.intro": [
+    {
+      "type": 0,
+      "value": "鎖定圖片後，重新整理中繼資料時會保留該圖片。選擇或上傳圖片時會自動鎖定。"
+    }
+  ],
+  "web.admin.metadata.artwork.lockAll": [
+    {
+      "type": 0,
+      "value": "鎖定所有圖片"
+    }
+  ],
+  "web.admin.metadata.artwork.logo": [
+    {
+      "type": 0,
+      "value": "標誌"
+    }
+  ],
+  "web.admin.metadata.artwork.movie": [
+    {
+      "type": 0,
+      "value": "電影圖片"
+    }
+  ],
+  "web.admin.metadata.artwork.none": [
+    {
+      "type": 0,
+      "value": "無"
+    }
+  ],
+  "web.admin.metadata.artwork.poster": [
+    {
+      "type": 0,
+      "value": "海報"
+    }
+  ],
+  "web.admin.metadata.artwork.seasonBackdrops": [
+    {
+      "type": 0,
+      "value": "各季背景圖"
+    }
+  ],
+  "web.admin.metadata.artwork.seasonPosters": [
+    {
+      "type": 0,
+      "value": "各季海報"
+    }
+  ],
+  "web.admin.metadata.artwork.show": [
+    {
+      "type": 0,
+      "value": "影集圖片"
+    }
+  ],
+  "web.admin.metadata.artwork.unlockAll": [
+    {
+      "type": 0,
+      "value": "解除鎖定所有圖片"
+    }
+  ],
+  "web.admin.metadata.back": [
+    {
+      "type": 0,
+      "value": "所有作品"
+    }
+  ],
+  "web.admin.metadata.changeArtwork": [
+    {
+      "type": 0,
+      "value": "變更圖片"
+    }
+  ],
+  "web.admin.metadata.changeStill": [
+    {
+      "type": 0,
+      "value": "變更劇照"
+    }
+  ],
+  "web.admin.metadata.count": [
+    {
+      "type": 0,
+      "value": "作品："
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.countMore": [
+    {
+      "type": 0,
+      "value": "作品："
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "+"
+    }
+  ],
+  "web.admin.metadata.editEpisode": [
+    {
+      "type": 0,
+      "value": "編輯集"
+    }
+  ],
+  "web.admin.metadata.editSeason": [
+    {
+      "type": 0,
+      "value": "編輯季"
+    }
+  ],
+  "web.admin.metadata.empty.body": [
+    {
+      "type": 0,
+      "value": "編輯其文字與圖片，並鎖定你變更的內容，讓重新整理中繼資料時予以保留。"
+    }
+  ],
+  "web.admin.metadata.empty.title": [
+    {
+      "type": 0,
+      "value": "選擇電影或影集"
+    }
+  ],
+  "web.admin.metadata.episodeCount": [
+    {
+      "type": 0,
+      "value": "集數："
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.episodeFallback": [
+    {
+      "type": 0,
+      "value": "第 "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": " 集"
+    }
+  ],
+  "web.admin.metadata.episodeNumber": [
+    {
+      "type": 0,
+      "value": "E"
+    },
+    {
+      "type": 1,
+      "value": "number"
+    }
+  ],
+  "web.admin.metadata.episodes": [
+    {
+      "type": 0,
+      "value": "集"
+    }
+  ],
+  "web.admin.metadata.filter.all": [
+    {
+      "type": 0,
+      "value": "全部"
+    }
+  ],
+  "web.admin.metadata.filter.locked": [
+    {
+      "type": 0,
+      "value": "有鎖定"
+    }
+  ],
+  "web.admin.metadata.filter.missingArtwork": [
+    {
+      "type": 0,
+      "value": "缺少圖片"
+    }
+  ],
+  "web.admin.metadata.filter.movies": [
+    {
+      "type": 0,
+      "value": "電影"
+    }
+  ],
+  "web.admin.metadata.filter.shows": [
+    {
+      "type": 0,
+      "value": "影集"
+    }
+  ],
+  "web.admin.metadata.library": [
+    {
+      "type": 0,
+      "value": "媒體庫"
+    }
+  ],
+  "web.admin.metadata.listFailed": [
+    {
+      "type": 0,
+      "value": "無法載入作品。"
+    }
+  ],
+  "web.admin.metadata.loadFailed": [
+    {
+      "type": 0,
+      "value": "無法載入此作品。"
+    }
+  ],
+  "web.admin.metadata.loading": [
+    {
+      "type": 0,
+      "value": "正在載入……"
+    }
+  ],
+  "web.admin.metadata.lock.inheritedHint": [
+    {
+      "type": 0,
+      "value": "已由「鎖定所有圖片」鎖定"
+    }
+  ],
+  "web.admin.metadata.lock.locked": [
+    {
+      "type": 0,
+      "value": "已鎖定"
+    }
+  ],
+  "web.admin.metadata.lock.lockedHint": [
+    {
+      "type": 0,
+      "value": "已鎖定：重新整理時會保留此圖片。按一下即可解除鎖定。"
+    }
+  ],
+  "web.admin.metadata.lock.slot": [
+    {
+      "type": 0,
+      "value": "鎖定 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.metadata.lock.still": [
+    {
+      "type": 0,
+      "value": "鎖定劇照"
+    }
+  ],
+  "web.admin.metadata.lock.stillLockedHint": [
+    {
+      "type": 0,
+      "value": "已鎖定：重新整理時會保留此劇照。按一下即可解除鎖定。"
+    }
+  ],
+  "web.admin.metadata.lock.stillUnlockedHint": [
+    {
+      "type": 0,
+      "value": "未鎖定：重新整理時可能會取代此劇照。按一下即可鎖定。"
+    }
+  ],
+  "web.admin.metadata.lock.unlockedHint": [
+    {
+      "type": 0,
+      "value": "未鎖定：重新整理時可能會取代此圖片。按一下即可鎖定。"
+    }
+  ],
+  "web.admin.metadata.lockCount": [
+    {
+      "type": 0,
+      "value": "已鎖定："
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.lockedFields": [
+    {
+      "type": 0,
+      "value": "已鎖定欄位："
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.noLocks": [
+    {
+      "type": 0,
+      "value": "沒有鎖定的欄位"
+    }
+  ],
+  "web.admin.metadata.noMatches": [
+    {
+      "type": 0,
+      "value": "沒有符合這些篩選條件的作品。"
+    }
+  ],
+  "web.admin.metadata.noOverview": [
+    {
+      "type": 0,
+      "value": "沒有簡介。"
+    }
+  ],
+  "web.admin.metadata.noSeasons": [
+    {
+      "type": 0,
+      "value": "此影集尚無任何季。"
+    }
+  ],
+  "web.admin.metadata.openTitle": [
+    {
+      "type": 0,
+      "value": "開啟作品頁面"
+    }
+  ],
+  "web.admin.metadata.page.subtitle": [
+    {
+      "type": 0,
+      "value": "編輯每部電影與影集的詳細資料和圖片，並鎖定重新整理時應保留的內容。"
+    }
+  ],
+  "web.admin.metadata.page.title": [
+    {
+      "type": 0,
+      "value": "中繼資料管理"
+    }
+  ],
+  "web.admin.metadata.refresh": [
+    {
+      "type": 0,
+      "value": "重新整理中繼資料"
+    }
+  ],
+  "web.admin.metadata.retry": [
+    {
+      "type": 0,
+      "value": "重試"
+    }
+  ],
+  "web.admin.metadata.search": [
+    {
+      "type": 0,
+      "value": "搜尋作品"
+    }
+  ],
+  "web.admin.metadata.tab.artwork": [
+    {
+      "type": 0,
+      "value": "圖片"
+    }
+  ],
+  "web.admin.metadata.tab.details": [
+    {
+      "type": 0,
+      "value": "詳細資料"
+    }
+  ],
+  "web.admin.metadata.tab.seasons": [
+    {
+      "type": 0,
+      "value": "季與集"
+    }
+  ],
+  "web.admin.metadata.type.movie": [
+    {
+      "type": 0,
+      "value": "電影"
+    }
+  ],
+  "web.admin.metadata.type.show": [
+    {
+      "type": 0,
+      "value": "影集"
+    }
+  ],
+  "web.admin.metadata.unmatched": [
+    {
+      "type": 0,
+      "value": "未比對"
+    }
+  ],
   "web.admin.nodes.backend.devicesInaccessible": [
     {
       "type": 0,
@@ -62820,6 +63250,18 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.description": [
+    {
+      "type": 0,
+      "value": "裝置可嘗試用來直接連線至此伺服器的額外位址：最多 8 個 host:port 項目，以逗號分隔，可使用 IP 位址或 DNS 名稱。請使用路由器或防火牆轉送的外部連接埠；它可能與伺服器本身的 UDP 連接埠不同。"
+    }
+  ],
+  "web.admin.settings.network.direct.announcedEndpoints.label": [
+    {
+      "type": 0,
+      "value": "公告端點"
+    }
+  ],
   "web.admin.settings.network.direct.congestionControl": [
     {
       "type": 0,
@@ -62846,12 +63288,6 @@
     {
       "type": 0,
       "value": "裝置"
-    }
-  ],
-  "web.admin.settings.network.direct.connected.empty": [
-    {
-      "type": 0,
-      "value": "沒有直接連線的裝置。"
     }
   ],
   "web.admin.settings.network.direct.connected.emptyOnThisServer": [
@@ -63048,6 +63484,16 @@
       "value": "address"
     }
   ],
+  "web.admin.settings.network.direct.outsideObservedAt": [
+    {
+      "type": 0,
+      "value": "上次從外部直接連線："
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "web.admin.settings.network.direct.portMapping.description": [
     {
       "type": 0,
@@ -63214,6 +63660,12 @@
     {
       "type": 0,
       "value": "缺少 NET_ADMIN 權能"
+    }
+  ],
+  "web.admin.settings.network.direct.reason.no_outside_peer": [
+    {
+      "type": 0,
+      "value": "過去 7 天內沒有外部裝置"
     }
   ],
   "web.admin.settings.network.direct.reason.not_allowed": [
@@ -64852,6 +65304,12 @@
       "value": "新增伺服器頻道"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.configureEmail": [
+    {
+      "type": 0,
+      "value": "電子郵件設定"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.create": [
     {
       "type": 0,
@@ -64926,6 +65384,12 @@
       "value": "將全伺服器事件發布到共用頻道，不依帳號或媒體庫存取權篩選。Discord Webhook 網址會以嵌入內容發布；其他 HTTPS 網址則會收到已簽署的 JSON。"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.dialogDescriptionEmail": [
+    {
+      "type": 0,
+      "value": "使用伺服器的 SMTP 設定，將媒體問題通知傳送至一個電子郵件地址。"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.disabled": [
     {
       "type": 0,
@@ -64966,16 +65430,64 @@
       "value": "」"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.emailAddress": [
+    {
+      "type": 0,
+      "value": "電子郵件地址"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailIssuesOnlyHint": [
+    {
+      "type": 0,
+      "value": "電子郵件頻道只會傳送媒體問題通知。"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailRequired": [
+    {
+      "type": 0,
+      "value": "必須填寫電子郵件地址"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.empty": [
     {
       "type": 0,
-      "value": "尚無伺服器頻道。建立一個頻道即可廣播新內容和請求動態。"
+      "value": "尚無伺服器頻道。建立一個頻道即可廣播新內容、請求動態或媒體問題。"
     }
   ],
   "web.admin.settings.notifications.serverChannels.enabled": [
     {
       "type": 0,
       "value": "已啟用"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueCreated": [
+    {
+      "type": 0,
+      "value": "已回報問題"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueDismissed": [
+    {
+      "type": 0,
+      "value": "已忽略問題"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueReopened": [
+    {
+      "type": 0,
+      "value": "已重新開啟問題"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueResolved": [
+    {
+      "type": 0,
+      "value": "已解決問題"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.mediaIssues": [
+    {
+      "type": 0,
+      "value": "媒體問題"
     }
   ],
   "web.admin.settings.notifications.serverChannels.events.mediaRequests": [
@@ -65054,6 +65566,24 @@
       "value": "status"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetails": [
+    {
+      "type": 0,
+      "value": "包含回報者名稱和備註"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsBadge": [
+    {
+      "type": 0,
+      "value": "包含回報者詳細資訊"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsHint": [
+    {
+      "type": 0,
+      "value": "預設為關閉。除非開啟，否則只會傳送作品名稱、類別和狀態。開啟時，系統會告知回報者其回報可能會分享給通知頻道。"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.lastFailure": [
     {
       "type": 0,
@@ -65066,6 +65596,42 @@
     {
       "type": 0,
       "value": "。請檢查 Webhook 網址。"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmail": [
+    {
+      "type": 0,
+      "value": "上次失敗："
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": "。請檢查電子郵件設定和收件者地址。"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmailWhen": [
+    {
+      "type": 0,
+      "value": "上次失敗 "
+    },
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": "："
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": "。請檢查電子郵件設定和收件者地址。"
     }
   ],
   "web.admin.settings.notifications.serverChannels.lastFailureWhen": [
@@ -65134,6 +65700,12 @@
     {
       "type": 0,
       "value": "正在儲存……"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.smtpNotConfigured": [
+    {
+      "type": 0,
+      "value": "尚未設定 SMTP。電子郵件通知會等到設定好電子郵件傳送後才寄出。"
     }
   ],
   "web.admin.settings.notifications.serverChannels.test": [
@@ -65378,6 +65950,24 @@
           ]
         }
       }
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.type": [
+    {
+      "type": 0,
+      "value": "目的地類型"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeEmail": [
+    {
+      "type": 0,
+      "value": "電子郵件"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeWebhook": [
+    {
+      "type": 0,
+      "value": "Webhook（Discord 或通用）"
     }
   ],
   "web.admin.settings.notifications.serverChannels.url": [
@@ -76897,6 +77487,18 @@
       "value": "標記"
     }
   ],
+  "web.admin.shell.nav.page.metadataManager.description": [
+    {
+      "type": 0,
+      "value": "編輯每部電影與影集的詳細資料和圖片，並鎖定以免被重新整理覆寫"
+    }
+  ],
+  "web.admin.shell.nav.page.metadataManager.label": [
+    {
+      "type": 0,
+      "value": "中繼資料管理"
+    }
+  ],
   "web.admin.shell.nav.page.nodes.description": [
     {
       "type": 0,
@@ -78710,7 +79312,7 @@
   "web.admin.tasks.task.contribute_markers.description": [
     {
       "type": 0,
-      "value": "將此伺服器偵測到的合格片頭與片尾傳送至已啟用自動分享的提供者，並將儲存時未能傳送的手動修正傳送至接受修正的提供者。"
+      "value": "將此伺服器偵測到的合格片頭與片尾傳送至已啟用自動分享的提供者，並重新傳送儲存時未能送出的手動標記。"
     }
   ],
   "web.admin.tasks.task.contribute_markers.name": [
@@ -115555,10 +116157,22 @@
       "value": "讓管理員知道哪裡有問題。此伺服器上的其他人看不到。"
     }
   ],
+  "web.issues.report.descriptionChannels": [
+    {
+      "type": 0,
+      "value": "讓管理員知道哪裡有問題。此伺服器上的其他人在 Silo 中看不到，但此問題也會連同你的名稱，一併傳送至管理員使用的通知頻道。"
+    }
+  ],
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
       "value": "讓管理員知道哪裡有問題。此伺服器上的其他人看不到。此問題也會連同你的名稱，一併傳送至管理員使用的問題追蹤系統。"
+    }
+  ],
+  "web.issues.report.descriptionTrackerAndChannels": [
+    {
+      "type": 0,
+      "value": "讓管理員知道哪裡有問題。此伺服器上的其他人在 Silo 中看不到，但此問題也會連同你的名稱，一併傳送至管理員使用的問題追蹤系統和通知頻道。"
     }
   ],
   "web.issues.report.error.disabled": [
@@ -116870,6 +117484,28 @@
       "value": "片長（分鐘）"
     }
   ],
+  "web.item.editMetadata.saveBar.label": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " 有未儲存的變更"
+    }
+  ],
+  "web.item.editMetadata.saveBar.saveShort": [
+    {
+      "type": 0,
+      "value": "儲存"
+    }
+  ],
+  "web.item.editMetadata.saveBar.title": [
+    {
+      "type": 0,
+      "value": "未儲存的變更"
+    }
+  ],
   "web.item.editMetadata.saveChanges": [
     {
       "type": 0,
@@ -117770,6 +118406,12 @@
       "value": "套用海報"
     }
   ],
+  "web.item.images.applyStill": [
+    {
+      "type": 0,
+      "value": "套用劇照"
+    }
+  ],
   "web.item.images.backdrops": [
     {
       "type": 0,
@@ -117844,6 +118486,12 @@
       "value": "只看到一張海報？請檢查外掛程式更新，並更新 TMDB 和 TVDB，即可載入完整的季圖片庫。"
     }
   ],
+  "web.item.images.stills": [
+    {
+      "type": 0,
+      "value": "劇照"
+    }
+  ],
   "web.item.images.textless": [
     {
       "type": 0,
@@ -117878,6 +118526,12 @@
     {
       "type": 0,
       "value": "上傳海報"
+    }
+  ],
+  "web.item.images.uploadStill": [
+    {
+      "type": 0,
+      "value": "上傳劇照"
     }
   ],
   "web.item.images.uploading": [
@@ -120124,6 +120778,18 @@
     {
       "type": 0,
       "value": "無法儲存標記"
+    }
+  ],
+  "web.metadataManager.page.subtitle": [
+    {
+      "type": 0,
+      "value": "編輯你媒體庫中電影與影集的詳細資料，並鎖定重新整理時應保留的內容。"
+    }
+  ],
+  "web.metadataManager.page.title": [
+    {
+      "type": 0,
+      "value": "中繼資料管理"
     }
   ],
   "web.notifications.inbox.dayOlder": [
@@ -134181,13 +134847,13 @@
   "web.settings.notifications.episodes.enableHint": [
     {
       "type": 0,
-      "value": "此個人檔案的總開關"
+      "value": "此個人檔案的總開關，包括已回報問題的更新"
     }
   ],
   "web.settings.notifications.episodes.nextUpDescription": [
     {
       "type": 0,
-      "value": "當你已追上進度的影集有新的一集推出，或你加入待看清單或請求的作品上架時收到通知。"
+      "value": "當你已追上進度的影集有新的一集推出、你加入待看清單或請求的作品上架，或管理員更新你回報的媒體問題時收到通知。"
     }
   ],
   "web.settings.notifications.episodes.seriesLink": [
@@ -134464,6 +135130,12 @@
     {
       "type": 0,
       "value": "最愛"
+    }
+  ],
+  "web.settings.notifications.reason.issues": [
+    {
+      "type": 0,
+      "value": "已回報的問題"
     }
   ],
   "web.settings.notifications.reason.nextUp": [
@@ -142523,6 +143195,12 @@
     {
       "type": 0,
       "value": "主要導覽"
+    }
+  ],
+  "web.shell.sidebar.metadataManager": [
+    {
+      "type": 0,
+      "value": "中繼資料管理"
     }
   ],
   "web.shell.sidebar.notifications": [

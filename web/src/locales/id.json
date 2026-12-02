@@ -26939,6 +26939,12 @@
       "value": "Riwayat penanda"
     }
   ],
+  "web.admin.common.title.header.metadata": [
+    {
+      "type": 0,
+      "value": "Pengelola metadata"
+    }
+  ],
   "web.admin.common.title.header.nodes": [
     {
       "type": 0,
@@ -27141,6 +27147,12 @@
     {
       "type": 0,
       "value": "Riwayat penanda admin"
+    }
+  ],
+  "web.admin.common.title.tab.metadata": [
+    {
+      "type": 0,
+      "value": "Admin Pengelola metadata"
     }
   ],
   "web.admin.common.title.tab.nodes": [
@@ -48228,6 +48240,420 @@
       "value": "Koneksi penyedia penanda berhasil"
     }
   ],
+  "web.admin.metadata.allLibraries": [
+    {
+      "type": 0,
+      "value": "Semua perpustakaan"
+    }
+  ],
+  "web.admin.metadata.artwork.allLocked": [
+    {
+      "type": 0,
+      "value": "Semua gambar dikunci."
+    }
+  ],
+  "web.admin.metadata.artwork.allLockedShow": [
+    {
+      "type": 0,
+      "value": "Semua gambar dikunci, termasuk musim dan episode."
+    }
+  ],
+  "web.admin.metadata.artwork.backdrop": [
+    {
+      "type": 0,
+      "value": "Latar belakang"
+    }
+  ],
+  "web.admin.metadata.artwork.change": [
+    {
+      "type": 0,
+      "value": "Ganti"
+    }
+  ],
+  "web.admin.metadata.artwork.intro": [
+    {
+      "type": 0,
+      "value": "Kunci gambar agar tetap dipertahankan saat metadata disegarkan. Gambar yang dipilih atau diunggah akan otomatis dikunci."
+    }
+  ],
+  "web.admin.metadata.artwork.lockAll": [
+    {
+      "type": 0,
+      "value": "Kunci semua gambar"
+    }
+  ],
+  "web.admin.metadata.artwork.logo": [
+    {
+      "type": 0,
+      "value": "Logo"
+    }
+  ],
+  "web.admin.metadata.artwork.movie": [
+    {
+      "type": 0,
+      "value": "Gambar film"
+    }
+  ],
+  "web.admin.metadata.artwork.none": [
+    {
+      "type": 0,
+      "value": "Tidak ada"
+    }
+  ],
+  "web.admin.metadata.artwork.poster": [
+    {
+      "type": 0,
+      "value": "Poster"
+    }
+  ],
+  "web.admin.metadata.artwork.seasonBackdrops": [
+    {
+      "type": 0,
+      "value": "Latar belakang musim"
+    }
+  ],
+  "web.admin.metadata.artwork.seasonPosters": [
+    {
+      "type": 0,
+      "value": "Poster musim"
+    }
+  ],
+  "web.admin.metadata.artwork.show": [
+    {
+      "type": 0,
+      "value": "Gambar serial"
+    }
+  ],
+  "web.admin.metadata.artwork.unlockAll": [
+    {
+      "type": 0,
+      "value": "Buka kunci semua gambar"
+    }
+  ],
+  "web.admin.metadata.back": [
+    {
+      "type": 0,
+      "value": "Semua judul"
+    }
+  ],
+  "web.admin.metadata.changeArtwork": [
+    {
+      "type": 0,
+      "value": "Ganti gambar"
+    }
+  ],
+  "web.admin.metadata.changeStill": [
+    {
+      "type": 0,
+      "value": "Ganti gambar adegan"
+    }
+  ],
+  "web.admin.metadata.count": [
+    {
+      "type": 0,
+      "value": "Judul: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.countMore": [
+    {
+      "type": 0,
+      "value": "Judul: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "+"
+    }
+  ],
+  "web.admin.metadata.editEpisode": [
+    {
+      "type": 0,
+      "value": "Edit episode"
+    }
+  ],
+  "web.admin.metadata.editSeason": [
+    {
+      "type": 0,
+      "value": "Edit musim"
+    }
+  ],
+  "web.admin.metadata.empty.body": [
+    {
+      "type": 0,
+      "value": "Edit teks dan gambarnya, lalu kunci yang Anda ubah agar tetap dipertahankan saat metadata disegarkan."
+    }
+  ],
+  "web.admin.metadata.empty.title": [
+    {
+      "type": 0,
+      "value": "Pilih film atau serial"
+    }
+  ],
+  "web.admin.metadata.episodeCount": [
+    {
+      "type": 0,
+      "value": "Episode: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.episodeFallback": [
+    {
+      "type": 0,
+      "value": "Episode "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    }
+  ],
+  "web.admin.metadata.episodeNumber": [
+    {
+      "type": 0,
+      "value": "E"
+    },
+    {
+      "type": 1,
+      "value": "number"
+    }
+  ],
+  "web.admin.metadata.episodes": [
+    {
+      "type": 0,
+      "value": "Episode"
+    }
+  ],
+  "web.admin.metadata.filter.all": [
+    {
+      "type": 0,
+      "value": "Semua"
+    }
+  ],
+  "web.admin.metadata.filter.locked": [
+    {
+      "type": 0,
+      "value": "Memiliki kunci"
+    }
+  ],
+  "web.admin.metadata.filter.missingArtwork": [
+    {
+      "type": 0,
+      "value": "Gambar tidak lengkap"
+    }
+  ],
+  "web.admin.metadata.filter.movies": [
+    {
+      "type": 0,
+      "value": "Film"
+    }
+  ],
+  "web.admin.metadata.filter.shows": [
+    {
+      "type": 0,
+      "value": "Serial"
+    }
+  ],
+  "web.admin.metadata.library": [
+    {
+      "type": 0,
+      "value": "Perpustakaan"
+    }
+  ],
+  "web.admin.metadata.listFailed": [
+    {
+      "type": 0,
+      "value": "Judul tidak dapat dimuat."
+    }
+  ],
+  "web.admin.metadata.loadFailed": [
+    {
+      "type": 0,
+      "value": "Judul ini tidak dapat dimuat."
+    }
+  ],
+  "web.admin.metadata.loading": [
+    {
+      "type": 0,
+      "value": "Memuat…"
+    }
+  ],
+  "web.admin.metadata.lock.inheritedHint": [
+    {
+      "type": 0,
+      "value": "Dikunci oleh “Kunci semua gambar”"
+    }
+  ],
+  "web.admin.metadata.lock.locked": [
+    {
+      "type": 0,
+      "value": "Dikunci"
+    }
+  ],
+  "web.admin.metadata.lock.lockedHint": [
+    {
+      "type": 0,
+      "value": "Dikunci: penyegaran mempertahankan gambar ini. Klik untuk membuka kunci."
+    }
+  ],
+  "web.admin.metadata.lock.slot": [
+    {
+      "type": 0,
+      "value": "Kunci "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.metadata.lock.still": [
+    {
+      "type": 0,
+      "value": "Kunci gambar adegan"
+    }
+  ],
+  "web.admin.metadata.lock.stillLockedHint": [
+    {
+      "type": 0,
+      "value": "Dikunci: penyegaran mempertahankan gambar adegan ini. Klik untuk membuka kunci."
+    }
+  ],
+  "web.admin.metadata.lock.stillUnlockedHint": [
+    {
+      "type": 0,
+      "value": "Tidak dikunci: penyegaran dapat mengganti gambar adegan ini. Klik untuk mengunci."
+    }
+  ],
+  "web.admin.metadata.lock.unlockedHint": [
+    {
+      "type": 0,
+      "value": "Tidak dikunci: penyegaran dapat mengganti gambar ini. Klik untuk mengunci."
+    }
+  ],
+  "web.admin.metadata.lockCount": [
+    {
+      "type": 0,
+      "value": "Dikunci: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.lockedFields": [
+    {
+      "type": 0,
+      "value": "Kolom dikunci: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.noLocks": [
+    {
+      "type": 0,
+      "value": "Tidak ada kolom yang dikunci"
+    }
+  ],
+  "web.admin.metadata.noMatches": [
+    {
+      "type": 0,
+      "value": "Tidak ada judul yang cocok dengan filter ini."
+    }
+  ],
+  "web.admin.metadata.noOverview": [
+    {
+      "type": 0,
+      "value": "Tidak ada ringkasan."
+    }
+  ],
+  "web.admin.metadata.noSeasons": [
+    {
+      "type": 0,
+      "value": "Serial ini belum memiliki musim."
+    }
+  ],
+  "web.admin.metadata.openTitle": [
+    {
+      "type": 0,
+      "value": "Buka halaman judul"
+    }
+  ],
+  "web.admin.metadata.page.subtitle": [
+    {
+      "type": 0,
+      "value": "Edit detail dan gambar untuk setiap film dan serial, lalu kunci yang harus dipertahankan saat penyegaran."
+    }
+  ],
+  "web.admin.metadata.page.title": [
+    {
+      "type": 0,
+      "value": "Pengelola metadata"
+    }
+  ],
+  "web.admin.metadata.refresh": [
+    {
+      "type": 0,
+      "value": "Segarkan metadata"
+    }
+  ],
+  "web.admin.metadata.retry": [
+    {
+      "type": 0,
+      "value": "Coba lagi"
+    }
+  ],
+  "web.admin.metadata.search": [
+    {
+      "type": 0,
+      "value": "Cari judul"
+    }
+  ],
+  "web.admin.metadata.tab.artwork": [
+    {
+      "type": 0,
+      "value": "Gambar"
+    }
+  ],
+  "web.admin.metadata.tab.details": [
+    {
+      "type": 0,
+      "value": "Detail"
+    }
+  ],
+  "web.admin.metadata.tab.seasons": [
+    {
+      "type": 0,
+      "value": "Musim & episode"
+    }
+  ],
+  "web.admin.metadata.type.movie": [
+    {
+      "type": 0,
+      "value": "Film"
+    }
+  ],
+  "web.admin.metadata.type.show": [
+    {
+      "type": 0,
+      "value": "Serial"
+    }
+  ],
+  "web.admin.metadata.unmatched": [
+    {
+      "type": 0,
+      "value": "Belum dicocokkan"
+    }
+  ],
   "web.admin.nodes.backend.devicesInaccessible": [
     {
       "type": 0,
@@ -62138,6 +62564,18 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.description": [
+    {
+      "type": 0,
+      "value": "Alamat tambahan yang dapat dicoba perangkat untuk menjangkau server ini secara langsung: hingga delapan entri host:port, dipisahkan koma, berupa alamat IP atau nama DNS. Gunakan port luar yang diteruskan router atau firewall Anda; port ini dapat berbeda dari port UDP server itu sendiri."
+    }
+  ],
+  "web.admin.settings.network.direct.announcedEndpoints.label": [
+    {
+      "type": 0,
+      "value": "Endpoint yang diumumkan"
+    }
+  ],
   "web.admin.settings.network.direct.congestionControl": [
     {
       "type": 0,
@@ -62164,12 +62602,6 @@
     {
       "type": 0,
       "value": "Perangkat"
-    }
-  ],
-  "web.admin.settings.network.direct.connected.empty": [
-    {
-      "type": 0,
-      "value": "Tidak ada perangkat yang terhubung langsung."
     }
   ],
   "web.admin.settings.network.direct.connected.emptyOnThisServer": [
@@ -62366,6 +62798,16 @@
       "value": "address"
     }
   ],
+  "web.admin.settings.network.direct.outsideObservedAt": [
+    {
+      "type": 0,
+      "value": "Koneksi langsung terakhir dari luar: "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "web.admin.settings.network.direct.portMapping.description": [
     {
       "type": 0,
@@ -62532,6 +62974,12 @@
     {
       "type": 0,
       "value": "Kapabilitas NET_ADMIN tidak ada"
+    }
+  ],
+  "web.admin.settings.network.direct.reason.no_outside_peer": [
+    {
+      "type": 0,
+      "value": "Tidak ada perangkat luar dalam 7 hari terakhir"
     }
   ],
   "web.admin.settings.network.direct.reason.not_allowed": [
@@ -64166,6 +64614,12 @@
       "value": "Tambahkan saluran server"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.configureEmail": [
+    {
+      "type": 0,
+      "value": "Pengaturan email"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.create": [
     {
       "type": 0,
@@ -64240,6 +64694,12 @@
       "value": "Memposting peristiwa seluruh server ke saluran bersama tanpa menyaring berdasarkan akses akun atau perpustakaan. URL webhook Discord diposting sebagai embed; URL HTTPS lainnya menerima JSON bertanda tangan."
     }
   ],
+  "web.admin.settings.notifications.serverChannels.dialogDescriptionEmail": [
+    {
+      "type": 0,
+      "value": "Mengirim peringatan masalah media ke satu alamat email menggunakan pengaturan SMTP server."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.disabled": [
     {
       "type": 0,
@@ -64280,16 +64740,64 @@
       "value": "”"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.emailAddress": [
+    {
+      "type": 0,
+      "value": "Alamat email"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailIssuesOnlyHint": [
+    {
+      "type": 0,
+      "value": "Saluran email hanya mengirim peringatan masalah media."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailRequired": [
+    {
+      "type": 0,
+      "value": "Alamat email wajib diisi"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.empty": [
     {
       "type": 0,
-      "value": "Belum ada saluran server. Buat saluran untuk menyiarkan konten baru dan aktivitas permintaan."
+      "value": "Belum ada saluran server. Buat saluran untuk menyiarkan konten baru, aktivitas permintaan, atau masalah media."
     }
   ],
   "web.admin.settings.notifications.serverChannels.enabled": [
     {
       "type": 0,
       "value": "Aktif"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueCreated": [
+    {
+      "type": 0,
+      "value": "Masalah dilaporkan"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueDismissed": [
+    {
+      "type": 0,
+      "value": "Masalah diabaikan"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueReopened": [
+    {
+      "type": 0,
+      "value": "Masalah dibuka kembali"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueResolved": [
+    {
+      "type": 0,
+      "value": "Masalah diselesaikan"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.mediaIssues": [
+    {
+      "type": 0,
+      "value": "Masalah media"
     }
   ],
   "web.admin.settings.notifications.serverChannels.events.mediaRequests": [
@@ -64368,6 +64876,24 @@
       "value": "status"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetails": [
+    {
+      "type": 0,
+      "value": "Sertakan nama pelapor dan catatan"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsBadge": [
+    {
+      "type": 0,
+      "value": "Menyertakan detail pelapor"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsHint": [
+    {
+      "type": 0,
+      "value": "Nonaktif secara default. Hanya mengirim judul, kategori, dan status kecuali diaktifkan. Selama aktif, pelapor diberi tahu bahwa laporan mereka dapat dibagikan ke saluran notifikasi."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.lastFailure": [
     {
       "type": 0,
@@ -64380,6 +64906,42 @@
     {
       "type": 0,
       "value": ". Periksa URL webhook."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmail": [
+    {
+      "type": 0,
+      "value": "Kegagalan terakhir: "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". Periksa pengaturan email dan alamat penerima."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmailWhen": [
+    {
+      "type": 0,
+      "value": "Kegagalan terakhir "
+    },
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". Periksa pengaturan email dan alamat penerima."
     }
   ],
   "web.admin.settings.notifications.serverChannels.lastFailureWhen": [
@@ -64448,6 +65010,12 @@
     {
       "type": 0,
       "value": "Menyimpan…"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.smtpNotConfigured": [
+    {
+      "type": 0,
+      "value": "SMTP belum dikonfigurasi. Peringatan email akan menunggu hingga pengiriman email disiapkan."
     }
   ],
   "web.admin.settings.notifications.serverChannels.test": [
@@ -64692,6 +65260,24 @@
           ]
         }
       }
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.type": [
+    {
+      "type": 0,
+      "value": "Jenis tujuan"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeEmail": [
+    {
+      "type": 0,
+      "value": "Email"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeWebhook": [
+    {
+      "type": 0,
+      "value": "Webhook (Discord atau umum)"
     }
   ],
   "web.admin.settings.notifications.serverChannels.url": [
@@ -76119,6 +76705,18 @@
       "value": "Penanda"
     }
   ],
+  "web.admin.shell.nav.page.metadataManager.description": [
+    {
+      "type": 0,
+      "value": "Edit detail dan gambar untuk setiap film dan serial, lalu kunci agar tidak berubah saat penyegaran"
+    }
+  ],
+  "web.admin.shell.nav.page.metadataManager.label": [
+    {
+      "type": 0,
+      "value": "Pengelola metadata"
+    }
+  ],
   "web.admin.shell.nav.page.nodes.description": [
     {
       "type": 0,
@@ -77928,7 +78526,7 @@
   "web.admin.tasks.task.contribute_markers.description": [
     {
       "type": 0,
-      "value": "Mengirim intro dan kredit yang memenuhi syarat yang terdeteksi di server ini ke penyedia yang mengaktifkan berbagi otomatis, serta koreksi manual yang tidak dapat dikirim saat disimpan ke penyedia yang menerima koreksi."
+      "value": "Mengirim intro dan kredit yang memenuhi syarat dan terdeteksi di server ini ke penyedia yang mengaktifkan berbagi otomatis, serta mengirim ulang penanda manual yang tidak dapat dikirim saat disimpan."
     }
   ],
   "web.admin.tasks.task.contribute_markers.name": [
@@ -114305,10 +114903,22 @@
       "value": "Beri tahu admin apa masalahnya. Orang lain di server ini tidak dapat melihatnya."
     }
   ],
+  "web.issues.report.descriptionChannels": [
+    {
+      "type": 0,
+      "value": "Beri tahu admin apa masalahnya. Orang lain di server ini tidak dapat melihatnya di Silo, tetapi laporan ini juga dikirim, beserta nama Anda, ke saluran notifikasi yang digunakan admin."
+    }
+  ],
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
       "value": "Beri tahu admin apa masalahnya. Orang lain di server ini tidak dapat melihatnya. Laporan ini juga dikirim, beserta nama Anda, ke pelacak masalah yang digunakan admin."
+    }
+  ],
+  "web.issues.report.descriptionTrackerAndChannels": [
+    {
+      "type": 0,
+      "value": "Beri tahu admin apa masalahnya. Orang lain di server ini tidak dapat melihatnya di Silo, tetapi laporan ini juga dikirim, beserta nama Anda, ke pelacak masalah dan saluran notifikasi yang digunakan admin."
     }
   ],
   "web.issues.report.error.disabled": [
@@ -115588,6 +116198,32 @@
       "value": "Durasi (menit)"
     }
   ],
+  "web.item.editMetadata.saveBar.label": [
+    {
+      "type": 0,
+      "value": "Perubahan pada "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " belum disimpan"
+    }
+  ],
+  "web.item.editMetadata.saveBar.saveShort": [
+    {
+      "type": 0,
+      "value": "Simpan"
+    }
+  ],
+  "web.item.editMetadata.saveBar.title": [
+    {
+      "type": 0,
+      "value": "Perubahan belum disimpan"
+    }
+  ],
   "web.item.editMetadata.saveChanges": [
     {
       "type": 0,
@@ -116492,6 +117128,12 @@
       "value": "Terapkan poster"
     }
   ],
+  "web.item.images.applyStill": [
+    {
+      "type": 0,
+      "value": "Terapkan gambar adegan"
+    }
+  ],
   "web.item.images.backdrops": [
     {
       "type": 0,
@@ -116562,6 +117204,12 @@
       "value": "Hanya melihat satu poster? Periksa pembaruan plugin dan perbarui TMDB serta TVDB untuk memuat galeri gambar musim secara lengkap."
     }
   ],
+  "web.item.images.stills": [
+    {
+      "type": 0,
+      "value": "Gambar adegan"
+    }
+  ],
   "web.item.images.textless": [
     {
       "type": 0,
@@ -116596,6 +117244,12 @@
     {
       "type": 0,
       "value": "Unggah poster"
+    }
+  ],
+  "web.item.images.uploadStill": [
+    {
+      "type": 0,
+      "value": "Unggah gambar adegan"
     }
   ],
   "web.item.images.uploading": [
@@ -118810,6 +119464,18 @@
     {
       "type": 0,
       "value": "Gagal menyimpan penanda"
+    }
+  ],
+  "web.metadataManager.page.subtitle": [
+    {
+      "type": 0,
+      "value": "Edit detail film dan serial di perpustakaan Anda, lalu kunci yang harus dipertahankan saat penyegaran."
+    }
+  ],
+  "web.metadataManager.page.title": [
+    {
+      "type": 0,
+      "value": "Pengelola metadata"
     }
   ],
   "web.notifications.inbox.dayOlder": [
@@ -132759,13 +133425,13 @@
   "web.settings.notifications.episodes.enableHint": [
     {
       "type": 0,
-      "value": "Sakelar utama untuk profil ini"
+      "value": "Sakelar utama untuk profil ini, termasuk pembaruan masalah yang dilaporkan"
     }
   ],
   "web.settings.notifications.episodes.nextUpDescription": [
     {
       "type": 0,
-      "value": "Dapatkan notifikasi saat episode baru tiba untuk serial yang sudah Anda tonton hingga episode terbaru, atau saat judul yang Anda tambahkan ke daftar tonton atau Anda minta tiba."
+      "value": "Dapatkan notifikasi saat episode baru tiba untuk serial yang sudah Anda tonton hingga episode terbaru, saat judul yang Anda tambahkan ke daftar tonton atau Anda minta tiba, atau saat admin memperbarui masalah media yang Anda laporkan."
     }
   ],
   "web.settings.notifications.episodes.seriesLink": [
@@ -133046,6 +133712,12 @@
     {
       "type": 0,
       "value": "Favorit"
+    }
+  ],
+  "web.settings.notifications.reason.issues": [
+    {
+      "type": 0,
+      "value": "Masalah yang dilaporkan"
     }
   ],
   "web.settings.notifications.reason.nextUp": [
@@ -141089,6 +141761,12 @@
     {
       "type": 0,
       "value": "Navigasi utama"
+    }
+  ],
+  "web.shell.sidebar.metadataManager": [
+    {
+      "type": 0,
+      "value": "Pengelola metadata"
     }
   ],
   "web.shell.sidebar.notifications": [

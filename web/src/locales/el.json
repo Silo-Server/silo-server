@@ -29940,6 +29940,12 @@
       "value": "Ιστορικό δεικτών"
     }
   ],
+  "web.admin.common.title.header.metadata": [
+    {
+      "type": 0,
+      "value": "Διαχείριση μεταδεδομένων"
+    }
+  ],
   "web.admin.common.title.header.nodes": [
     {
       "type": 0,
@@ -30142,6 +30148,12 @@
     {
       "type": 0,
       "value": "Διαχείριση: Ιστορικό δεικτών"
+    }
+  ],
+  "web.admin.common.title.tab.metadata": [
+    {
+      "type": 0,
+      "value": "Διαχείριση: Διαχείριση μεταδεδομένων"
     }
   ],
   "web.admin.common.title.tab.nodes": [
@@ -54501,6 +54513,420 @@
       "value": "Επιτυχής σύνδεση με τον πάροχο δεικτών"
     }
   ],
+  "web.admin.metadata.allLibraries": [
+    {
+      "type": 0,
+      "value": "Όλες οι βιβλιοθήκες"
+    }
+  ],
+  "web.admin.metadata.artwork.allLocked": [
+    {
+      "type": 0,
+      "value": "Όλες οι εικόνες είναι κλειδωμένες."
+    }
+  ],
+  "web.admin.metadata.artwork.allLockedShow": [
+    {
+      "type": 0,
+      "value": "Όλες οι εικόνες είναι κλειδωμένες, μαζί με των σεζόν και των επεισοδίων."
+    }
+  ],
+  "web.admin.metadata.artwork.backdrop": [
+    {
+      "type": 0,
+      "value": "Φόντο"
+    }
+  ],
+  "web.admin.metadata.artwork.change": [
+    {
+      "type": 0,
+      "value": "Αλλαγή"
+    }
+  ],
+  "web.admin.metadata.artwork.intro": [
+    {
+      "type": 0,
+      "value": "Κλειδώστε μια εικόνα για να διατηρείται στις ανανεώσεις μεταδεδομένων. Η επιλογή ή η μεταφόρτωση μιας εικόνας την κλειδώνει."
+    }
+  ],
+  "web.admin.metadata.artwork.lockAll": [
+    {
+      "type": 0,
+      "value": "Κλείδωμα όλων των εικόνων"
+    }
+  ],
+  "web.admin.metadata.artwork.logo": [
+    {
+      "type": 0,
+      "value": "Λογότυπο"
+    }
+  ],
+  "web.admin.metadata.artwork.movie": [
+    {
+      "type": 0,
+      "value": "Εικόνες ταινίας"
+    }
+  ],
+  "web.admin.metadata.artwork.none": [
+    {
+      "type": 0,
+      "value": "Καμία"
+    }
+  ],
+  "web.admin.metadata.artwork.poster": [
+    {
+      "type": 0,
+      "value": "Αφίσα"
+    }
+  ],
+  "web.admin.metadata.artwork.seasonBackdrops": [
+    {
+      "type": 0,
+      "value": "Φόντα σεζόν"
+    }
+  ],
+  "web.admin.metadata.artwork.seasonPosters": [
+    {
+      "type": 0,
+      "value": "Αφίσες σεζόν"
+    }
+  ],
+  "web.admin.metadata.artwork.show": [
+    {
+      "type": 0,
+      "value": "Εικόνες σειράς"
+    }
+  ],
+  "web.admin.metadata.artwork.unlockAll": [
+    {
+      "type": 0,
+      "value": "Ξεκλείδωμα όλων των εικόνων"
+    }
+  ],
+  "web.admin.metadata.back": [
+    {
+      "type": 0,
+      "value": "Όλοι οι τίτλοι"
+    }
+  ],
+  "web.admin.metadata.changeArtwork": [
+    {
+      "type": 0,
+      "value": "Αλλαγή εικόνων"
+    }
+  ],
+  "web.admin.metadata.changeStill": [
+    {
+      "type": 0,
+      "value": "Αλλαγή στιγμιότυπου"
+    }
+  ],
+  "web.admin.metadata.count": [
+    {
+      "type": 0,
+      "value": "Τίτλοι: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.countMore": [
+    {
+      "type": 0,
+      "value": "Τίτλοι: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "+"
+    }
+  ],
+  "web.admin.metadata.editEpisode": [
+    {
+      "type": 0,
+      "value": "Επεξεργασία επεισοδίου"
+    }
+  ],
+  "web.admin.metadata.editSeason": [
+    {
+      "type": 0,
+      "value": "Επεξεργασία σεζόν"
+    }
+  ],
+  "web.admin.metadata.empty.body": [
+    {
+      "type": 0,
+      "value": "Επεξεργαστείτε το κείμενο και τις εικόνες του και κλειδώστε ό,τι αλλάζετε, ώστε να διατηρείται σε μια ανανέωση μεταδεδομένων."
+    }
+  ],
+  "web.admin.metadata.empty.title": [
+    {
+      "type": 0,
+      "value": "Επιλέξτε μια ταινία ή σειρά"
+    }
+  ],
+  "web.admin.metadata.episodeCount": [
+    {
+      "type": 0,
+      "value": "Επεισόδια: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.episodeFallback": [
+    {
+      "type": 0,
+      "value": "Επεισόδιο "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    }
+  ],
+  "web.admin.metadata.episodeNumber": [
+    {
+      "type": 0,
+      "value": "Ε"
+    },
+    {
+      "type": 1,
+      "value": "number"
+    }
+  ],
+  "web.admin.metadata.episodes": [
+    {
+      "type": 0,
+      "value": "Επεισόδια"
+    }
+  ],
+  "web.admin.metadata.filter.all": [
+    {
+      "type": 0,
+      "value": "Όλα"
+    }
+  ],
+  "web.admin.metadata.filter.locked": [
+    {
+      "type": 0,
+      "value": "Με κλειδώματα"
+    }
+  ],
+  "web.admin.metadata.filter.missingArtwork": [
+    {
+      "type": 0,
+      "value": "Ελλιπείς εικόνες"
+    }
+  ],
+  "web.admin.metadata.filter.movies": [
+    {
+      "type": 0,
+      "value": "Ταινίες"
+    }
+  ],
+  "web.admin.metadata.filter.shows": [
+    {
+      "type": 0,
+      "value": "Σειρές"
+    }
+  ],
+  "web.admin.metadata.library": [
+    {
+      "type": 0,
+      "value": "Βιβλιοθήκη"
+    }
+  ],
+  "web.admin.metadata.listFailed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η φόρτωση των τίτλων."
+    }
+  ],
+  "web.admin.metadata.loadFailed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η φόρτωση αυτού του τίτλου."
+    }
+  ],
+  "web.admin.metadata.loading": [
+    {
+      "type": 0,
+      "value": "Φόρτωση…"
+    }
+  ],
+  "web.admin.metadata.lock.inheritedHint": [
+    {
+      "type": 0,
+      "value": "Κλειδώθηκε από την επιλογή «Κλείδωμα όλων των εικόνων»"
+    }
+  ],
+  "web.admin.metadata.lock.locked": [
+    {
+      "type": 0,
+      "value": "Κλειδωμένη"
+    }
+  ],
+  "web.admin.metadata.lock.lockedHint": [
+    {
+      "type": 0,
+      "value": "Κλειδωμένη: οι ανανεώσεις διατηρούν αυτή την εικόνα. Κάντε κλικ για ξεκλείδωμα."
+    }
+  ],
+  "web.admin.metadata.lock.slot": [
+    {
+      "type": 0,
+      "value": "Κλείδωμα: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.metadata.lock.still": [
+    {
+      "type": 0,
+      "value": "Κλείδωμα στιγμιότυπου"
+    }
+  ],
+  "web.admin.metadata.lock.stillLockedHint": [
+    {
+      "type": 0,
+      "value": "Κλειδωμένο: οι ανανεώσεις διατηρούν αυτό το στιγμιότυπο. Κάντε κλικ για ξεκλείδωμα."
+    }
+  ],
+  "web.admin.metadata.lock.stillUnlockedHint": [
+    {
+      "type": 0,
+      "value": "Ξεκλείδωτο: μια ανανέωση μπορεί να αντικαταστήσει αυτό το στιγμιότυπο. Κάντε κλικ για κλείδωμα."
+    }
+  ],
+  "web.admin.metadata.lock.unlockedHint": [
+    {
+      "type": 0,
+      "value": "Ξεκλείδωτη: μια ανανέωση μπορεί να αντικαταστήσει αυτή την εικόνα. Κάντε κλικ για κλείδωμα."
+    }
+  ],
+  "web.admin.metadata.lockCount": [
+    {
+      "type": 0,
+      "value": "Κλειδωμένα: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.lockedFields": [
+    {
+      "type": 0,
+      "value": "Κλειδωμένα πεδία: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.noLocks": [
+    {
+      "type": 0,
+      "value": "Κανένα κλειδωμένο πεδίο"
+    }
+  ],
+  "web.admin.metadata.noMatches": [
+    {
+      "type": 0,
+      "value": "Κανένας τίτλος δεν ταιριάζει με αυτά τα φίλτρα."
+    }
+  ],
+  "web.admin.metadata.noOverview": [
+    {
+      "type": 0,
+      "value": "Χωρίς περίληψη."
+    }
+  ],
+  "web.admin.metadata.noSeasons": [
+    {
+      "type": 0,
+      "value": "Αυτή η σειρά δεν έχει ακόμη σεζόν."
+    }
+  ],
+  "web.admin.metadata.openTitle": [
+    {
+      "type": 0,
+      "value": "Άνοιγμα σελίδας τίτλου"
+    }
+  ],
+  "web.admin.metadata.page.subtitle": [
+    {
+      "type": 0,
+      "value": "Επεξεργαστείτε τα στοιχεία και τις εικόνες κάθε ταινίας και σειράς και κλειδώστε ό,τι πρέπει να διατηρείται σε μια ανανέωση."
+    }
+  ],
+  "web.admin.metadata.page.title": [
+    {
+      "type": 0,
+      "value": "Διαχείριση μεταδεδομένων"
+    }
+  ],
+  "web.admin.metadata.refresh": [
+    {
+      "type": 0,
+      "value": "Ανανέωση μεταδεδομένων"
+    }
+  ],
+  "web.admin.metadata.retry": [
+    {
+      "type": 0,
+      "value": "Νέα προσπάθεια"
+    }
+  ],
+  "web.admin.metadata.search": [
+    {
+      "type": 0,
+      "value": "Αναζήτηση τίτλων"
+    }
+  ],
+  "web.admin.metadata.tab.artwork": [
+    {
+      "type": 0,
+      "value": "Εικόνες"
+    }
+  ],
+  "web.admin.metadata.tab.details": [
+    {
+      "type": 0,
+      "value": "Στοιχεία"
+    }
+  ],
+  "web.admin.metadata.tab.seasons": [
+    {
+      "type": 0,
+      "value": "Σεζόν και επεισόδια"
+    }
+  ],
+  "web.admin.metadata.type.movie": [
+    {
+      "type": 0,
+      "value": "Ταινία"
+    }
+  ],
+  "web.admin.metadata.type.show": [
+    {
+      "type": 0,
+      "value": "Σειρά"
+    }
+  ],
+  "web.admin.metadata.unmatched": [
+    {
+      "type": 0,
+      "value": "Χωρίς αντιστοίχιση"
+    }
+  ],
   "web.admin.nodes.backend.devicesInaccessible": [
     {
       "type": 0,
@@ -69554,6 +69980,18 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.description": [
+    {
+      "type": 0,
+      "value": "Πρόσθετες διευθύνσεις μέσω των οποίων οι συσκευές μπορούν να επιχειρήσουν απευθείας σύνδεση σε αυτόν τον διακομιστή: έως οκτώ καταχωρίσεις host:port, χωρισμένες με κόμματα, ως διευθύνσεις IP ή ονόματα DNS. Χρησιμοποιήστε την εξωτερική θύρα που προωθεί ο δρομολογητής ή το τείχος προστασίας σας. Μπορεί να διαφέρει από τη θύρα UDP του ίδιου του διακομιστή."
+    }
+  ],
+  "web.admin.settings.network.direct.announcedEndpoints.label": [
+    {
+      "type": 0,
+      "value": "Ανακοινωμένα τελικά σημεία"
+    }
+  ],
   "web.admin.settings.network.direct.congestionControl": [
     {
       "type": 0,
@@ -69580,12 +70018,6 @@
     {
       "type": 0,
       "value": "Συσκευή"
-    }
-  ],
-  "web.admin.settings.network.direct.connected.empty": [
-    {
-      "type": 0,
-      "value": "Δεν υπάρχει συσκευή με απευθείας σύνδεση."
     }
   ],
   "web.admin.settings.network.direct.connected.emptyOnThisServer": [
@@ -69782,6 +70214,16 @@
       "value": "address"
     }
   ],
+  "web.admin.settings.network.direct.outsideObservedAt": [
+    {
+      "type": 0,
+      "value": "Τελευταία απευθείας σύνδεση από εξωτερικό δίκτυο: "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "web.admin.settings.network.direct.portMapping.description": [
     {
       "type": 0,
@@ -69948,6 +70390,12 @@
     {
       "type": 0,
       "value": "Λείπει η δυνατότητα NET_ADMIN"
+    }
+  ],
+  "web.admin.settings.network.direct.reason.no_outside_peer": [
+    {
+      "type": 0,
+      "value": "Καμία εξωτερική συσκευή τις τελευταίες 7 ημέρες"
     }
   ],
   "web.admin.settings.network.direct.reason.not_allowed": [
@@ -71582,6 +72030,12 @@
       "value": "Προσθήκη καναλιού διακομιστή"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.configureEmail": [
+    {
+      "type": 0,
+      "value": "Ρυθμίσεις email"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.create": [
     {
       "type": 0,
@@ -71656,6 +72110,12 @@
       "value": "Δημοσιεύει συμβάντα για ολόκληρο τον διακομιστή σε ένα κοινόχρηστο κανάλι χωρίς φιλτράρισμα με βάση την πρόσβαση λογαριασμού ή βιβλιοθήκης. Τα URL webhook του Discord δημοσιεύονται ως embed, ενώ τα άλλα URL HTTPS λαμβάνουν υπογεγραμμένο JSON."
     }
   ],
+  "web.admin.settings.notifications.serverChannels.dialogDescriptionEmail": [
+    {
+      "type": 0,
+      "value": "Στέλνει ειδοποιήσεις για προβλήματα πολυμέσων σε μία διεύθυνση email με τις ρυθμίσεις SMTP του διακομιστή."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.disabled": [
     {
       "type": 0,
@@ -71696,16 +72156,64 @@
       "value": "»"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.emailAddress": [
+    {
+      "type": 0,
+      "value": "Διεύθυνση email"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailIssuesOnlyHint": [
+    {
+      "type": 0,
+      "value": "Τα κανάλια email στέλνουν μόνο ειδοποιήσεις για προβλήματα πολυμέσων."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailRequired": [
+    {
+      "type": 0,
+      "value": "Απαιτείται διεύθυνση email"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.empty": [
     {
       "type": 0,
-      "value": "Δεν υπάρχουν ακόμη κανάλια διακομιστή. Δημιουργήστε ένα για να μεταδίδετε νέο περιεχόμενο και δραστηριότητα αιτημάτων."
+      "value": "Δεν υπάρχουν ακόμη κανάλια διακομιστή. Δημιουργήστε ένα για να μεταδίδετε νέο περιεχόμενο, δραστηριότητα αιτημάτων ή προβλήματα πολυμέσων."
     }
   ],
   "web.admin.settings.notifications.serverChannels.enabled": [
     {
       "type": 0,
       "value": "Ενεργό"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueCreated": [
+    {
+      "type": 0,
+      "value": "Αναφέρθηκε πρόβλημα"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueDismissed": [
+    {
+      "type": 0,
+      "value": "Το πρόβλημα απορρίφθηκε"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueReopened": [
+    {
+      "type": 0,
+      "value": "Το πρόβλημα άνοιξε ξανά"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueResolved": [
+    {
+      "type": 0,
+      "value": "Το πρόβλημα επιλύθηκε"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.mediaIssues": [
+    {
+      "type": 0,
+      "value": "Προβλήματα πολυμέσων"
     }
   ],
   "web.admin.settings.notifications.serverChannels.events.mediaRequests": [
@@ -71784,6 +72292,24 @@
       "value": "status"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetails": [
+    {
+      "type": 0,
+      "value": "Συμπερίληψη ονόματος και σημείωσης του χρήστη που έκανε την αναφορά"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsBadge": [
+    {
+      "type": 0,
+      "value": "Περιλαμβάνει στοιχεία αναφέροντος"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsHint": [
+    {
+      "type": 0,
+      "value": "Ανενεργό από προεπιλογή. Αν δεν ενεργοποιηθεί, αποστέλλονται μόνο ο τίτλος, η κατηγορία και η κατάσταση. Όσο είναι ενεργό, οι χρήστες που κάνουν αναφορά ενημερώνονται ότι η αναφορά τους μπορεί να κοινοποιηθεί σε κανάλια ειδοποιήσεων."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.lastFailure": [
     {
       "type": 0,
@@ -71796,6 +72322,42 @@
     {
       "type": 0,
       "value": ". Ελέγξτε το URL του webhook."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmail": [
+    {
+      "type": 0,
+      "value": "Τελευταία αποτυχία: "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". Ελέγξτε τις ρυθμίσεις email και τη διεύθυνση του παραλήπτη."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmailWhen": [
+    {
+      "type": 0,
+      "value": "Τελευταία αποτυχία ("
+    },
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": "): "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". Ελέγξτε τις ρυθμίσεις email και τη διεύθυνση του παραλήπτη."
     }
   ],
   "web.admin.settings.notifications.serverChannels.lastFailureWhen": [
@@ -71864,6 +72426,12 @@
     {
       "type": 0,
       "value": "Αποθήκευση…"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.smtpNotConfigured": [
+    {
+      "type": 0,
+      "value": "Το SMTP δεν έχει ρυθμιστεί. Οι ειδοποιήσεις email θα αναμένουν μέχρι να ρυθμιστεί η αποστολή email."
     }
   ],
   "web.admin.settings.notifications.serverChannels.test": [
@@ -72108,6 +72676,24 @@
           ]
         }
       }
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.type": [
+    {
+      "type": 0,
+      "value": "Τύπος προορισμού"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeEmail": [
+    {
+      "type": 0,
+      "value": "Email"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeWebhook": [
+    {
+      "type": 0,
+      "value": "Webhook (Discord ή γενικό)"
     }
   ],
   "web.admin.settings.notifications.serverChannels.url": [
@@ -83834,6 +84420,18 @@
       "value": "Δείκτες"
     }
   ],
+  "web.admin.shell.nav.page.metadataManager.description": [
+    {
+      "type": 0,
+      "value": "Επεξεργασία στοιχείων και εικόνων κάθε ταινίας και σειράς και κλείδωμά τους έναντι ανανεώσεων"
+    }
+  ],
+  "web.admin.shell.nav.page.metadataManager.label": [
+    {
+      "type": 0,
+      "value": "Διαχείριση μεταδεδομένων"
+    }
+  ],
   "web.admin.shell.nav.page.nodes.description": [
     {
       "type": 0,
@@ -85709,7 +86307,7 @@
   "web.admin.tasks.task.contribute_markers.description": [
     {
       "type": 0,
-      "value": "Στέλνει τις κατάλληλες εισαγωγές και τίτλους τέλους που ανιχνεύθηκαν σε αυτόν τον διακομιστή στους παρόχους με ενεργή την αυτόματη κοινή χρήση, καθώς και τις χειροκίνητες διορθώσεις που δεν ήταν δυνατό να παραδοθούν κατά την αποθήκευση στους παρόχους που δέχονται διορθώσεις."
+      "value": "Στέλνει τις επιλέξιμες εισαγωγές και τους τίτλους τέλους που ανιχνεύθηκαν σε αυτόν τον διακομιστή στους παρόχους με ενεργή την αυτόματη κοινή χρήση και στέλνει ξανά τους χειροκίνητους δείκτες που δεν ήταν δυνατό να παραδοθούν κατά την αποθήκευση."
     }
   ],
   "web.admin.tasks.task.contribute_markers.name": [
@@ -125816,10 +126414,22 @@
       "value": "Ενημερώστε τους διαχειριστές για το πρόβλημα. Οι υπόλοιποι χρήστες αυτού του διακομιστή δεν το βλέπουν."
     }
   ],
+  "web.issues.report.descriptionChannels": [
+    {
+      "type": 0,
+      "value": "Ενημερώστε τους διαχειριστές για το πρόβλημα. Οι υπόλοιποι χρήστες αυτού του διακομιστή δεν το βλέπουν στο Silo, αλλά αποστέλλεται επίσης, μαζί με το όνομά σας, στα κανάλια ειδοποιήσεων που χρησιμοποιούν οι διαχειριστές."
+    }
+  ],
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
       "value": "Ενημερώστε τους διαχειριστές για το πρόβλημα. Οι υπόλοιποι χρήστες αυτού του διακομιστή δεν το βλέπουν. Αποστέλλεται επίσης, μαζί με το όνομά σας, στο σύστημα παρακολούθησης προβλημάτων που χρησιμοποιούν οι διαχειριστές."
+    }
+  ],
+  "web.issues.report.descriptionTrackerAndChannels": [
+    {
+      "type": 0,
+      "value": "Ενημερώστε τους διαχειριστές για το πρόβλημα. Οι υπόλοιποι χρήστες αυτού του διακομιστή δεν το βλέπουν στο Silo, αλλά αποστέλλεται επίσης, μαζί με το όνομά σας, στο σύστημα παρακολούθησης προβλημάτων και στα κανάλια ειδοποιήσεων που χρησιμοποιούν οι διαχειριστές."
     }
   ],
   "web.issues.report.error.disabled": [
@@ -127187,6 +127797,28 @@
       "value": "Διάρκεια (λεπτά)"
     }
   ],
+  "web.item.editMetadata.saveBar.label": [
+    {
+      "type": 0,
+      "value": "Μη αποθηκευμένες αλλαγές στο στοιχείο "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.item.editMetadata.saveBar.saveShort": [
+    {
+      "type": 0,
+      "value": "Αποθήκευση"
+    }
+  ],
+  "web.item.editMetadata.saveBar.title": [
+    {
+      "type": 0,
+      "value": "Μη αποθηκευμένες αλλαγές"
+    }
+  ],
   "web.item.editMetadata.saveChanges": [
     {
       "type": 0,
@@ -128191,6 +128823,12 @@
       "value": "Εφαρμογή αφίσας"
     }
   ],
+  "web.item.images.applyStill": [
+    {
+      "type": 0,
+      "value": "Εφαρμογή στιγμιότυπου"
+    }
+  ],
   "web.item.images.backdrops": [
     {
       "type": 0,
@@ -128261,6 +128899,12 @@
       "value": "Βλέπετε μόνο μία αφίσα; Ελέγξτε για ενημερώσεις των πρόσθετων και ενημερώστε τα πρόσθετα TMDB και TVDB, ώστε να φορτώνονται πλήρεις συλλογές εικόνων για τις σεζόν."
     }
   ],
+  "web.item.images.stills": [
+    {
+      "type": 0,
+      "value": "Στιγμιότυπα"
+    }
+  ],
   "web.item.images.textless": [
     {
       "type": 0,
@@ -128295,6 +128939,12 @@
     {
       "type": 0,
       "value": "Μεταφόρτωση αφίσας"
+    }
+  ],
+  "web.item.images.uploadStill": [
+    {
+      "type": 0,
+      "value": "Μεταφόρτωση στιγμιότυπου"
     }
   ],
   "web.item.images.uploading": [
@@ -130689,6 +131339,18 @@
     {
       "type": 0,
       "value": "Αποτυχία αποθήκευσης δεικτών"
+    }
+  ],
+  "web.metadataManager.page.subtitle": [
+    {
+      "type": 0,
+      "value": "Επεξεργαστείτε τα στοιχεία των ταινιών και των σειρών στις βιβλιοθήκες σας και κλειδώστε ό,τι πρέπει να διατηρείται σε μια ανανέωση."
+    }
+  ],
+  "web.metadataManager.page.title": [
+    {
+      "type": 0,
+      "value": "Διαχείριση μεταδεδομένων"
     }
   ],
   "web.notifications.inbox.dayOlder": [
@@ -145600,13 +146262,13 @@
   "web.settings.notifications.episodes.enableHint": [
     {
       "type": 0,
-      "value": "Γενικός διακόπτης για αυτό το προφίλ"
+      "value": "Γενικός διακόπτης για αυτό το προφίλ, μαζί με τις ενημερώσεις για προβλήματα που αναφέρατε"
     }
   ],
   "web.settings.notifications.episodes.nextUpDescription": [
     {
       "type": 0,
-      "value": "Λάβετε ειδοποίηση όταν φτάνει νέο επεισόδιο μιας σειράς της οποίας έχετε δει όλα τα επεισόδια ή όταν φτάνει ένα στοιχείο που προσθέσατε στη λίστα παρακολούθησης ή ζητήσατε."
+      "value": "Λάβετε ειδοποίηση όταν φτάνει νέο επεισόδιο μιας σειράς της οποίας έχετε δει όλα τα επεισόδια, όταν φτάνει ένα στοιχείο που προσθέσατε στη λίστα παρακολούθησης ή ζητήσατε ή όταν ένας διαχειριστής ενημερώνει ένα πρόβλημα πολυμέσων που αναφέρατε."
     }
   ],
   "web.settings.notifications.episodes.seriesLink": [
@@ -145887,6 +146549,12 @@
     {
       "type": 0,
       "value": "Αγαπημένα"
+    }
+  ],
+  "web.settings.notifications.reason.issues": [
+    {
+      "type": 0,
+      "value": "Προβλήματα που αναφέρατε"
     }
   ],
   "web.settings.notifications.reason.nextUp": [
@@ -154241,6 +154909,12 @@
     {
       "type": 0,
       "value": "Κύρια πλοήγηση"
+    }
+  ],
+  "web.shell.sidebar.metadataManager": [
+    {
+      "type": 0,
+      "value": "Διαχείριση μεταδεδομένων"
     }
   ],
   "web.shell.sidebar.notifications": [

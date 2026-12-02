@@ -32690,6 +32690,12 @@
       "value": "היסטוריית סימונים"
     }
   ],
+  "web.admin.common.title.header.metadata": [
+    {
+      "type": 0,
+      "value": "ניהול מטא-נתונים"
+    }
+  ],
   "web.admin.common.title.header.nodes": [
     {
       "type": 0,
@@ -32892,6 +32898,12 @@
     {
       "type": 0,
       "value": "ניהול – היסטוריית סימונים"
+    }
+  ],
+  "web.admin.common.title.tab.metadata": [
+    {
+      "type": 0,
+      "value": "ניהול מערכת – ניהול מטא-נתונים"
     }
   ],
   "web.admin.common.title.tab.nodes": [
@@ -59755,6 +59767,420 @@
       "value": "החיבור לספק הסמנים הצליח"
     }
   ],
+  "web.admin.metadata.allLibraries": [
+    {
+      "type": 0,
+      "value": "כל הספריות"
+    }
+  ],
+  "web.admin.metadata.artwork.allLocked": [
+    {
+      "type": 0,
+      "value": "כל התמונות נעולות."
+    }
+  ],
+  "web.admin.metadata.artwork.allLockedShow": [
+    {
+      "type": 0,
+      "value": "כל התמונות נעולות, כולל העונות והפרקים."
+    }
+  ],
+  "web.admin.metadata.artwork.backdrop": [
+    {
+      "type": 0,
+      "value": "תמונת רקע"
+    }
+  ],
+  "web.admin.metadata.artwork.change": [
+    {
+      "type": 0,
+      "value": "החלפה"
+    }
+  ],
+  "web.admin.metadata.artwork.intro": [
+    {
+      "type": 0,
+      "value": "אפשר לנעול תמונה כדי לשמור עליה בעת רענון המטא-נתונים. בחירה או העלאה של תמונה נועלת אותה."
+    }
+  ],
+  "web.admin.metadata.artwork.lockAll": [
+    {
+      "type": 0,
+      "value": "נעילת כל התמונות"
+    }
+  ],
+  "web.admin.metadata.artwork.logo": [
+    {
+      "type": 0,
+      "value": "לוגו"
+    }
+  ],
+  "web.admin.metadata.artwork.movie": [
+    {
+      "type": 0,
+      "value": "תמונות הסרט"
+    }
+  ],
+  "web.admin.metadata.artwork.none": [
+    {
+      "type": 0,
+      "value": "אין"
+    }
+  ],
+  "web.admin.metadata.artwork.poster": [
+    {
+      "type": 0,
+      "value": "פוסטר"
+    }
+  ],
+  "web.admin.metadata.artwork.seasonBackdrops": [
+    {
+      "type": 0,
+      "value": "תמונות רקע של העונות"
+    }
+  ],
+  "web.admin.metadata.artwork.seasonPosters": [
+    {
+      "type": 0,
+      "value": "פוסטרים של העונות"
+    }
+  ],
+  "web.admin.metadata.artwork.show": [
+    {
+      "type": 0,
+      "value": "תמונות הסדרה"
+    }
+  ],
+  "web.admin.metadata.artwork.unlockAll": [
+    {
+      "type": 0,
+      "value": "ביטול הנעילה של כל התמונות"
+    }
+  ],
+  "web.admin.metadata.back": [
+    {
+      "type": 0,
+      "value": "כל הפריטים"
+    }
+  ],
+  "web.admin.metadata.changeArtwork": [
+    {
+      "type": 0,
+      "value": "החלפת תמונות"
+    }
+  ],
+  "web.admin.metadata.changeStill": [
+    {
+      "type": 0,
+      "value": "החלפת תמונת הפרק"
+    }
+  ],
+  "web.admin.metadata.count": [
+    {
+      "type": 0,
+      "value": "פריטים: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.countMore": [
+    {
+      "type": 0,
+      "value": "פריטים: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "+"
+    }
+  ],
+  "web.admin.metadata.editEpisode": [
+    {
+      "type": 0,
+      "value": "עריכת הפרק"
+    }
+  ],
+  "web.admin.metadata.editSeason": [
+    {
+      "type": 0,
+      "value": "עריכת העונה"
+    }
+  ],
+  "web.admin.metadata.empty.body": [
+    {
+      "type": 0,
+      "value": "אפשר לערוך את הטקסט והתמונות שלו, ולנעול את מה שמשנים כדי שרענון המטא-נתונים ישמור עליו."
+    }
+  ],
+  "web.admin.metadata.empty.title": [
+    {
+      "type": 0,
+      "value": "יש לבחור סרט או סדרה"
+    }
+  ],
+  "web.admin.metadata.episodeCount": [
+    {
+      "type": 0,
+      "value": "פרקים: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.episodeFallback": [
+    {
+      "type": 0,
+      "value": "פרק "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    }
+  ],
+  "web.admin.metadata.episodeNumber": [
+    {
+      "type": 0,
+      "value": "פ"
+    },
+    {
+      "type": 1,
+      "value": "number"
+    }
+  ],
+  "web.admin.metadata.episodes": [
+    {
+      "type": 0,
+      "value": "פרקים"
+    }
+  ],
+  "web.admin.metadata.filter.all": [
+    {
+      "type": 0,
+      "value": "הכול"
+    }
+  ],
+  "web.admin.metadata.filter.locked": [
+    {
+      "type": 0,
+      "value": "עם נעילות"
+    }
+  ],
+  "web.admin.metadata.filter.missingArtwork": [
+    {
+      "type": 0,
+      "value": "תמונות חסרות"
+    }
+  ],
+  "web.admin.metadata.filter.movies": [
+    {
+      "type": 0,
+      "value": "סרטים"
+    }
+  ],
+  "web.admin.metadata.filter.shows": [
+    {
+      "type": 0,
+      "value": "סדרות"
+    }
+  ],
+  "web.admin.metadata.library": [
+    {
+      "type": 0,
+      "value": "ספרייה"
+    }
+  ],
+  "web.admin.metadata.listFailed": [
+    {
+      "type": 0,
+      "value": "לא ניתן היה לטעון את הפריטים."
+    }
+  ],
+  "web.admin.metadata.loadFailed": [
+    {
+      "type": 0,
+      "value": "לא ניתן היה לטעון את הפריט הזה."
+    }
+  ],
+  "web.admin.metadata.loading": [
+    {
+      "type": 0,
+      "value": "בטעינה…"
+    }
+  ],
+  "web.admin.metadata.lock.inheritedHint": [
+    {
+      "type": 0,
+      "value": "ננעל על ידי ”נעילת כל התמונות”"
+    }
+  ],
+  "web.admin.metadata.lock.locked": [
+    {
+      "type": 0,
+      "value": "נעול"
+    }
+  ],
+  "web.admin.metadata.lock.lockedHint": [
+    {
+      "type": 0,
+      "value": "נעול: רענונים ישמרו על התמונה הזו. אפשר ללחוץ כדי לבטל את הנעילה."
+    }
+  ],
+  "web.admin.metadata.lock.slot": [
+    {
+      "type": 0,
+      "value": "נעילה: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.metadata.lock.still": [
+    {
+      "type": 0,
+      "value": "נעילת תמונת הפרק"
+    }
+  ],
+  "web.admin.metadata.lock.stillLockedHint": [
+    {
+      "type": 0,
+      "value": "נעול: רענונים ישמרו על תמונת הפרק הזו. אפשר ללחוץ כדי לבטל את הנעילה."
+    }
+  ],
+  "web.admin.metadata.lock.stillUnlockedHint": [
+    {
+      "type": 0,
+      "value": "לא נעול: רענון עשוי להחליף את תמונת הפרק הזו. אפשר ללחוץ כדי לנעול."
+    }
+  ],
+  "web.admin.metadata.lock.unlockedHint": [
+    {
+      "type": 0,
+      "value": "לא נעול: רענון עשוי להחליף את התמונה הזו. אפשר ללחוץ כדי לנעול."
+    }
+  ],
+  "web.admin.metadata.lockCount": [
+    {
+      "type": 0,
+      "value": "נעולים: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.lockedFields": [
+    {
+      "type": 0,
+      "value": "שדות נעולים: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.noLocks": [
+    {
+      "type": 0,
+      "value": "אין שדות נעולים"
+    }
+  ],
+  "web.admin.metadata.noMatches": [
+    {
+      "type": 0,
+      "value": "אין פריטים שתואמים למסננים האלה."
+    }
+  ],
+  "web.admin.metadata.noOverview": [
+    {
+      "type": 0,
+      "value": "אין תקציר."
+    }
+  ],
+  "web.admin.metadata.noSeasons": [
+    {
+      "type": 0,
+      "value": "לסדרה הזו עדיין אין עונות."
+    }
+  ],
+  "web.admin.metadata.openTitle": [
+    {
+      "type": 0,
+      "value": "פתיחת דף הפריט"
+    }
+  ],
+  "web.admin.metadata.page.subtitle": [
+    {
+      "type": 0,
+      "value": "עריכת הפרטים והתמונות של כל סרט וסדרה, ונעילת מה שרענון צריך לשמור."
+    }
+  ],
+  "web.admin.metadata.page.title": [
+    {
+      "type": 0,
+      "value": "ניהול מטא-נתונים"
+    }
+  ],
+  "web.admin.metadata.refresh": [
+    {
+      "type": 0,
+      "value": "רענון המטא-נתונים"
+    }
+  ],
+  "web.admin.metadata.retry": [
+    {
+      "type": 0,
+      "value": "ניסיון חוזר"
+    }
+  ],
+  "web.admin.metadata.search": [
+    {
+      "type": 0,
+      "value": "חיפוש פריטים"
+    }
+  ],
+  "web.admin.metadata.tab.artwork": [
+    {
+      "type": 0,
+      "value": "תמונות"
+    }
+  ],
+  "web.admin.metadata.tab.details": [
+    {
+      "type": 0,
+      "value": "פרטים"
+    }
+  ],
+  "web.admin.metadata.tab.seasons": [
+    {
+      "type": 0,
+      "value": "עונות ופרקים"
+    }
+  ],
+  "web.admin.metadata.type.movie": [
+    {
+      "type": 0,
+      "value": "סרט"
+    }
+  ],
+  "web.admin.metadata.type.show": [
+    {
+      "type": 0,
+      "value": "סדרה"
+    }
+  ],
+  "web.admin.metadata.unmatched": [
+    {
+      "type": 0,
+      "value": "לא הותאם"
+    }
+  ],
   "web.admin.nodes.backend.devicesInaccessible": [
     {
       "type": 0,
@@ -75833,6 +76259,18 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.description": [
+    {
+      "type": 0,
+      "value": "כתובות נוספות שמכשירים יכולים לנסות כדי להגיע לשרת הזה ישירות: עד שמונה רשומות host:port, מופרדות בפסיקים, ככתובות IP או כשמות DNS. יש להשתמש ביציאה החיצונית שהנתב או חומת האש מעבירים; היא יכולה להיות שונה מיציאת ה-UDP של השרת עצמו."
+    }
+  ],
+  "web.admin.settings.network.direct.announcedEndpoints.label": [
+    {
+      "type": 0,
+      "value": "נקודות קצה מוכרזות"
+    }
+  ],
   "web.admin.settings.network.direct.congestionControl": [
     {
       "type": 0,
@@ -75859,12 +76297,6 @@
     {
       "type": 0,
       "value": "מכשיר"
-    }
-  ],
-  "web.admin.settings.network.direct.connected.empty": [
-    {
-      "type": 0,
-      "value": "אין מכשיר שמחובר ישירות."
     }
   ],
   "web.admin.settings.network.direct.connected.emptyOnThisServer": [
@@ -76061,6 +76493,16 @@
       "value": "address"
     }
   ],
+  "web.admin.settings.network.direct.outsideObservedAt": [
+    {
+      "type": 0,
+      "value": "החיבור הישיר האחרון מבחוץ: "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "web.admin.settings.network.direct.portMapping.description": [
     {
       "type": 0,
@@ -76227,6 +76669,12 @@
     {
       "type": 0,
       "value": "חסרה יכולת NET_ADMIN"
+    }
+  ],
+  "web.admin.settings.network.direct.reason.no_outside_peer": [
+    {
+      "type": 0,
+      "value": "אין מכשיר חיצוני ב-7 הימים האחרונים"
     }
   ],
   "web.admin.settings.network.direct.reason.not_allowed": [
@@ -77861,6 +78309,12 @@
       "value": "הוספת ערוץ שרת"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.configureEmail": [
+    {
+      "type": 0,
+      "value": "הגדרות אימייל"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.create": [
     {
       "type": 0,
@@ -77935,6 +78389,12 @@
       "value": "פרסום אירועים ברמת השרת כולו בערוץ משותף, ללא סינון לפי חשבון או לפי גישה לספריות. כתובות URL של webhook ב-Discord מפורסמות כהטמעות; כתובות HTTPS אחרות מקבלות JSON חתום."
     }
   ],
+  "web.admin.settings.notifications.serverChannels.dialogDescriptionEmail": [
+    {
+      "type": 0,
+      "value": "שליחת התראות על בעיות במדיה לכתובת אימייל אחת באמצעות הגדרות ה-SMTP של השרת."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.disabled": [
     {
       "type": 0,
@@ -77975,16 +78435,64 @@
       "value": "”"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.emailAddress": [
+    {
+      "type": 0,
+      "value": "כתובת אימייל"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailIssuesOnlyHint": [
+    {
+      "type": 0,
+      "value": "ערוצי אימייל שולחים רק התראות על בעיות במדיה."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailRequired": [
+    {
+      "type": 0,
+      "value": "נדרשת כתובת אימייל"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.empty": [
     {
       "type": 0,
-      "value": "אין עדיין ערוצי שרת. אפשר ליצור ערוץ כדי לפרסם תוכן חדש ופעילות של בקשות."
+      "value": "אין עדיין ערוצי שרת. אפשר ליצור ערוץ כדי לפרסם תוכן חדש, פעילות של בקשות או בעיות במדיה."
     }
   ],
   "web.admin.settings.notifications.serverChannels.enabled": [
     {
       "type": 0,
       "value": "מופעל"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueCreated": [
+    {
+      "type": 0,
+      "value": "בעיה דווחה"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueDismissed": [
+    {
+      "type": 0,
+      "value": "בעיה נדחתה"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueReopened": [
+    {
+      "type": 0,
+      "value": "בעיה נפתחה מחדש"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueResolved": [
+    {
+      "type": 0,
+      "value": "בעיה נפתרה"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.mediaIssues": [
+    {
+      "type": 0,
+      "value": "בעיות במדיה"
     }
   ],
   "web.admin.settings.notifications.serverChannels.events.mediaRequests": [
@@ -78063,6 +78571,24 @@
       "value": "status"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetails": [
+    {
+      "type": 0,
+      "value": "הכללת שם המדווח וההערה"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsBadge": [
+    {
+      "type": 0,
+      "value": "כולל את פרטי המדווח"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsHint": [
+    {
+      "type": 0,
+      "value": "כבוי כברירת מחדל. כל עוד האפשרות לא מופעלת, נשלחים רק שם הפריט, הקטגוריה והסטטוס. כשהאפשרות מופעלת, המדווחים מקבלים הודעה שהדיווח שלהם עשוי להיות משותף עם ערוצי התראות."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.lastFailure": [
     {
       "type": 0,
@@ -78075,6 +78601,42 @@
     {
       "type": 0,
       "value": ". יש לבדוק את כתובת ה-URL של ה-webhook."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmail": [
+    {
+      "type": 0,
+      "value": "הכשל האחרון: "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". יש לבדוק את הגדרות האימייל ואת כתובת הנמען."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmailWhen": [
+    {
+      "type": 0,
+      "value": "הכשל האחרון "
+    },
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". יש לבדוק את הגדרות האימייל ואת כתובת הנמען."
     }
   ],
   "web.admin.settings.notifications.serverChannels.lastFailureWhen": [
@@ -78143,6 +78705,12 @@
     {
       "type": 0,
       "value": "מתבצעת שמירה…"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.smtpNotConfigured": [
+    {
+      "type": 0,
+      "value": "שירות ה-SMTP לא מוגדר. התראות האימייל ימתינו עד שתוגדר שליחת אימייל."
     }
   ],
   "web.admin.settings.notifications.serverChannels.test": [
@@ -78387,6 +78955,24 @@
           ]
         }
       }
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.type": [
+    {
+      "type": 0,
+      "value": "סוג היעד"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeEmail": [
+    {
+      "type": 0,
+      "value": "אימייל"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeWebhook": [
+    {
+      "type": 0,
+      "value": "webhook (Discord או כללי)"
     }
   ],
   "web.admin.settings.notifications.serverChannels.url": [
@@ -90332,6 +90918,18 @@
       "value": "סימונים"
     }
   ],
+  "web.admin.shell.nav.page.metadataManager.description": [
+    {
+      "type": 0,
+      "value": "עריכת הפרטים והתמונות של כל סרט וסדרה, ונעילתם מפני רענונים"
+    }
+  ],
+  "web.admin.shell.nav.page.metadataManager.label": [
+    {
+      "type": 0,
+      "value": "ניהול מטא-נתונים"
+    }
+  ],
   "web.admin.shell.nav.page.nodes.description": [
     {
       "type": 0,
@@ -92278,7 +92876,7 @@
   "web.admin.tasks.task.contribute_markers.description": [
     {
       "type": 0,
-      "value": "שליחת פתיחים וקרדיטים מתאימים שזוהו בשרת הזה לספקים שהשיתוף האוטומטי מופעל אצלם, ושליחת תיקונים ידניים ששמירה לא הצליחה למסור לספקים שמקבלים תיקונים."
+      "value": "שליחת פתיחים וקרדיטים מתאימים שזוהו בשרת הזה לספקים שהשיתוף האוטומטי מופעל אצלם, ושליחה חוזרת של סימונים ידניים שלא נמסרו בעת השמירה."
     }
   ],
   "web.admin.tasks.task.contribute_markers.name": [
@@ -135016,10 +135614,22 @@
       "value": "אפשר לספר למנהלים מה הבעיה. משתמשים אחרים בשרת הזה לא רואים את הדיווח."
     }
   ],
+  "web.issues.report.descriptionChannels": [
+    {
+      "type": 0,
+      "value": "אפשר לספר למנהלים מה הבעיה. משתמשים אחרים בשרת הזה לא רואים את הדיווח ב-Silo, אבל הדיווח נשלח גם, יחד עם השם שלך, לערוצי ההתראות שבהם המנהלים משתמשים."
+    }
+  ],
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
       "value": "אפשר לספר למנהלים מה הבעיה. משתמשים אחרים בשרת הזה לא רואים את הדיווח. הדיווח נשלח גם, יחד עם השם שלך, למערכת מעקב הבעיות שבה המנהלים משתמשים."
+    }
+  ],
+  "web.issues.report.descriptionTrackerAndChannels": [
+    {
+      "type": 0,
+      "value": "אפשר לספר למנהלים מה הבעיה. משתמשים אחרים בשרת הזה לא רואים את הדיווח ב-Silo, אבל הדיווח נשלח גם, יחד עם השם שלך, למערכת מעקב הבעיות ולערוצי ההתראות שבהם המנהלים משתמשים."
     }
   ],
   "web.issues.report.error.disabled": [
@@ -136442,6 +137052,28 @@
       "value": "משך (דק׳)"
     }
   ],
+  "web.item.editMetadata.saveBar.label": [
+    {
+      "type": 0,
+      "value": "שינויים שלא נשמרו בפריט "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.item.editMetadata.saveBar.saveShort": [
+    {
+      "type": 0,
+      "value": "שמירה"
+    }
+  ],
+  "web.item.editMetadata.saveBar.title": [
+    {
+      "type": 0,
+      "value": "שינויים שלא נשמרו"
+    }
+  ],
   "web.item.editMetadata.saveChanges": [
     {
       "type": 0,
@@ -137506,6 +138138,12 @@
       "value": "החלת פוסטר"
     }
   ],
+  "web.item.images.applyStill": [
+    {
+      "type": 0,
+      "value": "החלת תמונת פרק"
+    }
+  ],
   "web.item.images.backdrops": [
     {
       "type": 0,
@@ -137576,6 +138214,12 @@
       "value": "מוצג רק פוסטר אחד? יש לבדוק אם יש עדכונים לתוספים ולעדכן את TMDB ואת TVDB כדי לטעון גלריות מלאות של תמונות העונה."
     }
   ],
+  "web.item.images.stills": [
+    {
+      "type": 0,
+      "value": "תמונות פרק"
+    }
+  ],
   "web.item.images.textless": [
     {
       "type": 0,
@@ -137610,6 +138254,12 @@
     {
       "type": 0,
       "value": "העלאת פוסטר"
+    }
+  ],
+  "web.item.images.uploadStill": [
+    {
+      "type": 0,
+      "value": "העלאת תמונת פרק"
     }
   ],
   "web.item.images.uploading": [
@@ -140118,6 +140768,18 @@
     {
       "type": 0,
       "value": "שמירת הסמנים נכשלה"
+    }
+  ],
+  "web.metadataManager.page.subtitle": [
+    {
+      "type": 0,
+      "value": "עריכת הפרטים של הסרטים והסדרות בספריות שלך, ונעילת מה שרענון צריך לשמור."
+    }
+  ],
+  "web.metadataManager.page.title": [
+    {
+      "type": 0,
+      "value": "ניהול מטא-נתונים"
     }
   ],
   "web.notifications.inbox.dayOlder": [
@@ -155648,13 +156310,13 @@
   "web.settings.notifications.episodes.enableHint": [
     {
       "type": 0,
-      "value": "מתג ראשי לפרופיל הזה"
+      "value": "מתג ראשי לפרופיל הזה, כולל עדכונים על בעיות שדווחו"
     }
   ],
   "web.settings.notifications.episodes.nextUpDescription": [
     {
       "type": 0,
-      "value": "קבלת התראה כשמגיע פרק חדש של סדרה שצפית בכל הפרקים שלה עד כה, או כשמגיע פריט שהוספת לרשימת הצפייה או ביקשת."
+      "value": "קבלת התראה כשמגיע פרק חדש של סדרה שצפית בכל הפרקים שלה עד כה, כשמגיע פריט שהוספת לרשימת הצפייה או ביקשת, או כשמנהל מעדכן בעיה במדיה שדיווחת עליה."
     }
   ],
   "web.settings.notifications.episodes.seriesLink": [
@@ -155935,6 +156597,12 @@
     {
       "type": 0,
       "value": "מועדפים"
+    }
+  ],
+  "web.settings.notifications.reason.issues": [
+    {
+      "type": 0,
+      "value": "בעיות שדווחו"
     }
   ],
   "web.settings.notifications.reason.nextUp": [
@@ -164513,6 +165181,12 @@
     {
       "type": 0,
       "value": "ניווט ראשי"
+    }
+  ],
+  "web.shell.sidebar.metadataManager": [
+    {
+      "type": 0,
+      "value": "ניהול מטא-נתונים"
     }
   ],
   "web.shell.sidebar.notifications": [

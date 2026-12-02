@@ -38348,6 +38348,13 @@
             ],
             "type": "string"
           },
+          "observed_at": {
+            "description": "RFC 3339 instant in UTC with millisecond precision",
+            "format": "date-time",
+            "pattern": "^(?:[1-9][0-9]{3}|0[1-9][0-9]{2}|00[1-9][0-9]|000[2-9])-",
+            "patternDescription": "a non-zero RFC 3339 instant",
+            "type": "string"
+          },
           "reason": {
             "enum": [
               "disabled",
@@ -38371,7 +38378,8 @@
               "udp_port_invalid",
               "udp_port_bind_failed",
               "engine_start_failed",
-              "state_store_unavailable"
+              "state_store_unavailable",
+              "no_outside_peer"
             ],
             "type": "string"
           },

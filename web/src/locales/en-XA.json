@@ -75952,6 +75952,18 @@
       "value": "~~~~⟧"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.description": [
+    {
+      "type": 0,
+      "value": "⟦Éẋţŕå åđđŕéššéš đéṽîçéš çåñ ţŕý ţö ŕéåçĥ ţĥîš šéŕṽéŕ đîŕéçţļý: ûþ ţö éîĝĥţ ĥöšţ:þöŕţ éñţŕîéš, šéþåŕåţéđ ƀý çöɱɱåš, åš ÎÞ åđđŕéššéš öŕ ĐÑŠ ñåɱéš. Ûšé ţĥé öûţšîđé þöŕţ ýöûŕ ŕöûţéŕ öŕ ƒîŕéŵåļļ ƒöŕŵåŕđš; îţ çåñ đîƒƒéŕ ƒŕöɱ ţĥé šéŕṽéŕ'š öŵñ ÛĐÞ þöŕţ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.network.direct.announcedEndpoints.label": [
+    {
+      "type": 0,
+      "value": "⟦Åññöûñçéđ éñđþöîñţš~~~~~~~~⟧"
+    }
+  ],
   "web.admin.settings.network.direct.congestionControl": [
     {
       "type": 0,
@@ -75982,12 +75994,6 @@
     {
       "type": 0,
       "value": "⟦Đéṽîçé~~~⟧"
-    }
-  ],
-  "web.admin.settings.network.direct.connected.empty": [
-    {
-      "type": 0,
-      "value": "⟦Ñö đéṽîçé îš çöññéçţéđ đîŕéçţļý.~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.settings.network.direct.connected.emptyOnThisServer": [
@@ -76204,6 +76210,20 @@
       "value": "~~~~~~~~~~⟧"
     }
   ],
+  "web.admin.settings.network.direct.outsideObservedAt": [
+    {
+      "type": 0,
+      "value": "⟦Ļåšţ đîŕéçţ çöññéçţîöñ ƒŕöɱ öûţšîđé: "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~~~~~~~~~~⟧"
+    }
+  ],
   "web.admin.settings.network.direct.portMapping.description": [
     {
       "type": 0,
@@ -76374,6 +76394,12 @@
     {
       "type": 0,
       "value": "⟦ÑÉŢ_ÅĐṀÎÑ çåþåƀîļîţý ɱîššîñĝ~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.network.direct.reason.no_outside_peer": [
+    {
+      "type": 0,
+      "value": "⟦Ñö öûţšîđé đéṽîçé îñ ţĥé ļåšţ 7 đåýš~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.settings.network.direct.reason.not_allowed": [
@@ -78084,6 +78110,12 @@
       "value": "⟦Åđđ šéŕṽéŕ çĥåññéļ~~~~~~~~⟧"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.configureEmail": [
+    {
+      "type": 0,
+      "value": "⟦Éɱåîļ šéţţîñĝš~~~~~~⟧"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.create": [
     {
       "type": 0,
@@ -78162,6 +78194,12 @@
       "value": "⟦Þöšţš šéŕṽéŕ-ŵîđé éṽéñţš ţö å šĥåŕéđ çĥåññéļ ŵîţĥöûţ ƒîļţéŕîñĝ ƀý åççöûñţ öŕ ļîƀŕåŕý åççéšš. Đîšçöŕđ ŵéƀĥööķ ÛŔĻš þöšţ åš éɱƀéđš; öţĥéŕ ĤŢŢÞŠ ÛŔĻš ŕéçéîṽé šîĝñéđ ĴŠÖÑ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.dialogDescriptionEmail": [
+    {
+      "type": 0,
+      "value": "⟦Šéñđš ɱéđîå îššûé åļéŕţš ţö öñé éɱåîļ åđđŕéšš ûšîñĝ ţĥé šéŕṽéŕ’š ŠṀŢÞ šéţţîñĝš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.disabled": [
     {
       "type": 0,
@@ -78202,16 +78240,64 @@
       "value": "\"~~~⟧"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.emailAddress": [
+    {
+      "type": 0,
+      "value": "⟦Éɱåîļ åđđŕéšš~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailIssuesOnlyHint": [
+    {
+      "type": 0,
+      "value": "⟦Éɱåîļ çĥåññéļš đéļîṽéŕ ɱéđîå îššûé åļéŕţš öñļý.~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailRequired": [
+    {
+      "type": 0,
+      "value": "⟦Åñ éɱåîļ åđđŕéšš îš ŕéǫûîŕéđ~~~~~~~~~~~~⟧"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.empty": [
     {
       "type": 0,
-      "value": "⟦Ñö šéŕṽéŕ çĥåññéļš ýéţ. Çŕéåţé öñé ţö ƀŕöåđçåšţ ñéŵ çöñţéñţ åñđ ŕéǫûéšţ åçţîṽîţý.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+      "value": "⟦Ñö šéŕṽéŕ çĥåññéļš ýéţ. Çŕéåţé öñé ţö ƀŕöåđçåšţ ñéŵ çöñţéñţ, ŕéǫûéšţ åçţîṽîţý, öŕ ɱéđîå îššûéš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.settings.notifications.serverChannels.enabled": [
     {
       "type": 0,
       "value": "⟦Éñåƀļéđ~~~⟧"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueCreated": [
+    {
+      "type": 0,
+      "value": "⟦Îššûé ŕéþöŕţéđ~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueDismissed": [
+    {
+      "type": 0,
+      "value": "⟦Îššûé đîšɱîššéđ~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueReopened": [
+    {
+      "type": 0,
+      "value": "⟦Îššûé ŕéöþéñéđ~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueResolved": [
+    {
+      "type": 0,
+      "value": "⟦Îššûé ŕéšöļṽéđ~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.mediaIssues": [
+    {
+      "type": 0,
+      "value": "⟦Ṁéđîå îššûéš~~~~~⟧"
     }
   ],
   "web.admin.settings.notifications.serverChannels.events.mediaRequests": [
@@ -78294,6 +78380,24 @@
       "value": "~~⟧"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetails": [
+    {
+      "type": 0,
+      "value": "⟦Îñçļûđé ŕéþöŕţéŕ ñåɱé åñđ ñöţé~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsBadge": [
+    {
+      "type": 0,
+      "value": "⟦Îñçļûđéš ŕéþöŕţéŕ đéţåîļš~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsHint": [
+    {
+      "type": 0,
+      "value": "⟦Öƒƒ ƀý đéƒåûļţ. Šéñđš öñļý ţĥé ţîţļé, çåţéĝöŕý, åñđ šţåţûš ûñļéšš ţûŕñéđ öñ. Ŵĥîļé öñ, ŕéþöŕţéŕš åŕé ţöļđ ţĥéîŕ ŕéþöŕţ ɱåý ƀé šĥåŕéđ ŵîţĥ ñöţîƒîçåţîöñ çĥåññéļš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.lastFailure": [
     {
       "type": 0,
@@ -78306,6 +78410,42 @@
     {
       "type": 0,
       "value": ". Çĥéçķ ţĥé ŵéƀĥööķ ÛŔĻ.~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmail": [
+    {
+      "type": 0,
+      "value": "⟦Ļåšţ ƒåîļûŕé: "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". Çĥéçķ éɱåîļ šéţţîñĝš åñđ ţĥé ŕéçîþîéñţ åđđŕéšš.~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmailWhen": [
+    {
+      "type": 0,
+      "value": "⟦Ļåšţ ƒåîļûŕé "
+    },
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". Çĥéçķ éɱåîļ šéţţîñĝš åñđ ţĥé ŕéçîþîéñţ åđđŕéšš.~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.settings.notifications.serverChannels.lastFailureWhen": [
@@ -78378,6 +78518,12 @@
     {
       "type": 0,
       "value": "⟦Šåṽîñĝ…~~~⟧"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.smtpNotConfigured": [
+    {
+      "type": 0,
+      "value": "⟦ŠṀŢÞ îš ñöţ çöñƒîĝûŕéđ. Éɱåîļ åļéŕţš ŵîļļ ŵåîţ ûñţîļ éɱåîļ đéļîṽéŕý îš šéţ ûþ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.settings.notifications.serverChannels.test": [
@@ -78638,6 +78784,24 @@
     {
       "type": 0,
       "value": "~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.type": [
+    {
+      "type": 0,
+      "value": "⟦Đéšţîñåţîöñ ţýþé~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeEmail": [
+    {
+      "type": 0,
+      "value": "⟦Éɱåîļ~~⟧"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeWebhook": [
+    {
+      "type": 0,
+      "value": "⟦Ŵéƀĥööķ (Đîšçöŕđ öŕ ĝéñéŕîç)~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.settings.notifications.serverChannels.url": [
@@ -93183,7 +93347,7 @@
   "web.admin.tasks.task.contribute_markers.description": [
     {
       "type": 0,
-      "value": "⟦Šéñđš éļîĝîƀļé îñţŕöš åñđ çŕéđîţš đéţéçţéđ öñ ţĥîš šéŕṽéŕ ţö þŕöṽîđéŕš ŵîţĥ åûţöɱåţîç šĥåŕîñĝ éñåƀļéđ, åñđ ɱåñûåļ çöŕŕéçţîöñš å šåṽé çöûļđ ñöţ đéļîṽéŕ ţö þŕöṽîđéŕš ţĥåţ åççéþţ çöŕŕéçţîöñš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+      "value": "⟦Šéñđš éļîĝîƀļé îñţŕöš åñđ çŕéđîţš đéţéçţéđ öñ ţĥîš šéŕṽéŕ ţö þŕöṽîđéŕš ŵîţĥ åûţöɱåţîç šĥåŕîñĝ éñåƀļéđ, åñđ ŕéšéñđš ɱåñûåļ ɱåŕķéŕš å šåṽé çöûļđ ñöţ đéļîṽéŕ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.tasks.task.contribute_markers.name": [
@@ -136570,10 +136734,22 @@
       "value": "⟦Ļéţ ţĥé åđɱîñš ķñöŵ ŵĥåţ'š ŵŕöñĝ. Öţĥéŕ þéöþļé öñ ţĥîš šéŕṽéŕ đöñ'ţ šéé îţ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
+  "web.issues.report.descriptionChannels": [
+    {
+      "type": 0,
+      "value": "⟦Ļéţ ţĥé åđɱîñš ķñöŵ ŵĥåţ'š ŵŕöñĝ. Öţĥéŕ þéöþļé öñ ţĥîš šéŕṽéŕ đöñ'ţ šéé îţ îñ Šîļö, ƀûţ îţ'š åļšö šéñţ, ŵîţĥ ýöûŕ ñåɱé, ţö ţĥé ñöţîƒîçåţîöñ çĥåññéļš ţĥé åđɱîñš ûšé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
       "value": "⟦Ļéţ ţĥé åđɱîñš ķñöŵ ŵĥåţ'š ŵŕöñĝ. Öţĥéŕ þéöþļé öñ ţĥîš šéŕṽéŕ đöñ'ţ šéé îţ. Îţ'š åļšö šéñţ, ŵîţĥ ýöûŕ ñåɱé, ţö ţĥé îššûé ţŕåçķéŕ ţĥé åđɱîñš ûšé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.issues.report.descriptionTrackerAndChannels": [
+    {
+      "type": 0,
+      "value": "⟦Ļéţ ţĥé åđɱîñš ķñöŵ ŵĥåţ'š ŵŕöñĝ. Öţĥéŕ þéöþļé öñ ţĥîš šéŕṽéŕ đöñ'ţ šéé îţ îñ Šîļö, ƀûţ îţ'š åļšö šéñţ, ŵîţĥ ýöûŕ ñåɱé, ţö ţĥé îššûé ţŕåçķéŕ åñđ ñöţîƒîçåţîöñ çĥåññéļš ţĥé åđɱîñš ûšé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.issues.report.error.disabled": [
@@ -157950,13 +158126,13 @@
   "web.settings.notifications.episodes.enableHint": [
     {
       "type": 0,
-      "value": "⟦Ṁåšţéŕ šŵîţçĥ ƒöŕ ţĥîš þŕöƒîļé~~~~~~~~~~~~⟧"
+      "value": "⟦Ṁåšţéŕ šŵîţçĥ ƒöŕ ţĥîš þŕöƒîļé, îñçļûđîñĝ ŕéþöŕţéđ îššûé ûþđåţéš~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.settings.notifications.episodes.nextUpDescription": [
     {
       "type": 0,
-      "value": "⟦Ĝéţ ñöţîƒîéđ ŵĥéñ å ñéŵ éþîšöđé åŕŕîṽéš ƒöŕ å šéŕîéš ýöû’ŕé çåûĝĥţ ûþ öñ, öŕ ŵĥéñ å ţîţļé ýöû ŵåţçĥļîšţéđ öŕ ŕéǫûéšţéđ åŕŕîṽéš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+      "value": "⟦Ĝéţ ñöţîƒîéđ ŵĥéñ å ñéŵ éþîšöđé åŕŕîṽéš ƒöŕ å šéŕîéš ýöû’ŕé çåûĝĥţ ûþ öñ, ŵĥéñ å ţîţļé ýöû ŵåţçĥļîšţéđ öŕ ŕéǫûéšţéđ åŕŕîṽéš, öŕ ŵĥéñ åñ åđɱîñ ûþđåţéš å ɱéđîå îššûé ýöû ŕéþöŕţéđ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.settings.notifications.episodes.seriesLink": [
@@ -158257,6 +158433,12 @@
     {
       "type": 0,
       "value": "⟦Ƒåṽöŕîţéš~~~~⟧"
+    }
+  ],
+  "web.settings.notifications.reason.issues": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéþöŕţéđ îššûéš~~~~~~⟧"
     }
   ],
   "web.settings.notifications.reason.nextUp": [

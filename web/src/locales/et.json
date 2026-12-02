@@ -30236,6 +30236,12 @@
       "value": "Markerite ajalugu"
     }
   ],
+  "web.admin.common.title.header.metadata": [
+    {
+      "type": 0,
+      "value": "Metaandmete haldur"
+    }
+  ],
   "web.admin.common.title.header.nodes": [
     {
       "type": 0,
@@ -30438,6 +30444,12 @@
     {
       "type": 0,
       "value": "Halduse markerite ajalugu"
+    }
+  ],
+  "web.admin.common.title.tab.metadata": [
+    {
+      "type": 0,
+      "value": "Haldus: metaandmete haldur"
     }
   ],
   "web.admin.common.title.tab.nodes": [
@@ -54765,6 +54777,420 @@
       "value": "Markerite teenusepakkuja ühendus õnnestus"
     }
   ],
+  "web.admin.metadata.allLibraries": [
+    {
+      "type": 0,
+      "value": "Kõik meediakogud"
+    }
+  ],
+  "web.admin.metadata.artwork.allLocked": [
+    {
+      "type": 0,
+      "value": "Kõik pildid on lukustatud."
+    }
+  ],
+  "web.admin.metadata.artwork.allLockedShow": [
+    {
+      "type": 0,
+      "value": "Kõik pildid on lukustatud, sh hooaegade ja osade pildid."
+    }
+  ],
+  "web.admin.metadata.artwork.backdrop": [
+    {
+      "type": 0,
+      "value": "Taustapilt"
+    }
+  ],
+  "web.admin.metadata.artwork.change": [
+    {
+      "type": 0,
+      "value": "Muuda"
+    }
+  ],
+  "web.admin.metadata.artwork.intro": [
+    {
+      "type": 0,
+      "value": "Lukustage pilt, et see säiliks metaandmete värskendamisel. Pildi valimine või üleslaadimine lukustab selle."
+    }
+  ],
+  "web.admin.metadata.artwork.lockAll": [
+    {
+      "type": 0,
+      "value": "Lukusta kõik pildid"
+    }
+  ],
+  "web.admin.metadata.artwork.logo": [
+    {
+      "type": 0,
+      "value": "Logo"
+    }
+  ],
+  "web.admin.metadata.artwork.movie": [
+    {
+      "type": 0,
+      "value": "Filmi pildid"
+    }
+  ],
+  "web.admin.metadata.artwork.none": [
+    {
+      "type": 0,
+      "value": "Puudub"
+    }
+  ],
+  "web.admin.metadata.artwork.poster": [
+    {
+      "type": 0,
+      "value": "Plakat"
+    }
+  ],
+  "web.admin.metadata.artwork.seasonBackdrops": [
+    {
+      "type": 0,
+      "value": "Hooaegade taustapildid"
+    }
+  ],
+  "web.admin.metadata.artwork.seasonPosters": [
+    {
+      "type": 0,
+      "value": "Hooaegade plakatid"
+    }
+  ],
+  "web.admin.metadata.artwork.show": [
+    {
+      "type": 0,
+      "value": "Sarja pildid"
+    }
+  ],
+  "web.admin.metadata.artwork.unlockAll": [
+    {
+      "type": 0,
+      "value": "Eemalda kõigi piltide lukustus"
+    }
+  ],
+  "web.admin.metadata.back": [
+    {
+      "type": 0,
+      "value": "Kõik pealkirjad"
+    }
+  ],
+  "web.admin.metadata.changeArtwork": [
+    {
+      "type": 0,
+      "value": "Muuda pilte"
+    }
+  ],
+  "web.admin.metadata.changeStill": [
+    {
+      "type": 0,
+      "value": "Muuda kaadrit"
+    }
+  ],
+  "web.admin.metadata.count": [
+    {
+      "type": 0,
+      "value": "Pealkirjad: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.countMore": [
+    {
+      "type": 0,
+      "value": "Pealkirjad: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "+"
+    }
+  ],
+  "web.admin.metadata.editEpisode": [
+    {
+      "type": 0,
+      "value": "Muuda osa"
+    }
+  ],
+  "web.admin.metadata.editSeason": [
+    {
+      "type": 0,
+      "value": "Muuda hooaega"
+    }
+  ],
+  "web.admin.metadata.empty.body": [
+    {
+      "type": 0,
+      "value": "Muutke selle teksti ja pilte ning lukustage muudetu, et see säiliks metaandmete värskendamisel."
+    }
+  ],
+  "web.admin.metadata.empty.title": [
+    {
+      "type": 0,
+      "value": "Valige film või sari"
+    }
+  ],
+  "web.admin.metadata.episodeCount": [
+    {
+      "type": 0,
+      "value": "Osade arv: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.episodeFallback": [
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": ". osa"
+    }
+  ],
+  "web.admin.metadata.episodeNumber": [
+    {
+      "type": 0,
+      "value": "E"
+    },
+    {
+      "type": 1,
+      "value": "number"
+    }
+  ],
+  "web.admin.metadata.episodes": [
+    {
+      "type": 0,
+      "value": "Osad"
+    }
+  ],
+  "web.admin.metadata.filter.all": [
+    {
+      "type": 0,
+      "value": "Kõik"
+    }
+  ],
+  "web.admin.metadata.filter.locked": [
+    {
+      "type": 0,
+      "value": "Lukustustega"
+    }
+  ],
+  "web.admin.metadata.filter.missingArtwork": [
+    {
+      "type": 0,
+      "value": "Pildid puuduvad"
+    }
+  ],
+  "web.admin.metadata.filter.movies": [
+    {
+      "type": 0,
+      "value": "Filmid"
+    }
+  ],
+  "web.admin.metadata.filter.shows": [
+    {
+      "type": 0,
+      "value": "Sarjad"
+    }
+  ],
+  "web.admin.metadata.library": [
+    {
+      "type": 0,
+      "value": "Meediakogu"
+    }
+  ],
+  "web.admin.metadata.listFailed": [
+    {
+      "type": 0,
+      "value": "Pealkirjade laadimine ebaõnnestus."
+    }
+  ],
+  "web.admin.metadata.loadFailed": [
+    {
+      "type": 0,
+      "value": "Selle pealkirja laadimine ebaõnnestus."
+    }
+  ],
+  "web.admin.metadata.loading": [
+    {
+      "type": 0,
+      "value": "Laadimine…"
+    }
+  ],
+  "web.admin.metadata.lock.inheritedHint": [
+    {
+      "type": 0,
+      "value": "Lukustatud nupuga „Lukusta kõik pildid“"
+    }
+  ],
+  "web.admin.metadata.lock.locked": [
+    {
+      "type": 0,
+      "value": "Lukustatud"
+    }
+  ],
+  "web.admin.metadata.lock.lockedHint": [
+    {
+      "type": 0,
+      "value": "Lukustatud: värskendamisel see pilt säilib. Klõpsake lukustuse eemaldamiseks."
+    }
+  ],
+  "web.admin.metadata.lock.slot": [
+    {
+      "type": 0,
+      "value": "Lukusta: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.metadata.lock.still": [
+    {
+      "type": 0,
+      "value": "Lukusta kaader"
+    }
+  ],
+  "web.admin.metadata.lock.stillLockedHint": [
+    {
+      "type": 0,
+      "value": "Lukustatud: värskendamisel see kaader säilib. Klõpsake lukustuse eemaldamiseks."
+    }
+  ],
+  "web.admin.metadata.lock.stillUnlockedHint": [
+    {
+      "type": 0,
+      "value": "Lukustamata: värskendamine võib selle kaadri asendada. Klõpsake lukustamiseks."
+    }
+  ],
+  "web.admin.metadata.lock.unlockedHint": [
+    {
+      "type": 0,
+      "value": "Lukustamata: värskendamine võib selle pildi asendada. Klõpsake lukustamiseks."
+    }
+  ],
+  "web.admin.metadata.lockCount": [
+    {
+      "type": 0,
+      "value": "Lukustatud: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.lockedFields": [
+    {
+      "type": 0,
+      "value": "Lukustatud väljade arv: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.noLocks": [
+    {
+      "type": 0,
+      "value": "Lukustatud välju pole"
+    }
+  ],
+  "web.admin.metadata.noMatches": [
+    {
+      "type": 0,
+      "value": "Ükski pealkiri ei vasta nendele filtritele."
+    }
+  ],
+  "web.admin.metadata.noOverview": [
+    {
+      "type": 0,
+      "value": "Kirjeldus puudub."
+    }
+  ],
+  "web.admin.metadata.noSeasons": [
+    {
+      "type": 0,
+      "value": "Sellel sarjal pole veel hooaegu."
+    }
+  ],
+  "web.admin.metadata.openTitle": [
+    {
+      "type": 0,
+      "value": "Ava pealkirja leht"
+    }
+  ],
+  "web.admin.metadata.page.subtitle": [
+    {
+      "type": 0,
+      "value": "Muutke kõigi filmide ja sarjade üksikasju ja pilte ning lukustage see, mis peab värskendamisel säilima."
+    }
+  ],
+  "web.admin.metadata.page.title": [
+    {
+      "type": 0,
+      "value": "Metaandmete haldur"
+    }
+  ],
+  "web.admin.metadata.refresh": [
+    {
+      "type": 0,
+      "value": "Värskenda metaandmeid"
+    }
+  ],
+  "web.admin.metadata.retry": [
+    {
+      "type": 0,
+      "value": "Proovi uuesti"
+    }
+  ],
+  "web.admin.metadata.search": [
+    {
+      "type": 0,
+      "value": "Otsi pealkirju"
+    }
+  ],
+  "web.admin.metadata.tab.artwork": [
+    {
+      "type": 0,
+      "value": "Pildid"
+    }
+  ],
+  "web.admin.metadata.tab.details": [
+    {
+      "type": 0,
+      "value": "Üksikasjad"
+    }
+  ],
+  "web.admin.metadata.tab.seasons": [
+    {
+      "type": 0,
+      "value": "Hooajad ja osad"
+    }
+  ],
+  "web.admin.metadata.type.movie": [
+    {
+      "type": 0,
+      "value": "Film"
+    }
+  ],
+  "web.admin.metadata.type.show": [
+    {
+      "type": 0,
+      "value": "Sari"
+    }
+  ],
+  "web.admin.metadata.unmatched": [
+    {
+      "type": 0,
+      "value": "Sobitamata"
+    }
+  ],
   "web.admin.nodes.backend.devicesInaccessible": [
     {
       "type": 0,
@@ -69886,6 +70312,18 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.description": [
+    {
+      "type": 0,
+      "value": "Lisaaadressid, mille kaudu seadmed võivad proovida selle serverini otse jõuda: kuni kaheksa kirjet kujul host:port, komadega eraldatult, IP-aadresside või DNS-nimedena. Kasutage välist porti, mille teie ruuter või tulemüür edasi suunab; see võib erineda serveri enda UDP-pordist."
+    }
+  ],
+  "web.admin.settings.network.direct.announcedEndpoints.label": [
+    {
+      "type": 0,
+      "value": "Teatatud lõpp-punktid"
+    }
+  ],
   "web.admin.settings.network.direct.congestionControl": [
     {
       "type": 0,
@@ -69912,12 +70350,6 @@
     {
       "type": 0,
       "value": "Seade"
-    }
-  ],
-  "web.admin.settings.network.direct.connected.empty": [
-    {
-      "type": 0,
-      "value": "Ükski seade pole otse ühendatud."
     }
   ],
   "web.admin.settings.network.direct.connected.emptyOnThisServer": [
@@ -70114,6 +70546,16 @@
       "value": "address"
     }
   ],
+  "web.admin.settings.network.direct.outsideObservedAt": [
+    {
+      "type": 0,
+      "value": "Viimane otseühendus väljastpoolt: "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "web.admin.settings.network.direct.portMapping.description": [
     {
       "type": 0,
@@ -70280,6 +70722,12 @@
     {
       "type": 0,
       "value": "NET_ADMIN-võimekus puudub"
+    }
+  ],
+  "web.admin.settings.network.direct.reason.no_outside_peer": [
+    {
+      "type": 0,
+      "value": "Viimase 7 päeva jooksul pole ühtki välist seadet"
     }
   ],
   "web.admin.settings.network.direct.reason.not_allowed": [
@@ -71914,6 +72362,12 @@
       "value": "Lisa serverikanal"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.configureEmail": [
+    {
+      "type": 0,
+      "value": "E-posti seaded"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.create": [
     {
       "type": 0,
@@ -71988,6 +72442,12 @@
       "value": "Postitab kogu serverit puudutavad sündmused ühisesse kanalisse ilma konto või meediakogu juurdepääsu järgi filtreerimata. Discordi webhooki URL-id postitatakse manustatud sõnumitena; muud HTTPS-i URL-id saavad allkirjastatud JSON-i."
     }
   ],
+  "web.admin.settings.notifications.serverChannels.dialogDescriptionEmail": [
+    {
+      "type": 0,
+      "value": "Saadab meediaprobleemide teavitused ühele e-posti aadressile, kasutades serveri SMTP-seadeid."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.disabled": [
     {
       "type": 0,
@@ -72028,16 +72488,64 @@
       "value": "“"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.emailAddress": [
+    {
+      "type": 0,
+      "value": "E-posti aadress"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailIssuesOnlyHint": [
+    {
+      "type": 0,
+      "value": "E-posti kanalid edastavad ainult meediaprobleemide teavitusi."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailRequired": [
+    {
+      "type": 0,
+      "value": "E-posti aadress on kohustuslik"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.empty": [
     {
       "type": 0,
-      "value": "Serverikanaleid veel pole. Looge kanal, et teavitada uuest sisust ja taotlustega seotud tegevusest."
+      "value": "Serverikanaleid veel pole. Looge kanal, et teavitada uuest sisust, taotlustega seotud tegevusest või meediaprobleemidest."
     }
   ],
   "web.admin.settings.notifications.serverChannels.enabled": [
     {
       "type": 0,
       "value": "Sees"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueCreated": [
+    {
+      "type": 0,
+      "value": "Probleemist teatatud"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueDismissed": [
+    {
+      "type": 0,
+      "value": "Probleem tagasi lükatud"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueReopened": [
+    {
+      "type": 0,
+      "value": "Probleem taasavatud"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueResolved": [
+    {
+      "type": 0,
+      "value": "Probleem lahendatud"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.mediaIssues": [
+    {
+      "type": 0,
+      "value": "Meediaprobleemid"
     }
   ],
   "web.admin.settings.notifications.serverChannels.events.mediaRequests": [
@@ -72116,6 +72624,24 @@
       "value": "status"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetails": [
+    {
+      "type": 0,
+      "value": "Kaasa teataja nimi ja märkus"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsBadge": [
+    {
+      "type": 0,
+      "value": "Sisaldab teataja andmeid"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsHint": [
+    {
+      "type": 0,
+      "value": "Vaikimisi väljas. Kui see pole sisse lülitatud, saadetakse ainult pealkiri, kategooria ja olek. Kui see on sees, teavitatakse teatajaid, et nende teadet võidakse jagada teavituskanalitega."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.lastFailure": [
     {
       "type": 0,
@@ -72128,6 +72654,42 @@
     {
       "type": 0,
       "value": ". Kontrollige webhooki URL-i."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmail": [
+    {
+      "type": 0,
+      "value": "Viimane tõrge: "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". Kontrollige e-posti seadeid ja saaja aadressi."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmailWhen": [
+    {
+      "type": 0,
+      "value": "Viimane tõrge "
+    },
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". Kontrollige e-posti seadeid ja saaja aadressi."
     }
   ],
   "web.admin.settings.notifications.serverChannels.lastFailureWhen": [
@@ -72196,6 +72758,12 @@
     {
       "type": 0,
       "value": "Salvestamine…"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.smtpNotConfigured": [
+    {
+      "type": 0,
+      "value": "SMTP pole seadistatud. E-posti teavitused ootavad, kuni e-posti edastus on seadistatud."
     }
   ],
   "web.admin.settings.notifications.serverChannels.test": [
@@ -72440,6 +73008,24 @@
           ]
         }
       }
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.type": [
+    {
+      "type": 0,
+      "value": "Sihtkoha tüüp"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeEmail": [
+    {
+      "type": 0,
+      "value": "E-post"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeWebhook": [
+    {
+      "type": 0,
+      "value": "Webhook (Discord või üldine)"
     }
   ],
   "web.admin.settings.notifications.serverChannels.url": [
@@ -84170,6 +84756,18 @@
       "value": "Märgid"
     }
   ],
+  "web.admin.shell.nav.page.metadataManager.description": [
+    {
+      "type": 0,
+      "value": "Muutke kõigi filmide ja sarjade üksikasju ja pilte ning lukustage need värskendamise eest"
+    }
+  ],
+  "web.admin.shell.nav.page.metadataManager.label": [
+    {
+      "type": 0,
+      "value": "Metaandmete haldur"
+    }
+  ],
   "web.admin.shell.nav.page.nodes.description": [
     {
       "type": 0,
@@ -86033,7 +86631,7 @@
   "web.admin.tasks.task.contribute_markers.description": [
     {
       "type": 0,
-      "value": "Saadab selles serveris tuvastatud sobivad sissejuhatused ja lõputiitrid teenusepakkujatele, mille puhul on automaatne jagamine lubatud, ning käsitsi tehtud parandused, mida salvestamisel ei õnnestunud edastada, teenusepakkujatele, mis parandusi vastu võtavad."
+      "value": "Saadab selles serveris tuvastatud sobivad sissejuhatused ja lõputiitrid teenusepakkujatele, mille puhul on automaatne jagamine sisse lülitatud, ning saadab uuesti käsitsi lisatud märgised, mida salvestamisel ei õnnestunud edastada."
     }
   ],
   "web.admin.tasks.task.contribute_markers.name": [
@@ -126080,10 +126678,22 @@
       "value": "Andke administraatoritele teada, mis on valesti. Teised selle serveri kasutajad seda ei näe."
     }
   ],
+  "web.issues.report.descriptionChannels": [
+    {
+      "type": 0,
+      "value": "Andke administraatoritele teada, mis on valesti. Teised selle serveri kasutajad ei näe seda Silos, kuid see saadetakse koos teie nimega ka teavituskanalitesse, mida administraatorid kasutavad."
+    }
+  ],
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
       "value": "Andke administraatoritele teada, mis on valesti. Teised selle serveri kasutajad seda ei näe. See saadetakse koos teie nimega ka probleemide jälgimise süsteemi, mida administraatorid kasutavad."
+    }
+  ],
+  "web.issues.report.descriptionTrackerAndChannels": [
+    {
+      "type": 0,
+      "value": "Andke administraatoritele teada, mis on valesti. Teised selle serveri kasutajad ei näe seda Silos, kuid see saadetakse koos teie nimega ka probleemide jälgimise süsteemi ja teavituskanalitesse, mida administraatorid kasutavad."
     }
   ],
   "web.issues.report.error.disabled": [
@@ -127459,6 +128069,28 @@
       "value": "Kestus (min)"
     }
   ],
+  "web.item.editMetadata.saveBar.label": [
+    {
+      "type": 0,
+      "value": "Salvestamata muudatused: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.item.editMetadata.saveBar.saveShort": [
+    {
+      "type": 0,
+      "value": "Salvesta"
+    }
+  ],
+  "web.item.editMetadata.saveBar.title": [
+    {
+      "type": 0,
+      "value": "Salvestamata muudatused"
+    }
+  ],
   "web.item.editMetadata.saveChanges": [
     {
       "type": 0,
@@ -128455,6 +129087,12 @@
       "value": "Rakenda plakat"
     }
   ],
+  "web.item.images.applyStill": [
+    {
+      "type": 0,
+      "value": "Rakenda kaader"
+    }
+  ],
   "web.item.images.backdrops": [
     {
       "type": 0,
@@ -128525,6 +129163,12 @@
       "value": "Näete ainult ühte plakatit? Kontrollige pistikprogrammide värskendusi ja värskendage pistikprogramme TMDB ja TVDB, et laadida hooaja täielikud kujundusgaleriid."
     }
   ],
+  "web.item.images.stills": [
+    {
+      "type": 0,
+      "value": "Kaadrid"
+    }
+  ],
   "web.item.images.textless": [
     {
       "type": 0,
@@ -128559,6 +129203,12 @@
     {
       "type": 0,
       "value": "Laadi üles plakat"
+    }
+  ],
+  "web.item.images.uploadStill": [
+    {
+      "type": 0,
+      "value": "Laadi kaader üles"
     }
   ],
   "web.item.images.uploading": [
@@ -130957,6 +131607,18 @@
     {
       "type": 0,
       "value": "Märgiste salvestamine ebaõnnestus"
+    }
+  ],
+  "web.metadataManager.page.subtitle": [
+    {
+      "type": 0,
+      "value": "Muutke oma meediakogude filmide ja sarjade üksikasju ning lukustage see, mis peab värskendamisel säilima."
+    }
+  ],
+  "web.metadataManager.page.title": [
+    {
+      "type": 0,
+      "value": "Metaandmete haldur"
     }
   ],
   "web.notifications.inbox.dayOlder": [
@@ -145868,13 +146530,13 @@
   "web.settings.notifications.episodes.enableHint": [
     {
       "type": 0,
-      "value": "Selle profiili pealüliti"
+      "value": "Selle profiili pealüliti, kaasa arvatud teatatud probleemide värskendused"
     }
   ],
   "web.settings.notifications.episodes.nextUpDescription": [
     {
       "type": 0,
-      "value": "Teid teavitatakse, kui ilmub uus osa sarjast, mille olete järele jõudnud, või kui saabub pealkiri, mille lisasite vaatamisloendisse või mida taotlesite."
+      "value": "Teid teavitatakse, kui ilmub uus osa sarjast, mille olete järele jõudnud, kui saabub pealkiri, mille lisasite vaatamisloendisse või mida taotlesite, või kui administraator värskendab meediaprobleemi, millest teatasite."
     }
   ],
   "web.settings.notifications.episodes.seriesLink": [
@@ -146155,6 +146817,12 @@
     {
       "type": 0,
       "value": "Lemmikud"
+    }
+  ],
+  "web.settings.notifications.reason.issues": [
+    {
+      "type": 0,
+      "value": "Teatatud probleemid"
     }
   ],
   "web.settings.notifications.reason.nextUp": [
@@ -154521,6 +155189,12 @@
     {
       "type": 0,
       "value": "Põhinavigeerimine"
+    }
+  ],
+  "web.shell.sidebar.metadataManager": [
+    {
+      "type": 0,
+      "value": "Metaandmete haldur"
     }
   ],
   "web.shell.sidebar.notifications": [

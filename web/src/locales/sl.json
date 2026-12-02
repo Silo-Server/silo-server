@@ -35842,6 +35842,12 @@
       "value": "Zgodovina oznak"
     }
   ],
+  "web.admin.common.title.header.metadata": [
+    {
+      "type": 0,
+      "value": "Upravitelj metapodatkov"
+    }
+  ],
   "web.admin.common.title.header.nodes": [
     {
       "type": 0,
@@ -36044,6 +36050,12 @@
     {
       "type": 0,
       "value": "Skrbniška zgodovina oznak"
+    }
+  ],
+  "web.admin.common.title.tab.metadata": [
+    {
+      "type": 0,
+      "value": "Skrbništvo – Upravitelj metapodatkov"
     }
   ],
   "web.admin.common.title.tab.nodes": [
@@ -66584,6 +66596,420 @@
       "value": "Povezava s ponudnikom oznak je uspešna"
     }
   ],
+  "web.admin.metadata.allLibraries": [
+    {
+      "type": 0,
+      "value": "Vse knjižnice"
+    }
+  ],
+  "web.admin.metadata.artwork.allLocked": [
+    {
+      "type": 0,
+      "value": "Vse slike so zaklenjene."
+    }
+  ],
+  "web.admin.metadata.artwork.allLockedShow": [
+    {
+      "type": 0,
+      "value": "Vse slike so zaklenjene, vključno s slikami sezon in epizod."
+    }
+  ],
+  "web.admin.metadata.artwork.backdrop": [
+    {
+      "type": 0,
+      "value": "Ozadje"
+    }
+  ],
+  "web.admin.metadata.artwork.change": [
+    {
+      "type": 0,
+      "value": "Zamenjaj"
+    }
+  ],
+  "web.admin.metadata.artwork.intro": [
+    {
+      "type": 0,
+      "value": "Zaklenite sliko, da jo osveževanje metapodatkov ohrani. Izbrana ali naložena slika se zaklene."
+    }
+  ],
+  "web.admin.metadata.artwork.lockAll": [
+    {
+      "type": 0,
+      "value": "Zakleni vse slike"
+    }
+  ],
+  "web.admin.metadata.artwork.logo": [
+    {
+      "type": 0,
+      "value": "Logotip"
+    }
+  ],
+  "web.admin.metadata.artwork.movie": [
+    {
+      "type": 0,
+      "value": "Slike filma"
+    }
+  ],
+  "web.admin.metadata.artwork.none": [
+    {
+      "type": 0,
+      "value": "Brez"
+    }
+  ],
+  "web.admin.metadata.artwork.poster": [
+    {
+      "type": 0,
+      "value": "Plakat"
+    }
+  ],
+  "web.admin.metadata.artwork.seasonBackdrops": [
+    {
+      "type": 0,
+      "value": "Ozadja sezon"
+    }
+  ],
+  "web.admin.metadata.artwork.seasonPosters": [
+    {
+      "type": 0,
+      "value": "Plakati sezon"
+    }
+  ],
+  "web.admin.metadata.artwork.show": [
+    {
+      "type": 0,
+      "value": "Slike serije"
+    }
+  ],
+  "web.admin.metadata.artwork.unlockAll": [
+    {
+      "type": 0,
+      "value": "Odkleni vse slike"
+    }
+  ],
+  "web.admin.metadata.back": [
+    {
+      "type": 0,
+      "value": "Vsi naslovi"
+    }
+  ],
+  "web.admin.metadata.changeArtwork": [
+    {
+      "type": 0,
+      "value": "Zamenjaj slike"
+    }
+  ],
+  "web.admin.metadata.changeStill": [
+    {
+      "type": 0,
+      "value": "Zamenjaj kader"
+    }
+  ],
+  "web.admin.metadata.count": [
+    {
+      "type": 0,
+      "value": "Naslovi: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.countMore": [
+    {
+      "type": 0,
+      "value": "Naslovi: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "+"
+    }
+  ],
+  "web.admin.metadata.editEpisode": [
+    {
+      "type": 0,
+      "value": "Uredi epizodo"
+    }
+  ],
+  "web.admin.metadata.editSeason": [
+    {
+      "type": 0,
+      "value": "Uredi sezono"
+    }
+  ],
+  "web.admin.metadata.empty.body": [
+    {
+      "type": 0,
+      "value": "Uredite besedilo in slike ter zaklenite, kar spremenite, da to osvežitev metapodatkov ohrani."
+    }
+  ],
+  "web.admin.metadata.empty.title": [
+    {
+      "type": 0,
+      "value": "Izberite film ali serijo"
+    }
+  ],
+  "web.admin.metadata.episodeCount": [
+    {
+      "type": 0,
+      "value": "Epizode: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.episodeFallback": [
+    {
+      "type": 0,
+      "value": "Epizoda "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    }
+  ],
+  "web.admin.metadata.episodeNumber": [
+    {
+      "type": 0,
+      "value": "E"
+    },
+    {
+      "type": 1,
+      "value": "number"
+    }
+  ],
+  "web.admin.metadata.episodes": [
+    {
+      "type": 0,
+      "value": "Epizode"
+    }
+  ],
+  "web.admin.metadata.filter.all": [
+    {
+      "type": 0,
+      "value": "Vse"
+    }
+  ],
+  "web.admin.metadata.filter.locked": [
+    {
+      "type": 0,
+      "value": "Z zaklepi"
+    }
+  ],
+  "web.admin.metadata.filter.missingArtwork": [
+    {
+      "type": 0,
+      "value": "Manjkajoče slike"
+    }
+  ],
+  "web.admin.metadata.filter.movies": [
+    {
+      "type": 0,
+      "value": "Filmi"
+    }
+  ],
+  "web.admin.metadata.filter.shows": [
+    {
+      "type": 0,
+      "value": "Serije"
+    }
+  ],
+  "web.admin.metadata.library": [
+    {
+      "type": 0,
+      "value": "Knjižnica"
+    }
+  ],
+  "web.admin.metadata.listFailed": [
+    {
+      "type": 0,
+      "value": "Naslovov ni bilo mogoče naložiti."
+    }
+  ],
+  "web.admin.metadata.loadFailed": [
+    {
+      "type": 0,
+      "value": "Tega naslova ni bilo mogoče naložiti."
+    }
+  ],
+  "web.admin.metadata.loading": [
+    {
+      "type": 0,
+      "value": "Nalaganje …"
+    }
+  ],
+  "web.admin.metadata.lock.inheritedHint": [
+    {
+      "type": 0,
+      "value": "Zaklenjeno z možnostjo „Zakleni vse slike“"
+    }
+  ],
+  "web.admin.metadata.lock.locked": [
+    {
+      "type": 0,
+      "value": "Zaklenjeno"
+    }
+  ],
+  "web.admin.metadata.lock.lockedHint": [
+    {
+      "type": 0,
+      "value": "Zaklenjeno: osvežitve ohranijo to sliko. Kliknite za odklepanje."
+    }
+  ],
+  "web.admin.metadata.lock.slot": [
+    {
+      "type": 0,
+      "value": "Zakleni: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.metadata.lock.still": [
+    {
+      "type": 0,
+      "value": "Zakleni kader"
+    }
+  ],
+  "web.admin.metadata.lock.stillLockedHint": [
+    {
+      "type": 0,
+      "value": "Zaklenjeno: osvežitve ohranijo ta kader. Kliknite za odklepanje."
+    }
+  ],
+  "web.admin.metadata.lock.stillUnlockedHint": [
+    {
+      "type": 0,
+      "value": "Odklenjeno: osvežitev lahko zamenja ta kader. Kliknite za zaklepanje."
+    }
+  ],
+  "web.admin.metadata.lock.unlockedHint": [
+    {
+      "type": 0,
+      "value": "Odklenjeno: osvežitev lahko zamenja to sliko. Kliknite za zaklepanje."
+    }
+  ],
+  "web.admin.metadata.lockCount": [
+    {
+      "type": 0,
+      "value": "Zaklenjeno: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.lockedFields": [
+    {
+      "type": 0,
+      "value": "Zaklenjena polja: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.noLocks": [
+    {
+      "type": 0,
+      "value": "Ni zaklenjenih polj"
+    }
+  ],
+  "web.admin.metadata.noMatches": [
+    {
+      "type": 0,
+      "value": "Noben naslov ne ustreza tem filtrom."
+    }
+  ],
+  "web.admin.metadata.noOverview": [
+    {
+      "type": 0,
+      "value": "Ni opisa."
+    }
+  ],
+  "web.admin.metadata.noSeasons": [
+    {
+      "type": 0,
+      "value": "Ta serija še nima sezon."
+    }
+  ],
+  "web.admin.metadata.openTitle": [
+    {
+      "type": 0,
+      "value": "Odpri stran naslova"
+    }
+  ],
+  "web.admin.metadata.page.subtitle": [
+    {
+      "type": 0,
+      "value": "Uredite podrobnosti in slike za vse filme in serije ter zaklenite, kar naj osvežitev ohrani."
+    }
+  ],
+  "web.admin.metadata.page.title": [
+    {
+      "type": 0,
+      "value": "Upravitelj metapodatkov"
+    }
+  ],
+  "web.admin.metadata.refresh": [
+    {
+      "type": 0,
+      "value": "Osveži metapodatke"
+    }
+  ],
+  "web.admin.metadata.retry": [
+    {
+      "type": 0,
+      "value": "Poskusi znova"
+    }
+  ],
+  "web.admin.metadata.search": [
+    {
+      "type": 0,
+      "value": "Išči naslove"
+    }
+  ],
+  "web.admin.metadata.tab.artwork": [
+    {
+      "type": 0,
+      "value": "Slike"
+    }
+  ],
+  "web.admin.metadata.tab.details": [
+    {
+      "type": 0,
+      "value": "Podrobnosti"
+    }
+  ],
+  "web.admin.metadata.tab.seasons": [
+    {
+      "type": 0,
+      "value": "Sezone in epizode"
+    }
+  ],
+  "web.admin.metadata.type.movie": [
+    {
+      "type": 0,
+      "value": "Film"
+    }
+  ],
+  "web.admin.metadata.type.show": [
+    {
+      "type": 0,
+      "value": "Serija"
+    }
+  ],
+  "web.admin.metadata.unmatched": [
+    {
+      "type": 0,
+      "value": "Brez ujemanja"
+    }
+  ],
   "web.admin.nodes.backend.devicesInaccessible": [
     {
       "type": 0,
@@ -83815,6 +84241,18 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.description": [
+    {
+      "type": 0,
+      "value": "Dodatni naslovi, prek katerih lahko naprave poskusijo neposredno doseči ta strežnik: največ osem vnosov host:port, ločenih z vejicami, kot naslovi IP ali imena DNS. Uporabite zunanja vrata, ki jih posreduje vaš usmerjevalnik ali požarni zid; lahko se razlikujejo od lastnih vrat UDP strežnika."
+    }
+  ],
+  "web.admin.settings.network.direct.announcedEndpoints.label": [
+    {
+      "type": 0,
+      "value": "Objavljene končne točke"
+    }
+  ],
   "web.admin.settings.network.direct.congestionControl": [
     {
       "type": 0,
@@ -83841,12 +84279,6 @@
     {
       "type": 0,
       "value": "Naprava"
-    }
-  ],
-  "web.admin.settings.network.direct.connected.empty": [
-    {
-      "type": 0,
-      "value": "Nobena naprava ni povezana neposredno."
     }
   ],
   "web.admin.settings.network.direct.connected.emptyOnThisServer": [
@@ -84043,6 +84475,16 @@
       "value": "address"
     }
   ],
+  "web.admin.settings.network.direct.outsideObservedAt": [
+    {
+      "type": 0,
+      "value": "Zadnja neposredna povezava od zunaj: "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "web.admin.settings.network.direct.portMapping.description": [
     {
       "type": 0,
@@ -84209,6 +84651,12 @@
     {
       "type": 0,
       "value": "Zmožnost NET_ADMIN manjka"
+    }
+  ],
+  "web.admin.settings.network.direct.reason.no_outside_peer": [
+    {
+      "type": 0,
+      "value": "V zadnjih 7 dneh ni bilo nobene zunanje naprave"
     }
   ],
   "web.admin.settings.network.direct.reason.not_allowed": [
@@ -85843,6 +86291,12 @@
       "value": "Dodaj strežniški kanal"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.configureEmail": [
+    {
+      "type": 0,
+      "value": "Nastavitve e-pošte"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.create": [
     {
       "type": 0,
@@ -85917,6 +86371,12 @@
       "value": "Objavlja dogodke za celoten strežnik v skupni kanal brez filtriranja po računu ali dostopu do knjižnic. URL-ji webhookov Discord se objavijo kot vdelave; drugi URL-ji HTTPS prejmejo podpisan JSON."
     }
   ],
+  "web.admin.settings.notifications.serverChannels.dialogDescriptionEmail": [
+    {
+      "type": 0,
+      "value": "Pošilja opozorila o težavah z mediji na en e-poštni naslov prek nastavitev SMTP strežnika."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.disabled": [
     {
       "type": 0,
@@ -85957,16 +86417,64 @@
       "value": "“"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.emailAddress": [
+    {
+      "type": 0,
+      "value": "E-poštni naslov"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailIssuesOnlyHint": [
+    {
+      "type": 0,
+      "value": "E-poštni kanali dostavljajo samo opozorila o težavah z mediji."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailRequired": [
+    {
+      "type": 0,
+      "value": "E-poštni naslov je obvezen"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.empty": [
     {
       "type": 0,
-      "value": "Strežniških kanalov še ni. Ustvarite kanal za objavljanje nove vsebine in dejavnosti zahtev."
+      "value": "Strežniških kanalov še ni. Ustvarite kanal za objavljanje nove vsebine, dejavnosti zahtev ali težav z mediji."
     }
   ],
   "web.admin.settings.notifications.serverChannels.enabled": [
     {
       "type": 0,
       "value": "Vklopljeno"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueCreated": [
+    {
+      "type": 0,
+      "value": "Težava prijavljena"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueDismissed": [
+    {
+      "type": 0,
+      "value": "Težava opuščena"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueReopened": [
+    {
+      "type": 0,
+      "value": "Težava znova odprta"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueResolved": [
+    {
+      "type": 0,
+      "value": "Težava razrešena"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.mediaIssues": [
+    {
+      "type": 0,
+      "value": "Težave z mediji"
     }
   ],
   "web.admin.settings.notifications.serverChannels.events.mediaRequests": [
@@ -86045,6 +86553,24 @@
       "value": "status"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetails": [
+    {
+      "type": 0,
+      "value": "Vključi ime prijavitelja in opombo"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsBadge": [
+    {
+      "type": 0,
+      "value": "Vključuje podatke o prijavitelju"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsHint": [
+    {
+      "type": 0,
+      "value": "Privzeto izklopljeno. Če ni vklopljeno, se pošljejo samo naslov, kategorija in stanje. Ko je vklopljeno, so prijavitelji obveščeni, da se lahko njihova prijava deli s kanali za obvestila."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.lastFailure": [
     {
       "type": 0,
@@ -86057,6 +86583,42 @@
     {
       "type": 0,
       "value": ". Preverite URL webhooka."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmail": [
+    {
+      "type": 0,
+      "value": "Zadnja napaka: "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". Preverite nastavitve e-pošte in naslov prejemnika."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmailWhen": [
+    {
+      "type": 0,
+      "value": "Zadnja napaka ("
+    },
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": "): "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". Preverite nastavitve e-pošte in naslov prejemnika."
     }
   ],
   "web.admin.settings.notifications.serverChannels.lastFailureWhen": [
@@ -86125,6 +86687,12 @@
     {
       "type": 0,
       "value": "Shranjevanje …"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.smtpNotConfigured": [
+    {
+      "type": 0,
+      "value": "SMTP ni nastavljen. E-poštna opozorila bodo čakala, dokler ne bo nastavljeno pošiljanje e-pošte."
     }
   ],
   "web.admin.settings.notifications.serverChannels.test": [
@@ -86369,6 +86937,24 @@
           ]
         }
       }
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.type": [
+    {
+      "type": 0,
+      "value": "Vrsta cilja"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeEmail": [
+    {
+      "type": 0,
+      "value": "E-pošta"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeWebhook": [
+    {
+      "type": 0,
+      "value": "Webhook (Discord ali splošni)"
     }
   ],
   "web.admin.settings.notifications.serverChannels.url": [
@@ -98521,6 +99107,18 @@
       "value": "Oznake"
     }
   ],
+  "web.admin.shell.nav.page.metadataManager.description": [
+    {
+      "type": 0,
+      "value": "Uredite podrobnosti in slike za vse filme in serije ter jih zaklenite pred osveževanjem"
+    }
+  ],
+  "web.admin.shell.nav.page.metadataManager.label": [
+    {
+      "type": 0,
+      "value": "Upravitelj metapodatkov"
+    }
+  ],
   "web.admin.shell.nav.page.nodes.description": [
     {
       "type": 0,
@@ -100536,7 +101134,7 @@
   "web.admin.tasks.task.contribute_markers.description": [
     {
       "type": 0,
-      "value": "Ponudnikom z vklopljenim samodejnim deljenjem pošlje ustrezne uvode in odjavne špice, zaznane na tem strežniku, ponudnikom, ki sprejemajo popravke, pa ročne popravke, ki jih ob shranjevanju ni bilo mogoče dostaviti."
+      "value": "Ponudnikom z vklopljenim samodejnim deljenjem pošlje ustrezne uvode in odjavne špice, zaznane na tem strežniku, in znova pošlje ročne oznake, ki jih ob shranjevanju ni bilo mogoče dostaviti."
     }
   ],
   "web.admin.tasks.task.contribute_markers.name": [
@@ -147428,10 +148026,22 @@
       "value": "Sporočite skrbnikom, kaj je narobe. Drugi uporabniki na tem strežniku je ne vidijo."
     }
   ],
+  "web.issues.report.descriptionChannels": [
+    {
+      "type": 0,
+      "value": "Sporočite skrbnikom, kaj je narobe. Drugi uporabniki na tem strežniku je v aplikaciji Silo ne vidijo, vendar se skupaj z vašim imenom pošlje tudi v kanale za obvestila, ki jih uporabljajo skrbniki."
+    }
+  ],
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
       "value": "Sporočite skrbnikom, kaj je narobe. Drugi uporabniki na tem strežniku je ne vidijo. Skupaj z vašim imenom se pošlje tudi v sistem za sledenje težavam, ki ga uporabljajo skrbniki."
+    }
+  ],
+  "web.issues.report.descriptionTrackerAndChannels": [
+    {
+      "type": 0,
+      "value": "Sporočite skrbnikom, kaj je narobe. Drugi uporabniki na tem strežniku je v aplikaciji Silo ne vidijo, vendar se skupaj z vašim imenom pošlje tudi v sistem za sledenje težavam in kanale za obvestila, ki jih uporabljajo skrbniki."
     }
   ],
   "web.issues.report.error.disabled": [
@@ -148976,6 +149586,28 @@
       "value": "Trajanje (min)"
     }
   ],
+  "web.item.editMetadata.saveBar.label": [
+    {
+      "type": 0,
+      "value": "Neshranjene spremembe: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.item.editMetadata.saveBar.saveShort": [
+    {
+      "type": 0,
+      "value": "Shrani"
+    }
+  ],
+  "web.item.editMetadata.saveBar.title": [
+    {
+      "type": 0,
+      "value": "Neshranjene spremembe"
+    }
+  ],
   "web.item.editMetadata.saveChanges": [
     {
       "type": 0,
@@ -150144,6 +150776,12 @@
       "value": "Uporabi plakat"
     }
   ],
+  "web.item.images.applyStill": [
+    {
+      "type": 0,
+      "value": "Uporabi kader"
+    }
+  ],
   "web.item.images.backdrops": [
     {
       "type": 0,
@@ -150214,6 +150852,12 @@
       "value": "Vidite samo en plakat? Preverite posodobitve vtičnikov in posodobite TMDB in TVDB, da naložite celotne galerije slik sezone."
     }
   ],
+  "web.item.images.stills": [
+    {
+      "type": 0,
+      "value": "Kadri"
+    }
+  ],
   "web.item.images.textless": [
     {
       "type": 0,
@@ -150248,6 +150892,12 @@
     {
       "type": 0,
       "value": "Naloži plakat"
+    }
+  ],
+  "web.item.images.uploadStill": [
+    {
+      "type": 0,
+      "value": "Naloži kader"
     }
   ],
   "web.item.images.uploading": [
@@ -152930,6 +153580,18 @@
     {
       "type": 0,
       "value": "Oznak ni bilo mogoče shraniti"
+    }
+  ],
+  "web.metadataManager.page.subtitle": [
+    {
+      "type": 0,
+      "value": "Uredite podrobnosti filmov in serij v vaših knjižnicah ter zaklenite, kar naj osvežitev ohrani."
+    }
+  ],
+  "web.metadataManager.page.title": [
+    {
+      "type": 0,
+      "value": "Upravitelj metapodatkov"
     }
   ],
   "web.notifications.inbox.dayOlder": [
@@ -169611,13 +170273,13 @@
   "web.settings.notifications.episodes.enableHint": [
     {
       "type": 0,
-      "value": "Glavno stikalo za ta profil"
+      "value": "Glavno stikalo za ta profil, vključno s posodobitvami prijavljenih težav"
     }
   ],
   "web.settings.notifications.episodes.nextUpDescription": [
     {
       "type": 0,
-      "value": "Prejmite obvestilo, ko prispe nova epizoda serije, ki ste jo dohiteli, ali ko prispe naslov, ki ste ga dodali na seznam za ogled ali zahtevali."
+      "value": "Prejmite obvestilo, ko prispe nova epizoda serije, ki ste jo dohiteli, ko prispe naslov, ki ste ga dodali na seznam za ogled ali zahtevali, ali ko skrbnik posodobi težavo z mediji, ki ste jo prijavili."
     }
   ],
   "web.settings.notifications.episodes.seriesLink": [
@@ -169898,6 +170560,12 @@
     {
       "type": 0,
       "value": "Priljubljeno"
+    }
+  ],
+  "web.settings.notifications.reason.issues": [
+    {
+      "type": 0,
+      "value": "Prijavljene težave"
     }
   ],
   "web.settings.notifications.reason.nextUp": [
@@ -178878,6 +179546,12 @@
     {
       "type": 0,
       "value": "Glavna navigacija"
+    }
+  ],
+  "web.shell.sidebar.metadataManager": [
+    {
+      "type": 0,
+      "value": "Upravitelj metapodatkov"
     }
   ],
   "web.shell.sidebar.notifications": [

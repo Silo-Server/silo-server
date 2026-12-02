@@ -35790,6 +35790,12 @@
       "value": "Історія міток"
     }
   ],
+  "web.admin.common.title.header.metadata": [
+    {
+      "type": 0,
+      "value": "Керування метаданими"
+    }
+  ],
   "web.admin.common.title.header.nodes": [
     {
       "type": 0,
@@ -35992,6 +35998,12 @@
     {
       "type": 0,
       "value": "Адміністрування: історія міток"
+    }
+  ],
+  "web.admin.common.title.tab.metadata": [
+    {
+      "type": 0,
+      "value": "Адміністрування: керування метаданими"
     }
   ],
   "web.admin.common.title.tab.nodes": [
@@ -66572,6 +66584,420 @@
       "value": "З’єднання з постачальником міток встановлено"
     }
   ],
+  "web.admin.metadata.allLibraries": [
+    {
+      "type": 0,
+      "value": "Усі бібліотеки"
+    }
+  ],
+  "web.admin.metadata.artwork.allLocked": [
+    {
+      "type": 0,
+      "value": "Усі зображення заблоковано."
+    }
+  ],
+  "web.admin.metadata.artwork.allLockedShow": [
+    {
+      "type": 0,
+      "value": "Усі зображення заблоковано, зокрема зображення сезонів і епізодів."
+    }
+  ],
+  "web.admin.metadata.artwork.backdrop": [
+    {
+      "type": 0,
+      "value": "Фон"
+    }
+  ],
+  "web.admin.metadata.artwork.change": [
+    {
+      "type": 0,
+      "value": "Змінити"
+    }
+  ],
+  "web.admin.metadata.artwork.intro": [
+    {
+      "type": 0,
+      "value": "Заблокуйте зображення, щоб воно зберігалося під час оновлення метаданих. Вибране або завантажене зображення блокується автоматично."
+    }
+  ],
+  "web.admin.metadata.artwork.lockAll": [
+    {
+      "type": 0,
+      "value": "Заблокувати всі зображення"
+    }
+  ],
+  "web.admin.metadata.artwork.logo": [
+    {
+      "type": 0,
+      "value": "Логотип"
+    }
+  ],
+  "web.admin.metadata.artwork.movie": [
+    {
+      "type": 0,
+      "value": "Зображення фільму"
+    }
+  ],
+  "web.admin.metadata.artwork.none": [
+    {
+      "type": 0,
+      "value": "Немає"
+    }
+  ],
+  "web.admin.metadata.artwork.poster": [
+    {
+      "type": 0,
+      "value": "Постер"
+    }
+  ],
+  "web.admin.metadata.artwork.seasonBackdrops": [
+    {
+      "type": 0,
+      "value": "Фони сезонів"
+    }
+  ],
+  "web.admin.metadata.artwork.seasonPosters": [
+    {
+      "type": 0,
+      "value": "Постери сезонів"
+    }
+  ],
+  "web.admin.metadata.artwork.show": [
+    {
+      "type": 0,
+      "value": "Зображення серіалу"
+    }
+  ],
+  "web.admin.metadata.artwork.unlockAll": [
+    {
+      "type": 0,
+      "value": "Розблокувати всі зображення"
+    }
+  ],
+  "web.admin.metadata.back": [
+    {
+      "type": 0,
+      "value": "Усі фільми й серіали"
+    }
+  ],
+  "web.admin.metadata.changeArtwork": [
+    {
+      "type": 0,
+      "value": "Змінити зображення"
+    }
+  ],
+  "web.admin.metadata.changeStill": [
+    {
+      "type": 0,
+      "value": "Змінити кадр"
+    }
+  ],
+  "web.admin.metadata.count": [
+    {
+      "type": 0,
+      "value": "Фільми й серіали: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.countMore": [
+    {
+      "type": 0,
+      "value": "Фільми й серіали: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "+"
+    }
+  ],
+  "web.admin.metadata.editEpisode": [
+    {
+      "type": 0,
+      "value": "Редагувати епізод"
+    }
+  ],
+  "web.admin.metadata.editSeason": [
+    {
+      "type": 0,
+      "value": "Редагувати сезон"
+    }
+  ],
+  "web.admin.metadata.empty.body": [
+    {
+      "type": 0,
+      "value": "Змінюйте текст і зображення та блокуйте внесені зміни, щоб оновлення метаданих їх зберігало."
+    }
+  ],
+  "web.admin.metadata.empty.title": [
+    {
+      "type": 0,
+      "value": "Виберіть фільм або серіал"
+    }
+  ],
+  "web.admin.metadata.episodeCount": [
+    {
+      "type": 0,
+      "value": "Епізоди: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.episodeFallback": [
+    {
+      "type": 0,
+      "value": "Епізод "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    }
+  ],
+  "web.admin.metadata.episodeNumber": [
+    {
+      "type": 0,
+      "value": "Е"
+    },
+    {
+      "type": 1,
+      "value": "number"
+    }
+  ],
+  "web.admin.metadata.episodes": [
+    {
+      "type": 0,
+      "value": "Епізоди"
+    }
+  ],
+  "web.admin.metadata.filter.all": [
+    {
+      "type": 0,
+      "value": "Усі"
+    }
+  ],
+  "web.admin.metadata.filter.locked": [
+    {
+      "type": 0,
+      "value": "Є блокування"
+    }
+  ],
+  "web.admin.metadata.filter.missingArtwork": [
+    {
+      "type": 0,
+      "value": "Бракує зображень"
+    }
+  ],
+  "web.admin.metadata.filter.movies": [
+    {
+      "type": 0,
+      "value": "Фільми"
+    }
+  ],
+  "web.admin.metadata.filter.shows": [
+    {
+      "type": 0,
+      "value": "Серіали"
+    }
+  ],
+  "web.admin.metadata.library": [
+    {
+      "type": 0,
+      "value": "Бібліотека"
+    }
+  ],
+  "web.admin.metadata.listFailed": [
+    {
+      "type": 0,
+      "value": "Не вдалося завантажити фільми й серіали."
+    }
+  ],
+  "web.admin.metadata.loadFailed": [
+    {
+      "type": 0,
+      "value": "Не вдалося завантажити цей елемент."
+    }
+  ],
+  "web.admin.metadata.loading": [
+    {
+      "type": 0,
+      "value": "Завантаження…"
+    }
+  ],
+  "web.admin.metadata.lock.inheritedHint": [
+    {
+      "type": 0,
+      "value": "Заблоковано через «Заблокувати всі зображення»"
+    }
+  ],
+  "web.admin.metadata.lock.locked": [
+    {
+      "type": 0,
+      "value": "Заблоковано"
+    }
+  ],
+  "web.admin.metadata.lock.lockedHint": [
+    {
+      "type": 0,
+      "value": "Заблоковано: оновлення зберігають це зображення. Клацніть, щоб розблокувати."
+    }
+  ],
+  "web.admin.metadata.lock.slot": [
+    {
+      "type": 0,
+      "value": "Заблокувати: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.metadata.lock.still": [
+    {
+      "type": 0,
+      "value": "Заблокувати кадр"
+    }
+  ],
+  "web.admin.metadata.lock.stillLockedHint": [
+    {
+      "type": 0,
+      "value": "Заблоковано: оновлення зберігають цей кадр. Клацніть, щоб розблокувати."
+    }
+  ],
+  "web.admin.metadata.lock.stillUnlockedHint": [
+    {
+      "type": 0,
+      "value": "Розблоковано: оновлення може замінити цей кадр. Клацніть, щоб заблокувати."
+    }
+  ],
+  "web.admin.metadata.lock.unlockedHint": [
+    {
+      "type": 0,
+      "value": "Розблоковано: оновлення може замінити це зображення. Клацніть, щоб заблокувати."
+    }
+  ],
+  "web.admin.metadata.lockCount": [
+    {
+      "type": 0,
+      "value": "Заблоковано: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.lockedFields": [
+    {
+      "type": 0,
+      "value": "Заблоковані поля: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.noLocks": [
+    {
+      "type": 0,
+      "value": "Немає заблокованих полів"
+    }
+  ],
+  "web.admin.metadata.noMatches": [
+    {
+      "type": 0,
+      "value": "Жоден фільм чи серіал не відповідає цим фільтрам."
+    }
+  ],
+  "web.admin.metadata.noOverview": [
+    {
+      "type": 0,
+      "value": "Немає опису."
+    }
+  ],
+  "web.admin.metadata.noSeasons": [
+    {
+      "type": 0,
+      "value": "У цього серіалу ще немає сезонів."
+    }
+  ],
+  "web.admin.metadata.openTitle": [
+    {
+      "type": 0,
+      "value": "Відкрити сторінку"
+    }
+  ],
+  "web.admin.metadata.page.subtitle": [
+    {
+      "type": 0,
+      "value": "Редагуйте відомості й зображення всіх фільмів і серіалів та блокуйте те, що має зберігатися під час оновлення."
+    }
+  ],
+  "web.admin.metadata.page.title": [
+    {
+      "type": 0,
+      "value": "Керування метаданими"
+    }
+  ],
+  "web.admin.metadata.refresh": [
+    {
+      "type": 0,
+      "value": "Оновити метадані"
+    }
+  ],
+  "web.admin.metadata.retry": [
+    {
+      "type": 0,
+      "value": "Повторити спробу"
+    }
+  ],
+  "web.admin.metadata.search": [
+    {
+      "type": 0,
+      "value": "Пошук фільмів і серіалів"
+    }
+  ],
+  "web.admin.metadata.tab.artwork": [
+    {
+      "type": 0,
+      "value": "Зображення"
+    }
+  ],
+  "web.admin.metadata.tab.details": [
+    {
+      "type": 0,
+      "value": "Відомості"
+    }
+  ],
+  "web.admin.metadata.tab.seasons": [
+    {
+      "type": 0,
+      "value": "Сезони й епізоди"
+    }
+  ],
+  "web.admin.metadata.type.movie": [
+    {
+      "type": 0,
+      "value": "Фільм"
+    }
+  ],
+  "web.admin.metadata.type.show": [
+    {
+      "type": 0,
+      "value": "Серіал"
+    }
+  ],
+  "web.admin.metadata.unmatched": [
+    {
+      "type": 0,
+      "value": "Не зіставлено"
+    }
+  ],
   "web.admin.nodes.backend.devicesInaccessible": [
     {
       "type": 0,
@@ -83807,6 +84233,18 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.description": [
+    {
+      "type": 0,
+      "value": "Додаткові адреси, за якими пристрої можуть спробувати з’єднатися з цим сервером напряму: до восьми записів host:port, розділених комами, у вигляді IP-адрес або DNS-імен. Укажіть зовнішній порт, який переадресовує ваш маршрутизатор або брандмауер; він може відрізнятися від власного UDP-порту сервера."
+    }
+  ],
+  "web.admin.settings.network.direct.announcedEndpoints.label": [
+    {
+      "type": 0,
+      "value": "Оголошені кінцеві точки"
+    }
+  ],
   "web.admin.settings.network.direct.congestionControl": [
     {
       "type": 0,
@@ -83833,12 +84271,6 @@
     {
       "type": 0,
       "value": "Пристрій"
-    }
-  ],
-  "web.admin.settings.network.direct.connected.empty": [
-    {
-      "type": 0,
-      "value": "Жоден пристрій не під’єднано напряму."
     }
   ],
   "web.admin.settings.network.direct.connected.emptyOnThisServer": [
@@ -84035,6 +84467,16 @@
       "value": "address"
     }
   ],
+  "web.admin.settings.network.direct.outsideObservedAt": [
+    {
+      "type": 0,
+      "value": "Останнє пряме з’єднання ззовні: "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "web.admin.settings.network.direct.portMapping.description": [
     {
       "type": 0,
@@ -84044,7 +84486,7 @@
   "web.admin.settings.network.direct.portMapping.label": [
     {
       "type": 0,
-      "value": "Переадресація портів"
+      "value": "Зіставлення портів"
     }
   ],
   "web.admin.settings.network.direct.range": [
@@ -84201,6 +84643,12 @@
     {
       "type": 0,
       "value": "Немає можливості NET_ADMIN"
+    }
+  ],
+  "web.admin.settings.network.direct.reason.no_outside_peer": [
+    {
+      "type": 0,
+      "value": "За останні 7 днів не було пристроїв ззовні"
     }
   ],
   "web.admin.settings.network.direct.reason.not_allowed": [
@@ -85835,6 +86283,12 @@
       "value": "Додати канал сервера"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.configureEmail": [
+    {
+      "type": 0,
+      "value": "Налаштування електронної пошти"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.create": [
     {
       "type": 0,
@@ -85909,6 +86363,12 @@
       "value": "Надсилає події всього сервера до спільного каналу без фільтрації за обліковим записом чи доступом до бібліотек. Для URL-адрес вебхуків Discord використовуються вбудовування; інші URL-адреси HTTPS отримують підписаний JSON."
     }
   ],
+  "web.admin.settings.notifications.serverChannels.dialogDescriptionEmail": [
+    {
+      "type": 0,
+      "value": "Надсилає сповіщення про проблеми з медіа на одну адресу електронної пошти за допомогою налаштувань SMTP сервера."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.disabled": [
     {
       "type": 0,
@@ -85949,16 +86409,64 @@
       "value": "»"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.emailAddress": [
+    {
+      "type": 0,
+      "value": "Адреса електронної пошти"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailIssuesOnlyHint": [
+    {
+      "type": 0,
+      "value": "Канали електронної пошти доставляють лише сповіщення про проблеми з медіа."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailRequired": [
+    {
+      "type": 0,
+      "value": "Потрібно вказати адресу електронної пошти"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.empty": [
     {
       "type": 0,
-      "value": "Серверних каналів ще немає. Створіть канал, щоб повідомляти про новий вміст і активність запитів."
+      "value": "Серверних каналів ще немає. Створіть канал, щоб повідомляти про новий вміст, активність запитів або проблеми з медіа."
     }
   ],
   "web.admin.settings.notifications.serverChannels.enabled": [
     {
       "type": 0,
       "value": "Увімкнено"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueCreated": [
+    {
+      "type": 0,
+      "value": "Про проблему повідомлено"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueDismissed": [
+    {
+      "type": 0,
+      "value": "Проблему відхилено"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueReopened": [
+    {
+      "type": 0,
+      "value": "Проблему знову відкрито"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueResolved": [
+    {
+      "type": 0,
+      "value": "Проблему вирішено"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.mediaIssues": [
+    {
+      "type": 0,
+      "value": "Проблеми з медіа"
     }
   ],
   "web.admin.settings.notifications.serverChannels.events.mediaRequests": [
@@ -86037,6 +86545,24 @@
       "value": "status"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetails": [
+    {
+      "type": 0,
+      "value": "Додавати ім’я та примітку автора повідомлення"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsBadge": [
+    {
+      "type": 0,
+      "value": "Містить дані автора повідомлення"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsHint": [
+    {
+      "type": 0,
+      "value": "Типово вимкнено. Якщо не ввімкнути, надсилаються лише назва, категорія та статус. Поки параметр увімкнено, авторів повідомлень попереджають, що їхнє повідомлення можуть передати в канали сповіщень."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.lastFailure": [
     {
       "type": 0,
@@ -86049,6 +86575,42 @@
     {
       "type": 0,
       "value": ". Перевірте URL-адресу вебхука."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmail": [
+    {
+      "type": 0,
+      "value": "Остання помилка: "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". Перевірте налаштування електронної пошти й адресу одержувача."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmailWhen": [
+    {
+      "type": 0,
+      "value": "Остання помилка "
+    },
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". Перевірте налаштування електронної пошти й адресу одержувача."
     }
   ],
   "web.admin.settings.notifications.serverChannels.lastFailureWhen": [
@@ -86117,6 +86679,12 @@
     {
       "type": 0,
       "value": "Збереження…"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.smtpNotConfigured": [
+    {
+      "type": 0,
+      "value": "SMTP не налаштовано. Сповіщення електронною поштою очікуватимуть, доки не буде налаштовано доставку пошти."
     }
   ],
   "web.admin.settings.notifications.serverChannels.test": [
@@ -86361,6 +86929,24 @@
           ]
         }
       }
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.type": [
+    {
+      "type": 0,
+      "value": "Тип призначення"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeEmail": [
+    {
+      "type": 0,
+      "value": "Електронна пошта"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeWebhook": [
+    {
+      "type": 0,
+      "value": "Вебхук (Discord або загальний)"
     }
   ],
   "web.admin.settings.notifications.serverChannels.url": [
@@ -98461,6 +99047,18 @@
       "value": "Мітки"
     }
   ],
+  "web.admin.shell.nav.page.metadataManager.description": [
+    {
+      "type": 0,
+      "value": "Редагування відомостей і зображень усіх фільмів і серіалів та захист їх від оновлень"
+    }
+  ],
+  "web.admin.shell.nav.page.metadataManager.label": [
+    {
+      "type": 0,
+      "value": "Керування метаданими"
+    }
+  ],
   "web.admin.shell.nav.page.nodes.description": [
     {
       "type": 0,
@@ -100476,7 +101074,7 @@
   "web.admin.tasks.task.contribute_markers.description": [
     {
       "type": 0,
-      "value": "Надсилає придатні вступи й титри, виявлені на цьому сервері, постачальникам з увімкненим автоматичним поширенням, а також ручні виправлення, які не вдалося доставити під час збереження, постачальникам, що приймають виправлення."
+      "value": "Надсилає придатні вступи й титри, виявлені на цьому сервері, постачальникам з увімкненим автоматичним поширенням, а також повторно надсилає ручні позначки, які не вдалося доставити під час збереження."
     }
   ],
   "web.admin.tasks.task.contribute_markers.name": [
@@ -147416,10 +148014,22 @@
       "value": "Повідомте адміністраторам, що не так. Інші користувачі цього сервера вашого повідомлення не бачать."
     }
   ],
+  "web.issues.report.descriptionChannels": [
+    {
+      "type": 0,
+      "value": "Повідомте адміністраторам, що не так. Інші користувачі цього сервера не бачать вашого повідомлення в Silo, але його також разом із вашим ім’ям буде надіслано в канали сповіщень, якими користуються адміністратори."
+    }
+  ],
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
       "value": "Повідомте адміністраторам, що не так. Інші користувачі цього сервера вашого повідомлення не бачать. Його також разом із вашим ім’ям буде надіслано до системи відстеження проблем, якою користуються адміністратори."
+    }
+  ],
+  "web.issues.report.descriptionTrackerAndChannels": [
+    {
+      "type": 0,
+      "value": "Повідомте адміністраторам, що не так. Інші користувачі цього сервера не бачать вашого повідомлення в Silo, але його також разом із вашим ім’ям буде надіслано до системи відстеження проблем і в канали сповіщень, якими користуються адміністратори."
     }
   ],
   "web.issues.report.error.disabled": [
@@ -148916,6 +149526,28 @@
       "value": "Тривалість (хв)"
     }
   ],
+  "web.item.editMetadata.saveBar.label": [
+    {
+      "type": 0,
+      "value": "Незбережені зміни: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.item.editMetadata.saveBar.saveShort": [
+    {
+      "type": 0,
+      "value": "Зберегти"
+    }
+  ],
+  "web.item.editMetadata.saveBar.title": [
+    {
+      "type": 0,
+      "value": "Незбережені зміни"
+    }
+  ],
   "web.item.editMetadata.saveChanges": [
     {
       "type": 0,
@@ -150080,6 +150712,12 @@
       "value": "Застосувати постер"
     }
   ],
+  "web.item.images.applyStill": [
+    {
+      "type": 0,
+      "value": "Застосувати кадр"
+    }
+  ],
   "web.item.images.backdrops": [
     {
       "type": 0,
@@ -150150,6 +150788,12 @@
       "value": "Бачите лише один постер? Перевірте оновлення плагінів і оновіть TMDB та TVDB, щоб завантажувати повні галереї зображень сезону."
     }
   ],
+  "web.item.images.stills": [
+    {
+      "type": 0,
+      "value": "Кадри"
+    }
+  ],
   "web.item.images.textless": [
     {
       "type": 0,
@@ -150184,6 +150828,12 @@
     {
       "type": 0,
       "value": "Вивантажити постер"
+    }
+  ],
+  "web.item.images.uploadStill": [
+    {
+      "type": 0,
+      "value": "Завантажити кадр"
     }
   ],
   "web.item.images.uploading": [
@@ -152898,6 +153548,18 @@
     {
       "type": 0,
       "value": "Не вдалося зберегти мітки"
+    }
+  ],
+  "web.metadataManager.page.subtitle": [
+    {
+      "type": 0,
+      "value": "Редагуйте відомості фільмів і серіалів у ваших бібліотеках та блокуйте те, що має зберігатися під час оновлення."
+    }
+  ],
+  "web.metadataManager.page.title": [
+    {
+      "type": 0,
+      "value": "Керування метаданими"
     }
   ],
   "web.notifications.inbox.dayOlder": [
@@ -169511,13 +170173,13 @@
   "web.settings.notifications.episodes.enableHint": [
     {
       "type": 0,
-      "value": "Головний перемикач для цього профілю"
+      "value": "Головний перемикач для цього профілю, зокрема для оновлень щодо проблем, про які ви повідомили"
     }
   ],
   "web.settings.notifications.episodes.nextUpDescription": [
     {
       "type": 0,
-      "value": "Отримуйте сповіщення, коли виходить новий епізод серіалу, усі доступні епізоди якого ви вже переглянули, або коли з’являється вміст, який ви додали до списку перегляду чи запитали."
+      "value": "Отримуйте сповіщення, коли виходить новий епізод серіалу, усі доступні епізоди якого ви вже переглянули, коли з’являється вміст, який ви додали до списку перегляду чи запитали, або коли адміністратор оновлює проблему з медіа, про яку ви повідомили."
     }
   ],
   "web.settings.notifications.episodes.seriesLink": [
@@ -169798,6 +170460,12 @@
     {
       "type": 0,
       "value": "Обране"
+    }
+  ],
+  "web.settings.notifications.reason.issues": [
+    {
+      "type": 0,
+      "value": "Проблеми, про які ви повідомили"
     }
   ],
   "web.settings.notifications.reason.nextUp": [
@@ -178722,6 +179390,12 @@
     {
       "type": 0,
       "value": "Основна навігація"
+    }
+  ],
+  "web.shell.sidebar.metadataManager": [
+    {
+      "type": 0,
+      "value": "Керування метаданими"
     }
   ],
   "web.shell.sidebar.notifications": [

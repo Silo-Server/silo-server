@@ -29852,6 +29852,12 @@
       "value": "История на маркерите"
     }
   ],
+  "web.admin.common.title.header.metadata": [
+    {
+      "type": 0,
+      "value": "Управление на метаданни"
+    }
+  ],
   "web.admin.common.title.header.nodes": [
     {
       "type": 0,
@@ -30054,6 +30060,12 @@
     {
       "type": 0,
       "value": "Администриране – история на маркерите"
+    }
+  ],
+  "web.admin.common.title.tab.metadata": [
+    {
+      "type": 0,
+      "value": "Администриране – управление на метаданни"
     }
   ],
   "web.admin.common.title.tab.nodes": [
@@ -54365,6 +54377,420 @@
       "value": "Успешна връзка с доставчика на маркери"
     }
   ],
+  "web.admin.metadata.allLibraries": [
+    {
+      "type": 0,
+      "value": "Всички библиотеки"
+    }
+  ],
+  "web.admin.metadata.artwork.allLocked": [
+    {
+      "type": 0,
+      "value": "Всички изображения са заключени."
+    }
+  ],
+  "web.admin.metadata.artwork.allLockedShow": [
+    {
+      "type": 0,
+      "value": "Всички изображения са заключени, включително на сезоните и епизодите."
+    }
+  ],
+  "web.admin.metadata.artwork.backdrop": [
+    {
+      "type": 0,
+      "value": "Фон"
+    }
+  ],
+  "web.admin.metadata.artwork.change": [
+    {
+      "type": 0,
+      "value": "Смяна"
+    }
+  ],
+  "web.admin.metadata.artwork.intro": [
+    {
+      "type": 0,
+      "value": "Заключете изображение, за да се запази при опресняване на метаданните. Избирането или качването на изображение го заключва."
+    }
+  ],
+  "web.admin.metadata.artwork.lockAll": [
+    {
+      "type": 0,
+      "value": "Заключване на всички изображения"
+    }
+  ],
+  "web.admin.metadata.artwork.logo": [
+    {
+      "type": 0,
+      "value": "Лого"
+    }
+  ],
+  "web.admin.metadata.artwork.movie": [
+    {
+      "type": 0,
+      "value": "Изображения на филма"
+    }
+  ],
+  "web.admin.metadata.artwork.none": [
+    {
+      "type": 0,
+      "value": "Няма"
+    }
+  ],
+  "web.admin.metadata.artwork.poster": [
+    {
+      "type": 0,
+      "value": "Постер"
+    }
+  ],
+  "web.admin.metadata.artwork.seasonBackdrops": [
+    {
+      "type": 0,
+      "value": "Фонове на сезоните"
+    }
+  ],
+  "web.admin.metadata.artwork.seasonPosters": [
+    {
+      "type": 0,
+      "value": "Постери на сезоните"
+    }
+  ],
+  "web.admin.metadata.artwork.show": [
+    {
+      "type": 0,
+      "value": "Изображения на сериала"
+    }
+  ],
+  "web.admin.metadata.artwork.unlockAll": [
+    {
+      "type": 0,
+      "value": "Отключване на всички изображения"
+    }
+  ],
+  "web.admin.metadata.back": [
+    {
+      "type": 0,
+      "value": "Всички заглавия"
+    }
+  ],
+  "web.admin.metadata.changeArtwork": [
+    {
+      "type": 0,
+      "value": "Смяна на изображенията"
+    }
+  ],
+  "web.admin.metadata.changeStill": [
+    {
+      "type": 0,
+      "value": "Смяна на кадъра"
+    }
+  ],
+  "web.admin.metadata.count": [
+    {
+      "type": 0,
+      "value": "Заглавия: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.countMore": [
+    {
+      "type": 0,
+      "value": "Заглавия: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "+"
+    }
+  ],
+  "web.admin.metadata.editEpisode": [
+    {
+      "type": 0,
+      "value": "Редактиране на епизода"
+    }
+  ],
+  "web.admin.metadata.editSeason": [
+    {
+      "type": 0,
+      "value": "Редактиране на сезона"
+    }
+  ],
+  "web.admin.metadata.empty.body": [
+    {
+      "type": 0,
+      "value": "Редактирайте текста и изображенията и заключете промененото, за да се запази при опресняване на метаданните."
+    }
+  ],
+  "web.admin.metadata.empty.title": [
+    {
+      "type": 0,
+      "value": "Изберете филм или сериал"
+    }
+  ],
+  "web.admin.metadata.episodeCount": [
+    {
+      "type": 0,
+      "value": "Епизоди: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.episodeFallback": [
+    {
+      "type": 0,
+      "value": "Епизод "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    }
+  ],
+  "web.admin.metadata.episodeNumber": [
+    {
+      "type": 0,
+      "value": "Е"
+    },
+    {
+      "type": 1,
+      "value": "number"
+    }
+  ],
+  "web.admin.metadata.episodes": [
+    {
+      "type": 0,
+      "value": "Епизоди"
+    }
+  ],
+  "web.admin.metadata.filter.all": [
+    {
+      "type": 0,
+      "value": "Всички"
+    }
+  ],
+  "web.admin.metadata.filter.locked": [
+    {
+      "type": 0,
+      "value": "Със заключвания"
+    }
+  ],
+  "web.admin.metadata.filter.missingArtwork": [
+    {
+      "type": 0,
+      "value": "Липсващи изображения"
+    }
+  ],
+  "web.admin.metadata.filter.movies": [
+    {
+      "type": 0,
+      "value": "Филми"
+    }
+  ],
+  "web.admin.metadata.filter.shows": [
+    {
+      "type": 0,
+      "value": "Сериали"
+    }
+  ],
+  "web.admin.metadata.library": [
+    {
+      "type": 0,
+      "value": "Библиотека"
+    }
+  ],
+  "web.admin.metadata.listFailed": [
+    {
+      "type": 0,
+      "value": "Не можаха да се заредят заглавията."
+    }
+  ],
+  "web.admin.metadata.loadFailed": [
+    {
+      "type": 0,
+      "value": "Не можа да се зареди това заглавие."
+    }
+  ],
+  "web.admin.metadata.loading": [
+    {
+      "type": 0,
+      "value": "Зарежда се…"
+    }
+  ],
+  "web.admin.metadata.lock.inheritedHint": [
+    {
+      "type": 0,
+      "value": "Заключено чрез „Заключване на всички изображения“"
+    }
+  ],
+  "web.admin.metadata.lock.locked": [
+    {
+      "type": 0,
+      "value": "Заключено"
+    }
+  ],
+  "web.admin.metadata.lock.lockedHint": [
+    {
+      "type": 0,
+      "value": "Заключено: опресняванията запазват това изображение. Щракнете, за да го отключите."
+    }
+  ],
+  "web.admin.metadata.lock.slot": [
+    {
+      "type": 0,
+      "value": "Заключване: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.metadata.lock.still": [
+    {
+      "type": 0,
+      "value": "Заключване на кадъра"
+    }
+  ],
+  "web.admin.metadata.lock.stillLockedHint": [
+    {
+      "type": 0,
+      "value": "Заключено: опресняванията запазват този кадър. Щракнете, за да го отключите."
+    }
+  ],
+  "web.admin.metadata.lock.stillUnlockedHint": [
+    {
+      "type": 0,
+      "value": "Отключено: опресняване може да замени този кадър. Щракнете, за да го заключите."
+    }
+  ],
+  "web.admin.metadata.lock.unlockedHint": [
+    {
+      "type": 0,
+      "value": "Отключено: опресняване може да замени това изображение. Щракнете, за да го заключите."
+    }
+  ],
+  "web.admin.metadata.lockCount": [
+    {
+      "type": 0,
+      "value": "Заключени: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.lockedFields": [
+    {
+      "type": 0,
+      "value": "Заключени полета: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.noLocks": [
+    {
+      "type": 0,
+      "value": "Няма заключени полета"
+    }
+  ],
+  "web.admin.metadata.noMatches": [
+    {
+      "type": 0,
+      "value": "Няма заглавия, отговарящи на тези филтри."
+    }
+  ],
+  "web.admin.metadata.noOverview": [
+    {
+      "type": 0,
+      "value": "Няма описание."
+    }
+  ],
+  "web.admin.metadata.noSeasons": [
+    {
+      "type": 0,
+      "value": "Този сериал все още няма сезони."
+    }
+  ],
+  "web.admin.metadata.openTitle": [
+    {
+      "type": 0,
+      "value": "Отваряне на страницата на заглавието"
+    }
+  ],
+  "web.admin.metadata.page.subtitle": [
+    {
+      "type": 0,
+      "value": "Редактирайте данните и изображенията на всички филми и сериали и заключете това, което опресняването трябва да запази."
+    }
+  ],
+  "web.admin.metadata.page.title": [
+    {
+      "type": 0,
+      "value": "Управление на метаданни"
+    }
+  ],
+  "web.admin.metadata.refresh": [
+    {
+      "type": 0,
+      "value": "Опресняване на метаданните"
+    }
+  ],
+  "web.admin.metadata.retry": [
+    {
+      "type": 0,
+      "value": "Нов опит"
+    }
+  ],
+  "web.admin.metadata.search": [
+    {
+      "type": 0,
+      "value": "Търсене на заглавия"
+    }
+  ],
+  "web.admin.metadata.tab.artwork": [
+    {
+      "type": 0,
+      "value": "Изображения"
+    }
+  ],
+  "web.admin.metadata.tab.details": [
+    {
+      "type": 0,
+      "value": "Подробности"
+    }
+  ],
+  "web.admin.metadata.tab.seasons": [
+    {
+      "type": 0,
+      "value": "Сезони и епизоди"
+    }
+  ],
+  "web.admin.metadata.type.movie": [
+    {
+      "type": 0,
+      "value": "Филм"
+    }
+  ],
+  "web.admin.metadata.type.show": [
+    {
+      "type": 0,
+      "value": "Сериал"
+    }
+  ],
+  "web.admin.metadata.unmatched": [
+    {
+      "type": 0,
+      "value": "Без съвпадение"
+    }
+  ],
   "web.admin.nodes.backend.devicesInaccessible": [
     {
       "type": 0,
@@ -69490,6 +69916,18 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.description": [
+    {
+      "type": 0,
+      "value": "Допълнителни адреси, на които устройствата могат да опитат да се свържат директно с този сървър: до осем записа host:port, разделени със запетаи, като IP адреси или DNS имена. Използвайте външния порт, който рутерът или защитната стена пренасочва; той може да се различава от собствения UDP порт на сървъра."
+    }
+  ],
+  "web.admin.settings.network.direct.announcedEndpoints.label": [
+    {
+      "type": 0,
+      "value": "Обявени крайни точки"
+    }
+  ],
   "web.admin.settings.network.direct.congestionControl": [
     {
       "type": 0,
@@ -69516,12 +69954,6 @@
     {
       "type": 0,
       "value": "Устройство"
-    }
-  ],
-  "web.admin.settings.network.direct.connected.empty": [
-    {
-      "type": 0,
-      "value": "Няма директно свързано устройство."
     }
   ],
   "web.admin.settings.network.direct.connected.emptyOnThisServer": [
@@ -69718,6 +70150,16 @@
       "value": "address"
     }
   ],
+  "web.admin.settings.network.direct.outsideObservedAt": [
+    {
+      "type": 0,
+      "value": "Последна директна връзка отвън: "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "web.admin.settings.network.direct.portMapping.description": [
     {
       "type": 0,
@@ -69884,6 +70326,12 @@
     {
       "type": 0,
       "value": "Липсва привилегия NET_ADMIN"
+    }
+  ],
+  "web.admin.settings.network.direct.reason.no_outside_peer": [
+    {
+      "type": 0,
+      "value": "Няма външно устройство през последните 7 дни"
     }
   ],
   "web.admin.settings.network.direct.reason.not_allowed": [
@@ -71518,6 +71966,12 @@
       "value": "Добавяне на сървърен канал"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.configureEmail": [
+    {
+      "type": 0,
+      "value": "Настройки за имейл"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.create": [
     {
       "type": 0,
@@ -71592,6 +72046,12 @@
       "value": "Публикува събития за целия сървър в споделен канал без филтриране по акаунт или достъп до библиотеки. URL адресите на уебхуци за Discord се публикуват като вградени съобщения; другите HTTPS адреси получават подписан JSON."
     }
   ],
+  "web.admin.settings.notifications.serverChannels.dialogDescriptionEmail": [
+    {
+      "type": 0,
+      "value": "Изпраща сигнали за проблеми със съдържанието до един имейл адрес чрез SMTP настройките на сървъра."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.disabled": [
     {
       "type": 0,
@@ -71632,16 +72092,64 @@
       "value": "“"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.emailAddress": [
+    {
+      "type": 0,
+      "value": "Имейл адрес"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailIssuesOnlyHint": [
+    {
+      "type": 0,
+      "value": "Имейл каналите доставят само сигнали за проблеми със съдържанието."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailRequired": [
+    {
+      "type": 0,
+      "value": "Изисква се имейл адрес"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.empty": [
     {
       "type": 0,
-      "value": "Още няма сървърни канали. Създайте канал, за да разпространявате новото съдържание и активността по заявките."
+      "value": "Още няма сървърни канали. Създайте канал, за да разпространявате новото съдържание, активността по заявките или проблемите със съдържанието."
     }
   ],
   "web.admin.settings.notifications.serverChannels.enabled": [
     {
       "type": 0,
       "value": "Включено"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueCreated": [
+    {
+      "type": 0,
+      "value": "Докладван проблем"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueDismissed": [
+    {
+      "type": 0,
+      "value": "Отхвърлен проблем"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueReopened": [
+    {
+      "type": 0,
+      "value": "Повторно отворен проблем"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueResolved": [
+    {
+      "type": 0,
+      "value": "Решен проблем"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.mediaIssues": [
+    {
+      "type": 0,
+      "value": "Проблеми със съдържанието"
     }
   ],
   "web.admin.settings.notifications.serverChannels.events.mediaRequests": [
@@ -71720,6 +72228,24 @@
       "value": "status"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetails": [
+    {
+      "type": 0,
+      "value": "Включване на името и бележката на подателя"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsBadge": [
+    {
+      "type": 0,
+      "value": "Включва данни за подателя"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsHint": [
+    {
+      "type": 0,
+      "value": "Изключено по подразбиране. Ако не е включено, се изпращат само заглавието, категорията и състоянието. Докато е включено, подателите на сигнали се уведомяват, че сигналът им може да бъде споделен с каналите за известия."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.lastFailure": [
     {
       "type": 0,
@@ -71732,6 +72258,42 @@
     {
       "type": 0,
       "value": ". Проверете URL адреса на уебхука."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmail": [
+    {
+      "type": 0,
+      "value": "Последна грешка: "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". Проверете настройките за имейл и адреса на получателя."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmailWhen": [
+    {
+      "type": 0,
+      "value": "Последна грешка "
+    },
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". Проверете настройките за имейл и адреса на получателя."
     }
   ],
   "web.admin.settings.notifications.serverChannels.lastFailureWhen": [
@@ -71800,6 +72362,12 @@
     {
       "type": 0,
       "value": "Запазва се…"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.smtpNotConfigured": [
+    {
+      "type": 0,
+      "value": "SMTP не е конфигуриран. Сигналите по имейл ще изчакват, докато се настрои доставката по имейл."
     }
   ],
   "web.admin.settings.notifications.serverChannels.test": [
@@ -72044,6 +72612,24 @@
           ]
         }
       }
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.type": [
+    {
+      "type": 0,
+      "value": "Тип местоназначение"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeEmail": [
+    {
+      "type": 0,
+      "value": "Имейл"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeWebhook": [
+    {
+      "type": 0,
+      "value": "Уебхук (Discord или общ)"
     }
   ],
   "web.admin.settings.notifications.serverChannels.url": [
@@ -83758,6 +84344,18 @@
       "value": "Маркери"
     }
   ],
+  "web.admin.shell.nav.page.metadataManager.description": [
+    {
+      "type": 0,
+      "value": "Редактирайте данните и изображенията на всички филми и сериали и ги заключете срещу опресняване"
+    }
+  ],
+  "web.admin.shell.nav.page.metadataManager.label": [
+    {
+      "type": 0,
+      "value": "Управление на метаданни"
+    }
+  ],
   "web.admin.shell.nav.page.nodes.description": [
     {
       "type": 0,
@@ -85633,7 +86231,7 @@
   "web.admin.tasks.task.contribute_markers.description": [
     {
       "type": 0,
-      "value": "Изпраща подходящите начални заставки и финални надписи, открити на този сървър, до доставчиците с включено автоматично споделяне, както и ръчните корекции, които не са могли да бъдат доставени при запазването, до доставчиците, които приемат корекции."
+      "value": "Изпраща подходящите начални заставки и финални надписи, открити на този сървър, до доставчиците с включено автоматично споделяне и изпраща отново ръчните маркери, които не са могли да бъдат доставени при запазването."
     }
   ],
   "web.admin.tasks.task.contribute_markers.name": [
@@ -125674,10 +126272,22 @@
       "value": "Съобщете на администраторите какъв е проблемът. Другите хора в този сървър не виждат сигнала."
     }
   ],
+  "web.issues.report.descriptionChannels": [
+    {
+      "type": 0,
+      "value": "Съобщете на администраторите какъв е проблемът. Другите хора в този сървър не виждат сигнала в Silo, но той се изпраща и с вашето име до каналите за известия, които използват администраторите."
+    }
+  ],
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
       "value": "Съобщете на администраторите какъв е проблемът. Другите хора в този сървър не виждат сигнала. Той се изпраща и с вашето име в системата за проследяване на проблеми, която използват администраторите."
+    }
+  ],
+  "web.issues.report.descriptionTrackerAndChannels": [
+    {
+      "type": 0,
+      "value": "Съобщете на администраторите какъв е проблемът. Другите хора в този сървър не виждат сигнала в Silo, но той се изпраща и с вашето име в системата за проследяване на проблеми и до каналите за известия, които използват администраторите."
     }
   ],
   "web.issues.report.error.disabled": [
@@ -127033,6 +127643,28 @@
       "value": "Продължителност (мин)"
     }
   ],
+  "web.item.editMetadata.saveBar.label": [
+    {
+      "type": 0,
+      "value": "Незапазени промени: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.item.editMetadata.saveBar.saveShort": [
+    {
+      "type": 0,
+      "value": "Запазване"
+    }
+  ],
+  "web.item.editMetadata.saveBar.title": [
+    {
+      "type": 0,
+      "value": "Незапазени промени"
+    }
+  ],
   "web.item.editMetadata.saveChanges": [
     {
       "type": 0,
@@ -128025,6 +128657,12 @@
       "value": "Прилагане на постер"
     }
   ],
+  "web.item.images.applyStill": [
+    {
+      "type": 0,
+      "value": "Прилагане на кадър"
+    }
+  ],
   "web.item.images.backdrops": [
     {
       "type": 0,
@@ -128095,6 +128733,12 @@
       "value": "Виждате само един постер? Проверете за актуализации на плъгините и актуализирайте TMDB и TVDB, за да се зареждат пълните галерии с изображения за сезоните."
     }
   ],
+  "web.item.images.stills": [
+    {
+      "type": 0,
+      "value": "Кадри"
+    }
+  ],
   "web.item.images.textless": [
     {
       "type": 0,
@@ -128129,6 +128773,12 @@
     {
       "type": 0,
       "value": "Качване на постер"
+    }
+  ],
+  "web.item.images.uploadStill": [
+    {
+      "type": 0,
+      "value": "Качване на кадър"
     }
   ],
   "web.item.images.uploading": [
@@ -130511,6 +131161,18 @@
     {
       "type": 0,
       "value": "Неуспешно запазване на маркерите"
+    }
+  ],
+  "web.metadataManager.page.subtitle": [
+    {
+      "type": 0,
+      "value": "Редактирайте данните на филмите и сериалите във вашите библиотеки и заключете това, което опресняването трябва да запази."
+    }
+  ],
+  "web.metadataManager.page.title": [
+    {
+      "type": 0,
+      "value": "Управление на метаданни"
     }
   ],
   "web.notifications.inbox.dayOlder": [
@@ -145410,13 +146072,13 @@
   "web.settings.notifications.episodes.enableHint": [
     {
       "type": 0,
-      "value": "Главен превключвател за този профил"
+      "value": "Главен превключвател за този профил, включително актуализациите по докладваните проблеми"
     }
   ],
   "web.settings.notifications.episodes.nextUpDescription": [
     {
       "type": 0,
-      "value": "Получавайте известие, когато излезе нов епизод на сериал, който сте наваксали, или когато пристигне заглавие, което сте добавили в списъка за гледане или сте заявили."
+      "value": "Получавайте известие, когато излезе нов епизод на сериал, който сте наваксали, когато пристигне заглавие, което сте добавили в списъка за гледане или сте заявили, или когато администратор актуализира проблем със съдържанието, който сте докладвали."
     }
   ],
   "web.settings.notifications.episodes.seriesLink": [
@@ -145701,6 +146363,12 @@
     {
       "type": 0,
       "value": "Любими"
+    }
+  ],
+  "web.settings.notifications.reason.issues": [
+    {
+      "type": 0,
+      "value": "Докладвани проблеми"
     }
   ],
   "web.settings.notifications.reason.nextUp": [
@@ -154071,6 +154739,12 @@
     {
       "type": 0,
       "value": "Основна навигация"
+    }
+  ],
+  "web.shell.sidebar.metadataManager": [
+    {
+      "type": 0,
+      "value": "Управление на метаданни"
     }
   ],
   "web.shell.sidebar.notifications": [
