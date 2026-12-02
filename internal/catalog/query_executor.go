@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -205,8 +206,11 @@ type previewPagePlan struct {
 	fromClausePaged string
 	// fromClauseCount is the FROM clause for exact totals. It includes filter
 	// joins, but intentionally excludes sort-only joins.
-	fromClauseCount       string
-	whereClause           string
+	fromClauseCount string
+	whereClause     string
+	// typeWheres, when set, are whereClause narrowed to each of the scope's
+	// types, which cursorSQL pages one at a time (see buildPreviewPagePlan).
+	typeWheres            []string
 	args                  []any
 	orderBy               string
 	sortArgs              []any
@@ -392,12 +396,14 @@ func (e *QueryExecutor) buildPreviewPagePlan(
 		// match-any OR arm escape them.
 		conditions = append(conditions, filterWhere)
 	}
+	var typeTest *scopeTypeTest
 	if def.MediaScope != "" && !isEpisodeCatalogScope(def.MediaScope) {
 		scopeTypes := MediaScopeItemTypes(def.MediaScope)
 		if len(scopeTypes) == 1 {
 			conditions = append(conditions, fmt.Sprintf("mi.type = $%d", argIdx))
 			args = append(args, scopeTypes[0])
 		} else {
+			typeTest = &scopeTypeTest{position: len(conditions), argIdx: argIdx, types: len(scopeTypes)}
 			conditions = append(conditions, fmt.Sprintf("mi.type = ANY($%d)", argIdx))
 			args = append(args, scopeTypes)
 		}
@@ -501,6 +507,7 @@ func (e *QueryExecutor) buildPreviewPagePlan(
 		fromClausePaged += " " + strings.Join(sortPlan.Joins, " ")
 	}
 	limitArgIdx := argIdx + len(sortPlan.Args)
+	typeWheres := e.perTypeWheres(typeTest, conditions, baseRelation, sourceJoin, sortPlan)
 
 	var ctes []string
 	var cteArgs []any
@@ -522,6 +529,7 @@ func (e *QueryExecutor) buildPreviewPagePlan(
 		fromClausePaged = rebindSQLPlaceholders(fromClausePaged, cteShift)
 		fromClauseCount = rebindSQLPlaceholders(fromClauseCount, cteShift)
 		whereClause = rebindSQLPlaceholders(whereClause, cteShift)
+		rebindEachSQLPlaceholders(typeWheres, cteShift)
 		sortPlan.OrderBy = rebindSQLPlaceholders(sortPlan.OrderBy, cteShift)
 		for i := range sortPlan.terms {
 			sortPlan.terms[i].expression = rebindSQLPlaceholders(sortPlan.terms[i].expression, cteShift)
@@ -538,6 +546,7 @@ func (e *QueryExecutor) buildPreviewPagePlan(
 		fromClausePaged: fromClausePaged,
 		fromClauseCount: fromClauseCount,
 		whereClause:     whereClause,
+		typeWheres:      typeWheres,
 		args:            args,
 		orderBy:         sortPlan.OrderBy,
 		sortArgs:        sortPlan.Args,
@@ -724,4 +733,40 @@ func rebindSQLPlaceholders(sql string, offset int) string {
 		}
 		return fmt.Sprintf("$%d", value+offset)
 	})
+}
+
+// scopeTypeTest is where a several-type scope's test sits in a plan's
+// conditions and the argument that binds the scope's types as one array.
+type scopeTypeTest struct {
+	position, argIdx, types int
+}
+
+// perTypeWheres returns conditions as one WHERE clause per type of the
+// scope, each testing a single type in place of the scope's test, when a page
+// of the plan is read one type at a time; nil otherwise. No index orders several types' rows by created_at together, so a
+// several-type page in that order would sort every match. Each type's own
+// rows come in that order from (type, created_at), and the page's rows are
+// among the first of their type, so cursorSQL pages each type separately
+// and merges them. The merge rejoins media_items, so only a plan whose order
+// reads media_items alone qualifies.
+func (e *QueryExecutor) perTypeWheres(test *scopeTypeTest, conditions []string, baseRelation, sourceJoin string, sortPlan QuerySortPlan) []string {
+	if test == nil || e.GroupByWork || baseRelation != mediaItemsBaseRelation || sourceJoin != "" ||
+		len(e.SourceOrder) > 0 || len(sortPlan.Joins) > 0 || len(sortPlan.terms) == 0 ||
+		sortPlan.terms[0].expression != "mi.created_at" {
+		return nil
+	}
+	wheres := make([]string, test.types)
+	for i := range wheres {
+		typeConditions := slices.Clone(conditions)
+		typeConditions[test.position] = fmt.Sprintf("mi.type = ($%d::text[])[%d]", test.argIdx, i+1)
+		wheres[i] = "WHERE " + strings.Join(typeConditions, " AND ")
+	}
+	return wheres
+}
+
+// rebindEachSQLPlaceholders shifts the placeholders of every fragment by shift.
+func rebindEachSQLPlaceholders(fragments []string, shift int) {
+	for i := range fragments {
+		fragments[i] = rebindSQLPlaceholders(fragments[i], shift)
+	}
 }
