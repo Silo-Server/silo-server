@@ -291,6 +291,7 @@ func (h *SectionHandler) librarySectionItems(ctx context.Context, libraryID int,
 				Items:       []sectionItemResponse{},
 				TitleKey:    withItems.TitleKey,
 				TitleArgs:   withItems.TitleArgs,
+				LibraryID:   withItems.SingleLibraryID(),
 			}, nil
 		}
 		return resp.Sections[0], nil

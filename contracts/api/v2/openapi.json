@@ -57999,6 +57999,14 @@
             },
             "type": "array"
           },
+          "library_id": {
+            "description": "The one library the section's filter names. Absent when the filter names no library or several. Send it as library_id when opening the section's cards, as a library page sends its own library, so catalog.scope_versions_to_library applies to them; see Library-scoped version lists in docs/catalog-api.md",
+            "examples": [
+              "1"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
           "section_type": {
             "examples": [
               "recently_added"
