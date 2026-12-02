@@ -621,7 +621,11 @@ request.
 The handler checks that need only this fact read the claim
 (`sessionReachesOtherDevices`, `otherDevicesRule`, `grantedAppStreamError`).
 `grantedAppStreamError` runs on the media routes before the playback session
-is looked up, so a refused request loads, rebuilds and encodes nothing.
+is looked up, so a refused request loads, rebuilds and encodes nothing. It
+also runs before the deny marker is answered: that answer tells the stream's
+account and profile how it ended (410) and anyone else 404, so such a session
+gets the same 403 for every stream it did not start, ended or not, and 410
+only for its own.
 Checks that re-read the session under a lock inside a transaction
 (`SessionAllows` and its callers) still read the row.
 
