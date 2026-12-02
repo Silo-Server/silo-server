@@ -50,6 +50,30 @@ func plannedOpts() TranscodeOpts {
 	}
 }
 
+// An MPEG-TS copy is planned only when its start allows MPEG-TS plans, which
+// API servers from before them never send, and only for H.264 and HEVC.
+func TestPlanCopySegmentsForMPEGTS(t *testing.T) {
+	stubKeyframeIndex(t, keyframes.Index{Keyframes: []float64{0, 1, 2.6, 7.0, 7.4, 9.0}, VideoEnd: 10}, nil)
+	for name, tc := range map[string]struct {
+		codec  string
+		allow  bool
+		planed bool
+	}{
+		"h264 allowed":           {codec: "h264", allow: true, planed: true},
+		"hevc allowed":           {codec: "hevc", allow: true, planed: true},
+		"keyframe_playlist only": {codec: "h264"},
+		"mpeg2 allowed":          {codec: "mpeg2video", allow: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			opts := plannedOpts()
+			opts.SourceVideoCodec, opts.CopyVideoMPEGTS, opts.KeyframePlaylistMPEGTS = tc.codec, true, tc.allow
+			if plan := planOrNil(t, opts); (plan != nil) != tc.planed || plan != nil && !plan.mpegts {
+				t.Fatalf("plan = %+v, want planned %v as MPEG-TS", plan, tc.planed)
+			}
+		})
+	}
+}
+
 func TestPlanCopySegments(t *testing.T) {
 	// The container runs to 12s, but FFmpeg's last segment ends with the
 	// video at 10s.
@@ -211,6 +235,30 @@ func TestPlannedSegmentRecoveryDecision(t *testing.T) {
 	}
 }
 
+// A request that decided to restart for a segment the running FFmpeg wrote
+// while the request waited serves it instead of replacing that FFmpeg.
+func TestPlannedRestartSkipsASegmentAssembledMeanwhile(t *testing.T) {
+	plan := evenPlan()
+	dir := t.TempDir()
+	a := newCopyGroupAssembler(dir, plan)
+	a.assembled[3] = true
+	if err := os.WriteFile(filepath.Join(dir, plannedSegmentName(3)), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// The request decided under the FFmpeg still running, so no other
+	// restart has covered the segment.
+	generation := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	s := &TranscodeSession{opts: plannedOpts(), outputDir: dir, copyPlan: plan, copyGroups: a, generationStartedAt: generation}
+	target, ok, err := s.RestartSegmentSince(t.Context(), 3, generation)
+	if err != nil || !ok || target.StartSegmentNumber != 3 {
+		t.Fatalf("RestartSegmentSince = %+v, %v, %v; want segment 3 served without a restart", target, ok, err)
+	}
+	if got := s.plannedSegmentProgress().GenerationStartedAt; !got.Equal(generation) {
+		t.Cleanup(func() { _ = s.Close() })
+		t.Fatalf("FFmpeg was restarted (generation %v) for a segment already on disk", got)
+	}
+}
+
 func TestPlannedProgressDatesOutputForTheThrottler(t *testing.T) {
 	plan := evenPlan()
 	a := newCopyGroupAssembler(t.TempDir(), plan)
@@ -309,7 +357,7 @@ func TestPlannedCopySessionMatchesFFmpeg(t *testing.T) {
 		"-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=40",
 		"-map", "0", "-map", "1",
 		"-c:v", "libx264", "-preset", "ultrafast", "-bf", "3", "-forced-idr", "0",
-		"-x264-params", "open-gop=1:keyint=1000:scenecut=0:b-pyramid=normal",
+		"-x264-params", "open-gop=1:keyint=1000:scenecut=0:b-pyramid=normal:aud=1",
 		"-force_key_frames", "0,0.9,2.2,2.6,5.2,7.2,7.6,8.9,12.6,13,15,17.6,18.5,25,26.1,31,33.3,38",
 		"-c:a", "aac", openGOP).CombinedOutput(); err != nil {
 		t.Fatalf("make the open-GOP file: %v: %s", err, out)
@@ -357,18 +405,19 @@ func checkPlannedCopySession(t *testing.T, ctx context.Context, ffmpeg, source s
 		codec = "hevc"
 	}
 	opts := TranscodeOpts{
-		InputPath:        source,
-		OutputDir:        filepath.Join(dir, "out"),
-		SessionID:        "planned-integration",
-		SourceVideoCodec: codec,
-		TargetCodecVideo: "copy",
-		TargetCodecAudio: "copy",
-		CopyVideoMPEGTS:  mpegts,
-		SegmentDuration:  2,
-		TotalDuration:    60,
-		KeyframePlaylist: true,
-		FFmpegPath:       ffmpeg,
-		HWAccel:          HWAccelNone,
+		InputPath:              source,
+		OutputDir:              filepath.Join(dir, "out"),
+		SessionID:              "planned-integration",
+		SourceVideoCodec:       codec,
+		TargetCodecVideo:       "copy",
+		TargetCodecAudio:       "copy",
+		CopyVideoMPEGTS:        mpegts,
+		SegmentDuration:        2,
+		TotalDuration:          60,
+		KeyframePlaylist:       true,
+		KeyframePlaylistMPEGTS: mpegts,
+		FFmpegPath:             ffmpeg,
+		HWAccel:                HWAccelNone,
 	}
 	s, err := StartTranscode(ctx, opts)
 	if err != nil {
@@ -564,13 +613,64 @@ func checkPlannedCopySession(t *testing.T, ctx context.Context, ffmpeg, source s
 	}
 	// A player can start at any MPEG-TS segment, which must then carry the
 	// parameter sets its first keyframe needs: H.264 open-GOP keyframes get
-	// them only from dump_extra.
+	// them only from dump_extra. An access unit delimiter, which the
+	// open-GOP source carries, must still come first.
 	for n := range segments {
 		out, err := exec.CommandContext(ctx, ffmpeg, "-v", "error", "-i", segmentPath(n), "-map", "0:v", "-f", "null", "-").CombinedOutput()
 		if err != nil || bytes.Contains(out, []byte("PPS")) || bytes.Contains(out, []byte("SPS")) {
 			t.Fatalf("segment %d doesn't decode on its own (%v): %s", n, err, out)
 		}
+		if codec != "h264" {
+			continue
+		}
+		data, err := os.ReadFile(segmentPath(n))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if nals := firstH264NALTypes(t, data); len(nals) < 3 || nals[0] != 9 || nals[1] != 7 || nals[2] != 8 {
+			t.Fatalf("segment %d starts with NAL units %v, want AUD, SPS, PPS", n, nals)
+		}
 	}
+}
+
+// firstH264NALTypes returns the NAL unit types that start the first video PES
+// of an MPEG-TS segment, from its first packet.
+func firstH264NALTypes(t *testing.T, data []byte) []int {
+	t.Helper()
+	pmts := map[uint16]bool{}
+	video := -1
+	var payload []byte
+	err := mpegtsPackets(data, func(pkt mpegtsPacket) (bool, error) {
+		switch {
+		case !pkt.pusi:
+		case pkt.pid == 0:
+			pids, err := mpegtsPATPrograms(pkt.payload)
+			for _, pid := range pids {
+				pmts[pid] = true
+			}
+			return false, err
+		case pmts[pkt.pid] && video < 0:
+			pid, err := mpegtsPMTVideoPID(pkt.payload)
+			video = pid
+			return false, err
+		case int(pkt.pid) == video:
+			header, _ := mpegtsPESHeader(pkt.payload)
+			payload = pkt.payload[len(header):]
+			return true, nil
+		}
+		return false, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var types []int
+	for i := 0; i+3 < len(payload) && len(types) < 6; i++ {
+		if payload[i] == 0 && payload[i+1] == 0 && payload[i+2] == 1 {
+			types = append(types, int(payload[i+3]&0x1F))
+			i += 3
+		}
+	}
+	return types
 }
 
 // planOrNil is planCopySegments for a source whose start probes.

@@ -2625,10 +2625,8 @@ func (h *PlaybackHandler) HandlePlaybackInfo(w http.ResponseWriter, r *http.Requ
 		applyCompatSubtitleDelivery(&source, profile, req.AlwaysBurnInSubtitleWhenTranscoding)
 		applyCompatDownloadedSubtitleDelivery(&source, profile, downloaded)
 		// Only a copy stream is served from a keyframe playlist; subtitle
-		// delivery above can turn a copy into a transcode. A copy packaged as
-		// MPEG-TS keeps FFmpeg's playlist: its setting is for the native
-		// API's Roku client.
-		source.KeyframePlaylist = compatHLSCopiesVideo(source) && !source.HLSRemuxMPEGTS && h.PlaybackConfig != nil && h.PlaybackConfig().KeyframePlaylist
+		// delivery above can turn a copy into a transcode.
+		source.KeyframePlaylist = compatHLSCopiesVideo(source) && h.PlaybackConfig != nil && h.PlaybackConfig().KeyframePlaylist
 		if source.SupportsTranscoding && !compatHLSCopiesVideo(source) && compatVersionRequiresToneMap(version) {
 			if !toneMapPolicyLoaded {
 				var policyErr error

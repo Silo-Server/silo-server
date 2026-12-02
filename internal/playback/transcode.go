@@ -88,6 +88,13 @@ type TranscodeOpts struct {
 	// resolved origin. It is durable because a reconstructed session must
 	// keep serving the playlist the player already has.
 	KeyframePlaylist bool
+	// KeyframePlaylistMPEGTS lets KeyframePlaylist plan a copy packaged as
+	// MPEG-TS (CopyVideoMPEGTS), which an fMP4 plan request alone doesn't:
+	// MPEG-TS plans have their own setting, and an API server from before
+	// them asks for keyframe_playlist on every copy, so without this field an
+	// upgraded node would plan MPEG-TS copies that setting never allowed. It
+	// is durable so a rebuild plans as the first start did.
+	KeyframePlaylistMPEGTS bool
 	// KeyframePlanned reports that the session serves a keyframe plan, which
 	// KeyframePlaylist only asks for: a copy that can't be planned keeps
 	// FFmpeg's playlist. StartTranscode sets it from the plan it resolved,
@@ -3589,8 +3596,12 @@ func parseManifestTimeline(manifest []byte) (manifestTimeline, error) {
 // keyframe of a keyframe-planned MPEG-TS copy. The mpegts muxer's own
 // h264_mp4toannexb adds them only before IDR frames, but Matroska marks
 // open-GOP recovery points as keyframes too, and a planned segment can start
-// at one. dump_extra must see Annex B, so the conversion is explicit.
-const plannedH264MPEGTSBitstreamFilter = "h264_mp4toannexb,dump_extra=freq=keyframe"
+// at one. dump_extra must see Annex B, so the conversion is explicit. It puts
+// the parameter sets first in the packet, and the muxer adds an access unit
+// delimiter only when the packet has none, so a source's own delimiters are
+// removed first: the muxer then puts one at the front, where H.264 requires
+// it.
+const plannedH264MPEGTSBitstreamFilter = "h264_mp4toannexb,h264_metadata=aud=remove,dump_extra=freq=keyframe"
 
 // plannedMPEGTSCopiesH264 reports a keyframe-planned run that copies H.264
 // into MPEG-TS groups (copy_mpegts.go).
@@ -4452,6 +4463,11 @@ func (s *TranscodeSession) RestartSegmentSince(ctx context.Context, segNum int, 
 		return SegmentRecoveryTarget{}, ok, err
 	}
 	if !seenGeneration.IsZero() && s.plannedRunCoversSince(segNum, seenGeneration) {
+		return target, true, nil
+	}
+	if s.copyGroups != nil && s.copyGroups.segmentOnDisk(segNum) {
+		// Assembled while this request waited to restart: the FFmpeg that
+		// wrote it is the one a restart would replace.
 		return target, true, nil
 	}
 

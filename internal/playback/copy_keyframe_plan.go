@@ -93,12 +93,16 @@ func planCopySegments(ctx context.Context, opts TranscodeOpts) (*copySegmentPlan
 }
 
 // copyContainerPlannable reports whether a copy's packaging can be assembled
-// from keyframe groups: fMP4, or MPEG-TS carrying H.264 or HEVC. An MPEG-2
-// copy, which is always MPEG-TS, keeps FFmpeg's playlist. Which copies ask
-// for a plan at all is the caller's setting (KeyframePlaylist).
+// from keyframe groups: fMP4, or MPEG-TS carrying H.264 or HEVC when the
+// start allows MPEG-TS plans (KeyframePlaylistMPEGTS). An MPEG-2 copy, which
+// is always MPEG-TS, keeps FFmpeg's playlist. Which copies ask for a plan at
+// all is the caller's setting (KeyframePlaylist).
 func copyContainerPlannable(opts TranscodeOpts) bool {
 	if copyVideoUsesFMP4(opts) {
 		return true
+	}
+	if !opts.KeyframePlaylistMPEGTS {
+		return false
 	}
 	switch normalizeCodecV3(opts.SourceVideoCodec) {
 	case transcodeCodecH264, transcodeCodecHEVC:
@@ -163,6 +167,9 @@ func planFromKeyframeIndex(ctx context.Context, opts TranscodeOpts) (*copySegmen
 	inputStart, err := probeInputStart(ctx, opts)
 	if err != nil {
 		return nil, err
+	}
+	if !copyVideoUsesFMP4(opts) && !mpegtsPlannable(idx.VideoEnd-inputStart) {
+		return nil, nil
 	}
 	if inputStart > idx.Keyframes[0] {
 		log.Printf("playback: session %s: input start %.3fs is after the first keyframe; using FFmpeg's playlist", opts.SessionID, inputStart)

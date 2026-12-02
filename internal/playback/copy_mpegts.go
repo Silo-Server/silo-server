@@ -39,13 +39,27 @@ type mpegtsGroupReader struct{}
 
 // start returns the group's first video presentation time less the muxer's
 // fixed offset (HLSMPEGTSTimestampOffset90k), which fMP4 doesn't add: with it
-// every run would sit that much after its keyframes.
+// every run would sit that much after its keyframes. FFmpeg's output starts
+// at zero (-start_at_zero), so the time is never negative, and a planned
+// source is shorter than the clock's wrap (mpegtsPlannable).
 func (mpegtsGroupReader) start(group []byte) (float64, error) {
 	pts, err := mpegtsFirstVideoPTS(group)
 	if err != nil {
 		return 0, err
 	}
-	return float64(mpegtsSignedTicks(pts-HLSMPEGTSTimestampOffset90k)) / 90_000, nil
+	ticks := (pts - HLSMPEGTSTimestampOffset90k) % mpegtsClockWrap
+	if ticks < 0 {
+		ticks += mpegtsClockWrap
+	}
+	return float64(ticks) / 90_000, nil
+}
+
+// mpegtsPlannable reports whether a source whose video ends videoEnd seconds
+// after FFmpeg's zero fits the MPEG-TS clock with the muxer's offset and a
+// run's shift: past it, PTS wraps and a group's time no longer says which
+// keyframe it starts at. That takes over 26 hours.
+func mpegtsPlannable(videoEnd float64) bool {
+	return videoEnd+float64(HLSMPEGTSTimestampOffset90k)/90_000+anchorShift < float64(mpegtsClockWrap)/90_000
 }
 
 func (mpegtsGroupReader) join(groups [][]byte, shift float64) ([]byte, error) {

@@ -78,6 +78,13 @@ func TestMPEGTSGroupsStartAndShift(t *testing.T) {
 		t.Fatalf("start = %v, %v; want 0.083s", at, err)
 	}
 
+	// A source's clock runs past 2^32 ticks, about 13 hours, well before it
+	// wraps.
+	late := tsGroup(offset+1<<32+7470, offset+1<<32, offset+1<<32-450_000, offset+1<<32+7020)
+	if at, err := reader.start(late); err != nil || at != float64(1<<32+7470)/90_000 {
+		t.Fatalf("start past 2^32 ticks = %v, %v", at, err)
+	}
+
 	// Past the wrap: the shift brings every clock back down to near zero.
 	shift := float64(mpegtsClockWrap-offset+900) / 90_000
 	shifted, err := reader.join([][]byte{group, group}, shift)

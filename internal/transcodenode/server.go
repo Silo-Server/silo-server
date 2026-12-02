@@ -88,6 +88,10 @@ type TranscodeStartRequest struct {
 	VideoRange                 string                 `json:"video_range,omitempty"`
 	CopyVideoMPEGTS            bool                   `json:"copy_video_mpegts,omitempty"`
 	KeyframePlaylist           bool                   `json:"keyframe_playlist,omitempty"`
+	// KeyframePlaylistMPEGTS lets keyframe_playlist plan an MPEG-TS copy
+	// (see playback.TranscodeOpts). API servers from before MPEG-TS plans
+	// never send it, so their requests keep FFmpeg's playlist for MPEG-TS.
+	KeyframePlaylistMPEGTS bool `json:"keyframe_playlist_mpegts,omitempty"`
 	// KeyframePlanResume asks a resume to serve the keyframe plan an
 	// earlier start of its session served (see playback.TranscodeOpts).
 	KeyframePlanResume     bool    `json:"keyframe_plan_resume,omitempty"`
@@ -1864,6 +1868,7 @@ func (s *Server) handleStart(w http.ResponseWriter, r *http.Request) {
 		VideoRange:                 req.VideoRange,
 		CopyVideoMPEGTS:            req.CopyVideoMPEGTS,
 		KeyframePlaylist:           req.KeyframePlaylist,
+		KeyframePlaylistMPEGTS:     req.KeyframePlaylistMPEGTS,
 		KeyframePlanResume:         req.KeyframePlanResume,
 		SeekSeconds:                req.SeekSeconds,
 		StreamOriginSeconds:        req.StreamOriginSeconds,
