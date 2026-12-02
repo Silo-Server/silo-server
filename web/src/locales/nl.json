@@ -50481,6 +50481,144 @@
       "value": "Problemen"
     }
   ],
+  "web.admin.issues.sheet.allCurrentVersions": [
+    {
+      "type": 0,
+      "value": "Alle huidige versies op schijf worden getoond."
+    }
+  ],
+  "web.admin.issues.sheet.copiedIssueLink": [
+    {
+      "type": 0,
+      "value": "Link naar probleem gekopieerd"
+    }
+  ],
+  "web.admin.issues.sheet.copiedItemLink": [
+    {
+      "type": 0,
+      "value": "Link naar item gekopieerd"
+    }
+  ],
+  "web.admin.issues.sheet.copiedPath": [
+    {
+      "type": 0,
+      "value": "Pad gekopieerd"
+    }
+  ],
+  "web.admin.issues.sheet.copiedPaths": [
+    {
+      "type": 0,
+      "value": "Paden gekopieerd"
+    }
+  ],
+  "web.admin.issues.sheet.copiedSummary": [
+    {
+      "type": 0,
+      "value": "Samenvatting gekopieerd"
+    }
+  ],
+  "web.admin.issues.sheet.copyFailed": [
+    {
+      "type": 0,
+      "value": "Kan niet naar het klembord kopiëren."
+    }
+  ],
+  "web.admin.issues.sheet.copyFilePaths": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Bestandspad kopiëren"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Bestandspaden kopiëren"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.issues.sheet.copyFolderPaths": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Mappad kopiëren"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Mappaden kopiëren"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.issues.sheet.copyIssueLink": [
+    {
+      "type": 0,
+      "value": "Link naar probleem kopiëren"
+    }
+  ],
+  "web.admin.issues.sheet.copyItemLink": [
+    {
+      "type": 0,
+      "value": "Link naar item kopiëren"
+    }
+  ],
+  "web.admin.issues.sheet.copyMore": [
+    {
+      "type": 0,
+      "value": "Meer kopieeropties"
+    }
+  ],
+  "web.admin.issues.sheet.copyPath": [
+    {
+      "type": 0,
+      "value": "Pad kopiëren"
+    }
+  ],
+  "web.admin.issues.sheet.copyPathFor": [
+    {
+      "type": 0,
+      "value": "Pad van "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " kopiëren"
+    }
+  ],
+  "web.admin.issues.sheet.copySummary": [
+    {
+      "type": 0,
+      "value": "Samenvatting kopiëren"
+    }
+  ],
   "web.admin.issues.sheet.created": [
     {
       "type": 0,
@@ -50509,6 +50647,64 @@
     {
       "type": 0,
       "value": "Afwijzen"
+    }
+  ],
+  "web.admin.issues.sheet.fileMissing": [
+    {
+      "type": 0,
+      "value": "Ontbreekt"
+    }
+  ],
+  "web.admin.issues.sheet.filesHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Bestand"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Bestanden"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.issues.sheet.foldersHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Map"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Mappen"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.issues.sheet.forward": [
@@ -50557,6 +50753,24 @@
     {
       "type": 0,
       "value": "Clientgegevens"
+    }
+  ],
+  "web.admin.issues.sheet.openExternal": [
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " openen ("
+    },
+    {
+      "type": 1,
+      "value": "id"
+    },
+    {
+      "type": 0,
+      "value": ")"
     }
   ],
   "web.admin.issues.sheet.playback": [
@@ -50619,6 +50833,24 @@
     {
       "type": 0,
       "value": "Tijdlijn"
+    }
+  ],
+  "web.admin.issues.sheet.titleWithYear": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " ("
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": ")"
     }
   ],
   "web.admin.issues.sheet.tracker": [
@@ -50689,6 +50921,226 @@
     {
       "type": 0,
       "value": "Deze melding oplossen?"
+    }
+  ],
+  "web.admin.issues.summary.commentEntry": [
+    {
+      "type": 1,
+      "value": "author"
+    },
+    {
+      "type": 0,
+      "value": " ("
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "): "
+    },
+    {
+      "type": 1,
+      "value": "body"
+    }
+  ],
+  "web.admin.issues.summary.commentsHeading": [
+    {
+      "type": 0,
+      "value": "Reacties:"
+    }
+  ],
+  "web.admin.issues.summary.file": [
+    {
+      "type": 0,
+      "value": "Bestand: "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.admin.issues.summary.fileListEntry": [
+    {
+      "type": 1,
+      "value": "meta"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.admin.issues.summary.fileWithMeta": [
+    {
+      "type": 0,
+      "value": "Bestand: "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " ("
+    },
+    {
+      "type": 1,
+      "value": "meta"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "web.admin.issues.summary.filesHeading": [
+    {
+      "type": 0,
+      "value": "Bestanden:"
+    }
+  ],
+  "web.admin.issues.summary.folder": [
+    {
+      "type": 0,
+      "value": "Map: "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.admin.issues.summary.foldersHeading": [
+    {
+      "type": 0,
+      "value": "Mappen:"
+    }
+  ],
+  "web.admin.issues.summary.heading": [
+    {
+      "type": 1,
+      "value": "subject"
+    },
+    {
+      "type": 0,
+      "value": " — "
+    },
+    {
+      "type": 1,
+      "value": "category"
+    }
+  ],
+  "web.admin.issues.summary.ids": [
+    {
+      "type": 0,
+      "value": "ID’s: "
+    },
+    {
+      "type": 1,
+      "value": "ids"
+    }
+  ],
+  "web.admin.issues.summary.note": [
+    {
+      "type": 0,
+      "value": "Notitie bij afhandeling: "
+    },
+    {
+      "type": 1,
+      "value": "note"
+    }
+  ],
+  "web.admin.issues.summary.observations": [
+    {
+      "type": 0,
+      "value": "Client: "
+    },
+    {
+      "type": 1,
+      "value": "details"
+    }
+  ],
+  "web.admin.issues.summary.playback": [
+    {
+      "type": 0,
+      "value": "Afspelen: "
+    },
+    {
+      "type": 1,
+      "value": "details"
+    }
+  ],
+  "web.admin.issues.summary.reportsHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Melding ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "):"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Meldingen ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "):"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.issues.summary.status": [
+    {
+      "type": 0,
+      "value": "Status: "
+    },
+    {
+      "type": 1,
+      "value": "status"
+    }
+  ],
+  "web.admin.issues.summary.tracker": [
+    {
+      "type": 0,
+      "value": "Tracker: "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "web.admin.issues.summary.version": [
+    {
+      "type": 0,
+      "value": "Versie: "
+    },
+    {
+      "type": 1,
+      "value": "version"
     }
   ],
   "web.admin.issues.toast.deleteFailed": [
@@ -73144,6 +73596,18 @@
     {
       "type": 0,
       "value": "Experimenteel. Bouwt de volledige playlist voor videokopieën vooraf op basis van keyframes in plaats van deze tijdens het afspelen aan te vullen. Helpt voorkomen dat Safari halverwege vastloopt; ver vooruitspoelen start het kopiëren vanaf dat punt opnieuw."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTS": [
+    {
+      "type": 0,
+      "value": "Volledige afspeellijsten voor gekopieerde video in MPEG-TS"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTSDescription": [
+    {
+      "type": 0,
+      "value": "Experimenteel. Hetzelfde voor video die Silo naar MPEG-TS kopieert, het formaat dat de Roku-app afspeelt. Roku start de video dan vanaf het begin in plaats van een paar seconden later."
     }
   ],
   "web.admin.settings.playback.transcoding.dir": [

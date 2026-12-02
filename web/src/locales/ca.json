@@ -56793,6 +56793,156 @@
       "value": "Incidències"
     }
   ],
+  "web.admin.issues.sheet.allCurrentVersions": [
+    {
+      "type": 0,
+      "value": "Es mostren totes les versions actuals del disc."
+    }
+  ],
+  "web.admin.issues.sheet.copiedIssueLink": [
+    {
+      "type": 0,
+      "value": "S’ha copiat l’enllaç de la incidència"
+    }
+  ],
+  "web.admin.issues.sheet.copiedItemLink": [
+    {
+      "type": 0,
+      "value": "S’ha copiat l’enllaç de l’element"
+    }
+  ],
+  "web.admin.issues.sheet.copiedPath": [
+    {
+      "type": 0,
+      "value": "S’ha copiat el camí"
+    }
+  ],
+  "web.admin.issues.sheet.copiedPaths": [
+    {
+      "type": 0,
+      "value": "S’han copiat els camins"
+    }
+  ],
+  "web.admin.issues.sheet.copiedSummary": [
+    {
+      "type": 0,
+      "value": "S’ha copiat el resum"
+    }
+  ],
+  "web.admin.issues.sheet.copyFailed": [
+    {
+      "type": 0,
+      "value": "No s’ha pogut copiar al porta-retalls."
+    }
+  ],
+  "web.admin.issues.sheet.copyFilePaths": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Copia el camí del fitxer"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Copia els camins dels fitxers"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Copia els camins dels fitxers"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.issues.sheet.copyFolderPaths": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Copia el camí de la carpeta"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Copia els camins de les carpetes"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Copia els camins de les carpetes"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.issues.sheet.copyIssueLink": [
+    {
+      "type": 0,
+      "value": "Copia l’enllaç de la incidència"
+    }
+  ],
+  "web.admin.issues.sheet.copyItemLink": [
+    {
+      "type": 0,
+      "value": "Copia l’enllaç de l’element"
+    }
+  ],
+  "web.admin.issues.sheet.copyMore": [
+    {
+      "type": 0,
+      "value": "Més opcions de còpia"
+    }
+  ],
+  "web.admin.issues.sheet.copyPath": [
+    {
+      "type": 0,
+      "value": "Copia el camí"
+    }
+  ],
+  "web.admin.issues.sheet.copyPathFor": [
+    {
+      "type": 0,
+      "value": "Copia el camí de l’element "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.issues.sheet.copySummary": [
+    {
+      "type": 0,
+      "value": "Copia el resum"
+    }
+  ],
   "web.admin.issues.sheet.created": [
     {
       "type": 0,
@@ -56821,6 +56971,80 @@
     {
       "type": 0,
       "value": "Descarta"
+    }
+  ],
+  "web.admin.issues.sheet.fileMissing": [
+    {
+      "type": 0,
+      "value": "Falta"
+    }
+  ],
+  "web.admin.issues.sheet.filesHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Fitxer"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Fitxers"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Fitxers"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.issues.sheet.foldersHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Carpeta"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Carpetes"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Carpetes"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.issues.sheet.forward": [
@@ -56869,6 +57093,28 @@
     {
       "type": 0,
       "value": "Detalls del client"
+    }
+  ],
+  "web.admin.issues.sheet.openExternal": [
+    {
+      "type": 0,
+      "value": "Obre "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " ("
+    },
+    {
+      "type": 1,
+      "value": "id"
+    },
+    {
+      "type": 0,
+      "value": ")"
     }
   ],
   "web.admin.issues.sheet.playback": [
@@ -56931,6 +57177,24 @@
     {
       "type": 0,
       "value": "Cronologia"
+    }
+  ],
+  "web.admin.issues.sheet.titleWithYear": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " ("
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": ")"
     }
   ],
   "web.admin.issues.sheet.tracker": [
@@ -57001,6 +57265,241 @@
     {
       "type": 0,
       "value": "Vols resoldre aquesta incidència?"
+    }
+  ],
+  "web.admin.issues.summary.commentEntry": [
+    {
+      "type": 1,
+      "value": "author"
+    },
+    {
+      "type": 0,
+      "value": " ("
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "): "
+    },
+    {
+      "type": 1,
+      "value": "body"
+    }
+  ],
+  "web.admin.issues.summary.commentsHeading": [
+    {
+      "type": 0,
+      "value": "Comentaris:"
+    }
+  ],
+  "web.admin.issues.summary.file": [
+    {
+      "type": 0,
+      "value": "Fitxer: "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.admin.issues.summary.fileListEntry": [
+    {
+      "type": 1,
+      "value": "meta"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.admin.issues.summary.fileWithMeta": [
+    {
+      "type": 0,
+      "value": "Fitxer: "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " ("
+    },
+    {
+      "type": 1,
+      "value": "meta"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "web.admin.issues.summary.filesHeading": [
+    {
+      "type": 0,
+      "value": "Fitxers:"
+    }
+  ],
+  "web.admin.issues.summary.folder": [
+    {
+      "type": 0,
+      "value": "Carpeta: "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.admin.issues.summary.foldersHeading": [
+    {
+      "type": 0,
+      "value": "Carpetes:"
+    }
+  ],
+  "web.admin.issues.summary.heading": [
+    {
+      "type": 1,
+      "value": "subject"
+    },
+    {
+      "type": 0,
+      "value": " — "
+    },
+    {
+      "type": 1,
+      "value": "category"
+    }
+  ],
+  "web.admin.issues.summary.ids": [
+    {
+      "type": 0,
+      "value": "ID: "
+    },
+    {
+      "type": 1,
+      "value": "ids"
+    }
+  ],
+  "web.admin.issues.summary.note": [
+    {
+      "type": 0,
+      "value": "Nota de resolució: "
+    },
+    {
+      "type": 1,
+      "value": "note"
+    }
+  ],
+  "web.admin.issues.summary.observations": [
+    {
+      "type": 0,
+      "value": "Client: "
+    },
+    {
+      "type": 1,
+      "value": "details"
+    }
+  ],
+  "web.admin.issues.summary.playback": [
+    {
+      "type": 0,
+      "value": "Reproducció: "
+    },
+    {
+      "type": 1,
+      "value": "details"
+    }
+  ],
+  "web.admin.issues.summary.reportsHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Informe ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "):"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Informes ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "):"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Informes ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "):"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.issues.summary.status": [
+    {
+      "type": 0,
+      "value": "Estat: "
+    },
+    {
+      "type": 1,
+      "value": "status"
+    }
+  ],
+  "web.admin.issues.summary.tracker": [
+    {
+      "type": 0,
+      "value": "Gestor: "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "web.admin.issues.summary.version": [
+    {
+      "type": 0,
+      "value": "Versió: "
+    },
+    {
+      "type": 1,
+      "value": "version"
     }
   ],
   "web.admin.issues.toast.deleteFailed": [
@@ -80863,6 +81362,18 @@
     {
       "type": 0,
       "value": "Experimental. Crea des del principi la llista de reproducció completa del vídeo copiat a partir dels fotogrames clau, en lloc d’anar-la ampliant durant la reproducció. Ajuda a evitar que Safari es quedi congelat a mitja reproducció; si saltes molt endavant, la còpia torna a començar des d’allà."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTS": [
+    {
+      "type": 0,
+      "value": "Llistes de reproducció completes per al vídeo copiat en MPEG-TS"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTSDescription": [
+    {
+      "type": 0,
+      "value": "Experimental. El mateix per al vídeo que Silo copia en MPEG-TS, el format que reprodueix l’aplicació de Roku. Així, el Roku comença al principi en lloc de fer-ho uns quants segons més endavant."
     }
   ],
   "web.admin.settings.playback.transcoding.dir": [

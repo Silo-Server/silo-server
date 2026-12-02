@@ -209,6 +209,10 @@ type PlaybackConfig struct {
 	// KeyframePlaylist is playback.copy_keyframe_playlist: copy-remux HLS
 	// from one complete keyframe-planned playlist (#1466).
 	KeyframePlaylist bool `yaml:"-"`
+	// KeyframePlaylistMPEGTS is playback.copy_keyframe_playlist_mpegts: the
+	// same for a native copy remux packaged as MPEG-TS
+	// (KeyframePlaylistFor).
+	KeyframePlaylistMPEGTS bool `yaml:"-"`
 	// AutomaticBandwidthProbeOff is playback.bandwidth_probe_automatic turned
 	// off, so a zero config keeps automatic speed tests on.
 	AutomaticBandwidthProbeOff bool `yaml:"-"`
@@ -224,6 +228,16 @@ func (c PlaybackConfig) BandwidthProbeMaxAge() time.Duration {
 		days = DefaultBandwidthProbeMaxAgeDays
 	}
 	return time.Duration(days) * 24 * time.Hour
+}
+
+// KeyframePlaylistFor reports whether a native copy remux asks for a keyframe
+// playlist: KeyframePlaylistMPEGTS for one packaged as MPEG-TS
+// (copyVideoMPEGTS), KeyframePlaylist otherwise.
+func (c PlaybackConfig) KeyframePlaylistFor(copyVideoMPEGTS bool) bool {
+	if copyVideoMPEGTS {
+		return c.KeyframePlaylistMPEGTS
+	}
+	return c.KeyframePlaylist
 }
 
 // RedisConfig holds Redis connection settings.

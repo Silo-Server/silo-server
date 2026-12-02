@@ -63,6 +63,21 @@ before that segment. Assembled segments outlive the restart unless the audio
 changes. The session's recipe keeps the position its first run started from,
 the beginning or the resume's, so a rebuilt session plans the same segments.
 
+`playback.copy_keyframe_playlist` covers copies packaged as fMP4. A second
+setting, `playback.copy_keyframe_playlist_mpegts`, also off by default, asks the
+same for a native copy remux packaged as MPEG-TS (`copy_video_mpegts: true`),
+which only the Roku client requests, so the two can be turned on separately.
+Only H.264 and HEVC are planned in MPEG-TS; an MPEG-2 copy and a Jellyfin
+MPEG-TS copy keep FFmpeg's playlist. Each MPEG-TS group carries its own PAT and
+PMT, so a planned segment is its groups' bytes in order, and moving a run onto
+the session's timeline rewrites every PTS, DTS and PCR in place, modulo
+2^33. The group reader takes the muxer's fixed 10 s timestamp offset off each
+group's first video PTS before placing it. A planned H.264 MPEG-TS run adds
+`dump_extra=freq=keyframe` after `h264_mp4toannexb`, so a segment that starts
+at an open-GOP keyframe still carries SPS and PPS. Continuity counters run on
+within a segment but can jump where segments from two runs meet, as they do
+between an encoded session's restarts.
+
 The throttle fields belong to the internal API-to-node contract. Apple and
 Android clients require no request or response changes.
 

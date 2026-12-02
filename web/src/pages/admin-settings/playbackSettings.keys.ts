@@ -21,6 +21,7 @@ export const TRANSCODING_ADVANCED_KEYS = [
   "playback.hw_device",
   "playback.segment_retention_seconds",
   "playback.copy_keyframe_playlist",
+  "playback.copy_keyframe_playlist_mpegts",
 ];
 
 // Chapter thumbnails and seek previews are images cut from the video, not part

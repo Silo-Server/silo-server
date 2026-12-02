@@ -55545,6 +55545,144 @@
       "value": "⟦Îššûéš~~~⟧"
     }
   ],
+  "web.admin.issues.sheet.allCurrentVersions": [
+    {
+      "type": 0,
+      "value": "⟦Šĥöŵîñĝ åļļ çûŕŕéñţ ṽéŕšîöñš öñ đîšķ.~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.issues.sheet.copiedIssueLink": [
+    {
+      "type": 0,
+      "value": "⟦Çöþîéđ îššûé ļîñķ~~~~~~~⟧"
+    }
+  ],
+  "web.admin.issues.sheet.copiedItemLink": [
+    {
+      "type": 0,
+      "value": "⟦Çöþîéđ îţéɱ ļîñķ~~~~~~~⟧"
+    }
+  ],
+  "web.admin.issues.sheet.copiedPath": [
+    {
+      "type": 0,
+      "value": "⟦Çöþîéđ þåţĥ~~~~~⟧"
+    }
+  ],
+  "web.admin.issues.sheet.copiedPaths": [
+    {
+      "type": 0,
+      "value": "⟦Çöþîéđ þåţĥš~~~~~⟧"
+    }
+  ],
+  "web.admin.issues.sheet.copiedSummary": [
+    {
+      "type": 0,
+      "value": "⟦Çöþîéđ šûɱɱåŕý~~~~~~⟧"
+    }
+  ],
+  "web.admin.issues.sheet.copyFailed": [
+    {
+      "type": 0,
+      "value": "⟦Çöûļđñ'ţ çöþý ţö çļîþƀöåŕđ.~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.issues.sheet.copyFilePaths": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦Çöþý ƒîļé þåţĥ~~~~~~⟧"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦Çöþý ƒîļé þåţĥš~~~~~~⟧"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.issues.sheet.copyFolderPaths": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦Çöþý ƒöļđéŕ þåţĥ~~~~~~~⟧"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦Çöþý ƒöļđéŕ þåţĥš~~~~~~~⟧"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.issues.sheet.copyIssueLink": [
+    {
+      "type": 0,
+      "value": "⟦Çöþý îššûé ļîñķ~~~~~~⟧"
+    }
+  ],
+  "web.admin.issues.sheet.copyItemLink": [
+    {
+      "type": 0,
+      "value": "⟦Çöþý îţéɱ ļîñķ~~~~~~⟧"
+    }
+  ],
+  "web.admin.issues.sheet.copyMore": [
+    {
+      "type": 0,
+      "value": "⟦Ṁöŕé çöþý öþţîöñš~~~~~~~⟧"
+    }
+  ],
+  "web.admin.issues.sheet.copyPath": [
+    {
+      "type": 0,
+      "value": "⟦Çöþý þåţĥ~~~~⟧"
+    }
+  ],
+  "web.admin.issues.sheet.copyPathFor": [
+    {
+      "type": 0,
+      "value": "⟦Çöþý þåţĥ ƒöŕ "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~⟧"
+    }
+  ],
+  "web.admin.issues.sheet.copySummary": [
+    {
+      "type": 0,
+      "value": "⟦Çöþý šûɱɱåŕý~~~~~⟧"
+    }
+  ],
   "web.admin.issues.sheet.created": [
     {
       "type": 0,
@@ -55573,6 +55711,64 @@
     {
       "type": 0,
       "value": "⟦Đîšɱîšš~~~⟧"
+    }
+  ],
+  "web.admin.issues.sheet.fileMissing": [
+    {
+      "type": 0,
+      "value": "⟦Ṁîššîñĝ~~~⟧"
+    }
+  ],
+  "web.admin.issues.sheet.filesHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦Ƒîļé~~⟧"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦Ƒîļéš~~⟧"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.issues.sheet.foldersHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦Ƒöļđéŕ~~~⟧"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦Ƒöļđéŕš~~~⟧"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.issues.sheet.forward": [
@@ -55621,6 +55817,28 @@
     {
       "type": 0,
       "value": "⟦Çļîéñţ đéţåîļš~~~~~~⟧"
+    }
+  ],
+  "web.admin.issues.sheet.openExternal": [
+    {
+      "type": 0,
+      "value": "⟦Öþéñ "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " ("
+    },
+    {
+      "type": 1,
+      "value": "id"
+    },
+    {
+      "type": 0,
+      "value": ")~~~~⟧"
     }
   ],
   "web.admin.issues.sheet.playback": [
@@ -55691,6 +55909,28 @@
     {
       "type": 0,
       "value": "⟦Ţîɱéļîñé~~~~⟧"
+    }
+  ],
+  "web.admin.issues.sheet.titleWithYear": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " ("
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": ")~~⟧"
     }
   ],
   "web.admin.issues.sheet.tracker": [
@@ -55765,6 +56005,286 @@
     {
       "type": 0,
       "value": "⟦Ŕéšöļṽé ţĥîš îššûé?~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.issues.summary.commentEntry": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "author"
+    },
+    {
+      "type": 0,
+      "value": " ("
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "): "
+    },
+    {
+      "type": 1,
+      "value": "body"
+    },
+    {
+      "type": 0,
+      "value": "~~⟧"
+    }
+  ],
+  "web.admin.issues.summary.commentsHeading": [
+    {
+      "type": 0,
+      "value": "⟦Çöɱɱéñţš:~~~~⟧"
+    }
+  ],
+  "web.admin.issues.summary.file": [
+    {
+      "type": 0,
+      "value": "⟦Ƒîļé: "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "~~~⟧"
+    }
+  ],
+  "web.admin.issues.summary.fileListEntry": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "meta"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "~⟧"
+    }
+  ],
+  "web.admin.issues.summary.fileWithMeta": [
+    {
+      "type": 0,
+      "value": "⟦Ƒîļé: "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " ("
+    },
+    {
+      "type": 1,
+      "value": "meta"
+    },
+    {
+      "type": 0,
+      "value": ")~~~~⟧"
+    }
+  ],
+  "web.admin.issues.summary.filesHeading": [
+    {
+      "type": 0,
+      "value": "⟦Ƒîļéš:~~~⟧"
+    }
+  ],
+  "web.admin.issues.summary.folder": [
+    {
+      "type": 0,
+      "value": "⟦Ƒöļđéŕ: "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "~~~~⟧"
+    }
+  ],
+  "web.admin.issues.summary.foldersHeading": [
+    {
+      "type": 0,
+      "value": "⟦Ƒöļđéŕš:~~~~⟧"
+    }
+  ],
+  "web.admin.issues.summary.heading": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "subject"
+    },
+    {
+      "type": 0,
+      "value": " — "
+    },
+    {
+      "type": 1,
+      "value": "category"
+    },
+    {
+      "type": 0,
+      "value": "~~⟧"
+    }
+  ],
+  "web.admin.issues.summary.ids": [
+    {
+      "type": 0,
+      "value": "⟦ÎĐš: "
+    },
+    {
+      "type": 1,
+      "value": "ids"
+    },
+    {
+      "type": 0,
+      "value": "~~⟧"
+    }
+  ],
+  "web.admin.issues.summary.note": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéšöļûţîöñ ñöţé: "
+    },
+    {
+      "type": 1,
+      "value": "note"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~~⟧"
+    }
+  ],
+  "web.admin.issues.summary.observations": [
+    {
+      "type": 0,
+      "value": "⟦Çļîéñţ: "
+    },
+    {
+      "type": 1,
+      "value": "details"
+    },
+    {
+      "type": 0,
+      "value": "~~~~⟧"
+    }
+  ],
+  "web.admin.issues.summary.playback": [
+    {
+      "type": 0,
+      "value": "⟦Þļåýƀåçķ: "
+    },
+    {
+      "type": 1,
+      "value": "details"
+    },
+    {
+      "type": 0,
+      "value": "~~~~⟧"
+    }
+  ],
+  "web.admin.issues.summary.reportsHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦Ŕéþöŕţ ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "):~~~~⟧"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦Ŕéþöŕţš ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "):~~~~~⟧"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.issues.summary.status": [
+    {
+      "type": 0,
+      "value": "⟦Šţåţûš: "
+    },
+    {
+      "type": 1,
+      "value": "status"
+    },
+    {
+      "type": 0,
+      "value": "~~~~⟧"
+    }
+  ],
+  "web.admin.issues.summary.tracker": [
+    {
+      "type": 0,
+      "value": "⟦Ţŕåçķéŕ: "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    },
+    {
+      "type": 0,
+      "value": "~~~~⟧"
+    }
+  ],
+  "web.admin.issues.summary.version": [
+    {
+      "type": 0,
+      "value": "⟦Ṽéŕšîöñ: "
+    },
+    {
+      "type": 1,
+      "value": "version"
+    },
+    {
+      "type": 0,
+      "value": "~~~~⟧"
     }
   ],
   "web.admin.issues.toast.deleteFailed": [
@@ -79892,6 +80412,18 @@
     {
       "type": 0,
       "value": "⟦Éẋþéŕîɱéñţåļ. Ɓûîļđš ţĥé ƒûļļ ṽîđéö-çöþý þļåýļîšţ ûþ ƒŕöñţ ƒŕöɱ ķéýƒŕåɱéš îñšţéåđ öƒ ĝŕöŵîñĝ îţ đûŕîñĝ þļåýƀåçķ. Ĥéļþš šţöþ Šåƒåŕî ƒŕééžîñĝ ɱîđ-þļåý; šééķîñĝ ƒåŕ åĥéåđ ŕéšţåŕţš çöþýîñĝ ƒŕöɱ ţĥéŕé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTS": [
+    {
+      "type": 0,
+      "value": "⟦Çöɱþļéţé þļåýļîšţš ƒöŕ çöþîéđ ṽîđéö îñ ṀÞÉĜ-ŢŠ~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTSDescription": [
+    {
+      "type": 0,
+      "value": "⟦Éẋþéŕîɱéñţåļ. Ţĥé šåɱé ƒöŕ ṽîđéö Šîļö çöþîéš îñţö ṀÞÉĜ-ŢŠ, ŵĥîçĥ ţĥé Ŕöķû åþþ þļåýš. Ŕöķû ţĥéñ šţåŕţš åţ ţĥé ƀéĝîññîñĝ îñšţéåđ öƒ šéṽéŕåļ šéçöñđš îñ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.settings.playback.transcoding.dir": [

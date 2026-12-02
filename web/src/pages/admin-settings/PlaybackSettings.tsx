@@ -488,6 +488,16 @@ export default function PlaybackSettings() {
               onChange={(v) => form.setValue("playback.copy_keyframe_playlist", v)}
               restartRequired={restartKeys.has("playback.copy_keyframe_playlist")}
             />
+            <SettingField
+              label={t("web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTS")}
+              type="toggle"
+              description={t(
+                "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTSDescription",
+              )}
+              value={form.getValue("playback.copy_keyframe_playlist_mpegts") || "false"}
+              onChange={(v) => form.setValue("playback.copy_keyframe_playlist_mpegts", v)}
+              restartRequired={restartKeys.has("playback.copy_keyframe_playlist_mpegts")}
+            />
           </AdvancedSection>
         </FieldGroup>
 

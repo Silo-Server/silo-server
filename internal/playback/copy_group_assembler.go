@@ -33,13 +33,14 @@ import (
 
 // groupTimeTolerance is how far a group's start, after the run's offset, may
 // sit from the keyframe it maps to: rounding through the fMP4 timescale.
+// MPEG-TS's 90 kHz clock is finer.
 const groupTimeTolerance = 0.005
 
 // copyGroupScanInterval is how often a running FFmpeg's new groups are read.
 const copyGroupScanInterval = 50 * time.Millisecond
 
 // copyGroupFormat is the container a planned session's groups and segments
-// are packaged in: fMP4 (copy_fmp4.go).
+// are packaged in: fMP4 (copy_fmp4.go) or MPEG-TS (copy_mpegts.go).
 type copyGroupFormat struct {
 	// ext is the file extension of the groups and of the segments.
 	ext string

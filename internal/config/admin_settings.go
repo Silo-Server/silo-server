@@ -98,6 +98,11 @@ const (
 // one (#1466). It is off by default until it has been tried across players.
 const PlaybackKeyframePlaylistSettingKey = "playback.copy_keyframe_playlist"
 
+// PlaybackKeyframePlaylistMPEGTSSettingKey does the same for a native copy
+// remux packaged as MPEG-TS, which only Roku asks for, so the two can be
+// turned on separately. It is off by default.
+const PlaybackKeyframePlaylistMPEGTSSettingKey = "playback.copy_keyframe_playlist_mpegts"
+
 // The connection speed test's schedule, delivered to clients with the probe
 // URL. Automatic tests run only when this is true; Test speed always works.
 // A reading lasts the max age, in days, before an automatic test is due again.
@@ -656,7 +661,8 @@ var adminSettingDefaults = map[string]string{
 	"catalog.search.meilisearch.embedder":                 "silo_recommendations",
 	"catalog.search.meilisearch.binary_quantized":         "false",
 
-	PlaybackKeyframePlaylistSettingKey: "false",
+	PlaybackKeyframePlaylistSettingKey:       "false",
+	PlaybackKeyframePlaylistMPEGTSSettingKey: "false",
 
 	PlaybackBandwidthProbeAutomaticSettingKey:  "true",
 	PlaybackBandwidthProbeMaxAgeDaysSettingKey: strconv.Itoa(DefaultBandwidthProbeMaxAgeDays),
@@ -798,7 +804,7 @@ func NormalizeAdminSetting(key, raw string) (string, error) {
 
 	switch key {
 	case DirectConnectionsEnabledSettingKey, DirectConnectionsPortMappingSettingKey, "metadata.cache_images", "playback.transcode_enabled", PlaybackAllowHEVCEncodingSettingKey, PlaybackPreferLowerVersionTranscodeSettingKey,
-		PlaybackKeyframePlaylistSettingKey, PlaybackBandwidthProbeAutomaticSettingKey,
+		PlaybackKeyframePlaylistSettingKey, PlaybackKeyframePlaylistMPEGTSSettingKey, PlaybackBandwidthProbeAutomaticSettingKey,
 		ChapterThumbnailSoftwareToneMapSettingKey, PlaybackTranscodeHardwareToneMapSettingKey,
 		PlaybackTranscodeSoftwareToneMapSettingKey, CatalogScopeVersionsToLibrarySettingKey,
 		Allow4KTranscodeSettingKey, playback.TranscodeThrottleEnabledSettingKey, "audiobookshelf_compat.enabled",

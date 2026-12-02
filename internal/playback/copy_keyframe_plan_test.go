@@ -116,10 +116,10 @@ func mustResolveCopyPlan(t *testing.T, ctx context.Context, opts TranscodeOpts) 
 	return plan
 }
 
-// The previous implementation also planned copies packaged as MPEG-TS.
-// Planned segments are assembled only as fMP4, so a rebuild of such a
-// session ends it rather than serve a .ts playlist from fMP4 assembly, even
-// when the index gives the recorded durations.
+// The previous implementation also planned copies packaged as MPEG-TS, from
+// durations alone, and served FFmpeg's own cuts. A rebuild of such a session
+// ends it rather than serve that playlist from keyframe groups, even when the
+// index gives the recorded durations.
 func TestResolveCopyPlanRejectsADurationsOnlyRecordOfAnMPEGTSCopy(t *testing.T) {
 	stubKeyframeIndex(t, keyframes.Index{Keyframes: []float64{0, 1, 2.6, 7.0, 7.4, 9.0}, VideoEnd: 10}, nil)
 
@@ -300,27 +300,56 @@ func TestPlannedCopySessionMatchesFFmpeg(t *testing.T) {
 		"-c:a", "aac", openGOP).CombinedOutput(); err != nil {
 		t.Fatalf("make the open-GOP file: %v: %s", err, out)
 	}
-	for _, src := range []string{source, shifted, lateVideo, closeKeys, openGOP} {
-		t.Run(filepath.Base(src), func(t *testing.T) {
-			checkPlannedCopySession(t, ctx, ffmpeg, src)
-		})
+	// The same open GOP in HEVC, whose CRA keyframes carry their parameter
+	// sets through hevc_mp4toannexb.
+	openGOPHEVC := filepath.Join(dir, "open-gop-hevc.mkv")
+	if out, err := exec.CommandContext(ctx, ffmpeg, "-v", "error",
+		"-f", "lavfi", "-i", "testsrc2=size=96x54:rate=25:duration=40",
+		"-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=40",
+		"-map", "0", "-map", "1",
+		"-c:v", "libx265", "-preset", "ultrafast", "-bf", "3", "-forced-idr", "0",
+		"-x265-params", "log-level=error:open-gop=1:keyint=1000:min-keyint=1:scenecut=0",
+		"-force_key_frames", "0,0.9,2.2,2.6,5.2,7.2,7.6,8.9,12.6,13,15,17.6,18.5,25,26.1,31,33.3,38",
+		"-c:a", "aac", openGOPHEVC).CombinedOutput(); err != nil {
+		t.Logf("no HEVC test file (%v): %s", err, out)
+		openGOPHEVC = ""
+	}
+	for _, mpegts := range []bool{false, true} {
+		container := "fmp4"
+		sources := []string{source, shifted, lateVideo, closeKeys, openGOP}
+		if mpegts {
+			container = "mpegts"
+			if openGOPHEVC != "" {
+				sources = append(sources, openGOPHEVC)
+			}
+		}
+		for _, src := range sources {
+			t.Run(container+"/"+filepath.Base(src), func(t *testing.T) {
+				checkPlannedCopySession(t, ctx, ffmpeg, src, mpegts)
+			})
+		}
 	}
 }
 
 //nolint:funlen,gocyclo // One end-to-end walk through a planned session; its steps share the running FFmpeg's state.
-func checkPlannedCopySession(t *testing.T, ctx context.Context, ffmpeg, source string) {
+func checkPlannedCopySession(t *testing.T, ctx context.Context, ffmpeg, source string, mpegts bool) {
 	dir := t.TempDir()
 	if _, err := keyframes.Load(t.Context(), source); err != nil {
 		t.Fatal(err)
 	}
 
+	codec := "h264"
+	if strings.Contains(filepath.Base(source), "hevc") {
+		codec = "hevc"
+	}
 	opts := TranscodeOpts{
 		InputPath:        source,
 		OutputDir:        filepath.Join(dir, "out"),
 		SessionID:        "planned-integration",
-		SourceVideoCodec: "h264",
+		SourceVideoCodec: codec,
 		TargetCodecVideo: "copy",
 		TargetCodecAudio: "copy",
+		CopyVideoMPEGTS:  mpegts,
 		SegmentDuration:  2,
 		TotalDuration:    60,
 		KeyframePlaylist: true,
@@ -336,7 +365,12 @@ func checkPlannedCopySession(t *testing.T, ctx context.Context, ffmpeg, source s
 	if plan == nil || s.copyGroups == nil {
 		t.Fatal("no plan for a Matroska source with complete Cues")
 	}
+	if plan.mpegts != mpegts {
+		t.Fatalf("plan packages MPEG-TS %v, want %v", plan.mpegts, mpegts)
+	}
 	segments := len(plan.durations)
+	format := plan.groupFormat()
+	segmentPath := func(n int) string { return filepath.Join(opts.OutputDir, format.segmentName(n)) }
 
 	waitAssembled := func(label string, from int) {
 		t.Helper()
@@ -347,33 +381,32 @@ func checkPlannedCopySession(t *testing.T, ctx context.Context, ffmpeg, source s
 		}
 		// Done closes only after the final groups are assembled.
 		for n := from; n < segments; n++ {
-			if _, err := os.Stat(filepath.Join(opts.OutputDir, plannedSegmentName(n))); err != nil {
+			if _, err := os.Stat(segmentPath(n)); err != nil {
 				t.Fatalf("%s: segment %d of %d was never assembled", label, n, segments)
 			}
 		}
 	}
 	waitAssembled("from the start", 0)
-	init, err := os.ReadFile(filepath.Join(opts.OutputDir, "init.mp4"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	trackID, timescale, err := fmp4VideoTrack(init)
-	if err != nil {
-		t.Fatal(err)
+	// An MPEG-TS segment carries its own program tables; fMP4 segments
+	// follow the session's init.mp4.
+	var init []byte
+	if !mpegts {
+		if init, err = os.ReadFile(filepath.Join(opts.OutputDir, "init.mp4")); err != nil {
+			t.Fatal(err)
+		}
 	}
 	starts := func() []float64 {
 		t.Helper()
+		reader := format.newReader(opts.OutputDir)
 		out := make([]float64, segments)
 		for n := range segments {
-			data, err := os.ReadFile(filepath.Join(opts.OutputDir, plannedSegmentName(n)))
+			data, err := os.ReadFile(segmentPath(n))
 			if err != nil {
 				t.Fatal(err)
 			}
-			pts, err := fmp4FirstVideoPTS(data, trackID)
-			if err != nil {
+			if out[n], err = reader.start(data); err != nil {
 				t.Fatalf("segment %d: %v", n, err)
 			}
-			out[n] = float64(pts) / float64(timescale)
 		}
 		return out
 	}
@@ -395,7 +428,7 @@ func checkPlannedCopySession(t *testing.T, ctx context.Context, ffmpeg, source s
 	if math.Abs(total-40) > 0.041 {
 		t.Fatalf("playlist runs %.3fs, want the video's 40s", total)
 	}
-	stream := filepath.Join(dir, "assembled.mp4")
+	stream := filepath.Join(dir, "assembled"+format.ext)
 	ffprobe := mediaprobe.FFprobePathFromFFmpeg(ffmpeg)
 	// The assembled output's video, measured by ffprobe, runs as long as the
 	// playlist says, in all and in its last segment, which the spacing of
@@ -404,7 +437,7 @@ func checkPlannedCopySession(t *testing.T, ctx context.Context, ffmpeg, source s
 		t.Helper()
 		joined := slices.Clone(init)
 		for n := range segments {
-			data, err := os.ReadFile(filepath.Join(opts.OutputDir, plannedSegmentName(n)))
+			data, err := os.ReadFile(segmentPath(n))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -413,16 +446,33 @@ func checkPlannedCopySession(t *testing.T, ctx context.Context, ffmpeg, source s
 		if err := os.WriteFile(stream, joined, 0o644); err != nil {
 			t.Fatal(err)
 		}
-		out, err := exec.CommandContext(ctx, ffprobe, "-v", "error", "-select_streams", "v:0",
-			"-show_entries", "packet=pts_time,duration_time", "-of", "csv=p=0", stream).Output()
+		out, err := exec.CommandContext(ctx, ffprobe, "-v", "error",
+			"-show_entries", "packet=stream_index,pts_time,dts_time,duration_time", "-of", "csv=p=0", stream).Output()
 		if err != nil {
 			t.Fatalf("%s: ffprobe: %v", label, err)
 		}
 		firstPTS, end := math.Inf(1), math.Inf(-1)
+		lastDTS := map[string]float64{}
 		for line := range strings.FieldsSeq(string(out)) {
-			pts, duration, _ := strings.Cut(strings.TrimSuffix(line, ","), ",")
-			p, err1 := strconv.ParseFloat(pts, 64)
-			d, err2 := strconv.ParseFloat(duration, 64)
+			fields := strings.Split(strings.TrimSuffix(line, ","), ",")
+			if len(fields) != 4 {
+				t.Fatalf("%s: ffprobe packet %q", label, line)
+			}
+			dts, err := strconv.ParseFloat(fields[2], 64)
+			if err != nil {
+				t.Fatalf("%s: ffprobe packet %q", label, line)
+			}
+			// Each stream's decode times rise through every join, the ones
+			// between runs included.
+			if last, ok := lastDTS[fields[0]]; ok && dts <= last {
+				t.Fatalf("%s: stream %s decode time goes from %.4fs to %.4fs", label, fields[0], last, dts)
+			}
+			lastDTS[fields[0]] = dts
+			if fields[0] != "0" {
+				continue
+			}
+			p, err1 := strconv.ParseFloat(fields[1], 64)
+			d, err2 := strconv.ParseFloat(fields[3], 64)
 			if err1 != nil || err2 != nil {
 				t.Fatalf("%s: ffprobe packet %q", label, line)
 			}
@@ -443,7 +493,7 @@ func checkPlannedCopySession(t *testing.T, ctx context.Context, ffmpeg, source s
 	// Drop the second half, as if pruned, and restart mid-stream.
 	const restartAt = 9
 	for n := restartAt; n < segments; n++ {
-		if err := os.Remove(filepath.Join(opts.OutputDir, plannedSegmentName(n))); err != nil {
+		if err := os.Remove(segmentPath(n)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -469,7 +519,7 @@ func checkPlannedCopySession(t *testing.T, ctx context.Context, ffmpeg, source s
 	// FFmpeg's seek for segment 1 aims at the keyframe before it. Where the
 	// keyframes are closer together than the run's shift (close-keyframes),
 	// it lands on an earlier one, and the run must still place its groups.
-	if err := os.Remove(filepath.Join(opts.OutputDir, plannedSegmentName(1))); err != nil {
+	if err := os.Remove(segmentPath(1)); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok, err := s.RestartSegment(ctx, 1); err != nil || !ok {
@@ -484,9 +534,28 @@ func checkPlannedCopySession(t *testing.T, ctx context.Context, ffmpeg, source s
 	}
 
 	// The assembled stream, as checkOutput last wrote it, decodes cleanly
-	// from end to end.
-	if out, err := exec.CommandContext(ctx, ffmpeg, "-v", "error", "-xerror", "-i", stream, "-f", "null", "-").CombinedOutput(); err != nil || len(out) > 0 {
+	// from end to end. MPEG-TS continuity counters jump where segments from
+	// different runs meet, as they do between an encoded session's
+	// restarts; FFmpeg flags the packet there as corrupt, and -xerror would
+	// stop on that alone. Decoding errors still show at this level.
+	decode := []string{"-v", "error", "-xerror", "-i", stream, "-f", "null", "-"}
+	if mpegts {
+		decode = slices.Delete(decode, 2, 3)
+	}
+	if out, err := exec.CommandContext(ctx, ffmpeg, decode...).CombinedOutput(); err != nil || len(out) > 0 {
 		t.Fatalf("assembled stream doesn't decode cleanly (%v): %s", err, out)
+	}
+	if !mpegts {
+		return
+	}
+	// A player can start at any MPEG-TS segment, which must then carry the
+	// parameter sets its first keyframe needs: H.264 open-GOP keyframes get
+	// them only from dump_extra.
+	for n := range segments {
+		out, err := exec.CommandContext(ctx, ffmpeg, "-v", "error", "-i", segmentPath(n), "-map", "0:v", "-f", "null", "-").CombinedOutput()
+		if err != nil || bytes.Contains(out, []byte("PPS")) || bytes.Contains(out, []byte("SPS")) {
+			t.Fatalf("segment %d doesn't decode on its own (%v): %s", n, err, out)
+		}
 	}
 }
 
