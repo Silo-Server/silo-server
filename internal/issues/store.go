@@ -234,9 +234,12 @@ func (s *Store) createReport(ctx context.Context, rec createRecord) (createResul
 			return createResult{}, fmt.Errorf("issues: bump revision: %w", err)
 		}
 		// A report joining a mirrored issue adds its words to the tracker's
-		// copy, as a comment would, when the connection shares comments.
-		if strings.TrimSpace(rec.Input.Description) != "" {
-			if _, err := s.queueForTracker(ctx, tx, gotID, "", reportID); err != nil {
+		// copy, as a comment would, when the connection shares comments. Only
+		// for the active connection: the reporter was told about that one
+		// (shared_with_tracker), not a connection the issue was filed with
+		// before the active one changed.
+		if strings.TrimSpace(rec.Input.Description) != "" && tracker != nil {
+			if _, err := s.queueForTracker(ctx, tx, gotID, "", reportID, tracker.ConnectionID); err != nil {
 				return createResult{}, err
 			}
 		}
@@ -804,7 +807,7 @@ func (s *Store) addComment(ctx context.Context, a Activity, opts commentOptions)
 		return Activity{}, err
 	}
 	if opts.relay {
-		queued, err := s.queueForTracker(ctx, tx, a.IssueID, stored.ID, "")
+		queued, err := s.queueForTracker(ctx, tx, a.IssueID, stored.ID, "", "")
 		if err != nil {
 			return Activity{}, err
 		}
@@ -941,9 +944,10 @@ const (
 // queueForTracker queues a timeline comment (activityID) or a joining
 // report (reportID) for the issue's tracker, in the source's transaction,
 // when the issue mirrors to a connection that shares comments and whose
-// plugin relays them. The row holds no text: it is read from the source when
-// sent, and goes with the source. It reports whether a row was queued.
-func (s *Store) queueForTracker(ctx context.Context, tx pgx.Tx, issueID, activityID, reportID string) (bool, error) {
+// plugin relays them, and, when onlyConn is set, that connection is onlyConn.
+// The row holds no text: it is read from the source when sent, and goes with
+// the source. It reports whether a row was queued.
+func (s *Store) queueForTracker(ctx context.Context, tx pgx.Tx, issueID, activityID, reportID, onlyConn string) (bool, error) {
 	var activity, report any
 	if activityID != "" {
 		activity = activityID
@@ -956,7 +960,8 @@ func (s *Store) queueForTracker(ctx context.Context, tx pgx.Tx, issueID, activit
 			SELECT i.id, i.tracker_connection_id, i.tracker_namespace, i.tracker_state
 			FROM media_issues i JOIN issue_tracker_connections c ON c.id = i.tracker_connection_id
 			WHERE i.id = $1 AND c.relay_comments AND c.relays_messages
-			  AND i.tracker_state IN ('pending', 'sent', 'unsupported', 'failed')),
+			  AND i.tracker_state IN ('pending', 'sent', 'unsupported', 'failed')
+			  AND ($5 = '' OR i.tracker_connection_id = $5)),
 		bumped AS (
 			UPDATE media_issues m SET message_seq = m.message_seq + 1,
 				next_message_at = CASE WHEN target.tracker_state = 'sent' THEN now() ELSE m.next_message_at END
@@ -964,7 +969,7 @@ func (s *Store) queueForTracker(ctx context.Context, tx pgx.Tx, issueID, activit
 			RETURNING m.message_seq)
 		INSERT INTO media_issue_tracker_outbox (id, issue_id, seq, activity_id, report_id, connection_id, tracker_namespace)
 		SELECT $2, target.id, bumped.message_seq, $3, $4, target.tracker_connection_id, target.tracker_namespace
-		FROM target, bumped`, issueID, randomRef(), activity, report)
+		FROM target, bumped`, issueID, randomRef(), activity, report, onlyConn)
 	if err != nil {
 		return false, fmt.Errorf("issues: queue comment for tracker: %w", err)
 	}

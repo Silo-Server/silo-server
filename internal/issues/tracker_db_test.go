@@ -883,6 +883,112 @@ func TestWithdrawnReportTakesQueuedCopyDB(t *testing.T) {
 	}
 }
 
+// The tracker's echo of a comment Silo sent never comes back as the
+// tracker's own message, even after the comment's report was withdrawn and
+// its queue row went with it.
+func TestWithdrawnCommentEchoStaysOutDB(t *testing.T) {
+	tf := relayFixture(t)
+	ctx := t.Context()
+	a, b := tf.viewer(t, "a"), tf.viewer(t, "b")
+	view, err := tf.svc.Create(ctx, a, tf.report(CategoryAudio))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tf.pass(t)
+	vb, err := tf.svc.Create(ctx, b, tf.report(CategoryAudio))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tf.svc.Comment(ctx, b, vb.Report.ID, "Taking this back later", true); err != nil {
+		t.Fatal(err)
+	}
+	// Sent now, but not read back in the same pass.
+	if _, err := tf.pool.Exec(ctx, `UPDATE media_issues SET messages_synced_at = now() WHERE id = $1`, view.Issue.ID); err != nil {
+		t.Fatal(err)
+	}
+	tf.pass(t)
+	if n := len(tf.tracker.posted); n == 0 || tf.tracker.posted[n-1].GetBody() != "Taking this back later" {
+		t.Fatalf("posted %v, want the comment last", tf.tracker.posted)
+	}
+	if err := tf.svc.Withdraw(ctx, b, vb.Report.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tf.pool.Exec(ctx, `UPDATE media_issues SET messages_synced_at = NULL WHERE id = $1`, view.Issue.ID); err != nil {
+		t.Fatal(err)
+	}
+	tf.pass(t)
+	// The report's words and comment both came back as echoes; neither is
+	// the tracker's.
+	var back int
+	if err := tf.pool.QueryRow(ctx, `SELECT count(*) FROM media_issue_activity WHERE issue_id = $1 AND author_kind = 'tracker'`,
+		view.Issue.ID).Scan(&back); err != nil || back != 0 {
+		t.Fatalf("%d echoes of the withdrawn report back on the timeline, %v", back, err)
+	}
+}
+
+// A tracker message that still carries one of the connection's secrets after
+// masking, written in an encoding the mask misses, is withheld from
+// reporters and its text isn't kept.
+func TestTrackerMessageCarryingSecretIsWithheldDB(t *testing.T) {
+	tf := relayFixture(t)
+	ctx := t.Context()
+	if _, err := tf.worker.trackers.Update(ctx, tf.connID, ConnectionInput{Config: map[string]any{"board": "a", "token": "tok/abcdefghij"}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	a := tf.viewer(t, "a")
+	view, err := tf.svc.Create(ctx, a, tf.report(CategoryAudio))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tf.pass(t)
+	_, _, ext := tf.state(t, view.Issue.ID)
+	tf.tracker.reply(ext, "Use token tok%2fabcdefghij to check.", true)
+	if _, err := tf.pool.Exec(ctx, `UPDATE media_issues SET messages_synced_at = NULL WHERE id = $1`, view.Issue.ID); err != nil {
+		t.Fatal(err)
+	}
+	tf.pass(t)
+	var body, audience string
+	if err := tf.pool.QueryRow(ctx, `SELECT body, audience FROM media_issue_activity WHERE issue_id = $1 AND author_kind = 'tracker'`,
+		view.Issue.ID).Scan(&body, &audience); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(body, "abcdefghij") || audience != AudienceAdmins {
+		t.Fatalf("stored %q for %s; want the text withheld, for administrators", body, audience)
+	}
+}
+
+// A report joining an issue filed with a connection that is no longer the
+// active one keeps its words in Silo: the reporter was told about the active
+// tracker, not that one.
+func TestJoiningReportRelaysOnlyToActiveTrackerDB(t *testing.T) {
+	tf := relayFixture(t)
+	ctx := t.Context()
+	a, b := tf.viewer(t, "a"), tf.viewer(t, "b")
+	view, err := tf.svc.Create(ctx, a, tf.report(CategoryAudio))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tf.pass(t)
+	name := "Another board " + tf.connID
+	other, err := tf.worker.trackers.Create(ctx, ConnectionInput{Name: &name, PluginID: "example.tracker", CapabilityID: "board"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tf.pool.Exec(ctx, `UPDATE issue_settings SET active_tracker_connection_id = $1`, other.ID); err != nil {
+		t.Fatal(err)
+	}
+	joined := tf.report(CategoryAudio)
+	joined.Description = "Same on my phone."
+	if _, err := tf.svc.Create(ctx, b, joined); err != nil {
+		t.Fatal(err)
+	}
+	var queued int
+	if err := tf.pool.QueryRow(ctx, `SELECT count(*) FROM media_issue_tracker_outbox WHERE issue_id = $1`,
+		view.Issue.ID).Scan(&queued); err != nil || queued != 0 {
+		t.Fatalf("queued %d, %v; want the joining report kept in Silo", queued, err)
+	}
+}
+
 // An issue in a category the tracker doesn't take stays in Silo, and a reopen
 // doesn't file it either.
 func TestExcludedCategoryStaysInSiloDB(t *testing.T) {

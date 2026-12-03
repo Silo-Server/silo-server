@@ -366,17 +366,13 @@ func (w *TrackerWorker) recordInbound(ctx context.Context, b *boundConnection, c
 		if tag.RowsAffected() == 0 {
 			continue // read before
 		}
-		if id := m.GetSiloMessageId(); id != "" {
-			var echo bool
-			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM media_issue_tracker_outbox WHERE issue_id = $1 AND id = $2)`,
-				c.ID, id).Scan(&echo); err != nil {
-				return err
-			}
-			if echo {
-				continue // a comment Silo sent
-			}
+		// A comment Silo sent comes back as an echo. Its id alone marks it:
+		// the comment's queue row is gone once its source was withdrawn, and
+		// its words must not come back as the tracker's.
+		if m.GetSiloMessageId() != "" {
+			continue
 		}
-		body := strings.TrimSpace(b.longText(m.GetBody()))
+		body, kept := b.shownText(m.GetBody())
 		if body == "" {
 			continue
 		}
@@ -385,7 +381,7 @@ func (w *TrackerWorker) recordInbound(ctx context.Context, b *boundConnection, c
 			continue
 		}
 		audience := AudienceAdmins
-		if locked.showMessages && m.GetReporterVisible() {
+		if kept && locked.showMessages && m.GetReporterVisible() {
 			audience = AudienceReporters
 		}
 		act, err := w.store.insertActivity(ctx, tx, Activity{
@@ -420,7 +416,7 @@ func (w *TrackerWorker) recordInbound(ctx context.Context, b *boundConnection, c
 // note leaves the last one in place, so the same note coming back after one
 // in between is shown again only if it changed.
 func (w *TrackerWorker) recordNote(ctx context.Context, b *boundConnection, c *claimedIssue, note string) error {
-	body := strings.TrimSpace(b.longText(note))
+	body, _ := b.shownText(note)
 	if body == "" {
 		return nil
 	}
@@ -471,11 +467,22 @@ func lockClaimed(ctx context.Context, tx pgx.Tx, c *claimedIssue) (lockedIssue, 
 	return l, err
 }
 
-// longText makes a tracker's message fit to store and show: the
+// withheldMessage stands in for a tracker's text that still carries one of
+// the connection's credentials after masking, written in an encoding the
+// mask doesn't match.
+const withheldMessage = "Silo didn't keep this tracker message because it contained one of this connection's credentials."
+
+// shownText makes a tracker's message or note fit to store and show: the
 // connection's secrets masked, control characters dropped, at most
-// MaxTextRunes runes. Unlike text it keeps line breaks.
-func (b *boundConnection) longText(message string) string {
-	return pluginsettings.RedactTextLimit(message, MaxTextRunes, &b.info.Fields, b.conn.settings, sentKey(b.wire))
+// MaxTextRunes runes, line breaks kept (unlike text). It fails closed: text
+// that still carries one of the connection's secrets after masking is
+// replaced by withheldMessage, and kept is false.
+func (b *boundConnection) shownText(message string) (text string, kept bool) {
+	text = strings.TrimSpace(pluginsettings.RedactTextLimit(message, MaxTextRunes, &b.info.Fields, b.conn.settings, sentKey(b.wire)))
+	if text != "" && carriesSecret(text, b.info, b.conn, b.wire) {
+		return withheldMessage, false
+	}
+	return text, true
 }
 
 // storableRef reports whether an id or cursor a plugin returned may be

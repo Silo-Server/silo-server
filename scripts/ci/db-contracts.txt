@@ -1866,6 +1866,9 @@
 ./internal/issues TestCreateCarriesLibraryRootDB
 ./internal/issues TestTrackerNoteRecordedOnceDB
 ./internal/issues TestSharingStoppedDuringSendKeepsTheRestDB
+./internal/issues TestWithdrawnCommentEchoStaysOutDB
+./internal/issues TestTrackerMessageCarryingSecretIsWithheldDB
+./internal/issues TestJoiningReportRelaysOnlyToActiveTrackerDB
 
 # Episode orders: a series without its own order merges providers by number, and
 # a refresh applies only the order it read, writes nothing of another order on

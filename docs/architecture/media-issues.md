@@ -291,7 +291,8 @@ shows reporters the tracker's messages written for them.
 
 - **Out.** A reporter's comment written where the client said comments are
   shared (`tracker_disclosure_shown`), the words of a report that joins an
-  issue, and a reply to every reporter are queued in
+  issue mirrored to the active connection (the one `shared_with_tracker`
+  told the reporter about), and a reply to every reporter are queued in
   `media_issue_tracker_outbox`, in the transaction that writes them, numbered
   per issue (`message_seq`). A reply to one report, "fixed for me" notes and
   admin-only entries stay in Silo. A row holds no text: it points at its
@@ -312,8 +313,11 @@ shows reporters the tracker's messages written for them.
   pages each a pass, from a cursor kept per issue. A page is written in one
   transaction fenced on the lease: each message once
   (`media_issue_tracker_inbound`, which outlives the timeline's cap of 200
-  tracker messages per issue), echoes of Silo's own comments dropped, text
-  cleaned and masked and cut to 2000 characters, the timeline entry
+  tracker messages per issue), echoes of Silo's own comments dropped (any
+  message with a `silo_message_id`, since a withdrawn source takes its queue
+  row with it), text cleaned and masked and cut to 2000 characters (text that
+  still carries a connection secret after masking is replaced by a notice for
+  administrators), the timeline entry
   (author `tracker`, `author_name` the connection's name) and its notice
   queued, and the cursor moved. Entries are for administrators unless
   `show_tracker_messages` is on and the tracker marked the message
