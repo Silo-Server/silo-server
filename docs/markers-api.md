@@ -199,7 +199,8 @@ answer or is in cooldown and the stored markers already match what the marker
 writer would produce from those answers under the current settings, or, with
 `on_demand` storage, when the replica's memory holds every provider's answer
 and the current settings and stored markers still select from them the ranges
-that replica's last pass sent players and prepared marker images for.
+that replica's last pass sent players and prepared marker images for, with the
+library's marker images still on, or still off, as that pass found them.
 A read that finds another pass holding the file waits for that pass and
 returns what it left. File replacement or
 rematching invalidates derived markers; a result fetched for the previous file

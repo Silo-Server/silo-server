@@ -76,6 +76,8 @@ type populationRecorder struct {
 	release func()
 	// stateReads counts State calls.
 	stateReads int
+	// markerImages is whether the file's library prepares marker images.
+	markerImages bool
 }
 
 // leaseHeld is one read of the file lease.
@@ -91,7 +93,9 @@ func (s *populationRecorder) leaseHeld() bool {
 	return false
 }
 
-func (s *populationRecorder) Eligible(context.Context, int) (bool, error) { return true, nil }
+func (s *populationRecorder) Eligible(context.Context, int) (bool, bool, error) {
+	return true, s.markerImages, nil
+}
 func (s *populationRecorder) State(context.Context, int, string, string, map[string]string) (PopulationState, error) {
 	s.stateReads++
 	state := s.state
@@ -859,23 +863,28 @@ func TestPopulationOnDemandReadRereadsProvidersAfterWaiting(t *testing.T) {
 func TestPopulationOnDemandReadPublishesChangedOverlay(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
-		change   func(map[string]ProviderConfig, *models.MediaFile)
+		change   func(map[string]ProviderConfig, *models.MediaFile, *populationRecorder)
 		introEnd float64
 	}{
-		{name: "provider priority", introEnd: 40, change: func(configs map[string]ProviderConfig, _ *models.MediaFile) {
+		{name: "provider priority", introEnd: 40, change: func(configs map[string]ProviderConfig, _ *models.MediaFile, _ *populationRecorder) {
 			configs["first"] = ProviderConfig{Provider: "first", FetchEnabled: true, FetchPriority: 3}
 		}},
-		{name: "minimum confidence", introEnd: 40, change: func(configs map[string]ProviderConfig, _ *models.MediaFile) {
+		{name: "minimum confidence", introEnd: 40, change: func(configs map[string]ProviderConfig, _ *models.MediaFile, _ *populationRecorder) {
 			configs["first"] = ProviderConfig{Provider: "first", FetchEnabled: true, FetchPriority: 1, FetchMinConfidence: 0.6}
 		}},
-		{name: "manual edit", introEnd: 12, change: func(_ map[string]ProviderConfig, file *models.MediaFile) {
+		{name: "manual edit", introEnd: 12, change: func(_ map[string]ProviderConfig, file *models.MediaFile, _ *populationRecorder) {
 			start, end, source := 0.0, 12.0, models.MarkerSourceManual
 			file.IntroStart, file.IntroEnd, file.IntroMarkersSource = &start, &end, &source
 		}},
 		// Another replica prepared its own overlay's images, replacing the
 		// file's shared inventory; the ranges here are unchanged.
-		{name: "image inventory replaced", introEnd: 30, change: func(_ map[string]ProviderConfig, file *models.MediaFile) {
+		{name: "image inventory replaced", introEnd: 30, change: func(_ map[string]ProviderConfig, file *models.MediaFile, _ *populationRecorder) {
 			file.MarkerThumbnails = []models.MarkerThumbnail{{Kind: models.MarkerSegmentIntro, Identity: "another-replica"}}
+		}},
+		// The first pass prepared no images, with the library's marker images
+		// off; the ranges and the empty inventory are unchanged.
+		{name: "marker images turned on", introEnd: 30, change: func(_ map[string]ProviderConfig, _ *models.MediaFile, store *populationRecorder) {
+			store.markerImages = true
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -908,7 +917,7 @@ func TestPopulationOnDemandReadPublishesChangedOverlay(t *testing.T) {
 			}
 			read(30)
 			config.mu.Lock()
-			tc.change(config.cache, file)
+			tc.change(config.cache, file, store)
 			config.mu.Unlock()
 			claims := store.claimed
 			read(tc.introEnd)
@@ -1074,7 +1083,7 @@ func TestPopulationOnDemandOverlayIsNeverTorn(t *testing.T) {
 		for i, entry := range entries {
 			results[i] = providerResult{entry: entry, result: answers["identity:"+entry.provider.ID()], refreshed: true}
 		}
-		service.remember("identity", answers, service.overlay(file, results))
+		service.remember("identity", answers, service.overlay(file, results), false)
 	}
 	publish(0)
 	stop := make(chan struct{})
@@ -1094,7 +1103,7 @@ func TestPopulationOnDemandOverlayIsNeverTorn(t *testing.T) {
 		wg.Wait()
 	}()
 	for range 5000 {
-		answer, err := service.settledOverlay(t.Context(), file, "identity", entries)
+		answer, err := service.settledOverlay(t.Context(), file, "identity", entries, false)
 		if err != nil || !answer.done {
 			t.Fatalf("settledOverlay: done=%v err=%v", answer.done, err)
 		}

@@ -286,7 +286,7 @@ func (s *PopulationService) populate(ctx context.Context, file *models.MediaFile
 		}
 		file = loaded
 	}
-	eligible, err := s.opts.Store.Eligible(ctx, file.ID)
+	eligible, markerImages, err := s.opts.Store.Eligible(ctx, file.ID)
 	if err != nil || !eligible {
 		return file, false, err
 	}
@@ -453,7 +453,7 @@ func (s *PopulationService) populate(ctx context.Context, file *models.MediaFile
 		// Only now may a read answer from memory without a pass, and only
 		// while it would show the overlay this pass handed off. The file lease
 		// keeps reads waiting until then.
-		s.remember(identity, fresh, handedOff)
+		s.remember(identity, fresh, handedOff, markerImages)
 		return effective, true, errors.Join(failures...)
 	}
 	var wrote bool
@@ -703,8 +703,9 @@ func (s *PopulationService) memoryAnswers(keys []string) ([]Result, bool) {
 // overlay the pass handed off for identity, at once, so a read never finds
 // some of a pass's answers without the rest or without that overlay. A nil
 // handedOff, from a pass whose handoff failed, leaves no overlay, so the next
-// read runs a pass.
-func (s *PopulationService) remember(identity string, results map[string]Result, handedOff *models.MediaFile) {
+// read runs a pass. markerImages is whether the file's library prepared
+// marker images when the pass read it.
+func (s *PopulationService) remember(identity string, results map[string]Result, handedOff *models.MediaFile, markerImages bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	expires := time.Now().Add(markerMemoryTTL)
@@ -721,7 +722,7 @@ func (s *PopulationService) remember(identity string, results map[string]Result,
 	if _, ok := s.shown[identity]; !ok && len(s.shown) >= markerMemoryLimit {
 		delete(s.shown, firstToExpire(s.shown, func(entry shownOverlay) time.Time { return entry.expires }))
 	}
-	s.shown[identity] = newShownOverlay(handedOff, expires)
+	s.shown[identity] = newShownOverlay(handedOff, markerImages, expires)
 }
 
 // held reports whether short reads are holding off a provider for key.
