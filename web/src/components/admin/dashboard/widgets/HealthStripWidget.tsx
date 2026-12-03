@@ -77,7 +77,9 @@ export function HealthStripWidget() {
     // below; safe centering keeps the first line reachable. The scroller takes
     // over the card's vertical padding, since a line of cells is a little
     // taller than the row leaves inside it and would otherwise lose its bottom
-    // edge.
+    // edge. Because that second line can be out of view, a cell with a warning
+    // or error moves ahead of the healthy ones there (see HealthCell), so the
+    // visible line never looks healthy while Redis, Nodes or Errors is not.
     <Card className="@container/health h-full py-3">
       <CardContent className="grid min-h-0 flex-1 grid-cols-2 content-center gap-3 sm:grid-cols-3 @max-2xl/health:-my-3 @max-2xl/health:content-center-safe @max-2xl/health:overflow-y-auto @max-2xl/health:py-3 lg:min-[1024px]:@2xl/health:grid-cols-6">
         <HealthCell
@@ -235,11 +237,31 @@ function HealthCell({
     </>
   );
 
-  return <CellShell to={to}>{body}</CellShell>;
+  // Only in the narrow strip, where the cells wrap to a line that can be
+  // scrolled out of view: errors first, then warnings, each in their usual
+  // order. The six-column strip shows every cell and keeps the fixed order.
+  const order = cn(
+    tone === "error" && "@max-2xl/health:-order-2",
+    tone === "warn" && "@max-2xl/health:-order-1",
+  );
+
+  return (
+    <CellShell to={to} className={order}>
+      {body}
+    </CellShell>
+  );
 }
 
-function CellShell({ to, children }: { to?: string; children: ReactNode }) {
-  const className = "bg-surface border-border min-w-0 rounded-lg border p-2.5";
+function CellShell({
+  to,
+  className: extra,
+  children,
+}: {
+  to?: string;
+  className?: string;
+  children: ReactNode;
+}) {
+  const className = cn("bg-surface border-border min-w-0 rounded-lg border p-2.5", extra);
   if (to) {
     return (
       <Link to={to} className={cn(className, "hover:bg-surface-hover transition-colors")}>
