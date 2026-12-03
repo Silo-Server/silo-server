@@ -1,0 +1,582 @@
+package auth
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/plugins"
+)
+
+// Group mapping states (plugin_auth_group_mappings.state).
+const (
+	GroupMappingOff       = "off"
+	GroupMappingOn        = "on"
+	GroupMappingReleasing = "releasing"
+)
+
+// Audit keys of access_group_changed.
+const (
+	auditReason = "reason"
+	auditMethod = "method"
+)
+
+// Why a provider-managed account got its access group (audit "reason").
+const (
+	groupReasonRule    = "rule"
+	groupReasonNoMatch = "no_match"
+	groupReasonStale   = "stale"
+	groupReasonUnknown = "unknown"
+)
+
+// groupMapping is one sign-in provider's access-group mapping.
+type groupMapping struct {
+	InstallationID  int
+	State           string
+	Revision        int64
+	FallbackGroupID int64
+	Source          string
+	// Active: the installation is an enabled primary sign-in provider. A
+	// mapping on a disabled or network provider assigns nothing.
+	Active bool
+	Rules  []groupRule
+}
+
+// groupRule maps one provider group to an access group. Rules apply in
+// Position order; the first group the person is in wins.
+type groupRule struct {
+	ID                int64
+	Position          int
+	ProviderGroupID   string
+	ProviderGroupName string
+	AccessGroupID     int64
+}
+
+// assigns reports whether the mapping places accounts now.
+func (m *groupMapping) assigns() bool {
+	return m != nil && m.State == GroupMappingOn && m.Active
+}
+
+// mappingProviderActiveSQL is true when the installation of the mapping row
+// alias is an enabled primary (not network) sign-in provider.
+func mappingProviderActiveSQL(alias string) string {
+	return `EXISTS (SELECT 1 FROM plugin_installations p
+				JOIN plugin_auth_bindings b ON b.plugin_installation_id = p.id AND b.enabled
+				WHERE p.id = ` + alias + `.plugin_installation_id AND p.enabled
+					AND NOT ` + plugins.AuthBindingIsNetworkSQL("b.plugin_installation_id", "b.capability_id") + `)`
+}
+
+// releasesSQL is true for a mapping row alias whose accounts must go to the
+// fallback group: one being turned off, or one still on whose provider was
+// turned off by a path that didn't release it (declarative provisioning, or
+// a release that failed after the change committed).
+func releasesSQL(alias string) string {
+	return `(` + alias + `.state = 'releasing' OR (` + alias + `.state = 'on' AND NOT ` + mappingProviderActiveSQL(alias) + `))`
+}
+
+// releases reports releasesSQL for a loaded mapping.
+func (m *groupMapping) releases() bool {
+	return m != nil && (m.State == GroupMappingReleasing || (m.State == GroupMappingOn && !m.Active))
+}
+
+// loadGroupMapping reads an installation's mapping and rules, or nil when it
+// has none. share takes the mapping row FOR SHARE, so a rule edit (FOR
+// UPDATE) can't change it before the caller's transaction ends.
+func loadGroupMapping(ctx context.Context, db dbQuerier, installationID int, share bool) (*groupMapping, error) {
+	lock := ""
+	if share {
+		lock = " FOR SHARE OF m"
+	}
+	m := &groupMapping{InstallationID: installationID}
+	err := db.QueryRow(ctx, `SELECT m.state, m.revision, m.fallback_access_group_id, m.source, `+mappingProviderActiveSQL("m")+`
+		FROM plugin_auth_group_mappings m WHERE m.plugin_installation_id = $1`+lock, installationID).
+		Scan(&m.State, &m.Revision, &m.FallbackGroupID, &m.Source, &m.Active)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("reading the provider's group mapping: %w", err)
+	}
+	rows, err := db.Query(ctx, `SELECT id, position, provider_group_id, provider_group_name, access_group_id
+		FROM plugin_auth_group_rules WHERE plugin_installation_id = $1 ORDER BY position`, installationID)
+	if err != nil {
+		return nil, fmt.Errorf("reading the provider's group rules: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var r groupRule
+		if err := rows.Scan(&r.ID, &r.Position, &r.ProviderGroupID, &r.ProviderGroupName, &r.AccessGroupID); err != nil {
+			return nil, fmt.Errorf("scanning group rule: %w", err)
+		}
+		m.Rules = append(m.Rules, r)
+	}
+	return m, rows.Err()
+}
+
+// groupDecision is the access group a mapping picks for one account.
+type groupDecision struct {
+	GroupID int64
+	// RuleID is the matching rule, 0 for the fallback group.
+	RuleID int64
+	Reason string
+}
+
+// decideAccessGroup picks an account's access group from its membership.
+// Membership that is unknown, or older than maxAge (the absolute session
+// age), grants nothing: the account gets the fallback group, which is the
+// floor every rule grants upward from.
+func decideAccessGroup(m *groupMapping, membership *GroupMembership, seenAt *time.Time, now time.Time, maxAge time.Duration) groupDecision {
+	fallback := groupDecision{GroupID: m.FallbackGroupID}
+	switch {
+	case membership == nil:
+		fallback.Reason = groupReasonUnknown
+		return fallback
+	case seenAt == nil || now.Sub(*seenAt) > maxAge:
+		fallback.Reason = groupReasonStale
+		return fallback
+	}
+	for _, rule := range m.Rules {
+		if membership.Has(rule.ProviderGroupID) {
+			return groupDecision{GroupID: rule.AccessGroupID, RuleID: rule.ID, Reason: groupReasonRule}
+		}
+	}
+	fallback.Reason = groupReasonNoMatch
+	return fallback
+}
+
+// groupSyncInput is one provider answer about an account.
+type groupSyncInput struct {
+	InstallationID int
+	IdentityID     int64
+	// Fresh is the membership in this answer, nil when the provider didn't
+	// establish one; FreshSeq orders it against the recorded one (0: newest).
+	Fresh    *GroupMembership
+	FreshSeq int64
+	// Method is the audit method: sign_in, recheck or sweep.
+	Method string
+}
+
+// groupMembershipRequired reports whether the identity's account takes its
+// access group from the installation's rules, so a re-check must confirm the
+// account's groups rather than only that it exists.
+func groupMembershipRequired(ctx context.Context, db dbQuerier, identity *LinkedIdentity) (bool, error) {
+	var required bool
+	err := db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM plugin_auth_group_mappings m, users u
+		WHERE m.plugin_installation_id = $1 AND m.state = $3 AND u.id = $2
+			AND u.role = 'user' AND NOT u.access_group_pinned)`,
+		identity.InstallationID, identity.UserID, GroupMappingOn).Scan(&required)
+	if err != nil {
+		return false, fmt.Errorf("reading whether the account's groups are needed: %w", err)
+	}
+	return required, nil
+}
+
+// lockAccessGroups takes the access-group lock every account-group writer
+// takes before an account row (admin edits, group policy propagation), so a
+// provider sync can't deadlock with them or write a group being deleted.
+func lockAccessGroups(ctx context.Context, tx pgx.Tx) error {
+	if _, err := tx.Exec(ctx, `LOCK TABLE access_groups IN SHARE MODE`); err != nil {
+		return fmt.Errorf("locking access groups: %w", err)
+	}
+	return nil
+}
+
+// syncProviderAccessGroup applies the installation's mapping to user, whose
+// row the caller has locked after lockAccessGroups. It returns the updated
+// account when the group changed, and the audit event. A failure rolls back
+// only its own savepoint and leaves the account marked pending, so the
+// sign-in or re-check around it still commits and the scheduled pass retries.
+func syncProviderAccessGroup(ctx context.Context, tx pgx.Tx, user *models.User, in groupSyncInput) (*models.User, *auditEvent) {
+	if user.Role != models.RoleUser {
+		return nil, nil
+	}
+	savepoint, err := tx.Begin(ctx)
+	if err == nil {
+		var updated *models.User
+		var event *auditEvent
+		updated, event, err = applyProviderAccessGroup(ctx, savepoint, user, in, time.Now())
+		if err == nil {
+			if err = savepoint.Commit(ctx); err == nil {
+				return updated, event
+			}
+		}
+		_ = savepoint.Rollback(ctx)
+	}
+	slog.WarnContext(ctx, "provider access group sync failed; the scheduled pass retries it", "component", "auth",
+		auditUserID, user.ID, auditInstallationID, in.InstallationID, "error", err)
+	if _, markErr := tx.Exec(ctx, `UPDATE users SET access_group_assignment_pending = true WHERE id = $1`, user.ID); markErr != nil {
+		slog.WarnContext(ctx, "could not mark the provider access group pending", "component", "auth", auditUserID, user.ID, "error", markErr)
+	}
+	return nil, nil
+}
+
+func applyProviderAccessGroup(ctx context.Context, tx pgx.Tx, user *models.User, in groupSyncInput, now time.Time) (*models.User, *auditEvent, error) {
+	var pinned bool
+	if err := tx.QueryRow(ctx, `SELECT access_group_pinned FROM users WHERE id = $1`, user.ID).Scan(&pinned); err != nil {
+		return nil, nil, fmt.Errorf("reading the access group pin: %w", err)
+	}
+	if pinned {
+		return nil, nil, nil
+	}
+	stored, err := readGroupMembership(ctx, tx, in.IdentityID)
+	if err != nil {
+		return nil, nil, err
+	}
+	membership, seenAt := stored.Membership, stored.SeenAt
+	fresh := in.Fresh != nil && (in.FreshSeq == 0 || in.FreshSeq >= stored.Seq)
+	if fresh {
+		membership, seenAt = in.Fresh, &now
+	}
+	if fresh && membership.Source != "" {
+		// Rules saved before the provider reported any groups are bound to
+		// the first source it reports, so a later namespace change still
+		// waits for an administrator. Taken before the share lock below.
+		if _, err := tx.Exec(ctx, `UPDATE plugin_auth_group_mappings SET source = $2, revision = revision + 1, updated_at = NOW()
+			WHERE plugin_installation_id = $1 AND source = '' AND state = 'on'`, in.InstallationID, membership.Source); err != nil {
+			return nil, nil, fmt.Errorf("binding the group rules to the provider's group source: %w", err)
+		}
+	}
+	m, err := loadGroupMapping(ctx, tx, in.InstallationID, true)
+	if err != nil || !m.assigns() {
+		return nil, nil, err
+	}
+	maxAge, err := absoluteSessionAge(ctx, tx)
+	if err != nil {
+		return nil, nil, err
+	}
+	currentSource := ""
+	switch {
+	case membership == nil:
+	case fresh:
+		currentSource = membership.Source
+	case membership.Source != m.Source:
+		if currentSource, err = providerCurrentSource(ctx, tx, in.InstallationID); err != nil {
+			return nil, nil, err
+		}
+	}
+	decision := decideForMapping(m, membership, seenAt, now, maxAge, currentSource)
+	if decision.Reason == groupReasonSourceChanged {
+		// The provider now reads groups from another namespace, so its ids
+		// can't be compared with the rules. Keep every group as it is until
+		// an administrator confirms the new source.
+		slog.WarnContext(ctx, "provider group source differs from the one the rules were written for; access groups are left as they are",
+			"component", "auth", auditInstallationID, in.InstallationID, auditUserID, user.ID)
+		return nil, nil, nil
+	}
+	if _, err := tx.Exec(ctx, `UPDATE users SET access_group_assignment_pending = false
+		WHERE id = $1 AND access_group_assignment_pending`, user.ID); err != nil {
+		return nil, nil, fmt.Errorf("clearing the pending access group: %w", err)
+	}
+	if user.AccessGroupID != nil && *user.AccessGroupID == decision.GroupID {
+		return nil, nil, nil
+	}
+	target := decision.GroupID
+	if err := updateUser(ctx, tx, user.ID, models.UpdateUserInput{AccessGroupID: models.Optional[int64]{Set: true, Value: &target}}, nil); err != nil {
+		return nil, nil, fmt.Errorf("applying the provider access group: %w", err)
+	}
+	updated, err := userByID(ctx, tx, user.ID)
+	if err != nil {
+		return nil, nil, err
+	}
+	var old any
+	if user.AccessGroupID != nil {
+		old = *user.AccessGroupID
+	}
+	return updated, &auditEvent{"access_group_changed", []any{
+		auditUserID, user.ID, auditInstallationID, in.InstallationID, "old_access_group_id", old,
+		"new_access_group_id", target, "rule_id", decision.RuleID, auditReason, decision.Reason, auditMethod, in.Method}}, nil
+}
+
+// releaseProviderAccessGroup moves an account whose access group the
+// installation's rules manage to the mapping's fallback group, when the
+// account stops being managed: its identity there was unlinked, or the
+// mapping is being released. Pinned accounts and admins keep their group.
+// The caller holds the access-group lock and the account row.
+func releaseProviderAccessGroup(ctx context.Context, tx pgx.Tx, user *models.User, installationID int, reason string) (*auditEvent, error) {
+	if user == nil || user.Role != models.RoleUser {
+		return nil, nil
+	}
+	var pinned bool
+	if err := tx.QueryRow(ctx, `SELECT access_group_pinned FROM users WHERE id = $1`, user.ID).Scan(&pinned); err != nil {
+		return nil, fmt.Errorf("reading the access group pin: %w", err)
+	}
+	if pinned {
+		return nil, nil
+	}
+	m, err := loadGroupMapping(ctx, tx, installationID, true)
+	if err != nil || m == nil || m.State == GroupMappingOff {
+		return nil, err
+	}
+	if user.AccessGroupID != nil && *user.AccessGroupID == m.FallbackGroupID {
+		return nil, nil
+	}
+	target := m.FallbackGroupID
+	if err := updateUser(ctx, tx, user.ID, models.UpdateUserInput{AccessGroupID: models.Optional[int64]{Set: true, Value: &target}}, nil); err != nil {
+		return nil, fmt.Errorf("moving the account to the fallback access group: %w", err)
+	}
+	var old any
+	if user.AccessGroupID != nil {
+		old = *user.AccessGroupID
+	}
+	return &auditEvent{"access_group_changed", []any{
+		auditUserID, user.ID, auditInstallationID, installationID, "old_access_group_id", old,
+		"new_access_group_id", target, "rule_id", int64(0), auditReason, reason, auditMethod, reason}}, nil
+}
+
+// groupManagedIdentitySQL is true for an identity i whose account takes its
+// access group from i's installation's rules: an unpinned user account at an
+// installation whose mapping is on.
+const groupManagedIdentitySQL = `EXISTS (SELECT 1 FROM plugin_auth_group_mappings gm JOIN users gu ON gu.id = i.user_id
+	WHERE gm.plugin_installation_id = i.plugin_installation_id AND gm.state = 'on'
+		AND gu.role = 'user' AND NOT gu.access_group_pinned)`
+
+// groupSweepCondition selects, over identities i joined to their accounts u,
+// the accounts the sweep must place without asking the provider: a
+// provider-managed account whose group change is pending; one not in the
+// fallback group whose recorded membership is missing or older than the
+// absolute session age (ageParam, in seconds); and one an interrupted
+// release has not yet moved to the fallback group.
+func groupSweepCondition(ageParam string) string {
+	return `u.role = 'user' AND NOT u.access_group_pinned
+	AND EXISTS (SELECT 1 FROM plugin_auth_group_mappings gm WHERE gm.plugin_installation_id = i.plugin_installation_id
+		AND ((gm.state = 'on' AND u.access_group_assignment_pending)
+			OR (u.access_group_id IS DISTINCT FROM gm.fallback_access_group_id
+				AND (` + releasesSQL("gm") + `
+					OR (gm.state = 'on' AND (i.group_membership_seen_at IS NULL
+						OR i.group_membership_seen_at <= NOW() - make_interval(secs => ` + ageParam + `)))))))`
+}
+
+// sweepBatch bounds the accounts one sweep query reads.
+const sweepBatch = 100
+
+// SweepProviderAccessGroups places the accounts the scheduled pass must not
+// leave to a provider answer: it finishes interrupted releases (moving their
+// accounts to the fallback group and turning the mapping off), and applies
+// the rules to provider-managed accounts whose change is pending or whose
+// membership has aged past the absolute session age, which drops them to the
+// fallback group. Each account is placed in its own short transaction.
+func (r *AccountResolver) SweepProviderAccessGroups(ctx context.Context, counts map[string]int) error {
+	absoluteAge, err := absoluteSessionAge(ctx, r.pool)
+	if err != nil {
+		return err
+	}
+	var after int64
+	for {
+		rows, err := r.pool.Query(ctx, `SELECT i.id, i.plugin_installation_id, i.user_id
+			FROM plugin_auth_identities i JOIN users u ON u.id = i.user_id
+			WHERE i.id > $2 AND `+groupSweepCondition("$1")+` ORDER BY i.id LIMIT $3`,
+			absoluteAge.Seconds(), after, sweepBatch)
+		if err != nil {
+			return fmt.Errorf("finding accounts to place: %w", err)
+		}
+		type target struct {
+			identityID     int64
+			installationID int
+			userID         int
+		}
+		var batch []target
+		for rows.Next() {
+			var t target
+			if err := rows.Scan(&t.identityID, &t.installationID, &t.userID); err != nil {
+				rows.Close()
+				return fmt.Errorf("scanning accounts to place: %w", err)
+			}
+			batch = append(batch, t)
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return fmt.Errorf("finding accounts to place: %w", err)
+		}
+		for _, t := range batch {
+			after = t.identityID
+			moved, err := r.placeAccount(ctx, t.installationID, t.identityID, t.userID)
+			if err != nil {
+				if ctx.Err() != nil {
+					return ctx.Err()
+				}
+				slog.WarnContext(ctx, "placing a provider-managed account failed", "component", "auth",
+					auditUserID, t.userID, auditInstallationID, t.installationID, "error", err)
+				counts["group_sweep_failed"]++
+				continue
+			}
+			if moved {
+				counts["group_sweep_moved"]++
+			}
+		}
+		if len(batch) < sweepBatch {
+			break
+		}
+	}
+	return r.finishReleases(ctx)
+}
+
+// placeAccount applies one installation's mapping to one account, or its
+// release while the mapping is releasing, in its own transaction.
+func (r *AccountResolver) placeAccount(ctx context.Context, installationID int, identityID int64, userID int) (bool, error) {
+	var event *auditEvent
+	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		if err := lockAccessGroups(ctx, tx); err != nil {
+			return err
+		}
+		user, err := lockUser(ctx, tx, userID)
+		if err != nil {
+			return err
+		}
+		m, err := loadGroupMapping(ctx, tx, installationID, true)
+		if err != nil || m == nil {
+			return err
+		}
+		if m.releases() {
+			event, err = releaseProviderAccessGroup(ctx, tx, user, installationID, "provider_released")
+			return err
+		}
+		_, event = syncProviderAccessGroup(ctx, tx, user, groupSyncInput{InstallationID: installationID, IdentityID: identityID, Method: "sweep"})
+		return nil
+	})
+	if err != nil || event == nil {
+		return false, err
+	}
+	auditAuthEvent(ctx, event.event, event.attrs...)
+	if r.onScopeChanged != nil {
+		r.onScopeChanged(ctx, []int{userID})
+	}
+	return true, nil
+}
+
+// finishReleases turns off every mapping that releases (releasesSQL) none
+// of whose provider-managed accounts is still outside its fallback group.
+func (r *AccountResolver) finishReleases(ctx context.Context) error {
+	if _, err := r.pool.Exec(ctx, `UPDATE plugin_auth_group_mappings gm
+		SET state = 'off', revision = revision + 1, updated_at = NOW()
+		WHERE `+releasesSQL("gm")+` AND NOT EXISTS (
+			SELECT 1 FROM plugin_auth_identities i JOIN users u ON u.id = i.user_id
+			WHERE i.plugin_installation_id = gm.plugin_installation_id
+				AND u.role = 'user' AND NOT u.access_group_pinned
+				AND u.access_group_id IS DISTINCT FROM gm.fallback_access_group_id)`); err != nil {
+		return fmt.Errorf("finishing provider releases: %w", err)
+	}
+	return nil
+}
+
+// ReleaseGroupMapping turns an installation's mapping off and moves every
+// account its rules placed to the fallback group now. Call it after the
+// installation's sign-in binding or the installation itself is disabled, so
+// a refused change moves nobody and a concurrent save, which needs an active
+// provider, can't turn the rules back on. The mapping is 'releasing' while
+// accounts move, so no sign-in or re-check assigns a tier meanwhile; a
+// release a crash interrupts is resumed here or finished by the scheduled
+// sweep. Pinned accounts keep their group.
+func (r *AccountResolver) ReleaseGroupMapping(ctx context.Context, installationID int) error {
+	started, err := r.startRelease(ctx, installationID)
+	if err != nil || !started {
+		return err
+	}
+	if err := r.releaseAccounts(ctx, installationID); err != nil {
+		return err
+	}
+	return r.finishReleases(ctx)
+}
+
+// ReleaseGroupMappingForRemoval moves the accounts before an uninstall, whose
+// delete removes the identities the sweep would need. It leaves the mapping
+// 'releasing', which refuses saves, until the delete removes it; if the
+// delete fails, the scheduled sweep turns it off.
+func (r *AccountResolver) ReleaseGroupMappingForRemoval(ctx context.Context, installationID int) error {
+	started, err := r.startRelease(ctx, installationID)
+	if err != nil || !started {
+		return err
+	}
+	return r.releaseAccounts(ctx, installationID)
+}
+
+// startRelease marks the mapping 'releasing', or finds it already releasing
+// after an interrupted release. It reports false when there is nothing to
+// release.
+func (r *AccountResolver) startRelease(ctx context.Context, installationID int) (bool, error) {
+	tag, err := r.pool.Exec(ctx, `UPDATE plugin_auth_group_mappings
+		SET state = 'releasing', revision = revision + 1, updated_at = NOW()
+		WHERE plugin_installation_id = $1 AND state IN ('on', 'releasing')`, installationID)
+	if err != nil {
+		return false, fmt.Errorf("starting the provider release: %w", err)
+	}
+	return tag.RowsAffected() > 0, nil
+}
+
+// releaseAccounts moves the accounts of a releasing mapping to its fallback
+// group, one short transaction each.
+func (r *AccountResolver) releaseAccounts(ctx context.Context, installationID int) error {
+	targets, err := r.linkedAccounts(ctx, installationID, "")
+	if err != nil {
+		return err
+	}
+	for _, t := range targets {
+		if _, err := r.placeAccount(ctx, installationID, t.identityID, t.userID); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// linkedAccount is an unpinned user account linked to an installation.
+type linkedAccount struct {
+	identityID int64
+	userID     int
+}
+
+// linkedAccounts lists the unpinned user accounts linked to the
+// installation, narrowed by an extra SQL condition over i and u.
+func (r *AccountResolver) linkedAccounts(ctx context.Context, installationID int, extra string) ([]linkedAccount, error) {
+	query := `SELECT i.id, i.user_id FROM plugin_auth_identities i JOIN users u ON u.id = i.user_id
+		WHERE i.plugin_installation_id = $1 AND u.role = 'user' AND NOT u.access_group_pinned`
+	if extra != "" {
+		query += " AND " + extra
+	}
+	rows, err := r.pool.Query(ctx, query+" ORDER BY i.id", installationID)
+	if err != nil {
+		return nil, fmt.Errorf("finding the provider's accounts: %w", err)
+	}
+	targets, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (linkedAccount, error) {
+		var t linkedAccount
+		err := row.Scan(&t.identityID, &t.userID)
+		return t, err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("finding the provider's accounts: %w", err)
+	}
+	return targets, nil
+}
+
+// RequestGroupRecheck makes the scheduled pass re-check every
+// provider-managed identity at the installation on its next run, after the
+// rules or the switch changed, rather than at each account's own interval.
+func (r *AccountResolver) RequestGroupRecheck(ctx context.Context, installationID int) error {
+	if _, err := r.pool.Exec(ctx, `UPDATE plugin_auth_identities i SET last_checked_at = NULL
+		WHERE i.plugin_installation_id = $1 AND `+groupManagedIdentitySQL, installationID); err != nil {
+		return fmt.Errorf("requesting a provider re-check: %w", err)
+	}
+	return nil
+}
+
+// ReleaseGroupMapping is AccountResolver.ReleaseGroupMapping for callers that
+// hold the re-check service.
+func (r *ProviderRecheck) ReleaseGroupMapping(ctx context.Context, installationID int) error {
+	if r == nil || r.resolver == nil {
+		return nil
+	}
+	return r.resolver.ReleaseGroupMapping(ctx, installationID)
+}
+
+// ReleaseGroupMappingForRemoval is
+// AccountResolver.ReleaseGroupMappingForRemoval for callers that hold the
+// re-check service.
+func (r *ProviderRecheck) ReleaseGroupMappingForRemoval(ctx context.Context, installationID int) error {
+	if r == nil || r.resolver == nil {
+		return nil
+	}
+	return r.resolver.ReleaseGroupMappingForRemoval(ctx, installationID)
+}

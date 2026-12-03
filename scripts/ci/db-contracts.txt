@@ -1560,6 +1560,7 @@
 ./internal/backup TestCarryDropsAProfileKeyItCannotBindDB
 ./internal/backup TestCarryRSSFeedsPreExpansionSchemaDB
 ./internal/backup TestCarryMovesAnswerSequencePastCarriedLinksDB
+./internal/backup TestCarryPausesGroupMappingsDB
 ./internal/backup TestScrubKeepsTheBorrowChoiceWithItsServerDB
 ./internal/backup TestEncryptedS3RoundTripDB
 ./internal/backup TestFullRestoresAreSerializedDB

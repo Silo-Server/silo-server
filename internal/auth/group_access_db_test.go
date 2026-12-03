@@ -1,0 +1,386 @@
+package auth
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
+
+	"github.com/Silo-Server/silo-server/internal/config"
+)
+
+// groupAccessEnv adds a group mapping to an external sign-in env: access
+// groups Fallback, Gold and Copper, and rules gold → Gold, copper → Copper.
+type groupAccessEnv struct {
+	*externalSignInEnv
+	fallback, gold, copper int64
+}
+
+func newGroupAccessEnv(t *testing.T, base *externalSignInEnv) *groupAccessEnv {
+	t.Helper()
+	ctx := t.Context()
+	env := &groupAccessEnv{externalSignInEnv: base}
+	for _, g := range []struct {
+		label string
+		id    *int64
+	}{{"fallback", &env.fallback}, {"gold", &env.gold}, {"copper", &env.copper}} {
+		if err := base.pool.QueryRow(ctx, `INSERT INTO access_groups (name) VALUES ($1) RETURNING id`, base.name(g.label)).Scan(g.id); err != nil {
+			t.Fatalf("seed access group: %v", err)
+		}
+	}
+	t.Cleanup(func() {
+		cleanup := context.WithoutCancel(ctx)
+		_, _ = base.pool.Exec(cleanup, `DELETE FROM plugin_auth_group_mappings WHERE plugin_installation_id = $1`, base.installationID)
+		_, _ = base.pool.Exec(cleanup, `DELETE FROM users WHERE username LIKE $1 OR email LIKE $1`, "%"+base.suffix+"%")
+		_, _ = base.pool.Exec(cleanup, `DELETE FROM access_groups WHERE id = ANY($1)`, []int64{env.fallback, env.gold, env.copper})
+	})
+	if _, err := base.pool.Exec(ctx, `UPDATE plugin_auth_bindings SET enabled = true WHERE plugin_installation_id = $1`, base.installationID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := base.pool.Exec(ctx, `INSERT INTO plugin_auth_group_mappings (plugin_installation_id, state, fallback_access_group_id, source)
+		VALUES ($1, 'on', $2, 'src-1')`, base.installationID, env.fallback); err != nil {
+		t.Fatalf("seed mapping: %v", err)
+	}
+	if _, err := base.pool.Exec(ctx, `INSERT INTO plugin_auth_group_rules (plugin_installation_id, position, provider_group_id, access_group_id)
+		VALUES ($1, 0, 'gold', $2), ($1, 1, 'copper', $3)`, base.installationID, env.gold, env.copper); err != nil {
+		t.Fatalf("seed rules: %v", err)
+	}
+	return env
+}
+
+func membershipOf(ids ...string) *GroupMembership {
+	m := &GroupMembership{Source: "src-1", Groups: []ProviderGroup{}}
+	for _, id := range ids {
+		m.Groups = append(m.Groups, ProviderGroup{ID: id})
+	}
+	return m
+}
+
+func (e *groupAccessEnv) signInWith(t *testing.T, label string, m *GroupMembership) int64 {
+	t.Helper()
+	identity := e.identity(label)
+	identity.GroupMembership = m
+	user, err := e.resolve(t, identity, true, 0)
+	if err != nil {
+		t.Fatalf("sign in: %v", err)
+	}
+	if user.AccessGroupID == nil {
+		t.Fatalf("account %d has no access group", user.ID)
+	}
+	return *user.AccessGroupID
+}
+
+func (e *groupAccessEnv) groupOf(t *testing.T, userID int) (int64, bool) {
+	t.Helper()
+	var group int64
+	var pinned bool
+	if err := e.pool.QueryRow(t.Context(), `SELECT access_group_id, access_group_pinned FROM users WHERE id = $1`, userID).Scan(&group, &pinned); err != nil {
+		t.Fatal(err)
+	}
+	return group, pinned
+}
+
+func TestExternalSignInGroupAccessDB(t *testing.T) {
+	env := newGroupAccessEnv(t, newExternalSignInEnv(t))
+
+	// A new supporter lands in their tier; the first matching rule wins.
+	if got := env.signInWith(t, "ada", membershipOf("copper", "gold")); got != env.gold {
+		t.Fatalf("new account group = %d, want gold %d", got, env.gold)
+	}
+	user := env.identityRow(t, env.identity("ada").Subject)
+	if _, pinned := env.groupOf(t, user.UserID); pinned {
+		t.Fatal("a provider-created account must start unpinned")
+	}
+	// A tier change at the provider moves the account at the next sign-in.
+	if got := env.signInWith(t, "ada", membershipOf("copper")); got != env.copper {
+		t.Fatalf("after downgrade group = %d, want copper %d", got, env.copper)
+	}
+	// Unknown membership keeps what was recorded recently.
+	if got := env.signInWith(t, "ada", nil); got != env.copper {
+		t.Fatalf("unknown membership moved the account to %d", got)
+	}
+	// Leaving every mapped group lands in the fallback.
+	if got := env.signInWith(t, "ada", membershipOf()); got != env.fallback {
+		t.Fatalf("lapsed group = %d, want fallback %d", got, env.fallback)
+	}
+
+	// An administrator's pin keeps the account where they put it.
+	if _, err := env.pool.Exec(t.Context(), `UPDATE users SET access_group_pinned = true, access_group_id = $2 WHERE id = $1`, user.UserID, env.copper); err != nil {
+		t.Fatal(err)
+	}
+	if got := env.signInWith(t, "ada", membershipOf("gold")); got != env.copper {
+		t.Fatalf("pinned account moved to %d", got)
+	}
+
+	// Accounts that existed before the mapping (pinned at migration) stay put.
+	local := env.localAccount(t, "bert", "user")
+	identity := env.identity("bert")
+	identity.GroupMembership = membershipOf("gold")
+	if _, err := env.resolve(t, identity, true, local.ID); err != nil {
+		t.Fatalf("link: %v", err)
+	}
+	if got, _ := env.groupOf(t, local.ID); got == env.gold {
+		t.Fatal("linking moved a pinned account into a tier")
+	}
+}
+
+func TestExternalSignInGroupAccessSourceChangeLeavesGroupsDB(t *testing.T) {
+	env := newGroupAccessEnv(t, newExternalSignInEnv(t))
+	env.signInWith(t, "dora", membershipOf("gold"))
+	env.signInWith(t, "cleo", membershipOf("gold"))
+	other := membershipOf()
+	other.Source = "src-2"
+	if got := env.signInWith(t, "cleo", other); got != env.gold {
+		t.Fatalf("membership from another group source moved the account to %d", got)
+	}
+	// Until an administrator confirms the new source, Dora's recorded
+	// groups still match the rules' source.
+	if got := env.signInWith(t, "dora", nil); got != env.gold {
+		t.Fatalf("unconfirmed source change moved dora to %d", got)
+	}
+	// Once confirmed, groups recorded from the old source are unknown.
+	if _, err := env.pool.Exec(t.Context(), `UPDATE plugin_auth_group_mappings SET source = 'src-2' WHERE plugin_installation_id = $1`, env.installationID); err != nil {
+		t.Fatal(err)
+	}
+	if got := env.signInWith(t, "dora", nil); got != env.fallback {
+		t.Fatalf("old-source groups after confirmation = %d, want fallback %d", got, env.fallback)
+	}
+}
+
+func TestExternalSignInGroupAccessBindsFirstSourceDB(t *testing.T) {
+	env := newGroupAccessEnv(t, newExternalSignInEnv(t))
+	if _, err := env.pool.Exec(t.Context(), `UPDATE plugin_auth_group_mappings SET source = '' WHERE plugin_installation_id = $1`, env.installationID); err != nil {
+		t.Fatal(err)
+	}
+	if got := env.signInWith(t, "finn", membershipOf("gold")); got != env.gold {
+		t.Fatalf("first sign-in group = %d, want gold %d", got, env.gold)
+	}
+	// The rules now belong to src-1, so a gold group from elsewhere waits.
+	other := membershipOf("copper")
+	other.Source = "src-2"
+	if got := env.signInWith(t, "finn", other); got != env.gold {
+		t.Fatalf("membership from an unbound namespace moved the account to %d", got)
+	}
+}
+
+func TestExternalSignInGroupAccessIgnoresOlderAnswerDB(t *testing.T) {
+	env := newGroupAccessEnv(t, newExternalSignInEnv(t))
+	env.signInWith(t, "dina", membershipOf("gold"))
+	row := env.identityRow(t, env.identity("dina").Subject)
+	newer, err := takeAnswerFence(t.Context(), env.pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := recordGroupMembership(t.Context(), env.pool, row.ID, membershipOf("copper"), newer); err != nil {
+		t.Fatal(err)
+	}
+	if err := recordGroupMembership(t.Context(), env.pool, row.ID, membershipOf("gold"), newer-1); err != nil {
+		t.Fatal(err)
+	}
+	stored, err := readGroupMembership(t.Context(), env.pool, row.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !stored.Membership.Has("copper") || stored.Membership.Has("gold") {
+		t.Fatalf("an older answer replaced the newer membership: %+v", stored.Membership)
+	}
+}
+
+func TestProviderRecheckGroupAccessDB(t *testing.T) {
+	env := newRecheckEnv(t, "erin", "rt-1")
+	groups := newGroupAccessEnv(t, env.externalSignInEnv)
+	if _, err := env.pool.Exec(t.Context(), `UPDATE users SET access_group_pinned = false WHERE id = $1`, env.user.ID); err != nil {
+		t.Fatal(err)
+	}
+	var sawRequired bool
+	env.checker.respond = func(_ context.Context, req *pluginv1.CheckAccountRequest) (*pluginv1.CheckAccountResponse, error) {
+		sawRequired = req.GetGroupMembershipRequired()
+		return &pluginv1.CheckAccountResponse{
+			Status: pluginv1.CheckAccountStatus_CHECK_ACCOUNT_STATUS_ACTIVE,
+			Account: &pluginv1.AuthenticateResponse{GroupMembership: &pluginv1.AuthGroupMembership{
+				Source: "src-1", Groups: []*pluginv1.AuthGroup{{Id: "gold"}}}},
+		}, nil
+	}
+	_, refresh := env.session(t, true)
+	env.makeDue(t)
+	if _, err := env.svc.Refresh(t.Context(), refresh); err != nil {
+		t.Fatalf("refresh: %v", err)
+	}
+	if !sawRequired {
+		t.Error("the re-check of a provider-managed account did not ask for its groups")
+	}
+	if got, _ := groups.groupOf(t, env.user.ID); got != groups.gold {
+		t.Fatalf("after re-check group = %d, want gold %d", got, groups.gold)
+	}
+
+	// The provider stops confirming groups: the tier lasts until the
+	// membership is older than the absolute session age, then falls back.
+	env.checker.respond = answer(pluginv1.CheckAccountStatus_CHECK_ACCOUNT_STATUS_UNSUPPORTED, "")
+	t.Cleanup(saveSettings(t, env.pool, config.AuthRefreshTokenExpirySettingKey))
+	env.setSetting(t, config.AuthRefreshTokenExpirySettingKey, "24h")
+	if _, err := env.pool.Exec(t.Context(), `UPDATE plugin_auth_identities SET group_membership_seen_at = NOW() - INTERVAL '25 hours' WHERE id = $1`, env.identityID); err != nil {
+		t.Fatal(err)
+	}
+	_, refresh = env.session(t, true)
+	env.makeDue(t)
+	if _, err := env.svc.Refresh(t.Context(), refresh); err != nil && !errors.Is(err, ErrSessionRevoked) {
+		t.Fatalf("refresh: %v", err)
+	}
+	if got, _ := groups.groupOf(t, env.user.ID); got != groups.fallback {
+		t.Fatalf("stale membership kept group %d, want fallback %d", got, groups.fallback)
+	}
+}
+
+func TestIdentityServiceUnlinkReleasesProviderAccessGroupDB(t *testing.T) {
+	env := newGroupAccessEnv(t, newExternalSignInEnv(t))
+	env.signInWith(t, "fay", membershipOf("gold"))
+	row := env.identityRow(t, env.identity("fay").Subject)
+	// The tier must not outlive the identity that granted it.
+	if err := NewIdentityService(env.pool).AdminUnlink(t.Context(), row.UserID, row.ID, 0, false); err != nil {
+		t.Fatalf("unlink: %v", err)
+	}
+	if got, _ := env.groupOf(t, row.UserID); got != env.fallback {
+		t.Fatalf("after unlink group = %d, want fallback %d", got, env.fallback)
+	}
+}
+
+func TestProviderRecheckGroupAccessSweepAndReleaseDB(t *testing.T) {
+	env := newGroupAccessEnv(t, newExternalSignInEnv(t))
+	recheck := NewProviderRecheck(env.resolver, fakeCheckerSource{checker: &fakeChecker{respond: answer(pluginv1.CheckAccountStatus_CHECK_ACCOUNT_STATUS_UNSUPPORTED, "")}})
+	env.signInWith(t, "gus", membershipOf("gold"))
+	env.signInWith(t, "hal", membershipOf("copper"))
+	gus := env.identityRow(t, env.identity("gus").Subject)
+	hal := env.identityRow(t, env.identity("hal").Subject)
+
+	// Gus's groups were last confirmed long ago and nobody signs in: the
+	// scheduled pass drops him to the fallback without a provider answer.
+	if _, err := env.pool.Exec(t.Context(), `UPDATE plugin_auth_identities SET group_membership_seen_at = NOW() - INTERVAL '400 days' WHERE id = $1`, gus.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := recheck.RecheckIdleIdentities(t.Context()); err != nil {
+		t.Fatalf("scheduled pass: %v", err)
+	}
+	if got, _ := env.groupOf(t, gus.UserID); got != env.fallback {
+		t.Fatalf("stale account group = %d, want fallback %d", got, env.fallback)
+	}
+	if got, _ := env.groupOf(t, hal.UserID); got != env.copper {
+		t.Fatalf("current account moved to %d", got)
+	}
+
+	// Turning the provider off empties its tiers now, except pinned accounts.
+	pinned := env.localAccount(t, "ivy", "user")
+	identity := env.identity("ivy")
+	if _, err := env.resolve(t, identity, true, pinned.ID); err != nil {
+		t.Fatalf("link: %v", err)
+	}
+	if _, err := env.pool.Exec(t.Context(), `UPDATE users SET access_group_id = $2 WHERE id = $1`, pinned.ID, env.gold); err != nil {
+		t.Fatal(err)
+	}
+	if err := env.resolver.ReleaseGroupMapping(t.Context(), env.installationID); err != nil {
+		t.Fatalf("release: %v", err)
+	}
+	if got, _ := env.groupOf(t, hal.UserID); got != env.fallback {
+		t.Fatalf("released account group = %d, want fallback %d", got, env.fallback)
+	}
+	if got, _ := env.groupOf(t, pinned.ID); got != env.gold {
+		t.Fatalf("pinned account moved to %d on release", got)
+	}
+	var state string
+	if err := env.pool.QueryRow(t.Context(), `SELECT state FROM plugin_auth_group_mappings WHERE plugin_installation_id = $1`, env.installationID).Scan(&state); err != nil || state != GroupMappingOff {
+		t.Fatalf("mapping state = %q, %v; want off", state, err)
+	}
+	// While off, sign-ins assign nothing.
+	if got := env.signInWith(t, "hal", membershipOf("gold")); got != env.fallback {
+		t.Fatalf("sign-in with the mapping off moved the account to %d", got)
+	}
+}
+
+func TestGroupMappingReleaseResumesAndUninstallKeepsReleasingDB(t *testing.T) {
+	env := newGroupAccessEnv(t, newExternalSignInEnv(t))
+	env.signInWith(t, "jo", membershipOf("gold"))
+	jo := env.identityRow(t, env.identity("jo").Subject)
+	mappingState := func() string {
+		t.Helper()
+		var state string
+		if err := env.pool.QueryRow(t.Context(), `SELECT state FROM plugin_auth_group_mappings WHERE plugin_installation_id = $1`, env.installationID).Scan(&state); err != nil {
+			t.Fatal(err)
+		}
+		return state
+	}
+	// A release interrupted after it marked the mapping: the uninstall's
+	// release still moves the account, and leaves the mapping refusing saves.
+	if _, err := env.pool.Exec(t.Context(), `UPDATE plugin_auth_group_mappings SET state = 'releasing' WHERE plugin_installation_id = $1`, env.installationID); err != nil {
+		t.Fatal(err)
+	}
+	if err := env.resolver.ReleaseGroupMappingForRemoval(t.Context(), env.installationID); err != nil {
+		t.Fatalf("release for removal: %v", err)
+	}
+	if got, _ := env.groupOf(t, jo.UserID); got != env.fallback {
+		t.Fatalf("account after release for removal = %d, want fallback %d", got, env.fallback)
+	}
+	if got := mappingState(); got != GroupMappingReleasing {
+		t.Fatalf("mapping state = %q, want releasing until the delete", got)
+	}
+	// If the uninstall fails, the next release (or the sweep) turns it off.
+	if err := env.resolver.ReleaseGroupMapping(t.Context(), env.installationID); err != nil {
+		t.Fatalf("release: %v", err)
+	}
+	if got := mappingState(); got != GroupMappingOff {
+		t.Fatalf("mapping state = %q, want off", got)
+	}
+}
+
+func TestProviderRecheckGroupAccessIdleAccountsDB(t *testing.T) {
+	env := newGroupAccessEnv(t, newExternalSignInEnv(t))
+	checker := &fakeChecker{respond: func(context.Context, *pluginv1.CheckAccountRequest) (*pluginv1.CheckAccountResponse, error) {
+		return &pluginv1.CheckAccountResponse{
+			Status: pluginv1.CheckAccountStatus_CHECK_ACCOUNT_STATUS_ACTIVE,
+			Account: &pluginv1.AuthenticateResponse{GroupMembership: &pluginv1.AuthGroupMembership{
+				Source: "src-1", Groups: []*pluginv1.AuthGroup{{Id: "copper"}}}},
+		}, nil
+	}}
+	recheck := NewProviderRecheck(env.resolver, fakeCheckerSource{checker: checker})
+	env.signInWith(t, "jo", membershipOf("gold"))
+	jo := env.identityRow(t, env.identity("jo").Subject)
+
+	// Jo holds no session or API key. Saving the rules asks for a re-check,
+	// and the scheduled pass picks the account up anyway.
+	if err := env.resolver.RequestGroupRecheck(t.Context(), env.installationID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := recheck.RecheckIdleIdentities(t.Context()); err != nil {
+		t.Fatalf("scheduled pass: %v", err)
+	}
+	if checker.callCount() == 0 {
+		t.Fatal("the scheduled pass skipped a provider-managed account without credentials")
+	}
+	if got, _ := env.groupOf(t, jo.UserID); got != env.copper {
+		t.Fatalf("after re-check group = %d, want copper %d", got, env.copper)
+	}
+}
+
+// A provider turned off by a path that doesn't release its mapping, such as
+// declarative provisioning, is released by the scheduled pass.
+func TestProviderRecheckGroupAccessReleasesInactiveProviderDB(t *testing.T) {
+	env := newGroupAccessEnv(t, newExternalSignInEnv(t))
+	recheck := NewProviderRecheck(env.resolver, fakeCheckerSource{checker: &fakeChecker{respond: answer(pluginv1.CheckAccountStatus_CHECK_ACCOUNT_STATUS_UNSUPPORTED, "")}})
+	env.signInWith(t, "kit", membershipOf("gold"))
+	kit := env.identityRow(t, env.identity("kit").Subject)
+	if _, err := env.pool.Exec(t.Context(), `UPDATE plugin_auth_bindings SET enabled = false WHERE plugin_installation_id = $1`, env.installationID); err != nil {
+		t.Fatal(err)
+	}
+	if due, err := recheck.IdleRecheckDue(t.Context()); err != nil || !due {
+		t.Fatalf("IdleRecheckDue = %v, %v; want due for the unreleased mapping", due, err)
+	}
+	if _, err := recheck.RecheckIdleIdentities(t.Context()); err != nil {
+		t.Fatalf("scheduled pass: %v", err)
+	}
+	if got, _ := env.groupOf(t, kit.UserID); got != env.fallback {
+		t.Fatalf("account of a disabled provider = %d, want fallback %d", got, env.fallback)
+	}
+	var state string
+	if err := env.pool.QueryRow(t.Context(), `SELECT state FROM plugin_auth_group_mappings WHERE plugin_installation_id = $1`, env.installationID).Scan(&state); err != nil || state != GroupMappingOff {
+		t.Fatalf("mapping state = %q, %v; want off", state, err)
+	}
+}

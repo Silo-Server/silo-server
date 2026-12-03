@@ -244,7 +244,10 @@ type recheckOutcome struct {
 	status  string
 	userID  int
 	revoked bool
-	audit   []auditEvent
+	// scopeChanged: the provider's group rules moved the account to another
+	// access group.
+	scopeChanged bool
+	audit        []auditEvent
 	// asked reports that the plugin was called.
 	asked bool
 	// stateStored reports that replacement state was committed before the
@@ -316,6 +319,9 @@ func (r *ProviderRecheck) recheck(ctx context.Context, identity *LinkedIdentity,
 	// so an unsupported answer's credential bound needs no hook.
 	if out.revoked && r.resolver.onSessionsRevoked != nil {
 		r.resolver.onSessionsRevoked(ctx, out.userID)
+	}
+	if out.scopeChanged && r.resolver.onScopeChanged != nil {
+		r.resolver.onScopeChanged(ctx, []int{out.userID})
 	}
 	if out.err != nil {
 		return "", false, fmt.Errorf("%w: %w", errAnswerNotApplied, out.err)
@@ -498,6 +504,10 @@ func (r *ProviderRecheck) recheckConn(ctx context.Context, identity *LinkedIdent
 // again before writing state or changing the account's credentials.
 func (r *ProviderRecheck) withRecheckIdentity(ctx context.Context, conn *pgxpool.Conn, identity *LinkedIdentity, out *recheckOutcome, apply func(pgx.Tx, *LinkedIdentity) error) error {
 	return pgx.BeginFunc(ctx, conn, func(tx pgx.Tx) error {
+		// Before the account row, as every account-group writer does.
+		if err := lockAccessGroups(ctx, tx); err != nil {
+			return err
+		}
 		if _, err := lockUser(ctx, tx, identity.UserID); err != nil {
 			if IsNotFound(err) {
 				out.status = ""
@@ -583,6 +593,9 @@ func (r *ProviderRecheck) applyInSavepoint(ctx context.Context, tx pgx.Tx, ident
 		applyErr = r.applyAnswer(ctx, savepoint, identity, checkStatus, account, staleAuth, out)
 	}
 	if applyErr == nil {
+		applyErr = r.syncAccessGroup(ctx, savepoint, identity, checkStatus, account, out)
+	}
+	if applyErr == nil {
 		return savepoint.Commit(ctx)
 	}
 	out.err = applyErr
@@ -645,6 +658,29 @@ func absoluteSessionAge(ctx context.Context, db dbQuerier) (time.Duration, error
 		return 0, err
 	}
 	return config.AuthRefreshTokenExpiry(raw), nil
+}
+
+// syncAccessGroup applies the provider's group rules after any answer, not
+// only ACTIVE: an answer without membership leaves the recorded membership to
+// age, and once it is older than the absolute session age the account drops
+// to the fallback group (decideAccessGroup). The membership in an ACTIVE
+// answer was recorded with recordIdentityCheck just before.
+func (r *ProviderRecheck) syncAccessGroup(ctx context.Context, tx pgx.Tx, identity *LinkedIdentity, checkStatus string, account *pluginv1.AuthenticateResponse, out *recheckOutcome) error {
+	user, err := userByID(ctx, tx, identity.UserID)
+	if err != nil {
+		return err
+	}
+	var fresh *GroupMembership
+	if checkStatus == CheckStatusActive {
+		fresh = membershipFromResponse(account.GetGroupMembership())
+	}
+	_, event := syncProviderAccessGroup(ctx, tx, user, groupSyncInput{
+		InstallationID: identity.InstallationID, IdentityID: identity.ID, Fresh: fresh, Method: "recheck"})
+	if event != nil {
+		out.audit = append(out.audit, *event)
+		out.scopeChanged = true
+	}
+	return nil
 }
 
 // applyAnswer acts on the provider's answer: role sync for an active
@@ -782,6 +818,10 @@ const scheduledRecheckBatch = 100
 // refusal also blocks that password (networkRefused), and its next active
 // answer lifts the block.
 //
+// An identity whose account takes its access group from the installation's
+// rules (groupManagedIdentitySQL) is due without any credential: the pass
+// keeps the person's groups current even while they don't use Silo.
+//
 // At an installation that is no longer an enabled sign-in provider nobody
 // can be asked, so the pass only bounds the API keys and Audiobookshelf
 // sessions of an account the provider has not vouched for within the
@@ -801,6 +841,7 @@ var idleIdentityCondition = `
 			OR (NOT u.local_password_login_enabled
 				AND COALESCE(i.last_authenticated_at, i.linked_at) <= NOW() - make_interval(secs => $3))))
 	AND (EXISTS (SELECT 1 FROM api_keys k WHERE k.user_id = i.user_id)
+		OR ` + groupManagedIdentitySQL + `
 		OR (EXISTS (SELECT 1 FROM users u WHERE u.id = i.user_id AND u.local_password_login_enabled)
 			AND EXISTS (SELECT 1 FROM plugin_auth_bindings b JOIN plugin_installations pi ON pi.id = b.plugin_installation_id
 				WHERE b.plugin_installation_id = i.plugin_installation_id AND b.enabled AND pi.enabled
@@ -834,7 +875,9 @@ func (r *ProviderRecheck) IdleRecheckDue(ctx context.Context) (bool, error) {
 		return false, err
 	}
 	var due bool
-	if err := r.resolver.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM plugin_auth_identities i WHERE `+idleIdentityCondition+`)`,
+	if err := r.resolver.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM plugin_auth_identities i WHERE `+idleIdentityCondition+`)
+		OR EXISTS (SELECT 1 FROM plugin_auth_identities i JOIN users u ON u.id = i.user_id WHERE `+groupSweepCondition("$3")+`)
+		OR EXISTS (SELECT 1 FROM plugin_auth_group_mappings gm WHERE `+releasesSQL("gm")+`)`,
 		interval.Seconds(), r.retryWait.Seconds(), absoluteAge.Seconds()).Scan(&due); err != nil {
 		return false, fmt.Errorf("finding identities to re-check: %w", err)
 	}
@@ -884,9 +927,18 @@ func (r *ProviderRecheck) RecheckIdleIdentities(ctx context.Context) (map[string
 			counts[checkStatus]++
 		}
 		if len(batch) < scheduledRecheckBatch {
-			return counts, nil
+			break
 		}
 	}
+	// After the re-checks, so an account they just placed isn't first
+	// dropped for a membership they were about to record.
+	if err := r.resolver.SweepProviderAccessGroups(ctx, counts); err != nil {
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return counts, ctxErr
+		}
+		slog.WarnContext(ctx, "provider access group sweep failed", "component", "auth", "error", err)
+	}
+	return counts, nil
 }
 
 // idleIdentities reads the next batch of identities the scheduled pass
@@ -948,11 +1000,18 @@ func (r *ProviderRecheck) ask(ctx context.Context, db dbQuerier, identity *Linke
 			auditInstallationID, identity.InstallationID, "error", err)
 		return CheckStatusUnavailable, nil
 	}
+	required, err := groupMembershipRequired(ctx, db, identity)
+	if err != nil {
+		slog.WarnContext(ctx, "provider re-check could not tell whether the account's groups are needed; asking for them", "component", "auth",
+			auditInstallationID, identity.InstallationID, "error", err)
+		required = true
+	}
 	callCtx, cancel := context.WithTimeout(ctx, r.timeout)
 	defer cancel()
 	response, err := checker.CheckAccount(callCtx, &pluginv1.CheckAccountRequest{
-		ExternalSubject: identity.ExternalSubject,
-		RefreshState:    state,
+		ExternalSubject:         identity.ExternalSubject,
+		RefreshState:            state,
+		GroupMembershipRequired: required,
 	})
 	if err != nil {
 		if status.Code(err) == codes.Unimplemented {
@@ -1033,7 +1092,10 @@ func recordIdentityCheck(ctx context.Context, db dbQuerier, id int64, checkStatu
 		strings.TrimSpace(account.GetEmail()), strings.TrimSpace(account.GetDisplayName()), refusalStatuses); err != nil {
 		return fmt.Errorf("recording provider re-check: %w", err)
 	}
-	return nil
+	if checkStatus != CheckStatusActive {
+		return nil
+	}
+	return recordGroupMembership(ctx, db, id, membershipFromResponse(account.GetGroupMembership()), 0)
 }
 
 // refreshStateAAD binds an identity's encrypted refresh_state to its row.

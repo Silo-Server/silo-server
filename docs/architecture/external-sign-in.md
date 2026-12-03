@@ -175,6 +175,97 @@ it carries over. Linking flows take no fence: they never apply an answer to
 an identity that is already linked. Two sign-ins of one account are not
 ordered against each other.
 
+## Access groups from provider groups
+
+A sign-in provider whose plugin reports group membership can set the access
+group of the accounts it signs in. The plugin declares it with the
+`group_membership` capability metadata key and answers `AuthenticateResponse`
+with `group_membership` (silo-plugin-sdk `docs/auth-provider.md`, "Group
+membership"). Unset means the plugin couldn't establish the membership this
+time. A present, empty list means the person is in no group. Each group has a
+stable `id` that the server compares byte for byte: an OIDC claim value as
+sent, or a canonical LDAP DN. `source` fingerprints the namespace the ids come
+from. A list holding a group without an id counts as unset.
+
+**Mapping.** Each installation has at most one mapping
+(`plugin_auth_group_mappings`): a state (`off`, `on`, `releasing`), a required
+fallback access group, the `source` its rules were written for, and ordered
+rules (`plugin_auth_group_rules`, provider group id to access group). The
+first rule whose group the person is in picks the access group. No match, a
+membership that is unknown, or one older than `auth.refresh_token_expiry`
+(the absolute session age) gives the fallback group, the floor every rule
+grants upward from. A membership from the provider's current `source` (its
+latest answer) that differs from the mapping's leaves every account where it
+is until an administrator saves the mapping with the new source; a recorded
+membership from an older source counts as unknown. A mapping saved before any
+membership was seen has an empty `source`, and the first answer with a
+membership binds it to that answer's source. A mapping assigns only while it is `on` and the installation is
+the enabled primary (not network) sign-in provider. It can't be saved for a
+plugin that doesn't declare the capability, and it can't be turned on while
+the provider is off.
+
+**Ownership.** `users.access_group_pinned` says an administrator owns the
+account's group, so the rules leave it alone. Every account that existed at
+the migration, and every account an administrator, an invitation or a
+restore creates, starts pinned; an account a sign-in provider creates starts
+unpinned. An administrator's edit pins an account only when it actually
+changes the group. Admins are
+never placed. A pinned account is handed to the rules explicitly: adoption
+from the mapping, or unpinning on the account page.
+
+**Applying.** The rules run after the role sync at every sign-in, at account
+creation, and at every re-check answer whatever its status, so a lapsed
+membership drops the account even when the provider stops answering. The
+membership in the answer is recorded on the identity
+(`plugin_auth_identities.group_membership`, `_source`, `_seen_at`) under the
+same answer fence as the role (`group_membership_seq`), so an older answer
+never replaces a newer one. A re-check of a provider-managed account sends
+`group_membership_required`, and the plugin answers `UNSUPPORTED` or
+`UNAVAILABLE` rather than `ACTIVE` without groups. Lock order, shared with
+administrator edits of an account's group and access-group writes:
+`access_groups` in SHARE mode, then the subject lock, then the account row,
+then the mapping row FOR SHARE (a mapping save takes it FOR UPDATE). The
+group write runs in its own savepoint. If it fails, the account is marked
+`access_group_assignment_pending` and the sign-in or re-check still commits.
+A change bumps the account's access policy revision, is audited, and notifies
+per-account caches after commit.
+
+**Scheduled pass.** The hourly re-check also asks about provider-managed
+identities that have no session, then sweeps without asking the provider. The
+sweep moves to the fallback group any managed account whose membership is
+missing or older than `auth.refresh_token_expiry`, retries pending changes,
+and finishes interrupted releases. Saving a mapping that is on, adopting an
+account, or unpinning one applies the rules at once to accounts with a
+recorded membership, and clears `last_checked_at` so the next pass asks the
+provider about the rest.
+
+**Release.** Turning the mapping off, disabling the provider's sign-in
+binding, or disabling the installation releases the mapping. The disables
+release after their change commits, so a refused change moves nobody and a
+concurrent save, which needs an active provider, can't turn the rules back on.
+The mapping goes to `releasing`, so nothing assigns from it and saves that
+turn it on are refused. Each unpinned account linked to the installation then
+moves to the fallback group in its own short transaction, and the mapping
+goes to `off`. Uninstalling moves the accounts before the delete, since the
+delete removes the identities, and leaves the mapping `releasing` until the
+delete removes it. A release a crash interrupts is resumed by the next
+release or finished by the sweep, and a releasing mapping makes the hourly
+pass run. A mapping still `on` whose provider is no longer an enabled
+primary sign-in provider, because a path that doesn't release (declarative
+provisioning) or a failed release left it so, is released the same way by
+the sweep. Unlinking an account's identity at
+a mapped provider moves that account to the fallback group the same way.
+Pinned accounts keep their group throughout.
+
+**Lifecycle.** Deleting an access group that a mapping uses as a rule target
+or fallback is refused, naming the plugin (409). A backup restore carries the
+mappings and rules but turns every mapping off, lists them in the restore
+report, and clears the carried membership snapshots. An account pinned on the
+live server stays pinned (a stricter flag). An administrator turns
+each mapping back on after checking it. Declarative provisioning doesn't
+manage mappings; a provisioning pass that disables a binding leaves the
+release to the hourly sweep.
+
 ## Local-password policy
 
 - `auth.local_password_login` (default on) is the server-wide switch. Off,
@@ -985,6 +1076,11 @@ Link, unlink, account creation, role change and skipped demotion are written
 to the operational log with `component=auth` and an `audit_event` attribute
 (`identity_linked`, `identity_unlinked`, `identity_link_started`,
 `account_created`, `role_changed`, `role_change_skipped`, `recheck_revoked`,
-`recheck_credentials_revoked`),
+`recheck_credentials_revoked`, `access_group_changed`,
+`access_group_pin_changed`, `group_mapping_changed`),
 with the installation, account and, for administrator actions, the acting
 account. A role change from a re-check carries `method=recheck`.
+`access_group_changed` carries the old and new group, the matching rule (0
+for the fallback), `reason` (`rule`, `no_match`, `unknown`, `stale`,
+`unlinked`, `provider_released`) and `method` (`sign_in`, `recheck`,
+`sweep`).

@@ -296,6 +296,13 @@ ETag; delete returns 204. Missing/stale guards return 428/412.
 default group in the same transaction and advances their
 `access_policy_revision`. Members stay signed in and get the default group's
 access on their next request, as for a single account moved between groups.
+A group that a sign-in provider's group mapping uses, as a rule's target or its
+fallback, is not deleted: 409 `conflict` names the plugin. Change the mapping
+first ([Access groups from provider groups](architecture/external-sign-in.md#access-groups-from-provider-groups)).
+
+Changing an account's `access_group_id` pins it: a linked sign-in provider's
+group rules leave the account alone until an administrator hands it back with
+`updateAdminUserAccessGroupManagement` or adoption ([auth-api.md](auth-api.md#external-sign-in)).
 
 Group configuration changes advance a monotonic revision, including default-group
 changes. Canonical editor responses exclude changing membership counts; list

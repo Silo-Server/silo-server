@@ -157,6 +157,11 @@ func (h *PluginHandler) UpdateAdminPluginInstallation(ctx context.Context, id in
 	if in.Enabled != nil {
 		h.afterLifecycleCommit(ctx)
 	}
+	if in.Enabled != nil && !*in.Enabled {
+		if err := h.releaseProviderGroups(ctx, id); err != nil {
+			return PluginInstallationView{}, err
+		}
+	}
 	installation, err := h.installations.GetByID(ctx, id)
 	if err != nil {
 		return PluginInstallationView{}, err
@@ -257,6 +262,14 @@ func (h *PluginHandler) DeleteAdminPluginInstallation(ctx context.Context, id in
 	}
 	if ownership.Managed {
 		return &plugins.ManagedByEnvironmentError{Field: "installation"}
+	}
+	// The delete takes the identities with it, so the accounts move first;
+	// the mapping stays 'releasing' (refusing saves) until the delete
+	// removes it.
+	if h.groupMappings != nil {
+		if err := h.groupMappings.ReleaseGroupMappingForRemoval(ctx, id); err != nil {
+			return err
+		}
 	}
 	// The plugin stops after the delete commits and before its files go.
 	err = h.installations.DeleteThen(ctx, id, func() {
