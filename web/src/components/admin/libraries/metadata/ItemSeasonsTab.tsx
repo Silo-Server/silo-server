@@ -32,16 +32,10 @@ import { ClampedBidiParagraph, RefreshErrorNotice, SlotLockToggle } from "./meta
 const SEPARATOR = "·";
 const FADE_IN = "animate-in fade-in duration-300 motion-reduce:animate-none";
 
-export interface SeasonSectionRequest extends SectionRequest {
-  season: number;
-}
-
 export function SeasonsEditor({
   seriesId,
   seasonParam,
   onSeasonChange,
-  seasonRequest,
-  onSeasonRequestDone,
   seriesImagesLocked,
   initialEpisodeId,
   onInitialEpisodeDone,
@@ -50,9 +44,6 @@ export function SeasonsEditor({
   seriesId: string;
   seasonParam: string | null;
   onSeasonChange: (n: number) => void;
-  seasonRequest?: SeasonSectionRequest;
-  /** The season editor a request opened has closed: don't open it again. */
-  onSeasonRequestDone: () => void;
   seriesImagesLocked: boolean;
   initialEpisodeId?: string;
   onInitialEpisodeDone?: () => void;
@@ -142,8 +133,6 @@ export function SeasonsEditor({
             seriesId={seriesId}
             contentId={s.content_id}
             seasonNum={s.season_number}
-            sectionRequest={seasonRequest?.season === s.season_number ? seasonRequest : undefined}
-            onSectionRequestDone={onSeasonRequestDone}
             seriesImagesLocked={seriesImagesLocked}
             initialEpisodeId={initialEpisodeId}
             onInitialEpisodeDone={onInitialEpisodeDone}
@@ -160,8 +149,6 @@ function SeasonBlock({
   seriesId,
   contentId,
   seasonNum,
-  sectionRequest,
-  onSectionRequestDone,
   seriesImagesLocked,
   initialEpisodeId,
   onInitialEpisodeDone,
@@ -170,8 +157,6 @@ function SeasonBlock({
   seriesId: string;
   contentId: string;
   seasonNum: number;
-  sectionRequest?: SectionRequest;
-  onSectionRequestDone: () => void;
   seriesImagesLocked: boolean;
   initialEpisodeId?: string;
   onInitialEpisodeDone?: () => void;
@@ -186,17 +171,8 @@ function SeasonBlock({
     refetch: refetchSeason,
   } = useCatalogItemDetail(contentId);
   const episodes = useCatalogSeasonEpisodes(seriesId, seasonNum);
-  // A request opens this season's editor: the Artwork tab's Change, or Edit
-  // Metadata on the season's page. It may arrive with the block's first
-  // render, when choosing it also switched seasons.
-  const [editing, setEditing] = useState<{ request?: SectionRequest } | null>(
-    sectionRequest ? { request: sectionRequest } : null,
-  );
-  const [seenRequest, setSeenRequest] = useState(sectionRequest);
-  if (sectionRequest !== seenRequest) {
-    setSeenRequest(sectionRequest);
-    if (sectionRequest) setEditing({ request: sectionRequest });
-  }
+  // The season's editor; Change artwork opens it on its Images section.
+  const [editing, setEditing] = useState<{ request?: SectionRequest } | null>(null);
   if (seasonLoading && !season) return <SeasonSkeleton />;
   if (!season) {
     return (
@@ -283,7 +259,6 @@ function SeasonBlock({
           open
           onOpenChange={(open) => {
             if (open) return;
-            if (editing.request) onSectionRequestDone();
             setEditing(null);
           }}
           sectionRequest={editing.request}
