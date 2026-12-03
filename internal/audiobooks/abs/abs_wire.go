@@ -141,13 +141,68 @@ func libraryListEnvelope(results any, total, limit, page int, q url.Values, incl
 
 // pageBounds returns the [start, end) slice bounds of page for limit over
 // total entries; limit 0 means every entry, as in Audiobookshelf's
-// collections and playlists lists.
+// collections and playlists lists. Uses overflow-safe arithmetic so large
+// page or limit values return an empty slice instead of panicking.
 func pageBounds(total, limit, page int) (int, int) {
+	if total <= 0 {
+		return 0, 0
+	}
 	if limit <= 0 {
 		return 0, total
 	}
-	start := min(page*limit, total)
-	return start, min(start+limit, total)
+	if page < 0 {
+		return 0, 0
+	}
+	if page >= total || (page > 0 && limit > total/page) {
+		return total, total
+	}
+	start := page * limit
+	if start >= total {
+		return total, total
+	}
+	if limit > total-start {
+		return start, total
+	}
+	return start, start + limit
+}
+
+// pageOffset computes page*limit without integer overflow, bounded to
+// math.MaxInt32 for PostgreSQL int4 OFFSET safety. ok is false when the
+// requested page lies past addressable rows.
+func pageOffset(page, limit int) (int, bool) {
+	if page < 0 {
+		return 0, false
+	}
+	if page == 0 || limit <= 0 {
+		return 0, true
+	}
+	if page > math.MaxInt32/limit {
+		return 0, false
+	}
+	return page * limit, true
+}
+
+// pageCount returns ceil(total / perPage) without integer overflow.
+func pageCount(total, perPage int) int {
+	if total <= 0 || perPage <= 0 {
+		return 0
+	}
+	return (total-1)/perPage + 1
+}
+
+// clampJSInt converts a finite float64 from jsToNumber into [minVal, maxVal],
+// falling back when v is NaN or infinite.
+func clampJSInt(v float64, fallback, minVal, maxVal int) int {
+	if math.IsNaN(v) || math.IsInf(v, 0) {
+		return fallback
+	}
+	if v < float64(minVal) {
+		return minVal
+	}
+	if v > float64(maxVal) {
+		return maxVal
+	}
+	return int(v)
 }
 
 // absActingAdmin reports whether the caller holds Audiobookshelf's update and

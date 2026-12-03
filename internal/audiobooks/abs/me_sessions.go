@@ -73,8 +73,8 @@ func (h *Handler) handleMySessions(w http.ResponseWriter, r *http.Request) {
 		}
 		return jsToNumber(q.Get(key), fallback)
 	}
-	page := int(math.Max(0, num("page", 0)))
-	perPage := int(math.Max(1, num("itemsPerPage", 10)))
+	page := clampJSInt(num("page", 0), 0, 0, math.MaxInt32)
+	perPage := clampJSInt(num("itemsPerPage", 10), 10, 1, 1000)
 	var all []SignIn
 	if store, ok := h.deps.TokenStore.(SignInStore); ok {
 		var err error
@@ -83,7 +83,7 @@ func (h *Handler) handleMySessions(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	start, end := min(page*perPage, len(all)), min((page+1)*perPage, len(all))
+	start, end := pageBounds(len(all), perPage, page)
 	sessions := make([]signInJSON, 0, end-start)
 	for _, s := range all[start:end] {
 		sessions = append(sessions, signInJSON{
@@ -95,7 +95,7 @@ func (h *Handler) handleMySessions(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, signInsJSON{
 		Total:        len(all),
-		NumPages:     (len(all) + perPage - 1) / perPage,
+		NumPages:     pageCount(len(all), perPage),
 		Page:         page,
 		ItemsPerPage: perPage,
 		Sessions:     sessions,
@@ -116,12 +116,19 @@ func (h *Handler) handleDeleteMySession(w http.ResponseWriter, r *http.Request) 
 		writeABSStatus(w, http.StatusBadRequest)
 		return
 	}
-	store, ok := h.deps.TokenStore.(SignInStore)
-	if !ok {
+	var (
+		ended    bool
+		familyID string
+		err      error
+	)
+	if fstore, ok := h.deps.TokenStore.(SignInFamilyStore); ok {
+		ended, familyID, err = fstore.EndSignInFamily(r.Context(), a.UserID, a.ProfileID, id)
+	} else if store, ok := h.deps.TokenStore.(SignInStore); ok {
+		ended, err = store.EndSignIn(r.Context(), a.UserID, a.ProfileID, id)
+	} else {
 		writeABSStatus(w, http.StatusNotFound)
 		return
 	}
-	ended, err := store.EndSignIn(r.Context(), a.UserID, a.ProfileID, id)
 	if err != nil {
 		absError(w, r, http.StatusInternalServerError, "end sign-in", err)
 		return
@@ -129,6 +136,9 @@ func (h *Handler) handleDeleteMySession(w http.ResponseWriter, r *http.Request) 
 	if !ended {
 		writeABSStatus(w, http.StatusNotFound)
 		return
+	}
+	if familyID != "" {
+		h.closeAndTeardownFamilySessions(r.Context(), a.UserID, a.ProfileID, familyID, "abs_end_sign_in")
 	}
 	slog.InfoContext(r.Context(), "abs sign-in ended by its user", "component", "audiobooks", "user", a.UserID, "sign_in", id)
 	writeABSOK(w)

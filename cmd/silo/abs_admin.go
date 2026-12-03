@@ -42,7 +42,12 @@ func absActingAdminPolicy(decide apimw.ActingAdminDecider) abs.ActingAdminPolicy
 		if err != nil {
 			return false, fmt.Errorf("abs acting admin policy: account id %q: %w", userID, err)
 		}
-		return decide(ctx, apimw.ActingAdminRequest{Claims: &auth.Claims{UserID: uid, Role: models.RoleAdmin}, ProfileID: profileID})
+		claims := &auth.Claims{UserID: uid, Role: models.RoleAdmin, TokenType: auth.TokenTypeAccess}
+		if _, keyID, hasCred := abs.RequestCredential(ctx); hasCred && keyID != 0 {
+			claims.TokenType = auth.TokenTypeAPIKey
+			claims.APIKeyID = keyID
+		}
+		return decide(ctx, apimw.ActingAdminRequest{Claims: claims, ProfileID: profileID})
 	}
 }
 
@@ -185,27 +190,15 @@ type absDirectoryBrowser struct{ h *handlers.FilesystemHandler }
 const absMaxDirectories = 10_000
 
 func (a absDirectoryBrowser) ListDirectories(ctx context.Context, dir string) ([]string, error) {
-	const page = 200
-	var out []string
-	after := ""
-	for len(out) < absMaxDirectories {
-		res, err := a.h.BrowseDirectoryPage(ctx, dir, "", after, page)
-		if err != nil {
-			var apiErr *handlers.APIError
-			if errors.As(err, &apiErr) && (apiErr.Status == 404 || apiErr.Status == 400) {
-				return nil, abs.ErrNotFound
-			}
-			return nil, err
+	entries, err := a.h.ListSubdirectories(ctx, dir, absMaxDirectories)
+	if err != nil {
+		var apiErr *handlers.APIError
+		if errors.As(err, &apiErr) && (apiErr.Status == 404 || apiErr.Status == 400) {
+			return nil, abs.ErrNotFound
 		}
-		for _, e := range res.Entries {
-			out = append(out, e.Key)
-		}
-		if len(res.Entries) < page {
-			break
-		}
-		after = res.Entries[len(res.Entries)-1].Key
+		return nil, err
 	}
-	return out, nil
+	return entries, nil
 }
 
 // absBackupAdmin is Silo's backup service.

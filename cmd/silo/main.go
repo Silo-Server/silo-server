@@ -4138,6 +4138,7 @@ func main() {
 			SessionSyncer:  deps.SessionSyncer,
 			APIKeys:        auth.NewAPIKeyRepository(deps.DB),
 			Users:          absUserRepo,
+			Stores:         userStoreProvider,
 			LibraryWatcher: func(context.Context) bool { return configWatcher.Config().Scanner.RealtimeMonitoring },
 			Events:         deps.EventsHub,
 			People:         absPersonRepo,
@@ -4147,6 +4148,10 @@ func main() {
 			EventBus:       deps.EventBus,
 			// The admin routes' writes join /api/v2's in the audit log.
 			Audit: abs.AuditLog{Writer: deps.ActivityLogWriter, NodeID: deps.NodeID, Tail: deps.LogStreamHub},
+		}
+		if apiRedisClient != nil {
+			absHDeps.ShareAttempts = ratelimit.NewRedisAttemptLimiter(apiRedisClient, abs.ShareAttemptPolicy)
+			absHDeps.FeedAttempts = ratelimit.NewRedisAttemptLimiter(apiRedisClient, abs.FeedAttemptPolicy)
 		}
 		if deps.LibraryScanQueue != nil {
 			absHDeps.CancelLibraryScan = func(ctx context.Context, libraryID int) error {
@@ -4848,6 +4853,9 @@ func main() {
 		if shutdownErr := absSrv.Shutdown(shutdownCtx); shutdownErr != nil {
 			slog.Error("abs compat shutdown error", "error", shutdownErr)
 		}
+	}
+	if absH != nil {
+		absH.Close()
 	}
 	if err := runShutdownWorkWithTimeout(30*time.Second, func(cleanupCtx context.Context) error {
 		return waitForShutdownWork(cleanupCtx, shutdownWork)

@@ -18,7 +18,9 @@ ALTER TABLE public.abs_playback_sessions
     ADD COLUMN IF NOT EXISTS media_player TEXT,
     ADD COLUMN IF NOT EXISTS play_method SMALLINT NOT NULL DEFAULT 0,
     ADD COLUMN IF NOT EXISTS start_time_seconds DOUBLE PRECISION NOT NULL DEFAULT 0,
-    ADD COLUMN IF NOT EXISTS duration_seconds DOUBLE PRECISION NOT NULL DEFAULT 0;
+    ADD COLUMN IF NOT EXISTS duration_seconds DOUBLE PRECISION NOT NULL DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS sign_in_family_id TEXT,
+    ADD COLUMN IF NOT EXISTS api_key_id BIGINT;
 
 CREATE TABLE IF NOT EXISTS public.abs_hidden_continue_series (
     user_id    INTEGER NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
@@ -33,6 +35,8 @@ CREATE TABLE IF NOT EXISTS public.abs_hidden_continue_series (
 -- +goose StatementBegin
 DROP TABLE IF EXISTS public.abs_hidden_continue_series;
 ALTER TABLE public.abs_playback_sessions
+    DROP COLUMN IF EXISTS api_key_id,
+    DROP COLUMN IF EXISTS sign_in_family_id,
     DROP COLUMN IF EXISTS duration_seconds,
     DROP COLUMN IF EXISTS start_time_seconds,
     DROP COLUMN IF EXISTS play_method,

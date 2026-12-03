@@ -4,7 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
+	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -12,6 +15,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/audiobooks/abs"
 	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
 // APIKeyLookup finds a Silo API key by its full bearer. *auth.APIKeyRepository
@@ -28,13 +32,68 @@ type APIKeyLookup interface {
 // Every request reads the key and account again, so revoking the key or
 // disabling the account takes effect at once.
 type ABSAPIKeyAuthenticator struct {
-	Keys APIKeyLookup
-	Pool *pgxpool.Pool
+	Keys   APIKeyLookup
+	Pool   *pgxpool.Pool
+	Stores userstore.UserStoreProvider
 	// LastUsed records each key's use, throttled; nil records nothing.
 	LastUsed *auth.APIKeyLastUsedTracker
 }
 
 var _ abs.APIKeyAuthenticator = (*ABSAPIKeyAuthenticator)(nil)
+
+// storesUsePool reports whether stores keeps every account's profiles in pool's
+// shared user_profiles table (Postgres backend), vs a separate backend such as
+// per-user SQLite files.
+func storesUsePool(stores userstore.UserStoreProvider, pool *pgxpool.Pool) bool {
+	if stores == nil {
+		return true
+	}
+	shared, ok := stores.(interface{ StoresAccountsIn(*pgxpool.Pool) bool })
+	return ok && shared.StoresAccountsIn(pool)
+}
+
+// primaryProfileFromProvider returns the primary profile ID of uid from stores,
+// ordered identically to the Postgres query (is_primary DESC, created_at, id).
+func primaryProfileFromProvider(ctx context.Context, stores userstore.UserStoreProvider, uid int) (string, error) {
+	store, err := stores.ForUser(ctx, uid)
+	if err != nil {
+		return "", fmt.Errorf("open user store: %w", err)
+	}
+	profiles, err := store.ListProfiles(ctx)
+	if err != nil {
+		return "", fmt.Errorf("list profiles: %w", err)
+	}
+	if len(profiles) == 0 {
+		return "", nil
+	}
+	ordered := slices.Clone(profiles)
+	slices.SortStableFunc(ordered, func(a, b userstore.Profile) int {
+		if a.IsPrimary != b.IsPrimary {
+			if a.IsPrimary {
+				return -1
+			}
+			return 1
+		}
+		if a.CreatedAt != b.CreatedAt {
+			return strings.Compare(a.CreatedAt, b.CreatedAt)
+		}
+		return strings.Compare(a.ID, b.ID)
+	})
+	return ordered[0].ID, nil
+}
+
+func parseProfileCreatedAt(raw string) (time.Time, bool) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return time.Time{}, false
+	}
+	for _, layout := range []string{time.RFC3339Nano, time.RFC3339, "2006-01-02 15:04:05", "2006-01-02T15:04:05"} {
+		if t, err := time.Parse(layout, raw); err == nil {
+			return t, true
+		}
+	}
+	return time.Time{}, false
+}
 
 // AuthenticateAPIKey implements abs.APIKeyAuthenticator.
 func (a *ABSAPIKeyAuthenticator) AuthenticateAPIKey(ctx context.Context, key string) (abs.Principal, error) {
@@ -52,12 +111,16 @@ func (a *ABSAPIKeyAuthenticator) AuthenticateAPIKey(ctx context.Context, key str
 		enabled bool
 		profile *string
 	)
-	err = a.Pool.QueryRow(ctx, `
-		SELECT u.enabled,
-		       (SELECT id FROM user_profiles WHERE user_id = u.id
-		        ORDER BY is_primary DESC, created_at, id LIMIT 1)
-		FROM users u WHERE u.id = $1`, apiKey.UserID,
-	).Scan(&enabled, &profile)
+	if storesUsePool(a.Stores, a.Pool) {
+		err = a.Pool.QueryRow(ctx, `
+			SELECT u.enabled,
+			       (SELECT id FROM user_profiles WHERE user_id = u.id
+			        ORDER BY is_primary DESC, created_at, id LIMIT 1)
+			FROM users u WHERE u.id = $1`, apiKey.UserID,
+		).Scan(&enabled, &profile)
+	} else {
+		err = a.Pool.QueryRow(ctx, `SELECT u.enabled FROM users u WHERE u.id = $1`, apiKey.UserID).Scan(&enabled)
+	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		return abs.Principal{}, abs.ErrAPIKeyRefused
 	}
@@ -67,10 +130,18 @@ func (a *ABSAPIKeyAuthenticator) AuthenticateAPIKey(ctx context.Context, key str
 	if !enabled {
 		return abs.Principal{}, abs.ErrAPIKeyRefused
 	}
-	a.LastUsed.Touch(apiKey.ID)
 	principal := abs.Principal{UserID: strconv.Itoa(apiKey.UserID), APIKeyID: apiKey.ID}
-	if profile != nil {
-		principal.ProfileID = *profile
+	if storesUsePool(a.Stores, a.Pool) {
+		if profile != nil {
+			principal.ProfileID = *profile
+		}
+	} else {
+		pid, perr := primaryProfileFromProvider(ctx, a.Stores, apiKey.UserID)
+		if perr != nil {
+			return abs.Principal{}, fmt.Errorf("abs api key: read profile %d: %w", apiKey.UserID, perr)
+		}
+		principal.ProfileID = pid
 	}
+	a.LastUsed.Touch(apiKey.ID)
 	return principal, nil
 }

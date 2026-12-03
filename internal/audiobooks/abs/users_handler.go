@@ -46,8 +46,12 @@ var jsonNull = json.RawMessage("null")
 // Silo keeps no item tags and no OpenID link here, so those keep
 // Audiobookshelf's defaults.
 func (h *Handler) accountUser(ctx context.Context, acct AdminAccount, full bool) absAccountUser {
+	return h.accountUserWithLibs(ctx, acct, full, nil, false)
+}
+
+func (h *Handler) accountUserWithLibs(ctx context.Context, acct AdminAccount, full bool, preloaded []AudiobookLibrary, havePreloaded bool) absAccountUser {
 	a := acct.principal()
-	scope := h.resolveUserScope(ctx, a)
+	scope := h.resolveUserScopeWithLibs(ctx, a, preloaded, havePreloaded)
 	user := absAccountUser{
 		ID:                              acct.ID,
 		Username:                        acct.Username,
@@ -73,7 +77,7 @@ func (h *Handler) accountUser(ctx context.Context, acct AdminAccount, full bool)
 				progress = rows
 			}
 		}
-		bookmarks := h.userBookmarks(ctx, a)
+		bookmarks := h.userBookmarks(ctx, a, scope)
 		user.MediaProgress, user.Bookmarks = &progress, &bookmarks
 	}
 	return user
@@ -91,6 +95,11 @@ func (h *Handler) handleListUsers(w http.ResponseWriter, r *http.Request) {
 		adminFailed(w, r, "list users", err)
 		return
 	}
+	preloadedLibs, libsErr := h.deps.MediaStore.ListAudiobookLibraries(r.Context(), emptyAccessFilter())
+	havePreloaded := libsErr == nil
+	if libsErr != nil {
+		slog.WarnContext(r.Context(), "abs users: preload libraries failed", "component", "audiobooks", "err", libsErr)
+	}
 	includes := strings.Split(r.URL.Query().Get("include"), ",")
 	for i := range includes {
 		includes[i] = strings.TrimSpace(includes[i])
@@ -99,7 +108,7 @@ func (h *Handler) handleListUsers(w http.ResponseWriter, r *http.Request) {
 	baseURL := h.absBaseURL(r)
 	users := make([]absAccountUser, 0, len(accounts))
 	for _, acct := range accounts {
-		user := h.accountUser(r.Context(), acct, false)
+		user := h.accountUserWithLibs(r.Context(), acct, false, preloadedLibs, havePreloaded)
 		if withLatest {
 			user.LatestSession = h.latestSession(r.Context(), acct, baseURL)
 		}
@@ -329,14 +338,19 @@ func (h *Handler) handleCreateUser(w http.ResponseWriter, r *http.Request) {
 	accessAll, sent := perms["accessAllLibraries"]
 	if sent && !accessAll {
 		libraries, _ := listMember(body, "librariesAccessible")
-		change, err := h.libraryChange(r.Context(), false, libraries)
+		libs, err := h.deps.MediaStore.ListAudiobookLibraries(r.Context(), emptyAccessFilter())
 		if err != nil {
 			adminFailed(w, r, "create user libraries", err)
 			return
 		}
-		if next, changed := change(nil); changed {
-			in.LibraryIDs = next
+		selected := []int{}
+		for _, lib := range libs {
+			if lib.ID > 0 && slices.Contains(libraries, audiobookLibraryID(lib)) {
+				selected = append(selected, int(lib.ID))
+			}
 		}
+		slices.Sort(selected)
+		in.LibraryIDs = selected
 	}
 	if h.accounts == nil {
 		writeABSText(w, http.StatusInternalServerError, "Failed to save new user")
@@ -394,6 +408,19 @@ func (h *Handler) libraryChange(ctx context.Context, accessAll bool, requested [
 		return nil, err
 	}
 	audio := map[int]bool{}
+	if audioStore, ok := h.deps.Admin.(interface {
+		ListAudiobookLibraryIDs(context.Context) ([]int, error)
+	}); ok {
+		audioIDs, aerr := audioStore.ListAudiobookLibraryIDs(ctx)
+		if aerr != nil {
+			return nil, aerr
+		}
+		for _, id := range audioIDs {
+			if id > 0 {
+				audio[id] = true
+			}
+		}
+	}
 	wanted := map[int]bool{}
 	for _, lib := range libs {
 		if lib.ID <= 0 {
@@ -405,21 +432,35 @@ func (h *Handler) libraryChange(ctx context.Context, accessAll bool, requested [
 		}
 	}
 	return func(current []int) ([]int, bool) {
-		if current == nil && len(wanted) == len(audio) {
+		if accessAll && current == nil {
 			return nil, false
 		}
 		source := current
 		if source == nil {
 			source = all
 		}
+		preservedNonAudio := map[int]bool{}
 		next := []int{}
 		for _, id := range source {
-			if !audio[id] && !slices.Contains(next, id) {
+			if !audio[id] && !preservedNonAudio[id] {
+				preservedNonAudio[id] = true
 				next = append(next, id)
 			}
 		}
-		for _, id := range all {
-			if wanted[id] {
+		if accessAll {
+			hasAllNonAudio := true
+			for _, id := range all {
+				if !audio[id] && !preservedNonAudio[id] {
+					hasAllNonAudio = false
+					break
+				}
+			}
+			if hasAllNonAudio {
+				return nil, true
+			}
+		}
+		for id := range wanted {
+			if !slices.Contains(next, id) {
 				next = append(next, id)
 			}
 		}
@@ -781,14 +822,16 @@ func (h *Handler) handleUserListeningSessions(w http.ResponseWriter, r *http.Req
 	var sessions []ABSPlaybackSession
 	total := 0
 	a := target.principal()
-	if h.deps.PlaybackSessionStore != nil && page >= 0 {
-		var err error
-		sessions, total, err = h.deps.PlaybackSessionStore.ListListeningSessions(r.Context(), ListeningSessionQuery{
-			UserID: a.UserID, ProfileID: a.ProfileID, Limit: itemsPerPage, Offset: page * itemsPerPage,
-		})
-		if err != nil {
-			adminFailed(w, r, "user listening sessions", err)
-			return
+	if h.deps.PlaybackSessionStore != nil {
+		if offset, ok := pageOffset(page, itemsPerPage); ok {
+			var err error
+			sessions, total, err = h.deps.PlaybackSessionStore.ListListeningSessions(r.Context(), ListeningSessionQuery{
+				UserID: a.UserID, ProfileID: a.ProfileID, Limit: itemsPerPage, Offset: offset,
+			})
+			if err != nil {
+				adminFailed(w, r, "user listening sessions", err)
+				return
+			}
 		}
 	}
 	items := h.sessionItems(r.Context(), a, sessions)
@@ -799,7 +842,7 @@ func (h *Handler) handleUserListeningSessions(w http.ResponseWriter, r *http.Req
 	}
 	writeJSON(w, http.StatusOK, adminSessionsPage{
 		Total:        total,
-		NumPages:     (total + itemsPerPage - 1) / itemsPerPage,
+		NumPages:     pageCount(total, itemsPerPage),
 		Page:         page,
 		ItemsPerPage: itemsPerPage,
 		Sessions:     out,
@@ -854,6 +897,10 @@ func (h *Handler) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if a.ProfileID != acct.PrimaryProfileID {
+		writeABSStatus(w, http.StatusForbidden)
+		return
+	}
+	if restricted, derr := h.demoRestricted(r.Context(), a.UserID); derr != nil || restricted {
 		writeABSStatus(w, http.StatusForbidden)
 		return
 	}
@@ -913,31 +960,52 @@ func (h *Handler) handleMyBookmarks(w http.ResponseWriter, r *http.Request) {
 		unauthorized(w)
 		return
 	}
-	writeJSON(w, http.StatusOK, bookmarksBody{Bookmarks: h.userBookmarks(r.Context(), a)})
+	access, ok := h.requireAccess(w, r, a)
+	if !ok {
+		return
+	}
+	bookmarks, err := h.accessibleBookmarks(r.Context(), a, access)
+	if err != nil {
+		absError(w, r, http.StatusInternalServerError, "list bookmarks", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, bookmarksBody{Bookmarks: bookmarks})
 }
 
 // handleMyItemBookmarks — GET /api/me/bookmarks/{libraryItemId}
-// MeController.getBookmarksForLibraryItem: 404 for an unknown book, 403 for
-// one the caller may not open.
+// MeController.getBookmarksForLibraryItem: 404 when the book is unknown or
+// outside the caller's access (avoiding an existence oracle on hidden books).
 func (h *Handler) handleMyItemBookmarks(w http.ResponseWriter, r *http.Request) {
 	a, ok := absAuthFrom(r)
 	if !ok || a.UserID == "" {
 		unauthorized(w)
 		return
 	}
+	access, ok := h.requireAccess(w, r, a)
+	if !ok {
+		return
+	}
 	id := chi.URLParam(r, "libraryItemId")
-	if item, err := h.deps.MediaStore.GetAudiobookByID(r.Context(), id, emptyAccessFilter()); err != nil || item == nil {
+	item, err := h.deps.MediaStore.GetAudiobookByID(r.Context(), id, access)
+	if err != nil {
+		absError(w, r, http.StatusInternalServerError, "item lookup", err)
+		return
+	}
+	if item == nil {
 		writeABSStatus(w, http.StatusNotFound)
 		return
 	}
-	if h.visibleAudiobook(r.Context(), a, id) == nil {
-		writeABSStatus(w, http.StatusForbidden)
-		return
-	}
 	out := []absBookmark{}
-	for _, b := range h.userBookmarks(r.Context(), a) {
-		if b.LibraryItemID == id {
-			out = append(out, b)
+	if h.deps.BookmarkStore != nil {
+		rows, err := h.deps.BookmarkStore.ListForUser(r.Context(), a.UserID, a.ProfileID)
+		if err != nil {
+			absError(w, r, http.StatusInternalServerError, "list bookmarks", err)
+			return
+		}
+		for _, b := range rows {
+			if b.LibraryItemID == id {
+				out = append(out, bookmarkToABS(b))
+			}
 		}
 	}
 	writeJSON(w, http.StatusOK, bookmarksBody{Bookmarks: out})

@@ -23,6 +23,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"net"
 	"net/http"
 	"strconv"
 	"strings"
@@ -33,7 +34,9 @@ import (
 	"github.com/oklog/ulid/v2"
 	"github.com/zishang520/socket.io/v2/socket"
 
+	"github.com/Silo-Server/silo-server/internal/activitylog"
 	"github.com/Silo-Server/silo-server/internal/audiobooks/abs"
+	"github.com/Silo-Server/silo-server/internal/clientip"
 	"github.com/Silo-Server/silo-server/internal/events"
 )
 
@@ -65,6 +68,15 @@ type Options struct {
 	// AuthorityInterval is how often the server rechecks each signed-in
 	// socket's credential, role and libraries. Zero means 30s.
 	AuthorityInterval time.Duration
+	// AuthDeadline is how long a newly connected socket may remain
+	// unauthenticated before the server disconnects it. Zero means 15s.
+	AuthDeadline time.Duration
+	// MaxUnauthenticated bounds concurrent unauthenticated connections. Zero
+	// means 256.
+	MaxUnauthenticated int
+	// Audit records admin socket commands (cancel_scan, message_all_users) in
+	// Silo's activity log when Writer is non-nil.
+	Audit abs.AuditLog
 }
 
 // Hub event names on events.ChannelAudiobookshelf.
@@ -77,24 +89,32 @@ const (
 const eventUserUpdated = "user_updated"
 
 const (
-	authTimeout    = 15 * time.Second
-	buildTimeout   = 10 * time.Second
-	publishTimeout = 5 * time.Second
-	workQueueSize  = 256
+	authTimeout               = 15 * time.Second
+	buildTimeout              = 10 * time.Second
+	publishTimeout            = 5 * time.Second
+	workQueueSize             = 256
+	defaultAuthDeadline       = 15 * time.Second
+	defaultMaxUnauthenticated = 256
+	presenceCoalesceWindow    = 200 * time.Millisecond
 )
 
 // Server is the Socket.IO server. Construct one per process.
 type Server struct {
-	io          *socket.Server
-	backend     Backend
-	hub         Hub
-	cancelScan  func(ctx context.Context, libraryID int) error
-	presenceIv  time.Duration
-	authorityIv time.Duration
+	io           *socket.Server
+	backend      Backend
+	hub          Hub
+	cancelScan   func(ctx context.Context, libraryID int) error
+	audit        abs.AuditLog
+	presenceIv   time.Duration
+	authorityIv  time.Duration
+	authDeadline time.Duration
+	maxUnauth    int
 
-	quit chan struct{}
-	wg   sync.WaitGroup
-	work chan *abs.SocketMessage
+	closeOnce  sync.Once
+	quit       chan struct{}
+	wg         sync.WaitGroup
+	work       chan *abs.SocketMessage
+	presenceCh chan struct{}
 
 	mu      sync.Mutex
 	clients map[socket.SocketId]*client
@@ -106,6 +126,8 @@ type Server struct {
 	// presenceShared reports that the last snapshot this server published
 	// listed someone, so an empty one is still owed when they leave.
 	presenceShared bool
+	presenceLast   time.Time
+	presenceDirty  bool
 	// dropping is set while the work queue is full.
 	dropping atomic.Bool
 }
@@ -113,6 +135,10 @@ type Server struct {
 type client struct {
 	sock      *socket.Socket
 	principal *abs.SocketPrincipal // nil until the socket authenticates
+	clientIP  string
+	peerAddr  string
+	userAgent string
+	authTimer *time.Timer
 }
 
 type remotePresence struct {
@@ -143,18 +169,30 @@ func New(backend Backend, opts Options) *Server {
 	if authorityIv <= 0 {
 		authorityIv = 30 * time.Second
 	}
+	authDeadline := opts.AuthDeadline
+	if authDeadline <= 0 {
+		authDeadline = defaultAuthDeadline
+	}
+	maxUnauth := opts.MaxUnauthenticated
+	if maxUnauth <= 0 {
+		maxUnauth = defaultMaxUnauthenticated
+	}
 	s := &Server{
-		io:          socket.NewServer(nil, socket.DefaultServerOptions()),
-		backend:     backend,
-		hub:         hub,
-		cancelScan:  opts.CancelLibraryScan,
-		presenceIv:  interval,
-		authorityIv: authorityIv,
-		quit:        make(chan struct{}),
-		work:        make(chan *abs.SocketMessage, workQueueSize),
-		clients:     make(map[socket.SocketId]*client),
-		pendingUser: make(map[string]*abs.SocketMessage),
-		remote:      make(map[string]remotePresence),
+		io:           socket.NewServer(nil, socket.DefaultServerOptions()),
+		backend:      backend,
+		hub:          hub,
+		cancelScan:   opts.CancelLibraryScan,
+		audit:        opts.Audit,
+		presenceIv:   interval,
+		authorityIv:  authorityIv,
+		authDeadline: authDeadline,
+		maxUnauth:    maxUnauth,
+		quit:         make(chan struct{}),
+		work:         make(chan *abs.SocketMessage, workQueueSize),
+		presenceCh:   make(chan struct{}, 1),
+		clients:      make(map[socket.SocketId]*client),
+		pendingUser:  make(map[string]*abs.SocketMessage),
+		remote:       make(map[string]remotePresence),
 	}
 	_ = s.io.On("connection", func(args ...any) {
 		if len(args) == 0 {
@@ -195,11 +233,47 @@ func (s *Server) Handler() http.Handler {
 	return s.io.ServeHandler(nil)
 }
 
-// Close disconnects every socket and stops delivering events.
+// Close disconnects every socket and stops delivering events. Safe to call
+// multiple times.
 func (s *Server) Close() {
-	s.io.Close(nil)
-	close(s.quit)
-	s.wg.Wait()
+	s.closeOnce.Do(func() {
+		close(s.quit)
+		s.mu.Lock()
+		for _, c := range s.clients {
+			if c.authTimer != nil {
+				c.authTimer.Stop()
+			}
+		}
+		s.mu.Unlock()
+		s.io.Close(nil)
+		s.wg.Wait()
+	})
+}
+
+func (s *Server) closed() bool {
+	select {
+	case <-s.quit:
+		return true
+	default:
+		return false
+	}
+}
+
+func (s *Server) opContext(parent context.Context, timeout time.Duration) (context.Context, context.CancelFunc) {
+	ctx, cancel := context.WithTimeout(parent, timeout)
+	stop := make(chan struct{})
+	go func() {
+		select {
+		case <-s.quit:
+			cancel()
+		case <-stop:
+		case <-ctx.Done():
+		}
+	}()
+	return ctx, func() {
+		close(stop)
+		cancel()
+	}
 }
 
 // PublishSocket sends m to the sockets it addresses on every server.
@@ -217,8 +291,31 @@ func (s *Server) PublishSocket(ctx context.Context, m abs.SocketMessage) {
 // ---------------------------------------------------------------------------
 
 func (s *Server) onConnection(sock *socket.Socket) {
+	ip, peer, ua := socketClientMeta(sock)
+	c := &client{sock: sock, clientIP: ip, peerAddr: peer, userAgent: ua}
 	s.mu.Lock()
-	s.clients[sock.Id()] = &client{sock: sock}
+	unauth := 0
+	for _, existing := range s.clients {
+		if existing.principal == nil {
+			unauth++
+		}
+	}
+	if unauth >= s.maxUnauth {
+		s.mu.Unlock()
+		sock.Disconnect(true)
+		return
+	}
+	sid := sock.Id()
+	c.authTimer = time.AfterFunc(s.authDeadline, func() {
+		s.mu.Lock()
+		cur := s.clients[sid]
+		stale := cur != nil && cur == c && cur.principal == nil
+		s.mu.Unlock()
+		if stale {
+			sock.Disconnect(true)
+		}
+	})
+	s.clients[sid] = c
 	s.mu.Unlock()
 
 	_ = sock.On("auth", func(args ...any) { s.authenticate(sock, pickToken(args)) })
@@ -228,11 +325,55 @@ func (s *Server) onConnection(sock *socket.Socket) {
 	_ = sock.On("disconnect", func(...any) { s.onDisconnect(sock) })
 }
 
+func socketClientMeta(sock *socket.Socket) (ip, peer, ua string) {
+	if hc := sock.Request(); hc != nil {
+		if req := hc.Request(); req != nil {
+			ip = clientip.FromContext(req.Context())
+			peer = clientip.PeerFromContext(req.Context())
+			ua = req.UserAgent()
+			if ip == "" && req.RemoteAddr != "" {
+				ip = stripAddrPort(req.RemoteAddr)
+			}
+		}
+	}
+	if ip == "" {
+		if hs := sock.Handshake(); hs != nil && hs.Address != "" {
+			ip = stripAddrPort(hs.Address)
+		}
+	}
+	return ip, peer, ua
+}
+
+func stripAddrPort(addr string) string {
+	if host, _, err := net.SplitHostPort(addr); err == nil {
+		return host
+	}
+	return addr
+}
+
+func (s *Server) clientContext(parent context.Context, ip, peer string) context.Context {
+	ctx := parent
+	if ip != "" {
+		ctx = clientip.SetContext(ctx, ip)
+	}
+	if peer != "" {
+		ctx = clientip.SetPeerContext(ctx, peer)
+	}
+	return ctx
+}
+
 // authenticate is SocketAuthority.authenticateSocket. A refused token
 // answers auth_failed and leaves the socket open; a check that could not run
 // drops the transport so the client reconnects and tries again.
 func (s *Server) authenticate(sock *socket.Socket, token string) {
-	ctx, cancel := context.WithTimeout(context.Background(), authTimeout)
+	s.mu.Lock()
+	var ip, peer string
+	if c := s.clients[sock.Id()]; c != nil {
+		ip, peer = c.clientIP, c.peerAddr
+	}
+	s.mu.Unlock()
+
+	ctx, cancel := s.opContext(s.clientContext(context.Background(), ip, peer), authTimeout)
 	defer cancel()
 	p, err := s.backend.AuthenticateSocket(ctx, token)
 	var refused *abs.SocketAuthError
@@ -250,6 +391,10 @@ func (s *Server) authenticate(sock *socket.Socket, token string) {
 	c, ok := s.clients[sock.Id()]
 	if ok {
 		c.principal = &p
+		if c.authTimer != nil {
+			c.authTimer.Stop()
+			c.authTimer = nil
+		}
 	}
 	s.mu.Unlock()
 	if !ok {
@@ -257,7 +402,7 @@ func (s *Server) authenticate(sock *socket.Socket, token string) {
 	}
 	// Presence first: a server that delivers user_online then already
 	// lists the user online.
-	s.publishPresence()
+	s.notifyPresenceChanged()
 	s.publish(abs.SocketMessage{Event: "user_online", To: abs.SocketAudience{Kind: abs.SocketToAdmins}}, p.Public)
 	init := map[string]any{"userId": p.UserID, "username": p.Username}
 	if p.Admin {
@@ -271,29 +416,54 @@ func (s *Server) onDisconnect(sock *socket.Socket) {
 	var p *abs.SocketPrincipal
 	if c := s.clients[sock.Id()]; c != nil {
 		p = c.principal
+		if c.authTimer != nil {
+			c.authTimer.Stop()
+			c.authTimer = nil
+		}
 	}
 	delete(s.clients, sock.Id())
 	s.mu.Unlock()
 	if p == nil {
 		return
 	}
-	s.publishPresence()
+	s.notifyPresenceChanged()
 	s.publish(abs.SocketMessage{Event: "user_offline", To: abs.SocketAudience{Kind: abs.SocketToAdmins}}, p.Public)
 }
 
-// principalOf returns the user a socket acts as, or nil.
-func (s *Server) principalOf(sock *socket.Socket) *abs.SocketPrincipal {
+// principalOf returns the user a socket acts as, or nil, along with its
+// handshake client metadata.
+func (s *Server) clientInfoOf(sock *socket.Socket) (*abs.SocketPrincipal, string, string, string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if c := s.clients[sock.Id()]; c != nil {
-		return c.principal
+		return c.principal, c.clientIP, c.peerAddr, c.userAgent
 	}
-	return nil
+	return nil, "", "", ""
+}
+
+func (s *Server) auditSocketAdmin(p *abs.SocketPrincipal, ip, ua, path string, status int) {
+	if s.audit.Writer == nil || p == nil {
+		return
+	}
+	var uid *int
+	if n, err := strconv.Atoi(p.UserID); err == nil {
+		uid = &n
+	}
+	s.audit.Writer.Write(activitylog.LogEntry{
+		Timestamp:  time.Now(),
+		ClientIP:   ip,
+		UserID:     uid,
+		NodeID:     s.audit.NodeID,
+		Method:     "SOCKET",
+		Path:       path,
+		StatusCode: status,
+		UserAgent:  ua,
+	})
 }
 
 // onCancelScan cancels a library's scans for an administrator.
 func (s *Server) onCancelScan(sock *socket.Socket, args []any) {
-	p := s.principalOf(sock)
+	p, ip, peer, ua := s.clientInfoOf(sock)
 	if p == nil || !p.Admin || s.cancelScan == nil || len(args) == 0 {
 		return
 	}
@@ -302,17 +472,20 @@ func (s *Server) onCancelScan(sock *socket.Socket, args []any) {
 	if err != nil || !p.MayOpenLibrary(id) {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), authTimeout)
+	ctx, cancel := s.opContext(s.clientContext(context.Background(), ip, peer), authTimeout)
 	defer cancel()
+	status := http.StatusOK
 	if err := s.cancelScan(ctx, libraryID); err != nil {
+		status = http.StatusInternalServerError
 		slog.WarnContext(ctx, "abs socket: cancel scan failed", "component", "audiobooks", "library_id", libraryID, "err", err)
 	}
+	s.auditSocketAdmin(p, ip, ua, "/socket.io/cancel_scan/"+id, status)
 }
 
 // onMessageAllUsers sends an administrator's message to every user as
 // admin_message.
 func (s *Server) onMessageAllUsers(sock *socket.Socket, args []any) {
-	p := s.principalOf(sock)
+	p, ip, _, ua := s.clientInfoOf(sock)
 	if p == nil || !p.Admin {
 		return
 	}
@@ -323,6 +496,7 @@ func (s *Server) onMessageAllUsers(sock *socket.Socket, args []any) {
 		}
 	}
 	s.publish(abs.SocketMessage{Event: "admin_message", To: abs.SocketAudience{Kind: abs.SocketToAll}}, message)
+	s.auditSocketAdmin(p, ip, ua, "/socket.io/message_all_users", http.StatusOK)
 }
 
 // publish sends an event with a fixed payload through the hub.
@@ -523,11 +697,14 @@ func (s *Server) deliverBuilt(m *abs.SocketMessage) {
 		byUser[key] = append(byUser[key], rc)
 	}
 	for _, key := range order {
+		if s.closed() {
+			return
+		}
 		sockets := byUser[key]
-		ctx, cancel := context.WithTimeout(context.Background(), buildTimeout)
+		ctx, cancel := s.opContext(context.Background(), buildTimeout)
 		payload, ok := s.backend.SocketPayload(ctx, *sockets[0].p, *m)
 		cancel()
-		if !ok {
+		if !ok || s.closed() {
 			continue
 		}
 		for _, rc := range sockets {
@@ -646,6 +823,27 @@ func (s *Server) usersOnline() []map[string]any {
 	return out
 }
 
+// notifyPresenceChanged publishes presence immediately when outside the
+// coalesce window (preserving ordering before user_online/user_offline on
+// normal connects), and otherwise schedules a single coalesced flush in
+// heartbeat so reconnect storms stay O(N) instead of O(N^2).
+func (s *Server) notifyPresenceChanged() {
+	s.mu.Lock()
+	if time.Since(s.presenceLast) >= presenceCoalesceWindow {
+		s.presenceLast = time.Now()
+		s.presenceDirty = false
+		s.mu.Unlock()
+		s.publishPresence()
+		return
+	}
+	s.presenceDirty = true
+	s.mu.Unlock()
+	select {
+	case s.presenceCh <- struct{}{}:
+	default:
+	}
+}
+
 // publishPresence shares the users online on this server with the others.
 // A server with none publishes only to retract an earlier list.
 func (s *Server) publishPresence() {
@@ -656,8 +854,10 @@ func (s *Server) publishPresence() {
 		return
 	}
 	s.presenceShared = len(users) > 0
+	s.presenceLast = time.Now()
+	s.presenceDirty = false
 	s.mu.Unlock()
-	ctx, cancel := context.WithTimeout(context.Background(), publishTimeout)
+	ctx, cancel := s.opContext(context.Background(), publishTimeout)
 	defer cancel()
 	if users == nil {
 		users = []onlineUser{}
@@ -688,10 +888,31 @@ func (s *Server) storePresence(env events.Envelope) {
 func (s *Server) heartbeat() {
 	ticker := time.NewTicker(s.presenceIv)
 	defer ticker.Stop()
+	var coalesce *time.Timer
+	var coalesceC <-chan time.Time
+	defer func() {
+		if coalesce != nil {
+			coalesce.Stop()
+		}
+	}()
 	for {
 		select {
 		case <-s.quit:
 			return
+		case <-s.presenceCh:
+			if coalesce == nil {
+				coalesce = time.NewTimer(presenceCoalesceWindow)
+				coalesceC = coalesce.C
+			}
+		case <-coalesceC:
+			coalesce = nil
+			coalesceC = nil
+			s.mu.Lock()
+			dirty := s.presenceDirty
+			s.mu.Unlock()
+			if dirty {
+				s.publishPresence()
+			}
 		case <-ticker.C:
 			s.publishPresence()
 		}
@@ -720,31 +941,47 @@ func (s *Server) recheckSockets() {
 	type signedIn struct {
 		sock      *socket.Socket
 		principal *abs.SocketPrincipal
+		clientIP  string
+		peerAddr  string
 	}
 	s.mu.Lock()
 	sockets := make([]signedIn, 0, len(s.clients))
 	for _, c := range s.clients {
 		if c.principal != nil {
-			sockets = append(sockets, signedIn{c.sock, c.principal})
+			sockets = append(sockets, signedIn{c.sock, c.principal, c.clientIP, c.peerAddr})
 		}
 	}
 	s.mu.Unlock()
 	for _, si := range sockets {
-		select {
-		case <-s.quit:
+		if s.closed() {
 			return
-		default:
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), authTimeout)
+		ctx, cancel := s.opContext(s.clientContext(context.Background(), si.clientIP, si.peerAddr), authTimeout)
 		p, err := s.backend.RecheckSocket(ctx, *si.principal)
 		cancel()
+		if s.closed() {
+			return
+		}
 		var refused *abs.SocketAuthError
 		switch {
 		case errors.As(err, &refused):
+			// Keep a principal the socket replaced by signing in again meanwhile.
+			s.mu.Lock()
+			stillCurrent := s.clients[si.sock.Id()] != nil && s.clients[si.sock.Id()].principal == si.principal
+			s.mu.Unlock()
+			if !stillCurrent {
+				continue
+			}
 			slog.Debug("abs socket: sign-in no longer valid", "component", "audiobooks", "sid", si.sock.Id(), "reason", refused.Message)
 			_ = si.sock.Emit("auth_failed", map[string]any{"message": refused.Message})
 			si.sock.Disconnect(true)
 		case err != nil:
+			s.mu.Lock()
+			stillCurrent := s.clients[si.sock.Id()] != nil && s.clients[si.sock.Id()].principal == si.principal
+			s.mu.Unlock()
+			if !stillCurrent {
+				continue
+			}
 			slog.Warn("abs socket: authority recheck failed", "component", "audiobooks", "sid", si.sock.Id(), "err", err)
 			si.sock.Conn().Close(false)
 		default:

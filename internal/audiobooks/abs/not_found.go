@@ -56,11 +56,11 @@ func (h *Handler) handleNotFound(w http.ResponseWriter, r *http.Request) {
 }
 
 // methodNotAllowed answers a request whose path a route matches for other
-// methods: HEAD runs the GET route without its body; anything else is the
-// not-found answer.
+// methods: HEAD runs safe GET routes without their body; mutating GET routes
+// and any other method get the not-found answer.
 func (h *Handler) methodNotAllowed(root http.Handler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodHead {
+		if r.Method == http.MethodHead && !isMutatingABSGet(r.URL.Path) {
 			if rctx := chi.RouteContext(r.Context()); rctx != nil && rctx.Routes != nil &&
 				rctx.Routes.Match(chi.NewRouteContext(), http.MethodGet, r.URL.Path) {
 				// A nil routing context makes the router match the request
@@ -75,7 +75,30 @@ func (h *Handler) methodNotAllowed(root http.Handler) http.HandlerFunc {
 	}
 }
 
-// headResponseWriter discards the body of a GET served for HEAD.
+// isMutatingABSGet reports GET paths whose Audiobookshelf handler performs a
+// state mutation or side effect, so HEAD requests never trigger them.
+func isMutatingABSGet(path string) bool {
+	p := strings.TrimSuffix(path, "/")
+	for _, suffix := range []string{
+		"/remove-from-continue-listening",
+		"/readd-to-continue-listening",
+		"/matchall",
+		"/apply",
+		"/notifications/test",
+		"/checknew",
+		"/clear-queue",
+	} {
+		if strings.HasSuffix(p, suffix) {
+			return true
+		}
+	}
+	return strings.Contains(p, "/notifications/") && strings.HasSuffix(p, "/test")
+}
+
+// headResponseWriter discards the body of a GET served for HEAD while
+// preserving Unwrap so http.ResponseController reaches the underlying writer.
 type headResponseWriter struct{ http.ResponseWriter }
 
 func (w headResponseWriter) Write(p []byte) (int, error) { return len(p), nil }
+
+func (w headResponseWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }

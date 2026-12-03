@@ -74,6 +74,7 @@ type CreateUserInput struct {
 	Username                   string // required
 	Password                   string // plaintext, will be bcrypt-hashed
 	PasswordChangeRequired     bool   // Password is temporary; see User.PasswordChangeRequired
+	Enabled                    *bool  // nil defaults to true (enabled)
 	LocalPasswordLoginEnabled  *bool
 	Role                       string // e.g. "admin", "user"
 	Permissions                []string

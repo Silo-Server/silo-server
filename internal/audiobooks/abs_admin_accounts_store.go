@@ -14,12 +14,14 @@ import (
 	"github.com/Silo-Server/silo-server/internal/audiobooks/abs"
 	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
 // ABSAccountAdminStore implements abs.AdminStore over Silo's accounts, the
 // abs_playback_sessions table, the catalog, and Silo's API keys.
 type ABSAccountAdminStore struct {
-	Pool *pgxpool.Pool
+	Pool   *pgxpool.Pool
+	Stores userstore.UserStoreProvider
 	// Keys and Users back the API key routes; nil Keys refuses them.
 	Keys  *auth.APIKeyRepository
 	Users *auth.UserRepository
@@ -33,6 +35,10 @@ var errAPIKeysUnavailable = errors.New("abs_admin_store: api keys unavailable")
 // profile is picked as an account API key picks it on this listener.
 const adminAccountColumns = `u.id, u.username::text, COALESCE(u.email::text, ''), u.role = 'admin', u.is_owner, u.enabled, u.created_at,
 	(SELECT id FROM user_profiles WHERE user_id = u.id ORDER BY is_primary DESC, created_at, id LIMIT 1),
+	(SELECT MAX(last_seen_at) FROM abs_sessions WHERE user_id = u.id)`
+
+const adminAccountColumnsNoProfiles = `u.id, u.username::text, COALESCE(u.email::text, ''), u.role = 'admin', u.is_owner, u.enabled, u.created_at,
+	NULL::text,
 	(SELECT MAX(last_seen_at) FROM abs_sessions WHERE user_id = u.id)`
 
 func scanAdminAccount(row pgx.Row) (abs.AdminAccount, error) {
@@ -58,7 +64,12 @@ func scanAdminAccount(row pgx.Row) (abs.AdminAccount, error) {
 
 // ListAccounts implements abs.AdminStore.
 func (s *ABSAccountAdminStore) ListAccounts(ctx context.Context) ([]abs.AdminAccount, error) {
-	rows, err := s.Pool.Query(ctx, `SELECT `+adminAccountColumns+` FROM users u ORDER BY u.created_at, u.id`)
+	shared := storesUsePool(s.Stores, s.Pool)
+	cols := adminAccountColumns
+	if !shared {
+		cols = adminAccountColumnsNoProfiles
+	}
+	rows, err := s.Pool.Query(ctx, `SELECT `+cols+` FROM users u ORDER BY u.created_at, u.id`)
 	if err != nil {
 		return nil, fmt.Errorf("abs_admin_store: list accounts: %w", err)
 	}
@@ -71,7 +82,23 @@ func (s *ABSAccountAdminStore) ListAccounts(ctx context.Context) ([]abs.AdminAcc
 		}
 		out = append(out, acct)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if !shared {
+		for i := range out {
+			uid, ok := accountID(out[i].ID)
+			if !ok {
+				continue
+			}
+			pid, err := primaryProfileFromProvider(ctx, s.Stores, uid)
+			if err != nil {
+				return nil, fmt.Errorf("abs_admin_store: primary profile for %d: %w", uid, err)
+			}
+			out[i].PrimaryProfileID = pid
+		}
+	}
+	return out, nil
 }
 
 // accountID parses an Audiobookshelf user ID; anything but a positive
@@ -87,12 +114,24 @@ func (s *ABSAccountAdminStore) GetAccount(ctx context.Context, userID string) (a
 	if !ok {
 		return abs.AdminAccount{}, abs.ErrNotFound
 	}
-	acct, err := scanAdminAccount(s.Pool.QueryRow(ctx, `SELECT `+adminAccountColumns+` FROM users u WHERE u.id = $1`, uid))
+	shared := storesUsePool(s.Stores, s.Pool)
+	cols := adminAccountColumns
+	if !shared {
+		cols = adminAccountColumnsNoProfiles
+	}
+	acct, err := scanAdminAccount(s.Pool.QueryRow(ctx, `SELECT `+cols+` FROM users u WHERE u.id = $1`, uid))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return abs.AdminAccount{}, abs.ErrNotFound
 	}
 	if err != nil {
 		return abs.AdminAccount{}, fmt.Errorf("abs_admin_store: get account: %w", err)
+	}
+	if !shared {
+		pid, err := primaryProfileFromProvider(ctx, s.Stores, uid)
+		if err != nil {
+			return abs.AdminAccount{}, fmt.Errorf("abs_admin_store: primary profile for %d: %w", uid, err)
+		}
+		acct.PrimaryProfileID = pid
 	}
 	return acct, nil
 }
@@ -106,6 +145,21 @@ func (s *ABSAccountAdminStore) ListLibraryIDs(ctx context.Context) ([]int, error
 	ids, err := pgx.CollectRows(rows, pgx.RowTo[int])
 	if err != nil {
 		return nil, fmt.Errorf("abs_admin_store: list libraries: %w", err)
+	}
+	return ids, nil
+}
+
+// ListAudiobookLibraryIDs returns every audiobook media folder ID regardless of
+// whether the folder is currently enabled, so restricting a user never leaves
+// disabled audiobook libraries preserved in AllowedLibraryIDs.
+func (s *ABSAccountAdminStore) ListAudiobookLibraryIDs(ctx context.Context) ([]int, error) {
+	rows, err := s.Pool.Query(ctx, `SELECT id::int FROM media_folders WHERE type IN ('audiobooks', 'audiobook') ORDER BY id`)
+	if err != nil {
+		return nil, fmt.Errorf("abs_admin_store: list audiobook libraries: %w", err)
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[int])
+	if err != nil {
+		return nil, fmt.Errorf("abs_admin_store: list audiobook libraries: %w", err)
 	}
 	return ids, nil
 }
@@ -428,29 +482,30 @@ func (s *ABSAccountAdminStore) CreateAPIKey(ctx context.Context, actorID, userID
 }
 
 // DeleteAPIKey implements abs.AdminStore under the Owner rules native key
-// administration applies.
+// administration applies, atomically inside one transaction with the caller's
+// credential rechecked.
 func (s *ABSAccountAdminStore) DeleteAPIKey(ctx context.Context, actorID, id string) error {
-	if s.Keys == nil || s.Users == nil {
+	if s.Keys == nil {
 		return errAPIKeysUnavailable
 	}
-	key, err := s.GetAPIKey(ctx, id)
-	if err != nil {
-		return err
-	}
 	actor, ok := accountID(actorID)
-	owner, _ := accountID(key.UserID)
 	if !ok {
 		return abs.ErrAdminForbidden
 	}
-	err = s.Users.CheckOwnerTargetByID(ctx, actor, owner)
+	n, err := strconv.ParseInt(id, 10, 64)
+	if err != nil || n <= 0 || strconv.FormatInt(n, 10) != id {
+		return abs.ErrNotFound
+	}
+	if jti, keyID, ok := abs.RequestCredential(ctx); ok {
+		ctx = auth.WithCredentialCheck(ctx, absCredentialLive(jti, keyID))
+	}
+	err = s.Keys.DeleteAsActor(ctx, actor, n)
 	if ownerRefusal(err) {
 		return abs.ErrAdminForbidden
 	}
-	if err != nil && !errors.Is(err, auth.ErrNotFound) {
-		return fmt.Errorf("abs_admin_store: check api key owner: %w", err)
+	if errors.Is(err, auth.ErrSessionRevoked) {
+		return abs.ErrCallerSignedOut
 	}
-	n, _ := strconv.ParseInt(key.ID, 10, 64)
-	err = s.Keys.DeleteByAdminConditional(ctx, n, auth.APIKeyPrecondition{Any: true})
 	if errors.Is(err, auth.ErrAPIKeyNotFound) {
 		return abs.ErrNotFound
 	}

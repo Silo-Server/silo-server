@@ -3,6 +3,7 @@ package abs
 import (
 	"context"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 
@@ -76,20 +77,46 @@ type userScope struct {
 // library list empty, so an outage never widens what the object reports and
 // never blocks sign-in.
 func (h *Handler) resolveUserScope(ctx context.Context, a ctxAuth) userScope {
+	return h.resolveUserScopeWithLibs(ctx, a, nil, false)
+}
+
+func (h *Handler) resolveUserScopeWithLibs(ctx context.Context, a ctxAuth, preloaded []AudiobookLibrary, havePreloaded bool) userScope {
 	access, err := h.accessFilterForAuth(ctx, a)
 	if err != nil {
 		slog.WarnContext(ctx, "abs user object: access unavailable", "component", "audiobooks",
 			"user_id", a.UserID, "profile_id", a.ProfileID, "err", err)
 		return userScope{}
 	}
-	libs, err := h.deps.MediaStore.ListAudiobookLibraries(ctx, access)
-	if err != nil {
-		slog.WarnContext(ctx, "abs user object: library metadata unavailable", "component", "audiobooks",
-			"user_id", a.UserID, "profile_id", a.ProfileID, "err", err)
-		// Drop any partial listing so an unknown scope never widens the result.
-		libs = nil
+	var libs []AudiobookLibrary
+	if havePreloaded {
+		libs = filterAudiobookLibraries(preloaded, access)
+	} else {
+		libs, err = h.deps.MediaStore.ListAudiobookLibraries(ctx, access)
+		if err != nil {
+			slog.WarnContext(ctx, "abs user object: library metadata unavailable", "component", "audiobooks",
+				"user_id", a.UserID, "profile_id", a.ProfileID, "err", err)
+			// Drop any partial listing so an unknown scope never widens the result.
+			libs = nil
+		}
 	}
 	return userScope{access: access, known: true, libraries: libs}
+}
+
+// filterAudiobookLibraries filters an unrestricted list of enabled audiobook
+// libraries by access.AllowedLibraryIDs and access.DisabledLibraryIDs.
+func filterAudiobookLibraries(all []AudiobookLibrary, access catalog.AccessFilter) []AudiobookLibrary {
+	out := make([]AudiobookLibrary, 0, len(all))
+	for _, lib := range all {
+		id := int(lib.ID)
+		if access.AllowedLibraryIDs != nil && !slices.Contains(access.AllowedLibraryIDs, id) {
+			continue
+		}
+		if len(access.DisabledLibraryIDs) > 0 && slices.Contains(access.DisabledLibraryIDs, id) {
+			continue
+		}
+		out = append(out, lib)
+	}
+	return out
 }
 
 // defaultLibraryID is real ABS's userDefaultLibraryId: the first library the
@@ -182,6 +209,11 @@ type absLoginUser struct {
 // access token, which would force a re-login.
 func (h *Handler) userObject(ctx context.Context, a ctxAuth, name string, scope userScope) absUser {
 	acct := h.account(ctx, a, name)
+	if acct.ActingAdmin {
+		if allowed, err := h.allowedByAdminPolicy(ctx, a); err != nil || !allowed {
+			acct.ActingAdmin = false
+		}
+	}
 	var progress []map[string]any
 	if scope.known {
 		progress = h.userMediaProgress(ctx, a, scope.access)
@@ -195,7 +227,7 @@ func (h *Handler) userObject(ctx context.Context, a ctxAuth, name string, scope 
 		Type:                            absUserType(acct),
 		MediaProgress:                   progress,
 		SeriesHideFromContinueListening: h.seriesHiddenFromContinue(ctx, a),
-		Bookmarks:                       h.userBookmarks(ctx, a),
+		Bookmarks:                       h.userBookmarks(ctx, a, scope),
 		IsActive:                        true,
 		Permissions:                     h.userPermissions(ctx, a, acct, scope),
 		LibrariesAccessible:             scope.librariesAccessible(),
@@ -242,23 +274,55 @@ func (h *Handler) userPermissions(ctx context.Context, a ctxAuth, acct Account, 
 }
 
 // userBookmarks returns the principal's bookmarks in ABS wire shape, oldest
-// first as real ABS appends them. A failed read is logged and yields an
-// empty list: the user object also answers sign-in.
-func (h *Handler) userBookmarks(ctx context.Context, a ctxAuth) []absBookmark {
-	out := []absBookmark{}
-	if h.deps.BookmarkStore == nil {
-		return out
+// first as real ABS appends them, dropping bookmarks whose book is outside
+// scope. A failed read or unknown scope yields an empty list: the user object
+// also answers sign-in.
+func (h *Handler) userBookmarks(ctx context.Context, a ctxAuth, scope userScope) []absBookmark {
+	if !scope.known {
+		return []absBookmark{}
 	}
-	rows, err := h.deps.BookmarkStore.ListForUser(ctx, a.UserID, a.ProfileID)
+	out, err := h.accessibleBookmarks(ctx, a, scope.access)
 	if err != nil {
 		slog.WarnContext(ctx, "abs user object: bookmarks unavailable", "component", "audiobooks",
 			"user_id", a.UserID, "profile_id", a.ProfileID, "err", err)
-		return out
-	}
-	for _, b := range rows {
-		out = append(out, bookmarkToABS(b))
+		return []absBookmark{}
 	}
 	return out
+}
+
+// accessibleBookmarks returns the principal's bookmarks for books visible
+// under access.
+func (h *Handler) accessibleBookmarks(ctx context.Context, a ctxAuth, access catalog.AccessFilter) ([]absBookmark, error) {
+	out := []absBookmark{}
+	if h.deps.BookmarkStore == nil {
+		return out, nil
+	}
+	rows, err := h.deps.BookmarkStore.ListForUser(ctx, a.UserID, a.ProfileID)
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return out, nil
+	}
+	seen := make(map[string]struct{}, len(rows))
+	ids := make([]string, 0, len(rows))
+	for _, b := range rows {
+		if _, dup := seen[b.LibraryItemID]; !dup {
+			seen[b.LibraryItemID] = struct{}{}
+			ids = append(ids, b.LibraryItemID)
+		}
+	}
+	byID, err := h.deps.MediaStore.GetAudiobooksByIDs(ctx, ids, access)
+	if err != nil {
+		return nil, err
+	}
+	for _, b := range rows {
+		if byID[b.LibraryItemID] == nil {
+			continue
+		}
+		out = append(out, bookmarkToABS(b))
+	}
+	return out, nil
 }
 
 // loginTokens are the credentials a sign-in or refresh hands the client in

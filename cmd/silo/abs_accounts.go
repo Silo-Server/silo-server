@@ -5,7 +5,6 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
-	"fmt"
 	"net/http"
 	"strconv"
 
@@ -49,14 +48,20 @@ var _ abs.AccountManager = (*absAccountManager)(nil)
 // change to the account.
 const absAccountUpdateAttempts = 3
 
-// absAsActor is ctx as account actorID acting through a login session, which is
-// how Silo's account administration identifies who makes a change.
+// absAsActor is ctx as account actorID acting through its authenticated ABS
+// credential, which is how Silo's account administration identifies who makes a
+// change.
 func absAsActor(ctx context.Context, actorID string) (context.Context, error) {
 	id, ok := absAccountID(actorID)
 	if !ok {
 		return nil, abs.ErrAdminForbidden
 	}
-	return apimw.SetClaims(ctx, &auth.Claims{UserID: id, Role: models.RoleAdmin, TokenType: auth.TokenTypeAccess}), nil
+	claims := &auth.Claims{UserID: id, Role: models.RoleAdmin, TokenType: auth.TokenTypeAccess}
+	if _, keyID, hasCred := abs.RequestCredential(ctx); hasCred && keyID != 0 {
+		claims.TokenType = auth.TokenTypeAPIKey
+		claims.APIKeyID = keyID
+	}
+	return apimw.SetClaims(ctx, claims), nil
 }
 
 // absPlaceholderEmail is the reserved address an account created without one
@@ -89,23 +94,16 @@ func (m *absAccountManager) CreateAccount(ctx context.Context, actorID string, i
 	if in.Admin {
 		role = models.RoleAdmin
 	}
+	enabled := !in.Disabled
 	id, err := m.admin.CreateAdminAccount(ctx, auth.CreateAccountInput{
 		User: models.CreateUserInput{
 			Username: in.Username, Email: email, Password: in.Password, Role: role,
-			LibraryIDs: in.LibraryIDs, DownloadAllowed: in.DownloadAllowed,
+			Enabled: &enabled, LibraryIDs: in.LibraryIDs, DownloadAllowed: in.DownloadAllowed,
 		},
 		DefaultProfile: auth.DefaultProfileOptions{Enabled: true, Name: in.Username},
 	})
 	if err != nil {
 		return "", m.accountError(ctx, in.Username, err)
-	}
-	if in.Disabled {
-		if _, err := m.admin.UpdateAdminAccount(ctx, id, -1, 0, models.UpdateUserInput{Enabled: new(false)}); err != nil {
-			if delErr := m.admin.DeleteAdminAccount(ctx, id, -1, 0); delErr != nil {
-				return "", fmt.Errorf("disable new account %d: %w (delete it: %v)", id, err, delErr) //nolint:errorlint // the disable failure is the error; the cleanup failure is reported
-			}
-			return "", fmt.Errorf("disable new account %d: %w", id, err)
-		}
 	}
 	return strconv.Itoa(id), nil
 }
@@ -173,12 +171,24 @@ func absAccountInput(user handlers.AdminUserView, ch abs.AccountChanges) (models
 	if ch.DownloadAllowed != nil && *ch.DownloadAllowed != user.EffectivePolicy.DownloadAllowed {
 		in.DownloadAllowed, changed = models.Optional[bool]{Set: true, Value: ch.DownloadAllowed}, true
 	}
-	if ch.Libraries != nil {
-		if next, ok := ch.Libraries(user.EffectivePolicy.LibraryIDs); ok {
-			in.LibraryIDs, changed = models.Optional[[]int]{Set: true, Value: &next}, true
-		}
+	if libs, ok := applyABSLibraryChange(ch.Libraries, user.EffectivePolicy.LibraryIDs); ok {
+		in.LibraryIDs, changed = libs, true
 	}
 	return in, changed
+}
+
+func applyABSLibraryChange(fn func([]int) ([]int, bool), current []int) (models.Optional[[]int], bool) {
+	if fn == nil {
+		return models.Optional[[]int]{}, false
+	}
+	next, ok := fn(current)
+	if !ok {
+		return models.Optional[[]int]{}, false
+	}
+	if next == nil {
+		return models.ClearValue[[]int](), true
+	}
+	return models.Optional[[]int]{Set: true, Value: &next}, true
 }
 
 // DeleteAccount implements abs.AccountManager.
@@ -255,8 +265,9 @@ func (m *absAccountManager) usernameTaken(ctx context.Context, name string) bool
 	if m.pool == nil {
 		return false
 	}
+	norm := auth.NormalizeUsername(name)
 	var taken bool
-	_ = m.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM users WHERE username = $1)`, name).Scan(&taken)
+	_ = m.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM users WHERE username = $1 OR email = $1)`, norm).Scan(&taken)
 	return taken
 }
 

@@ -19,16 +19,18 @@ import (
 // requests reach the rotation.
 type barrierStore struct {
 	*memTokenStore
-	release    chan struct{}
-	gateOnce   sync.Once
-	gateClosed chan struct{}
+	arrived chan struct{}
+	release chan struct{}
 }
 
 func (b *barrierStore) IssueTokens(ctx context.Context, from TokenSource, tokens ...ABSToken) error {
-	b.gateOnce.Do(func() {
+	if from.Rotate {
+		select {
+		case b.arrived <- struct{}{}:
+		default:
+		}
 		<-b.release
-		close(b.gateClosed)
-	})
+	}
 	return b.memTokenStore.IssueTokens(ctx, from, tokens...)
 }
 
@@ -38,7 +40,7 @@ func (b *barrierStore) IssueTokens(ctx context.Context, from TokenSource, tokens
 func TestHandleRefresh_ConcurrentRotationsBothStaySignedIn(t *testing.T) {
 	cfg := &staticConfig{secret: []byte("test-secret-32-bytes-aaaaaaaaaaaaa")}
 	mem := newMemTokenStore()
-	gate := &barrierStore{memTokenStore: mem, release: make(chan struct{}), gateClosed: make(chan struct{})}
+	gate := &barrierStore{memTokenStore: mem, arrived: make(chan struct{}, 2), release: make(chan struct{})}
 	h := New(Dependencies{Config: cfg, TokenStore: gate, MediaStore: noopMediaStore{}})
 
 	jti := "race-old-jti"
@@ -58,9 +60,15 @@ func TestHandleRefresh_ConcurrentRotationsBothStaySignedIn(t *testing.T) {
 		wg.Go(func() { results <- refreshRequest(h, refresh) })
 	}
 
-	// Give both goroutines time to reach the rotation barrier, then release
-	// the gate so one rotation wins and the other finds the token rotated.
-	time.Sleep(50 * time.Millisecond)
+	// Wait until both goroutines have reached the rotation barrier before
+	// releasing the gate so one rotation wins and the other finds the token rotated.
+	for range 2 {
+		select {
+		case <-gate.arrived:
+		case <-time.After(5 * time.Second):
+			t.Fatal("timed out waiting for concurrent refresh rotations to reach barrier")
+		}
+	}
 	close(gate.release)
 	wg.Wait()
 	close(results)

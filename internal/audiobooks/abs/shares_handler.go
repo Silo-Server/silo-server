@@ -595,6 +595,9 @@ func (h *Handler) handlePublicShareDownload(w http.ResponseWriter, r *http.Reque
 	w.Header().Set("Content-Type", "application/zip")
 	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{dispositionFilename: title + ".zip"}))
 	w.WriteHeader(http.StatusOK)
+	if r.Method == http.MethodHead {
+		return
+	}
 	if err := writeItemZip(httpstream.NewRollingDeadlineWriter(w), root, listing); err != nil {
 		slog.WarnContext(ctx, "abs share download cut short", "component", "audiobooks", "share", req.share.ID, "err", err)
 	}

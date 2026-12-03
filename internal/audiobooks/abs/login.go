@@ -18,6 +18,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/auth/passwordhash"
 	"github.com/Silo-Server/silo-server/internal/clientip"
+	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/ratelimit"
 )
 
@@ -623,13 +624,24 @@ func (h *Handler) revokeLogoutPrincipal(r *http.Request) {
 	}
 	if restricted, err := h.demoRestricted(r.Context(), claims.UserID); err != nil || restricted {
 		// Demo visitors share one account and profile: end only the
-		// caller's own credentials, the presented access token and the
-		// refresh token the request carries, if any. No playback session
-		// records which token opened it, so none is closed. A setting this
-		// process has never read, or a role that can't be read, is treated
-		// the same way.
+		// caller's own sign-in family (including rotated successors and
+		// access tokens issued from that sign-in) and close any playback
+		// sessions opened by that family.
+		revokedFamilies := map[string]bool{}
 		for _, jti := range []string{claims.JTI, presentedRefreshJTI(r, secret, claims)} {
 			if jti == "" {
+				continue
+			}
+			if fstore, ok := h.deps.TokenStore.(SignInFamilyStore); ok {
+				familyID, rerr := fstore.RevokeTokenFamilyByJTI(r.Context(), claims.UserID, claims.ProfileID, jti)
+				if rerr != nil {
+					slog.WarnContext(r.Context(), "abs logout: revoke token family failed", "component", "audiobooks", "jti", jti, "err", rerr)
+					continue
+				}
+				if familyID != "" && !revokedFamilies[familyID] {
+					revokedFamilies[familyID] = true
+					h.closeAndTeardownFamilySessions(r.Context(), claims.UserID, claims.ProfileID, familyID, "abs_demo_logout")
+				}
 				continue
 			}
 			if err := h.deps.TokenStore.RevokeTokenByJTI(r.Context(), jti); err != nil {
@@ -643,11 +655,69 @@ func (h *Handler) revokeLogoutPrincipal(r *http.Request) {
 		return
 	}
 	if h.deps.PlaybackSessionStore != nil {
-		if err := h.deps.PlaybackSessionStore.CloseOpenSessionsForPrincipal(r.Context(), claims.UserID, claims.ProfileID); err != nil {
+		if cstore, ok := h.deps.PlaybackSessionStore.(PlaybackSessionCloseStore); ok {
+			closed, err := cstore.CloseOpenSessionsForPrincipalReturning(r.Context(), claims.UserID, claims.ProfileID)
+			if err != nil {
+				slog.WarnContext(r.Context(), "abs logout: close sessions failed", "component", "audiobooks", "user", claims.UserID, "profile", claims.ProfileID, "err", err)
+			} else if len(closed) > 0 {
+				h.teardownClosedSessions(r.Context(), closed, "abs_logout")
+			}
+		} else if err := h.deps.PlaybackSessionStore.CloseOpenSessionsForPrincipal(r.Context(), claims.UserID, claims.ProfileID); err != nil {
 			slog.WarnContext(r.Context(), "abs logout: close sessions failed", "component", "audiobooks", "user", claims.UserID, "profile", claims.ProfileID, "err", err)
 		}
 	}
 	slog.DebugContext(r.Context(), "abs logout: revoked principal tokens", "component", "audiobooks", "jti", claims.JTI, "user", claims.UserID)
+}
+
+func (h *Handler) closeAndTeardownFamilySessions(ctx context.Context, userID, profileID, familyID, reason string) {
+	if familyID == "" || h.deps.PlaybackSessionStore == nil {
+		return
+	}
+	cstore, ok := h.deps.PlaybackSessionStore.(PlaybackSessionCloseStore)
+	if !ok {
+		return
+	}
+	closed, err := cstore.CloseOpenSessionsForFamilyReturning(ctx, userID, profileID, familyID)
+	if err != nil {
+		slog.WarnContext(ctx, "abs sign-in end: close family sessions failed", "component", "audiobooks", "user", userID, "profile", profileID, "err", err)
+		return
+	}
+	if len(closed) > 0 {
+		h.teardownClosedSessions(ctx, closed, reason)
+	}
+}
+
+// teardownClosedSessions stops local and remote HLS transcodes and finishes
+// native playback sessions for open ABS sessions that were closed or deleted.
+// Uses a bounded detached context so client disconnects cannot strand workers
+// or native session slots.
+func (h *Handler) teardownClosedSessions(ctx context.Context, sessions []ABSPlaybackSession, reason string) {
+	cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	finished := false
+	for _, s := range sessions {
+		if s.ReportOnly {
+			continue
+		}
+		if h.hls != nil {
+			h.hls.end(s.ID)
+			if s.PlayMethod == PlayMethodTranscode {
+				h.hls.stopRemoteSession(cleanupCtx, s)
+			}
+		}
+		if h.deps.NativeSessions != nil {
+			err := h.deps.NativeSessions.FinishSession(cleanupCtx, s.ID)
+			switch {
+			case err == nil:
+				finished = true
+			case !errors.Is(err, playback.ErrSessionNotFound):
+				slog.WarnContext(cleanupCtx, "abs session teardown: finish native session failed", "component", "audiobooks", "session_id", s.ID, "reason", reason, "error", err)
+			}
+		}
+	}
+	if finished {
+		h.syncNativeSessionsNow(cleanupCtx, reason)
+	}
 }
 
 // presentedRefreshJTI is the JTI of the refresh token a sign-out carries, in

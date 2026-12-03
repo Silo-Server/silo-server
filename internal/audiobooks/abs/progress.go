@@ -210,6 +210,14 @@ type ABSPlaybackSession struct {
 	StartTimeSeconds float64
 	// DurationSeconds is the book's duration when the play started.
 	DurationSeconds float64
+	// SignInFamilyID and APIKeyID bind a session-ID capability to the
+	// revocable login session or API key that opened it.
+	SignInFamilyID string
+	APIKeyID       int64
+	// TranscodeNodeID and TranscodeNodeURL record the remote transcode node
+	// currently serving a transcoded session, when placed remotely.
+	TranscodeNodeID  int
+	TranscodeNodeURL string
 }
 
 // ---------------------------------------------------------------------------

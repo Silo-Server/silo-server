@@ -137,8 +137,9 @@ func (h *Handler) mountPublicRoutes(r chi.Router) {
 		r.Get(track, observeABS(h.telemetry, http.MethodGet, track, h.handlePublicTrack))
 		r.Head(track, observeABS(h.telemetry, http.MethodHead, track, h.handlePublicTrack))
 		// Transcoded (HLS) playback, as Audiobookshelf's HlsRouter.
-		r.Get(prefix+"/hls/{sid}/{file}", h.handleHLSFile)
-		r.Head(prefix+"/hls/{sid}/{file}", h.handleHLSFile)
+		hlsPath := prefix + "/hls/{sid}/{file}"
+		r.Get(hlsPath, observeABS(h.telemetry, http.MethodGet, hlsPath, h.handleHLSFile))
+		r.Head(hlsPath, observeABS(h.telemetry, http.MethodHead, hlsPath, h.handleHLSFile))
 	}
 
 	// RSS feeds: the slug is the capability.
@@ -146,16 +147,22 @@ func (h *Handler) mountPublicRoutes(r chi.Router) {
 	r.Get("/feed/{slug}", h.handlePublicFeed)
 	r.Get("/feed/{slug}/cover*", h.handlePublicFeedCover)
 	r.Get("/feed/{slug}/item/{episodeId}/*", observeABS(h.telemetry, http.MethodGet, "/feed/{slug}/item/{episodeId}/*", h.handlePublicFeedFile))
+	r.Head("/feed/{slug}/item/{episodeId}/*", observeABS(h.telemetry, http.MethodHead, "/feed/{slug}/item/{episodeId}/*", h.handlePublicFeedFile))
 	// Silo's earlier episode URL, kept for feeds podcast apps already hold.
 	r.Get("/feed/{slug}/file/{ino}", observeABS(h.telemetry, http.MethodGet, "/feed/{slug}/file/{ino}", h.handlePublicFeedFile))
+	r.Head("/feed/{slug}/file/{ino}", observeABS(h.telemetry, http.MethodHead, "/feed/{slug}/file/{ino}", h.handlePublicFeedFile))
 
 	// Media item shares: the slug and the share session cookie are the
 	// capability.
 	for _, prefix := range []string{"", absPathPrefix} {
 		r.Get(prefix+"/public/share/{slug}", h.handlePublicShare)
-		r.Get(prefix+"/public/share/{slug}/track/{index}", observeABS(h.telemetry, http.MethodGet, prefix+"/public/share/{slug}/track/{index}", h.handlePublicShareTrack))
+		shareTrack := prefix + "/public/share/{slug}/track/{index}"
+		r.Get(shareTrack, observeABS(h.telemetry, http.MethodGet, shareTrack, h.handlePublicShareTrack))
+		r.Head(shareTrack, observeABS(h.telemetry, http.MethodHead, shareTrack, h.handlePublicShareTrack))
 		r.Get(prefix+"/public/share/{slug}/cover", h.handlePublicShareCover)
-		r.Get(prefix+"/public/share/{slug}/download", observeABS(h.telemetry, http.MethodGet, prefix+"/public/share/{slug}/download", h.handlePublicShareDownload))
+		shareDownload := prefix + "/public/share/{slug}/download"
+		r.Get(shareDownload, observeABS(h.telemetry, http.MethodGet, shareDownload, h.handlePublicShareDownload))
+		r.Head(shareDownload, observeABS(h.telemetry, http.MethodHead, shareDownload, h.handlePublicShareDownload))
 		r.Patch(prefix+"/public/share/{slug}/progress", h.handlePublicShareProgress)
 	}
 }
@@ -201,7 +208,9 @@ func (h *Handler) mountPlaybackRoutes(r chi.Router, prefix string) {
 		r.Head(path, observeABS(h.telemetry, http.MethodHead, path, h.handleFileStream))
 	}
 	// The whole book, zipped.
-	r.Get(prefix+"/items/{id}/download", observeABS(h.telemetry, http.MethodGet, prefix+"/items/{id}/download", h.handleItemDownload))
+	itemDownload := prefix + "/items/{id}/download"
+	r.Get(itemDownload, observeABS(h.telemetry, http.MethodGet, itemDownload, h.handleItemDownload))
+	r.Head(itemDownload, observeABS(h.telemetry, http.MethodHead, itemDownload, h.handleItemDownload))
 	r.Post(prefix+"/items/batch/get", h.handleBatchGet)
 }
 
@@ -242,19 +251,20 @@ func (h *Handler) mountProgressRoutes(r chi.Router, prefix string) {
 // collections under prefix.
 func (h *Handler) mountCollectionRoutes(r chi.Router, prefix string) {
 	// Collections are library-wide, as in Audiobookshelf: readers of the
-	// library see them; changes need the update permission.
+	// library see them; changes need the update permission and are audited.
+	audited := r.With(h.auditAdminWrites)
 	r.Get(prefix+"/collections", h.handleListCollections)
 	r.Get(prefix+"/libraries/{libraryId}/collections", h.handleListLibraryCollections)
-	r.Post(prefix+"/collections", h.handleCreateCollection)
+	audited.Post(prefix+"/collections", h.handleCreateCollection)
 	r.Get(prefix+"/collections/{id}", h.handleGetCollection)
-	r.Patch(prefix+"/collections/{id}", h.handleUpdateCollection)
-	r.Delete(prefix+"/collections/{id}", h.handleDeleteCollection)
-	r.Post(prefix+"/collections/{id}/book", h.handleAddCollectionBook)
+	audited.Patch(prefix+"/collections/{id}", h.handleUpdateCollection)
+	audited.Delete(prefix+"/collections/{id}", h.handleDeleteCollection)
+	audited.Post(prefix+"/collections/{id}/book", h.handleAddCollectionBook)
 	// Silo's earlier path form of the add above, kept as an alias.
-	r.Post(prefix+"/collections/{id}/book/{bookId}", h.handleAddCollectionBook)
-	r.Delete(prefix+"/collections/{id}/book/{bookId}", h.handleRemoveCollectionBook)
-	r.Post(prefix+"/collections/{id}/batch/add", h.handleBatchAddCollectionBooks)
-	r.Post(prefix+"/collections/{id}/batch/remove", h.handleBatchRemoveCollectionBooks)
+	audited.Post(prefix+"/collections/{id}/book/{bookId}", h.handleAddCollectionBook)
+	audited.Delete(prefix+"/collections/{id}/book/{bookId}", h.handleRemoveCollectionBook)
+	audited.Post(prefix+"/collections/{id}/batch/add", h.handleBatchAddCollectionBooks)
+	audited.Post(prefix+"/collections/{id}/batch/remove", h.handleBatchRemoveCollectionBooks)
 
 	// Playlists are per user and library, as in Audiobookshelf.
 	r.Get(prefix+"/playlists", h.handleListPlaylists)

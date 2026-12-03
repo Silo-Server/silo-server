@@ -144,6 +144,76 @@ func (r *APIKeyRepository) CreateAsActor(ctx context.Context, actorID, userID in
 	return insertAPIKey(ctx, tx, userID, "", label, scopes)
 }
 
+// DeleteAsActor deletes API key id on behalf of actorID in one transaction:
+// it reads the key's immutable owner, share-locks actorID, owner, and audit
+// actors in id order (matching CreateAsActor and account updates to prevent
+// deadlocks), locks the key row, checks CheckOwnerTarget and
+// requestCredentialLive, deletes the key, and records the audit entry.
+func (r *APIKeyRepository) DeleteAsActor(ctx context.Context, actorID int, id int64) error {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("beginning api key deletion: %w", err)
+	}
+	defer func() {
+		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		_ = tx.Rollback(cleanupCtx)
+	}()
+	var ownerID int
+	if err := tx.QueryRow(ctx, `SELECT user_id FROM api_keys WHERE id = $1`, id).Scan(&ownerID); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrAPIKeyNotFound
+		}
+		return fmt.Errorf("reading api key owner: %w", err)
+	}
+	rows, err := tx.Query(ctx, `SELECT id, role, is_owner FROM users
+		WHERE id = ANY($1) ORDER BY id FOR SHARE`, append([]int{actorID, ownerID}, auditmutation.ActorIDs(ctx)...))
+	if err != nil {
+		return fmt.Errorf("locking api key accounts: %w", err)
+	}
+	actor := OwnerActor{ID: actorID}
+	var target *models.User
+	for rows.Next() {
+		var user models.User
+		if err := rows.Scan(&user.ID, &user.Role, &user.IsOwner); err != nil {
+			rows.Close()
+			return fmt.Errorf("scanning api key account: %w", err)
+		}
+		if user.ID == actorID {
+			actor.IsOwner = user.IsOwner
+		}
+		if user.ID == ownerID {
+			target = &user
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("locking api key accounts: %w", err)
+	}
+	if err := CheckOwnerTarget(actor, target); err != nil {
+		return err
+	}
+	if err := requestCredentialLive(ctx, tx); err != nil {
+		return err
+	}
+	before, err := lockAPIKeyMetadata(ctx, tx, id, APIKeyPrecondition{Any: true})
+	if err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM api_keys WHERE id = $1`, id); err != nil {
+		return err
+	}
+	audit, err := recordAPIKeyMutation(ctx, tx, before, nil)
+	if err != nil {
+		return err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return err
+	}
+	auditmutation.CommitMutation(ctx, audit)
+	return nil
+}
+
 // requestCredentialLive refuses a key request whose own login session or API
 // key was revoked after the request authenticated. Callers hold the
 // requesting account's row locked; revoking an account's sign-ins locks that

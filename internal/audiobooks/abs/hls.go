@@ -384,7 +384,7 @@ func (h *Handler) handleHLSFile(w http.ResponseWriter, r *http.Request) {
 		notFound()
 		return
 	}
-	access, err := h.sessionOwnerAccess(ctx, sess.UserID, sess.ProfileID)
+	access, err := h.sessionPlaybackOwnerAccess(ctx, sess.ABSPlaybackSession)
 	if err != nil {
 		notFound()
 		return
@@ -394,6 +394,7 @@ func (h *Handler) handleHLSFile(w http.ResponseWriter, r *http.Request) {
 		notFound()
 		return
 	}
+	attachABSSession(ctx, sid, sess.UserID, sess.ProfileID, files[0].ID, sess.StartedAt)
 	duration := bookDurationSeconds(files)
 
 	if ext == ".m3u8" {

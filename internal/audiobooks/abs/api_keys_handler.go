@@ -241,6 +241,8 @@ func (h *Handler) handleDeleteAPIKey(w http.ResponseWriter, r *http.Request) {
 		writeABSStatus(w, http.StatusNotFound)
 	case errors.Is(err, ErrAdminForbidden):
 		writeABSStatus(w, http.StatusForbidden)
+	case errors.Is(err, ErrCallerSignedOut):
+		unauthorized(w)
 	default:
 		adminFailed(w, r, "delete api key", err)
 	}

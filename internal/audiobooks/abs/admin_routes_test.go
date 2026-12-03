@@ -240,8 +240,8 @@ func TestABSCreateUserMapsOntoAnAccount(t *testing.T) {
 		t.Fatalf("created user = %v, want the full user object of account 50", body)
 	}
 	got := ax.accounts.created[0]
-	if !got.Admin || !got.Disabled || got.DownloadAllowed == nil || *got.DownloadAllowed || !slices.Equal(got.LibraryIDs, []int{7}) {
-		t.Fatalf("new account = %+v; want an admin, disabled (no isActive), no downloads, the movie library only", got)
+	if !got.Admin || !got.Disabled || got.DownloadAllowed == nil || *got.DownloadAllowed || got.LibraryIDs == nil || len(got.LibraryIDs) != 0 {
+		t.Fatalf("new account = %+v; want an admin, disabled (no isActive), no downloads, empty restricted library list (no non-audiobook libraries leaked)", got)
 	}
 	for _, tc := range []struct{ body, text string }{
 		{`{"username":"g","password":"pw","type":"guest"}`, "Invalid account type"},

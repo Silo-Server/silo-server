@@ -458,7 +458,8 @@ func (h *Handler) handleReorderLibraries(w http.ResponseWriter, r *http.Request)
 	for _, lib := range libs {
 		out = append(out, audiobookLibraryMap(lib))
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"libraries": out})
+	const keyLibraries = "libraries"
+	writeJSON(w, http.StatusOK, map[string]any{keyLibraries: out})
 }
 
 // reorderAudiobookLibraries gives the audiobook libraries in wanted their
@@ -748,8 +749,9 @@ func (h *Handler) handleLibraryDownload(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	type entry struct {
-		root    string
-		listing []folderEntry
+		root        string
+		listing     []folderEntry
+		firstFileID int
 	}
 	var entries []entry
 	for _, id := range ids {
@@ -765,17 +767,21 @@ func (h *Handler) handleLibraryDownload(w http.ResponseWriter, r *http.Request) 
 		if err != nil || len(listing) == 0 {
 			continue
 		}
-		entries = append(entries, entry{root: root, listing: listing})
+		entries = append(entries, entry{root: root, listing: listing, firstFileID: files[0].ID})
 	}
 	if len(entries) == 0 {
 		writeABSText(w, http.StatusNotFound, "Library items not found")
 		return
 	}
+	attachABSTransfer(r.Context(), a.UserID, a.ProfileID, entries[0].firstFileID)
 	filename := fmt.Sprintf("LibraryItems-%d.zip", time.Now().UnixMilli())
 	const dispositionFilename = "filename"
 	w.Header().Set("Content-Type", "application/zip")
 	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{dispositionFilename: filename}))
 	w.WriteHeader(http.StatusOK)
+	if r.Method == http.MethodHead {
+		return
+	}
 	zw := zip.NewWriter(httpstream.NewRollingDeadlineWriter(w))
 	dirs := map[string]bool{}
 	for _, e := range entries {

@@ -301,7 +301,7 @@ func (h *Handler) handlePublicTrack(w http.ResponseWriter, r *http.Request) {
 		defer h.endNativePlaybackTransport(sid)
 	}
 
-	access, err := h.sessionOwnerAccess(r.Context(), sess.UserID, sess.ProfileID)
+	access, err := h.sessionPlaybackOwnerAccess(r.Context(), sess)
 	if err != nil {
 		writeABSStatus(w, http.StatusForbidden)
 		return

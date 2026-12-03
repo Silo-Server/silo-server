@@ -255,6 +255,10 @@ func createUser(ctx context.Context, db interface {
 		cols = append(cols, "access_group_id")
 		args = append(args, *accessGroupID)
 	}
+	if input.Enabled != nil {
+		cols = append(cols, "enabled")
+		args = append(args, *input.Enabled)
+	}
 
 	// Build placeholders: $1, $2, ..., $N
 	placeholders := make([]string, 0, len(args)+1)

@@ -204,6 +204,9 @@ func (h *Handler) handleDownloadBackup(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/zip")
 	w.Header().Set("Content-Disposition", "attachment; filename="+id+".zip")
 	w.WriteHeader(http.StatusOK)
+	if r.Method == http.MethodHead {
+		return
+	}
 	zw := zip.NewWriter(httpstream.NewRollingDeadlineWriter(w))
 	for _, name := range names {
 		if err := addBackupObject(r, zw, h.admin.Backups, id, name); err != nil {

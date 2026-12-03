@@ -92,6 +92,12 @@ type SocketPrincipal struct {
 	Username  string
 	// Admin reports an acting administrator (ABS type root or admin).
 	Admin bool
+	// AllLibraries is true when the user has unrestricted library access
+	// (AccessFilter.AllowedLibraryIDs == nil), so newly created libraries are
+	// immediately visible for socket events without waiting for RecheckSocket.
+	AllLibraries bool
+	// DisabledLibraries holds library IDs explicitly excluded for this user.
+	DisabledLibraries []string
 	// Libraries are the audiobook libraries the user may open.
 	Libraries []string
 	// Public is the user's User.toJSONForPublic without a session.
@@ -110,7 +116,10 @@ type socketCredential struct {
 
 // MayOpenLibrary reports whether the user may open the library.
 func (p SocketPrincipal) MayOpenLibrary(libraryID string) bool {
-	return slices.Contains(p.Libraries, libraryID)
+	if slices.Contains(p.DisabledLibraries, libraryID) {
+		return false
+	}
+	return p.AllLibraries || slices.Contains(p.Libraries, libraryID)
 }
 
 // SocketPublicUser is User.toJSONForPublic: the user as other users' admin
@@ -198,22 +207,28 @@ func (h *Handler) socketPrincipal(ctx context.Context, cred socketCredential) (S
 		return SocketPrincipal{}, err
 	}
 	acct := h.account(ctx, a, "")
-	// A socket has no request, so a policy on the client address sees none.
 	admin := acct.ActingAdmin
 	if admin {
 		if admin, err = h.allowedByAdminPolicy(ctx, a); err != nil {
 			return SocketPrincipal{}, err
 		}
 	}
+	acct.ActingAdmin = admin
+	var disabledLibs []string
+	for _, id := range access.DisabledLibraryIDs {
+		disabledLibs = append(disabledLibs, strconv.Itoa(id))
+	}
 	p := SocketPrincipal{
-		UserID:     a.UserID,
-		ProfileID:  a.ProfileID,
-		Username:   acct.Username,
-		Admin:      admin,
-		Libraries:  make([]string, 0, len(libs)),
-		Public:     publicUser(a, acct),
-		access:     access,
-		credential: cred,
+		UserID:            a.UserID,
+		ProfileID:         a.ProfileID,
+		Username:          acct.Username,
+		Admin:             admin,
+		AllLibraries:      access.AllowedLibraryIDs == nil,
+		DisabledLibraries: disabledLibs,
+		Libraries:         make([]string, 0, len(libs)),
+		Public:            publicUser(a, acct),
+		access:            access,
+		credential:        cred,
 	}
 	for _, lib := range libs {
 		p.Libraries = append(p.Libraries, audiobookLibraryID(lib))
@@ -238,14 +253,14 @@ func (h *Handler) socketAPIKeyAuth(ctx context.Context, token string) (ctxAuth, 
 
 // socketJWTAuth authenticates an ABS access token as bearerAuth does.
 func (h *Handler) socketJWTAuth(ctx context.Context, token string) (ctxAuth, error) {
-	claims, err := h.checkAccessJWT(ctx, token)
+	claims, familyID, err := h.checkAccessJWT(ctx, token)
 	if errors.Is(err, errTokenRefused) || errors.Is(err, errAuthNotConfigured) {
 		return ctxAuth{}, &SocketAuthError{Message: socketTokenRefusal(err)}
 	}
 	if err != nil {
 		return ctxAuth{}, err
 	}
-	a := ctxAuth{UserID: claims.UserID, ProfileID: claims.ProfileID, PINRevision: claims.PINRevision, JTI: claims.JTI}
+	a := ctxAuth{UserID: claims.UserID, ProfileID: claims.ProfileID, PINRevision: claims.PINRevision, JTI: claims.JTI, FamilyID: familyID}
 	if err := h.verifySocketProfile(ctx, a); err != nil {
 		return ctxAuth{}, err
 	}
@@ -363,14 +378,31 @@ func (h *Handler) socketItemsAdded(ctx context.Context, p SocketPrincipal, m Soc
 		slog.WarnContext(ctx, "abs socket: added items unavailable", "component", "audiobooks", "library_id", libraryID, "err", err)
 		return nil
 	}
-	out := []LibraryItem{}
+	added := make([]*models.MediaItem, 0, len(items))
+	ids := make([]string, 0, len(items))
 	for _, item := range items {
 		if item.AddedAt == nil || item.AddedAt.Before(*m.Since) {
 			break
 		}
-		if li, ok := h.expandedSocketItem(ctx, p.access, item); ok {
-			out = append(out, li)
-		}
+		added = append(added, item)
+		ids = append(ids, item.ContentID)
+	}
+	if len(added) == 0 {
+		return []LibraryItem{}
+	}
+	filesByID, err := h.deps.MediaStore.GetMediaFilesForAudiobooks(ctx, ids, p.access)
+	if err != nil {
+		slog.WarnContext(ctx, "abs socket: added item files unavailable", "component", "audiobooks", "library_id", libraryID, "err", err)
+		return nil
+	}
+	libs, err := h.deps.MediaStore.ListAudiobookLibraries(ctx, p.access)
+	if err != nil {
+		slog.WarnContext(ctx, "abs socket: libraries unavailable", "component", "audiobooks", "library_id", libraryID, "err", err)
+	}
+	out := make([]LibraryItem, 0, len(added))
+	for _, item := range added {
+		files := filesByID[item.ContentID]
+		out = append(out, siloItemToLibraryItemDetail(item, files, pickLibrary(libs, files), ""))
 	}
 	return out
 }
@@ -455,26 +487,39 @@ func (h *Handler) emitStreamUpdate(ctx context.Context, a ctxAuth, session playb
 	h.emit(ctx, SocketAudience{Kind: SocketToAdmins}, socketStreamUpdate, user)
 }
 
-// emitSessionClosed reports a closed play session as
-// PlaybackSessionManager.closeSession does: user_stream_update to
-// administrators with the session as it ended, then user_session_closed to
-// the user. item is the session's book when the caller has it.
+// emitSessionClosed reports a closed play session: user_session_closed is
+// published to the user immediately so optional catalog enrichment never
+// blocks or stalls session closure; user_stream_update to administrators is
+// enriched on a bounded detached goroutine.
 func (h *Handler) emitSessionClosed(r *http.Request, a ctxAuth, sess ABSPlaybackSession, item *models.MediaItem) {
 	if h.deps.Publisher == nil {
 		return
 	}
 	ctx := r.Context()
-	if item == nil {
-		item = h.visibleAudiobook(ctx, a, sess.ContentID)
-	}
-	if item != nil {
-		if access, err := h.accessFilterForAuth(ctx, a); err == nil {
-			if files, err := h.deps.MediaStore.GetMediaFiles(ctx, sess.ContentID, access); err == nil {
-				h.emitStreamUpdate(ctx, a, h.playbackSessionForClient(r, access, sess, item, files))
-			}
-		}
-	}
 	h.emit(ctx, principalAudience(a.UserID, a.ProfileID), socketSessionClosed, sess.ID)
+	baseURL := h.absBaseURL(r)
+	h.batchWG.Add(1)
+	go func() {
+		defer h.batchWG.Done()
+		enrichCtx, cancel := h.batchContext(5 * time.Second)
+		defer cancel()
+		book := item
+		if book == nil {
+			book = h.visibleAudiobook(enrichCtx, a, sess.ContentID)
+		}
+		if book == nil {
+			return
+		}
+		access, err := h.accessFilterForAuth(enrichCtx, a)
+		if err != nil {
+			return
+		}
+		files, err := h.deps.MediaStore.GetMediaFiles(enrichCtx, sess.ContentID, access)
+		if err != nil {
+			return
+		}
+		h.emitStreamUpdate(enrichCtx, a, h.playbackSessionForClientWithBase(enrichCtx, baseURL, access, sess, book, files))
+	}()
 }
 
 // emitPlaylist sends a playlist event to the playlist's owner, as

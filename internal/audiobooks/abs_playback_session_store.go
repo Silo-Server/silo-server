@@ -32,12 +32,18 @@ func (s *ABSPlaybackSessionStore) InsertPlaybackSession(ctx context.Context, ses
 	if len(sess.DeviceInfo) > 0 {
 		deviceInfo = sess.DeviceInfo
 	}
+	var apiKeyID *int64
+	if sess.APIKeyID > 0 {
+		id := sess.APIKeyID
+		apiKeyID = &id
+	}
 	_, err = s.Pool.Exec(ctx, `
 		INSERT INTO abs_playback_sessions
 		  (id, user_id, profile_id, content_id, media_file_id,
 		   started_at, last_sync_at, time_listening_seconds, current_position_seconds,
-		   library_id, device_info, media_player, play_method, start_time_seconds, duration_seconds)
-		VALUES ($1, $2, $3, $4, $5, now(), now(), 0, $6, NULLIF($7, ''), $8, NULLIF($9, ''), $10, $6, $11)
+		   library_id, device_info, media_player, play_method, start_time_seconds, duration_seconds,
+		   sign_in_family_id, api_key_id)
+		VALUES ($1, $2, $3, $4, $5, now(), now(), 0, $6, NULLIF($7, ''), $8, NULLIF($9, ''), $10, $6, $11, NULLIF($12, ''), $13)
 		ON CONFLICT (id) DO NOTHING`,
 		sess.ID,
 		uid,
@@ -50,6 +56,8 @@ func (s *ABSPlaybackSessionStore) InsertPlaybackSession(ctx context.Context, ses
 		sess.MediaPlayer,
 		sess.PlayMethod,
 		sess.DurationSeconds,
+		sess.SignInFamilyID,
+		apiKeyID,
 	)
 	if err != nil {
 		return fmt.Errorf("abs_playback_session_store: insert: %w", err)
@@ -63,7 +71,9 @@ const sessionColumns = `id, user_id, profile_id, content_id,
 	       started_at, last_sync_at, closed_at, media_file_id,
 	       client_session_id IS NOT NULL,
 	       COALESCE(library_id, ''), device_info, COALESCE(media_player, ''), play_method,
-	       start_time_seconds, duration_seconds`
+	       start_time_seconds, duration_seconds,
+	       COALESCE(sign_in_family_id, ''), COALESCE(api_key_id, 0),
+	       COALESCE(transcode_node_id, 0), COALESCE(transcode_node_url, '')`
 
 func scanSession(row pgx.Row) (abs.ABSPlaybackSession, error) {
 	var sess abs.ABSPlaybackSession
@@ -76,6 +86,8 @@ func scanSession(row pgx.Row) (abs.ABSPlaybackSession, error) {
 		&sess.ReportOnly,
 		&sess.LibraryID, &deviceInfo, &sess.MediaPlayer, &sess.PlayMethod,
 		&sess.StartTimeSeconds, &sess.DurationSeconds,
+		&sess.SignInFamilyID, &sess.APIKeyID,
+		&sess.TranscodeNodeID, &sess.TranscodeNodeURL,
 	)
 	if err != nil {
 		return abs.ABSPlaybackSession{}, err
@@ -380,20 +392,76 @@ func (s *ABSPlaybackSessionStore) ClosePlaybackSession(ctx context.Context, id s
 }
 
 func (s *ABSPlaybackSessionStore) CloseOpenSessionsForPrincipal(ctx context.Context, userID, profileID string) error {
+	_, err := s.CloseOpenSessionsForPrincipalReturning(ctx, userID, profileID)
+	return err
+}
+
+// CloseOpenSessionsForPrincipalReturning closes all open playback sessions for
+// (userID, profileID) and returns the rows closed so callers can tear down
+// mirrored native sessions and local/remote HLS transcodes.
+func (s *ABSPlaybackSessionStore) CloseOpenSessionsForPrincipalReturning(ctx context.Context, userID, profileID string) ([]abs.ABSPlaybackSession, error) {
 	uid, err := strconv.Atoi(userID)
 	if err != nil {
-		return fmt.Errorf("abs_playback_session_store: invalid user id %q: %w", userID, err)
+		return nil, fmt.Errorf("abs_playback_session_store: invalid user id %q: %w", userID, err)
 	}
-	_, err = s.Pool.Exec(ctx, `
+	rows, err := s.Pool.Query(ctx, `
 		UPDATE abs_playback_sessions
 		SET closed_at = now()
-		WHERE user_id = $1 AND profile_id = $2 AND closed_at IS NULL`,
+		WHERE user_id = $1 AND profile_id = $2 AND closed_at IS NULL
+		RETURNING `+sessionColumns,
 		uid, profileID,
 	)
 	if err != nil {
-		return fmt.Errorf("abs_playback_session_store: close principal sessions: %w", err)
+		return nil, fmt.Errorf("abs_playback_session_store: close principal sessions: %w", err)
 	}
-	return nil
+	defer rows.Close()
+	var closed []abs.ABSPlaybackSession
+	for rows.Next() {
+		sess, scanErr := scanSession(rows)
+		if scanErr != nil {
+			return nil, fmt.Errorf("abs_playback_session_store: scan closed session: %w", scanErr)
+		}
+		closed = append(closed, sess)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("abs_playback_session_store: iterate closed sessions: %w", err)
+	}
+	return closed, nil
+}
+
+// CloseOpenSessionsForFamilyReturning closes all open playback sessions opened
+// by sign-in familyID for (userID, profileID) and returns the closed rows.
+func (s *ABSPlaybackSessionStore) CloseOpenSessionsForFamilyReturning(ctx context.Context, userID, profileID, familyID string) ([]abs.ABSPlaybackSession, error) {
+	if familyID == "" {
+		return nil, nil
+	}
+	uid, err := strconv.Atoi(userID)
+	if err != nil {
+		return nil, fmt.Errorf("abs_playback_session_store: invalid user id %q: %w", userID, err)
+	}
+	rows, err := s.Pool.Query(ctx, `
+		UPDATE abs_playback_sessions
+		SET closed_at = now()
+		WHERE user_id = $1 AND profile_id = $2 AND sign_in_family_id = $3 AND closed_at IS NULL
+		RETURNING `+sessionColumns,
+		uid, profileID, familyID,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("abs_playback_session_store: close family sessions: %w", err)
+	}
+	defer rows.Close()
+	var closed []abs.ABSPlaybackSession
+	for rows.Next() {
+		sess, scanErr := scanSession(rows)
+		if scanErr != nil {
+			return nil, fmt.Errorf("abs_playback_session_store: scan closed family session: %w", scanErr)
+		}
+		closed = append(closed, sess)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("abs_playback_session_store: iterate closed family sessions: %w", err)
+	}
+	return closed, nil
 }
 
 // ListListeningSessions returns a profile's sessions with listening time,

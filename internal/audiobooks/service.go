@@ -14,10 +14,12 @@ import (
 	"github.com/Silo-Server/silo-server/internal/events"
 	"github.com/Silo-Server/silo-server/internal/metadata"
 	"github.com/Silo-Server/silo-server/internal/playback"
+	"github.com/Silo-Server/silo-server/internal/ratelimit"
 	"github.com/Silo-Server/silo-server/internal/recommendations"
 	"github.com/Silo-Server/silo-server/internal/scanner"
 	"github.com/Silo-Server/silo-server/internal/scanqueue"
 	"github.com/Silo-Server/silo-server/internal/serversettings"
+	"github.com/Silo-Server/silo-server/internal/userstore"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -76,6 +78,13 @@ type ABSHandlerDeps struct {
 	APIKeys *auth.APIKeyRepository
 	// Users applies the Owner rules to the ABS API key routes. Optional.
 	Users *auth.UserRepository
+	// Stores reads per-user profiles when userdb is backed by SQLite rather
+	// than Postgres. Optional; falls back to querying Pool when nil.
+	Stores userstore.UserStoreProvider
+	// ShareAttempts and FeedAttempts limit unauthenticated public share and
+	// RSS feed slug lookups across the cluster (Redis-backed when configured).
+	ShareAttempts *ratelimit.AttemptLimiter
+	FeedAttempts  *ratelimit.AttemptLimiter
 	// LibraryWatcher reports the live server-wide realtime library
 	// monitoring setting. Optional; nil reports it off.
 	LibraryWatcher func(ctx context.Context) bool
@@ -163,7 +172,7 @@ func (s *Service) BuildABSHandler(deps ABSHandlerDeps) *abs.Handler {
 
 	var adminStore abs.AdminStore
 	if deps.Pool != nil {
-		adminStore = &ABSAccountAdminStore{Pool: deps.Pool, Keys: deps.APIKeys, Users: deps.Users}
+		adminStore = &ABSAccountAdminStore{Pool: deps.Pool, Keys: deps.APIKeys, Users: deps.Users, Stores: deps.Stores}
 	}
 
 	var configProvider abs.ConfigProvider
@@ -190,6 +199,7 @@ func (s *Service) BuildABSHandler(deps ABSHandlerDeps) *abs.Handler {
 		apiKeys = &ABSAPIKeyAuthenticator{
 			Keys:     deps.APIKeys,
 			Pool:     deps.Pool,
+			Stores:   deps.Stores,
 			LastUsed: auth.NewAPIKeyLastUsedTracker(deps.APIKeys, nil),
 		}
 	}
@@ -245,6 +255,8 @@ func (s *Service) BuildABSHandler(deps ABSHandlerDeps) *abs.Handler {
 		RSSFeedStore:         rssFeedStore,
 		Admin:                adminStore,
 		ShareStore:           shareStore,
+		ShareAttempts:        deps.ShareAttempts,
+		FeedAttempts:         deps.FeedAttempts,
 		EreaderDeviceStore:   ereaderDeviceStore,
 		MetadataSearcher:     metadataSearcher,
 		NativeSessions:       deps.SessionMgr,
@@ -262,7 +274,7 @@ func (s *Service) BuildABSHandler(deps ABSHandlerDeps) *abs.Handler {
 	// The Socket.IO server checks tokens as the HTTP routes do, so it needs
 	// the same token store and signing secret.
 	if configProvider != nil && tokenStore != nil {
-		opts := abssocket.Options{CancelLibraryScan: deps.CancelLibraryScan}
+		opts := abssocket.Options{CancelLibraryScan: deps.CancelLibraryScan, Audit: deps.Audit}
 		if deps.Events != nil {
 			opts.Hub = deps.Events
 		}

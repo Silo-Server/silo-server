@@ -148,12 +148,20 @@ func formatSeq(n int) string {
 type recordingPublisher struct {
 	mu     sync.Mutex
 	events []SocketMessage
+	notify chan struct{}
 }
 
 func (p *recordingPublisher) PublishSocket(_ context.Context, m SocketMessage) {
 	p.mu.Lock()
-	defer p.mu.Unlock()
 	p.events = append(p.events, m)
+	ch := p.notify
+	p.mu.Unlock()
+	if ch != nil {
+		select {
+		case ch <- struct{}{}:
+		default:
+		}
+	}
 }
 
 // messages returns the messages published so far.
@@ -161,6 +169,33 @@ func (p *recordingPublisher) messages() []SocketMessage {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return slices.Clone(p.events)
+}
+
+func (p *recordingPublisher) waitForCount(t *testing.T, want int) []SocketMessage {
+	t.Helper()
+	p.mu.Lock()
+	if p.notify == nil {
+		p.notify = make(chan struct{}, 16)
+	}
+	ch := p.notify
+	if len(p.events) >= want {
+		out := slices.Clone(p.events)
+		p.mu.Unlock()
+		return out
+	}
+	p.mu.Unlock()
+	timer := time.NewTimer(5 * time.Second)
+	defer timer.Stop()
+	for {
+		select {
+		case <-ch:
+			if msgs := p.messages(); len(msgs) >= want {
+				return msgs
+			}
+		case <-timer.C:
+			t.Fatalf("timed out waiting for %d published socket events (got %d)", want, len(p.messages()))
+		}
+	}
 }
 
 // stubMediaStore satisfies MediaStore with a configurable item lookup so

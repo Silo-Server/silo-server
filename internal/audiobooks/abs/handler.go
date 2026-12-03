@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -302,6 +303,27 @@ type ABSToken struct {
 	// ReplacedBy is the JTI of the refresh token a rotation exchanged this
 	// one for; empty when it was never rotated.
 	ReplacedBy string
+	// FamilyID ties every access and rotated refresh token minted from one
+	// sign-in together so ending that sign-in revokes the whole family.
+	FamilyID string
+}
+
+// SignInFamilyStore is an optional extension of TokenStore that tracks
+// per-sign-in token families and checks whether a sign-in family or API key
+// that opened a playback session is still active.
+type SignInFamilyStore interface {
+	EndSignInFamily(ctx context.Context, userID, profileID, id string) (ended bool, familyID string, err error)
+	RevokeTokenFamilyByJTI(ctx context.Context, userID, profileID, jti string) (familyID string, err error)
+	IsSignInFamilyActive(ctx context.Context, userID, profileID, familyID string) (bool, error)
+	IsAPIKeyActive(ctx context.Context, keyID int64) (bool, error)
+}
+
+// PlaybackSessionCloseStore is an optional extension of ABSPlaybackSessionStore
+// that returns the open playback sessions it closed so callers can tear down
+// native sessions and local/remote HLS transcodes.
+type PlaybackSessionCloseStore interface {
+	CloseOpenSessionsForPrincipalReturning(ctx context.Context, userID, profileID string) ([]ABSPlaybackSession, error)
+	CloseOpenSessionsForFamilyReturning(ctx context.Context, userID, profileID, familyID string) ([]ABSPlaybackSession, error)
 }
 
 // TokenSource is the credential a request mints tokens from, which
@@ -504,6 +526,9 @@ type Dependencies struct {
 	// ShareAttempts limits public share lookups per client address. Nil
 	// uses a process-local limiter.
 	ShareAttempts *ratelimit.AttemptLimiter
+	// FeedAttempts limits unauthenticated public RSS feed lookups per client
+	// address. Nil uses a process-local limiter.
+	FeedAttempts *ratelimit.AttemptLimiter
 	// EreaderDeviceStore persists the e-reader devices users save. May be
 	// nil; users then have none.
 	EreaderDeviceStore EreaderDeviceStore
@@ -558,6 +583,15 @@ type Handler struct {
 	actingAdminPolicy ActingAdminPolicy
 	// shareAttempts limits public share slug lookups (shares_handler.go).
 	shareAttempts *ratelimit.AttemptLimiter
+	// feedAttempts limits public RSS feed slug lookups (rss_handler.go).
+	feedAttempts *ratelimit.AttemptLimiter
+	// ownLoginLimiter is true when New constructed LoginLimiter itself and
+	// Close should stop its janitor goroutine.
+	ownLoginLimiter bool
+	closeOnce       sync.Once
+	closeCh         chan struct{}
+	batchSem        chan struct{}
+	batchWG         sync.WaitGroup
 }
 
 // SetStreamTelemetry wires local stream observation. A nil registry is a
@@ -575,15 +609,17 @@ func (h *Handler) SetDownloads(d Downloads) {
 // server's original ResponseWriter for sendfile and optional interface support.
 func SkipMediaCompression(r *http.Request) bool {
 	const (
-		apiSegment      = "api"
-		absSegment      = "abs"
-		downloadSegment = "download"
-		fileSegment     = "file"
-		itemsSegment    = "items"
-		publicSegment   = "public"
-		sessionSegment  = "session"
-		hlsSegment      = "hls"
-		shareSegment    = "share"
+		apiSegment       = "api"
+		absSegment       = "abs"
+		backupsSegment   = "backups"
+		downloadSegment  = "download"
+		fileSegment      = "file"
+		itemsSegment     = "items"
+		librariesSegment = "libraries"
+		publicSegment    = "public"
+		sessionSegment   = "session"
+		hlsSegment       = "hls"
+		shareSegment     = "share"
 	)
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		return false
@@ -601,6 +637,10 @@ func SkipMediaCompression(r *http.Request) bool {
 	case len(p) == 4 && p[0] == apiSegment && p[1] == itemsSegment && p[2] != "" && p[3] == downloadSegment:
 		return true
 	case len(p) == 5 && p[0] == absSegment && p[1] == apiSegment && p[2] == itemsSegment && p[3] != "" && p[4] == downloadSegment:
+		return true
+	case len(p) == 4 && p[0] == apiSegment && (p[1] == librariesSegment || p[1] == backupsSegment) && p[2] != "" && p[3] == downloadSegment:
+		return true
+	case len(p) == 5 && p[0] == absSegment && p[1] == apiSegment && (p[2] == librariesSegment || p[2] == backupsSegment) && p[3] != "" && p[4] == downloadSegment:
 		return true
 	case len(p) == 5 && p[0] == publicSegment && p[1] == sessionSegment && p[2] != "" && p[3] == "track" && p[4] != "":
 		return true
@@ -627,6 +667,13 @@ func SkipMediaCompression(r *http.Request) bool {
 	}
 }
 
+// ShareAttemptPolicy and FeedAttemptPolicy are the rate-limit policies for
+// unauthenticated public share and RSS feed slug lookups.
+var (
+	ShareAttemptPolicy = shareAttemptPolicy
+	FeedAttemptPolicy  = ratelimit.AttemptPolicy{MaxAttempts: 60, Window: 10 * time.Minute}
+)
+
 // New constructs an ABS Handler. Sensible defaults are applied for optional
 // fields (LoginLimiter, InstallID).
 //
@@ -639,17 +686,73 @@ func New(deps Dependencies) *Handler {
 	if deps.MediaStore == nil {
 		panic("abs.New: MediaStore is required")
 	}
+	ownLoginLimiter := false
 	if deps.LoginLimiter == nil {
 		deps.LoginLimiter = NewLoginLimiter()
+		ownLoginLimiter = true
 	}
 	if deps.InstallID == nil {
 		deps.InstallID = func() string { return "silo.audiobooks" }
 	}
 	shareAttempts := deps.ShareAttempts
 	if shareAttempts == nil {
-		shareAttempts = ratelimit.NewMemoryAttemptLimiter(shareAttemptPolicy)
+		shareAttempts = ratelimit.NewMemoryAttemptLimiter(ShareAttemptPolicy)
 	}
-	return &Handler{deps: deps, shareAttempts: shareAttempts}
+	feedAttempts := deps.FeedAttempts
+	if feedAttempts == nil {
+		feedAttempts = ratelimit.NewMemoryAttemptLimiter(FeedAttemptPolicy)
+	}
+	return &Handler{
+		deps:            deps,
+		shareAttempts:   shareAttempts,
+		feedAttempts:    feedAttempts,
+		ownLoginLimiter: ownLoginLimiter,
+		closeCh:         make(chan struct{}),
+		batchSem:        make(chan struct{}, 2),
+	}
+}
+
+// batchContext returns a context bounded by timeout that is also canceled when
+// the handler closes.
+func (h *Handler) batchContext(timeout time.Duration) (context.Context, context.CancelFunc) {
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	if h.closeCh == nil {
+		return ctx, cancel
+	}
+	stop := make(chan struct{})
+	go func() {
+		select {
+		case <-h.closeCh:
+			cancel()
+		case <-stop:
+		case <-ctx.Done():
+		}
+	}()
+	return ctx, func() {
+		close(stop)
+		cancel()
+	}
+}
+
+// Close stops background resources owned by the handler: the Socket.IO server,
+// any self-constructed LoginLimiter, and in-flight background batch operations.
+// Safe to call multiple times.
+func (h *Handler) Close() {
+	if h == nil {
+		return
+	}
+	h.closeOnce.Do(func() {
+		if h.closeCh != nil {
+			close(h.closeCh)
+		}
+		if closer, ok := h.deps.SocketIO.(interface{ Close() }); ok {
+			closer.Close()
+		}
+		if h.ownLoginLimiter && h.deps.LoginLimiter != nil {
+			h.deps.LoginLimiter.Stop()
+		}
+		h.batchWG.Wait()
+	})
 }
 
 // SetSocketServer mounts srv at the Socket.IO paths and publishes the
@@ -678,7 +781,9 @@ type ctxAuth struct {
 	// PINRevision is the token's pin_rev claim; nil when it has none.
 	PINRevision *int64
 	JTI         string
-	Token       string // raw bearer token
+	// FamilyID is the sign-in family persisted on the access token's row.
+	FamilyID string
+	Token    string // raw bearer token
 	// APIKeyID is the Silo API key the request signed in with; 0 for an
 	// ABS token.
 	APIKeyID int64
@@ -725,6 +830,46 @@ func (h *Handler) sessionOwnerAccess(ctx context.Context, userID, profileID stri
 	}
 	access, _, err := h.deps.AccessResolver.ResolveABSOwnerAccess(ctx, userID, profileID)
 	return access, err
+}
+
+// sessionPlaybackOwnerAccess resolves the playback session owner's current
+// access and additionally checks that the sign-in family or API key that
+// opened the playback session has not been revoked or deleted since.
+func (h *Handler) sessionPlaybackOwnerAccess(ctx context.Context, sess ABSPlaybackSession) (catalog.AccessFilter, error) {
+	access, err := h.sessionOwnerAccess(ctx, sess.UserID, sess.ProfileID)
+	if err != nil {
+		return catalog.AccessFilter{}, err
+	}
+	if err := h.verifySessionCredentialActive(ctx, sess); err != nil {
+		return catalog.AccessFilter{}, err
+	}
+	return access, nil
+}
+
+func (h *Handler) verifySessionCredentialActive(ctx context.Context, sess ABSPlaybackSession) error {
+	store, ok := h.deps.TokenStore.(SignInFamilyStore)
+	if !ok {
+		return nil
+	}
+	var (
+		active bool
+		err    error
+	)
+	switch {
+	case sess.SignInFamilyID != "":
+		active, err = store.IsSignInFamilyActive(ctx, sess.UserID, sess.ProfileID, sess.SignInFamilyID)
+	case sess.APIKeyID > 0:
+		active, err = store.IsAPIKeyActive(ctx, sess.APIKeyID)
+	default:
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !active {
+		return ErrOwnerUnavailable
+	}
+	return nil
 }
 
 func (h *Handler) accessFilterFromRequest(r *http.Request) (catalog.AccessFilter, bool, error) {
@@ -778,7 +923,7 @@ func (h *Handler) bearerAuth(next http.Handler) http.Handler {
 			h.apiKeyAuth(w, r, raw, next)
 			return
 		}
-		claims, err := h.checkAccessJWT(r.Context(), raw)
+		claims, familyID, err := h.checkAccessJWT(r.Context(), raw)
 		switch {
 		case errors.Is(err, errTokenRefused):
 			slog.DebugContext(r.Context(), "abs bearerAuth: token refused", "component", "audiobooks", "err", err, "path", r.URL.Path)
@@ -792,8 +937,8 @@ func (h *Handler) bearerAuth(next http.Handler) http.Handler {
 			writeABSStatus(w, http.StatusServiceUnavailable)
 			return
 		case err != nil:
-			slog.ErrorContext(r.Context(), "abs bearerAuth: jwt secret fetch failed", "component", "audiobooks", "err", err, "path", r.URL.Path)
-			writeABSStatus(w, http.StatusInternalServerError)
+			slog.ErrorContext(r.Context(), "abs bearerAuth: token verification failed", "component", "audiobooks", "err", err, "path", r.URL.Path)
+			writeABSStatus(w, http.StatusServiceUnavailable)
 			return
 		}
 		if !h.verifyTokenProfile(w, r, claims, unauthorized) {
@@ -805,6 +950,7 @@ func (h *Handler) bearerAuth(next http.Handler) http.Handler {
 			ProfileID:   claims.ProfileID,
 			PINRevision: claims.PINRevision,
 			JTI:         claims.JTI,
+			FamilyID:    familyID,
 			Token:       raw,
 		})
 		next.ServeHTTP(w, r.WithContext(ctx))
@@ -826,41 +972,44 @@ var (
 // the same principal. A refusal wraps errTokenRefused with its reason; any
 // other error means the check could not run. The token's profile is checked
 // separately (ProfileVerifier).
-func (h *Handler) checkAccessJWT(ctx context.Context, raw string) (*Claims, error) {
+func (h *Handler) checkAccessJWT(ctx context.Context, raw string) (*Claims, string, error) {
 	if h.deps.Config == nil || h.deps.TokenStore == nil {
-		return nil, errAuthNotConfigured
+		return nil, "", errAuthNotConfigured
 	}
 	secret, err := h.deps.Config.JWTSecret(ctx)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	claims, err := ParseToken(secret, raw)
 	if errors.Is(err, jwt.ErrTokenExpired) {
-		return nil, errTokenExpired
+		return nil, "", errTokenExpired
 	}
 	if err != nil {
-		return nil, fmt.Errorf("%w: parse: %w", errTokenRefused, err)
+		return nil, "", fmt.Errorf("%w: parse: %w", errTokenRefused, err)
 	}
 	if claims.Type != tokenTypeAccess {
-		return nil, fmt.Errorf("%w: token type %q", errTokenRefused, claims.Type)
+		return nil, "", fmt.Errorf("%w: token type %q", errTokenRefused, claims.Type)
 	}
 	row, err := h.deps.TokenStore.GetTokenByJTI(ctx, claims.JTI)
 	if err != nil {
-		return nil, fmt.Errorf("%w: jti %s lookup: %w", errTokenRefused, claims.JTI, err)
+		if errors.Is(err, ErrNotFound) {
+			return nil, "", fmt.Errorf("%w: jti %s lookup: %w", errTokenRefused, claims.JTI, err)
+		}
+		return nil, "", fmt.Errorf("jti %s lookup: %w", claims.JTI, err)
 	}
 	switch {
 	case row.RevokedAt != nil:
-		return nil, fmt.Errorf("%w: jti %s revoked", errTokenRefused, claims.JTI)
+		return nil, "", fmt.Errorf("%w: jti %s revoked", errTokenRefused, claims.JTI)
 	case row.UserID != "" && row.UserID != claims.UserID:
-		return nil, fmt.Errorf("%w: jti %s user mismatch", errTokenRefused, claims.JTI)
+		return nil, "", fmt.Errorf("%w: jti %s user mismatch", errTokenRefused, claims.JTI)
 	case row.ProfileID != "" && row.ProfileID != claims.ProfileID:
-		return nil, fmt.Errorf("%w: jti %s profile mismatch", errTokenRefused, claims.JTI)
+		return nil, "", fmt.Errorf("%w: jti %s profile mismatch", errTokenRefused, claims.JTI)
 	case row.Type != "" && row.Type != tokenTypeAccess:
-		return nil, fmt.Errorf("%w: persisted token type %q", errTokenRefused, row.Type)
+		return nil, "", fmt.Errorf("%w: persisted token type %q", errTokenRefused, row.Type)
 	case !row.ExpiresAt.IsZero() && time.Now().After(row.ExpiresAt):
-		return nil, errTokenExpired
+		return nil, "", errTokenExpired
 	}
-	return claims, nil
+	return claims, row.FamilyID, nil
 }
 
 // unauthorized answers 401 "Unauthorized", real ABS's refusal of a bearer.

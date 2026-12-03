@@ -302,7 +302,9 @@ func (h *Handler) mountAdminRoutes(r chi.Router, prefix string) {
 	r.Get(prefix+"/libraries/{libraryId}/podcast-titles", h.handlePodcastTitles)
 	r.Get(prefix+"/libraries/{libraryId}/opml", h.handleLibraryOPML)
 	r.Post(prefix+"/libraries/{libraryId}/remove-metadata", h.handleRemoveMetadataFiles)
-	r.Get(prefix+"/libraries/{libraryId}/download", h.handleLibraryDownload)
+	libDownload := prefix + "/libraries/{libraryId}/download"
+	r.Get(libDownload, observeABS(h.telemetry, http.MethodGet, libDownload, h.handleLibraryDownload))
+	r.Head(libDownload, observeABS(h.telemetry, http.MethodHead, libDownload, h.handleLibraryDownload))
 	// Tags and genres.
 	r.Get(prefix+"/tags", h.handleListTags)
 	r.Post(prefix+"/tags/rename", h.handleRenameTag)
@@ -332,6 +334,7 @@ func (h *Handler) mountAdminRoutes(r chi.Router, prefix string) {
 	r.Patch(prefix+"/backups/path", h.handleUpdateBackupPath)
 	r.Delete(prefix+"/backups/{id}", h.handleDeleteBackup)
 	r.Get(prefix+"/backups/{id}/download", h.handleDownloadBackup)
+	r.Head(prefix+"/backups/{id}/download", h.handleDownloadBackup)
 	r.Get(prefix+"/backups/{id}/apply", h.handleApplyBackup)
 	// Notifications and email.
 	r.Get(prefix+"/notifications", h.handleGetNotifications)

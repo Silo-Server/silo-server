@@ -89,14 +89,14 @@ func TestSocketEventsFollowSocketAuthority(t *testing.T) {
 
 	mark = len(c.pub.messages())
 	c.expect(http.MethodPost, "/api/session/"+play.ID+"/close", `{"currentTime":140,"timeListened":5}`, http.StatusOK, "OK")
-	closed := since(mark)
-	if got, want := eventNames(closed), []string{socketItemProgressUpdated, socketStreamUpdate, socketSessionClosed}; !slices.Equal(got, want) {
+	closed := c.pub.waitForCount(t, mark+3)[mark:]
+	if got, want := eventNames(closed), []string{socketItemProgressUpdated, socketSessionClosed, socketStreamUpdate}; !slices.Equal(got, want) {
 		t.Fatalf("close published %v; want %v", got, want)
 	}
-	assertStreamUpdate(t, closed[1].Data, play.ID)
-	if closed[2].To != self || string(closed[2].Data) != `"`+play.ID+`"` {
-		t.Fatalf("user_session_closed = %+v; want the session id to the profile", closed[2])
+	if closed[1].To != self || string(closed[1].Data) != `"`+play.ID+`"` {
+		t.Fatalf("user_session_closed = %+v; want the session id to the profile", closed[1])
 	}
+	assertStreamUpdate(t, closed[2].Data, play.ID)
 
 	// Hiding a progress row reports the change once; hiding it again, like
 	// ABS, reports nothing.

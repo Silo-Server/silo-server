@@ -588,13 +588,28 @@ func (s *hlsStreams) noteExecutor(sid string, executor HLSExecutor) {
 // any: the card is deleted, so the node cannot rebuild it, and the node is
 // told to stop.
 func (s *hlsStreams) stopRemote(ctx context.Context, sid string) {
+	s.stopRemoteSession(ctx, ABSPlaybackSession{ID: sid})
+}
+
+// stopRemoteSession stops a closed or deleted session's remote HLS transcode,
+// using sess.TranscodeNodeURL directly when available (for deleted rows) and
+// otherwise looking up the row. Always deletes any recipe card and releases
+// the planner reservation.
+func (s *hlsStreams) stopRemoteSession(ctx context.Context, sess ABSPlaybackSession) {
 	if s.nodes == nil {
 		return
 	}
-	sess, err := s.store.GetTranscodePlaybackSession(ctx, sid)
-	if err != nil || !sess.Executor.Remote() {
-		return
+	nodeURL := sess.TranscodeNodeURL
+	if nodeURL == "" && s.store != nil {
+		if row, err := s.store.GetTranscodePlaybackSession(ctx, sess.ID); err == nil && row.Executor.Remote() {
+			nodeURL = row.Executor.NodeURL
+		}
 	}
-	s.tm.StopRemoteTranscode(hlsTransportID(sid), sess.Executor.NodeURL)
-	s.releaseReservation(sid)
+	if nodeURL != "" {
+		s.tm.StopRemoteTranscode(hlsTransportID(sess.ID), nodeURL)
+	}
+	if s.nodes.Recipes != nil {
+		_ = s.nodes.Recipes.Delete(ctx, hlsTransportID(sess.ID))
+	}
+	s.releaseReservation(sess.ID)
 }
