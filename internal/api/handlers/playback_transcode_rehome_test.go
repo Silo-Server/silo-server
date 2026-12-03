@@ -572,7 +572,9 @@ func TestRelayMoveKeepsTheKeyframePlaylist(t *testing.T) {
 // TestRelayMoveRequiresTheKeyframePlan pins that a move of a planned session
 // gives the new node the session's timeline and refuses a node that
 // understood the keyframe playlist but didn't plan it: it would serve
-// FFmpeg's playlist under the planned one the player holds.
+// FFmpeg's playlist under the planned one the player holds. With no executor
+// left that serves the plan, the session ends (410) rather than answer a 502
+// the player would retry into the same refusals.
 func TestRelayMoveRequiresTheKeyframePlan(t *testing.T) {
 	unplanned := newFakeRehomeNode(t, false)
 	unplanned.keyframeEcho = true
@@ -594,8 +596,8 @@ func TestRelayMoveRequiresTheKeyframePlan(t *testing.T) {
 	card.KeyframePlaylist, card.KeyframePlanned, card.KeyframePlanTimeline = true, true, &timeline
 	f.token = f.handler.signSessionToken(*card, false)
 
-	if rr := f.segment("seg_00003.ts"); rr.Code == http.StatusOK {
-		t.Fatalf("status = %d, body = %q; want the node that didn't plan refused", rr.Code, rr.Body.String())
+	if rr := f.segment("seg_00003.ts"); rr.Code != http.StatusGone || !strings.Contains(rr.Body.String(), playbackSessionEndedErrorCode) {
+		t.Fatalf("status = %d, body = %q; want the node that didn't plan refused and the session ended", rr.Code, rr.Body.String())
 	}
 	start := unplanned.lastStart()
 	if unplanned.starts.Load() != 1 || start.KeyframePlanTimeline == nil || *start.KeyframePlanTimeline != timeline {

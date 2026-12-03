@@ -279,7 +279,11 @@ func resolveCopyPlan(ctx context.Context, opts TranscodeOpts) (*copySegmentPlan,
 				return plan, nil
 			}
 			if rec.durationsOnly() {
-				return migrateCopyPlanRecord(ctx, opts, path, rec.Durations)
+				plan, err := migrateCopyPlanRecord(ctx, opts, path, rec.Durations)
+				if plan != nil {
+					keepCarriedTimeline(path, plan, opts)
+				}
+				return plan, err
 			}
 		}
 		if mustPlan {

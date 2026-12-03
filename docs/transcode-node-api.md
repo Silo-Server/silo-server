@@ -64,16 +64,21 @@ changes. The session's recipe keeps the position its first run started from,
 the beginning or the resume's, so a rebuilt session plans the same segments.
 
 A node reports a planned session's timeline as `keyframe_plan_timeline` in
-the start response, in seconds: the offset its first run set, which a ready
-start has. The API records it with `keyframe_planned` in the session's recipe
-and its stream token. When the API moves a planned transport to another node,
-the start request carries `keyframe_plan_timeline`, so the new node's plan
-shifts every run onto that timeline instead of letting its own first run set
-it, and its segments line up with the ones the player already has. The API
-refuses a node that answers the move without `keyframe_planned`, as it refuses
-one that drops another attestation: such a node serves FFmpeg's playlist under
-the planned one the player holds. Older nodes ignore the request field and
-omit the response field.
+the start response, in seconds: the offset its runs use, which a ready start
+has (a moved session's is the one its start carried). The API records it with
+`keyframe_planned` in the session's recipe and its stream token; a session the
+API runs itself records its own. When the API moves a planned transport to
+another node, the start request carries `keyframe_plan_timeline`, so the new
+node's plan shifts every run onto that timeline instead of letting its own
+first run set it, and its segments line up with the ones the player already
+has. The API refuses a node that answers the move without `keyframe_planned`,
+or without the carried timeline, as it refuses one that drops another
+attestation: such a node serves FFmpeg's playlist under the planned one the
+player holds, or segments a B-frame delay off. Older nodes ignore the request
+field and omit the response field, so a session that recorded a timeline
+can't move to one. When no executor serves the plan, the segment request that
+found the node gone gets `410 playback_session_ended`, as a rebuild that can't
+plan does, instead of a 502 that would repeat the refused move on every retry.
 
 `playback.copy_keyframe_playlist` covers copies packaged as fMP4. A second
 setting, `playback.copy_keyframe_playlist_mpegts`, also off by default, asks the

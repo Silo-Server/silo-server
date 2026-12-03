@@ -4325,13 +4325,21 @@ func (s *TranscodeSession) Opts() TranscodeOpts {
 // moved the current run, so its recipe starts where its first run did: from
 // the beginning, or at a resume's origin. The rebuild plans the same segments
 // again, and a segment request restarts FFmpeg at the player's position.
+// Once a run has set the plan's timeline, the recipe carries it too, so a
+// rebuild without this directory's plan record lines its segments up with
+// the ones the player has.
 func (s *TranscodeSession) RecipeOpts() TranscodeOpts {
+	// The assembler has its own lock; read it outside s.mu.
+	timeline := s.KeyframePlanTimeline()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	opts := s.opts
 	if s.copyPlan != nil {
 		opts.SeekSeconds, opts.StartSegmentNumber = s.planResumeSeconds, 0
 		opts.StreamOriginSeconds, opts.CopySeekAnchorResolved = s.planStreamOrigin, s.planSeekAnchorResolved
+		if timeline != nil {
+			opts.KeyframePlanTimeline = timeline
+		}
 	}
 	return opts
 }
