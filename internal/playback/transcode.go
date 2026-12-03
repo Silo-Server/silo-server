@@ -100,13 +100,6 @@ type TranscodeOpts struct {
 	// resolved origin. It is durable because a reconstructed session must
 	// keep serving the playlist the player already has.
 	KeyframePlaylist bool
-	// KeyframePlaylistMPEGTS lets KeyframePlaylist plan a copy packaged as
-	// MPEG-TS (CopyVideoMPEGTS), which an fMP4 plan request alone doesn't:
-	// MPEG-TS plans have their own setting, and an API server from before
-	// them asks for keyframe_playlist on every copy, so without this field an
-	// upgraded node would plan MPEG-TS copies that setting never allowed. It
-	// is durable so a rebuild plans as the first start did.
-	KeyframePlaylistMPEGTS bool
 	// KeyframePlanned reports that the session serves a keyframe plan, which
 	// KeyframePlaylist only asks for: a copy that can't be planned keeps
 	// FFmpeg's playlist. StartTranscode sets it from the plan it resolved,
