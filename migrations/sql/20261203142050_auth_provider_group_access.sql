@@ -54,6 +54,25 @@ ALTER TABLE users
     ADD COLUMN access_group_assignment_pending BOOLEAN NOT NULL DEFAULT false;
 
 -- +goose Down
+-- Before the tables that track them go, move every account the rules manage
+-- (an unpinned user account linked to an installation whose mapping is on or
+-- releasing) to that mapping's fallback group, so a downgrade leaves no
+-- provider-granted access group that nothing tracks any longer.
+UPDATE users u
+SET access_group_id = released.fallback_access_group_id,
+    access_policy_revision = u.access_policy_revision + 1,
+    updated_at = NOW()
+FROM (
+    SELECT DISTINCT ON (i.user_id) i.user_id, m.fallback_access_group_id
+    FROM plugin_auth_identities i
+    JOIN plugin_auth_group_mappings m ON m.plugin_installation_id = i.plugin_installation_id
+    WHERE m.state IN ('on', 'releasing')
+    ORDER BY i.user_id, m.plugin_installation_id
+) released
+WHERE u.id = released.user_id
+    AND u.role = 'user'
+    AND NOT u.access_group_pinned
+    AND u.access_group_id IS DISTINCT FROM released.fallback_access_group_id;
 ALTER TABLE users
     DROP COLUMN IF EXISTS access_group_assignment_pending,
     DROP COLUMN IF EXISTS access_group_pinned;
