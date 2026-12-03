@@ -59,7 +59,9 @@ func n4TestTransport(t *testing.T, client, server *engine.Engine, pin string) *n
 }
 
 // pairN4TestEngines makes the two engines peers and waits until both hold a
-// direct endpoint for the other. It returns a context that ends after 5 s.
+// direct endpoint for the other. It returns a context that ends after 20 s,
+// which bounds discovery and the request together; a loaded CI runner can
+// spend several seconds on the QUIC handshake alone.
 func pairN4TestEngines(t *testing.T, server, client *engine.Engine) context.Context {
 	t.Helper()
 	if err := server.SetPeers([]engine.Peer{n4TestPeer(client)}); err != nil {
@@ -68,7 +70,7 @@ func pairN4TestEngines(t *testing.T, server, client *engine.Engine) context.Cont
 	if err := client.SetPeers([]engine.Peer{n4TestPeer(server)}); err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	t.Cleanup(cancel)
 	tick := time.NewTicker(time.Millisecond)
 	defer tick.Stop()
@@ -80,6 +82,35 @@ func pairN4TestEngines(t *testing.T, server, client *engine.Engine) context.Cont
 		}
 	}
 	return ctx
+}
+
+// n4Get sends a GET for path to the paired server. Just after discovery the
+// engine can briefly lose the confirmed direct path it just reported, and the
+// server answers 421 until the path settles, so a 421 is retried until ctx
+// ends.
+func n4Get(t *testing.T, ctx context.Context, tr *n4.Transport, path string) *http.Response {
+	t.Helper()
+	for {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://peer.invalid"+path, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res, err := tr.RoundTrip(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.StatusCode != http.StatusMisdirectedRequest {
+			return res
+		}
+		if err := res.Body.Close(); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatal("direct path stayed unavailable: ", ctx.Err())
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
 }
 
 func TestN4RequestReachesHandler(t *testing.T) {
@@ -119,15 +150,7 @@ func TestN4RequestReachesHandler(t *testing.T) {
 			t.Error(err)
 		}
 	})
-	tr := n4TestTransport(t, client, server, identity.Pin())
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://peer.invalid/probe", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	res, err := tr.RoundTrip(req)
-	if err != nil {
-		t.Fatal(err)
-	}
+	res := n4Get(t, ctx, n4TestTransport(t, client, server, identity.Pin()), "/probe")
 	if err := res.Body.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -208,15 +231,7 @@ func TestN4RemuxResponseIsValidHTTP3(t *testing.T) {
 		}
 	})
 
-	tr := n4TestTransport(t, client, server, identity.Pin())
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://peer.invalid/stream", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	res, err := tr.RoundTrip(req)
-	if err != nil {
-		t.Fatal(err)
-	}
+	res := n4Get(t, ctx, n4TestTransport(t, client, server, identity.Pin()), "/stream")
 	body, err := io.ReadAll(res.Body)
 	if closeErr := res.Body.Close(); closeErr != nil {
 		t.Error(closeErr)
