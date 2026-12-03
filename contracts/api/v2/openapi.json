@@ -270363,9 +270363,6 @@
           "keyframe_playlist": {
             "type": "boolean"
           },
-          "keyframe_playlist_mpegts": {
-            "type": "boolean"
-          },
           "media_file_id": {
             "format": "int64",
             "type": "integer"
@@ -271013,9 +271010,6 @@
             "type": "number"
           },
           "keyframe_playlist": {
-            "type": "boolean"
-          },
-          "keyframe_playlist_mpegts": {
             "type": "boolean"
           },
           "media_file_id": {

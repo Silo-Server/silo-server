@@ -1139,6 +1139,7 @@ func TestPrepareRemoteTransportV3RefusesUnattestedMPEGTSCopy(t *testing.T) {
 						SessionID: startRequest.SessionID, Status: "started",
 						CopyFMP4RecipeVersion: startRequest.CopyFMP4RecipeVersion,
 						CopyVideoMPEGTS:       attests && startRequest.CopyVideoMPEGTS,
+						KeyframePlaylist:      startRequest.KeyframePlaylist,
 					})
 				case r.Method == http.MethodDelete:
 					stopRequests++
@@ -1168,6 +1169,11 @@ func TestPrepareRemoteTransportV3RefusesUnattestedMPEGTSCopy(t *testing.T) {
 			)
 			if !startRequest.CopyVideoMPEGTS {
 				t.Fatalf("remote start did not request MPEG-TS: %#v", startRequest)
+			}
+			// With playback.copy_keyframe_playlist off, as here, an MPEG-TS
+			// copy still asks for a keyframe plan.
+			if !startRequest.KeyframePlaylist {
+				t.Fatalf("remote MPEG-TS start did not ask for a keyframe playlist: %#v", startRequest)
 			}
 			if attests {
 				if transportErr != nil {

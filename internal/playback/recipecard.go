@@ -134,7 +134,6 @@ type RecipeCard struct {
 	VideoRange                 string                 `json:"video_range,omitempty"`
 	CopyVideoMPEGTS            bool                   `json:"copy_video_mpegts,omitempty"`
 	KeyframePlaylist           bool                   `json:"keyframe_playlist,omitempty"`
-	KeyframePlaylistMPEGTS     bool                   `json:"keyframe_playlist_mpegts,omitempty"`
 	KeyframePlanned            bool                   `json:"keyframe_planned,omitempty"`
 	KeyframePlanResume         bool                   `json:"keyframe_plan_resume,omitempty"`
 	KeyframePlanTimeline       *float64               `json:"keyframe_plan_timeline,omitempty"`
@@ -302,7 +301,6 @@ func NewRecipeCard(userID int, profileID string, mediaFileID int, transcodeNodeU
 		VideoRange:                 opts.VideoRange,
 		CopyVideoMPEGTS:            opts.CopyVideoMPEGTS,
 		KeyframePlaylist:           opts.KeyframePlaylist,
-		KeyframePlaylistMPEGTS:     opts.KeyframePlaylistMPEGTS,
 		KeyframePlanned:            opts.KeyframePlanned,
 		KeyframePlanResume:         opts.KeyframePlanResume,
 		KeyframePlanTimeline:       opts.KeyframePlanTimeline,
@@ -420,7 +418,6 @@ func (c RecipeCard) TranscodeOpts(outputDir, ffmpegPath string, logSink FFmpegLo
 		VideoRange:                 c.VideoRange,
 		CopyVideoMPEGTS:            c.CopyVideoMPEGTS,
 		KeyframePlaylist:           c.KeyframePlaylist,
-		KeyframePlaylistMPEGTS:     c.KeyframePlaylistMPEGTS,
 		KeyframePlanned:            c.KeyframePlanned,
 		KeyframePlanResume:         c.KeyframePlanResume,
 		KeyframePlanTimeline:       c.KeyframePlanTimeline,
@@ -560,7 +557,6 @@ func (c RecipeCard) ToClaims() streamtoken.Claims {
 		VideoRange:                 c.VideoRange,
 		CopyVideoMPEGTS:            c.CopyVideoMPEGTS,
 		KeyframePlaylist:           c.KeyframePlaylist,
-		KeyframePlaylistMPEGTS:     c.KeyframePlaylistMPEGTS,
 		KeyframePlanned:            c.KeyframePlanned,
 		KeyframePlanTimeline:       c.KeyframePlanTimeline,
 		KeyframePlanResume:         c.KeyframePlanResume,
@@ -704,7 +700,6 @@ func RecipeCardFromClaims(c *streamtoken.Claims) RecipeCard {
 		VideoRange:                    c.VideoRange,
 		CopyVideoMPEGTS:               c.CopyVideoMPEGTS,
 		KeyframePlaylist:              c.KeyframePlaylist,
-		KeyframePlaylistMPEGTS:        c.KeyframePlaylistMPEGTS,
 		KeyframePlanned:               c.KeyframePlanned,
 		KeyframePlanTimeline:          c.KeyframePlanTimeline,
 		KeyframePlanResume:            c.KeyframePlanResume,
