@@ -4467,7 +4467,8 @@ func (s *TranscodeSession) RestartSegment(ctx context.Context, segNum int) (Segm
 // segment or is about to write it, the request waits for it instead of
 // replacing that run: two requests for nearby segments far ahead must not
 // restart one after the other, each discarding the other's run. A zero
-// seenGeneration always restarts.
+// seenGeneration restarts unless a planned session already has the segment
+// assembled on disk.
 func (s *TranscodeSession) RestartSegmentSince(ctx context.Context, segNum int, seenGeneration time.Time) (SegmentRecoveryTarget, bool, error) {
 	// A request can wait on the lifecycle lock behind another restart, and a
 	// player that seeks again abandons it. Restarting for it would move FFmpeg
