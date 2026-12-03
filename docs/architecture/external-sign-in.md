@@ -294,9 +294,10 @@ turned back on before that statement, keeps the rules on. Unlinking an account's
 a mapped provider moves that account to the fallback group the same way.
 An account that another installation's mapping assigns (on, with its
 provider active) through an identity linked to it gets that mapping's group
-instead of the fallback, so the release of a provider switched away from can't
-undo a placement by the one that replaced it or leave a tier the new rules
-don't grant. Pinned accounts keep their group throughout.
+instead of the fallback (that mapping's fallback group while it waits for a
+source change to be confirmed), so the release of a provider switched away
+from can't undo a placement by the one that replaced it or leave a tier the
+new rules don't grant. Pinned accounts keep their group throughout.
 
 **Lifecycle.** Deleting an access group that a mapping uses as a rule target
 or fallback is refused, naming the plugin (409). A backup restore carries the

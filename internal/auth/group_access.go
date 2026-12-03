@@ -86,14 +86,17 @@ func releasesSQL(alias string) string {
 
 // assigningIdentitiesSQL selects (installation, identity) for the
 // identities of account userCol at installations other than installationCol
-// whose mapping assigns (on, with an active provider). A release hands such
-// an account to that mapping (placeElsewhere), so the release of a provider
-// switched away from can't undo the placement by the one that replaced it.
+// whose mapping assigns (on, with an active provider), while the mapping of
+// installationCol doesn't. A release hands such an account to that mapping
+// (placeElsewhere), so the release of a provider switched away from can't
+// undo the placement by the one that replaced it.
 func assigningIdentitiesSQL(userCol, installationCol string) string {
 	return `SELECT oi.plugin_installation_id, oi.id FROM plugin_auth_identities oi
 		JOIN plugin_auth_group_mappings om ON om.plugin_installation_id = oi.plugin_installation_id
 		WHERE oi.user_id = ` + userCol + ` AND oi.plugin_installation_id <> ` + installationCol + `
-			AND om.state = 'on' AND ` + mappingProviderActiveSQL("om")
+			AND om.state = 'on' AND ` + mappingProviderActiveSQL("om") + `
+			AND NOT EXISTS (SELECT 1 FROM plugin_auth_group_mappings xm WHERE xm.plugin_installation_id = ` + installationCol + `
+				AND xm.state = 'on' AND ` + mappingProviderActiveSQL("xm") + `)`
 }
 
 // releases reports releasesSQL for a loaded mapping.
@@ -184,6 +187,10 @@ type groupSyncInput struct {
 	// created it in the fallback group of the mapping it read without a lock
 	// (createAccount).
 	Created, CreatedInFallback bool
+	// HandedOver: another provider's release handed the account to these
+	// rules (placeElsewhere). Like a created account, it holds no tier from
+	// them to keep.
+	HandedOver bool
 }
 
 // groupMembershipRequired reports whether the identity's account takes its
@@ -290,10 +297,11 @@ func applyProviderAccessGroup(ctx context.Context, tx pgx.Tx, user *models.User,
 			// The provider now reads groups from another namespace, so its
 			// ids can't be compared with the rules. Keep every group as it
 			// is until an administrator confirms the new source. An account
-			// the provider creates meanwhile gets the current fallback group.
+			// the provider creates, or another provider's release hands over,
+			// meanwhile gets the current fallback group.
 			slog.WarnContext(ctx, "provider group source differs from the one the rules were written for; access groups are left as they are",
 				"component", "auth", auditInstallationID, in.InstallationID, auditUserID, user.ID)
-			if !in.Created {
+			if !in.Created && !in.HandedOver {
 				return nil, nil, nil
 			}
 			decision.GroupID = m.FallbackGroupID
@@ -400,7 +408,7 @@ func releaseToFallback(ctx context.Context, tx pgx.Tx, user *models.User, instal
 // placement takes, so this reads any mapping turned on or placement committed
 // before it; it takes that mapping's row, so the caller must hold none.
 func placeElsewhere(ctx context.Context, tx pgx.Tx, user *models.User, installationID int, method string) (bool, *auditEvent, error) {
-	in := groupSyncInput{Method: method}
+	in := groupSyncInput{Method: method, HandedOver: true}
 	err := tx.QueryRow(ctx, assigningIdentitiesSQL("$1", "$2")+` ORDER BY oi.id LIMIT 1`, user.ID, installationID).
 		Scan(&in.InstallationID, &in.IdentityID)
 	if errors.Is(err, pgx.ErrNoRows) {
