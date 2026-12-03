@@ -81,7 +81,11 @@ version is the session's file. A version counts only while it serves the
 target (`catalog.ServedEpisodeFilesSQL` for episodes, so a multi-episode file
 counts as the version picker does) and passes the viewer's file access
 (`catalog.MediaFileAccessSQL`: library access and quality ceiling). Series and
-seasons have no versions (a check constraint).
+seasons have no versions (a check constraint). The snapshot names the library
+and the library folder that holds the file (the longest of the library's
+paths that is the file's path or a parent of it at a `/` boundary), for a
+tracker plugin that maps folders to its own groups; filing fills both from the
+file for a snapshot taken before they were recorded.
 
 ## Access
 
@@ -187,10 +191,29 @@ starve a slow tracker's sync.
   servers never work on one issue at once. Every result write is fenced on the
   token and on the connection still being enabled at the generation the pass
   bound.
-- **Filing.** `CreateIssue` carries the issue id, and plugins must return an
-  existing issue filed for it. The worker records `tracker_create_attempted`
-  under the lease before the call and clears it once the answer is recorded,
-  so a lost answer is never mistaken for no copy. A failure backs off from 5
+- **Filing.** `CreateIssue` carries a `filing_ref`, a random id kept for one
+  filing attempt with the report whose words it sends
+  (`filing_source_report_id`), and plugins must return an existing issue filed
+  for it. The worker records both and `tracker_create_attempted` under the
+  lease before the call and clears the attempt once the answer is recorded,
+  so a lost answer is never mistaken for no copy. A new `filing_ref` starts
+  only once the tracker confirmed the attempt left none (`FindIssue` answered
+  `not_found`, or `unsupported_target`), so a fence a tracker keeps for a
+  settled ref never blocks a later filing. A create resent while
+  `tracker_create_attempted` still holds (no answer, or `retry` without
+  `nothing_filed`) carries `filing_unconfirmed`, so a tracker whose create
+  isn't idempotent holds it instead of filing twice. A `retry` with
+  `nothing_filed` clears the attempt unless it resent an unconfirmed one; an
+  administrator's Retry always does. A `held` answer (the tracker can't take
+  it now and Silo mustn't resend it on its own) fails the issue at once for
+  that Retry. If the source report is withdrawn
+  before a create is confirmed, the attempt is settled first and the issue is
+  filed again from the report that is first now: a withdrawn report's words
+  are never sent. A category the plugin doesn't declare
+  (`IssueTrackerDescriptor.categories`) stays in Silo: intake gives such an
+  issue no connection, from the copy of what the plugin declares kept on the
+  connection row (refreshed each pass), and the worker checks again before
+  filing. A failure backs off from 5
   minutes to an hour, then fails for an administrator's Retry; an issue closed
   meanwhile never fails while a create may have landed, and keeps looking
   hourly instead, since Retry takes only open issues. A title the
@@ -223,6 +246,25 @@ starve a slow tracker's sync.
   Silo change still waiting to be sent. A tracker reopen that would collide
   with another open issue can't apply: the issue stays closed and Silo sends
   its status back.
+- **Generations.** A push also sends its generation and an operation id. A
+  tracker that declares `reports_status_generations` applies only the newest
+  and reports the newest it accepted (`status_generation`, 0 before any).
+  Then a lost answer is settled by the generation alone: once the tracker
+  holds the attempted generation the push landed, and a different status is
+  a change made in the tracker after it. A status reported with a generation
+  older than the last one Silo pushed predates that change and is ignored.
+- **Kept status.** A tracker that keeps a finished issue as it is (an
+  automated tracker's failed repair) answers a push `done` with the status it
+  kept. Silo records that as the tracker's status (`remote_status_seen`), so
+  reading it again is no change and never reopens an issue Silo closed.
+- **Notes.** A status read may carry the tracker's note for administrators
+  (`TrackerIssueState.note`), such as what an automated worker did. The sync
+  adds it to the timeline as an admins-only tracker entry when it differs from
+  the last one (`tracker_note`), in a transaction fenced on the lease; an empty
+  note changes nothing. The ten-minute window above applies only to trackers that report no
+  generation. A restore sets `tracker_generation_rebase` on filed issues: the
+  next push waits for a read of the tracker's generation, and a push still
+  wanted is renumbered above it.
 - **Sync** checks mirrored issues by id in rotation, the longest unchecked
   first, at most 100 a call, each at most every five minutes; an id the plugin
   leaves out records an error, as the SDK defines it. A closed issue is checked
@@ -239,4 +281,40 @@ starve a slow tracker's sync.
   the connection queues each of them at once, one past its retries too; a move
   only the plugin reports reaches one when it is next tried or sent again. Deleting a connection detaches its issues.
 
-Only status is mirrored. Comments stay in Silo.
+### Messages
+
+A plugin that declares `relays_messages` also exchanges comments. Two
+connection switches, both off until an administrator turns them on, govern it:
+`relay_comments` shares comments with the tracker, `show_tracker_messages`
+shows reporters the tracker's messages written for them.
+
+- **Out.** A reporter's comment written where the client said comments are
+  shared (`tracker_disclosure_shown`), the words of a report that joins an
+  issue, and a reply to every reporter are queued in
+  `media_issue_tracker_outbox`, in the transaction that writes them, numbered
+  per issue (`message_seq`). A reply to one report, "fixed for me" notes and
+  admin-only entries stay in Silo. A row holds no text: it points at its
+  source and is removed with it, so a withdrawn report or purged profile never
+  leaves Silo afterwards. Each row is bound to the connection and tracker
+  namespace it was queued for, and the relay switch is read again before each
+  send; turning sharing off, a namespace change or a detach cancels what is
+  queued. Rows go in order once the issue is filed (`next_message_at`), under
+  the issue's lease, ten per claim; one that fails temporarily holds the rest
+  until retried, and after eight tries it is shown as unconfirmed and the rest
+  go on. `PostMessage` is idempotent on the row id.
+- **In.** Synced issues are read in rotation with `GetMessages`, up to three
+  pages each a pass, from a cursor kept per issue. A page is written in one
+  transaction fenced on the lease: each message once
+  (`media_issue_tracker_inbound`, which outlives the timeline's cap of 200
+  tracker messages per issue), echoes of Silo's own comments dropped, text
+  cleaned and masked and cut to 2000 characters, the timeline entry
+  (author `tracker`, `author_name` the connection's name) and its notice
+  queued, and the cursor moved. Entries are for administrators unless
+  `show_tracker_messages` is on and the tracker marked the message
+  `reporter_visible`; reporters see such an entry as an administrator's reply.
+  A cursor the tracker no longer has resumes from the oldest message it keeps,
+  and administrators are told some messages expired.
+- **Scheduling.** HasWork, the claim of due work and the per-connection check
+  share one predicate: filing and pushes, status reads, comments due, and
+  messages due. Status work runs only when status is due, so a comment never
+  skips a status backoff.

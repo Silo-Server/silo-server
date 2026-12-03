@@ -53,6 +53,10 @@ var interruptedWork = []struct{ table, sql string }{
 	// Recommendations are rebuilt from the restored history and ratings,
 	// with the live server's embedding settings.
 	{"user_taste_profiles", `UPDATE user_taste_profiles SET stale_at = now() WHERE stale_at IS NULL AND $1 <> ''`},
+	// The live server may have sent the tracker status changes newer than the
+	// backup's: each filed issue reads the tracker's generation before its
+	// next push (issues.TrackerWorker).
+	{"media_issues", `UPDATE media_issues SET tracker_generation_rebase = true WHERE tracker_state = 'sent' AND $1 <> ''`},
 }
 
 // InterruptWork ends, in the restored database dbURL, the work interrupted

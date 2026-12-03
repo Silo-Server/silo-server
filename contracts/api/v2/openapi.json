@@ -15378,6 +15378,16 @@
             ],
             "type": "string"
           },
+          "relay_state": {
+            "description": "For a comment shared with the tracker: pending, sent, failed (the tracker refused it or Silo couldn't confirm it), or canceled (sharing stopped first). Absent when it was never shared",
+            "enum": [
+              "pending",
+              "sent",
+              "failed",
+              "canceled"
+            ],
+            "type": "string"
+          },
           "report_id": {
             "description": "Opaque identifier",
             "examples": [
@@ -15758,6 +15768,16 @@
           "profile_id": {
             "type": "string"
           },
+          "relay_state": {
+            "description": "For a report that joined an issue already filed: whether its words reached the tracker. Absent when they were never shared",
+            "enum": [
+              "pending",
+              "sent",
+              "failed",
+              "canceled"
+            ],
+            "type": "string"
+          },
           "reporter_name": {
             "type": "string"
           },
@@ -15882,6 +15902,13 @@
           "capability_id": {
             "type": "string"
           },
+          "categories": {
+            "description": "The issue categories the tracker's plugin last declared it takes; empty takes every one",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "config": {
             "additionalProperties": true,
             "description": "Stored settings the plugin's current connection form declares and doesn't mark secret; empty while the plugin is unavailable",
@@ -15942,6 +15969,14 @@
           "plugin_id": {
             "type": "string"
           },
+          "relay_comments": {
+            "description": "Comments are shared with the tracker: reporters' comments written knowing it, later reports' descriptions, and replies to every reporter",
+            "type": "boolean"
+          },
+          "relays_messages": {
+            "description": "The tracker's plugin exchanges messages, as it last declared",
+            "type": "boolean"
+          },
           "request_integration_id": {
             "description": "The request server whose URL and key this connection uses, when it borrows them",
             "examples": [
@@ -15956,6 +15991,10 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "show_tracker_messages": {
+            "description": "Reporters see the tracker's messages that it wrote for them; administrators always see every message",
+            "type": "boolean"
           }
         },
         "required": [
@@ -15970,6 +16009,10 @@
           "config",
           "secret_config_set",
           "match_by_email",
+          "relay_comments",
+          "show_tracker_messages",
+          "relays_messages",
+          "categories",
           "namespace",
           "last_check_at",
           "last_check_ok",
@@ -16024,10 +16067,18 @@
             "minLength": 1,
             "type": "string"
           },
+          "relay_comments": {
+            "description": "Share comments with the tracker; needs a tracker that relays messages",
+            "type": "boolean"
+          },
           "request_integration_id": {
             "description": "Borrow this request server's URL and key; it must belong to the same plugin. An empty string stops borrowing",
             "maxLength": 64,
             "type": "string"
+          },
+          "show_tracker_messages": {
+            "description": "Show reporters the tracker's messages written for them; needs a tracker that relays messages",
+            "type": "boolean"
           }
         },
         "required": [
@@ -16073,10 +16124,18 @@
             "maxLength": 100,
             "type": "string"
           },
+          "relay_comments": {
+            "description": "Share comments with the tracker; needs a tracker that relays messages",
+            "type": "boolean"
+          },
           "request_integration_id": {
             "description": "Borrow this request server's URL and key; it must belong to the same plugin. An empty string stops borrowing",
             "maxLength": 64,
             "type": "string"
+          },
+          "show_tracker_messages": {
+            "description": "Show reporters the tracker's messages written for them; needs a tracker that relays messages",
+            "type": "boolean"
           }
         },
         "type": "object"
@@ -16092,6 +16151,13 @@
           },
           "capability_id": {
             "type": "string"
+          },
+          "categories": {
+            "description": "The issue categories the tracker takes; empty takes every one. Issues in other categories stay on this server",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "connection_schema": {
             "$ref": "#/components/schemas/AdminPluginConfigSchema",
@@ -16109,6 +16175,10 @@
           },
           "plugin_id": {
             "type": "string"
+          },
+          "relays_messages": {
+            "description": "The tracker exchanges messages: only then may relay_comments and show_tracker_messages be on",
+            "type": "boolean"
           }
         },
         "required": [
@@ -16119,6 +16189,8 @@
           "api_key_optional",
           "base_url_optional",
           "matches_reporters_by_email",
+          "relays_messages",
+          "categories",
           "connection_schema"
         ],
         "type": "object"
@@ -43726,6 +43798,10 @@
             "maxLength": 2000,
             "minLength": 1,
             "type": "string"
+          },
+          "tracker_disclosure_shown": {
+            "description": "Set when the client told the viewer, where they wrote the comment, that comments are shared with the server's outside issue tracker (the report's comments_shared_with_tracker). Without it the comment stays on this server",
+            "type": "boolean"
           }
         },
         "required": [
@@ -43746,6 +43822,10 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "comments_shared_with_tracker": {
+            "description": "Comments on new issues, and the words of a report that joins an issue already filed, also go to the tracker; say so where people write them",
+            "type": "boolean"
           },
           "comments_supported": {
             "description": "POST /issues/{id}/comments adds a comment for the server's administrators",
@@ -43768,12 +43848,21 @@
               "unsupported"
             ],
             "type": "string"
+          },
+          "tracker_categories": {
+            "description": "The categories that go to the tracker when shared_with_tracker is true; empty means every category",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           }
         },
         "required": [
           "categories",
           "comments_supported",
           "shared_with_tracker",
+          "tracker_categories",
+          "comments_shared_with_tracker",
           "revision",
           "state",
           "allowed"
@@ -43793,6 +43882,10 @@
           "category": {
             "description": "video, audio, subtitles, metadata, version (wrong version or edition) or other; render an unknown value as other",
             "type": "string"
+          },
+          "comments_shared_with_tracker": {
+            "description": "Comments on this report go to the server's outside issue tracker as well as its administrators. Say so where the viewer writes one, and send tracker_disclosure_shown with the comment",
+            "type": "boolean"
           },
           "created_at": {
             "description": "RFC 3339 instant in UTC with millisecond precision",
@@ -43881,6 +43974,7 @@
           "version",
           "description",
           "playback_attached",
+          "comments_shared_with_tracker",
           "created_at",
           "updated_at",
           "resolved_at"

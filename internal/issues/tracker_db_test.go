@@ -6,10 +6,14 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 
 	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
 
@@ -36,8 +40,33 @@ type fakeTracker struct {
 	// ends every new external id.
 	failPush            bool
 	failFind            bool
+	failPost            bool
 	unsupportedCategory string
 	idSuffix            string
+	// relays declares relays_messages; categories the categories taken.
+	relays     bool
+	categories []string
+	messages   map[string][]*pluginv1.TrackerInboundMessage // external id -> messages
+	posted     []*pluginv1.TrackerMessage
+	// generations makes the tracker record status generations and report
+	// them; loseAnswer applies a status change and then fails its answer.
+	generations bool
+	loseAnswer  bool
+	gens        map[string]int64
+	// afterPush runs, with f.mu held, once a status change is applied.
+	afterPush func(externalID string)
+	// keep holds issues the tracker keeps as they are: a status change for
+	// one answers done and changes nothing, generation included.
+	keep map[string]bool
+	// notes is each issue's note for administrators. createRetry answers
+	// every create "retry", with nothingFiled when set; unconfirmed and
+	// versions record what each create carried.
+	notes        map[string]string
+	createRetry  bool
+	createHeld   bool
+	nothingFiled bool
+	unconfirmed  []bool
+	versions     []*pluginv1.TrackerVersion
 }
 
 func newFakeTracker() *fakeTracker {
@@ -46,8 +75,9 @@ func newFakeTracker() *fakeTracker {
 
 func (f *fakeTracker) info() TrackerInfo {
 	return TrackerInfo{PluginID: "example.tracker", CapabilityID: "board",
-		Descriptor: &pluginv1.IssueTrackerDescriptor{ApiKeyOptional: true, BaseUrlOptional: true},
-		Fields:     pluginsettings.Fields{Public: []string{"board"}, Secret: []string{"token"}}}
+		Descriptor: &pluginv1.IssueTrackerDescriptor{ApiKeyOptional: true, BaseUrlOptional: true,
+			RelaysMessages: f.relays, Categories: f.categories, ReportsStatusGenerations: f.generations},
+		Fields: pluginsettings.Fields{Public: []string{"board"}, Secret: []string{"token"}}}
 }
 
 func (f *fakeTracker) Trackers(context.Context) ([]TrackerInfo, error) {
@@ -96,6 +126,14 @@ func (f *fakeServers) move(id, baseURL string) {
 func (f *fakeTracker) CreateIssue(_ context.Context, req *pluginv1.CreateTrackerIssueRequest) (*pluginv1.CreateTrackerIssueResponse, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.unconfirmed = append(f.unconfirmed, req.GetIssue().GetFilingUnconfirmed())
+	f.versions = append(f.versions, req.GetIssue().GetVersion())
+	if f.createHeld {
+		return &pluginv1.CreateTrackerIssueResponse{Outcome: "held", Message: "Check the tracker.", NothingFiled: f.nothingFiled}, nil
+	}
+	if f.createRetry {
+		return &pluginv1.CreateTrackerIssueResponse{Outcome: "retry", NothingFiled: f.nothingFiled}, nil
+	}
 	if id, ok := f.bySilo[req.GetIssue().GetSiloIssueId()]; ok {
 		return &pluginv1.CreateTrackerIssueResponse{Outcome: "found", ExternalId: id, Status: f.issues[id]}, nil
 	}
@@ -136,7 +174,8 @@ func (f *fakeTracker) GetIssues(_ context.Context, req *pluginv1.GetTrackerIssue
 			out.States = append(out.States, &pluginv1.TrackerIssueState{ExternalId: id, Outcome: "missing"})
 			continue
 		}
-		out.States = append(out.States, &pluginv1.TrackerIssueState{ExternalId: id, Outcome: "found", Status: f.issues[id]})
+		out.States = append(out.States, &pluginv1.TrackerIssueState{ExternalId: id, Outcome: "found", Status: f.issues[id],
+			StatusGeneration: f.gens[id], Note: f.notes[id]})
 	}
 	return out, nil
 }
@@ -148,8 +187,74 @@ func (f *fakeTracker) SetIssueStatus(_ context.Context, req *pluginv1.SetTracker
 	if f.failPush {
 		return nil, context.DeadlineExceeded
 	}
+	if f.keep[req.GetExternalId()] {
+		return &pluginv1.SetTrackerIssueStatusResponse{Outcome: "done", Status: f.issues[req.GetExternalId()]}, nil
+	}
+	if f.generations {
+		if f.gens == nil {
+			f.gens = map[string]int64{}
+		}
+		if req.GetGeneration() < f.gens[req.GetExternalId()] {
+			return &pluginv1.SetTrackerIssueStatusResponse{Outcome: "done"}, nil
+		}
+		f.gens[req.GetExternalId()] = req.GetGeneration()
+	}
 	f.issues[req.GetExternalId()] = req.GetStatus()
+	if f.afterPush != nil {
+		f.afterPush(req.GetExternalId())
+	}
+	if f.loseAnswer {
+		return nil, context.DeadlineExceeded
+	}
 	return &pluginv1.SetTrackerIssueStatusResponse{Outcome: "done"}, nil
+}
+
+func (f *fakeTracker) PostMessage(_ context.Context, req *pluginv1.PostTrackerMessageRequest) (*pluginv1.PostTrackerMessageResponse, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.gone[req.GetExternalId()] {
+		return &pluginv1.PostTrackerMessageResponse{Outcome: "missing"}, nil
+	}
+	if f.failPost {
+		return nil, context.DeadlineExceeded
+	}
+	for _, m := range f.messages[req.GetExternalId()] {
+		if m.GetSiloMessageId() == req.GetMessage().GetSiloMessageId() {
+			return &pluginv1.PostTrackerMessageResponse{Outcome: "found", ExternalMessageId: m.GetExternalMessageId()}, nil
+		}
+	}
+	f.posted = append(f.posted, req.GetMessage())
+	f.addMessage(req.GetExternalId(), &pluginv1.TrackerInboundMessage{SiloMessageId: req.GetMessage().GetSiloMessageId(),
+		Body: req.GetMessage().GetBody()})
+	return &pluginv1.PostTrackerMessageResponse{Outcome: "posted",
+		ExternalMessageId: f.messages[req.GetExternalId()][len(f.messages[req.GetExternalId()])-1].GetExternalMessageId()}, nil
+}
+
+// addMessage adds a message to an issue, as the tracker's own or an echo;
+// f.mu is held.
+func (f *fakeTracker) addMessage(externalID string, m *pluginv1.TrackerInboundMessage) {
+	if f.messages == nil {
+		f.messages = map[string][]*pluginv1.TrackerInboundMessage{}
+	}
+	m.ExternalMessageId = fmt.Sprintf("%s-m%d", externalID, len(f.messages[externalID])+1)
+	f.messages[externalID] = append(f.messages[externalID], m)
+}
+
+// reply adds a message the tracker wrote.
+func (f *fakeTracker) reply(externalID, body string, reporterVisible bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.addMessage(externalID, &pluginv1.TrackerInboundMessage{Body: body, ReporterVisible: reporterVisible})
+}
+
+func (f *fakeTracker) GetMessages(_ context.Context, req *pluginv1.GetTrackerMessagesRequest) (*pluginv1.GetTrackerMessagesResponse, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	all := f.messages[req.GetExternalId()]
+	from, _ := strconv.Atoi(req.GetCursor())
+	from = min(max(from, 0), len(all))
+	to := min(from+int(req.GetLimit()), len(all))
+	return &pluginv1.GetTrackerMessagesResponse{Outcome: "ok", Messages: all[from:to], NextCursor: strconv.Itoa(to)}, nil
 }
 
 // TestConnection quotes the secret setting back, as a careless plugin might.
@@ -627,5 +732,347 @@ func TestLatePushLandingKeepsSiloStatusDB(t *testing.T) {
 	tf.tracker.mu.Unlock()
 	if status, _, _ := tf.state(t, id); status != StatusOpen || remote != StatusOpen {
 		t.Fatalf("after the late landing: Silo %s, tracker %s; want both open", status, remote)
+	}
+}
+
+// relayFixture is a tracker fixture whose plugin relays messages, with the
+// connection sharing comments and showing the tracker's messages.
+func relayFixture(t *testing.T) *trackerFixture {
+	t.Helper()
+	tf := newTrackerFixture(t)
+	tf.tracker.relays = true
+	on := true
+	if _, err := tf.worker.trackers.Update(t.Context(), tf.connID, ConnectionInput{RelayComments: &on, ShowTrackerMessages: &on}, nil); err != nil {
+		t.Fatal(err)
+	}
+	return tf
+}
+
+// Comments go to the tracker only when shared with the reporter's knowledge
+// or addressed to every reporter, and the tracker's messages come back once
+// each: written for reporters when it says so, for admins otherwise, and
+// never as a copy of a comment Silo sent.
+func TestCommentRelayBothWaysDB(t *testing.T) {
+	tf := relayFixture(t)
+	ctx := t.Context()
+	a := tf.viewer(t, "a")
+	view, err := tf.svc.Create(ctx, a, tf.report(CategoryAudio))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tf.pass(t)
+	_, _, ext := tf.state(t, view.Issue.ID)
+	for _, c := range []struct {
+		body  string
+		shown bool
+	}{{"Shared with me knowing", true}, {"Not told about sharing", false}} {
+		if _, err := tf.svc.Comment(ctx, a, view.Report.ID, c.body, c.shown); err != nil {
+			t.Fatal(err)
+		}
+	}
+	admin := Admin{UserID: a.UserID}
+	if _, err := tf.svc.AdminReply(ctx, admin, view.Issue.ID, "", "Looking into it"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tf.svc.AdminReply(ctx, admin, view.Issue.ID, view.Report.ID, "Only for you"); err != nil {
+		t.Fatal(err)
+	}
+	tf.pass(t)
+	var posted []string
+	for _, m := range tf.tracker.posted {
+		posted = append(posted, m.GetBody())
+	}
+	if want := []string{"Shared with me knowing", "Looking into it"}; !slices.Equal(posted, want) {
+		t.Fatalf("posted %q, want %q", posted, want)
+	}
+
+	tf.tracker.reply(ext, "Replaced the file; please try again.", true)
+	tf.tracker.reply(ext, "Grabbed release X from indexer Y.", false)
+	for range 2 {
+		if _, err := tf.pool.Exec(ctx, `UPDATE media_issues SET messages_synced_at = NULL WHERE id = $1`, view.Issue.ID); err != nil {
+			t.Fatal(err)
+		}
+		tf.pass(t)
+	}
+	rows, err := tf.pool.Query(ctx, `SELECT body, audience, notify_state FROM media_issue_activity
+		WHERE issue_id = $1 AND author_kind = 'tracker' AND kind = 'comment' ORDER BY created_at, id`, view.Issue.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	type entry struct{ body, audience, notify string }
+	got, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (entry, error) {
+		var e entry
+		return e, r.Scan(&e.body, &e.audience, &e.notify)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []entry{{"Replaced the file; please try again.", AudienceReporters, "pending"}, {"Grabbed release X from indexer Y.", AudienceAdmins, "none"}}
+	if !slices.Equal(got, want) {
+		t.Fatalf("tracker entries %+v, want %+v", got, want)
+	}
+}
+
+// A report withdrawn before its words reached the tracker takes its queued
+// copy with it, so nothing a reporter took back leaves Silo later.
+func TestWithdrawnReportTakesQueuedCopyDB(t *testing.T) {
+	tf := relayFixture(t)
+	ctx := t.Context()
+	a, b := tf.viewer(t, "a"), tf.viewer(t, "b")
+	view, err := tf.svc.Create(ctx, a, tf.report(CategoryAudio))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tf.pass(t)
+	tf.tracker.failPost = true
+	joined := tf.report(CategoryAudio)
+	joined.Description = "Same on my phone."
+	vb, err := tf.svc.Create(ctx, b, joined)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tf.pass(t)
+	var queued int
+	if err := tf.pool.QueryRow(ctx, `SELECT count(*) FROM media_issue_tracker_outbox WHERE issue_id = $1 AND state = 'pending'`,
+		view.Issue.ID).Scan(&queued); err != nil || queued != 1 {
+		t.Fatalf("queued %d, %v; want the joining report queued", queued, err)
+	}
+	if err := tf.svc.Withdraw(ctx, b, vb.Report.ID); err != nil {
+		t.Fatal(err)
+	}
+	tf.tracker.failPost = false
+	if _, err := tf.pool.Exec(ctx, `UPDATE media_issues SET next_message_at = now() WHERE id = $1`, view.Issue.ID); err != nil {
+		t.Fatal(err)
+	}
+	tf.pass(t)
+	if len(tf.tracker.posted) != 0 {
+		t.Fatalf("posted %v after the report was withdrawn", tf.tracker.posted)
+	}
+}
+
+// An issue in a category the tracker doesn't take stays in Silo, and a reopen
+// doesn't file it either.
+func TestExcludedCategoryStaysInSiloDB(t *testing.T) {
+	tf := newTrackerFixture(t)
+	tf.tracker.categories = []string{CategoryAudio}
+	if _, err := tf.worker.Run(t.Context()); err != nil { // the pass refreshes what the plugin declares
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	a := tf.viewer(t, "a")
+	view, err := tf.svc.Create(ctx, a, tf.report(CategoryMetadata))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, to := range []string{StatusDismissed, StatusOpen} {
+		if _, err := tf.svc.AdminUpdate(ctx, Admin{UserID: a.UserID}, view.Issue.ID, to, nil, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tf.pass(t)
+	if _, ts, _ := tf.state(t, view.Issue.ID); ts != TrackerNone || tf.tracker.creates != 0 {
+		t.Fatalf("tracker state %s, creates %d; want it kept in Silo", ts, tf.tracker.creates)
+	}
+}
+
+// A tracker that reports status generations settles a push whose answer was
+// lost by the generation alone: once it holds the pushed generation, a
+// different status is the tracker's own later change, and Silo follows it
+// instead of pushing its old status over it. Here the tracker's automated
+// worker reopens the issue right after taking the dismissal, before Silo
+// reads it back, which timing alone can't tell from the push never landing.
+func TestGenerationSettlesLostPushDB(t *testing.T) {
+	tf := newTrackerFixture(t)
+	tf.tracker.generations = true
+	ctx := t.Context()
+	a := tf.viewer(t, "a")
+	view, err := tf.svc.Create(ctx, a, tf.report(CategoryAudio))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tf.pass(t)
+	_, _, ext := tf.state(t, view.Issue.ID)
+	tf.tracker.loseAnswer = true
+	tf.tracker.afterPush = func(id string) { tf.tracker.issues[id] = StatusOpen }
+	if _, err := tf.svc.AdminUpdate(ctx, Admin{UserID: a.UserID}, view.Issue.ID, StatusDismissed, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	tf.pass(t)
+	tf.tracker.loseAnswer, tf.tracker.afterPush = false, nil
+	pushes := tf.tracker.pushes
+	// Any retry left due runs now.
+	if _, err := tf.pool.Exec(ctx, `UPDATE media_issues SET next_tracker_at = now() WHERE id = $1 AND next_tracker_at IS NOT NULL`,
+		view.Issue.ID); err != nil {
+		t.Fatal(err)
+	}
+	tf.pass(t)
+	if status, _, _ := tf.state(t, view.Issue.ID); status != StatusOpen {
+		t.Fatalf("status %s, want open: the tracker reopened it after the lost push landed", status)
+	}
+	if tf.tracker.pushes != pushes || tf.tracker.issues[ext] != StatusOpen {
+		t.Fatalf("pushes %d -> %d, tracker %s; want no push over the tracker's reopen", pushes, tf.tracker.pushes, tf.tracker.issues[ext])
+	}
+}
+
+// An automated tracker keeps a failed repair as it is: closing the issue in
+// Silo changes nothing there, and the plugin says which status the tracker
+// kept. Silo's close stands, instead of the tracker's unchanged "open"
+// reopening it. The tracker reports no status generations.
+func TestTrackerKeepingFinishedIssueDoesNotReopenDB(t *testing.T) {
+	tf := newTrackerFixture(t)
+	ctx := t.Context()
+	a := tf.viewer(t, "a")
+	view, err := tf.svc.Create(ctx, a, tf.report(CategoryAudio))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tf.pass(t)
+	_, _, ext := tf.state(t, view.Issue.ID)
+	tf.tracker.keep = map[string]bool{ext: true}
+	if _, err := tf.svc.AdminUpdate(ctx, Admin{UserID: a.UserID}, view.Issue.ID, StatusDismissed, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		tf.pass(t)
+	}
+	if status, _, _ := tf.state(t, view.Issue.ID); status != StatusDismissed {
+		t.Fatalf("status %s, want dismissed: the tracker kept its status, which isn't a reopen", status)
+	}
+	// A change the tracker does take is still followed.
+	tf.tracker.keep = nil
+	if _, err := tf.svc.AdminUpdate(ctx, Admin{UserID: a.UserID}, view.Issue.ID, StatusOpen, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	tf.pass(t)
+	tf.tracker.set(ext, StatusResolved)
+	tf.pass(t)
+	if status, _, _ := tf.state(t, view.Issue.ID); status != StatusResolved {
+		t.Fatalf("status %s, want resolved from the tracker", status)
+	}
+}
+
+// A create resent without a definite answer to the last one is marked
+// unconfirmed, so a tracker that isn't idempotent doesn't file twice. A later
+// attempt that filed nothing doesn't settle the earlier one; a "held" answer
+// fails the issue at once, and an administrator's Retry clears the mark.
+func TestUnconfirmedCreateIsMarkedDB(t *testing.T) {
+	tf := newTrackerFixture(t)
+	ctx := t.Context()
+	view, err := tf.svc.Create(ctx, tf.viewer(t, "a"), tf.report(CategoryVideo))
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := view.Issue.ID
+	again := func() {
+		t.Helper()
+		if _, err := tf.pool.Exec(ctx, `UPDATE media_issues SET next_tracker_at = now() WHERE id = $1`, id); err != nil {
+			t.Fatal(err)
+		}
+		tf.pass(t)
+	}
+	tf.tracker.createRetry = true
+	tf.pass(t) // first send; its answer says nothing about what was filed
+	tf.tracker.nothingFiled = true
+	again() // unconfirmed; this attempt filed nothing, but the first may have
+	again() // still unconfirmed
+	tf.tracker.createHeld = true
+	again() // held: fails at once
+	var next *time.Time
+	if err := tf.pool.QueryRow(ctx, `SELECT next_tracker_at FROM media_issues WHERE id = $1`, id).Scan(&next); err != nil {
+		t.Fatal(err)
+	}
+	if _, ts, _ := tf.state(t, id); ts != TrackerFailed || next != nil {
+		t.Fatalf("after held: state %s, next try %v; want failed with no retry", ts, next)
+	}
+	if err := tf.svc.AdminForward(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	tf.tracker.createHeld = false
+	tf.pass(t) // after the administrator's Retry; this attempt filed nothing
+	tf.tracker.createRetry = false
+	again()
+	want := []bool{false, true, true, true, false, false}
+	if fmt.Sprint(tf.tracker.unconfirmed) != fmt.Sprint(want) {
+		t.Fatalf("filing_unconfirmed per create = %v, want %v", tf.tracker.unconfirmed, want)
+	}
+	if _, ts, ext := tf.state(t, id); ts != TrackerSent || ext == "" {
+		t.Fatalf("after Retry: state %s, external %q; want sent", ts, ext)
+	}
+}
+
+// The version names the library folder that holds the file, matched at a
+// path boundary, and filing fills it in for an issue reported before the
+// folder was known.
+func TestCreateCarriesLibraryRootDB(t *testing.T) {
+	tf := newTrackerFixture(t)
+	ctx := t.Context()
+	view, err := tf.svc.Create(ctx, tf.viewer(t, "a"), tf.report(CategoryVideo))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var folderID int
+	var path string
+	if err := tf.pool.QueryRow(ctx, `SELECT media_folder_id, file_path FROM media_files WHERE id = $1`, tf.fileIDs[0]).
+		Scan(&folderID, &path); err != nil {
+		t.Fatal(err)
+	}
+	root := path[:strings.LastIndex(path, "/")]
+	// A longer path that only shares characters with the file's path, not a
+	// folder above it: it must not win.
+	decoy := strings.TrimSuffix(path, ".mkv")
+	for _, p := range []string{root, decoy} {
+		if _, err := tf.pool.Exec(ctx, `INSERT INTO media_folder_paths (media_folder_id, path) VALUES ($1, $2)`, folderID, p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Cleanup(func() {
+		_, _ = tf.pool.Exec(context.Background(), `DELETE FROM media_folder_paths WHERE path = ANY($1)`, []string{root, decoy})
+	})
+	tf.pass(t)
+	if _, ts, _ := tf.state(t, view.Issue.ID); ts != TrackerSent || len(tf.tracker.versions) == 0 {
+		t.Fatalf("state %s after %d creates; want sent", ts, len(tf.tracker.versions))
+	}
+	if got := tf.tracker.versions[0].GetLibraryRoot(); got != root {
+		t.Fatalf("library_root = %q, want %q", got, root)
+	}
+}
+
+// The tracker's note reaches the administrator timeline once per change,
+// never the reporters.
+func TestTrackerNoteRecordedOnceDB(t *testing.T) {
+	tf := newTrackerFixture(t)
+	ctx := t.Context()
+	view, err := tf.svc.Create(ctx, tf.viewer(t, "a"), tf.report(CategoryVideo))
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := view.Issue.ID
+	tf.pass(t)
+	_, _, ext := tf.state(t, id)
+	notes := func() []string {
+		t.Helper()
+		rows, err := tf.pool.Query(ctx, `SELECT audience || ' ' || body FROM media_issue_activity
+			WHERE issue_id = $1 AND author_kind = 'tracker' ORDER BY created_at, id`, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	tf.tracker.mu.Lock()
+	tf.tracker.notes = map[string]string{ext: "Marked resolved: re-searched the release."}
+	tf.tracker.mu.Unlock()
+	tf.pass(t)
+	tf.pass(t)
+	tf.tracker.mu.Lock()
+	tf.tracker.notes[ext] = "Marked rejected: the file plays correctly."
+	tf.tracker.mu.Unlock()
+	tf.pass(t)
+	want := []string{"admins Marked resolved: re-searched the release.", "admins Marked rejected: the file plays correctly."}
+	if got := notes(); fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("tracker notes = %q, want %q", got, want)
 	}
 }

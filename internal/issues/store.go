@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -31,8 +33,12 @@ func NewStore(pool *pgxpool.Pool) *Store {
 func (s *Store) Settings(ctx context.Context) (Settings, error) {
 	var out Settings
 	var active *string
-	err := s.pool.QueryRow(ctx, `SELECT enabled, active_tracker_connection_id, revision FROM issue_settings WHERE id`).
-		Scan(&out.Enabled, &active, &out.Revision)
+	err := s.pool.QueryRow(ctx, `
+		SELECT st.enabled, st.active_tracker_connection_id, st.revision,
+		       COALESCE(c.relay_comments AND c.relays_messages, false), c.tracker_categories
+		FROM issue_settings st LEFT JOIN issue_tracker_connections c ON c.id = st.active_tracker_connection_id
+		WHERE st.id`).
+		Scan(&out.Enabled, &active, &out.Revision, &out.ActiveTrackerSharesComments, &out.ActiveTrackerCategories)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Settings{Enabled: true, Revision: 1}, nil
 	}
@@ -108,6 +114,14 @@ type trackerAssignment struct {
 	ConnectionID string
 	Generation   int64
 	Namespace    string
+	// Categories the tracker takes, as its plugin last declared; nil takes
+	// every category.
+	Categories []string
+}
+
+// takes reports whether the tracker takes issues in category.
+func (t *trackerAssignment) takes(category string) bool {
+	return t.Categories == nil || slices.Contains(t.Categories, category)
 }
 
 // createRecord is a validated create: what the client sent, and what the
@@ -175,6 +189,11 @@ func (s *Store) createReport(ctx context.Context, rec createRecord) (createResul
 	var trackerGen any
 	trackerState := TrackerNone
 	var nextTracker any
+	// A category the tracker doesn't take stays in Silo: such an issue gets
+	// no connection, so a reopen never files it either.
+	if tracker != nil && !tracker.takes(rec.Input.Category) {
+		tracker = nil
+	}
 	if tracker != nil {
 		trackerConn, trackerGen, trackerNamespace = tracker.ConnectionID, tracker.Generation, tracker.Namespace
 		trackerState, nextTracker = TrackerPending, time.Now()
@@ -213,6 +232,13 @@ func (s *Store) createReport(ctx context.Context, rec createRecord) (createResul
 	if !inserted {
 		if _, err := tx.Exec(ctx, `UPDATE media_issues SET revision = revision + 1, updated_at = now() WHERE id = $1`, gotID); err != nil {
 			return createResult{}, fmt.Errorf("issues: bump revision: %w", err)
+		}
+		// A report joining a mirrored issue adds its words to the tracker's
+		// copy, as a comment would, when the connection shares comments.
+		if strings.TrimSpace(rec.Input.Description) != "" {
+			if _, err := s.queueForTracker(ctx, tx, gotID, "", reportID); err != nil {
+				return createResult{}, err
+			}
 		}
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -339,9 +365,9 @@ func (s *Store) insertReport(ctx context.Context, tx pgx.Tx, issueID string, rec
 func activeTracker(ctx context.Context, tx pgx.Tx) (*trackerAssignment, error) {
 	var t trackerAssignment
 	err := tx.QueryRow(ctx, `
-		SELECT c.id, c.generation, c.tracker_namespace
+		SELECT c.id, c.generation, c.tracker_namespace, c.tracker_categories
 		FROM issue_settings st JOIN issue_tracker_connections c ON c.id = st.active_tracker_connection_id
-		WHERE st.id`).Scan(&t.ConnectionID, &t.Generation, &t.Namespace)
+		WHERE st.id`).Scan(&t.ConnectionID, &t.Generation, &t.Namespace, &t.Categories)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -373,7 +399,9 @@ const issueColumns = `i.id, i.target_kind, i.target_content_id, COALESCE(i.serie
 	i.resolved_by_user_id, i.resolved_at, i.revision, i.created_at, i.updated_at,
 	(SELECT count(*) FROM media_issue_reports rc WHERE rc.issue_id = i.id),
 	COALESCE(i.tracker_connection_id, ''), i.tracker_state, i.external_id, i.external_url, i.last_tracker_error,
-	i.last_synced_at`
+	i.last_synced_at,
+	i.tracker_state IN ('pending', 'sent', 'unsupported', 'failed') AND COALESCE((SELECT tc.relay_comments AND tc.relays_messages
+		FROM issue_tracker_connections tc WHERE tc.id = i.tracker_connection_id), false)`
 
 // issueDest is the scan destinations of issueColumns into it; finish decodes
 // the JSON columns once the row is scanned. Every issue scanner shares it.
@@ -385,7 +413,7 @@ func issueDest(it *Issue) (dest []any, finish func()) {
 		&it.ResolvedByUserID, &it.ResolvedAt, &it.Revision, &it.CreatedAt, &it.UpdatedAt,
 		&it.ReportCount,
 		&it.Tracker.ConnectionID, &it.Tracker.State, &it.Tracker.ExternalID, &it.Tracker.ExternalURL, &it.Tracker.LastError,
-		&it.Tracker.SyncedAt}
+		&it.Tracker.SyncedAt, &it.Tracker.SharesComments}
 	return dest, func() { decodeIssueJSON(it, providers, episodeProviders, version) }
 }
 
@@ -401,7 +429,8 @@ func scanIssue(row pgx.Row) (Issue, error) {
 
 const reportColumns = `r.id, r.issue_id, r.user_id, r.profile_id, r.submission_id, r.description, r.position_ms,
 	r.playback_context, r.client_observations, r.created_at,
-	COALESCE(NULLIF(p.name, ''), u.username, '')`
+	COALESCE(NULLIF(p.name, ''), u.username, ''),
+	COALESCE((SELECT o.state FROM media_issue_tracker_outbox o WHERE o.report_id = r.id), '')`
 
 const reportJoins = ` JOIN users u ON u.id = r.user_id
 	LEFT JOIN user_profiles p ON p.user_id = r.user_id AND p.id = r.profile_id`
@@ -410,7 +439,7 @@ const reportJoins = ` JOIN users u ON u.id = r.user_id
 func reportDest(r *Report) (dest []any, finish func()) {
 	var playback, observations []byte
 	dest = []any{&r.ID, &r.IssueID, &r.UserID, &r.ProfileID, &r.SubmissionID, &r.Description, &r.PositionMS,
-		&playback, &observations, &r.CreatedAt, &r.ReporterName}
+		&playback, &observations, &r.CreatedAt, &r.ReporterName, &r.RelayState}
 	return dest, func() {
 		if len(playback) > 0 {
 			var pc PlaybackContext
@@ -510,7 +539,8 @@ func pageSize(limit int) int {
 
 const activityColumns = `a.id, a.issue_id, a.kind, a.audience, COALESCE(a.report_id, ''), a.author_kind, a.author_user_id,
 	a.author_profile_id, a.body, a.status_from, a.status_to, a.created_at,
-	COALESCE(NULLIF(p.name, ''), u.username, '')`
+	COALESCE(NULLIF(a.author_name, ''), NULLIF(p.name, ''), u.username, ''),
+	COALESCE((SELECT o.state FROM media_issue_tracker_outbox o WHERE o.activity_id = a.id), '')`
 
 const activityJoins = ` LEFT JOIN users u ON u.id = a.author_user_id
 	LEFT JOIN user_profiles p ON p.user_id = a.author_user_id AND p.id = a.author_profile_id`
@@ -518,7 +548,7 @@ const activityJoins = ` LEFT JOIN users u ON u.id = a.author_user_id
 func scanActivity(row pgx.Row) (Activity, error) {
 	var a Activity
 	err := row.Scan(&a.ID, &a.IssueID, &a.Kind, &a.Audience, &a.ReportID, &a.AuthorKind, &a.AuthorUserID,
-		&a.AuthorProfileID, &a.Body, &a.StatusFrom, &a.StatusTo, &a.CreatedAt, &a.AuthorName)
+		&a.AuthorProfileID, &a.Body, &a.StatusFrom, &a.StatusTo, &a.CreatedAt, &a.AuthorName, &a.RelayState)
 	return a, err
 }
 
@@ -686,10 +716,10 @@ func (s *Store) insertActivity(ctx context.Context, tx pgx.Tx, a Activity, notif
 	}
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO media_issue_activity (id, issue_id, kind, audience, report_id, author_kind, author_user_id,
-			author_profile_id, body, status_from, status_to, notify_state)
-		VALUES ($1, $2, $3, $4, NULLIF($5, ''), $6, $7, $8, $9, $10, $11, $12)`,
+			author_profile_id, body, status_from, status_to, notify_state, author_name)
+		VALUES ($1, $2, $3, $4, NULLIF($5, ''), $6, $7, $8, $9, $10, $11, $12, $13)`,
 		id, a.IssueID, a.Kind, a.Audience, a.ReportID, a.AuthorKind, a.AuthorUserID, a.AuthorProfileID,
-		strings.TrimSpace(a.Body), a.StatusFrom, a.StatusTo, notifyState); err != nil {
+		strings.TrimSpace(a.Body), a.StatusFrom, a.StatusTo, notifyState, trackerAuthorName(a)); err != nil {
 		return Activity{}, fmt.Errorf("issues: insert activity: %w", err)
 	}
 	stored, err := scanActivity(tx.QueryRow(ctx, `SELECT `+activityColumns+` FROM media_issue_activity a`+activityJoins+`
@@ -710,6 +740,9 @@ type commentOptions struct {
 	// limit refuses a reporter's comment once the report has this many from
 	// its reporter (ErrCommentLimit); 0 sets none.
 	limit int
+	// relay queues the comment for the issue's tracker when its connection
+	// shares comments.
+	relay bool
 }
 
 // addComment writes a comment on an issue. A reporter's comment is addressed
@@ -769,6 +802,15 @@ func (s *Store) addComment(ctx context.Context, a Activity, opts commentOptions)
 	stored, err := s.insertActivity(ctx, tx, a, opts.notify)
 	if err != nil {
 		return Activity{}, err
+	}
+	if opts.relay {
+		queued, err := s.queueForTracker(ctx, tx, a.IssueID, stored.ID, "")
+		if err != nil {
+			return Activity{}, err
+		}
+		if queued {
+			stored.RelayState = OutboxPending
+		}
 	}
 	if reporter {
 		if err := checkDailyWrites(ctx, tx, *a.AuthorUserID); err != nil {
@@ -848,7 +890,10 @@ func (s *Store) deleteIssue(ctx context.Context, id string, guard func(int64) er
 func (s *Store) requestForward(ctx context.Context, id string) error {
 	tag, err := s.pool.Exec(ctx, `
 		UPDATE media_issues SET tracker_state = 'pending', tracker_attempts = 0, unsupported_since = NULL,
-			next_tracker_at = now(), last_tracker_error = '', updated_at = now()
+			next_tracker_at = now(), last_tracker_error = '', updated_at = now(),
+			-- An administrator's Retry settles an unconfirmed create: they
+			-- checked the tracker, so the next create is not unconfirmed.
+			tracker_create_attempted = false
 		WHERE id = $1 AND status = 'open' AND tracker_state IN ('failed', 'unsupported')
 		  AND tracker_connection_id IS NOT NULL`, id)
 	if err != nil {
@@ -883,4 +928,61 @@ func (s *Store) PurgeProfile(ctx context.Context, userID int, profileID string) 
 		return fmt.Errorf("issues: purge profile reports: %w", err)
 	}
 	return tx.Commit(ctx)
+}
+
+// Outbox states of a comment queued for the tracker.
+const (
+	OutboxPending  = "pending"
+	OutboxSent     = "sent"
+	OutboxFailed   = "failed"
+	OutboxCanceled = "canceled"
+)
+
+// queueForTracker queues a timeline comment (activityID) or a joining
+// report (reportID) for the issue's tracker, in the source's transaction,
+// when the issue mirrors to a connection that shares comments and whose
+// plugin relays them. The row holds no text: it is read from the source when
+// sent, and goes with the source. It reports whether a row was queued.
+func (s *Store) queueForTracker(ctx context.Context, tx pgx.Tx, issueID, activityID, reportID string) (bool, error) {
+	var activity, report any
+	if activityID != "" {
+		activity = activityID
+	}
+	if reportID != "" {
+		report = reportID
+	}
+	tag, err := tx.Exec(ctx, `
+		WITH target AS (
+			SELECT i.id, i.tracker_connection_id, i.tracker_namespace, i.tracker_state
+			FROM media_issues i JOIN issue_tracker_connections c ON c.id = i.tracker_connection_id
+			WHERE i.id = $1 AND c.relay_comments AND c.relays_messages
+			  AND i.tracker_state IN ('pending', 'sent', 'unsupported', 'failed')),
+		bumped AS (
+			UPDATE media_issues m SET message_seq = m.message_seq + 1,
+				next_message_at = CASE WHEN target.tracker_state = 'sent' THEN now() ELSE m.next_message_at END
+			FROM target WHERE m.id = target.id
+			RETURNING m.message_seq)
+		INSERT INTO media_issue_tracker_outbox (id, issue_id, seq, activity_id, report_id, connection_id, tracker_namespace)
+		SELECT $2, target.id, bumped.message_seq, $3, $4, target.tracker_connection_id, target.tracker_namespace
+		FROM target, bumped`, issueID, randomRef(), activity, report)
+	if err != nil {
+		return false, fmt.Errorf("issues: queue comment for tracker: %w", err)
+	}
+	return tag.RowsAffected() > 0, nil
+}
+
+// randomRef is a random UUID for what a tracker keys idempotency on (filing
+// refs, relayed comments): unique across Silo servers that share a tracker
+// account, as trackers that scope references to the account need.
+func randomRef() string {
+	return uuid.NewString()
+}
+
+// trackerAuthorName is the name stored with a tracker's entry; other authors'
+// names come from their account.
+func trackerAuthorName(a Activity) string {
+	if a.AuthorKind != AuthorTracker {
+		return ""
+	}
+	return a.AuthorName
 }

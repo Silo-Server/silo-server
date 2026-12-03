@@ -178,7 +178,7 @@ func TestReportersStayPrivateDB(t *testing.T) {
 	if va.Issue.ID != vb.Issue.ID {
 		t.Fatalf("issues differ")
 	}
-	if _, err := f.svc.Comment(ctx, b, vb.Report.ID, "Only on my TV."); err != nil {
+	if _, err := f.svc.Comment(ctx, b, vb.Report.ID, "Only on my TV.", false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.svc.AdminReply(ctx, Admin{UserID: a.UserID}, va.Issue.ID, "", "Looking into it."); err != nil {
@@ -403,7 +403,7 @@ func TestReceiptAndWithdrawDB(t *testing.T) {
 	if list, err := f.svc.List(ctx, v, ViewerFilter{ContentID: f.movieID}); err != nil || len(list) != 0 {
 		t.Fatalf("filtering by a hidden title = %d rows, %v; want none", len(list), err)
 	}
-	if _, err := f.svc.Comment(ctx, v, view.Report.ID, "still broken"); !errors.Is(err, ErrNotFound) {
+	if _, err := f.svc.Comment(ctx, v, view.Report.ID, "still broken", false); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("comment after losing access = %v, want not found", err)
 	}
 	if err := f.svc.Withdraw(ctx, v, view.Report.ID); err != nil {
@@ -564,7 +564,7 @@ func TestCommentLimitDB(t *testing.T) {
 		FROM generate_series(1, $3::integer) n`, view.Report.ID, view.Issue.ID, MaxCommentsPerReport); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.svc.Comment(ctx, v, view.Report.ID, "One more."); !errors.Is(err, ErrCommentLimit) {
+	if _, err := f.svc.Comment(ctx, v, view.Report.ID, "One more.", false); !errors.Is(err, ErrCommentLimit) {
 		t.Fatalf("comment past the limit = %v, want ErrCommentLimit", err)
 	}
 	t.Cleanup(func() {
@@ -575,7 +575,7 @@ func TestCommentLimitDB(t *testing.T) {
 	if _, err := f.svc.UpdateSettings(ctx, SettingsUpdate{Enabled: &off}, nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.svc.Comment(ctx, v, view.Report.ID, "Hello?"); !errors.Is(err, ErrDisabled) {
+	if _, err := f.svc.Comment(ctx, v, view.Report.ID, "Hello?", false); !errors.Is(err, ErrDisabled) {
 		t.Fatalf("comment with reporting off = %v, want ErrDisabled", err)
 	}
 	// Turning it off takes the reporter side away entirely, reads included.
@@ -606,7 +606,7 @@ func TestDailyReporterLimitDB(t *testing.T) {
 		FROM generate_series(1, $4::integer) n`, view.Report.ID, view.Issue.ID, v.UserID, MaxDailyReporterWrites-1); err != nil {
 		t.Fatal(err)
 	}
-	_, err = f.svc.Comment(ctx, v, view.Report.ID, "One more.")
+	_, err = f.svc.Comment(ctx, v, view.Report.ID, "One more.", false)
 	limit, ok := errors.AsType[*DailyLimitError](err)
 	if !ok || limit.RetryAfter <= 0 || limit.RetryAfter > 24*time.Hour {
 		t.Fatalf("comment past the daily limit = %v, want ErrDailyLimit with the time until the oldest write ages out", err)

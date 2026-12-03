@@ -548,6 +548,22 @@ func (c *IssueTrackerClient) SetIssueStatus(ctx context.Context, req *pluginv1.S
 	return c.client.SetIssueStatus(callCtx, req)
 }
 
+// PostMessage relays a Silo comment to an issue filed earlier.
+func (c *IssueTrackerClient) PostMessage(ctx context.Context, req *pluginv1.PostTrackerMessageRequest) (*pluginv1.PostTrackerMessageResponse, error) {
+	req.CapabilityId = c.capabilityID
+	callCtx, cancel := ensureDeadline(ctx, c.timeout)
+	defer cancel()
+	return c.client.PostMessage(callCtx, req)
+}
+
+// GetMessages reads the tracker's messages on an issue after a cursor.
+func (c *IssueTrackerClient) GetMessages(ctx context.Context, req *pluginv1.GetTrackerMessagesRequest) (*pluginv1.GetTrackerMessagesResponse, error) {
+	req.CapabilityId = c.capabilityID
+	callCtx, cancel := ensureDeadline(ctx, c.timeout)
+	defer cancel()
+	return c.client.GetMessages(callCtx, req)
+}
+
 // TestConnection checks that the tracker answers with a connection.
 func (c *IssueTrackerClient) TestConnection(ctx context.Context, req *pluginv1.TestTrackerConnectionRequest) (*pluginv1.TestTrackerConnectionResponse, error) {
 	req.CapabilityId = c.capabilityID
