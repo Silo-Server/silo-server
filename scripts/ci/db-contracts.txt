@@ -1889,3 +1889,8 @@
 # A scoped series root queue sync queues the roots with an eligible file at or
 # under the scope: a file, a season directory, and a parent of two roots.
 ./internal/metadata TestSeriesRootSyncInScopeQueuesRootsUnderScopeDB
+
+# A Jellyfin watched list counts its exact TotalRecordCount in one statement once
+# the page is full, and the total and every page match hydrating the whole
+# history: a restricted profile never counts a title it cannot see.
+./internal/jellycompat TestPlayedListTotalMatchesFullWalkDB

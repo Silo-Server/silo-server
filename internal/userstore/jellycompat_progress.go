@@ -50,6 +50,33 @@ func ListJellycompatPlayedByDate(ctx context.Context, store UserStore, profileID
 	return lister.ListJellycompatPlayedByDate(ctx, profileID, types, libraryID, ascending, limit, offset)
 }
 
+// ItemSQLPredicate renders an SQL condition on the media item whose ID the SQL
+// expression idExpr holds. It appends its bind values to args, numbering its
+// placeholders after the ones already there, and returns the condition and the
+// grown args. It lets a store that shares the catalog database apply catalog
+// rules it does not own, such as the viewer's library access.
+type ItemSQLPredicate func(idExpr string, args []any) (string, []any)
+
+// JellycompatPlayedCounter counts the rows ListJellycompatPlayedByDate lists
+// for the same types and libraryID, keeping only those whose item visible
+// accepts. ok is false when the store cannot count in its catalog database,
+// and the caller counts the listing itself; a wrapper forwards the backing
+// store's answer.
+type JellycompatPlayedCounter interface {
+	CountJellycompatPlayed(ctx context.Context, profileID string, types []string, libraryID *int, visible ItemSQLPredicate) (count int, ok bool, err error)
+}
+
+// CountJellycompatPlayed counts store's completed progress as
+// JellycompatPlayedCounter describes, with ok false when store has no such
+// count.
+func CountJellycompatPlayed(ctx context.Context, store UserStore, profileID string, types []string, libraryID *int, visible ItemSQLPredicate) (int, bool, error) {
+	counter, ok := store.(JellycompatPlayedCounter)
+	if !ok {
+		return 0, false, nil
+	}
+	return counter.CountJellycompatPlayed(ctx, profileID, types, libraryID, visible)
+}
+
 // JellycompatParentEdit commits a parent's favorite and its children's watch
 // state together. Targets and history use the existing batch-mark semantics.
 type JellycompatParentEdit struct {

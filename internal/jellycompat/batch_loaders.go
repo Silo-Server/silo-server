@@ -87,10 +87,9 @@ func (h *ItemsHandler) loadCompatItemsByContentIDs(ctx context.Context, session 
 	conditions := []string{"mi.content_id = ANY($1)"}
 	args := []any{normalized}
 	argIdx := 2
-	if !applyCompatLibraryAccess(&access, libraryID, "mi.content_id", &conditions, &args, &argIdx) {
+	if !applyCompatItemAccess(access, libraryID, "mi", &conditions, &args, &argIdx) {
 		return nil, nil
 	}
-	catalog.ApplySectionAccessFilter("mi", access, &conditions, &args, &argIdx)
 
 	query := fmt.Sprintf(
 		`SELECT %s FROM %s WHERE %s`,
@@ -169,6 +168,20 @@ func applyCompatLibraryAccess(
 	return true
 }
 
+// applyCompatItemAccess appends the conditions under which the viewer sees the
+// media_items row alias, narrowed to libraryID when it is set: library access,
+// then the maturity and media type limits. An episode is seen through its
+// series' row. It returns false when the viewer can see nothing, and the caller
+// returns an empty result. The batch loaders and countVisiblePlayed share it so
+// a played total counts exactly the rows hydration keeps.
+func applyCompatItemAccess(access catalog.AccessFilter, libraryID *int, alias string, conditions *[]string, args *[]any, argIdx *int) bool {
+	if !applyCompatLibraryAccess(&access, libraryID, alias+".content_id", conditions, args, argIdx) {
+		return false
+	}
+	catalog.ApplySectionAccessFilter(alias, access, conditions, args, argIdx)
+	return true
+}
+
 func (h *ItemsHandler) fetchCompatEpisodeTargetsByContentIDs(ctx context.Context, session *Session, contentIDs []string, libraryID *int) (map[string]compatEpisodeTarget, error) {
 	normalized := normalizeContentIDs(contentIDs)
 	if len(normalized) == 0 {
@@ -189,10 +202,9 @@ func (h *ItemsHandler) fetchCompatEpisodeTargetsByContentIDs(ctx context.Context
 	conditions := []string{"e.content_id = ANY($1)"}
 	args := []any{normalized}
 	argIdx := 2
-	if !applyCompatLibraryAccess(&access, libraryID, "si.content_id", &conditions, &args, &argIdx) {
+	if !applyCompatItemAccess(access, libraryID, "si", &conditions, &args, &argIdx) {
 		return map[string]compatEpisodeTarget{}, nil
 	}
-	catalog.ApplySectionAccessFilter("si", access, &conditions, &args, &argIdx)
 
 	query := fmt.Sprintf(`
 		SELECT
