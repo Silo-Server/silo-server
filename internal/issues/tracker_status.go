@@ -369,16 +369,26 @@ func (w *TrackerWorker) rebase(ctx context.Context, c *claimedIssue, statusGen i
 // different status is a change made in the tracker after it.
 func (w *TrackerWorker) applyPulledGeneration(ctx context.Context, c *claimedIssue, remote string, statusGen int64) error {
 	if c.attemptedGen > 0 && statusGen >= c.attemptedGen {
-		// The newest desired generation is read in the write, so a change
-		// queued during this read keeps its push due.
+		// The tracker holds the push. At exactly its generation, the status
+		// it shows is taken as what that push left: the status sent, or one
+		// the tracker kept instead (an automated tracker's failed repair).
+		// With the answer lost, a change the tracker made itself before this
+		// read can't be told from a kept status, and is taken the same way:
+		// an administrator's close is never undone by a lost answer. The
+		// newest desired generation is read in the write, so a change queued
+		// during this read keeps its push due.
+		settled := c.attemptedStatus
+		if statusGen == c.attemptedGen {
+			settled = remote
+		}
 		if err := w.write(ctx, c, `remote_status_seen = $1, pushed_status_gen = GREATEST(pushed_status_gen, $2::bigint),
 			push_attempted_status = '', push_attempted_gen = 0, push_unsettled_status = '', push_unsettled_until = NULL,
 			tracker_attempts = 0, last_synced_at = now(), missing_count = 0, last_tracker_error = '',
 			next_tracker_at = CASE WHEN desired_status_gen > GREATEST(pushed_status_gen, $2::bigint) THEN now() ELSE NULL END`,
-			c.attemptedStatus, c.attemptedGen); err != nil {
+			settled, c.attemptedGen); err != nil {
 			return err
 		}
-		c.remoteSeen, c.pushedGen = c.attemptedStatus, max(c.pushedGen, c.attemptedGen)
+		c.remoteSeen, c.pushedGen = settled, max(c.pushedGen, c.attemptedGen)
 		c.attemptedStatus, c.attemptedGen = "", 0
 	}
 	// A status from before the tracker took Silo's last change is older than

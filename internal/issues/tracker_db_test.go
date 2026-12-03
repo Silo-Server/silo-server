@@ -206,6 +206,9 @@ func (f *fakeTracker) SetIssueStatus(_ context.Context, req *pluginv1.SetTracker
 	}
 	// A kept status still records the generation, as the contract asks.
 	if f.keep[req.GetExternalId()] {
+		if f.loseAnswer {
+			return nil, context.DeadlineExceeded
+		}
 		return &pluginv1.SetTrackerIssueStatusResponse{Outcome: "done", Status: f.issues[req.GetExternalId()]}, nil
 	}
 	f.issues[req.GetExternalId()] = req.GetStatus()
@@ -1067,6 +1070,34 @@ func TestRestoredPendingPushIsSentDB(t *testing.T) {
 	}
 }
 
+// A generation-reporting tracker that keeps a finished issue as it is, and
+// whose answer to Silo's close was lost, shows the kept status at that
+// push's generation: Silo takes it as the push's outcome, not a reopen.
+func TestKeptStatusAfterLostAnswerIsNoReopenDB(t *testing.T) {
+	tf := newTrackerFixture(t)
+	tf.tracker.generations = true
+	ctx := t.Context()
+	a := tf.viewer(t, "a")
+	view, err := tf.svc.Create(ctx, a, tf.report(CategoryAudio))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tf.pass(t)
+	_, _, ext := tf.state(t, view.Issue.ID)
+	tf.tracker.keep = map[string]bool{ext: true}
+	tf.tracker.loseAnswer = true
+	if _, err := tf.svc.AdminUpdate(ctx, Admin{UserID: a.UserID}, view.Issue.ID, StatusDismissed, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	tf.pass(t)
+	tf.tracker.loseAnswer = false
+	tf.pass(t)
+	tf.pass(t)
+	if status, _, _ := tf.state(t, view.Issue.ID); status != StatusDismissed {
+		t.Fatalf("status %s, want dismissed: the tracker kept the issue open at the push's generation, which isn't a reopen", status)
+	}
+}
+
 // A tracker that reports generations and keeps a finished issue as it is
 // records the generation it answered, so its own later changes are followed.
 func TestKeptStatusWithGenerationsFollowsLaterChangesDB(t *testing.T) {
@@ -1210,11 +1241,9 @@ func TestExcludedCategoryStaysInSiloDB(t *testing.T) {
 }
 
 // A tracker that reports status generations settles a push whose answer was
-// lost by the generation alone: once it holds the pushed generation, a
-// different status is the tracker's own later change, and Silo follows it
-// instead of pushing its old status over it. Here the tracker's automated
-// worker reopens the issue right after taking the dismissal, before Silo
-// reads it back, which timing alone can't tell from the push never landing.
+// lost by the generation alone: once it holds the pushed generation, the push
+// landed and isn't sent again, and a change the tracker makes after that is
+// its own, which Silo follows instead of pushing its old status over it.
 func TestGenerationSettlesLostPushDB(t *testing.T) {
 	tf := newTrackerFixture(t)
 	tf.tracker.generations = true
@@ -1227,18 +1256,23 @@ func TestGenerationSettlesLostPushDB(t *testing.T) {
 	tf.pass(t)
 	_, _, ext := tf.state(t, view.Issue.ID)
 	tf.tracker.loseAnswer = true
-	tf.tracker.afterPush = func(id string) { tf.tracker.issues[id] = StatusOpen }
 	if _, err := tf.svc.AdminUpdate(ctx, Admin{UserID: a.UserID}, view.Issue.ID, StatusDismissed, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	tf.pass(t)
-	tf.tracker.loseAnswer, tf.tracker.afterPush = false, nil
+	tf.tracker.loseAnswer = false
 	pushes := tf.tracker.pushes
-	// Any retry left due runs now.
+	// Any retry left due runs now; the read settles the lost push.
 	if _, err := tf.pool.Exec(ctx, `UPDATE media_issues SET next_tracker_at = now() WHERE id = $1 AND next_tracker_at IS NOT NULL`,
 		view.Issue.ID); err != nil {
 		t.Fatal(err)
 	}
+	tf.pass(t)
+	if status, _, _ := tf.state(t, view.Issue.ID); status != StatusDismissed || tf.tracker.pushes != pushes {
+		t.Fatalf("status %s, pushes %d -> %d; want the lost push settled without sending it again", status, pushes, tf.tracker.pushes)
+	}
+	// The tracker's automated worker reopens it afterwards.
+	tf.tracker.set(ext, StatusOpen)
 	tf.pass(t)
 	if status, _, _ := tf.state(t, view.Issue.ID); status != StatusOpen {
 		t.Fatalf("status %s, want open: the tracker reopened it after the lost push landed", status)

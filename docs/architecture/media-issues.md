@@ -256,9 +256,13 @@ starve a slow tracker's sync.
   tracker that declares `reports_status_generations` applies only the newest
   and reports the newest it accepted (`status_generation`, 0 before any).
   Then a lost answer is settled by the generation alone: once the tracker
-  holds the attempted generation the push landed, and a different status is
-  a change made in the tracker after it. A status reported with a generation
-  older than the last one Silo pushed predates that change and is ignored.
+  holds the attempted generation the push landed and isn't sent again. The
+  status shown at exactly that generation is taken as what the push left,
+  the status sent or one the tracker kept, so a lost answer never undoes an
+  administrator's close; a change the tracker made itself before that read
+  is taken the same way, and only its later changes are followed. A status
+  reported with a generation older than the last one Silo pushed predates
+  that change and is ignored.
 - **Kept status.** A tracker that keeps a finished issue as it is (an
   automated tracker's failed repair) answers a push `done` with the status it
   kept. Silo records that as the tracker's status (`remote_status_seen`), so
