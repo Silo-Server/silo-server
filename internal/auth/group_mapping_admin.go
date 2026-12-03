@@ -520,7 +520,9 @@ const currentSourceSQL = `COALESCE((SELECT group_membership_source FROM plugin_a
 // accounts linked to the installation to its rules: it unpins them, applies
 // the rules to those with a recorded membership, and asks the provider about
 // all of them at the next scheduled pass. It returns how many it unpinned.
-// Errors: plugins.ErrInstallationNotFound.
+// The rules apply to every listed account that is unpinned, so a repeat
+// finishes an adoption whose application failed. Errors:
+// plugins.ErrInstallationNotFound.
 func (r *AccountResolver) AdoptGroupMappingAccounts(ctx context.Context, installationID int, userIDs []int) (int, error) {
 	var exists bool
 	if err := r.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM plugin_installations WHERE id = $1)`, installationID).Scan(&exists); err != nil {
@@ -543,10 +545,7 @@ func (r *AccountResolver) AdoptGroupMappingAccounts(ctx context.Context, install
 	for _, id := range adopted {
 		auditAuthEvent(ctx, "access_group_pin_changed", auditUserID, id, auditInstallationID, installationID, "pinned", false, auditMethod, "adopt")
 	}
-	if len(adopted) == 0 {
-		return 0, nil
-	}
-	return len(adopted), r.applyGroupMapping(ctx, installationID, adopted)
+	return len(adopted), r.applyGroupMapping(ctx, installationID, userIDs)
 }
 
 // AccountGroupManagement reports who owns an account's access group: an
@@ -614,7 +613,9 @@ func (r *AccountResolver) AccountGroupManagement(ctx context.Context, userID int
 // SetAccessGroupPinned pins an account's access group to what an
 // administrator set, or hands it back to its sign-in provider's rules, which
 // then apply at once when the provider has reported the account's groups and
-// otherwise at the next scheduled pass. Errors: ErrNotFound.
+// otherwise at the next scheduled pass. Unpinning an unpinned account applies
+// the rules again, so a repeat finishes one whose application failed.
+// Errors: ErrNotFound.
 func (r *AccountResolver) SetAccessGroupPinned(ctx context.Context, userID int, pinned bool) (AccountGroupManagement, error) {
 	tag, err := r.pool.Exec(ctx, `UPDATE users SET access_group_pinned = $2, updated_at = NOW()
 		WHERE id = $1 AND access_group_pinned <> $2`, userID, pinned)
@@ -622,14 +623,16 @@ func (r *AccountResolver) SetAccessGroupPinned(ctx context.Context, userID int, 
 		return AccountGroupManagement{}, fmt.Errorf("changing the access group pin: %w", err)
 	}
 	current, err := r.AccountGroupManagement(ctx, userID)
-	if err != nil || tag.RowsAffected() == 0 {
+	if err != nil {
 		return current, err
 	}
-	attrs := []any{auditUserID, userID, "pinned", pinned, auditMethod, "pin"}
-	if current.Provider != nil {
-		attrs = append(attrs, auditInstallationID, current.Provider.InstallationID)
+	if tag.RowsAffected() > 0 {
+		attrs := []any{auditUserID, userID, "pinned", pinned, auditMethod, "pin"}
+		if current.Provider != nil {
+			attrs = append(attrs, auditInstallationID, current.Provider.InstallationID)
+		}
+		auditAuthEvent(ctx, "access_group_pin_changed", attrs...)
 	}
-	auditAuthEvent(ctx, "access_group_pin_changed", attrs...)
 	if pinned || current.Provider == nil {
 		return current, nil
 	}

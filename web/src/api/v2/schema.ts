@@ -4509,7 +4509,7 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Hand the access group of the listed linked user accounts to the provider's rules (unpin them). The rules apply at once to accounts whose groups the provider reported and at the next scheduled re-check to the rest. */
+    /** Hand the access group of the listed linked user accounts to the provider's rules (unpin them). The rules apply at once to accounts whose groups the provider reported and at the next scheduled re-check to the rest, except an account that can also sign in with a password and whose provider can't re-check accounts, which gets its group at its next sign-in. Repeating the call for accounts already unpinned applies the rules again. */
     post: operations["adoptAdminPluginGroupMappingAccounts"];
     delete?: never;
     options?: never;
@@ -82437,7 +82437,7 @@ export interface operations {
         cursor?: string;
         /** @description Page size; default 50, maximum 200 */
         limit?: number;
-        /** @description Only accounts an administrator keeps (true) or the rules place (false) */
+        /** @description Only accounts an administrator keeps (pinned, true) or the rest (false), which the rules place while the mapping is on */
         pinned?: "true" | "false";
       };
       header?: {

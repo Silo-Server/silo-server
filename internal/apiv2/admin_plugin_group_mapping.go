@@ -95,7 +95,7 @@ type AdminGroupMappingAccount struct {
 type AdminGroupMappingAccountsInput struct {
 	CursorListInput
 	ID     ID     `path:"id" pattern:"^[1-9][0-9]*$"`
-	Pinned string `query:"pinned" enum:"true,false" doc:"Only accounts an administrator keeps (true) or the rules place (false)"`
+	Pinned string `query:"pinned" enum:"true,false" doc:"Only accounts an administrator keeps (pinned, true) or the rest (false), which the rules place while the mapping is on"`
 }
 
 type AdminGroupMappingAccountsOutput struct {
@@ -363,7 +363,7 @@ func registerAdminPluginGroupMappingAccounts(reg *Registry) {
 		}
 		return &AdminGroupMappingAccountsOutput{Body: Paginated(items, next)}, nil
 	})
-	adopt := op(http.MethodPost, "/adopt", "adoptAdminPluginGroupMappingAccounts", "Hand the access group of the listed linked user accounts to the provider's rules (unpin them). The rules apply at once to accounts whose groups the provider reported and at the next scheduled re-check to the rest.", false)
+	adopt := op(http.MethodPost, "/adopt", "adoptAdminPluginGroupMappingAccounts", "Hand the access group of the listed linked user accounts to the provider's rules (unpin them). The rules apply at once to accounts whose groups the provider reported and at the next scheduled re-check to the rest, except an account that can also sign in with a password and whose provider can't re-check accounts, which gets its group at its next sign-in. Repeating the call for accounts already unpinned applies the rules again.", false)
 	Register(reg, adopt, func(ctx context.Context, in *AdminGroupMappingAdoptInput) (*AdminGroupMappingAdoptOutput, error) {
 		s, p := svc()
 		if p != nil {

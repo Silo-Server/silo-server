@@ -140,3 +140,28 @@ func TestGroupMappingAdoptionAndPinsDB(t *testing.T) {
 	}
 	env.wantGroup(t, "unpinned ada", env.ada, env.gold)
 }
+
+// An unpin or adoption whose rule application failed left Cid unpinned in
+// the group an administrator gave her; repeating the call places her.
+func TestGroupMappingRepeatFinishesApplicationDB(t *testing.T) {
+	env := newGroupMappingAdminEnv(t)
+	ctx, r := t.Context(), env.resolver
+	leaveUnplaced := func() {
+		t.Helper()
+		if _, err := env.pool.Exec(ctx, `UPDATE users SET access_group_pinned = false, access_group_id = $2 WHERE id = $1`, env.cid, env.copper); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	leaveUnplaced()
+	if _, err := r.SetAccessGroupPinned(ctx, env.cid, false); err != nil {
+		t.Fatalf("repeat unpin: %v", err)
+	}
+	env.wantGroup(t, "cid after repeated unpin", env.cid, env.gold)
+
+	leaveUnplaced()
+	if n, err := r.AdoptGroupMappingAccounts(ctx, env.installationID, []int{env.cid}); err != nil || n != 0 {
+		t.Fatalf("repeat adopt = %d, %v; want 0 newly unpinned", n, err)
+	}
+	env.wantGroup(t, "cid after repeated adoption", env.cid, env.gold)
+}
