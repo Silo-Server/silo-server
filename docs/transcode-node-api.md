@@ -63,6 +63,17 @@ before that segment. Assembled segments outlive the restart unless the audio
 changes. The session's recipe keeps the position its first run started from,
 the beginning or the resume's, so a rebuilt session plans the same segments.
 
+An encoded transcode waits for a request up to two segments past the last one
+FFmpeg wrote. A request further ahead that continues the player's in-order
+fetch waits too: another request just below it is still waiting, or it lands
+within three of the highest segment requested from this run and FFmpeg, at the
+rate it is writing segments, reaches it within the 12 s wait. Roku keeps up to
+five segment requests open. Any other request further ahead is a seek and
+restarts FFmpeg there at once. A restart starts at the lowest segment of the run
+of requests waiting just below the one it is for, so the new run writes theirs
+too, and a request that decided to restart joins a newer run that covers its
+segment instead of replacing it.
+
 The throttle fields belong to the internal API-to-node contract. Apple and
 Android clients require no request or response changes.
 
