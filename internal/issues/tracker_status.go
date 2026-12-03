@@ -338,23 +338,27 @@ func (w *TrackerWorker) applyTrackerStatus(ctx context.Context, tx pgx.Tx, id st
 // tracker takes it; otherwise Silo counts what the tracker holds as pushed.
 // A tracker that reports no generations needs nothing.
 func (w *TrackerWorker) rebase(ctx context.Context, c *claimedIssue, statusGen int64) error {
-	if err := w.write(ctx, c, `tracker_generation_rebase = false,
-		desired_status_gen = CASE WHEN desired_status_gen > pushed_status_gen THEN GREATEST(desired_status_gen, $1::bigint + 1)
-			ELSE GREATEST(desired_status_gen, $1::bigint) END,
-		pushed_status_gen = CASE WHEN desired_status_gen > pushed_status_gen THEN pushed_status_gen
-			ELSE GREATEST(pushed_status_gen, $1::bigint) END,
-		push_attempted_status = CASE WHEN $1::bigint > 0 THEN '' ELSE push_attempted_status END,
-		push_attempted_gen = CASE WHEN $1::bigint > 0 THEN 0 ELSE push_attempted_gen END`, statusGen); err != nil {
-		return err
+	// The rebase and the read of what it wrote are one transaction, so a
+	// failed read leaves the issue to rebase on the next read. The read
+	// sees a status change queued after the claim, which raised
+	// desired_status_gen beyond what the claim saw; the caller decides from
+	// it whether a push is still wanted.
+	err := w.inLockedTx(ctx, c, func(ctx context.Context, tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `UPDATE media_issues SET tracker_generation_rebase = false, updated_at = now(),
+			desired_status_gen = CASE WHEN desired_status_gen > pushed_status_gen THEN GREATEST(desired_status_gen, $1::bigint + 1)
+				ELSE GREATEST(desired_status_gen, $1::bigint) END,
+			pushed_status_gen = CASE WHEN desired_status_gen > pushed_status_gen THEN pushed_status_gen
+				ELSE GREATEST(pushed_status_gen, $1::bigint) END,
+			push_attempted_status = CASE WHEN $1::bigint > 0 THEN '' ELSE push_attempted_status END,
+			push_attempted_gen = CASE WHEN $1::bigint > 0 THEN 0 ELSE push_attempted_gen END
+			WHERE id = $2
+			RETURNING desired_status_gen, pushed_status_gen, push_attempted_status, push_attempted_gen`, statusGen, c.ID).
+			Scan(&c.desiredGen, &c.pushedGen, &c.attemptedStatus, &c.attemptedGen)
+	})
+	if err != nil {
+		return fmt.Errorf("issues: rebase status generations: %w", err)
 	}
 	c.rebase = false
-	// Read back what was written: a status change queued after the claim
-	// raised desired_status_gen beyond what the claim saw, and the caller
-	// decides from these whether a push is still wanted.
-	if err := w.store.pool.QueryRow(ctx, `SELECT desired_status_gen, pushed_status_gen, push_attempted_status, push_attempted_gen
-		FROM media_issues WHERE id = $1`, c.ID).Scan(&c.desiredGen, &c.pushedGen, &c.attemptedStatus, &c.attemptedGen); err != nil {
-		return fmt.Errorf("issues: read rebased generations: %w", err)
-	}
 	return nil
 }
 

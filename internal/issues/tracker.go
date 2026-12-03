@@ -680,25 +680,27 @@ func (w *TrackerWorker) recordSent(ctx context.Context, b *boundConnection, c *c
 	if !webLink(externalURL) || carriesSecret(externalURL, b.info, b.conn, b.wire) {
 		externalURL = ""
 	}
-	// The create carried the source report's words, so its queued copy
+	// One transaction records the filing and schedules the comments queued
+	// while the issue waited to be filed, so neither is left half done. The
+	// create carried the source report's words, so that report's queued copy
 	// (a joining report that became first) isn't sent again.
-	if c.filingSource != "" {
-		if err := cancelQueuedComments(ctx, w.store.pool, `issue_id = $1 AND report_id = $2`, c.ID, c.filingSource); err != nil {
-			return err
+	if err := w.inLockedTx(ctx, c, func(ctx context.Context, tx pgx.Tx) error {
+		if c.filingSource != "" {
+			if err := cancelQueuedComments(ctx, tx, `issue_id = $1 AND report_id = $2`, c.ID, c.filingSource); err != nil {
+				return err
+			}
 		}
-	}
-	if err := w.write(ctx, c, `tracker_state = 'sent', external_id = $1, external_url = $2, remote_status_seen = 'open',
-		tracker_namespace = $3, tracker_generation = $4, tracker_attempts = 0, tracker_create_attempted = false,
-		unsupported_since = NULL, missing_count = 0,
-		last_tracker_error = '', last_synced_at = now(),
-		next_tracker_at = CASE WHEN desired_status_gen > pushed_status_gen THEN now() ELSE NULL END`,
-		externalID, externalURL, b.namespace, b.conn.Generation); err != nil {
-		return err
-	}
-	// Comments queued while the issue waited to be filed go now. This locks
-	// the issue before reading the queue, so it sees a comment whose
-	// transaction held the lock during the write above.
-	if err := w.rescheduleComments(ctx, c); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE media_issues i SET tracker_state = 'sent', external_id = $1, external_url = $2,
+			remote_status_seen = 'open', tracker_namespace = $3, tracker_generation = $4, tracker_attempts = 0,
+			tracker_create_attempted = false, unsupported_since = NULL, missing_count = 0,
+			last_tracker_error = '', last_synced_at = now(), updated_at = now(),
+			next_tracker_at = CASE WHEN desired_status_gen > pushed_status_gen THEN now() ELSE NULL END,
+			next_message_at = `+nextMessageSQL+`
+			WHERE i.id = $5`, externalID, externalURL, b.namespace, b.conn.Generation, c.ID); err != nil {
+			return fmt.Errorf("issues: record filed issue: %w", err)
+		}
+		return nil
+	}); err != nil {
 		return err
 	}
 	c.remoteSeen = StatusOpen

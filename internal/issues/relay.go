@@ -178,12 +178,30 @@ func (w *TrackerWorker) nextComment(ctx context.Context, issueID, connID string,
 	return q, true, nil
 }
 
-// rescheduleComments makes the issue due when its first queued comment is,
-// which holds the ones after it. The issue is locked first, in a statement
-// of its own, so the read that follows sees a comment queued by a
-// transaction that held the lock; a single statement would read with a
-// snapshot from before that commit and could clear the schedule it set.
+// nextMessageSQL is when issue i's first queued comment is due, which holds
+// the ones after it; NULL when none is queued. Read it under inLockedTx, so
+// it sees a comment queued by a transaction that held the issue's lock.
+const nextMessageSQL = `(SELECT o.next_at FROM media_issue_tracker_outbox o
+	WHERE o.issue_id = i.id AND o.state = 'pending' ORDER BY o.seq LIMIT 1)`
+
+// rescheduleComments makes the issue due when its first queued comment is.
 func (w *TrackerWorker) rescheduleComments(ctx context.Context, c *claimedIssue) error {
+	return w.inLockedTx(ctx, c, func(ctx context.Context, tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `UPDATE media_issues i SET updated_at = now(), next_message_at = `+nextMessageSQL+`
+			WHERE i.id = $1`, c.ID); err != nil {
+			return fmt.Errorf("issues: reschedule queued comments: %w", err)
+		}
+		return nil
+	})
+}
+
+// inLockedTx runs fn in one transaction that first locks the claimed issue,
+// fenced as write is: what fn writes commits together or not at all. The
+// lock is its own statement, so fn's statements see what was committed by a
+// transaction that held the lock before; a single statement that waited for
+// the lock would read with a snapshot from before that commit. Like write,
+// it outlives a pass that ran out of time, briefly.
+func (w *TrackerWorker) inLockedTx(ctx context.Context, c *claimedIssue, fn func(context.Context, pgx.Tx) error) error {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 	tx, err := w.store.pool.Begin(ctx)
@@ -194,11 +212,8 @@ func (w *TrackerWorker) rescheduleComments(ctx context.Context, c *claimedIssue)
 	if _, err := lockClaimed(ctx, tx, c); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(ctx, `UPDATE media_issues i SET updated_at = now(),
-		next_message_at = (SELECT o.next_at FROM media_issue_tracker_outbox o
-			WHERE o.issue_id = i.id AND o.state = 'pending' ORDER BY o.seq LIMIT 1)
-		WHERE i.id = $1`, c.ID); err != nil {
-		return fmt.Errorf("issues: reschedule queued comments: %w", err)
+	if err := fn(ctx, tx); err != nil {
+		return err
 	}
 	return tx.Commit(ctx)
 }

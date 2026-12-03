@@ -209,8 +209,11 @@ starve a slow tracker's sync.
   it now and Silo mustn't resend it on its own) fails the issue at once for
   that Retry. If the source report is withdrawn
   before a create is confirmed, the attempt is settled first and the issue is
-  filed again from the report that is first now: a withdrawn report's words
-  are never sent. A category the plugin doesn't declare
+  filed again from the report that is first now, and the attempt is recorded
+  only while its source report still exists, so a withdrawn report's words
+  aren't sent afterwards. A withdrawal that lands while a create carrying
+  them is already on its way can't recall it, as with any call in flight. A
+  category the plugin doesn't declare
   (`IssueTrackerDescriptor.categories`) stays in Silo: intake gives such an
   issue no connection, from the copy of what the plugin declares kept on the
   connection row (refreshed after every plugin install or update, and when
