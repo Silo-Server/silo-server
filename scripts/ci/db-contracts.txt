@@ -137,6 +137,10 @@
 # A finished regular episode does not push a half-watched special off Continue Watching.
 ./internal/catalog TestSupersededSpecialsNeedALaterSpecialPostgres
 
+# A dropped series stays off Continue Watching and Next Up until any of its
+# episodes, whatever its content ID, has newer progress or a history hide.
+./internal/catalog TestActiveDroppedSeriesFollowsLaterActivityDB
+
 # A failed play-target read returns its error and the pool reuses its connection.
 ./internal/catalog TestPlayableTargetQueryFailureKeepsConnection
 

@@ -3,6 +3,7 @@ package catalog
 import (
 	"context"
 	"fmt"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -23,29 +24,64 @@ import (
 // state lives in the SQLite user store never auto-undrop.
 //
 // droppedSeriesStateQuery lists a profile's drops ($1 user, $2 profile) with
-// whether each is active. It reads only the profile's progress newer than its
-// oldest drop and probes episodes by content id, so a profile without drops
-// costs one empty index read and a large library is never scanned. seriesFilter
-// narrows the drops, for example to "AND series_id = ANY($3)".
+// whether each is active. It starts from the drops, so its cost follows the
+// number of drops, not the length of the profile's history: a profile without
+// drops costs one empty index read. seriesFilter narrows the drops, for
+// example to "AND series_id = ANY($3)".
+//
+// Each drop splits its series' episodes in two. An episode ID that carries
+// the series' anchor (episode-<provider>-<id>-…, contentid.ForEpisode) lies
+// in one key range of the progress and hidden-item primary keys, read with
+// one range seek; the rows newer than the drop are then checked against
+// episodes, as an ID in the range need not be an episode of the series.
+// Every other episode of the series (a generated ID, one kept from before the
+// series matched, a legacy series' episodes) comes from
+// idx_episodes_series_unanchored, whose predicate is the NOT starts_with
+// below and must stay identical to it, and is looked up by key. The two sets
+// cover every episode of any series, anchored or not.
+//
+// The OFFSET 0 fence keeps the second read a key lookup per episode: joined
+// freely, the planner may hash the profile's whole history against each
+// drop's episodes, as it can when statistics undercount the profile after a
+// bulk import. The range seek needs no fence, as its bounds come from the
+// drop row.
 func droppedSeriesStateQuery(seriesFilter string) string {
 	return `
 		WITH d AS MATERIALIZED (
-			SELECT series_id, dropped_at FROM user_dropped_series
+			SELECT series_id, dropped_at,
+				series_id COLLATE "C" AS series_key,
+				('episode-' || substr(series_id, 8) || '-') COLLATE "C" AS id_from,
+				('episode-' || substr(series_id, 8) || '.') COLLATE "C" AS id_to
+			FROM user_dropped_series
 			WHERE user_id = $1 AND profile_id = $2 ` + seriesFilter + `
-		), recent AS (
-			SELECT media_item_id, updated_at FROM user_watch_progress
-			WHERE user_id = $1 AND profile_id = $2 AND updated_at > (SELECT min(dropped_at) FROM d)
-			UNION ALL
-			SELECT media_item_id, updated_at FROM user_history_hidden_items
-			WHERE user_id = $1 AND profile_id = $2 AND updated_at > (SELECT min(dropped_at) FROM d)
-		), activity AS (
-			SELECT e.series_id, max(r.updated_at) AS at
-			FROM recent r JOIN episodes e ON e.content_id = r.media_item_id
-			WHERE e.series_id = ANY(ARRAY(SELECT series_id FROM d))
-			GROUP BY e.series_id
 		)
-		SELECT d.series_id, d.dropped_at, (a.at IS NULL OR a.at <= d.dropped_at) AS active
-		FROM d LEFT JOIN activity a ON a.series_id = d.series_id`
+		SELECT d.series_id, d.dropped_at, NOT EXISTS (
+			SELECT 1 FROM (
+				SELECT p.media_item_id, p.updated_at FROM user_watch_progress p
+				WHERE p.user_id = $1 AND p.profile_id = $2
+				  AND p.media_item_id >= d.id_from AND p.media_item_id < d.id_to
+				UNION ALL
+				SELECT h.media_item_id, h.updated_at FROM user_history_hidden_items h
+				WHERE h.user_id = $1 AND h.profile_id = $2
+				  AND h.media_item_id >= d.id_from AND h.media_item_id < d.id_to
+			) a
+			WHERE a.updated_at > d.dropped_at
+			  AND (SELECT e.series_id FROM episodes e WHERE e.content_id = a.media_item_id) = d.series_key
+		) AND NOT EXISTS (
+			SELECT 1 FROM episodes e
+			CROSS JOIN LATERAL (
+				SELECT p.updated_at FROM user_watch_progress p
+				WHERE p.user_id = $1 AND p.profile_id = $2 AND p.media_item_id = e.content_id
+				UNION ALL
+				SELECT h.updated_at FROM user_history_hidden_items h
+				WHERE h.user_id = $1 AND h.profile_id = $2 AND h.media_item_id = e.content_id
+				OFFSET 0
+			) a
+			WHERE e.series_id = d.series_key
+			  AND NOT starts_with(e.content_id, 'episode-' || substr(e.series_id, 8) || '-')
+			  AND a.updated_at > d.dropped_at
+		) AS active
+		FROM d`
 }
 
 // DroppedSeries is one dropped-series row. Active is false once the profile
@@ -152,8 +188,8 @@ func (r *DroppedSeriesRepo) Undrop(ctx context.Context, userID int, profileID, s
 // pruneEnded deletes the profile's drops that ended because the profile
 // watched the series again, other than keepSeriesID. Watch sync removes them
 // too, but a profile without a provider connection would otherwise keep them
-// forever, and the oldest drop bounds how much progress the active-drop query
-// reads. Rows a provider still has to be told about are kept: their agreed
+// forever, and the active-drop query reads every drop the profile has. Rows
+// a provider still has to be told about are kept: their agreed
 // row in watch_provider_dropped_items needs the undrop sent first.
 func (r *DroppedSeriesRepo) pruneEnded(ctx context.Context, userID int, profileID, keepSeriesID string) error {
 	_, err := r.pool.Exec(ctx, `
@@ -184,30 +220,90 @@ func (r *DroppedSeriesRepo) PurgeProfile(ctx context.Context, userID int, profil
 }
 
 // ActiveSeriesIDs returns the series whose drop is active for a profile.
+// Under WithDroppedSeriesMemo it reuses the list read earlier for the profile,
+// which is shared and must not be modified.
 func (r *DroppedSeriesRepo) ActiveSeriesIDs(ctx context.Context, userID int, profileID string) ([]string, error) {
 	return activeDroppedSeriesIDs(ctx, r.pool, userID, profileID)
 }
 
+// droppedSeriesMemoKey keys the context value WithDroppedSeriesMemo installs.
+type droppedSeriesMemoKey struct{}
+
+// droppedSeriesMemo holds the active drops read under one context, by
+// account and profile.
+type droppedSeriesMemo struct {
+	mu  sync.Mutex
+	ids map[droppedSeriesMemoProfile][]string
+}
+
+type droppedSeriesMemoProfile struct {
+	userID    int
+	profileID string
+}
+
+// WithDroppedSeriesMemo returns ctx carrying a memo for a profile's active
+// drops: under it, Continue Watching and Next Up read them once however many
+// rows or pages of one request ask. A ctx that already carries a memo is
+// returned as it is. The memo lives only as long as the request, so a drop
+// made meanwhile shows from the next request on, on any server. A list read
+// through the memo is shared and must not be modified.
+func WithDroppedSeriesMemo(ctx context.Context) context.Context {
+	if _, ok := ctx.Value(droppedSeriesMemoKey{}).(*droppedSeriesMemo); ok {
+		return ctx
+	}
+	return context.WithValue(ctx, droppedSeriesMemoKey{}, &droppedSeriesMemo{ids: map[droppedSeriesMemoProfile][]string{}})
+}
+
+// activeDroppedSeriesIDs lists the series whose drop is active for a
+// profile. Under WithDroppedSeriesMemo it reuses the list read earlier for the
+// profile; a list read through the memo is shared and must not be modified.
 func activeDroppedSeriesIDs(ctx context.Context, pool *pgxpool.Pool, userID int, profileID string) ([]string, error) {
 	if pool == nil || userID <= 0 || profileID == "" {
 		return nil, nil
 	}
-	rows, err := pool.Query(ctx,
+	memo, _ := ctx.Value(droppedSeriesMemoKey{}).(*droppedSeriesMemo)
+	if memo == nil {
+		return readActiveDroppedSeriesIDs(ctx, pool, userID, profileID)
+	}
+	key := droppedSeriesMemoProfile{userID, profileID}
+	memo.mu.Lock()
+	defer memo.mu.Unlock()
+	if ids, ok := memo.ids[key]; ok {
+		return ids, nil
+	}
+	ids, err := readActiveDroppedSeriesIDs(ctx, pool, userID, profileID)
+	if err != nil {
+		return nil, err
+	}
+	memo.ids[key] = ids
+	return ids, nil
+}
+
+// readActiveDroppedSeriesIDs runs with JIT off: the planner prices each
+// drop's lookups far above their real cost, so a profile with many drops
+// crosses jit_above_cost, and compiling would take longer than the read.
+func readActiveDroppedSeriesIDs(ctx context.Context, pool *pgxpool.Pool, userID int, profileID string) ([]string, error) {
+	var ids []string
+	err := queryWithoutJIT(ctx, pool,
 		`SELECT series_id FROM (`+droppedSeriesStateQuery("")+`) s WHERE s.active`,
-		userID, profileID,
-	)
+		[]any{userID, profileID},
+		func(rows pgx.Rows) error {
+			var id string
+			if err := rows.Scan(&id); err != nil {
+				return err
+			}
+			ids = append(ids, id)
+			return nil
+		})
 	if err != nil {
 		return nil, fmt.Errorf("listing active dropped series: %w", err)
-	}
-	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
-	if err != nil {
-		return nil, fmt.Errorf("scanning active dropped series: %w", err)
 	}
 	return ids, nil
 }
 
 // ListDropped returns a profile's dropped-series rows, active or not. A nil
-// seriesIDs lists every row; otherwise only the named series.
+// seriesIDs lists every row; otherwise only the named series. It runs with
+// JIT off, as readActiveDroppedSeriesIDs does.
 func (r *DroppedSeriesRepo) ListDropped(ctx context.Context, userID int, profileID string, seriesIDs []string) ([]DroppedSeries, error) {
 	query := droppedSeriesStateQuery("")
 	args := []any{userID, profileID}
@@ -215,17 +311,17 @@ func (r *DroppedSeriesRepo) ListDropped(ctx context.Context, userID int, profile
 		query = droppedSeriesStateQuery("AND series_id = ANY($3)")
 		args = append(args, seriesIDs)
 	}
-	rows, err := r.pool.Query(ctx, query, args...)
-	if err != nil {
-		return nil, fmt.Errorf("listing dropped series: %w", err)
-	}
-	dropped, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (DroppedSeries, error) {
+	var dropped []DroppedSeries
+	err := queryWithoutJIT(ctx, r.pool, query, args, func(rows pgx.Rows) error {
 		var d DroppedSeries
-		err := row.Scan(&d.SeriesID, &d.DroppedAt, &d.Active)
-		return d, err
+		if err := rows.Scan(&d.SeriesID, &d.DroppedAt, &d.Active); err != nil {
+			return err
+		}
+		dropped = append(dropped, d)
+		return nil
 	})
 	if err != nil {
-		return nil, fmt.Errorf("scanning dropped series: %w", err)
+		return nil, fmt.Errorf("listing dropped series: %w", err)
 	}
 	return dropped, nil
 }
