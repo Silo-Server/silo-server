@@ -892,9 +892,14 @@ html[data-navigation-direction]::view-transition-new(main-content) {
      here than at rest: a brand accent on hover can drop to under 3:1, as can
      destructive red on a ghost button's hover background. So a muted control
      has to show its state some other way, such as a background or the
-     underline below. */
-  html[data-high-contrast="true"] .text-muted-foreground {
-    color: var(--muted-foreground) !important;
+     underline below. It stays out of forced colors: the system palette
+     already replaces muted text there, and on the selected controls that opt
+     out of forcing (the forced-colors block above) it would override their
+     HighlightText. */
+  @media (forced-colors: none) {
+    html[data-high-contrast="true"] .text-muted-foreground {
+      color: var(--muted-foreground) !important;
+    }
   }
   /* `hover:text-primary` can't be seen here: the rule above holds muted text
      at its colour, and foreground text sits within a shade of the default
@@ -906,12 +911,16 @@ html[data-navigation-direction]::view-transition-new(main-content) {
     text-decoration-line: underline;
     text-decoration-color: var(--foreground);
   }
-  html[data-high-contrast="true"] .border-border,
-  html[data-high-contrast="true"] .border-border\/50,
-  html[data-high-contrast="true"] .border-border\/60,
-  html[data-high-contrast="true"] .border-border\/70,
-  html[data-high-contrast="true"] .border-border\/80 {
-    border-color: var(--border) !important;
+  /* Out of forced colors for the same reason as muted text: it would
+     override the selected controls' Highlight border. */
+  @media (forced-colors: none) {
+    html[data-high-contrast="true"] .border-border,
+    html[data-high-contrast="true"] .border-border\/50,
+    html[data-high-contrast="true"] .border-border\/60,
+    html[data-high-contrast="true"] .border-border\/70,
+    html[data-high-contrast="true"] .border-border\/80 {
+      border-color: var(--border) !important;
+    }
   }
   /* Buttons are activatable, so they get the activatable cursor. Declared in
      `base` rather than as a utility, so an explicit `cursor-*` class — a
