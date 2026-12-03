@@ -1279,9 +1279,9 @@ because the playlist has no bytes for positions FFmpeg has not reached yet.
 
 A copy remux the server plans from the source's keyframe index serves one
 complete VOD playlist instead (`#EXT-X-PLAYLIST-TYPE:VOD`, every segment and
-`#EXT-X-ENDLIST` from the first fetch): `playback.copy_keyframe_playlist` plans
-fMP4 copies and `playback.copy_keyframe_playlist_mpegts` MPEG-TS ones, both off
-by default ([transcode node API](../transcode-node-api.md)). Its segments are
+`#EXT-X-ENDLIST` from the first fetch). Every MPEG-TS copy of H.264 or HEVC
+asks for a plan; an fMP4 copy asks when `playback.copy_keyframe_playlist`, off
+by default, is on ([transcode node API](../transcode-node-api.md)). Its segments are
 cut at fixed keyframes, so FFmpeg can restart anywhere and still write the
 listed bytes. Once the executor reports that it serves the plan, the timeline
 says so:
