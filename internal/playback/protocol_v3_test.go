@@ -1068,6 +1068,16 @@ func TestStartRequestV3ValidationBoundsInnerLists(t *testing.T) {
 		{"duplicate_dolby_vision_bl_compatibility_id", func(r *StartRequestV3) {
 			r.Capabilities.HDRDetails = &HDRCapabilitiesV3{DolbyVisionProfileLevels: []DolbyVisionProfileCapabilityV3{{Profile: 8, MaxLevel: 6, BLCompatibilityIDs: []int{1, 1}}}}
 		}},
+		{"invalid_dv8_base_layer_compatibility_id", func(r *StartRequestV3) {
+			delivery := r.ClientPlaybackContext.Deliveries[DeliveryClassOriginalHTTPV3]
+			delivery.DV8BaseLayerCompatibilityIDs = []int{16}
+			r.ClientPlaybackContext.Deliveries[DeliveryClassOriginalHTTPV3] = delivery
+		}},
+		{"duplicate_dv8_base_layer_compatibility_id", func(r *StartRequestV3) {
+			delivery := r.ClientPlaybackContext.Deliveries[DeliveryClassOriginalHTTPV3]
+			delivery.DV8BaseLayerCompatibilityIDs = []int{1, 1}
+			r.ClientPlaybackContext.Deliveries[DeliveryClassOriginalHTTPV3] = delivery
+		}},
 		{"delivery_container_length", func(r *StartRequestV3) {
 			delivery := r.ClientPlaybackContext.Deliveries[DeliveryClassOriginalHTTPV3]
 			delivery.Containers = []string{longValue}
