@@ -232,7 +232,7 @@ func (o *Opener) Open(ctx context.Context, grant string) (Source, error) {
 		return nil, ErrOpenerClosed
 	}
 	core := o.coreMode()
-	opened, err := o.exchangeWithThrottleRetry(ctx, grant)
+	opened, err := o.exchange(ctx, grant)
 	if err != nil {
 		return nil, err
 	}
@@ -354,35 +354,6 @@ func (o *Opener) isClosed() bool {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	return o.closed
-}
-
-// exchangeWithThrottleRetry runs exchange with bounded retry on HTTP 429
-// (Too Many Requests), honoring Retry-After so opening large multi-file
-// audiobooks survives burst rate limits cleanly.
-func (o *Opener) exchangeWithThrottleRetry(ctx context.Context, grant string) (*OpenResponse, error) {
-	const (
-		maxThrottleRetries = 5
-		maxRetryWait       = 5 * time.Second
-	)
-	delay := 150 * time.Millisecond
-	for attempt := 0; ; attempt++ {
-		opened, err := o.exchange(ctx, grant)
-		if err == nil {
-			return opened, nil
-		}
-		statusErr, isStatus := errors.AsType[*StatusError](err)
-		if !isStatus || statusErr.Status != http.StatusTooManyRequests || attempt >= maxThrottleRetries {
-			return nil, err
-		}
-		wait := delay
-		if statusErr.RetryAfter > 0 {
-			wait = min(statusErr.RetryAfter, maxRetryWait)
-		}
-		if !sleepCtx(ctx, wait) {
-			return nil, ctx.Err()
-		}
-		delay = min(delay*2, maxRetryWait)
-	}
 }
 
 // exchange calls the core's open endpoint once with grant and checks the

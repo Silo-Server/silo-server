@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"sync"
 	"time"
 
@@ -53,14 +54,16 @@ func ValidateAudiobookAttestation(req TranscodeStartRequest, response TranscodeS
 const audiobookOpenConcurrency = 8
 
 // openAudiobookSource opens one source per grant, in order, and holds them as
-// one. A failure closes what it opened.
+// one. A failure closes what it opened. Transient HTTP 429 answers from the
+// core during large multi-file openings are retried with bounded backoff
+// honoring Retry-After.
 func (s *Server) openAudiobookSource(ctx context.Context, grants []string) (*audiobookSource, error) {
 	files := make([]nodesource.Source, len(grants))
 	group, groupCtx := errgroup.WithContext(ctx)
 	group.SetLimit(audiobookOpenConcurrency)
 	for i, grant := range grants {
 		group.Go(func() error {
-			source, err := s.openSource(groupCtx, grant)
+			source, err := s.openAudiobookPart(groupCtx, grant)
 			if err != nil {
 				return err
 			}
@@ -77,6 +80,36 @@ func (s *Server) openAudiobookSource(ctx context.Context, grants []string) (*aud
 		return nil, err
 	}
 	return newAudiobookSource(files), nil
+}
+
+func (s *Server) openAudiobookPart(ctx context.Context, grant string) (nodesource.Source, error) {
+	const (
+		maxThrottleRetries = 5
+		maxRetryWait       = 5 * time.Second
+	)
+	delay := 150 * time.Millisecond
+	for attempt := 0; ; attempt++ {
+		source, err := s.openSource(ctx, grant)
+		if err == nil {
+			return source, nil
+		}
+		statusErr, ok := errors.AsType[*nodesource.StatusError](err)
+		if !ok || statusErr.Status != http.StatusTooManyRequests || attempt >= maxThrottleRetries {
+			return nil, err
+		}
+		wait := delay
+		if statusErr.RetryAfter > 0 {
+			wait = min(statusErr.RetryAfter, maxRetryWait)
+		}
+		timer := time.NewTimer(wait)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return nil, ctx.Err()
+		case <-timer.C:
+		}
+		delay = min(delay*2, maxRetryWait)
+	}
 }
 
 // openStartSource opens a start's input: every file of an audiobook start, or
