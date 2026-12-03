@@ -309,7 +309,7 @@ shows reporters the tracker's messages written for them.
   is still on and unchanged, just before it is sent, so one withdrawn or
   unshared while an earlier one was in flight stays in Silo, and one queued
   behind a connection turned off waits for it; turning sharing off, a namespace
-  change or a detach cancels what is queued. Rows go in order once the issue
+  change, a detach or a full restore cancels what is queued. Rows go in order once the issue
   is filed (`next_message_at`), under the issue's lease, ten per claim; one
   that fails temporarily holds the rest until retried, and after eight tries
   it is shown as unconfirmed and the rest go on. `next_message_at` follows the
