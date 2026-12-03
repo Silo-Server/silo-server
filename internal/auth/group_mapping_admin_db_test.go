@@ -317,3 +317,84 @@ func TestGroupMappingChangeInterruptedBeforePlacementDB(t *testing.T) {
 		})
 	}
 }
+
+// Saving rules that move Ada and Bea, when Ada's group write fails: the save
+// succeeds (the rules are stored), Bea is still placed, Ada stays pending,
+// and the sweep counts Ada's failed placement until the write succeeds.
+func TestGroupMappingSaveFailedPlacementStaysVisibleDB(t *testing.T) {
+	env := newGroupMappingAdminEnv(t)
+	ctx, r := t.Context(), env.resolver
+	fn := "test_refuse_group_write_" + env.suffix
+	if _, err := env.pool.Exec(ctx, `CREATE FUNCTION `+fn+`() RETURNS trigger LANGUAGE plpgsql AS $$
+		BEGIN RAISE EXCEPTION 'test: access group write refused'; END $$;
+		CREATE TRIGGER `+fn+` BEFORE UPDATE ON users FOR EACH ROW
+			WHEN (NEW.id = `+strconv.Itoa(env.ada)+` AND NEW.access_group_id = `+strconv.FormatInt(env.copper, 10)+`)
+			EXECUTE FUNCTION `+fn+`()`); err != nil {
+		t.Fatal(err)
+	}
+	dropTrigger := func() {
+		_, _ = env.pool.Exec(context.WithoutCancel(ctx), `DROP TRIGGER IF EXISTS `+fn+` ON users; DROP FUNCTION IF EXISTS `+fn+`()`)
+	}
+	t.Cleanup(dropTrigger)
+
+	m, err := r.GroupMapping(ctx, env.installationID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err = r.SaveGroupMapping(ctx, env.installationID, env.write(m.Revision, true, GroupMappingRule{ProviderGroupID: "gold", AccessGroupID: env.copper}))
+	if err != nil || len(m.Rules) != 1 {
+		t.Fatalf("save = %+v, %v; want the rules saved", m, err)
+	}
+	env.wantGroup(t, "bea", env.bea, env.fallback)
+	env.wantGroup(t, "ada", env.ada, env.gold)
+	if state, err := r.AccountGroupManagement(ctx, env.ada); err != nil || !state.Pending {
+		t.Fatalf("ada after the failed placement: %+v, %v; want pending", state, err)
+	}
+
+	counts := map[string]int{}
+	if err := r.SweepProviderAccessGroups(ctx, counts); err != nil {
+		t.Fatalf("sweep: %v", err)
+	}
+	if counts["group_sweep_failed"] != 1 {
+		t.Fatalf("sweep counts %v, want ada's failed placement counted", counts)
+	}
+
+	dropTrigger()
+	counts = map[string]int{}
+	if err := r.SweepProviderAccessGroups(ctx, counts); err != nil {
+		t.Fatalf("sweep: %v", err)
+	}
+	env.wantGroup(t, "ada after the sweep", env.ada, env.copper)
+	if counts["group_sweep_failed"] != 0 {
+		t.Fatalf("sweep counts %v, want no failure", counts)
+	}
+}
+
+// Provider A was turned off by a path that didn't release it, so its rules
+// are still on, and provider B, whose rules are on, now places Ada. A
+// answered for Ada more recently than B did. The Access tab reports B, whose
+// rules assign Ada's group.
+func TestAccountGroupManagementReportsAssigningProviderDB(t *testing.T) {
+	env := newGroupMappingAdminEnv(t)
+	ctx := t.Context()
+	b, linkAtB := env.switchToProviderB(t)
+	if _, err := env.pool.Exec(ctx, `UPDATE plugin_auth_group_mappings SET state = 'on' WHERE plugin_installation_id = $1`, env.installationID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := env.pool.Exec(ctx, `INSERT INTO plugin_auth_group_mappings (plugin_installation_id, state, fallback_access_group_id, source)
+		VALUES ($1, 'on', $2, 'src-1')`, b, env.copper); err != nil {
+		t.Fatal(err)
+	}
+	linkAtB("ada", env.ada, "src-1")
+	if _, err := env.pool.Exec(ctx, `UPDATE plugin_auth_identities SET group_membership_seen_at = NOW() + interval '1 minute'
+		WHERE plugin_installation_id = $1 AND user_id = $2`, env.installationID, env.ada); err != nil {
+		t.Fatal(err)
+	}
+	state, err := env.resolver.AccountGroupManagement(ctx, env.ada)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state.Provider == nil || state.Provider.InstallationID != b || !state.Provider.Managed {
+		t.Fatalf("access tab provider = %+v, want B (%d) managing ada", state.Provider, b)
+	}
+}

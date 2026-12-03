@@ -231,11 +231,13 @@ membership in the answer is recorded on the identity
 same answer fence as the role (`group_membership_seq`), so an older answer
 never replaces a newer one. A re-check of a provider-managed account sends
 `group_membership_required`, and the plugin answers `UNSUPPORTED` or
-`UNAVAILABLE` rather than `ACTIVE` without groups. Lock order, shared with
-administrator edits of an account's group and access-group writes:
-`access_groups` in SHARE mode, then the subject lock, then the account row,
-then the mapping row FOR SHARE (a mapping save takes it FOR UPDATE). The
-group write runs in its own savepoint. If it fails, the account is marked
+`UNAVAILABLE` rather than `ACTIVE` without groups. Lock order in sign-ins
+and re-checks: the subject lock, then `access_groups` in SHARE mode, then the
+account row, then the mapping row FOR SHARE (a mapping save takes it FOR
+UPDATE). Every writer of an account's group, administrator edits and
+access-group writes included, takes the `access_groups` lock before the
+account row; one that locked the account row first could deadlock with a
+provider flow waiting for that row. The group write runs in its own savepoint. If it fails, the account is marked
 `access_group_assignment_pending` and the sign-in or re-check still commits.
 While the mapping assigns, the provider creates an account directly in the
 fallback group, so a first sync that fails leaves it there, not in the server
@@ -266,7 +268,10 @@ clears it before it takes the mapping row, because a sign-in holds its
 identity row when it takes that row. The same transaction marks the accounts
 with a recorded membership `access_group_assignment_pending`, account rows
 before identity rows, so if the process stops before the application the next
-sweep places them.
+sweep places them. An account whose placement fails stays pending and the
+others are still placed. The save succeeds, since its rules are stored, and
+logs the failure; adopting or unpinning returns it. The sweep retries the
+account and counts each failure in `group_sweep_failed`.
 
 **Release.** Turning the mapping off, disabling the provider's sign-in
 binding, or disabling the installation releases the mapping. The disables

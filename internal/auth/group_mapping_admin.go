@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -298,8 +299,13 @@ func (r *AccountResolver) SaveGroupMapping(ctx context.Context, installationID i
 			return GroupMapping{}, err
 		}
 	case GroupMappingOn:
-		if err := r.applyGroupMapping(ctx, installationID, nil); err != nil {
-			return GroupMapping{}, err
+		// The rules are saved; an account they couldn't place yet stays
+		// pending for the scheduled pass, which counts it if it fails again.
+		if err := r.applyGroupMapping(ctx, installationID, nil); ctx.Err() != nil {
+			return GroupMapping{}, ctx.Err()
+		} else if err != nil {
+			slog.WarnContext(ctx, "group rules saved; placing some accounts failed and the scheduled pass retries them", "component", "auth",
+				auditInstallationID, installationID, "error", err)
 		}
 	}
 	return r.GroupMapping(ctx, installationID)
@@ -383,7 +389,9 @@ func requireAccessGroups(ctx context.Context, tx pgx.Tx, in GroupMappingInput) e
 // takes effect without waiting for each person's next sign-in. The change
 // that handed the accounts to the rules already asked the provider about
 // them (requestGroupRecheck); an account with no recorded membership keeps
-// its group until the provider answers.
+// its group until the provider answers. An account whose placement fails
+// stays pending for the scheduled pass and doesn't stop the others; the
+// error reports every failure.
 func (r *AccountResolver) applyGroupMapping(ctx context.Context, installationID int, userIDs []int) error {
 	extra, args := "i.group_membership_seen_at IS NOT NULL", []any(nil)
 	if userIDs != nil {
@@ -393,12 +401,16 @@ func (r *AccountResolver) applyGroupMapping(ctx context.Context, installationID 
 	if err != nil {
 		return err
 	}
+	var errs []error
 	for _, t := range targets {
 		if _, err := r.placeAccount(ctx, installationID, t.identityID, t.userID); err != nil {
-			return err
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			errs = append(errs, err)
 		}
 	}
-	return nil
+	return errors.Join(errs...)
 }
 
 // GroupMappingAccounts lists the user accounts linked to the installation in
@@ -571,8 +583,9 @@ func (r *AccountResolver) AccountGroupManagement(ctx context.Context, userID int
 	if err != nil {
 		return out, fmt.Errorf("reading the account: %w", err)
 	}
-	// The identity at an installation with a mapping, the one that is on
-	// first, then the most recently answered.
+	// The identity at an installation with a mapping: the one whose rules
+	// assign (on, at an active provider) first, then one that is on, then
+	// the most recently answered.
 	var (
 		identityID int64
 		raw        []byte
@@ -585,7 +598,8 @@ func (r *AccountResolver) AccountGroupManagement(ctx context.Context, userID int
 		JOIN plugin_auth_group_mappings m ON m.plugin_installation_id = i.plugin_installation_id
 		JOIN plugin_installations p ON p.id = i.plugin_installation_id
 		WHERE i.user_id = $1
-		ORDER BY m.state = 'on' DESC, i.group_membership_seen_at DESC NULLS LAST, i.id DESC LIMIT 1`, userID).
+		ORDER BY (m.state = 'on' AND `+mappingProviderActiveSQL("m")+`) DESC, m.state = 'on' DESC,
+			i.group_membership_seen_at DESC NULLS LAST, i.id DESC LIMIT 1`, userID).
 		Scan(&identityID, &provider.InstallationID, &provider.PluginID, &provider.MappingState, &raw, &source, &provider.GroupsSeenAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return out, nil

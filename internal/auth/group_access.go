@@ -538,11 +538,12 @@ func (r *AccountResolver) SweepProviderAccessGroups(ctx context.Context, counts 
 
 // placeAccount applies one installation's mapping to one account, or its
 // release while the mapping is releasing, in its own transaction. A failed
-// hand-over to another mapping commits the pending mark and returns the
-// error, so the release doesn't count the account.
+// placement (the rules' or a hand-over to another mapping) commits the
+// pending mark and returns the error, so the release doesn't count the
+// account and the sweep counts the failure.
 func (r *AccountResolver) placeAccount(ctx context.Context, installationID int, identityID int64, userID int) (bool, error) {
 	var event *auditEvent
-	var handOverErr error
+	var placeErr error
 	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
 		if err := lockAccessGroups(ctx, tx); err != nil {
 			return err
@@ -554,7 +555,7 @@ func (r *AccountResolver) placeAccount(ctx context.Context, installationID int, 
 		// Before this mapping's row: placeElsewhere takes another one.
 		placed, placedEvent, err := placeElsewhere(ctx, tx, user, installationID, "sweep")
 		if errors.Is(err, errHandOverPending) {
-			handOverErr = err
+			placeErr = err
 			return nil
 		}
 		if err != nil || placed {
@@ -569,11 +570,11 @@ func (r *AccountResolver) placeAccount(ctx context.Context, installationID int, 
 			event, err = releaseToFallback(ctx, tx, user, installationID, groupReasonReleased)
 			return err
 		}
-		_, event, _ = syncProviderAccessGroup(ctx, tx, user, groupSyncInput{InstallationID: installationID, IdentityID: identityID, Method: "sweep"})
+		_, event, placeErr = syncProviderAccessGroup(ctx, tx, user, groupSyncInput{InstallationID: installationID, IdentityID: identityID, Method: "sweep"})
 		return nil
 	})
 	if err == nil {
-		err = handOverErr
+		err = placeErr
 	}
 	if err != nil || event == nil {
 		return false, err

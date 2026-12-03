@@ -508,6 +508,33 @@ func TestProviderRecheckGroupAccessRefusalFallsBackDB(t *testing.T) {
 	}
 }
 
+// waitBlockedBy waits until a backend running a query LIKE pattern waits
+// for a lock that holder's transaction holds. Matching the holder's backend
+// keeps another test run on the same database from satisfying the wait.
+func (e *groupAccessEnv) waitBlockedBy(t *testing.T, holder pgx.Tx, pattern, failure string) {
+	t.Helper()
+	ctx := t.Context()
+	var holderPID int
+	if err := holder.QueryRow(ctx, `SELECT pg_backend_pid()`).Scan(&holderPID); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		var waiting bool
+		if err := e.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+			WHERE $1 = ANY(pg_blocking_pids(pid)) AND query LIKE $2)`, holderPID, pattern).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+		if waiting {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatal(failure)
+		}
+		time.Sleep(20 * time.Millisecond) //nolint:forbidigo // polls pg_stat_activity until the backend waits for holder's lock.
+	}
+}
+
 // A first sign-in reads the mapping without a lock when it creates the
 // account. When an administrator turns the rules off with another fallback
 // group before the sign-in places the account, and the release finishes
@@ -538,21 +565,7 @@ func (e *groupAccessEnv) signInDuringMappingChange(t *testing.T, identity Extern
 		user, _, err := e.resolver.Resolve(ctx, ResolveInput{InstallationID: e.installationID, AutoProvision: true, Identity: identity})
 		done <- result{user, err}
 	}()
-	deadline := time.Now().Add(10 * time.Second)
-	for {
-		var waiting bool
-		if err := e.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity
-			WHERE wait_event_type = 'Lock' AND query LIKE '%plugin_auth_group_mappings m WHERE%FOR SHARE OF m%')`).Scan(&waiting); err != nil {
-			t.Fatal(err)
-		}
-		if waiting {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("the sign-in never waited for the mapping")
-		}
-		time.Sleep(20 * time.Millisecond) //nolint:forbidigo // polls pg_stat_activity until the sign-in waits for the mapping row.
-	}
+	e.waitBlockedBy(t, holder, "%plugin_auth_group_mappings m WHERE%FOR SHARE OF m%", "the sign-in never waited for the mapping")
 	if _, err := holder.Exec(ctx, change, append([]any{e.installationID}, args...)...); err != nil {
 		t.Fatal(err)
 	}
@@ -621,21 +634,7 @@ func TestGroupMappingFinishReleaseYieldsToReactivationDB(t *testing.T) {
 	}
 	done := make(chan error, 1)
 	go func() { done <- env.resolver.finishReleases(ctx, nil) }()
-	deadline := time.Now().Add(10 * time.Second)
-	for {
-		var waiting bool
-		if err := env.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity
-			WHERE wait_event_type = 'Lock' AND query LIKE '%plugin_auth_group_mappings gm%')`).Scan(&waiting); err != nil {
-			t.Fatal(err)
-		}
-		if waiting {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("the release never waited for the placement")
-		}
-		time.Sleep(20 * time.Millisecond) //nolint:forbidigo // polls pg_stat_activity until the release waits for the mapping row.
-	}
+	env.waitBlockedBy(t, placement, "%plugin_auth_group_mappings gm%", "the release never waited for the placement")
 	setBinding(true)
 	if _, err := placement.Exec(ctx, `UPDATE users SET access_group_id = $2 WHERE id = $1`, nia, env.gold); err != nil {
 		t.Fatal(err)
