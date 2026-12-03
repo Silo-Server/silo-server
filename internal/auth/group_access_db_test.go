@@ -139,6 +139,19 @@ func TestExternalSignInGroupAccessSourceChangeLeavesGroupsDB(t *testing.T) {
 	if got := env.signInWith(t, "dora", nil); got != env.gold {
 		t.Fatalf("unconfirmed source change moved dora to %d", got)
 	}
+	// An account the provider creates meanwhile has no tier to keep.
+	if got := env.signInWith(t, "eli", other); got != env.fallback {
+		t.Fatalf("new account during a source change = %d, want fallback %d", got, env.fallback)
+	}
+	// The wait doesn't stop expiry: once Cleo's groups are older than the
+	// session age, she drops to the fallback like any stale membership.
+	cleo := env.identityRow(t, env.identity("cleo").Subject)
+	if _, err := env.pool.Exec(t.Context(), `UPDATE plugin_auth_identities SET group_membership_seen_at = NOW() - INTERVAL '400 days' WHERE id = $1`, cleo.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := env.signInWith(t, "cleo", nil); got != env.fallback {
+		t.Fatalf("stale membership during a source change = %d, want fallback %d", got, env.fallback)
+	}
 	// Once confirmed, groups recorded from the old source are unknown.
 	if _, err := env.pool.Exec(t.Context(), `UPDATE plugin_auth_group_mappings SET source = 'src-2' WHERE plugin_installation_id = $1`, env.installationID); err != nil {
 		t.Fatal(err)
@@ -275,6 +288,17 @@ func TestProviderRecheckGroupAccessSweepAndReleaseDB(t *testing.T) {
 		t.Fatalf("link: %v", err)
 	}
 	if _, err := env.pool.Exec(t.Context(), `UPDATE users SET access_group_id = $2 WHERE id = $1`, pinned.ID, env.gold); err != nil {
+		t.Fatal(err)
+	}
+	// A write to another binding while this one stays enabled (an edit of a
+	// disabled binding) releases nothing.
+	if err := env.resolver.ReleaseGroupMapping(t.Context(), env.installationID); err != nil {
+		t.Fatalf("release: %v", err)
+	}
+	if got, _ := env.groupOf(t, hal.UserID); got != env.copper {
+		t.Fatalf("release with the provider still on moved the account to %d", got)
+	}
+	if _, err := env.pool.Exec(t.Context(), `UPDATE plugin_auth_bindings SET enabled = false WHERE plugin_installation_id = $1`, env.installationID); err != nil {
 		t.Fatal(err)
 	}
 	if err := env.resolver.ReleaseGroupMapping(t.Context(), env.installationID); err != nil {

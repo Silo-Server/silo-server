@@ -358,7 +358,7 @@ func (r *AccountResolver) resolve(ctx context.Context, tx pgx.Tx, in ResolveInpu
 	if _, err := tx.Exec(ctx, `UPDATE users SET access_group_pinned = false WHERE id = $1`, user.ID); err != nil {
 		return fmt.Errorf("handing the access group to the provider: %w", err)
 	}
-	out.user = r.syncAccessGroup(ctx, tx, in, user, out)
+	out.user = r.syncAccessGroup(ctx, tx, in, user, true, out)
 	return nil
 }
 
@@ -392,17 +392,17 @@ func (r *AccountResolver) finish(ctx context.Context, tx pgx.Tx, in ResolveInput
 		out.sessionsRevoke = true
 		user = synced
 	}
-	out.user = r.syncAccessGroup(ctx, tx, in, user, out)
+	out.user = r.syncAccessGroup(ctx, tx, in, user, false, out)
 	return nil
 }
 
 // syncAccessGroup applies the provider's group rules after the role sync,
 // so a provider demotion to user is placed in the same transaction. It
-// returns the account as it now stands.
-func (r *AccountResolver) syncAccessGroup(ctx context.Context, tx pgx.Tx, in ResolveInput, user *models.User, out *resolution) *models.User {
+// returns the account as it now stands. created: this sign-in created it.
+func (r *AccountResolver) syncAccessGroup(ctx context.Context, tx pgx.Tx, in ResolveInput, user *models.User, created bool, out *resolution) *models.User {
 	synced, event := syncProviderAccessGroup(ctx, tx, user, groupSyncInput{
 		InstallationID: in.InstallationID, IdentityID: out.identityID,
-		Fresh: in.Identity.GroupMembership, FreshSeq: in.AnswerFence, Method: "sign_in"})
+		Fresh: in.Identity.GroupMembership, FreshSeq: in.AnswerFence, Method: "sign_in", NewAccount: created})
 	if event != nil {
 		out.audit = append(out.audit, *event)
 	}

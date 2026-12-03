@@ -196,8 +196,10 @@ membership that is unknown, or one older than `auth.refresh_token_expiry`
 (the absolute session age) gives the fallback group, the floor every rule
 grants upward from. A membership from the provider's current `source` (its
 latest answer) that differs from the mapping's leaves every account where it
-is until an administrator saves the mapping with the new source; a recorded
-membership from an older source counts as unknown. A mapping saved before any
+is until an administrator saves the mapping with the new source, while that
+membership is within the session age; an account the provider creates
+meanwhile gets the fallback group. A recorded membership from an older
+source counts as unknown. A mapping saved before any
 membership was seen has an empty `source`, and the first answer with a
 membership binds it to that answer's source. A mapping assigns only while it is `on` and the installation is
 the enabled primary (not network) sign-in provider. It can't be saved for a
@@ -243,7 +245,8 @@ provider about the rest.
 binding, or disabling the installation releases the mapping. The disables
 release after their change commits, so a refused change moves nobody and a
 concurrent save, which needs an active provider, can't turn the rules back on.
-The mapping goes to `releasing`, so nothing assigns from it and saves that
+A binding write that leaves the installation an enabled primary provider
+(saving another, disabled binding) releases nothing. The mapping goes to `releasing`, so nothing assigns from it and saves that
 turn it on are refused. Each unpinned account linked to the installation then
 moves to the fallback group in its own short transaction, and the mapping
 goes to `off`. Uninstalling moves the accounts before the delete, since the

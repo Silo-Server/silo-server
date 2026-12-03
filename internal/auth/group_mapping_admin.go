@@ -379,19 +379,15 @@ func (r *AccountResolver) applyGroupMapping(ctx context.Context, installationID 
 	if err := r.requestRecheck(ctx, installationID, userIDs); err != nil {
 		return err
 	}
-	extra := "i.group_membership_seen_at IS NOT NULL"
-	targets, err := r.linkedAccounts(ctx, installationID, extra)
+	extra, args := "i.group_membership_seen_at IS NOT NULL", []any(nil)
+	if userIDs != nil {
+		extra, args = extra+" AND i.user_id = ANY($2)", []any{userIDs}
+	}
+	targets, err := r.linkedAccounts(ctx, installationID, extra, args...)
 	if err != nil {
 		return err
 	}
-	only := make(map[int]bool, len(userIDs))
-	for _, id := range userIDs {
-		only[id] = true
-	}
 	for _, t := range targets {
-		if userIDs != nil && !only[t.userID] {
-			continue
-		}
 		if _, err := r.placeAccount(ctx, installationID, t.identityID, t.userID); err != nil {
 			return err
 		}
@@ -491,14 +487,16 @@ const groupReasonSourceChanged = "source_changed"
 // currentSource is the namespace the provider reads groups from now (its
 // latest answer). Membership from another source than the rules' is either
 // the provider's current namespace, which the rules wait for an
-// administrator to confirm (the account keeps its group), or an older one
-// the rules no longer use, which counts as unknown.
+// administrator to confirm (the account keeps its group while that
+// membership is recent; once it is stale, the fallback group), or an older
+// one the rules no longer use, which counts as unknown.
 func decideForMapping(m *groupMapping, membership *GroupMembership, seenAt *time.Time, now time.Time, maxAge time.Duration, currentSource string) groupDecision {
 	if membership != nil && m.Source != "" && membership.Source != m.Source {
-		if membership.Source == currentSource {
+		if membership.Source != currentSource {
+			membership = nil
+		} else if seenAt != nil && now.Sub(*seenAt) <= maxAge {
 			return groupDecision{Reason: groupReasonSourceChanged}
 		}
-		membership = nil
 	}
 	return decideAccessGroup(m, membership, seenAt, now, maxAge)
 }

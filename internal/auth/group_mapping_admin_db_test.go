@@ -125,6 +125,9 @@ func TestGroupMappingAdoptionAndPinsDB(t *testing.T) {
 	if err != nil || !state.Pinned || state.Provider == nil || state.Provider.Managed {
 		t.Fatalf("pin: %+v, %v", state, err)
 	}
+	if _, err := env.pool.Exec(ctx, `UPDATE plugin_auth_bindings SET enabled = false WHERE plugin_installation_id = $1`, env.installationID); err != nil {
+		t.Fatal(err)
+	}
 	if err := r.ReleaseGroupMapping(ctx, env.installationID); err != nil {
 		t.Fatal(err)
 	}

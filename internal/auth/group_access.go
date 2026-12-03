@@ -159,6 +159,8 @@ type groupSyncInput struct {
 	FreshSeq int64
 	// Method is the audit method: sign_in, recheck or sweep.
 	Method string
+	// NewAccount: this sign-in created the account.
+	NewAccount bool
 }
 
 // groupMembershipRequired reports whether the identity's account takes its
@@ -261,12 +263,17 @@ func applyProviderAccessGroup(ctx context.Context, tx pgx.Tx, user *models.User,
 	}
 	decision := decideForMapping(m, membership, seenAt, now, maxAge, currentSource)
 	if decision.Reason == groupReasonSourceChanged {
-		// The provider now reads groups from another namespace, so its ids
-		// can't be compared with the rules. Keep every group as it is until
-		// an administrator confirms the new source.
-		slog.WarnContext(ctx, "provider group source differs from the one the rules were written for; access groups are left as they are",
-			"component", "auth", auditInstallationID, in.InstallationID, auditUserID, user.ID)
-		return nil, nil, nil
+		if in.NewAccount {
+			// The rules never placed this account, so it has no tier to keep.
+			decision = groupDecision{GroupID: m.FallbackGroupID, Reason: groupReasonUnknown}
+		} else {
+			// The provider now reads groups from another namespace, so its ids
+			// can't be compared with the rules. Keep every group as it is until
+			// an administrator confirms the new source.
+			slog.WarnContext(ctx, "provider group source differs from the one the rules were written for; access groups are left as they are",
+				"component", "auth", auditInstallationID, in.InstallationID, auditUserID, user.ID)
+			return nil, nil, nil
+		}
 	}
 	if _, err := tx.Exec(ctx, `UPDATE users SET access_group_assignment_pending = false
 		WHERE id = $1 AND access_group_assignment_pending`, user.ID); err != nil {
@@ -470,9 +477,11 @@ func (r *AccountResolver) finishReleases(ctx context.Context) error {
 // provider, can't turn the rules back on. The mapping is 'releasing' while
 // accounts move, so no sign-in or re-check assigns a tier meanwhile; a
 // release a crash interrupts is resumed here or finished by the scheduled
-// sweep. Pinned accounts keep their group.
+// sweep. Pinned accounts keep their group. It does nothing while the
+// installation is still an enabled primary provider (a write to a binding
+// that was already off).
 func (r *AccountResolver) ReleaseGroupMapping(ctx context.Context, installationID int) error {
-	started, err := r.startRelease(ctx, installationID)
+	started, err := r.startRelease(ctx, installationID, releasesSQL("m"))
 	if err != nil || !started {
 		return err
 	}
@@ -487,20 +496,20 @@ func (r *AccountResolver) ReleaseGroupMapping(ctx context.Context, installationI
 // 'releasing', which refuses saves, until the delete removes it; if the
 // delete fails, the scheduled sweep turns it off.
 func (r *AccountResolver) ReleaseGroupMappingForRemoval(ctx context.Context, installationID int) error {
-	started, err := r.startRelease(ctx, installationID)
+	started, err := r.startRelease(ctx, installationID, "m.state IN ('on', 'releasing')")
 	if err != nil || !started {
 		return err
 	}
 	return r.releaseAccounts(ctx, installationID)
 }
 
-// startRelease marks the mapping 'releasing', or finds it already releasing
-// after an interrupted release. It reports false when there is nothing to
-// release.
-func (r *AccountResolver) startRelease(ctx context.Context, installationID int) (bool, error) {
-	tag, err := r.pool.Exec(ctx, `UPDATE plugin_auth_group_mappings
-		SET state = 'releasing', revision = revision + 1, updated_at = NOW()
-		WHERE plugin_installation_id = $1 AND state IN ('on', 'releasing')`, installationID)
+// startRelease marks the mapping 'releasing' when the SQL condition over
+// its row m holds (an already releasing mapping resumes after an interrupted
+// release). It reports false when there is nothing to release.
+func (r *AccountResolver) startRelease(ctx context.Context, installationID int, when string) (bool, error) {
+	tag, err := r.pool.Exec(ctx, `UPDATE plugin_auth_group_mappings m
+		SET state = 'releasing', revision = m.revision + 1, updated_at = NOW()
+		WHERE m.plugin_installation_id = $1 AND `+when, installationID)
 	if err != nil {
 		return false, fmt.Errorf("starting the provider release: %w", err)
 	}
@@ -529,14 +538,15 @@ type linkedAccount struct {
 }
 
 // linkedAccounts lists the unpinned user accounts linked to the
-// installation, narrowed by an extra SQL condition over i and u.
-func (r *AccountResolver) linkedAccounts(ctx context.Context, installationID int, extra string) ([]linkedAccount, error) {
+// installation, narrowed by an extra SQL condition over i and u whose
+// parameters start at $2.
+func (r *AccountResolver) linkedAccounts(ctx context.Context, installationID int, extra string, args ...any) ([]linkedAccount, error) {
 	query := `SELECT i.id, i.user_id FROM plugin_auth_identities i JOIN users u ON u.id = i.user_id
 		WHERE i.plugin_installation_id = $1 AND u.role = 'user' AND NOT u.access_group_pinned`
 	if extra != "" {
 		query += " AND " + extra
 	}
-	rows, err := r.pool.Query(ctx, query+" ORDER BY i.id", installationID)
+	rows, err := r.pool.Query(ctx, query+" ORDER BY i.id", append([]any{installationID}, args...)...)
 	if err != nil {
 		return nil, fmt.Errorf("finding the provider's accounts: %w", err)
 	}
