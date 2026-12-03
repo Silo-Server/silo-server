@@ -294,7 +294,7 @@ func (r *AccountResolver) SaveGroupMapping(ctx context.Context, installationID i
 		if err := r.releaseAccounts(ctx, installationID); err != nil {
 			return GroupMapping{}, err
 		}
-		if err := r.finishReleases(ctx); err != nil {
+		if err := r.finishReleases(ctx, nil); err != nil {
 			return GroupMapping{}, err
 		}
 	case GroupMappingOn:

@@ -292,10 +292,11 @@ the sweep. Turning a released mapping off takes the mapping row first and
 decides in a later statement, so a placement that held the row, or a provider
 turned back on before that statement, keeps the rules on. Unlinking an account's identity at
 a mapped provider moves that account to the fallback group the same way.
-A release leaves an account that another installation's mapping assigns (on,
-with its provider active) through an identity linked to it, so the release of
-a provider switched away from can't undo a placement by the one that replaced
-it. Pinned accounts keep their group throughout.
+An account that another installation's mapping assigns (on, with its
+provider active) through an identity linked to it gets that mapping's group
+instead of the fallback, so the release of a provider switched away from can't
+undo a placement by the one that replaced it or leave a tier the new rules
+don't grant. Pinned accounts keep their group throughout.
 
 **Lifecycle.** Deleting an access group that a mapping uses as a rule target
 or fallback is refused, naming the plugin (409). A backup restore carries the

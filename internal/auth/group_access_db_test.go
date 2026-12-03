@@ -619,7 +619,7 @@ func TestGroupMappingFinishReleaseYieldsToReactivationDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	done := make(chan error, 1)
-	go func() { done <- env.resolver.finishReleases(ctx) }()
+	go func() { done <- env.resolver.finishReleases(ctx, nil) }()
 	deadline := time.Now().Add(10 * time.Second)
 	for {
 		var waiting bool
@@ -655,58 +655,75 @@ func TestGroupMappingFinishReleaseYieldsToReactivationDB(t *testing.T) {
 }
 
 // Provider A is switched off and its release is delayed; provider B, which
-// replaced it, places a shared account. A's release must leave the account
-// to B's mapping, and A's mapping still turns off.
+// replaced it, places a shared account (ola). Another account (pia) was
+// linked at B before B had rules, so B never placed it. Whether A's release
+// resumes or the sweep finishes it, each account gets B's group, not A's
+// fallback or A's tier, and A's mapping turns off.
 func TestGroupMappingReleaseLeavesAccountAnotherProviderAssignsDB(t *testing.T) {
-	env := newGroupAccessEnv(t, newExternalSignInEnv(t))
-	ctx := t.Context()
-	env.signInWith(t, "ola", membershipOf("gold"))
-	ola := env.identityRow(t, env.identity("ola").Subject).UserID
-	if _, err := env.pool.Exec(ctx, `UPDATE plugin_auth_bindings SET enabled = false WHERE plugin_installation_id = $1`, env.installationID); err != nil {
-		t.Fatal(err)
-	}
-	if started, err := env.resolver.startRelease(ctx, env.installationID); err != nil || !started {
-		t.Fatalf("start release = %v, %v", started, err)
-	}
+	for _, finish := range []string{"release", "sweep"} {
+		t.Run(finish, func(t *testing.T) {
+			env := newGroupAccessEnv(t, newExternalSignInEnv(t))
+			ctx := t.Context()
+			env.signInWith(t, "ola", membershipOf("gold"))
+			env.signInWith(t, "pia", membershipOf("gold"))
+			ola := env.identityRow(t, env.identity("ola").Subject).UserID
+			pia := env.identityRow(t, env.identity("pia").Subject).UserID
+			if _, err := env.pool.Exec(ctx, `UPDATE plugin_auth_bindings SET enabled = false WHERE plugin_installation_id = $1`, env.installationID); err != nil {
+				t.Fatal(err)
+			}
+			if started, err := env.resolver.startRelease(ctx, env.installationID); err != nil || !started {
+				t.Fatalf("start release = %v, %v", started, err)
+			}
 
-	var b int
-	if err := env.pool.QueryRow(ctx, `INSERT INTO plugin_installations (plugin_id, version, install_path, enabled, update_policy, kind)
-		VALUES ($1, '0', '/nonexistent/external-sign-in-test', true, 'manual', 'plugin') RETURNING id`,
-		"external-sign-in-b-"+env.suffix).Scan(&b); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		cleanup := context.WithoutCancel(ctx)
-		_, _ = env.pool.Exec(cleanup, `DELETE FROM plugin_auth_group_mappings WHERE plugin_installation_id = $1`, b)
-		_, _ = env.pool.Exec(cleanup, `DELETE FROM plugin_installations WHERE id = $1`, b)
-	})
-	if _, err := env.pool.Exec(ctx, `INSERT INTO plugin_auth_bindings (plugin_installation_id, capability_id, enabled) VALUES ($1, 'oidc', true)`, b); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := env.pool.Exec(ctx, `INSERT INTO plugin_auth_group_mappings (plugin_installation_id, state, fallback_access_group_id, source)
-		VALUES ($1, 'on', $2, 'src-1')`, b, env.copper); err != nil {
-		t.Fatal(err)
-	}
-	identity := env.identity("ola-b")
-	identity.GroupMembership = membershipOf("gold")
-	if _, _, err := env.resolver.Resolve(ctx, ResolveInput{InstallationID: b, Identity: identity, LinkingUserID: ola}); err != nil {
-		t.Fatalf("link at B: %v", err)
-	}
-	if got, _ := env.groupOf(t, ola); got != env.copper {
-		t.Fatalf("after B placed the account group = %d, want B's fallback %d", got, env.copper)
-	}
+			var b int
+			if err := env.pool.QueryRow(ctx, `INSERT INTO plugin_installations (plugin_id, version, install_path, enabled, update_policy, kind)
+				VALUES ($1, '0', '/nonexistent/external-sign-in-test', true, 'manual', 'plugin') RETURNING id`,
+				"external-sign-in-b-"+env.suffix).Scan(&b); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() {
+				cleanup := context.WithoutCancel(ctx)
+				_, _ = env.pool.Exec(cleanup, `DELETE FROM plugin_auth_group_mappings WHERE plugin_installation_id = $1`, b)
+				_, _ = env.pool.Exec(cleanup, `DELETE FROM plugin_installations WHERE id = $1`, b)
+			})
+			if _, err := env.pool.Exec(ctx, `INSERT INTO plugin_auth_bindings (plugin_installation_id, capability_id, enabled) VALUES ($1, 'oidc', true)`, b); err != nil {
+				t.Fatal(err)
+			}
+			linkAtB := func(label string, userID int) {
+				t.Helper()
+				identity := env.identity(label + "-b")
+				identity.GroupMembership = membershipOf("gold")
+				if _, _, err := env.resolver.Resolve(ctx, ResolveInput{InstallationID: b, Identity: identity, LinkingUserID: userID}); err != nil {
+					t.Fatalf("link %s at B: %v", label, err)
+				}
+			}
+			linkAtB("pia", pia)
+			if _, err := env.pool.Exec(ctx, `INSERT INTO plugin_auth_group_mappings (plugin_installation_id, state, fallback_access_group_id, source)
+				VALUES ($1, 'on', $2, 'src-1')`, b, env.copper); err != nil {
+				t.Fatal(err)
+			}
+			linkAtB("ola", ola)
+			if got, _ := env.groupOf(t, ola); got != env.copper {
+				t.Fatalf("after B placed ola group = %d, want B's fallback %d", got, env.copper)
+			}
 
-	if err := env.resolver.ReleaseGroupMapping(ctx, env.installationID); err != nil {
-		t.Fatalf("release A: %v", err)
-	}
-	if err := env.resolver.SweepProviderAccessGroups(ctx, map[string]int{}); err != nil {
-		t.Fatalf("sweep: %v", err)
-	}
-	var state string
-	if err := env.pool.QueryRow(ctx, `SELECT state FROM plugin_auth_group_mappings WHERE plugin_installation_id = $1`, env.installationID).Scan(&state); err != nil {
-		t.Fatal(err)
-	}
-	if got, _ := env.groupOf(t, ola); state != GroupMappingOff || got != env.copper {
-		t.Fatalf("A's mapping %s with the account in %d; want off and the account left in B's fallback %d", state, got, env.copper)
+			if finish == "release" {
+				if err := env.resolver.ReleaseGroupMapping(ctx, env.installationID); err != nil {
+					t.Fatalf("release A: %v", err)
+				}
+			}
+			if err := env.resolver.SweepProviderAccessGroups(ctx, map[string]int{}); err != nil {
+				t.Fatalf("sweep: %v", err)
+			}
+			var state string
+			if err := env.pool.QueryRow(ctx, `SELECT state FROM plugin_auth_group_mappings WHERE plugin_installation_id = $1`, env.installationID).Scan(&state); err != nil {
+				t.Fatal(err)
+			}
+			olaGroup, _ := env.groupOf(t, ola)
+			piaGroup, _ := env.groupOf(t, pia)
+			if state != GroupMappingOff || olaGroup != env.copper || piaGroup != env.copper {
+				t.Fatalf("A's mapping %s, ola in %d, pia in %d; want off and both in B's fallback %d", state, olaGroup, piaGroup, env.copper)
+			}
+		})
 	}
 }
