@@ -388,10 +388,62 @@ func scanEpisodes(rows pgx.Rows) ([]*models.Episode, error) {
 	return episodes, nil
 }
 
-// episodeArtworkAssignments keeps an episode still an admin picked after the
-// writer read the episode; see lockedArtworkAssignments.
-var episodeArtworkAssignments = lockedArtworkAssignments("episodes", childSlotLockedSQL("episodes", fieldStillLocked),
-	"still_path", "still_source_path", "still_thumbhash")
+// episodeConflictAssignment is one column an episode upsert's conflict update
+// writes and the expression that gives it its new value.
+type episodeConflictAssignment struct{ column, expr string }
+
+// episodeConflictAssignments lists every column the conflict update of both
+// episode upserts writes, except updated_at, in write order. A field the row
+// locks and a still an admin picked (see lockedArtworkExpression) keep the stored
+// value; an empty incoming provider ID or language keeps it too.
+var episodeConflictAssignments = func() []episodeConflictAssignment {
+	list := []episodeConflictAssignment{{"season_id", "COALESCE(EXCLUDED.season_id, episodes.season_id)"}}
+	for _, c := range episodeLockedColumns {
+		list = append(list, episodeConflictAssignment{c.column, lockedExpression(episodesTable, c)})
+	}
+	keepStoredWhenEmpty := func(column string) episodeConflictAssignment {
+		return episodeConflictAssignment{column, fmt.Sprintf("COALESCE(NULLIF(EXCLUDED.%[1]s, ''), episodes.%[1]s)", column)}
+	}
+	takeIncoming := func(column string) episodeConflictAssignment {
+		return episodeConflictAssignment{column, "EXCLUDED." + column}
+	}
+	list = append(list,
+		keepStoredWhenEmpty("default_metadata_language"),
+		takeIncoming("rating_imdb"),
+		takeIncoming("rating_tmdb"),
+		keepStoredWhenEmpty("imdb_id"),
+		keepStoredWhenEmpty("tmdb_id"),
+		keepStoredWhenEmpty("tvdb_id"),
+	)
+	artwork := childSlotLockedSQL(episodesTable, fieldStillLocked)
+	for _, column := range []string{"still_path", "still_source_path", "still_thumbhash"} {
+		list = append(list, episodeConflictAssignment{column, lockedArtworkExpression(episodesTable, artwork, column, "still_path")})
+	}
+	return append(list,
+		takeIncoming("metadata_s3_path"),
+		takeIncoming("metadata_etag"),
+		takeIncoming("metadata_source"),
+	)
+}()
+
+// episodeConflictUpdate is the DO UPDATE clause of both episode upserts. Its
+// WHERE skips a conflicting row whose stored values already equal what SET would
+// write, so a refresh that changes nothing writes no row version. updated_at
+// takes no part in the compare: it changes on every write.
+var episodeConflictUpdate = renderEpisodeConflictUpdate(episodeConflictAssignments)
+
+func renderEpisodeConflictUpdate(list []episodeConflictAssignment) string {
+	sets := make([]string, len(list))
+	stored := make([]string, len(list))
+	written := make([]string, len(list))
+	for i, a := range list {
+		sets[i] = a.column + " = " + a.expr
+		stored[i] = episodesTable + "." + a.column
+		written[i] = a.expr
+	}
+	return "DO UPDATE SET\n\t\t\t" + strings.Join(sets, ",\n\t\t\t") + ",\n\t\t\tupdated_at = NOW()" +
+		"\n\t\tWHERE (" + strings.Join(stored, ", ") + ")\n\t\t\tIS DISTINCT FROM (" + strings.Join(written, ", ") + ")"
+}
 
 // Upsert inserts a new episode or updates all mutable fields if the
 // (series_id, season_number, episode_number) natural key already exists. The
@@ -436,7 +488,8 @@ func upsertEpisode(ctx context.Context, db episodeUpsertDB, ep *models.Episode, 
 		UPDATE episodes SET
 			imdb_id = CASE WHEN $2 <> '' AND imdb_id = $2 THEN '' ELSE imdb_id END,
 			tmdb_id = CASE WHEN $3 <> '' AND tmdb_id = $3 THEN '' ELSE tmdb_id END,
-			tvdb_id = CASE WHEN $4 <> '' AND tvdb_id = $4 THEN '' ELSE tvdb_id END
+			tvdb_id = CASE WHEN $4 <> '' AND tvdb_id = $4 THEN '' ELSE tvdb_id END,
+			updated_at = NOW()
 		WHERE series_id = $1
 		  AND (season_number, episode_number) <> ($5, $6)
 		  AND (($2 <> '' AND imdb_id = $2) OR ($3 <> '' AND tmdb_id = $3) OR ($4 <> '' AND tvdb_id = $4))`
@@ -467,20 +520,7 @@ func upsertEpisode(ctx context.Context, db episodeUpsertDB, ep *models.Episode, 
 			$16, $17, $18,
 			$19, $20, $21
 		)
-		ON CONFLICT (series_id, season_number, episode_number) DO UPDATE SET
-			season_id = COALESCE(EXCLUDED.season_id, episodes.season_id),
-			` + episodeLockableAssignments + `,
-			default_metadata_language = COALESCE(NULLIF(EXCLUDED.default_metadata_language, ''), episodes.default_metadata_language),
-			rating_imdb = EXCLUDED.rating_imdb,
-			rating_tmdb = EXCLUDED.rating_tmdb,
-			imdb_id = COALESCE(NULLIF(EXCLUDED.imdb_id, ''), episodes.imdb_id),
-			tmdb_id = COALESCE(NULLIF(EXCLUDED.tmdb_id, ''), episodes.tmdb_id),
-			tvdb_id = COALESCE(NULLIF(EXCLUDED.tvdb_id, ''), episodes.tvdb_id),
-			` + episodeArtworkAssignments + `,
-			metadata_s3_path = EXCLUDED.metadata_s3_path,
-			metadata_etag = EXCLUDED.metadata_etag,
-			metadata_source = EXCLUDED.metadata_source,
-			updated_at = NOW()
+		ON CONFLICT (series_id, season_number, episode_number) ` + episodeConflictUpdate + `
 		RETURNING content_id, xmax = 0`
 
 	var storedContentID string
@@ -494,7 +534,7 @@ func upsertEpisode(ctx context.Context, db episodeUpsertDB, ep *models.Episode, 
 				return err
 			}
 			var inserted bool
-			if err := tx.QueryRow(ctx, query,
+			err = tx.QueryRow(ctx, query,
 				ep.ContentID,
 				ep.SeriesID,
 				seasonID,
@@ -516,7 +556,14 @@ func upsertEpisode(ctx context.Context, db episodeUpsertDB, ep *models.Episode, 
 				ep.MetadataS3Path,
 				ep.MetadataEtag,
 				ep.MetadataSource,
-			).Scan(&storedContentID, &inserted); err != nil {
+			).Scan(&storedContentID, &inserted)
+			if errors.Is(err, pgx.ErrNoRows) {
+				// The conflict update skipped a row that already holds these
+				// values, so RETURNING gave nothing back.
+				storedContentID, err = storedEpisodeContentID(ctx, tx, ep)
+				inserted = false
+			}
+			if err != nil {
 				return err
 			}
 			return checkArtworkRowLocked(locked, storedContentID, inserted)
@@ -535,6 +582,90 @@ func upsertEpisode(ctx context.Context, db episodeUpsertDB, ep *models.Episode, 
 		return fmt.Errorf("update series air dates: %w", err)
 	}
 
+	return nil
+}
+
+// storedEpisodeContentID reads the content ID of the episode at ep's natural key.
+func storedEpisodeContentID(ctx context.Context, tx pgx.Tx, ep *models.Episode) (string, error) {
+	var contentID string
+	err := tx.QueryRow(ctx, `
+		SELECT content_id FROM episodes
+		WHERE series_id = $1 AND season_number = $2 AND episode_number = $3`,
+		ep.SeriesID, ep.SeasonNumber, ep.EpisodeNumber).Scan(&contentID)
+	return contentID, err
+}
+
+// bulkClearEpisodeIDsSQL clears, in one statement, the provider IDs a batch
+// moves to another episode. Parameters: $1 series, $2 to $4 the batch's IMDb,
+// TMDB and TVDB IDs, $5 and $6 the season and episode numbers that own them. A
+// provider's ID is cleared on a row that holds an incoming ID of that provider
+// and is not its owner. The WHERE is the OR of those clear tests, so a row that
+// owns every incoming ID it holds is not written. A row that loses an ID gets a
+// new updated_at: its identity changed, and its own conflict update may write
+// nothing.
+var bulkClearEpisodeIDsSQL = func() string {
+	providers := []struct {
+		column string
+		ids    int // the parameter holding the batch's IDs of this provider
+	}{{imdbIDColumn, 2}, {tmdbIDColumn, 3}, {tvdbIDColumn, 4}}
+	sets := make([]string, len(providers))
+	tests := make([]string, len(providers))
+	for i, p := range providers {
+		tests[i] = fmt.Sprintf(`(%[1]s <> '' AND %[1]s = ANY($%[2]d::text[])
+				AND NOT EXISTS (
+					SELECT 1 FROM UNNEST($5::int[], $6::int[], $%[2]d::text[]) AS t(sn, en, eid)
+					WHERE t.sn = episodes.season_number AND t.en = episodes.episode_number AND t.eid = episodes.%[1]s
+				))`, p.column, p.ids)
+		sets[i] = fmt.Sprintf("%[1]s = CASE WHEN %[2]s THEN '' ELSE %[1]s END", p.column, tests[i])
+	}
+	return "\n\t\tUPDATE episodes SET\n\t\t\t" + strings.Join(sets, ",\n\t\t\t") + ",\n\t\t\tupdated_at = NOW()" +
+		"\n\t\tWHERE series_id = $1\n\t\t  AND (\n\t\t\t" + strings.Join(tests, "\n\t\t\tOR ") + "\n\t\t  )"
+}()
+
+// episodeKey is an episode's natural key within its series.
+type episodeKey struct{ sn, en int }
+
+// fillSkippedEpisodeIDs adds to returnedIDs the stored content ID of each input
+// episode a bulk upsert's RETURNING left out: the conflict update skipped it
+// because it already holds the incoming values. One select reads them all, and
+// each goes through checkArtworkRowLocked like a returned row, so a row another
+// writer created after the lock still triggers the upsert's retry.
+func fillSkippedEpisodeIDs(ctx context.Context, tx pgx.Tx, seriesID string, episodes []*models.Episode, returnedIDs map[episodeKey]string, locked map[string]struct{}) error {
+	var seasons, numbers []int
+	for _, ep := range episodes {
+		key := episodeKey{ep.SeasonNumber, ep.EpisodeNumber}
+		if _, ok := returnedIDs[key]; !ok {
+			seasons = append(seasons, key.sn)
+			numbers = append(numbers, key.en)
+		}
+	}
+	if len(seasons) == 0 {
+		return nil
+	}
+	rows, err := tx.Query(ctx, `
+		SELECT content_id, season_number, episode_number FROM episodes
+		WHERE series_id = $1
+		  AND (season_number, episode_number) IN (SELECT * FROM UNNEST($2::int[], $3::int[]))`,
+		seriesID, seasons, numbers)
+	if err != nil {
+		return fmt.Errorf("reading unchanged bulk upsert episodes: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var cid string
+		var sn, en int32
+		if err := rows.Scan(&cid, &sn, &en); err != nil {
+			return fmt.Errorf("scanning unchanged bulk upsert episode: %w", err)
+		}
+		key := episodeKey{int(sn), int(en)}
+		if err := checkArtworkRowLocked(locked, cid, false); err != nil {
+			return err
+		}
+		returnedIDs[key] = cid
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("iterating unchanged bulk upsert episodes: %w", err)
+	}
 	return nil
 }
 
@@ -597,29 +728,7 @@ func (r *EpisodeRepository) bulkUpsertOnce(ctx context.Context, seriesID string,
 	// Step 1: Clear stale external IDs. This MUST run as a separate statement
 	// before the INSERT (PostgreSQL data-modifying CTEs share the same snapshot).
 	if len(imdbIDs) > 0 {
-		clearQuery := `
-		UPDATE episodes SET
-			imdb_id = CASE WHEN imdb_id <> '' AND imdb_id = ANY($2::text[])
-				AND NOT EXISTS (
-					SELECT 1 FROM UNNEST($5::int[], $6::int[], $2::text[]) AS t(sn, en, eid)
-					WHERE t.sn = episodes.season_number AND t.en = episodes.episode_number AND t.eid = episodes.imdb_id
-				) THEN '' ELSE imdb_id END,
-			tmdb_id = CASE WHEN tmdb_id <> '' AND tmdb_id = ANY($3::text[])
-				AND NOT EXISTS (
-					SELECT 1 FROM UNNEST($5::int[], $6::int[], $3::text[]) AS t(sn, en, eid)
-					WHERE t.sn = episodes.season_number AND t.en = episodes.episode_number AND t.eid = episodes.tmdb_id
-				) THEN '' ELSE tmdb_id END,
-			tvdb_id = CASE WHEN tvdb_id <> '' AND tvdb_id = ANY($4::text[])
-				AND NOT EXISTS (
-					SELECT 1 FROM UNNEST($5::int[], $6::int[], $4::text[]) AS t(sn, en, eid)
-					WHERE t.sn = episodes.season_number AND t.en = episodes.episode_number AND t.eid = episodes.tvdb_id
-				) THEN '' ELSE tvdb_id END
-		WHERE series_id = $1
-		  AND (
-			(imdb_id <> '' AND imdb_id = ANY($2::text[]))
-			OR (tmdb_id <> '' AND tmdb_id = ANY($3::text[]))
-			OR (tvdb_id <> '' AND tvdb_id = ANY($4::text[]))
-		  )`
+		clearQuery := bulkClearEpisodeIDsSQL
 		if _, err := tx.Exec(ctx, clearQuery,
 			seriesID, imdbIDs, tmdbIDs, tvdbIDs, ownerSNs, ownerENs,
 		); err != nil {
@@ -693,20 +802,7 @@ func (r *EpisodeRepository) bulkUpsertOnce(ctx context.Context, seriesID string,
 		$16::text[], $17::text[], $18::text[],
 		$19::text[], $20::text[], $21::text[]
 	)
-	ON CONFLICT (series_id, season_number, episode_number) DO UPDATE SET
-		season_id = COALESCE(EXCLUDED.season_id, episodes.season_id),
-		` + episodeLockableAssignments + `,
-		default_metadata_language = COALESCE(NULLIF(EXCLUDED.default_metadata_language, ''), episodes.default_metadata_language),
-		rating_imdb = EXCLUDED.rating_imdb,
-		rating_tmdb = EXCLUDED.rating_tmdb,
-		imdb_id = COALESCE(NULLIF(EXCLUDED.imdb_id, ''), episodes.imdb_id),
-		tmdb_id = COALESCE(NULLIF(EXCLUDED.tmdb_id, ''), episodes.tmdb_id),
-		tvdb_id = COALESCE(NULLIF(EXCLUDED.tvdb_id, ''), episodes.tvdb_id),
-		` + episodeArtworkAssignments + `,
-		metadata_s3_path = EXCLUDED.metadata_s3_path,
-		metadata_etag = EXCLUDED.metadata_etag,
-		metadata_source = EXCLUDED.metadata_source,
-		updated_at = NOW()
+	ON CONFLICT (series_id, season_number, episode_number) ` + episodeConflictUpdate + `
 	RETURNING content_id, season_number, episode_number, xmax = 0`
 
 	locked, err := lockArtworkRowsForUpsert(ctx, tx, `
@@ -731,10 +827,7 @@ func (r *EpisodeRepository) bulkUpsertOnce(ctx context.Context, seriesID string,
 	}
 
 	// Build a map to write back content IDs by (season_number, episode_number).
-	type epKey struct {
-		sn, en int32
-	}
-	returnedIDs := make(map[epKey]string, len(episodes))
+	returnedIDs := make(map[episodeKey]string, len(episodes))
 	for rows.Next() {
 		var cid string
 		var sn, en int32
@@ -747,15 +840,18 @@ func (r *EpisodeRepository) bulkUpsertOnce(ctx context.Context, seriesID string,
 			rows.Close()
 			return err
 		}
-		returnedIDs[epKey{sn, en}] = cid
+		returnedIDs[episodeKey{int(sn), int(en)}] = cid
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
 		return fmt.Errorf("iterating bulk upsert episode results: %w", err)
 	}
+	if err := fillSkippedEpisodeIDs(ctx, tx, seriesID, episodes, returnedIDs, locked); err != nil {
+		return err
+	}
 
 	for _, ep := range episodes {
-		if cid, ok := returnedIDs[epKey{int32(ep.SeasonNumber), int32(ep.EpisodeNumber)}]; ok {
+		if cid, ok := returnedIDs[episodeKey{ep.SeasonNumber, ep.EpisodeNumber}]; ok {
 			ep.ContentID = cid
 		}
 	}
