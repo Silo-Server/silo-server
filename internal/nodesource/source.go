@@ -467,8 +467,8 @@ func jitteredRenewInterval(base time.Duration) time.Duration {
 	return base - time.Duration(rand.Int64N(int64(spread)+1))
 }
 
-// renewLoop renews the grant every renewInterval (with ±20% jitter) while the
-// lease lives, and ends it when a renewal fails for good.
+// renewLoop renews the grant every [0.8*renewInterval, renewInterval] while
+// the lease lives, and ends it when a renewal fails for good.
 func (l *lease) renewLoop() {
 	timer := time.NewTimer(jitteredRenewInterval(l.opener.renewInterval))
 	defer timer.Stop()
@@ -522,7 +522,19 @@ func (l *lease) renew() error {
 		if statusErr, ok := errors.AsType[*StatusError](err); ok && statusErr.Status == http.StatusTooManyRequests && statusErr.RetryAfter > wait {
 			wait = min(statusErr.RetryAfter, l.opener.retryMax)
 		}
-		if !time.Now().Add(wait).Before(expires) {
+		remaining := time.Until(expires)
+		if remaining <= 0 {
+			return fmt.Errorf("%w while the core was unreachable: %w", ErrGrantExpired, err)
+		}
+		if wait >= remaining {
+			// Retain the still-valid grant until it actually expires; another
+			// job sharing this source may offer a fresher grant meanwhile.
+			if !sleepCtx(l.ctx, remaining) {
+				return context.Cause(l.ctx)
+			}
+			if _, held := l.currentGrant(); held.After(expires) {
+				continue
+			}
 			return fmt.Errorf("%w while the core was unreachable: %w", ErrGrantExpired, err)
 		}
 		l.opener.logger.Warn("renew source grant; retrying", "source", l.etag, "retry_in", wait, "error", err)

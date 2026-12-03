@@ -179,10 +179,7 @@ func probeMediaFile(ctx context.Context, ffprobePath string, filePath string, li
 		}
 	}
 
-	probe := convertProbeData(&raw)
-	if forceAudioDetails && probe.AudioDetails == nil {
-		applyAudioProbeDetails(probe, &raw)
-	}
+	probe := convertProbeDataForKind(&raw, forceAudioDetails)
 	applyMatroskaSubtitleTracks(ctx, filePath, probe)
 	if probe.Duration == 0 {
 		if frameRate, hasVideo := primaryVideoFrameRate(raw.Streams); hasVideo {
@@ -487,6 +484,10 @@ func FFprobePathFromFFmpeg(ffmpegPath string) string {
 
 // convertProbeData transforms raw ffprobe JSON output into ProbeData.
 func convertProbeData(raw *ffprobeOutput) *ProbeData {
+	return convertProbeDataForKind(raw, false)
+}
+
+func convertProbeDataForKind(raw *ffprobeOutput, audioMedia bool) *ProbeData {
 	pd := &ProbeData{
 		Container: containerForFile(raw.Format.FormatName, raw.Format.Filename),
 	}
@@ -507,56 +508,18 @@ func convertProbeData(raw *ffprobeOutput) *ProbeData {
 			// planner routes an audiobook through the video path; and when the
 			// picture is ordered ahead of the real stream, the flat
 			// codec_video/resolution/hdr columns describe the poster instead of
-			// the movie.
-			if !mediaprobe.IsPrimaryVideoStream(s) {
+			// the movie. Audiobook/podcast containers often carry unflagged
+			// image artwork streams (attached_pic=0); skip those too so the
+			// file does not look like legacy attached-picture video on rescan.
+			if !mediaprobe.IsPrimaryVideoStream(s) || (audioMedia && models.IsImageVideoCodec(s.CodecName)) {
 				continue
 			}
-			normalized := mediaprobe.NormalizeVideoTrack(s)
-			if len(pd.VideoTracks) > 0 {
-				// Only the primary stream's frame is read, and only its HDR10+
-				// status is used, so a later stream is never left for a
-				// backfill that would not read it either.
-				normalized.HDR10PlusUnchecked = false
-			}
-			track := VideoTrackInfo{
-				Title:               normalized.Title,
-				Codec:               normalized.Codec,
-				DolbyVision:         normalized.DolbyVision,
-				DVProfile:           normalized.DVProfile,
-				DVLevel:             normalized.DVLevel,
-				DVBLCompatID:        normalized.DVBLCompatID,
-				DVConfigPresent:     normalized.DVConfigPresent,
-				DVBLCompatIDPresent: normalized.DVBLCompatIDPresent,
-				DVBLPresent:         normalized.DVBLPresent,
-				DVRPUPresent:        normalized.DVRPUPresent,
-				DVELPresent:         normalized.DVELPresent,
-				DVEnhancementLayer:  normalized.DVEnhancementLayer,
-				HDR10Plus:           normalized.HDR10Plus,
-				Profile:             normalized.Profile,
-				Level:               normalized.Level,
-				Width:               normalized.Width,
-				Height:              normalized.Height,
-				AspectRatio:         normalized.AspectRatio,
-				Interlaced:          normalized.Interlaced,
-				FrameRate:           normalized.FrameRate,
-				Bitrate:             normalized.Bitrate,
-				VideoRange:          normalized.VideoRange,
-				VideoRangeType:      normalized.VideoRangeType,
-				ColorRange:          normalized.ColorRange,
-				FrameColorRange:     normalized.FrameColorRange,
-				ColorPrimaries:      normalized.ColorPrimaries,
-				ColorSpace:          normalized.ColorSpace,
-				ColorTransfer:       normalized.ColorTransfer,
-				BitDepth:            normalized.BitDepth,
-				PixelFormat:         normalized.PixelFormat,
-				ReferenceFrames:     normalized.ReferenceFrames,
-				HDR10PlusUnchecked:  normalized.HDR10PlusUnchecked,
-			}
+			track := videoTrackFromStream(s, len(pd.VideoTracks) == 0)
 			pd.VideoTracks = append(pd.VideoTracks, track)
 			if pd.CodecVideo == "" {
 				pd.CodecVideo = s.CodecName
 				pd.Resolution = ResolutionLabel(s.Width, s.Height)
-				pd.HDR = isHDR(s.ColorTransfer) || normalized.DVProfile > 0 || track.HDR10Plus
+				pd.HDR = isHDR(s.ColorTransfer) || track.DVProfile > 0 || track.HDR10Plus
 			}
 		case "audio":
 			track := AudioTrackInfo{
@@ -598,12 +561,56 @@ func convertProbeData(raw *ffprobeOutput) *ProbeData {
 
 	pd.FormatTags = formatTags(raw)
 	chapterLimit := float64(pd.Duration)
-	if !hasVideoStream(raw.Streams) {
+	if audioMedia || !hasVideoStream(raw.Streams) {
 		chapterLimit = applyAudioProbeDetails(pd, raw)
 	}
 	pd.Chapters = normalizeChapters(raw.Chapters, chapterLimit)
 
 	return pd
+}
+
+func videoTrackFromStream(s ffprobeStream, isPrimary bool) VideoTrackInfo {
+	normalized := mediaprobe.NormalizeVideoTrack(s)
+	if !isPrimary {
+		// Only the primary stream's frame is read, and only its HDR10+ status
+		// is used, so a later stream is never left for a backfill that would
+		// not read it either.
+		normalized.HDR10PlusUnchecked = false
+	}
+	return VideoTrackInfo{
+		Title:               normalized.Title,
+		Codec:               normalized.Codec,
+		DolbyVision:         normalized.DolbyVision,
+		DVProfile:           normalized.DVProfile,
+		DVLevel:             normalized.DVLevel,
+		DVBLCompatID:        normalized.DVBLCompatID,
+		DVConfigPresent:     normalized.DVConfigPresent,
+		DVBLCompatIDPresent: normalized.DVBLCompatIDPresent,
+		DVBLPresent:         normalized.DVBLPresent,
+		DVRPUPresent:        normalized.DVRPUPresent,
+		DVELPresent:         normalized.DVELPresent,
+		DVEnhancementLayer:  normalized.DVEnhancementLayer,
+		HDR10Plus:           normalized.HDR10Plus,
+		Profile:             normalized.Profile,
+		Level:               normalized.Level,
+		Width:               normalized.Width,
+		Height:              normalized.Height,
+		AspectRatio:         normalized.AspectRatio,
+		Interlaced:          normalized.Interlaced,
+		FrameRate:           normalized.FrameRate,
+		Bitrate:             normalized.Bitrate,
+		VideoRange:          normalized.VideoRange,
+		VideoRangeType:      normalized.VideoRangeType,
+		ColorRange:          normalized.ColorRange,
+		FrameColorRange:     normalized.FrameColorRange,
+		ColorPrimaries:      normalized.ColorPrimaries,
+		ColorSpace:          normalized.ColorSpace,
+		ColorTransfer:       normalized.ColorTransfer,
+		BitDepth:            normalized.BitDepth,
+		PixelFormat:         normalized.PixelFormat,
+		ReferenceFrames:     normalized.ReferenceFrames,
+		HDR10PlusUnchecked:  normalized.HDR10PlusUnchecked,
+	}
 }
 
 // applyAudioProbeDetails populates PreciseDuration and AudioDetails on pd from
@@ -617,7 +624,6 @@ func applyAudioProbeDetails(pd *ProbeData, raw *ffprobeOutput) float64 {
 		limit = d
 	}
 	pd.AudioDetails = audioFileDetails(raw)
-	pd.Chapters = normalizeChapters(raw.Chapters, limit)
 	return limit
 }
 

@@ -270399,6 +270399,10 @@
           "media_transport": {
             "type": "string"
           },
+          "move_generation": {
+            "format": "int64",
+            "type": "integer"
+          },
           "original_started_at": {
             "format": "date-time",
             "type": "string"

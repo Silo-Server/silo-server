@@ -1,6 +1,7 @@
 package abs
 
 import (
+	"context"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -94,6 +95,12 @@ func authorPayload(body map[string]any) (name, description *string, descriptionS
 	return name, description, descriptionSent, sent
 }
 
+// atomicAuthorUpdater is optionally implemented by CatalogEditor backends that
+// can rename/merge an author and update its description in one transaction.
+type atomicAuthorUpdater interface {
+	UpdateAuthor(ctx context.Context, authorID string, name, description *string) (string, bool, error)
+}
+
 // handleUpdateAuthor — PATCH /api/authors/{id} (AuthorController.update).
 // A new name renames the author on every audiobook that credits them; when
 // another audiobook author already has that name, the books move to them
@@ -117,35 +124,54 @@ func (h *Handler) handleUpdateAuthor(w http.ResponseWriter, r *http.Request) {
 	if !h.requireCatalogEditor(w) {
 		return
 	}
-	targetID := e.author.ID
-	merged := false
-	updated := false
+	var newName *string
 	if name != nil && strings.TrimSpace(*name) != "" && *name != e.author.Name {
-		id, wasMerged, err := h.deps.CatalogEditor.RenameAuthor(r.Context(), e.author.ID, strings.TrimSpace(*name))
-		if err != nil {
-			editFailed(w, r, "author name", e.author.ID, err)
-			return
-		}
-		targetID = id
-		merged = wasMerged
-		updated = true
+		trimmed := strings.TrimSpace(*name)
+		newName = &trimmed
 	}
 	value := ""
 	if description != nil {
 		value = *description
 	}
-	if descriptionSent && (merged || value != e.author.Description) {
-		if err := h.deps.CatalogEditor.SetAuthorDescription(r.Context(), targetID, value); err != nil {
-			editFailed(w, r, "author description", targetID, err)
-			return
-		}
-		updated = true
+	targetID, merged, updated, ok := h.applyAuthorUpdate(w, r, e, newName, value, descriptionSent)
+	if !ok {
+		return
 	}
 	if merged {
 		h.writeAuthorUpdate(w, r, e, targetID, authorUpdateResponse{Merged: true})
 		return
 	}
 	h.writeAuthorUpdate(w, r, e, targetID, authorUpdateResponse{Updated: &updated})
+}
+
+func (h *Handler) applyAuthorUpdate(w http.ResponseWriter, r *http.Request, e *authorEdit, newName *string, description string, descriptionSent bool) (targetID string, merged, updated, ok bool) {
+	if atomicEditor, hasAtomic := h.deps.CatalogEditor.(atomicAuthorUpdater); hasAtomic && newName != nil && descriptionSent {
+		id, wasMerged, err := atomicEditor.UpdateAuthor(r.Context(), e.author.ID, newName, &description)
+		if err != nil {
+			editFailed(w, r, "author update", e.author.ID, err)
+			return "", false, false, false
+		}
+		return id, wasMerged, true, true
+	}
+	targetID = e.author.ID
+	if newName != nil {
+		id, wasMerged, err := h.deps.CatalogEditor.RenameAuthor(r.Context(), e.author.ID, *newName)
+		if err != nil {
+			editFailed(w, r, "author name", e.author.ID, err)
+			return "", false, false, false
+		}
+		targetID = id
+		merged = wasMerged
+		updated = true
+	}
+	if descriptionSent && (merged || description != e.author.Description) {
+		if err := h.deps.CatalogEditor.SetAuthorDescription(r.Context(), targetID, description); err != nil {
+			editFailed(w, r, "author description", targetID, err)
+			return "", false, false, false
+		}
+		updated = true
+	}
+	return targetID, merged, updated, true
 }
 
 // writeAuthorUpdate reloads the author id and answers resp with it.

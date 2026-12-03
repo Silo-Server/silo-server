@@ -519,66 +519,92 @@ var (
 // are credited. The books' credits take the crew lock, since a rescan would
 // otherwise credit the name their tags carry again.
 func (e *ABSCatalogEditor) RenameAuthor(ctx context.Context, authorID, name string) (string, bool, error) {
+	return e.UpdateAuthor(ctx, authorID, &name, nil)
+}
+
+// UpdateAuthor atomically renames or merges an audiobook author and optionally
+// updates the resulting author's bio in a single transaction, so a description
+// write failure cannot leave a half-applied rename or merge committed.
+func (e *ABSCatalogEditor) UpdateAuthor(ctx context.Context, authorID string, name, description *string) (string, bool, error) {
 	id, err := strconv.ParseInt(authorID, 10, 64)
 	if err != nil {
 		return "", false, fmt.Errorf("author id %q: %w", authorID, err)
 	}
 	var books []string
 	resultID, merged := id, false
-	audiobookCreditKinds := []int{authorKind, narratorKindInt}
 	err = pgx.BeginFunc(ctx, e.Pool, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, `
-			SELECT DISTINCT ip.content_id FROM item_people ip
-			JOIN media_items mi ON mi.content_id = ip.content_id AND mi.type = 'audiobook'
-			WHERE ip.person_id = $1 AND ip.kind = ANY($2)`, id, audiobookCreditKinds)
-		if err != nil {
-			return fmt.Errorf("list author books: %w", err)
-		}
-		if books, err = pgx.CollectRows(rows, pgx.RowTo[string]); err != nil {
-			return fmt.Errorf("list author books: %w", err)
-		}
-		// Another person credited as an audiobook author under the name.
-		var target int64
-		err = tx.QueryRow(ctx, `
-			SELECT p.id FROM people p
-			WHERE LOWER(p.name) = LOWER($1) AND p.id <> $2
-			  AND EXISTS (SELECT 1 FROM item_people ip
-			              JOIN media_items mi ON mi.content_id = ip.content_id AND mi.type = 'audiobook'
-			              WHERE ip.person_id = p.id AND ip.kind = $3)
-			ORDER BY p.id LIMIT 1`, name, id, authorKind).Scan(&target)
-		switch {
-		case errors.Is(err, pgx.ErrNoRows):
-			if _, err := tx.Exec(ctx, `UPDATE people SET name = $2, updated_at = NOW() WHERE id = $1`, id, name); err != nil {
-				return fmt.Errorf("rename author: %w", err)
-			}
-		case err != nil:
-			return fmt.Errorf("find author to merge into: %w", err)
-		default:
-			resultID, merged = target, true
-			if _, err := tx.Exec(ctx, `
-				DELETE FROM item_people ip USING media_items mi
-				WHERE mi.content_id = ip.content_id AND mi.type = 'audiobook'
-				  AND ip.person_id = $1 AND ip.kind = ANY($3)
-				  AND EXISTS (SELECT 1 FROM item_people t WHERE t.content_id = ip.content_id AND t.person_id = $2 AND t.kind = ip.kind)`, id, target, audiobookCreditKinds); err != nil {
-				return fmt.Errorf("merge author credits: %w", err)
-			}
-			if _, err := tx.Exec(ctx, `
-				UPDATE item_people ip SET person_id = $2 FROM media_items mi
-				WHERE mi.content_id = ip.content_id AND mi.type = 'audiobook'
-				  AND ip.person_id = $1 AND ip.kind = ANY($3)`, id, target, audiobookCreditKinds); err != nil {
-				return fmt.Errorf("merge author credits: %w", err)
+		if name != nil {
+			var rerr error
+			resultID, merged, books, rerr = renameAuthorInTx(ctx, tx, id, *name)
+			if rerr != nil {
+				return rerr
 			}
 		}
-		if _, err := tx.Exec(ctx, lockFieldsSQL, books, []int{lockCrew}); err != nil {
-			return fmt.Errorf("lock author credits: %w", err)
+		if description != nil {
+			if _, err := tx.Exec(ctx, `UPDATE people SET bio = $2, updated_at = NOW() WHERE id = $1`, resultID, *description); err != nil {
+				return fmt.Errorf("update author description: %w", err)
+			}
 		}
 		return nil
 	})
 	if err != nil {
 		return "", false, err
 	}
-	e.changed(ctx, books...)
+	if len(books) > 0 {
+		e.changed(ctx, books...)
+	}
 	return strconv.FormatInt(resultID, 10), merged, nil
+}
+
+func renameAuthorInTx(ctx context.Context, tx pgx.Tx, id int64, name string) (resultID int64, merged bool, books []string, err error) {
+	audiobookCreditKinds := []int{authorKind, narratorKindInt}
+	rows, err := tx.Query(ctx, `
+		SELECT DISTINCT ip.content_id FROM item_people ip
+		JOIN media_items mi ON mi.content_id = ip.content_id AND mi.type = 'audiobook'
+		WHERE ip.person_id = $1 AND ip.kind = ANY($2)`, id, audiobookCreditKinds)
+	if err != nil {
+		return 0, false, nil, fmt.Errorf("list author books: %w", err)
+	}
+	if books, err = pgx.CollectRows(rows, pgx.RowTo[string]); err != nil {
+		return 0, false, nil, fmt.Errorf("list author books: %w", err)
+	}
+	// Another person credited as an audiobook author under the name.
+	var target int64
+	err = tx.QueryRow(ctx, `
+		SELECT p.id FROM people p
+		WHERE LOWER(p.name) = LOWER($1) AND p.id <> $2
+		  AND EXISTS (SELECT 1 FROM item_people ip
+		              JOIN media_items mi ON mi.content_id = ip.content_id AND mi.type = 'audiobook'
+		              WHERE ip.person_id = p.id AND ip.kind = $3)
+		ORDER BY p.id LIMIT 1`, name, id, authorKind).Scan(&target)
+	resultID = id
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		if _, err := tx.Exec(ctx, `UPDATE people SET name = $2, updated_at = NOW() WHERE id = $1`, id, name); err != nil {
+			return 0, false, nil, fmt.Errorf("rename author: %w", err)
+		}
+	case err != nil:
+		return 0, false, nil, fmt.Errorf("find author to merge into: %w", err)
+	default:
+		resultID, merged = target, true
+		if _, err := tx.Exec(ctx, `
+			DELETE FROM item_people ip USING media_items mi
+			WHERE mi.content_id = ip.content_id AND mi.type = 'audiobook'
+			  AND ip.person_id = $1 AND ip.kind = ANY($3)
+			  AND EXISTS (SELECT 1 FROM item_people t WHERE t.content_id = ip.content_id AND t.person_id = $2 AND t.kind = ip.kind)`, id, target, audiobookCreditKinds); err != nil {
+			return 0, false, nil, fmt.Errorf("merge author credits: %w", err)
+		}
+		if _, err := tx.Exec(ctx, `
+			UPDATE item_people ip SET person_id = $2 FROM media_items mi
+			WHERE mi.content_id = ip.content_id AND mi.type = 'audiobook'
+			  AND ip.person_id = $1 AND ip.kind = ANY($3)`, id, target, audiobookCreditKinds); err != nil {
+			return 0, false, nil, fmt.Errorf("merge author credits: %w", err)
+		}
+	}
+	if _, err := tx.Exec(ctx, lockFieldsSQL, books, []int{lockCrew}); err != nil {
+		return 0, false, nil, fmt.Errorf("lock author credits: %w", err)
+	}
+	return resultID, merged, books, nil
 }
 
 // SetAuthorDescription implements abs.CatalogEditor. Only people with a

@@ -655,15 +655,17 @@ func (h *Handler) revokeLogoutPrincipal(r *http.Request) {
 		return
 	}
 	if h.deps.PlaybackSessionStore != nil {
+		closeCtx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 10*time.Second)
+		defer cancel()
 		if cstore, ok := h.deps.PlaybackSessionStore.(PlaybackSessionCloseStore); ok {
-			closed, err := cstore.CloseOpenSessionsForPrincipalReturning(r.Context(), claims.UserID, claims.ProfileID)
+			closed, err := cstore.CloseOpenSessionsForPrincipalReturning(closeCtx, claims.UserID, claims.ProfileID)
 			if err != nil {
-				slog.WarnContext(r.Context(), "abs logout: close sessions failed", "component", "audiobooks", "user", claims.UserID, "profile", claims.ProfileID, "err", err)
+				slog.WarnContext(closeCtx, "abs logout: close sessions failed", "component", "audiobooks", "user", claims.UserID, "profile", claims.ProfileID, "err", err)
 			} else if len(closed) > 0 {
-				h.teardownClosedSessions(r.Context(), closed, "abs_logout")
+				h.teardownClosedSessions(closeCtx, closed, "abs_logout")
 			}
-		} else if err := h.deps.PlaybackSessionStore.CloseOpenSessionsForPrincipal(r.Context(), claims.UserID, claims.ProfileID); err != nil {
-			slog.WarnContext(r.Context(), "abs logout: close sessions failed", "component", "audiobooks", "user", claims.UserID, "profile", claims.ProfileID, "err", err)
+		} else if err := h.deps.PlaybackSessionStore.CloseOpenSessionsForPrincipal(closeCtx, claims.UserID, claims.ProfileID); err != nil {
+			slog.WarnContext(closeCtx, "abs logout: close sessions failed", "component", "audiobooks", "user", claims.UserID, "profile", claims.ProfileID, "err", err)
 		}
 	}
 	slog.DebugContext(r.Context(), "abs logout: revoked principal tokens", "component", "audiobooks", "jti", claims.JTI, "user", claims.UserID)
@@ -677,13 +679,15 @@ func (h *Handler) closeAndTeardownFamilySessions(ctx context.Context, userID, pr
 	if !ok {
 		return
 	}
-	closed, err := cstore.CloseOpenSessionsForFamilyReturning(ctx, userID, profileID, familyID)
+	closeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	closed, err := cstore.CloseOpenSessionsForFamilyReturning(closeCtx, userID, profileID, familyID)
 	if err != nil {
-		slog.WarnContext(ctx, "abs sign-in end: close family sessions failed", "component", "audiobooks", "user", userID, "profile", profileID, "err", err)
+		slog.WarnContext(closeCtx, "abs sign-in end: close family sessions failed", "component", "audiobooks", "user", userID, "profile", profileID, "err", err)
 		return
 	}
 	if len(closed) > 0 {
-		h.teardownClosedSessions(ctx, closed, reason)
+		h.teardownClosedSessions(closeCtx, closed, reason)
 	}
 }
 

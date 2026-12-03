@@ -203,9 +203,12 @@ func TestABSSignInsDB(t *testing.T) {
 	}
 	later := time.Now().Add(time.Hour)
 
-	// Sign-in A, refreshed once: its first refresh token is rotated out.
-	firstA := jti("refresh")
-	insert(firstA, "refresh", "", time.Now().Add(-2*time.Hour), later)
+	// Sign-in A, refreshed once after upgrade from a pre-family_id pair:
+	// rotating firstA must bind legacyAccessA (same created_at) into A's family.
+	aAt := time.Now().Add(-2 * time.Hour)
+	legacyAccessA, firstA := jti("legacy-access"), jti("refresh")
+	insert(legacyAccessA, "access", "", aAt, later)
+	insert(firstA, "refresh", "", aAt, later)
 	accessA, refreshA := jti("access"), jti("refresh")
 	if err := store.IssueTokens(ctx, abs.TokenSource{JTI: firstA, Rotate: true},
 		abs.ABSToken{UserID: uid, Type: "access", JTI: accessA, ExpiresAt: later},
@@ -245,5 +248,15 @@ func TestABSSignInsDB(t *testing.T) {
 	}
 	if ended, err := store.EndSignIn(ctx, uid, "", rowID(refreshB)); err != nil || ended {
 		t.Fatalf("ending B again = %v, %v; want none", ended, err)
+	}
+	// Ending A via its rotated post-upgrade refresh token must also revoke the
+	// pre-upgrade legacy access token from the same sign-in (S6).
+	if ended, err := store.EndSignIn(ctx, uid, "", rowID(refreshA)); err != nil || !ended {
+		t.Fatalf("ending A = %v, %v", ended, err)
+	}
+	for _, token := range []string{legacyAccessA, accessA, refreshA} {
+		if tok, err := store.GetTokenByJTI(ctx, token); err != nil || tok.RevokedAt == nil {
+			t.Errorf("%s after ending A: revoked=%v err=%v; want revoked", token, err == nil && tok.RevokedAt != nil, err)
+		}
 	}
 }

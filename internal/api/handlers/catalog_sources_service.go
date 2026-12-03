@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/fspath"
 	"github.com/Silo-Server/silo-server/internal/s3client"
 )
 
@@ -109,7 +110,8 @@ func (h *FilesystemHandler) ListSubdirectories(ctx context.Context, path string,
 		return nil, apiError(http.StatusBadRequest, "bad_request", "Invalid directory limit")
 	}
 	path = filepath.Clean(path)
-	dir, err := os.Open(path)
+	fsPath := fspath.Decode(path)
+	dir, err := os.Open(fsPath) //nolint:gosec // G304: admin-only filesystem browser path validated as absolute above
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return nil, apiError(http.StatusNotFound, "not_found", "Directory not found")
@@ -127,17 +129,17 @@ func (h *FilesystemHandler) ListSubdirectories(ctx context.Context, path string,
 			return nil, apiError(http.StatusBadRequest, "bad_request", "Cannot read directory")
 		}
 		for _, entry := range entries {
-			full := filepath.Join(path, entry.Name())
+			fullFS := filepath.Join(fsPath, entry.Name())
 			if !entry.IsDir() {
 				if entry.Type()&os.ModeSymlink == 0 {
 					continue
 				}
-				info, statErr := os.Stat(full)
+				info, statErr := os.Stat(fullFS)
 				if statErr != nil || !info.IsDir() {
 					continue
 				}
 			}
-			out = append(out, full)
+			out = append(out, fspath.Encode(fullFS))
 		}
 		if len(out) > maxEntries {
 			slices.Sort(out)

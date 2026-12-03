@@ -67,7 +67,12 @@ func (s *ABSSessionStore) IssueTokens(ctx context.Context, from abs.TokenSource,
 		if !enabled {
 			return abs.ErrNotFound
 		}
-		familyID, live, err := tokenSourceLive(ctx, tx, uid, from, rotatedTo(tokens))
+		successor := rotatedTo(tokens)
+		fallbackFamily := successor
+		if fallbackFamily == "" {
+			fallbackFamily = tokens[0].JTI
+		}
+		familyID, live, err := tokenSourceLive(ctx, tx, uid, from, successor, fallbackFamily)
 		if err != nil {
 			return err
 		}
@@ -75,11 +80,7 @@ func (s *ABSSessionStore) IssueTokens(ctx context.Context, from abs.TokenSource,
 			return abs.ErrNotFound
 		}
 		if familyID == "" {
-			if r := rotatedTo(tokens); r != "" {
-				familyID = r
-			} else {
-				familyID = tokens[0].JTI
-			}
+			familyID = fallbackFamily
 		}
 		for _, tok := range tokens {
 			tokFamily := tok.FamilyID
@@ -124,32 +125,52 @@ func rotatedTo(tokens []abs.ABSToken) string {
 // minted from is still live (returning its family_id when present), revoking
 // from.JTI when from.Rotate is set and recording successor as the refresh
 // token that replaced it. Row-level locking on from.JTI serializes rotations
-// and grace reissues against EndSignIn.
-func tokenSourceLive(ctx context.Context, tx pgx.Tx, uid int, from abs.TokenSource, successor string) (string, bool, error) {
+// and grace reissues against EndSignIn. When a pre-upgrade row has no
+// family_id yet, fallbackFamily is stamped onto it and onto its legacy
+// sibling tokens issued in the same transaction (matching created_at) so
+// ending the rotated sign-in revokes the pre-upgrade access token as well.
+func tokenSourceLive(ctx context.Context, tx pgx.Tx, uid int, from abs.TokenSource, successor, fallbackFamily string) (string, bool, error) {
 	var (
 		familyID string
 		live     bool
 		err      error
 	)
 	switch {
-	case from.JTI != "" && from.Rotate:
-		err = tx.QueryRow(ctx, `
-			UPDATE abs_sessions SET revoked_at = now(), replaced_by = NULLIF($3, '')
-			WHERE token_hash = $1 AND user_id = $2 AND revoked_at IS NULL
-			RETURNING COALESCE(family_id, '')`, absTokenHash(from.JTI), uid, successor).Scan(&familyID)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return "", false, nil
-		}
-		live = err == nil
 	case from.JTI != "":
+		var (
+			profileID string
+			createdAt time.Time
+		)
+		hash := absTokenHash(from.JTI)
 		err = tx.QueryRow(ctx, `
-			SELECT COALESCE(family_id, '') FROM abs_sessions
+			SELECT profile_id, created_at, COALESCE(family_id, '')
+			FROM abs_sessions
 			WHERE token_hash = $1 AND user_id = $2 AND revoked_at IS NULL
-			FOR SHARE`, absTokenHash(from.JTI), uid).Scan(&familyID)
+			FOR UPDATE`, hash, uid).Scan(&profileID, &createdAt, &familyID)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return "", false, nil
 		}
-		live = err == nil
+		if err != nil {
+			return "", false, fmt.Errorf("abs_session_store: check token source: %w", err)
+		}
+		if familyID == "" && fallbackFamily != "" {
+			familyID = fallbackFamily
+			if _, err = tx.Exec(ctx, `
+				UPDATE abs_sessions SET family_id = $4
+				WHERE user_id = $1 AND profile_id = $2 AND created_at = $3 AND family_id IS NULL`,
+				uid, profileID, createdAt, familyID); err != nil {
+				return "", false, fmt.Errorf("abs_session_store: backfill legacy token family: %w", err)
+			}
+		}
+		if from.Rotate {
+			if _, err = tx.Exec(ctx, `
+				UPDATE abs_sessions SET revoked_at = now(), replaced_by = NULLIF($3, '')
+				WHERE token_hash = $1 AND user_id = $2 AND revoked_at IS NULL`,
+				hash, uid, successor); err != nil {
+				return "", false, fmt.Errorf("abs_session_store: rotate token source: %w", err)
+			}
+		}
+		live = true
 	case from.LoginSessionID != "":
 		// auth.SessionRepository.IsValid's predicate, read in this transaction.
 		err = tx.QueryRow(ctx, `

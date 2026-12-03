@@ -562,3 +562,58 @@ func (s *multiLibPlayMediaStore) GetMediaFiles(_ context.Context, id string, _ c
 	}
 	return nil, nil
 }
+
+// TestHLSReapMissingDoesNotKillReplacementTranscode guards S13: when shouldReap
+// observes a missing transcode (ts == nil) and a concurrent segment request
+// starts a fresh transcode before reapOne acquires the lifecycle lock, reapOne
+// must not close the replacement transcode.
+func TestHLSReapMissingDoesNotKillReplacementTranscode(t *testing.T) {
+	fx := newHLSFixture(t, &fakeProgressStore{}, 600, 300)
+	s := fx.h.hls
+	const sid = "sess-reap-replacement"
+	now := time.Now()
+	s.mu.Lock()
+	s.used[sid] = now
+	s.mu.Unlock()
+
+	reason := s.shouldReap(t.Context(), fx.store, sid, now, now)
+	if reason != hlsReapMissing {
+		t.Fatalf("shouldReap = %v, want hlsReapMissing", reason)
+	}
+
+	// Simulate a concurrent segment request starting a fresh transcode before
+	// reapOne takes the lifecycle lock.
+	files := []*models.MediaFile{
+		{ID: 1, FilePath: "/books/opus/part1.opus", Duration: 600, CodecAudio: "opus", AudioChannels: 2},
+		{ID: 2, FilePath: "/books/opus/part2.opus", Duration: 300, CodecAudio: "opus", AudioChannels: 2},
+	}
+	replacement, err := s.stream(t.Context(), sid, files, 0)
+	if err != nil {
+		t.Fatalf("start replacement stream: %v", err)
+	}
+	t.Cleanup(func() { s.end(sid) })
+
+	s.reapOne(sid, now, reason)
+	if got := s.tm.GetTranscodeSession(sid); got != replacement {
+		t.Fatalf("replacement transcode was closed by stale hlsReapMissing reapOne (got=%v)", got)
+	}
+}
+
+// TestBatchTaskConcurrentCloseNoPanic guards G7: Handler.Close racing with
+// tryStartBatchTask must serialize WaitGroup.Add against WaitGroup.Wait.
+func TestBatchTaskConcurrentCloseNoPanic(t *testing.T) {
+	for range 25 {
+		h := New(Dependencies{MediaStore: noopMediaStore{}})
+		start := make(chan struct{})
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			<-start
+			h.Close()
+		}()
+		close(start)
+		rec := httptest.NewRecorder()
+		h.tryStartBatchTask(rec, func(context.Context) {})
+		<-done
+	}
+}

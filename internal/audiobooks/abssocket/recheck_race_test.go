@@ -91,3 +91,39 @@ func TestCloseIdempotent(t *testing.T) {
 	srv.Close()
 	srv.Close()
 }
+
+// TestRecheckClosingBlocksLateAuthenticate guards S9: once authority recheck
+// claims a disconnect under s.mu, a concurrent authenticate must not install a
+// new principal on the closing client.
+func TestRecheckClosingBlocksLateAuthenticate(t *testing.T) {
+	b := newBackend()
+	srv := New(b, Options{AuthorityInterval: time.Hour})
+	sock := dial(t, serve(t, srv))
+	sock.emit("auth", "parent-token")
+	sock.expect("init")
+
+	srv.mu.Lock()
+	var (
+		c        *client
+		expected *abs.SocketPrincipal
+	)
+	for _, cl := range srv.clients {
+		c = cl
+		expected = cl.principal
+	}
+	srv.mu.Unlock()
+	if c == nil || expected == nil {
+		t.Fatal("expected authenticated client")
+	}
+	if !srv.claimDisconnect(c.sock.Id(), expected) {
+		t.Fatal("claimDisconnect = false, want true")
+	}
+	// Late authenticate on the closing socket must not replace principal.
+	srv.authenticate(c.sock, "admin-token")
+	srv.mu.Lock()
+	got := c.principal
+	srv.mu.Unlock()
+	if got != expected {
+		t.Fatalf("principal replaced on closing socket: got %+v, want unchanged %+v", got, expected)
+	}
+}

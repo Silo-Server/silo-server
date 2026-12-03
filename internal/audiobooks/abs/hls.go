@@ -521,10 +521,8 @@ func (s *hlsStreams) serveSegment(w http.ResponseWriter, r *http.Request, sid st
 // another served.
 func (s *hlsStreams) stream(ctx context.Context, sid string, files []*models.MediaFile, startSegment int) (*playback.TranscodeSession, error) {
 	sig := hlsFilesSignature(files)
-	if ts := s.tm.GetTranscodeSession(sid); ts != nil && s.matchesSignature(sid, sig) {
-		s.touch(sid)
-		return ts, nil
-	}
+	// Always synchronize adoption and touch under sid's lifecycle lock so the
+	// idle reaper cannot stop a session right as a segment request acquires it.
 	unlock := s.tm.LockSessionLifecycle(sid)
 	defer unlock()
 	if ts := s.tm.GetTranscodeSession(sid); ts != nil {
@@ -693,6 +691,15 @@ func (s *hlsStreams) sweep(ctx context.Context, store HLSSessionStore) {
 // reap ends each local transcode that crashed, has been idle for
 // hlsIdleTimeout, or whose session is closed, expired or gone. A session
 // that cannot be read is kept until the next sweep.
+type hlsReapReason uint8
+
+const (
+	hlsReapNone hlsReapReason = iota
+	hlsReapMissing
+	hlsReapIdle
+	hlsReapClosed
+)
+
 func (s *hlsStreams) reap(ctx context.Context, store HLSSessionStore, now time.Time) {
 	s.mu.Lock()
 	used := make(map[string]time.Time, len(s.used))
@@ -701,36 +708,35 @@ func (s *hlsStreams) reap(ctx context.Context, store HLSSessionStore, now time.T
 	}
 	s.mu.Unlock()
 	for sid, at := range used {
-		reap, idleOnly := s.shouldReap(ctx, store, sid, at, now)
-		if reap {
-			s.reapOne(sid, now, idleOnly)
+		if reason := s.shouldReap(ctx, store, sid, at, now); reason != hlsReapNone {
+			s.reapOne(sid, now, reason)
 		}
 	}
 }
 
-func (s *hlsStreams) shouldReap(ctx context.Context, store HLSSessionStore, sid string, at, now time.Time) (reap, idleOnly bool) {
+func (s *hlsStreams) shouldReap(ctx context.Context, store HLSSessionStore, sid string, at, now time.Time) hlsReapReason {
 	if s.tm.GetTranscodeSession(sid) == nil {
-		return true, false
+		return hlsReapMissing
 	}
 	if now.Sub(at) >= hlsIdleTimeout {
-		return true, true
+		return hlsReapIdle
 	}
 	if store == nil {
-		return false, false
+		return hlsReapNone
 	}
 	sess, err := store.GetTranscodePlaybackSession(ctx, sid)
 	if err != nil && !errors.Is(err, ErrNotFound) {
-		return false, false
+		return hlsReapNone
 	}
 	if err == nil && sess.ClosedAt == nil && !publicTrackSessionExpired(sess.ABSPlaybackSession, now) {
-		return false, false
+		return hlsReapNone
 	}
-	return true, false
+	return hlsReapClosed
 }
 
 // reapOne fences reaping under sid's lifecycle lock so it cannot tear down a
 // transcode that a concurrent request just touched or freshly started.
-func (s *hlsStreams) reapOne(sid string, now time.Time, idleOnly bool) {
+func (s *hlsStreams) reapOne(sid string, now time.Time, reason hlsReapReason) {
 	unlock := s.tm.LockSessionLifecycle(sid)
 	defer unlock()
 	s.mu.Lock()
@@ -740,8 +746,15 @@ func (s *hlsStreams) reapOne(sid string, now time.Time, idleOnly bool) {
 		return
 	}
 	ts := s.tm.GetTranscodeSession(sid)
-	if idleOnly && ts != nil && now.Sub(curAt) < hlsIdleTimeout {
-		return
+	switch reason {
+	case hlsReapMissing:
+		if ts != nil {
+			return
+		}
+	case hlsReapIdle:
+		if ts != nil && now.Sub(curAt) < hlsIdleTimeout {
+			return
+		}
 	}
 	if ts != nil && !s.tm.CloseTranscodeSessionIf(sid, ts, "") {
 		return

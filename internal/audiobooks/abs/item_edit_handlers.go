@@ -511,24 +511,26 @@ func (h *Handler) handleBatchScan(w http.ResponseWriter, r *http.Request) {
 
 // tryStartBatchTask reserves one concurrency slot and launches fn tracked by
 // batchWG with a context canceled on Handler.Close or backgroundEditTimeout.
+// batchMu synchronizes the closing check and batchWG.Add(1) against Close() so
+// WaitGroup.Add can never race with WaitGroup.Wait.
 func (h *Handler) tryStartBatchTask(w http.ResponseWriter, fn func(context.Context)) bool {
-	if h.closeCh != nil {
-		select {
-		case <-h.closeCh:
-			writeABSStatus(w, http.StatusServiceUnavailable)
-			return false
-		default:
-		}
+	h.batchMu.Lock()
+	if h.batchClosing {
+		h.batchMu.Unlock()
+		writeABSStatus(w, http.StatusServiceUnavailable)
+		return false
 	}
 	if h.batchSem != nil {
 		select {
 		case h.batchSem <- struct{}{}:
 		default:
+			h.batchMu.Unlock()
 			writeABSText(w, http.StatusTooManyRequests, "Too many batch operations running")
 			return false
 		}
 	}
 	h.batchWG.Add(1)
+	h.batchMu.Unlock()
 	go func() {
 		defer h.batchWG.Done()
 		if h.batchSem != nil {

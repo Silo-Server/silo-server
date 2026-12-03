@@ -329,7 +329,11 @@ func (h *Handler) shareBook(ctx context.Context, req shareRequest) (feedBook, bo
 	if err != nil {
 		return feedBook{}, false, err
 	}
-	return h.feedBookFor(ctx, item, files, req.access), true, nil
+	book, err := h.feedBookFor(ctx, item, files, req.access)
+	if err != nil {
+		return feedBook{}, false, err
+	}
+	return book, true, nil
 }
 
 // handlePublicShare — GET /public/share/{slug}: the share with the
@@ -405,12 +409,15 @@ func (h *Handler) handlePublicShare(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, h.publicShareJSON(r, req.share, sess, book))
 }
 
-func shareCookiePath(r *http.Request, slug string) string {
-	escaped := url.PathEscape(slug)
+func shareRoutePrefix(r *http.Request) string {
 	if strings.HasPrefix(r.URL.Path, "/abs/") {
-		return "/abs/public/share/" + escaped
+		return "/abs/public/share/"
 	}
-	return "/public/share/" + escaped
+	return "/public/share/"
+}
+
+func shareCookiePath(r *http.Request, slug string) string {
+	return shareRoutePrefix(r) + url.PathEscape(slug)
 }
 
 // shareDeviceJSON is the device of a share listener's session.
@@ -460,6 +467,7 @@ func (h *Handler) publicShareJSON(r *http.Request, share MediaItemShare, sess Sh
 		MediaPlayer:            "web-share",
 		DeviceInfo:             device,
 	}, book.item, ""))
+	trackBase := shareRoutePrefix(r) + url.PathEscape(share.Slug) + "/track/"
 	tracks := make([]shareTrackJSON, 0, len(media.Tracks))
 	for _, t := range media.Tracks {
 		tracks = append(tracks, shareTrackJSON{
@@ -467,7 +475,7 @@ func (h *Handler) publicShareJSON(r *http.Request, share MediaItemShare, sess Sh
 			StartOffset: t.StartOffset,
 			Duration:    t.Duration,
 			Title:       t.Metadata.Filename,
-			ContentURL:  "/public/share/" + share.Slug + "/track/" + strconv.Itoa(t.Index),
+			ContentURL:  trackBase + strconv.Itoa(t.Index),
 			MimeType:    t.MimeType,
 			Codec:       t.Codec,
 			Metadata:    t.Metadata,

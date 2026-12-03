@@ -361,7 +361,10 @@ func (h *Handler) loadFeedSource(ctx context.Context, userID, profileID, entityT
 		if err != nil {
 			return feedSource{}, false, err
 		}
-		book := h.feedBookFor(ctx, item, files, access)
+		book, err := h.feedBookFor(ctx, item, files, access)
+		if err != nil {
+			return feedSource{}, false, err
+		}
 		meta := book.li.Media.Metadata
 		src = feedSource{
 			entityID:     item.ContentID,
@@ -494,42 +497,16 @@ func (h *Handler) addFeedBooks(ctx context.Context, src *feedSource, items []*mo
 
 // feedBookFor expands one book of a feed or share in the library that holds
 // its files without walking the book's folder on disk.
-func (h *Handler) feedBookFor(ctx context.Context, item *models.MediaItem, files []*models.MediaFile, access catalog.AccessFilter) feedBook {
-	libs, _ := h.deps.MediaStore.ListAudiobookLibraries(ctx, access)
-	return feedBookWithLibraries(item, files, libs)
+func (h *Handler) feedBookFor(ctx context.Context, item *models.MediaItem, files []*models.MediaFile, access catalog.AccessFilter) (feedBook, error) {
+	libs, err := h.deps.MediaStore.ListAudiobookLibraries(ctx, access)
+	if err != nil {
+		return feedBook{}, err
+	}
+	return feedBookWithLibraries(item, files, libs), nil
 }
 
 func feedBookWithLibraries(item *models.MediaItem, files []*models.MediaFile, libs []AudiobookLibrary) feedBook {
-	lib := pickLibrary(libs, files)
-	li := siloItemToLibraryItem(item, lib, "")
-	root := itemRootPath(files)
-	if root == "" && item.AudiobookFiles != nil {
-		root = item.AudiobookFiles.RootPath
-	}
-	isFile := len(files) == 1 && files[0] != nil && files[0].FilePath == root
-	if root != "" {
-		setItemRoot(&li, lib, root, isFile)
-	}
-	pathTitle, pathYear := bookPathTitleYear(li.RelPath, isFile)
-	audioFiles := buildAudioFiles(root, files, pathTitle, pathYear)
-	tracks := buildTracks(item.ContentID, audioFiles)
-	duration := 0.0
-	for _, t := range tracks {
-		duration += t.Duration
-	}
-	if duration == 0 {
-		duration = li.Media.Duration
-	}
-	li.Media.AudioFiles = audioFiles
-	li.Media.Tracks = tracks
-	li.Media.Chapters = buildChapters(item.Title, audioFiles)
-	if chapters := adminChapters(item); chapters != nil {
-		li.Media.Chapters = chapters
-	}
-	li.Media.NumTracks = len(tracks)
-	li.Media.NumAudioFiles = len(audioFiles)
-	li.Media.NumChapters = len(li.Media.Chapters)
-	li.Media.Duration = duration
+	li := buildLibraryItemDetail(item, files, pickLibrary(libs, files), "", false)
 	return feedBook{item: item, files: files, li: li}
 }
 
@@ -819,17 +796,32 @@ func (h *Handler) handlePublicFeedFile(w http.ResponseWriter, r *http.Request) {
 	http.ServeFile(w, r, fspath.Decode(mf.FilePath))
 }
 
-func (h *Handler) reserveFeedAttempt(w http.ResponseWriter, r *http.Request) bool {
+func (h *Handler) checkFeedLocked(w http.ResponseWriter, r *http.Request) bool {
 	if h.feedAttempts == nil {
 		return true
 	}
-	retry, ok := h.feedAttempts.Reserve(r.Context(), "abs_feed:"+clientIP(r))
-	if !ok {
+	retry, locked := h.feedAttempts.IsLocked(r.Context(), "abs_feed:"+clientIP(r))
+	if locked {
 		w.Header().Set("Retry-After", strconv.Itoa(ratelimit.RetryAfterSeconds(retry)))
 		writeABSText(w, http.StatusTooManyRequests, "Too many requests, please try again later.")
 		return false
 	}
 	return true
+}
+
+// recordFeedMiss counts one failed public feed lookup toward the per-IP
+// slug-guessing limit and answers 429 once locked out, else 404. Valid feed
+// XML, cover, and episode Range requests are never charged so podcast apps
+// downloading multi-part books are not throttled.
+func (h *Handler) recordFeedMiss(w http.ResponseWriter, r *http.Request) {
+	if h.feedAttempts != nil {
+		if retry, ok := h.feedAttempts.Reserve(r.Context(), "abs_feed:"+clientIP(r)); !ok {
+			w.Header().Set("Retry-After", strconv.Itoa(ratelimit.RetryAfterSeconds(retry)))
+			writeABSText(w, http.StatusTooManyRequests, "Too many requests, please try again later.")
+			return
+		}
+	}
+	writeABSStatus(w, http.StatusNotFound)
 }
 
 // resolvePublicFeedSource loads the feed for slug and what it serves. The
@@ -844,7 +836,7 @@ func (h *Handler) resolvePublicFeedSource(w http.ResponseWriter, r *http.Request
 		writeABSStatus(w, http.StatusNotFound)
 		return RSSFeed{}, feedSource{}, false
 	}
-	if !h.reserveFeedAttempt(w, r) {
+	if !h.checkFeedLocked(w, r) {
 		return RSSFeed{}, feedSource{}, false
 	}
 	f, err := h.deps.RSSFeedStore.GetFeedBySlug(ctx, slug)
@@ -854,7 +846,7 @@ func (h *Handler) resolvePublicFeedSource(w http.ResponseWriter, r *http.Request
 		}
 	}
 	if errors.Is(err, ErrNotFound) {
-		writeABSStatus(w, http.StatusNotFound)
+		h.recordFeedMiss(w, r)
 		return RSSFeed{}, feedSource{}, false
 	}
 	if err != nil {
@@ -869,12 +861,12 @@ func (h *Handler) resolvePublicFeedSource(w http.ResponseWriter, r *http.Request
 		return RSSFeed{}, feedSource{}, false
 	}
 	if !ok {
-		writeABSStatus(w, http.StatusNotFound)
+		h.recordFeedMiss(w, r)
 		return RSSFeed{}, feedSource{}, false
 	}
 	if err := h.checkDownload(ctx, f.UserID); err != nil {
 		if downloadRefused(err) {
-			writeABSStatus(w, http.StatusNotFound)
+			h.recordFeedMiss(w, r)
 		} else {
 			slog.ErrorContext(ctx, "abs public feed owner download check failed", "component", "audiobooks", "err", err, "feed", f.ID)
 			writeABSStatus(w, http.StatusInternalServerError)
@@ -888,7 +880,7 @@ func (h *Handler) resolvePublicFeedSource(w http.ResponseWriter, r *http.Request
 		return RSSFeed{}, feedSource{}, false
 	}
 	if !found {
-		writeABSStatus(w, http.StatusNotFound)
+		h.recordFeedMiss(w, r)
 		return RSSFeed{}, feedSource{}, false
 	}
 	return f, src, true

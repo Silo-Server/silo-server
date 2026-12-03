@@ -898,6 +898,10 @@ func audiobookDurationSeconds(item *models.MediaItem) float64 {
 // folder, so they include its cover image and other extras; when the folder
 // cannot be read they are the audio files alone.
 func siloItemToLibraryItemDetail(item *models.MediaItem, files []*models.MediaFile, lib AudiobookLibrary, baseURL string) LibraryItem {
+	return buildLibraryItemDetail(item, files, lib, baseURL, true)
+}
+
+func buildLibraryItemDetail(item *models.MediaItem, files []*models.MediaFile, lib AudiobookLibrary, baseURL string, withListing bool) LibraryItem {
 	li := siloItemToLibraryItem(item, lib, baseURL)
 	root := itemRootPath(files)
 	if root == "" && item.AudiobookFiles != nil {
@@ -913,13 +917,20 @@ func siloItemToLibraryItemDetail(item *models.MediaItem, files []*models.MediaFi
 	tracks := buildTracks(item.ContentID, audioFiles)
 
 	var listing []folderEntry
-	if root != "" {
+	if withListing && root != "" {
 		var err error
 		if listing, err = listBookFolder(root, files); err != nil {
 			slog.Debug("abs item detail: book folder not readable", "component", "audiobooks", "item", item.ContentID, "err", err)
 		}
 	}
-	libraryFiles := buildLibraryFiles(root, audioFiles, listing, li.AddedAt)
+	var libraryFiles []LibraryFile
+	var size int64
+	if withListing {
+		libraryFiles = buildLibraryFiles(root, audioFiles, listing, li.AddedAt)
+		for _, lf := range libraryFiles {
+			size += lf.Metadata.Size
+		}
+	}
 
 	duration := 0.0
 	var mediaSize int64
@@ -932,10 +943,6 @@ func siloItemToLibraryItemDetail(item *models.MediaItem, files []*models.MediaFi
 	if duration == 0 {
 		duration = li.Media.Duration
 	}
-	var size int64
-	for _, lf := range libraryFiles {
-		size += lf.Metadata.Size
-	}
 
 	li.Media.AudioFiles = audioFiles
 	li.Media.Tracks = tracks
@@ -947,12 +954,14 @@ func siloItemToLibraryItemDetail(item *models.MediaItem, files []*models.MediaFi
 	li.Media.NumAudioFiles = len(audioFiles)
 	li.Media.NumChapters = len(li.Media.Chapters)
 	li.Media.Duration = duration
-	li.Media.Size = mediaSize
-	li.Media.CoverPath = itemCoverPath(item, sidecarCoverPath(root, listing))
-	li.LibraryFiles = libraryFiles
-	li.NumFiles = len(libraryFiles)
-	li.Size = size
-	li.IsMissing = len(files) == 0
+	if withListing {
+		li.Media.Size = mediaSize
+		li.Media.CoverPath = itemCoverPath(item, sidecarCoverPath(root, listing))
+		li.LibraryFiles = libraryFiles
+		li.NumFiles = len(libraryFiles)
+		li.Size = size
+		li.IsMissing = len(files) == 0
+	}
 	return li
 }
 

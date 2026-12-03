@@ -530,10 +530,11 @@ func (h *Handler) emitStreamUpdate(ctx context.Context, a ctxAuth, session playb
 	h.emit(ctx, SocketAudience{Kind: SocketToAdmins}, socketStreamUpdate, user)
 }
 
-// emitSessionClosed reports a closed play session: user_session_closed is
-// published to the user immediately so optional catalog enrichment never
-// blocks or stalls session closure; user_stream_update to administrators is
-// enriched on a bounded detached goroutine.
+// emitSessionClosed reports a closed play session: user_session_closed goes
+// out to the user immediately, followed in order by user_stream_update to
+// administrators. Optional track enrichment runs under a short bounded context
+// and falls back to the base session payload if unavailable, so admin events
+// never reorder or stall session closure.
 func (h *Handler) emitSessionClosed(r *http.Request, a ctxAuth, sess ABSPlaybackSession, item *models.MediaItem) {
 	if h.deps.Publisher == nil {
 		return
@@ -541,28 +542,24 @@ func (h *Handler) emitSessionClosed(r *http.Request, a ctxAuth, sess ABSPlayback
 	ctx := r.Context()
 	h.emit(ctx, principalAudience(a.UserID, a.ProfileID), socketSessionClosed, sess.ID)
 	baseURL := h.absBaseURL(r)
-	h.batchWG.Add(1)
-	go func() {
-		defer h.batchWG.Done()
-		enrichCtx, cancel := h.batchContext(5 * time.Second)
-		defer cancel()
-		book := item
-		if book == nil {
-			book, _ = h.visibleAudiobook(enrichCtx, a, sess.ContentID)
+	enrichCtx, cancel := h.batchContext(2 * time.Second)
+	defer cancel()
+	book := item
+	if book == nil {
+		book, _ = h.visibleAudiobook(enrichCtx, a, sess.ContentID)
+	}
+	var payload playbackSessionForClientJSON
+	if book != nil {
+		if access, err := h.accessFilterForAuth(enrichCtx, a); err == nil {
+			if files, err := h.deps.MediaStore.GetMediaFiles(enrichCtx, sess.ContentID, access); err == nil {
+				payload = h.playbackSessionForClientWithBase(enrichCtx, baseURL, access, sess, book, files)
+				h.emitStreamUpdate(enrichCtx, a, payload)
+				return
+			}
 		}
-		if book == nil {
-			return
-		}
-		access, err := h.accessFilterForAuth(enrichCtx, a)
-		if err != nil {
-			return
-		}
-		files, err := h.deps.MediaStore.GetMediaFiles(enrichCtx, sess.ContentID, access)
-		if err != nil {
-			return
-		}
-		h.emitStreamUpdate(enrichCtx, a, h.playbackSessionForClientWithBase(enrichCtx, baseURL, access, sess, book, files))
-	}()
+	}
+	payload = playbackSessionForClientJSON{playbackSessionJSON: sessionJSON(sess, book, baseURL), AudioTracks: []AudioTrack{}}
+	h.emitStreamUpdate(enrichCtx, a, payload)
 }
 
 // emitPlaylist sends a playlist event to the playlist's owner, as

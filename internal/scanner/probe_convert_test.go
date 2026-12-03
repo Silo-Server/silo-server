@@ -124,11 +124,22 @@ func TestProbeAudiobookWithUnflaggedVideoTrackRecordsAudioDetails(t *testing.T) 
 	if got.PreciseDuration != 123.45 {
 		t.Fatalf("PreciseDuration = %v, want 123.45", got.PreciseDuration)
 	}
+	probed, err := ProbeAudioFile(t.Context(), ffprobe, path)
+	if err != nil {
+		t.Fatalf("ProbeAudioFile: %v", err)
+	}
 	mf := &models.MediaFile{
+		BaseType:       "audiobook",
 		FilePath:       path,
 		FileSize:       info.Size(),
 		FileModifiedAt: &got.ModifiedAt,
-		AudioDetails:   got.AudioDetails,
+	}
+	applyProbeData(mf, probed, "local")
+	if mf.HasLegacyAttachedPictureVideo() {
+		t.Fatalf("HasLegacyAttachedPictureVideo() = true (codec_video=%q, video_tracks=%d), want false", mf.CodecVideo, len(mf.VideoTracks))
+	}
+	if got.AudioDetails.EmbeddedCoverArt != "mjpeg" {
+		t.Fatalf("AudioDetails.EmbeddedCoverArt = %q, want mjpeg", got.AudioDetails.EmbeddedCoverArt)
 	}
 	if !audiobookFolderUnchanged([]*models.MediaFile{mf}, []audiobookDiskFile{{Path: path, Size: info.Size(), ModTime: got.ModifiedAt}}) {
 		t.Fatal("audiobookFolderUnchanged = false, want true so the file is not re-probed on every scan")

@@ -145,3 +145,70 @@ func parseBookmarkTime(s string) (float64, bool) {
 	}
 	return v, true
 }
+
+// bookmarksBody is the {bookmarks} answer of the /me/bookmarks routes.
+type bookmarksBody struct {
+	Bookmarks []absBookmark `json:"bookmarks"`
+}
+
+// keyBookmarks is the user object member holding bookmarks.
+const keyBookmarks = "bookmarks"
+
+// handleMyBookmarks — GET /api/me/bookmarks
+// MeController.getAllBookmarks.
+func (h *Handler) handleMyBookmarks(w http.ResponseWriter, r *http.Request) {
+	a, ok := absAuthFrom(r)
+	if !ok || a.UserID == "" {
+		unauthorized(w)
+		return
+	}
+	access, ok := h.requireAccess(w, r, a)
+	if !ok {
+		return
+	}
+	bookmarks, err := h.accessibleBookmarks(r.Context(), a, access)
+	if err != nil {
+		absError(w, r, http.StatusInternalServerError, "list bookmarks", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, bookmarksBody{Bookmarks: bookmarks})
+}
+
+// handleMyItemBookmarks — GET /api/me/bookmarks/{libraryItemId}
+// MeController.getBookmarksForLibraryItem: 404 when the book is unknown or
+// outside the caller's access (avoiding an existence oracle on hidden books).
+func (h *Handler) handleMyItemBookmarks(w http.ResponseWriter, r *http.Request) {
+	a, ok := absAuthFrom(r)
+	if !ok || a.UserID == "" {
+		unauthorized(w)
+		return
+	}
+	access, ok := h.requireAccess(w, r, a)
+	if !ok {
+		return
+	}
+	id := chi.URLParam(r, "libraryItemId")
+	item, err := h.deps.MediaStore.GetAudiobookByID(r.Context(), id, access)
+	if err != nil {
+		absError(w, r, http.StatusInternalServerError, "item lookup", err)
+		return
+	}
+	if item == nil {
+		writeABSStatus(w, http.StatusNotFound)
+		return
+	}
+	out := []absBookmark{}
+	if h.deps.BookmarkStore != nil {
+		rows, err := h.deps.BookmarkStore.ListForUser(r.Context(), a.UserID, a.ProfileID)
+		if err != nil {
+			absError(w, r, http.StatusInternalServerError, "list bookmarks", err)
+			return
+		}
+		for _, b := range rows {
+			if b.LibraryItemID == id {
+				out = append(out, bookmarkToABS(b))
+			}
+		}
+	}
+	writeJSON(w, http.StatusOK, bookmarksBody{Bookmarks: out})
+}

@@ -47,6 +47,9 @@ func TestShareDownloadExcludesSubfolderBookAndIgnoredDir(t *testing.T) {
 	mustWrite("cover.jpg", "book-cover")
 	mustWrite("OtherBook/ch01.mp3", "secret-book-audio")
 	mustWrite("OtherBook/notes.txt", "secret-book-notes")
+	mustWrite("NestedMultiDisc/cover.jpg", "nested-book-cover")
+	mustWrite("NestedMultiDisc/book2.epub", "nested-book-epub")
+	mustWrite("NestedMultiDisc/Disc 1/ch01.mp3", "nested-book-audio")
 	mustWrite("Bonus/extra.mp3", "bonus-audio")
 	mustWrite("Private/.siloignore", "")
 	mustWrite("Private/secret.txt", "ignored-secret")
@@ -81,6 +84,7 @@ func TestShareDownloadExcludesSubfolderBookAndIgnoredDir(t *testing.T) {
 	}
 	for _, forbid := range []string{
 		"OtherBook/ch01.mp3", "OtherBook/notes.txt",
+		"NestedMultiDisc/cover.jpg", "NestedMultiDisc/book2.epub", "NestedMultiDisc/Disc 1/ch01.mp3",
 		"Bonus/extra.mp3", "Private/secret.txt", "unindexed.mp3",
 	} {
 		if names[forbid] {
@@ -146,6 +150,37 @@ func TestSharePageGeneratesServerSessionIDAndScopesCookiePath(t *testing.T) {
 	if sessionCookie.Path != "/public/share/alpha" {
 		t.Errorf("cookie Path = %q, want /public/share/alpha", sessionCookie.Path)
 	}
+
+	// Opening the same share under /abs/public/share/{slug} must advertise
+	// track URLs under /abs/public/share/{slug}/track/ so the scoped cookie
+	// is sent on track requests.
+	absRec := hb.do("", http.MethodGet, "/abs/public/share/alpha", "", "")
+	if absRec.Code != http.StatusOK {
+		t.Fatalf("open /abs share = %d %s", absRec.Code, absRec.Body)
+	}
+	var absCookie *http.Cookie
+	for _, c := range absRec.Result().Cookies() {
+		if c.Name == shareSessionCookie {
+			absCookie = c
+		}
+	}
+	if absCookie == nil || absCookie.Path != "/abs/public/share/alpha" {
+		t.Fatalf("/abs cookie = %+v, want Path=/abs/public/share/alpha", absCookie)
+	}
+	var absPayload struct {
+		PlaybackSession struct {
+			AudioTracks []struct {
+				ContentURL string `json:"contentUrl"`
+			} `json:"audioTracks"`
+		} `json:"playbackSession"`
+	}
+	if err := json.Unmarshal(absRec.Body.Bytes(), &absPayload); err != nil {
+		t.Fatalf("unmarshal /abs share response: %v", err)
+	}
+	if len(absPayload.PlaybackSession.AudioTracks) == 0 ||
+		!strings.HasPrefix(absPayload.PlaybackSession.AudioTracks[0].ContentURL, "/abs/public/share/alpha/track/") {
+		t.Errorf("/abs share track contentUrl = %+v, want prefix /abs/public/share/alpha/track/", absPayload.PlaybackSession.AudioTracks)
+	}
 }
 
 // TestSharePageRejectsNaNStartTime guards C-A4#3: ?t=NaN must not persist NaN
@@ -170,10 +205,21 @@ func TestSharePageRejectsNaNStartTime(t *testing.T) {
 	}
 }
 
-// TestPublicFeedSlugGuessesAreRateLimited guards T44: repeated unauthenticated
-// lookups to /feed/{slug} from one IP hit 429 Too Many Requests.
+// TestPublicFeedSlugGuessesAreRateLimited guards T44 and O8/S11: repeated
+// unauthenticated misses on /feed/{slug} from one IP hit 429 Too Many Requests,
+// while valid live feed and episode requests are not throttled past 60 calls.
 func TestPublicFeedSlugGuessesAreRateLimited(t *testing.T) {
 	hb := newH2Harness(t)
+	if rec := hb.do("1", http.MethodPost, "/api/feeds/item/b1/open",
+		`{"serverAddress":"https://books.example.test","slug":"live-feed"}`, ""); rec.Code != http.StatusOK {
+		t.Fatalf("open live feed = %d %s", rec.Code, rec.Body)
+	}
+	for i := 0; i < 70; i++ {
+		rec := hb.do("", http.MethodGet, "/feed/live-feed/item/11/media.mp3", "", "")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("valid feed episode request #%d = %d, want 200", i+1, rec.Code)
+		}
+	}
 	limited := false
 	for i := 0; i < 65 && !limited; i++ {
 		rec := hb.do("", http.MethodGet, "/feed/nonexistent-guess", "", "")

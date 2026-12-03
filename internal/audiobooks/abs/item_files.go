@@ -553,7 +553,7 @@ func walkBookFolder(root, cleanRoot string, authorizedAudio, audioDirs map[strin
 			return nil
 		}
 		if d.IsDir() {
-			if p != fsRoot && shouldSkipBookSubdir(p, cleanCat, name, audioDirs, foreignDirs) {
+			if p != fsRoot && shouldSkipBookSubdir(p, cleanRoot, cleanCat, name, audioDirs, foreignDirs) {
 				return filepath.SkipDir
 			}
 			return nil
@@ -562,9 +562,7 @@ func walkBookFolder(root, cleanRoot string, authorizedAudio, audioDirs map[strin
 			return nil
 		}
 		if absFileType(catPath) == fileTypeAudio && !authorizedAudio[cleanCat] {
-			if dir := filepath.Clean(filepath.Dir(catPath)); dir != cleanRoot {
-				foreignDirs[dir] = true
-			}
+			markForeignBookDir(cleanRoot, filepath.Clean(filepath.Dir(catPath)), audioDirs, foreignDirs)
 			return nil
 		}
 		if info, infoErr := d.Info(); infoErr == nil {
@@ -639,7 +637,7 @@ func collectBookAudioDirs(cleanRoot string, files []*models.MediaFile) (authoriz
 	return authorizedAudio, audioDirs
 }
 
-func shouldSkipBookSubdir(fsDir, cleanCat, name string, audioDirs, foreignDirs map[string]bool) bool {
+func shouldSkipBookSubdir(fsDir, cleanRoot, cleanCat, name string, audioDirs, foreignDirs map[string]bool) bool {
 	if _, err := os.Stat(filepath.Join(fsDir, ".siloignore")); err == nil {
 		return true
 	}
@@ -658,11 +656,30 @@ func shouldSkipBookSubdir(fsDir, cleanCat, name string, audioDirs, foreignDirs m
 			continue
 		}
 		if absFileType(entry.Name()) == fileTypeAudio {
-			foreignDirs[cleanCat] = true
+			markForeignBookDir(cleanRoot, cleanCat, audioDirs, foreignDirs)
 			return true
 		}
 	}
 	return false
+}
+
+// markForeignBookDir records the highest ancestor of dir below cleanRoot that
+// does not hold any of the authorized book's audio files, so a nested multi-disc
+// book (e.g. SubBook/cover.jpg + SubBook/Disc 1/ch01.mp3) excludes its root
+// sidecars as well as its disc folder.
+func markForeignBookDir(cleanRoot, dir string, audioDirs, foreignDirs map[string]bool) {
+	if dir == cleanRoot || audioDirs[dir] {
+		return
+	}
+	top := dir
+	for {
+		parent := filepath.Dir(top)
+		if parent == top || parent == cleanRoot || audioDirs[parent] {
+			break
+		}
+		top = parent
+	}
+	foreignDirs[top] = true
 }
 
 func withinAnyDir(dir string, parents map[string]bool) bool {

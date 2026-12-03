@@ -350,14 +350,21 @@ func (h *Handler) respondCollection(w http.ResponseWriter, r *http.Request, a ct
 	if persisted, err := h.deps.CollectionStore.GetCollection(r.Context(), c.ID); err == nil {
 		c = persisted
 	}
-	obj, err := h.collectionJSON(r.Context(), c, lib, h.absBaseURL(r), access)
+	baseURL := h.absBaseURL(r)
+	obj, err := h.collectionJSON(r.Context(), c, lib, baseURL, access)
 	if err != nil {
 		slog.ErrorContext(r.Context(), "abs collection render failed", "component", "audiobooks", "err", err, "id", c.ID)
 		writeABSStatus(w, http.StatusInternalServerError)
 		return
 	}
 	if event != "" && obj != nil {
-		h.emitCollectionEvent(r.Context(), a, c, lib, event, obj)
+		eventObj := obj
+		if c.IsPublic && h.deps.Publisher != nil {
+			if full, ferr := h.collectionJSON(r.Context(), c, lib, baseURL, emptyAccessFilter()); ferr == nil && full != nil {
+				eventObj = full
+			}
+		}
+		h.emitCollectionEvent(r.Context(), a, c, lib, event, eventObj)
 	}
 	writeJSON(w, http.StatusOK, obj)
 }
@@ -797,7 +804,11 @@ func (h *Handler) handleDeleteCollection(w http.ResponseWriter, r *http.Request)
 	if !ok {
 		return
 	}
-	obj, err := h.collectionJSON(r.Context(), c, lib, h.absBaseURL(r), access)
+	renderAccess := access
+	if c.IsPublic {
+		renderAccess = emptyAccessFilter()
+	}
+	obj, err := h.collectionJSON(r.Context(), c, lib, h.absBaseURL(r), renderAccess)
 	if err != nil {
 		slog.WarnContext(r.Context(), "abs collection delete: render failed", "component", "audiobooks", "err", err, "id", c.ID)
 	}
