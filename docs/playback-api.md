@@ -484,22 +484,14 @@ without `parallel_range_url` is read from `stream.url`.
 `stream.url` stays valid; a client may also read the warm head, overflow ranges,
 or a natively played file from it.
 
-Three kinds of response are readable from another origin. Each carries
-`Access-Control-Allow-Origin: *` and no `Access-Control-Allow-Credentials`:
-
-- The original-file stream, `GET` and `HEAD` on `/api/v2/stream/{session_id}`,
-  refusals included, with `Range` allowed and `Content-Range` exposed. The web player reads it from
-  the media origin. The `OPTIONS` preflight answers `204` before any
-  credential is read, with `GET, HEAD, OPTIONS` and the `Range` header allowed,
-  and `Access-Control-Max-Age: 600` so a browser that preflights `Range` does
-  not repeat it for every range.
-- The HLS manifest and segment answers, refusals included, with `Range` allowed
-  and the range and validator headers exposed, so a player such as a Google Cast receiver can
-  read them. The API answers no `OPTIONS` preflight there; Cast receivers
-  fetch playlists and segments with plain GETs and have not been seen to send
-  one.
-- Subtitle sidecars, from their handler. A refusal before the handler runs
-  carries no CORS header.
+Every playback answer is readable from another origin, as every native answer
+is ([api-contract](architecture/api-contract.md#browser-origins)): it carries
+`Access-Control-Allow-Origin: *` and no `Access-Control-Allow-Credentials`,
+refusals included, and a preflight answers `204` before any credential is read.
+The original-file stream and the HLS manifest and segments, which a player on
+another origin (the web player's media origin, a Google Cast receiver) reads by
+range, expose the range and validator headers and also send
+`Timing-Allow-Origin: *`.
 
 Subtitle inventory URLs in playback responses use the `/api/v2/stream/`
 mount, including relative `/stream/` values produced by the shared inventory

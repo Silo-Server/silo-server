@@ -216,9 +216,12 @@ func (r *ItemRepository) buildMixedSearchCursorSQL(parsed parsedSearchQuery, ite
 		titleMatch := lookup.condition("title_mi.title_normalized", "title_mi.search_title_vector")
 		if lookup.exactShort {
 			// A short word admits only whole titles, so also admit the title
-			// followed by its year. The LIKE prefix keeps that arm on the
-			// title_normalized index.
-			titleMatch = fmt.Sprintf("(%s OR (title_mi.title_normalized LIKE $%d || ' %%' AND %s))",
+			// followed by its year. A positive year's text starts with a digit,
+			// so the arm reads only the byte range "<word> 0" to "<word> :" (':'
+			// follows '9') of the text_pattern_ops title_normalized index. A
+			// "<word> %" prefix rechecked every title that starts with the word,
+			// tens of thousands for "the", to keep the few followed by a year.
+			titleMatch = fmt.Sprintf("(%[1]s OR (title_mi.title_normalized ~>=~ ($%[2]d || ' 0') AND title_mi.title_normalized ~<~ ($%[2]d || ' :') AND %[3]s))",
 				titleMatch, exactIdx, yearSuffixedTitleSQL("title_mi.title_normalized", "title_mi.year", exactIdx))
 		}
 		// Index each source separately and deduplicate identity before policy

@@ -555,9 +555,11 @@ These rules were validated on frame-checked episodes and movies from several
 series; every start they placed early was checked against frames and cut no
 story.
 
-Automatic contribution to online providers shares detected episode credits as
-it does intros, when they meet the provider's minimum confidence. At the default 0.95,
-that is chapter credits and season-agreed audio credits that video moved.
+Automatic contribution to online providers shares detected credits as it does
+intros, when they meet the provider's minimum confidence. At the default 0.95,
+that is chapter credits and season-agreed audio credits that video moved. For a
+movie it is chapter credits alone: a movie's video credits rate 0.55 or 0.60, so
+they are shared only with a provider whose minimum is set that low.
 
 Credits versions and caches:
 
@@ -684,7 +686,7 @@ playback priority. Admin refresh of a movie analyzes each of its files.
 Providers with contribution enabled receive this server's markers through
 `markers.ContributionService`: a manual save sends the saved kinds at once,
 and the daily "Share detected markers" task (`contribute_markers`) sends the
-scanner intros and credits of episodes, not specials or movies, at or above
+scanner intros and credits of episodes and movies, not specials, at or above
 each provider's minimum confidence to providers with automatic sharing on. Online
 and plugin markers are never sent, so a provider's data does not reach
 another provider through this server. Automated "nothing found" results are
@@ -701,8 +703,8 @@ below matches them against the stored tombstone.
 Each attempt first claims a target in `marker_contributions`, keyed by
 provider, kind, and `target_key`; a partial unique index allows one active
 claim per target. The target key is the item kind, the provider's first
-required external ID (or else TMDB, TVDB, then IMDb), the season and episode,
-and the marker's algorithm. An active claim blocks every later payload for that
+required external ID (or else TMDB, TVDB, then IMDb), the season and episode
+(`0|0` for a movie), and the marker's algorithm. An active claim blocks every later payload for that
 target, whatever times it carries, because most providers keep one submission
 per account for each item. The algorithm is in the key so that a marker a new
 detector version finds (`chromaprint:v4` to `chromaprint:v5`), or a manual

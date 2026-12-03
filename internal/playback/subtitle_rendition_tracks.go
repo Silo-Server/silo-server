@@ -434,11 +434,11 @@ func onDemandSegmentDocument(ctx context.Context, opts TranscodeOpts, number uin
 		return nil, ctx.Err()
 	case renditionReadPermanent(err):
 		slog.WarnContext(ctx, "on-demand subtitle rendition track unreadable; segment answered empty", "component", "playback",
-			"playback_session_id", opts.SessionID, "track_number", number, "segment", segNum, "error", err)
+			"playback_session_id", opts.LogSessionID(), "track_number", number, "segment", segNum, "error", err)
 		cues = nil
 	default:
 		slog.WarnContext(ctx, "on-demand subtitle rendition segment not read in time", "component", "playback",
-			"playback_session_id", opts.SessionID, "track_number", number, "segment", segNum, "error", err)
+			"playback_session_id", opts.LogSessionID(), "track_number", number, "segment", segNum, "error", err)
 		return nil, ErrSegmentNotFound
 	}
 	return subtitleSegmentDocument(opts, segNum, window, cues), nil
@@ -558,7 +558,7 @@ func readOnDemandCues(ctx context.Context, opts TranscodeOpts, number uint64, se
 				return nil, ctx.Err()
 			}
 			slog.InfoContext(ctx, "on-demand subtitle rendition window not read from the kept track; reading the source", "component", "playback",
-				"playback_session_id", opts.SessionID, "track_number", number, "error", err)
+				"playback_session_id", opts.LogSessionID(), "track_number", number, "error", err)
 		}
 		res, err := embeddedsub.ReadPackets(ctx, opts.InputPath, idx, number, from, to, embeddedsub.ReadOptions{MaxBytes: renditionWindowMaxBytes})
 		var damaged *embeddedsub.DamagedError
@@ -566,7 +566,7 @@ func readOnDemandCues(ctx context.Context, opts TranscodeOpts, number uint64, se
 			// A window keeps what it could read; the rest of the file's
 			// cues are still worth showing.
 			slog.WarnContext(ctx, "on-demand subtitle rendition read damaged cues", "component", "playback",
-				"playback_session_id", opts.SessionID, "track_number", number, "error", err)
+				"playback_session_id", opts.LogSessionID(), "track_number", number, "error", err)
 			err = nil
 		}
 		if err != nil {

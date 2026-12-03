@@ -558,7 +558,7 @@ func (s *TranscodeSession) noteSubtitleVideoStartMiss(cueFile string, start int,
 	}
 	if span.videoStartMisses == subtitleVideoStartReads {
 		slog.Warn("copy remux subtitle cues placed without the mux shift", "component", "playback",
-			"playback_session_id", s.opts.SessionID, "cue_file", cueFile, "error", err)
+			"playback_session_id", s.opts.LogSessionID(), "cue_file", cueFile, "error", err)
 	}
 	return true
 }

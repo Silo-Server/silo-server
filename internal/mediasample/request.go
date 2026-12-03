@@ -444,10 +444,10 @@ func (r Request) keyframeSkip(skip string) string {
 	return skip
 }
 
-// keyframeInputArgs are the input options a Sheets run decodes with skip
+// keyframeInputArgs are the input options a Sheets attempt decodes with skip
 // under, before -i.
-func (r Request) keyframeInputArgs(skip string) []string {
-	args := []string{skipFrameOption, r.keyframeSkip(skip)}
+func (r Request) keyframeInputArgs(skip string, attempt Attempt) []string {
+	args := skipFrameArgs(r.keyframeSkip(skip), attempt)
 	if r.lowDelay {
 		args = append(args, "-flags:v", "+low_delay")
 	}

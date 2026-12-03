@@ -88,35 +88,6 @@ type PlaybackSubtitleFontsOutput struct {
 	Body         Collection[PlaybackSubtitleFont]
 }
 
-// playbackMediaCORS answers the preflight of /api/v2/stream/{session_id}, so
-// the web player can read ranges from the admin's media origin. It answers
-// before any credential is read and grants none: authorization stays in the
-// URL's token and st. It is router middleware because raw operations take no
-// OPTIONS method. The GET and HEAD answers get their CORS headers from
-// RawOperation.CrossOrigin.
-func playbackMediaCORS(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodOptions || !isPlaybackMediaPath(r.URL.Path) {
-			next.ServeHTTP(w, r)
-			return
-		}
-		header := w.Header()
-		header.Set("Access-Control-Allow-Origin", "*")
-		header.Set("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS")
-		header.Set("Access-Control-Allow-Headers", "Range")
-		// Without it a browser that preflights Range asks again every 5 seconds.
-		header.Set("Access-Control-Max-Age", "600")
-		w.WriteHeader(http.StatusNoContent)
-	})
-}
-
-// isPlaybackMediaPath reports whether path is exactly Prefix/stream/{id}, with
-// one non-empty segment: subtitle, font, HLS and every other route stay out.
-func isPlaybackMediaPath(path string) bool {
-	id, ok := strings.CutPrefix(path, Prefix+"/stream/")
-	return ok && id != "" && !strings.Contains(id, "/")
-}
-
 func registerPlaybackDelivery(reg *Registry) {
 	var handlers PlaybackMediaHandlers
 	if reg.deps.PlaybackMedia != nil {
@@ -196,11 +167,10 @@ func registerPlaybackDelivery(reg *Registry) {
 		if subtitle {
 			reason = "Token-authorized sidecar text and bitmap bytes are streamed as extracted."
 		}
-		// A Google Cast receiver plays HLS through a script on its own origin,
-		// so the playlist and segments must be readable cross-origin; so must
-		// the original-file stream, which the web player reads from the admin's
-		// media origin.
-		raw := RawOperation{Operation: Operation{Operation: huma.Operation{Method: route.method, Path: Prefix + route.path, OperationID: route.id, Tags: []string{playbackTag}, Parameters: params, Responses: responses}, Class: ClassProfileScoped, ProfileOptional: true, ServiceBacked: true}, Protocol: route.protocol, Reason: reason, CrossOrigin: strings.HasPrefix(route.path, playbackTranscodePath) || route.protocol == playbackMediaBytesProtocol}
+		// The web player reads the original-file stream from the admin's media
+		// origin and times its connection; a Google Cast receiver plays HLS
+		// from a script on its own origin.
+		raw := RawOperation{Operation: Operation{Operation: huma.Operation{Method: route.method, Path: Prefix + route.path, OperationID: route.id, Tags: []string{playbackTag}, Parameters: params, Responses: responses}, Class: ClassProfileScoped, ProfileOptional: true, ServiceBacked: true}, Protocol: route.protocol, Reason: reason, TimingAllowOrigin: strings.HasPrefix(route.path, playbackTranscodePath) || route.protocol == playbackMediaBytesProtocol}
 		RegisterRaw(reg, raw, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if !playbackUUID(chi.URLParam(r, "session_id")) {
 				writeProblem(w, r, validationProblem("path.session_id", "invalid", "Expected a canonical UUID."))

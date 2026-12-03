@@ -85,13 +85,14 @@ the numbering is that of the first TVDB or TMDB provider in the chain whose ID
 the episode carries. Automatic sharing skips specials; sharing a manually
 edited special's markers is allowed.
 
-Automatic sharing selects an episode file only while some provider would
-submit it: the marker meets that provider's minimum confidence, the series has
-every external ID the provider requires, and the provider has not already
-claimed the episode for the marker's detector. A file that every provider
-declines is not selected again until one of those inputs changes, for example
-when the series gains a TMDB ID or a new detector version finds the marker
-again.
+Automatic sharing selects an episode or movie file only while some provider
+would submit it: the marker meets that provider's minimum confidence, the
+series or movie has every external ID the provider requires, and the provider
+has not already claimed the episode or movie for the marker's detector. A
+movie is submitted with item type `movie` and no season or episode. A file
+that every provider declines is not selected again until one of those inputs
+changes, for example when the series gains a TMDB ID or a new detector version
+finds the marker again.
 
 A provider whose marker capability declares `supports_amend` replaces its
 earlier submission instead. It holds one submission per file, and a file is

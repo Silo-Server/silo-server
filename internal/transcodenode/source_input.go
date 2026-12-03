@@ -195,13 +195,14 @@ func (s *Server) watchSessionSource(sessionID string, session *playback.Transcod
 		}
 		s.forgetSessionLocked(sessionID)
 		s.mu.Unlock()
+		playbackSessionID := session.Opts().LogSessionID()
 		slog.Warn("transcode session's source was withdrawn; ending it", "component", "transcodenode",
-			"session", sessionID, "source", source.Identity(), "error", source.Err())
+			"session", sessionID, "playback_session_id", playbackSessionID, "source", source.Identity(), "error", source.Err())
 		if err := s.closeSessionOffGPU(session); err != nil {
-			slog.Error("close transcode session", "component", "transcodenode", "error", err, "session", sessionID)
+			slog.Error("close transcode session", "component", "transcodenode", "error", err, "session", sessionID, "playback_session_id", playbackSessionID)
 		}
 		if err := os.RemoveAll(s.sessionOutputDir(sessionID)); err != nil {
-			slog.Warn("remove transcode session directory", "component", "transcodenode", "session", sessionID, "error", err)
+			slog.Warn("remove transcode session directory", "component", "transcodenode", "session", sessionID, "playback_session_id", playbackSessionID, "error", err)
 		}
 		if s.tracker != nil {
 			s.tracker.Remove(context.Background(), sessionID)
