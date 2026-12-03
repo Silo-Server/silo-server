@@ -3,6 +3,7 @@ package issues
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strconv"
 
 	"github.com/jackc/pgx/v5"
@@ -347,13 +348,12 @@ func (w *TrackerWorker) rebase(ctx context.Context, c *claimedIssue, statusGen i
 		return err
 	}
 	c.rebase = false
-	if statusGen > 0 {
-		if c.desiredGen > c.pushedGen {
-			c.desiredGen = max(c.desiredGen, statusGen+1)
-		} else {
-			c.desiredGen, c.pushedGen = max(c.desiredGen, statusGen), max(c.pushedGen, statusGen)
-		}
-		c.attemptedStatus, c.attemptedGen = "", 0
+	// Read back what was written: a status change queued after the claim
+	// raised desired_status_gen beyond what the claim saw, and the caller
+	// decides from these whether a push is still wanted.
+	if err := w.store.pool.QueryRow(ctx, `SELECT desired_status_gen, pushed_status_gen, push_attempted_status, push_attempted_gen
+		FROM media_issues WHERE id = $1`, c.ID).Scan(&c.desiredGen, &c.pushedGen, &c.attemptedStatus, &c.attemptedGen); err != nil {
+		return fmt.Errorf("issues: read rebased generations: %w", err)
 	}
 	return nil
 }

@@ -57,6 +57,12 @@ var interruptedWork = []struct{ table, sql string }{
 	// backup's: each filed issue reads the tracker's generation before its
 	// next push (issues.TrackerWorker).
 	{"media_issues", `UPDATE media_issues SET tracker_generation_rebase = true WHERE tracker_state = 'sent' AND $1 <> ''`},
+	// Comments queued for an issue tracker: the backup's queue can hold words
+	// a reporter withdrew since, which the live server no longer has. None
+	// goes out after a restore; sent ones stay as history, and an issue whose
+	// queue is now empty finds nothing to send when it is next due.
+	{"media_issue_tracker_outbox", `UPDATE media_issue_tracker_outbox SET state = 'canceled', last_error = $1, updated_at = now()
+		WHERE state = 'pending'`},
 }
 
 // InterruptWork ends, in the restored database dbURL, the work interrupted
