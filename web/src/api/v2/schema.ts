@@ -38435,7 +38435,7 @@ export interface components {
     };
     SectionOverrideSet: {
       /**
-       * @description The id of every row the editor showed (an admin row's section id, a profile-built row's override id) plus every profile-built row it deleted. A save that lists them keeps the saved override of every row it neither lists nor names, so a row the editor could not see survives. Absent: the save replaces the whole page. A save that would keep rows and exceed 500 entries after the merge is refused with out_of_range, and a write that reuses the id of a row the save keeps is refused with duplicate
+       * @description The id of every row the editor showed (an admin row's section id, a profile-built row's override id) plus every profile-built row it deleted. A save that lists them keeps the saved override of every row it neither lists nor names, so a row the editor could not see survives. Absent: the save replaces the whole page. A save that would keep rows and exceed 500 entries after the merge is refused with out_of_range, and a write that reuses the id of a row the save keeps is refused with duplicate. A listed id that names both an admin section the profile may see and a profile-built row on the page is refused with duplicate at listed_ids, and a profile-built row with no id is refused with required
        * @example [
        *       "s-continue-watching",
        *       "c6b0f2a8-1a3e-4d55-9a6f-0b7e6c1d2f30"

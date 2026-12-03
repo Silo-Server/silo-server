@@ -101,7 +101,7 @@ type SectionOverrideWrite struct {
 // listed and the rows it names.
 type SectionOverrideSet struct {
 	Overrides []SectionOverrideWrite `json:"overrides" doc:"The page's override set. Without listed_ids it is the complete set and replaces what was saved; with listed_ids it replaces only the saved overrides of the listed rows and of the rows it names, and every other saved override stays" maxItems:"500"`
-	ListedIDs []string               `json:"listed_ids,omitempty" nullable:"false" maxItems:"5000" maxLength:"128" doc:"The id of every row the editor showed (an admin row's section id, a profile-built row's override id) plus every profile-built row it deleted. A save that lists them keeps the saved override of every row it neither lists nor names, so a row the editor could not see survives. Absent: the save replaces the whole page. A save that would keep rows and exceed 500 entries after the merge is refused with out_of_range, and a write that reuses the id of a row the save keeps is refused with duplicate" example:"[\"s-continue-watching\",\"c6b0f2a8-1a3e-4d55-9a6f-0b7e6c1d2f30\"]"`
+	ListedIDs []string               `json:"listed_ids,omitempty" nullable:"false" maxItems:"5000" maxLength:"128" doc:"The id of every row the editor showed (an admin row's section id, a profile-built row's override id) plus every profile-built row it deleted. A save that lists them keeps the saved override of every row it neither lists nor names, so a row the editor could not see survives. Absent: the save replaces the whole page. A save that would keep rows and exceed 500 entries after the merge is refused with out_of_range, and a write that reuses the id of a row the save keeps is refused with duplicate. A listed id that names both an admin section the profile may see and a profile-built row on the page is refused with duplicate at listed_ids, and a profile-built row with no id is refused with required" example:"[\"s-continue-watching\",\"c6b0f2a8-1a3e-4d55-9a6f-0b7e6c1d2f30\"]"`
 }
 
 // SectionOverridesScopeInput addresses one override set.
@@ -189,6 +189,7 @@ const (
 	locationScope     = "query.scope"
 	locationLibraryID = "query.library_id"
 	locationOverrides = locationBody + ".overrides"
+	locationListedIDs = locationBody + ".listed_ids"
 )
 
 // The two page scopes an override set can address.
@@ -338,7 +339,10 @@ func (reg *Registry) replaceProfileSectionOverrides(ctx context.Context, in *Sec
 }
 
 // sectionOverrideWritesOf lowers a replacement override set onto the v1
-// member shape after the omitted-versus-null checks.
+// member shape after the omitted-versus-null checks. A scoped save (listed_ids
+// present, even empty) refuses a profile-built row with no id: the store would
+// give it a new id, so replaying a save whose response was lost would add a
+// second row. A whole-page save replaces the page, so it keeps generating ids.
 func sectionOverrideWritesOf(in *SectionOverridesReplaceInput) ([]handlers.SectionOverrideWrite, *Problem) {
 	if p := rejectNonNullableNulls(in.RawBody, nil); p != nil {
 		return nil, p
@@ -351,6 +355,10 @@ func sectionOverrideWritesOf(in *SectionOverridesReplaceInput) ([]handlers.Secti
 		w, p := o.toWrite(i)
 		if p != nil {
 			return nil, p
+		}
+		if in.Body.ListedIDs != nil && w.SectionID == "" && w.ID == "" {
+			return nil, NewProblem(TypeValidationFailed, "The request did not pass validation; see errors.").
+				WithErrors(ProblemError{Location: locationOverrides + "[" + strconv.Itoa(i) + "].id", Code: codeRequired, Detail: "a profile-built row in a save with listed_ids needs an id"})
 		}
 		writes = append(writes, w)
 	}
@@ -503,8 +511,9 @@ func baselineSectionToken(secret []byte, profileID, scope, libraryID, sectionID 
 
 // sectionProblem maps the v1 decision onto problem types: a rejected recipe
 // or config is a validation failure at the override set, a scoped save the
-// merge refused reports its own code there, and the custom-sections refusal
-// keeps its 403. The messages name no rejected value.
+// merge refused reports its own code there, a listed id that names both an
+// admin section and a profile-built row is a duplicate at listed_ids, and the
+// custom-sections refusal keeps its 403. The messages name no rejected value.
 func sectionProblem(err error) *Problem {
 	apiErr, ok := err.(*handlers.APIError) //nolint:errorlint // SaveProfileOverrides returns the value directly
 	if !ok {
@@ -514,6 +523,9 @@ func sectionProblem(err error) *Problem {
 	case apiErr.Code == "override_id_in_use":
 		return NewProblem(TypeValidationFailed, "The request did not pass validation; see errors.").
 			WithErrors(ProblemError{Location: locationOverrides, Code: codeDuplicate, Detail: apiErr.Message})
+	case apiErr.Code == "listed_id_collision":
+		return NewProblem(TypeValidationFailed, "The request did not pass validation; see errors.").
+			WithErrors(ProblemError{Location: locationListedIDs, Code: codeDuplicate, Detail: apiErr.Message})
 	case apiErr.Code == "override_limit":
 		return NewProblem(TypeValidationFailed, "The request did not pass validation; see errors.").
 			WithErrors(ProblemError{Location: locationOverrides, Code: codeOutOfRange, Detail: apiErr.Message})

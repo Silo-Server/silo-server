@@ -715,15 +715,16 @@ func (h *SectionHandler) SaveProfileOverrides(ctx context.Context, q SectionOver
 	if err != nil {
 		return apiError(http.StatusInternalServerError, "internal_error", "Failed to verify active profile")
 	}
-	return h.saveProfileOverrides(ctx, q, listed, writes, actingAdmin)
+	return h.saveProfileOverrides(ctx, q, listed, writes, actingAdmin, h.profilePageAccess)
 }
 
 // saveProfileOverrides is SaveProfileOverrides after the library check, with
-// the role the recipe gate checks passed in: the caller's for the profile's
-// own routes, the owning account's for an administrator's write.
+// the role the recipe gate checks passed in (the caller's for the profile's
+// own routes, the owning account's for an administrator's write) and the
+// access that decides which admin sections a scoped save counts.
 //
-//nolint:funlen,gocyclo // saveProfileOverrides' body, already over both limits, only gains the listed parameter
-func (h *SectionHandler) saveProfileOverrides(ctx context.Context, q SectionOverridesQuery, listed []string, writes []SectionOverrideWrite, isAdmin bool) error {
+//nolint:funlen,gocyclo // saveProfileOverrides' body, already over both limits, only gains the listed and pageAccess parameters
+func (h *SectionHandler) saveProfileOverrides(ctx context.Context, q SectionOverridesQuery, listed []string, writes []SectionOverrideWrite, isAdmin bool, pageAccess pageAccessFunc) error {
 	// Gate: validate user-added overrides before touching the store.
 	// ID -> recipe of the admin-only sections a non-admin sends; each must
 	// already be saved on this page with the same recipe.
@@ -851,6 +852,11 @@ func (h *SectionHandler) saveProfileOverrides(ctx context.Context, q SectionOver
 	existing, err := store.ListSectionOverrides(ctx, q.ProfileID, q.Scope, q.LibraryID)
 	if err != nil {
 		return apiError(http.StatusInternalServerError, "internal_error", "Failed to load overrides")
+	}
+	if listed != nil {
+		if err := h.refuseListedIDCollision(ctx, q, listed, existing, writes, pageAccess); err != nil {
+			return err
+		}
 	}
 	existingByID := make(map[string]userstore.SectionOverride, len(existing))
 	for _, override := range existing {

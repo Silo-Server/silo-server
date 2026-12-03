@@ -89,7 +89,7 @@ func (h *SectionHandler) SaveAccountProfileOverrides(ctx context.Context, q Sect
 	if err != nil {
 		return err
 	}
-	if err := h.saveProfileOverrides(ctx, q, listed, writes, ownerIsAdmin); err != nil {
+	if err := h.saveProfileOverrides(ctx, q, listed, writes, ownerIsAdmin, h.accountAccessFilter); err != nil {
 		return err
 	}
 	auditProfileSections(ctx, settingsAuditActionSet, q)
