@@ -268,6 +268,23 @@ func ParseConfigFilters(config json.RawMessage) SectionConfigFilters {
 	return f
 }
 
+// SingleLibraryID returns the one library the section's config filters to,
+// or nil when the config names no library or several, or names one the viewer
+// cannot reach: a row's config must not reveal a library outside the
+// viewer's access. A client opens the row's cards in that library, so a
+// detail read honors catalog.scope_versions_to_library from Home as it does
+// from a library page.
+func (s ResolvedSection) SingleLibraryID(viewer catalog.AccessFilter) *int {
+	ids := ParseConfigFilters(s.Config).LibraryIDs()
+	if len(ids) != 1 {
+		return nil
+	}
+	if _, none := viewer.LibraryScope(ids); none {
+		return nil
+	}
+	return &ids[0]
+}
+
 // GroupItemTypes returns the media_items types of a group media scope such
 // as "video", or nil for every other scope. A single-type scope is FilterType.
 func (f SectionConfigFilters) GroupItemTypes() []string {

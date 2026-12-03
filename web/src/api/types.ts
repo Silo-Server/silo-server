@@ -4789,6 +4789,11 @@ export interface ResolvedSection extends SectionTitleKey {
    * (see homeRowLimit). Absent when false.
    */
   has_more?: boolean;
+  /**
+   * The one library the row's filter names. Home opens the row's cards in it,
+   * so their detail pages honor the "versions from all libraries" setting.
+   */
+  library_id?: number;
 }
 
 export interface SectionsResponse {
