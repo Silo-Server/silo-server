@@ -291,8 +291,9 @@ provisioning) or a failed release left it so, is released the same way by
 the sweep. Turning a released mapping off takes the mapping row first and
 decides in a later statement, so a placement that held the row, or a provider
 turned back on before that statement, keeps the rules on. Unlinking an account's identity at
-a mapped provider moves that account to the fallback group the same way.
-An account that another installation's mapping assigns (on, with its
+a mapped provider moves that account to the fallback group the same way;
+unlinking it at a provider with no mapping, or one that is off, releases
+nothing and hands nothing over. An account that another installation's mapping assigns (on, with its
 provider active) through an identity linked to it gets that mapping's group
 instead of the fallback (that mapping's fallback group while it waits for a
 source change to be confirmed), so the release of a provider switched away

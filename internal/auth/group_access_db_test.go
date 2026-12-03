@@ -899,3 +899,32 @@ func TestGroupMappingReleaseKeepsAccountWhoseHandOverFailedDB(t *testing.T) {
 		})
 	}
 }
+
+// Unlinking an identity at a provider whose rules never managed the account
+// (A has no mapping) hands nothing over: B's rules, waiting for an
+// administrator to confirm a new group source, leave tia's group alone.
+func TestGroupMappingUnlinkAtUnmappedProviderKeepsGroupDB(t *testing.T) {
+	env := newGroupAccessEnv(t, newExternalSignInEnv(t))
+	ctx := t.Context()
+	env.signInWith(t, "tia", membershipOf("gold"))
+	atA := env.identityRow(t, env.identity("tia").Subject)
+	tia := atA.UserID
+	b, linkAtB := env.switchToProviderB(t)
+	if _, err := env.pool.Exec(ctx, `DELETE FROM plugin_auth_group_mappings WHERE plugin_installation_id = $1`, env.installationID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := env.pool.Exec(ctx, `INSERT INTO plugin_auth_group_mappings (plugin_installation_id, state, fallback_access_group_id, source)
+		VALUES ($1, 'on', $2, 'src-1')`, b, env.copper); err != nil {
+		t.Fatal(err)
+	}
+	linkAtB("tia", tia, "src-2")
+	if got, _ := env.groupOf(t, tia); got != env.gold {
+		t.Fatalf("after a source change at B tia = %d, want left in gold %d", got, env.gold)
+	}
+	if err := NewIdentityService(env.pool).AdminUnlink(ctx, tia, atA.ID, 0, false); err != nil {
+		t.Fatalf("unlink at A: %v", err)
+	}
+	if got, _ := env.groupOf(t, tia); got != env.gold {
+		t.Fatalf("after unlinking an unmapped identity tia = %d, want left in gold %d", got, env.gold)
+	}
+}

@@ -366,6 +366,14 @@ func releaseProviderAccessGroup(ctx context.Context, tx pgx.Tx, user *models.Use
 	if user == nil || user.Role != models.RoleUser {
 		return nil, nil
 	}
+	// Only a mapping that manages accounts has anything to release or hand
+	// over: unlinking an identity at a provider without rules leaves the
+	// account to the rules that do place it. Read without a lock; the
+	// caller holds no mapping row, and releaseToFallback locks it.
+	m, err := loadGroupMapping(ctx, tx, installationID, false)
+	if err != nil || m == nil || m.State == GroupMappingOff {
+		return nil, err
+	}
 	placed, event, err := placeElsewhere(ctx, tx, user, installationID, reason)
 	if err != nil && !errors.Is(err, errHandOverPending) {
 		return nil, err
