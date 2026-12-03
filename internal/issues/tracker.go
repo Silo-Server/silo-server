@@ -220,23 +220,12 @@ func (w *TrackerWorker) bind(ctx context.Context, c Connection) (*boundConnectio
 	if namespace == "" || carriesSecret(namespace, info, c, wire) || len(v.GetFieldErrors()) > 0 || v.GetFormError() != "" {
 		return nil, errors.New("the tracker plugin refused the connection's settings")
 	}
-	w.refreshDeclared(ctx, c, info)
-	return &boundConnection{conn: c, wire: wire, client: client, info: info, namespace: namespace}, nil
-}
-
-// refreshDeclared keeps the connection's copy of what its plugin declares
-// (the categories it takes, whether it relays messages) current after a
-// plugin update, for intake, which reads it without starting the plugin.
-// It doesn't touch the revision: no administrator changed anything.
-func (w *TrackerWorker) refreshDeclared(ctx context.Context, c Connection, info TrackerInfo) {
-	categories, relays := declared(info)
-	if slices.Equal(categories, c.Categories) && relays == c.RelaysMessages {
-		return
-	}
-	if _, err := w.store.pool.Exec(ctx, `UPDATE issue_tracker_connections SET tracker_categories = $2, relays_messages = $3
-		WHERE id = $1`, c.ID, categories, relays); err != nil {
+	// Keep the copy intake reads current, as RefreshDeclared does after a
+	// plugin update.
+	if err := w.trackers.saveDeclared(ctx, c, info); err != nil {
 		w.logger.WarnContext(ctx, "issue tracker declared capabilities not saved", "connection_id", c.ID, "error", err)
 	}
+	return &boundConnection{conn: c, wire: wire, client: client, info: info, namespace: namespace}, nil
 }
 
 func newLeaseToken() string {

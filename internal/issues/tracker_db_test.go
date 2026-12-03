@@ -35,6 +35,8 @@ type fakeTracker struct {
 	// uninstalled makes the plugin unavailable; onFind runs during FindIssue.
 	uninstalled bool
 	onFind      func()
+	// onPost runs once, at the start of the next PostMessage.
+	onPost func()
 	// failPush makes SetIssueStatus time out without changing anything;
 	// unsupportedCategory is a category CreateIssue can't take; idSuffix
 	// ends every new external id.
@@ -210,6 +212,10 @@ func (f *fakeTracker) SetIssueStatus(_ context.Context, req *pluginv1.SetTracker
 }
 
 func (f *fakeTracker) PostMessage(_ context.Context, req *pluginv1.PostTrackerMessageRequest) (*pluginv1.PostTrackerMessageResponse, error) {
+	if hook := f.onPost; hook != nil {
+		f.onPost = nil
+		hook()
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.gone[req.GetExternalId()] {
@@ -748,6 +754,33 @@ func relayFixture(t *testing.T) *trackerFixture {
 	return tf
 }
 
+// Turning sharing off while one comment is being sent keeps the ones queued
+// after it in Silo: each is read, with the switch, just before it is sent.
+func TestSharingStoppedDuringSendKeepsTheRestDB(t *testing.T) {
+	tf := relayFixture(t)
+	ctx := t.Context()
+	a := tf.viewer(t, "a")
+	view, err := tf.svc.Create(ctx, a, tf.report(CategoryAudio))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tf.pass(t)
+	for _, body := range []string{"First", "Second"} {
+		if _, err := tf.svc.Comment(ctx, a, view.Report.ID, body, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tf.tracker.onPost = func() {
+		if _, err := tf.pool.Exec(ctx, `UPDATE issue_tracker_connections SET relay_comments = false`); err != nil {
+			t.Error(err)
+		}
+	}
+	tf.pass(t)
+	if len(tf.tracker.posted) != 1 || tf.tracker.posted[0].GetBody() != "First" {
+		t.Fatalf("posted %v, want only the comment in flight when sharing stopped", tf.tracker.posted)
+	}
+}
+
 // Comments go to the tracker only when shared with the reporter's knowledge
 // or addressed to every reporter, and the tracker's messages come back once
 // each: written for reporters when it says so, for admins otherwise, and
@@ -855,8 +888,15 @@ func TestWithdrawnReportTakesQueuedCopyDB(t *testing.T) {
 func TestExcludedCategoryStaysInSiloDB(t *testing.T) {
 	tf := newTrackerFixture(t)
 	tf.tracker.categories = []string{CategoryAudio}
-	if _, err := tf.worker.Run(t.Context()); err != nil { // the pass refreshes what the plugin declares
+	// As after a plugin update: the copy intake and reporters' notice read
+	// is refreshed.
+	if err := tf.worker.trackers.RefreshDeclared(t.Context()); err != nil {
 		t.Fatal(err)
+	}
+	var copied []string
+	if err := tf.pool.QueryRow(t.Context(), `SELECT tracker_categories FROM issue_tracker_connections WHERE id = $1`,
+		tf.connID).Scan(&copied); err != nil || !slices.Equal(copied, []string{CategoryAudio}) {
+		t.Fatalf("declared categories %v, %v; want the plugin's", copied, err)
 	}
 	ctx := t.Context()
 	a := tf.viewer(t, "a")

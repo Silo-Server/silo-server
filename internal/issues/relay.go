@@ -39,7 +39,8 @@ const (
 	maxExternalRefLen = 512
 )
 
-// queuedComment is a comment waiting for the tracker, read with its source.
+// queuedComment is a comment waiting for the tracker, read with its source
+// and whether the issue's connection still shares comments.
 type queuedComment struct {
 	id        string
 	seq       int64
@@ -50,33 +51,40 @@ type queuedComment struct {
 	role      string
 	author    string
 	createdAt time.Time
+	shared    bool
 }
 
 // sendComments posts the issue's queued comments in order. A comment that
 // fails temporarily holds the ones after it until it is retried, so the
 // tracker sees them in order; after maxCommentAttempts it is shown as
-// unconfirmed and the rest go on.
+// unconfirmed and the rest go on. Each comment is read just before it is
+// sent, with the sharing switch, so one withdrawn or unshared while an
+// earlier one was being sent stays in Silo.
 func (w *TrackerWorker) sendComments(ctx context.Context, b *boundConnection, c *claimedIssue, res *TrackerPassResult) error {
-	var relay bool
-	if err := w.store.pool.QueryRow(ctx, `SELECT relay_comments FROM issue_tracker_connections WHERE id = $1`, b.conn.ID).
-		Scan(&relay); err != nil {
-		return fmt.Errorf("issues: read relay switch: %w", err)
-	}
-	if !relay || !b.info.Descriptor.GetRelaysMessages() {
-		// Sharing stopped, or the plugin no longer relays: what was queued
-		// stays in Silo.
+	if !b.info.Descriptor.GetRelaysMessages() {
+		// The plugin no longer relays: what was queued stays in Silo.
 		if err := cancelQueuedComments(ctx, w.store.pool, `issue_id = $1`, c.ID); err != nil {
 			return err
 		}
-		return w.write(ctx, c, `next_message_at = NULL`)
-	}
-	queue, err := w.queuedComments(ctx, c.ID)
-	if err != nil {
-		return err
+		return w.rescheduleComments(ctx, c)
 	}
 queue:
-	for _, q := range queue {
-		if ctx.Err() != nil || !q.due {
+	for range maxCommentsPerClaim {
+		if ctx.Err() != nil {
+			break
+		}
+		q, ok, err := w.nextComment(ctx, c.ID, b.conn.ID)
+		if err != nil {
+			return err
+		}
+		if !ok || !q.due {
+			break
+		}
+		if !q.shared {
+			// Sharing stopped: what was queued stays in Silo.
+			if err := cancelQueuedComments(ctx, w.store.pool, `issue_id = $1`, c.ID); err != nil {
+				return err
+			}
 			break
 		}
 		// A comment queued for another tracker, or whose words are gone,
@@ -135,35 +143,60 @@ queue:
 			break queue
 		}
 	}
-	// Due again when the first comment still queued is.
-	return w.write(ctx, c, `next_message_at = (SELECT min(o.next_at) FROM media_issue_tracker_outbox o
-		WHERE o.issue_id = i.id AND o.state = 'pending')`)
+	return w.rescheduleComments(ctx, c)
 }
 
-// queuedComments reads the issue's first queued comments, in order, with the
-// words of their source as it is now.
-func (w *TrackerWorker) queuedComments(ctx context.Context, issueID string) ([]queuedComment, error) {
-	rows, err := w.store.pool.Query(ctx, `
+// nextComment reads the issue's first queued comment, with the words of its
+// source as they are now and whether connection connID shares comments.
+func (w *TrackerWorker) nextComment(ctx context.Context, issueID, connID string) (queuedComment, bool, error) {
+	var q queuedComment
+	err := w.store.pool.QueryRow(ctx, `
 		SELECT o.id, o.seq, o.tracker_namespace, o.attempts, o.next_at <= now(),
 		       COALESCE(a.body, r.description, ''),
 		       CASE WHEN a.author_kind = 'admin' THEN 'admin' ELSE 'reporter' END,
 		       COALESCE(NULLIF(p.name, ''), u.username, ''),
-		       COALESCE(a.created_at, r.created_at, o.created_at)
+		       COALESCE(a.created_at, r.created_at, o.created_at),
+		       COALESCE((SELECT tc.relay_comments FROM issue_tracker_connections tc WHERE tc.id = $2), false)
 		FROM media_issue_tracker_outbox o
 		LEFT JOIN media_issue_activity a ON a.id = o.activity_id
 		LEFT JOIN media_issue_reports r ON r.id = o.report_id
 		LEFT JOIN users u ON u.id = COALESCE(a.author_user_id, r.user_id)
 		LEFT JOIN user_profiles p ON p.user_id = u.id AND p.id = COALESCE(a.author_profile_id, r.profile_id)
 		WHERE o.issue_id = $1 AND o.state = 'pending'
-		ORDER BY o.seq LIMIT $2`, issueID, maxCommentsPerClaim)
-	if err != nil {
-		return nil, fmt.Errorf("issues: read queued comments: %w", err)
+		ORDER BY o.seq LIMIT 1`, issueID, connID).
+		Scan(&q.id, &q.seq, &q.namespace, &q.attempts, &q.due, &q.body, &q.role, &q.author, &q.createdAt, &q.shared)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return queuedComment{}, false, nil
 	}
-	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (queuedComment, error) {
-		var q queuedComment
-		err := row.Scan(&q.id, &q.seq, &q.namespace, &q.attempts, &q.due, &q.body, &q.role, &q.author, &q.createdAt)
-		return q, err
-	})
+	if err != nil {
+		return queuedComment{}, false, fmt.Errorf("issues: read queued comment: %w", err)
+	}
+	return q, true, nil
+}
+
+// rescheduleComments makes the issue due when its first queued comment is,
+// which holds the ones after it. The issue is locked first, in a statement
+// of its own, so the read that follows sees a comment queued by a
+// transaction that held the lock; a single statement would read with a
+// snapshot from before that commit and could clear the schedule it set.
+func (w *TrackerWorker) rescheduleComments(ctx context.Context, c *claimedIssue) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	tx, err := w.store.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := lockClaimed(ctx, tx, c); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE media_issues i SET updated_at = now(),
+		next_message_at = (SELECT o.next_at FROM media_issue_tracker_outbox o
+			WHERE o.issue_id = i.id AND o.state = 'pending' ORDER BY o.seq LIMIT 1)
+		WHERE i.id = $1`, c.ID); err != nil {
+		return fmt.Errorf("issues: reschedule queued comments: %w", err)
+	}
+	return tx.Commit(ctx)
 }
 
 // writeComment updates a queued comment while this worker still holds its

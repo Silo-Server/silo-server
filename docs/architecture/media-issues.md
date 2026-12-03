@@ -212,7 +212,8 @@ starve a slow tracker's sync.
   are never sent. A category the plugin doesn't declare
   (`IssueTrackerDescriptor.categories`) stays in Silo: intake gives such an
   issue no connection, from the copy of what the plugin declares kept on the
-  connection row (refreshed each pass), and the worker checks again before
+  connection row (refreshed after every plugin install or update, and when
+  the worker binds the connection), and the worker checks again before
   filing. A failure backs off from 5
   minutes to an hour, then fails for an administrator's Retry; an issue closed
   meanwhile never fails while a create may have landed, and keeps looking
@@ -296,12 +297,17 @@ shows reporters the tracker's messages written for them.
   admin-only entries stay in Silo. A row holds no text: it points at its
   source and is removed with it, so a withdrawn report or purged profile never
   leaves Silo afterwards. Each row is bound to the connection and tracker
-  namespace it was queued for, and the relay switch is read again before each
-  send; turning sharing off, a namespace change or a detach cancels what is
-  queued. Rows go in order once the issue is filed (`next_message_at`), under
-  the issue's lease, ten per claim; one that fails temporarily holds the rest
-  until retried, and after eight tries it is shown as unconfirmed and the rest
-  go on. `PostMessage` is idempotent on the row id.
+  namespace it was queued for. Each row is read, with its source's words and
+  the relay switch, just before it is sent, so one withdrawn or unshared while
+  an earlier one was in flight stays in Silo; turning sharing off, a namespace
+  change or a detach cancels what is queued. Rows go in order once the issue
+  is filed (`next_message_at`), under the issue's lease, ten per claim; one
+  that fails temporarily holds the rest until retried, and after eight tries
+  it is shown as unconfirmed and the rest go on. `next_message_at` follows the
+  first queued row by `seq`, set after locking the issue in a statement of its
+  own, so a row queued concurrently is never left unscheduled.
+  `PostMessage`, on the plugin's separate `IssueTrackerMessages` service, is
+  idempotent on the row id.
 - **In.** Synced issues are read in rotation with `GetMessages`, up to three
   pages each a pass, from a cursor kept per issue. A page is written in one
   transaction fenced on the lease: each message once

@@ -542,6 +542,54 @@ func applyConnectionInput(c *Connection, in ConnectionInput) {
 	}
 }
 
+// RefreshDeclared brings each connection's copy of what its plugin declares
+// (the categories it takes, whether it relays messages) up to date, for
+// intake, which reads the copy without the plugin. The host runs it after
+// every plugin install or update, so a plugin that starts taking a category
+// gets the next report in it even while no issue work is due. A connection
+// whose plugin is unavailable keeps its copy.
+func (t *Trackers) RefreshDeclared(ctx context.Context) error {
+	if t.plugins == nil {
+		return nil
+	}
+	rows, err := t.store.pool.Query(ctx, `SELECT id, plugin_id, capability_id, tracker_categories, relays_messages
+		FROM issue_tracker_connections`)
+	if err != nil {
+		return fmt.Errorf("issues: list connections: %w", err)
+	}
+	conns, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (Connection, error) {
+		var c Connection
+		err := row.Scan(&c.ID, &c.PluginID, &c.CapabilityID, &c.Categories, &c.RelaysMessages)
+		return c, err
+	})
+	if err != nil {
+		return fmt.Errorf("issues: list connections: %w", err)
+	}
+	var errs []error
+	for _, c := range conns {
+		info, err := t.tracker(ctx, c.PluginID, c.CapabilityID)
+		if err != nil {
+			continue
+		}
+		errs = append(errs, t.saveDeclared(ctx, c, info))
+	}
+	return errors.Join(errs...)
+}
+
+// saveDeclared stores what info declares on connection c when it changed.
+// It doesn't touch the revision: no administrator changed anything.
+func (t *Trackers) saveDeclared(ctx context.Context, c Connection, info TrackerInfo) error {
+	categories, relays := declared(info)
+	if slices.Equal(categories, c.Categories) && relays == c.RelaysMessages {
+		return nil
+	}
+	if _, err := t.store.pool.Exec(ctx, `UPDATE issue_tracker_connections SET tracker_categories = $2, relays_messages = $3
+		WHERE id = $1`, c.ID, categories, relays); err != nil {
+		return fmt.Errorf("issues: save declared tracker capabilities: %w", err)
+	}
+	return nil
+}
+
 // declared is what a tracker's plugin declares that intake and the worker
 // read from the connection row: the categories it takes (nil for every one)
 // and whether it relays messages.

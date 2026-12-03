@@ -33,6 +33,11 @@ func registerIssues(ctx context.Context, deps *api.Dependencies, taskMgr *taskma
 	}
 	trackers := issues.NewTrackers(store, deps.SecretCipher, trackerPlugins,
 		issueRequestServers{repo: mediarequests.NewRepository(deps.DB, deps.SecretCipher), pool: deps.DB})
+	if pluginSvc != nil {
+		// Intake reads each connection's copy of what its plugin declares, so
+		// refresh it whenever plugins change, not only when issue work is due.
+		pluginSvc.AddRetryableLifecycleHook(ctx, "issue tracker declarations", trackers.RefreshDeclared)
+	}
 	var sink issues.NotificationSink
 	if notifier := notifications.NewIssueNotifier(deps.Notifications); notifier != nil {
 		sink = notifier
