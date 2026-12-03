@@ -238,6 +238,9 @@
 ./internal/themesongs TestDirectoriesReadsOnlyTheScannedSubtreeDB
 ./internal/scanner TestScopedPathRangesMatchLiteralPathsWithGenericPlans
 
+# The theme orphan prune probes the path index and deletes only scoped orphans.
+./internal/themesongs TestPruneOrphansKeepsOwnedThemesDB
+
 # Book scans (beta): unchanged files skip without per-file or literary-works
 # queries.
 ./internal/scanner TestUnchangedBooksDoNotQueryLiteraryWorks
