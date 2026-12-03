@@ -885,6 +885,17 @@ func TestGroupMappingReleaseKeepsAccountWhoseHandOverFailedDB(t *testing.T) {
 			if got, _ := env.groupOf(t, sol); got != want || !pending {
 				t.Fatalf("sol in %d, pending %v; want %d and pending", got, pending, want)
 			}
+			// Another installation's release finishing every releasing
+			// mapping must not finish A over the failed hand-over either.
+			// (After an unlink sol has no identity at A, so A may finish.)
+			if finish != "unlink" {
+				if err := env.resolver.finishReleases(ctx, nil); err != nil {
+					t.Fatalf("finish releases: %v", err)
+				}
+				if state := env.mappingState(t, env.installationID); state != GroupMappingReleasing {
+					t.Fatalf("A's mapping %s after another release finished, want releasing", state)
+				}
+			}
 
 			dropTrigger()
 			if err := env.resolver.SweepProviderAccessGroups(ctx, map[string]int{}); err != nil {

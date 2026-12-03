@@ -588,7 +588,9 @@ func (r *AccountResolver) placeAccount(ctx context.Context, installationID int, 
 // finishReleases turns off every mapping that releases (releasesSQL) none
 // of whose provider-managed accounts is still outside its fallback group,
 // other than accounts another mapping assigns, which the release hands to
-// that mapping. It skips the installations in except, whose release missed
+// that mapping, once that mapping has placed them (not pending): a hand-over
+// whose placement failed keeps the release open for every caller, not only
+// the release or sweep that saw it fail. It skips the installations in except, whose release missed
 // an account (a failed placement) that may be one of those.
 // It takes the mapping rows first and decides only for those in a later
 // statement, whose snapshot sees every placement that held a row (FOR
@@ -614,7 +616,8 @@ func (r *AccountResolver) finishReleases(ctx context.Context, except []int) erro
 				WHERE i.plugin_installation_id = gm.plugin_installation_id
 					AND u.role = 'user' AND NOT u.access_group_pinned
 					AND u.access_group_id IS DISTINCT FROM gm.fallback_access_group_id
-					AND NOT EXISTS (`+assigningIdentitiesSQL("u.id", "gm.plugin_installation_id")+`))`, locked)
+					AND (u.access_group_assignment_pending
+						OR NOT EXISTS (`+assigningIdentitiesSQL("u.id", "gm.plugin_installation_id")+`)))`, locked)
 		return err
 	})
 	if err != nil {
