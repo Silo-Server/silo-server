@@ -290,10 +290,17 @@ func (a *copyGroupAssembler) scan(final bool) error {
 	for !a.stopped.Load() || !run.anchored {
 		name := fmt.Sprintf("%s%06d%s", run.prefix, run.nextFile, a.format.ext)
 		path := filepath.Join(a.dir, name)
-		data, err := os.ReadFile(filepath.Clean(path))
+		info, err := os.Stat(filepath.Clean(path))
 		if err != nil {
 			// The next group isn't written yet. FFmpeg renames each finished
 			// group into place, so a present file is complete.
+			break
+		}
+		if info.Size() > maxPlannedSegmentBytes {
+			return a.breakRun(run, name, fmt.Errorf("%w: %d bytes", errPlannedSegmentTooLarge, info.Size()))
+		}
+		data, err := os.ReadFile(filepath.Clean(path))
+		if err != nil {
 			break
 		}
 		if err := a.mapGroupLocked(run, path, data); err != nil {
@@ -315,16 +322,35 @@ func (a *copyGroupAssembler) scan(final bool) error {
 // up here.
 var errGroupsMismatchPlan = errors.New("FFmpeg's keyframe groups don't match the keyframe playlist")
 
-// breakRun stops a run's assembly at a group it can't place. When the groups
-// show the plan is wrong, the file version it came from is rejected
-// (keyframes.Reject), so later playbacks keep FFmpeg's playlist. A plan
-// rebuilt from its record doesn't know that version and rejects nothing; the
-// next fresh playback of the file checks it again.
+// maxPlannedSegmentBytes bounds one planned segment. Assembly holds a
+// segment's groups in memory and then the joined segment, where FFmpeg's own
+// playlist streams each segment to disk, so without it a source whose
+// keyframes are far apart, such as one made with a single keyframe, could
+// make one playback take as much memory as the file. A segment of a real
+// source, a few seconds between keyframes, is far smaller.
+const maxPlannedSegmentBytes = 256 << 20
+
+// errPlannedSegmentTooLarge marks a group, or a segment's groups, larger than
+// maxPlannedSegmentBytes.
+var errPlannedSegmentTooLarge = errors.New("keyframe groups too large to assemble in memory")
+
+// rejectsPlan reports an assembly error that shows the file can't be served
+// from a plan: its groups don't match the plan, or a segment is too large to
+// assemble.
+func rejectsPlan(err error) bool {
+	return errors.Is(err, errGroupsMismatchPlan) || errors.Is(err, errPlannedSegmentTooLarge)
+}
+
+// breakRun stops a run's assembly at a group it can't place. When the error
+// shows the file can't be served from a plan (rejectsPlan), the file version
+// it came from is rejected (keyframes.Reject), so later playbacks keep
+// FFmpeg's playlist. A plan rebuilt from its record doesn't know that version
+// and rejects nothing; the next fresh playback of the file checks it again.
 func (a *copyGroupAssembler) breakRun(run *copyGroupRun, group string, err error) error {
 	slog.Warn("keyframe playlist: can't place an FFmpeg keyframe group; this run stops assembling",
 		"component", "playback", "group", group, "error", err)
 	run.broken = true
-	if errors.Is(err, errGroupsMismatchPlan) {
+	if rejectsPlan(err) {
 		keyframes.Reject(a.plan.file)
 	}
 	return fmt.Errorf("place keyframe group %s: %w", group, err)
@@ -527,6 +553,9 @@ func (a *copyGroupAssembler) assembleLocked(run *copyGroupRun) error {
 		if err := a.writeSegmentLocked(run, n, paths); err != nil {
 			slog.Warn("keyframe playlist: assemble segment", "component", "playback", "segment", n, "error", err)
 			run.broken = true
+			if rejectsPlan(err) {
+				keyframes.Reject(a.plan.file)
+			}
 			return fmt.Errorf("assemble segment %d: %w", n, err)
 		}
 		a.dropGroupsLocked(run, n)
@@ -558,6 +587,17 @@ func (a *copyGroupAssembler) dropGroupsLocked(run *copyGroupRun, n int) {
 }
 
 func (a *copyGroupAssembler) writeSegmentLocked(run *copyGroupRun, n int, paths []string) error {
+	var size int64
+	for _, p := range paths {
+		info, err := os.Stat(filepath.Clean(p))
+		if err != nil {
+			return err
+		}
+		size += info.Size()
+	}
+	if size > maxPlannedSegmentBytes {
+		return fmt.Errorf("%w: %d bytes", errPlannedSegmentTooLarge, size)
+	}
 	groups := make([][]byte, len(paths))
 	for i, p := range paths {
 		data, err := os.ReadFile(filepath.Clean(p))
