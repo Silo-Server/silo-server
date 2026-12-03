@@ -142,8 +142,10 @@ const FALLBACK_BY_LANGUAGE: Record<string, SubtitleFallbackFont> = {
 };
 
 const CHINESE_LANGUAGES = new Set(["zh", "chi", "zho", "cmn", "yue"]);
-const TRADITIONAL_SUBTAGS = new Set(["hant", "tw", "hk", "mo"]);
-const SIMPLIFIED_SUBTAGS = new Set(["hans", "cn", "sg"]);
+// A script subtag names the variant outright; a region only implies one, so it
+// decides only when no script subtag is given ("zh-Hans-HK" is Simplified).
+const TRADITIONAL_REGIONS = new Set(["tw", "hk", "mo"]);
+const SIMPLIFIED_REGIONS = new Set(["cn", "sg"]);
 
 const FALLBACK_BY_SCRIPT: Array<{ pattern: RegExp; font: SubtitleFallbackFont }> = [
   // Arabic, Arabic Supplement, Arabic Extended-A, Arabic Presentation Forms.
@@ -205,8 +207,10 @@ export function fallbackFontForSubtitle(
   const languageFont = FALLBACK_BY_LANGUAGE[primary];
   if (languageFont) return languageFont;
   if (CHINESE_LANGUAGES.has(primary)) {
-    if (subtags.some((subtag) => TRADITIONAL_SUBTAGS.has(subtag))) return NOTO_SANS_TC;
-    if (subtags.some((subtag) => SIMPLIFIED_SUBTAGS.has(subtag))) return NOTO_SANS_SC;
+    if (subtags.includes("hant")) return NOTO_SANS_TC;
+    if (subtags.includes("hans")) return NOTO_SANS_SC;
+    if (subtags.some((subtag) => TRADITIONAL_REGIONS.has(subtag))) return NOTO_SANS_TC;
+    if (subtags.some((subtag) => SIMPLIFIED_REGIONS.has(subtag))) return NOTO_SANS_SC;
     return chineseFontForText(subtitleContent);
   }
 

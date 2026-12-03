@@ -16,6 +16,8 @@ describe("fallbackFontForSubtitle", () => {
     ["zh-Hant", "Dialogue: 你好", "noto sans tc thin"],
     ["zh-TW", "Dialogue: 你好", "noto sans tc thin"],
     ["zh_hk", "Dialogue: 你好", "noto sans tc thin"],
+    ["zh-Hans-HK", "Dialogue: 你好", "noto sans sc thin"],
+    ["zh-Hant-CN", "Dialogue: 你好", "noto sans tc thin"],
     ["ja", "Dialogue: こんにちは", "noto sans jp thin"],
     ["jpn", "Dialogue: 日本", "noto sans jp thin"],
     ["ko", "Dialogue: 안녕하세요", "noto sans kr thin"],
