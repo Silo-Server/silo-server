@@ -33,7 +33,7 @@ type FetchCompletion struct {
 }
 
 // PopulationState is a file's fetch state as a read sees it, for telling
-// whether a pass would have anything to do. An on_demand read uses only Busy.
+// whether a pass would have anything to do.
 type PopulationState struct {
 	// Busy reports that a pass holds the file lease, so a claim of it would
 	// fail until that pass ends.
@@ -59,9 +59,7 @@ type PopulationState struct {
 // PopulationStore coordinates provider requests across API replicas and caches
 // stored-mode responses. On-demand responses never enter this store.
 type PopulationStore interface {
-	// Eligible reports whether online lookups serve the file and, for an
-	// eligible file, whether its library prepares marker images.
-	Eligible(ctx context.Context, fileID int) (eligible, markerImages bool, err error)
+	Eligible(context.Context, int) (bool, error)
 	// State reads a file's fetch state for the file identity, the lookup
 	// identity and the enabled providers with their revisions. It writes
 	// nothing and takes no lease.
@@ -84,18 +82,16 @@ func NewPopulationStore(pool *pgxpool.Pool) *DBPopulationStore {
 	return &DBPopulationStore{pool: pool}
 }
 
-func (s *DBPopulationStore) Eligible(ctx context.Context, fileID int) (bool, bool, error) {
-	var markerImages bool
-	err := s.pool.QueryRow(ctx, `SELECT library.chapter_thumbnails_enabled
-		FROM media_files f JOIN media_folders library ON library.id=f.media_folder_id
+func (s *DBPopulationStore) Eligible(ctx context.Context, fileID int) (bool, error) {
+	var ok bool
+	err := s.pool.QueryRow(ctx, `SELECT EXISTS (
+		SELECT 1 FROM media_files f JOIN media_folders library ON library.id=f.media_folder_id
 		WHERE f.id=$1 AND library.enabled AND lower(btrim(library.type)) IN ('movie','movies','tv','series','show','tvshows','mixed')
 		AND f.missing_since IS NULL AND f.extra_id IS NULL AND COALESCE(f.duration,0)>0
 		AND COALESCE(f.multi_episode_start,0)=0 AND COALESCE(f.multi_episode_end,0)=0
-		AND COALESCE(f.presentation_part_total,1)<=1`, fileID).Scan(&markerImages)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return false, false, nil
-	}
-	return err == nil, markerImages, err
+		AND COALESCE(f.presentation_part_total,1)<=1
+	)`, fileID).Scan(&ok)
+	return ok, err
 }
 
 // State answers in one read. A provider counts as due on the same terms Claim

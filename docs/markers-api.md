@@ -194,20 +194,16 @@ load that competes with playback. Analysis started from playback always has one
 extra ffmpeg slot of its own. A change applies without a restart; extractions
 already running finish first.
 
-Replicas coordinate fetches with expiring database leases. A playback read
-takes no lease and writes nothing only when every provider holds a current
-answer or is in cooldown and the stored markers already match what the marker
-writer would produce from those answers under the current settings, or, with
-`on_demand` storage, when the replica's memory holds every provider's answer
-and the current settings and stored markers still select from them the ranges
-that replica's last pass sent players and prepared marker images for, with the
-library's marker images still on, or still off, as that pass found them, and
-no marker image deferred because the replica that extracts it no longer had
-those ranges. A read that finds another pass holding the file waits for that
-pass and returns what it left. File replacement or rematching invalidates
-derived markers; a result fetched for the previous file identity cannot
-overwrite the new one. Successful provider refreshes can correct or withdraw
-that provider's existing ranges.
+Replicas coordinate fetches with expiring database leases. With `stored`
+storage, a playback read takes no lease and writes nothing when every provider
+holds a current answer or is in cooldown and the stored markers already match
+what the marker writer would produce from those answers under the current
+settings. Such a read that finds another pass holding the file waits for that
+pass to end, then checks again, so it usually returns what that pass stored.
+`on_demand` reads always lease the file. File replacement or rematching
+invalidates derived markers; a result fetched for the previous file identity
+cannot overwrite the new one. Successful provider refreshes can correct or
+withdraw that provider's existing ranges.
 
 Administrators can refresh one item's markers from its sources, or rerun local
 detection for it, through `refresh-markers`, `redetect-markers` and

@@ -74,15 +74,13 @@ type PopulationOptions struct {
 	// revisions before a lookup and before its result is applied.
 	RefreshProviders func(context.Context) error
 	// Write must guard the expected file identity and preserve manual segments.
-	Write func(context.Context, *models.MediaFile, Result) (bool, error)
+	Write  func(context.Context, *models.MediaFile, Result) (bool, error)
+	Notify func(context.Context, *models.MediaFile)
 	// WouldWrite reports whether Write would change file, as loaded, by
-	// storing result. A read whose providers all hold fresh answers that file
-	// already reflects then returns without leasing the file. Without it,
-	// such a read leases the file and writes.
+	// storing result. A stored-mode read whose providers all hold fresh
+	// answers that file already reflects then returns without leasing the
+	// file. Without it, such a read leases the file and writes.
 	WouldWrite func(*models.MediaFile, Result) (bool, error)
-	// Notify hands a pass's markers to players and marker images. Its error
-	// says some did not get them, so the next on_demand read runs a pass.
-	Notify func(context.Context, *models.MediaFile) error
 }
 
 type cachedMarkerResult struct {
@@ -97,10 +95,6 @@ type PopulationService struct {
 	slots  chan struct{}
 	mu     sync.Mutex
 	memory map[string]cachedMarkerResult
-	// shown maps an identity to the overlay the last on_demand pass for it
-	// handed off to players and marker images. It is kept per replica, like
-	// memory.
-	shown map[string]shownOverlay
 	// holds maps an identity and provider to the end of its short-read hold.
 	// It is kept per replica, like memory.
 	holds map[string]time.Time
@@ -110,10 +104,7 @@ type PopulationService struct {
 }
 
 func NewPopulationService(opts PopulationOptions) *PopulationService {
-	return &PopulationService{
-		opts: opts, slots: make(chan struct{}, 4), memory: make(map[string]cachedMarkerResult),
-		shown: make(map[string]shownOverlay), holds: make(map[string]time.Time),
-	}
+	return &PopulationService{opts: opts, slots: make(chan struct{}, 4), memory: make(map[string]cachedMarkerResult), holds: make(map[string]time.Time)}
 }
 
 func (s *PopulationService) OnlineStorage(ctx context.Context) (OnlineStorage, error) {
@@ -263,7 +254,7 @@ func (s *PopulationService) populate(ctx context.Context, file *models.MediaFile
 	defer cancelPass()
 	fileClaim, in, answer, err := s.claimFile(ctx, file, in, kind)
 	if err != nil || answer.done {
-		return answer.file, answer.changed, err
+		return answer.file, false, err
 	}
 	storage, entries := in.storage, in.entries
 	verified := false
@@ -286,7 +277,7 @@ func (s *PopulationService) populate(ctx context.Context, file *models.MediaFile
 		}
 		file = loaded
 	}
-	eligible, markerImages, err := s.opts.Store.Eligible(ctx, file.ID)
+	eligible, err := s.opts.Store.Eligible(ctx, file.ID)
 	if err != nil || !eligible {
 		return file, false, err
 	}
@@ -323,8 +314,6 @@ func (s *PopulationService) populate(ctx context.Context, file *models.MediaFile
 		completion FetchCompletion
 	}
 	var pending []completedFetch
-	// fresh holds on_demand answers until the pass has checked them.
-	fresh := make(map[string]Result)
 	var failures []error
 	fetched := false
 	for _, entry := range entries {
@@ -403,7 +392,7 @@ func (s *PopulationService) populate(ctx context.Context, file *models.MediaFile
 		}
 		completion := FetchCompletion{Outcome: outcome, RetryAt: time.Now().Add(markerTTL(found, ids.Released)), Result: &result, FetchedAt: fileClaim.ClaimedAt}
 		if storage == OnlineStorageOnDemand {
-			fresh[key] = result
+			s.remember(key, result)
 			completion = FetchCompletion{Outcome: markerFetchOnDemand, RetryAt: time.Now()}
 			if err := s.complete(ctx, claim, completion); err != nil {
 				failures = append(failures, err)
@@ -445,15 +434,11 @@ func (s *PopulationService) populate(ctx context.Context, file *models.MediaFile
 		if checkErr != nil {
 			return file, false, errors.Join(append(failures, checkErr)...)
 		}
-		effective := s.overlay(file, results)
-		handedOff := effective
-		if s.opts.Notify != nil && s.opts.Notify(saveCtx, effective) != nil {
-			handedOff = nil
+		effective := ApplyResult(file, s.selectResults(file, results))
+		effective.MarkerThumbnailBaseSegments = models.EffectiveMarkerSegments(file)
+		if s.opts.Notify != nil {
+			s.opts.Notify(saveCtx, effective)
 		}
-		// Only now may a read answer from memory without a pass, and only
-		// while it would show the overlay this pass handed off. The file lease
-		// keeps reads waiting until then.
-		s.remember(identity, fresh, handedOff, markerImages)
 		return effective, true, errors.Join(failures...)
 	}
 	var wrote bool
@@ -490,9 +475,7 @@ func (s *PopulationService) populate(ctx context.Context, file *models.MediaFile
 			}
 		}
 		if s.opts.Notify != nil {
-			// Reads return the stored markers, so a failed handoff holds
-			// nothing back from them.
-			_ = s.opts.Notify(saveCtx, file)
+			s.opts.Notify(saveCtx, file)
 		}
 	}
 	return file, wrote, errors.Join(failures...)
@@ -673,56 +656,24 @@ func fetchRetry(failures int) time.Duration {
 func (s *PopulationService) cachedMemory(key string) (Result, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	answers, ok := s.memoryAnswers([]string{key})
+	entry, ok := s.memory[key]
 	if !ok {
 		return Result{}, false
 	}
-	return answers[0], true
-}
-
-// memoryAnswers returns the answer memory holds for each key, or false when
-// any key has none. The caller holds s.mu.
-func (s *PopulationService) memoryAnswers(keys []string) ([]Result, bool) {
-	now := time.Now()
-	answers := make([]Result, len(keys))
-	for i, key := range keys {
-		entry, ok := s.memory[key]
-		if !ok {
-			return nil, false
-		}
-		if !now.Before(entry.expires) {
-			delete(s.memory, key)
-			return nil, false
-		}
-		answers[i] = entry.result
+	if !time.Now().Before(entry.expires) {
+		delete(s.memory, key)
+		return Result{}, false
 	}
-	return answers, true
+	return entry.result, true
 }
 
-// remember adds a checked pass's on_demand answers to memory, with the
-// overlay the pass handed off for identity, at once, so a read never finds
-// some of a pass's answers without the rest or without that overlay. A nil
-// handedOff, from a pass whose handoff failed, leaves no overlay, so the next
-// read runs a pass. markerImages is whether the file's library prepared
-// marker images when the pass read it.
-func (s *PopulationService) remember(identity string, results map[string]Result, handedOff *models.MediaFile, markerImages bool) {
+func (s *PopulationService) remember(key string, result Result) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	expires := time.Now().Add(markerMemoryTTL)
-	for key, result := range results {
-		if _, ok := s.memory[key]; !ok && len(s.memory) >= markerMemoryLimit {
-			delete(s.memory, firstToExpire(s.memory, func(entry cachedMarkerResult) time.Time { return entry.expires }))
-		}
-		s.memory[key] = cachedMarkerResult{result: result, expires: expires}
+	if len(s.memory) >= markerMemoryLimit {
+		delete(s.memory, firstToExpire(s.memory, func(entry cachedMarkerResult) time.Time { return entry.expires }))
 	}
-	if handedOff == nil {
-		delete(s.shown, identity)
-		return
-	}
-	if _, ok := s.shown[identity]; !ok && len(s.shown) >= markerMemoryLimit {
-		delete(s.shown, firstToExpire(s.shown, func(entry shownOverlay) time.Time { return entry.expires }))
-	}
-	s.shown[identity] = newShownOverlay(handedOff, markerImages, expires)
+	s.memory[key] = cachedMarkerResult{result: result, expires: time.Now().Add(markerMemoryTTL)}
 }
 
 // held reports whether short reads are holding off a provider for key.
