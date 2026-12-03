@@ -43,8 +43,8 @@ var excludedPrefixes = []string{
 // abandons it; one that fails keeps its row, so a refused or broken range stays
 // visible, and so does a GET answered 200, which is a stream started again from
 // its origin. A request with no Range header, or a range from byte 0, is a
-// play's start and writes a row. An answered CORS preflight is no play and
-// writes none.
+// play's start and writes a row. An answered CORS preflight writes no row on
+// any path (answeredPreflight).
 var streamPrefixes = []string{
 	"/api/v2/stream/",
 	"/api/v2/playback/transcode/",
@@ -146,7 +146,7 @@ func NewFilteredMiddleware(w Writer, nodeID string, skipRoute func(pattern strin
 				return
 			}
 			status := RecordedStatus(r, wrapped.status, wrapped.wroteHeader)
-			if onStreamPath && skipsStreamRow(r, status) {
+			if answeredPreflight(r, wrapped.Header(), status) || (onStreamPath && skipsStreamRow(r, status)) {
 				return
 			}
 			path = RedactSecretPathParams(r, path)
@@ -222,19 +222,24 @@ func isStreamChunk(path string) bool {
 // row. A range that continues a play adds a row only by failing; an abandoned
 // one is a seek or a stripe deadline, which the client does on purpose. A GET
 // answered 200 sent the stream again from its start, as a progressive remux
-// does for a range past byte 0, so it keeps its row. An answered OPTIONS is the
-// media origin's CORS preflight.
+// does for a range past byte 0, so it keeps its row.
 func skipsStreamRow(r *http.Request, status int) bool {
 	if status >= http.StatusBadRequest && status != StatusClientClosedRequest {
 		return false
-	}
-	if r.Method == http.MethodOptions {
-		return true
 	}
 	if r.Method == http.MethodGet && status == http.StatusOK {
 		return false
 	}
 	return isRangeContinuation(r.Header.Get("Range"))
+}
+
+// answeredPreflight reports a CORS preflight the API answered: a browser asks
+// before a page's cross-origin request, so it is no activity of its own. The
+// answer's Access-Control-Allow-Methods tells it apart from an OPTIONS that a
+// handler served, whatever headers the request carried.
+func answeredPreflight(r *http.Request, answer http.Header, status int) bool {
+	return r.Method == http.MethodOptions && r.Header.Get("Access-Control-Request-Method") != "" &&
+		answer.Get("Access-Control-Allow-Methods") != "" && status < http.StatusBadRequest
 }
 
 // isRangeContinuation reports whether a Range header asks for bytes after a

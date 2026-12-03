@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -197,21 +196,17 @@ type playbackControlLane struct {
 
 // PlaybackControlSocketV2 serves the v2 control handshake for one PlaybackHandler.
 type PlaybackControlSocketV2 struct {
-	Playback *PlaybackHandler
-	Tickets  *PlaybackControlTicketStore
-	Validate EventsSocketValidator
-	// PublicOrigin is the configured external origin, never a forwarded header.
-	PublicOrigin   string
-	publicOrigin   atomic.Pointer[string]
-	overlayOrigins atomic.Pointer[OverlayOriginSource]
-	checkInterval  time.Duration
+	Playback      *PlaybackHandler
+	Tickets       *PlaybackControlTicketStore
+	Validate      EventsSocketValidator
+	checkInterval time.Duration
 
 	laneMu sync.Mutex
 	lanes  map[string]*playbackControlLane
 }
 
-func NewPlaybackControlSocketV2(playbackHandler *PlaybackHandler, client *redis.Client, sessions eventsSessionValidator, users access.UserRepository, resolver apimw.ViewerResolver, actingAdmin apimw.ActingAdminDecider, publicURL string) *PlaybackControlSocketV2 {
-	h := &PlaybackControlSocketV2{Playback: playbackHandler, Tickets: NewPlaybackControlTicketStore(client), PublicOrigin: publicURL, lanes: map[string]*playbackControlLane{}}
+func NewPlaybackControlSocketV2(playbackHandler *PlaybackHandler, client *redis.Client, sessions eventsSessionValidator, users access.UserRepository, resolver apimw.ViewerResolver, actingAdmin apimw.ActingAdminDecider) *PlaybackControlSocketV2 {
+	h := &PlaybackControlSocketV2{Playback: playbackHandler, Tickets: NewPlaybackControlTicketStore(client), lanes: map[string]*playbackControlLane{}}
 	h.Validate = newSocketAuthorityValidator(sessions, users, resolver, actingAdmin)
 	return h
 }
@@ -335,10 +330,6 @@ func (h *PlaybackControlSocketV2) ServeHTTP(w http.ResponseWriter, r *http.Reque
 		http.Error(w, "invalid handshake", http.StatusBadRequest)
 		return
 	}
-	if !socketOriginAllowed(r, h.currentPublicOrigin(), overlayOriginsFrom(h.overlayOrigins.Load())) {
-		http.Error(w, "origin refused", http.StatusForbidden)
-		return
-	}
 	protocols := websocket.Subprotocols(r)
 	if len(protocols) != 2 || protocols[0] != PlaybackControlSocketProtocol || !strings.HasPrefix(protocols[1], eventsTicketProtocolPrefix) {
 		http.Error(w, "required subprotocol missing", http.StatusBadRequest)
@@ -392,9 +383,7 @@ func (h *PlaybackControlSocketV2) ServeHTTP(w http.ResponseWriter, r *http.Reque
 	ctx, cancel := socketLifetime(validated, deadline)
 	defer cancel(nil)
 
-	upgrader := websocket.Upgrader{Subprotocols: []string{PlaybackControlSocketProtocol}, EnableCompression: true, CheckOrigin: func(r *http.Request) bool {
-		return socketOriginAllowed(r, h.currentPublicOrigin(), overlayOriginsFrom(h.overlayOrigins.Load()))
-	}}
+	upgrader := websocket.Upgrader{Subprotocols: []string{PlaybackControlSocketProtocol}, EnableCompression: true, CheckOrigin: acceptAnyOrigin}
 	conn, err := upgrader.Upgrade(w, r, nil)
 	if err != nil {
 		slog.ErrorContext(r.Context(), "playback control websocket upgrade failed", "component", "api", "error", err, "session", sessionID, "playback_session_id", sessionID)
@@ -469,24 +458,6 @@ func (h *PlaybackControlSocketV2) ServeHTTP(w http.ResponseWriter, r *http.Reque
 			slog.WarnContext(r.Context(), "invalid realtime client message", "component", "api", "session", sessionID, "playback_session_id", sessionID, "error", err)
 		}
 	}
-}
-
-func (h *PlaybackControlSocketV2) currentPublicOrigin() string {
-	if origin := h.publicOrigin.Load(); origin != nil {
-		return *origin
-	}
-	return h.PublicOrigin
-}
-
-func (h *PlaybackControlSocketV2) SetPublicOrigin(origin string) {
-	normalized := strings.TrimRight(origin, "/")
-	h.publicOrigin.Store(&normalized)
-}
-
-// SetOverlayOrigins installs the source of overlay origins accepted next to
-// the public origin.
-func (h *PlaybackControlSocketV2) SetOverlayOrigins(source OverlayOriginSource) {
-	h.overlayOrigins.Store(&source)
 }
 
 func (h *PlaybackControlSocketV2) owns(sessionID string, lane *playbackControlLane) bool {

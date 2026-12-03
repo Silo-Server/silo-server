@@ -3,7 +3,6 @@ package handlers
 import (
 	"context"
 	"encoding/json"
-	"sync/atomic"
 	"time"
 
 	"github.com/gorilla/websocket"
@@ -23,17 +22,6 @@ const (
 	// read and closes the connection with 1009 (message too big).
 	wsMaxClientMessageBytes = 64 * 1024
 )
-
-// wsOverlayOrigins feeds the shared v1 upgrader the overlay origins connected
-// network access providers report. The upgrader is package state, so its
-// source is too; SetWebSocketOverlayOrigins is called once at router build.
-var wsOverlayOrigins atomic.Pointer[OverlayOriginSource]
-
-// SetWebSocketOverlayOrigins installs the overlay origin source consulted by
-// the shared v1 WebSocket upgrader.
-func SetWebSocketOverlayOrigins(source OverlayOriginSource) {
-	wsOverlayOrigins.Store(&source)
-}
 
 func configureWebSocket(conn *websocket.Conn) {
 	if conn == nil {

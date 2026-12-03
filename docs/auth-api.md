@@ -15,8 +15,10 @@ answers `415 unsupported_media_type` before the operation runs.
 
 For `setupServer` the media-type rule is what stops a cross-site browser form or `no-cors`
 fetch from claiming the first administrator. A cross-origin JSON fetch requires a preflight,
-which the main API does not grant. Same-origin browser and native JSON setup keep the
-database-wide one-winner transaction. This does not add a setup secret or limit which
+which the API does not grant for `setupServer` (`Operation.SameOrigin`; see "Browser origins"
+in [api-contract](architecture/api-contract.md#browser-origins)), and a request whose
+`Sec-Fetch-Site` names another site is refused with `403 permission_denied`. Same-origin browser
+and native JSON setup keep the database-wide one-winner transaction. This does not add a setup secret or limit which
 networks may complete setup.
 
 ## Login sessions

@@ -64,6 +64,10 @@ func classGate(deps Dependencies) func(huma.Context, func(huma.Context)) {
 			chain = append(chain, deps.Auth.AttachSession)
 		}
 		r, w := humachi.Unwrap(ctx)
+		if sameOrigin, _ := op.Metadata[metaSameOrigin].(bool); sameOrigin && fetchedCrossSite(r) {
+			writeProblem(w, r, NewProblem(TypePermissionDenied, "A page on another origin cannot make this request."))
+			return
+		}
 		if missing != "" {
 			// A gate the class needs is not wired. Fail closed with a typed
 			// problem rather than serving the operation ungated.

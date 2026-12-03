@@ -2191,9 +2191,9 @@ Connect to `/api/v2/admin/logs/ws` offering exactly `silo.admin-logs.v2` then
 selection (`stream=app|audit`, required) and the same filters as `GET /admin/logs/app` and
 `GET /admin/logs/audit` (`limit`, `cursor`, `level`, `component`, `node_id`, `q`, `method`,
 `path_prefix`, `status_code`, `client_ip`, `request_id`, `user_id`, `session_id`,
-`playback_session_id`, `from`, `to`); a `token` or `ticket` query, a request body, a foreign
-Origin, a missing protocol, an invalid stream or filter, or a malformed upgrade is refused
-before the credential is consumed. After consumption the login session, account, profile
+`playback_session_id`, `from`, `to`); any Origin is accepted, since the ticket authorizes. A
+`token` or `ticket` query, a request body, a missing protocol, an invalid stream or filter, or
+a malformed upgrade is refused before the credential is consumed. After consumption the login session, account, profile
 proof and administrator role are validated again before 101.
 
 The connection ends at the earlier of five minutes or access-token expiry, and the handler
