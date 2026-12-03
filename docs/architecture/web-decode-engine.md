@@ -77,7 +77,14 @@ VideoPlayer (page)
   <video>  — no source; keeps every listener, layout and ref
   EnginePlayer (engine/EnginePlayer.ts) — media-element behaviour, clock, rAF presentation
     ├─ engine.worker.ts — Mediabunny demux over HTTP ranges, WebCodecs video,
-    │                     WebCodecs / FFmpeg WASM / PCM audio, downmix
+    │                     WebCodecs / FFmpeg WASM / PCM audio, downmix; with a
+    │                     stripe URL, its range reader (rangeReader.ts) serves
+    │                     the ranges through Mediabunny's public CustomSource,
+    │                     starting its stripes once a probe of a second URL
+    │                     finds HTTP/1.1, and reading ahead only once that
+    │                     probe settles or the warm head ends,
+    │                     unless the server ignores Range: then the stock
+    │                     UrlSource reads
     ├─ audio.worklet.ts — PCM ring and master clock, fed by the worker directly
     └─ renderers.ts     — 2D canvas (SDR), or for HDR a WebGPU tone map plus a 2D canvas layer
                           for frames only the browser can map
