@@ -50,25 +50,16 @@ func plannedOpts() TranscodeOpts {
 	}
 }
 
-// An MPEG-TS copy is planned only when its start allows MPEG-TS plans, which
-// API servers from before them never send, and only for H.264 and HEVC.
+// An MPEG-TS copy that asks for a keyframe playlist is planned when it carries
+// H.264 or HEVC; MPEG-2 keeps FFmpeg's playlist.
 func TestPlanCopySegmentsForMPEGTS(t *testing.T) {
 	stubKeyframeIndex(t, keyframes.Index{Keyframes: []float64{0, 1, 2.6, 7.0, 7.4, 9.0}, VideoEnd: 10}, nil)
-	for name, tc := range map[string]struct {
-		codec  string
-		allow  bool
-		planed bool
-	}{
-		"h264 allowed":           {codec: "h264", allow: true, planed: true},
-		"hevc allowed":           {codec: "hevc", allow: true, planed: true},
-		"keyframe_playlist only": {codec: "h264"},
-		"mpeg2 allowed":          {codec: "mpeg2video", allow: true},
-	} {
-		t.Run(name, func(t *testing.T) {
+	for codec, planned := range map[string]bool{"h264": true, "hevc": true, "mpeg2video": false} {
+		t.Run(codec, func(t *testing.T) {
 			opts := plannedOpts()
-			opts.SourceVideoCodec, opts.CopyVideoMPEGTS, opts.KeyframePlaylistMPEGTS = tc.codec, true, tc.allow
-			if plan := planOrNil(t, opts); (plan != nil) != tc.planed || plan != nil && !plan.mpegts {
-				t.Fatalf("plan = %+v, want planned %v as MPEG-TS", plan, tc.planed)
+			opts.SourceVideoCodec, opts.CopyVideoMPEGTS = codec, true
+			if plan := planOrNil(t, opts); (plan != nil) != planned || plan != nil && !plan.mpegts {
+				t.Fatalf("plan = %+v, want planned %v as MPEG-TS", plan, planned)
 			}
 		})
 	}
@@ -405,19 +396,18 @@ func checkPlannedCopySession(t *testing.T, ctx context.Context, ffmpeg, source s
 		codec = "hevc"
 	}
 	opts := TranscodeOpts{
-		InputPath:              source,
-		OutputDir:              filepath.Join(dir, "out"),
-		SessionID:              "planned-integration",
-		SourceVideoCodec:       codec,
-		TargetCodecVideo:       "copy",
-		TargetCodecAudio:       "copy",
-		CopyVideoMPEGTS:        mpegts,
-		SegmentDuration:        2,
-		TotalDuration:          60,
-		KeyframePlaylist:       true,
-		KeyframePlaylistMPEGTS: mpegts,
-		FFmpegPath:             ffmpeg,
-		HWAccel:                HWAccelNone,
+		InputPath:        source,
+		OutputDir:        filepath.Join(dir, "out"),
+		SessionID:        "planned-integration",
+		SourceVideoCodec: codec,
+		TargetCodecVideo: "copy",
+		TargetCodecAudio: "copy",
+		CopyVideoMPEGTS:  mpegts,
+		SegmentDuration:  2,
+		TotalDuration:    60,
+		KeyframePlaylist: true,
+		FFmpegPath:       ffmpeg,
+		HWAccel:          HWAccelNone,
 	}
 	s, err := StartTranscode(ctx, opts)
 	if err != nil {

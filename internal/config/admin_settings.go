@@ -93,15 +93,12 @@ const (
 	AccessUnratedContentAllow = "allow"
 )
 
-// PlaybackKeyframePlaylistSettingKey serves copy-remux HLS as one complete
-// playlist planned from the source's keyframes, instead of FFmpeg's growing
-// one (#1466). It is off by default until it has been tried across players.
+// PlaybackKeyframePlaylistSettingKey serves copy-remux HLS packaged as fMP4 as
+// one complete playlist planned from the source's keyframes, instead of
+// FFmpeg's growing one (#1466). It is off by default until it has been tried
+// across players. A native MPEG-TS copy, which only Roku players ask for, is
+// always planned (PlaybackConfig.KeyframePlaylistFor).
 const PlaybackKeyframePlaylistSettingKey = "playback.copy_keyframe_playlist"
-
-// PlaybackKeyframePlaylistMPEGTSSettingKey does the same for a native copy
-// remux packaged as MPEG-TS, which only Roku asks for, so the two can be
-// turned on separately. It is off by default.
-const PlaybackKeyframePlaylistMPEGTSSettingKey = "playback.copy_keyframe_playlist_mpegts"
 
 // The connection speed test's schedule, delivered to clients with the probe
 // URL. Automatic tests run only when this is true; Test speed always works.
@@ -661,8 +658,7 @@ var adminSettingDefaults = map[string]string{
 	"catalog.search.meilisearch.embedder":                 "silo_recommendations",
 	"catalog.search.meilisearch.binary_quantized":         "false",
 
-	PlaybackKeyframePlaylistSettingKey:       "false",
-	PlaybackKeyframePlaylistMPEGTSSettingKey: "false",
+	PlaybackKeyframePlaylistSettingKey: "false",
 
 	PlaybackBandwidthProbeAutomaticSettingKey:  "true",
 	PlaybackBandwidthProbeMaxAgeDaysSettingKey: strconv.Itoa(DefaultBandwidthProbeMaxAgeDays),
@@ -804,7 +800,7 @@ func NormalizeAdminSetting(key, raw string) (string, error) {
 
 	switch key {
 	case DirectConnectionsEnabledSettingKey, DirectConnectionsPortMappingSettingKey, "metadata.cache_images", "playback.transcode_enabled", PlaybackAllowHEVCEncodingSettingKey, PlaybackPreferLowerVersionTranscodeSettingKey,
-		PlaybackKeyframePlaylistSettingKey, PlaybackKeyframePlaylistMPEGTSSettingKey, PlaybackBandwidthProbeAutomaticSettingKey,
+		PlaybackKeyframePlaylistSettingKey, PlaybackBandwidthProbeAutomaticSettingKey,
 		ChapterThumbnailSoftwareToneMapSettingKey, PlaybackTranscodeHardwareToneMapSettingKey,
 		PlaybackTranscodeSoftwareToneMapSettingKey, CatalogScopeVersionsToLibrarySettingKey,
 		Allow4KTranscodeSettingKey, playback.TranscodeThrottleEnabledSettingKey, "audiobookshelf_compat.enabled",

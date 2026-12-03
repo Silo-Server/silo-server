@@ -101,7 +101,6 @@ var restoredFlagSettings = map[string]string{
 	"playback.bandwidth_probe_automatic":                   whyTuning,
 	"playback.chapter_thumbnail_software_tone_map_enabled": whyLocal,
 	"playback.copy_keyframe_playlist":                      whyTuning,
-	"playback.copy_keyframe_playlist_mpegts":               whyTuning,
 	"playback.prefer_lower_version_transcode":              whyTuning,
 	"playback.transcode_enabled":                           "transcoding capacity: it changes how a permitted stream plays, not who may play",
 	"playback.transcode_hardware_tone_map_enabled":         whyLocal,

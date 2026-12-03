@@ -367,11 +367,6 @@ func LoadFromDB(m map[string]string) (*Config, error) {
 		return nil, err
 	}
 	cfg.Playback.KeyframePlaylist = keyframePlaylist
-	keyframePlaylistMPEGTS, err := boolOr(m, PlaybackKeyframePlaylistMPEGTSSettingKey, false)
-	if err != nil {
-		return nil, err
-	}
-	cfg.Playback.KeyframePlaylistMPEGTS = keyframePlaylistMPEGTS
 	automaticBandwidthProbe, err := boolOr(m, PlaybackBandwidthProbeAutomaticSettingKey, true)
 	if err != nil {
 		return nil, err

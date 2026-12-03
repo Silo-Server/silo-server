@@ -207,12 +207,9 @@ type PlaybackConfig struct {
 	TranscodeEnabled      bool                  `yaml:"transcode_enabled"`
 	Routing               PlaybackRoutingPolicy `yaml:"-"`
 	// KeyframePlaylist is playback.copy_keyframe_playlist: copy-remux HLS
-	// from one complete keyframe-planned playlist (#1466).
+	// packaged as fMP4 from one complete keyframe-planned playlist (#1466).
+	// A native MPEG-TS copy always asks for one (KeyframePlaylistFor).
 	KeyframePlaylist bool `yaml:"-"`
-	// KeyframePlaylistMPEGTS is playback.copy_keyframe_playlist_mpegts: the
-	// same for a native copy remux packaged as MPEG-TS
-	// (KeyframePlaylistFor).
-	KeyframePlaylistMPEGTS bool `yaml:"-"`
 	// AutomaticBandwidthProbeOff is playback.bandwidth_probe_automatic turned
 	// off, so a zero config keeps automatic speed tests on.
 	AutomaticBandwidthProbeOff bool `yaml:"-"`
@@ -231,13 +228,10 @@ func (c PlaybackConfig) BandwidthProbeMaxAge() time.Duration {
 }
 
 // KeyframePlaylistFor reports whether a native copy remux asks for a keyframe
-// playlist: KeyframePlaylistMPEGTS for one packaged as MPEG-TS
-// (copyVideoMPEGTS), KeyframePlaylist otherwise.
+// playlist. A copy packaged as MPEG-TS (copyVideoMPEGTS), which only Roku
+// players ask for, always does; an fMP4 copy does when KeyframePlaylist is on.
 func (c PlaybackConfig) KeyframePlaylistFor(copyVideoMPEGTS bool) bool {
-	if copyVideoMPEGTS {
-		return c.KeyframePlaylistMPEGTS
-	}
-	return c.KeyframePlaylist
+	return copyVideoMPEGTS || c.KeyframePlaylist
 }
 
 // RedisConfig holds Redis connection settings.
