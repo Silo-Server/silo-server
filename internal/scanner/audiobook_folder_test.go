@@ -152,3 +152,20 @@ func TestAudiobookFilesystemFallbacks(t *testing.T) {
 		}
 	}
 }
+
+func TestParseAudiobookPathFullNameConsecutiveSpaces(t *testing.T) {
+	for _, tc := range []struct {
+		in               string
+		first, mid, last string
+	}{
+		{"john   doe", "John", "", "Doe"},
+		{"JOHN  M  DOE", "John", "M", "Doe"},
+		{"van  doe", "", "", "van Doe"},
+	} {
+		f, m, l := parseAudiobookPathFullName(tc.in)
+		if f != tc.first || m != tc.mid || l != tc.last {
+			t.Errorf("parseAudiobookPathFullName(%q) = (%q, %q, %q), want (%q, %q, %q)",
+				tc.in, f, m, l, tc.first, tc.mid, tc.last)
+		}
+	}
+}

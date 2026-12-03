@@ -400,6 +400,19 @@ func TestABSChapterEdit(t *testing.T) {
 	c.expect(http.MethodPost, "/api/items/book/chapters", list, http.StatusOK, `{"success":true,"updated":false}`+"\n")
 }
 
+func TestABSChapterEditValidationAndSorting(t *testing.T) {
+	c := newEditClient(t)
+	c.expect(http.MethodPost, "/api/items/book/chapters", `{"chapters":[{"title":"Neg","start":-1,"end":10}]}`, http.StatusBadRequest, "Bad Request")
+	c.expect(http.MethodPost, "/api/items/book/chapters", `{"chapters":[{"title":"Rev","start":50,"end":10}]}`, http.StatusBadRequest, "Bad Request")
+	unsorted := `{"chapters":[{"id":0,"title":"End","start":120.5,"end":300},{"id":1,"title":"Opening","start":0,"end":120.5}]}`
+	c.expect(http.MethodPost, "/api/items/book/chapters", unsorted, http.StatusOK, `{"success":true,"updated":true}`+"\n")
+	item := c.item()
+	media := item["media"].(map[string]any)
+	if got := jsonOf(t, media["chapters"]); got != `[{"end":120.5,"id":0,"start":0,"title":"Opening"},{"end":300,"id":1,"start":120.5,"title":"End"}]` {
+		t.Errorf("GET chapters = %s, want sorted by start", got)
+	}
+}
+
 // The book's own track order is accepted; Silo cannot reorder or leave out
 // a book's files, so any other order is refused.
 func TestABSTrackEditRefusesReorder(t *testing.T) {

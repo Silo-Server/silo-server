@@ -33,3 +33,20 @@ func TestSplitAudiobookChaptersOverParts(t *testing.T) {
 		t.Error("the stored parts were changed")
 	}
 }
+
+func TestSplitAudiobookChaptersUnsortedInput(t *testing.T) {
+	parts := []*models.MediaFile{
+		{ID: 1, PreciseDuration: 100},
+		{ID: 2, PreciseDuration: 100},
+	}
+	got := SplitAudiobookChapters(parts, []models.MediaChapter{
+		{Title: "Late", StartSeconds: 150, EndSeconds: 200},
+		{Title: "Early", StartSeconds: 10, EndSeconds: 50},
+	})
+	if len(got[0].Chapters) != 1 || got[0].Chapters[0].Title != "Early" || got[0].Chapters[0].StartSeconds != 10 {
+		t.Fatalf("part 1 chapters = %+v, want [Early 10-50]", got[0].Chapters)
+	}
+	if len(got[1].Chapters) != 1 || got[1].Chapters[0].Title != "Late" || got[1].Chapters[0].StartSeconds != 50 {
+		t.Fatalf("part 2 chapters = %+v, want [Late 50-100]", got[1].Chapters)
+	}
+}

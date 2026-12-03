@@ -120,19 +120,26 @@ func ProbeFile(ctx context.Context, ffprobePath string, filePath string) (*Probe
 	return probeFileWithin(ctx, ffprobePath, filePath, defaultProbeLimits)
 }
 
+// ProbeAudioFile runs ffprobe for an audiobook file, always recording
+// AudioDetails and PreciseDuration even when the container carries a video
+// stream without the attached_pic disposition (such as chapter artwork tracks).
+func ProbeAudioFile(ctx context.Context, ffprobePath string, filePath string) (*ProbeData, error) {
+	return probeMediaFile(ctx, ffprobePath, filePath, defaultProbeLimits, false, true)
+}
+
 // probeFileStreamsOnly is ProbeFile without the first-frame read. Playback's
 // probe repair runs under a short budget and does not need HDR10+ status (an
 // unchecked HDR10+ file plays as HDR10), so it leaves the track unchecked for
 // the next library scan.
 func probeFileStreamsOnly(ctx context.Context, ffprobePath string, filePath string) (*ProbeData, error) {
-	return probeMediaFile(ctx, ffprobePath, filePath, defaultProbeLimits, false)
+	return probeMediaFile(ctx, ffprobePath, filePath, defaultProbeLimits, false, false)
 }
 
 func probeFileWithin(ctx context.Context, ffprobePath string, filePath string, limits probeLimits) (*ProbeData, error) {
-	return probeMediaFile(ctx, ffprobePath, filePath, limits, true)
+	return probeMediaFile(ctx, ffprobePath, filePath, limits, true, false)
 }
 
-func probeMediaFile(ctx context.Context, ffprobePath string, filePath string, limits probeLimits, readFrameSideData bool) (*ProbeData, error) {
+func probeMediaFile(ctx context.Context, ffprobePath string, filePath string, limits probeLimits, readFrameSideData, forceAudioDetails bool) (*ProbeData, error) {
 	probeCtx, cancel := context.WithTimeout(ctx, limits.probe)
 	defer cancel()
 	// Errors go to stderr (kept on the *exec.ExitError) so IsProbeRejection
@@ -173,6 +180,9 @@ func probeMediaFile(ctx context.Context, ffprobePath string, filePath string, li
 	}
 
 	probe := convertProbeData(&raw)
+	if forceAudioDetails && probe.AudioDetails == nil {
+		applyAudioProbeDetails(probe, &raw)
+	}
 	applyMatroskaSubtitleTracks(ctx, filePath, probe)
 	if probe.Duration == 0 {
 		if frameRate, hasVideo := primaryVideoFrameRate(raw.Streams); hasVideo {
@@ -589,17 +599,26 @@ func convertProbeData(raw *ffprobeOutput) *ProbeData {
 	pd.FormatTags = formatTags(raw)
 	chapterLimit := float64(pd.Duration)
 	if !hasVideoStream(raw.Streams) {
-		if d := parseFloat(raw.Format.Duration); durationIsPositiveFinite(d) && d <= maxReasonableAudioDurationSeconds {
-			pd.PreciseDuration = d
-			// An audio file's last chapter ends at its fractional length,
-			// not the whole second Duration truncates it to.
-			chapterLimit = d
-		}
-		pd.AudioDetails = audioFileDetails(raw)
+		chapterLimit = applyAudioProbeDetails(pd, raw)
 	}
 	pd.Chapters = normalizeChapters(raw.Chapters, chapterLimit)
 
 	return pd
+}
+
+// applyAudioProbeDetails populates PreciseDuration and AudioDetails on pd from
+// raw and returns the chapter-limit duration (precise when valid, else whole
+// seconds). Used both for audio-only containers and for audiobook files that
+// carry an unflagged video stream such as chapter artwork.
+func applyAudioProbeDetails(pd *ProbeData, raw *ffprobeOutput) float64 {
+	limit := float64(pd.Duration)
+	if d := parseFloat(raw.Format.Duration); durationIsPositiveFinite(d) && d <= maxReasonableAudioDurationSeconds {
+		pd.PreciseDuration = d
+		limit = d
+	}
+	pd.AudioDetails = audioFileDetails(raw)
+	pd.Chapters = normalizeChapters(raw.Chapters, limit)
+	return limit
 }
 
 // audioFileDetails reads what an audio-only file's probe says beyond the flat

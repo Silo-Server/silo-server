@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"math"
 	"net/http"
 	"slices"
 	"strconv"
@@ -234,16 +235,10 @@ func (h *Handler) handleUpdateChapters(w http.ResponseWriter, r *http.Request) {
 		writeABSStatus(w, http.StatusBadRequest)
 		return
 	}
-	chapters := make([]ChapterABS, 0, len(body.Chapters))
-	for i, c := range body.Chapters {
-		title, okTitle := c["title"].(string)
-		start, okStart := c["start"].(float64)
-		end, okEnd := c["end"].(float64)
-		if !okTitle || title == "" || !okStart || !okEnd {
-			writeABSStatus(w, http.StatusBadRequest)
-			return
-		}
-		chapters = append(chapters, ChapterABS{ID: i, Start: start, End: end, Title: title})
+	chapters, ok := parseEditChapters(body.Chapters)
+	if !ok {
+		writeABSStatus(w, http.StatusBadRequest)
+		return
 	}
 	updated := len(chapters) != len(li.Media.Chapters)
 	for i := 0; !updated && i < len(chapters); i++ {
@@ -260,6 +255,41 @@ func (h *Handler) handleUpdateChapters(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, chaptersResponse{Success: true, Updated: updated})
+}
+
+func parseEditChapters(raw []map[string]any) ([]ChapterABS, bool) {
+	chapters := make([]ChapterABS, 0, len(raw))
+	for _, c := range raw {
+		title, okTitle := c["title"].(string)
+		start, okStart := c["start"].(float64)
+		end, okEnd := c["end"].(float64)
+		if !okTitle || title == "" || !okStart || !okEnd ||
+			math.IsNaN(start) || math.IsInf(start, 0) ||
+			math.IsNaN(end) || math.IsInf(end, 0) ||
+			start < 0 || end < start {
+			return nil, false
+		}
+		chapters = append(chapters, ChapterABS{Start: start, End: end, Title: title})
+	}
+	slices.SortStableFunc(chapters, func(a, b ChapterABS) int {
+		if a.Start != b.Start {
+			if a.Start < b.Start {
+				return -1
+			}
+			return 1
+		}
+		if a.End < b.End {
+			return -1
+		}
+		if a.End > b.End {
+			return 1
+		}
+		return 0
+	})
+	for i := range chapters {
+		chapters[i].ID = i
+	}
+	return chapters, true
 }
 
 // handleUpdateTracks — PATCH /api/items/{id}/tracks

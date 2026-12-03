@@ -41,10 +41,6 @@ ALTER TABLE abs_rss_feeds
         OR (entity_type = 'series' AND library_item_id IS NULL AND collection_id IS NULL)
     );
 
-CREATE INDEX abs_rss_feeds_entity_idx ON abs_rss_feeds (entity_type, entity_id);
-CREATE INDEX abs_rss_feeds_collection_idx ON abs_rss_feeds (collection_user_id, collection_id)
-    WHERE collection_id IS NOT NULL;
-
 -- Audiobookshelf media item shares: a public link (/public/share/{slug}) to
 -- one book, opened by an administrator, optionally expiring and optionally
 -- downloadable. One share per book, as in Audiobookshelf.
@@ -95,8 +91,6 @@ CREATE UNIQUE INDEX abs_ereader_devices_principal_uniq
 DROP TABLE IF EXISTS abs_ereader_devices;
 DROP TABLE IF EXISTS abs_media_item_share_sessions;
 DROP TABLE IF EXISTS abs_media_item_shares;
-DROP INDEX IF EXISTS abs_rss_feeds_collection_idx;
-DROP INDEX IF EXISTS abs_rss_feeds_entity_idx;
 DELETE FROM abs_rss_feeds WHERE entity_type <> 'libraryItem';
 ALTER TABLE abs_rss_feeds
     DROP CONSTRAINT IF EXISTS abs_rss_feeds_entity_check,

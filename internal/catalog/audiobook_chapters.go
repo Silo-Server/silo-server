@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"slices"
 
 	"github.com/Silo-Server/silo-server/internal/models"
 )
@@ -79,6 +80,16 @@ func ClearAudiobookChapterOverride(ctx context.Context, db itemExecer, contentID
 // than the part does. The parts are copied, not changed. A part's length is
 // its precise duration when probed, else its whole-second duration.
 func SplitAudiobookChapters(files []*models.MediaFile, chapters []models.MediaChapter) []*models.MediaFile {
+	ordered := slices.Clone(chapters)
+	slices.SortStableFunc(ordered, func(a, b models.MediaChapter) int {
+		if a.StartSeconds < b.StartSeconds {
+			return -1
+		}
+		if a.StartSeconds > b.StartSeconds {
+			return 1
+		}
+		return 0
+	})
 	out := make([]*models.MediaFile, 0, len(files))
 	offset := 0.0
 	next := 0
@@ -94,8 +105,8 @@ func SplitAudiobookChapters(files []*models.MediaFile, chapters []models.MediaCh
 		last := i == len(files)-1
 		part := *f
 		part.Chapters = []models.MediaChapter{}
-		for next < len(chapters) && (last || chapters[next].StartSeconds < end) {
-			c := chapters[next]
+		for next < len(ordered) && (last || ordered[next].StartSeconds < end) {
+			c := ordered[next]
 			stop := c.EndSeconds
 			if !last && stop > end {
 				stop = end

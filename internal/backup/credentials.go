@@ -99,6 +99,10 @@ type carrySpec struct {
 	// exists in the restored data and its accounts keep their credentials
 	// (ownerCarried).
 	owned string
+	// ownedForColumns, when set, builds the owned predicate from the restored
+	// table's actual columns so backups taken before a schema expansion do not
+	// fail SQL analysis on absent columns.
+	ownedForColumns func(columns []string) string
 	// owners are the columns naming the accounts a row belongs to, which
 	// ownerCarried checks.
 	owners []string
@@ -255,11 +259,27 @@ var secretTables = []secretTable{
 	{name: "abs_rss_feeds", handling: secretCarried, why: "audiobook RSS feed links", carry: &carrySpec{
 		key: "id", same: []string{"id", columnUserID, "slug"}, credential: everyRow,
 		owners: []string{columnUserID},
-		owned: ownerCarried(columnUserID) + `
+		ownedForColumns: func(columns []string) string {
+			cond := ownerCarried(columnUserID)
+			if slices.Contains(columns, "collection_id") && slices.Contains(columns, "collection_user_id") {
+				cond += `
 			AND (r.library_item_id IS NULL OR EXISTS (SELECT 1 FROM media_items m WHERE m.content_id = r.library_item_id))
 			AND (r.collection_id IS NULL OR EXISTS (SELECT 1 FROM user_personal_collections c
-				WHERE c.user_id = r.collection_user_id AND c.id = r.collection_id))
-			AND (r.profile_id IS NULL OR ` + profileOf("r.user_id", "r.profile_id::text") + `)`,
+				WHERE c.user_id = r.collection_user_id AND c.id = r.collection_id))`
+			} else {
+				// Pre-expansion schema has library_item_id NOT NULL and no
+				// collection_id/collection_user_id columns; drop live
+				// collection/series feeds instead of failing restore.
+				cond += `
+			AND r.library_item_id IS NOT NULL
+			AND EXISTS (SELECT 1 FROM media_items m WHERE m.content_id = r.library_item_id)`
+			}
+			if slices.Contains(columns, columnProfileID) {
+				cond += `
+			AND (r.profile_id IS NULL OR ` + profileOf("r.user_id", "r.profile_id::text") + `)`
+			}
+			return cond
+		},
 		describe: `format('RSS feed %s (account %s)', r.id, r.user_id)`,
 	}},
 	{name: "webhook_sync_connections", handling: secretCarried, why: "Plex and Jellyfin webhook sync secrets", carry: &carrySpec{
@@ -836,6 +856,17 @@ func tableColumns(ctx context.Context, tx pgx.Tx, table string) ([]string, error
 // dropped: it cannot hold them all, and keeping one would hand it the others'.
 func (t secretTable) carryInto(ctx context.Context, tx pgx.Tx, live string, result *CarriedCredentials) error {
 	c := t.carry
+	signIn := t.name == tablePluginAuthBindings || t.name == tablePluginAuthIdentities
+	if live == "[]" {
+		deleted, err := tx.Exec(ctx, fmt.Sprintf(`DELETE FROM %s t WHERE %s`, t.name, c.credential))
+		if err != nil {
+			return err
+		}
+		if signIn && deleted.RowsAffected() > 0 {
+			result.pluginProvisionRestricted = true
+		}
+		return nil
+	}
 	rows := fmt.Sprintf(`json_populate_recordset(NULL::%s, $1::json) r`, t.name)
 	columns, err := tableColumns(ctx, tx, t.name)
 	if err != nil {
@@ -843,6 +874,9 @@ func (t secretTable) carryInto(ctx context.Context, tx pgx.Tx, live string, resu
 	}
 	keyColumns := strings.Split(c.key, ", ")
 	owned := c.owned
+	if c.ownedForColumns != nil {
+		owned = c.ownedForColumns(columns)
+	}
 	if b := c.binding; b != nil {
 		if slices.Contains(columns, b.column) {
 			owned = fmt.Sprintf(`(%s) AND (r.%s IS NULL OR %s)`, owned, b.column, b.exists)
@@ -858,9 +892,10 @@ func (t secretTable) carryInto(ctx context.Context, tx pgx.Tx, live string, resu
 		return err
 	}
 	if len(restoredKey) > 0 && !sameColumns(restoredKey, keyColumns) {
+		baseOwned := owned
 		owned = fmt.Sprintf(`(%s) AND NOT EXISTS (SELECT 1 FROM (SELECT r.* FROM %s WHERE %s) o
 			WHERE ROW(%s) = ROW(%s) AND ROW(%s) IS DISTINCT FROM ROW(%s))`,
-			c.owned, rows, c.owned, prefixed("o.", restoredKey), prefixed("r.", restoredKey),
+			baseOwned, rows, baseOwned, prefixed("o.", restoredKey), prefixed("r.", restoredKey),
 			prefixed("o.", keyColumns), prefixed("r.", keyColumns))
 		keyColumns = restoredKey
 	}
@@ -877,7 +912,6 @@ func (t secretTable) carryInto(ctx context.Context, tx pgx.Tx, live string, resu
 	if err != nil {
 		return err
 	}
-	signIn := t.name == tablePluginAuthBindings || t.name == tablePluginAuthIdentities
 	if signIn && (len(dropped) > 0 || deleted.RowsAffected() > 0) {
 		result.pluginProvisionRestricted = true
 	}

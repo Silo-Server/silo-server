@@ -280,7 +280,7 @@ func parseAudiobookPathFullName(name string) (first, middle, last string) {
 	if name == "" {
 		return "", "", ""
 	}
-	parts := strings.Split(name, " ")
+	parts := strings.Fields(name)
 	for i := len(parts) - 1; i > 0; i-- {
 		if audiobookPathNameListed(audiobookPathNameSuffix, parts[i]) {
 			parts = slices.Delete(parts, i, i+1)
@@ -340,6 +340,9 @@ func fixAudiobookPathNameCase(value string) string {
 			continue
 		}
 		r := []rune(word)
+		if len(r) == 0 {
+			continue
+		}
 		switch {
 		case len(r) == 1:
 			words[j] = strings.ToUpper(word)

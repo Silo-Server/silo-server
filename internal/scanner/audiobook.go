@@ -167,7 +167,7 @@ func probeAudiobookParts(ctx context.Context, ffprobePath, folderPath string, au
 			book.UnreadableParts = append(book.UnreadableParts, path)
 			continue
 		}
-		probed, err := ProbeFile(ctx, ffprobePath, path)
+		probed, err := ProbeAudioFile(ctx, ffprobePath, path)
 		if err != nil {
 			if !IsProbeRejection(ctx, path, err) {
 				return nil, fmt.Errorf("probe audiobook file %s: %w", path, err)

@@ -23,15 +23,9 @@ UPDATE user_personal_collections c
    AND c.id = lib.collection_id
    AND NOT c.native
    AND c.collection_type IN ('manual', 'playlist');
-
--- Audiobookshelf collections are listed server-wide in creation order.
-CREATE INDEX idx_user_personal_collections_abs_manual
-    ON user_personal_collections (created_at, id)
- WHERE collection_type = 'manual' AND NOT native;
 -- +goose StatementEnd
 
 -- +goose Down
 -- +goose StatementBegin
-DROP INDEX IF EXISTS idx_user_personal_collections_abs_manual;
 ALTER TABLE user_personal_collections DROP COLUMN IF EXISTS abs_library_id;
 -- +goose StatementEnd
