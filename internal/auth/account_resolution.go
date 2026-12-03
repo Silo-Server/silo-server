@@ -150,7 +150,10 @@ type resolution struct {
 	// scopeChanged: a provider rule moved the account to another access
 	// group, which changes the libraries it can see.
 	scopeChanged bool
-	audit        []auditEvent
+	// createdInFallback: the sign-in created the account in the group
+	// mapping's fallback group (createAccount).
+	createdInFallback bool
+	audit             []auditEvent
 	// demo is demo mode as read before the transaction.
 	demo demoState
 }
@@ -346,7 +349,7 @@ func (r *AccountResolver) resolve(ctx context.Context, tx pgx.Tx, in ResolveInpu
 	if !in.AutoProvision {
 		return ErrAccountRequired
 	}
-	user, identityID, err := r.createAccount(ctx, tx, in)
+	user, identityID, err := r.createAccount(ctx, tx, in, out)
 	if err != nil {
 		return err
 	}
@@ -402,7 +405,8 @@ func (r *AccountResolver) finish(ctx context.Context, tx pgx.Tx, in ResolveInput
 func (r *AccountResolver) syncAccessGroup(ctx context.Context, tx pgx.Tx, in ResolveInput, user *models.User, out *resolution) *models.User {
 	synced, event := syncProviderAccessGroup(ctx, tx, user, groupSyncInput{
 		InstallationID: in.InstallationID, IdentityID: out.identityID,
-		Fresh: in.Identity.GroupMembership, FreshSeq: in.AnswerFence, Method: "sign_in"})
+		Fresh: in.Identity.GroupMembership, FreshSeq: in.AnswerFence, Method: "sign_in",
+		CreatedInFallback: out.createdInFallback})
 	if event != nil {
 		out.audit = append(out.audit, *event)
 	}
@@ -498,10 +502,30 @@ const (
 	fallbackUsername = "user"
 )
 
+// newAccountGroup is the access group a provider creates an account with,
+// nil for the server default. While the provider's rules place accounts, a
+// new user account starts in their fallback group, the floor every rule
+// grants upward from, so a first group sync that fails or waits for a source
+// change leaves it there and not in the server default. The read takes no
+// share lock: two first sign-ins holding one would deadlock when each binds
+// the rules' source (applyProviderAccessGroup). That sync re-reads the
+// mapping under the lock and moves the account to the current fallback
+// group if the rules stopped assigning meanwhile.
+func newAccountGroup(ctx context.Context, tx pgx.Tx, installationID int, role string) (*int64, error) {
+	if role != models.RoleUser {
+		return nil, nil
+	}
+	m, err := loadGroupMapping(ctx, tx, installationID, false)
+	if err != nil || !m.assigns() {
+		return nil, err
+	}
+	return &m.FallbackGroupID, nil
+}
+
 // maxUsernameAttempts bounds the suffixes tried for a new username.
 const maxUsernameAttempts = 50
 
-func (r *AccountResolver) createAccount(ctx context.Context, tx pgx.Tx, in ResolveInput) (*models.User, int64, error) {
+func (r *AccountResolver) createAccount(ctx context.Context, tx pgx.Tx, in ResolveInput, out *resolution) (*models.User, int64, error) {
 	pending, err := claimSetupBoundary(ctx, tx)
 	if err != nil {
 		return nil, 0, err
@@ -524,22 +548,11 @@ func (r *AccountResolver) createAccount(ctx context.Context, tx pgx.Tx, in Resol
 	if identity.ManagedRole == pluginv1.AuthManagedRole_AUTH_MANAGED_ROLE_ADMIN {
 		role = models.RoleAdmin
 	}
-	// While the provider's rules place accounts, a new account starts in
-	// their fallback group, the floor every rule grants upward from, so a
-	// first group sync that fails or waits for a source change leaves it
-	// there and not in the server default. The read takes no share lock:
-	// two first sign-ins holding one would deadlock when each binds the
-	// rules' source (applyProviderAccessGroup).
-	var accessGroupID *int64
-	if role == models.RoleUser {
-		m, err := loadGroupMapping(ctx, tx, in.InstallationID, false)
-		if err != nil {
-			return nil, 0, err
-		}
-		if m.assigns() {
-			accessGroupID = &m.FallbackGroupID
-		}
+	accessGroupID, err := newAccountGroup(ctx, tx, in.InstallationID, role)
+	if err != nil {
+		return nil, 0, err
 	}
+	out.createdInFallback = accessGroupID != nil
 	password, err := randomPluginOnlyPassword()
 	if err != nil {
 		return nil, 0, fmt.Errorf("generate plugin-only password: %w", err)

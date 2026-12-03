@@ -1,7 +1,9 @@
 package auth
 
 import (
+	"context"
 	"errors"
+	"strconv"
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/access"
@@ -164,4 +166,74 @@ func TestGroupMappingRepeatFinishesApplicationDB(t *testing.T) {
 		t.Fatalf("repeat adopt = %d, %v; want 0 newly unpinned", n, err)
 	}
 	env.wantGroup(t, "cid after repeated adoption", env.cid, env.gold)
+}
+
+// Saving rules that are on, adopting an account, and unpinning one commit
+// the re-check request with the change: a failure after the change commits
+// (here the request is refused) must not leave the change without it.
+func TestGroupMappingRecheckRequestCommitsWithTheChangeDB(t *testing.T) {
+	env := newGroupMappingAdminEnv(t)
+	ctx, r := t.Context(), env.resolver
+	rules := []GroupMappingRule{{ProviderGroupID: "gold", AccessGroupID: env.gold}}
+	// refused runs change while writing the re-check request for userID
+	// fails, and reports whether the request was stored.
+	refused := func(userID int, change func() error) (bool, error) {
+		t.Helper()
+		if _, err := env.pool.Exec(ctx, `UPDATE plugin_auth_identities SET last_checked_at = NOW() WHERE plugin_installation_id = $1`, env.installationID); err != nil {
+			t.Fatal(err)
+		}
+		fn := "test_refuse_recheck_request_" + env.suffix
+		if _, err := env.pool.Exec(ctx, `CREATE FUNCTION `+fn+`() RETURNS trigger LANGUAGE plpgsql AS $$
+			BEGIN RAISE EXCEPTION 'test: re-check request refused'; END $$;
+			CREATE TRIGGER `+fn+` BEFORE UPDATE ON plugin_auth_identities FOR EACH ROW
+				WHEN (OLD.user_id = `+strconv.Itoa(userID)+` AND OLD.last_checked_at IS NOT NULL AND NEW.last_checked_at IS NULL)
+				EXECUTE FUNCTION `+fn+`()`); err != nil {
+			t.Fatal(err)
+		}
+		drop := func() {
+			_, _ = env.pool.Exec(context.WithoutCancel(ctx), `DROP TRIGGER IF EXISTS `+fn+` ON plugin_auth_identities; DROP FUNCTION IF EXISTS `+fn+`()`)
+		}
+		t.Cleanup(drop)
+		changeErr := change()
+		drop()
+		var requested bool
+		if err := env.pool.QueryRow(ctx, `SELECT last_checked_at IS NULL FROM plugin_auth_identities WHERE user_id = $1 AND plugin_installation_id = $2`,
+			userID, env.installationID).Scan(&requested); err != nil {
+			t.Fatal(err)
+		}
+		return requested, changeErr
+	}
+
+	before, err := r.GroupMapping(ctx, env.installationID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	requested, saveErr := refused(env.ada, func() error {
+		_, err := r.SaveGroupMapping(ctx, env.installationID, env.write(before.Revision, true, rules...))
+		return err
+	})
+	after, err := r.GroupMapping(ctx, env.installationID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if committed := after.Revision != before.Revision; committed != requested || committed != (saveErr == nil) {
+		t.Fatalf("save: err %v, committed %v, re-check requested %v", saveErr, committed, requested)
+	}
+
+	for _, tc := range []struct {
+		name   string
+		change func() error
+	}{
+		{"unpin", func() error { _, err := r.SetAccessGroupPinned(ctx, env.cid, false); return err }},
+		{"adopt", func() error {
+			_, err := r.AdoptGroupMappingAccounts(ctx, env.installationID, []int{env.cid})
+			return err
+		}},
+	} {
+		requested, changeErr := refused(env.cid, tc.change)
+		_, pinned := env.groupOf(t, env.cid)
+		if committed := !pinned; committed != requested || committed != (changeErr == nil) {
+			t.Fatalf("%s: err %v, unpinned %v, re-check requested %v", tc.name, changeErr, committed, requested)
+		}
+	}
 }

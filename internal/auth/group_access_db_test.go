@@ -4,10 +4,13 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/Silo-Server/silo-server/internal/config"
+	"github.com/Silo-Server/silo-server/internal/models"
 )
 
 // groupAccessEnv adds a group mapping to an external sign-in env: access
@@ -410,7 +413,9 @@ func TestProviderRecheckGroupAccessIdleAccountsDB(t *testing.T) {
 
 	// Jo holds no session or API key. Saving the rules asks for a re-check,
 	// and the scheduled pass picks the account up anyway.
-	if err := env.resolver.RequestGroupRecheck(t.Context(), env.installationID); err != nil {
+	if err := pgx.BeginFunc(t.Context(), env.pool, func(tx pgx.Tx) error {
+		return requestGroupRecheck(t.Context(), tx, env.installationID, nil, false)
+	}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := recheck.RecheckIdleIdentities(t.Context()); err != nil {
@@ -446,5 +451,116 @@ func TestProviderRecheckGroupAccessReleasesInactiveProviderDB(t *testing.T) {
 	var state string
 	if err := env.pool.QueryRow(t.Context(), `SELECT state FROM plugin_auth_group_mappings WHERE plugin_installation_id = $1`, env.installationID).Scan(&state); err != nil || state != GroupMappingOff {
 		t.Fatalf("mapping state = %q, %v; want off", state, err)
+	}
+}
+
+// A provider refusal on re-check moves an account its rules manage to the
+// fallback group at once. The person may still sign in with a password, and
+// the provider no longer vouches for them, so no later answer without groups
+// or scheduled pass may bring the old tier back.
+func TestProviderRecheckGroupAccessRefusalFallsBackDB(t *testing.T) {
+	env := newRecheckEnv(t, "rue", "rt-1")
+	groups := newGroupAccessEnv(t, env.externalSignInEnv)
+	ctx := t.Context()
+	if _, err := env.pool.Exec(ctx, `UPDATE users SET access_group_pinned = false, local_password_login_enabled = true WHERE id = $1`, env.user.ID); err != nil {
+		t.Fatal(err)
+	}
+	env.checker.respond = func(context.Context, *pluginv1.CheckAccountRequest) (*pluginv1.CheckAccountResponse, error) {
+		return &pluginv1.CheckAccountResponse{
+			Status: pluginv1.CheckAccountStatus_CHECK_ACCOUNT_STATUS_ACTIVE,
+			Account: &pluginv1.AuthenticateResponse{GroupMembership: &pluginv1.AuthGroupMembership{
+				Source: "src-1", Groups: []*pluginv1.AuthGroup{{Id: "gold"}}}},
+		}, nil
+	}
+	_, refresh := env.session(t, true)
+	env.makeDue(t)
+	if _, err := env.svc.Refresh(ctx, refresh); err != nil {
+		t.Fatalf("refresh: %v", err)
+	}
+	if got, _ := groups.groupOf(t, env.user.ID); got != groups.gold {
+		t.Fatalf("after re-check group = %d, want gold %d", got, groups.gold)
+	}
+
+	env.checker.respond = answer(pluginv1.CheckAccountStatus_CHECK_ACCOUNT_STATUS_NOT_PERMITTED, "")
+	_, refresh = env.session(t, true)
+	env.makeDue(t)
+	if _, err := env.svc.Refresh(ctx, refresh); !errors.Is(err, ErrSessionRevoked) {
+		t.Fatalf("refresh = %v, want ErrSessionRevoked", err)
+	}
+	if got, _ := groups.groupOf(t, env.user.ID); got != groups.fallback {
+		t.Fatalf("after refusal group = %d, want fallback %d", got, groups.fallback)
+	}
+
+	// The provider stops answering, and the scheduled pass places the
+	// account again (pending): the membership recorded before the refusal
+	// grants nothing.
+	env.checker.respond = answer(pluginv1.CheckAccountStatus_CHECK_ACCOUNT_STATUS_UNAVAILABLE, "")
+	if _, err := env.pool.Exec(ctx, `UPDATE users SET access_group_assignment_pending = true WHERE id = $1`, env.user.ID); err != nil {
+		t.Fatal(err)
+	}
+	env.makeDue(t)
+	if _, err := NewProviderRecheck(env.resolver, fakeCheckerSource{checker: env.checker}).RecheckIdleIdentities(ctx); err != nil {
+		t.Fatalf("scheduled pass: %v", err)
+	}
+	if got, _ := groups.groupOf(t, env.user.ID); got != groups.fallback {
+		t.Fatalf("after the refusal, a later pass moved the account to %d, want fallback %d", got, groups.fallback)
+	}
+}
+
+// A first sign-in reads the mapping without a lock when it creates the
+// account. When an administrator turns the rules off with another fallback
+// group before the sign-in places the account, and the release finishes
+// before the sign-in commits (so it never saw the account), the account ends
+// in the new fallback group, as the release would have put it.
+func TestExternalSignInGroupAccessNewAccountDuringTurnOffDB(t *testing.T) {
+	env := newGroupAccessEnv(t, newExternalSignInEnv(t))
+	ctx := t.Context()
+	holder, err := env.pool.Begin(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = holder.Rollback(context.Background()) })
+	if _, err := holder.Exec(ctx, `SELECT 1 FROM plugin_auth_group_mappings WHERE plugin_installation_id = $1 FOR UPDATE`, env.installationID); err != nil {
+		t.Fatal(err)
+	}
+	identity := env.identity("lee")
+	identity.GroupMembership = membershipOf("gold")
+	type result struct {
+		user *models.User
+		err  error
+	}
+	done := make(chan result, 1)
+	go func() {
+		user, _, err := env.resolver.Resolve(ctx, ResolveInput{InstallationID: env.installationID, AutoProvision: true, Identity: identity})
+		done <- result{user, err}
+	}()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		var waiting bool
+		if err := env.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+			WHERE wait_event_type = 'Lock' AND query LIKE '%plugin_auth_group_mappings m WHERE%FOR SHARE OF m%')`).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+		if waiting {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the sign-in never waited for the mapping")
+		}
+		time.Sleep(20 * time.Millisecond) //nolint:forbidigo // polls pg_stat_activity until the sign-in waits for the mapping row.
+	}
+	if _, err := holder.Exec(ctx, `UPDATE plugin_auth_group_mappings SET state = 'off', fallback_access_group_id = $2, revision = revision + 1
+		WHERE plugin_installation_id = $1`, env.installationID, env.copper); err != nil {
+		t.Fatal(err)
+	}
+	if err := holder.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	got := <-done
+	if got.err != nil {
+		t.Fatalf("sign in: %v", got.err)
+	}
+	if group, _ := env.groupOf(t, got.user.ID); group != env.copper {
+		t.Fatalf("new account group = %d, want the new fallback %d", group, env.copper)
 	}
 }

@@ -663,8 +663,11 @@ func absoluteSessionAge(ctx context.Context, db dbQuerier) (time.Duration, error
 // syncAccessGroup applies the provider's group rules after any answer, not
 // only ACTIVE: an answer without membership leaves the recorded membership to
 // age, and once it is older than the absolute session age the account drops
-// to the fallback group (decideAccessGroup). The membership in an ACTIVE
-// answer was recorded with recordIdentityCheck just before.
+// to the fallback group (decideAccessGroup). A refusal drops it to the
+// fallback group at once; recordIdentityCheck cleared the recorded
+// membership, so no later answer or pass restores the tier from it. The
+// membership in an ACTIVE answer was recorded with recordIdentityCheck just
+// before.
 func (r *ProviderRecheck) syncAccessGroup(ctx context.Context, tx pgx.Tx, identity *LinkedIdentity, checkStatus string, account *pluginv1.AuthenticateResponse, out *recheckOutcome) error {
 	user, err := userByID(ctx, tx, identity.UserID)
 	if err != nil {
@@ -675,7 +678,8 @@ func (r *ProviderRecheck) syncAccessGroup(ctx context.Context, tx pgx.Tx, identi
 		fresh = membershipFromResponse(account.GetGroupMembership())
 	}
 	_, event := syncProviderAccessGroup(ctx, tx, user, groupSyncInput{
-		InstallationID: identity.InstallationID, IdentityID: identity.ID, Fresh: fresh, Method: "recheck"})
+		InstallationID: identity.InstallationID, IdentityID: identity.ID, Fresh: fresh, Method: "recheck",
+		Refused: isRefusal(checkStatus)})
 	if event != nil {
 		out.audit = append(out.audit, *event)
 		out.scopeChanged = true
@@ -1068,7 +1072,9 @@ func checkStatusOf(value pluginv1.CheckAccountStatus) string {
 // not applied over it (ResolveInput.AnswerFence). An answer that decides
 // nothing takes none, so it refuses no sign-in, and neither does a pending
 // refusal applied again: it keeps the value it took when the provider gave
-// it (recordPendingRefusal).
+// it (recordPendingRefusal). A refusal also clears the recorded group
+// membership, under its own sequence value: the provider no longer vouches
+// for the person, so the groups it reported before grant nothing.
 func recordIdentityCheck(ctx context.Context, db dbQuerier, id int64, checkStatus string, account *pluginv1.AuthenticateResponse) error {
 	if checkStatus != CheckStatusActive || account == nil {
 		account = &pluginv1.AuthenticateResponse{}
@@ -1084,6 +1090,10 @@ func recordIdentityCheck(ctx context.Context, db dbQuerier, id int64, checkStatu
 			email = COALESCE(NULLIF($5, ''), email),
 			display_name = COALESCE(NULLIF($6, ''), display_name),
 			pending_refusal = CASE WHEN $2 IN ('unavailable', 'unsupported') THEN pending_refusal ELSE '' END,
+			group_membership = CASE WHEN $2 = ANY($7) THEN NULL ELSE group_membership END,
+			group_membership_source = CASE WHEN $2 = ANY($7) THEN '' ELSE group_membership_source END,
+			group_membership_seen_at = CASE WHEN $2 = ANY($7) THEN NULL ELSE group_membership_seen_at END,
+			group_membership_seq = CASE WHEN $2 = ANY($7) THEN `+answerSeq+` ELSE group_membership_seq END,
 			answer_seq = CASE WHEN $2 IN ('unavailable', 'unsupported') OR pending_refusal = $2
 				THEN answer_seq ELSE `+answerSeq+` END,
 			updated_at = NOW()

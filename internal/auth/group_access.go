@@ -32,6 +32,10 @@ const (
 	groupReasonNoMatch = "no_match"
 	groupReasonStale   = "stale"
 	groupReasonUnknown = "unknown"
+	// The provider refused the account on re-check.
+	groupReasonRefused = "refused"
+	// The rules no longer assign: the account goes where a release puts it.
+	groupReasonReleased = "provider_released"
 )
 
 // groupMapping is one sign-in provider's access-group mapping.
@@ -159,6 +163,13 @@ type groupSyncInput struct {
 	FreshSeq int64
 	// Method is the audit method: sign_in, recheck or sweep.
 	Method string
+	// Refused: the provider refused the account (disabled, not found, not
+	// permitted). It no longer vouches for the person, so the account gets
+	// the fallback group whatever membership was recorded.
+	Refused bool
+	// CreatedInFallback: the sign-in created the account in the fallback
+	// group of the mapping it read without a lock (createAccount).
+	CreatedInFallback bool
 }
 
 // groupMembershipRequired reports whether the identity's account takes its
@@ -242,32 +253,37 @@ func applyProviderAccessGroup(ctx context.Context, tx pgx.Tx, user *models.User,
 		}
 	}
 	m, err := loadGroupMapping(ctx, tx, in.InstallationID, true)
-	if err != nil || !m.assigns() {
+	if err != nil || m == nil {
 		return nil, nil, err
 	}
-	maxAge, err := absoluteSessionAge(ctx, tx)
-	if err != nil {
-		return nil, nil, err
-	}
-	currentSource := ""
+	var decision groupDecision
 	switch {
-	case membership == nil:
-	case fresh:
-		currentSource = membership.Source
-	case membership.Source != m.Source:
-		if currentSource, err = providerCurrentSource(ctx, tx, in.InstallationID); err != nil {
+	case !m.assigns() && in.CreatedInFallback:
+		// The account was created in the fallback group of the mapping as
+		// the sign-in read it. The rules stopped assigning since, and their
+		// release may have finished before this account committed, so put
+		// it where the release puts every account: the current fallback.
+		decision = groupDecision{GroupID: m.FallbackGroupID, Reason: groupReasonReleased}
+	case !m.assigns():
+		return nil, nil, nil
+	case in.Refused:
+		decision = groupDecision{GroupID: m.FallbackGroupID, Reason: groupReasonRefused}
+	default:
+		if decision, err = decideRecorded(ctx, tx, m, in.InstallationID, membership, seenAt, fresh, now); err != nil {
 			return nil, nil, err
 		}
-	}
-	decision := decideForMapping(m, membership, seenAt, now, maxAge, currentSource)
-	if decision.Reason == groupReasonSourceChanged {
-		// The provider now reads groups from another namespace, so its ids
-		// can't be compared with the rules. Keep every group as it is until
-		// an administrator confirms the new source. An account the provider
-		// created meanwhile stays in the fallback group it was created in.
-		slog.WarnContext(ctx, "provider group source differs from the one the rules were written for; access groups are left as they are",
-			"component", "auth", auditInstallationID, in.InstallationID, auditUserID, user.ID)
-		return nil, nil, nil
+		if decision.Reason == groupReasonSourceChanged {
+			// The provider now reads groups from another namespace, so its
+			// ids can't be compared with the rules. Keep every group as it
+			// is until an administrator confirms the new source. An account
+			// the provider creates meanwhile gets the current fallback group.
+			slog.WarnContext(ctx, "provider group source differs from the one the rules were written for; access groups are left as they are",
+				"component", "auth", auditInstallationID, in.InstallationID, auditUserID, user.ID)
+			if !in.CreatedInFallback {
+				return nil, nil, nil
+			}
+			decision.GroupID = m.FallbackGroupID
+		}
 	}
 	if _, err := tx.Exec(ctx, `UPDATE users SET access_group_assignment_pending = false
 		WHERE id = $1 AND access_group_assignment_pending`, user.ID); err != nil {
@@ -291,6 +307,26 @@ func applyProviderAccessGroup(ctx context.Context, tx pgx.Tx, user *models.User,
 	return updated, &auditEvent{"access_group_changed", []any{
 		auditUserID, user.ID, auditInstallationID, in.InstallationID, "old_access_group_id", old,
 		"new_access_group_id", target, "rule_id", decision.RuleID, auditReason, decision.Reason, auditMethod, in.Method}}, nil
+}
+
+// decideRecorded is decideForMapping for the membership a sync applies, the
+// fresh one in the answer or the one recorded on the identity.
+func decideRecorded(ctx context.Context, tx pgx.Tx, m *groupMapping, installationID int, membership *GroupMembership, seenAt *time.Time, fresh bool, now time.Time) (groupDecision, error) {
+	maxAge, err := absoluteSessionAge(ctx, tx)
+	if err != nil {
+		return groupDecision{}, err
+	}
+	currentSource := ""
+	switch {
+	case membership == nil:
+	case fresh:
+		currentSource = membership.Source
+	case membership.Source != m.Source:
+		if currentSource, err = providerCurrentSource(ctx, tx, installationID); err != nil {
+			return groupDecision{}, err
+		}
+	}
+	return decideForMapping(m, membership, seenAt, now, maxAge, currentSource), nil
 }
 
 // releaseProviderAccessGroup moves an account whose access group the
@@ -433,7 +469,7 @@ func (r *AccountResolver) placeAccount(ctx context.Context, installationID int, 
 			return err
 		}
 		if m.releases() {
-			event, err = releaseProviderAccessGroup(ctx, tx, user, installationID, "provider_released")
+			event, err = releaseProviderAccessGroup(ctx, tx, user, installationID, groupReasonReleased)
 			return err
 		}
 		_, event = syncProviderAccessGroup(ctx, tx, user, groupSyncInput{InstallationID: installationID, IdentityID: identityID, Method: "sweep"})
@@ -556,12 +592,23 @@ func (r *AccountResolver) linkedAccounts(ctx context.Context, installationID int
 	return targets, nil
 }
 
-// RequestGroupRecheck makes the scheduled pass re-check every
-// provider-managed identity at the installation on its next run, after the
-// rules or the switch changed, rather than at each account's own interval.
-func (r *AccountResolver) RequestGroupRecheck(ctx context.Context, installationID int) error {
-	if _, err := r.pool.Exec(ctx, `UPDATE plugin_auth_identities i SET last_checked_at = NULL
-		WHERE i.plugin_installation_id = $1 AND `+groupManagedIdentitySQL, installationID); err != nil {
+// requestGroupRecheck makes the next scheduled pass ask the provider about
+// the identities of unpinned user accounts at installationID (every
+// installation when 0), only those of userIDs when not nil, rather than at
+// each account's own interval. It runs in the transaction that hands the
+// accounts to the rules, so the request commits with the change. Only
+// identities at an installation whose mapping is on count, unless turningOn:
+// a save that turns the mapping on asks before it takes the mapping row,
+// because a sign-in holds its identity row when it takes that row.
+func requestGroupRecheck(ctx context.Context, tx pgx.Tx, installationID int, userIDs []int, turningOn bool) error {
+	if _, err := tx.Exec(ctx, `UPDATE plugin_auth_identities SET last_checked_at = NULL WHERE id IN (
+		SELECT i.id FROM plugin_auth_identities i JOIN users u ON u.id = i.user_id
+		WHERE u.role = 'user' AND NOT u.access_group_pinned
+			AND ($1::int = 0 OR i.plugin_installation_id = $1)
+			AND ($2::int[] IS NULL OR i.user_id = ANY($2))
+			AND ($3 OR EXISTS (SELECT 1 FROM plugin_auth_group_mappings gm
+				WHERE gm.plugin_installation_id = i.plugin_installation_id AND gm.state = 'on'))
+		ORDER BY i.id FOR UPDATE OF i)`, installationID, userIDs, turningOn); err != nil {
 		return fmt.Errorf("requesting a provider re-check: %w", err)
 	}
 	return nil

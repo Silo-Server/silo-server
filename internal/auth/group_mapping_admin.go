@@ -202,9 +202,10 @@ func (r *AccountResolver) GroupMapping(ctx context.Context, installationID int) 
 
 // SaveGroupMapping replaces an installation's mapping when in.Revision is
 // still current. Turning it off moves every account it placed to the
-// fallback group before returning; saving it on applies the rules to
-// accounts with a recorded membership now and asks the provider about every
-// managed account at the next scheduled pass. Errors:
+// fallback group before returning; saving it on asks the provider about
+// every managed account at the next scheduled pass, in the same
+// transaction, and applies the rules to accounts with a recorded membership
+// after it commits. Errors:
 // plugins.ErrInstallationNotFound, ErrGroupMappingRevision,
 // ErrGroupMembershipUnsupported, ErrGroupMappingProviderInactive,
 // ErrGroupMappingReleasing, *GroupMappingValidationError.
@@ -232,6 +233,13 @@ func (r *AccountResolver) SaveGroupMapping(ctx context.Context, installationID i
 		}
 		if !supported {
 			return ErrGroupMembershipUnsupported
+		}
+		if in.Enabled {
+			// Before the mapping row, which a sign-in takes while it holds
+			// its identity row. A save that fails below rolls this back.
+			if err := requestGroupRecheck(ctx, tx, installationID, nil, true); err != nil {
+				return err
+			}
 		}
 		var revision int64
 		previous = GroupMappingOff
@@ -372,13 +380,11 @@ func requireAccessGroups(ctx context.Context, tx pgx.Tx, in GroupMappingInput) e
 
 // applyGroupMapping places the installation's managed accounts (only
 // userIDs when not nil) that have a recorded membership, so a saved rule
-// takes effect without waiting for each person's next sign-in, and asks the
-// provider about every one of them at the next scheduled pass. An account
-// with no recorded membership keeps its group until the provider answers.
+// takes effect without waiting for each person's next sign-in. The change
+// that handed the accounts to the rules already asked the provider about
+// them (requestGroupRecheck); an account with no recorded membership keeps
+// its group until the provider answers.
 func (r *AccountResolver) applyGroupMapping(ctx context.Context, installationID int, userIDs []int) error {
-	if err := r.requestRecheck(ctx, installationID, userIDs); err != nil {
-		return err
-	}
 	extra, args := "i.group_membership_seen_at IS NOT NULL", []any(nil)
 	if userIDs != nil {
 		extra, args = extra+" AND i.user_id = ANY($2)", []any{userIDs}
@@ -391,18 +397,6 @@ func (r *AccountResolver) applyGroupMapping(ctx context.Context, installationID 
 		if _, err := r.placeAccount(ctx, installationID, t.identityID, t.userID); err != nil {
 			return err
 		}
-	}
-	return nil
-}
-
-// requestRecheck is RequestGroupRecheck narrowed to userIDs when not nil.
-func (r *AccountResolver) requestRecheck(ctx context.Context, installationID int, userIDs []int) error {
-	if userIDs == nil {
-		return r.RequestGroupRecheck(ctx, installationID)
-	}
-	if _, err := r.pool.Exec(ctx, `UPDATE plugin_auth_identities i SET last_checked_at = NULL
-		WHERE i.plugin_installation_id = $1 AND i.user_id = ANY($2) AND `+groupManagedIdentitySQL, installationID, userIDs); err != nil {
-		return fmt.Errorf("requesting a provider re-check: %w", err)
 	}
 	return nil
 }
@@ -517,9 +511,10 @@ const currentSourceSQL = `COALESCE((SELECT group_membership_source FROM plugin_a
 			ORDER BY group_membership_seen_at DESC NULLS LAST, id DESC LIMIT 1), '')`
 
 // AdoptGroupMappingAccounts hands the access group of the listed user
-// accounts linked to the installation to its rules: it unpins them, applies
-// the rules to those with a recorded membership, and asks the provider about
-// all of them at the next scheduled pass. It returns how many it unpinned.
+// accounts linked to the installation to its rules: it unpins them and asks
+// the provider about all of them at the next scheduled pass in one
+// transaction, then applies the rules to those with a recorded membership.
+// It returns how many it unpinned.
 // The rules apply to every listed account that is unpinned, so a repeat
 // finishes an adoption whose application failed. Errors:
 // plugins.ErrInstallationNotFound.
@@ -531,16 +526,28 @@ func (r *AccountResolver) AdoptGroupMappingAccounts(ctx context.Context, install
 	if !exists {
 		return 0, plugins.ErrInstallationNotFound
 	}
-	rows, err := r.pool.Query(ctx, `UPDATE users u SET access_group_pinned = false, updated_at = NOW()
-		WHERE u.id = ANY($2) AND u.role = 'user' AND u.access_group_pinned
-			AND EXISTS (SELECT 1 FROM plugin_auth_identities i WHERE i.user_id = u.id AND i.plugin_installation_id = $1)
-		RETURNING u.id`, installationID, userIDs)
+	var adopted []int
+	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		// Account rows before identity rows, as a sign-in takes them.
+		if err := lockAccessGroups(ctx, tx); err != nil {
+			return err
+		}
+		rows, err := tx.Query(ctx, `UPDATE users SET access_group_pinned = false, updated_at = NOW()
+			WHERE id IN (SELECT u.id FROM users u
+				WHERE u.id = ANY($2) AND u.role = 'user' AND u.access_group_pinned
+					AND EXISTS (SELECT 1 FROM plugin_auth_identities i WHERE i.user_id = u.id AND i.plugin_installation_id = $1)
+				ORDER BY u.id FOR UPDATE)
+			RETURNING id`, installationID, userIDs)
+		if err != nil {
+			return fmt.Errorf("adopting accounts: %w", err)
+		}
+		if adopted, err = pgx.CollectRows(rows, pgx.RowTo[int]); err != nil {
+			return fmt.Errorf("adopting accounts: %w", err)
+		}
+		return requestGroupRecheck(ctx, tx, installationID, userIDs, false)
+	})
 	if err != nil {
-		return 0, fmt.Errorf("adopting accounts: %w", err)
-	}
-	adopted, err := pgx.CollectRows(rows, pgx.RowTo[int])
-	if err != nil {
-		return 0, fmt.Errorf("adopting accounts: %w", err)
+		return 0, err
 	}
 	for _, id := range adopted {
 		auditAuthEvent(ctx, "access_group_pin_changed", auditUserID, id, auditInstallationID, installationID, "pinned", false, auditMethod, "adopt")
@@ -613,20 +620,34 @@ func (r *AccountResolver) AccountGroupManagement(ctx context.Context, userID int
 // SetAccessGroupPinned pins an account's access group to what an
 // administrator set, or hands it back to its sign-in provider's rules, which
 // then apply at once when the provider has reported the account's groups and
-// otherwise at the next scheduled pass. Unpinning an unpinned account applies
-// the rules again, so a repeat finishes one whose application failed.
-// Errors: ErrNotFound.
+// otherwise at the next scheduled pass, which the unpin asks for in its own
+// transaction. Unpinning an unpinned account applies the rules again, so a
+// repeat finishes one whose application failed. Errors: ErrNotFound.
 func (r *AccountResolver) SetAccessGroupPinned(ctx context.Context, userID int, pinned bool) (AccountGroupManagement, error) {
-	tag, err := r.pool.Exec(ctx, `UPDATE users SET access_group_pinned = $2, updated_at = NOW()
-		WHERE id = $1 AND access_group_pinned <> $2`, userID, pinned)
+	var changed bool
+	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		if err := lockAccessGroups(ctx, tx); err != nil {
+			return err
+		}
+		tag, err := tx.Exec(ctx, `UPDATE users SET access_group_pinned = $2, updated_at = NOW()
+			WHERE id = $1 AND access_group_pinned <> $2`, userID, pinned)
+		if err != nil {
+			return fmt.Errorf("changing the access group pin: %w", err)
+		}
+		changed = tag.RowsAffected() > 0
+		if pinned {
+			return nil
+		}
+		return requestGroupRecheck(ctx, tx, 0, []int{userID}, false)
+	})
 	if err != nil {
-		return AccountGroupManagement{}, fmt.Errorf("changing the access group pin: %w", err)
+		return AccountGroupManagement{}, err
 	}
 	current, err := r.AccountGroupManagement(ctx, userID)
 	if err != nil {
 		return current, err
 	}
-	if tag.RowsAffected() > 0 {
+	if changed {
 		attrs := []any{auditUserID, userID, "pinned", pinned, auditMethod, "pin"}
 		if current.Provider != nil {
 			attrs = append(attrs, auditInstallationID, current.Provider.InstallationID)

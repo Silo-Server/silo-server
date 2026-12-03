@@ -217,7 +217,15 @@ from the mapping, or unpinning on the account page.
 
 **Applying.** The rules run after the role sync at every sign-in, at account
 creation, and at every re-check answer whatever its status, so a lapsed
-membership drops the account even when the provider stops answering. The
+membership drops the account even when the provider stops answering. A
+refusal on re-check (`DISABLED`, `NOT_FOUND`, `NOT_PERMITTED`) moves the
+account to the fallback group at once (audit reason `refused`) and clears its
+recorded membership in the same savepoint as the revocation. The provider no
+longer vouches for the person, and an account that can also sign in with a
+password would otherwise keep a provider-granted tier until the membership
+aged out; with the membership cleared, no later `UNAVAILABLE` answer or sweep
+restores it. `UNAVAILABLE` and `UNSUPPORTED` answers leave the recorded
+membership to age. The
 membership in the answer is recorded on the identity
 (`plugin_auth_identities.group_membership`, `_source`, `_seen_at`) under the
 same answer fence as the role (`group_membership_seq`), so an older answer
@@ -231,7 +239,11 @@ group write runs in its own savepoint. If it fails, the account is marked
 `access_group_assignment_pending` and the sign-in or re-check still commits.
 While the mapping assigns, the provider creates an account directly in the
 fallback group, so a first sync that fails leaves it there, not in the server
-default.
+default. That read takes no lock; the sync re-reads the mapping FOR SHARE, and
+if the rules stopped assigning in between (turned off, or the provider
+disabled) it moves the new account to the mapping's current fallback group,
+where the release, which could not see the uncommitted account, puts every
+other one.
 A change bumps the account's access policy revision, is audited, and notifies
 per-account caches after commit.
 
@@ -244,7 +256,12 @@ account, or unpinning one applies the rules at once to accounts with a
 recorded membership, and clears `last_checked_at` so the next pass asks the
 provider about the rest. The pass doesn't re-check an account that can also
 sign in with a password and whose provider answered `UNSUPPORTED`; it gets its
-group at its next sign-in through the provider.
+group at its next sign-in through the provider. The `last_checked_at` clear
+commits in the transaction that saves the mapping, unpins the account or
+adopts it, so an interruption after that commit can't drop the request; the
+immediate application from recorded membership runs after the commit. A save
+clears it before it takes the mapping row, because a sign-in holds its
+identity row when it takes that row.
 
 **Release.** Turning the mapping off, disabling the provider's sign-in
 binding, or disabling the installation releases the mapping. The disables
@@ -275,7 +292,10 @@ or fallback is refused, naming the plugin (409). A backup restore carries the
 mappings and rules but turns every mapping off, lists them in the restore
 report, and clears the carried membership snapshots. An account pinned on the
 live server stays pinned (a stricter flag). An administrator turns
-each mapping back on after checking it. Declarative provisioning doesn't
+each mapping back on after checking it. Rolling the migration back first moves
+every unpinned user account linked to an installation whose mapping is `on`
+or `releasing` to that mapping's fallback group, so no provider-granted group
+outlives the tables that track it. Declarative provisioning doesn't
 manage mappings; a provisioning pass that disables a binding leaves the
 release to the hourly sweep.
 
