@@ -261,6 +261,8 @@ func (a *Analyzer) analyzeCreditsGroup(ctx context.Context, group candidateGroup
 			}
 			continue
 		}
+		// The roll starts on the release's own chapter edge when it has one.
+		segment = a.snapCreditsStart(candidate, segment, limits)
 		found++
 		if !a.patchCredits(ctx, candidate, segment, &summary) {
 			continue
