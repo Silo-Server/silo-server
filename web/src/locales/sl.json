@@ -88819,18 +88819,6 @@
       "value": "Poskusno. Že vnaprej sestavi celoten seznam predvajanja za kopiranje videa na podlagi ključnih sličic, namesto da bi ga dopolnjeval med predvajanjem. Pomaga preprečiti zamrzovanje brskalnika Safari sredi predvajanja; previjanje daleč naprej znova začne kopiranje od tam."
     }
   ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTS": [
-    {
-      "type": 0,
-      "value": "Popolni seznami predvajanja za kopirani video v MPEG-TS"
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTSDescription": [
-    {
-      "type": 0,
-      "value": "Eksperimentalno. Enako velja za video, ki ga Silo kopira v format MPEG-TS, ki ga predvaja aplikacija Roku. Roku nato začne predvajanje na začetku namesto nekaj sekund pozneje."
-    }
-  ],
   "web.admin.settings.playback.transcoding.dir": [
     {
       "type": 0,

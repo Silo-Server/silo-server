@@ -81434,18 +81434,6 @@
       "value": "Eksperimentalno. Unaprijed izrađuje potpuni popis za reprodukciju za kopirani videozapis prema ključnim sličicama umjesto da ga proširuje tijekom reprodukcije. Pomaže spriječiti zamrzavanje Safarija usred reprodukcije; premotavanje daleko unaprijed ponovno pokreće kopiranje od tog mjesta."
     }
   ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTS": [
-    {
-      "type": 0,
-      "value": "Potpuni popisi za reprodukciju kopiranog videa u MPEG-TS-u"
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTSDescription": [
-    {
-      "type": 0,
-      "value": "Eksperimentalno. Isto, ali za video koji Silo kopira u MPEG-TS, a koji reproducira aplikacija Roku. Roku tada počinje od samog početka umjesto nekoliko sekundi kasnije."
-    }
-  ],
   "web.admin.settings.playback.transcoding.dir": [
     {
       "type": 0,

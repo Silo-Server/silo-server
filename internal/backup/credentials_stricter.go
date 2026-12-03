@@ -94,6 +94,11 @@ var stricterFlags = func() []stricterFlag {
 			describe: `format('account %s kept without password sign-in', t.username)`, rollsBack: whyAccountsRollBack},
 		{table: tableUsers, column: "password_change_required", stricter: true, key: accountKey, scope: everyRow,
 			describe: `format('account %s still must change its password', t.username)`},
+		// An account an administrator pinned since the backup keeps the pin,
+		// so turning a sign-in provider's group rules back on after the
+		// restore doesn't move it.
+		{table: tableUsers, column: "access_group_pinned", stricter: true, key: accountKey, scope: everyRow,
+			describe: `format('account %s keeps the access group an administrator set', t.username)`},
 		// Plugins run as the server: one an admin turned off stays off (its
 		// carried sign-in links then sign no one in), and one removed since
 		// the backup comes back off. Nothing a restore does turns one on.
@@ -282,6 +287,7 @@ var restoredFlagColumns = map[string]string{
 	"user_watch_progress.completed":                           whyHistory,
 	"user_watch_progress.hide_from_continue":                  "a Home preference",
 	"user_watch_progress.last_hdr":                            whyHistory,
+	"users.access_group_assignment_pending":                   "a retry marker for the provider access-group sweep, which acts only while a mapping is on, and every mapping is restored turned off (pauseGroupMappings)",
 	"users.is_owner":                                          "exactly one owner; the credential carry refuses keys of an account with more authority",
 }
 

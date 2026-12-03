@@ -66705,18 +66705,6 @@
       "value": "Percubaan. Membina senarai main salinan video penuh dari awal menggunakan bingkai utama dan bukannya menambahnya semasa main balik. Membantu menghalang Safari daripada membeku di pertengahan main balik; melompat jauh ke hadapan akan memulakan semula penyalinan dari kedudukan itu."
     }
   ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTS": [
-    {
-      "type": 0,
-      "value": "Senarai main lengkap untuk video yang disalin dalam MPEG-TS"
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTSDescription": [
-    {
-      "type": 0,
-      "value": "Eksperimen. Sama juga untuk video yang disalin oleh Silo ke dalam MPEG-TS, yang dimainkan oleh apl Roku. Roku kemudian bermula dari awal, bukan beberapa saat selepas permulaan."
-    }
-  ],
   "web.admin.settings.playback.transcoding.dir": [
     {
       "type": 0,

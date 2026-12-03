@@ -89687,18 +89687,6 @@
       "value": "Eksperimentinė funkcija. Iš anksto pagal pagrindinius kadrus sukuria visą vaizdo kopijavimo grojaraštį, o ne pildo jį atkūrimo metu. Padeda išvengti „Safari“ strigimo atkūrimo viduryje; persukus toli į priekį, kopijavimas pradedamas iš naujo nuo tos vietos."
     }
   ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTS": [
-    {
-      "type": 0,
-      "value": "Pilni grojaraščiai kopijuojamam vaizdo įrašui MPEG-TS formatu"
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTSDescription": [
-    {
-      "type": 0,
-      "value": "Eksperimentinis nustatymas. Tas pats taikoma vaizdo įrašams, kuriuos „Silo“ kopijuoja į MPEG-TS – šį formatą leidžia „Roku“ programa. Tada „Roku“ pradeda leisti nuo pradžios, o ne nuo kelių sekundžių."
-    }
-  ],
   "web.admin.settings.playback.transcoding.dir": [
     {
       "type": 0,

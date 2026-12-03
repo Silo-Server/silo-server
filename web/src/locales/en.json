@@ -74016,18 +74016,6 @@
       "value": "Experimental. Builds the full video-copy playlist up front from keyframes instead of growing it during playback. Helps stop Safari freezing mid-play; seeking far ahead restarts copying from there."
     }
   ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTS": [
-    {
-      "type": 0,
-      "value": "Complete playlists for copied video in MPEG-TS"
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTSDescription": [
-    {
-      "type": 0,
-      "value": "Experimental. The same for video Silo copies into MPEG-TS, which the Roku app plays. Roku then starts at the beginning instead of several seconds in."
-    }
-  ],
   "web.admin.settings.playback.transcoding.dir": [
     {
       "type": 0,

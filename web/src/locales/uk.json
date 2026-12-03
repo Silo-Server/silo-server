@@ -88803,18 +88803,6 @@
       "value": "Експериментально. Заздалегідь формує повний плейлист копіювання відео за ключовими кадрами замість його розширення під час відтворення. Допомагає запобігти зависанню Safari посередині відтворення; перемотування значно вперед перезапускає копіювання з цього місця."
     }
   ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTS": [
-    {
-      "type": 0,
-      "value": "Повні списки відтворення для скопійованого відео в MPEG-TS"
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTSDescription": [
-    {
-      "type": 0,
-      "value": "Експериментально. Те саме для відео, яке Silo копіює в MPEG-TS – формат, що його відтворює застосунок Roku. Тоді Roku починає відтворення з самого початку, а не через кілька секунд від нього."
-    }
-  ],
   "web.admin.settings.playback.transcoding.dir": [
     {
       "type": 0,

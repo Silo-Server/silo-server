@@ -67423,18 +67423,6 @@
       "value": "實驗性功能。事先根據關鍵影格建立完整的影片複製播放清單，而非在播放過程中逐步擴充。有助於防止 Safari 播放到一半凍結；大幅往後跳轉時會從該位置重新開始複製。"
     }
   ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTS": [
-    {
-      "type": 0,
-      "value": "MPEG-TS 複製影片的完整播放清單"
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTSDescription": [
-    {
-      "type": 0,
-      "value": "實驗性功能。對 Silo 複製為 MPEG-TS 的影片套用相同設定，Roku App 播放的就是此格式。如此一來，Roku 會從開頭開始播放，而不是從幾秒後才開始。"
-    }
-  ],
   "web.admin.settings.playback.transcoding.dir": [
     {
       "type": 0,

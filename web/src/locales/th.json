@@ -67769,18 +67769,6 @@
       "value": "ทดลองใช้ สร้างเพลย์ลิสต์คัดลอกวิดีโอแบบเต็มตั้งแต่ต้นจากคีย์เฟรมแทนการค่อย ๆ เพิ่มระหว่างเล่น ช่วยไม่ให้ Safari ค้างกลางคัน การกรอไปข้างหน้าไกล ๆ จะเริ่มคัดลอกใหม่จากตำแหน่งนั้น"
     }
   ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTS": [
-    {
-      "type": 0,
-      "value": "เพลย์ลิสต์ที่สมบูรณ์สำหรับวิดีโอที่คัดลอกในรูปแบบ MPEG-TS"
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTSDescription": [
-    {
-      "type": 0,
-      "value": "อยู่ระหว่างทดลอง ทำงานแบบเดียวกันสำหรับวิดีโอที่ Silo คัดลอกเป็น MPEG-TS ซึ่งเป็นรูปแบบที่แอป Roku ใช้เล่น จากนั้น Roku จะเริ่มเล่นตั้งแต่ต้นแทนที่จะเริ่มหลังจากผ่านไปหลายวินาที"
-    }
-  ],
   "web.admin.settings.playback.transcoding.dir": [
     {
       "type": 0,

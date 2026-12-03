@@ -81062,18 +81062,6 @@
       "value": "Expérimental. Crée d’emblée la liste de lecture complète de la copie vidéo à partir des images clés au lieu de l’allonger pendant la lecture. Aide à éviter que Safari ne se fige en cours de lecture ; avancer loin dans la lecture relance la copie à partir de ce point."
     }
   ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTS": [
-    {
-      "type": 0,
-      "value": "Playlists complètes pour la vidéo copiée en MPEG-TS"
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTSDescription": [
-    {
-      "type": 0,
-      "value": "Expérimental. Même fonctionnement pour la vidéo que Silo copie en MPEG-TS, le format lu par l’app Roku. Roku démarre alors au début plutôt que plusieurs secondes plus loin."
-    }
-  ],
   "web.admin.settings.playback.transcoding.dir": [
     {
       "type": 0,

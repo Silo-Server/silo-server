@@ -73928,18 +73928,6 @@
       "value": "Eksperimentel. Opbygger hele playlisten til videokopiering på forhånd ud fra keyframes i stedet for at udvide den under afspilning. Hjælper med at forhindre, at Safari fryser midt i afspilningen; spoling langt frem genstarter kopieringen derfra."
     }
   ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTS": [
-    {
-      "type": 0,
-      "value": "Komplette afspilningslister for kopieret video i MPEG-TS"
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTSDescription": [
-    {
-      "type": 0,
-      "value": "Eksperimentel. Det samme for video, Silo kopierer til MPEG-TS, formatet som Roku-appen afspiller. Roku starter så fra begyndelsen i stedet for flere sekunder inde."
-    }
-  ],
   "web.admin.settings.playback.transcoding.dir": [
     {
       "type": 0,

@@ -81386,18 +81386,6 @@
       "value": "Experimental. Gera a playlist completa de cópia de vídeo antecipadamente a partir dos quadros-chave em vez de ampliá-la durante a reprodução. Ajuda a evitar que o Safari trave no meio da reprodução; avançar muito à frente reinicia a cópia a partir desse ponto."
     }
   ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTS": [
-    {
-      "type": 0,
-      "value": "Playlists completas para vídeo copiado em MPEG-TS"
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTSDescription": [
-    {
-      "type": 0,
-      "value": "Experimental. Faz o mesmo para o vídeo que o Silo copia em MPEG-TS, formato reproduzido pelo app do Roku. Assim, o Roku começa do início em vez de vários segundos depois."
-    }
-  ],
   "web.admin.settings.playback.transcoding.dir": [
     {
       "type": 0,

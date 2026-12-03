@@ -73636,18 +73636,6 @@
       "value": "प्रयोगात्मक। प्लेबैक के दौरान बढ़ाने के बजाय कीफ़्रेम से शुरू में ही पूरी वीडियो-कॉपी प्लेलिस्ट बनाता है। इससे Safari को बीच में अटकने से रोकने में मदद मिलती है; काफ़ी आगे जाने पर कॉपी वहीं से फिर से शुरू होती है।"
     }
   ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTS": [
-    {
-      "type": 0,
-      "value": "MPEG-TS में कॉपी किए गए वीडियो के लिए पूरी प्लेलिस्ट"
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTSDescription": [
-    {
-      "type": 0,
-      "value": "प्रयोगात्मक। यही सेटिंग, उस वीडियो के लिए जिसे Silo MPEG-TS में कॉपी करता है, जिसे Roku ऐप चलाता है। इसके बाद Roku वीडियो को कई सेकंड बाद से नहीं, बल्कि शुरू से चलाता है।"
-    }
-  ],
   "web.admin.settings.playback.transcoding.dir": [
     {
       "type": 0,

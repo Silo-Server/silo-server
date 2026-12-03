@@ -31,6 +31,7 @@ import { FieldGroup } from "./FieldGroup";
 import { LocalPasswordOffDialog, type LocalPasswordOffContext } from "./LocalPasswordOffDialog";
 import { SettingField, SettingFieldStatus } from "./SettingField";
 import { NetworkSignInSection } from "./NetworkSignInSection";
+import { ProviderGroupMappingSection } from "./ProviderGroupMappingSection";
 import { SignInProviderSlot } from "./SignInProviderSlot";
 import { useSignInProviderDrafts } from "./useSignInProviderDrafts";
 
@@ -116,7 +117,10 @@ export default function SignInSettings() {
   // sign-in never matches by email). Without one installed it is noise, but it
   // stays while the installations are unknown or while it is on, saved or
   // staged, so nothing set is ever out of reach.
-  const primaryInstalled = primarySignInInstallations(installations.data).length > 0;
+  const primaries = primarySignInInstallations(installations.data);
+  const primaryInstalled = primaries.length > 0;
+  // Group rules belong to the provider that is on, or the only one installed.
+  const mappedProvider = activeProvider ?? (primaries.length === 1 ? primaries[0] : undefined);
 
   // What turning passwords off would be saved with: staged values win.
   function localOffContext(): LocalPasswordOffContext {
@@ -413,6 +417,10 @@ export default function SignInSettings() {
             />
           ) : null}
         </FieldGroup>
+
+        {mappedProvider ? (
+          <ProviderGroupMappingSection key={mappedProvider.id} installation={mappedProvider} />
+        ) : null}
 
         <NetworkSignInSection installations={installations.data} />
 

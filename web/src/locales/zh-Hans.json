@@ -67273,18 +67273,6 @@
       "value": "实验性功能。根据关键帧预先生成完整的视频复制播放列表，而不是在播放过程中逐步增长。有助于防止Safari在播放中途卡住；大幅向前拖动时会从该位置重新开始复制。"
     }
   ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTS": [
-    {
-      "type": 0,
-      "value": "为MPEG-TS中的复制视频生成完整播放列表"
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTSDescription": [
-    {
-      "type": 0,
-      "value": "实验性功能。对Silo复制为MPEG-TS（Roku应用播放的格式）的视频执行相同操作。这样Roku会从开头开始播放，而不是从几秒之后开始。"
-    }
-  ],
   "web.admin.settings.playback.transcoding.dir": [
     {
       "type": 0,

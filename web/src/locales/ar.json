@@ -101539,18 +101539,6 @@
       "value": "تجريبي. يبني قائمة تشغيل نسخ الفيديو الكاملة مسبقًا من الإطارات المفتاحية بدلًا من توسيعها أثناء التشغيل. يساعد على منع تجمّد Safari في منتصف التشغيل؛ ويعيد التنقل بعيدًا إلى الأمام بدء النسخ من تلك النقطة."
     }
   ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTS": [
-    {
-      "type": 0,
-      "value": "قوائم تشغيل كاملة للفيديو المنسوخ بتنسيق MPEG-TS"
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTSDescription": [
-    {
-      "type": 0,
-      "value": "تجريبي. الإعداد نفسه للفيديو الذي ينسخه Silo إلى MPEG-TS، وهو ما يشغّله تطبيق Roku. عندها يبدأ Roku التشغيل من البداية بدلًا من بعد عدة ثوانٍ."
-    }
-  ],
   "web.admin.settings.playback.transcoding.dir": [
     {
       "type": 0,

@@ -82505,18 +82505,6 @@
       "value": "Eksperimentāls. Jau sākumā no atslēgkadriem izveido pilnu kopētā video atskaņošanas sarakstu, nevis papildina to atskaņošanas laikā. Palīdz novērst Safari sasalšanu atskaņošanas vidū; pārtīšana tālu uz priekšu sāk kopēšanu no jauna no šīs vietas."
     }
   ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTS": [
-    {
-      "type": 0,
-      "value": "Pilni atskaņošanas saraksti kopētam video formātā MPEG-TS"
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTSDescription": [
-    {
-      "type": 0,
-      "value": "Eksperimentāli. Tas pats attiecībā uz video, ko Silo kopē formātā MPEG-TS, kuru atskaņo Roku lietotne. Tad Roku sāk atskaņot no paša sākuma, nevis vairākas sekundes pēc tā."
-    }
-  ],
   "web.admin.settings.playback.transcoding.dir": [
     {
       "type": 0,

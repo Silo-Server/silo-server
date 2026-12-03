@@ -89574,18 +89574,6 @@
       "value": "Funkcja eksperymentalna. Tworzy pełną playlistę kopiowanego wideo od razu na podstawie klatek kluczowych zamiast rozszerzać ją w trakcie odtwarzania. Pomaga zapobiegać zawieszaniu się Safari podczas odtwarzania; przewinięcie daleko do przodu uruchamia kopiowanie od tego miejsca."
     }
   ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTS": [
-    {
-      "type": 0,
-      "value": "Pełne playlisty dla kopiowanego wideo w MPEG-TS"
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTSDescription": [
-    {
-      "type": 0,
-      "value": "Eksperymentalne. To samo dla wideo, które Silo kopiuje do formatu MPEG-TS, odtwarzanego przez aplikację Roku. Urządzenie Roku zaczyna wtedy odtwarzanie od początku, a nie kilka sekund później."
-    }
-  ],
   "web.admin.settings.playback.transcoding.dir": [
     {
       "type": 0,

@@ -74004,18 +74004,6 @@
       "value": "Kokeellinen. Muodostaa kopioidun videon koko soittolistan etukäteen avainkuvista sen sijaan, että sitä kasvatettaisiin toiston aikana. Auttaa estämään Safarin jäätymisen kesken toiston; kelaaminen pitkälle eteenpäin aloittaa kopioinnin uudelleen siitä kohdasta."
     }
   ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTS": [
-    {
-      "type": 0,
-      "value": "Täydelliset soittolistat MPEG-TS-muotoon kopioidulle videolle"
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTSDescription": [
-    {
-      "type": 0,
-      "value": "Kokeellinen. Sama videolle, jonka Silo kopioi MPEG-TS-muotoon, jota Roku-sovellus toistaa. Roku aloittaa tällöin toiston alusta eikä useita sekunteja myöhemmästä kohdasta."
-    }
-  ],
   "web.admin.settings.playback.transcoding.dir": [
     {
       "type": 0,
