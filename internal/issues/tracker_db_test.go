@@ -1123,6 +1123,60 @@ func TestWithdrawnDuringCreateWithNothingFiledGoesDB(t *testing.T) {
 	}
 }
 
+// A comment queued while the issue is being filed, by a transaction that
+// still holds the issue's lock when filing records it, is scheduled to go.
+func TestCommentQueuedWhileFilingIsScheduledDB(t *testing.T) {
+	tf := relayFixture(t)
+	ctx := t.Context()
+	a := tf.viewer(t, "a")
+	view, err := tf.svc.Create(ctx, a, tf.report(CategoryAudio))
+	if err != nil {
+		t.Fatal(err)
+	}
+	committed := make(chan error, 1)
+	tf.tracker.onCreate = func() {
+		tx, err := tf.pool.Begin(ctx)
+		if err != nil {
+			committed <- err
+			return
+		}
+		uid := a.UserID
+		act, err := tf.svc.store.insertActivity(ctx, tx, Activity{IssueID: view.Issue.ID, Kind: ActivityComment,
+			Audience: AudienceReport, ReportID: view.Report.ID, AuthorKind: AuthorReporter, AuthorUserID: &uid,
+			AuthorProfileID: a.ProfileID, Body: "Queued while filing"}, false)
+		if err == nil {
+			_, err = tf.svc.store.queueForTracker(ctx, tx, view.Issue.ID, act.ID, "", "")
+		}
+		if err != nil {
+			_ = tx.Rollback(ctx)
+			committed <- err
+			return
+		}
+		// Commit once the worker waits on the issue lock this transaction
+		// holds, so filing's write sees the comment only after its own
+		// statement started.
+		go func() {
+			for range 200 {
+				var waiting int
+				if err := tf.pool.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity
+					WHERE datname = current_database() AND wait_event_type = 'Lock'`).Scan(&waiting); err != nil || waiting > 0 {
+					break
+				}
+				time.Sleep(25 * time.Millisecond) //nolint:forbidigo // poll interval while waiting on observable state: the worker blocked on the issue lock
+			}
+			committed <- tx.Commit(ctx)
+		}()
+	}
+	tf.pass(t)
+	if err := <-committed; err != nil {
+		t.Fatal(err)
+	}
+	var due bool
+	if err := tf.pool.QueryRow(ctx, `SELECT next_message_at IS NOT NULL FROM media_issues WHERE id = $1`, view.Issue.ID).Scan(&due); err != nil || !due {
+		t.Fatalf("comment queued during filing scheduled: %v, %v; want it due", due, err)
+	}
+}
+
 // An issue in a category the tracker doesn't take stays in Silo, and a reopen
 // doesn't file it either.
 func TestExcludedCategoryStaysInSiloDB(t *testing.T) {

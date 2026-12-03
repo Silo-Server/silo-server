@@ -1873,6 +1873,7 @@
 ./internal/issues TestRestoredPendingPushIsSentDB
 ./internal/issues TestKeptStatusWithGenerationsFollowsLaterChangesDB
 ./internal/issues TestWithdrawnDuringCreateWithNothingFiledGoesDB
+./internal/issues TestCommentQueuedWhileFilingIsScheduledDB
 
 # Episode orders: a series without its own order merges providers by number, and
 # a refresh applies only the order it read, writes nothing of another order on

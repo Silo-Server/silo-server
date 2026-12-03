@@ -691,10 +691,14 @@ func (w *TrackerWorker) recordSent(ctx context.Context, b *boundConnection, c *c
 		tracker_namespace = $3, tracker_generation = $4, tracker_attempts = 0, tracker_create_attempted = false,
 		unsupported_since = NULL, missing_count = 0,
 		last_tracker_error = '', last_synced_at = now(),
-		next_tracker_at = CASE WHEN desired_status_gen > pushed_status_gen THEN now() ELSE NULL END,
-		next_message_at = CASE WHEN EXISTS (SELECT 1 FROM media_issue_tracker_outbox o
-			WHERE o.issue_id = i.id AND o.state = 'pending') THEN now() END`,
+		next_tracker_at = CASE WHEN desired_status_gen > pushed_status_gen THEN now() ELSE NULL END`,
 		externalID, externalURL, b.namespace, b.conn.Generation); err != nil {
+		return err
+	}
+	// Comments queued while the issue waited to be filed go now. This locks
+	// the issue before reading the queue, so it sees a comment whose
+	// transaction held the lock during the write above.
+	if err := w.rescheduleComments(ctx, c); err != nil {
 		return err
 	}
 	c.remoteSeen = StatusOpen
