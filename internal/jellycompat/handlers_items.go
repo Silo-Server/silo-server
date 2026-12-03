@@ -2390,8 +2390,8 @@ func withoutEpisodeType(query itemsQuery) itemsQuery {
 // series, so only the episode browse, which keeps to that parent, can match. A
 // collection keeps the named members, and the browse then matches them like
 // any other named items, member episodes of a smart collection included. A
-// lookup that asks for the collection's leaves also keeps the episodes of
-// member series. ok is false when no named item can match.
+// lookup that asks for the collection's leaves keeps the episodes of member
+// series in place of the series. ok is false when no named item can match.
 func (h *ItemsHandler) idsUnderParent(ctx context.Context, session *Session, query itemsQuery) (itemsQuery, bool, error) {
 	switch {
 	case len(query.specificIDs) == 0:
@@ -2416,6 +2416,9 @@ func (h *ItemsHandler) idsUnderParent(ctx context.Context, session *Session, que
 			isMember[id] = true
 		}
 		if err := h.addMemberSeriesEpisodes(ctx, session, query, isMember); err != nil {
+			return query, false, err
+		}
+		if err := h.dropFolderMembers(ctx, session, query, isMember); err != nil {
 			return query, false, err
 		}
 		query.specificIDs = slices.DeleteFunc(slices.Clone(query.specificIDs), func(id string) bool { return !isMember[id] })
@@ -2460,6 +2463,30 @@ func (h *ItemsHandler) addMemberSeriesEpisodes(ctx context.Context, session *Ses
 	for _, id := range candidates {
 		if visible[id] {
 			isMember[id] = true
+		}
+	}
+	return nil
+}
+
+// dropFolderMembers unmarks the named members that are not playable leaves,
+// such as series, when the same request without Ids would list the
+// collection's leaves, which never include them (#5670). Episodes are not in
+// media_items, so the lookup finds only the movies and folders among them.
+func (h *ItemsHandler) dropFolderMembers(ctx context.Context, session *Session, query itemsQuery, isMember map[string]bool) error {
+	if !query.wantsCollectionLeaves() {
+		return nil
+	}
+	named := slices.DeleteFunc(slices.Clone(query.specificIDs), func(id string) bool { return !isMember[id] })
+	if len(named) == 0 {
+		return nil
+	}
+	items, err := h.loadCompatItemsByContentIDs(ctx, session, named, nil)
+	if err != nil {
+		return err
+	}
+	for _, item := range items {
+		if !isPlayableItemType(item.Type) {
+			isMember[item.ContentID] = false
 		}
 	}
 	return nil

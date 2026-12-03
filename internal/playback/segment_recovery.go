@@ -21,6 +21,9 @@ const (
 type SegmentRecoveryOptions struct {
 	// SessionID identifies the upstream playback/transcode session in logs.
 	SessionID string
+	// PlaybackSessionID, when set, is the playback session logs are filed
+	// under instead of SessionID (a transcode node's transport id).
+	PlaybackSessionID string
 	// Component sets the slog "component" attribute (e.g. "api", "jellycompat",
 	// or "transcodenode").
 	Component string
@@ -165,9 +168,13 @@ func segmentRecoveryBaseLogger(opts SegmentRecoveryOptions, segmentName string) 
 	if opts.PlaySession != "" {
 		logger = logger.With("play_session", opts.PlaySession)
 	}
+	playbackSessionID := opts.SessionID
+	if opts.PlaybackSessionID != "" {
+		playbackSessionID = opts.PlaybackSessionID
+	}
 	return logger.With(
 		"session", opts.SessionID,
-		"playback_session_id", opts.SessionID,
+		"playback_session_id", playbackSessionID,
 	)
 }
 

@@ -54,6 +54,24 @@ const sampleMetadataKey = "sample"
 // skipFrameOption sets which video frames the decoder skips.
 const skipFrameOption = "-skip_frame:v"
 
+// skipFrameArgs make the video decoder skip frames as skip says. A software
+// attempt also lifts ffmpeg's decode error limit: ffmpeg 8.1 and later exit
+// 69 when a decoder's errors exceed two thirds of its errors and returned
+// frames together, but a frame the decoder skips counts as neither, so a
+// keyframes-only read of a window whose non-keyframes are damaged sees a rate
+// a full decode of the same window stays far under, and fails although every
+// keyframe decodes. The limit is global, so audio decode errors in the same
+// run no longer stop it either, as they did not before FFmpeg 8.1 enforced
+// it; the parsed outputs still hold only what decoded. A hardware attempt
+// keeps the limit: a GPU that fails frame after frame must fail its attempt
+// so the software attempt runs, and a damaged file takes the same path.
+func skipFrameArgs(skip string, attempt Attempt) []string {
+	if attempt.Hardware {
+		return []string{skipFrameOption, skip}
+	}
+	return []string{"-max_error_rate", "1", skipFrameOption, skip}
+}
+
 // concatDemuxerArgs open a list input; concatInputArgs are the input options
 // of a Samples request, before -i.
 var (
@@ -82,9 +100,9 @@ func listDemuxerArgs(input string) []string {
 	return concatDemuxerArgs
 }
 
-// listInputArgs are the input options of input's Samples list.
-func listInputArgs(input string) []string {
-	return append([]string{skipFrameOption, keyframeSkipFrame}, listDemuxerArgs(input)...)
+// listInputArgs are the input options of input's Samples list under attempt.
+func listInputArgs(input string, attempt Attempt) []string {
+	return append(skipFrameArgs(keyframeSkipFrame, attempt), listDemuxerArgs(input)...)
 }
 
 // concatListInput is the input a Samples request reads its list from.
