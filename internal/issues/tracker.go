@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -73,6 +74,9 @@ type TrackerWorker struct {
 	trackers *Trackers
 	logger   *slog.Logger
 	now      func() time.Time
+	// passes counts Run calls, so status reads and message reads take turns
+	// going first.
+	passes atomic.Uint64
 }
 
 // NewTrackerWorker creates the worker.
@@ -154,6 +158,14 @@ func (w *TrackerWorker) Run(ctx context.Context) (TrackerPassResult, error) {
 	// Connections take turns going first, so one with a backlog doesn't
 	// always leave the others the end of the pass.
 	mathrand.Shuffle(len(conns), func(i, j int) { conns[i], conns[j] = conns[j], conns[i] }) //nolint:gosec // G404: only the order connections are worked in
+	// Status reads and message reads take turns going first: a status read
+	// can run past the pass's end (its plugin call outlives the pass), so
+	// whichever goes second may get no time, and a slow tracker must not
+	// leave its messages unread pass after pass, nor its status.
+	reads := []func(context.Context, *boundConnection, *TrackerPassResult){w.runSync, w.runInbound}
+	if w.passes.Add(1)%2 == 0 {
+		reads[0], reads[1] = reads[1], reads[0]
+	}
 	for _, c := range conns {
 		if !c.Enabled || ctx.Err() != nil {
 			continue
@@ -173,8 +185,9 @@ func (w *TrackerWorker) Run(ctx context.Context) (TrackerPassResult, error) {
 		dueCtx, cancel := dueShare(ctx)
 		w.runDue(dueCtx, bound, &res)
 		cancel()
-		w.runSync(ctx, bound, &res)
-		w.runInbound(ctx, bound, &res)
+		for _, read := range reads {
+			read(ctx, bound, &res)
+		}
 	}
 	return res, nil
 }
