@@ -242,7 +242,9 @@ missing or older than `auth.refresh_token_expiry`, retries pending changes,
 and finishes interrupted releases. Saving a mapping that is on, adopting an
 account, or unpinning one applies the rules at once to accounts with a
 recorded membership, and clears `last_checked_at` so the next pass asks the
-provider about the rest.
+provider about the rest. The pass doesn't re-check an account that can also
+sign in with a password and whose provider answered `UNSUPPORTED`; it gets its
+group at its next sign-in through the provider.
 
 **Release.** Turning the mapping off, disabling the provider's sign-in
 binding, or disabling the installation releases the mapping. The disables
