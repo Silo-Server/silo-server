@@ -2607,6 +2607,25 @@ the same plans and differs in the pictures of interlaced sources and, on VAAPI
 and QSV, in the frames `deinterlace_vaapi` holds back from sources the catalog
 flags interlaced or has no video track for.
 
+A CUDA-decoded NVENC transcode, tone-mapped or not, ends its graph with
+`scale_cuda` at a fixed output size and passes `-noautoscale`. When the CUDA
+decoder replaces its frames context mid-stream (a switch between 8- and 10-bit
+HEVC, or a new resolution), FFmpeg rebuilds the graph and would otherwise
+append a software scale that cannot take CUDA frames, so the run fails at the
+same frame on every restart. The size is the target height with the width
+`w=-2` derives from the source aspect, or the source size when there is no
+target height; frames that already have it pass through untouched, and a
+frame of a different shape is stretched to it, as FFmpeg's own scale would.
+
+- The size comes from the catalog's coded size of the source's first video
+  track, which travels as `source_video_width` and `source_video_height` in
+  frozen recipes, recipe cards, stream tokens, transcode-node start requests,
+  and download prepare requests. Download execution fingerprints leave them
+  out, so existing artifacts keep their keys.
+- A request without the size, CPU decode (FFmpeg rotates those frames by a
+  display matrix the catalog does not record), and a software encode behind a
+  GPU graph keep FFmpeg's automatic scale.
+
 `audio_to_aac` recipe version 4 treats the selected source channel count as a
 byte-affecting input, as version 2 began doing, and passes every AAC encode,
 remuxes included, through `aresample=async=1` so it keeps a continuous sample
