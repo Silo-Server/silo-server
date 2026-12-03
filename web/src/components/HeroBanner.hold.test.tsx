@@ -2,6 +2,7 @@
  * The Featured hero holds its slideshow while the pointer is over it or
  * keyboard focus is inside it, and resumes only once both have left. It also
  * stops while scrolled out of view, and its progress rail follows the timer.
+ * It names a slide with its title logo when the profile shows title art.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen } from "@testing-library/react";
@@ -12,7 +13,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SectionItem } from "@/api/types";
 import HeroBanner from "./HeroBanner";
 
-function slide(n: number): SectionItem {
+// The profile's ui.title_art read; undefined while it is in flight.
+const titleArt = vi.hoisted(() => ({ value: true as boolean | undefined }));
+vi.mock("@/hooks/queries/settingValues", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/hooks/queries/settingValues")>();
+  return {
+    ...actual,
+    useSettingValue: ((key: string, options?: object) =>
+      key === "ui.title_art"
+        ? { isPending: titleArt.value === undefined, value: titleArt.value ?? true }
+        : actual.useSettingValue(key as never, options)) as typeof actual.useSettingValue,
+  };
+});
+
+function slide(n: number, logoUrl = ""): SectionItem {
   return {
     content_id: `movie:slide-${n}`,
     type: "movie",
@@ -26,17 +40,17 @@ function slide(n: number): SectionItem {
     poster_thumbhash: "",
     backdrop_url: "",
     backdrop_thumbhash: "",
-    logo_url: "",
+    logo_url: logoUrl,
   };
 }
 
-function show() {
+function show(items = [slide(1), slide(2), slide(3)]) {
   render(
     <QueryClientProvider
       client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
     >
       <MemoryRouter>
-        <HeroBanner items={[slide(1), slide(2), slide(3)]} />
+        <HeroBanner items={items} />
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -72,6 +86,7 @@ function wait(ms: number) {
 }
 
 beforeEach(() => {
+  titleArt.value = true;
   // Only the slideshow interval is faked, so user-event keeps its own timers.
   vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
 });
@@ -352,5 +367,41 @@ describe("HeroBanner progress rail when the slide count changes", () => {
     expect(announced()).toBe("Slide 1");
     wait(5000);
     expect(announced()).toBe("Slide 2");
+  });
+});
+
+describe("HeroBanner title logo", () => {
+  const LOGO = "/api/v2/artwork/slide-1-logo.png";
+  const logo = () => document.querySelector<HTMLImageElement>(`.home-hero img[src="${LOGO}"]`);
+
+  it.each([
+    { name: "shows the logo", setting: true, logoUrl: LOGO, shown: true },
+    { name: "keeps the text title without a logo", setting: true, logoUrl: "", shown: false },
+    {
+      name: "keeps the text title with title art off",
+      setting: false,
+      logoUrl: LOGO,
+      shown: false,
+    },
+    {
+      name: "fetches nothing while the setting loads",
+      setting: undefined,
+      logoUrl: LOGO,
+      shown: false,
+    },
+  ])("$name", ({ setting, logoUrl, shown }) => {
+    titleArt.value = setting;
+    show([slide(1, logoUrl)]);
+
+    expect(screen.getByRole("heading", { level: 1, name: "Slide 1" })).toBeTruthy();
+    expect(Boolean(logo())).toBe(shown);
+  });
+
+  it("falls back to the text title when the logo fails to load", () => {
+    show([slide(1, LOGO)]);
+    fireEvent.error(logo()!);
+
+    expect(logo()).toBeNull();
+    expect(screen.getByRole("heading", { level: 1, name: "Slide 1" })).toBeTruthy();
   });
 });
