@@ -144,7 +144,7 @@ type boundConnection struct {
 	client    TrackerClient
 	info      TrackerInfo
 	namespace string
-	// credentials is credentialsMark, read after wire.
+	// credentials names the credentials wire carries (effective).
 	credentials string
 }
 
@@ -222,11 +222,10 @@ func (w *TrackerWorker) bind(ctx context.Context, c Connection) (*boundConnectio
 	if err != nil {
 		return nil, ErrTrackerUnavailable
 	}
-	wire, err := w.trackers.effective(ctx, c, info)
+	wire, credentials, err := w.trackers.effective(ctx, c, info)
 	if err != nil {
 		return nil, err
 	}
-	credentials := w.trackers.credentialsMark(ctx, c)
 	callCtx, cancel := context.WithTimeout(ctx, trackerCallTimeout)
 	defer cancel()
 	v, err := client.Validate(callCtx, &pluginv1.ValidateTrackerConnectionRequest{Connection: wire})

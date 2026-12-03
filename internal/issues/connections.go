@@ -331,68 +331,57 @@ func (t *Trackers) tracker(ctx context.Context, pluginID, capabilityID string) (
 }
 
 // address is where a connection points and the key it sends: its own URL and
-// key, or the borrowed request server's.
-func (t *Trackers) address(ctx context.Context, c Connection) (baseURL, apiKey string, err error) {
+// key, or the borrowed request server's with that server's revision (0 for
+// the connection's own).
+func (t *Trackers) address(ctx context.Context, c Connection) (baseURL, apiKey string, revision int64, err error) {
 	if c.RequestIntegrationID == "" {
-		return c.BaseURL, c.apiKey, nil
+		return c.BaseURL, c.apiKey, 0, nil
 	}
 	if t.borrowed == nil {
-		return "", "", errors.New("issues: request servers are not available to borrow from")
+		return "", "", 0, errors.New("issues: request servers are not available to borrow from")
 	}
 	if strings.ContainsRune(c.RequestIntegrationID, 0) {
-		return "", "", invalid("request_integration_id", "invalid", "That request server doesn't exist.")
+		return "", "", 0, invalid("request_integration_id", "invalid", "That request server doesn't exist.")
 	}
 	server, err := t.borrowed.RequestServer(ctx, c.RequestIntegrationID)
 	if errors.Is(err, ErrNoRequestServer) {
-		return "", "", invalid("request_integration_id", "invalid", "That request server doesn't exist.")
+		return "", "", 0, invalid("request_integration_id", "invalid", "That request server doesn't exist.")
 	}
 	if err != nil {
-		return "", "", fmt.Errorf("issues: read borrowed request server: %w", err)
+		return "", "", 0, fmt.Errorf("issues: read borrowed request server: %w", err)
 	}
 	if server.PluginID != c.PluginID {
-		return "", "", invalid("request_integration_id", "invalid", "That request server belongs to another plugin.")
+		return "", "", 0, invalid("request_integration_id", "invalid", "That request server belongs to another plugin.")
 	}
 	if !server.Enabled {
-		return "", "", invalid("request_integration_id", "invalid", "That request server is turned off.")
+		return "", "", 0, invalid("request_integration_id", "invalid", "That request server is turned off.")
 	}
-	return server.BaseURL, server.APIKey, nil
+	return server.BaseURL, server.APIKey, server.Revision, nil
 }
 
-// credentialsMark names the credentials a connection uses now: its
-// generation, which a save changing them bumps, and the revision of a request
-// server it borrows them from. Read after the credentials themselves
-// (effective), a change between the two reads gives a newer mark than the
-// key the mask knows, which no issue holds yet, so its messages are held back
-// rather than trusted. A server that can't be read now leaves the generation
-// alone, which matches no mark that names a revision.
-func (t *Trackers) credentialsMark(ctx context.Context, c Connection) string {
-	mark := strconv.FormatInt(c.Generation, 10)
-	if c.RequestIntegrationID == "" || t.borrowed == nil {
-		return mark
-	}
-	server, err := t.borrowed.RequestServer(ctx, c.RequestIntegrationID)
+// effective is the connection as the plugin sees it, and the mark that names
+// its credentials: the connection's generation, which a save changing them
+// bumps, and the revision of a request server it borrows them from, read with
+// the borrowed key so the mark always names the key sent. Its secret settings
+// go only to the address they were saved for (ErrSecretsMoved): those saved
+// as secret, and those the plugin's form marks secret now.
+func (t *Trackers) effective(ctx context.Context, c Connection, info TrackerInfo) (*pluginv1.TrackerConnection, string, error) {
+	baseURL, apiKey, revision, err := t.address(ctx, c)
 	if err != nil {
-		return mark
-	}
-	return mark + "/" + strconv.FormatInt(server.Revision, 10)
-}
-
-// effective is the connection as the plugin sees it. Its secret settings go
-// only to the address they were saved for (ErrSecretsMoved): those saved as
-// secret, and those the plugin's form marks secret now.
-func (t *Trackers) effective(ctx context.Context, c Connection, info TrackerInfo) (*pluginv1.TrackerConnection, error) {
-	baseURL, apiKey, err := t.address(ctx, c)
-	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	if baseURL != c.secretsURL && c.holdsSecret(info.Fields) {
-		return nil, ErrSecretsMoved
+		return nil, "", ErrSecretsMoved
 	}
 	config, err := structpb.NewStruct(c.settings.Values)
 	if err != nil {
-		return nil, fmt.Errorf("issues: encode connection settings: %w", err)
+		return nil, "", fmt.Errorf("issues: encode connection settings: %w", err)
 	}
-	return &pluginv1.TrackerConnection{Id: c.ID, BaseUrl: baseURL, ApiKey: apiKey, Config: config}, nil
+	mark := strconv.FormatInt(c.Generation, 10)
+	if c.RequestIntegrationID != "" {
+		mark += "/" + strconv.FormatInt(revision, 10)
+	}
+	return &pluginv1.TrackerConnection{Id: c.ID, BaseUrl: baseURL, ApiKey: apiKey, Config: config}, mark, nil
 }
 
 // holdsSecret reports whether the connection stores a value that is secret,
@@ -458,7 +447,7 @@ func (t *Trackers) validate(ctx context.Context, c Connection, info TrackerInfo)
 	if c.ShowTrackerMessages && !info.Descriptor.GetRelaysMessages() {
 		return "", invalid("show_tracker_messages", "invalid", "This tracker has no messages to show.")
 	}
-	conn, err := t.effective(ctx, c, info)
+	conn, _, err := t.effective(ctx, c, info)
 	if err != nil {
 		return "", err
 	}
@@ -512,7 +501,7 @@ func (t *Trackers) Create(ctx context.Context, in ConnectionInput) (Connection, 
 	if c.settings, err = mergeSettings(info, pluginsettings.Settings{}, in); err != nil {
 		return Connection{}, err
 	}
-	if c.secretsURL, _, err = t.address(ctx, c); err != nil {
+	if c.secretsURL, _, _, err = t.address(ctx, c); err != nil {
 		return Connection{}, err
 	}
 	namespace, err := t.validate(ctx, c, info)
@@ -800,7 +789,7 @@ func (t *Trackers) checkWithPlugin(ctx context.Context, current Connection, next
 	if next.settings, err = mergeSettings(info, current.settings, in); err != nil {
 		return "", err
 	}
-	if next.secretsURL, _, err = t.address(ctx, *next); err != nil {
+	if next.secretsURL, _, _, err = t.address(ctx, *next); err != nil {
 		return "", err
 	}
 	if err := secretsStayWithTheirSettings(current, *next, in); err != nil {
@@ -908,7 +897,7 @@ func (t *Trackers) test(ctx context.Context, c Connection) ConnectionTestResult 
 	if err != nil {
 		return ConnectionTestResult{Message: err.Error()}
 	}
-	conn, err := t.effective(ctx, c, info)
+	conn, _, err := t.effective(ctx, c, info)
 	if err != nil {
 		return ConnectionTestResult{Message: err.Error()}
 	}
