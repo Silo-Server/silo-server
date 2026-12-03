@@ -62552,6 +62552,228 @@
       "value": "Težave"
     }
   ],
+  "web.admin.issues.sheet.allCurrentVersions": [
+    {
+      "type": 0,
+      "value": "Prikazane so vse trenutne različice na disku."
+    }
+  ],
+  "web.admin.issues.sheet.copiedIssueLink": [
+    {
+      "type": 0,
+      "value": "Povezava do težave je kopirana"
+    }
+  ],
+  "web.admin.issues.sheet.copiedItemLink": [
+    {
+      "type": 0,
+      "value": "Povezava do elementa je kopirana"
+    }
+  ],
+  "web.admin.issues.sheet.copiedPath": [
+    {
+      "type": 0,
+      "value": "Pot je kopirana"
+    }
+  ],
+  "web.admin.issues.sheet.copiedPaths": [
+    {
+      "type": 0,
+      "value": "Poti so kopirane"
+    }
+  ],
+  "web.admin.issues.sheet.copiedSummary": [
+    {
+      "type": 0,
+      "value": "Povzetek je kopiran"
+    }
+  ],
+  "web.admin.issues.sheet.copyFailed": [
+    {
+      "type": 0,
+      "value": "Ni bilo mogoče kopirati v odložišče."
+    }
+  ],
+  "web.admin.issues.sheet.copyFilePaths": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kopiraj pot do "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " datoteke"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kopiraj poti do "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " datotek"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kopiraj poti do "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " datotek"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kopiraj poti do "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " datotek"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.issues.sheet.copyFolderPaths": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kopiraj pot do "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " mape"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kopiraj poti do "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " map"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kopiraj poti do "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " map"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kopiraj poti do "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " map"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.issues.sheet.copyIssueLink": [
+    {
+      "type": 0,
+      "value": "Kopiraj povezavo do težave"
+    }
+  ],
+  "web.admin.issues.sheet.copyItemLink": [
+    {
+      "type": 0,
+      "value": "Kopiraj povezavo do elementa"
+    }
+  ],
+  "web.admin.issues.sheet.copyMore": [
+    {
+      "type": 0,
+      "value": "Več možnosti kopiranja"
+    }
+  ],
+  "web.admin.issues.sheet.copyPath": [
+    {
+      "type": 0,
+      "value": "Kopiraj pot"
+    }
+  ],
+  "web.admin.issues.sheet.copyPathFor": [
+    {
+      "type": 0,
+      "value": "Kopiraj pot: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.issues.sheet.copySummary": [
+    {
+      "type": 0,
+      "value": "Kopiraj povzetek"
+    }
+  ],
   "web.admin.issues.sheet.created": [
     {
       "type": 0,
@@ -62580,6 +62802,120 @@
     {
       "type": 0,
       "value": "Zavrni"
+    }
+  ],
+  "web.admin.issues.sheet.fileMissing": [
+    {
+      "type": 0,
+      "value": "Manjka"
+    }
+  ],
+  "web.admin.issues.sheet.filesHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " datoteka"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " datoteki"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " datoteke"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " datotek"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.issues.sheet.foldersHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " mapa"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " mapi"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " mape"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " map"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.issues.sheet.forward": [
@@ -62628,6 +62964,28 @@
     {
       "type": 0,
       "value": "Podrobnosti odjemalca"
+    }
+  ],
+  "web.admin.issues.sheet.openExternal": [
+    {
+      "type": 0,
+      "value": "Odpri v storitvi "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " ("
+    },
+    {
+      "type": 1,
+      "value": "id"
+    },
+    {
+      "type": 0,
+      "value": ")"
     }
   ],
   "web.admin.issues.sheet.playback": [
@@ -62690,6 +63048,24 @@
     {
       "type": 0,
       "value": "Časovnica"
+    }
+  ],
+  "web.admin.issues.sheet.titleWithYear": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " ("
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": ")"
     }
   ],
   "web.admin.issues.sheet.tracker": [
@@ -62760,6 +63136,256 @@
     {
       "type": 0,
       "value": "Želite razrešiti to težavo?"
+    }
+  ],
+  "web.admin.issues.summary.commentEntry": [
+    {
+      "type": 1,
+      "value": "author"
+    },
+    {
+      "type": 0,
+      "value": " ("
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "): "
+    },
+    {
+      "type": 1,
+      "value": "body"
+    }
+  ],
+  "web.admin.issues.summary.commentsHeading": [
+    {
+      "type": 0,
+      "value": "Komentarji:"
+    }
+  ],
+  "web.admin.issues.summary.file": [
+    {
+      "type": 0,
+      "value": "Datoteka: "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.admin.issues.summary.fileListEntry": [
+    {
+      "type": 1,
+      "value": "meta"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.admin.issues.summary.fileWithMeta": [
+    {
+      "type": 0,
+      "value": "Datoteka: "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " ("
+    },
+    {
+      "type": 1,
+      "value": "meta"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "web.admin.issues.summary.filesHeading": [
+    {
+      "type": 0,
+      "value": "Datoteke:"
+    }
+  ],
+  "web.admin.issues.summary.folder": [
+    {
+      "type": 0,
+      "value": "Mapa: "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.admin.issues.summary.foldersHeading": [
+    {
+      "type": 0,
+      "value": "Mape:"
+    }
+  ],
+  "web.admin.issues.summary.heading": [
+    {
+      "type": 1,
+      "value": "subject"
+    },
+    {
+      "type": 0,
+      "value": " – "
+    },
+    {
+      "type": 1,
+      "value": "category"
+    }
+  ],
+  "web.admin.issues.summary.ids": [
+    {
+      "type": 0,
+      "value": "ID-ji: "
+    },
+    {
+      "type": 1,
+      "value": "ids"
+    }
+  ],
+  "web.admin.issues.summary.note": [
+    {
+      "type": 0,
+      "value": "Opomba o razrešitvi: "
+    },
+    {
+      "type": 1,
+      "value": "note"
+    }
+  ],
+  "web.admin.issues.summary.observations": [
+    {
+      "type": 0,
+      "value": "Odjemalec: "
+    },
+    {
+      "type": 1,
+      "value": "details"
+    }
+  ],
+  "web.admin.issues.summary.playback": [
+    {
+      "type": 0,
+      "value": "Predvajanje: "
+    },
+    {
+      "type": 1,
+      "value": "details"
+    }
+  ],
+  "web.admin.issues.summary.reportsHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Prijava ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "):"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Prijavi ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "):"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Prijave ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "):"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Prijave ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "):"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.issues.summary.status": [
+    {
+      "type": 0,
+      "value": "Stanje: "
+    },
+    {
+      "type": 1,
+      "value": "status"
+    }
+  ],
+  "web.admin.issues.summary.tracker": [
+    {
+      "type": 0,
+      "value": "Sledilnik: "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "web.admin.issues.summary.version": [
+    {
+      "type": 0,
+      "value": "Različica: "
+    },
+    {
+      "type": 1,
+      "value": "version"
     }
   ],
   "web.admin.issues.toast.deleteFailed": [
@@ -88131,6 +88757,18 @@
       "value": "Poskusno. Že vnaprej sestavi celoten seznam predvajanja za kopiranje videa na podlagi ključnih sličic, namesto da bi ga dopolnjeval med predvajanjem. Pomaga preprečiti zamrzovanje brskalnika Safari sredi predvajanja; previjanje daleč naprej znova začne kopiranje od tam."
     }
   ],
+  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTS": [
+    {
+      "type": 0,
+      "value": "Popolni seznami predvajanja za kopirani video v MPEG-TS"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTSDescription": [
+    {
+      "type": 0,
+      "value": "Eksperimentalno. Enako velja za video, ki ga Silo kopira v format MPEG-TS, ki ga predvaja aplikacija Roku. Roku nato začne predvajanje na začetku namesto nekaj sekund pozneje."
+    }
+  ],
   "web.admin.settings.playback.transcoding.dir": [
     {
       "type": 0,
@@ -101393,6 +102031,18 @@
     {
       "type": 0,
       "value": "Osvežitev datumov predvajanja serij"
+    }
+  ],
+  "web.admin.tasks.task.refresh_taste_seed_engagement.description": [
+    {
+      "type": 0,
+      "value": "Prešteje, koliko profilov je v zadnjih 180 dneh gledalo posamezni naslov, kar določa vrstni red naslovov, ponujenih v izbirniku „Izberite, kar imate radi“"
+    }
+  ],
+  "web.admin.tasks.task.refresh_taste_seed_engagement.name": [
+    {
+      "type": 0,
+      "value": "Osveževanje razvrstitve izbirnika okusov"
     }
   ],
   "web.admin.tasks.task.refresh_trending_discover.description": [

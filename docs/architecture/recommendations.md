@@ -280,6 +280,24 @@ prior use the same ratings. The 16 cached genres are those most accounts watched
 least 2 share one, then the largest. The picker interleaves its best 600
 candidates by first genre, then continues in rank order.
 
+The picker ranks by server engagement first: how many profiles watched a
+title in the last 180 days, episodes counted toward their series, then
+catalog rank, year and content ID. Engagement is the same for every viewer,
+so it is stored in `taste_seed_engagement`: one row per title with at least
+one watcher, holding its count and its place in that order. The hidden
+`refresh_taste_seed_engagement` task rewrites the table at startup and every
+15 minutes. Each scheduled firing runs on one API server (task firing
+claims), and an advisory lock makes a manual run wait for it. Engaged
+titles' counts and their order among themselves therefore lag viewing and
+rating changes by up to 15 minutes, and every server ranks alike. A request
+walks the stored order, then, only if the page is not full, every other
+title as unwatched in catalog rank, per media type down
+`idx_media_items_type_catalog_rank`. Eligibility, the poster requirement and
+the viewer's access apply to each row as it is read, so a title added since
+the refresh is offered as unwatched and a deleted or newly hidden one is
+never offered. Right after a refresh the order equals counting every
+profile's viewing live.
+
 Discover and its section pages serve two default rows live: Highly Rated in
 Your Library (a catalog rating of at least 7.0, movies and series
 interleaved in proportion to how many of each the viewer can see) and

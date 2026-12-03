@@ -3932,6 +3932,9 @@ func main() {
 			taskMgr.Register(tasks.NewRefreshSeasonalListsTask(seasonalListRefresher))
 		}
 		taskMgr.Register(tasks.NewRefreshAnimeIDsTask(animeids.NewRefresher(deps.DB)))
+		// The taste-seed picker is served whether or not recommendations are
+		// enabled, so its ranking is refreshed either way.
+		taskMgr.Register(tasks.NewRefreshTasteSeedEngagementTask(recommendations.NewRepo(deps.DB)))
 		if userCollectionScheduler != nil {
 			taskMgr.Register(tasks.NewSyncUserCollectionsTask(userCollectionScheduler))
 		}

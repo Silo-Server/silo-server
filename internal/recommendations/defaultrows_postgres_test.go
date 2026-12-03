@@ -6,10 +6,12 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/access"
@@ -463,6 +465,230 @@ func TestTasteSeedPickerInterleavesGenresPostgres(t *testing.T) {
 		if !slices.Contains(recommendableMediaTypes, d.Meta.Type) {
 			t.Fatalf("picker offered %s, a %s", id, d.Meta.Type)
 		}
+	}
+}
+
+// liveTasteSeedRankingQuery is the picker's ranking as it was computed per
+// request before taste_seed_engagement: every profile's viewing counted live.
+// The snapshot's ranking must equal it right after a refresh.
+var liveTasteSeedRankingQuery = fmt.Sprintf(`
+	WITH %s,
+	watched_counts AS (
+		SELECT item_id, COUNT(DISTINCT watcher_id) AS watch_count
+		FROM   watched_activity
+		WHERE  updated_at > NOW() - INTERVAL '180 days'
+		GROUP  BY item_id
+	)
+	SELECT mi.content_id, COALESCE(mi.genres[1], '')
+	FROM   media_items mi
+	LEFT JOIN watched_counts wc ON wc.item_id = mi.content_id
+	WHERE  {{conditions}}
+	ORDER  BY COALESCE(wc.watch_count, 0) DESC, %s, mi.year DESC NULLS LAST, mi.content_id ASC`,
+	watchedActivityCTE, catalogRatingOrderSQL)
+
+// liveTasteSeedRanking ranks every picker candidate under filter with
+// liveTasteSeedRankingQuery.
+func liveTasteSeedRanking(t *testing.T, pool *pgxpool.Pool, filter catalog.AccessFilter) []tasteSeedCandidate {
+	t.Helper()
+	conditions := []string{
+		recommendationItemEligibilityWhereClause("mi"), "mi.poster_path IS NOT NULL", "mi.poster_path <> ''", "mi.type = ANY($1)",
+	}
+	args := []any{recommendableMediaTypes}
+	argIdx := 2
+	catalog.ApplyLibraryAccessFilter("mi.content_id", filter, &conditions, &args, &argIdx)
+	catalog.ApplyMaturityLimits("mi", filter, &conditions, &args, &argIdx)
+	rows, err := pool.Query(t.Context(), strings.Replace(liveTasteSeedRankingQuery, "{{conditions}}", strings.Join(conditions, " AND "), 1), args...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ranked, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (tasteSeedCandidate, error) {
+		var c tasteSeedCandidate
+		return c, row.Scan(&c.id, &c.firstGenre)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ranked
+}
+
+// liveTasteSeedPages is the picker's whole paging order under filter by the
+// live ranking: the best tasteSeedGenreRoundRobinBase interleaved by genre,
+// then the rest in rank order.
+func liveTasteSeedPages(t *testing.T, pool *pgxpool.Pool, filter catalog.AccessFilter) []string {
+	t.Helper()
+	ranked := liveTasteSeedRanking(t, pool, filter)
+	base := min(len(ranked), tasteSeedGenreRoundRobinBase)
+	pages := interleaveByGenre(ranked[:base])
+	for _, c := range ranked[base:] {
+		pages = append(pages, c.id)
+	}
+	return pages
+}
+
+// pickerPages pages through the whole picker under filter, size titles a page.
+func pickerPages(t *testing.T, repo *Repo, filter catalog.AccessFilter, size int) []string {
+	t.Helper()
+	var all []string
+	for offset := 0; ; offset += size {
+		page, err := repo.GetTasteSeedCandidates(t.Context(), filter, size, offset)
+		if err != nil {
+			t.Fatal(err)
+		}
+		all = append(all, page...)
+		if len(page) < size {
+			return all
+		}
+	}
+}
+
+// seedTasteSeedCatalog seeds prefix+"t-0000" to prefix+"t-1199": 1,100
+// movies and 100 series with few distinct ratings and years, so most order is
+// decided by ties. Every ninth is notable, every fifth has no trusted IMDb
+// rating, every eleventh year 0, every 97th no poster, every third is rated R,
+// and every seventh is in library other rather than lib.
+func seedTasteSeedCatalog(t *testing.T, pool *pgxpool.Pool, prefix string, lib, other int) {
+	t.Helper()
+	ctx := t.Context()
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO media_items (content_id, type, title, status, poster_path, logo_path, keywords,
+		                         rating_imdb, rating_tmdb, year, genres, content_rating, content_rating_age)
+		SELECT $1 || lpad(i::text, 4, '0'),
+		       CASE WHEN i < 1100 THEN 'movie' ELSE 'series' END, 't' || i, 'matched',
+		       CASE WHEN i % 97 = 0 THEN '' ELSE '/p.jpg' END,
+		       CASE WHEN i % 9 = 0 THEN '/l.png' ELSE '' END,
+		       CASE WHEN i % 9 = 0 THEN ARRAY['a','b','c','d','e'] ELSE '{}' END,
+		       CASE WHEN i % 5 = 0 THEN 9.8 ELSE 6 + (i % 4) * 0.5 END,
+		       CASE WHEN i % 3 = 0 THEN 7.5 END,
+		       CASE WHEN i % 11 = 0 THEN 0 ELSE 2000 + i % 3 END,
+		       ARRAY[(ARRAY['Drama','Comedy','Horror','Action'])[1 + i % 4]],
+		       CASE WHEN i % 3 = 0 THEN 'R' ELSE 'PG' END,
+		       CASE WHEN i % 3 = 0 THEN 17 ELSE 0 END
+		FROM generate_series(0, 1199) AS i`, prefix+"t-"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO media_item_libraries (content_id, media_folder_id)
+		SELECT content_id, CASE WHEN right(content_id, 4)::int % 7 = 0 THEN $3::int ELSE $2::int END
+		FROM media_items WHERE content_id LIKE $1`, prefix+"t-%", lib, other); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// After a refresh the picker ranks from taste_seed_engagement exactly as the
+// live count ranked: engagement, rating, year, content ID, across movies and
+// series, with ties at every key. Paging crosses the interleaved base without
+// repeating or skipping a title, a restricted viewer gets only what it may
+// see, and titles added or removed since the refresh are offered or dropped
+// at once. It pages a 1,200-title catalog several times, about two seconds,
+// because the 600-title base and ties at every sort key need that many.
+func TestTasteSeedPickerRanksFromEngagementSnapshotPostgres(t *testing.T) {
+	pool := newEngineTestPool(t)
+	ctx := t.Context()
+	const prefix = "ttasteseed-snapshot-"
+	cleanupRecoMediaItems(t, pool, prefix)
+	repo := NewRepo(pool)
+	lib := newTestLibrary(t, pool, prefix+"lib")
+	other := newTestLibrary(t, pool, prefix+"other")
+
+	seedTasteSeedCatalog(t, pool, prefix, lib, other)
+	title := func(i int) string { return fmt.Sprintf("%st-%04d", prefix, i) }
+
+	// Engagement: one to four profiles on every 13th title, so watched titles
+	// tie on their count too; one account's second profile counts apart.
+	type viewer struct {
+		user    int
+		profile string
+	}
+	var profiles []viewer
+	for i := range 3 {
+		user, profile := newTasteTestAccount(t, pool, fmt.Sprintf("%sp%d", prefix, i))
+		profiles = append(profiles, viewer{user, profile})
+	}
+	profiles = append(profiles, viewer{profiles[0].user, addProfile(t, pool, profiles[0].user, prefix+"second")})
+	for i := 0; i < 1200; i += 13 {
+		for _, p := range profiles[:1+(i/13)%len(profiles)] {
+			watch(t, pool, p.user, p.profile, title(i), 0)
+		}
+	}
+	// Viewing older than the window does not count.
+	watch(t, pool, profiles[1].user, profiles[1].profile, title(1), 200*24*time.Hour)
+
+	if _, err := repo.RefreshTasteSeedEngagement(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if quiet, err := repo.RefreshTasteSeedEngagement(ctx); err != nil || quiet.Changed != 0 || quiet.Removed != 0 {
+		t.Fatalf("refresh with nothing new = %+v, %v; want no writes", quiet, err)
+	}
+	everyone := catalog.AccessFilter{AllowedLibraryIDs: []int{lib, other}}
+	restricted := catalog.AccessFilter{
+		AllowedLibraryIDs: []int{lib},
+		MaturityLimits:    access.MaturityLimits{MaxContentRating: "PG"},
+	}
+	for name, filter := range map[string]catalog.AccessFilter{"everyone": everyone, "restricted": restricted} {
+		want := liveTasteSeedPages(t, pool, filter)
+		if len(want) <= tasteSeedGenreRoundRobinBase {
+			t.Fatalf("%s: %d candidates do not page past the base", name, len(want))
+		}
+		// 250 a page puts the base's end mid-page.
+		got := pickerPages(t, repo, filter, 250)
+		if !slices.Equal(got, want) {
+			t.Fatalf("%s: picker pages differ from the live ranking\n got %v\nwant %v", name, got, want)
+		}
+		// A window the watched titles fill alone.
+		window, err := repo.tasteSeedCandidates(ctx, filter, 10, 20)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if live := liveTasteSeedRanking(t, pool, filter)[20:30]; !slices.Equal(window, live) {
+			t.Fatalf("%s: ranks 20-29 = %v, want %v", name, window, live)
+		}
+		if name != "restricted" {
+			continue
+		}
+		for _, id := range got {
+			i, _ := strconv.Atoi(strings.TrimPrefix(id, prefix+"t-"))
+			if i%7 == 0 || i%3 == 0 {
+				t.Fatalf("restricted viewer offered %s, outside its library or rating", id)
+			}
+		}
+	}
+
+	// A title added after the refresh ranks as unwatched until the next one,
+	// and a removed title, watched or not, leaves at once.
+	added := seedTitle(t, pool, prefix+"added", "movie", lib, "poster_path = '/p.jpg', rating_imdb = 9.5, genres = ARRAY['Drama']")
+	watch(t, pool, profiles[2].user, profiles[2].profile, added, 0)
+	removed := []string{title(13), title(2)}
+	if _, err := pool.Exec(ctx, `DELETE FROM media_items WHERE content_id = ANY($1)`, removed); err != nil {
+		t.Fatal(err)
+	}
+	got := pickerPages(t, repo, everyone, 250)
+	seen := map[string]bool{}
+	for _, id := range got {
+		if seen[id] {
+			t.Fatalf("%s paged twice", id)
+		}
+		seen[id] = true
+	}
+	if !seen[added] {
+		t.Fatal("title added after the refresh is not offered")
+	}
+	for _, id := range removed {
+		if seen[id] {
+			t.Fatalf("removed title %s is still offered", id)
+		}
+	}
+	if want := len(liveTasteSeedPages(t, pool, everyone)); len(got) != want {
+		t.Fatalf("paged %d titles, want %d", len(got), want)
+	}
+
+	// The next refresh drops the deleted title's row and ranks the new
+	// title's viewing.
+	res, err := repo.RefreshTasteSeedEngagement(ctx)
+	if err != nil || res.Removed != 1 || res.Changed == 0 {
+		t.Fatalf("refresh after the changes = %+v, %v; want one row removed and some changed", res, err)
+	}
+	if got, want := pickerPages(t, repo, everyone, 250), liveTasteSeedPages(t, pool, everyone); !slices.Equal(got, want) {
+		t.Fatalf("after the second refresh, picker pages differ from the live ranking\n got %v\nwant %v", got, want)
 	}
 }
 
