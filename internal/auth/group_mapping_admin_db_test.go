@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strconv"
 	"testing"
+	"time"
 
 	"github.com/Silo-Server/silo-server/internal/access"
 )
@@ -235,5 +236,77 @@ func TestGroupMappingRecheckRequestCommitsWithTheChangeDB(t *testing.T) {
 		if committed := !pinned; committed != requested || committed != (changeErr == nil) {
 			t.Fatalf("%s: err %v, unpinned %v, re-check requested %v", tc.name, changeErr, committed, requested)
 		}
+	}
+}
+
+// Saving rules that are on, adopting an account, and unpinning one commit
+// before the rules are applied from the recorded membership. If the process
+// stops in between, the sweep must place the account: its membership is
+// fresh, so the sweep wouldn't age it out, and an account that can also sign
+// in with a password, whose provider answered UNSUPPORTED, isn't re-checked.
+// Here another transaction's key-share lock on the account row holds the
+// placement off until the call times out.
+func TestGroupMappingChangeInterruptedBeforePlacementDB(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		// change hands the account to the rules, which put it in want.
+		change func(ctx context.Context, env *groupMappingAdminEnv, revision int64) (userID int, want int64, err error)
+	}{
+		{"save", func(ctx context.Context, env *groupMappingAdminEnv, revision int64) (int, int64, error) {
+			_, err := env.resolver.SaveGroupMapping(ctx, env.installationID, env.write(revision, true,
+				GroupMappingRule{ProviderGroupID: "gold", AccessGroupID: env.copper}))
+			return env.ada, env.copper, err
+		}},
+		{"unpin", func(ctx context.Context, env *groupMappingAdminEnv, _ int64) (int, int64, error) {
+			_, err := env.resolver.SetAccessGroupPinned(ctx, env.cid, false)
+			return env.cid, env.gold, err
+		}},
+		{"adopt", func(ctx context.Context, env *groupMappingAdminEnv, _ int64) (int, int64, error) {
+			_, err := env.resolver.AdoptGroupMappingAccounts(ctx, env.installationID, []int{env.cid})
+			return env.cid, env.gold, err
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := newGroupMappingAdminEnv(t)
+			ctx := t.Context()
+			if _, err := env.pool.Exec(ctx, `UPDATE users SET access_group_id = $2 WHERE id = $1`, env.cid, env.copper); err != nil {
+				t.Fatal(err)
+			}
+			m, err := env.resolver.GroupMapping(ctx, env.installationID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			blocker, err := env.pool.Begin(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = blocker.Rollback(context.WithoutCancel(ctx)) }()
+			// The user id isn't known before the change runs, so hold both.
+			if _, err := blocker.Exec(ctx, `SELECT 1 FROM users WHERE id = ANY($1) FOR KEY SHARE`, []int{env.ada, env.cid}); err != nil {
+				t.Fatal(err)
+			}
+			callCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+			userID, want, changeErr := tc.change(callCtx, env, m.Revision)
+			cancel()
+			if err := blocker.Rollback(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if changeErr == nil {
+				t.Fatal("the placement after the commit ran; the test no longer interrupts it")
+			}
+			before, pinned := env.groupOf(t, userID)
+			if pinned || before == want {
+				t.Fatalf("after the interrupted %s: group %d pinned %v; want the change committed and the account not yet placed (%v)",
+					tc.name, before, pinned, changeErr)
+			}
+
+			if err := env.resolver.SweepProviderAccessGroups(ctx, map[string]int{}); err != nil {
+				t.Fatal(err)
+			}
+			env.wantGroup(t, "account after the sweep", userID, want)
+			if state, err := env.resolver.AccountGroupManagement(ctx, userID); err != nil || state.Pending {
+				t.Fatalf("after the sweep: %+v, %v; want nothing pending", state, err)
+			}
+		})
 	}
 }

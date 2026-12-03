@@ -528,15 +528,17 @@ func (r *AccountResolver) AdoptGroupMappingAccounts(ctx context.Context, install
 	}
 	var adopted []int
 	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
-		// Account rows before identity rows, as a sign-in takes them.
+		// Account rows before identity rows, as a sign-in takes them. Every
+		// listed account is locked here, in id order, before the re-check
+		// request marks the unpinned ones.
 		if err := lockAccessGroups(ctx, tx); err != nil {
 			return err
 		}
 		rows, err := tx.Query(ctx, `UPDATE users SET access_group_pinned = false, updated_at = NOW()
-			WHERE id IN (SELECT u.id FROM users u
-				WHERE u.id = ANY($2) AND u.role = 'user' AND u.access_group_pinned
+			WHERE access_group_pinned AND id IN (SELECT u.id FROM users u
+				WHERE u.id = ANY($2) AND u.role = 'user'
 					AND EXISTS (SELECT 1 FROM plugin_auth_identities i WHERE i.user_id = u.id AND i.plugin_installation_id = $1)
-				ORDER BY u.id FOR UPDATE)
+				ORDER BY u.id FOR NO KEY UPDATE)
 			RETURNING id`, installationID, userIDs)
 		if err != nil {
 			return fmt.Errorf("adopting accounts: %w", err)

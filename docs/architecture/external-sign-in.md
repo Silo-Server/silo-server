@@ -261,7 +261,10 @@ commits in the transaction that saves the mapping, unpins the account or
 adopts it, so an interruption after that commit can't drop the request; the
 immediate application from recorded membership runs after the commit. A save
 clears it before it takes the mapping row, because a sign-in holds its
-identity row when it takes that row.
+identity row when it takes that row. The same transaction marks the accounts
+with a recorded membership `access_group_assignment_pending`, account rows
+before identity rows, so if the process stops before the application the next
+sweep places them.
 
 **Release.** Turning the mapping off, disabling the provider's sign-in
 binding, or disabling the installation releases the mapping. The disables

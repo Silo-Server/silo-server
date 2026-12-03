@@ -595,12 +595,27 @@ func (r *AccountResolver) linkedAccounts(ctx context.Context, installationID int
 // requestGroupRecheck makes the next scheduled pass ask the provider about
 // the identities of unpinned user accounts at installationID (every
 // installation when 0), only those of userIDs when not nil, rather than at
-// each account's own interval. It runs in the transaction that hands the
-// accounts to the rules, so the request commits with the change. Only
-// identities at an installation whose mapping is on count, unless turningOn:
-// a save that turns the mapping on asks before it takes the mapping row,
-// because a sign-in holds its identity row when it takes that row.
+// each account's own interval, and marks the accounts among them with a
+// recorded membership there pending, so the sweep places them if nothing
+// does after the commit. It runs in the transaction that hands the accounts
+// to the rules, so both commit with the change. Only identities at an
+// installation whose mapping is on count, unless turningOn: a save that
+// turns the mapping on asks before it takes the mapping row, because a
+// sign-in holds its identity row when it takes that row. Account rows are
+// taken before identity rows, as a sign-in takes them.
 func requestGroupRecheck(ctx context.Context, tx pgx.Tx, installationID int, userIDs []int, turningOn bool) error {
+	if _, err := tx.Exec(ctx, `UPDATE users SET access_group_assignment_pending = true WHERE id IN (
+		SELECT u.id FROM users u
+		WHERE u.role = 'user' AND NOT u.access_group_pinned AND NOT u.access_group_assignment_pending
+			AND ($2::int[] IS NULL OR u.id = ANY($2))
+			AND EXISTS (SELECT 1 FROM plugin_auth_identities i
+				WHERE i.user_id = u.id AND i.group_membership IS NOT NULL
+					AND ($1::int = 0 OR i.plugin_installation_id = $1)
+					AND ($3 OR EXISTS (SELECT 1 FROM plugin_auth_group_mappings gm
+						WHERE gm.plugin_installation_id = i.plugin_installation_id AND gm.state = 'on')))
+		ORDER BY u.id FOR NO KEY UPDATE)`, installationID, userIDs, turningOn); err != nil {
+		return fmt.Errorf("marking the accounts' access groups pending: %w", err)
+	}
 	if _, err := tx.Exec(ctx, `UPDATE plugin_auth_identities SET last_checked_at = NULL WHERE id IN (
 		SELECT i.id FROM plugin_auth_identities i JOIN users u ON u.id = i.user_id
 		WHERE u.role = 'user' AND NOT u.access_group_pinned
