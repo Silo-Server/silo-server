@@ -1186,16 +1186,29 @@ func TestCommentQueuedWhileFilingIsScheduledDB(t *testing.T) {
 		// Commit once the worker waits on the issue lock this transaction
 		// holds, so filing's write sees the comment only after its own
 		// statement started.
+		var pid int
+		if err := tx.QueryRow(ctx, `SELECT pg_backend_pid()`).Scan(&pid); err != nil {
+			_ = tx.Rollback(ctx)
+			committed <- err
+			return
+		}
 		go func() {
 			for range 200 {
-				var waiting int
-				if err := tf.pool.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity
-					WHERE datname = current_database() AND wait_event_type = 'Lock'`).Scan(&waiting); err != nil || waiting > 0 {
-					break
+				var blocked bool
+				if err := tf.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid)))`,
+					pid).Scan(&blocked); err != nil {
+					_ = tx.Rollback(ctx)
+					committed <- err
+					return
+				}
+				if blocked {
+					committed <- tx.Commit(ctx)
+					return
 				}
 				time.Sleep(25 * time.Millisecond) //nolint:forbidigo // poll interval while waiting on observable state: the worker blocked on the issue lock
 			}
-			committed <- tx.Commit(ctx)
+			_ = tx.Rollback(ctx)
+			committed <- errors.New("filing never waited on the issue lock")
 		}()
 	}
 	tf.pass(t)
@@ -1525,5 +1538,106 @@ func TestInboundLedgerIsBoundedDB(t *testing.T) {
 	}
 	if after := cursor(); recorded != maxInboundRecords || after != before {
 		t.Fatalf("recorded %d, cursor %q (was %q); want %d and the cursor left", recorded, after, before, maxInboundRecords)
+	}
+}
+
+// An issue whose last report is withdrawn while a create is out goes once
+// the tracker confirms it holds no copy, instead of being filed with no
+// report.
+func TestWithdrawnDuringUnansweredCreateGoesDB(t *testing.T) {
+	tf := newTrackerFixture(t)
+	ctx := t.Context()
+	a := tf.viewer(t, "a")
+	view, err := tf.svc.Create(ctx, a, tf.report(CategoryAudio))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tf.tracker.createRetry = true
+	tf.tracker.onCreate = func() {
+		if err := tf.svc.Withdraw(ctx, a, view.Report.ID); err != nil {
+			t.Error(err)
+		}
+	}
+	tf.pass(t)
+	tf.tracker.createRetry = false
+	if _, err := tf.pool.Exec(ctx, `UPDATE media_issues SET next_tracker_at = now() WHERE id = $1`, view.Issue.ID); err != nil {
+		t.Fatal(err)
+	}
+	tf.pass(t)
+	var left int
+	if err := tf.pool.QueryRow(ctx, `SELECT count(*) FROM media_issues WHERE id = $1`, view.Issue.ID).Scan(&left); err != nil {
+		t.Fatal(err)
+	}
+	if left != 0 || len(tf.tracker.unconfirmed) != 1 {
+		t.Fatalf("issue left %d, creates sent %d; want it gone after the one create", left, len(tf.tracker.unconfirmed))
+	}
+}
+
+// A comment written while an administrator saves the connection isn't
+// queued under the sharing setting that save may be turning off.
+func TestCommentDuringConnectionSaveStaysInSiloDB(t *testing.T) {
+	tf := relayFixture(t)
+	ctx := t.Context()
+	a := tf.viewer(t, "a")
+	view, err := tf.svc.Create(ctx, a, tf.report(CategoryAudio))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tf.pass(t)
+	save, err := tf.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = save.Rollback(ctx) }()
+	if _, err := save.Exec(ctx, `SELECT revision FROM issue_tracker_connections WHERE id = $1 FOR UPDATE`, tf.connID); err != nil {
+		t.Fatal(err)
+	}
+	// The save stays open: the comment neither waits for it nor queues.
+	commentCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	if _, err := tf.svc.Comment(commentCtx, a, view.Report.ID, "Written during the save.", true); err != nil {
+		t.Fatalf("comment during the save = %v; want it kept in Silo without waiting", err)
+	}
+	var queued int
+	if err := tf.pool.QueryRow(ctx, `SELECT count(*) FROM media_issue_tracker_outbox WHERE issue_id = $1`,
+		view.Issue.ID).Scan(&queued); err != nil || queued != 0 {
+		t.Fatalf("queued %d, %v; want the comment kept in Silo", queued, err)
+	}
+}
+
+// After the connection's settings change, the tracker's messages read until
+// the backlog is read through are for administrators: they may quote a
+// credential the mask no longer knows. Later ones reach reporters again.
+func TestMessagesAfterSettingsChangeAreForAdminsDB(t *testing.T) {
+	tf := relayFixture(t)
+	ctx := t.Context()
+	view, err := tf.svc.Create(ctx, tf.viewer(t, "a"), tf.report(CategoryAudio))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tf.pass(t)
+	_, _, ext := tf.state(t, view.Issue.ID)
+	if _, err := tf.worker.trackers.Update(ctx, tf.connID, ConnectionInput{Config: map[string]any{"board": "a", "token": "rotated-token"}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	read := func(body string) string {
+		t.Helper()
+		tf.tracker.reply(ext, body, true)
+		if _, err := tf.pool.Exec(ctx, `UPDATE media_issues SET messages_synced_at = NULL WHERE id = $1`, view.Issue.ID); err != nil {
+			t.Fatal(err)
+		}
+		tf.pass(t)
+		var audience string
+		if err := tf.pool.QueryRow(ctx, `SELECT audience FROM media_issue_activity WHERE issue_id = $1 AND author_kind = 'tracker' AND body = $2`,
+			view.Issue.ID, body).Scan(&audience); err != nil {
+			t.Fatal(err)
+		}
+		return audience
+	}
+	if got := read("The old key was old-token."); got != AudienceAdmins {
+		t.Fatalf("message read after the change is for %s, want administrators", got)
+	}
+	if got := read("Fixed now."); got != AudienceReporters {
+		t.Fatalf("message after the backlog was read through is for %s, want reporters", got)
 	}
 }

@@ -55,9 +55,12 @@ const (
 // when the issue mirrors to a connection that shares comments and whose
 // plugin relays them, and, when onlyConn is set, that connection is onlyConn.
 // The row holds no text: it is read from the source when sent, and goes with
-// the source. A reporter's words (sharedBy, their account) are also counted
-// against the account's daily writes for good (recordShare). It reports
-// whether a row was queued.
+// the source. The connection row is key-share locked, skipping one a save
+// holds, so a save that turns sharing off either sees the row and cancels it
+// or keeps the comment in Silo; waiting instead could deadlock with the
+// save's own issue updates. A reporter's words (sharedBy, their account) are
+// also counted against the account's daily writes for good (recordShare). It
+// reports whether a row was queued.
 func (s *Store) queueForTracker(ctx context.Context, tx pgx.Tx, issueID, activityID, reportID, onlyConn string, sharedBy int) (bool, error) {
 	var activity, report any
 	if activityID != "" {
@@ -72,7 +75,8 @@ func (s *Store) queueForTracker(ctx context.Context, tx pgx.Tx, issueID, activit
 			FROM media_issues i JOIN issue_tracker_connections c ON c.id = i.tracker_connection_id
 			WHERE i.id = $1 AND c.relay_comments AND c.relays_messages
 			  AND i.tracker_state IN ('pending', 'sent', 'unsupported', 'failed')
-			  AND ($5 = '' OR i.tracker_connection_id = $5)),
+			  AND ($5 = '' OR i.tracker_connection_id = $5)
+			FOR KEY SHARE OF c SKIP LOCKED),
 		bumped AS (
 			UPDATE media_issues m SET message_seq = m.message_seq + 1,
 				next_message_at = CASE WHEN target.tracker_state = 'sent' THEN now() ELSE m.next_message_at END
@@ -399,17 +403,16 @@ func (w *TrackerWorker) readMessages(ctx context.Context, b *boundConnection, c 
 				_ = w.write(ctx, c, `messages_synced_at = now(), last_tracker_error = $1`, "The tracker plugin returned a message cursor Silo can't keep.")
 				return
 			}
-			full, err := w.recordInbound(ctx, b, c, resp.GetMessages(), next)
+			msgs := resp.GetMessages()
+			last := len(msgs) < inboundPageSize || next == "" || next == cursor
+			full, err := w.recordInbound(ctx, b, c, msgs, next, last)
 			if err != nil {
 				if !errors.Is(err, errFenced) {
 					w.logger.WarnContext(ctx, "issue tracker messages not recorded", "issue_id", c.ID, "error", err)
 				}
 				return
 			}
-			if full {
-				return
-			}
-			if len(resp.GetMessages()) < inboundPageSize || next == "" || next == cursor {
+			if full || last {
 				return
 			}
 			cursor = next
@@ -444,7 +447,11 @@ func (w *TrackerWorker) readMessages(ctx context.Context, b *boundConnection, c 
 // with it, and the cursor never passes a message that wasn't written. Once
 // the issue has recorded maxInboundRecords messages it records no more,
 // leaves the cursor, tells administrators, and reports the issue full.
-func (w *TrackerWorker) recordInbound(ctx context.Context, b *boundConnection, c *claimedIssue, msgs []*pluginv1.TrackerInboundMessage, next string) (bool, error) {
+//
+// Messages read after the connection's settings changed, until the page that
+// reads through them (last), are for administrators only: they may quote a
+// credential the connection no longer has, which the mask doesn't know.
+func (w *TrackerWorker) recordInbound(ctx context.Context, b *boundConnection, c *claimedIssue, msgs []*pluginv1.TrackerInboundMessage, next string, last bool) (bool, error) {
 	tx, err := w.store.pool.Begin(ctx)
 	if err != nil {
 		return false, err
@@ -460,6 +467,7 @@ func (w *TrackerWorker) recordInbound(ctx context.Context, b *boundConnection, c
 		return false, fmt.Errorf("issues: count tracker messages: %w", err)
 	}
 	wrote, capped, full := false, false, false
+	readThrough := c.messagesGeneration >= c.connGeneration // no settings change since the last read through
 	for _, m := range msgs {
 		externalID := strings.TrimSpace(m.GetExternalMessageId())
 		if externalID == "" || !storableRef(externalID, b) {
@@ -493,7 +501,7 @@ func (w *TrackerWorker) recordInbound(ctx context.Context, b *boundConnection, c
 			continue
 		}
 		audience := AudienceAdmins
-		if kept && locked.showMessages && m.GetReporterVisible() {
+		if kept && locked.showMessages && m.GetReporterVisible() && readThrough {
 			audience = AudienceReporters
 		}
 		act, err := w.store.insertActivity(ctx, tx, Activity{
@@ -519,8 +527,9 @@ func (w *TrackerWorker) recordInbound(ctx context.Context, b *boundConnection, c
 	}
 	if _, err := tx.Exec(ctx, `UPDATE media_issues SET message_cursor = CASE WHEN $2 <> '' THEN $2 ELSE message_cursor END,
 		messages_synced_at = now(), last_tracker_error = CASE WHEN $4 <> '' THEN $4 ELSE last_tracker_error END,
+		messages_generation = CASE WHEN $5 THEN $6 ELSE messages_generation END,
 		revision = revision + CASE WHEN $3 THEN 1 ELSE 0 END, updated_at = now() WHERE id = $1`,
-		c.ID, next, wrote, note); err != nil {
+		c.ID, next, wrote, note, last && !full, c.connGeneration); err != nil {
 		return false, fmt.Errorf("issues: move message cursor: %w", err)
 	}
 	return full, tx.Commit(ctx)

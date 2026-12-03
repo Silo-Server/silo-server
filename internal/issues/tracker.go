@@ -283,6 +283,9 @@ type claimedIssue struct {
 	// before the next push.
 	rebase        bool
 	messageCursor string
+	// messagesGeneration is the connection's generation when the issue's
+	// messages were last read through.
+	messagesGeneration int64
 	// statusDue and messageDue say which work made the issue due.
 	statusDue  bool
 	messageDue bool
@@ -292,7 +295,7 @@ const claimedColumns = issueColumns + `, i.tracker_namespace, COALESCE(i.tracker
 	i.desired_status_gen, i.pushed_status_gen, i.push_attempted_status, i.push_attempted_gen,
 	CASE WHEN i.push_unsettled_until > now() THEN i.push_unsettled_status ELSE '' END, i.tracker_attempts,
 	i.tracker_create_attempted, i.missing_count, i.unsupported_since,
-	i.filing_ref, COALESCE(i.filing_source_report_id, ''), i.tracker_generation_rebase, i.message_cursor,
+	i.filing_ref, COALESCE(i.filing_source_report_id, ''), i.tracker_generation_rebase, i.message_cursor, i.messages_generation,
 	COALESCE(i.next_tracker_at <= now(), false), ` + messageDueSQL
 
 func scanClaimed(row pgx.Row, token string) (claimedIssue, error) {
@@ -300,7 +303,7 @@ func scanClaimed(row pgx.Row, token string) (claimedIssue, error) {
 	dest, finish := issueDest(&c.Issue)
 	dest = append(dest, &c.trackerNamespace, &c.trackerGeneration, &c.remoteSeen, &c.desiredGen, &c.pushedGen,
 		&c.attemptedStatus, &c.attemptedGen, &c.unsettledStatus, &c.attempts, &c.createAttempted, &c.missingCount, &c.unsupportedSince,
-		&c.filingRef, &c.filingSource, &c.rebase, &c.messageCursor, &c.statusDue, &c.messageDue)
+		&c.filingRef, &c.filingSource, &c.rebase, &c.messageCursor, &c.messagesGeneration, &c.statusDue, &c.messageDue)
 	if err := row.Scan(dest...); err != nil {
 		return claimedIssue{}, err
 	}
@@ -412,7 +415,8 @@ func (w *TrackerWorker) statusWork(ctx context.Context, b *boundConnection, c *c
 // dropWithdrawnSource keeps a withdrawn report's words from being sent: an
 // attempt that would resend them is settled first, and the issue files
 // afresh from the report that is first now. done means the settle recorded a
-// copy, or must be tried again later, and there is nothing to file now.
+// copy, dropped the issue with its last report, or must be tried again
+// later, and there is nothing to file now.
 func (w *TrackerWorker) dropWithdrawnSource(ctx context.Context, b *boundConnection, c *claimedIssue, res *TrackerPassResult) (done bool, err error) {
 	if c.filingSource == "" {
 		return false, nil
@@ -422,7 +426,7 @@ func (w *TrackerWorker) dropWithdrawnSource(ctx context.Context, b *boundConnect
 		return false, err
 	}
 	if c.createAttempted {
-		if found, err := w.settleAttempt(ctx, b, c, res); err != nil || found {
+		if done, err := w.settleAttempt(ctx, b, c, res); err != nil || done {
 			return true, err
 		}
 	}
@@ -448,8 +452,8 @@ const stayInSiloSQL = `tracker_connection_id = NULL, tracker_state = 'none', nex
 // and a copy found is mirrored as usual.
 func (w *TrackerWorker) dropExcluded(ctx context.Context, b *boundConnection, c *claimedIssue, res *TrackerPassResult) error {
 	if c.createAttempted {
-		found, err := w.settleAttempt(ctx, b, c, res)
-		if err != nil || found {
+		done, err := w.settleAttempt(ctx, b, c, res)
+		if err != nil || done {
 			return err
 		}
 	}
@@ -461,11 +465,12 @@ func (w *TrackerWorker) dropExcluded(ctx context.Context, b *boundConnection, c 
 
 // settleAttempt asks the tracker for the copy the current filing attempt
 // may have left (FindIssue), for an issue whose attempt can't simply be
-// retried. found means the copy was recorded; otherwise, with a nil error,
-// the tracker confirmed there is none and the attempt is cleared, so the
-// next filing starts with a new filing_ref. A temporary failure backs off
-// and answers errSettlePending.
-func (w *TrackerWorker) settleAttempt(ctx context.Context, b *boundConnection, c *claimedIssue, res *TrackerPassResult) (bool, error) {
+// retried. done means there is nothing more to do now: the copy was
+// recorded, or the tracker confirmed there is none and the issue went with
+// its last report. Otherwise, with a nil error, the tracker confirmed there
+// is none and the attempt is cleared, so the next filing starts with a new
+// filing_ref. A temporary failure backs off and answers errSettlePending.
+func (w *TrackerWorker) settleAttempt(ctx context.Context, b *boundConnection, c *claimedIssue, res *TrackerPassResult) (done bool, err error) {
 	req, err := w.createRequest(ctx, b, c)
 	if err != nil {
 		return false, err
@@ -487,7 +492,9 @@ func (w *TrackerWorker) settleAttempt(ctx context.Context, b *boundConnection, c
 			return false, err
 		}
 		c.createAttempted, c.filingRef, c.filingSource = false, "", ""
-		return false, nil
+		// An issue whose last report went while the attempt kept it goes
+		// now, rather than filing with no report.
+		return w.dropOrphan(ctx, c.ID)
 	default:
 		return false, settlePending(w.backoffTemporary(ctx, b, c, resp, res))
 	}
@@ -704,7 +711,7 @@ func (w *TrackerWorker) recordSent(ctx context.Context, b *boundConnection, c *c
 			}
 		}
 		if _, err := tx.Exec(ctx, `UPDATE media_issues i SET tracker_state = 'sent', external_id = $1, external_url = $2,
-			remote_status_seen = 'open', tracker_namespace = $3, tracker_generation = $4, tracker_attempts = 0,
+			remote_status_seen = 'open', tracker_namespace = $3, tracker_generation = $4, messages_generation = $4, tracker_attempts = 0,
 			tracker_create_attempted = false, unsupported_since = NULL, missing_count = 0,
 			last_tracker_error = '', last_synced_at = now(), updated_at = now(),
 			next_tracker_at = CASE WHEN desired_status_gen > pushed_status_gen THEN now() ELSE NULL END,

@@ -213,7 +213,8 @@ starve a slow tracker's sync.
   it now and Silo mustn't resend it on its own) fails the issue at once for
   that Retry. If the source report is withdrawn
   before a create is confirmed, the attempt is settled first and the issue is
-  filed again from the report that is first now, and the attempt is recorded
+  filed again from the report that is first now (or goes, when the tracker
+  holds no copy and no report is left), and the attempt is recorded
   only while its source report still exists, so a withdrawn report's words
   aren't sent afterwards. A withdrawal that lands after the attempt is
   recorded can't stop that create, whether or not its call has started, as
@@ -321,7 +322,11 @@ shows reporters the tracker's messages written for them.
   is still on and unchanged, just before it is sent, so one withdrawn or
   unshared while an earlier one was in flight stays in Silo, and one queued
   behind a connection turned off waits for it; turning sharing off, a namespace
-  change, a detach or a full restore cancels what is queued. Rows go in order once the issue
+  change, a detach or a full restore cancels what is queued. Queueing takes a
+  key-share lock on the connection row and skips one a save holds, so a
+  comment written during the save that turns sharing off is either seen and
+  canceled by it or kept in Silo; waiting for the save instead could deadlock
+  with the save's own updates to the connection's issues. Rows go in order once the issue
   is filed (`next_message_at`), under the issue's lease, ten per claim; one
   that fails temporarily holds the rest until retried, and after eight tries
   it is shown as unconfirmed and the rest go on. `next_message_at` follows the
@@ -343,6 +348,10 @@ shows reporters the tracker's messages written for them.
   queued, and the cursor moved. Entries are for administrators unless
   `show_tracker_messages` is on and the tracker marked the message
   `reporter_visible`; reporters see such an entry as an administrator's reply.
+  After a change to the connection's settings or credentials (a new
+  connection generation), messages are for administrators until a read
+  reaches the end of the issue's backlog (`messages_generation`): they may
+  quote a credential the connection no longer has, which the mask can't know.
   A cursor the tracker no longer has resumes from the oldest message it keeps,
   and administrators are told some messages expired.
 - **Scheduling.** HasWork, the claim of due work and the per-connection check
