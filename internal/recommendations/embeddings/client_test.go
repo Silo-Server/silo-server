@@ -10,6 +10,8 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/Silo-Server/silo-server/internal/ai/usage"
 )
 
 type embeddingTransport func(*http.Request) (*http.Response, error)
@@ -273,5 +275,51 @@ func TestStatusErrorMasksCredentialsInTheBody(t *testing.T) {
 		if strings.Contains(got, "sk-live-123") || !strings.Contains(got, "bad request") || !strings.Contains(got, "400") {
 			t.Fatalf("Error() = %q, want the key masked and the rest kept", got)
 		}
+	}
+}
+
+type usageRows []usage.Usage
+
+func (r *usageRows) Record(_ context.Context, u usage.Usage) { *r = append(*r, u) }
+
+func TestEmbedRecordsUsage(t *testing.T) {
+	for _, test := range []struct {
+		name, baseURL, body string
+		want                usage.Usage
+	}{
+		{
+			name:    "OpenAI-compatible",
+			baseURL: "https://api.example.test/v1",
+			body:    `{"data":[{"embedding":[0.1,0.2],"index":0}],"usage":{"prompt_tokens":42,"total_tokens":42}}`,
+			want:    usage.Usage{ProviderID: "emb-1", Model: "test-model", Feature: usage.FeatureEmbeddings, InputTokens: 42},
+		},
+		{
+			name:    "Gemini with usage metadata",
+			baseURL: "https://generativelanguage.googleapis.com",
+			body:    `{"embeddings":[{"values":[0.1,0.2]}],"usageMetadata":{"promptTokenCount":17}}`,
+			want:    usage.Usage{ProviderID: "emb-1", Model: "test-model", Feature: usage.FeatureEmbeddings, InputTokens: 17},
+		},
+		{
+			// Older Gemini responses report no tokens; the request still counts.
+			name:    "Gemini",
+			baseURL: "https://generativelanguage.googleapis.com",
+			body:    `{"embeddings":[{"values":[0.1,0.2]}]}`,
+			want:    usage.Usage{ProviderID: "emb-1", Model: "test-model", Feature: usage.FeatureEmbeddings},
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			c := NewClient(ClientConfig{ProviderID: "emb-1", BaseURL: test.baseURL, Model: "test-model", APIKey: "k"})
+			var rows usageRows
+			c.SetUsageRecorder(&rows)
+			c.httpClient.Transport = embeddingTransport(func(*http.Request) (*http.Response, error) {
+				return embeddingHTTPResponse(http.StatusOK, test.body, ""), nil
+			})
+			if _, err := c.Embed(t.Context(), []string{"hello"}); err != nil {
+				t.Fatalf("Embed: %v", err)
+			}
+			if len(rows) != 1 || rows[0] != test.want {
+				t.Fatalf("recorded %+v, want [%+v]", rows, test.want)
+			}
+		})
 	}
 }

@@ -16,14 +16,17 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/ai/llm"
+	"github.com/Silo-Server/silo-server/internal/ai/usage"
 	"github.com/Silo-Server/silo-server/internal/logredact"
 )
 
 // ClientConfig holds embedding client configuration.
 type ClientConfig struct {
-	BaseURL string
-	Model   string
-	APIKey  string // empty for Ollama
+	// ProviderID is the AI provider registry entry; usage is filed under it.
+	ProviderID string
+	BaseURL    string
+	Model      string
+	APIKey     string // empty for Ollama
 }
 
 // Client calls an embeddings API (OpenAI-compatible or Gemini).
@@ -33,6 +36,7 @@ type Client struct {
 	// requests without rebuilding the client.
 	apiKey     atomic.Pointer[string]
 	httpClient *http.Client
+	usage      usage.Recorder
 }
 
 // NewClient creates a new embedding client.
@@ -56,6 +60,22 @@ func (c *Client) SetAPIKey(key string) {
 	c.apiKey.Store(&key)
 }
 
+// SetUsageRecorder installs the recorder every answered request reports to.
+// Call it before the client serves requests; nil records nothing.
+func (c *Client) SetUsageRecorder(r usage.Recorder) {
+	c.usage = r
+}
+
+// recordUsage files one answered request. Embedding models bill input only.
+func (c *Client) recordUsage(ctx context.Context, inputTokens int64) {
+	if c.usage == nil {
+		return
+	}
+	c.usage.Record(ctx, usage.Usage{
+		ProviderID: c.cfg.ProviderID, Model: c.cfg.Model, Feature: usage.FeatureEmbeddings, InputTokens: inputTokens,
+	})
+}
+
 // isGemini returns true if the base URL points to the Google Generative AI API.
 func (c *Client) isGemini() bool {
 	return strings.Contains(c.cfg.BaseURL, "generativelanguage.googleapis.com")
@@ -75,6 +95,9 @@ type embeddingResponse struct {
 		// used instead.
 		Index *int `json:"index"`
 	} `json:"data"`
+	Usage struct {
+		PromptTokens int64 `json:"prompt_tokens"`
+	} `json:"usage"`
 }
 
 // --- Gemini types ---
@@ -100,6 +123,9 @@ type geminiEmbedResponse struct {
 	Embeddings []struct {
 		Values []float32 `json:"values"`
 	} `json:"embeddings"`
+	UsageMetadata struct {
+		PromptTokenCount int64 `json:"promptTokenCount"`
+	} `json:"usageMetadata"`
 }
 
 // maxRetryDelay caps how long one retry waits after a 429. A provider that
@@ -296,7 +322,9 @@ func (c *Client) embedOpenAI(ctx context.Context, texts []string) ([][]float32, 
 	defer resp.Body.Close()
 
 	var embResp embeddingResponse
-	if err := json.NewDecoder(resp.Body).Decode(&embResp); err != nil {
+	err = json.NewDecoder(resp.Body).Decode(&embResp)
+	c.recordUsage(ctx, embResp.Usage.PromptTokens)
+	if err != nil {
 		return nil, fmt.Errorf("decode embedding response: %w", err)
 	}
 
@@ -408,7 +436,10 @@ func (c *Client) embedGemini(ctx context.Context, texts []string) ([][]float32, 
 	defer resp.Body.Close()
 
 	var gresp geminiEmbedResponse
-	if err := json.NewDecoder(resp.Body).Decode(&gresp); err != nil {
+	err = json.NewDecoder(resp.Body).Decode(&gresp)
+	// Older batchEmbedContents responses carry no usageMetadata and record 0.
+	c.recordUsage(ctx, gresp.UsageMetadata.PromptTokenCount)
+	if err != nil {
 		return nil, fmt.Errorf("decode gemini embedding response: %w", err)
 	}
 

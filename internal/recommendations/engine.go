@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/access"
+	"github.com/Silo-Server/silo-server/internal/ai/usage"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/recommendations/embeddings"
@@ -85,6 +86,14 @@ func (e *Engine) WithUserStoreOutsidePostgres(outside bool) *Engine {
 	return e
 }
 
+// WithUsageRecorder reports each answered embedding request to r.
+func (e *Engine) WithUsageRecorder(r usage.Recorder) *Engine {
+	if c, ok := e.embClient.(*embeddings.Client); ok {
+		c.SetUsageRecorder(r)
+	}
+	return e
+}
+
 // NewEngine creates a new recommendation Engine.
 func NewEngine(
 	pool *pgxpool.Pool,
@@ -97,9 +106,10 @@ func NewEngine(
 	repo := NewRepo(pool)
 
 	embCfg := embeddings.ClientConfig{
-		BaseURL: cfg.EmbeddingBaseURL,
-		Model:   cfg.EmbeddingModel,
-		APIKey:  cfg.EmbeddingAuthToken,
+		ProviderID: cfg.EmbeddingProviderID,
+		BaseURL:    cfg.EmbeddingBaseURL,
+		Model:      cfg.EmbeddingModel,
+		APIKey:     cfg.EmbeddingAuthToken,
 	}
 
 	embClient := embeddings.NewClient(embCfg)

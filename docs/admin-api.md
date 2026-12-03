@@ -2401,8 +2401,8 @@ window. The implementation and its edge cases are documented in
 - `GET /api/v2/admin/insights/capabilities` (`getAdminInsightsCapabilities`) advertises
   whether Insights and its long-term per-node egress archive are configured (`available`,
   `node_egress_daily`), the Titles reads (`titles`), the `profile_id` filter
-  (`profile_filter`), the Library read (`library`), and the breakdown fields listed below
-  (`breakdowns`).
+  (`profile_filter`), the Library read (`library`), the breakdown fields listed below
+  (`breakdowns`), and the AI usage read (`ai_usage`).
 - `GET /api/v2/admin/insights/activity` (`getAdminInsightsActivity`) accepts optional
   `library_id`, `user_id` and `profile_id` filters and returns window totals (`plays`,
   `sessions`, completion and play-method counts over plays), auto-bucketed local-timezone
@@ -2462,6 +2462,19 @@ window. The implementation and its edge cases are documented in
   historical totals or peaks) to report multi-year egress volume, API vs. node totals, peak
   throughput, per-node daily breakdown, and remote vs. local session share. Activity's
   `peak_streams` series uses the same UTC-day daily rollup union.
+- `GET /api/v2/admin/insights/ai` (`getAdminInsightsAI`) reads `ai_usage_daily`: one row per
+  UTC day, AI provider, model and feature, which every API replica adds to as provider
+  requests are answered (`internal/ai/usage`). A request counts once per answered attempt, so
+  a retried reply Silo could not use counts twice when the provider reported usage for it.
+  Refusals do not count: a 4xx, or an error object or failed stream event inside a 200 that
+  reports no usage. Tokens are what the provider reports: `input_tokens` includes
+  `cached_input_tokens`, `output_tokens` includes reasoning, and a usable reply from a server
+  that reports none still counts the request. Speech models report `audio_seconds` instead of
+  tokens; a Gemini embedding response without `usageMetadata` counts zero tokens.
+  `models[].provider_name` and `provider_type` come from the current provider registry
+  (`chatgpt` for a connected ChatGPT plan) and are empty once a provider is removed.
+  `tracking_since` is the earlier of the day the usage table was installed and the first
+  recorded day; usage before it was not recorded.
 - `GET /api/v2/admin/insights/library` (`getAdminInsightsLibrary`) accepts optional
   `library_id`, `user_id` and `profile_id` and reads the catalog against the window's plays.
   Titles are movies and series; a series is played when any of its episodes has a play.

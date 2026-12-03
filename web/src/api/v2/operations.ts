@@ -190,6 +190,7 @@ export const v2Operations = {
   "GET /api/v2/admin/history-imports/runs/{id}": "getAdminHistoryImportRun",
   "GET /api/v2/admin/history-imports/sources/{id}/users": "listAdminHistoryImportExternalUsers",
   "GET /api/v2/admin/insights/activity": "getAdminInsightsActivity",
+  "GET /api/v2/admin/insights/ai": "getAdminInsightsAI",
   "GET /api/v2/admin/insights/bandwidth": "getAdminInsightsBandwidth",
   "GET /api/v2/admin/insights/capabilities": "getAdminInsightsCapabilities",
   "GET /api/v2/admin/insights/devices": "getAdminInsightsDevices",

@@ -2367,6 +2367,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/admin/insights/ai": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read AI token and transcribed-audio usage per provider model, Silo feature and UTC day. */
+    get: operations["getAdminInsightsAI"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/admin/insights/bandwidth": {
     parameters: {
       query?: never;
@@ -19861,6 +19878,167 @@ export interface components {
       /** Format: double */
       share_of_adapted: number;
     };
+    AdminInsightsAI: {
+      /** @description Per-feature totals, most tokens first, then most audio. */
+      features: components["schemas"]["AdminInsightsAIFeature"][];
+      /**
+       * Format: date-time
+       * @description Start of the first UTC day read; usage is kept per UTC day, so a window in another timezone reads the UTC days it covers by date.
+       */
+      from: string;
+      /** @description Per-model totals, most tokens first, then most audio. */
+      models: components["schemas"]["AdminInsightsAIModel"][];
+      /** @description Daily UTC usage in ascending date order; days without usage are omitted. */
+      points: components["schemas"]["AdminInsightsAIPoint"][];
+      /** @description Window-wide totals. */
+      summary: components["schemas"]["AdminInsightsAIUsage"];
+      /**
+       * Format: date-time
+       * @description End of the window: now, or for range=custom the exclusive end of the last UTC day read.
+       */
+      to: string;
+      /**
+       * Format: date-time
+       * @description First UTC day Silo counted AI usage, or null when unknown. Earlier requests were not recorded.
+       */
+      tracking_since: string | null;
+    };
+    AdminInsightsAIFeature: {
+      /**
+       * Format: double
+       * @description Seconds of audio transcribed; speech models report audio instead of tokens.
+       */
+      audio_seconds: number;
+      /**
+       * Format: int64
+       * @description Input tokens the provider served from its prompt cache.
+       */
+      cached_input_tokens: number;
+      /**
+       * @description The Silo feature that made the requests.
+       * @enum {string}
+       */
+      feature:
+        | "subtitle_translation"
+        | "metadata_translation"
+        | "transcription"
+        | "embeddings"
+        | "other";
+      /**
+       * Format: int64
+       * @description Input tokens, cached input included.
+       */
+      input_tokens: number;
+      /** @description Models that served the feature, most tokens first. */
+      models: string[];
+      /**
+       * Format: int64
+       * @description Output tokens, reasoning tokens included.
+       */
+      output_tokens: number;
+      /**
+       * Format: int64
+       * @description Provider requests answered, retries of a rejected answer included.
+       */
+      requests: number;
+      /**
+       * Format: int64
+       * @description input_tokens plus output_tokens.
+       */
+      total_tokens: number;
+    };
+    AdminInsightsAIModel: {
+      /**
+       * Format: double
+       * @description Seconds of audio transcribed; speech models report audio instead of tokens.
+       */
+      audio_seconds: number;
+      /**
+       * Format: int64
+       * @description Input tokens the provider served from its prompt cache.
+       */
+      cached_input_tokens: number;
+      /**
+       * Format: int64
+       * @description Input tokens, cached input included.
+       */
+      input_tokens: number;
+      /** @description Identifies the provider's model in points[].tokens_by_model. */
+      key: string;
+      model: string;
+      /**
+       * Format: int64
+       * @description Output tokens, reasoning tokens included.
+       */
+      output_tokens: number;
+      /** @description AI provider the requests went to; "chatgpt" for a connected ChatGPT plan. */
+      provider_id: string;
+      /** @description The provider's current name; empty once the provider is removed. */
+      provider_name: string;
+      /** @description The provider's type, such as openai or ollama; empty once the provider is removed. */
+      provider_type: string;
+      /**
+       * Format: int64
+       * @description Provider requests answered, retries of a rejected answer included.
+       */
+      requests: number;
+      /**
+       * Format: int64
+       * @description input_tokens plus output_tokens.
+       */
+      total_tokens: number;
+    };
+    AdminInsightsAIPoint: {
+      /**
+       * Format: date
+       * @description UTC calendar day (YYYY-MM-DD)
+       */
+      date: string;
+      /** Format: int64 */
+      input_tokens: number;
+      /** Format: int64 */
+      output_tokens: number;
+      /** @description Input plus output tokens keyed by features[].feature. */
+      tokens_by_feature: {
+        [key: string]: number;
+      };
+      /** @description Input plus output tokens keyed by models[].key. */
+      tokens_by_model: {
+        [key: string]: number;
+      };
+    };
+    AdminInsightsAIUsage: {
+      /**
+       * Format: double
+       * @description Seconds of audio transcribed; speech models report audio instead of tokens.
+       */
+      audio_seconds: number;
+      /**
+       * Format: int64
+       * @description Input tokens the provider served from its prompt cache.
+       */
+      cached_input_tokens: number;
+      /**
+       * Format: int64
+       * @description Input tokens, cached input included.
+       */
+      input_tokens: number;
+      /**
+       * Format: int64
+       * @description Output tokens, reasoning tokens included.
+       */
+      output_tokens: number;
+      /**
+       * Format: int64
+       * @description Provider requests answered, retries of a rejected answer included.
+       */
+      requests: number;
+      /**
+       * Format: int64
+       * @description input_tokens plus output_tokens.
+       */
+      total_tokens: number;
+    };
     AdminInsightsAudioUsage: {
       /** @description Sessions by audio handling: direct, remux (copied into a new container) or transcode */
       decisions: components["schemas"]["AdminInsightsLabeledCount"][];
@@ -20019,6 +20197,8 @@ export interface components {
       unknown_location_sessions: number;
     };
     AdminInsightsCapabilities: {
+      /** @description The AI usage read (getAdminInsightsAI) is served */
+      ai_usage: boolean;
       /** @description Whether the current principal may use the capability */
       allowed: boolean;
       available: boolean;
@@ -63935,6 +64115,123 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["AdminInsightsActivity"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getAdminInsightsAI: {
+    parameters: {
+      query?: {
+        /** @description Inclusive local start date (YYYY-MM-DD in tz), required when range=custom */
+        from_date?: string;
+        /** @description Preset time window or custom */
+        range?: "7d" | "30d" | "90d" | "1y" | "all" | "custom";
+        /** @description Accepted for parity with the other Insights reads; AI usage is never cached */
+        refresh?: boolean;
+        /** @description Inclusive local end date (YYYY-MM-DD in tz), required when range=custom */
+        to_date?: string;
+        /** @description IANA timezone identifier */
+        tz?: string;
+      };
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminInsightsAI"];
         };
       };
       /** @description Bad Request */
