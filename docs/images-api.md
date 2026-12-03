@@ -8,6 +8,13 @@ The URL is either a direct object-storage URL or a signed server route. By defau
 narrow images, hero areas get wide ones. A client that knows better can ask for a
 specific size instead.
 
+A page on another origin can read the signed server route, item posters and overlay
+images, refusals included, and so draw them to a canvas or WebGL texture
+(`crossorigin="anonymous"`): every native answer carries `Access-Control-Allow-Origin: *`
+([api-contract](architecture/api-contract.md#browser-origins)). A direct object-storage URL
+follows the bucket's own CORS policy. Silo sets `*` on the buckets it configures, except
+those whose provider manages CORS itself, such as Cloudflare R2 with token authentication.
+
 Commands and paths in this document are relative to the repository root.
 
 ## The parameter

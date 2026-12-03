@@ -58,6 +58,11 @@ type TranscodeOpts struct {
 	OutputSubdir         string
 	TranscodeTransportID string
 	SessionID            string
+	// PlaybackSessionID is the playback session a transcode node runs this
+	// process for, when SessionID is the node's transport id. Log lines are
+	// filed under it (LogSessionID) so the session's logs include the node's.
+	// Empty means SessionID is the playback session or the job's own id.
+	PlaybackSessionID    string
 	SourceVideoCodec     string
 	SourceVideoProfile   string
 	SourceVideoBitDepth  int
@@ -71,6 +76,13 @@ type TranscodeOpts struct {
 	// frames. False, for an interlaced or unprobed source or a caller that
 	// predates the field, keeps the hardware deinterlacer.
 	SourceVideoProgressive bool
+	// SourceVideoWidth and SourceVideoHeight are the catalog's coded size of
+	// the source's first video track, or zero when unknown. A CUDA-decoded
+	// NVENC transcode ends its graph at the output size they give, so a
+	// mid-stream size or format change cannot reach the encoder (see
+	// pinNVENCOutputSize).
+	SourceVideoWidth  int
+	SourceVideoHeight int
 	// VideoRange is the HLS VIDEO-RANGE a copy remux's subtitle rendition
 	// variant names (CopyHLSVideoRange): "", PQ, or HLG.
 	VideoRange string
@@ -890,6 +902,15 @@ func SourceVideoTranscodeFacts(file *models.MediaFile) (codec, profile string, b
 		codec = track.Codec
 	}
 	return codec, track.Profile, models.NormalizeVideoBitDepth(track.BitDepth, track.PixelFormat, track.Profile)
+}
+
+// SourceVideoDimensions returns the coded width and height of file's first
+// video track, or zeros when the catalog has none.
+func SourceVideoDimensions(file *models.MediaFile) (width, height int) {
+	if file == nil || len(file.VideoTracks) == 0 {
+		return 0, 0
+	}
+	return file.VideoTracks[0].Width, file.VideoTracks[0].Height
 }
 
 // SourceVideoProgressive reports whether file has a video track and its first
@@ -1765,12 +1786,14 @@ func appendVideoToolboxRateControl(args []string, opts TranscodeOpts) []string {
 // prepare builder must always produce identical filter chains (a fix landing
 // in only one of them silently ships wrong cached artifacts).
 func appendVideoFilterArgs(args []string, opts TranscodeOpts) []string {
-	if opts.ToneMapMode != "" {
-		return appendToneMapFilterArgs(args, opts)
-	}
 	start := len(args)
-	args = appendSDRVideoFilterArgs(args, opts)
-	return appendSDRDeinterlaceFilter(args, start, opts)
+	if opts.ToneMapMode != "" {
+		args = appendToneMapFilterArgs(args, opts)
+	} else {
+		args = appendSDRVideoFilterArgs(args, opts)
+		args = appendSDRDeinterlaceFilter(args, start, opts)
+	}
+	return pinNVENCOutputSize(args, start, opts)
 }
 
 // The FFmpeg options that carry a video filter graph.
@@ -2837,11 +2860,11 @@ func prepareSubtitleFilterInput(ctx context.Context, opts *TranscodeOpts) error 
 		// any startup budget. The start fails so it runs where the file is
 		// local.
 		slog.InfoContext(ctx, "burn-in subtitle not staged; a relayed source cannot be handed to libass",
-			"component", "playback", "playback_session_id", opts.SessionID, "subtitle_track", opts.SubtitleTrackIndex, "error", err)
+			"component", "playback", "playback_session_id", opts.LogSessionID(), "subtitle_track", opts.SubtitleTrackIndex, "error", err)
 		return fmt.Errorf("%w: %w", ErrRelayedSubtitleBurnIn, err)
 	}
 	slog.InfoContext(ctx, "burn-in subtitle not staged; libass reads the media file",
-		"component", "playback", "playback_session_id", opts.SessionID, "subtitle_track", opts.SubtitleTrackIndex, "error", err)
+		"component", "playback", "playback_session_id", opts.LogSessionID(), "subtitle_track", opts.SubtitleTrackIndex, "error", err)
 	opts.subtitleFilterFontsDir = ""
 
 	aliasPath := filepath.Join(opts.OutputDir, subtitleFilterAliasName)
@@ -4724,7 +4747,7 @@ func (s *TranscodeSession) restart(
 	if decodeOnCPU {
 		slog.WarnContext(ctx, "transcode failed on GPU decoding; restarting with CPU decoding",
 			"component", "playback",
-			"playback_session_id", opts.SessionID,
+			"playback_session_id", opts.LogSessionID(),
 			"hw_accel", opts.HWAccel,
 		)
 	}
@@ -4833,7 +4856,7 @@ func (s *TranscodeSession) restart(
 			}
 			slog.WarnContext(ctx, "transcode restart hook timed out; the transcode throttle may not match its settings until the next restart",
 				"component", "playback",
-				"playback_session_id", opts.SessionID,
+				"playback_session_id", opts.LogSessionID(),
 				"timeout", restartHookTimeout,
 			)
 		}
@@ -5444,9 +5467,11 @@ type ffmpegStderrWriter struct {
 	partial []byte
 	// cmd is the process writing this stderr. exec.Cmd.Start sets its Process
 	// before it starts copying stderr here.
-	cmd       *exec.Cmd
-	sessionID string
-	stopped   bool
+	cmd *exec.Cmd
+	// sessionID is the playback session the writer's lines are filed under;
+	// transportID names a node process within it (TranscodeOpts.logTransportID).
+	sessionID, transportID string
+	stopped                bool
 	// demuxError records that this FFmpeg's demuxer stopped on a read
 	// error (ffmpegDemuxErrorLine), after which it still exits 0.
 	demuxError bool
@@ -5508,7 +5533,11 @@ func (w *ffmpegStderrWriter) stopOnHardwareDecodeUnavailable(line string) {
 	if errors.Is(procgroup.Kill(w.cmd), os.ErrProcessDone) {
 		return
 	}
-	slog.WarnContext(w.ctx, "ffmpeg has no hardware AV1 decoder for this source; stopped it",
+	logger := slog.Default()
+	if w.transportID != "" {
+		logger = logger.With("transport_id", w.transportID)
+	}
+	logger.WarnContext(w.ctx, "ffmpeg has no hardware AV1 decoder for this source; stopped it",
 		"component", "playback",
 		"playback_session_id", w.sessionID,
 	)
@@ -5525,7 +5554,7 @@ func (w *ffmpegStderrWriter) Flush() {
 func (s *TranscodeSession) newStderrWriter(ctx context.Context, cmd *exec.Cmd) io.Writer {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	lineWriter := &ffmpegStderrWriter{session: s, ctx: ctx, cmd: cmd, sessionID: s.opts.SessionID}
+	lineWriter := &ffmpegStderrWriter{session: s, ctx: ctx, cmd: cmd, sessionID: s.opts.LogSessionID(), transportID: s.opts.logTransportID()}
 	if s.stderr == nil {
 		s.stderr = newBoundedTailBuffer(stderrTailMaxBytes)
 	}
@@ -5575,7 +5604,7 @@ func (s *TranscodeSession) logFFmpegLine(ctx context.Context, line string) {
 			s.stderrCapLogged = true
 			attrs := s.ffmpegAttrsLocked()
 			attrs.DroppedLines = s.stderrDroppedLines
-			s.opts.FFmpegLogSink.WriteEvent(ctx, s.opts.SessionID, attrs, "ffmpeg stderr logging capped")
+			s.opts.FFmpegLogSink.WriteEvent(ctx, s.opts.LogSessionID(), attrs, "ffmpeg stderr logging capped")
 		}
 		return
 	}
@@ -5585,7 +5614,7 @@ func (s *TranscodeSession) logFFmpegLine(ctx context.Context, line string) {
 	s.stderrLineIndex++
 	attrs := s.ffmpegAttrsLocked()
 	attrs.LineIndex = s.stderrLineIndex
-	s.opts.FFmpegLogSink.WriteLine(ctx, s.opts.SessionID, attrs, trimmed)
+	s.opts.FFmpegLogSink.WriteLine(ctx, s.opts.LogSessionID(), attrs, trimmed)
 }
 
 func (s *TranscodeSession) logFFmpegEvent(ctx context.Context, message, exitError string) {
@@ -5593,7 +5622,7 @@ func (s *TranscodeSession) logFFmpegEvent(ctx context.Context, message, exitErro
 		return
 	}
 	s.mu.Lock()
-	sink, sessionID := s.opts.FFmpegLogSink, s.opts.SessionID
+	sink, sessionID := s.opts.FFmpegLogSink, s.opts.LogSessionID()
 	attrs := s.ffmpegAttrsLocked()
 	attrs.ExitError = exitError
 	s.mu.Unlock()
@@ -5616,6 +5645,7 @@ func (s *TranscodeSession) ffmpegAttrsLocked() FFmpegLogAttrs {
 		ExecutionMode:      s.opts.ExecutionMode,
 		InputPath:          s.opts.InputPath,
 		OutputDir:          s.opts.OutputDir,
+		TransportID:        s.opts.logTransportID(),
 		TargetResolution:   s.opts.TargetResolution,
 		TargetVideoCodec:   s.opts.TargetCodecVideo,
 		TargetAudioCodec:   s.opts.TargetCodecAudio,
@@ -5625,6 +5655,24 @@ func (s *TranscodeSession) ffmpegAttrsLocked() FFmpegLogAttrs {
 		RestartCount:       s.restartCount,
 		DroppedLines:       s.stderrDroppedLines,
 	}
+}
+
+// LogSessionID is the playback_session_id this transcode's log lines carry:
+// the playback session a node process serves, else SessionID.
+func (o TranscodeOpts) LogSessionID() string {
+	if o.PlaybackSessionID != "" {
+		return o.PlaybackSessionID
+	}
+	return o.SessionID
+}
+
+// logTransportID is the process id to log beside LogSessionID when the two
+// differ, so one process's lines stay distinguishable within the session.
+func (o TranscodeOpts) logTransportID() string {
+	if o.PlaybackSessionID == "" || o.PlaybackSessionID == o.SessionID {
+		return ""
+	}
+	return o.SessionID
 }
 
 func formatWaitError(err error) string {

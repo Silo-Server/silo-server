@@ -34,6 +34,43 @@ A change reaches an existing index one of two ways:
 A rebuild records the fingerprint along with the rest of the state, so it
 never also needs an in-place update.
 
+## Pending events
+
+Writes to the catalog queue events in `catalog_search_index_events`: an upsert,
+a delete, or a rename (new and previous content ID). Each producer writes its
+event in the transaction that makes the change, so the event commits with it.
+A run of the sync task reads the outbox this way:
+
+- It reads the oldest ready events, at most `sync_batch_size`, and other
+  pending upsert and delete events of the same titles (the fan-out read),
+  backed-off ones included, at most 25 times `sync_batch_size` of them. A
+  rename merges only when it is among the oldest ready events.
+- It loads each title the events name, and a rename's previous title, from
+  PostgreSQL. It upserts the titles it finds and deletes the rest. The action
+  of an event does not decide which; PostgreSQL does.
+- It marks exactly the events its two reads returned (the oldest ready events
+  and the other events of their titles) as processed, in one statement, so a
+  run marks at most the oldest ready events plus 25 times `sync_batch_size`.
+  A matching event that commits before the fan-out read can be read, and only
+  the events a read returns are marked. An event that neither read returned,
+  including one the cap left out, stays pending for a later run.
+- When a run fails before the mark (a read, loading the titles, or
+  Meilisearch), the oldest ready events back off and are dead-lettered after 10
+  attempts. The events merged into the run keep their attempts and stay
+  pending.
+- A node lost before the mark commits leaves every event it read pending.
+
+A title with many pending events is therefore sent once per run, not once per
+batch. All titles in a run share the fan-out read's cap, so a title with more
+pending events than the cap can take several runs to clear. The fan-out read
+returns at most 12,500 events at the default batch size of 500, and 250,000 at
+the maximum of 10,000. The oldest ready events add one more batch to the mark,
+so a run marks at most 13,000 events at the default and 260,000 at the maximum.
+The merge happens when a run reads, not when producers write: producers write
+inside catalog transactions and would contend on one row per title, and the
+outbox already holds events that a write-time merge would need a migration to
+fix.
+
 ## People match whole words
 
 Cast and crew names (the `people` attribute) match only when the search's

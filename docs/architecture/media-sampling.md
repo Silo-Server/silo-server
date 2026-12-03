@@ -154,6 +154,17 @@ statistics. Rules:
   read as a broken file. This works with FFmpeg 7.1 (jellyfin-ffmpeg 7.1.4)
   and later.
 
+Every software attempt of a sampling read that passes `-skip_frame:v` also
+passes `-max_error_rate 1`.
+FFmpeg 8.1 and later exit 69 when a decoder's errors exceed two thirds of
+its errors and returned frames together, and a skipped frame counts as
+neither. A keyframes-only read of a window whose non-keyframes are damaged
+would fail although its keyframes decode and a full decode of the same window
+stays far under the limit. The option is global, so audio errors in the same
+run no longer stop it either; its outputs hold only what decoded. Hardware
+attempts keep the limit: a GPU that fails frame after frame must fail its
+attempt so the software attempt runs, and a damaged file takes the same path.
+
 Outputs read from ffmpeg's log run at `-loglevel repeat+info`: without
 `repeat`, ffmpeg folds identical consecutive lines into "Last message
 repeated N times" and per-frame values would be lost. Fingerprint-only runs

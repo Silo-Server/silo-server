@@ -289,7 +289,11 @@ function MarkerEditorForm({
   onClose: () => void;
 }) {
   const t = useT();
-  const [fields, setFields] = useState<FieldState>(() => fieldsFromResponse(data));
+  // The markers the fields started from. Save compares against these, not the
+  // latest query data, so a marker that changed elsewhere after the dialog
+  // opened isn't sent back as an edit.
+  const [initialMarkers] = useState(data);
+  const [fields, setFields] = useState<FieldState>(() => fieldsFromResponse(initialMarkers));
   const [error, setError] = useState<string | null>(null);
 
   const setField = (kind: MarkerKind, edge: "start" | "end", value: string) => {
@@ -306,7 +310,7 @@ function MarkerEditorForm({
     const body: SetMarkersRequest = {};
     for (const kind of MARKER_KINDS) {
       const { start: startStr, end: endStr } = fields[kind];
-      const original = data[kind];
+      const original = initialMarkers[kind];
       const hadValue = original.start != null || original.end != null;
 
       if (startStr.trim() === "" && endStr.trim() === "") {

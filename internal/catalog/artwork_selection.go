@@ -287,10 +287,16 @@ func upsertArtworkRevision(
 func lockedArtworkAssignments(table, lockedSQL string, columns ...string) string {
 	assignments := make([]string, len(columns))
 	for i, column := range columns {
-		assignments[i] = fmt.Sprintf("%[3]s = CASE WHEN %[2]s AND COALESCE(%[1]s.%[4]s, '') <> '' THEN %[1]s.%[3]s ELSE EXCLUDED.%[3]s END",
-			table, lockedSQL, column, columns[0])
+		assignments[i] = column + " = " + lockedArtworkExpression(table, lockedSQL, column, columns[0])
 	}
 	return strings.Join(assignments, ",\n\t\t\t")
+}
+
+// lockedArtworkExpression is the value the conflict update gives column of the
+// slot whose path column is pathColumn; see lockedArtworkAssignments.
+func lockedArtworkExpression(table, lockedSQL, column, pathColumn string) string {
+	return fmt.Sprintf("CASE WHEN %[2]s AND COALESCE(%[1]s.%[4]s, '') <> '' THEN %[1]s.%[3]s ELSE EXCLUDED.%[3]s END",
+		table, lockedSQL, column, pathColumn)
 }
 
 // imagesLockedSQL holds when the locked_fields column named by lockedFields
