@@ -358,7 +358,7 @@ func (r *AccountResolver) resolve(ctx context.Context, tx pgx.Tx, in ResolveInpu
 	if _, err := tx.Exec(ctx, `UPDATE users SET access_group_pinned = false WHERE id = $1`, user.ID); err != nil {
 		return fmt.Errorf("handing the access group to the provider: %w", err)
 	}
-	out.user = r.syncAccessGroup(ctx, tx, in, user, true, out)
+	out.user = r.syncAccessGroup(ctx, tx, in, user, out)
 	return nil
 }
 
@@ -392,17 +392,17 @@ func (r *AccountResolver) finish(ctx context.Context, tx pgx.Tx, in ResolveInput
 		out.sessionsRevoke = true
 		user = synced
 	}
-	out.user = r.syncAccessGroup(ctx, tx, in, user, false, out)
+	out.user = r.syncAccessGroup(ctx, tx, in, user, out)
 	return nil
 }
 
 // syncAccessGroup applies the provider's group rules after the role sync,
 // so a provider demotion to user is placed in the same transaction. It
-// returns the account as it now stands. created: this sign-in created it.
-func (r *AccountResolver) syncAccessGroup(ctx context.Context, tx pgx.Tx, in ResolveInput, user *models.User, created bool, out *resolution) *models.User {
+// returns the account as it now stands.
+func (r *AccountResolver) syncAccessGroup(ctx context.Context, tx pgx.Tx, in ResolveInput, user *models.User, out *resolution) *models.User {
 	synced, event := syncProviderAccessGroup(ctx, tx, user, groupSyncInput{
 		InstallationID: in.InstallationID, IdentityID: out.identityID,
-		Fresh: in.Identity.GroupMembership, FreshSeq: in.AnswerFence, Method: "sign_in", NewAccount: created})
+		Fresh: in.Identity.GroupMembership, FreshSeq: in.AnswerFence, Method: "sign_in"})
 	if event != nil {
 		out.audit = append(out.audit, *event)
 	}
@@ -524,6 +524,22 @@ func (r *AccountResolver) createAccount(ctx context.Context, tx pgx.Tx, in Resol
 	if identity.ManagedRole == pluginv1.AuthManagedRole_AUTH_MANAGED_ROLE_ADMIN {
 		role = models.RoleAdmin
 	}
+	// While the provider's rules place accounts, a new account starts in
+	// their fallback group, the floor every rule grants upward from, so a
+	// first group sync that fails or waits for a source change leaves it
+	// there and not in the server default. The read takes no share lock:
+	// two first sign-ins holding one would deadlock when each binds the
+	// rules' source (applyProviderAccessGroup).
+	var accessGroupID *int64
+	if role == models.RoleUser {
+		m, err := loadGroupMapping(ctx, tx, in.InstallationID, false)
+		if err != nil {
+			return nil, 0, err
+		}
+		if m.assigns() {
+			accessGroupID = &m.FallbackGroupID
+		}
+	}
 	password, err := randomPluginOnlyPassword()
 	if err != nil {
 		return nil, 0, fmt.Errorf("generate plugin-only password: %w", err)
@@ -562,6 +578,7 @@ func (r *AccountResolver) createAccount(ctx context.Context, tx pgx.Tx, in Resol
 				Password:                  password,
 				LocalPasswordLoginEnabled: &localPasswordLogin,
 				Role:                      role,
+				AccessGroupID:             accessGroupID,
 			},
 			DefaultProfile: DefaultProfileOptions{Enabled: withProfile, Name: profileName},
 		}

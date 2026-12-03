@@ -159,8 +159,6 @@ type groupSyncInput struct {
 	FreshSeq int64
 	// Method is the audit method: sign_in, recheck or sweep.
 	Method string
-	// NewAccount: this sign-in created the account.
-	NewAccount bool
 }
 
 // groupMembershipRequired reports whether the identity's account takes its
@@ -263,17 +261,13 @@ func applyProviderAccessGroup(ctx context.Context, tx pgx.Tx, user *models.User,
 	}
 	decision := decideForMapping(m, membership, seenAt, now, maxAge, currentSource)
 	if decision.Reason == groupReasonSourceChanged {
-		if in.NewAccount {
-			// The rules never placed this account, so it has no tier to keep.
-			decision = groupDecision{GroupID: m.FallbackGroupID, Reason: groupReasonUnknown}
-		} else {
-			// The provider now reads groups from another namespace, so its ids
-			// can't be compared with the rules. Keep every group as it is until
-			// an administrator confirms the new source.
-			slog.WarnContext(ctx, "provider group source differs from the one the rules were written for; access groups are left as they are",
-				"component", "auth", auditInstallationID, in.InstallationID, auditUserID, user.ID)
-			return nil, nil, nil
-		}
+		// The provider now reads groups from another namespace, so its ids
+		// can't be compared with the rules. Keep every group as it is until
+		// an administrator confirms the new source. An account the provider
+		// created meanwhile stays in the fallback group it was created in.
+		slog.WarnContext(ctx, "provider group source differs from the one the rules were written for; access groups are left as they are",
+			"component", "auth", auditInstallationID, in.InstallationID, auditUserID, user.ID)
+		return nil, nil, nil
 	}
 	if _, err := tx.Exec(ctx, `UPDATE users SET access_group_assignment_pending = false
 		WHERE id = $1 AND access_group_assignment_pending`, user.ID); err != nil {

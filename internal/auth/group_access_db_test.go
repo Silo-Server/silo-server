@@ -161,6 +161,45 @@ func TestExternalSignInGroupAccessSourceChangeLeavesGroupsDB(t *testing.T) {
 	}
 }
 
+// A provider-created account starts in the fallback group, so a first group
+// sync that fails during an unconfirmed source change can't leave it in the
+// server default: the scheduled pass won't place it until the source is
+// confirmed.
+func TestExternalSignInGroupAccessNewAccountStartsInFallbackDB(t *testing.T) {
+	env := newGroupAccessEnv(t, newExternalSignInEnv(t))
+	identity := env.identity("kit")
+	fn := "test_refuse_group_write_" + env.suffix
+	if _, err := env.pool.Exec(t.Context(), `CREATE FUNCTION `+fn+`() RETURNS trigger LANGUAGE plpgsql AS $$
+		BEGIN RAISE EXCEPTION 'test: access group write refused'; END $$;
+		CREATE TRIGGER `+fn+` BEFORE UPDATE ON users FOR EACH ROW
+			WHEN (NEW.email = '`+identity.Email+`' AND NEW.access_group_id IS DISTINCT FROM OLD.access_group_id)
+			EXECUTE FUNCTION `+fn+`()`); err != nil {
+		t.Fatal(err)
+	}
+	dropTrigger := func() {
+		_, _ = env.pool.Exec(context.WithoutCancel(t.Context()), `DROP TRIGGER IF EXISTS `+fn+` ON users; DROP FUNCTION IF EXISTS `+fn+`()`)
+	}
+	t.Cleanup(dropTrigger)
+
+	other := membershipOf("gold")
+	other.Source = "src-2"
+	identity.GroupMembership = other
+	user, err := env.resolve(t, identity, true, 0)
+	if err != nil {
+		t.Fatalf("sign in: %v", err)
+	}
+	if got, _ := env.groupOf(t, user.ID); got != env.fallback {
+		t.Fatalf("new account after a failed first sync = %d, want fallback %d", got, env.fallback)
+	}
+	dropTrigger()
+	if err := env.resolver.SweepProviderAccessGroups(t.Context(), map[string]int{}); err != nil {
+		t.Fatalf("sweep: %v", err)
+	}
+	if got, _ := env.groupOf(t, user.ID); got != env.fallback {
+		t.Fatalf("new account after the scheduled pass = %d, want fallback %d", got, env.fallback)
+	}
+}
+
 func TestExternalSignInGroupAccessBindsFirstSourceDB(t *testing.T) {
 	env := newGroupAccessEnv(t, newExternalSignInEnv(t))
 	if _, err := env.pool.Exec(t.Context(), `UPDATE plugin_auth_group_mappings SET source = '' WHERE plugin_installation_id = $1`, env.installationID); err != nil {

@@ -229,6 +229,9 @@ administrator edits of an account's group and access-group writes:
 then the mapping row FOR SHARE (a mapping save takes it FOR UPDATE). The
 group write runs in its own savepoint. If it fails, the account is marked
 `access_group_assignment_pending` and the sign-in or re-check still commits.
+While the mapping assigns, the provider creates an account directly in the
+fallback group, so a first sync that fails leaves it there, not in the server
+default.
 A change bumps the account's access policy revision, is audited, and notifies
 per-account caches after commit.
 
