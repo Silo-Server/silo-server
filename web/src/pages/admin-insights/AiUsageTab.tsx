@@ -178,7 +178,8 @@ export function AiUsageTab({ filters }: { filters: InsightsFilterState }) {
         ),
       );
       stacks.unshift({
-        key: "other",
+        // Not "other": that is a feature's own key in the By feature view.
+        key: "overflow",
         label: t("web.admin.dashboard.widgets.egress.otherBand"),
         color: OTHER_COLOR,
         points: otherPoints,
