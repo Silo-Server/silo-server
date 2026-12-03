@@ -2212,6 +2212,7 @@ func fixtureDeps() Dependencies {
 	deps.AdminPeople = &fakeAdminPeople{}
 	deps.AdminMetadataTranslation = &fakeAdminTranslation{}
 	deps.AdminItemMetadata = &fakeAdminItemMetadata{}
+	deps.CatalogCustomTags = fakeCatalogCustomTags{}
 	deps.AdminEpisodeOrders = &fakeAdminEpisodeOrders{}
 	deps.AdminCustomSeasons = fakeAdminCustomSeasons{}
 	deps.AdminEpisodeMarkers = &fakeAdminIntro{}
@@ -2527,4 +2528,12 @@ func (f *fixtureAdminCollectionJobs) GetByID(ctx context.Context, id string) (*m
 		return f.fakeLibraryJobs.GetByID(ctx, id)
 	}
 	return &models.AdminJob{ID: id, JobType: adminjob.JobTypeTemplateBundleApply, Status: adminjob.StatusCompleted, RequestedAt: fixedTime(), StartedAt: new(fixedTime()), CompletedAt: new(fixedTime()), ResultPayload: json.RawMessage(`{"bundle_id":"bundle","created":[{"template_id":"recent","template_title":"Recently added","library_id":1,"library_name":"Movies","collection_id":"c1"}],"skipped":[{"template_id":"existing","template_title":"Existing","library_id":1,"library_name":"Movies","reason":"A collection from this template already exists"}]}`)}, nil
+}
+
+// fakeCatalogCustomTags serves an empty tag list, so capability discovery
+// reports custom tags as available.
+type fakeCatalogCustomTags struct{}
+
+func (fakeCatalogCustomTags) ListCustomTags(context.Context, catalogsvc.AccessFilter) ([]catalogsvc.CustomTagCount, error) {
+	return nil, nil
 }

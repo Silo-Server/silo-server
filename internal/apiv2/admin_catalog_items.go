@@ -133,7 +133,7 @@ func registerAdminCatalogItems(reg *Registry) {
 			ItemMatchHints:        reg.deps.AdminCatalogMatch != nil,
 			ItemMetadata:          served,
 			ItemMetadataReset:     reg.deps.AdminItemMetadata != nil,
-			CustomTags:            reg.deps.AdminItemMetadata != nil,
+			CustomTags:            reg.deps.AdminItemMetadata != nil && reg.deps.CatalogCustomTags != nil,
 			ItemFilePaths:         served && adminCatalogFilePathsAllowed(ctx),
 			ItemPosters:           served && reg.deps.ItemPosters != nil,
 			MetadataListing:       reg.deps.AdminMetadataItems != nil,
