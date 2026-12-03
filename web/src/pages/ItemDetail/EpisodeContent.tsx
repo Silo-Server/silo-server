@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState } from "react";
+import { episodeAirDateLabel, episodeSubtitle } from "@/lib/episodeCardLabels";
 import { useLocation, useNavigate } from "react-router";
 import { leafUserData, type FileVersion, type ItemDetail } from "@/api/types";
 import type { PlayerSubtitleTrackSignature } from "@/player/types";
@@ -21,7 +22,6 @@ import { useLibraryCapabilities } from "@/hooks/queries/admin/libraries";
 import CastCarousel from "@/components/CastCarousel";
 import CrewList from "@/components/CrewList";
 import DownloadVersionPicker from "@/components/DownloadVersionPicker";
-import EditMetadataDialog from "@/components/EditMetadataDialog";
 import MediaLocations from "@/components/MediaLocations";
 import PageBack from "@/components/PageBack";
 import EpisodeCarousel from "./components/EpisodeCarousel";
@@ -59,6 +59,7 @@ import { formatRuntimeMinutes } from "@/lib/mediaFormat";
 import { useQualityPreferenceState } from "@/hooks/queries/qualityPreference";
 import { hasMachineTranslation } from "./components/machineTranslation";
 import { useT } from "@/i18n";
+import { ItemMetadataDialogLoader } from "@/components/admin/libraries/metadata/ItemMetadataDialogLoader";
 
 export default function EpisodeContent({
   item,
@@ -233,8 +234,13 @@ export default function EpisodeContent({
             title: item.title,
             subtitle:
               item.season_number != null && item.episode_number != null
-                ? `S${item.season_number} E${item.episode_number}`
-                : undefined,
+                ? episodeSubtitle(
+                    item.episode_labels,
+                    item.air_date,
+                    item.season_number,
+                    item.episode_number,
+                  )
+                : (episodeAirDateLabel(item.episode_labels, item.air_date) ?? undefined),
             poster_url: item.poster_url,
             poster_thumbhash: item.poster_thumbhash,
           }
@@ -298,7 +304,9 @@ export default function EpisodeContent({
   }
   if (episodeNum != null) {
     breadcrumbSegments.push({
-      label: t("web.detail.episodes.numbered", { episode: episodeNum }),
+      label:
+        episodeAirDateLabel(item.episode_labels, item.air_date) ??
+        t("web.detail.episodes.numbered", { episode: episodeNum }),
     });
   }
 
@@ -342,6 +350,7 @@ export default function EpisodeContent({
               compactMobile
               item={item}
               contentId={item.content_id}
+              reportKind="episode"
               canAddToCollection={false}
               watchTogether={watchTogether.menu}
               playHref={
@@ -452,6 +461,7 @@ export default function EpisodeContent({
                   currentEpisodeNumber={episodeNum ?? -1}
                   episodeLinkState={episodeLinkState}
                   libraryId={libraryId}
+                  episodeLabels={item.episode_labels}
                 />
               </div>
             )}
@@ -479,8 +489,8 @@ export default function EpisodeContent({
 
         {item.crew && item.crew.length > 0 && <CrewList crew={item.crew} />}
       </div>
-      {canCurateMetadata && (
-        <EditMetadataDialog item={item} open={editOpen} onOpenChange={setEditOpen} />
+      {canCurateMetadata && editOpen && (
+        <ItemMetadataDialogLoader item={item} onClose={() => setEditOpen(false)} />
       )}
       <DownloadVersionPicker
         open={downloadOpen}

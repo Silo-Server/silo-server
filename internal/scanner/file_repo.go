@@ -23,7 +23,10 @@ import (
 
 // Sentinel errors for file repository operations.
 var (
-	ErrFileNotFound      = errors.New("media file not found")
+	ErrFileNotFound = errors.New("media file not found")
+	// ErrFileChanged means a media file's bytes changed since a reader saw
+	// them (FileRevision), so a result made from them is not written.
+	ErrFileChanged       = errors.New("media file changed since it was read")
 	ErrStaleMarkerUpdate = errors.New("marker result superseded by a newer file identity")
 	// ErrStaleCopySafetyScan reports that a multi-PPS verdict was computed from
 	// a generation of the file the row no longer holds — it was rewritten (or
@@ -68,7 +71,7 @@ const fileColumns = `id, content_id, episode_id, extra_id, season_number, episod
 	base_title, base_year, base_type, identity_confidence, identity_json,
 	file_path, file_size, file_modified_at, file_hash,
 	codec_video, codec_audio, resolution, audio_channels, hdr, container,
-	duration, bitrate, video_tracks, audio_tracks, subtitle_tracks, external_subtitles, chapters, marker_thumbnails,
+	duration, precise_duration, audio_details, bitrate, video_tracks, audio_tracks, subtitle_tracks, external_subtitles, chapters, marker_thumbnails,
 	chapter_thumbnail_retry_after, chapter_thumbnail_failure_count, chapter_thumbnail_last_error,
 	intro_start, intro_end, credits_start, credits_end, recap_start, recap_end, preview_start, preview_end, marker_segments, markers_source, markers_confidence,
 	intro_markers_source, intro_markers_provider, intro_markers_confidence, intro_markers_algorithm, intro_markers_detected_at,
@@ -104,7 +107,7 @@ const mfFileColumns = `mf.id, mf.content_id, mf.episode_id, mf.extra_id, mf.seas
 	mf.base_title, mf.base_year, mf.base_type, mf.identity_confidence, mf.identity_json,
 	mf.file_path, mf.file_size, mf.file_modified_at, mf.file_hash,
 	mf.codec_video, mf.codec_audio, mf.resolution, mf.audio_channels, mf.hdr, mf.container,
-	mf.duration, mf.bitrate, mf.video_tracks, mf.audio_tracks, mf.subtitle_tracks, mf.external_subtitles, mf.chapters, mf.marker_thumbnails,
+	mf.duration, mf.precise_duration, mf.audio_details, mf.bitrate, mf.video_tracks, mf.audio_tracks, mf.subtitle_tracks, mf.external_subtitles, mf.chapters, mf.marker_thumbnails,
 	mf.chapter_thumbnail_retry_after, mf.chapter_thumbnail_failure_count, mf.chapter_thumbnail_last_error,
 	mf.intro_start, mf.intro_end, mf.credits_start, mf.credits_end, mf.recap_start, mf.recap_end, mf.preview_start, mf.preview_end, mf.marker_segments, mf.markers_source, mf.markers_confidence,
 	mf.intro_markers_source, mf.intro_markers_provider, mf.intro_markers_confidence, mf.intro_markers_algorithm, mf.intro_markers_detected_at,
@@ -138,6 +141,8 @@ type mediaFileRowScan struct {
 	fileHash                                             *string
 	codecVideo, codecAudio, resolution, container        *string
 	audioChannels, duration, bitrate                     *int
+	preciseDuration                                      *float64
+	audioDetailsJSON                                     []byte
 	hdr                                                  *bool
 	videoTracksJSON, audioTracksJSON, subtitleTracksJSON []byte
 	externalSubtitlesJSON, chaptersJSON                  []byte
@@ -158,7 +163,7 @@ func (s *mediaFileRowScan) dests(f *models.MediaFile) []any {
 		&s.baseTitle, &s.baseYear, &s.baseType, &s.identityConfidence, &s.identityJSON,
 		&f.FilePath, &f.FileSize, &f.FileModifiedAt, &s.fileHash,
 		&s.codecVideo, &s.codecAudio, &s.resolution, &s.audioChannels, &s.hdr, &s.container,
-		&s.duration, &s.bitrate, &s.videoTracksJSON, &s.audioTracksJSON, &s.subtitleTracksJSON, &s.externalSubtitlesJSON, &s.chaptersJSON, &f.MarkerThumbnails,
+		&s.duration, &s.preciseDuration, &s.audioDetailsJSON, &s.bitrate, &s.videoTracksJSON, &s.audioTracksJSON, &s.subtitleTracksJSON, &s.externalSubtitlesJSON, &s.chaptersJSON, &f.MarkerThumbnails,
 		&f.ChapterThumbnailRetryAfter, &s.chapterThumbnailFailureCount, &s.chapterThumbnailLastError,
 		&f.IntroStart, &f.IntroEnd, &f.CreditsStart, &f.CreditsEnd, &f.RecapStart, &f.RecapEnd, &f.PreviewStart, &f.PreviewEnd, &f.MarkerSegments, &f.MarkersSource, &f.MarkersConfidence,
 		&f.IntroMarkersSource, &f.IntroMarkersProvider, &f.IntroMarkersConfidence, &f.IntroMarkersAlgorithm, &f.IntroMarkersDetectedAt,
@@ -199,6 +204,7 @@ func (s *mediaFileRowScan) apply(f *models.MediaFile) error {
 	f.HDR = derefVal(s.hdr)
 	f.Container = derefVal(s.container)
 	f.Duration = derefVal(s.duration)
+	f.PreciseDuration = derefVal(s.preciseDuration)
 	f.Bitrate = derefVal(s.bitrate)
 	f.ChapterThumbnailFailureCount = derefVal(s.chapterThumbnailFailureCount)
 	f.ChapterThumbnailLastError = derefVal(s.chapterThumbnailLastError)
@@ -253,6 +259,13 @@ func (s *mediaFileRowScan) apply(f *models.MediaFile) error {
 	if len(s.chaptersJSON) > 0 {
 		if err := json.Unmarshal(s.chaptersJSON, &f.Chapters); err != nil {
 			return fmt.Errorf("unmarshaling chapters: %w", err)
+		}
+	}
+
+	if len(s.audioDetailsJSON) > 0 {
+		f.AudioDetails = &models.AudioFileDetails{}
+		if err := json.Unmarshal(s.audioDetailsJSON, f.AudioDetails); err != nil {
+			return fmt.Errorf("unmarshaling audio_details: %w", err)
 		}
 	}
 
@@ -517,6 +530,10 @@ func (r *FileRepository) upsertWithQueryer(ctx context.Context, queryer fileQuer
 	if err != nil {
 		return nil, fmt.Errorf("marshaling chapters: %w", err)
 	}
+	audioDetailsJSON, err := serializeJSONB(mf.AudioDetails)
+	if err != nil {
+		return nil, fmt.Errorf("marshaling audio_details: %w", err)
+	}
 
 	// Convert empty strings to nil for nullable text columns.
 	var contentID *string
@@ -552,7 +569,8 @@ func (r *FileRepository) upsertWithQueryer(ctx context.Context, queryer fileQuer
 		edition_raw, edition_key, edition_confidence, edition_source,
 		presentation_kind, presentation_group_key, presentation_part_index, presentation_part_total,
 		multi_episode_start, multi_episode_end,
-		probe_source, probe_updated_at, missing_since, first_seen_scan_run_id, probe_failed_at
+		probe_source, probe_updated_at, missing_since, first_seen_scan_run_id, probe_failed_at,
+		precise_duration, audio_details
 	) VALUES (
 		$1, $2, $3, $4, $5,
 		$6, $7, $8, $9, $10,
@@ -564,7 +582,8 @@ func (r *FileRepository) upsertWithQueryer(ctx context.Context, queryer fileQuer
 		$39, $40, $41, $42,
 		$43, $44, $45, $46,
 		$47, $48,
-		$49, $50, $51, $52, $53
+		$49, $50, $51, $52, $53,
+		$54, $55
 	)
 	ON CONFLICT (file_path) DO UPDATE SET
 		content_id = CASE
@@ -604,6 +623,8 @@ func (r *FileRepository) upsertWithQueryer(ctx context.Context, queryer fileQuer
 		hdr = EXCLUDED.hdr,
 		container = EXCLUDED.container,
 		duration = EXCLUDED.duration,
+		precise_duration = EXCLUDED.precise_duration,
+		audio_details = EXCLUDED.audio_details,
 		bitrate = EXCLUDED.bitrate,
 		video_tracks = EXCLUDED.video_tracks,
 		audio_tracks = EXCLUDED.audio_tracks,
@@ -634,6 +655,29 @@ func (r *FileRepository) upsertWithQueryer(ctx context.Context, queryer fileQuer
 				AND date_trunc('microseconds', media_files.file_modified_at)
 					IS NOT DISTINCT FROM date_trunc('microseconds', EXCLUDED.file_modified_at)
 				THEN media_files.probe_failed_at
+			ELSE NULL
+		END,
+		-- The chapter thumbnail hold describes the bytes it failed on, so
+		-- changed bytes start it over, as for a probe rejection (#5559).
+		chapter_thumbnail_retry_after = CASE
+			WHEN media_files.file_size IS NOT DISTINCT FROM EXCLUDED.file_size
+				AND date_trunc('microseconds', media_files.file_modified_at)
+					IS NOT DISTINCT FROM date_trunc('microseconds', EXCLUDED.file_modified_at)
+				THEN media_files.chapter_thumbnail_retry_after
+			ELSE NULL
+		END,
+		chapter_thumbnail_failure_count = CASE
+			WHEN media_files.file_size IS NOT DISTINCT FROM EXCLUDED.file_size
+				AND date_trunc('microseconds', media_files.file_modified_at)
+					IS NOT DISTINCT FROM date_trunc('microseconds', EXCLUDED.file_modified_at)
+				THEN media_files.chapter_thumbnail_failure_count
+			ELSE 0
+		END,
+		chapter_thumbnail_last_error = CASE
+			WHEN media_files.file_size IS NOT DISTINCT FROM EXCLUDED.file_size
+				AND date_trunc('microseconds', media_files.file_modified_at)
+					IS NOT DISTINCT FROM date_trunc('microseconds', EXCLUDED.file_modified_at)
+				THEN media_files.chapter_thumbnail_last_error
 			ELSE NULL
 		END,
 		match_suppressed_at = NULL,
@@ -697,6 +741,8 @@ func (r *FileRepository) upsertWithQueryer(ctx context.Context, queryer fileQuer
 		mf.MissingSince,
 		nilIfEmpty(scanbatch.RunID(ctx)),
 		mf.ProbeFailedAt,
+		nilIfZeroFloat(mf.PreciseDuration),
+		audioDetailsJSON,
 	)
 	if _, ok := queryer.(*fileUpsertCapture); ok {
 		return nil, nil
@@ -836,6 +882,27 @@ func identityArgs(key any, mf models.MediaFile, externalSubtitlesJSON []byte) []
 	}
 }
 
+// FileRevision is a media file's bytes as a reader saw them: its size and
+// modification time. A write guarded by it lands only while the row still
+// describes those bytes.
+type FileRevision struct {
+	Size       int64
+	ModifiedAt *time.Time
+}
+
+// FileRevisionOf is f's revision.
+func FileRevisionOf(f *models.MediaFile) FileRevision {
+	return FileRevision{Size: f.FileSize, ModifiedAt: f.FileModifiedAt}
+}
+
+// fileRevisionMatches is the WHERE condition that media_files still
+// describes the revision in $sizeArg and $mtimeArg, as the scanner's upsert
+// compares bytes.
+func fileRevisionMatches(sizeArg, mtimeArg int) string {
+	return fmt.Sprintf(`file_size IS NOT DISTINCT FROM $%d
+		  AND date_trunc('microseconds', file_modified_at) IS NOT DISTINCT FROM date_trunc('microseconds', $%d::timestamptz)`, sizeArg, mtimeArg)
+}
+
 type ChapterThumbnailFailureState struct {
 	Apply        bool
 	RetryAfter   *time.Time
@@ -843,9 +910,14 @@ type ChapterThumbnailFailureState struct {
 	LastError    string
 }
 
+// UpdateChapterThumbnailState writes the chapters and failure state an
+// extraction made from revision. A rescan that changed the file since
+// replaced its chapters and cleared its hold, so a stale result would put
+// them back; it returns ErrFileChanged instead (#5629 review).
 func (r *FileRepository) UpdateChapterThumbnailState(
 	ctx context.Context,
 	fileID int,
+	revision FileRevision,
 	chapters []models.MediaChapter,
 	fileFailure *ChapterThumbnailFailureState,
 ) (*models.MediaFile, error) {
@@ -869,7 +941,8 @@ func (r *FileRepository) UpdateChapterThumbnailState(
 
 	// Commit through the session holding the chapter lock. If that session
 	// dies during extraction, its former owner cannot save after takeover.
-	row := r.chapterStateWriter(ctx, fileID).QueryRow(ctx, `
+	writer := r.chapterStateWriter(ctx, fileID)
+	row := writer.QueryRow(ctx, `
 		UPDATE media_files
 		SET chapters = $2,
 		    chapter_thumbnail_retry_after = CASE WHEN $3 THEN $4 ELSE chapter_thumbnail_retry_after END,
@@ -880,6 +953,7 @@ func (r *FileRepository) UpdateChapterThumbnailState(
 		    chapter_thumbnail_last_error = CASE WHEN $3 THEN $6 ELSE chapter_thumbnail_last_error END,
 		    updated_at = NOW()
 		WHERE id = $1
+		  AND `+fileRevisionMatches(7, 8)+`
 		RETURNING `+fileColumns,
 		fileID,
 		chaptersJSON,
@@ -887,14 +961,39 @@ func (r *FileRepository) UpdateChapterThumbnailState(
 		retryAfter,
 		failureCount,
 		lastError,
+		revision.Size,
+		revision.ModifiedAt,
 	)
 
-	return scanMediaFile(row)
+	file, err := scanMediaFile(row)
+	if errors.Is(err, ErrFileNotFound) || errors.Is(err, pgx.ErrNoRows) {
+		return nil, fileMissingOrChanged(ctx, writer, fileID)
+	}
+	return file, err
 }
 
+// fileMissingOrChanged tells a write that matched no row whether fileID is
+// gone (ErrFileNotFound) or its bytes changed (ErrFileChanged).
+func fileMissingOrChanged(ctx context.Context, q interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}, fileID int) error {
+	var exists bool
+	if err := q.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM media_files WHERE id = $1)`, fileID).Scan(&exists); err != nil {
+		return fmt.Errorf("checking media file %d: %w", fileID, err)
+	}
+	if exists {
+		return ErrFileChanged
+	}
+	return ErrFileNotFound
+}
+
+// SetChapterThumbnailFailure records a failure an extraction of revision
+// met. When the file changed since, nothing is recorded and it returns nil:
+// the changed bytes start their hold over (#5629 review).
 func (r *FileRepository) SetChapterThumbnailFailure(
 	ctx context.Context,
 	fileID int,
+	revision FileRevision,
 	retryAfter time.Time,
 	failureCount int,
 	lastError string,
@@ -903,23 +1002,30 @@ func (r *FileRepository) SetChapterThumbnailFailure(
 	if lastError != "" {
 		lastErrorPtr = &lastError
 	}
-	tag, err := r.chapterStateWriter(ctx, fileID).Exec(ctx, `
+	writer := r.chapterStateWriter(ctx, fileID)
+	tag, err := writer.Exec(ctx, `
 		UPDATE media_files
 		SET chapter_thumbnail_retry_after = $2,
 		    chapter_thumbnail_failure_count = $3,
 		    chapter_thumbnail_last_error = $4,
 		    updated_at = NOW()
-		WHERE id = $1`,
+		WHERE id = $1
+		  AND `+fileRevisionMatches(5, 6),
 		fileID,
 		retryAfter,
 		failureCount,
 		lastErrorPtr,
+		revision.Size,
+		revision.ModifiedAt,
 	)
 	if err != nil {
 		return fmt.Errorf("updating chapter thumbnail failure state: %w", err)
 	}
 	if tag.RowsAffected() == 0 {
-		return ErrFileNotFound
+		if err := fileMissingOrChanged(ctx, writer, fileID); !errors.Is(err, ErrFileChanged) {
+			return err
+		}
+		return nil
 	}
 	return nil
 }
@@ -957,6 +1063,41 @@ func (r *FileRepository) MarkProbeFailed(ctx context.Context, fileID int, probed
 		return fmt.Errorf("recording probe failure: %w", err)
 	}
 	return nil
+}
+
+// ShortenDuration lowers a file's stored duration from from, the duration the
+// transcode was planned with, to seconds, where it found the media ends, and
+// reports whether it did. A row whose duration is no longer from, or that was
+// probed at or after probedBefore (when the measuring run started reading the
+// file), keeps it: the file may have been replaced since, even by one with
+// the same duration. A row with no probe time keeps it too. It never
+// lengthens one and leaves probe_updated_at alone: the probe itself did not
+// change, and live recipes key their source revision on it. A later probe of
+// a changed file stores its own duration again. A file with more than one
+// audio track keeps its duration: the transcode read one of them, and another
+// can run longer.
+func (r *FileRepository) ShortenDuration(ctx context.Context, fileID, from, seconds int, probedBefore time.Time) (bool, error) {
+	if seconds <= 0 {
+		return false, nil
+	}
+	tag, err := r.pool.Exec(ctx, `
+		UPDATE media_files
+		SET duration = $2,
+		    updated_at = NOW()
+		WHERE id = $1
+		  AND duration = $3
+		  AND duration > $2
+		  AND probe_updated_at < $4
+		  AND COALESCE(jsonb_array_length(audio_tracks), 0) <= 1`,
+		fileID,
+		seconds,
+		from,
+		probedBefore,
+	)
+	if err != nil {
+		return false, fmt.Errorf("shortening media file duration: %w", err)
+	}
+	return tag.RowsAffected() > 0, nil
 }
 
 // UpdateMultiplePPS records the H.264 multi-PPS copy-safety verdict together
@@ -1059,8 +1200,11 @@ func applySegmentRanges(
 			return false, fmt.Errorf("%s marker end %.3f exceeds duration %.3f", segmentName, segment.EndSeconds, duration)
 		}
 	}
-	sort.SliceStable(ranges, func(i, j int) bool { return ranges[i].StartSeconds < ranges[j].StartSeconds })
-	incoming := markers.SegmentPayload{Start: &ranges[0].StartSeconds, End: &ranges[0].EndSeconds, Ranges: ranges,
+	// placedCredits has already dropped misplaced credits, so the credits
+	// singular names the end credits.
+	models.SortMarkerSegments(ranges)
+	singular := models.SingularMarkerSegment(segmentName, ranges)
+	incoming := markers.SegmentPayload{Start: &singular.StartSeconds, End: &singular.EndSeconds, Ranges: ranges,
 		Source: source, Provider: provider, Confidence: confidence, Algorithm: algorithm}
 	if !markers.CanWriteMarkerUpdate(existingSegmentPayload(*state, legacySharedSource), incoming) {
 		return false, nil
@@ -2024,6 +2168,38 @@ func (r *FileRepository) IsActiveFile(ctx context.Context, id int, path string) 
 		return false, fmt.Errorf("checking active media file %d: %w", id, err)
 	}
 	return active, nil
+}
+
+// ActiveFileIDs checks a batch of (id, path) pairs in one query and returns
+// the set of IDs that are currently active (not missing) at their exact paths.
+func (r *FileRepository) ActiveFileIDs(ctx context.Context, ids []int, paths []string) (map[int]bool, error) {
+	out := make(map[int]bool, len(ids))
+	if len(ids) == 0 || len(ids) != len(paths) {
+		return out, nil
+	}
+	rows, err := r.pool.Query(ctx, `
+		SELECT mf.id
+		FROM unnest($1::int[], $2::text[]) AS want(id, path)
+		JOIN media_files mf
+		  ON mf.id = want.id
+		 AND mf.file_path = want.path
+		 AND mf.missing_since IS NULL
+	`, ids, paths)
+	if err != nil {
+		return nil, fmt.Errorf("checking active media files batch: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("scanning active media file id: %w", err)
+		}
+		out[id] = true
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterating active media file ids: %w", err)
+	}
+	return out, nil
 }
 
 // GetByHash retrieves a media file by its file hash.
@@ -3097,6 +3273,34 @@ func (r *FileRepository) GetByContentIDPresentation(ctx context.Context, content
 	return files, nil
 }
 
+// ListByContentIDsPresentation is GetByContentIDPresentation for several
+// content IDs in one query, grouped by content ID.
+func (r *FileRepository) ListByContentIDsPresentation(ctx context.Context, contentIDs []string) (map[string][]*models.MediaFile, error) {
+	grouped := make(map[string][]*models.MediaFile, len(contentIDs))
+	if len(contentIDs) == 0 {
+		return grouped, nil
+	}
+	query := `SELECT ` + fileColumns + ` FROM media_files
+		WHERE content_id = ANY($1) AND missing_since IS NULL
+		ORDER BY content_id, COALESCE(presentation_part_index, 2147483647), file_path ASC, id ASC`
+	rows, err := r.pool.Query(ctx, query, contentIDs)
+	if err != nil {
+		return nil, fmt.Errorf("querying presentation files by content_ids: %w", err)
+	}
+	defer rows.Close()
+	files, err := scanMediaFiles(rows)
+	if err != nil {
+		return nil, err
+	}
+	for _, file := range files {
+		grouped[file.ContentID] = append(grouped[file.ContentID], file)
+	}
+	for _, group := range grouped {
+		sortPresentationFiles(group)
+	}
+	return grouped, nil
+}
+
 // sortPresentationFiles orders multipart rows for one content ID: indexed rows
 // by part index, then legacy rows without one by natural file path. The SQL
 // ordering already places the null-index group last, so this only fixes the
@@ -3699,8 +3903,6 @@ func (r *FileRepository) BulkLinkEpisodesBySeries(ctx context.Context, seriesCon
 		updated AS (
 			UPDATE media_files mf
 			SET episode_id = e.content_id,
-				season_number = e.season_number,
-				episode_number = e.episode_number,
 				updated_at = NOW()
 			FROM episodes e
 			WHERE mf.id IN (SELECT id FROM locked)
@@ -3710,8 +3912,7 @@ func (r *FileRepository) BulkLinkEpisodesBySeries(ctx context.Context, seriesCon
 			  AND mf.season_number IS NOT NULL
 			  AND mf.episode_number IS NOT NULL
 			  AND e.series_id = $1
-			  AND mf.season_number = e.season_number
-			  AND mf.episode_number = e.episode_number
+			  AND `+catalog.EpisodeNamedByFileSQL("e", "mf", "$1")+`
 			RETURNING mf.id, mf.episode_id, mf.media_folder_id, mf.created_at, mf.first_seen_scan_run_id
 		),
 		inserted AS (
@@ -4106,6 +4307,15 @@ func nilIfEmpty(s string) *string {
 // nilIfZero returns nil if the int is zero, otherwise a pointer to it.
 func nilIfZero(n int) *int {
 	if n == 0 {
+		return nil
+	}
+	return &n
+}
+
+// nilIfZeroFloat returns nil for a zero or non-positive value, otherwise a
+// pointer to it.
+func nilIfZeroFloat(n float64) *float64 {
+	if n <= 0 {
 		return nil
 	}
 	return &n

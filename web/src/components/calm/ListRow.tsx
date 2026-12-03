@@ -154,19 +154,30 @@ export function ListRow({
       )}
       <div className={cn("min-w-0", onOpen && "cursor-pointer")} onClick={onOpen}>
         {collapsed ? (
-          <p className={cn(quiet, "truncate text-[13.5px]")}>
-            <b className="text-foreground/80 font-semibold">{title}</b>
-            {collapsedText}
+          // The name and the words after it are cut in their own boxes, so a
+          // name in the other script keeps its start; the words are cut first.
+          <p className={cn(quiet, "flex overflow-hidden text-[0.84375rem] whitespace-pre")}>
+            <b
+              dir={titleDir}
+              className="text-foreground/80 max-w-full shrink-0 truncate font-semibold"
+            >
+              {title}
+            </b>
+            {collapsedText ? (
+              <span className="min-w-0 overflow-hidden text-ellipsis">{collapsedText}</span>
+            ) : null}
           </p>
         ) : (
           <>
-            <div className="flex min-w-0 items-center gap-2 text-[15px] font-semibold tracking-[-0.01em]">
+            <div className="flex min-w-0 items-center gap-2 text-[0.9375rem] font-semibold tracking-[-0.01em]">
               <span dir={titleDir} className="truncate">
                 {title}
               </span>
               {tags}
             </div>
-            <p className="text-muted-foreground mt-1 truncate text-[13px] leading-[1.45]">{meta}</p>
+            <p className="text-muted-foreground mt-1 truncate text-[0.8125rem] leading-[1.45]">
+              {meta}
+            </p>
           </>
         )}
       </div>

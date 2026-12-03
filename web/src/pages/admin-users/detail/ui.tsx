@@ -48,7 +48,7 @@ export function DetailCard({
             {title}
           </h3>
           {description ? (
-            <div className="text-muted-foreground text-[13px] leading-relaxed wrap-anywhere">
+            <div className="text-muted-foreground text-[0.8125rem] leading-relaxed wrap-anywhere">
               {description}
             </div>
           ) : null}
@@ -180,7 +180,7 @@ export function SourceTag({ source }: { source: "default" | "group" | "custom" }
     <span
       data-source={source}
       className={cn(
-        "shrink-0 text-[10px] font-semibold tracking-[0.06em] uppercase",
+        "shrink-0 text-[0.625rem] font-semibold tracking-[0.06em] uppercase",
         source === "custom"
           ? "rounded-md border border-amber-500/30 bg-amber-500/10 px-1.5 py-px text-amber-300"
           : "text-muted-foreground/80",
@@ -213,7 +213,7 @@ export function SubTabs<T extends string>({
           <TabsTrigger
             key={item.value}
             value={item.value}
-            className="flex-none rounded-lg px-3 py-1.5 text-[13px] max-lg:min-h-11"
+            className="flex-none rounded-lg px-3 py-1.5 text-[0.8125rem] max-lg:min-h-11"
           >
             {item.label}
           </TabsTrigger>
@@ -228,14 +228,18 @@ export function ListRow({
   title,
   meta,
   trailing,
-  titleDir,
+  titleKind,
 }: {
   leading?: ReactNode;
   title: ReactNode;
   meta?: ReactNode;
   trailing?: ReactNode;
-  /** "auto" for a title that is a name in either script, such as a device name. */
-  titleDir?: "auto";
+  /**
+   * A title that can be in either script takes its own direction: "name" for
+   * a name such as a device name, "metadata" for a title from metadata, such
+   * as a movie's. Leave it unset for translated text.
+   */
+  titleKind?: "name" | "metadata";
 }) {
   return (
     <div className="border-border/50 flex items-center gap-3 border-t px-4 py-3 first:border-t-0 sm:px-5">
@@ -243,10 +247,11 @@ export function ListRow({
       <div className="min-w-0 flex-1">
         {/* On a phone a long title (a device name) wraps rather than being cut off. */}
         <div
-          dir={titleDir}
+          dir={titleKind ? "auto" : undefined}
           className={cn(
             "truncate text-sm font-medium max-lg:wrap-anywhere max-lg:whitespace-normal",
-            titleDir && "align-with-page w-fit max-w-full",
+            titleKind === "name" && "align-with-page w-fit max-w-full",
+            titleKind === "metadata" && "bidi-text",
           )}
         >
           {title}

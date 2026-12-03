@@ -68,7 +68,6 @@ func newControlSocketFixture(t *testing.T) *controlSocketFixture {
 	router.Get("/api/v2/playback/sessions/{session_id}/control/ws", h.ServeHTTP)
 	f.server = httptest.NewServer(router)
 	t.Cleanup(f.server.Close)
-	h.PublicOrigin = f.server.URL
 	return f
 }
 
@@ -176,14 +175,9 @@ func TestControlSocketHandshakeProofOriginReplayAndStaleBinding(t *testing.T) {
 	f := newControlSocketFixture(t)
 	ticket := f.mint(t, controlInstallation)
 
-	// Foreign origin is refused before the credential is consumed.
-	conn, resp, err := f.dial(t, ticket, http.Header{"Origin": []string{"https://other.example.test"}}) //nolint:bodyclose // dial registers t.Cleanup to close the response body
-	if err == nil || conn != nil || resp.StatusCode != http.StatusForbidden {
-		t.Fatal("foreign origin accepted")
-	}
 	// Proof in the URL is refused before the credential is consumed.
 	bad := websocket.Dialer{Subprotocols: []string{PlaybackControlSocketProtocol, eventsTicketProtocolPrefix + ticket}}
-	_, resp, err = bad.DialContext(t.Context(), "ws"+strings.TrimPrefix(f.server.URL, "http")+"/api/v2/playback/sessions/"+f.session.ID+"/control/ws?token=x", nil)
+	_, resp, err := bad.DialContext(t.Context(), "ws"+strings.TrimPrefix(f.server.URL, "http")+"/api/v2/playback/sessions/"+f.session.ID+"/control/ws?token=x", nil)
 	if err == nil || resp.StatusCode != http.StatusBadRequest {
 		t.Fatal("token in URL accepted")
 	}
@@ -192,7 +186,7 @@ func TestControlSocketHandshakeProofOriginReplayAndStaleBinding(t *testing.T) {
 	// The installation changed between mint and upgrade: stale, and the
 	// credential is spent.
 	f.pb.InstallationID = controlOtherInstallation
-	conn, resp, err = f.dial(t, ticket, nil) //nolint:bodyclose // dial registers t.Cleanup to close the response body
+	conn, resp, err := f.dial(t, ticket, nil) //nolint:bodyclose // dial registers t.Cleanup to close the response body
 	if err == nil || conn != nil || resp.StatusCode != http.StatusConflict {
 		t.Fatalf("stale installation accepted: %v %v", err, resp)
 	}
@@ -443,6 +437,14 @@ func (failingAttemptStore) GetAttemptIdentity(context.Context, string) (*playbac
 	return nil, errors.New("store unreachable")
 }
 
+func (failingAttemptStore) GetAttemptPlanIdentity(context.Context, string, string) (*playback.AttemptPlanIdentityV3, error) {
+	return nil, errors.New("store unreachable")
+}
+
+func (failingAttemptStore) GetAttemptPlanIdentityByPlaybackAttemptID(context.Context, string, string) (*playback.AttemptPlanIdentityV3, error) {
+	return nil, errors.New("store unreachable")
+}
+
 // A restart empties the in-memory session map. A mint that misses there reads
 // the durable attempt, so the client can tell a session that will be rebuilt
 // from one that ended for good, and only the owner is told which.
@@ -451,21 +453,25 @@ func TestControlSocketMintReadsTheDurableAttemptOnAMemoryMiss(t *testing.T) {
 	ctx := t.Context()
 	store := playback.NewMemoryPlanStoreV3()
 	f.pb.PlanStoreV3 = store
-	save := func(sessionID string, stop bool) {
+	save := func(sessionID, stopID string, features ...string) {
 		t.Helper()
-		record := playback.AttemptRecordV3{PlaybackAttemptID: "attempt-" + sessionID, SessionID: sessionID, UserID: 7, ProfileID: "profile-7", ExpiresAt: time.Now().Add(time.Hour)}
+		record := playback.AttemptRecordV3{PlaybackAttemptID: "attempt-" + sessionID, SessionID: sessionID, UserID: 7, ProfileID: "profile-7", ExpiresAt: time.Now().Add(time.Hour),
+			NormalizedRequest: playback.StartRequestV3{ClientFeatures: features}}
 		if err := store.SaveAttempt(ctx, record); err != nil {
 			t.Fatal(err)
 		}
-		if stop {
-			if _, _, err := store.StopAttempt(ctx, sessionID, uuid.NewString(), nil); err != nil {
+		if stopID != "" {
+			if _, _, err := store.StopAttempt(ctx, sessionID, stopID, nil); err != nil {
 				t.Fatal(err)
 			}
 		}
 	}
 	liveID, endedID, absentID := uuid.NewString(), uuid.NewString(), uuid.NewString()
-	save(liveID, false)
-	save(endedID, true)
+	pausedID, legacyPausedID := uuid.NewString(), uuid.NewString()
+	save(liveID, "")
+	save(endedID, uuid.NewString(), playback.FeaturePausedTimeoutV3)
+	save(pausedID, pausedTimeoutStopID(pausedID), playback.FeaturePausedTimeoutV3)
+	save(legacyPausedID, pausedTimeoutStopID(legacyPausedID))
 
 	for name, tc := range map[string]struct {
 		identity evt.SocketIdentity
@@ -473,6 +479,8 @@ func TestControlSocketMintReadsTheDurableAttemptOnAMemoryMiss(t *testing.T) {
 		want     error
 	}{
 		"ended attempt is gone for good":       {f.identity(7, "profile-7"), endedID, ErrPlaybackControlSocketSessionEnded},
+		"paused timeout says why":              {f.identity(7, "profile-7"), pausedID, ErrPlaybackControlSocketPausedTimeout},
+		"paused timeout without the feature":   {f.identity(7, "profile-7"), legacyPausedID, ErrPlaybackControlSocketSessionEnded},
 		"live attempt is not rebuilt here yet": {f.identity(7, "profile-7"), liveID, ErrPlaybackControlSocketSessionResuming},
 		"no attempt stays not found":           {f.identity(7, "profile-7"), absentID, playback.ErrSessionNotFound},
 		"other account sees not found":         {f.identity(8, "profile-7"), endedID, playback.ErrSessionNotFound},

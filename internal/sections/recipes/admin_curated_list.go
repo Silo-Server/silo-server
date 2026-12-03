@@ -24,7 +24,7 @@ func (adminCuratedListRecipe) Validate(raw json.RawMessage) error {
 		return errors.New("admin_curated_list: config is required")
 	}
 	var p AdminCuratedListParams
-	if err := json.Unmarshal(raw, &p); err != nil {
+	if err := decodeParams("admin_curated_list", raw, &p); err != nil {
 		return err
 	}
 	if len(p.ItemIDs) == 0 {

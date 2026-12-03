@@ -23,9 +23,15 @@ type PlannerSettingsV3 struct {
 	HardwareToneMapEnabled      bool
 	SoftwareToneMapEnabled      bool
 	// ViewerTranscodeDisabled reflects the viewer's account policy. Session
-	// admission enforces it; the planner only uses it to stop advertising
-	// quality rungs the viewer cannot start.
+	// admission enforces it; the planner plans as though transcoding were off,
+	// so another version that plays without a transcode is found and no rung
+	// the viewer cannot start is advertised.
 	ViewerTranscodeDisabled bool
+}
+
+// transcodes reports whether a video transcode may run for this viewer.
+func (s PlannerSettingsV3) transcodes() bool {
+	return s.TranscodeEnabled && !s.ViewerTranscodeDisabled
 }
 
 const (
@@ -119,6 +125,9 @@ type SourceExecutionMetadataV3 struct {
 	VideoCodec                 string
 	VideoProfile               string
 	VideoBitDepth              int
+	VideoProgressive           bool
+	VideoWidth                 int
+	VideoHeight                int
 	SoftwareVideoDecode        bool
 	DurationSeconds            float64
 	ToneMapSourceKind          tonemap.SourceKind
@@ -361,8 +370,9 @@ type LowerVersionV3 struct {
 // another version. A lower quality on the 4K source is then refused with
 // no_alternate_version, and the handler's alternate-version fallback plays
 // the lower version: unchanged when the quality fits it, transcoded when the
-// quality is lower still. Without HLS or transcoding the 4K source is refused
-// for a reason the fallback does not act on, so the menu stays as it was.
+// quality is lower still. Without HLS or server transcoding the menu stays as
+// it was. A viewer who may not transcode keeps this menu: its plain lower
+// version entry plays that version as it is.
 func lowerVersionServesQualitiesV3(input PlannerInputV3) bool {
 	return input.LowerVersion != nil && (!input.Settings.Allow4KTranscode || input.Settings.PreferLowerVersionTranscode) &&
 		input.Settings.TranscodeEnabled && deliveryAvailableV3(input.Request, DeliveryClassHLSV3)
@@ -437,7 +447,7 @@ func transcodeRungsV3(input PlannerInputV3, file *models.MediaFile, source Sourc
 		// probe metadata cannot prove that any advertised rung avoids upscaling.
 		return nil
 	}
-	if !deliveryAvailableV3(input.Request, DeliveryClassHLSV3) || !input.Settings.TranscodeEnabled || input.Settings.ViewerTranscodeDisabled {
+	if !deliveryAvailableV3(input.Request, DeliveryClassHLSV3) || !input.Settings.transcodes() {
 		return nil
 	}
 	if is4KSourceV3(file, source) && !input.Settings.Allow4KTranscode {
@@ -1012,6 +1022,10 @@ type QualityResultV3 struct {
 	// ExplicitRung marks a user-selected fixed rung, as opposed to an
 	// automatic reduction from device limits, bandwidth evidence, or caps.
 	ExplicitRung bool
+	// SourceExceedsCap reports whether the original source exceeds the
+	// request's explicit bandwidth cap (or has an unknown video bitrate under
+	// one), independent of whether another limit lowered the selected rung.
+	SourceExceedsCap bool
 	// Class is the resolution class a reduction encodes at, which its frame
 	// alone does not give: a 2.67:1 film's 720p High rung and its 1080p class
 	// fitted to the box are both 1920x720. 0 when the quality keeps the
@@ -1051,7 +1065,9 @@ func ResolveQualityPolicyV3(request StartRequestV3, source SourceDescriptorV3) Q
 	// cannot be shown to fit it, as with the server cap.
 	capExceededBySource := capKbps > 0 && (source.BitrateKbps > capKbps || source.BitrateKbps <= 0 && source.VideoCodec != "")
 	if rung, ok := ladderRungForLabelV3(quality); ok {
-		return compoundRungQualityResultV3(rung, source, capKbps, warnings)
+		res := compoundRungQualityResultV3(rung, source, capKbps, warnings)
+		res.SourceExceedsCap = capExceededBySource
+		return res
 	}
 	targetHeight := source.Height
 	reason := "quality_auto_source"
@@ -1172,7 +1188,7 @@ func ResolveQualityPolicyV3(request StartRequestV3, source SourceDescriptorV3) Q
 		// is a hard delivery ceiling, never advisory.
 		bitrate = capKbps
 	}
-	result := QualityResultV3{Label: label, Width: width, Height: effectiveHeight, Class: class.Height, BitrateKbps: bitrate, PreservesSource: !capApplied && !overEstimate && source.Height > 0 && effectiveHeight >= source.Height, ExplicitRung: explicitRung, BudgetKbps: budgetKbps, Reason: reason, Warnings: warnings}
+	result := QualityResultV3{Label: label, Width: width, Height: effectiveHeight, Class: class.Height, BitrateKbps: bitrate, PreservesSource: !capApplied && !overEstimate && source.Height > 0 && effectiveHeight >= source.Height, ExplicitRung: explicitRung, SourceExceedsCap: capExceededBySource, BudgetKbps: budgetKbps, Reason: reason, Warnings: warnings}
 	result.RequiresTranscode = !result.PreservesSource
 	return result
 }
@@ -1315,6 +1331,14 @@ func hlsNativeAudioCodecV3(codec string) bool {
 		return true
 	}
 	return false
+}
+
+// progressiveCopyFitsMP4V3 reports whether a progressive remux, which always
+// writes MP4, can stream-copy an audio codec. FFmpeg's MP4 muxer refuses a
+// TrueHD copy as experimental (exit 88), so TrueHD is converted even when the
+// client decodes it.
+func progressiveCopyFitsMP4V3(codec string) bool {
+	return normalizeCodecV3(codec) != audioCodecTrueHD
 }
 
 type resolvedToneMapRecipeV3 struct {
@@ -1623,7 +1647,7 @@ func ladderRungForLabelV3(label string) (ladderRungV3, bool) {
 
 // sourceLadderHeightV3 classifies a source by the smallest class whose bounds
 // contain both dimensions, the scanner's buckets for a file's resolution label
-// (scanner.mapResolution). Cropped and cinema-aspect encodes therefore land in
+// (scanner.ResolutionLabel). Cropped and cinema-aspect encodes therefore land in
 // the class the catalog shows: 1918x872 is 1080p and 3840x1540 is 2160p. An 8K
 // source is 4320p, above every rung, so its 4K rungs scale down to 2160 lines.
 func sourceLadderHeightV3(source SourceDescriptorV3) int {

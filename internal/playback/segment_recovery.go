@@ -21,6 +21,9 @@ const (
 type SegmentRecoveryOptions struct {
 	// SessionID identifies the upstream playback/transcode session in logs.
 	SessionID string
+	// PlaybackSessionID, when set, is the playback session logs are filed
+	// under instead of SessionID (a transcode node's transport id).
+	PlaybackSessionID string
 	// Component sets the slog "component" attribute (e.g. "api", "jellycompat",
 	// or "transcodenode").
 	Component string
@@ -49,16 +52,19 @@ func OpenSegmentWithRecovery(
 	segmentName string,
 	opts SegmentRecoveryOptions,
 ) (*SegmentLease, error) {
-	lease, err := session.OpenSegment(segmentName)
-	if !errors.Is(err, ErrSegmentNotFound) {
-		return lease, err
-	}
-
 	parseName := opts.SegmentNumberName
 	if parseName == "" {
 		parseName = segmentName
 	}
 	segNum, parseErr := ParseSegmentNumber(parseName)
+	lease, err := session.OpenSegment(segmentName)
+	if !errors.Is(err, ErrSegmentNotFound) {
+		if err == nil && parseErr == nil {
+			session.noteSegmentRequest(segNum)
+		}
+		return lease, err
+	}
+
 	if parseErr != nil {
 		if session.IsRunning() {
 			// Non-numbered segment (e.g., init.mp4 for fMP4 HLS).
@@ -68,8 +74,14 @@ func OpenSegmentWithRecovery(
 		return nil, err
 	}
 
+	// Other requests of a parallel fetch see this one while it waits or
+	// restarts FFmpeg (see segment_prefetch.go). It is decided against the
+	// requests before it, then counted for those after it.
+	stopAwaiting := session.awaitSegment(segNum)
+	defer stopAwaiting()
 	now := time.Now()
 	decision := session.SegmentRecoveryDecision(segNum, now)
+	session.noteSegmentRequest(segNum)
 	lastProducedAgeMS := int64(-1)
 	if !decision.Progress.LastProducedAt.IsZero() {
 		lastProducedAgeMS = now.Sub(decision.Progress.LastProducedAt).Milliseconds()
@@ -97,6 +109,12 @@ func OpenSegmentWithRecovery(
 		decisionLogger.InfoContext(ctx, "transcode segment wait timeout")
 	}
 
+	// Past the media's end (FFmpeg finished there, perhaps during the wait)
+	// the segment never comes: end the stream, never restart.
+	if session.pastEndOfStream(segNum) {
+		return nil, pastEndOfStreamError(segNum)
+	}
+
 	// If the segment is still missing (timed out, or outside the active encode
 	// range), either restart at the exact manifest-derived timeline position or
 	// return ErrSegmentNotFound for copy-mode segments outside the current
@@ -107,7 +125,7 @@ func OpenSegmentWithRecovery(
 
 	target, ok, restartErr := opts.Restart(ctx, segNum, decision.Progress.GenerationStartedAt)
 	// A restart skipped because the request ended is not a failure.
-	if restartErr != nil && !errors.Is(restartErr, ErrManifestNotReady) && !errors.Is(restartErr, ctx.Err()) {
+	if restartErr != nil && !errors.Is(restartErr, ErrManifestNotReady) && !errors.Is(restartErr, ErrPastEndOfStream) && !errors.Is(restartErr, ctx.Err()) {
 		logSegmentRestartError(ctx, baseLogger, opts.Component, restartErr)
 	}
 	if restartErr != nil {
@@ -124,10 +142,20 @@ func OpenSegmentWithRecovery(
 		return nil, err
 	}
 
-	logSegmentSeekRestart(ctx, decisionLogger, opts.Component, target)
+	if target.Joined {
+		decisionLogger.InfoContext(ctx, "transcode segment joins restarted run")
+	} else {
+		logSegmentSeekRestart(ctx, decisionLogger, opts.Component, target)
+	}
 
 	// Throttler + exit monitor re-arm via the session's restart hook.
 	lease, err = session.WaitForOpenSegmentContext(ctx, segmentName, postRestartSegmentWaitTimeout)
+	if errors.Is(err, ErrSegmentNotFound) && session.pastEndOfStream(segNum) {
+		// The restart started past the media's end, read nothing and
+		// finished: a seek into the playlist's tail before any FFmpeg of the
+		// session had reached the end.
+		return nil, pastEndOfStreamError(segNum)
+	}
 	if err == nil && opts.CopyLookaheadTimeout > 0 && session.IsCopyVideo() {
 		// Copy-mode seeks can resume as soon as the target segment exists, but
 		// that sometimes leaves the player one segment away from stalling while
@@ -153,9 +181,13 @@ func segmentRecoveryBaseLogger(opts SegmentRecoveryOptions, segmentName string) 
 	if opts.PlaySession != "" {
 		logger = logger.With("play_session", opts.PlaySession)
 	}
+	playbackSessionID := opts.SessionID
+	if opts.PlaybackSessionID != "" {
+		playbackSessionID = opts.PlaybackSessionID
+	}
 	return logger.With(
 		"session", opts.SessionID,
-		"playback_session_id", opts.SessionID,
+		"playback_session_id", playbackSessionID,
 	)
 }
 

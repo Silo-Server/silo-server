@@ -5,6 +5,8 @@ import (
 	"context"
 	"strings"
 	"testing"
+
+	"github.com/Silo-Server/silo-server/internal/playback"
 )
 
 func TestEffectiveAdminSettingsEmptyCanonicalS3ValuesUseLegacyFallbacks(t *testing.T) {
@@ -46,12 +48,30 @@ func TestNormalizeAdminSettingRejectsInvalidValues(t *testing.T) {
 		{key: "direct_connections.stun_servers", value: "bad_host:3478"},
 		{key: "direct_connections.stun_servers", value: "192.168.1.256:3478"},
 		{key: "direct_connections.stun_servers", value: "10.0.0:3478"},
+		{key: "direct_connections.announced_endpoints", value: "home.example.net"},
+		{key: "direct_connections.announced_endpoints", value: "home.example.net:0"},
+		{key: "direct_connections.announced_endpoints", value: "home.example.net:65536"},
+		{key: "direct_connections.announced_endpoints", value: "h1:1,h2:1,h3:1,h4:1,h5:1,h6:1,h7:1,h8:1,h9:1"},
+		{key: "direct_connections.announced_endpoints", value: "0.0.0.0:5"},
+		{key: "direct_connections.announced_endpoints", value: "[::]:5"},
+		{key: "direct_connections.announced_endpoints", value: "224.0.0.1:5"},
+		{key: "direct_connections.announced_endpoints", value: "127.0.0.1:5"},
+		{key: "direct_connections.announced_endpoints", value: "[::1]:5"},
+		{key: "direct_connections.announced_endpoints", value: "169.254.1.1:5"},
+		{key: "direct_connections.announced_endpoints", value: "[fe80::1]:5"},
+		{key: "direct_connections.announced_endpoints", value: "[2001:db8::1%eth0]:5"},
+		{key: "direct_connections.announced_endpoints", value: "255.255.255.255:5"},
+		{key: "direct_connections.announced_endpoints", value: "bad_host:5"},
 		{key: "database.max_connections", value: "0"},
 		{key: "metadata.cache_images", value: "maybe"},
 		{key: ChapterThumbnailSoftwareToneMapSettingKey, value: "maybe"},
 		{key: PlaybackTranscodeHardwareToneMapSettingKey, value: "maybe"},
 		{key: PlaybackTranscodeSoftwareToneMapSettingKey, value: "maybe"},
 		{key: "auth.access_token_expiry", value: "forever"},
+		{key: AuthPasswordMinLengthSettingKey, value: "7"},
+		{key: AuthPasswordMinLengthSettingKey, value: "73"},
+		{key: AuthPasswordRequireUppercaseSettingKey, value: "maybe"},
+		{key: AuthPasswordRequireSpecialSettingKey, value: "maybe"},
 		{key: "recommendations.embeddings_cron", value: "not a cron"},
 		{key: "notifications.server_channels.batch_seconds", value: "119"},
 		{key: "catalog.search.meilisearch.semantic_ratio", value: "1.2"},
@@ -60,6 +80,9 @@ func TestNormalizeAdminSettingRejectsInvalidValues(t *testing.T) {
 		{key: "theme.catalog_url", value: "https://example.com/catalog.json"},
 		{key: "redis.url", value: "not-a-url"},
 		{key: "playback.segment_retention_seconds", value: "119"},
+		{key: playback.PausedSessionTimeoutSettingKey, value: "-1"},
+		{key: playback.PausedSessionTimeoutSettingKey, value: "1441"},
+		{key: playback.PausedSessionTimeoutSettingKey, value: "15m"},
 		{key: "scanner.max_concurrent_libraries", value: "0"},
 		{key: "scanner.max_concurrent_scoped", value: "-1"},
 		{key: "scanner.empty_trash_after_scan", value: "sometimes"},
@@ -116,6 +139,14 @@ func TestNormalizeAdminSettingAcceptsDirectConnectionValues(t *testing.T) {
 		{key: "direct_connections.stun_servers", value: "[::ffff:192.0.2.53]:3478,192.0.2.53:3478", want: "192.0.2.53:3478"},
 		{key: "direct_connections.stun_servers", value: "192.0.2.53:3478,[::ffff:192.0.2.53]:3478", want: "192.0.2.53:3478"},
 		{key: "direct_connections.stun_servers", value: "[2001:db8::1]:3478,stun.example.com:3478", want: "[2001:db8::1]:3478,stun.example.com:3478"},
+		{key: "direct_connections.announced_endpoints", value: " Home.Example.NET:51820, 203.0.113.7:50000 ,[2001:DB8::7]:50000", want: "home.example.net:51820,203.0.113.7:50000,[2001:db8::7]:50000"},
+		{key: "direct_connections.announced_endpoints", value: "[::ffff:192.0.2.9]:5", want: "192.0.2.9:5"},
+		{key: "direct_connections.announced_endpoints", value: "192.0.2.9:5,[::ffff:192.0.2.9]:5", want: "192.0.2.9:5"},
+		{key: "direct_connections.announced_endpoints", value: "10.0.0.5:51820,100.64.1.2:51820,[fd00::1]:51820", want: "10.0.0.5:51820,100.64.1.2:51820,[fd00::1]:51820"},
+		{key: "direct_connections.announced_endpoints", value: "", want: ""},
+		// Zero turns the paused-session timeout off.
+		{key: playback.PausedSessionTimeoutSettingKey, value: "0", want: "0"},
+		{key: playback.PausedSessionTimeoutSettingKey, value: "1440", want: "1440"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.key, func(t *testing.T) {

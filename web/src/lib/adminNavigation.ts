@@ -12,6 +12,7 @@
  * label and description.
  */
 import {
+  BarChart3,
   Blocks,
   Bot,
   CalendarClock,
@@ -20,6 +21,7 @@ import {
   DatabaseBackup,
   Download,
   FileWarning,
+  Flag,
   HardDriveDownload,
   History,
   KeyRound,
@@ -30,7 +32,6 @@ import {
   PlayCircle,
   Puzzle,
   Radar,
-  Radio,
   Rows2,
   ScrollText,
   Send,
@@ -119,12 +120,29 @@ const PAGES = {
     href: "/admin",
     exact: true,
   },
-  activity: {
-    labelKey: "web.admin.shell.nav.page.activity.label",
-    descriptionKey: "web.admin.shell.nav.page.activity.description",
-    keywords: ["streams", "sessions", "now playing", "transcode"],
-    icon: Radio,
-    href: "/admin/activity",
+  insights: {
+    labelKey: "web.admin.shell.nav.page.insights.label",
+    descriptionKey: "web.admin.shell.nav.page.insights.description",
+    keywords: [
+      "activity",
+      "live",
+      "streams",
+      "sessions",
+      "now playing",
+      "analytics",
+      "insights",
+      "playback",
+      "watch time",
+      "bandwidth",
+      "egress",
+      "devices",
+      "codecs",
+      "transcode",
+      "heatmap",
+      "leaderboard",
+    ],
+    icon: BarChart3,
+    href: "/admin/insights",
   },
   logs: {
     labelKey: "web.admin.shell.nav.page.logs.label",
@@ -188,6 +206,13 @@ const PAGES = {
     href: "/admin/requests",
     // The Discover page editor is its own page below this path.
     exact: true,
+  },
+  issues: {
+    labelKey: "web.admin.shell.nav.page.issues.label",
+    descriptionKey: "web.admin.shell.nav.page.issues.description",
+    keywords: ["problem reports", "issues", "playback problems", "report a problem", "seerr"],
+    icon: Flag,
+    href: "/admin/issues",
   },
   requestDiscover: {
     labelKey: "web.admin.shell.nav.page.requestDiscover.label",
@@ -496,7 +521,7 @@ function groupOf(
 export const ADMIN_NAV_SECTIONS: AdminNavSection[] = [
   navSection("monitor", "web.admin.shell.nav.section.monitor", [
     navPage(PAGES.dashboard),
-    navPage(PAGES.activity),
+    navPage(PAGES.insights),
     navTopic("logs", "web.admin.shell.nav.topic.logs", ScrollText, [
       navPage(PAGES.logs, "web.admin.shell.nav.item.serverLog"),
       navPage(PAGES.diagnostics, "web.admin.shell.nav.item.clientDiagnostics"),
@@ -520,6 +545,10 @@ export const ADMIN_NAV_SECTIONS: AdminNavSection[] = [
       navPage(PAGES.requests, "web.admin.shell.nav.item.queue"),
       navPage(PAGES.requestDiscover),
       settingsPage("requests", SETTINGS),
+    ]),
+    navTopic("issues", "web.admin.shell.nav.topic.issues", Flag, [
+      navPage(PAGES.issues, "web.admin.shell.nav.item.queue"),
+      settingsPage("issues", SETTINGS),
     ]),
     navTopic("users", "web.admin.shell.nav.topic.users", Users, [
       navPage(PAGES.users),

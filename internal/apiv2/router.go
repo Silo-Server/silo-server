@@ -6,12 +6,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
 	"maps"
 	"net/http"
 	"net/textproto"
 	"net/url"
-	"runtime/debug"
 	"strconv"
 	"strings"
 	"time"
@@ -139,6 +137,9 @@ type Dependencies struct {
 	ScanControls                    ScanControlService
 	AuthProviderIconPublic          AuthProviderIconPublic
 	AdminPlaybackSessions           AdminPlaybackSessionService
+	// AdminSessionEgress serves per-session viewer egress for the admin
+	// sessions list. Wired only when stream telemetry is enabled.
+	AdminSessionEgress AdminSessionEgressService
 	// PlaybackLifecycleEvents reports that this server announces session.*
 	// lifecycle events on the admin sessions channel.
 	PlaybackLifecycleEvents          bool
@@ -172,11 +173,13 @@ type Dependencies struct {
 	EventsCapability               EventsCapabilityService
 	NetworkAccess                  NetworkAccessService
 	DirectConnections              DirectConnectionsService
+	DirectCoordination             DirectCoordinationService
 	ServerIdentity                 ServerIdentityService
 	ServerConnections              ServerConnections
 	NotificationDestinationCreate  NotificationDestinationCreateService
 	AdminUnmatchedFiles            AdminUnmatchedFilesService
 	AdminCatalogItems              AdminCatalogItemsService
+	AdminMetadataItems             AdminMetadataItemsService
 	AdminCatalogImages             AdminCatalogImagesService
 	AdminCatalogMatch              AdminCatalogMatchService
 	AdminCatalogSplit              AdminCatalogSplitService
@@ -200,16 +203,23 @@ type Dependencies struct {
 	AdminNotificationDiscord       AdminNotificationDiscordService
 	NotificationDestinations       NotificationDestinationService
 	NotificationPluginDestinations NotificationPluginDestinationService
-	EbookFiles                     EbookFileService
-	EbookConfig                    EbookConfigService
-	EbookProgress                  EbookProgressService
-	AdminItemMetadata              AdminItemMetadataService
-	AdminMetadataTranslation       AdminMetadataTranslationService
-	AdminPeople                    AdminPeopleService
-	AdminDiagnosticDownloads       AdminDiagnosticDownloadService
-	AdminJobArtifacts              AdminJobArtifactService
-	AdminJobArtifactSigner         *artworkurl.Signer
-	AdminBackups                   AdminBackupService
+	// Issues is reported issues (internal/issues).
+	Issues IssueService
+	// IssueTrackers manages issue tracker connections (internal/issues).
+	IssueTrackers            IssueTrackerService
+	EbookFiles               EbookFileService
+	EbookConfig              EbookConfigService
+	EbookProgress            EbookProgressService
+	AdminItemMetadata        AdminItemMetadataService
+	AdminEpisodeOrders       AdminEpisodeOrderService
+	AdminCustomSeasons       AdminCustomSeasonsService
+	AdminImagePresigner      AdminImagePresigner
+	AdminMetadataTranslation AdminMetadataTranslationService
+	AdminPeople              AdminPeopleService
+	AdminDiagnosticDownloads AdminDiagnosticDownloadService
+	AdminJobArtifacts        AdminJobArtifactService
+	AdminJobArtifactSigner   *artworkurl.Signer
+	AdminBackups             AdminBackupService
 	// AdminBackupSigner signs backup object links for destinations that
 	// cannot presign.
 	AdminBackupSigner *artworkurl.Signer
@@ -217,6 +227,7 @@ type Dependencies struct {
 	ProfileTransfer               ProfileTransferService
 	AdminDiagnosticReads          AdminDiagnosticReadsService
 	AdminDashboardInsights        AdminDashboardInsightsService
+	AdminInsights                 AdminInsightsService
 	AdminAPIClients               AdminAPIClientsService
 	AdminNodesRead                AdminNodesReadService
 	AdminNodeCommands             AdminNodeCommandsService
@@ -307,6 +318,10 @@ type Dependencies struct {
 	// PermissionGates maps a permission name (policy.Permission* constants)
 	// to the gate that enforces it.
 	PermissionGates map[string]func(http.Handler) http.Handler
+	// PermissionLibraryGates maps a permission name to the gate an operation
+	// with Operation.LibraryScoped runs instead: it judges the caller with no
+	// target item and records the libraries the handler must hold to.
+	PermissionLibraryGates map[string]func(http.Handler) http.Handler
 	// DemoSettings reads the demo.enabled setting; nil means demo mode is
 	// never on.
 	DemoSettings apimw.DemoSettingsReader
@@ -548,11 +563,14 @@ func newChiRouter(deps Dependencies) chi.Router {
 	r := chi.NewRouter()
 	r.Use(requestID)
 	r.Use(observe)
+	// SameOrigin operations are known once registration below finishes,
+	// before the router serves a request.
+	var sameOrigin func(string) bool
+	r.Use(crossOrigin(func(path string) bool { return sameOrigin(path) }))
 	r.Use(dropDelegationPattern)
 	r.Use(joinPreconditionFields)
 	r.Use(rejectMalformedDeviceHeader)
 	r.Use(withRequest)
-	r.Use(playbackMediaCORS)
 	if deps.ActingAdmin != nil {
 		r.Use(apimw.ProvideActingAdmin(deps.ActingAdmin))
 	}
@@ -579,6 +597,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 	if deps.testRegister != nil {
 		deps.testRegister(reg)
 	}
+	sameOrigin = reg.sameOriginPath
 	// After registration: the 405 answer names the methods the registry
 	// declared for the matched path, which is only known once every operation
 	// is in.
@@ -781,11 +800,7 @@ func bufferResponse(next http.Handler) http.Handler {
 				if rec == http.ErrAbortHandler { //nolint:errorlint // sentinel compared by identity, as net/http does
 					panic(rec)
 				}
-				slog.ErrorContext(r.Context(), "apiv2 handler panic",
-					"component", "apiv2",
-					"request_id", requestIDFrom(r.Context()),
-					"panic", fmt.Sprint(rec),
-					"stack", string(debug.Stack()))
+				logHandlerPanic(r, rec)
 				bw.discard()
 				writeProblem(bw, r, NewProblem(TypeInternalError, "An unexpected error occurred."))
 			}
@@ -822,17 +837,24 @@ func (b *bufferedWriter) Write(p []byte) (int, error) {
 // connection.
 func (b *bufferedWriter) Unwrap() http.ResponseWriter { return b.w }
 
-// discard drops the failed response and restores only the operation's declared
-// retirement values, captured before downstream middleware can replace them.
+// discard drops the failed response and restores only the listener's request
+// ID and cross-origin headers, so a page on another origin can still read the
+// problem, and the operation's declared retirement values, captured before
+// downstream middleware can replace them.
 func (b *bufferedWriter) discard() {
 	b.status = 0
 	b.body.Reset()
 	h := b.w.Header()
-	requestID := h[RequestIDHeader] //nolint:staticcheck // exact contract spelling
-	clear(h)
-	if len(requestID) > 0 {
-		h[RequestIDHeader] = requestID //nolint:staticcheck // exact contract spelling
+	// Indexed directly, not through Get, so the request ID keeps its exact
+	// contract spelling.
+	kept := make(http.Header)
+	for _, name := range []string{RequestIDHeader, "Access-Control-Allow-Origin", "Access-Control-Expose-Headers"} {
+		if values := h[name]; len(values) > 0 {
+			kept[name] = values
+		}
 	}
+	clear(h)
+	maps.Copy(h, kept)
 	maps.Copy(h, b.retirement)
 }
 
@@ -876,11 +898,6 @@ func (reg *Registry) methodNotAllowed(w http.ResponseWriter, r *http.Request) {
 	methods := reg.AllowedMethods(r.URL.Path)
 	if len(methods) == 0 {
 		methods = pluginContentAllowedMethods(r.URL.Path)
-	}
-	// playbackMediaCORS answers OPTIONS on the media path before routing, so the
-	// registry does not declare it.
-	if isPlaybackMediaPath(r.URL.Path) {
-		methods = append(methods, http.MethodOptions)
 	}
 	if allow := strings.Join(methods, ", "); allow != "" {
 		p = p.WithHeader("Allow", allow)
@@ -1288,6 +1305,7 @@ var externalSignInProblemTypes = map[string]ProblemType{
 	TypeIdentityLinkedElsewhere.ID: TypeIdentityLinkedElsewhere,
 	TypeProviderAlreadyEnabled.ID:  TypeProviderAlreadyEnabled,
 	TypeBreakGlassRequired.ID:      TypeBreakGlassRequired,
+	TypeSignInProviderRequired.ID:  TypeSignInProviderRequired,
 	TypeLastSignInMethod.ID:        TypeLastSignInMethod,
 	TypeProviderUnavailable.ID:     TypeProviderUnavailable,
 	TypeAlreadyLinked.ID:           TypeAlreadyLinked,
@@ -1330,13 +1348,26 @@ type SessionService interface {
 	// CurrentLoginSession returns nil, not an error, when the session is no
 	// longer live.
 	CurrentLoginSession(ctx context.Context, userID int, sessionID string) (*models.AuthSession, error)
+	// ListSessionsPageByID and SessionLimitedToItself serve a session that
+	// may see and end only itself (auth.LimitedToItself).
+	ListSessionsPageByID(ctx context.Context, userID int, afterID string, limit int) ([]*models.AuthSession, bool, error)
+	SessionLimitedToItself(ctx context.Context, sessionID string) (bool, error)
 	RevokeSession(ctx context.Context, sessionID string, userID int) error
+	// RevokeSessionChecked runs check on the session after confirming it is
+	// userID's, in the same transaction; check's error leaves it live.
+	RevokeSessionChecked(ctx context.Context, sessionID string, userID int, check func(*models.AuthSession) error) error
 	SetupInitialUser(ctx context.Context, in handlers.RegistrationInput) (handlers.TokenPairView, error)
 	SignupEnabled(ctx context.Context) (bool, error)
 	Signup(ctx context.Context, in handlers.RegistrationInput) (handlers.TokenPairView, error)
+	// PasswordPolicy is the rule set a new password must meet.
+	PasswordPolicy(ctx context.Context) (auth.PasswordPolicy, error)
 	// NetworkSignIn signs in the overlay peer of the request through a
 	// network identity provider.
 	NetworkSignIn(ctx context.Context, in handlers.NetworkSignInInput) (handlers.TokenPairView, error)
+	// DemoLogin signs a visitor in to the public demo account. It returns
+	// auth.ErrDemoLoginDisabled or auth.ErrDemoLoginNotConfigured when demo
+	// sign-in is not available.
+	DemoLogin(ctx context.Context, in handlers.DemoLoginInput) (handlers.TokenPairView, error)
 }
 
 // DeviceLoginService is the slice of *handlers.AuthHandler the device-pairing

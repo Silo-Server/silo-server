@@ -705,7 +705,7 @@ export function SourceDialog(props: SourceDialogProps) {
                 <TabsTrigger
                   key={tab.id}
                   value={tab.id}
-                  className="flex-none px-1.5 text-[13px] sm:px-3 sm:text-sm"
+                  className="flex-none px-1.5 text-[0.8125rem] sm:px-3 sm:text-sm"
                 >
                   {tab.label}
                   {problemTabs.has(tab.id) && (
@@ -857,7 +857,7 @@ export function SourceDialog(props: SourceDialogProps) {
               />
             ) : (
               <div className="border-destructive/30 bg-destructive/10 space-y-3 rounded-md border p-3">
-                <p className="text-destructive flex items-center gap-1.5 text-sm font-medium">
+                <p className="text-destructive-label flex items-center gap-1.5 text-sm font-medium">
                   <AlertTriangle className="size-4 shrink-0" />
                   {t("web.admin.autoscan.sourceDialog.webhookFailedTitle")}
                 </p>

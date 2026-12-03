@@ -41,15 +41,19 @@ var loggedTables = []string{"activity_log", "operational_logs", "policy_decision
 	"task_execution_leases",
 	// Provisioning status and placement from the current deployment must not
 	// be replayed by a restored backup.
-	tablePluginProvisionStatus, "plugin_provision_placement"}
+	tablePluginProvisionStatus, "plugin_provision_placement",
+	// Plugin builds for other platforms: a server fetches its own again
+	// from the catalog.
+	"plugin_platform_archives"}
 
 const tableIntroFingerprints = "media_intro_fingerprints"
 
 // restoredDataTables are the server's data: the library, catalog,
 // metadata, accounts and profiles with their data, and configuration.
 var restoredDataTables = strings.Fields(`
-	abs_bookmarks access_groups admin_dashboard_layouts admin_playback_history anime_ids
-	audiobook_series autoscan_settings autoscan_sources client_diagnostic_reports download_artifacts
+	abs_bookmarks abs_ereader_devices abs_hidden_continue_series access_groups admin_dashboard_layouts admin_playback_history anime_ids
+	audiobook_chapter_overrides audiobook_series autoscan_settings autoscan_sources client_diagnostic_reports dashboard_metric_daily
+	dashboard_node_egress_daily download_artifacts
 	download_subscriptions downloaded_subtitles downloads ebook_reader_annotations ebook_reader_config
 	ebook_reader_progress ebook_series embedded_subtitle_tracks episode_availability
 	episode_catalog_entries episode_libraries episode_localizations episodes external_subtitle_timings
@@ -61,13 +65,15 @@ var restoredDataTables = strings.Fields(`
 	media_group_overrides media_identity_overrides media_item_aliases media_item_backdrops
 	media_item_groups media_item_libraries media_item_localizations media_item_provider_ids
 	media_item_rating_sources media_item_roots media_item_tmdb_collections media_item_work_ids media_items
+	media_issue_activity media_issue_reports media_issues issue_settings
 	media_request_events media_request_follows media_request_targets media_requests
 	media_root_overrides movie_availability notification_preferences observed_media_locations
 	overlay_images page_sections people plugin_archives plugin_capabilities plugin_installations 
 	 plugin_task_bindings podcast_feeds 
 	 profile_series_interest profile_series_notification_mutes request_group_limits
 	request_routes request_routing request_settings request_user_limits scanned_media_groups
-	scanned_media_roots season_localizations seasons server_settings skipped_media_roots
+	scanned_media_roots season_localizations seasons series_custom_episode_slots
+	series_custom_season_uploads series_custom_seasons series_episode_orders server_settings skipped_media_roots
 	stale_media_ids task_schedules task_triggers tmdb_movie_collections user_audio_preferences
 	user_collection_sort_preferences user_device_settings user_devices user_downloads
 	user_dropped_series user_favorites user_history_hidden_items user_home_item_dismissals

@@ -62,7 +62,7 @@ and the admin fixes it from the Plugins page.
 ## Ingress token and access path
 
 The server must know which requests arrived through a provider so stream URLs
-and WebSocket origin checks can act on it, and it must learn that from
+and network sign-in can act on it, and it must learn that from
 something a client cannot forge. Trusted-proxy CIDRs would not do: the
 plugin's loopback source is indistinguishable from any other local proxy.
 
@@ -88,14 +88,21 @@ plugin's loopback source is indistinguishable from any other local proxy.
   never grants or changes authorization.
 - `clientip` already trusts loopback, so the forwarded headers are honoured.
   Operators who narrow `clientip.trusted_proxies` must keep loopback.
-- `socketOriginAllowed` accepts the overlay origins of providers currently
-  connected on this host (`StatusCache.ConnectedOrigins`) next to
-  `server.public_url` and the request's own origin, so a browser reaching Silo over the overlay can open
-  WebSockets.
+- The OAuth start accepts the overlay origins of providers currently
+  connected on this host (`StatusCache.ConnectedOrigins`) as known start
+  origins, next to `server.public_url`.
 
 Downstream, `Path.Provider` selects the proxy origin a client is handed: a
 tailnet client cannot reach a LAN proxy origin, so a provider path returns
 that provider's connected origin on the proxy or falls back to API relay.
+
+A direct connection is a third kind of access path and never passes through a
+provider plugin. The direct wrapper records `Path.Direct`, leaves `Provider`
+empty, and sets the client address to the observed UDP endpoint. It first deletes
+the forwarding headers and both ingress headers, so a direct peer cannot claim a
+provider path or a peer address. `Path.IsDefault()` stays true for it, so provider
+origin selection does not change. See
+[Direct Connections](direct-connections.md#http3-request-path).
 
 A status push is accepted only from the process holding the installation's
 current ingress token. A push that was in flight when its process was
@@ -109,7 +116,7 @@ Plugins push status on every change through
 installation in `netaccess.StatusCache` and logs state transitions only,
 never `auth_url`. The admin API still asks the plugin directly (`GetStatus`,
 `Connect`, `Disconnect`, ten-second timeout each) and writes the answer back
-into the cache so the origin allow list does not wait for the next push. Each
+into the cache so the known OAuth start origins do not wait for the next push. Each
 push and each read go through one converter
 (`pluginhost.NetworkAccessStatusFromProto`) so the two views cannot drift.
 
@@ -227,13 +234,26 @@ capability RPCs may only reuse the supervisor's running process.
 
 Two API replicas would both load the `api` scope and share one node key,
 which the overlay treats as one node flapping between two machines. Phase one
-therefore supports one API server; in `server.mode = api` each replica keeps
-a unique process presence marker in Redis (`cache.APIReplicaPresence`, 90 s
-TTL), independent of shared logical node names, and logs a
+therefore supports one API server; on every API host (`api` and `integrated`)
+each replica keeps a unique process presence member in a Redis sorted set
+(`cache.APIReplicaPresence`, 90 s TTL), independent of shared logical node names,
+and logs a
 warning at start when providers are installed and more than one live replica
 is seen (best effort, no hard refusal). The census runs once per start, so
 the warning appears in the log of whichever replica starts second, not the
-one already running. Proxy nodes scale freely because each has its own scope.
+one already running. During a rolling update from the previous release, which
+writes its presence marker under a different Redis key, the warning may not fire. Proxy nodes scale freely because each has its own scope.
+
+Direct connections also terminate on one API replica. They share this process
+presence marker and, while direct connections are on, count live replicas every
+30 seconds. A Redis lease allows one holder to run the engine, renews every
+30 seconds, and expires after 90 seconds; the holder stops the engine once its
+last successful renewal is older than 60 seconds, and a fresh grant waits 90
+seconds before the engine runs. Multiple replicas or a census error make new
+direct connections unavailable while a valid holder can keep established sessions.
+Without Redis, a single integrated process runs the engine without a census or
+lease, and `server.mode = api` keeps the engine off. See
+[Direct Connections](direct-connections.md#replica-census-and-lease).
 
 ## Discovery
 

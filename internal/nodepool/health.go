@@ -23,7 +23,12 @@ import (
 type healthResponse struct {
 	Status     string `json:"status"`
 	ActiveJobs int    `json:"active_jobs"`
-	EgressKbps int    `json:"egress_kbps"`
+	// ActiveJobsByKind breaks ActiveJobs down by JobKind. It is stored with
+	// the resource sample (see marshalLastStats), so every API server's
+	// planner reads it from the node row without a column of its own. A node
+	// that predates job kinds omits it.
+	ActiveJobsByKind json.RawMessage `json:"active_jobs_by_kind"`
+	EgressKbps       int             `json:"egress_kbps"`
 	// CapabilitiesHash identifies the node's current hardware capability
 	// snapshot. A node that predates capability snapshots reports none, which
 	// is how the sweep tells "nothing changed" from "cannot say".
@@ -94,8 +99,9 @@ const maxHealthResponseBytes = 256 << 10
 
 // maxLastStatsBytes bounds the resource blob that is persisted and served.
 //
-// Past this, the stats are dropped and the health verdict is kept: whether a
-// node is alive routes streams, while its dashboard numbers do not, and an
+// Past this, the stats are dropped and the health verdict and the job
+// breakdown are kept: whether a node is alive and how many jobs of each kind it
+// runs route streams, while its dashboard numbers do not, and an
 // oversized blob would otherwise be rewritten into a jsonb column every sweep
 // and echoed to every admin listing nodes.
 const maxLastStatsBytes = 32 << 10
@@ -131,6 +137,23 @@ type HealthReport struct {
 	// Reason says why an unhealthy node is unhealthy (Unhealthy*); empty for
 	// a healthy one.
 	Reason string
+	// AskedAt is when the check's request was sent (CheckNodeReport). It is
+	// recorded as the node's last health check time: a reservation the planner
+	// made after it keeps counting until a later check (pendingReservations),
+	// even when the node answered before that start arrived (#5447). A start
+	// reserved before it but still on its way to the node is not in the
+	// report, and stops counting anyway; closing that needs the node to name
+	// the sessions it admitted.
+	AskedAt time.Time
+}
+
+// CheckedAt is the time to record the report as the node's last health check:
+// AskedAt, or now for a report that carries none.
+func (r HealthReport) CheckedAt() time.Time {
+	if r.AskedAt.IsZero() {
+		return time.Now()
+	}
+	return r.AskedAt
 }
 
 // CheckNodeReport is CheckNode returning the whole report. A node that did not
@@ -139,6 +162,13 @@ type HealthReport struct {
 // predates the node control protocol, is unhealthy with its answer otherwise
 // kept, so the admin views still show its resources and build.
 func CheckNodeReport(ctx context.Context, n *Node) HealthReport {
+	askedAt := time.Now()
+	report := checkNodeReport(ctx, n)
+	report.AskedAt = askedAt
+	return report
+}
+
+func checkNodeReport(ctx context.Context, n *Node) HealthReport {
 	unreachable := HealthReport{DrainState: DrainStateNone, Reason: UnhealthyUnreachable}
 	client := &http.Client{Timeout: 5 * time.Second, CheckRedirect: RefuseRedirects}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
@@ -225,7 +255,8 @@ func marshalLastStats(ctx context.Context, n *Node, hr healthResponse) []byte {
 	sampledAt := trimJSONNull(hr.SampledAt)
 	build := trimJSONNull(hr.Build)
 	artifacts := trimJSONNull(hr.Artifacts)
-	if system == nil && gpu == nil && attribution == nil && build == nil && artifacts == nil {
+	jobsByKind := trimJSONNull(hr.ActiveJobsByKind)
+	if system == nil && gpu == nil && attribution == nil && build == nil && artifacts == nil && jobsByKind == nil {
 		return nil
 	}
 	payload := struct {
@@ -235,7 +266,10 @@ func marshalLastStats(ctx context.Context, n *Node, hr healthResponse) []byte {
 		SampledAt   json.RawMessage `json:"sampled_at,omitempty"`
 		Build       json.RawMessage `json:"build,omitempty"`
 		Artifacts   json.RawMessage `json:"artifacts,omitempty"`
-	}{System: system, GPU: gpu, Attribution: attribution, SampledAt: sampledAt, Build: build, Artifacts: artifacts}
+		// ActiveJobsByKind is read back by reportedJobsByKind: unlike the
+		// rest of the sample, transcode selection routes on it.
+		ActiveJobsByKind json.RawMessage `json:"active_jobs_by_kind,omitempty"`
+	}{System: system, GPU: gpu, Attribution: attribution, SampledAt: sampledAt, Build: build, Artifacts: artifacts, ActiveJobsByKind: jobsByKind}
 	encoded, err := json.Marshal(payload)
 	if err != nil {
 		return nil
@@ -244,6 +278,23 @@ func marshalLastStats(ctx context.Context, n *Node, hr healthResponse) []byte {
 		slog.WarnContext(ctx, "node resource sample too large to store", "component", "nodepool",
 			"id", n.ID, "name", n.Name, "url", n.URL,
 			"bytes", len(encoded), "limit_bytes", maxLastStatsBytes)
+		return routingStatsOnly(jobsByKind)
+	}
+	return encoded
+}
+
+// routingStatsOnly keeps the part of an oversized sample that routes work: the
+// job breakdown is a few dozen bytes, and dropping it with the dashboard
+// numbers would return every placement this node is eligible for to total
+// jobs. nil when there is none, or when it is itself too large.
+func routingStatsOnly(jobsByKind json.RawMessage) []byte {
+	if jobsByKind == nil {
+		return nil
+	}
+	encoded, err := json.Marshal(struct {
+		ActiveJobsByKind json.RawMessage `json:"active_jobs_by_kind"`
+	}{jobsByKind})
+	if err != nil || len(encoded) > maxLastStatsBytes {
 		return nil
 	}
 	return encoded
@@ -500,7 +551,8 @@ func (hc *HealthChecker) checkOne(ctx context.Context, n *Node, applyHealth appl
 }
 
 // publishHealth publishes one health check's result for n to its pool and the
-// database. The caller holds n's check lock.
+// database, both at the time the check was asked (HealthReport.AskedAt). The
+// caller holds n's check lock.
 func (hc *HealthChecker) publishHealth(ctx context.Context, n *Node, report HealthReport, applyHealth applyHealthFunc, applyCapabilities applyCapabilitiesFunc) {
 	healthy, capabilitiesHash := report.Healthy, report.CapabilitiesHash
 
@@ -508,7 +560,7 @@ func (hc *HealthChecker) publishHealth(ctx context.Context, n *Node, report Heal
 	// a Node struct mutated in place (the pool swaps in a copy). Fenced
 	// on the checked URL, like the database write below: the pool can be
 	// reloaded with a different worker on this id while the check runs.
-	applyHealth(n.ID, n.URL, report, time.Now())
+	applyHealth(n.ID, n.URL, report, report.CheckedAt())
 
 	if n.Healthy && !healthy {
 		slog.WarnContext(ctx, "stream node unhealthy", "component", "nodepool", "id", n.ID, "name", n.Name, "url", n.URL,

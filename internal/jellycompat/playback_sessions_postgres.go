@@ -99,6 +99,9 @@ func acquireNegotiatedSessionAdvisoryLock(
 	// process then takes the versioned bigint key in the same order. Once this
 	// bridge has shipped for a full release, a later release can remove the
 	// legacy acquisition while still coordinating with bridged processes.
+	// A route that names a media source carries its id dashed from older
+	// processes and compact from newer ones; both lock on the dashed spelling.
+	routeItemID = canonicalCompatID(routeItemID)
 	legacyScope := negotiatedPlaybackScope(compatToken, clientDeviceID, routeItemID)
 	if _, err := executor.Exec(ctx, negotiatedSessionLegacyAdvisoryLockQuery, legacyScope); err != nil {
 		return fmt.Errorf("acquiring legacy negotiated playback session advisory lock: %w", err)
@@ -309,13 +312,13 @@ func (d *DurableCompatPlaybackStore) replaceUnstartedNegotiation(
 			WHERE id <> $1
 				AND compat_token = $2
 				AND data->>'ClientDeviceID' = $3
-				AND data->>'RouteItemID' = $4
+				AND data->>'RouteItemID' = ANY($4::text[])
 				AND COALESCE(data->>'NegotiationVariant', '') = $6
 				AND COALESCE(data->>'UpstreamSessionID', '') = ''
 				AND COALESCE((data->>'Terminal')::boolean, false) = false
 				AND expires_at > $5
 			RETURNING id
-		`, session.ID, session.CompatToken, session.ClientDeviceID, session.RouteItemID, d.now(), session.NegotiationVariant)
+		`, session.ID, session.CompatToken, session.ClientDeviceID, compatIDSpellings(session.RouteItemID), d.now(), session.NegotiationVariant)
 		if err != nil {
 			return nil, err
 		}
@@ -1937,7 +1940,12 @@ func (d *DurableCompatPlaybackStore) findUnidentifiedPlayback(ctx context.Contex
 	}
 	rows, err := d.pool.Query(ctx, `
  SELECT id, data->>'RouteItemID',
+ COALESCE(data->>'StaticSourceID', ''),
+ COALESCE((data->>'UpstreamMediaFileID')::int, 0),
  ARRAY(SELECT source->>'ID' FROM jsonb_array_elements(
+ CASE WHEN jsonb_typeof(data->'MediaSources') = 'array' THEN data->'MediaSources' ELSE '[]'::jsonb END
+ ) source),
+ ARRAY(SELECT COALESCE((source->>'FileID')::int, 0) FROM jsonb_array_elements(
  CASE WHEN jsonb_typeof(data->'MediaSources') = 'array' THEN data->'MediaSources' ELSE '[]'::jsonb END
  ) source)
  FROM jellycompat_playback_sessions
@@ -1952,11 +1960,16 @@ func (d *DurableCompatPlaybackStore) findUnidentifiedPlayback(ctx context.Contex
 	for rows.Next() {
 		var candidate PlaybackSession
 		var sourceIDs []string
-		if err := rows.Scan(&candidate.ID, &candidate.RouteItemID, &sourceIDs); err != nil {
+		var sourceFileIDs []int
+		if err := rows.Scan(&candidate.ID, &candidate.RouteItemID, &candidate.StaticSourceID, &candidate.UpstreamMediaFileID, &sourceIDs, &sourceFileIDs); err != nil {
 			return nil, err
 		}
-		for _, id := range sourceIDs {
-			candidate.MediaSources = append(candidate.MediaSources, PlaybackMediaSource{ID: id})
+		for i, id := range sourceIDs {
+			fileID := 0
+			if i < len(sourceFileIDs) {
+				fileID = sourceFileIDs[i]
+			}
+			candidate.MediaSources = append(candidate.MediaSources, PlaybackMediaSource{ID: id, FileID: fileID})
 		}
 		if !reportMatchesPlaySession(&candidate, report) {
 			continue

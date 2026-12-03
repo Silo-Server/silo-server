@@ -13,7 +13,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/Silo-Server/shunpike/engine"
+	"github.com/darthShadow/shunpike/engine"
 
 	"github.com/Silo-Server/silo-server/internal/tuning"
 )
@@ -365,6 +365,9 @@ func newRetryService(t *testing.T) (*Service, *failingSettings, func() (int, str
 	calls, servers := 0, ""
 	cfg := testConfig(store.memorySettings)
 	cfg.Settings = store
+	// These cases sleep settingsRecheck; a recheck tick at the same fake instant
+	// would race the Status reread they assert on.
+	cfg.recheckInterval = -1
 	cfg.NAT = func(_ context.Context, _ *slog.Logger, s []string) (engine.NATReport, error) {
 		mu.Lock()
 		defer mu.Unlock()
@@ -1094,4 +1097,43 @@ func TestStatusCallerCancellationWinsOverReadySnapshot(t *testing.T) {
 			t.Fatalf("call %d: status error = %v, want the caller's context error", i, err)
 		}
 	}
+}
+
+// The readiness probe measures the engine's own inputs: whether direct
+// connections are on, the STUN servers and port mapping. A save that changes only
+// the announced endpoint list starts no probe; a STUN change does.
+func TestListOnlySaveRunsNoProbe(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		store := &memorySettings{values: map[string]string{"direct_connections.enabled": "true"}}
+		cfg := testConfig(store)
+		var natCalls atomic.Int32
+		cfg.NAT = func(context.Context, *slog.Logger, []string) (engine.NATReport, error) {
+			natCalls.Add(1)
+			return engine.NATReport{}, nil
+		}
+		svc := New(t.Context(), cfg)
+		if _, err := svc.Status(t.Context(), false); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		if natCalls.Load() != 1 {
+			t.Fatalf("probe runs after the first status = %d, want 1", natCalls.Load())
+		}
+		store.set("direct_connections.announced_endpoints", "203.0.113.7:50000")
+		if err := svc.SettingsChanged(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		if natCalls.Load() != 1 {
+			t.Fatalf("probe runs after a list-only change = %d, want 1: the list is not a probe input", natCalls.Load())
+		}
+		store.set("direct_connections.stun_servers", "stun.example:3478")
+		if err := svc.SettingsChanged(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		if natCalls.Load() != 2 {
+			t.Fatalf("probe runs after a STUN change = %d, want 2: a probe input still starts a check", natCalls.Load())
+		}
+	})
 }

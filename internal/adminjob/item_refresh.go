@@ -135,6 +135,7 @@ type ItemRefreshResolver struct {
 	episodeRepo itemRefreshEpisodeRepo
 	folderRepo  itemRefreshFolderRepo
 	fileRepo    itemRefreshFileRepo
+	resetGuard  ChildResetGuard
 }
 
 func NewItemRefreshResolver(
@@ -259,6 +260,9 @@ func (r *ItemRefreshResolver) resolveSeason(ctx context.Context, season *models.
 	if err != nil {
 		return nil, err
 	}
+	if err := r.checkChildReset(ctx, mode, season.SeriesID, file.MediaFolderID); err != nil {
+		return nil, err
+	}
 	req := &ItemRefreshRequest{
 		RequestedContentID:    season.ContentID,
 		RequestedType:         "season",
@@ -286,6 +290,9 @@ func (r *ItemRefreshResolver) resolveEpisode(ctx context.Context, episode *model
 		if err != nil {
 			return nil, err
 		}
+	}
+	if err := r.checkChildReset(ctx, mode, episode.SeriesID, file.MediaFolderID); err != nil {
+		return nil, err
 	}
 	req := &ItemRefreshRequest{
 		RequestedContentID:     episode.ContentID,
@@ -375,72 +382,6 @@ func shouldRefreshSeriesCanonicalRoot(folder *models.MediaFolder, file *models.M
 	}
 }
 
-func (r *ItemRefreshResolver) findSeriesRepresentativeFile(ctx context.Context, seriesID string, libraryID int) (*models.MediaFile, error) {
-	episodes, err := r.episodeRepo.ListBySeries(ctx, seriesID)
-	if err != nil {
-		return nil, err
-	}
-	for _, episode := range episodes {
-		files, fileErr := r.fileRepo.GetByEpisodeID(ctx, episode.ContentID)
-		if fileErr != nil {
-			return nil, fileErr
-		}
-		if file, pickErr := firstPresentFileInLibrary(files, libraryID); pickErr == nil {
-			return file, nil
-		}
-	}
-
-	files, err := r.fileRepo.GetByContentID(ctx, seriesID)
-	if err != nil {
-		return nil, err
-	}
-	return firstPresentFileInLibrary(files, libraryID)
-}
-
-func (r *ItemRefreshResolver) findSeasonRepresentativeFile(ctx context.Context, seriesID string, seasonNumber int, seasonID string, libraryID int) (*models.MediaFile, error) {
-	var (
-		episodes []*models.Episode
-		err      error
-	)
-	if seasonID != "" {
-		episodes, err = r.episodeRepo.ListBySeasonID(ctx, seasonID)
-	} else {
-		episodes, err = r.episodeRepo.ListBySeason(ctx, seriesID, seasonNumber)
-	}
-	if err != nil {
-		return nil, err
-	}
-	for _, episode := range episodes {
-		files, fileErr := r.fileRepo.GetByEpisodeID(ctx, episode.ContentID)
-		if fileErr != nil {
-			return nil, fileErr
-		}
-		if file, pickErr := firstPresentFileInLibrary(files, libraryID); pickErr == nil {
-			return file, nil
-		}
-	}
-	return nil, &ScopeResolutionError{
-		StatusCode: 409,
-		Message:    ErrScopeHasNoFiles.Error(),
-	}
-}
-
-func firstPresentFileInLibrary(files []*models.MediaFile, libraryID int) (*models.MediaFile, error) {
-	for _, file := range files {
-		if file == nil || file.MissingSince != nil {
-			continue
-		}
-		if libraryID > 0 && file.MediaFolderID != libraryID {
-			continue
-		}
-		return file, nil
-	}
-	return nil, &ScopeResolutionError{
-		StatusCode: 409,
-		Message:    ErrScopeHasNoFiles.Error(),
-	}
-}
-
 type ItemRefreshIngester interface {
 	IngestSubtree(ctx context.Context, folder *models.MediaFolder, subtreePath string) (*libraryingest.Result, error)
 	// IngestUnlinkedSubtree ingests a subtree whose content links a complete
@@ -457,13 +398,14 @@ type ItemRefreshArtworkCacher interface {
 	CacheTargetArtwork(ctx context.Context, targetContentID string) error
 }
 
-// ItemRefreshMetadataRefresher refreshes or resets an item's metadata
-// (metadata.MetadataService).
+// ItemRefreshMetadataRefresher refreshes, resets or rebuilds an item's
+// metadata (metadata.MetadataService).
 type ItemRefreshMetadataRefresher interface {
 	RefreshItem(ctx context.Context, contentID string) error
 	RefreshItemForLibrary(ctx context.Context, contentID string, folderID int) error
 	RefreshTargetForLibrary(ctx context.Context, targetType, contentID string, folderID int) error
 	ResetTargetForLibrary(ctx context.Context, targetType, contentID string, folderID int) error
+	RebuildItemForLibrary(ctx context.Context, contentID string, folderID int) error
 }
 
 // ItemRefreshAudiobookEnricher refreshes and resets an audiobook's provider
@@ -737,8 +679,16 @@ func (e *ItemRefreshExecutor) Execute(ctx context.Context, req ItemRefreshReques
 		audiobookErr = e.audiobooks.Refresh(refreshCtx, refreshContentID, audiobookToken)
 	case !audiobook:
 		refreshTarget := e.refresher.RefreshTargetForLibrary
-		if req.Mode == ItemRefreshModeReset {
+		switch {
+		case req.Mode == ItemRefreshModeReset:
 			refreshTarget = e.refresher.ResetTargetForLibrary
+		case req.Mode == ItemRefreshModeComplete && refreshTargetType == "item" &&
+			(req.RequestedType == "movie" || req.RequestedType == "series"):
+			// The scan's match may have merged onto an item holding values from a
+			// match the admin has since removed; the rebuild keeps only today's.
+			refreshTarget = func(ctx context.Context, _, contentID string, folderID int) error {
+				return e.refresher.RebuildItemForLibrary(ctx, contentID, folderID)
+			}
 		}
 		if err := refreshTarget(refreshCtx, refreshTargetType, refreshContentID, req.ScanFolderID); err != nil {
 			return nil, fmt.Errorf("refresh metadata: %w", err)

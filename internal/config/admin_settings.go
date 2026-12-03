@@ -7,6 +7,7 @@ import (
 	"math"
 	"net"
 	"net/mail"
+	"net/netip"
 	"net/url"
 	"path/filepath"
 	"sort"
@@ -23,11 +24,16 @@ import (
 	"github.com/robfig/cron/v3"
 )
 
-// Direct connection settings control the hidden self-check, not a running engine.
+// Direct connection settings control the readiness self-check and the API host's
+// direct engine: the toggle starts and stops the engine, and port mapping and the
+// STUN list are the engine's own configuration.
 const (
 	DirectConnectionsEnabledSettingKey     = "direct_connections.enabled"
 	DirectConnectionsPortMappingSettingKey = "direct_connections.port_mapping"
 	DirectConnectionsSTUNServersSettingKey = "direct_connections.stun_servers"
+	// DirectConnectionsAnnouncedEndpointsSettingKey lists the host:port
+	// addresses the server announces to devices, beside the ones it discovers.
+	DirectConnectionsAnnouncedEndpointsSettingKey = "direct_connections.announced_endpoints"
 )
 
 const (
@@ -318,6 +324,17 @@ const ServerLocalURLSettingKey = "server.local_url"
 // Read per request, so a change applies without restart.
 const WebMediaURLSettingKey = "server.web_media_url"
 
+// The range of auth.password_min_length: never below the built-in minimum,
+// and never above the 72-byte bcrypt limit a password must also fit.
+const (
+	PasswordMinLengthFloor   = 8
+	PasswordMinLengthCeiling = 72
+)
+
+// ServerPublicURLSettingKey is the server's public URL. OAuth sign-in needs
+// it, so turning local password sign-in off reads it too.
+const ServerPublicURLSettingKey = "server.public_url"
+
 // External sign-in settings (docs/architecture/external-sign-in.md).
 const (
 	// AuthLocalPasswordLoginSettingKey turns local password sign-in on or off
@@ -339,6 +356,17 @@ const (
 	// creates keys. Turning it off stops new keys and leaves existing ones
 	// working until they are revoked.
 	AuthUserAPIKeysSettingKey = "auth.user_api_keys" //nolint:gosec // A setting name, not a credential.
+	// AuthPasswordMinLengthSettingKey is the fewest characters a new local
+	// password may have, from PasswordMinLengthFloor to PasswordMinLengthCeiling.
+	// The password policy settings apply when a password is chosen or
+	// replaced; passwords already stored keep working.
+	AuthPasswordMinLengthSettingKey = "auth.password_min_length"
+	// AuthPasswordRequireUppercaseSettingKey asks a new local password for a
+	// capital letter.
+	AuthPasswordRequireUppercaseSettingKey = "auth.password_require_uppercase"
+	// AuthPasswordRequireSpecialSettingKey asks a new local password for a
+	// punctuation mark or symbol.
+	AuthPasswordRequireSpecialSettingKey = "auth.password_require_special"
 	// AuthProviderRecheckIntervalSettingKey is how old an identity's last
 	// provider check may be before a session refresh asks the provider again.
 	AuthProviderRecheckIntervalSettingKey = "auth.provider_recheck_interval"
@@ -422,12 +450,17 @@ var adminSettingDefaults = map[string]string{
 	"clientip.trusted_proxies":             "10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 127.0.0.0/8, ::1/128",
 	"theme.catalog_url":                    DefaultThemeCatalogURL,
 
+	DirectConnectionsAnnouncedEndpointsSettingKey: "",
+
 	ServerLANDiscoverySettingKey:              "true",
 	ServerLocalURLSettingKey:                  "",
 	WebMediaURLSettingKey:                     "",
 	AuthLocalPasswordLoginSettingKey:          "true",
 	AuthEmailAutoMatchSettingKey:              "false",
 	AuthUserAPIKeysSettingKey:                 "false",
+	AuthPasswordMinLengthSettingKey:           strconv.Itoa(PasswordMinLengthFloor),
+	AuthPasswordRequireUppercaseSettingKey:    "false",
+	AuthPasswordRequireSpecialSettingKey:      "false",
 	AuthProviderRecheckIntervalSettingKey:     "12h",
 	AuthProviderRecheckOutagePolicySettingKey: AuthRecheckFailOpen,
 
@@ -503,6 +536,7 @@ var adminSettingDefaults = map[string]string{
 	Allow4KTranscodeSettingKey:                       "true",
 	playback.TranscodeThrottleEnabledSettingKey:      strconv.FormatBool(playback.DefaultTranscodeThrottleEnabled),
 	playback.TranscodeThrottleSecondsSettingKey:      strconv.Itoa(playback.DefaultTranscodeThrottleSeconds),
+	playback.PausedSessionTimeoutSettingKey:          strconv.Itoa(playback.DefaultPausedSessionTimeoutMinutes),
 
 	"audiobookshelf_compat.enabled":            "true",
 	"jellyfin_compat.enabled":                  "true",
@@ -785,6 +819,7 @@ func NormalizeAdminSetting(key, raw string) (string, error) {
 		"catalog.search.meilisearch.semantic_enabled", "catalog.search.meilisearch.binary_quantized",
 		"s3.public_path_style", "s3.private_path_style", "s3.user_db_path_style",
 		AuthLocalPasswordLoginSettingKey, AuthEmailAutoMatchSettingKey, AuthUserAPIKeysSettingKey, ServerLANDiscoverySettingKey,
+		AuthPasswordRequireUppercaseSettingKey, AuthPasswordRequireSpecialSettingKey,
 		BackupEnabledSettingKey, BackupIncludeIntroFingerprintsSettingKey, BackupIncludeSubtitlesSettingKey,
 		BackupS3PathStyleSettingKey:
 		return normalizeAdminBool(key, value)
@@ -797,6 +832,8 @@ func NormalizeAdminSetting(key, raw string) (string, error) {
 		return fmt.Sprintf("%02d:%02d", hour, minute), nil
 	case BackupKeepSettingKey:
 		return normalizeAdminInt(key, value, MinBackupKeep, MaxBackupKeep)
+	case AuthPasswordMinLengthSettingKey:
+		return normalizeAdminInt(key, value, PasswordMinLengthFloor, PasswordMinLengthCeiling)
 	case BackupDestinationSettingKey:
 		return normalizeAdminEnum(key, value, BackupDestinationDefault, BackupDestinationS3)
 	case BackupS3EndpointSettingKey:
@@ -805,6 +842,8 @@ func NormalizeAdminSetting(key, raw string) (string, error) {
 		return strings.Trim(value, "/"), nil
 	case DirectConnectionsSTUNServersSettingKey:
 		return normalizeSTUNServers(key, value)
+	case DirectConnectionsAnnouncedEndpointsSettingKey:
+		return normalizeAnnouncedEndpoints(key, value)
 
 	case AuthProviderRecheckIntervalSettingKey:
 		parsed, err := parseDuration(value)
@@ -871,6 +910,9 @@ func NormalizeAdminSetting(key, raw string) (string, error) {
 		return normalizeAdminInt(key, value, 1, 99)
 	case playback.TranscodeThrottleSecondsSettingKey:
 		return normalizeAdminInt(key, value, 60, 86400)
+	case playback.PausedSessionTimeoutSettingKey:
+		// Zero turns the timeout off.
+		return normalizeAdminInt(key, value, 0, playback.MaxPausedSessionTimeoutMinutes)
 	case playbackSegmentRetentionSettingKey:
 		normalized, err := normalizeAdminInt(key, value, 0, 86400)
 		if err != nil {
@@ -1656,6 +1698,64 @@ func normalizeSTUNServers(key, value string) (string, error) {
 		}
 	}
 	return strings.Join(out, ","), nil
+}
+
+// normalizeAnnouncedEndpoints checks the syntax of the announced endpoint list
+// and never resolves a name. Each entry is host:port with a port from 1 to
+// 65535; the host is a DNS name or an IP literal. A literal must be an address a
+// device can reach: unspecified, multicast, loopback, link-local, zoned and
+// broadcast addresses are refused, while private, CGNAT and ULA addresses are
+// allowed. An IPv4-mapped IPv6 literal becomes IPv4 before duplicates are
+// removed, and the first of a duplicate stays.
+func normalizeAnnouncedEndpoints(key, value string) (string, error) {
+	if value == "" {
+		return "", nil
+	}
+	entries := strings.Split(value, ",")
+	if len(entries) > 8 {
+		return "", fmt.Errorf("%s accepts at most 8 entries", key)
+	}
+	out := make([]string, 0, len(entries))
+	seen := make(map[string]bool, len(entries))
+	for _, entry := range entries {
+		host, port, err := net.SplitHostPort(strings.ToLower(strings.TrimSpace(entry)))
+		if err != nil {
+			return "", fmt.Errorf("%s requires host:port entries: %w", key, err)
+		}
+		n, err := strconv.ParseUint(port, 10, 16)
+		if err != nil || n == 0 {
+			return "", fmt.Errorf("%s requires ports between 1 and 65535", key)
+		}
+		if addr, err := netip.ParseAddr(host); err == nil {
+			// Unmap drops a zone, so the zone is judged first.
+			if addr.Zone() != "" {
+				return "", fmt.Errorf("%s does not accept a zoned address", key)
+			}
+			addr = addr.Unmap()
+			if !AnnounceableAddr(addr) {
+				return "", fmt.Errorf("%s needs an address a device can reach, not %s", key, addr)
+			}
+			host = addr.String()
+		} else if !validSTUNHostName(host) {
+			return "", fmt.Errorf("%s contains an invalid IP address or DNS host", key)
+		}
+		normalized := net.JoinHostPort(host, strconv.FormatUint(n, 10))
+		if !seen[normalized] {
+			seen[normalized] = true
+			out = append(out, normalized)
+		}
+	}
+	return strings.Join(out, ","), nil
+}
+
+// AnnounceableAddr reports whether a device could send to addr: it is valid,
+// carries no zone, and is not unspecified, multicast, loopback, link-local or
+// the IPv4 broadcast address. Private, CGNAT and ULA addresses pass. The
+// announcer applies the same rule to the answers of a listed name.
+func AnnounceableAddr(addr netip.Addr) bool {
+	return addr.IsValid() && addr.Zone() == "" && !addr.IsUnspecified() && !addr.IsMulticast() && !addr.IsLoopback() &&
+		!addr.IsLinkLocalUnicast() && !addr.IsLinkLocalMulticast() &&
+		addr != netip.AddrFrom4([4]byte{255, 255, 255, 255})
 }
 
 // validSTUNHostName reports whether host is a lowercase DNS name. A

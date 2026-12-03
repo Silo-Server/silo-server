@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"strconv"
@@ -28,7 +29,9 @@ type QueryBuilder struct {
 	libraryIDs  []int
 	mediaScope  string
 	// titleNotNull records that the relation behind alias is media_items,
-	// whose title and sort_title are NOT NULL, so its title key never is.
+	// whose title and sort_title are NOT NULL, so its title key never is;
+	// nor is its created_at, so an added_at continuation without a join reads
+	// (type, created_at) from its cursor onward.
 	titleNotNull bool
 	// requireUserHistoryCTE is set when an emitted clause references the
 	// per-user history aggregate (audit 2026-05-01 §3.1 Pattern B). The
@@ -285,10 +288,13 @@ func (qb *QueryBuilder) BuildSortPlan(sortConfig QuerySort) (result QuerySortPla
 		plan.OrderBy = qb.orderByExpr(qb.releaseDateSortExpr(), dir, true, titleExpr)
 		return plan, nil
 	case "added_at":
-		expr, joins, args, nullsLast := qb.addedAtSortPlan()
+		expr, joins, args, nullsLast, notNull := qb.addedAtSortPlan()
 		plan.Joins = joins
 		plan.Args = args
 		plan.OrderBy = qb.orderByExpr(expr, dir, nullsLast, titleExpr)
+		// Without a join the key is media_items.created_at, which is never
+		// NULL either.
+		qb.cursorTerms[0].notNull = notNull || (qb.titleNotNull && len(joins) == 0)
 		return plan, nil
 	case "content_rating":
 		rankExpr := qb.contentRatingRankExpr()
@@ -1526,9 +1532,17 @@ func (qb *QueryBuilder) orderByExpr(expr, dir string, nullsLast bool, titleExpr 
 	return clause
 }
 
-func (qb *QueryBuilder) addedAtSortPlan() (string, []string, []any, bool) {
+// addedAtSortPlan returns the date-added sort expression, its joins and
+// arguments, whether NULLs sort last, and notNull: whether the expression can
+// never be NULL. Only the two single-library branches are notNull: they inner
+// join the library's membership row, and first_seen_at is NOT NULL on both
+// episode_libraries (migrations/sql/092_episode_libraries.sql) and
+// media_item_libraries (migrations/sql/001_schema.sql). The no-library branch
+// keeps today's seek; the multi-library branches read a LEFT JOINed MIN, which
+// can be NULL. The cursor seek bounds a leading notNull term.
+func (qb *QueryBuilder) addedAtSortPlan() (string, []string, []any, bool, bool) {
 	if len(qb.libraryIDs) == 0 {
-		return fmt.Sprintf("%s.created_at", qb.alias), nil, nil, false
+		return qb.alias + ".created_at", nil, nil, false, false
 	}
 
 	placeholders, args := qb.consumeIntArgs(qb.libraryIDs)
@@ -1539,7 +1553,7 @@ func (qb *QueryBuilder) addedAtSortPlan() (string, []string, []any, bool) {
 				qb.alias,
 				placeholders[0],
 			)
-			return "sort_added.first_seen_at", []string{joinSQL}, args, false
+			return "sort_added.first_seen_at", []string{joinSQL}, args, false, true
 		}
 
 		joinSQL := fmt.Sprintf(
@@ -1552,7 +1566,7 @@ func (qb *QueryBuilder) addedAtSortPlan() (string, []string, []any, bool) {
 			strings.Join(placeholders, ", "),
 			qb.alias,
 		)
-		return "sort_added.added_at", []string{joinSQL}, args, true
+		return "sort_added.added_at", []string{joinSQL}, args, true, false
 	}
 
 	if len(qb.libraryIDs) == 1 {
@@ -1567,7 +1581,7 @@ func (qb *QueryBuilder) addedAtSortPlan() (string, []string, []any, bool) {
 			qb.libraryContentExpr(),
 			placeholders[0],
 		)
-		return "sort_added.first_seen_at", []string{joinSQL}, args, false
+		return "sort_added.first_seen_at", []string{joinSQL}, args, false, true
 	}
 
 	joinSQL := fmt.Sprintf(
@@ -1580,7 +1594,7 @@ func (qb *QueryBuilder) addedAtSortPlan() (string, []string, []any, bool) {
 		strings.Join(placeholders, ", "),
 		qb.libraryContentExpr(),
 	)
-	return "sort_added.added_at", []string{joinSQL}, args, true
+	return "sort_added.added_at", []string{joinSQL}, args, true, false
 }
 
 // contentRatingRankExpr sorts by the stored minimum age, so ratings from
@@ -2004,27 +2018,31 @@ var postgresMinTimestamp = time.Date(-4713, time.November, 24, 0, 0, 0, 0, time.
 // check; in every unit it reaches far past 4714 BC.
 const maxSpanAmount = 100_000_000
 
+// errInvalidDuration names the accepted form without repeating the rejected
+// value, since validation errors reach API responses.
+var errInvalidDuration = errors.New("duration must be a positive whole number followed by h, d, w, m, or y, such as 30d")
+
 func parseDurationSpec(s string) (relativeDuration, error) {
 	normalized := strings.ToLower(strings.TrimSpace(s))
 	if len(normalized) < 2 {
-		return relativeDuration{}, fmt.Errorf("invalid duration: %q", s)
+		return relativeDuration{}, errInvalidDuration
 	}
 
 	value := strings.TrimSpace(normalized[:len(normalized)-1])
 	unit := normalized[len(normalized)-1]
 	amount, err := strconv.Atoi(value)
 	if err != nil || amount <= 0 {
-		return relativeDuration{}, fmt.Errorf("invalid duration: %q", s)
+		return relativeDuration{}, errInvalidDuration
 	}
 
 	switch unit {
 	case 'h', 'd', 'w', 'm', 'y':
 	default:
-		return relativeDuration{}, fmt.Errorf("unsupported duration unit %q", unit)
+		return relativeDuration{}, errInvalidDuration
 	}
 	spec := relativeDuration{amount: amount, unit: unit}
 	if amount > maxSpanAmount || spec.cutoffTime(time.Now().UTC()).Before(postgresMinTimestamp) {
-		return relativeDuration{}, fmt.Errorf("invalid duration: %q", s)
+		return relativeDuration{}, errInvalidDuration
 	}
 	return spec, nil
 }

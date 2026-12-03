@@ -15,17 +15,13 @@ import (
 // ABSPlaylistStore implements abs.PlaylistStore against the canonical
 // user_personal_collections + user_personal_collection_items tables
 // (migration 156). ABS playlists live in user_personal_collections with
-// collection_type = 'playlist'; their entries are rows in
-// user_personal_collection_items where sub_item_id is the ABS
-// episode_id (empty string for whole-book entries, non-empty for
-// podcast-episode entries).
+// collection_type = 'playlist' and native = false; their entries are rows in
+// user_personal_collection_items where sub_item_id is the ABS episode_id
+// (empty string for whole-book entries), ordered by position.
 //
-// abs.Playlist.IsPublic maps to user_personal_collections.is_shared.
-// profile_id is a text column (NOT NULL DEFAULT ”) in the canonical
-// schema, so the empty string stands in for "primary profile".
-//
-// abs.Playlist.CoverItem has no canonical column (deferred per
-// spec §6); reads always return the zero value and writes ignore it.
+// abs.Playlist.LibraryID maps to abs_library_id. profile_id is a text column
+// (NOT NULL DEFAULT ”) in the canonical schema, so the empty string stands
+// in for an account without profiles.
 type ABSPlaylistStore struct {
 	Pool *pgxpool.Pool
 }
@@ -36,18 +32,30 @@ var _ abs.PlaylistStore = (*ABSPlaylistStore)(nil)
 // playlists in the canonical user_personal_collections table.
 const absCollectionTypePlaylist = "playlist"
 
+const absPlaylistColumns = `id, user_id, profile_id, COALESCE(abs_library_id, 0), name, description, created_at, updated_at`
+
+func scanABSPlaylist(row pgx.Row) (abs.Playlist, error) {
+	var p abs.Playlist
+	var uid int
+	if err := row.Scan(&p.ID, &uid, &p.ProfileID, &p.LibraryID, &p.Name, &p.Description, &p.CreatedAt, &p.UpdatedAt); err != nil {
+		return abs.Playlist{}, err
+	}
+	p.UserID = strconv.Itoa(uid)
+	return p, nil
+}
+
 func (s *ABSPlaylistStore) ListUserPlaylists(ctx context.Context, userID, profileID string) ([]abs.Playlist, error) {
 	uid, err := strconv.Atoi(userID)
 	if err != nil {
 		return nil, fmt.Errorf("abs_playlist_store: invalid user id %q: %w", userID, err)
 	}
 	rows, err := s.Pool.Query(ctx, `
-		SELECT id, user_id, profile_id, name, description, is_shared, created_at, updated_at
+		SELECT `+absPlaylistColumns+`
 		FROM user_personal_collections
-		WHERE collection_type = $3
+		WHERE collection_type = $3 AND NOT native
 		  AND user_id = $1
 		  AND profile_id = $2
-		ORDER BY created_at DESC`,
+		ORDER BY created_at, id`,
 		uid, profileID, absCollectionTypePlaylist,
 	)
 	if err != nil {
@@ -56,13 +64,10 @@ func (s *ABSPlaylistStore) ListUserPlaylists(ctx context.Context, userID, profil
 	defer rows.Close()
 	out := make([]abs.Playlist, 0)
 	for rows.Next() {
-		var p abs.Playlist
-		var uidScan int
-		if err := rows.Scan(&p.ID, &uidScan, &p.ProfileID, &p.Name, &p.Description, &p.IsPublic, &p.CreatedAt, &p.UpdatedAt); err != nil {
+		p, err := scanABSPlaylist(rows)
+		if err != nil {
 			return nil, fmt.Errorf("abs_playlist_store: list scan: %w", err)
 		}
-		p.UserID = strconv.Itoa(uidScan)
-		// CoverItem has no canonical column — always zero.
 		out = append(out, p)
 	}
 	if err := rows.Err(); err != nil {
@@ -72,22 +77,18 @@ func (s *ABSPlaylistStore) ListUserPlaylists(ctx context.Context, userID, profil
 }
 
 func (s *ABSPlaylistStore) GetPlaylist(ctx context.Context, id string) (abs.Playlist, error) {
-	var p abs.Playlist
-	var uidScan int
-	row := s.Pool.QueryRow(ctx, `
-		SELECT id, user_id, profile_id, name, description, is_shared, created_at, updated_at
+	p, err := scanABSPlaylist(s.Pool.QueryRow(ctx, `
+		SELECT `+absPlaylistColumns+`
 		FROM user_personal_collections
-		WHERE id = $1 AND collection_type = $2`,
+		WHERE id = $1 AND collection_type = $2 AND NOT native`,
 		id, absCollectionTypePlaylist,
-	)
-	if err := row.Scan(&p.ID, &uidScan, &p.ProfileID, &p.Name, &p.Description, &p.IsPublic, &p.CreatedAt, &p.UpdatedAt); err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return abs.Playlist{}, abs.ErrNotFound
-		}
+	))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return abs.Playlist{}, abs.ErrNotFound
+	}
+	if err != nil {
 		return abs.Playlist{}, fmt.Errorf("abs_playlist_store: get: %w", err)
 	}
-	p.UserID = strconv.Itoa(uidScan)
-	// CoverItem has no canonical column — always zero.
 	return p, nil
 }
 
@@ -96,51 +97,27 @@ func (s *ABSPlaylistStore) CreatePlaylist(ctx context.Context, p abs.Playlist) e
 	if err != nil {
 		return fmt.Errorf("abs_playlist_store: invalid user id %q: %w", p.UserID, err)
 	}
-	// CoverItem is intentionally not persisted (no canonical column).
-	if _, err := s.Pool.Exec(ctx, `
-		INSERT INTO user_personal_collections
-		    (id, user_id, profile_id, creator_profile_id, name, description,
-		     collection_type, is_shared, query_definition, created_at, updated_at)
-		VALUES ($1, $2, $3, $3, $4, $5, $6, $7, '{}'::jsonb, now(), now())`,
-		p.ID, uid, p.ProfileID, p.Name, p.Description, absCollectionTypePlaylist, p.IsPublic,
-	); err != nil {
-		return fmt.Errorf("abs_playlist_store: create: %w", err)
+	var libraryID *int64
+	if p.LibraryID > 0 {
+		libraryID = &p.LibraryID
 	}
-	return nil
-}
-
-func (s *ABSPlaylistStore) UpdatePlaylist(ctx context.Context, p abs.Playlist) error {
-	// CoverItem is intentionally not persisted (no canonical column).
-	if _, err := s.Pool.Exec(ctx, `
-		UPDATE user_personal_collections
-		   SET name = $2, description = $3, is_shared = $4, updated_at = now()
-		 WHERE id = $1 AND collection_type = $5`,
-		p.ID, p.Name, p.Description, p.IsPublic, absCollectionTypePlaylist,
-	); err != nil {
-		return fmt.Errorf("abs_playlist_store: update: %w", err)
-	}
-	return nil
-}
-
-func (s *ABSPlaylistStore) DeletePlaylist(ctx context.Context, id string) error {
-	// user_personal_collection_items has no FK to user_personal_collections,
-	// so cascade is not automatic — drop items first, then the parent.
 	tx, err := s.Pool.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("abs_playlist_store: begin tx: %w", err)
 	}
-	defer tx.Rollback(ctx) //nolint:errcheck
-	if _, err := tx.Exec(ctx,
-		`DELETE FROM user_personal_collection_items WHERE collection_id = $1`,
-		id,
+	defer func() { _ = tx.Rollback(ctx) }() // a no-op after Commit
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO user_personal_collections
+		    (id, user_id, profile_id, creator_profile_id, name, description,
+		     collection_type, is_shared, query_definition, abs_library_id, created_at, updated_at)
+		VALUES ($1, $2, $3, $3, $4, $5, $6, FALSE, '{}'::jsonb, $7, now(), now())`,
+		p.ID, uid, p.ProfileID, p.Name, p.Description, absCollectionTypePlaylist, libraryID,
 	); err != nil {
-		return fmt.Errorf("abs_playlist_store: delete-items: %w", err)
+		return fmt.Errorf("abs_playlist_store: create: %w", err)
 	}
-	if _, err := tx.Exec(ctx,
-		`DELETE FROM user_personal_collections WHERE id = $1 AND collection_type = $2`,
-		id, absCollectionTypePlaylist,
-	); err != nil {
-		return fmt.Errorf("abs_playlist_store: delete: %w", err)
+	items, episodes := splitPlaylistEntries(p.Items)
+	if err := appendCollectionEntries(ctx, tx, p.ID, absCollectionTypePlaylist, items, episodes); err != nil {
+		return fmt.Errorf("abs_playlist_store: create items: %w", err)
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("abs_playlist_store: commit: %w", err)
@@ -148,12 +125,28 @@ func (s *ABSPlaylistStore) DeletePlaylist(ctx context.Context, id string) error 
 	return nil
 }
 
+func (s *ABSPlaylistStore) UpdatePlaylist(ctx context.Context, p abs.Playlist) error {
+	if _, err := s.Pool.Exec(ctx, `
+		UPDATE user_personal_collections
+		   SET name = $2, description = $3, updated_at = now()
+		 WHERE id = $1 AND collection_type = $4 AND NOT native`,
+		p.ID, p.Name, p.Description, absCollectionTypePlaylist,
+	); err != nil {
+		return fmt.Errorf("abs_playlist_store: update: %w", err)
+	}
+	return nil
+}
+
+func (s *ABSPlaylistStore) DeletePlaylist(ctx context.Context, id string) error {
+	return deleteABSCollectionRow(ctx, s.Pool, id, absCollectionTypePlaylist)
+}
+
 func (s *ABSPlaylistStore) ListPlaylistItems(ctx context.Context, playlistID string) ([]abs.PlaylistItem, error) {
 	rows, err := s.Pool.Query(ctx, `
-		SELECT media_item_id, COALESCE(sub_item_id, '') AS episode_id, position, added_at
+		SELECT media_item_id, sub_item_id, position, added_at
 		FROM user_personal_collection_items
 		WHERE collection_id = $1
-		ORDER BY position ASC, added_at ASC`,
+		ORDER BY position ASC, added_at ASC, media_item_id ASC, sub_item_id ASC`,
 		playlistID,
 	)
 	if err != nil {
@@ -175,45 +168,17 @@ func (s *ABSPlaylistStore) ListPlaylistItems(ctx context.Context, playlistID str
 	return out, nil
 }
 
-func (s *ABSPlaylistStore) AddPlaylistItem(ctx context.Context, playlistID, libraryItemID, episodeID string) error {
+// AddPlaylistItems appends without bumping updated_at: Audiobookshelf's
+// lastUpdate does not move when entries are added or removed.
+func (s *ABSPlaylistStore) AddPlaylistItems(ctx context.Context, playlistID string, entries []abs.PlaylistEntry) error {
 	tx, err := s.Pool.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("abs_playlist_store: begin tx: %w", err)
 	}
-	defer tx.Rollback(ctx) //nolint:errcheck
-
-	// user_personal_collection_items.user_id is NOT NULL and has no
-	// default; copy it from the parent playlist row. INSERT ... SELECT
-	// preserves the silent-no-op semantics of the ABS interface when
-	// the parent is missing (zero rows selected → zero rows inserted)
-	// and the PK ON CONFLICT keeps re-adds idempotent.
-	//
-	// See the top-of-file note on the PK-collision caveat: episode_id
-	// (sub_item_id) is NOT in the PK, so a second add of the same
-	// (collection_id, media_item_id) with a different episode_id will
-	// be silently dropped by ON CONFLICT.
-	if _, err := tx.Exec(ctx, `
-		INSERT INTO user_personal_collection_items
-		    (user_id, collection_id, media_item_id, sub_item_id, position, added_at)
-		SELECT c.user_id, c.id, $2, $3,
-		       COALESCE((
-		           SELECT MAX(i.position) + 1
-		           FROM user_personal_collection_items i
-		           WHERE i.collection_id = c.id
-		       ), 0),
-		       now()
-		FROM user_personal_collections c
-		WHERE c.id = $1 AND c.collection_type = $4
-		ON CONFLICT (user_id, collection_id, media_item_id, sub_item_id) DO NOTHING`,
-		playlistID, libraryItemID, episodeID, absCollectionTypePlaylist,
-	); err != nil {
-		return fmt.Errorf("abs_playlist_store: add-item: %w", err)
-	}
-	if _, err := tx.Exec(ctx,
-		`UPDATE user_personal_collections SET updated_at = now() WHERE id = $1 AND collection_type = $2`,
-		playlistID, absCollectionTypePlaylist,
-	); err != nil {
-		return fmt.Errorf("abs_playlist_store: bump-parent: %w", err)
+	defer func() { _ = tx.Rollback(ctx) }() // a no-op after Commit
+	items, episodes := splitPlaylistEntries(entries)
+	if err := appendCollectionEntries(ctx, tx, playlistID, absCollectionTypePlaylist, items, episodes); err != nil {
+		return fmt.Errorf("abs_playlist_store: add-items: %w", err)
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("abs_playlist_store: commit: %w", err)
@@ -222,26 +187,27 @@ func (s *ABSPlaylistStore) AddPlaylistItem(ctx context.Context, playlistID, libr
 }
 
 func (s *ABSPlaylistStore) RemovePlaylistItem(ctx context.Context, playlistID, libraryItemID, episodeID string) error {
-	tx, err := s.Pool.Begin(ctx)
-	if err != nil {
-		return fmt.Errorf("abs_playlist_store: begin tx: %w", err)
-	}
-	defer tx.Rollback(ctx) //nolint:errcheck
-	if _, err := tx.Exec(ctx,
+	if _, err := s.Pool.Exec(ctx,
 		`DELETE FROM user_personal_collection_items
 		 WHERE collection_id = $1 AND media_item_id = $2 AND sub_item_id = $3`,
 		playlistID, libraryItemID, episodeID,
 	); err != nil {
 		return fmt.Errorf("abs_playlist_store: remove-item: %w", err)
 	}
-	if _, err := tx.Exec(ctx,
-		`UPDATE user_personal_collections SET updated_at = now() WHERE id = $1 AND collection_type = $2`,
-		playlistID, absCollectionTypePlaylist,
-	); err != nil {
-		return fmt.Errorf("abs_playlist_store: bump-parent: %w", err)
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return fmt.Errorf("abs_playlist_store: commit: %w", err)
-	}
 	return nil
+}
+
+func (s *ABSPlaylistStore) ReorderPlaylistItems(ctx context.Context, playlistID string, entries []abs.PlaylistEntry) (bool, error) {
+	items, episodes := splitPlaylistEntries(entries)
+	return reorderCollectionEntries(ctx, s.Pool, playlistID, absCollectionTypePlaylist, items, episodes, false)
+}
+
+func splitPlaylistEntries(entries []abs.PlaylistEntry) (items, episodes []string) {
+	items = make([]string, len(entries))
+	episodes = make([]string, len(entries))
+	for i, e := range entries {
+		items[i] = e.LibraryItemID
+		episodes[i] = e.EpisodeID
+	}
+	return items, episodes
 }

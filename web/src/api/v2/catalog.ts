@@ -67,6 +67,8 @@ export function catalogItemFromV2(item: CatalogItemV2): CatalogCardItem {
     advisory_source: item.advisory_source ?? "",
     status: item.status as CatalogCardItem["status"],
     show_status: item.show_status,
+    episode_labels: item.episode_labels,
+    air_date: item.air_date,
     rating_imdb: item.rating_imdb ?? null,
     rating_tmdb: item.rating_tmdb,
     rating_rt_critic: item.rating_rt_critic,
@@ -138,6 +140,7 @@ export function sectionFromV2(section: SectionV2): ResolvedSection {
       collections: section.collections.map(sectionCollectionCardFromV2),
     }),
     ...(section.has_more && { has_more: true }),
+    ...(section.library_id !== undefined && { library_id: Number(section.library_id) }),
     ...sectionTitleKey(section),
   };
 }
@@ -324,6 +327,7 @@ export function catalogItemDetailFromV2(item: CatalogItemDetailV2): ItemDetail {
     release_date: item.release_date ?? null,
     first_air_date: item.first_air_date ?? null,
     show_status: item.show_status,
+    episode_labels: item.episode_labels,
     last_air_date: item.last_air_date ?? null,
     air_time: item.air_time ?? null,
     air_timezone: item.air_timezone ?? null,

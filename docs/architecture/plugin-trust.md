@@ -136,6 +136,25 @@ Every catalog install, manual or automatic, resolves through
    `loadManifestFromBinary` run the binary, followed by the catalog identity
    check. A first-party binary that fails verification never runs.
 
+A server whose platform differs from the one that installed a plugin goes
+through the same two steps. The stored archive holds only the installing
+server's build, so before running it such a server resolves the installed
+version for its own platform in the catalog the plugin came from and
+downloads it through `downloadBinary`
+(`internal/plugins/platform_archive.go`). The build must also declare the
+installed manifest apart from its checksum and supported platforms, be a
+binary for that platform,
+and, when the installed build's signature was verified, verify from the same
+source repository. It is stored in
+`plugin_platform_archives` for that platform, tied to the stored archive's
+checksum, so other servers on that platform extract it without fetching. An
+official plugin whose version the catalog's list no longer names resolves from
+that version's release descriptor, as provisioning an exact version does. A
+plugin that was uploaded, or whose version a third-party catalog no longer
+lists, fails to start on that server with an error naming both platforms, and
+the server tries again after a minute without reading the stored archive
+meanwhile. Startup preload doesn't fetch: the plugin's first launch does.
+
 The server enforces these refusals: `cmd/silo` builds the one
 `SignatureChecker` that the catalog service and the installer share with
 `SignatureCheckerOptions.Enforce` on. With the option off, which only tests
@@ -157,9 +176,11 @@ not run (trust root or bundle unreachable) for a plugin the check never
 refuses. For a first-party plugin that case is a refusal. A verified
 row also stores `signature_source_repo` and `signature_verified_at`. Replacing
 an installation records the new package's result, so an upload over a verified
-install reads `unsigned`. The bundle is not stored. Verification happens once,
-on the node that runs the install. Plugin loads, and the other nodes that
-extract the stored archive, keep checking only the archive's SHA-256.
+install reads `unsigned`. The bundle is not stored. Verification happens on
+the node that runs the install, and once per other platform on the server that
+fetches that platform's build; the installation records only the install's
+result. Plugin loads, and the other nodes that extract a stored archive, keep
+checking only the archive's SHA-256.
 
 ### Trust root
 
@@ -171,9 +192,20 @@ starting from the embedded root, which has expired, would discard every
 verified rotation and need the mirror on every load. A cached root still goes
 through TUF's checks: go-tuf requires it to be self-signed, stored it only
 after verifying it against the root before it, refuses it once expired, and
-walks newer versions from it on refresh. Its cache is `<plugin cache root>/@sigstore-tuf`, created 0700 and
-checked like the cache root. No plugin directory can take that name, because
-`sanitizeFilesystemSegment` never leaves an `@`. Fetches go through the netguard
+walks newer versions from it on refresh. Its cache is
+`<plugin cache root>/@sigstore-tuf`, created 0700. No plugin directory can take
+that name, because `sanitizeFilesystemSegment` never leaves an `@`. Because the
+cached root decides which signatures verify, the cache must be writable by Silo
+alone, even when an operator-set cache root is not: a host's permission tools
+can widen that one subdirectory without its parent. Before each verification
+the directory goes through the same check as the default cache root. While it
+is refused, nothing in it is read: Silo logs why and, until the process
+exits, caches in a private directory that `os.MkdirTemp` makes under the temp
+directory. That cache starts empty, is replaced if it stops being private, and
+is never removed. The configured directory is not used again before a restart,
+since it may be stale and held whatever others wrote while it was refused. Only
+when no private directory can be had is the plugin refused, with an admin
+message about the folder rather than about reaching the mirror. Fetches go through the netguard
 transport with public addresses only, and stop when the verification's
 context ends. Nothing is fetched until the first
 verification, so a server without network access still starts, and each node

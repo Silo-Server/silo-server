@@ -1,4 +1,5 @@
 import { ChevronDown, X } from "lucide-react";
+import { airDateWithTitle, episodeAirDateLabel } from "@/lib/episodeCardLabels";
 import "@/styles/player-hud.css";
 import { useMediaSkipHandlers } from "../hooks/useMediaSkipHandlers";
 import {
@@ -28,8 +29,10 @@ import { MarkerEditPanel } from "./MarkerEditPanel";
 import { usePlaybackRealtime } from "../hooks/usePlaybackRealtime";
 import { useWatchProgress } from "../hooks/useWatchProgress";
 import type { PlaybackConnectionStatus } from "../hooks/usePlaybackSession";
+import type { PlaybackSessionEndReason } from "../player-fetch";
 import { useKeyboardShortcuts } from "../hooks/useKeyboardShortcuts";
 import { usePlayerFullscreenRoot } from "../context/PlayerFullscreenContext";
+import { usePlayerIssueReport } from "../context/PlayerIssueReportContext";
 import { isNativeVideoFullscreen, isPlayerFullscreen, toggleFullscreen } from "../utils/fullscreen";
 import { useIntroSkipPrompt } from "../hooks/useIntroSkipPrompt";
 import { useRemuxSeeking } from "../hooks/useRemuxSeeking";
@@ -299,6 +302,8 @@ interface VideoPlayerProps {
   /** Why reconnecting gave up, while `connectionStatus` is `lost`. */
   connectionErrorTitle?: string | null;
   connectionError?: string | null;
+  /** Why the server ended the session, while `connectionStatus` is `ended`. */
+  connectionEndReason?: PlaybackSessionEndReason | null;
   /**
    * Replan for a plan the server invalidated over the realtime
    * `plan_invalidated` command. Resolving false rejects the command, which is
@@ -335,6 +340,8 @@ interface VideoPlayerProps {
    * change, so the controller starts over and drops its kept estimate.
    */
   bandwidthCapKbps?: number | null;
+  /** Bumped when a network-tier quality replan is adopted, even at an equal cap. */
+  networkTierRevision?: number;
   onBufferingSummary?: (
     plan: BufferingPlan,
     summary: BufferingSummary,
@@ -561,6 +568,7 @@ export function VideoPlayer({
   connectionStatus = "connected",
   connectionErrorTitle = null,
   connectionError = null,
+  connectionEndReason = null,
   onPlanInvalidated,
   onReanchorSeek,
   onSeek,
@@ -574,6 +582,7 @@ export function VideoPlayer({
   showMarkerSource = false,
   bufferingMode = "always",
   bandwidthCapKbps,
+  networkTierRevision = 0,
   bufferingTitleId,
   onBufferingSummary,
   playbackAttemptId,
@@ -814,6 +823,15 @@ export function VideoPlayer({
   sessionIdRef.current = sessionId;
   const [isLeaving, setIsLeaving] = useState(false);
   const leaveInProgressRef = useRef(false);
+  // Whether the leave holding leaveInProgressRef is a minimize, which lets go
+  // of the guard when it finishes; every other leave exits.
+  const minimizeInProgressRef = useRef(false);
+  // A leave that met a minimize holding the guard: a room closing, the host
+  // stopping, or an exit such as a realtime stop. When the minimize finishes,
+  // minimizeSettled bumps so the room effects run again, and an owed exit runs.
+  const leaveAfterMinimizeRef = useRef(false);
+  const exitAfterMinimizeRef = useRef(false);
+  const [minimizeSettled, setMinimizeSettled] = useState(0);
   const [notice, setNotice] = useState<PlaybackNoticeState | null>(null);
   const noticeRef = useRef(notice);
   useEffect(() => {
@@ -861,7 +879,9 @@ export function VideoPlayer({
   const [liveCues, setLiveCues] = useState<ParsedCue[]>([]);
   const [pendingTranslationHandoff, setPendingTranslationHandoff] = useState<{
     language: string;
-    planRevision: number;
+    // The plan the refresh replaces. Its answer is always a new plan, also
+    // when taken on the playing stream under the same `planRevision`.
+    plan: PlanV3;
     existingTrackIndexes: number[];
   } | null>(null);
   const [translationBuffering, setTranslationBuffering] = useState(false);
@@ -1012,6 +1032,12 @@ export function VideoPlayer({
     () => (streamPlayedRef.current ? currentTimeRef.current : subtitleFetchAnchorRef.current),
     [],
   );
+  // Read when a failure is reported: a plan taken on the playing transport (a
+  // subtitle change on the original file) brings its own attempt key, and the
+  // transport effect, which depends on the callback below, must not open the
+  // stream again for it.
+  const planAttemptKeyRef = useRef(plan.plan_attempt_key);
+  planAttemptKeyRef.current = plan.plan_attempt_key;
   const reportCurrentPlanFailure = useCallback(
     (failure: FailureV3): boolean => {
       if (!onPlanFailure) return false;
@@ -1020,7 +1046,7 @@ export function VideoPlayer({
       if (connectionStatusRef.current !== "connected") return true;
       // The revision is part of the key: a reconnect can hand back the same
       // route under the same attempt key, and its transport can fail as well.
-      const failureKey = `${sessionId}:${plan.plan_attempt_key}:${planRevision}`;
+      const failureKey = `${sessionId}:${planAttemptKeyRef.current}:${planRevision}`;
       if (reportedPlanFailureKeyRef.current === failureKey) return true;
       reportedPlanFailureKeyRef.current = failureKey;
       transportFailedForPlanRevisionRef.current = planRevision;
@@ -1035,7 +1061,7 @@ export function VideoPlayer({
       onPlanFailure(failure, resumeAt);
       return true;
     },
-    [onPlanFailure, plan.plan_attempt_key, planRevision, replanPosition, sessionId],
+    [onPlanFailure, planRevision, replanPosition, sessionId],
   );
 
   useEffect(() => {
@@ -1053,6 +1079,10 @@ export function VideoPlayer({
     const video = videoRef.current;
     if (!onConnectionLost || !video || !streamFramedRef.current) return false;
     if (connectionStatusRef.current === "connected") {
+      // The transport is gone. When the session recovers the route instead of
+      // reconnecting (a progressive remux that drops again at the same point),
+      // a refusal of that recovery is this revision's to show.
+      transportFailedForPlanRevisionRef.current = planRevisionRef.current;
       // A seek still in flight is where the viewer wants to be.
       const positionSeconds =
         pendingSeekTimeRef.current ?? toMediaTime(video.currentTime, timelineOffsetRef.current);
@@ -1615,7 +1645,12 @@ export function VideoPlayer({
     if (reportedPlanFailureKeyRef.current === failureKey) {
       reportedPlanFailureKeyRef.current = null;
     }
-    if (transportFailedForPlanRevisionRef.current === planRevision || !isPlayerReady) {
+    // While the session reconnects, its own status says what happened.
+    if (
+      (transportFailedForPlanRevisionRef.current === planRevision &&
+        connectionStatusRef.current === "connected") ||
+      !isPlayerReady
+    ) {
       setError(replanError);
     }
   }, [isPlayerReady, plan.plan_attempt_key, planRevision, replanError, replanning, sessionId]);
@@ -2039,8 +2074,13 @@ export function VideoPlayer({
   useMediaSkipHandlers(displayMode !== "postroll", skipActions.back, skipActions.forward);
 
   // -- Watch progress reporting --
-  const [progressSessionEnded, setProgressSessionEnded] = useState(false);
-  const markSessionEnded = useCallback(() => setProgressSessionEnded(true), []);
+  const [progressSessionEnded, setProgressSessionEnded] = useState<PlaybackSessionEndReason | null>(
+    null,
+  );
+  const markSessionEnded = useCallback(
+    (reason: PlaybackSessionEndReason) => setProgressSessionEnded(reason),
+    [],
+  );
   const flushWatchProgress = useWatchProgress(
     sessionId,
     videoRef,
@@ -2067,7 +2107,11 @@ export function VideoPlayer({
   }, [activeFileId, currentTime, duration, elementMediaPosition, resumeVersion, selectedVersion]);
 
   useEffect(() => {
-    if (!watchTogetherRoomId || !watchTogether.closedReason || leaveInProgressRef.current) {
+    if (!watchTogetherRoomId || !watchTogether.closedReason) {
+      return;
+    }
+    if (leaveInProgressRef.current) {
+      if (minimizeInProgressRef.current) leaveAfterMinimizeRef.current = true;
       return;
     }
 
@@ -2110,6 +2154,7 @@ export function VideoPlayer({
   }, [
     buildExitState,
     flushWatchProgress,
+    minimizeSettled,
     onExit,
     resetLeaveState,
     watchTogether.closedReason,
@@ -2134,7 +2179,11 @@ export function VideoPlayer({
       wasRoomPlayingRef.current = true;
       return;
     }
-    if (!wasRoomPlayingRef.current || leaveInProgressRef.current) return;
+    if (!wasRoomPlayingRef.current) return;
+    if (leaveInProgressRef.current) {
+      if (minimizeInProgressRef.current) leaveAfterMinimizeRef.current = true;
+      return;
+    }
     wasRoomPlayingRef.current = false;
     leaveInProgressRef.current = true;
     setIsLeaving(true);
@@ -2164,6 +2213,7 @@ export function VideoPlayer({
   }, [
     buildExitState,
     flushWatchProgress,
+    minimizeSettled,
     onExit,
     showWatchTogetherNotice,
     watchTogether.closedReason,
@@ -2174,9 +2224,19 @@ export function VideoPlayer({
 
   const handleLeave = useCallback(
     async (action: "exit" | "minimize") => {
-      if (leaveInProgressRef.current) return;
+      if (leaveInProgressRef.current) {
+        // An exit asked for while a minimize finishes still exits after it.
+        if (action === "exit" && minimizeInProgressRef.current) {
+          exitAfterMinimizeRef.current = true;
+          leaveAfterMinimizeRef.current = true;
+        }
+        return;
+      }
 
+      // A replaced room's minimize exits instead.
+      const minimizes = action === "minimize" && !!onMinimize && !watchTogether.replacementReason;
       leaveInProgressRef.current = true;
+      minimizeInProgressRef.current = minimizes;
       setIsLeaving(true);
 
       const exitState = buildExitState();
@@ -2198,7 +2258,7 @@ export function VideoPlayer({
         // room page (WatchPlaybackChrome navigates there when no destination
         // is given). Ending the party is the room page's decision, not a side
         // effect of closing the player.
-        if (action === "minimize" && onMinimize && !watchTogether.replacementReason) {
+        if (minimizes && onMinimize) {
           await onMinimize(exitState);
           return;
         }
@@ -2206,7 +2266,12 @@ export function VideoPlayer({
         await onExit(exitState);
       } finally {
         if (action === "minimize") {
+          minimizeInProgressRef.current = false;
           resetLeaveState();
+          if (leaveAfterMinimizeRef.current) {
+            leaveAfterMinimizeRef.current = false;
+            setMinimizeSettled((n) => n + 1);
+          }
         }
       }
     },
@@ -2217,21 +2282,50 @@ export function VideoPlayer({
     await handleLeave("exit");
   }, [handleLeave]);
 
+  // Runs an exit that arrived while a minimize held the guard.
+  useEffect(() => {
+    if (!exitAfterMinimizeRef.current || leaveInProgressRef.current) return;
+    exitAfterMinimizeRef.current = false;
+    void handleExit();
+  }, [handleExit, minimizeSettled]);
+
   // The server ended the session for good (an administrator stopped it while
-  // this player could not be told directly): leave instead of reconnecting.
-  const sessionEndedHandledRef = useRef(false);
+  // this player could not be told directly, or it stayed paused too long):
+  // leave instead of reconnecting.
+  const sessionEndNoticeShownRef = useRef(false);
+  const sessionEndExitStartedRef = useRef(false);
   // Set when an administrator's stop or terminate already showed the notice,
   // with its reason; the exit below must still run.
   const adminEndNoticeShownRef = useRef(false);
   useEffect(() => {
-    if (connectionStatus !== "ended" && !progressSessionEnded) return;
-    if (sessionEndedHandledRef.current) return;
-    sessionEndedHandledRef.current = true;
-    if (!adminEndNoticeShownRef.current) {
-      toast.info(tRef.current("web.player.session.endedByAdmin"), { id: SESSION_ENDED_TOAST_ID });
+    const endReason =
+      progressSessionEnded ??
+      (connectionStatus === "ended" ? (connectionEndReason ?? "ended") : null);
+    if (!endReason) return;
+    if (!sessionEndNoticeShownRef.current) {
+      sessionEndNoticeShownRef.current = true;
+      if (endReason === "paused_timeout") {
+        toast.info(tRef.current("web.player.session.endedPausedTimeout"), {
+          id: SESSION_ENDED_TOAST_ID,
+        });
+      } else if (!adminEndNoticeShownRef.current) {
+        toast.info(tRef.current("web.player.session.endedByAdmin"), {
+          id: SESSION_ENDED_TOAST_ID,
+        });
+      }
     }
+    if (sessionEndExitStartedRef.current) return;
+    // A leave under way holds the guard handleExit checks. Any exit already
+    // leaves; a minimize lets go when it finishes, isLeaving clears, and this
+    // runs again to leave the minimized player.
+    if (leaveInProgressRef.current && !minimizeInProgressRef.current) {
+      sessionEndExitStartedRef.current = true;
+      return;
+    }
+    if (isLeaving || leaveInProgressRef.current) return;
+    sessionEndExitStartedRef.current = true;
     void handleExit();
-  }, [connectionStatus, handleExit, progressSessionEnded]);
+  }, [connectionEndReason, connectionStatus, handleExit, isLeaving, progressSessionEnded]);
 
   const handleMinimize = useCallback(async () => {
     await handleLeave("minimize");
@@ -2284,8 +2378,7 @@ export function VideoPlayer({
   useEffect(() => {
     if (!pendingTranslationHandoff || replanning) return;
 
-    const refreshSettled =
-      planRevision !== pendingTranslationHandoff.planRevision || replanError !== null;
+    const refreshSettled = plan !== pendingTranslationHandoff.plan || replanError !== null;
     if (!refreshSettled) return;
 
     const normalizedLanguage = pendingTranslationHandoff.language.trim().toLowerCase();
@@ -2304,7 +2397,7 @@ export function VideoPlayer({
   }, [
     handleSubtitleSelect,
     pendingTranslationHandoff,
-    planRevision,
+    plan,
     replanError,
     replanning,
     subtitleUrls,
@@ -2482,7 +2575,7 @@ export function VideoPlayer({
             const language = event.payload.language.trim().toLowerCase();
             setPendingTranslationHandoff({
               language: event.payload.language,
-              planRevision,
+              plan,
               existingTrackIndexes: subtitleUrls
                 .filter(
                   (track) =>
@@ -2525,7 +2618,7 @@ export function VideoPlayer({
       onApplySubtitleTrack,
       onRealtimeEvent,
       onRefreshSubtitles,
-      planRevision,
+      plan,
       resumeFromTranslationPause,
       reportSubtitleFailure,
       sessionId,
@@ -2688,15 +2781,22 @@ export function VideoPlayer({
 
   // Title strip copy passed into the floating HUD.
   const hudTitle = seriesContext?.seriesTitle ?? title;
-  const hudSubtitle = seriesContext
-    ? t(title ? "web.player.hud.episodeWithTitle" : "web.player.hud.episode", {
-        season: codeNumber(seriesContext.currentSeason),
-        episode: codeNumber(seriesContext.currentEpisode),
-        title,
-      })
-    : year
-      ? numberText(year)
-      : undefined;
+  // A date-labeled series (sports) names the game by its date, not its
+  // synthetic season and episode numbers.
+  const airDateLabel = seriesContext
+    ? episodeAirDateLabel(seriesContext.episodeLabels, seriesContext.currentAirDate)
+    : null;
+  const hudSubtitle = airDateLabel
+    ? airDateWithTitle(airDateLabel, title)
+    : seriesContext
+      ? t(title ? "web.player.hud.episodeWithTitle" : "web.player.hud.episode", {
+          season: codeNumber(seriesContext.currentSeason),
+          episode: codeNumber(seriesContext.currentEpisode),
+          title,
+        })
+      : year
+        ? numberText(year)
+        : undefined;
   const flushWatchProgressRef = useRef(flushWatchProgress);
 
   useEffect(() => {
@@ -3942,7 +4042,7 @@ export function VideoPlayer({
     coverCrop,
     videoAspect,
   } = useSubtitleLayout(containerRef, videoRef, subtitleSettings.position, videoFit);
-  // Scale cue text with the rendered video so subtitles stay proportionally
+  // Scale cue text with the player window so subtitles stay proportionally
   // the same size as the window grows or shrinks.
   const scaledCueStyle = useMemo(
     () => ({
@@ -4379,6 +4479,36 @@ export function VideoPlayer({
       browserEngineActive ? null : videoRef.current,
     );
   }, [browserEngineActive, fullscreenRootRef]);
+
+  // The report form opens over the page, so the player pauses (outside a
+  // watch party, where pausing would pause everyone) and leaves fullscreen.
+  const onReportProblem = usePlayerIssueReport();
+  const handleReportProblem = useCallback(() => {
+    if (!onReportProblem) return;
+    const video = videoRef.current;
+    if (video && !video.paused && !watchTogetherRoomId) setPlayback("pause");
+    // iPhone's native video fullscreen too, or the form opens behind it.
+    if (isPlayerFullscreen(video)) toggleFullscreen(null, video);
+    const quality = video?.getVideoPlaybackQuality?.();
+    onReportProblem({
+      sessionId,
+      positionSeconds: currentTime,
+      fileId: activeFileId ?? selectedVersion?.file_id,
+      subtitleDelayMs: subtitleDelayMs || undefined,
+      droppedFrames: quality?.droppedVideoFrames,
+      decodeEngine: browserEngineActive ? "browser" : "native",
+    });
+  }, [
+    activeFileId,
+    browserEngineActive,
+    currentTime,
+    onReportProblem,
+    selectedVersion?.file_id,
+    sessionId,
+    setPlayback,
+    subtitleDelayMs,
+    watchTogetherRoomId,
+  ]);
 
   const handleSurfaceTap = useCallback(
     (event?: React.MouseEvent<HTMLElement>) => {
@@ -5175,14 +5305,22 @@ export function VideoPlayer({
     },
     [answerBufferingPill],
   );
-  // A new cap on the session's replans is a quality change (see the prop).
+  // A new cap or adopted network-tier replan (including equal-cap Wi-Fi
+  // restoration) is a quality change for the buffering controller.
   const capForBuffering = bandwidthCapKbps ?? null;
-  const capForBufferingRef = useRef(capForBuffering);
+  const bufferingQualityTriggerRef = useRef({
+    cap: capForBuffering,
+    tierRevision: networkTierRevision,
+  });
   useEffect(() => {
-    if (capForBufferingRef.current === capForBuffering) return;
-    capForBufferingRef.current = capForBuffering;
+    const prev = bufferingQualityTriggerRef.current;
+    if (prev.cap === capForBuffering && prev.tierRevision === networkTierRevision) return;
+    bufferingQualityTriggerRef.current = {
+      cap: capForBuffering,
+      tierRevision: networkTierRevision,
+    };
     answerBufferingPill("quality_changed");
-  }, [answerBufferingPill, capForBuffering]);
+  }, [answerBufferingPill, capForBuffering, networkTierRevision]);
   // An answer removes the pill; focus that was on it moves to the transport.
   const answerBuffering = useCallback(
     (answer: BufferingAnswer) => {
@@ -5508,6 +5646,7 @@ export function VideoPlayer({
     onCommand: executeRealtimeCommand,
     onEvent: handleRealtimeEvent,
     supportedCommands: VIDEO_PLAYBACK_COMMANDS,
+    onSessionEnded: markSessionEnded,
   });
 
   useEffect(() => {
@@ -5700,16 +5839,18 @@ export function VideoPlayer({
                     : (seriesContext.seriesTitle ?? title)}
                 </span>
                 <span>
-                  {title
-                    ? t("web.player.episode.codeWithTitle", {
-                        season: codeNumber(seriesContext.currentSeason),
-                        episode: codeNumber(seriesContext.currentEpisode),
-                        title,
-                      })
-                    : t("web.player.episode.code", {
-                        season: codeNumber(seriesContext.currentSeason),
-                        episode: codeNumber(seriesContext.currentEpisode),
-                      })}
+                  {airDateLabel
+                    ? hudSubtitle
+                    : title
+                      ? t("web.player.episode.codeWithTitle", {
+                          season: codeNumber(seriesContext.currentSeason),
+                          episode: codeNumber(seriesContext.currentEpisode),
+                          title,
+                        })
+                      : t("web.player.episode.code", {
+                          season: codeNumber(seriesContext.currentSeason),
+                          episode: codeNumber(seriesContext.currentEpisode),
+                        })}
                 </span>
               </>
             ) : (
@@ -6051,6 +6192,7 @@ export function VideoPlayer({
           markerEditAvailable={markerEditor.canEdit}
           markerEditActive={markerEditor.editing}
           onToggleMarkerEdit={markerEditor.editing ? markerEditor.cancel : markerEditor.begin}
+          onReportProblem={onReportProblem ? handleReportProblem : undefined}
           volume={volume}
           muted={muted}
           isFullscreen={isFullscreen}

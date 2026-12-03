@@ -47,8 +47,9 @@ var QuickConnectCodePolicy = AttemptPolicy{MaxAttempts: 20, Window: 15 * time.Mi
 // then fifteen minutes locked. The client address budgets cannot bound
 // guessing at one name from many addresses; this holds it near a thousand
 // guesses a day, while a person who mistypes a few times never meets it.
-// The lock is temporary, so a stranger cannot shut an account out for good.
-// auth.Service keys it by name (auth.SignInAttemptLimiter).
+// The lock holds only for addresses the account is not known to sign in
+// from, so a stranger who keeps spending it cannot shut the account's people
+// out where they usually sign in (SignInLimiter).
 var SignInNamePolicy = AttemptPolicy{MaxAttempts: 10, Window: 15 * time.Minute}
 
 // AttemptLimiter counts attempts at a secret per key under an AttemptPolicy.
@@ -65,6 +66,7 @@ type AttemptLimiter struct {
 }
 
 type attemptBackend interface {
+	isLocked(ctx context.Context, key string, p AttemptPolicy) (locked bool, retryAfter time.Duration, err error)
 	reserve(ctx context.Context, key string, p AttemptPolicy) (allowed bool, retryAfter time.Duration, err error)
 	reset(ctx context.Context, key string) error
 }
@@ -95,19 +97,29 @@ func NewQuickConnectCodeAttemptLimiter(client *redis.Client) *AttemptLimiter {
 	return newSharedAttemptLimiter(client, QuickConnectCodePolicy)
 }
 
-// NewSignInNameAttemptLimiter returns the per-name password sign-in limiter,
-// shared through Redis on the same terms as the profile PIN limiter. A
-// process builds one and gives it to every auth.Service it runs, so the
-// native, Jellyfin and Audiobookshelf listeners spend one count per name.
-func NewSignInNameAttemptLimiter(client *redis.Client) *AttemptLimiter {
-	return newSharedAttemptLimiter(client, SignInNamePolicy)
-}
-
 func newSharedAttemptLimiter(client *redis.Client, p AttemptPolicy) *AttemptLimiter {
 	if client != nil {
 		return NewRedisAttemptLimiter(client, p)
 	}
 	return NewMemoryAttemptLimiter(p)
+}
+
+// IsLocked reports whether key is currently locked out without counting a new
+// attempt. Callers that only want to charge misses (such as public capability
+// slug lookups) check IsLocked before the lookup and call Reserve on misses.
+func (l *AttemptLimiter) IsLocked(ctx context.Context, key string) (retryAfter time.Duration, locked bool) {
+	if l == nil {
+		return 0, false
+	}
+	locked, retryAfter, err := l.backend.isLocked(ctx, key, l.policy)
+	if err != nil {
+		if ctx.Err() != nil {
+			return 0, true
+		}
+		slog.WarnContext(ctx, "attempt limit lockout check failed, allowing request", "component", "ratelimit", "error", err, "key", key)
+		return 0, false
+	}
+	return retryAfter, locked
 }
 
 // Reserve counts one attempt for key. It reports false with the time left on
@@ -173,6 +185,20 @@ func newMemoryAttempts(now func() time.Time) *memoryAttempts {
 	return &memoryAttempts{entries: map[string]attemptEntry{}, now: now}
 }
 
+func (m *memoryAttempts) isLocked(_ context.Context, key string, p AttemptPolicy) (bool, time.Duration, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	now := m.now()
+	e, ok := m.entries[key]
+	if !ok || !now.Before(e.expires) {
+		return false, 0, nil
+	}
+	if e.count >= p.MaxAttempts {
+		return true, e.expires.Sub(now), nil
+	}
+	return false, 0, nil
+}
+
 func (m *memoryAttempts) reserve(_ context.Context, key string, p AttemptPolicy) (bool, time.Duration, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -234,11 +260,35 @@ end
 return {1, 0}
 `)
 
+var lockedScript = redis.NewScript(`
+local key = KEYS[1]
+local max = tonumber(ARGV[1])
+local window = tonumber(ARGV[2])
+local count = tonumber(redis.call('GET', key) or "0")
+if count >= max then
+    local ttl = redis.call('PTTL', key)
+    if ttl < 0 then
+        redis.call('PEXPIRE', key, window)
+        ttl = window
+    end
+    return {1, ttl}
+end
+return {0, 0}
+`)
+
 type redisAttempts struct {
 	client *redis.Client
 }
 
 func redisAttemptKey(key string) string { return "silo:attempts:" + key }
+
+func (r redisAttempts) isLocked(ctx context.Context, key string, p AttemptPolicy) (bool, time.Duration, error) {
+	res, err := lockedScript.Run(ctx, r.client, []string{redisAttemptKey(key)}, p.MaxAttempts, p.Window.Milliseconds()).Int64Slice()
+	if err != nil {
+		return false, 0, err
+	}
+	return res[0] == 1, time.Duration(res[1]) * time.Millisecond, nil
+}
 
 func (r redisAttempts) reserve(ctx context.Context, key string, p AttemptPolicy) (bool, time.Duration, error) {
 	res, err := attemptScript.Run(ctx, r.client, []string{redisAttemptKey(key)}, p.MaxAttempts, p.Window.Milliseconds()).Int64Slice()

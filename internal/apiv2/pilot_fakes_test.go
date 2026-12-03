@@ -19,6 +19,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/auth"
 	mediacatalog "github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/netaccess"
 	"github.com/Silo-Server/silo-server/internal/plugins"
 	"github.com/Silo-Server/silo-server/internal/sections"
 	"github.com/Silo-Server/silo-server/internal/userstore"
@@ -1242,11 +1243,12 @@ type fakeSessionService struct {
 	lastLogin       handlers.LoginInput
 	lastLoginDevice auth.ClientDevice
 	// networkPeer makes discovery list the network provider (installation
-	// 5), as for a request that came through that provider's overlay.
+	// 5) to a request that came through a provider's overlay.
 	// NetworkSignIn signs laura in at installation 5 and answers installation
 	// 7 as a request from off the overlay; lastNetwork is its last input.
-	networkPeer bool
-	lastNetwork handlers.NetworkSignInInput
+	networkPeer  bool
+	lastNetwork  handlers.NetworkSignInInput
+	demoLoginErr error
 }
 
 func (f *fakeSessionService) CurrentLoginSession(context.Context, int, string) (*models.AuthSession, error) {
@@ -1295,7 +1297,7 @@ func (f *fakeSessionService) EndImpersonation(_ context.Context, claims *auth.Cl
 	return nil
 }
 
-func (f *fakeSessionService) DiscoverProviders(context.Context) (auth.ProviderDiscovery, error) {
+func (f *fakeSessionService) DiscoverProviders(ctx context.Context) (auth.ProviderDiscovery, error) {
 	sso := auth.LoginProviderInfo{ID: "plugin-3", DisplayName: "Example SSO", Mode: auth.ProviderModeOAuth, IconURL: "https://plugins.example.test/icon.svg", InstallationID: 3}
 	var discovery auth.ProviderDiscovery
 	if f.localLoginOff {
@@ -1306,7 +1308,7 @@ func (f *fakeSessionService) DiscoverProviders(context.Context) (auth.ProviderDi
 			{ID: "local", DisplayName: "Silo account", Mode: auth.ProviderModeCredentials, Default: true}, sso,
 		}, PasswordLogin: true}
 	}
-	if f.networkPeer {
+	if f.networkPeer && !netaccess.PathFromContext(ctx).IsDefault() {
 		discovery.Providers = append(discovery.Providers, auth.LoginProviderInfo{
 			ID: "plugin:5:tailscale", DisplayName: "Tailscale", Mode: auth.ProviderModeNetwork, InstallationID: 5,
 			NetworkIdentity: &auth.NetworkIdentityPreview{DisplayName: "Laura Example", Username: "laura@example.test"},
@@ -1326,6 +1328,14 @@ func (f *fakeSessionService) NetworkSignIn(_ context.Context, in handlers.Networ
 	}
 	return handlers.TokenPairView{AccessToken: "acc", RefreshToken: "ref", ExpiresIn: 3600,
 		User: handlers.UserView{ID: 1, Username: "laura", Email: "laura@example.test", Role: "user", PolicyPermissions: []string{"marker_edit"}, DownloadAllowed: true}}, nil
+}
+
+func (f *fakeSessionService) DemoLogin(_ context.Context, _ handlers.DemoLoginInput) (handlers.TokenPairView, error) {
+	if f.demoLoginErr != nil {
+		return handlers.TokenPairView{}, f.demoLoginErr
+	}
+	return handlers.TokenPairView{AccessToken: "demo-acc", RefreshToken: "demo-ref", ExpiresIn: 3600,
+		User: handlers.UserView{ID: 9, Username: "demo", Email: "demo@example.test", Role: "user"}}, nil
 }
 
 func (f *fakeSessionService) Refresh(_ context.Context, token string) (handlers.RefreshedTokensView, error) {
@@ -1390,12 +1400,37 @@ func (f *fakeSessionService) ListSessionsPage(_ context.Context, userID int, aft
 	return page, false, nil
 }
 
-func (f *fakeSessionService) RevokeSession(_ context.Context, sessionID string, _ int) error {
+// ListSessionsPageByID and SessionLimitedToItself: the fake's caller is never
+// limited to itself; the Postgres tests cover that listing.
+func (f *fakeSessionService) ListSessionsPageByID(context.Context, int, string, int) ([]*models.AuthSession, bool, error) {
+	return nil, false, f.err
+}
+
+func (f *fakeSessionService) SessionLimitedToItself(context.Context, string) (bool, error) {
+	return false, f.err
+}
+
+func (f *fakeSessionService) RevokeSession(ctx context.Context, sessionID string, userID int) error {
+	return f.RevokeSessionChecked(ctx, sessionID, userID, nil)
+}
+
+// fakeSessionOwners are the sessions RevokeSessionChecked knows: s1 and s9
+// are account 1's (memberToken is s1), s2 is account 2's.
+var fakeSessionOwners = map[string]int{"s1": 1, "s9": 1, "s2": 2}
+
+// RevokeSessionChecked answers like the real seam: an unknown session or
+// another account's is not found, before check runs.
+func (f *fakeSessionService) RevokeSessionChecked(_ context.Context, sessionID string, userID int, check func(*models.AuthSession) error) error {
 	if f.err != nil {
 		return f.err
 	}
-	if sessionID != "s1" && sessionID != "s9" {
+	if owner, ok := fakeSessionOwners[sessionID]; !ok || owner != userID {
 		return &handlers.APIError{Status: 404, Code: "not_found", Message: "Session not found"}
+	}
+	if check != nil {
+		if err := check(&models.AuthSession{ID: sessionID, UserID: userID}); err != nil {
+			return &handlers.APIError{Status: 500, Code: "internal_error", Message: "An unexpected error occurred"}
+		}
 	}
 	f.revoked = append(f.revoked, sessionID)
 	return nil
@@ -1413,6 +1448,10 @@ func (f *fakeSessionService) SetupInitialUser(_ context.Context, in handlers.Reg
 }
 
 func (f *fakeSessionService) SignupEnabled(context.Context) (bool, error) { return f.signupOn, f.err }
+
+func (f *fakeSessionService) PasswordPolicy(context.Context) (auth.PasswordPolicy, error) {
+	return auth.DefaultPasswordPolicy(), f.err
+}
 
 func (f *fakeSessionService) Signup(_ context.Context, in handlers.RegistrationInput) (handlers.TokenPairView, error) {
 	if f.err != nil {

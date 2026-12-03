@@ -229,7 +229,7 @@ func (a *Analyzer) analyzeMovie(ctx context.Context, candidate Candidate, tailRe
 			return a.movieSampler.SampleMovieSilences(ctx, candidate, window)
 		}
 	}
-	segment, ok, silenceErr := placeMovieCredits(candidate, classifyKeyframes(tail.Frames), silences)
+	segment, ok, silenceErr := placeMovieCredits(candidate, classifyKeyframes(tail.Frames, false), silences)
 	if silenceErr != nil {
 		a.logger.WarnContext(ctx, "movie credits silence detection failed; keeping the video start", "file_id", candidate.FileID, "path", candidate.FilePath, "error", silenceErr)
 	}
@@ -330,11 +330,6 @@ func (a *Analyzer) movieTail(ctx context.Context, candidate Candidate, deadline 
 	release()
 	if ctx.Err() != nil {
 		return nil, false, false
-	}
-	// As with episodes, a clean run without keyframes points at the log
-	// format rather than the file, so it is retried later.
-	if sampleErr == nil && len(sampledTail.Frames) == 0 {
-		sampleErr = errNoTailFrames
 	}
 	usable, err := a.settleUnusableCreditsTail(ctx, candidate, spec, sampledTail, sampleErr)
 	switch {

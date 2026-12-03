@@ -58,10 +58,11 @@ func seasonBackdropAuthorityFor(mode RefreshMode, complete bool) seasonBackdropA
 // provider path or empty. The stored copy stays while it is a cached copy of
 // the same source and keepStored holds; a different source replaces it at
 // once, so a corrected match never keeps showing the previous show's art
-// while the new image downloads. Under the series' Images lock a stored
+// while the new image downloads. While the backdrop is locked (the series'
+// Images lock or the season's own backdrop lock) a stored
 // backdrop stays, so season is left unmarked.
-func setProviderSeasonBackdrop(season, existing *models.Season, offered string, imagesLocked, keepStored bool) {
-	if imagesLocked && existing != nil && existing.BackdropPath != "" {
+func setProviderSeasonBackdrop(season, existing *models.Season, offered string, backdropLocked, keepStored bool) {
+	if backdropLocked && existing != nil && existing.BackdropPath != "" {
 		return
 	}
 	season.WriteBackdrop = true

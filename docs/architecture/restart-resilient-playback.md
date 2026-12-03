@@ -15,8 +15,10 @@ reconstruction + a server-side session-deny marker for revocation).
 > token-verified serve. A transcode node reads neither Redis nor tokens: every
 > relay that signs a request to it checks the marker first, and the API's
 > resolve checks it before the node rebuilds a lost session or serves a
-> progressive remux. A denied session answers `410 playback_session_ended`
-> and is never reconstructed. When Redis is
+> progressive remux. A denied session is never reconstructed. The API
+> answers it `410 playback_session_ended` when an administrator or the paused
+> timeout ended it, and `404` for any other end, as progress and replan do
+> ([Playback API](../playback-api.md#revocation)). When Redis is
 > unavailable the check fails open with a rate-limited warning; lookups are
 > cached in process for about two seconds.
 
@@ -248,8 +250,15 @@ is kept. A recipe that recorded CPU decode starts at the CPU-decode stage.
 Under an explicit hardware backend a reconstruct has no fallback order, with
 one exception. The recipe may come from hardware whose GPU decodes the source,
 so when this GPU's decoder rejects it (FFmpeg's `Hardware is lacking required
-capabilities`) the reconstruct moves to CPU decode with GPU encode, then
-software, in the same directory.
+capabilities` from NVDEC, its AV1 decoder's `doesn't support hardware
+accelerated AV1 decoding`, or `Impossible to convert between the formats
+supported by the filter`, which a QSV or VAAPI graph prints when no GPU decoder
+took the source; any filter-format failure with that line counts) a
+reconstruct that decoded on the GPU without tone mapping moves to CPU decode
+with GPU encode, then software, in the same directory. A tone-mapped recipe
+names its executor in its filter graph, so it gets no such retry.
+FFmpeg is stopped as soon as it prints the AV1 line, because that decoder has
+no software path and would otherwise read the whole input before exiting.
 Ownership re-binds to the live authenticated caller and refuses `userID==0` /
 mismatch — the token's `uid`
 is never trusted alone (a leaked URL is useless without the owner's auth session
@@ -271,8 +280,10 @@ process for about two seconds) before serving any bytes, answering `410` with no
 media bytes on a hit. A transcode node reads no Redis: every relay that signs a
 request to it checks the marker first, and the API's resolve checks it before
 the node rebuilds a session ([transcode nodes](transcode-nodes.md#relays)). The
-token routes on the proxy and transcode node send a plain-text body; the API and the proxy's media-grant
-routes send JSON with the `playback_session_ended` code. Enforcement is
+token routes on the proxy and transcode node send a plain-text body; the proxy's media-grant
+routes send JSON with the `playback_session_ended` code. The API answers `410
+playback_session_ended` only for a session an administrator or the paused
+timeout ended, and `404` for any other end ([Playback API](../playback-api.md#revocation)). Enforcement is
 **byte-withholding, not client cooperation** — a revoked client that ignores the
 410 keeps hitting a wall.
 
@@ -359,8 +370,17 @@ package.
 - The API check runs before a serve or a reconstruct:
   `loadTranscodeServeSession` for the transcode manifest and segment routes, and
   the stream and subtitle handlers (`HandleStream`, `handleSubtitle`,
-  `HandleSubtitleFonts`). A hit is `410 playback_session_ended`, and no
-  reconstruct is attempted.
+  `SubtitleFonts`). No reconstruct is attempted on a hit. It answers
+  `410 playback_session_ended` when the session's attempt row records an
+  administrator's or the paused timeout's stop for the requesting account (and
+  its profile, when the request selects one and the attempt has one), and
+  `404` otherwise (`writeDeniedPlaybackSession`), which lets a player resuming
+  an expired session start over instead of leaving; whether it does is up to
+  the client. A failed attempt read answers
+  a retryable `503`. A request authorized only by the plan URL's `st`
+  reference is refused before these handlers run, by
+  `RequireStreamReferenceAuth`, and answers `410` for every
+  end ([Playback API](../playback-api.md#revocation)).
 - The node guards: `internal/proxy/server.go` consults the same marker on every
   token-verified serve and answers a plain-text `410` with no media bytes. A
   transcode node reads no marker: every relay that signs a request to it checks
@@ -714,7 +734,7 @@ flowchart TD
     end
     subgraph Node["API, proxy, relay to a transcode node, resolve — every serve"]
         G[verifyToken OK] --> L{GET silo:streamauth:session_id}
-        L -- present deny --> F[410, no media bytes]
+        L -- present deny --> F["no media bytes<br/>proxy: 410<br/>API, including its relays: 410, 404 or 503"]
         L -- absent / redis-err --> SV[serve bytes  fail-open]
     end
 ```
@@ -955,9 +975,13 @@ grant, and the node recipe. The session recipe is written when a transport
 served from the API origin commits, and re-recorded when a sidecar-only replan
 keeps the transport; a proxy-served transport has none, since its grant already
 covers it. A user's stop and an abort drop it on the replica that ends the
-session; a system teardown that leaves the attempt live (an FFmpeg exit, a
-copy-safety stop) keeps it for a transcode the API runs itself, so the next
-request rebuilds as a token would. A remote transcode's teardown drops it,
+session; a system teardown that leaves the attempt live keeps it for a
+transcode the API runs itself, so the next request rebuilds as a token would.
+A local FFmpeg error exit is not a teardown: unless the exit monitor restarts
+the transcode on CPU decode, it drops only the dead transcode and keeps the
+playback session and its recipe, so the next segment request or replan
+rebuilds the transcode, and a client that never returns lets the session
+expire. A remote transcode's teardown drops it,
 since the node job and node recipe go with it. It is
 only a reconstruction aid: the durable v3 attempt row decides whether it may be
 used (same plan, same account and selected profile, not expired, not stopped),
@@ -1059,8 +1083,7 @@ API egress) and cannot reach the session's node, it moves the transcode itself:
   token to that node only, so the stored card is what lets the new node
   rebuild the transport after its own restart. A move to this API process
   deletes the node recipe instead. With
-  neither, nothing moves and the relay answers `502` as before. A stream-copy recipe answers to the persisted
-  copy-safety verdict first, like any other revival.
+  neither, nothing moves and the relay answers `502` as before.
 - **Executor.** `noderouting.Resolve` with the current policy, restricted to
   API-egress shapes and excluding the dead node: another pooled transcode node
   per the normal selection rules, or this process when policy lets the API

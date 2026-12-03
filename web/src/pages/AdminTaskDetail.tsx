@@ -518,10 +518,13 @@ function HistoryRow({
         <td className="px-4 py-2">
           <TaskStatusBadge result={result} />
         </td>
-        {/* Wraps where the table fits its panel; translated step names run long. */}
+        {/* Wraps at every width, since translated step names run long; the table
+            scrolls sideways when it is wider than its panel. The minimum width
+            applies only to text, so a history without errors still fits a phone. */}
         <td
-          className="text-muted-foreground max-w-xs truncate px-4 py-2 sm:text-pretty sm:whitespace-normal"
-          title={errorText}
+          className={`text-muted-foreground max-w-xs px-4 py-2 text-pretty wrap-anywhere ${
+            errorText === EM_DASH ? "" : "min-w-48"
+          }`}
         >
           {errorText}
         </td>
@@ -606,18 +609,24 @@ export default function AdminTaskDetail() {
         eyebrow={
           <nav
             aria-label={t("web.admin.tasks.detail.breadcrumb.label")}
-            className="text-muted-foreground flex items-center gap-1.5 text-sm"
+            className="text-muted-foreground flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm"
           >
+            {/* Each separator is grouped with the crumb after it, so a crumb that
+                wraps onto the next line takes its chevron along. */}
             <Link to="/admin" className="hover:text-foreground transition-colors">
               {t("web.admin.tasks.detail.breadcrumb.admin")}
             </Link>
-            <ChevronRight className="h-3.5 w-3.5" />
-            <Link to="/admin/tasks" className="hover:text-foreground transition-colors">
-              {t("web.admin.tasks.detail.breadcrumb.tasks")}
-            </Link>
-            <ChevronRight className="h-3.5 w-3.5" />
-            <span className="text-foreground font-medium">
-              {taskText(serverText, task, "name")}
+            <span className="flex items-center gap-1.5">
+              <ChevronRight aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+              <Link to="/admin/tasks" className="hover:text-foreground transition-colors">
+                {t("web.admin.tasks.detail.breadcrumb.tasks")}
+              </Link>
+            </span>
+            <span className="flex min-w-0 items-center gap-1.5">
+              <ChevronRight aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+              <span className="text-foreground min-w-0 font-medium break-words">
+                {taskText(serverText, task, "name")}
+              </span>
             </span>
           </nav>
         }
@@ -657,7 +666,7 @@ export default function AdminTaskDetail() {
             link: (chunks) => (
               <Link
                 to="/admin/libraries"
-                className="text-foreground hover:text-primary font-medium hover:underline"
+                className="text-foreground hover:text-primary font-medium underline underline-offset-2"
               >
                 {chunks}
               </Link>
@@ -724,7 +733,7 @@ export default function AdminTaskDetail() {
           </div>
         )}
         <div className="surface-panel overflow-hidden rounded-2xl border-0">
-          <table className="w-full text-sm">
+          <Table>
             <thead>
               <tr className="border-border bg-muted/50 border-b">
                 <th className="px-4 py-2 text-start font-medium">
@@ -758,7 +767,7 @@ export default function AdminTaskDetail() {
                 />
               ))}
             </tbody>
-          </table>
+          </Table>
         </div>
         {historyQuery.hasNextPage && (
           <Button

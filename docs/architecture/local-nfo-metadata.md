@@ -54,6 +54,17 @@ metadata (NFO text and sidecar artwork), then remote providers (TMDB, TVDB,
   chain-less fallback and person refresh, whatever priority a row stores.
   `SetChain`, chain seeding and the startup sync store builtin rows first, so
   the API and the chain editor show the order that runs.
+- **A refresh that names no library uses the item's libraries' chains.** The
+  scheduled refresh, the on-demand stale refresh, trailer recovery and the
+  `RefreshItem` that an admin merge, split or stale-ID rematch runs all pass
+  folder 0, which has no chain rows. `withItemChainScope`
+  (`internal/metadata/chain_scope.go`) scopes them to the libraries that hold
+  the item (the series, for a season or episode), leaving out a disabled
+  library while an enabled one also holds it. For folder 0, `resolveChainCached` then hands those libraries to
+  `resolveLibrariesChain`, which merges their chains in library ID order with
+  the local tier first. An item no library holds keeps the all-providers
+  fallback, as does a library with no chain rows of its own, just as on that
+  library's own refresh.
 - **Fields the NFO sets win.** Phase 2 folds provider results fill-empty in
   chain order, so the NFO wins every scalar it supplies.
 - **Lists the NFO supplies are the whole list.** Genres, studios, networks,
@@ -383,7 +394,7 @@ precedence order, each tried with `.jpg`, `.jpeg`, `.png`, `.webp`, `.tbn`,
   that has since gained a file in another library, and any frame whose file
   is no longer a live main file of the movie (missing, deleted, or moved), so
   the frame goes within one task interval and the movie takes a new one from
-  a file it has now; this outranks the images lock, since a frame was never
+  a file it has now; this outranks the artwork locks, since a frame was never
   anyone's choice. The removal finds frame posters through the partial index
   `idx_media_items_frame_poster` on `poster_source_path LIKE 'frame:%'`.
   The frame is taken from the lowest-id live file with a known duration
@@ -731,7 +742,7 @@ that no provider gives metadata still takes the sidecar poster, backdrop and
 logo beside it on each metadata run, which every library scan repeats for such
 items (`saveProvisionalLocalArtwork`, `internal/metadata/local_artwork_discovery.go`).
 The write touches only those artwork columns, and only while the row is still
-provisional and holds the sources and images lock the run read
+provisional and holds the sources and artwork locks of the slots it writes as the run read
 (`ItemRepository.UpdateProvisionalArtwork`), so a match, Identify or admin
 artwork choice or lock made meanwhile wins. A slot taking a new sidecar drops
 the cached copy of its previous one, so a replaced file shows no image until

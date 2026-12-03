@@ -182,6 +182,9 @@ type AuthHandler struct {
 	storeProvider userstore.UserStoreProvider
 	// avatars decides the PrimaryImageTag; nil reports no user avatars.
 	avatars *compatUserAvatars
+	// playbackLimits reports the account's transcoding policy; nil reports
+	// transcoding allowed.
+	playbackLimits playbackLimitsReader
 }
 
 // NewAuthHandler creates a new auth handler. The config provider is invoked

@@ -353,8 +353,12 @@ func writeSortedInts(b *strings.Builder, values []int) {
 	}
 }
 
-// FetchOne runs one section query and returns it with items.
+// FetchOne runs one section query and returns it with items. Continue
+// Watching and its Next Up read the profile's dropped series once between
+// them, or once for the whole request when the caller installed
+// catalog.WithDroppedSeriesMemo.
 func (f *Fetcher) FetchOne(ctx context.Context, resolved ResolvedSection, libraryID *int, libraryIDs []int, userID int, profileID string, filter catalog.AccessFilter) (SectionWithItems, error) {
+	ctx = catalog.WithDroppedSeriesMemo(ctx)
 	result, err := f.fetchOne(ctx, resolved, libraryID, libraryIDs, userID, profileID, filter)
 	keepTitleKeyForOwnTitle(resolved, &result)
 	return result, err
@@ -434,7 +438,7 @@ func (f *Fetcher) fetchOne(ctx context.Context, resolved ResolvedSection, librar
 		if err != nil {
 			return SectionWithItems{}, err
 		}
-		items, total, err = getOrRefresh(ctx, key, f.now(), func(loadCtx context.Context) ([]*models.MediaItem, int, error) {
+		items, total, err = getOrRefresh(ctx, key, f.now(), resolvedListEmptyTTL(resolved.SectionType), func(loadCtx context.Context) ([]*models.MediaItem, int, error) {
 			return f.fetchSection(loadCtx, resolved, libraryID, libraryIDs, userID, profileID, filter)
 		})
 	} else {
@@ -569,7 +573,12 @@ func (f *Fetcher) fetchContinueWatchingSection(ctx context.Context, resolved Res
 	// Home rows show one card per series, separate or combined with next up.
 	// Callers that suppress next up want every resume point instead.
 	collapseSeries := !resolved.SuppressNextUp
-	dropped := f.activeDroppedSeries(ctx, userID, profileID)
+	// Only an episode belongs to a dropped series, so a row that never shows
+	// episodes (Continue Listening) skips reading the drops.
+	var dropped catalog.DroppedSeriesSet
+	if ContinueTypeMatchesItem(continueType, "episode") {
+		dropped = f.activeDroppedSeries(ctx, userID, profileID)
+	}
 	orderedItems, err = f.collectContinueProgressItems(ctx, store, profileID, dismissals, dropped, continueType, effectiveLibID, effectiveLibraryIDs, filter, limit, collapseSeries, orderedItems, itemMeta, completedCache,
 		func(pageLimit, offset int) ([]userstore.WatchProgress, error) {
 			entries, err := store.ListProgress(ctx, profileID, "in_progress", pageLimit, offset)
@@ -1207,10 +1216,11 @@ func (f *Fetcher) nextUpDismissedEpisodeIDs(ctx context.Context, userID int, pro
 
 // FetchAll runs all section queries in parallel and returns sections with items.
 // The sections share one read of the profile's watched set, which For You and
-// Because You Watched would otherwise each make.
+// Because You Watched would otherwise each make, and one of its dropped
+// series, which Continue Watching and Next Up would.
 func (f *Fetcher) FetchAll(ctx context.Context, resolved []ResolvedSection, libraryID *int, libraryIDs []int, userID int, profileID string, filter catalog.AccessFilter) []SectionWithItems {
 	start := time.Now()
-	ctx = WithCollectionCardGate(recommendations.WithWatchedSetMemo(ctx))
+	ctx = WithCollectionCardGate(recommendations.WithWatchedSetMemo(catalog.WithDroppedSeriesMemo(ctx)))
 	results := fetchAllWithRunner(ctx, resolved, fetchAllMaxConcurrency, func(ctx context.Context, sec ResolvedSection) (SectionWithItems, error) {
 		return f.FetchOne(ctx, sec, libraryID, libraryIDs, userID, profileID, filter)
 	})
@@ -3210,6 +3220,7 @@ func (f *Fetcher) fetchEpisodeTargetsByContentIDs(ctx context.Context, contentID
 			COALESCE(NULLIF(e.still_thumbhash, ''), NULLIF(si.backdrop_thumbhash, ''), '') AS backdrop_thumbhash,
 			si.logo_path,
 			si.status,
+			COALESCE(si.episode_labels, ''),
 			COALESCE(e.still_path, ''),
 			COALESCE(si.poster_path, ''),
 			COALESCE(si.poster_thumbhash, ''),
@@ -3264,6 +3275,7 @@ func (f *Fetcher) fetchEpisodeTargetsByContentIDs(ctx context.Context, contentID
 			&item.BackdropThumbhash,
 			&item.LogoPath,
 			&item.Status,
+			&item.EpisodeLabels,
 			&stillPath,
 			&parent.SeriesPosterPath,
 			&parent.SeriesPosterThumbhash,
@@ -3398,7 +3410,7 @@ func itemColumnsList(alias string) []string {
 		"poster_path", "poster_thumbhash", "backdrop_path", "backdrop_thumbhash", "logo_path",
 		"metadata_s3_path", "metadata_etag", "season_count",
 		"studios", "networks", "countries", "release_date::text", "first_air_date", "last_air_date",
-		"show_status",
+		"show_status", "episode_labels",
 		"matched_at", "status", "created_at", "updated_at",
 		"advisory_age", "advisory_source",
 		// Jellyfin-compatible lists advertise these images from the paths.
@@ -3478,7 +3490,7 @@ func scanMediaItems(rows pgx.Rows) ([]*models.MediaItem, error) {
 			&item.PosterPath, &item.PosterThumbhash, &item.BackdropPath, &item.BackdropThumbhash, &item.LogoPath,
 			&item.MetadataS3Path, &item.MetadataEtag, &item.SeasonCount,
 			&item.Studios, &item.Networks, &item.Countries, &item.ReleaseDate, &item.FirstAirDate, &item.LastAirDate,
-			&item.ShowStatus,
+			&item.ShowStatus, &item.EpisodeLabels,
 			&item.MatchedAt, &item.Status, &item.CreatedAt, &item.UpdatedAt,
 			&item.AdvisoryAge, &item.AdvisorySource,
 			&item.BannerPath, &item.ThumbPath, &item.ClearArtPath, &item.DiscPath,
