@@ -239,7 +239,7 @@ func registerAuthSessions(reg *Registry) {
 	setup := humaOp(http.MethodPost, Prefix+"/auth/setup", "setupServer", "system",
 		"Create the first administrator account and open its session.")
 	setup.DefaultStatus = http.StatusCreated
-	setup.Description = "Its answers carry no CORS headers, so a browser sends it only from a page on the server's own origin, and a request whose Sec-Fetch-Site names another site is refused with 403 permission_denied before anything else is judged: a page someone visits cannot claim a server that has no administrator yet."
+	setup.Description = "Its preflight is not granted and its answers carry no CORS headers, so a page on another origin can neither send it JSON nor read the answer. A request whose Sec-Fetch-Site names another site is refused with 403 permission_denied before anything else is judged, and any body that is not JSON is refused with 415: a page someone visits cannot claim a server that has no administrator yet."
 	// Setup already completed is 409 conflict (v1: 401 setup_complete).
 	setup.Errors = []int{http.StatusConflict}
 	Register(reg, Operation{Operation: setup, RetrySafety: RetrySafetyNonRetryable, Class: ClassPublic, ServiceBacked: true, RateLimitBucket: setupDomain, SameOrigin: true}, reg.setupServer)

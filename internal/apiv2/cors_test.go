@@ -38,7 +38,7 @@ func TestCrossOriginPagesReadEveryAnswer(t *testing.T) {
 	// A page must not tell the server where its request came from: the
 	// browser refuses the request when a header it asked for is not granted.
 	spoof := do(t, h, http.MethodOptions, Prefix+"/auth/login", "", with(with(page,
-		"Access-Control-Request-Method", "POST"), "Access-Control-Request-Headers", "content-type, X-Forwarded-Host, x-forwarded-for, forwarded, x-real-ip, x-silo-ingress-token"))
+		"Access-Control-Request-Method", "POST"), "Access-Control-Request-Headers", "content-type, *, X-Forwarded-Host, x-forwarded-for, forwarded, x-real-ip, x-silo-ingress-token"))
 	if got := spoof.Header().Get("Access-Control-Allow-Headers"); got != "content-type" {
 		t.Fatalf("forwarding headers granted: %q", got)
 	}

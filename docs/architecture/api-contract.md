@@ -1147,8 +1147,8 @@ sends itself: a bearer token, an API key, or a signed URL. An operation that act
 request itself is instead sets `Operation.SameOrigin`: today first-run `setupServer` (no
 credential yet) and `signInWithNetworkIdentity` and `linkAccountIdentityWithNetwork` (the network
 access provider vouches for the device). Its answers carry no CORS headers and its preflight is
-not granted, so a browser sends a page's JSON request to it only from the server's own origin;
-its JSON body keeps a cross-site form post out. As a second line, its gate refuses a request
+not granted, so a page on another origin can neither send it JSON nor read the answer; a
+cross-site form or `text/plain` post still arrives, and the media-type gate refuses it. As a second line, its gate refuses a request
 whose `Sec-Fetch-Site` names another site with `403 permission_denied` before any other gate, so
 the refusal spends no rate-limit budget. Browsers send Fetch Metadata only to HTTPS and loopback
 origins, and native clients send none.

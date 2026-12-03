@@ -39,8 +39,8 @@ var forwardingHeaders = map[string]bool{
 // problem rather than an opaque network error. The headers do not depend on
 // the request's Origin, so a cache that ignores Vary serves them correctly.
 // Plugin mounts are left alone (a plugin answers for its own responses), and
-// so are SameOrigin operations: with no CORS a browser sends a page's JSON
-// request to them only from the server's own origin.
+// so are SameOrigin operations: without a granted preflight, a page on
+// another origin cannot send them JSON.
 func crossOrigin(sameOrigin func(path string) bool) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -76,11 +76,13 @@ func isPreflight(r *http.Request) bool {
 }
 
 // grantableHeaders is the requested header list without forwarding headers.
-// A browser refuses the request when a name it asked for is missing.
+// A browser refuses the request when a name it asked for is missing. A header
+// named "*" is never granted either: an uncredentialed request reads that
+// grant as a wildcard, which would let the forwarding headers back in.
 func grantableHeaders(requested string) string {
 	var granted []string
 	for name := range strings.SplitSeq(requested, ",") {
-		if name = strings.TrimSpace(name); name != "" && !forwardingHeaders[strings.ToLower(name)] {
+		if name = strings.TrimSpace(name); name != "" && name != "*" && !forwardingHeaders[strings.ToLower(name)] {
 			granted = append(granted, name)
 		}
 	}

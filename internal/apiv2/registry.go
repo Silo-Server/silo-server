@@ -154,10 +154,11 @@ type Operation struct {
 	DemoRestricted bool
 	// SameOrigin is for an operation that acts on what the request itself is
 	// rather than on a credential it carries: its network identity, or a
-	// server with no administrator yet. Its answers carry no CORS (cors.go),
-	// so a browser sends a page's JSON request only from the server's own
-	// origin, and its gate refuses a request whose Fetch Metadata names
-	// another site before any other gate, the rate limiter included.
+	// server with no administrator yet. Its preflight is not granted and its
+	// answers carry no CORS (cors.go), so a page on another origin can neither
+	// send it JSON nor read the answer, and its gate refuses a request whose
+	// Fetch Metadata names another site before any other gate, the rate
+	// limiter included.
 	SameOrigin bool
 	// ProfileOptional, on a ClassProfileScoped operation, accepts an absent
 	// X-Profile-Id: viewer access still resolves and judges a present header,
