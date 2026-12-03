@@ -222,10 +222,12 @@ func lockAccessGroups(ctx context.Context, tx pgx.Tx) error {
 // row the caller has locked after lockAccessGroups. It returns the updated
 // account when the group changed, and the audit event. A failure rolls back
 // only its own savepoint and leaves the account marked pending, so the
-// sign-in or re-check around it still commits and the scheduled pass retries.
-func syncProviderAccessGroup(ctx context.Context, tx pgx.Tx, user *models.User, in groupSyncInput) (*models.User, *auditEvent) {
+// sign-in or re-check around it still commits and the scheduled pass retries;
+// it is returned for a caller that must not count the account as placed, and
+// the transaction stays usable.
+func syncProviderAccessGroup(ctx context.Context, tx pgx.Tx, user *models.User, in groupSyncInput) (*models.User, *auditEvent, error) {
 	if user.Role != models.RoleUser {
-		return nil, nil
+		return nil, nil, nil
 	}
 	savepoint, err := tx.Begin(ctx)
 	if err == nil {
@@ -234,7 +236,7 @@ func syncProviderAccessGroup(ctx context.Context, tx pgx.Tx, user *models.User, 
 		updated, event, err = applyProviderAccessGroup(ctx, savepoint, user, in, time.Now())
 		if err == nil {
 			if err = savepoint.Commit(ctx); err == nil {
-				return updated, event
+				return updated, event, nil
 			}
 		}
 		_ = savepoint.Rollback(ctx)
@@ -244,7 +246,7 @@ func syncProviderAccessGroup(ctx context.Context, tx pgx.Tx, user *models.User, 
 	if _, markErr := tx.Exec(ctx, `UPDATE users SET access_group_assignment_pending = true WHERE id = $1`, user.ID); markErr != nil {
 		slog.WarnContext(ctx, "could not mark the provider access group pending", "component", "auth", auditUserID, user.ID, "error", markErr)
 	}
-	return nil, nil
+	return nil, nil, err
 }
 
 func applyProviderAccessGroup(ctx context.Context, tx pgx.Tx, user *models.User, in groupSyncInput, now time.Time) (*models.User, *auditEvent, error) {
@@ -356,14 +358,20 @@ func decideRecorded(ctx context.Context, tx pgx.Tx, m *groupMapping, installatio
 // account stops being managed: its identity there was unlinked, or the
 // mapping is being released. Pinned accounts and admins keep their group.
 // An account another installation's mapping assigns gets that mapping's
-// group instead (placeElsewhere). The caller holds the access-group lock and
-// the account row, and no mapping row.
+// group instead (placeElsewhere); when that placement fails, the account goes
+// to the fallback group, and that mapping's sweep places it later (pending).
+// The caller holds the access-group lock and the account row, and no mapping
+// row.
 func releaseProviderAccessGroup(ctx context.Context, tx pgx.Tx, user *models.User, installationID int, reason string) (*auditEvent, error) {
 	if user == nil || user.Role != models.RoleUser {
 		return nil, nil
 	}
-	if placed, event, err := placeElsewhere(ctx, tx, user, installationID, reason); err != nil || placed {
-		return event, err
+	placed, event, err := placeElsewhere(ctx, tx, user, installationID, reason)
+	if err != nil && !errors.Is(err, errHandOverPending) {
+		return nil, err
+	}
+	if placed && err == nil {
+		return event, nil
 	}
 	return releaseToFallback(ctx, tx, user, installationID, reason)
 }
@@ -401,9 +409,16 @@ func releaseToFallback(ctx context.Context, tx pgx.Tx, user *models.User, instal
 		"new_access_group_id", target, "rule_id", int64(0), auditReason, reason, auditMethod, reason}}, nil
 }
 
+// errHandOverPending is placeElsewhere's error when the other mapping's
+// placement failed: the account still holds its group, marked pending so
+// that mapping's sweep retries, and the transaction stays usable. A release
+// must not count the account as released.
+var errHandOverPending = errors.New("another provider's rules could not place the account")
+
 // placeElsewhere applies the mapping that assigns the account through an
 // identity at another installation than installationID
-// (assigningIdentitiesSQL), when there is one, and reports whether it did.
+// (assigningIdentitiesSQL), when there is one, and reports whether there was
+// one. When its placement fails the error wraps errHandOverPending.
 // The caller holds the access-group lock and the account row, which every
 // placement takes, so this reads any mapping turned on or placement committed
 // before it; it takes that mapping's row, so the caller must hold none.
@@ -417,7 +432,10 @@ func placeElsewhere(ctx context.Context, tx pgx.Tx, user *models.User, installat
 	if err != nil {
 		return false, nil, fmt.Errorf("finding another provider's rules for the account: %w", err)
 	}
-	_, event := syncProviderAccessGroup(ctx, tx, user, in)
+	_, event, err := syncProviderAccessGroup(ctx, tx, user, in)
+	if err != nil {
+		return true, nil, fmt.Errorf("%w: %w", errHandOverPending, err)
+	}
 	return true, event, nil
 }
 
@@ -511,9 +529,12 @@ func (r *AccountResolver) SweepProviderAccessGroups(ctx context.Context, counts 
 }
 
 // placeAccount applies one installation's mapping to one account, or its
-// release while the mapping is releasing, in its own transaction.
+// release while the mapping is releasing, in its own transaction. A failed
+// hand-over to another mapping commits the pending mark and returns the
+// error, so the release doesn't count the account.
 func (r *AccountResolver) placeAccount(ctx context.Context, installationID int, identityID int64, userID int) (bool, error) {
 	var event *auditEvent
+	var handOverErr error
 	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
 		if err := lockAccessGroups(ctx, tx); err != nil {
 			return err
@@ -523,7 +544,12 @@ func (r *AccountResolver) placeAccount(ctx context.Context, installationID int, 
 			return err
 		}
 		// Before this mapping's row: placeElsewhere takes another one.
-		if placed, placedEvent, err := placeElsewhere(ctx, tx, user, installationID, "sweep"); err != nil || placed {
+		placed, placedEvent, err := placeElsewhere(ctx, tx, user, installationID, "sweep")
+		if errors.Is(err, errHandOverPending) {
+			handOverErr = err
+			return nil
+		}
+		if err != nil || placed {
 			event = placedEvent
 			return err
 		}
@@ -535,9 +561,12 @@ func (r *AccountResolver) placeAccount(ctx context.Context, installationID int, 
 			event, err = releaseToFallback(ctx, tx, user, installationID, groupReasonReleased)
 			return err
 		}
-		_, event = syncProviderAccessGroup(ctx, tx, user, groupSyncInput{InstallationID: installationID, IdentityID: identityID, Method: "sweep"})
+		_, event, _ = syncProviderAccessGroup(ctx, tx, user, groupSyncInput{InstallationID: installationID, IdentityID: identityID, Method: "sweep"})
 		return nil
 	})
+	if err == nil {
+		err = handOverErr
+	}
 	if err != nil || event == nil {
 		return false, err
 	}
@@ -634,18 +663,23 @@ func (r *AccountResolver) startRelease(ctx context.Context, installationID int) 
 }
 
 // releaseAccounts moves the accounts of a releasing mapping to its fallback
-// group, one short transaction each.
+// group, one short transaction each. An account that fails doesn't stop the
+// others; the error leaves the mapping releasing for a retry.
 func (r *AccountResolver) releaseAccounts(ctx context.Context, installationID int) error {
 	targets, err := r.linkedAccounts(ctx, installationID, "")
 	if err != nil {
 		return err
 	}
+	var errs []error
 	for _, t := range targets {
 		if _, err := r.placeAccount(ctx, installationID, t.identityID, t.userID); err != nil {
-			return err
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			errs = append(errs, err)
 		}
 	}
-	return nil
+	return errors.Join(errs...)
 }
 
 // linkedAccount is an unpinned user account linked to an installation.

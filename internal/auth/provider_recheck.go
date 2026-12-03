@@ -677,7 +677,7 @@ func (r *ProviderRecheck) syncAccessGroup(ctx context.Context, tx pgx.Tx, identi
 	if checkStatus == CheckStatusActive {
 		fresh = membershipFromResponse(account.GetGroupMembership())
 	}
-	_, event := syncProviderAccessGroup(ctx, tx, user, groupSyncInput{
+	_, event, _ := syncProviderAccessGroup(ctx, tx, user, groupSyncInput{
 		InstallationID: identity.InstallationID, IdentityID: identity.ID, Fresh: fresh, Method: "recheck",
 		Refused: isRefusal(checkStatus)})
 	if event != nil {

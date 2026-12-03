@@ -297,7 +297,12 @@ provider active) through an identity linked to it gets that mapping's group
 instead of the fallback (that mapping's fallback group while it waits for a
 source change to be confirmed), so the release of a provider switched away
 from can't undo a placement by the one that replaced it or leave a tier the
-new rules don't grant. Pinned accounts keep their group throughout.
+new rules don't grant. When that placement fails, the account stays pending
+for that mapping's sweep and isn't counted as released: a direct release
+returns the error and the mapping stays `releasing`, and the sweep doesn't
+turn it off in that run. An unlink moves such an account to the fallback
+group instead, since nothing revisits the unlinked provider. Pinned accounts
+keep their group throughout.
 
 **Lifecycle.** Deleting an access group that a mapping uses as a rule target
 or fallback is refused, naming the plugin (409). A backup restore carries the

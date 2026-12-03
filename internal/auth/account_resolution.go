@@ -405,7 +405,7 @@ func (r *AccountResolver) finish(ctx context.Context, tx pgx.Tx, in ResolveInput
 // so a provider demotion to user is placed in the same transaction. It
 // returns the account as it now stands.
 func (r *AccountResolver) syncAccessGroup(ctx context.Context, tx pgx.Tx, in ResolveInput, user *models.User, out *resolution) *models.User {
-	synced, event := syncProviderAccessGroup(ctx, tx, user, groupSyncInput{
+	synced, event, _ := syncProviderAccessGroup(ctx, tx, user, groupSyncInput{
 		InstallationID: in.InstallationID, IdentityID: out.identityID,
 		Fresh: in.Identity.GroupMembership, FreshSeq: in.AnswerFence, Method: "sign_in",
 		Created: out.created, CreatedInFallback: out.createdInFallback})
