@@ -466,15 +466,14 @@ func (w *TrackerWorker) recordInbound(ctx context.Context, b *boundConnection, c
 		FROM media_issue_tracker_inbound WHERE issue_id = $1`, c.ID).Scan(&recorded, &shown); err != nil {
 		return false, fmt.Errorf("issues: count tracker messages: %w", err)
 	}
-	wrote, capped, full := false, false, false
-	readThrough := c.messagesGeneration >= c.connGeneration // no settings change since the last read through
+	wrote, capped := false, false
+	readThrough := c.messagesMark == b.credentials // read through under the credentials the mask knows
 	for _, m := range msgs {
 		externalID := strings.TrimSpace(m.GetExternalMessageId())
 		if externalID == "" || !storableRef(externalID, b) {
 			continue
 		}
 		if recorded >= maxInboundRecords {
-			full = true
 			break
 		}
 		tag, err := tx.Exec(ctx, `INSERT INTO media_issue_tracker_inbound (issue_id, external_message_id) VALUES ($1, $2)
@@ -504,11 +503,17 @@ func (w *TrackerWorker) recordInbound(ctx context.Context, b *boundConnection, c
 		if kept && locked.showMessages && m.GetReporterVisible() && readThrough {
 			audience = AudienceReporters
 		}
+		// One notice per issue a pass, however many messages the tracker
+		// sent: each notice goes to every reporter on the issue.
+		notify := audience == AudienceReporters && !c.notifiedReporters
 		act, err := w.store.insertActivity(ctx, tx, Activity{
 			IssueID: c.ID, Kind: ActivityComment, Audience: audience, AuthorKind: AuthorTracker, AuthorName: locked.name, Body: body,
-		}, audience == AudienceReporters)
+		}, notify)
 		if err != nil {
 			return false, err
+		}
+		if notify {
+			c.notifiedReporters = true
 		}
 		if _, err := tx.Exec(ctx, `UPDATE media_issue_tracker_inbound SET activity_id = $3 WHERE issue_id = $1 AND external_message_id = $2`,
 			c.ID, externalID, act.ID); err != nil {
@@ -517,19 +522,20 @@ func (w *TrackerWorker) recordInbound(ctx context.Context, b *boundConnection, c
 		shown++
 		wrote = true
 	}
+	full := recorded >= maxInboundRecords
 	note := ""
 	switch {
 	case full:
-		note = fmt.Sprintf("The tracker sent more than %d messages; Silo stopped reading them.", maxInboundRecords)
+		note = fmt.Sprintf("Silo stopped reading the tracker's messages after %d.", maxInboundRecords)
 		next = "" // the messages after the last one recorded stay unread
 	case capped:
 		note = fmt.Sprintf("The tracker sent more than %d messages; Silo shows the first %d.", maxTrackerMessages, maxTrackerMessages)
 	}
 	if _, err := tx.Exec(ctx, `UPDATE media_issues SET message_cursor = CASE WHEN $2 <> '' THEN $2 ELSE message_cursor END,
 		messages_synced_at = now(), last_tracker_error = CASE WHEN $4 <> '' THEN $4 ELSE last_tracker_error END,
-		messages_generation = CASE WHEN $5 THEN $6 ELSE messages_generation END,
+		messages_read_mark = CASE WHEN $5 THEN $6 ELSE messages_read_mark END,
 		revision = revision + CASE WHEN $3 THEN 1 ELSE 0 END, updated_at = now() WHERE id = $1`,
-		c.ID, next, wrote, note, last && !full, c.connGeneration); err != nil {
+		c.ID, next, wrote, note, last && !full, b.credentials); err != nil {
 		return false, fmt.Errorf("issues: move message cursor: %w", err)
 	}
 	return full, tx.Commit(ctx)

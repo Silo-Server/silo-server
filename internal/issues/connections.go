@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -60,6 +61,8 @@ type BorrowedServer struct {
 	APIKey   string
 	PluginID string
 	Enabled  bool
+	// Revision changes with every save of the server, its key included.
+	Revision int64
 }
 
 // RequestServers reads request servers' credentials.
@@ -353,6 +356,25 @@ func (t *Trackers) address(ctx context.Context, c Connection) (baseURL, apiKey s
 		return "", "", invalid("request_integration_id", "invalid", "That request server is turned off.")
 	}
 	return server.BaseURL, server.APIKey, nil
+}
+
+// credentialsMark names the credentials a connection uses now: its
+// generation, which a save changing them bumps, and the revision of a request
+// server it borrows them from. Read before the credentials themselves, a
+// change between the two reads leaves an older mark, which only holds more of
+// the tracker's messages back from reporters. A server that can't be read
+// leaves the generation alone, which matches no mark that names a revision;
+// effective reads it next and reports why.
+func (t *Trackers) credentialsMark(ctx context.Context, c Connection) string {
+	mark := strconv.FormatInt(c.Generation, 10)
+	if c.RequestIntegrationID == "" || t.borrowed == nil {
+		return mark
+	}
+	server, err := t.borrowed.RequestServer(ctx, c.RequestIntegrationID)
+	if err != nil {
+		return mark
+	}
+	return mark + "/" + strconv.FormatInt(server.Revision, 10)
 }
 
 // effective is the connection as the plugin sees it. Its secret settings go

@@ -214,7 +214,8 @@ starve a slow tracker's sync.
   that Retry. If the source report is withdrawn
   before a create is confirmed, the attempt is settled first and the issue is
   filed again from the report that is first now (or goes, when the tracker
-  holds no copy and no report is left), and the attempt is recorded
+  holds no copy and no report is left; an issue with no report is never
+  filed), and the attempt is recorded
   only while its source report still exists, so a withdrawn report's words
   aren't sent afterwards. A withdrawal that lands after the attempt is
   recorded can't stop that create, whether or not its call has started, as
@@ -339,7 +340,7 @@ shows reporters the tracker's messages written for them.
   transaction fenced on the lease: each message once
   (`media_issue_tracker_inbound`, which outlives the timeline's cap of 200
   tracker messages per issue; at 1000 recorded messages Silo stops reading the
-  issue's messages and leaves its cursor), echoes of Silo's own comments dropped (any
+  issue's messages, leaves its cursor and tells administrators), echoes of Silo's own comments dropped (any
   message with a `silo_message_id`, since a withdrawn source takes its queue
   row with it), text cleaned and masked and cut to 2000 characters (text that
   still carries a connection secret after masking is replaced by a notice for
@@ -348,10 +349,13 @@ shows reporters the tracker's messages written for them.
   queued, and the cursor moved. Entries are for administrators unless
   `show_tracker_messages` is on and the tracker marked the message
   `reporter_visible`; reporters see such an entry as an administrator's reply.
-  After a change to the connection's settings or credentials (a new
-  connection generation), messages are for administrators until a read
-  reaches the end of the issue's backlog (`messages_generation`): they may
-  quote a credential the connection no longer has, which the mask can't know.
+  Each issue keeps the credentials its messages were last read through under
+  (`messages_read_mark`: the connection's generation and the revision of a
+  request server it borrows from, set when a create is first attempted and
+  cleared by a full restore). Under any other credentials, messages are for
+  administrators until a read reaches the end of the backlog: they may quote
+  a credential the connection no longer has, which the mask can't know.
+  Reporters are notified once per issue a pass, however many messages arrive.
   A cursor the tracker no longer has resumes from the oldest message it keeps,
   and administrators are told some messages expired.
 - **Scheduling.** HasWork, the claim of due work and the per-connection check

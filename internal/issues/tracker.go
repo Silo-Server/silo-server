@@ -141,6 +141,8 @@ type boundConnection struct {
 	client    TrackerClient
 	info      TrackerInfo
 	namespace string
+	// credentials is credentialsMark, read before wire.
+	credentials string
 }
 
 // Run does one pass over every enabled connection.
@@ -217,6 +219,7 @@ func (w *TrackerWorker) bind(ctx context.Context, c Connection) (*boundConnectio
 	if err != nil {
 		return nil, ErrTrackerUnavailable
 	}
+	credentials := w.trackers.credentialsMark(ctx, c)
 	wire, err := w.trackers.effective(ctx, c, info)
 	if err != nil {
 		return nil, err
@@ -238,7 +241,7 @@ func (w *TrackerWorker) bind(ctx context.Context, c Connection) (*boundConnectio
 	if err := w.trackers.saveDeclared(ctx, c, info); err != nil {
 		w.logger.WarnContext(ctx, "issue tracker declared capabilities not saved", "connection_id", c.ID, "error", err)
 	}
-	return &boundConnection{conn: c, wire: wire, client: client, info: info, namespace: namespace}, nil
+	return &boundConnection{conn: c, wire: wire, client: client, info: info, namespace: namespace, credentials: credentials}, nil
 }
 
 func newLeaseToken() string {
@@ -283,9 +286,12 @@ type claimedIssue struct {
 	// before the next push.
 	rebase        bool
 	messageCursor string
-	// messagesGeneration is the connection's generation when the issue's
-	// messages were last read through.
-	messagesGeneration int64
+	// messagesMark is messages_read_mark: the credentials the issue's
+	// messages were last read through under.
+	messagesMark string
+	// notifiedReporters is set once this pass told reporters of a tracker
+	// message on the issue.
+	notifiedReporters bool
 	// statusDue and messageDue say which work made the issue due.
 	statusDue  bool
 	messageDue bool
@@ -295,7 +301,7 @@ const claimedColumns = issueColumns + `, i.tracker_namespace, COALESCE(i.tracker
 	i.desired_status_gen, i.pushed_status_gen, i.push_attempted_status, i.push_attempted_gen,
 	CASE WHEN i.push_unsettled_until > now() THEN i.push_unsettled_status ELSE '' END, i.tracker_attempts,
 	i.tracker_create_attempted, i.missing_count, i.unsupported_since,
-	i.filing_ref, COALESCE(i.filing_source_report_id, ''), i.tracker_generation_rebase, i.message_cursor, i.messages_generation,
+	i.filing_ref, COALESCE(i.filing_source_report_id, ''), i.tracker_generation_rebase, i.message_cursor, i.messages_read_mark,
 	COALESCE(i.next_tracker_at <= now(), false), ` + messageDueSQL
 
 func scanClaimed(row pgx.Row, token string) (claimedIssue, error) {
@@ -303,7 +309,7 @@ func scanClaimed(row pgx.Row, token string) (claimedIssue, error) {
 	dest, finish := issueDest(&c.Issue)
 	dest = append(dest, &c.trackerNamespace, &c.trackerGeneration, &c.remoteSeen, &c.desiredGen, &c.pushedGen,
 		&c.attemptedStatus, &c.attemptedGen, &c.unsettledStatus, &c.attempts, &c.createAttempted, &c.missingCount, &c.unsupportedSince,
-		&c.filingRef, &c.filingSource, &c.rebase, &c.messageCursor, &c.messagesGeneration, &c.statusDue, &c.messageDue)
+		&c.filingRef, &c.filingSource, &c.rebase, &c.messageCursor, &c.messagesMark, &c.statusDue, &c.messageDue)
 	if err := row.Scan(dest...); err != nil {
 		return claimedIssue{}, err
 	}
@@ -549,6 +555,11 @@ func (w *TrackerWorker) file(ctx context.Context, b *boundConnection, c *claimed
 		if source, err = w.firstReport(ctx, c.ID); err != nil {
 			return err
 		}
+		// No report left, and no attempt that may have filed a copy: the
+		// issue goes rather than being filed with nobody's words.
+		if source == "" {
+			return w.dropIfOrphan(ctx, c.ID)
+		}
 	}
 	// The request is built before the attempt is recorded, so a failure
 	// building it never marks an attempt that wasn't sent.
@@ -562,10 +573,13 @@ func (w *TrackerWorker) file(ctx context.Context, b *boundConnection, c *claimed
 	// connection was turned off or pointed elsewhere after the claim, or once
 	// the report whose words the request carries was withdrawn after they were
 	// read. The filing_ref and its report are kept with the attempt, so a
-	// retry sends the same create.
+	// retry sends the same create. A first attempt also marks the credentials
+	// the tracker's copy starts under (messages_read_mark), so its messages
+	// reach reporters only while those are still the connection's.
 	if err := w.writeWhere(ctx, c, `$2 = '' OR EXISTS (SELECT 1 FROM media_issue_reports r WHERE r.id = $2)`,
-		`tracker_create_attempted = true, filing_ref = $1, filing_source_report_id = NULLIF($2, '')`,
-		ref, source); err != nil {
+		`tracker_create_attempted = true, filing_ref = $1, filing_source_report_id = NULLIF($2, ''),
+		messages_read_mark = CASE WHEN i.tracker_create_attempted THEN i.messages_read_mark ELSE $3 END`,
+		ref, source, b.credentials); err != nil {
 		return err
 	}
 	c.createAttempted = true
@@ -711,7 +725,7 @@ func (w *TrackerWorker) recordSent(ctx context.Context, b *boundConnection, c *c
 			}
 		}
 		if _, err := tx.Exec(ctx, `UPDATE media_issues i SET tracker_state = 'sent', external_id = $1, external_url = $2,
-			remote_status_seen = 'open', tracker_namespace = $3, tracker_generation = $4, messages_generation = $4, tracker_attempts = 0,
+			remote_status_seen = 'open', tracker_namespace = $3, tracker_generation = $4, tracker_attempts = 0,
 			tracker_create_attempted = false, unsupported_since = NULL, missing_count = 0,
 			last_tracker_error = '', last_synced_at = now(), updated_at = now(),
 			next_tracker_at = CASE WHEN desired_status_gen > pushed_status_gen THEN now() ELSE NULL END,

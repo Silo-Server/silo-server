@@ -106,7 +106,8 @@ func (r issueRequestServers) RequestServer(ctx context.Context, id string) (issu
 	if err != nil {
 		return issues.BorrowedServer{}, err
 	}
-	out := issues.BorrowedServer{BaseURL: integration.BaseURL, APIKey: integration.APIKeyRef, Enabled: integration.Enabled}
+	out := issues.BorrowedServer{BaseURL: integration.BaseURL, APIKey: integration.APIKeyRef, Enabled: integration.Enabled,
+		Revision: integration.Revision}
 	if integration.InstallationID != nil {
 		if err := r.pool.QueryRow(ctx, `SELECT plugin_id FROM plugin_installations WHERE id = $1`, *integration.InstallationID).
 			Scan(&out.PluginID); err != nil {

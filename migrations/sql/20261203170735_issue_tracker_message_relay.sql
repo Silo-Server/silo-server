@@ -21,9 +21,11 @@ ALTER TABLE public.issue_tracker_connections
 -- which the worker checks). message_seq orders the comments relayed for the
 -- issue; next_message_at is when relayed comments are due; message_cursor and
 -- messages_synced_at track reading the tracker's messages.
--- messages_generation is the connection's generation when the issue's messages
--- were last read through: messages read after a settings change, until then,
--- are for administrators only, since they may quote a credential the
+-- messages_read_mark names the credentials the issue's messages were last read
+-- through under (the connection's generation and the revision of a request
+-- server it borrows from), set when a create is first attempted and cleared by
+-- a restore: messages read under other credentials, until a read reaches the
+-- end, are for administrators only, since they may quote a credential the
 -- connection no longer has.
 -- tracker_generation_rebase is set by a restore: the tracker may hold newer
 -- status generations than the restored copy. tracker_note is the last note the
@@ -36,7 +38,7 @@ ALTER TABLE public.media_issues
     ADD COLUMN next_message_at timestamptz,
     ADD COLUMN message_cursor text NOT NULL DEFAULT '',
     ADD COLUMN messages_synced_at timestamptz,
-    ADD COLUMN messages_generation bigint NOT NULL DEFAULT 0,
+    ADD COLUMN messages_read_mark text NOT NULL DEFAULT '',
     ADD COLUMN tracker_generation_rebase boolean NOT NULL DEFAULT false,
     ADD COLUMN tracker_note text NOT NULL DEFAULT '';
 
@@ -122,7 +124,7 @@ DROP INDEX IF EXISTS public.media_issues_message_work_idx;
 ALTER TABLE public.media_issues
     DROP COLUMN IF EXISTS tracker_note,
     DROP COLUMN IF EXISTS tracker_generation_rebase,
-    DROP COLUMN IF EXISTS messages_generation,
+    DROP COLUMN IF EXISTS messages_read_mark,
     DROP COLUMN IF EXISTS messages_synced_at,
     DROP COLUMN IF EXISTS message_cursor,
     DROP COLUMN IF EXISTS next_message_at,

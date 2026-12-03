@@ -57,6 +57,11 @@ var interruptedWork = []struct{ table, sql string }{
 	// backup's: each filed issue reads the tracker's generation before its
 	// next push (issues.TrackerWorker).
 	{"media_issues", `UPDATE media_issues SET tracker_generation_rebase = true WHERE tracker_state = 'sent' AND $1 <> ''`},
+	// A full restore carries the live server's credentials onto connections
+	// whose generation is the backup's, so no issue's read-through mark can
+	// be trusted: each one's next messages are for administrators until a
+	// read reaches the end.
+	{"media_issues", `UPDATE media_issues SET messages_read_mark = '' WHERE messages_read_mark <> '' AND $1 <> ''`},
 	// Comments queued for an issue tracker: the backup's queue can hold words
 	// a reporter withdrew since, which the live server no longer has. None
 	// goes out after a restore; sent ones stay as history, and an issue whose

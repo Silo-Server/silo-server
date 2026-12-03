@@ -127,6 +127,16 @@ func (f *fakeServers) move(id, baseURL string) {
 	f.servers[id] = server
 }
 
+// rotate gives the server a new key, as a save of it does.
+func (f *fakeServers) rotate(id, apiKey string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	server := f.servers[id]
+	server.APIKey = apiKey
+	server.Revision++
+	f.servers[id] = server
+}
+
 func (f *fakeTracker) CreateIssue(_ context.Context, req *pluginv1.CreateTrackerIssueRequest) (*pluginv1.CreateTrackerIssueResponse, error) {
 	if hook := f.onCreate; hook != nil {
 		f.onCreate = nil
@@ -1499,8 +1509,9 @@ func TestTrackerSharesOutliveWithdrawalDB(t *testing.T) {
 	}
 }
 
-// The messages recorded as read for one issue are bounded: at the limit
-// Silo records no more and leaves the cursor before the unread ones.
+// The messages recorded as read for one issue are bounded: the page that
+// reaches the limit, even exactly, tells administrators and leaves the
+// cursor, and Silo records no more.
 func TestInboundLedgerIsBoundedDB(t *testing.T) {
 	tf := relayFixture(t)
 	ctx := t.Context()
@@ -1510,34 +1521,40 @@ func TestInboundLedgerIsBoundedDB(t *testing.T) {
 	}
 	tf.pass(t)
 	_, _, ext := tf.state(t, view.Issue.ID)
-	cursor := func() string {
-		var c string
-		if err := tf.pool.QueryRow(ctx, `SELECT message_cursor FROM media_issues WHERE id = $1`, view.Issue.ID).Scan(&c); err != nil {
-			t.Fatal(err)
-		}
-		return c
-	}
-	before := cursor()
-	if _, err := tf.pool.Exec(ctx, `INSERT INTO media_issue_tracker_inbound (issue_id, external_message_id)
-		SELECT $1, 'earlier-' || n FROM generate_series(1, $2::integer) n`, view.Issue.ID, maxInboundRecords-1); err != nil {
+	var before string
+	if err := tf.pool.QueryRow(ctx, `SELECT message_cursor FROM media_issues WHERE id = $1`, view.Issue.ID).Scan(&before); err != nil {
 		t.Fatal(err)
 	}
-	for _, body := range []string{"One", "Two", "Three"} {
-		tf.tracker.reply(ext, body, true)
+	if _, err := tf.pool.Exec(ctx, `INSERT INTO media_issue_tracker_inbound (issue_id, external_message_id)
+		SELECT $1, 'earlier-' || n FROM generate_series(1, $2::integer) n`, view.Issue.ID, maxInboundRecords-3); err != nil {
+		t.Fatal(err)
 	}
-	for range 2 {
+	// Read messages without the status read a pass forces, which would
+	// clear the note.
+	read := func(bodies ...string) (recorded int, cursor, note string) {
+		t.Helper()
+		for _, body := range bodies {
+			tf.tracker.reply(ext, body, true)
+		}
 		if _, err := tf.pool.Exec(ctx, `UPDATE media_issues SET messages_synced_at = NULL WHERE id = $1`, view.Issue.ID); err != nil {
 			t.Fatal(err)
 		}
-		tf.pass(t)
+		if _, err := tf.worker.Run(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if err := tf.pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM media_issue_tracker_inbound WHERE issue_id = $1),
+			message_cursor, last_tracker_error FROM media_issues WHERE id = $1`, view.Issue.ID).Scan(&recorded, &cursor, &note); err != nil {
+			t.Fatal(err)
+		}
+		return recorded, cursor, note
 	}
-	var recorded int
-	if err := tf.pool.QueryRow(ctx, `SELECT count(*) FROM media_issue_tracker_inbound WHERE issue_id = $1`,
-		view.Issue.ID).Scan(&recorded); err != nil {
-		t.Fatal(err)
+	// This page fills the record exactly.
+	if recorded, cursor, note := read("One", "Two", "Three"); recorded != maxInboundRecords || cursor != before || !strings.Contains(note, "stopped reading") {
+		t.Fatalf("recorded %d, cursor %q (was %q), note %q; want %d, the cursor left, administrators told",
+			recorded, cursor, before, note, maxInboundRecords)
 	}
-	if after := cursor(); recorded != maxInboundRecords || after != before {
-		t.Fatalf("recorded %d, cursor %q (was %q); want %d and the cursor left", recorded, after, before, maxInboundRecords)
+	if recorded, _, _ := read("Four"); recorded != maxInboundRecords {
+		t.Fatalf("recorded %d after the limit, want %d", recorded, maxInboundRecords)
 	}
 }
 
@@ -1639,5 +1656,158 @@ func TestMessagesAfterSettingsChangeAreForAdminsDB(t *testing.T) {
 	}
 	if got := read("Fixed now."); got != AudienceReporters {
 		t.Fatalf("message after the backlog was read through is for %s, want reporters", got)
+	}
+}
+
+// readReply has the tracker post body on the issue and reads it back at the
+// next pass, answering who it is for and whether reporters are notified.
+func (tf *trackerFixture) readReply(t *testing.T, issueID, body string) (audience, notify string) {
+	t.Helper()
+	ctx := t.Context()
+	_, _, ext := tf.state(t, issueID)
+	tf.tracker.reply(ext, body, true)
+	if _, err := tf.pool.Exec(ctx, `UPDATE media_issues SET messages_synced_at = NULL WHERE id = $1`, issueID); err != nil {
+		t.Fatal(err)
+	}
+	tf.pass(t)
+	if err := tf.pool.QueryRow(ctx, `SELECT audience, notify_state FROM media_issue_activity
+		WHERE issue_id = $1 AND author_kind = 'tracker' AND body = $2`, issueID, body).Scan(&audience, &notify); err != nil {
+		t.Fatal(err)
+	}
+	return audience, notify
+}
+
+// A connection borrowing a request server's key holds the tracker's next
+// messages for administrators once that server's key changes, as for a key
+// of its own.
+func TestBorrowedKeyChangeHoldsMessagesDB(t *testing.T) {
+	tf := relayFixture(t)
+	ctx := t.Context()
+	server := "srv-" + tf.movieID
+	if _, err := tf.pool.Exec(ctx, `INSERT INTO request_integrations (id, capability_id) VALUES ($1, 'requests')`, server); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = tf.pool.Exec(context.Background(), `UPDATE issue_tracker_connections SET request_integration_id = NULL WHERE id = $1`, tf.connID)
+		_, _ = tf.pool.Exec(context.Background(), `DELETE FROM request_integrations WHERE id = $1`, server)
+	})
+	servers := &fakeServers{servers: map[string]BorrowedServer{server: {BaseURL: "http://seerr-a", APIKey: "old-key",
+		PluginID: "example.tracker", Enabled: true, Revision: 1}}}
+	tf.worker.trackers.borrowed = servers
+	if _, err := tf.worker.trackers.Update(ctx, tf.connID, ConnectionInput{RequestIntegrationID: &server}, nil); err != nil {
+		t.Fatal(err)
+	}
+	view, err := tf.svc.Create(ctx, tf.viewer(t, "a"), tf.report(CategoryAudio))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tf.pass(t)
+	if got, _ := tf.readReply(t, view.Issue.ID, "Looking into it."); got != AudienceReporters {
+		t.Fatalf("reply before the key changed is for %s, want reporters", got)
+	}
+	servers.rotate(server, "new-key")
+	if got, _ := tf.readReply(t, view.Issue.ID, "The old key was old-key."); got != AudienceAdmins {
+		t.Fatalf("reply read after the borrowed key changed is for %s, want administrators", got)
+	}
+}
+
+// A create first attempted before the connection's settings changed, and
+// recorded after, keeps the older mark: the tracker's copy may already hold
+// messages quoting the old credentials.
+func TestCreateRecordedAfterChangeHoldsMessagesDB(t *testing.T) {
+	tf := relayFixture(t)
+	ctx := t.Context()
+	view, err := tf.svc.Create(ctx, tf.viewer(t, "a"), tf.report(CategoryAudio))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tf.tracker.createRetry = true
+	tf.pass(t)
+	tf.tracker.createRetry = false
+	// The unanswered create landed, and the tracker wrote on its copy.
+	tf.tracker.mu.Lock()
+	tf.tracker.issues["T-landed"], tf.tracker.bySilo[view.Issue.ID] = "open", "T-landed"
+	tf.tracker.mu.Unlock()
+	tf.tracker.reply("T-landed", "Filed with the old token.", true)
+	if _, err := tf.worker.trackers.Update(ctx, tf.connID, ConnectionInput{Config: map[string]any{"board": "a", "token": "rotated-token"}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tf.pool.Exec(ctx, `UPDATE media_issues SET next_tracker_at = now() WHERE id = $1`, view.Issue.ID); err != nil {
+		t.Fatal(err)
+	}
+	tf.pass(t)
+	if _, state, _ := tf.state(t, view.Issue.ID); state != TrackerSent {
+		t.Fatalf("tracker state %s, want sent", state)
+	}
+	if _, err := tf.pool.Exec(ctx, `UPDATE media_issues SET messages_synced_at = NULL WHERE id = $1`, view.Issue.ID); err != nil {
+		t.Fatal(err)
+	}
+	tf.pass(t)
+	var audience string
+	if err := tf.pool.QueryRow(ctx, `SELECT audience FROM media_issue_activity WHERE issue_id = $1 AND author_kind = 'tracker'`,
+		view.Issue.ID).Scan(&audience); err != nil {
+		t.Fatal(err)
+	}
+	if audience != AudienceAdmins {
+		t.Fatalf("message on a copy from a create attempted before the change is for %s, want administrators", audience)
+	}
+}
+
+// An issue left with no report and no create out is never filed: it goes,
+// as when its last report was withdrawn.
+func TestReportlessIssueIsNeverFiledDB(t *testing.T) {
+	tf := newTrackerFixture(t)
+	ctx := t.Context()
+	a := tf.viewer(t, "a")
+	view, err := tf.svc.Create(ctx, a, tf.report(CategoryAudio))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A cleared attempt whose orphan delete then failed: the report went
+	// while the attempt kept the issue.
+	for _, stmt := range []string{
+		`UPDATE media_issues SET tracker_create_attempted = true, filing_ref = 'ref-1' WHERE id = $1`,
+		`DELETE FROM media_issue_reports WHERE issue_id = $1`,
+		`UPDATE media_issues SET tracker_create_attempted = false, filing_ref = '', filing_source_report_id = NULL WHERE id = $1`,
+	} {
+		if _, err := tf.pool.Exec(ctx, stmt, view.Issue.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tf.pass(t)
+	var left int
+	if err := tf.pool.QueryRow(ctx, `SELECT count(*) FROM media_issues WHERE id = $1`, view.Issue.ID).Scan(&left); err != nil {
+		t.Fatal(err)
+	}
+	if left != 0 || len(tf.tracker.unconfirmed) != 0 {
+		t.Fatalf("issue left %d, creates sent %d; want it gone with nothing filed", left, len(tf.tracker.unconfirmed))
+	}
+}
+
+// However many messages a tracker sends at once, reporters are notified of
+// the issue once a pass: each notice goes to every reporter on it.
+func TestTrackerMessagesNotifyOncePerPassDB(t *testing.T) {
+	tf := relayFixture(t)
+	ctx := t.Context()
+	view, err := tf.svc.Create(ctx, tf.viewer(t, "a"), tf.report(CategoryAudio))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tf.pass(t)
+	_, _, ext := tf.state(t, view.Issue.ID)
+	for _, body := range []string{"One", "Two", "Three"} {
+		tf.tracker.reply(ext, body, true)
+	}
+	if _, err := tf.pool.Exec(ctx, `UPDATE media_issues SET messages_synced_at = NULL WHERE id = $1`, view.Issue.ID); err != nil {
+		t.Fatal(err)
+	}
+	tf.pass(t)
+	var shown, notified int
+	if err := tf.pool.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE notify_state <> 'none') FROM media_issue_activity
+		WHERE issue_id = $1 AND author_kind = 'tracker' AND audience = 'reporters'`, view.Issue.ID).Scan(&shown, &notified); err != nil {
+		t.Fatal(err)
+	}
+	if shown != 3 || notified != 1 {
+		t.Fatalf("%d messages for reporters, %d notified; want 3 and 1", shown, notified)
 	}
 }
