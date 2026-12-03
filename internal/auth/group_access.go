@@ -472,8 +472,8 @@ func (r *AccountResolver) finishReleases(ctx context.Context) error {
 
 // ReleaseGroupMapping turns an installation's mapping off and moves every
 // account its rules placed to the fallback group now. Call it after the
-// installation's sign-in binding or the installation itself is disabled, so
-// a refused change moves nobody and a concurrent save, which needs an active
+// installation's sign-in binding or the installation itself is disabled
+// (an uninstall disables it first), so a refused change moves nobody and a concurrent save, which needs an active
 // provider, can't turn the rules back on. The mapping is 'releasing' while
 // accounts move, so no sign-in or re-check assigns a tier meanwhile; a
 // release a crash interrupts is resumed here or finished by the scheduled
@@ -481,7 +481,7 @@ func (r *AccountResolver) finishReleases(ctx context.Context) error {
 // installation is still an enabled primary provider (a write to a binding
 // that was already off).
 func (r *AccountResolver) ReleaseGroupMapping(ctx context.Context, installationID int) error {
-	started, err := r.startRelease(ctx, installationID, releasesSQL("m"))
+	started, err := r.startRelease(ctx, installationID)
 	if err != nil || !started {
 		return err
 	}
@@ -491,25 +491,26 @@ func (r *AccountResolver) ReleaseGroupMapping(ctx context.Context, installationI
 	return r.finishReleases(ctx)
 }
 
-// ReleaseGroupMappingForRemoval moves the accounts before an uninstall, whose
-// delete removes the identities the sweep would need. It leaves the mapping
-// 'releasing', which refuses saves, until the delete removes it; if the
-// delete fails, the scheduled sweep turns it off.
-func (r *AccountResolver) ReleaseGroupMappingForRemoval(ctx context.Context, installationID int) error {
-	started, err := r.startRelease(ctx, installationID, "m.state IN ('on', 'releasing')")
-	if err != nil || !started {
-		return err
+// GroupMappingInUse reports whether the installation's mapping is on or
+// releasing: whether accounts may still hold a tier its rules gave them,
+// which an uninstall must release before the delete removes their
+// identities.
+func (r *AccountResolver) GroupMappingInUse(ctx context.Context, installationID int) (bool, error) {
+	var inUse bool
+	if err := r.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM plugin_auth_group_mappings
+		WHERE plugin_installation_id = $1 AND state IN ('on', 'releasing'))`, installationID).Scan(&inUse); err != nil {
+		return false, fmt.Errorf("reading the provider's group rules: %w", err)
 	}
-	return r.releaseAccounts(ctx, installationID)
+	return inUse, nil
 }
 
-// startRelease marks the mapping 'releasing' when the SQL condition over
-// its row m holds (an already releasing mapping resumes after an interrupted
-// release). It reports false when there is nothing to release.
-func (r *AccountResolver) startRelease(ctx context.Context, installationID int, when string) (bool, error) {
+// startRelease marks the mapping 'releasing' when it releases (releasesSQL;
+// an already releasing mapping resumes after an interrupted release). It
+// reports false when there is nothing to release.
+func (r *AccountResolver) startRelease(ctx context.Context, installationID int) (bool, error) {
 	tag, err := r.pool.Exec(ctx, `UPDATE plugin_auth_group_mappings m
 		SET state = 'releasing', revision = m.revision + 1, updated_at = NOW()
-		WHERE m.plugin_installation_id = $1 AND `+when, installationID)
+		WHERE m.plugin_installation_id = $1 AND `+releasesSQL("m"), installationID)
 	if err != nil {
 		return false, fmt.Errorf("starting the provider release: %w", err)
 	}
@@ -581,12 +582,11 @@ func (r *ProviderRecheck) ReleaseGroupMapping(ctx context.Context, installationI
 	return r.resolver.ReleaseGroupMapping(ctx, installationID)
 }
 
-// ReleaseGroupMappingForRemoval is
-// AccountResolver.ReleaseGroupMappingForRemoval for callers that hold the
-// re-check service.
-func (r *ProviderRecheck) ReleaseGroupMappingForRemoval(ctx context.Context, installationID int) error {
+// GroupMappingInUse is AccountResolver.GroupMappingInUse for callers that
+// hold the re-check service.
+func (r *ProviderRecheck) GroupMappingInUse(ctx context.Context, installationID int) (bool, error) {
 	if r == nil || r.resolver == nil {
-		return nil
+		return false, nil
 	}
-	return r.resolver.ReleaseGroupMappingForRemoval(ctx, installationID)
+	return r.resolver.GroupMappingInUse(ctx, installationID)
 }

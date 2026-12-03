@@ -72,7 +72,7 @@ func (h *PluginHandler) SetAuthProvidersChanged(fn func(context.Context)) {
 // (auth.ProviderRecheck).
 type GroupMappingReleaser interface {
 	ReleaseGroupMapping(ctx context.Context, installationID int) error
-	ReleaseGroupMappingForRemoval(ctx context.Context, installationID int) error
+	GroupMappingInUse(ctx context.Context, installationID int) (bool, error)
 }
 
 // SetGroupMappingRelease registers the release a sign-in provider's

@@ -320,38 +320,39 @@ func TestProviderRecheckGroupAccessSweepAndReleaseDB(t *testing.T) {
 	}
 }
 
-func TestGroupMappingReleaseResumesAndUninstallKeepsReleasingDB(t *testing.T) {
+func TestGroupMappingReleaseResumesDB(t *testing.T) {
 	env := newGroupAccessEnv(t, newExternalSignInEnv(t))
 	env.signInWith(t, "jo", membershipOf("gold"))
 	jo := env.identityRow(t, env.identity("jo").Subject)
-	mappingState := func() string {
+	inUse := func() bool {
 		t.Helper()
-		var state string
-		if err := env.pool.QueryRow(t.Context(), `SELECT state FROM plugin_auth_group_mappings WHERE plugin_installation_id = $1`, env.installationID).Scan(&state); err != nil {
+		got, err := env.resolver.GroupMappingInUse(t.Context(), env.installationID)
+		if err != nil {
 			t.Fatal(err)
 		}
-		return state
+		return got
 	}
-	// A release interrupted after it marked the mapping: the uninstall's
-	// release still moves the account, and leaves the mapping refusing saves.
+	// A release interrupted after it marked the mapping, with the provider
+	// still enabled: the mapping is still in use, so an uninstall releases
+	// it, and the next release finishes it.
 	if _, err := env.pool.Exec(t.Context(), `UPDATE plugin_auth_group_mappings SET state = 'releasing' WHERE plugin_installation_id = $1`, env.installationID); err != nil {
 		t.Fatal(err)
 	}
-	if err := env.resolver.ReleaseGroupMappingForRemoval(t.Context(), env.installationID); err != nil {
-		t.Fatalf("release for removal: %v", err)
+	if !inUse() {
+		t.Fatal("a releasing mapping is not in use")
 	}
-	if got, _ := env.groupOf(t, jo.UserID); got != env.fallback {
-		t.Fatalf("account after release for removal = %d, want fallback %d", got, env.fallback)
-	}
-	if got := mappingState(); got != GroupMappingReleasing {
-		t.Fatalf("mapping state = %q, want releasing until the delete", got)
-	}
-	// If the uninstall fails, the next release (or the sweep) turns it off.
 	if err := env.resolver.ReleaseGroupMapping(t.Context(), env.installationID); err != nil {
 		t.Fatalf("release: %v", err)
 	}
-	if got := mappingState(); got != GroupMappingOff {
-		t.Fatalf("mapping state = %q, want off", got)
+	if got, _ := env.groupOf(t, jo.UserID); got != env.fallback {
+		t.Fatalf("account after the resumed release = %d, want fallback %d", got, env.fallback)
+	}
+	var state string
+	if err := env.pool.QueryRow(t.Context(), `SELECT state FROM plugin_auth_group_mappings WHERE plugin_installation_id = $1`, env.installationID).Scan(&state); err != nil || state != GroupMappingOff {
+		t.Fatalf("mapping state = %q, %v; want off", state, err)
+	}
+	if inUse() {
+		t.Fatal("a mapping that is off is in use")
 	}
 }
 

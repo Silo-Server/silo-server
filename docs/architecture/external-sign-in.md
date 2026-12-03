@@ -249,9 +249,12 @@ A binding write that leaves the installation an enabled primary provider
 (saving another, disabled binding) releases nothing. The mapping goes to `releasing`, so nothing assigns from it and saves that
 turn it on are refused. Each unpinned account linked to the installation then
 moves to the fallback group in its own short transaction, and the mapping
-goes to `off`. Uninstalling moves the accounts before the delete, since the
-delete removes the identities, and leaves the mapping `releasing` until the
-delete removes it. A release a crash interrupts is resumed by the next
+goes to `off`. The delete of an uninstall removes the identities, so when the
+mapping is on or releasing, the uninstall first disables the installation the
+way a disable does (the sign-in guard refuses removing the last provider
+before any account moves), then releases, then deletes. A failed release
+stops the uninstall with the installation disabled, and the sweep finishes
+the release. A release a crash interrupts is resumed by the next
 release or finished by the sweep, and a releasing mapping makes the hourly
 pass run. A mapping still `on` whose provider is no longer an enabled
 primary sign-in provider, because a path that doesn't release (declarative
