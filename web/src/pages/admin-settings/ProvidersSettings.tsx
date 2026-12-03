@@ -245,10 +245,11 @@ function SubtitleProviderTile({
     setApiKey(next);
   }
 
-  async function loadEditor() {
+  /** `status` stays up while the editor loads, e.g. the result of a save. */
+  async function loadEditor(status = "") {
     const generation = ++loadGeneration.current;
     setLoadingEditor(true);
-    setFeedback("");
+    setFeedback(status);
     try {
       const intent = captureProviderEditIntent(providerName, scope);
       const loaded = await getProviderEditor(intent);
@@ -279,7 +280,10 @@ function SubtitleProviderTile({
           if (!providerIntentActive(editor.intent)) return;
           resetDrafts();
           onTested(undefined);
-          setFeedback(providerSaveMessage(saved));
+          // The editor still holds the state and validator from before the
+          // save; reload them so the tile shows the stored account, the
+          // switch follows the saved value, and the next save is accepted.
+          void loadEditor(providerSaveMessage(saved));
         },
         onError: () => {
           if (!providerIntentActive(editor.intent)) return;
@@ -380,6 +384,7 @@ function SubtitleProviderTile({
               label={t("web.admin.settings.providers.subtitles.username")}
               value={username}
               onChange={handleUsernameChange}
+              autoComplete="off"
               description={
                 canonical.has_credentials
                   ? t("web.admin.settings.providers.subtitles.usernameKeep")

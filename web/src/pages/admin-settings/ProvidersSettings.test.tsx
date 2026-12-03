@@ -246,6 +246,75 @@ describe("ProvidersSettings", () => {
     );
   });
 
+  it("shows the saved account after connecting OpenSubtitles and keeps the tile usable", async () => {
+    let saved = false;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof fetch>().mockImplementation(
+        async () =>
+          new Response(
+            JSON.stringify({
+              provider_name: "opensubtitles",
+              enabled: saved,
+              has_api_key: false,
+              has_credentials: saved,
+            }),
+            {
+              headers: {
+                "Content-Type": "application/json",
+                ETag: saved ? '"after"' : '"before"',
+              },
+            },
+          ),
+      ),
+    );
+    mocks.updateProvider.mockImplementation((_vars, options) => {
+      saved = true;
+      options.onSuccess({
+        saved_revision: "2",
+        local_apply: "applied",
+        local_applied_revision: "2",
+      });
+    });
+    const user = userEvent.setup();
+    render(<ProvidersSettings />);
+    const panel = within(screen.getByRole("group", { name: "OpenSubtitles" }));
+    await user.click(panel.getByRole("button", { name: /Manage|Connect/ }));
+    await waitFor(() => expect(panel.getByLabelText("Username")).toBeEnabled());
+
+    // A browser must not fill the admin's Silo login into the provider account.
+    expect(panel.getByLabelText("Username")).toHaveAttribute("autocomplete", "off");
+    expect(panel.getByLabelText("Password")).toHaveAttribute("autocomplete", "new-password");
+
+    await user.type(panel.getByLabelText("Username"), "subs-user");
+    await user.type(panel.getByLabelText("Password"), "subs-pass");
+    await user.click(panel.getByRole("button", { name: "Save" }));
+
+    // The tile reloads what was saved: the account is stored, the provider is
+    // on, and the next Save carries the new validator instead of a stale one.
+    await waitFor(() => expect(panel.getByRole("button", { name: "Save" })).toBeEnabled());
+    expect(panel.getByText(/Settings saved and applied/)).toBeInTheDocument();
+    expect(panel.getByLabelText("Username")).toBeEnabled();
+    expect(panel.getByLabelText("Password")).toHaveAttribute("placeholder", "••••••••••••");
+    expect(panel.getByRole("switch", { name: "Enable OpenSubtitles" })).toBeChecked();
+    expect(panel.getByRole("switch", { name: "Enable OpenSubtitles" })).toBeEnabled();
+
+    // Test with nothing typed asks the server to use the stored account.
+    await user.click(panel.getByRole("button", { name: "Test connection" }));
+    expect(mocks.testProvider).toHaveBeenCalledWith(
+      { provider: "opensubtitles", config: { enabled: true, username: "", password: "" } },
+      expect.anything(),
+    );
+
+    await user.type(panel.getByLabelText("Password"), "rotated");
+    await user.type(panel.getByLabelText("Username"), "subs-user");
+    await user.click(panel.getByRole("button", { name: "Save" }));
+    expect(mocks.updateProvider).toHaveBeenLastCalledWith(
+      expect.objectContaining({ editor: expect.objectContaining({ etag: '"after"' }) }),
+      expect.anything(),
+    );
+  });
+
   it("keeps a first-connected provider off when the admin switched it off", async () => {
     const user = userEvent.setup();
     render(<ProvidersSettings />);
@@ -312,8 +381,9 @@ describe("ProvidersSettings", () => {
       },
       expect.anything(),
     );
+    // The outcome stays up while the tile reloads what was saved.
+    await waitFor(() => expect(within(panel).getByRole("button", { name: "Save" })).toBeEnabled());
     expect(within(panel).getByText(/Settings saved, but not applied/)).toBeInTheDocument();
-    expect(within(panel).getByRole("button", { name: "Save" })).toBeDisabled();
   });
 
   it("does not enable the subtitle editor when authority changes during canonical load", async () => {
