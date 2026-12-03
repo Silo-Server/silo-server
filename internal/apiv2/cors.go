@@ -38,7 +38,7 @@ var forwardingHeaders = map[string]bool{
 // the wildcard on every other answer, refusals included, so a page reads the
 // problem rather than an opaque network error. The headers do not depend on
 // the request's Origin, so a cache that ignores Vary serves them correctly.
-// Plugin mounts are left alone (a plugin answers for its own responses), and
+// Plugin mounts get no CORS (their pages run on the server's own origin), and
 // so are SameOrigin operations: without a granted preflight, a page on
 // another origin cannot send them JSON.
 func crossOrigin(sameOrigin func(path string) bool) func(http.Handler) http.Handler {

@@ -1138,9 +1138,10 @@ runs right after request ID and observation:
 - No answer carries `Access-Control-Allow-Credentials`. A browser therefore never sends cookies
   with a preflighted cross-origin request and never shows a page a response to one that carried
   them, so the plugin launch and OAuth handshake cookies authorize nothing cross-origin.
-- Dynamic plugin mounts (`/api/v2/plugin-content/plugins/...` and `.../plugin-assets/...`) are left
-  alone: a plugin answers for its own responses. That includes a sign-in provider's icon served
-  from its plugin's assets, which a page can show in an `<img>` but not read.
+- Dynamic plugin mounts (`/api/v2/plugin-content/plugins/...` and `.../plugin-assets/...`) carry no
+  CORS headers: plugin pages run on the server's own origin, and the plugin proxy forwards only a
+  few representation headers, so a plugin cannot add its own. A sign-in provider's icon served from
+  its plugin's assets can be shown in an `<img>` on another origin but not read.
 
 CORS is never an authorization mechanism. Native operations authorize by a credential the caller
 sends itself: a bearer token, an API key, or a signed URL. An operation that acts on what the

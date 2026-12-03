@@ -7526,7 +7526,7 @@ export interface paths {
     put?: never;
     /**
      * Create the first administrator account and open its session.
-     * @description Its preflight is not granted and its answers carry no CORS headers, so a page on another origin can neither send it JSON nor read the answer. A request whose Sec-Fetch-Site names another site is refused with 403 permission_denied before anything else is judged, and any body that is not JSON is refused with 415: a page someone visits cannot claim a server that has no administrator yet.
+     * @description Its preflight is not granted and its answers carry no CORS headers, so a page on another origin can neither send it JSON nor read the answer. A request whose Sec-Fetch-Site names another site is refused with 403 permission_denied before anything else is judged, and a body whose media type is not JSON is refused with 415: a page someone visits cannot claim a server that has no administrator yet.
      */
     post: operations["setupServer"];
     delete?: never;

@@ -61,10 +61,10 @@ func TestCrossOriginPagesReadEveryAnswer(t *testing.T) {
 }
 
 // Operations that act on what the request itself is, rather than on a
-// credential it carries, grant no CORS: a browser sends a page's JSON request
-// to them only from the server's own origin. A request whose Fetch Metadata
-// names another site is refused before anything else runs; native clients
-// send none.
+// credential it carries, grant no CORS: a page on another origin can neither
+// send them JSON nor read the answer. A request whose Fetch Metadata names
+// another site is refused before anything else runs; native clients send
+// none.
 func TestSameOriginOperationsRefuseOtherOrigins(t *testing.T) {
 	setup := `{"username":"admin","email":"admin@example.test","password":"correct horse battery staple","create_default_profile":true}`
 	link := `{"installation_id":"5","password":"right password"}`
