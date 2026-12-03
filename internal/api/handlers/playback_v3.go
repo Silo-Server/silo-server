@@ -4377,16 +4377,17 @@ func configureCopyRemuxTimelineV3(plan *playback.PlanV3, origin float64) {
 // reach. Planned from the start, it then gets the closed window too, so a
 // seek past the video's end isn't taken as local.
 //
-// A copy that kept FFmpeg's growing playlist, or a resume whose executor
-// didn't report its playlist's length (a node from before that), keeps the
-// open window configureCopyRemuxTimelineV3 gave it.
+// A copy that kept FFmpeg's growing playlist, or one whose executor didn't
+// report its playlist's length (a node from before that, whose playlist may
+// end before the runtime), keeps the open window configureCopyRemuxTimelineV3
+// gave it.
 func configurePlannedCopyTimelineV3(plan *playback.PlanV3, report keyframePlanV3) {
-	if plan == nil || !report.planned || plan.Delivery != playback.DeliveryRemuxHLSV3 {
+	if plan == nil || !report.planned || report.seconds <= 0 || plan.Delivery != playback.DeliveryRemuxHLSV3 {
 		return
 	}
 	runtime := plan.Source.DurationSeconds
-	if report.resume || report.seconds > 0 && runtime != nil && report.seconds+playback.DefaultSegmentDuration < *runtime {
-		if report.seconds <= 0 || plan.Timeline.SeekWindowStartSeconds == nil {
+	if report.resume || runtime != nil && report.seconds+playback.DefaultSegmentDuration < *runtime {
+		if plan.Timeline.SeekWindowStartSeconds == nil {
 			return
 		}
 		end := *plan.Timeline.SeekWindowStartSeconds + report.seconds

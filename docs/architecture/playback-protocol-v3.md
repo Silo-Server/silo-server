@@ -1290,11 +1290,12 @@ says so:
 | --- | --- |
 | From the source's start | `stream_origin`, `timeline_offset` 0, `player_start` the requested position, `can_seek_anywhere: true`, both `seek_window_*` absent, `seek_restoration: player_position`: the encoded VOD shape |
 | Resume (origin > 0) | `seek_window_start_seconds` the origin and `seek_window_end_seconds` the origin plus the playlist's length, `can_seek_anywhere: false`, `seek_restoration: source_position`: a seek inside the window is local, one before the origin reanchors |
+| From the source's start, but the playlist ends more than a segment before the source's runtime (another track runs on past the video) | The resume shape, with the window from 0 to the playlist's length |
 | Not planned | The open window above |
 
-A resume's window needs the playlist's length, which a transcode node reports
-as `keyframe_plan_seconds`; a resume on a node that predates the field keeps
-the open window. The subtitle rendition's `X-TIMESTAMP-MAP` follows the planned
+Both shapes need the playlist's length, which a transcode node reports as
+`keyframe_plan_seconds`; a copy on a node that predates the field keeps the
+open window. The subtitle rendition's `X-TIMESTAMP-MAP` follows the planned
 segments' timeline, including the B-frame delay a run from the source's start
 carries, since its origin is read from a served segment.
 

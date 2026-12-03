@@ -38,6 +38,10 @@ func TestConfigurePlannedCopyTimeline(t *testing.T) {
 			want: want{start: &origin, end: &end, restore: "source_position"}},
 		"resume of an older node": {origin: origin, report: keyframePlanV3{planned: true, resume: true},
 			want: want{start: &origin, restore: "source_position"}},
+		// A node from before keyframe_plan_seconds can't say whether its
+		// playlist reaches the runtime.
+		"from the start on an older node": {runtime: 3392, report: keyframePlanV3{planned: true},
+			want: want{start: &zero, restore: "source_position"}},
 		"FFmpeg's playlist": {origin: origin, report: keyframePlanV3{},
 			want: want{start: &origin, restore: "source_position"}},
 	} {

@@ -74,8 +74,8 @@ refuses a node that answers the move without `keyframe_planned`, as it refuses
 one that drops another attestation: such a node serves FFmpeg's playlist under
 the planned one the player holds. Older nodes ignore the request field and
 omit the response field. The start response also reports the planned
-playlist's length in seconds as `keyframe_plan_seconds`, which the API
-publishes as a planned resume's seek window
+playlist's length in seconds as `keyframe_plan_seconds`. The API publishes a
+planned copy as seekable only when the node reports it
 ([protocol v3](architecture/playback-protocol-v3.md)).
 
 `playback.copy_keyframe_playlist` covers copies packaged as fMP4. A second
