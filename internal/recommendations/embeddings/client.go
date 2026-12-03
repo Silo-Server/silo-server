@@ -73,8 +73,9 @@ func (c *Client) SetUsageRecorder(r usage.Recorder) {
 }
 
 // recordUsage files one 200 reply. Embedding models bill input only. Like
-// the chat client, a reply counts when Silo could use it or the provider
-// reported usage for it; a refusal inside a 200 bills nothing.
+// the chat client, a reply counts when Silo could use it (usable: its vectors
+// passed every check) or the provider reported usage for it; a refusal or
+// rejected reply without usage bills nothing.
 func (c *Client) recordUsage(ctx context.Context, providerID string, inputTokens int64, usable bool) {
 	if c.usage == nil || (!usable && inputTokens == 0) {
 		return
@@ -331,24 +332,32 @@ func (c *Client) embedOpenAI(ctx context.Context, texts []string) ([][]float32, 
 	defer resp.Body.Close()
 
 	var embResp embeddingResponse
-	err = json.NewDecoder(resp.Body).Decode(&embResp)
-	c.recordUsage(ctx, cred.providerID, embResp.Usage.PromptTokens, err == nil && len(embResp.Data) == len(texts))
+	results, err := embResp.read(resp.Body, len(texts))
+	c.recordUsage(ctx, cred.providerID, embResp.Usage.PromptTokens, err == nil)
 	if err != nil {
+		return nil, err
+	}
+	return results, nil
+}
+
+// read decodes an OpenAI-compatible reply into r and returns one checked
+// vector per input. r keeps the reported usage when the vectors are rejected.
+func (r *embeddingResponse) read(body io.Reader, inputs int) ([][]float32, error) {
+	if err := json.NewDecoder(body).Decode(r); err != nil {
 		return nil, fmt.Errorf("decode embedding response: %w", err)
 	}
-
-	if len(embResp.Data) != len(texts) {
-		return nil, fmt.Errorf("embedding API returned %d vectors for %d inputs", len(embResp.Data), len(texts))
+	if len(r.Data) != inputs {
+		return nil, fmt.Errorf("embedding API returned %d vectors for %d inputs", len(r.Data), inputs)
 	}
-	results := make([][]float32, len(texts))
-	filled := make([]bool, len(texts))
-	for i, d := range embResp.Data {
+	results := make([][]float32, inputs)
+	filled := make([]bool, inputs)
+	for i, d := range r.Data {
 		index := i
 		if d.Index != nil {
 			index = *d.Index
 		}
 		if index < 0 || index >= len(results) || filled[index] {
-			return nil, fmt.Errorf("embedding API returned an invalid or repeated index %d for %d inputs", index, len(texts))
+			return nil, fmt.Errorf("embedding API returned an invalid or repeated index %d for %d inputs", index, inputs)
 		}
 		results[index] = d.Embedding
 		filled[index] = true
@@ -446,18 +455,26 @@ func (c *Client) embedGemini(ctx context.Context, texts []string) ([][]float32, 
 	defer resp.Body.Close()
 
 	var gresp geminiEmbedResponse
-	err = json.NewDecoder(resp.Body).Decode(&gresp)
+	results, err := gresp.read(resp.Body, len(texts))
 	// Older batchEmbedContents responses carry no usageMetadata and record 0.
-	c.recordUsage(ctx, cred.providerID, gresp.UsageMetadata.PromptTokenCount, err == nil && len(gresp.Embeddings) == len(texts))
+	c.recordUsage(ctx, cred.providerID, gresp.UsageMetadata.PromptTokenCount, err == nil)
 	if err != nil {
+		return nil, err
+	}
+	return results, nil
+}
+
+// read decodes a batchEmbedContents reply into r and returns one checked
+// vector per input. r keeps the reported usage when the vectors are rejected.
+func (r *geminiEmbedResponse) read(body io.Reader, inputs int) ([][]float32, error) {
+	if err := json.NewDecoder(body).Decode(r); err != nil {
 		return nil, fmt.Errorf("decode gemini embedding response: %w", err)
 	}
-
-	if len(gresp.Embeddings) != len(texts) {
-		return nil, fmt.Errorf("gemini embedding API returned %d vectors for %d inputs", len(gresp.Embeddings), len(texts))
+	if len(r.Embeddings) != inputs {
+		return nil, fmt.Errorf("gemini embedding API returned %d vectors for %d inputs", len(r.Embeddings), inputs)
 	}
-	results := make([][]float32, len(texts))
-	for i, emb := range gresp.Embeddings {
+	results := make([][]float32, inputs)
+	for i, emb := range r.Embeddings {
 		results[i] = emb.Values
 	}
 	if err := checkVectors(results); err != nil {

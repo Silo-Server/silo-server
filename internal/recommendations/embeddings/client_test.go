@@ -314,6 +314,34 @@ func TestEmbedRecordsUsage(t *testing.T) {
 			want:    want(42),
 		},
 		{
+			// An empty vector is rejected after the count matches; unbilled, it
+			// is not counted, and billed, the provider's tokens are kept.
+			name:    "OpenAI-compatible empty vector without usage",
+			baseURL: "https://api.example.test/v1",
+			body:    `{"data":[{"embedding":[],"index":0}]}`,
+			wantErr: true,
+		},
+		{
+			name:    "OpenAI-compatible empty vector with usage",
+			baseURL: "https://api.example.test/v1",
+			body:    `{"data":[{"embedding":[],"index":0}],"usage":{"prompt_tokens":5}}`,
+			wantErr: true,
+			want:    want(5),
+		},
+		{
+			name:    "Gemini empty vector without usage",
+			baseURL: "https://generativelanguage.googleapis.com",
+			body:    `{"embeddings":[{"values":[]}]}`,
+			wantErr: true,
+		},
+		{
+			name:    "Gemini empty vector with usage",
+			baseURL: "https://generativelanguage.googleapis.com",
+			body:    `{"embeddings":[{"values":[]}],"usageMetadata":{"promptTokenCount":5}}`,
+			wantErr: true,
+			want:    want(5),
+		},
+		{
 			name:    "Gemini with usage metadata",
 			baseURL: "https://generativelanguage.googleapis.com",
 			body:    `{"embeddings":[{"values":[0.1,0.2]}],"usageMetadata":{"promptTokenCount":17}}`,
