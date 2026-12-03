@@ -79,9 +79,9 @@ func (h *SectionHandler) ResolveAccountProfileSectionSettings(ctx context.Contex
 
 // SaveAccountProfileOverrides is SaveProfileOverrides for a profile of any
 // account, audited. The recipe gate checks the owning account's role, not the
-// administrator's: the profile re-saves the whole set on its next change, so a
-// section it could not save itself would fail every later save it makes.
-func (h *SectionHandler) SaveAccountProfileOverrides(ctx context.Context, q SectionOverridesQuery, writes []SectionOverrideWrite) error {
+// administrator's: the profile can send any saved row again on a later save, so
+// a section it could not save itself would fail that save.
+func (h *SectionHandler) SaveAccountProfileOverrides(ctx context.Context, q SectionOverridesQuery, listed []string, writes []SectionOverrideWrite) error {
 	if err := h.requireAccountPage(ctx, q); err != nil {
 		return err
 	}
@@ -89,7 +89,7 @@ func (h *SectionHandler) SaveAccountProfileOverrides(ctx context.Context, q Sect
 	if err != nil {
 		return err
 	}
-	if err := h.saveProfileOverrides(ctx, q, writes, ownerIsAdmin); err != nil {
+	if err := h.saveProfileOverrides(ctx, q, listed, writes, ownerIsAdmin); err != nil {
 		return err
 	}
 	auditProfileSections(ctx, settingsAuditActionSet, q)

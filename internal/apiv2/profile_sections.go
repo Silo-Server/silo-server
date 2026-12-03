@@ -95,10 +95,13 @@ type SectionOverrideWrite struct {
 	UserTitle       *string       `json:"user_title,omitempty" nullable:"false" maxLength:"200" example:"Hidden gems"`
 }
 
-// SectionOverrideSet is the replaceProfileSectionOverrides body: the whole
-// override set for the addressed page. An empty array clears it.
+// SectionOverrideSet is the replaceProfileSectionOverrides body: the override
+// set for the addressed page. Without listed_ids it is the whole set and an
+// empty array clears it; with listed_ids it replaces only the rows the editor
+// listed and the rows it names.
 type SectionOverrideSet struct {
-	Overrides []SectionOverrideWrite `json:"overrides" doc:"The page's complete override set; replaces what was saved" maxItems:"500"`
+	Overrides []SectionOverrideWrite `json:"overrides" doc:"The page's override set. Without listed_ids it is the complete set and replaces what was saved; with listed_ids it replaces only the saved overrides of the listed rows and of the rows it names, and every other saved override stays" maxItems:"500"`
+	ListedIDs []string               `json:"listed_ids,omitempty" nullable:"false" maxItems:"5000" maxLength:"128" doc:"The id of every row the editor showed (an admin row's section id, a profile-built row's override id) plus every profile-built row it deleted. A save that lists them keeps the saved override of every row it neither lists nor names, so a row the editor could not see survives. Absent: the save replaces the whole page. A save that would keep rows and exceed 500 entries after the merge is refused with out_of_range, and a write that reuses the id of a row the save keeps is refused with duplicate" example:"[\"s-continue-watching\",\"c6b0f2a8-1a3e-4d55-9a6f-0b7e6c1d2f30\"]"`
 }
 
 // SectionOverridesScopeInput addresses one override set.
@@ -151,6 +154,7 @@ type ProfileSectionSettingCollectionOutput struct {
 type ProfileSectionFlags struct {
 	AllowProfileCustomSections bool `json:"allow_profile_custom_sections" doc:"Deprecated; always true. Profiles may always add rule rows (custom_filter). Whether a profile that is not an admin may add a new row of a recipe is that recipe's admin_only in listSectionRecipes; follow it instead of this flag. Kept for clients that still read it." example:"true" deprecated:"true"`
 	HomeLayoutBaseline         bool `json:"home_layout_baseline" doc:"True when this server serves getProfileSectionBaseline, so a home layout export can record the server's rows and an import on this server can offer to hide rows added since." example:"true"`
+	ScopedOverrideReplace      bool `json:"scoped_override_replace" doc:"Always true. This server accepts listed_ids on replaceProfileSectionOverrides and replaceAdminUserProfileSectionOverrides, which replaces only the listed and named rows." example:"true"`
 }
 
 // ProfileSectionFlagsOutput is the getProfileSectionFlags response.
@@ -327,7 +331,7 @@ func (reg *Registry) replaceProfileSectionOverrides(ctx context.Context, in *Sec
 	if p != nil {
 		return nil, p
 	}
-	if err := reg.deps.ProfileSections.SaveProfileOverrides(ctx, q, writes); err != nil {
+	if err := reg.deps.ProfileSections.SaveProfileOverrides(ctx, q, in.Body.ListedIDs, writes); err != nil {
 		return nil, sectionProblem(err)
 	}
 	return nil, nil
@@ -424,6 +428,7 @@ func (reg *Registry) getProfileSectionFlags(context.Context, *struct{}) (*Profil
 	return &ProfileSectionFlagsOutput{Body: ProfileSectionFlags{
 		AllowProfileCustomSections: true,
 		HomeLayoutBaseline:         reg.deps.ProfileSections != nil && len(reg.deps.CursorSecret) > 0,
+		ScopedOverrideReplace:      true,
 	}}, nil
 }
 
@@ -497,14 +502,21 @@ func baselineSectionToken(secret []byte, profileID, scope, libraryID, sectionID 
 }
 
 // sectionProblem maps the v1 decision onto problem types: a rejected recipe
-// or config is a validation failure at the override set, and the
-// custom-sections refusal keeps its 403.
+// or config is a validation failure at the override set, a scoped save the
+// merge refused reports its own code there, and the custom-sections refusal
+// keeps its 403. The messages name no rejected value.
 func sectionProblem(err error) *Problem {
 	apiErr, ok := err.(*handlers.APIError) //nolint:errorlint // SaveProfileOverrides returns the value directly
 	if !ok {
 		return serviceProblem(err)
 	}
 	switch {
+	case apiErr.Code == "override_id_in_use":
+		return NewProblem(TypeValidationFailed, "The request did not pass validation; see errors.").
+			WithErrors(ProblemError{Location: locationOverrides, Code: codeDuplicate, Detail: apiErr.Message})
+	case apiErr.Code == "override_limit":
+		return NewProblem(TypeValidationFailed, "The request did not pass validation; see errors.").
+			WithErrors(ProblemError{Location: locationOverrides, Code: codeOutOfRange, Detail: apiErr.Message})
 	case apiErr.Status == http.StatusBadRequest:
 		return NewProblem(TypeValidationFailed, "The request did not pass validation; see errors.").
 			WithErrors(ProblemError{Location: locationOverrides, Code: codeInvalid, Detail: apiErr.Message})
