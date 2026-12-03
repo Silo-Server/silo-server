@@ -261,6 +261,11 @@ func (a *Analyzer) analyzeCreditsGroup(ctx context.Context, group candidateGroup
 			}
 			continue
 		}
+		// A cut to the roll is where the credits really begin; the tail
+		// keyframes are already measured, so this costs no decode.
+		if tail := inputs.tails[candidate.FileID]; tail != nil {
+			segment = a.snapCreditsStart(candidate, segment, tail.Frames)
+		}
 		found++
 		if !a.patchCredits(ctx, candidate, segment, &summary) {
 			continue

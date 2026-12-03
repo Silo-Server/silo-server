@@ -31,6 +31,9 @@ type Analyzer struct {
 	// tailSampler runs credits tail passes. Nil leaves credits to chapters
 	// and audio.
 	tailSampler creditsTailSampler
+	// frameSampler measures the picture around a placed edge, which snapping
+	// moves onto the cut. Nil leaves edges where the comparison placed them.
+	frameSampler frameSampler
 	// movieSampler runs movie tail passes. Nil leaves movie credits to
 	// chapters.
 	movieSampler movieTailSampler
@@ -131,6 +134,7 @@ func NewAnalyzer(repo *Repository, config Config, logger *slog.Logger) *Analyzer
 		repo:         repo,
 		extractor:    extractor,
 		tailSampler:  extractor,
+		frameSampler: extractor,
 		movieSampler: extractor,
 		hardware:     extractor.hardware,
 		refiner:      NewSilenceBoundaryRefiner(config),
@@ -891,6 +895,10 @@ func (a *Analyzer) processChapterCandidates(ctx context.Context, candidates []Ca
 			remaining = append(remaining, candidate)
 			continue
 		}
+		// The comparison places an edge where the sound changes, a fraction
+		// of a second from the picture's cut. Snap it onto the release's
+		// chapter or onto the one cut in reach; an ambiguous edge stays.
+		segment = a.snapIntroEdges(ctx, candidate, segment)
 		applied, patchErr := a.repo.PatchMarker(ctx, MarkerPatch{
 			Kind:         kindIntro,
 			ExpectedFile: candidate.expectedFile(),
@@ -1543,6 +1551,10 @@ func (a *Analyzer) analyzeGroup(ctx context.Context, group candidateGroup, opts 
 			}
 			continue
 		}
+		// The comparison places an edge where the sound changes, a fraction
+		// of a second from the picture's cut. Snap it onto the release's
+		// chapter or onto the one cut in reach; an ambiguous edge stays.
+		segment = a.snapIntroEdges(ctx, candidate, segment)
 		applied, patchErr := a.repo.PatchMarker(ctx, MarkerPatch{
 			Kind:         kindIntro,
 			ExpectedFile: candidate.expectedFile(),
