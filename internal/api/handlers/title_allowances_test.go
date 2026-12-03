@@ -81,22 +81,24 @@ func (s *memoryAllowances) AllowTitles(_ context.Context, _ userstore.AllowanceM
 }
 
 // libraryScopes resolves every profile to one library, and the kid to a PG
-// ceiling.
+// ceiling that also hides the "gore" tag.
 type libraryScopes struct{ libraries map[string][]int }
 
 func (s libraryScopes) Resolve(_ context.Context, in access.ResolveInput) (access.Scope, error) {
 	scope := access.Scope{ProfileID: in.ProfileID, AllowedLibraryIDs: s.libraries[in.ProfileID]}
 	if in.ProfileID == "kid" {
 		scope.MaxContentRating = "PG"
+		scope.MaturityLimits = scope.WithExcludedTags([]string{"gore"})
 	}
 	return scope, nil
 }
 
-// libraryItemRepo is a markItemRepo that answers access by library and by an
-// "R" rating the PG ceiling hides.
+// libraryItemRepo is a markItemRepo that answers access by library, by an
+// "R" rating the PG ceiling hides, and by excluded tags.
 type libraryItemRepo struct {
 	markItemRepo
 	library map[string]int
+	tags    map[string][]string
 }
 
 func (r libraryItemRepo) EnsureAccessible(ctx context.Context, id string, filter catalog.AccessFilter) error {
@@ -114,6 +116,11 @@ func (r libraryItemRepo) EnsureAccessible(ctx context.Context, id string, filter
 	}
 	if filter.MaxContentRating != "" && r.items[id].ContentRating == "R" {
 		return catalog.ErrItemNotFound
+	}
+	for _, tag := range r.tags[id] {
+		if slices.Contains(access.TagKeys(filter.ExcludedTags), access.TagKey(tag)) {
+			return catalog.ErrItemNotFound
+		}
 	}
 	return nil
 }
@@ -148,9 +155,11 @@ func TestTitleAllowanceAuthority(t *testing.T) {
 			"movie:r":       {ContentID: "movie:r", Type: "movie", ContentRating: "R"},
 			"movie:pg":      {ContentID: "movie:pg", Type: "movie", ContentRating: "PG"},
 			"movie:other":   {ContentID: "movie:other", Type: "movie", ContentRating: "R"},
+			"movie:gore":    {ContentID: "movie:gore", Type: "movie", ContentRating: "PG"},
 			"episode:r-1x1": {ContentID: "episode:r-1x1", Type: "episode", ContentRating: "R"},
 		}},
-		library: map[string]int{"movie:r": 1, "movie:pg": 1, "movie:other": 2, "episode:r-1x1": 1},
+		library: map[string]int{"movie:r": 1, "movie:pg": 1, "movie:other": 2, "movie:gore": 1, "episode:r-1x1": 1},
+		tags:    map[string][]string{"movie:gore": {"Gore"}},
 	}
 	h := NewTitleAllowanceHandler(
 		NewPersonalDataHandler(testUserStoreProvider{store: base}, repo),
@@ -197,7 +206,7 @@ func TestTitleAllowanceAuthority(t *testing.T) {
 	}
 
 	states := map[string]map[string]string{}
-	for _, item := range []string{"movie:r", "movie:pg", "movie:other"} {
+	for _, item := range []string{"movie:r", "movie:pg", "movie:other", "movie:gore"} {
 		got, err := h.TitleAllowanceStates(ctx, actor("parent"), item)
 		if err != nil {
 			t.Fatalf("states(%s): %v", item, err)
@@ -211,6 +220,8 @@ func TestTitleAllowanceAuthority(t *testing.T) {
 		"movie:r":     {"kid": AllowanceStateAllowed, "teen": AllowanceStateWithinLimits},
 		"movie:pg":    {"kid": AllowanceStateWithinLimits, "teen": AllowanceStateWithinLimits},
 		"movie:other": {"kid": AllowanceStateNoLibraryAccess, "teen": AllowanceStateWithinLimits},
+		// An allowance never lifts a tag, so the title page offers none.
+		"movie:gore": {"kid": AllowanceStateHiddenByTag, "teen": AllowanceStateWithinLimits},
 	}
 	for item, byProfile := range want {
 		for profile, state := range byProfile {

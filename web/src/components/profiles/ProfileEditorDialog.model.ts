@@ -28,6 +28,8 @@ export interface ProfileEditorDialogProps {
   requireAdvisoryAgeSupported?: boolean;
   /** The server accepts `requests_allowed`; hides the switch when false. */
   requestsAllowedSupported?: boolean;
+  /** The server accepts `excluded_tags`; hides the tag card when false. */
+  excludedTagsSupported?: boolean;
   /**
    * Creates the profile and uploads its avatar as this profile instead of the
    * active one, as Who's watching does for the verified primary profile.
@@ -54,6 +56,7 @@ export interface ValidationErrors {
   name?: string;
   pin?: string;
   libraries?: string;
+  excludedTags?: string;
 }
 
 export const ANY_CONTENT_RATING_VALUE = "__any_content__";

@@ -56,6 +56,7 @@ export default function ProfilesSettings() {
     maxAdvisoryAgeSupported,
     requireAdvisoryAgeSupported,
     requestsAllowedSupported,
+    excludedTagsSupported,
     maxProfiles,
   } = useProfiles();
   const { data: libraries = [], isLoading: librariesLoading } = useAvailableUserLibraries({
@@ -261,6 +262,7 @@ export default function ProfilesSettings() {
         advisoryAgeSupported={maxAdvisoryAgeSupported}
         requireAdvisoryAgeSupported={requireAdvisoryAgeSupported}
         requestsAllowedSupported={requestsAllowedSupported}
+        excludedTagsSupported={excludedTagsSupported}
         onOpenChange={(open) => {
           setEditorOpen(open);
           if (!open) {

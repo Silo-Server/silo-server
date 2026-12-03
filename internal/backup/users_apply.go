@@ -552,7 +552,8 @@ func (a *applier) createProfile(ctx context.Context, tx pgx.Tx, doc *UserDocumen
 	primary, err := pgstore.CreateRestoredProfileInTx(ctx, tx, plan.localID, pgstore.RestoredProfile{
 		ID: id, Name: e.Name, Avatar: avatar, IsPrimary: e.IsPrimary, PINHash: e.PINHash, IsChild: e.IsChild,
 		MaxContentRating: e.MaxContentRating, MaxAdvisoryAge: e.MaxAdvisoryAge, RequireAdvisoryAge: e.RequireAdvisoryAge,
-		RequestsBlocked: e.RequestsBlocked, LibraryRestrictionsEnabled: e.LibraryRestrictionsEnabled, AllowedLibraryIDs: pp.allowed, MaxPlaybackQuality: e.MaxPlaybackQuality,
+		RequestsBlocked: e.RequestsBlocked, ExcludedTags: restoredExcludedTags(e.ExcludedTags),
+		LibraryRestrictionsEnabled: e.LibraryRestrictionsEnabled, AllowedLibraryIDs: pp.allowed, MaxPlaybackQuality: e.MaxPlaybackQuality,
 	})
 	if err != nil {
 		return false, err
@@ -659,4 +660,14 @@ func (a *applier) lookUpPluginInstallation(ctx context.Context, q queryer, insta
 	}
 	local, err := strconv.Atoi(ids[0])
 	return local, err == nil
+}
+
+// restoredExcludedTags is a backed-up profile's excluded tags as this server
+// stores them. A list past the tag bounds still restores whole, one entry per
+// tag: dropping a tag would show the titles it hides.
+func restoredExcludedTags(tags []string) []string {
+	if out, ok := access.NormalizeTags(tags); ok {
+		return out
+	}
+	return access.TagKeys(tags)
 }

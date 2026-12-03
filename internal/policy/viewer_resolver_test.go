@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -40,7 +41,20 @@ func TestViewerResolverParityWithLegacyResolver(t *testing.T) {
 		wantMaxAdvisoryAge int
 		// wantRequireAdvisory pins the strict flag the same way.
 		wantRequireAdvisory bool
+		// wantExcludedTags pins the excluded tags, as TagKeys, the same way.
+		wantExcludedTags []string
 	}{
+		{
+			name: "profile excludes custom tags",
+			user: &models.User{ID: 1, AccessPolicyRevision: 5},
+			profile: &userstore.Profile{
+				ID:           "prof-1",
+				ExcludedTags: []string{"Late night", "Gore"},
+			},
+			input:            access.ResolveInput{UserID: 1, SessionID: "sess-1", ProfileID: "prof-1"},
+			wantNilAllowed:   true,
+			wantExcludedTags: []string{"Gore", "Late night"},
+		},
 		{
 			// Hidden libraries are profile-scoped, so a request without a
 			// profile hides nothing; the frozen legacy account value the
@@ -378,6 +392,9 @@ func TestViewerResolverParityWithLegacyResolver(t *testing.T) {
 			}
 			if policyScope.RequireAdvisoryAge != tt.wantRequireAdvisory {
 				t.Fatalf("RequireAdvisoryAge = %v, want %v", policyScope.RequireAdvisoryAge, tt.wantRequireAdvisory)
+			}
+			if !slices.Equal(policyScope.ExcludedTags, tt.wantExcludedTags) {
+				t.Fatalf("ExcludedTags = %v, want %v", policyScope.ExcludedTags, tt.wantExcludedTags)
 			}
 			if policyScope.PreferredMetadataLanguage != tt.wantMetadataLang {
 				t.Fatalf("PreferredMetadataLanguage = %q, want %q", policyScope.PreferredMetadataLanguage, tt.wantMetadataLang)

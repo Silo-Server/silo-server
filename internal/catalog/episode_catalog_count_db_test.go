@@ -56,6 +56,10 @@ func TestEpisodeCatalogCountsMatchCursorPagesPostgres(t *testing.T) {
 			a.MaturityLimits = access.MaturityLimits{MaxContentRating: "TV-14"}
 			return a
 		}, want: 3},
+		{name: "unwatched excluded tag", rules: unwatched, access: func(a AccessFilter) AccessFilter {
+			a.MaturityLimits = access.MaturityLimits{ExcludedTags: []string{"gore"}}
+			return a
+		}, want: 3},
 		{name: "unwatched disabled library", rules: unwatched, access: func(a AccessFilter) AccessFilter { a.DisabledLibraryIDs = []int{disabled}; return a }, want: 5},
 		{name: "episodes excluded", rules: unwatched, access: func(a AccessFilter) AccessFilter { a.ExcludedMediaTypes = []string{"episode"}; return a }, want: 0},
 		{name: "audio language", rules: []QueryRule{{Field: "audio_language", Op: "is", Value: "EN"}}, want: 1},
@@ -141,6 +145,10 @@ func seedEpisodeCountLibrary(t *testing.T, pool *pgxpool.Pool) episodeCountLibra
 		if _, err := pool.Exec(ctx, `INSERT INTO media_item_libraries(content_id,media_folder_id) VALUES($1,$2)`, parent.id, parent.folder); err != nil {
 			t.Fatal(err)
 		}
+	}
+	// Only bravo carries the tag, so excluding it hides bravo's episodes.
+	if _, err := pool.Exec(ctx, `UPDATE media_items SET custom_tags=ARRAY['Gore'] WHERE content_id=$1`, bravo); err != nil {
+		t.Fatal(err)
 	}
 	id := func(title string) string { return prefix + "-" + title }
 	for i, episode := range []struct {

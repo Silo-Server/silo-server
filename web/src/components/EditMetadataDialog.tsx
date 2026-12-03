@@ -20,6 +20,7 @@ import {
   type UpdateItemMetadataRequest,
 } from "@/hooks/queries/items";
 import { useEpisodeOrder } from "@/hooks/queries/episodeOrder";
+import { useCatalogCustomTags } from "@/hooks/queries/customTags";
 import { useIsActingAdmin } from "@/hooks/useIsActingAdmin";
 import { useReportUnsavedChanges } from "@/hooks/useUnsavedChanges";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
@@ -183,6 +184,9 @@ function EditMetadataForm({
   // Seasons order by number, so a sort title would do nothing.
   const ownsSortTitle = item.type !== "season";
   const fieldLockMap = FIELD_LOCK_MAPS[item.type];
+  // Movies and series carry custom tags, which no provider writes, so they
+  // have no lock. The tags already in use are the suggestions.
+  const hasCustomTags = item.type === "movie" || item.type === "series";
   // An audiobook's fields mostly come from its file tags, which no provider
   // supplies, so a reset would empty them rather than restore them.
   const canResetToProvider = fieldLockMap !== undefined && item.type !== "audiobook";
@@ -256,6 +260,8 @@ function EditMetadataForm({
       data.networks = form.networks;
     if (JSON.stringify(form.countries) !== JSON.stringify(originalForm.countries))
       data.countries = form.countries;
+    if (JSON.stringify(form.custom_tags) !== JSON.stringify(originalForm.custom_tags))
+      data.custom_tags = form.custom_tags;
     if (form.release_date !== originalForm.release_date)
       data.release_date = form.release_date || null;
     if (form.first_air_date !== originalForm.first_air_date)
@@ -930,6 +936,21 @@ function EditMetadataForm({
                         />
                       )}
                     </FieldRow>
+
+                    {hasCustomTags && (
+                      <FieldRow
+                        label={t("web.item.editMetadata.customTags")}
+                        hint={t("web.item.editMetadata.customTagsHint")}
+                      >
+                        {(id) => (
+                          <CustomTagsInput
+                            id={id}
+                            value={form.custom_tags}
+                            onChange={(v) => setField("custom_tags", v)}
+                          />
+                        )}
+                      </FieldRow>
+                    )}
                   </div>
                 )}
 
@@ -1050,12 +1071,39 @@ function EditMetadataForm({
 
 // The row gives its control an id, so the label names the control and
 // clicking the label focuses it.
+/** The custom tags field, offering the tags already in use; it asks for them only when shown. */
+function CustomTagsInput({
+  id,
+  value,
+  onChange,
+}: {
+  id: string;
+  value: string[];
+  onChange: (tags: string[]) => void;
+}) {
+  const t = useT();
+  const inUse = useCatalogCustomTags();
+  const suggestions = useMemo(() => (inUse.data ?? []).map((c) => c.tag), [inUse.data]);
+  return (
+    <TagInput
+      id={id}
+      value={value}
+      onChange={onChange}
+      placeholder={t("web.item.editMetadata.addCustomTag")}
+      suggestions={suggestions}
+      suggestionsLabel={t("web.item.editMetadata.customTags")}
+    />
+  );
+}
+
 function FieldRow({
   label,
+  hint,
   lockIcon,
   children,
 }: {
   label: string;
+  hint?: string;
   lockIcon?: (label: string) => React.ReactNode;
   children: (id: string) => React.ReactNode;
 }) {
@@ -1069,6 +1117,7 @@ function FieldRow({
         {lockIcon?.(label)}
       </div>
       {children(id)}
+      {hint && <p className="text-muted-foreground mt-1.5 text-xs">{hint}</p>}
     </div>
   );
 }

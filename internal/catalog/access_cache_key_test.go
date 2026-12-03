@@ -91,6 +91,17 @@ func TestAccessScopeCacheKeyCoversEveryMaturityLimit(t *testing.T) {
 		scopeKey(AccessFilter{MaturityLimits: access.MaturityLimits{MaxAdvisoryAge: 13}}) {
 		t.Error("advisory limits 10 and 13 must key separately")
 	}
+	// Tags are free text: a separator inside one tag must not key like two
+	// tags, while spellings of one tag render the same SQL and share a key.
+	tags := func(tags ...string) string {
+		return scopeKey(AccessFilter{MaturityLimits: access.MaturityLimits{ExcludedTags: tags}})
+	}
+	if tags("a,b") == tags("a", "b") || tags("a|excludedtypes=movie") == tags("a") {
+		t.Error("a tag holding a key separator collides with another scope")
+	}
+	if tags("Gore", "Late night") != tags(" late  NIGHT ", "gore") {
+		t.Error("spellings of the same tags must share a key")
+	}
 }
 
 type namedMaturityLimits struct {

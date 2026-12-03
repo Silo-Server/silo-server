@@ -345,6 +345,7 @@ function ProfileEditor({
         advisoryAgeSupported={server.maxAdvisoryAgeSupported}
         requireAdvisoryAgeSupported={server.requireAdvisoryAgeSupported}
         requestsAllowedSupported={server.requestsAllowedSupported}
+        excludedTagsSupported={server.excludedTagsSupported}
         save={save}
         className={TOUCH_TARGETS}
         onOpenChange={(next) => {

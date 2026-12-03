@@ -253,6 +253,31 @@ describe("profile-management", () => {
     );
   });
 
+  it("carries excluded tags through drafts, requests and the summary", () => {
+    const supported = { excludedTagsSupported: true };
+    expect(createProfileDraft(makeProfile()).excludedTagsEnabled).toBe(false);
+
+    const hiding = createProfileDraft(makeProfile({ excluded_tags: ["Gore", "Scary"] }));
+    expect(hiding.excludedTagsEnabled).toBe(true);
+    expect(buildProfileUpdateFromDraft(hiding, supported).excluded_tags).toEqual(["Gore", "Scary"]);
+    // Switched off, the tags stay in the draft and the update clears them.
+    const off = { ...hiding, excludedTagsEnabled: false };
+    expect(off.excludedTags).toEqual(["Gore", "Scary"]);
+    expect(buildProfileUpdateFromDraft(off, supported).excluded_tags).toEqual([]);
+    expect(
+      buildProfileRequestFromDraft({ ...hiding, name: "Teen" }, supported).excluded_tags,
+    ).toEqual(["Gore", "Scary"]);
+    expect(
+      "excluded_tags" in buildProfileRequestFromDraft({ ...off, name: "Teen" }, supported),
+    ).toBe(false);
+    // Never sent to a server that does not accept it.
+    expect("excluded_tags" in buildProfileUpdateFromDraft(hiding)).toBe(false);
+
+    expect(buildProfileAccessSummary(makeProfile({ excluded_tags: ["Gore", "Scary"] })).text).toBe(
+      "Any content · All libraries · Any quality · Hides 2 tags",
+    );
+  });
+
   it("turns requests off with the kids preset unless set by hand", () => {
     const kids = applyKidsPreset(createProfileDraft(), {
       contentRatingTouched: false,

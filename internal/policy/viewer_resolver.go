@@ -328,9 +328,12 @@ func (r *ViewerResolver) ResolveFacts(ctx context.Context, input access.ResolveI
 	requireAdvisory := profile != nil && profile.RequireAdvisoryAge && decision.MaxAdvisoryAge > 0
 
 	var pinRevision int64
-	var allowedTitles []string
+	var allowedTitles, excludedTags []string
 	if profile != nil {
 		pinRevision = profile.PINRevision
+		// Read off the profile like RequireAdvisoryAge: excluding a tag only
+		// ever hides more, so no policy override needs to loosen it.
+		excludedTags = profile.ExcludedTags
 		// A household's allowances lift the profile's own limits only. When
 		// a custom scope policy tightens them, the administrator's limit
 		// wins and no allowance applies.
@@ -351,7 +354,7 @@ func (r *ViewerResolver) ResolveFacts(ctx context.Context, input access.ResolveI
 			AllowUnratedContent: allowUnrated,
 			MaxAdvisoryAge:      decision.MaxAdvisoryAge,
 			RequireAdvisoryAge:  requireAdvisory,
-		}.WithAllowedTitles(allowedTitles),
+		}.WithExcludedTags(excludedTags).WithAllowedTitles(allowedTitles),
 		MaxPlaybackQuality:         decision.MaxPlaybackQuality,
 		MaxRemoteStreamBitrateKbps: effective.MaxRemoteStreamBitrateKbps,
 		MaxLocalStreamBitrateKbps:  effective.MaxLocalStreamBitrateKbps,

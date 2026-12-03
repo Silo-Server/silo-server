@@ -107,6 +107,9 @@ const (
 	AllowanceStateAllowedByCollection = "allowed_by_collection"
 	AllowanceStateAboveLimit          = "above_limit"
 	AllowanceStateNoLibraryAccess     = "no_library_access"
+	// AllowanceStateHiddenByTag: the title carries a custom tag the profile
+	// excludes, which no allowance lifts.
+	AllowanceStateHiddenByTag = "hidden_by_tag"
 )
 
 // ProfileAllowanceState is one household profile's standing for a title.
@@ -375,6 +378,13 @@ func (h *TitleAllowanceHandler) stateFor(ctx context.Context, userID int, profil
 	filter := libraryOnly(scope)
 	if ok, err := visible(filter); err != nil || !ok {
 		return AllowanceStateNoLibraryAccess, err
+	}
+	if len(scope.ExcludedTags) > 0 {
+		tagged := filter
+		tagged.MaturityLimits = access.MaturityLimits{}.WithExcludedTags(scope.ExcludedTags)
+		if ok, err := visible(tagged); err != nil || !ok {
+			return AllowanceStateHiddenByTag, err
+		}
 	}
 	limits := scope.MaturityLimits
 	limits.AllowedTitleIDs = nil
