@@ -56,6 +56,10 @@ const (
 	FieldBackdrop
 	FieldLogo
 	FieldStill
+	// FieldSeries locks an audiobook's series and its position in it, which
+	// a scan otherwise reads from the tags. Its value (18) is part of the API
+	// contract.
+	FieldSeries
 )
 
 // RefreshPriority controls queue ordering.

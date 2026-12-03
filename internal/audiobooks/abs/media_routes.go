@@ -8,19 +8,27 @@ import (
 )
 
 var absMediaRoutes = func() []streamtelemetry.MediaRoute {
-	const absAPIPrefix = "/abs/api"
-	const apiPrefix = "/api"
 	routes := []streamtelemetry.MediaRoute{
 		absRoute(http.MethodGet, "/public/session/{sid}/track/{idx}", streamtelemetry.ClassPlayback, true, "session_id"),
 		absRoute(http.MethodHead, "/public/session/{sid}/track/{idx}", streamtelemetry.ClassPlayback, true, "session_id"),
 		absRoute(http.MethodGet, "/abs/public/session/{sid}/track/{idx}", streamtelemetry.ClassPlayback, true, "session_id"),
 		absRoute(http.MethodHead, "/abs/public/session/{sid}/track/{idx}", streamtelemetry.ClassPlayback, true, "session_id"),
 		absRoute(http.MethodGet, "/feed/{slug}/file/{ino}", streamtelemetry.ClassTransfer, false, "feed_owner"),
+		absRoute(http.MethodGet, "/feed/{slug}/item/{episodeId}/*", streamtelemetry.ClassTransfer, false, "feed_owner"),
+	}
+	for _, prefix := range []string{"", absPathPrefix} {
+		routes = append(routes,
+			absRoute(http.MethodGet, prefix+"/public/share/{slug}/track/{index}", streamtelemetry.ClassTransfer, false, "share_owner"),
+			absRoute(http.MethodGet, prefix+"/public/share/{slug}/download", streamtelemetry.ClassTransfer, false, "share_owner"),
+		)
 	}
 	for _, prefix := range []string{apiPrefix, absAPIPrefix} {
 		routes = append(routes,
 			absRoute(http.MethodGet, prefix+"/items/{libraryItemId}/file/{ino}", streamtelemetry.ClassTransfer, false, "abs_user"),
+			absRoute(http.MethodHead, prefix+"/items/{libraryItemId}/file/{ino}", streamtelemetry.ClassTransfer, false, "abs_user"),
 			absRoute(http.MethodGet, prefix+"/items/{libraryItemId}/file/{ino}/download", streamtelemetry.ClassTransfer, false, "abs_user"),
+			absRoute(http.MethodHead, prefix+"/items/{libraryItemId}/file/{ino}/download", streamtelemetry.ClassTransfer, false, "abs_user"),
+			absRoute(http.MethodGet, prefix+"/items/{id}/download", streamtelemetry.ClassTransfer, false, "abs_user"),
 			absRoute(http.MethodGet, prefix+"/items/{id}/ebook/{fileid}", streamtelemetry.ClassTransfer, false, "abs_user"),
 		)
 	}

@@ -2,6 +2,7 @@ package scanner
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -585,10 +586,129 @@ func convertProbeData(raw *ffprobeOutput) *ProbeData {
 		}
 	}
 
-	pd.Chapters = normalizeChapters(raw.Chapters, pd.Duration)
 	pd.FormatTags = formatTags(raw)
+	chapterLimit := float64(pd.Duration)
+	if !hasVideoStream(raw.Streams) {
+		if d := parseFloat(raw.Format.Duration); durationIsPositiveFinite(d) && d <= maxReasonableAudioDurationSeconds {
+			pd.PreciseDuration = d
+			// An audio file's last chapter ends at its fractional length,
+			// not the whole second Duration truncates it to.
+			chapterLimit = d
+		}
+		pd.AudioDetails = audioFileDetails(raw)
+	}
+	pd.Chapters = normalizeChapters(raw.Chapters, chapterLimit)
 
 	return pd
+}
+
+// audioFileDetails reads what an audio-only file's probe says beyond the flat
+// fields, the way Audiobookshelf 2.38 reads its probe (server/utils/prober.js
+// parseProbeData and scanner/MediaProbeData.js): the default audio stream
+// (the only one, else the first marked default, else the first) supplies the
+// bit rate, time base, channel layout and language; the first video stream,
+// an attached picture in an audio file, names the cover art codec; and the
+// meta tags come from the format's tags, or from the default audio stream's
+// when the format has none (an Ogg file's Vorbis comments). A file without an
+// audio stream gets only its format and cover art.
+func audioFileDetails(raw *ffprobeOutput) *models.AudioFileDetails {
+	var audio *ffprobeStream
+	coverArt := ""
+	for i := range raw.Streams {
+		s := &raw.Streams[i]
+		switch s.CodecType {
+		case "audio":
+			if audio == nil || (s.Disposition.Default == 1 && audio.Disposition.Default != 1) {
+				audio = s
+			}
+		case "video":
+			if coverArt == "" {
+				coverArt = s.CodecName
+			}
+		}
+	}
+	details := &models.AudioFileDetails{
+		Version:          models.AudioFileDetailsVersion,
+		Format:           firstNonEmpty(raw.Format.FormatLongName, "Unknown"),
+		EmbeddedCoverArt: coverArt,
+	}
+	tags := raw.Format.Tags
+	if audio != nil {
+		details.BitRate = audioStreamBitRate(*audio, raw.Format.BitRate)
+		details.TimeBase = audio.TimeBase
+		details.ChannelLayout = strings.SplitN(audio.ChannelLayout, "(", 2)[0]
+		details.Language = normalizeFormatTags(audio.Tags)["language"]
+		if len(tags) == 0 {
+			tags = audio.Tags
+		}
+	}
+	normalized := normalizeFormatTags(tags)
+	for _, tag := range models.AudioMetaTagSources {
+		for _, src := range tag.Sources {
+			if v := normalized[src]; v != "" {
+				if details.Tags == nil {
+					details.Tags = make(map[string]string)
+				}
+				details.Tags[src] = v
+			}
+		}
+	}
+	return details
+}
+
+// audioStreamBitRate is an audio stream's bit rate in bits per second, read
+// as Audiobookshelf reads it (prober.js tryGrabBitRate, then MediaProbeData's
+// fallback to the container's): the stream's own; for a stream without tags,
+// the container's; else its BPS statistics tag, else NUMBER_OF_BYTES over a
+// DURATION given in plain seconds, else 112000. A stream or BPS rate of zero
+// also falls back to the container's. 0 when the container has none.
+func audioStreamBitRate(s ffprobeStream, formatBitRate string) int64 {
+	if bps, ok := absNumber(s.BitRate); ok {
+		return cmp.Or(int64(bps), absBitRate(formatBitRate))
+	}
+	if len(s.Tags) == 0 {
+		return absBitRate(formatBitRate)
+	}
+	tag := func(names ...string) string {
+		for _, name := range names {
+			if v := s.Tags[name]; v != "" {
+				return v
+			}
+		}
+		return ""
+	}
+	if bps, ok := absNumber(tag("BPS", "BPS-eng", "BPS_eng")); ok {
+		return cmp.Or(int64(bps), absBitRate(formatBitRate))
+	}
+	seconds, okSeconds := absNumber(tag("DURATION", "DURATION-eng", "DURATION_eng"))
+	bytes, okBytes := absNumber(tag("NUMBER_OF_BYTES", "NUMBER_OF_BYTES-eng", "NUMBER_OF_BYTES_eng"))
+	if okSeconds && okBytes && seconds > 0 {
+		if bps := int64(math.Floor(bytes * 8 / seconds)); bps != 0 {
+			return bps
+		}
+	}
+	return 112000
+}
+
+// absBitRate is a container bit rate as Audiobookshelf reads it; 0 when
+// absent or not a number.
+func absBitRate(value string) int64 {
+	bps, _ := absNumber(value)
+	return int64(bps)
+}
+
+// absNumber reads a probe value the way Audiobookshelf's prober tests one
+// (value && !isNaN(value)): a non-empty decimal number, surrounding spaces
+// allowed. ok is false for an empty or non-numeric value.
+func absNumber(value string) (float64, bool) {
+	if value == "" {
+		return 0, false
+	}
+	n, err := strconv.ParseFloat(strings.TrimSpace(value), 64)
+	if err != nil || math.IsNaN(n) || math.IsInf(n, 0) {
+		return 0, false
+	}
+	return n, true
 }
 
 // formatTags returns the file-level tags. Ogg (Vorbis, Opus) stores its
@@ -1314,12 +1434,11 @@ func parseFloat(raw string) float64 {
 	return value
 }
 
-func normalizeChapters(raw []ffprobeChapter, durationSeconds int) []ChapterInfo {
+func normalizeChapters(raw []ffprobeChapter, limit float64) []ChapterInfo {
 	if len(raw) == 0 {
 		return []ChapterInfo{}
 	}
 
-	limit := float64(durationSeconds)
 	type chapterRange struct {
 		title string
 		start float64

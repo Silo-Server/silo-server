@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"strconv"
 	"time"
 
@@ -27,11 +28,16 @@ func (s *ABSPlaybackSessionStore) InsertPlaybackSession(ctx context.Context, ses
 	if err != nil {
 		return fmt.Errorf("abs_playback_session_store: invalid user_id %q: %w", sess.UserID, err)
 	}
+	var deviceInfo []byte
+	if len(sess.DeviceInfo) > 0 {
+		deviceInfo = sess.DeviceInfo
+	}
 	_, err = s.Pool.Exec(ctx, `
 		INSERT INTO abs_playback_sessions
 		  (id, user_id, profile_id, content_id, media_file_id,
-		   started_at, last_sync_at, time_listening_seconds, current_position_seconds)
-		VALUES ($1, $2, $3, $4, $5, now(), now(), 0, $6)
+		   started_at, last_sync_at, time_listening_seconds, current_position_seconds,
+		   library_id, device_info, media_player, play_method, start_time_seconds, duration_seconds)
+		VALUES ($1, $2, $3, $4, $5, now(), now(), 0, $6, NULLIF($7, ''), $8, NULLIF($9, ''), $10, $6, $11)
 		ON CONFLICT (id) DO NOTHING`,
 		sess.ID,
 		uid,
@@ -39,6 +45,11 @@ func (s *ABSPlaybackSessionStore) InsertPlaybackSession(ctx context.Context, ses
 		sess.ContentID,
 		sess.MediaFileID,
 		sess.CurrentPositionSeconds,
+		sess.LibraryID,
+		deviceInfo,
+		sess.MediaPlayer,
+		sess.PlayMethod,
+		sess.DurationSeconds,
 	)
 	if err != nil {
 		return fmt.Errorf("abs_playback_session_store: insert: %w", err)
@@ -46,35 +57,46 @@ func (s *ABSPlaybackSessionStore) InsertPlaybackSession(ctx context.Context, ses
 	return nil
 }
 
-// GetPlaybackSession fetches a session by its ULID. Returns abs.ErrNotFound
-// when the row doesn't exist.
-func (s *ABSPlaybackSessionStore) GetPlaybackSession(ctx context.Context, id string) (abs.ABSPlaybackSession, error) {
+// sessionColumns are the columns scanSession reads, in its order.
+const sessionColumns = `id, user_id, profile_id, content_id,
+	       time_listening_seconds, current_position_seconds,
+	       started_at, last_sync_at, closed_at, media_file_id,
+	       client_session_id IS NOT NULL,
+	       COALESCE(library_id, ''), device_info, COALESCE(media_player, ''), play_method,
+	       start_time_seconds, duration_seconds`
+
+func scanSession(row pgx.Row) (abs.ABSPlaybackSession, error) {
 	var sess abs.ABSPlaybackSession
 	var uid int
-	var profileID string
-	var closedAt *time.Time
-	row := s.Pool.QueryRow(ctx, `
-		SELECT id, user_id, profile_id, content_id,
-		       time_listening_seconds, current_position_seconds,
-		       started_at, last_sync_at, closed_at, media_file_id,
-		       client_session_id IS NOT NULL
-		FROM abs_playback_sessions
-		WHERE id = $1`, id)
+	var deviceInfo []byte
 	err := row.Scan(
-		&sess.ID, &uid, &profileID, &sess.ContentID,
+		&sess.ID, &uid, &sess.ProfileID, &sess.ContentID,
 		&sess.TimeListeningSeconds, &sess.CurrentPositionSeconds,
-		&sess.StartedAt, &sess.LastSyncAt, &closedAt, &sess.MediaFileID,
+		&sess.StartedAt, &sess.LastSyncAt, &sess.ClosedAt, &sess.MediaFileID,
 		&sess.ReportOnly,
+		&sess.LibraryID, &deviceInfo, &sess.MediaPlayer, &sess.PlayMethod,
+		&sess.StartTimeSeconds, &sess.DurationSeconds,
 	)
+	if err != nil {
+		return abs.ABSPlaybackSession{}, err
+	}
+	sess.UserID = strconv.Itoa(uid)
+	if len(deviceInfo) > 0 {
+		sess.DeviceInfo = deviceInfo
+	}
+	return sess, nil
+}
+
+// GetPlaybackSession fetches a session by its id. Returns abs.ErrNotFound
+// when the row doesn't exist.
+func (s *ABSPlaybackSessionStore) GetPlaybackSession(ctx context.Context, id string) (abs.ABSPlaybackSession, error) {
+	sess, err := scanSession(s.Pool.QueryRow(ctx, `SELECT `+sessionColumns+` FROM abs_playback_sessions WHERE id = $1`, id))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return abs.ABSPlaybackSession{}, abs.ErrNotFound
 	}
 	if err != nil {
 		return abs.ABSPlaybackSession{}, fmt.Errorf("abs_playback_session_store: get: %w", err)
 	}
-	sess.UserID = strconv.Itoa(uid)
-	sess.ProfileID = profileID
-	sess.ClosedAt = closedAt
 	return sess, nil
 }
 
@@ -187,23 +209,138 @@ func startReportedPlayTx(ctx context.Context, tx pgx.Tx, uid int, p abs.Reported
 		return abs.ReportedPlayState{}, nil
 	}
 	st := abs.ReportedPlayState{ID: newID}
+	d := p.Details
 	err := tx.QueryRow(ctx, `
 		INSERT INTO abs_playback_sessions
 		  (id, user_id, profile_id, content_id, media_file_id, started_at, last_sync_at,
 		   time_listening_seconds, current_position_seconds, client_session_id,
-		   reported_listening_base, reported_listening_total)
-		VALUES ($1, $2, $3, $4, $5, now(), now(), 0, $6, $7, GREATEST($8::double precision, 0), $8)
+		   reported_listening_base, reported_listening_total,
+		   library_id, device_info, media_player, play_method, start_time_seconds, duration_seconds)
+		VALUES ($1, $2, $3, $4, $5, now(), now(), 0, $6, $7, GREATEST($8::double precision, 0), $8,
+		        NULLIF($9, ''), $10, NULLIF($11, ''), $12, $13, $14)
 		RETURNING started_at`,
-		newID, uid, p.ProfileID, p.ContentID, p.MediaFileID, p.PositionSeconds, p.ClientSessionID, p.ListeningSeconds).Scan(&st.StartedAt)
+		newID, uid, p.ProfileID, p.ContentID, p.MediaFileID, p.PositionSeconds, p.ClientSessionID, p.ListeningSeconds,
+		d.LibraryID, nullableJSON(d.DeviceInfo), d.MediaPlayer, d.PlayMethod, d.StartTimeSeconds, d.DurationSeconds).Scan(&st.StartedAt)
 	return st, err
 }
 
+// nullableJSON is raw as a JSONB parameter, SQL NULL when empty.
+func nullableJSON(raw []byte) []byte {
+	if len(raw) == 0 {
+		return nil
+	}
+	return raw
+}
+
+// maxSessionListeningSeconds is the most listening one session row holds,
+// the largest value its integer column takes.
+const maxSessionListeningSeconds = math.MaxInt32
+
+// RecordLocalSession records a local session a client synced as the session
+// Audiobookshelf keeps for it (PlaybackSessionManager.syncLocalSession), once
+// per client session. A client resends a session as it grows, and a session
+// it first reported live (a reported play) may be uploaded later, so the
+// upload updates the row the session already has: the caller's row with its
+// id (an earlier upload, or a /play session the client kept offline), else
+// the latest play reported under it. Otherwise it adds a closed row under the
+// client's id. An id that is another account's or profile's session is
+// refused, and nothing is written.
+//
+// An update credits the client's running listening total less the total the
+// row began at, never lowering it; a copy carrying a lower total is an older
+// one arriving late and leaves the newer position. Listening keeps whole
+// seconds, as the column does. An open play keeps its report times, which
+// its lifecycle runs on.
+func (s *ABSPlaybackSessionStore) RecordLocalSession(ctx context.Context, ls abs.LocalSession) (bool, error) {
+	uid, err := strconv.Atoi(ls.UserID)
+	if err != nil {
+		return false, fmt.Errorf("abs_playback_session_store: invalid user_id %q: %w", ls.UserID, err)
+	}
+	tx, err := s.Pool.Begin(ctx)
+	if err != nil {
+		return false, fmt.Errorf("abs_playback_session_store: record local session: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	owned, err := recordLocalSessionTx(ctx, tx, uid, ls)
+	if err != nil {
+		return false, fmt.Errorf("abs_playback_session_store: record local session: %w", err)
+	}
+	if !owned {
+		return false, nil
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return false, fmt.Errorf("abs_playback_session_store: record local session commit: %w", err)
+	}
+	return true, nil
+}
+
+func recordLocalSessionTx(ctx context.Context, tx pgx.Tx, uid int, ls abs.LocalSession) (bool, error) {
+	// StartReportedPlay's lock: a first live report and an upload of the
+	// same client session land one after the other.
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('abs_reported_plays', $1))`, uid); err != nil {
+		return false, err
+	}
+	listening := min(max(ls.ListeningSeconds, 0), maxSessionListeningSeconds)
+	position := max(ls.PositionSeconds, 0)
+	d := ls.Details
+	var target string
+	var owned bool
+	err := tx.QueryRow(ctx, `
+		SELECT id, user_id = $1 AND profile_id = $2 FROM abs_playback_sessions
+		WHERE id = $3 OR (user_id = $1 AND profile_id = $2 AND client_session_id = $3)
+		ORDER BY user_id = $1 AND profile_id = $2, started_at DESC, id
+		LIMIT 1
+		FOR UPDATE`, uid, ls.ProfileID, ls.ID).Scan(&target, &owned)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		// A row of the session's own, under the client's id. Its times are
+		// the client's, never later than now. It is report-only: the server
+		// serves nothing for it.
+		tag, err := tx.Exec(ctx, `
+			INSERT INTO abs_playback_sessions
+			  (id, user_id, profile_id, content_id, started_at, last_sync_at, closed_at,
+			   time_listening_seconds, current_position_seconds, client_session_id,
+			   reported_listening_base, reported_listening_total,
+			   library_id, device_info, media_player, play_method, start_time_seconds, duration_seconds)
+			VALUES ($1, $2, $3, $4, LEAST($7::timestamptz, now()),
+			        LEAST(GREATEST($8::timestamptz, $7::timestamptz), now()), now(),
+			        FLOOR($5::double precision)::integer, $6, $1, 0, $5,
+			        NULLIF($9, ''), $10, NULLIF($11, ''), $12, $13, $14)
+			ON CONFLICT (id) DO NOTHING`,
+			ls.ID, uid, ls.ProfileID, ls.ContentID, listening, position, ls.StartedAt, ls.UpdatedAt,
+			d.LibraryID, nullableJSON(d.DeviceInfo), d.MediaPlayer, d.PlayMethod, d.StartTimeSeconds, d.DurationSeconds)
+		// No row means another account took the id meanwhile.
+		return err == nil && tag.RowsAffected() == 1, err
+	case err != nil:
+		return false, err
+	case !owned:
+		return false, nil
+	}
+	_, err = tx.Exec(ctx, `
+		UPDATE abs_playback_sessions s
+		SET current_position_seconds = CASE
+		        WHEN $2::double precision >= s.reported_listening_total THEN $3
+		        ELSE s.current_position_seconds END,
+		    time_listening_seconds   = GREATEST(s.time_listening_seconds,
+		        GREATEST(FLOOR($2::double precision - s.reported_listening_base), 0)::integer),
+		    reported_listening_total = GREATEST(s.reported_listening_total, $2::double precision),
+		    last_sync_at             = CASE WHEN s.closed_at IS NULL THEN s.last_sync_at
+		        ELSE GREATEST(s.last_sync_at, LEAST($4::timestamptz, now())) END,
+		    library_id               = COALESCE(s.library_id, NULLIF($5, '')),
+		    device_info              = COALESCE(s.device_info, $6),
+		    media_player             = COALESCE(s.media_player, NULLIF($7, '')),
+		    duration_seconds         = CASE WHEN s.duration_seconds > 0 THEN s.duration_seconds ELSE $8 END
+		WHERE s.id = $1`,
+		target, listening, position, ls.UpdatedAt, d.LibraryID, nullableJSON(d.DeviceInfo), d.MediaPlayer, d.DurationSeconds)
+	return err == nil, err
+}
+
 // SyncPlaybackSession updates the position and accumulated listening time for
-// an open session. Idempotent: calling it on an already-closed session is
-// a no-op (the WHERE closed_at IS NULL guard prevents overwriting a final
-// state with a stale sync payload that arrives after close).
-func (s *ABSPlaybackSessionStore) SyncPlaybackSession(ctx context.Context, id string, currentPositionSeconds float64, timeListeningSeconds int) error {
-	_, err := s.Pool.Exec(ctx, `
+// an open session, and reports whether it was open. A closed session is left
+// as it is (the WHERE closed_at IS NULL guard keeps a stale sync that arrives
+// after close from overwriting its final state).
+func (s *ABSPlaybackSessionStore) SyncPlaybackSession(ctx context.Context, id string, currentPositionSeconds float64, timeListeningSeconds int) (bool, error) {
+	tag, err := s.Pool.Exec(ctx, `
 		UPDATE abs_playback_sessions
 		SET current_position_seconds = $2,
 		    time_listening_seconds   = time_listening_seconds + $3,
@@ -212,9 +349,9 @@ func (s *ABSPlaybackSessionStore) SyncPlaybackSession(ctx context.Context, id st
 		id, currentPositionSeconds, timeListeningSeconds,
 	)
 	if err != nil {
-		return fmt.Errorf("abs_playback_session_store: sync: %w", err)
+		return false, fmt.Errorf("abs_playback_session_store: sync: %w", err)
 	}
-	return nil
+	return tag.RowsAffected() == 1, nil
 }
 
 // ClosePlaybackSession sets closed_at = now() for the given session, first
@@ -259,152 +396,51 @@ func (s *ABSPlaybackSessionStore) CloseOpenSessionsForPrincipal(ctx context.Cont
 	return nil
 }
 
-// AggregateStats returns the aggregated /me/listening-stats payload.
-func (s *ABSPlaybackSessionStore) AggregateStats(ctx context.Context, userID, profileID string) (abs.Stats, error) {
-	uid, err := strconv.Atoi(userID)
+// ListListeningSessions returns a profile's sessions with listening time,
+// open or closed, most recently updated first, and how many match in all.
+func (s *ABSPlaybackSessionStore) ListListeningSessions(ctx context.Context, q abs.ListeningSessionQuery) ([]abs.ABSPlaybackSession, int, error) {
+	uid, err := strconv.Atoi(q.UserID)
 	if err != nil {
-		return abs.Stats{}, fmt.Errorf("abs_playback_session_store: invalid user id %q: %w", userID, err)
+		return nil, 0, fmt.Errorf("abs_playback_session_store: invalid user id %q: %w", q.UserID, err)
 	}
-	out := abs.Stats{Days: []abs.DayStat{}, Monthly: []abs.MonthStat{}}
-
-	row := s.Pool.QueryRow(ctx, `
-		SELECT COALESCE(SUM(time_listening_seconds), 0), COUNT(DISTINCT content_id)
+	var from, before *time.Time
+	if !q.StartedFrom.IsZero() {
+		from = &q.StartedFrom
+	}
+	if !q.StartedBefore.IsZero() {
+		before = &q.StartedBefore
+	}
+	where := `
 		FROM abs_playback_sessions
-		WHERE user_id = $1 AND profile_id = $2`,
-		uid, profileID,
-	)
-	if err := row.Scan(&out.TotalTime, &out.Items); err != nil {
-		return abs.Stats{}, fmt.Errorf("abs_playback_session_store: stats totals: %w", err)
-	}
-
-	rows, err := s.Pool.Query(ctx, `
-		SELECT TO_CHAR(date_trunc('day', started_at), 'YYYY-MM-DD'),
-		       COALESCE(SUM(time_listening_seconds), 0)
-		FROM abs_playback_sessions
-		WHERE user_id = $1 AND profile_id = $2
-		  AND started_at >= now() - INTERVAL '30 days'
-		GROUP BY 1
-		ORDER BY 1 DESC`,
-		uid, profileID,
-	)
-	if err != nil {
-		return abs.Stats{}, fmt.Errorf("abs_playback_session_store: stats days: %w", err)
-	}
-	for rows.Next() {
-		var d abs.DayStat
-		if scanErr := rows.Scan(&d.Date, &d.Seconds); scanErr != nil {
-			rows.Close()
-			return abs.Stats{}, fmt.Errorf("abs_playback_session_store: stats days scan: %w", scanErr)
-		}
-		out.Days = append(out.Days, d)
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return abs.Stats{}, fmt.Errorf("abs_playback_session_store: stats days: %w", err)
-	}
-
-	dowRows, err := s.Pool.Query(ctx, `
-		SELECT EXTRACT(DOW FROM started_at)::int,
-		       COALESCE(SUM(time_listening_seconds), 0)
-		FROM abs_playback_sessions
-		WHERE user_id = $1 AND profile_id = $2
-		GROUP BY 1`,
-		uid, profileID,
-	)
-	if err != nil {
-		return abs.Stats{}, fmt.Errorf("abs_playback_session_store: stats dow: %w", err)
-	}
-	for dowRows.Next() {
-		var dow, secs int
-		if scanErr := dowRows.Scan(&dow, &secs); scanErr != nil {
-			dowRows.Close()
-			return abs.Stats{}, fmt.Errorf("abs_playback_session_store: stats dow scan: %w", scanErr)
-		}
-		if dow >= 0 && dow < 7 {
-			out.DayOfWeek[dow] = secs
-		}
-	}
-	dowRows.Close()
-	if err := dowRows.Err(); err != nil {
-		return abs.Stats{}, fmt.Errorf("abs_playback_session_store: stats dow: %w", err)
-	}
-
-	mRows, err := s.Pool.Query(ctx, `
-		SELECT TO_CHAR(date_trunc('month', started_at), 'YYYY-MM'),
-		       COALESCE(SUM(time_listening_seconds), 0)
-		FROM abs_playback_sessions
-		WHERE user_id = $1 AND profile_id = $2
-		  AND started_at >= now() - INTERVAL '12 months'
-		GROUP BY 1
-		ORDER BY 1 DESC`,
-		uid, profileID,
-	)
-	if err != nil {
-		return abs.Stats{}, fmt.Errorf("abs_playback_session_store: stats months: %w", err)
-	}
-	for mRows.Next() {
-		var m abs.MonthStat
-		if scanErr := mRows.Scan(&m.Month, &m.Seconds); scanErr != nil {
-			mRows.Close()
-			return abs.Stats{}, fmt.Errorf("abs_playback_session_store: stats months scan: %w", scanErr)
-		}
-		out.Monthly = append(out.Monthly, m)
-	}
-	mRows.Close()
-	if err := mRows.Err(); err != nil {
-		return abs.Stats{}, fmt.Errorf("abs_playback_session_store: stats months: %w", err)
-	}
-	return out, nil
-}
-
-func (s *ABSPlaybackSessionStore) ListClosedSessions(ctx context.Context, userID, profileID string, limit, offset int) ([]abs.ABSPlaybackSession, int, error) {
-	uid, err := strconv.Atoi(userID)
-	if err != nil {
-		return nil, 0, fmt.Errorf("abs_playback_session_store: invalid user id %q: %w", userID, err)
-	}
-	if limit <= 0 || limit > 200 {
-		limit = 30
-	}
-	if offset < 0 {
-		offset = 0
-	}
+		WHERE user_id = $1 AND profile_id = $2 AND time_listening_seconds > 0
+		  AND ($3 = '' OR content_id = $3)
+		  AND ($4::timestamptz IS NULL OR started_at >= $4)
+		  AND ($5::timestamptz IS NULL OR started_at < $5)`
+	args := []any{uid, q.ProfileID, q.ContentID, from, before}
 	var total int
-	if err := s.Pool.QueryRow(ctx, `
-		SELECT COUNT(*) FROM abs_playback_sessions
-		WHERE user_id = $1 AND profile_id = $2 AND closed_at IS NOT NULL`,
-		uid, profileID,
-	).Scan(&total); err != nil {
-		return nil, 0, fmt.Errorf("abs_playback_session_store: list closed count: %w", err)
+	if err := s.Pool.QueryRow(ctx, `SELECT COUNT(*)`+where, args...).Scan(&total); err != nil {
+		return nil, 0, fmt.Errorf("abs_playback_session_store: count listening sessions: %w", err)
 	}
-	rows, err := s.Pool.Query(ctx, `
-		SELECT id, user_id, profile_id, content_id,
-		       time_listening_seconds, current_position_seconds, closed_at
-		FROM abs_playback_sessions
-		WHERE user_id = $1 AND profile_id = $2 AND closed_at IS NOT NULL
-		ORDER BY started_at DESC
-		LIMIT $3 OFFSET $4`,
-		uid, profileID, limit, offset,
-	)
+	page := ` ORDER BY last_sync_at DESC, id`
+	if q.Limit > 0 {
+		page += ` LIMIT $6 OFFSET $7`
+		args = append(args, q.Limit, max(q.Offset, 0))
+	}
+	rows, err := s.Pool.Query(ctx, `SELECT `+sessionColumns+where+page, args...)
 	if err != nil {
-		return nil, 0, fmt.Errorf("abs_playback_session_store: list closed: %w", err)
+		return nil, 0, fmt.Errorf("abs_playback_session_store: list listening sessions: %w", err)
 	}
 	defer rows.Close()
-	out := make([]abs.ABSPlaybackSession, 0, limit)
+	out := make([]abs.ABSPlaybackSession, 0)
 	for rows.Next() {
-		var sess abs.ABSPlaybackSession
-		var scanUID int
-		var scanProfile string
-		var closedAt *time.Time
-		if err := rows.Scan(&sess.ID, &scanUID, &scanProfile, &sess.ContentID, &sess.TimeListeningSeconds, &sess.CurrentPositionSeconds, &closedAt); err != nil {
-			return nil, 0, fmt.Errorf("abs_playback_session_store: list closed scan: %w", err)
+		sess, err := scanSession(rows)
+		if err != nil {
+			return nil, 0, fmt.Errorf("abs_playback_session_store: scan listening session: %w", err)
 		}
-		sess.UserID = strconv.Itoa(scanUID)
-		sess.ProfileID = scanProfile
-		sess.ClosedAt = closedAt
 		out = append(out, sess)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, 0, fmt.Errorf("abs_playback_session_store: list closed rows: %w", err)
+		return nil, 0, fmt.Errorf("abs_playback_session_store: list listening sessions: %w", err)
 	}
 	return out, total, nil
 }

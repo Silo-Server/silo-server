@@ -127,14 +127,16 @@ type audiobookDiskFile struct {
 //
 // Every part of a multi-file book carries the chapter the scanner synthesized
 // for it. Earlier builds let playback's probe repair erase those, so a part
-// without chapters is reprocessed to restore them.
+// without chapters is reprocessed to restore them. A part probed before
+// per-file audio details were stored, or before the probe's current
+// models.AudioFileDetailsVersion, is reprocessed once to record them.
 func audiobookFolderUnchanged(existing []*models.MediaFile, onDisk []audiobookDiskFile) bool {
 	if len(existing) != len(onDisk) {
 		return false
 	}
 	byPath := make(map[string]*models.MediaFile, len(existing))
 	for _, mf := range existing {
-		if mf == nil || mf.HasLegacyAttachedPictureVideo() {
+		if mf == nil || mf.HasLegacyAttachedPictureVideo() || mf.AudioDetails == nil || mf.AudioDetails.Version < models.AudioFileDetailsVersion {
 			return false
 		}
 		if len(existing) > 1 && len(mf.Chapters) == 0 {
@@ -1175,7 +1177,7 @@ func (s *Scanner) reconcileAudiobookFolder(ctx context.Context, folder *models.M
 		}
 		return nil
 	}
-	parsed, err := parseAudiobookFolder(ctx, s.ffprobePath, folderPath, allowedPaths, walked)
+	parsed, err := parseAudiobookFolder(ctx, s.ffprobePath, folderPath, folder.Paths, allowedPaths, walked)
 	if err != nil {
 		if errors.Is(err, errFolderHasNoMedia) {
 			return err
@@ -1690,6 +1692,7 @@ const (
 	lockedFieldCast         = 4
 	lockedFieldCrew         = 5
 	lockedFieldReleaseDates = 13
+	lockedFieldSeries       = 18
 )
 
 // applyBookToMediaItem copies parsed-audiobook tag fields onto the
@@ -1909,6 +1912,8 @@ func (s *Scanner) upsertAudiobookPresentationTx(
 			ProbeSource:        "local",
 			ProbeUpdatedAt:     &probeUpdatedAt,
 			Duration:           af.Duration,
+			PreciseDuration:    af.PreciseDuration,
+			AudioDetails:       af.AudioDetails,
 			Bitrate:            af.Bitrate,
 			CodecAudio:         af.CodecAudio,
 			Container:          af.Container,
@@ -2207,7 +2212,8 @@ func audiobookProviderMatched(ctx context.Context, q fileQueryer, contentID stri
 // the audiobook_series table, overwriting any prior row (e.g. one populated
 // by migration 145's title-pattern backfill). A blank book.Series clears
 // the row so books explicitly retagged out of a series stop appearing in
-// the "In this series" rail on the next scan.
+// the "In this series" rail on the next scan. The series lock keeps the row
+// an admin set.
 func (s *Scanner) upsertAudiobookSeriesTx(ctx context.Context, tx pgx.Tx, contentID string, book *parsedAudiobook) error {
 	if s.fileRepo == nil {
 		return fmt.Errorf("fileRepo not configured on Scanner")
@@ -2216,13 +2222,19 @@ func (s *Scanner) upsertAudiobookSeriesTx(ctx context.Context, tx pgx.Tx, conten
 	desiredIdx := parseSeriesIndex(book.SeriesPosition)
 
 	// Read current row.
+	var locked bool
 	var currentName *string
 	var currentIdx *float64
 	err := tx.QueryRow(ctx, `
-		SELECT series_name, series_index FROM audiobook_series WHERE content_id = $1
-	`, contentID).Scan(&currentName, &currentIdx)
+		SELECT $2 = ANY(COALESCE(mi.locked_fields, '{}'::integer[])), s.series_name, s.series_index
+		FROM media_items mi LEFT JOIN audiobook_series s ON s.content_id = mi.content_id
+		WHERE mi.content_id = $1
+	`, contentID, lockedFieldSeries).Scan(&locked, &currentName, &currentIdx)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return fmt.Errorf("query audiobook_series: %w", err)
+	}
+	if locked {
+		return nil
 	}
 
 	if desiredName == "" {

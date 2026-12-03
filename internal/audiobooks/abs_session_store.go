@@ -68,7 +68,7 @@ func (s *ABSSessionStore) IssueTokens(ctx context.Context, from abs.TokenSource,
 		if !enabled {
 			return abs.ErrNotFound
 		}
-		live, err := tokenSourceLive(ctx, tx, uid, from)
+		live, err := tokenSourceLive(ctx, tx, uid, from, rotatedTo(tokens))
 		if err != nil {
 			return err
 		}
@@ -98,11 +98,23 @@ func (s *ABSSessionStore) IssueTokens(ctx context.Context, from abs.TokenSource,
 	})
 }
 
+// rotatedTo is the JTI of the refresh token among tokens, which a rotation
+// records as the presented token's successor; "" when there is none.
+func rotatedTo(tokens []abs.ABSToken) string {
+	for _, tok := range tokens {
+		if tok.Type == "refresh" {
+			return tok.JTI
+		}
+	}
+	return ""
+}
+
 // tokenSourceLive reports whether the credential new tokens for uid are
-// minted from is still live, revoking from.JTI when from.Rotate is set. It
-// runs after IssueTokens locked the account, in separate statements, so it
-// sees any revocation that committed while it waited.
-func tokenSourceLive(ctx context.Context, tx pgx.Tx, uid int, from abs.TokenSource) (bool, error) {
+// minted from is still live, revoking from.JTI when from.Rotate is set and
+// recording successor as the refresh token that replaced it. It runs after
+// IssueTokens locked the account, in separate statements, so it sees any
+// revocation that committed while it waited.
+func tokenSourceLive(ctx context.Context, tx pgx.Tx, uid int, from abs.TokenSource, successor string) (bool, error) {
 	var (
 		live bool
 		err  error
@@ -111,8 +123,8 @@ func tokenSourceLive(ctx context.Context, tx pgx.Tx, uid int, from abs.TokenSour
 	case from.JTI != "" && from.Rotate:
 		var tag pgconn.CommandTag
 		tag, err = tx.Exec(ctx, `
-			UPDATE abs_sessions SET revoked_at = now()
-			WHERE token_hash = $1 AND user_id = $2 AND revoked_at IS NULL`, absTokenHash(from.JTI), uid)
+			UPDATE abs_sessions SET revoked_at = now(), replaced_by = NULLIF($3, '')
+			WHERE token_hash = $1 AND user_id = $2 AND revoked_at IS NULL`, absTokenHash(from.JTI), uid, successor)
 		live = tag.RowsAffected() == 1
 	case from.JTI != "":
 		err = tx.QueryRow(ctx, `
@@ -142,10 +154,10 @@ func (s *ABSSessionStore) GetTokenByJTI(ctx context.Context, jti string) (abs.AB
 		tok       abs.ABSToken
 	)
 	row := s.Pool.QueryRow(ctx, `
-		SELECT user_id, profile_id, token_type, expires_at, revoked_at
+		SELECT user_id, profile_id, token_type, expires_at, revoked_at, COALESCE(replaced_by, '')
 		FROM abs_sessions
 		WHERE token_hash = $1`, absTokenHash(jti))
-	err := row.Scan(&uid, &profileID, &tok.Type, &expiresAt, &tok.RevokedAt)
+	err := row.Scan(&uid, &profileID, &tok.Type, &expiresAt, &tok.RevokedAt, &tok.ReplacedBy)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return abs.ABSToken{}, abs.ErrNotFound
 	}
@@ -209,6 +221,73 @@ func (s *ABSSessionStore) TouchToken(ctx context.Context, jti string) error {
 		return fmt.Errorf("abs_session_store: touch token: %w", err)
 	}
 	return nil
+}
+
+// ListSignIns implements abs.SignInStore: the principal's refresh tokens
+// that are not revoked (rotation revokes the old one) or expired. A
+// sign-in's access and refresh tokens are stored in one transaction, so
+// they share created_at, which ties the request's access token to its
+// sign-in; updatedAt is the latest use of either.
+func (s *ABSSessionStore) ListSignIns(ctx context.Context, userID, profileID, currentJTI string) ([]abs.SignIn, error) {
+	uid, err := strconv.Atoi(userID)
+	if err != nil {
+		return nil, fmt.Errorf("abs_session_store: invalid user id %q: %w", userID, err)
+	}
+	rows, err := s.Pool.Query(ctx, `
+		SELECT r.id, r.created_at,
+		       GREATEST(r.last_seen_at, (SELECT MAX(a.last_seen_at) FROM abs_sessions a
+		                                  WHERE a.user_id = r.user_id AND a.created_at = r.created_at)) AS used_at,
+		       EXISTS (SELECT 1 FROM abs_sessions a
+		                WHERE a.token_hash = $3 AND a.user_id = r.user_id AND a.created_at = r.created_at) AS current
+		FROM abs_sessions r
+		WHERE r.user_id = $1 AND r.profile_id = $2 AND r.token_type = 'refresh'
+		  AND r.revoked_at IS NULL AND (r.expires_at IS NULL OR r.expires_at > now())
+		ORDER BY used_at DESC, r.id DESC`, uid, profileID, absTokenHash(currentJTI))
+	if err != nil {
+		return nil, fmt.Errorf("abs_session_store: list sign-ins: %w", err)
+	}
+	defer rows.Close()
+	var out []abs.SignIn
+	for rows.Next() {
+		var id int64
+		var si abs.SignIn
+		if err := rows.Scan(&id, &si.CreatedAt, &si.UpdatedAt, &si.Current); err != nil {
+			return nil, fmt.Errorf("abs_session_store: scan sign-in: %w", err)
+		}
+		si.ID = strconv.FormatInt(id, 10)
+		out = append(out, si)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("abs_session_store: list sign-ins: %w", err)
+	}
+	return out, nil
+}
+
+// EndSignIn implements abs.SignInStore: it revokes the live refresh token id
+// of the principal and the access tokens stored with it.
+func (s *ABSSessionStore) EndSignIn(ctx context.Context, userID, profileID, id string) (bool, error) {
+	uid, err := strconv.Atoi(userID)
+	if err != nil {
+		return false, fmt.Errorf("abs_session_store: invalid user id %q: %w", userID, err)
+	}
+	rowID, err := strconv.ParseInt(id, 10, 64)
+	if err != nil {
+		return false, fmt.Errorf("abs_session_store: invalid sign-in id %q: %w", id, err)
+	}
+	tag, err := s.Pool.Exec(ctx, `
+		WITH signin AS (
+			SELECT user_id, created_at FROM abs_sessions
+			WHERE id = $1 AND user_id = $2 AND profile_id = $3 AND token_type = 'refresh'
+			  AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > now())
+		)
+		UPDATE abs_sessions t SET revoked_at = now()
+		FROM signin
+		WHERE t.user_id = signin.user_id AND t.created_at = signin.created_at AND t.revoked_at IS NULL`,
+		rowID, uid, profileID)
+	if err != nil {
+		return false, fmt.Errorf("abs_session_store: end sign-in: %w", err)
+	}
+	return tag.RowsAffected() > 0, nil
 }
 
 func absTokenHash(token string) string {

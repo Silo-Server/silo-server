@@ -81,6 +81,8 @@ type MediaFile struct {
 	HDR                          bool
 	Container                    string             // mkv, mp4
 	Duration                     int                // seconds
+	PreciseDuration              float64            // fractional seconds (precise_duration); 0 when not probed since it was stored
+	AudioDetails                 *AudioFileDetails  // audio-only probe details (audio_details); nil when not recorded
 	Bitrate                      int                // kbps
 	VideoTracks                  []VideoTrack       // JSONB
 	AudioTracks                  []AudioTrack       // JSONB
@@ -640,16 +642,6 @@ type ItemPerson struct {
 	LocalPhotoSource string
 }
 
-// AudiobookSeriesMembership captures a book's membership in an audiobook
-// series and its optional sequence number within that series.
-type AudiobookSeriesMembership struct {
-	Name  string
-	Index *float64
-	// Key is LOWER(series_name) as the database computes it: the series
-	// identity the ABS surface groups, filters, and looks up by.
-	Key string
-}
-
 // MediaItem represents a row in the media_items table.
 // AdvisoryColumns normalizes an advisory age and its source for storage.
 //
@@ -709,7 +701,8 @@ type MediaItem struct {
 	Runtime        int // minutes
 	// AudiobookDurationSeconds is an exact transient duration overlay loaded
 	// from active audiobook file stats for protocol adapters that use seconds.
-	AudiobookDurationSeconds     int
+	AudiobookDurationSeconds     float64
+	AudiobookFiles               *AudiobookFileStats // transient overlay: the audiobook's active files summarized; nil when not loaded
 	Overview                     string
 	Tagline                      string
 	RatingIMDB                   *float64
@@ -748,6 +741,7 @@ type MediaItem struct {
 	ShowStatus                   string  // Series lifecycle: "returning", "ended", "cancelled", "in_production", "upcoming", or "" if unknown (series; manga uses its own domain, e.g. "Ongoing")
 	People                       []ItemPerson
 	AudiobookSeries              []AudiobookSeriesMembership
+	AudiobookChapters            []MediaChapter // transient overlay: an audiobook's admin chapter list on the whole book's timeline, replacing its files' chapters; nil when it has none
 	MatchedAt                    *time.Time
 	EpisodeMetadataIncomplete    bool
 	EpisodeMetadataLastCheckedAt *time.Time

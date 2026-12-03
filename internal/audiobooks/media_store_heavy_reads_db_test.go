@@ -16,10 +16,11 @@ import (
 )
 
 // TestABSCollapsedPagesAndNarrowLookupsDB covers the collapsed library page,
-// built and paged in SQL: a series is one entry, standing at its first book in
-// the requested order and listing every matching book, and the total counts
-// entries. It also covers the single-column cover and author photo lookups,
-// and the author view refresh running once per interval.
+// built and paged in SQL as ABS builds it: a series is one entry, standing at
+// its matching book with the lowest sequence, sorted by the series name in a
+// title sort, counting every book of the series and listing the matching
+// ones; the total counts entries. It also covers the single-column cover and
+// author photo lookups, and the author view refresh running once per interval.
 func TestABSCollapsedPagesAndNarrowLookupsDB(t *testing.T) {
 	f := seedABSItemsFixture(t)
 	ctx := t.Context()
@@ -27,8 +28,10 @@ func TestABSCollapsedPagesAndNarrowLookupsDB(t *testing.T) {
 	all := catalog.AccessFilter{}
 
 	type entry struct {
-		id      string
-		members []string
+		id       string
+		sequence string
+		numBooks int
+		members  []string
 	}
 	collapsed := func(limit, offset int, q abs.ItemsQuery) ([]entry, int) {
 		t.Helper()
@@ -38,28 +41,37 @@ func TestABSCollapsedPagesAndNarrowLookupsDB(t *testing.T) {
 		}
 		out := make([]entry, len(got))
 		for i, e := range got {
-			out[i] = entry{e.Item.ContentID, e.SeriesBookIDs}
+			out[i] = entry{id: e.Item.ContentID}
+			if e.Series != nil {
+				out[i].sequence, out[i].numBooks, out[i].members = e.Series.Sequence, e.Series.NumBooks, e.Series.BookIDs
+			}
 		}
 		return out, total
 	}
 	equal := func(a, b []entry) bool {
-		return slices.EqualFunc(a, b, func(x, y entry) bool { return x.id == y.id && slices.Equal(x.members, y.members) })
+		return slices.EqualFunc(a, b, func(x, y entry) bool {
+			return x.id == y.id && x.sequence == y.sequence && x.numBooks == y.numBooks && slices.Equal(x.members, y.members)
+		})
 	}
-	series := []string{f.bravo, f.alpha} // series order
-	if got, total := collapsed(0, 0, abs.ItemsQuery{}); total != 3 || !equal(got, []entry{{f.alpha, series}, {f.charlie, nil}, {f.delta, nil}}) {
-		t.Errorf("collapsed by title = %v (total %d), want the series at alpha, then charlie and delta", got, total)
+	// Bravo is book 1 of the series, alpha book 2. The series' name sorts
+	// after Charlie and Delta.
+	seriesEntry := entry{f.bravo, "1", 2, []string{f.bravo, f.alpha}}
+	if got, total := collapsed(0, 0, abs.ItemsQuery{Sort: abs.SortTitle}); total != 3 || !equal(got, []entry{{id: f.charlie}, {id: f.delta}, seriesEntry}) {
+		t.Errorf("collapsed by title = %v (total %d), want charlie, delta, then the series at bravo", got, total)
 	}
-	if got, total := collapsed(2, 1, abs.ItemsQuery{Sort: absSortTitle, Desc: true}); total != 3 || !equal(got, []entry{{f.charlie, nil}, {f.bravo, series}}) {
-		t.Errorf("second collapsed page by title desc = %v (total %d), want charlie then the series at bravo", got, total)
+	if got, total := collapsed(2, 1, abs.ItemsQuery{Sort: abs.SortTitle, Desc: true}); total != 3 || !equal(got, []entry{{id: f.delta}, {id: f.charlie}}) {
+		t.Errorf("second collapsed page by title desc = %v (total %d), want delta then charlie", got, total)
 	}
-	genre := abs.ItemsQuery{Filter: abs.Filter{Kind: abs.FilterGenres, Value: "Fantasy"}}
-	if got, total := collapsed(0, 0, genre); total != 2 || !equal(got, []entry{{f.alpha, []string{f.alpha}}, {f.charlie, nil}}) {
-		t.Errorf("collapsed Fantasy = %v (total %d), want the series with only its Fantasy book", got, total)
+	if got, _ := collapsed(1, 0, abs.ItemsQuery{Sort: abs.SortAddedAt, Desc: true}); !equal(got, []entry{seriesEntry}) {
+		t.Errorf("newest collapsed entry = %v, want the series standing at bravo", got)
+	}
+	// Only alpha is Fantasy: it stands for the series, which still counts
+	// both books.
+	genre := abs.ItemsQuery{Filter: abs.Filter{Kind: abs.FilterGenres, Value: "Fantasy"}, Sort: abs.SortTitle}
+	if got, total := collapsed(0, 0, genre); total != 2 || !equal(got, []entry{{id: f.charlie}, {f.alpha, "2", 2, []string{f.alpha}}}) {
+		t.Errorf("collapsed Fantasy = %v (total %d), want charlie, then the series at alpha with only its Fantasy book", got, total)
 	}
 
-	if _, err := f.store.Pool.Exec(ctx, `UPDATE media_items SET poster_path = 'covers/alpha.webp' WHERE content_id = $1`, f.alpha); err != nil {
-		t.Fatal(err)
-	}
 	if poster, err := store.AudiobookPosterPath(ctx, f.alpha); err != nil || poster != "covers/alpha.webp" {
 		t.Errorf("poster = %q (err %v), want the stored path", poster, err)
 	}

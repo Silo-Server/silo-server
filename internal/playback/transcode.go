@@ -252,6 +252,13 @@ type TranscodeOpts struct {
 	// only picture is cover art, so its prepared file maps no video
 	// (appendPreparedVideoMap). Streaming never sets it.
 	AudioOnly bool
+	// AudiobookFiles, when set, makes the run an audio-only HLS stream of a
+	// book: FFmpeg reads these files in order as one timeline instead of
+	// InputPath, and writes AAC in MPEG-TS segments (buildAudiobookHLSArgs).
+	// Audiobookshelf-compatible transcoded playback sets it. Its recipe card
+	// carries the files under PlayAudiobookHLSV1, so a transcode node that
+	// lost the run rebuilds it from the card.
+	AudiobookFiles []AudiobookFile
 	// SourceAudioChannels is the selected source stream's channel count. Zero
 	// means unknown and deliberately disables stereo downmix gain: boosting an
 	// already-stereo stream would change its authored level.
@@ -631,6 +638,14 @@ func StartTranscode(ctx context.Context, opts TranscodeOpts) (*TranscodeSession,
 	if err := os.MkdirAll(opts.OutputDir, 0o755); err != nil {
 		releaseHWDevice()
 		return nil, fmt.Errorf("create output dir: %w", err)
+	}
+	if audiobookHLS(opts) {
+		// Restarts read the same list, which stays in the directory.
+		if err := writeAudiobookConcatList(opts); err != nil {
+			releaseHWDevice()
+			_ = os.Remove(opts.OutputDir) // only when this start made it
+			return nil, err
+		}
 	}
 	if err := prepareSubtitleFilterInput(ctx, &opts); err != nil {
 		releaseHWDevice()
@@ -1123,6 +1138,9 @@ const HLSMPEGTSTimestampOffset90k = 2 * hlsMuxMaxDelayMicros * 90_000 / 1_000_00
 
 // buildFFmpegArgs constructs the full ffmpeg argument list from TranscodeOpts.
 func buildFFmpegArgs(opts TranscodeOpts) []string {
+	if audiobookHLS(opts) {
+		return buildAudiobookHLSArgs(opts)
+	}
 	opts = normalizeTranscodeOpts(opts)
 	opts = resolveNVENCOverlayCUDA(opts)
 

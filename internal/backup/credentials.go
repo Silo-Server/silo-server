@@ -206,6 +206,8 @@ var secretTables = []secretTable{
 	{name: "jellycompat_playback_sessions", handling: secretLeftOut, why: "Jellyfin-protocol playback sessions"},
 	{name: "abs_sessions", handling: secretLeftOut, why: "Audiobookshelf-protocol sessions"},
 	{name: "abs_playback_sessions", handling: secretLeftOut, why: "Audiobookshelf playback sessions, whose id alone opens the public track route"},
+	{name: "abs_media_item_shares", handling: secretLeftOut, why: "Audiobookshelf share links, whose slug alone opens the shared book"},
+	{name: "abs_media_item_share_sessions", handling: secretLeftOut, why: "listener sessions of Audiobookshelf share links"},
 	{name: "oauth_sessions", handling: secretLeftOut, why: "OIDC sign-ins in progress"},
 	{name: "oauth_completions", handling: secretLeftOut, why: "OIDC sign-ins waiting to be redeemed"},
 	{name: "oauth_native_starts", handling: secretLeftOut, why: "native-app OIDC sign-ins in progress"},
@@ -254,7 +256,9 @@ var secretTables = []secretTable{
 		key: "id", same: []string{"id", columnUserID, "slug"}, credential: everyRow,
 		owners: []string{columnUserID},
 		owned: ownerCarried(columnUserID) + `
-			AND EXISTS (SELECT 1 FROM media_items m WHERE m.content_id = r.library_item_id)
+			AND (r.library_item_id IS NULL OR EXISTS (SELECT 1 FROM media_items m WHERE m.content_id = r.library_item_id))
+			AND (r.collection_id IS NULL OR EXISTS (SELECT 1 FROM user_personal_collections c
+				WHERE c.user_id = r.collection_user_id AND c.id = r.collection_id))
 			AND (r.profile_id IS NULL OR ` + profileOf("r.user_id", "r.profile_id::text") + `)`,
 		describe: `format('RSS feed %s (account %s)', r.id, r.user_id)`,
 	}},
