@@ -75,6 +75,7 @@ type fakeTracker struct {
 	nothingFiled bool
 	unconfirmed  []bool
 	refs         []string
+	keys         []string
 	versions     []*pluginv1.TrackerVersion
 }
 
@@ -117,6 +118,9 @@ func testServerID(context.Context) (string, error) {
 type fakeServers struct {
 	mu      sync.Mutex
 	servers map[string]BorrowedServer
+	// rotateOnRead gives a server a new key and revision on every read, as
+	// saves racing each read would.
+	rotateOnRead bool
 }
 
 func (f *fakeServers) RequestServer(_ context.Context, id string) (BorrowedServer, error) {
@@ -125,6 +129,11 @@ func (f *fakeServers) RequestServer(_ context.Context, id string) (BorrowedServe
 	server, ok := f.servers[id]
 	if !ok {
 		return BorrowedServer{}, ErrNotFound
+	}
+	if f.rotateOnRead {
+		server.Revision++
+		server.APIKey = "key-" + strconv.FormatInt(server.Revision, 10)
+		f.servers[id] = server
 	}
 	return server, nil
 }
@@ -156,6 +165,7 @@ func (f *fakeTracker) CreateIssue(_ context.Context, req *pluginv1.CreateTracker
 	defer f.mu.Unlock()
 	f.unconfirmed = append(f.unconfirmed, req.GetIssue().GetFilingUnconfirmed())
 	f.refs = append(f.refs, req.GetIssue().GetFilingRef())
+	f.keys = append(f.keys, req.GetConnection().GetApiKey())
 	f.versions = append(f.versions, req.GetIssue().GetVersion())
 	if f.createHeld {
 		return &pluginv1.CreateTrackerIssueResponse{Outcome: "held", Message: "Check the tracker.", NothingFiled: f.nothingFiled}, nil
@@ -1940,5 +1950,39 @@ func TestWithdrawnSourceFilesAgainUnderNewRefDB(t *testing.T) {
 	}
 	if refs := tf.tracker.refs; len(refs) != 2 || refs[0] == refs[1] {
 		t.Fatalf("refs sent %q; want a new one after the settle", refs)
+	}
+}
+
+// The credentials mark a first filing stores names the borrowed key that
+// create was sent with, however the request server changes around the read.
+func TestFilingMarkNamesTheKeySentDB(t *testing.T) {
+	tf := relayFixture(t)
+	ctx := t.Context()
+	server := "srv-" + tf.movieID
+	if _, err := tf.pool.Exec(ctx, `INSERT INTO request_integrations (id, capability_id) VALUES ($1, 'requests')`, server); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = tf.pool.Exec(context.Background(), `UPDATE issue_tracker_connections SET request_integration_id = NULL WHERE id = $1`, tf.connID)
+		_, _ = tf.pool.Exec(context.Background(), `DELETE FROM request_integrations WHERE id = $1`, server)
+	})
+	servers := &fakeServers{servers: map[string]BorrowedServer{server: {BaseURL: "http://seerr-a", APIKey: "key-1",
+		PluginID: "example.tracker", Enabled: true, Revision: 1}}}
+	tf.worker.trackers.borrowed = servers
+	if _, err := tf.worker.trackers.Update(ctx, tf.connID, ConnectionInput{RequestIntegrationID: &server}, nil); err != nil {
+		t.Fatal(err)
+	}
+	view, err := tf.svc.Create(ctx, tf.viewer(t, "a"), tf.report(CategoryAudio))
+	if err != nil {
+		t.Fatal(err)
+	}
+	servers.rotateOnRead = true
+	tf.pass(t)
+	var mark string
+	if err := tf.pool.QueryRow(ctx, `SELECT messages_read_mark FROM media_issues WHERE id = $1`, view.Issue.ID).Scan(&mark); err != nil {
+		t.Fatal(err)
+	}
+	if len(tf.tracker.keys) != 1 || !strings.HasSuffix(mark, "/"+strings.TrimPrefix(tf.tracker.keys[0], "key-")) {
+		t.Fatalf("filing sent keys %q and stored mark %q; want the mark to name the key sent", tf.tracker.keys, mark)
 	}
 }
