@@ -298,7 +298,11 @@ func (h *PlaybackHandler) relayOrRehomeTranscode(
 	if moveErr != nil {
 		slog.WarnContext(r.Context(), "could not move the transcode off an unreachable node",
 			"component", "api", "node", logredact.SanitizeURL(dead.NodeURL), "playback_session_id", session.ID, "error", logredact.SanitizeText(moveErr.Error()))
-		if !writePlaybackToneMapExecutionError(w, moveErr) {
+		if errors.Is(moveErr, playback.ErrKeyframePlanChanged) {
+			// No executor serves the keyframe playlist the player holds, so a
+			// retry can't either: end the session, as a rebuild does.
+			writePlaybackSessionEnded(w)
+		} else if !writePlaybackToneMapExecutionError(w, moveErr) {
 			writeTranscodeNodeUnavailable(w)
 		}
 		return nil, true
@@ -757,17 +761,19 @@ func (h *PlaybackHandler) moveTranscodeToNodeV3(
 // would serve segments it doesn't list, and one on another timeline would
 // write them a B-frame delay off the ones the player has. A node that
 // predates the timeline doesn't report one. A resume recorded before the
-// plan itself was counts as planned: only a plan resumes there.
+// plan itself was counts as planned: only a plan resumes there. The refusal
+// wraps playback.ErrKeyframePlanChanged, so a move no executor can serve ends
+// the session as a rebuild that can't plan does.
 func validateMovedKeyframePlanV3(card playback.RecipeCard, response transcodenode.TranscodeStartResponse) error {
 	if !card.KeyframePlanned && !card.KeyframePlanResume {
 		return nil
 	}
 	if !response.KeyframePlanned {
-		return errors.New("transcode node did not plan the session's keyframe playlist")
+		return fmt.Errorf("%w: transcode node did not plan the session's keyframe playlist", playback.ErrKeyframePlanChanged)
 	}
 	if want := card.KeyframePlanTimeline; want != nil {
 		if got := response.KeyframePlanTimeline; got == nil || math.Abs(*got-*want) > 1e-6 {
-			return errors.New("transcode node did not confirm the session's keyframe plan timeline")
+			return fmt.Errorf("%w: transcode node did not confirm the session's keyframe plan timeline", playback.ErrKeyframePlanChanged)
 		}
 	}
 	return nil

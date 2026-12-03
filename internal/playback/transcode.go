@@ -4325,13 +4325,21 @@ func (s *TranscodeSession) Opts() TranscodeOpts {
 // moved the current run, so its recipe starts where its first run did: from
 // the beginning, or at a resume's origin. The rebuild plans the same segments
 // again, and a segment request restarts FFmpeg at the player's position.
+// Once a run has set the plan's timeline, the recipe carries it too, so a
+// rebuild without this directory's plan record lines its segments up with
+// the ones the player has.
 func (s *TranscodeSession) RecipeOpts() TranscodeOpts {
+	// The assembler has its own lock; read it outside s.mu.
+	timeline := s.KeyframePlanTimeline()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	opts := s.opts
 	if s.copyPlan != nil {
 		opts.SeekSeconds, opts.StartSegmentNumber = s.planResumeSeconds, 0
 		opts.StreamOriginSeconds, opts.CopySeekAnchorResolved = s.planStreamOrigin, s.planSeekAnchorResolved
+		if timeline != nil {
+			opts.KeyframePlanTimeline = timeline
+		}
 	}
 	return opts
 }
@@ -4474,7 +4482,8 @@ func (s *TranscodeSession) RestartSegment(ctx context.Context, segNum int) (Segm
 // segment or is about to write it, the request waits for it instead of
 // replacing that run: two requests for nearby segments far ahead must not
 // restart one after the other, each discarding the other's run. A zero
-// seenGeneration always restarts.
+// seenGeneration restarts unless a planned session already has the segment
+// assembled on disk.
 func (s *TranscodeSession) RestartSegmentSince(ctx context.Context, segNum int, seenGeneration time.Time) (SegmentRecoveryTarget, bool, error) {
 	// A request can wait on the lifecycle lock behind another restart, and a
 	// player that seeks again abandons it. Restarting for it would move FFmpeg
