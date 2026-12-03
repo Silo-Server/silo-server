@@ -34,10 +34,81 @@ const (
 	// maxTrackerMessages bounds the tracker's messages written to one issue's
 	// timeline; the rest are recorded as read and not shown.
 	maxTrackerMessages = 200
+	// maxInboundRecords bounds the messages recorded as read for one issue,
+	// shown or not; at the limit Silo stops reading the issue's messages.
+	maxInboundRecords = 1000
 	// maxExternalRefLen bounds ids and cursors a plugin hands back to be
 	// stored.
 	maxExternalRefLen = 512
 )
+
+// Outbox states of a comment queued for the tracker.
+const (
+	OutboxPending  = "pending"
+	OutboxSent     = "sent"
+	OutboxFailed   = "failed"
+	OutboxCanceled = "canceled"
+)
+
+// queueForTracker queues a timeline comment (activityID) or a joining
+// report (reportID) for the issue's tracker, in the source's transaction,
+// when the issue mirrors to a connection that shares comments and whose
+// plugin relays them, and, when onlyConn is set, that connection is onlyConn.
+// The row holds no text: it is read from the source when sent, and goes with
+// the source. A reporter's words (sharedBy, their account) are also counted
+// against the account's daily writes for good (recordShare). It reports
+// whether a row was queued.
+func (s *Store) queueForTracker(ctx context.Context, tx pgx.Tx, issueID, activityID, reportID, onlyConn string, sharedBy int) (bool, error) {
+	var activity, report any
+	if activityID != "" {
+		activity = activityID
+	}
+	if reportID != "" {
+		report = reportID
+	}
+	tag, err := tx.Exec(ctx, `
+		WITH target AS (
+			SELECT i.id, i.tracker_connection_id, i.tracker_namespace, i.tracker_state
+			FROM media_issues i JOIN issue_tracker_connections c ON c.id = i.tracker_connection_id
+			WHERE i.id = $1 AND c.relay_comments AND c.relays_messages
+			  AND i.tracker_state IN ('pending', 'sent', 'unsupported', 'failed')
+			  AND ($5 = '' OR i.tracker_connection_id = $5)),
+		bumped AS (
+			UPDATE media_issues m SET message_seq = m.message_seq + 1,
+				next_message_at = CASE WHEN target.tracker_state = 'sent' THEN now() ELSE m.next_message_at END
+			FROM target WHERE m.id = target.id
+			RETURNING m.message_seq)
+		INSERT INTO media_issue_tracker_outbox (id, issue_id, seq, activity_id, report_id, connection_id, tracker_namespace)
+		SELECT $2, target.id, bumped.message_seq, $3, $4, target.tracker_connection_id, target.tracker_namespace
+		FROM target, bumped`, issueID, randomRef(), activity, report, onlyConn)
+	if err != nil {
+		return false, fmt.Errorf("issues: queue comment for tracker: %w", err)
+	}
+	queued := tag.RowsAffected() > 0
+	if queued && sharedBy != 0 {
+		if err := recordShare(ctx, tx, sharedBy, activityID); err != nil {
+			return false, err
+		}
+	}
+	return queued, nil
+}
+
+// recordShare counts a reporter's words queued for a tracker against their
+// account's daily writes (checkDailyWrites). Withdrawing the report doesn't
+// undo it: once sent, the words can't be taken back from the tracker. A
+// shared comment's id is kept so it isn't counted twice while it exists.
+// The account's rows older than a day count no more and are pruned here.
+func recordShare(ctx context.Context, tx pgx.Tx, userID int, activityID string) error {
+	if _, err := tx.Exec(ctx, `DELETE FROM media_issue_tracker_shares WHERE user_id = $1 AND shared_at <= now() - interval '1 day'`,
+		userID); err != nil {
+		return fmt.Errorf("issues: prune tracker shares: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO media_issue_tracker_shares (user_id, activity_id) VALUES ($1, NULLIF($2, ''))`,
+		userID, activityID); err != nil {
+		return fmt.Errorf("issues: record tracker share: %w", err)
+	}
+	return nil
+}
 
 // queuedComment is a comment waiting for the tracker, read with its source
 // and whether the issue's connection still shares comments.
@@ -297,8 +368,19 @@ func (w *TrackerWorker) runInbound(ctx context.Context, b *boundConnection, res 
 }
 
 // readMessages reads up to maxInboundPages pages of the issue's messages
-// after its cursor and writes them to its timeline.
+// after its cursor and writes them to its timeline. An issue that already
+// recorded maxInboundRecords messages isn't read again.
 func (w *TrackerWorker) readMessages(ctx context.Context, b *boundConnection, c *claimedIssue, res *TrackerPassResult) {
+	var recorded int
+	if err := w.store.pool.QueryRow(ctx, `SELECT count(*) FROM media_issue_tracker_inbound WHERE issue_id = $1`,
+		c.ID).Scan(&recorded); err != nil {
+		w.logger.WarnContext(ctx, "issue tracker messages not counted", "issue_id", c.ID, "error", err)
+		return
+	}
+	if recorded >= maxInboundRecords {
+		_ = w.write(ctx, c, `messages_synced_at = now()`)
+		return
+	}
 	cursor := c.messageCursor
 	for page := 0; page < maxInboundPages && ctx.Err() == nil; page++ {
 		callCtx, cancel := context.WithTimeout(ctx, trackerCallTimeout)
@@ -317,10 +399,14 @@ func (w *TrackerWorker) readMessages(ctx context.Context, b *boundConnection, c 
 				_ = w.write(ctx, c, `messages_synced_at = now(), last_tracker_error = $1`, "The tracker plugin returned a message cursor Silo can't keep.")
 				return
 			}
-			if err := w.recordInbound(ctx, b, c, resp.GetMessages(), next); err != nil {
+			full, err := w.recordInbound(ctx, b, c, resp.GetMessages(), next)
+			if err != nil {
 				if !errors.Is(err, errFenced) {
 					w.logger.WarnContext(ctx, "issue tracker messages not recorded", "issue_id", c.ID, "error", err)
 				}
+				return
+			}
+			if full {
 				return
 			}
 			if len(resp.GetMessages()) < inboundPageSize || next == "" || next == cursor {
@@ -355,36 +441,43 @@ func (w *TrackerWorker) readMessages(ctx context.Context, b *boundConnection, c 
 // recordInbound writes a page of the tracker's messages to the issue's
 // timeline and moves its cursor, in one transaction fenced on the issue's
 // lease and its connection: a message is written once, its notice queued
-// with it, and the cursor never passes a message that wasn't written.
-func (w *TrackerWorker) recordInbound(ctx context.Context, b *boundConnection, c *claimedIssue, msgs []*pluginv1.TrackerInboundMessage, next string) error {
+// with it, and the cursor never passes a message that wasn't written. Once
+// the issue has recorded maxInboundRecords messages it records no more,
+// leaves the cursor, tells administrators, and reports the issue full.
+func (w *TrackerWorker) recordInbound(ctx context.Context, b *boundConnection, c *claimedIssue, msgs []*pluginv1.TrackerInboundMessage, next string) (bool, error) {
 	tx, err := w.store.pool.Begin(ctx)
 	if err != nil {
-		return err
+		return false, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	locked, err := lockClaimed(ctx, tx, c)
 	if err != nil {
-		return err
+		return false, err
 	}
-	var shown int
-	if err := tx.QueryRow(ctx, `SELECT count(*) FROM media_issue_tracker_inbound WHERE issue_id = $1 AND activity_id IS NOT NULL`,
-		c.ID).Scan(&shown); err != nil {
-		return fmt.Errorf("issues: count tracker messages: %w", err)
+	var recorded, shown int
+	if err := tx.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE activity_id IS NOT NULL)
+		FROM media_issue_tracker_inbound WHERE issue_id = $1`, c.ID).Scan(&recorded, &shown); err != nil {
+		return false, fmt.Errorf("issues: count tracker messages: %w", err)
 	}
-	wrote, capped := false, false
+	wrote, capped, full := false, false, false
 	for _, m := range msgs {
 		externalID := strings.TrimSpace(m.GetExternalMessageId())
 		if externalID == "" || !storableRef(externalID, b) {
 			continue
 		}
+		if recorded >= maxInboundRecords {
+			full = true
+			break
+		}
 		tag, err := tx.Exec(ctx, `INSERT INTO media_issue_tracker_inbound (issue_id, external_message_id) VALUES ($1, $2)
 			ON CONFLICT DO NOTHING`, c.ID, externalID)
 		if err != nil {
-			return fmt.Errorf("issues: record tracker message: %w", err)
+			return false, fmt.Errorf("issues: record tracker message: %w", err)
 		}
 		if tag.RowsAffected() == 0 {
 			continue // read before
 		}
+		recorded++
 		// A comment Silo sent comes back as an echo. Its id alone marks it:
 		// the comment's queue row is gone once its source was withdrawn, and
 		// its words must not come back as the tracker's.
@@ -407,26 +500,30 @@ func (w *TrackerWorker) recordInbound(ctx context.Context, b *boundConnection, c
 			IssueID: c.ID, Kind: ActivityComment, Audience: audience, AuthorKind: AuthorTracker, AuthorName: locked.name, Body: body,
 		}, audience == AudienceReporters)
 		if err != nil {
-			return err
+			return false, err
 		}
 		if _, err := tx.Exec(ctx, `UPDATE media_issue_tracker_inbound SET activity_id = $3 WHERE issue_id = $1 AND external_message_id = $2`,
 			c.ID, externalID, act.ID); err != nil {
-			return err
+			return false, err
 		}
 		shown++
 		wrote = true
 	}
 	note := ""
-	if capped {
+	switch {
+	case full:
+		note = fmt.Sprintf("The tracker sent more than %d messages; Silo stopped reading them.", maxInboundRecords)
+		next = "" // the messages after the last one recorded stay unread
+	case capped:
 		note = fmt.Sprintf("The tracker sent more than %d messages; Silo shows the first %d.", maxTrackerMessages, maxTrackerMessages)
 	}
 	if _, err := tx.Exec(ctx, `UPDATE media_issues SET message_cursor = CASE WHEN $2 <> '' THEN $2 ELSE message_cursor END,
 		messages_synced_at = now(), last_tracker_error = CASE WHEN $4 <> '' THEN $4 ELSE last_tracker_error END,
 		revision = revision + CASE WHEN $3 THEN 1 ELSE 0 END, updated_at = now() WHERE id = $1`,
 		c.ID, next, wrote, note); err != nil {
-		return fmt.Errorf("issues: move message cursor: %w", err)
+		return false, fmt.Errorf("issues: move message cursor: %w", err)
 	}
-	return tx.Commit(ctx)
+	return full, tx.Commit(ctx)
 }
 
 // recordNote adds the tracker's note on the issue to its administrator

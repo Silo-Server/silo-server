@@ -119,4 +119,5 @@ var serverStateTables = strings.Fields(`
 	watch_together_room_creation_receipts watch_together_suggestion_receipts watchlist_title_promotions
 	webhook_sync_event_logs webhook_sync_item_state
 	backup_restore_followups backup_restored_accounts backup_restored_profiles
+	media_issue_tracker_shares
 `)

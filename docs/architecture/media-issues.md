@@ -54,7 +54,11 @@ report takes its comments along, and its issue unless a tracker holds a copy;
 what stays counts, so a loop of report, "fixed for me" and withdraw can't
 file tracker tickets without end. A report withdrawn with everything it wrote
 frees its share: what it bounds is what an account leaves, not how often it
-writes, which the request rate limits cover.
+writes, which the request rate limits cover. Words queued for a tracker are
+the exception: they may already have left Silo, so each queued comment or
+joining report's words counts once in `media_issue_tracker_shares`, which a
+withdrawal doesn't touch, and a loop of joining with words and withdrawing
+can't send a tracker text without end.
 
 Reporters never see each other's words. Timeline entries
 (`media_issue_activity`) carry an audience: `reporters` (everyone on the
@@ -329,7 +333,8 @@ shows reporters the tracker's messages written for them.
   pages each a pass, from a cursor kept per issue. A page is written in one
   transaction fenced on the lease: each message once
   (`media_issue_tracker_inbound`, which outlives the timeline's cap of 200
-  tracker messages per issue), echoes of Silo's own comments dropped (any
+  tracker messages per issue; at 1000 recorded messages Silo stops reading the
+  issue's messages and leaves its cursor), echoes of Silo's own comments dropped (any
   message with a `silo_message_id`, since a withdrawn source takes its queue
   row with it), text cleaned and masked and cut to 2000 characters (text that
   still carries a connection secret after masking is replaced by a notice for

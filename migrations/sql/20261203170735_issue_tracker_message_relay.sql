@@ -85,6 +85,18 @@ CREATE INDEX media_issue_tracker_outbox_activity_idx ON public.media_issue_track
 CREATE INDEX media_issue_tracker_outbox_report_idx ON public.media_issue_tracker_outbox (report_id)
     WHERE report_id IS NOT NULL;
 
+-- Reporters' words queued for a tracker, counted against the account's daily
+-- writes. What reached a tracker can't be taken back, so withdrawing the
+-- report doesn't remove its row; activity_id names a shared comment (no FK:
+-- it outlives the comment), which is then counted here, not twice. Rows older
+-- than a day are pruned as the account shares more.
+CREATE TABLE public.media_issue_tracker_shares (
+    user_id integer NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+    activity_id text,
+    shared_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX media_issue_tracker_shares_user_idx ON public.media_issue_tracker_shares (user_id, shared_at);
+
 -- Tracker messages already read, so a replayed page never writes one twice.
 -- It outlives the timeline cap: a message read but not shown still counts.
 CREATE TABLE public.media_issue_tracker_inbound (
@@ -97,6 +109,7 @@ CREATE TABLE public.media_issue_tracker_inbound (
 
 -- +goose Down
 DROP TABLE IF EXISTS public.media_issue_tracker_inbound;
+DROP TABLE IF EXISTS public.media_issue_tracker_shares;
 DROP TABLE IF EXISTS public.media_issue_tracker_outbox;
 ALTER TABLE public.media_issue_activity DROP COLUMN IF EXISTS author_name;
 DROP INDEX IF EXISTS public.media_issues_message_sync_idx;

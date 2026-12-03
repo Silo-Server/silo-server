@@ -1176,7 +1176,7 @@ func TestCommentQueuedWhileFilingIsScheduledDB(t *testing.T) {
 			Audience: AudienceReport, ReportID: view.Report.ID, AuthorKind: AuthorReporter, AuthorUserID: &uid,
 			AuthorProfileID: a.ProfileID, Body: "Queued while filing"}, false)
 		if err == nil {
-			_, err = tf.svc.store.queueForTracker(ctx, tx, view.Issue.ID, act.ID, "", "")
+			_, err = tf.svc.store.queueForTracker(ctx, tx, view.Issue.ID, act.ID, "", "", 0)
 		}
 		if err != nil {
 			_ = tx.Rollback(ctx)
@@ -1442,5 +1442,88 @@ func TestTrackerNoteRecordedOnceDB(t *testing.T) {
 	want := []string{"admins Marked resolved: re-searched the release.", "admins Marked rejected: the file plays correctly."}
 	if got := notes(); fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Fatalf("tracker notes = %q, want %q", got, want)
+	}
+}
+
+// Words that went to the tracker count against the account's daily writes
+// for good: withdrawing the report that carried them frees nothing, so a loop
+// of joining with words and withdrawing can't send the tracker text without
+// end. A shared comment counts once.
+func TestTrackerSharesOutliveWithdrawalDB(t *testing.T) {
+	tf := relayFixture(t)
+	ctx := t.Context()
+	a, b := tf.viewer(t, "a"), tf.viewer(t, "b")
+	view, err := tf.svc.Create(ctx, a, tf.report(CategoryAudio))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tf.pass(t)
+	shared := func(v Viewer, n int) {
+		if _, err := tf.pool.Exec(ctx, `INSERT INTO media_issue_tracker_shares (user_id) SELECT $1 FROM generate_series(1, $2::integer)`,
+			v.UserID, n); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// a's issue, earlier shares and this comment reach the limit exactly.
+	shared(a, MaxDailyReporterWrites-2)
+	if _, err := tf.svc.Comment(ctx, a, view.Report.ID, "Still broken.", true); err != nil {
+		t.Fatalf("a shared comment at the limit = %v; want it counted once", err)
+	}
+	shared(b, MaxDailyReporterWrites-1)
+	joined := tf.report(CategoryAudio)
+	joined.Description = "Same on my phone."
+	first, err := tf.svc.Create(ctx, b, joined)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := tf.svc.Withdraw(ctx, b, first.Report.ID); err != nil {
+		t.Fatal(err)
+	}
+	again := tf.report(CategoryAudio)
+	again.Description = joined.Description
+	if _, err := tf.svc.Create(ctx, b, again); !errors.Is(err, ErrDailyLimit) {
+		t.Fatalf("joining with words again after withdrawing = %v, want ErrDailyLimit", err)
+	}
+}
+
+// The messages recorded as read for one issue are bounded: at the limit
+// Silo records no more and leaves the cursor before the unread ones.
+func TestInboundLedgerIsBoundedDB(t *testing.T) {
+	tf := relayFixture(t)
+	ctx := t.Context()
+	view, err := tf.svc.Create(ctx, tf.viewer(t, "a"), tf.report(CategoryAudio))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tf.pass(t)
+	_, _, ext := tf.state(t, view.Issue.ID)
+	cursor := func() string {
+		var c string
+		if err := tf.pool.QueryRow(ctx, `SELECT message_cursor FROM media_issues WHERE id = $1`, view.Issue.ID).Scan(&c); err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	before := cursor()
+	if _, err := tf.pool.Exec(ctx, `INSERT INTO media_issue_tracker_inbound (issue_id, external_message_id)
+		SELECT $1, 'earlier-' || n FROM generate_series(1, $2::integer) n`, view.Issue.ID, maxInboundRecords-1); err != nil {
+		t.Fatal(err)
+	}
+	for _, body := range []string{"One", "Two", "Three"} {
+		tf.tracker.reply(ext, body, true)
+	}
+	for range 2 {
+		if _, err := tf.pool.Exec(ctx, `UPDATE media_issues SET messages_synced_at = NULL WHERE id = $1`, view.Issue.ID); err != nil {
+			t.Fatal(err)
+		}
+		tf.pass(t)
+	}
+	var recorded int
+	if err := tf.pool.QueryRow(ctx, `SELECT count(*) FROM media_issue_tracker_inbound WHERE issue_id = $1`,
+		view.Issue.ID).Scan(&recorded); err != nil {
+		t.Fatal(err)
+	}
+	if after := cursor(); recorded != maxInboundRecords || after != before {
+		t.Fatalf("recorded %d, cursor %q (was %q); want %d and the cursor left", recorded, after, before, maxInboundRecords)
 	}
 }

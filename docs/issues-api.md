@@ -75,8 +75,9 @@ reported can take it past that (reporters never learn of each other), and it
 then opens no more until some resolve. It also answers `429`, with `Retry-After`, once 100 of the
 account's writes from the last 24 hours are still on the server: issues its
 reports opened, comments, and "fixed for me" or reopen changes. Joining an
-issue that is already open doesn't count, and writes a withdrawn report
-takes with it stop counting. Reporting turned off answers `409 capability_disabled`.
+issue that is already open doesn't count unless the report's words go to the
+outside tracker, and writes a withdrawn report takes with it stop counting,
+except words already queued for the outside tracker. Reporting turned off answers `409 capability_disabled`.
 
 ### The report
 
