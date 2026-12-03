@@ -1580,6 +1580,16 @@ func videoPreset(opts TranscodeOpts, hwAccel string) string {
 	return "veryfast"
 }
 
+// nvencNoAutoscale stops FFmpeg appending its automatic scale filter to an
+// NVENC graph. Every NVENC graph ends in CUDA frames (scale_cuda or
+// hwupload_cuda). When the CUDA decoder replaces its frames context
+// mid-stream, FFmpeg rebuilds the graph and, to keep the first frame's size,
+// appends a software scale filter that cannot take CUDA frames; the transcode
+// then fails with "Error reinitializing filters!" at the same frame on every
+// restart. The graph already sets the output size. A software encode behind a
+// GPU graph downloads its frames first and keeps the automatic scale.
+const nvencNoAutoscale = "-noautoscale"
+
 // appendVideoArgs adds video codec arguments.
 func appendVideoArgs(args []string, opts TranscodeOpts) []string {
 	if opts.softwareEncode {
@@ -1628,14 +1638,14 @@ func appendVideoArgs(args []string, opts TranscodeOpts) []string {
 			args = append(args, "-qp", "28")
 		}
 	case opts.HWAccel == transcodeHWNVENC && codec == transcodeCodecH264:
-		args = append(args, "-c:v", "h264_nvenc", "-rc:v", "vbr")
+		args = append(args, "-c:v", "h264_nvenc", nvencNoAutoscale, "-rc:v", "vbr")
 		if hasBitrateCap {
 			args = appendCappedVBRArgs(args, opts.TargetBitrateKbps)
 		} else {
 			args = append(args, "-cq:v", "23", "-b:v", "0")
 		}
 	case opts.HWAccel == transcodeHWNVENC && codec == transcodeCodecHEVC:
-		args = append(args, "-c:v", "hevc_nvenc", "-rc:v", "vbr")
+		args = append(args, "-c:v", "hevc_nvenc", nvencNoAutoscale, "-rc:v", "vbr")
 		if hasBitrateCap {
 			args = appendCappedVBRArgs(args, opts.TargetBitrateKbps)
 		} else {
