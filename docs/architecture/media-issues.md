@@ -195,12 +195,17 @@ starve a slow tracker's sync.
   servers never work on one issue at once. Every result write is fenced on the
   token and on the connection still being enabled at the generation the pass
   bound.
-- **Filing.** `CreateIssue` carries a `filing_ref`, a random id kept for one
-  filing attempt with the report whose words it sends
+- **Filing.** `CreateIssue` carries a `filing_ref`, kept for one filing
+  attempt with the report whose words it sends
   (`filing_source_report_id`), and plugins must return an existing issue filed
   for it. The worker records both and `tracker_create_attempted` under the
   lease before the call and clears the attempt once the answer is recorded,
-  so a lost answer is never mistaken for no copy. A new `filing_ref` starts
+  so a lost answer is never mistaken for no copy. The ref is a UUID derived
+  from the deployment's identity (which a database restore keeps), the issue
+  and `filing_seq`, the count of refs the tracker confirmed left no copy: a
+  restore that rolls back the record of an attempt sends the ref the live
+  server sent, which the tracker answers with its copy, and refs stay unique
+  across servers that share a tracker account. A new `filing_ref` starts
   only once the tracker confirmed the attempt left none (`FindIssue` answered
   `not_found`, or `unsupported_target`), so a fence a tracker keeps for a
   settled ref never blocks a later filing. A create resent while
@@ -208,8 +213,10 @@ starve a slow tracker's sync.
   `nothing_filed`) carries `filing_unconfirmed`, so a tracker whose create
   isn't idempotent holds it instead of filing twice. A `retry` with
   `nothing_filed` clears the attempt unless it resent an unconfirmed one; an
-  administrator's Retry always does, and keeps `filing_ref`, so the next
-  create reuses it. A `held` answer (the tracker can't take
+  administrator's Retry does only after the tracker answered `held`
+  (`filing_held`), since that answer asked them to check, and keeps
+  `filing_ref`, so the next create reuses it. After any other failure Retry
+  sends an unconfirmed create as unconfirmed again. A `held` answer (the tracker can't take
   it now and Silo mustn't resend it on its own) fails the issue at once for
   that Retry. If the source report is withdrawn
   before a create is confirmed, the attempt is settled first and the issue is

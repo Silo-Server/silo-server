@@ -411,7 +411,7 @@ func registerIssueReads(reg *Registry) {
 }
 
 func registerIssueWrites(reg *Registry) {
-	comment := issueOp(http.MethodPost, "/issues/{id}/comments", "addIssueReportComment", "Add a comment for the server's administrators. Only the viewer and administrators see it.")
+	comment := issueOp(http.MethodPost, "/issues/{id}/comments", "addIssueReportComment", "Add a comment for the server's administrators. Only the viewer and administrators see it in Silo; with tracker_disclosure_shown, it also goes to the outside tracker when the report's comments_shared_with_tracker is true.")
 	comment.DefaultStatus = http.StatusCreated
 	comment.MaxBodyBytes = 8192
 	Register(reg, comment, func(ctx context.Context, in *IssueCommentInput) (*IssueActivityOutput, error) {

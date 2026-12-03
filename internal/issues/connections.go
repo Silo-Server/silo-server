@@ -360,11 +360,11 @@ func (t *Trackers) address(ctx context.Context, c Connection) (baseURL, apiKey s
 
 // credentialsMark names the credentials a connection uses now: its
 // generation, which a save changing them bumps, and the revision of a request
-// server it borrows them from. Read before the credentials themselves, a
-// change between the two reads leaves an older mark, which only holds more of
-// the tracker's messages back from reporters. A server that can't be read
-// leaves the generation alone, which matches no mark that names a revision;
-// effective reads it next and reports why.
+// server it borrows them from. Read after the credentials themselves
+// (effective), a change between the two reads gives a newer mark than the
+// key the mask knows, which no issue holds yet, so its messages are held back
+// rather than trusted. A server that can't be read now leaves the generation
+// alone, which matches no mark that names a revision.
 func (t *Trackers) credentialsMark(ctx context.Context, c Connection) string {
 	mark := strconv.FormatInt(c.Generation, 10)
 	if c.RequestIntegrationID == "" || t.borrowed == nil {

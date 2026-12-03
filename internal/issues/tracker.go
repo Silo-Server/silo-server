@@ -74,17 +74,20 @@ type TrackerWorker struct {
 	trackers *Trackers
 	logger   *slog.Logger
 	now      func() time.Time
+	// serverID is the deployment's identity, which filing refs derive from.
+	serverID func(context.Context) (string, error)
 	// passes counts Run calls, so status reads and message reads take turns
 	// going first.
 	passes atomic.Uint64
 }
 
-// NewTrackerWorker creates the worker.
-func NewTrackerWorker(trackers *Trackers, logger *slog.Logger) *TrackerWorker {
+// NewTrackerWorker creates the worker. serverID answers the deployment's
+// identity (serveridentity), which outlives a database restore.
+func NewTrackerWorker(trackers *Trackers, serverID func(context.Context) (string, error), logger *slog.Logger) *TrackerWorker {
 	if logger == nil {
 		logger = slog.Default()
 	}
-	return &TrackerWorker{store: trackers.store, trackers: trackers, logger: logger, now: time.Now}
+	return &TrackerWorker{store: trackers.store, trackers: trackers, logger: logger, now: time.Now, serverID: serverID}
 }
 
 var _ TrackerRunner = (*TrackerWorker)(nil)
@@ -141,7 +144,7 @@ type boundConnection struct {
 	client    TrackerClient
 	info      TrackerInfo
 	namespace string
-	// credentials is credentialsMark, read before wire.
+	// credentials is credentialsMark, read after wire.
 	credentials string
 }
 
@@ -219,11 +222,11 @@ func (w *TrackerWorker) bind(ctx context.Context, c Connection) (*boundConnectio
 	if err != nil {
 		return nil, ErrTrackerUnavailable
 	}
-	credentials := w.trackers.credentialsMark(ctx, c)
 	wire, err := w.trackers.effective(ctx, c, info)
 	if err != nil {
 		return nil, err
 	}
+	credentials := w.trackers.credentialsMark(ctx, c)
 	callCtx, cancel := context.WithTimeout(ctx, trackerCallTimeout)
 	defer cancel()
 	v, err := client.Validate(callCtx, &pluginv1.ValidateTrackerConnectionRequest{Connection: wire})
@@ -282,6 +285,7 @@ type claimedIssue struct {
 	// idempotency key and the report whose words it sends.
 	filingRef    string
 	filingSource string
+	filingSeq    int
 	// rebase is set by a restore: read the tracker's status generation
 	// before the next push.
 	rebase        bool
@@ -301,7 +305,7 @@ const claimedColumns = issueColumns + `, i.tracker_namespace, COALESCE(i.tracker
 	i.desired_status_gen, i.pushed_status_gen, i.push_attempted_status, i.push_attempted_gen,
 	CASE WHEN i.push_unsettled_until > now() THEN i.push_unsettled_status ELSE '' END, i.tracker_attempts,
 	i.tracker_create_attempted, i.missing_count, i.unsupported_since,
-	i.filing_ref, COALESCE(i.filing_source_report_id, ''), i.tracker_generation_rebase, i.message_cursor, i.messages_read_mark,
+	i.filing_ref, COALESCE(i.filing_source_report_id, ''), i.filing_seq, i.tracker_generation_rebase, i.message_cursor, i.messages_read_mark,
 	COALESCE(i.next_tracker_at <= now(), false), ` + messageDueSQL
 
 func scanClaimed(row pgx.Row, token string) (claimedIssue, error) {
@@ -309,7 +313,7 @@ func scanClaimed(row pgx.Row, token string) (claimedIssue, error) {
 	dest, finish := issueDest(&c.Issue)
 	dest = append(dest, &c.trackerNamespace, &c.trackerGeneration, &c.remoteSeen, &c.desiredGen, &c.pushedGen,
 		&c.attemptedStatus, &c.attemptedGen, &c.unsettledStatus, &c.attempts, &c.createAttempted, &c.missingCount, &c.unsupportedSince,
-		&c.filingRef, &c.filingSource, &c.rebase, &c.messageCursor, &c.messagesMark, &c.statusDue, &c.messageDue)
+		&c.filingRef, &c.filingSource, &c.filingSeq, &c.rebase, &c.messageCursor, &c.messagesMark, &c.statusDue, &c.messageDue)
 	if err := row.Scan(dest...); err != nil {
 		return claimedIssue{}, err
 	}
@@ -450,8 +454,13 @@ func takesCategory(info TrackerInfo, category string) bool {
 // stayInSiloSQL takes an issue the tracker never got off the connection, so
 // it stays in Silo and a reopen never files it.
 const stayInSiloSQL = `tracker_connection_id = NULL, tracker_state = 'none', next_tracker_at = NULL, next_message_at = NULL,
-	tracker_attempts = 0, tracker_create_attempted = false, filing_ref = '', filing_source_report_id = NULL,
+	tracker_attempts = 0, tracker_create_attempted = false, ` + settledRefSQL + `,
 	unsupported_since = NULL, last_tracker_error = ''`
+
+// settledRefSQL drops a filing ref the tracker confirmed left no copy, which
+// it may fence, and counts it, so the next attempt's ref (filingRef) is new.
+const settledRefSQL = `filing_seq = filing_seq + CASE WHEN filing_ref <> '' THEN 1 ELSE 0 END,
+	filing_ref = '', filing_source_report_id = NULL`
 
 // dropExcluded keeps an issue in a category the tracker no longer takes in
 // Silo. A create already out may have filed a copy: that is settled first,
@@ -494,10 +503,10 @@ func (w *TrackerWorker) settleAttempt(ctx context.Context, b *boundConnection, c
 		}
 		return true, w.recordSent(ctx, b, c, resp.GetExternalId(), resp.GetExternalUrl(), resp.GetStatus(), res)
 	case outcomeNotFound:
-		if err := w.write(ctx, c, `tracker_create_attempted = false, filing_ref = '', filing_source_report_id = NULL`); err != nil {
+		if err := w.write(ctx, c, `tracker_create_attempted = false, `+settledRefSQL); err != nil {
 			return false, err
 		}
-		c.createAttempted, c.filingRef, c.filingSource = false, "", ""
+		c.createAttempted, c.filingRef, c.filingSource, c.filingSeq = false, "", "", c.filingSeq+1
 		// An issue whose last report went while the attempt kept it goes
 		// now, rather than filing with no report.
 		return w.dropOrphan(ctx, c.ID)
@@ -550,8 +559,11 @@ func (w *TrackerWorker) file(ctx context.Context, b *boundConnection, c *claimed
 	// have reached the tracker; one that isn't idempotent mustn't file again.
 	unconfirmed := ref != "" && c.createAttempted
 	if ref == "" {
-		ref = randomRef()
-		var err error
+		server, err := w.serverID(ctx)
+		if err != nil {
+			return fmt.Errorf("issues: read the server's identity: %w", err)
+		}
+		ref = filingRef(server, c.ID, c.filingSeq)
 		if source, err = w.firstReport(ctx, c.ID); err != nil {
 			return err
 		}
@@ -577,7 +589,7 @@ func (w *TrackerWorker) file(ctx context.Context, b *boundConnection, c *claimed
 	// the tracker's copy starts under (messages_read_mark), so its messages
 	// reach reporters only while those are still the connection's.
 	if err := w.writeWhere(ctx, c, `$2 = '' OR EXISTS (SELECT 1 FROM media_issue_reports r WHERE r.id = $2)`,
-		`tracker_create_attempted = true, filing_ref = $1, filing_source_report_id = NULLIF($2, ''),
+		`tracker_create_attempted = true, filing_ref = $1, filing_source_report_id = NULLIF($2, ''), filing_held = false,
 		messages_read_mark = CASE WHEN i.tracker_create_attempted THEN i.messages_read_mark ELSE $3 END`,
 		ref, source, b.credentials); err != nil {
 		return err
@@ -611,7 +623,7 @@ func (w *TrackerWorker) file(ctx context.Context, b *boundConnection, c *claimed
 		// It filed nothing, so the next try starts a new filing_ref: one the
 		// tracker fenced while refusing it never blocks a later filing.
 		if err := w.write(ctx, c, `tracker_state = 'unsupported', unsupported_since = $1, next_tracker_at = $2,
-			tracker_create_attempted = false, filing_ref = '', filing_source_report_id = NULL,
+			tracker_create_attempted = false, `+settledRefSQL+`,
 			tracker_attempts = 0, last_tracker_error = $3`,
 			since, next, b.text(resp.GetMessage(), "The tracker doesn't support this title.")); err != nil {
 			return err
@@ -626,7 +638,8 @@ func (w *TrackerWorker) file(ctx context.Context, b *boundConnection, c *claimed
 		settled := resp.GetNothingFiled() && !unconfirmed
 		if err := w.write(ctx, c, `tracker_state = CASE WHEN i.status = 'open' THEN 'failed' ELSE i.tracker_state END,
 			next_tracker_at = CASE WHEN i.status = 'open' THEN NULL ELSE now() + interval '1 hour' END,
-			tracker_create_attempted = CASE WHEN $2 THEN false ELSE tracker_create_attempted END, last_tracker_error = $1`,
+			tracker_create_attempted = CASE WHEN $2 THEN false ELSE tracker_create_attempted END, filing_held = true,
+			last_tracker_error = $1`,
 			b.text(resp.GetMessage(), "The tracker can't take this issue now."), settled); err != nil {
 			return err
 		}
@@ -698,7 +711,7 @@ func webLink(link string) bool {
 // filed (the status change saw this worker's lease and kept the work).
 const unfiledSQL = `tracker_state = CASE WHEN i.status = 'open' THEN 'pending' ELSE 'none' END,
 	next_tracker_at = CASE WHEN i.status = 'open' THEN now() END, last_tracker_error = '',
-	tracker_attempts = 0, tracker_create_attempted = false, filing_ref = '', filing_source_report_id = NULL`
+	tracker_attempts = 0, tracker_create_attempted = false, ` + settledRefSQL
 
 // recordSent stores a filed issue's external identity. The remote status
 // starts as open; a create that found the issue already resolved upstream

@@ -9941,7 +9941,7 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Add a comment for the server's administrators. Only the viewer and administrators see it. */
+    /** Add a comment for the server's administrators. Only the viewer and administrators see it in Silo; with tracker_disclosure_shown, it also goes to the outside tracker when the report's comments_shared_with_tracker is true. */
     post: operations["addIssueReportComment"];
     delete?: never;
     options?: never;

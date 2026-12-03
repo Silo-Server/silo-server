@@ -18,7 +18,13 @@ ALTER TABLE public.issue_tracker_connections
 -- across retries and replaced only once the tracker confirmed the attempt
 -- left no copy. filing_source_report_id is the report whose words that
 -- attempt sends (no FK: a withdrawn report leaves it dangling on purpose,
--- which the worker checks). message_seq orders the comments relayed for the
+-- which the worker checks). filing_seq counts refs the tracker confirmed left
+-- no copy; each ref derives from the server's identity, the issue and this
+-- count, so a restore that rolls back an attempt sends the same ref again.
+-- filing_held is set while the tracker's last answer
+-- to the attempt was "held": it asked an administrator to check, so their
+-- Retry sends the create as confirmed; after any other failure Retry still
+-- sends an unconfirmed create as unconfirmed. message_seq orders the comments relayed for the
 -- issue; next_message_at is when relayed comments are due; message_cursor and
 -- messages_synced_at track reading the tracker's messages.
 -- messages_read_mark names the credentials the issue's messages were last read
@@ -34,6 +40,8 @@ ALTER TABLE public.issue_tracker_connections
 ALTER TABLE public.media_issues
     ADD COLUMN filing_ref text NOT NULL DEFAULT '',
     ADD COLUMN filing_source_report_id text,
+    ADD COLUMN filing_held boolean NOT NULL DEFAULT false,
+    ADD COLUMN filing_seq integer NOT NULL DEFAULT 0,
     ADD COLUMN message_seq bigint NOT NULL DEFAULT 0,
     ADD COLUMN next_message_at timestamptz,
     ADD COLUMN message_cursor text NOT NULL DEFAULT '',
@@ -129,6 +137,8 @@ ALTER TABLE public.media_issues
     DROP COLUMN IF EXISTS message_cursor,
     DROP COLUMN IF EXISTS next_message_at,
     DROP COLUMN IF EXISTS message_seq,
+    DROP COLUMN IF EXISTS filing_seq,
+    DROP COLUMN IF EXISTS filing_held,
     DROP COLUMN IF EXISTS filing_source_report_id,
     DROP COLUMN IF EXISTS filing_ref;
 ALTER TABLE public.issue_tracker_connections

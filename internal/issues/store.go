@@ -909,9 +909,12 @@ func (s *Store) requestForward(ctx context.Context, id string) error {
 	tag, err := s.pool.Exec(ctx, `
 		UPDATE media_issues SET tracker_state = 'pending', tracker_attempts = 0, unsupported_since = NULL,
 			next_tracker_at = now(), last_tracker_error = '', updated_at = now(),
-			-- An administrator's Retry settles an unconfirmed create: they
-			-- checked the tracker, so the next create is not unconfirmed.
-			tracker_create_attempted = false
+			-- An administrator's Retry settles an unconfirmed create the
+			-- tracker held, which asked them to check it. After any other
+			-- failure the create is still sent as unconfirmed, so a tracker
+			-- that isn't idempotent can hold it for that check.
+			tracker_create_attempted = CASE WHEN filing_held THEN false ELSE tracker_create_attempted END,
+			filing_held = false
 		WHERE id = $1 AND status = 'open' AND tracker_state IN ('failed', 'unsupported')
 		  AND tracker_connection_id IS NOT NULL`, id)
 	if err != nil {
@@ -948,8 +951,19 @@ func (s *Store) PurgeProfile(ctx context.Context, userID int, profileID string) 
 	return tx.Commit(ctx)
 }
 
-// randomRef is a random UUID for what a tracker keys idempotency on (filing
-// refs, relayed comments): unique across Silo servers that share a tracker
+// filingRef is the ref of an issue's filing attempt: a UUID derived from the
+// deployment's identity, the issue and how many earlier refs the tracker
+// confirmed left no copy (filing_seq). A restore that rolls back the record
+// of an attempt therefore sends the tracker the ref the live server sent, and
+// it answers with the copy it holds instead of filing a second one. Unique
+// across Silo servers that share a tracker account, as trackers that scope
+// refs to the account need.
+func filingRef(server, issueID string, seq int) string {
+	return uuid.NewSHA1(uuid.NameSpaceOID, []byte("silo-issue-filing/"+server+"/"+issueID+"/"+strconv.Itoa(seq))).String()
+}
+
+// randomRef is a random UUID for what a tracker keys idempotency on (relayed
+// comments): unique across Silo servers that share a tracker
 // account, as trackers that scope references to the account need.
 func randomRef() string {
 	return uuid.NewString()

@@ -65,11 +65,16 @@ type fakeTracker struct {
 	// notes is each issue's note for administrators. createRetry answers
 	// every create "retry", with nothingFiled when set; unconfirmed and
 	// versions record what each create carried.
-	notes        map[string]string
+	notes map[string]string
+	// refKeyed makes CreateIssue idempotent on the filing ref alone, as the
+	// SDK contract allows, rather than on the Silo issue id.
+	refKeyed     bool
+	byRef        map[string]string
 	createRetry  bool
 	createHeld   bool
 	nothingFiled bool
 	unconfirmed  []bool
+	refs         []string
 	versions     []*pluginv1.TrackerVersion
 }
 
@@ -101,6 +106,11 @@ func (f *fakeTracker) Client(context.Context, string, string) (TrackerClient, er
 		return nil, ErrTrackerUnavailable
 	}
 	return f, nil
+}
+
+// testServerID is the deployment identity filing refs derive from.
+func testServerID(context.Context) (string, error) {
+	return "3f2a9d5e-6b1c-4c7e-9a0d-2f4b8c1e7a35", nil
 }
 
 // fakeServers are request servers a connection can borrow from.
@@ -145,6 +155,7 @@ func (f *fakeTracker) CreateIssue(_ context.Context, req *pluginv1.CreateTracker
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.unconfirmed = append(f.unconfirmed, req.GetIssue().GetFilingUnconfirmed())
+	f.refs = append(f.refs, req.GetIssue().GetFilingRef())
 	f.versions = append(f.versions, req.GetIssue().GetVersion())
 	if f.createHeld {
 		return &pluginv1.CreateTrackerIssueResponse{Outcome: "held", Message: "Check the tracker.", NothingFiled: f.nothingFiled}, nil
@@ -152,8 +163,12 @@ func (f *fakeTracker) CreateIssue(_ context.Context, req *pluginv1.CreateTracker
 	if f.createRetry {
 		return &pluginv1.CreateTrackerIssueResponse{Outcome: "retry", NothingFiled: f.nothingFiled}, nil
 	}
-	if id, ok := f.bySilo[req.GetIssue().GetSiloIssueId()]; ok {
-		return &pluginv1.CreateTrackerIssueResponse{Outcome: "found", ExternalId: id, Status: f.issues[id]}, nil
+	known, ok := f.bySilo[req.GetIssue().GetSiloIssueId()]
+	if f.refKeyed {
+		known, ok = f.byRef[req.GetIssue().GetFilingRef()]
+	}
+	if ok {
+		return &pluginv1.CreateTrackerIssueResponse{Outcome: "found", ExternalId: known, Status: f.issues[known]}, nil
 	}
 	if !strings.Contains(req.GetIssue().GetMessage(), "Silo issue "+req.GetIssue().GetSiloIssueId()) {
 		return nil, fmt.Errorf("message lacks the marker line: %q", req.GetIssue().GetMessage())
@@ -165,6 +180,10 @@ func (f *fakeTracker) CreateIssue(_ context.Context, req *pluginv1.CreateTracker
 	f.next++
 	id := fmt.Sprintf("T-%d", f.next) + f.idSuffix
 	f.issues[id], f.bySilo[req.GetIssue().GetSiloIssueId()] = "open", id
+	if f.byRef == nil {
+		f.byRef = map[string]string{}
+	}
+	f.byRef[req.GetIssue().GetFilingRef()] = id
 	return &pluginv1.CreateTrackerIssueResponse{Outcome: "created", ExternalId: id, Status: "open"}, nil
 }
 
@@ -331,7 +350,7 @@ func newTrackerFixture(t *testing.T) *trackerFixture {
 	if _, err := f.svc.UpdateSettings(t.Context(), SettingsUpdate{ActiveTrackerConnectionID: &active}, nil); err != nil {
 		t.Fatal(err)
 	}
-	return &trackerFixture{fixture: f, tracker: tracker, worker: NewTrackerWorker(trackers, nil), connID: conn.ID}
+	return &trackerFixture{fixture: f, tracker: tracker, worker: NewTrackerWorker(trackers, testServerID, nil), connID: conn.ID}
 }
 
 // pass runs the worker with every issue due now, as the scheduled pass would
@@ -1204,8 +1223,11 @@ func TestCommentQueuedWhileFilingIsScheduledDB(t *testing.T) {
 		}
 		go func() {
 			for range 200 {
+				// The filing worker's lock on the issue (lockClaimed), blocked
+				// by this transaction, not another session's wait.
 				var blocked bool
-				if err := tf.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid)))`,
+				if err := tf.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+					WHERE $1 = ANY(pg_blocking_pids(pid)) AND query LIKE '%tracker_lease_token = $2%FOR UPDATE OF i%')`,
 					pid).Scan(&blocked); err != nil {
 					_ = tx.Rollback(ctx)
 					committed <- err
@@ -1809,5 +1831,114 @@ func TestTrackerMessagesNotifyOncePerPassDB(t *testing.T) {
 	}
 	if shown != 3 || notified != 1 {
 		t.Fatalf("%d messages for reporters, %d notified; want 3 and 1", shown, notified)
+	}
+}
+
+// An administrator's Retry after a create that never got an answer sends it
+// as unconfirmed again: only a tracker that held the create asked them to
+// check, so only then does Retry send it as confirmed.
+func TestRetryAfterLostCreateStaysUnconfirmedDB(t *testing.T) {
+	tf := newTrackerFixture(t)
+	ctx := t.Context()
+	view, err := tf.svc.Create(ctx, tf.viewer(t, "a"), tf.report(CategoryVideo))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tf.tracker.createRetry = true
+	tf.pass(t) // no answer to what was filed
+	// Out of tries: failed for an administrator's Retry.
+	if _, err := tf.pool.Exec(ctx, `UPDATE media_issues SET tracker_state = 'failed', next_tracker_at = NULL WHERE id = $1`,
+		view.Issue.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := tf.svc.AdminForward(ctx, view.Issue.ID); err != nil {
+		t.Fatal(err)
+	}
+	tf.tracker.createRetry = false
+	tf.pass(t)
+	if want := []bool{false, true}; fmt.Sprint(tf.tracker.unconfirmed) != fmt.Sprint(want) {
+		t.Fatalf("filing_unconfirmed per create = %v, want %v", tf.tracker.unconfirmed, want)
+	}
+}
+
+// A restore from before an issue's first filing attempt sends the tracker the
+// ref the live server sent, so a tracker idempotent on the ref answers with
+// the copy it filed instead of filing a second one.
+func TestRestoredFilingReusesItsRefDB(t *testing.T) {
+	tf := newTrackerFixture(t)
+	ctx := t.Context()
+	tf.tracker.refKeyed = true
+	view, err := tf.svc.Create(ctx, tf.viewer(t, "a"), tf.report(CategoryAudio))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tf.pass(t)
+	_, _, filed := tf.state(t, view.Issue.ID)
+	// The restored copy predates the first attempt.
+	if _, err := tf.pool.Exec(ctx, `UPDATE media_issues SET tracker_state = 'pending', external_id = '', external_url = '',
+		filing_ref = '', tracker_create_attempted = false, next_tracker_at = now() WHERE id = $1`, view.Issue.ID); err != nil {
+		t.Fatal(err)
+	}
+	tf.pass(t)
+	if _, state, ext := tf.state(t, view.Issue.ID); state != TrackerSent || ext != filed || tf.tracker.creates != 1 {
+		t.Fatalf("after the restore: state %s, external %q (was %q), %d filed; want the first copy found, one filed",
+			state, ext, filed, tf.tracker.creates)
+	}
+}
+
+// A ref the tracker confirmed left no copy isn't sent again: the tracker may
+// fence it, so the next attempt derives a new one.
+func TestSettledFilingRefIsReplacedDB(t *testing.T) {
+	tf := newTrackerFixture(t)
+	ctx := t.Context()
+	tf.tracker.unsupportedCategory = CategoryAudio
+	view, err := tf.svc.Create(ctx, tf.viewer(t, "a"), tf.report(CategoryAudio))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tf.pass(t)
+	tf.tracker.unsupportedCategory = ""
+	if _, err := tf.pool.Exec(ctx, `UPDATE media_issues SET next_tracker_at = now() WHERE id = $1`, view.Issue.ID); err != nil {
+		t.Fatal(err)
+	}
+	tf.pass(t)
+	if refs := tf.tracker.refs; len(refs) != 2 || refs[0] == "" || refs[0] == refs[1] {
+		t.Fatalf("refs sent %q; want two different ones", refs)
+	}
+}
+
+// When the report a create carried is withdrawn and the tracker confirms the
+// create left no copy, the issue files again from the report left, in the
+// same pass, under a new ref.
+func TestWithdrawnSourceFilesAgainUnderNewRefDB(t *testing.T) {
+	tf := newTrackerFixture(t)
+	ctx := t.Context()
+	a, b := tf.viewer(t, "a"), tf.viewer(t, "b")
+	first, err := tf.svc.Create(ctx, a, tf.report(CategoryAudio))
+	if err != nil {
+		t.Fatal(err)
+	}
+	joined := tf.report(CategoryAudio)
+	joined.Description = "Same on my phone."
+	if _, err := tf.svc.Create(ctx, b, joined); err != nil {
+		t.Fatal(err)
+	}
+	tf.tracker.createRetry = true
+	tf.tracker.onCreate = func() {
+		if err := tf.svc.Withdraw(ctx, a, first.Report.ID); err != nil {
+			t.Error(err)
+		}
+	}
+	tf.pass(t)
+	tf.tracker.createRetry = false
+	if _, err := tf.pool.Exec(ctx, `UPDATE media_issues SET next_tracker_at = now() WHERE id = $1`, first.Issue.ID); err != nil {
+		t.Fatal(err)
+	}
+	tf.pass(t)
+	if _, state, _ := tf.state(t, first.Issue.ID); state != TrackerSent {
+		t.Fatalf("tracker state %s, want sent from the report left", state)
+	}
+	if refs := tf.tracker.refs; len(refs) != 2 || refs[0] == refs[1] {
+		t.Fatalf("refs sent %q; want a new one after the settle", refs)
 	}
 }

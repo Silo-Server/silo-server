@@ -15,6 +15,8 @@ import (
 	"github.com/Silo-Server/silo-server/internal/plugins"
 	"github.com/Silo-Server/silo-server/internal/pluginsettings"
 	mediarequests "github.com/Silo-Server/silo-server/internal/requests"
+	"github.com/Silo-Server/silo-server/internal/serveridentity"
+	"github.com/Silo-Server/silo-server/internal/serversettings"
 	"github.com/Silo-Server/silo-server/internal/taskmanager"
 	"github.com/Silo-Server/silo-server/internal/taskmanager/tasks"
 )
@@ -42,7 +44,8 @@ func registerIssues(ctx context.Context, deps *api.Dependencies, taskMgr *taskma
 	if notifier := notifications.NewIssueNotifier(deps.Notifications); notifier != nil {
 		sink = notifier
 	}
-	task := tasks.NewIssueWorkTask(issues.NewWorker(svc, sink, issues.NewTrackerWorker(trackers, slog.Default())))
+	identity := serveridentity.New(serversettings.NewServerSettingsRepo(deps.DB))
+	task := tasks.NewIssueWorkTask(issues.NewWorker(svc, sink, issues.NewTrackerWorker(trackers, identity.ServerID, slog.Default())))
 	taskMgr.Register(task)
 	svc.SetKick(func() {
 		go func() { _ = taskMgr.RunTask(ctx, task.Key()) }()
