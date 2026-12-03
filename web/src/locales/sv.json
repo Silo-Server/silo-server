@@ -51628,7 +51628,7 @@
   "web.admin.issues.trackers.editor.relayCommentsDescription": [
     {
       "type": 0,
-      "value": "Skicka även anmälarnas kommentarer till ärendesystemet, texten i anmälningar som läggs till ett problem som redan finns där och dina svar till alla anmälare. Anmälarna får veta vart deras text skickas."
+      "value": "Skicka även anmälarnas kommentarer till ärendesystemet, texten i anmälningar som läggs till ett problem som redan finns där och dina svar till alla anmälare. Svar till en enskild anmälare stannar här. Anmälarna får veta vart det de skriver skickas."
     }
   ],
   "web.admin.issues.trackers.editor.requestServer": [

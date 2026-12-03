@@ -57895,7 +57895,7 @@
   "web.admin.issues.trackers.editor.relayCommentsDescription": [
     {
       "type": 0,
-      "value": "Envia também para o gestor de problemas os comentários de quem reporta, o texto dos relatórios que se juntam a um problema que o gestor já tem e as suas respostas a todas as pessoas que reportaram. Quem reporta fica a saber para onde escreve."
+      "value": "Envia também para o gestor de problemas os comentários de quem reporta, o texto dos relatórios que se juntam a um problema que o gestor já tem e as suas respostas a todas as pessoas que reportaram. As respostas a uma única pessoa que reportou ficam aqui. Quem reporta fica a saber para onde escreve."
     }
   ],
   "web.admin.issues.trackers.editor.requestServer": [

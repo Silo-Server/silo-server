@@ -35,8 +35,10 @@ type fakeTracker struct {
 	// uninstalled makes the plugin unavailable; onFind runs during FindIssue.
 	uninstalled bool
 	onFind      func()
-	// onPost runs once, at the start of the next PostMessage.
-	onPost func()
+	// onPost runs once, at the start of the next PostMessage; onCreate
+	// likewise for CreateIssue.
+	onPost   func()
+	onCreate func()
 	// failPush makes SetIssueStatus time out without changing anything;
 	// unsupportedCategory is a category CreateIssue can't take; idSuffix
 	// ends every new external id.
@@ -126,6 +128,10 @@ func (f *fakeServers) move(id, baseURL string) {
 }
 
 func (f *fakeTracker) CreateIssue(_ context.Context, req *pluginv1.CreateTrackerIssueRequest) (*pluginv1.CreateTrackerIssueResponse, error) {
+	if hook := f.onCreate; hook != nil {
+		f.onCreate = nil
+		hook()
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.unconfirmed = append(f.unconfirmed, req.GetIssue().GetFilingUnconfirmed())
@@ -189,9 +195,6 @@ func (f *fakeTracker) SetIssueStatus(_ context.Context, req *pluginv1.SetTracker
 	if f.failPush {
 		return nil, context.DeadlineExceeded
 	}
-	if f.keep[req.GetExternalId()] {
-		return &pluginv1.SetTrackerIssueStatusResponse{Outcome: "done", Status: f.issues[req.GetExternalId()]}, nil
-	}
 	if f.generations {
 		if f.gens == nil {
 			f.gens = map[string]int64{}
@@ -200,6 +203,10 @@ func (f *fakeTracker) SetIssueStatus(_ context.Context, req *pluginv1.SetTracker
 			return &pluginv1.SetTrackerIssueStatusResponse{Outcome: "done"}, nil
 		}
 		f.gens[req.GetExternalId()] = req.GetGeneration()
+	}
+	// A kept status still records the generation, as the contract asks.
+	if f.keep[req.GetExternalId()] {
+		return &pluginv1.SetTrackerIssueStatusResponse{Outcome: "done", Status: f.issues[req.GetExternalId()]}, nil
 	}
 	f.issues[req.GetExternalId()] = req.GetStatus()
 	if f.afterPush != nil {
@@ -974,6 +981,10 @@ func TestJoiningReportRelaysOnlyToActiveTrackerDB(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() {
+		_, _ = tf.pool.Exec(context.Background(), `UPDATE issue_settings SET active_tracker_connection_id = NULL WHERE active_tracker_connection_id = $1`, other.ID)
+		_, _ = tf.pool.Exec(context.Background(), `DELETE FROM issue_tracker_connections WHERE id = $1`, other.ID)
+	})
 	if _, err := tf.pool.Exec(ctx, `UPDATE issue_settings SET active_tracker_connection_id = $1`, other.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -986,6 +997,129 @@ func TestJoiningReportRelaysOnlyToActiveTrackerDB(t *testing.T) {
 	if err := tf.pool.QueryRow(ctx, `SELECT count(*) FROM media_issue_tracker_outbox WHERE issue_id = $1`,
 		view.Issue.ID).Scan(&queued); err != nil || queued != 0 {
 		t.Fatalf("queued %d, %v; want the joining report kept in Silo", queued, err)
+	}
+}
+
+// A connection turned off while one comment is being sent holds the ones
+// queued after it: they wait, still queued, for it to come back.
+func TestConnectionTurnedOffDuringSendHoldsTheRestDB(t *testing.T) {
+	tf := relayFixture(t)
+	ctx := t.Context()
+	a := tf.viewer(t, "a")
+	view, err := tf.svc.Create(ctx, a, tf.report(CategoryAudio))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tf.pass(t)
+	for _, body := range []string{"First", "Second"} {
+		if _, err := tf.svc.Comment(ctx, a, view.Report.ID, body, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tf.tracker.onPost = func() {
+		if _, err := tf.pool.Exec(ctx, `UPDATE issue_tracker_connections SET enabled = false WHERE id = $1`, tf.connID); err != nil {
+			t.Error(err)
+		}
+	}
+	tf.pass(t)
+	var pending int
+	if err := tf.pool.QueryRow(ctx, `SELECT count(*) FROM media_issue_tracker_outbox WHERE issue_id = $1 AND state = 'pending'`,
+		view.Issue.ID).Scan(&pending); err != nil {
+		t.Fatal(err)
+	}
+	if len(tf.tracker.posted) != 1 || pending != 1 {
+		t.Fatalf("posted %d, %d still queued; want only the comment in flight sent and the next one held", len(tf.tracker.posted), pending)
+	}
+}
+
+// After a restore, a status change still wanted is sent even when the read
+// that rebases its generation finds the tracker showing another status.
+func TestRestoredPendingPushIsSentDB(t *testing.T) {
+	tf := newTrackerFixture(t)
+	tf.tracker.generations = true
+	ctx := t.Context()
+	a := tf.viewer(t, "a")
+	view, err := tf.svc.Create(ctx, a, tf.report(CategoryAudio))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tf.pass(t)
+	_, _, ext := tf.state(t, view.Issue.ID)
+	// The backup holds a reopen not yet sent, from when the tracker last
+	// showed the issue open; since then the live server pushed more, and the
+	// tracker shows it resolved at generation 8.
+	if _, err := tf.pool.Exec(ctx, `UPDATE media_issues SET status = 'open', resolved_at = NULL, remote_status_seen = 'open',
+		desired_status_gen = 3, pushed_status_gen = 2, tracker_generation_rebase = true, next_tracker_at = now() WHERE id = $1`,
+		view.Issue.ID); err != nil {
+		t.Fatal(err)
+	}
+	tf.tracker.set(ext, StatusResolved)
+	tf.tracker.gens = map[string]int64{ext: 8}
+	for range 2 {
+		if _, err := tf.pool.Exec(ctx, `UPDATE media_issues SET next_tracker_at = now() WHERE id = $1 AND next_tracker_at IS NOT NULL`,
+			view.Issue.ID); err != nil {
+			t.Fatal(err)
+		}
+		tf.pass(t)
+	}
+	if status, _, _ := tf.state(t, view.Issue.ID); status != StatusOpen || tf.tracker.issues[ext] != StatusOpen || tf.tracker.gens[ext] <= 8 {
+		t.Fatalf("Silo %s, tracker %s at generation %d; want the reopen sent above generation 8", status, tf.tracker.issues[ext], tf.tracker.gens[ext])
+	}
+}
+
+// A tracker that reports generations and keeps a finished issue as it is
+// records the generation it answered, so its own later changes are followed.
+func TestKeptStatusWithGenerationsFollowsLaterChangesDB(t *testing.T) {
+	tf := newTrackerFixture(t)
+	tf.tracker.generations = true
+	ctx := t.Context()
+	a := tf.viewer(t, "a")
+	view, err := tf.svc.Create(ctx, a, tf.report(CategoryAudio))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tf.pass(t)
+	_, _, ext := tf.state(t, view.Issue.ID)
+	tf.tracker.keep = map[string]bool{ext: true}
+	if _, err := tf.svc.AdminUpdate(ctx, Admin{UserID: a.UserID}, view.Issue.ID, StatusDismissed, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	tf.pass(t)
+	tf.pass(t)
+	if status, _, _ := tf.state(t, view.Issue.ID); status != StatusDismissed {
+		t.Fatalf("status %s, want dismissed: the kept status isn't a reopen", status)
+	}
+	tf.tracker.keep = nil
+	tf.tracker.set(ext, StatusResolved)
+	tf.pass(t)
+	tf.tracker.set(ext, StatusOpen)
+	tf.pass(t)
+	if status, _, _ := tf.state(t, view.Issue.ID); status != StatusOpen {
+		t.Fatalf("status %s, want open: the tracker reopened the issue after keeping it", status)
+	}
+}
+
+// An issue whose last report is withdrawn while its first create is in
+// flight goes when the tracker answers that it filed nothing, instead of
+// being filed later with no report.
+func TestWithdrawnDuringCreateWithNothingFiledGoesDB(t *testing.T) {
+	tf := newTrackerFixture(t)
+	ctx := t.Context()
+	a := tf.viewer(t, "a")
+	view, err := tf.svc.Create(ctx, a, tf.report(CategoryAudio))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tf.tracker.createRetry, tf.tracker.nothingFiled = true, true
+	tf.tracker.onCreate = func() {
+		if err := tf.svc.Withdraw(ctx, a, view.Report.ID); err != nil {
+			t.Error(err)
+		}
+	}
+	tf.pass(t)
+	var left int
+	if err := tf.pool.QueryRow(ctx, `SELECT count(*) FROM media_issues WHERE id = $1`, view.Issue.ID).Scan(&left); err != nil || left != 0 {
+		t.Fatalf("issue still there (%d, %v); want it gone with its last report", left, err)
 	}
 }
 

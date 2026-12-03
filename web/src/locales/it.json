@@ -57523,7 +57523,7 @@
   "web.admin.issues.trackers.editor.relayCommentsDescription": [
     {
       "type": 0,
-      "value": "Invia al tracker anche i commenti di chi ha segnalato, il testo delle segnalazioni che si aggiungono a un problema già presente nel tracker e le tue risposte a chiunque abbia segnalato. Chi segnala viene informato di dove finiscono i suoi messaggi."
+      "value": "Invia al tracker anche i commenti di chi ha segnalato, il testo delle segnalazioni che si aggiungono a un problema già presente nel tracker e le tue risposte a chiunque abbia segnalato. Le risposte a una sola persona restano qui. A chi segnala viene indicato dove finisce ciò che scrive."
     }
   ],
   "web.admin.issues.trackers.editor.requestServer": [

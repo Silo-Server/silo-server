@@ -63818,7 +63818,7 @@
   "web.admin.issues.trackers.editor.relayCommentsDescription": [
     {
       "type": 0,
-      "value": "Odosielať do trackera aj komentáre nahlasovateľov, text hlásení pripojených k problému, ktorý už v ňom je, a vaše odpovede všetkým nahlasovateľom. Nahlasovatelia sa dozvedia, kam píšu."
+      "value": "Odosielať do trackera aj komentáre nahlasovateľov, text hlásení pripojených k problému, ktorý už v ňom je, a vaše odpovede všetkým nahlasovateľom. Odpovede jednému nahlasovateľovi zostanú tu. Nahlasovatelia sa dozvedia, kam píšu."
     }
   ],
   "web.admin.issues.trackers.editor.requestServer": [

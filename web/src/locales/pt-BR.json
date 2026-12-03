@@ -57811,7 +57811,7 @@
   "web.admin.issues.trackers.editor.relayCommentsDescription": [
     {
       "type": 0,
-      "value": "Envie também ao rastreador os comentários de quem relatou, o texto dos relatos que se juntam a um problema que ele já tem e suas respostas a todos que relataram. Quem relata é avisado de para onde vai o que escreve."
+      "value": "Envie também ao rastreador os comentários de quem relatou, o texto dos relatos que se juntam a um problema que ele já tem e suas respostas a todos que relataram. As respostas enviadas só a uma pessoa ficam aqui. Quem relata é informado de onde está escrevendo."
     }
   ],
   "web.admin.issues.trackers.editor.requestServer": [

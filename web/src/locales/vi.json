@@ -51828,7 +51828,7 @@
   "web.admin.issues.trackers.editor.relayCommentsDescription": [
     {
       "type": 0,
-      "value": "Gửi thêm cho trình theo dõi bình luận của người báo cáo, nội dung các báo cáo được gộp vào sự cố mà trình theo dõi đã có, và phản hồi của bạn gửi tới mọi người báo cáo. Người báo cáo sẽ được cho biết nội dung họ viết được gửi đến đâu."
+      "value": "Gửi thêm cho trình theo dõi bình luận của người báo cáo, nội dung các báo cáo được gộp vào sự cố mà trình theo dõi đã có, và phản hồi của bạn gửi tới tất cả người báo cáo. Phản hồi gửi cho một người báo cáo chỉ được lưu ở đây. Người báo cáo sẽ được cho biết nội dung họ viết được gửi đến đâu."
     }
   ],
   "web.admin.issues.trackers.editor.requestServer": [

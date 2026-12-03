@@ -51508,7 +51508,7 @@
   "web.admin.issues.trackers.editor.relayCommentsDescription": [
     {
       "type": 0,
-      "value": "A hibakövető a bejelentők megjegyzéseit, a nála már meglévő problémához csatlakozó bejelentések szövegét és a minden bejelentőnek szóló válaszait is megkapja. A bejelentők tájékoztatást kapnak arról, hová írnak."
+      "value": "A hibakövető a bejelentők megjegyzéseit, a nála már meglévő problémához csatlakozó bejelentések szövegét és a minden bejelentőnek szóló válaszait is megkapja. Az egyetlen bejelentőnek szóló válaszok itt maradnak. A bejelentők tájékoztatást kapnak arról, hová írnak."
     }
   ],
   "web.admin.issues.trackers.editor.requestServer": [

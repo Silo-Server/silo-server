@@ -64348,7 +64348,7 @@
   "web.admin.issues.trackers.editor.relayCommentsDescription": [
     {
       "type": 0,
-      "value": "Wysyłaj do trackera także komentarze osób zgłaszających, treść zgłoszeń dołączanych do problemu, który już w nim jest, oraz twoje odpowiedzi do wszystkich osób zgłaszających. Osoby zgłaszające są informowane, dokąd trafia to, co piszą."
+      "value": "Wysyłaj do trackera także komentarze osób zgłaszających, treść zgłoszeń dołączanych do problemu, który już w nim jest, oraz twoje odpowiedzi do wszystkich osób zgłaszających. Odpowiedzi do jednej osoby zgłaszającej pozostają tutaj. Osoby zgłaszające są informowane, dokąd trafia to, co piszą."
     }
   ],
   "web.admin.issues.trackers.editor.requestServer": [

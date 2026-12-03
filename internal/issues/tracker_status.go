@@ -214,6 +214,13 @@ func (w *TrackerWorker) applyPulled(ctx context.Context, c *claimedIssue, remote
 		if err := w.rebase(ctx, c, statusGen); err != nil {
 			return err
 		}
+		// A status change still wanted was renumbered above the tracker's
+		// generation so the tracker takes it: send it, rather than taking
+		// what the tracker shows as a change that replaces it.
+		if c.desiredGen > c.pushedGen {
+			return w.write(ctx, c, `last_synced_at = now(), missing_count = 0,
+				next_tracker_at = CASE WHEN desired_status_gen > pushed_status_gen THEN now() ELSE next_tracker_at END`)
+		}
 	}
 	if generations {
 		return w.applyPulledGeneration(ctx, c, remote, statusGen)
@@ -371,9 +378,10 @@ func (w *TrackerWorker) applyPulledGeneration(ctx context.Context, c *claimedIss
 		c.attemptedStatus, c.attemptedGen = "", 0
 	}
 	// A status from before the tracker took Silo's last change is older than
-	// that change, not a change made in the tracker. That includes a tracker
-	// that keeps a finished issue as it is (an automated tracker's failed
-	// repair) and so never takes Silo's close: Silo's status stands.
+	// that change, not a change made in the tracker. A tracker that keeps a
+	// finished issue as it is (an automated tracker's failed repair) still
+	// records the generation it answered "done" to, so its own later changes
+	// read at that generation and are followed.
 	if statusGen < c.pushedGen {
 		return w.write(ctx, c, `last_synced_at = now(), missing_count = 0`)
 	}

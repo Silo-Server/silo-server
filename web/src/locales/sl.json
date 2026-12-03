@@ -63669,7 +63669,7 @@
   "web.admin.issues.trackers.editor.relayCommentsDescription": [
     {
       "type": 0,
-      "value": "Sledilniku pošljite tudi komentarje prijaviteljev, besedilo prijav, ki se pridružijo težavi, ki jo že ima, in vaše odgovore, namenjene vsem prijaviteljem. Prijavitelji so obveščeni, kam pišejo."
+      "value": "Sledilniku pošljite tudi komentarje prijaviteljev, besedilo prijav, ki se pridružijo težavi, ki jo sledilnik že ima, in vaše odgovore, namenjene vsem prijaviteljem. Odgovori, namenjeni enemu prijavitelju, ostanejo tukaj. Prijavitelji so obveščeni, kam pišejo."
     }
   ],
   "web.admin.issues.trackers.editor.requestServer": [

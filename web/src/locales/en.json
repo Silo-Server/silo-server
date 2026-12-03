@@ -51792,7 +51792,7 @@
   "web.admin.issues.trackers.editor.relayCommentsDescription": [
     {
       "type": 0,
-      "value": "Also send the tracker reporters' comments, the words of reports that join an issue it already has, and your replies to every reporter. Reporters are told where they write."
+      "value": "Also send the tracker reporters' comments, the words of reports that join an issue it already has, and your replies to all reporters. Replies to one reporter stay here. Reporters are told where they write."
     }
   ],
   "web.admin.issues.trackers.editor.requestServer": [

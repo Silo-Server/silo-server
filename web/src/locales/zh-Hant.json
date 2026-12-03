@@ -46314,7 +46314,7 @@
   "web.admin.issues.trackers.editor.relayCommentsDescription": [
     {
       "type": 0,
-      "value": "同時將回報者的留言、併入追蹤系統既有問題的回報內容，以及你給所有回報者的回覆傳送至追蹤系統。回報者會得知自己的留言會傳送到哪裡。"
+      "value": "同時將回報者的留言、併入追蹤系統既有問題的回報內容，以及你給所有回報者的回覆傳送至追蹤系統。給單一回報者的回覆會保留在這裡。回報者會得知自己寫的內容會傳送到哪裡。"
     }
   ],
   "web.admin.issues.trackers.editor.requestServer": [

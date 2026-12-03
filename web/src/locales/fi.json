@@ -51688,7 +51688,7 @@
   "web.admin.issues.trackers.editor.relayCommentsDescription": [
     {
       "type": 0,
-      "value": "Lähetä vianseurantaan myös ilmoittajien kommentit, niiden ilmoitusten tekstit, jotka liitetään siellä jo olevaan ongelmaan, sekä kaikille ilmoittajille osoitetut vastauksesi. Ilmoittajille kerrotaan, minne he kirjoittavat."
+      "value": "Lähetä vianseurantaan myös ilmoittajien kommentit, niiden ilmoitusten tekstit, jotka liitetään siellä jo olevaan ongelmaan, sekä kaikille ilmoittajille osoitetut vastauksesi. Yhdelle ilmoittajalle osoitetut vastaukset jäävät tänne. Ilmoittajille kerrotaan, minne he kirjoittavat."
     }
   ],
   "web.admin.issues.trackers.editor.requestServer": [

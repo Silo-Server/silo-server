@@ -57747,7 +57747,7 @@
   "web.admin.issues.trackers.editor.relayCommentsDescription": [
     {
       "type": 0,
-      "value": "U tracker šaljite i komentare prijavitelja, tekst prijava pridruženih problemu koji tracker već ima te svoje odgovore svim prijaviteljima. Prijavitelji su obaviješteni kamo pišu."
+      "value": "U tracker šaljite i komentare prijavitelja, tekst prijava koje se pridružuju problemu koji tracker već ima te svoje odgovore svim prijaviteljima. Odgovori pojedinom prijavitelju ostaju ovdje. Prijavitelji su obaviješteni kamo pišu."
     }
   ],
   "web.admin.issues.trackers.editor.requestServer": [

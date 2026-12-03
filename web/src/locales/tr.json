@@ -51156,7 +51156,7 @@
   "web.admin.issues.trackers.editor.relayCommentsDescription": [
     {
       "type": 0,
-      "value": "Bildirenlerin yorumlarını, takip sisteminde zaten bulunan bir soruna eklenen bildirimlerin metinlerini ve tüm bildirenlere verdiğiniz yanıtları da takip sistemine gönderin. Bildirenler, yazdıklarının nereye gideceği konusunda bilgilendirilir."
+      "value": "Bildirenlerin yorumlarını, takip sisteminde zaten bulunan bir soruna eklenen bildirimlerin metinlerini ve tüm bildirenlere verdiğiniz yanıtları da takip sistemine gönderin. Tek bir bildirene verdiğiniz yanıtlar burada kalır. Bildirenler, yazdıklarının nereye gideceği konusunda bilgilendirilir."
     }
   ],
   "web.admin.issues.trackers.editor.requestServer": [

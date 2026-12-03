@@ -45812,7 +45812,7 @@
   "web.admin.issues.trackers.editor.relayCommentsDescription": [
     {
       "type": 0,
-      "value": "Juga kirimkan ke pelacak komentar pelapor, isi laporan yang bergabung dengan masalah yang sudah ada di pelacak, dan balasan Anda untuk semua pelapor. Pelapor diberi tahu ke mana tulisan mereka dikirim."
+      "value": "Juga kirimkan ke pelacak komentar pelapor, isi laporan yang bergabung dengan masalah yang sudah ada di pelacak, dan balasan Anda untuk semua pelapor. Balasan untuk satu pelapor tetap di sini. Pelapor diberi tahu ke mana tulisan mereka dikirim."
     }
   ],
   "web.admin.issues.trackers.editor.requestServer": [

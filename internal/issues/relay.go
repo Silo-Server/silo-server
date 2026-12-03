@@ -73,7 +73,7 @@ queue:
 		if ctx.Err() != nil {
 			break
 		}
-		q, ok, err := w.nextComment(ctx, c.ID, b.conn.ID)
+		q, ok, err := w.nextComment(ctx, c.ID, b.conn.ID, b.conn.Generation)
 		if err != nil {
 			return err
 		}
@@ -147,8 +147,11 @@ queue:
 }
 
 // nextComment reads the issue's first queued comment, with the words of its
-// source as they are now and whether connection connID shares comments.
-func (w *TrackerWorker) nextComment(ctx context.Context, issueID, connID string) (queuedComment, bool, error) {
+// source as they are now and whether connection connID shares comments. It
+// finds none once the connection was turned off or changed generation since
+// the pass bound it: what is queued waits, as it would for a paused
+// connection.
+func (w *TrackerWorker) nextComment(ctx context.Context, issueID, connID string, generation int64) (queuedComment, bool, error) {
 	var q queuedComment
 	err := w.store.pool.QueryRow(ctx, `
 		SELECT o.id, o.seq, o.tracker_namespace, o.attempts, o.next_at <= now(),
@@ -163,7 +166,8 @@ func (w *TrackerWorker) nextComment(ctx context.Context, issueID, connID string)
 		LEFT JOIN users u ON u.id = COALESCE(a.author_user_id, r.user_id)
 		LEFT JOIN user_profiles p ON p.user_id = u.id AND p.id = COALESCE(a.author_profile_id, r.profile_id)
 		WHERE o.issue_id = $1 AND o.state = 'pending'
-		ORDER BY o.seq LIMIT 1`, issueID, connID).
+		  AND EXISTS (SELECT 1 FROM issue_tracker_connections tc WHERE tc.id = $2 AND tc.enabled AND tc.generation = $3)
+		ORDER BY o.seq LIMIT 1`, issueID, connID, generation).
 		Scan(&q.id, &q.seq, &q.namespace, &q.attempts, &q.due, &q.body, &q.role, &q.author, &q.createdAt, &q.shared)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return queuedComment{}, false, nil

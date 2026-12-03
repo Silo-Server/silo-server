@@ -461,12 +461,12 @@ func (w *TrackerWorker) settleAttempt(ctx context.Context, b *boundConnection, c
 	resp, err := b.client.FindIssue(callCtx, &pluginv1.FindTrackerIssueRequest{Connection: req.GetConnection(), Issue: req.GetIssue()})
 	cancel()
 	if err != nil {
-		return false, errors.Join(errSettlePending, w.backoff(ctx, c, "The tracker plugin didn't respond.", res))
+		return false, settlePending(w.backoff(ctx, c, "The tracker plugin didn't respond.", res))
 	}
 	switch resp.GetOutcome() {
 	case outcomeFound:
 		if strings.TrimSpace(resp.GetExternalId()) == "" {
-			return false, errors.Join(errSettlePending, w.backoff(ctx, c, "The tracker plugin didn't return an issue ID.", res))
+			return false, settlePending(w.backoff(ctx, c, "The tracker plugin didn't return an issue ID.", res))
 		}
 		return true, w.recordSent(ctx, b, c, resp.GetExternalId(), resp.GetExternalUrl(), resp.GetStatus(), res)
 	case outcomeNotFound:
@@ -476,13 +476,22 @@ func (w *TrackerWorker) settleAttempt(ctx context.Context, b *boundConnection, c
 		c.createAttempted, c.filingRef, c.filingSource = false, "", ""
 		return false, nil
 	default:
-		return false, errors.Join(errSettlePending, w.backoffTemporary(ctx, b, c, resp, res))
+		return false, settlePending(w.backoffTemporary(ctx, b, c, resp, res))
 	}
 }
 
 // errSettlePending means a settle couldn't finish this pass; the issue is
 // backed off.
 var errSettlePending = errors.New("issues: tracker settle pending")
+
+// settlePending answers errSettlePending once the backoff is recorded, and
+// the backoff's own error otherwise, so a failed write is logged.
+func settlePending(backoffErr error) error {
+	if backoffErr != nil {
+		return backoffErr
+	}
+	return errSettlePending
+}
 
 // followNamespace handles a connection that now points at another tracker
 // namespace: an issue never filed anywhere follows it, as a new pending issue
@@ -603,6 +612,12 @@ func (w *TrackerWorker) file(ctx context.Context, b *boundConnection, c *claimed
 				return err
 			}
 			c.createAttempted = false
+			// An issue whose last report went while the attempt kept it goes
+			// now, as after "unsupported_target", rather than filing with no
+			// report.
+			if gone, err := w.dropOrphan(ctx, c.ID); err != nil || gone {
+				return err
+			}
 		}
 		return w.backoffTemporary(ctx, b, c, resp, res)
 	}
@@ -729,8 +744,8 @@ func (w *TrackerWorker) backoffAfter(ctx context.Context, c *claimedIssue, messa
 		// hourly until the lookup settles it.
 		return w.write(ctx, c, `tracker_attempts = $1, last_tracker_error = $2,
 			tracker_state = CASE WHEN i.status = 'open' THEN 'failed' ELSE i.tracker_state END,
-			next_tracker_at = CASE WHEN i.status = 'open' THEN NULL ELSE now() + interval '1 hour' END`,
-			attempts, message)
+			next_tracker_at = CASE WHEN i.status = 'open' THEN NULL ELSE now() + $3::interval END`,
+			attempts, message, max(time.Hour, min(minDelay, 24*time.Hour)).String())
 	}
 	delay := time.Hour
 	if attempts < 5 {
@@ -755,20 +770,27 @@ func (w *TrackerWorker) countMissing(ctx context.Context, c *claimedIssue, res *
 // out, so the report trigger kept it then. The row is locked first, as the
 // trigger does, so a report joining at the same time is seen.
 func (w *TrackerWorker) dropIfOrphan(ctx context.Context, id string) error {
+	_, err := w.dropOrphan(ctx, id)
+	return err
+}
+
+// dropOrphan is dropIfOrphan, also saying whether the issue went.
+func (w *TrackerWorker) dropOrphan(ctx context.Context, id string) (bool, error) {
 	tx, err := w.store.pool.Begin(ctx)
 	if err != nil {
-		return err
+		return false, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	if _, err := tx.Exec(ctx, `SELECT 1 FROM media_issues WHERE id = $1 FOR UPDATE`, id); err != nil {
-		return err
+		return false, err
 	}
-	if _, err := tx.Exec(ctx, `DELETE FROM media_issues i WHERE i.id = $1
+	tag, err := tx.Exec(ctx, `DELETE FROM media_issues i WHERE i.id = $1
 		AND i.external_id = '' AND NOT i.tracker_create_attempted
-		AND NOT EXISTS (SELECT 1 FROM media_issue_reports r WHERE r.issue_id = i.id)`, id); err != nil {
-		return fmt.Errorf("issues: drop orphan issue: %w", err)
+		AND NOT EXISTS (SELECT 1 FROM media_issue_reports r WHERE r.issue_id = i.id)`, id)
+	if err != nil {
+		return false, fmt.Errorf("issues: drop orphan issue: %w", err)
 	}
-	return tx.Commit(ctx)
+	return tag.RowsAffected() > 0, tx.Commit(ctx)
 }
 
 func (w *TrackerWorker) detach(ctx context.Context, c *claimedIssue, reason string) error {

@@ -51688,7 +51688,7 @@
   "web.admin.issues.trackers.editor.relayCommentsDescription": [
     {
       "type": 0,
-      "value": "Send også trackeren rapportørernes kommentarer, teksten fra rapporter, der føjes til et problem, den allerede har, og dine svar til alle rapportører. Rapportørerne får at vide, hvor det, de skriver, sendes hen."
+      "value": "Send også trackeren rapportørernes kommentarer, teksten fra rapporter, der føjes til et problem, den allerede har, og dine svar til alle rapportører. Svar til én rapportør bliver her. Rapportørerne får at vide, hvor det, de skriver, sendes hen."
     }
   ],
   "web.admin.issues.trackers.editor.requestServer": [

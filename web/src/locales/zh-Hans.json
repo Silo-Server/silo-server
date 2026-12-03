@@ -46180,7 +46180,7 @@
   "web.admin.issues.trackers.editor.relayCommentsDescription": [
     {
       "type": 0,
-      "value": "同时向跟踪器发送报告者的评论、并入其已有问题的报告内容，以及你对所有报告者的回复。报告者会被告知他们写的内容发往何处。"
+      "value": "同时向跟踪器发送报告者的评论、并入其已有问题的报告内容，以及你对所有报告者的回复。仅发给单个报告者的回复只保留在这里。报告者会被告知他们写的内容发往何处。"
     }
   ],
   "web.admin.issues.trackers.editor.requestServer": [

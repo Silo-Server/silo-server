@@ -54776,7 +54776,7 @@
   "web.admin.issues.trackers.editor.relayCommentsDescription": [
     {
       "type": 0,
-      "value": "\u200F\u202EAlso send the tracker reporters' comments, the words of reports that join an issue it already has, and your replies to every reporter. Reporters are told where they write.\u202C"
+      "value": "\u200F\u202EAlso send the tracker reporters' comments, the words of reports that join an issue it already has, and your replies to all reporters. Replies to one reporter stay here. Reporters are told where they write.\u202C"
     }
   ],
   "web.admin.issues.trackers.editor.requestServer": [

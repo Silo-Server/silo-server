@@ -57491,7 +57491,7 @@
   "web.admin.issues.trackers.editor.relayCommentsDescription": [
     {
       "type": 0,
-      "value": "Envoyer aussi à l’outil de suivi les commentaires des personnes ayant signalé, le texte des signalements qui rejoignent un problème qu’il possède déjà, et vos réponses à toutes les personnes ayant signalé. Ces personnes sont informées de la destination de leurs messages."
+      "value": "Envoyer aussi à l’outil de suivi les commentaires des personnes ayant signalé, le texte des signalements qui rejoignent un problème qu’il possède déjà, et vos réponses à toutes les personnes ayant signalé. Les réponses à une seule personne restent ici. Les personnes ayant signalé sont informées de la destination de leurs messages."
     }
   ],
   "web.admin.issues.trackers.editor.requestServer": [

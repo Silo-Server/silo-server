@@ -63842,7 +63842,7 @@
   "web.admin.issues.trackers.editor.relayCommentsDescription": [
     {
       "type": 0,
-      "value": "Odesílat do trackeru také komentáře oznamovatelů, text hlášení připojených k problému, který už v trackeru je, a vaše odpovědi všem oznamovatelům. Oznamovatelé jsou upozorněni, kam píší."
+      "value": "Odesílat do trackeru také komentáře oznamovatelů, text hlášení připojených k problému, který už v trackeru je, a vaše odpovědi všem oznamovatelům. Odpovědi jednomu oznamovateli zůstanou jen tady. Oznamovatelé jsou upozorněni, kam píší."
     }
   ],
   "web.admin.issues.trackers.editor.requestServer": [

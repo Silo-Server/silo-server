@@ -301,7 +301,8 @@ func registerIssueStatus(reg *Registry) {
 		func(ctx context.Context, _ *CapabilityInput) (*IssueFeatureStatusOutput, error) {
 			svc := reg.deps.Issues
 			if svc == nil {
-				return &IssueFeatureStatusOutput{Body: IssueFeatureStatus{Capability: Capability{State: StateNotConfigured}, Categories: []string{}}}, nil
+				return &IssueFeatureStatusOutput{Body: IssueFeatureStatus{Capability: Capability{State: StateNotConfigured}, Categories: []string{},
+					TrackerCategories: []string{}}}, nil
 			}
 			if _, p := issueViewer(ctx); p != nil {
 				return nil, p

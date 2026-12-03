@@ -204,7 +204,8 @@ starve a slow tracker's sync.
   `nothing_filed`) carries `filing_unconfirmed`, so a tracker whose create
   isn't idempotent holds it instead of filing twice. A `retry` with
   `nothing_filed` clears the attempt unless it resent an unconfirmed one; an
-  administrator's Retry always does. A `held` answer (the tracker can't take
+  administrator's Retry always does, and keeps `filing_ref`, so the next
+  create reuses it. A `held` answer (the tracker can't take
   it now and Silo mustn't resend it on its own) fails the issue at once for
   that Retry. If the source report is withdrawn
   before a create is confirmed, the attempt is settled first and the issue is
@@ -257,7 +258,12 @@ starve a slow tracker's sync.
 - **Kept status.** A tracker that keeps a finished issue as it is (an
   automated tracker's failed repair) answers a push `done` with the status it
   kept. Silo records that as the tracker's status (`remote_status_seen`), so
-  reading it again is no change and never reopens an issue Silo closed.
+  reading it again is no change and never reopens an issue Silo closed. A
+  tracker that reports generations still records the generation it answered
+  `done` to, so its own later changes read at that generation and are
+  followed. After a restore, a read that rebases a status change still
+  wanted leaves that change due, instead of taking the tracker's status as a
+  newer change.
 - **Notes.** A status read may carry the tracker's note for administrators
   (`TrackerIssueState.note`), such as what an automated worker did. The sync
   adds it to the timeline as an admins-only tracker entry when it differs from
@@ -296,11 +302,13 @@ shows reporters the tracker's messages written for them.
   `media_issue_tracker_outbox`, in the transaction that writes them, numbered
   per issue (`message_seq`). A reply to one report, "fixed for me" notes and
   admin-only entries stay in Silo. A row holds no text: it points at its
-  source and is removed with it, so a withdrawn report or purged profile never
-  leaves Silo afterwards. Each row is bound to the connection and tracker
-  namespace it was queued for. Each row is read, with its source's words and
-  the relay switch, just before it is sent, so one withdrawn or unshared while
-  an earlier one was in flight stays in Silo; turning sharing off, a namespace
+  source and is removed with it, so a withdrawn report or purged profile is
+  never sent afterwards (a send already in flight can still land). Each row is
+  bound to the connection and tracker namespace it was queued for. Each row is
+  read, with its source's words, the relay switch, and whether the connection
+  is still on and unchanged, just before it is sent, so one withdrawn or
+  unshared while an earlier one was in flight stays in Silo, and one queued
+  behind a connection turned off waits for it; turning sharing off, a namespace
   change or a detach cancels what is queued. Rows go in order once the issue
   is filed (`next_message_at`), under the issue's lease, ten per claim; one
   that fails temporarily holds the rest until retried, and after eight tries

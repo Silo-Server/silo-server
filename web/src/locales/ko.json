@@ -46232,7 +46232,7 @@
   "web.admin.issues.trackers.editor.relayCommentsDescription": [
     {
       "type": 0,
-      "value": "신고자의 댓글, 트래커에 이미 있는 문제에 합쳐지는 신고 내용, 모든 신고자에게 보내는 답글도 트래커에 전송해요. 신고자에게는 작성한 내용이 어디로 전송되는지 안내돼요."
+      "value": "신고자의 댓글, 트래커에 이미 있는 문제에 합쳐지는 신고 내용, 모든 신고자에게 보내는 답글도 트래커에 전송해요. 신고자 한 명에게만 보내는 답글은 여기에만 남아요. 신고자에게는 작성한 내용이 어디로 전송되는지 안내돼요."
     }
   ],
   "web.admin.issues.trackers.editor.requestServer": [

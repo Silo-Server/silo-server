@@ -64357,7 +64357,7 @@
   "web.admin.issues.trackers.editor.relayCommentsDescription": [
     {
       "type": 0,
-      "value": "Taip pat siųsti į sekimo sistemą pranešėjų komentarus, pranešimų, prijungiamų prie joje jau esančios problemos, tekstą ir jūsų atsakymus visiems pranešėjams. Pranešėjams nurodoma, kur jie rašo."
+      "value": "Taip pat siųsti į sekimo sistemą pranešėjų komentarus, pranešimų, prijungiamų prie joje jau esančios problemos, tekstą ir jūsų atsakymus visiems pranešėjams. Atsakymai vienam pranešėjui lieka čia. Pranešėjams nurodoma, kur jie rašo."
     }
   ],
   "web.admin.issues.trackers.editor.requestServer": [

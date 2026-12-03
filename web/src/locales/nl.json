@@ -51420,7 +51420,7 @@
   "web.admin.issues.trackers.editor.relayCommentsDescription": [
     {
       "type": 0,
-      "value": "Stuur de tracker ook de reacties van melders, de tekst van meldingen die bij een probleem komen dat al in de tracker staat, en je antwoorden aan alle melders. Melders zien waar hun tekst naartoe gaat."
+      "value": "Stuur de tracker ook de reacties van melders, de tekst van meldingen die bij een probleem komen dat al in de tracker staat, en je antwoorden aan alle melders. Antwoorden aan één melder blijven hier. Melders zien waar hun tekst naartoe gaat."
     }
   ],
   "web.admin.issues.trackers.editor.requestServer": [

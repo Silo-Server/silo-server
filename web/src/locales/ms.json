@@ -45800,7 +45800,7 @@
   "web.admin.issues.trackers.editor.relayCommentsDescription": [
     {
       "type": 0,
-      "value": "Turut hantar kepada penjejak ulasan pelapor, kandungan laporan yang menyertai isu yang sudah ada dalam penjejak itu, dan balasan anda kepada setiap pelapor. Pelapor dimaklumkan tentang tempat tulisan mereka dihantar."
+      "value": "Turut hantar kepada penjejak ulasan pelapor, teks laporan yang menyertai isu yang sudah ada dalam penjejak itu dan balasan anda kepada semua pelapor. Balasan kepada seorang pelapor kekal di sini. Pelapor dimaklumkan tentang perkara ini di tempat mereka menulis."
     }
   ],
   "web.admin.issues.trackers.editor.requestServer": [

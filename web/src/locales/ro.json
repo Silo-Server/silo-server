@@ -57691,7 +57691,7 @@
   "web.admin.issues.trackers.editor.relayCommentsDescription": [
     {
       "type": 0,
-      "value": "Trimiteți trackerului și comentariile persoanelor care au raportat, textul raportărilor adăugate la o problemă pe care o are deja și răspunsurile dvs. adresate tuturor persoanelor care au raportat. Persoanele care au raportat sunt informate unde ajunge ce scriu."
+      "value": "Trimiteți trackerului și comentariile persoanelor care au raportat, textul raportărilor adăugate la o problemă pe care acesta o are deja și răspunsurile dvs. adresate tuturor persoanelor care au raportat. Răspunsurile adresate unei singure persoane rămân aici. Persoanele care au raportat sunt informate unde ajunge ce scriu."
     }
   ],
   "web.admin.issues.trackers.editor.requestServer": [

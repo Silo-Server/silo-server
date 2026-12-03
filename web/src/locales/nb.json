@@ -51736,7 +51736,7 @@
   "web.admin.issues.trackers.editor.relayCommentsDescription": [
     {
       "type": 0,
-      "value": "Send også feilsporingssystemet innmeldernes kommentarer, teksten i rapporter som slås sammen med et problem det allerede har, og svarene dine til alle innmeldere. Innmelderne får vite hvor de skriver."
+      "value": "Send også feilsporingssystemet innmeldernes kommentarer, teksten i rapporter som slås sammen med et problem det allerede har, og svarene dine til alle innmeldere. Svar til én innmelder blir værende her. Innmelderne får vite hvor de skriver."
     }
   ],
   "web.admin.issues.trackers.editor.requestServer": [

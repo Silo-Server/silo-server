@@ -52140,7 +52140,7 @@
   "web.admin.issues.trackers.editor.relayCommentsDescription": [
     {
       "type": 0,
-      "value": "Probleemihaldurisse saadetakse ka teatajate kommentaarid, probleemihalduris juba olevale probleemile lisatavate teadete tekst ning teie vastused kõigile teatajatele. Teatajatele öeldakse, kuhu nad kirjutavad."
+      "value": "Probleemihaldurisse saadetakse ka teatajate kommentaarid, nende teadete tekst, mis lisatakse probleemihalduris juba olevale probleemile, ning teie vastused kõigile teatajatele. Vastused ühele teatajale jäävad siia. Teatajatele öeldakse, kuhu nad kirjutavad."
     }
   ],
   "web.admin.issues.trackers.editor.requestServer": [

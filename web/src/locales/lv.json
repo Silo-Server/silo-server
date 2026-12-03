@@ -58610,7 +58610,7 @@
   "web.admin.issues.trackers.editor.relayCommentsDescription": [
     {
       "type": 0,
-      "value": "Sūtīt izsekotājam arī ziņotāju komentārus, to ziņojumu tekstu, kas pievienojas izsekotājā jau esošai problēmai, un jūsu atbildes visiem ziņotājiem. Ziņotāji tiek informēti, kur nonāk viņu rakstītais."
+      "value": "Sūtīt izsekotājam arī ziņotāju komentārus, to ziņojumu tekstu, kas pievienojas izsekotājā jau esošai problēmai, un jūsu atbildes visiem ziņotājiem. Atbildes vienam ziņotājam paliek šeit. Ziņotāji tiek informēti, kur nonāk viņu rakstītais."
     }
   ],
   "web.admin.issues.trackers.editor.requestServer": [
