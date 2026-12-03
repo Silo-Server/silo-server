@@ -338,7 +338,7 @@ func TestListeningReadsHaveABSShapes(t *testing.T) {
 	if err := json.Unmarshal([]byte(c.expect(http.MethodGet, "/api/me/listening-stats", "", http.StatusOK, "")), &stats); err != nil {
 		t.Fatal(err)
 	}
-	local := started.In(time.Local)
+	local := started.UTC()
 	if stats.TotalTime != 90 || stats.Days[local.Format(time.DateOnly)] != 90 || stats.DayOfWeek[local.Weekday().String()] != 90 ||
 		stats.Items["book"]["timeListening"] != 90.0 || len(stats.Recent) != 2 || stats.Recent[0]["libraryId"] != "7" {
 		t.Fatalf("listening stats = %+v", stats)
@@ -397,7 +397,7 @@ func TestLocalSessionsAreListeningSessions(t *testing.T) {
 	}
 	s := page.Sessions[0]
 	device, _ := s["deviceInfo"].(map[string]any)
-	day := updated.In(time.Local)
+	day := updated.UTC()
 	if s["id"] != "local-1" || s["userId"] != "1" || s["libraryId"] != "7" || s["libraryItemId"] != "book" ||
 		s["playMethod"] != 3.0 || s["mediaPlayer"] != "exo-player" || s["timeListening"] != 60.0 ||
 		s["startTime"] != 100.5 || s["currentTime"] != 161.0 || s["duration"] != 300.0 ||

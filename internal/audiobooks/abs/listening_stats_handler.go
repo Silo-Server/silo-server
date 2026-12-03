@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
+	"math"
 	"net/http"
 	"strconv"
 	"time"
@@ -16,6 +17,24 @@ import (
 // recentSessionsInStats is how many sessions /me/listening-stats lists.
 const recentSessionsInStats = 10
 
+// ListeningStatsSummary holds pre-aggregated listening stats for one profile so
+// /me/listening-stats and /users/{id}/listening-stats do not load every
+// historical session into memory.
+type ListeningStatsSummary struct {
+	TotalTime      float64
+	Today          float64
+	Items          map[string]float64
+	Days           map[string]float64
+	DayOfWeek      map[string]float64
+	RecentSessions []ABSPlaybackSession
+}
+
+// ListeningStatsStore is an optional extension of ABSPlaybackSessionStore that
+// aggregates listening stats in SQL.
+type ListeningStatsStore interface {
+	GetListeningStats(ctx context.Context, userID, profileID string, recentLimit int, now time.Time) (ListeningStatsSummary, error)
+}
+
 // handleListeningStats — GET /api/me/listening-stats
 // ApiRouter.getUserListeningStatsHelpers over every session with listening:
 // totalTime, items keyed by library item id, days keyed by date, dayOfWeek
@@ -26,18 +45,67 @@ func (h *Handler) handleListeningStats(w http.ResponseWriter, r *http.Request) {
 		writeABSStatus(w, http.StatusUnauthorized)
 		return
 	}
-	var sessions []ABSPlaybackSession
-	if h.deps.PlaybackSessionStore != nil {
-		var err error
-		sessions, _, err = h.deps.PlaybackSessionStore.ListListeningSessions(r.Context(), ListeningSessionQuery{UserID: a.UserID, ProfileID: a.ProfileID})
+	body, err := h.buildListeningStats(r.Context(), a, h.absBaseURL(r))
+	if err != nil {
+		slog.ErrorContext(r.Context(), "abs listening stats failed", "component", "audiobooks", "err", err, "user", a.UserID)
+		writeABSStatus(w, http.StatusInternalServerError)
+		return
+	}
+	writeJSON(w, http.StatusOK, body)
+}
+
+func (h *Handler) buildListeningStats(ctx context.Context, a ctxAuth, baseURL string) (listeningStatsBody, error) {
+	now := time.Now().UTC()
+	if h.deps.PlaybackSessionStore == nil {
+		return listeningStats(nil, map[string]*models.MediaItem{}, baseURL, now), nil
+	}
+	if agg, ok := h.deps.PlaybackSessionStore.(ListeningStatsStore); ok {
+		summary, err := agg.GetListeningStats(ctx, a.UserID, a.ProfileID, recentSessionsInStats, now)
 		if err != nil {
-			slog.ErrorContext(r.Context(), "abs listening stats failed", "component", "audiobooks", "err", err, "user", a.UserID)
-			writeABSStatus(w, http.StatusInternalServerError)
-			return
+			return listeningStatsBody{}, err
+		}
+		lookup := make([]ABSPlaybackSession, 0, len(summary.Items)+len(summary.RecentSessions))
+		for id := range summary.Items {
+			lookup = append(lookup, ABSPlaybackSession{ContentID: id})
+		}
+		lookup = append(lookup, summary.RecentSessions...)
+		items := h.sessionItems(ctx, a, lookup)
+		return listeningStatsFromSummary(summary, items, baseURL), nil
+	}
+	sessions, _, err := h.deps.PlaybackSessionStore.ListListeningSessions(ctx, ListeningSessionQuery{UserID: a.UserID, ProfileID: a.ProfileID})
+	if err != nil {
+		return listeningStatsBody{}, err
+	}
+	items := h.sessionItems(ctx, a, sessions)
+	return listeningStats(sessions, items, baseURL, now), nil
+}
+
+func listeningStatsFromSummary(summary ListeningStatsSummary, items map[string]*models.MediaItem, baseURL string) listeningStatsBody {
+	out := listeningStatsBody{
+		TotalTime:      summary.TotalTime,
+		Today:          summary.Today,
+		Items:          make(map[string]*itemListening, len(summary.Items)),
+		Days:           summary.Days,
+		DayOfWeek:      summary.DayOfWeek,
+		RecentSessions: make([]playbackSessionJSON, 0, len(summary.RecentSessions)),
+	}
+	if out.Days == nil {
+		out.Days = map[string]float64{}
+	}
+	if out.DayOfWeek == nil {
+		out.DayOfWeek = map[string]float64{}
+	}
+	for id, listened := range summary.Items {
+		out.Items[id] = &itemListening{
+			ID:            id,
+			TimeListening: listened,
+			MediaMetadata: sessionMediaMetadata(sessionItem(ABSPlaybackSession{ContentID: id}, items)),
 		}
 	}
-	items := h.sessionItems(r.Context(), a, sessions)
-	writeJSON(w, http.StatusOK, listeningStats(sessions, items, h.absBaseURL(r), time.Now()))
+	for _, s := range summary.RecentSessions {
+		out.RecentSessions = append(out.RecentSessions, sessionJSON(s, items[s.ContentID], baseURL))
+	}
+	return out
 }
 
 // itemListening is one book's entry in /me/listening-stats items.
@@ -60,7 +128,7 @@ type listeningStatsBody struct {
 // listeningStats builds the /me/listening-stats body from sessions ordered
 // most recently updated first.
 func listeningStats(sessions []ABSPlaybackSession, items map[string]*models.MediaItem, baseURL string, now time.Time) listeningStatsBody {
-	today := now.In(time.Local).Format(time.DateOnly)
+	today := now.UTC().Format(time.DateOnly)
 	out := listeningStatsBody{
 		Items:          map[string]*itemListening{},
 		Days:           map[string]float64{},
@@ -120,7 +188,12 @@ func (h *Handler) handleItemListeningSessions(w http.ResponseWriter, r *http.Req
 		return
 	}
 	contentID := chi.URLParam(r, "libraryItemId")
-	if h.visibleAudiobook(r.Context(), a, contentID) == nil {
+	item, err := h.visibleAudiobook(r.Context(), a, contentID)
+	if err != nil {
+		absError(w, r, http.StatusInternalServerError, "lookup item", err)
+		return
+	}
+	if item == nil {
 		writeABSStatus(w, http.StatusNotFound)
 		return
 	}
@@ -132,15 +205,23 @@ func (h *Handler) writeListeningSessions(w http.ResponseWriter, r *http.Request,
 	var sessions []ABSPlaybackSession
 	total := 0
 	if h.deps.PlaybackSessionStore != nil && page >= 0 {
+		offset, okOffset := pageOffset(page, itemsPerPage)
+		limit := itemsPerPage
+		if !okOffset {
+			limit, offset = 1, math.MaxInt32
+		}
 		var err error
 		sessions, total, err = h.deps.PlaybackSessionStore.ListListeningSessions(r.Context(), ListeningSessionQuery{
 			UserID: a.UserID, ProfileID: a.ProfileID, ContentID: contentID,
-			Limit: itemsPerPage, Offset: page * itemsPerPage,
+			Limit: limit, Offset: offset,
 		})
 		if err != nil {
 			slog.ErrorContext(r.Context(), "abs listening sessions failed", "component", "audiobooks", "err", err, "user", a.UserID)
 			writeABSStatus(w, http.StatusInternalServerError)
 			return
+		}
+		if !okOffset {
+			sessions = nil
 		}
 	}
 	items := h.sessionItems(r.Context(), a, sessions)
@@ -151,7 +232,7 @@ func (h *Handler) writeListeningSessions(w http.ResponseWriter, r *http.Request,
 	}
 	writeJSON(w, http.StatusOK, listeningSessionsPage{
 		Total:        total,
-		NumPages:     (total + itemsPerPage - 1) / itemsPerPage,
+		NumPages:     pageCount(total, itemsPerPage),
 		Page:         page,
 		ItemsPerPage: itemsPerPage,
 		Sessions:     out,
@@ -168,15 +249,15 @@ type listeningSessionsPage struct {
 }
 
 // readListeningPage reads Audiobookshelf's session paging: itemsPerPage
-// (10 when absent, invalid or not positive) and page (0 when absent or
-// invalid). A negative page lists nothing.
+// (10 when absent, invalid or not positive, capped at 1000) and page (0 when
+// absent or invalid, clamped to int32 bounds). A negative page lists nothing.
 func readListeningPage(r *http.Request) (itemsPerPage, page int) {
 	itemsPerPage = 10
 	if n, err := strconv.Atoi(r.URL.Query().Get("itemsPerPage")); err == nil && n > 0 {
-		itemsPerPage = n
+		itemsPerPage = min(n, 1000)
 	}
 	if n, err := strconv.Atoi(r.URL.Query().Get("page")); err == nil {
-		page = n
+		page = min(max(n, -1), math.MaxInt32)
 	}
 	return itemsPerPage, page
 }
@@ -302,14 +383,15 @@ type playbackSessionJSON struct {
 	UpdatedAt     int64           `json:"updatedAt"`
 }
 
-// sessionDay is the server-local time a session's date and dayOfWeek name:
-// its start, or for a session a client synced as a local session, its last
-// update, as Audiobookshelf's syncLocalSession dates one by its updatedAt.
+// sessionDay is the UTC time (matching serverSettings.timeZone) a session's
+// date and dayOfWeek name: its start, or for a session a client synced as a
+// local session, its last update, as Audiobookshelf's syncLocalSession dates
+// one by its updatedAt.
 func sessionDay(s ABSPlaybackSession) time.Time {
 	if s.ReportOnly && !s.LastSyncAt.IsZero() {
-		return s.LastSyncAt.In(time.Local)
+		return s.LastSyncAt.UTC()
 	}
-	return s.StartedAt.In(time.Local)
+	return s.StartedAt.UTC()
 }
 
 // sessionJSON is the PlaybackSession.toJSON of a session row. item may be

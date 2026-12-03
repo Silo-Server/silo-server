@@ -21,7 +21,10 @@ type ABSShareStore struct {
 	Pool *pgxpool.Pool
 }
 
-var _ abs.ShareStore = (*ABSShareStore)(nil)
+var (
+	_ abs.ShareStore            = (*ABSShareStore)(nil)
+	_ abs.OpenShareSessionStore = (*ABSShareStore)(nil)
+)
 
 const (
 	shareColumns  = `id, slug, media_item_id, media_item_type, user_id, profile_id, is_downloadable, expires_at, created_at, updated_at`
@@ -172,4 +175,43 @@ func (st *ABSShareStore) UpdateShareSessionTime(ctx context.Context, id string, 
 		return fmt.Errorf("abs_share_store: update session: %w", err)
 	}
 	return nil
+}
+
+// ListOpenShareSessions returns active listener sessions on live shares for
+// GET /api/sessions/open.
+func (st *ABSShareStore) ListOpenShareSessions(ctx context.Context) ([]abs.OpenShareSession, error) {
+	rows, err := st.Pool.Query(ctx, `
+		SELECT ss.id, ss.share_id, ss.current_time_seconds, ss.start_time_seconds,
+		       ss.duration_seconds, ss.ip_address, ss.created_at, ss.updated_at,
+		       s.id, s.slug, s.media_item_id, s.media_item_type, s.user_id, s.profile_id,
+		       s.is_downloadable, s.expires_at, s.created_at, s.updated_at
+		  FROM abs_media_item_share_sessions ss
+		  JOIN abs_media_item_shares s ON s.id = ss.share_id
+		 WHERE ss.updated_at > now() - make_interval(secs => $1)
+		   AND (s.expires_at IS NULL OR s.expires_at > now())
+		 ORDER BY ss.updated_at DESC`, abs.ShareSessionTTL.Seconds())
+	if err != nil {
+		return nil, fmt.Errorf("abs_share_store: list open share sessions: %w", err)
+	}
+	defer rows.Close()
+	out := []abs.OpenShareSession{}
+	for rows.Next() {
+		var row abs.OpenShareSession
+		var uid int
+		var profile *string
+		if err := rows.Scan(
+			&row.Session.ID, &row.Session.ShareID, &row.Session.CurrentTime, &row.Session.StartTime,
+			&row.Session.Duration, &row.Session.IPAddress, &row.Session.CreatedAt, &row.Session.UpdatedAt,
+			&row.Share.ID, &row.Share.Slug, &row.Share.MediaItemID, &row.Share.MediaItemType, &uid, &profile,
+			&row.Share.IsDownloadable, &row.Share.ExpiresAt, &row.Share.CreatedAt, &row.Share.UpdatedAt,
+		); err != nil {
+			return nil, fmt.Errorf("abs_share_store: scan open share session: %w", err)
+		}
+		row.Share.UserID = strconv.Itoa(uid)
+		if profile != nil {
+			row.Share.ProfileID = *profile
+		}
+		out = append(out, row)
+	}
+	return out, rows.Err()
 }

@@ -187,16 +187,7 @@ func (s *Server) grantResolution(ctx context.Context, nodeID int, resolution *Re
 	}
 	card := resolution.Recipe
 	if card.IsAudiobookHLSRecipe() {
-		grants := make([]string, len(card.AudiobookFiles))
-		for i, f := range card.AudiobookFiles {
-			grant, refusal := s.grantSource(ctx, nodeID, nodesource.KindFile, int64(f.MediaFileID), f.Path)
-			if refusal != nil {
-				return refusal
-			}
-			grants[i] = grant
-		}
-		resolution.AudiobookSourceGrants = grants
-		return nil
+		return s.grantAudiobookResolution(ctx, nodeID, resolution)
 	}
 	kind, id := nodesource.KindFile, int64(card.MediaFileID)
 	if resolution.Theme != nil {
@@ -207,6 +198,73 @@ func (s *Server) grantResolution(ctx context.Context, nodeID int, resolution *Re
 		resolution.SourceGrant = grant
 	}
 	return refusal
+}
+
+// batchFileCatalog is an optional extension of FileCatalog that validates a
+// whole audiobook recipe's files in one SQL query instead of N round trips.
+type batchFileCatalog interface {
+	ActiveFileIDs(ctx context.Context, ids []int, paths []string) (map[int]bool, error)
+}
+
+func (s *Server) grantAudiobookResolution(ctx context.Context, nodeID int, resolution *Resolution) *resolveRefusal {
+	files := resolution.Recipe.AudiobookFiles
+	if batch, ok := s.opts.Files.(batchFileCatalog); ok && len(files) > 1 {
+		return s.grantAudiobookResolutionBatch(ctx, nodeID, batch, resolution)
+	}
+	grants := make([]string, len(files))
+	for i, f := range files {
+		grant, refusal := s.grantSource(ctx, nodeID, nodesource.KindFile, int64(f.MediaFileID), f.Path)
+		if refusal != nil {
+			return refusal
+		}
+		grants[i] = grant
+	}
+	resolution.AudiobookSourceGrants = grants
+	return nil
+}
+
+func (s *Server) grantAudiobookResolutionBatch(ctx context.Context, nodeID int, batch batchFileCatalog, resolution *Resolution) *resolveRefusal {
+	files := resolution.Recipe.AudiobookFiles
+	ids := make([]int, len(files))
+	paths := make([]string, len(files))
+	for i, f := range files {
+		if f.MediaFileID <= 0 {
+			return refuseSourceChanged
+		}
+		ids[i], paths[i] = f.MediaFileID, f.Path
+	}
+	active, err := batch.ActiveFileIDs(ctx, ids, paths)
+	if err != nil {
+		slog.WarnContext(ctx, "batch check granted sources against the catalog", "component", "nodecontrol",
+			"node_id", nodeID, "count", len(files), "error", err)
+		return refuseUnavailable
+	}
+	grants := make([]string, len(files))
+	for i, f := range files {
+		if !active[f.MediaFileID] {
+			return refuseSourceChanged
+		}
+		grant, err := s.opts.Grants.ForFile(ctx, nodeID, &models.MediaFile{ID: f.MediaFileID, FilePath: f.Path})
+		if err != nil {
+			return s.mapGrantError(ctx, nodeID, nodesource.KindFile, int64(f.MediaFileID), err)
+		}
+		grants[i] = grant
+	}
+	resolution.AudiobookSourceGrants = grants
+	return nil
+}
+
+func (s *Server) mapGrantError(ctx context.Context, nodeID int, kind string, id int64, err error) *resolveRefusal {
+	switch {
+	case ctx.Err() != nil:
+		return refuseUnavailable
+	case errors.Is(err, nodesource.ErrSourceGone):
+		slog.WarnContext(ctx, "resolve: recipe source file gone", "component", "nodecontrol", "node_id", nodeID, "kind", kind, "id", id)
+		return refuseSourceChanged
+	default:
+		slog.WarnContext(ctx, "resolve: mint source grant failed", "component", "nodecontrol", "node_id", nodeID, "kind", kind, "id", id, "error", err)
+		return refuseUnavailable
+	}
 }
 
 // grantSource checks one source of a resolution against the catalog and mints

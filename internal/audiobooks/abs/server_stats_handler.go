@@ -64,7 +64,7 @@ func (h *Handler) handleServerYearStats(w http.ResponseWriter, r *http.Request) 
 		writeABSText(w, http.StatusBadRequest, "Invalid year")
 		return
 	}
-	from := time.Date(year, time.January, 1, 0, 0, 0, 0, time.Local)
+	from := time.Date(year, time.January, 1, 0, 0, 0, 0, time.UTC)
 	st, err := h.deps.Admin.YearStats(r.Context(), from, from.AddDate(1, 0, 0))
 	if err != nil {
 		adminFailed(w, r, "year stats", err)

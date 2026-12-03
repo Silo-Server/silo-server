@@ -221,10 +221,9 @@ func (f *progressFixture) testLateUpload(t *testing.T) {
 	}
 }
 
-// testUploadWriteTimes follows Audiobookshelf's syncLocalSession: the first
-// upload creates progress at the time of the write, so a second upload whose
-// session was updated before then is skipped, while an update takes its
-// session's updatedAt.
+// testUploadWriteTimes verifies offline sync ordering: the first upload keeps
+// its session's updatedAt so a newer offline session uploaded second still
+// advances progress, while an older out-of-order upload is skipped.
 func (f *progressFixture) testUploadWriteTimes(t *testing.T) {
 	book := f.newBook(t)
 	upload := func(position float64, updated time.Time) *abs.ProgressRow {
@@ -234,19 +233,21 @@ func (f *progressFixture) testUploadWriteTimes(t *testing.T) {
 			CurrentTime: &position, Duration: &duration, LastUpdate: updated, NotResetSince: updated, SkipIfStoredNewer: true,
 		})
 	}
-	written := time.Now()
-	if row := upload(145, written.Add(-2*time.Hour)); row == nil || row.UpdatedAt.Before(written) {
-		t.Fatalf("first upload = %+v; want progress written now", row)
+	written := time.Now().Truncate(time.Microsecond)
+	firstAt := written.Add(-2 * time.Hour)
+	if row := upload(145, firstAt); row == nil || !row.UpdatedAt.Equal(firstAt) {
+		t.Fatalf("first upload = %+v; want updatedAt %v", row, firstAt)
 	}
-	if row := upload(175, written.Add(-time.Hour)); row != nil {
-		t.Fatalf("upload of a session updated before the progress was written = %+v; want skipped", row)
+	secondAt := written.Add(-time.Hour)
+	if row := upload(175, secondAt); row == nil || !row.UpdatedAt.Equal(secondAt) {
+		t.Fatalf("newer second offline upload = %+v; want progress updated at %v", row, secondAt)
 	}
-	later := time.Now().Add(time.Minute).Truncate(time.Microsecond)
+	if row := upload(160, written.Add(-90*time.Minute)); row != nil {
+		t.Fatalf("older out-of-order upload = %+v; want skipped", row)
+	}
+	later := written.Add(-10 * time.Minute)
 	if row := upload(200, later); row == nil || !row.UpdatedAt.Equal(later) {
 		t.Fatalf("upload of a newer session = %+v; want progress updated at its updatedAt", row)
-	}
-	if row := upload(190, later.Add(-time.Second)); row != nil {
-		t.Fatalf("upload of a session updated before the last upload = %+v; want skipped", row)
 	}
 	if got := f.get(t, book); got == nil || got.CurrentSeconds != 200 || !got.UpdatedAt.Equal(later) {
 		t.Fatalf("progress = %+v; want 200 s as of %v", got, later)

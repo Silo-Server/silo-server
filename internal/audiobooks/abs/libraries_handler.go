@@ -165,33 +165,41 @@ func (h *Handler) handleLibraryItems(w http.ResponseWriter, r *http.Request) {
 	}
 
 	baseURL := h.absBaseURL(r)
-	offset := page * limit
-	results := []MinifiedLibraryItem{}
-	var total int
-	if collapse {
-		entries, n, err := h.deps.MediaStore.ListAudiobooksCollapsed(r.Context(), lib.ID, limit, offset, access, query)
-		if err != nil {
-			absError(w, r, http.StatusInternalServerError, "list audiobooks", err)
-			return
-		}
-		total = n
-		for _, e := range entries {
-			results = append(results, collapsedLibraryItem(listedItem(e.Item, lib, baseURL, false), e))
-		}
-	} else {
-		items, n, err := h.deps.MediaStore.ListAudiobooks(r.Context(), lib.ID, limit, offset, access, query)
-		if err != nil {
-			absError(w, r, http.StatusInternalServerError, "list audiobooks", err)
-			return
-		}
-		total = n
-		for _, item := range items {
-			results = append(results, listedItem(item, lib, baseURL, inSeries))
-		}
+	results, total, err := h.fetchLibraryItemsPage(r.Context(), lib, limit, page, collapse, inSeries, access, query, baseURL)
+	if err != nil {
+		absError(w, r, http.StatusInternalServerError, "list audiobooks", err)
+		return
 	}
 	h.annotateListedItems(r.Context(), a, q.Get("include"), results)
 	envelope.Results, envelope.Total = results, total
 	writeJSON(w, http.StatusOK, envelope)
+}
+
+func (h *Handler) fetchLibraryItemsPage(ctx context.Context, lib AudiobookLibrary, limit, page int, collapse, inSeries bool, access catalog.AccessFilter, query ItemsQuery, baseURL string) ([]MinifiedLibraryItem, int, error) {
+	offset, okOffset := pageOffset(page, limit)
+	queryLimit := limit
+	if !okOffset {
+		queryLimit, offset = 1, math.MaxInt32
+	}
+	results := []MinifiedLibraryItem{}
+	if collapse {
+		entries, total, err := h.deps.MediaStore.ListAudiobooksCollapsed(ctx, lib.ID, queryLimit, offset, access, query)
+		if err != nil || !okOffset {
+			return results, total, err
+		}
+		for _, e := range entries {
+			results = append(results, collapsedLibraryItem(listedItem(e.Item, lib, baseURL, false), e))
+		}
+		return results, total, nil
+	}
+	items, total, err := h.deps.MediaStore.ListAudiobooks(ctx, lib.ID, queryLimit, offset, access, query)
+	if err != nil || !okOffset {
+		return results, total, err
+	}
+	for _, item := range items {
+		results = append(results, listedItem(item, lib, baseURL, inSeries))
+	}
+	return results, total, nil
 }
 
 // subseriesSorts are the sorts ABS accepts for a collapsed series filter
@@ -227,6 +235,7 @@ func newLibraryItemsPage(q url.Values, limit, page int) *libraryItemsPage {
 			include = append(include, v)
 		}
 	}
+	offset, _ := pageOffset(page, limit)
 	env := &libraryItemsPage{
 		Results:        []MinifiedLibraryItem{},
 		Limit:          limit,
@@ -236,7 +245,7 @@ func newLibraryItemsPage(q url.Values, limit, page int) *libraryItemsPage {
 		Minified:       q.Get("minified") == "1",
 		CollapseSeries: q.Get("collapseseries") == "1",
 		Include:        strings.Join(include, ","),
-		Offset:         page * limit,
+		Offset:         offset,
 	}
 	if q.Has("sort") {
 		sortBy := q.Get("sort")
@@ -260,12 +269,13 @@ const (
 // rejected negative and fractional ones.
 func libraryPaging(q url.Values) (limit, page int) {
 	limit, _ = libraryPageParam(q, limitParam)
+	limit = min(limit, maxLibraryPageLimit)
 	page, _ = libraryPageParam(q, pageParam)
 	return limit, page
 }
 
 // libraryPageParam parses one paging parameter like JavaScript Number():
-// absent or not a number is 0; ok is false for a negative, fractional or
+// absent or not a number is 0; ok is false for a negative, fractional, NaN or
 // infinite number, which the ABS middleware answers with 400.
 func libraryPageParam(q url.Values, key string) (n int, ok bool) {
 	raw := strings.TrimSpace(q.Get(key))
@@ -276,7 +286,7 @@ func libraryPageParam(q url.Values, key string) (n int, ok bool) {
 	if err != nil {
 		return 0, true
 	}
-	if math.IsInf(f, 0) || f < 0 || f != math.Trunc(f) {
+	if math.IsNaN(f) || math.IsInf(f, 0) || f < 0 || f != math.Trunc(f) {
 		return 0, false
 	}
 	return int(min(f, math.MaxInt32)), true

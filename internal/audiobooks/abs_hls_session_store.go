@@ -19,7 +19,8 @@ func (s *ABSPlaybackSessionStore) SetTranscodePlaybackSession(ctx context.Contex
 	nodeID, nodeURL := hlsExecutorColumns(executor)
 	tag, err := s.Pool.Exec(ctx, `
 		UPDATE abs_playback_sessions
-		SET play_method = $2, transcode_node_id = $3, transcode_node_url = $4
+		SET play_method = $2, transcode_node_id = $3, transcode_node_url = $4,
+		    transcode_move_gen = GREATEST(transcode_move_gen, 1)
 		WHERE id = $1`, id, abs.PlayMethodTranscode, nodeID, nodeURL)
 	if err != nil {
 		return fmt.Errorf("abs_playback_session_store: set transcode session: %w", err)
@@ -38,15 +39,18 @@ func (s *ABSPlaybackSessionStore) GetTranscodePlaybackSession(ctx context.Contex
 	var uid int
 	var nodeID *int
 	var nodeURL *string
+	var moveGen int
 	err := s.Pool.QueryRow(ctx, `
 		SELECT id, user_id, profile_id, content_id, current_position_seconds,
 		       started_at, last_sync_at, closed_at, media_file_id,
-		       transcode_node_id, transcode_node_url
+		       COALESCE(sign_in_family_id, ''), api_key_id,
+		       transcode_node_id, transcode_node_url, transcode_move_gen
 		FROM abs_playback_sessions
 		WHERE id = $1 AND play_method = $2 AND client_session_id IS NULL`, id, abs.PlayMethodTranscode).Scan(
 		&sess.ID, &uid, &sess.ProfileID, &sess.ContentID, &sess.CurrentPositionSeconds,
 		&sess.StartedAt, &sess.LastSyncAt, &sess.ClosedAt, &sess.MediaFileID,
-		&nodeID, &nodeURL,
+		&sess.SignInFamilyID, &sess.APIKeyID,
+		&nodeID, &nodeURL, &moveGen,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return abs.HLSSession{}, abs.ErrNotFound
@@ -56,7 +60,7 @@ func (s *ABSPlaybackSessionStore) GetTranscodePlaybackSession(ctx context.Contex
 	}
 	sess.UserID = strconv.Itoa(uid)
 	sess.PlayMethod = abs.PlayMethodTranscode
-	sess.Executor = hlsExecutorOf(nodeID, nodeURL)
+	sess.Executor = hlsExecutorOf(nodeID, nodeURL, moveGen)
 	return sess, nil
 }
 
@@ -68,18 +72,22 @@ func (s *ABSPlaybackSessionStore) GetTranscodePlaybackSession(ctx context.Contex
 func (s *ABSPlaybackSessionStore) MoveTranscodePlaybackSession(ctx context.Context, id string, from, to abs.HLSExecutor) (abs.HLSExecutor, bool, error) {
 	fromID, fromURL := hlsExecutorColumns(from)
 	toID, toURL := hlsExecutorColumns(to)
-	tag, err := s.Pool.Exec(ctx, `
+	var newGen int
+	err := s.Pool.QueryRow(ctx, `
 		UPDATE abs_playback_sessions
-		SET transcode_node_id = $5, transcode_node_url = $6
+		SET transcode_node_id = $5, transcode_node_url = $6, transcode_move_gen = transcode_move_gen + 1
 		WHERE id = $1 AND play_method = $2 AND client_session_id IS NULL AND closed_at IS NULL
 		  AND transcode_node_id IS NOT DISTINCT FROM $3
-		  AND transcode_node_url IS NOT DISTINCT FROM $4`,
-		id, abs.PlayMethodTranscode, fromID, fromURL, toID, toURL)
-	if err != nil {
-		return abs.HLSExecutor{}, false, fmt.Errorf("abs_playback_session_store: move transcode session: %w", err)
-	}
-	if tag.RowsAffected() > 0 {
+		  AND transcode_node_url IS NOT DISTINCT FROM $4
+		  AND ($7 = 0 OR transcode_move_gen = $7)
+		RETURNING transcode_move_gen`,
+		id, abs.PlayMethodTranscode, fromID, fromURL, toID, toURL, from.MoveGen).Scan(&newGen)
+	if err == nil {
+		to.MoveGen = newGen
 		return to, true, nil
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return abs.HLSExecutor{}, false, fmt.Errorf("abs_playback_session_store: move transcode session: %w", err)
 	}
 	// Read in a statement of its own, so it sees the move that won.
 	current, err := s.GetTranscodePlaybackSession(ctx, id)
@@ -100,11 +108,12 @@ func hlsExecutorColumns(executor abs.HLSExecutor) (*int, *string) {
 	return &executor.NodeID, &executor.NodeURL
 }
 
-func hlsExecutorOf(nodeID *int, nodeURL *string) abs.HLSExecutor {
+func hlsExecutorOf(nodeID *int, nodeURL *string, moveGen int) abs.HLSExecutor {
+	executor := abs.HLSExecutor{MoveGen: moveGen}
 	if nodeURL == nil || *nodeURL == "" {
-		return abs.HLSExecutor{}
+		return executor
 	}
-	executor := abs.HLSExecutor{NodeURL: *nodeURL}
+	executor.NodeURL = *nodeURL
 	if nodeID != nil {
 		executor.NodeID = *nodeID
 	}

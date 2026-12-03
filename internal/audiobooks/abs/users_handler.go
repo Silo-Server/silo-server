@@ -856,18 +856,12 @@ func (h *Handler) handleUserListeningStats(w http.ResponseWriter, r *http.Reques
 	if !ok {
 		return
 	}
-	a := target.principal()
-	var sessions []ABSPlaybackSession
-	if h.deps.PlaybackSessionStore != nil {
-		var err error
-		sessions, _, err = h.deps.PlaybackSessionStore.ListListeningSessions(r.Context(), ListeningSessionQuery{UserID: a.UserID, ProfileID: a.ProfileID})
-		if err != nil {
-			adminFailed(w, r, "user listening stats", err)
-			return
-		}
+	body, err := h.buildListeningStats(r.Context(), target.principal(), h.absBaseURL(r))
+	if err != nil {
+		adminFailed(w, r, "user listening stats", err)
+		return
 	}
-	items := h.sessionItems(r.Context(), a, sessions)
-	writeJSON(w, http.StatusOK, listeningStats(sessions, items, h.absBaseURL(r), time.Now()))
+	writeJSON(w, http.StatusOK, body)
 }
 
 // handleChangePassword — PATCH /api/me/password

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"net/url"
 
 	"github.com/go-chi/chi/v5"
 )
@@ -71,9 +70,6 @@ func (h *Handler) setSeriesHiddenFromContinue(w http.ResponseWriter, r *http.Req
 		return
 	}
 	id := chi.URLParam(r, "id")
-	if unescaped, err := url.PathUnescape(id); err == nil {
-		id = unescaped
-	}
 	access, ok := h.requireAccess(w, r, a)
 	if !ok {
 		return

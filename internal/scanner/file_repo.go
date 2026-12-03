@@ -2170,6 +2170,38 @@ func (r *FileRepository) IsActiveFile(ctx context.Context, id int, path string) 
 	return active, nil
 }
 
+// ActiveFileIDs checks a batch of (id, path) pairs in one query and returns
+// the set of IDs that are currently active (not missing) at their exact paths.
+func (r *FileRepository) ActiveFileIDs(ctx context.Context, ids []int, paths []string) (map[int]bool, error) {
+	out := make(map[int]bool, len(ids))
+	if len(ids) == 0 || len(ids) != len(paths) {
+		return out, nil
+	}
+	rows, err := r.pool.Query(ctx, `
+		SELECT mf.id
+		FROM unnest($1::int[], $2::text[]) AS want(id, path)
+		JOIN media_files mf
+		  ON mf.id = want.id
+		 AND mf.file_path = want.path
+		 AND mf.missing_since IS NULL
+	`, ids, paths)
+	if err != nil {
+		return nil, fmt.Errorf("checking active media files batch: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("scanning active media file id: %w", err)
+		}
+		out[id] = true
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterating active media file ids: %w", err)
+	}
+	return out, nil
+}
+
 // GetByHash retrieves a media file by its file hash.
 func (r *FileRepository) GetByHash(ctx context.Context, hash string) (*models.MediaFile, error) {
 	query := `SELECT ` + fileColumns + ` FROM media_files WHERE file_hash = $1 LIMIT 1`

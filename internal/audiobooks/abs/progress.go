@@ -53,6 +53,12 @@ type ProgressStore interface {
 	ListSeriesHiddenFromContinue(ctx context.Context, userID, profileID string) ([]string, error)
 }
 
+// FinishedProgressRangeStore is an optional extension of ProgressStore that
+// queries finished audiobooks within a time range without the default row cap.
+type FinishedProgressRangeStore interface {
+	ListFinishedProgressInRange(ctx context.Context, userID, profileID string, from, before time.Time) ([]ProgressRow, error)
+}
+
 // ABSPlaybackSessionStore tracks the active /abs/api/items/{id}/play sessions
 // for per-session listening-time accounting (migration 143).
 // Implemented by ABSPlaybackSessionStore in
@@ -393,8 +399,10 @@ func (b progressBody) patch(a ctxAuth, contentID string) ProgressPatch {
 		IsFinished:       b.IsFinished,
 		HideFromContinue: b.HideFromContinueListening,
 	}
-	if b.LastUpdate != nil && *b.LastUpdate > 0 {
-		p.LastUpdate = time.UnixMilli(int64(*b.LastUpdate))
+	if b.LastUpdate != nil {
+		if ts, ok := parseABSUnixMillis(*b.LastUpdate, time.Now()); ok {
+			p.LastUpdate = ts
+		}
 	}
 	return p
 }
@@ -420,7 +428,12 @@ func (h *Handler) handleSetItemProgress(w http.ResponseWriter, r *http.Request) 
 		writeABSStatus(w, http.StatusServiceUnavailable)
 		return
 	}
-	if h.visibleAudiobook(r.Context(), a, contentID) == nil {
+	item, err := h.visibleAudiobook(r.Context(), a, contentID)
+	if err != nil {
+		absError(w, r, http.StatusInternalServerError, "lookup item", err)
+		return
+	}
+	if item == nil {
 		writeABSText(w, http.StatusNotFound, "Library item not found")
 		return
 	}
@@ -471,7 +484,13 @@ func (h *Handler) handleBatchUpdateProgress(w http.ResponseWriter, r *http.Reque
 		if body.EpisodeID != nil && *body.EpisodeID != "" {
 			continue // a book has no episodes
 		}
-		if h.visibleAudiobook(r.Context(), a, body.LibraryItemID) == nil {
+		item, err := h.visibleAudiobook(r.Context(), a, body.LibraryItemID)
+		if err != nil {
+			slog.WarnContext(r.Context(), "abs batch progress lookup failed", "component", "audiobooks",
+				"content_id", body.LibraryItemID, "error", err)
+			continue
+		}
+		if item == nil {
 			continue
 		}
 		row, err := h.deps.ProgressStore.ApplyProgress(r.Context(), body.patch(a, body.LibraryItemID))
@@ -559,7 +578,11 @@ func (h *Handler) handleSessionSync(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// ABS answers 500 when the session's book is gone.
-	item := h.visibleAudiobook(r.Context(), a, sess.ContentID)
+	item, err := h.visibleAudiobook(r.Context(), a, sess.ContentID)
+	if err != nil {
+		absError(w, r, http.StatusInternalServerError, "lookup item", err)
+		return
+	}
 	if item == nil {
 		writeABSStatus(w, http.StatusInternalServerError)
 		return
@@ -575,7 +598,7 @@ func (h *Handler) handleSessionSync(w http.ResponseWriter, r *http.Request) {
 		writeABSStatus(w, http.StatusNotFound)
 		return
 	}
-	h.mirrorSessionSync(r.Context(), a, sess, item, p)
+	h.mirrorSessionSync(r.Context(), a, sess, item, p, true)
 	writeABSStatus(w, http.StatusOK)
 }
 
@@ -587,7 +610,9 @@ func (h *Handler) handleSessionSync(w http.ResponseWriter, r *http.Request) {
 // with the book's duration and Audiobookshelf's finish rules
 // (PlaybackSessionManager.syncSession). A play that began before the book's
 // progress was reset writes none, so it cannot bring the progress back.
-func (h *Handler) mirrorSessionSync(ctx context.Context, a ctxAuth, sess ABSPlaybackSession, item *models.MediaItem, p syncPayload) {
+// When requireOpen is true (periodic /sync), the store also checks that the
+// session row is still open so a delayed sync cannot overwrite /close.
+func (h *Handler) mirrorSessionSync(ctx context.Context, a ctxAuth, sess ABSPlaybackSession, item *models.MediaItem, p syncPayload, requireOpen bool) {
 	if h.deps.ProgressStore != nil {
 		duration := p.Duration
 		if duration <= 0 {
@@ -597,14 +622,18 @@ func (h *Handler) mirrorSessionSync(ctx context.Context, a ctxAuth, sess ABSPlay
 			duration = audiobookDurationSeconds(item)
 		}
 		position := p.CurrentTime
-		row, err := h.deps.ProgressStore.ApplyProgress(ctx, ProgressPatch{
+		patch := ProgressPatch{
 			UserID:        a.UserID,
 			ProfileID:     a.ProfileID,
 			ContentID:     sess.ContentID,
 			CurrentTime:   &position,
 			Duration:      &duration,
 			NotResetSince: sess.StartedAt,
-		})
+		}
+		if requireOpen {
+			patch.RequireOpenSessionID = sess.ID
+		}
+		row, err := h.deps.ProgressStore.ApplyProgress(ctx, patch)
 		if err != nil {
 			slog.WarnContext(ctx, "abs session sync: save progress failed", "component", "audiobooks",
 				"session_id", sess.ID, "content_id", sess.ContentID, "error", err)
@@ -642,7 +671,13 @@ func (h *Handler) handleSessionClose(w http.ResponseWriter, r *http.Request) {
 	var closeSync *FinalSync
 	var item *models.MediaItem
 	if final != nil {
-		if item = h.visibleAudiobook(r.Context(), a, sess.ContentID); item != nil {
+		var lookupErr error
+		item, lookupErr = h.visibleAudiobook(r.Context(), a, sess.ContentID)
+		if lookupErr != nil {
+			slog.WarnContext(r.Context(), "abs session close: item lookup failed", "component", "audiobooks",
+				"session_id", sid, "content_id", sess.ContentID, "error", lookupErr)
+		}
+		if item != nil {
 			closeSync = &FinalSync{PositionSeconds: final.CurrentTime, ListeningSeconds: int(final.timeDelta())}
 		}
 	}
@@ -660,7 +695,7 @@ func (h *Handler) handleSessionClose(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if closeSync != nil {
-		h.mirrorSessionSync(r.Context(), a, sess, item, *final)
+		h.mirrorSessionSync(r.Context(), a, sess, item, *final, false)
 		// A close on a replica without the native copy records the play from
 		// this row (absDetachedSession), which must include the final sync.
 		sess.CurrentPositionSeconds = closeSync.PositionSeconds
@@ -737,20 +772,17 @@ func (h *Handler) handleGetSession(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, h.playbackSessionForClient(r, access, sess, item, files))
 }
 
-// visibleAudiobook returns the audiobook when the caller can see it, else nil.
-func (h *Handler) visibleAudiobook(ctx context.Context, a ctxAuth, contentID string) *models.MediaItem {
+// visibleAudiobook returns the audiobook when the caller can see it, (nil, nil)
+// when absent or outside access, or an error on backend failure.
+func (h *Handler) visibleAudiobook(ctx context.Context, a ctxAuth, contentID string) (*models.MediaItem, error) {
 	if contentID == "" {
-		return nil
+		return nil, nil
 	}
 	access, err := h.accessFilterForAuth(ctx, a)
 	if err != nil {
-		return nil
+		return nil, err
 	}
-	item, err := h.deps.MediaStore.GetAudiobookByID(ctx, contentID, access)
-	if err != nil {
-		return nil
-	}
-	return item
+	return h.deps.MediaStore.GetAudiobookByID(ctx, contentID, access)
 }
 
 // ---------------------------------------------------------------------------

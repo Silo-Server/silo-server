@@ -1,6 +1,7 @@
 package abs
 
 import (
+	"math"
 	"time"
 
 	"github.com/google/uuid"
@@ -37,6 +38,26 @@ type ProgressPatch struct {
 	// hidden at or after this time, so a play that began before a reset
 	// cannot bring the cleared progress back. Zero disables the check.
 	NotResetSince time.Time
+	// RequireOpenSessionID, when non-empty, requires that the named
+	// abs_playback_sessions row is still open (closed_at IS NULL) while the
+	// progress update commits, preventing a delayed periodic sync from
+	// overwriting a final close position.
+	RequireOpenSessionID string
+}
+
+// parseABSUnixMillis converts a client-supplied Unix millisecond timestamp
+// into a time.Time bounded to (0, now]. Non-finite or non-positive values are
+// rejected, and future values are clamped to now so a client cannot poison
+// progress ordering or overflow int64 conversion.
+func parseABSUnixMillis(v float64, now time.Time) (time.Time, bool) {
+	if math.IsNaN(v) || math.IsInf(v, 0) || v <= 0 {
+		return time.Time{}, false
+	}
+	nowMs := float64(now.UnixMilli())
+	if v >= nowMs {
+		return now, true
+	}
+	return time.UnixMilli(int64(v)), true
 }
 
 // ApplyProgressPatch returns the progress an update leaves, following

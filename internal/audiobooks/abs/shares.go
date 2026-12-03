@@ -58,6 +58,19 @@ type MediaItemShare struct {
 	UpdatedAt      time.Time
 }
 
+// OpenShareSession pairs an active public share listener session with its
+// live share for GET /api/sessions/open.
+type OpenShareSession struct {
+	Session ShareSession
+	Share   MediaItemShare
+}
+
+// OpenShareSessionStore is an optional extension of ShareStore that lists
+// active share listener sessions across all live shares.
+type OpenShareSessionStore interface {
+	ListOpenShareSessions(ctx context.Context) ([]OpenShareSession, error)
+}
+
 // ShareSession mirrors an abs_media_item_share_sessions row: the playback
 // session of one listener (the share_session_id cookie) on one share.
 type ShareSession struct {

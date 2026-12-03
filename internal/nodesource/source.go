@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"math/rand/v2"
 	"net/http"
 	"strings"
 	"sync"
@@ -231,7 +232,7 @@ func (o *Opener) Open(ctx context.Context, grant string) (Source, error) {
 		return nil, ErrOpenerClosed
 	}
 	core := o.coreMode()
-	opened, err := o.exchange(ctx, grant)
+	opened, err := o.exchangeWithThrottleRetry(ctx, grant)
 	if err != nil {
 		return nil, err
 	}
@@ -355,6 +356,35 @@ func (o *Opener) isClosed() bool {
 	return o.closed
 }
 
+// exchangeWithThrottleRetry runs exchange with bounded retry on HTTP 429
+// (Too Many Requests), honoring Retry-After so opening large multi-file
+// audiobooks survives burst rate limits cleanly.
+func (o *Opener) exchangeWithThrottleRetry(ctx context.Context, grant string) (*OpenResponse, error) {
+	const (
+		maxThrottleRetries = 5
+		maxRetryWait       = 5 * time.Second
+	)
+	delay := 150 * time.Millisecond
+	for attempt := 0; ; attempt++ {
+		opened, err := o.exchange(ctx, grant)
+		if err == nil {
+			return opened, nil
+		}
+		statusErr, isStatus := errors.AsType[*StatusError](err)
+		if !isStatus || statusErr.Status != http.StatusTooManyRequests || attempt >= maxThrottleRetries {
+			return nil, err
+		}
+		wait := delay
+		if statusErr.RetryAfter > 0 {
+			wait = min(statusErr.RetryAfter, maxRetryWait)
+		}
+		if !sleepCtx(ctx, wait) {
+			return nil, ctx.Err()
+		}
+		delay = min(delay*2, maxRetryWait)
+	}
+}
+
 // exchange calls the core's open endpoint once with grant and checks the
 // answer is shaped like a source.
 func (o *Opener) exchange(ctx context.Context, grant string) (*OpenResponse, error) {
@@ -451,10 +481,25 @@ func (l *lease) offerGrant(grant string) {
 	l.grantMu.Unlock()
 }
 
-// renewLoop renews the grant every renewInterval while the lease lives, and
-// ends it when a renewal fails for good.
+// jitteredRenewInterval spreads grant renewals across [0.8*base, base] so
+// leases opened together for a multi-file audiobook do not renew in a
+// synchronized burst while still firing before the nominal renew interval.
+func jitteredRenewInterval(base time.Duration) time.Duration {
+	if base < 50*time.Millisecond {
+		return base
+	}
+	spread := base / 5
+	if spread <= 0 {
+		return base
+	}
+	//nolint:gosec // G404: non-cryptographic jitter for renewal pacing
+	return base - time.Duration(rand.Int64N(int64(spread)+1))
+}
+
+// renewLoop renews the grant every renewInterval (with ±20% jitter) while the
+// lease lives, and ends it when a renewal fails for good.
 func (l *lease) renewLoop() {
-	timer := time.NewTimer(l.opener.renewInterval)
+	timer := time.NewTimer(jitteredRenewInterval(l.opener.renewInterval))
 	defer timer.Stop()
 	for {
 		select {
@@ -466,7 +511,7 @@ func (l *lease) renewLoop() {
 			l.fail(err)
 			return
 		}
-		timer.Reset(l.opener.renewInterval)
+		timer.Reset(jitteredRenewInterval(l.opener.renewInterval))
 	}
 }
 
@@ -502,11 +547,15 @@ func (l *lease) renew() error {
 		if _, held := l.currentGrant(); held.After(expires) {
 			expires = held
 		}
-		if !time.Now().Add(delay).Before(expires) {
+		wait := delay
+		if statusErr, ok := errors.AsType[*StatusError](err); ok && statusErr.Status == http.StatusTooManyRequests && statusErr.RetryAfter > wait {
+			wait = min(statusErr.RetryAfter, l.opener.retryMax)
+		}
+		if !time.Now().Add(wait).Before(expires) {
 			return fmt.Errorf("%w while the core was unreachable: %w", ErrGrantExpired, err)
 		}
-		l.opener.logger.Warn("renew source grant; retrying", "source", l.etag, "retry_in", delay, "error", err)
-		if !sleepCtx(l.ctx, delay) {
+		l.opener.logger.Warn("renew source grant; retrying", "source", l.etag, "retry_in", wait, "error", err)
+		if !sleepCtx(l.ctx, wait) {
 			return context.Cause(l.ctx)
 		}
 		delay = min(delay*2, l.opener.retryMax)

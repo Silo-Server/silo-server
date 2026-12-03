@@ -331,8 +331,51 @@ func (h *Handler) SocketPayload(ctx context.Context, p SocketPrincipal, m Socket
 			return nil, false
 		}
 		return m.Data, true
+	case eventCollectionAdded, eventCollectionUpdated, eventCollectionRemoved:
+		if len(m.Data) == 0 {
+			return nil, false
+		}
+		if p.Admin || len(m.ContentIDs) == 0 || h.allVisibleAudiobooks(ctx, p.access, m.ContentIDs) {
+			return m.Data, true
+		}
+		return h.filterCollectionSocketPayload(ctx, p.access, m.ContentIDs, m.Data)
 	}
 	return nil, false
+}
+
+// filterCollectionSocketPayload narrows a broadcast collection event's books
+// list to books visible to access. If the collection has books and none are
+// visible to this recipient, ok is false and the event is withheld.
+func (h *Handler) filterCollectionSocketPayload(ctx context.Context, access catalog.AccessFilter, contentIDs []string, raw json.RawMessage) (any, bool) {
+	visible, err := h.deps.MediaStore.GetAudiobooksByIDs(ctx, contentIDs, access)
+	if err != nil || len(visible) == 0 {
+		return nil, false
+	}
+	var payload map[string]any
+	if err := json.Unmarshal(raw, &payload); err != nil {
+		return nil, false
+	}
+	books, ok := payload["books"].([]any)
+	if !ok {
+		return nil, false
+	}
+	filtered := make([]any, 0, len(visible))
+	for _, entry := range books {
+		if m, ok := entry.(map[string]any); ok {
+			if id, _ := m["id"].(string); visible[id] != nil {
+				filtered = append(filtered, entry)
+			}
+		}
+	}
+	if len(filtered) == 0 {
+		return nil, false
+	}
+	payload["books"] = filtered
+	out, err := json.Marshal(payload)
+	if err != nil {
+		return nil, false
+	}
+	return json.RawMessage(out), true
 }
 
 func (h *Handler) anyVisibleAudiobook(ctx context.Context, access catalog.AccessFilter, contentIDs []string) bool {
@@ -505,7 +548,7 @@ func (h *Handler) emitSessionClosed(r *http.Request, a ctxAuth, sess ABSPlayback
 		defer cancel()
 		book := item
 		if book == nil {
-			book = h.visibleAudiobook(enrichCtx, a, sess.ContentID)
+			book, _ = h.visibleAudiobook(enrichCtx, a, sess.ContentID)
 		}
 		if book == nil {
 			return

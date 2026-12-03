@@ -18,6 +18,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/httpstream"
+	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/ratelimit"
 )
@@ -478,6 +479,34 @@ func (h *Handler) publicShareJSON(r *http.Request, share MediaItemShare, sess Sh
 
 	out := toWireMap(mediaItemShareToJSON(share))
 	out["playbackSession"] = playback
+	return out
+}
+
+// openShareSessionJSON renders one active public share listener session for
+// GET /api/sessions/open.
+func openShareSessionJSON(ss OpenShareSession, item *models.MediaItem, baseURL string) map[string]any {
+	device, _ := json.Marshal(shareDeviceJSON{
+		ID:            uuid.NewSHA1(uuid.NameSpaceOID, []byte(ss.Session.ID)).String(),
+		DeviceID:      ss.Session.ID,
+		IPAddress:     ss.Session.IPAddress,
+		ClientVersion: ServerVersion,
+		ClientName:    "Abs Web Share",
+	})
+	out := toWireMap(sessionJSON(ABSPlaybackSession{
+		ID:                     ss.Session.ID,
+		ContentID:              ss.Share.MediaItemID,
+		DurationSeconds:        ss.Session.Duration,
+		StartTimeSeconds:       ss.Session.StartTime,
+		CurrentPositionSeconds: ss.Session.CurrentTime,
+		StartedAt:              ss.Session.CreatedAt,
+		LastSyncAt:             ss.Session.UpdatedAt,
+		PlayMethod:             PlayMethodDirectPlay,
+		MediaPlayer:            "web-share",
+		DeviceInfo:             device,
+	}, item, baseURL))
+	out["userId"] = nil
+	out["mediaItemShareId"] = ss.Share.ID
+	out["shareSessionId"] = ss.Session.ID
 	return out
 }
 

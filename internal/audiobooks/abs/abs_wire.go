@@ -55,11 +55,14 @@ const keyPodcasts = "podcasts"
 const (
 	paramLimit = "limit"
 	paramPage  = "page"
+	// maxLibraryPageLimit caps explicit non-zero page sizes so a client cannot
+	// trigger huge allocations or int32 overflow via limit=2147483647.
+	maxLibraryPageLimit = 10000
 )
 
 // libraryPagingChecked reads limit and page as Audiobookshelf's library routes do
 // (LibraryController.middleware): a non-numeric value counts as 0, and a
-// negative or fractional one is refused with 400.
+// negative, non-finite, or fractional one is refused with 400.
 func libraryPagingChecked(w http.ResponseWriter, r *http.Request) (limit, page int, ok bool) {
 	q := r.URL.Query()
 	for _, key := range []string{paramLimit, paramPage} {
@@ -69,14 +72,14 @@ func libraryPagingChecked(w http.ResponseWriter, r *http.Request) (limit, page i
 		}
 		n := 0
 		if f, err := strconv.ParseFloat(strings.TrimSpace(raw[0]), 64); err == nil {
-			if f < 0 || f != math.Trunc(f) || f > math.MaxInt32 {
+			if math.IsNaN(f) || math.IsInf(f, 0) || f < 0 || f != math.Trunc(f) || f > math.MaxInt32 {
 				writeABSText(w, http.StatusBadRequest, "Invalid request. "+key+" must be a positive integer")
 				return 0, 0, false
 			}
 			n = int(f)
 		}
 		if key == paramLimit {
-			limit = n
+			limit = min(n, maxLibraryPageLimit)
 		} else {
 			page = n
 		}

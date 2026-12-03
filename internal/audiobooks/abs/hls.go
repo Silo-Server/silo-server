@@ -98,14 +98,23 @@ type HLSConfig struct {
 }
 
 // HLSExecutor is where a transcoded session's stream runs: the transcode
-// node with this id and URL, or the API servers when zero.
+// node with this id and URL, or the API servers when zero. MoveGen is the
+// monotonic move generation recorded on the session row to fence concurrent
+// recipe-card updates in Redis.
 type HLSExecutor struct {
 	NodeID  int
 	NodeURL string
+	MoveGen int
 }
 
 // Remote reports whether a transcode node runs the stream.
 func (e HLSExecutor) Remote() bool { return e.NodeURL != "" }
+
+// SameNode reports whether e and other name the same executor regardless of
+// move generation.
+func (e HLSExecutor) SameNode(other HLSExecutor) bool {
+	return e.NodeID == other.NodeID && e.NodeURL == other.NodeURL
+}
 
 // HLSSession is a transcoded session's row with where its stream runs.
 type HLSSession struct {
@@ -148,6 +157,17 @@ type hlsStreams struct {
 	mu sync.Mutex
 	// used is when each local transcode last served a request.
 	used map[string]time.Time
+	// streamSig records the book file list each local transcode was started with,
+	// so rescanning a book invalidates a stale concat timeline.
+	streamSig map[string]string
+	// startIDs records the start_id sent to a remote node when this replica
+	// started the stream, so a later release only retires that start.
+	startIDs map[string]hlsStartRecord
+}
+
+type hlsStartRecord struct {
+	nodeURL string
+	startID string
 }
 
 // EnableHLS turns on transcoded playback. Call it once, before serving
@@ -180,7 +200,8 @@ func (h *Handler) EnableHLS(ctx context.Context, cfg HLSConfig) <-chan struct{} 
 		playback.StartConfiguredTranscodeThrottler(ctx, cfg.ThrottleSettings, ts)
 	}
 	s := &hlsStreams{
-		tm: tm, runtime: runtime, start: playback.StartTranscode, used: map[string]time.Time{},
+		tm: tm, runtime: runtime, start: playback.StartTranscode,
+		used: map[string]time.Time{}, streamSig: map[string]string{}, startIDs: map[string]hlsStartRecord{},
 		store: h.hlsSessionStore(), native: h.deps.NativeSessions, throttle: cfg.ThrottleSettings,
 	}
 	if nodes := cfg.Nodes; nodes != nil && nodes.Planner != nil && nodes.Recipes != nil {
@@ -229,7 +250,7 @@ func (h *Handler) hlsPlayback(ctx context.Context, opts absPlayOptions, files []
 	}
 	codec := hlsFileCodec(files[0])
 	for _, f := range files {
-		if f.Duration <= 0 || hlsFileCodec(f) != codec {
+		if fileDuration(f) <= 0 || hlsFileCodec(f) != codec {
 			slog.WarnContext(ctx, "abs play: the book's files have no duration or mix audio codecs; playing directly",
 				"component", "audiobooks", "media_file_id", f.ID)
 			return false
@@ -276,9 +297,7 @@ func (h *Handler) startTranscodedStream(ctx context.Context, sess ABSPlaybackSes
 		// Without the row's play method no server serves the stream.
 		slog.WarnContext(ctx, "abs play: record transcode session failed; playing directly", "component", "audiobooks",
 			"session_id", sess.ID, "err", err)
-		if executor.Remote() {
-			h.hls.tm.StopRemoteTranscode(hlsTransportID(sess.ID), executor.NodeURL)
-		}
+		h.hls.cleanupFailedPlacement(ctx, sess.ID, executor)
 		return PlayMethodDirectPlay
 	}
 	if h.hls.nodes != nil {
@@ -292,6 +311,21 @@ func (h *Handler) startTranscodedStream(ctx context.Context, sess ABSPlaybackSes
 		}
 	}
 	return PlayMethodTranscode
+}
+
+func (s *hlsStreams) cleanupFailedPlacement(ctx context.Context, sid string, executor HLSExecutor) {
+	if executor.Remote() {
+		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		if s.nodes != nil && s.nodes.Recipes != nil {
+			_ = s.nodes.Recipes.Delete(cleanupCtx, hlsTransportID(sid))
+		}
+		s.tm.StopRemoteTranscode(hlsTransportID(sid), executor.NodeURL)
+		s.clearStartID(sid)
+	}
+	if s.nodes != nil {
+		s.releaseReservation(sid)
+	}
 }
 
 // stopTranscodedStream stops a closed session's stream on the transcode node
@@ -438,6 +472,10 @@ func (s *hlsStreams) serveSegment(w http.ResponseWriter, r *http.Request, sid st
 	ctx := r.Context()
 	ts, err := s.stream(ctx, sid, files, segment)
 	if err != nil {
+		if ctx.Err() != nil {
+			writeABSStatus(w, http.StatusNotFound)
+			return
+		}
 		slog.WarnContext(ctx, "abs hls: start transcode failed", "component", "audiobooks", "session_id", sid, "err", err)
 		writeABSStatus(w, http.StatusInternalServerError)
 		return
@@ -478,18 +516,24 @@ func (s *hlsStreams) serveSegment(w http.ResponseWriter, r *http.Request, sid st
 }
 
 // stream returns this server's transcode of session sid, starting one at
-// startSegment when there is none. Every server encodes the same timeline,
-// so a transcode started here continues what another served.
+// startSegment when there is none or when the book's files changed. Every
+// server encodes the same timeline, so a transcode started here continues what
+// another served.
 func (s *hlsStreams) stream(ctx context.Context, sid string, files []*models.MediaFile, startSegment int) (*playback.TranscodeSession, error) {
-	if ts := s.tm.GetTranscodeSession(sid); ts != nil {
+	sig := hlsFilesSignature(files)
+	if ts := s.tm.GetTranscodeSession(sid); ts != nil && s.matchesSignature(sid, sig) {
 		s.touch(sid)
 		return ts, nil
 	}
 	unlock := s.tm.LockSessionLifecycle(sid)
 	defer unlock()
 	if ts := s.tm.GetTranscodeSession(sid); ts != nil {
-		s.touch(sid)
-		return ts, nil
+		if s.matchesSignature(sid, sig) {
+			s.touch(sid)
+			return ts, nil
+		}
+		s.tm.CloseTranscodeSessionIf(sid, ts, "")
+		s.clearLocalMeta(sid)
 	}
 	cfg := s.tm.Config()
 	opts := hlsTranscodeOpts(sid, files, startSegment, cfg)
@@ -507,7 +551,7 @@ func (s *hlsStreams) stream(ctx context.Context, sid string, files []*models.Med
 	}
 	// Tracked once registered, so the sweep never drops a transcode it
 	// cannot see yet.
-	s.touch(sid)
+	s.recordLocalStart(sid, sig)
 	ts.SetRestartHook(func(ctx context.Context) {
 		s.tm.StartThrottler(ctx, ts)
 		s.tm.MonitorLocalTranscodeExit(sid, ts)
@@ -515,6 +559,23 @@ func (s *hlsStreams) stream(ctx context.Context, sid string, files []*models.Med
 	s.tm.StartInitialThrottler(ctx, ts)
 	s.tm.MonitorLocalTranscodeExit(sid, ts)
 	return ts, nil
+}
+
+// hlsFilesSignature identifies the ordered file list and durations of a book so
+// a local transcode is restarted if rescanning replaces or reorders files.
+func hlsFilesSignature(files []*models.MediaFile) string {
+	var b strings.Builder
+	for i, f := range files {
+		if i > 0 {
+			b.WriteByte('\x00')
+		}
+		b.WriteString(strconv.Itoa(f.ID))
+		b.WriteByte(':')
+		b.WriteString(f.FilePath)
+		b.WriteByte(':')
+		b.WriteString(strconv.FormatFloat(fileDuration(f), 'g', -1, 64))
+	}
+	return b.String()
 }
 
 // hlsTranscodeOpts is the transcode of a book's files from startSegment:
@@ -525,7 +586,7 @@ func hlsTranscodeOpts(sid string, files []*models.MediaFile, startSegment int, c
 	book := make([]playback.AudiobookFile, len(files))
 	channels := 0
 	for i, f := range files {
-		book[i] = playback.AudiobookFile{MediaFileID: f.ID, Path: f.FilePath, Duration: float64(f.Duration)}
+		book[i] = playback.AudiobookFile{MediaFileID: f.ID, Path: f.FilePath, Duration: fileDuration(f)}
 		channels = max(channels, f.AudioChannels)
 	}
 	target := 2
@@ -556,12 +617,61 @@ func (s *hlsStreams) touch(sid string) {
 	s.mu.Unlock()
 }
 
+func (s *hlsStreams) recordLocalStart(sid, sig string) {
+	s.mu.Lock()
+	s.used[sid] = time.Now()
+	s.streamSig[sid] = sig
+	s.mu.Unlock()
+}
+
+func (s *hlsStreams) matchesSignature(sid, sig string) bool {
+	s.mu.Lock()
+	cur, ok := s.streamSig[sid]
+	s.mu.Unlock()
+	return ok && cur == sig
+}
+
+func (s *hlsStreams) clearLocalMeta(sid string) {
+	s.mu.Lock()
+	delete(s.used, sid)
+	delete(s.streamSig, sid)
+	s.mu.Unlock()
+}
+
+func (s *hlsStreams) setStartID(sid, nodeURL, startID string) {
+	if startID == "" {
+		return
+	}
+	s.mu.Lock()
+	s.startIDs[sid] = hlsStartRecord{nodeURL: nodeURL, startID: startID}
+	s.mu.Unlock()
+}
+
+func (s *hlsStreams) takeStartID(sid, nodeURL string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	rec, ok := s.startIDs[sid]
+	if !ok || rec.nodeURL != nodeURL {
+		return ""
+	}
+	delete(s.startIDs, sid)
+	return rec.startID
+}
+
+func (s *hlsStreams) clearStartID(sid string) {
+	s.mu.Lock()
+	delete(s.startIDs, sid)
+	s.mu.Unlock()
+}
+
 // end closes this server's transcode of session sid, if it has one. The
 // session hooks call it for every native session, so it costs a map lookup
 // when there is none.
 func (s *hlsStreams) end(sid string) {
 	s.mu.Lock()
 	delete(s.used, sid)
+	delete(s.streamSig, sid)
+	delete(s.startIDs, sid)
 	s.mu.Unlock()
 	s.tm.CloseTranscodeSession(sid, "")
 }
@@ -591,15 +701,50 @@ func (s *hlsStreams) reap(ctx context.Context, store HLSSessionStore, now time.T
 	}
 	s.mu.Unlock()
 	for sid, at := range used {
-		if s.tm.GetTranscodeSession(sid) != nil && now.Sub(at) < hlsIdleTimeout && store != nil {
-			sess, err := store.GetTranscodePlaybackSession(ctx, sid)
-			if err != nil && !errors.Is(err, ErrNotFound) {
-				continue
-			}
-			if err == nil && sess.ClosedAt == nil && !publicTrackSessionExpired(sess.ABSPlaybackSession, now) {
-				continue
-			}
+		reap, idleOnly := s.shouldReap(ctx, store, sid, at, now)
+		if reap {
+			s.reapOne(sid, now, idleOnly)
 		}
-		s.end(sid)
 	}
+}
+
+func (s *hlsStreams) shouldReap(ctx context.Context, store HLSSessionStore, sid string, at, now time.Time) (reap, idleOnly bool) {
+	if s.tm.GetTranscodeSession(sid) == nil {
+		return true, false
+	}
+	if now.Sub(at) >= hlsIdleTimeout {
+		return true, true
+	}
+	if store == nil {
+		return false, false
+	}
+	sess, err := store.GetTranscodePlaybackSession(ctx, sid)
+	if err != nil && !errors.Is(err, ErrNotFound) {
+		return false, false
+	}
+	if err == nil && sess.ClosedAt == nil && !publicTrackSessionExpired(sess.ABSPlaybackSession, now) {
+		return false, false
+	}
+	return true, false
+}
+
+// reapOne fences reaping under sid's lifecycle lock so it cannot tear down a
+// transcode that a concurrent request just touched or freshly started.
+func (s *hlsStreams) reapOne(sid string, now time.Time, idleOnly bool) {
+	unlock := s.tm.LockSessionLifecycle(sid)
+	defer unlock()
+	s.mu.Lock()
+	curAt, tracked := s.used[sid]
+	s.mu.Unlock()
+	if !tracked {
+		return
+	}
+	ts := s.tm.GetTranscodeSession(sid)
+	if idleOnly && ts != nil && now.Sub(curAt) < hlsIdleTimeout {
+		return
+	}
+	if ts != nil && !s.tm.CloseTranscodeSessionIf(sid, ts, "") {
+		return
+	}
+	s.clearLocalMeta(sid)
 }

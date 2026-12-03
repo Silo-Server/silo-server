@@ -121,6 +121,7 @@ func (h *Handler) startNativePlaybackSession(
 		StreamBitrateKbps: streamBitrateKbps,
 	}
 	if transcode {
+		state.TranscodeRouteSet = true
 		state.TranscodeAudio = true
 		state.OutputContainer, state.OutputProtocol = playback.OutputContainerMPEGTS, playback.OutputProtocolHLS
 		state.TargetAudioCodec, state.TargetAudioBitrateKbps = hlsAudioCodec, hlsAudioBitrateKbps
@@ -143,6 +144,31 @@ func (h *Handler) startNativePlaybackSession(
 		announcer.AnnounceStart(r.Context(), session.ID, "abs")
 	}
 	return session, nil
+}
+
+// downgradeNativePlaybackToDirect updates a native session that was admitted as
+// a remux/transcode back to direct play when HLS placement fell back to direct.
+func (h *Handler) downgradeNativePlaybackToDirect(ctx context.Context, r *http.Request, sessionID string, files []*models.MediaFile) {
+	if h == nil || h.deps.NativeSessions == nil || sessionID == "" || len(files) == 0 {
+		return
+	}
+	streamBitrateKbps := 0
+	if files[0].Bitrate > 0 {
+		streamBitrateKbps = files[0].Bitrate
+	}
+	state := playback.SessionStreamState{
+		PlayMethod:        playback.PlayDirect,
+		BasePlayMethod:    playback.PlayDirect,
+		TranscodeRouteSet: true,
+		ClientIP:          requestClientIP(r),
+		StreamBitrateKbps: streamBitrateKbps,
+	}
+	if err := h.deps.NativeSessions.UpdateStreamState(sessionID, state); err != nil && !errors.Is(err, playback.ErrSessionNotFound) {
+		slog.WarnContext(ctx, "abs play: downgrade native session stream state failed", "component", "audiobooks",
+			"session_id", sessionID, "error", err)
+		return
+	}
+	h.syncNativeSessionsNow(ctx, "abs_direct_fallback")
 }
 
 // updateNativePlaybackProgress mirrors a session sync. total is the ABS
@@ -340,13 +366,17 @@ func absDetachedSession(sess *ABSPlaybackSession) (playback.Session, bool) {
 	if err != nil || sess.MediaFileID == nil {
 		return playback.Session{}, false
 	}
+	method := playback.PlayDirect
+	if sess.PlayMethod == PlayMethodTranscode {
+		method = playback.PlayRemux
+	}
 	return playback.Session{
 		ID:                         sess.ID,
 		UserID:                     userID,
 		ProfileID:                  sess.ProfileID,
 		MediaFileID:                *sess.MediaFileID,
 		RequestedMediaFileID:       *sess.MediaFileID,
-		PlayMethod:                 playback.PlayDirect,
+		PlayMethod:                 method,
 		Position:                   sess.CurrentPositionSeconds,
 		StartedAt:                  sess.StartedAt,
 		DisableProgressPersistence: true,

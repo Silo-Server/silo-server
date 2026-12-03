@@ -23,6 +23,8 @@ import (
 	"github.com/Silo-Server/silo-server/internal/transcodeproxy"
 )
 
+var _ moveGenRecipeStore = (*noderecipe.Store)(nil)
+
 // With transcode nodes, a transcoded session's stream runs on a node that
 // runs audiobook streams, never on one that predates them: the /play starts
 // it there with every part of the book, stores the card the node rebuilds it
@@ -46,7 +48,7 @@ func TestABSHLSStreamRunsOnATranscodeNode(t *testing.T) {
 		got.HWAccel != playback.HWAccelNone || got.TargetCodecAudio != "aac" || got.SegmentDuration != 6 {
 		t.Fatalf("start = %+v", got)
 	}
-	if got := fx.store.executors[sid]; got != current.executor() {
+	if got := fx.store.executors[sid]; !got.SameNode(current.executor()) {
 		t.Fatalf("the row names %+v, want node 2", got)
 	}
 	card, ok, err := recipes.Lookup(t.Context(), hlsTransportID(sid))
@@ -84,14 +86,14 @@ func TestABSHLSStreamMovesOffANodeThatCannotServeIt(t *testing.T) {
 	fx, planner, recipes := newHLSNodeFixture(t, first, second)
 
 	sid, _ := fx.play(t, `{"supportedMimeTypes":["audio/mpeg"]}`)["id"].(string)
-	if got := fx.store.executors[sid]; got != first.executor() {
+	if got := fx.store.executors[sid]; !got.SameNode(first.executor()) {
 		t.Fatalf("placed on %+v, want node 1", got)
 	}
 	first.server.Close()
 	if status, _, body := fx.get(t, "/hls/"+sid+"/output-1.ts"); status != http.StatusOK || body != "node 2 seg_00001.ts" {
 		t.Fatalf("segment after node 1 died = %d %q", status, body)
 	}
-	if got := fx.store.executors[sid]; got != second.executor() {
+	if got := fx.store.executors[sid]; !got.SameNode(second.executor()) {
 		t.Fatalf("the row names %+v after the move, want node 2", got)
 	}
 	if card, ok, _ := recipes.Lookup(t.Context(), hlsTransportID(sid)); !ok || card.RoutingExecutionNodeID != 2 || card.TranscodeNodeURL != second.server.URL {

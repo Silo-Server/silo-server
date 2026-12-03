@@ -217,6 +217,18 @@ func appendCollectionEntries(ctx context.Context, tx pgx.Tx, collectionID, colle
 	if subItemIDs == nil {
 		subItemIDs = make([]string, len(mediaItemIDs))
 	}
+	// Lock the parent collection row so concurrent appends and reorders compute
+	// MAX(position) serially instead of assigning duplicate positions.
+	var exists bool
+	if err := tx.QueryRow(ctx, `
+		SELECT TRUE FROM user_personal_collections
+		WHERE id = $1 AND collection_type = $2 AND NOT native
+		FOR UPDATE`, collectionID, collectionType).Scan(&exists); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		return err
+	}
 	_, err := tx.Exec(ctx, `
 		INSERT INTO user_personal_collection_items
 		    (user_id, collection_id, media_item_id, sub_item_id, position, added_at)
@@ -251,6 +263,17 @@ func reorderCollectionEntries(ctx context.Context, pool *pgxpool.Pool, collectio
 		return false, fmt.Errorf("reorder: begin tx: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }() // a no-op after Commit
+	// Lock the parent row to serialize reorders with concurrent appends.
+	var exists bool
+	if err := tx.QueryRow(ctx, `
+		SELECT TRUE FROM user_personal_collections
+		WHERE id = $1 AND collection_type = $2 AND NOT native
+		FOR UPDATE`, collectionID, collectionType).Scan(&exists); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return false, nil
+		}
+		return false, fmt.Errorf("reorder: lock parent: %w", err)
+	}
 	// pos is the entry's new place and cur its place now; positions are
 	// renumbered from 0 either way, but only a moved entry is a change.
 	rows, err := tx.Query(ctx, `

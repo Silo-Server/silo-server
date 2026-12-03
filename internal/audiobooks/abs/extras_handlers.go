@@ -2,6 +2,7 @@ package abs
 
 import (
 	"cmp"
+	"context"
 	"log/slog"
 	"math"
 	"net/http"
@@ -49,7 +50,7 @@ func (h *Handler) handleYearStats(w http.ResponseWriter, r *http.Request) {
 		writeABSText(w, http.StatusBadRequest, "Invalid year")
 		return
 	}
-	from := time.Date(year, time.January, 1, 0, 0, 0, 0, time.Local)
+	from := time.Date(year, time.January, 1, 0, 0, 0, 0, time.UTC)
 	before := from.AddDate(1, 0, 0)
 
 	var sessions []ABSPlaybackSession
@@ -63,19 +64,11 @@ func (h *Handler) handleYearStats(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	var finished []ProgressRow
-	if h.deps.ProgressStore != nil {
-		rows, err := h.deps.ProgressStore.ListProgressForAudiobooks(r.Context(), a.UserID, a.ProfileID, 0)
-		if err != nil {
-			slog.ErrorContext(r.Context(), "abs year stats failed", "component", "audiobooks", "err", err, "user", a.UserID)
-			writeABSStatus(w, http.StatusInternalServerError)
-			return
-		}
-		for _, row := range rows {
-			if row.IsFinished && !row.UpdatedAt.Before(from) && row.UpdatedAt.Before(before) {
-				finished = append(finished, row)
-			}
-		}
+	finished, err := h.finishedAudiobooksInRange(r.Context(), a, from, before)
+	if err != nil {
+		slog.ErrorContext(r.Context(), "abs year stats failed", "component", "audiobooks", "err", err, "user", a.UserID)
+		writeABSStatus(w, http.StatusInternalServerError)
+		return
 	}
 	all := append([]ABSPlaybackSession{}, sessions...)
 	for _, row := range finished {
@@ -83,6 +76,26 @@ func (h *Handler) handleYearStats(w http.ResponseWriter, r *http.Request) {
 	}
 	items := h.sessionItems(r.Context(), a, all)
 	writeJSON(w, http.StatusOK, yearStats(sessions, finished, items))
+}
+
+func (h *Handler) finishedAudiobooksInRange(ctx context.Context, a ctxAuth, from, before time.Time) ([]ProgressRow, error) {
+	if h.deps.ProgressStore == nil {
+		return nil, nil
+	}
+	if rangeStore, ok := h.deps.ProgressStore.(FinishedProgressRangeStore); ok {
+		return rangeStore.ListFinishedProgressInRange(ctx, a.UserID, a.ProfileID, from, before)
+	}
+	rows, err := h.deps.ProgressStore.ListProgressForAudiobooks(ctx, a.UserID, a.ProfileID, 0)
+	if err != nil {
+		return nil, err
+	}
+	var finished []ProgressRow
+	for _, row := range rows {
+		if row.IsFinished && !row.UpdatedAt.Before(from) && row.UpdatedAt.Before(before) {
+			finished = append(finished, row)
+		}
+	}
+	return finished, nil
 }
 
 // yearStatsBody is the /me/stats/year body.
@@ -166,15 +179,15 @@ func yearStats(sessions []ABSPlaybackSession, finished []ProgressRow, items map[
 			out.BooksWithCovers = append(out.BooksWithCovers, s.ContentID)
 		}
 		listened := float64(s.TimeListeningSeconds)
-		month := int(s.StartedAt.In(time.Local).Month()) - 1
+		month := int(s.StartedAt.UTC().Month()) - 1
 		if months[month] == nil {
 			months[month] = new(float64)
 		}
 		*months[month] += listened
 		total += listened
 		item := sessionItem(s, items)
-		if item.Title != "" {
-			books[item.Title] = true
+		if s.ContentID != "" {
+			books[s.ContentID] = true
 		}
 		tallyPeopleAndGenres(item, listened, authors, narrators, genres)
 	}

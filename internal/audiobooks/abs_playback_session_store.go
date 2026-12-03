@@ -22,6 +22,8 @@ type ABSPlaybackSessionStore struct {
 	Pool *pgxpool.Pool
 }
 
+var _ abs.ListeningStatsStore = (*ABSPlaybackSessionStore)(nil)
+
 // InsertPlaybackSession persists a new session row at play-start time.
 func (s *ABSPlaybackSessionStore) InsertPlaybackSession(ctx context.Context, sess abs.ABSPlaybackSession) error {
 	uid, err := strconv.Atoi(sess.UserID)
@@ -511,4 +513,86 @@ func (s *ABSPlaybackSessionStore) ListListeningSessions(ctx context.Context, q a
 		return nil, 0, fmt.Errorf("abs_playback_session_store: list listening sessions: %w", err)
 	}
 	return out, total, nil
+}
+
+// GetListeningStats aggregates listening totals per book, per UTC calendar day,
+// and per UTC weekday directly in SQL, fetching only recentLimit recent
+// session rows.
+func (s *ABSPlaybackSessionStore) GetListeningStats(ctx context.Context, userID, profileID string, recentLimit int, now time.Time) (abs.ListeningStatsSummary, error) {
+	uid, err := strconv.Atoi(userID)
+	if err != nil {
+		return abs.ListeningStatsSummary{}, fmt.Errorf("abs_playback_session_store: invalid user id %q: %w", userID, err)
+	}
+	summary := abs.ListeningStatsSummary{
+		Items:     map[string]float64{},
+		Days:      map[string]float64{},
+		DayOfWeek: map[string]float64{},
+	}
+	itemRows, err := s.Pool.Query(ctx, `
+		SELECT content_id, COALESCE(SUM(time_listening_seconds), 0)::double precision
+		FROM abs_playback_sessions
+		WHERE user_id = $1 AND profile_id = $2 AND time_listening_seconds > 0
+		GROUP BY content_id`, uid, profileID)
+	if err != nil {
+		return abs.ListeningStatsSummary{}, fmt.Errorf("abs_playback_session_store: listening stats items: %w", err)
+	}
+	defer itemRows.Close()
+	for itemRows.Next() {
+		var contentID string
+		var listened float64
+		if err := itemRows.Scan(&contentID, &listened); err != nil {
+			return abs.ListeningStatsSummary{}, fmt.Errorf("abs_playback_session_store: scan listening stats item: %w", err)
+		}
+		summary.Items[contentID] = listened
+		summary.TotalTime += listened
+	}
+	if err := itemRows.Err(); err != nil {
+		return abs.ListeningStatsSummary{}, fmt.Errorf("abs_playback_session_store: iterate listening stats items: %w", err)
+	}
+
+	dayRows, err := s.Pool.Query(ctx, `
+		SELECT to_char(day_utc, 'YYYY-MM-DD'),
+		       EXTRACT(DOW FROM day_utc)::int,
+		       COALESCE(SUM(time_listening_seconds), 0)::double precision
+		FROM (
+			SELECT time_listening_seconds,
+			       date_trunc('day', (CASE WHEN client_session_id IS NOT NULL THEN COALESCE(last_sync_at, started_at) ELSE started_at END) AT TIME ZONE 'UTC') AS day_utc
+			FROM abs_playback_sessions
+			WHERE user_id = $1 AND profile_id = $2 AND time_listening_seconds > 0
+		) t
+		GROUP BY day_utc`, uid, profileID)
+	if err != nil {
+		return abs.ListeningStatsSummary{}, fmt.Errorf("abs_playback_session_store: listening stats days: %w", err)
+	}
+	defer dayRows.Close()
+	today := now.UTC().Format(time.DateOnly)
+	for dayRows.Next() {
+		var dateStr string
+		var dow int
+		var listened float64
+		if err := dayRows.Scan(&dateStr, &dow, &listened); err != nil {
+			return abs.ListeningStatsSummary{}, fmt.Errorf("abs_playback_session_store: scan listening stats day: %w", err)
+		}
+		summary.Days[dateStr] += listened
+		if dow >= 0 && dow <= 6 {
+			summary.DayOfWeek[time.Weekday(dow).String()] += listened
+		}
+		if dateStr == today {
+			summary.Today += listened
+		}
+	}
+	if err := dayRows.Err(); err != nil {
+		return abs.ListeningStatsSummary{}, fmt.Errorf("abs_playback_session_store: iterate listening stats days: %w", err)
+	}
+
+	if recentLimit > 0 {
+		recent, _, err := s.ListListeningSessions(ctx, abs.ListeningSessionQuery{
+			UserID: userID, ProfileID: profileID, Limit: recentLimit,
+		})
+		if err != nil {
+			return abs.ListeningStatsSummary{}, err
+		}
+		summary.RecentSessions = recent
+	}
+	return summary, nil
 }

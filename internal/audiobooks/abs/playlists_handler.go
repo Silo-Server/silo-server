@@ -172,18 +172,22 @@ func (h *Handler) respondPlaylist(w http.ResponseWriter, r *http.Request, a ctxA
 }
 
 // userPlaylists renders the caller's playlists in libraries it may read,
-// restricted to library when it is non-nil.
-func (h *Handler) userPlaylists(r *http.Request, a ctxAuth, access catalog.AccessFilter, library *AudiobookLibrary) ([]*absPlaylist, error) {
+// restricted to library when it is non-nil. When limit > 0, it slices to the
+// requested page before hydrating playlist books and disk folder listings.
+func (h *Handler) userPlaylists(r *http.Request, a ctxAuth, access catalog.AccessFilter, library *AudiobookLibrary, limit, page int) ([]*absPlaylist, int, error) {
 	rows, err := h.deps.PlaylistStore.ListUserPlaylists(r.Context(), a.UserID, a.ProfileID)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	libs, err := h.deps.MediaStore.ListAudiobookLibraries(r.Context(), access)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
-	baseURL := h.absBaseURL(r)
-	out := make([]*absPlaylist, 0, len(rows))
+	type matchedPlaylist struct {
+		p   Playlist
+		lib AudiobookLibrary
+	}
+	matched := make([]matchedPlaylist, 0, len(rows))
 	for _, p := range rows {
 		lib, ok := playlistLibrary(p.LibraryID, libs)
 		if library != nil {
@@ -195,13 +199,20 @@ func (h *Handler) userPlaylists(r *http.Request, a ctxAuth, access catalog.Acces
 		if !ok {
 			continue
 		}
-		obj, _, err := h.playlistJSON(r.Context(), p, lib, baseURL, access)
+		matched = append(matched, matchedPlaylist{p: p, lib: lib})
+	}
+	total := len(matched)
+	start, end := pageBounds(total, limit, page)
+	baseURL := h.absBaseURL(r)
+	out := make([]*absPlaylist, 0, end-start)
+	for _, m := range matched[start:end] {
+		obj, _, err := h.playlistJSON(r.Context(), m.p, m.lib, baseURL, access)
 		if err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 		out = append(out, obj)
 	}
-	return out, nil
+	return out, total, nil
 }
 
 // handleListLibraryPlaylists — GET /libraries/{libraryId}/playlists: the
@@ -222,17 +233,17 @@ func (h *Handler) handleListLibraryPlaylists(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	out := []*absPlaylist{}
+	total := 0
 	if h.deps.PlaylistStore != nil {
 		var err error
-		out, err = h.userPlaylists(r, a, access, &lib)
+		out, total, err = h.userPlaylists(r, a, access, &lib, limit, page)
 		if err != nil {
 			slog.ErrorContext(r.Context(), "abs library playlist list failed", "component", "audiobooks", "err", err, "user", a.UserID)
 			writeABSStatus(w, http.StatusInternalServerError)
 			return
 		}
 	}
-	start, end := pageBounds(len(out), limit, page)
-	writeJSON(w, http.StatusOK, absPage{Results: out[start:end], Total: len(out), Limit: limit, Page: page})
+	writeJSON(w, http.StatusOK, absPage{Results: out, Total: total, Limit: limit, Page: page})
 }
 
 // handleListPlaylists — GET /playlists: the caller's playlists in libraries it
@@ -251,7 +262,7 @@ func (h *Handler) handleListPlaylists(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	out, err := h.userPlaylists(r, a, access, nil)
+	out, _, err := h.userPlaylists(r, a, access, nil, 0, 0)
 	if err != nil {
 		slog.ErrorContext(r.Context(), "abs playlist list failed", "component", "audiobooks", "err", err, "user", a.UserID)
 		writeABSStatus(w, http.StatusInternalServerError)
@@ -511,6 +522,15 @@ func (h *Handler) handleUpdatePlaylist(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	var reorderEntries []PlaylistEntry
+	if len(refs) > 0 {
+		var okReorder bool
+		reorderEntries, okReorder = h.validatePlaylistReorder(w, r, p, refs, access)
+		if !okReorder {
+			return
+		}
+	}
+
 	updated := false
 	next := p
 	name, _ := body.Name.(string)
@@ -530,9 +550,11 @@ func (h *Handler) handleUpdatePlaylist(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	if len(refs) > 0 {
-		reordered, ok := h.reorderPlaylist(w, r, p, refs, access)
-		if !ok {
+	if len(reorderEntries) > 0 {
+		reordered, err := h.deps.PlaylistStore.ReorderPlaylistItems(r.Context(), p.ID, reorderEntries)
+		if err != nil {
+			slog.ErrorContext(r.Context(), "abs playlist reorder failed", "component", "audiobooks", "err", err, "id", p.ID)
+			writeABSStatus(w, http.StatusInternalServerError)
 			return
 		}
 		updated = updated || reordered
@@ -544,10 +566,10 @@ func (h *Handler) handleUpdatePlaylist(w http.ResponseWriter, r *http.Request) {
 	h.respondPlaylist(w, r, a, access, next, lib, event)
 }
 
-// reorderPlaylist applies a PATCH items list: every item must exist and the
-// list must name as many entries as the playlist has. It reports whether
-// the order changed; ok is false when it has answered the request.
-func (h *Handler) reorderPlaylist(w http.ResponseWriter, r *http.Request, p Playlist, refs []playlistRef, access catalog.AccessFilter) (changed, ok bool) {
+// validatePlaylistReorder validates a PATCH items list before any metadata is
+// persisted: every item must exist and the list must name as many entries as
+// the playlist has.
+func (h *Handler) validatePlaylistReorder(w http.ResponseWriter, r *http.Request, p Playlist, refs []playlistRef, access catalog.AccessFilter) ([]PlaylistEntry, bool) {
 	entries := make([]PlaylistEntry, len(refs))
 	for i, ref := range refs {
 		entries[i] = ref.entry()
@@ -557,29 +579,23 @@ func (h *Handler) reorderPlaylist(w http.ResponseWriter, r *http.Request, p Play
 	if err != nil {
 		slog.ErrorContext(r.Context(), "abs playlist reorder: lookup failed", "component", "audiobooks", "err", err)
 		writeABSStatus(w, http.StatusInternalServerError)
-		return false, false
+		return nil, false
 	}
 	if len(known) != len(ids) {
 		writeABSText(w, http.StatusBadRequest, "Invalid playlist items. Items not found")
-		return false, false
+		return nil, false
 	}
 	existing, err := h.deps.PlaylistStore.ListPlaylistItems(r.Context(), p.ID)
 	if err != nil {
 		slog.ErrorContext(r.Context(), "abs playlist reorder: list failed", "component", "audiobooks", "err", err)
 		writeABSStatus(w, http.StatusInternalServerError)
-		return false, false
+		return nil, false
 	}
 	if len(existing) != len(entries) {
 		writeABSText(w, http.StatusBadRequest, "Invalid playlist items. Length mismatch")
-		return false, false
+		return nil, false
 	}
-	changed, err = h.deps.PlaylistStore.ReorderPlaylistItems(r.Context(), p.ID, entries)
-	if err != nil {
-		slog.ErrorContext(r.Context(), "abs playlist reorder failed", "component", "audiobooks", "err", err, "id", p.ID)
-		writeABSStatus(w, http.StatusInternalServerError)
-		return false, false
-	}
-	return changed, true
+	return entries, true
 }
 
 // handleDeletePlaylist — DELETE /playlists/{id}. Answers 200 "OK" and
@@ -701,6 +717,16 @@ func (h *Handler) handleBatchAddPlaylistItems(w http.ResponseWriter, r *http.Req
 	// Silo has no podcasts, so an episode entry names no item.
 	if len(known) != len(ids) || slices.ContainsFunc(entries, func(e PlaylistEntry) bool { return e.EpisodeID != "" }) {
 		writeABSText(w, http.StatusBadRequest, "Invalid request body items")
+		return
+	}
+	inLib, err := h.deps.MediaStore.AudiobooksInLibrary(r.Context(), lib.ID, ids, access)
+	if err != nil {
+		slog.ErrorContext(r.Context(), "abs playlist batch add: library lookup failed", "component", "audiobooks", "err", err)
+		writeABSStatus(w, http.StatusInternalServerError)
+		return
+	}
+	if !allFound(ids, inLib) {
+		writeABSText(w, http.StatusBadRequest, "Library item in different library")
 		return
 	}
 	existing, err := h.deps.PlaylistStore.ListPlaylistItems(r.Context(), p.ID)

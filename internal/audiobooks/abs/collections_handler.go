@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/oklog/ulid/v2"
@@ -168,19 +169,28 @@ func (h *Handler) orderedAudiobooks(ctx context.Context, ids []string, access ca
 	return out, nil
 }
 
-// visibleCollections renders every collection the caller may read, in
-// creation order, restricted to library when it is non-nil.
-func (h *Handler) visibleCollections(r *http.Request, a ctxAuth, access catalog.AccessFilter, library *AudiobookLibrary) ([]*absCollection, error) {
-	rows, err := h.deps.CollectionStore.ListVisibleCollections(r.Context(), a.UserID, a.ProfileID)
+// visibleCollections renders collections the caller may read, in creation
+// order, restricted to library when it is non-nil. When limit > 0 it slices to
+// the requested page before hydrating expanded book items (and their disk
+// folder listings), returning the page and total visible count.
+func (h *Handler) visibleCollections(r *http.Request, a ctxAuth, access catalog.AccessFilter, library *AudiobookLibrary, limit, page int) ([]*absCollection, int, error) {
+	ctx := r.Context()
+	rows, err := h.deps.CollectionStore.ListVisibleCollections(ctx, a.UserID, a.ProfileID)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
-	libs, err := h.deps.MediaStore.ListAudiobookLibraries(r.Context(), access)
+	libs, err := h.deps.MediaStore.ListAudiobookLibraries(ctx, access)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
-	baseURL := h.absBaseURL(r)
-	out := make([]*absCollection, 0, len(rows))
+	type candidate struct {
+		c     Collection
+		lib   AudiobookLibrary
+		items []CollectionItem
+	}
+	candidates := make([]candidate, 0, len(rows))
+	allBookIDs := make([]string, 0)
+	seenBook := map[string]bool{}
 	for _, c := range rows {
 		lib, ok := collectionLibrary(c.LibraryID, libs)
 		if library != nil {
@@ -192,15 +202,56 @@ func (h *Handler) visibleCollections(r *http.Request, a ctxAuth, access catalog.
 		if !ok {
 			continue
 		}
-		obj, err := h.collectionJSON(r.Context(), c, lib, baseURL, access)
+		items, err := h.deps.CollectionStore.ListCollectionItems(ctx, c.ID)
 		if err != nil {
-			return nil, err
+			return nil, 0, err
 		}
-		if obj != nil {
-			out = append(out, obj)
+		for _, it := range items {
+			if !seenBook[it.LibraryItemID] {
+				seenBook[it.LibraryItemID] = true
+				allBookIDs = append(allBookIDs, it.LibraryItemID)
+			}
+		}
+		candidates = append(candidates, candidate{c: c, lib: lib, items: items})
+	}
+	var byID map[string]*models.MediaItem
+	if len(allBookIDs) > 0 {
+		byID, err = h.deps.MediaStore.GetAudiobooksByIDs(ctx, allBookIDs, access)
+		if err != nil {
+			return nil, 0, err
 		}
 	}
-	return out, nil
+	type visibleEntry struct {
+		c     Collection
+		lib   AudiobookLibrary
+		books []*models.MediaItem
+	}
+	visible := make([]visibleEntry, 0, len(candidates))
+	for _, cand := range candidates {
+		books := make([]*models.MediaItem, 0, len(cand.items))
+		for _, it := range cand.items {
+			if b := byID[it.LibraryItemID]; b != nil {
+				books = append(books, b)
+			}
+		}
+		if len(books) == 0 && len(cand.items) > 0 {
+			continue
+		}
+		visible = append(visible, visibleEntry{c: cand.c, lib: cand.lib, books: books})
+	}
+	total := len(visible)
+	start, end := pageBounds(total, limit, page)
+	baseURL := h.absBaseURL(r)
+	out := make([]*absCollection, 0, end-start)
+	for _, entry := range visible[start:end] {
+		expanded := h.expandedItems(ctx, entry.books, entry.lib, baseURL, access)
+		itemsOut := make([]map[string]any, 0, len(entry.books))
+		for _, b := range entry.books {
+			itemsOut = append(itemsOut, expanded[b.ContentID])
+		}
+		out = append(out, collectionToABS(entry.c, audiobookLibraryID(entry.lib), itemsOut))
+	}
+	return out, total, nil
 }
 
 // handleListCollections — GET /collections: every collection the caller may
@@ -219,7 +270,7 @@ func (h *Handler) handleListCollections(w http.ResponseWriter, r *http.Request) 
 	if !ok {
 		return
 	}
-	out, err := h.visibleCollections(r, a, access, nil)
+	out, _, err := h.visibleCollections(r, a, access, nil, 0, 0)
 	if err != nil {
 		slog.ErrorContext(r.Context(), "abs collection list failed", "component", "audiobooks", "err", err, "user", a.UserID)
 		writeABSStatus(w, http.StatusInternalServerError)
@@ -247,22 +298,22 @@ func (h *Handler) handleListLibraryCollections(w http.ResponseWriter, r *http.Re
 	}
 	include := splitInclude(r.URL.Query().Get("include"))
 	out := []*absCollection{}
+	total := 0
 	if h.deps.CollectionStore != nil {
 		var err error
-		out, err = h.visibleCollections(r, a, access, &lib)
+		out, total, err = h.visibleCollections(r, a, access, &lib, limit, page)
 		if err != nil {
 			slog.ErrorContext(r.Context(), "abs library collection list failed", "component", "audiobooks", "err", err, "user", a.UserID)
 			writeABSStatus(w, http.StatusInternalServerError)
 			return
 		}
 	}
-	start, end := pageBounds(len(out), limit, page)
 	if slices.Contains(include, "rssfeed") {
-		for _, c := range out[start:end] {
+		for _, c := range out {
 			c.RSSFeed = h.collectionFeed(r.Context(), a, access, c.ID)
 		}
 	}
-	writeJSON(w, http.StatusOK, libraryListEnvelope(out[start:end], len(out), limit, page, r.URL.Query(), include))
+	writeJSON(w, http.StatusOK, libraryListEnvelope(out, total, limit, page, r.URL.Query(), include))
 }
 
 // chiURLID is a tiny shim around chi.URLParam(r, "id") so handler call
@@ -306,9 +357,39 @@ func (h *Handler) respondCollection(w http.ResponseWriter, r *http.Request, a ct
 		return
 	}
 	if event != "" && obj != nil {
-		h.emit(r.Context(), principalAudience(a.UserID, a.ProfileID), event, obj)
+		h.emitCollectionEvent(r.Context(), a, c, lib, event, obj)
 	}
 	writeJSON(w, http.StatusOK, obj)
+}
+
+// emitCollectionEvent publishes a collection lifecycle event: public
+// collections go to every reader of lib (filtered per recipient for book
+// visibility); legacy private collections go to the actor alone.
+func (h *Handler) emitCollectionEvent(ctx context.Context, a ctxAuth, c Collection, lib AudiobookLibrary, event string, obj *absCollection) {
+	if h.deps.Publisher == nil || event == "" || obj == nil {
+		return
+	}
+	if !c.IsPublic {
+		h.emit(ctx, principalAudience(a.UserID, a.ProfileID), event, obj)
+		return
+	}
+	data, err := json.Marshal(obj)
+	if err != nil {
+		slog.WarnContext(ctx, "abs socket: encode collection event failed", "component", "audiobooks", "event", event, "err", err)
+		return
+	}
+	bookIDs := make([]string, 0, len(obj.Books))
+	for _, b := range obj.Books {
+		if id, _ := b["id"].(string); id != "" {
+			bookIDs = append(bookIDs, id)
+		}
+	}
+	h.deps.Publisher.PublishSocket(context.WithoutCancel(ctx), SocketMessage{
+		Event:      event,
+		To:         SocketAudience{Kind: SocketToLibrary, LibraryID: audiobookLibraryID(lib)},
+		Data:       data,
+		ContentIDs: bookIDs,
+	})
 }
 
 // handleCreateCollection — POST /collections. Body {name, libraryId, books,
@@ -496,7 +577,12 @@ func (h *Handler) handleUpdateCollection(w http.ResponseWriter, r *http.Request)
 		}
 	}
 	if name, ok := body.Name.(string); ok {
-		if cleaned := stripAllTags(name); cleaned != c.Name {
+		cleaned := stripAllTags(name)
+		if strings.TrimSpace(cleaned) == "" {
+			writeABSText(w, http.StatusBadRequest, "Invalid collection data")
+			return
+		}
+		if cleaned != c.Name {
 			next.Name = cleaned
 			updated = true
 		}
@@ -721,7 +807,7 @@ func (h *Handler) handleDeleteCollection(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	if obj != nil {
-		h.emit(r.Context(), principalAudience(a.UserID, a.ProfileID), eventCollectionRemoved, obj)
+		h.emitCollectionEvent(r.Context(), a, c, lib, eventCollectionRemoved, obj)
 	}
 	writeABSOK(w)
 }

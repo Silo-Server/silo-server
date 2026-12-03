@@ -13,7 +13,6 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/Silo-Server/silo-server/internal/models"
-	"github.com/Silo-Server/silo-server/internal/playback"
 )
 
 // sessionUser is the {id, username} a session listing names its user by.
@@ -117,19 +116,25 @@ func (h *Handler) handleListSessions(w http.ResponseWriter, r *http.Request) {
 			query.UserID = user
 		}
 	}
-	itemsPerPage := int(math.Floor(jsToNumber(q.Get("itemsPerPage"), 10)))
-	if itemsPerPage < 1 {
-		itemsPerPage = 10
+	rawPerPage := math.Floor(jsToNumber(q.Get("itemsPerPage"), 10))
+	if rawPerPage < 1 {
+		rawPerPage = 10
 	}
-	page := int(math.Floor(jsToNumber(q.Get("page"), 0)))
-	if page < 0 {
-		page = 0
+	itemsPerPage := clampJSInt(rawPerPage, 10, 1, 1000)
+	page := clampJSInt(math.Floor(jsToNumber(q.Get("page"), 0)), 0, 0, math.MaxInt32)
+	offset, okOffset := pageOffset(page, itemsPerPage)
+	if okOffset {
+		query.Limit, query.Offset = itemsPerPage, offset
+	} else {
+		query.Limit, query.Offset = 1, math.MaxInt32
 	}
-	query.Limit, query.Offset = itemsPerPage, itemsPerPage*page
 	sessions, total, err := h.deps.Admin.ListSessions(r.Context(), query)
 	if err != nil {
 		adminFailed(w, r, "list sessions", err)
 		return
+	}
+	if !okOffset {
+		sessions = nil
 	}
 	items := h.adminSessionItems(r.Context(), sessions)
 	baseURL := h.absBaseURL(r)
@@ -139,7 +144,7 @@ func (h *Handler) handleListSessions(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, adminSessionsPage{
 		Total:        total,
-		NumPages:     (total + itemsPerPage - 1) / itemsPerPage,
+		NumPages:     pageCount(total, itemsPerPage),
 		Page:         page,
 		ItemsPerPage: itemsPerPage,
 		Sessions:     out,
@@ -149,17 +154,33 @@ func (h *Handler) handleListSessions(w http.ResponseWriter, r *http.Request) {
 
 // handleOpenSessions — GET /api/sessions/open (admin; others 404)
 // SessionController.getOpenSessions: every open /play session with its
-// user. Silo has no share sessions.
+// user, plus active public share listener sessions.
 func (h *Handler) handleOpenSessions(w http.ResponseWriter, r *http.Request) {
 	if _, _, ok := h.requireAdmin(w, r, http.StatusNotFound); !ok {
 		return
 	}
-	open, err := h.deps.Admin.ListOpenSessions(r.Context())
+	ctx := r.Context()
+	open, err := h.deps.Admin.ListOpenSessions(ctx)
 	if err != nil {
 		adminFailed(w, r, "open sessions", err)
 		return
 	}
-	items := h.adminSessionItems(r.Context(), open)
+	var openShares []OpenShareSession
+	if shareLister, ok := h.deps.ShareStore.(OpenShareSessionStore); ok {
+		openShares, err = shareLister.ListOpenShareSessions(ctx)
+		if err != nil {
+			adminFailed(w, r, "open share sessions", err)
+			return
+		}
+	}
+	allSessions := make([]ABSPlaybackSession, 0, len(open)+len(openShares))
+	for _, s := range open {
+		allSessions = append(allSessions, s.ABSPlaybackSession)
+	}
+	for _, ss := range openShares {
+		allSessions = append(allSessions, ABSPlaybackSession{ContentID: ss.Share.MediaItemID})
+	}
+	items := h.allSessionItems(ctx, allSessions)
 	baseURL := h.absBaseURL(r)
 	out := make([]openSessionJSON, 0, len(open))
 	for _, s := range open {
@@ -168,7 +189,11 @@ func (h *Handler) handleOpenSessions(w http.ResponseWriter, r *http.Request) {
 			User:                sessionUser{ID: s.UserID, Username: s.Username},
 		})
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"sessions": out, "shareSessions": []any{}})
+	shareOut := make([]map[string]any, 0, len(openShares))
+	for _, ss := range openShares {
+		shareOut = append(shareOut, openShareSessionJSON(ss, items[ss.Share.MediaItemID], baseURL))
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"sessions": out, "shareSessions": shareOut})
 }
 
 // adminOpenSession returns another account's open /play session for an
@@ -249,34 +274,22 @@ func (h *Handler) handleBatchDeleteSessions(w http.ResponseWriter, r *http.Reque
 	writeABSOK(w)
 }
 
-// deleteSessions deletes session records and ends this replica's native
-// copy of any that were open /play sessions, as Audiobookshelf removes an
-// open session before deleting it, so the play no longer holds a stream.
-// Its client's syncs then find no session, and another replica's copy ends
-// with its stale-session cleanup.
+// deleteSessions deletes session records and tears down any open /play
+// sessions' local/remote HLS transcodes and native playback sessions, as
+// Audiobookshelf removes an open session before deleting it.
 func (h *Handler) deleteSessions(ctx context.Context, ids []string) error {
 	deleted, err := h.deps.Admin.DeleteSessions(ctx, ids)
 	if err != nil {
 		return err
 	}
-	if h.deps.NativeSessions == nil {
-		return nil
-	}
-	finished := false
+	open := make([]ABSPlaybackSession, 0, len(deleted))
 	for _, s := range deleted {
-		if s.ClosedAt != nil || s.ReportOnly {
-			continue
-		}
-		err := h.deps.NativeSessions.FinishSession(ctx, s.ID)
-		switch {
-		case err == nil:
-			finished = true
-		case !errors.Is(err, playback.ErrSessionNotFound):
-			slog.WarnContext(ctx, "abs session delete: finish native session failed", "component", "audiobooks", "session_id", s.ID, "error", err)
+		if s.ClosedAt == nil && !s.ReportOnly {
+			open = append(open, s)
 		}
 	}
-	if finished {
-		h.syncNativeSessionsNow(ctx, "abs_delete")
+	if len(open) > 0 {
+		h.teardownClosedSessions(ctx, open, "abs_delete")
 	}
 	return nil
 }

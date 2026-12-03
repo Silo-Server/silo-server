@@ -47,6 +47,10 @@ type RecipeCard struct {
 	// stream-token claims never do.
 	MediaTransport string `json:"media_transport,omitempty"`
 	PathGeneration uint64 `json:"path_generation,omitempty"`
+	// MoveGeneration is the monotonic compare-and-set generation of a remote
+	// failover move (e.g. ABS HLS) so a slower mover cannot overwrite a newer
+	// executor's recipe card in Redis.
+	MoveGeneration int `json:"move_generation,omitempty"`
 
 	// PlayMethod discriminates which serve path reconstructs this session
 	// (direct / remux / transcode). Empty decodes as PlayTranscode for

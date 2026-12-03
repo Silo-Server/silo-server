@@ -86,9 +86,19 @@ var (
 	// errHLSNodeLost is a relay that found the session's node unable to
 	// serve it; nothing was written and the session moves.
 	errHLSNodeLost = errors.New("transcode node cannot serve the session")
+	// errHLSStaleCard is a 404 from a live node that may reflect an
+	// unsynchronized Redis recipe card right after a cross-replica move.
+	errHLSStaleCard = errors.New("transcode node lacks current recipe card")
 	// errHLSNoRoute is a placement or a move with no executor to go to.
 	errHLSNoRoute = errors.New("no executor can run the stream")
 )
+
+// moveGenRecipeStore is the monotonic generation-fenced subset of
+// *noderecipe.Store so stale cross-replica moves cannot overwrite newer cards.
+type moveGenRecipeStore interface {
+	PutIfMoveGenAtLeast(ctx context.Context, sessionID string, card playback.RecipeCard) (bool, error)
+	DeleteIfMoveGenAtLeast(ctx context.Context, sessionID string, moveGen int) (bool, error)
+}
 
 // HLSNodes runs transcoded streams on transcode nodes. See the comment at
 // the top of this file.
@@ -146,7 +156,7 @@ func (s *hlsStreams) placeStream(ctx context.Context, sess ABSPlaybackSession, f
 			return HLSExecutor{}, true
 		}
 		node := decision.Plan.TranscodeNode
-		executor := HLSExecutor{NodeID: node.ID, NodeURL: node.URL}
+		executor := HLSExecutor{NodeID: node.ID, NodeURL: node.URL, MoveGen: 1}
 		err = s.startOnNode(ctx, sess, files, executor, startSegment)
 		if err == nil {
 			return executor, true
@@ -226,8 +236,9 @@ func (s *hlsStreams) startOnNode(ctx context.Context, sess ABSPlaybackSession, f
 		if err != nil {
 			return fmt.Errorf("grant the node its source: %w", err)
 		}
-		book[i] = transcodenode.AudiobookStartFile{MediaFileID: f.ID, SourceGrant: grant, DurationSeconds: float64(f.Duration)}
+		book[i] = transcodenode.AudiobookStartFile{MediaFileID: f.ID, SourceGrant: grant, DurationSeconds: fileDuration(f)}
 	}
+	throttleSeconds := playback.ConfiguredTranscodeThrottleSeconds(ctx, s.throttle)
 	req := transcodenode.TranscodeStartRequest{
 		SessionID: transport, StartID: uuid.NewString(),
 		PlaybackSessionID: sess.ID, UserID: userID, ProfileID: sess.ProfileID, MediaFileID: files[0].ID,
@@ -236,7 +247,7 @@ func (s *hlsStreams) startOnNode(ctx context.Context, sess ABSPlaybackSession, f
 		TargetAudioBitrateKbps: opts.TargetAudioBitrateKbps,
 		SegmentDuration:        opts.SegmentDuration, StartSegmentNumber: opts.StartSegmentNumber, SeekSeconds: opts.SeekSeconds,
 		TotalDuration: opts.TotalDuration, HWAccel: playback.HWAccelNone,
-		ThrottleSeconds: playback.ConfiguredTranscodeThrottleSeconds(ctx, s.throttle),
+		ThrottleSeconds: throttleSeconds,
 	}
 	// The source's channel count changes the bytes only for a surround book
 	// mixed down to stereo, which travels as native playback's versioned
@@ -255,12 +266,13 @@ func (s *hlsStreams) startOnNode(ctx context.Context, sess ABSPlaybackSession, f
 	if err != nil {
 		return err
 	}
-	if err := s.nodes.Recipes.Put(ctx, transport, hlsNodeCard(sess, files, executor, s.tm.Config())); err != nil {
+	if err := s.writeCardWithThrottle(ctx, sess, files, executor, throttleSeconds); err != nil {
 		// Without the card the node could not rebuild the stream after its
 		// own restart, nor could a move.
 		s.tm.StopRemoteTranscode(transport, executor.NodeURL)
 		return fmt.Errorf("write the node recipe: %w", err)
 	}
+	s.setStartID(sess.ID, nodepool.NormalizeNodeURL(executor.NodeURL), req.StartID)
 	return nil
 }
 
@@ -307,7 +319,7 @@ func (s *hlsStreams) postStart(ctx context.Context, nodeURL string, req transcod
 // hlsNodeCard is the recipe card a node rebuilds a session's stream from:
 // the stream from the start of the book, which a rebuild seeks to the
 // segment requested, bound to the node by its id.
-func hlsNodeCard(sess ABSPlaybackSession, files []*models.MediaFile, executor HLSExecutor, cfg playback.TranscodeRuntimeConfig) playback.RecipeCard {
+func hlsNodeCard(sess ABSPlaybackSession, files []*models.MediaFile, executor HLSExecutor, cfg playback.TranscodeRuntimeConfig, throttleSeconds int) playback.RecipeCard {
 	userID, _ := strconv.Atoi(sess.UserID)
 	card := playback.NewRecipeCard(userID, sess.ProfileID, files[0].ID, executor.NodeURL, hlsTranscodeOpts(hlsTransportID(sess.ID), files, 0, cfg))
 	card.OriginalStartedAt = sess.StartedAt
@@ -315,6 +327,8 @@ func hlsNodeCard(sess ABSPlaybackSession, files []*models.MediaFile, executor HL
 	card.RoutingExecution = string(noderouting.ExecutionTranscode)
 	card.RoutingExecutionNodeID = executor.NodeID
 	card.RoutingEgress = string(noderouting.EgressAPI)
+	card.ThrottleSeconds = throttleSeconds
+	card.MoveGeneration = executor.MoveGen
 	return card
 }
 
@@ -337,23 +351,46 @@ func (h *Handler) serveSegmentFrom(w http.ResponseWriter, r *http.Request, sess 
 		}
 	}
 	var failed []string
-	for hop := 0; ; hop++ {
+	syncedCard := false
+	for hop := 0; ; {
 		if !executor.Remote() {
 			s.serveSegment(w, r, sess.ID, files, segment)
 			return
 		}
-		err := s.relaySegment(w, r, executor.NodeURL, hlsTransportID(sess.ID), segment)
+		allowCardSync := !syncedCard && s.store != nil
+		err := s.relaySegment(w, r, executor.NodeURL, hlsTransportID(sess.ID), segment, allowCardSync)
+		if errors.Is(err, errHLSStaleCard) {
+			syncedCard = true
+			latest, reloadErr := s.store.GetTranscodePlaybackSession(ctx, sess.ID)
+			if reloadErr != nil || latest.ClosedAt != nil || publicTrackSessionExpired(latest.ABSPlaybackSession, time.Now()) {
+				writeABSStatus(w, http.StatusNotFound)
+				return
+			}
+			_ = s.writeCard(ctx, latest.ABSPlaybackSession, files, latest.Executor)
+			sess = latest
+			executor = latest.Executor
+			continue
+		}
 		if !errors.Is(err, errHLSNodeLost) {
 			return
 		}
-		if hop >= hlsMaxMoveHops || ctx.Err() != nil {
+		if ctx.Err() != nil {
+			writeABSStatus(w, http.StatusNotFound)
+			return
+		}
+		if hop >= hlsMaxMoveHops {
 			writeABSStatus(w, http.StatusServiceUnavailable)
 			return
 		}
+		hop++
 		slog.WarnContext(ctx, "abs hls: transcode node cannot serve the session", logComponentKey, logComponent,
 			"session_id", sess.ID, "node", logredact.SanitizeURL(executor.NodeURL), "err", err)
 		next, moveErr := s.moveStream(ctx, sess, files, executor, failed)
 		if moveErr != nil {
+			if ctx.Err() != nil {
+				writeABSStatus(w, http.StatusNotFound)
+				return
+			}
 			slog.WarnContext(ctx, "abs hls: could not move the stream off the node", logComponentKey, logComponent,
 				"session_id", sess.ID, "node", logredact.SanitizeURL(executor.NodeURL), "err", moveErr)
 			status := http.StatusServiceUnavailable
@@ -397,8 +434,9 @@ func (s *hlsStreams) nodeLost(nodeURL string, status int) bool {
 // relaySegment relays one segment from the node at nodeURL, which rebuilds
 // the stream from its recipe card when it lost it. It returns errHLSNodeLost,
 // having written nothing, when the node cannot be reached or cannot serve the
-// session (nodeLost); it writes every other outcome and returns nil.
-func (s *hlsStreams) relaySegment(w http.ResponseWriter, r *http.Request, nodeURL, transport string, segment int) error {
+// session (nodeLost); errHLSStaleCard on a first 404 from a live node when
+// allowCardSync is true; and writes every other outcome returning nil.
+func (s *hlsStreams) relaySegment(w http.ResponseWriter, r *http.Request, nodeURL, transport string, segment int, allowCardSync bool) error {
 	ctx := r.Context()
 	path := "/transcode/" + url.PathEscape(transport) + "/segment/" + fmt.Sprintf("seg_%05d.ts", segment)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, nodepool.NodeEndpoint(nodeURL, path), nil)
@@ -419,7 +457,11 @@ func (s *hlsStreams) relaySegment(w http.ResponseWriter, r *http.Request, nodeUR
 	resp, err := transcodeproxy.DoNode(transcodeproxy.NodeClient(), req, nodeURL, "stream")
 	if err != nil {
 		nodepool.ReportConnectFailure(s.nodes.Planner, nodeURL, err)
-		if nodepool.IsConnectFailure(err) && ctx.Err() == nil {
+		if ctx.Err() != nil {
+			writeABSStatus(w, http.StatusNotFound)
+			return nil
+		}
+		if nodepool.IsConnectFailure(err) {
 			return fmt.Errorf("%w: %w", errHLSNodeLost, logredact.SanitizeURLError(err))
 		}
 		writeABSStatus(w, http.StatusServiceUnavailable)
@@ -430,6 +472,9 @@ func (s *hlsStreams) relaySegment(w http.ResponseWriter, r *http.Request, nodeUR
 	case s.nodeLost(nodeURL, resp.StatusCode):
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
 		return fmt.Errorf("%w: answered %d", errHLSNodeLost, resp.StatusCode)
+	case resp.StatusCode == http.StatusNotFound && allowCardSync:
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+		return errHLSStaleCard
 	case transcodeproxy.NodeRefusedRelay(resp.StatusCode):
 		transcodeproxy.WarnNodeRefusedRelay(ctx, logComponent, nodeURL, resp.StatusCode, s.nodes.Keys)
 		writeABSStatus(w, http.StatusServiceUnavailable)
@@ -448,6 +493,9 @@ func (s *hlsStreams) relaySegment(w http.ResponseWriter, r *http.Request, nodeUR
 	}
 	sw := httpstream.NewRollingDeadlineWriter(w)
 	sw.WriteHeader(resp.StatusCode)
+	if r.Method == http.MethodHead {
+		return nil
+	}
 	if _, err := io.Copy(sw, resp.Body); err != nil {
 		if ctx.Err() == nil {
 			// A clean end would let the client take a short segment as whole.
@@ -505,11 +553,19 @@ func (s *hlsStreams) doMove(ctx context.Context, sess HLSSession, files []*model
 		next = HLSExecutor{NodeID: decision.Plan.TranscodeNode.ID, NodeURL: decision.Plan.TranscodeNode.URL}
 	}
 	current, moved, err := s.store.MoveTranscodePlaybackSession(ctx, sess.ID, dead, next)
-	if err != nil || !moved {
-		// Another server moved the stream first, or the session ended.
+	if err != nil {
 		s.releaseReservation(sess.ID)
 		return current, err
 	}
+	if !moved {
+		// Another server moved the stream first. Sync Redis monotonically by
+		// MoveGen before relaying so the Postgres-before-Redis window cannot
+		// leave the winning node without its card.
+		s.releaseReservation(sess.ID)
+		_ = s.writeCard(ctx, sess.ABSPlaybackSession, files, current)
+		return current, nil
+	}
+	next = current
 	// The card names the new node before anything else is told, so the node
 	// rebuilds the stream from it, after its own restart too, and the node
 	// the stream left can no longer.
@@ -538,10 +594,24 @@ func (s *hlsStreams) doMove(ctx context.Context, sess HLSSession, files []*model
 // when the API servers run the stream: a card naming a node the stream left
 // must not let that node rebuild it.
 func (s *hlsStreams) writeCard(ctx context.Context, sess ABSPlaybackSession, files []*models.MediaFile, executor HLSExecutor) error {
+	return s.writeCardWithThrottle(ctx, sess, files, executor, playback.ConfiguredTranscodeThrottleSeconds(ctx, s.throttle))
+}
+
+func (s *hlsStreams) writeCardWithThrottle(ctx context.Context, sess ABSPlaybackSession, files []*models.MediaFile, executor HLSExecutor, throttleSeconds int) error {
+	transport := hlsTransportID(sess.ID)
 	if !executor.Remote() {
-		return s.nodes.Recipes.Delete(ctx, hlsTransportID(sess.ID))
+		if fenced, ok := s.nodes.Recipes.(moveGenRecipeStore); ok && executor.MoveGen > 0 {
+			_, err := fenced.DeleteIfMoveGenAtLeast(ctx, transport, executor.MoveGen)
+			return err
+		}
+		return s.nodes.Recipes.Delete(ctx, transport)
 	}
-	return s.nodes.Recipes.Put(ctx, hlsTransportID(sess.ID), hlsNodeCard(sess, files, executor, s.tm.Config()))
+	card := hlsNodeCard(sess, files, executor, s.tm.Config(), throttleSeconds)
+	if fenced, ok := s.nodes.Recipes.(moveGenRecipeStore); ok && executor.MoveGen > 0 {
+		_, err := fenced.PutIfMoveGenAtLeast(ctx, transport, card)
+		return err
+	}
+	return s.nodes.Recipes.Put(ctx, transport, card)
 }
 
 // retire asks the node a stream left to drop it, in the background, in case
@@ -549,11 +619,12 @@ func (s *hlsStreams) writeCard(ctx context.Context, sess ABSPlaybackSession, fil
 // fence the session id, so a later move back to it works, and it leaves the
 // card, which already names the new executor.
 func (s *hlsStreams) retire(ctx context.Context, sid string, node HLSExecutor) {
+	startID := s.takeStartID(sid, nodepool.NormalizeNodeURL(node.NodeURL))
 	detached := context.WithoutCancel(ctx)
 	go func() {
 		releaseCtx, cancel := context.WithTimeout(detached, hlsMoveTimeout)
 		defer cancel()
-		if err := s.tm.ReleaseRemoteTranscode(releaseCtx, hlsTransportID(sid), node.NodeURL, ""); err != nil {
+		if err := s.tm.ReleaseRemoteTranscode(releaseCtx, hlsTransportID(sid), node.NodeURL, startID); err != nil {
 			slog.InfoContext(detached, "abs hls: could not release the stream on the node it moved off", logComponentKey, logComponent,
 				"session_id", sid, "node", logredact.SanitizeURL(node.NodeURL), "err", err)
 		}
@@ -611,5 +682,6 @@ func (s *hlsStreams) stopRemoteSession(ctx context.Context, sess ABSPlaybackSess
 	if s.nodes.Recipes != nil {
 		_ = s.nodes.Recipes.Delete(ctx, hlsTransportID(sess.ID))
 	}
+	s.clearStartID(sess.ID)
 	s.releaseReservation(sess.ID)
 }

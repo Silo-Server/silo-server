@@ -175,6 +175,9 @@ func (s *hlsSessionStore) SetTranscodePlaybackSession(_ context.Context, id stri
 	}
 	sess.PlayMethod = PlayMethodTranscode
 	s.sessions[id] = sess
+	if executor.MoveGen < 1 {
+		executor.MoveGen = 1
+	}
 	s.executors[id] = executor
 	return nil
 }
@@ -193,9 +196,10 @@ func (s *hlsSessionStore) MoveTranscodePlaybackSession(ctx context.Context, id s
 	if err != nil || sess.ClosedAt != nil {
 		return HLSExecutor{}, false, ErrNotFound
 	}
-	if sess.Executor != from {
+	if !sess.Executor.SameNode(from) || (from.MoveGen > 0 && sess.Executor.MoveGen != from.MoveGen) {
 		return sess.Executor, false, nil
 	}
+	to.MoveGen = sess.Executor.MoveGen + 1
 	s.executors[id] = to
 	return to, true, nil
 }
@@ -246,9 +250,14 @@ func newHLSFixtureWith(t *testing.T, progress ProgressStore, first, second int, 
 		PlaybackSessionStore: fx.store,
 		ProgressStore:        progress,
 	})
-	fx.h.EnableHLS(t.Context(), HLSConfig{Runtime: func() HLSRuntime {
+	hlsCtx, hlsCancel := context.WithCancel(t.Context())
+	done := fx.h.EnableHLS(hlsCtx, HLSConfig{Runtime: func() HLSRuntime {
 		return HLSRuntime{TranscodeEnabled: true, TranscodeDir: fx.transcodeDir}
 	}, Nodes: nodes})
+	t.Cleanup(func() {
+		hlsCancel()
+		<-done
+	})
 	fx.h.hls.start = func(_ context.Context, opts playback.TranscodeOpts) (*playback.TranscodeSession, error) {
 		fx.mu.Lock()
 		fx.started = append(fx.started, opts)

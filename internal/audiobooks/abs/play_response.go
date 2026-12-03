@@ -101,7 +101,7 @@ func (h *Handler) handlePlayStart(w http.ResponseWriter, r *http.Request) {
 		CurrentPositionSeconds: currentTime,
 		StartedAt:              now,
 		LastSyncAt:             now,
-		LibraryID:              audiobookLibraryID(h.resolveDefaultLibrary(r.Context(), access)),
+		LibraryID:              audiobookLibraryID(h.libraryForFiles(r.Context(), access, files)),
 		DeviceInfo:             deviceInfo,
 		MediaPlayer:            cmp.Or(req.MediaPlayer, "unknown"),
 		PlayMethod:             PlayMethodDirectPlay,
@@ -130,6 +130,9 @@ func (h *Handler) handlePlayStart(w http.ResponseWriter, r *http.Request) {
 		// Records the session as a transcode and starts its stream; a session
 		// that cannot be transcoded stays a direct play.
 		sess.PlayMethod = h.startTranscodedStream(r.Context(), sess, files)
+		if sess.PlayMethod == PlayMethodDirectPlay {
+			h.downgradeNativePlaybackToDirect(r.Context(), r, sess.ID, files)
+		}
 	}
 
 	session := h.playbackSessionForClient(r, access, sess, item, files)
@@ -203,6 +206,11 @@ func buildSiloPlayMediaMetadata(item *models.MediaItem) map[string]any {
 	if item.Year > 0 {
 		publishedYear = strconv.Itoa(item.Year)
 	}
+	var publishedDate any
+	if item.ReleaseDate != nil && *item.ReleaseDate != "" &&
+		(publishedYear == "" || *item.ReleaseDate != publishedYear+"-01-01") {
+		publishedDate = nilIfEmpty(*item.ReleaseDate)
+	}
 
 	genres := item.Genres
 	if genres == nil {
@@ -215,12 +223,19 @@ func buildSiloPlayMediaMetadata(item *models.MediaItem) map[string]any {
 		if name == "" {
 			continue
 		}
-		obj := map[string]any{"id": SeriesID(name), "name": name}
+		id := membership.Key
+		if id == "" {
+			id = SeriesID(name)
+		}
+		obj := map[string]any{"id": id, "name": name}
+		label := name
 		if membership.Index != nil {
-			obj["sequence"] = strconv.FormatFloat(*membership.Index, 'f', -1, 64)
+			seq := strconv.FormatFloat(*membership.Index, 'f', -1, 64)
+			obj["sequence"] = seq
+			label += " #" + seq
 		}
 		series = append(series, obj)
-		seriesNames = append(seriesNames, name)
+		seriesNames = append(seriesNames, label)
 	}
 	var publisher any
 	if len(item.Studios) > 0 && strings.TrimSpace(item.Studios[0]) != "" {
@@ -230,7 +245,7 @@ func buildSiloPlayMediaMetadata(item *models.MediaItem) map[string]any {
 	return map[string]any{
 		"title":             title,
 		"titleIgnorePrefix": titleIgnorePrefix(title),
-		"subtitle":          nil,
+		"subtitle":          nilIfEmpty(item.Tagline),
 		"authors":           authors,
 		"authorName":        authorName,
 		"authorNameLF":      authorNameLF,
@@ -241,7 +256,7 @@ func buildSiloPlayMediaMetadata(item *models.MediaItem) map[string]any {
 		"genres":            genres,
 		"tags":              []string{},
 		"publishedYear":     nilIfEmpty(publishedYear),
-		"publishedDate":     nil,
+		"publishedDate":     publishedDate,
 		"publisher":         publisher,
 		"description":       nilIfEmpty(item.Overview),
 		"descriptionPlain":  nilIfEmpty(stripHTML(item.Overview)),

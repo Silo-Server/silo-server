@@ -97,8 +97,12 @@ func (m *unixMillis) UnmarshalJSON(data []byte) error {
 // sync. Both together stay inside the sweep's idle window for reported
 // plays, so a late copy of a play's last report cannot start it again.
 func (s localPlaybackSession) isLive(now time.Time) bool {
-	age := now.Sub(time.UnixMilli(int64(s.UpdatedAt)))
-	return s.UpdatedAt > 0 && age <= liveReportWindow && age >= -liveReportFutureSkew
+	v := float64(s.UpdatedAt)
+	if math.IsNaN(v) || math.IsInf(v, 0) || v <= 0 || v > float64(now.Add(liveReportFutureSkew).UnixMilli()) {
+		return false
+	}
+	age := now.Sub(time.UnixMilli(int64(v)))
+	return age <= liveReportWindow && age >= -liveReportFutureSkew
 }
 
 // localSyncResult is the per-session object ABS syncLocalSession returns:
@@ -224,14 +228,21 @@ func (h *Handler) syncOneLocalSession(r *http.Request, a ctxAuth, access catalog
 		return localSyncFailed(sess.ID, invalidLocalSession), nil
 	}
 
-	if !h.trackReportedPlay(r, a, access, sess, budget) && !h.recordLocalSession(r, a, access, sess, item) {
-		return localSyncFailed(sess.ID, invalidLocalSession), nil
+	if !h.trackReportedPlay(r, a, access, sess, budget) {
+		owned, err := h.recordLocalSession(r, a, access, sess, item)
+		if err != nil {
+			return localSyncFailed(sess.ID, "Failed to record session"), nil
+		}
+		if !owned {
+			return localSyncFailed(sess.ID, invalidLocalSession), nil
+		}
 	}
 	if h.deps.ProgressStore == nil {
 		return localSyncDone(sess.ID, false), nil
 	}
 	// ABS compares the progress's update time with the session's updatedAt,
 	// else its startedAt.
+	now := time.Now()
 	lastUpdate := sess.lastUpdate()
 	position := sess.CurrentTime
 	duration := audiobookDurationSeconds(item)
@@ -243,15 +254,15 @@ func (h *Handler) syncOneLocalSession(r *http.Request, a ctxAuth, access catalog
 		Duration:          &duration,
 		SkipIfStoredNewer: true,
 	}
-	if lastUpdate > 0 {
-		patch.LastUpdate = time.UnixMilli(int64(lastUpdate))
-		patch.NotResetSince = patch.LastUpdate
+	if ts, ok := parseABSUnixMillis(float64(lastUpdate), now); ok {
+		patch.LastUpdate = ts
+		patch.NotResetSince = ts
 	}
 	row, err := h.deps.ProgressStore.ApplyProgress(ctx, patch)
 	if err != nil {
 		slog.WarnContext(ctx, "abs local session sync: save progress failed", "component", "audiobooks",
 			"library_item_id", sess.LibraryItemID, "error", err)
-		return localSyncDone(sess.ID, false), nil
+		return localSyncFailed(sess.ID, "Failed to save progress"), nil
 	}
 	h.emitItemProgress(ctx, a, row, sess.ID, describeDevice(sess.DeviceInfo.Model, sess.DeviceInfo.SDKVersion, sess.DeviceInfo.ClientVersion))
 	var changed []userStateChange
@@ -290,13 +301,13 @@ func (h *Handler) sessionOfAnother(ctx context.Context, a ctxAuth, id string) bo
 }
 
 // recordLocalSession records a session that is not a tracked live play (see
-// RecordLocalSession). It reports false only when the session's id is
-// another account's or profile's; a failed write is logged, as the session's
-// progress still syncs.
-func (h *Handler) recordLocalSession(r *http.Request, a ctxAuth, access catalog.AccessFilter, sess localPlaybackSession, item *models.MediaItem) bool {
+// RecordLocalSession). It reports owned=false when the session's id belongs to
+// another account or profile, and returns persistence errors so the caller
+// does not acknowledge failed offline syncs as succeeded.
+func (h *Handler) recordLocalSession(r *http.Request, a ctxAuth, access catalog.AccessFilter, sess localPlaybackSession, item *models.MediaItem) (bool, error) {
 	ctx := r.Context()
 	if h.deps.PlaybackSessionStore == nil || sess.ID == "" {
-		return true
+		return true, nil
 	}
 	files, err := h.deps.MediaStore.GetMediaFiles(ctx, sess.LibraryItemID, access)
 	if err != nil {
@@ -322,17 +333,21 @@ func (h *Handler) recordLocalSession(r *http.Request, a ctxAuth, access catalog.
 		UpdatedAt:        now,
 		Details:          h.localSessionDetails(r, a, access, sess, files, item),
 	}
-	if startedAt > 0 {
-		record.StartedAt = time.UnixMilli(int64(startedAt))
-		record.UpdatedAt = time.UnixMilli(int64(updatedAt))
+	if ts, ok := parseABSUnixMillis(float64(startedAt), now); ok {
+		record.StartedAt = ts
+		if uts, uok := parseABSUnixMillis(float64(updatedAt), now); uok {
+			record.UpdatedAt = uts
+		} else {
+			record.UpdatedAt = ts
+		}
 	}
 	owned, err := h.deps.PlaybackSessionStore.RecordLocalSession(ctx, record)
 	if err != nil {
 		slog.WarnContext(ctx, "abs local session sync: record session failed", "component", "audiobooks",
 			"library_item_id", sess.LibraryItemID, "error", err)
-		return true
+		return false, err
 	}
-	return owned
+	return owned, nil
 }
 
 // localSessionDetails are the fields a local session's record keeps: the

@@ -26,7 +26,10 @@ type ABSProgressStore struct {
 	Pool *pgxpool.Pool
 }
 
-var _ abs.ProgressStore = (*ABSProgressStore)(nil)
+var (
+	_ abs.ProgressStore              = (*ABSProgressStore)(nil)
+	_ abs.FinishedProgressRangeStore = (*ABSProgressStore)(nil)
+)
 
 // progressSelect reads one progress row as scanProgress expects it.
 const progressSelect = `
@@ -124,6 +127,56 @@ func (s *ABSProgressStore) ListProgressForAudiobooks(ctx context.Context, userID
 	return result, nil
 }
 
+// ListFinishedProgressInRange returns all finished audiobook progress rows for
+// (userID, profileID) whose updated_at falls in [from, before), without the
+// default row cap.
+func (s *ABSProgressStore) ListFinishedProgressInRange(ctx context.Context, userID, profileID string, from, before time.Time) ([]abs.ProgressRow, error) {
+	uid, err := strconv.Atoi(userID)
+	if err != nil {
+		return nil, fmt.Errorf("abs_progress_store: invalid user_id %q: %w", userID, err)
+	}
+	rows, err := s.Pool.Query(ctx, `
+		SELECT wp.media_item_id,
+		       wp.position_seconds,
+		       wp.duration_seconds,
+		       wp.completed,
+		       wp.updated_at,
+		       COALESCE(wp.hide_from_continue, FALSE)
+		FROM user_watch_progress wp
+		JOIN media_items mi ON mi.content_id = wp.media_item_id
+		WHERE wp.user_id = $1
+		  AND wp.profile_id = $2
+		  AND mi.type = 'audiobook'
+		  AND wp.completed = TRUE
+		  AND wp.updated_at >= $3
+		  AND wp.updated_at < $4
+		  AND `+catalog.InSomeLibraryWhere("mi.content_id")+`
+		ORDER BY wp.updated_at DESC`,
+		uid, profileID, from, before,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("abs_progress_store: list finished progress in range: %w", err)
+	}
+	defer rows.Close()
+	var result []abs.ProgressRow
+	for rows.Next() {
+		var p abs.ProgressRow
+		var updatedAt time.Time
+		if err := rows.Scan(&p.ContentID, &p.CurrentSeconds, &p.DurationSeconds, &p.IsFinished, &updatedAt, &p.HideFromContinue); err != nil {
+			return nil, fmt.Errorf("abs_progress_store: scan finished progress row: %w", err)
+		}
+		p.UserID = userID
+		p.ProfileID = profileID
+		p.UpdatedAt = updatedAt
+		p.ProgressPct = progressFraction(p.CurrentSeconds, p.DurationSeconds, p.IsFinished)
+		result = append(result, p)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("abs_progress_store: iterate finished progress rows: %w", err)
+	}
+	return result, nil
+}
+
 // ApplyProgress applies one Audiobookshelf progress update
 // (abs.ApplyProgressPatch) and returns the row it leaves, or nil when a guard
 // in the patch skipped it. It runs under the profile's history-cutoff lock,
@@ -156,6 +209,20 @@ func (s *ABSProgressStore) ApplyProgress(ctx context.Context, p abs.ProgressPatc
 	if !p.NotResetSince.IsZero() && resetAt != nil && !resetAt.Before(p.NotResetSince) {
 		return nil, nil
 	}
+	if p.RequireOpenSessionID != "" {
+		var isOpen bool
+		err := tx.QueryRow(ctx, `
+			SELECT closed_at IS NULL
+			FROM abs_playback_sessions
+			WHERE id = $1 AND user_id = $2 AND profile_id = $3
+			FOR SHARE`, p.RequireOpenSessionID, uid, p.ProfileID).Scan(&isOpen)
+		if errors.Is(err, pgx.ErrNoRows) || (err == nil && !isOpen) {
+			return nil, nil
+		}
+		if err != nil {
+			return nil, fmt.Errorf("abs_progress_store: check open session: %w", err)
+		}
+	}
 	cur, err := scanProgress(tx.QueryRow(ctx, progressSelect+` FOR UPDATE`, uid, p.ProfileID, p.ContentID))
 	if err != nil {
 		return nil, err
@@ -173,18 +240,20 @@ func (s *ABSProgressStore) ApplyProgress(ctx context.Context, p abs.ProgressPatc
 	if next.IsFinished {
 		next.CurrentSeconds = 0
 	}
-	// A new row takes the time of the write and an updated one the
-	// payload's lastUpdate, as Audiobookshelf creates the row and then sets
-	// lastUpdate only on an update (applyProgressUpdate). A later offline
-	// upload compares its session's updatedAt with this time.
+	// Preserve a valid client LastUpdate even on initial creation so an
+	// earlier offline session uploaded first does not stamp time.Now() and
+	// block a newer offline session uploaded next. Clamp to now so clients
+	// cannot poison future updates with far-future timestamps.
+	now := time.Now()
 	next.UpdatedAt = p.LastUpdate
-	if cur == nil || next.UpdatedAt.IsZero() {
-		next.UpdatedAt = time.Now()
+	if next.UpdatedAt.IsZero() || next.UpdatedAt.After(now) {
+		next.UpdatedAt = now
 	}
-	// A reset can cover a future-dated imported play; the row must be newer
-	// than its cutoff to stay visible to native progress reads.
+	// A reset can cover an imported play; advance by Postgres timestamptz
+	// resolution (1µs) rather than 1s so immediate post-reset updates are not
+	// rejected as older by SkipIfStoredNewer.
 	if hiddenBefore != nil && !next.UpdatedAt.After(*hiddenBefore) {
-		next.UpdatedAt = hiddenBefore.Add(time.Second)
+		next.UpdatedAt = hiddenBefore.Add(time.Microsecond)
 	}
 	next.ProgressPct = progressFraction(next.CurrentSeconds, next.DurationSeconds, next.IsFinished)
 	if _, err := tx.Exec(ctx, `

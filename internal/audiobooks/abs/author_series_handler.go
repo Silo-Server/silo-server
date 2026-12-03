@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"math"
 	"net/http"
 	"net/url"
 	"slices"
@@ -369,14 +370,22 @@ func (h *Handler) handleLibraryAuthors(w http.ResponseWriter, r *http.Request) {
 	sortBy := q.Get("sort")
 	sortDesc := q.Get("desc") == "1"
 	storeLimit, offset := maxUnpaginatedAuthors, 0
+	okOffset := true
 	if paginated {
-		storeLimit, offset = limit, page*limit
+		offset, okOffset = pageOffset(page, limit)
+		storeLimit = limit
+		if !okOffset {
+			storeLimit, offset = 1, math.MaxInt32
+		}
 	}
 	authors, total, err := h.deps.MediaStore.ListLibraryAuthors(r.Context(), lib.ID, storeLimit, offset, sortBy, sortDesc, access)
 	if err != nil {
 		slog.ErrorContext(r.Context(), "abs list authors failed", "component", "audiobooks", "library", lib.ID, "err", err)
 		writeABSStatus(w, http.StatusInternalServerError)
 		return
+	}
+	if !okOffset {
+		authors = nil
 	}
 	if !paginated && total > len(authors) {
 		slog.WarnContext(r.Context(), "abs authors truncated for non-paginated request", "component", "audiobooks",
@@ -423,13 +432,18 @@ func (h *Handler) handleLibrarySeries(w http.ResponseWriter, r *http.Request) {
 	a, _ := absAuthFrom(r)
 	q := r.URL.Query()
 	include := splitInclude(q.Get("include"))
+	offset, okOffset := pageOffset(page, limit)
+	queryLimit := limit
+	if !okOffset {
+		queryLimit, offset = 0, 0
+	}
 	query := SeriesQuery{
 		Sort:      q.Get("sort"),
 		Desc:      q.Get("desc") == "1",
 		UserID:    a.UserID,
 		ProfileID: a.ProfileID,
-		Limit:     limit,
-		Offset:    page * limit,
+		Limit:     queryLimit,
+		Offset:    offset,
 	}
 	if f := ParseFilter(q.Get("filter")); f.Kind != "" {
 		query.Filter = f
@@ -439,6 +453,9 @@ func (h *Handler) handleLibrarySeries(w http.ResponseWriter, r *http.Request) {
 		slog.ErrorContext(r.Context(), "abs list series failed", "component", "audiobooks", "library", lib.ID, "err", err)
 		writeABSStatus(w, http.StatusInternalServerError)
 		return
+	}
+	if !okOffset {
+		series = nil
 	}
 	var ids []string
 	for _, s := range series {

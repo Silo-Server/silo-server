@@ -7,9 +7,11 @@
 -- must not rewrite where a session's stream runs.
 ALTER TABLE abs_playback_sessions
     ADD COLUMN transcode_node_id integer,
-    ADD COLUMN transcode_node_url text;
+    ADD COLUMN transcode_node_url text,
+    ADD COLUMN transcode_move_gen integer NOT NULL DEFAULT 0;
 
 -- +goose Down
 ALTER TABLE abs_playback_sessions
+    DROP COLUMN transcode_move_gen,
     DROP COLUMN transcode_node_url,
     DROP COLUMN transcode_node_id;

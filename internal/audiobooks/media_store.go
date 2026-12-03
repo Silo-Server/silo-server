@@ -862,7 +862,7 @@ func appendAudiobookFilterConditions(q abs.ItemsQuery, viewer absViewer, library
 		add(audiobookLanguageSQL + ` = ` + nextArg(filter.Value))
 	case abs.FilterPublishedDecades:
 		start, ok := leadingInt(filter.Value)
-		if !ok {
+		if !ok || start < 0 || start > 9990 {
 			add(`FALSE`)
 			break
 		}
@@ -950,12 +950,14 @@ func audiobookProgressCondition(value string, skipHidden bool, viewer absViewer,
 }
 
 // audiobookMissingCondition renders a missing filter value. asin, isbn,
-// subtitle and tags filter nothing: every Silo audiobook lacks them. An
-// unknown value filters nothing either.
+// and tags filter nothing: every Silo audiobook lacks them. An unknown value
+// filters nothing either.
 func audiobookMissingCondition(value string, libraryID int64, access catalog.AccessFilter, nextArg func(any) string) string {
 	switch value {
 	case "publishedYear":
 		return `COALESCE(mi.year, 0) <= 0`
+	case "subtitle":
+		return `COALESCE(mi.tagline, '') = ''`
 	case "description":
 		return `COALESCE(mi.overview, '') = ''`
 	case "publisher":
@@ -974,11 +976,13 @@ func audiobookMissingCondition(value string, libraryID int64, access catalog.Acc
 		return `NOT ` + audiobookInSeriesSQL
 	case "chapters":
 		// ABS gives a multi-file book a chapter per file, so only a book of at
-		// most one file without embedded chapters has none.
+		// most one file without embedded chapters or chapter overrides has none.
 		return audiobookAudioFilesSQL(libraryID, access, nextArg) + ` <= 1 AND NOT EXISTS (SELECT 1 FROM media_files mf_ch
 			WHERE mf_ch.content_id = mi.content_id AND mf_ch.missing_since IS NULL AND ` +
 			absFolderScope("mf_ch.media_folder_id", libraryID, access, nextArg) +
-			` AND jsonb_typeof(mf_ch.chapters) = 'array' AND jsonb_array_length(mf_ch.chapters) > 0)`
+			` AND jsonb_typeof(mf_ch.chapters) = 'array' AND jsonb_array_length(mf_ch.chapters) > 0)
+			AND NOT EXISTS (SELECT 1 FROM audiobook_chapter_overrides aco
+			WHERE aco.content_id = mi.content_id AND jsonb_typeof(aco.chapters) = 'array' AND jsonb_array_length(aco.chapters) > 0)`
 	}
 	return ""
 }
@@ -1240,16 +1244,16 @@ func (s *ABSMediaStore) listAudiobookIDs(ctx context.Context, sql string, args [
 	return s.loadListing(ctx, ids, access, libraryID)
 }
 
-// SearchAudiobooks matches the query against the book title, as
-// Audiobookshelf's library search matches title and subtitle (Silo audiobooks
-// carry no subtitle, ISBN or ASIN). Author and narrator names are not
+// SearchAudiobooks matches the query against the book title and subtitle
+// (tagline), as Audiobookshelf's library search matches title and subtitle
+// (Silo audiobooks carry no ISBN or ASIN). Author and narrator names are not
 // matched: those hits are the search's author and narrator lists. Capped by
 // limit; title-prefix matches first, then alphabetical.
 //
 // The match runs on media_items.title_normalized
-// (idx_media_items_title_normalized_trgm) with the same
-// normalize_search_text() the rest of catalog search uses, so it is
-// case- and accent-insensitive. normalize_search_text($1) <> ” guards a
+// (idx_media_items_title_normalized_trgm) and normalize_search_text(tagline)
+// with the same normalize_search_text() the rest of catalog search uses, so it
+// is case- and accent-insensitive. normalize_search_text($1) <> ” guards a
 // punctuation-only query from degenerating into ILIKE '%%' over everything.
 func (s *ABSMediaStore) SearchAudiobooks(ctx context.Context, libraryID int64, query string, limit int, access catalog.AccessFilter) ([]*models.MediaItem, error) {
 	if limit <= 0 {
@@ -1263,7 +1267,8 @@ func (s *ABSMediaStore) SearchAudiobooks(ctx context.Context, libraryID int64, q
 		SELECT mi.content_id
 		FROM media_items mi
 		WHERE normalize_search_text($1) <> ''
-		  AND mi.title_normalized ILIKE '%' || normalize_search_text($1) || '%'
+		  AND (mi.title_normalized ILIKE '%' || normalize_search_text($1) || '%'
+		       OR normalize_search_text(COALESCE(mi.tagline, '')) ILIKE '%' || normalize_search_text($1) || '%')
 		  AND ` + scope + `
 		ORDER BY (mi.title_normalized LIKE normalize_search_text($1) || '%') DESC,
 		         LOWER(mi.sort_title), LOWER(mi.title), mi.content_id
