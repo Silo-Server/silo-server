@@ -1890,3 +1890,32 @@
 # A scoped series root queue sync queues the roots with an eligible file at or
 # under the scope: a file, a season directory, and a parent of two roots.
 ./internal/metadata TestSeriesRootSyncInScopeQueuesRootsUnderScopeDB
+
+# Access groups from sign-in provider groups: rules, pins, releases, provider switches.
+./internal/auth TestAccountGroupManagementReportsAssigningProviderDB
+./internal/auth TestExternalSignInGroupAccessBindsFirstSourceDB
+./internal/auth TestExternalSignInGroupAccessDB
+./internal/auth TestExternalSignInGroupAccessIgnoresOlderAnswerDB
+./internal/auth TestExternalSignInGroupAccessNewAccountDuringTurnOffDB
+./internal/auth TestExternalSignInGroupAccessNewAccountDuringTurnOnDB
+./internal/auth TestExternalSignInGroupAccessNewAccountStartsInFallbackDB
+./internal/auth TestExternalSignInGroupAccessSourceChangeLeavesGroupsDB
+./internal/auth TestGroupMappingAdoptionAndPinsDB
+./internal/auth TestGroupMappingChangeInterruptedBeforePlacementDB
+./internal/auth TestGroupMappingFinishReleaseYieldsToReactivationDB
+./internal/auth TestGroupMappingRecheckRequestCommitsWithTheChangeDB
+./internal/auth TestGroupMappingReleaseAfterOtherProviderRefusesDB
+./internal/auth TestGroupMappingReleaseKeepsAccountWhoseHandOverFailedDB
+./internal/auth TestGroupMappingReleaseLeavesAccountAnotherProviderAssignsDB
+./internal/auth TestGroupMappingReleaseResumesDB
+./internal/auth TestGroupMappingRepeatFinishesApplicationDB
+./internal/auth TestGroupMappingSaveDB
+./internal/auth TestGroupMappingSaveFailedPlacementStaysVisibleDB
+./internal/auth TestGroupMappingUnlinkAtUnmappedProviderKeepsGroupDB
+./internal/auth TestIdentityServiceUnlinkReleasesProviderAccessGroupDB
+./internal/auth TestProviderRecheckGroupAccessDB
+./internal/auth TestProviderRecheckGroupAccessIdleAccountsDB
+./internal/auth TestProviderRecheckGroupAccessRefusalFallsBackDB
+./internal/auth TestProviderRecheckGroupAccessReleasesInactiveProviderDB
+./internal/auth TestProviderRecheckGroupAccessSweepAndReleaseDB
+./internal/api/handlers TestPluginUninstallRefusedMovesNoAccountDB
