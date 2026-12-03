@@ -82,7 +82,8 @@ var restoredDataTables = strings.Fields(`
 	user_profile_allowed_libraries user_profile_onboarding profile_title_allowances profile_collection_allowances user_ratings
 	user_series_playback_preferences user_setting_values user_settings user_subtitle_preferences
 	user_watch_history user_watch_progress user_watchlist user_watchlist_titles
-	watchlist_title_aliases watchlist_titles`)
+	watchlist_title_aliases watchlist_titles
+	plugin_auth_group_mappings plugin_auth_group_rules`)
 
 // serverStateTables describe the running server rather than its data.
 var serverStateTables = strings.Fields(`

@@ -506,6 +506,7 @@ func updateUser(ctx context.Context, db interface {
 		{column: "download_allowed", set: input.DownloadAllowed.Set, value: input.DownloadAllowed.Value},
 		{column: "download_transcode_allowed", set: input.DownloadTranscodeAllowed.Set, value: input.DownloadTranscodeAllowed.Value},
 		{column: "requests_allowed", set: input.RequestsAllowed.Set, value: input.RequestsAllowed.Value},
+		{column: "access_group_pinned", set: input.AccessGroupPinned != nil, value: input.AccessGroupPinned},
 		breakGlassUpdateColumn(input),
 	}
 
