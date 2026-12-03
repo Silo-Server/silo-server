@@ -151,6 +151,11 @@ func RegisterRaw(reg *Registry, raw RawOperation, handler http.Handler) {
 	if reg.hasDeclaredRoute(op.Method, rawRouterPath(op.Path, raw.WildcardParam)) {
 		fail("duplicate raw route")
 	}
+	if op.SameOrigin {
+		// Neither the CORS exclusion nor the Fetch Metadata gate covers raw
+		// routes, so accepting the flag here would fail open.
+		fail("SameOrigin is for structured operations")
+	}
 	if op.Metadata == nil {
 		op.Metadata = map[string]any{}
 	}

@@ -52,29 +52,33 @@ func TestMiddlewareRecordsAbandonedRequests(t *testing.T) {
 }
 
 // A play writes one row, at its start, and a range that fails keeps its row.
-// A preflight a browser sends before a page's cross-origin request is no
-// activity of its own, on any path; an OPTIONS the API refuses keeps its row.
+// A preflight the API answers before a page's cross-origin request is no
+// activity of its own, on any path. A preflight the API refuses, and an
+// OPTIONS a handler serves itself, keep their rows.
 func TestMiddlewareSkipsAnsweredPreflights(t *testing.T) {
 	for _, tc := range []struct {
-		path      string
-		preflight bool
-		status    int
-		wantRows  int
+		name     string
+		answered bool // the API granted the preflight
+		status   int
+		wantRows int
 	}{
-		{"/api/v2/stream/s1", true, http.StatusNoContent, 0},
-		{"/api/v2/libraries", true, http.StatusNoContent, 0},
-		{"/api/v2/libraries", false, http.StatusMethodNotAllowed, 1},
+		{"answered", true, http.StatusNoContent, 0},
+		{"refused", false, http.StatusMethodNotAllowed, 1},
+		{"served by a handler", false, http.StatusOK, 1},
 	} {
 		capture := &captureWriter{}
-		h := NewMiddleware(capture, "node")(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(tc.status) }))
-		req := httptest.NewRequest(http.MethodOptions, tc.path, nil)
-		if tc.preflight {
-			req.Header.Set("Origin", "null")
-			req.Header.Set("Access-Control-Request-Method", http.MethodGet)
-		}
+		h := NewMiddleware(capture, "node")(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			if tc.answered {
+				w.Header().Set("Access-Control-Allow-Methods", http.MethodGet)
+			}
+			w.WriteHeader(tc.status)
+		}))
+		req := httptest.NewRequest(http.MethodOptions, "/api/v2/libraries", nil)
+		req.Header.Set("Origin", "null")
+		req.Header.Set("Access-Control-Request-Method", http.MethodGet)
 		h.ServeHTTP(httptest.NewRecorder(), req)
 		if len(capture.entries) != tc.wantRows {
-			t.Fatalf("%s preflight=%v: entries = %+v, want %d", tc.path, tc.preflight, capture.entries, tc.wantRows)
+			t.Fatalf("%s: entries = %+v, want %d", tc.name, capture.entries, tc.wantRows)
 		}
 	}
 }

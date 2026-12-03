@@ -146,7 +146,7 @@ func NewFilteredMiddleware(w Writer, nodeID string, skipRoute func(pattern strin
 				return
 			}
 			status := RecordedStatus(r, wrapped.status, wrapped.wroteHeader)
-			if answeredPreflight(r, status) || (onStreamPath && skipsStreamRow(r, status)) {
+			if answeredPreflight(r, wrapped.Header(), status) || (onStreamPath && skipsStreamRow(r, status)) {
 				return
 			}
 			path = RedactSecretPathParams(r, path)
@@ -234,10 +234,12 @@ func skipsStreamRow(r *http.Request, status int) bool {
 }
 
 // answeredPreflight reports a CORS preflight the API answered: a browser asks
-// before a page's cross-origin request, so it is no activity of its own.
-func answeredPreflight(r *http.Request, status int) bool {
-	_, hasOrigin := r.Header["Origin"]
-	return r.Method == http.MethodOptions && hasOrigin && r.Header.Get("Access-Control-Request-Method") != "" && status < http.StatusBadRequest
+// before a page's cross-origin request, so it is no activity of its own. The
+// answer's Access-Control-Allow-Methods tells it apart from an OPTIONS that a
+// handler served, whatever headers the request carried.
+func answeredPreflight(r *http.Request, answer http.Header, status int) bool {
+	return r.Method == http.MethodOptions && r.Header.Get("Access-Control-Request-Method") != "" &&
+		answer.Get("Access-Control-Allow-Methods") != "" && status < http.StatusBadRequest
 }
 
 // isRangeContinuation reports whether a Range header asks for bytes after a

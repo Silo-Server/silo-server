@@ -1139,7 +1139,8 @@ runs right after request ID and observation:
   with a preflighted cross-origin request and never shows a page a response to one that carried
   them, so the plugin launch and OAuth handshake cookies authorize nothing cross-origin.
 - Dynamic plugin mounts (`/api/v2/plugin-content/plugins/...` and `.../plugin-assets/...`) are left
-  alone: a plugin answers for its own responses.
+  alone: a plugin answers for its own responses. That includes a sign-in provider's icon served
+  from its plugin's assets, which a page can show in an `<img>` but not read.
 
 CORS is never an authorization mechanism. Native operations authorize by a credential the caller
 sends itself: a bearer token, an API key, or a signed URL. An operation that acts on what the
@@ -1161,9 +1162,11 @@ The original-file stream and HLS routes also send `Timing-Allow-Origin: *`
 (`RawOperation.TimingAllowOrigin`), so a player on another origin can tell whether a range came
 over HTTP/2 or HTTP/3.
 
-The v2 WebSockets accept any `Origin`: they authorize with a single-use ticket in the handshake's
-subprotocols, which a page on any origin can mint with its own credential
-([native-raw-handshakes](native-raw-handshakes.md#websocket-origin)).
+The events, playback-control, Watch Party and admin-log WebSockets accept any `Origin`: they
+authorize with a single-use ticket in the handshake's subprotocols, which a page on any origin can
+mint with its own credential ([native-raw-handshakes](native-raw-handshakes.md#websocket-origin)).
+Direct-connection signaling is for native clients only: its ticket travels in a header a browser
+WebSocket cannot send.
 
 Media proxy routes and the Jellyfin compatibility listener keep their own, equivalent wildcard
 policies.

@@ -287,7 +287,6 @@ type Declared struct {
 	CreateOnly  bool
 	RetrySafety RetrySafety
 	Audited     bool
-	SameOrigin  bool
 }
 
 // Declared lists every registered operation, sorted by method then path.
@@ -363,7 +362,12 @@ func Register[I, O any](reg *Registry, op Operation, handler func(context.Contex
 		}
 	}
 	reg.recordDeclared(Declared{Method: op.Method, Path: op.Path, OperationID: op.OperationID, Class: op.Class,
-		Guarded: op.Guarded, Conditional: op.Conditional, CreateOnly: op.CreateOnly, RetrySafety: op.RetrySafety, Audited: op.Audited, SameOrigin: op.SameOrigin})
+		Guarded: op.Guarded, Conditional: op.Conditional, CreateOnly: op.CreateOnly, RetrySafety: op.RetrySafety, Audited: op.Audited})
+	if op.SameOrigin {
+		reg.mu.Lock()
+		reg.sameOriginPaths = append(reg.sameOriginPaths, op.Path)
+		reg.mu.Unlock()
+	}
 	// Huma's defineErrors rewrites every status in Errors with the bare
 	// http.StatusText, and the registration's Responses map is shared with
 	// the copy it rewrites, so the declared descriptions are read first and
@@ -399,9 +403,6 @@ func (reg *Registry) recordDeclared(d Declared) {
 	reg.mu.Lock()
 	defer reg.mu.Unlock()
 	reg.ops = append(reg.ops, d)
-	if d.SameOrigin {
-		reg.sameOriginPaths = append(reg.sameOriginPaths, d.Path)
-	}
 	if reg.routes == nil {
 		reg.routes = make(map[routeKey]struct{}, 256)
 	}

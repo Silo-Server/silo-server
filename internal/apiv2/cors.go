@@ -54,7 +54,7 @@ func crossOrigin(sameOrigin func(path string) bool) func(http.Handler) http.Hand
 				h.Set("Access-Control-Allow-Methods", corsAllowMethods)
 				// Reflecting the requested names lets every header through,
 				// Authorization included, which the wildcard would not cover.
-				if granted := grantableHeaders(r.Header.Get("Access-Control-Request-Headers")); granted != "" {
+				if granted := grantableHeaders(strings.Join(r.Header.Values("Access-Control-Request-Headers"), ",")); granted != "" {
 					h.Set("Access-Control-Allow-Headers", granted)
 				}
 				h.Set("Access-Control-Max-Age", corsMaxAge)

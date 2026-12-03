@@ -21,9 +21,9 @@ import (
 // the web client puts in the URL and streams for as long as the connection
 // lives. The v2 handshake keeps the same plain-WebSocket path shape, filters
 // and frames, but admits the upgrade only with a single-use ticket offered as
-// a subprotocol, requires an effective administrator, matches the Origin to
-// the public origin, and bounds the connection's lifetime while rechecking the
-// login session, account and profile authority every 15 seconds.
+// a subprotocol, requires an effective administrator, and bounds the
+// connection's lifetime while rechecking the login session, account and
+// profile authority every 15 seconds.
 
 // AdminLogsSocketProtocol is the selected subprotocol; the credential travels
 // as the second offered subprotocol, silo.ticket.<ticket>.
