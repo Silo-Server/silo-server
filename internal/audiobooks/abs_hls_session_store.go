@@ -43,7 +43,7 @@ func (s *ABSPlaybackSessionStore) GetTranscodePlaybackSession(ctx context.Contex
 	err := s.Pool.QueryRow(ctx, `
 		SELECT id, user_id, profile_id, content_id, current_position_seconds,
 		       started_at, last_sync_at, closed_at, media_file_id,
-		       COALESCE(sign_in_family_id, ''), api_key_id,
+		       COALESCE(sign_in_family_id, ''), COALESCE(api_key_id, 0),
 		       transcode_node_id, transcode_node_url, transcode_move_gen
 		FROM abs_playback_sessions
 		WHERE id = $1 AND play_method = $2 AND client_session_id IS NULL`, id, abs.PlayMethodTranscode).Scan(

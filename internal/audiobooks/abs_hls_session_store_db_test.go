@@ -31,7 +31,7 @@ func TestABSTranscodeSessionOpensItsStreamDB(t *testing.T) {
 	}
 	got, err := store.GetTranscodePlaybackSession(ctx, id)
 	if err != nil || got.UserID != strconv.Itoa(account) || got.ProfileID != "p-1" || got.ContentID != unique ||
-		got.CurrentPositionSeconds != 95 || got.ClosedAt != nil || got.Executor != node {
+		got.CurrentPositionSeconds != 95 || got.ClosedAt != nil || !got.Executor.SameNode(node) || got.Executor.MoveGen != 1 {
 		t.Fatalf("transcode session = %+v, %v", got, err)
 	}
 	if err := store.SetTranscodePlaybackSession(ctx, uuid.NewString(), abs.HLSExecutor{}); !errors.Is(err, abs.ErrNotFound) {
@@ -70,20 +70,22 @@ func TestABSTranscodeSessionMovesItsStreamOnceDB(t *testing.T) {
 	if err := store.SetTranscodePlaybackSession(ctx, id, dead); err != nil {
 		t.Fatal(err)
 	}
-	if current, moved, err := store.MoveTranscodePlaybackSession(ctx, id, dead, next); err != nil || !moved || current != next {
+	current, moved, err := store.MoveTranscodePlaybackSession(ctx, id, dead, next)
+	if err != nil || !moved || !current.SameNode(next) || current.MoveGen != 2 {
 		t.Fatalf("first move = %+v %v %v", current, moved, err)
 	}
 	// A second server that also found node 4 dead and picked the API
 	// servers follows the first move instead.
-	if current, moved, err := store.MoveTranscodePlaybackSession(ctx, id, dead, abs.HLSExecutor{}); err != nil || moved || current != next {
-		t.Fatalf("losing move = %+v %v %v, want node 5 unmoved", current, moved, err)
+	if loser, moved, err := store.MoveTranscodePlaybackSession(ctx, id, dead, abs.HLSExecutor{}); err != nil || moved || loser != current {
+		t.Fatalf("losing move = %+v %v %v, want node 5 unmoved at gen 2", loser, moved, err)
 	}
 	// The API servers' executor is stored as NULLs and compares as one.
-	if _, moved, err := store.MoveTranscodePlaybackSession(ctx, id, next, abs.HLSExecutor{}); err != nil || !moved {
-		t.Fatalf("move to the API servers = %v %v", moved, err)
+	localExec, moved, err := store.MoveTranscodePlaybackSession(ctx, id, current, abs.HLSExecutor{})
+	if err != nil || !moved || !localExec.SameNode(abs.HLSExecutor{}) || localExec.MoveGen != 3 {
+		t.Fatalf("move to the API servers = %+v %v %v", localExec, moved, err)
 	}
-	if current, moved, err := store.MoveTranscodePlaybackSession(ctx, id, abs.HLSExecutor{}, dead); err != nil || !moved || current != dead {
-		t.Fatalf("move from the API servers = %+v %v %v", current, moved, err)
+	if back, moved, err := store.MoveTranscodePlaybackSession(ctx, id, localExec, dead); err != nil || !moved || !back.SameNode(dead) || back.MoveGen != 4 {
+		t.Fatalf("move from the API servers = %+v %v %v", back, moved, err)
 	}
 	if _, err := store.ClosePlaybackSession(ctx, id, nil); err != nil {
 		t.Fatal(err)

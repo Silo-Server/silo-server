@@ -153,13 +153,14 @@ func TestABSShareStoreDB(t *testing.T) {
 	if got, err := shares.GetShareSession(ctx, sess.ID); err != nil || got.CurrentTime != 42 || got.ShareID != s.ID || got.Duration != 100 {
 		t.Fatalf("GetShareSession = %+v, %v", got, err)
 	}
+	// A colliding session ID never overwrites an existing session row on another share.
 	moved := sess
 	moved.ShareID = again.ID
 	if err := shares.PutShareSession(ctx, moved); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := shares.GetShareSession(ctx, sess.ID); got.ShareID != again.ID || got.CurrentTime != 0 {
-		t.Fatalf("session after moving to another share = %+v", got)
+	if got, _ := shares.GetShareSession(ctx, sess.ID); got.ShareID != s.ID || got.CurrentTime != 42 {
+		t.Fatalf("session after colliding insert = %+v, want original share and progress intact", got)
 	}
 	if _, err := pool.Exec(ctx, `UPDATE abs_media_item_share_sessions SET updated_at = now() - interval '25 hours' WHERE id = $1`, sess.ID); err != nil {
 		t.Fatal(err)
