@@ -260,7 +260,10 @@ function SubtitleProviderTile({
     } catch {
       if (generation === loadGeneration.current) {
         setEditor(null);
-        setFeedback(t("web.admin.settings.providers.subtitles.loadFailed"));
+        // A save that landed stays reported: losing the reload after it must
+        // not read as the save itself failing.
+        const loadFailed = t("web.admin.settings.providers.subtitles.loadFailed");
+        setFeedback(status ? `${status} ${loadFailed}` : loadFailed);
       }
     } finally {
       if (generation === loadGeneration.current) setLoadingEditor(false);

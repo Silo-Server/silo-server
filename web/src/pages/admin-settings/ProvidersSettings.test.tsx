@@ -315,6 +315,52 @@ describe("ProvidersSettings", () => {
     );
   });
 
+  it("keeps reporting a confirmed save when the reload after it fails", async () => {
+    let reads = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof fetch>().mockImplementation(async () => {
+        reads += 1;
+        if (reads === 2) return new Response("upstream down", { status: 502 });
+        return new Response(
+          JSON.stringify({
+            provider_name: "subdl",
+            enabled: reads > 2,
+            has_api_key: reads > 2,
+            has_credentials: false,
+          }),
+          { headers: { "Content-Type": "application/json", ETag: `"v${reads}"` } },
+        );
+      }),
+    );
+    mocks.updateProvider.mockImplementation((_vars, options) =>
+      options.onSuccess({
+        saved_revision: "2",
+        local_apply: "applied",
+        local_applied_revision: "2",
+      }),
+    );
+    const user = userEvent.setup();
+    render(<ProvidersSettings />);
+    const panel = within(screen.getByRole("group", { name: "SubDL" }));
+    await user.click(panel.getByRole("button", { name: "Connect" }));
+    await waitFor(() => expect(panel.getByLabelText("API key")).toBeEnabled());
+    await user.type(panel.getByLabelText("API key"), "first-key");
+    await user.click(panel.getByRole("button", { name: "Save" }));
+
+    await waitFor(() =>
+      expect(panel.getByText(/Couldn’t load saved settings/)).toBeInTheDocument(),
+    );
+    expect(panel.getByText(/Settings saved and applied/)).toBeInTheDocument();
+    expect(panel.getByRole("button", { name: "Save" })).toBeDisabled();
+
+    await user.click(
+      panel.getByRole("button", { name: "Reload saved settings (discard changes)" }),
+    );
+    await waitFor(() => expect(panel.getByRole("button", { name: "Save" })).toBeEnabled());
+    expect(panel.getByRole("switch", { name: "Enable SubDL" })).toBeChecked();
+  });
+
   it("keeps a first-connected provider off when the admin switched it off", async () => {
     const user = userEvent.setup();
     render(<ProvidersSettings />);
