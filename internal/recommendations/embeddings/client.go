@@ -32,9 +32,10 @@ type ClientConfig struct {
 // Client calls an embeddings API (OpenAI-compatible or Gemini).
 type Client struct {
 	cfg ClientConfig
-	// apiKey replaces cfg.APIKey so a rotated provider key reaches later
-	// requests without rebuilding the client.
-	apiKey     atomic.Pointer[string]
+	// cred replaces cfg.ProviderID and cfg.APIKey so a rotated provider key
+	// reaches later requests without rebuilding the client, and usage is
+	// filed under the provider whose key served the request.
+	cred       atomic.Pointer[credential]
 	httpClient *http.Client
 	usage      usage.Recorder
 }
@@ -50,14 +51,19 @@ func NewClient(cfg ClientConfig) *Client {
 			return http.ErrUseLastResponse
 		}},
 	}
-	c.SetAPIKey(cfg.APIKey)
+	c.SetCredential(cfg.ProviderID, cfg.APIKey)
 	return c
 }
 
-// SetAPIKey replaces the key later Embed calls send. A call in flight keeps
-// the key it started with.
-func (c *Client) SetAPIKey(key string) {
-	c.apiKey.Store(&key)
+type credential struct {
+	providerID string
+	apiKey     string
+}
+
+// SetCredential replaces the provider and key later Embed calls use. A call
+// in flight keeps the ones it started with.
+func (c *Client) SetCredential(providerID, key string) {
+	c.cred.Store(&credential{providerID: providerID, apiKey: key})
 }
 
 // SetUsageRecorder installs the recorder every answered request reports to.
@@ -66,13 +72,15 @@ func (c *Client) SetUsageRecorder(r usage.Recorder) {
 	c.usage = r
 }
 
-// recordUsage files one answered request. Embedding models bill input only.
-func (c *Client) recordUsage(ctx context.Context, inputTokens int64) {
-	if c.usage == nil {
+// recordUsage files one 200 reply. Embedding models bill input only. Like
+// the chat client, a reply counts when Silo could use it or the provider
+// reported usage for it; a refusal inside a 200 bills nothing.
+func (c *Client) recordUsage(ctx context.Context, providerID string, inputTokens int64, usable bool) {
+	if c.usage == nil || (!usable && inputTokens == 0) {
 		return
 	}
 	c.usage.Record(ctx, usage.Usage{
-		ProviderID: c.cfg.ProviderID, Model: c.cfg.Model, Feature: usage.FeatureEmbeddings, InputTokens: inputTokens,
+		ProviderID: providerID, Model: c.cfg.Model, Feature: usage.FeatureEmbeddings, InputTokens: inputTokens,
 	})
 }
 
@@ -250,7 +258,8 @@ func (c *Client) embedOpenAI(ctx context.Context, texts []string) ([][]float32, 
 	if llm.HasAPIVersion(c.cfg.BaseURL) {
 		url = strings.TrimRight(c.cfg.BaseURL, "/") + "/embeddings"
 	}
-	apiKey := *c.apiKey.Load()
+	cred := *c.cred.Load()
+	apiKey := cred.apiKey
 
 	maxAttempts := 6
 	var resp *http.Response
@@ -323,7 +332,7 @@ func (c *Client) embedOpenAI(ctx context.Context, texts []string) ([][]float32, 
 
 	var embResp embeddingResponse
 	err = json.NewDecoder(resp.Body).Decode(&embResp)
-	c.recordUsage(ctx, embResp.Usage.PromptTokens)
+	c.recordUsage(ctx, cred.providerID, embResp.Usage.PromptTokens, err == nil && len(embResp.Data) == len(texts))
 	if err != nil {
 		return nil, fmt.Errorf("decode embedding response: %w", err)
 	}
@@ -370,7 +379,8 @@ func (c *Client) embedGemini(ctx context.Context, texts []string) ([][]float32, 
 	// The key travels in a header: a URL query parameter would surface in
 	// transport errors, which quote the request URL.
 	url := fmt.Sprintf("%s/v1beta/%s:batchEmbedContents", c.cfg.BaseURL, modelRef)
-	apiKey := *c.apiKey.Load()
+	cred := *c.cred.Load()
+	apiKey := cred.apiKey
 
 	maxAttempts := 6
 	var resp *http.Response
@@ -438,7 +448,7 @@ func (c *Client) embedGemini(ctx context.Context, texts []string) ([][]float32, 
 	var gresp geminiEmbedResponse
 	err = json.NewDecoder(resp.Body).Decode(&gresp)
 	// Older batchEmbedContents responses carry no usageMetadata and record 0.
-	c.recordUsage(ctx, gresp.UsageMetadata.PromptTokenCount)
+	c.recordUsage(ctx, cred.providerID, gresp.UsageMetadata.PromptTokenCount, err == nil && len(gresp.Embeddings) == len(texts))
 	if err != nil {
 		return nil, fmt.Errorf("decode gemini embedding response: %w", err)
 	}

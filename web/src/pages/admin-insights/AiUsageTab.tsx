@@ -216,13 +216,26 @@ export function AiUsageTab({ filters }: { filters: InsightsFilterState }) {
     );
   }
 
+  const showTrackingBanner =
+    data.tracking_since !== null && Date.parse(data.from) < Date.parse(data.tracking_since);
+  const trackingBanner = showTrackingBanner ? (
+    <InsightNoticeBanner
+      message={t("web.admin.insights.ai.trackingSince", {
+        since: formatShortCalendarDate(data.tracking_since?.slice(0, 10)),
+      })}
+    />
+  ) : null;
+
   if (data.summary.requests === 0) {
     return (
-      <Card className="surface-panel rounded-2xl border-0">
-        <CardContent className="py-10">
-          <ChartEmptyState message={t("web.admin.insights.ai.empty")} />
-        </CardContent>
-      </Card>
+      <div className="space-y-5">
+        {trackingBanner}
+        <Card className="surface-panel rounded-2xl border-0">
+          <CardContent className="py-10">
+            <ChartEmptyState message={t("web.admin.insights.ai.empty")} />
+          </CardContent>
+        </Card>
+      </div>
     );
   }
 
@@ -231,18 +244,10 @@ export function AiUsageTab({ filters }: { filters: InsightsFilterState }) {
   const topModel = data.models.find((m) => m.total_tokens > 0);
   const tokenShare = (tokens: number) =>
     summary.total_tokens > 0 ? tokens / summary.total_tokens : 0;
-  const showTrackingBanner =
-    data.tracking_since !== null && Date.parse(data.from) < Date.parse(data.tracking_since);
 
   return (
     <div {...insightRefreshProps(query.isPlaceholderData, "space-y-5")}>
-      {showTrackingBanner ? (
-        <InsightNoticeBanner
-          message={t("web.admin.insights.ai.trackingSince", {
-            since: formatShortCalendarDate(data.tracking_since?.slice(0, 10)),
-          })}
-        />
-      ) : null}
+      {trackingBanner}
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <InsightKpiCard

@@ -41,9 +41,9 @@ type Engine struct {
 	storeProvider userstore.UserStoreProvider
 	signals       *SignalReader
 	embClient     embedder
-	// embKeys swaps the embedding client's key on a config reload; nil when
+	// embKeys swaps the embedding client's provider and key on a config reload; nil when
 	// the client cannot change keys (test fakes).
-	embKeys interface{ SetAPIKey(string) }
+	embKeys interface{ SetCredential(providerID, key string) }
 	cfg     config.RecommendationsConfig
 	pool    *pgxpool.Pool
 	unrated access.UnratedContentPolicy
@@ -128,9 +128,9 @@ func NewEngine(
 	}
 }
 
-// ApplyEmbeddingCredential installs the key a reloaded configuration resolves
-// for the endpoint and model this engine runs, so rotating the provider's key
-// needs no restart. A configuration that moved embeddings to another endpoint
+// ApplyEmbeddingCredential installs the provider and key a reloaded
+// configuration resolves for the endpoint and model this engine runs, so
+// rotating the provider's key needs no restart. A configuration that moved embeddings to another endpoint
 // or model waits for the restart that applies it, so its key never reaches the
 // endpoint this engine still calls.
 func (e *Engine) ApplyEmbeddingCredential(cfg config.RecommendationsConfig) {
@@ -140,7 +140,7 @@ func (e *Engine) ApplyEmbeddingCredential(cfg config.RecommendationsConfig) {
 	if cfg.EmbeddingBaseURL != e.cfg.EmbeddingBaseURL || cfg.EmbeddingModel != e.cfg.EmbeddingModel {
 		return
 	}
-	e.embKeys.SetAPIKey(cfg.EmbeddingAuthToken)
+	e.embKeys.SetCredential(cfg.EmbeddingProviderID, cfg.EmbeddingAuthToken)
 }
 
 // embeddingConfigured reports whether an embedding provider and model are
