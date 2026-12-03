@@ -90,7 +90,7 @@ export interface paths {
     put?: never;
     /**
      * Link the network identity of this device (such as its Tailscale login) to the caller's account.
-     * @description Only a request that arrived through the network identity provider's own network address can link: the provider's plugin says who owns the device that sent it, and that identity is linked to this account after the account re-enters its local password, with the same rules as other linking except one: the account keeps its local password sign-in (audited). While the provider refuses the person at a re-check, that password is refused with not_permitted too, except for a break-glass account; an unavailable or unsupported answer keeps the refusal, which ends when the provider vouches for the person again or the network provider is turned off. listAuthProviders lists the provider, with the device owner's name, only to such a request. Answers 201 with the linked identity as listAccountIdentities shows it. Refusals, by problem type: 403 network_identity_required (the request did not come through that provider's network); 422 validation_failed at body.password (wrong local password); 409 local_password_required; 403 not_permitted (the provider refuses this device, for example a tagged device or one its policy leaves out); 403 permission_denied (the Silo account is disabled, or the caller is an API key or impersonation session); 409 identity_linked_elsewhere; 409 already_linked; 404 not_found (not an enabled network identity provider); 503 provider_unavailable. Spends the login rate-limit budget. getExternalSignInCapabilities reports network_sign_in.
+     * @description Only a request that arrived through the network identity provider's own network address can link: the provider's plugin says who owns the device that sent it, and that identity is linked to this account after the account re-enters its local password, with the same rules as other linking except one: the account keeps its local password sign-in (audited). While the provider refuses the person at a re-check, that password is refused with not_permitted too, except for a break-glass account; an unavailable or unsupported answer keeps the refusal, which ends when the provider vouches for the person again or the network provider is turned off. listAuthProviders lists the provider, with the device owner's name, only to such a request. Answers 201 with the linked identity as listAccountIdentities shows it. Its preflight is not granted and its answers carry no CORS headers, so a page on another origin can neither send it JSON nor read the answer. Refusals, by problem type: 403 permission_denied (the request's Sec-Fetch-Site names another site); 403 network_identity_required (the request did not come through that provider's network); 422 validation_failed at body.password (wrong local password); 409 local_password_required; 403 not_permitted (the provider refuses this device, for example a tagged device or one its policy leaves out); 403 permission_denied (the Silo account is disabled, or the caller is an API key or impersonation session); 409 identity_linked_elsewhere; 409 already_linked; 404 not_found (not an enabled network identity provider); 503 provider_unavailable. Spends the login rate-limit budget. getExternalSignInCapabilities reports network_sign_in.
      */
     post: operations["linkAccountIdentityWithNetwork"];
     delete?: never;
@@ -7224,7 +7224,7 @@ export interface paths {
     put?: never;
     /**
      * Sign in the owner of this device through a network identity provider and open a login session.
-     * @description For a network provider (mode network in listAuthProviders), such as the Tailscale network access plugin: the provider's network already knows who owns the device a request came from, so there is no password and no browser. Only a request that arrived through that provider's own network address can sign in; listAuthProviders lists the provider, with the owner's name, only to such a request. The provider's plugin is asked who the device belongs to, and the answer goes through the same account resolution as other providers: a linked account signs in, an unknown person gets a new account while the binding's account creation is on, and the provider may set the account's role. The session is re-checked with the provider like other provider sessions. Send an empty JSON object as the body. Refusals, by problem type: 403 network_identity_required (the request did not come through that provider's network); 403 not_permitted (the provider refuses this device, for example a tagged device or one its policy leaves out, or the account's OIDC or LDAP provider refuses the account); 403 account_required; 403 permission_denied (the account is disabled); 409 email_in_use or identity_linked_elsewhere; 404 not_found (not an enabled network provider); 429 rate_limited; 503 provider_unavailable. Spends the login rate-limit budget.
+     * @description For a network provider (mode network in listAuthProviders), such as the Tailscale network access plugin: the provider's network already knows who owns the device a request came from, so there is no password and no browser. Only a request that arrived through that provider's own network address can sign in; listAuthProviders lists the provider, with the owner's name, only to such a request. The provider's plugin is asked who the device belongs to, and the answer goes through the same account resolution as other providers: a linked account signs in, an unknown person gets a new account while the binding's account creation is on, and the provider may set the account's role. The session is re-checked with the provider like other provider sessions. Send an empty JSON object as the body. Its preflight is not granted and its answers carry no CORS headers, so a page on another origin can neither send it JSON nor read the answer: a page the person visits cannot sign their device in. Refusals, by problem type: 403 permission_denied (the request's Sec-Fetch-Site names another site); 403 network_identity_required (the request did not come through that provider's network); 403 not_permitted (the provider refuses this device, for example a tagged device or one its policy leaves out, or the account's OIDC or LDAP provider refuses the account); 403 account_required; 403 permission_denied (the account is disabled); 409 email_in_use or identity_linked_elsewhere; 404 not_found (not an enabled network provider); 429 rate_limited; 503 provider_unavailable. Spends the login rate-limit budget.
      */
     post: operations["signInWithNetworkIdentity"];
     delete?: never;
@@ -7524,7 +7524,10 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Create the first administrator account and open its session. */
+    /**
+     * Create the first administrator account and open its session.
+     * @description Its preflight is not granted and its answers carry no CORS headers, so a page on another origin can neither send it JSON nor read the answer. A request whose Sec-Fetch-Site names another site is refused with 403 permission_denied before anything else is judged, and a body whose media type is not JSON is refused with 415: a page someone visits cannot claim a server that has no administrator yet.
+     */
     post: operations["setupServer"];
     delete?: never;
     options?: never;
@@ -26795,7 +26798,7 @@ export interface components {
        */
       installation_id?: string;
       /**
-       * @description How the provider authenticates: credentials (login), oauth (the OAuth handshake) or network (signInWithNetworkIdentity: the provider's network says who owns the device; listed only to a request that arrived through that network). Clients ignore modes they do not know
+       * @description How the provider authenticates: credentials (login), oauth (the OAuth handshake) or network (signInWithNetworkIdentity: the provider's network says who owns the device; listed only to a request that arrived through that network, and never to a browser request from a page on another origin). Clients ignore modes they do not know
        * @example credentials
        */
       mode: string;
@@ -29195,6 +29198,8 @@ export interface components {
       audio_passthrough_codecs: string[];
       auth_header_refresh: boolean;
       containers: string[];
+      /** @description Dolby Vision Profile 8 base-layer compatibility ids this executor presents under client_dv8_base_layer_fallback_v1 (1 is HDR10, 4 is HLG, 2 is SDR), with no repeats. A source whose id is not listed does not take the claim; absent or empty keeps every standard id. Send it only to a server that advertises dv8_base_layer_compatibility_ids_v1. */
+      dv8_base_layer_compatibility_ids?: number[];
       enabled: boolean;
       failure_reason?: string;
       features: string[];
@@ -38217,6 +38222,11 @@ export interface components {
       item_limit: number;
       /** @description Empty, never null */
       items: components["schemas"]["CatalogItem"][];
+      /**
+       * @description The one library the section's filter names, when the viewer can open it. Absent when the filter names no library, several, or one outside the viewer's access. Send it as library_id when opening the section's cards, as a library page sends its own library, so catalog.scope_versions_to_library applies to them; see Library-scoped version lists in docs/catalog-api.md
+       * @example 1
+       */
+      library_id?: string;
       /** @example recently_added */
       section_type: string;
       /** @example Recently Added */
@@ -74455,7 +74465,7 @@ export interface operations {
         user_id?: number;
       };
       header: {
-        /** @description An http or https origin must match the configured public origin, the request origin, or a connected network access overlay origin. An absent, opaque (null), or non-web scheme origin, as packaged apps send, is accepted; the ticket still authorizes the socket. */
+        /** @description Any origin, or none, is accepted: the single-use ticket authorizes the socket, so a page on another origin, a packaged app's opaque (null) or app-scheme origin and a native client without one are treated alike. */
         Origin?: string;
         /** @description Offer silo.admin-logs.v2 followed by silo.ticket.<single-use-ticket>. */
         "Sec-WebSocket-Protocol": string;
@@ -108105,6 +108115,15 @@ export interface operations {
           "application/problem+json": components["schemas"]["Problem"];
         };
       };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
       /** @description Not Acceptable */
       406: {
         headers: {
@@ -126161,7 +126180,7 @@ export interface operations {
         channels?: string;
       };
       header: {
-        /** @description An http or https origin must match the configured public origin, the request origin, or a connected network access overlay origin. An absent, opaque (null), or non-web scheme origin, as packaged apps send, is accepted; the ticket still authorizes the socket. */
+        /** @description Any origin, or none, is accepted: the single-use ticket authorizes the socket, so a page on another origin, a packaged app's opaque (null) or app-scheme origin and a native client without one are treated alike. */
         Origin?: string;
         /** @description Offer silo.events.v2 followed by silo.ticket.<single-use-ticket>. */
         "Sec-WebSocket-Protocol": string;
@@ -144759,7 +144778,7 @@ export interface operations {
     parameters: {
       query?: never;
       header: {
-        /** @description An http or https origin must match the configured public origin, the request origin, or a connected network access overlay origin. An absent, opaque (null), or non-web scheme origin, as packaged apps send, is accepted; the ticket still authorizes the socket. */
+        /** @description Any origin, or none, is accepted: the single-use ticket authorizes the socket, so a page on another origin, a packaged app's opaque (null) or app-scheme origin and a native client without one are treated alike. */
         Origin?: string;
         /** @description Offer silo.playback-control.v2 followed by silo.ticket.<single-use-ticket>. */
         "Sec-WebSocket-Protocol": string;
@@ -166376,7 +166395,7 @@ export interface operations {
     parameters: {
       query?: never;
       header: {
-        /** @description An http or https origin must match the configured public origin, the request origin, or a connected network access overlay origin. An absent, opaque (null), or non-web scheme origin, as packaged apps send, is accepted; the ticket still authorizes the socket. */
+        /** @description Any origin, or none, is accepted: the single-use ticket authorizes the socket, so a page on another origin, a packaged app's opaque (null) or app-scheme origin and a native client without one are treated alike. */
         Origin?: string;
         /** @description Offer silo.room.v2 followed by silo.ticket.<single-use-ticket>. */
         "Sec-WebSocket-Protocol": string;

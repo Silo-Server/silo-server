@@ -573,6 +573,15 @@ compatibility surface: an item always plays from its full accessible version lis
 No client change is needed: the setting only changes what an existing `library_id`
 request returns.
 
+A `Section` whose filter names exactly one library the viewer can open carries
+that library as `library_id` (`listHomeSections`, `getHomeLayout`'s `included_sections`,
+`getHomeSectionItems`, and the library section reads). A client sends it as
+`library_id` when it opens one of the section's cards, so a Home row such as
+"Recently Added in Movies 4K" opens its titles in that library, as the library
+page does. A section over no library or several, such as Continue Watching or a
+Home row over every movie library, carries none, and its cards open without a
+library. So does a section whose one library is outside the viewer's access.
+
 The web app keeps the library on links from a series to its seasons and episodes,
 but not on Play links. An episode card whose list entry has no file keeps no library,
 so with the setting on, an episode the opened library has no file for opens with

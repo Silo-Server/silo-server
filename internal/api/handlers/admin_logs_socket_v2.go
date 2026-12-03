@@ -6,7 +6,6 @@ import (
 	"errors"
 	"net/http"
 	"strings"
-	"sync/atomic"
 	"time"
 
 	"github.com/gorilla/websocket"
@@ -22,9 +21,9 @@ import (
 // the web client puts in the URL and streams for as long as the connection
 // lives. The v2 handshake keeps the same plain-WebSocket path shape, filters
 // and frames, but admits the upgrade only with a single-use ticket offered as
-// a subprotocol, requires an effective administrator, matches the Origin to
-// the public origin, and bounds the connection's lifetime while rechecking the
-// login session, account and profile authority every 15 seconds.
+// a subprotocol, requires an effective administrator, and bounds the
+// connection's lifetime while rechecking the login session, account and
+// profile authority every 15 seconds.
 
 // AdminLogsSocketProtocol is the selected subprotocol; the credential travels
 // as the second offered subprotocol, silo.ticket.<ticket>.
@@ -36,20 +35,16 @@ const AdminLogsSocketProtocol = "silo.admin-logs.v2"
 var ErrAdminLogsSocketForbidden = errors.New("administrator authority required for the log stream")
 
 type AdminLogsSocketV2 struct {
-	Logs     *AdminLogsHandler
-	Tickets  *evt.SocketTicketStore
-	Validate EventsSocketValidator
-	// PublicOrigin is the configured external origin, never a forwarded header.
-	PublicOrigin   string
-	publicOrigin   atomic.Pointer[string]
-	overlayOrigins atomic.Pointer[OverlayOriginSource]
-	checkInterval  time.Duration
+	Logs          *AdminLogsHandler
+	Tickets       *evt.SocketTicketStore
+	Validate      EventsSocketValidator
+	checkInterval time.Duration
 }
 
 // NewAdminLogsSocketV2 reuses the events socket's ticket store shape and the
 // current account, session and viewer authorities.
-func NewAdminLogsSocketV2(logs *AdminLogsHandler, tickets *evt.SocketTicketStore, sessions eventsSessionValidator, users access.UserRepository, resolver apimw.ViewerResolver, actingAdmin apimw.ActingAdminDecider, publicURL string) *AdminLogsSocketV2 {
-	return &AdminLogsSocketV2{Logs: logs, Tickets: tickets, Validate: newSocketAuthorityValidator(sessions, users, resolver, actingAdmin), PublicOrigin: publicURL}
+func NewAdminLogsSocketV2(logs *AdminLogsHandler, tickets *evt.SocketTicketStore, sessions eventsSessionValidator, users access.UserRepository, resolver apimw.ViewerResolver, actingAdmin apimw.ActingAdminDecider) *AdminLogsSocketV2 {
+	return &AdminLogsSocketV2{Logs: logs, Tickets: tickets, Validate: newSocketAuthorityValidator(sessions, users, resolver, actingAdmin)}
 }
 
 // Available reports whether the handshake is served on this process.
@@ -91,10 +86,6 @@ func (h *AdminLogsSocketV2) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Method != http.MethodGet || r.ContentLength != 0 || len(r.TransferEncoding) != 0 || r.URL.Query().Has("token") || r.URL.Query().Has("ticket") {
 		http.Error(w, "invalid handshake", http.StatusBadRequest)
-		return
-	}
-	if !socketOriginAllowed(r, h.currentPublicOrigin(), overlayOriginsFrom(h.overlayOrigins.Load())) {
-		http.Error(w, "origin refused", http.StatusForbidden)
 		return
 	}
 	protocols := websocket.Subprotocols(r)
@@ -143,25 +134,5 @@ func (h *AdminLogsSocketV2) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		return err
 	})
-	h.Logs.serveLogStream(w, r.WithContext(ctx), websocket.Upgrader{Subprotocols: []string{AdminLogsSocketProtocol}, EnableCompression: true, CheckOrigin: func(r *http.Request) bool {
-		return socketOriginAllowed(r, h.currentPublicOrigin(), overlayOriginsFrom(h.overlayOrigins.Load()))
-	}})
-}
-
-func (h *AdminLogsSocketV2) currentPublicOrigin() string {
-	if origin := h.publicOrigin.Load(); origin != nil {
-		return *origin
-	}
-	return h.PublicOrigin
-}
-
-func (h *AdminLogsSocketV2) SetPublicOrigin(origin string) {
-	normalized := strings.TrimRight(origin, "/")
-	h.publicOrigin.Store(&normalized)
-}
-
-// SetOverlayOrigins installs the source of overlay origins accepted next to
-// the public origin.
-func (h *AdminLogsSocketV2) SetOverlayOrigins(source OverlayOriginSource) {
-	h.overlayOrigins.Store(&source)
+	h.Logs.serveLogStream(w, r.WithContext(ctx), websocket.Upgrader{Subprotocols: []string{AdminLogsSocketProtocol}, EnableCompression: true, CheckOrigin: acceptAnyOrigin})
 }

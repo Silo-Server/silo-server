@@ -228,14 +228,18 @@ export function ListRow({
   title,
   meta,
   trailing,
-  titleDir,
+  titleKind,
 }: {
   leading?: ReactNode;
   title: ReactNode;
   meta?: ReactNode;
   trailing?: ReactNode;
-  /** "auto" for a title that is a name in either script, such as a device name. */
-  titleDir?: "auto";
+  /**
+   * A title that can be in either script takes its own direction: "name" for
+   * a name such as a device name, "metadata" for a title from metadata, such
+   * as a movie's. Leave it unset for translated text.
+   */
+  titleKind?: "name" | "metadata";
 }) {
   return (
     <div className="border-border/50 flex items-center gap-3 border-t px-4 py-3 first:border-t-0 sm:px-5">
@@ -243,10 +247,11 @@ export function ListRow({
       <div className="min-w-0 flex-1">
         {/* On a phone a long title (a device name) wraps rather than being cut off. */}
         <div
-          dir={titleDir}
+          dir={titleKind ? "auto" : undefined}
           className={cn(
             "truncate text-sm font-medium max-lg:wrap-anywhere max-lg:whitespace-normal",
-            titleDir && "align-with-page w-fit max-w-full",
+            titleKind === "name" && "align-with-page w-fit max-w-full",
+            titleKind === "metadata" && "bidi-text",
           )}
         >
           {title}

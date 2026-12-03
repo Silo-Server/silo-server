@@ -238,6 +238,7 @@ var _ userstore.WatchedBatchWriter = (*interestTrackingStoreWithDevices)(nil)
 var _ userstore.VisibleHistoryAdder = (*interestTrackingStoreWithDevices)(nil)
 var _ userstore.HistoryVisibilityStore = (*interestTrackingStoreWithDevices)(nil)
 var _ userstore.ItemUserFlagStore = (*interestTrackingStore)(nil)
+var _ userstore.AudioPreferenceBatchReader = (*interestTrackingStore)(nil)
 var _ userstore.SeriesEpisodeRollupStore = (*interestTrackingStoreWithRollup)(nil)
 var _ userstore.SeriesEpisodeRollupStore = (*interestTrackingStoreWithDevicesAndRollup)(nil)
 var _ userstore.DeviceRegistry = (*interestTrackingStoreWithDevicesAndRollup)(nil)
@@ -666,6 +667,16 @@ func (s *interestTrackingStore) ItemUserFlags(ctx context.Context, profileID str
 		return nil, false, nil
 	}
 	return reader.ItemUserFlags(ctx, profileID, mediaItemIDs, playedIDs)
+}
+
+// ListAudioPreferences forwards the batched audio preference read, reporting
+// false when the backing store has none so callers read each preference.
+func (s *interestTrackingStore) ListAudioPreferences(ctx context.Context, profileID string, seriesIDs []string) (map[string]*userstore.AudioPreference, bool, error) {
+	reader, ok := s.UserStore.(userstore.AudioPreferenceBatchReader)
+	if !ok {
+		return nil, false, nil
+	}
+	return reader.ListAudioPreferences(ctx, profileID, seriesIDs)
 }
 
 func (s *interestTrackingStore) DeleteHistoryBySource(ctx context.Context, profileID string, mediaItemIDs []string, source userstore.WatchHistorySource) error {

@@ -16,7 +16,7 @@ import { numberText, useT } from "@/i18n";
 import { hasArabicScript } from "@/lib/direction";
 import { cn } from "@/lib/utils";
 import { ArtworkOverview } from "./ArtworkOverview";
-import { SeasonsEditor, type SeasonSectionRequest } from "./ItemSeasonsTab";
+import { SeasonsEditor } from "./ItemSeasonsTab";
 import { RefreshErrorNotice } from "./metadataControls";
 
 // Between the facts of a title line.
@@ -31,7 +31,6 @@ export function ItemWorkspace({
   id,
   closeButton,
   initialSeason,
-  openSeasonEditor = false,
   initialEpisodeId,
 }: {
   id: string;
@@ -39,8 +38,6 @@ export function ItemWorkspace({
   closeButton?: ReactNode;
   /** Opens on this season of a series, as Edit Metadata on a season page does. */
   initialSeason?: number;
-  /** With initialSeason, also opens that season's editor. */
-  openSeasonEditor?: boolean;
   /** With initialSeason, also opens this episode's editor. */
   initialEpisodeId?: string;
 }) {
@@ -59,12 +56,6 @@ export function ItemWorkspace({
   // to its season later does not open it again.
   const [pendingEpisode, setPendingEpisode] = useState(initialEpisodeId);
   const onSeasonChange = (n: number) => setSeasonParam(String(n));
-  // Each request object opens a section once; editors stay mounted across tabs.
-  const [seasonRequest, setSeasonRequest] = useState<SeasonSectionRequest | undefined>(
-    openSeasonEditor && initialSeason !== undefined
-      ? { season: initialSeason, section: "general" }
-      : undefined,
-  );
 
   if (isLoading && !item) {
     return (
@@ -155,8 +146,6 @@ export function ItemWorkspace({
               seriesId={item.content_id}
               seasonParam={seasonParam}
               onSeasonChange={onSeasonChange}
-              seasonRequest={seasonRequest}
-              onSeasonRequestDone={() => setSeasonRequest(undefined)}
               seriesImagesLocked={item.locked_fields?.includes(FIELD_IMAGES) ?? false}
               initialEpisodeId={pendingEpisode}
               onInitialEpisodeDone={() => setPendingEpisode(undefined)}

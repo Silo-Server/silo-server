@@ -8,10 +8,8 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"net/url"
 	"slices"
 	"strings"
-	"sync/atomic"
 	"time"
 
 	"github.com/gorilla/websocket"
@@ -19,7 +17,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/access"
 	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
 	"github.com/Silo-Server/silo-server/internal/auth"
-	"github.com/Silo-Server/silo-server/internal/clientip"
 	evt "github.com/Silo-Server/silo-server/internal/events"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
@@ -27,9 +24,6 @@ import (
 const eventsSchemeHTTP = "http"
 const eventsSchemeHTTPS = "https"
 const eventsAdminRole = "admin"
-
-// opaqueOrigin is the Origin a browser sends for a page with no web origin.
-const opaqueOrigin = "null"
 
 const EventsSocketProtocol = "silo.events.v2"
 const eventsTicketProtocolPrefix = "silo.ticket."
@@ -47,12 +41,8 @@ type EventsSocketV2 struct {
 	Validate EventsSocketValidator
 	// APIKeys binds an API-key ticket to the key's revision at mint. Without
 	// it API keys cannot mint.
-	APIKeys SocketAPIKeys
-	// PublicOrigin is the configured external origin, never a forwarded header.
-	PublicOrigin   string
-	publicOrigin   atomic.Pointer[string]
-	overlayOrigins atomic.Pointer[OverlayOriginSource]
-	checkInterval  time.Duration
+	APIKeys       SocketAPIKeys
+	checkInterval time.Duration
 }
 
 func (h *EventsSocketV2) Mint(ctx context.Context, identity evt.SocketIdentity) (string, error) {
@@ -103,10 +93,6 @@ func (h *EventsSocketV2) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// Proof travels only in the handshake protocols, never a URL or cookie.
 	if r.Method != http.MethodGet || r.ContentLength != 0 || len(r.TransferEncoding) != 0 || r.URL.Query().Has("token") || r.URL.Query().Has("ticket") {
 		http.Error(w, "invalid handshake", http.StatusBadRequest)
-		return
-	}
-	if !h.validOrigin(r) {
-		http.Error(w, "origin refused", http.StatusForbidden)
 		return
 	}
 	protocols := websocket.Subprotocols(r)
@@ -165,98 +151,15 @@ func (h *EventsSocketV2) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_, _, err := h.Validate(checkCtx, identity)
 		return err
 	})
-	h.Events.serveWebSocket(w, r.WithContext(ctx), claims, identity.ProfileID, websocket.Upgrader{Subprotocols: []string{EventsSocketProtocol}, CheckOrigin: h.validOrigin, EnableCompression: true}, accessChanged)
+	h.Events.serveWebSocket(w, r.WithContext(ctx), claims, identity.ProfileID, websocket.Upgrader{Subprotocols: []string{EventsSocketProtocol}, CheckOrigin: acceptAnyOrigin, EnableCompression: true}, accessChanged)
 }
 
-func (h *EventsSocketV2) validOrigin(r *http.Request) bool {
-	return socketOriginAllowed(r, h.currentPublicOrigin(), overlayOriginsFrom(h.overlayOrigins.Load()))
-}
-
-func (h *EventsSocketV2) currentPublicOrigin() string {
-	if origin := h.publicOrigin.Load(); origin != nil {
-		return *origin
-	}
-	return h.PublicOrigin
-}
-
-// SetPublicOrigin updates the browser origin accepted by new handshakes.
-func (h *EventsSocketV2) SetPublicOrigin(origin string) {
-	normalized := strings.TrimRight(origin, "/")
-	h.publicOrigin.Store(&normalized)
-}
-
-// SetOverlayOrigins installs the source of overlay origins (connected
-// network access providers on this host) accepted next to the public origin.
-func (h *EventsSocketV2) SetOverlayOrigins(source OverlayOriginSource) {
-	h.overlayOrigins.Store(&source)
-}
-
-// OverlayOriginSource lists the scheme://host[:port] origins of the network
-// access providers currently connected on this host. netaccess.StatusCache's
-// ConnectedOrigins is the production source; it is read per handshake so a
-// provider that connects or drops is reflected without a config reload.
-type OverlayOriginSource func() []string
-
-func overlayOriginsFrom(source *OverlayOriginSource) []string {
-	if source == nil || *source == nil {
-		return nil
-	}
-	return (*source)()
-}
-
-// socketOriginAllowed accepts no Origin, an opaque or non-http(s) app Origin,
-// or a browser Origin that matches the configured public origin, the request's
-// own scheme and host, or one of the overlay origins connected providers
-// report. The request's own origin stays accepted with a public origin
-// configured so a browser on a LAN address or IP:port can open the sockets of
-// the page it loaded. All are exact scheme and host
-// matches; forwarded host headers are never consulted here.
-func socketOriginAllowed(r *http.Request, publicOrigin string, overlayOrigins []string) bool {
-	origins := r.Header.Values("Origin")
-	if len(origins) == 0 {
-		return true
-	} // Native clients authenticate with the same proof.
-	if len(origins) != 1 {
-		return false
-	}
-	// Packaged TV and desktop apps load their pages from the device, so they
-	// send an opaque or non-web origin they cannot change. Like an originless
-	// native client, the ticket still authorizes them.
-	if origins[0] == opaqueOrigin {
-		return true
-	}
-	origin, err := url.Parse(origins[0])
-	if err != nil {
-		return false
-	}
-	// Requiring "scheme://" keeps a bare host:port, which parses with the host
-	// as its scheme, out of the app-scheme case.
-	if origin.Scheme != eventsSchemeHTTPS && origin.Scheme != eventsSchemeHTTP && strings.HasPrefix(origins[0], origin.Scheme+"://") {
-		return true
-	}
-	if origin.User != nil || origin.Host == "" || origin.Path != "" || origin.RawQuery != "" || origin.Fragment != "" || (origin.Scheme != eventsSchemeHTTPS && origin.Scheme != eventsSchemeHTTP) {
-		return false
-	}
-	if publicOrigin != "" && originMatches(origin, publicOrigin) {
-		return true
-	}
-	// An empty scheme means ambiguous proxy metadata; refuse the request's own
-	// origin rather than guess it.
-	if scheme := clientip.RequestScheme(r); scheme != "" && originMatches(origin, scheme+"://"+r.Host) {
-		return true
-	}
-	for _, overlay := range overlayOrigins {
-		if originMatches(origin, overlay) {
-			return true
-		}
-	}
-	return false
-}
-
-func originMatches(origin *url.URL, expected string) bool {
-	target, err := url.Parse(expected)
-	return err == nil && strings.EqualFold(origin.Host, target.Host) && strings.EqualFold(origin.Scheme, target.Scheme)
-}
+// acceptAnyOrigin is the CheckOrigin of every v2 socket. They authorize with a
+// single-use ticket in the handshake's subprotocols, never a cookie, and a page
+// on any origin may mint one with its own credential (docs/architecture/
+// api-contract.md, "Browser origins"). A nil CheckOrigin would restore
+// gorilla's same-host check.
+func acceptAnyOrigin(*http.Request) bool { return true }
 
 type eventsSessionValidator interface {
 	ActiveSession(context.Context, string, int) (auth.SessionAuthority, bool, error)
@@ -270,8 +173,8 @@ type SocketAPIKeys interface {
 // NewEventsSocketV2 reuses the current account, session and viewer
 // authorities, and with keys accepts tickets an admin:monitor:read API key
 // minted.
-func NewEventsSocketV2(events *EventsHandler, tickets *evt.SocketTicketStore, sessions eventsSessionValidator, users access.UserRepository, resolver apimw.ViewerResolver, actingAdmin apimw.ActingAdminDecider, keys SocketAPIKeys, publicURL string) *EventsSocketV2 {
-	h := &EventsSocketV2{Events: events, Tickets: tickets, APIKeys: keys, PublicOrigin: publicURL}
+func NewEventsSocketV2(events *EventsHandler, tickets *evt.SocketTicketStore, sessions eventsSessionValidator, users access.UserRepository, resolver apimw.ViewerResolver, actingAdmin apimw.ActingAdminDecider, keys SocketAPIKeys) *EventsSocketV2 {
+	h := &EventsSocketV2{Events: events, Tickets: tickets, APIKeys: keys}
 	h.Validate = bySocketCredential(newSocketAuthorityValidator(sessions, users, resolver, actingAdmin), newAPIKeySocketValidator(keys, users, resolver, actingAdmin))
 	return h
 }

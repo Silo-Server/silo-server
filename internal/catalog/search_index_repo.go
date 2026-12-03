@@ -273,18 +273,33 @@ func EnqueueSearchIndexUpserts(ctx context.Context, execer itemExecer, contentID
 	return NewSearchIndexEventRepository(nil).EnqueueUpserts(ctx, execer, contentIDs)
 }
 
+// EnqueueSearchIndexDelete queues the event for a title the caller removes.
+// Pass the transaction that writes the catalog change, so the event commits
+// with it: the sync task reconciles each named title against PostgreSQL, and an
+// event committed apart from its change can leave a stale document.
 func EnqueueSearchIndexDelete(ctx context.Context, execer itemExecer, contentID string) error {
 	return NewSearchIndexEventRepository(nil).EnqueueDelete(ctx, execer, contentID)
 }
 
+// EnqueueSearchIndexDeletes is EnqueueSearchIndexDelete for several titles; the
+// same rule holds: pass the transaction that writes the catalog change.
 func EnqueueSearchIndexDeletes(ctx context.Context, execer itemExecer, contentIDs []string) error {
 	return NewSearchIndexEventRepository(nil).EnqueueDeletes(ctx, execer, contentIDs)
 }
 
+// EnqueueSearchIndexRename queues the event for a title whose content ID
+// changes. Pass the transaction that writes the change, so the event commits
+// with it: the sync task reconciles the new and the previous title against
+// PostgreSQL, and an event committed apart from its change can leave a stale
+// document.
 func EnqueueSearchIndexRename(ctx context.Context, execer itemExecer, previousContentID, contentID string) error {
 	return NewSearchIndexEventRepository(nil).EnqueueRename(ctx, execer, previousContentID, contentID)
 }
 
+// ListPending returns up to limit ready pending events, oldest first. It orders
+// by the columns of idx_catalog_search_index_events_ready, so the read walks the
+// index to its first rows instead of passing every processed row of the primary
+// key.
 func (r *SearchIndexEventRepository) ListPending(ctx context.Context, provider string, limit int) ([]SearchIndexEvent, error) {
 	if r == nil || r.pool == nil || limit <= 0 {
 		return nil, nil
@@ -295,7 +310,7 @@ func (r *SearchIndexEventRepository) ListPending(ctx context.Context, provider s
 		WHERE provider = $1
 		  AND processed_at IS NULL
 		  AND available_at <= NOW()
-		ORDER BY id ASC
+		ORDER BY available_at ASC, id ASC
 		LIMIT $2
 	`, provider, limit)
 	if err != nil {
@@ -326,6 +341,80 @@ func (r *SearchIndexEventRepository) ListPending(ctx context.Context, provider s
 		return nil, err
 	}
 	return events, nil
+}
+
+// ListPendingForTitles returns up to limit pending upsert and delete events,
+// ready or backed off, whose content ID is one of contentIDs. It reads only what
+// a sync run merges: the ID, action and content IDs. Rename events are left out:
+// a rename merges into a run only when it is one of the run's own oldest ready
+// events. Events past limit stay pending for a later run. The result has no
+// order: an ORDER BY would make a reused generic plan walk the ready index and
+// test every row against the whole contentIDs array, or sort every matching row
+// before the first leaves. The result may include some of the run's own upsert
+// and delete anchors and leave others out. The caller skips the ones it gets by
+// ID and already holds the rest, so the statement has no parameter-sized filter
+// that a reused generic plan would scan once per row.
+func (r *SearchIndexEventRepository) ListPendingForTitles(ctx context.Context, provider string, contentIDs []string, limit int) ([]SearchIndexEvent, error) {
+	if r == nil || r.pool == nil || len(contentIDs) == 0 || limit <= 0 {
+		return nil, nil
+	}
+	rows, err := r.pool.Query(ctx, `
+		SELECT id, action, content_id, previous_content_id
+		FROM catalog_search_index_events
+		WHERE provider = $1
+		  AND processed_at IS NULL
+		  AND action <> 'rename'
+		  AND content_id = ANY($2::text[])
+		LIMIT $3
+	`, provider, contentIDs, limit)
+	if err != nil {
+		if isSearchIndexSchemaUnavailable(err) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	defer rows.Close()
+
+	var events []SearchIndexEvent
+	for rows.Next() {
+		event := SearchIndexEvent{Provider: provider}
+		if err := rows.Scan(&event.ID, &event.Action, &event.ContentID, &event.PreviousContentID); err != nil {
+			return nil, err
+		}
+		events = append(events, event)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return events, nil
+}
+
+// HasPending reports whether any event of provider is pending, backed-off ones
+// included. It answers the question PendingCount's `> 0` answers, without
+// counting every pending row. The statement reads the oldest pending row through
+// a scalar subquery, not EXISTS: PostgreSQL drops the ORDER BY and LIMIT inside
+// EXISTS and plans it for the first row, which picks a sequential scan once about
+// 7-9% of the table is pending, while the ORDER BY here can only be served by
+// idx_catalog_search_index_events_ready.
+func (r *SearchIndexEventRepository) HasPending(ctx context.Context, provider string) (bool, error) {
+	if r == nil || r.pool == nil {
+		return false, nil
+	}
+	var pending bool
+	err := r.pool.QueryRow(ctx, `
+		SELECT (
+			SELECT id
+			FROM catalog_search_index_events
+			WHERE provider = $1
+			  AND processed_at IS NULL
+			ORDER BY available_at, id
+			LIMIT 1
+		) IS NOT NULL
+	`, provider).Scan(&pending)
+	if isSearchIndexSchemaUnavailable(err) {
+		return false, nil
+	}
+	return pending, err
 }
 
 func (r *SearchIndexEventRepository) PendingCount(ctx context.Context, provider string) (int, error) {

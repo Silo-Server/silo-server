@@ -216,4 +216,10 @@ download execution fingerprint leaves `source_grant` out. See
 
 A start also names the playback session it serves: `playback_session_id`,
 `user_id`, `profile_id` and `media_file_id`. The node files its session record
-and stream telemetry under them; it verifies no stream token to learn them.
+and stream telemetry under them; it verifies no stream token to learn them. Once
+the node knows that playback session (from the start, or from the core's answer
+when it rebuilds a lost job), its FFmpeg lines and the job's lifecycle lines
+carry it as `playback_session_id`, so the admin logs filter by playback session
+finds them; FFmpeg lines name the job's own `session_id` as `transport_id` when
+it differs. A line logged before the node knows the session, such as a rebuild
+whose recipe the core could not supply, carries the job's `session_id`.

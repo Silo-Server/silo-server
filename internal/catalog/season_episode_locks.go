@@ -14,10 +14,7 @@ import (
 // The upsert assignments a refresh writes a season's or episode's own fields
 // through. They read the row's locks inside the write, because a refresh reads
 // the row long before it writes: an edit saved in between must still win.
-var (
-	seasonLockableAssignments  = lockedAssignments(seasonsTable, seasonLockedColumns)
-	episodeLockableAssignments = lockedAssignments(episodesTable, episodeLockedColumns)
-)
+var seasonLockableAssignments = lockedAssignments(seasonsTable, seasonLockedColumns)
 
 const (
 	seasonsTable  = "seasons"
@@ -86,9 +83,15 @@ var (
 
 func lockedAssignments(table string, columns []childLockedColumn) string {
 	return joinColumns(columns, ",\n", func(c childLockedColumn) string {
-		return fmt.Sprintf("%[1]s = CASE WHEN %[2]d = ANY(%[3]s.locked_fields) THEN %[3]s.%[1]s ELSE EXCLUDED.%[1]s END",
-			c.column, c.field, table)
+		return c.column + " = " + lockedExpression(table, c)
 	})
+}
+
+// lockedExpression is the value a refresh's conflict update gives c: the stored
+// value while the row locks the field, the incoming one otherwise.
+func lockedExpression(table string, c childLockedColumn) string {
+	return fmt.Sprintf("CASE WHEN %[2]d = ANY(%[3]s.locked_fields) THEN %[3]s.%[1]s ELSE EXCLUDED.%[1]s END",
+		c.column, c.field, table)
 }
 
 func joinColumns(columns []childLockedColumn, sep string, render func(childLockedColumn) string) string {
