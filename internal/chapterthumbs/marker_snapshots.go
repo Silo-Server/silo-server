@@ -63,7 +63,7 @@ func (s *Service) PrepareMarkerFile(ctx context.Context, file *models.MediaFile)
 			delete(s.markerSnapshots, id)
 		}
 	}
-	if len(s.markerSnapshots) >= markerSnapshotLimit {
+	if _, ok := s.markerSnapshots[file.ID]; !ok && len(s.markerSnapshots) >= markerSnapshotLimit {
 		var oldestID int
 		var oldest time.Time
 		for id, entry := range s.markerSnapshots {

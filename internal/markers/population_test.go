@@ -858,12 +858,16 @@ func TestPopulationOnDemandReadRereadsProvidersAfterWaiting(t *testing.T) {
 // An on_demand read whose overlay from memory is not the one this replica's
 // last pass published runs a pass, because only a pass notifies players and
 // prepares marker images. The selection and the stored markers can change
-// without changing the lookup identity. The pass takes its answers from
-// memory and publishes the new overlay, which later reads answer from memory.
+// without changing the lookup identity, and a worker can lose the ranges a
+// marker image needs. The pass takes its answers from memory and publishes
+// the new overlay, which later reads answer from memory.
 func TestPopulationOnDemandReadPublishesChangedOverlay(t *testing.T) {
 	for _, tc := range []struct {
-		name     string
-		change   func(map[string]ProviderConfig, *models.MediaFile, *populationRecorder)
+		name   string
+		change func(map[string]ProviderConfig, *models.MediaFile, *populationRecorder)
+		// images says the library prepares marker images from the start, and
+		// the file holds the image the first pass prepared.
+		images   bool
 		introEnd float64
 	}{
 		{name: "provider priority", introEnd: 40, change: func(configs map[string]ProviderConfig, _ *models.MediaFile, _ *populationRecorder) {
@@ -886,6 +890,12 @@ func TestPopulationOnDemandReadPublishesChangedOverlay(t *testing.T) {
 		{name: "marker images turned on", introEnd: 30, change: func(_ map[string]ProviderConfig, _ *models.MediaFile, store *populationRecorder) {
 			store.markerImages = true
 		}},
+		// A worker deferred the first pass's marker image because its replica
+		// no longer had that pass's ranges; the ranges and the inventory's
+		// identities are unchanged.
+		{name: "marker image range lost", images: true, introEnd: 30, change: func(_ map[string]ProviderConfig, file *models.MediaFile, _ *populationRecorder) {
+			file.MarkerThumbnails[0].ThumbnailLastError = models.MarkerSnapshotExpired
+		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			intro := func(end time.Duration) []Marker {
@@ -902,12 +912,20 @@ func TestPopulationOnDemandReadPublishesChangedOverlay(t *testing.T) {
 				"second": {Provider: "second", FetchEnabled: true, FetchPriority: 2},
 			}}
 			service.opts.Registry.UseConfigStore(config)
+			file := &models.MediaFile{ID: 1, Duration: 1000}
+			if tc.images {
+				store.markerImages = true
+				file.MarkerThumbnails = []models.MarkerThumbnail{{Kind: models.MarkerSegmentIntro, Identity: "intro"}}
+			}
 			var notified []float64
-			service.opts.Notify = func(_ context.Context, file *models.MediaFile) error {
-				notified = append(notified, *file.IntroEnd)
+			service.opts.Notify = func(_ context.Context, handed *models.MediaFile) error {
+				notified = append(notified, *handed.IntroEnd)
+				// Preparing the images lifts a deferral for a lost range.
+				for i := range file.MarkerThumbnails {
+					file.MarkerThumbnails[i].ThumbnailLastError = ""
+				}
 				return nil
 			}
-			file := &models.MediaFile{ID: 1, Duration: 1000}
 			read := func(want float64) {
 				t.Helper()
 				got, changed, err := service.Populate(t.Context(), file)

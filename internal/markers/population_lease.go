@@ -253,7 +253,8 @@ func (s *PopulationService) settled(ctx context.Context, file *models.MediaFile,
 // settledOverlay answers an on_demand read from this replica's memory when it
 // holds every provider's answer and they still make the overlay the last pass
 // handed off to players and marker images, with the file's library preparing
-// marker images, or not, as it did then. A pass adds its answers to memory
+// marker images, or not, as it did then, and no marker image waiting for a
+// range only a pass can supply again. A pass adds its answers to memory
 // together and only once it has checked them against the current settings and
 // file, so memory never holds an answer a pass would not show. Such a read
 // does not notify players: the pass that handed off the overlay already did,
@@ -292,7 +293,22 @@ func (s *PopulationService) settledOverlay(ctx context.Context, file *models.Med
 		// under the file lease.
 		return readAnswer{}, nil
 	}
+	if markerImages && markerImageRangesLost(file) {
+		// A marker image worker found no snapshot of the ranges the last pass
+		// prepared images for: this replica dropped it, or the worker ran on
+		// another replica. A pass prepares the images again, which stores the
+		// snapshot here and lifts the deferral.
+		return readAnswer{}, nil
+	}
 	return readAnswer{file: effective, changed: true, done: true}, nil
+}
+
+// markerImageRangesLost reports whether a worker deferred one of file's
+// stored marker images because no provider snapshot held its range.
+func markerImageRangesLost(file *models.MediaFile) bool {
+	return slices.ContainsFunc(file.MarkerThumbnails, func(image models.MarkerThumbnail) bool {
+		return image.ThumbnailLastError == models.MarkerSnapshotExpired
+	})
 }
 
 // overlay is the file an on_demand pass shows for results: the selected
