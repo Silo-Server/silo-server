@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -170,15 +171,16 @@ func TestGroupMappingRepeatFinishesApplicationDB(t *testing.T) {
 }
 
 // Saving rules that are on, adopting an account, and unpinning one commit
-// the re-check request with the change: a failure after the change commits
-// (here the request is refused) must not leave the change without it.
+// the re-check request with the change: when the request is refused, the
+// change fails with that error and neither it nor the request is stored.
 func TestGroupMappingRecheckRequestCommitsWithTheChangeDB(t *testing.T) {
 	env := newGroupMappingAdminEnv(t)
 	ctx, r := t.Context(), env.resolver
 	rules := []GroupMappingRule{{ProviderGroupID: "gold", AccessGroupID: env.gold}}
 	// refused runs change while writing the re-check request for userID
-	// fails, and reports whether the request was stored.
-	refused := func(userID int, change func() error) (bool, error) {
+	// fails, requires the change to fail with that refusal, and requires the
+	// request not to be stored.
+	refused := func(label string, userID int, change func() error) {
 		t.Helper()
 		if _, err := env.pool.Exec(ctx, `UPDATE plugin_auth_identities SET last_checked_at = NOW() WHERE plugin_installation_id = $1`, env.installationID); err != nil {
 			t.Fatal(err)
@@ -197,19 +199,24 @@ func TestGroupMappingRecheckRequestCommitsWithTheChangeDB(t *testing.T) {
 		t.Cleanup(drop)
 		changeErr := change()
 		drop()
+		if changeErr == nil || !strings.Contains(changeErr.Error(), "test: re-check request refused") {
+			t.Fatalf("%s: err %v, want the refused re-check request", label, changeErr)
+		}
 		var requested bool
 		if err := env.pool.QueryRow(ctx, `SELECT last_checked_at IS NULL FROM plugin_auth_identities WHERE user_id = $1 AND plugin_installation_id = $2`,
 			userID, env.installationID).Scan(&requested); err != nil {
 			t.Fatal(err)
 		}
-		return requested, changeErr
+		if requested {
+			t.Fatalf("%s: the re-check request was stored without the change", label)
+		}
 	}
 
 	before, err := r.GroupMapping(ctx, env.installationID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	requested, saveErr := refused(env.ada, func() error {
+	refused("save", env.ada, func() error {
 		_, err := r.SaveGroupMapping(ctx, env.installationID, env.write(before.Revision, true, rules...))
 		return err
 	})
@@ -217,8 +224,9 @@ func TestGroupMappingRecheckRequestCommitsWithTheChangeDB(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if committed := after.Revision != before.Revision; committed != requested || committed != (saveErr == nil) {
-		t.Fatalf("save: err %v, committed %v, re-check requested %v", saveErr, committed, requested)
+	if after.Revision != before.Revision || len(after.Rules) != len(before.Rules) {
+		t.Fatalf("save: the mapping changed without its re-check request: revision %d -> %d, %d rules -> %d",
+			before.Revision, after.Revision, len(before.Rules), len(after.Rules))
 	}
 
 	for _, tc := range []struct {
@@ -231,10 +239,9 @@ func TestGroupMappingRecheckRequestCommitsWithTheChangeDB(t *testing.T) {
 			return err
 		}},
 	} {
-		requested, changeErr := refused(env.cid, tc.change)
-		_, pinned := env.groupOf(t, env.cid)
-		if committed := !pinned; committed != requested || committed != (changeErr == nil) {
-			t.Fatalf("%s: err %v, unpinned %v, re-check requested %v", tc.name, changeErr, committed, requested)
+		refused(tc.name, env.cid, tc.change)
+		if _, pinned := env.groupOf(t, env.cid); !pinned {
+			t.Fatalf("%s: cid was unpinned without the re-check request", tc.name)
 		}
 	}
 }

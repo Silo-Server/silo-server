@@ -512,32 +512,35 @@ func TestProviderRecheckGroupAccessRefusalFallsBackDB(t *testing.T) {
 // group before the sign-in places the account, and the release finishes
 // before the sign-in commits (so it never saw the account), the account ends
 // in the new fallback group, as the release would have put it.
-func TestExternalSignInGroupAccessNewAccountDuringTurnOffDB(t *testing.T) {
-	env := newGroupAccessEnv(t, newExternalSignInEnv(t))
+// signInDuringMappingChange creates an account by signing in as identity
+// while an administrator's change to the mapping (an UPDATE of the mapping
+// row, with $1 the installation and args from $2) commits between the
+// sign-in's unlocked read of the mapping and its sync, and returns the
+// account's group.
+func (e *groupAccessEnv) signInDuringMappingChange(t *testing.T, identity ExternalIdentity, change string, args ...any) int64 {
+	t.Helper()
 	ctx := t.Context()
-	holder, err := env.pool.Begin(context.Background())
+	holder, err := e.pool.Begin(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = holder.Rollback(context.Background()) })
-	if _, err := holder.Exec(ctx, `SELECT 1 FROM plugin_auth_group_mappings WHERE plugin_installation_id = $1 FOR UPDATE`, env.installationID); err != nil {
+	if _, err := holder.Exec(ctx, `SELECT 1 FROM plugin_auth_group_mappings WHERE plugin_installation_id = $1 FOR UPDATE`, e.installationID); err != nil {
 		t.Fatal(err)
 	}
-	identity := env.identity("lee")
-	identity.GroupMembership = membershipOf("gold")
 	type result struct {
 		user *models.User
 		err  error
 	}
 	done := make(chan result, 1)
 	go func() {
-		user, _, err := env.resolver.Resolve(ctx, ResolveInput{InstallationID: env.installationID, AutoProvision: true, Identity: identity})
+		user, _, err := e.resolver.Resolve(ctx, ResolveInput{InstallationID: e.installationID, AutoProvision: true, Identity: identity})
 		done <- result{user, err}
 	}()
 	deadline := time.Now().Add(10 * time.Second)
 	for {
 		var waiting bool
-		if err := env.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+		if err := e.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity
 			WHERE wait_event_type = 'Lock' AND query LIKE '%plugin_auth_group_mappings m WHERE%FOR SHARE OF m%')`).Scan(&waiting); err != nil {
 			t.Fatal(err)
 		}
@@ -549,8 +552,7 @@ func TestExternalSignInGroupAccessNewAccountDuringTurnOffDB(t *testing.T) {
 		}
 		time.Sleep(20 * time.Millisecond) //nolint:forbidigo // polls pg_stat_activity until the sign-in waits for the mapping row.
 	}
-	if _, err := holder.Exec(ctx, `UPDATE plugin_auth_group_mappings SET state = 'off', fallback_access_group_id = $2, revision = revision + 1
-		WHERE plugin_installation_id = $1`, env.installationID, env.copper); err != nil {
+	if _, err := holder.Exec(ctx, change, append([]any{e.installationID}, args...)...); err != nil {
 		t.Fatal(err)
 	}
 	if err := holder.Commit(ctx); err != nil {
@@ -560,7 +562,94 @@ func TestExternalSignInGroupAccessNewAccountDuringTurnOffDB(t *testing.T) {
 	if got.err != nil {
 		t.Fatalf("sign in: %v", got.err)
 	}
-	if group, _ := env.groupOf(t, got.user.ID); group != env.copper {
+	group, _ := e.groupOf(t, got.user.ID)
+	return group
+}
+
+func TestExternalSignInGroupAccessNewAccountDuringTurnOffDB(t *testing.T) {
+	env := newGroupAccessEnv(t, newExternalSignInEnv(t))
+	identity := env.identity("lee")
+	identity.GroupMembership = membershipOf("gold")
+	if group := env.signInDuringMappingChange(t, identity, `UPDATE plugin_auth_group_mappings
+		SET state = 'off', fallback_access_group_id = $2, revision = revision + 1 WHERE plugin_installation_id = $1`, env.copper); group != env.copper {
 		t.Fatalf("new account group = %d, want the new fallback %d", group, env.copper)
+	}
+}
+
+// The sign-in reads the mapping as off, so it creates the account in the
+// server default; an administrator turns the rules on before its sync, and
+// the provider's groups come from another source than the rules'. The
+// account has no tier to keep, so it gets the fallback group.
+func TestExternalSignInGroupAccessNewAccountDuringTurnOnDB(t *testing.T) {
+	env := newGroupAccessEnv(t, newExternalSignInEnv(t))
+	if _, err := env.pool.Exec(t.Context(), `UPDATE plugin_auth_group_mappings SET state = 'off' WHERE plugin_installation_id = $1`, env.installationID); err != nil {
+		t.Fatal(err)
+	}
+	identity := env.identity("mo")
+	identity.GroupMembership = membershipOf("gold")
+	identity.GroupMembership.Source = "src-2"
+	if group := env.signInDuringMappingChange(t, identity, `UPDATE plugin_auth_group_mappings
+		SET state = 'on', revision = revision + 1 WHERE plugin_installation_id = $1`); group != env.fallback {
+		t.Fatalf("new account group = %d, want fallback %d", group, env.fallback)
+	}
+}
+
+// A provider turned off by a path that didn't release it is turned back on
+// while the scheduled pass finishes its release, and a sign-in holding the
+// mapping places an account in a tier. The pass must not turn the rules off
+// over that account.
+func TestGroupMappingFinishReleaseYieldsToReactivationDB(t *testing.T) {
+	env := newGroupAccessEnv(t, newExternalSignInEnv(t))
+	ctx := t.Context()
+	env.signInWith(t, "nia", membershipOf())
+	nia := env.identityRow(t, env.identity("nia").Subject).UserID
+	setBinding := func(enabled bool) {
+		t.Helper()
+		if _, err := env.pool.Exec(ctx, `UPDATE plugin_auth_bindings SET enabled = $2 WHERE plugin_installation_id = $1`, env.installationID, enabled); err != nil {
+			t.Fatal(err)
+		}
+	}
+	setBinding(false)
+	placement, err := env.pool.Begin(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = placement.Rollback(context.Background()) })
+	if _, err := placement.Exec(ctx, `SELECT 1 FROM plugin_auth_group_mappings WHERE plugin_installation_id = $1 FOR SHARE`, env.installationID); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- env.resolver.finishReleases(ctx) }()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		var waiting bool
+		if err := env.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+			WHERE wait_event_type = 'Lock' AND query LIKE '%plugin_auth_group_mappings gm%')`).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+		if waiting {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the release never waited for the placement")
+		}
+		time.Sleep(20 * time.Millisecond) //nolint:forbidigo // polls pg_stat_activity until the release waits for the mapping row.
+	}
+	setBinding(true)
+	if _, err := placement.Exec(ctx, `UPDATE users SET access_group_id = $2 WHERE id = $1`, nia, env.gold); err != nil {
+		t.Fatal(err)
+	}
+	if err := placement.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatalf("finish releases: %v", err)
+	}
+	var state string
+	if err := env.pool.QueryRow(ctx, `SELECT state FROM plugin_auth_group_mappings WHERE plugin_installation_id = $1`, env.installationID).Scan(&state); err != nil {
+		t.Fatal(err)
+	}
+	if group, _ := env.groupOf(t, nia); state != GroupMappingOn || group != env.gold {
+		t.Fatalf("mapping %s with nia in %d; want the rules still on and nia in gold %d", state, group, env.gold)
 	}
 }

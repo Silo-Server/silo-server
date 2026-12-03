@@ -167,9 +167,10 @@ type groupSyncInput struct {
 	// permitted). It no longer vouches for the person, so the account gets
 	// the fallback group whatever membership was recorded.
 	Refused bool
-	// CreatedInFallback: the sign-in created the account in the fallback
-	// group of the mapping it read without a lock (createAccount).
-	CreatedInFallback bool
+	// Created: the sign-in created the account. CreatedInFallback: it
+	// created it in the fallback group of the mapping it read without a lock
+	// (createAccount).
+	Created, CreatedInFallback bool
 }
 
 // groupMembershipRequired reports whether the identity's account takes its
@@ -279,7 +280,7 @@ func applyProviderAccessGroup(ctx context.Context, tx pgx.Tx, user *models.User,
 			// the provider creates meanwhile gets the current fallback group.
 			slog.WarnContext(ctx, "provider group source differs from the one the rules were written for; access groups are left as they are",
 				"component", "auth", auditInstallationID, in.InstallationID, auditUserID, user.ID)
-			if !in.CreatedInFallback {
+			if !in.Created {
 				return nil, nil, nil
 			}
 			decision.GroupID = m.FallbackGroupID
@@ -487,14 +488,32 @@ func (r *AccountResolver) placeAccount(ctx context.Context, installationID int, 
 
 // finishReleases turns off every mapping that releases (releasesSQL) none
 // of whose provider-managed accounts is still outside its fallback group.
+// It takes the mapping rows first and decides only for those in a later
+// statement, whose snapshot sees every placement that held a row (FOR
+// SHARE) and a provider turned back on before it: an UPDATE that waited for
+// those placements would decide from its older snapshot and could turn off
+// rules that had just placed an account in a tier.
 func (r *AccountResolver) finishReleases(ctx context.Context) error {
-	if _, err := r.pool.Exec(ctx, `UPDATE plugin_auth_group_mappings gm
-		SET state = 'off', revision = revision + 1, updated_at = NOW()
-		WHERE `+releasesSQL("gm")+` AND NOT EXISTS (
-			SELECT 1 FROM plugin_auth_identities i JOIN users u ON u.id = i.user_id
-			WHERE i.plugin_installation_id = gm.plugin_installation_id
-				AND u.role = 'user' AND NOT u.access_group_pinned
-				AND u.access_group_id IS DISTINCT FROM gm.fallback_access_group_id)`); err != nil {
+	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `SELECT gm.plugin_installation_id FROM plugin_auth_group_mappings gm
+			WHERE `+releasesSQL("gm")+` ORDER BY gm.plugin_installation_id FOR UPDATE OF gm`)
+		if err != nil {
+			return err
+		}
+		locked, err := pgx.CollectRows(rows, pgx.RowTo[int])
+		if err != nil || len(locked) == 0 {
+			return err
+		}
+		_, err = tx.Exec(ctx, `UPDATE plugin_auth_group_mappings gm
+			SET state = 'off', revision = revision + 1, updated_at = NOW()
+			WHERE gm.plugin_installation_id = ANY($1) AND `+releasesSQL("gm")+` AND NOT EXISTS (
+				SELECT 1 FROM plugin_auth_identities i JOIN users u ON u.id = i.user_id
+				WHERE i.plugin_installation_id = gm.plugin_installation_id
+					AND u.role = 'user' AND NOT u.access_group_pinned
+					AND u.access_group_id IS DISTINCT FROM gm.fallback_access_group_id)`, locked)
+		return err
+	})
+	if err != nil {
 		return fmt.Errorf("finishing provider releases: %w", err)
 	}
 	return nil

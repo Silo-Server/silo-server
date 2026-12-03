@@ -243,7 +243,9 @@ default. That read takes no lock; the sync re-reads the mapping FOR SHARE, and
 if the rules stopped assigning in between (turned off, or the provider
 disabled) it moves the new account to the mapping's current fallback group,
 where the release, which could not see the uncommitted account, puts every
-other one.
+other one. A new account also gets the fallback group when the rules can't
+place it because the provider's group source changed, even if the rules were
+turned on after that read.
 A change bumps the account's access policy revision, is audited, and notifies
 per-account caches after commit.
 
@@ -286,7 +288,9 @@ release or finished by the sweep, and a releasing mapping makes the hourly
 pass run. A mapping still `on` whose provider is no longer an enabled
 primary sign-in provider, because a path that doesn't release (declarative
 provisioning) or a failed release left it so, is released the same way by
-the sweep. Unlinking an account's identity at
+the sweep. Turning a released mapping off takes the mapping row first and
+decides in a later statement, so a placement that held the row, or a provider
+turned back on before that statement, keeps the rules on. Unlinking an account's identity at
 a mapped provider moves that account to the fallback group the same way.
 Pinned accounts keep their group throughout.
 
@@ -295,7 +299,10 @@ or fallback is refused, naming the plugin (409). A backup restore carries the
 mappings and rules but turns every mapping off, lists them in the restore
 report, and clears the carried membership snapshots. An account pinned on the
 live server stays pinned (a stricter flag). An administrator turns
-each mapping back on after checking it. Rolling the migration back first moves
+each mapping back on after checking it. Until then, unpinned accounts keep the
+groups the backup recorded, and uninstalling the provider while its mapping is
+off leaves them there; to move them to the fallback group first, an
+administrator turns the mapping on and then off, which releases it. Rolling the migration back first moves
 every unpinned user account linked to an installation whose mapping is `on`
 or `releasing` to that mapping's fallback group, so no provider-granted group
 outlives the tables that track it. Declarative provisioning doesn't

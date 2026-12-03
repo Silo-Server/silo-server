@@ -150,8 +150,10 @@ type resolution struct {
 	// scopeChanged: a provider rule moved the account to another access
 	// group, which changes the libraries it can see.
 	scopeChanged bool
+	// created: the sign-in created the account (createAccount).
+	created bool
 	// createdInFallback: the sign-in created the account in the group
-	// mapping's fallback group (createAccount).
+	// mapping's fallback group.
 	createdInFallback bool
 	audit             []auditEvent
 	// demo is demo mode as read before the transaction.
@@ -406,7 +408,7 @@ func (r *AccountResolver) syncAccessGroup(ctx context.Context, tx pgx.Tx, in Res
 	synced, event := syncProviderAccessGroup(ctx, tx, user, groupSyncInput{
 		InstallationID: in.InstallationID, IdentityID: out.identityID,
 		Fresh: in.Identity.GroupMembership, FreshSeq: in.AnswerFence, Method: "sign_in",
-		CreatedInFallback: out.createdInFallback})
+		Created: out.created, CreatedInFallback: out.createdInFallback})
 	if event != nil {
 		out.audit = append(out.audit, *event)
 	}
@@ -552,7 +554,7 @@ func (r *AccountResolver) createAccount(ctx context.Context, tx pgx.Tx, in Resol
 	if err != nil {
 		return nil, 0, err
 	}
-	out.createdInFallback = accessGroupID != nil
+	out.created, out.createdInFallback = true, accessGroupID != nil
 	password, err := randomPluginOnlyPassword()
 	if err != nil {
 		return nil, 0, fmt.Errorf("generate plugin-only password: %w", err)
