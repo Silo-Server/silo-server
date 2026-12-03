@@ -206,6 +206,15 @@ func TestPluginUninstallRefusedMovesNoAccountDB(t *testing.T) {
 	}
 
 	set(config.AuthLocalPasswordLoginSettingKey, "true")
+	// A save can turn the rules on after the uninstall checked them. The
+	// delete itself then refuses, so the cascade can't drop the mapping
+	// with its accounts still in their tiers.
+	if err := h.installations.DeleteThen(ctx, id, nil); !errors.Is(err, plugins.ErrInstallationBusy) {
+		t.Fatalf("delete with the rules on = %v, want ErrInstallationBusy", err)
+	}
+	if got := groupOf(); got != gold {
+		t.Fatalf("refused delete moved the account to %d, want it kept in %d", got, gold)
+	}
 	if err := h.DeleteAdminPluginInstallation(ctx, id); err != nil {
 		t.Fatalf("uninstall with password sign-in on = %v", err)
 	}

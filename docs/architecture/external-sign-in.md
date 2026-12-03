@@ -257,7 +257,9 @@ moves to the fallback group in its own short transaction, and the mapping
 goes to `off`. The delete of an uninstall removes the identities, so when the
 mapping is on or releasing, the uninstall first disables the installation the
 way a disable does (the sign-in guard refuses removing the last provider
-before any account moves), then releases, then deletes. A failed release
+before any account moves), then releases, then deletes. The delete refuses
+with "try again" if a save turned the rules back on in between; it reads the
+mapping under the installation row lock a save also takes. A failed release
 stops the uninstall with the installation disabled, and the sweep finishes
 the release. A release a crash interrupts is resumed by the next
 release or finished by the sweep, and a releasing mapping makes the hourly
