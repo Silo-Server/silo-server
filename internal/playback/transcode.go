@@ -71,6 +71,13 @@ type TranscodeOpts struct {
 	// frames. False, for an interlaced or unprobed source or a caller that
 	// predates the field, keeps the hardware deinterlacer.
 	SourceVideoProgressive bool
+	// SourceVideoWidth and SourceVideoHeight are the catalog's coded size of
+	// the source's first video track, or zero when unknown. A CUDA-decoded
+	// NVENC transcode ends its graph at the output size they give, so a
+	// mid-stream size or format change cannot reach the encoder (see
+	// pinNVENCOutputSize).
+	SourceVideoWidth  int
+	SourceVideoHeight int
 	// VideoRange is the HLS VIDEO-RANGE a copy remux's subtitle rendition
 	// variant names (CopyHLSVideoRange): "", PQ, or HLG.
 	VideoRange string
@@ -885,6 +892,15 @@ func SourceVideoTranscodeFacts(file *models.MediaFile) (codec, profile string, b
 	return codec, track.Profile, models.NormalizeVideoBitDepth(track.BitDepth, track.PixelFormat, track.Profile)
 }
 
+// SourceVideoDimensions returns the coded width and height of file's first
+// video track, or zeros when the catalog has none.
+func SourceVideoDimensions(file *models.MediaFile) (width, height int) {
+	if file == nil || len(file.VideoTracks) == 0 {
+		return 0, 0
+	}
+	return file.VideoTracks[0].Width, file.VideoTracks[0].Height
+}
+
 // SourceVideoProgressive reports whether file has a video track and its first
 // one is not flagged interlaced. See TranscodeOpts.SourceVideoProgressive.
 func SourceVideoProgressive(file *models.MediaFile) bool {
@@ -1580,16 +1596,6 @@ func videoPreset(opts TranscodeOpts, hwAccel string) string {
 	return "veryfast"
 }
 
-// nvencNoAutoscale stops FFmpeg appending its automatic scale filter to an
-// NVENC graph. Every NVENC graph ends in CUDA frames (scale_cuda or
-// hwupload_cuda). When the CUDA decoder replaces its frames context
-// mid-stream, FFmpeg rebuilds the graph and, to keep the first frame's size,
-// appends a software scale filter that cannot take CUDA frames; the transcode
-// then fails with "Error reinitializing filters!" at the same frame on every
-// restart. The graph already sets the output size. A software encode behind a
-// GPU graph downloads its frames first and keeps the automatic scale.
-const nvencNoAutoscale = "-noautoscale"
-
 // appendVideoArgs adds video codec arguments.
 func appendVideoArgs(args []string, opts TranscodeOpts) []string {
 	if opts.softwareEncode {
@@ -1638,14 +1644,14 @@ func appendVideoArgs(args []string, opts TranscodeOpts) []string {
 			args = append(args, "-qp", "28")
 		}
 	case opts.HWAccel == transcodeHWNVENC && codec == transcodeCodecH264:
-		args = append(args, "-c:v", "h264_nvenc", nvencNoAutoscale, "-rc:v", "vbr")
+		args = append(args, "-c:v", "h264_nvenc", "-rc:v", "vbr")
 		if hasBitrateCap {
 			args = appendCappedVBRArgs(args, opts.TargetBitrateKbps)
 		} else {
 			args = append(args, "-cq:v", "23", "-b:v", "0")
 		}
 	case opts.HWAccel == transcodeHWNVENC && codec == transcodeCodecHEVC:
-		args = append(args, "-c:v", "hevc_nvenc", nvencNoAutoscale, "-rc:v", "vbr")
+		args = append(args, "-c:v", "hevc_nvenc", "-rc:v", "vbr")
 		if hasBitrateCap {
 			args = appendCappedVBRArgs(args, opts.TargetBitrateKbps)
 		} else {
@@ -1764,12 +1770,14 @@ func appendVideoToolboxRateControl(args []string, opts TranscodeOpts) []string {
 // prepare builder must always produce identical filter chains (a fix landing
 // in only one of them silently ships wrong cached artifacts).
 func appendVideoFilterArgs(args []string, opts TranscodeOpts) []string {
-	if opts.ToneMapMode != "" {
-		return appendToneMapFilterArgs(args, opts)
-	}
 	start := len(args)
-	args = appendSDRVideoFilterArgs(args, opts)
-	return appendSDRDeinterlaceFilter(args, start, opts)
+	if opts.ToneMapMode != "" {
+		args = appendToneMapFilterArgs(args, opts)
+	} else {
+		args = appendSDRVideoFilterArgs(args, opts)
+		args = appendSDRDeinterlaceFilter(args, start, opts)
+	}
+	return pinNVENCOutputSize(args, start, opts)
 }
 
 // The FFmpeg options that carry a video filter graph.
