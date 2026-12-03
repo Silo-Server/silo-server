@@ -88160,6 +88160,12 @@
       "value": "Nem sikerült módosítani, hogy ki állítja be ezt a csoportot."
     }
   ],
+  "web.admin.users.detail.access.groupManagement.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült betölteni, hogy mi állítja be ezt a hozzáférési csoportot."
+    }
+  ],
   "web.admin.users.detail.access.groupManagement.managedByRule": [
     {
       "type": 0,
@@ -88242,6 +88248,12 @@
     {
       "type": 0,
       "value": " szolgáltató csoportszabályai nem módosítják."
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.retry": [
+    {
+      "type": 0,
+      "value": "Újra"
     }
   ],
   "web.admin.users.detail.access.groupManagement.sourceChanged": [

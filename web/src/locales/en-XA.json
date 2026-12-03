@@ -95956,6 +95956,12 @@
       "value": "⟦Çöûļđñ’ţ çĥåñĝé ŵĥö šéţš ţĥîš ĝŕöûþ.~~~~~~~~~~~~~~~⟧"
     }
   ],
+  "web.admin.users.detail.access.groupManagement.loadFailed": [
+    {
+      "type": 0,
+      "value": "⟦Çöûļđñ’ţ ļöåđ ŵĥåţ šéţš ţĥîš åççéšš ĝŕöûþ.~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
   "web.admin.users.detail.access.groupManagement.managedByRule": [
     {
       "type": 0,
@@ -96038,6 +96044,12 @@
     {
       "type": 0,
       "value": "’š ĝŕöûþ ŕûļéš ļéåṽé îţ åļöñé.~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.retry": [
+    {
+      "type": 0,
+      "value": "⟦Ţŕý åĝåîñ~~~~⟧"
     }
   ],
   "web.admin.users.detail.access.groupManagement.sourceChanged": [

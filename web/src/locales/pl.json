@@ -105074,6 +105074,12 @@
       "value": "Nie udało się zmienić tego, kto ustawia tę grupę."
     }
   ],
+  "web.admin.users.detail.access.groupManagement.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nie udało się wczytać informacji o tym, co ustawia tę grupę dostępu."
+    }
+  ],
   "web.admin.users.detail.access.groupManagement.managedByRule": [
     {
       "type": 0,
@@ -105156,6 +105162,12 @@
     {
       "type": 0,
       "value": " jej nie zmieniają."
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.retry": [
+    {
+      "type": 0,
+      "value": "Spróbuj ponownie"
     }
   ],
   "web.admin.users.detail.access.groupManagement.sourceChanged": [

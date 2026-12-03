@@ -104512,6 +104512,12 @@
       "value": "Nepodarilo sa zmeniť, kto nastavuje túto skupinu."
     }
   ],
+  "web.admin.users.detail.access.groupManagement.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nepodarilo sa načítať, čo nastavuje túto prístupovú skupinu."
+    }
+  ],
   "web.admin.users.detail.access.groupManagement.managedByRule": [
     {
       "type": 0,
@@ -104594,6 +104600,12 @@
     {
       "type": 0,
       "value": " nemenia."
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.retry": [
+    {
+      "type": 0,
+      "value": "Skúsiť znova"
     }
   ],
   "web.admin.users.detail.access.groupManagement.sourceChanged": [

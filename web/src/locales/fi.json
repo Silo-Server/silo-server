@@ -88372,6 +88372,12 @@
       "value": "Ryhmän asettajan vaihtaminen epäonnistui."
     }
   ],
+  "web.admin.users.detail.access.groupManagement.loadFailed": [
+    {
+      "type": 0,
+      "value": "Käyttöoikeusryhmän asettajan lataaminen epäonnistui."
+    }
+  ],
   "web.admin.users.detail.access.groupManagement.managedByRule": [
     {
       "type": 0,
@@ -88454,6 +88460,12 @@
     {
       "type": 0,
       "value": " ryhmäsäännöt eivät muuta sitä."
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.retry": [
+    {
+      "type": 0,
+      "value": "Yritä uudelleen"
     }
   ],
   "web.admin.users.detail.access.groupManagement.sourceChanged": [

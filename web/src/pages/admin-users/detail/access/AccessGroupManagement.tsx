@@ -14,7 +14,8 @@ import { authProviderLabel } from "@/lib/externalSignInAdmin";
 /**
  * Under an account's access group: whether a sign-in provider's group rules
  * set it, or an administrator keeps it, with the switch between the two.
- * Nothing shows for an account no mapped provider is linked to.
+ * Nothing shows for an account no mapped provider is linked to; a failed
+ * read shows an error with a retry rather than looking like one.
  */
 export function AccessGroupManagement({
   userId,
@@ -30,8 +31,27 @@ export function AccessGroupManagement({
   const setPinned = useSetAccessGroupPinned(userId);
   const installations = useAdminPluginInstallations();
   const [error, setError] = useState<string | null>(null);
-  const provider = state.data?.provider;
-  if (!state.data || !provider) return null;
+  if (!state.data) {
+    if (!state.isError) return null;
+    return (
+      <div className="mt-1 space-y-1 text-xs">
+        <p className="text-destructive" role="alert">
+          {t("web.admin.users.detail.access.groupManagement.loadFailed")}
+        </p>
+        <Button
+          variant="link"
+          size="sm"
+          className="h-auto p-0 text-xs"
+          disabled={state.isFetching}
+          onClick={() => void state.refetch()}
+        >
+          {t("web.admin.users.detail.access.groupManagement.retry")}
+        </Button>
+      </div>
+    );
+  }
+  const provider = state.data.provider;
+  if (!provider) return null;
 
   const installation = installations.data?.find(
     (candidate) => String(candidate.id) === provider.installation_id,

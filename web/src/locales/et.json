@@ -89068,6 +89068,12 @@
       "value": "Selle rühma määraja muutmine ebaõnnestus."
     }
   ],
+  "web.admin.users.detail.access.groupManagement.loadFailed": [
+    {
+      "type": 0,
+      "value": "Selle juurdepääsugrupi määraja laadimine ebaõnnestus."
+    }
+  ],
   "web.admin.users.detail.access.groupManagement.managedByRule": [
     {
       "type": 0,
@@ -89150,6 +89156,12 @@
     {
       "type": 0,
       "value": " rühmareeglid seda ei muuda."
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.retry": [
+    {
+      "type": 0,
+      "value": "Proovi uuesti"
     }
   ],
   "web.admin.users.detail.access.groupManagement.sourceChanged": [

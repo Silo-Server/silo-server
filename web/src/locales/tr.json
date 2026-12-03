@@ -87736,6 +87736,12 @@
       "value": "Bu grubu kimin belirleyeceği değiştirilemedi."
     }
   ],
+  "web.admin.users.detail.access.groupManagement.loadFailed": [
+    {
+      "type": 0,
+      "value": "Bu erişim grubunu neyin belirlediği yüklenemedi."
+    }
+  ],
   "web.admin.users.detail.access.groupManagement.managedByRule": [
     {
       "type": 1,
@@ -87806,6 +87812,12 @@
     {
       "type": 0,
       "value": " sağlayıcısının grup kuralları onu değiştirmez."
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.retry": [
+    {
+      "type": 0,
+      "value": "Yeniden dene"
     }
   ],
   "web.admin.users.detail.access.groupManagement.sourceChanged": [

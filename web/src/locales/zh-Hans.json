@@ -81267,6 +81267,12 @@
       "value": "无法更改此组的设置方。"
     }
   ],
+  "web.admin.users.detail.access.groupManagement.loadFailed": [
+    {
+      "type": 0,
+      "value": "无法加载此访问组的设置方。"
+    }
+  ],
   "web.admin.users.detail.access.groupManagement.managedByRule": [
     {
       "type": 0,
@@ -81341,6 +81347,12 @@
     {
       "type": 0,
       "value": "的组规则不会更改它。"
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.retry": [
+    {
+      "type": 0,
+      "value": "重试"
     }
   ],
   "web.admin.users.detail.access.groupManagement.sourceChanged": [

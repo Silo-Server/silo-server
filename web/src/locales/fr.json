@@ -95968,6 +95968,12 @@
       "value": "Impossible de changer qui définit ce groupe."
     }
   ],
+  "web.admin.users.detail.access.groupManagement.loadFailed": [
+    {
+      "type": 0,
+      "value": "Impossible de charger ce qui définit ce groupe d’accès."
+    }
+  ],
   "web.admin.users.detail.access.groupManagement.managedByRule": [
     {
       "type": 0,
@@ -96050,6 +96056,12 @@
     {
       "type": 0,
       "value": " n’y touchent donc pas."
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.retry": [
+    {
+      "type": 0,
+      "value": "Réessayer"
     }
   ],
   "web.admin.users.detail.access.groupManagement.sourceChanged": [

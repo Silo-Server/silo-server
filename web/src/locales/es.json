@@ -96244,6 +96244,12 @@
       "value": "No se pudo cambiar quién asigna este grupo."
     }
   ],
+  "web.admin.users.detail.access.groupManagement.loadFailed": [
+    {
+      "type": 0,
+      "value": "No se pudo cargar qué asigna este grupo de acceso."
+    }
+  ],
   "web.admin.users.detail.access.groupManagement.managedByRule": [
     {
       "type": 0,
@@ -96326,6 +96332,12 @@
     {
       "type": 0,
       "value": " no lo modifican."
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.retry": [
+    {
+      "type": 0,
+      "value": "Reintentar"
     }
   ],
   "web.admin.users.detail.access.groupManagement.sourceChanged": [

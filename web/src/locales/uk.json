@@ -104211,6 +104211,12 @@
       "value": "Не вдалося змінити, хто призначає цю групу."
     }
   ],
+  "web.admin.users.detail.access.groupManagement.loadFailed": [
+    {
+      "type": 0,
+      "value": "Не вдалося завантажити, хто призначає цю групу доступу."
+    }
+  ],
   "web.admin.users.detail.access.groupManagement.managedByRule": [
     {
       "type": 0,
@@ -104293,6 +104299,12 @@
     {
       "type": 0,
       "value": " її не змінюють."
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.retry": [
+    {
+      "type": 0,
+      "value": "Повторити спробу"
     }
   ],
   "web.admin.users.detail.access.groupManagement.sourceChanged": [

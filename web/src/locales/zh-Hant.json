@@ -81441,6 +81441,12 @@
       "value": "無法變更此群組的設定者。"
     }
   ],
+  "web.admin.users.detail.access.groupManagement.loadFailed": [
+    {
+      "type": 0,
+      "value": "無法載入此存取群組的設定來源。"
+    }
+  ],
   "web.admin.users.detail.access.groupManagement.managedByRule": [
     {
       "type": 0,
@@ -81515,6 +81521,12 @@
     {
       "type": 0,
       "value": " 的群組規則不會變更它。"
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.retry": [
+    {
+      "type": 0,
+      "value": "重試"
     }
   ],
   "web.admin.users.detail.access.groupManagement.sourceChanged": [

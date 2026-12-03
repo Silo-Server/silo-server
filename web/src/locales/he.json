@@ -95536,6 +95536,12 @@
       "value": "לא ניתן היה לשנות מי קובע את הקבוצה הזו."
     }
   ],
+  "web.admin.users.detail.access.groupManagement.loadFailed": [
+    {
+      "type": 0,
+      "value": "לא ניתן היה לטעון מה קובע את קבוצת הגישה הזו."
+    }
+  ],
   "web.admin.users.detail.access.groupManagement.managedByRule": [
     {
       "type": 0,
@@ -95618,6 +95624,12 @@
     {
       "type": 0,
       "value": " לא משנים אותה."
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.retry": [
+    {
+      "type": 0,
+      "value": "ניסיון חוזר"
     }
   ],
   "web.admin.users.detail.access.groupManagement.sourceChanged": [

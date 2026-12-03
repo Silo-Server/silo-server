@@ -80731,6 +80731,12 @@
       "value": "このグループの設定元を変更できませんでした。"
     }
   ],
+  "web.admin.users.detail.access.groupManagement.loadFailed": [
+    {
+      "type": 0,
+      "value": "このアクセスグループの設定元を読み込めませんでした。"
+    }
+  ],
   "web.admin.users.detail.access.groupManagement.managedByRule": [
     {
       "type": 1,
@@ -80801,6 +80807,12 @@
     {
       "type": 0,
       "value": "のグループルールでは変更されません。"
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.retry": [
+    {
+      "type": 0,
+      "value": "再試行"
     }
   ],
   "web.admin.users.detail.access.groupManagement.sourceChanged": [

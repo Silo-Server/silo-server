@@ -104275,6 +104275,12 @@
       "value": "Ni bilo mogoče spremeniti, kdo nastavlja to skupino."
     }
   ],
+  "web.admin.users.detail.access.groupManagement.loadFailed": [
+    {
+      "type": 0,
+      "value": "Ni bilo mogoče naložiti, kaj nastavlja to skupino za dostop."
+    }
+  ],
   "web.admin.users.detail.access.groupManagement.managedByRule": [
     {
       "type": 0,
@@ -104357,6 +104363,12 @@
     {
       "type": 0,
       "value": " ne spreminjajo."
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.retry": [
+    {
+      "type": 0,
+      "value": "Poskusi znova"
     }
   ],
   "web.admin.users.detail.access.groupManagement.sourceChanged": [

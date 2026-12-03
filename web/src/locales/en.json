@@ -88420,6 +88420,12 @@
       "value": "Couldn’t change who sets this group."
     }
   ],
+  "web.admin.users.detail.access.groupManagement.loadFailed": [
+    {
+      "type": 0,
+      "value": "Couldn’t load what sets this access group."
+    }
+  ],
   "web.admin.users.detail.access.groupManagement.managedByRule": [
     {
       "type": 0,
@@ -88494,6 +88500,12 @@
     {
       "type": 0,
       "value": "’s group rules leave it alone."
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.retry": [
+    {
+      "type": 0,
+      "value": "Try again"
     }
   ],
   "web.admin.users.detail.access.groupManagement.sourceChanged": [

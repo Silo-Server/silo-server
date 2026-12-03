@@ -96368,6 +96368,12 @@
       "value": "Nije moguće promijeniti tko postavlja ovu grupu."
     }
   ],
+  "web.admin.users.detail.access.groupManagement.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nije moguće učitati što postavlja ovu grupu pristupa."
+    }
+  ],
   "web.admin.users.detail.access.groupManagement.managedByRule": [
     {
       "type": 0,
@@ -96450,6 +96456,12 @@
     {
       "type": 0,
       "value": " ne mijenjaju."
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.retry": [
+    {
+      "type": 0,
+      "value": "Pokušaj ponovno"
     }
   ],
   "web.admin.users.detail.access.groupManagement.sourceChanged": [

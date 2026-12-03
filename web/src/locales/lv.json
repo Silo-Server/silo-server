@@ -97499,6 +97499,12 @@
       "value": "Neizdevās mainīt, kas iestata šo grupu."
     }
   ],
+  "web.admin.users.detail.access.groupManagement.loadFailed": [
+    {
+      "type": 0,
+      "value": "Neizdevās ielādēt, kas iestata šo piekļuves grupu."
+    }
+  ],
   "web.admin.users.detail.access.groupManagement.managedByRule": [
     {
       "type": 0,
@@ -97581,6 +97587,12 @@
     {
       "type": 0,
       "value": " grupu noteikumi to nemaina."
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.retry": [
+    {
+      "type": 0,
+      "value": "Mēģināt vēlreiz"
     }
   ],
   "web.admin.users.detail.access.groupManagement.sourceChanged": [

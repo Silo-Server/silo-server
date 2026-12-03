@@ -105349,6 +105349,12 @@
       "value": "Не удалось изменить, кто назначает эту группу."
     }
   ],
+  "web.admin.users.detail.access.groupManagement.loadFailed": [
+    {
+      "type": 0,
+      "value": "Не удалось загрузить, кто назначает эту группу доступа."
+    }
+  ],
   "web.admin.users.detail.access.groupManagement.managedByRule": [
     {
       "type": 0,
@@ -105431,6 +105437,12 @@
     {
       "type": 0,
       "value": "» её не меняют."
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.retry": [
+    {
+      "type": 0,
+      "value": "Повторить"
     }
   ],
   "web.admin.users.detail.access.groupManagement.sourceChanged": [

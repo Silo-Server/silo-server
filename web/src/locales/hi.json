@@ -88068,6 +88068,12 @@
       "value": "यह ग्रुप कौन सेट करता है, यह बदला नहीं जा सका।"
     }
   ],
+  "web.admin.users.detail.access.groupManagement.loadFailed": [
+    {
+      "type": 0,
+      "value": "यह ऐक्सेस ग्रुप कौन सेट करता है, यह लोड नहीं किया जा सका।"
+    }
+  ],
   "web.admin.users.detail.access.groupManagement.managedByRule": [
     {
       "type": 1,
@@ -88138,6 +88144,12 @@
     {
       "type": 0,
       "value": " के ग्रुप नियम इसे नहीं बदलते।"
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.retry": [
+    {
+      "type": 0,
+      "value": "फिर से कोशिश करें"
     }
   ],
   "web.admin.users.detail.access.groupManagement.sourceChanged": [

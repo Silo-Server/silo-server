@@ -88068,6 +88068,12 @@
       "value": "Kan niet wijzigen wie deze groep instelt."
     }
   ],
+  "web.admin.users.detail.access.groupManagement.loadFailed": [
+    {
+      "type": 0,
+      "value": "Kan niet laden wat deze toegangsgroep instelt."
+    }
+  ],
   "web.admin.users.detail.access.groupManagement.managedByRule": [
     {
       "type": 0,
@@ -88150,6 +88156,12 @@
     {
       "type": 0,
       "value": " laten hem ongemoeid."
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.retry": [
+    {
+      "type": 0,
+      "value": "Opnieuw proberen"
     }
   ],
   "web.admin.users.detail.access.groupManagement.sourceChanged": [

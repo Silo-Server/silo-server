@@ -92840,6 +92840,12 @@
       "value": "\u200F\u202ECouldn’t change who sets this group.\u202C"
     }
   ],
+  "web.admin.users.detail.access.groupManagement.loadFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t load what sets this access group.\u202C"
+    }
+  ],
   "web.admin.users.detail.access.groupManagement.managedByRule": [
     {
       "type": 0,
@@ -92922,6 +92928,12 @@
     {
       "type": 0,
       "value": "\u202E’s group rules leave it alone.\u202C"
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.retry": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETry again\u202C"
     }
   ],
   "web.admin.users.detail.access.groupManagement.sourceChanged": [

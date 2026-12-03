@@ -80643,6 +80643,12 @@
       "value": "Tidak dapat mengubah pihak yang menetapkan grup ini."
     }
   ],
+  "web.admin.users.detail.access.groupManagement.loadFailed": [
+    {
+      "type": 0,
+      "value": "Tidak dapat memuat pihak yang menetapkan grup akses ini."
+    }
+  ],
   "web.admin.users.detail.access.groupManagement.managedByRule": [
     {
       "type": 0,
@@ -80725,6 +80731,12 @@
     {
       "type": 0,
       "value": " tidak mengubahnya."
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.retry": [
+    {
+      "type": 0,
+      "value": "Coba lagi"
     }
   ],
   "web.admin.users.detail.access.groupManagement.sourceChanged": [

@@ -88344,6 +88344,12 @@
       "value": "Kunne ikke ændre, hvem der angiver denne gruppe."
     }
   ],
+  "web.admin.users.detail.access.groupManagement.loadFailed": [
+    {
+      "type": 0,
+      "value": "Kunne ikke indlæse, hvad der angiver denne adgangsgruppe."
+    }
+  ],
   "web.admin.users.detail.access.groupManagement.managedByRule": [
     {
       "type": 0,
@@ -88426,6 +88432,12 @@
     {
       "type": 0,
       "value": " lader den være."
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.retry": [
+    {
+      "type": 0,
+      "value": "Prøv igen"
     }
   ],
   "web.admin.users.detail.access.groupManagement.sourceChanged": [

@@ -88740,6 +88740,12 @@
       "value": "Không thể thay đổi bên đặt nhóm này."
     }
   ],
+  "web.admin.users.detail.access.groupManagement.loadFailed": [
+    {
+      "type": 0,
+      "value": "Không thể tải thông tin bên đặt nhóm truy cập này."
+    }
+  ],
   "web.admin.users.detail.access.groupManagement.managedByRule": [
     {
       "type": 0,
@@ -88822,6 +88828,12 @@
     {
       "type": 0,
       "value": " không thay đổi nhóm."
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.retry": [
+    {
+      "type": 0,
+      "value": "Thử lại"
     }
   ],
   "web.admin.users.detail.access.groupManagement.sourceChanged": [

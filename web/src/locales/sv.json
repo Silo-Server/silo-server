@@ -88292,6 +88292,12 @@
       "value": "Det gick inte att ändra vem som anger den här gruppen."
     }
   ],
+  "web.admin.users.detail.access.groupManagement.loadFailed": [
+    {
+      "type": 0,
+      "value": "Det gick inte att läsa in vad som anger den här åtkomstgruppen."
+    }
+  ],
   "web.admin.users.detail.access.groupManagement.managedByRule": [
     {
       "type": 0,
@@ -88374,6 +88380,12 @@
     {
       "type": 0,
       "value": " lämnar den orörd."
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.retry": [
+    {
+      "type": 0,
+      "value": "Försök igen"
     }
   ],
   "web.admin.users.detail.access.groupManagement.sourceChanged": [

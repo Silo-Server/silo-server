@@ -96384,6 +96384,12 @@
       "value": "No s’ha pogut canviar qui defineix aquest grup."
     }
   ],
+  "web.admin.users.detail.access.groupManagement.loadFailed": [
+    {
+      "type": 0,
+      "value": "No s’ha pogut carregar què defineix aquest grup d’accés."
+    }
+  ],
   "web.admin.users.detail.access.groupManagement.managedByRule": [
     {
       "type": 0,
@@ -96466,6 +96472,12 @@
     {
       "type": 0,
       "value": " no el modifiquen."
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.retry": [
+    {
+      "type": 0,
+      "value": "Torna-ho a provar"
     }
   ],
   "web.admin.users.detail.access.groupManagement.sourceChanged": [

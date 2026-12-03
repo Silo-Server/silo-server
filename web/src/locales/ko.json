@@ -81167,6 +81167,12 @@
       "value": "이 그룹을 지정하는 주체를 변경할 수 없어요."
     }
   ],
+  "web.admin.users.detail.access.groupManagement.loadFailed": [
+    {
+      "type": 0,
+      "value": "이 액세스 그룹을 지정하는 주체를 불러올 수 없어요."
+    }
+  ],
   "web.admin.users.detail.access.groupManagement.managedByRule": [
     {
       "type": 1,
@@ -81237,6 +81243,12 @@
     {
       "type": 0,
       "value": " 제공자의 그룹 규칙이 변경하지 않아요."
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.retry": [
+    {
+      "type": 0,
+      "value": "다시 시도"
     }
   ],
   "web.admin.users.detail.access.groupManagement.sourceChanged": [

@@ -88672,6 +88672,12 @@
       "value": "Не можа да се промени кой задава тази група."
     }
   ],
+  "web.admin.users.detail.access.groupManagement.loadFailed": [
+    {
+      "type": 0,
+      "value": "Не можа да се зареди какво задава тази група за достъп."
+    }
+  ],
   "web.admin.users.detail.access.groupManagement.managedByRule": [
     {
       "type": 0,
@@ -88754,6 +88760,12 @@
     {
       "type": 0,
       "value": " не я променят."
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.retry": [
+    {
+      "type": 0,
+      "value": "Нов опит"
     }
   ],
   "web.admin.users.detail.access.groupManagement.sourceChanged": [

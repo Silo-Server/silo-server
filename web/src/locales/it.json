@@ -96152,6 +96152,12 @@
       "value": "Impossibile cambiare chi imposta questo gruppo."
     }
   ],
+  "web.admin.users.detail.access.groupManagement.loadFailed": [
+    {
+      "type": 0,
+      "value": "Impossibile caricare chi imposta questo gruppo di accesso."
+    }
+  ],
   "web.admin.users.detail.access.groupManagement.managedByRule": [
     {
       "type": 0,
@@ -96234,6 +96240,12 @@
     {
       "type": 0,
       "value": " non lo modificano."
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.retry": [
+    {
+      "type": 0,
+      "value": "Riprova"
     }
   ],
   "web.admin.users.detail.access.groupManagement.sourceChanged": [

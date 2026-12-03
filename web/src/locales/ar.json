@@ -117824,6 +117824,12 @@
       "value": "تعذّر تغيير الجهة التي تعيّن هذه المجموعة."
     }
   ],
+  "web.admin.users.detail.access.groupManagement.loadFailed": [
+    {
+      "type": 0,
+      "value": "تعذّر تحميل الجهة التي تعيّن مجموعة الوصول هذه."
+    }
+  ],
   "web.admin.users.detail.access.groupManagement.managedByRule": [
     {
       "type": 0,
@@ -117906,6 +117912,12 @@
     {
       "type": 0,
       "value": "."
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.retry": [
+    {
+      "type": 0,
+      "value": "إعادة المحاولة"
     }
   ],
   "web.admin.users.detail.access.groupManagement.sourceChanged": [

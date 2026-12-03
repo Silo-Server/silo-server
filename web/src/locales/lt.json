@@ -105259,6 +105259,12 @@
       "value": "Nepavyko pakeisti, kas nustato šią grupę."
     }
   ],
+  "web.admin.users.detail.access.groupManagement.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nepavyko įkelti, kas nustato šią prieigos grupę."
+    }
+  ],
   "web.admin.users.detail.access.groupManagement.managedByRule": [
     {
       "type": 0,
@@ -105341,6 +105347,12 @@
     {
       "type": 0,
       "value": "“ grupių taisyklės jos nekeičia."
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.retry": [
+    {
+      "type": 0,
+      "value": "Bandyti dar kartą"
     }
   ],
   "web.admin.users.detail.access.groupManagement.sourceChanged": [
