@@ -211,8 +211,9 @@ starve a slow tracker's sync.
   before a create is confirmed, the attempt is settled first and the issue is
   filed again from the report that is first now, and the attempt is recorded
   only while its source report still exists, so a withdrawn report's words
-  aren't sent afterwards. A withdrawal that lands while a create carrying
-  them is already on its way can't recall it, as with any call in flight. A
+  aren't sent afterwards. A withdrawal that lands after the attempt is
+  recorded can't stop that create, whether or not its call has started, as
+  with any call in flight. A
   category the plugin doesn't declare
   (`IssueTrackerDescriptor.categories`) stays in Silo: intake gives such an
   issue no connection, from the copy of what the plugin declares kept on the
