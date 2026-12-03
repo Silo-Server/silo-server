@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"math"
 	"net/http"
 	"strconv"
 	"strings"
@@ -116,7 +117,7 @@ func jsNumber(raw json.RawMessage) (float64, bool) {
 	switch jsTypeOf(raw) {
 	case jsTypeNumber:
 		f, err := strconv.ParseFloat(string(bytes.TrimSpace(raw)), 64)
-		return f, err == nil
+		return f, err == nil && !math.IsNaN(f) && !math.IsInf(f, 0)
 	case jsTypeBoolean:
 		if jsTruthy(raw) {
 			return 1, true
@@ -129,7 +130,7 @@ func jsNumber(raw json.RawMessage) (float64, bool) {
 			return 0, true
 		}
 		f, err := strconv.ParseFloat(s, 64)
-		return f, err == nil
+		return f, err == nil && !math.IsNaN(f) && !math.IsInf(f, 0)
 	}
 	return 0, false
 }

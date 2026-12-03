@@ -2,17 +2,24 @@ package audiobooks
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io"
 	"log/slog"
+	"net/http"
+	"strings"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/artworkurl"
 	"github.com/Silo-Server/silo-server/internal/audiobooks/abs"
 	"github.com/Silo-Server/silo-server/internal/audiobooks/abssocket"
 	"github.com/Silo-Server/silo-server/internal/auth"
+	"github.com/Silo-Server/silo-server/internal/blobstore"
 	"github.com/Silo-Server/silo-server/internal/cache"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/events"
 	"github.com/Silo-Server/silo-server/internal/metadata"
+	"github.com/Silo-Server/silo-server/internal/netguard"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/ratelimit"
 	"github.com/Silo-Server/silo-server/internal/recommendations"
@@ -71,6 +78,8 @@ type ABSHandlerDeps struct {
 	// that ABS clients can fetch. Optional; when nil, /api/items/{id}/cover
 	// 404s rather than redirecting to an unreachable storage path.
 	Detail        *catalog.DetailService
+	ArtworkStore  blobstore.Store
+	ArtworkSigner *artworkurl.Signer
 	SessionMgr    *playback.SessionManager
 	SessionSyncer abs.PlaybackSessionSyncer
 	// APIKeys lets Silo API keys sign in as ABS bearers and backs the ABS
@@ -223,6 +232,7 @@ func (s *Service) BuildABSHandler(deps ABSHandlerDeps) *abs.Handler {
 			Scans:       deps.ScanRuns,
 			FFprobePath: deps.FFprobePath,
 			EventBus:    deps.EventBus,
+			Events:      deps.Events,
 		}
 	}
 
@@ -232,6 +242,8 @@ func (s *Service) BuildABSHandler(deps ABSHandlerDeps) *abs.Handler {
 	if deps.Events != nil {
 		userStateEvents = deps.Events
 	}
+
+	coverFetcher := buildABSCoverFetcher(deps.ArtworkStore, deps.ArtworkSigner)
 
 	h := abs.New(abs.Dependencies{
 		UserStateEvents:      userStateEvents,
@@ -270,6 +282,7 @@ func (s *Service) BuildABSHandler(deps ABSHandlerDeps) *abs.Handler {
 			}
 			return deps.Detail.PresignImageURL(ctx, path, "poster", variant)
 		},
+		CoverFetcher: coverFetcher,
 	})
 	// The Socket.IO server checks tokens as the HTTP routes do, so it needs
 	// the same token store and signing secret.
@@ -313,6 +326,59 @@ func (s *Service) BuildABSHandler(deps ABSHandlerDeps) *abs.Handler {
 
 	s.ABSHandler = h
 	return h
+}
+
+func buildABSCoverFetcher(store blobstore.Store, signer *artworkurl.Signer) func(context.Context, string) ([]byte, error) {
+	coverClient := netguard.NewClient(15 * time.Second)
+	return func(ctx context.Context, target string) ([]byte, error) {
+		if data, handled, err := readSignedArtwork(ctx, store, signer, target); handled {
+			return data, err
+		}
+		if !strings.HasPrefix(target, "http://") && !strings.HasPrefix(target, "https://") {
+			return nil, errors.New("unsupported cover URL")
+		}
+		req, err := http.NewRequestWithContext(artworkurl.FetchContext(ctx, store, target), http.MethodGet, target, nil)
+		if err != nil {
+			return nil, err
+		}
+		resp, err := coverClient.Do(req)
+		if err != nil {
+			return nil, err
+		}
+		defer func() { _ = resp.Body.Close() }()
+		if resp.StatusCode != http.StatusOK {
+			return nil, fmt.Errorf("cover fetch status %d", resp.StatusCode)
+		}
+		return readLimitedCover(resp.Body)
+	}
+}
+
+func readSignedArtwork(ctx context.Context, store blobstore.Store, signer *artworkurl.Signer, target string) ([]byte, bool, error) {
+	if store == nil || signer == nil {
+		return nil, false, nil
+	}
+	key, ok := signer.SignedKey(target, time.Now())
+	if !ok {
+		return nil, false, nil
+	}
+	body, _, err := store.Get(ctx, key)
+	if err != nil {
+		return nil, true, err
+	}
+	defer func() { _ = body.Close() }()
+	data, err := readLimitedCover(body)
+	return data, true, err
+}
+
+func readLimitedCover(r io.Reader) ([]byte, error) {
+	data, err := io.ReadAll(io.LimitReader(r, abs.MaxCoverBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > abs.MaxCoverBytes {
+		return nil, errors.New("cover exceeds size limit")
+	}
+	return data, nil
 }
 
 // buildABSRecommender returns the abs.Recommender adapter when at least one

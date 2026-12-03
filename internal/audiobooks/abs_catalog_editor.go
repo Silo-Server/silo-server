@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -27,6 +28,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/metadata"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/netguard"
+	"github.com/Silo-Server/silo-server/internal/notifications"
 	"github.com/Silo-Server/silo-server/internal/scanqueue"
 	"github.com/Silo-Server/silo-server/internal/scantrigger"
 	"github.com/Silo-Server/silo-server/internal/sections"
@@ -63,8 +65,22 @@ type ABSCatalogEditor struct {
 	FFprobePath func() string
 	// EventBus tells every server an item changed; may be nil.
 	EventBus cache.EventBus
-	// Client fetches images by URL; nil uses a guarded default.
+	// Events publishes realtime catalog.item.changed notifications; may be nil.
+	Events *evt.Hub
+	// Client fetches images by URL; nil uses a shared guarded default.
 	Client *http.Client
+}
+
+var (
+	defaultEditImageClientOnce sync.Once
+	defaultEditImageClient     *http.Client
+)
+
+func sharedEditImageClient() *http.Client {
+	defaultEditImageClientOnce.Do(func() {
+		defaultEditImageClient = netguard.NewClient(editImageFetchTimeout)
+	})
+	return defaultEditImageClient
 }
 
 var _ abs.CatalogEditor = (*ABSCatalogEditor)(nil)
@@ -78,6 +94,7 @@ var (
 	lockCrew     = int(metadata.FieldCrew)
 	lockDates    = int(metadata.FieldReleaseDates)
 	lockSeries   = int(metadata.FieldSeries)
+	lockLanguage = int(metadata.FieldLanguage)
 )
 
 // lockFieldsSQL adds the locks in $2 to the items in $1 and stamps them
@@ -200,6 +217,9 @@ func bookMetadataUpdate(edit abs.BookEdit, sortTitle string) (*catalog.MetadataU
 	}
 	if edit.Series != nil {
 		locks = append(locks, lockSeries)
+	}
+	if edit.Language != nil {
+		locks = append(locks, lockLanguage)
 	}
 	slices.Sort(locks)
 	return upd, slices.Compact(locks)
@@ -350,7 +370,7 @@ func (e *ABSCatalogEditor) FetchImage(ctx context.Context, rawURL string) ([]byt
 	}
 	client := e.Client
 	if client == nil {
-		client = netguard.NewClient(editImageFetchTimeout)
+		client = sharedEditImageClient()
 	}
 	req, err := http.NewRequestWithContext(netguard.WithPrivateAccess(ctx), http.MethodGet, rawURL, nil)
 	if err != nil {
@@ -488,8 +508,11 @@ func (e *ABSCatalogEditor) ProbeFile(ctx context.Context, path string) ([]byte, 
 	return out, nil
 }
 
-// authorKind is item_people.kind of an author credit.
-var authorKind = int(models.PersonKindAuthor)
+// authorKind and narratorKindInt are the item_people.kind values of audiobook credits.
+var (
+	authorKind      = int(models.PersonKindAuthor)
+	narratorKindInt = int(models.PersonKindNarrator)
+)
 
 // RenameAuthor implements abs.CatalogEditor. Silo's author is a person,
 // shared by every library, so a rename renames the person wherever they
@@ -502,11 +525,12 @@ func (e *ABSCatalogEditor) RenameAuthor(ctx context.Context, authorID, name stri
 	}
 	var books []string
 	resultID, merged := id, false
+	audiobookCreditKinds := []int{authorKind, narratorKindInt}
 	err = pgx.BeginFunc(ctx, e.Pool, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `
 			SELECT DISTINCT ip.content_id FROM item_people ip
 			JOIN media_items mi ON mi.content_id = ip.content_id AND mi.type = 'audiobook'
-			WHERE ip.person_id = $1 AND ip.kind = $2`, id, authorKind)
+			WHERE ip.person_id = $1 AND ip.kind = ANY($2)`, id, audiobookCreditKinds)
 		if err != nil {
 			return fmt.Errorf("list author books: %w", err)
 		}
@@ -534,14 +558,14 @@ func (e *ABSCatalogEditor) RenameAuthor(ctx context.Context, authorID, name stri
 			if _, err := tx.Exec(ctx, `
 				DELETE FROM item_people ip USING media_items mi
 				WHERE mi.content_id = ip.content_id AND mi.type = 'audiobook'
-				  AND ip.person_id = $1 AND ip.kind = $3
-				  AND EXISTS (SELECT 1 FROM item_people t WHERE t.content_id = ip.content_id AND t.person_id = $2 AND t.kind = $3)`, id, target, authorKind); err != nil {
+				  AND ip.person_id = $1 AND ip.kind = ANY($3)
+				  AND EXISTS (SELECT 1 FROM item_people t WHERE t.content_id = ip.content_id AND t.person_id = $2 AND t.kind = ip.kind)`, id, target, audiobookCreditKinds); err != nil {
 				return fmt.Errorf("merge author credits: %w", err)
 			}
 			if _, err := tx.Exec(ctx, `
 				UPDATE item_people ip SET person_id = $2 FROM media_items mi
 				WHERE mi.content_id = ip.content_id AND mi.type = 'audiobook'
-				  AND ip.person_id = $1 AND ip.kind = $3`, id, target, authorKind); err != nil {
+				  AND ip.person_id = $1 AND ip.kind = ANY($3)`, id, target, audiobookCreditKinds); err != nil {
 				return fmt.Errorf("merge author credits: %w", err)
 			}
 		}
@@ -570,21 +594,32 @@ func (e *ABSCatalogEditor) SetAuthorDescription(ctx context.Context, authorID, d
 // SetAuthorImage implements abs.CatalogEditor. The photo it replaces is
 // collected by people_artwork_revision_gc_update.
 func (e *ABSCatalogEditor) SetAuthorImage(ctx context.Context, authorID string, image []byte, source string) error {
+	var exists bool
+	if err := e.Pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM people WHERE id = $1::bigint)`, authorID).Scan(&exists); err != nil {
+		return fmt.Errorf("check author %s: %w", authorID, err)
+	}
+	if !exists {
+		return abs.ErrNotFound
+	}
 	source = imageSource(image, source)
 	res, err := e.cacheImage(ctx, image, source, "people", authorID, metadata.ImageProfile)
 	if err != nil {
 		return err
 	}
 	stored := metadata.CachedImageOriginalPath(res)
-	if _, err := e.Pool.Exec(ctx, `
+	tag, err := e.Pool.Exec(ctx, `
 		UPDATE people SET photo_path = $2, photo_thumbhash = $3, photo_source_path = $4, updated_at = NOW()
-		WHERE id = $1::bigint`, authorID, stored, res.Thumbhash, source); err != nil {
+		WHERE id = $1::bigint`, authorID, stored, res.Thumbhash, source)
+	if err != nil || tag.RowsAffected() == 0 {
 		if e.Detail != nil {
 			cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 			defer cancel()
 			_ = e.Detail.QueueArtworkRevisionGC(cleanupCtx, stored, metadata.ImageCacheImageProfile, time.Now().Add(time.Hour))
 		}
-		return fmt.Errorf("store author photo: %w", err)
+		if err != nil {
+			return fmt.Errorf("store author photo: %w", err)
+		}
+		return abs.ErrNotFound
 	}
 	return nil
 }
@@ -616,21 +651,31 @@ func (e *ABSCatalogEditor) RenameSeries(ctx context.Context, seriesID, name stri
 	return nil
 }
 
-// changed drops cached views of the books and tells every server they
-// changed, as the native metadata edit does.
+// changed drops cached views of the books and tells every server and realtime
+// subscriber they changed, as the native metadata edit does.
 func (e *ABSCatalogEditor) changed(ctx context.Context, contentIDs ...string) {
 	if len(contentIDs) == 0 {
 		return
 	}
 	sections.EvictResolvedListItems(contentIDs...)
-	if e.EventBus == nil {
+	if e.EventBus == nil && e.Events == nil {
 		return
 	}
 	pubCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 	for _, id := range contentIDs {
-		if err := e.EventBus.Publish(pubCtx, cache.ChannelCatalog, cache.Event{Type: cache.EventCatalogItemChanged, Payload: id}); err != nil {
-			slog.WarnContext(ctx, "abs edit: failed to publish catalog item change", "component", "audiobooks", "content_id", id, "error", err)
+		if e.EventBus != nil {
+			if err := e.EventBus.Publish(pubCtx, cache.ChannelAdmin, cache.Event{Type: cache.EventItemUpdated, Payload: id}); err != nil {
+				slog.WarnContext(ctx, "abs edit: failed to publish admin item update", "component", "audiobooks", "content_id", id, "error", err)
+			}
+			if err := e.EventBus.Publish(pubCtx, cache.ChannelCatalog, cache.Event{Type: cache.EventCatalogItemChanged, Payload: id}); err != nil {
+				slog.WarnContext(ctx, "abs edit: failed to publish catalog item change", "component", "audiobooks", "content_id", id, "error", err)
+			}
+		}
+		if e.Events != nil {
+			if err := e.Events.PublishJSON(pubCtx, evt.ChannelCatalog, "catalog.item.changed", notifications.NewCatalogItemChange(0, id, "metadata_updated"), evt.PublishOptions{}); err != nil {
+				slog.WarnContext(ctx, "abs edit: failed to publish realtime item change", "component", "audiobooks", "content_id", id, "error", err)
+			}
 		}
 	}
 }

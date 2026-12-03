@@ -75,8 +75,23 @@ class Side:
         r = urllib.request.Request(self.base + path, data=data, method=method, headers=hdrs)
         t0 = time.time()
         try:
-            resp = urllib.request.urlopen(r, timeout=120)
-            status, rh, content = resp.status, dict(resp.headers), resp.read()
+            with urllib.request.urlopen(r, timeout=120) as resp:
+                status, rh = resp.status, dict(resp.headers)
+                if raw:
+                    length = 0
+                    while True:
+                        chunk = resp.read(65536)
+                        if not chunk:
+                            break
+                        length += len(chunk)
+                    return {
+                        "status": status,
+                        "ms": int((time.time() - t0) * 1000),
+                        "ctype": rh.get("Content-Type", ""),
+                        "len": length,
+                        "headers": rh,
+                    }
+                content = resp.read()
         except urllib.error.HTTPError as e:
             status, rh, content = e.code, dict(e.headers), e.read()
         except Exception as e:  # noqa: BLE001 - a dead server is a result
@@ -497,7 +512,7 @@ def main():
             lines += [f"## {r['name']}", f"skipped: {r['skipped']}", ""]
             open_total += 1
             continue
-        status_ok = r["real_status"] == r["silo_status"]
+        status_ok = r["real_status"] == r["silo_status"] and r["real_status"] != -1
         status_why = None if status_ok else accepted(
             rules, r["name"], ("status", "$", "", "", str(r["real_status"]), str(r["silo_status"]), ""))
         if not status_ok and not status_why:

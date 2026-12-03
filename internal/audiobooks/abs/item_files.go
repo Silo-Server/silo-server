@@ -1,9 +1,11 @@
 package abs
 
 import (
+	"errors"
 	"hash/fnv"
 	"io/fs"
 	"math"
+	"os"
 	"path"
 	"path/filepath"
 	"regexp"
@@ -493,49 +495,183 @@ var absIgnoredExtensions = map[string]bool{
 	".old": true, ".temp": true, ".tempfile": true, ".tempfile~": true,
 }
 
-// listItemFolder lists the regular files under an item's root as ABS's
-// recurseFiles does: dot files and folders, @eaDir folders, and
-// partial-download extensions are left out, symlinks are not followed, and
-// a loose single-file book is just its file. The listing is sorted by path.
-func listItemFolder(root string, isFile bool) ([]folderEntry, error) {
-	if isFile {
+// errItemFolderTooLarge reports that a book folder contains more than
+// maxItemFolderEntries files. Detail responses tolerate truncation while ZIP
+// downloads fail explicitly instead of streaming an incomplete archive.
+var errItemFolderTooLarge = errors.New("item folder exceeds file limit")
+
+// listBookFolder lists the regular files belonging to one indexed book under
+// root: its indexed audio files plus its non-audio sidecars (covers, ebooks,
+// metadata). It honors fspath encoding, skips dot files/folders, @eaDir,
+// .siloignore subtrees, scanner extras folders, unindexed audio files, and
+// separate subfolder books.
+func listBookFolder(root string, files []*models.MediaFile) ([]folderEntry, error) {
+	if root == "" {
+		return nil, nil
+	}
+	if len(files) == 1 && files[0] != nil && files[0].FilePath == root {
 		info, err := fspath.Stat(root)
 		if err != nil {
 			return nil, err
 		}
 		return []folderEntry{{Path: root, Size: info.Size(), ModTime: info.ModTime()}}, nil
 	}
-	var out []folderEntry
-	// root is the item's indexed folder from the catalog, not request input.
-	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, walkErr error) error { //nolint:gosec // G703: catalog path
+	cleanRoot := filepath.Clean(root)
+	authorizedAudio, audioDirs := collectBookAudioDirs(cleanRoot, files)
+	out, seen, foreignDirs, truncated, err := walkBookFolder(root, cleanRoot, authorizedAudio, audioDirs)
+	if err != nil {
+		return nil, err
+	}
+	out = filterForeignBookEntries(out, authorizedAudio, foreignDirs)
+	out, extraTruncated := appendMissingAuthorizedFiles(out, files, seen)
+	sort.Slice(out, func(i, j int) bool { return out[i].Path < out[j].Path })
+	if truncated || extraTruncated {
+		return out, errItemFolderTooLarge
+	}
+	return out, nil
+}
+
+func walkBookFolder(root, cleanRoot string, authorizedAudio, audioDirs map[string]bool) (out []folderEntry, seen, foreignDirs map[string]bool, truncated bool, err error) {
+	fsRoot := fspath.Decode(root)
+	seen = make(map[string]bool, len(authorizedAudio))
+	foreignDirs = map[string]bool{}
+	// fsRoot is decoded from the item's indexed folder in the catalog, not request input.
+	err = filepath.WalkDir(fsRoot, func(p string, d fs.DirEntry, walkErr error) error { //nolint:gosec // G703: catalog path
 		if walkErr != nil {
-			// An unreadable entry below the root is left out; the root
-			// itself failing fails the listing.
-			if p == root {
+			if p == fsRoot {
 				return walkErr
 			}
 			return nil
 		}
+		catPath := fspath.Encode(p)
+		cleanCat := filepath.Clean(catPath)
 		name := d.Name()
-		if p != root && (strings.HasPrefix(name, ".") || strings.Contains(name, "@eaDir")) {
+		if p != fsRoot && (strings.HasPrefix(name, ".") || strings.Contains(name, "@eaDir")) {
 			if d.IsDir() {
 				return filepath.SkipDir
 			}
 			return nil
 		}
-		if d.IsDir() || !d.Type().IsRegular() || absIgnoredExtensions[strings.ToLower(filepath.Ext(name))] {
+		if d.IsDir() {
+			if p != fsRoot && shouldSkipBookSubdir(p, cleanCat, name, audioDirs, foreignDirs) {
+				return filepath.SkipDir
+			}
 			return nil
 		}
-		if info, err := d.Info(); err == nil {
-			out = append(out, folderEntry{Path: p, Size: info.Size(), ModTime: info.ModTime()})
+		if !d.Type().IsRegular() || absIgnoredExtensions[strings.ToLower(filepath.Ext(name))] {
+			return nil
 		}
-		if len(out) >= maxItemFolderEntries {
-			return fs.SkipAll
+		if absFileType(catPath) == fileTypeAudio && !authorizedAudio[cleanCat] {
+			if dir := filepath.Clean(filepath.Dir(catPath)); dir != cleanRoot {
+				foreignDirs[dir] = true
+			}
+			return nil
+		}
+		if info, infoErr := d.Info(); infoErr == nil {
+			if len(out) >= maxItemFolderEntries {
+				truncated = true
+				return fs.SkipAll
+			}
+			out = append(out, folderEntry{Path: catPath, Size: info.Size(), ModTime: info.ModTime()})
+			seen[cleanCat] = true
 		}
 		return nil
 	})
-	sort.Slice(out, func(i, j int) bool { return out[i].Path < out[j].Path })
-	return out, err
+	return out, seen, foreignDirs, truncated, err
+}
+
+func filterForeignBookEntries(out []folderEntry, authorizedAudio, foreignDirs map[string]bool) []folderEntry {
+	if len(foreignDirs) == 0 {
+		return out
+	}
+	filtered := out[:0]
+	for _, e := range out {
+		cleanPath := filepath.Clean(e.Path)
+		if authorizedAudio[cleanPath] || !withinAnyDir(filepath.Clean(filepath.Dir(cleanPath)), foreignDirs) {
+			filtered = append(filtered, e)
+		}
+	}
+	return filtered
+}
+
+func appendMissingAuthorizedFiles(out []folderEntry, files []*models.MediaFile, seen map[string]bool) ([]folderEntry, bool) {
+	truncated := false
+	for _, f := range files {
+		if f == nil || f.FilePath == "" {
+			continue
+		}
+		cleanFile := filepath.Clean(f.FilePath)
+		if seen[cleanFile] {
+			continue
+		}
+		info, statErr := fspath.Stat(f.FilePath)
+		if statErr != nil || !info.Mode().IsRegular() {
+			continue
+		}
+		if len(out) >= maxItemFolderEntries {
+			truncated = true
+			break
+		}
+		out = append(out, folderEntry{Path: f.FilePath, Size: info.Size(), ModTime: info.ModTime()})
+		seen[cleanFile] = true
+	}
+	return out, truncated
+}
+
+func collectBookAudioDirs(cleanRoot string, files []*models.MediaFile) (authorizedAudio, audioDirs map[string]bool) {
+	authorizedAudio = make(map[string]bool, len(files))
+	audioDirs = map[string]bool{cleanRoot: true}
+	prefix := cleanRoot + string(filepath.Separator)
+	for _, f := range files {
+		if f == nil || f.FilePath == "" {
+			continue
+		}
+		cleanFile := filepath.Clean(f.FilePath)
+		authorizedAudio[cleanFile] = true
+		for dir := filepath.Dir(cleanFile); dir != cleanRoot && strings.HasPrefix(dir, prefix); dir = filepath.Dir(dir) {
+			audioDirs[dir] = true
+			parent := filepath.Dir(dir)
+			if parent == dir {
+				break
+			}
+		}
+	}
+	return authorizedAudio, audioDirs
+}
+
+func shouldSkipBookSubdir(fsDir, cleanCat, name string, audioDirs, foreignDirs map[string]bool) bool {
+	if _, err := os.Stat(filepath.Join(fsDir, ".siloignore")); err == nil {
+		return true
+	}
+	if audioDirs[cleanCat] {
+		return false
+	}
+	if scanner.IsAudiobookExtrasDirName(name) {
+		return true
+	}
+	entries, err := os.ReadDir(fsDir)
+	if err != nil {
+		return false
+	}
+	for _, entry := range entries {
+		if entry.IsDir() || strings.HasPrefix(entry.Name(), ".") {
+			continue
+		}
+		if absFileType(entry.Name()) == fileTypeAudio {
+			foreignDirs[cleanCat] = true
+			return true
+		}
+	}
+	return false
+}
+
+func withinAnyDir(dir string, parents map[string]bool) bool {
+	for p := range parents {
+		if dir == p || strings.HasPrefix(dir, p+string(filepath.Separator)) {
+			return true
+		}
+	}
+	return false
 }
 
 // buildLibraryFiles is the item's ABS libraryFiles: its audio files, then the

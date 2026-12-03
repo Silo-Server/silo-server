@@ -6,11 +6,12 @@ import (
 	"io"
 	"mime"
 	"net/http"
-	"os"
 	"path"
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/Silo-Server/silo-server/internal/fspath"
 )
 
 // invalidImageType is Audiobookshelf's refusal of an image of a type other
@@ -148,6 +149,11 @@ func readCoverRequest(w http.ResponseWriter, r *http.Request) (coverURL string, 
 		writeABSStatus(w, http.StatusBadRequest)
 		return "", nil, "", false
 	}
+	defer func() {
+		if r.MultipartForm != nil {
+			_ = r.MultipartForm.RemoveAll()
+		}
+	}()
 	f, hdr, err := r.FormFile("cover")
 	if err != nil {
 		return r.FormValue("url"), nil, "", true
@@ -193,7 +199,8 @@ func (h *Handler) handleSetLocalCover(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, coverResponse{Success: true, Cover: &cover})
 		return
 	}
-	info, err := os.Stat(filepath.FromSlash(cover))
+	localPath := filepath.FromSlash(cover)
+	info, err := fspath.Stat(localPath)
 	if err != nil {
 		writeABSText(w, http.StatusInternalServerError, "Cover path does not exist")
 		return
@@ -206,7 +213,7 @@ func (h *Handler) handleSetLocalCover(w http.ResponseWriter, r *http.Request) {
 		writeABSText(w, http.StatusInternalServerError, "Invalid image")
 		return
 	}
-	image, err := os.ReadFile(filepath.FromSlash(cover))
+	image, err := fspath.ReadFile(localPath)
 	if err != nil {
 		writeABSText(w, http.StatusInternalServerError, "Cover path does not exist")
 		return

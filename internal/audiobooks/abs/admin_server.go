@@ -349,15 +349,25 @@ func (h *Handler) handleWatcherUpdate(w http.ResponseWriter, r *http.Request) {
 		writeABSStatus(w, http.StatusBadRequest)
 		return
 	}
-	paths := []string{jsText(body["path"])}
+	type watcherScan struct {
+		path     string
+		vanished bool
+	}
+	var scans []watcherScan
 	switch jsText(body["type"]) {
-	case "add", "unlink":
+	case "add":
+		scans = []watcherScan{{path: jsText(body["path"])}}
+	case "unlink":
+		scans = []watcherScan{{path: jsText(body["path"]), vanished: true}}
 	case "rename":
 		if !jsTruthy(body["oldPath"]) {
 			writeABSStatus(w, http.StatusBadRequest)
 			return
 		}
-		paths = append([]string{jsText(body["oldPath"])}, paths...)
+		scans = []watcherScan{
+			{path: jsText(body["oldPath"]), vanished: true},
+			{path: jsText(body["path"])},
+		}
 	default:
 		writeABSStatus(w, http.StatusBadRequest)
 		return
@@ -380,11 +390,21 @@ func (h *Handler) handleWatcherUpdate(w http.ResponseWriter, r *http.Request) {
 		writeABSStatus(w, http.StatusBadRequest)
 		return
 	}
-	for _, p := range paths {
-		if err := h.admin.Libraries.ScanLibrary(r.Context(), libs[i].ID, p); !alreadyRunning(err) {
-			writeAdminError(w, r, "scan watched path", err)
-			return
+	var firstErr error
+	for _, s := range scans {
+		var err error
+		if s.vanished {
+			err = h.admin.Libraries.ScanVanishedPath(r.Context(), libs[i].ID, s.path)
+		} else {
+			err = h.admin.Libraries.ScanLibrary(r.Context(), libs[i].ID, s.path)
 		}
+		if !alreadyRunning(err) && firstErr == nil {
+			firstErr = err
+		}
+	}
+	if firstErr != nil {
+		writeAdminError(w, r, "scan watched path", firstErr)
+		return
 	}
 	writeABSOK(w)
 }

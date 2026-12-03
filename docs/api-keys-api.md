@@ -38,10 +38,11 @@ under the rules of `deleteAdminAPIKey`. Silo keys never expire and cannot be
 paused or moved to another account, so a request for an expiring or inactive
 key, or to change a key's `isActive` or `userId`, is refused with `400`.
 
-Every key also shares its owner's [authenticated account allowance](auth-api.md#authenticated-account-allowance)
-with that account's other keys, profiles, sessions and devices. On the native API,
-the key's own tier, IP and global budgets still apply. Raising a key's tier does not
-raise its owner's shared allowance.
+On the native API, every key shares its owner's [authenticated account allowance](auth-api.md#authenticated-account-allowance)
+with that account's other keys, profiles, sessions and devices, and the key's
+own tier, IP and global budgets still apply. Raising a key's tier does not
+raise its owner's shared allowance. The separate Audiobookshelf-compatible
+listener does not mount the native account rate limiter.
 
 ## Scopes
 

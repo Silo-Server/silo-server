@@ -8,6 +8,7 @@ import (
 	"math"
 	"mime"
 	"net/http"
+	"net/url"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -17,6 +18,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/fspath"
 	"github.com/Silo-Server/silo-server/internal/httpstream"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/playback"
@@ -342,7 +344,7 @@ func (h *Handler) handlePublicShare(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	startTime := 0.0
 	if t := r.URL.Query().Get("t"); t != "" {
-		if f, err := strconv.ParseFloat(t, 64); err == nil {
+		if f, err := strconv.ParseFloat(t, 64); err == nil && !math.IsNaN(f) && !math.IsInf(f, 0) {
 			startTime = max(0, math.Trunc(f))
 		}
 	}
@@ -371,15 +373,7 @@ func (h *Handler) handlePublicShare(w http.ResponseWriter, r *http.Request) {
 	if startTime > duration {
 		startTime = 0
 	}
-	sessionID := ""
-	if c, err := r.Cookie(shareSessionCookie); err == nil {
-		if id, err := uuid.Parse(c.Value); err == nil && id.Version() == 4 {
-			sessionID = c.Value
-		}
-	}
-	if sessionID == "" {
-		sessionID = uuid.NewString()
-	}
+	sessionID := uuid.NewString()
 	now := time.Now()
 	sess := ShareSession{
 		ID:          sessionID,
@@ -396,11 +390,12 @@ func (h *Handler) handlePublicShare(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Secure follows the request's scheme, as the refresh cookie's does:
-	// share links are also opened over plain HTTP on home networks.
+	// share links are also opened over plain HTTP on home networks. Scope
+	// Path to this share so opening a second share does not clobber the first.
 	http.SetCookie(w, &http.Cookie{ //nolint:gosec // G124: Secure is set for HTTPS requests
 		Name:     shareSessionCookie,
 		Value:    sessionID,
-		Path:     "/",
+		Path:     shareCookiePath(r, req.share.Slug),
 		MaxAge:   int((30 * 24 * time.Hour).Seconds()),
 		Expires:  now.Add(30 * 24 * time.Hour),
 		HttpOnly: true,
@@ -408,6 +403,14 @@ func (h *Handler) handlePublicShare(w http.ResponseWriter, r *http.Request) {
 		SameSite: http.SameSiteLaxMode,
 	})
 	writeJSON(w, http.StatusOK, h.publicShareJSON(r, req.share, sess, book))
+}
+
+func shareCookiePath(r *http.Request, slug string) string {
+	escaped := url.PathEscape(slug)
+	if strings.HasPrefix(r.URL.Path, "/abs/") {
+		return "/abs/public/share/" + escaped
+	}
+	return "/public/share/" + escaped
 }
 
 // shareDeviceJSON is the device of a share listener's session.
@@ -611,7 +614,11 @@ func (h *Handler) handlePublicShareDownload(w http.ResponseWriter, r *http.Reque
 		h.serveFileDownload(w, r, owner, book.files[0].ID, req.access)
 		return
 	}
-	listing, err := listItemFolder(root, false)
+	listing, err := listBookFolder(root, book.files)
+	if errors.Is(err, errItemFolderTooLarge) {
+		writeABSStatus(w, http.StatusRequestEntityTooLarge)
+		return
+	}
 	if err != nil || len(listing) == 0 {
 		writeABSText(w, http.StatusNotFound, "Library item not found")
 		return
@@ -619,7 +626,7 @@ func (h *Handler) handlePublicShareDownload(w http.ResponseWriter, r *http.Reque
 	attachABSTransfer(ctx, owner.UserID, owner.ProfileID, book.files[0].ID)
 	title := strings.TrimSpace(book.item.Title)
 	if title == "" {
-		title = filepath.Base(root)
+		title = fspath.Display(filepath.Base(root))
 	}
 	w.Header().Set("Content-Type", "application/zip")
 	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{dispositionFilename: title + ".zip"}))
@@ -644,7 +651,7 @@ func (h *Handler) handlePublicShareProgress(w http.ResponseWriter, r *http.Reque
 	}
 	_ = decodeABSBody(r, &body)
 	current, ok := body.CurrentTime.(float64)
-	if !ok || current < 0 {
+	if !ok || math.IsNaN(current) || math.IsInf(current, 0) || current < 0 {
 		writeABSText(w, http.StatusBadRequest, "Invalid current time")
 		return
 	}

@@ -2,6 +2,7 @@ package abs
 
 import (
 	"archive/zip"
+	"context"
 	"errors"
 	"io"
 	"log/slog"
@@ -46,8 +47,11 @@ const keyBackups = "backups"
 const msgBackupRestore = "Silo does not restore backups through this API. Restore a full backup with the silo backup restore command, or a selective one from Silo's admin backups page."
 
 // backupPollInterval is how often POST /api/backups checks on the backup it
-// started.
-var backupPollInterval = 2 * time.Second
+// started, and backupCreateTimeout bounds how long it waits for completion.
+var (
+	backupPollInterval  = 2 * time.Second
+	backupCreateTimeout = 30 * time.Minute
+)
 
 // absBackups lists the finished, usable backups as ABS Backup objects. The
 // key, ABS's database format marker, is null: no Silo backup is an ABS
@@ -141,26 +145,49 @@ func (h *Handler) handleCreateBackup(w http.ResponseWriter, r *http.Request) {
 		writeAdminError(w, r, "start backup", err)
 		return
 	}
+	pollCtx, cancel := context.WithTimeout(ctx, backupCreateTimeout)
+	defer cancel()
+	sawActive := false
 	for {
-		listing, err := h.admin.Backups.ListBackups(ctx)
+		listing, err := h.admin.Backups.ListBackups(pollCtx)
 		if err != nil {
 			writeAdminError(w, r, "list backups", err)
 			return
 		}
-		if listing.LastRun != nil && listing.LastRun.ID == id && listing.Active != id {
-			if !listing.LastRun.Succeeded {
+		if listing.Active == id {
+			sawActive = true
+		} else if done, succeeded := backupRunOutcome(listing, id); done {
+			if !succeeded {
 				writeABSStatus(w, http.StatusInternalServerError)
 				return
 			}
 			writeJSON(w, http.StatusOK, map[string]any{keyBackups: absBackups(listing)})
 			return
+		} else if sawActive {
+			writeABSStatus(w, http.StatusInternalServerError)
+			return
 		}
 		select {
-		case <-ctx.Done():
+		case <-pollCtx.Done():
+			if ctx.Err() == nil {
+				writeABSStatus(w, http.StatusGatewayTimeout)
+			}
 			return
 		case <-time.After(backupPollInterval):
 		}
 	}
+}
+
+func backupRunOutcome(listing BackupListing, id string) (done, succeeded bool) {
+	if listing.LastRun != nil && listing.LastRun.ID == id {
+		return true, listing.LastRun.Succeeded
+	}
+	for _, b := range listing.Backups {
+		if b.ID == id && b.Finished {
+			return true, !b.Failed
+		}
+	}
+	return false, false
 }
 
 // handleDeleteBackup — DELETE /api/backups/{id}: answers the backups left.

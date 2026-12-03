@@ -13,6 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"golang.org/x/sync/singleflight"
 
 	"github.com/Silo-Server/silo-server/internal/audiobooks/abs"
 	"github.com/Silo-Server/silo-server/internal/catalog"
@@ -37,8 +38,9 @@ type ABSMediaStore struct {
 
 	// filterDataCache memoizes LibraryFilterData per library and access; see
 	// absFilterDataTTL.
-	filterDataMu    sync.Mutex
-	filterDataCache map[string]absFilterDataEntry
+	filterDataMu     sync.Mutex
+	filterDataCache  map[string]absFilterDataEntry
+	filterDataFlight singleflight.Group
 }
 
 type absCountEntry struct {

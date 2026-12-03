@@ -28,7 +28,10 @@ const absRecentWindow = `now() - interval '60 days'`
 // absFilterDataTTL bounds how stale a library's filter menu may be. ABS keeps
 // its filter data up to 30 minutes; clients load it whenever they open a
 // library, and on a large library it reads every book.
-const absFilterDataTTL = 5 * time.Minute
+const (
+	absFilterDataTTL          = 5 * time.Minute
+	maxFilterDataCacheEntries = 256
+)
 
 type absFilterDataEntry struct {
 	fd  abs.FilterData
@@ -48,30 +51,74 @@ func (s *ABSMediaStore) LibraryFilterData(ctx context.Context, libraryID int64, 
 	scope := audiobookScope(libraryID, access, &args, &argIdx)
 	issueScope := absFolderScope("fs.media_folder_id", libraryID, access, sqlArgAdder(&args, &argIdx))
 	key := scope + "\x1f" + fmt.Sprintf("%v", args)
-	now := time.Now()
+	if fd, ok := s.cachedFilterData(key, time.Now()); ok {
+		return fd, nil
+	}
+	ch := s.filterDataFlight.DoChan(key, func() (any, error) {
+		now := time.Now()
+		if fd, ok := s.cachedFilterData(key, now); ok {
+			return fd, nil
+		}
+		loadCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+		defer cancel()
+		fd, err := s.loadFilterData(loadCtx, scope, issueScope, args)
+		if err != nil {
+			return abs.FilterData{}, err
+		}
+		fd.LoadedAt = now.UnixMilli()
+		s.storeFilterData(key, fd, now)
+		return fd, nil
+	})
+	select {
+	case <-ctx.Done():
+		return abs.FilterData{}, ctx.Err()
+	case res := <-ch:
+		if res.Err != nil {
+			return abs.FilterData{}, res.Err
+		}
+		fd, ok := res.Val.(abs.FilterData)
+		if !ok {
+			return abs.FilterData{}, errors.New("abs_media_store: unexpected filter data result")
+		}
+		return cloneFilterData(fd), nil
+	}
+}
+
+func (s *ABSMediaStore) cachedFilterData(key string, now time.Time) (abs.FilterData, bool) {
 	s.filterDataMu.Lock()
+	defer s.filterDataMu.Unlock()
 	entry, ok := s.filterDataCache[key]
-	s.filterDataMu.Unlock()
-	if ok && now.Before(entry.exp) {
-		return cloneFilterData(entry.fd), nil
+	if !ok || !now.Before(entry.exp) {
+		return abs.FilterData{}, false
 	}
-	fd, err := s.loadFilterData(ctx, scope, issueScope, args)
-	if err != nil {
-		return fd, err
-	}
-	fd.LoadedAt = now.UnixMilli()
+	return cloneFilterData(entry.fd), true
+}
+
+func (s *ABSMediaStore) storeFilterData(key string, fd abs.FilterData, now time.Time) {
 	s.filterDataMu.Lock()
+	defer s.filterDataMu.Unlock()
 	if s.filterDataCache == nil {
 		s.filterDataCache = make(map[string]absFilterDataEntry)
 	}
 	for k, e := range s.filterDataCache {
-		if now.After(e.exp) {
+		if !now.Before(e.exp) {
 			delete(s.filterDataCache, k)
 		}
 	}
+	for len(s.filterDataCache) >= maxFilterDataCacheEntries {
+		oldestKey := ""
+		var oldestExp time.Time
+		for k, e := range s.filterDataCache {
+			if oldestKey == "" || e.exp.Before(oldestExp) {
+				oldestKey, oldestExp = k, e.exp
+			}
+		}
+		if oldestKey == "" {
+			break
+		}
+		delete(s.filterDataCache, oldestKey)
+	}
 	s.filterDataCache[key] = absFilterDataEntry{fd: fd, exp: now.Add(absFilterDataTTL)}
-	s.filterDataMu.Unlock()
-	return cloneFilterData(fd), nil
 }
 
 // cloneFilterData copies the lists, which callers sort in place.

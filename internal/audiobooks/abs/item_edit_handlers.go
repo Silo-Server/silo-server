@@ -493,17 +493,52 @@ func (h *Handler) handleBatchScan(w http.ResponseWriter, r *http.Request) {
 			targets = append(targets, t)
 		}
 	}
-	writeABSOK(w)
-	editor := h.deps.CatalogEditor
-	go func() {
-		ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), backgroundEditTimeout)
-		defer cancel()
+	if !h.tryStartBatchTask(w, func(ctx context.Context) {
+		editor := h.deps.CatalogEditor
 		for _, t := range targets {
+			if ctx.Err() != nil {
+				return
+			}
 			if _, err := editor.ScanBook(ctx, t.libraryID, t.root); err != nil {
 				slog.WarnContext(ctx, "abs batch scan: book scan failed", "component", "audiobooks", "item", t.contentID, "err", err)
 			}
 		}
+	}) {
+		return
+	}
+	writeABSOK(w)
+}
+
+// tryStartBatchTask reserves one concurrency slot and launches fn tracked by
+// batchWG with a context canceled on Handler.Close or backgroundEditTimeout.
+func (h *Handler) tryStartBatchTask(w http.ResponseWriter, fn func(context.Context)) bool {
+	if h.closeCh != nil {
+		select {
+		case <-h.closeCh:
+			writeABSStatus(w, http.StatusServiceUnavailable)
+			return false
+		default:
+		}
+	}
+	if h.batchSem != nil {
+		select {
+		case h.batchSem <- struct{}{}:
+		default:
+			writeABSText(w, http.StatusTooManyRequests, "Too many batch operations running")
+			return false
+		}
+	}
+	h.batchWG.Add(1)
+	go func() {
+		defer h.batchWG.Done()
+		if h.batchSem != nil {
+			defer func() { <-h.batchSem }()
+		}
+		ctx, cancel := h.batchContext(backgroundEditTimeout)
+		defer cancel()
+		fn(ctx)
 	}()
+	return true
 }
 
 // matchResponse is Scanner.quickMatchLibraryItem's answer: the expanded item
@@ -576,13 +611,13 @@ func (h *Handler) handleBatchQuickMatch(w http.ResponseWriter, r *http.Request) 
 	if !ok {
 		return
 	}
-	writeABSOK(w)
-	editor := h.deps.CatalogEditor
-	go func() {
-		ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), backgroundEditTimeout)
-		defer cancel()
+	if !h.tryStartBatchTask(w, func(ctx context.Context) {
+		editor := h.deps.CatalogEditor
 		updates, unmatched := 0, 0
 		for id := range items {
+			if ctx.Err() != nil {
+				return
+			}
 			switch err := editor.MatchBook(ctx, id); {
 			case err == nil:
 				updates++
@@ -593,7 +628,10 @@ func (h *Handler) handleBatchQuickMatch(w http.ResponseWriter, r *http.Request) 
 			}
 		}
 		h.emit(ctx, principalAudience(a.UserID, a.ProfileID), "batch_quickmatch_complete", map[string]any{"success": updates > 0, "updates": updates, "unmatched": unmatched})
-	}()
+	}) {
+		return
+	}
+	writeABSOK(w)
 }
 
 // handleDeleteItemRefused answers the routes that need Audiobookshelf's

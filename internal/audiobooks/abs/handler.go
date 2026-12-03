@@ -21,9 +21,11 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
+	"golang.org/x/sync/singleflight"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/netguard"
 	"github.com/Silo-Server/silo-server/internal/ratelimit"
 	"github.com/Silo-Server/silo-server/internal/streamtelemetry"
 )
@@ -555,6 +557,11 @@ type Dependencies struct {
 	// the ABS client can fetch. Optional; when nil, /api/items/{id}/cover
 	// 404s rather than redirecting to an unreachable relative path.
 	CoverResolver func(ctx context.Context, path, variant string) string
+	// CoverFetcher reads cover bytes for server-side jpeg/png transcoding
+	// (handling local signed artwork URLs directly from the blob store and
+	// applying netguard to remote URLs). When nil, serveTranscodedCover uses
+	// its own netguard HTTP client for public http(s) URLs only.
+	CoverFetcher func(ctx context.Context, target string) ([]byte, error)
 	// CatalogEditor saves the catalog edits of the item, author and series
 	// routes. Nil answers those writes with 500.
 	CatalogEditor CatalogEditor
@@ -588,6 +595,10 @@ type Handler struct {
 	// ownLoginLimiter is true when New constructed LoginLimiter itself and
 	// Close should stop its janitor goroutine.
 	ownLoginLimiter bool
+	coverClient     *http.Client
+	coverSem        chan struct{}
+	coverFlight     singleflight.Group
+	coverCache      *coverTranscodeCache
 	closeOnce       sync.Once
 	closeCh         chan struct{}
 	batchSem        chan struct{}
@@ -707,6 +718,9 @@ func New(deps Dependencies) *Handler {
 		shareAttempts:   shareAttempts,
 		feedAttempts:    feedAttempts,
 		ownLoginLimiter: ownLoginLimiter,
+		coverClient:     netguard.NewClient(coverFetchTimeout),
+		coverSem:        make(chan struct{}, coverTranscodeConcurrency),
+		coverCache:      newCoverTranscodeCache(),
 		closeCh:         make(chan struct{}),
 		batchSem:        make(chan struct{}, 2),
 	}

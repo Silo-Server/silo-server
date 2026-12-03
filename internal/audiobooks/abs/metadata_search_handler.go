@@ -9,6 +9,8 @@ import (
 	"strings"
 
 	"github.com/go-chi/chi/v5"
+
+	"github.com/Silo-Server/silo-server/internal/logredact"
 )
 
 // MetadataSearcher looks books up with Silo's audiobook metadata providers,
@@ -144,7 +146,7 @@ func (h *Handler) searchBooks(ctx context.Context, slugs []string, title, author
 	for _, slug := range slugs {
 		found, err := h.deps.MetadataSearcher.SearchBooks(ctx, slug, title, author)
 		if err != nil {
-			slog.WarnContext(ctx, "abs metadata search failed", "component", "audiobooks", "provider", slug, "err", err)
+			slog.WarnContext(ctx, "abs metadata search failed", "component", "audiobooks", "provider", slug, "err", logredact.SanitizeURLError(err))
 			continue
 		}
 		out = append(out, found...)

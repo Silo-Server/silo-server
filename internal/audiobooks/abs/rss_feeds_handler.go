@@ -19,6 +19,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/fspath"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/ratelimit"
 )
 
 // RSS feeds follow Audiobookshelf's RSSFeedController and RssFeedManager: an
@@ -186,7 +187,7 @@ func (h *Handler) openFeed(w http.ResponseWriter, r *http.Request, entityType, e
 	_ = decodeABSBody(r, &body)
 	serverAddress, okAddr := nonEmptyString(body.ServerAddress)
 	slug, okSlug := nonEmptyString(body.Slug)
-	if !okAddr || !okSlug {
+	if !okAddr || !okSlug || !validFeedSlug(slug) {
 		writeABSText(w, http.StatusBadRequest, "Invalid request body")
 		return
 	}
@@ -457,9 +458,13 @@ func (h *Handler) addFeedBooks(ctx context.Context, src *feedSource, items []*mo
 	if err != nil {
 		return err
 	}
+	libs, err := h.deps.MediaStore.ListAudiobookLibraries(ctx, access)
+	if err != nil {
+		return err
+	}
 	var authors []string
 	for _, item := range items {
-		book := h.feedBookFor(ctx, item, filesByID[item.ContentID], access)
+		book := feedBookWithLibraries(item, filesByID[item.ContentID], libs)
 		if len(book.li.Media.Tracks) == 0 {
 			continue
 		}
@@ -487,10 +492,57 @@ func (h *Handler) addFeedBooks(ctx context.Context, src *feedSource, items []*mo
 	return nil
 }
 
-// feedBookFor expands one book of a feed in the library that holds its files.
+// feedBookFor expands one book of a feed or share in the library that holds
+// its files without walking the book's folder on disk.
 func (h *Handler) feedBookFor(ctx context.Context, item *models.MediaItem, files []*models.MediaFile, access catalog.AccessFilter) feedBook {
-	lib := h.libraryForFiles(ctx, access, files)
-	return feedBook{item: item, files: files, li: siloItemToLibraryItemDetail(item, files, lib, "")}
+	libs, _ := h.deps.MediaStore.ListAudiobookLibraries(ctx, access)
+	return feedBookWithLibraries(item, files, libs)
+}
+
+func feedBookWithLibraries(item *models.MediaItem, files []*models.MediaFile, libs []AudiobookLibrary) feedBook {
+	lib := pickLibrary(libs, files)
+	li := siloItemToLibraryItem(item, lib, "")
+	root := itemRootPath(files)
+	if root == "" && item.AudiobookFiles != nil {
+		root = item.AudiobookFiles.RootPath
+	}
+	isFile := len(files) == 1 && files[0] != nil && files[0].FilePath == root
+	if root != "" {
+		setItemRoot(&li, lib, root, isFile)
+	}
+	pathTitle, pathYear := bookPathTitleYear(li.RelPath, isFile)
+	audioFiles := buildAudioFiles(root, files, pathTitle, pathYear)
+	tracks := buildTracks(item.ContentID, audioFiles)
+	duration := 0.0
+	for _, t := range tracks {
+		duration += t.Duration
+	}
+	if duration == 0 {
+		duration = li.Media.Duration
+	}
+	li.Media.AudioFiles = audioFiles
+	li.Media.Tracks = tracks
+	li.Media.Chapters = buildChapters(item.Title, audioFiles)
+	if chapters := adminChapters(item); chapters != nil {
+		li.Media.Chapters = chapters
+	}
+	li.Media.NumTracks = len(tracks)
+	li.Media.NumAudioFiles = len(audioFiles)
+	li.Media.NumChapters = len(li.Media.Chapters)
+	li.Media.Duration = duration
+	return feedBook{item: item, files: files, li: li}
+}
+
+func validFeedSlug(slug string) bool {
+	if slug == "" || len(slug) > 128 || slug == "." || slug == ".." || strings.Contains(slug, "..") {
+		return false
+	}
+	for _, r := range slug {
+		if r <= 0x20 || r == 0x7f || r == '/' || r == '\\' || r == '?' || r == '#' {
+			return false
+		}
+	}
+	return true
 }
 
 // itemAddedAt is when the book was added, Audiobookshelf's
@@ -691,19 +743,28 @@ func (h *Handler) entityFeedMinified(ctx context.Context, entityType, id string)
 // feed as RSS 2.0 with iTunes tags, as Audiobookshelf's Feed.buildXml writes
 // it.
 func (h *Handler) handlePublicFeed(w http.ResponseWriter, r *http.Request) {
-	slug := strings.TrimSuffix(chi.URLParam(r, "slug"), ".xml")
-	f, src, ok := h.resolvePublicFeedSource(w, r, slug)
+	slug := chi.URLParam(r, "slug")
+	// Chi's legacy /feed/{slug}.xml route strips ".xml" from the param; check
+	// the full segment first so a feed whose slug ends in ".xml" resolves.
+	if strings.HasSuffix(r.URL.Path, ".xml") && !strings.HasSuffix(slug, ".xml") {
+		slug += ".xml"
+	}
+	f, src, ok := h.resolvePublicFeedSource(w, r, slug, true)
 	if !ok {
 		return
 	}
+	hostPrefix := strings.TrimRight(strings.TrimSpace(f.ServerAddress), "/")
+	if hostPrefix == "" {
+		hostPrefix = h.absBaseURL(r)
+	}
 	w.Header().Set("Content-Type", "text/xml; charset=utf-8")
-	_, _ = w.Write([]byte(renderFeedXML(f, src, h.absBaseURL(r), time.Now())))
+	_, _ = w.Write([]byte(renderFeedXML(f, src, hostPrefix, time.Now())))
 }
 
 // handlePublicFeedCover — GET /feed/{slug}/cover*: the cover of the feed's
 // first book that has one, served as the item cover route serves it.
 func (h *Handler) handlePublicFeedCover(w http.ResponseWriter, r *http.Request) {
-	_, src, ok := h.resolvePublicFeedSource(w, r, chi.URLParam(r, "slug"))
+	_, src, ok := h.resolvePublicFeedSource(w, r, chi.URLParam(r, "slug"), false)
 	if !ok {
 		return
 	}
@@ -734,7 +795,7 @@ func (h *Handler) redirectToCover(w http.ResponseWriter, r *http.Request, poster
 // handlePublicFeedFile — GET /feed/{slug}/item/{episodeId}/* and Silo's
 // earlier /feed/{slug}/file/{ino}: streams one episode's audio file.
 func (h *Handler) handlePublicFeedFile(w http.ResponseWriter, r *http.Request) {
-	f, src, ok := h.resolvePublicFeedSource(w, r, chi.URLParam(r, "slug"))
+	f, src, ok := h.resolvePublicFeedSource(w, r, chi.URLParam(r, "slug"), false)
 	if !ok {
 		return
 	}
@@ -758,19 +819,40 @@ func (h *Handler) handlePublicFeedFile(w http.ResponseWriter, r *http.Request) {
 	http.ServeFile(w, r, fspath.Decode(mf.FilePath))
 }
 
+func (h *Handler) reserveFeedAttempt(w http.ResponseWriter, r *http.Request) bool {
+	if h.feedAttempts == nil {
+		return true
+	}
+	retry, ok := h.feedAttempts.Reserve(r.Context(), "abs_feed:"+clientIP(r))
+	if !ok {
+		w.Header().Set("Retry-After", strconv.Itoa(ratelimit.RetryAfterSeconds(retry)))
+		writeABSText(w, http.StatusTooManyRequests, "Too many requests, please try again later.")
+		return false
+	}
+	return true
+}
+
 // resolvePublicFeedSource loads the feed for slug and what it serves. The
 // slug grants no access of its own: the feed serves only what its owner
 // could read through the authenticated routes today, and only while the
 // owner is an acting administrator who may download. An unknown slug, an
 // owner who no longer qualifies, and an entity the owner can no longer see
 // all answer the same 404. On false the response is written.
-func (h *Handler) resolvePublicFeedSource(w http.ResponseWriter, r *http.Request, slug string) (RSSFeed, feedSource, bool) {
+func (h *Handler) resolvePublicFeedSource(w http.ResponseWriter, r *http.Request, slug string, allowXMLSuffix bool) (RSSFeed, feedSource, bool) {
 	ctx := r.Context()
 	if h.deps.RSSFeedStore == nil || h.deps.AccessResolver == nil {
 		writeABSStatus(w, http.StatusNotFound)
 		return RSSFeed{}, feedSource{}, false
 	}
+	if !h.reserveFeedAttempt(w, r) {
+		return RSSFeed{}, feedSource{}, false
+	}
 	f, err := h.deps.RSSFeedStore.GetFeedBySlug(ctx, slug)
+	if errors.Is(err, ErrNotFound) && allowXMLSuffix && strings.HasSuffix(slug, ".xml") {
+		if trimmed := strings.TrimSuffix(slug, ".xml"); trimmed != "" {
+			f, err = h.deps.RSSFeedStore.GetFeedBySlug(ctx, trimmed)
+		}
+	}
 	if errors.Is(err, ErrNotFound) {
 		writeABSStatus(w, http.StatusNotFound)
 		return RSSFeed{}, feedSource{}, false

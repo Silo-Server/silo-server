@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"sync/atomic"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -18,7 +20,8 @@ import (
 // (abs_media_item_share_sessions). An expired share and a session idle for
 // abs.ShareSessionTTL are treated as gone; writes remove them.
 type ABSShareStore struct {
-	Pool *pgxpool.Pool
+	Pool           *pgxpool.Pool
+	lastPrunedUnix atomic.Int64
 }
 
 var (
@@ -125,25 +128,26 @@ func (st *ABSShareStore) DeleteShare(ctx context.Context, id string) (bool, erro
 	return tag.RowsAffected() > 0, nil
 }
 
-// PutShareSession creates or replaces a session, removing idle sessions
-// first.
+const shareSessionPruneIntervalSeconds = 60
+
+// PutShareSession inserts a new listener session and periodically prunes idle
+// sessions (at most once per minute per server). Existing rows are never
+// overwritten on ID collision.
 func (st *ABSShareStore) PutShareSession(ctx context.Context, s abs.ShareSession) error {
-	if _, err := st.Pool.Exec(ctx, `DELETE FROM abs_media_item_share_sessions WHERE updated_at <= now() - make_interval(secs => $1)`,
-		abs.ShareSessionTTL.Seconds()); err != nil {
-		return fmt.Errorf("abs_share_store: drop stale sessions: %w", err)
+	nowUnix := time.Now().Unix()
+	last := st.lastPrunedUnix.Load()
+	if nowUnix-last >= shareSessionPruneIntervalSeconds && st.lastPrunedUnix.CompareAndSwap(last, nowUnix) {
+		if _, err := st.Pool.Exec(ctx, `DELETE FROM abs_media_item_share_sessions WHERE updated_at <= now() - make_interval(secs => $1)`,
+			abs.ShareSessionTTL.Seconds()); err != nil {
+			st.lastPrunedUnix.Store(last)
+			return fmt.Errorf("abs_share_store: drop stale sessions: %w", err)
+		}
 	}
 	_, err := st.Pool.Exec(ctx, `
 		INSERT INTO abs_media_item_share_sessions (id, share_id, current_time_seconds, start_time_seconds,
 		       duration_seconds, ip_address, created_at, updated_at)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-		ON CONFLICT (id) DO UPDATE SET
-		       share_id = EXCLUDED.share_id,
-		       current_time_seconds = EXCLUDED.current_time_seconds,
-		       start_time_seconds = EXCLUDED.start_time_seconds,
-		       duration_seconds = EXCLUDED.duration_seconds,
-		       ip_address = EXCLUDED.ip_address,
-		       created_at = EXCLUDED.created_at,
-		       updated_at = EXCLUDED.updated_at`,
+		ON CONFLICT (id) DO NOTHING`,
 		s.ID, s.ShareID, s.CurrentTime, s.StartTime, s.Duration, s.IPAddress, s.CreatedAt, s.UpdatedAt)
 	if err != nil {
 		return fmt.Errorf("abs_share_store: put session: %w", err)

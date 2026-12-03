@@ -8,7 +8,8 @@ the events and their payloads are built in `internal/audiobooks/abs`
 
 ## Connection
 
-- A socket opens unauthenticated. Its `auth` event carries the client's
+- A socket opens unauthenticated and must authenticate within the unauthenticated
+  auth deadline before it is disconnected. Its `auth` event carries the client's
   token, checked as the HTTP routes check a bearer: an ABS access JWT (with
   its persisted row and profile check) or a Silo API key.
 - A refused token answers `auth_failed` with ABS's message (`Invalid token`,
@@ -48,8 +49,10 @@ which no websocket client may subscribe to and plugins never see (`V2Only`).
 Each server delivers it to the sockets it holds.
 
 - An event with a fixed payload (`user_item_progress_updated`,
-  `playlist_*`, `collection_*`, `rss_feed_*`, `user_session_closed`) is
-  built once, where the change happened.
+  `playlist_*`, `rss_feed_*`, `library_*`, `ereader-devices-updated`,
+  `batch_quickmatch_complete`, `user_session_closed`) is built once, where the
+  change happened. `collection_*` broadcasts to the library audience and filters
+  each recipient's `books` list by that recipient's access filter.
 - An event whose payload depends on the recipient (`user_updated`,
   `item_updated`, `items_added`) crosses as a signal, and the server holding
   each recipient's sockets builds the payload for it. A burst of
@@ -76,7 +79,6 @@ seconds.
 ## Not sent
 
 Silo emits no ABS event for state it does not have or that no supported
-client reads: library, author and series changes (`library_*`, `author_*`,
-`series_*`), items a scan removed or updated in place (`item_removed`,
-`items_updated`), tasks, backups, log streaming, cover search, podcast
-downloads, e-reader devices and metadata embedding.
+client reads: author and series changes (`author_*`, `series_*`), items a scan
+removed or updated in place (`item_removed`, `items_updated`), tasks, backups,
+log streaming, cover search, podcast downloads, and metadata embedding.

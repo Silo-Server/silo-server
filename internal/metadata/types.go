@@ -60,6 +60,10 @@ const (
 	// a scan otherwise reads from the tags. Its value (18) is part of the API
 	// contract.
 	FieldSeries
+	// FieldLanguage locks an item's original_language so a scan does not
+	// overwrite a manual edit (including clearing it). Its value (19) is part
+	// of the API contract.
+	FieldLanguage
 )
 
 // RefreshPriority controls queue ordering.

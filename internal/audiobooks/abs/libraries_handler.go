@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"image"
 	"image/jpeg"
 	"image/png"
@@ -16,6 +18,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -355,7 +358,7 @@ func (h *Handler) handleItemCover(w http.ResponseWriter, r *http.Request) {
 		target = resolved
 	}
 	if format == imageJPEG || format == imagePNG {
-		serveTranscodedCover(w, r, target, format)
+		h.serveTranscodedCover(w, r, target, format)
 		return
 	}
 	http.Redirect(w, r, target, http.StatusFound)
@@ -375,35 +378,152 @@ func coverDimension(raw string) (int, bool) {
 	return min(n, 4096), true
 }
 
-// maxCoverBytes bounds a cover fetched for transcoding.
-const maxCoverBytes = 16 << 20
+const (
+	// MaxCoverBytes bounds a cover read for transcoding.
+	MaxCoverBytes             = 16 << 20
+	coverFetchTimeout         = 15 * time.Second
+	coverTranscodeConcurrency = 4
+	maxCoverDecodeDimension   = 4096
+	maxCoverDecodePixels      = 4096 * 4096
+	coverCacheMaxEntries      = 64
+	coverCacheMaxBytes        = 16 << 20
+	coverCacheTTL             = 10 * time.Minute
+)
 
-// serveTranscodedCover fetches the cover at url and serves it encoded as
-// format (jpeg or png). A cover that cannot be fetched or decoded is 404,
-// as a missing cover is.
-func serveTranscodedCover(w http.ResponseWriter, r *http.Request, url, format string) {
-	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
-	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-	if err != nil {
-		writeABSStatus(w, http.StatusNotFound)
+var (
+	errCoverUnavailable = errors.New("cover unavailable")
+	errCoverEncode      = errors.New("cover encode failed")
+)
+
+type coverCacheEntry struct {
+	data      []byte
+	expiresAt time.Time
+	lastUsed  time.Time
+}
+
+type coverTranscodeCache struct {
+	mu      sync.Mutex
+	entries map[string]coverCacheEntry
+	bytes   int
+}
+
+func newCoverTranscodeCache() *coverTranscodeCache {
+	return &coverTranscodeCache{entries: make(map[string]coverCacheEntry)}
+}
+
+func (c *coverTranscodeCache) get(key string, now time.Time) ([]byte, bool) {
+	if c == nil {
+		return nil, false
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	e, ok := c.entries[key]
+	if !ok {
+		return nil, false
+	}
+	if !now.Before(e.expiresAt) {
+		delete(c.entries, key)
+		c.bytes -= len(e.data)
+		return nil, false
+	}
+	e.lastUsed = now
+	c.entries[key] = e
+	return e.data, true
+}
+
+func (c *coverTranscodeCache) put(key string, data []byte, now time.Time) {
+	if c == nil || len(data) == 0 || len(data) > coverCacheMaxBytes {
 		return
 	}
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		writeABSStatus(w, http.StatusNotFound)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if prev, ok := c.entries[key]; ok {
+		c.bytes -= len(prev.data)
+		delete(c.entries, key)
+	}
+	for k, e := range c.entries {
+		if !now.Before(e.expiresAt) {
+			delete(c.entries, k)
+			c.bytes -= len(e.data)
+		}
+	}
+	for len(c.entries) >= coverCacheMaxEntries || c.bytes+len(data) > coverCacheMaxBytes {
+		oldestKey := ""
+		var oldestTime time.Time
+		for k, e := range c.entries {
+			if oldestKey == "" || e.lastUsed.Before(oldestTime) {
+				oldestKey, oldestTime = k, e.lastUsed
+			}
+		}
+		if oldestKey == "" {
+			break
+		}
+		c.bytes -= len(c.entries[oldestKey].data)
+		delete(c.entries, oldestKey)
+	}
+	c.entries[key] = coverCacheEntry{data: data, expiresAt: now.Add(coverCacheTTL), lastUsed: now}
+	c.bytes += len(data)
+}
+
+// serveTranscodedCover fetches the cover at target and serves it encoded as
+// format (jpeg or png), coalescing concurrent requests, bounding concurrency
+// and decoded dimensions, and caching recent variants. A cover that cannot be
+// fetched or decoded is 404, as a missing cover is.
+func (h *Handler) serveTranscodedCover(w http.ResponseWriter, r *http.Request, target, format string) {
+	key := format + "\x00" + target
+	if cached, ok := h.coverCache.get(key, time.Now()); ok {
+		writeCoverBytes(w, r, format, cached)
 		return
 	}
-	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode != http.StatusOK {
-		writeABSStatus(w, http.StatusNotFound)
+	ch := h.coverFlight.DoChan(key, func() (any, error) {
+		if cached, ok := h.coverCache.get(key, time.Now()); ok {
+			return cached, nil
+		}
+		ctx, cancel := h.batchContext(coverFetchTimeout)
+		defer cancel()
+		return h.transcodeCover(ctx, key, target, format)
+	})
+	select {
+	case <-r.Context().Done():
 		return
+	case res := <-ch:
+		if res.Err != nil {
+			if errors.Is(res.Err, errCoverEncode) {
+				writeABSStatus(w, http.StatusInternalServerError)
+				return
+			}
+			writeABSStatus(w, http.StatusNotFound)
+			return
+		}
+		out, _ := res.Val.([]byte)
+		writeCoverBytes(w, r, format, out)
 	}
-	img, _, err := image.Decode(io.LimitReader(resp.Body, maxCoverBytes))
+}
+
+func (h *Handler) transcodeCover(ctx context.Context, key, target, format string) ([]byte, error) {
+	if h.coverSem != nil {
+		select {
+		case h.coverSem <- struct{}{}:
+			defer func() { <-h.coverSem }()
+		case <-ctx.Done():
+			return nil, errCoverUnavailable
+		}
+	}
+	raw, err := h.fetchCoverBytes(ctx, target)
+	if err != nil || len(raw) == 0 || len(raw) > MaxCoverBytes {
+		return nil, errCoverUnavailable
+	}
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(raw))
+	if err != nil || cfg.Width <= 0 || cfg.Height <= 0 ||
+		cfg.Width > maxCoverDecodeDimension || cfg.Height > maxCoverDecodeDimension ||
+		int64(cfg.Width)*int64(cfg.Height) > maxCoverDecodePixels {
+		slog.DebugContext(ctx, "abs cover: rejected image dimensions", "component", "audiobooks", "width", cfg.Width, "height", cfg.Height, "err", err)
+		return nil, errCoverUnavailable
+	}
+	img, _, err := image.Decode(bytes.NewReader(raw))
 	if err != nil {
-		slog.DebugContext(r.Context(), "abs cover: decode failed", "component", "audiobooks", "err", err)
-		writeABSStatus(w, http.StatusNotFound)
-		return
+		slog.DebugContext(ctx, "abs cover: decode failed", "component", "audiobooks", "err", err)
+		return nil, errCoverUnavailable
 	}
 	var buf bytes.Buffer
 	if format == imagePNG {
@@ -412,14 +532,49 @@ func serveTranscodedCover(w http.ResponseWriter, r *http.Request, url, format st
 		err = jpeg.Encode(&buf, img, &jpeg.Options{Quality: 85})
 	}
 	if err != nil {
-		writeABSStatus(w, http.StatusInternalServerError)
-		return
+		return nil, fmt.Errorf("%w: %w", errCoverEncode, err)
 	}
+	out := buf.Bytes()
+	h.coverCache.put(key, out, time.Now())
+	return out, nil
+}
+
+func (h *Handler) fetchCoverBytes(ctx context.Context, target string) ([]byte, error) {
+	if h.deps.CoverFetcher != nil {
+		return h.deps.CoverFetcher(ctx, target)
+	}
+	if !strings.HasPrefix(target, "http://") && !strings.HasPrefix(target, "https://") {
+		return nil, errCoverUnavailable
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
+	if err != nil {
+		return nil, err
+	}
+	client := h.coverClient
+	if client == nil {
+		return nil, errCoverUnavailable
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		return nil, errCoverUnavailable
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, MaxCoverBytes+1))
+	if err != nil || len(data) > MaxCoverBytes {
+		return nil, errCoverUnavailable
+	}
+	return data, nil
+}
+
+func writeCoverBytes(w http.ResponseWriter, r *http.Request, format string, data []byte) {
 	w.Header().Set("Content-Type", "image/"+format)
-	w.Header().Set("Content-Length", strconv.Itoa(buf.Len()))
+	w.Header().Set("Content-Length", strconv.Itoa(len(data)))
 	w.WriteHeader(http.StatusOK)
 	if r.Method != http.MethodHead {
-		_, _ = w.Write(buf.Bytes())
+		_, _ = w.Write(data)
 	}
 }
 
@@ -760,7 +915,7 @@ func siloItemToLibraryItemDetail(item *models.MediaItem, files []*models.MediaFi
 	var listing []folderEntry
 	if root != "" {
 		var err error
-		if listing, err = listItemFolder(root, isFile); err != nil {
+		if listing, err = listBookFolder(root, files); err != nil {
 			slog.Debug("abs item detail: book folder not readable", "component", "audiobooks", "item", item.ContentID, "err", err)
 		}
 	}

@@ -1,6 +1,7 @@
 package abs
 
 import (
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -244,7 +245,7 @@ func seriesSequence(s *string) *float64 {
 		return nil
 	}
 	f, err := strconv.ParseFloat(strings.TrimSpace(*s), 64)
-	if err != nil {
+	if err != nil || math.IsNaN(f) || math.IsInf(f, 0) {
 		return nil
 	}
 	return &f

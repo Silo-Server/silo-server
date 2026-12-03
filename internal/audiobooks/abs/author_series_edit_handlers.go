@@ -117,31 +117,35 @@ func (h *Handler) handleUpdateAuthor(w http.ResponseWriter, r *http.Request) {
 	if !h.requireCatalogEditor(w) {
 		return
 	}
+	targetID := e.author.ID
+	merged := false
 	updated := false
 	if name != nil && strings.TrimSpace(*name) != "" && *name != e.author.Name {
-		id, merged, err := h.deps.CatalogEditor.RenameAuthor(r.Context(), e.author.ID, strings.TrimSpace(*name))
+		id, wasMerged, err := h.deps.CatalogEditor.RenameAuthor(r.Context(), e.author.ID, strings.TrimSpace(*name))
 		if err != nil {
 			editFailed(w, r, "author name", e.author.ID, err)
 			return
 		}
-		if merged {
-			h.writeAuthorUpdate(w, r, e, id, authorUpdateResponse{Merged: true})
-			return
-		}
+		targetID = id
+		merged = wasMerged
 		updated = true
 	}
 	value := ""
 	if description != nil {
 		value = *description
 	}
-	if descriptionSent && value != e.author.Description {
-		if err := h.deps.CatalogEditor.SetAuthorDescription(r.Context(), e.author.ID, value); err != nil {
-			editFailed(w, r, "author description", e.author.ID, err)
+	if descriptionSent && (merged || value != e.author.Description) {
+		if err := h.deps.CatalogEditor.SetAuthorDescription(r.Context(), targetID, value); err != nil {
+			editFailed(w, r, "author description", targetID, err)
 			return
 		}
 		updated = true
 	}
-	h.writeAuthorUpdate(w, r, e, e.author.ID, authorUpdateResponse{Updated: &updated})
+	if merged {
+		h.writeAuthorUpdate(w, r, e, targetID, authorUpdateResponse{Merged: true})
+		return
+	}
+	h.writeAuthorUpdate(w, r, e, targetID, authorUpdateResponse{Updated: &updated})
 }
 
 // writeAuthorUpdate reloads the author id and answers resp with it.

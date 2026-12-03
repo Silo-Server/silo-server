@@ -357,7 +357,7 @@ func TestSeriesFeedServesItsBooksUntilClosed(t *testing.T) {
 		t.Errorf("feed has %d episodes, want the 3 tracks of b1 and b2:\n%s", n, xml.Body)
 	}
 	for _, id := range []string{"11", "12", "21"} {
-		if !strings.Contains(xml.Body.String(), `<enclosure url="http://example.com/feed/dune-feed/item/`+id+`/media.mp3"`) {
+		if !strings.Contains(xml.Body.String(), `<enclosure url="http://abs.test/feed/dune-feed/item/`+id+`/media.mp3"`) {
 			t.Errorf("feed xml lacks the enclosure of file %s", id)
 		}
 	}

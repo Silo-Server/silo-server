@@ -3,6 +3,7 @@ package abs
 import (
 	"archive/zip"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"mime"
@@ -58,7 +59,11 @@ func (h *Handler) handleItemDownload(w http.ResponseWriter, r *http.Request) {
 		h.serveFileDownload(w, r, a, files[0].ID, access)
 		return
 	}
-	listing, err := listItemFolder(root, false)
+	listing, err := listBookFolder(root, files)
+	if errors.Is(err, errItemFolderTooLarge) {
+		writeABSStatus(w, http.StatusRequestEntityTooLarge)
+		return
+	}
 	if err != nil || len(listing) == 0 {
 		writeABSStatus(w, http.StatusNotFound)
 		return
@@ -67,10 +72,10 @@ func (h *Handler) handleItemDownload(w http.ResponseWriter, r *http.Request) {
 
 	title := strings.TrimSpace(item.Title)
 	if title == "" {
-		title = filepath.Base(root)
+		title = fspath.Display(filepath.Base(root))
 	}
 	w.Header().Set("Content-Type", "application/zip")
-	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": title + ".zip"}))
+	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{dispositionFilename: title + ".zip"}))
 	w.WriteHeader(http.StatusOK)
 	if r.Method == http.MethodHead {
 		return
@@ -168,20 +173,24 @@ func (h *Handler) handleBatchGet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	baseURL := h.absBaseURL(r)
-	items := make([]LibraryItem, 0, len(byID))
+	orderedIDs := make([]string, 0, len(byID))
 	seen := make(map[string]bool, len(byID))
 	for _, id := range body.LibraryItemIDs {
-		item := byID[id]
-		if item == nil || seen[id] {
+		if byID[id] == nil || seen[id] {
 			continue
 		}
 		seen[id] = true
-		files, err := h.deps.MediaStore.GetMediaFiles(r.Context(), id, access)
-		if err != nil {
-			writeABSStatus(w, http.StatusInternalServerError)
-			return
-		}
-		items = append(items, siloItemToLibraryItemDetail(item, files, pickLibrary(libs, files), baseURL))
+		orderedIDs = append(orderedIDs, id)
+	}
+	filesByID, err := h.deps.MediaStore.GetMediaFilesForAudiobooks(r.Context(), orderedIDs, access)
+	if err != nil {
+		writeABSStatus(w, http.StatusInternalServerError)
+		return
+	}
+	items := make([]LibraryItem, 0, len(orderedIDs))
+	for _, id := range orderedIDs {
+		files := filesByID[id]
+		items = append(items, siloItemToLibraryItemDetail(byID[id], files, pickLibrary(libs, files), baseURL))
 	}
 	writeJSON(w, http.StatusOK, struct {
 		LibraryItems []LibraryItem `json:"libraryItems"`

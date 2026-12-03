@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"mime"
@@ -17,7 +18,9 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/fspath"
 	"github.com/Silo-Server/silo-server/internal/httpstream"
+	"github.com/Silo-Server/silo-server/internal/models"
 )
 
 // Library administration (LibraryController create, update, delete,
@@ -492,17 +495,32 @@ func (h *Handler) reorderAudiobookLibraries(w http.ResponseWriter, r *http.Reque
 		lib   AudiobookLibrary
 		order int
 	}
-	books := make([]ranked, 0, len(libs))
-	isBook := map[int64]bool{}
-	for i, lib := range libs {
-		order, moved := wanted[lib.ID]
-		if !moved {
-			order = i + 1
-		}
-		books = append(books, ranked{lib: lib, order: order})
+	unmoved := make([]AudiobookLibrary, 0, len(libs))
+	moved := make([]ranked, 0, len(wanted))
+	isBook := make(map[int64]bool, len(libs))
+	for _, lib := range libs {
 		isBook[lib.ID] = true
+		if order, ok := wanted[lib.ID]; ok {
+			moved = append(moved, ranked{lib: lib, order: order})
+		} else {
+			unmoved = append(unmoved, lib)
+		}
 	}
-	slices.SortStableFunc(books, func(x, y ranked) int { return x.order - y.order })
+	slices.SortStableFunc(moved, func(x, y ranked) int { return x.order - y.order })
+	ordered := unmoved
+	prevIdx := -1
+	for i, m := range moved {
+		idx := min(max(m.order-1, 0), len(ordered))
+		if i > 0 && m.order == moved[i-1].order {
+			idx = min(prevIdx+1, len(ordered))
+		}
+		ordered = slices.Insert(ordered, idx, m.lib)
+		prevIdx = idx
+	}
+	books := make([]ranked, len(ordered))
+	for i, lib := range ordered {
+		books[i] = ranked{lib: lib, order: i + 1}
+	}
 	// The audiobook libraries fill their own places in Silo's order, in
 	// their new order. Each place keeps its sort order value when those
 	// values are distinct; otherwise every library is numbered in sequence.
@@ -720,6 +738,32 @@ func (h *Handler) handleRemoveMetadataFiles(w http.ResponseWriter, r *http.Reque
 	writeABSText(w, http.StatusForbidden, msgMediaFilesReadOnly)
 }
 
+type libraryDownloadEntry struct {
+	root        string
+	listing     []folderEntry
+	firstFileID int
+}
+
+const maxLibraryDownloadItems = 200
+
+func parseLibraryDownloadIDs(rawParam string) ([]string, bool) {
+	rawIDs := strings.Split(rawParam, ",")
+	ids := make([]string, 0, len(rawIDs))
+	seen := make(map[string]bool, len(rawIDs))
+	for _, raw := range rawIDs {
+		id := strings.TrimSpace(raw)
+		if id == "" || seen[id] {
+			continue
+		}
+		seen[id] = true
+		ids = append(ids, id)
+		if len(ids) > maxLibraryDownloadItems {
+			return nil, false
+		}
+	}
+	return ids, true
+}
+
 // handleLibraryDownload — GET /api/libraries/{id}/download?ids=a,b
 // (LibraryController.downloadMultiple): the listed books of the library in
 // one uncompressed zip, each book's folder (or single file) at the top
@@ -742,32 +786,31 @@ func (h *Handler) handleLibraryDownload(w http.ResponseWriter, r *http.Request) 
 		writeABSText(w, http.StatusBadRequest, "Invalid request. ids must be a string")
 		return
 	}
-	ids := strings.Split(idsParam[0], ",")
+	ids, withinLimit := parseLibraryDownloadIDs(idsParam[0])
+	if !withinLimit {
+		writeABSText(w, http.StatusBadRequest, "Too many items requested")
+		return
+	}
 	inLib, err := h.deps.MediaStore.AudiobooksInLibrary(r.Context(), lib.ID, ids, access)
 	if err != nil {
 		writeAdminError(w, r, "library download", err)
 		return
 	}
-	type entry struct {
-		root        string
-		listing     []folderEntry
-		firstFileID int
-	}
-	var entries []entry
+	matchedIDs := make([]string, 0, len(inLib))
 	for _, id := range ids {
-		if !inLib[id] {
-			continue
+		if inLib[id] {
+			matchedIDs = append(matchedIDs, id)
 		}
-		files, err := h.deps.MediaStore.GetMediaFiles(r.Context(), id, access)
-		if err != nil || len(files) == 0 {
-			continue
-		}
-		root := itemRootPath(files)
-		listing, err := listItemFolder(root, len(files) == 1 && files[0].FilePath == root)
-		if err != nil || len(listing) == 0 {
-			continue
-		}
-		entries = append(entries, entry{root: root, listing: listing, firstFileID: files[0].ID})
+	}
+	filesByID, err := h.deps.MediaStore.GetMediaFilesForAudiobooks(r.Context(), matchedIDs, access)
+	if err != nil {
+		writeAdminError(w, r, "library download", err)
+		return
+	}
+	entries, tooLarge := collectLibraryDownloadEntries(matchedIDs, filesByID)
+	if tooLarge {
+		writeABSStatus(w, http.StatusRequestEntityTooLarge)
+		return
 	}
 	if len(entries) == 0 {
 		writeABSText(w, http.StatusNotFound, "Library items not found")
@@ -775,30 +818,77 @@ func (h *Handler) handleLibraryDownload(w http.ResponseWriter, r *http.Request) 
 	}
 	attachABSTransfer(r.Context(), a.UserID, a.ProfileID, entries[0].firstFileID)
 	filename := fmt.Sprintf("LibraryItems-%d.zip", time.Now().UnixMilli())
-	const dispositionFilename = "filename"
 	w.Header().Set("Content-Type", "application/zip")
 	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{dispositionFilename: filename}))
 	w.WriteHeader(http.StatusOK)
 	if r.Method == http.MethodHead {
 		return
 	}
+	writeLibraryDownloadZip(w, r, lib.ID, entries)
+}
+
+func collectLibraryDownloadEntries(matchedIDs []string, filesByID map[string][]*models.MediaFile) ([]libraryDownloadEntry, bool) {
+	var entries []libraryDownloadEntry
+	for _, id := range matchedIDs {
+		files := filesByID[id]
+		if len(files) == 0 {
+			continue
+		}
+		root := itemRootPath(files)
+		listing, err := listBookFolder(root, files)
+		if errors.Is(err, errItemFolderTooLarge) {
+			return nil, true
+		}
+		if err != nil || len(listing) == 0 {
+			continue
+		}
+		entries = append(entries, libraryDownloadEntry{root: root, listing: listing, firstFileID: files[0].ID})
+	}
+	return entries, false
+}
+
+func writeLibraryDownloadZip(w http.ResponseWriter, r *http.Request, libID int64, entries []libraryDownloadEntry) {
 	zw := zip.NewWriter(httpstream.NewRollingDeadlineWriter(w))
 	dirs := map[string]bool{}
+	usedNames := map[string]int{}
 	for _, e := range entries {
-		// A folder book's files sit under its folder name; a single-file
-		// book is its file.
-		prefix := filepath.Base(e.root) + "/"
-		root := e.root
-		if len(e.listing) == 1 && e.listing[0].Path == e.root {
-			prefix, root = "", filepath.Dir(e.root)
+		isSingle := len(e.listing) == 1 && e.listing[0].Path == e.root
+		if isSingle {
+			name := uniqueZipEntryName(usedNames, fspath.Display(filepath.Base(e.root)), false)
+			if err := addZipFile(zw, name, e.listing[0]); err != nil {
+				slog.WarnContext(r.Context(), "abs library download cut short", "component", "audiobooks", "library", libID, "err", err)
+				return
+			}
+			continue
 		}
-		if err := addZipTree(zw, dirs, prefix, root, e.listing); err != nil {
-			slog.WarnContext(r.Context(), "abs library download cut short", "component", "audiobooks", "library", lib.ID, "err", err)
+		folderName := uniqueZipEntryName(usedNames, fspath.Display(filepath.Base(e.root)), true)
+		if err := addZipTree(zw, dirs, folderName+"/", e.root, e.listing); err != nil {
+			slog.WarnContext(r.Context(), "abs library download cut short", "component", "audiobooks", "library", libID, "err", err)
 			return
 		}
 	}
 	if err := zw.Close(); err != nil {
-		slog.WarnContext(r.Context(), "abs library download cut short", "component", "audiobooks", "library", lib.ID, "err", err)
+		slog.WarnContext(r.Context(), "abs library download cut short", "component", "audiobooks", "library", libID, "err", err)
+	}
+}
+
+func uniqueZipEntryName(used map[string]int, base string, isDir bool) string {
+	if base == "" || base == "." || base == "/" {
+		base = "book"
+	}
+	stem, ext := base, ""
+	if !isDir {
+		ext = filepath.Ext(base)
+		stem = strings.TrimSuffix(base, ext)
+	}
+	candidate := base
+	for n := 2; ; n++ {
+		key := strings.ToLower(candidate)
+		if used[key] == 0 {
+			used[key] = 1
+			return candidate
+		}
+		candidate = fmt.Sprintf("%s (%d)%s", stem, n, ext)
 	}
 }
 

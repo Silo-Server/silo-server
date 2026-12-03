@@ -47,8 +47,8 @@ clean against the new release.
   empty, and audio in extras folders such as `Bonus` is not part of the book
   ([folder layout](audiobook-folder-layout.md)). Audiobookshelf normalizes some names Silo keeps
   verbatim, so the same files can show different titles or author spellings: a data difference,
-  not an API one. A book has one series. Silo stores no subtitle, ISBN, ASIN or tags; edits to
-  them are accepted and not saved.
+  not an API one. A book has one series. Subtitle maps onto `tagline`; Silo stores no ISBN, ASIN or
+  tags, so edits to those three are accepted and not saved.
 - **Values.** Progress, session and media ids are Silo's (a book's media id is its item id);
   `ino` is not a filesystem inode; `coverPath` names Silo's cover route; covers redirect to
   artwork storage and `width`/`format` map onto Silo's sizes. A finished book reads back
@@ -82,8 +82,8 @@ its reason. Anything not on it is a bug.
   close announces the stopped play. Hiding a book or series from Continue Listening changes
   state only ABS clients show, so it publishes nothing. These events carry the origin
   `audiobookshelf` ([socket events](abs-socket-events.md#delivery-across-api-servers)).
-- **Audit.** Writes on the ABS admin routes (accounts, API keys, sessions, libraries, tags,
-  genres and narrators, catalog edits, settings, backups, notifications and email, feeds and
+- **Audit.** Writes on the ABS admin routes (accounts, API keys, sessions, libraries, collections,
+  tags, genres and narrators, catalog edits, settings, backups, notifications and email, feeds and
   shares) are recorded in the activity log as `/api/v2` admin requests are
   (`internal/audiobooks/abs/admin_audit.go`): a row with the caller's account, method, path
   and status. Account, password and API key changes run through the `/api/v2` services, which

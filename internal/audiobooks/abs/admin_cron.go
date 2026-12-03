@@ -29,11 +29,11 @@ func validABSCron(expression string) bool {
 	if len(fields) < 6 {
 		return false // node-cron throws reading the missing month or weekday field
 	}
-	fields[4] = replaceCronNames(fields[4], cronMonths, 1)
-	fields[4] = replaceCronNames(fields[4], cronShortMonths, 1)
+	fields[4] = replaceCronNames(fields[4], cronMonthRules)
+	fields[4] = replaceCronNames(fields[4], cronShortMonthRules)
 	fields[5] = strings.Replace(fields[5], "7", "0", 1)
-	fields[5] = replaceCronNames(fields[5], cronWeekdays, 0)
-	fields[5] = replaceCronNames(fields[5], cronShortWeekdays, 0)
+	fields[5] = replaceCronNames(fields[5], cronWeekdayRules)
+	fields[5] = replaceCronNames(fields[5], cronShortWeekdayRules)
 	for i, full := range []string{"0-59", "0-59", "0-23", "1-31", "1-12", "0-6"} {
 		fields[i] = strings.Replace(fields[i], "*", full, 1)
 	}
@@ -71,23 +71,39 @@ const (
 	maxCronRangeSpan = 10_000
 )
 
+type cronNameRule struct {
+	re   *regexp.Regexp
+	repl string
+}
+
+func compileCronNameRules(names []string, offset int) []cronNameRule {
+	rules := make([]cronNameRule, len(names))
+	for i, name := range names {
+		rules[i] = cronNameRule{
+			re:   regexp.MustCompile(`(?i)` + name),
+			repl: strconv.Itoa(i + offset),
+		}
+	}
+	return rules
+}
+
 var (
-	cronSpaces        = regexp.MustCompile(`\s{2,}`)
-	cronRange         = regexp.MustCompile(`(\d+)-(\d+)`)
-	cronStep          = regexp.MustCompile(`^(.+)/(\w+)$`)
-	cronOption        = regexp.MustCompile(`^(?:\d+|\*|\*/\d+)$`)
-	cronMonths        = []string{"january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"}
-	cronShortMonths   = []string{"jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"}
-	cronWeekdays      = []string{"sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"}
-	cronShortWeekdays = []string{"sun", "mon", "tue", "wed", "thu", "fri", "sat"}
+	cronSpaces            = regexp.MustCompile(`\s{2,}`)
+	cronRange             = regexp.MustCompile(`(\d+)-(\d+)`)
+	cronStep              = regexp.MustCompile(`^(.+)/(\w+)$`)
+	cronOption            = regexp.MustCompile(`^(?:\d+|\*|\*/\d+)$`)
+	cronMonthRules        = compileCronNameRules([]string{"january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"}, 1)
+	cronShortMonthRules   = compileCronNameRules([]string{"jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"}, 1)
+	cronWeekdayRules      = compileCronNameRules([]string{"sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"}, 0)
+	cronShortWeekdayRules = compileCronNameRules([]string{"sun", "mon", "tue", "wed", "thu", "fri", "sat"}, 0)
 )
 
 // replaceCronNames replaces every case-insensitive occurrence of each name
-// with its index plus offset, in list order, as node-cron's name conversions
-// do.
-func replaceCronNames(field string, names []string, offset int) string {
-	for i, name := range names {
-		field = regexp.MustCompile(`(?i)`+name).ReplaceAllLiteralString(field, strconv.Itoa(i+offset))
+// with its precompiled index value, in list order, as node-cron's name
+// conversions do.
+func replaceCronNames(field string, rules []cronNameRule) string {
+	for _, rule := range rules {
+		field = rule.re.ReplaceAllLiteralString(field, rule.repl)
 	}
 	return field
 }

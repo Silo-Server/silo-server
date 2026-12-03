@@ -132,6 +132,8 @@ type LibraryAdmin interface {
 	ReorderLibraries(ctx context.Context, slots []LibrarySlot) error
 	// ScanLibrary queues a scan of the library, or of path inside it.
 	ScanLibrary(ctx context.Context, id int64, path string) error
+	// ScanVanishedPath reconciles a path reported as removed or renamed away.
+	ScanVanishedPath(ctx context.Context, id int64, path string) error
 	// RefreshLibrary queues a full metadata refresh: every book's tags are
 	// read again and unmatched books are queued for provider matching.
 	RefreshLibrary(ctx context.Context, id int64, actorUserID int) error

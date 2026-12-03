@@ -165,6 +165,13 @@ func (w *adminWorld) ScanLibrary(_ context.Context, id int64, path string) error
 	return w.runErr
 }
 
+func (w *adminWorld) ScanVanishedPath(_ context.Context, id int64, path string) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.scanned = append(w.scanned, fmt.Sprintf("%d:%s", id, path))
+	return w.runErr
+}
+
 func (w *adminWorld) RefreshLibrary(_ context.Context, id int64, _ int) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()

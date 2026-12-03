@@ -1693,6 +1693,7 @@ const (
 	lockedFieldCrew         = 5
 	lockedFieldReleaseDates = 13
 	lockedFieldSeries       = 18
+	lockedFieldLanguage     = 19
 )
 
 // applyBookToMediaItem copies parsed-audiobook tag fields onto the
@@ -1745,7 +1746,7 @@ func applyBookToMediaItem(item *models.MediaItem, book *parsedAudiobook, provide
 	if rd := normalizeReleaseDateForSQL(book.ReleaseDate); rd != "" && !releaseDatesLocked && (!providerMatched || item.ReleaseDate == nil || *item.ReleaseDate == "") {
 		item.ReleaseDate = &rd
 	}
-	if book.Language != "" && item.OriginalLanguage == "" {
+	if book.Language != "" && item.OriginalLanguage == "" && !slices.Contains(item.LockedFields, lockedFieldLanguage) {
 		item.OriginalLanguage = book.Language
 	}
 }

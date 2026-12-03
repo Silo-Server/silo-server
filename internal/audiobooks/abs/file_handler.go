@@ -138,8 +138,7 @@ func audioFileIndexForIno(contentID string, files []*models.MediaFile, ino strin
 // and names the file in Content-Disposition, as for audio parts.
 func (h *Handler) serveItemFolderFile(w http.ResponseWriter, r *http.Request, a ctxAuth, files []*models.MediaFile, ino string) {
 	root := itemRootPath(files)
-	isFile := len(files) == 1 && files[0].FilePath == root
-	listing, _ := listItemFolder(root, isFile)
+	listing, _ := listBookFolder(root, files)
 	var entry *folderEntry
 	for i := range listing {
 		if absFileType(listing[i].Path) != fileTypeAudio && inoForPath(listing[i].Path) == ino {
@@ -151,12 +150,12 @@ func (h *Handler) serveItemFolderFile(w http.ResponseWriter, r *http.Request, a 
 		writeABSStatus(w, http.StatusNotFound)
 		return
 	}
-	if strings.HasSuffix(r.URL.Path, "/download") {
+	isDownload := strings.HasSuffix(r.URL.Path, "/download")
+	if isDownload {
 		if err := h.checkDownload(r.Context(), a.UserID); err != nil {
 			writeABSStatus(w, http.StatusForbidden)
 			return
 		}
-		w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": filepath.Base(entry.Path)}))
 	}
 	f, err := fspath.Open(entry.Path)
 	if err != nil {
@@ -164,11 +163,34 @@ func (h *Handler) serveItemFolderFile(w http.ResponseWriter, r *http.Request, a 
 		return
 	}
 	defer func() { _ = f.Close() }()
-	if ct := mime.TypeByExtension(strings.ToLower(filepath.Ext(entry.Path))); ct != "" {
+	if len(files) > 0 && files[0] != nil {
+		attachABSTransfer(r.Context(), a.UserID, a.ProfileID, files[0].ID)
+	}
+	ct := mime.TypeByExtension(strings.ToLower(filepath.Ext(entry.Path)))
+	if ct != "" {
 		w.Header().Set("Content-Type", ct)
 	}
+	w.Header().Set("Content-Security-Policy", "sandbox")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	if isDownload || isActiveWebContentType(ct) {
+		w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{dispositionFilename: fspath.Display(filepath.Base(entry.Path))}))
+	}
 	w.Header().Set("Cache-Control", "public, max-age=0")
-	http.ServeContent(w, r, filepath.Base(entry.Path), entry.ModTime, f)
+	http.ServeContent(httpstream.NewRollingDeadlineWriter(w), r, fspath.Display(filepath.Base(entry.Path)), entry.ModTime, f)
+}
+
+func isActiveWebContentType(ct string) bool {
+	mt, _, err := mime.ParseMediaType(ct)
+	if err != nil {
+		return false
+	}
+	switch strings.ToLower(mt) {
+	case "text/html", "application/xhtml+xml", "image/svg+xml", "text/xml", "application/xml",
+		"application/javascript", "text/javascript", "text/css":
+		return true
+	default:
+		return false
+	}
 }
 
 // serveFileDownload serves the /download variant through Silo's native direct

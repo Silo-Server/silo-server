@@ -128,6 +128,11 @@ func (a absLibraryAdmin) ScanLibrary(ctx context.Context, id int64, scanPath str
 	return absAdminError(err)
 }
 
+func (a absLibraryAdmin) ScanVanishedPath(ctx context.Context, id int64, scanPath string) error {
+	_, err := a.h.StartVanishedLibraryScan(ctx, int(id), scanPath)
+	return absAdminError(err)
+}
+
 func (a absLibraryAdmin) RefreshLibrary(ctx context.Context, id int64, actorUserID int) error {
 	_, err := a.h.RefreshLibraryMetadata(ctx, int(id), actorUserID, adminjob.LibraryRefreshModeFull)
 	return absAdminError(err)
