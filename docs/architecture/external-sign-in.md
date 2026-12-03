@@ -292,7 +292,10 @@ the sweep. Turning a released mapping off takes the mapping row first and
 decides in a later statement, so a placement that held the row, or a provider
 turned back on before that statement, keeps the rules on. Unlinking an account's identity at
 a mapped provider moves that account to the fallback group the same way.
-Pinned accounts keep their group throughout.
+A release leaves an account that another installation's mapping assigns (on,
+with its provider active) through an identity linked to it, so the release of
+a provider switched away from can't undo a placement by the one that replaced
+it. Pinned accounts keep their group throughout.
 
 **Lifecycle.** Deleting an access group that a mapping uses as a rule target
 or fallback is refused, naming the plugin (409). A backup restore carries the
@@ -305,7 +308,10 @@ off leaves them there; to move them to the fallback group first, an
 administrator turns the mapping on and then off, which releases it. Rolling the migration back first moves
 every unpinned user account linked to an installation whose mapping is `on`
 or `releasing` to that mapping's fallback group, so no provider-granted group
-outlives the tables that track it. Declarative provisioning doesn't
+outlives the tables that track it. The exception is a mapping a restore turned
+off: the rollback skips it, so accounts restored with provider-granted groups
+keep them unless an administrator turns that mapping on and then off first, as
+above. Declarative provisioning doesn't
 manage mappings; a provisioning pass that disables a binding leaves the
 release to the hourly sweep.
 

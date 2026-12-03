@@ -83,6 +83,18 @@ func releasesSQL(alias string) string {
 	return `(` + alias + `.state = 'releasing' OR (` + alias + `.state = 'on' AND NOT ` + mappingProviderActiveSQL(alias) + `))`
 }
 
+// assignedElsewhereSQL is true when the account userCol has an identity at
+// an installation other than installationCol whose mapping assigns (on, with
+// an active provider). A release leaves such an account to that mapping, so
+// the release of a provider switched away from can't undo a placement by the
+// provider that replaced it.
+func assignedElsewhereSQL(userCol, installationCol string) string {
+	return `EXISTS (SELECT 1 FROM plugin_auth_identities oi
+		JOIN plugin_auth_group_mappings om ON om.plugin_installation_id = oi.plugin_installation_id
+		WHERE oi.user_id = ` + userCol + ` AND oi.plugin_installation_id <> ` + installationCol + `
+			AND om.state = 'on' AND ` + mappingProviderActiveSQL("om") + `)`
+}
+
 // releases reports releasesSQL for a loaded mapping.
 func (m *groupMapping) releases() bool {
 	return m != nil && (m.State == GroupMappingReleasing || (m.State == GroupMappingOn && !m.Active))
@@ -333,17 +345,21 @@ func decideRecorded(ctx context.Context, tx pgx.Tx, m *groupMapping, installatio
 // releaseProviderAccessGroup moves an account whose access group the
 // installation's rules manage to the mapping's fallback group, when the
 // account stops being managed: its identity there was unlinked, or the
-// mapping is being released. Pinned accounts and admins keep their group.
-// The caller holds the access-group lock and the account row.
+// mapping is being released. Pinned accounts and admins keep their group, and
+// so does an account another installation's mapping assigns
+// (assignedElsewhereSQL). The caller holds the access-group lock and the
+// account row, which every placement takes, so this reads any placement that
+// committed before it.
 func releaseProviderAccessGroup(ctx context.Context, tx pgx.Tx, user *models.User, installationID int, reason string) (*auditEvent, error) {
 	if user == nil || user.Role != models.RoleUser {
 		return nil, nil
 	}
-	var pinned bool
-	if err := tx.QueryRow(ctx, `SELECT access_group_pinned FROM users WHERE id = $1`, user.ID).Scan(&pinned); err != nil {
-		return nil, fmt.Errorf("reading the access group pin: %w", err)
+	var pinned, elsewhere bool
+	if err := tx.QueryRow(ctx, `SELECT u.access_group_pinned, `+assignedElsewhereSQL("u.id", "$2")+`
+		FROM users u WHERE u.id = $1`, user.ID, installationID).Scan(&pinned, &elsewhere); err != nil {
+		return nil, fmt.Errorf("reading who manages the account's access group: %w", err)
 	}
-	if pinned {
+	if pinned || elsewhere {
 		return nil, nil
 	}
 	m, err := loadGroupMapping(ctx, tx, installationID, true)
@@ -378,13 +394,14 @@ const groupManagedIdentitySQL = `EXISTS (SELECT 1 FROM plugin_auth_group_mapping
 // provider-managed account whose group change is pending; one not in the
 // fallback group whose recorded membership is missing or older than the
 // absolute session age (ageParam, in seconds); and one an interrupted
-// release has not yet moved to the fallback group.
+// release has not yet moved to the fallback group, unless another mapping
+// assigns it (releaseProviderAccessGroup).
 func groupSweepCondition(ageParam string) string {
 	return `u.role = 'user' AND NOT u.access_group_pinned
 	AND EXISTS (SELECT 1 FROM plugin_auth_group_mappings gm WHERE gm.plugin_installation_id = i.plugin_installation_id
 		AND ((gm.state = 'on' AND u.access_group_assignment_pending)
 			OR (u.access_group_id IS DISTINCT FROM gm.fallback_access_group_id
-				AND (` + releasesSQL("gm") + `
+				AND ((` + releasesSQL("gm") + ` AND NOT ` + assignedElsewhereSQL("u.id", "gm.plugin_installation_id") + `)
 					OR (gm.state = 'on' AND (i.group_membership_seen_at IS NULL
 						OR i.group_membership_seen_at <= NOW() - make_interval(secs => ` + ageParam + `)))))))`
 }
@@ -487,7 +504,8 @@ func (r *AccountResolver) placeAccount(ctx context.Context, installationID int, 
 }
 
 // finishReleases turns off every mapping that releases (releasesSQL) none
-// of whose provider-managed accounts is still outside its fallback group.
+// of whose provider-managed accounts is still outside its fallback group,
+// other than accounts another mapping assigns, which the release leaves.
 // It takes the mapping rows first and decides only for those in a later
 // statement, whose snapshot sees every placement that held a row (FOR
 // SHARE) and a provider turned back on before it: an UPDATE that waited for
@@ -510,7 +528,8 @@ func (r *AccountResolver) finishReleases(ctx context.Context) error {
 				SELECT 1 FROM plugin_auth_identities i JOIN users u ON u.id = i.user_id
 				WHERE i.plugin_installation_id = gm.plugin_installation_id
 					AND u.role = 'user' AND NOT u.access_group_pinned
-					AND u.access_group_id IS DISTINCT FROM gm.fallback_access_group_id)`, locked)
+					AND u.access_group_id IS DISTINCT FROM gm.fallback_access_group_id
+					AND NOT `+assignedElsewhereSQL("u.id", "gm.plugin_installation_id")+`)`, locked)
 		return err
 	})
 	if err != nil {
