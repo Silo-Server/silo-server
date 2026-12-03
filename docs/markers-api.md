@@ -198,9 +198,9 @@ Replicas coordinate fetches with expiring database leases. With `stored`
 storage, a playback read takes no lease and writes nothing when every provider
 holds a current answer or is in cooldown and the stored markers already match
 what the marker writer would produce from those answers under the current
-settings. It still takes the lease when no pass has confirmed the file's
-lookup identity since its item or episode last changed, so that pass can
-record the check. Such a read that finds another pass holding the file waits
+settings. It still takes the lease when every provider holds an answer for
+the file's lookup identity but no pass has confirmed that identity since its
+item or episode last changed, so that pass can record the check. Such a read that finds another pass holding the file waits
 for that pass to end, then checks again, so it usually returns what that pass
 stored. An `on_demand` read that runs a population pass always leases the
 file. File replacement or rematching
