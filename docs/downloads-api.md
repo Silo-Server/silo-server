@@ -831,7 +831,9 @@ which answers `403` when they refuse; its sign-in and `/me` user object reports
 the outcome as `permissions.download`. Its bare `/api/items/{id}/file/{ino}`
 route is a stream, as in Audiobookshelf itself, and plays without download
 permission. An account that may not download cannot open an Audiobookshelf RSS
-feed, and an open feed answers `404` once its owner may no longer download.
+feed, and an open feed answers `404` once its owner may no longer download. An
+Audiobookshelf media item share's `/public/share/{slug}/download` answers `403`
+unless the share allows downloads and its owner may download now.
 
 A browser navigation cannot send headers, so it opens a short-lived link
 instead. Mint one with an ordinary profile-scoped request:

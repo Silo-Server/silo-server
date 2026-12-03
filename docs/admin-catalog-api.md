@@ -523,7 +523,8 @@ seed import must keep. Artwork locks one image at a time: `14` the poster,
 `15` the backdrop, `16` the logo and `17` an episode's still, each on the row
 that shows it, so a movie or series takes `14`-`16`, a season `14` and `15`, and
 an episode `17`. Applying or uploading an image sets the lock of the slot it
-fills on that row and nothing else. `10` (Images) on a movie or series still
+fills on that row and nothing else. `18` locks an audiobook's series and its
+position in it, which a scan otherwise reads from the tags. `10` (Images) on a movie or series still
 locks every image it shows, including its banner, thumb, clear art and disc
 art, which have no lock of their own, and on a series every season and episode
 image too. A season also accepts the name, overview and release-date

@@ -337,6 +337,13 @@ type Dependencies struct {
 	// router builds one, so the Jellyfin-compatible listener serves its
 	// downloads under the same policy and bandwidth limiters. Optional.
 	OnDownloadService func(*downloads.Service)
+	// OnAdminHandlers receives the router's library editor, admin handler
+	// and email handler once they are built. May be nil.
+	OnAdminHandlers func(AdminHandlers)
+	// OnAccountAdministration receives the account administration and
+	// password services the router builds, so the Audiobookshelf-compatible
+	// listener changes accounts under the same rules. Optional.
+	OnAccountAdministration func(*handlers.AdminHandler, *handlers.AuthHandler)
 	// v2Wiring observes the sealed v2 dependency set right before
 	// apiv2.NewHandler consumes it; tests only. It is the one way to assert
 	// that a v1 handler reached the v2 listener, since NewRouter returns a
@@ -1907,6 +1914,9 @@ func newChiRouter(deps Dependencies) chi.Router {
 		if deps.RecWorker != nil {
 			adminHandler.RecWorker = deps.RecWorker
 		}
+		if deps.OnAccountAdministration != nil && authHandler != nil {
+			deps.OnAccountAdministration(adminHandler, authHandler)
+		}
 	}
 	if accessGroupStore != nil {
 		accessGroupHandler = handlers.NewAccessGroupHandler(accessGroupStore)
@@ -3243,6 +3253,9 @@ func newChiRouter(deps Dependencies) chi.Router {
 	if settingsRepo != nil {
 		emailHandler = handlers.NewEmailHandler(mail.NewSMTPSender(settingsRepo), deps.EmailBrand)
 		v2deps.AdminEmailTests = emailHandler
+	}
+	if deps.OnAdminHandlers != nil {
+		deps.OnAdminHandlers(AdminHandlers{Libraries: libraryHandler, Admin: adminHandler, Email: emailHandler, ActingAdmin: actingAdmin})
 	}
 	v2deps.AdminResourceSampler = deps.ResourceSampler
 	v2deps.AdminCatalogSearch = adminHandler

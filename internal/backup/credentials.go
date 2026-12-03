@@ -99,6 +99,10 @@ type carrySpec struct {
 	// exists in the restored data and its accounts keep their credentials
 	// (ownerCarried).
 	owned string
+	// ownedForColumns, when set, builds the owned predicate from the restored
+	// table's actual columns so backups taken before a schema expansion do not
+	// fail SQL analysis on absent columns.
+	ownedForColumns func(columns []string) string
 	// owners are the columns naming the accounts a row belongs to, which
 	// ownerCarried checks.
 	owners []string
@@ -206,6 +210,8 @@ var secretTables = []secretTable{
 	{name: "jellycompat_playback_sessions", handling: secretLeftOut, why: "Jellyfin-protocol playback sessions"},
 	{name: "abs_sessions", handling: secretLeftOut, why: "Audiobookshelf-protocol sessions"},
 	{name: "abs_playback_sessions", handling: secretLeftOut, why: "Audiobookshelf playback sessions, whose id alone opens the public track route"},
+	{name: "abs_media_item_shares", handling: secretLeftOut, why: "Audiobookshelf share links, whose slug alone opens the shared book"},
+	{name: "abs_media_item_share_sessions", handling: secretLeftOut, why: "listener sessions of Audiobookshelf share links"},
 	{name: "oauth_sessions", handling: secretLeftOut, why: "OIDC sign-ins in progress"},
 	{name: "oauth_completions", handling: secretLeftOut, why: "OIDC sign-ins waiting to be redeemed"},
 	{name: "oauth_native_starts", handling: secretLeftOut, why: "native-app OIDC sign-ins in progress"},
@@ -252,11 +258,9 @@ var secretTables = []secretTable{
 	}},
 	{name: "abs_rss_feeds", handling: secretCarried, why: "audiobook RSS feed links", carry: &carrySpec{
 		key: "id", same: []string{"id", columnUserID, "slug"}, credential: everyRow,
-		owners: []string{columnUserID},
-		owned: ownerCarried(columnUserID) + `
-			AND EXISTS (SELECT 1 FROM media_items m WHERE m.content_id = r.library_item_id)
-			AND (r.profile_id IS NULL OR ` + profileOf("r.user_id", "r.profile_id::text") + `)`,
-		describe: `format('RSS feed %s (account %s)', r.id, r.user_id)`,
+		owners:          []string{columnUserID},
+		ownedForColumns: absRSSFeedOwnedCondition,
+		describe:        `format('RSS feed %s (account %s)', r.id, r.user_id)`,
 	}},
 	{name: "webhook_sync_connections", handling: secretCarried, why: "Plex and Jellyfin webhook sync secrets", carry: &carrySpec{
 		key: "id", same: []string{"id", columnUserID, "webhook_secret"}, credential: everyRow,
@@ -832,6 +836,17 @@ func tableColumns(ctx context.Context, tx pgx.Tx, table string) ([]string, error
 // dropped: it cannot hold them all, and keeping one would hand it the others'.
 func (t secretTable) carryInto(ctx context.Context, tx pgx.Tx, live string, result *CarriedCredentials) error {
 	c := t.carry
+	signIn := t.name == tablePluginAuthBindings || t.name == tablePluginAuthIdentities
+	if live == "[]" {
+		deleted, err := tx.Exec(ctx, fmt.Sprintf(`DELETE FROM %s t WHERE %s`, t.name, c.credential))
+		if err != nil {
+			return err
+		}
+		if signIn && deleted.RowsAffected() > 0 {
+			result.pluginProvisionRestricted = true
+		}
+		return nil
+	}
 	rows := fmt.Sprintf(`json_populate_recordset(NULL::%s, $1::json) r`, t.name)
 	columns, err := tableColumns(ctx, tx, t.name)
 	if err != nil {
@@ -839,6 +854,9 @@ func (t secretTable) carryInto(ctx context.Context, tx pgx.Tx, live string, resu
 	}
 	keyColumns := strings.Split(c.key, ", ")
 	owned := c.owned
+	if c.ownedForColumns != nil {
+		owned = c.ownedForColumns(columns)
+	}
 	if b := c.binding; b != nil {
 		if slices.Contains(columns, b.column) {
 			owned = fmt.Sprintf(`(%s) AND (r.%s IS NULL OR %s)`, owned, b.column, b.exists)
@@ -854,9 +872,10 @@ func (t secretTable) carryInto(ctx context.Context, tx pgx.Tx, live string, resu
 		return err
 	}
 	if len(restoredKey) > 0 && !sameColumns(restoredKey, keyColumns) {
+		baseOwned := owned
 		owned = fmt.Sprintf(`(%s) AND NOT EXISTS (SELECT 1 FROM (SELECT r.* FROM %s WHERE %s) o
 			WHERE ROW(%s) = ROW(%s) AND ROW(%s) IS DISTINCT FROM ROW(%s))`,
-			c.owned, rows, c.owned, prefixed("o.", restoredKey), prefixed("r.", restoredKey),
+			baseOwned, rows, baseOwned, prefixed("o.", restoredKey), prefixed("r.", restoredKey),
 			prefixed("o.", keyColumns), prefixed("r.", keyColumns))
 		keyColumns = restoredKey
 	}
@@ -873,7 +892,6 @@ func (t secretTable) carryInto(ctx context.Context, tx pgx.Tx, live string, resu
 	if err != nil {
 		return err
 	}
-	signIn := t.name == tablePluginAuthBindings || t.name == tablePluginAuthIdentities
 	if signIn && (len(dropped) > 0 || deleted.RowsAffected() > 0) {
 		result.pluginProvisionRestricted = true
 	}
@@ -940,45 +958,4 @@ func (t secretTable) carryInto(ctx context.Context, tx pgx.Tx, live string, resu
 		}
 	}
 	return nil
-}
-
-// stageCarried moves the staged column of every restored row the upsert
-// will update to a space followed by its key, which no live row holds:
-// names are trimmed before they are stored. Each upserted row then writes
-// its live value over a staged one, so live rows that swapped values since
-// the backup land without a unique violation, whichever schema the backup
-// has.
-func (c *carrySpec) stageCarried(ctx context.Context, tx pgx.Tx, table string, columns, keyColumns []string, rows, owned, live string) error {
-	if c.staged == "" || !slices.Contains(columns, c.staged) || len(keyColumns) != 1 {
-		return nil
-	}
-	key := keyColumns[0]
-	_, err := tx.Exec(ctx, fmt.Sprintf(`UPDATE %s t SET %s = ' ' || t.%s::text
-		WHERE EXISTS (SELECT 1 FROM %s WHERE (%s) AND r.%s = t.%s)`,
-		table, c.staged, key, rows, owned, key, key), live)
-	return err
-}
-
-// primaryKeyColumns lists the columns of table's primary key, in key order;
-// none when it has no primary key.
-func primaryKeyColumns(ctx context.Context, tx pgx.Tx, table string) ([]string, error) {
-	return collectStrings(ctx, tx, `
-		SELECT a.attname::text
-		FROM pg_index i
-		JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = ANY (i.indkey)
-		WHERE i.indrelid = $1::regclass AND i.indisprimary
-		ORDER BY array_position(i.indkey::int2[], a.attnum)`, table)
-}
-
-// sameColumns reports whether a and b name the same columns in any order.
-func sameColumns(a, b []string) bool {
-	return len(a) == len(b) && !slices.ContainsFunc(a, func(col string) bool { return !slices.Contains(b, col) })
-}
-
-func prefixed(prefix string, columns []string) string {
-	out := make([]string, len(columns))
-	for i, col := range columns {
-		out[i] = prefix + col
-	}
-	return strings.Join(out, ", ")
 }

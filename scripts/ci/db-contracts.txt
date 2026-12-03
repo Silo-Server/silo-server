@@ -52,8 +52,20 @@
 ./internal/audiobooks TestABSLibraryItemsFiltersAndSortDB
 ./internal/audiobooks TestABSSeriesIdentityAndContinueListeningDB
 ./internal/audiobooks TestABSCollapsedPagesAndNarrowLookupsDB
+./internal/audiobooks TestABSLibraryAggregatesAndShelvesDB
 ./internal/audiobooks TestABSAuthorCountsRefreshOnOneConnectionPoolDB
 ./internal/audiobooks TestABSAuthorsLeaveOutABookJustAddedToADisabledLibraryDB
+./internal/audiobooks TestABSSeriesListDB
+./internal/audiobooks TestABSLibrarySearchDB
+./internal/audiobooks TestABSCollectionStoreDB
+./internal/audiobooks TestABSPlaylistStoreDB
+./internal/audiobooks TestABSAdminStoreDB
+./internal/audiobooks TestABSAccountAdminStoreDB
+./internal/api/handlers TestReplaceItemCreditsKeepsOtherKindsDB
+./internal/audiobooks TestABSAdminAPIKeysDB
+./internal/audiobooks TestABSAdminYearStatsDB
+./cmd/silo TestABSAccountManagerAppliesAccountRulesDB
+./cmd/silo TestABSAdminUserCreateIsAuditedDB
 ./internal/api/handlers TestAdminStatsLeaveOutFilesAndItemsHeldByRemovalGraceDB
 ./internal/sections TestRuleRowsReadTheViewersWatchStatePostgres
 ./internal/sections TestSmartCollectionRowWithDisplayFilterReadsTheViewersWatchStatePostgres
@@ -235,9 +247,18 @@
 ./internal/scanner TestScanSubtreeAudiobookRenameKeepsBookDB
 # Two copies of one recording on disk are two items; only a moved folder reuses one.
 ./internal/scanner TestScanAudiobookSecondCopyIsItsOwnItemDB
+# A book's folders fill the author, narrator and series its tags leave empty;
+# a rescan adds them to the item it already has, and a moved book is found
+# again through them.
+./internal/scanner TestAudiobookFolderFallbackKeepsItemDB
 # An admin's metadata refresh reads an unchanged audiobook's tags again and
 # keeps its item, file, and progress; an ordinary scan still skips it.
 ./internal/scanner TestAudiobookTagRereadKeepsItemDB
+# An audiobook scan stores each part's fractional length and audio details,
+# and a rescan fills them for rows probed before they were stored; the ABS
+# listing sums the fractional lengths, falling back to whole seconds.
+./internal/scanner TestAudiobookScanStoresFileDetailsDB
+./internal/audiobooks TestABSFileSummaryUsesPreciseDurationsDB
 
 # A book whose link moves to another book while a scan reads it keeps its
 # item; the other book's metadata is not written under its root.
@@ -403,6 +424,23 @@
 # Audiobookshelf-compatible tokens minted while the account is signed out everywhere do not outlive it.
 ./internal/audiobooks TestABSTokensMintedDuringSignOutEverywhereDB
 ./internal/audiobooks TestABSTokenIssuanceWaitsForTheAccountDB
+
+# A rotated Audiobookshelf-compatible refresh token records its successor, which the refresh grace period answers with.
+./internal/audiobooks TestABSRefreshRotationRecordsItsSuccessorDB
+
+# An Audiobookshelf user's sign-ins are its live refresh tokens; ending one revokes the tokens stored with it.
+./internal/audiobooks TestABSSignInsDB
+
+# Silo API keys on the Audiobookshelf-compatible listener: unscoped keys act as the primary profile; scoped keys are refused.
+./internal/audiobooks TestABSAPIKeySignsInAsThePrimaryProfileDB
+
+# Audiobookshelf-compatible bookmarks stay with their household profile.
+./internal/audiobooks TestABSBookmarksStayWithTheirProfileDB
+
+# Audiobookshelf-compatible RSS feeds, media item shares and e-reader devices: feeds go with their book or collection, closing frees the slug, expired shares and idle share sessions are gone, devices stay with their profile.
+./internal/audiobooks TestABSRSSFeedStoreDB
+./internal/audiobooks TestABSShareStoreDB
+./internal/audiobooks TestABSEreaderDeviceStoreDB
 
 # Scoped administrator keys cannot redirect recovery through either API version.
 ./internal/apiv2 TestScopedAdminKeyCannotRedirectRecoveryDB
@@ -847,6 +885,8 @@
 ./internal/api/handlers TestAdminPlaybackHistoryFactsDB
 ./internal/api/handlers TestLiveSessionReadsTheSyncedRowDB
 ./internal/audiobooks TestABSPlaybackSessionKeepsItsFileDB
+./internal/audiobooks TestABSTranscodeSessionOpensItsStreamDB
+./internal/audiobooks TestABSTranscodeSessionMovesItsStreamOnceDB
 ./internal/api/handlers TestPlaybackLifecycleTransitionsDB
 ./internal/api/handlers TestNativeSessionsListLifecycleDB
 ./internal/api/handlers TestPlaybackLifecycleOrderAndStartStateDB
@@ -865,12 +905,23 @@
 # A live row names an episode as the history entry its play leaves does.
 ./internal/api/handlers TestEpisodeLiveRowNamesItAsHistoryDB
 
+# Audiobookshelf playback progress: a stream's first sync creates it with the
+# book's duration, rewinds and the finish rules follow Audiobookshelf, a play
+# begun before a reset cannot restore it, concurrent first syncs leave one row,
+# and the session row keeps what the play started with.
+./internal/audiobooks TestABSPlaybackProgressDB
+
 # An Audiobookshelf play a client only reports through its local session is
 # one play across servers under a cluster-wide account cap; Activity lists it
 # with no server holding it, the sweep ends it once reports stop, and a report
 # after its end is a new play.
 ./internal/audiobooks TestReportPlayKeepsOnePlayPerClientSessionDB
 ./internal/api/handlers TestLifecycleSweepEndsReportedPlaysDB
+
+# Every Audiobookshelf local session a client syncs is one session row: a
+# resent copy grows it, an upload of a session first seen live lands on its
+# reported play, and another profile's session id is refused.
+./internal/audiobooks TestLocalSessionUploadsRecordEachSessionOnceDB
 
 # Transactional administrator audit details and rollback isolation.
 ./internal/activitylog TestMutationCommitRollbackAndHistoryDB
@@ -1399,6 +1450,9 @@
 # An audiobook rescan keeps the authors and narrators an admin locked with the
 # crew lock.
 ./internal/scanner TestAudiobookRescanKeepsCrewLockedCreditsDB
+# An Audiobookshelf API edit (fields, credits, series, chapters, renames)
+# survives a rescan that reads the book's tags again.
+./internal/audiobooks TestABSEditsSurviveRescanDB
 ./internal/scanner TestAudiobookRegroupKeepsContentIDsDB
 ./internal/scanner TestAudiobookUnreadableDiscKeepsIndexedBookDB
 
@@ -1504,6 +1558,7 @@
 ./internal/backup TestRestorePluginProvisioningDB
 ./internal/backup TestCarryOntoAnOlderKeyDropsSharedRowsDB
 ./internal/backup TestCarryDropsAProfileKeyItCannotBindDB
+./internal/backup TestCarryRSSFeedsPreExpansionSchemaDB
 ./internal/backup TestCarryMovesAnswerSequencePastCarriedLinksDB
 ./internal/backup TestScrubKeepsTheBorrowChoiceWithItsServerDB
 ./internal/backup TestEncryptedS3RoundTripDB

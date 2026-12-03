@@ -163,6 +163,19 @@ list; signed reconstruction claims carry only the track numbers, the default
 and the source version, under a method older nodes refuse, so a session
 rebuilt from a token names its renditions `Track <n>`.
 
+## Audiobook streams
+
+A node that advertises `audiobook_hls_v1` accepts `audiobook_files` on
+`POST /transcode/start`: the parts of a book, in order, each with
+`media_file_id`, its own `source_grant` and `duration_seconds`. It plays them
+as one audio-only timeline, AAC in MPEG-TS segments, each part cut or padded
+with silence to its duration, opens every part's grant (`source_grant` is
+ignored), runs in software, and answers `audiobook_files` with the number of
+parts it runs. The API stops a node whose answer omits it. Its recipe card
+carries the parts under `play_method` `audiobook_hls_v1`, and resolve answers
+`audiobook_source_grants` for them. See
+[audiobook streams](architecture/transcode-nodes.md#audiobook-streams).
+
 ## Source grants
 
 Every `POST /transcode/start` request carries `source_grant`, the core's

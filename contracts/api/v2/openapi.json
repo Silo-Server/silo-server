@@ -263990,7 +263990,7 @@
           },
           "required": true
         },
-        "description": "Start a process-local HLS session after input, recipe, GPU and configuration guards. Ordinary JSON decoding ignores unknown keys and defaults omitted fields; there is no decoder body limit. A same-ID start can tear down and replace an earlier session before failing, and RequireReady may move an early hardware startup failure to a safer path: under hw_accel=auto CPU decode with GPU encode, then software; otherwise the VideoToolbox software retry. No durable admission/replay receipt or automatic caller retry is implied. source_grant is required: the node exchanges it at the core (POST /api/internal/nodes/self/sources/open), runs FFmpeg on the path the core approves, never on input_path, and keeps the source open for the session's life; a source the core withdraws ends the session. With core source access the input is a loopback relay URL. A missing or refused grant returns 400, a node mount that does not show the approved revision 409, a text subtitle burn-in that cannot be staged on a node reading its source through the core 409 (libass would read the whole file through the core), a core the node cannot reach 503. playback_session_id, user_id, profile_id and media_file_id name the playback session the node files its session record and stream telemetry under. A node that declares a job cap refuses new work once it runs that many jobs (the jobs health reports as active_jobs, admitted and not yet counted included) with 503, X-Silo-Node-Refusal: at_capacity and Retry-After; a same-id replacement, or a start for a playback_session_id the node already runs a session or progressive remux for continues a job the node holds and is never refused at the cap.",
+        "description": "Start a process-local HLS session after input, recipe, GPU and configuration guards. Ordinary JSON decoding ignores unknown keys and defaults omitted fields; there is no decoder body limit. A same-ID start can tear down and replace an earlier session before failing, and RequireReady may move an early hardware startup failure to a safer path: under hw_accel=auto CPU decode with GPU encode, then software; otherwise the VideoToolbox software retry. No durable admission/replay receipt or automatic caller retry is implied. source_grant is required: the node exchanges it at the core (POST /api/internal/nodes/self/sources/open), runs FFmpeg on the path the core approves, never on input_path, and keeps the source open for the session's life; a source the core withdraws ends the session. With core source access the input is a loopback relay URL. A missing or refused grant returns 400, a node mount that does not show the approved revision 409, a text subtitle burn-in that cannot be staged on a node reading its source through the core 409 (libass would read the whole file through the core), a core the node cannot reach 503. playback_session_id, user_id, profile_id and media_file_id name the playback session the node files its session record and stream telemetry under. audiobook_files (nodes advertising transport feature audiobook_hls_v1) makes the start an audio-only HLS stream of those files, in order, as one timeline, each cut or padded with silence to its duration_seconds: the node opens each file's own source_grant (source_grant is ignored), runs in software, and confirms with audiobook_files, the number of files it runs; a node that predates the field omits it and the caller stops the job. A node that declares a job cap refuses new work once it runs that many jobs (the jobs health reports as active_jobs, admitted and not yet counted included) with 503, X-Silo-Node-Refusal: at_capacity and Retry-After; a same-id replacement, or a start for a playback_session_id the node already runs a session or progressive remux for continues a job the node holds and is never refused at the cap.",
         "retry_safety": "non_retryable",
         "listener": "transcode_node",
         "method": "POST",
@@ -267979,7 +267979,7 @@
           },
           "required": true
         },
-        "description": "The recipe and playback identity of one transport the calling node serves, for rebuilding a lost HLS transcode (purpose hls) or serving one progressive remux request (purpose remux). stream_token is the token a relay forwarded, passed through unread. The core checks the deny markers of the transport and its playback session, verifies the token, picks the recipe (a complete stored card over a complete token card, for hls) and requires it to be bound to the calling node by execution node id or, without one, by canonical node URL. It then requires the catalog to still have the recipe's exact media file (by id, not missing, at exactly the recipe's path, a regular file) or its theme in an enabled library, and returns a fresh source_grant for it naming the calling node. A refusal carries its reason as JSON: 404 not_found, 410 denied, stopped or source_changed, 403 invalid_token or wrong_route. 503 is transient: the core cannot verify tokens, mint grants, or read the recipe store, the catalog or the node's registration right now.",
+        "description": "The recipe and playback identity of one transport the calling node serves, for rebuilding a lost HLS transcode (purpose hls) or serving one progressive remux request (purpose remux). stream_token is the token a relay forwarded, passed through unread. The core checks the deny markers of the transport and its playback session, verifies the token, picks the recipe (a complete stored card over a complete token card, for hls) and requires it to be bound to the calling node by execution node id or, without one, by canonical node URL. It then requires the catalog to still have the recipe's exact media file (by id, not missing, at exactly the recipe's path, a regular file) or its theme in an enabled library, and returns a fresh source_grant for it naming the calling node. An audiobook recipe (play_method audiobook_hls_v1) is checked and granted file by file instead: audiobook_source_grants holds one grant per audiobook_files entry, in order, and source_grant is empty. A refusal carries its reason as JSON: 404 not_found, 410 denied, stopped or source_changed, 403 invalid_token or wrong_route. 503 is transient: the core cannot verify tokens, mint grants, or read the recipe store, the catalog or the node's registration right now.",
         "retry_safety": "natural_idempotent",
         "listener": "api",
         "method": "POST",
@@ -269369,6 +269369,12 @@
       "nodecontrol_Resolution": {
         "additionalProperties": false,
         "properties": {
+          "audiobook_source_grants": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "media_file_id": {
             "format": "int64",
             "type": "integer"
@@ -270086,6 +270092,27 @@
         ],
         "type": "object"
       },
+      "playback_AudiobookFile": {
+        "additionalProperties": false,
+        "properties": {
+          "duration": {
+            "format": "double",
+            "type": "number"
+          },
+          "media_file_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "duration"
+        ],
+        "type": "object"
+      },
       "playback_DetectedBackend": {
         "additionalProperties": false,
         "properties": {
@@ -270289,6 +270316,12 @@
             "format": "int64",
             "type": "integer"
           },
+          "audiobook_files": {
+            "items": {
+              "$ref": "#/x-silo-worker-protocols/schemas/playback_AudiobookFile"
+            },
+            "type": "array"
+          },
           "client_build": {
             "type": "string"
           },
@@ -270365,6 +270398,10 @@
           },
           "media_transport": {
             "type": "string"
+          },
+          "move_generation": {
+            "format": "int64",
+            "type": "integer"
           },
           "original_started_at": {
             "format": "date-time",
@@ -270896,6 +270933,28 @@
         ],
         "type": "object"
       },
+      "transcodenode_AudiobookStartFile": {
+        "additionalProperties": false,
+        "properties": {
+          "duration_seconds": {
+            "format": "double",
+            "type": "number"
+          },
+          "media_file_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "source_grant": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "media_file_id",
+          "source_grant",
+          "duration_seconds"
+        ],
+        "type": "object"
+      },
       "transcodenode_OutputBoundResponse": {
         "additionalProperties": false,
         "properties": {
@@ -270976,6 +271035,12 @@
           "audio_track_index": {
             "format": "int64",
             "type": "integer"
+          },
+          "audiobook_files": {
+            "items": {
+              "$ref": "#/x-silo-worker-protocols/schemas/transcodenode_AudiobookStartFile"
+            },
+            "type": "array"
           },
           "auto_fallback_ready": {
             "type": "boolean"
@@ -271179,6 +271244,10 @@
         "properties": {
           "audio_recipe_version": {
             "type": "string"
+          },
+          "audiobook_files": {
+            "format": "int64",
+            "type": "integer"
           },
           "copy_audio_codec": {
             "type": "string"

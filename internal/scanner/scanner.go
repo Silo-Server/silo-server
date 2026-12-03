@@ -4312,6 +4312,8 @@ func applyProbeData(mf *models.MediaFile, probe *ProbeData, probeSource string) 
 	mf.HDR = probe.HDR
 	mf.Container = probe.Container
 	mf.Duration = probe.Duration
+	mf.PreciseDuration = probe.PreciseDuration
+	mf.AudioDetails = probe.AudioDetails
 	mf.Bitrate = probe.Bitrate
 	mf.ProbeSource = probeSource
 

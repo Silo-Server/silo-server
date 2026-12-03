@@ -768,6 +768,16 @@ so the app signs in again. A token that names no profile works only while the ac
 has no profiles. The Socket.io connection checks the token the same way when it
 authenticates.
 
+On the Audiobookshelf listener, `PATCH /api/me/password` changes the account
+password under the server's password policy. Only the account's primary profile,
+signed in with a password, may call it; a household profile or an API key gets
+403. The change signs the account out everywhere, the calling client included.
+The listener offers no OpenID sign-in. The Audiobookshelf app replaces the
+provider's PKCE challenge with its own and redeems the provider's code itself,
+which an `auth_provider.v1` plugin, holding its own verifier and nonce, cannot
+complete. `/status` and the auth settings therefore advertise `local` only, and
+the `/auth/openid` routes answer as Audiobookshelf does with OpenID off.
+
 The count lives in Redis whenever the server has Redis configured, so every node
 shares it, independent of `ratelimit.backend` and of whether request rate limiting
 is enabled. Only a server without Redis keeps it in process memory, which is correct

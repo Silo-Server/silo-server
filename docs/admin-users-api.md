@@ -278,6 +278,13 @@ account the Owner, enables it, and grants it the administrator role if needed; a
 role or status change signs the account out. The previous Owner stays an
 administrator.
 
+The Audiobookshelf listener's user routes (beta, `/api/users`) change accounts
+through the same account administration, so these rules apply there too: an
+Audiobookshelf user is a login account, and the server Owner is its `root` user.
+An account created there gets a default profile and, without an email, a
+reserved `.invalid` placeholder address that the listener reports as no email.
+Its library permissions change only the account's audiobook libraries.
+
 ## Access groups
 
 `/api/v2/admin/access-groups` supports bounded list and create operations; the
