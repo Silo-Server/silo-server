@@ -1,0 +1,37 @@
+-- +goose NO TRANSACTION
+
+-- +goose Up
+-- Custom tags are free-text labels a metadata curator puts on a movie or
+-- series. No metadata provider writes them, so a refresh never changes them.
+-- A profile's excluded_tags hide every title carrying one of those tags (and
+-- every season and episode of such a series); tags match without regard to
+-- case.
+--
+-- Constant defaults are catalog-only changes and rewrite no row, so existing
+-- titles carry no tags and existing profiles exclude none.
+--
+-- The file runs without a wrapping transaction so the index builds
+-- concurrently while the catalog keeps serving reads. Every statement is safe
+-- to re-run after a partial failure.
+ALTER TABLE public.media_items
+    ADD COLUMN IF NOT EXISTS custom_tags text[] NOT NULL DEFAULT '{}';
+
+ALTER TABLE public.user_profiles
+    ADD COLUMN IF NOT EXISTS excluded_tags text[] NOT NULL DEFAULT '{}';
+
+-- The tag list reads only tagged titles, which are few next to the catalog,
+-- so a partial index keeps it from scanning every item.
+-- A failed concurrent build leaves an invalid index, so drop before building.
+DROP INDEX CONCURRENTLY IF EXISTS public.idx_media_items_custom_tags;
+CREATE INDEX CONCURRENTLY idx_media_items_custom_tags
+ON public.media_items USING btree (content_id)
+WHERE custom_tags <> '{}';
+
+-- +goose Down
+DROP INDEX CONCURRENTLY IF EXISTS public.idx_media_items_custom_tags;
+
+ALTER TABLE public.user_profiles
+    DROP COLUMN IF EXISTS excluded_tags;
+
+ALTER TABLE public.media_items
+    DROP COLUMN IF EXISTS custom_tags;

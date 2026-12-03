@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/Silo-Server/silo-server/internal/access"
@@ -86,6 +87,8 @@ func intersectMaturityLimits(viewer, owner access.MaturityLimits) access.Maturit
 	}
 	out.RequireAdvisoryAge = viewer.HidesUnadvised() || owner.HidesUnadvised()
 	out.AllowedTitleIDs = intersectAllowedTitles(viewer, owner)
+	// Either side's excluded tags hide a title.
+	out.ExcludedTags = access.DistinctTags(append(slices.Clone(viewer.ExcludedTags), owner.ExcludedTags...))
 	return out
 }
 
@@ -96,9 +99,9 @@ func intersectMaturityLimits(viewer, owner access.MaturityLimits) access.Maturit
 // wider, so one profile's allowance cannot lift the other profile's limit.
 func intersectAllowedTitles(viewer, owner access.MaturityLimits) []string {
 	switch {
-	case !owner.Active():
+	case !owner.RatingActive():
 		return viewer.AllowedTitleIDs
-	case !viewer.Active():
+	case !viewer.RatingActive():
 		return owner.AllowedTitleIDs
 	}
 	ownerAllowed := make(map[string]struct{}, len(owner.AllowedTitleIDs))

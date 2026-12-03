@@ -32,6 +32,7 @@ export default function HouseholdSetup() {
     maxAdvisoryAgeSupported,
     requireAdvisoryAgeSupported,
     requestsAllowedSupported,
+    excludedTagsSupported,
     maxProfiles,
   } = useProfiles();
   const { data: libraries = [] } = useAvailableUserLibraries({ includeHidden: true });
@@ -163,6 +164,7 @@ export default function HouseholdSetup() {
         advisoryAgeSupported={maxAdvisoryAgeSupported}
         requireAdvisoryAgeSupported={requireAdvisoryAgeSupported}
         requestsAllowedSupported={requestsAllowedSupported}
+        excludedTagsSupported={excludedTagsSupported}
         onOpenChange={(open) => {
           setEditorOpen(open);
           if (!open) setEditing(null);

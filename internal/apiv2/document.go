@@ -703,6 +703,7 @@ func registerAll(reg *Registry) {
 	registerAdminCatalogPeople(reg)
 	registerAdminCatalogTranslation(reg)
 	registerAdminCatalogItemMetadata(reg)
+	registerCatalogCustomTags(reg)
 	registerAdminEpisodeOrder(reg)
 	registerAdminCustomSeasons(reg)
 	registerAdminCatalogIntro(reg)

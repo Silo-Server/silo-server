@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"slices"
 	"strings"
@@ -64,18 +65,21 @@ type MetadataUpdate struct {
 	// cleared field's pointer stays nil.
 	Clear []string
 
-	Title              *string
-	SortTitle          *string
-	OriginalTitle      *string
-	Overview           *string
-	Tagline            *string
-	ContentRating      *string
-	Year               *int
-	Runtime            *int
-	Genres             *[]string
-	Studios            *[]string
-	Networks           *[]string
-	Countries          *[]string
+	Title         *string
+	SortTitle     *string
+	OriginalTitle *string
+	Overview      *string
+	Tagline       *string
+	ContentRating *string
+	Year          *int
+	Runtime       *int
+	Genres        *[]string
+	Studios       *[]string
+	Networks      *[]string
+	Countries     *[]string
+	// CustomTags replaces a movie's or series' custom tags, already
+	// normalized (access.NormalizeTags). No provider writes them.
+	CustomTags         *[]string
 	ReleaseDate        *string
 	FirstAirDate       *string
 	LastAirDate        *string
@@ -140,12 +144,15 @@ func (u *MetadataUpdate) clearedRatingSources() []string {
 // UpdateMediaItemMetadata updates specific metadata fields on a media_items row.
 func (s *DetailService) UpdateMediaItemMetadata(ctx context.Context, contentID string, upd *MetadataUpdate) error {
 	relinkWork := false
-	if s.workLinker != nil && upd.Title != nil {
+	if (s.workLinker != nil && upd.Title != nil) || upd.CustomTags != nil {
 		item, err := s.itemRepo.GetByID(ctx, contentID)
 		if err != nil {
 			return err
 		}
-		relinkWork = item.Type == searchTypeEbook || item.Type == detailTypeAudiobook
+		relinkWork = s.workLinker != nil && upd.Title != nil && (item.Type == searchTypeEbook || item.Type == detailTypeAudiobook)
+		if upd.CustomTags != nil && item.Type != AdminCatalogTypeMovie && item.Type != AdminCatalogTypeSeries {
+			return ErrCustomTagsUnsupported
+		}
 	}
 	if err := applyDefaultSortTitleOnAdminUpdate(ctx, s.itemRepo, contentID, upd); err != nil {
 		return err
@@ -214,3 +221,7 @@ func titleLockedForAdminUpdate(item *models.MediaItem, upd *MetadataUpdate) bool
 	}
 	return slices.Contains(item.LockedFields, fieldNameLocked)
 }
+
+// ErrCustomTagsUnsupported refuses custom tags on an item other than a movie
+// or series: no access check or listing reads them there.
+var ErrCustomTagsUnsupported = errors.New("custom tags belong to movies and series")

@@ -20,7 +20,7 @@ import (
 //
 // Included: AllowedLibraryIDs, DisabledLibraryIDs, every MaturityLimits field
 // (MaxContentRating, AllowUnratedContent, MaxAdvisoryAge, RequireAdvisoryAge,
-// AllowedTitleIDs),
+// AllowedTitleIDs, ExcludedTags),
 // ExcludedMediaTypes,
 // NamePrefix, AllowedContentIDs. AllowedLibraryIDs and
 // AllowedContentIDs preserve the nil (unrestricted) vs empty (restrict to
@@ -65,6 +65,14 @@ func (f AccessFilter) WriteAccessScopeCacheKey(b *strings.Builder) {
 	// hundred titles. Resolvers set it only under active limits.
 	b.WriteString("|allowedtitles=")
 	b.WriteString(hashOptionalStringsKey(f.AllowedTitleIDs))
+
+	// Keyed as TagKeys, the form the predicate binds, so spellings of one
+	// tag share an entry. Each is quoted: a tag is free text and may hold
+	// the separators the other members rely on.
+	b.WriteString("|excludedtags=")
+	for _, tag := range access.TagKeys(f.ExcludedTags) {
+		b.WriteString(strconv.Quote(tag))
+	}
 
 	b.WriteString("|excludedtypes=")
 	writeSortedStringsKey(b, f.ExcludedMediaTypes)

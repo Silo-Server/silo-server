@@ -116,6 +116,18 @@ func TestIntersectAccessMaturityLimits(t *testing.T) {
 			access.MaturityLimits{MaxContentRating: "PG", AllowedTitleIDs: []string{"b"}},
 		},
 		{
+			"either side's excluded tags apply",
+			access.MaturityLimits{ExcludedTags: []string{"gore"}},
+			access.MaturityLimits{ExcludedTags: []string{"Late night", "Gore"}},
+			access.MaturityLimits{ExcludedTags: []string{"gore", "Late night"}},
+		},
+		{
+			"an owner excluding only tags keeps the viewer's allowances",
+			access.MaturityLimits{MaxContentRating: "PG", AllowedTitleIDs: []string{"a"}},
+			access.MaturityLimits{ExcludedTags: []string{"gore"}},
+			access.MaturityLimits{MaxContentRating: "PG", AllowedTitleIDs: []string{"a"}, ExcludedTags: []string{"gore"}},
+		},
+		{
 			"the unrated policy is the viewer's",
 			access.MaturityLimits{AllowUnratedContent: false},
 			access.MaturityLimits{AllowUnratedContent: true, MaxContentRating: "PG"},

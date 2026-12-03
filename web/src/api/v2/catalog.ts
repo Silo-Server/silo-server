@@ -323,6 +323,7 @@ export function catalogItemDetailFromV2(item: CatalogItemDetailV2): ItemDetail {
     studios: item.studios ?? [],
     networks: item.networks ?? [],
     countries: item.countries ?? [],
+    custom_tags: item.custom_tags,
     locked_fields: item.locked_fields,
     release_date: item.release_date ?? null,
     first_air_date: item.first_air_date ?? null,

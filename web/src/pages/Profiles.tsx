@@ -48,6 +48,7 @@ export default function Profiles() {
     maxAdvisoryAgeSupported,
     requireAdvisoryAgeSupported,
     requestsAllowedSupported,
+    excludedTagsSupported,
     maxProfiles,
   } = useProfiles();
   const { data: libraries = [], isLoading: librariesLoading } = useAvailableUserLibraries();
@@ -220,6 +221,7 @@ export default function Profiles() {
           advisoryAgeSupported={maxAdvisoryAgeSupported}
           requireAdvisoryAgeSupported={requireAdvisoryAgeSupported}
           requestsAllowedSupported={requestsAllowedSupported}
+          excludedTagsSupported={excludedTagsSupported}
           onOpenChange={setEditorOpen}
           onSaveSuccess={(profile, context) => void handleCreateSuccess(profile, context)}
         />
@@ -310,6 +312,7 @@ export default function Profiles() {
         advisoryAgeSupported={maxAdvisoryAgeSupported}
         requireAdvisoryAgeSupported={requireAdvisoryAgeSupported}
         requestsAllowedSupported={requestsAllowedSupported}
+        excludedTagsSupported={excludedTagsSupported}
         profileContext={addSession?.profileContext}
         onOpenChange={(open) => {
           if (!open) {

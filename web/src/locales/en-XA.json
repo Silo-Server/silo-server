@@ -138039,6 +138039,12 @@
       "value": "⟦Åđđ çöûñţŕý...~~~~~~⟧"
     }
   ],
+  "web.item.editMetadata.addCustomTag": [
+    {
+      "type": 0,
+      "value": "⟦Åđđ ţåĝ...~~~~⟧"
+    }
+  ],
   "web.item.editMetadata.addGenre": [
     {
       "type": 0,
@@ -138085,6 +138091,18 @@
     {
       "type": 0,
       "value": "⟦Çöûñţŕîéš~~~~⟧"
+    }
+  ],
+  "web.item.editMetadata.customTags": [
+    {
+      "type": 0,
+      "value": "⟦Çûšţöɱ ţåĝš~~~~~⟧"
+    }
+  ],
+  "web.item.editMetadata.customTagsHint": [
+    {
+      "type": 0,
+      "value": "⟦Ýöûŕ öŵñ ļåƀéļš. Å ɱéţåđåţå ŕéƒŕéšĥ ñéṽéŕ çĥåñĝéš ţĥéɱ, åñđ å þŕöƒîļé çåñ ĥîđé ţĥé ţîţļéš ţĥåţ çåŕŕý ţĥéɱ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.item.editMetadata.episodeNumber": [
@@ -147269,6 +147287,12 @@
       "value": "⟦Ƒåîļéđ ţö åļļöŵ ţĥé çöļļéçţîöñ'š ţîţļéš~~~~~~~~~~~~~~~~⟧"
     }
   ],
+  "web.profiles.allowances.hiddenByTag": [
+    {
+      "type": 0,
+      "value": "⟦Ĥîđđéñ ƀý å ţåĝ~~~~~~⟧"
+    }
+  ],
   "web.profiles.allowances.noLibraryAccess": [
     {
       "type": 0,
@@ -147981,6 +148005,84 @@
       "value": "⟦Çöñƒîĝûŕé þŕîṽåţé Š3 åṽåţåŕ šţöŕåĝé ţö éñåƀļé ûþļöåđéđ þŕöƒîļé åṽåţåŕš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
+  "web.profiles.excludedTags.hint": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥîš þŕöƒîļé çåñ'ţ šéé öŕ þļåý ţîţļéš ţĥåţ çåŕŕý åñý öƒ ţĥéšé çûšţöɱ ţåĝš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.profiles.excludedTags.loadFailed": [
+    {
+      "type": 0,
+      "value": "⟦Çöûļđñ'ţ ļöåđ ţĥé çûšţöɱ ţåĝš.~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.profiles.excludedTags.noTags": [
+    {
+      "type": 0,
+      "value": "⟦Ñö ţîţļéš ĥåṽé çûšţöɱ ţåĝš ýéţ. Ţåĝš åŕé åđđéđ îñ å ţîţļé'š Éđîţ Ṁéţåđåţå, ûñđéŕ Ţåĝš & Ĝéñŕéš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.profiles.excludedTags.required": [
+    {
+      "type": 0,
+      "value": "⟦Çĥööšé åţ ļéåšţ öñé ţåĝ.~~~~~~~~~~⟧"
+    }
+  ],
+  "web.profiles.excludedTags.search": [
+    {
+      "type": 0,
+      "value": "⟦Šéåŕçĥ ţåĝš~~~~~⟧"
+    }
+  ],
+  "web.profiles.excludedTags.title": [
+    {
+      "type": 0,
+      "value": "⟦Ĥîđé ţîţļéš ŵîţĥ ţåĝš~~~~~~~~~⟧"
+    }
+  ],
+  "web.profiles.excludedTags.titleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 1,
+              "value": "number"
+            },
+            {
+              "type": 0,
+              "value": " ţîţļé~~~⟧"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 1,
+              "value": "number"
+            },
+            {
+              "type": 0,
+              "value": " ţîţļéš~~~⟧"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.profiles.helpers.access.advisoryAgeMax": [
     {
       "type": 0,
@@ -148019,6 +148121,48 @@
     {
       "type": 0,
       "value": "⟦Åñý ǫûåļîţý~~~~~⟧"
+    }
+  ],
+  "web.profiles.helpers.access.hiddenTags": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦Ĥîđéš "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " ţåĝ~~~~⟧"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦Ĥîđéš "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " ţåĝš~~~~~⟧"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.helpers.access.libraries": [

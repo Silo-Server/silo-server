@@ -7877,6 +7877,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/catalog/custom-tags": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** The custom tags on the movies and series the caller can see, most used first, for the metadata editor and a profile's excluded_tags. */
+    get: operations["listCatalogCustomTags"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/catalog/filters": {
     parameters: {
       query?: never;
@@ -16702,6 +16719,8 @@ export interface components {
     AdminCatalogCapabilities: {
       /** @description Whether the current principal may use the capability */
       allowed: boolean;
+      /** @description updateAdminItemMetadata accepts custom_tags on a movie or series, item detail returns them to a metadata curator, and listCatalogCustomTags is served */
+      custom_tags: boolean;
       /** @description listAdminItemImages lists an episode's still choices and current still_url, and uploadAdminItemImage accepts type still for an episode */
       episode_stills: boolean;
       /** @description locked_fields accepts one lock per image (14 poster, 15 backdrop, 16 logo, 17 episode still), and choosing or uploading an image locks only that image on its own item, season or episode */
@@ -21117,6 +21136,13 @@ export interface components {
       content_rating?: string | null;
       /** @description Country codes, ISO 3166-1 alpha-2 by convention (US); stored as sent; null clears */
       countries?: string[] | null;
+      /**
+       * @description Replaces a movie's or series' custom tags: free-text labels no metadata provider writes, so a refresh keeps them. A profile's excluded_tags hide every title carrying one of its tags. Each tag is trimmed with inner whitespace collapsed, and tags that differ only in case are kept once, in the first spelling. At most 50 tags of at most 64 characters; an empty array clears them. getAdminCatalogCapabilities reports custom_tags when this member is accepted
+       * @example [
+       *       "Gore"
+       *     ]
+       */
+      custom_tags?: string[];
       /** Format: int64 */
       episode_number?: number | null;
       /** @description Null clears the stored date */
@@ -27156,6 +27182,19 @@ export interface components {
       /** @description Opaque seed for subsequent explicit window jumps; carries query scope and the initial insertion fence */
       window_cursor: string;
     };
+    CatalogCustomTag: {
+      /**
+       * @description The tag in its most used spelling; tags that differ only in case are one tag
+       * @example Gore
+       */
+      tag: string;
+      /**
+       * Format: int64
+       * @description How many movies and series the caller can see that carry the tag
+       * @example 11
+       */
+      title_count: number;
+    };
     CatalogEffectiveSort: {
       /** @example title */
       field: string;
@@ -27504,6 +27543,8 @@ export interface components {
       credits?: components["schemas"]["Marker"];
       /** @description Empty, never null */
       crew: components["schemas"]["CrewCredit"][];
+      /** @description A movie's or series' custom tags, the free-text labels set through updateAdminItemMetadata. Returned only to a viewer who curates the item's metadata; omitted for everyone else and when the item has none */
+      custom_tags?: string[];
       /**
        * Format: uri-reference
        * @description Presigned, short-lived. Transparent disc art. Movies only
@@ -28599,6 +28640,12 @@ export interface components {
        * @example true
        */
       sync_schedule_editable: boolean;
+    };
+    CollectionCatalogCustomTag: {
+      /** @description The page's items; empty, never null */
+      items: components["schemas"]["CatalogCustomTag"][];
+      /** @description Cursor state; absent for bounded unpaginated collections */
+      page?: components["schemas"]["PageInfo"];
     };
     CollectionDisplayFilterPresets: {
       /**
@@ -36591,6 +36638,13 @@ export interface components {
        * @example 2026-01-02T03:04:05.000Z
        */
       created_at: string;
+      /**
+       * @description Custom tags the profile may not see: a movie or series carrying any of them is hidden from it, with its seasons and episodes, whatever its rating and whatever title allowances say. Matched without regard to case. Each tag is trimmed, and tags that differ only in case are kept once. Set by the household manager; empty means none
+       * @example [
+       *       "Gore"
+       *     ]
+       */
+      excluded_tags: string[];
       /** @example false */
       has_pin: boolean;
       /**
@@ -36685,6 +36739,11 @@ export interface components {
        * @example true
        */
       avatar_upload_enabled: boolean;
+      /**
+       * @description Whether profiles accept excluded_tags and the server enforces it
+       * @example true
+       */
+      excluded_tags_supported: boolean;
       /** @description The page's items; empty, never null */
       items: components["schemas"]["Profile"][];
       /**
@@ -36733,6 +36792,13 @@ export interface components {
        * @example preset:fox
        */
       avatar?: string;
+      /**
+       * @description Custom tags the profile may not see: a movie or series carrying any of them is hidden from it, with its seasons and episodes, whatever its rating and whatever title allowances say. Matched without regard to case. Each tag is trimmed, and tags that differ only in case are kept once. Set by the household manager. At most 50 tags of at most 64 characters; omitted means none
+       * @example [
+       *       "Gore"
+       *     ]
+       */
+      excluded_tags?: string[];
       /** @example false */
       is_child?: boolean;
       /**
@@ -37034,6 +37100,13 @@ export interface components {
        * @example preset:fox
        */
       avatar?: string | null;
+      /**
+       * @description Replaces the excluded tags. Custom tags the profile may not see: a movie or series carrying any of them is hidden from it, with its seasons and episodes, whatever its rating and whatever title allowances say. Matched without regard to case. Each tag is trimmed, and tags that differ only in case are kept once. Set by the household manager. At most 50 tags of at most 64 characters; an empty array clears them
+       * @example [
+       *       "Gore"
+       *     ]
+       */
+      excluded_tags?: string[];
       /** @example false */
       is_child?: boolean;
       /**
@@ -39930,7 +40003,7 @@ export interface components {
        */
       profile_id: string;
       /**
-       * @description within_limits: the profile sees the title without an allowance. allowed: the profile has its own allowance for it. allowed_by_collection: an allowed collection holds it. above_limit: the title is above the profile's limits and can be allowed. no_library_access: the profile cannot see the title's library, so an allowance would not help
+       * @description within_limits: the profile sees the title without an allowance. allowed: the profile has its own allowance for it. allowed_by_collection: an allowed collection holds it. above_limit: the title is above the profile's limits and can be allowed. no_library_access: the profile cannot see the title's library, so an allowance would not help. hidden_by_tag: the title carries a custom tag the profile excludes, which no allowance lifts
        * @example above_limit
        * @enum {string}
        */
@@ -39939,7 +40012,8 @@ export interface components {
         | "allowed"
         | "allowed_by_collection"
         | "above_limit"
-        | "no_library_access";
+        | "no_library_access"
+        | "hidden_by_tag";
     };
     TitleAllowanceProfileCollection: {
       /** @description The page's items; empty, never null */
@@ -110778,6 +110852,112 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["CatalogBoxSetDetail"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  listCatalogCustomTags: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CollectionCatalogCustomTag"];
         };
       };
       /** @description Bad Request */

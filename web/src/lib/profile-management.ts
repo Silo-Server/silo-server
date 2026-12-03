@@ -25,6 +25,9 @@ export interface ProfileDraft {
   allowedLibraryIDs: number[];
   /** Whether the profile may use requests and request discovery. */
   requestsAllowed: boolean;
+  /** Whether titles with any of excludedTags are hidden. Off keeps the tags in the draft. */
+  excludedTagsEnabled: boolean;
+  excludedTags: string[];
 }
 
 export interface ContentRatingOption {
@@ -41,6 +44,8 @@ export interface ProfileAccessSummary {
   playbackQuality: string;
   /** "" unless the profile is blocked from requests. */
   requests: string;
+  /** "" unless the profile hides titles with custom tags. */
+  hiddenTags: string;
   text: string;
 }
 
@@ -141,6 +146,8 @@ export function createProfileDraft(profile?: Profile | null): ProfileDraft {
     libraryRestrictionsEnabled: profile?.library_restrictions_enabled ?? false,
     allowedLibraryIDs: sortUniqueLibraryIDs(profile?.allowed_library_ids),
     requestsAllowed: profile?.requests_allowed ?? true,
+    excludedTagsEnabled: (profile?.excluded_tags?.length ?? 0) > 0,
+    excludedTags: profile?.excluded_tags ?? [],
   };
 }
 
@@ -166,6 +173,11 @@ export interface ProfileRequestOptions {
    * Same reason: never send it otherwise.
    */
   requestsAllowedSupported?: boolean;
+  /**
+   * The server accepts `excluded_tags` (`excluded_tags_supported`). Same
+   * reason: never send it otherwise.
+   */
+  excludedTagsSupported?: boolean;
 }
 
 export function buildProfileRequestFromDraft(
@@ -199,6 +211,9 @@ export function buildProfileRequestFromDraft(
   }
   if (options.requestsAllowedSupported && !draft.requestsAllowed) {
     body.requests_allowed = false;
+  }
+  if (options.excludedTagsSupported && draft.excludedTagsEnabled && draft.excludedTags.length > 0) {
+    body.excluded_tags = draft.excludedTags;
   }
   if (!draft.clearPin && draft.pin.trim() !== "") {
     body.pin = draft.pin.trim();
@@ -241,6 +256,9 @@ export function buildProfileUpdateFromDraft(
   if (options.requestsAllowedSupported) {
     body.requests_allowed = draft.requestsAllowed;
   }
+  if (options.excludedTagsSupported) {
+    body.excluded_tags = draft.excludedTagsEnabled ? draft.excludedTags : [];
+  }
 
   if (draft.clearPin) {
     body.pin = null;
@@ -261,6 +279,7 @@ export function buildProfileAccessSummary(
     | "allowed_library_ids"
     | "max_playback_quality"
     | "requests_allowed"
+    | "excluded_tags"
   >,
 ): ProfileAccessSummary {
   const contentRating =
@@ -289,6 +308,10 @@ export function buildProfileAccessSummary(
         });
   const requests =
     profile.requests_allowed === false ? t("web.profiles.helpers.access.noRequests") : "";
+  const tagCount = profile.excluded_tags?.length ?? 0;
+  const hiddenTags = tagCount
+    ? t("web.profiles.helpers.access.hiddenTags", { count: tagCount, count_text: tagCount })
+    : "";
 
   return {
     contentRating,
@@ -296,7 +319,8 @@ export function buildProfileAccessSummary(
     libraries,
     playbackQuality,
     requests,
-    text: [contentRating, advisoryAge, libraries, playbackQuality, requests]
+    hiddenTags,
+    text: [contentRating, advisoryAge, libraries, playbackQuality, requests, hiddenTags]
       .filter(Boolean)
       .join(" · "),
   };

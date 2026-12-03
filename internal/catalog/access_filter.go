@@ -221,10 +221,37 @@ func ApplyEpisodeMaturityLimits(alias string, filter AccessFilter, conditions *[
 	applyMaturityLimits(alias, alias+".series_id", filter.MaturityLimits, conditions, args, argIdx)
 }
 
+// excludedTagsSQL hides the title whose media_items row is titleKey (the
+// item itself, or an episode's series) when it carries a custom tag whose
+// lowercase matches one in the array bound at argIdx. Tags are looked up on the
+// title's own row rather than on alias, so episode read models that copy the
+// series' ratings need no copy of its tags, and a tag edit applies at once.
+//
+// The subquery does not depend on the outer row: Postgres builds the set of
+// excluded titles once per query, from the partial index on tagged titles,
+// and each row costs one hash lookup.
+func excludedTagsSQL(titleKey string, argIdx int) string {
+	return fmt.Sprintf(`%s NOT IN (
+			SELECT tagged.content_id FROM media_items tagged
+			WHERE tagged.custom_tags <> '{}'
+				AND EXISTS (
+					SELECT 1 FROM unnest(tagged.custom_tags) AS tag
+					WHERE lower(tag) IN (SELECT lower(excluded) FROM unnest($%d::text[]) AS excluded)
+				)
+		)`, titleKey, argIdx)
+}
+
 // matchNothingSQL is the predicate an unusable maturity ceiling renders.
 const matchNothingSQL = "1 = 0"
 
 func applyMaturityLimits(alias, allowedKey string, limits access.MaturityLimits, conditions *[]string, args *[]any, argIdx *int) {
+	// Outside the allowance below: a title allowance lifts rating limits,
+	// never an excluded tag.
+	if tags := access.DistinctTags(limits.ExcludedTags); len(tags) > 0 {
+		*conditions = append(*conditions, excludedTagsSQL(allowedKey, *argIdx))
+		*args = append(*args, tags)
+		*argIdx = *argIdx + 1
+	}
 	limitConds := maturityLimitConditions(alias, limits, args, argIdx)
 	if len(limitConds) == 0 {
 		return
