@@ -740,6 +740,12 @@ func TestGroupMappingReleaseLeavesAccountAnotherProviderAssignsDB(t *testing.T) 
 				if err := env.resolver.ReleaseGroupMapping(ctx, env.installationID); err != nil {
 					t.Fatalf("release A: %v", err)
 				}
+				// The direct release alone hands every account to B.
+				for label, id := range map[string]int{"ola": ola, "pia": pia, "quinn": quinn} {
+					if got, _ := env.groupOf(t, id); got != env.copper {
+						t.Errorf("after A's direct release %s in %d, want B's fallback %d", label, got, env.copper)
+					}
+				}
 			}
 			if err := env.resolver.SweepProviderAccessGroups(ctx, map[string]int{}); err != nil {
 				t.Fatalf("sweep: %v", err)
@@ -797,6 +803,10 @@ func TestGroupMappingReleaseAfterOtherProviderRefusesDB(t *testing.T) {
 			if finish == "release" {
 				if err := env.resolver.ReleaseGroupMapping(ctx, env.installationID); err != nil {
 					t.Fatalf("release A: %v", err)
+				}
+				// The direct release alone leaves Ray in B's fallback.
+				if got, _ := env.groupOf(t, ray); got != env.copper {
+					t.Fatalf("after A's direct release ray = %d, want B's fallback %d", got, env.copper)
 				}
 			}
 			if err := env.resolver.SweepProviderAccessGroups(ctx, map[string]int{}); err != nil {
