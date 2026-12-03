@@ -503,7 +503,8 @@ func liveTasteSeedRanking(t *testing.T, pool *pgxpool.Pool, filter catalog.Acces
 	}
 	ranked, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (tasteSeedCandidate, error) {
 		var c tasteSeedCandidate
-		return c, row.Scan(&c.id, &c.firstGenre)
+		err := row.Scan(&c.id, &c.firstGenre)
+		return c, err
 	})
 	if err != nil {
 		t.Fatal(err)
