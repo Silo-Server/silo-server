@@ -1607,8 +1607,14 @@ func main() {
 	subtitlePlaySync := &subtitles.PlaySyncHook{}
 	// Set when shutdown begins; /api/v1/ready fails from then on.
 	var shuttingDown atomic.Bool
+	// The administrator's rating-source choice, read once for the native API,
+	// the section rails, the collection readers and the Jellyfin routes.
+	ratingSources := ratingsources.NewPolicy(settingsRepo, func(ctx context.Context) ([]ratingsources.DeclaredSource, error) {
+		return metadata.DeclaredRatingSources(ctx, pool)
+	})
 	deps := api.Dependencies{
 		DemoMode:                     demomode.New(settingsRepo),
+		RatingSources:                ratingSources,
 		ShuttingDown:                 shuttingDown.Load,
 		AdminDefaults:                adminDefaults,
 		SubtitlePlaySync:             subtitlePlaySync,
@@ -3513,6 +3519,7 @@ func main() {
 		collItemRepo := catalog.NewItemRepository(deps.DB)
 		libraryItemRepo := catalog.NewLibraryItemRepository(deps.DB)
 		collectionService := catalog.NewLibraryCollectionService(collectionRepo, collItemRepo, libraryItemRepo, nil)
+		collectionService.RatingSources = deps.RatingSources
 		collectionService.TMDBCollections = api.NewTMDBCollectionFetcher(tmdbClient)
 		// One client holds the server's MDBList key for list search, the
 		// admin's own lists, and private lists the public feed refuses.
@@ -4558,9 +4565,7 @@ func main() {
 			// The administrator's rating-source choice, read as the native
 			// API reads it, so Jellyfin clients get the Rotten Tomatoes
 			// critic score only while that source is shown.
-			compatDeps.RatingSources = ratingsources.NewPolicy(settingsRepo, func(ctx context.Context) ([]ratingsources.DeclaredSource, error) {
-				return metadata.DeclaredRatingSources(ctx, deps.DB)
-			})
+			compatDeps.RatingSources = deps.RatingSources
 			compatDeps.PersonRepo = personRepo
 			if deps.CollectionService != nil {
 				compatDeps.CollectionPosters = deps.CollectionService

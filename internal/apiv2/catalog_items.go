@@ -889,19 +889,12 @@ func (in *CatalogBrowseInput) catalogValues() (url.Values, *Problem) {
 	return v, nil
 }
 
-// ratingSortSources maps each sort field that orders by a rating an
-// administrator can hide to that rating's source.
-var ratingSortSources = map[string]string{
-	"rating_rt_critic":   models.RatingSourceRTCritic,
-	"rating_rt_audience": models.RatingSourceRTAudience,
-}
-
 // dropHiddenRatingSort removes an explicit sort by a rating clients are not
 // shown, so the browse orders as if no sort was asked for (the saved or
 // default order, reported as effective_sort) instead of ranking titles by a
 // score their cards leave out.
 func dropHiddenRatingSort(values url.Values, sel ratingsources.Selection) {
-	if source, ok := ratingSortSources[values.Get("sort")]; ok && !sel.Shows(source) {
+	if catalogpkg.HiddenRatingSort(sel, values.Get("sort")) {
 		values.Del("sort")
 		values.Del("order")
 	}
