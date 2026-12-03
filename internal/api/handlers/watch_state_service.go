@@ -44,13 +44,14 @@ func (h *ItemsHandler) WatchDetail(ctx context.Context, userID int, profileID, c
 	if !h.CanViewFilePaths(ctx) {
 		detail.HideFileIdentity()
 	}
-	if detail.Type == itemTypeMovie || detail.Type == itemTypeEpisode {
-		h.populateWatchMarkers(ctx, detail, filter.SelectedFileID)
-	}
 	if detail.Type == itemTypeMovie || detail.Type == itemTypeEpisode || detail.Type == itemTypeEbook || detail.Type == itemTypeAudiobook {
 		detail.UserData = h.leafUserData(ctx, userID, profileID, detail.ContentID, detail.Type)
 		applyEffectiveEditionPreference(detail.UserData, &detail.EffectiveVersionEditionKey)
 		projectEditionPreference(detail.EditionAliases, detail.UserData, &detail.EffectiveVersionEditionKey)
+		catalog.OrderPlaybackVariants(detail.PlaybackVariants, filter.SelectedFileID, detail.EffectiveVersionEditionKey, detail.UserData)
+	}
+	if detail.Type == itemTypeMovie || detail.Type == itemTypeEpisode {
+		h.populateWatchMarkers(ctx, detail, filter.SelectedFileID)
 	}
 	return detail, nil
 }

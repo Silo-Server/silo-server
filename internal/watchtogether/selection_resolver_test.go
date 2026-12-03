@@ -42,3 +42,52 @@ func TestRoomSelectionDoesNotImposeResolutionOrRangeLimits(t *testing.T) {
 		}
 	}
 }
+
+type variantRoomWatchDetail struct {
+	detail *catalog.WatchDetail
+}
+
+func (d variantRoomWatchDetail) GetWatchDetail(context.Context, string, catalog.AccessFilter) (*catalog.WatchDetail, error) {
+	return d.detail, nil
+}
+
+func TestRoomSelectionFollowsCanonicalVariantOrderNotLowestFileID(t *testing.T) {
+	directorsCut := catalog.FileVersion{FileID: 1, Resolution: "2160p", HDR: true, EditionKey: "directors_cut", EditionRaw: "Director's Cut"}
+	standard := catalog.FileVersion{FileID: 2, Resolution: "1080p", EditionKey: "", EditionRaw: ""}
+	variants := []catalog.PlaybackVariant{
+		{
+			VariantID:     "directors_cut||",
+			EditionKey:    "directors_cut",
+			EditionRaw:    "Director's Cut",
+			PartCount:     1,
+			DefaultFileID: 1,
+			Parts:         []catalog.PlaybackVariantPart{{PartIndex: 1, DefaultFileID: 1, Versions: []catalog.FileVersion{directorsCut}}},
+		},
+		{
+			VariantID:     "default",
+			EditionKey:    "",
+			PartCount:     1,
+			DefaultFileID: 2,
+			Parts:         []catalog.PlaybackVariantPart{{PartIndex: 1, DefaultFileID: 2, Versions: []catalog.FileVersion{standard}}},
+		},
+	}
+	catalog.OrderPlaybackVariants(variants, 0, nil, nil)
+
+	resolver := NewCatalogSelectionResolver(variantRoomWatchDetail{detail: &catalog.WatchDetail{
+		ContentID:        "movie-1",
+		Type:             "movie",
+		Versions:         []catalog.FileVersion{directorsCut, standard},
+		PlaybackVariants: variants,
+	}})
+	selected, err := resolver.ResolveSelection(t.Context(), 7, "host", SelectItemInput{ContentID: "movie-1"})
+	if err != nil || selected.FileID == nil || *selected.FileID != 2 {
+		t.Fatalf("selection = %+v, error = %v; want standard cut file 2", selected, err)
+	}
+
+	// Fallback path without PlaybackVariants should also prefer standard over a lower-ID Director's Cut.
+	fallbackResolver := NewCatalogSelectionResolver(roomWatchDetail{versions: []catalog.FileVersion{directorsCut, standard}})
+	selectedFallback, err := fallbackResolver.ResolveSelection(t.Context(), 7, "host", SelectItemInput{ContentID: "movie-1"})
+	if err != nil || selectedFallback.FileID == nil || *selectedFallback.FileID != 2 {
+		t.Fatalf("fallback selection = %+v, error = %v; want standard cut file 2", selectedFallback, err)
+	}
+}

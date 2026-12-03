@@ -32773,6 +32773,7 @@
             "type": "integer"
           },
           "playback_variants": {
+            "description": "Logical watch choices in server recommendation order: explicitly scoped file first, then the viewer's remembered edition, then standard before theatrical before other cuts, then first-part quality. playback_variants[0] is the recommended edition; clients apply only their local quality cap to each part's server-ordered versions",
             "items": {
               "$ref": "#/components/schemas/PlaybackVariant"
             },
@@ -32988,7 +32989,7 @@
             "description": "The viewer's flags; absent without a profile"
           },
           "versions": {
-            "description": "Empty, never null",
+            "description": "Ordered in server preference order (highest resolution, then HDR, then file size, with first presentation parts before later parts); empty, never null",
             "items": {
               "$ref": "#/components/schemas/FileVersion"
             },
@@ -53351,9 +53352,11 @@
             "type": "boolean"
           },
           "audio_track_id": {
+            "description": "Explicit audio track identity picked by the viewer. Omit both audio_track_id and audio_track_index when the viewer did not pick a track (do not echo effective_audio_track_index) so the server resolves saved/profile preference and refines for unconverted playback.",
             "type": "string"
           },
           "audio_track_index": {
+            "description": "Explicit zero-based audio track ordinal picked by the viewer. Omit when no track was picked so the server resolves preference and avoids unnecessary audio conversion.",
             "format": "int64",
             "type": "integer"
           },
@@ -53462,9 +53465,11 @@
             "type": "string"
           },
           "subtitle_track_id": {
+            "description": "Selected subtitle track identity. Omitting both subtitle_track_id and subtitle_track_index means subtitles off; clients rely on omission for off and for burn-in refusal retries.",
             "type": "string"
           },
           "subtitle_track_index": {
+            "description": "Selected subtitle track index in the combined inventory. Omitting both subtitle_track_id and subtitle_track_index means subtitles off.",
             "format": "int64",
             "type": "integer"
           }
@@ -53544,7 +53549,7 @@
         "additionalProperties": false,
         "properties": {
           "default_file_id": {
-            "description": "Opaque identifier",
+            "description": "Recommended file_id for this variant (its first part's default_file_id)",
             "examples": [
               "1"
             ],
@@ -53562,7 +53567,7 @@
             "type": "integer"
           },
           "parts": {
-            "description": "Empty, never null",
+            "description": "Ordered by part_index; empty, never null",
             "items": {
               "$ref": "#/components/schemas/PlaybackVariantPart"
             },
@@ -53594,7 +53599,7 @@
         "additionalProperties": false,
         "properties": {
           "default_file_id": {
-            "description": "Opaque identifier",
+            "description": "Recommended file_id for this part (the explicitly scoped file_id when present, else versions[0])",
             "examples": [
               "1"
             ],
@@ -53610,7 +53615,7 @@
             "type": "integer"
           },
           "versions": {
-            "description": "Empty, never null",
+            "description": "Ordered in server preference order (highest resolution, then HDR, then file size); empty, never null",
             "items": {
               "$ref": "#/components/schemas/FileVersion"
             },
@@ -63297,7 +63302,7 @@
             "type": "string"
           },
           "playback_variants": {
-            "description": "Logical watch choices, each spanning one or more ordered parts",
+            "description": "Logical watch choices in server recommendation order: explicitly scoped file first, then the viewer's remembered edition, then standard before theatrical before other cuts, then first-part quality. playback_variants[0] is the recommended edition",
             "items": {
               "$ref": "#/components/schemas/WatchPlaybackVariant"
             },
@@ -63353,7 +63358,7 @@
             "description": "The acting profile's progress; absent without a profile or progress"
           },
           "versions": {
-            "description": "Every playable file of the item; empty, never null",
+            "description": "Every playable file of the item in server preference order (highest resolution, then HDR, then file size, with first presentation parts before later parts); empty, never null",
             "items": {
               "$ref": "#/components/schemas/WatchFileVersion"
             },
@@ -63599,7 +63604,7 @@
         "additionalProperties": false,
         "properties": {
           "default_file_id": {
-            "description": "Opaque identifier",
+            "description": "Recommended file_id for this variant (its first part's default_file_id)",
             "examples": [
               "1"
             ],
@@ -63617,7 +63622,7 @@
             "type": "integer"
           },
           "parts": {
-            "description": "Ordered; empty, never null",
+            "description": "Ordered by part_index; empty, never null",
             "items": {
               "$ref": "#/components/schemas/WatchPlaybackVariantPart"
             },
@@ -63648,7 +63653,7 @@
         "additionalProperties": false,
         "properties": {
           "default_file_id": {
-            "description": "Opaque identifier",
+            "description": "Recommended file_id for this part (the explicitly scoped file_id when present, else versions[0])",
             "examples": [
               "1"
             ],
@@ -63664,7 +63669,7 @@
             "type": "integer"
           },
           "versions": {
-            "description": "Empty, never null",
+            "description": "Ordered in server preference order (highest resolution, then HDR, then file size); empty, never null",
             "items": {
               "$ref": "#/components/schemas/WatchFileVersion"
             },

@@ -1,0 +1,100 @@
+package catalog
+
+import "testing"
+
+func TestOrderPlaybackVariants(t *testing.T) {
+	variant := func(key, raw string, fileID int, res string, hdr bool) PlaybackVariant {
+		return PlaybackVariant{
+			VariantID:     key + "||",
+			EditionKey:    key,
+			EditionRaw:    raw,
+			PartCount:     1,
+			DefaultFileID: fileID,
+			Parts: []PlaybackVariantPart{{
+				PartIndex:     1,
+				DefaultFileID: fileID,
+				Versions: []FileVersion{{
+					FileID:     fileID,
+					EditionKey: key,
+					EditionRaw: raw,
+					Resolution: res,
+					HDR:        hdr,
+				}},
+			}},
+		}
+	}
+
+	t.Run("prefers standard then theatrical then other cuts regardless of quality", func(t *testing.T) {
+		variants := []PlaybackVariant{
+			variant("directors_cut", "Director's Cut", 10, "2160p", true),
+			variant("theatrical", "Theatrical", 11, "2160p", false),
+			variant("", "", 12, "1080p", false),
+		}
+		OrderPlaybackVariants(variants, 0, nil, nil)
+		want := []string{"", "theatrical", "directors_cut"}
+		for i, key := range want {
+			if variants[i].EditionKey != key {
+				t.Fatalf("variants[%d].EditionKey = %q, want %q (all=%v)", i, variants[i].EditionKey, key, variants)
+			}
+		}
+	})
+
+	t.Run("tie-breaks same preference class by resolution then HDR without comparing file size", func(t *testing.T) {
+		variants := []PlaybackVariant{
+			variant("unrated", "Unrated", 20, "1080p", false),
+			variant("extended", "Extended", 21, "1080p", true),
+			variant("directors_cut", "Director's Cut", 22, "2160p", false),
+		}
+		OrderPlaybackVariants(variants, 0, nil, nil)
+		want := []string{"directors_cut", "extended", "unrated"}
+		for i, key := range want {
+			if variants[i].EditionKey != key {
+				t.Fatalf("variants[%d].EditionKey = %q, want %q", i, variants[i].EditionKey, key)
+			}
+		}
+	})
+
+	t.Run("promotes viewer effective edition ahead of standard cut", func(t *testing.T) {
+		variants := []PlaybackVariant{
+			variant("", "", 30, "2160p", true),
+			variant("extended", "Extended", 31, "1080p", false),
+		}
+		OrderPlaybackVariants(variants, 0, stringPtr("extended"), nil)
+		if variants[0].EditionKey != "extended" {
+			t.Fatalf("variants[0].EditionKey = %q, want extended", variants[0].EditionKey)
+		}
+	})
+
+	t.Run("promotes remembered unnamed edition when LastEditionKey is empty string", func(t *testing.T) {
+		variants := []PlaybackVariant{
+			variant("standard", "Standard", 40, "2160p", true),
+			variant("", "", 41, "1080p", false),
+		}
+		OrderPlaybackVariants(variants, 0, nil, &SeasonUserData{LastEditionKey: stringPtr("")})
+		if variants[0].EditionKey != "" || variants[0].DefaultFileID != 41 {
+			t.Fatalf("variants[0] = %+v, want unnamed edition (file 41)", variants[0])
+		}
+	})
+
+	t.Run("promotes last_file_id edition when no edition key is remembered", func(t *testing.T) {
+		variants := []PlaybackVariant{
+			variant("", "", 50, "2160p", true),
+			variant("directors_cut", "Director's Cut", 51, "1080p", false),
+		}
+		OrderPlaybackVariants(variants, 0, nil, &SeasonUserData{LastFileID: intPtr(51)})
+		if variants[0].EditionKey != "directors_cut" {
+			t.Fatalf("variants[0].EditionKey = %q, want directors_cut", variants[0].EditionKey)
+		}
+	})
+
+	t.Run("explicit selectedFileID outranks remembered edition", func(t *testing.T) {
+		variants := []PlaybackVariant{
+			variant("extended", "Extended", 60, "2160p", true),
+			variant("theatrical", "Theatrical", 61, "1080p", false),
+		}
+		OrderPlaybackVariants(variants, 61, stringPtr("extended"), nil)
+		if variants[0].EditionKey != "theatrical" {
+			t.Fatalf("variants[0].EditionKey = %q, want theatrical", variants[0].EditionKey)
+		}
+	})
+}
