@@ -1918,12 +1918,15 @@ func writeMarkerMutationState(
 	}
 	if state.invalidate {
 		// Provider sync would otherwise skip the file until its last fetch
-		// goes stale, so make every provider due for it again. Dropping the
-		// lease keeps a fetch already in flight, whose write the manual
-		// markers refused, from restoring its deadline when it completes.
+		// goes stale, so make every provider due for it again. Dropping a
+		// provider's lease keeps a fetch already in flight, whose write the
+		// manual markers refused, from restoring its deadline when it
+		// completes. The whole-file @population lease stays, so passes over
+		// the file still run one at a time.
 		if _, err := tx.Exec(ctx, `UPDATE marker_fetch_state
 			SET retry_at = LEAST(retry_at, NOW()), lease_token = NULL, lease_until = NULL
-			WHERE media_file_id = $1 AND (retry_at > NOW() OR lease_token IS NOT NULL)`, fileID); err != nil {
+			WHERE media_file_id = $1 AND provider <> '@population'
+			AND (retry_at > NOW() OR lease_token IS NOT NULL)`, fileID); err != nil {
 			return false, fmt.Errorf("marking marker fetches due: %w", err)
 		}
 	}

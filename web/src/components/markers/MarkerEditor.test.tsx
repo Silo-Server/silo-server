@@ -11,6 +11,8 @@ import { toast } from "sonner";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { FileVersion, PlaybackVariant } from "@/api/types";
+import { getFileMarkers } from "@/api/v2/markers";
+import { itemKeys } from "@/hooks/queries/keys";
 import { installV2Recorder, v2Recorder, type RecordedCall } from "@/test/v2Recorder";
 import { MarkerEditor } from "./MarkerEditor";
 
@@ -210,6 +212,38 @@ describe("MarkerEditor", () => {
     expect(v2Recorder.writes()[0]?.body).toEqual({
       credits: { start_seconds: 90, end_seconds: 110 },
     });
+  });
+
+  it("keeps unsaved edits while the markers refetch in the background", async () => {
+    answerMarkers();
+    // Opens on a fresh cached read, so this opening fetches nothing yet.
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    await client.prefetchQuery({
+      queryKey: itemKeys.fileMarkers("movie", 2),
+      queryFn: () => getFileMarkers(2),
+    });
+    let finish: (value: unknown) => void = () => {};
+    v2Recorder.answer(
+      "GET /api/v2/markers/files/{file_id}",
+      () => new Promise((resolve) => (finish = resolve)),
+    );
+    const editor = (versions: FileVersion[]) => (
+      <QueryClientProvider client={client}>
+        <MarkerEditor itemId="movie" open onOpenChange={() => {}} versions={versions} />
+      </QueryClientProvider>
+    );
+    const { rerender } = render(editor([hd]));
+
+    await userEvent.type(await screen.findByLabelText("Credits / Outro start"), "1:30");
+    // A catalog event refetches the item's reads, and the title page passes
+    // the refreshed versions while the markers are still loading.
+    await act(async () => {
+      void client.invalidateQueries({ queryKey: itemKeys.markers("movie") });
+    });
+    rerender(editor([{ ...hd }]));
+    expect(screen.getByLabelText("Credits / Outro start")).toHaveValue("1:30");
+    await act(async () => finish(fileMarkers("2", 60)));
+    expect(screen.getByLabelText("Credits / Outro start")).toHaveValue("1:30");
   });
 
   it("hands a version's manual markers back to automatic detection", async () => {
