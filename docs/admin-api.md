@@ -2473,8 +2473,8 @@ window. The implementation and its edge cases are documented in
   tokens; a Gemini embedding response without `usageMetadata` counts zero tokens.
   `models[].provider_name` and `provider_type` come from the current provider registry
   (`chatgpt` for a connected ChatGPT plan) and are empty once a provider is removed.
-  `tracking_since` is the earlier of the day the usage table was installed and the first
-  recorded day; usage before it was not recorded.
+  `tracking_since` is a UTC date: the earlier of the day the usage table was installed and
+  the first recorded day; usage before it was not recorded.
 - `GET /api/v2/admin/insights/library` (`getAdminInsightsLibrary`) accepts optional
   `library_id`, `user_id` and `profile_id` and reads the catalog against the window's plays.
   Titles are movies and series; a series is played when any of its episodes has a play.

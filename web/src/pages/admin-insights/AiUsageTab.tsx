@@ -59,6 +59,11 @@ const FEATURE_LABELS: Record<AIFeature, MessageKey> = {
   other: "web.admin.insights.ai.feature.unattributed",
 };
 
+/** A feature this build doesn't know yet (added by a newer server) reads as unattributed. */
+function featureLabelKey(feature: AIFeature): MessageKey {
+  return FEATURE_LABELS[feature] ?? FEATURE_LABELS.other;
+}
+
 const DIRECTION_LABELS: Record<Direction, MessageKey> = {
   total: "web.admin.insights.ai.chart.total",
   input: "web.admin.insights.ai.chart.input",
@@ -128,7 +133,7 @@ export function AiUsageTab({ filters }: { filters: InsightsFilterState }) {
     if (!data || data.points.length === 0) {
       return null;
     }
-    const since = data.tracking_since?.slice(0, 10) ?? "";
+    const since = data.tracking_since ?? "";
     const windowStart = data.from.slice(0, 10);
     const first = since > windowStart ? since : windowStart;
     const grid = buildDailyUtcGrid(first, lastReportDay(data.to));
@@ -160,7 +165,7 @@ export function AiUsageTab({ filters }: { filters: InsightsFilterState }) {
             .filter((f) => f.total_tokens > 0)
             .map((f) => ({
               key: f.feature,
-              label: t(FEATURE_LABELS[f.feature]),
+              label: t(featureLabelKey(f.feature)),
               pick: (p: AIPoint) => p.tokens_by_feature[f.feature] ?? 0,
             }));
     const named = series.slice(0, MAX_NAMED_BANDS);
@@ -221,7 +226,7 @@ export function AiUsageTab({ filters }: { filters: InsightsFilterState }) {
   const trackingBanner = showTrackingBanner ? (
     <InsightNoticeBanner
       message={t("web.admin.insights.ai.trackingSince", {
-        since: formatShortCalendarDate(data.tracking_since?.slice(0, 10)),
+        since: formatShortCalendarDate(data.tracking_since),
       })}
     />
   ) : null;
@@ -460,7 +465,7 @@ export function AiUsageTab({ filters }: { filters: InsightsFilterState }) {
               <TableBody>
                 {data.features.map((f) => (
                   <TableRow key={f.feature}>
-                    <TableCell className="font-medium">{t(FEATURE_LABELS[f.feature])}</TableCell>
+                    <TableCell className="font-medium">{t(featureLabelKey(f.feature))}</TableCell>
                     <TableCell className="text-muted-foreground font-mono text-xs">
                       {f.models.join(", ")}
                     </TableCell>

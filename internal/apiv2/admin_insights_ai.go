@@ -2,6 +2,7 @@ package apiv2
 
 import (
 	"context"
+	"time"
 
 	"github.com/Silo-Server/silo-server/internal/ai/usage"
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
@@ -51,7 +52,7 @@ type AdminInsightsAIPoint struct {
 type AdminInsightsAI struct {
 	From          Instant                  `json:"from" doc:"Start of the first UTC day read; usage is kept per UTC day, so a window in another timezone reads the UTC days it covers by date."`
 	To            Instant                  `json:"to" doc:"End of the window: now, or for range=custom the exclusive end of the last UTC day read."`
-	TrackingSince NullableInstant          `json:"tracking_since" doc:"First UTC day Silo counted AI usage, or null when unknown. Earlier requests were not recorded."`
+	TrackingSince *string                  `json:"tracking_since" nullable:"true" format:"date" doc:"First UTC day (YYYY-MM-DD) Silo counted AI usage, or null when unknown. Earlier requests were not recorded."`
 	Summary       AdminInsightsAIUsage     `json:"summary" doc:"Window-wide totals."`
 	Models        []AdminInsightsAIModel   `json:"models" doc:"Per-model totals, most tokens first, then most audio."`
 	Features      []AdminInsightsAIFeature `json:"features" doc:"Per-feature totals, most tokens first, then most audio."`
@@ -87,7 +88,7 @@ func aiUsageOf(t usage.Totals) AdminInsightsAIUsage {
 func adminInsightsAIOf(res *handlers.AdminInsightsAI) AdminInsightsAI {
 	r := res.Report
 	body := AdminInsightsAI{
-		From: NewInstant(res.From), To: NewInstant(res.To), TrackingSince: nullableInstantOf(res.TrackingSince),
+		From: NewInstant(res.From), To: NewInstant(res.To), TrackingSince: utcDateOf(res.TrackingSince),
 		Summary:  aiUsageOf(r.Summary),
 		Models:   make([]AdminInsightsAIModel, 0, len(r.Models)),
 		Features: make([]AdminInsightsAIFeature, 0, len(r.Features)),
@@ -114,4 +115,13 @@ func adminInsightsAIOf(res *handlers.AdminInsightsAI) AdminInsightsAI {
 		})
 	}
 	return body
+}
+
+// utcDateOf is t's UTC calendar day, or nil when t is.
+func utcDateOf(t *time.Time) *string {
+	if t == nil {
+		return nil
+	}
+	day := t.UTC().Format(time.DateOnly)
+	return &day
 }

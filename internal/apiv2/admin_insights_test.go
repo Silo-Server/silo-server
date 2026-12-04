@@ -260,11 +260,12 @@ func (f *fakeAdminInsights) ReadAdminInsightsAI(_ context.Context, _ handlers.Ad
 	if f.err != nil {
 		return nil, f.err
 	}
-	since := fixedTime().AddDate(0, 0, -40)
+	day := fixedTime().Truncate(24 * time.Hour)
+	since := day.AddDate(0, 0, -40)
 	chat := usage.Totals{Requests: 812, InputTokens: 1_640_000, CachedInputTokens: 610_000, OutputTokens: 1_280_000}
 	asr := usage.Totals{Requests: 36, AudioSeconds: 14_400}
 	return &handlers.AdminInsightsAI{
-		From: fixedTime().AddDate(0, 0, -29), To: fixedTime(), TrackingSince: &since,
+		From: day.AddDate(0, 0, -29), To: fixedTime(), TrackingSince: &since,
 		Report: usage.Report{
 			Summary: usage.Totals{Requests: 848, InputTokens: 1_640_000, CachedInputTokens: 610_000, OutputTokens: 1_280_000, AudioSeconds: 14_400},
 			Models:  []usage.ModelUsage{{ProviderID: "openai-1", Model: "gpt-5-mini", Totals: chat}, {ProviderID: "groq-1", Model: "whisper-large-v3-turbo", Totals: asr}},

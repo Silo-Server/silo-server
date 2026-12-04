@@ -19898,8 +19898,8 @@ export interface components {
        */
       to: string;
       /**
-       * Format: date-time
-       * @description First UTC day Silo counted AI usage, or null when unknown. Earlier requests were not recorded.
+       * Format: date
+       * @description First UTC day (YYYY-MM-DD) Silo counted AI usage, or null when unknown. Earlier requests were not recorded.
        */
       tracking_since: string | null;
     };
