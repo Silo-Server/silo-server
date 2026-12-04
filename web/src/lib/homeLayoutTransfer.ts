@@ -123,19 +123,34 @@ function isPositiveInteger(value: unknown): value is number {
   return typeof value === "number" && Number.isInteger(value) && value > 0;
 }
 
+// A string of at most `max` characters, counted as the server counts them
+// (Unicode code points), so a title of emoji the server stored still fits.
 function boundedString(value: unknown, max: number): value is string {
-  return typeof value === "string" && value.length <= max;
+  return typeof value === "string" && charactersUpTo(value, max) <= max;
 }
+
+// A string's characters, counted only until they pass `max`.
+function charactersUpTo(value: string, max: number): number {
+  let count = 0;
+  for (const _character of value) if (++count > max) break;
+  return count;
+}
+
+function integerIn(value: unknown, min: number, max: number): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= min && value <= max;
+}
+
+// SectionOverrideWrite in internal/apiv2/profile_sections.go: position is a
+// Go int64 (2^63 - 1024 is the largest double below 2^63), item_limit 1 to 500.
+const MAX_POSITION = 2 ** 63 - 1024;
+const MAX_ITEM_LIMIT = 500;
 
 // Keeps the members the write contract accepts, each only when its type
 // matches, so a hand-edited file cannot smuggle other keys into the request.
-function sanitizeOverride(raw: unknown): SectionOverrideWrite | null {
-  if (!isRecord(raw)) return null;
+function sanitizeOverride(raw: Record<string, unknown>): SectionOverrideWrite {
   const write: SectionOverrideWrite = {};
   if (boundedString(raw.section_id, 128) && raw.section_id) write.section_id = raw.section_id;
-  if (typeof raw.position === "number" && Number.isInteger(raw.position) && raw.position >= 0) {
-    write.position = raw.position;
-  }
+  if (integerIn(raw.position, 0, MAX_POSITION)) write.position = raw.position;
   if (raw.hidden === true) write.hidden = true;
   if (raw.removed === true) write.removed = true;
   if (boundedString(raw.section_type, 64) && raw.section_type) {
@@ -143,7 +158,7 @@ function sanitizeOverride(raw: unknown): SectionOverrideWrite | null {
   }
   if (boundedString(raw.title, 200) && raw.title) write.title = raw.title;
   if (typeof raw.featured === "boolean") write.featured = raw.featured;
-  if (isPositiveInteger(raw.item_limit)) write.item_limit = raw.item_limit;
+  if (integerIn(raw.item_limit, 1, MAX_ITEM_LIMIT)) write.item_limit = raw.item_limit;
   if (isRecord(raw.config)) write.config = raw.config;
   if (raw.is_user_added === true) write.is_user_added = true;
   if (boundedString(raw.user_section_type, 64) && raw.user_section_type) {
@@ -224,8 +239,7 @@ export function parseHomeLayoutFile(text: string): HomeLayoutParseResult {
     if (seenPages.has(key)) continue;
     seenPages.add(key);
     for (const override of raw.overrides) {
-      const write = sanitizeOverride(override);
-      if (write) page.overrides.push(write);
+      if (isRecord(override)) page.overrides.push(sanitizeOverride(override));
     }
     // An empty page restores the server's rows on import, so a page emptied
     // by dropping damaged entries is left out rather than read as one.
