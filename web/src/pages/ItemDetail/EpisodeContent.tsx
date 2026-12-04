@@ -22,7 +22,6 @@ import { useLibraryCapabilities } from "@/hooks/queries/admin/libraries";
 import CastCarousel from "@/components/CastCarousel";
 import CrewList from "@/components/CrewList";
 import DownloadVersionPicker from "@/components/DownloadVersionPicker";
-import EditMetadataDialog from "@/components/EditMetadataDialog";
 import MediaLocations from "@/components/MediaLocations";
 import PageBack from "@/components/PageBack";
 import EpisodeCarousel from "./components/EpisodeCarousel";
@@ -60,6 +59,7 @@ import { formatRuntimeMinutes } from "@/lib/mediaFormat";
 import { useQualityPreferenceState } from "@/hooks/queries/qualityPreference";
 import { hasMachineTranslation } from "./components/machineTranslation";
 import { useT } from "@/i18n";
+import { ItemMetadataDialogLoader } from "@/components/admin/libraries/metadata/ItemMetadataDialogLoader";
 
 export default function EpisodeContent({
   item,
@@ -489,8 +489,8 @@ export default function EpisodeContent({
 
         {item.crew && item.crew.length > 0 && <CrewList crew={item.crew} />}
       </div>
-      {canCurateMetadata && (
-        <EditMetadataDialog item={item} open={editOpen} onOpenChange={setEditOpen} />
+      {canCurateMetadata && editOpen && (
+        <ItemMetadataDialogLoader item={item} onClose={() => setEditOpen(false)} />
       )}
       <DownloadVersionPicker
         open={downloadOpen}

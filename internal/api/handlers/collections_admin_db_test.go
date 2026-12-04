@@ -190,7 +190,7 @@ func (f *adminCollectionFixture) renameRetitlesRows(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := f.friend.SaveSectionOverrides(ctx, "friend-main", "home", "", []userstore.SectionOverride{{
+	if err := f.friend.SaveSectionOverrides(ctx, "friend-main", "home", "", nil, []userstore.SectionOverride{{
 		ID: "row", IsUserAdded: true, UserSectionType: "collection", UserTitle: "Before",
 		UserConfig: `{"user_collection_id":"` + written.ID + `"}`,
 	}}); err != nil {

@@ -29812,6 +29812,12 @@
       "value": "Markørhistorik"
     }
   ],
+  "web.admin.common.title.header.metadata": [
+    {
+      "type": 0,
+      "value": "Metadatahåndtering"
+    }
+  ],
   "web.admin.common.title.header.nodes": [
     {
       "type": 0,
@@ -30014,6 +30020,12 @@
     {
       "type": 0,
       "value": "Admin: Markørhistorik"
+    }
+  ],
+  "web.admin.common.title.tab.metadata": [
+    {
+      "type": 0,
+      "value": "Admin Metadatahåndtering"
     }
   ],
   "web.admin.common.title.tab.nodes": [
@@ -50607,6 +50619,30 @@
       "value": "Filtreret til én titel"
     }
   ],
+  "web.admin.issues.relay.canceled": [
+    {
+      "type": 0,
+      "value": "Ikke sendt til trackeren"
+    }
+  ],
+  "web.admin.issues.relay.failed": [
+    {
+      "type": 0,
+      "value": "Ikke bekræftet af trackeren"
+    }
+  ],
+  "web.admin.issues.relay.pending": [
+    {
+      "type": 0,
+      "value": "Sendes til trackeren"
+    }
+  ],
+  "web.admin.issues.relay.sent": [
+    {
+      "type": 0,
+      "value": "Sendt til trackeren"
+    }
+  ],
   "web.admin.issues.reply.everyone": [
     {
       "type": 0,
@@ -50737,6 +50773,140 @@
       "value": "Problemer"
     }
   ],
+  "web.admin.issues.sheet.allCurrentVersions": [
+    {
+      "type": 0,
+      "value": "Viser alle aktuelle versioner på disken."
+    }
+  ],
+  "web.admin.issues.sheet.copiedIssueLink": [
+    {
+      "type": 0,
+      "value": "Problemlink kopieret"
+    }
+  ],
+  "web.admin.issues.sheet.copiedItemLink": [
+    {
+      "type": 0,
+      "value": "Elementlink kopieret"
+    }
+  ],
+  "web.admin.issues.sheet.copiedPath": [
+    {
+      "type": 0,
+      "value": "Sti kopieret"
+    }
+  ],
+  "web.admin.issues.sheet.copiedPaths": [
+    {
+      "type": 0,
+      "value": "Stier kopieret"
+    }
+  ],
+  "web.admin.issues.sheet.copiedSummary": [
+    {
+      "type": 0,
+      "value": "Oversigt kopieret"
+    }
+  ],
+  "web.admin.issues.sheet.copyFailed": [
+    {
+      "type": 0,
+      "value": "Kunne ikke kopiere til udklipsholderen."
+    }
+  ],
+  "web.admin.issues.sheet.copyFilePaths": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kopiér filsti"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kopiér filstier"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.issues.sheet.copyFolderPaths": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kopiér mappesti"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kopiér mappestier"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.issues.sheet.copyIssueLink": [
+    {
+      "type": 0,
+      "value": "Kopiér problemlink"
+    }
+  ],
+  "web.admin.issues.sheet.copyItemLink": [
+    {
+      "type": 0,
+      "value": "Kopiér elementlink"
+    }
+  ],
+  "web.admin.issues.sheet.copyMore": [
+    {
+      "type": 0,
+      "value": "Flere kopieringsmuligheder"
+    }
+  ],
+  "web.admin.issues.sheet.copyPath": [
+    {
+      "type": 0,
+      "value": "Kopiér sti"
+    }
+  ],
+  "web.admin.issues.sheet.copyPathFor": [
+    {
+      "type": 0,
+      "value": "Kopiér sti til "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.issues.sheet.copySummary": [
+    {
+      "type": 0,
+      "value": "Kopiér oversigt"
+    }
+  ],
   "web.admin.issues.sheet.created": [
     {
       "type": 0,
@@ -50765,6 +50935,64 @@
     {
       "type": 0,
       "value": "Afvis"
+    }
+  ],
+  "web.admin.issues.sheet.fileMissing": [
+    {
+      "type": 0,
+      "value": "Mangler"
+    }
+  ],
+  "web.admin.issues.sheet.filesHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Fil"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Filer"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.issues.sheet.foldersHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Mappe"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Mapper"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.issues.sheet.forward": [
@@ -50813,6 +51041,28 @@
     {
       "type": 0,
       "value": "Klientoplysninger"
+    }
+  ],
+  "web.admin.issues.sheet.openExternal": [
+    {
+      "type": 0,
+      "value": "Åbn "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " ("
+    },
+    {
+      "type": 1,
+      "value": "id"
+    },
+    {
+      "type": 0,
+      "value": ")"
     }
   ],
   "web.admin.issues.sheet.playback": [
@@ -50875,6 +51125,24 @@
     {
       "type": 0,
       "value": "Tidslinje"
+    }
+  ],
+  "web.admin.issues.sheet.titleWithYear": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " ("
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": ")"
     }
   ],
   "web.admin.issues.sheet.tracker": [
@@ -50945,6 +51213,226 @@
     {
       "type": 0,
       "value": "Marker dette problem som løst?"
+    }
+  ],
+  "web.admin.issues.summary.commentEntry": [
+    {
+      "type": 1,
+      "value": "author"
+    },
+    {
+      "type": 0,
+      "value": " ("
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "): "
+    },
+    {
+      "type": 1,
+      "value": "body"
+    }
+  ],
+  "web.admin.issues.summary.commentsHeading": [
+    {
+      "type": 0,
+      "value": "Kommentarer:"
+    }
+  ],
+  "web.admin.issues.summary.file": [
+    {
+      "type": 0,
+      "value": "Fil: "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.admin.issues.summary.fileListEntry": [
+    {
+      "type": 1,
+      "value": "meta"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.admin.issues.summary.fileWithMeta": [
+    {
+      "type": 0,
+      "value": "Fil: "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " ("
+    },
+    {
+      "type": 1,
+      "value": "meta"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "web.admin.issues.summary.filesHeading": [
+    {
+      "type": 0,
+      "value": "Filer:"
+    }
+  ],
+  "web.admin.issues.summary.folder": [
+    {
+      "type": 0,
+      "value": "Mappe: "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.admin.issues.summary.foldersHeading": [
+    {
+      "type": 0,
+      "value": "Mapper:"
+    }
+  ],
+  "web.admin.issues.summary.heading": [
+    {
+      "type": 1,
+      "value": "subject"
+    },
+    {
+      "type": 0,
+      "value": " — "
+    },
+    {
+      "type": 1,
+      "value": "category"
+    }
+  ],
+  "web.admin.issues.summary.ids": [
+    {
+      "type": 0,
+      "value": "ID’er: "
+    },
+    {
+      "type": 1,
+      "value": "ids"
+    }
+  ],
+  "web.admin.issues.summary.note": [
+    {
+      "type": 0,
+      "value": "Afslutningsnote: "
+    },
+    {
+      "type": 1,
+      "value": "note"
+    }
+  ],
+  "web.admin.issues.summary.observations": [
+    {
+      "type": 0,
+      "value": "Klient: "
+    },
+    {
+      "type": 1,
+      "value": "details"
+    }
+  ],
+  "web.admin.issues.summary.playback": [
+    {
+      "type": 0,
+      "value": "Afspilning: "
+    },
+    {
+      "type": 1,
+      "value": "details"
+    }
+  ],
+  "web.admin.issues.summary.reportsHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Rapport ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "):"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Rapporter ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "):"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.issues.summary.status": [
+    {
+      "type": 0,
+      "value": "Status: "
+    },
+    {
+      "type": 1,
+      "value": "status"
+    }
+  ],
+  "web.admin.issues.summary.tracker": [
+    {
+      "type": 0,
+      "value": "Tracker: "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "web.admin.issues.summary.version": [
+    {
+      "type": 0,
+      "value": "Version: "
+    },
+    {
+      "type": 1,
+      "value": "version"
     }
   ],
   "web.admin.issues.toast.deleteFailed": [
@@ -51109,6 +51597,20 @@
       "value": "Gemt"
     }
   ],
+  "web.admin.issues.trackers.editor.categoriesNote": [
+    {
+      "type": 0,
+      "value": "Denne tracker modtager problemer inden for "
+    },
+    {
+      "type": 1,
+      "value": "categories"
+    },
+    {
+      "type": 0,
+      "value": ". Andre problemer bliver på denne server."
+    }
+  ],
   "web.admin.issues.trackers.editor.description": [
     {
       "type": 0,
@@ -51177,6 +51679,18 @@
       "value": "Navn"
     }
   ],
+  "web.admin.issues.trackers.editor.relayComments": [
+    {
+      "type": 0,
+      "value": "Del kommentarer med trackeren"
+    }
+  ],
+  "web.admin.issues.trackers.editor.relayCommentsDescription": [
+    {
+      "type": 0,
+      "value": "Send også trackeren rapportørernes kommentarer, teksten fra rapporter, der føjes til et problem, den allerede har, og dine svar til alle rapportører. Svar til én rapportør bliver her. Rapportørerne får at vide, hvor det, de skriver, sendes hen."
+    }
+  ],
   "web.admin.issues.trackers.editor.requestServer": [
     {
       "type": 0,
@@ -51211,6 +51725,18 @@
     {
       "type": 0,
       "value": "Gemmer…"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessages": [
+    {
+      "type": 0,
+      "value": "Vis trackerens beskeder til rapportørerne"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessagesDescription": [
+    {
+      "type": 0,
+      "value": "Rapportørerne ser de beskeder, trackeren har skrevet til dem, som et svar fra administratorerne. Du ser altid alle beskeder."
     }
   ],
   "web.admin.issues.trackers.editor.url": [
@@ -54295,6 +54821,420 @@
     {
       "type": 0,
       "value": "Forbindelse til markørudbyderen lykkedes"
+    }
+  ],
+  "web.admin.metadata.allLibraries": [
+    {
+      "type": 0,
+      "value": "Alle biblioteker"
+    }
+  ],
+  "web.admin.metadata.artwork.allLocked": [
+    {
+      "type": 0,
+      "value": "Al grafik er låst."
+    }
+  ],
+  "web.admin.metadata.artwork.allLockedShow": [
+    {
+      "type": 0,
+      "value": "Al grafik er låst, også for sæsoner og afsnit."
+    }
+  ],
+  "web.admin.metadata.artwork.backdrop": [
+    {
+      "type": 0,
+      "value": "Baggrundsbillede"
+    }
+  ],
+  "web.admin.metadata.artwork.change": [
+    {
+      "type": 0,
+      "value": "Skift"
+    }
+  ],
+  "web.admin.metadata.artwork.intro": [
+    {
+      "type": 0,
+      "value": "Lås et billede for at beholde det, når metadata opdateres. Når du vælger eller uploader et billede, låses det."
+    }
+  ],
+  "web.admin.metadata.artwork.lockAll": [
+    {
+      "type": 0,
+      "value": "Lås al grafik"
+    }
+  ],
+  "web.admin.metadata.artwork.logo": [
+    {
+      "type": 0,
+      "value": "Logo"
+    }
+  ],
+  "web.admin.metadata.artwork.movie": [
+    {
+      "type": 0,
+      "value": "Filmgrafik"
+    }
+  ],
+  "web.admin.metadata.artwork.none": [
+    {
+      "type": 0,
+      "value": "Ingen"
+    }
+  ],
+  "web.admin.metadata.artwork.poster": [
+    {
+      "type": 0,
+      "value": "Plakat"
+    }
+  ],
+  "web.admin.metadata.artwork.seasonBackdrops": [
+    {
+      "type": 0,
+      "value": "Sæsonbaggrunde"
+    }
+  ],
+  "web.admin.metadata.artwork.seasonPosters": [
+    {
+      "type": 0,
+      "value": "Sæsonplakater"
+    }
+  ],
+  "web.admin.metadata.artwork.show": [
+    {
+      "type": 0,
+      "value": "Seriegrafik"
+    }
+  ],
+  "web.admin.metadata.artwork.unlockAll": [
+    {
+      "type": 0,
+      "value": "Lås al grafik op"
+    }
+  ],
+  "web.admin.metadata.back": [
+    {
+      "type": 0,
+      "value": "Alle titler"
+    }
+  ],
+  "web.admin.metadata.changeArtwork": [
+    {
+      "type": 0,
+      "value": "Skift grafik"
+    }
+  ],
+  "web.admin.metadata.changeStill": [
+    {
+      "type": 0,
+      "value": "Skift stillbillede"
+    }
+  ],
+  "web.admin.metadata.count": [
+    {
+      "type": 0,
+      "value": "Titler: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.countMore": [
+    {
+      "type": 0,
+      "value": "Titler: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "+"
+    }
+  ],
+  "web.admin.metadata.editEpisode": [
+    {
+      "type": 0,
+      "value": "Rediger afsnit"
+    }
+  ],
+  "web.admin.metadata.editSeason": [
+    {
+      "type": 0,
+      "value": "Rediger sæson"
+    }
+  ],
+  "web.admin.metadata.empty.body": [
+    {
+      "type": 0,
+      "value": "Rediger tekst og grafik, og lås det, du ændrer, så en opdatering af metadata beholder det."
+    }
+  ],
+  "web.admin.metadata.empty.title": [
+    {
+      "type": 0,
+      "value": "Vælg en film eller serie"
+    }
+  ],
+  "web.admin.metadata.episodeCount": [
+    {
+      "type": 0,
+      "value": "Afsnit: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.episodeFallback": [
+    {
+      "type": 0,
+      "value": "Afsnit "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    }
+  ],
+  "web.admin.metadata.episodeNumber": [
+    {
+      "type": 0,
+      "value": "A"
+    },
+    {
+      "type": 1,
+      "value": "number"
+    }
+  ],
+  "web.admin.metadata.episodes": [
+    {
+      "type": 0,
+      "value": "Afsnit"
+    }
+  ],
+  "web.admin.metadata.filter.all": [
+    {
+      "type": 0,
+      "value": "Alle"
+    }
+  ],
+  "web.admin.metadata.filter.locked": [
+    {
+      "type": 0,
+      "value": "Har låse"
+    }
+  ],
+  "web.admin.metadata.filter.missingArtwork": [
+    {
+      "type": 0,
+      "value": "Mangler grafik"
+    }
+  ],
+  "web.admin.metadata.filter.movies": [
+    {
+      "type": 0,
+      "value": "Film"
+    }
+  ],
+  "web.admin.metadata.filter.shows": [
+    {
+      "type": 0,
+      "value": "Serier"
+    }
+  ],
+  "web.admin.metadata.library": [
+    {
+      "type": 0,
+      "value": "Bibliotek"
+    }
+  ],
+  "web.admin.metadata.listFailed": [
+    {
+      "type": 0,
+      "value": "Titlerne kunne ikke indlæses."
+    }
+  ],
+  "web.admin.metadata.loadFailed": [
+    {
+      "type": 0,
+      "value": "Denne titel kunne ikke indlæses."
+    }
+  ],
+  "web.admin.metadata.loading": [
+    {
+      "type": 0,
+      "value": "Indlæser…"
+    }
+  ],
+  "web.admin.metadata.lock.inheritedHint": [
+    {
+      "type": 0,
+      "value": "Låst af ”Lås al grafik”"
+    }
+  ],
+  "web.admin.metadata.lock.locked": [
+    {
+      "type": 0,
+      "value": "Låst"
+    }
+  ],
+  "web.admin.metadata.lock.lockedHint": [
+    {
+      "type": 0,
+      "value": "Låst: opdateringer beholder dette billede. Klik for at låse op."
+    }
+  ],
+  "web.admin.metadata.lock.slot": [
+    {
+      "type": 0,
+      "value": "Lås "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.metadata.lock.still": [
+    {
+      "type": 0,
+      "value": "Lås stillbillede"
+    }
+  ],
+  "web.admin.metadata.lock.stillLockedHint": [
+    {
+      "type": 0,
+      "value": "Låst: opdateringer beholder dette stillbillede. Klik for at låse op."
+    }
+  ],
+  "web.admin.metadata.lock.stillUnlockedHint": [
+    {
+      "type": 0,
+      "value": "Ulåst: en opdatering kan erstatte dette stillbillede. Klik for at låse."
+    }
+  ],
+  "web.admin.metadata.lock.unlockedHint": [
+    {
+      "type": 0,
+      "value": "Ulåst: en opdatering kan erstatte dette billede. Klik for at låse."
+    }
+  ],
+  "web.admin.metadata.lockCount": [
+    {
+      "type": 0,
+      "value": "Låst: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.lockedFields": [
+    {
+      "type": 0,
+      "value": "Låste felter: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.noLocks": [
+    {
+      "type": 0,
+      "value": "Ingen låste felter"
+    }
+  ],
+  "web.admin.metadata.noMatches": [
+    {
+      "type": 0,
+      "value": "Ingen titler matcher disse filtre."
+    }
+  ],
+  "web.admin.metadata.noOverview": [
+    {
+      "type": 0,
+      "value": "Ingen beskrivelse."
+    }
+  ],
+  "web.admin.metadata.noSeasons": [
+    {
+      "type": 0,
+      "value": "Denne serie har ingen sæsoner endnu."
+    }
+  ],
+  "web.admin.metadata.openTitle": [
+    {
+      "type": 0,
+      "value": "Åbn titelside"
+    }
+  ],
+  "web.admin.metadata.page.subtitle": [
+    {
+      "type": 0,
+      "value": "Rediger detaljer og grafik for alle film og serier, og lås det, en opdatering skal beholde."
+    }
+  ],
+  "web.admin.metadata.page.title": [
+    {
+      "type": 0,
+      "value": "Metadatahåndtering"
+    }
+  ],
+  "web.admin.metadata.refresh": [
+    {
+      "type": 0,
+      "value": "Opdater metadata"
+    }
+  ],
+  "web.admin.metadata.retry": [
+    {
+      "type": 0,
+      "value": "Prøv igen"
+    }
+  ],
+  "web.admin.metadata.search": [
+    {
+      "type": 0,
+      "value": "Søg i titler"
+    }
+  ],
+  "web.admin.metadata.tab.artwork": [
+    {
+      "type": 0,
+      "value": "Grafik"
+    }
+  ],
+  "web.admin.metadata.tab.details": [
+    {
+      "type": 0,
+      "value": "Detaljer"
+    }
+  ],
+  "web.admin.metadata.tab.seasons": [
+    {
+      "type": 0,
+      "value": "Sæsoner og afsnit"
+    }
+  ],
+  "web.admin.metadata.type.movie": [
+    {
+      "type": 0,
+      "value": "Film"
+    }
+  ],
+  "web.admin.metadata.type.show": [
+    {
+      "type": 0,
+      "value": "Serie"
+    }
+  ],
+  "web.admin.metadata.unmatched": [
+    {
+      "type": 0,
+      "value": "Ikke matchet"
     }
   ],
   "web.admin.nodes.backend.devicesInaccessible": [
@@ -69242,6 +70182,18 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.description": [
+    {
+      "type": 0,
+      "value": "Ekstra adresser, som enheder kan prøve for at nå denne server direkte: op til otte host:port-poster adskilt af kommaer, som IP-adresser eller DNS-navne. Brug den eksterne port, som din router eller firewall videresender; den kan afvige fra serverens egen UDP-port."
+    }
+  ],
+  "web.admin.settings.network.direct.announcedEndpoints.label": [
+    {
+      "type": 0,
+      "value": "Annoncerede endpoints"
+    }
+  ],
   "web.admin.settings.network.direct.congestionControl": [
     {
       "type": 0,
@@ -69268,12 +70220,6 @@
     {
       "type": 0,
       "value": "Enhed"
-    }
-  ],
-  "web.admin.settings.network.direct.connected.empty": [
-    {
-      "type": 0,
-      "value": "Ingen enhed er forbundet direkte."
     }
   ],
   "web.admin.settings.network.direct.connected.emptyOnThisServer": [
@@ -69470,6 +70416,16 @@
       "value": "address"
     }
   ],
+  "web.admin.settings.network.direct.outsideObservedAt": [
+    {
+      "type": 0,
+      "value": "Seneste direkte forbindelse udefra: "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "web.admin.settings.network.direct.portMapping.description": [
     {
       "type": 0,
@@ -69636,6 +70592,12 @@
     {
       "type": 0,
       "value": "NET_ADMIN-rettighed mangler"
+    }
+  ],
+  "web.admin.settings.network.direct.reason.no_outside_peer": [
+    {
+      "type": 0,
+      "value": "Ingen enhed udefra i de seneste 7 dage"
     }
   ],
   "web.admin.settings.network.direct.reason.not_allowed": [
@@ -71270,6 +72232,12 @@
       "value": "Tilføj serverkanal"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.configureEmail": [
+    {
+      "type": 0,
+      "value": "E-mailindstillinger"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.create": [
     {
       "type": 0,
@@ -71344,6 +72312,12 @@
       "value": "Sender hændelser for hele serveren til en delt kanal uden filtrering efter konto- eller biblioteksadgang. Discord-webhook-URL’er sendes som embeds; andre HTTPS-URL’er modtager signeret JSON."
     }
   ],
+  "web.admin.settings.notifications.serverChannels.dialogDescriptionEmail": [
+    {
+      "type": 0,
+      "value": "Sender advarsler om medieproblemer til én e-mailadresse ved hjælp af serverens SMTP-indstillinger."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.disabled": [
     {
       "type": 0,
@@ -71384,16 +72358,64 @@
       "value": "”"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.emailAddress": [
+    {
+      "type": 0,
+      "value": "E-mailadresse"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailIssuesOnlyHint": [
+    {
+      "type": 0,
+      "value": "E-mailkanaler leverer kun advarsler om medieproblemer."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailRequired": [
+    {
+      "type": 0,
+      "value": "En e-mailadresse er påkrævet"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.empty": [
     {
       "type": 0,
-      "value": "Ingen serverkanaler endnu. Opret en for at udsende nyt indhold og aktivitet for anmodninger."
+      "value": "Ingen serverkanaler endnu. Opret en for at udsende nyt indhold, aktivitet for anmodninger eller medieproblemer."
     }
   ],
   "web.admin.settings.notifications.serverChannels.enabled": [
     {
       "type": 0,
       "value": "Aktiveret"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueCreated": [
+    {
+      "type": 0,
+      "value": "Problem rapporteret"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueDismissed": [
+    {
+      "type": 0,
+      "value": "Problem afvist"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueReopened": [
+    {
+      "type": 0,
+      "value": "Problem genåbnet"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueResolved": [
+    {
+      "type": 0,
+      "value": "Problem løst"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.mediaIssues": [
+    {
+      "type": 0,
+      "value": "Medieproblemer"
     }
   ],
   "web.admin.settings.notifications.serverChannels.events.mediaRequests": [
@@ -71472,6 +72494,24 @@
       "value": "status"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetails": [
+    {
+      "type": 0,
+      "value": "Medtag indberetterens navn og note"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsBadge": [
+    {
+      "type": 0,
+      "value": "Indeholder oplysninger om indberetteren"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsHint": [
+    {
+      "type": 0,
+      "value": "Fra som standard. Sender kun titel, kategori og status, medmindre det er slået til. Mens det er slået til, får indberettere besked om, at deres rapport kan blive delt med notifikationskanaler."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.lastFailure": [
     {
       "type": 0,
@@ -71484,6 +72524,42 @@
     {
       "type": 0,
       "value": ". Tjek webhook-URL’en."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmail": [
+    {
+      "type": 0,
+      "value": "Seneste fejl: "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". Tjek e-mailindstillingerne og modtageradressen."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmailWhen": [
+    {
+      "type": 0,
+      "value": "Seneste fejl "
+    },
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". Tjek e-mailindstillingerne og modtageradressen."
     }
   ],
   "web.admin.settings.notifications.serverChannels.lastFailureWhen": [
@@ -71552,6 +72628,12 @@
     {
       "type": 0,
       "value": "Gemmer…"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.smtpNotConfigured": [
+    {
+      "type": 0,
+      "value": "SMTP er ikke konfigureret. E-mailadvarsler venter, indtil e-maillevering er sat op."
     }
   ],
   "web.admin.settings.notifications.serverChannels.test": [
@@ -71796,6 +72878,24 @@
           ]
         }
       }
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.type": [
+    {
+      "type": 0,
+      "value": "Destinationstype"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeEmail": [
+    {
+      "type": 0,
+      "value": "E-mail"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeWebhook": [
+    {
+      "type": 0,
+      "value": "Webhook (Discord eller generisk)"
     }
   ],
   "web.admin.settings.notifications.serverChannels.url": [
@@ -72772,6 +73872,18 @@
     {
       "type": 0,
       "value": "Stor belastning på det meste hardware."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.allowAv1": [
+    {
+      "type": 0,
+      "value": "Tillad AV1-kodning"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.allowAv1Description": [
+    {
+      "type": 0,
+      "value": "Når den er slået til, bruger transkodninger AV1 til klienter, der understøtter AV1 via HLS, på servere og transkodningsnoder med en AV1-hardwareencoder. Andre transkodninger bruger HEVC eller H.264."
     }
   ],
   "web.admin.settings.playback.transcoding.allowHevc": [
@@ -78764,6 +79876,12 @@
       "value": "Tillad 4K-transkodning"
     }
   ],
+  "web.admin.settings.search.playback.setting.allowAv1Encoding": [
+    {
+      "type": 0,
+      "value": "Tillad AV1-kodning"
+    }
+  ],
   "web.admin.settings.search.playback.setting.allowHevcEncoding": [
     {
       "type": 0,
@@ -80438,6 +81556,510 @@
     {
       "type": 0,
       "value": "Kunne ikke gemme ændringerne."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.accountsLabel": [
+    {
+      "type": 0,
+      "value": "Konti"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.accountsManaged": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " konto følger disse regler."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " konti følger disse regler."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.accountsPinned": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " tilknyttet konto beholder den gruppe, en administrator har angivet."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " tilknyttede konti beholder den gruppe, en administrator har angivet."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.addRule": [
+    {
+      "type": 0,
+      "value": "Tilføj regel"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.adoptAccountLine": [
+    {
+      "type": 0,
+      "value": "Nu "
+    },
+    {
+      "type": 1,
+      "value": "current"
+    },
+    {
+      "type": 0,
+      "value": " · reglerne giver "
+    },
+    {
+      "type": 1,
+      "value": "expected"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.adoptAction": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Overdrag "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " konto"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Overdrag "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " konti"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.adoptDescription": [
+    {
+      "type": 0,
+      "value": "Disse tilknyttede konti beholder den adgangsgruppe, en administrator har angivet. De konti, du vælger, følger reglerne fra nu af."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.adoptFailed": [
+    {
+      "type": 0,
+      "value": "Kunne ikke overdrage kontiene."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.adoptNone": [
+    {
+      "type": 0,
+      "value": "Alle tilknyttede konti følger allerede reglerne."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.adoptTitle": [
+    {
+      "type": 0,
+      "value": "Overdrag konti til gruppereglerne"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.chooseAccounts": [
+    {
+      "type": 0,
+      "value": "Vælg konti…"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.chooseGroup": [
+    {
+      "type": 0,
+      "value": "Vælg en gruppe"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.description": [
+    {
+      "type": 0,
+      "value": "Placer personer i en adgangsgruppe ud fra de grupper, "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " rapporterer for dem."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.discard": [
+    {
+      "type": 0,
+      "value": "Kassér"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.enabledDescription": [
+    {
+      "type": 0,
+      "value": "Ved hvert login og hvert planlagt tjek bestemmer grupperne fra "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " adgangsgruppen for de konti, den administrerer. Hvis du slår dette fra, flyttes disse konti straks til reservegruppen."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.enabledLabel": [
+    {
+      "type": 0,
+      "value": "Angiv adgangsgrupper ud fra grupper"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.fallbackDescription": [
+    {
+      "type": 0,
+      "value": "Til personer, der ikke er med i nogen af grupperne nedenfor, og til alle, hvis grupper Silo ikke kunne bekræfte inden for refresh-tokenets levetid."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.fallbackLabel": [
+    {
+      "type": 0,
+      "value": "Reservegruppe"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.inNoGroups": [
+    {
+      "type": 0,
+      "value": "I ingen grupper"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.loadFailed": [
+    {
+      "type": 0,
+      "value": "Kunne ikke indlæse gruppereglerne. Genindlæs siden for at prøve igen."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.loadMore": [
+    {
+      "type": 0,
+      "value": "Indlæs flere"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.moveDown": [
+    {
+      "type": 0,
+      "value": "Flyt regel "
+    },
+    {
+      "type": 1,
+      "value": "position"
+    },
+    {
+      "type": 0,
+      "value": " ned"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.moveUp": [
+    {
+      "type": 0,
+      "value": "Flyt regel "
+    },
+    {
+      "type": 1,
+      "value": "position"
+    },
+    {
+      "type": 0,
+      "value": " op"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.noAccessGroup": [
+    {
+      "type": 0,
+      "value": "ingen gruppe"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.noGroupsYet": [
+    {
+      "type": 0,
+      "value": "Ingen grupper rapporteret endnu"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.noRules": [
+    {
+      "type": 0,
+      "value": "Ingen regler endnu, så alle konti, som reglerne styrer, får reservegruppen."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.offConfirmAction": [
+    {
+      "type": 0,
+      "value": "Slå fra"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.offConfirmDescription": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " konto flyttes til "
+            },
+            {
+              "type": 1,
+              "value": "group"
+            },
+            {
+              "type": 0,
+              "value": " nu. Konti, som en administrator har placeret, beholder deres gruppe."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " konti flyttes til "
+            },
+            {
+              "type": 1,
+              "value": "group"
+            },
+            {
+              "type": 0,
+              "value": " nu. Konti, som en administrator har placeret, beholder deres gruppe."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.offConfirmTitle": [
+    {
+      "type": 0,
+      "value": "Vil du slå gruppereglerne fra?"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.providerGroupLabel": [
+    {
+      "type": 0,
+      "value": "Udbydergruppe for regel "
+    },
+    {
+      "type": 1,
+      "value": "position"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.providerGroupPlaceholder": [
+    {
+      "type": 0,
+      "value": "Udbydergruppe"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.providerOff": [
+    {
+      "type": 0,
+      "value": "Slå "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " til ovenfor først."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.releasing": [
+    {
+      "type": 0,
+      "value": "Flytter konti til reservegruppen…"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.removeRule": [
+    {
+      "type": 0,
+      "value": "Fjern regel "
+    },
+    {
+      "type": 1,
+      "value": "position"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.ruleGroupLabel": [
+    {
+      "type": 0,
+      "value": "Adgangsgruppe for regel "
+    },
+    {
+      "type": 1,
+      "value": "position"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.rulesDescription": [
+    {
+      "type": 0,
+      "value": "Den første regel, hvis gruppe en person er med i, bestemmer personens adgangsgruppe. Gruppe-id’er skal matche nøjagtigt."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.rulesLabel": [
+    {
+      "type": 0,
+      "value": "Regler"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.saveFailed": [
+    {
+      "type": 0,
+      "value": "Kunne ikke gemme gruppereglerne."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.saved": [
+    {
+      "type": 0,
+      "value": "Gemt."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.seenGroupOption": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " konto"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " konti"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.sourceChanged": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " rapporterer nu grupper fra en anden kilde end den, disse regler blev skrevet til, så konti beholder deres adgangsgruppe. Tjek reglerne, brug derefter den nye kilde, og gem."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.title": [
+    {
+      "type": 0,
+      "value": "Adgangsgrupper fra udbydergrupper"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.unchanged": [
+    {
+      "type": 0,
+      "value": "ikke kendt endnu"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.unsupported": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " rapporterer ikke, hvilke grupper personer er med i. Opdater dens plugin til en version, der gør, for at angive adgangsgrupper ud fra dem."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.useNewSource": [
+    {
+      "type": 0,
+      "value": "Brug den nye kilde"
     }
   ],
   "web.admin.settings.signIn.network.autoProvisionDescription": [
@@ -83412,6 +85034,18 @@
       "value": "Markører"
     }
   ],
+  "web.admin.shell.nav.page.metadataManager.description": [
+    {
+      "type": 0,
+      "value": "Rediger detaljer og grafik for alle film og serier, og lås dem mod opdateringer"
+    }
+  ],
+  "web.admin.shell.nav.page.metadataManager.label": [
+    {
+      "type": 0,
+      "value": "Metadatahåndtering"
+    }
+  ],
   "web.admin.shell.nav.page.nodes.description": [
     {
       "type": 0,
@@ -85303,7 +86937,7 @@
   "web.admin.tasks.task.contribute_markers.description": [
     {
       "type": 0,
-      "value": "Sender kvalificerede intros og rulletekster, der er fundet på denne server, til udbydere med automatisk deling slået til, samt manuelle rettelser, som ikke kunne leveres ved gemning, til udbydere, der modtager rettelser."
+      "value": "Sender kvalificerede intros og rulletekster, der er fundet på denne server, til udbydere med automatisk deling slået til, og sender manuelle markører, som ikke kunne leveres ved gemning, igen."
     }
   ],
   "web.admin.tasks.task.contribute_markers.name": [
@@ -85562,6 +87196,18 @@
     {
       "type": 0,
       "value": "Opdater sendedatoer for serier"
+    }
+  ],
+  "web.admin.tasks.task.refresh_taste_seed_engagement.description": [
+    {
+      "type": 0,
+      "value": "Tæller, hvor mange profiler der har set hver titel inden for de seneste 180 dage, hvilket bestemmer rækkefølgen af de titler, der vises i ”Vælg det, du elsker”"
+    }
+  ],
+  "web.admin.tasks.task.refresh_taste_seed_engagement.name": [
+    {
+      "type": 0,
+      "value": "Opdater rangering i smagsvælgeren"
     }
   ],
   "web.admin.tasks.task.refresh_trending_discover.description": [
@@ -86740,6 +88386,132 @@
     {
       "type": 0,
       "value": "Serveren konverterer en mindre kopi til download"
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.failed": [
+    {
+      "type": 0,
+      "value": "Kunne ikke ændre, hvem der angiver denne gruppe."
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.loadFailed": [
+    {
+      "type": 0,
+      "value": "Kunne ikke indlæse, hvad der angiver denne adgangsgruppe."
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.managedByRule": [
+    {
+      "type": 0,
+      "value": "Angivet af gruppereglerne for "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "group"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.managedFallback": [
+    {
+      "type": 0,
+      "value": "Gruppereglerne for "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " giver reservegruppen: "
+    },
+    {
+      "type": 1,
+      "value": "group"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.mappingOff": [
+    {
+      "type": 0,
+      "value": "Gruppereglerne for "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " er slået fra."
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.pending": [
+    {
+      "type": 0,
+      "value": "En ændring fra gruppereglerne mislykkedes og forsøges igen."
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.pin": [
+    {
+      "type": 0,
+      "value": "Behold denne gruppe"
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.pinned": [
+    {
+      "type": 0,
+      "value": "En administrator har angivet denne gruppe, så gruppereglerne for "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " lader den være."
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.retry": [
+    {
+      "type": 0,
+      "value": "Prøv igen"
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.sourceChanged": [
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " rapporterer nu grupper fra en anden kilde, så denne gruppe bevares, indtil en administrator har tjekket reglerne."
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.unpin": [
+    {
+      "type": 0,
+      "value": "Lad grupperne fra "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " bestemme"
     }
   ],
   "web.admin.users.detail.access.inherited.default": [
@@ -117668,6 +119440,16 @@
       "value": "rule"
     }
   ],
+  "web.home.addRow.preview.rejected": [
+    {
+      "type": 0,
+      "value": "Forhåndsvisningen kan ikke vise rækken: "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
   "web.home.addRow.preview.untitled": [
     {
       "type": 0,
@@ -124722,6 +126504,12 @@
       "value": "Send kommentar"
     }
   ],
+  "web.issues.detail.commentSharedWithTracker": [
+    {
+      "type": 0,
+      "value": "Kommentarer sendes også til den problemtracker, som din servers administratorer bruger."
+    }
+  ],
   "web.issues.detail.dismissedAt": [
     {
       "type": 0,
@@ -125062,10 +126850,22 @@
       "value": "Fortæl administratorerne, hvad der er galt. Andre på denne server kan ikke se det."
     }
   ],
+  "web.issues.report.descriptionChannels": [
+    {
+      "type": 0,
+      "value": "Fortæl administratorerne, hvad der er galt. Andre på denne server kan ikke se det i Silo, men det sendes også sammen med dit navn til de notifikationskanaler, som administratorerne bruger."
+    }
+  ],
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
       "value": "Fortæl administratorerne, hvad der er galt. Andre på denne server kan ikke se det. Det sendes også sammen med dit navn til det system til problemsporing, som administratorerne bruger."
+    }
+  ],
+  "web.issues.report.descriptionTrackerAndChannels": [
+    {
+      "type": 0,
+      "value": "Fortæl administratorerne, hvad der er galt. Andre på denne server kan ikke se det i Silo, men det sendes også sammen med dit navn til det system til problemsporing og de notifikationskanaler, som administratorerne bruger."
     }
   ],
   "web.issues.report.error.disabled": [
@@ -126429,6 +128229,28 @@
       "value": "Spilletid (min)"
     }
   ],
+  "web.item.editMetadata.saveBar.label": [
+    {
+      "type": 0,
+      "value": "Ikke-gemte ændringer af "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.item.editMetadata.saveBar.saveShort": [
+    {
+      "type": 0,
+      "value": "Gem"
+    }
+  ],
+  "web.item.editMetadata.saveBar.title": [
+    {
+      "type": 0,
+      "value": "Ikke-gemte ændringer"
+    }
+  ],
   "web.item.editMetadata.saveChanges": [
     {
       "type": 0,
@@ -127421,6 +129243,12 @@
       "value": "Anvend plakat"
     }
   ],
+  "web.item.images.applyStill": [
+    {
+      "type": 0,
+      "value": "Anvend stillbillede"
+    }
+  ],
   "web.item.images.backdrops": [
     {
       "type": 0,
@@ -127491,6 +129319,12 @@
       "value": "Ser du kun én plakat? Søg efter pluginopdateringer, og opdater TMDB og TVDB for at indlæse hele sæsonens billedgallerier."
     }
   ],
+  "web.item.images.stills": [
+    {
+      "type": 0,
+      "value": "Stillbilleder"
+    }
+  ],
   "web.item.images.textless": [
     {
       "type": 0,
@@ -127525,6 +129359,12 @@
     {
       "type": 0,
       "value": "Upload plakat"
+    }
+  ],
+  "web.item.images.uploadStill": [
+    {
+      "type": 0,
+      "value": "Upload stillbillede"
     }
   ],
   "web.item.images.uploading": [
@@ -129911,6 +131751,18 @@
     {
       "type": 0,
       "value": "Kunne ikke gemme markører"
+    }
+  ],
+  "web.metadataManager.page.subtitle": [
+    {
+      "type": 0,
+      "value": "Rediger detaljer for filmene og serierne i dine biblioteker, og lås det, en opdatering skal beholde."
+    }
+  ],
+  "web.metadataManager.page.title": [
+    {
+      "type": 0,
+      "value": "Metadatahåndtering"
     }
   ],
   "web.notifications.inbox.dayOlder": [
@@ -138585,6 +140437,12 @@
       "value": "Film"
     }
   ],
+  "web.search.typePodcast": [
+    {
+      "type": 0,
+      "value": "Podcast"
+    }
+  ],
   "web.search.typeSeason": [
     {
       "type": 0,
@@ -144688,13 +146546,13 @@
   "web.settings.notifications.episodes.enableHint": [
     {
       "type": 0,
-      "value": "Hovedkontakt for denne profil"
+      "value": "Hovedkontakt for denne profil, inklusive opdateringer om rapporterede problemer"
     }
   ],
   "web.settings.notifications.episodes.nextUpDescription": [
     {
       "type": 0,
-      "value": "Få besked, når der kommer et nyt afsnit af en serie, du er ajour med, eller når en titel, du har sat på din huskeliste eller anmodet om, kommer."
+      "value": "Få besked, når der kommer et nyt afsnit af en serie, du er ajour med, når en titel, du har sat på din huskeliste eller anmodet om, kommer, eller når en administrator opdaterer et medieproblem, du har rapporteret."
     }
   ],
   "web.settings.notifications.episodes.seriesLink": [
@@ -144975,6 +146833,12 @@
     {
       "type": 0,
       "value": "Favoritter"
+    }
+  ],
+  "web.settings.notifications.reason.issues": [
+    {
+      "type": 0,
+      "value": "Rapporterede problemer"
     }
   ],
   "web.settings.notifications.reason.nextUp": [
@@ -153325,6 +155189,12 @@
     {
       "type": 0,
       "value": "Hovednavigation"
+    }
+  ],
+  "web.shell.sidebar.metadataManager": [
+    {
+      "type": 0,
+      "value": "Metadatahåndtering"
     }
   ],
   "web.shell.sidebar.notifications": [

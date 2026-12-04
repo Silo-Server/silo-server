@@ -1,210 +1,783 @@
-// Package abssocket exposes a Socket.io-compatible realtime endpoint for
-// the official Audiobookshelf clients, mounted at /abs/socket.io/* on silo's
-// main HTTP listener.
+// Package abssocket is the Socket.IO endpoint Audiobookshelf clients connect
+// to (/socket.io and /abs/socket.io on the ABS listener). It behaves as
+// Audiobookshelf 2.38's SocketAuthority: a socket opens unauthenticated, an
+// "auth" event with the client's token makes it a user's socket and answers
+// "init", and a refused token answers "auth_failed" while the socket stays
+// open for another try. Unlike SocketAuthority, the server checks each
+// signed-in socket's credential again every AuthorityInterval and drops a
+// socket whose sign-in was revoked, so an account signed out everywhere or
+// demoted stops receiving its own and administrators' events.
 //
-// Authentication mirrors real ABS exactly: a Socket.io connection opens
-// unauthenticated, then the client emits an "auth" event whose payload is
-// the access JWT minted by /abs/api/login. We validate the JWT against the
-// signing secret supplied via SecretFn (same secret /abs/api/me and friends
-// already use), then join the connection to a user-scoped Socket.io room.
-// Events published via Publish(userID, ...) reach every client currently
-// connected with that user's token on this process.
-//
-// Scope: single-process hub. A Redis adapter can be injected via
-// Options.Adapter for multi-replica deployments; without it, fan-out is
-// in-memory only.
+// Events reach every API server. The ABS handler publishes each event
+// (abs.SocketMessage) on the events hub's audiobookshelf channel, which
+// carries it to every server over Redis; each server delivers it to the
+// sockets it holds that the event addresses. Changes made outside the ABS
+// API reach ABS sockets the same way: each server turns the native hub
+// events it receives (progress, item metadata, finished scans) into ABS
+// events for its own sockets. The only per-server state is the sockets
+// themselves and a cache of the users online on other servers.
 package abssocket
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
+	"github.com/oklog/ulid/v2"
 	"github.com/zishang520/socket.io/v2/socket"
 
+	"github.com/Silo-Server/silo-server/internal/activitylog"
 	"github.com/Silo-Server/silo-server/internal/audiobooks/abs"
+	"github.com/Silo-Server/silo-server/internal/clientip"
+	"github.com/Silo-Server/silo-server/internal/events"
 )
 
-// Logger is the narrow logging surface this package needs.
-type Logger interface {
-	Debug(msg string, args ...any)
-	Warn(msg string, args ...any)
+// Backend is what the server needs from the ABS handler.
+type Backend interface {
+	AuthenticateSocket(ctx context.Context, token string) (abs.SocketPrincipal, error)
+	RecheckSocket(ctx context.Context, p abs.SocketPrincipal) (abs.SocketPrincipal, error)
+	SocketPayload(ctx context.Context, p abs.SocketPrincipal, m abs.SocketMessage) (any, bool)
 }
 
-type noopLogger struct{}
-
-func (noopLogger) Debug(string, ...any) {}
-func (noopLogger) Warn(string, ...any)  {}
-
-// SecretFn returns the current ABS JWT signing secret. Called on every
-// inbound "auth" event so an admin secret-rotate takes effect for new
-// connections without a server restart.
-type SecretFn func() []byte
-
-// TokenValidator checks whether a parsed access token is still valid: its
-// JTI not revoked and its profile still accepting it. Revoked or an error
-// refuses the connection. It is optional — if nil, only JWT signature and
-// expiry gate connections.
-type TokenValidator func(ctx context.Context, claims *abs.Claims) (revoked bool, err error)
-
-// Server is the Socket.io realtime server. Construct one per process and
-// reuse across reconfigures.
-type Server struct {
-	io             *socket.Server
-	secretFn       SecretFn
-	tokenValidator TokenValidator
-	logger         Logger
-
-	mu        sync.Mutex
-	connCount int // diagnostics only
+// Hub is the slice of *events.Hub the server uses.
+type Hub interface {
+	PublishJSON(ctx context.Context, channel events.EventChannel, event string, data any, opts events.PublishOptions) error
+	Subscribe() (<-chan events.Envelope, func())
+	SourceID() string
 }
 
-// Options bundles optional knobs for New.
+// Options configures a Server.
 type Options struct {
-	// Adapter swaps the in-memory Socket.io adapter for an external one,
-	// e.g. a Redis adapter for multi-replica deployments. nil keeps the
-	// built-in in-memory adapter.
-	Adapter socket.AdapterConstructor
+	// Hub carries events between API servers. Nil keeps them on this
+	// server.
+	Hub Hub
+	// CancelLibraryScan cancels a library's scans for an administrator's
+	// cancel_scan event. Nil ignores the event.
+	CancelLibraryScan func(ctx context.Context, libraryID int) error
+	// PresenceInterval is how often the server republishes the users online
+	// on it; others forget them after three intervals. Zero means 30s.
+	PresenceInterval time.Duration
+	// AuthorityInterval is how often the server rechecks each signed-in
+	// socket's credential, role and libraries. Zero means 30s.
+	AuthorityInterval time.Duration
+	// AuthDeadline is how long a newly connected socket may remain
+	// unauthenticated before the server disconnects it. Zero means 15s.
+	AuthDeadline time.Duration
+	// MaxUnauthenticated bounds concurrent unauthenticated connections. Zero
+	// means 256.
+	MaxUnauthenticated int
+	// Audit records admin socket commands (cancel_scan, message_all_users) in
+	// Silo's activity log when Writer is non-nil.
+	Audit abs.AuditLog
 }
 
-// New builds a Server. secretFn is required; tokenValidator and logger are
-// optional (nil tokenValidator skips revocation check; nil logger is a no-op).
-// opts may be nil for default single-replica behaviour.
-func New(secretFn SecretFn, tokenValidator TokenValidator, logger Logger, opts *Options) *Server {
-	if logger == nil {
-		logger = noopLogger{}
+// Hub event names on events.ChannelAudiobookshelf.
+const (
+	hubMessage  = "message"
+	hubPresence = "presence"
+)
+
+// eventUserUpdated is the event whose queued copies coalesce per user.
+const eventUserUpdated = "user_updated"
+
+const (
+	authTimeout               = 15 * time.Second
+	buildTimeout              = 10 * time.Second
+	publishTimeout            = 5 * time.Second
+	workQueueSize             = 256
+	defaultAuthDeadline       = 15 * time.Second
+	defaultMaxUnauthenticated = 256
+	presenceCoalesceWindow    = 200 * time.Millisecond
+)
+
+// Server is the Socket.IO server. Construct one per process.
+type Server struct {
+	io           *socket.Server
+	backend      Backend
+	hub          Hub
+	cancelScan   func(ctx context.Context, libraryID int) error
+	audit        abs.AuditLog
+	presenceIv   time.Duration
+	authorityIv  time.Duration
+	authDeadline time.Duration
+	maxUnauth    int
+
+	closeOnce  sync.Once
+	quit       chan struct{}
+	wg         sync.WaitGroup
+	work       chan *abs.SocketMessage
+	presenceCh chan struct{}
+
+	mu      sync.Mutex
+	clients map[socket.SocketId]*client
+	// pendingUser holds the queued user_updated message of each user, so a
+	// burst of changes builds one user object.
+	pendingUser map[string]*abs.SocketMessage
+	// remote lists the users online on other servers, by server.
+	remote map[string]remotePresence
+	// presenceShared reports that the last snapshot this server published
+	// listed someone, so an empty one is still owed when they leave.
+	presenceShared bool
+	presenceLast   time.Time
+	presenceDirty  bool
+	// dropping is set while the work queue is full.
+	dropping atomic.Bool
+}
+
+type client struct {
+	sock      *socket.Socket
+	principal *abs.SocketPrincipal // nil until the socket authenticates
+	closing   bool                 // set under s.mu once recheck claims disconnect
+	clientIP  string
+	peerAddr  string
+	userAgent string
+	authTimer *time.Timer
+}
+
+type remotePresence struct {
+	users []onlineUser
+	at    time.Time
+}
+
+// onlineUser is one user's entry in a presence snapshot: getUsersOnline's
+// toJSONForPublic plus the user's socket count.
+type onlineUser struct {
+	Key         string               `json:"key"`
+	User        abs.SocketPublicUser `json:"user"`
+	Connections int                  `json:"connections"`
+}
+
+// New builds a Server for backend and starts delivering hub events. Close
+// stops it.
+func New(backend Backend, opts Options) *Server {
+	hub := opts.Hub
+	if hub == nil {
+		hub = events.NewHub(ulid.Make().String(), nil)
 	}
-	srvOpts := socket.DefaultServerOptions()
-	if opts != nil && opts.Adapter != nil {
-		srvOpts.SetAdapter(opts.Adapter)
+	interval := opts.PresenceInterval
+	if interval <= 0 {
+		interval = 30 * time.Second
 	}
-	io := socket.NewServer(nil, srvOpts)
+	authorityIv := opts.AuthorityInterval
+	if authorityIv <= 0 {
+		authorityIv = 30 * time.Second
+	}
+	authDeadline := opts.AuthDeadline
+	if authDeadline <= 0 {
+		authDeadline = defaultAuthDeadline
+	}
+	maxUnauth := opts.MaxUnauthenticated
+	if maxUnauth <= 0 {
+		maxUnauth = defaultMaxUnauthenticated
+	}
 	s := &Server{
-		io:             io,
-		secretFn:       secretFn,
-		tokenValidator: tokenValidator,
-		logger:         logger,
+		io:           socket.NewServer(nil, socket.DefaultServerOptions()),
+		backend:      backend,
+		hub:          hub,
+		cancelScan:   opts.CancelLibraryScan,
+		audit:        opts.Audit,
+		presenceIv:   interval,
+		authorityIv:  authorityIv,
+		authDeadline: authDeadline,
+		maxUnauth:    maxUnauth,
+		quit:         make(chan struct{}),
+		work:         make(chan *abs.SocketMessage, workQueueSize),
+		presenceCh:   make(chan struct{}, 1),
+		clients:      make(map[socket.SocketId]*client),
+		pendingUser:  make(map[string]*abs.SocketMessage),
+		remote:       make(map[string]remotePresence),
 	}
-	io.On("connection", func(args ...any) {
-		if len(args) == 0 {
+	// Register client tracking and event listeners in Socket.IO middleware
+	// before _doConnect sends the namespace CONNECT ("40") packet to the
+	// client, so an immediate "auth" event can never arrive before listeners
+	// are bound.
+	s.io.Use(func(sock *socket.Socket, next func(*socket.ExtendedError)) {
+		if !s.onConnection(sock) {
+			next(socket.NewExtendedError("too many unauthenticated connections", nil))
 			return
 		}
-		client, ok := args[0].(*socket.Socket)
-		if !ok {
-			return
-		}
-		s.onConnection(client)
+		next(nil)
 	})
+	envelopes, unsubscribe := hub.Subscribe()
+	s.wg.Add(5)
+	go func() {
+		defer s.wg.Done()
+		s.readHub(envelopes)
+	}()
+	go func() {
+		defer s.wg.Done()
+		<-s.quit
+		unsubscribe()
+	}()
+	go func() {
+		defer s.wg.Done()
+		s.runWork()
+	}()
+	go func() {
+		defer s.wg.Done()
+		s.heartbeat()
+	}()
+	go func() {
+		defer s.wg.Done()
+		s.recheckAuthority()
+	}()
 	return s
 }
 
-func (s *Server) onConnection(client *socket.Socket) {
-	s.mu.Lock()
-	s.connCount++
-	s.mu.Unlock()
-	s.logger.Debug("abssocket: connection opened", "sid", client.Id())
-
-	// ABS clients emit "auth" once with the access token as the payload.
-	// Until that succeeds the socket sits in the unauthenticated default
-	// namespace and receives no scoped events.
-	//
-	// Event names match the upstream ABS server (SocketAuthority.js):
-	// successful auth fires "init" with a user-state payload; failed auth
-	// fires "auth_failed" with {message}. The official ABS mobile + web
-	// clients listen for these specific names.
-	client.On("auth", func(args ...any) {
-		token := pickToken(args)
-		if token == "" {
-			s.logger.Warn("abssocket: auth without token", "sid", client.Id())
-			_ = client.Emit("auth_failed", map[string]any{"message": "missing token"})
-			client.Disconnect(true)
-			return
-		}
-		secret := s.secretFn()
-		if len(secret) == 0 {
-			s.logger.Warn("abssocket: server not ready (no jwt secret)", "sid", client.Id())
-			_ = client.Emit("auth_failed", map[string]any{"message": "server not ready"})
-			client.Disconnect(true)
-			return
-		}
-		claims, err := abs.ParseToken(secret, token)
-		if err != nil || claims.Type != "access" {
-			s.logger.Warn("abssocket: auth rejected", "sid", client.Id(), "err", errString(err))
-			_ = client.Emit("auth_failed", map[string]any{"message": "invalid token"})
-			client.Disconnect(true)
-			return
-		}
-		if s.tokenValidator != nil {
-			revoked, err := s.tokenValidator(context.Background(), claims)
-			if err != nil || revoked {
-				s.logger.Warn("abssocket: token revoked", "sid", client.Id(), "jti", claims.JTI)
-				_ = client.Emit("auth_failed", map[string]any{"message": "token revoked"})
-				client.Disconnect(true)
-				return
-			}
-		}
-		// Bind the socket to a user-scoped room so Publish(userID, ...) can
-		// fan a single in-process emit across every device on that account.
-		client.Join(userRoom(claims.UserID))
-		s.logger.Debug("abssocket: auth ok", "sid", client.Id(), "user_id", claims.UserID)
-		_ = client.Emit("init", map[string]any{
-			"userId":      claims.UserID,
-			"connectedAt": time.Now().UnixMilli(),
-		})
-	})
-
-	client.On("disconnect", func(...any) {
-		s.mu.Lock()
-		if s.connCount > 0 {
-			s.connCount--
-		}
-		s.mu.Unlock()
-		s.logger.Debug("abssocket: connection closed", "sid", client.Id())
-	})
-}
-
-// Handler returns the http.Handler to mount at /socket.io/*.
+// Handler returns the http.Handler to mount at /socket.io/.
 func (s *Server) Handler() http.Handler {
 	return s.io.ServeHandler(nil)
 }
 
-// Publish emits the given event to every socket currently joined to the
-// user's room. Non-blocking; a publish to a userID with zero connected
-// sockets is a no-op. Satisfies abs.EventPublisher.
-func (s *Server) Publish(userID, event string, payload any) {
-	if userID == "" {
+// Close disconnects every socket and stops delivering events. Safe to call
+// multiple times.
+func (s *Server) Close() {
+	s.closeOnce.Do(func() {
+		close(s.quit)
+		s.mu.Lock()
+		for _, c := range s.clients {
+			if c.authTimer != nil {
+				c.authTimer.Stop()
+			}
+		}
+		s.mu.Unlock()
+		s.io.Close(nil)
+		s.wg.Wait()
+	})
+}
+
+func (s *Server) closed() bool {
+	select {
+	case <-s.quit:
+		return true
+	default:
+		return false
+	}
+}
+
+func (s *Server) opContext(parent context.Context, timeout time.Duration) (context.Context, context.CancelFunc) {
+	ctx, cancel := context.WithTimeout(parent, timeout)
+	stop := make(chan struct{})
+	go func() {
+		select {
+		case <-s.quit:
+			cancel()
+		case <-stop:
+		case <-ctx.Done():
+		}
+	}()
+	return ctx, func() {
+		close(stop)
+		cancel()
+	}
+}
+
+// PublishSocket sends m to the sockets it addresses on every server.
+// Satisfies abs.SocketPublisher.
+func (s *Server) PublishSocket(ctx context.Context, m abs.SocketMessage) {
+	ctx, cancel := context.WithTimeout(ctx, publishTimeout)
+	defer cancel()
+	if err := s.hub.PublishJSON(ctx, events.ChannelAudiobookshelf, hubMessage, m, events.PublishOptions{V2Only: true}); err != nil {
+		slog.WarnContext(ctx, "abs socket: publish to other servers failed", "component", "audiobooks", "event", m.Event, "err", err)
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Connections
+// ---------------------------------------------------------------------------
+
+func (s *Server) onConnection(sock *socket.Socket) bool {
+	ip, peer, ua := socketClientMeta(sock)
+	c := &client{sock: sock, clientIP: ip, peerAddr: peer, userAgent: ua}
+	s.mu.Lock()
+	unauth := 0
+	for _, existing := range s.clients {
+		if existing.principal == nil {
+			unauth++
+		}
+	}
+	if unauth >= s.maxUnauth {
+		s.mu.Unlock()
+		return false
+	}
+	sid := sock.Id()
+	c.authTimer = time.AfterFunc(s.authDeadline, func() {
+		s.mu.Lock()
+		cur := s.clients[sid]
+		stale := cur != nil && cur == c && cur.principal == nil
+		if stale {
+			cur.closing = true
+			if !sock.Connected() {
+				delete(s.clients, sid)
+			}
+		}
+		s.mu.Unlock()
+		if stale && sock.Connected() {
+			sock.Disconnect(true)
+		}
+	})
+	s.clients[sid] = c
+	s.mu.Unlock()
+
+	_ = sock.On("auth", func(args ...any) { s.authenticate(sock, pickToken(args)) })
+	_ = sock.On("ping", func(...any) { _ = sock.Emit("pong") })
+	_ = sock.On("cancel_scan", func(args ...any) { s.onCancelScan(sock, args) })
+	_ = sock.On("message_all_users", func(args ...any) { s.onMessageAllUsers(sock, args) })
+	_ = sock.On("disconnect", func(...any) { s.onDisconnect(sock) })
+	return true
+}
+
+func socketClientMeta(sock *socket.Socket) (ip, peer, ua string) {
+	if hc := sock.Request(); hc != nil {
+		if req := hc.Request(); req != nil {
+			ip = clientip.FromContext(req.Context())
+			peer = clientip.PeerFromContext(req.Context())
+			ua = req.UserAgent()
+			if ip == "" && req.RemoteAddr != "" {
+				ip = stripAddrPort(req.RemoteAddr)
+			}
+		}
+	}
+	if ip == "" {
+		if hs := sock.Handshake(); hs != nil && hs.Address != "" {
+			ip = stripAddrPort(hs.Address)
+		}
+	}
+	return ip, peer, ua
+}
+
+func stripAddrPort(addr string) string {
+	if host, _, err := net.SplitHostPort(addr); err == nil {
+		return host
+	}
+	return addr
+}
+
+func (s *Server) clientContext(parent context.Context, ip, peer string) context.Context {
+	ctx := parent
+	if ip != "" {
+		ctx = clientip.SetContext(ctx, ip)
+	}
+	if peer != "" {
+		ctx = clientip.SetPeerContext(ctx, peer)
+	}
+	return ctx
+}
+
+// authenticate is SocketAuthority.authenticateSocket. A refused token
+// answers auth_failed and leaves the socket open; a check that could not run
+// drops the transport so the client reconnects and tries again.
+func (s *Server) authenticate(sock *socket.Socket, token string) {
+	s.mu.Lock()
+	var ip, peer string
+	if c := s.clients[sock.Id()]; c != nil {
+		ip, peer = c.clientIP, c.peerAddr
+	}
+	s.mu.Unlock()
+
+	ctx, cancel := s.opContext(s.clientContext(context.Background(), ip, peer), authTimeout)
+	defer cancel()
+	p, err := s.backend.AuthenticateSocket(ctx, token)
+	var refused *abs.SocketAuthError
+	if errors.As(err, &refused) {
+		slog.DebugContext(ctx, "abs socket: auth refused", "component", "audiobooks", "sid", sock.Id(), "reason", refused.Message)
+		_ = sock.Emit("auth_failed", map[string]any{"message": refused.Message})
 		return
 	}
-	s.io.To(userRoom(userID)).Emit(event, payload)
+	if err != nil {
+		slog.WarnContext(ctx, "abs socket: auth check failed", "component", "audiobooks", "sid", sock.Id(), "err", err)
+		sock.Conn().Close(false)
+		return
+	}
+	s.mu.Lock()
+	c, ok := s.clients[sock.Id()]
+	if ok && !c.closing {
+		c.principal = &p
+		if c.authTimer != nil {
+			c.authTimer.Stop()
+			c.authTimer = nil
+		}
+	} else {
+		ok = false
+	}
+	s.mu.Unlock()
+	if !ok {
+		return // disconnected or closing meanwhile
+	}
+	// Presence first: a server that delivers user_online then already
+	// lists the user online.
+	s.notifyPresenceChanged()
+	s.publish(abs.SocketMessage{Event: "user_online", To: abs.SocketAudience{Kind: abs.SocketToAdmins}}, p.Public)
+	init := map[string]any{"userId": p.UserID, "username": p.Username}
+	if p.Admin {
+		init["usersOnline"] = s.usersOnline()
+	}
+	_ = sock.Emit("init", init)
 }
 
-// Broadcast emits to every authenticated socket regardless of user. Use
-// for global events like library_item_added that aren't user-scoped.
-// Satisfies abs.EventPublisher.
-func (s *Server) Broadcast(event string, payload any) {
-	s.io.Emit(event, payload)
+func (s *Server) onDisconnect(sock *socket.Socket) {
+	s.mu.Lock()
+	var p *abs.SocketPrincipal
+	if c := s.clients[sock.Id()]; c != nil {
+		p = c.principal
+		if c.authTimer != nil {
+			c.authTimer.Stop()
+			c.authTimer = nil
+		}
+	}
+	delete(s.clients, sock.Id())
+	s.mu.Unlock()
+	if p == nil {
+		return
+	}
+	s.notifyPresenceChanged()
+	s.publish(abs.SocketMessage{Event: "user_offline", To: abs.SocketAudience{Kind: abs.SocketToAdmins}}, p.Public)
 }
 
-// ConnectionCount returns the current connection count for diagnostics.
-func (s *Server) ConnectionCount() int {
+// principalOf returns the user a socket acts as, or nil, along with its
+// handshake client metadata.
+func (s *Server) clientInfoOf(sock *socket.Socket) (*abs.SocketPrincipal, string, string, string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.connCount
+	if c := s.clients[sock.Id()]; c != nil {
+		return c.principal, c.clientIP, c.peerAddr, c.userAgent
+	}
+	return nil, "", "", ""
 }
 
-// Close shuts the Socket.io server down. Idempotent.
-func (s *Server) Close() {
-	s.io.Close(nil)
+func (s *Server) auditSocketAdmin(p *abs.SocketPrincipal, ip, ua, path string, status int) {
+	if s.audit.Writer == nil || p == nil {
+		return
+	}
+	var uid *int
+	if n, err := strconv.Atoi(p.UserID); err == nil {
+		uid = &n
+	}
+	s.audit.Writer.Write(activitylog.LogEntry{
+		Timestamp:  time.Now(),
+		ClientIP:   ip,
+		UserID:     uid,
+		NodeID:     s.audit.NodeID,
+		Method:     "SOCKET",
+		Path:       path,
+		StatusCode: status,
+		UserAgent:  ua,
+	})
 }
 
-func userRoom(userID string) socket.Room {
-	return socket.Room("user:" + userID)
+// onCancelScan cancels a library's scans for an administrator.
+func (s *Server) onCancelScan(sock *socket.Socket, args []any) {
+	p, ip, peer, ua := s.clientInfoOf(sock)
+	if p == nil || !p.Admin || s.cancelScan == nil || len(args) == 0 {
+		return
+	}
+	id, _ := args[0].(string)
+	libraryID, err := strconv.Atoi(id)
+	if err != nil || !p.MayOpenLibrary(id) {
+		return
+	}
+	ctx, cancel := s.opContext(s.clientContext(context.Background(), ip, peer), authTimeout)
+	defer cancel()
+	status := http.StatusOK
+	if err := s.cancelScan(ctx, libraryID); err != nil {
+		status = http.StatusInternalServerError
+		slog.WarnContext(ctx, "abs socket: cancel scan failed", "component", "audiobooks", "library_id", libraryID, "err", err)
+	}
+	s.auditSocketAdmin(p, ip, ua, "/socket.io/cancel_scan/"+id, status)
 }
 
-// pickToken extracts the bearer JWT from the variadic "auth" payload.
-// Real ABS clients send a single string; our SPA may send {token: "..."}.
+// onMessageAllUsers sends an administrator's message to every user as
+// admin_message.
+func (s *Server) onMessageAllUsers(sock *socket.Socket, args []any) {
+	p, ip, _, ua := s.clientInfoOf(sock)
+	if p == nil || !p.Admin {
+		return
+	}
+	message := ""
+	if len(args) > 0 {
+		if payload, ok := args[0].(map[string]any); ok {
+			message, _ = payload["message"].(string)
+		}
+	}
+	s.publish(abs.SocketMessage{Event: "admin_message", To: abs.SocketAudience{Kind: abs.SocketToAll}}, message)
+	s.auditSocketAdmin(p, ip, ua, "/socket.io/message_all_users", http.StatusOK)
+}
+
+// publish sends an event with a fixed payload through the hub.
+func (s *Server) publish(m abs.SocketMessage, payload any) {
+	data, err := json.Marshal(payload)
+	if err != nil {
+		return
+	}
+	m.Data = data
+	s.PublishSocket(context.Background(), m)
+}
+
+// ---------------------------------------------------------------------------
+// Delivery
+// ---------------------------------------------------------------------------
+
+// readHub hands each hub envelope meant for ABS sockets to dispatch. It
+// never blocks on the database, so the hub's buffer keeps draining.
+func (s *Server) readHub(envelopes <-chan events.Envelope) {
+	for env := range envelopes {
+		if env.Channel == events.ChannelAudiobookshelf && env.Event == hubPresence {
+			s.storePresence(env)
+			continue
+		}
+		if !s.hasUsers() {
+			continue
+		}
+		if m, ok := translate(env); ok {
+			s.dispatch(m)
+		}
+	}
+}
+
+// translate turns a hub envelope into the ABS event it means, if any.
+func translate(env events.Envelope) (*abs.SocketMessage, bool) {
+	switch {
+	case env.Channel == events.ChannelAudiobookshelf && env.Event == hubMessage:
+		var m abs.SocketMessage
+		if json.Unmarshal(env.Data, &m) != nil || m.Event == "" {
+			return nil, false
+		}
+		return &m, true
+	case env.Channel == events.ChannelUserState && env.Event == "user_state.changed":
+		return userStateMessage(env)
+	case env.Channel == events.ChannelCatalog && env.Event == "catalog.item.changed":
+		return itemChangedMessage(env)
+	case env.Channel == events.ChannelScans && env.Event == "scan.completed":
+		return scanCompletedMessage(env)
+	}
+	return nil, false
+}
+
+// userStateMessage turns a profile's native progress or watched change into
+// user_updated for that profile, as ABS answers a progress change made
+// through its API. The delivering server sends it only when the item is a
+// book the profile sees. A change made through the ABS API is skipped: its
+// handler sent the ABS events itself.
+func userStateMessage(env events.Envelope) (*abs.SocketMessage, bool) {
+	var payload struct {
+		ProfileID string `json:"profile_id"`
+		ContentID string `json:"content_id"`
+		Change    string `json:"change"`
+	}
+	if env.Origin == events.OriginAudiobookshelf {
+		return nil, false
+	}
+	if env.UserID == 0 || json.Unmarshal(env.Data, &payload) != nil || payload.ContentID == "" {
+		return nil, false
+	}
+	if payload.Change != "progress" && payload.Change != "watched" {
+		return nil, false
+	}
+	profileID := env.ProfileID
+	if profileID == "" {
+		profileID = payload.ProfileID
+	}
+	return &abs.SocketMessage{
+		Event:      eventUserUpdated,
+		To:         abs.SocketAudience{Kind: abs.SocketToPrincipal, UserID: strconv.Itoa(env.UserID), ProfileID: profileID},
+		ContentIDs: []string{payload.ContentID},
+	}, true
+}
+
+// itemChangedMessage turns a book's metadata change into item_updated for
+// the users who may see it, as ABS reports a scanned or edited item.
+func itemChangedMessage(env events.Envelope) (*abs.SocketMessage, bool) {
+	var payload struct {
+		LibraryID string `json:"library_id"`
+		ContentID string `json:"content_id"`
+		Change    string `json:"change"`
+	}
+	if json.Unmarshal(env.Data, &payload) != nil || payload.ContentID == "" || payload.Change != "metadata_updated" {
+		return nil, false
+	}
+	to := abs.SocketAudience{Kind: abs.SocketToAll}
+	if payload.LibraryID != "" {
+		to = abs.SocketAudience{Kind: abs.SocketToLibrary, LibraryID: payload.LibraryID}
+	}
+	return &abs.SocketMessage{Event: abs.SocketItemUpdated, To: to, ContentIDs: []string{payload.ContentID}}, true
+}
+
+// scanCompletedMessage turns a finished scan that added items into
+// items_added for the users who may open the library, as LibraryScanner
+// reports the items a scan added.
+func scanCompletedMessage(env events.Envelope) (*abs.SocketMessage, bool) {
+	var run events.ScanRun
+	if json.Unmarshal(env.Data, &run) != nil || run.Result == nil || run.Result.New <= 0 || run.StartedAt == nil || run.LibraryID <= 0 {
+		return nil, false
+	}
+	return &abs.SocketMessage{
+		Event: abs.SocketItemsAdded,
+		To:    abs.SocketAudience{Kind: abs.SocketToLibrary, LibraryID: strconv.Itoa(run.LibraryID)},
+		Since: run.StartedAt,
+		Limit: run.Result.New,
+	}, true
+}
+
+// dispatch delivers a message with a payload for everyone at once and queues
+// one whose payload, or whether to send it, depends on the recipient.
+func (s *Server) dispatch(m *abs.SocketMessage) {
+	recipients := s.recipients(m.To)
+	if len(recipients) == 0 {
+		return
+	}
+	if len(m.Data) > 0 && len(m.ContentIDs) == 0 {
+		for _, rc := range recipients {
+			_ = rc.sock.Emit(m.Event, m.Data)
+		}
+		return
+	}
+	if m.Event == eventUserUpdated && !s.coalesceUserUpdated(m) {
+		return
+	}
+	select {
+	case s.work <- m:
+		s.dropping.Store(false)
+	default:
+		s.dropPending(m)
+		// Logged once per overload, not once per event.
+		if !s.dropping.Swap(true) {
+			slog.Warn("abs socket: event queue full, dropping events", "component", "audiobooks", "event", m.Event)
+		}
+	}
+}
+
+// coalesceUserUpdated folds m into the user's queued user_updated, if any,
+// and reports whether m still needs queueing.
+func (s *Server) coalesceUserUpdated(m *abs.SocketMessage) bool {
+	key := principalKey(m.To.UserID, m.To.ProfileID)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	pending, ok := s.pendingUser[key]
+	if !ok {
+		s.pendingUser[key] = m
+		return true
+	}
+	// A change that names no book sends the object unconditionally.
+	if len(pending.ContentIDs) == 0 || len(m.ContentIDs) == 0 {
+		pending.ContentIDs = nil
+	} else {
+		pending.ContentIDs = append(pending.ContentIDs, m.ContentIDs...)
+	}
+	return false
+}
+
+func (s *Server) dropPending(m *abs.SocketMessage) {
+	if m.Event != eventUserUpdated {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.pendingUser[principalKey(m.To.UserID, m.To.ProfileID)] == m {
+		delete(s.pendingUser, principalKey(m.To.UserID, m.To.ProfileID))
+	}
+}
+
+// runWork builds queued messages, once per recipient user.
+func (s *Server) runWork() {
+	for {
+		select {
+		case <-s.quit:
+			return
+		case m := <-s.work:
+			s.dropPending(m)
+			s.deliverBuilt(m)
+		}
+	}
+}
+
+func (s *Server) deliverBuilt(m *abs.SocketMessage) {
+	byUser := map[string][]recipient{}
+	var order []string
+	for _, rc := range s.recipients(m.To) {
+		key := principalKey(rc.p.UserID, rc.p.ProfileID)
+		if _, seen := byUser[key]; !seen {
+			order = append(order, key)
+		}
+		byUser[key] = append(byUser[key], rc)
+	}
+	for _, key := range order {
+		if s.closed() {
+			return
+		}
+		sockets := byUser[key]
+		ctx, cancel := s.opContext(context.Background(), buildTimeout)
+		payload, ok := s.backend.SocketPayload(ctx, *sockets[0].p, *m)
+		cancel()
+		if !ok || s.closed() {
+			continue
+		}
+		for _, rc := range sockets {
+			_ = rc.sock.Emit(m.Event, payload)
+		}
+	}
+}
+
+// recipient is an authenticated socket and the user it acts as.
+type recipient struct {
+	sock *socket.Socket
+	p    *abs.SocketPrincipal
+}
+
+// recipients returns this server's authenticated sockets the audience names.
+func (s *Server) recipients(to abs.SocketAudience) []recipient {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []recipient
+	for _, c := range s.clients {
+		p := c.principal
+		if p == nil {
+			continue
+		}
+		switch to.Kind {
+		case abs.SocketToPrincipal:
+			if p.UserID != to.UserID || p.ProfileID != to.ProfileID {
+				continue
+			}
+		case abs.SocketToAdmins:
+			if !p.Admin {
+				continue
+			}
+		case abs.SocketToLibrary:
+			if !p.MayOpenLibrary(to.LibraryID) {
+				continue
+			}
+		case abs.SocketToAll:
+		default:
+			continue
+		}
+		out = append(out, recipient{sock: c.sock, p: p})
+	}
+	return out
+}
+
+func (s *Server) hasUsers() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, c := range s.clients {
+		if c.principal != nil {
+			return true
+		}
+	}
+	return false
+}
+
+func principalKey(userID, profileID string) string { return userID + "/" + profileID }
+
+// pickToken extracts the token from the "auth" event: ABS clients send it
+// as a string; an object {token} is accepted too.
 func pickToken(args []any) string {
 	if len(args) == 0 {
 		return ""
@@ -218,11 +791,4 @@ func pickToken(args []any) string {
 		}
 	}
 	return ""
-}
-
-func errString(err error) string {
-	if err == nil {
-		return ""
-	}
-	return err.Error()
 }

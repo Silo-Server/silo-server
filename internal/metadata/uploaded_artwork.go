@@ -45,8 +45,10 @@ type ApplyUploadedItemImageRequest struct {
 	ContentID    string // the movie or series; a season's series
 	ContentType  string // "movie" or "series"
 	ImageType    ImageType
-	SeasonNumber *int // set for a season poster
-	Data         []byte
+	SeasonNumber *int // set for a season's or an episode's image
+	// EpisodeNumber is set for an episode still, with SeasonNumber.
+	EpisodeNumber *int
+	Data          []byte
 }
 
 // ApplyUploadedItemImageResult is the cached upload and the source to publish
@@ -77,6 +79,7 @@ func (s *MetadataService) ApplyUploadedItemImage(ctx context.Context, req ApplyU
 		ContentID:        req.ContentID,
 		ImageType:        req.ImageType,
 		SeasonNumber:     req.SeasonNumber,
+		EpisodeNumber:    req.EpisodeNumber,
 		KeyDiscriminator: hex.EncodeToString(digest[:4]),
 	})
 	if err != nil {

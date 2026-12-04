@@ -495,7 +495,31 @@ func (h *LibraryHandler) StartLibraryScan(ctx context.Context, libraryID *int, p
 		slog.ErrorContext(ctx, "resolving scan target", "component", "api", "error", err)
 		return ScanAdmission{}, &APIError{Status: http.StatusInternalServerError, Code: scanControlInternalCode, Message: "Failed to resolve scan target"}
 	}
+	return h.dispatchLibraryScanTarget(ctx, target)
+}
 
+// StartVanishedLibraryScan reconciles a path reported as removed or renamed
+// away from libraryID, falling back to a normal path scan if the path still
+// exists on disk.
+func (h *LibraryHandler) StartVanishedLibraryScan(ctx context.Context, libraryID int, path string) (ScanAdmission, error) {
+	target, err := scantrigger.NewResolver(h.folderRepo).ResolveVanishedPath(ctx, path, scantrigger.TriggerLibraryIDPath)
+	if err != nil {
+		if reqErr, ok := errors.AsType[*scantrigger.RequestError](err); ok {
+			if reqErr.Reason == scantrigger.ReasonPathStillExists {
+				return h.StartLibraryScan(ctx, &libraryID, path)
+			}
+			return ScanAdmission{}, &APIError{Status: reqErr.Status, Code: reqErr.Code, Message: reqErr.Message}
+		}
+		slog.ErrorContext(ctx, "resolving vanished scan target", "component", "api", "error", err)
+		return ScanAdmission{}, &APIError{Status: http.StatusInternalServerError, Code: scanControlInternalCode, Message: "Failed to resolve scan target"}
+	}
+	if target.Folder == nil || target.Folder.ID != libraryID {
+		return ScanAdmission{}, &APIError{Status: http.StatusBadRequest, Code: scanControlBadRequestCode, Message: "Path is not within the requested library"}
+	}
+	return h.dispatchLibraryScanTarget(ctx, target)
+}
+
+func (h *LibraryHandler) dispatchLibraryScanTarget(ctx context.Context, target *scantrigger.Target) (ScanAdmission, error) {
 	if h.ScanQueue != nil {
 		if _, err := h.ScanQueue.EnqueueScan(ctx, target.Folder.ID, target.Mode, target.Path, target.Trigger); err != nil {
 			slog.ErrorContext(ctx, "queueing library scan", "component", "api", "library_id", target.Folder.ID, "error", err)

@@ -3,6 +3,7 @@ package handlers
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -11,11 +12,14 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/sync/errgroup"
 
 	"github.com/Silo-Server/silo-server/internal/auth"
+	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/settingscontract"
 	"github.com/Silo-Server/silo-server/internal/userstore"
+	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
 )
 
 // ReadAdminDevices retains the existing bounded fanout across account stores.
@@ -204,6 +208,12 @@ func (h *AdminHandler) ReadAdminUserDevices(ctx context.Context, userID int) ([]
 	if user == nil {
 		return nil, auth.ErrNotFound
 	}
+	return h.readAdminUserDevicesOf(ctx, user)
+}
+
+// readAdminUserDevicesOf is ReadAdminUserDevices for an account already read.
+func (h *AdminHandler) readAdminUserDevicesOf(ctx context.Context, user *models.User) ([]AdminUserDeviceView, error) {
+	userID := user.ID
 	store, err := h.storeProv.ForUser(ctx, userID)
 	if err != nil {
 		return nil, fmt.Errorf("user store: %w", err)
@@ -265,6 +275,106 @@ func (h *AdminHandler) ReadAdminUserDevices(ctx context.Context, userID int) ([]
 		out = append(out, view)
 	}
 	return out, nil
+}
+
+// AdminAccountPeerNames is what a peer row of the direct-connection list shows
+// of one account: its username and the name of each of its devices by device ID.
+// A device with no name is absent from DeviceNames or holds an empty name.
+type AdminAccountPeerNames struct {
+	Username    string
+	DeviceNames map[string]string
+}
+
+// ReadAdminPeerNames reads the names of several accounts for the peer list,
+// each equal to what ReadAdminUserDevices and the account's username give. An
+// account that does not exist has no entry. On the per-account read, an account
+// whose devices cannot be read has an entry with its username and no device
+// names.
+//
+// When the user store keeps every account in this handler's database (the
+// Postgres provider), the read is a fixed number of statements however many
+// accounts there are: one over users and one batch of four over the inventory
+// tables. Otherwise, which is the SQLite provider (one database per account),
+// it reads each account with ReadAdminUserDevices' own reads; the count then
+// grows with the accounts, an accepted exception.
+func (h *AdminHandler) ReadAdminPeerNames(ctx context.Context, userIDs []int) (map[int]AdminAccountPeerNames, error) {
+	if h.userRepo == nil || h.storeProv == nil {
+		return nil, apiError(http.StatusInternalServerError, "internal_error", "Device settings not configured")
+	}
+	if h.pool != nil {
+		if shared, ok := h.storeProv.(interface{ StoresAccountsIn(*pgxpool.Pool) bool }); ok && shared.StoresAccountsIn(h.pool) {
+			return h.readSharedPeerNames(ctx, userIDs)
+		}
+	}
+	names := make(map[int]AdminAccountPeerNames, len(userIDs))
+	for _, userID := range userIDs {
+		user, err := h.userRepo.GetByID(ctx, userID)
+		if err != nil || user == nil {
+			if err != nil && !errors.Is(err, auth.ErrNotFound) {
+				slog.WarnContext(ctx, "peer name account read failed", "component", "api", "user_id", userID, "error", err)
+			}
+			continue
+		}
+		views, err := h.readAdminUserDevicesOf(ctx, user)
+		if err != nil {
+			// The account was read, so its row keeps the username; only its device
+			// names are missing.
+			slog.WarnContext(ctx, "peer name device read failed", "component", "api", "user_id", userID, "error", err)
+			names[userID] = AdminAccountPeerNames{Username: user.Username}
+			continue
+		}
+		entry := AdminAccountPeerNames{Username: user.Username, DeviceNames: make(map[string]string, len(views))}
+		for _, view := range views {
+			entry.DeviceNames[view.DeviceID] = view.DeviceName
+		}
+		names[userID] = entry
+	}
+	return names, nil
+}
+
+// readSharedPeerNames is ReadAdminPeerNames over the shared tables.
+func (h *AdminHandler) readSharedPeerNames(ctx context.Context, userIDs []int) (map[int]AdminAccountPeerNames, error) {
+	names := make(map[int]AdminAccountPeerNames, len(userIDs))
+	if len(userIDs) == 0 {
+		return names, nil
+	}
+	rows, err := h.pool.Query(ctx, `
+		SELECT id, COALESCE(username, ''), COALESCE(email, '')
+		FROM users
+		WHERE id = ANY($1::bigint[])`, userIDs)
+	if err != nil {
+		return nil, fmt.Errorf("loading peer accounts: %w", err)
+	}
+	defer rows.Close()
+	type account struct{ username, email string }
+	accounts := make(map[int]account, len(userIDs))
+	for rows.Next() {
+		var id int
+		var found account
+		if err := rows.Scan(&id, &found.username, &found.email); err != nil {
+			return nil, fmt.Errorf("scanning peer account: %w", err)
+		}
+		accounts[id] = found
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("loading peer accounts: %w", err)
+	}
+	rows.Close()
+	inventories, err := pgstore.NewAccountDevices(h.pool).ReadInventories(ctx, userIDs)
+	if err != nil {
+		return nil, fmt.Errorf("loading peer device inventory: %w", err)
+	}
+	for id, found := range accounts {
+		entry := AdminAccountPeerNames{Username: found.username, DeviceNames: map[string]string{}}
+		if inventory := inventories[id]; inventory != nil {
+			summaries := buildAdminDeviceSummaries(id, found.username, found.email, inventory.Settings, inventory.Values, inventory.Devices, inventory.ProfileNames)
+			for _, summary := range summaries {
+				entry.DeviceNames[summary.DeviceID] = summary.DeviceName
+			}
+		}
+		names[id] = entry
+	}
+	return names, nil
 }
 
 func (h *AdminHandler) AdminDevicesAvailable() bool {

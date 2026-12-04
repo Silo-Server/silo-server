@@ -1,8 +1,6 @@
 package directconn
 
 import (
-	"net"
-	"net/netip"
 	"strconv"
 	"strings"
 
@@ -10,16 +8,17 @@ import (
 )
 
 const (
-	featureDirect     = "direct"
-	featureIPv6       = "ipv6"
-	kindLocal         = "local"
-	stateOn           = "on"
-	stateOff          = "off"
-	stateUnknown      = "unknown"
-	stateDegraded     = "degraded"
-	reasonDisabled    = "disabled"
-	reasonNotMeasured = "not_measured"
-	reasonProbeFailed = "probe_failed"
+	featureDirect       = "direct"
+	featureIPv6         = "ipv6"
+	featureReachability = "reachability"
+	kindLocal           = "local"
+	stateOn             = "on"
+	stateOff            = "off"
+	stateUnknown        = "unknown"
+	stateDegraded       = "degraded"
+	reasonDisabled      = "disabled"
+	reasonNotMeasured   = "not_measured"
+	reasonProbeFailed   = "probe_failed"
 )
 
 func featureStates(cfg settings, heldAtStart bool, caps engine.CapabilityReport, capErr error, nat engine.NATReport, natErr error, mapping engine.PortMappingReport, mappingErr error) []Feature {
@@ -93,9 +92,8 @@ func localFeatureStates(cfg settings, heldAtStart bool, caps engine.CapabilityRe
 }
 
 func networkFeatureStates(cfg settings, nat engine.NATReport, natErr error, mapping engine.PortMappingReport, mappingErr error) []Feature {
-	measuresV4, measuresV6 := stunFamilies(cfg.servers())
 	rows := make([]Feature, 0, 6)
-	for _, name := range []string{"nat_mapping", "ipv4", featureIPv6, "nat_hairpin", "port_mapping", "reachability"} {
+	for _, name := range []string{"nat_mapping", "ipv4", featureIPv6, "nat_hairpin", "port_mapping", featureReachability} {
 		f := Feature{Feature: name, Kind: "network", State: stateOff, Reason: reasonDisabled}
 		if !cfg.enabled {
 			rows = append(rows, f)
@@ -121,30 +119,33 @@ func networkFeatureStates(cfg settings, nat engine.NATReport, natErr error, mapp
 				f.Reason = "mapping_varies"
 			}
 		case "ipv4", featureIPv6:
-			available := nat.IPv4
-			addr := nat.GlobalV4
-			measured := measuresV4
+			// The row says only what the probe measured for its family: a reply, a
+			// send that got none, or that nothing was sent because the host has no
+			// address in the family. A family the probe did not try stays unknown
+			// when the host could have used it.
+			reply, addr, sent, have := nat.IPv4, nat.GlobalV4, nat.IPv4Sent, nat.HaveV4
 			if name == featureIPv6 {
-				available = nat.IPv6
-				addr = nat.GlobalV6
-				measured = measuresV6
+				reply, addr, sent, have = nat.IPv6, nat.GlobalV6, nat.IPv6Sent, nat.HaveV6
 			}
 			switch {
 			case natErr != nil:
 				f.State = stateDegraded
 				f.Reason = reasonProbeFailed
-			case !nat.UDP:
-				f.State = stateOff
-				f.Reason = reasonProbeFailed
-			case available:
+			case reply:
 				f.State = stateOn
 				f.Reason = ""
 				if addr.IsValid() {
 					f.Detail = addr.String()
 				}
-			case !measured:
-				// No configured server can answer in this family; f stays
-				// unknown/not_measured.
+			case !sent && !have:
+				f.State = stateOff
+				f.Reason = "not_available"
+			case !sent:
+				// The host has an address in this family and the probe did not use it,
+				// so f stays unknown/not_measured, also when no reply came at all.
+			case !nat.UDP:
+				f.State = stateOff
+				f.Reason = reasonProbeFailed
 			default:
 				f.State = stateOff
 				f.Reason = "not_available"
@@ -179,38 +180,12 @@ func networkFeatureStates(cfg settings, nat engine.NATReport, natErr error, mapp
 					f.Detail = strings.Join(protocols, ",")
 				}
 			}
-		case "reachability":
+		case featureReachability:
 			f.Detail = observedAddress(nat)
 		}
 		rows = append(rows, f)
 	}
 	return rows
-}
-
-// stunFamilies reports which address families the STUN servers can measure. The
-// prober sends to an IP literal only in its own family, so a list of IPv4
-// literals cannot show whether IPv6 works. A host name, or an entry that does not
-// parse, can reach either family.
-func stunFamilies(servers []string) (v4, v6 bool) {
-	for _, server := range servers {
-		host, _, err := net.SplitHostPort(server)
-		if err != nil {
-			return true, true
-		}
-		addr, err := netip.ParseAddr(host)
-		switch {
-		case err != nil:
-			return true, true
-		case addr.Is4():
-			v4 = true
-		default:
-			v6 = true
-		}
-	}
-	if !v4 && !v6 {
-		return true, true
-	}
-	return v4, v6
 }
 
 func observedAddress(nat engine.NATReport) string {

@@ -77,6 +77,42 @@ func TestPlanPlaybackV3DV8BaseLayerClaimPlaysOriginalAsHDR10OnNonDVOutput(t *tes
 	}
 }
 
+// A client that names compatibility ids with the claim gets the base-layer
+// route only for a source whose id it names; one that names none keeps every
+// standard id.
+func TestPlanPlaybackV3DV8BaseLayerClaimHonoursCompatibilityIDs(t *testing.T) {
+	hdr10HLG := &HDRCapabilitiesV3{HDR10: true, HLG: true}
+	tests := []struct {
+		name     string
+		listed   []int
+		compatID int
+		want     bool
+	}{
+		{name: "listed HDR10 base", listed: []int{1}, compatID: 1, want: true},
+		{name: "unlisted HLG base", listed: []int{1}, compatID: 4},
+		{name: "listed HLG base", listed: []int{1, 4}, compatID: 4, want: true},
+		// Naming an id outside the standard set doesn't admit it.
+		{name: "listed non-standard id", listed: []int{1, 6}, compatID: 6},
+		{name: "none listed", compatID: 2, want: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			req := dv8BaseLayerRequestV3(hdr10HLG)
+			direct := req.ClientPlaybackContext.Deliveries[DeliveryClassOriginalHTTPV3]
+			direct.DV8BaseLayerCompatibilityIDs = tt.listed
+			req.ClientPlaybackContext.Deliveries[DeliveryClassOriginalHTTPV3] = direct
+			if _, err := req.NormalizeAndValidate(); err != nil {
+				t.Fatalf("validate: %v", err)
+			}
+			result := planDV8V3(t, dv8BaseLayerFixtureV3(tt.compatID), req)
+			got := result.Plan != nil && result.Plan.DecisionReason == decisionReasonClientDV8BaseLayerV3
+			if got != tt.want {
+				t.Fatalf("base-layer route = %v, want %v: %s", got, tt.want, ExplainPlannerResultV3(result))
+			}
+		})
+	}
+}
+
 func TestStartRequestV3RejectsInvalidDisplayEvidence(t *testing.T) {
 	req := validStartRequestV3()
 	req.ClientPlaybackContext.Output.Display = &OutputDisplayV3{HDREvidence: "maybe"}

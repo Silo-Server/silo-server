@@ -2688,6 +2688,25 @@
       "body_file": "admin_match_search.json"
     },
     {
+      "name": "admin_metadata_items",
+      "operation_id": "listAdminMetadataItems",
+      "scenario": "Metadata Manager rows carry lock and artwork facts with a filter-bound cursor.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/metadata/items?limit=1&filter=locked",
+        "headers": {
+          "Authorization": "Bearer tok-admin"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminMetadataItemCollection",
+      "body_file": "admin_metadata_items.json"
+    },
+    {
       "name": "admin_metadata_translation_cancel",
       "operation_id": "cancelAdminMetadataTranslation",
       "scenario": "Cancellation binds both authorized content and exact job identity.",

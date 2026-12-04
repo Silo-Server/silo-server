@@ -84,8 +84,20 @@ export function createIssueReport(
   return v2("POST /api/v2/issues", { body });
 }
 
-export function addIssueReportComment(id: string, body: string): Promise<IssueActivityEntry> {
-  return v2("POST /api/v2/issues/{id}/comments", { path: { id }, body: { body } });
+/**
+ * Adds a comment. `sharingShown` says the form told the viewer that comments
+ * go to the server's outside issue tracker; without it the comment stays on
+ * the server.
+ */
+export function addIssueReportComment(
+  id: string,
+  body: string,
+  sharingShown = false,
+): Promise<IssueActivityEntry> {
+  return v2("POST /api/v2/issues/{id}/comments", {
+    path: { id },
+    body: sharingShown ? { body, tracker_disclosure_shown: true } : { body },
+  });
 }
 
 /** "It's fixed for me": the answer reads the same whether it resolved or left a note. */

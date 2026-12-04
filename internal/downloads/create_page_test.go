@@ -147,6 +147,37 @@ func TestSeriesPageFollowsTheVersionTemplatePostgres(t *testing.T) {
 	if err != nil || len(page.Items) != 2 || page.Items[0].MediaFileID != 11 || page.Items[1].MediaFileID != 21 {
 		t.Fatalf("template %+v %v", page.Items, err)
 	}
+
+	// When episodes have two versions with the same edition, resolution, HDR
+	// and video codec (a 6 GB remux with a lower ID and a 1 GB encode with a
+	// higher ID), templating on the 1 GB encode picks the 1 GB encode for the
+	// other episode instead of falling back to the lower-ID remux.
+	t.Run("same traits tie-break picks closer bitrate encode over lower-ID remux", func(t *testing.T) {
+		remux := func(id int, ep string) *models.MediaFile {
+			return &models.MediaFile{ID: id, ContentID: "series", EpisodeID: ep, Resolution: "1080p", CodecVideo: "h264", Bitrate: 18000, Duration: 2700, FileSize: 6_000_000_000}
+		}
+		encode := func(id int, ep string) *models.MediaFile {
+			return &models.MediaFile{ID: id, ContentID: "series", EpisodeID: ep, Resolution: "1080p", CodecVideo: "h264", Bitrate: 3000, Duration: 2700, FileSize: 1_000_000_000}
+		}
+		encodeTemplate := encode(31, "ep-1")
+		files.rows = map[string][]*models.MediaFile{
+			"ep-1": {remux(30, "ep-1"), encodeTemplate},
+			"ep-2": {remux(40, "ep-2"), encode(41, "ep-2")},
+		}
+		files.single = encodeTemplate
+		for _, episodeFiles := range files.rows {
+			seedSchemaFiles(t, repo, episodeFiles...)
+		}
+		tieReq := CreateRequest{ContentID: "series", ProfileID: "profile", BatchID: "templated-encode", StrictIdentity: true, VersionTemplateFileID: 31}
+		tiePage, err := svc.CreateSeriesPage(t.Context(), 1, tieReq, new(1), nil, 10, catalog.AccessFilter{})
+		if err != nil || len(tiePage.Items) != 2 || tiePage.Items[0].MediaFileID != 31 || tiePage.Items[1].MediaFileID != 41 {
+			var gotIDs []int
+			for _, it := range tiePage.Items {
+				gotIDs = append(gotIDs, it.MediaFileID)
+			}
+			t.Fatalf("template tie-break file IDs = %v, want [31 41] (err=%v)", gotIDs, err)
+		}
+	})
 }
 
 func TestSeriesPageRejectsAVersionTemplateFromAnotherSeries(t *testing.T) {

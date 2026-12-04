@@ -935,6 +935,16 @@ func VAAPIInitDeviceArgs(alias, device string) []string {
 	return []string{initHWDeviceFlag, "vaapi=" + alias + ":" + device}
 }
 
+// CUDAInitDeviceArgs declares one CUDA device under alias for hardware decode
+// and filter graphs. An empty device selects CUDA's default GPU.
+func CUDAInitDeviceArgs(alias, device string) []string {
+	spec := "cuda=" + alias
+	if trimmed := strings.TrimSpace(device); trimmed != "" {
+		spec += ":" + trimmed
+	}
+	return []string{initHWDeviceFlag, spec}
+}
+
 // VAAPIOpenCLInitArgs declares the OpenCL device a VAAPI graph derives from
 // the VAAPI device alias, when OpenCLToneMaps says the graph needs one.
 func VAAPIOpenCLInitArgs(alias, filter string, kind SourceKind) []string {
