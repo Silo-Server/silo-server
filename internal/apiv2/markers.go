@@ -107,7 +107,7 @@ type FileMarkersOutput struct{ Body FileMarkers }
 // MarkerReset selects the marker kinds a reset hands back to automatic
 // sources.
 type MarkerReset struct {
-	Segments []string `json:"segments,omitempty" minItems:"1" uniqueItems:"true" enum:"intro,credits,recap,preview" doc:"Kinds to reset; omitted resets every kind" example:"[\"intro\"]"`
+	Segments []string `json:"segments,omitempty" minItems:"1" enum:"intro,credits,recap,preview" doc:"Kinds to reset; omitted resets every kind, and a repeated kind is reset once" example:"[\"intro\"]"`
 }
 
 type ResetMarkersInput struct {
@@ -188,7 +188,7 @@ func registerMarkers(reg *Registry) {
 		view, err := reg.deps.Markers.ResetMarkers(handlers.MarkerRequestAuditContext(ctx, in.UserAgent), access, id, segments)
 		return markerOutput(view, err)
 	})
-	capabilities := Operation{Operation: humaOp(http.MethodGet, Prefix+"/markers/capabilities", "getMarkerCapabilities", "playback", "Discover marker editing supported by this build, such as resetting manual markers to automatic. Editing still needs the marker_edit permission."), Class: ClassAuthenticated}
+	capabilities := Operation{Operation: humaOp(http.MethodGet, Prefix+"/markers/capabilities", "getMarkerCapabilities", "playback", "Discover marker editing supported by this build, such as resetting manual markers to automatic. Like the marker writes, it needs the marker_edit permission."), Class: ClassPermissionGated, Permission: policy.PermissionMarkerEdit, HouseholdProfileGate: true}
 	Register(reg, capabilities, func(context.Context, *CapabilityInput) (*MarkerCapabilitiesOutput, error) {
 		return &MarkerCapabilitiesOutput{Body: MarkerCapabilities{ManualReset: true}}, nil
 	})

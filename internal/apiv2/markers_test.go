@@ -55,7 +55,7 @@ func markerResetFixtureCases() []fixtureCase {
 	return []fixtureCase{
 		{name: "reset_file_markers_ok", operationID: "resetFileMarkers", method: http.MethodPost, path: "/api/v2/markers/files/5/reset", body: `{"segments":["intro","credits"]}`, headers: bearer(adminToken), status: http.StatusOK, schema: "#/components/schemas/FileMarkers", assertHeaders: []string{"Content-Type", "Cache-Control"}, scenario: "Synthetic marker projection; the selected kinds lose their manual markers and deletions, and the response is the file's markers right after the reset."},
 		{name: "reset_file_markers_permission_denied", operationID: "resetFileMarkers", method: http.MethodPost, path: "/api/v2/markers/files/5/reset", headers: bearer(memberToken), status: http.StatusForbidden, schema: "#/components/schemas/Problem", assertHeaders: []string{"Content-Type", "Cache-Control"}, scenario: "An account without marker-edit permission cannot reset markers to automatic."},
-		{name: "marker_capabilities", operationID: "getMarkerCapabilities", method: http.MethodGet, path: "/api/v2/markers/capabilities", headers: bearer(memberToken), status: http.StatusOK, schema: "#/components/schemas/MarkerCapabilities", assertHeaders: []string{"Content-Type", "Cache-Control"}, scenario: "Marker capabilities report that manual marker kinds can be reset to automatic."},
+		{name: "marker_capabilities", operationID: "getMarkerCapabilities", method: http.MethodGet, path: "/api/v2/markers/capabilities", headers: bearer(adminToken), status: http.StatusOK, schema: "#/components/schemas/MarkerCapabilities", assertHeaders: []string{"Content-Type", "Cache-Control"}, scenario: "Marker capabilities report that manual marker kinds can be reset to automatic."},
 	}
 }
 
@@ -74,6 +74,7 @@ func TestResetFileMarkersForwardsSegments(t *testing.T) {
 		{"named kinds", `{"segments":["credits"]}`, http.StatusOK, []string{"credits"}},
 		{"absent body", "", http.StatusOK, nil},
 		{"unknown kind", `{"segments":["opening"]}`, http.StatusUnprocessableEntity, nil},
+		{"object kind", `{"segments":[{}]}`, http.StatusUnprocessableEntity, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			markers.resets = nil

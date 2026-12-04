@@ -131,6 +131,7 @@ var householdGatedOperations = []string{
 	"getDirectDownloadProxy",
 	"getFileMarkers",
 	"getItemMarkers",
+	"getMarkerCapabilities",
 	"getStoredSubtitleSync",
 	"getSubtitleAIJob",
 	"getSubtitleSync",
