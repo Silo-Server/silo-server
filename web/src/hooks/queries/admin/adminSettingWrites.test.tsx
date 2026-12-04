@@ -104,7 +104,8 @@ it.each([
         value: JSON.stringify({ fontSize: "large" }),
       });
     });
-    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    // Queued behind the reset: paused, so no PUT can go out until the reset settles.
+    await waitFor(() => expect(result.current.save.isPaused).toBe(true));
     expect(writes).toEqual(["DELETE"]);
 
     await act(async () => {
