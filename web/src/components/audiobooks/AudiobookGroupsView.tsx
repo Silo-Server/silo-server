@@ -222,6 +222,7 @@ export default function AudiobookGroupsView({
     data,
     error,
     fetchNextPage,
+    fetchStatus,
     hasNextPage,
     isError,
     isFetchNextPageError,
@@ -246,9 +247,10 @@ export default function AudiobookGroupsView({
   const refreshFailed = isError && groups.length > 0;
   // After a later page fails, the sentinel would observe again and refetch it
   // at once, over and over while it stays in view. Wait for Try again instead.
-  // Hold paging during any fetch, too: a background refetch clears the failed
-  // page's flag while it runs, and a page load started then would cancel it.
-  const canLoadNextPage = Boolean(hasNextPage) && !isFetching && !isFetchNextPageError;
+  // Hold paging until no fetch is running or paused, too: a background refetch
+  // clears the failed page's flag while it runs, and a page load started then
+  // would cancel it.
+  const canLoadNextPage = Boolean(hasNextPage) && fetchStatus === "idle" && !isFetchNextPageError;
   const loadNextPage = useCallback(() => {
     if (canLoadNextPage) {
       void fetchNextPage();
