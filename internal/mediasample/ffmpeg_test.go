@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -94,10 +95,6 @@ func TestRunSheetsRejectsPrematureEOFWithRealFFmpeg(t *testing.T) {
 // (issue 5829). Each sample's keyframe is intact and must decode.
 func TestRunSheetsReadsPastDamagedH264PacketsInAnMP4(t *testing.T) {
 	ffmpeg, _ := realFFmpeg(t)
-	ffprobe, err := exec.LookPath("ffprobe")
-	if err != nil {
-		t.Skip("ffprobe is not installed")
-	}
 	clip := filepath.Join(t.TempDir(), "clip.mp4")
 	if output, err := exec.Command(ffmpeg, "-hide_banner", "-loglevel", "error",
 		"-f", "lavfi", "-i", "testsrc2=duration=100:size=128x72:rate=30",
@@ -105,36 +102,11 @@ func TestRunSheetsReadsPastDamagedH264PacketsInAnMP4(t *testing.T) {
 		"-x264-params", "keyint=30:min-keyint=30:scenecut=0:bframes=0", "-an", clip).CombinedOutput(); err != nil {
 		t.Skipf("cannot generate the clip: %v: %s", err, output)
 	}
-	output, err := exec.Command(ffprobe, "-v", "error", "-select_streams", "v:0",
-		"-show_entries", "packet=pts_time,pos,flags", "-of", "csv=p=0", clip).Output()
-	if err != nil {
-		t.Fatalf("probe packets: %v", err)
-	}
-	file, err := os.OpenFile(clip, os.O_RDWR, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
 	// The packets 0.1 s into the 25 s and 85 s samples' stretches.
-	damage := map[string]bool{"25.100000": true, "85.100000": true}
-	for line := range strings.SplitSeq(strings.TrimSpace(string(output)), "\n") {
-		fields := strings.Split(line, ",")
-		if len(fields) < 3 || !damage[fields[0]] || strings.Contains(fields[2], "K") {
-			continue
-		}
-		offset, err := strconv.ParseInt(fields[1], 10, 64)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := file.WriteAt([]byte{0x01, 0x4d, 0x00, 0x1f}, offset); err != nil {
-			t.Fatal(err)
-		}
-		delete(damage, fields[0])
-	}
-	if err := file.Close(); err != nil {
-		t.Fatal(err)
-	}
-	if len(damage) > 0 {
-		t.Fatalf("no non-keyframe packet to damage at %v", damage)
+	if damaged := damageNonKeyframes(t, clip, func(pts float64) bool {
+		return math.Abs(pts-25.1) < 0.005 || math.Abs(pts-85.1) < 0.005
+	}); damaged != 2 {
+		t.Fatalf("damaged %d packets, want the 2 at 25.1 s and 85.1 s", damaged)
 	}
 
 	req := Request{Input: clip, Samples: &Samples{Seconds: secondsFrom(5, 10, 10)},
@@ -157,10 +129,6 @@ func TestRunSheetsReadsPastDamagedH264PacketsInAnMP4(t *testing.T) {
 // although every keyframe decodes (issue 5558).
 func TestRunKeyframesOnlyWindowToleratesDamagedNonKeyframes(t *testing.T) {
 	ffmpeg, _ := realFFmpeg(t)
-	ffprobe, err := exec.LookPath("ffprobe")
-	if err != nil {
-		t.Skip("ffprobe is not installed")
-	}
 	clip := filepath.Join(t.TempDir(), "clip.mp4")
 	if output, err := exec.Command(ffmpeg, "-hide_banner", "-loglevel", "error",
 		"-f", "lavfi", "-i", "testsrc2=duration=40:size=128x72:rate=24",
@@ -170,33 +138,7 @@ func TestRunKeyframesOnlyWindowToleratesDamagedNonKeyframes(t *testing.T) {
 		"-c:a", "aac", clip).CombinedOutput(); err != nil {
 		t.Skipf("cannot generate the clip: %v: %s", err, output)
 	}
-	output, err := exec.Command(ffprobe, "-v", "error", "-select_streams", "v:0",
-		"-show_entries", "packet=pos,flags", "-of", "csv=p=0", clip).Output()
-	if err != nil {
-		t.Fatalf("probe packets: %v", err)
-	}
-	file, err := os.OpenFile(clip, os.O_RDWR, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	damaged := 0
-	for line := range strings.SplitSeq(strings.TrimSpace(string(output)), "\n") {
-		pos, flags, _ := strings.Cut(line, ",")
-		offset, err := strconv.ParseInt(pos, 10, 64)
-		if err != nil || strings.Contains(flags, "K") {
-			continue
-		}
-		// An MP4 packet starts with its first NAL unit's length; one past
-		// the packet's size makes the decoder reject the packet.
-		if _, err := file.WriteAt([]byte{0x60, 0x09, 0xfa, 0x02}, offset); err != nil {
-			t.Fatal(err)
-		}
-		damaged++
-	}
-	if err := file.Close(); err != nil {
-		t.Fatal(err)
-	}
-	if damaged == 0 {
+	if damageNonKeyframes(t, clip, func(float64) bool { return true }) == 0 {
 		t.Fatal("no non-keyframe packet to damage")
 	}
 
@@ -212,4 +154,48 @@ func TestRunKeyframesOnlyWindowToleratesDamagedNonKeyframes(t *testing.T) {
 	if len(result.Frames) != 6 {
 		t.Fatalf("decoded %d keyframes, want the window's 6", len(result.Frames))
 	}
+}
+
+// damageNonKeyframes overwrites the first NAL unit length of each video
+// non-keyframe packet of the MP4 at clip whose presentation time pick
+// accepts, and returns how many it damaged. An MP4 packet starts with that
+// length; one far past the packet's size makes the packet malformed.
+func damageNonKeyframes(t *testing.T, clip string, pick func(pts float64) bool) int {
+	t.Helper()
+	ffprobe, err := exec.LookPath("ffprobe")
+	if err != nil {
+		t.Skip("ffprobe is not installed")
+	}
+	output, err := exec.Command(ffprobe, "-v", "error", "-select_streams", "v:0",
+		"-show_entries", "packet=pts_time,pos,flags", "-of", "csv=p=0", clip).Output()
+	if err != nil {
+		t.Fatalf("probe packets: %v", err)
+	}
+	file, err := os.OpenFile(clip, os.O_RDWR, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	damaged := 0
+	for line := range strings.SplitSeq(strings.TrimSpace(string(output)), "\n") {
+		fields := strings.Split(line, ",")
+		if len(fields) < 3 || strings.Contains(fields[2], "K") {
+			continue
+		}
+		pts, err := strconv.ParseFloat(fields[0], 64)
+		if err != nil || !pick(pts) {
+			continue
+		}
+		offset, err := strconv.ParseInt(fields[1], 10, 64)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := file.WriteAt([]byte{0x01, 0x4d, 0x00, 0x1f}, offset); err != nil {
+			t.Fatal(err)
+		}
+		damaged++
+	}
+	if err := file.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return damaged
 }

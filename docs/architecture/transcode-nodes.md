@@ -1182,7 +1182,7 @@ recorded reason.
 Trickplay sampling reads its input through an ffconcat list on stdin
 ([media sampling](media-sampling.md)), which the argv guard cannot see. With a
 relayed input the list opens with `-protocol_whitelist http,tcp,pipe
--format_whitelist concat -f concat -safe 0`, and each entry names the bare URL
+-format_whitelist concat -f concat -safe 0 -auto_convert 0`, and each entry names the bare URL
 followed by `option protocol_whitelist http,tcp`, `option http_proxy direct`
 (an ffconcat option cannot be empty, and FFmpeg uses a proxy only for a value
 starting with `http://`) and `option format_whitelist` of the admitted
