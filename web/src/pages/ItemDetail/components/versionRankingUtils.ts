@@ -173,6 +173,15 @@ export function playbackEditions(
   variants?: PlaybackVariant[],
 ): PlaybackEdition[] {
   const editions = new Map<string, PlaybackEdition>();
+  const serverIndex = new Map<number, number>();
+  versions.forEach((version, index) => {
+    if (!serverIndex.has(version.file_id)) {
+      serverIndex.set(version.file_id, index);
+    }
+  });
+  const byServerOrder = (a: FileVersion, b: FileVersion): number =>
+    (serverIndex.get(a.file_id) ?? Number.MAX_SAFE_INTEGER) -
+    (serverIndex.get(b.file_id) ?? Number.MAX_SAFE_INTEGER);
   const add = (key: string, raw: string | undefined, first: FileVersion[], all: FileVersion[]) => {
     const edition = editions.get(key) ?? { key, raw, versions: [], allVersions: [] };
     edition.versions.push(...first);
@@ -189,6 +198,17 @@ export function playbackEditions(
         parts[0].versions,
         parts.flatMap((p) => p.versions),
       );
+    }
+    // When multiple presentations share one edition (e.g., multipart plus a
+    // single file), restore the server's top-level `versions` order across the
+    // merged list without re-ranking on the client.
+    for (const edition of editions.values()) {
+      if (edition.versions.length > 1) {
+        edition.versions.sort(byServerOrder);
+      }
+      if (edition.allVersions.length > 1) {
+        edition.allVersions.sort(byServerOrder);
+      }
     }
   } else {
     for (const version of versions) {

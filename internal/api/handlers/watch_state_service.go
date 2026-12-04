@@ -49,6 +49,10 @@ func (h *ItemsHandler) WatchDetail(ctx context.Context, userID int, profileID, c
 		applyEffectiveEditionPreference(detail.UserData, &detail.EffectiveVersionEditionKey)
 		projectEditionPreference(detail.EditionAliases, detail.UserData, &detail.EffectiveVersionEditionKey)
 		catalog.OrderPlaybackVariants(detail.PlaybackVariants, filter.SelectedFileID, detail.EffectiveVersionEditionKey, detail.UserData)
+		detail.Intro, detail.Credits, detail.Recap, detail.Preview = catalog.SelectPlaybackMarkers(
+			detail.Versions, detail.PlaybackVariants, filter.SelectedFileID,
+			detail.Intro, detail.Credits, detail.Recap, detail.Preview,
+		)
 	}
 	if detail.Type == itemTypeMovie || detail.Type == itemTypeEpisode {
 		h.populateWatchMarkers(ctx, detail, filter.SelectedFileID)

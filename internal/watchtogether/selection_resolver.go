@@ -57,11 +57,12 @@ func (r *CatalogSelectionResolver) ResolveSelection(
 	return resolved, nil
 }
 
-// A room has one source timeline. Follow the catalog's canonical edition order
-// (detail.PlaybackVariants[0]) and pick the highest-quality readable version of
-// its first presentation part without a room-specific ceiling. Each viewer's
-// playback planner applies device capabilities and server policy to that
-// source, including 4K transcoding and tone mapping when available.
+// A room has one source timeline. Follow the catalog's viewer-agnostic
+// canonical edition order (detail.PlaybackVariants[0]) and pick the
+// highest-quality readable version of its first presentation part without a
+// room-specific ceiling. Each viewer's playback planner applies device
+// capabilities and server policy to that source, including 4K transcoding and
+// tone mapping when available.
 func preferredRoomVersion(detail *catalog.WatchDetail) catalog.FileVersion {
 	if best, ok := preferredVariantRoomVersion(detail.PlaybackVariants); ok {
 		return best

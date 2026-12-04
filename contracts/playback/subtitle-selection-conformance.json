@@ -70,7 +70,13 @@
       "audio_language": "ja",
       "tracks": [
         { "index": 0, "language": "en", "codec": "srt", "source": "embedded", "forced": true },
-        { "index": 1, "language": "en", "codec": "srt", "source": "embedded", "hearing_impaired": true },
+        {
+          "index": 1,
+          "language": "en",
+          "codec": "srt",
+          "source": "embedded",
+          "hearing_impaired": true
+        },
         { "index": 2, "language": "en", "codec": "srt", "source": "external" },
         { "index": 3, "language": "en", "codec": "srt", "source": "embedded" }
       ],
@@ -83,7 +89,13 @@
       "show_forced": false,
       "audio_language": "ja",
       "tracks": [
-        { "index": 0, "language": "en", "codec": "dvd_subtitle", "source": "embedded", "burn_in": true },
+        {
+          "index": 0,
+          "language": "en",
+          "codec": "dvd_subtitle",
+          "source": "embedded",
+          "burn_in": true
+        },
         { "index": 1, "language": "en", "codec": "srt", "source": "external", "burn_in": false }
       ],
       "expected_index": 1
@@ -128,7 +140,14 @@
       },
       "tracks": [
         { "index": 0, "language": "en", "codec": "srt", "source": "embedded", "title": "English" },
-        { "index": 1, "language": "en", "codec": "srt", "source": "embedded", "title": "English (SDH)", "hearing_impaired": true }
+        {
+          "index": 1,
+          "language": "en",
+          "codec": "srt",
+          "source": "embedded",
+          "title": "English (SDH)",
+          "hearing_impaired": true
+        }
       ],
       "expected_index": 1
     },
@@ -148,7 +167,14 @@
       },
       "tracks": [
         { "index": 0, "language": "en", "codec": "srt", "source": "embedded", "title": "English" },
-        { "index": 1, "language": "en", "codec": "srt", "source": "embedded", "title": "English (SDH)", "hearing_impaired": true }
+        {
+          "index": 1,
+          "language": "en",
+          "codec": "srt",
+          "source": "embedded",
+          "title": "English (SDH)",
+          "hearing_impaired": true
+        }
       ],
       "expected_index": 1
     },
@@ -172,8 +198,37 @@
       "show_forced": false,
       "audio_language": "ja",
       "tracks": [
-        { "index": 0, "language": "en", "codec": "arib_caption", "source": "embedded", "unplayable": true },
+        {
+          "index": 0,
+          "language": "en",
+          "codec": "arib_caption",
+          "source": "embedded",
+          "unplayable": true
+        },
         { "index": 1, "language": "en", "codec": "srt", "source": "external" }
+      ],
+      "expected_index": 1
+    },
+    {
+      "name": "auto_no_preferred_match_ignores_unrelated_forced_track",
+      "mode": "auto",
+      "preferred_language": "es",
+      "show_forced": true,
+      "audio_language": "ja",
+      "tracks": [
+        { "index": 0, "language": "en", "codec": "srt", "source": "embedded", "forced": true }
+      ],
+      "expected_index": null
+    },
+    {
+      "name": "auto_no_preferred_match_keeps_audio_language_forced_track",
+      "mode": "auto",
+      "preferred_language": "en",
+      "show_forced": true,
+      "audio_language": "de",
+      "tracks": [
+        { "index": 0, "language": "fr", "codec": "srt", "source": "embedded", "forced": true },
+        { "index": 1, "language": "de", "codec": "srt", "source": "embedded", "forced": true }
       ],
       "expected_index": 1
     }

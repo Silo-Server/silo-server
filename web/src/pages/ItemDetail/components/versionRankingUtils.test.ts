@@ -74,4 +74,53 @@ describe("selectDefaultPlaybackVariantVersion follows server authority", () => {
       "",
     ]);
   });
+
+  it("preserves server versions order when multiple presentations merge into one edition", () => {
+    const uhdPart1 = makeVersion({
+      file_id: 101,
+      resolution: "2160p",
+      edition_key: "theatrical",
+      edition_raw: "Theatrical",
+      part_index: 1,
+      part_count: 2,
+    });
+    const sdPart1 = makeVersion({
+      file_id: 103,
+      resolution: "720p",
+      edition_key: "theatrical",
+      edition_raw: "Theatrical",
+      part_index: 1,
+      part_count: 2,
+    });
+    const hdSingle = makeVersion({
+      file_id: 102,
+      resolution: "1080p",
+      edition_key: "theatrical",
+      edition_raw: "Theatrical",
+    });
+
+    const variants: PlaybackVariant[] = [
+      {
+        variant_id: "theatrical|multipart|disc",
+        edition_key: "theatrical",
+        edition_raw: "Theatrical",
+        presentation_kind: "multipart",
+        part_count: 2,
+        default_file_id: uhdPart1.file_id,
+        parts: [
+          {
+            part_index: 1,
+            default_file_id: uhdPart1.file_id,
+            versions: [uhdPart1, sdPart1],
+          },
+        ],
+      },
+      variant("theatrical", "Theatrical", [hdSingle]),
+    ];
+
+    const editions = playbackEditions([uhdPart1, hdSingle, sdPart1], variants);
+    expect(editions).toHaveLength(1);
+    expect(editions[0]?.versions.map((v) => v.file_id)).toEqual([101, 102, 103]);
+    expect(selectDefaultVersion(editions[0]?.versions ?? [], "1080p")?.file_id).toBe(102);
+  });
 });

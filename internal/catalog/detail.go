@@ -4876,20 +4876,36 @@ func (s *DetailService) buildPlaybackInfoWith(
 		}
 	}
 	OrderPlaybackVariants(variants, filter.SelectedFileID, nil, nil)
-	selectedVersionExists := playbackVersionExists(versions, filter.SelectedFileID)
+	intro, credits, recap, preview := SelectPlaybackMarkers(
+		versions, variants, filter.SelectedFileID,
+		firstIntro, firstCredits, firstRecap, firstPreview,
+	)
+
+	return versions, variants, subtitles, intro, credits, recap, preview
+}
+
+// SelectPlaybackMarkers picks the top-level intro, credits, recap, and preview
+// markers matching the currently ordered playback variants (or selectedFileID
+// when explicitly requested). When no ordered variant carries a marker and no
+// valid selectedFileID is pinned, it falls back to the supplied fallback markers.
+func SelectPlaybackMarkers(
+	versions []FileVersion,
+	variants []PlaybackVariant,
+	selectedFileID int,
+	fallbackIntro, fallbackCredits, fallbackRecap, fallbackPreview *Marker,
+) (intro, credits, recap, preview *Marker) {
+	selectedVersionExists := playbackVersionExists(versions, selectedFileID)
 	pick := func(field func(v FileVersion) *Marker, fallback *Marker) *Marker {
-		m := selectedPlaybackMarker(versions, variants, filter.SelectedFileID, field)
+		m := selectedPlaybackMarker(versions, variants, selectedFileID, field)
 		if m == nil && !selectedVersionExists {
 			return fallback
 		}
 		return m
 	}
-	intro := pick(func(v FileVersion) *Marker { return v.Intro }, firstIntro)
-	credits := pick(func(v FileVersion) *Marker { return v.Credits }, firstCredits)
-	recap := pick(func(v FileVersion) *Marker { return v.Recap }, firstRecap)
-	preview := pick(func(v FileVersion) *Marker { return v.Preview }, firstPreview)
-
-	return versions, variants, subtitles, intro, credits, recap, preview
+	return pick(func(v FileVersion) *Marker { return v.Intro }, fallbackIntro),
+		pick(func(v FileVersion) *Marker { return v.Credits }, fallbackCredits),
+		pick(func(v FileVersion) *Marker { return v.Recap }, fallbackRecap),
+		pick(func(v FileVersion) *Marker { return v.Preview }, fallbackPreview)
 }
 
 func playbackVersionExists(versions []FileVersion, selectedFileID int) bool {

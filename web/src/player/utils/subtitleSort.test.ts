@@ -29,10 +29,7 @@ interface ConformanceCase {
   expected_index: number | null;
 }
 
-const fixturePath = resolve(
-  __dirname,
-  "../../../../contracts/playback/subtitle-selection-conformance.json",
-);
+const fixturePath = resolve(__dirname, "./subtitleSelectionConformance.json");
 const fixture = JSON.parse(readFileSync(fixturePath, "utf8")) as { cases: ConformanceCase[] };
 
 describe("resolveSubtitleAutoSelect conformance", () => {

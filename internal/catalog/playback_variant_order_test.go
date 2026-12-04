@@ -1,6 +1,11 @@
 package catalog
 
-import "testing"
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"testing"
+)
 
 func TestOrderPlaybackVariants(t *testing.T) {
 	variant := func(key, raw string, fileID int, res string, hdr bool) PlaybackVariant {
@@ -97,4 +102,68 @@ func TestOrderPlaybackVariants(t *testing.T) {
 			t.Fatalf("variants[0].EditionKey = %q, want theatrical", variants[0].EditionKey)
 		}
 	})
+}
+
+func TestSelectPlaybackMarkers(t *testing.T) {
+	theatricalIntro := &Marker{Start: 10, End: 40}
+	extendedIntro := &Marker{Start: 25, End: 95}
+	theatricalCredits := &Marker{Start: 5000, End: 5200}
+	extendedCredits := &Marker{Start: 6100, End: 6400}
+
+	versions := []FileVersion{
+		{FileID: 10, EditionKey: "theatrical", Resolution: "1080p", Intro: theatricalIntro, Credits: theatricalCredits},
+		{FileID: 20, EditionKey: "extended", Resolution: "2160p", Intro: extendedIntro, Credits: extendedCredits},
+	}
+	variants := []PlaybackVariant{
+		{
+			VariantID:     "theatrical||",
+			EditionKey:    "theatrical",
+			DefaultFileID: 10,
+			Parts:         []PlaybackVariantPart{{PartIndex: 1, DefaultFileID: 10, Versions: versions[:1]}},
+		},
+		{
+			VariantID:     "extended||",
+			EditionKey:    "extended",
+			DefaultFileID: 20,
+			Parts:         []PlaybackVariantPart{{PartIndex: 1, DefaultFileID: 20, Versions: versions[1:]}},
+		},
+	}
+
+	// Viewer remembered the extended edition: after OrderPlaybackVariants
+	// promotes extended to index 0, SelectPlaybackMarkers must refresh top-level
+	// markers to match the extended edition's default file.
+	OrderPlaybackVariants(variants, 0, stringPtr("extended"), nil)
+	intro, credits, _, _ := SelectPlaybackMarkers(versions, variants, 0, theatricalIntro, theatricalCredits, nil, nil)
+	if intro == nil || intro.Start != extendedIntro.Start || intro.End != extendedIntro.End {
+		t.Fatalf("intro = %+v, want extended intro %+v", intro, extendedIntro)
+	}
+	if credits == nil || credits.Start != extendedCredits.Start || credits.End != extendedCredits.End {
+		t.Fatalf("credits = %+v, want extended credits %+v", credits, extendedCredits)
+	}
+
+	// Explicit selectedFileID overrides the promoted variant's markers.
+	intro, credits, _, _ = SelectPlaybackMarkers(versions, variants, 10, extendedIntro, extendedCredits, nil, nil)
+	if intro == nil || intro.Start != theatricalIntro.Start {
+		t.Fatalf("explicit file intro = %+v, want theatrical intro %+v", intro, theatricalIntro)
+	}
+	if credits == nil || credits.Start != theatricalCredits.Start {
+		t.Fatalf("explicit file credits = %+v, want theatrical credits %+v", credits, theatricalCredits)
+	}
+}
+
+func TestWebSubtitleConformanceCopyMatchesContract(t *testing.T) {
+	contractPath := filepath.Join("..", "..", "contracts", "playback", "subtitle-selection-conformance.json")
+	webCopyPath := filepath.Join("..", "..", "web", "src", "player", "utils", "subtitleSelectionConformance.json")
+
+	want, err := os.ReadFile(contractPath)
+	if err != nil {
+		t.Fatalf("read contract fixture: %v", err)
+	}
+	got, err := os.ReadFile(webCopyPath)
+	if err != nil {
+		t.Fatalf("read web fixture copy: %v", err)
+	}
+	if !bytes.Equal(want, got) {
+		t.Fatalf("%s differs from %s; copy the contract fixture to keep sparse Web CI in sync", webCopyPath, contractPath)
+	}
 }

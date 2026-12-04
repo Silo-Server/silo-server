@@ -252,19 +252,7 @@ export function resolveSubtitleAutoSelect(options: SubtitleAutoSelectOptions): n
         signature,
       );
       if (match >= 0) return match;
-      if (showForcedSubtitles) {
-        const anyForced = playable.filter((track) => track.forced);
-        if (anyForced.length > 0) {
-          let best = anyForced[0]!;
-          for (const candidate of anyForced.slice(1)) {
-            if (trackPriority(candidate) < trackPriority(best)) {
-              best = candidate;
-            }
-          }
-          return best.index;
-        }
-      }
-      return null;
+      return forcedForAudio();
     }
 
     default:
