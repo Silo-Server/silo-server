@@ -1,0 +1,49 @@
+{
+  "protocol_version": 3,
+  "installation_id": "${installation_id}",
+  "client_features": [],
+  "file_id": "${SILO_BENCH_FILE_ID}",
+  "profile_id": "${SILO_BENCH_PROFILE_ID}",
+  "playback_attempt_id": "bench-replan-${run}-${worker}",
+  "quality_preference": "auto",
+  "subtitle_fidelity_preference": "compatible",
+  "client_capabilities": {
+    "video_evidence": "declared",
+    "audio_evidence": "declared",
+    "codecs_video": ["h264", "hevc"],
+    "codecs_video_hardware": ["h264", "hevc"],
+    "codecs_audio": ["aac", "eac3"],
+    "containers": ["mp4", "fmp4"],
+    "max_resolution": "1080p",
+    "hdr": false
+  },
+  "client_playback_context": {
+    "protocol_version": 3,
+    "form_factor": "phone",
+    "app_version": "bench",
+    "device": { "platform": "ios", "model": "bench" },
+    "output": {},
+    "deliveries": {
+      "hls": {
+        "enabled": true,
+        "supported_on_device": true,
+        "containers": ["mp4", "fmp4"],
+        "video_codecs": ["h264", "hevc"],
+        "audio_decode_codecs": ["aac", "eac3"],
+        "audio_passthrough_codecs": [],
+        "subtitles": {
+          "embedded_text": true,
+          "sidecar_text": true,
+          "ass_styling": false,
+          "embedded_bitmap": false,
+          "sidecar_bitmap": false,
+          "font_attachments": false
+        },
+        "features": [],
+        "auth_header_refresh": false,
+        "validated_claims": [],
+        "transformations": []
+      }
+    }
+  }
+}

@@ -45,7 +45,7 @@ import {
   useAdminIssueAction,
   useDeleteAdminIssue,
 } from "@/hooks/queries/admin/issues";
-import { numberText, useT, type Translate } from "@/i18n";
+import { numberText, useT, type MessageKey, type Translate } from "@/i18n";
 import { formatDateTime } from "@/lib/datetime";
 import { formatSessionSubtitle } from "@/lib/mediaFormat";
 import {
@@ -509,6 +509,14 @@ function ReportCard({ report, onReply }: { report: AdminIssueReport; onReply: ()
   );
 }
 
+/** Whether a comment shared with the tracker reached it. */
+const RELAY_STATE_LABELS = {
+  pending: "web.admin.issues.relay.pending",
+  sent: "web.admin.issues.relay.sent",
+  failed: "web.admin.issues.relay.failed",
+  canceled: "web.admin.issues.relay.canceled",
+} as const satisfies Record<NonNullable<AdminIssueActivity["relay_state"]>, MessageKey>;
+
 function activityAuthor(
   t: Translate,
   entry: AdminIssueActivity,
@@ -524,7 +532,7 @@ function activityAuthor(
     case "admin":
       return entry.author_name || t("web.issues.activity.author.admin");
     case "tracker":
-      return t("web.admin.issues.activity.tracker");
+      return entry.author_name || t("web.admin.issues.activity.tracker");
     default:
       return t("web.issues.activity.author.system");
   }
@@ -571,6 +579,11 @@ function ActivityItem({
         <Badge variant="outline" className="text-[0.625rem]">
           {audienceLabel(t, entry, reporterName)}
         </Badge>
+        {entry.relay_state ? (
+          <Badge variant="secondary" className="text-[0.625rem]">
+            {t(RELAY_STATE_LABELS[entry.relay_state])}
+          </Badge>
+        ) : null}
       </div>
       {entry.kind === "status" ? (
         <p className="text-sm font-medium">{issueStatusChangeText(entry.status_to)}</p>

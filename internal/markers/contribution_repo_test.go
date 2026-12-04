@@ -91,7 +91,7 @@ func (f contributionStoreFixture) row(fileID int, hash string) ContributionRow {
 		MediaFileID:      fileID,
 		Provider:         f.provider,
 		SegmentKind:      "intro",
-		Source:           "manual",
+		Source:           models.MarkerSourceScanner,
 		SubmittedStartMs: &start,
 		SubmittedEndMs:   &end,
 		VideoDurationMs:  &duration,
@@ -275,8 +275,8 @@ func TestContributionStoreCandidatesApplyEachProvidersRules(t *testing.T) {
 		}
 		if err := fixture.pool.QueryRow(ctx, `
 			INSERT INTO media_files (media_folder_id, file_path, episode_id, intro_start, intro_end,
-			                         intro_markers_source, intro_markers_confidence)
-			VALUES ($1, $2, $3, 0, 60, 'scanner', $4)
+			                         intro_markers_source, intro_markers_confidence, intro_markers_algorithm)
+			VALUES ($1, $2, $3, 0, 60, 'scanner', $4, 'chromaprint:v5')
 			RETURNING id`, fixture.folderID, fmt.Sprintf("/claim-test/%d-rules-%d.mkv", fixture.suffix, i),
 			seriesID+"-e1", sd.confidence).Scan(&fileIDs[i]); err != nil {
 			t.Fatalf("seed candidate file: %v", err)
@@ -330,8 +330,8 @@ func TestContributionStoreCandidatesApplyEachProvidersRules(t *testing.T) {
 			t.Fatalf("seed claim = (%v, %v)", ok, err)
 		}
 	}
-	claim(needsTMDB.Provider, fileIDs[1], "episode|tmdb:1396|1|1")
-	claim(strictTVDB.Provider, fileIDs[0], "episode|tvdb:81189|1|1")
+	claim(needsTMDB.Provider, fileIDs[1], "episode|tmdb:1396|1|1|chromaprint:v5")
+	claim(strictTVDB.Provider, fileIDs[0], "episode|tvdb:81189|1|1|chromaprint:v5")
 	if got := candidates(needsTMDB, strictTVDB); len(got) != 0 {
 		t.Fatalf("candidates after both claims = %v, want none", got)
 	}
@@ -427,28 +427,44 @@ func TestContributionStoreAmendResubmitsChangedMarkers(t *testing.T) {
 		if !candidate(amend.id) || candidate(once.id) {
 			t.Fatalf("after %s, want a candidate for the amend provider only", what)
 		}
-		n := len(amend.submitted)
+		n, unchanged := len(amend.submitted), len(once.submitted)
 		contribute()
-		if len(amend.submitted) != n+1 || !sent(amend.submitted[n]) || len(once.submitted) != 1 {
-			t.Fatalf("submissions after %s: amend %d, once %d; want %d with the change sent, and 1", what, len(amend.submitted), len(once.submitted), n+1)
+		if len(amend.submitted) != n+1 || !sent(amend.submitted[n]) || len(once.submitted) != unchanged {
+			t.Fatalf("submissions after %s: amend %d, once %d; want %d with the change sent, and the provider without amend untouched",
+				what, len(amend.submitted), len(once.submitted), n+1)
 		}
 		if candidate(amend.id) {
 			t.Fatalf("after %s, the resent marker is still a candidate", what)
 		}
 	}
-	resent("a new detection version", func() {
-		stale := *file
-		file.IntroMarkersAlgorithm = strPtr("chapter:silence:v2")
-		fixture.exec(t, `UPDATE media_files SET intro_markers_algorithm = $2 WHERE id = $1`, file.ID, *file.IntroMarkersAlgorithm)
-		// A payload with the same times but a version the file no longer
-		// holds, as from a run that read the file earlier, must not take the
-		// target.
-		stale.IntroMarkersAlgorithm = strPtr("chapter:silence:v0")
-		outcomes, err := svc.ContributeFile(ctx, &stale, ContributeOptions{Auto: true, Provider: amend.id})
-		if err != nil || len(outcomes) != 1 || outcomes[0].Reason != contributionSupersededReason || len(amend.submitted) != 1 {
-			t.Fatalf("stale detection version: outcomes %+v, err %v; want a superseded skip", outcomes, err)
-		}
-	}, func(req SubmissionRequest) bool { return req.Algorithm == "chapter:silence:v2" })
+	// A new detection version carries new timings, so both providers are owed
+	// it: the amend provider as a correction, and the one without amend as a
+	// submission it has not seen.
+	stale := *file
+	file.IntroMarkersAlgorithm = strPtr("chapter:silence:v2")
+	detectIntro()
+	if !candidate(amend.id) || !candidate(once.id) {
+		t.Fatal("after a new detection version, want both providers offered the file")
+	}
+	// A payload with the same times but a version the file no longer holds, as
+	// from a run that read the file earlier, must take neither target.
+	stale.IntroMarkersAlgorithm = strPtr("chapter:silence:v0")
+	if outcomes, err := svc.ContributeFile(ctx, &stale, ContributeOptions{Auto: true}); err != nil ||
+		len(outcomes) != 2 || outcomes[0].Reason != contributionSupersededReason ||
+		outcomes[1].Reason != contributionSupersededReason ||
+		len(amend.submitted) != 1 || len(once.submitted) != 1 {
+		t.Fatalf("stale detection version: outcomes %+v, err %v; want a superseded skip from both", outcomes, err)
+	}
+	contribute()
+	if len(amend.submitted) != 2 || amend.submitted[1].Algorithm != "chapter:silence:v2" ||
+		len(once.submitted) != 2 || once.submitted[1].Algorithm != "chapter:silence:v2" {
+		t.Fatalf("submissions after a new detection version: amend %d, once %d; want the new version from both",
+			len(amend.submitted), len(once.submitted))
+	}
+	if candidate(amend.id) || candidate(once.id) {
+		t.Fatal("the new detection version is still a candidate after both providers took it")
+	}
+
 	// A corrected episode ID can name another episode at the provider.
 	resent("an episode ID correction", func() {
 		fixture.exec(t, `UPDATE episodes SET tvdb_id = '349232' WHERE content_id = $1`, file.EpisodeID)
@@ -874,5 +890,475 @@ func TestContributionStoreAmendSendsAnUnsentManualCorrection(t *testing.T) {
 				t.Fatalf("a withheld save was submitted: %d submissions, want %d", len(m.sub.submitted), sent)
 			}
 		})
+	}
+}
+
+// failedManual drives one provider that takes manual markers and supports no
+// amend, over the files a test seeds and the resend pass's candidates.
+type failedManual struct {
+	t       *testing.T
+	fixture contributionStoreFixture
+	sub     *fakeSubmitter
+	svc     *ContributionService
+}
+
+func newFailedManual(t *testing.T) *failedManual {
+	t.Helper()
+	fixture := newContributionStoreFixture(t)
+	sub := &fakeSubmitter{id: fixture.provider}
+	reg := NewRegistry(nil)
+	_ = reg.Register(sub)
+	svc := NewContributionService(reg, NewDBExternalIDResolver(fixture.pool),
+		fakeConfig{sub.id: {Provider: sub.id, ContributeEnabled: true}}, fixture.store, nil)
+	return &failedManual{t: t, fixture: fixture, sub: sub, svc: svc}
+}
+
+// save stores a manual marker of kind and returns the file as a run that read
+// it now would hold it.
+func (m *failedManual) save(file *models.MediaFile, kind MarkerKind, start, end float64) *models.MediaFile {
+	m.t.Helper()
+	ctx := context.Background()
+	name := markerKindName(kind)
+	if _, err := m.fixture.pool.Exec(ctx, fmt.Sprintf(`
+		UPDATE media_files SET %[1]s_start = $2, %[1]s_end = $3, %[1]s_markers_source = 'manual',
+		       %[1]s_markers_confidence = 1, %[1]s_markers_algorithm = $4
+		WHERE id = $1`, name), file.ID, start, end, ManualAlgorithm); err != nil {
+		m.t.Fatalf("save %s: %v", name, err)
+	}
+	saved := *file
+	saved.Duration = 1800
+	source, algorithm, confidence := models.MarkerSourceManual, ManualAlgorithm, 1.0
+	for _, seg := range []struct {
+		kind              MarkerKind
+		start, end        **float64
+		source, algorithm **string
+		confidence        **float64
+	}{
+		{MarkerKindIntro, &saved.IntroStart, &saved.IntroEnd, &saved.IntroMarkersSource, &saved.IntroMarkersAlgorithm, &saved.IntroMarkersConfidence},
+		{MarkerKindCredits, &saved.CreditsStart, &saved.CreditsEnd, &saved.CreditsMarkersSource, &saved.CreditsMarkersAlgorithm, &saved.CreditsMarkersConfidence},
+		{MarkerKindRecap, &saved.RecapStart, &saved.RecapEnd, &saved.RecapMarkersSource, &saved.RecapMarkersAlgorithm, &saved.RecapMarkersConfidence},
+		{MarkerKindPreview, &saved.PreviewStart, &saved.PreviewEnd, &saved.PreviewMarkersSource, &saved.PreviewMarkersAlgorithm, &saved.PreviewMarkersConfidence},
+	} {
+		if seg.kind == kind {
+			*seg.start, *seg.end, *seg.source, *seg.algorithm, *seg.confidence = floatPtr(start), floatPtr(end), &source, &algorithm, floatPtr(confidence)
+		}
+	}
+	return &saved
+}
+
+// down makes the provider refuse a submission retryably.
+func (m *failedManual) down() {
+	m.sub.err = errors.New("introdb: submit HTTP 503: submission unavailable")
+}
+
+func (m *failedManual) up() {
+	m.sub.err = nil
+}
+
+func (m *failedManual) contribute(file *models.MediaFile, opts ContributeOptions) []ContributionOutcome {
+	m.t.Helper()
+	outcomes, err := m.svc.ContributeFile(context.Background(), file, opts)
+	if err != nil {
+		m.t.Fatalf("ContributeFile: %v", err)
+	}
+	return outcomes
+}
+
+// provider is the one provider the resend pass asks about.
+func (m *failedManual) provider() FailedSubmissionContributor {
+	m.t.Helper()
+	providers, err := m.svc.FailedSubmissionContributors(context.Background())
+	if err != nil || len(providers) != 1 {
+		m.t.Fatalf("FailedSubmissionContributors = %+v, %v; want one provider", providers, err)
+	}
+	return providers[0]
+}
+
+// owed reports whether the resend pass offers fileID for kind to the one
+// provider.
+func (m *failedManual) owed(fileID int, kind MarkerKind) bool {
+	m.t.Helper()
+	page, err := m.fixture.store.CandidateFailedManualSubmissions(context.Background(), []FailedSubmissionContributor{m.provider()}, nil, 10_000)
+	if err != nil {
+		m.t.Fatalf("CandidateFailedManualSubmissions: %v", err)
+	}
+	return slices.ContainsFunc(page, func(c ContributionCandidate) bool { return c.FileID == fileID && c.Segment == kind })
+}
+
+// A save sends a manual marker to each contributing provider once, so a
+// provider that supports no amend has no corrections pass to carry a failed
+// submission: the resend pass repeats it until the provider holds one.
+func TestContributionStoreResendsFailedManualSubmissions(t *testing.T) {
+	m := newFailedManual(t)
+	ctx := context.Background()
+	// An episode and a movie, because the pass lists files rather than the
+	// provider's episode target.
+	episode := m.fixture.seedEpisodeFile(t, "resend", 2, 5)
+	movie := m.fixture.seedMovieFile(t, "resend-movie")
+
+	for _, file := range []*models.MediaFile{episode, movie} {
+		if m.owed(file.ID, MarkerKindIntro) {
+			t.Fatalf("file %d is offered before any submission", file.ID)
+		}
+	}
+	m.down()
+	for _, file := range []*models.MediaFile{episode, movie} {
+		outcomes := m.contribute(m.save(file, MarkerKindIntro, 10, 60), ContributeOptions{})
+		if len(outcomes) != 1 || outcomes[0].Status != OutcomeStatusError {
+			t.Fatalf("file %d failed submission = %+v; want one retryable error", file.ID, outcomes)
+		}
+	}
+	if !m.owed(episode.ID, MarkerKindIntro) || !m.owed(movie.ID, MarkerKindIntro) {
+		t.Fatal("a failed manual submission is not offered again")
+	}
+	// The gap this pass fills: a provider that supports no amend is not an
+	// amend contributor, so the corrections pass has no provider to run for.
+	if amenders, err := m.svc.AmendContributors(ctx); err != nil || len(amenders) != 0 {
+		t.Fatalf("AmendContributors = %+v, %v; want none", amenders, err)
+	}
+
+	m.up()
+	for _, file := range []*models.MediaFile{episode, movie} {
+		outcomes := m.contribute(m.save(file, MarkerKindIntro, 10, 60), ContributeOptions{Manual: true})
+		if len(outcomes) != 1 || outcomes[0].Status != SubmissionStatusPending {
+			t.Fatalf("file %d resend = %+v; want one pending submission", file.ID, outcomes)
+		}
+	}
+	if m.owed(episode.ID, MarkerKindIntro) || m.owed(movie.ID, MarkerKindIntro) {
+		t.Fatal("a settled submission is still offered")
+	}
+}
+
+// The pass carries one kind at a time: a file whose intro failed is not offered
+// for its credits, which the provider was never missing.
+func TestContributionStoreResendCarriesOnlyTheKindItIsOwed(t *testing.T) {
+	m := newFailedManual(t)
+	file := m.fixture.seedEpisodeFile(t, "resend-kinds", 6, 1)
+	m.down()
+	outcomes := m.contribute(m.save(file, MarkerKindIntro, 16, 60), ContributeOptions{Segments: []MarkerKind{MarkerKindIntro}})
+	if len(outcomes) != 1 || outcomes[0].Status != OutcomeStatusError {
+		t.Fatalf("failed intro submission = %+v; want one retryable error", outcomes)
+	}
+	m.up()
+	if !m.owed(file.ID, MarkerKindIntro) {
+		t.Fatal("the owed intro is not offered")
+	}
+	if m.owed(file.ID, MarkerKindCredits) {
+		t.Fatal("a kind the provider was never missing is offered")
+	}
+}
+
+// A manual marker edited after the candidate query is not resent with the
+// bounds the run read: the claim compares them with the file's own.
+func TestContributionStoreResendRefusesAnEditedMarker(t *testing.T) {
+	m := newFailedManual(t)
+	file := m.fixture.seedEpisodeFile(t, "resend-edited", 5, 1)
+	m.down()
+	stale := m.save(file, MarkerKindIntro, 14, 60)
+	if outcomes := m.contribute(stale, ContributeOptions{}); len(outcomes) != 1 || outcomes[0].Status != OutcomeStatusError {
+		t.Fatalf("failed submission = %+v; want one retryable error", outcomes)
+	}
+	m.up()
+	if !m.owed(file.ID, MarkerKindIntro) {
+		t.Fatal("the failed marker is not offered")
+	}
+	// The user moves the marker before the run reads the file again.
+	m.save(file, MarkerKindIntro, 20, 60)
+	outcomes := m.contribute(stale, ContributeOptions{Manual: true})
+	if len(outcomes) != 1 || outcomes[0].Reason != contributionSupersededReason {
+		t.Fatalf("stale resend = %+v; want a superseded skip", outcomes)
+	}
+}
+
+// A manual marker saved before markers carried a detector is checked the same
+// way: an edit after the run read it is not resent with the old bounds.
+func TestContributionStoreResendRefusesAnEditedLegacyMarker(t *testing.T) {
+	m := newFailedManual(t)
+	file := m.fixture.seedEpisodeFile(t, "resend-edited-legacy", 5, 2)
+	stale := m.save(file, MarkerKindIntro, 14, 60)
+	m.fixture.exec(t, `UPDATE media_files SET intro_markers_algorithm = NULL WHERE id = $1`, file.ID)
+	stale.IntroMarkersAlgorithm = nil
+	m.down()
+	if outcomes := m.contribute(stale, ContributeOptions{}); len(outcomes) != 1 || outcomes[0].Status != OutcomeStatusError {
+		t.Fatalf("failed submission = %+v; want one retryable error", outcomes)
+	}
+	m.up()
+	if !m.owed(file.ID, MarkerKindIntro) {
+		t.Fatal("the failed legacy marker is not offered")
+	}
+	m.save(file, MarkerKindIntro, 20, 60)
+	outcomes := m.contribute(stale, ContributeOptions{Manual: true})
+	if len(outcomes) != 1 || outcomes[0].Reason != contributionSupersededReason {
+		t.Fatalf("stale resend = %+v; want a superseded skip", outcomes)
+	}
+}
+
+// A local detection is the auto pass's, not the resend pass's.
+func TestContributionStoreResendSkipsADetection(t *testing.T) {
+	m := newFailedManual(t)
+	file := m.fixture.seedEpisodeFile(t, "resend-detected", 4, 1)
+	m.fixture.exec(t, `
+		UPDATE media_files SET intro_start = 10, intro_end = 60, intro_markers_source = 'scanner',
+		       intro_markers_confidence = 1, intro_markers_algorithm = 'chromaprint:v5'
+		WHERE id = $1`, file.ID)
+	m.fixture.exec(t, `
+		INSERT INTO marker_contributions (media_file_id, provider, segment_kind, source,
+		       content_hash, target_key, status, claim_active, updated_at)
+		VALUES ($1, $2, 'intro', 'scanner', $3, $4, $5, false, now() - interval '1 hour')`,
+		file.ID, m.fixture.provider, fmt.Sprintf("detected-%d", file.ID),
+		fmt.Sprintf("episode|tmdb:1|4|1-%d", file.ID), OutcomeStatusError)
+	if m.owed(file.ID, MarkerKindIntro) {
+		t.Fatal("a local detection is offered by the resend pass")
+	}
+}
+
+// A detection the provider already holds names its own detector in its target,
+// so it does not block a manual marker saved over it: when that save's
+// submission fails, the resend pass still offers it.
+func TestContributionStoreResendIsNotHeldByADetectionsClaim(t *testing.T) {
+	m := newFailedManual(t)
+	file := m.fixture.seedEpisodeFile(t, "resend-over-detection", 7, 1)
+	m.fixture.exec(t, `
+		INSERT INTO marker_contributions (media_file_id, provider, segment_kind, source,
+		       content_hash, target_key, status, claim_active, claim_token, updated_at)
+		VALUES ($1, $2, 'intro', 'scanner', $3, $4, $5, true, gen_random_uuid(), now() - interval '1 day')`,
+		file.ID, m.fixture.provider, fmt.Sprintf("detected-%d", file.ID),
+		"episode|tmdb:1|7|1|chromaprint:v5", SubmissionStatusPending)
+	m.down()
+	saved := m.save(file, MarkerKindIntro, 15, 60)
+	if outcomes := m.contribute(saved, ContributeOptions{}); len(outcomes) != 1 || outcomes[0].Status != OutcomeStatusError {
+		t.Fatalf("failed manual submission = %+v; want one retryable error", outcomes)
+	}
+	if !m.owed(file.ID, MarkerKindIntro) {
+		t.Fatal("a failed manual marker is held back by the detection's claim")
+	}
+	m.up()
+	if outcomes := m.contribute(saved, ContributeOptions{Manual: true}); len(outcomes) != 1 || outcomes[0].Status != SubmissionStatusPending {
+		t.Fatalf("resend = %+v; want one pending submission", outcomes)
+	}
+}
+
+// An attempt that never recorded its outcome leaves a claim in flight: it is
+// offered again once the claim lease is over, and not before.
+func TestContributionStoreResendWaitsOutAnInFlightAttempt(t *testing.T) {
+	m := newFailedManual(t)
+	file := m.fixture.seedEpisodeFile(t, "resend-interrupted", 3, 1)
+	m.save(file, MarkerKindIntro, 12, 60)
+	m.fixture.exec(t, `
+		INSERT INTO marker_contributions (media_file_id, provider, segment_kind, source,
+		       content_hash, target_key, status, claim_active, claim_token, updated_at)
+		VALUES ($1, $2, 'intro', 'manual', $3, $4, $5, true, gen_random_uuid(), now())`,
+		file.ID, m.fixture.provider, fmt.Sprintf("interrupted-%d", file.ID),
+		fmt.Sprintf("episode|tmdb:1|3|1-%d", file.ID), contributionStatusClaim)
+	if m.owed(file.ID, MarkerKindIntro) {
+		t.Fatal("a submission still in flight is offered again")
+	}
+	m.fixture.exec(t, `UPDATE marker_contributions SET updated_at = now() - interval '1 hour' WHERE media_file_id = $1`, file.ID)
+	if !m.owed(file.ID, MarkerKindIntro) {
+		t.Fatal("a submission that never recorded its outcome is not offered again")
+	}
+}
+
+// A detected marker is submitted once per detector. Re-analysis that lands on a
+// new detector carries new timings, so the provider has not seen that submission
+// and it goes out; re-analysis that only re-scores the same detector does not.
+func TestContributionStoreResubmitsADetectionWhenTheDetectorChanges(t *testing.T) {
+	fixture := newContributionStoreFixture(t)
+	ctx := context.Background()
+	file := fixture.seedEpisodeFile(t, "detector-change", 1, 7)
+	setMarker := func(algorithm string, confidence float64) {
+		t.Helper()
+		fixture.exec(t, `
+			UPDATE media_files SET intro_start = 10, intro_end = 60, intro_markers_source = 'scanner',
+			       intro_markers_confidence = $2, intro_markers_algorithm = $3
+			WHERE id = $1`, file.ID, confidence, algorithm)
+	}
+
+	sub := &fakeSubmitter{id: fixture.provider}
+	reg := NewRegistry(nil)
+	_ = reg.Register(sub)
+	cfg := fakeConfig{sub.id: {Provider: sub.id, ContributeEnabled: true, ContributeAutoLocal: true}}
+	svc := NewContributionService(reg, NewDBExternalIDResolver(fixture.pool), cfg, fixture.store, nil)
+	provider := AutoContributor{Provider: sub.id, MinConfidence: 0.9, RequiredExternalIDs: []string{ExternalIDKeyTMDB}}
+	offered := func() bool {
+		t.Helper()
+		page, err := fixture.store.CandidateLocalMarkerFiles(ctx, MarkerKindIntro, []AutoContributor{provider}, nil, 10_000)
+		if err != nil {
+			t.Fatalf("CandidateLocalMarkerFiles: %v", err)
+		}
+		return slices.ContainsFunc(page, func(c ContributionCandidate) bool { return c.FileID == file.ID })
+	}
+	share := func(algorithm string) {
+		t.Helper()
+		saved := &models.MediaFile{
+			ID: file.ID, EpisodeID: file.EpisodeID, Duration: 1800,
+			SeasonNumber: 1, EpisodeNumber: 7,
+			IntroStart: floatPtr(10), IntroEnd: floatPtr(60),
+			IntroMarkersSource:     strPtr(models.MarkerSourceScanner),
+			IntroMarkersAlgorithm:  strPtr(algorithm),
+			IntroMarkersConfidence: floatPtr(0.95),
+		}
+		outcomes, err := svc.ContributeFile(ctx, saved, ContributeOptions{Segments: []MarkerKind{MarkerKindIntro}, Auto: true})
+		if err != nil {
+			t.Fatalf("ContributeFile: %v", err)
+		}
+		if len(outcomes) != 1 || outcomes[0].Status != SubmissionStatusPending {
+			t.Fatalf("outcomes = %+v, want one pending submission", outcomes)
+		}
+	}
+
+	setMarker("chromaprint:v4", 0.95)
+	if !offered() {
+		t.Fatal("a detected marker is not offered before it is submitted")
+	}
+	share("chromaprint:v4")
+	if offered() {
+		t.Fatal("a submitted detection is offered again for the same detector")
+	}
+	// Re-scoring the same detector is not a new submission: the timings it
+	// would carry are the ones the provider already has.
+	setMarker("chromaprint:v4", 0.99)
+	if offered() {
+		t.Fatal("a confidence change is offered as a new submission")
+	}
+
+	setMarker("chromaprint:v5", 0.95)
+	if !offered() {
+		t.Fatal("a marker found by a new detector is not offered")
+	}
+	share("chromaprint:v5")
+	if len(sub.submitted) != 2 {
+		t.Fatalf("submissions = %d, want the second detector's marker too", len(sub.submitted))
+	}
+	if offered() {
+		t.Fatal("the new detector's marker is offered after it was submitted")
+	}
+}
+
+// A clear saved before clears carried provenance stores no detector. A failed
+// submission of one is still owed, and the claim accepts it while the file's
+// tombstone is unchanged.
+func TestContributionStoreResendsALegacyManualClear(t *testing.T) {
+	m := newFailedManual(t)
+	file := m.fixture.seedEpisodeFile(t, "resend-legacy-clear", 7, 1)
+	m.fixture.exec(t, `
+		UPDATE media_files SET intro_start = NULL, intro_end = NULL, intro_markers_source = 'manual',
+		       intro_markers_confidence = 1, intro_markers_algorithm = NULL
+		WHERE id = $1`, file.ID)
+	cleared := &models.MediaFile{
+		ID: file.ID, EpisodeID: file.EpisodeID, Duration: 1800,
+		IntroMarkersSource: strPtr(models.MarkerSourceManual),
+	}
+	sub := &fakeSubmitter{id: m.fixture.provider, absent: true,
+		err: errors.New("introdb: submit HTTP 503: submission unavailable")}
+	reg := NewRegistry(nil)
+	_ = reg.Register(sub)
+	cfg := fakeConfig{sub.id: {Provider: sub.id, ContributeEnabled: true}}
+	svc := NewContributionService(reg, NewDBExternalIDResolver(m.fixture.pool), cfg, m.fixture.store, nil)
+	outcomes, err := svc.ContributeFile(context.Background(), cleared, ContributeOptions{})
+	if err != nil || len(outcomes) != 1 || outcomes[0].Status != OutcomeStatusError {
+		t.Fatalf("failed clear = %+v, %v; want one retryable error", outcomes, err)
+	}
+	providers, err := svc.FailedSubmissionContributors(context.Background())
+	if err != nil || len(providers) != 1 {
+		t.Fatalf("FailedSubmissionContributors = %+v, %v", providers, err)
+	}
+	page, err := m.fixture.store.CandidateFailedManualSubmissions(context.Background(), providers, nil, 10_000)
+	if err != nil {
+		t.Fatalf("CandidateFailedManualSubmissions: %v", err)
+	}
+	if !slices.ContainsFunc(page, func(c ContributionCandidate) bool { return c.FileID == file.ID && c.Segment == MarkerKindIntro }) {
+		t.Fatal("a failed legacy clear is not offered again")
+	}
+	sub.err = nil
+	if outcomes, err := svc.ContributeFile(context.Background(), cleared, ContributeOptions{Manual: true}); err != nil ||
+		len(outcomes) != 1 || outcomes[0].Status != SubmissionStatusPending {
+		t.Fatalf("clear resend = %+v, %v; want one pending submission", outcomes, err)
+	}
+}
+
+// A save that keeps a provider's marker withholds it, at the same bounds. A
+// resend read before that save must not send it.
+func TestContributionStoreResendRefusesAWithheldMarker(t *testing.T) {
+	m := newFailedManual(t)
+	file := m.fixture.seedEpisodeFile(t, "resend-withheld", 8, 1)
+	m.down()
+	stale := m.save(file, MarkerKindIntro, 18, 60)
+	if outcomes := m.contribute(stale, ContributeOptions{}); len(outcomes) != 1 || outcomes[0].Status != OutcomeStatusError {
+		t.Fatalf("failed submission = %+v; want one retryable error", outcomes)
+	}
+	m.up()
+	if !m.owed(file.ID, MarkerKindIntro) {
+		t.Fatal("the failed marker is not offered")
+	}
+	// The user saves the same bounds again, which keeps the provider's marker:
+	// the file's algorithm becomes the withheld one.
+	m.fixture.exec(t, `UPDATE media_files SET intro_markers_algorithm = $2 WHERE id = $1`, file.ID, ManualWithheldAlgorithm)
+	outcomes := m.contribute(stale, ContributeOptions{Manual: true})
+	if len(outcomes) != 1 || outcomes[0].Reason != contributionSupersededReason {
+		t.Fatalf("withheld resend = %+v; want a superseded skip", outcomes)
+	}
+}
+
+// A movie is contributed the way an episode is: detected credits on a movie
+// file are listed for a provider that has every ID it requires, claimed on a
+// target with no coordinates, and submitted as a movie.
+func TestContributionStoreContributesDetectedMovieMarkers(t *testing.T) {
+	fixture := newContributionStoreFixture(t)
+	ctx := context.Background()
+	file := fixture.seedMovieFile(t, "movie-auto")
+	fixture.exec(t, `UPDATE media_items SET tvdb_id = '' WHERE content_id = $1`, file.ContentID)
+	fixture.exec(t, `
+		UPDATE media_files SET credits_start = 1700, credits_end = 1790, credits_markers_source = 'scanner',
+		       credits_markers_confidence = 0.95, credits_markers_algorithm = 'credits-chapter:v1'
+		WHERE id = $1`, file.ID)
+
+	offered := func(required string) bool {
+		t.Helper()
+		provider := AutoContributor{Provider: fixture.provider, MinConfidence: 0.9, RequiredExternalIDs: []string{required}}
+		page, err := fixture.store.CandidateLocalMarkerFiles(ctx, MarkerKindCredits, []AutoContributor{provider}, nil, 10_000)
+		if err != nil {
+			t.Fatalf("CandidateLocalMarkerFiles: %v", err)
+		}
+		return slices.ContainsFunc(page, func(c ContributionCandidate) bool { return c.FileID == file.ID })
+	}
+	if offered(ExternalIDKeyTVDB) {
+		t.Fatal("a movie missing a required ID is offered")
+	}
+	fixture.exec(t, `UPDATE media_files SET presentation_part_total = 2 WHERE id = $1`, file.ID)
+	if offered(ExternalIDKeyTMDB) {
+		t.Fatal("one part of a multi-part movie is offered")
+	}
+	fixture.exec(t, `UPDATE media_files SET presentation_part_total = NULL WHERE id = $1`, file.ID)
+	if !offered(ExternalIDKeyTMDB) {
+		t.Fatal("a detected movie marker is not offered")
+	}
+
+	sub := &fakeSubmitter{id: fixture.provider}
+	reg := NewRegistry(nil)
+	_ = reg.Register(sub)
+	svc := NewContributionService(reg, NewDBExternalIDResolver(fixture.pool),
+		fakeConfig{sub.id: {Provider: sub.id, ContributeEnabled: true, ContributeAutoLocal: true}}, fixture.store, nil)
+	file.CreditsStart, file.CreditsEnd = floatPtr(1700), floatPtr(1790)
+	file.CreditsMarkersSource, file.CreditsMarkersConfidence = strPtr(models.MarkerSourceScanner), floatPtr(0.95)
+	file.CreditsMarkersAlgorithm = strPtr("credits-chapter:v1")
+	if outcomes, err := svc.ContributeFile(ctx, file, ContributeOptions{Segments: []MarkerKind{MarkerKindCredits}, Auto: true}); err != nil ||
+		len(outcomes) != 1 || outcomes[0].Status != SubmissionStatusPending {
+		t.Fatalf("movie contribution = %+v, %v; want one pending submission", outcomes, err)
+	}
+	if len(sub.submitted) != 1 || sub.submitted[0].Kind != ItemKindMovie {
+		t.Fatalf("submissions = %+v, want one movie submission", sub.submitted)
+	}
+	var targetKey string
+	if err := fixture.pool.QueryRow(ctx, `SELECT target_key FROM marker_contributions WHERE media_file_id = $1 AND provider = $2`,
+		file.ID, sub.id).Scan(&targetKey); err != nil {
+		t.Fatalf("read claim: %v", err)
+	}
+	if targetKey != "movie|tmdb:1396|0|0|credits-chapter:v1" {
+		t.Fatalf("target key = %q, want the movie's own target", targetKey)
+	}
+	// The claim settles the movie, so the next run does not offer it again.
+	if offered(ExternalIDKeyTMDB) {
+		t.Fatal("a claimed movie marker is offered again")
 	}
 }

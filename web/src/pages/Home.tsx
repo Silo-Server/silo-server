@@ -620,6 +620,7 @@ function renderHeroSlot(
     return (
       <HeroBanner
         items={hero.section.items}
+        libraryId={hero.section.library_id}
         maxSlides={hero.layout.item_limit}
         onRefreshItems={() => refreshSection(hero.layout.id)}
       />

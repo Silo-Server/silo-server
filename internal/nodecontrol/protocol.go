@@ -278,6 +278,12 @@ type Resolution struct {
 	// theme file, naming the calling node. The node exchanges it at
 	// sources/open before it reads the input.
 	SourceGrant string `json:"source_grant"`
+	// AudiobookSourceGrants are, for an audiobook HLS recipe
+	// (playback.PlayAudiobookHLSV1), a fresh grant for each of its
+	// AudiobookFiles in order, naming the calling node. SourceGrant is then
+	// empty, so a node that predates audiobook recipes opens nothing and
+	// rebuilds nothing.
+	AudiobookSourceGrants []string `json:"audiobook_source_grants,omitempty"`
 }
 
 // ResolvedTheme is the theme file a theme conversion token names.

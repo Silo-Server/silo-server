@@ -29,7 +29,7 @@ func (trendingDiscoverRecipe) Validate(raw json.RawMessage) error {
 		return nil
 	}
 	var p TrendingDiscoverParams
-	if err := json.Unmarshal(raw, &p); err != nil {
+	if err := decodeParams("trending_discover", raw, &p); err != nil {
 		return err
 	}
 	switch p.Source {

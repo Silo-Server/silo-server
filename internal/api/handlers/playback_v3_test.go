@@ -3242,7 +3242,7 @@ func (f *versionChangeFixtureV3) qualityChange(t *testing.T, previous playback.D
 	return f.replan(t, previous, id, playback.ReplanOperationQualityChangeV3, quality, playback.SelectedTracksV3{Audio: previous.PlaybackPlan.SelectedTracks.Audio})
 }
 
-func TestReplanPlaybackV2TriesLater4KAlternateAfterNon4KTerminal(t *testing.T) { //nolint:funlen // ported unchanged from the retired v1 handler test
+func TestReplanPlaybackV2TriesLater4KAlternateAfterNon4KTerminal(t *testing.T) { //nolint:funlen // ported from the retired v1 handler test; the fixed case also checks plan attribution after the planner terminal
 	for _, fixed := range []bool{false, true} {
 		t.Run(fmt.Sprintf("fixed=%t", fixed), func(t *testing.T) {
 			source := v3HandlerFixtureFile(t)
@@ -3332,6 +3332,15 @@ func TestReplanPlaybackV2TriesLater4KAlternateAfterNon4KTerminal(t *testing.T) {
 				record, err := handler.PlanStoreV3.GetAttempt(t.Context(), started.SessionID)
 				if err != nil || record.EffectiveMediaFileID != source.ID || record.NormalizedRequest.AllowsAlternateVersions() {
 					t.Fatalf("fixed source was not retained: record=%+v error=%v", record, err)
+				}
+				// The planner ended the replan, yet the stored attribution must move to
+				// the new replan request, so a late summary still records a sample.
+				identity, err := handler.PlanStoreV3.GetAttemptPlanIdentity(t.Context(), started.SessionID, started.PlaybackPlan.PlanID)
+				if err != nil {
+					t.Fatalf("GetAttemptPlanIdentity: %v", err)
+				}
+				if !identity.Trusted || len(identity.Entries) != 1 {
+					t.Fatalf("reads trusted=%t with %d entries, want trusted with its one entry", identity.Trusted, len(identity.Entries))
 				}
 				return
 			}

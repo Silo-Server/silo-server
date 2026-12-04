@@ -345,6 +345,7 @@ GET /api/v2/admin/markers/items/{id}/history	non-media
 GET /api/v2/admin/markers/providers	non-media
 PUT /api/v2/admin/markers/providers/{provider}	non-media
 POST /api/v2/admin/markers/providers/{provider}/validate	non-media
+GET /api/v2/admin/metadata/items	non-media
 POST /api/v2/admin/network-access/{provider}/connect	non-media
 POST /api/v2/admin/network-access/{provider}/disconnect	non-media
 GET /api/v2/admin/network-access/{provider}/status	non-media
@@ -394,6 +395,10 @@ PUT /api/v2/admin/plugins/installations/{id}/auth-binding	non-media
 POST /api/v2/admin/plugins/installations/{id}/auth-binding/test	non-media
 PUT /api/v2/admin/plugins/installations/{id}/config	non-media
 POST /api/v2/admin/plugins/installations/{id}/config/test	non-media
+GET /api/v2/admin/plugins/installations/{id}/group-mapping	non-media
+PUT /api/v2/admin/plugins/installations/{id}/group-mapping	non-media
+GET /api/v2/admin/plugins/installations/{id}/group-mapping/accounts	non-media
+POST /api/v2/admin/plugins/installations/{id}/group-mapping/adopt	non-media
 POST /api/v2/admin/plugins/installations/{id}/restart	non-media
 PUT /api/v2/admin/plugins/installations/{id}/task-bindings/{capability_id}	non-media
 POST /api/v2/admin/plugins/installations/{id}/update	non-media
@@ -541,6 +546,8 @@ GET /api/v2/admin/users/policy-defaults	non-media
 DELETE /api/v2/admin/users/{id}	non-media
 GET /api/v2/admin/users/{id}	non-media
 PUT /api/v2/admin/users/{id}	non-media
+GET /api/v2/admin/users/{id}/access-group-management	non-media
+PUT /api/v2/admin/users/{id}/access-group-management	non-media
 GET /api/v2/admin/users/{id}/api-keys	non-media
 GET /api/v2/admin/users/{id}/devices	non-media
 GET /api/v2/admin/users/{id}/download-subscriptions	non-media
@@ -1473,6 +1480,7 @@ GET /api/v2/admin/markers/items/{id}/history	non-media
 GET /api/v2/admin/markers/providers	non-media
 PUT /api/v2/admin/markers/providers/{provider}	non-media
 POST /api/v2/admin/markers/providers/{provider}/validate	non-media
+GET /api/v2/admin/metadata/items	non-media
 POST /api/v2/admin/network-access/{provider}/connect	non-media
 POST /api/v2/admin/network-access/{provider}/disconnect	non-media
 GET /api/v2/admin/network-access/{provider}/status	non-media
@@ -1522,6 +1530,10 @@ PUT /api/v2/admin/plugins/installations/{id}/auth-binding	non-media
 POST /api/v2/admin/plugins/installations/{id}/auth-binding/test	non-media
 PUT /api/v2/admin/plugins/installations/{id}/config	non-media
 POST /api/v2/admin/plugins/installations/{id}/config/test	non-media
+GET /api/v2/admin/plugins/installations/{id}/group-mapping	non-media
+PUT /api/v2/admin/plugins/installations/{id}/group-mapping	non-media
+GET /api/v2/admin/plugins/installations/{id}/group-mapping/accounts	non-media
+POST /api/v2/admin/plugins/installations/{id}/group-mapping/adopt	non-media
 POST /api/v2/admin/plugins/installations/{id}/restart	non-media
 PUT /api/v2/admin/plugins/installations/{id}/task-bindings/{capability_id}	non-media
 POST /api/v2/admin/plugins/installations/{id}/update	non-media
@@ -1669,6 +1681,8 @@ GET /api/v2/admin/users/policy-defaults	non-media
 DELETE /api/v2/admin/users/{id}	non-media
 GET /api/v2/admin/users/{id}	non-media
 PUT /api/v2/admin/users/{id}	non-media
+GET /api/v2/admin/users/{id}/access-group-management	non-media
+PUT /api/v2/admin/users/{id}/access-group-management	non-media
 GET /api/v2/admin/users/{id}/api-keys	non-media
 GET /api/v2/admin/users/{id}/devices	non-media
 GET /api/v2/admin/users/{id}/download-subscriptions	non-media

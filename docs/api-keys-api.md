@@ -24,10 +24,25 @@ admin role, even when its profile is the primary one on an admin account.
 Deleting a profile deletes its keys. `GET /api/v2/profiles` lists only the bound
 profile to a profile key.
 
-Every key also shares its owner's [authenticated account allowance](auth-api.md#authenticated-account-allowance)
-with that account's other keys, profiles, sessions and devices. On the native API,
-the key's own tier, IP and global budgets still apply. Raising a key's tier does not
-raise its owner's shared allowance.
+The Audiobookshelf-compatible listener (beta) accepts an unscoped account key
+as a bearer, the way Audiobookshelf clients send an Audiobookshelf API key. The
+key acts as its account's primary profile without that profile's PIN, or as the
+account when it has no profiles. Scoped and profile keys are refused there with
+`401`.
+
+An acting admin can also manage keys there through Audiobookshelf's
+`/api/api-keys` routes. They list every key, showing the keys that listener
+accepts as active and scoped or profile keys as inactive. They mint unscoped
+account keys under the same Owner rules as `createAdminAPIKey` and delete keys
+under the rules of `deleteAdminAPIKey`. Silo keys never expire and cannot be
+paused or moved to another account, so a request for an expiring or inactive
+key, or to change a key's `isActive` or `userId`, is refused with `400`.
+
+On the native API, every key shares its owner's [authenticated account allowance](auth-api.md#authenticated-account-allowance)
+with that account's other keys, profiles, sessions and devices, and the key's
+own tier, IP and global budgets still apply. Raising a key's tier does not
+raise its owner's shared allowance. The separate Audiobookshelf-compatible
+listener does not mount the native account rate limiter.
 
 ## Scopes
 
@@ -190,7 +205,7 @@ admin-scoped account key is unaffected by the setting and the limit, and an
 admin binds a key to a profile under the same rules as everyone else.
 
 User keys share the `standard` rate tier; only an admin changes a key's tier.
-The Jellyfin and plugin surfaces refuse them, as they refuse every scoped key.
+The Jellyfin, Audiobookshelf and plugin surfaces refuse them, as they refuse every scoped key.
 
 ## User scopes
 

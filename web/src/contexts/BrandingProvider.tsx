@@ -95,8 +95,8 @@ const ACCENT_STYLE_ID = "silo-accent";
  * to <head>, so it wins over the theme's layered tokens. That would also beat
  * high contrast's boosted focus ring, so a second unlayered rule restores it:
  * a dark accent must not hide keyboard focus for someone who asked for high
- * contrast. The same rule swaps accent text to the variant that reads on high
- * contrast's lighter surfaces.
+ * contrast. The same rule swaps accent text and marks to the variants that
+ * read on high contrast's lighter surfaces.
  */
 function applyAccent(hex: string | null) {
   if (typeof document === "undefined") return;
@@ -106,7 +106,7 @@ function applyAccent(hex: string | null) {
         .map(([token, value]) => `  --${token}: ${value};`)
         .join(
           "\n",
-        )}\n}\nhtml[data-high-contrast="true"] {\n  --ring: var(--contrast-boost);\n  --primary-text: var(--primary-text-high-contrast);\n}`
+        )}\n}\nhtml[data-high-contrast="true"] {\n  --ring: var(--contrast-boost);\n  --primary-text: var(--primary-text-high-contrast);\n  --primary-mark: var(--primary-mark-high-contrast);\n}`
     : "";
   let style = document.getElementById(ACCENT_STYLE_ID) as HTMLStyleElement | null;
   if (!css) {

@@ -1857,3 +1857,46 @@ func TestCarryMovesAnswerSequencePastCarriedLinksDB(t *testing.T) {
 		t.Fatalf("next answer sequence value %d is not past the carried link's %d", next, carried)
 	}
 }
+
+// A restore brings the backup's access-group mappings and groups back while
+// the sign-in providers and links are the live server's, so every mapping is
+// turned off for review, and the carried links forget the memberships (and
+// their answer fences) they recorded.
+func TestCarryPausesGroupMappingsDB(t *testing.T) {
+	live, liveURL := backuptest.Database(t)
+	restored, restoredURL := backuptest.Database(t)
+	ctx := t.Context()
+	var account, installation int
+	if err := live.QueryRow(ctx, `INSERT INTO users (role, username, created_at) VALUES ('user', 'tiered', '2026-01-02 03:04:05.678901+00') RETURNING id`).Scan(&account); err != nil {
+		t.Fatal(err)
+	}
+	if err := live.QueryRow(ctx, `INSERT INTO plugin_installations (plugin_id, version, install_path, enabled, update_policy, kind)
+		VALUES ('group-map-test', '0', '/nonexistent/group-map-test', true, 'manual', 'plugin') RETURNING id`).Scan(&installation); err != nil {
+		t.Fatal(err)
+	}
+	dbExec(t, restored, `INSERT INTO users (id, role, username, created_at) VALUES ($1, 'user', 'tiered', '2026-01-02 03:04:05.678901+00')`, account)
+	dbExec(t, restored, `INSERT INTO plugin_installations (id, plugin_id, version, install_path, enabled, update_policy, kind)
+		OVERRIDING SYSTEM VALUE VALUES ($1, 'group-map-test', '0', '/nonexistent/group-map-test', true, 'manual', 'plugin')`, installation)
+	dbExec(t, restored, `INSERT INTO plugin_auth_group_mappings (plugin_installation_id, state, fallback_access_group_id)
+		VALUES ($1, 'on', (SELECT id FROM access_groups WHERE is_default))`, installation)
+	dbExec(t, live, `INSERT INTO plugin_auth_identities (plugin_installation_id, external_subject, user_id,
+			group_membership, group_membership_source, group_membership_seen_at, group_membership_seq)
+		VALUES ($1, 'subject', $2, '[{"id":"gold"}]', 'src', NOW(), 5000)`, installation, account)
+
+	carried, err := (PGLoader{}).CarryCredentials(ctx, restoredURL, liveURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var state string
+	if err := restored.QueryRow(ctx, `SELECT state FROM plugin_auth_group_mappings WHERE plugin_installation_id = $1`, installation).Scan(&state); err != nil || state != "off" {
+		t.Fatalf("mapping state = %q, %v; want off", state, err)
+	}
+	if !slices.ContainsFunc(carried.Limited, func(s string) bool { return strings.Contains(s, "access groups from sign-in provider") }) {
+		t.Fatalf("restore report %v does not name the paused mapping", carried.Limited)
+	}
+	var cleared bool
+	if err := restored.QueryRow(ctx, `SELECT group_membership IS NULL AND group_membership_seq = 0
+		FROM plugin_auth_identities WHERE external_subject = 'subject'`).Scan(&cleared); err != nil || !cleared {
+		t.Fatalf("carried membership cleared = %v, %v", cleared, err)
+	}
+}

@@ -6,40 +6,46 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 
 	"github.com/Silo-Server/silo-server/internal/tonemap"
 )
 
 // ImageOutput asks for the sampled frame as a JPEG image, encoded by ffmpeg's
-// MJPEG encoder at its default quality.
+// MJPEG encoder at its default quality, in full-range BT.601 4:2:0.
 type ImageOutput struct {
-	// Width scales the image to this many pixels wide, keeping the aspect
-	// ratio. Zero keeps the source's display size (see pixelAspectFilter);
+	// Width caps the image's display width to at most this many pixels,
+	// keeping the aspect ratio and leaving narrower sources at their own
+	// width. Zero keeps the source's display size (see pixelAspectFilter);
 	// otherwise it must be even.
 	Width int `json:"width,omitempty"`
 	// ToneMap converts an HDR source to SDR. Nil keeps the decoded colors.
 	ToneMap *ToneMap `json:"tone_map,omitempty"`
 }
 
-// ToneMap configures HDR-to-SDR conversion of images. VAAPI and QSV
-// attempts tone map on the GPU. Software attempts, and VideoToolbox attempts,
-// whose frames arrive in system memory, tone map in software, which is slow
-// on 4K frames and so needs the caller's consent.
+// ToneMap configures HDR-to-SDR conversion of images and sheets. When Source
+// is set, Images use the verified GPU tone mapper for the backend when the
+// binary provides it (OpenCL on Intel QSV/VAAPI, tonemap_cuda on NVENC,
+// scale_vt on VideoToolbox for standard signals) and otherwise decode and
+// scale on the GPU before converting in software with tonemap's source-aware
+// chain. Software tone mapping needs AllowSoftware.
 type ToneMap struct {
-	// AllowSoftware lets an attempt tone map in software. Without it such an
-	// attempt fails as unsupported before ffmpeg starts.
+	// AllowSoftware lets an attempt tone map HDR luminance in software.
+	// Without it, an attempt that cannot convert on hardware fails as
+	// unsupported before ffmpeg starts.
 	AllowSoftware bool `json:"allow_software,omitempty"`
 	// Source is the base signal tonemap.ResolveSource classified the input's
-	// video as. Only Sheets take it. With it, every attempt, on a GPU too,
-	// converts in software with the chain playback converts that signal with
-	// in software (tonemap.SoftwareFilter): a Dolby Vision base only through
-	// tonemapx, which applies its RPU, an HLG source with the HLG transfer. It
-	// therefore needs AllowSoftware, and an attempt the binary has no filter
-	// for fails as unsupported before ffmpeg starts. Empty keeps the
-	// best-effort chains below, for sources whose catalog facts cannot
-	// classify them.
+	// video as. With it, Images and Sheets convert according to the source's
+	// actual transfer, primaries, range, and Dolby Vision RPU rather than
+	// assuming PQ. Empty, for sources whose catalog facts cannot classify
+	// them (or a request from an older core), keeps the best-effort software
+	// chains on software attempts; an Images hardware attempt assumes PQ.
 	Source tonemap.SourceKind `json:"source,omitempty"`
 }
+
+// ErrToneMapUnsupported marks a pre-exec refusal caused by HDR tone-mapping
+// policy or missing filters (rather than a missing hardware render device).
+var ErrToneMapUnsupported = errors.New("HDR tone mapping is unsupported")
 
 func (t ToneMap) validate() error {
 	if t.Source != "" && !tonemap.ValidSourceKind(t.Source) {
@@ -55,17 +61,16 @@ type Image struct {
 	JPEG    []byte  `json:"jpeg"`
 }
 
-// The tone-map chains chapter thumbnails have always used, kept byte for
-// byte so existing thumbnails keep their look. They are not the playback
-// chains in tonemap. The software chains need zscale; the VAAPI chain also
-// serves QSV, which decodes through VAAPI. vaapiToneMap leaves VAAPI
-// surfaces, which sheets scale on the GPU before the download;
-// vaapiToneMapDownload ends in system memory.
+// Best-effort tone-map chains used when no classified SourceKind is provided.
+// vaapiToneMap is retained only for unclassified Sheets; Images never use
+// procamp_vaapi or tonemap_vaapi.
 const (
 	softwareToneMapBT2390 = "tonemapx=tonemap=bt2390,zscale=p=bt709:t=bt709:m=bt709:r=tv,format=yuv420p"
 	softwareToneMapHable  = "zscale=t=linear:npl=100,format=gbrpf32le,tonemap=hable,zscale=p=bt709:t=bt709:m=bt709:r=tv,format=yuv420p"
 	vaapiToneMap          = "setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,procamp_vaapi=b=16:c=1,tonemap_vaapi=format=nv12:p=bt709:t=bt709:m=bt709"
-	vaapiToneMapDownload  = vaapiToneMap + "," + hwDownloadFilter
+	hwDownloadP010Filter  = "hwdownload,format=p010le"
+	imageFullRange        = sheetFullRange
+	imagePixelFormat      = "yuvj420p"
 )
 
 const maxImageWidth = 7680
@@ -88,10 +93,13 @@ func (o ImageOutput) validate() error {
 	if o.Width != 0 && (o.Width < 2 || o.Width > maxImageWidth || o.Width%2 != 0) {
 		return fmt.Errorf("image width %d must be 0 or even and between 2 and %d", o.Width, maxImageWidth)
 	}
+	if o.ToneMap != nil {
+		return o.ToneMap.validate()
+	}
 	return nil
 }
 
-// softwareToneMaps reports whether attempt tone maps an image or sheet in
+// softwareToneMaps reports whether a legacy Sheets attempt tone maps in
 // software on the accelerator accel.
 func (r Request) softwareToneMaps(attempt Attempt, accel string) bool {
 	return r.imageToneMap() != nil && (!attempt.Hardware || framesInSystemMemory(accel))
@@ -108,22 +116,51 @@ func (r Request) imageToneMap() *ToneMap {
 	return nil
 }
 
-// toneMapResolver picks the software tone-map chain at most once per run, when
-// the first attempt that needs it starts, so a hardware attempt that succeeds
-// never loads capabilities and a failed choice is not retried by the next
-// attempt. A run whose request names its source's base signal picks that
-// signal's chain instead (see selectSourceToneMap).
+// toneMapResolver caches the binary's capability inventory and resolved
+// software tone-map chain at most once per run, so a hardware attempt that
+// falls back to software does not reload capabilities and a failed load is not
+// retried by the next attempt.
 type toneMapResolver struct {
+	capsDone    bool
+	caps        Capabilities
+	capsFailure *AttemptError
+
 	done    bool
 	filter  string
 	failure *AttemptError
 }
 
-// source returns the software chain that converts the base signal kind,
-// chosen once per run.
+func (t *toneMapResolver) loadCaps(ctx context.Context, r Runner) (Capabilities, *AttemptError) {
+	if !t.capsDone {
+		load := r.Capabilities
+		if load == nil {
+			load = LoadCapabilities
+		}
+		caps, err := load(ctx, r.FFmpegPath)
+		if err != nil {
+			t.capsFailure = &AttemptError{Reason: ReasonCapabilities, Err: err}
+		} else {
+			t.caps = caps
+		}
+		t.capsDone = true
+	}
+	if t.capsFailure != nil {
+		failure := *t.capsFailure
+		return Capabilities{}, &failure
+	}
+	return t.caps, nil
+}
+
+// source returns the software chain that converts the base signal kind for
+// Sheets (including HDR side-data removal), chosen once per run.
 func (t *toneMapResolver) source(ctx context.Context, r Runner, kind tonemap.SourceKind) (string, *AttemptError) {
 	if !t.done {
-		t.filter, t.failure = r.selectSourceToneMap(ctx, kind)
+		caps, failure := t.loadCaps(ctx, r)
+		if failure != nil {
+			t.failure = failure
+		} else {
+			t.filter, t.failure = selectSourceToneMap(caps, kind)
+		}
 		t.done = true
 	}
 	if t.failure != nil {
@@ -135,7 +172,12 @@ func (t *toneMapResolver) source(ctx context.Context, r Runner, kind tonemap.Sou
 
 func (t *toneMapResolver) resolve(ctx context.Context, r Runner) (string, *AttemptError) {
 	if !t.done {
-		t.filter, t.failure = r.selectSoftwareToneMap(ctx)
+		caps, failure := t.loadCaps(ctx, r)
+		if failure != nil {
+			t.failure = failure
+		} else {
+			t.filter, t.failure = selectSoftwareToneMap(caps)
+		}
 		t.done = true
 	}
 	if t.failure != nil {
@@ -145,27 +187,19 @@ func (t *toneMapResolver) resolve(ctx context.Context, r Runner) (string, *Attem
 	return t.filter, nil
 }
 
-// selectSoftwareToneMap picks the software tone-map chain the binary offers:
-// Jellyfin's tonemapx (BT.2390) when it is listed, else the standard tonemap
-// filter's Hable curve. Both need zscale.
-func (r Runner) selectSoftwareToneMap(ctx context.Context) (string, *AttemptError) {
-	load := r.Capabilities
-	if load == nil {
-		load = LoadCapabilities
-	}
-	caps, err := load(ctx, r.FFmpegPath)
-	if err != nil {
-		return "", &AttemptError{Reason: ReasonCapabilities, Err: err}
-	}
+// selectSoftwareToneMap picks the best-effort software tone-map chain the
+// binary offers: Jellyfin's tonemapx (BT.2390) when it is listed, else the
+// standard tonemap filter's Hable curve. Both need zscale.
+func selectSoftwareToneMap(caps Capabilities) (string, *AttemptError) {
 	switch {
 	case !caps.HasFilter("zscale"):
-		return "", &AttemptError{Reason: ReasonUnsupported, Err: errors.New("configured FFmpeg lacks the required zscale filter")}
+		return "", &AttemptError{Reason: ReasonUnsupported, Err: fmt.Errorf("%w: configured FFmpeg lacks the required zscale filter", ErrToneMapUnsupported)}
 	case caps.HasFilter(tonemap.SoftwareFilterBT2390):
 		return softwareToneMapBT2390, nil
 	case caps.HasFilter(tonemap.SoftwareFilterHable):
 		return softwareToneMapHable, nil
 	}
-	return "", &AttemptError{Reason: ReasonUnsupported, Err: errors.New("configured FFmpeg lacks the required tonemapx or tonemap filter")}
+	return "", &AttemptError{Reason: ReasonUnsupported, Err: fmt.Errorf("%w: configured FFmpeg lacks the required tonemapx or tonemap filter", ErrToneMapUnsupported)}
 }
 
 // selectSourceToneMap picks the chain playback converts the base signal kind
@@ -174,18 +208,10 @@ func (r Runner) selectSoftwareToneMap(ctx context.Context) (string, *AttemptErro
 // standard tonemap filter's Hable curve for the standard signals. A base that
 // is already SDR needs no tone-map filter. Every chain needs zscale and
 // sidedata.
-func (r Runner) selectSourceToneMap(ctx context.Context, kind tonemap.SourceKind) (string, *AttemptError) {
-	load := r.Capabilities
-	if load == nil {
-		load = LoadCapabilities
-	}
-	caps, err := load(ctx, r.FFmpegPath)
-	if err != nil {
-		return "", &AttemptError{Reason: ReasonCapabilities, Err: err}
-	}
+func selectSourceToneMap(caps Capabilities, kind tonemap.SourceKind) (string, *AttemptError) {
 	switch {
 	case !caps.HasFilter("zscale") || !caps.HasFilter("sidedata"):
-		return "", &AttemptError{Reason: ReasonUnsupported, Err: errors.New("configured FFmpeg lacks the required zscale or sidedata filter")}
+		return "", &AttemptError{Reason: ReasonUnsupported, Err: fmt.Errorf("%w: configured FFmpeg lacks the required zscale or sidedata filter", ErrToneMapUnsupported)}
 	case tonemap.IsSDRSource(kind):
 		return tonemap.SoftwareFilter(kind, ""), nil
 	case caps.HasFilter(tonemap.SoftwareFilterBT2390):
@@ -193,84 +219,311 @@ func (r Runner) selectSourceToneMap(ctx context.Context, kind tonemap.SourceKind
 	case kind != tonemap.SourceDolbyVision && caps.HasFilter(tonemap.SoftwareFilterHable):
 		return tonemap.SoftwareFilter(kind, tonemap.SoftwareFilterHable), nil
 	}
-	return "", &AttemptError{Reason: ReasonUnsupported, Err: fmt.Errorf("configured FFmpeg has no tone-map filter that converts a %s source", kind)}
+	return "", &AttemptError{Reason: ReasonUnsupported, Err: fmt.Errorf("%w: configured FFmpeg has no tone-map filter that converts a %s source", ErrToneMapUnsupported, kind)}
 }
 
-// softwareToneMapFilter settles, before ffmpeg starts, the software tone-map
-// chain an image or sheet attempt needs, or "" when it needs none.
+// selectImageSourceToneMap picks the software conversion chain for an Images
+// output without HDR side-data deletion (MJPEG writes no HDR side data, and
+// stock FFmpeg 6.1 lacks DOVI_RPU_BUFFER in sidedata).
+func selectImageSourceToneMap(caps Capabilities, kind tonemap.SourceKind) (string, *AttemptError) {
+	switch {
+	case !caps.HasFilter("zscale"):
+		return "", &AttemptError{Reason: ReasonUnsupported, Err: fmt.Errorf("%w: configured FFmpeg lacks the required zscale filter", ErrToneMapUnsupported)}
+	case tonemap.IsSDRSource(kind):
+		return tonemap.SoftwareConversionFilter(kind, ""), nil
+	case caps.HasFilter(tonemap.SoftwareFilterBT2390):
+		return tonemap.SoftwareConversionFilter(kind, tonemap.SoftwareFilterBT2390), nil
+	case kind != tonemap.SourceDolbyVision && caps.HasFilter(tonemap.SoftwareFilterHable):
+		return tonemap.SoftwareConversionFilter(kind, tonemap.SoftwareFilterHable), nil
+	}
+	return "", &AttemptError{Reason: ReasonUnsupported, Err: fmt.Errorf("%w: configured FFmpeg has no tone-map filter that converts a %s source", ErrToneMapUnsupported, kind)}
+}
+
+// softwareToneMapFilter settles, before ffmpeg starts, the legacy software
+// tone-map chain a Sheets attempt needs, or "" when it needs none.
 func (r Runner) softwareToneMapFilter(ctx context.Context, req Request, attempt Attempt, toneMap *toneMapResolver) (string, *AttemptError) {
 	if !req.softwareToneMaps(attempt, r.HWAccel) {
 		return "", nil
 	}
 	if !req.imageToneMap().AllowSoftware {
-		return "", &AttemptError{Reason: ReasonUnsupported, Err: errors.New("software HDR tone mapping is disabled")}
+		return "", &AttemptError{Reason: ReasonUnsupported, Err: fmt.Errorf("%w: software HDR tone mapping is disabled", ErrToneMapUnsupported)}
 	}
 	return toneMap.resolve(ctx, r)
 }
 
+type imageToneMapMode int
+
+const (
+	imageToneMapNone imageToneMapMode = iota
+	imageToneMapSoftware
+	imageToneMapOpenCL
+	imageToneMapCUDA
+	imageToneMapVideoToolbox
+)
+
+type imageToneMapPlan struct {
+	mode     imageToneMapMode
+	kind     tonemap.SourceKind
+	software string
+}
+
+func (r Runner) isIntelVAAPI(device string) bool {
+	if r.IsIntelVAAPI != nil {
+		return r.IsIntelVAAPI(device)
+	}
+	return tonemap.IsIntelDRMDevice(device)
+}
+
+func softwareToneMapDisabledError() *AttemptError {
+	return &AttemptError{
+		Reason: ReasonUnsupported,
+		Err:    fmt.Errorf("%w: software HDR tone mapping is disabled", ErrToneMapUnsupported),
+	}
+}
+
+// resolveImageToneMap settles how an image attempt converts HDR before ffmpeg
+// starts. Classified sources use verified GPU tone mapping where the backend
+// and FFmpeg binary support it (OpenCL on Intel QSV/VAAPI, tonemap_cuda on
+// NVENC, scale_vt on VideoToolbox for standard signals). When a GPU tone
+// mapper is unavailable or unsafe for the signal (for example stock FFmpeg
+// without tonemap_cuda, AMD VAAPI, full-range PQ, or Dolby Vision Profile 5 on
+// VideoToolbox), hardware attempts still decode and scale on the GPU and
+// convert in software if AllowSoftware is set.
+func (r Runner) resolveImageToneMap(ctx context.Context, req Request, attempt Attempt, hw hardwareDecode, toneMap *toneMapResolver) (imageToneMapPlan, *AttemptError) {
+	tm := req.Images.ToneMap
+	if tm == nil {
+		return imageToneMapPlan{mode: imageToneMapNone}, nil
+	}
+	kind := tm.Source
+	if !attempt.Hardware {
+		return r.resolveSoftwareImageToneMap(ctx, tm, kind, toneMap)
+	}
+	if kind == "" {
+		// Legacy callers (such as an older core sending tone_map=true without
+		// tone_map_source during a node-first rolling upgrade) default to
+		// HDR10 so hardware-only nodes keep using GPU tone mapping.
+		kind = tonemap.SourcePQ
+	}
+	if !tm.AllowSoftware && !tonemap.IsSDRSource(kind) && r.hardwareCannotToneMap(hw, kind) {
+		return imageToneMapPlan{}, softwareToneMapDisabledError()
+	}
+	caps, failure := toneMap.loadCaps(ctx, r)
+	if failure != nil {
+		return imageToneMapPlan{}, failure
+	}
+	if plan, ok := r.selectHardwareImageToneMap(caps, hw, kind, req.Images.Width); ok {
+		return plan, nil
+	}
+	if tonemap.IsSDRSource(kind) {
+		// SDR base layers only need gamut conversion (no luminance tone
+		// mapping); scale_vaapi leaves BT.2020 primaries unconverted on Intel,
+		// so all non-VideoToolbox backends normalize via zscale after download.
+		return resolveImageSourcePlan(caps, kind)
+	}
+	if !tm.AllowSoftware {
+		return imageToneMapPlan{}, softwareToneMapDisabledError()
+	}
+	return resolveImageSourcePlan(caps, kind)
+}
+
+func (r Runner) resolveSoftwareImageToneMap(ctx context.Context, tm *ToneMap, kind tonemap.SourceKind, toneMap *toneMapResolver) (imageToneMapPlan, *AttemptError) {
+	if !tm.AllowSoftware && !tonemap.IsSDRSource(kind) {
+		return imageToneMapPlan{}, softwareToneMapDisabledError()
+	}
+	if kind == "" {
+		sw, failure := toneMap.resolve(ctx, r)
+		if failure != nil {
+			return imageToneMapPlan{}, failure
+		}
+		return imageToneMapPlan{mode: imageToneMapSoftware, software: sw}, nil
+	}
+	caps, failure := toneMap.loadCaps(ctx, r)
+	if failure != nil {
+		return imageToneMapPlan{}, failure
+	}
+	return resolveImageSourcePlan(caps, kind)
+}
+
+func resolveImageSourcePlan(caps Capabilities, kind tonemap.SourceKind) (imageToneMapPlan, *AttemptError) {
+	sw, failure := selectImageSourceToneMap(caps, kind)
+	if failure != nil {
+		return imageToneMapPlan{}, failure
+	}
+	return imageToneMapPlan{mode: imageToneMapSoftware, kind: kind, software: sw}, nil
+}
+
+// hardwareCannotToneMap reports whether hw has no verified GPU tone mapper for
+// kind regardless of FFmpeg's filter listing, so a hardware-only attempt can be
+// refused before loading capabilities.
+func (r Runner) hardwareCannotToneMap(hw hardwareDecode, kind tonemap.SourceKind) bool {
+	switch {
+	case kind == tonemap.SourcePQFullRange:
+		return true
+	case hw.Accel == hwAccelVAAPI && !r.isIntelVAAPI(hw.Device):
+		return true
+	case hw.Accel == hwAccelVideoToolbox && kind == tonemap.SourceDolbyVision:
+		return true
+	}
+	return false
+}
+
+// selectHardwareImageToneMap picks a verified GPU tone-mapping mode when hw and
+// caps support kind directly.
+func (r Runner) selectHardwareImageToneMap(caps Capabilities, hw hardwareDecode, kind tonemap.SourceKind, width int) (imageToneMapPlan, bool) {
+	if tonemap.IsSDRSource(kind) {
+		if hw.Accel == hwAccelVideoToolbox && caps.HasFilter(tonemap.HardwareFilterVideoToolbox) && caps.HasFilter("hwdownload") {
+			return imageToneMapPlan{mode: imageToneMapVideoToolbox, kind: kind}, true
+		}
+		return imageToneMapPlan{}, false
+	}
+	if kind == tonemap.SourcePQFullRange {
+		return imageToneMapPlan{}, false
+	}
+	switch {
+	case hw.Accel == hwAccelQSV || (hw.Accel == hwAccelVAAPI && r.isIntelVAAPI(hw.Device)):
+		if caps.openCLToneMap && caps.HasFilter("hwmap") && caps.HasFilter("scale_vaapi") && caps.HasFilter("hwdownload") {
+			return imageToneMapPlan{mode: imageToneMapOpenCL, kind: kind}, true
+		}
+	case hw.Accel == hwAccelNVENC:
+		if caps.cudaToneMap && caps.HasFilter("hwdownload") && (width <= 0 || caps.HasFilter("scale_cuda")) {
+			return imageToneMapPlan{mode: imageToneMapCUDA, kind: kind}, true
+		}
+	case hw.Accel == hwAccelVideoToolbox:
+		if kind != tonemap.SourceDolbyVision && caps.HasFilter(tonemap.HardwareFilterVideoToolbox) && caps.HasFilter("hwdownload") {
+			return imageToneMapPlan{mode: imageToneMapVideoToolbox, kind: kind}, true
+		}
+	}
+	return imageToneMapPlan{}, false
+}
+
 // prepareImage settles what an image attempt on hw needs before ffmpeg
-// starts: the software tone-map chain, and the arguments.
+// starts: its tone-map plan, and the arguments.
 func (r Runner) prepareImage(ctx context.Context, req Request, attempt Attempt, hw hardwareDecode, toneMap *toneMapResolver) ([]string, *AttemptError) {
-	softwareToneMap, failure := r.softwareToneMapFilter(ctx, req, attempt, toneMap)
+	plan, failure := r.resolveImageToneMap(ctx, req, attempt, hw, toneMap)
 	if failure != nil {
 		return nil, failure
 	}
-	args, err := buildImageArgs(req, attempt, hw, softwareToneMap)
+	args, err := buildImageArgs(req, attempt, hw, plan)
 	if err != nil {
 		return nil, &AttemptError{Reason: ReasonArgs, Err: err}
 	}
 	return args, nil
 }
 
+// gpuImageScale scales GPU surfaces of accel down to gpuScaleFactor times the
+// requested display width (or keeps their size when width is 0) into format,
+// ready for hwdownload or OpenCL mapping.
+func gpuImageScale(accel, format string, width int) string {
+	size := ""
+	if width > 0 {
+		size = fmt.Sprintf("w=min(iw\\,%d):h=-2:", gpuScaleFactor*width)
+	}
+	if accel == hwAccelNVENC {
+		if width > 0 {
+			return "scale_cuda=" + size + "interp_algo=bilinear:format=" + format
+		}
+		return "scale_cuda=format=" + format
+	}
+	return "scale_vaapi=" + size + "format=" + format
+}
+
+// imageWidthScale caps a software frame's width to at most width (even,
+// keeping the aspect ratio and leaving narrower sources un-upscaled).
+func imageWidthScale(width int, fullRange bool) string {
+	scale := fmt.Sprintf("scale=trunc(min(iw\\,%d)/2)*2:-2:flags=area", width)
+	if fullRange {
+		return scale + ":" + imageFullRange
+	}
+	return scale
+}
+
+// appendImageSDRTail appends display-aspect scaling, optional width downscale,
+// and full-range BT.601 conversion for JFIF JPEG output.
+func appendImageSDRTail(filters []string, width int) []string {
+	if width > 0 {
+		return append(filters, pixelAspectFilter, imageWidthScale(width, true), "format="+imagePixelFormat)
+	}
+	return append(filters, pixelAspectFilter+":"+imageFullRange, "format="+imagePixelFormat)
+}
+
 // buildImageArgs builds the arguments of an At request with an Images
-// output. They keep the layout chapter thumbnails have always used: log
-// level error, hardware decode options, an accurate input seek, and one MJPEG
-// frame on stdout. The filter chain always ends by applying the pixel aspect
-// (pixelAspectFilter), before any width scale. softwareToneMap is the
-// software tone-map chain, needed when the attempt tone maps in software.
-func buildImageArgs(req Request, attempt Attempt, hw hardwareDecode, softwareToneMap string) ([]string, error) {
+// output: log level error, hardware decode options, an accurate input seek,
+// color/scale filtering, and one MJPEG frame on stdout in full-range BT.601.
+func buildImageArgs(req Request, attempt Attempt, hw hardwareDecode, plan imageToneMapPlan) ([]string, error) {
 	if req.At == nil || req.Images == nil {
 		return nil, errors.New("images need a single-frame sampling mode")
 	}
-	toneMap := req.Images.ToneMap != nil
+	if req.Images.ToneMap != nil && plan.mode == imageToneMapNone {
+		return nil, errors.New("HDR image extraction requires a tone-map plan")
+	}
 	args := []string{hideBanner, logLevelOption, errorLogLevel, "-max_pixels", strconv.Itoa(decodeMaxPixels)}
 	if req.Threads > 0 {
 		args = append(args, "-threads", strconv.Itoa(req.Threads))
 	}
 	if attempt.Hardware {
-		if !SupportsHardwareDecode(hw.Accel) {
+		if !SupportsHardwareImages(hw.Accel) {
 			return nil, fmt.Errorf("hardware decode does not support %q", hw.Accel)
 		}
-		decode, err := hardwareDecodeArgs(hw, false)
+		vtSurfaces := plan.mode == imageToneMapVideoToolbox
+		openCL := plan.mode == imageToneMapOpenCL
+		decode, err := hardwareDecodeArgsWithOpenCL(hw, vtSurfaces, openCL)
 		if err != nil {
 			return nil, err
 		}
 		args = append(args, decode...)
 	}
-	var filter string
-	switch {
-	case attempt.Hardware && !framesInSystemMemory(hw.Accel):
-		filter = hwDownloadFilter
-		if toneMap {
-			filter = vaapiToneMapDownload
+
+	width := req.Images.Width
+	var filters []string
+	switch plan.mode {
+	case imageToneMapNone:
+		if attempt.Hardware && !framesInSystemMemory(hw.Accel) {
+			filters = append(filters, gpuImageScale(hw.Accel, "nv12", width), hwDownloadFilter)
 		}
-	case toneMap && softwareToneMap == "":
-		return nil, errors.New("HDR image extraction requires a software tone-map filter")
+		filters = appendImageSDRTail(filters, width)
+	case imageToneMapOpenCL:
+		filters = append(filters,
+			tonemap.SourceParameters(plan.kind),
+			gpuImageScale(hw.Accel, "p010", width),
+			"hwmap=derive_device=opencl:mode=read",
+			tonemap.OpenCLToneMapFilter(plan.kind),
+			hwDownloadFilter,
+		)
+		filters = appendImageSDRTail(filters, width)
+	case imageToneMapCUDA:
+		filters = append(filters, tonemap.SourceParameters(plan.kind), tonemap.CUDAFilter(plan.kind))
+		if width > 0 {
+			filters = append(filters, gpuImageScale(hwAccelNVENC, "nv12", width))
+		}
+		filters = append(filters, hwDownloadFilter)
+		filters = appendImageSDRTail(filters, width)
+	case imageToneMapVideoToolbox:
+		filters = append(filters,
+			tonemap.SourceParameters(plan.kind),
+			tonemap.VideoToolboxFilter("iw", "ih"),
+			tonemap.VideoToolboxDownloadFilter(req.VideoBitDepth),
+		)
+		filters = appendImageSDRTail(filters, width)
+	case imageToneMapSoftware:
+		if plan.software == "" {
+			return nil, errors.New("HDR image extraction requires a software tone-map filter")
+		}
+		if attempt.Hardware && !framesInSystemMemory(hw.Accel) {
+			filters = append(filters, gpuImageScale(hw.Accel, "p010", width), hwDownloadP010Filter)
+		}
+		if width > 0 {
+			filters = append(filters, pixelAspectFilter, imageWidthScale(width, false), plan.software, "scale="+imageFullRange, "format="+imagePixelFormat)
+		} else {
+			filters = append(filters, plan.software, pixelAspectFilter+":"+imageFullRange, "format="+imagePixelFormat)
+		}
 	default:
-		filter = softwareToneMap
+		return nil, fmt.Errorf("unknown image tone-map mode %d", plan.mode)
 	}
-	if filter == "" {
-		filter = pixelAspectFilter
-	} else {
-		filter += "," + pixelAspectFilter
-	}
-	if width := req.Images.Width; width > 0 {
-		filter += fmt.Sprintf(",scale=%d:-2", width)
-	}
+
 	return append(args,
 		"-ss", fmt.Sprintf("%.3f", req.At.Seconds),
 		"-i", req.Input,
-		videoFilterOption, filter,
+		videoFilterOption, strings.Join(filters, ","),
 		"-frames:v", "1",
 		"-f", "image2pipe",
 		"-vcodec", "mjpeg",

@@ -1,11 +1,12 @@
 package abs
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
-	"io"
 	"log/slog"
 	"net/http"
+	"slices"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/oklog/ulid/v2"
@@ -13,639 +14,838 @@ import (
 	"github.com/Silo-Server/silo-server/internal/catalog"
 )
 
-// playlistBody is the JSON body for POST and PATCH /playlists[/{id}].
-// Fields are pointers so PATCH can distinguish "field absent" from
-// "field set to empty/false". The real-ABS mobile client also sends
-// `items` and `libraryId` on POST — the create flow expects the
-// playlist + its initial members in a single round-trip — so we
-// accept (and apply) both here. PATCH ignores them.
-type playlistBody struct {
-	Name        *string           `json:"name"`
-	Description *string           `json:"description"`
-	CoverItem   *string           `json:"cover_item"`
-	IsPublic    *bool             `json:"isPublic"`
-	LibraryID   *string           `json:"libraryId"`
-	Items       []playlistItemRef `json:"items"`
+// Playlists follow Audiobookshelf's PlaylistController: each belongs to one
+// user (here one account profile) and one library. Only the owner reaches a
+// playlist; anyone else gets 403, a missing one 404. A playlist whose last
+// entry is removed is deleted.
+
+// playlistRef is one {libraryItemId, episodeId?} element of a playlist body.
+// Fields are untyped because Audiobookshelf checks their JavaScript types
+// itself.
+type playlistRef struct {
+	LibraryItemID any `json:"libraryItemId"`
+	EpisodeID     any `json:"episodeId"`
 }
 
-// playlistItemRef is the JSON body for adding/removing a single
-// playlist item (and an element of the batch arrays).
-type playlistItemRef struct {
-	LibraryItemID string `json:"libraryItemId"`
-	EpisodeID     string `json:"episodeId"`
+// entry converts a validated ref.
+func (p playlistRef) entry() PlaylistEntry {
+	item, _ := p.LibraryItemID.(string)
+	episode, _ := p.EpisodeID.(string)
+	return PlaylistEntry{LibraryItemID: item, EpisodeID: episode}
 }
 
-// handleCreatePlaylist — POST /playlists.
-// Body: {name, description?, cover_item?, isPublic?}.
-// Returns the created playlist in full-shape (empty items[]).
-// Fires playlist_added on success.
-func (h *Handler) handleCreatePlaylist(w http.ResponseWriter, r *http.Request) {
+// valid reports whether the ref has a non-empty string libraryItemId and, if
+// it has a truthy episodeId, a string one.
+func (p playlistRef) valid() bool {
+	item, ok := p.LibraryItemID.(string)
+	if !ok || item == "" {
+		return false
+	}
+	return !truthy(p.EpisodeID) || isString(p.EpisodeID)
+}
+
+func isString(v any) bool {
+	_, ok := v.(string)
+	return ok
+}
+
+// truthy is JavaScript truthiness for a decoded JSON value.
+func truthy(v any) bool {
+	switch t := v.(type) {
+	case nil:
+		return false
+	case bool:
+		return t
+	case string:
+		return t != ""
+	case float64:
+		return t != 0
+	default:
+		return true
+	}
+}
+
+// playlistLibrary returns the library a playlist is listed in among libs:
+// its own, or the first readable one for a row from before playlists
+// recorded a library.
+func playlistLibrary(libraryID int64, libs []AudiobookLibrary) (AudiobookLibrary, bool) {
+	return collectionLibrary(libraryID, libs)
+}
+
+// loadPlaylist resolves the {id} playlist for its owner, answering 404
+// "Playlist not found" when it is missing or in a library the caller cannot
+// read, and 403 when it belongs to someone else, as Audiobookshelf does.
+func (h *Handler) loadPlaylist(w http.ResponseWriter, r *http.Request, a ctxAuth, access catalog.AccessFilter) (Playlist, AudiobookLibrary, bool) {
+	p, err := h.deps.PlaylistStore.GetPlaylist(r.Context(), chi.URLParam(r, "id"))
+	if errors.Is(err, ErrNotFound) {
+		writeABSText(w, http.StatusNotFound, "Playlist not found")
+		return Playlist{}, AudiobookLibrary{}, false
+	}
+	if err != nil {
+		slog.ErrorContext(r.Context(), "abs playlist get failed", "component", "audiobooks", "err", err)
+		writeABSStatus(w, http.StatusInternalServerError)
+		return Playlist{}, AudiobookLibrary{}, false
+	}
+	if !sameABSPrincipal(a, p.UserID, p.ProfileID) {
+		writeABSStatus(w, http.StatusForbidden)
+		return Playlist{}, AudiobookLibrary{}, false
+	}
+	libs, err := h.deps.MediaStore.ListAudiobookLibraries(r.Context(), access)
+	if err != nil {
+		slog.ErrorContext(r.Context(), "abs playlist libraries failed", "component", "audiobooks", "err", err)
+		writeABSStatus(w, http.StatusInternalServerError)
+		return Playlist{}, AudiobookLibrary{}, false
+	}
+	lib, ok := playlistLibrary(p.LibraryID, libs)
+	if !ok {
+		writeABSText(w, http.StatusNotFound, "Playlist not found")
+		return Playlist{}, AudiobookLibrary{}, false
+	}
+	return p, lib, true
+}
+
+// playlistSetup runs the steps every /playlists/{id} route shares: auth,
+// store, access and the owner lookup.
+func (h *Handler) playlistSetup(w http.ResponseWriter, r *http.Request) (ctxAuth, catalog.AccessFilter, Playlist, AudiobookLibrary, bool) {
 	a, ok := absAuthFrom(r)
 	if !ok || a.UserID == "" {
-		http.Error(w, "unauthorized", http.StatusUnauthorized)
-		return
+		writeABSStatus(w, http.StatusUnauthorized)
+		return ctxAuth{}, catalog.AccessFilter{}, Playlist{}, AudiobookLibrary{}, false
 	}
 	if h.deps.PlaylistStore == nil {
-		http.Error(w, "playlist store unavailable", http.StatusServiceUnavailable)
-		return
+		writeABSText(w, http.StatusNotFound, "Playlist not found")
+		return ctxAuth{}, catalog.AccessFilter{}, Playlist{}, AudiobookLibrary{}, false
 	}
 	access, ok := h.requireAccess(w, r, a)
 	if !ok {
-		return
+		return ctxAuth{}, catalog.AccessFilter{}, Playlist{}, AudiobookLibrary{}, false
 	}
+	p, lib, ok := h.loadPlaylist(w, r, a, access)
+	if !ok {
+		return ctxAuth{}, catalog.AccessFilter{}, Playlist{}, AudiobookLibrary{}, false
+	}
+	return a, access, p, lib, true
+}
 
-	var body playlistBody
-	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&body); err != nil {
-		http.Error(w, "invalid body", http.StatusBadRequest)
-		return
+// playlistJSON renders p as Audiobookshelf's expanded playlist: each book
+// entry the caller may see as {libraryItemId, libraryItem}, in playlist
+// order. Silo has no podcasts, so an episode entry has nothing to show.
+func (h *Handler) playlistJSON(ctx context.Context, p Playlist, lib AudiobookLibrary, baseURL string, access catalog.AccessFilter) (*absPlaylist, []PlaylistItem, error) {
+	rows, err := h.deps.PlaylistStore.ListPlaylistItems(ctx, p.ID)
+	if err != nil {
+		return nil, nil, err
 	}
-	if body.Name == nil || *body.Name == "" {
-		http.Error(w, "name required", http.StatusBadRequest)
-		return
-	}
-
-	p := Playlist{
-		ID:        ulid.Make().String(),
-		UserID:    a.UserID,
-		ProfileID: a.ProfileID,
-		Name:      *body.Name,
-	}
-	if body.Description != nil {
-		p.Description = *body.Description
-	}
-	if body.CoverItem != nil {
-		p.CoverItem = *body.CoverItem
-	}
-	if body.IsPublic != nil {
-		p.IsPublic = *body.IsPublic
-	}
-	if err := h.deps.PlaylistStore.CreatePlaylist(r.Context(), p); err != nil {
-		slog.ErrorContext(r.Context(), "abs playlist create failed", "component", "audiobooks", "err", err, "user", a.UserID)
-		http.Error(w, "playlist persist failed", http.StatusInternalServerError)
-		return
-	}
-
-	// Add any items the client sent on the same POST — real-ABS mobile
-	// builds the playlist + initial member list in one round-trip
-	// (see audiobookshelf-app components/modals/playlists/
-	// AddCreateModal.vue submitCreatePlaylist). Per-item errors are
-	// tolerated silently; whole-batch failure already surfaced above.
-	for _, it := range body.Items {
-		if it.LibraryItemID == "" {
-			continue
-		}
-		// Episode items skip audiobook MediaStore validation per the
-		// audiobook-only-hydration policy. Audiobook items get a
-		// MediaStore lookup so typos don't create orphan rows.
+	ids := make([]string, 0, len(rows))
+	for _, it := range rows {
 		if it.EpisodeID == "" {
-			if mi, mErr := h.deps.MediaStore.GetAudiobookByID(r.Context(), it.LibraryItemID, access); mErr != nil || mi == nil {
-				slog.DebugContext(r.Context(), "abs playlist create-items: skipping unknown audiobook", "component", "audiobooks", "id", it.LibraryItemID)
+			ids = append(ids, it.LibraryItemID)
+		}
+	}
+	books, err := h.orderedAudiobooks(ctx, ids, access)
+	if err != nil {
+		return nil, nil, err
+	}
+	expanded := h.expandedItems(ctx, books, lib, baseURL, access)
+	items := make([]absPlaylistItem, 0, len(books))
+	for _, b := range books {
+		items = append(items, absPlaylistItem{LibraryItemID: b.ContentID, LibraryItem: expanded[b.ContentID]})
+	}
+	return playlistToABS(p, audiobookLibraryID(lib), items), rows, nil
+}
+
+// respondPlaylist re-reads p and answers with its expanded JSON, publishing
+// event (when non-empty) to the owner with the same payload.
+func (h *Handler) respondPlaylist(w http.ResponseWriter, r *http.Request, a ctxAuth, access catalog.AccessFilter, p Playlist, lib AudiobookLibrary, event string) {
+	if persisted, err := h.deps.PlaylistStore.GetPlaylist(r.Context(), p.ID); err == nil {
+		p = persisted
+	}
+	obj, _, err := h.playlistJSON(r.Context(), p, lib, h.absBaseURL(r), access)
+	if err != nil {
+		slog.ErrorContext(r.Context(), "abs playlist render failed", "component", "audiobooks", "err", err, "id", p.ID)
+		writeABSStatus(w, http.StatusInternalServerError)
+		return
+	}
+	if event != "" {
+		h.emitPlaylist(r.Context(), p, event, obj)
+	}
+	writeJSON(w, http.StatusOK, obj)
+}
+
+// userPlaylists renders the caller's playlists in libraries it may read,
+// restricted to library when it is non-nil. When limit > 0, it slices to the
+// requested page before hydrating playlist books and disk folder listings.
+func (h *Handler) userPlaylists(r *http.Request, a ctxAuth, access catalog.AccessFilter, library *AudiobookLibrary, limit, page int) ([]*absPlaylist, int, error) {
+	rows, err := h.deps.PlaylistStore.ListUserPlaylists(r.Context(), a.UserID, a.ProfileID)
+	if err != nil {
+		return nil, 0, err
+	}
+	libs, err := h.deps.MediaStore.ListAudiobookLibraries(r.Context(), access)
+	if err != nil {
+		return nil, 0, err
+	}
+	type matchedPlaylist struct {
+		p   Playlist
+		lib AudiobookLibrary
+	}
+	matched := make([]matchedPlaylist, 0, len(rows))
+	for _, p := range rows {
+		lib, ok := playlistLibrary(p.LibraryID, libs)
+		if library != nil {
+			if p.LibraryID != 0 && p.LibraryID != library.ID {
 				continue
 			}
+			lib, ok = *library, true
 		}
-		if addErr := h.deps.PlaylistStore.AddPlaylistItem(r.Context(), p.ID, it.LibraryItemID, it.EpisodeID); addErr != nil {
-			slog.DebugContext(r.Context(), "abs playlist create-items: store error", "component", "audiobooks", "err", addErr, "id", it.LibraryItemID)
+		if !ok {
+			continue
 		}
+		matched = append(matched, matchedPlaylist{p: p, lib: lib})
 	}
-
-	persisted, err := h.deps.PlaylistStore.GetPlaylist(r.Context(), p.ID)
-	if err != nil {
-		persisted = p
-	}
-
-	h.publish(a.UserID, "playlist_added", map[string]any{"id": p.ID, "name": p.Name})
-	writeJSON(w, http.StatusOK, h.playlistFullShape(r, persisted, access))
-}
-
-// playlistFullShape renders a Playlist in full-shape, hydrating items[]
-// via MediaStore for audiobook items (episode items echo bare refs).
-func (h *Handler) playlistFullShape(r *http.Request, p Playlist, access catalog.AccessFilter) map[string]any {
-	items := h.playlistItems(r, p.ID, access)
-	return playlistToABS(p, items)
-}
-
-// playlistItems resolves items in a playlist to wire-shape entries.
-// Each entry embeds a `libraryItem` block with the full LibraryItem
-// shape — the ABS mobile client reads `item.libraryItem.mediaType`
-// in PlaylistCover, LazyBookCard, and pages/playlist/_id.vue before
-// rendering anything, so emitting bare {libraryItemId, title} causes
-// "cannot read properties of undefined (reading mediaType)" on every
-// playlist view. Episode items keep the bare ref shape; the official
-// client treats episode rows separately via `item.episode`.
-func (h *Handler) playlistItems(r *http.Request, playlistID string, access catalog.AccessFilter) []map[string]any {
-	if h.deps.PlaylistStore == nil {
-		return []map[string]any{}
-	}
-	rows, err := h.deps.PlaylistStore.ListPlaylistItems(r.Context(), playlistID)
-	if err != nil {
-		slog.WarnContext(r.Context(), "abs playlist list-items failed", "component", "audiobooks", "err", err, "playlist", playlistID)
-		return []map[string]any{}
-	}
-	lib := h.resolveDefaultLibrary(r.Context(), access)
-	libID := audiobookLibraryID(lib)
+	total := len(matched)
+	start, end := pageBounds(total, limit, page)
 	baseURL := h.absBaseURL(r)
-	out := make([]map[string]any, 0, len(rows))
-	for _, it := range rows {
-		entry := map[string]any{
-			"libraryItemId": it.LibraryItemID,
-			"position":      it.Position,
+	out := make([]*absPlaylist, 0, end-start)
+	for _, m := range matched[start:end] {
+		obj, _, err := h.playlistJSON(r.Context(), m.p, m.lib, baseURL, access)
+		if err != nil {
+			return nil, 0, err
 		}
-		if it.EpisodeID != "" {
-			entry["episodeId"] = it.EpisodeID
-		} else if item, err := h.deps.MediaStore.GetAudiobookByID(r.Context(), it.LibraryItemID, access); err == nil && item != nil {
-			entry["libraryId"] = libID
-			entry["title"] = item.Title
-			entry["libraryItem"] = siloItemToLibraryItem(item, lib, baseURL)
-		}
-		out = append(out, entry)
+		out = append(out, obj)
 	}
-	return out
+	return out, total, nil
 }
 
-// playlistURLID is a tiny shim around chi.URLParam(r, "id") to read
-// uniformly with the collections handler's chiURLID.
-func playlistURLID(r *http.Request) string { return chi.URLParam(r, "id") }
-
-// handleListLibraryPlaylists — GET /libraries/{libraryId}/playlists.
-//
-// The ABS mobile create-playlist modal hits this endpoint BEFORE
-// opening the form so it can show "already in playlist X" badges and
-// the existing-playlists picker. It accesses `data.results` on the
-// response (NOT `data.playlists`), and iterates `playlist.items` to
-// check membership, so we emit:
-//
-//	{"results": [Playlist full-shape with items[]]}
-//
-// The libraryId URL param is accepted but ignored — silo scopes
-// playlists per (user, profile) globally rather than per-library;
-// the mobile UI only needs to know which of the user's playlists
-// already contain the selected item.
-//
-// Ref: audiobookshelf-app components/modals/playlists/AddCreateModal.vue
-// loadPlaylists().
+// handleListLibraryPlaylists — GET /libraries/{libraryId}/playlists: the
+// caller's playlists in the library as {results, total, limit, page}; limit 0
+// (or none) returns them all.
 func (h *Handler) handleListLibraryPlaylists(w http.ResponseWriter, r *http.Request) {
 	a, ok := absAuthFrom(r)
 	if !ok || a.UserID == "" {
-		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		writeABSStatus(w, http.StatusUnauthorized)
 		return
 	}
-	if h.deps.PlaylistStore == nil {
-		writeJSON(w, http.StatusOK, map[string]any{"results": []any{}, "total": 0})
-		return
-	}
-	access, ok := h.requireAccess(w, r, a)
+	lib, access, ok := h.resolveLibrary(w, r)
 	if !ok {
 		return
 	}
-	rows, err := h.deps.PlaylistStore.ListUserPlaylists(r.Context(), a.UserID, a.ProfileID)
-	if err != nil {
-		slog.ErrorContext(r.Context(), "abs library playlist list failed", "component", "audiobooks", "err", err, "user", a.UserID)
-		http.Error(w, "playlist list failed", http.StatusInternalServerError)
+	limit, page, ok := libraryPagingChecked(w, r)
+	if !ok {
 		return
 	}
-	out := make([]map[string]any, 0, len(rows))
-	for _, p := range rows {
-		// Full-shape (with items[]) so the modal can check
-		// existing-membership via playlist.items.some(...).
-		out = append(out, h.playlistFullShape(r, p, access))
+	out := []*absPlaylist{}
+	total := 0
+	if h.deps.PlaylistStore != nil {
+		var err error
+		out, total, err = h.userPlaylists(r, a, access, &lib, limit, page)
+		if err != nil {
+			slog.ErrorContext(r.Context(), "abs library playlist list failed", "component", "audiobooks", "err", err, "user", a.UserID)
+			writeABSStatus(w, http.StatusInternalServerError)
+			return
+		}
 	}
-	// LazyBookshelf reads payload.total to compute pagination; emit both
-	// for the bookshelf grid AND the create modal (modal ignores total).
-	writeJSON(w, http.StatusOK, map[string]any{"results": out, "total": len(out)})
+	writeJSON(w, http.StatusOK, absPage{Results: out, Total: total, Limit: limit, Page: page})
 }
 
-// handleListPlaylists — GET /playlists.
-// Returns the caller's playlists wrapped in {"playlists": [...]}.
-// List-shape (no items[]).
+// handleListPlaylists — GET /playlists: the caller's playlists in libraries it
+// may read, as {playlists: [...]}.
 func (h *Handler) handleListPlaylists(w http.ResponseWriter, r *http.Request) {
 	a, ok := absAuthFrom(r)
 	if !ok || a.UserID == "" {
-		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		writeABSStatus(w, http.StatusUnauthorized)
 		return
 	}
 	if h.deps.PlaylistStore == nil {
 		writeJSON(w, http.StatusOK, map[string]any{"playlists": []any{}})
 		return
 	}
-	rows, err := h.deps.PlaylistStore.ListUserPlaylists(r.Context(), a.UserID, a.ProfileID)
-	if err != nil {
-		slog.ErrorContext(r.Context(), "abs playlist list failed", "component", "audiobooks", "err", err, "user", a.UserID)
-		http.Error(w, "playlist list failed", http.StatusInternalServerError)
+	access, ok := h.requireAccess(w, r, a)
+	if !ok {
 		return
 	}
-	out := make([]map[string]any, 0, len(rows))
-	for _, p := range rows {
-		out = append(out, playlistToABS(p, nil))
+	out, _, err := h.userPlaylists(r, a, access, nil, 0, 0)
+	if err != nil {
+		slog.ErrorContext(r.Context(), "abs playlist list failed", "component", "audiobooks", "err", err, "user", a.UserID)
+		writeABSStatus(w, http.StatusInternalServerError)
+		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"playlists": out})
 }
 
+// handleCreatePlaylist — POST /playlists. Body {name, libraryId,
+// description?, items?: [{libraryItemId}]}: the playlist is created with its
+// items, in order, in one step. Every item must be a book of the library.
+func (h *Handler) handleCreatePlaylist(w http.ResponseWriter, r *http.Request) {
+	a, ok := absAuthFrom(r)
+	if !ok || a.UserID == "" {
+		writeABSStatus(w, http.StatusUnauthorized)
+		return
+	}
+	if h.deps.PlaylistStore == nil {
+		writeABSStatus(w, http.StatusServiceUnavailable)
+		return
+	}
+	access, ok := h.requireAccess(w, r, a)
+	if !ok {
+		return
+	}
+	var body struct {
+		Name        any           `json:"name"`
+		Description any           `json:"description"`
+		LibraryID   any           `json:"libraryId"`
+		Items       []playlistRef `json:"items"`
+	}
+	if err := decodeABSBody(r, &body); err != nil {
+		writeABSStatus(w, http.StatusBadRequest)
+		return
+	}
+	name, _ := body.Name.(string)
+	name = stripAllTags(name)
+	libraryID, _ := body.LibraryID.(string)
+	if name == "" || libraryID == "" {
+		writeABSText(w, http.StatusBadRequest, "Invalid playlist data")
+		return
+	}
+	description, okDesc := optionalString(body.Description)
+	if !okDesc {
+		writeABSText(w, http.StatusBadRequest, "Invalid playlist description")
+		return
+	}
+	lib, ok := h.readableLibrary(r.Context(), access, libraryID)
+	if !ok {
+		writeABSStatus(w, http.StatusForbidden)
+		return
+	}
+	isPodcast := slices.ContainsFunc(body.Items, func(p playlistRef) bool { return truthy(p.EpisodeID) })
+	entries := make([]PlaylistEntry, 0, len(body.Items))
+	for _, ref := range body.Items {
+		if item, ok := ref.LibraryItemID.(string); !ok || item == "" {
+			writeABSText(w, http.StatusBadRequest, "Invalid playlist item")
+			return
+		}
+		if isPodcast && (!truthy(ref.EpisodeID) || !isString(ref.EpisodeID)) {
+			writeABSText(w, http.StatusBadRequest, "Invalid playlist item episodeId")
+			return
+		}
+		entries = append(entries, ref.entry())
+	}
+	valid, err := h.booksInLibrary(r.Context(), lib.ID, entries, access)
+	if err != nil {
+		slog.ErrorContext(r.Context(), "abs playlist create: item lookup failed", "component", "audiobooks", "err", err)
+		writeABSStatus(w, http.StatusInternalServerError)
+		return
+	}
+	if !valid {
+		writeABSText(w, http.StatusBadRequest, "Invalid playlist data. Invalid items")
+		return
+	}
+	p := Playlist{
+		ID:          ulid.Make().String(),
+		UserID:      a.UserID,
+		ProfileID:   a.ProfileID,
+		LibraryID:   lib.ID,
+		Name:        name,
+		Description: description,
+		Items:       entries,
+	}
+	if err := h.deps.PlaylistStore.CreatePlaylist(r.Context(), p); err != nil {
+		slog.ErrorContext(r.Context(), "abs playlist create failed", "component", "audiobooks", "err", err, "user", a.UserID)
+		writeABSText(w, http.StatusInternalServerError, "Failed to create playlist")
+		return
+	}
+	h.respondPlaylist(w, r, a, access, p, lib, "playlist_added")
+}
+
+// booksInLibrary reports whether every entry names a book of the library
+// the caller may see. Silo serves no podcast library, so an episode entry
+// never does.
+func (h *Handler) booksInLibrary(ctx context.Context, libraryID int64, entries []PlaylistEntry, access catalog.AccessFilter) (bool, error) {
+	if slices.ContainsFunc(entries, func(e PlaylistEntry) bool { return e.EpisodeID != "" }) {
+		return false, nil
+	}
+	ids := uniqueItemIDs(entries)
+	if len(ids) == 0 {
+		return true, nil
+	}
+	found, err := h.deps.MediaStore.AudiobooksInLibrary(ctx, libraryID, ids, access)
+	return len(found) == len(ids), err
+}
+
+// uniqueItemIDs returns the distinct library item IDs of entries in order.
+func uniqueItemIDs(entries []PlaylistEntry) []string {
+	out := make([]string, 0, len(entries))
+	for _, e := range entries {
+		if !slices.Contains(out, e.LibraryItemID) {
+			out = append(out, e.LibraryItemID)
+		}
+	}
+	return out
+}
+
+// handleCreatePlaylistFromCollection — POST /playlists/collection/{collectionId}:
+// a new playlist of the caller's with the collection's name, description and
+// the books of it the caller may see, in collection order. No permission
+// beyond reading the collection is needed, as in Audiobookshelf.
+func (h *Handler) handleCreatePlaylistFromCollection(w http.ResponseWriter, r *http.Request) {
+	a, ok := absAuthFrom(r)
+	if !ok || a.UserID == "" {
+		writeABSStatus(w, http.StatusUnauthorized)
+		return
+	}
+	if h.deps.PlaylistStore == nil || h.deps.CollectionStore == nil {
+		writeABSText(w, http.StatusNotFound, "Collection not found")
+		return
+	}
+	access, ok := h.requireAccess(w, r, a)
+	if !ok {
+		return
+	}
+	c, err := h.deps.CollectionStore.GetCollection(r.Context(), chi.URLParam(r, "collectionId"))
+	if err != nil && !errors.Is(err, ErrNotFound) {
+		slog.ErrorContext(r.Context(), "abs playlist from collection: get failed", "component", "audiobooks", "err", err)
+		writeABSStatus(w, http.StatusInternalServerError)
+		return
+	}
+	var lib AudiobookLibrary
+	found := err == nil && collectionVisibleTo(c, a)
+	if found {
+		libs, lerr := h.deps.MediaStore.ListAudiobookLibraries(r.Context(), access)
+		if lerr != nil {
+			slog.ErrorContext(r.Context(), "abs playlist from collection: libraries failed", "component", "audiobooks", "err", lerr)
+			writeABSStatus(w, http.StatusInternalServerError)
+			return
+		}
+		lib, found = collectionLibrary(c.LibraryID, libs)
+	}
+	var books []string
+	if found {
+		rows, err := h.deps.CollectionStore.ListCollectionItems(r.Context(), c.ID)
+		if err != nil {
+			slog.ErrorContext(r.Context(), "abs playlist from collection: items failed", "component", "audiobooks", "err", err)
+			writeABSStatus(w, http.StatusInternalServerError)
+			return
+		}
+		ids := make([]string, len(rows))
+		for i, it := range rows {
+			ids[i] = it.LibraryItemID
+		}
+		visible, err := h.orderedAudiobooks(r.Context(), ids, access)
+		if err != nil {
+			slog.ErrorContext(r.Context(), "abs playlist from collection: books failed", "component", "audiobooks", "err", err)
+			writeABSStatus(w, http.StatusInternalServerError)
+			return
+		}
+		for _, b := range visible {
+			books = append(books, b.ContentID)
+		}
+		// A collection with books the caller may see none of is hidden.
+		found = len(books) > 0 || len(rows) == 0
+	}
+	if !found {
+		writeABSText(w, http.StatusNotFound, "Collection not found")
+		return
+	}
+	if len(books) == 0 {
+		writeABSText(w, http.StatusBadRequest, "Collection has no books")
+		return
+	}
+	entries := make([]PlaylistEntry, len(books))
+	for i, id := range books {
+		entries[i] = PlaylistEntry{LibraryItemID: id}
+	}
+	p := Playlist{
+		ID:          ulid.Make().String(),
+		UserID:      a.UserID,
+		ProfileID:   a.ProfileID,
+		LibraryID:   lib.ID,
+		Name:        c.Name,
+		Description: c.Description,
+		Items:       entries,
+	}
+	if err := h.deps.PlaylistStore.CreatePlaylist(r.Context(), p); err != nil {
+		slog.ErrorContext(r.Context(), "abs playlist from collection failed", "component", "audiobooks", "err", err, "user", a.UserID)
+		writeABSText(w, http.StatusInternalServerError, "Failed to create playlist")
+		return
+	}
+	h.respondPlaylist(w, r, a, access, p, lib, "playlist_added")
+}
+
 // handleGetPlaylist — GET /playlists/{id}.
-// Owner gets full-shape; non-owner gets full-shape only when isPublic.
-// Otherwise 404 (no existence leak).
 func (h *Handler) handleGetPlaylist(w http.ResponseWriter, r *http.Request) {
-	a, ok := absAuthFrom(r)
-	if !ok || a.UserID == "" {
-		http.Error(w, "unauthorized", http.StatusUnauthorized)
-		return
-	}
-	if h.deps.PlaylistStore == nil {
-		http.Error(w, "playlist not found", http.StatusNotFound)
-		return
-	}
-	access, ok := h.requireAccess(w, r, a)
+	a, access, p, lib, ok := h.playlistSetup(w, r)
 	if !ok {
 		return
 	}
-	p, err := h.deps.PlaylistStore.GetPlaylist(r.Context(), playlistURLID(r))
-	if errors.Is(err, ErrNotFound) || (err == nil && !sameABSPrincipal(a, p.UserID, p.ProfileID) && !p.IsPublic) {
-		http.Error(w, "playlist not found", http.StatusNotFound)
-		return
-	}
-	if err != nil {
-		slog.ErrorContext(r.Context(), "abs playlist get failed", "component", "audiobooks", "err", err)
-		http.Error(w, "playlist get failed", http.StatusInternalServerError)
-		return
-	}
-	writeJSON(w, http.StatusOK, h.playlistFullShape(r, p, access))
+	h.respondPlaylist(w, r, a, access, p, lib, "")
 }
 
-// handleUpdatePlaylist — PATCH /playlists/{id}.
-// Owner-only. Partial body. Fires playlist_updated.
+// handleUpdatePlaylist — PATCH /playlists/{id}. Updates a non-empty name or
+// description and, given items, reorders the playlist to match them; the
+// list must name every entry.
 func (h *Handler) handleUpdatePlaylist(w http.ResponseWriter, r *http.Request) {
-	a, ok := absAuthFrom(r)
-	if !ok || a.UserID == "" {
-		http.Error(w, "unauthorized", http.StatusUnauthorized)
-		return
-	}
-	if h.deps.PlaylistStore == nil {
-		http.Error(w, "playlist not found", http.StatusNotFound)
-		return
-	}
-	access, ok := h.requireAccess(w, r, a)
+	a, access, p, lib, ok := h.playlistSetup(w, r)
 	if !ok {
 		return
 	}
-	id := playlistURLID(r)
-	p, err := h.deps.PlaylistStore.GetPlaylist(r.Context(), id)
-	if errors.Is(err, ErrNotFound) || (err == nil && !sameABSPrincipal(a, p.UserID, p.ProfileID)) {
-		http.Error(w, "playlist not found", http.StatusNotFound)
+	var body struct {
+		Name        any             `json:"name"`
+		Description any             `json:"description"`
+		LibraryID   any             `json:"libraryId"`
+		UserID      any             `json:"userId"`
+		Items       json.RawMessage `json:"items"`
+	}
+	if err := decodeABSBody(r, &body); err != nil {
+		writeABSStatus(w, http.StatusBadRequest)
 		return
 	}
-	if err != nil {
-		slog.ErrorContext(r.Context(), "abs playlist get-for-update failed", "component", "audiobooks", "err", err, "id", id)
-		http.Error(w, "playlist get failed", http.StatusInternalServerError)
+	if truthy(body.LibraryID) || truthy(body.UserID) {
+		writeABSText(w, http.StatusBadRequest, "Invalid playlist data. Cannot update libraryId or userId")
 		return
 	}
-
-	var body playlistBody
-	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&body); err != nil {
-		http.Error(w, "invalid body", http.StatusBadRequest)
+	if truthy(body.Name) && !isString(body.Name) {
+		writeABSText(w, http.StatusBadRequest, "Invalid playlist name")
 		return
 	}
-	if body.Name != nil {
-		p.Name = *body.Name
-	}
-	if body.Description != nil {
-		p.Description = *body.Description
-	}
-	if body.CoverItem != nil {
-		p.CoverItem = *body.CoverItem
-	}
-	if body.IsPublic != nil {
-		p.IsPublic = *body.IsPublic
-	}
-	if err := h.deps.PlaylistStore.UpdatePlaylist(r.Context(), p); err != nil {
-		slog.ErrorContext(r.Context(), "abs playlist update failed", "component", "audiobooks", "err", err, "id", id)
-		http.Error(w, "playlist persist failed", http.StatusInternalServerError)
+	if truthy(body.Description) && !isString(body.Description) {
+		writeABSText(w, http.StatusBadRequest, "Invalid playlist description")
 		return
 	}
-
-	persisted, err := h.deps.PlaylistStore.GetPlaylist(r.Context(), id)
-	if err != nil {
-		persisted = p
+	var rawItems any
+	if len(body.Items) > 0 {
+		_ = json.Unmarshal(body.Items, &rawItems)
 	}
-	h.publish(a.UserID, "playlist_updated", map[string]any{"id": id})
-	writeJSON(w, http.StatusOK, h.playlistFullShape(r, persisted, access))
-}
-
-// handleAddPlaylistItem — POST /playlists/{id}/item.
-// Body: {libraryItemId, episodeId?}.
-// Owner-only. Item validation: audiobooks validated via MediaStore
-// (404 on unknown); episode items skip validation per spec §7.1 (the
-// audiobook-only-hydration policy doesn't reject opaque episode IDs).
-// Idempotent on (libraryItemId, episodeId) tuple. Fires playlist_updated.
-func (h *Handler) handleAddPlaylistItem(w http.ResponseWriter, r *http.Request) {
-	a, ok := absAuthFrom(r)
-	if !ok || a.UserID == "" {
-		http.Error(w, "unauthorized", http.StatusUnauthorized)
-		return
-	}
-	if h.deps.PlaylistStore == nil {
-		http.Error(w, "playlist not found", http.StatusNotFound)
-		return
-	}
-	access, ok := h.requireAccess(w, r, a)
-	if !ok {
-		return
-	}
-	id := playlistURLID(r)
-	p, err := h.deps.PlaylistStore.GetPlaylist(r.Context(), id)
-	if errors.Is(err, ErrNotFound) || (err == nil && !sameABSPrincipal(a, p.UserID, p.ProfileID)) {
-		http.Error(w, "playlist not found", http.StatusNotFound)
-		return
-	}
-	if err != nil {
-		slog.ErrorContext(r.Context(), "abs playlist get-for-add failed", "component", "audiobooks", "err", err, "id", id)
-		http.Error(w, "playlist get failed", http.StatusInternalServerError)
-		return
-	}
-
-	var body playlistItemRef
-	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&body); err != nil {
-		http.Error(w, "invalid body", http.StatusBadRequest)
-		return
-	}
-	if body.LibraryItemID == "" {
-		http.Error(w, "libraryItemId required", http.StatusBadRequest)
-		return
-	}
-
-	// Audiobook items validated; episodes skip validation.
-	if body.EpisodeID == "" {
-		item, err := h.deps.MediaStore.GetAudiobookByID(r.Context(), body.LibraryItemID, access)
-		if err != nil || item == nil {
-			http.Error(w, "item not found", http.StatusNotFound)
+	var refs []playlistRef
+	if truthy(rawItems) {
+		if _, isList := rawItems.([]any); !isList || json.Unmarshal(body.Items, &refs) != nil ||
+			slices.ContainsFunc(refs, func(p playlistRef) bool { return !p.valid() }) {
+			writeABSText(w, http.StatusBadRequest, "Invalid playlist items")
 			return
 		}
 	}
 
-	if err := h.deps.PlaylistStore.AddPlaylistItem(r.Context(), id, body.LibraryItemID, body.EpisodeID); err != nil {
-		slog.ErrorContext(r.Context(), "abs playlist add-item failed", "component", "audiobooks", "err", err, "id", id)
-		http.Error(w, "playlist persist failed", http.StatusInternalServerError)
-		return
+	var reorderEntries []PlaylistEntry
+	if len(refs) > 0 {
+		var okReorder bool
+		reorderEntries, okReorder = h.validatePlaylistReorder(w, r, p, refs, access)
+		if !okReorder {
+			return
+		}
 	}
 
-	persisted, err := h.deps.PlaylistStore.GetPlaylist(r.Context(), id)
-	if err != nil {
-		persisted = p
+	updated := false
+	next := p
+	name, _ := body.Name.(string)
+	if cleaned := stripAllTags(name); cleaned != "" && cleaned != p.Name {
+		next.Name = cleaned
+		updated = true
 	}
-	h.publish(a.UserID, "playlist_updated", map[string]any{"id": id})
-	writeJSON(w, http.StatusOK, h.playlistFullShape(r, persisted, access))
+	if description, _ := body.Description.(string); description != "" && description != p.Description {
+		next.Description = description
+		updated = true
+	}
+	if updated {
+		if err := h.deps.PlaylistStore.UpdatePlaylist(r.Context(), next); err != nil {
+			slog.ErrorContext(r.Context(), "abs playlist update failed", "component", "audiobooks", "err", err, "id", p.ID)
+			writeABSStatus(w, http.StatusInternalServerError)
+			return
+		}
+	}
+
+	if len(reorderEntries) > 0 {
+		reordered, err := h.deps.PlaylistStore.ReorderPlaylistItems(r.Context(), p.ID, reorderEntries)
+		if err != nil {
+			slog.ErrorContext(r.Context(), "abs playlist reorder failed", "component", "audiobooks", "err", err, "id", p.ID)
+			writeABSStatus(w, http.StatusInternalServerError)
+			return
+		}
+		updated = updated || reordered
+	}
+	event := ""
+	if updated {
+		event = "playlist_updated"
+	}
+	h.respondPlaylist(w, r, a, access, next, lib, event)
 }
 
-// handleDeletePlaylist — DELETE /playlists/{id}.
-// Owner-only. Cascade drops user_personal_collection_items via FK.
-// Fires playlist_removed.
-func (h *Handler) handleDeletePlaylist(w http.ResponseWriter, r *http.Request) {
-	a, ok := absAuthFrom(r)
-	if !ok || a.UserID == "" {
-		http.Error(w, "unauthorized", http.StatusUnauthorized)
-		return
+// validatePlaylistReorder validates a PATCH items list before any metadata is
+// persisted: every item must exist and the list must name as many entries as
+// the playlist has.
+func (h *Handler) validatePlaylistReorder(w http.ResponseWriter, r *http.Request, p Playlist, refs []playlistRef, access catalog.AccessFilter) ([]PlaylistEntry, bool) {
+	entries := make([]PlaylistEntry, len(refs))
+	for i, ref := range refs {
+		entries[i] = ref.entry()
 	}
-	if h.deps.PlaylistStore == nil {
-		http.Error(w, "playlist not found", http.StatusNotFound)
-		return
-	}
-	id := playlistURLID(r)
-	p, err := h.deps.PlaylistStore.GetPlaylist(r.Context(), id)
-	if errors.Is(err, ErrNotFound) || (err == nil && !sameABSPrincipal(a, p.UserID, p.ProfileID)) {
-		http.Error(w, "playlist not found", http.StatusNotFound)
-		return
-	}
+	ids := uniqueItemIDs(entries)
+	known, err := h.deps.MediaStore.GetAudiobooksByIDs(r.Context(), ids, access)
 	if err != nil {
-		slog.ErrorContext(r.Context(), "abs playlist get-for-delete failed", "component", "audiobooks", "err", err, "id", id)
-		http.Error(w, "playlist get failed", http.StatusInternalServerError)
+		slog.ErrorContext(r.Context(), "abs playlist reorder: lookup failed", "component", "audiobooks", "err", err)
+		writeABSStatus(w, http.StatusInternalServerError)
+		return nil, false
+	}
+	if len(known) != len(ids) {
+		writeABSText(w, http.StatusBadRequest, "Invalid playlist items. Items not found")
+		return nil, false
+	}
+	existing, err := h.deps.PlaylistStore.ListPlaylistItems(r.Context(), p.ID)
+	if err != nil {
+		slog.ErrorContext(r.Context(), "abs playlist reorder: list failed", "component", "audiobooks", "err", err)
+		writeABSStatus(w, http.StatusInternalServerError)
+		return nil, false
+	}
+	if len(existing) != len(entries) {
+		writeABSText(w, http.StatusBadRequest, "Invalid playlist items. Length mismatch")
+		return nil, false
+	}
+	return entries, true
+}
+
+// handleDeletePlaylist — DELETE /playlists/{id}. Answers 200 "OK" and
+// publishes playlist_removed with the playlist as it was.
+func (h *Handler) handleDeletePlaylist(w http.ResponseWriter, r *http.Request) {
+	_, access, p, lib, ok := h.playlistSetup(w, r)
+	if !ok {
 		return
 	}
-	if err := h.deps.PlaylistStore.DeletePlaylist(r.Context(), id); err != nil {
-		slog.ErrorContext(r.Context(), "abs playlist delete failed", "component", "audiobooks", "err", err, "id", id)
-		http.Error(w, "playlist delete failed", http.StatusInternalServerError)
+	obj, _, err := h.playlistJSON(r.Context(), p, lib, h.absBaseURL(r), access)
+	if err != nil {
+		slog.WarnContext(r.Context(), "abs playlist delete: render failed", "component", "audiobooks", "err", err, "id", p.ID)
+	}
+	if err := h.deps.PlaylistStore.DeletePlaylist(r.Context(), p.ID); err != nil {
+		slog.ErrorContext(r.Context(), "abs playlist delete failed", "component", "audiobooks", "err", err, "id", p.ID)
+		writeABSStatus(w, http.StatusInternalServerError)
 		return
 	}
-	h.publish(a.UserID, "playlist_removed", map[string]any{"id": id})
-	w.WriteHeader(http.StatusNoContent)
+	if obj != nil {
+		h.emitPlaylist(r.Context(), p, socketPlaylistRemoved, obj)
+	}
+	writeABSOK(w)
+}
+
+// handleAddPlaylistItem — POST /playlists/{id}/item with body
+// {libraryItemId, episodeId?}: appends one book of the playlist's library.
+func (h *Handler) handleAddPlaylistItem(w http.ResponseWriter, r *http.Request) {
+	a, access, p, lib, ok := h.playlistSetup(w, r)
+	if !ok {
+		return
+	}
+	var body playlistRef
+	if err := decodeABSBody(r, &body); err != nil {
+		writeABSStatus(w, http.StatusBadRequest)
+		return
+	}
+	if !truthy(body.LibraryItemID) {
+		writeABSText(w, http.StatusBadRequest, "Request body has no libraryItemId")
+		return
+	}
+	entry := body.entry()
+	item, err := h.deps.MediaStore.GetAudiobookByID(r.Context(), entry.LibraryItemID, access)
+	if entry.LibraryItemID == "" || err != nil || item == nil {
+		writeABSText(w, http.StatusBadRequest, "Library item not found")
+		return
+	}
+	inLib, err := h.deps.MediaStore.AudiobooksInLibrary(r.Context(), lib.ID, []string{entry.LibraryItemID}, access)
+	if err != nil {
+		slog.ErrorContext(r.Context(), "abs playlist add: library lookup failed", "component", "audiobooks", "err", err)
+		writeABSStatus(w, http.StatusInternalServerError)
+		return
+	}
+	if !inLib[entry.LibraryItemID] {
+		writeABSText(w, http.StatusBadRequest, "Library item in different library")
+		return
+	}
+	if truthy(body.EpisodeID) {
+		writeABSText(w, http.StatusBadRequest, "Invalid item to add for this library type")
+		return
+	}
+	existing, err := h.deps.PlaylistStore.ListPlaylistItems(r.Context(), p.ID)
+	if err != nil {
+		slog.ErrorContext(r.Context(), "abs playlist add: list failed", "component", "audiobooks", "err", err)
+		writeABSStatus(w, http.StatusInternalServerError)
+		return
+	}
+	if slices.ContainsFunc(existing, func(it PlaylistItem) bool { return it.LibraryItemID == entry.LibraryItemID && it.EpisodeID == "" }) {
+		writeABSText(w, http.StatusBadRequest, "Item already in playlist")
+		return
+	}
+	if err := h.deps.PlaylistStore.AddPlaylistItems(r.Context(), p.ID, []PlaylistEntry{entry}); err != nil {
+		slog.ErrorContext(r.Context(), "abs playlist add-item failed", "component", "audiobooks", "err", err, "id", p.ID)
+		writeABSStatus(w, http.StatusInternalServerError)
+		return
+	}
+	h.respondPlaylist(w, r, a, access, p, lib, "playlist_updated")
 }
 
 // batchItemsBody is the shared body shape for batch add/remove.
 type batchItemsBody struct {
-	Items []playlistItemRef `json:"items"`
+	Items []playlistRef `json:"items"`
 }
 
-// handleBatchAddPlaylistItems — POST /playlists/{id}/batch/add.
-// Body: {items: [{libraryItemId, episodeId?}]}. Per-item failures are
-// tolerated silently (matches continuum). Only the whole-body decode
-// failure surfaces as 400. Audiobook items validated per-entry; failed
-// validations skipped with slog.Debug (the entry never reaches the
-// store). One playlist_updated event fires for the whole batch.
+// decodeBatchItems reads {items: [...]} and answers 400 "Invalid request body
+// items" unless it is a non-empty list of valid refs.
+func decodeBatchItems(w http.ResponseWriter, r *http.Request) ([]PlaylistEntry, bool) {
+	var body batchItemsBody
+	if err := decodeABSBody(r, &body); err != nil || len(body.Items) == 0 ||
+		slices.ContainsFunc(body.Items, func(p playlistRef) bool { return !p.valid() }) {
+		writeABSText(w, http.StatusBadRequest, "Invalid request body items")
+		return nil, false
+	}
+	entries := make([]PlaylistEntry, len(body.Items))
+	for i, ref := range body.Items {
+		entries[i] = ref.entry()
+	}
+	return entries, true
+}
+
+// handleBatchAddPlaylistItems — POST /playlists/{id}/batch/add with body
+// {items: [{libraryItemId}]}. Every item must exist; the ones already in the
+// playlist are skipped.
 func (h *Handler) handleBatchAddPlaylistItems(w http.ResponseWriter, r *http.Request) {
-	a, ok := absAuthFrom(r)
-	if !ok || a.UserID == "" {
-		http.Error(w, "unauthorized", http.StatusUnauthorized)
-		return
-	}
-	if h.deps.PlaylistStore == nil {
-		http.Error(w, "playlist not found", http.StatusNotFound)
-		return
-	}
-	access, ok := h.requireAccess(w, r, a)
+	a, access, p, lib, ok := h.playlistSetup(w, r)
 	if !ok {
 		return
 	}
-	id := playlistURLID(r)
-	p, err := h.deps.PlaylistStore.GetPlaylist(r.Context(), id)
-	if errors.Is(err, ErrNotFound) || (err == nil && !sameABSPrincipal(a, p.UserID, p.ProfileID)) {
-		http.Error(w, "playlist not found", http.StatusNotFound)
+	entries, ok := decodeBatchItems(w, r)
+	if !ok {
 		return
 	}
+	ids := uniqueItemIDs(entries)
+	known, err := h.deps.MediaStore.GetAudiobooksByIDs(r.Context(), ids, access)
 	if err != nil {
-		slog.ErrorContext(r.Context(), "abs playlist get-for-batch-add failed", "component", "audiobooks", "err", err, "id", id)
-		http.Error(w, "playlist get failed", http.StatusInternalServerError)
+		slog.ErrorContext(r.Context(), "abs playlist batch add: lookup failed", "component", "audiobooks", "err", err)
+		writeABSStatus(w, http.StatusInternalServerError)
 		return
 	}
-
-	var body batchItemsBody
-	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&body); err != nil {
-		http.Error(w, "invalid body", http.StatusBadRequest)
+	// Silo has no podcasts, so an episode entry names no item.
+	if len(known) != len(ids) || slices.ContainsFunc(entries, func(e PlaylistEntry) bool { return e.EpisodeID != "" }) {
+		writeABSText(w, http.StatusBadRequest, "Invalid request body items")
 		return
 	}
+	inLib, err := h.deps.MediaStore.AudiobooksInLibrary(r.Context(), lib.ID, ids, access)
+	if err != nil {
+		slog.ErrorContext(r.Context(), "abs playlist batch add: library lookup failed", "component", "audiobooks", "err", err)
+		writeABSStatus(w, http.StatusInternalServerError)
+		return
+	}
+	if !allFound(ids, inLib) {
+		writeABSText(w, http.StatusBadRequest, "Library item in different library")
+		return
+	}
+	existing, err := h.deps.PlaylistStore.ListPlaylistItems(r.Context(), p.ID)
+	if err != nil {
+		slog.ErrorContext(r.Context(), "abs playlist batch add: list failed", "component", "audiobooks", "err", err)
+		writeABSStatus(w, http.StatusInternalServerError)
+		return
+	}
+	added := slices.ContainsFunc(entries, func(e PlaylistEntry) bool {
+		return !slices.ContainsFunc(existing, func(it PlaylistItem) bool { return it.LibraryItemID == e.LibraryItemID && it.EpisodeID == "" })
+	})
+	event := ""
+	if added {
+		if err := h.deps.PlaylistStore.AddPlaylistItems(r.Context(), p.ID, entries); err != nil {
+			slog.ErrorContext(r.Context(), "abs playlist batch add failed", "component", "audiobooks", "err", err, "id", p.ID)
+			writeABSStatus(w, http.StatusInternalServerError)
+			return
+		}
+		event = "playlist_updated"
+	}
+	h.respondPlaylist(w, r, a, access, p, lib, event)
+}
 
-	for _, it := range body.Items {
-		if it.LibraryItemID == "" {
-			slog.DebugContext(r.Context(), "abs playlist batch-add: skipping empty libraryItemId", slog.String("component", "audiobooks"))
+// handleBatchRemovePlaylistItems — POST /playlists/{id}/batch/remove with
+// body {items: [{libraryItemId, episodeId?}]}. Entries not in the playlist
+// are skipped; removing the last one deletes the playlist.
+func (h *Handler) handleBatchRemovePlaylistItems(w http.ResponseWriter, r *http.Request) {
+	a, access, p, lib, ok := h.playlistSetup(w, r)
+	if !ok {
+		return
+	}
+	entries, ok := decodeBatchItems(w, r)
+	if !ok {
+		return
+	}
+	existing, err := h.deps.PlaylistStore.ListPlaylistItems(r.Context(), p.ID)
+	if err != nil {
+		slog.ErrorContext(r.Context(), "abs playlist batch remove: list failed", "component", "audiobooks", "err", err)
+		writeABSStatus(w, http.StatusInternalServerError)
+		return
+	}
+	removed := 0
+	for _, e := range entries {
+		if !slices.ContainsFunc(existing, func(it PlaylistItem) bool {
+			return it.LibraryItemID == e.LibraryItemID && it.EpisodeID == e.EpisodeID
+		}) {
 			continue
 		}
-		// Audiobook validation; episode items skip.
-		if it.EpisodeID == "" {
-			item, lookupErr := h.deps.MediaStore.GetAudiobookByID(r.Context(), it.LibraryItemID, access)
-			if lookupErr != nil || item == nil {
-				slog.DebugContext(r.Context(), "abs playlist batch-add: skipping unknown audiobook", "component", "audiobooks", "id", it.LibraryItemID)
-				continue
-			}
+		if err := h.deps.PlaylistStore.RemovePlaylistItem(r.Context(), p.ID, e.LibraryItemID, e.EpisodeID); err != nil {
+			slog.ErrorContext(r.Context(), "abs playlist batch remove failed", "component", "audiobooks", "err", err, "id", p.ID)
+			writeABSStatus(w, http.StatusInternalServerError)
+			return
 		}
-		if addErr := h.deps.PlaylistStore.AddPlaylistItem(r.Context(), id, it.LibraryItemID, it.EpisodeID); addErr != nil {
-			slog.DebugContext(r.Context(), "abs playlist batch-add: store error", "component", "audiobooks", "err", addErr, "id", it.LibraryItemID)
-		}
+		removed++
 	}
-
-	persisted, err := h.deps.PlaylistStore.GetPlaylist(r.Context(), id)
-	if err != nil {
-		persisted = p
-	}
-	h.publish(a.UserID, "playlist_updated", map[string]any{"id": id})
-	writeJSON(w, http.StatusOK, h.playlistFullShape(r, persisted, access))
-}
-
-// handleBatchRemovePlaylistItems — POST /playlists/{id}/batch/remove.
-// Body: {items: [{libraryItemId, episodeId?}]}. Per-item failures
-// tolerated; one playlist_updated event for the whole batch.
-func (h *Handler) handleBatchRemovePlaylistItems(w http.ResponseWriter, r *http.Request) {
-	a, ok := absAuthFrom(r)
-	if !ok || a.UserID == "" {
-		http.Error(w, "unauthorized", http.StatusUnauthorized)
+	if removed == 0 {
+		h.respondPlaylist(w, r, a, access, p, lib, "")
 		return
 	}
-	if h.deps.PlaylistStore == nil {
-		http.Error(w, "playlist not found", http.StatusNotFound)
-		return
-	}
-	access, ok := h.requireAccess(w, r, a)
-	if !ok {
-		return
-	}
-	id := playlistURLID(r)
-	p, err := h.deps.PlaylistStore.GetPlaylist(r.Context(), id)
-	if errors.Is(err, ErrNotFound) || (err == nil && !sameABSPrincipal(a, p.UserID, p.ProfileID)) {
-		http.Error(w, "playlist not found", http.StatusNotFound)
-		return
-	}
-	if err != nil {
-		slog.ErrorContext(r.Context(), "abs playlist get-for-batch-remove failed", "component", "audiobooks", "err", err, "id", id)
-		http.Error(w, "playlist get failed", http.StatusInternalServerError)
-		return
-	}
-
-	var body batchItemsBody
-	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&body); err != nil {
-		http.Error(w, "invalid body", http.StatusBadRequest)
-		return
-	}
-
-	for _, it := range body.Items {
-		if rmErr := h.deps.PlaylistStore.RemovePlaylistItem(r.Context(), id, it.LibraryItemID, it.EpisodeID); rmErr != nil {
-			slog.DebugContext(r.Context(), "abs playlist batch-remove: store error", "component", "audiobooks", "err", rmErr, "id", it.LibraryItemID)
-		}
-	}
-
-	if h.autoDeleteIfEmpty(w, r, a.UserID, id, p) {
-		return
-	}
-
-	persisted, err := h.deps.PlaylistStore.GetPlaylist(r.Context(), id)
-	if err != nil {
-		persisted = p
-	}
-	h.publish(a.UserID, "playlist_updated", map[string]any{"id": id})
-	writeJSON(w, http.StatusOK, h.playlistFullShape(r, persisted, access))
+	h.finishPlaylistRemoval(w, r, a, access, p, lib)
 }
 
 // handleRemovePlaylistItem — DELETE /playlists/{id}/item/{libraryItemId}.
-// Owner-only. Removes the item with empty episode_id. Idempotent.
-// Fires playlist_updated.
 func (h *Handler) handleRemovePlaylistItem(w http.ResponseWriter, r *http.Request) {
 	h.removePlaylistItemImpl(w, r, "")
 }
 
 // handleRemovePlaylistEpisode — DELETE /playlists/{id}/item/{libraryItemId}/{episodeId}.
-// Owner-only. Removes the item keyed on (libraryItemId, episodeId).
-// Idempotent. Fires playlist_updated.
 func (h *Handler) handleRemovePlaylistEpisode(w http.ResponseWriter, r *http.Request) {
 	h.removePlaylistItemImpl(w, r, chi.URLParam(r, "episodeId"))
 }
 
-// removePlaylistItemImpl is the shared body for both remove variants.
-// episodeIDFromURL is "" for the libraryItemId-only DELETE and the
-// {episodeId} URL param for the episode-aware DELETE.
-func (h *Handler) removePlaylistItemImpl(w http.ResponseWriter, r *http.Request, episodeIDFromURL string) {
-	a, ok := absAuthFrom(r)
-	if !ok || a.UserID == "" {
-		http.Error(w, "unauthorized", http.StatusUnauthorized)
-		return
-	}
-	if h.deps.PlaylistStore == nil {
-		http.Error(w, "playlist not found", http.StatusNotFound)
-		return
-	}
-	access, ok := h.requireAccess(w, r, a)
+// removePlaylistItemImpl removes one entry, answering 404 "Media item not
+// found in playlist" when it is not there. Removing the last entry deletes
+// the playlist.
+func (h *Handler) removePlaylistItemImpl(w http.ResponseWriter, r *http.Request, episodeID string) {
+	a, access, p, lib, ok := h.playlistSetup(w, r)
 	if !ok {
 		return
 	}
-	id := playlistURLID(r)
-	libItem := chi.URLParam(r, "libraryItemId")
-	if libItem == "" {
-		http.Error(w, "libraryItemId required", http.StatusBadRequest)
-		return
-	}
-
-	p, err := h.deps.PlaylistStore.GetPlaylist(r.Context(), id)
-	if errors.Is(err, ErrNotFound) || (err == nil && !sameABSPrincipal(a, p.UserID, p.ProfileID)) {
-		http.Error(w, "playlist not found", http.StatusNotFound)
-		return
-	}
+	itemID := chi.URLParam(r, "libraryItemId")
+	existing, err := h.deps.PlaylistStore.ListPlaylistItems(r.Context(), p.ID)
 	if err != nil {
-		slog.ErrorContext(r.Context(), "abs playlist get-for-remove failed", "component", "audiobooks", "err", err, "id", id)
-		http.Error(w, "playlist get failed", http.StatusInternalServerError)
+		slog.ErrorContext(r.Context(), "abs playlist remove: list failed", "component", "audiobooks", "err", err)
+		writeABSStatus(w, http.StatusInternalServerError)
 		return
 	}
-
-	if err := h.deps.PlaylistStore.RemovePlaylistItem(r.Context(), id, libItem, episodeIDFromURL); err != nil {
-		slog.ErrorContext(r.Context(), "abs playlist remove-item failed", "component", "audiobooks", "err", err, "id", id, "item", libItem, "episode", episodeIDFromURL)
-		http.Error(w, "playlist delete failed", http.StatusInternalServerError)
+	if !slices.ContainsFunc(existing, func(it PlaylistItem) bool { return it.LibraryItemID == itemID && it.EpisodeID == episodeID }) {
+		writeABSText(w, http.StatusNotFound, "Media item not found in playlist")
 		return
 	}
-
-	if h.autoDeleteIfEmpty(w, r, a.UserID, id, p) {
+	if err := h.deps.PlaylistStore.RemovePlaylistItem(r.Context(), p.ID, itemID, episodeID); err != nil {
+		slog.ErrorContext(r.Context(), "abs playlist remove-item failed", "component", "audiobooks", "err", err, "id", p.ID)
+		writeABSStatus(w, http.StatusInternalServerError)
 		return
 	}
-
-	persisted, err := h.deps.PlaylistStore.GetPlaylist(r.Context(), id)
-	if err != nil {
-		persisted = p
-	}
-	h.publish(a.UserID, "playlist_updated", map[string]any{"id": id})
-	writeJSON(w, http.StatusOK, h.playlistFullShape(r, persisted, access))
+	h.finishPlaylistRemoval(w, r, a, access, p, lib)
 }
 
-// autoDeleteIfEmpty mirrors the official audiobookshelf-server behavior
-// where a playlist is destroyed once its final item is removed. After a
-// successful item-remove the caller invokes this; if the playlist is now
-// empty it is deleted and a `playlist_removed` event is fired (mobile
-// client's pages/playlist/_id.vue uses this to navigate the user back to
-// /bookshelf/playlists). Returns true when the handler has fully written
-// the response and the caller should stop.
-//
-// Errors during the empty-check or delete step do not block the original
-// remove from succeeding — we log and fall back to the standard
-// playlist_updated path so the client at minimum sees an empty playlist
-// (consistent with our pre-auto-delete behavior).
-func (h *Handler) autoDeleteIfEmpty(w http.ResponseWriter, r *http.Request, userID, playlistID string, original Playlist) bool {
-	items, err := h.deps.PlaylistStore.ListPlaylistItems(r.Context(), playlistID)
+// finishPlaylistRemoval answers after entries were removed: a playlist left
+// empty is deleted and playlist_removed published, otherwise
+// playlist_updated. Either way the response is the playlist as it now is.
+func (h *Handler) finishPlaylistRemoval(w http.ResponseWriter, r *http.Request, a ctxAuth, access catalog.AccessFilter, p Playlist, lib AudiobookLibrary) {
+	obj, rows, err := h.playlistJSON(r.Context(), p, lib, h.absBaseURL(r), access)
 	if err != nil {
-		slog.WarnContext(r.Context(), "abs playlist auto-delete: count failed", "component", "audiobooks", "err", err, "id", playlistID)
-		return false
+		slog.ErrorContext(r.Context(), "abs playlist render failed", "component", "audiobooks", "err", err, "id", p.ID)
+		writeABSStatus(w, http.StatusInternalServerError)
+		return
 	}
-	if len(items) > 0 {
-		return false
+	if len(rows) > 0 {
+		h.emitPlaylist(r.Context(), p, socketPlaylistUpdated, obj)
+		writeJSON(w, http.StatusOK, obj)
+		return
 	}
-	if err := h.deps.PlaylistStore.DeletePlaylist(r.Context(), playlistID); err != nil {
-		slog.WarnContext(r.Context(), "abs playlist auto-delete: delete failed", "component", "audiobooks", "err", err, "id", playlistID)
-		return false
+	if err := h.deps.PlaylistStore.DeletePlaylist(r.Context(), p.ID); err != nil {
+		slog.ErrorContext(r.Context(), "abs playlist auto-delete failed", "component", "audiobooks", "err", err, "id", p.ID)
+		writeABSStatus(w, http.StatusInternalServerError)
+		return
 	}
-	h.publish(userID, "playlist_removed", map[string]any{"id": playlistID})
-	// Echo the now-deleted playlist as the response body — the official
-	// server returns the playlist (with empty items[]) so the client
-	// reconciles state regardless of whether the socket event arrives
-	// first.
-	writeJSON(w, http.StatusOK, playlistToABS(original, []map[string]any{}))
-	return true
+	h.emitPlaylist(r.Context(), p, socketPlaylistRemoved, obj)
+	writeJSON(w, http.StatusOK, obj)
 }

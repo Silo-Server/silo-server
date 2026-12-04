@@ -33,6 +33,8 @@ import { useSaveIssueTrackerConnection } from "@/hooks/queries/admin/issues";
 import { useAdminPluginInstallations } from "@/hooks/queries/admin/plugins";
 import { useRequestIntegrations } from "@/hooks/queries/admin/requests";
 import { useT } from "@/i18n";
+import { joinList } from "@/lib/appLocale";
+import { issueCategoryLabel } from "@/lib/issueText";
 import { trackerKindKey } from "./issueTrackerModel";
 
 const NO_REQUEST_SERVER = "none";
@@ -61,6 +63,8 @@ export function IssueTrackerConnectionEditor({
   const t = useT();
   const ids = { kind: useId(), name: useId(), url: useId(), key: useId(), server: useId() };
   const matchId = useId();
+  const relayId = useId();
+  const showId = useId();
   const enabledId = useId();
   const save = useSaveIssueTrackerConnection();
   const installations = useAdminPluginInstallations();
@@ -87,6 +91,10 @@ export function IssueTrackerConnectionEditor({
     source?.request_integration_id || NO_REQUEST_SERVER,
   );
   const [matchByEmail, setMatchByEmail] = useState(source?.match_by_email ?? false);
+  const [relayComments, setRelayComments] = useState(source?.relay_comments ?? false);
+  const [showTrackerMessages, setShowTrackerMessages] = useState(
+    source?.show_tracker_messages ?? false,
+  );
   const [enabled, setEnabled] = useState(source?.enabled ?? true);
   const [schemaValid, setSchemaValid] = useState(true);
   const [conflict, setConflict] = useState(false);
@@ -176,6 +184,12 @@ export function IssueTrackerConnectionEditor({
       ...(source && clearing.size > 0 ? { clear_secrets: [...clearing] } : {}),
       // Without the plugin's flags, the stored choice stays as it is.
       ...(kind ? { match_by_email: kind.matches_reporters_by_email ? matchByEmail : false } : {}),
+      ...(kind
+        ? {
+            relay_comments: kind.relays_messages ? relayComments : false,
+            show_tracker_messages: kind.relays_messages ? showTrackerMessages : false,
+          }
+        : {}),
       enabled,
       ...(borrowing
         ? { request_integration_id: requestServer }
@@ -349,6 +363,47 @@ export function IssueTrackerConnectionEditor({
             </div>
             <Switch id={matchId} checked={matchByEmail} onCheckedChange={setMatchByEmail} />
           </div>
+        ) : null}
+
+        {kind?.relays_messages ? (
+          <>
+            <div className="flex items-start justify-between gap-4">
+              <div className="space-y-1">
+                <Label htmlFor={relayId}>
+                  {t("web.admin.issues.trackers.editor.relayComments")}
+                </Label>
+                <p className="text-muted-foreground text-xs">
+                  {t("web.admin.issues.trackers.editor.relayCommentsDescription")}
+                </p>
+                <FieldError>{fieldErrors.relay_comments}</FieldError>
+              </div>
+              <Switch id={relayId} checked={relayComments} onCheckedChange={setRelayComments} />
+            </div>
+            <div className="flex items-start justify-between gap-4">
+              <div className="space-y-1">
+                <Label htmlFor={showId}>
+                  {t("web.admin.issues.trackers.editor.showTrackerMessages")}
+                </Label>
+                <p className="text-muted-foreground text-xs">
+                  {t("web.admin.issues.trackers.editor.showTrackerMessagesDescription")}
+                </p>
+                <FieldError>{fieldErrors.show_tracker_messages}</FieldError>
+              </div>
+              <Switch
+                id={showId}
+                checked={showTrackerMessages}
+                onCheckedChange={setShowTrackerMessages}
+              />
+            </div>
+          </>
+        ) : null}
+
+        {kind && kind.categories.length > 0 ? (
+          <p className="text-muted-foreground text-xs">
+            {t("web.admin.issues.trackers.editor.categoriesNote", {
+              categories: joinList(kind.categories.map((category) => issueCategoryLabel(category))),
+            })}
+          </p>
         ) : null}
 
         <div className="flex items-start justify-between gap-4">
