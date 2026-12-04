@@ -334,25 +334,67 @@ const maxPlannedSegmentBytes = 256 << 20
 // maxPlannedSegmentBytes.
 var errPlannedSegmentTooLarge = errors.New("keyframe groups too large to assemble in memory")
 
-// rejectsPlan reports an assembly error that shows the file can't be served
-// from a plan: its groups don't match the plan, or a segment is too large to
-// assemble.
-func rejectsPlan(err error) bool {
-	return errors.Is(err, errGroupsMismatchPlan) || errors.Is(err, errPlannedSegmentTooLarge)
+// rejectPlannedFile keeps later playbacks of a plan's file version on
+// FFmpeg's playlist when err shows the version can't be served from a plan.
+// Groups that don't match the plan show that its keyframe index is wrong, so
+// the index is rejected (keyframes.Reject). A segment too large to assemble
+// comes from an index that is right, which the HEVC IDR primer
+// (findRemuxIDRPrimer) still reads, so only planning skips that version
+// (plannedSegmentTooLarge). A plan rebuilt from its record doesn't know the
+// version and rejects nothing; the next fresh playback of the file checks it
+// again.
+func rejectPlannedFile(file keyframes.Version, err error) {
+	switch {
+	case errors.Is(err, errGroupsMismatchPlan):
+		keyframes.Reject(file)
+	case errors.Is(err, errPlannedSegmentTooLarge):
+		markTooLargeToPlan(file)
+	}
 }
 
-// breakRun stops a run's assembly at a group it can't place. When the error
-// shows the file can't be served from a plan (rejectsPlan), the file version
-// it came from is rejected (keyframes.Reject), so later playbacks keep
-// FFmpeg's playlist. A plan rebuilt from its record doesn't know that version
-// and rejects nothing; the next fresh playback of the file checks it again.
+// tooLargeToPlan holds the file versions a run found a segment too large to
+// assemble in; planFromKeyframeIndex doesn't plan them. It is in memory, like
+// keyframes.Reject's record, so a restart plans such a file once more.
+var tooLargeToPlan = struct {
+	sync.Mutex
+	files map[keyframes.Version]struct{}
+}{files: map[keyframes.Version]struct{}{}}
+
+// maxTooLargeToPlan bounds tooLargeToPlan. A forgotten version is planned
+// once more and stops again at the same segment.
+const maxTooLargeToPlan = 1024
+
+func markTooLargeToPlan(file keyframes.Version) {
+	if file == (keyframes.Version{}) {
+		return
+	}
+	tooLargeToPlan.Lock()
+	defer tooLargeToPlan.Unlock()
+	if len(tooLargeToPlan.files) >= maxTooLargeToPlan {
+		for k := range tooLargeToPlan.files {
+			delete(tooLargeToPlan.files, k)
+			break
+		}
+	}
+	tooLargeToPlan.files[file] = struct{}{}
+}
+
+// plannedSegmentTooLarge reports a file version with a segment too large to
+// assemble (errPlannedSegmentTooLarge).
+func plannedSegmentTooLarge(file keyframes.Version) bool {
+	tooLargeToPlan.Lock()
+	defer tooLargeToPlan.Unlock()
+	_, ok := tooLargeToPlan.files[file]
+	return ok
+}
+
+// breakRun stops a run's assembly at a group it can't place, and keeps later
+// playbacks of the file off a plan when the error says to (rejectPlannedFile).
 func (a *copyGroupAssembler) breakRun(run *copyGroupRun, group string, err error) error {
 	slog.Warn("keyframe playlist: can't place an FFmpeg keyframe group; this run stops assembling",
 		"component", "playback", "group", group, "error", err)
 	run.broken = true
-	if rejectsPlan(err) {
-		keyframes.Reject(a.plan.file)
-	}
+	rejectPlannedFile(a.plan.file, err)
 	return fmt.Errorf("place keyframe group %s: %w", group, err)
 }
 
@@ -546,9 +588,7 @@ func (a *copyGroupAssembler) assembleLocked(run *copyGroupRun) error {
 		if err := a.writeSegmentLocked(run, n, paths); err != nil {
 			slog.Warn("keyframe playlist: assemble segment", "component", "playback", "segment", n, "error", err)
 			run.broken = true
-			if rejectsPlan(err) {
-				keyframes.Reject(a.plan.file)
-			}
+			rejectPlannedFile(a.plan.file, err)
 			return fmt.Errorf("assemble segment %d: %w", n, err)
 		}
 		a.dropGroupsLocked(run, n)
