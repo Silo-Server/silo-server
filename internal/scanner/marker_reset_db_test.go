@@ -119,6 +119,27 @@ func TestResetManualMarkersReturnsKindsToAutomaticDB(t *testing.T) {
 	if again, err := repo.ResetManualMarkers(auditCtx, fileID, nil); err != nil || len(again) != 0 {
 		t.Fatalf("second reset = %v, %v; want no kinds", again, err)
 	}
+
+	// Local detection never places a recap, so resetting only a manual recap
+	// makes providers due without re-running the season's analysis.
+	manualRecapEnd := 45.0
+	manualRecap := MarkerUpdate{MarkersSource: models.MarkerSourceManual, MarkersConfidence: &one, MarkersAlgorithm: markers.ManualAlgorithm,
+		RecapStart: &recapStart, RecapEnd: &manualRecapEnd}
+	if _, err := repo.UpsertMarkers(ctx, fileID, manualRecap); err != nil {
+		t.Fatalf("manual recap: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE marker_fetch_state SET retry_at = now() + interval '30 days' WHERE media_file_id = $1 AND provider = 'introdb'`, fileID); err != nil {
+		t.Fatalf("settle fetch state: %v", err)
+	}
+	invalidatedBefore, _ = readResetRevisitState(t, pool, fileID)
+	if reset, err := repo.ResetManualMarkers(auditCtx, fileID, []string{models.MarkerSegmentRecap}); err != nil || !slices.Equal(reset, []string{models.MarkerSegmentRecap}) {
+		t.Fatalf("recap reset = %v, %v; want recap", reset, err)
+	}
+	if invalidatedAfter, fetchDue := readResetRevisitState(t, pool, fileID); !fetchDue ||
+		(invalidatedAfter == nil) != (invalidatedBefore == nil) || (invalidatedAfter != nil && !invalidatedAfter.Equal(*invalidatedBefore)) {
+		t.Fatalf("after recap reset markers_invalidated_at = %v (was %v), provider fetch due = %v; want it unchanged and providers due",
+			invalidatedAfter, invalidatedBefore, fetchDue)
+	}
 }
 
 // readResetRevisitState reads what makes detection and provider sync revisit
