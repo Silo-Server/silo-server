@@ -51,8 +51,10 @@ func AsPackageError(err error) (*PackageError, bool) {
 	return packageErr, true
 }
 
-// fetchPackageResource GETs a catalog index, checksum file or plugin
-// download. subject names it for the admin, such as "the plugin". An
+// fetchPackageResource GETs a plugin archive or binary, refusing a body over
+// maxPluginDownloadBytes with a PackageError that names the limit. Catalog
+// indexes and checksum files use fetchPackageResourceLimited with their own
+// caps. subject names it for the admin, such as "the plugin". An
 // unreachable host, 429, 5xx or a cut-off body is a transient PackageError;
 // an address that isn't a valid http or https link, or any other status, is
 // a permanent one. A body that sends nothing for packageFetchReadIdleTimeout
@@ -72,8 +74,8 @@ const maxPluginDownloadBytes = 256 << 20
 // to fetchPackageResourceLimited.
 var errPackageResourceTooLarge = errors.New("response body exceeds the size limit")
 
-// fetchPackageResourceLimited is fetchPackageResource for a small resource:
-// a body longer than maxBytes stops the read and returns
+// fetchPackageResourceLimited is fetchPackageResource with the caller's
+// limit: a body longer than maxBytes stops the read and returns
 // errPackageResourceTooLarge, which the caller turns into its own
 // PackageError.
 func fetchPackageResourceLimited(ctx context.Context, client *http.Client, rawURL, subject string, maxBytes int64) ([]byte, error) {

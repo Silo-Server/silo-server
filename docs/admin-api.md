@@ -3832,8 +3832,11 @@ download answering 404 or another 4xx, a catalog or checksum file that can't be 
 has no entry for the download, a download address that isn't an http or https link or
 can't be parsed, a catalog entry with no build for this server, a
 `silo_api_version` the server does not support, a binary or archive whose own manifest
-names a different `plugin_id` or `version` than the catalog entry, or a catalog that no
-longer lists the requested version. A catalog, checksum or download host that cannot be
+names a different `plugin_id` or `version` than the catalog entry, a catalog that no
+longer lists the requested version, or a package over a size limit: a catalog index over
+4 MiB, a checksum file over 1 MiB (64 KiB for an official release), a download over 256 MiB,
+or a zip archive with more than 4096 entries, an entry over 256 MiB unpacked, or more than
+512 MiB unpacked in total. A catalog, checksum or download host that cannot be
 reached, answers 429 or 5xx, or cuts the response short is 503 `dependency_unavailable`
 with `Retry-After: 30`. Nothing is written in either case; an update leaves the installed
 version in place, and a running plugin keeps running, because the installed plugin is
