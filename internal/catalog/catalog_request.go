@@ -51,4 +51,7 @@ type CatalogRequest struct {
 	// episode catalog; Query.MediaScope then holds the scope every other read
 	// of the request uses.
 	SearchMediaScope string
+	// rowSource, when set, holds the members of a custom filter or genre row
+	// whose own sort is hidden; Query then carries only the listing's sort.
+	rowSource *CustomRowQuery
 }

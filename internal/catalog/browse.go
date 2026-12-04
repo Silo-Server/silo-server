@@ -187,6 +187,10 @@ func (r *BrowseRepository) browse(ctx context.Context, filters BrowseFilters, in
 // BrowseCount returns the total a browse of filters would report without
 // fetching a page (Jellyfin's Limit=0).
 func (r *BrowseRepository) BrowseCount(ctx context.Context, filters BrowseFilters) (int, error) {
+	// The sort never changes which items match, and the count has no ORDER
+	// BY, so leave it out: recently_added would join and group every
+	// membership row only to order them.
+	filters.Sort = ""
 	plan, earlyEmpty, err := r.buildBrowsePlan(filters)
 	if err != nil {
 		return 0, err
@@ -544,8 +548,13 @@ func (r *BrowseRepository) buildBrowsePlan(filters BrowseFilters) (browseQueryPl
 		conditions = append(conditions, "NULLIF(BTRIM(mi.backdrop_path), '') IS NOT NULL")
 	}
 
-	// Library access control: restrict to user's accessible libraries.
-	needsLibJoin := filters.LibraryID > 0 || scopeLibraryIDs != nil || filters.Sort == browseSortRecentlyAdded
+	// Library access control: restrict to user's accessible libraries. A
+	// library allowance is an EXISTS membership check (see below), not a join:
+	// joining it fans a title in several allowed libraries out into rows that
+	// a GROUP BY over every item column then has to sort back together. Only
+	// the recently_added sort, which orders by the earliest first_seen_at
+	// among the allowed libraries, joins and aggregates the membership rows.
+	needsLibJoin := filters.LibraryID > 0 || filters.Sort == browseSortRecentlyAdded
 	needsPersonJoin := filters.PersonID > 0
 	// When filtering by exactly one library and no person join, each
 	// content_id matches at most one mil row, so the GROUP BY usually added
@@ -567,18 +576,28 @@ func (r *BrowseRepository) buildBrowsePlan(filters BrowseFilters) (browseQueryPl
 		argIdx++
 	}
 
+	// allowedArgIdx is the placeholder of the allowed library IDs when the
+	// allowance is an EXISTS check, so the select list can reuse it for the
+	// item's added_at; 0 otherwise.
+	allowedArgIdx := 0
 	if scopeLibraryIDs != nil {
 		if len(scopeLibraryIDs) == 0 {
 			// User has empty library access — return no results.
 			return browseQueryPlan{}, true, nil
 		}
-		conditions = append(conditions, fmt.Sprintf("mil.media_folder_id = ANY($%d)", argIdx))
+		if needsLibJoin {
+			conditions = append(conditions, fmt.Sprintf("mil.media_folder_id = ANY($%d)", argIdx))
+		} else {
+			allowedArgIdx = argIdx
+			conditions = append(conditions, libraryAccessConditions("mi.content_id", allowedArgIdx, 0)...)
+		}
 		args = append(args, scopeLibraryIDs)
 		argIdx++
 	}
 
-	// Without the membership join an item must still belong to some library.
-	if !needsLibJoin {
+	// Without the membership join or an allowance an item must still belong to
+	// some library; the allowance's EXISTS already requires that.
+	if !needsLibJoin && allowedArgIdx == 0 {
 		conditions = append(conditions, InSomeLibraryWhere("mi.content_id"))
 	}
 	if len(filters.DisabledLibraryIDs) > 0 {
@@ -639,10 +658,22 @@ func (r *BrowseRepository) buildBrowsePlan(filters BrowseFilters) (browseQueryPl
 		// Project mil.first_seen_at directly so ORDER BY can use the index.
 		selectClause += ", mil.first_seen_at"
 	case needsLibJoin:
-		// Multi-library or disabled-library filter: dedup with GROUP BY and
-		// expose the earliest first_seen_at as the "added at" timestamp.
+		// recently_added across libraries, or one library with a person join:
+		// dedup with GROUP BY and expose the earliest first_seen_at as the
+		// "added at" timestamp.
 		selectClause += ", MIN(mil.first_seen_at)"
 		groupByClause = "GROUP BY " + browseGroupByColumns("mi")
+	case allowedArgIdx > 0:
+		// Library allowance: "added at" is still the earliest first_seen_at
+		// among the allowed libraries. Only the returned page evaluates it,
+		// as no ORDER BY here reads it.
+		selectClause += fmt.Sprintf(
+			", (SELECT MIN(added.first_seen_at) FROM media_item_libraries added WHERE added.content_id = mi.content_id AND added.media_folder_id = ANY($%d))",
+			allowedArgIdx,
+		)
+		if needsPersonJoin {
+			groupByClause = "GROUP BY " + browseGroupByColumns("mi")
+		}
 	case needsPersonJoin:
 		// Person join needs GROUP BY to deduplicate, but mil is not available.
 		selectClause += ", mi.created_at"

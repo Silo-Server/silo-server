@@ -165,6 +165,25 @@ type SourceResolution struct {
 	PreflightRequired bool
 }
 
+// SampledFrameSource classifies file's base signal for sampled frames
+// (trickplay sheets and chapter, marker, and extra stills). A candidate that
+// playback would confirm by decoding frames first is taken as it is, since
+// sampled frames have always been best effort. A file the facts cannot
+// classify, such as a legacy row without Dolby Vision presence flags, stays
+// unclassified, except a Profile 5 one: its base is not a signal any chain
+// without its RPU can show, so it takes the Dolby Vision signal and an
+// RPU-applying executor.
+func SampledFrameSource(file *models.MediaFile) SourceKind {
+	if file == nil {
+		return ""
+	}
+	source := ResolveSource(MetadataForFile(file)).Kind
+	if source == "" && file.PrimaryDVProfile() == 5 {
+		return SourceDolbyVision
+	}
+	return source
+}
+
 // MetadataForFile extracts tone-map classification facts from a media file's
 // primary video track, retaining an HDR fallback for legacy catalog rows.
 func MetadataForFile(file *models.MediaFile) SourceMetadata {
@@ -697,21 +716,29 @@ func SourceParameters(kind SourceKind) string {
 	return "setparams=" + rangeParameter + "color_primaries=" + SourcePrimaries(kind) + ":color_trc=" + SourceTransfer(kind) + ":colorspace=" + SourceMatrix(kind)
 }
 
-// SoftwareFilter builds the complete software conversion graph for a source
-// kind using the filter selected during capability probing.
-func SoftwareFilter(kind SourceKind, filterName string) string {
+// SoftwareConversionFilter builds the software HDR-to-SDR conversion graph for
+// a source kind using the selected filter, without removing HDR frame side
+// data. Still-image outputs (MJPEG) never carry HDR side data and may run on
+// FFmpeg builds whose sidedata filter does not know DOVI_RPU_BUFFER.
+func SoftwareConversionFilter(kind SourceKind, filterName string) string {
 	if IsSDRSource(kind) {
 		return SourceParameters(kind) +
-			",zscale=p=bt709:t=bt709:m=bt709:r=tv,format=yuv420p," + HDRMetadataRemovalFilter()
+			",zscale=p=bt709:t=bt709:m=bt709:r=tv,format=yuv420p"
 	}
 	if filterName == SoftwareFilterBT2390 {
 		return SourceParameters(kind) +
 			",tonemapx=tonemap=bt2390" + toneMapPeakOption + softwareDolbyVisionOption(kind) +
-			",zscale=p=bt709:t=bt709:m=bt709:r=tv,format=yuv420p," + HDRMetadataRemovalFilter()
+			",zscale=p=bt709:t=bt709:m=bt709:r=tv,format=yuv420p"
 	}
 	return SourceParameters(kind) +
 		",zscale=t=linear:npl=100,format=gbrpf32le,tonemap=hable" +
-		",zscale=p=bt709:t=bt709:m=bt709:r=tv,format=yuv420p," + HDRMetadataRemovalFilter()
+		",zscale=p=bt709:t=bt709:m=bt709:r=tv,format=yuv420p"
+}
+
+// SoftwareFilter builds the complete software conversion graph for a source
+// kind using the filter selected during capability probing.
+func SoftwareFilter(kind SourceKind, filterName string) string {
+	return SoftwareConversionFilter(kind, filterName) + "," + HDRMetadataRemovalFilter()
 }
 
 // SelectSoftwareFilter inspects an FFmpeg -filters listing and returns the
@@ -808,6 +835,13 @@ func IntelOpenCLReturnFilter() string {
 // out about a third darker in the midtones.
 const toneMapPeakOption = ":peak=100"
 
+// OpenCLToneMapFilter returns Jellyfin's BT.2390 OpenCL GPU tone-map stage for
+// kind. Callers supply SourceParameters(kind) and map the VAAPI P010 surface
+// onto OpenCL ahead of it.
+func OpenCLToneMapFilter(kind SourceKind) string {
+	return openCLToneMapFilter(kind)
+}
+
 // openCLToneMapFilter matches Jellyfin's BT.2390 GPU recipe.
 func openCLToneMapFilter(kind SourceKind) string {
 	return HardwareFilterOpenCL + "=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390" + toneMapPeakOption + ":desat=0" + gpuDolbyVisionOption(kind)
@@ -899,6 +933,16 @@ func QSVInitDeviceArgs(device string) []string {
 // filter graph and encoder reference.
 func VAAPIInitDeviceArgs(alias, device string) []string {
 	return []string{initHWDeviceFlag, "vaapi=" + alias + ":" + device}
+}
+
+// CUDAInitDeviceArgs declares one CUDA device under alias for hardware decode
+// and filter graphs. An empty device selects CUDA's default GPU.
+func CUDAInitDeviceArgs(alias, device string) []string {
+	spec := "cuda=" + alias
+	if trimmed := strings.TrimSpace(device); trimmed != "" {
+		spec += ":" + trimmed
+	}
+	return []string{initHWDeviceFlag, spec}
 }
 
 // VAAPIOpenCLInitArgs declares the OpenCL device a VAAPI graph derives from

@@ -162,8 +162,10 @@ computed direction (`isRightToLeft` and `readingArrowKey` in `src/lib/direction.
   the element's own direction, so keep them on the outer element and put the name in
   a `block` span inside it. A name that can also wrap takes `align-with-page`, so its
   wrapped lines stay on the page's start side in every browser; Chromium otherwise puts
-  them on the name's own start side. A clip, or a measurement of whether the name
-  overflows, goes on the name's own box, since it overflows toward its own end.
+  them on the name's own start side. A name that is also clamped (`line-clamp-2`)
+  needs the clamp signal described under metadata text below, or Chrome drops its "…":
+  render it through `ClampedText` with `kind="name"`. A clip, or a measurement of whether
+  the name overflows, goes on the name's own box, since it overflows toward its own end.
   `.bidi-text` alone doesn't keep the start: its `unicode-bidi: plaintext` leaves the box
   in the page's direction, so Firefox drops the "…" and WebKit cuts the start.
 - A name inside a longer line (a name and "(you)", a sentence that names someone, a
@@ -192,9 +194,10 @@ computed direction (`isRightToLeft` and `readingArrowKey` in `src/lib/direction.
   at the start of its last line. `.bidi-text` keeps a short one on the page's start
   side, so it needs no `w-fit`. The mixed-direction limit above applies here too.
   Clamped text also sets `data-clamp-cut` on the clamped `.bidi-text` element while the
-  clamp cuts it, or Chrome drops its "…" (`app.css`). Take it from `useClampCut`
-  (`src/hooks/useClampCut.ts`), or from a measurement the component already
-  makes, as `DetailOverview` and `DetailTitle` do.
+  clamp cuts it, or Chrome drops its "…" (`app.css`). `ClampedText`
+  (`src/components/ClampedText.tsx`) does all of this for one clamped string. Elsewhere
+  take the signal from `useClampCut` (`src/hooks/useClampCut.ts`), or from a measurement
+  the component already makes, as `DetailOverview` and `DetailTitle` do.
 - A cut title inside a line of translated words ("S01E02 · Title", "Play Title")
   goes to `t()` as a `LineTitle` and the line renders through `TitleLineParts`
   (`src/components/TitleLine.tsx`), in a `flex flex-wrap overflow-hidden` box (no

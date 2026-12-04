@@ -34,8 +34,8 @@ type LoginOutput struct {
 }
 
 // NetworkSignInInput signs in the overlay peer of the request. The body is
-// an empty JSON object: requiring it makes a cross-site form post fail the
-// media-type check, so a page the person visits cannot sign their device in.
+// an empty JSON object, so a cross-site form post fails the media-type check;
+// with SameOrigin, no preflight lets a page on another origin send the JSON.
 type NetworkSignInInput struct {
 	SignInDeviceHeaders
 	ID      ID `path:"id" pattern:"^[1-9][0-9]*$" doc:"The network provider's plugin installation, as listAuthProviders shows it" example:"5"`
@@ -156,12 +156,13 @@ func registerAuth(reg *Registry) {
 	Register(reg, Operation{Operation: complete, RetrySafety: RetrySafetyNonRetryable, Class: ClassPublic, ServiceBacked: true}, reg.completeOAuthLogin)
 	network := humaOp(http.MethodPost, Prefix+"/auth/network/{id}/sign-in", "signInWithNetworkIdentity", "auth",
 		"Sign in the owner of this device through a network identity provider and open a login session.")
-	network.Description = "For a network provider (mode network in listAuthProviders), such as the Tailscale network access plugin: the provider's network already knows who owns the device a request came from, so there is no password and no browser. Only a request that arrived through that provider's own network address can sign in; listAuthProviders lists the provider, with the owner's name, only to such a request. The provider's plugin is asked who the device belongs to, and the answer goes through the same account resolution as other providers: a linked account signs in, an unknown person gets a new account while the binding's account creation is on, and the provider may set the account's role. The session is re-checked with the provider like other provider sessions. Send an empty JSON object as the body. Refusals, by problem type: 403 network_identity_required (the request did not come through that provider's network); 403 not_permitted (the provider refuses this device, for example a tagged device or one its policy leaves out, or the account's OIDC or LDAP provider refuses the account); 403 account_required; 403 permission_denied (the account is disabled); 409 email_in_use or identity_linked_elsewhere; 404 not_found (not an enabled network provider); 429 rate_limited; 503 provider_unavailable. Spends the login rate-limit budget."
+	network.Description = "For a network provider (mode network in listAuthProviders), such as the Tailscale network access plugin: the provider's network already knows who owns the device a request came from, so there is no password and no browser. Only a request that arrived through that provider's own network address can sign in; listAuthProviders lists the provider, with the owner's name, only to such a request. The provider's plugin is asked who the device belongs to, and the answer goes through the same account resolution as other providers: a linked account signs in, an unknown person gets a new account while the binding's account creation is on, and the provider may set the account's role. The session is re-checked with the provider like other provider sessions. Send an empty JSON object as the body. Its preflight is not granted and its answers carry no CORS headers, so a page on another origin can neither send it JSON nor read the answer: a page the person visits cannot sign their device in. Refusals, by problem type: 403 permission_denied (the request's Sec-Fetch-Site names another site); 403 network_identity_required (the request did not come through that provider's network); 403 not_permitted (the provider refuses this device, for example a tagged device or one its policy leaves out, or the account's OIDC or LDAP provider refuses the account); 403 account_required; 403 permission_denied (the account is disabled); 409 email_in_use or identity_linked_elsewhere; 404 not_found (not an enabled network provider); 429 rate_limited; 503 provider_unavailable. Spends the login rate-limit budget."
 	network.Errors = []int{http.StatusForbidden, http.StatusNotFound, http.StatusConflict, http.StatusTooManyRequests, http.StatusServiceUnavailable}
 	Register(reg, Operation{
 		Operation:   network,
 		RetrySafety: RetrySafetyNonRetryable,
 		Class:       ClassPublic, ServiceBacked: true, RateLimitBucket: loginDomain,
+		SameOrigin: true,
 	}, reg.signInWithNetworkIdentity)
 	logout := humaOp(http.MethodPost, Prefix+"/auth/logout", "logout", "auth",
 		"Revoke the caller's login session.")

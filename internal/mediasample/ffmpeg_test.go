@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -81,5 +83,69 @@ func TestRunSheetsRejectsPrematureEOFWithRealFFmpeg(t *testing.T) {
 				})
 			}
 		}
+	}
+}
+
+// TestRunKeyframesOnlyWindowToleratesDamagedNonKeyframes reads the keyframes
+// of a window whose non-keyframe packets the H.264 decoder rejects. A
+// keyframes-only read never counts the frames it skips, so ffmpeg 8.1 and
+// later would put its decode error rate over the default limit and exit 69
+// although every keyframe decodes (issue 5558).
+func TestRunKeyframesOnlyWindowToleratesDamagedNonKeyframes(t *testing.T) {
+	ffmpeg, _ := realFFmpeg(t)
+	ffprobe, err := exec.LookPath("ffprobe")
+	if err != nil {
+		t.Skip("ffprobe is not installed")
+	}
+	clip := filepath.Join(t.TempDir(), "clip.mp4")
+	if output, err := exec.Command(ffmpeg, "-hide_banner", "-loglevel", "error",
+		"-f", "lavfi", "-i", "testsrc2=duration=40:size=128x72:rate=24",
+		"-f", "lavfi", "-i", "sine=frequency=440:duration=40",
+		"-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "veryfast", "-threads", "1",
+		"-g", "120", "-keyint_min", "120", "-sc_threshold", "0",
+		"-c:a", "aac", clip).CombinedOutput(); err != nil {
+		t.Skipf("cannot generate the clip: %v: %s", err, output)
+	}
+	output, err := exec.Command(ffprobe, "-v", "error", "-select_streams", "v:0",
+		"-show_entries", "packet=pos,flags", "-of", "csv=p=0", clip).Output()
+	if err != nil {
+		t.Fatalf("probe packets: %v", err)
+	}
+	file, err := os.OpenFile(clip, os.O_RDWR, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	damaged := 0
+	for line := range strings.SplitSeq(strings.TrimSpace(string(output)), "\n") {
+		pos, flags, _ := strings.Cut(line, ",")
+		offset, err := strconv.ParseInt(pos, 10, 64)
+		if err != nil || strings.Contains(flags, "K") {
+			continue
+		}
+		// An MP4 packet starts with its first NAL unit's length; one past
+		// the packet's size makes the decoder reject the packet.
+		if _, err := file.WriteAt([]byte{0x60, 0x09, 0xfa, 0x02}, offset); err != nil {
+			t.Fatal(err)
+		}
+		damaged++
+	}
+	if err := file.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if damaged == 0 {
+		t.Fatal("no non-keyframe packet to damage")
+	}
+
+	req := Request{Input: clip, Window: &Window{StartSeconds: 10, DurationSeconds: 30, KeyframesOnly: true},
+		Stats: &StatsOutput{CropWidth: 1, CropHeight: 1, Width: 64, BlackThresholds: []int{32}},
+		Audio: &AudioOutput{Silence: &SilenceParams{NoiseDB: -50, MinSeconds: 0.5}}, Threads: 1}
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	result, err := (Runner{FFmpegPath: ffmpeg}).Run(ctx, req)
+	if err != nil {
+		t.Fatalf("keyframes-only window over damaged non-keyframes: %v", err)
+	}
+	if len(result.Frames) != 6 {
+		t.Fatalf("decoded %d keyframes, want the window's 6", len(result.Frames))
 	}
 }

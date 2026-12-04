@@ -31588,6 +31588,12 @@
       "value": "\u200F\u202EMarker History\u202C"
     }
   ],
+  "web.admin.common.title.header.metadata": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMetadata manager\u202C"
+    }
+  ],
   "web.admin.common.title.header.nodes": [
     {
       "type": 0,
@@ -31790,6 +31796,12 @@
     {
       "type": 0,
       "value": "\u200F\u202EAdmin Marker History\u202C"
+    }
+  ],
+  "web.admin.common.title.tab.metadata": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAdmin Metadata manager\u202C"
     }
   ],
   "web.admin.common.title.tab.nodes": [
@@ -53671,6 +53683,30 @@
       "value": "\u200F\u202EFiltered to one title\u202C"
     }
   ],
+  "web.admin.issues.relay.canceled": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENot sent to tracker\u202C"
+    }
+  ],
+  "web.admin.issues.relay.failed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENot confirmed by tracker\u202C"
+    }
+  ],
+  "web.admin.issues.relay.pending": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESending to tracker\u202C"
+    }
+  ],
+  "web.admin.issues.relay.sent": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESent to tracker\u202C"
+    }
+  ],
   "web.admin.issues.reply.everyone": [
     {
       "type": 0,
@@ -53805,6 +53841,140 @@
       "value": "\u200F\u202EIssues\u202C"
     }
   ],
+  "web.admin.issues.sheet.allCurrentVersions": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EShowing all current versions on disk.\u202C"
+    }
+  ],
+  "web.admin.issues.sheet.copiedIssueLink": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECopied issue link\u202C"
+    }
+  ],
+  "web.admin.issues.sheet.copiedItemLink": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECopied item link\u202C"
+    }
+  ],
+  "web.admin.issues.sheet.copiedPath": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECopied path\u202C"
+    }
+  ],
+  "web.admin.issues.sheet.copiedPaths": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECopied paths\u202C"
+    }
+  ],
+  "web.admin.issues.sheet.copiedSummary": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECopied summary\u202C"
+    }
+  ],
+  "web.admin.issues.sheet.copyFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn't copy to clipboard.\u202C"
+    }
+  ],
+  "web.admin.issues.sheet.copyFilePaths": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202ECopy file path\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202ECopy file paths\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.issues.sheet.copyFolderPaths": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202ECopy folder path\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202ECopy folder paths\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.issues.sheet.copyIssueLink": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECopy issue link\u202C"
+    }
+  ],
+  "web.admin.issues.sheet.copyItemLink": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECopy item link\u202C"
+    }
+  ],
+  "web.admin.issues.sheet.copyMore": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMore copy options\u202C"
+    }
+  ],
+  "web.admin.issues.sheet.copyPath": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECopy path\u202C"
+    }
+  ],
+  "web.admin.issues.sheet.copyPathFor": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECopy path for \u202C"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.issues.sheet.copySummary": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECopy summary\u202C"
+    }
+  ],
   "web.admin.issues.sheet.created": [
     {
       "type": 0,
@@ -53833,6 +54003,64 @@
     {
       "type": 0,
       "value": "\u200F\u202EDismiss\u202C"
+    }
+  ],
+  "web.admin.issues.sheet.fileMissing": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMissing\u202C"
+    }
+  ],
+  "web.admin.issues.sheet.filesHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202EFile\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202EFiles\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.issues.sheet.foldersHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202EFolder\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202EFolders\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.issues.sheet.forward": [
@@ -53881,6 +54109,28 @@
     {
       "type": 0,
       "value": "\u200F\u202EClient details\u202C"
+    }
+  ],
+  "web.admin.issues.sheet.openExternal": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOpen \u202C"
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": "\u202E (\u202C"
+    },
+    {
+      "type": 1,
+      "value": "id"
+    },
+    {
+      "type": 0,
+      "value": "\u202E)\u202C"
     }
   ],
   "web.admin.issues.sheet.playback": [
@@ -53947,6 +54197,28 @@
     {
       "type": 0,
       "value": "\u200F\u202ETimeline\u202C"
+    }
+  ],
+  "web.admin.issues.sheet.titleWithYear": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "\u202E (\u202C"
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": "\u202E)\u202C"
     }
   ],
   "web.admin.issues.sheet.tracker": [
@@ -54017,6 +54289,238 @@
     {
       "type": 0,
       "value": "\u200F\u202EResolve this issue?\u202C"
+    }
+  ],
+  "web.admin.issues.summary.commentEntry": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "author"
+    },
+    {
+      "type": 0,
+      "value": "\u202E (\u202C"
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "\u202E): \u202C"
+    },
+    {
+      "type": 1,
+      "value": "body"
+    }
+  ],
+  "web.admin.issues.summary.commentsHeading": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EComments:\u202C"
+    }
+  ],
+  "web.admin.issues.summary.file": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFile: \u202C"
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.admin.issues.summary.fileListEntry": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "meta"
+    },
+    {
+      "type": 0,
+      "value": "\u202E: \u202C"
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.admin.issues.summary.fileWithMeta": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFile: \u202C"
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "\u202E (\u202C"
+    },
+    {
+      "type": 1,
+      "value": "meta"
+    },
+    {
+      "type": 0,
+      "value": "\u202E)\u202C"
+    }
+  ],
+  "web.admin.issues.summary.filesHeading": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFiles:\u202C"
+    }
+  ],
+  "web.admin.issues.summary.folder": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFolder: \u202C"
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.admin.issues.summary.foldersHeading": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFolders:\u202C"
+    }
+  ],
+  "web.admin.issues.summary.heading": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "subject"
+    },
+    {
+      "type": 0,
+      "value": "\u202E — \u202C"
+    },
+    {
+      "type": 1,
+      "value": "category"
+    }
+  ],
+  "web.admin.issues.summary.ids": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EIDs: \u202C"
+    },
+    {
+      "type": 1,
+      "value": "ids"
+    }
+  ],
+  "web.admin.issues.summary.note": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EResolution note: \u202C"
+    },
+    {
+      "type": 1,
+      "value": "note"
+    }
+  ],
+  "web.admin.issues.summary.observations": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EClient: \u202C"
+    },
+    {
+      "type": 1,
+      "value": "details"
+    }
+  ],
+  "web.admin.issues.summary.playback": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPlayback: \u202C"
+    },
+    {
+      "type": 1,
+      "value": "details"
+    }
+  ],
+  "web.admin.issues.summary.reportsHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202EReport (\u202C"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E):\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202EReports (\u202C"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E):\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.issues.summary.status": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EStatus: \u202C"
+    },
+    {
+      "type": 1,
+      "value": "status"
+    }
+  ],
+  "web.admin.issues.summary.tracker": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETracker: \u202C"
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "web.admin.issues.summary.version": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EVersion: \u202C"
+    },
+    {
+      "type": 1,
+      "value": "version"
     }
   ],
   "web.admin.issues.toast.deleteFailed": [
@@ -54181,6 +54685,20 @@
       "value": "\u200F\u202EStored\u202C"
     }
   ],
+  "web.admin.issues.trackers.editor.categoriesNote": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis tracker takes \u202C"
+    },
+    {
+      "type": 1,
+      "value": "categories"
+    },
+    {
+      "type": 0,
+      "value": "\u202E issues. Other issues stay on this server.\u202C"
+    }
+  ],
   "web.admin.issues.trackers.editor.description": [
     {
       "type": 0,
@@ -54249,6 +54767,18 @@
       "value": "\u200F\u202EName\u202C"
     }
   ],
+  "web.admin.issues.trackers.editor.relayComments": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EShare comments with the tracker\u202C"
+    }
+  ],
+  "web.admin.issues.trackers.editor.relayCommentsDescription": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAlso send the tracker reporters' comments, the words of reports that join an issue it already has, and your replies to all reporters. Replies to one reporter stay here. Reporters are told where they write.\u202C"
+    }
+  ],
   "web.admin.issues.trackers.editor.requestServer": [
     {
       "type": 0,
@@ -54283,6 +54813,18 @@
     {
       "type": 0,
       "value": "\u200F\u202ESaving…\u202C"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessages": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EShow the tracker's messages to reporters\u202C"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessagesDescription": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EReporters see the messages the tracker wrote for them, as a reply from the administrators. You always see every message.\u202C"
     }
   ],
   "web.admin.issues.trackers.editor.url": [
@@ -57499,6 +58041,420 @@
     {
       "type": 0,
       "value": "\u200F\u202EMarker provider connection successful\u202C"
+    }
+  ],
+  "web.admin.metadata.allLibraries": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAll libraries\u202C"
+    }
+  ],
+  "web.admin.metadata.artwork.allLocked": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAll artwork is locked.\u202C"
+    }
+  ],
+  "web.admin.metadata.artwork.allLockedShow": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAll artwork is locked, including seasons and episodes.\u202C"
+    }
+  ],
+  "web.admin.metadata.artwork.backdrop": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EBackdrop\u202C"
+    }
+  ],
+  "web.admin.metadata.artwork.change": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EChange\u202C"
+    }
+  ],
+  "web.admin.metadata.artwork.intro": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELock an image to keep it through metadata refreshes. Choosing or uploading an image locks it.\u202C"
+    }
+  ],
+  "web.admin.metadata.artwork.lockAll": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELock all artwork\u202C"
+    }
+  ],
+  "web.admin.metadata.artwork.logo": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELogo\u202C"
+    }
+  ],
+  "web.admin.metadata.artwork.movie": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMovie artwork\u202C"
+    }
+  ],
+  "web.admin.metadata.artwork.none": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENone\u202C"
+    }
+  ],
+  "web.admin.metadata.artwork.poster": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPoster\u202C"
+    }
+  ],
+  "web.admin.metadata.artwork.seasonBackdrops": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESeason backdrops\u202C"
+    }
+  ],
+  "web.admin.metadata.artwork.seasonPosters": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESeason posters\u202C"
+    }
+  ],
+  "web.admin.metadata.artwork.show": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EShow artwork\u202C"
+    }
+  ],
+  "web.admin.metadata.artwork.unlockAll": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUnlock all artwork\u202C"
+    }
+  ],
+  "web.admin.metadata.back": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAll titles\u202C"
+    }
+  ],
+  "web.admin.metadata.changeArtwork": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EChange artwork\u202C"
+    }
+  ],
+  "web.admin.metadata.changeStill": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EChange still\u202C"
+    }
+  ],
+  "web.admin.metadata.count": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETitles: \u202C"
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.countMore": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETitles: \u202C"
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "\u202E+\u202C"
+    }
+  ],
+  "web.admin.metadata.editEpisode": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEdit episode\u202C"
+    }
+  ],
+  "web.admin.metadata.editSeason": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEdit season\u202C"
+    }
+  ],
+  "web.admin.metadata.empty.body": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEdit its text and artwork, and lock what you change so a metadata refresh keeps it.\u202C"
+    }
+  ],
+  "web.admin.metadata.empty.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EChoose a movie or show\u202C"
+    }
+  ],
+  "web.admin.metadata.episodeCount": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEpisodes: \u202C"
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.episodeFallback": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEpisode \u202C"
+    },
+    {
+      "type": 1,
+      "value": "number"
+    }
+  ],
+  "web.admin.metadata.episodeNumber": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EE\u202C"
+    },
+    {
+      "type": 1,
+      "value": "number"
+    }
+  ],
+  "web.admin.metadata.episodes": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEpisodes\u202C"
+    }
+  ],
+  "web.admin.metadata.filter.all": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAll\u202C"
+    }
+  ],
+  "web.admin.metadata.filter.locked": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EHas locks\u202C"
+    }
+  ],
+  "web.admin.metadata.filter.missingArtwork": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMissing artwork\u202C"
+    }
+  ],
+  "web.admin.metadata.filter.movies": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMovies\u202C"
+    }
+  ],
+  "web.admin.metadata.filter.shows": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EShows\u202C"
+    }
+  ],
+  "web.admin.metadata.library": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELibrary\u202C"
+    }
+  ],
+  "web.admin.metadata.listFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe titles could not be loaded.\u202C"
+    }
+  ],
+  "web.admin.metadata.loadFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis title could not be loaded.\u202C"
+    }
+  ],
+  "web.admin.metadata.loading": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELoading…\u202C"
+    }
+  ],
+  "web.admin.metadata.lock.inheritedHint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELocked by “Lock all artwork”\u202C"
+    }
+  ],
+  "web.admin.metadata.lock.locked": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELocked\u202C"
+    }
+  ],
+  "web.admin.metadata.lock.lockedHint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELocked: refreshes keep this image. Click to unlock.\u202C"
+    }
+  ],
+  "web.admin.metadata.lock.slot": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELock \u202C"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.metadata.lock.still": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELock still\u202C"
+    }
+  ],
+  "web.admin.metadata.lock.stillLockedHint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELocked: refreshes keep this still. Click to unlock.\u202C"
+    }
+  ],
+  "web.admin.metadata.lock.stillUnlockedHint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUnlocked: a refresh may replace this still. Click to lock.\u202C"
+    }
+  ],
+  "web.admin.metadata.lock.unlockedHint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUnlocked: a refresh may replace this image. Click to lock.\u202C"
+    }
+  ],
+  "web.admin.metadata.lockCount": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELocked: \u202C"
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.lockedFields": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELocked fields: \u202C"
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.noLocks": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENo locked fields\u202C"
+    }
+  ],
+  "web.admin.metadata.noMatches": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENo titles match these filters.\u202C"
+    }
+  ],
+  "web.admin.metadata.noOverview": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENo overview.\u202C"
+    }
+  ],
+  "web.admin.metadata.noSeasons": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis show has no seasons yet.\u202C"
+    }
+  ],
+  "web.admin.metadata.openTitle": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOpen title page\u202C"
+    }
+  ],
+  "web.admin.metadata.page.subtitle": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEdit details and artwork for every movie and show, and lock what a refresh should keep.\u202C"
+    }
+  ],
+  "web.admin.metadata.page.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMetadata manager\u202C"
+    }
+  ],
+  "web.admin.metadata.refresh": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERefresh metadata\u202C"
+    }
+  ],
+  "web.admin.metadata.retry": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETry again\u202C"
+    }
+  ],
+  "web.admin.metadata.search": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESearch titles\u202C"
+    }
+  ],
+  "web.admin.metadata.tab.artwork": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EArtwork\u202C"
+    }
+  ],
+  "web.admin.metadata.tab.details": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDetails\u202C"
+    }
+  ],
+  "web.admin.metadata.tab.seasons": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESeasons & episodes\u202C"
+    }
+  ],
+  "web.admin.metadata.type.movie": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMovie\u202C"
+    }
+  ],
+  "web.admin.metadata.type.show": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EShow\u202C"
+    }
+  ],
+  "web.admin.metadata.unmatched": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUnmatched\u202C"
     }
   ],
   "web.admin.nodes.backend.devicesInaccessible": [
@@ -61762,6 +62718,18 @@
       "value": "\u200F\u202ERepository removed\u202C"
     }
   ],
+  "web.admin.plugins.hooks.plugins.repository.testFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECould not test repository connection.\u202C"
+    }
+  ],
+  "web.admin.plugins.hooks.plugins.repository.testSelectProfile": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESelect an administrator profile before testing a repository.\u202C"
+    }
+  ],
   "web.admin.plugins.hooks.plugins.repository.updateSelectProfile": [
     {
       "type": 0,
@@ -62278,16 +63246,134 @@
       "value": "\u200F\u202EAdd repository\u202C"
     }
   ],
+  "web.admin.plugins.repositories.addTitle": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAdd plugin repository\u202C"
+    }
+  ],
+  "web.admin.plugins.repositories.authConfiguredBadge": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAuthenticated\u202C"
+    }
+  ],
+  "web.admin.plugins.repositories.authHintCatalog": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESent as an Authorization: Bearer header to the repository host.\u202C"
+    }
+  ],
+  "web.admin.plugins.repositories.authHintForgejoGitea": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUse a Forgejo or Gitea access token with read:repository scope.\u202C"
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGithub": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUse a GitHub fine-grained personal access token with Contents: Read-only access.\u202C"
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGitlab": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUse a GitLab Project, Group, or Personal Access Token with Reporter role and read_api scope (Deploy Tokens do not support the Releases API).\u202C"
+    }
+  ],
+  "web.admin.plugins.repositories.authPasswordLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPassword or token\u202C"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenHostChangedHint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe repository host changed. Re-enter the credential to save.\u202C"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenKeepPlaceholder": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELeave blank to keep saved credential\u202C"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAccess token\u202C"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeBasic": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EHTTP Basic\u202C"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAuthentication\u202C"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeNone": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENone (public)\u202C"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeToken": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAccess token\u202C"
+    }
+  ],
+  "web.admin.plugins.repositories.authUsernameLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUsername\u202C"
+    }
+  ],
   "web.admin.plugins.repositories.description": [
     {
       "type": 0,
       "value": "\u200F\u202EWhere Silo finds plugins.\u202C"
     }
   ],
+  "web.admin.plugins.repositories.dialogDescription": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAdd a Silo catalog index URL or a direct GitHub, GitLab, Forgejo, or Gitea plugin repository for automatic updates.\u202C"
+    }
+  ],
   "web.admin.plugins.repositories.disable": [
     {
       "type": 0,
       "value": "\u200F\u202EDisable\u202C"
+    }
+  ],
+  "web.admin.plugins.repositories.edit": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEdit\u202C"
+    }
+  ],
+  "web.admin.plugins.repositories.editNamed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEdit \u202C"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.plugins.repositories.editTitle": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEdit plugin repository\u202C"
     }
   ],
   "web.admin.plugins.repositories.empty": [
@@ -62300,6 +63386,12 @@
     {
       "type": 0,
       "value": "\u200F\u202EEnable\u202C"
+    }
+  ],
+  "web.admin.plugins.repositories.forgeHint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo reads releases containing platform binaries (for example, plugin-linux-amd64), checksums.txt, and manifest.json (attached to the release or in the repository at the release tag).\u202C"
     }
   ],
   "web.admin.plugins.repositories.heading": [
@@ -62336,10 +63428,58 @@
       "value": "name"
     }
   ],
+  "web.admin.plugins.repositories.sourceTypeCatalog": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECatalog index (JSON)\u202C"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeForgejo": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EForgejo repository\u202C"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitea": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EGitea repository\u202C"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGithub": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EGitHub repository\u202C"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitlab": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EGitLab repository\u202C"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESource type\u202C"
+    }
+  ],
   "web.admin.plugins.repositories.submit": [
     {
       "type": 0,
       "value": "\u200F\u202EAdd\u202C"
+    }
+  ],
+  "web.admin.plugins.repositories.testConnection": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETest connection\u202C"
+    }
+  ],
+  "web.admin.plugins.repositories.testingConnection": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETesting…\u202C"
     }
   ],
   "web.admin.plugins.repositories.url": [
@@ -73148,6 +74288,18 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EExtra addresses devices can try to reach this server directly: up to eight host:port entries, separated by commas, as IP addresses or DNS names. Use the outside port your router or firewall forwards; it can differ from the server's own UDP port.\u202C"
+    }
+  ],
+  "web.admin.settings.network.direct.announcedEndpoints.label": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAnnounced endpoints\u202C"
+    }
+  ],
   "web.admin.settings.network.direct.congestionControl": [
     {
       "type": 0,
@@ -73174,12 +74326,6 @@
     {
       "type": 0,
       "value": "\u200F\u202EDevice\u202C"
-    }
-  ],
-  "web.admin.settings.network.direct.connected.empty": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ENo device is connected directly.\u202C"
     }
   ],
   "web.admin.settings.network.direct.connected.emptyOnThisServer": [
@@ -73376,6 +74522,16 @@
       "value": "address"
     }
   ],
+  "web.admin.settings.network.direct.outsideObservedAt": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELast direct connection from outside: \u202C"
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "web.admin.settings.network.direct.portMapping.description": [
     {
       "type": 0,
@@ -73542,6 +74698,12 @@
     {
       "type": 0,
       "value": "\u200F\u202ENET_ADMIN capability missing\u202C"
+    }
+  ],
+  "web.admin.settings.network.direct.reason.no_outside_peer": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENo outside device in the last 7 days\u202C"
     }
   ],
   "web.admin.settings.network.direct.reason.not_allowed": [
@@ -75200,6 +76362,12 @@
       "value": "\u200F\u202EAdd server channel\u202C"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.configureEmail": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEmail settings\u202C"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.create": [
     {
       "type": 0,
@@ -75274,6 +76442,12 @@
       "value": "\u200F\u202EPosts server-wide events to a shared channel without filtering by account or library access. Discord webhook URLs post as embeds; other HTTPS URLs receive signed JSON.\u202C"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.dialogDescriptionEmail": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESends media issue alerts to one email address using the server’s SMTP settings.\u202C"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.disabled": [
     {
       "type": 0,
@@ -75314,16 +76488,64 @@
       "value": "\u202E\"\u202C"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.emailAddress": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEmail address\u202C"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailIssuesOnlyHint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEmail channels deliver media issue alerts only.\u202C"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailRequired": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAn email address is required\u202C"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.empty": [
     {
       "type": 0,
-      "value": "\u200F\u202ENo server channels yet. Create one to broadcast new content and request activity.\u202C"
+      "value": "\u200F\u202ENo server channels yet. Create one to broadcast new content, request activity, or media issues.\u202C"
     }
   ],
   "web.admin.settings.notifications.serverChannels.enabled": [
     {
       "type": 0,
       "value": "\u200F\u202EEnabled\u202C"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueCreated": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EIssue reported\u202C"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueDismissed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EIssue dismissed\u202C"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueReopened": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EIssue reopened\u202C"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueResolved": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EIssue resolved\u202C"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.mediaIssues": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMedia issues\u202C"
     }
   ],
   "web.admin.settings.notifications.serverChannels.events.mediaRequests": [
@@ -75402,6 +76624,24 @@
       "value": "status"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetails": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EInclude reporter name and note\u202C"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsBadge": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EIncludes reporter details\u202C"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsHint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOff by default. Sends only the title, category, and status unless turned on. While on, reporters are told their report may be shared with notification channels.\u202C"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.lastFailure": [
     {
       "type": 0,
@@ -75414,6 +76654,42 @@
     {
       "type": 0,
       "value": "\u202E. Check the webhook URL.\u202C"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmail": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELast failure: \u202C"
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": "\u202E. Check email settings and the recipient address.\u202C"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmailWhen": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELast failure \u202C"
+    },
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": "\u202E: \u202C"
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": "\u202E. Check email settings and the recipient address.\u202C"
     }
   ],
   "web.admin.settings.notifications.serverChannels.lastFailureWhen": [
@@ -75482,6 +76758,12 @@
     {
       "type": 0,
       "value": "\u200F\u202ESaving…\u202C"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.smtpNotConfigured": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESMTP is not configured. Email alerts will wait until email delivery is set up.\u202C"
     }
   ],
   "web.admin.settings.notifications.serverChannels.test": [
@@ -75734,6 +77016,24 @@
           ]
         }
       }
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.type": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDestination type\u202C"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeEmail": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEmail\u202C"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeWebhook": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EWebhook (Discord or generic)\u202C"
     }
   ],
   "web.admin.settings.notifications.serverChannels.url": [
@@ -76758,6 +78058,18 @@
     {
       "type": 0,
       "value": "\u200F\u202EHeavy load on most hardware.\u202C"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.allowAv1": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAllow AV1 encoding\u202C"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.allowAv1Description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EWhen on, transcodes use AV1 for clients that support AV1 over HLS, on servers and transcode nodes with a hardware AV1 encoder. Other transcodes use HEVC or H.264.\u202C"
     }
   ],
   "web.admin.settings.playback.transcoding.allowHevc": [
@@ -83038,6 +84350,12 @@
       "value": "\u200F\u202EAllow 4K transcoding\u202C"
     }
   ],
+  "web.admin.settings.search.playback.setting.allowAv1Encoding": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAllow AV1 encoding\u202C"
+    }
+  ],
   "web.admin.settings.search.playback.setting.allowHevcEncoding": [
     {
       "type": 0,
@@ -84720,6 +86038,546 @@
     {
       "type": 0,
       "value": "\u200F\u202ECouldn't save the changes.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.accountsLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAccounts\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.accountsManaged": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E account follows these rules.\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E accounts follow these rules.\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.accountsPinned": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E linked account keeps the group an administrator set.\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E linked accounts keep the group an administrator set.\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.addRule": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAdd rule\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.adoptAccountLine": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENow \u202C"
+    },
+    {
+      "type": 1,
+      "value": "current"
+    },
+    {
+      "type": 0,
+      "value": "\u202E · rules give \u202C"
+    },
+    {
+      "type": 1,
+      "value": "expected"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.adoptAction": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202EHand over \u202C"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E account\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202EHand over \u202C"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E accounts\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.adoptDescription": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThese linked accounts keep the access group an administrator set. The ones you choose follow the rules from now on.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.adoptFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t hand over the accounts.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.adoptNone": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEvery linked account already follows the rules.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.adoptTitle": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EHand accounts to the group rules\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.chooseAccounts": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EChoose accounts…\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.chooseGroup": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EChoose a group\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPut people in an access group based on the groups \u202C"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "\u202E reports for them.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.discard": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDiscard\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.enabledDescription": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAt each sign-in and scheduled check, \u202C"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "\u202E’s groups decide the access group of the accounts it manages. Turning this off moves those accounts to the fallback group at once.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.enabledLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESet access groups from groups\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.fallbackDescription": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFor people in none of the groups below, and for anyone whose groups Silo couldn’t confirm within the refresh token lifetime.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.fallbackLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFallback group\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.inNoGroups": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EIn no groups\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.loadFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t load the group rules. Reload the page to try again.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.loadMore": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELoad more\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.moveDown": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMove rule \u202C"
+    },
+    {
+      "type": 1,
+      "value": "position"
+    },
+    {
+      "type": 0,
+      "value": "\u202E down\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.moveUp": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMove rule \u202C"
+    },
+    {
+      "type": 1,
+      "value": "position"
+    },
+    {
+      "type": 0,
+      "value": "\u202E up\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.noAccessGroup": [
+    {
+      "type": 0,
+      "value": "\u200F\u202Eno group\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.noGroupsYet": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENo groups reported yet\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.noRules": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENo rules yet, so every account the rules manage gets the fallback group.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.offConfirmAction": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETurn off\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.offConfirmDescription": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E account moves to \u202C"
+            },
+            {
+              "type": 1,
+              "value": "group"
+            },
+            {
+              "type": 0,
+              "value": "\u202E now. Accounts an administrator placed keep their group.\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E accounts move to \u202C"
+            },
+            {
+              "type": 1,
+              "value": "group"
+            },
+            {
+              "type": 0,
+              "value": "\u202E now. Accounts an administrator placed keep their group.\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.offConfirmTitle": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETurn off group rules?\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.providerGroupLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EProvider group of rule \u202C"
+    },
+    {
+      "type": 1,
+      "value": "position"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.providerGroupPlaceholder": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EProvider group\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.providerOff": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETurn on \u202C"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "\u202E above first.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.releasing": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMoving accounts to the fallback group…\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.removeRule": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERemove rule \u202C"
+    },
+    {
+      "type": 1,
+      "value": "position"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.ruleGroupLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAccess group of rule \u202C"
+    },
+    {
+      "type": 1,
+      "value": "position"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.rulesDescription": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe first rule whose group a person is in picks their access group. Group IDs must match exactly.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.rulesLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERules\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.saveFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t save the group rules.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.saved": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESaved.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.seenGroupOption": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "\u202E · \u202C"
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E account\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E accounts\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.sourceChanged": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "\u202E now reports groups from a different source than these rules were written for, so accounts keep their access group. Check the rules, then use the new source and save.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAccess groups from provider groups\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.unchanged": [
+    {
+      "type": 0,
+      "value": "\u200F\u202Enot known yet\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.unsupported": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "\u202E doesn’t report the groups people are in. Update its plugin to a release that does to set access groups from them.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.useNewSource": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUse the new source\u202C"
     }
   ],
   "web.admin.settings.signIn.network.autoProvisionDescription": [
@@ -87762,6 +89620,18 @@
       "value": "\u200F\u202EMarkers\u202C"
     }
   ],
+  "web.admin.shell.nav.page.metadataManager.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEdit details and artwork for every movie and show, and lock them against refreshes\u202C"
+    }
+  ],
+  "web.admin.shell.nav.page.metadataManager.label": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMetadata manager\u202C"
+    }
+  ],
   "web.admin.shell.nav.page.nodes.description": [
     {
       "type": 0,
@@ -89721,7 +91591,7 @@
   "web.admin.tasks.task.contribute_markers.description": [
     {
       "type": 0,
-      "value": "\u200F\u202ESends eligible intros and credits detected on this server to providers with automatic sharing enabled, and manual corrections a save could not deliver to providers that accept corrections.\u202C"
+      "value": "\u200F\u202ESends eligible intros and credits detected on this server to providers with automatic sharing enabled, and resends manual markers a save could not deliver.\u202C"
     }
   ],
   "web.admin.tasks.task.contribute_markers.name": [
@@ -89980,6 +91850,18 @@
     {
       "type": 0,
       "value": "\u200F\u202ERefresh Series Air Dates\u202C"
+    }
+  ],
+  "web.admin.tasks.task.refresh_taste_seed_engagement.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECounts how many profiles watched each title in the last 180 days, which orders the titles offered in Pick what you love\u202C"
+    }
+  ],
+  "web.admin.tasks.task.refresh_taste_seed_engagement.name": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERefresh Taste Picker Ranking\u202C"
     }
   ],
   "web.admin.tasks.task.refresh_trending_discover.description": [
@@ -91190,6 +93072,136 @@
     {
       "type": 0,
       "value": "\u200F\u202EThe server converts a smaller copy to download\u202C"
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.failed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t change who sets this group.\u202C"
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.loadFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t load what sets this access group.\u202C"
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.managedByRule": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESet by \u202C"
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": "\u202E’s group rules: \u202C"
+    },
+    {
+      "type": 1,
+      "value": "group"
+    },
+    {
+      "type": 0,
+      "value": "\u202E.\u202C"
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.managedFallback": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": "\u202E’s group rules give the fallback group: \u202C"
+    },
+    {
+      "type": 1,
+      "value": "group"
+    },
+    {
+      "type": 0,
+      "value": "\u202E.\u202C"
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.mappingOff": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": "\u202E’s group rules are off.\u202C"
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.pending": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EA change from the group rules failed and will be tried again.\u202C"
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.pin": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EKeep this group\u202C"
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.pinned": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAn administrator set this group, so \u202C"
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": "\u202E’s group rules leave it alone.\u202C"
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.retry": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETry again\u202C"
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.sourceChanged": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": "\u202E now reports groups from a different source, so this group stays until an administrator checks the rules.\u202C"
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.unpin": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELet \u202C"
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": "\u202E’s groups decide\u202C"
     }
   ],
   "web.admin.users.detail.access.inherited.default": [
@@ -119189,6 +121201,12 @@
       "value": "\u200F\u202ERemove from Watchlist\u202C"
     }
   ],
+  "web.detail.actions.reportIssue": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EReport an Issue\u202C"
+    }
+  ],
   "web.detail.actions.requestSeasons": [
     {
       "type": 0,
@@ -123794,6 +125812,16 @@
     {
       "type": 1,
       "value": "rule"
+    }
+  ],
+  "web.home.addRow.preview.rejected": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe preview can't show this row: \u202C"
+    },
+    {
+      "type": 1,
+      "value": "reason"
     }
   ],
   "web.home.addRow.preview.untitled": [
@@ -131017,7 +133045,7 @@
   "web.issues.actions.viewProblemReports": [
     {
       "type": 0,
-      "value": "\u200F\u202EView issues\u202C"
+      "value": "\u200F\u202EView Issues\u202C"
     }
   ],
   "web.issues.activity.author.admin": [
@@ -131160,6 +133188,12 @@
     {
       "type": 0,
       "value": "\u200F\u202ESend comment\u202C"
+    }
+  ],
+  "web.issues.detail.commentSharedWithTracker": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EComments also go to the issue tracker your server's administrators use.\u202C"
     }
   ],
   "web.issues.detail.dismissedAt": [
@@ -131515,13 +133549,25 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "\u200F\u202ELet the admins know what's wrong. Other people on this server don't see it.\u202C"
+      "value": "\u200F\u202EOnly you and the admins can see your report.\u202C"
+    }
+  ],
+  "web.issues.report.descriptionChannels": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELet the admins know what's wrong. Other people on this server don't see it in Silo, but it's also sent, with your name, to the notification channels the admins use.\u202C"
     }
   ],
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
-      "value": "\u200F\u202ELet the admins know what's wrong. Other people on this server don't see it. It's also sent, with your name, to the issue tracker the admins use.\u202C"
+      "value": "\u200F\u202EOnly you and the admins can see your report in Silo. It's also sent, with your name, to the issue tracker the admins use.\u202C"
+    }
+  ],
+  "web.issues.report.descriptionTrackerAndChannels": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELet the admins know what's wrong. Other people on this server don't see it in Silo, but it's also sent, with your name, to the issue tracker and notification channels the admins use.\u202C"
     }
   ],
   "web.issues.report.error.disabled": [
@@ -131595,7 +133641,7 @@
   "web.issues.report.playbackIncluded": [
     {
       "type": 0,
-      "value": "\u200F\u202EPlayback details (version and timestamp) are included for the admins.\u202C"
+      "value": "\u200F\u202EPlayback details (version and timestamp) are included.\u202C"
     }
   ],
   "web.issues.report.send": [
@@ -131650,6 +133696,12 @@
     {
       "type": 0,
       "value": "\u200F\u202EReport an issue\u202C"
+    }
+  ],
+  "web.issues.report.titleIncluded": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDetails about this title are included.\u202C"
     }
   ],
   "web.issues.report.versionLabel": [
@@ -132973,6 +135025,28 @@
       "value": "\u200F\u202ERuntime (min)\u202C"
     }
   ],
+  "web.item.editMetadata.saveBar.label": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUnsaved changes to \u202C"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.item.editMetadata.saveBar.saveShort": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESave\u202C"
+    }
+  ],
+  "web.item.editMetadata.saveBar.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUnsaved changes\u202C"
+    }
+  ],
   "web.item.editMetadata.saveChanges": [
     {
       "type": 0,
@@ -134041,6 +136115,12 @@
       "value": "\u200F\u202EApply Poster\u202C"
     }
   ],
+  "web.item.images.applyStill": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EApply Still\u202C"
+    }
+  ],
   "web.item.images.backdrops": [
     {
       "type": 0,
@@ -134111,6 +136191,12 @@
       "value": "\u200F\u202EOnly seeing one poster? Check for plugin updates and update TMDB and TVDB to load full season artwork galleries.\u202C"
     }
   ],
+  "web.item.images.stills": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EStills\u202C"
+    }
+  ],
   "web.item.images.textless": [
     {
       "type": 0,
@@ -134145,6 +136231,12 @@
     {
       "type": 0,
       "value": "\u200F\u202EUpload poster\u202C"
+    }
+  ],
+  "web.item.images.uploadStill": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUpload still\u202C"
     }
   ],
   "web.item.images.uploading": [
@@ -136671,6 +138763,18 @@
     {
       "type": 0,
       "value": "\u200F\u202EFailed to save markers\u202C"
+    }
+  ],
+  "web.metadataManager.page.subtitle": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEdit details for the movies and shows in your libraries, and lock what a refresh should keep.\u202C"
+    }
+  ],
+  "web.metadataManager.page.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMetadata manager\u202C"
     }
   ],
   "web.notifications.inbox.dayOlder": [
@@ -152090,13 +154194,13 @@
   "web.settings.notifications.episodes.enableHint": [
     {
       "type": 0,
-      "value": "\u200F\u202EMaster switch for this profile\u202C"
+      "value": "\u200F\u202EMaster switch for this profile, including reported issue updates\u202C"
     }
   ],
   "web.settings.notifications.episodes.nextUpDescription": [
     {
       "type": 0,
-      "value": "\u200F\u202EGet notified when a new episode arrives for a series you’re caught up on, or when a title you watchlisted or requested arrives.\u202C"
+      "value": "\u200F\u202EGet notified when a new episode arrives for a series you’re caught up on, when a title you watchlisted or requested arrives, or when an admin updates a media issue you reported.\u202C"
     }
   ],
   "web.settings.notifications.episodes.seriesLink": [
@@ -152381,6 +154485,12 @@
     {
       "type": 0,
       "value": "\u200F\u202EFavorites\u202C"
+    }
+  ],
+  "web.settings.notifications.reason.issues": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EReported issues\u202C"
     }
   ],
   "web.settings.notifications.reason.nextUp": [
@@ -160975,6 +163085,12 @@
     {
       "type": 0,
       "value": "\u200F\u202EMain navigation\u202C"
+    }
+  ],
+  "web.shell.sidebar.metadataManager": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMetadata manager\u202C"
     }
   ],
   "web.shell.sidebar.notifications": [

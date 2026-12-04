@@ -61,6 +61,7 @@ type Stream struct {
 	StartTime          string            `json:"start_time"`
 	Duration           string            `json:"duration"`
 	BitRate            string            `json:"bit_rate"`
+	TimeBase           string            `json:"time_base"`
 	ColorRange         string            `json:"color_range"`
 	ColorTransfer      string            `json:"color_transfer"`
 	ColorPrimaries     string            `json:"color_primaries"`

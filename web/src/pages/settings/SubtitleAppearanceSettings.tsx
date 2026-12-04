@@ -89,13 +89,12 @@ function ColorPalette({
           aria-label={color.label}
           onClick={() => onChange(color.hex)}
           disabled={disabled}
-          className="h-7 w-7 rounded-full border-2 transition-transform hover:scale-110"
-          style={{
-            backgroundColor: color.hex,
-            borderColor: selected === color.hex ? "var(--primary)" : "transparent",
-            boxShadow:
-              color.hex === "#000000" ? "inset 0 0 0 1px rgba(255,255,255,0.2)" : undefined,
-          }}
+          // The selected mark sits on the page, past a gap, so it stays
+          // visible whatever the swatch's own color is.
+          className={`h-7 w-7 rounded-full transition-transform hover:scale-110 ${
+            selected === color.hex ? "ring-primary ring-offset-background ring-2 ring-offset-2" : ""
+          } ${color.hex === "#000000" ? "inset-ring inset-ring-white/20" : ""}`}
+          style={{ backgroundColor: color.hex }}
         />
       ))}
     </div>

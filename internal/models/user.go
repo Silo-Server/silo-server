@@ -74,6 +74,7 @@ type CreateUserInput struct {
 	Username                   string // required
 	Password                   string // plaintext, will be bcrypt-hashed
 	PasswordChangeRequired     bool   // Password is temporary; see User.PasswordChangeRequired
+	Enabled                    *bool  // nil defaults to true (enabled)
 	LocalPasswordLoginEnabled  *bool
 	Role                       string // e.g. "admin", "user"
 	Permissions                []string
@@ -139,6 +140,9 @@ type UpdateUserInput struct {
 	DownloadTranscodeAllowed   Optional[bool]
 	RequestsAllowed            Optional[bool]
 	AccessGroupID              Optional[int64]
+	// AccessGroupPinned sets whether an administrator owns the account's
+	// access group (true), or a sign-in provider's group rules may change it.
+	AccessGroupPinned *bool
 	// BreakGlass sets or clears the break-glass flag. A role change away
 	// from admin always clears it.
 	BreakGlass *bool

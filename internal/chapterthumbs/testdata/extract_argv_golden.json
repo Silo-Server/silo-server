@@ -13,7 +13,7 @@
         "-i",
         "/media/movie.mkv",
         "-vf",
-        "scale=if(between(sar\\,0.25\\,4)\\,round(iw*sar)\\,iw):ih",
+        "scale=if(between(sar\\,0.25\\,4)\\,round(iw*sar)\\,iw):ih:out_range=full:out_color_matrix=bt601,format=yuvj420p",
         "-frames:v",
         "1",
         "-f",
@@ -42,7 +42,7 @@
         "-i",
         "/media/a b/movie's.mkv",
         "-vf",
-        "scale=if(between(sar\\,0.25\\,4)\\,round(iw*sar)\\,iw):ih",
+        "scale=if(between(sar\\,0.25\\,4)\\,round(iw*sar)\\,iw):ih:out_range=full:out_color_matrix=bt601,format=yuvj420p",
         "-frames:v",
         "1",
         "-f",
@@ -71,7 +71,7 @@
         "-i",
         "/media/movie.mkv",
         "-vf",
-        "scale=if(between(sar\\,0.25\\,4)\\,round(iw*sar)\\,iw):ih",
+        "scale=if(between(sar\\,0.25\\,4)\\,round(iw*sar)\\,iw):ih:out_range=full:out_color_matrix=bt601,format=yuvj420p",
         "-frames:v",
         "1",
         "-f",
@@ -87,7 +87,36 @@
     "reason": "chapter_extract_failed"
   },
   {
-    "name": "none hdr bt2390",
+    "name": "none sdr width 300",
+    "attempts": [
+      [
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-max_pixels",
+        "106250000",
+        "-ss",
+        "42.500",
+        "-i",
+        "/media/movie.mkv",
+        "-vf",
+        "scale=if(between(sar\\,0.25\\,4)\\,round(iw*sar)\\,iw):ih,scale=trunc(min(iw\\,300)/2)*2:-2:flags=area:out_range=full:out_color_matrix=bt601,format=yuvj420p",
+        "-frames:v",
+        "1",
+        "-f",
+        "image2pipe",
+        "-vcodec",
+        "mjpeg",
+        "-"
+      ]
+    ],
+    "timeouts": [
+      10
+    ],
+    "reason": "chapter_extract_failed"
+  },
+  {
+    "name": "none hdr pq bt2390",
     "attempts": [
       [
         "-hide_banner",
@@ -100,7 +129,7 @@
         "-i",
         "/media/hdr.mkv",
         "-vf",
-        "tonemapx=tonemap=bt2390,zscale=p=bt709:t=bt709:m=bt709:r=tv,format=yuv420p,scale=if(between(sar\\,0.25\\,4)\\,round(iw*sar)\\,iw):ih",
+        "setparams=range=tv:color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,tonemapx=tonemap=bt2390:peak=100,zscale=p=bt709:t=bt709:m=bt709:r=tv,format=yuv420p,scale=if(between(sar\\,0.25\\,4)\\,round(iw*sar)\\,iw):ih:out_range=full:out_color_matrix=bt601,format=yuvj420p",
         "-frames:v",
         "1",
         "-f",
@@ -116,7 +145,7 @@
     "reason": "chapter_extract_failed"
   },
   {
-    "name": "none hdr hable",
+    "name": "none hdr hlg hable",
     "attempts": [
       [
         "-hide_banner",
@@ -129,7 +158,65 @@
         "-i",
         "/media/hdr.mkv",
         "-vf",
-        "zscale=t=linear:npl=100,format=gbrpf32le,tonemap=hable,zscale=p=bt709:t=bt709:m=bt709:r=tv,format=yuv420p,scale=if(between(sar\\,0.25\\,4)\\,round(iw*sar)\\,iw):ih",
+        "scale=if(between(sar\\,0.25\\,4)\\,round(iw*sar)\\,iw):ih,scale=trunc(min(iw\\,300)/2)*2:-2:flags=area,setparams=range=tv:color_primaries=bt2020:color_trc=arib-std-b67:colorspace=bt2020nc,zscale=t=linear:npl=100,format=gbrpf32le,tonemap=hable,zscale=p=bt709:t=bt709:m=bt709:r=tv,format=yuv420p,scale=out_range=full:out_color_matrix=bt601,format=yuvj420p",
+        "-frames:v",
+        "1",
+        "-f",
+        "image2pipe",
+        "-vcodec",
+        "mjpeg",
+        "-"
+      ]
+    ],
+    "timeouts": [
+      25
+    ],
+    "reason": "chapter_extract_failed"
+  },
+  {
+    "name": "none hdr dv5 bt2390",
+    "attempts": [
+      [
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-max_pixels",
+        "106250000",
+        "-ss",
+        "42.500",
+        "-i",
+        "/media/hdr.mkv",
+        "-vf",
+        "setparams=range=tv:color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,tonemapx=tonemap=bt2390:peak=100:apply_dovi=1,zscale=p=bt709:t=bt709:m=bt709:r=tv,format=yuv420p,scale=if(between(sar\\,0.25\\,4)\\,round(iw*sar)\\,iw):ih:out_range=full:out_color_matrix=bt601,format=yuvj420p",
+        "-frames:v",
+        "1",
+        "-f",
+        "image2pipe",
+        "-vcodec",
+        "mjpeg",
+        "-"
+      ]
+    ],
+    "timeouts": [
+      25
+    ],
+    "reason": "chapter_extract_failed"
+  },
+  {
+    "name": "none hdr legacy unclassified bt2390",
+    "attempts": [
+      [
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-max_pixels",
+        "106250000",
+        "-ss",
+        "42.500",
+        "-i",
+        "/media/hdr.mkv",
+        "-vf",
+        "tonemapx=tonemap=bt2390,zscale=p=bt709:t=bt709:m=bt709:r=tv,format=yuv420p,scale=if(between(sar\\,0.25\\,4)\\,round(iw*sar)\\,iw):ih:out_range=full:out_color_matrix=bt601,format=yuvj420p",
         "-frames:v",
         "1",
         "-f",
@@ -164,7 +251,7 @@
         "-i",
         "/media/movie.mkv",
         "-vf",
-        "scale=if(between(sar\\,0.25\\,4)\\,round(iw*sar)\\,iw):ih",
+        "scale=if(between(sar\\,0.25\\,4)\\,round(iw*sar)\\,iw):ih:out_range=full:out_color_matrix=bt601,format=yuvj420p",
         "-frames:v",
         "1",
         "-f",
@@ -184,7 +271,7 @@
         "-i",
         "/media/movie.mkv",
         "-vf",
-        "scale=if(between(sar\\,0.25\\,4)\\,round(iw*sar)\\,iw):ih",
+        "scale=if(between(sar\\,0.25\\,4)\\,round(iw*sar)\\,iw):ih:out_range=full:out_color_matrix=bt601,format=yuvj420p",
         "-frames:v",
         "1",
         "-f",
@@ -209,12 +296,20 @@
         "error",
         "-max_pixels",
         "106250000",
+        "-init_hw_device",
+        "cuda=cu:0",
+        "-filter_hw_device",
+        "cu",
+        "-hwaccel",
+        "cuda",
+        "-hwaccel_output_format",
+        "cuda",
         "-ss",
         "42.500",
         "-i",
         "/media/movie.mkv",
         "-vf",
-        "scale=if(between(sar\\,0.25\\,4)\\,round(iw*sar)\\,iw):ih",
+        "scale_cuda=format=nv12,hwdownload,format=nv12,scale=if(between(sar\\,0.25\\,4)\\,round(iw*sar)\\,iw):ih:out_range=full:out_color_matrix=bt601,format=yuvj420p",
         "-frames:v",
         "1",
         "-f",
@@ -234,7 +329,7 @@
         "-i",
         "/media/movie.mkv",
         "-vf",
-        "scale=if(between(sar\\,0.25\\,4)\\,round(iw*sar)\\,iw):ih",
+        "scale=if(between(sar\\,0.25\\,4)\\,round(iw*sar)\\,iw):ih:out_range=full:out_color_matrix=bt601,format=yuvj420p",
         "-frames:v",
         "1",
         "-f",
@@ -251,8 +346,94 @@
     "reason": "chapter_extract_failed"
   },
   {
-    "name": "nvenc hdr bt2390",
+    "name": "nvenc sdr width 300",
     "attempts": [
+      [
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-max_pixels",
+        "106250000",
+        "-init_hw_device",
+        "cuda=cu:0",
+        "-filter_hw_device",
+        "cu",
+        "-hwaccel",
+        "cuda",
+        "-hwaccel_output_format",
+        "cuda",
+        "-ss",
+        "42.500",
+        "-i",
+        "/media/movie.mkv",
+        "-vf",
+        "scale_cuda=w=min(iw\\,1200):h=-2:interp_algo=bilinear:format=nv12,hwdownload,format=nv12,scale=if(between(sar\\,0.25\\,4)\\,round(iw*sar)\\,iw):ih,scale=trunc(min(iw\\,300)/2)*2:-2:flags=area:out_range=full:out_color_matrix=bt601,format=yuvj420p",
+        "-frames:v",
+        "1",
+        "-f",
+        "image2pipe",
+        "-vcodec",
+        "mjpeg",
+        "-"
+      ],
+      [
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-max_pixels",
+        "106250000",
+        "-ss",
+        "42.500",
+        "-i",
+        "/media/movie.mkv",
+        "-vf",
+        "scale=if(between(sar\\,0.25\\,4)\\,round(iw*sar)\\,iw):ih,scale=trunc(min(iw\\,300)/2)*2:-2:flags=area:out_range=full:out_color_matrix=bt601,format=yuvj420p",
+        "-frames:v",
+        "1",
+        "-f",
+        "image2pipe",
+        "-vcodec",
+        "mjpeg",
+        "-"
+      ]
+    ],
+    "timeouts": [
+      8,
+      10
+    ],
+    "reason": "chapter_extract_failed"
+  },
+  {
+    "name": "nvenc hdr pq tonemap_cuda",
+    "attempts": [
+      [
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-max_pixels",
+        "106250000",
+        "-init_hw_device",
+        "cuda=cu:0",
+        "-filter_hw_device",
+        "cu",
+        "-hwaccel",
+        "cuda",
+        "-hwaccel_output_format",
+        "cuda",
+        "-ss",
+        "42.500",
+        "-i",
+        "/media/hdr.mkv",
+        "-vf",
+        "setparams=range=tv:color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,tonemap_cuda=tonemap=bt2390:format=nv12:p=bt709:t=bt709:m=bt709:r=tv:apply_dovi=0,scale_cuda=w=min(iw\\,1200):h=-2:interp_algo=bilinear:format=nv12,hwdownload,format=nv12,scale=if(between(sar\\,0.25\\,4)\\,round(iw*sar)\\,iw):ih,scale=trunc(min(iw\\,300)/2)*2:-2:flags=area:out_range=full:out_color_matrix=bt601,format=yuvj420p",
+        "-frames:v",
+        "1",
+        "-f",
+        "image2pipe",
+        "-vcodec",
+        "mjpeg",
+        "-"
+      ],
       [
         "-hide_banner",
         "-loglevel",
@@ -264,7 +445,7 @@
         "-i",
         "/media/hdr.mkv",
         "-vf",
-        "tonemapx=tonemap=bt2390,zscale=p=bt709:t=bt709:m=bt709:r=tv,format=yuv420p,scale=if(between(sar\\,0.25\\,4)\\,round(iw*sar)\\,iw):ih",
+        "scale=if(between(sar\\,0.25\\,4)\\,round(iw*sar)\\,iw):ih,scale=trunc(min(iw\\,300)/2)*2:-2:flags=area,setparams=range=tv:color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,tonemapx=tonemap=bt2390:peak=100,zscale=p=bt709:t=bt709:m=bt709:r=tv,format=yuv420p,scale=out_range=full:out_color_matrix=bt601,format=yuvj420p",
         "-frames:v",
         "1",
         "-f",
@@ -275,9 +456,111 @@
       ]
     ],
     "timeouts": [
+      20,
       25
     ],
     "reason": "chapter_extract_failed"
+  },
+  {
+    "name": "nvenc hdr dv5 tonemap_cuda hardware only",
+    "attempts": [
+      [
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-max_pixels",
+        "106250000",
+        "-init_hw_device",
+        "cuda=cu",
+        "-filter_hw_device",
+        "cu",
+        "-hwaccel",
+        "cuda",
+        "-hwaccel_output_format",
+        "cuda",
+        "-ss",
+        "42.500",
+        "-i",
+        "/media/hdr.mkv",
+        "-vf",
+        "setparams=range=tv:color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,tonemap_cuda=tonemap=bt2390:format=nv12:p=bt709:t=bt709:m=bt709:r=tv:apply_dovi=1,hwdownload,format=nv12,scale=if(between(sar\\,0.25\\,4)\\,round(iw*sar)\\,iw):ih:out_range=full:out_color_matrix=bt601,format=yuvj420p",
+        "-frames:v",
+        "1",
+        "-f",
+        "image2pipe",
+        "-vcodec",
+        "mjpeg",
+        "-"
+      ]
+    ],
+    "timeouts": [
+      20
+    ],
+    "reason": "chapter_extract_failed"
+  },
+  {
+    "name": "nvenc hdr hlg stock hable width 300",
+    "attempts": [
+      [
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-max_pixels",
+        "106250000",
+        "-init_hw_device",
+        "cuda=cu",
+        "-filter_hw_device",
+        "cu",
+        "-hwaccel",
+        "cuda",
+        "-hwaccel_output_format",
+        "cuda",
+        "-ss",
+        "42.500",
+        "-i",
+        "/media/hdr.mkv",
+        "-vf",
+        "scale_cuda=w=min(iw\\,1200):h=-2:interp_algo=bilinear:format=p010,hwdownload,format=p010le,scale=if(between(sar\\,0.25\\,4)\\,round(iw*sar)\\,iw):ih,scale=trunc(min(iw\\,300)/2)*2:-2:flags=area,setparams=range=tv:color_primaries=bt2020:color_trc=arib-std-b67:colorspace=bt2020nc,zscale=t=linear:npl=100,format=gbrpf32le,tonemap=hable,zscale=p=bt709:t=bt709:m=bt709:r=tv,format=yuv420p,scale=out_range=full:out_color_matrix=bt601,format=yuvj420p",
+        "-frames:v",
+        "1",
+        "-f",
+        "image2pipe",
+        "-vcodec",
+        "mjpeg",
+        "-"
+      ],
+      [
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-max_pixels",
+        "106250000",
+        "-ss",
+        "42.500",
+        "-i",
+        "/media/hdr.mkv",
+        "-vf",
+        "scale=if(between(sar\\,0.25\\,4)\\,round(iw*sar)\\,iw):ih,scale=trunc(min(iw\\,300)/2)*2:-2:flags=area,setparams=range=tv:color_primaries=bt2020:color_trc=arib-std-b67:colorspace=bt2020nc,zscale=t=linear:npl=100,format=gbrpf32le,tonemap=hable,zscale=p=bt709:t=bt709:m=bt709:r=tv,format=yuv420p,scale=out_range=full:out_color_matrix=bt601,format=yuvj420p",
+        "-frames:v",
+        "1",
+        "-f",
+        "image2pipe",
+        "-vcodec",
+        "mjpeg",
+        "-"
+      ]
+    ],
+    "timeouts": [
+      20,
+      25
+    ],
+    "reason": "chapter_extract_failed"
+  },
+  {
+    "name": "nvenc hdr stock disabled",
+    "attempts": [],
+    "timeouts": [],
+    "reason": "tonemap_unsupported"
   },
   {
     "name": "vaapi sdr",
@@ -301,7 +584,7 @@
         "-i",
         "/media/movie.mkv",
         "-vf",
-        "hwdownload,format=nv12,scale=if(between(sar\\,0.25\\,4)\\,round(iw*sar)\\,iw):ih",
+        "scale_vaapi=format=nv12,hwdownload,format=nv12,scale=if(between(sar\\,0.25\\,4)\\,round(iw*sar)\\,iw):ih:out_range=full:out_color_matrix=bt601,format=yuvj420p",
         "-frames:v",
         "1",
         "-f",
@@ -321,7 +604,7 @@
         "-i",
         "/media/movie.mkv",
         "-vf",
-        "scale=if(between(sar\\,0.25\\,4)\\,round(iw*sar)\\,iw):ih",
+        "scale=if(between(sar\\,0.25\\,4)\\,round(iw*sar)\\,iw):ih:out_range=full:out_color_matrix=bt601,format=yuvj420p",
         "-frames:v",
         "1",
         "-f",
@@ -338,7 +621,7 @@
     "reason": "chapter_extract_failed"
   },
   {
-    "name": "vaapi hdr bt2390",
+    "name": "vaapi intel hdr pq opencl",
     "attempts": [
       [
         "-hide_banner",
@@ -348,6 +631,8 @@
         "106250000",
         "-init_hw_device",
         "vaapi=hw:/dev/dri/renderD128",
+        "-init_hw_device",
+        "opencl=ocl@hw",
         "-filter_hw_device",
         "hw",
         "-hwaccel",
@@ -359,7 +644,7 @@
         "-i",
         "/media/hdr.mkv",
         "-vf",
-        "setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,procamp_vaapi=b=16:c=1,tonemap_vaapi=format=nv12:p=bt709:t=bt709:m=bt709,hwdownload,format=nv12,scale=if(between(sar\\,0.25\\,4)\\,round(iw*sar)\\,iw):ih",
+        "setparams=range=tv:color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,scale_vaapi=format=p010,hwmap=derive_device=opencl:mode=read,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0:apply_dovi=0,hwdownload,format=nv12,scale=if(between(sar\\,0.25\\,4)\\,round(iw*sar)\\,iw):ih:out_range=full:out_color_matrix=bt601,format=yuvj420p",
         "-frames:v",
         "1",
         "-f",
@@ -379,7 +664,7 @@
         "-i",
         "/media/hdr.mkv",
         "-vf",
-        "tonemapx=tonemap=bt2390,zscale=p=bt709:t=bt709:m=bt709:r=tv,format=yuv420p,scale=if(between(sar\\,0.25\\,4)\\,round(iw*sar)\\,iw):ih",
+        "setparams=range=tv:color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,tonemapx=tonemap=bt2390:peak=100,zscale=p=bt709:t=bt709:m=bt709:r=tv,format=yuv420p,scale=if(between(sar\\,0.25\\,4)\\,round(iw*sar)\\,iw):ih:out_range=full:out_color_matrix=bt601,format=yuvj420p",
         "-frames:v",
         "1",
         "-f",
@@ -396,7 +681,46 @@
     "reason": "chapter_extract_failed"
   },
   {
-    "name": "vaapi hdr hardware only",
+    "name": "vaapi intel hdr hlg opencl hardware only",
+    "attempts": [
+      [
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-max_pixels",
+        "106250000",
+        "-init_hw_device",
+        "vaapi=hw:/dev/dri/renderD128",
+        "-init_hw_device",
+        "opencl=ocl@hw",
+        "-filter_hw_device",
+        "hw",
+        "-hwaccel",
+        "vaapi",
+        "-hwaccel_output_format",
+        "vaapi",
+        "-ss",
+        "42.500",
+        "-i",
+        "/media/hdr.mkv",
+        "-vf",
+        "setparams=range=tv:color_primaries=bt2020:color_trc=arib-std-b67:colorspace=bt2020nc,scale_vaapi=w=min(iw\\,1200):h=-2:format=p010,hwmap=derive_device=opencl:mode=read,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0:apply_dovi=0,hwdownload,format=nv12,scale=if(between(sar\\,0.25\\,4)\\,round(iw*sar)\\,iw):ih,scale=trunc(min(iw\\,300)/2)*2:-2:flags=area:out_range=full:out_color_matrix=bt601,format=yuvj420p",
+        "-frames:v",
+        "1",
+        "-f",
+        "image2pipe",
+        "-vcodec",
+        "mjpeg",
+        "-"
+      ]
+    ],
+    "timeouts": [
+      20
+    ],
+    "reason": "chapter_extract_failed"
+  },
+  {
+    "name": "vaapi non-intel hdr pq software download width 300",
     "attempts": [
       [
         "-hide_banner",
@@ -417,7 +741,27 @@
         "-i",
         "/media/hdr.mkv",
         "-vf",
-        "setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,procamp_vaapi=b=16:c=1,tonemap_vaapi=format=nv12:p=bt709:t=bt709:m=bt709,hwdownload,format=nv12,scale=if(between(sar\\,0.25\\,4)\\,round(iw*sar)\\,iw):ih",
+        "scale_vaapi=w=min(iw\\,1200):h=-2:format=p010,hwdownload,format=p010le,scale=if(between(sar\\,0.25\\,4)\\,round(iw*sar)\\,iw):ih,scale=trunc(min(iw\\,300)/2)*2:-2:flags=area,setparams=range=tv:color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,tonemapx=tonemap=bt2390:peak=100,zscale=p=bt709:t=bt709:m=bt709:r=tv,format=yuv420p,scale=out_range=full:out_color_matrix=bt601,format=yuvj420p",
+        "-frames:v",
+        "1",
+        "-f",
+        "image2pipe",
+        "-vcodec",
+        "mjpeg",
+        "-"
+      ],
+      [
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-max_pixels",
+        "106250000",
+        "-ss",
+        "42.500",
+        "-i",
+        "/media/hdr.mkv",
+        "-vf",
+        "scale=if(between(sar\\,0.25\\,4)\\,round(iw*sar)\\,iw):ih,scale=trunc(min(iw\\,300)/2)*2:-2:flags=area,setparams=range=tv:color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,tonemapx=tonemap=bt2390:peak=100,zscale=p=bt709:t=bt709:m=bt709:r=tv,format=yuv420p,scale=out_range=full:out_color_matrix=bt601,format=yuvj420p",
         "-frames:v",
         "1",
         "-f",
@@ -428,9 +772,16 @@
       ]
     ],
     "timeouts": [
-      20
+      20,
+      25
     ],
     "reason": "chapter_extract_failed"
+  },
+  {
+    "name": "vaapi non-intel hdr pq hardware only",
+    "attempts": [],
+    "timeouts": [],
+    "reason": "tonemap_unsupported"
   },
   {
     "name": "qsv sdr",
@@ -456,7 +807,7 @@
         "-i",
         "/media/movie.mkv",
         "-vf",
-        "hwdownload,format=nv12,scale=if(between(sar\\,0.25\\,4)\\,round(iw*sar)\\,iw):ih",
+        "scale_vaapi=format=nv12,hwdownload,format=nv12,scale=if(between(sar\\,0.25\\,4)\\,round(iw*sar)\\,iw):ih:out_range=full:out_color_matrix=bt601,format=yuvj420p",
         "-frames:v",
         "1",
         "-f",
@@ -476,7 +827,7 @@
         "-i",
         "/media/movie.mkv",
         "-vf",
-        "scale=if(between(sar\\,0.25\\,4)\\,round(iw*sar)\\,iw):ih",
+        "scale=if(between(sar\\,0.25\\,4)\\,round(iw*sar)\\,iw):ih:out_range=full:out_color_matrix=bt601,format=yuvj420p",
         "-frames:v",
         "1",
         "-f",
@@ -493,7 +844,69 @@
     "reason": "chapter_extract_failed"
   },
   {
-    "name": "qsv hdr hable",
+    "name": "qsv hdr dv5 opencl width 300",
+    "attempts": [
+      [
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-max_pixels",
+        "106250000",
+        "-init_hw_device",
+        "vaapi=va:/dev/dri/renderD129,driver=iHD,kernel_driver=i915,vendor_id=0x8086",
+        "-init_hw_device",
+        "qsv=qs@va",
+        "-init_hw_device",
+        "opencl=ocl@va",
+        "-filter_hw_device",
+        "va",
+        "-hwaccel",
+        "vaapi",
+        "-hwaccel_output_format",
+        "vaapi",
+        "-ss",
+        "42.500",
+        "-i",
+        "/media/hdr.mkv",
+        "-vf",
+        "setparams=range=tv:color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,scale_vaapi=w=min(iw\\,1200):h=-2:format=p010,hwmap=derive_device=opencl:mode=read,tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0:apply_dovi=1,hwdownload,format=nv12,scale=if(between(sar\\,0.25\\,4)\\,round(iw*sar)\\,iw):ih,scale=trunc(min(iw\\,300)/2)*2:-2:flags=area:out_range=full:out_color_matrix=bt601,format=yuvj420p",
+        "-frames:v",
+        "1",
+        "-f",
+        "image2pipe",
+        "-vcodec",
+        "mjpeg",
+        "-"
+      ],
+      [
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-max_pixels",
+        "106250000",
+        "-ss",
+        "42.500",
+        "-i",
+        "/media/hdr.mkv",
+        "-vf",
+        "scale=if(between(sar\\,0.25\\,4)\\,round(iw*sar)\\,iw):ih,scale=trunc(min(iw\\,300)/2)*2:-2:flags=area,setparams=range=tv:color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,tonemapx=tonemap=bt2390:peak=100:apply_dovi=1,zscale=p=bt709:t=bt709:m=bt709:r=tv,format=yuv420p,scale=out_range=full:out_color_matrix=bt601,format=yuvj420p",
+        "-frames:v",
+        "1",
+        "-f",
+        "image2pipe",
+        "-vcodec",
+        "mjpeg",
+        "-"
+      ]
+    ],
+    "timeouts": [
+      20,
+      25
+    ],
+    "reason": "chapter_extract_failed"
+  },
+  {
+    "name": "qsv hdr hlg no opencl hable",
     "attempts": [
       [
         "-hide_banner",
@@ -516,7 +929,7 @@
         "-i",
         "/media/hdr.mkv",
         "-vf",
-        "setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,procamp_vaapi=b=16:c=1,tonemap_vaapi=format=nv12:p=bt709:t=bt709:m=bt709,hwdownload,format=nv12,scale=if(between(sar\\,0.25\\,4)\\,round(iw*sar)\\,iw):ih",
+        "scale_vaapi=format=p010,hwdownload,format=p010le,setparams=range=tv:color_primaries=bt2020:color_trc=arib-std-b67:colorspace=bt2020nc,zscale=t=linear:npl=100,format=gbrpf32le,tonemap=hable,zscale=p=bt709:t=bt709:m=bt709:r=tv,format=yuv420p,scale=if(between(sar\\,0.25\\,4)\\,round(iw*sar)\\,iw):ih:out_range=full:out_color_matrix=bt601,format=yuvj420p",
         "-frames:v",
         "1",
         "-f",
@@ -536,7 +949,7 @@
         "-i",
         "/media/hdr.mkv",
         "-vf",
-        "zscale=t=linear:npl=100,format=gbrpf32le,tonemap=hable,zscale=p=bt709:t=bt709:m=bt709:r=tv,format=yuv420p,scale=if(between(sar\\,0.25\\,4)\\,round(iw*sar)\\,iw):ih",
+        "setparams=range=tv:color_primaries=bt2020:color_trc=arib-std-b67:colorspace=bt2020nc,zscale=t=linear:npl=100,format=gbrpf32le,tonemap=hable,zscale=p=bt709:t=bt709:m=bt709:r=tv,format=yuv420p,scale=if(between(sar\\,0.25\\,4)\\,round(iw*sar)\\,iw):ih:out_range=full:out_color_matrix=bt601,format=yuvj420p",
         "-frames:v",
         "1",
         "-f",
@@ -568,7 +981,7 @@
         "-i",
         "/media/movie.mkv",
         "-vf",
-        "scale=if(between(sar\\,0.25\\,4)\\,round(iw*sar)\\,iw):ih",
+        "scale=if(between(sar\\,0.25\\,4)\\,round(iw*sar)\\,iw):ih:out_range=full:out_color_matrix=bt601,format=yuvj420p",
         "-frames:v",
         "1",
         "-f",
@@ -588,7 +1001,7 @@
         "-i",
         "/media/movie.mkv",
         "-vf",
-        "scale=if(between(sar\\,0.25\\,4)\\,round(iw*sar)\\,iw):ih",
+        "scale=if(between(sar\\,0.25\\,4)\\,round(iw*sar)\\,iw):ih:out_range=full:out_color_matrix=bt601,format=yuvj420p",
         "-frames:v",
         "1",
         "-f",
@@ -605,7 +1018,40 @@
     "reason": "chapter_extract_failed"
   },
   {
-    "name": "videotoolbox hdr bt2390",
+    "name": "videotoolbox hdr pq scale_vt hardware only",
+    "attempts": [
+      [
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-max_pixels",
+        "106250000",
+        "-hwaccel",
+        "videotoolbox",
+        "-hwaccel_output_format",
+        "videotoolbox_vld",
+        "-ss",
+        "42.500",
+        "-i",
+        "/media/hdr.mkv",
+        "-vf",
+        "setparams=range=tv:color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,scale_vt=w=iw:h=ih:color_matrix=bt709:color_primaries=bt709:color_transfer=bt709,hwdownload,format=p010le,format=nv12,scale=if(between(sar\\,0.25\\,4)\\,round(iw*sar)\\,iw):ih:out_range=full:out_color_matrix=bt601,format=yuvj420p",
+        "-frames:v",
+        "1",
+        "-f",
+        "image2pipe",
+        "-vcodec",
+        "mjpeg",
+        "-"
+      ]
+    ],
+    "timeouts": [
+      20
+    ],
+    "reason": "chapter_extract_failed"
+  },
+  {
+    "name": "videotoolbox hdr dv5 bt2390",
     "attempts": [
       [
         "-hide_banner",
@@ -620,7 +1066,7 @@
         "-i",
         "/media/hdr.mkv",
         "-vf",
-        "tonemapx=tonemap=bt2390,zscale=p=bt709:t=bt709:m=bt709:r=tv,format=yuv420p,scale=if(between(sar\\,0.25\\,4)\\,round(iw*sar)\\,iw):ih",
+        "setparams=range=tv:color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,tonemapx=tonemap=bt2390:peak=100:apply_dovi=1,zscale=p=bt709:t=bt709:m=bt709:r=tv,format=yuv420p,scale=if(between(sar\\,0.25\\,4)\\,round(iw*sar)\\,iw):ih:out_range=full:out_color_matrix=bt601,format=yuvj420p",
         "-frames:v",
         "1",
         "-f",
@@ -640,7 +1086,7 @@
         "-i",
         "/media/hdr.mkv",
         "-vf",
-        "tonemapx=tonemap=bt2390,zscale=p=bt709:t=bt709:m=bt709:r=tv,format=yuv420p,scale=if(between(sar\\,0.25\\,4)\\,round(iw*sar)\\,iw):ih",
+        "setparams=range=tv:color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,tonemapx=tonemap=bt2390:peak=100:apply_dovi=1,zscale=p=bt709:t=bt709:m=bt709:r=tv,format=yuv420p,scale=if(between(sar\\,0.25\\,4)\\,round(iw*sar)\\,iw):ih:out_range=full:out_color_matrix=bt601,format=yuvj420p",
         "-frames:v",
         "1",
         "-f",
@@ -657,7 +1103,7 @@
     "reason": "chapter_extract_failed"
   },
   {
-    "name": "videotoolbox hdr hable",
+    "name": "videotoolbox hdr no scale_vt hable",
     "attempts": [
       [
         "-hide_banner",
@@ -672,7 +1118,7 @@
         "-i",
         "/media/hdr.mkv",
         "-vf",
-        "zscale=t=linear:npl=100,format=gbrpf32le,tonemap=hable,zscale=p=bt709:t=bt709:m=bt709:r=tv,format=yuv420p,scale=if(between(sar\\,0.25\\,4)\\,round(iw*sar)\\,iw):ih",
+        "setparams=range=tv:color_primaries=bt2020:color_trc=arib-std-b67:colorspace=bt2020nc,zscale=t=linear:npl=100,format=gbrpf32le,tonemap=hable,zscale=p=bt709:t=bt709:m=bt709:r=tv,format=yuv420p,scale=if(between(sar\\,0.25\\,4)\\,round(iw*sar)\\,iw):ih:out_range=full:out_color_matrix=bt601,format=yuvj420p",
         "-frames:v",
         "1",
         "-f",
@@ -692,7 +1138,7 @@
         "-i",
         "/media/hdr.mkv",
         "-vf",
-        "zscale=t=linear:npl=100,format=gbrpf32le,tonemap=hable,zscale=p=bt709:t=bt709:m=bt709:r=tv,format=yuv420p,scale=if(between(sar\\,0.25\\,4)\\,round(iw*sar)\\,iw):ih",
+        "setparams=range=tv:color_primaries=bt2020:color_trc=arib-std-b67:colorspace=bt2020nc,zscale=t=linear:npl=100,format=gbrpf32le,tonemap=hable,zscale=p=bt709:t=bt709:m=bt709:r=tv,format=yuv420p,scale=if(between(sar\\,0.25\\,4)\\,round(iw*sar)\\,iw):ih:out_range=full:out_color_matrix=bt601,format=yuvj420p",
         "-frames:v",
         "1",
         "-f",

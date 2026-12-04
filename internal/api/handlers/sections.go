@@ -257,7 +257,9 @@ func validateSectionConfig(sectionType sections.SectionType, config json.RawMess
 			return "filter_library_ids must contain positive library IDs", false
 		}
 	}
-	if sectionType == sections.SectionCustomFilter || sectionType == sections.SectionGenre || sectionType == sections.SectionRandom || len(config) > 0 {
+	// A recipe-param row, such as format_showcase's {"sort":"recent"}, has no
+	// query definition to parse; its recipe checks the config.
+	if sections.ReadsQueryDefinition(sectionType) {
 		if _, err := sections.ParseQueryDefinition(config); err != nil {
 			return err.Error(), false
 		}
@@ -425,6 +427,9 @@ type resolvedSectionResponse struct {
 	// HasMore reports that a capped Home row read (SectionViewer.ItemLimitCap)
 	// answered fewer cards than the row holds. Only the v2 API carries it.
 	HasMore bool `json:"-"`
+	// LibraryID is the one library the row's config filters to; see
+	// sections.ResolvedSection.SingleLibraryID. Only the v2 API carries it.
+	LibraryID *int `json:"-"`
 }
 
 type homeSectionsResponse struct {
@@ -697,9 +702,12 @@ func userAddedRecipe(o userstore.SectionOverride) string {
 // the recipe gate on user-added sections (registered recipe, config
 // validated by the recipe, and a profile that is not the acting admin may
 // keep but not add a section of an admin-only recipe), then the store write.
-// v1 PUT /profile/sections and v2 replaceProfileSectionOverrides both call
-// it; a failure is an *APIError carrying the v1 status, code and message.
-func (h *SectionHandler) SaveProfileOverrides(ctx context.Context, q SectionOverridesQuery, writes []SectionOverrideWrite) error {
+// A nil listed replaces the whole page. A non-nil listed (the ids of the rows
+// the client's editor showed) replaces only the listed and written rows and
+// keeps every other saved one. v1 PUT /profile/sections and v2
+// replaceProfileSectionOverrides both call it; a failure is an *APIError
+// carrying the v1 status, code and message.
+func (h *SectionHandler) SaveProfileOverrides(ctx context.Context, q SectionOverridesQuery, listed []string, writes []SectionOverrideWrite) error {
 	if err := h.requireOverrideLibrary(ctx, q.Scope, q.LibraryID); err != nil {
 		return err
 	}
@@ -707,13 +715,16 @@ func (h *SectionHandler) SaveProfileOverrides(ctx context.Context, q SectionOver
 	if err != nil {
 		return apiError(http.StatusInternalServerError, "internal_error", "Failed to verify active profile")
 	}
-	return h.saveProfileOverrides(ctx, q, writes, actingAdmin)
+	return h.saveProfileOverrides(ctx, q, listed, writes, actingAdmin, h.profilePageAccess)
 }
 
 // saveProfileOverrides is SaveProfileOverrides after the library check, with
-// the role the recipe gate checks passed in: the caller's for the profile's
-// own routes, the owning account's for an administrator's write.
-func (h *SectionHandler) saveProfileOverrides(ctx context.Context, q SectionOverridesQuery, writes []SectionOverrideWrite, isAdmin bool) error {
+// the role the recipe gate checks passed in (the caller's for the profile's
+// own routes, the owning account's for an administrator's write) and the
+// access that decides which admin sections a scoped save counts.
+//
+//nolint:funlen,gocyclo // saveProfileOverrides' body, already over both limits, only gains the listed and pageAccess parameters
+func (h *SectionHandler) saveProfileOverrides(ctx context.Context, q SectionOverridesQuery, listed []string, writes []SectionOverrideWrite, isAdmin bool, pageAccess pageAccessFunc) error {
 	// Gate: validate user-added overrides before touching the store.
 	// ID -> recipe of the admin-only sections a non-admin sends; each must
 	// already be saved on this page with the same recipe.
@@ -842,6 +853,11 @@ func (h *SectionHandler) saveProfileOverrides(ctx context.Context, q SectionOver
 	if err != nil {
 		return apiError(http.StatusInternalServerError, "internal_error", "Failed to load overrides")
 	}
+	if listed != nil {
+		if err := h.refuseListedIDCollision(ctx, q, listed, existing, writes, pageAccess); err != nil {
+			return err
+		}
+	}
 	existingByID := make(map[string]userstore.SectionOverride, len(existing))
 	for _, override := range existing {
 		existingByID[override.ID] = override
@@ -919,7 +935,13 @@ func (h *SectionHandler) saveProfileOverrides(ctx context.Context, q SectionOver
 		}
 	}
 
-	if err := store.SaveSectionOverrides(ctx, q.ProfileID, q.Scope, q.LibraryID, overrides); err != nil {
+	if err := store.SaveSectionOverrides(ctx, q.ProfileID, q.Scope, q.LibraryID, listed, overrides); err != nil {
+		switch {
+		case errors.Is(err, userstore.ErrSectionOverrideIDInUse):
+			return apiError(http.StatusBadRequest, "override_id_in_use", "a section override id belongs to a saved row this save keeps")
+		case errors.Is(err, userstore.ErrSectionOverrideLimit):
+			return apiError(http.StatusBadRequest, "override_limit", fmt.Sprintf("a page holds at most %d section overrides", userstore.MaxSectionOverridesPerPage))
+		}
 		return apiError(http.StatusInternalServerError, "internal_error", "Failed to save overrides")
 	}
 	if h.TrendingRefresher != nil {
@@ -1251,6 +1273,7 @@ func (h *SectionHandler) buildSectionsWithUserStates(ctx context.Context, withIt
 			Collections: s.Collections,
 			TitleKey:    s.TitleKey,
 			TitleArgs:   s.TitleArgs,
+			LibraryID:   s.SingleLibraryID(viewerAccess),
 		})
 	}
 	availability.attach(ctx, resp.Sections)

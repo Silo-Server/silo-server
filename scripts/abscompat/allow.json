@@ -1,0 +1,464 @@
+{
+ "_comment": "Accepted differences between Silo and Audiobookshelf 2.38.0 on the fixture library. Keys are call-name regexes; each entry matches a JSON path glob, optionally a kind (value, type, missing, extra, len, order, missing_el, extra_el, status) and optionally 'within' (a substring of the list element or values the difference belongs to). See docs/architecture/audiobookshelf-compat.md.",
+ ".": [
+  {
+   "path": "$.Source",
+   "kind": "value",
+   "why": "Silo reports its own install source"
+  },
+  {
+   "path": "*.ino",
+   "kind": "value",
+   "why": "file and folder inodes are server-specific"
+  },
+  {
+   "path": "$.ino",
+   "kind": "value",
+   "why": "file and folder inodes are server-specific"
+  },
+  {
+   "path": "*contentUrl",
+   "kind": "value",
+   "why": "names the file by its server-specific ino"
+  },
+  {
+   "path": "*.media.id",
+   "kind": "value",
+   "why": "Silo's book media id is the item id"
+  },
+  {
+   "path": "*mediaItemId",
+   "kind": "value",
+   "why": "Silo's book media id is the item id"
+  },
+  {
+   "path": "*bookId",
+   "kind": "value",
+   "why": "Silo's book media id is the item id"
+  },
+  {
+   "path": "*mediaProgress[*].id",
+   "kind": "value",
+   "why": "progress ids are server-specific"
+  },
+  {
+   "path": "*.coverPath",
+   "kind": "value",
+   "why": "a file path on Audiobookshelf, Silo's cover route on Silo"
+  },
+  {
+   "path": "$.coverPath",
+   "kind": "value",
+   "why": "a file path on Audiobookshelf, Silo's cover route on Silo"
+  },
+  {
+   "path": "*metadataPrecedence",
+   "kind": "len",
+   "why": "Silo reads folder names, then tags"
+  },
+  {
+   "path": "*.provider",
+   "kind": "value",
+   "why": "the library's metadata provider is Silo's enrichment provider"
+  },
+  {
+   "path": "*lastSeen",
+   "kind": "type",
+   "why": "Audiobookshelf sets lastSeen from socket activity, Silo from sign-in"
+  },
+  {
+   "path": "*deviceInfo.*",
+   "why": "Silo parses no user agent; device ids and client addresses are server-specific"
+  },
+  {
+   "path": "$.filterBy",
+   "kind": "value",
+   "why": "echoes the client's filter, which names server-specific ids"
+  },
+  {
+   "path": "*timeListening",
+   "kind": "value",
+   "why": "Silo counts listening time in whole seconds"
+  },
+  {
+   "path": "*longestItems[*].duration",
+   "kind": "value",
+   "why": "library stats read whole-second file durations"
+  },
+  {
+   "path": "*",
+   "within": "Doyle, ",
+   "why": "library data: Audiobookshelf drops the 'Sir' from the tagged author, Silo keeps tagged names"
+  },
+  {
+   "path": "*",
+   "within": "Conan Doyle",
+   "why": "library data: Audiobookshelf drops the 'Sir' from the tagged author, Silo keeps tagged names"
+  },
+  {
+   "path": "*",
+   "within": "Lab Anthology",
+   "why": "library data: Silo takes the FLAC book's author from its artist tag, Audiobookshelf from its first file, which is the Bonus file without one"
+  },
+  {
+   "path": "*",
+   "within": "The FLAC Book",
+   "why": "library data: Silo leaves a book's Bonus folder out (audiobook-folder-layout.md); Audiobookshelf includes it and names the book after it"
+  },
+  {
+   "path": "*",
+   "within": "Bonus interview",
+   "why": "library data: Audiobookshelf names the FLAC book after its Bonus file"
+  },
+  {
+   "path": "*title*",
+   "kind": "value",
+   "within": "Alice",
+   "why": "library data: the M4B's title tag lacks the apostrophe its album tag has; Silo reads the title tag"
+  },
+  {
+   "path": "*title*",
+   "kind": "value",
+   "within": "Memoirs",
+   "why": "library data: Silo reads the title tag, Audiobookshelf the album tag"
+  },
+  {
+   "path": "*title*",
+   "kind": "value",
+   "within": "War",
+   "why": "library data: the M4B has no title tag; Silo uses the file name, Audiobookshelf the album tag"
+  },
+  {
+   "path": "*",
+   "within": "Lab Saga 1 - The Chaptered Book",
+   "why": "sandbox: the fixture's chaptered book shares its content id with a book in another library"
+  },
+  {
+   "path": "$.progress.libraryItemIds*",
+   "why": "sandbox: the fixture's chaptered book shares its content id with a book in another library"
+  },
+  {
+   "path": "*libraryFiles",
+   "kind": "order",
+   "why": "Audiobookshelf lists a folder in directory order, Silo by path"
+  },
+  {
+   "path": "*numFiles",
+   "kind": "value",
+   "within": "<item:",
+   "why": "lists count a book's audio files; Audiobookshelf also counts its cover and metadata files"
+  },
+  {
+   "path": "*].size",
+   "kind": "value",
+   "why": "lists count a book's audio files; Audiobookshelf also counts its cover and metadata files"
+  },
+  {
+   "path": "*.stats.*",
+   "kind": "value",
+   "why": "library totals follow the FLAC book's Bonus folder and whole-second durations"
+  },
+  {
+   "path": "*",
+   "within": "War of the Worlds",
+   "kind": "missing_el",
+   "why": "library data: Silo titles the M4B from its file name, so title searches miss it"
+  },
+  {
+   "path": "*mediaProgress",
+   "kind": "order",
+   "why": "Audiobookshelf lists a user's progress in database order"
+  },
+  {
+   "path": "*.currentTime",
+   "kind": "value",
+   "within": "Alice",
+   "why": "a finished book reads back position 0 (see 'finished')"
+  },
+  {
+   "path": "*",
+   "within": "progress:",
+   "kind": "value",
+   "why": "progress ids are server-specific"
+  },
+  {
+   "path": "*displayTitle",
+   "kind": "value",
+   "within": "Memoirs",
+   "why": "library data: Silo reads the title tag, Audiobookshelf the album tag"
+  },
+  {
+   "path": "*displayTitle",
+   "kind": "value",
+   "within": "War",
+   "why": "library data: the M4B has no title tag; Silo uses the file name, Audiobookshelf the album tag"
+  }
+ ],
+ "sort|added|title|collapsed|not-started|issues|filter|items": [
+  {
+   "path": "$.results",
+   "kind": "order",
+   "why": "titles and added dates differ between the two scans of the same files"
+  }
+ ],
+ "personalized": [
+  {
+   "path": "$[*].entities",
+   "within": "recently-added",
+   "why": "added dates differ between the two scans, so the newest books differ"
+  },
+  {
+   "path": "$[*].entities",
+   "within": "newest-authors",
+   "why": "added dates differ between the two scans"
+  },
+  {
+   "path": "$[*].entities",
+   "kind": "order",
+   "why": "added dates differ between the two scans"
+  },
+  {
+   "path": "$[*].entities",
+   "within": "discover",
+   "why": "Audiobookshelf picks the Discover shelf at random"
+  },
+  {
+   "path": "$[*].entities",
+   "within": "continue-listening",
+   "kind": "order",
+   "why": "progress update times differ between the two servers"
+  }
+ ],
+ "authors": [
+  {
+   "path": "$.authors",
+   "kind": "order",
+   "why": "author names differ (library data), which moves them in name order"
+  },
+  {
+   "path": "$.results",
+   "kind": "order",
+   "why": "author names differ (library data), which moves them in name order"
+  }
+ ],
+ "search": [
+  {
+   "path": "$.series[*].books",
+   "kind": "order",
+   "why": "Audiobookshelf returns a series hit's books in database order"
+  },
+  {
+   "path": "$.book",
+   "kind": "order",
+   "why": "titles differ (library data), which changes match order"
+  }
+ ],
+ "similar": [
+  {
+   "path": "$",
+   "kind": "status",
+   "why": "Silo-only route (/api/items/:id/similar)"
+  },
+  {
+   "path": "$",
+   "kind": "type",
+   "why": "Silo-only route (/api/items/:id/similar)"
+  }
+ ],
+ "me/ereader-devices": [
+  {
+   "path": "$",
+   "kind": "status",
+   "why": "Silo-only GET of the caller's e-reader devices"
+  },
+  {
+   "path": "$",
+   "kind": "type",
+   "why": "Silo-only GET of the caller's e-reader devices"
+  }
+ ],
+ "Silo path form": [
+  {
+   "path": "$",
+   "kind": "status",
+   "why": "Silo-only alias POST /api/collections/:id/book/:bookId"
+  },
+  {
+   "path": "$",
+   "kind": "type",
+   "why": "Silo-only alias POST /api/collections/:id/book/:bookId"
+  }
+ ],
+ "finished": [
+  {
+   "path": "$.currentTime",
+   "kind": "value",
+   "why": "a finished book reads back position 0 so Silo's Continue Watching doesn't treat it as a resume point"
+  }
+ ],
+ "play flac|flac": [
+  {
+   "path": "*",
+   "why": "library data: Silo leaves the FLAC book's Bonus folder out (audiobook-folder-layout.md); Audiobookshelf includes it"
+  }
+ ],
+ "collection batch add|collection reorder|collection create": [
+  {
+   "path": "$.books",
+   "kind": "order",
+   "why": "Audiobookshelf adds a batch in database order, Silo in request order"
+  }
+ ],
+ "POST /login|authorize": [
+  {
+   "path": "$.user.username",
+   "kind": "value",
+   "within": "root",
+   "why": "fixture: the two admin accounts have different names"
+  },
+  {
+   "path": "$.user.email",
+   "kind": "type",
+   "why": "fixture: the Silo sandbox admin has an email address"
+  }
+ ],
+ "progress|after sync|after close|after local|after batch": [
+  {
+   "path": "$.id",
+   "kind": "value",
+   "why": "progress ids are server-specific"
+  },
+  {
+   "path": "$.userMediaProgress.id",
+   "kind": "value",
+   "why": "progress ids are server-specific"
+  }
+ ],
+ "GET /api/libraries/{id}/stats": [
+  {
+   "path": "*",
+   "why": "library data: author names, the FLAC book's Bonus folder and whole-second durations; ties in the top-10 lists order by database order on Audiobookshelf"
+  }
+ ],
+ "GET items limit=5|GET items default|GET items include=|series minified|/api/libraries/{id}/series$": [
+  {
+   "path": "$.results",
+   "why": "with no sort parameter Audiobookshelf returns database (scan) order, which differs between the two scans"
+  }
+ ],
+ "search limit": [
+  {
+   "path": "$.book",
+   "kind": "missing_el",
+   "why": "Audiobookshelf cuts equal-ranked matches at the limit in database order"
+  },
+  {
+   "path": "$.book",
+   "kind": "len",
+   "why": "library data: a title search misses books Silo titles differently"
+  }
+ ],
+ "item chaptered m4b|chaptered": [
+  {
+   "path": "*",
+   "why": "sandbox: the fixture's chaptered book shares its content id with a book in another library"
+  }
+ ],
+ "cover": [
+  {
+   "path": "$",
+   "kind": "headers",
+   "why": "Silo redirects covers to its artwork storage"
+  }
+ ],
+ "download zip": [
+  {
+   "path": "$",
+   "kind": "headers",
+   "why": "zip entry timestamps differ"
+  }
+ ],
+ "file bk1 download|file download": [
+  {
+   "path": "$",
+   "kind": "headers",
+   "why": "Silo's download service writes Content-Disposition without quotes"
+  }
+ ],
+ "GET /api/me/sessions": [
+  {
+   "path": "$.sessions[*].ipAddress",
+   "why": "Silo records no client address or user agent for a sign-in"
+  },
+  {
+   "path": "$.sessions[*].userAgent",
+   "why": "Silo records no client address or user agent for a sign-in"
+  },
+  {
+   "path": "$.sessions[*].deviceInfo",
+   "why": "Silo records no client address or user agent for a sign-in"
+  },
+  {
+   "path": "$.sessions[*].id",
+   "kind": "value",
+   "why": "sign-in ids are server-specific"
+  },
+  {
+   "path": "$.sessions[*].createdAt",
+   "kind": "value",
+   "why": "Silo's sign-in createdAt is its last token refresh"
+  },
+  {
+   "path": "$.sessions",
+   "kind": "missing_el",
+   "why": "sign-in ids are server-specific (a UUID on Audiobookshelf), so the one sign-in on each side does not pair"
+  },
+  {
+   "path": "$.sessions",
+   "kind": "extra_el",
+   "why": "sign-in ids are server-specific (a UUID on Audiobookshelf), so the one sign-in on each side does not pair"
+  }
+ ],
+ "POST /api/items/batch/get": [
+  {
+   "path": "$.libraryItems",
+   "kind": "order",
+   "why": "Audiobookshelf returns the items in database order, Silo in request order"
+  }
+ ],
+ "GET /api/search/providers": [
+  {
+   "path": "$.providers.*",
+   "why": "Silo's metadata providers are its installed metadata plugins"
+  }
+ ],
+ "listening-stats": [
+  {
+   "path": "$.totalTime",
+   "kind": "value",
+   "why": "Silo stores listening time in whole seconds"
+  },
+  {
+   "path": "$.today",
+   "kind": "value",
+   "why": "Silo stores listening time in whole seconds"
+  },
+  {
+   "path": "$.days.*",
+   "kind": "value",
+   "why": "Silo stores listening time in whole seconds"
+  },
+  {
+   "path": "$.dayOfWeek.*",
+   "kind": "value",
+   "why": "Silo stores listening time in whole seconds"
+  }
+ ],
+ "listening-sessions": [
+  {
+   "path": "$.sessions[*].coverPath",
+   "kind": "type",
+   "why": "Silo names its cover route for every session; Audiobookshelf echoes the cover path a local session's client sent, a file on that device"
+  }
+ ]
+}
