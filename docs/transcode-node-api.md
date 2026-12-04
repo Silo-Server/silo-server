@@ -79,6 +79,9 @@ field and omit the response field, so a session that recorded a timeline
 can't move to one. When no executor serves the plan, the segment request that
 found the node gone gets `410 playback_session_ended`, as a rebuild that can't
 plan does, instead of a 502 that would repeat the refused move on every retry.
+The start response also reports the planned playlist's length in seconds as
+`keyframe_plan_seconds`. The API publishes a planned copy as seekable only
+when the node reports it ([protocol v3](architecture/playback-protocol-v3.md)).
 
 `playback.copy_keyframe_playlist` covers copies packaged as fMP4. A native copy
 remux packaged as MPEG-TS (`copy_video_mpegts: true`), which only Roku players

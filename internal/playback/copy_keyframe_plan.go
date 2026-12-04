@@ -699,6 +699,19 @@ func (s *TranscodeSession) KeyframePlanTimeline() *float64 {
 	return &timeline
 }
 
+// KeyframePlanSeconds returns how long a planned session's playlist runs, or
+// 0 when it keeps FFmpeg's.
+func (s *TranscodeSession) KeyframePlanSeconds() float64 {
+	if s.copyPlan == nil {
+		return 0
+	}
+	var total float64
+	for _, d := range s.copyPlan.durations {
+		total += d
+	}
+	return total
+}
+
 // notePlannedSegmentRequest records a request for planned segment segNum,
 // which FFmpeg hasn't reached, as the player's position, so the throttler
 // lets FFmpeg run on to it rather than hold the request until it times out.

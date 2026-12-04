@@ -272922,6 +272922,10 @@
           "keyframe_plan_resume": {
             "type": "boolean"
           },
+          "keyframe_plan_seconds": {
+            "format": "double",
+            "type": "number"
+          },
           "keyframe_plan_timeline": {
             "format": "double",
             "type": "number"

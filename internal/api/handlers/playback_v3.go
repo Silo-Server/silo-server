@@ -183,6 +183,18 @@ type preparedTransportV3 struct {
 	// recorded once the transport commits (recordSessionRecipeV3). Nil for a
 	// token-bearing attempt, whose URLs carry the recipe themselves.
 	sessionRecipe *playback.RecipeCard
+	// keyframePlan is what the executor reported about a copy's keyframe
+	// plan (configurePlannedCopyTimelineV3).
+	keyframePlan keyframePlanV3
+}
+
+// keyframePlanV3 is an executor's report on a keyframe-planned copy remux
+// (#1466): whether it serves the complete planned playlist, whether that
+// playlist starts at a resume's origin, and how long it runs, in seconds.
+type keyframePlanV3 struct {
+	planned bool
+	resume  bool
+	seconds float64
 }
 
 type preparedTimelineV3 struct {
@@ -2926,7 +2938,11 @@ func (h *PlaybackHandler) prepareTransportV3(r *http.Request, session *playback.
 }
 
 func (h *PlaybackHandler) prepareTransportWithPolicyV3(r *http.Request, session *playback.Session, file *models.MediaFile, result playback.PlannerResultV3, mode mediaAuthModeV3, policy config.PlaybackRoutingPolicy) (preparedTransportV3, *transportErrorV3) {
-	return h.prepareTransportWithPolicyAndExclusionsV3(r, session, file, result, mode, policy, nil)
+	transport, err := h.prepareTransportWithPolicyAndExclusionsV3(r, session, file, result, mode, policy, nil)
+	if err == nil {
+		configurePlannedCopyTimelineV3(result.Plan, transport.keyframePlan)
+	}
+	return transport, err
 }
 
 func (h *PlaybackHandler) prepareTransportWithPolicyAndExclusionsV3(
@@ -4334,6 +4350,8 @@ func configureCopyRemuxTimelineV3(plan *playback.PlanV3, origin float64) {
 	if plan == nil {
 		return
 	}
+	// configurePlannedCopyTimelineV3 completes this window once the
+	// transport turns out to serve a keyframe plan.
 	plan.Timeline.PlayerStartSeconds = max(0, plan.Timeline.SourceStartSeconds-origin)
 	plan.Timeline.StreamOriginSeconds = origin
 	plan.Timeline.TimelineOffsetSeconds = origin
@@ -4341,6 +4359,45 @@ func configureCopyRemuxTimelineV3(plan *playback.PlanV3, origin float64) {
 	plan.Timeline.SeekWindowEndSeconds = nil
 	plan.Timeline.CanSeekAnywhere = false
 	plan.Timeline.SeekRestoration = "source_position"
+}
+
+// configurePlannedCopyTimelineV3 publishes a keyframe-planned copy remux's
+// timeline once its executor has started it. Such a session serves one
+// complete playlist, every segment listed from its first start, so a player
+// can seek anywhere in it without a new transport:
+//
+//   - planned from the source's start, it takes an encoded VOD's shape
+//     (configureHLSTimelineV3): seekable anywhere, restored at the player's
+//     position;
+//   - a resume's playlist starts at its origin, so its window runs from there
+//     to the playlist's end, and a seek before the origin still needs one.
+//
+// The playlist ends with the video, so a source whose other tracks run on
+// well past it (more than a segment) has a runtime the playlist doesn't
+// reach. Planned from the start, it then gets the closed window too, so a
+// seek past the video's end isn't taken as local.
+//
+// A copy that kept FFmpeg's growing playlist, or one whose executor didn't
+// report its playlist's length (a node from before that, whose playlist may
+// end before the runtime), keeps the open window configureCopyRemuxTimelineV3
+// gave it.
+func configurePlannedCopyTimelineV3(plan *playback.PlanV3, report keyframePlanV3) {
+	if plan == nil || !report.planned || report.seconds <= 0 || plan.Delivery != playback.DeliveryRemuxHLSV3 {
+		return
+	}
+	runtime := plan.Source.DurationSeconds
+	if report.resume || runtime != nil && report.seconds+playback.DefaultSegmentDuration < *runtime {
+		if plan.Timeline.SeekWindowStartSeconds == nil {
+			return
+		}
+		end := *plan.Timeline.SeekWindowStartSeconds + report.seconds
+		plan.Timeline.SeekWindowEndSeconds = &end
+		return
+	}
+	plan.Timeline.SeekWindowStartSeconds = nil
+	plan.Timeline.SeekWindowEndSeconds = nil
+	plan.Timeline.CanSeekAnywhere = true
+	plan.Timeline.SeekRestoration = seekRestorationPlayerV3
 }
 
 func appendPlaybackQueryV3(rawURL, key, value string) string {
@@ -4653,6 +4710,7 @@ func (h *PlaybackHandler) prepareLocalTransportV3(r *http.Request, session *play
 		routingWorkload:  routingWorkloadV3(result),
 		routingExecution: noderouting.ExecutionAPI,
 		routingEgress:    noderouting.EgressAPI,
+		keyframePlan:     keyframePlanV3{planned: ts.Opts().KeyframePlanned, resume: ts.Opts().KeyframePlanResume, seconds: ts.KeyframePlanSeconds()},
 		commit: func() *transportErrorV3 {
 			if committed {
 				return nil
@@ -4992,7 +5050,9 @@ func (h *PlaybackHandler) prepareRemoteTransportV3(r *http.Request, session *pla
 	}
 	return preparedTransportV3{sessionRecipe: sessionRecipe, url: withTransportMarkerV3(url, session.ID, transportID, mode), generation: transportID, nodeURL: node.URL, transportID: transportID, hwAccel: confirmedHWAccel, toneMapMode: confirmedToneMapMode,
 		routingWorkload: routingWorkloadV3(result), routingExecution: noderouting.ExecutionTranscode, routingExecutorID: node.ID, routingExecutorURL: node.URL,
-		routingEgress: routingEgress, routingEgressID: egressNodeID, routingEgressURL: egressNodeURL, commit: func() *transportErrorV3 {
+		routingEgress: routingEgress, routingEgressID: egressNodeID, routingEgressURL: egressNodeURL,
+		keyframePlan: keyframePlanV3{planned: nodeResp.KeyframePlanned, resume: nodeResp.KeyframePlanResume, seconds: nodeResp.KeyframePlanSeconds},
+		commit: func() *transportErrorV3 {
 			if committed {
 				return nil
 			}

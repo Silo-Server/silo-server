@@ -1277,6 +1277,28 @@ routes every seek back through the server as a reanchor (§6), which is correct
 because the playlist has no bytes for positions FFmpeg has not reached yet.
 `seek_restoration` is `source_position`.
 
+A copy remux the server plans from the source's keyframe index serves one
+complete VOD playlist instead (`#EXT-X-PLAYLIST-TYPE:VOD`, every segment and
+`#EXT-X-ENDLIST` from the first fetch). Every MPEG-TS copy of H.264 or HEVC
+asks for a plan; an fMP4 copy asks when `playback.copy_keyframe_playlist`, off
+by default, is on ([transcode node API](../transcode-node-api.md)). Its segments are
+cut at fixed keyframes, so FFmpeg can restart anywhere and still write the
+listed bytes. Once the executor reports that it serves the plan, the timeline
+says so:
+
+| Planned copy | Timeline |
+| --- | --- |
+| From the source's start | `stream_origin`, `timeline_offset` 0, `player_start` the requested position, `can_seek_anywhere: true`, both `seek_window_*` absent, `seek_restoration: player_position`: the encoded VOD shape |
+| Resume (origin > 0) | `seek_window_start_seconds` the origin and `seek_window_end_seconds` the origin plus the playlist's length, `can_seek_anywhere: false`, `seek_restoration: source_position`: a seek inside the window is local, one before the origin reanchors |
+| From the source's start, but the playlist ends more than a segment before the source's runtime (another track runs on past the video) | The resume shape, with the window from 0 to the playlist's length |
+| Not planned | The open window above |
+
+Both shapes need the playlist's length, which a transcode node reports as
+`keyframe_plan_seconds`; a copy on a node that predates the field keeps the
+open window. The subtitle rendition's `X-TIMESTAMP-MAP` follows the planned
+segments' timeline, including the B-frame delay a run from the source's start
+carries, since its origin is read from a served segment.
+
 **Progressive remux** is a freshly generated chunked response with no byte-range
 support, so it uses the same resolved keyframe origin and player pre-roll offset;
 the window is open-ended and seeks go through the server. The response ends
