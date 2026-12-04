@@ -215,12 +215,16 @@ func episodeCatalogDeclinesTitleRoute(def QueryDefinition) bool {
 	return progressFilter && sortField == querySortProgress
 }
 
-// Rule fields the title route reads by name.
+// Rule fields the title route reads by name. They are rule names, not sort
+// names: a sort field of the same spelling can change without moving them.
 const (
+	ruleFieldResolution       = "resolution"
 	ruleFieldHDR              = "hdr"
 	ruleFieldDolbyVision      = "dolby_vision"
+	ruleFieldBitrate          = "bitrate"
 	ruleFieldAudioLanguage    = "audio_language"
 	ruleFieldSubtitleLanguage = "subtitle_language"
+	ruleFieldAddedAt          = "added_at"
 	ruleFieldLastWatched      = "last_watched"
 	ruleFieldInProgress       = "in_progress"
 )
@@ -228,8 +232,8 @@ const (
 // episodeCatalogTitleDeclinedFields are the rule fields that send a
 // title-bearing definition to the general path: file facts and times.
 var episodeCatalogTitleDeclinedFields = []string{
-	querySortResolution, ruleFieldHDR, ruleFieldDolbyVision, querySortBitrate,
-	ruleFieldAudioLanguage, ruleFieldSubtitleLanguage, defaultSortField, ruleFieldLastWatched,
+	ruleFieldResolution, ruleFieldHDR, ruleFieldDolbyVision, ruleFieldBitrate,
+	ruleFieldAudioLanguage, ruleFieldSubtitleLanguage, ruleFieldAddedAt, ruleFieldLastWatched,
 }
 
 // usesEpisodeCatalogQueries reports whether the executor may answer from
