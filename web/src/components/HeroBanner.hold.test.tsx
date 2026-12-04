@@ -26,10 +26,10 @@ vi.mock("@/hooks/queries/settingValues", async (importOriginal) => {
   };
 });
 
-function slide(n: number, logoUrl = ""): SectionItem {
+function slide(n: number, logoUrl = "", type: SectionItem["type"] = "movie"): SectionItem {
   return {
-    content_id: `movie:slide-${n}`,
-    type: "movie",
+    content_id: `${type}:slide-${n}`,
+    type,
     title: `Slide ${n}`,
     year: 2020,
     genres: [],
@@ -373,28 +373,58 @@ describe("HeroBanner progress rail when the slide count changes", () => {
 describe("HeroBanner title logo", () => {
   const LOGO = "/api/v2/artwork/slide-1-logo.png";
   const logo = () => document.querySelector<HTMLImageElement>(`.home-hero img[src="${LOGO}"]`);
+  // The slide's title: drawn as text, or kept only for screen readers while
+  // the logo (or the box held for it) names the slide.
+  const titleHidden = () =>
+    screen.getByRole("heading", { level: 1, name: "Slide 1" }).classList.contains("sr-only");
 
   it.each([
-    { name: "shows the logo", setting: true, logoUrl: LOGO, shown: true },
-    { name: "keeps the text title without a logo", setting: true, logoUrl: "", shown: false },
+    {
+      name: "shows the logo",
+      setting: true,
+      logoUrl: LOGO,
+      type: "movie" as const,
+      shown: true,
+      hidden: true,
+    },
+    {
+      name: "keeps the text title without a logo",
+      setting: true,
+      logoUrl: "",
+      type: "movie" as const,
+      shown: false,
+      hidden: false,
+    },
     {
       name: "keeps the text title with title art off",
       setting: false,
       logoUrl: LOGO,
+      type: "movie" as const,
       shown: false,
+      hidden: false,
     },
     {
       name: "fetches nothing while the setting loads",
       setting: undefined,
       logoUrl: LOGO,
+      type: "movie" as const,
       shown: false,
+      hidden: true,
     },
-  ])("$name", ({ setting, logoUrl, shown }) => {
+    {
+      name: "keeps an episode's own title over its series logo",
+      setting: true,
+      logoUrl: LOGO,
+      type: "episode" as const,
+      shown: false,
+      hidden: false,
+    },
+  ])("$name", ({ setting, logoUrl, type, shown, hidden }) => {
     titleArt.value = setting;
-    show([slide(1, logoUrl)]);
+    show([slide(1, logoUrl, type)]);
 
-    expect(screen.getByRole("heading", { level: 1, name: "Slide 1" })).toBeTruthy();
     expect(Boolean(logo())).toBe(shown);
+    expect(titleHidden()).toBe(hidden);
   });
 
   it("falls back to the text title when the logo fails to load", () => {
@@ -402,6 +432,6 @@ describe("HeroBanner title logo", () => {
     fireEvent.error(logo()!);
 
     expect(logo()).toBeNull();
-    expect(screen.getByRole("heading", { level: 1, name: "Slide 1" })).toBeTruthy();
+    expect(titleHidden()).toBe(false);
   });
 });

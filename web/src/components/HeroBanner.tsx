@@ -312,9 +312,13 @@ export default function HeroBanner({
 
   const current = slides[activeIndex] ?? slides[0];
   useAmbientColor(current?.backdrop_thumbhash);
-  // A slide's logo, unless it already failed to load.
+  // A slide's logo, unless it already failed to load. An episode's logo_url
+  // is its series' logo, so an episode keeps its own title in text, as its
+  // item page does.
   const usableLogo = (slide: SectionItem | undefined) =>
-    slide?.logo_url && !failedLogos.has(slide.logo_url) ? slide.logo_url : undefined;
+    slide?.logo_url && slide.type !== "episode" && !failedLogos.has(slide.logo_url)
+      ? slide.logo_url
+      : undefined;
   // The slide is named by its logo, as on the item page.
   const { titleLogoUrl, holdTitle } = useTitleLogo(usableLogo(current));
   // Fetch the next slide's logo along with its backdrop, so its title is
