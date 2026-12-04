@@ -308,7 +308,7 @@ func TestReserveRemoteNodeAccountsForReservations(t *testing.T) {
 		{URL: "http://node-2", Enabled: true, Healthy: true, ActiveJobs: 0},
 	})
 
-	node, release, reason := service.reserveRemoteNode(context.Background())
+	node, release, reason := service.reserveRemoteNode(context.Background(), "/media/movie.mkv", true)
 	defer release()
 
 	if reason != "" {
