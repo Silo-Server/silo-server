@@ -299,6 +299,13 @@ func TestEmbedRecordsUsage(t *testing.T) {
 			want:    want(42),
 		},
 		{
+			// An odd usage field never fails a usable reply.
+			name:    "OpenAI-compatible fractional token count",
+			baseURL: "https://api.example.test/v1",
+			body:    `{"data":[{"embedding":[0.1,0.2],"index":0}],"usage":{"prompt_tokens":3.0}}`,
+			want:    want(3),
+		},
+		{
 			// A refusal inside a 200 bills nothing and is not counted.
 			name:    "OpenAI-compatible error without usage",
 			baseURL: "https://api.example.test/v1",

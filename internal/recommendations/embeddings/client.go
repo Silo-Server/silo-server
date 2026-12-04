@@ -105,7 +105,7 @@ type embeddingResponse struct {
 		Index *int `json:"index"`
 	} `json:"data"`
 	Usage struct {
-		PromptTokens int64 `json:"prompt_tokens"`
+		PromptTokens usage.Count `json:"prompt_tokens"`
 	} `json:"usage"`
 }
 
@@ -133,7 +133,7 @@ type geminiEmbedResponse struct {
 		Values []float32 `json:"values"`
 	} `json:"embeddings"`
 	UsageMetadata struct {
-		PromptTokenCount int64 `json:"promptTokenCount"`
+		PromptTokenCount usage.Count `json:"promptTokenCount"`
 	} `json:"usageMetadata"`
 }
 
@@ -333,7 +333,7 @@ func (c *Client) embedOpenAI(ctx context.Context, texts []string) ([][]float32, 
 
 	var embResp embeddingResponse
 	results, err := embResp.read(resp.Body, len(texts))
-	c.recordUsage(ctx, cred.providerID, embResp.Usage.PromptTokens, err == nil)
+	c.recordUsage(ctx, cred.providerID, int64(embResp.Usage.PromptTokens), err == nil)
 	if err != nil {
 		return nil, err
 	}
@@ -457,7 +457,7 @@ func (c *Client) embedGemini(ctx context.Context, texts []string) ([][]float32, 
 	var gresp geminiEmbedResponse
 	results, err := gresp.read(resp.Body, len(texts))
 	// Older batchEmbedContents responses carry no usageMetadata and record 0.
-	c.recordUsage(ctx, cred.providerID, gresp.UsageMetadata.PromptTokenCount, err == nil)
+	c.recordUsage(ctx, cred.providerID, int64(gresp.UsageMetadata.PromptTokenCount), err == nil)
 	if err != nil {
 		return nil, err
 	}

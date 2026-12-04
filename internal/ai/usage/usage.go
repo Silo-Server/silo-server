@@ -4,7 +4,11 @@
 // bills an answer Silo rejects (malformed JSON, an empty reply) like any other.
 package usage
 
-import "context"
+import (
+	"context"
+	"encoding/json"
+	"math"
+)
 
 // Feature names the Silo feature that made an AI request.
 type Feature string
@@ -36,6 +40,22 @@ type Usage struct {
 	// AudioSeconds is the transcribed audio length; speech models report
 	// it instead of tokens.
 	AudioSeconds float64
+}
+
+// Count is a token count read from a provider reply. It reads leniently: a
+// fractional count is truncated, and a value that isn't a number reads as
+// zero, so an odd usage field never fails the reply it rides on.
+type Count int64
+
+// UnmarshalJSON implements json.Unmarshaler and never fails.
+func (c *Count) UnmarshalJSON(b []byte) error {
+	var f float64
+	if json.Unmarshal(b, &f) != nil || f < 0 || f >= math.MaxInt64 {
+		*c = 0
+		return nil
+	}
+	*c = Count(f)
+	return nil
 }
 
 // Recorder stores usage. Recording is best effort: a failure is the

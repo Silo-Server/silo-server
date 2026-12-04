@@ -17,15 +17,15 @@ func (c *Client) SetUsageRecorder(r usage.Recorder) {
 // Completions (prompt/completion) and Responses (input/output), which
 // transcription models also use. A response carries one set or neither.
 type apiUsage struct {
-	PromptTokens     int64 `json:"prompt_tokens"`
-	CompletionTokens int64 `json:"completion_tokens"`
+	PromptTokens     usage.Count `json:"prompt_tokens"`
+	CompletionTokens usage.Count `json:"completion_tokens"`
 	PromptDetails    struct {
-		CachedTokens int64 `json:"cached_tokens"`
+		CachedTokens usage.Count `json:"cached_tokens"`
 	} `json:"prompt_tokens_details"`
-	InputTokens  int64 `json:"input_tokens"`
-	OutputTokens int64 `json:"output_tokens"`
+	InputTokens  usage.Count `json:"input_tokens"`
+	OutputTokens usage.Count `json:"output_tokens"`
 	InputDetails struct {
-		CachedTokens int64 `json:"cached_tokens"`
+		CachedTokens usage.Count `json:"cached_tokens"`
 	} `json:"input_tokens_details"`
 	// Seconds is the audio length a duration-billed transcription model reports.
 	Seconds float64 `json:"seconds"`
@@ -74,9 +74,9 @@ func (c *Client) record(ctx context.Context, m meter, u apiUsage, audioSeconds f
 		ProviderID:        m.providerID,
 		Model:             m.model,
 		Feature:           m.feature,
-		InputTokens:       u.PromptTokens + u.InputTokens,
-		CachedInputTokens: u.PromptDetails.CachedTokens + u.InputDetails.CachedTokens,
-		OutputTokens:      u.CompletionTokens + u.OutputTokens,
+		InputTokens:       int64(u.PromptTokens + u.InputTokens),
+		CachedInputTokens: int64(u.PromptDetails.CachedTokens + u.InputDetails.CachedTokens),
+		OutputTokens:      int64(u.CompletionTokens + u.OutputTokens),
 		AudioSeconds:      audioSeconds,
 	})
 }
