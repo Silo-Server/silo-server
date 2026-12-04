@@ -1,6 +1,6 @@
 import type { FileVersion, PlaybackVariant } from "@/api/types";
 import type { Translate } from "@/i18n";
-import { playbackEditions } from "./versionRankingUtils";
+import { playbackEditions, selectDefaultVersion } from "./versionRankingUtils";
 
 /** One edition the version picker offers, with its versions in server order. */
 export interface EditionOption {
@@ -20,7 +20,7 @@ export function buildEditionOptions(
   const editions = playbackEditions(versions, playbackVariants);
   const hasNamedEditions = editions.some((edition) => edition.key);
   return editions.flatMap((edition) => {
-    const defaultVersion = edition.versions[0];
+    const defaultVersion = selectDefaultVersion(edition.versions) ?? edition.versions[0];
     if (!defaultVersion) return [];
     return [
       {

@@ -599,11 +599,13 @@ file, or a multipart presentation's first part) all come before any later part, 
 follows in the same order, so `versions[0]` is a later part only when the list holds
 no starting file (for example, when the viewer may access only a later part). `playback_variants`
 is ordered by the server for the acting viewer so `playback_variants[0]` is the recommended
-default edition: an explicit remembered edition (`effective_version_edition_key`) comes first,
-then `user_data.last_edition_key`, then the edition holding `user_data.last_file_id`, and
-finally standard/unnamed editions before theatrical editions before other named cuts, with
-ties preserving the variant's lowest file ID order. Watch Together room defaults reuse this
-same ordering. Audiobook and ebook versions keep their part and file order.
+default edition: a variant holding an explicitly scoped `file_id` comes first; then the first
+available remembered edition from `effective_version_edition_key`, `user_data.last_edition_key`,
+or the variant holding `user_data.last_file_id`; then standard/unnamed editions before theatrical
+editions before other named cuts; then first-part default version quality (higher resolution,
+then HDR); and finally the variant's lowest file ID on ties. Watch Together room defaults reuse
+this canonical edition ordering without personal watch history, preferring an opening part over
+later-part-only variants. Audiobook and ebook versions keep their part and file order.
 
 For standalone movies and individual episodes, the server can group recognized
 spellings of a named edition. Every present file the profile may access in the

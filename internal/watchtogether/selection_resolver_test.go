@@ -91,3 +91,35 @@ func TestRoomSelectionFollowsCanonicalVariantOrderNotLowestFileID(t *testing.T) 
 		t.Fatalf("fallback selection = %+v, error = %v; want standard cut file 2", selectedFallback, err)
 	}
 }
+
+func TestRoomSelectionPrefersOpeningPartOverLaterPartOnlyVariant(t *testing.T) {
+	standardPart2 := catalog.FileVersion{FileID: 10, Resolution: "2160p", PresentationPartIndex: 2, PresentationPartTotal: 2}
+	theatricalPart1 := catalog.FileVersion{FileID: 20, Resolution: "1080p", EditionKey: "theatrical", EditionRaw: "Theatrical", PresentationPartIndex: 1, PresentationPartTotal: 1}
+	variants := []catalog.PlaybackVariant{
+		{
+			VariantID:     "default",
+			PartCount:     2,
+			DefaultFileID: 10,
+			Parts:         []catalog.PlaybackVariantPart{{PartIndex: 2, DefaultFileID: 10, Versions: []catalog.FileVersion{standardPart2}}},
+		},
+		{
+			VariantID:     "theatrical||",
+			EditionKey:    "theatrical",
+			EditionRaw:    "Theatrical",
+			PartCount:     1,
+			DefaultFileID: 20,
+			Parts:         []catalog.PlaybackVariantPart{{PartIndex: 1, DefaultFileID: 20, Versions: []catalog.FileVersion{theatricalPart1}}},
+		},
+	}
+
+	resolver := NewCatalogSelectionResolver(variantRoomWatchDetail{detail: &catalog.WatchDetail{
+		ContentID:        "movie-1",
+		Type:             "movie",
+		Versions:         []catalog.FileVersion{theatricalPart1, standardPart2},
+		PlaybackVariants: variants,
+	}})
+	selected, err := resolver.ResolveSelection(t.Context(), 7, "host", SelectItemInput{ContentID: "movie-1"})
+	if err != nil || selected.FileID == nil || *selected.FileID != 20 {
+		t.Fatalf("selection = %+v, error = %v; want opening-part file 20", selected, err)
+	}
+}

@@ -386,7 +386,7 @@ type PlaybackVariantPart struct {
 	PartIndex     int           `json:"part_index"`
 	DefaultFileID ID            `json:"default_file_id,omitempty" doc:"Recommended file_id for this part (the explicitly scoped file_id when present, else versions[0])"`
 	TotalDuration int           `json:"total_duration,omitempty"`
-	Versions      []FileVersion `json:"versions" doc:"Ordered in server preference order (highest resolution, then HDR, then file size); empty, never null"`
+	Versions      []FileVersion `json:"versions" doc:"Video versions ordered in server preference order (highest resolution, then HDR, then file size); audiobook and ebook versions keep part and file order; empty, never null"`
 }
 
 // CatalogItemDetail is the detail page of an item: the card plus everything
@@ -419,8 +419,8 @@ type CatalogItemDetail struct {
 	IsSpecials                      bool                                 `json:"is_specials,omitempty"`
 	UserData                        *WatchRollup                         `json:"user_data,omitempty"`
 	UserRating                      *int                                 `json:"user_rating,omitempty" minimum:"1" maximum:"10" doc:"The profile's rating, 1 to 10, which clients show as five stars with half stars; absent when unrated"`
-	Versions                        []FileVersion                        `json:"versions" doc:"Ordered in server preference order (highest resolution, then HDR, then file size, with first presentation parts before later parts); empty, never null"`
-	PlaybackVariants                []PlaybackVariant                    `json:"playback_variants,omitempty" doc:"Logical watch choices in server recommendation order: explicitly scoped file first, then the viewer's remembered edition, then standard before theatrical before other cuts, then first-part quality. playback_variants[0] is the recommended edition; clients apply only their local quality cap to each part's server-ordered versions"`
+	Versions                        []FileVersion                        `json:"versions" doc:"Video versions ordered in server preference order (highest resolution, then HDR, then file size, with first presentation parts before later parts); audiobook and ebook versions keep part and file order; empty, never null"`
+	PlaybackVariants                []PlaybackVariant                    `json:"playback_variants,omitempty" doc:"Logical watch choices in server recommendation order: explicitly scoped file first, then the viewer's remembered edition, then standard before theatrical before other cuts, then first-part quality. playback_variants[0] is the recommended edition; when a part carries an explicitly scoped default_file_id clients keep that file, otherwise they pick the first server-ordered version in the part that fits their local quality cap"`
 	Videos                          []catalogpkg.ItemVideoInfo           `json:"videos,omitempty" doc:"Trailers and clips"`
 	RatingSources                   []CatalogRatingSource                `json:"rating_sources,omitempty" doc:"Per-source ratings on a 0-100 scale for movies and series; absent when there are none. Only the sources clients show, in the same order as ratings, except for a viewer who curates the item's metadata, who gets every stored source. Title pages render ratings, not this list."`
 	Ratings                         []CatalogRating                      `json:"ratings" doc:"The external ratings a title page shows, in display order: IMDb and TMDB, plus the sources an administrator turned on. Render every entry as its name and display text. Empty, never null"`

@@ -104,6 +104,31 @@ func TestOrderPlaybackVariants(t *testing.T) {
 	})
 }
 
+func TestOrderPlaybackVariantsRememberedFallback(t *testing.T) {
+	variants := []PlaybackVariant{
+		{
+			VariantID:     "theatrical||",
+			EditionKey:    "theatrical",
+			EditionRaw:    "Theatrical",
+			DefaultFileID: 70,
+			Parts:         []PlaybackVariantPart{{PartIndex: 1, DefaultFileID: 70, Versions: []FileVersion{{FileID: 70, EditionKey: "theatrical", EditionRaw: "Theatrical", Resolution: "2160p", HDR: true}}}},
+		},
+		{
+			VariantID:     "directors_cut||",
+			EditionKey:    "directors_cut",
+			EditionRaw:    "Director's Cut",
+			DefaultFileID: 71,
+			Parts:         []PlaybackVariantPart{{PartIndex: 1, DefaultFileID: 71, Versions: []FileVersion{{FileID: 71, EditionKey: "directors_cut", EditionRaw: "Director's Cut", Resolution: "1080p"}}}},
+		},
+	}
+	OrderPlaybackVariants(variants, 0, stringPtr("extended"), &SeasonUserData{
+		LastEditionKey: stringPtr("directors_cut"),
+	})
+	if variants[0].EditionKey != "directors_cut" {
+		t.Fatalf("variants[0].EditionKey = %q, want directors_cut", variants[0].EditionKey)
+	}
+}
+
 func TestSelectPlaybackMarkers(t *testing.T) {
 	theatricalIntro := &Marker{Start: 10, End: 40}
 	extendedIntro := &Marker{Start: 25, End: 95}
@@ -148,6 +173,17 @@ func TestSelectPlaybackMarkers(t *testing.T) {
 	}
 	if credits == nil || credits.Start != theatricalCredits.Start {
 		t.Fatalf("explicit file credits = %+v, want theatrical credits %+v", credits, theatricalCredits)
+	}
+
+	// When the promoted variant's default file has no markers, SelectPlaybackMarkers
+	// leaves them nil instead of inheriting timestamps from another cut.
+	versionsNoExtendedMarkers := []FileVersion{
+		{FileID: 10, EditionKey: "theatrical", Resolution: "1080p", Intro: theatricalIntro, Credits: theatricalCredits},
+		{FileID: 20, EditionKey: "extended", Resolution: "2160p"},
+	}
+	intro, credits, _, _ = SelectPlaybackMarkers(versionsNoExtendedMarkers, variants, 0, theatricalIntro, theatricalCredits, nil, nil)
+	if intro != nil || credits != nil {
+		t.Fatalf("promoted variant without markers inherited intro=%+v credits=%+v, want nil", intro, credits)
 	}
 }
 

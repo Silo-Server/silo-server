@@ -32773,7 +32773,7 @@
             "type": "integer"
           },
           "playback_variants": {
-            "description": "Logical watch choices in server recommendation order: explicitly scoped file first, then the viewer's remembered edition, then standard before theatrical before other cuts, then first-part quality. playback_variants[0] is the recommended edition; clients apply only their local quality cap to each part's server-ordered versions",
+            "description": "Logical watch choices in server recommendation order: explicitly scoped file first, then the viewer's remembered edition, then standard before theatrical before other cuts, then first-part quality. playback_variants[0] is the recommended edition; when a part carries an explicitly scoped default_file_id clients keep that file, otherwise they pick the first server-ordered version in the part that fits their local quality cap",
             "items": {
               "$ref": "#/components/schemas/PlaybackVariant"
             },
@@ -32989,7 +32989,7 @@
             "description": "The viewer's flags; absent without a profile"
           },
           "versions": {
-            "description": "Ordered in server preference order (highest resolution, then HDR, then file size, with first presentation parts before later parts); empty, never null",
+            "description": "Video versions ordered in server preference order (highest resolution, then HDR, then file size, with first presentation parts before later parts); audiobook and ebook versions keep part and file order; empty, never null",
             "items": {
               "$ref": "#/components/schemas/FileVersion"
             },
@@ -53615,7 +53615,7 @@
             "type": "integer"
           },
           "versions": {
-            "description": "Ordered in server preference order (highest resolution, then HDR, then file size); empty, never null",
+            "description": "Video versions ordered in server preference order (highest resolution, then HDR, then file size); audiobook and ebook versions keep part and file order; empty, never null",
             "items": {
               "$ref": "#/components/schemas/FileVersion"
             },
@@ -63358,7 +63358,7 @@
             "description": "The acting profile's progress; absent without a profile or progress"
           },
           "versions": {
-            "description": "Every playable file of the item in server preference order (highest resolution, then HDR, then file size, with first presentation parts before later parts); empty, never null",
+            "description": "Every playable file of the item; video versions are ordered in server preference order (highest resolution, then HDR, then file size, with first presentation parts before later parts), while audiobook and ebook versions keep part and file order; empty, never null",
             "items": {
               "$ref": "#/components/schemas/WatchFileVersion"
             },
@@ -63669,7 +63669,7 @@
             "type": "integer"
           },
           "versions": {
-            "description": "Ordered in server preference order (highest resolution, then HDR, then file size); empty, never null",
+            "description": "Video versions ordered in server preference order (highest resolution, then HDR, then file size); audiobook and ebook versions keep part and file order; empty, never null",
             "items": {
               "$ref": "#/components/schemas/WatchFileVersion"
             },

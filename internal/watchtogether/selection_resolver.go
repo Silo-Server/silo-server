@@ -80,25 +80,34 @@ func preferredRoomVersion(detail *catalog.WatchDetail) catalog.FileVersion {
 }
 
 func preferredVariantRoomVersion(variants []catalog.PlaybackVariant) (catalog.FileVersion, bool) {
-	for _, variant := range variants {
-		if len(variant.Parts) == 0 {
-			continue
-		}
-		var best *catalog.FileVersion
-		for i := range variant.Parts[0].Versions {
-			candidate := &variant.Parts[0].Versions[i]
-			if candidate.Unreadable {
+	pick := func(openingPartOnly bool) (catalog.FileVersion, bool) {
+		for _, variant := range variants {
+			if len(variant.Parts) == 0 {
 				continue
 			}
-			if best == nil || roomVersionBetter(*candidate, *best) {
-				best = candidate
+			if openingPartOnly && variant.Parts[0].PartIndex > 1 {
+				continue
+			}
+			var best *catalog.FileVersion
+			for i := range variant.Parts[0].Versions {
+				candidate := &variant.Parts[0].Versions[i]
+				if candidate.Unreadable {
+					continue
+				}
+				if best == nil || roomVersionBetter(*candidate, *best) {
+					best = candidate
+				}
+			}
+			if best != nil {
+				return *best, true
 			}
 		}
-		if best != nil {
-			return *best, true
-		}
+		return catalog.FileVersion{}, false
 	}
-	return catalog.FileVersion{}, false
+	if best, ok := pick(true); ok {
+		return best, true
+	}
+	return pick(false)
 }
 
 func roomFallbackBetter(a, b catalog.FileVersion) bool {

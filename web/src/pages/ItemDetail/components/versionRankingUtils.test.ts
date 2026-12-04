@@ -8,6 +8,7 @@ import {
   selectDefaultPlaybackVariantVersion,
   selectDefaultVersion,
 } from "./versionRankingUtils";
+import { buildEditionOptions } from "./versionOptions";
 
 function variant(
   editionKey: string,
@@ -118,5 +119,17 @@ describe("selectDefaultPlaybackVariantVersion follows server authority", () => {
     expect(editions).toHaveLength(1);
     expect(editions[0]?.versions.map((v) => v.file_id)).toEqual([101, 102, 103]);
     expect(selectDefaultVersion(editions[0]?.versions ?? [], "1080p")?.file_id).toBe(102);
+  });
+
+  it("matches playback default in edition options when an unmeasured file precedes a measured one", () => {
+    const unknown = makeVersion({ file_id: 201, resolution: "", edition_key: "theatrical" });
+    const measured = makeVersion({ file_id: 202, resolution: "1080p", edition_key: "theatrical" });
+    const options = buildEditionOptions(
+      ((key: string) => key) as never,
+      [variant("theatrical", "Theatrical", [unknown, measured])],
+      [unknown, measured],
+    );
+    expect(options).toHaveLength(1);
+    expect(options[0]?.defaultVersion.file_id).toBe(202);
   });
 });
