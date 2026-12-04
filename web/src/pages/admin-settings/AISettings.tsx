@@ -695,7 +695,8 @@ export default function AISettings() {
   // an admin could edit and save over the real ones.
   if (form.loadError && !form.loaded) {
     return (
-      <div className="max-w-5xl space-y-4">
+      <div className="space-y-4">
+        <SettingsPageHeader title={t("web.admin.settings.ai.page.title")} />
         <p role="alert">{t("web.admin.settings.ai.page.loadError")}</p>
         <Button variant="outline" onClick={() => void form.retryLoad()}>
           {t("common.retry")}
