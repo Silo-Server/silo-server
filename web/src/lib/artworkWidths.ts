@@ -111,7 +111,7 @@ export function artworkWidthQuery(
 /**
  * What a fetch feeds:
  * - `row`: a carousel of poster cards, and wide (16:9) Continue Watching cards.
- * - `hero`: a featured section's full-bleed backdrop slides.
+ * - `hero`: a featured section's full-bleed backdrop slides and title logos.
  * - `homeLayout`: the home layout with its first rows, hero included; see
  *   `rowDrawsBackdrops`.
  * - `grid`: a library or catalog poster grid.
@@ -175,6 +175,14 @@ function detailBackdropWidth({ width, height }: ArtworkViewport): number {
   return coverWidth(width, height * (width >= LG ? 0.72 : 0.6));
 }
 
+/**
+ * The title logo box DetailHero and HeroBanner draw: 420px, 480px from lg,
+ * never wider than the page less its gutters.
+ */
+function titleLogoWidth(viewportWidth: number): number {
+  return Math.min(viewportWidth >= LG ? 480 : 420, viewportWidth - 2 * pageGutter(viewportWidth));
+}
+
 /** SeasonEpisodeGrid's card at this viewport; EpisodeCarousel cards are 240px. */
 function episodeCardWidth(viewportWidth: number): number {
   // Detail pages collapse the sidebar to its 64px rail and cap the column at
@@ -216,11 +224,12 @@ export function surfaceWidths(
         backdrop: carouselCardWidthPx("wide", vw),
       };
     case "hero":
-      return { backdrop: heroBackdropWidth(viewport) };
+      return { backdrop: heroBackdropWidth(viewport), logo: titleLogoWidth(vw) };
     case "homeLayout":
       return {
         poster: carouselCardWidthPx(posterSize, vw),
         backdrop: heroBackdropWidth(viewport),
+        logo: titleLogoWidth(vw),
       };
     case "grid": {
       // Layout's main column: the 260px sidebar on lg and up, then the
@@ -233,7 +242,7 @@ export function surfaceWidths(
       // DetailHero's portrait poster and title logo box, CastCarousel's card.
       return {
         backdrop: detailBackdropWidth(viewport),
-        logo: Math.min(vw >= LG ? 480 : 420, vw - 2 * pageGutter(vw)),
+        logo: titleLogoWidth(vw),
         poster: vw >= SM ? 220 : 170,
         photo: 110,
       };
