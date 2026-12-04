@@ -157,13 +157,19 @@ func creditsTailSettledHashes() []string {
 // creditsInputSignature is InputSignature plus whether each file's probe
 // metadata rules out its tail pass. A probe repair that fills in a missing
 // or misread video codec changes it, so a settled group is analyzed again.
+// Placed credits start on a nearby chapter boundary (snapCreditsStartToChapter),
+// so a group with chapters adds them too, and a rescan that changes them
+// analyzes it again.
 func creditsInputSignature(candidates []Candidate) string {
-	parts := make([]string, 0, len(candidates)+1)
+	parts := make([]string, 0, len(candidates)+2)
 	for _, c := range candidates {
 		parts = append(parts, fmt.Sprintf("%d:%s", c.FileID, tailUnusableBeforeSampling(c)))
 	}
 	sort.Strings(parts)
 	parts = append(parts, InputSignature(candidates))
+	if digest := chapterDigest(candidates); digest != "" {
+		parts = append(parts, "chapters="+digest)
+	}
 	sum := sha256.Sum256([]byte(strings.Join(parts, "\n")))
 	return hex.EncodeToString(sum[:])
 }

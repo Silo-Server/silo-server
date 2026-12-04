@@ -348,7 +348,8 @@ tombstone is no marker to clients, as a manual clear is.
   the group is analyzed again and its markers come back, even when the
   invalidation lands while a run is analyzing the group. A file never
   invalidated adds nothing to the signature. Credits season state follows
-  the same rule.
+  the same rule, and its signature also covers the files' chapter titles and
+  bounds, since placed credits start on a nearby chapter boundary.
 - Algorithm identifiers are stored with each marker. Between two scanner
   results, `markers.scannerAlgorithmPriority` decides which may replace the
   other before confidence is compared. A new identifier needs a rank above the

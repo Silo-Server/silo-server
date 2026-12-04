@@ -48,7 +48,11 @@ func TestSeasonCreditsStartSnapsOntoANearbyChapterBoundary(t *testing.T) {
 		}
 	}
 
-	for fileID, patch := range placeSeasonCredits(t, untitledAt(-3)) {
+	near := placeSeasonCredits(t, untitledAt(-3))
+	if len(near) != len(placed) {
+		t.Fatalf("placed %d credits beside a nearby boundary, want %d", len(near), len(placed))
+	}
+	for fileID, patch := range near {
 		if want := placed[fileID].Start - 3; patch.Start != want {
 			t.Fatalf("file %d credits start %v, want the chapter boundary at %v", fileID, patch.Start, want)
 		}
@@ -61,5 +65,21 @@ func TestSeasonCreditsStartSnapsOntoANearbyChapterBoundary(t *testing.T) {
 		if patch.Start != placed[fileID].Start {
 			t.Fatalf("file %d credits start %v moved onto a boundary 8 s away from %v", fileID, patch.Start, placed[fileID].Start)
 		}
+	}
+}
+
+// Placed credits read chapter boundaries, so a rescan that adds or moves a
+// file's chapters analyzes its settled season group again.
+func TestCreditsInputSignatureCoversChapters(t *testing.T) {
+	season := []Candidate{{FileID: 1, EpisodeID: "ep1", DurationSeconds: 1500}, {FileID: 2, EpisodeID: "ep2", DurationSeconds: 1500}}
+	bare := creditsInputSignature(season)
+	season[0].Chapters = []models.MediaChapter{{Title: "Chapter 1", StartSeconds: 0, EndSeconds: 1410}, {Title: "Chapter 2", StartSeconds: 1410, EndSeconds: 1500}}
+	chaptered := creditsInputSignature(season)
+	if chaptered == bare {
+		t.Fatal("adding chapters left the credits input signature unchanged")
+	}
+	season[0].Chapters[1].StartSeconds = 1412
+	if creditsInputSignature(season) == chaptered {
+		t.Fatal("moving a chapter boundary left the credits input signature unchanged")
 	}
 }
