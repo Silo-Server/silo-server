@@ -5,6 +5,7 @@ import reactRefresh from "eslint-plugin-react-refresh";
 import eslintConfigPrettier from "eslint-config-prettier";
 import eslintComments from "@eslint-community/eslint-plugin-eslint-comments";
 import formatjs from "eslint-plugin-formatjs";
+import oracles from "@tanstack/eslint-plugin-oracles";
 import noAdminMessage from "./eslint-rules/no-admin-message-outside-admin.js";
 import noPhysicalDirection from "./eslint-rules/no-physical-direction.js";
 import textSizeInRem from "./eslint-rules/text-size-in-rem.js";
@@ -254,5 +255,9 @@ export default tseslint.config(
       ],
     },
   },
+  // Oracle files (*.oracle.test.ts): the rules that keep an oracle honest,
+  // and the one form of production state probe that the build strips.
+  oracles.configs.recommended,
+  oracles.configs.production,
   eslintConfigPrettier,
 );

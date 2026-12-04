@@ -262,6 +262,9 @@ adding a test, read [Decide what to test](CONTRIBUTING.md#decide-what-to-test). 
 changes that need a test and the ones that don't, how to keep a test cheap, and the CI list a
 test that needs Postgres must be added to.
 
+Oracle tests: before you write or change a web `*.oracle.test.ts` file, or production code one
+owns (its `owns` list), read [web/AGENTS.md](web/AGENTS.md).
+
 ## Development environment
 
 Copy `.silo-dev.env.example` to `.silo-dev.env` and fill in how to
