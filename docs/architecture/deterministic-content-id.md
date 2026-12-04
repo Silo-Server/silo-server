@@ -235,7 +235,13 @@ When the items disagree and the item that already holds the shared ID is
 matched, it keeps the ID, and the other item is persisted without it
 (`recoverProviderIDConflict` logs `left a provider ID with the other title that
 holds it`). A holder that is not yet matched gives up its provider IDs instead,
-as for any provisional owner. When the tag lookup refuses an item, the file
+as for any provisional owner. A persist conflict can involve several holders,
+so recovery settles every requested ID before its one retry: it merges onto
+the first matched holder of the same title, leaves each ID that another
+matched title holds with that title, and only after the merge goes through
+releases the IDs of the unconfirmed holders. A holder whose TMDB, IMDb or
+TVDB column names the ID is judged by its stored provider IDs too, since a
+column can lag a corrected row. When the tag lookup refuses an item, the file
 links to the matched item at the tags' own content ID if there is one, and
 gets a new provisional item otherwise. The anchoring ID decides first, so a movie whose TVDB mapping
 changed since it first matched still merges on its TMDB ID, and a series whose
