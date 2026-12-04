@@ -83,3 +83,49 @@ func TestCreditsInputSignatureCoversChapters(t *testing.T) {
 		t.Fatal("moving a chapter boundary left the credits input signature unchanged")
 	}
 }
+
+// A server that cannot run tail passes keeps off a group a tail-capable run
+// settled even when the group's chapters are new to it: under an earlier
+// behavior version, whose signature had no chapters, or after a rescan that
+// moved them. Its audio-only result would replace the audio and video credits
+// written there. Its own audio-only state still re-runs on changed chapters.
+func TestAudioOnlyCreditsRunKeepsTailSettledGroupWhenChaptersChange(t *testing.T) {
+	repo := &fakeIntroRepository{}
+	analyzer := &Analyzer{repo: repo, extractor: &fakeFingerprintExtractor{}, config: DefaultConfig("ffmpeg"), logger: slog.New(slog.DiscardHandler)}
+	season := cachedCreditsSeason(t, analyzer, repo, 3)
+	// An earlier behavior version settled the group before its signature
+	// covered chapters.
+	settledWithoutChapters := creditsInputSignature(season)
+	settledChapters := []models.MediaChapter{{Title: "Chapter 1", StartSeconds: 0, EndSeconds: 1400}, {Title: "Chapter 2", StartSeconds: 1400, EndSeconds: season[0].DurationSeconds}}
+	season[0].Chapters = settledChapters
+	settledWithChapters := creditsInputSignature(season)
+	season[0].Chapters = []models.MediaChapter{{Title: "Chapter 1", StartSeconds: 0, EndSeconds: 1402}, {Title: "Chapter 2", StartSeconds: 1402, EndSeconds: season[0].DurationSeconds}}
+	group := candidateGroup{SeasonID: "season1", MediaFolderID: 7, AnalysisGroupKey: season[0].AnalysisGroupKey(), Candidates: season}
+
+	for _, settled := range []struct {
+		version   int
+		signature string
+	}{
+		{creditsFirstTailBehaviorVersion, settledWithoutChapters},
+		{CreditsBehaviorVersion, settledWithChapters},
+	} {
+		repo.seasonState = &SeasonState{InputSignature: settled.signature, Status: seasonStatusComplete}
+		repo.seasonStateHash = creditsAnalysisConfigHash(true, settled.version)
+		summary, err := analyzer.analyzeCreditsGroup(context.Background(), group, analyzeGroupOptions{persistState: true})
+		if err != nil {
+			t.Fatalf("analyzeCreditsGroup: %v", err)
+		}
+		if summary.CreditsGroupsSkipped != 1 || len(repo.patches) != 0 {
+			t.Fatalf("version %d: summary %+v with patches %+v, want the tail-settled group skipped", settled.version, summary, repo.patches)
+		}
+	}
+
+	repo.seasonState = &SeasonState{InputSignature: settledWithChapters, Status: seasonStatusComplete}
+	repo.seasonStateHash = CreditsAnalysisConfigHash(false)
+	if _, err := analyzer.analyzeCreditsGroup(context.Background(), group, analyzeGroupOptions{persistState: true}); err != nil {
+		t.Fatalf("analyzeCreditsGroup: %v", err)
+	}
+	if len(patchesOfKind(repo.patches, kindCredits)) == 0 {
+		t.Fatal("an audio-only group with changed chapters was not analyzed again")
+	}
+}

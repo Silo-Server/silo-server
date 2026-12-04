@@ -349,7 +349,10 @@ tombstone is no marker to clients, as a manual clear is.
   invalidation lands while a run is analyzing the group. A file never
   invalidated adds nothing to the signature. Credits season state follows
   the same rule, and its signature also covers the files' chapter titles and
-  bounds, since placed credits start on a nearby chapter boundary.
+  bounds, since placed credits start on a nearby chapter boundary. A run
+  without tail passes ignores the chapters when it checks for a group a
+  tail-capable run settled, so changed chapters never let its audio-only
+  result replace audio and video credits.
 - Algorithm identifiers are stored with each marker. Between two scanner
   results, `markers.scannerAlgorithmPriority` decides which may replace the
   other before confidence is compared. A new identifier needs a rank above the
