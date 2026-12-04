@@ -343,9 +343,9 @@ func (e *QueryExecutor) episodeCatalogUserStateQuery(
 	if access.UserID == 0 || strings.TrimSpace(access.ProfileID) == "" {
 		return episodeCatalogQuery{}, false, nil
 	}
-	// Before ES-1 a title rule sent every definition to the general path, which
-	// refuses an invalid one. Validate the definitions this route newly answers
-	// the same way; one without a title rule keeps its answer.
+	// The general path refuses an invalid definition. Validate the title
+	// definitions this route answers the same way; one without a title rule
+	// keeps its answer.
 	if titleBearing, _ := episodeCatalogTitleRules(def); titleBearing {
 		if err := def.ValidateWithOptions(true, true); err != nil {
 			return episodeCatalogQuery{}, true, err
