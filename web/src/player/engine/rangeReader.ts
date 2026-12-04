@@ -52,10 +52,11 @@
  * planning; their ranges run to their end and their bytes stay. A read made after the seek that
  * waits on bytes no request covers, with all 4 slots held, aborts one range planned before it, once
  * per read, one at a time; a read that overlaps one already charged shares its abort. The range
- * owes the most bytes of those no waiting read needs, and is no current stretch's range from byte
- * 0 that has sent nothing; if the stretch that serves the read holds 4 ranges already, it is one
- * of that stretch's. The first slot to free goes to the read's stretch once it may plan; no other
- * read is charged until then. A stretch is current again once a read after the seek lands in it.
+ * owes the most bytes of those no waiting read needs, and is no current stretch's range from byte 0
+ * that has sent nothing; if the stretch that serves the read holds 4 ranges already, it is one of
+ * that stretch's. The first slot to free goes to the read's stretch, for a range that reaches the
+ * read; no other read is charged until then. A stretch is current again once a read after the seek
+ * lands in it.
  */
 import { ahead, chooseVictim, ownRanges } from "./rangeReclaim";
 import {
@@ -420,21 +421,21 @@ export class RangeReader {
       if (!this.queue.includes(stretch) && this.eligible(stretch)) this.queue.push(stretch);
     }
     while (this.active < MAX_RANGES_IN_FLIGHT && this.queue.length > 0) {
-      const stretch = this.takeNext();
+      const { stretch, read } = this.takeNext();
       if (!this.eligible(stretch)) continue;
-      this.startNext(stretch);
+      this.startNext(stretch, read);
       if (this.eligible(stretch)) this.queue.push(stretch);
     }
     this.reclaim();
   }
 
-  /** The next stretch: the one `reclaimFor` is in once it may plan, else the first in line. */
-  private takeNext(): Stretch {
+  /** The next stretch: `reclaimFor`'s, with its position, once it may plan; else the first. */
+  private takeNext(): { stretch: Stretch; read?: number } {
     const read = this.reclaimFor;
     const index = read ? this.queue.findIndex((s) => s === read.stretch && this.eligible(s)) : -1;
-    if (index < 0) return this.queue.shift()!;
+    if (index < 0) return { stretch: this.queue.shift()! };
     this.reclaimFor = null;
-    return this.queue.splice(index, 1)[0]!;
+    return { stretch: this.queue.splice(index, 1)[0]!, read: read!.position };
   }
 
   /**
@@ -499,17 +500,17 @@ export class RangeReader {
     return this.needed(stretch);
   }
 
-  /** Starts the stretch's next range at its first missing byte. */
-  private startNext(stretch: Stretch): void {
-    const gap = this.nextMissing(stretch.delivered);
+  /** Starts the stretch's next range at its first missing byte, or `read`'s if that falls short. */
+  private startNext(stretch: Stretch, read?: number): void {
     const head = this.headOpen && !stretch.headed;
     stretch.headed = true;
-    const end = Math.min(
-      gap.start + (head ? WARM_HEAD_BYTES : RANGE_BYTES),
-      gap.end,
-      stretch.target,
-    );
-    void this.startRange(stretch, gap.start, end, head).catch(() => {});
+    const bytes = head ? WARM_HEAD_BYTES : RANGE_BYTES;
+    const end = (gap: { start: number; end: number }) =>
+      Math.min(gap.start + bytes, gap.end, stretch.target);
+    let gap = this.nextMissing(stretch.delivered);
+    const wanted = read === undefined ? null : this.nextMissing(read);
+    if (wanted && wanted.start >= end(gap)) gap = wanted;
+    void this.startRange(stretch, gap.start, end(gap), head).catch(() => {});
   }
 
   /**
