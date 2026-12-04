@@ -1,5 +1,5 @@
 import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -106,6 +106,13 @@ function authorsPage({ hasMore }: { hasMore: boolean }) {
   };
 }
 
+function requestedCursors(fetchMock: ReturnType<typeof vi.fn<typeof fetch>>) {
+  return fetchMock.mock.calls.map(([input]) => {
+    const url = input instanceof Request ? input.url : String(input);
+    return new URL(url, "http://localhost").searchParams.get("cursor") ?? "";
+  });
+}
+
 describe("audiobook group tabs after a failed refresh", () => {
   beforeEach(() => {
     installPolicyStorageMocks();
@@ -157,15 +164,27 @@ describe("audiobook group tabs after a failed refresh", () => {
     await screen.findByText("Couldn't load these authors");
     fetchMock.mockClear();
 
-    client.setQueryData(
-      catalogKeys.audiobookGroups(7, "author", "count", ""),
-      authorsPage({ hasMore: true }),
-    );
+    const key = catalogKeys.audiobookGroups(7, "author", "count", "");
+    client.setQueryData(key, authorsPage({ hasMore: true }));
 
     expect(await screen.findByText("Some items couldn't be loaded.")).toBeTruthy();
     const tryAgain = screen.getByRole("button", { name: "Try again" }) as HTMLButtonElement;
     await waitFor(() => expect(tryAgain.disabled).toBe(false));
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(requestedCursors(fetchMock)).toEqual(["next"]);
+
+    // Try again asks for the failed page, not a refresh of the loaded ones.
+    fireEvent.click(tryAgain);
+    await waitFor(() => expect(requestedCursors(fetchMock)).toEqual(["next", "next"]));
+    await waitFor(() => expect(tryAgain.disabled).toBe(false));
+
+    // A background refresh clears the failed page's flag while it runs. The
+    // sentinel must not load the page then: that would cancel the refresh.
+    fetchMock.mockClear();
+    fetchMock.mockImplementation(() => new Promise<Response>(() => {}));
+    void client.refetchQueries({ queryKey: key });
+    await waitFor(() => expect(tryAgain.disabled).toBe(true));
+    await act(async () => {});
+    expect(requestedCursors(fetchMock)).toEqual([""]);
     client.clear();
   });
 });
