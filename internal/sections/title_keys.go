@@ -4,8 +4,9 @@ package sections
 // shared translation catalog (silo-translations), and the values of the
 // message's placeholders, so a client can show the title in its own
 // language. A title an admin or profile typed carries no key, except that a
-// row an admin adds from a gallery preset keeps the preset's name key while
-// its title is that name (recipes.PresetTitleKey).
+// row created with a title identical to a gallery preset name of its section
+// type gets that preset's name key, whether or not it came from the gallery
+// (recipes.PresetTitleKey).
 //
 // page_sections stores the key beside the title. The default rows get it
 // when they are built here, and a database trigger clears it when an update
