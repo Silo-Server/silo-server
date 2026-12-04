@@ -125,68 +125,82 @@ it.each([
   },
 );
 
-// The offline check ran when the save was queued. A save still waiting when
-// the connection drops must not go out after it returns.
-it("refuses a queued device override save when the connection drops while it waits", async () => {
-  let releaseDelete: (r: Response) => void = () => undefined;
-  const writes: string[] = [];
-  let gets = 0;
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input instanceof Request ? input.url : input);
-      const method = init?.method ?? (input instanceof Request ? input.method : "GET");
-      if (method !== "GET") writes.push(method);
-      if (method === "DELETE") {
-        return new Promise<Response>((resolve) => {
-          releaseDelete = resolve;
-        });
-      }
-      if (method === "PUT") return json(row("large", 1, "2026-11-24T00:00:00Z"));
-      if (url.includes("/settings/values")) {
-        gets += 1;
-        return gets === 1
-          ? valuesPage([row("medium", 2, "2026-11-23T00:00:00Z")])
-          : new Promise<Response>(() => undefined);
-      }
-      return json({ items: [], page: { has_more: false } });
-    }),
-  );
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const wrapper = ({ children }: { children: ReactNode }) =>
-    createElement(QueryClientProvider, { client }, children);
-  const { result } = renderHook(
-    () => ({
-      stored: useAdminUserSettings(1),
-      reset: useDeleteAdminUserDeviceSetting(),
-      save: useUpdateAdminUserDeviceSetting(),
-    }),
-    { wrapper },
-  );
-  await waitFor(() => expect(result.current.stored.data).toHaveLength(1));
-  const target = { userId: 1, profileId: "profile-a", deviceId: "device-a" };
-  const key = "playback.subtitle_appearance";
+// The offline check ran when the write was queued. A write still waiting when
+// the connection drops must not go out after it returns, and a reset-all
+// refused before its first delete reports as an offline refusal.
+it.each([
+  ["save", false],
+  ["reset-all", true],
+])(
+  "refuses a queued device override %s when the connection drops while it waits",
+  async (_case, all) => {
+    let releaseDelete: (r: Response) => void = () => undefined;
+    const writes: string[] = [];
+    let gets = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input instanceof Request ? input.url : input);
+        const method = init?.method ?? (input instanceof Request ? input.method : "GET");
+        if (method !== "GET") writes.push(method);
+        if (method === "DELETE") {
+          return new Promise<Response>((resolve) => {
+            releaseDelete = resolve;
+          });
+        }
+        if (method === "PUT") return json(row("large", 1, "2026-11-24T00:00:00Z"));
+        if (url.includes("/settings/values")) {
+          gets += 1;
+          return gets === 1
+            ? valuesPage([row("medium", 2, "2026-11-23T00:00:00Z")])
+            : new Promise<Response>(() => undefined);
+        }
+        return json({ items: [], page: { has_more: false } });
+      }),
+    );
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const wrapper = ({ children }: { children: ReactNode }) =>
+      createElement(QueryClientProvider, { client }, children);
+    const { result } = renderHook(
+      () => ({
+        stored: useAdminUserSettings(1),
+        reset: useDeleteAdminUserDeviceSetting(),
+        resetAll: useDeleteAllAdminUserDeviceSettingsForDevice(),
+        save: useUpdateAdminUserDeviceSetting(),
+      }),
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current.stored.data).toHaveLength(1));
+    const target = { userId: 1, profileId: "profile-a", deviceId: "device-a" };
+    const key = "playback.subtitle_appearance";
 
-  let reset: Promise<unknown> = Promise.resolve();
-  let save: Promise<unknown> = Promise.resolve();
-  act(() => {
-    reset = result.current.reset.mutateAsync({ ...target, key });
-  });
-  await waitFor(() => expect(writes).toEqual(["DELETE"]));
-  act(() => {
-    save = result.current.save
-      .mutateAsync({ ...target, key, value: JSON.stringify({ fontSize: "large" }) })
-      .catch((err: unknown) => err);
-  });
-  onlineManager.setOnline(false);
-  try {
-    await act(async () => {
-      releaseDelete(deleted());
-      await reset;
+    let reset: Promise<unknown> = Promise.resolve();
+    let save: Promise<unknown> = Promise.resolve();
+    act(() => {
+      reset = result.current.reset.mutateAsync({ ...target, key });
     });
-    expect(await save).toBeInstanceOf(SettingWriteOfflineError);
-  } finally {
-    onlineManager.setOnline(true);
-  }
-  expect(writes).toEqual(["DELETE"]);
-});
+    await waitFor(() => expect(writes).toEqual(["DELETE"]));
+    act(() => {
+      save = (
+        all
+          ? result.current.resetAll.mutateAsync({ ...target, keys: [key] })
+          : result.current.save.mutateAsync({
+              ...target,
+              key,
+              value: JSON.stringify({ fontSize: "large" }),
+            })
+      ).catch((err: unknown) => err);
+    });
+    onlineManager.setOnline(false);
+    try {
+      await act(async () => {
+        releaseDelete(deleted());
+        await reset;
+      });
+      expect(await save).toBeInstanceOf(SettingWriteOfflineError);
+    } finally {
+      onlineManager.setOnline(true);
+    }
+    expect(writes).toEqual(["DELETE"]);
+  },
+);

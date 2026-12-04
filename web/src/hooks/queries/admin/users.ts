@@ -38,7 +38,7 @@ import {
   adminUsersKey,
   invalidateAdminDeviceOverrideCounts,
 } from "./userKeys";
-import { toastSettingWriteError } from "../settingWriteOffline";
+import { refusedOffline, toastSettingWriteError } from "../settingWriteOffline";
 import {
   adminSettingWriteOptions,
   deleteAdminSettingValue,
@@ -668,6 +668,8 @@ export function useDeleteAllAdminUserDeviceSettingsForDevice() {
             authority,
           );
         } catch (err) {
+          // Refused offline before the first delete went out: nothing changed.
+          if (completed === 0 && refusedOffline(err)) throw err;
           if (!(err instanceof V2ProblemError && err.status === 404)) {
             // A failure without a readable reason (no connection) gets none: the
             // count already says how far the reset got.
