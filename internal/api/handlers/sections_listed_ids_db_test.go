@@ -19,17 +19,16 @@ import (
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
-// TestSaveAccountProfileOverridesCountsSectionsByTheAccountsLibraries is the
-// access an administrator's scoped save uses for the collision refusal: the
-// owning account's library policy narrowed by the profile's own library limit,
-// not the administrator's request scope. The admin section on the page is
-// limited to library B. It catches a save that passes the acting profile's
-// access (the request scope) to the refusal, which would let the
-// administrator's libraries decide what another account's page holds, and one
-// that ignores the profile's limit, which would refuse a save the profile
-// itself could make. It needs a database: the account's policy is read
-// through the concrete user repository.
-func TestSaveAccountProfileOverridesCountsSectionsByTheAccountsLibraries(t *testing.T) {
+// TestSaveAccountProfileOverridesCountsEverySectionOnThePage is the set of
+// admin sections an administrator's scoped save for another account's profile
+// counts for the collision refusal: every section on the page, because the
+// admin editor lists them all. The admin section on the page is limited to
+// library B, and each case hides B from one party: the account, the profile's
+// own library limit, or the administrator. It catches a save that counts only
+// the sections one of them may see, which would drop the profile-built row
+// sharing the section's id instead of refusing the save. It needs a database:
+// the account's policy is read through the concrete user repository.
+func TestSaveAccountProfileOverridesCountsEverySectionOnThePage(t *testing.T) {
 	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
 	if dsn == "" {
 		t.Skip("SILO_TEST_DATABASE_URL is not set")
@@ -53,15 +52,15 @@ func TestSaveAccountProfileOverridesCountsSectionsByTheAccountsLibraries(t *test
 		accountLibs []int
 		profileLibs []int
 		adminLibs   []int
-		wantRefusal bool
 	}{
-		{name: "the account may see the section and the administrator may not", accountLibs: []int{libB}, adminLibs: []int{libA}, wantRefusal: true},
-		{name: "the account may not see the section and the administrator may", accountLibs: []int{libA}, adminLibs: []int{libB}},
-		{name: "the account may see the section and the profile's limit hides it", accountLibs: []int{libA, libB}, profileLibs: []int{libA}, adminLibs: []int{libB}},
+		{name: "the account may not see the section", accountLibs: []int{libA}, adminLibs: []int{libB}},
+		{name: "the profile's limit hides the section", accountLibs: []int{libA, libB}, profileLibs: []int{libA}, adminLibs: []int{libB}},
+		{name: "the administrator may not see the section", accountLibs: []int{libB}, adminLibs: []int{libA}},
 	}
 	for i, tc := range tests {
 		// The user store is named by position: a subtest's own name holds spaces and
-		// slashes, which the in-memory database name cannot.
+		// slashes, which the in-memory database name cannot. p-main is the primary
+		// profile, which never has a library limit of its own.
 		store := newAccountProfileStore(t, strconv.Itoa(i), "p-main", "p-kid")
 		userName := fmt.Sprintf("collision-%d-%d", suffix, i)
 		t.Run(tc.name, func(t *testing.T) {
@@ -81,12 +80,6 @@ func TestSaveAccountProfileOverridesCountsSectionsByTheAccountsLibraries(t *test
 			q := SectionOverridesQuery{UserID: userID, ProfileID: "p-kid", Scope: "home"}
 
 			err := h.SaveAccountProfileOverrides(ctx, q, []string{"s-lib-b"}, nil)
-			if !tc.wantRefusal {
-				if err != nil {
-					t.Fatalf("SaveAccountProfileOverrides = %v, want nil", err)
-				}
-				return
-			}
 			var apiErr *APIError
 			if !errors.As(err, &apiErr) || apiErr.Status != http.StatusBadRequest || apiErr.Code != listedIDCollisionCode {
 				t.Fatalf("SaveAccountProfileOverrides = %v, want a 400 %s APIError", err, listedIDCollisionCode)

@@ -403,7 +403,7 @@ routes, so a client reuses its types and editor:
 | --- | --- |
 | `GET /sections` | The profile's saved overrides (`listAdminUserProfileSectionOverrides`), as `listProfileSectionOverrides` |
 | `GET /sections/settings` | The page as the profile's layout orders it (`getAdminUserProfileSectionSettings`), as `getProfileSectionSettings` |
-| `PUT /sections` | Replaces the override set (`replaceAdminUserProfileSectionOverrides`); with `listed_ids` present it replaces only the listed and named rows and keeps every other saved override, and refuses with 422 a page that would exceed 500 entries after the merge, a write that reuses the `id` of a row the save keeps, a listed id that names both an admin section the profile may see and a profile-built row, and a profile-built row with no `id`; 204 |
+| `PUT /sections` | Replaces the override set (`replaceAdminUserProfileSectionOverrides`); with `listed_ids` present it replaces only the listed and named rows and keeps every other saved override, and refuses with 422 a page that would exceed 500 entries after the merge, a write that reuses the `id` of a row the save keeps, a listed id that names both a section on the page and a profile-built row, and a profile-built row with no `id`; 204 |
 | `DELETE /sections` | Deletes the override set, so the profile follows the admin layout again (`resetAdminUserProfileSectionOverrides`); 204 |
 
 A profile that is not one of the account's answers 404, as does an unknown account

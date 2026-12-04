@@ -1226,7 +1226,7 @@
 ./internal/apiv2 TestSectionTitleKeysOnRowReadsAndAdminSectionsDB
 ./internal/apiv2 TestReplaceProfileSectionOverridesScopedAdminSectionDB
 ./internal/apiv2 TestReplaceProfileSectionOverridesScopedListedAdminSectionDB
-./internal/api/handlers TestSaveAccountProfileOverridesCountsSectionsByTheAccountsLibraries
+./internal/api/handlers TestSaveAccountProfileOverridesCountsEverySectionOnThePage
 ./internal/apiv2 TestRecommendationRowTitleKeysDB
 ./migrations TestTrendingOnServerTitleKeyMigrationPostgres
 

@@ -4,7 +4,6 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/sections"
@@ -90,33 +89,22 @@ func (h *SectionHandler) SaveAccountProfileOverrides(ctx context.Context, q Sect
 	if err != nil {
 		return err
 	}
-	if err := h.saveProfileOverrides(ctx, q, listed, writes, ownerIsAdmin, h.accountProfilePageAccess(q.ProfileID)); err != nil {
+	if err := h.saveProfileOverrides(ctx, q, listed, writes, ownerIsAdmin, everyPageSection); err != nil {
 		return err
 	}
 	auditProfileSections(ctx, settingsAuditActionSet, q)
 	return nil
 }
 
-// accountProfilePageAccess is the library access of profileID on another
-// account: the account's own policy narrowed by the profile's library limit,
-// as the profile's own request scope computes it.
-func (h *SectionHandler) accountProfilePageAccess(profileID string) pageAccessFunc {
-	return func(ctx context.Context, userID int) (catalog.AccessFilter, error) {
-		filter, err := h.accountAccessFilter(ctx, userID)
-		if err != nil {
-			return catalog.AccessFilter{}, err
-		}
-		store, err := h.StoreProvider.ForUser(ctx, userID)
-		if err != nil {
-			return catalog.AccessFilter{}, err
-		}
-		profile, err := store.GetProfile(ctx, profileID)
-		if err != nil {
-			return catalog.AccessFilter{}, err
-		}
-		filter.AllowedLibraryIDs, _ = access.ProfileLibraries(filter.AllowedLibraryIDs, profile)
-		return filter, nil
-	}
+// everyPageSection is the access an administrator's scoped save for another
+// account's profile counts admin sections with: no limit. The admin editor
+// lists every section the profile's layout orders, because
+// ResolveAccountProfileSectionSettings applies no viewer filter, so a listed id
+// can mean any of them. Counting fewer would let a save drop a profile-built row
+// that shares a hidden section's id instead of refusing it. The administrator
+// already sees every section, so the refusal reveals nothing.
+func everyPageSection(context.Context, int) (catalog.AccessFilter, error) {
+	return catalog.AccessFilter{}, nil
 }
 
 // ResetAccountProfileOverrides is ResetProfileOverrides for a profile of any

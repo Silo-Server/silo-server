@@ -1515,7 +1515,9 @@ leaving the stored set unchanged. A listed id that names both an admin section a
 row on the page refuses at `body.listed_ids` with code `duplicate`: listing it would drop the saved
 override of the kind the editor did not mean. The admin section is one the profile may see (a
 stored section, enabled or not, or, when none is enabled, a default one) or one the profile has a
-saved or written override for; the profile-built row is a saved override with no `section_id` or a
+saved or written override for. On the admin route every section on the page counts, whatever the
+libraries the account, the profile or the administrator may see, because the admin editor's settings
+read lists them all. The profile-built row is a saved override with no `section_id` or a
 written one with none. A profile-built row with no `id` refuses at `body.overrides[i].id` with code `required`, so
 replaying a save whose response was lost cannot add a second row; a save without `listed_ids`
 still gives such a row an id.

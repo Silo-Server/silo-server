@@ -14,11 +14,10 @@ import (
 const listedIDCollisionCode = "listed_id_collision"
 
 // pageAccessFunc returns the library access that decides which admin sections
-// of a page a scoped save counts: the sections the profile may see. The
+// of a page a scoped save counts: the sections its editor could have listed. The
 // acting profile's own routes use profilePageAccess; an administrator's write
-// for another account's profile uses accountProfilePageAccess, the owning
-// account's policy and the profile's library limit, because the context scope
-// is the administrator's.
+// for another account's profile uses everyPageSection, because the admin
+// editor lists every section on the page.
 type pageAccessFunc func(ctx context.Context, userID int) (catalog.AccessFilter, error)
 
 // profilePageAccess is the access of the acting profile, as the section
