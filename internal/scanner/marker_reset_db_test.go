@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/Silo-Server/silo-server/internal/markers"
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -52,6 +53,11 @@ func TestResetManualMarkersReturnsKindsToAutomaticDB(t *testing.T) {
 		t.Fatalf("detection over a manual deletion wrote=%v err=%v, want it refused", wrote, err)
 	}
 
+	var invalidatedBefore *time.Time
+	if err := pool.QueryRow(ctx, `SELECT markers_invalidated_at FROM media_files WHERE id = $1`, fileID).Scan(&invalidatedBefore); err != nil {
+		t.Fatalf("read invalidation: %v", err)
+	}
+
 	auditCtx := WithMarkerAuditContext(ctx, MarkerAuditContext{RequestID: "reset-test"})
 	reset, err := repo.ResetManualMarkers(auditCtx, fileID, nil)
 	if err != nil {
@@ -71,6 +77,15 @@ func TestResetManualMarkersReturnsKindsToAutomaticDB(t *testing.T) {
 	}
 	if file.RecapStart == nil || *file.RecapStart != recapStart || file.RecapMarkersSource == nil || *file.RecapMarkersSource != models.MarkerSourceScanner {
 		t.Fatalf("recap = %v from %v, want the detected recap kept", file.RecapStart, file.RecapMarkersSource)
+	}
+
+	// Detection must not skip the file as settled against its old invalidation.
+	var invalidatedAfter *time.Time
+	if err := pool.QueryRow(ctx, `SELECT markers_invalidated_at FROM media_files WHERE id = $1`, fileID).Scan(&invalidatedAfter); err != nil {
+		t.Fatalf("read invalidation: %v", err)
+	}
+	if invalidatedAfter == nil || (invalidatedBefore != nil && !invalidatedAfter.After(*invalidatedBefore)) {
+		t.Fatalf("markers_invalidated_at = %v after reset (was %v), want it advanced", invalidatedAfter, invalidatedBefore)
 	}
 
 	// Detection may place the intro again.

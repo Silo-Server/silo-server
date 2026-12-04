@@ -120306,7 +120306,7 @@
   "web.common.toast.markers.reset": [
     {
       "type": 0,
-      "value": "\u200F\u202EManual markers removed. Automatic markers appear once detection finishes.\u202C"
+      "value": "\u200F\u202EManual markers removed. Detection and marker providers can place them again.\u202C"
     }
   ],
   "web.common.toast.markers.resetFailed": [
@@ -138834,7 +138834,7 @@
   "web.markers.dialog.useAutomaticDescription": [
     {
       "type": 0,
-      "value": "\u200F\u202EThis removes the markers you set or removed on this version, so detection and marker providers can place them again. Markers that were never edited stay as they are.\u202C"
+      "value": "\u200F\u202EThis removes the markers you set or removed on this version, so detection and marker providers can place them again. The item's markers are then refreshed from those sources.\u202C"
     }
   ],
   "web.markers.dialog.useAutomaticTitle": [

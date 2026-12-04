@@ -595,6 +595,8 @@ export const adminKeys = {
   taskHistory: (key: string) => ["admin", "tasks", key, "history"] as const,
   taskMetrics: (key: string) => ["admin", "tasks", key, "metrics"] as const,
   markerCapabilities: () => ["admin", "markerCapabilities"] as const,
+  // Read by every marker editor, not only admins.
+  markerEditCapabilities: () => ["markers", "capabilities"] as const,
   ratingSources: () => ["admin", "ratingSources"] as const,
   ratingSourceCapabilities: () => ["admin", "ratingSourceCapabilities"] as const,
   markerProviders: () => ["admin", "markerProviders"] as const,

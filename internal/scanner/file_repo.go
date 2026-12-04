@@ -1508,6 +1508,9 @@ type markerMutationState struct {
 	credits            segmentState
 	recap              segmentState
 	preview            segmentState
+	// invalidate advances markers_invalidated_at when the state is written, so
+	// local detection analyzes the file again instead of skipping it as settled.
+	invalidate bool
 }
 
 func (r *FileRepository) upsertAndClearMarkers(ctx context.Context, fileID int, update *MarkerUpdate, clearSegments []string) (bool, error) {
@@ -1598,14 +1601,8 @@ func markerAuditAction(after segmentState) string {
 // ResetManualMarkers returns the kinds in segments (every kind when empty)
 // that hold manual provenance, a manual marker or a manual deletion, to the
 // state automatic sources fill: no bounds and no provenance. Local detection
-// and providers may then write those kinds again. Kinds from any other
-// source keep their markers. It reports the kinds it reset, in intro,
-// credits, recap, preview order, and records each in marker_edit_audit as a
-// reset when ctx carries an audit context.
-// ResetManualMarkers returns the kinds in segments (every kind when empty)
-// that hold manual provenance, a manual marker or a manual deletion, to the
-// state automatic sources fill: no bounds and no provenance. Local detection
-// and providers may then write those kinds again. Kinds from any other
+// and providers may then write those kinds again; the reset also advances
+// markers_invalidated_at so detection does not skip the file as settled. Kinds from any other
 // source keep their markers. It reports the kinds it reset, in intro,
 // credits, recap, preview order, and records each in marker_edit_audit as a
 // reset when ctx carries an audit context.
@@ -1618,6 +1615,7 @@ func (r *FileRepository) ResetManualMarkers(ctx context.Context, fileID int, seg
 		return nil, err
 	}
 	_, changed, err := r.mutateMarkerState(ctx, fileID, time.Now().UTC(), func(state *markerMutationState) (markerSegmentFlags, error) {
+		state.invalidate = true
 		return resetManualSegments(state, flags), nil
 	})
 	if err != nil {
@@ -1893,6 +1891,7 @@ func writeMarkerMutationState(
 			preview_markers_algorithm = $30::text,
 			preview_markers_detected_at = $31::timestamptz,
 			marker_segments = $32::jsonb,
+			markers_invalidated_at = CASE WHEN $33::boolean THEN NOW() ELSE markers_invalidated_at END,
 			updated_at = NOW()
 		WHERE id = $1
 	`,
@@ -1907,6 +1906,7 @@ func writeMarkerMutationState(
 		state.recap.source, state.recap.provider, state.recap.confidence, state.recap.algorithm, state.recap.detectedAt,
 		state.preview.source, state.preview.provider, state.preview.confidence, state.preview.algorithm, state.preview.detectedAt,
 		mutationMarkerSegments(state),
+		state.invalidate,
 	)
 	if err != nil {
 		return false, fmt.Errorf("updating media markers: %w", err)

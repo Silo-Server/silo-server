@@ -32,6 +32,7 @@ import { type MessageKey, numberText, type Translate, useT } from "@/i18n";
 import {
   useFileMarkerHistory,
   useFileMarkers,
+  useMarkerCapabilities,
   useItemMarkerHistory,
   useItemMarkers,
   useResetFileMarkers,
@@ -205,6 +206,8 @@ function MarkerEditorBody({
   const setItemMarkers = useSetItemMarkers(itemId);
   const setFileMarkers = useSetFileMarkers(itemId);
   const resetMarkers = useResetFileMarkers(itemId);
+  const capabilities = useMarkerCapabilities();
+  const canReset = !capabilities.isError && capabilities.data?.manual_reset === true;
   const saving = setItemMarkers.isPending || setFileMarkers.isPending || resetMarkers.isPending;
   const save = (body: SetMarkersRequest, onSaved: () => void) => {
     if (fileId != null) setFileMarkers.mutate({ fileId, body }, { onSuccess: onSaved });
@@ -264,7 +267,11 @@ function MarkerEditorBody({
           data={data}
           save={save}
           // The file the form read, which an item read names too.
-          reset={(onReset) => resetMarkers.mutate(data.file_id, { onSuccess: onReset })}
+          reset={
+            canReset
+              ? (onReset) => resetMarkers.mutate(data.file_id, { onSuccess: onReset })
+              : undefined
+          }
           saving={saving}
           history={isAdmin ? (history.data ?? []) : []}
           historyLoading={isAdmin && history.isLoading}
@@ -288,7 +295,8 @@ function MarkerEditorForm({
 }: {
   data: FileMarkersResponse;
   save: (body: SetMarkersRequest, onSaved: () => void) => void;
-  reset: (onReset: () => void) => void;
+  /** Absent when the server cannot reset markers. */
+  reset?: (onReset: () => void) => void;
   saving: boolean;
   history: MarkerEditAuditEntry[];
   historyLoading: boolean;
@@ -305,7 +313,8 @@ function MarkerEditorForm({
   const [confirmReset, setConfirmReset] = useState(false);
   // A marker set or removed by hand keeps detection and providers away from
   // its kind until it is handed back.
-  const hasManual = MARKER_KINDS.some((kind) => initialMarkers[kind].source === "manual");
+  const canReset =
+    reset != null && MARKER_KINDS.some((kind) => initialMarkers[kind].source === "manual");
 
   const setField = (kind: MarkerKind, edge: "start" | "end", value: string) => {
     setFields((prev) => ({ ...prev, [kind]: { ...prev[kind], [edge]: value } }));
@@ -394,7 +403,7 @@ function MarkerEditorForm({
       {showHistory && <MarkerHistory rows={history} isLoading={historyLoading} />}
 
       <DialogFooter>
-        {hasManual && (
+        {canReset && (
           <Button
             variant="ghost"
             className="sm:me-auto"
@@ -424,7 +433,7 @@ function MarkerEditorForm({
         irreversible
         isPending={saving}
         onConfirm={() =>
-          reset(() => {
+          reset?.(() => {
             setConfirmReset(false);
             onClose();
           })
