@@ -42457,6 +42457,306 @@
       "value": " ada di dasbor Anda. Buka dasbor."
     }
   ],
+  "web.admin.insights.ai.chart.byFeature": [
+    {
+      "type": 0,
+      "value": "Per fitur"
+    }
+  ],
+  "web.admin.insights.ai.chart.byModel": [
+    {
+      "type": 0,
+      "value": "Per model"
+    }
+  ],
+  "web.admin.insights.ai.chart.empty": [
+    {
+      "type": 0,
+      "value": "Tidak ada token dalam periode ini"
+    }
+  ],
+  "web.admin.insights.ai.chart.input": [
+    {
+      "type": 0,
+      "value": "Input"
+    }
+  ],
+  "web.admin.insights.ai.chart.label": [
+    {
+      "type": 0,
+      "value": "Token AI per hari"
+    }
+  ],
+  "web.admin.insights.ai.chart.output": [
+    {
+      "type": 0,
+      "value": "Output"
+    }
+  ],
+  "web.admin.insights.ai.chart.subtitle": [
+    {
+      "type": 0,
+      "value": "Token input dan output di semua penyedia AI"
+    }
+  ],
+  "web.admin.insights.ai.chart.title": [
+    {
+      "type": 0,
+      "value": "Token per hari"
+    }
+  ],
+  "web.admin.insights.ai.chart.total": [
+    {
+      "type": 0,
+      "value": "Total"
+    }
+  ],
+  "web.admin.insights.ai.column.cached": [
+    {
+      "type": 0,
+      "value": "Dari cache"
+    }
+  ],
+  "web.admin.insights.ai.column.feature": [
+    {
+      "type": 0,
+      "value": "Fitur"
+    }
+  ],
+  "web.admin.insights.ai.column.input": [
+    {
+      "type": 0,
+      "value": "Input"
+    }
+  ],
+  "web.admin.insights.ai.column.model": [
+    {
+      "type": 0,
+      "value": "Model"
+    }
+  ],
+  "web.admin.insights.ai.column.models": [
+    {
+      "type": 0,
+      "value": "Model"
+    }
+  ],
+  "web.admin.insights.ai.column.output": [
+    {
+      "type": 0,
+      "value": "Output"
+    }
+  ],
+  "web.admin.insights.ai.column.requests": [
+    {
+      "type": 0,
+      "value": "Permintaan"
+    }
+  ],
+  "web.admin.insights.ai.column.share": [
+    {
+      "type": 0,
+      "value": "Porsi"
+    }
+  ],
+  "web.admin.insights.ai.column.total": [
+    {
+      "type": 0,
+      "value": "Total"
+    }
+  ],
+  "web.admin.insights.ai.column.usage": [
+    {
+      "type": 0,
+      "value": "Penggunaan"
+    }
+  ],
+  "web.admin.insights.ai.empty": [
+    {
+      "type": 0,
+      "value": "Tidak ada penggunaan AI dalam periode ini."
+    }
+  ],
+  "web.admin.insights.ai.feature.embeddings": [
+    {
+      "type": 0,
+      "value": "Rekomendasi & pencarian"
+    }
+  ],
+  "web.admin.insights.ai.feature.metadataTranslation": [
+    {
+      "type": 0,
+      "value": "Terjemahan metadata"
+    }
+  ],
+  "web.admin.insights.ai.feature.subtitleTranslation": [
+    {
+      "type": 0,
+      "value": "Terjemahan subtitel"
+    }
+  ],
+  "web.admin.insights.ai.feature.transcription": [
+    {
+      "type": 0,
+      "value": "Transkripsi subtitel"
+    }
+  ],
+  "web.admin.insights.ai.feature.unattributed": [
+    {
+      "type": 0,
+      "value": "Lainnya"
+    }
+  ],
+  "web.admin.insights.ai.features.audio": [
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " audio"
+    }
+  ],
+  "web.admin.insights.ai.features.title": [
+    {
+      "type": 0,
+      "value": "Per fitur"
+    }
+  ],
+  "web.admin.insights.ai.kpi.audio": [
+    {
+      "type": 0,
+      "value": "Audio ditranskripsi"
+    }
+  ],
+  "web.admin.insights.ai.kpi.audioDetail": [
+    {
+      "type": 0,
+      "value": "Model ucapan menghitung audio, bukan token"
+    }
+  ],
+  "web.admin.insights.ai.kpi.requests": [
+    {
+      "type": 0,
+      "value": "Permintaan"
+    }
+  ],
+  "web.admin.insights.ai.kpi.requestsPerDay": [
+    {
+      "type": 0,
+      "value": "Rata-rata "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " per hari"
+    }
+  ],
+  "web.admin.insights.ai.kpi.tokenSplit": [
+    {
+      "type": 1,
+      "value": "input"
+    },
+    {
+      "type": 0,
+      "value": " masuk · "
+    },
+    {
+      "type": 1,
+      "value": "output"
+    },
+    {
+      "type": 0,
+      "value": " keluar"
+    }
+  ],
+  "web.admin.insights.ai.kpi.topModel": [
+    {
+      "type": 0,
+      "value": "Model paling banyak digunakan"
+    }
+  ],
+  "web.admin.insights.ai.kpi.topModelDetail": [
+    {
+      "type": 1,
+      "value": "share"
+    },
+    {
+      "type": 0,
+      "value": " dari token · "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    }
+  ],
+  "web.admin.insights.ai.kpi.totalTokens": [
+    {
+      "type": 0,
+      "value": "Total token"
+    }
+  ],
+  "web.admin.insights.ai.models.audio": [
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " audio"
+    }
+  ],
+  "web.admin.insights.ai.models.local": [
+    {
+      "type": 0,
+      "value": "Lokal"
+    }
+  ],
+  "web.admin.insights.ai.models.note": [
+    {
+      "type": 0,
+      "value": "Input dari cache termasuk dalam input. Token penalaran termasuk dalam output."
+    }
+  ],
+  "web.admin.insights.ai.models.removedProvider": [
+    {
+      "type": 0,
+      "value": "Penyedia dihapus"
+    }
+  ],
+  "web.admin.insights.ai.models.title": [
+    {
+      "type": 0,
+      "value": "Per model"
+    }
+  ],
+  "web.admin.insights.ai.tokens": [
+    {
+      "type": 1,
+      "value": "value"
+    },
+    {
+      "type": 0,
+      "value": " token"
+    }
+  ],
+  "web.admin.insights.ai.trackingSince": [
+    {
+      "type": 0,
+      "value": "Penggunaan AI dihitung sejak "
+    },
+    {
+      "type": 1,
+      "value": "since"
+    },
+    {
+      "type": 0,
+      "value": ". Permintaan sebelumnya tidak tercatat."
+    }
+  ],
   "web.admin.insights.bandwidth.chart.apiServer": [
     {
       "type": 0,
@@ -44127,6 +44427,12 @@
     {
       "type": 0,
       "value": "Pemutaran"
+    }
+  ],
+  "web.admin.insights.tabs.ai": [
+    {
+      "type": 0,
+      "value": "Penggunaan AI"
     }
   ],
   "web.admin.insights.tabs.bandwidth": [
