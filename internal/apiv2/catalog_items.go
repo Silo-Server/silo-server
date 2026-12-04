@@ -377,16 +377,16 @@ type PlaybackVariant struct {
 	PresentationGroupKey string                `json:"presentation_group_key,omitempty"`
 	PartCount            int                   `json:"part_count"`
 	TotalDuration        int                   `json:"total_duration,omitempty" doc:"Seconds"`
-	DefaultFileID        ID                    `json:"default_file_id,omitempty"`
-	Parts                []PlaybackVariantPart `json:"parts" doc:"Empty, never null"`
+	DefaultFileID        ID                    `json:"default_file_id,omitempty" doc:"Recommended file_id for this variant (its first part's default_file_id)"`
+	Parts                []PlaybackVariantPart `json:"parts" doc:"Ordered by part_index; empty, never null"`
 }
 
 // PlaybackVariantPart is one part of a multi-part presentation.
 type PlaybackVariantPart struct {
 	PartIndex     int           `json:"part_index"`
-	DefaultFileID ID            `json:"default_file_id,omitempty"`
+	DefaultFileID ID            `json:"default_file_id,omitempty" doc:"Recommended file_id for this part (the explicitly scoped file_id when present, else versions[0])"`
 	TotalDuration int           `json:"total_duration,omitempty"`
-	Versions      []FileVersion `json:"versions" doc:"Empty, never null"`
+	Versions      []FileVersion `json:"versions" doc:"Video versions ordered in server preference order (highest resolution, then HDR, then file size); audiobook and ebook versions keep part and file order; empty, never null"`
 }
 
 // CatalogItemDetail is the detail page of an item: the card plus everything
@@ -419,8 +419,8 @@ type CatalogItemDetail struct {
 	IsSpecials                      bool                                 `json:"is_specials,omitempty"`
 	UserData                        *WatchRollup                         `json:"user_data,omitempty"`
 	UserRating                      *int                                 `json:"user_rating,omitempty" minimum:"1" maximum:"10" doc:"The profile's rating, 1 to 10, which clients show as five stars with half stars; absent when unrated"`
-	Versions                        []FileVersion                        `json:"versions" doc:"Empty, never null"`
-	PlaybackVariants                []PlaybackVariant                    `json:"playback_variants,omitempty"`
+	Versions                        []FileVersion                        `json:"versions" doc:"Video versions ordered in server preference order (highest resolution, then HDR, then file size, with first presentation parts before later parts); audiobook and ebook versions keep part and file order; empty, never null"`
+	PlaybackVariants                []PlaybackVariant                    `json:"playback_variants,omitempty" doc:"Logical watch choices in server recommendation order: explicitly scoped file first, then the viewer's remembered edition, then standard before theatrical before other cuts, then first-part quality. playback_variants[0] is the recommended edition; when a part carries an explicitly scoped default_file_id clients keep that file, otherwise they pick the first server-ordered version in the part that fits their local quality cap"`
 	Videos                          []catalogpkg.ItemVideoInfo           `json:"videos,omitempty" doc:"Trailers and clips"`
 	RatingSources                   []CatalogRatingSource                `json:"rating_sources,omitempty" doc:"Per-source ratings on a 0-100 scale for movies and series; absent when there are none. Only the sources clients show, in the same order as ratings, except for a viewer who curates the item's metadata, who gets every stored source. Title pages render ratings, not this list."`
 	Ratings                         []CatalogRating                      `json:"ratings" doc:"The external ratings a title page shows, in display order: IMDb and TMDB, plus the sources an administrator turned on. Render every entry as its name and display text. Empty, never null"`
@@ -889,19 +889,12 @@ func (in *CatalogBrowseInput) catalogValues() (url.Values, *Problem) {
 	return v, nil
 }
 
-// ratingSortSources maps each sort field that orders by a rating an
-// administrator can hide to that rating's source.
-var ratingSortSources = map[string]string{
-	"rating_rt_critic":   models.RatingSourceRTCritic,
-	"rating_rt_audience": models.RatingSourceRTAudience,
-}
-
 // dropHiddenRatingSort removes an explicit sort by a rating clients are not
 // shown, so the browse orders as if no sort was asked for (the saved or
 // default order, reported as effective_sort) instead of ranking titles by a
 // score their cards leave out.
 func dropHiddenRatingSort(values url.Values, sel ratingsources.Selection) {
-	if source, ok := ratingSortSources[values.Get("sort")]; ok && !sel.Shows(source) {
+	if catalogpkg.HiddenRatingSort(sel, values.Get("sort")) {
 		values.Del("sort")
 		values.Del("order")
 	}

@@ -33265,6 +33265,7 @@
             "type": "integer"
           },
           "playback_variants": {
+            "description": "Logical watch choices in server recommendation order: explicitly scoped file first, then the viewer's remembered edition, then standard before theatrical before other cuts, then first-part quality. playback_variants[0] is the recommended edition; when a part carries an explicitly scoped default_file_id clients keep that file, otherwise they pick the first server-ordered version in the part that fits their local quality cap",
             "items": {
               "$ref": "#/components/schemas/PlaybackVariant"
             },
@@ -33480,7 +33481,7 @@
             "description": "The viewer's flags; absent without a profile"
           },
           "versions": {
-            "description": "Empty, never null",
+            "description": "Video versions ordered in server preference order (highest resolution, then HDR, then file size, with first presentation parts before later parts); audiobook and ebook versions keep part and file order; empty, never null",
             "items": {
               "$ref": "#/components/schemas/FileVersion"
             },
@@ -53885,9 +53886,11 @@
             "type": "boolean"
           },
           "audio_track_id": {
+            "description": "Explicit audio track identity picked by the viewer. Omit both audio_track_id and audio_track_index when the viewer did not pick a track (do not echo effective_audio_track_index) so the server resolves saved/profile preference and refines for unconverted playback.",
             "type": "string"
           },
           "audio_track_index": {
+            "description": "Explicit zero-based audio track ordinal picked by the viewer. Omit when no track was picked so the server resolves preference and avoids unnecessary audio conversion.",
             "format": "int64",
             "type": "integer"
           },
@@ -53996,9 +53999,11 @@
             "type": "string"
           },
           "subtitle_track_id": {
+            "description": "Selected subtitle track identity. Omitting both subtitle_track_id and subtitle_track_index means subtitles off; clients rely on omission for off and for burn-in refusal retries.",
             "type": "string"
           },
           "subtitle_track_index": {
+            "description": "Selected subtitle track index in the combined inventory. Omitting both subtitle_track_id and subtitle_track_index means subtitles off.",
             "format": "int64",
             "type": "integer"
           }
@@ -54078,7 +54083,7 @@
         "additionalProperties": false,
         "properties": {
           "default_file_id": {
-            "description": "Opaque identifier",
+            "description": "Recommended file_id for this variant (its first part's default_file_id)",
             "examples": [
               "1"
             ],
@@ -54096,7 +54101,7 @@
             "type": "integer"
           },
           "parts": {
-            "description": "Empty, never null",
+            "description": "Ordered by part_index; empty, never null",
             "items": {
               "$ref": "#/components/schemas/PlaybackVariantPart"
             },
@@ -54128,7 +54133,7 @@
         "additionalProperties": false,
         "properties": {
           "default_file_id": {
-            "description": "Opaque identifier",
+            "description": "Recommended file_id for this part (the explicitly scoped file_id when present, else versions[0])",
             "examples": [
               "1"
             ],
@@ -54144,7 +54149,7 @@
             "type": "integer"
           },
           "versions": {
-            "description": "Empty, never null",
+            "description": "Video versions ordered in server preference order (highest resolution, then HDR, then file size); audiobook and ebook versions keep part and file order; empty, never null",
             "items": {
               "$ref": "#/components/schemas/FileVersion"
             },
@@ -55643,11 +55648,19 @@
               true
             ],
             "type": "boolean"
+          },
+          "scoped_override_replace": {
+            "description": "Always true. This server accepts listed_ids on replaceProfileSectionOverrides and replaceAdminUserProfileSectionOverrides, which replaces only the listed and named rows.",
+            "examples": [
+              true
+            ],
+            "type": "boolean"
           }
         },
         "required": [
           "allow_profile_custom_sections",
-          "home_layout_baseline"
+          "home_layout_baseline",
+          "scoped_override_replace"
         ],
         "type": "object"
       },
@@ -58981,8 +58994,23 @@
       "SectionOverrideSet": {
         "additionalProperties": false,
         "properties": {
+          "listed_ids": {
+            "description": "The id of every row the editor showed (an admin row's section id, a profile-built row's override id) plus every profile-built row it deleted. A save that lists them keeps the saved override of every row it neither lists nor names, so a row the editor could not see survives. Absent: the save replaces the whole page. A save that would keep rows and exceed 500 entries after the merge is refused with out_of_range, and a write that reuses the id of a row the save keeps is refused with duplicate. A listed id that names both an admin section the profile may see (on the admin route, any section on the page) and a profile-built row on the page is refused with duplicate at listed_ids, and in a save with listed_ids a profile-built row with no id is refused with required",
+            "examples": [
+              [
+                "s-continue-watching",
+                "c6b0f2a8-1a3e-4d55-9a6f-0b7e6c1d2f30"
+              ]
+            ],
+            "items": {
+              "maxLength": 128,
+              "type": "string"
+            },
+            "maxItems": 5000,
+            "type": "array"
+          },
           "overrides": {
-            "description": "The page's complete override set; replaces what was saved",
+            "description": "The page's override set. Without listed_ids it is the complete set and replaces what was saved; with listed_ids it replaces only the saved overrides of the listed rows and of the rows it names, and every other saved override stays",
             "items": {
               "$ref": "#/components/schemas/SectionOverrideWrite"
             },
@@ -63831,7 +63859,7 @@
             "type": "string"
           },
           "playback_variants": {
-            "description": "Logical watch choices, each spanning one or more ordered parts",
+            "description": "Logical watch choices in server recommendation order: explicitly scoped file first, then the viewer's remembered edition, then standard before theatrical before other cuts, then first-part quality. playback_variants[0] is the recommended edition",
             "items": {
               "$ref": "#/components/schemas/WatchPlaybackVariant"
             },
@@ -63887,7 +63915,7 @@
             "description": "The acting profile's progress; absent without a profile or progress"
           },
           "versions": {
-            "description": "Every playable file of the item; empty, never null",
+            "description": "Every playable file of the item; video versions are ordered in server preference order (highest resolution, then HDR, then file size, with first presentation parts before later parts), while audiobook and ebook versions keep part and file order; empty, never null",
             "items": {
               "$ref": "#/components/schemas/WatchFileVersion"
             },
@@ -64133,7 +64161,7 @@
         "additionalProperties": false,
         "properties": {
           "default_file_id": {
-            "description": "Opaque identifier",
+            "description": "Recommended file_id for this variant (its first part's default_file_id)",
             "examples": [
               "1"
             ],
@@ -64151,7 +64179,7 @@
             "type": "integer"
           },
           "parts": {
-            "description": "Ordered; empty, never null",
+            "description": "Ordered by part_index; empty, never null",
             "items": {
               "$ref": "#/components/schemas/WatchPlaybackVariantPart"
             },
@@ -64182,7 +64210,7 @@
         "additionalProperties": false,
         "properties": {
           "default_file_id": {
-            "description": "Opaque identifier",
+            "description": "Recommended file_id for this part (the explicitly scoped file_id when present, else versions[0])",
             "examples": [
               "1"
             ],
@@ -64198,7 +64226,7 @@
             "type": "integer"
           },
           "versions": {
-            "description": "Empty, never null",
+            "description": "Video versions ordered in server preference order (highest resolution, then HDR, then file size); audiobook and ebook versions keep part and file order; empty, never null",
             "items": {
               "$ref": "#/components/schemas/WatchFileVersion"
             },
@@ -158433,7 +158461,7 @@
         "x-silo-service-backed": true
       },
       "put": {
-        "description": "Replaces one profile's override set for one page, with the body and validation of replaceProfileSectionOverrides. The recipe gate checks the account's own role, so an administrator cannot save a section the profile could not save itself. The write is audited. 404 not_found when the profile does not belong to the account.",
+        "description": "Replaces one profile's override set for one page, or only the listed and named rows when listed_ids is present, with the body and validation of replaceProfileSectionOverrides. The recipe gate checks the account's own role, so an administrator cannot save a section the profile could not save itself. The write is audited. 404 not_found when the profile does not belong to the account.",
         "operationId": "replaceAdminUserProfileSectionOverrides",
         "parameters": [
           {

@@ -36,6 +36,11 @@
 ./internal/sections TestRecentlyReleasedOrdersByReleaseDate
 ./internal/sections TestSectionsSkipItemsInNoLibraryPostgres
 ./internal/sections TestMediaScopeRowsMatchSeeAllPostgres
+./internal/sections TestCustomRowHiddenRatingSortMatchesSeeAllPostgres
+./internal/sections TestCustomRowHiddenRatingSortKeepsLibraryDateAddedPostgres
+./internal/sections TestHiddenRatingCollectionOrderDB
+./internal/sections TestHiddenRatingSmartCollectionKeepsLibraryDateAddedDB
+./internal/sections TestChosenDateAddedSortKeepsCatalogDatesOnSmartCollectionDB
 ./internal/sections TestEpisodeScopeRowReadsPastOneCursorPagePostgres
 ./internal/sections TestPersonalSmartCollectionRowKeepsTheCollectionLimitPostgres
 ./internal/sections TestNextUpDismissalKeepsTheRowFullPostgres
@@ -48,6 +53,7 @@
 ./internal/api/handlers TestUnmatchedItemsLeaveOutItemsInNoLibraryDB
 ./internal/api/handlers TestPersonalListPagesKeepVisibleEpisodesDB
 ./internal/catalog TestPersonalListPageFollowsAccessDB
+./internal/catalog TestWatchlistSkipsHiddenSavedSortDB
 ./internal/audiobooks TestABSListsLeaveOutBooksInNoLibraryDB
 ./internal/audiobooks TestABSLibraryItemsFiltersAndSortDB
 ./internal/audiobooks TestABSSeriesIdentityAndContinueListeningDB
@@ -827,6 +833,7 @@
 ./internal/userstore/pgstore TestPostgresDeleteProfileCoversEveryProfileTable
 ./internal/userstore/pgstore TestPostgresDeleteProfileRemovesProfileState
 ./internal/userstore/pgstore TestPostgresConcurrentSectionOverrideSaves
+./internal/userstore/pgstore TestPostgresScopedSectionOverrideSave
 ./internal/userstore/pgstore TestPostgresConcurrentProfileDeletesWithCrossVisibility
 ./internal/userstore/pgstore TestPostgresConcurrentProfileAndCollectionDeletes
 ./internal/userstore/pgstore TestPostgresConcurrentProfileDeleteAndCollectionReorder
@@ -1223,6 +1230,9 @@
 ./internal/sections TestRecommendationSectionsTakeTheServedRowTitlePostgres
 ./internal/sections TestSectionTitleKeysFollowServerTitlesPostgres
 ./internal/apiv2 TestSectionTitleKeysOnRowReadsAndAdminSectionsDB
+./internal/apiv2 TestReplaceProfileSectionOverridesScopedAdminSectionDB
+./internal/apiv2 TestReplaceProfileSectionOverridesScopedListedAdminSectionDB
+./internal/api/handlers TestSaveAccountProfileOverridesCountsEverySectionOnThePage
 ./internal/apiv2 TestRecommendationRowTitleKeysDB
 ./migrations TestTrendingOnServerTitleKeyMigrationPostgres
 
@@ -1397,6 +1407,9 @@
 # A stored collection's Jellyfin BoxSet page skips members the viewer can't see
 # without shortening the page or shifting later pages.
 ./internal/jellycompat TestBoxSetChildrenPageVisibleMembersDB
+# A BoxSet listed or played without SortBy follows the order the native API
+# resolves for the viewer, and never a rating the administrator hides.
+./internal/jellycompat TestBoxSetChildrenResolvedOrderDB
 
 # A server set up before the setup wizard saved its marker sharing choice keeps
 # sharing by default; a database with no account waits for the wizard.

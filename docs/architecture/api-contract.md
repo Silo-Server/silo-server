@@ -1496,6 +1496,34 @@ an `admin_only` recipe (Editor's picks, `admin_curated_list`); a row of that kin
 the page is kept and may change. The refusal is `403 permission_denied` saying only an admin can
 add an Editor's picks row. Every profile mutation in the section is demo-restricted (v1's demo guard listed none of them), and `createProfile`'s `Location` names the `PATCH`/`DELETE` resource; the created profile is read back through `listProfiles`.
 
+`replaceProfileSectionOverrides` and its admin counterpart take an optional `listed_ids` beside
+`overrides`: the id of every row the editor showed (an admin row's section id, a profile-built
+row's override id) plus every profile-built row it deleted, at most 5,000 ids of at most 128
+characters each. Without `listed_ids` the save replaces the page's whole override set, and the
+layout import sends that form. With it (a present empty array counts, `null`
+is refused) the save replaces only the saved overrides of the listed rows and of the rows
+`overrides` names, and keeps every other saved override, fields and stamps unchanged. A client
+lists what it read because an editor never sees every saved row: a row an administrator turned
+off, or one in a library the profile cannot see, is not in the settings read, and a whole-page
+save would delete its override. The PUT is scoped rather than a change list so both editors keep
+sending the page they hold, and a write for a row takes effect even when the row is not listed.
+Two saves refuse with `422 validation_failed` at `body.overrides`, leaving the stored set
+unchanged: code `duplicate` when a write reuses the id of a saved row the save keeps, and
+`out_of_range` when the profile's entries on the page would exceed 500 after the merge, even
+when the request itself holds fewer. Two more saves refuse with `422 validation_failed`, also
+leaving the stored set unchanged. A listed id that names both an admin section and a profile-built
+row on the page refuses at `body.listed_ids` with code `duplicate`: listing it would drop the saved
+override of the kind the editor did not mean. The admin section is one the profile may see (a
+stored section, enabled or not, or, when none is enabled, a default one) or one the profile has a
+saved or written override for. On the admin route every section on the page counts, whatever the
+libraries the account, the profile or the administrator may see, because the admin editor's settings
+read lists them all. The profile-built row is a saved override with no `section_id` or a
+written one with none. A profile-built row with no `id` refuses at `body.overrides[i].id` with code `required`, so
+replaying a save whose response was lost cannot add a second row; a save without `listed_ids`
+still gives such a row an id.
+`getProfileSectionFlags` reports `scoped_override_replace`, always `true`, so a client can tell a
+server that accepts `listed_ids` from an older one that refuses the member.
+
 `getProfileSectionBaseline` (added after the port, with no v1 counterpart) serves home layout
 export and import. For one page (`scope`, `library_id`) it returns `section_tokens`, opaque
 tokens for the server rows on the page in libraries the acting profile is allowed: every stored
