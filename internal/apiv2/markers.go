@@ -16,6 +16,7 @@ type MarkerService interface {
 	GetMarkers(context.Context, catalogpkg.AccessFilter, handlers.MarkerTarget) (handlers.FileMarkersView, error)
 	SetMarkers(context.Context, catalogpkg.AccessFilter, handlers.MarkerTarget, handlers.MarkerChanges) (handlers.FileMarkersView, error)
 	ClearMarker(context.Context, catalogpkg.AccessFilter, int, string) (handlers.FileMarkersView, error)
+	ResetMarkers(context.Context, catalogpkg.AccessFilter, int, []string) (handlers.FileMarkersView, error)
 }
 
 type MarkerSegment struct {
@@ -103,6 +104,32 @@ type ClearMarkerInput struct {
 }
 type FileMarkersOutput struct{ Body FileMarkers }
 
+// MarkerReset selects the marker kinds a reset hands back to automatic
+// sources.
+type MarkerReset struct {
+	Segments []string `json:"segments,omitempty" minItems:"1" uniqueItems:"true" enum:"intro,credits,recap,preview" doc:"Kinds to reset; omitted resets every kind" example:"[\"intro\"]"`
+}
+
+type ResetMarkersInput struct {
+	FileMarkerInput
+	Body      *MarkerReset `required:"false" doc:"Absent resets every kind"`
+	UserAgent string       `header:"User-Agent"`
+}
+
+// MarkerCapabilities describes the marker editing this API build supports.
+type MarkerCapabilities struct {
+	Capability
+	ManualReset bool `json:"manual_reset" doc:"resetFileMarkers hands manually edited or deleted marker kinds back to automatic sources"`
+}
+type MarkerCapabilitiesOutput struct {
+	Status       int
+	ETag         string `header:"ETag"`
+	CacheControl string `header:"Cache-Control"`
+	Body         MarkerCapabilities
+}
+
+func (c MarkerCapabilities) capabilityState() string { return StateAvailable }
+
 func registerMarkers(reg *Registry) {
 	read := func(path, id string) Operation {
 		return Operation{Operation: humaOp(http.MethodGet, Prefix+path, id, "playback", "Read the file's effective markers and provenance."), Class: ClassProfileScoped, ProfileOptional: true, HouseholdProfileGate: true, ServiceBacked: true}
@@ -141,6 +168,29 @@ func registerMarkers(reg *Registry) {
 		}
 		view, err := reg.deps.Markers.ClearMarker(handlers.MarkerRequestAuditContext(ctx, in.UserAgent), access, id, in.Segment)
 		return markerOutput(view, err)
+	})
+	reset := write(http.MethodPost, "/markers/files/{file_id}/reset", "resetFileMarkers")
+	reset.Summary = "Hand manually edited or deleted marker kinds back to automatic sources."
+	reset.Description = "Removes the manual marker or manual deletion of each selected kind, leaving other sources' markers in place, then queues a refresh of the file's item from the sources marker settings enable. A kind with no manual marker is unchanged. The response is the file's markers right after the reset; refreshed markers arrive later."
+	Register(reg, reset, func(ctx context.Context, in *ResetMarkersInput) (*FileMarkersOutput, error) {
+		id, p := in.FileID.positive("path.file_id")
+		if p != nil {
+			return nil, p
+		}
+		access, p := reg.markerAccess(ctx)
+		if p != nil {
+			return nil, p
+		}
+		var segments []string
+		if in.Body != nil {
+			segments = in.Body.Segments
+		}
+		view, err := reg.deps.Markers.ResetMarkers(handlers.MarkerRequestAuditContext(ctx, in.UserAgent), access, id, segments)
+		return markerOutput(view, err)
+	})
+	capabilities := Operation{Operation: humaOp(http.MethodGet, Prefix+"/markers/capabilities", "getMarkerCapabilities", "playback", "Discover marker editing supported by this build, such as resetting manual markers to automatic. Editing still needs the marker_edit permission."), Class: ClassAuthenticated}
+	Register(reg, capabilities, func(context.Context, *CapabilityInput) (*MarkerCapabilitiesOutput, error) {
+		return &MarkerCapabilitiesOutput{Body: MarkerCapabilities{ManualReset: true}}, nil
 	})
 }
 

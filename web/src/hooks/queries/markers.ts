@@ -1,15 +1,17 @@
 import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { t } from "@/i18n";
-import type { SetMarkersRequest } from "@/api/types";
+import type { FileMarkersResponse, SetMarkersRequest } from "@/api/types";
 import {
   getFileMarkerHistory,
   getFileMarkers,
   getItemMarkerHistory,
   getItemMarkers,
+  resetFileMarkers,
   setFileMarkers,
   setItemMarkers,
 } from "@/api/v2/markers";
+import { v2 } from "@/api/v2/request";
 import { adminKeys, itemKeys } from "@/hooks/queries/keys";
 
 /** Loads the markers + provenance for a catalog item's primary file. */
@@ -68,15 +70,55 @@ export function useSetFileMarkers(itemId: string) {
       setFileMarkers(fileId, body),
     onSuccess: (data) => {
       toast.success(t("web.common.toast.markers.saved"));
-      queryClient.setQueryData(itemKeys.fileMarkers(itemId, data.file_id), data);
-      // The item read may name this file, so drop it too; exact, so the file
-      // entry just written stays fresh.
-      void queryClient.invalidateQueries({ queryKey: itemKeys.markers(itemId), exact: true });
-      invalidateItemMarkerViews(queryClient, itemId);
+      storeFileMarkers(queryClient, itemId, data);
     },
     onError: (error: unknown) => {
       toast.error(
         error instanceof Error ? error.message : t("web.common.toast.markers.saveFailed"),
+      );
+    },
+  });
+}
+
+/**
+ * Reads which marker edits this server supports. The web bundle can be newer
+ * than the server answering, so callers gate newer actions on it and treat a
+ * failed read as "not supported".
+ */
+export function useMarkerCapabilities(enabled = true) {
+  return useQuery({
+    queryKey: adminKeys.markerEditCapabilities(),
+    queryFn: ({ signal }) => v2("GET /api/v2/markers/capabilities", { signal }),
+    staleTime: 30_000,
+    retry: false,
+    enabled,
+  });
+}
+
+/**
+ * Hands one file's manually set or removed markers back to automatic
+ * detection. The server then refreshes the item's markers in the background,
+ * so the response is only a snapshot: drop the cached reads instead of
+ * storing it, and the next read fetches whatever the refresh placed.
+ */
+export function useResetFileMarkers(itemId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (fileId: number) => resetFileMarkers(fileId),
+    onSuccess: () => {
+      toast.success(t("web.common.toast.markers.reset"));
+      // The item prefix covers the item read and every file read under it.
+      // The editor is still open here, so refetching now would cache the same
+      // pre-refresh state as fresh; mark them stale and let the next open read.
+      void queryClient.invalidateQueries({
+        queryKey: itemKeys.markers(itemId),
+        refetchType: "none",
+      });
+      invalidateItemMarkerViews(queryClient, itemId);
+    },
+    onError: (error: unknown) => {
+      toast.error(
+        error instanceof Error ? error.message : t("web.common.toast.markers.resetFailed"),
       );
     },
   });
@@ -93,6 +135,15 @@ export function useFileMarkerHistory(
     enabled: fileId != null && (options?.enabled ?? true),
     staleTime: 30_000,
   });
+}
+
+/** Stores one file's markers as a write returned them. */
+function storeFileMarkers(queryClient: QueryClient, itemId: string, data: FileMarkersResponse) {
+  queryClient.setQueryData(itemKeys.fileMarkers(itemId, data.file_id), data);
+  // The item read may name this file, so drop it too; exact, so the file
+  // entry just written stays fresh.
+  void queryClient.invalidateQueries({ queryKey: itemKeys.markers(itemId), exact: true });
+  invalidateItemMarkerViews(queryClient, itemId);
 }
 
 /**

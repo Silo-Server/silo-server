@@ -29,9 +29,11 @@ func (f fakeMarkerFiles) GetByEpisodeID(context.Context, string) ([]*models.Medi
 }
 
 type fakeMarkerWriter struct {
-	upserts []scanner.MarkerUpdate
-	clears  [][]string
-	audits  []scanner.MarkerAuditContext
+	upserts     []scanner.MarkerUpdate
+	clears      [][]string
+	resets      [][]string
+	resetResult []string
+	audits      []scanner.MarkerAuditContext
 }
 
 func (f *fakeMarkerWriter) captureAudit(ctx context.Context) {
@@ -54,6 +56,12 @@ func (f *fakeMarkerWriter) UpsertAndClearMarkers(ctx context.Context, _ int, u s
 		f.clears = append(f.clears, segs)
 	}
 	return true, nil
+}
+
+func (f *fakeMarkerWriter) ResetManualMarkers(ctx context.Context, _ int, segs []string) ([]string, error) {
+	f.captureAudit(ctx)
+	f.resets = append(f.resets, segs)
+	return f.resetResult, nil
 }
 
 // signalContributor reports every ContributeFile call on a channel so a test

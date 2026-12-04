@@ -3,6 +3,8 @@ package handlers
 import (
 	"context"
 	"errors"
+	"iter"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -97,16 +99,8 @@ func markerServiceError(err error) error {
 // applyManualMarkers is shared by the legacy adapter and the typed service.
 // Validate every segment before the one atomic writer call.
 func (h *MarkersHandler) applyManualMarkers(ctx context.Context, file *models.MediaFile, changes MarkerChanges) (FileMarkersView, error) {
-	if err := h.ensureMarkerEditable(ctx, file); err != nil {
+	if err := h.checkMarkerWrite(ctx, file, maps.Keys(changes)); err != nil {
 		return FileMarkersView{}, err
-	}
-	if h.Writer == nil {
-		return FileMarkersView{}, apiError(http.StatusServiceUnavailable, "unavailable", "Marker writing is not configured")
-	}
-	for segment := range changes {
-		if !isMarkerSegment(segment) {
-			return FileMarkersView{}, apiError(http.StatusBadRequest, "bad_request", "Unknown marker segment")
-		}
 	}
 	update := scanner.MarkerUpdate{MarkersSource: models.MarkerSourceManual, MarkersConfidence: &manualMarkerConfidence, MarkersAlgorithm: markers.ManualAlgorithm}
 	var clears, sets []string
@@ -144,19 +138,11 @@ func (h *MarkersHandler) applyManualMarkers(ctx context.Context, file *models.Me
 		h.withholdKeptProviderMarkers(ctx, file, &update, clears)
 	}
 	if _, err := h.Writer.UpsertAndClearMarkers(ctx, file.ID, update, clears); err != nil {
-		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-			return FileMarkersView{}, err
-		}
-		h.logger.ErrorContext(ctx, "markers: save failed", "file_id", file.ID, "error", err)
-		return FileMarkersView{}, apiError(http.StatusInternalServerError, "internal_error", "Failed to save markers")
+		return FileMarkersView{}, h.markerWriteError(ctx, file.ID, err, "save", "Failed to save markers")
 	}
 	refreshed, err := h.reloadAndNotify(ctx, file.ID)
 	if err != nil {
-		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-			return FileMarkersView{}, err
-		}
-		h.logger.ErrorContext(ctx, "markers: reload after save failed", "file_id", file.ID, "error", err)
-		return FileMarkersView{}, apiError(http.StatusInternalServerError, "internal_error", "Markers saved but failed to reload")
+		return FileMarkersView{}, h.markerWriteError(ctx, file.ID, err, "reload after save", "Markers saved but failed to reload")
 	}
 	// A clear goes to providers that accept absent submissions.
 	h.maybeContribute(refreshed, slices.Concat(sets, clears))
@@ -245,4 +231,77 @@ func (h *MarkersHandler) ensureMarkerEditable(ctx context.Context, file *models.
 		return apiError(http.StatusUnprocessableEntity, "validation_failed", "Markers can only be edited in Movie and Series libraries")
 	}
 	return nil
+}
+
+// ResetMarkers hands the file's manual marker kinds in segments (every kind
+// when empty) back to automatic sources: a manual marker or a manual deletion
+// of a selected kind is removed, and other kinds keep their markers. When a
+// kind was reset it tells active playback and queues a refresh of the file's
+// item from its sources, which fill the kinds as for a file nobody edited.
+// The reset is not contributed to providers.
+func (h *MarkersHandler) ResetMarkers(ctx context.Context, access catalog.AccessFilter, fileID int, segments []string) (FileMarkersView, error) {
+	file, err := h.resolveMarkerTarget(ctx, access, MarkerTarget{FileID: fileID})
+	if err != nil {
+		return FileMarkersView{}, err
+	}
+	if err := h.checkMarkerWrite(ctx, file, slices.Values(segments)); err != nil {
+		return FileMarkersView{}, err
+	}
+	reset, err := h.Writer.ResetManualMarkers(ctx, file.ID, segments)
+	if err != nil {
+		return FileMarkersView{}, h.markerWriteError(ctx, file.ID, err, "reset", "Failed to reset markers")
+	}
+	if len(reset) == 0 {
+		return h.fileMarkersView(ctx, file), nil
+	}
+	refreshed, err := h.reloadAndNotify(ctx, file.ID)
+	if err != nil {
+		return FileMarkersView{}, h.markerWriteError(ctx, file.ID, err, "reload after reset", "Markers reset but failed to reload")
+	}
+	h.refreshAfterReset(ctx, refreshed, reset)
+	return h.fileMarkersView(ctx, refreshed), nil
+}
+
+// checkMarkerWrite refuses a manual write to file that its library does not
+// allow, that no writer is configured for, or that names an unknown segment.
+func (h *MarkersHandler) checkMarkerWrite(ctx context.Context, file *models.MediaFile, segments iter.Seq[string]) error {
+	if err := h.ensureMarkerEditable(ctx, file); err != nil {
+		return err
+	}
+	if h.Writer == nil {
+		return apiError(http.StatusServiceUnavailable, "unavailable", "Marker writing is not configured")
+	}
+	for segment := range segments {
+		if !isMarkerSegment(segment) {
+			return apiError(http.StatusBadRequest, "bad_request", "Unknown marker segment")
+		}
+	}
+	return nil
+}
+
+// markerWriteError passes a cancellation through and otherwise logs err with
+// the step of the write that failed and answers 500 with message.
+func (h *MarkersHandler) markerWriteError(ctx context.Context, fileID int, err error, step, message string) error {
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return err
+	}
+	h.logger.ErrorContext(ctx, "markers: write failed", "step", step, "file_id", fileID, "error", err)
+	return apiError(http.StatusInternalServerError, "internal_error", message)
+}
+
+// refreshAfterReset queues a refresh of file's item so automatic sources
+// fill the kinds a reset returned to them. The reset stands when no refresh
+// can run, for example with marker detection off; scheduled detection and
+// later refreshes fill the kinds then.
+func (h *MarkersHandler) refreshAfterReset(ctx context.Context, file *models.MediaFile, kinds []string) {
+	itemID := playbackProgressTarget(file)
+	if h.Refresher == nil || itemID == "" {
+		return
+	}
+	status, err := h.Refresher.RefreshItemMarkers(ctx, itemID)
+	if err != nil {
+		h.logger.InfoContext(ctx, "markers: no refresh after reset", "file_id", file.ID, "item_id", itemID, "kinds", kinds, "error", err)
+		return
+	}
+	h.logger.InfoContext(ctx, "markers: refresh after reset", "file_id", file.ID, "item_id", itemID, "kinds", kinds, "status", status)
 }

@@ -145,3 +145,59 @@ func TestMarkerServiceRejectsUnsupportedLibrariesBeforeEffects(t *testing.T) {
 		}
 	}
 }
+
+type markerResetRefresher struct{ items []string }
+
+func (r *markerResetRefresher) RefreshItemMarkers(_ context.Context, itemID string) (string, error) {
+	r.items = append(r.items, itemID)
+	return "queued", nil
+}
+
+// A reset hands the file's manual kinds back to automatic sources, tells
+// active playback, and asks those sources to fill the kinds again; a reset
+// that finds nothing manual tells no one and asks for no refresh.
+func TestMarkerServiceResetRefreshesTheItem(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		reset       []string
+		wantRefresh bool
+	}{
+		{"manual kinds", []string{"intro"}, true},
+		{"nothing manual", []string{}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h, w, n := markerServiceFixture()
+			w.resetResult = tc.reset
+			refresher := &markerResetRefresher{}
+			h.Refresher = refresher
+			view, err := h.ResetMarkers(t.Context(), catalog.AccessFilter{}, 5, []string{"intro", "credits"})
+			if err != nil {
+				t.Fatalf("ResetMarkers: %v", err)
+			}
+			if view.FileID != 5 {
+				t.Fatalf("file_id=%d, want 5", view.FileID)
+			}
+			if len(w.resets) != 1 || len(w.resets[0]) != 2 {
+				t.Fatalf("resets=%v, want one reset of intro and credits", w.resets)
+			}
+			if wantNotified := map[bool]int{true: 1, false: 0}[tc.wantRefresh]; n.calls != wantNotified {
+				t.Fatalf("notifications=%d, want %d", n.calls, wantNotified)
+			}
+			if tc.wantRefresh && (len(refresher.items) != 1 || refresher.items[0] != "item") {
+				t.Fatalf("refreshes=%v, want one of item", refresher.items)
+			}
+			if !tc.wantRefresh && len(refresher.items) != 0 {
+				t.Fatalf("refreshes=%v, want none", refresher.items)
+			}
+		})
+	}
+}
+
+func TestMarkerServiceResetRejectsUnknownKindBeforeWriting(t *testing.T) {
+	h, w, n := markerServiceFixture()
+	_, err := h.ResetMarkers(t.Context(), catalog.AccessFilter{}, 5, []string{"intro", "unknown"})
+	requireMarkerServiceStatus(t, err, http.StatusBadRequest)
+	if len(w.resets) != 0 || n.calls != 0 {
+		t.Fatalf("rejected reset caused effects: resets=%v notifications=%d", w.resets, n.calls)
+	}
+}
