@@ -173,10 +173,12 @@ function MarkerHistoryRow({ row }: { row: MarkerEditAuditEntry }) {
       <TableCell>{t(MARKER_LABEL_KEYS[row.segment])}</TableCell>
       <TableCell>
         <div className="flex items-center gap-2">
-          <Badge variant={row.action === "clear" ? "outline" : "secondary"}>
+          <Badge variant={row.action === "set" ? "secondary" : "outline"}>
             {row.action === "clear"
               ? t("web.admin.markers.history.actionCleared")
-              : t("web.admin.markers.history.actionSet")}
+              : row.action === "reset"
+                ? t("web.admin.markers.history.actionReset")
+                : t("web.admin.markers.history.actionSet")}
           </Badge>
           <span className="text-muted-foreground font-mono text-xs">
             {t("web.admin.markers.history.rangeChange", {

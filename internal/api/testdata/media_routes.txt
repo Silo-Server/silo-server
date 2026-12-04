@@ -838,8 +838,10 @@ GET /api/v2/library/{id}/layout	non-media
 GET /api/v2/library/{id}/sections	non-media
 GET /api/v2/library/{id}/sections/{section_id}/items	non-media
 GET /api/v2/library/{id}/user-collections	non-media
+GET /api/v2/markers/capabilities	non-media
 GET /api/v2/markers/files/{file_id}	non-media
 PUT /api/v2/markers/files/{file_id}	non-media
+POST /api/v2/markers/files/{file_id}/reset	non-media
 DELETE /api/v2/markers/files/{file_id}/{segment}	non-media
 GET /api/v2/markers/items/{item_id}	non-media
 PUT /api/v2/markers/items/{item_id}	non-media
@@ -1973,8 +1975,10 @@ GET /api/v2/library/{id}/layout	non-media
 GET /api/v2/library/{id}/sections	non-media
 GET /api/v2/library/{id}/sections/{section_id}/items	non-media
 GET /api/v2/library/{id}/user-collections	non-media
+GET /api/v2/markers/capabilities	non-media
 GET /api/v2/markers/files/{file_id}	non-media
 PUT /api/v2/markers/files/{file_id}	non-media
+POST /api/v2/markers/files/{file_id}/reset	non-media
 DELETE /api/v2/markers/files/{file_id}/{segment}	non-media
 GET /api/v2/markers/items/{item_id}	non-media
 PUT /api/v2/markers/items/{item_id}	non-media

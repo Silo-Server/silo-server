@@ -143,6 +143,7 @@ var householdGatedOperations = []string{
 	"listStoredSubtitles",
 	"listSubtitleAIJobs",
 	"listSubtitleSync",
+	"resetFileMarkers",
 	"revokePersonalAPIKey",
 	"searchSubtitles",
 	"setFileMarkers",
