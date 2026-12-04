@@ -191,6 +191,7 @@
 ./internal/catalog TestSearchRelevancePostgres
 ./internal/catalog TestSearchTextFoldMatchesGoPostgres
 ./internal/catalog TestFoldSearchDiacriticsMigrationPostgres
+./internal/catalog TestMeilisearchSplitWordPathsDB
 
 # The Meilisearch event sync sends a title once per run however many of its
 # events are pending, and reconciles each title against PostgreSQL. It marks
