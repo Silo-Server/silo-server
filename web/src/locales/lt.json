@@ -81043,6 +81043,12 @@
       "value": "Kiekvieną DI teikėją prijunkite vieną kartą, tada žemiau priskirkite teikėjus ir modelius tekstui, kalbos atpažinimui ir įterpiniams."
     }
   ],
+  "web.admin.settings.ai.page.loadError": [
+    {
+      "type": 0,
+      "value": "Nepavyko įkelti DI nustatymų. Prieš redaguodami bandykite dar kartą."
+    }
+  ],
   "web.admin.settings.ai.page.loading": [
     {
       "type": 0,

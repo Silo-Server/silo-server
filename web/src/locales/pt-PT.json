@@ -73177,6 +73177,12 @@
       "value": "Ligue cada fornecedor de IA uma vez e, em seguida, atribua abaixo os fornecedores e modelos para texto, voz para texto e embeddings."
     }
   ],
+  "web.admin.settings.ai.page.loadError": [
+    {
+      "type": 0,
+      "value": "Não foi possível carregar as definições de IA. Tente novamente antes de editar."
+    }
+  ],
   "web.admin.settings.ai.page.loading": [
     {
       "type": 0,

@@ -72993,6 +72993,12 @@
       "value": "Svakog pružatelja AI usluga povežite jednom, a zatim u nastavku dodijelite pružatelje i modele za tekst, pretvorbu govora u tekst i embeddinge."
     }
   ],
+  "web.admin.settings.ai.page.loadError": [
+    {
+      "type": 0,
+      "value": "Nije moguće učitati postavke AI usluga. Pokušajte ponovno prije uređivanja."
+    }
+  ],
   "web.admin.settings.ai.page.loading": [
     {
       "type": 0,

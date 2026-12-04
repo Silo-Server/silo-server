@@ -72981,6 +72981,12 @@
       "value": "Conecte cada provedor de IA uma vez e, em seguida, atribua provedores e modelos para texto, fala em texto e embeddings abaixo."
     }
   ],
+  "web.admin.settings.ai.page.loadError": [
+    {
+      "type": 0,
+      "value": "Não foi possível carregar as configurações de IA. Tente novamente antes de editar."
+    }
+  ],
   "web.admin.settings.ai.page.loading": [
     {
       "type": 0,

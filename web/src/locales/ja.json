@@ -58790,6 +58790,12 @@
       "value": "各AIプロバイダーを一度だけ接続し、下でテキスト、音声認識、エンベディング用のプロバイダーとモデルを割り当ててください。"
     }
   ],
+  "web.admin.settings.ai.page.loadError": [
+    {
+      "type": 0,
+      "value": "AIの設定を読み込めませんでした。編集する前に再試行してください。"
+    }
+  ],
   "web.admin.settings.ai.page.loading": [
     {
       "type": 0,

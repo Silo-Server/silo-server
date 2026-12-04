@@ -65170,6 +65170,12 @@
       "value": "Her yapay zekâ sağlayıcısını bir kez bağlayın, ardından aşağıda metin, konuşmadan metne ve gömme için sağlayıcıları ve modelleri atayın."
     }
   ],
+  "web.admin.settings.ai.page.loadError": [
+    {
+      "type": 0,
+      "value": "Yapay zekâ ayarları yüklenemedi. Düzenlemeden önce tekrar deneyin."
+    }
+  ],
   "web.admin.settings.ai.page.loading": [
     {
       "type": 0,

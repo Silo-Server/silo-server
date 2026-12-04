@@ -65746,6 +65746,12 @@
       "value": "Koble til hver AI-leverandør én gang, og tilordne deretter leverandører og modeller for tekst, tale til tekst og embeddinger nedenfor."
     }
   ],
+  "web.admin.settings.ai.page.loadError": [
+    {
+      "type": 0,
+      "value": "Kunne ikke laste inn AI-innstillingene. Prøv igjen før du gjør endringer."
+    }
+  ],
   "web.admin.settings.ai.page.loading": [
     {
       "type": 0,

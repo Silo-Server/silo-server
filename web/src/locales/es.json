@@ -72881,6 +72881,12 @@
       "value": "Conecta cada proveedor de IA una vez y luego asigna abajo los proveedores y modelos para texto, voz a texto y embeddings."
     }
   ],
+  "web.admin.settings.ai.page.loadError": [
+    {
+      "type": 0,
+      "value": "No se pudo cargar la configuración de IA. Selecciona Reintentar antes de editar."
+    }
+  ],
   "web.admin.settings.ai.page.loading": [
     {
       "type": 0,

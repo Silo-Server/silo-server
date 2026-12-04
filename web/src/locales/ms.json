@@ -58650,6 +58650,12 @@
       "value": "Sambungkan setiap pembekal AI sekali sahaja, kemudian tetapkan pembekal dan model untuk teks, pertuturan ke teks dan pembenaman di bawah."
     }
   ],
+  "web.admin.settings.ai.page.loadError": [
+    {
+      "type": 0,
+      "value": "Tetapan AI tidak dapat dimuatkan. Cuba lagi sebelum mengedit."
+    }
+  ],
   "web.admin.settings.ai.page.loading": [
     {
       "type": 0,
