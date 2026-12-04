@@ -11,14 +11,14 @@ function isOriginalLanguagePreference(normalized: string): boolean {
   return normalized === ORIGINAL_LANGUAGE_SENTINEL || normalized === ORIGINAL_LANGUAGE_TAG;
 }
 
-const SOURCE_PRIORITY: Record<string, number> = {
+const SOURCE_PRIORITY: Record<NonNullable<PlayerSubtitleInfo["source"]>, number> = {
   embedded: 0,
   external: 1,
   downloaded: 2,
 };
 
 function sourcePriority(track: PlayerSubtitleInfo): number {
-  return SOURCE_PRIORITY[track.source ?? "embedded"] ?? 0;
+  return SOURCE_PRIORITY[track.source ?? "embedded"];
 }
 
 /**
@@ -133,7 +133,6 @@ export function findPreferredSubtitleIndex(tracks: PlayerSubtitleInfo[], languag
   let bestPriority = Infinity;
 
   for (const track of tracks) {
-    if (!track) continue;
     const languageRank = languageMatchRank(track.language, language);
     if (languageRank < 0) continue;
     const priority = trackPriority(track);
@@ -161,7 +160,6 @@ function findPreferredSubtitleIndexWithSignature(
   let bestPriority = Infinity;
 
   for (const track of tracks) {
-    if (!track) continue;
     const languageRank = languageMatchRank(track.language, language);
     if (languageRank < 0) continue;
     const priority = trackPriority(track);

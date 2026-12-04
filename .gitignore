@@ -49,6 +49,8 @@ web/dist/
 web/.bundle-manifest.json
 plugins/metadb/dist/
 web/*.tsbuildinfo
+# oracle-gaps keeps a run's Vitest configs here while it checks.
+web/.oracle-gaps-*/
 
 docs/inspiration
 # Agent-authored plans/specs are ephemeral scratch: written here while working,
