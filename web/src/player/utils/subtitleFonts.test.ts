@@ -62,10 +62,17 @@ describe("fallbackFontForSubtitle", () => {
     [undefined, ["お前は何をしているんだ？\\N你在干什么？"], "noto sans sc thin"],
     // A Chinese track with a Korean song line keeps the Chinese font.
     [undefined, ["这个时候我们说话", "我们走吧，你说呢", "♪ 사랑해"], "noto sans sc thin"],
+    // Korean text uses the katakana middle dot too.
+    [undefined, ["안녕・・・"], "noto sans kr thin"],
     // Latin needs no fallback.
     [undefined, ["Hello, world"], null],
   ])("language %j with %j uses %j", (language, lines, family) => {
     expect(fallbackFontForSubtitle(language, ass(lines))?.family ?? null).toBe(family);
+  });
+
+  it("reads a script whose lines end with a bare CR", () => {
+    const content = ass(["今日はいい天気ですね"]).replaceAll("\n", "\r");
+    expect(fallbackFontForSubtitle(undefined, content)?.family).toBe("noto sans jp thin");
   });
 
   // Only the text libass draws counts: a style's font name, the script title,
@@ -159,5 +166,15 @@ describe("loadSubtitleFallbackFontData", () => {
     const data = loadSubtitleFallbackFontData(font, content);
     await vi.advanceTimersByTimeAsync(OPTIONAL_SLICE_WAIT_MS);
     await expect(data).resolves.toEqual([new Uint8Array([4, 5, 6])]);
+
+    // The next load asks for the slice again instead of waiting on the stalled request.
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => new Response(new Uint8Array(url === slice ? [7] : [4, 5, 6]))),
+    );
+    await expect(loadSubtitleFallbackFontData(font, content)).resolves.toEqual([
+      new Uint8Array([4, 5, 6]),
+      new Uint8Array([7]),
+    ]);
   });
 });
