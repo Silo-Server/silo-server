@@ -1931,6 +1931,7 @@
 ./internal/catalog/filesplit TestMoveStateSkipsAParkedEpisodeDB
 ./internal/catalog TestSpannedEpisodesSkipAParkedEpisodeDB
 ./internal/catalog TestSeasonAvailabilityCountsAFileAnchoredInSpecialsDB
+./internal/metadata TestRebindKeptSourceReleasesEpisodeIDsPostgres
 ./internal/nodepool TestHealthReportStoresTheTimeItWasAskedDB
 ./internal/webhooksync TestRedeliveredCompletionAfterFailedHistoryWriteDB
 ./internal/scanner TestReprobeOfChangedBytesStartsTheChapterThumbnailHoldOverDB
