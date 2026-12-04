@@ -96,6 +96,12 @@ type Server struct {
 	// request completes.
 	capabilityHash atomic.Pointer[string]
 
+	// cachedCapability holds the last complete capability snapshot assembled for
+	// the active ffmpeg config and node identity. /hw-capabilities serves it
+	// directly instead of re-running ffmpeg smoke probes on every API fetch,
+	// while the 15-minute background refresh and operator re-probe rebuild live.
+	cachedCapability atomic.Pointer[cachedProxyCapabilitySnapshot]
+
 	// metrics samples host and GPU resources in the background. Nil until
 	// StartMetricsSampler runs, which leaves health exactly as it was before.
 	metrics *nodemetrics.Sampler
@@ -356,6 +362,19 @@ func (s *Server) router() chi.Router {
 // every proxy a full GPU smoke-encode matrix every 15 minutes to produce an
 // answer no planner consults.
 func (s *Server) handleHWCapabilities(w http.ResponseWriter, r *http.Request) {
+	if r.Context().Err() != nil {
+		http.Error(w, "capability probe unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	key := s.currentCapabilityKey()
+	if snap := s.cachedCapability.Load(); snap != nil && snap.key == key {
+		s.storeCapabilityHash(snap.info.CapabilityHash)
+		w.Header().Set("Content-Type", "application/json")
+		if err := json.NewEncoder(w).Encode(snap.info); err != nil {
+			slog.WarnContext(r.Context(), "encode proxy capabilities", "component", "proxy", "error", err)
+		}
+		return
+	}
 	info, err := s.buildCapabilitySnapshot(r.Context())
 	if err != nil {
 		// An incomplete probe would hash differently from the same ffmpeg probed
@@ -367,7 +386,7 @@ func (s *Server) handleHWCapabilities(w http.ResponseWriter, r *http.Request) {
 	}
 	// A served report is as authoritative as a scheduled snapshot, so health
 	// starts advertising this hash immediately rather than at the next tick.
-	s.storeCapabilityHash(info.CapabilityHash)
+	s.storeCapabilitySnapshot(s.currentCapabilityKey(), info)
 	w.Header().Set("Content-Type", "application/json")
 	if err := json.NewEncoder(w).Encode(info); err != nil {
 		slog.WarnContext(r.Context(), "encode proxy capabilities", "component", "proxy", "error", err)
@@ -476,6 +495,7 @@ func (s *Server) StartCapabilitySnapshots(ctx context.Context) {
 }
 
 func (s *Server) refreshCapabilitySnapshot(ctx context.Context) {
+	key := s.currentCapabilityKey()
 	info, err := s.buildCapabilitySnapshot(ctx)
 	if err != nil {
 		// Keep the previous hash: a failed probe is not evidence this proxy's
@@ -488,6 +508,33 @@ func (s *Server) refreshCapabilitySnapshot(ctx context.Context) {
 		slog.InfoContext(ctx, "proxy capabilities changed", "component", "proxy",
 			"previous_hash", previous, "hash", info.CapabilityHash, "resolved", info.Resolved)
 	}
+	s.storeCapabilitySnapshot(key, info)
+}
+
+type proxyCapabilityKey struct {
+	ffmpegPath   string
+	nodeRowID    int
+	nodeRowKnown bool
+}
+
+type cachedProxyCapabilitySnapshot struct {
+	key  proxyCapabilityKey
+	info playback.HWAccelInfo
+}
+
+func (s *Server) currentCapabilityKey() proxyCapabilityKey {
+	key := proxyCapabilityKey{}
+	if s.watcher != nil {
+		if cfg := s.watcher.Config(); cfg != nil {
+			key.ffmpegPath = cfg.Playback.FFmpegPath
+		}
+	}
+	key.nodeRowID, key.nodeRowKnown = s.currentNodeRowID()
+	return key
+}
+
+func (s *Server) storeCapabilitySnapshot(key proxyCapabilityKey, info playback.HWAccelInfo) {
+	s.cachedCapability.Store(&cachedProxyCapabilitySnapshot{key: key, info: info})
 	s.storeCapabilityHash(info.CapabilityHash)
 }
 
@@ -1265,6 +1312,8 @@ func (s *Server) proxyToTranscodeNode(w http.ResponseWriter, r *http.Request, cl
 		}
 		if isSegmentRoute {
 			transcodeproxy.PrepareRequest(req, r)
+		} else if strings.HasSuffix(path, ".m3u8") {
+			req.Header.Set("Accept-Encoding", playback.ManifestRelayAcceptEncoding(r))
 		}
 		// Forward the verified stream token so the transcode node can self-reconstruct
 		// a lost session after its OWN restart: the token carries the full byte-affecting
@@ -1351,9 +1400,10 @@ func (s *Server) proxyToTranscodeNode(w http.ResponseWriter, r *http.Request, cl
 	}
 	if isMediaSegment && generation != "" && r.Method == http.MethodGet &&
 		sw.CompletedFullResponse(transcodeproxy.FullRepresentationSize(resp)) {
-		if ackErr := transcodeproxy.Acknowledge(r.Context(), s.httpClient, nodeURL, path, s.nodeKeys, generation); ackErr != nil {
-			slog.WarnContext(r.Context(), "acknowledge transcode segment completion", "component", "proxy", "error", ackErr, "playback_session_id", claims.SessionID)
-		}
+		_ = http.NewResponseController(w).Flush()
+		transcodeproxy.AcknowledgeAsync(r.Context(), s.httpClient, nodeURL, path, s.nodeKeys, generation, func(ackErr error) {
+			slog.WarnContext(context.WithoutCancel(r.Context()), "acknowledge transcode segment completion", "component", "proxy", "error", ackErr, "playback_session_id", claims.SessionID)
+		})
 	}
 }
 

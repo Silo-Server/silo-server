@@ -27,7 +27,7 @@ import { registerSessionMutations } from "./session-mutations";
 
 export type PlaybackCapabilitiesV2 = components["schemas"]["PlaybackCapabilities"];
 
-const CAPABILITIES_TTL_MS = 60_000;
+const CAPABILITIES_TTL_MS = 600_000;
 const START_BUDGET_MS = 60_000;
 // Covers the worker manifest readiness budget plus API transport overhead.
 const START_TIMEOUT_MS = 45_000;
@@ -38,6 +38,16 @@ const capabilitiesCache = new Map<string, { at: number; cap: PlaybackCapabilitie
 /** Drops memoized capabilities; tests and a changed viewer call this. */
 export function resetPlaybackCapabilitiesV2() {
   capabilitiesCache.clear();
+}
+
+/**
+ * Seeds the capabilities cache from another caller (such as the post-boot
+ * bandwidth probe scheduler) so the first playback start skips a redundant
+ * `GET /api/v2/playback/capabilities` round-trip.
+ */
+export function seedPlaybackCapabilitiesV2(origin: string, cap: PlaybackCapabilitiesV2) {
+  if (!Array.isArray(cap.features) || !Array.isArray(cap.protocol_versions)) return;
+  capabilitiesCache.set(origin.replace(/\/+$/, ""), { at: Date.now(), cap });
 }
 
 /**

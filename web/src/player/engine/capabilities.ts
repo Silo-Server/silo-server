@@ -206,6 +206,22 @@ async function probe(): Promise<EngineCapabilities | null> {
 }
 
 let probePromise: Promise<EngineCapabilities | null> | null = null;
+let cachedCapabilities: EngineCapabilities | null = null;
+let capabilitiesResolved = false;
+
+/** Synchronous snapshot of the prewarmed browser decode engine probe. */
+export function getCachedEngineCapabilities(): {
+  settled: boolean;
+  capabilities: EngineCapabilities | null;
+} {
+  if (!capabilitiesResolved) return { settled: false, capabilities: null };
+  const hdr = hdrAnswer();
+  const capabilities =
+    cachedCapabilities && cachedCapabilities.hdr !== hdr
+      ? { ...cachedCapabilities, hdr }
+      : cachedCapabilities;
+  return { settled: true, capabilities };
+}
 
 /**
  * Probes once per page; the answers do not change while the page lives,
@@ -213,7 +229,13 @@ let probePromise: Promise<EngineCapabilities | null> | null = null;
  * the calls after it (the player calls this each time it opens).
  */
 export function probeEngineCapabilities(): Promise<EngineCapabilities | null> {
-  probePromise ??= probe().catch(() => null);
+  probePromise ??= probe()
+    .catch(() => null)
+    .then((result) => {
+      cachedCapabilities = result;
+      capabilitiesResolved = true;
+      return result;
+    });
   return probePromise.then((capabilities) => {
     const hdr = hdrAnswer();
     return capabilities && capabilities.hdr !== hdr ? { ...capabilities, hdr } : capabilities;
@@ -222,6 +244,8 @@ export function probeEngineCapabilities(): Promise<EngineCapabilities | null> {
 
 export function resetEngineCapabilitiesForTests(): void {
   probePromise = null;
+  cachedCapabilities = null;
+  capabilitiesResolved = false;
   presenterVerdict = undefined;
   hardwareAdapter = false;
 }

@@ -445,14 +445,12 @@ func buildRemuxArgsWithLeadingPictureDropV3(filePath, outputFormat string, seekS
 		"-hide_banner",
 		"-loglevel", "error",
 	}
-	// Cap the input probe to speed up startup on large MKV containers
-	// (defaults scan up to 5 seconds / several MB). Mirrors the transcode
-	// pipeline, which has run these caps in production without issue.
-	inputFlags := []string{
-		"-fflags", "+genpts+fastseek",
-		"-analyzeduration", "3000000",
-		"-probesize", "5000000",
+	// Cap input probe on non-TS containers to speed startup (mirrors transcode).
+	analyzeDuration, probeSize := "500000", "500000"
+	if isMPEGTSInputPath(filePath) {
+		analyzeDuration, probeSize = "3000000", "5000000"
 	}
+	inputFlags := []string{"-fflags", "+genpts+fastseek", "-analyzeduration", analyzeDuration, "-probesize", probeSize}
 	audioInput := 0
 	if primer != nil {
 		args = append(args, inputFlags...)
@@ -477,6 +475,9 @@ func buildRemuxArgsWithLeadingPictureDropV3(filePath, outputFormat string, seekS
 		// The concat video starts its clock at the keyframe; this seek starts
 		// at the requested position, which lies past it.
 		args = append(args, "-itsoffset", strconv.FormatFloat(seekSeconds-primer.anchorSeconds, 'f', 6, 64))
+	}
+	if transcodeAudio {
+		args = append(args, "-threads", "1")
 	}
 
 	args = append(args, "-i", filePath)
@@ -551,6 +552,7 @@ func buildRemuxArgsWithLeadingPictureDropV3(filePath, outputFormat string, seekS
 			"-c:a", "aac",
 			"-ac", strconv.Itoa(channels),
 			"-b:a", strconv.Itoa(bitrateKbps)+"k",
+			"-aac_coder", "fast",
 		)
 		args = appendAACEncodeFilterArgs(args, sourceAudioChannels, "aac", targetAudioChannels, channels)
 	} else {
@@ -564,14 +566,12 @@ func buildRemuxArgsWithLeadingPictureDropV3(filePath, outputFormat string, seekS
 		// delay_moov lets the MP4 muxer inspect the first audio packet before
 		// writing codec configuration. empty_moov fails immediately for copied
 		// E-AC-3/Atmos tracks because their frame size is not known at header time.
-		"-movflags", "frag_keyframe+delay_moov+default_base_moof",
+		// Using -frag_duration (500ms) instead of frag_keyframe flushes moov and
+		// the first playable fragment (which starts on the initial keyframe) in
+		// ~100ms rather than buffering an entire 4-10s source GOP.
+		"-movflags", "delay_moov+default_base_moof",
+		"-frag_duration", "500000",
 	)
-	if audioOnly {
-		// frag_keyframe only cuts at video keyframes, so audio-only output
-		// would be one fragment that FFmpeg writes when the whole book is done.
-		// Cut one every 2 seconds (in microseconds) so the first audio arrives at once.
-		args = append(args, "-frag_duration", "2000000")
-	}
 	args = append(args, "pipe:1")
 
 	return args

@@ -41,7 +41,7 @@ type sessionRecipeStoreV3 interface {
 // Best effort, like the node recipe: a failed write only costs this session its
 // restart recovery, and the plan binding keeps the card it failed to replace
 // from rebuilding the superseded transport.
-func (h *PlaybackHandler) recordSessionRecipeV3(ctx context.Context, planID string, transport *preparedTransportV3) {
+func (h *PlaybackHandler) recordSessionRecipeV3(ctx context.Context, planID string, transport *preparedTransportV3, isReplan bool) {
 	if h == nil || transport == nil || transport.sessionRecipe == nil || planID == "" ||
 		h.SessionRecipeStore == nil || !h.SessionRecipeStore.Enabled() {
 		return
@@ -54,7 +54,9 @@ func (h *PlaybackHandler) recordSessionRecipeV3(ctx context.Context, planID stri
 		return
 	}
 	if current.RoutingEgress == string(noderouting.EgressProxy) {
-		h.deleteSessionRecipeV3(ctx, card.SessionID)
+		if isReplan {
+			h.deleteSessionRecipeV3(ctx, card.SessionID)
+		}
 		return
 	}
 	card.PlanID = planID

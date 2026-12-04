@@ -15,6 +15,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { useLocation, useNavigate } from "react-router";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   type LucideIcon,
   Heart,
@@ -60,7 +61,12 @@ import type { FileVersion, PlaybackVariant } from "@/api/types";
 import { canReportIssues, type IssueTarget, type IssueTargetKind } from "@/api/v2/issues";
 import { ReportProblemDialog } from "@/components/issues/ReportProblemDialog";
 import { useIssueStatus } from "@/hooks/queries/issues";
-import type { RedetectMarkersKind, RefreshItemMetadataMode } from "@/hooks/queries/items";
+import {
+  fetchWatchDetail,
+  type RedetectMarkersKind,
+  type RefreshItemMetadataMode,
+} from "@/hooks/queries/items";
+import { itemKeys } from "@/hooks/queries/keys";
 import type {
   PlayerSubtitleTrackSignature,
   PrePlaySubtitleSelection,
@@ -410,6 +416,7 @@ export default function ActionBar({
   const navigate = useNavigate();
   const location = useLocation();
   const playbackController = useWatchPlaybackController();
+  const queryClient = useQueryClient();
   const [playChoiceOpen, setPlayChoiceOpen] = useState(false);
   const [overflowOpen, setOverflowOpen] = useState(false);
   // The admin and curation actions open in a second menu beside this one.
@@ -540,6 +547,24 @@ export default function ActionBar({
       selectedVersion,
     ],
   );
+  // Prefetch the watch detail payload and player chunk once an item detail page
+  // has a concrete play target so clicking Play can open the player and dispatch
+  // POST /api/v2/playback/start immediately without a blocking watch-detail RTT.
+  useEffect(() => {
+    if (!playHref) return;
+    const parsed = parseWatchHref(playHref);
+    if (!parsed) return;
+    const targetFileId = selectedVersion?.file_id ?? parsed.fileId;
+    void import("@/player/components/WatchPage").catch(() => {});
+    void queryClient
+      .prefetchQuery({
+        queryKey: itemKeys.watchDetail(parsed.contentId, targetFileId, parsed.libraryId),
+        queryFn: () => fetchWatchDetail(parsed.contentId, targetFileId, parsed.libraryId),
+        staleTime: 15_000,
+      })
+      .catch(() => {});
+  }, [playHref, queryClient, selectedVersion?.file_id]);
+
   const handleResumePlayback = () => {
     if (!playHref) return;
     setPlayChoiceOpen(false);
