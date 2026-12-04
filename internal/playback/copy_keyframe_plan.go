@@ -148,6 +148,9 @@ func planFromKeyframeIndex(ctx context.Context, opts TranscodeOpts) (*copySegmen
 		}
 		return nil, nil
 	}
+	if plannedSegmentTooLarge(idx.File) {
+		return nil, nil
+	}
 	segmentSeconds := float64(opts.SegmentDuration)
 	if segmentSeconds <= 0 {
 		segmentSeconds = defaultSegmentDuration
