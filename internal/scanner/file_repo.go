@@ -1508,10 +1508,15 @@ type markerMutationState struct {
 	credits            segmentState
 	recap              segmentState
 	preview            segmentState
-	// invalidate advances markers_invalidated_at and makes the file's provider
-	// fetches due when the state is written, so local detection and provider
-	// sync revisit the file instead of skipping it as settled.
-	invalidate bool
+	// refetch makes the file's provider fetches due when the state is
+	// written, so provider sync revisits the file instead of skipping it as
+	// settled.
+	refetch bool
+	// redetect advances markers_invalidated_at when the state is written, so
+	// local detection revisits the file. Only intro and credits need it: they
+	// are the kinds local detection places, and the new timestamp re-runs the
+	// analysis of the file's whole season group.
+	redetect bool
 }
 
 func (r *FileRepository) upsertAndClearMarkers(ctx context.Context, fileID int, update *MarkerUpdate, clearSegments []string) (bool, error) {
@@ -1603,7 +1608,8 @@ func markerAuditAction(after segmentState) string {
 // that hold manual provenance, a manual marker or a manual deletion, to the
 // state automatic sources fill: no bounds and no provenance. Local detection
 // and providers may then write those kinds again; the reset also advances
-// markers_invalidated_at and makes the file's provider fetches due, so neither
+// markers_invalidated_at when it reset an intro or credits, the kinds local
+// detection places, and makes the file's provider fetches due, so neither
 // skips the file as settled. Kinds from any other
 // source keep their markers. It reports the kinds it reset, in intro,
 // credits, recap, preview order, and records each in marker_edit_audit as a
@@ -1617,8 +1623,10 @@ func (r *FileRepository) ResetManualMarkers(ctx context.Context, fileID int, seg
 		return nil, err
 	}
 	_, changed, err := r.mutateMarkerState(ctx, fileID, time.Now().UTC(), func(state *markerMutationState) (markerSegmentFlags, error) {
-		state.invalidate = true
-		return resetManualSegments(state, flags), nil
+		reset := resetManualSegments(state, flags)
+		state.refetch = true
+		state.redetect = reset.intro || reset.credits
+		return reset, nil
 	})
 	if err != nil {
 		return nil, err
@@ -1908,7 +1916,7 @@ func writeMarkerMutationState(
 		state.recap.source, state.recap.provider, state.recap.confidence, state.recap.algorithm, state.recap.detectedAt,
 		state.preview.source, state.preview.provider, state.preview.confidence, state.preview.algorithm, state.preview.detectedAt,
 		mutationMarkerSegments(state),
-		state.invalidate,
+		state.redetect,
 	)
 	if err != nil {
 		return false, fmt.Errorf("updating media markers: %w", err)
@@ -1916,7 +1924,7 @@ func writeMarkerMutationState(
 	if tag.RowsAffected() == 0 {
 		return false, ErrFileNotFound
 	}
-	if state.invalidate {
+	if state.refetch {
 		// Provider sync would otherwise skip the file until its last fetch
 		// goes stale, so make every provider due for it again. Dropping a
 		// provider's lease keeps a fetch already in flight, whose write the
