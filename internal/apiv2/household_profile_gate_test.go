@@ -131,7 +131,6 @@ var householdGatedOperations = []string{
 	"getDirectDownloadProxy",
 	"getFileMarkers",
 	"getItemMarkers",
-	"getMarkerCapabilities",
 	"getStoredSubtitleSync",
 	"getSubtitleAIJob",
 	"getSubtitleSync",
@@ -315,6 +314,7 @@ var householdGateExemptOperations = map[string]string{
 
 	"getAccountPasswordCapability":    exemptProbe,
 	"getImageCapabilities":            exemptProbe,
+	"getMarkerCapabilities":           exemptProbe,
 	"getPolicyCapability":             exemptProbe,
 	"getSettingsContractCapabilities": exemptProbe,
 	"getSubtitleAIStatus":             exemptProbe,

@@ -11131,7 +11131,7 @@ export interface paths {
     put?: never;
     /**
      * Hand manually edited or deleted marker kinds back to automatic sources.
-     * @description Removes the manual marker or manual deletion of each selected kind, leaving other sources' markers in place, then queues a refresh of the file's item from the sources marker settings enable. A kind with no manual marker is unchanged. The response is the file's markers right after the reset; refreshed markers arrive later.
+     * @description Removes the manual marker or manual deletion of each selected kind, leaving other sources' markers in place, then asks for a refresh of the file's item from the sources marker settings enable, as settings and running marker work permit. A kind with no manual marker is unchanged. The response is the file's markers right after the reset; refreshed markers arrive later.
      */
     post: operations["resetFileMarkers"];
     delete?: never;
@@ -140744,7 +140744,7 @@ export interface operations {
         /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
         "If-Match"?: string;
         "If-None-Match"?: string;
-        /** @description Optional while no profile on the authenticated account is PIN-protected or access-restricted (content-rating, advisory-age or library limits). Otherwise it is required: a request without it, or with an empty value, is refused with 422 validation_failed at header.x-profile-id. An API key, on an operation that admits one, is not held to this: a profile key's binding supplies the header and refuses any other profile, and an account key may name any profile on its account without X-Profile-Token, or send no header and act with the account's own access rather than one profile's limits and state. When present, it must name a profile of the authenticated account. */
+        /** @description Optional. When present, it must name a profile of the authenticated account. */
         "X-Profile-Id"?: string;
         /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
         "X-Profile-Token"?: string;

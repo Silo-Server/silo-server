@@ -171,7 +171,7 @@ func registerMarkers(reg *Registry) {
 	})
 	reset := write(http.MethodPost, "/markers/files/{file_id}/reset", "resetFileMarkers")
 	reset.Summary = "Hand manually edited or deleted marker kinds back to automatic sources."
-	reset.Description = "Removes the manual marker or manual deletion of each selected kind, leaving other sources' markers in place, then queues a refresh of the file's item from the sources marker settings enable. A kind with no manual marker is unchanged. The response is the file's markers right after the reset; refreshed markers arrive later."
+	reset.Description = "Removes the manual marker or manual deletion of each selected kind, leaving other sources' markers in place, then asks for a refresh of the file's item from the sources marker settings enable, as settings and running marker work permit. A kind with no manual marker is unchanged. The response is the file's markers right after the reset; refreshed markers arrive later."
 	Register(reg, reset, func(ctx context.Context, in *ResetMarkersInput) (*FileMarkersOutput, error) {
 		id, p := in.FileID.positive("path.file_id")
 		if p != nil {
@@ -188,7 +188,7 @@ func registerMarkers(reg *Registry) {
 		view, err := reg.deps.Markers.ResetMarkers(handlers.MarkerRequestAuditContext(ctx, in.UserAgent), access, id, segments)
 		return markerOutput(view, err)
 	})
-	capabilities := Operation{Operation: humaOp(http.MethodGet, Prefix+"/markers/capabilities", "getMarkerCapabilities", "playback", "Discover marker editing supported by this build, such as resetting manual markers to automatic. Like the marker writes, it needs the marker_edit permission."), Class: ClassPermissionGated, Permission: policy.PermissionMarkerEdit, HouseholdProfileGate: true}
+	capabilities := Operation{Operation: humaOp(http.MethodGet, Prefix+"/markers/capabilities", "getMarkerCapabilities", "playback", "Discover marker editing supported by this build, such as resetting manual markers to automatic. Like the marker writes, it needs the marker_edit permission."), Class: ClassPermissionGated, Permission: policy.PermissionMarkerEdit}
 	Register(reg, capabilities, func(context.Context, *CapabilityInput) (*MarkerCapabilitiesOutput, error) {
 		return &MarkerCapabilitiesOutput{Body: MarkerCapabilities{ManualReset: true}}, nil
 	})
