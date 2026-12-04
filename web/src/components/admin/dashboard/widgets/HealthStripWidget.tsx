@@ -240,7 +240,9 @@ function HealthCell({
   // Only in the narrow strip of the fixed-row layout, where the cells wrap to
   // a line that can be scrolled out of view: errors first, then warnings, each
   // in their usual order. The six-column strip shows every cell, and below the
-  // lg-and-1024px pair rows are content-sized, so both keep the fixed order.
+  // lg-and-1024px pair rows are content-sized, so both keep the fixed order. A
+  // two-row narrow strip has room for both lines but still reorders: the cell
+  // can't see the widget's row count.
   const order = cn(
     tone === "error" && "lg:min-[1024px]:@max-2xl/health:-order-2",
     tone === "warn" && "lg:min-[1024px]:@max-2xl/health:-order-1",
