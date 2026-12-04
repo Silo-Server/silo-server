@@ -324,7 +324,7 @@ func TestServiceInstallLocalRefusesBeforeStoppingInstalledPlugin(t *testing.T) {
 		{name: "unsupported API", want: `needs Silo plugin API "v2"`, write: func(t *testing.T, path string) {
 			writePluginArchive(t, path, future)
 		}},
-		{name: "too many entries", want: "more than 4096 entries", write: func(t *testing.T, path string) {
+		{name: "too many entries", want: "at most 4096 files", write: func(t *testing.T, path string) {
 			entries := make([]testZipEntry, maxPluginArchiveEntries)
 			entries[0] = testBinaryEntry
 			for index := 1; index < len(entries); index++ {

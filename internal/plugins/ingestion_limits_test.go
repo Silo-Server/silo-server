@@ -24,6 +24,13 @@ func TestPluginDownloadSizeLimit(t *testing.T) {
 	requireTransient(t, err, false)
 }
 
+func TestCatalogIndexSizeLimit(t *testing.T) {
+	server := packageErrorTestServer(t, http.StatusOK, make([]byte, 4<<20+1))
+	catalog := &CatalogService{httpClient: server.Client()}
+	_, err := catalog.fetchRepositoryIndex(t.Context(), server.URL, "the test catalog")
+	requirePackageError(t, err, "exceeds the size limit")
+}
+
 func TestPackageDownloadLimitsUnknownLength(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.(http.Flusher).Flush()

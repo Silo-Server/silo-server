@@ -3858,9 +3858,9 @@ server failed, with `last_error` saying why. A plugin stopped for being idle rep
 and starts on its next use. A later successful launch, an administrator
 restart, an update or a configuration change clears that failure. A plugin that isn't running
 also reports `failed` when the answering server has to restore its files from the stored
-archive and the archive can't be read (it won't open or extract, or doesn't match the
-installation). That server still lists the installation, without its manifest fields, so it
-can be turned off or uninstalled; a server that still has a good copy of the files is
+archive and the archive can't be read (it won't open or extract, is over the zip limits given
+for uploads below, or doesn't match the installation). That server still lists the
+installation, without its manifest fields, so it can be turned off or uninstalled; a server that still has a good copy of the files is
 unaffected.
 
 `DELETE /api/v2/admin/plugins/installations/{id}` stops the plugin, deletes the row
@@ -3877,7 +3877,9 @@ list omits it, and deleting it removes the row but leaves its files on disk. Suc
 other file is treated as a plugin binary whose manifest the server obtains by executing
 it. Either way, the server ignores manifest fields and enum values it
 doesn't know, such as ones a newer SDK added, so such a plugin still installs and starts;
-the stored manifest keeps them as the plugin wrote them. Success is 201 with the installation. Non-retryable: the same
+the stored manifest keeps them as the plugin wrote them. A zip archive with more than 4096
+entries, an entry over 256 MiB unpacked, or more than 512 MiB unpacked in total is refused
+with 422 `validation_failed` before anything is extracted. Success is 201 with the installation. Non-retryable: the same
 plugin_id is replaced, so a delayed retry can replace a newer installation.
 
 Chunked uploads mirror the diagnostics transport. `POST /api/v2/admin/plugins/uploads/chunked`
