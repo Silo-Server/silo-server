@@ -1,7 +1,8 @@
 /**
  * Shared fakes for the `RangeReader` tests: a ranged in-memory server, a reader wired to it, and
  * the helpers that read and compare bytes. Not a test file itself; imported by
- * `rangeReader.test.ts`, `rangeReader.failures.test.ts`, `rangeReader.seek.test.ts` and
+ * `rangeReader.test.ts`, `rangeReader.failures.test.ts`, `rangeReader.seek.test.ts`,
+ * `rangeReader.reclaim.test.ts` and
  * `rangeReader.input.test.ts`.
  */
 import { Buffer } from "node:buffer";

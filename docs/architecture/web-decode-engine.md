@@ -119,14 +119,14 @@ VideoPlayer (page)
   while all 4 slots are held, aborts one of them and takes its slot. Each such
   read aborts at most one range however many ranges it needs, a read that
   overlaps one already charged adds none, and aborts come one at a time. The
-  range owes the most bytes among those no waiting read needs; a range from
-  byte 0 is never aborted, since asking for byte 0 again starts a play in the
-  activity log. A stretch holds
-  at most 4 ranges in flight or landed past its first missing byte; when none
-  of its ranges in flight was planned after the seek, a waiting read lets it
-  plan one more, so ranges from before the seek that never end cannot hold it
-  at that limit. The abort is no failure: it causes no retry and no outage
-  report, and no read fails. Old ranges that no waiting read needs keep
+  range owes the most bytes among those no waiting read needs; when the stretch
+  that serves the read already holds 4 ranges of its own, it is one of that
+  stretch's. A stretch counts only its ranges in flight and those landed past
+  both its first missing byte and its furthest read, so a range from before the
+  seek that never ends cannot hold it at that limit. A range from byte 0 that a
+  current stretch planned is never aborted: asking for byte 0 again starts a
+  play in the activity log. The abort is no failure: it causes no retry and no
+  outage report, and no read fails. Old ranges that no waiting read needs keep
   running. The abort can close a warm HTTP/1.1 connection, so the next range on
   that slot starts cold.
 - **Audio.** The AudioContext opens at the track's sample rate. Surround

@@ -18,17 +18,16 @@
  * most 3 ranges use the stripe URL at once; a fourth goes to the plan's own URL, whose connection
  * is already open. While the first stretch's head is in flight and no second stretch has started,
  * the first stretch leaves one slot free, so the cue read finds it. A stretch holds at most 4 of
- * its own ranges that are in flight or landed ahead of a byte it still misses; bytes another
- * stretch fetched never count. When none of its ranges in flight was planned since the latest
- * seek, a read that waits on bytes no request covers lets it plan one more. Stretches waiting for
- * a slot are served in arrival order.
+ * its own ranges that are in flight or landed ahead of both a byte it still misses and its
+ * furthest read; bytes another stretch fetched never count. Stretches waiting for a slot are
+ * served in arrival order.
  *
  * The store keeps one entry per range, in file order, and evicts whole entries past the budget:
  * first the entries the reads have passed, least recently used first, then the read-ahead no read
  * has reached, farthest first. An entry in flight, an entry ahead of its stretch's next missing
- * byte and below its target, an entry within the read-ahead past one of the two latest read
- * positions, and an entry a waiting read still needs are never evicted. A read position is where
- * one sequential reader, such as one of the engine's packet pumps, reads next.
+ * byte and furthest read and below its target, an entry within the read-ahead past one of the two
+ * latest read positions, and an entry a waiting read still needs are never evicted. A read
+ * position is where one sequential reader, such as one of the engine's packet pumps, reads next.
  *
  * `open()` sends the warm head and, when the stripe URL differs from the plan's own URL, a 1-byte
  * probe of it, before Mediabunny reads anything, and settles on the head's answer alone. A
@@ -53,11 +52,12 @@
  * planning; their ranges run to their end and their bytes stay. A read made after the seek that
  * waits on bytes no request covers, with all 4 slots held, aborts one range planned before it, once
  * per read, one at a time; a read that overlaps one already charged shares its abort. The range
- * owes the most bytes of those no waiting read needs and does not start at byte 0. The slot goes
- * first to a stretch a read waits on. A stretch is current again once a read made after the seek
- * lands in it.
+ * owes the most bytes of those no waiting read needs, and is no current stretch's range from byte
+ * 0 that has sent nothing; if the stretch that serves the read holds 4 ranges already, it is one
+ * of that stretch's. The slot goes first to a stretch a read waits on. A stretch is current again
+ * once a read made after the seek lands in it.
  */
-import { chooseVictim } from "./rangeReclaim";
+import { ahead, chooseVictim, ownRanges } from "./rangeReclaim";
 import {
   probeStripeUrl,
   readRange,
@@ -74,10 +74,7 @@ import {
 const RANGE_BYTES = 2 * 2 ** 20;
 /** The most ranges in flight across the reader, the warm head included. */
 const MAX_RANGES_IN_FLIGHT = 4;
-/**
- * The most ranges one stretch holds in flight or landed ahead of a byte it misses, unless none of
- * them was planned since the latest seek and a waiting read needs bytes no request covers.
- */
+/** The most ranges one stretch holds in flight or landed ahead of it (`ahead()`). */
 const MAX_RANGES_PER_STRETCH = 4;
 /** The warm head: what each new stretch reads first from the plan's own URL until a seek. */
 const WARM_HEAD_BYTES = 16 * 2 ** 20;
@@ -447,6 +444,7 @@ export class RangeReader {
       stretches: this.stretches,
       entries: this.entries,
       demands: this.demands,
+      maxOwn: MAX_RANGES_PER_STRETCH,
       nextMissing: (position) => this.nextMissing(position),
     });
     if (!pick) return;
@@ -484,34 +482,13 @@ export class RangeReader {
     if (this.reserveOpen && stretch === this.first && this.active >= MAX_RANGES_IN_FLIGHT - 1) {
       return false;
     }
-    if (this.own(stretch) >= MAX_RANGES_PER_STRETCH && !this.stuck(stretch)) return false;
+    if (ownRanges(this.entries, stretch) >= MAX_RANGES_PER_STRETCH) return false;
     const gap = this.nextMissing(stretch.delivered);
     if (gap.start >= stretch.target) return false;
     // A whole range, a gap that held bytes or the file's end close below the target, or a byte a
     // waiting read needs. Otherwise each read that moves the target would plan a range its size.
     if (gap.end <= stretch.target || stretch.target - gap.start >= RANGE_BYTES) return true;
     return this.needed(stretch);
-  }
-
-  /**
-   * True when a waiting read needs bytes no request covers and none of the stretch's ranges planned
-   * since the latest seek is in flight. Its count can then be held up by ranges from before the
-   * seek, which may never end, and by the ranges landed past them; one more range moves it on.
-   */
-  private stuck(stretch: Stretch): boolean {
-    const moving = this.entries.some(
-      (entry) => entry.stretch === stretch && entry.inFlight && entry.seek === this.seeks,
-    );
-    return !moving && this.needed(stretch, true);
-  }
-
-  /** The stretch's own ranges in flight or landed ahead of a byte it still misses. */
-  private own(stretch: Stretch): number {
-    let own = 0;
-    for (const entry of this.entries) {
-      if (entry.stretch === stretch && (entry.inFlight || entry.start >= stretch.delivered)) own++;
-    }
-    return own;
   }
 
   /** Starts the stretch's next range at its first missing byte. */
@@ -689,10 +666,10 @@ export class RangeReader {
   }
 
   /**
-   * An entry ahead of its stretch's next missing byte and below its target is read-ahead its
-   * stretch will reach; an entry that overlaps the read-ahead past a read position, from the
-   * position to `floorEnd` of it, is read-ahead its reader will reach; and an entry a waiting
-   * stream still needs would have to be fetched again.
+   * An entry ahead of its stretch's next missing byte and furthest read and below its target is
+   * read-ahead its stretch will reach; an entry that overlaps the read-ahead past a read position,
+   * from the position to `floorEnd` of it, is read-ahead its reader will reach; and an entry a
+   * waiting stream still needs would have to be fetched again.
    *
    * After a seek the video pump starts at the keyframe before the position, up to a keyframe
    * interval behind the audio pump, and reads bytes the audio pump has passed. A stretch's `read`
@@ -710,7 +687,7 @@ export class RangeReader {
    */
   private evictable(entry: Entry): boolean {
     const stretch = entry.stretch;
-    if (!stretch.retired && entry.start >= stretch.delivered && entry.start < stretch.target) {
+    if (!stretch.retired && ahead(entry) && entry.start < stretch.target) {
       return false;
     }
     for (const position of this.positions) {

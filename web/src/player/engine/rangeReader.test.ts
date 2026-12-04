@@ -201,7 +201,7 @@ describe("RangeReader reads", () => {
     }
   });
 
-  it("holds at most 4 of a stretch's own ranges, delivered or not", async () => {
+  it("holds at most 4 of a stretch's own ranges past its furthest read, delivered or not", async () => {
     const server = new FakeServer(pattern(SIZE));
     server.fault = (request) =>
       !isProbe(request) && mediaIndex(server, request) === 0 ? { kind: "holdBody" } : undefined;
@@ -209,11 +209,13 @@ describe("RangeReader reads", () => {
     const reading = readBytes(reader, 0, 20 * MIB);
     reading.catch(() => undefined);
     try {
-      // The head's size answer lets stripes start; its body is held, so nothing after the first
-      // four ranges (the head and three stripes) may start. The probe completed too.
-      await vi.waitFor(() => expect(server.completed).toBe(1 + 3));
+      // The head's size answer lets stripes start; its body is held. The read's own bytes past
+      // the head (16 to 20 MiB) land and count no longer, so after them only three ranges past the
+      // read may start, beside the head. The probe completed too.
+      await vi.waitFor(() => expect(server.completed).toBe(1 + 5));
       for (let i = 0; i < 5; i++) await tick();
-      expect(media(server).length).toBe(4);
+      expect(media(server).length).toBe(6);
+      expect(media(server).at(-1)?.start).toBe(24 * MIB);
       server.releaseHeld();
       expect(same(await reading, server.bytes.subarray(0, 20 * MIB))).toBe(true);
     } finally {
@@ -251,7 +253,7 @@ describe("RangeReader reads", () => {
       !isProbe(request) && mediaIndex(server, request) === 0 ? { kind: "holdBody" } : undefined;
     const { reader } = await opened(server);
     const reading = readBytes(reader, 0, 20 * MIB).catch(() => undefined);
-    await vi.waitFor(() => expect(media(server).length).toBe(4));
+    await vi.waitFor(() => expect(media(server).length).toBeGreaterThanOrEqual(4));
     reader.dispose();
     await reading;
     await vi.waitFor(() => expect(server.inFlight).toBe(0));
