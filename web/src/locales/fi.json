@@ -59270,6 +59270,18 @@
       "value": "Repositorio poistettu"
     }
   ],
+  "web.admin.plugins.hooks.plugins.repository.testFailed": [
+    {
+      "type": 0,
+      "value": "Repositorion yhteyden testaaminen epäonnistui."
+    }
+  ],
+  "web.admin.plugins.hooks.plugins.repository.testSelectProfile": [
+    {
+      "type": 0,
+      "value": "Valitse ylläpitäjän profiili ennen repositorion testaamista."
+    }
+  ],
   "web.admin.plugins.hooks.plugins.repository.updateSelectProfile": [
     {
       "type": 0,
@@ -59770,16 +59782,134 @@
       "value": "Lisää repositorio"
     }
   ],
+  "web.admin.plugins.repositories.addTitle": [
+    {
+      "type": 0,
+      "value": "Lisää laajennusrepositorio"
+    }
+  ],
+  "web.admin.plugins.repositories.authConfiguredBadge": [
+    {
+      "type": 0,
+      "value": "Todennettu"
+    }
+  ],
+  "web.admin.plugins.repositories.authHintCatalog": [
+    {
+      "type": 0,
+      "value": "Lähetetään repositorion palvelimelle Authorization: Bearer -otsakkeena."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintForgejoGitea": [
+    {
+      "type": 0,
+      "value": "Käytä Forgejo- tai Gitea-käyttöoikeustunnusta, jonka laajuus on read:repository."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGithub": [
+    {
+      "type": 0,
+      "value": "Käytä GitHubin hienojakoista henkilökohtaista käyttöoikeustunnusta (fine-grained personal access token), jolla on oikeus Contents: Read-only."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGitlab": [
+    {
+      "type": 0,
+      "value": "Käytä GitLabin projekti-, ryhmä- tai henkilökohtaista käyttöoikeustunnusta (Project, Group tai Personal Access Token), jolla on Reporter-rooli ja read_api-laajuus (Deploy Token -tunnukset eivät tue Releases-rajapintaa)."
+    }
+  ],
+  "web.admin.plugins.repositories.authPasswordLabel": [
+    {
+      "type": 0,
+      "value": "Salasana tai tunnus"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenHostChangedHint": [
+    {
+      "type": 0,
+      "value": "Repositorion palvelin muuttui. Tallenna antamalla tunnistetiedot uudelleen."
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenKeepPlaceholder": [
+    {
+      "type": 0,
+      "value": "Säilytä tallennetut tunnistetiedot jättämällä tyhjäksi"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenLabel": [
+    {
+      "type": 0,
+      "value": "Käyttöoikeustunnus"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeBasic": [
+    {
+      "type": 0,
+      "value": "HTTP Basic"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeLabel": [
+    {
+      "type": 0,
+      "value": "Todennus"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeNone": [
+    {
+      "type": 0,
+      "value": "Ei mitään (julkinen)"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeToken": [
+    {
+      "type": 0,
+      "value": "Käyttöoikeustunnus"
+    }
+  ],
+  "web.admin.plugins.repositories.authUsernameLabel": [
+    {
+      "type": 0,
+      "value": "Käyttäjänimi"
+    }
+  ],
   "web.admin.plugins.repositories.description": [
     {
       "type": 0,
       "value": "Paikat, joista Silo löytää laajennukset."
     }
   ],
+  "web.admin.plugins.repositories.dialogDescription": [
+    {
+      "type": 0,
+      "value": "Lisää Silo-luettelon indeksin URL-osoite tai suora GitHub-, GitLab-, Forgejo- tai Gitea-laajennusrepositorio automaattisia päivityksiä varten."
+    }
+  ],
   "web.admin.plugins.repositories.disable": [
     {
       "type": 0,
       "value": "Poista käytöstä"
+    }
+  ],
+  "web.admin.plugins.repositories.edit": [
+    {
+      "type": 0,
+      "value": "Muokkaa"
+    }
+  ],
+  "web.admin.plugins.repositories.editNamed": [
+    {
+      "type": 0,
+      "value": "Muokkaa repositoriota "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.plugins.repositories.editTitle": [
+    {
+      "type": 0,
+      "value": "Muokkaa laajennusrepositoriota"
     }
   ],
   "web.admin.plugins.repositories.empty": [
@@ -59792,6 +59922,12 @@
     {
       "type": 0,
       "value": "Ota käyttöön"
+    }
+  ],
+  "web.admin.plugins.repositories.forgeHint": [
+    {
+      "type": 0,
+      "value": "Silo lukee julkaisuja, jotka sisältävät alustakohtaiset binaarit (esimerkiksi plugin-linux-amd64), tiedoston checksums.txt ja tiedoston manifest.json (julkaisun liitteenä tai repositoriossa julkaisun tagin kohdalla)."
     }
   ],
   "web.admin.plugins.repositories.heading": [
@@ -59828,10 +59964,58 @@
       "value": "name"
     }
   ],
+  "web.admin.plugins.repositories.sourceTypeCatalog": [
+    {
+      "type": 0,
+      "value": "Luettelon indeksi (JSON)"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeForgejo": [
+    {
+      "type": 0,
+      "value": "Forgejo-repositorio"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitea": [
+    {
+      "type": 0,
+      "value": "Gitea-repositorio"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGithub": [
+    {
+      "type": 0,
+      "value": "GitHub-repositorio"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitlab": [
+    {
+      "type": 0,
+      "value": "GitLab-repositorio"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeLabel": [
+    {
+      "type": 0,
+      "value": "Lähteen tyyppi"
+    }
+  ],
   "web.admin.plugins.repositories.submit": [
     {
       "type": 0,
       "value": "Lisää"
+    }
+  ],
+  "web.admin.plugins.repositories.testConnection": [
+    {
+      "type": 0,
+      "value": "Testaa yhteys"
+    }
+  ],
+  "web.admin.plugins.repositories.testingConnection": [
+    {
+      "type": 0,
+      "value": "Testataan…"
     }
   ],
   "web.admin.plugins.repositories.url": [
