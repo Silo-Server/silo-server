@@ -654,10 +654,10 @@ func (r *RecentTVRepository) listNewestBounded(ctx context.Context, q RecentTVQu
 	return nil, false, nil
 }
 
-// recentTVNewestLookback is how far before a ListNewest window's cutoff the
-// window reads arrivals. An event reaching the cutoff is grouped from those
-// rows when it starts at least recentTVArrivalGap after the lookback begins;
-// only a show whose event may start earlier reads its whole history.
+// recentTVNewestLookback is how far before its cutoff a ListNewest window
+// reads arrivals (see buildRecentTVNewestQuery). It must exceed
+// recentTVArrivalGap; a day settles all but day-long import chains while
+// keeping a window's read to a day of the library's arrivals.
 const recentTVNewestLookback = 24 * time.Hour
 
 // buildRecentTVNewestQuery renders one ListNewest window: unique targets whose
@@ -665,22 +665,21 @@ const recentTVNewestLookback = 24 * time.Hour
 // the shows active since cutoff.
 func buildRecentTVNewestQuery(q RecentTVQuery, cutoff time.Time) (string, []any) {
 	c := buildRecentTVConditions(q)
-	lookbackStart := cutoff.Add(-recentTVNewestLookback)
-	args := append(c.args, cutoff, q.Limit+1, 0, lookbackStart, lookbackStart.Add(recentTVArrivalGap))
+	args := append(c.args, cutoff, q.Limit+1, 0)
 	cutoffIdx, limitIdx, offsetIdx := c.argIdx, c.argIdx+1, c.argIdx+2
-	lookbackIdx, settledIdx := c.argIdx+3, c.argIdx+4
+	lookbackStart := fmt.Sprintf("$%d::timestamptz - interval '%d seconds'", cutoffIdx, int64(recentTVNewestLookback/time.Second))
 	// DISTINCT runs once over the few index rows past the cutoff. Shows the
 	// caller cannot see are skipped here, not after grouping, so a restricted
 	// profile's windows stay as cheap as an open one's.
 	//
-	// recent reads those shows' arrivals since lookbackStart through the
+	// recent reads those shows' arrivals since the lookback start through the
 	// library's arrival-time index, so a show with years of episodes costs
-	// only its latest ones. Grouping rows that begin at lookbackStart gives
-	// every event the full history gives, except that the first event may be
-	// cut short: an event is exact when it starts at least recentTVArrivalGap
-	// after lookbackStart, because an earlier arrival within the gap would
-	// then also be read. A show whose event reaching the cutoff starts sooner
-	// (an import chain running for a day) reads its whole history instead.
+	// only its latest ones. Grouping them gives every event the full history
+	// gives, except that the first event may be cut short: an event is exact
+	// when it starts at least recentTVArrivalGap after the lookback start,
+	// because an earlier arrival within the gap would then also be read. A
+	// show whose event reaching the cutoff starts sooner (an import chain
+	// running for a day) reads its whole history instead.
 	arrivalRows := fmt.Sprintf(`WITH active AS MATERIALIZED (
 			SELECT DISTINCT e.series_id
 			FROM episode_libraries el
@@ -690,19 +689,12 @@ func buildRecentTVNewestQuery(q RecentTVQuery, cutoff time.Time) (string, []any)
 			  AND el.first_seen_at >= $%[2]d
 			  AND %[3]s
 		),
-		recent AS MATERIALIZED (
-			SELECT e.series_id, el.episode_id, el.first_seen_at
-			FROM episode_libraries el
-			JOIN episodes e ON e.content_id = el.episode_id
-			WHERE el.first_seen_at >= $%[4]d
-			  AND e.series_id IN (SELECT series_id FROM active)
-			  AND %[1]s
-		),
+		recent AS MATERIALIZED (%[4]s),
 		unsettled AS MATERIALIZED (
 			SELECT DISTINCT series_id
-			FROM (%[6]s) recent_events
+			FROM (%[5]s) recent_events
 			WHERE first_seen_at >= $%[2]d
-			  AND event_start < $%[5]d
+			  AND event_start < %[6]s + interval '%[7]d seconds'
 		)
 		SELECT series_id, episode_id, first_seen_at
 		FROM recent
@@ -716,8 +708,9 @@ func buildRecentTVNewestQuery(q RecentTVQuery, cutoff time.Time) (string, []any)
 			JOIN episode_libraries el ON el.episode_id = e.content_id
 			WHERE e.series_id = unsettled.series_id
 			  AND %[1]s
-		) history`, c.episodeRows, cutoffIdx, c.eventWhere, lookbackIdx, settledIdx,
-		recentTVArrivalEventsSQL("SELECT * FROM recent"))
+		) history`, c.episodeRows, cutoffIdx, c.eventWhere,
+		recentTVArrivalRowsSQL("el.first_seen_at >= "+lookbackStart+"\n\t\t\t  AND e.series_id IN (SELECT series_id FROM active)\n\t\t\t  AND "+c.episodeRows),
+		recentTVArrivalEventsSQL("SELECT * FROM recent"), lookbackStart, int64(recentTVArrivalGap/time.Second))
 	recentSeries := fmt.Sprintf(`%s
 		  AND mi.content_id IN (
 			SELECT mil_recent.content_id

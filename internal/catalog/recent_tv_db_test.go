@@ -6,13 +6,10 @@ import (
 	"fmt"
 	"os"
 	"reflect"
-	"slices"
-	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -89,27 +86,6 @@ func TestRecentTVListNewestRoundTrips(t *testing.T) {
 	}
 }
 
-// recentTVWindowCapture keeps the last ListNewest window statement, which
-// rides in a batch with the JIT guard.
-type recentTVWindowCapture struct {
-	query string
-	args  []any
-}
-
-func (*recentTVWindowCapture) TraceQueryStart(ctx context.Context, _ *pgx.Conn, _ pgx.TraceQueryStartData) context.Context {
-	return ctx
-}
-func (*recentTVWindowCapture) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
-func (*recentTVWindowCapture) TraceBatchStart(ctx context.Context, _ *pgx.Conn, _ pgx.TraceBatchStartData) context.Context {
-	return ctx
-}
-func (c *recentTVWindowCapture) TraceBatchQuery(_ context.Context, _ *pgx.Conn, data pgx.TraceBatchQueryData) {
-	if strings.Contains(data.SQL, "raw_event_keys") {
-		c.query, c.args = data.SQL, slices.Clone(data.Args)
-	}
-}
-func (*recentTVWindowCapture) TraceBatchEnd(context.Context, *pgx.Conn, pgx.TraceBatchEndData) {}
-
 // A window reads the arrivals near its cutoff, not every episode of each show
 // that has one: a daily show's years of history cost nothing when it gets a
 // new episode. Its targets still match the full query for every window, also
@@ -120,13 +96,7 @@ func TestRecentTVListNewestReadsRecentArrivalsOnly(t *testing.T) {
 		t.Skip("SILO_TEST_DATABASE_URL is not set")
 	}
 	ctx := t.Context()
-	cfg, err := pgxpool.ParseConfig(dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	capture := &recentTVWindowCapture{}
-	cfg.ConnConfig.Tracer = capture
-	pool, err := pgxpool.NewWithConfig(ctx, cfg)
+	pool, err := pgxpool.New(ctx, dsn)
 	if err != nil {
 		t.Fatalf("connect test database: %v", err)
 	}
@@ -183,15 +153,10 @@ func TestRecentTVListNewestReadsRecentArrivalsOnly(t *testing.T) {
 		}
 	}
 
-	capture.query = ""
-	if _, _, err := repo.ListNewest(ctx, RecentTVQuery{LibraryIDs: []int{folder}, Limit: 2}); err != nil {
-		t.Fatal(err)
-	}
-	if capture.query == "" {
-		t.Fatal("ListNewest sent no window statement")
-	}
+	// A window whose cutoff, 90 minutes ago, has the daily show active.
+	query, args := buildRecentTVNewestQuery(RecentTVQuery{LibraryIDs: []int{folder}, Limit: 2}, now.Add(-90*time.Minute))
 	var raw []byte
-	if err := pool.QueryRow(ctx, "EXPLAIN (ANALYZE, FORMAT JSON) "+capture.query, capture.args...).Scan(&raw); err != nil {
+	if err := pool.QueryRow(ctx, "EXPLAIN (ANALYZE, FORMAT JSON) "+query, args...).Scan(&raw); err != nil {
 		t.Fatal(err)
 	}
 	var plans []struct {
@@ -207,7 +172,7 @@ func TestRecentTVListNewestReadsRecentArrivalsOnly(t *testing.T) {
 		t.Fatalf("no raw_event_keys step in the plan\n%s", raw)
 	}
 	if grouped := events.Children[0].Rows; grouped > 100 {
-		t.Fatalf("the limit-2 window grouped %.0f arrivals, want at most 100: it should not read the daily show's history\n%s", grouped, raw)
+		t.Fatalf("the window grouped %.0f arrivals, want at most 100: it should not read the daily show's history\n%s", grouped, raw)
 	}
 }
 
