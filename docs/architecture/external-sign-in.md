@@ -175,6 +175,159 @@ it carries over. Linking flows take no fence: they never apply an answer to
 an identity that is already linked. Two sign-ins of one account are not
 ordered against each other.
 
+## Access groups from provider groups
+
+A sign-in provider whose plugin reports group membership can set the access
+group of the accounts it signs in. The plugin declares it with the
+`group_membership` capability metadata key and answers `AuthenticateResponse`
+with `group_membership` (silo-plugin-sdk `docs/auth-provider.md`, "Group
+membership"). Unset means the plugin couldn't establish the membership this
+time. A present, empty list means the person is in no group. Each group has a
+stable `id` that the server compares byte for byte: an OIDC claim value as
+sent, or a canonical LDAP DN. `source` fingerprints the namespace the ids come
+from. A list holding a group without an id counts as unset.
+
+**Mapping.** Each installation has at most one mapping
+(`plugin_auth_group_mappings`): a state (`off`, `on`, `releasing`), a required
+fallback access group, the `source` its rules were written for, and ordered
+rules (`plugin_auth_group_rules`, provider group id to access group). The
+first rule whose group the person is in picks the access group. No match, a
+membership that is unknown, or one older than `auth.refresh_token_expiry`
+(the absolute session age) gives the fallback group, the floor every rule
+grants upward from. A membership from the provider's current `source` (its
+latest answer) that differs from the mapping's leaves every account where it
+is until an administrator saves the mapping with the new source, while that
+membership is within the session age; an account the provider creates
+meanwhile gets the fallback group. A recorded membership from an older
+source counts as unknown. A mapping saved before any
+membership was seen has an empty `source`, and the first answer with a
+membership binds it to that answer's source. A mapping assigns only while it is `on` and the installation is
+the enabled primary (not network) sign-in provider. It can't be saved for a
+plugin that doesn't declare the capability, and it can't be turned on while
+the provider is off.
+
+**Ownership.** `users.access_group_pinned` says an administrator owns the
+account's group, so the rules leave it alone. Every account that existed at
+the migration, and every account an administrator, an invitation or a
+restore creates, starts pinned; an account a sign-in provider creates starts
+unpinned. An administrator's edit pins an account only when it actually
+changes the group. Admins are
+never placed. A pinned account is handed to the rules explicitly: adoption
+from the mapping, or unpinning on the account page.
+
+**Applying.** The rules run after the role sync at every sign-in, at account
+creation, and at every re-check answer whatever its status, so a lapsed
+membership drops the account even when the provider stops answering. A
+refusal on re-check (`DISABLED`, `NOT_FOUND`, `NOT_PERMITTED`) moves the
+account to the fallback group at once (audit reason `refused`) and clears its
+recorded membership in the same savepoint as the revocation. The provider no
+longer vouches for the person, and an account that can also sign in with a
+password would otherwise keep a provider-granted tier until the membership
+aged out; with the membership cleared, no later `UNAVAILABLE` answer or sweep
+restores it. `UNAVAILABLE` and `UNSUPPORTED` answers leave the recorded
+membership to age. The
+membership in the answer is recorded on the identity
+(`plugin_auth_identities.group_membership`, `_source`, `_seen_at`) under the
+same answer fence as the role (`group_membership_seq`), so an older answer
+never replaces a newer one. A re-check of a provider-managed account sends
+`group_membership_required`, and the plugin answers `UNSUPPORTED` or
+`UNAVAILABLE` rather than `ACTIVE` without groups. Lock order in sign-ins
+and re-checks: the subject lock, then `access_groups` in SHARE mode, then the
+account row, then the mapping row FOR SHARE (a mapping save takes it FOR
+UPDATE). Every writer of an account's group, administrator edits and
+access-group writes included, takes the `access_groups` lock before the
+account row; one that locked the account row first could deadlock with a
+provider flow waiting for that row. The group write runs in its own savepoint. If it fails, the account is marked
+`access_group_assignment_pending` and the sign-in or re-check still commits.
+While the mapping assigns, the provider creates an account directly in the
+fallback group, so a first sync that fails leaves it there, not in the server
+default. That read takes no lock; the sync re-reads the mapping FOR SHARE, and
+if the rules stopped assigning in between (turned off, or the provider
+disabled) it moves the new account to the mapping's current fallback group,
+where the release, which could not see the uncommitted account, puts every
+other one. A new account also gets the fallback group when the rules can't
+place it because the provider's group source changed, even if the rules were
+turned on after that read.
+A change bumps the account's access policy revision, is audited, and notifies
+per-account caches after commit.
+
+**Scheduled pass.** The hourly re-check also asks about provider-managed
+identities that have no session, then sweeps without asking the provider. The
+sweep moves to the fallback group any managed account whose membership is
+missing or older than `auth.refresh_token_expiry`, retries pending changes,
+and finishes interrupted releases. Saving a mapping that is on, adopting an
+account, or unpinning one applies the rules at once to accounts with a
+recorded membership, and clears `last_checked_at` so the next pass asks the
+provider about the rest. The pass doesn't re-check an account that can also
+sign in with a password and whose provider answered `UNSUPPORTED`; it gets its
+group at its next sign-in through the provider. The `last_checked_at` clear
+commits in the transaction that saves the mapping, unpins the account or
+adopts it, so an interruption after that commit can't drop the request; the
+immediate application from recorded membership runs after the commit. A save
+clears it before it takes the mapping row, because a sign-in holds its
+identity row when it takes that row. The same transaction marks the accounts
+with a recorded membership `access_group_assignment_pending`, account rows
+before identity rows, so if the process stops before the application the next
+sweep places them. An account whose placement fails stays pending and the
+others are still placed. The save succeeds, since its rules are stored, and
+logs the failure; adopting or unpinning returns it. The sweep retries the
+account and counts each failure in `group_sweep_failed`.
+
+**Release.** Turning the mapping off, disabling the provider's sign-in
+binding, or disabling the installation releases the mapping. The disables
+release after their change commits, so a refused change moves nobody and a
+concurrent save, which needs an active provider, can't turn the rules back on.
+A binding write that leaves the installation an enabled primary provider
+(saving another, disabled binding) releases nothing. The mapping goes to `releasing`, so nothing assigns from it and saves that
+turn it on are refused. Each unpinned account linked to the installation then
+moves to the fallback group in its own short transaction, and the mapping
+goes to `off`. The delete of an uninstall removes the identities, so when the
+mapping is on or releasing, the uninstall first disables the installation the
+way a disable does (the sign-in guard refuses removing the last provider
+before any account moves), then releases, then deletes. The delete refuses
+with "try again" if a save turned the rules back on in between; it reads the
+mapping under the installation row lock a save also takes. A failed release
+stops the uninstall with the installation disabled, and the sweep finishes
+the release. A release a crash interrupts is resumed by the next
+release or finished by the sweep, and a releasing mapping makes the hourly
+pass run. A mapping still `on` whose provider is no longer an enabled
+primary sign-in provider, because a path that doesn't release (declarative
+provisioning) or a failed release left it so, is released the same way by
+the sweep. Turning a released mapping off takes the mapping row first and
+decides in a later statement, so a placement that held the row, or a provider
+turned back on before that statement, keeps the rules on. Unlinking an account's identity at
+a mapped provider moves that account to the fallback group the same way;
+unlinking it at a provider with no mapping, or one that is off, releases
+nothing and hands nothing over. An account that another installation's mapping assigns (on, with its
+provider active) through an identity linked to it gets that mapping's group
+instead of the fallback (that mapping's fallback group while it waits for a
+source change to be confirmed), so the release of a provider switched away
+from can't undo a placement by the one that replaced it or leave a tier the
+new rules don't grant. When that placement fails, the account stays pending
+for that mapping's sweep and isn't counted as released: a direct release
+returns the error and the mapping stays `releasing`, and the sweep doesn't
+turn it off in that run. An unlink moves such an account to the fallback
+group instead, since nothing revisits the unlinked provider. Pinned accounts
+keep their group throughout.
+
+**Lifecycle.** Deleting an access group that a mapping uses as a rule target
+or fallback is refused, naming the plugin (409). A backup restore carries the
+mappings and rules but turns every mapping off, lists them in the restore
+report, and clears the carried membership snapshots. An account pinned on the
+live server stays pinned (a stricter flag). An administrator turns
+each mapping back on after checking it. Until then, unpinned accounts keep the
+groups the backup recorded, and uninstalling the provider while its mapping is
+off leaves them there; to move them to the fallback group first, an
+administrator turns the mapping on and then off, which releases it. Rolling the migration back first moves
+every unpinned user account linked to an installation whose mapping is `on`
+or `releasing` to that mapping's fallback group, so no provider-granted group
+outlives the tables that track it. The exception is a mapping a restore turned
+off: the rollback skips it, so accounts restored with provider-granted groups
+keep them unless an administrator turns that mapping on and then off first, as
+above. Declarative provisioning doesn't
+manage mappings; a provisioning pass that disables a binding leaves the
+release to the hourly sweep.
+
 ## Local-password policy
 
 - `auth.local_password_login` (default on) is the server-wide switch. Off,
@@ -985,6 +1138,11 @@ Link, unlink, account creation, role change and skipped demotion are written
 to the operational log with `component=auth` and an `audit_event` attribute
 (`identity_linked`, `identity_unlinked`, `identity_link_started`,
 `account_created`, `role_changed`, `role_change_skipped`, `recheck_revoked`,
-`recheck_credentials_revoked`),
+`recheck_credentials_revoked`, `access_group_changed`,
+`access_group_pin_changed`, `group_mapping_changed`),
 with the installation, account and, for administrator actions, the acting
 account. A role change from a re-check carries `method=recheck`.
+`access_group_changed` carries the old and new group, the matching rule (0
+for the fallback), `reason` (`rule`, `no_match`, `unknown`, `stale`,
+`unlinked`, `provider_released`) and `method` (`sign_in`, `recheck`,
+`sweep`).
