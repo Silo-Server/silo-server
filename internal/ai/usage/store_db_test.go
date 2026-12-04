@@ -78,6 +78,27 @@ func TestUsageStoreSumsRequestsIntoDailyReportDB(t *testing.T) {
 		t.Fatalf("TrackingSince = %v, %v; want 2026-11-30", since, err)
 	}
 
+	// The migration's apply time is stored in the server's own timezone:
+	// 08:00 on Jan 1 in Tokyo is still Dec 31 in UTC.
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	if _, err := tx.Exec(ctx, `SET LOCAL TimeZone = 'Asia/Tokyo'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO public.goose_db_version (version_id, is_applied, tstamp) VALUES ($1, true, '2020-01-01 08:00')`, trackingMigration); err != nil {
+		t.Fatal(err)
+	}
+	since, err = TrackingSince(ctx, tx)
+	if err != nil || since == nil || since.Format(time.DateOnly) != "2019-12-31" {
+		t.Fatalf("TrackingSince in Tokyo = %v, %v; want 2019-12-31", since, err)
+	}
+	if err := tx.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+
 	report, err := Read(ctx, pool, "2026-12-01", "2026-12-01")
 	if err != nil {
 		t.Fatal(err)

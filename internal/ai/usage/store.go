@@ -76,13 +76,15 @@ const trackingMigration = 20261203132749
 
 // TrackingSince returns the first UTC day usage was recorded: the day the
 // server started counting, or an earlier day a restored backup holds. Nil
-// only when neither is known.
+// only when neither is known. goose_db_version.tstamp is a timestamp without
+// time zone written by now() in the session's TimeZone, so it is read back in
+// that zone before taking its UTC day.
 func TrackingSince(ctx context.Context, db Querier) (*time.Time, error) {
 	var day *time.Time
 	if err := db.QueryRow(ctx, `
 		SELECT least(
 			(SELECT min(day) FROM ai_usage_daily),
-			(SELECT min(tstamp AT TIME ZONE 'UTC')::date FROM public.goose_db_version WHERE version_id = $1 AND is_applied))`,
+			(SELECT min((tstamp::timestamptz AT TIME ZONE 'UTC')::date) FROM public.goose_db_version WHERE version_id = $1 AND is_applied))`,
 		trackingMigration).Scan(&day); err != nil {
 		return nil, fmt.Errorf("reading first AI usage day: %w", err)
 	}
