@@ -72,6 +72,11 @@ function answerMarkers() {
     fileMarkers(call.path.split("/").pop() ?? "", 5),
   );
   v2Recorder.answer("GET /api/v2/admin/markers/files/{fileId}/history", { history: [] });
+  v2Recorder.answer("GET /api/v2/markers/capabilities", {
+    state: "available",
+    allowed: true,
+    manual_reset: true,
+  });
 }
 
 function renderEditor(props: Partial<Parameters<typeof MarkerEditor>[0]> = {}) {
@@ -227,6 +232,18 @@ describe("MarkerEditor", () => {
     renderEditor({ versions: [hd], defaultFileId: hd.file_id });
 
     expect(await screen.findByLabelText("Intro start")).toHaveValue("");
+    expect(screen.queryByRole("button", { name: "Use automatic markers" })).toBeNull();
+  });
+
+  it("offers no automatic markers on a server that cannot reset them", async () => {
+    answerMarkers();
+    v2Recorder.answer("GET /api/v2/markers/capabilities", () => {
+      throw new Error("not found");
+    });
+    renderEditor({ versions: [hd], defaultFileId: hd.file_id });
+
+    expect(await screen.findByLabelText("Intro start")).toHaveValue("1:00");
+    await act(async () => {});
     expect(screen.queryByRole("button", { name: "Use automatic markers" })).toBeNull();
   });
 

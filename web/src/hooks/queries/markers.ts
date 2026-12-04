@@ -11,6 +11,7 @@ import {
   setFileMarkers,
   setItemMarkers,
 } from "@/api/v2/markers";
+import { v2 } from "@/api/v2/request";
 import { adminKeys, itemKeys } from "@/hooks/queries/keys";
 
 /** Loads the markers + provenance for a catalog item's primary file. */
@@ -80,16 +81,35 @@ export function useSetFileMarkers(itemId: string) {
 }
 
 /**
+ * Reads which marker edits this server supports. The web bundle can be newer
+ * than the server answering, so callers gate newer actions on it and treat a
+ * failed read as "not supported".
+ */
+export function useMarkerCapabilities(enabled = true) {
+  return useQuery({
+    queryKey: adminKeys.markerEditCapabilities(),
+    queryFn: ({ signal }) => v2("GET /api/v2/markers/capabilities", { signal }),
+    staleTime: 5 * 60_000,
+    retry: false,
+    enabled,
+  });
+}
+
+/**
  * Hands one file's manually set or removed markers back to automatic
- * detection. The server then refreshes the item's markers in the background.
+ * detection. The server then refreshes the item's markers in the background,
+ * so the response is only a snapshot: drop the cached reads instead of
+ * storing it, and the next read fetches whatever the refresh placed.
  */
 export function useResetFileMarkers(itemId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (fileId: number) => resetFileMarkers(fileId),
-    onSuccess: (data) => {
+    onSuccess: () => {
       toast.success(t("web.common.toast.markers.reset"));
-      storeFileMarkers(queryClient, itemId, data);
+      // The item prefix covers the item read and every file read under it.
+      void queryClient.invalidateQueries({ queryKey: itemKeys.markers(itemId) });
+      invalidateItemMarkerViews(queryClient, itemId);
     },
     onError: (error: unknown) => {
       toast.error(
@@ -112,12 +132,6 @@ export function useFileMarkerHistory(
   });
 }
 
-/**
- * Detail/watch responses embed markers, and the history lists every save, so
- * refresh them after a save. Invalidate by the item-scoped prefix (without the
- * trailing libraryId/fileId discriminators) so every cached variant is
- * refreshed. The marker history root covers the item and file histories.
- */
 /** Stores one file's markers as a write returned them. */
 function storeFileMarkers(queryClient: QueryClient, itemId: string, data: FileMarkersResponse) {
   queryClient.setQueryData(itemKeys.fileMarkers(itemId, data.file_id), data);
@@ -127,6 +141,12 @@ function storeFileMarkers(queryClient: QueryClient, itemId: string, data: FileMa
   invalidateItemMarkerViews(queryClient, itemId);
 }
 
+/**
+ * Detail/watch responses embed markers, and the history lists every save, so
+ * refresh them after a save. Invalidate by the item-scoped prefix (without the
+ * trailing libraryId/fileId discriminators) so every cached variant is
+ * refreshed. The marker history root covers the item and file histories.
+ */
 function invalidateItemMarkerViews(queryClient: QueryClient, itemId: string) {
   void queryClient.invalidateQueries({ queryKey: ["items", "detail", itemId] });
   void queryClient.invalidateQueries({ queryKey: ["items", "watchDetail", itemId] });
