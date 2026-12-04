@@ -63185,6 +63185,30 @@
       "value": "Filtr: jeden tytuł"
     }
   ],
+  "web.admin.issues.relay.canceled": [
+    {
+      "type": 0,
+      "value": "Nie wysłano do trackera"
+    }
+  ],
+  "web.admin.issues.relay.failed": [
+    {
+      "type": 0,
+      "value": "Brak potwierdzenia z trackera"
+    }
+  ],
+  "web.admin.issues.relay.pending": [
+    {
+      "type": 0,
+      "value": "Wysyłanie do trackera"
+    }
+  ],
+  "web.admin.issues.relay.sent": [
+    {
+      "type": 0,
+      "value": "Wysłano do trackera"
+    }
+  ],
   "web.admin.issues.reply.everyone": [
     {
       "type": 0,
@@ -64233,6 +64257,20 @@
       "value": "Zapisano"
     }
   ],
+  "web.admin.issues.trackers.editor.categoriesNote": [
+    {
+      "type": 0,
+      "value": "Ten tracker przyjmuje problemy z kategorii: "
+    },
+    {
+      "type": 1,
+      "value": "categories"
+    },
+    {
+      "type": 0,
+      "value": ". Pozostałe problemy zostają na tym serwerze."
+    }
+  ],
   "web.admin.issues.trackers.editor.description": [
     {
       "type": 0,
@@ -64301,6 +64339,18 @@
       "value": "Nazwa"
     }
   ],
+  "web.admin.issues.trackers.editor.relayComments": [
+    {
+      "type": 0,
+      "value": "Udostępniaj komentarze trackerowi"
+    }
+  ],
+  "web.admin.issues.trackers.editor.relayCommentsDescription": [
+    {
+      "type": 0,
+      "value": "Wysyłaj do trackera także komentarze osób zgłaszających, treść zgłoszeń dołączanych do problemu, który już w nim jest, oraz twoje odpowiedzi do wszystkich osób zgłaszających. Odpowiedzi do jednej osoby zgłaszającej pozostają tutaj. Osoby zgłaszające są informowane, dokąd trafia to, co piszą."
+    }
+  ],
   "web.admin.issues.trackers.editor.requestServer": [
     {
       "type": 0,
@@ -64335,6 +64385,18 @@
     {
       "type": 0,
       "value": "Zapisywanie…"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessages": [
+    {
+      "type": 0,
+      "value": "Pokazuj osobom zgłaszającym wiadomości z trackera"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessagesDescription": [
+    {
+      "type": 0,
+      "value": "Osoby zgłaszające widzą skierowane do nich wiadomości z trackera jako odpowiedź od administratorów. Ty zawsze widzisz wszystkie wiadomości."
     }
   ],
   "web.admin.issues.trackers.editor.url": [
@@ -89510,18 +89572,6 @@
     {
       "type": 0,
       "value": "Funkcja eksperymentalna. Tworzy pełną playlistę kopiowanego wideo od razu na podstawie klatek kluczowych zamiast rozszerzać ją w trakcie odtwarzania. Pomaga zapobiegać zawieszaniu się Safari podczas odtwarzania; przewinięcie daleko do przodu uruchamia kopiowanie od tego miejsca."
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTS": [
-    {
-      "type": 0,
-      "value": "Pełne playlisty dla kopiowanego wideo w MPEG-TS"
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTSDescription": [
-    {
-      "type": 0,
-      "value": "Eksperymentalne. To samo dla wideo, które Silo kopiuje do formatu MPEG-TS, odtwarzanego przez aplikację Roku. Urządzenie Roku zaczyna wtedy odtwarzanie od początku, a nie kilka sekund później."
     }
   ],
   "web.admin.settings.playback.transcoding.dir": [
@@ -149838,6 +149888,12 @@
     {
       "type": 0,
       "value": "Wyślij komentarz"
+    }
+  ],
+  "web.issues.detail.commentSharedWithTracker": [
+    {
+      "type": 0,
+      "value": "Komentarze trafiają też do trackera problemów, którego używają administratorzy twojego serwera."
     }
   ],
   "web.issues.detail.dismissedAt": [

@@ -45630,6 +45630,30 @@
       "value": "กรองเฉพาะหนึ่งรายการ"
     }
   ],
+  "web.admin.issues.relay.canceled": [
+    {
+      "type": 0,
+      "value": "ไม่ได้ส่งไปยังตัวติดตาม"
+    }
+  ],
+  "web.admin.issues.relay.failed": [
+    {
+      "type": 0,
+      "value": "ตัวติดตามไม่ได้ยืนยัน"
+    }
+  ],
+  "web.admin.issues.relay.pending": [
+    {
+      "type": 0,
+      "value": "กำลังส่งไปยังตัวติดตาม…"
+    }
+  ],
+  "web.admin.issues.relay.sent": [
+    {
+      "type": 0,
+      "value": "ส่งไปยังตัวติดตามแล้ว"
+    }
+  ],
   "web.admin.issues.reply.everyone": [
     {
       "type": 0,
@@ -46537,6 +46561,20 @@
       "value": "จัดเก็บแล้ว"
     }
   ],
+  "web.admin.issues.trackers.editor.categoriesNote": [
+    {
+      "type": 0,
+      "value": "ตัวติดตามนี้รับปัญหาหมวดหมู่ "
+    },
+    {
+      "type": 1,
+      "value": "categories"
+    },
+    {
+      "type": 0,
+      "value": " ปัญหาอื่นจะอยู่บนเซิร์ฟเวอร์นี้"
+    }
+  ],
   "web.admin.issues.trackers.editor.description": [
     {
       "type": 0,
@@ -46605,6 +46643,18 @@
       "value": "ชื่อ"
     }
   ],
+  "web.admin.issues.trackers.editor.relayComments": [
+    {
+      "type": 0,
+      "value": "แชร์ความคิดเห็นกับตัวติดตาม"
+    }
+  ],
+  "web.admin.issues.trackers.editor.relayCommentsDescription": [
+    {
+      "type": 0,
+      "value": "ส่งความคิดเห็นของผู้รายงาน ข้อความในรายงานที่รวมเข้ากับปัญหาที่ตัวติดตามมีอยู่แล้ว และการตอบกลับของคุณถึงผู้รายงานทุกคนไปยังตัวติดตามด้วย การตอบกลับถึงผู้รายงานคนเดียวจะอยู่ที่นี่ ผู้รายงานจะได้รับแจ้งว่าข้อความที่เขียนจะส่งไปที่ใด"
+    }
+  ],
   "web.admin.issues.trackers.editor.requestServer": [
     {
       "type": 0,
@@ -46639,6 +46689,18 @@
     {
       "type": 0,
       "value": "กำลังบันทึก…"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessages": [
+    {
+      "type": 0,
+      "value": "แสดงข้อความของตัวติดตามแก่ผู้รายงาน"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessagesDescription": [
+    {
+      "type": 0,
+      "value": "ผู้รายงานจะเห็นข้อความที่ตัวติดตามเขียนถึงตนเป็นการตอบกลับจากผู้ดูแลระบบ คุณจะเห็นทุกข้อความเสมอ"
     }
   ],
   "web.admin.issues.trackers.editor.url": [
@@ -67705,18 +67767,6 @@
     {
       "type": 0,
       "value": "ทดลองใช้ สร้างเพลย์ลิสต์คัดลอกวิดีโอแบบเต็มตั้งแต่ต้นจากคีย์เฟรมแทนการค่อย ๆ เพิ่มระหว่างเล่น ช่วยไม่ให้ Safari ค้างกลางคัน การกรอไปข้างหน้าไกล ๆ จะเริ่มคัดลอกใหม่จากตำแหน่งนั้น"
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTS": [
-    {
-      "type": 0,
-      "value": "เพลย์ลิสต์ที่สมบูรณ์สำหรับวิดีโอที่คัดลอกในรูปแบบ MPEG-TS"
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTSDescription": [
-    {
-      "type": 0,
-      "value": "อยู่ระหว่างทดลอง ทำงานแบบเดียวกันสำหรับวิดีโอที่ Silo คัดลอกเป็น MPEG-TS ซึ่งเป็นรูปแบบที่แอป Roku ใช้เล่น จากนั้น Roku จะเริ่มเล่นตั้งแต่ต้นแทนที่จะเริ่มหลังจากผ่านไปหลายวินาที"
     }
   ],
   "web.admin.settings.playback.transcoding.dir": [
@@ -116865,6 +116915,12 @@
     {
       "type": 0,
       "value": "ส่งความคิดเห็น"
+    }
+  ],
+  "web.issues.detail.commentSharedWithTracker": [
+    {
+      "type": 0,
+      "value": "ความคิดเห็นจะส่งไปยังตัวติดตามปัญหาที่ผู้ดูแลระบบของเซิร์ฟเวอร์ของคุณใช้ด้วย"
     }
   ],
   "web.issues.detail.dismissedAt": [

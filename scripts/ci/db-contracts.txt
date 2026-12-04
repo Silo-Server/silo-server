@@ -1848,7 +1848,8 @@
 
 # Issues: one open issue per problem under concurrent creates,
 # reporters' privacy, replay and quota, status rules, receipts and deletion,
-# and tracker mirroring (edge-triggered status, fencing, detaching).
+# and tracker mirroring (edge-triggered status, fencing, detaching, comments
+# both ways, status generations, unconfirmed and held filings, notes).
 ./internal/issues TestConcurrentReportsShareOneIssueDB
 ./internal/issues TestReportersStayPrivateDB
 ./internal/issues TestReplayQuotaAndReuseDB
@@ -1870,6 +1871,38 @@
 ./internal/issues TestDailyReporterLimitDB
 ./internal/issues TestLatePushLandingKeepsSiloStatusDB
 ./internal/issues TestSyntheticSeasonReportDB
+./internal/issues TestCommentRelayBothWaysDB
+./internal/issues TestWithdrawnReportTakesQueuedCopyDB
+./internal/issues TestExcludedCategoryStaysInSiloDB
+./internal/issues TestGenerationSettlesLostPushDB
+./internal/issues TestTrackerKeepingFinishedIssueDoesNotReopenDB
+./internal/issues TestUnconfirmedCreateIsMarkedDB
+./internal/issues TestCreateCarriesLibraryRootDB
+./internal/issues TestTrackerNoteRecordedOnceDB
+./internal/issues TestSharingStoppedDuringSendKeepsTheRestDB
+./internal/issues TestWithdrawnCommentEchoStaysOutDB
+./internal/issues TestTrackerMessageCarryingSecretIsWithheldDB
+./internal/issues TestJoiningReportRelaysOnlyToActiveTrackerDB
+./internal/issues TestConnectionTurnedOffDuringSendHoldsTheRestDB
+./internal/issues TestRestoredPendingPushIsSentDB
+./internal/issues TestKeptStatusWithGenerationsFollowsLaterChangesDB
+./internal/issues TestWithdrawnDuringCreateWithNothingFiledGoesDB
+./internal/issues TestCommentQueuedWhileFilingIsScheduledDB
+./internal/issues TestKeptStatusAfterLostAnswerIsNoReopenDB
+./internal/issues TestTrackerSharesOutliveWithdrawalDB
+./internal/issues TestInboundLedgerIsBoundedDB
+./internal/issues TestWithdrawnDuringUnansweredCreateGoesDB
+./internal/issues TestCommentDuringConnectionSaveStaysInSiloDB
+./internal/issues TestMessagesAfterSettingsChangeAreForAdminsDB
+./internal/issues TestBorrowedKeyChangeHoldsMessagesDB
+./internal/issues TestCreateRecordedAfterChangeHoldsMessagesDB
+./internal/issues TestReportlessIssueIsNeverFiledDB
+./internal/issues TestTrackerMessagesNotifyOncePerPassDB
+./internal/issues TestRetryAfterLostCreateStaysUnconfirmedDB
+./internal/issues TestRestoredFilingReusesItsRefDB
+./internal/issues TestSettledFilingRefIsReplacedDB
+./internal/issues TestWithdrawnSourceFilesAgainUnderNewRefDB
+./internal/issues TestFilingMarkNamesTheKeySentDB
 
 # Episode orders: a series without its own order merges providers by number, and
 # a refresh applies only the order it read, writes nothing of another order on

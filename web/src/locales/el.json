@@ -50827,6 +50827,30 @@
       "value": "Φιλτράρισμα σε έναν τίτλο"
     }
   ],
+  "web.admin.issues.relay.canceled": [
+    {
+      "type": 0,
+      "value": "Δεν στάλθηκε στο σύστημα παρακολούθησης"
+    }
+  ],
+  "web.admin.issues.relay.failed": [
+    {
+      "type": 0,
+      "value": "Δεν επιβεβαιώθηκε από το σύστημα παρακολούθησης"
+    }
+  ],
+  "web.admin.issues.relay.pending": [
+    {
+      "type": 0,
+      "value": "Αποστολή στο σύστημα παρακολούθησης…"
+    }
+  ],
+  "web.admin.issues.relay.sent": [
+    {
+      "type": 0,
+      "value": "Στάλθηκε στο σύστημα παρακολούθησης"
+    }
+  ],
   "web.admin.issues.reply.everyone": [
     {
       "type": 0,
@@ -51781,6 +51805,20 @@
       "value": "Αποθηκευμένο"
     }
   ],
+  "web.admin.issues.trackers.editor.categoriesNote": [
+    {
+      "type": 0,
+      "value": "Κατηγορίες προβλημάτων που δέχεται αυτό το σύστημα παρακολούθησης: "
+    },
+    {
+      "type": 1,
+      "value": "categories"
+    },
+    {
+      "type": 0,
+      "value": ". Τα υπόλοιπα προβλήματα παραμένουν σε αυτόν τον διακομιστή."
+    }
+  ],
   "web.admin.issues.trackers.editor.description": [
     {
       "type": 0,
@@ -51849,6 +51887,18 @@
       "value": "Όνομα"
     }
   ],
+  "web.admin.issues.trackers.editor.relayComments": [
+    {
+      "type": 0,
+      "value": "Κοινή χρήση σχολίων με το σύστημα παρακολούθησης"
+    }
+  ],
+  "web.admin.issues.trackers.editor.relayCommentsDescription": [
+    {
+      "type": 0,
+      "value": "Στέλνονται επίσης στο σύστημα παρακολούθησης τα σχόλια όσων ανέφεραν το πρόβλημα, το κείμενο των αναφορών που προστίθενται σε πρόβλημα που έχει ήδη, καθώς και οι απαντήσεις σας προς όλους όσοι το ανέφεραν. Οι απαντήσεις προς έναν μόνο χρήστη που το ανέφερε παραμένουν εδώ. Όσοι κάνουν αναφορές ενημερώνονται για το πού γράφουν."
+    }
+  ],
   "web.admin.issues.trackers.editor.requestServer": [
     {
       "type": 0,
@@ -51883,6 +51933,18 @@
     {
       "type": 0,
       "value": "Αποθήκευση…"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessages": [
+    {
+      "type": 0,
+      "value": "Εμφάνιση των μηνυμάτων του συστήματος παρακολούθησης σε όσους ανέφεραν το πρόβλημα"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessagesDescription": [
+    {
+      "type": 0,
+      "value": "Όσοι ανέφεραν το πρόβλημα βλέπουν τα μηνύματα που έγραψε για αυτούς το σύστημα παρακολούθησης, ως απάντηση των διαχειριστών. Εσείς βλέπετε πάντα όλα τα μηνύματα."
     }
   ],
   "web.admin.issues.trackers.editor.url": [
@@ -74184,18 +74246,6 @@
     {
       "type": 0,
       "value": "Πειραματικό. Δημιουργεί εξαρχής ολόκληρη τη λίστα αναπαραγωγής αντιγραφής βίντεο από τα καρέ-κλειδιά, αντί να την επεκτείνει κατά την αναπαραγωγή. Βοηθά στην αποφυγή παγώματος του Safari στη μέση της αναπαραγωγής. Η μετάβαση πολύ μπροστά ξεκινά ξανά την αντιγραφή από εκεί."
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTS": [
-    {
-      "type": 0,
-      "value": "Πλήρεις λίστες αναπαραγωγής για αντιγραμμένο βίντεο σε MPEG-TS"
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTSDescription": [
-    {
-      "type": 0,
-      "value": "Πειραματική επιλογή. Κάνει το ίδιο για βίντεο που το Silo αντιγράφει σε MPEG-TS, τη μορφή που αναπαράγει η εφαρμογή Roku. Έτσι, το Roku ξεκινά από την αρχή αντί για μερικά δευτερόλεπτα αργότερα."
     }
   ],
   "web.admin.settings.playback.transcoding.dir": [
@@ -127186,6 +127236,12 @@
     {
       "type": 0,
       "value": "Αποστολή σχολίου"
+    }
+  ],
+  "web.issues.detail.commentSharedWithTracker": [
+    {
+      "type": 0,
+      "value": "Τα σχόλια στέλνονται επίσης στο σύστημα παρακολούθησης προβλημάτων που χρησιμοποιούν οι διαχειριστές του διακομιστή σας."
     }
   ],
   "web.issues.detail.dismissedAt": [

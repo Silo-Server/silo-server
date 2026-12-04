@@ -45284,6 +45284,30 @@
       "value": "已篩選為單一作品"
     }
   ],
+  "web.admin.issues.relay.canceled": [
+    {
+      "type": 0,
+      "value": "未傳送至追蹤系統"
+    }
+  ],
+  "web.admin.issues.relay.failed": [
+    {
+      "type": 0,
+      "value": "追蹤系統未確認"
+    }
+  ],
+  "web.admin.issues.relay.pending": [
+    {
+      "type": 0,
+      "value": "正在傳送至追蹤系統"
+    }
+  ],
+  "web.admin.issues.relay.sent": [
+    {
+      "type": 0,
+      "value": "已傳送至追蹤系統"
+    }
+  ],
   "web.admin.issues.reply.everyone": [
     {
       "type": 0,
@@ -46199,6 +46223,20 @@
       "value": "已儲存"
     }
   ],
+  "web.admin.issues.trackers.editor.categoriesNote": [
+    {
+      "type": 0,
+      "value": "此追蹤系統接收 "
+    },
+    {
+      "type": 1,
+      "value": "categories"
+    },
+    {
+      "type": 0,
+      "value": " 問題。其他問題會保留在此伺服器上。"
+    }
+  ],
   "web.admin.issues.trackers.editor.description": [
     {
       "type": 0,
@@ -46267,6 +46305,18 @@
       "value": "名稱"
     }
   ],
+  "web.admin.issues.trackers.editor.relayComments": [
+    {
+      "type": 0,
+      "value": "與追蹤系統分享留言"
+    }
+  ],
+  "web.admin.issues.trackers.editor.relayCommentsDescription": [
+    {
+      "type": 0,
+      "value": "同時將回報者的留言、併入追蹤系統既有問題的回報內容，以及你給所有回報者的回覆傳送至追蹤系統。給單一回報者的回覆會保留在這裡。回報者會得知自己寫的內容會傳送到哪裡。"
+    }
+  ],
   "web.admin.issues.trackers.editor.requestServer": [
     {
       "type": 0,
@@ -46301,6 +46351,18 @@
     {
       "type": 0,
       "value": "正在儲存……"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessages": [
+    {
+      "type": 0,
+      "value": "向回報者顯示追蹤系統的訊息"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessagesDescription": [
+    {
+      "type": 0,
+      "value": "回報者會看到追蹤系統寫給自己的訊息，並以管理員回覆的形式顯示。你一律會看到所有訊息。"
     }
   ],
   "web.admin.issues.trackers.editor.url": [
@@ -67359,18 +67421,6 @@
     {
       "type": 0,
       "value": "實驗性功能。事先根據關鍵影格建立完整的影片複製播放清單，而非在播放過程中逐步擴充。有助於防止 Safari 播放到一半凍結；大幅往後跳轉時會從該位置重新開始複製。"
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTS": [
-    {
-      "type": 0,
-      "value": "MPEG-TS 複製影片的完整播放清單"
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTSDescription": [
-    {
-      "type": 0,
-      "value": "實驗性功能。對 Silo 複製為 MPEG-TS 的影片套用相同設定，Roku App 播放的就是此格式。如此一來，Roku 會從開頭開始播放，而不是從幾秒後才開始。"
     }
   ],
   "web.admin.settings.playback.transcoding.dir": [
@@ -116807,6 +116857,12 @@
     {
       "type": 0,
       "value": "送出留言"
+    }
+  ],
+  "web.issues.detail.commentSharedWithTracker": [
+    {
+      "type": 0,
+      "value": "留言也會傳送至你的伺服器管理員所使用的問題追蹤系統。"
     }
   ],
   "web.issues.detail.dismissedAt": [

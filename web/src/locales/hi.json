@@ -50243,6 +50243,30 @@
       "value": "एक टाइटल पर फ़िल्टर किया गया"
     }
   ],
+  "web.admin.issues.relay.canceled": [
+    {
+      "type": 0,
+      "value": "ट्रैकर को नहीं भेजा गया"
+    }
+  ],
+  "web.admin.issues.relay.failed": [
+    {
+      "type": 0,
+      "value": "ट्रैकर ने पुष्टि नहीं की"
+    }
+  ],
+  "web.admin.issues.relay.pending": [
+    {
+      "type": 0,
+      "value": "ट्रैकर को भेजा जा रहा है"
+    }
+  ],
+  "web.admin.issues.relay.sent": [
+    {
+      "type": 0,
+      "value": "ट्रैकर को भेजा गया"
+    }
+  ],
   "web.admin.issues.reply.everyone": [
     {
       "type": 0,
@@ -51197,6 +51221,20 @@
       "value": "सेव की गई"
     }
   ],
+  "web.admin.issues.trackers.editor.categoriesNote": [
+    {
+      "type": 0,
+      "value": "यह ट्रैकर "
+    },
+    {
+      "type": 1,
+      "value": "categories"
+    },
+    {
+      "type": 0,
+      "value": " से जुड़ी समस्याएँ लेता है। बाकी समस्याएँ इसी सर्वर पर रहती हैं।"
+    }
+  ],
   "web.admin.issues.trackers.editor.description": [
     {
       "type": 0,
@@ -51265,6 +51303,18 @@
       "value": "नाम"
     }
   ],
+  "web.admin.issues.trackers.editor.relayComments": [
+    {
+      "type": 0,
+      "value": "टिप्पणियाँ ट्रैकर के साथ शेयर करें"
+    }
+  ],
+  "web.admin.issues.trackers.editor.relayCommentsDescription": [
+    {
+      "type": 0,
+      "value": "ट्रैकर को रिपोर्टरों की टिप्पणियाँ, उन रिपोर्टों का टेक्स्ट जो ट्रैकर में पहले से मौजूद किसी समस्या से जुड़ती हैं, और सभी रिपोर्टरों को दिए गए आपके जवाब भी भेजें। किसी एक रिपोर्टर को दिए गए जवाब यहीं रहते हैं। रिपोर्टरों को बताया जाता है कि उनका लिखा हुआ कहाँ जाता है।"
+    }
+  ],
   "web.admin.issues.trackers.editor.requestServer": [
     {
       "type": 0,
@@ -51299,6 +51349,18 @@
     {
       "type": 0,
       "value": "सेव हो रहा है…"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessages": [
+    {
+      "type": 0,
+      "value": "रिपोर्टरों को ट्रैकर के मैसेज दिखाएँ"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessagesDescription": [
+    {
+      "type": 0,
+      "value": "ट्रैकर ने रिपोर्टरों के लिए जो मैसेज लिखे हैं, वे उन्हें एडमिन के जवाब के रूप में दिखते हैं। आपको हमेशा हर मैसेज दिखता है।"
     }
   ],
   "web.admin.issues.trackers.editor.url": [
@@ -73572,18 +73634,6 @@
     {
       "type": 0,
       "value": "प्रयोगात्मक। प्लेबैक के दौरान बढ़ाने के बजाय कीफ़्रेम से शुरू में ही पूरी वीडियो-कॉपी प्लेलिस्ट बनाता है। इससे Safari को बीच में अटकने से रोकने में मदद मिलती है; काफ़ी आगे जाने पर कॉपी वहीं से फिर से शुरू होती है।"
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTS": [
-    {
-      "type": 0,
-      "value": "MPEG-TS में कॉपी किए गए वीडियो के लिए पूरी प्लेलिस्ट"
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTSDescription": [
-    {
-      "type": 0,
-      "value": "प्रयोगात्मक। यही सेटिंग, उस वीडियो के लिए जिसे Silo MPEG-TS में कॉपी करता है, जिसे Roku ऐप चलाता है। इसके बाद Roku वीडियो को कई सेकंड बाद से नहीं, बल्कि शुरू से चलाता है।"
     }
   ],
   "web.admin.settings.playback.transcoding.dir": [
@@ -125894,6 +125944,12 @@
     {
       "type": 0,
       "value": "टिप्पणी भेजें"
+    }
+  ],
+  "web.issues.detail.commentSharedWithTracker": [
+    {
+      "type": 0,
+      "value": "टिप्पणियाँ उस समस्या ट्रैकर को भी जाती हैं जिसका इस्तेमाल आपके सर्वर के एडमिन करते हैं।"
     }
   ],
   "web.issues.detail.dismissedAt": [

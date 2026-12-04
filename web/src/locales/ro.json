@@ -56571,6 +56571,30 @@
       "value": "Filtru: un singur titlu"
     }
   ],
+  "web.admin.issues.relay.canceled": [
+    {
+      "type": 0,
+      "value": "Nu a fost trimis la tracker"
+    }
+  ],
+  "web.admin.issues.relay.failed": [
+    {
+      "type": 0,
+      "value": "Neconfirmat de tracker"
+    }
+  ],
+  "web.admin.issues.relay.pending": [
+    {
+      "type": 0,
+      "value": "Se trimite la tracker…"
+    }
+  ],
+  "web.admin.issues.relay.sent": [
+    {
+      "type": 0,
+      "value": "Trimis la tracker"
+    }
+  ],
   "web.admin.issues.reply.everyone": [
     {
       "type": 0,
@@ -57576,6 +57600,20 @@
       "value": "Salvată"
     }
   ],
+  "web.admin.issues.trackers.editor.categoriesNote": [
+    {
+      "type": 0,
+      "value": "Acest tracker primește probleme din categoriile "
+    },
+    {
+      "type": 1,
+      "value": "categories"
+    },
+    {
+      "type": 0,
+      "value": ". Celelalte probleme rămân pe acest server."
+    }
+  ],
   "web.admin.issues.trackers.editor.description": [
     {
       "type": 0,
@@ -57644,6 +57682,18 @@
       "value": "Nume"
     }
   ],
+  "web.admin.issues.trackers.editor.relayComments": [
+    {
+      "type": 0,
+      "value": "Partajarea comentariilor cu trackerul"
+    }
+  ],
+  "web.admin.issues.trackers.editor.relayCommentsDescription": [
+    {
+      "type": 0,
+      "value": "Trimiteți trackerului și comentariile persoanelor care au raportat, textul raportărilor adăugate la o problemă pe care acesta o are deja și răspunsurile dvs. adresate tuturor persoanelor care au raportat. Răspunsurile adresate unei singure persoane rămân aici. Persoanele care au raportat sunt informate unde ajunge ce scriu."
+    }
+  ],
   "web.admin.issues.trackers.editor.requestServer": [
     {
       "type": 0,
@@ -57678,6 +57728,18 @@
     {
       "type": 0,
       "value": "Se salvează…"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessages": [
+    {
+      "type": 0,
+      "value": "Afișarea mesajelor trackerului pentru persoanele care au raportat"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessagesDescription": [
+    {
+      "type": 0,
+      "value": "Persoanele care au raportat văd mesajele scrise de tracker pentru ele, ca răspuns din partea administratorilor. Vedeți întotdeauna toate mesajele."
     }
   ],
   "web.admin.issues.trackers.editor.url": [
@@ -81366,18 +81428,6 @@
     {
       "type": 0,
       "value": "Experimental. Construiește dinainte întregul playlist de copiere video din cadrele cheie, în loc să îl extindă în timpul redării. Ajută la prevenirea blocării Safari la jumătatea redării; derularea mult înainte repornește copierea din acel punct."
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTS": [
-    {
-      "type": 0,
-      "value": "Liste de redare complete pentru conținutul video copiat în MPEG-TS"
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTSDescription": [
-    {
-      "type": 0,
-      "value": "Opțiune experimentală. Același comportament pentru conținutul video pe care Silo îl copiază în MPEG-TS, formatul redat de aplicația Roku. Astfel, aplicația Roku redă de la început, în loc să sară peste primele câteva secunde."
     }
   ],
   "web.admin.settings.playback.transcoding.dir": [
@@ -138077,6 +138127,12 @@
     {
       "type": 0,
       "value": "Trimiteți comentariul"
+    }
+  ],
+  "web.issues.detail.commentSharedWithTracker": [
+    {
+      "type": 0,
+      "value": "Comentariile ajung și în sistemul de urmărire a problemelor folosit de administratorii serverului dvs."
     }
   ],
   "web.issues.detail.dismissedAt": [

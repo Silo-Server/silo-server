@@ -10011,7 +10011,7 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Add a comment for the server's administrators. Only the viewer and administrators see it. */
+    /** Add a comment for the server's administrators. Only the viewer and administrators see it in Silo; with tracker_disclosure_shown, it also goes to the outside tracker when the report's comments_shared_with_tracker is true. */
     post: operations["addIssueReportComment"];
     delete?: never;
     options?: never;
@@ -20985,6 +20985,11 @@ export interface components {
       /** @enum {string} */
       kind: "comment" | "status";
       /**
+       * @description For a comment shared with the tracker: pending, sent, failed (the tracker refused it or Silo couldn't confirm it), or canceled (sharing stopped first). Absent when it was never shared
+       * @enum {string}
+       */
+      relay_state?: "pending" | "sent" | "failed" | "canceled";
+      /**
        * @description Opaque identifier
        * @example 1
        */
@@ -21133,6 +21138,11 @@ export interface components {
       /** Format: int64 */
       position_ms?: number;
       profile_id: string;
+      /**
+       * @description For a report that joined an issue already filed: whether its words reached the tracker. Absent when they were never shared
+       * @enum {string}
+       */
+      relay_state?: "pending" | "sent" | "failed" | "canceled";
       reporter_name: string;
       /**
        * @description Opaque identifier
@@ -21181,6 +21191,8 @@ export interface components {
       /** @description The tracker's address as entered, empty when the plugin needs none; not validated as a URI */
       base_url: string;
       capability_id: string;
+      /** @description The issue categories the tracker's plugin last declared it takes; empty takes every one */
+      categories: string[];
       /** @description Stored settings the plugin's current connection form declares and doesn't mark secret; empty while the plugin is unavailable */
       config: {
         [key: string]: unknown;
@@ -21210,6 +21222,10 @@ export interface components {
       /** @description Where the tracker says this connection's issues live, such as its base URL */
       namespace: string;
       plugin_id: string;
+      /** @description Comments are shared with the tracker: reporters' comments written knowing it, later reports' descriptions, and replies to every reporter */
+      relay_comments: boolean;
+      /** @description The tracker's plugin exchanges messages, as it last declared */
+      relays_messages: boolean;
       /**
        * @description The request server whose URL and key this connection uses, when it borrows them
        * @example 1
@@ -21217,6 +21233,8 @@ export interface components {
       request_integration_id?: string;
       /** @description Secret settings that hold a stored value. Secret settings are stored encrypted and never returned */
       secret_config_set: string[];
+      /** @description Reporters see the tracker's messages that it wrote for them; administrators always see every message */
+      show_tracker_messages: boolean;
     };
     AdminIssueTrackerConnectionCreateBody: {
       /** @description Write-only. Leave out to keep the stored key; an empty string clears it */
@@ -21234,8 +21252,12 @@ export interface components {
       match_by_email?: boolean;
       name?: string;
       plugin_id: string;
+      /** @description Share comments with the tracker; needs a tracker that relays messages */
+      relay_comments?: boolean;
       /** @description Borrow this request server's URL and key; it must belong to the same plugin. An empty string stops borrowing */
       request_integration_id?: string;
+      /** @description Show reporters the tracker's messages written for them; needs a tracker that relays messages */
+      show_tracker_messages?: boolean;
     };
     AdminIssueTrackerConnectionWrite: {
       /** @description Write-only. Leave out to keep the stored key; an empty string clears it */
@@ -21251,13 +21273,19 @@ export interface components {
       enabled?: boolean;
       match_by_email?: boolean;
       name?: string;
+      /** @description Share comments with the tracker; needs a tracker that relays messages */
+      relay_comments?: boolean;
       /** @description Borrow this request server's URL and key; it must belong to the same plugin. An empty string stops borrowing */
       request_integration_id?: string;
+      /** @description Show reporters the tracker's messages written for them; needs a tracker that relays messages */
+      show_tracker_messages?: boolean;
     };
     AdminIssueTrackerKind: {
       api_key_optional: boolean;
       base_url_optional: boolean;
       capability_id: string;
+      /** @description The issue categories the tracker takes; empty takes every one. Issues in other categories stay on this server */
+      categories: string[];
       /** @description The plugin's connection form, beside the base URL and API key the server asks for itself; null when it declares none */
       connection_schema: components["schemas"]["AdminPluginConfigSchema"];
       description: string;
@@ -21265,6 +21293,8 @@ export interface components {
       /** @description The tracker can file an issue as its own user for the reporter, matched by email; only then may match_by_email be on */
       matches_reporters_by_email: boolean;
       plugin_id: string;
+      /** @description The tracker exchanges messages: only then may relay_comments and show_tracker_messages be on */
+      relays_messages: boolean;
     };
     AdminIssueTrackerTestResult: {
       message?: string;
@@ -32287,12 +32317,16 @@ export interface components {
     };
     IssueCommentBody: {
       body: string;
+      /** @description Set when the client told the viewer, where they wrote the comment, that comments are shared with the server's outside issue tracker (the report's comments_shared_with_tracker). Without it the comment stays on this server */
+      tracker_disclosure_shown?: boolean;
     };
     IssueFeatureStatus: {
       /** @description Whether the current principal may use the capability */
       allowed: boolean;
       /** @description Categories a report may name, in display order. Render a category you don't know as other */
       categories: string[];
+      /** @description Comments on new issues, and the words of a report that joins an issue already filed, also go to the tracker; say so where people write them */
+      comments_shared_with_tracker: boolean;
       /** @description POST /issues/{id}/comments adds a comment for the server's administrators */
       comments_supported: boolean;
       /** @description Opaque revision of this document */
@@ -32304,12 +32338,16 @@ export interface components {
        * @enum {string}
        */
       state: "available" | "disabled" | "not_configured" | "unsupported";
+      /** @description The categories that go to the tracker when shared_with_tracker is true; empty means every category */
+      tracker_categories: string[];
     };
     IssueReport: {
       /** @description Present on single-report answers: the timeline addressed to the viewer, oldest first */
       activity?: components["schemas"]["IssueActivityEntry"][];
       /** @description video, audio, subtitles, metadata, version (wrong version or edition) or other; render an unknown value as other */
       category: string;
+      /** @description Comments on this report go to the server's outside issue tracker as well as its administrators. Say so where the viewer writes one, and send tracker_disclosure_shown with the comment */
+      comments_shared_with_tracker: boolean;
       /**
        * Format: date-time
        * @description RFC 3339 instant in UTC with millisecond precision

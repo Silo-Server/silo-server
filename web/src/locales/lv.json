@@ -57494,6 +57494,30 @@
       "value": "Filtrēts pēc viena vienuma"
     }
   ],
+  "web.admin.issues.relay.canceled": [
+    {
+      "type": 0,
+      "value": "Nav nosūtīts uz izsekotāju"
+    }
+  ],
+  "web.admin.issues.relay.failed": [
+    {
+      "type": 0,
+      "value": "Izsekotājs neapstiprināja"
+    }
+  ],
+  "web.admin.issues.relay.pending": [
+    {
+      "type": 0,
+      "value": "Notiek sūtīšana uz izsekotāju…"
+    }
+  ],
+  "web.admin.issues.relay.sent": [
+    {
+      "type": 0,
+      "value": "Nosūtīts uz izsekotāju"
+    }
+  ],
   "web.admin.issues.reply.everyone": [
     {
       "type": 0,
@@ -58495,6 +58519,20 @@
       "value": "Saglabāta"
     }
   ],
+  "web.admin.issues.trackers.editor.categoriesNote": [
+    {
+      "type": 0,
+      "value": "Šis izsekotājs pieņem šo kategoriju problēmas: "
+    },
+    {
+      "type": 1,
+      "value": "categories"
+    },
+    {
+      "type": 0,
+      "value": ". Citas problēmas paliek šajā serverī."
+    }
+  ],
   "web.admin.issues.trackers.editor.description": [
     {
       "type": 0,
@@ -58563,6 +58601,18 @@
       "value": "Nosaukums"
     }
   ],
+  "web.admin.issues.trackers.editor.relayComments": [
+    {
+      "type": 0,
+      "value": "Kopīgot komentārus ar izsekotāju"
+    }
+  ],
+  "web.admin.issues.trackers.editor.relayCommentsDescription": [
+    {
+      "type": 0,
+      "value": "Sūtīt izsekotājam arī ziņotāju komentārus, to ziņojumu tekstu, kas pievienojas izsekotājā jau esošai problēmai, un jūsu atbildes visiem ziņotājiem. Atbildes vienam ziņotājam paliek šeit. Ziņotāji tiek informēti, kur nonāk viņu rakstītais."
+    }
+  ],
   "web.admin.issues.trackers.editor.requestServer": [
     {
       "type": 0,
@@ -58597,6 +58647,18 @@
     {
       "type": 0,
       "value": "Notiek saglabāšana…"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessages": [
+    {
+      "type": 0,
+      "value": "Rādīt ziņotājiem izsekotāja ziņas"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessagesDescription": [
+    {
+      "type": 0,
+      "value": "Ziņotāji redz izsekotāja viņiem rakstītās ziņas kā administratoru atbildi. Jūs vienmēr redzat visas ziņas."
     }
   ],
   "web.admin.issues.trackers.editor.url": [
@@ -82441,18 +82503,6 @@
     {
       "type": 0,
       "value": "Eksperimentāls. Jau sākumā no atslēgkadriem izveido pilnu kopētā video atskaņošanas sarakstu, nevis papildina to atskaņošanas laikā. Palīdz novērst Safari sasalšanu atskaņošanas vidū; pārtīšana tālu uz priekšu sāk kopēšanu no jauna no šīs vietas."
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTS": [
-    {
-      "type": 0,
-      "value": "Pilni atskaņošanas saraksti kopētam video formātā MPEG-TS"
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTSDescription": [
-    {
-      "type": 0,
-      "value": "Eksperimentāli. Tas pats attiecībā uz video, ko Silo kopē formātā MPEG-TS, kuru atskaņo Roku lietotne. Tad Roku sāk atskaņot no paša sākuma, nevis vairākas sekundes pēc tā."
     }
   ],
   "web.admin.settings.playback.transcoding.dir": [
@@ -139742,6 +139792,12 @@
     {
       "type": 0,
       "value": "Nosūtīt komentāru"
+    }
+  ],
+  "web.issues.detail.commentSharedWithTracker": [
+    {
+      "type": 0,
+      "value": "Komentāri tiek nosūtīti arī uz problēmu izsekotāju, ko izmanto jūsu servera administratori."
     }
   ],
   "web.issues.detail.dismissedAt": [

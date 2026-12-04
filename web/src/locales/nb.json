@@ -50667,6 +50667,30 @@
       "value": "Filtrert til én tittel"
     }
   ],
+  "web.admin.issues.relay.canceled": [
+    {
+      "type": 0,
+      "value": "Ikke sendt til sporeren"
+    }
+  ],
+  "web.admin.issues.relay.failed": [
+    {
+      "type": 0,
+      "value": "Ikke bekreftet av sporeren"
+    }
+  ],
+  "web.admin.issues.relay.pending": [
+    {
+      "type": 0,
+      "value": "Sender til sporeren"
+    }
+  ],
+  "web.admin.issues.relay.sent": [
+    {
+      "type": 0,
+      "value": "Sendt til sporeren"
+    }
+  ],
   "web.admin.issues.reply.everyone": [
     {
       "type": 0,
@@ -51621,6 +51645,20 @@
       "value": "Lagret"
     }
   ],
+  "web.admin.issues.trackers.editor.categoriesNote": [
+    {
+      "type": 0,
+      "value": "Dette feilsporingssystemet tar imot problemer i kategoriene "
+    },
+    {
+      "type": 1,
+      "value": "categories"
+    },
+    {
+      "type": 0,
+      "value": ". Andre problemer blir værende på denne serveren."
+    }
+  ],
   "web.admin.issues.trackers.editor.description": [
     {
       "type": 0,
@@ -51689,6 +51727,18 @@
       "value": "Navn"
     }
   ],
+  "web.admin.issues.trackers.editor.relayComments": [
+    {
+      "type": 0,
+      "value": "Del kommentarer med feilsporingssystemet"
+    }
+  ],
+  "web.admin.issues.trackers.editor.relayCommentsDescription": [
+    {
+      "type": 0,
+      "value": "Send også feilsporingssystemet innmeldernes kommentarer, teksten i rapporter som slås sammen med et problem det allerede har, og svarene dine til alle innmeldere. Svar til én innmelder blir værende her. Innmelderne får vite hvor de skriver."
+    }
+  ],
   "web.admin.issues.trackers.editor.requestServer": [
     {
       "type": 0,
@@ -51723,6 +51773,18 @@
     {
       "type": 0,
       "value": "Lagrer …"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessages": [
+    {
+      "type": 0,
+      "value": "Vis meldingene fra feilsporingssystemet til innmeldere"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessagesDescription": [
+    {
+      "type": 0,
+      "value": "Innmelderne ser meldingene feilsporingssystemet skrev til dem, som et svar fra administratorene. Du ser alltid alle meldinger."
     }
   ],
   "web.admin.issues.trackers.editor.url": [
@@ -73924,18 +73986,6 @@
     {
       "type": 0,
       "value": "Eksperimentelt. Bygger hele spillelisten for videokopiering på forhånd fra nøkkelbilder i stedet for å la den vokse under avspilling. Bidrar til å hindre at Safari fryser underveis; spoling langt fremover starter kopieringen på nytt derfra."
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTS": [
-    {
-      "type": 0,
-      "value": "Fullstendige spillelister for kopiert video i MPEG-TS"
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTSDescription": [
-    {
-      "type": 0,
-      "value": "Eksperimentell. Det samme for video som Silo kopierer til MPEG-TS, som Roku-appen spiller av. Roku starter da fra begynnelsen i stedet for flere sekunder inn."
     }
   ],
   "web.admin.settings.playback.transcoding.dir": [
@@ -126614,6 +126664,12 @@
     {
       "type": 0,
       "value": "Send kommentar"
+    }
+  ],
+  "web.issues.detail.commentSharedWithTracker": [
+    {
+      "type": 0,
+      "value": "Kommentarer sendes også til feilsporingssystemet som administratorene av serveren din bruker."
     }
   ],
   "web.issues.detail.dismissedAt": [
