@@ -56631,6 +56631,30 @@
       "value": "Filtrirano na jedan naslov"
     }
   ],
+  "web.admin.issues.relay.canceled": [
+    {
+      "type": 0,
+      "value": "Nije poslano u tracker"
+    }
+  ],
+  "web.admin.issues.relay.failed": [
+    {
+      "type": 0,
+      "value": "Tracker nije potvrdio"
+    }
+  ],
+  "web.admin.issues.relay.pending": [
+    {
+      "type": 0,
+      "value": "Šalje se u tracker"
+    }
+  ],
+  "web.admin.issues.relay.sent": [
+    {
+      "type": 0,
+      "value": "Poslano u tracker"
+    }
+  ],
   "web.admin.issues.reply.everyone": [
     {
       "type": 0,
@@ -57632,6 +57656,20 @@
       "value": "Spremljeno"
     }
   ],
+  "web.admin.issues.trackers.editor.categoriesNote": [
+    {
+      "type": 0,
+      "value": "Ovaj tracker prima probleme iz kategorija "
+    },
+    {
+      "type": 1,
+      "value": "categories"
+    },
+    {
+      "type": 0,
+      "value": ". Ostali problemi ostaju na ovom poslužitelju."
+    }
+  ],
   "web.admin.issues.trackers.editor.description": [
     {
       "type": 0,
@@ -57700,6 +57738,18 @@
       "value": "Naziv"
     }
   ],
+  "web.admin.issues.trackers.editor.relayComments": [
+    {
+      "type": 0,
+      "value": "Dijeli komentare s trackerom"
+    }
+  ],
+  "web.admin.issues.trackers.editor.relayCommentsDescription": [
+    {
+      "type": 0,
+      "value": "U tracker šaljite i komentare prijavitelja, tekst prijava koje se pridružuju problemu koji tracker već ima te svoje odgovore svim prijaviteljima. Odgovori pojedinom prijavitelju ostaju ovdje. Prijavitelji su obaviješteni kamo pišu."
+    }
+  ],
   "web.admin.issues.trackers.editor.requestServer": [
     {
       "type": 0,
@@ -57734,6 +57784,18 @@
     {
       "type": 0,
       "value": "Spremanje…"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessages": [
+    {
+      "type": 0,
+      "value": "Prikaži prijaviteljima poruke trackera"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessagesDescription": [
+    {
+      "type": 0,
+      "value": "Prijavitelji vide poruke koje im je tracker napisao, kao odgovor administratora. Vi uvijek vidite sve poruke."
     }
   ],
   "web.admin.issues.trackers.editor.url": [
@@ -81370,18 +81432,6 @@
     {
       "type": 0,
       "value": "Eksperimentalno. Unaprijed izrađuje potpuni popis za reprodukciju za kopirani videozapis prema ključnim sličicama umjesto da ga proširuje tijekom reprodukcije. Pomaže spriječiti zamrzavanje Safarija usred reprodukcije; premotavanje daleko unaprijed ponovno pokreće kopiranje od tog mjesta."
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTS": [
-    {
-      "type": 0,
-      "value": "Potpuni popisi za reprodukciju kopiranog videa u MPEG-TS-u"
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTSDescription": [
-    {
-      "type": 0,
-      "value": "Eksperimentalno. Isto, ali za video koji Silo kopira u MPEG-TS, a koji reproducira aplikacija Roku. Roku tada počinje od samog početka umjesto nekoliko sekundi kasnije."
     }
   ],
   "web.admin.settings.playback.transcoding.dir": [
@@ -125826,6 +125876,12 @@
       "value": "Ukloni s popisa za gledanje"
     }
   ],
+  "web.detail.actions.reportIssue": [
+    {
+      "type": 0,
+      "value": "Prijavi problem"
+    }
+  ],
   "web.detail.actions.requestSeasons": [
     {
       "type": 0,
@@ -137982,6 +138038,12 @@
       "value": "Pošalji komentar"
     }
   ],
+  "web.issues.detail.commentSharedWithTracker": [
+    {
+      "type": 0,
+      "value": "Komentari se šalju i u sustav za praćenje problema koji koriste administratori vašeg poslužitelja."
+    }
+  ],
   "web.issues.detail.dismissedAt": [
     {
       "type": 0,
@@ -138319,7 +138381,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "Javite administratorima što nije u redu. Ostali korisnici ovog poslužitelja to ne vide."
+      "value": "Vašu prijavu možete vidjeti samo vi i administratori."
     }
   ],
   "web.issues.report.descriptionChannels": [
@@ -138331,7 +138393,7 @@
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
-      "value": "Javite administratorima što nije u redu. Ostali korisnici ovog poslužitelja to ne vide. Prijava se, zajedno s vašim imenom, šalje i u sustav za praćenje problema koji administratori koriste."
+      "value": "Vašu prijavu u Silu možete vidjeti samo vi i administratori. Zajedno s vašim imenom šalje se i u sustav za praćenje problema koji administratori koriste."
     }
   ],
   "web.issues.report.descriptionTrackerAndChannels": [
@@ -138411,7 +138473,7 @@
   "web.issues.report.playbackIncluded": [
     {
       "type": 0,
-      "value": "Podaci o reprodukciji (verzija i vremenska oznaka) šalju se administratorima."
+      "value": "Prilažu se podaci o reprodukciji (verzija i vremenska oznaka)."
     }
   ],
   "web.issues.report.send": [
@@ -138462,6 +138524,12 @@
     {
       "type": 0,
       "value": "Prijavi problem"
+    }
+  ],
+  "web.issues.report.titleIncluded": [
+    {
+      "type": 0,
+      "value": "Prilažu se podaci o ovom naslovu."
     }
   ],
   "web.issues.report.versionLabel": [

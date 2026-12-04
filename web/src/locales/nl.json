@@ -50351,6 +50351,30 @@
       "value": "Gefilterd op één titel"
     }
   ],
+  "web.admin.issues.relay.canceled": [
+    {
+      "type": 0,
+      "value": "Niet naar tracker verzonden"
+    }
+  ],
+  "web.admin.issues.relay.failed": [
+    {
+      "type": 0,
+      "value": "Niet bevestigd door tracker"
+    }
+  ],
+  "web.admin.issues.relay.pending": [
+    {
+      "type": 0,
+      "value": "Wordt naar tracker verzonden"
+    }
+  ],
+  "web.admin.issues.relay.sent": [
+    {
+      "type": 0,
+      "value": "Naar tracker verzonden"
+    }
+  ],
   "web.admin.issues.reply.everyone": [
     {
       "type": 0,
@@ -51305,6 +51329,20 @@
       "value": "Opgeslagen"
     }
   ],
+  "web.admin.issues.trackers.editor.categoriesNote": [
+    {
+      "type": 0,
+      "value": "Deze tracker accepteert problemen met "
+    },
+    {
+      "type": 1,
+      "value": "categories"
+    },
+    {
+      "type": 0,
+      "value": ". Andere problemen blijven op deze server."
+    }
+  ],
   "web.admin.issues.trackers.editor.description": [
     {
       "type": 0,
@@ -51373,6 +51411,18 @@
       "value": "Naam"
     }
   ],
+  "web.admin.issues.trackers.editor.relayComments": [
+    {
+      "type": 0,
+      "value": "Reacties delen met de tracker"
+    }
+  ],
+  "web.admin.issues.trackers.editor.relayCommentsDescription": [
+    {
+      "type": 0,
+      "value": "Stuur de tracker ook de reacties van melders, de tekst van meldingen die bij een probleem komen dat al in de tracker staat, en je antwoorden aan alle melders. Antwoorden aan één melder blijven hier. Melders zien waar hun tekst naartoe gaat."
+    }
+  ],
   "web.admin.issues.trackers.editor.requestServer": [
     {
       "type": 0,
@@ -51407,6 +51457,18 @@
     {
       "type": 0,
       "value": "Opslaan…"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessages": [
+    {
+      "type": 0,
+      "value": "Berichten van de tracker aan melders tonen"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessagesDescription": [
+    {
+      "type": 0,
+      "value": "Melders zien de berichten die de tracker voor hen schreef als antwoord van de beheerders. Jij ziet altijd alle berichten."
     }
   ],
   "web.admin.issues.trackers.editor.url": [
@@ -73596,18 +73658,6 @@
     {
       "type": 0,
       "value": "Experimenteel. Bouwt de volledige playlist voor videokopieën vooraf op basis van keyframes in plaats van deze tijdens het afspelen aan te vullen. Helpt voorkomen dat Safari halverwege vastloopt; ver vooruitspoelen start het kopiëren vanaf dat punt opnieuw."
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTS": [
-    {
-      "type": 0,
-      "value": "Volledige afspeellijsten voor gekopieerde video in MPEG-TS"
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTSDescription": [
-    {
-      "type": 0,
-      "value": "Experimenteel. Hetzelfde voor video die Silo naar MPEG-TS kopieert, het formaat dat de Roku-app afspeelt. Roku start de video dan vanaf het begin in plaats van een paar seconden later."
     }
   ],
   "web.admin.settings.playback.transcoding.dir": [
@@ -114509,6 +114559,12 @@
       "value": "Verwijderen uit kijklijst"
     }
   ],
+  "web.detail.actions.reportIssue": [
+    {
+      "type": 0,
+      "value": "Probleem melden"
+    }
+  ],
   "web.detail.actions.requestSeasons": [
     {
       "type": 0,
@@ -125721,7 +125777,7 @@
   "web.issues.actions.reportProblem": [
     {
       "type": 0,
-      "value": "Een probleem melden"
+      "value": "Probleem melden"
     }
   ],
   "web.issues.actions.viewProblemReports": [
@@ -125866,6 +125922,12 @@
     {
       "type": 0,
       "value": "Opmerking versturen"
+    }
+  ],
+  "web.issues.detail.commentSharedWithTracker": [
+    {
+      "type": 0,
+      "value": "Reacties gaan ook naar de issuetracker die de beheerders van je server gebruiken."
     }
   ],
   "web.issues.detail.dismissedAt": [
@@ -126205,7 +126267,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "Laat de beheerders weten wat er mis is. Andere mensen op deze server zien het niet."
+      "value": "Alleen jij en de beheerders kunnen je melding zien."
     }
   ],
   "web.issues.report.descriptionChannels": [
@@ -126217,7 +126279,7 @@
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
-      "value": "Laat de beheerders weten wat er mis is. Andere mensen op deze server zien het niet. Het wordt ook, met je naam, naar de issuetracker van de beheerders gestuurd."
+      "value": "Alleen jij en de beheerders kunnen je melding in Silo zien. Ze wordt ook, met je naam, naar de issuetracker van de beheerders gestuurd."
     }
   ],
   "web.issues.report.descriptionTrackerAndChannels": [
@@ -126297,7 +126359,7 @@
   "web.issues.report.playbackIncluded": [
     {
       "type": 0,
-      "value": "Afspeelgegevens (versie en tijdstip) worden meegestuurd voor de beheerders."
+      "value": "Afspeelgegevens (versie en tijdstip) worden meegestuurd."
     }
   ],
   "web.issues.report.send": [
@@ -126348,6 +126410,12 @@
     {
       "type": 0,
       "value": "Een probleem melden"
+    }
+  ],
+  "web.issues.report.titleIncluded": [
+    {
+      "type": 0,
+      "value": "Gegevens over deze titel worden meegestuurd."
     }
   ],
   "web.issues.report.versionLabel": [

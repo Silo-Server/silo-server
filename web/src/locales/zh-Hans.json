@@ -45158,6 +45158,30 @@
       "value": "已筛选为单个作品"
     }
   ],
+  "web.admin.issues.relay.canceled": [
+    {
+      "type": 0,
+      "value": "未发送到跟踪器"
+    }
+  ],
+  "web.admin.issues.relay.failed": [
+    {
+      "type": 0,
+      "value": "跟踪器未确认"
+    }
+  ],
+  "web.admin.issues.relay.pending": [
+    {
+      "type": 0,
+      "value": "正在发送到跟踪器"
+    }
+  ],
+  "web.admin.issues.relay.sent": [
+    {
+      "type": 0,
+      "value": "已发送到跟踪器"
+    }
+  ],
   "web.admin.issues.reply.everyone": [
     {
       "type": 0,
@@ -46065,6 +46089,20 @@
       "value": "已存储"
     }
   ],
+  "web.admin.issues.trackers.editor.categoriesNote": [
+    {
+      "type": 0,
+      "value": "此跟踪器接收"
+    },
+    {
+      "type": 1,
+      "value": "categories"
+    },
+    {
+      "type": 0,
+      "value": "类问题。其他问题保留在此服务器上。"
+    }
+  ],
   "web.admin.issues.trackers.editor.description": [
     {
       "type": 0,
@@ -46133,6 +46171,18 @@
       "value": "名称"
     }
   ],
+  "web.admin.issues.trackers.editor.relayComments": [
+    {
+      "type": 0,
+      "value": "与跟踪器共享评论"
+    }
+  ],
+  "web.admin.issues.trackers.editor.relayCommentsDescription": [
+    {
+      "type": 0,
+      "value": "同时向跟踪器发送报告者的评论、并入其已有问题的报告内容，以及你对所有报告者的回复。仅发给单个报告者的回复只保留在这里。报告者会被告知他们写的内容发往何处。"
+    }
+  ],
   "web.admin.issues.trackers.editor.requestServer": [
     {
       "type": 0,
@@ -46167,6 +46217,18 @@
     {
       "type": 0,
       "value": "正在保存……"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessages": [
+    {
+      "type": 0,
+      "value": "向报告者显示跟踪器的消息"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessagesDescription": [
+    {
+      "type": 0,
+      "value": "报告者会看到跟踪器写给他们的消息，显示为管理员的回复。你始终能看到所有消息。"
     }
   ],
   "web.admin.issues.trackers.editor.url": [
@@ -67209,18 +67271,6 @@
     {
       "type": 0,
       "value": "实验性功能。根据关键帧预先生成完整的视频复制播放列表，而不是在播放过程中逐步增长。有助于防止Safari在播放中途卡住；大幅向前拖动时会从该位置重新开始复制。"
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTS": [
-    {
-      "type": 0,
-      "value": "为MPEG-TS中的复制视频生成完整播放列表"
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTSDescription": [
-    {
-      "type": 0,
-      "value": "实验性功能。对Silo复制为MPEG-TS（Roku应用播放的格式）的视频执行相同操作。这样Roku会从开头开始播放，而不是从几秒之后开始。"
     }
   ],
   "web.admin.settings.playback.transcoding.dir": [
@@ -105652,6 +105702,12 @@
       "value": "从待看清单中移除"
     }
   ],
+  "web.detail.actions.reportIssue": [
+    {
+      "type": 0,
+      "value": "报告问题"
+    }
+  ],
   "web.detail.actions.requestSeasons": [
     {
       "type": 0,
@@ -116347,6 +116403,12 @@
       "value": "发送评论"
     }
   ],
+  "web.issues.detail.commentSharedWithTracker": [
+    {
+      "type": 0,
+      "value": "评论也会发送到你的服务器管理员使用的问题跟踪器。"
+    }
+  ],
   "web.issues.detail.dismissedAt": [
     {
       "type": 0,
@@ -116688,7 +116750,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "告诉管理员出了什么问题。此服务器上的其他人看不到。"
+      "value": "只有你和管理员能看到你的报告。"
     }
   ],
   "web.issues.report.descriptionChannels": [
@@ -116700,7 +116762,7 @@
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
-      "value": "告诉管理员出了什么问题。此服务器上的其他人看不到。问题还会连同你的名字一起发送到管理员使用的问题跟踪系统。"
+      "value": "在Silo中，只有你和管理员能看到你的报告。报告还会连同你的名字一起发送到管理员使用的问题跟踪系统。"
     }
   ],
   "web.issues.report.descriptionTrackerAndChannels": [
@@ -116780,7 +116842,7 @@
   "web.issues.report.playbackIncluded": [
     {
       "type": 0,
-      "value": "将向管理员附上播放详情（版本和时间点）。"
+      "value": "报告会附上播放详情（版本和时间点）。"
     }
   ],
   "web.issues.report.send": [
@@ -116831,6 +116893,12 @@
     {
       "type": 0,
       "value": "报告问题"
+    }
+  ],
+  "web.issues.report.titleIncluded": [
+    {
+      "type": 0,
+      "value": "报告会附上此作品的详细信息。"
     }
   ],
   "web.issues.report.versionLabel": [

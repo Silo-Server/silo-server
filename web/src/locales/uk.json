@@ -62434,6 +62434,30 @@
       "value": "Відфільтровано за однією назвою"
     }
   ],
+  "web.admin.issues.relay.canceled": [
+    {
+      "type": 0,
+      "value": "Не надіслано в трекер"
+    }
+  ],
+  "web.admin.issues.relay.failed": [
+    {
+      "type": 0,
+      "value": "Трекер не підтвердив"
+    }
+  ],
+  "web.admin.issues.relay.pending": [
+    {
+      "type": 0,
+      "value": "Надсилання в трекер…"
+    }
+  ],
+  "web.admin.issues.relay.sent": [
+    {
+      "type": 0,
+      "value": "Надіслано в трекер"
+    }
+  ],
   "web.admin.issues.reply.everyone": [
     {
       "type": 0,
@@ -63562,6 +63586,20 @@
       "value": "Збережено"
     }
   ],
+  "web.admin.issues.trackers.editor.categoriesNote": [
+    {
+      "type": 0,
+      "value": "Цей трекер приймає проблеми таких категорій: "
+    },
+    {
+      "type": 1,
+      "value": "categories"
+    },
+    {
+      "type": 0,
+      "value": ". Інші проблеми залишаються на цьому сервері."
+    }
+  ],
   "web.admin.issues.trackers.editor.description": [
     {
       "type": 0,
@@ -63630,6 +63668,18 @@
       "value": "Назва"
     }
   ],
+  "web.admin.issues.trackers.editor.relayComments": [
+    {
+      "type": 0,
+      "value": "Ділитися коментарями з трекером"
+    }
+  ],
+  "web.admin.issues.trackers.editor.relayCommentsDescription": [
+    {
+      "type": 0,
+      "value": "Також надсилати в трекер коментарі авторів повідомлень, текст повідомлень, що приєднуються до вже наявної в ньому проблеми, і ваші відповіді всім авторам повідомлень. Відповіді одному автору повідомлення залишаються тут. Автори повідомлень бачать, куди потрапляє те, що вони пишуть."
+    }
+  ],
   "web.admin.issues.trackers.editor.requestServer": [
     {
       "type": 0,
@@ -63664,6 +63714,18 @@
     {
       "type": 0,
       "value": "Збереження…"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessages": [
+    {
+      "type": 0,
+      "value": "Показувати авторам повідомлень дописи трекера"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessagesDescription": [
+    {
+      "type": 0,
+      "value": "Автори повідомлень бачать дописи, які трекер написав для них, як відповідь від адміністраторів. Ви завжди бачите всі дописи."
     }
   ],
   "web.admin.issues.trackers.editor.url": [
@@ -88739,18 +88801,6 @@
     {
       "type": 0,
       "value": "Експериментально. Заздалегідь формує повний плейлист копіювання відео за ключовими кадрами замість його розширення під час відтворення. Допомагає запобігти зависанню Safari посередині відтворення; перемотування значно вперед перезапускає копіювання з цього місця."
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTS": [
-    {
-      "type": 0,
-      "value": "Повні списки відтворення для скопійованого відео в MPEG-TS"
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTSDescription": [
-    {
-      "type": 0,
-      "value": "Експериментально. Те саме для відео, яке Silo копіює в MPEG-TS – формат, що його відтворює застосунок Roku. Тоді Roku починає відтворення з самого початку, а не через кілька секунд від нього."
     }
   ],
   "web.admin.settings.playback.transcoding.dir": [
@@ -136095,6 +136145,12 @@
       "value": "Вилучити зі списку перегляду"
     }
   ],
+  "web.detail.actions.reportIssue": [
+    {
+      "type": 0,
+      "value": "Повідомити про проблему"
+    }
+  ],
   "web.detail.actions.requestSeasons": [
     {
       "type": 0,
@@ -149084,6 +149140,12 @@
       "value": "Надіслати коментар"
     }
   ],
+  "web.issues.detail.commentSharedWithTracker": [
+    {
+      "type": 0,
+      "value": "Коментарі також надходять у трекер проблем, яким користуються адміністратори вашого сервера."
+    }
+  ],
   "web.issues.detail.dismissedAt": [
     {
       "type": 0,
@@ -149421,7 +149483,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "Повідомте адміністраторам, що не так. Інші користувачі цього сервера вашого повідомлення не бачать."
+      "value": "Ваше повідомлення бачите лише ви та адміністратори."
     }
   ],
   "web.issues.report.descriptionChannels": [
@@ -149433,7 +149495,7 @@
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
-      "value": "Повідомте адміністраторам, що не так. Інші користувачі цього сервера вашого повідомлення не бачать. Його також разом із вашим ім’ям буде надіслано до системи відстеження проблем, якою користуються адміністратори."
+      "value": "Ваше повідомлення в Silo бачите лише ви та адміністратори. Його також разом із вашим ім’ям буде надіслано до системи відстеження проблем, якою користуються адміністратори."
     }
   ],
   "web.issues.report.descriptionTrackerAndChannels": [
@@ -149513,7 +149575,7 @@
   "web.issues.report.playbackIncluded": [
     {
       "type": 0,
-      "value": "Відомості про відтворення (версія й позначка часу) буде додано для адміністраторів."
+      "value": "До повідомлення додано відомості про відтворення (версія й позначка часу)."
     }
   ],
   "web.issues.report.send": [
@@ -149564,6 +149626,12 @@
     {
       "type": 0,
       "value": "Повідомити про проблему"
+    }
+  ],
+  "web.issues.report.titleIncluded": [
+    {
+      "type": 0,
+      "value": "До повідомлення додано відомості про цей елемент."
     }
   ],
   "web.issues.report.versionLabel": [

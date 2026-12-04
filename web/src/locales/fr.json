@@ -56375,6 +56375,30 @@
       "value": "Filtré sur un titre"
     }
   ],
+  "web.admin.issues.relay.canceled": [
+    {
+      "type": 0,
+      "value": "Non envoyé à l’outil de suivi"
+    }
+  ],
+  "web.admin.issues.relay.failed": [
+    {
+      "type": 0,
+      "value": "Non confirmé par l’outil de suivi"
+    }
+  ],
+  "web.admin.issues.relay.pending": [
+    {
+      "type": 0,
+      "value": "Envoi en cours à l’outil de suivi"
+    }
+  ],
+  "web.admin.issues.relay.sent": [
+    {
+      "type": 0,
+      "value": "Envoyé à l’outil de suivi"
+    }
+  ],
   "web.admin.issues.reply.everyone": [
     {
       "type": 0,
@@ -57376,6 +57400,20 @@
       "value": "Enregistrée"
     }
   ],
+  "web.admin.issues.trackers.editor.categoriesNote": [
+    {
+      "type": 0,
+      "value": "Cet outil de suivi accepte les problèmes des catégories "
+    },
+    {
+      "type": 1,
+      "value": "categories"
+    },
+    {
+      "type": 0,
+      "value": ". Les autres problèmes restent sur ce serveur."
+    }
+  ],
   "web.admin.issues.trackers.editor.description": [
     {
       "type": 0,
@@ -57444,6 +57482,18 @@
       "value": "Nom"
     }
   ],
+  "web.admin.issues.trackers.editor.relayComments": [
+    {
+      "type": 0,
+      "value": "Partager les commentaires avec l’outil de suivi"
+    }
+  ],
+  "web.admin.issues.trackers.editor.relayCommentsDescription": [
+    {
+      "type": 0,
+      "value": "Envoyer aussi à l’outil de suivi les commentaires des personnes ayant signalé, le texte des signalements qui rejoignent un problème qu’il possède déjà, et vos réponses à toutes les personnes ayant signalé. Les réponses à une seule personne restent ici. Les personnes ayant signalé sont informées de la destination de leurs messages."
+    }
+  ],
   "web.admin.issues.trackers.editor.requestServer": [
     {
       "type": 0,
@@ -57478,6 +57528,18 @@
     {
       "type": 0,
       "value": "Enregistrement…"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessages": [
+    {
+      "type": 0,
+      "value": "Afficher les messages de l’outil de suivi aux personnes ayant signalé"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessagesDescription": [
+    {
+      "type": 0,
+      "value": "Les personnes ayant signalé voient les messages que l’outil de suivi leur a adressés, sous forme de réponse de l’équipe d’administration. Vous voyez toujours tous les messages."
     }
   ],
   "web.admin.issues.trackers.editor.url": [
@@ -80998,18 +81060,6 @@
     {
       "type": 0,
       "value": "Expérimental. Crée d’emblée la liste de lecture complète de la copie vidéo à partir des images clés au lieu de l’allonger pendant la lecture. Aide à éviter que Safari ne se fige en cours de lecture ; avancer loin dans la lecture relance la copie à partir de ce point."
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTS": [
-    {
-      "type": 0,
-      "value": "Playlists complètes pour la vidéo copiée en MPEG-TS"
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTSDescription": [
-    {
-      "type": 0,
-      "value": "Expérimental. Même fonctionnement pour la vidéo que Silo copie en MPEG-TS, le format lu par l’app Roku. Roku démarre alors au début plutôt que plusieurs secondes plus loin."
     }
   ],
   "web.admin.settings.playback.transcoding.dir": [
@@ -125184,6 +125234,12 @@
       "value": "Retirer de la liste à voir"
     }
   ],
+  "web.detail.actions.reportIssue": [
+    {
+      "type": 0,
+      "value": "Signaler un problème"
+    }
+  ],
   "web.detail.actions.requestSeasons": [
     {
       "type": 0,
@@ -137279,6 +137335,12 @@
       "value": "Envoyer le commentaire"
     }
   ],
+  "web.issues.detail.commentSharedWithTracker": [
+    {
+      "type": 0,
+      "value": "Les commentaires sont aussi envoyés à l’outil de suivi des problèmes utilisé par l’équipe d’administration de votre serveur."
+    }
+  ],
   "web.issues.detail.dismissedAt": [
     {
       "type": 0,
@@ -137616,7 +137678,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "Indiquez aux administrateurs ce qui ne va pas. Les autres personnes sur ce serveur ne le voient pas."
+      "value": "Votre signalement n’est visible que par vous et les administrateurs."
     }
   ],
   "web.issues.report.descriptionChannels": [
@@ -137628,7 +137690,7 @@
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
-      "value": "Indiquez aux administrateurs ce qui ne va pas. Les autres personnes sur ce serveur ne le voient pas. Il est aussi envoyé, avec votre nom, à l’outil de suivi des problèmes utilisé par les administrateurs."
+      "value": "Dans Silo, votre signalement n’est visible que par vous et les administrateurs. Il est aussi envoyé, avec votre nom, à l’outil de suivi des problèmes utilisé par les administrateurs."
     }
   ],
   "web.issues.report.descriptionTrackerAndChannels": [
@@ -137708,7 +137770,7 @@
   "web.issues.report.playbackIncluded": [
     {
       "type": 0,
-      "value": "Les détails de lecture (version et horodatage) sont inclus pour les administrateurs."
+      "value": "Les détails de lecture (version et horodatage) sont inclus."
     }
   ],
   "web.issues.report.send": [
@@ -137759,6 +137821,12 @@
     {
       "type": 0,
       "value": "Signaler un problème"
+    }
+  ],
+  "web.issues.report.titleIncluded": [
+    {
+      "type": 0,
+      "value": "Les détails sur ce titre sont inclus."
     }
   ],
   "web.issues.report.versionLabel": [

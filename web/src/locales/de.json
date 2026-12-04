@@ -50435,6 +50435,30 @@
       "value": "Auf einen Titel gefiltert"
     }
   ],
+  "web.admin.issues.relay.canceled": [
+    {
+      "type": 0,
+      "value": "Nicht an Tracker gesendet"
+    }
+  ],
+  "web.admin.issues.relay.failed": [
+    {
+      "type": 0,
+      "value": "Nicht vom Tracker bestätigt"
+    }
+  ],
+  "web.admin.issues.relay.pending": [
+    {
+      "type": 0,
+      "value": "Wird an Tracker gesendet"
+    }
+  ],
+  "web.admin.issues.relay.sent": [
+    {
+      "type": 0,
+      "value": "An Tracker gesendet"
+    }
+  ],
   "web.admin.issues.reply.everyone": [
     {
       "type": 0,
@@ -51389,6 +51413,20 @@
       "value": "Gespeichert"
     }
   ],
+  "web.admin.issues.trackers.editor.categoriesNote": [
+    {
+      "type": 0,
+      "value": "Dieser Tracker nimmt Probleme der Kategorien "
+    },
+    {
+      "type": 1,
+      "value": "categories"
+    },
+    {
+      "type": 0,
+      "value": " an. Andere Probleme bleiben auf diesem Server."
+    }
+  ],
   "web.admin.issues.trackers.editor.description": [
     {
       "type": 0,
@@ -51457,6 +51495,18 @@
       "value": "Name"
     }
   ],
+  "web.admin.issues.trackers.editor.relayComments": [
+    {
+      "type": 0,
+      "value": "Kommentare mit dem Tracker teilen"
+    }
+  ],
+  "web.admin.issues.trackers.editor.relayCommentsDescription": [
+    {
+      "type": 0,
+      "value": "Sende dem Tracker außerdem die Kommentare der Meldenden, den Text von Meldungen, die einem dort bereits vorhandenen Problem zugeordnet werden, und deine Antworten an alle Meldenden. Antworten an eine einzelne meldende Person bleiben hier. Meldende erfahren, wohin sie schreiben."
+    }
+  ],
   "web.admin.issues.trackers.editor.requestServer": [
     {
       "type": 0,
@@ -51491,6 +51541,18 @@
     {
       "type": 0,
       "value": "Wird gespeichert…"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessages": [
+    {
+      "type": 0,
+      "value": "Nachrichten des Trackers den Meldenden anzeigen"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessagesDescription": [
+    {
+      "type": 0,
+      "value": "Meldende sehen die Nachrichten, die der Tracker für sie geschrieben hat, als Antwort der Admins. Du siehst immer alle Nachrichten."
     }
   ],
   "web.admin.issues.trackers.editor.url": [
@@ -73708,18 +73770,6 @@
     {
       "type": 0,
       "value": "Experimentell. Erstellt die vollständige Playlist für kopiertes Video vorab anhand von Keyframes, statt sie während der Wiedergabe zu erweitern. Hilft zu verhindern, dass Safari mittendrin einfriert; weites Vorspulen startet das Kopieren ab dieser Stelle neu."
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTS": [
-    {
-      "type": 0,
-      "value": "Vollständige Playlists für kopiertes Video in MPEG-TS"
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTSDescription": [
-    {
-      "type": 0,
-      "value": "Experimentell. Gilt ebenso für Video, das Silo in MPEG-TS kopiert – das Format, das die Roku-App abspielt. Roku startet dann am Anfang statt erst einige Sekunden später."
     }
   ],
   "web.admin.settings.playback.transcoding.dir": [
@@ -114673,6 +114723,12 @@
       "value": "Von der Merkliste entfernen"
     }
   ],
+  "web.detail.actions.reportIssue": [
+    {
+      "type": 0,
+      "value": "Problem melden"
+    }
+  ],
   "web.detail.actions.requestSeasons": [
     {
       "type": 0,
@@ -126026,6 +126082,12 @@
       "value": "Kommentar senden"
     }
   ],
+  "web.issues.detail.commentSharedWithTracker": [
+    {
+      "type": 0,
+      "value": "Kommentare gehen auch an den Issue-Tracker, den die Admins deines Servers verwenden."
+    }
+  ],
   "web.issues.detail.dismissedAt": [
     {
       "type": 0,
@@ -126363,7 +126425,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "Teile den Admins mit, was nicht stimmt. Andere Personen auf diesem Server sehen es nicht."
+      "value": "Nur du und die Admins können deine Meldung sehen."
     }
   ],
   "web.issues.report.descriptionChannels": [
@@ -126375,7 +126437,7 @@
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
-      "value": "Teile den Admins mit, was nicht stimmt. Andere Personen auf diesem Server sehen es nicht. Es wird außerdem mit deinem Namen an den Issue-Tracker gesendet, den die Admins nutzen."
+      "value": "Nur du und die Admins können deine Meldung in Silo sehen. Sie wird außerdem mit deinem Namen an den Issue-Tracker gesendet, den die Admins nutzen."
     }
   ],
   "web.issues.report.descriptionTrackerAndChannels": [
@@ -126455,7 +126517,7 @@
   "web.issues.report.playbackIncluded": [
     {
       "type": 0,
-      "value": "Wiedergabedetails (Version und Zeitpunkt) werden für die Admins mitgesendet."
+      "value": "Wiedergabedetails (Version und Zeitpunkt) werden mitgesendet."
     }
   ],
   "web.issues.report.send": [
@@ -126506,6 +126568,12 @@
     {
       "type": 0,
       "value": "Problem melden"
+    }
+  ],
+  "web.issues.report.titleIncluded": [
+    {
+      "type": 0,
+      "value": "Details zu diesem Titel werden mitgesendet."
     }
   ],
   "web.issues.report.versionLabel": [

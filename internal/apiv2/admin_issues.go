@@ -53,6 +53,7 @@ type AdminIssueReport struct {
 	PositionMS         *int64                   `json:"position_ms,omitempty"`
 	PlaybackContext    *AdminIssuePlayback      `json:"playback_context,omitempty" doc:"What the server knew about the reporter's playback session when they reported; absent when none was attached"`
 	ClientObservations *IssueClientObservations `json:"client_observations,omitempty" doc:"Facts the client reported about itself"`
+	RelayState         string                   `json:"relay_state,omitempty" enum:"pending,sent,failed,canceled" doc:"For a report that joined an issue already filed: whether its words reached the tracker. Absent when they were never shared"`
 	CreatedAt          Instant                  `json:"created_at"`
 }
 
@@ -93,6 +94,7 @@ type AdminIssueActivity struct {
 	Body       string  `json:"body"`
 	StatusFrom string  `json:"status_from,omitempty"`
 	StatusTo   string  `json:"status_to,omitempty"`
+	RelayState string  `json:"relay_state,omitempty" enum:"pending,sent,failed,canceled" doc:"For a comment shared with the tracker: pending, sent, failed (the tracker refused it or Silo couldn't confirm it), or canceled (sharing stopped first). Absent when it was never shared"`
 	CreatedAt  Instant `json:"created_at"`
 }
 
@@ -217,12 +219,13 @@ func adminIssueOf(it issues.Issue) AdminIssue {
 
 func adminIssueActivityOf(a issues.Activity) AdminIssueActivity {
 	return AdminIssueActivity{ID: ID(a.ID), Kind: a.Kind, Audience: a.Audience, ReportID: ID(a.ReportID), Author: a.AuthorKind,
-		AuthorName: a.AuthorName, Body: a.Body, StatusFrom: a.StatusFrom, StatusTo: a.StatusTo, CreatedAt: NewInstant(a.CreatedAt)}
+		AuthorName: a.AuthorName, Body: a.Body, StatusFrom: a.StatusFrom, StatusTo: a.StatusTo, RelayState: a.RelayState,
+		CreatedAt: NewInstant(a.CreatedAt)}
 }
 
 func adminIssueReportOf(r issues.Report) AdminIssueReport {
 	out := AdminIssueReport{ID: ID(r.ID), UserID: ID(strconv.Itoa(r.UserID)), ProfileID: r.ProfileID, ReporterName: r.ReporterName,
-		Description: r.Description, PositionMS: r.PositionMS, CreatedAt: NewInstant(r.CreatedAt)}
+		Description: r.Description, PositionMS: r.PositionMS, RelayState: r.RelayState, CreatedAt: NewInstant(r.CreatedAt)}
 	if pc := r.PlaybackContext; pc != nil {
 		out.PlaybackContext = &AdminIssuePlayback{SessionID: pc.SessionID, Ended: pc.Ended, PlayMethod: pc.PlayMethod,
 			ClientName: pc.ClientName, ClientVersion: pc.ClientVersion, DevicePlatform: pc.DevicePlatform,

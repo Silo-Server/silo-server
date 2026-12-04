@@ -1,19 +1,21 @@
 /**
- * Shared fakes for the `parallelRangeSource` tests: a ranged in-memory server, a source wired to
- * it, and the helpers that read and compare bytes. Not a test file itself; imported by
- * `parallelRangeSource.test.ts` and `parallelRangeSource.seek.test.ts`.
+ * Shared fakes for the `RangeReader` tests: a ranged in-memory server, a reader wired to it, and
+ * the helpers that read and compare bytes. Not a test file itself; imported by
+ * `rangeReader.test.ts`, `rangeReader.failures.test.ts`, `rangeReader.seek.test.ts`,
+ * `rangeReader.reclaim.test.ts` and
+ * `rangeReader.input.test.ts`.
  */
 import { Buffer } from "node:buffer";
 import { ReadableStream } from "node:stream/web";
-import type { UrlSourceOptions } from "mediabunny";
+import { expect, vi } from "vitest";
 import type { MediaRun } from "./mediaFetch";
-import { ParallelRangeSource } from "./parallelRangeSource";
+import { RangeReader, type RangeReaderOptions } from "./rangeReader";
 
 export const MIB = 2 ** 20;
 export const KIB = 2 ** 10;
 export const HEAD_URL = "https://app.example.test/api/v2/stream/s?st=x";
 export const STRIPE_URL = "https://media.example.test/api/v2/stream/s?st=x&token=t";
-const MODIFIED = "Mon, 09 Nov 2026 10:00:00 GMT";
+export const MODIFIED = "Mon, 09 Nov 2026 10:00:00 GMT";
 export const SIZE = 70 * MIB + 12345;
 
 export const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
@@ -33,7 +35,7 @@ export function same(a: Uint8Array, b: Uint8Array): boolean {
   );
 }
 
-interface Served {
+export interface Served {
   url: string;
   start: number;
   /** Last byte asked for, inclusive. */
@@ -56,8 +58,13 @@ export type Fault =
   /** One chunk with the range's bytes and the `extra` bytes of the file that follow them. */
   | { kind: "long"; extra: number }
   | { kind: "ignoreRange" }
-  | { kind: "holdBody" }
+  /** The body waits for `releaseHeld(gate)`, the default gate when none is named. */
+  | { kind: "holdBody"; gate?: string }
+  /** The reply waits for `releaseHeld(gate)`, then follows `then`, or the plain answer. */
+  | { kind: "gated"; gate: string; then?: Fault }
   | { kind: "holdBodyUntilAbort" }
+  /** The body waits for `releaseHeld()`, then fails like a reset connection, with no byte sent. */
+  | { kind: "holdBodyThenError" }
   | { kind: "slowBody"; intervalMs: number }
   | { kind: "holdHeaders" };
 
@@ -72,7 +79,7 @@ interface FakeReply {
   body: ReadableStream<Uint8Array>;
 }
 
-type MeteredFetch = ConstructorParameters<typeof ParallelRangeSource>[3];
+type MeteredFetch = RangeReaderOptions["metered"];
 
 /** A ranged server over an in-memory file, standing in for the metered fetch. */
 export class FakeServer {
@@ -85,13 +92,24 @@ export class FakeServer {
   fault: ((request: Served, attempt: number) => Fault | undefined) | undefined;
   private perRun = new Map<MediaRun, number>();
   maxPerRun = 0;
-  private release: (() => void) | null = null;
-  private held = new Promise<void>((resolve) => (this.release = resolve));
+  private readonly gates = new Map<string, { held: Promise<void>; release: () => void }>();
 
   constructor(readonly bytes: Uint8Array) {}
 
-  releaseHeld() {
-    this.release?.();
+  /** The named gate; the unnamed one is the default that `holdHeaders` and `holdBody` wait on. */
+  private gate(name = "") {
+    let gate = this.gates.get(name);
+    if (!gate) {
+      let release = () => {};
+      const held = new Promise<void>((resolve) => (release = resolve));
+      gate = { held, release };
+      this.gates.set(name, gate);
+    }
+    return gate;
+  }
+
+  releaseHeld(name?: string) {
+    this.gate(name).release();
   }
 
   fetch = async (
@@ -135,12 +153,17 @@ export class FakeServer {
     request.signal.addEventListener("abort", finish, { once: true });
 
     await tick();
-    const fault = this.fault?.(request, request.index);
+    let planned = this.fault?.(request, request.index);
+    if (planned?.kind === "gated") {
+      await this.gate(planned.gate).held;
+      planned = planned.then;
+    }
+    const fault = planned;
     if (fault?.kind === "fetchError") {
       finish();
       throw new TypeError("network error");
     }
-    if (fault?.kind === "holdHeaders") await this.held;
+    if (fault?.kind === "holdHeaders") await this.gate().held;
     const size = this.bytes.length;
     const last = Math.min(request.last, size - 1);
     let payload = this.bytes.subarray(request.start, last + 1);
@@ -163,7 +186,13 @@ export class FakeServer {
     let sent = 0;
     const body = new ReadableStream<Uint8Array>({
       pull: async (controller) => {
-        if (fault?.kind === "holdBody") await this.held;
+        if (fault?.kind === "holdBody") await this.gate(fault.gate).held;
+        if (fault?.kind === "holdBodyThenError") {
+          await this.gate().held;
+          finish();
+          controller.error(new Error("connection reset"));
+          return;
+        }
         if (fault?.kind === "slowBody") {
           // Like a real body, the wait ends when the request aborts.
           await new Promise<void>((resolve) => {
@@ -219,45 +248,51 @@ export class FakeServer {
   };
 }
 
-interface Readable {
-  _read(
-    start: number,
-    end: number,
-    min: number,
-    max: number,
-  ): Promise<{ bytes: Uint8Array; offset: number } | null>;
+/** True for the open's probe: the request for byte 1 alone. No data range asks for byte 1 alone. */
+export function isProbe(request: Served): boolean {
+  return request.start === 1 && request.last === 1;
 }
 
-export async function read(
-  source: ParallelRangeSource,
-  start: number,
-  end: number,
+/** The server's requests without the probe, in order. */
+export function media(server: FakeServer): Served[] {
+  return server.requests.filter((request) => !isProbe(request));
+}
+
+/** Reads a `read()` result, bytes or a stream of bytes, into one array. */
+export async function collect(
+  result: Uint8Array | globalThis.ReadableStream<Uint8Array>,
 ): Promise<Uint8Array> {
-  const result = await (source as unknown as Readable)._read(start, end, 0, Infinity);
-  if (!result) throw new Error("read past the end");
-  return result.bytes.subarray(start - result.offset, end - result.offset);
-}
-
-const sources: ParallelRangeSource[] = [];
-
-/** Frees every source `makeSource` created. Each test file calls it from its own `afterEach`. */
-export function disposeSources() {
-  for (const source of sources.splice(0)) {
-    try {
-      source.ref().free();
-    } catch {
-      // Already disposed by the test.
-    }
+  if (result instanceof Uint8Array) return result;
+  const parts: Uint8Array[] = [];
+  const reader = result.getReader();
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    parts.push(value);
   }
+  const bytes = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
+  let at = 0;
+  for (const part of parts) {
+    bytes.set(part, at);
+    at += part.length;
+  }
+  return bytes;
 }
 
-export function makeSource(
+const readers: RangeReader[] = [];
+
+/** Disposes every reader `makeReader` created. Each test file calls it from its own `afterEach`. */
+export function disposeReaders() {
+  for (const reader of readers.splice(0)) reader.dispose();
+}
+
+export function makeReader(
   server: FakeServer,
-  options: UrlSourceOptions = {},
+  options: Partial<Pick<RangeReaderOptions, "getRetryDelay" | "storeBytes">> = {},
   stripeUrl = STRIPE_URL,
 ) {
   let runs = 0;
-  const metered = {
+  const metered: MeteredFetch = {
     fetch: server.fetch as unknown as MeteredFetch["fetch"],
     newRun: (): MediaRun => ({
       request: runs++,
@@ -268,12 +303,36 @@ export function makeSource(
       report: null,
     }),
   };
-  const source = new ParallelRangeSource(
-    HEAD_URL,
+  const reader = new RangeReader({
+    url: HEAD_URL,
     stripeUrl,
-    { getRetryDelay: () => 0, ...options },
+    requestInit: { headers: {}, cache: "no-store" },
+    storeBytes: 96 * MIB,
+    getRetryDelay: () => 0,
+    ...options,
     metered,
-  );
-  sources.push(source);
-  return { source, runs: () => runs };
+  });
+  readers.push(reader);
+  return { reader, runs: () => runs };
+}
+
+export const readBytes = (reader: RangeReader, start: number, end: number) =>
+  collect(reader.read(start, end));
+
+/** The request's position among the media requests. */
+export const mediaIndex = (server: FakeServer, request: Served) => media(server).indexOf(request);
+
+/**
+ * A reader on `server`, opened, with its probe answered: `open()` settles on the head's answer,
+ * and the stripes start only once the probe has ended. With one URL there is no probe to wait for.
+ */
+export async function opened(...args: Parameters<typeof makeReader>) {
+  const made = makeReader(...args);
+  expect(await made.reader.open()).toEqual({ mode: "ranged", size: args[0].bytes.length });
+  if ((args[2] ?? STRIPE_URL) === STRIPE_URL) {
+    await vi.waitFor(() => expect(args[0].requests.find(isProbe)?.signal.aborted).toBe(true), {
+      interval: 1,
+    });
+  }
+  return made;
 }

@@ -50759,6 +50759,30 @@
       "value": "Đã lọc theo một nội dung"
     }
   ],
+  "web.admin.issues.relay.canceled": [
+    {
+      "type": 0,
+      "value": "Không gửi đến trình theo dõi"
+    }
+  ],
+  "web.admin.issues.relay.failed": [
+    {
+      "type": 0,
+      "value": "Trình theo dõi chưa xác nhận"
+    }
+  ],
+  "web.admin.issues.relay.pending": [
+    {
+      "type": 0,
+      "value": "Đang gửi đến trình theo dõi…"
+    }
+  ],
+  "web.admin.issues.relay.sent": [
+    {
+      "type": 0,
+      "value": "Đã gửi đến trình theo dõi"
+    }
+  ],
   "web.admin.issues.reply.everyone": [
     {
       "type": 0,
@@ -51713,6 +51737,20 @@
       "value": "Đã lưu"
     }
   ],
+  "web.admin.issues.trackers.editor.categoriesNote": [
+    {
+      "type": 0,
+      "value": "Trình theo dõi này nhận sự cố thuộc danh mục "
+    },
+    {
+      "type": 1,
+      "value": "categories"
+    },
+    {
+      "type": 0,
+      "value": ". Các sự cố khác vẫn nằm trên máy chủ này."
+    }
+  ],
   "web.admin.issues.trackers.editor.description": [
     {
       "type": 0,
@@ -51781,6 +51819,18 @@
       "value": "Tên"
     }
   ],
+  "web.admin.issues.trackers.editor.relayComments": [
+    {
+      "type": 0,
+      "value": "Chia sẻ bình luận với trình theo dõi"
+    }
+  ],
+  "web.admin.issues.trackers.editor.relayCommentsDescription": [
+    {
+      "type": 0,
+      "value": "Gửi thêm cho trình theo dõi bình luận của người báo cáo, nội dung các báo cáo được gộp vào sự cố mà trình theo dõi đã có, và phản hồi của bạn gửi tới tất cả người báo cáo. Phản hồi gửi cho một người báo cáo chỉ được lưu ở đây. Người báo cáo sẽ được cho biết nội dung họ viết được gửi đến đâu."
+    }
+  ],
   "web.admin.issues.trackers.editor.requestServer": [
     {
       "type": 0,
@@ -51815,6 +51865,18 @@
     {
       "type": 0,
       "value": "Đang lưu…"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessages": [
+    {
+      "type": 0,
+      "value": "Hiển thị tin nhắn của trình theo dõi cho người báo cáo"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessagesDescription": [
+    {
+      "type": 0,
+      "value": "Người báo cáo thấy các tin nhắn mà trình theo dõi viết cho họ, dưới dạng phản hồi từ quản trị viên. Bạn luôn thấy mọi tin nhắn."
     }
   ],
   "web.admin.issues.trackers.editor.url": [
@@ -74156,18 +74218,6 @@
     {
       "type": 0,
       "value": "Thử nghiệm. Tạo trước toàn bộ danh sách phát sao chép video từ các khung hình chính thay vì mở rộng dần trong lúc phát. Giúp Safari không bị treo giữa chừng; tua tới xa sẽ bắt đầu sao chép lại từ vị trí đó."
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTS": [
-    {
-      "type": 0,
-      "value": "Danh sách phát đầy đủ cho video được sao chép trong MPEG-TS"
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTSDescription": [
-    {
-      "type": 0,
-      "value": "Thử nghiệm. Tương tự như trên, cho video mà Silo sao chép vào MPEG-TS, định dạng ứng dụng Roku phát. Khi đó, Roku sẽ bắt đầu từ đầu thay vì từ vài giây sau."
     }
   ],
   "web.admin.settings.playback.transcoding.dir": [
@@ -115535,6 +115585,12 @@
       "value": "Xóa khỏi danh sách xem"
     }
   ],
+  "web.detail.actions.reportIssue": [
+    {
+      "type": 0,
+      "value": "Báo cáo sự cố"
+    }
+  ],
   "web.detail.actions.requestSeasons": [
     {
       "type": 0,
@@ -126970,6 +127026,12 @@
       "value": "Gửi bình luận"
     }
   ],
+  "web.issues.detail.commentSharedWithTracker": [
+    {
+      "type": 0,
+      "value": "Bình luận cũng được gửi đến trình theo dõi sự cố mà quản trị viên máy chủ của bạn sử dụng."
+    }
+  ],
   "web.issues.detail.dismissedAt": [
     {
       "type": 0,
@@ -127307,7 +127369,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "Cho quản trị viên biết có vấn đề gì. Người khác trên máy chủ này không thấy nội dung này."
+      "value": "Chỉ bạn và quản trị viên có thể xem báo cáo của bạn."
     }
   ],
   "web.issues.report.descriptionChannels": [
@@ -127319,7 +127381,7 @@
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
-      "value": "Cho quản trị viên biết có vấn đề gì. Người khác trên máy chủ này không thấy nội dung này. Nội dung này cũng được gửi kèm tên của bạn đến công cụ theo dõi sự cố mà quản trị viên sử dụng."
+      "value": "Chỉ bạn và quản trị viên có thể xem báo cáo của bạn trong Silo. Báo cáo này cũng được gửi kèm tên của bạn đến công cụ theo dõi sự cố mà quản trị viên sử dụng."
     }
   ],
   "web.issues.report.descriptionTrackerAndChannels": [
@@ -127399,7 +127461,7 @@
   "web.issues.report.playbackIncluded": [
     {
       "type": 0,
-      "value": "Thông tin phát (phiên bản và mốc thời gian) sẽ được gửi kèm cho quản trị viên."
+      "value": "Báo cáo có kèm thông tin phát (phiên bản và mốc thời gian)."
     }
   ],
   "web.issues.report.send": [
@@ -127450,6 +127512,12 @@
     {
       "type": 0,
       "value": "Báo cáo sự cố"
+    }
+  ],
+  "web.issues.report.titleIncluded": [
+    {
+      "type": 0,
+      "value": "Báo cáo có kèm thông tin về nội dung này."
     }
   ],
   "web.issues.report.versionLabel": [

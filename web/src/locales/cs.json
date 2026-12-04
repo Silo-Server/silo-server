@@ -62679,6 +62679,30 @@
       "value": "Filtrováno na jeden titul"
     }
   ],
+  "web.admin.issues.relay.canceled": [
+    {
+      "type": 0,
+      "value": "Neodesláno do trackeru"
+    }
+  ],
+  "web.admin.issues.relay.failed": [
+    {
+      "type": 0,
+      "value": "Nepotvrzeno trackerem"
+    }
+  ],
+  "web.admin.issues.relay.pending": [
+    {
+      "type": 0,
+      "value": "Odesílání do trackeru"
+    }
+  ],
+  "web.admin.issues.relay.sent": [
+    {
+      "type": 0,
+      "value": "Odesláno do trackeru"
+    }
+  ],
   "web.admin.issues.reply.everyone": [
     {
       "type": 0,
@@ -63727,6 +63751,20 @@
       "value": "Uloženo"
     }
   ],
+  "web.admin.issues.trackers.editor.categoriesNote": [
+    {
+      "type": 0,
+      "value": "Tento tracker přijímá problémy z kategorií "
+    },
+    {
+      "type": 1,
+      "value": "categories"
+    },
+    {
+      "type": 0,
+      "value": ". Ostatní problémy zůstávají na tomto serveru."
+    }
+  ],
   "web.admin.issues.trackers.editor.description": [
     {
       "type": 0,
@@ -63795,6 +63833,18 @@
       "value": "Název"
     }
   ],
+  "web.admin.issues.trackers.editor.relayComments": [
+    {
+      "type": 0,
+      "value": "Sdílet komentáře s trackerem"
+    }
+  ],
+  "web.admin.issues.trackers.editor.relayCommentsDescription": [
+    {
+      "type": 0,
+      "value": "Odesílat do trackeru také komentáře oznamovatelů, text hlášení připojených k problému, který už v trackeru je, a vaše odpovědi všem oznamovatelům. Odpovědi jednomu oznamovateli zůstanou jen tady. Oznamovatelé jsou upozorněni, kam píší."
+    }
+  ],
   "web.admin.issues.trackers.editor.requestServer": [
     {
       "type": 0,
@@ -63829,6 +63879,18 @@
     {
       "type": 0,
       "value": "Ukládání…"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessages": [
+    {
+      "type": 0,
+      "value": "Zobrazovat oznamovatelům zprávy trackeru"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessagesDescription": [
+    {
+      "type": 0,
+      "value": "Oznamovatelé uvidí zprávy, které jim tracker napsal, jako odpověď od správců. Vy vždy vidíte všechny zprávy."
     }
   ],
   "web.admin.issues.trackers.editor.url": [
@@ -88888,18 +88950,6 @@
     {
       "type": 0,
       "value": "Experimentální. Celý playlist pro kopírování videa se sestaví předem podle klíčových snímků, místo aby rostl během přehrávání. Pomáhá zabránit zamrzání Safari během přehrávání; posunutí daleko dopředu spustí kopírování znovu od daného místa."
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTS": [
-    {
-      "type": 0,
-      "value": "Úplné playlisty pro kopírované video v MPEG-TS"
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTSDescription": [
-    {
-      "type": 0,
-      "value": "Experimentální. Totéž pro video, které Silo kopíruje do formátu MPEG-TS, jenž přehrává aplikace Roku. Roku pak začne přehrávat od začátku, ne až o několik sekund později."
     }
   ],
   "web.admin.settings.playback.transcoding.dir": [
@@ -136435,6 +136485,12 @@
       "value": "Odebrat ze seznamu ke zhlédnutí"
     }
   ],
+  "web.detail.actions.reportIssue": [
+    {
+      "type": 0,
+      "value": "Nahlásit problém"
+    }
+  ],
   "web.detail.actions.requestSeasons": [
     {
       "type": 0,
@@ -149338,6 +149394,12 @@
       "value": "Odeslat komentář"
     }
   ],
+  "web.issues.detail.commentSharedWithTracker": [
+    {
+      "type": 0,
+      "value": "Komentáře se odesílají také do trackeru problémů, který používají správci vašeho serveru."
+    }
+  ],
   "web.issues.detail.dismissedAt": [
     {
       "type": 0,
@@ -149675,7 +149737,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "Dejte správcům vědět, co je špatně. Ostatní uživatelé na tomto serveru hlášení nevidí."
+      "value": "Vaše hlášení vidíte jen vy a správci."
     }
   ],
   "web.issues.report.descriptionChannels": [
@@ -149687,7 +149749,7 @@
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
-      "value": "Dejte správcům vědět, co je špatně. Ostatní uživatelé na tomto serveru hlášení nevidí. Hlášení se spolu s vaším jménem odešle také do systému pro sledování problémů, který správci používají."
+      "value": "Vaše hlášení v aplikaci Silo vidíte jen vy a správci. Spolu s vaším jménem se odešle také do systému pro sledování problémů, který správci používají."
     }
   ],
   "web.issues.report.descriptionTrackerAndChannels": [
@@ -149767,7 +149829,7 @@
   "web.issues.report.playbackIncluded": [
     {
       "type": 0,
-      "value": "Pro správce se přikládají podrobnosti o přehrávání (verze a časová značka)."
+      "value": "Přikládají se podrobnosti o přehrávání (verze a časová značka)."
     }
   ],
   "web.issues.report.send": [
@@ -149818,6 +149880,12 @@
     {
       "type": 0,
       "value": "Nahlásit problém"
+    }
+  ],
+  "web.issues.report.titleIncluded": [
+    {
+      "type": 0,
+      "value": "Přikládají se podrobnosti o tomto titulu."
     }
   ],
   "web.issues.report.versionLabel": [

@@ -55407,6 +55407,30 @@
       "value": "⟦Ƒîļţéŕéđ ţö öñé ţîţļé~~~~~~~~~⟧"
     }
   ],
+  "web.admin.issues.relay.canceled": [
+    {
+      "type": 0,
+      "value": "⟦Ñöţ šéñţ ţö ţŕåçķéŕ~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.issues.relay.failed": [
+    {
+      "type": 0,
+      "value": "⟦Ñöţ çöñƒîŕɱéđ ƀý ţŕåçķéŕ~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.issues.relay.pending": [
+    {
+      "type": 0,
+      "value": "⟦Šéñđîñĝ ţö ţŕåçķéŕ~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.issues.relay.sent": [
+    {
+      "type": 0,
+      "value": "⟦Šéñţ ţö ţŕåçķéŕ~~~~~~⟧"
+    }
+  ],
   "web.admin.issues.reply.everyone": [
     {
       "type": 0,
@@ -56457,6 +56481,20 @@
       "value": "⟦Šţöŕéđ~~~⟧"
     }
   ],
+  "web.admin.issues.trackers.editor.categoriesNote": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥîš ţŕåçķéŕ ţåķéš "
+    },
+    {
+      "type": 1,
+      "value": "categories"
+    },
+    {
+      "type": 0,
+      "value": " îššûéš. Öţĥéŕ îššûéš šţåý öñ ţĥîš šéŕṽéŕ.~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
   "web.admin.issues.trackers.editor.description": [
     {
       "type": 0,
@@ -56525,6 +56563,18 @@
       "value": "⟦Ñåɱé~~⟧"
     }
   ],
+  "web.admin.issues.trackers.editor.relayComments": [
+    {
+      "type": 0,
+      "value": "⟦Šĥåŕé çöɱɱéñţš ŵîţĥ ţĥé ţŕåçķéŕ~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.issues.trackers.editor.relayCommentsDescription": [
+    {
+      "type": 0,
+      "value": "⟦Åļšö šéñđ ţĥé ţŕåçķéŕ ŕéþöŕţéŕš' çöɱɱéñţš, ţĥé ŵöŕđš öƒ ŕéþöŕţš ţĥåţ ĵöîñ åñ îššûé îţ åļŕéåđý ĥåš, åñđ ýöûŕ ŕéþļîéš ţö åļļ ŕéþöŕţéŕš. Ŕéþļîéš ţö öñé ŕéþöŕţéŕ šţåý ĥéŕé. Ŕéþöŕţéŕš åŕé ţöļđ ŵĥéŕé ţĥéý ŵŕîţé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
   "web.admin.issues.trackers.editor.requestServer": [
     {
       "type": 0,
@@ -56559,6 +56609,18 @@
     {
       "type": 0,
       "value": "⟦Šåṽîñĝ…~~~⟧"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessages": [
+    {
+      "type": 0,
+      "value": "⟦Šĥöŵ ţĥé ţŕåçķéŕ'š ɱéššåĝéš ţö ŕéþöŕţéŕš~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessagesDescription": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéþöŕţéŕš šéé ţĥé ɱéššåĝéš ţĥé ţŕåçķéŕ ŵŕöţé ƒöŕ ţĥéɱ, åš å ŕéþļý ƒŕöɱ ţĥé åđɱîñîšţŕåţöŕš. Ýöû åļŵåýš šéé éṽéŕý ɱéššåĝé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.issues.trackers.editor.url": [
@@ -80412,18 +80474,6 @@
     {
       "type": 0,
       "value": "⟦Éẋþéŕîɱéñţåļ. Ɓûîļđš ţĥé ƒûļļ ṽîđéö-çöþý þļåýļîšţ ûþ ƒŕöñţ ƒŕöɱ ķéýƒŕåɱéš îñšţéåđ öƒ ĝŕöŵîñĝ îţ đûŕîñĝ þļåýƀåçķ. Ĥéļþš šţöþ Šåƒåŕî ƒŕééžîñĝ ɱîđ-þļåý; šééķîñĝ ƒåŕ åĥéåđ ŕéšţåŕţš çöþýîñĝ ƒŕöɱ ţĥéŕé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTS": [
-    {
-      "type": 0,
-      "value": "⟦Çöɱþļéţé þļåýļîšţš ƒöŕ çöþîéđ ṽîđéö îñ ṀÞÉĜ-ŢŠ~~~~~~~~~~~~~~~~~~~⟧"
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTSDescription": [
-    {
-      "type": 0,
-      "value": "⟦Éẋþéŕîɱéñţåļ. Ţĥé šåɱé ƒöŕ ṽîđéö Šîļö çöþîéš îñţö ṀÞÉĜ-ŢŠ, ŵĥîçĥ ţĥé Ŕöķû åþþ þļåýš. Ŕöķû ţĥéñ šţåŕţš åţ ţĥé ƀéĝîññîñĝ îñšţéåđ öƒ šéṽéŕåļ šéçöñđš îñ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.settings.playback.transcoding.dir": [
@@ -137588,6 +137638,12 @@
     {
       "type": 0,
       "value": "⟦Šéñđ çöɱɱéñţ~~~~~⟧"
+    }
+  ],
+  "web.issues.detail.commentSharedWithTracker": [
+    {
+      "type": 0,
+      "value": "⟦Çöɱɱéñţš åļšö ĝö ţö ţĥé îššûé ţŕåçķéŕ ýöûŕ šéŕṽéŕ'š åđɱîñîšţŕåţöŕš ûšé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.issues.detail.dismissedAt": [

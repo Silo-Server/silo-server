@@ -50559,6 +50559,30 @@
       "value": "Filtrerat på en titel"
     }
   ],
+  "web.admin.issues.relay.canceled": [
+    {
+      "type": 0,
+      "value": "Inte skickad till ärendesystemet"
+    }
+  ],
+  "web.admin.issues.relay.failed": [
+    {
+      "type": 0,
+      "value": "Inte bekräftad av ärendesystemet"
+    }
+  ],
+  "web.admin.issues.relay.pending": [
+    {
+      "type": 0,
+      "value": "Skickas till ärendesystemet"
+    }
+  ],
+  "web.admin.issues.relay.sent": [
+    {
+      "type": 0,
+      "value": "Skickad till ärendesystemet"
+    }
+  ],
   "web.admin.issues.reply.everyone": [
     {
       "type": 0,
@@ -51513,6 +51537,20 @@
       "value": "Sparad"
     }
   ],
+  "web.admin.issues.trackers.editor.categoriesNote": [
+    {
+      "type": 0,
+      "value": "Det här ärendesystemet tar emot problem inom "
+    },
+    {
+      "type": 1,
+      "value": "categories"
+    },
+    {
+      "type": 0,
+      "value": ". Andra problem stannar kvar på den här servern."
+    }
+  ],
   "web.admin.issues.trackers.editor.description": [
     {
       "type": 0,
@@ -51581,6 +51619,18 @@
       "value": "Namn"
     }
   ],
+  "web.admin.issues.trackers.editor.relayComments": [
+    {
+      "type": 0,
+      "value": "Dela kommentarer med ärendesystemet"
+    }
+  ],
+  "web.admin.issues.trackers.editor.relayCommentsDescription": [
+    {
+      "type": 0,
+      "value": "Skicka även anmälarnas kommentarer till ärendesystemet, texten i anmälningar som läggs till ett problem som redan finns där och dina svar till alla anmälare. Svar till en enskild anmälare stannar här. Anmälarna får veta vart det de skriver skickas."
+    }
+  ],
   "web.admin.issues.trackers.editor.requestServer": [
     {
       "type": 0,
@@ -51615,6 +51665,18 @@
     {
       "type": 0,
       "value": "Sparar…"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessages": [
+    {
+      "type": 0,
+      "value": "Visa ärendesystemets meddelanden för anmälarna"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessagesDescription": [
+    {
+      "type": 0,
+      "value": "Anmälarna ser de meddelanden som ärendesystemet har skrivit till dem, som ett svar från administratörerna. Du ser alltid alla meddelanden."
     }
   ],
   "web.admin.issues.trackers.editor.url": [
@@ -73808,18 +73870,6 @@
     {
       "type": 0,
       "value": "Experimentellt. Bygger hela spellistan för videokopiering i förväg utifrån nyckelbildrutor i stället för att låta den växa under uppspelning. Motverkar att Safari fryser mitt i uppspelningen; om du spolar långt framåt startar kopieringen om därifrån."
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTS": [
-    {
-      "type": 0,
-      "value": "Fullständiga spellistor för kopierad video i MPEG-TS"
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTSDescription": [
-    {
-      "type": 0,
-      "value": "Experimentell. Samma sak för video som Silo kopierar till MPEG-TS, som Roku-appen spelar upp. Roku startar då från början i stället för flera sekunder in."
     }
   ],
   "web.admin.settings.playback.transcoding.dir": [
@@ -115121,6 +115171,12 @@
       "value": "Ta bort från bevakningslista"
     }
   ],
+  "web.detail.actions.reportIssue": [
+    {
+      "type": 0,
+      "value": "Rapportera ett problem"
+    }
+  ],
   "web.detail.actions.requestSeasons": [
     {
       "type": 0,
@@ -126500,6 +126556,12 @@
       "value": "Skicka kommentar"
     }
   ],
+  "web.issues.detail.commentSharedWithTracker": [
+    {
+      "type": 0,
+      "value": "Kommentarer skickas även till det ärendesystem som administratörerna för din server använder."
+    }
+  ],
   "web.issues.detail.dismissedAt": [
     {
       "type": 0,
@@ -126837,7 +126899,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "Berätta för administratörerna vad som är fel. Andra på den här servern ser det inte."
+      "value": "Endast du och administratörerna kan se din rapport."
     }
   ],
   "web.issues.report.descriptionChannels": [
@@ -126849,7 +126911,7 @@
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
-      "value": "Berätta för administratörerna vad som är fel. Andra på den här servern ser det inte. Det skickas också, med ditt namn, till det ärendesystem som administratörerna använder."
+      "value": "Endast du och administratörerna kan se din rapport i Silo. Den skickas också, med ditt namn, till det ärendesystem som administratörerna använder."
     }
   ],
   "web.issues.report.descriptionTrackerAndChannels": [
@@ -126929,7 +126991,7 @@
   "web.issues.report.playbackIncluded": [
     {
       "type": 0,
-      "value": "Uppspelningsinformation (version och tidpunkt) skickas med till administratörerna."
+      "value": "Uppspelningsinformation (version och tidpunkt) skickas med."
     }
   ],
   "web.issues.report.send": [
@@ -126980,6 +127042,12 @@
     {
       "type": 0,
       "value": "Rapportera ett problem"
+    }
+  ],
+  "web.issues.report.titleIncluded": [
+    {
+      "type": 0,
+      "value": "Information om den här titeln skickas med."
     }
   ],
   "web.issues.report.versionLabel": [

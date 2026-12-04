@@ -50619,6 +50619,30 @@
       "value": "Filtreret til én titel"
     }
   ],
+  "web.admin.issues.relay.canceled": [
+    {
+      "type": 0,
+      "value": "Ikke sendt til trackeren"
+    }
+  ],
+  "web.admin.issues.relay.failed": [
+    {
+      "type": 0,
+      "value": "Ikke bekræftet af trackeren"
+    }
+  ],
+  "web.admin.issues.relay.pending": [
+    {
+      "type": 0,
+      "value": "Sendes til trackeren"
+    }
+  ],
+  "web.admin.issues.relay.sent": [
+    {
+      "type": 0,
+      "value": "Sendt til trackeren"
+    }
+  ],
   "web.admin.issues.reply.everyone": [
     {
       "type": 0,
@@ -51573,6 +51597,20 @@
       "value": "Gemt"
     }
   ],
+  "web.admin.issues.trackers.editor.categoriesNote": [
+    {
+      "type": 0,
+      "value": "Denne tracker modtager problemer inden for "
+    },
+    {
+      "type": 1,
+      "value": "categories"
+    },
+    {
+      "type": 0,
+      "value": ". Andre problemer bliver på denne server."
+    }
+  ],
   "web.admin.issues.trackers.editor.description": [
     {
       "type": 0,
@@ -51641,6 +51679,18 @@
       "value": "Navn"
     }
   ],
+  "web.admin.issues.trackers.editor.relayComments": [
+    {
+      "type": 0,
+      "value": "Del kommentarer med trackeren"
+    }
+  ],
+  "web.admin.issues.trackers.editor.relayCommentsDescription": [
+    {
+      "type": 0,
+      "value": "Send også trackeren rapportørernes kommentarer, teksten fra rapporter, der føjes til et problem, den allerede har, og dine svar til alle rapportører. Svar til én rapportør bliver her. Rapportørerne får at vide, hvor det, de skriver, sendes hen."
+    }
+  ],
   "web.admin.issues.trackers.editor.requestServer": [
     {
       "type": 0,
@@ -51675,6 +51725,18 @@
     {
       "type": 0,
       "value": "Gemmer…"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessages": [
+    {
+      "type": 0,
+      "value": "Vis trackerens beskeder til rapportørerne"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessagesDescription": [
+    {
+      "type": 0,
+      "value": "Rapportørerne ser de beskeder, trackeren har skrevet til dem, som et svar fra administratorerne. Du ser altid alle beskeder."
     }
   ],
   "web.admin.issues.trackers.editor.url": [
@@ -73864,18 +73926,6 @@
     {
       "type": 0,
       "value": "Eksperimentel. Opbygger hele playlisten til videokopiering på forhånd ud fra keyframes i stedet for at udvide den under afspilning. Hjælper med at forhindre, at Safari fryser midt i afspilningen; spoling langt frem genstarter kopieringen derfra."
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTS": [
-    {
-      "type": 0,
-      "value": "Komplette afspilningslister for kopieret video i MPEG-TS"
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTSDescription": [
-    {
-      "type": 0,
-      "value": "Eksperimentel. Det samme for video, Silo kopierer til MPEG-TS, formatet som Roku-appen afspiller. Roku starter så fra begyndelsen i stedet for flere sekunder inde."
     }
   ],
   "web.admin.settings.playback.transcoding.dir": [
@@ -115091,6 +115141,12 @@
       "value": "Fjern fra huskeliste"
     }
   ],
+  "web.detail.actions.reportIssue": [
+    {
+      "type": 0,
+      "value": "Rapportér et problem"
+    }
+  ],
   "web.detail.actions.requestSeasons": [
     {
       "type": 0,
@@ -126454,6 +126510,12 @@
       "value": "Send kommentar"
     }
   ],
+  "web.issues.detail.commentSharedWithTracker": [
+    {
+      "type": 0,
+      "value": "Kommentarer sendes også til den problemtracker, som din servers administratorer bruger."
+    }
+  ],
   "web.issues.detail.dismissedAt": [
     {
       "type": 0,
@@ -126791,7 +126853,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "Fortæl administratorerne, hvad der er galt. Andre på denne server kan ikke se det."
+      "value": "Kun du og administratorerne kan se din rapport."
     }
   ],
   "web.issues.report.descriptionChannels": [
@@ -126803,7 +126865,7 @@
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
-      "value": "Fortæl administratorerne, hvad der er galt. Andre på denne server kan ikke se det. Det sendes også sammen med dit navn til det system til problemsporing, som administratorerne bruger."
+      "value": "Kun du og administratorerne kan se din rapport i Silo. Den sendes også sammen med dit navn til det system til problemsporing, som administratorerne bruger."
     }
   ],
   "web.issues.report.descriptionTrackerAndChannels": [
@@ -126883,7 +126945,7 @@
   "web.issues.report.playbackIncluded": [
     {
       "type": 0,
-      "value": "Afspilningsdetaljer (version og tidspunkt) medsendes til administratorerne."
+      "value": "Afspilningsdetaljer (version og tidsstempel) medsendes."
     }
   ],
   "web.issues.report.send": [
@@ -126934,6 +126996,12 @@
     {
       "type": 0,
       "value": "Rapportér et problem"
+    }
+  ],
+  "web.issues.report.titleIncluded": [
+    {
+      "type": 0,
+      "value": "Detaljer om denne titel medsendes."
     }
   ],
   "web.issues.report.versionLabel": [

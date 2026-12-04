@@ -50615,6 +50615,30 @@
       "value": "Suodatettu yhteen nimikkeeseen"
     }
   ],
+  "web.admin.issues.relay.canceled": [
+    {
+      "type": 0,
+      "value": "Ei lähetetty vianseurantaan"
+    }
+  ],
+  "web.admin.issues.relay.failed": [
+    {
+      "type": 0,
+      "value": "Vianseuranta ei vahvistanut"
+    }
+  ],
+  "web.admin.issues.relay.pending": [
+    {
+      "type": 0,
+      "value": "Lähetetään vianseurantaan…"
+    }
+  ],
+  "web.admin.issues.relay.sent": [
+    {
+      "type": 0,
+      "value": "Lähetetty vianseurantaan"
+    }
+  ],
   "web.admin.issues.reply.everyone": [
     {
       "type": 0,
@@ -51573,6 +51597,20 @@
       "value": "Tallennettu"
     }
   ],
+  "web.admin.issues.trackers.editor.categoriesNote": [
+    {
+      "type": 0,
+      "value": "Tämä vianseuranta ottaa vastaan ongelmat seuraavista luokista: "
+    },
+    {
+      "type": 1,
+      "value": "categories"
+    },
+    {
+      "type": 0,
+      "value": ". Muut ongelmat jäävät tälle palvelimelle."
+    }
+  ],
   "web.admin.issues.trackers.editor.description": [
     {
       "type": 0,
@@ -51641,6 +51679,18 @@
       "value": "Nimi"
     }
   ],
+  "web.admin.issues.trackers.editor.relayComments": [
+    {
+      "type": 0,
+      "value": "Jaa kommentit vianseurantaan"
+    }
+  ],
+  "web.admin.issues.trackers.editor.relayCommentsDescription": [
+    {
+      "type": 0,
+      "value": "Lähetä vianseurantaan myös ilmoittajien kommentit, niiden ilmoitusten tekstit, jotka liitetään siellä jo olevaan ongelmaan, sekä kaikille ilmoittajille osoitetut vastauksesi. Yhdelle ilmoittajalle osoitetut vastaukset jäävät tänne. Ilmoittajille kerrotaan, minne he kirjoittavat."
+    }
+  ],
   "web.admin.issues.trackers.editor.requestServer": [
     {
       "type": 0,
@@ -51675,6 +51725,18 @@
     {
       "type": 0,
       "value": "Tallennetaan…"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessages": [
+    {
+      "type": 0,
+      "value": "Näytä vianseurannan viestit ilmoittajille"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessagesDescription": [
+    {
+      "type": 0,
+      "value": "Ilmoittajat näkevät vianseurannan heille kirjoittamat viestit ylläpitäjien vastauksena. Näet itse aina kaikki viestit."
     }
   ],
   "web.admin.issues.trackers.editor.url": [
@@ -73940,18 +74002,6 @@
     {
       "type": 0,
       "value": "Kokeellinen. Muodostaa kopioidun videon koko soittolistan etukäteen avainkuvista sen sijaan, että sitä kasvatettaisiin toiston aikana. Auttaa estämään Safarin jäätymisen kesken toiston; kelaaminen pitkälle eteenpäin aloittaa kopioinnin uudelleen siitä kohdasta."
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTS": [
-    {
-      "type": 0,
-      "value": "Täydelliset soittolistat MPEG-TS-muotoon kopioidulle videolle"
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTSDescription": [
-    {
-      "type": 0,
-      "value": "Kokeellinen. Sama videolle, jonka Silo kopioi MPEG-TS-muotoon, jota Roku-sovellus toistaa. Roku aloittaa tällöin toiston alusta eikä useita sekunteja myöhemmästä kohdasta."
     }
   ],
   "web.admin.settings.playback.transcoding.dir": [
@@ -115373,6 +115423,12 @@
       "value": "Poista katselulistalta"
     }
   ],
+  "web.detail.actions.reportIssue": [
+    {
+      "type": 0,
+      "value": "Ilmoita ongelmasta"
+    }
+  ],
   "web.detail.actions.requestSeasons": [
     {
       "type": 0,
@@ -126854,6 +126910,12 @@
       "value": "Lähetä kommentti"
     }
   ],
+  "web.issues.detail.commentSharedWithTracker": [
+    {
+      "type": 0,
+      "value": "Kommentit menevät myös vianseurantaan, jota palvelimesi ylläpitäjät käyttävät."
+    }
+  ],
   "web.issues.detail.dismissedAt": [
     {
       "type": 0,
@@ -127191,7 +127253,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "Kerro järjestelmänvalvojille, mikä on vialla. Muut tämän palvelimen käyttäjät eivät näe sitä."
+      "value": "Ilmoituksesi näkyy vain sinulle ja järjestelmänvalvojille."
     }
   ],
   "web.issues.report.descriptionChannels": [
@@ -127203,7 +127265,7 @@
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
-      "value": "Kerro järjestelmänvalvojille, mikä on vialla. Muut tämän palvelimen käyttäjät eivät näe sitä. Ilmoitus lähetetään nimesi kanssa myös järjestelmänvalvojien käyttämään ongelmienseurantajärjestelmään."
+      "value": "Ilmoituksesi näkyy Silossa vain sinulle ja järjestelmänvalvojille. Se lähetetään nimesi kanssa myös järjestelmänvalvojien käyttämään ongelmienseurantajärjestelmään."
     }
   ],
   "web.issues.report.descriptionTrackerAndChannels": [
@@ -127283,7 +127345,7 @@
   "web.issues.report.playbackIncluded": [
     {
       "type": 0,
-      "value": "Toiston tiedot (versio ja aikakohta) lähetetään järjestelmänvalvojille."
+      "value": "Toiston tiedot (versio ja aikakohta) liitetään mukaan."
     }
   ],
   "web.issues.report.send": [
@@ -127334,6 +127396,12 @@
     {
       "type": 0,
       "value": "Ilmoita ongelmasta"
+    }
+  ],
+  "web.issues.report.titleIncluded": [
+    {
+      "type": 0,
+      "value": "Tämän kohteen tiedot liitetään mukaan."
     }
   ],
   "web.issues.report.versionLabel": [

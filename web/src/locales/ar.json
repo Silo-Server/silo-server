@@ -73042,6 +73042,30 @@
       "value": "مُصفّاة على عنوان واحد"
     }
   ],
+  "web.admin.issues.relay.canceled": [
+    {
+      "type": 0,
+      "value": "لم يُرسَل إلى المتتبّع"
+    }
+  ],
+  "web.admin.issues.relay.failed": [
+    {
+      "type": 0,
+      "value": "لم يؤكده المتتبّع"
+    }
+  ],
+  "web.admin.issues.relay.pending": [
+    {
+      "type": 0,
+      "value": "جارٍ الإرسال إلى المتتبّع"
+    }
+  ],
+  "web.admin.issues.relay.sent": [
+    {
+      "type": 0,
+      "value": "تم الإرسال إلى المتتبّع"
+    }
+  ],
   "web.admin.issues.reply.everyone": [
     {
       "type": 0,
@@ -74184,6 +74208,20 @@
       "value": "محفوظ"
     }
   ],
+  "web.admin.issues.trackers.editor.categoriesNote": [
+    {
+      "type": 0,
+      "value": "يقبل هذا المتتبّع مشكلات "
+    },
+    {
+      "type": 1,
+      "value": "categories"
+    },
+    {
+      "type": 0,
+      "value": ". تبقى المشكلات الأخرى على هذا الخادم."
+    }
+  ],
   "web.admin.issues.trackers.editor.description": [
     {
       "type": 0,
@@ -74252,6 +74290,18 @@
       "value": "الاسم"
     }
   ],
+  "web.admin.issues.trackers.editor.relayComments": [
+    {
+      "type": 0,
+      "value": "مشاركة التعليقات مع المتتبّع"
+    }
+  ],
+  "web.admin.issues.trackers.editor.relayCommentsDescription": [
+    {
+      "type": 0,
+      "value": "أرسل إلى المتتبّع أيضًا تعليقات المبلِّغين، ونصوص البلاغات التي تنضم إلى مشكلة موجودة لديه، وردودك على كل المبلِّغين. أما ردودك على مبلِّغ واحد فتبقى هنا. يُخطَر المبلِّغون بالمكان الذي تصل إليه كتاباتهم."
+    }
+  ],
   "web.admin.issues.trackers.editor.requestServer": [
     {
       "type": 0,
@@ -74286,6 +74336,18 @@
     {
       "type": 0,
       "value": "جارٍ الحفظ…"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessages": [
+    {
+      "type": 0,
+      "value": "عرض رسائل المتتبّع للمبلِّغين"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessagesDescription": [
+    {
+      "type": 0,
+      "value": "يرى المبلِّغون الرسائل التي كتبها المتتبّع لهم كرد من المسؤولين. أما أنت فترى كل الرسائل دائمًا."
     }
   ],
   "web.admin.issues.trackers.editor.url": [
@@ -101475,18 +101537,6 @@
     {
       "type": 0,
       "value": "تجريبي. يبني قائمة تشغيل نسخ الفيديو الكاملة مسبقًا من الإطارات المفتاحية بدلًا من توسيعها أثناء التشغيل. يساعد على منع تجمّد Safari في منتصف التشغيل؛ ويعيد التنقل بعيدًا إلى الأمام بدء النسخ من تلك النقطة."
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTS": [
-    {
-      "type": 0,
-      "value": "قوائم تشغيل كاملة للفيديو المنسوخ بتنسيق MPEG-TS"
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTSDescription": [
-    {
-      "type": 0,
-      "value": "تجريبي. الإعداد نفسه للفيديو الذي ينسخه Silo إلى MPEG-TS، وهو ما يشغّله تطبيق Roku. عندها يبدأ Roku التشغيل من البداية بدلًا من بعد عدة ثوانٍ."
     }
   ],
   "web.admin.settings.playback.transcoding.dir": [
@@ -154225,6 +154275,12 @@
       "value": "إزالة من قائمة المشاهدة"
     }
   ],
+  "web.detail.actions.reportIssue": [
+    {
+      "type": 0,
+      "value": "الإبلاغ عن مشكلة"
+    }
+  ],
   "web.detail.actions.requestSeasons": [
     {
       "type": 0,
@@ -168232,6 +168288,12 @@
       "value": "إرسال التعليق"
     }
   ],
+  "web.issues.detail.commentSharedWithTracker": [
+    {
+      "type": 0,
+      "value": "تُرسَل التعليقات أيضًا إلى متتبّع المشكلات الذي يستخدمه مسؤولو خادمك."
+    }
+  ],
   "web.issues.detail.dismissedAt": [
     {
       "type": 0,
@@ -168569,7 +168631,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "أخبر المسؤولين بما هو خاطئ. لا يراه الآخرون على هذا الخادم."
+      "value": "لا يرى بلاغك إلا أنت والمسؤولون."
     }
   ],
   "web.issues.report.descriptionChannels": [
@@ -168581,7 +168643,7 @@
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
-      "value": "أخبر المسؤولين بما هو خاطئ. لا يراه الآخرون على هذا الخادم. ويُرسل أيضًا، مع اسمك، إلى متتبّع المشكلات الذي يستخدمه المسؤولون."
+      "value": "لا يرى بلاغك في Silo إلا أنت والمسؤولون. ويُرسل أيضًا، مع اسمك، إلى متتبّع المشكلات الذي يستخدمه المسؤولون."
     }
   ],
   "web.issues.report.descriptionTrackerAndChannels": [
@@ -168661,7 +168723,7 @@
   "web.issues.report.playbackIncluded": [
     {
       "type": 0,
-      "value": "تُرفق تفاصيل التشغيل (الإصدار والطابع الزمني) للمسؤولين."
+      "value": "تُرفق تفاصيل التشغيل (الإصدار والطابع الزمني)."
     }
   ],
   "web.issues.report.send": [
@@ -168712,6 +168774,12 @@
     {
       "type": 0,
       "value": "الإبلاغ عن مشكلة"
+    }
+  ],
+  "web.issues.report.titleIncluded": [
+    {
+      "type": 0,
+      "value": "تُرفق تفاصيل هذا العمل."
     }
   ],
   "web.issues.report.versionLabel": [

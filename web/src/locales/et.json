@@ -51071,6 +51071,30 @@
       "value": "Filtreeritud ühe pealkirja järgi"
     }
   ],
+  "web.admin.issues.relay.canceled": [
+    {
+      "type": 0,
+      "value": "Ei saadetud probleemihaldurisse"
+    }
+  ],
+  "web.admin.issues.relay.failed": [
+    {
+      "type": 0,
+      "value": "Probleemihaldur ei kinnitanud"
+    }
+  ],
+  "web.admin.issues.relay.pending": [
+    {
+      "type": 0,
+      "value": "Probleemihaldurisse saatmine…"
+    }
+  ],
+  "web.admin.issues.relay.sent": [
+    {
+      "type": 0,
+      "value": "Saadetud probleemihaldurisse"
+    }
+  ],
   "web.admin.issues.reply.everyone": [
     {
       "type": 0,
@@ -52025,6 +52049,20 @@
       "value": "Salvestatud"
     }
   ],
+  "web.admin.issues.trackers.editor.categoriesNote": [
+    {
+      "type": 0,
+      "value": "See probleemihaldur võtab vastu järgmiste kategooriate probleeme: "
+    },
+    {
+      "type": 1,
+      "value": "categories"
+    },
+    {
+      "type": 0,
+      "value": ". Muud probleemid jäävad sellesse serverisse."
+    }
+  ],
   "web.admin.issues.trackers.editor.description": [
     {
       "type": 0,
@@ -52093,6 +52131,18 @@
       "value": "Nimi"
     }
   ],
+  "web.admin.issues.trackers.editor.relayComments": [
+    {
+      "type": 0,
+      "value": "Jaga kommentaare probleemihalduriga"
+    }
+  ],
+  "web.admin.issues.trackers.editor.relayCommentsDescription": [
+    {
+      "type": 0,
+      "value": "Probleemihaldurisse saadetakse ka teatajate kommentaarid, nende teadete tekst, mis lisatakse probleemihalduris juba olevale probleemile, ning teie vastused kõigile teatajatele. Vastused ühele teatajale jäävad siia. Teatajatele öeldakse, kuhu nad kirjutavad."
+    }
+  ],
   "web.admin.issues.trackers.editor.requestServer": [
     {
       "type": 0,
@@ -52127,6 +52177,18 @@
     {
       "type": 0,
       "value": "Salvestamine…"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessages": [
+    {
+      "type": 0,
+      "value": "Näita teatajatele probleemihalduri sõnumeid"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessagesDescription": [
+    {
+      "type": 0,
+      "value": "Teatajad näevad probleemihalduri neile kirjutatud sõnumeid administraatorite vastusena. Teie näete alati kõiki sõnumeid."
     }
   ],
   "web.admin.issues.trackers.editor.url": [
@@ -74516,18 +74578,6 @@
     {
       "type": 0,
       "value": "Katseline. Koostab videokoopia täieliku esitusloendi võtmekaadrite põhjal ette valmis, selle asemel et seda esituse ajal kasvatada. Aitab vältida Safari hangumist esituse keskel; kaugele ette kerimine alustab kopeerimist sealt uuesti."
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTS": [
-    {
-      "type": 0,
-      "value": "Täielikud esitusloendid MPEG-TS-vormingusse kopeeritud video jaoks"
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTSDescription": [
-    {
-      "type": 0,
-      "value": "Katseline. Sama, mis ülal, kuid videole, mille Silo kopeerib MPEG-TS-vormingusse, mida Roku rakendus esitab. Seejärel alustab Roku esitust algusest, mitte mitme sekundi pealt."
     }
   ],
   "web.admin.settings.playback.transcoding.dir": [
@@ -115937,6 +115987,12 @@
       "value": "Eemalda vaatamisloendist"
     }
   ],
+  "web.detail.actions.reportIssue": [
+    {
+      "type": 0,
+      "value": "Teata probleemist"
+    }
+  ],
   "web.detail.actions.requestSeasons": [
     {
       "type": 0,
@@ -127460,6 +127516,12 @@
       "value": "Saada kommentaar"
     }
   ],
+  "web.issues.detail.commentSharedWithTracker": [
+    {
+      "type": 0,
+      "value": "Kommentaarid saadetakse ka probleemihaldurisse, mida teie serveri administraatorid kasutavad."
+    }
+  ],
   "web.issues.detail.dismissedAt": [
     {
       "type": 0,
@@ -127801,7 +127863,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "Andke administraatoritele teada, mis on valesti. Teised selle serveri kasutajad seda ei näe."
+      "value": "Teie teadet näevad ainult teie ja administraatorid."
     }
   ],
   "web.issues.report.descriptionChannels": [
@@ -127813,7 +127875,7 @@
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
-      "value": "Andke administraatoritele teada, mis on valesti. Teised selle serveri kasutajad seda ei näe. See saadetakse koos teie nimega ka probleemide jälgimise süsteemi, mida administraatorid kasutavad."
+      "value": "Teie teadet näevad Silos ainult teie ja administraatorid. See saadetakse koos teie nimega ka probleemide jälgimise süsteemi, mida administraatorid kasutavad."
     }
   ],
   "web.issues.report.descriptionTrackerAndChannels": [
@@ -127893,7 +127955,7 @@
   "web.issues.report.playbackIncluded": [
     {
       "type": 0,
-      "value": "Administraatoritele lisatakse esituse üksikasjad (versioon ja ajatempel)."
+      "value": "Lisatakse esituse üksikasjad (versioon ja ajatempel)."
     }
   ],
   "web.issues.report.send": [
@@ -127944,6 +128006,12 @@
     {
       "type": 0,
       "value": "Teata probleemist"
+    }
+  ],
+  "web.issues.report.titleIncluded": [
+    {
+      "type": 0,
+      "value": "Lisatakse selle pealkirja üksikasjad."
     }
   ],
   "web.issues.report.versionLabel": [

@@ -56631,6 +56631,30 @@
       "value": "Filtrado por un título"
     }
   ],
+  "web.admin.issues.relay.canceled": [
+    {
+      "type": 0,
+      "value": "No enviado al gestor"
+    }
+  ],
+  "web.admin.issues.relay.failed": [
+    {
+      "type": 0,
+      "value": "No confirmado por el gestor"
+    }
+  ],
+  "web.admin.issues.relay.pending": [
+    {
+      "type": 0,
+      "value": "Enviando al gestor"
+    }
+  ],
+  "web.admin.issues.relay.sent": [
+    {
+      "type": 0,
+      "value": "Enviado al gestor"
+    }
+  ],
   "web.admin.issues.reply.everyone": [
     {
       "type": 0,
@@ -57632,6 +57656,20 @@
       "value": "Guardada"
     }
   ],
+  "web.admin.issues.trackers.editor.categoriesNote": [
+    {
+      "type": 0,
+      "value": "Este gestor acepta incidencias de "
+    },
+    {
+      "type": 1,
+      "value": "categories"
+    },
+    {
+      "type": 0,
+      "value": ". Las demás incidencias se quedan en este servidor."
+    }
+  ],
   "web.admin.issues.trackers.editor.description": [
     {
       "type": 0,
@@ -57700,6 +57738,18 @@
       "value": "Nombre"
     }
   ],
+  "web.admin.issues.trackers.editor.relayComments": [
+    {
+      "type": 0,
+      "value": "Compartir comentarios con el gestor"
+    }
+  ],
+  "web.admin.issues.trackers.editor.relayCommentsDescription": [
+    {
+      "type": 0,
+      "value": "Envía también al gestor los comentarios de los informantes, el texto de los informes que se suman a una incidencia que ya tiene y tus respuestas a todos los informantes. Las respuestas a un solo informante se quedan aquí. Se indica a los informantes adónde va lo que escriben."
+    }
+  ],
   "web.admin.issues.trackers.editor.requestServer": [
     {
       "type": 0,
@@ -57734,6 +57784,18 @@
     {
       "type": 0,
       "value": "Guardando…"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessages": [
+    {
+      "type": 0,
+      "value": "Mostrar los mensajes del gestor a los informantes"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessagesDescription": [
+    {
+      "type": 0,
+      "value": "Los informantes ven los mensajes que el gestor escribió para ellos como una respuesta de los administradores. Tú siempre ves todos los mensajes."
     }
   ],
   "web.admin.issues.trackers.editor.url": [
@@ -81254,18 +81316,6 @@
     {
       "type": 0,
       "value": "Experimental. Genera desde el principio toda la lista de reproducción de copia de video a partir de los fotogramas clave, en lugar de ampliarla durante la reproducción. Ayuda a evitar que Safari se congele a mitad de la reproducción; si saltas mucho hacia adelante, la copia vuelve a empezar desde ahí."
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTS": [
-    {
-      "type": 0,
-      "value": "Listas de reproducción completas para video copiado en MPEG-TS"
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTSDescription": [
-    {
-      "type": 0,
-      "value": "Experimental. Lo mismo para el video que Silo copia a MPEG-TS, el formato que reproduce la app de Roku. Así, Roku empieza desde el principio en lugar de varios segundos después."
     }
   ],
   "web.admin.settings.playback.transcoding.dir": [
@@ -125516,6 +125566,12 @@
       "value": "Quitar de la lista para ver"
     }
   ],
+  "web.detail.actions.reportIssue": [
+    {
+      "type": 0,
+      "value": "Reportar un problema"
+    }
+  ],
   "web.detail.actions.requestSeasons": [
     {
       "type": 0,
@@ -137627,6 +137683,12 @@
       "value": "Enviar comentario"
     }
   ],
+  "web.issues.detail.commentSharedWithTracker": [
+    {
+      "type": 0,
+      "value": "Los comentarios también se envían al gestor de incidencias que usan los administradores de tu servidor."
+    }
+  ],
   "web.issues.detail.dismissedAt": [
     {
       "type": 0,
@@ -137964,7 +138026,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "Cuéntales a los administradores qué pasa. Las demás personas de este servidor no lo ven."
+      "value": "Solo tú y los administradores pueden ver tu reporte."
     }
   ],
   "web.issues.report.descriptionChannels": [
@@ -137976,7 +138038,7 @@
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
-      "value": "Cuéntales a los administradores qué pasa. Las demás personas de este servidor no lo ven. También se envía, con tu nombre, al gestor de problemas que usan los administradores."
+      "value": "Solo tú y los administradores pueden ver tu reporte en Silo. También se envía, con tu nombre, al gestor de problemas que usan los administradores."
     }
   ],
   "web.issues.report.descriptionTrackerAndChannels": [
@@ -138056,7 +138118,7 @@
   "web.issues.report.playbackIncluded": [
     {
       "type": 0,
-      "value": "Se incluyen para los administradores los detalles de reproducción (versión y marca de tiempo)."
+      "value": "Se incluyen los detalles de reproducción (versión y marca de tiempo)."
     }
   ],
   "web.issues.report.send": [
@@ -138107,6 +138169,12 @@
     {
       "type": 0,
       "value": "Reportar un problema"
+    }
+  ],
+  "web.issues.report.titleIncluded": [
+    {
+      "type": 0,
+      "value": "Se incluyen detalles sobre este título."
     }
   ],
   "web.issues.report.versionLabel": [
