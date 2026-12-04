@@ -1513,8 +1513,9 @@ type markerMutationState struct {
 	// settled.
 	refetch bool
 	// redetect advances markers_invalidated_at when the state is written, so
-	// local detection revisits the file. Only intro and credits need it: they
-	// are the kinds local detection places, and the new timestamp re-runs the
+	// local detection revisits the file. A recap reset does not need it: local
+	// detection neither places nor reads a recap (it places intros and credits
+	// and ends credits at a preview), and the new timestamp re-runs the
 	// analysis of the file's whole season group.
 	redetect bool
 }
@@ -1608,8 +1609,8 @@ func markerAuditAction(after segmentState) string {
 // that hold manual provenance, a manual marker or a manual deletion, to the
 // state automatic sources fill: no bounds and no provenance. Local detection
 // and providers may then write those kinds again; the reset also advances
-// markers_invalidated_at when it reset an intro or credits, the kinds local
-// detection places, and makes the file's provider fetches due, so neither
+// markers_invalidated_at when it reset a kind local detection places or reads
+// (any but a recap), and makes the file's provider fetches due, so neither
 // skips the file as settled. Kinds from any other
 // source keep their markers. It reports the kinds it reset, in intro,
 // credits, recap, preview order, and records each in marker_edit_audit as a
@@ -1625,7 +1626,7 @@ func (r *FileRepository) ResetManualMarkers(ctx context.Context, fileID int, seg
 	_, changed, err := r.mutateMarkerState(ctx, fileID, time.Now().UTC(), func(state *markerMutationState) (markerSegmentFlags, error) {
 		reset := resetManualSegments(state, flags)
 		state.refetch = true
-		state.redetect = reset.intro || reset.credits
+		state.redetect = reset.intro || reset.credits || reset.preview
 		return reset, nil
 	})
 	if err != nil {

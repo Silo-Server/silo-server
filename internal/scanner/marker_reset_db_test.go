@@ -122,7 +122,7 @@ func TestResetManualMarkersReturnsKindsToAutomaticDB(t *testing.T) {
 
 }
 
-// Local detection never places a recap, so resetting only a manual recap
+// Local detection never places or reads a recap, so resetting only a manual recap
 // makes providers due without re-running the analysis of the file's season.
 func TestResetManualRecapKeepsDetectionSettledDB(t *testing.T) {
 	pool := newScannerTestPool(t)
