@@ -190,7 +190,9 @@ export function noteRoomCorrectorSeek(corrector: RoomSeekCorrector, nowMs: numbe
  * Positive drift is a seek that landed short of the room.
  */
 export function observeRoomCorrector(corrector: RoomSeekCorrector, driftSeconds: number): void {
-  if (!corrector.awaitingResult) return;
+  // A drift that is not a number measures nothing; the seek still awaits its
+  // result, as on Apple and Android.
+  if (!corrector.awaitingResult || !Number.isFinite(driftSeconds)) return;
   corrector.awaitingResult = false;
   corrector.leadSeconds = Math.min(
     roomSeekLeadMaxSeconds,
@@ -251,23 +253,19 @@ export function decideRoomCommand(input: RoomCommandInput): RoomCommandDecision 
   if (input.action === "seek") return { kind: "seek" };
   const driftSeconds = input.targetPositionSeconds - input.localPositionSeconds;
   const drift = Math.abs(driftSeconds);
-  if (input.action === "play" && input.localPlaying && !input.rateCapable) {
-    // No nudge is available: a seek in place beats audible drift, and only
-    // drift beyond HARD_SEEK is worth loading media for.
-    if (drift > roomSyncPausedSeekSeconds && input.targetLocallySeekable) return { kind: "seek" };
+  if (input.action === "play" && input.localPlaying && input.rateCapable) {
+    // Only drift beyond HARD_SEEK seeks. Even a buffered target is not
+    // sought: a seek stalls playback visibly for drift a nudge absorbs within
+    // seconds. A drift that is not a number is beyond neither band.
     if (drift > roomSyncHardSeekSeconds) return { kind: "seek" };
-    return { kind: "none" };
-  }
-  if (input.action === "play" && input.localPlaying) {
-    if (drift <= roomSyncDeadbandSeconds) return { kind: "none" };
-    // Even a buffered target is not sought: a seek stalls playback visibly
-    // for drift a nudge absorbs within seconds.
-    if (drift <= roomSyncHardSeekSeconds) {
+    if (drift > roomSyncDeadbandSeconds) {
       return { kind: "rate", rate: roomSyncNudgeRate(driftSeconds) };
     }
-    return { kind: "seek" };
+    return { kind: "none" };
   }
-  // A pause, or a play for a viewer that is not playing yet.
+  // A pause, a play for a viewer that is not playing yet, or a playing
+  // viewer that cannot nudge: a seek in place beats audible drift, and only
+  // drift beyond HARD_SEEK is worth loading media for.
   if (
     drift > roomSyncHardSeekSeconds ||
     (drift > roomSyncPausedSeekSeconds && input.targetLocallySeekable)
