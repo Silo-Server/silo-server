@@ -14,12 +14,13 @@ export function useUserSettingsGroups(): UserSettingsNavGroup[] {
   const actingAdmin = useIsActingAdmin();
   const canManageProfiles = actingAdmin || profile?.is_primary === true;
   const requestsEnabled = useRequestFeatureStatus().data?.requests_enabled === true;
-  const scopes = usePersonalApiKeyScopes().data;
-  const userKeysEnabled = userApiKeysEnabled(scopes);
-  // Only an account that cannot create keys asks whether it still holds some.
+  const scopes = usePersonalApiKeyScopes();
+  const userKeysEnabled = userApiKeysEnabled(scopes.data);
+  // A profile that cannot create keys here asks whether it still holds some,
+  // also when the scopes request failed, so a key holder can still revoke.
   const keys = usePersonalApiKeys(
     profile?.id ?? "",
-    Boolean(profile) && scopes !== undefined && !actingAdmin && !userKeysEnabled,
+    Boolean(profile) && !scopes.isPending && scopes.data?.available !== false && !userKeysEnabled,
   );
   const holdsKeys = (keys.data?.pages[0]?.items.length ?? 0) > 0;
   // The labels are translated when built, so a language change rebuilds them.
@@ -30,9 +31,9 @@ export function useUserSettingsGroups(): UserSettingsNavGroup[] {
       visibleUserSettingsGroups({
         canManageProfiles,
         requestsEnabled,
-        apiKeys: { actingAdmin, userKeysEnabled, holdsKeys },
+        apiKeys: { userKeysEnabled, holdsKeys },
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `language` changes what t() returns inside.
-    [canManageProfiles, requestsEnabled, actingAdmin, userKeysEnabled, holdsKeys, language],
+    [canManageProfiles, requestsEnabled, userKeysEnabled, holdsKeys, language],
   );
 }
