@@ -61,9 +61,15 @@
   --color-primary-foreground: var(--primary-foreground);
   --color-primary-hover: var(--primary-hover);
   /* Text in the primary color. An admin accent sets --primary-text to a
-     variant that reads on Cinema Dark's surfaces (lib/accentColor.ts); fills,
-     borders, and rings keep the accent itself. */
+     variant that reads on Cinema Dark's surfaces (lib/accentColor.ts), and
+     --primary-mark to one that borders, rings, outlines, and icon fills and
+     strokes show at 3:1. Filled surfaces (bg-primary) keep the accent itself. */
   --text-color-primary: var(--primary-text, var(--primary));
+  --border-color-primary: var(--primary-mark, var(--primary));
+  --ring-color-primary: var(--primary-mark, var(--primary));
+  --outline-color-primary: var(--primary-mark, var(--primary));
+  --fill-primary: var(--primary-mark, var(--primary));
+  --stroke-primary: var(--primary-mark, var(--primary));
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
