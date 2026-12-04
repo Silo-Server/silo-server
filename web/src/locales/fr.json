@@ -56505,6 +56505,156 @@
       "value": "Problèmes"
     }
   ],
+  "web.admin.issues.sheet.allCurrentVersions": [
+    {
+      "type": 0,
+      "value": "Affichage de toutes les versions actuelles sur le disque."
+    }
+  ],
+  "web.admin.issues.sheet.copiedIssueLink": [
+    {
+      "type": 0,
+      "value": "Lien du problème copié"
+    }
+  ],
+  "web.admin.issues.sheet.copiedItemLink": [
+    {
+      "type": 0,
+      "value": "Lien de l’élément copié"
+    }
+  ],
+  "web.admin.issues.sheet.copiedPath": [
+    {
+      "type": 0,
+      "value": "Chemin copié"
+    }
+  ],
+  "web.admin.issues.sheet.copiedPaths": [
+    {
+      "type": 0,
+      "value": "Chemins copiés"
+    }
+  ],
+  "web.admin.issues.sheet.copiedSummary": [
+    {
+      "type": 0,
+      "value": "Résumé copié"
+    }
+  ],
+  "web.admin.issues.sheet.copyFailed": [
+    {
+      "type": 0,
+      "value": "Impossible de copier dans le presse-papiers."
+    }
+  ],
+  "web.admin.issues.sheet.copyFilePaths": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Copier le chemin du fichier"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Copier les chemins des fichiers"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Copier les chemins des fichiers"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.issues.sheet.copyFolderPaths": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Copier le chemin du dossier"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Copier les chemins des dossiers"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Copier les chemins des dossiers"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.issues.sheet.copyIssueLink": [
+    {
+      "type": 0,
+      "value": "Copier le lien du problème"
+    }
+  ],
+  "web.admin.issues.sheet.copyItemLink": [
+    {
+      "type": 0,
+      "value": "Copier le lien de l’élément"
+    }
+  ],
+  "web.admin.issues.sheet.copyMore": [
+    {
+      "type": 0,
+      "value": "Plus d’options de copie"
+    }
+  ],
+  "web.admin.issues.sheet.copyPath": [
+    {
+      "type": 0,
+      "value": "Copier le chemin"
+    }
+  ],
+  "web.admin.issues.sheet.copyPathFor": [
+    {
+      "type": 0,
+      "value": "Copier le chemin de "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.issues.sheet.copySummary": [
+    {
+      "type": 0,
+      "value": "Copier le résumé"
+    }
+  ],
   "web.admin.issues.sheet.created": [
     {
       "type": 0,
@@ -56533,6 +56683,80 @@
     {
       "type": 0,
       "value": "Ignorer"
+    }
+  ],
+  "web.admin.issues.sheet.fileMissing": [
+    {
+      "type": 0,
+      "value": "Manquant"
+    }
+  ],
+  "web.admin.issues.sheet.filesHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Fichier"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Fichiers"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Fichiers"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.issues.sheet.foldersHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Dossier"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Dossiers"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Dossiers"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.issues.sheet.forward": [
@@ -56581,6 +56805,28 @@
     {
       "type": 0,
       "value": "Détails du client"
+    }
+  ],
+  "web.admin.issues.sheet.openExternal": [
+    {
+      "type": 0,
+      "value": "Ouvrir "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " ("
+    },
+    {
+      "type": 1,
+      "value": "id"
+    },
+    {
+      "type": 0,
+      "value": ")"
     }
   ],
   "web.admin.issues.sheet.playback": [
@@ -56643,6 +56889,24 @@
     {
       "type": 0,
       "value": "Chronologie"
+    }
+  ],
+  "web.admin.issues.sheet.titleWithYear": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " ("
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": ")"
     }
   ],
   "web.admin.issues.sheet.tracker": [
@@ -56713,6 +56977,241 @@
     {
       "type": 0,
       "value": "Résoudre ce signalement ?"
+    }
+  ],
+  "web.admin.issues.summary.commentEntry": [
+    {
+      "type": 1,
+      "value": "author"
+    },
+    {
+      "type": 0,
+      "value": " ("
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": ") : "
+    },
+    {
+      "type": 1,
+      "value": "body"
+    }
+  ],
+  "web.admin.issues.summary.commentsHeading": [
+    {
+      "type": 0,
+      "value": "Commentaires :"
+    }
+  ],
+  "web.admin.issues.summary.file": [
+    {
+      "type": 0,
+      "value": "Fichier : "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.admin.issues.summary.fileListEntry": [
+    {
+      "type": 1,
+      "value": "meta"
+    },
+    {
+      "type": 0,
+      "value": " : "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.admin.issues.summary.fileWithMeta": [
+    {
+      "type": 0,
+      "value": "Fichier : "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " ("
+    },
+    {
+      "type": 1,
+      "value": "meta"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "web.admin.issues.summary.filesHeading": [
+    {
+      "type": 0,
+      "value": "Fichiers :"
+    }
+  ],
+  "web.admin.issues.summary.folder": [
+    {
+      "type": 0,
+      "value": "Dossier : "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.admin.issues.summary.foldersHeading": [
+    {
+      "type": 0,
+      "value": "Dossiers :"
+    }
+  ],
+  "web.admin.issues.summary.heading": [
+    {
+      "type": 1,
+      "value": "subject"
+    },
+    {
+      "type": 0,
+      "value": " — "
+    },
+    {
+      "type": 1,
+      "value": "category"
+    }
+  ],
+  "web.admin.issues.summary.ids": [
+    {
+      "type": 0,
+      "value": "Identifiants : "
+    },
+    {
+      "type": 1,
+      "value": "ids"
+    }
+  ],
+  "web.admin.issues.summary.note": [
+    {
+      "type": 0,
+      "value": "Note de résolution : "
+    },
+    {
+      "type": 1,
+      "value": "note"
+    }
+  ],
+  "web.admin.issues.summary.observations": [
+    {
+      "type": 0,
+      "value": "Client : "
+    },
+    {
+      "type": 1,
+      "value": "details"
+    }
+  ],
+  "web.admin.issues.summary.playback": [
+    {
+      "type": 0,
+      "value": "Lecture : "
+    },
+    {
+      "type": 1,
+      "value": "details"
+    }
+  ],
+  "web.admin.issues.summary.reportsHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Signalement ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": ") :"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Signalements ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": ") :"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Signalements ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": ") :"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.issues.summary.status": [
+    {
+      "type": 0,
+      "value": "Statut : "
+    },
+    {
+      "type": 1,
+      "value": "status"
+    }
+  ],
+  "web.admin.issues.summary.tracker": [
+    {
+      "type": 0,
+      "value": "Outil de suivi : "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "web.admin.issues.summary.version": [
+    {
+      "type": 0,
+      "value": "Version : "
+    },
+    {
+      "type": 1,
+      "value": "version"
     }
   ],
   "web.admin.issues.toast.deleteFailed": [
@@ -80501,6 +81000,18 @@
       "value": "Expérimental. Crée d’emblée la liste de lecture complète de la copie vidéo à partir des images clés au lieu de l’allonger pendant la lecture. Aide à éviter que Safari ne se fige en cours de lecture ; avancer loin dans la lecture relance la copie à partir de ce point."
     }
   ],
+  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTS": [
+    {
+      "type": 0,
+      "value": "Playlists complètes pour la vidéo copiée en MPEG-TS"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTSDescription": [
+    {
+      "type": 0,
+      "value": "Expérimental. Même fonctionnement pour la vidéo que Silo copie en MPEG-TS, le format lu par l’app Roku. Roku démarre alors au début plutôt que plusieurs secondes plus loin."
+    }
+  ],
   "web.admin.settings.playback.transcoding.dir": [
     {
       "type": 0,
@@ -88210,6 +88721,569 @@
       "value": "Impossible d’enregistrer les modifications."
     }
   ],
+  "web.admin.settings.signIn.groupMapping.accountsLabel": [
+    {
+      "type": 0,
+      "value": "Comptes"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.accountsManaged": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " compte suit ces règles."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de comptes suivent ces règles."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " comptes suivent ces règles."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.accountsPinned": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " compte lié conserve le groupe défini par un administrateur."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de comptes liés conservent le groupe défini par un administrateur."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " comptes liés conservent le groupe défini par un administrateur."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.addRule": [
+    {
+      "type": 0,
+      "value": "Ajouter une règle"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.adoptAccountLine": [
+    {
+      "type": 0,
+      "value": "Actuellement "
+    },
+    {
+      "type": 1,
+      "value": "current"
+    },
+    {
+      "type": 0,
+      "value": " · les règles donnent "
+    },
+    {
+      "type": 1,
+      "value": "expected"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.adoptAction": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Transférer "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " compte"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Transférer "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de comptes"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Transférer "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " comptes"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.adoptDescription": [
+    {
+      "type": 0,
+      "value": "Ces comptes liés conservent le groupe d’accès défini par un administrateur. Ceux que vous choisissez suivront désormais les règles."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.adoptFailed": [
+    {
+      "type": 0,
+      "value": "Impossible de transférer les comptes."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.adoptNone": [
+    {
+      "type": 0,
+      "value": "Tous les comptes liés suivent déjà les règles."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.adoptTitle": [
+    {
+      "type": 0,
+      "value": "Confier des comptes aux règles de groupe"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.chooseAccounts": [
+    {
+      "type": 0,
+      "value": "Choisir des comptes…"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.chooseGroup": [
+    {
+      "type": 0,
+      "value": "Choisir un groupe"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.description": [
+    {
+      "type": 0,
+      "value": "Placez les personnes dans un groupe d’accès en fonction des groupes que "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " indique pour elles."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.discard": [
+    {
+      "type": 0,
+      "value": "Abandonner"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.enabledDescription": [
+    {
+      "type": 0,
+      "value": "À chaque connexion et à chaque vérification planifiée, les groupes de "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " déterminent le groupe d’accès des comptes qu’il gère. Désactiver cette option déplace immédiatement ces comptes vers le groupe de repli."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.enabledLabel": [
+    {
+      "type": 0,
+      "value": "Définir les groupes d’accès à partir des groupes"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.fallbackDescription": [
+    {
+      "type": 0,
+      "value": "Pour les personnes qui n’appartiennent à aucun des groupes ci-dessous, et pour toute personne dont Silo n’a pas pu confirmer les groupes pendant la durée de vie du jeton d’actualisation."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.fallbackLabel": [
+    {
+      "type": 0,
+      "value": "Groupe de repli"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.inNoGroups": [
+    {
+      "type": 0,
+      "value": "Dans aucun groupe"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.loadFailed": [
+    {
+      "type": 0,
+      "value": "Impossible de charger les règles de groupe. Rechargez la page pour réessayer."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.loadMore": [
+    {
+      "type": 0,
+      "value": "Charger plus"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.moveDown": [
+    {
+      "type": 0,
+      "value": "Descendre la règle "
+    },
+    {
+      "type": 1,
+      "value": "position"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.moveUp": [
+    {
+      "type": 0,
+      "value": "Monter la règle "
+    },
+    {
+      "type": 1,
+      "value": "position"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.noAccessGroup": [
+    {
+      "type": 0,
+      "value": "aucun groupe"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.noGroupsYet": [
+    {
+      "type": 0,
+      "value": "Aucun groupe indiqué pour l’instant"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.noRules": [
+    {
+      "type": 0,
+      "value": "Aucune règle pour l’instant, donc chaque compte géré par les règles reçoit le groupe de repli."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.offConfirmAction": [
+    {
+      "type": 0,
+      "value": "Désactiver"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.offConfirmDescription": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " compte passe maintenant dans "
+            },
+            {
+              "type": 1,
+              "value": "group"
+            },
+            {
+              "type": 0,
+              "value": ". Les comptes placés par un administrateur conservent leur groupe."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de comptes passent maintenant dans "
+            },
+            {
+              "type": 1,
+              "value": "group"
+            },
+            {
+              "type": 0,
+              "value": ". Les comptes placés par un administrateur conservent leur groupe."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " comptes passent maintenant dans "
+            },
+            {
+              "type": 1,
+              "value": "group"
+            },
+            {
+              "type": 0,
+              "value": ". Les comptes placés par un administrateur conservent leur groupe."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.offConfirmTitle": [
+    {
+      "type": 0,
+      "value": "Désactiver les règles de groupe ?"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.providerGroupLabel": [
+    {
+      "type": 0,
+      "value": "Groupe du fournisseur de la règle "
+    },
+    {
+      "type": 1,
+      "value": "position"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.providerGroupPlaceholder": [
+    {
+      "type": 0,
+      "value": "Groupe du fournisseur"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.providerOff": [
+    {
+      "type": 0,
+      "value": "Activez d’abord "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " ci-dessus."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.releasing": [
+    {
+      "type": 0,
+      "value": "Déplacement des comptes vers le groupe de repli…"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.removeRule": [
+    {
+      "type": 0,
+      "value": "Retirer la règle "
+    },
+    {
+      "type": 1,
+      "value": "position"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.ruleGroupLabel": [
+    {
+      "type": 0,
+      "value": "Groupe d’accès de la règle "
+    },
+    {
+      "type": 1,
+      "value": "position"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.rulesDescription": [
+    {
+      "type": 0,
+      "value": "La première règle correspondant à un groupe dont la personne fait partie détermine son groupe d’accès. Les ID de groupe doivent correspondre exactement."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.rulesLabel": [
+    {
+      "type": 0,
+      "value": "Règles"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.saveFailed": [
+    {
+      "type": 0,
+      "value": "Impossible d’enregistrer les règles de groupe."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.saved": [
+    {
+      "type": 0,
+      "value": "Enregistré."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.seenGroupOption": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " compte"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de comptes"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " comptes"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.sourceChanged": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " indique désormais des groupes provenant d’une autre source que celle pour laquelle ces règles ont été écrites ; les comptes conservent donc leur groupe d’accès. Vérifiez les règles, puis utilisez la nouvelle source et enregistrez."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.title": [
+    {
+      "type": 0,
+      "value": "Groupes d’accès à partir des groupes du fournisseur"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.unchanged": [
+    {
+      "type": 0,
+      "value": "pas encore connu"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.unsupported": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " n’indique pas les groupes auxquels appartiennent les personnes. Mettez à jour son extension vers une version qui le fait pour définir les groupes d’accès à partir de ceux-ci."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.useNewSource": [
+    {
+      "type": 0,
+      "value": "Utiliser la nouvelle source"
+    }
+  ],
   "web.admin.settings.signIn.network.autoProvisionDescription": [
     {
       "type": 0,
@@ -93488,6 +94562,18 @@
       "value": "Actualiser les dates de diffusion des séries"
     }
   ],
+  "web.admin.tasks.task.refresh_taste_seed_engagement.description": [
+    {
+      "type": 0,
+      "value": "Compte le nombre de profils ayant regardé chaque titre au cours des 180 derniers jours, ce qui détermine l’ordre des titres proposés dans « Choisissez ce que vous aimez »"
+    }
+  ],
+  "web.admin.tasks.task.refresh_taste_seed_engagement.name": [
+    {
+      "type": 0,
+      "value": "Actualiser le classement du sélecteur de goûts"
+    }
+  ],
   "web.admin.tasks.task.refresh_trending_discover.description": [
     {
       "type": 0,
@@ -94874,6 +95960,132 @@
     {
       "type": 0,
       "value": "Le serveur convertit une copie plus légère à télécharger"
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.failed": [
+    {
+      "type": 0,
+      "value": "Impossible de changer qui définit ce groupe."
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.loadFailed": [
+    {
+      "type": 0,
+      "value": "Impossible de charger ce qui définit ce groupe d’accès."
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.managedByRule": [
+    {
+      "type": 0,
+      "value": "Défini par les règles de groupe de "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " : "
+    },
+    {
+      "type": 1,
+      "value": "group"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.managedFallback": [
+    {
+      "type": 0,
+      "value": "Les règles de groupe de "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " attribuent le groupe de repli : "
+    },
+    {
+      "type": 1,
+      "value": "group"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.mappingOff": [
+    {
+      "type": 0,
+      "value": "Les règles de groupe de "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " sont désactivées."
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.pending": [
+    {
+      "type": 0,
+      "value": "Une modification issue des règles de groupe a échoué et sera retentée."
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.pin": [
+    {
+      "type": 0,
+      "value": "Conserver ce groupe"
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.pinned": [
+    {
+      "type": 0,
+      "value": "Un administrateur a défini ce groupe ; les règles de groupe de "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " n’y touchent donc pas."
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.retry": [
+    {
+      "type": 0,
+      "value": "Réessayer"
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.sourceChanged": [
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " indique désormais des groupes provenant d’une autre source ; ce groupe est donc conservé jusqu’à ce qu’un administrateur vérifie les règles."
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.unpin": [
+    {
+      "type": 0,
+      "value": "Laisser les groupes de "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " décider"
     }
   ],
   "web.admin.users.detail.access.inherited.default": [

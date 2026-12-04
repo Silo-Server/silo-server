@@ -98,6 +98,10 @@ func TestProfilePINAttemptLimiterUsesRedisWhenAvailable(t *testing.T) {
 // failingAttempts is a backend whose every call fails with err.
 type failingAttempts struct{ err error }
 
+func (f failingAttempts) isLocked(context.Context, string, AttemptPolicy) (bool, time.Duration, error) {
+	return false, 0, f.err
+}
+
 func (f failingAttempts) reserve(context.Context, string, AttemptPolicy) (bool, time.Duration, error) {
 	return false, 0, f.err
 }

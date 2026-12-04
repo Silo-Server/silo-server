@@ -79,6 +79,17 @@ and the muxer puts its access unit delimiter in front of them. Continuity counte
 within a segment but can jump where segments from two runs meet, as they do
 between an encoded session's restarts.
 
+An encoded transcode waits for a request up to two segments past the last one
+FFmpeg wrote. A request further ahead that continues the player's in-order
+fetch waits too: another request just below it is still waiting, or it lands
+within three of the highest segment requested from this run and FFmpeg, at the
+rate it is writing segments, reaches it within the 12 s wait. Roku keeps up to
+five segment requests open. Any other request further ahead is a seek and
+restarts FFmpeg there at once. A restart starts at the lowest segment of the run
+of requests waiting just below the one it is for, so the new run writes theirs
+too, and a request that decided to restart joins a newer run that covers its
+segment instead of replacing it.
+
 The throttle fields belong to the internal API-to-node contract. Apple and
 Android clients require no request or response changes.
 
@@ -178,6 +189,19 @@ and the API stops a node whose count differs. Recipe cards carry the whole
 list; signed reconstruction claims carry only the track numbers, the default
 and the source version, under a method older nodes refuse, so a session
 rebuilt from a token names its renditions `Track <n>`.
+
+## Audiobook streams
+
+A node that advertises `audiobook_hls_v1` accepts `audiobook_files` on
+`POST /transcode/start`: the parts of a book, in order, each with
+`media_file_id`, its own `source_grant` and `duration_seconds`. It plays them
+as one audio-only timeline, AAC in MPEG-TS segments, each part cut or padded
+with silence to its duration, opens every part's grant (`source_grant` is
+ignored), runs in software, and answers `audiobook_files` with the number of
+parts it runs. The API stops a node whose answer omits it. Its recipe card
+carries the parts under `play_method` `audiobook_hls_v1`, and resolve answers
+`audiobook_source_grants` for them. See
+[audiobook streams](architecture/transcode-nodes.md#audiobook-streams).
 
 ## Source grants
 

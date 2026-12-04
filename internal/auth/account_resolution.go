@@ -45,6 +45,17 @@ type AccountResolver struct {
 	// demo reads demo.enabled (the shared demomode.Setting in production);
 	// nil means demo mode cannot be on.
 	demo demomode.Reader
+	// onScopeChanged runs after commit for accounts a provider's group rules
+	// moved to another access group; nil skips it.
+	onScopeChanged func(context.Context, []int)
+}
+
+// WithScopeChangedNotifier makes the resolver, and the re-checks that use
+// it, report accounts that provider group rules moved to another access
+// group, so per-account caches such as recommendations drop their scope.
+func (r *AccountResolver) WithScopeChangedNotifier(notify func(context.Context, []int)) *AccountResolver {
+	r.onScopeChanged = notify
+	return r
 }
 
 // NewAccountResolver builds the resolver. accounts provisions new accounts
@@ -136,7 +147,15 @@ type resolution struct {
 	// identityID is the identity the sign-in resolved through.
 	identityID     int64
 	sessionsRevoke bool
-	audit          []auditEvent
+	// scopeChanged: a provider rule moved the account to another access
+	// group, which changes the libraries it can see.
+	scopeChanged bool
+	// created: the sign-in created the account (createAccount).
+	created bool
+	// createdInFallback: the sign-in created the account in the group
+	// mapping's fallback group.
+	createdInFallback bool
+	audit             []auditEvent
 	// demo is demo mode as read before the transaction.
 	demo demoState
 }
@@ -164,6 +183,9 @@ func (r *AccountResolver) Resolve(ctx context.Context, in ResolveInput) (*models
 		if result.identityID == 0 {
 			return nil
 		}
+		if err := recordGroupMembership(ctx, tx, result.identityID, in.Identity.GroupMembership, in.AnswerFence); err != nil {
+			return err
+		}
 		return r.storeRefreshState(ctx, tx, result.identityID, in.Identity.RefreshState)
 	})
 	if err != nil {
@@ -175,12 +197,20 @@ func (r *AccountResolver) Resolve(ctx context.Context, in ResolveInput) (*models
 	if result.sessionsRevoke && r.onSessionsRevoked != nil {
 		r.onSessionsRevoked(ctx, result.user.ID)
 	}
+	if result.scopeChanged && r.onScopeChanged != nil {
+		r.onScopeChanged(ctx, []int{result.user.ID})
+	}
 	return result.user, result.identityID, nil
 }
 
 func (r *AccountResolver) resolve(ctx context.Context, tx pgx.Tx, in ResolveInput, out *resolution) error {
 	identity := in.Identity
 	if err := lockExternalSubject(ctx, tx, in.InstallationID, identity.Subject); err != nil {
+		return err
+	}
+	// Before any account row, as every account-group writer does: the
+	// provider's group rules may move the account (syncProviderAccessGroup).
+	if err := lockAccessGroups(ctx, tx); err != nil {
 		return err
 	}
 	linked, err := identityBySubject(ctx, tx, in.InstallationID, identity.Subject)
@@ -321,14 +351,19 @@ func (r *AccountResolver) resolve(ctx context.Context, tx pgx.Tx, in ResolveInpu
 	if !in.AutoProvision {
 		return ErrAccountRequired
 	}
-	user, identityID, err := r.createAccount(ctx, tx, in)
+	user, identityID, err := r.createAccount(ctx, tx, in, out)
 	if err != nil {
 		return err
 	}
 	out.identityID = identityID
 	out.audit = append(out.audit, auditEvent{"account_created", []any{
 		auditInstallationID, in.InstallationID, auditUserID, user.ID, auditUsername, user.Username, auditRole, user.Role}})
-	out.user = user
+	// The provider created the account, so its rules own the access group
+	// until an administrator pins it.
+	if _, err := tx.Exec(ctx, `UPDATE users SET access_group_pinned = false WHERE id = $1`, user.ID); err != nil {
+		return fmt.Errorf("handing the access group to the provider: %w", err)
+	}
+	out.user = r.syncAccessGroup(ctx, tx, in, user, out)
 	return nil
 }
 
@@ -362,8 +397,26 @@ func (r *AccountResolver) finish(ctx context.Context, tx pgx.Tx, in ResolveInput
 		out.sessionsRevoke = true
 		user = synced
 	}
-	out.user = user
+	out.user = r.syncAccessGroup(ctx, tx, in, user, out)
 	return nil
+}
+
+// syncAccessGroup applies the provider's group rules after the role sync,
+// so a provider demotion to user is placed in the same transaction. It
+// returns the account as it now stands.
+func (r *AccountResolver) syncAccessGroup(ctx context.Context, tx pgx.Tx, in ResolveInput, user *models.User, out *resolution) *models.User {
+	synced, event, _ := syncProviderAccessGroup(ctx, tx, user, groupSyncInput{
+		InstallationID: in.InstallationID, IdentityID: out.identityID,
+		Fresh: in.Identity.GroupMembership, FreshSeq: in.AnswerFence, Method: "sign_in",
+		Created: out.created, CreatedInFallback: out.createdInFallback})
+	if event != nil {
+		out.audit = append(out.audit, *event)
+	}
+	if synced == nil {
+		return user
+	}
+	out.scopeChanged = true
+	return synced
 }
 
 // emailMatchCandidateSQL is the SQL test that the users row named by alias
@@ -451,10 +504,30 @@ const (
 	fallbackUsername = "user"
 )
 
+// newAccountGroup is the access group a provider creates an account with,
+// nil for the server default. While the provider's rules place accounts, a
+// new user account starts in their fallback group, the floor every rule
+// grants upward from, so a first group sync that fails or waits for a source
+// change leaves it there and not in the server default. The read takes no
+// share lock: two first sign-ins holding one would deadlock when each binds
+// the rules' source (applyProviderAccessGroup). That sync re-reads the
+// mapping under the lock and moves the account to the current fallback
+// group if the rules stopped assigning meanwhile.
+func newAccountGroup(ctx context.Context, tx pgx.Tx, installationID int, role string) (*int64, error) {
+	if role != models.RoleUser {
+		return nil, nil
+	}
+	m, err := loadGroupMapping(ctx, tx, installationID, false)
+	if err != nil || !m.assigns() {
+		return nil, err
+	}
+	return &m.FallbackGroupID, nil
+}
+
 // maxUsernameAttempts bounds the suffixes tried for a new username.
 const maxUsernameAttempts = 50
 
-func (r *AccountResolver) createAccount(ctx context.Context, tx pgx.Tx, in ResolveInput) (*models.User, int64, error) {
+func (r *AccountResolver) createAccount(ctx context.Context, tx pgx.Tx, in ResolveInput, out *resolution) (*models.User, int64, error) {
 	pending, err := claimSetupBoundary(ctx, tx)
 	if err != nil {
 		return nil, 0, err
@@ -477,6 +550,11 @@ func (r *AccountResolver) createAccount(ctx context.Context, tx pgx.Tx, in Resol
 	if identity.ManagedRole == pluginv1.AuthManagedRole_AUTH_MANAGED_ROLE_ADMIN {
 		role = models.RoleAdmin
 	}
+	accessGroupID, err := newAccountGroup(ctx, tx, in.InstallationID, role)
+	if err != nil {
+		return nil, 0, err
+	}
+	out.created, out.createdInFallback = true, accessGroupID != nil
 	password, err := randomPluginOnlyPassword()
 	if err != nil {
 		return nil, 0, fmt.Errorf("generate plugin-only password: %w", err)
@@ -515,6 +593,7 @@ func (r *AccountResolver) createAccount(ctx context.Context, tx pgx.Tx, in Resol
 				Password:                  password,
 				LocalPasswordLoginEnabled: &localPasswordLogin,
 				Role:                      role,
+				AccessGroupID:             accessGroupID,
 			},
 			DefaultProfile: DefaultProfileOptions{Enabled: withProfile, Name: profileName},
 		}

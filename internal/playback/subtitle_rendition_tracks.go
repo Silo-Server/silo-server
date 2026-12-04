@@ -411,13 +411,15 @@ func (s *TranscodeSession) onDemandSegmentSpan(segNum int) (span subtitleCueSpan
 
 // segmentNeedsRestart reports whether segNum of an encode lies beyond what
 // the running generation of span will produce before a request for its video
-// restarts the transcode there (SegmentRecoveryDecision), on the grid.
+// restarts the transcode there (SegmentRecoveryDecision), on the grid. A
+// video request of the player's parallel prefetch waits for the running
+// generation instead.
 func (s *TranscodeSession) segmentNeedsRestart(opts TranscodeOpts, span subtitleCueSpan, segNum int) bool {
 	if strings.EqualFold(opts.TargetCodecVideo, "copy") || span.end >= 0 {
 		return false
 	}
 	head, ok := s.liveProducedHead()
-	return ok && segNum > head+maxSequentialMissingSegments
+	return ok && segNum > head+maxSequentialMissingSegments && !s.videoPrefetchWaits(segNum)
 }
 
 // onDemandSegmentDocument reads track number's cues for segment segNum's

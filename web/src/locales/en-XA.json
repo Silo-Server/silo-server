@@ -55545,6 +55545,144 @@
       "value": "⟦Îššûéš~~~⟧"
     }
   ],
+  "web.admin.issues.sheet.allCurrentVersions": [
+    {
+      "type": 0,
+      "value": "⟦Šĥöŵîñĝ åļļ çûŕŕéñţ ṽéŕšîöñš öñ đîšķ.~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.issues.sheet.copiedIssueLink": [
+    {
+      "type": 0,
+      "value": "⟦Çöþîéđ îššûé ļîñķ~~~~~~~⟧"
+    }
+  ],
+  "web.admin.issues.sheet.copiedItemLink": [
+    {
+      "type": 0,
+      "value": "⟦Çöþîéđ îţéɱ ļîñķ~~~~~~~⟧"
+    }
+  ],
+  "web.admin.issues.sheet.copiedPath": [
+    {
+      "type": 0,
+      "value": "⟦Çöþîéđ þåţĥ~~~~~⟧"
+    }
+  ],
+  "web.admin.issues.sheet.copiedPaths": [
+    {
+      "type": 0,
+      "value": "⟦Çöþîéđ þåţĥš~~~~~⟧"
+    }
+  ],
+  "web.admin.issues.sheet.copiedSummary": [
+    {
+      "type": 0,
+      "value": "⟦Çöþîéđ šûɱɱåŕý~~~~~~⟧"
+    }
+  ],
+  "web.admin.issues.sheet.copyFailed": [
+    {
+      "type": 0,
+      "value": "⟦Çöûļđñ'ţ çöþý ţö çļîþƀöåŕđ.~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.issues.sheet.copyFilePaths": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦Çöþý ƒîļé þåţĥ~~~~~~⟧"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦Çöþý ƒîļé þåţĥš~~~~~~⟧"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.issues.sheet.copyFolderPaths": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦Çöþý ƒöļđéŕ þåţĥ~~~~~~~⟧"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦Çöþý ƒöļđéŕ þåţĥš~~~~~~~⟧"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.issues.sheet.copyIssueLink": [
+    {
+      "type": 0,
+      "value": "⟦Çöþý îššûé ļîñķ~~~~~~⟧"
+    }
+  ],
+  "web.admin.issues.sheet.copyItemLink": [
+    {
+      "type": 0,
+      "value": "⟦Çöþý îţéɱ ļîñķ~~~~~~⟧"
+    }
+  ],
+  "web.admin.issues.sheet.copyMore": [
+    {
+      "type": 0,
+      "value": "⟦Ṁöŕé çöþý öþţîöñš~~~~~~~⟧"
+    }
+  ],
+  "web.admin.issues.sheet.copyPath": [
+    {
+      "type": 0,
+      "value": "⟦Çöþý þåţĥ~~~~⟧"
+    }
+  ],
+  "web.admin.issues.sheet.copyPathFor": [
+    {
+      "type": 0,
+      "value": "⟦Çöþý þåţĥ ƒöŕ "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~⟧"
+    }
+  ],
+  "web.admin.issues.sheet.copySummary": [
+    {
+      "type": 0,
+      "value": "⟦Çöþý šûɱɱåŕý~~~~~⟧"
+    }
+  ],
   "web.admin.issues.sheet.created": [
     {
       "type": 0,
@@ -55573,6 +55711,64 @@
     {
       "type": 0,
       "value": "⟦Đîšɱîšš~~~⟧"
+    }
+  ],
+  "web.admin.issues.sheet.fileMissing": [
+    {
+      "type": 0,
+      "value": "⟦Ṁîššîñĝ~~~⟧"
+    }
+  ],
+  "web.admin.issues.sheet.filesHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦Ƒîļé~~⟧"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦Ƒîļéš~~⟧"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.issues.sheet.foldersHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦Ƒöļđéŕ~~~⟧"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦Ƒöļđéŕš~~~⟧"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.issues.sheet.forward": [
@@ -55621,6 +55817,28 @@
     {
       "type": 0,
       "value": "⟦Çļîéñţ đéţåîļš~~~~~~⟧"
+    }
+  ],
+  "web.admin.issues.sheet.openExternal": [
+    {
+      "type": 0,
+      "value": "⟦Öþéñ "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " ("
+    },
+    {
+      "type": 1,
+      "value": "id"
+    },
+    {
+      "type": 0,
+      "value": ")~~~~⟧"
     }
   ],
   "web.admin.issues.sheet.playback": [
@@ -55691,6 +55909,28 @@
     {
       "type": 0,
       "value": "⟦Ţîɱéļîñé~~~~⟧"
+    }
+  ],
+  "web.admin.issues.sheet.titleWithYear": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " ("
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": ")~~⟧"
     }
   ],
   "web.admin.issues.sheet.tracker": [
@@ -55765,6 +56005,286 @@
     {
       "type": 0,
       "value": "⟦Ŕéšöļṽé ţĥîš îššûé?~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.issues.summary.commentEntry": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "author"
+    },
+    {
+      "type": 0,
+      "value": " ("
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "): "
+    },
+    {
+      "type": 1,
+      "value": "body"
+    },
+    {
+      "type": 0,
+      "value": "~~⟧"
+    }
+  ],
+  "web.admin.issues.summary.commentsHeading": [
+    {
+      "type": 0,
+      "value": "⟦Çöɱɱéñţš:~~~~⟧"
+    }
+  ],
+  "web.admin.issues.summary.file": [
+    {
+      "type": 0,
+      "value": "⟦Ƒîļé: "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "~~~⟧"
+    }
+  ],
+  "web.admin.issues.summary.fileListEntry": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "meta"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "~⟧"
+    }
+  ],
+  "web.admin.issues.summary.fileWithMeta": [
+    {
+      "type": 0,
+      "value": "⟦Ƒîļé: "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " ("
+    },
+    {
+      "type": 1,
+      "value": "meta"
+    },
+    {
+      "type": 0,
+      "value": ")~~~~⟧"
+    }
+  ],
+  "web.admin.issues.summary.filesHeading": [
+    {
+      "type": 0,
+      "value": "⟦Ƒîļéš:~~~⟧"
+    }
+  ],
+  "web.admin.issues.summary.folder": [
+    {
+      "type": 0,
+      "value": "⟦Ƒöļđéŕ: "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "~~~~⟧"
+    }
+  ],
+  "web.admin.issues.summary.foldersHeading": [
+    {
+      "type": 0,
+      "value": "⟦Ƒöļđéŕš:~~~~⟧"
+    }
+  ],
+  "web.admin.issues.summary.heading": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "subject"
+    },
+    {
+      "type": 0,
+      "value": " — "
+    },
+    {
+      "type": 1,
+      "value": "category"
+    },
+    {
+      "type": 0,
+      "value": "~~⟧"
+    }
+  ],
+  "web.admin.issues.summary.ids": [
+    {
+      "type": 0,
+      "value": "⟦ÎĐš: "
+    },
+    {
+      "type": 1,
+      "value": "ids"
+    },
+    {
+      "type": 0,
+      "value": "~~⟧"
+    }
+  ],
+  "web.admin.issues.summary.note": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéšöļûţîöñ ñöţé: "
+    },
+    {
+      "type": 1,
+      "value": "note"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~~⟧"
+    }
+  ],
+  "web.admin.issues.summary.observations": [
+    {
+      "type": 0,
+      "value": "⟦Çļîéñţ: "
+    },
+    {
+      "type": 1,
+      "value": "details"
+    },
+    {
+      "type": 0,
+      "value": "~~~~⟧"
+    }
+  ],
+  "web.admin.issues.summary.playback": [
+    {
+      "type": 0,
+      "value": "⟦Þļåýƀåçķ: "
+    },
+    {
+      "type": 1,
+      "value": "details"
+    },
+    {
+      "type": 0,
+      "value": "~~~~⟧"
+    }
+  ],
+  "web.admin.issues.summary.reportsHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦Ŕéþöŕţ ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "):~~~~⟧"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦Ŕéþöŕţš ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "):~~~~~⟧"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.issues.summary.status": [
+    {
+      "type": 0,
+      "value": "⟦Šţåţûš: "
+    },
+    {
+      "type": 1,
+      "value": "status"
+    },
+    {
+      "type": 0,
+      "value": "~~~~⟧"
+    }
+  ],
+  "web.admin.issues.summary.tracker": [
+    {
+      "type": 0,
+      "value": "⟦Ţŕåçķéŕ: "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    },
+    {
+      "type": 0,
+      "value": "~~~~⟧"
+    }
+  ],
+  "web.admin.issues.summary.version": [
+    {
+      "type": 0,
+      "value": "⟦Ṽéŕšîöñ: "
+    },
+    {
+      "type": 1,
+      "value": "version"
+    },
+    {
+      "type": 0,
+      "value": "~~~~⟧"
     }
   ],
   "web.admin.issues.toast.deleteFailed": [
@@ -79894,6 +80414,18 @@
       "value": "⟦Éẋþéŕîɱéñţåļ. Ɓûîļđš ţĥé ƒûļļ ṽîđéö-çöþý þļåýļîšţ ûþ ƒŕöñţ ƒŕöɱ ķéýƒŕåɱéš îñšţéåđ öƒ ĝŕöŵîñĝ îţ đûŕîñĝ þļåýƀåçķ. Ĥéļþš šţöþ Šåƒåŕî ƒŕééžîñĝ ɱîđ-þļåý; šééķîñĝ ƒåŕ åĥéåđ ŕéšţåŕţš çöþýîñĝ ƒŕöɱ ţĥéŕé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
+  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTS": [
+    {
+      "type": 0,
+      "value": "⟦Çöɱþļéţé þļåýļîšţš ƒöŕ çöþîéđ ṽîđéö îñ ṀÞÉĜ-ŢŠ~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTSDescription": [
+    {
+      "type": 0,
+      "value": "⟦Éẋþéŕîɱéñţåļ. Ţĥé šåɱé ƒöŕ ṽîđéö Šîļö çöþîéš îñţö ṀÞÉĜ-ŢŠ, ŵĥîçĥ ţĥé Ŕöķû åþþ þļåýš. Ŕöķû ţĥéñ šţåŕţš åţ ţĥé ƀéĝîññîñĝ îñšţéåđ öƒ šéṽéŕåļ šéçöñđš îñ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
   "web.admin.settings.playback.transcoding.dir": [
     {
       "type": 0,
@@ -88220,6 +88752,566 @@
       "value": "⟦Çöûļđñ'ţ šåṽé ţĥé çĥåñĝéš.~~~~~~~~~~~⟧"
     }
   ],
+  "web.admin.settings.signIn.groupMapping.accountsLabel": [
+    {
+      "type": 0,
+      "value": "⟦Åççöûñţš~~~~⟧"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.accountsManaged": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " åççöûñţ ƒöļļöŵš ţĥéšé ŕûļéš.~~~~~~~~~~~~⟧"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " åççöûñţš ƒöļļöŵ ţĥéšé ŕûļéš.~~~~~~~~~~~~⟧"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.accountsPinned": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ļîñķéđ åççöûñţ ķééþš ţĥé ĝŕöûþ åñ åđɱîñîšţŕåţöŕ šéţ.~~~~~~~~~~~~~~~~~~~~~~⟧"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ļîñķéđ åççöûñţš ķééþ ţĥé ĝŕöûþ åñ åđɱîñîšţŕåţöŕ šéţ.~~~~~~~~~~~~~~~~~~~~~~⟧"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.addRule": [
+    {
+      "type": 0,
+      "value": "⟦Åđđ ŕûļé~~~~⟧"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.adoptAccountLine": [
+    {
+      "type": 0,
+      "value": "⟦Ñöŵ "
+    },
+    {
+      "type": 1,
+      "value": "current"
+    },
+    {
+      "type": 0,
+      "value": " · ŕûļéš ĝîṽé "
+    },
+    {
+      "type": 1,
+      "value": "expected"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.adoptAction": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦Ĥåñđ öṽéŕ "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " åççöûñţ~~~~~~~~⟧"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦Ĥåñđ öṽéŕ "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " åççöûñţš~~~~~~~~⟧"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.adoptDescription": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥéšé ļîñķéđ åççöûñţš ķééþ ţĥé åççéšš ĝŕöûþ åñ åđɱîñîšţŕåţöŕ šéţ. Ţĥé öñéš ýöû çĥööšé ƒöļļöŵ ţĥé ŕûļéš ƒŕöɱ ñöŵ öñ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.adoptFailed": [
+    {
+      "type": 0,
+      "value": "⟦Çöûļđñ’ţ ĥåñđ öṽéŕ ţĥé åççöûñţš.~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.adoptNone": [
+    {
+      "type": 0,
+      "value": "⟦Éṽéŕý ļîñķéđ åççöûñţ åļŕéåđý ƒöļļöŵš ţĥé ŕûļéš.~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.adoptTitle": [
+    {
+      "type": 0,
+      "value": "⟦Ĥåñđ åççöûñţš ţö ţĥé ĝŕöûþ ŕûļéš~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.chooseAccounts": [
+    {
+      "type": 0,
+      "value": "⟦Çĥööšé åççöûñţš…~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.chooseGroup": [
+    {
+      "type": 0,
+      "value": "⟦Çĥööšé å ĝŕöûþ~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.description": [
+    {
+      "type": 0,
+      "value": "⟦Þûţ þéöþļé îñ åñ åççéšš ĝŕöûþ ƀåšéđ öñ ţĥé ĝŕöûþš "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " ŕéþöŕţš ƒöŕ ţĥéɱ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.discard": [
+    {
+      "type": 0,
+      "value": "⟦Đîšçåŕđ~~~⟧"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.enabledDescription": [
+    {
+      "type": 0,
+      "value": "⟦Åţ éåçĥ šîĝñ-îñ åñđ šçĥéđûļéđ çĥéçķ, "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "’š ĝŕöûþš đéçîđé ţĥé åççéšš ĝŕöûþ öƒ ţĥé åççöûñţš îţ ɱåñåĝéš. Ţûŕñîñĝ ţĥîš öƒƒ ɱöṽéš ţĥöšé åççöûñţš ţö ţĥé ƒåļļƀåçķ ĝŕöûþ åţ öñçé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.enabledLabel": [
+    {
+      "type": 0,
+      "value": "⟦Šéţ åççéšš ĝŕöûþš ƒŕöɱ ĝŕöûþš~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.fallbackDescription": [
+    {
+      "type": 0,
+      "value": "⟦Ƒöŕ þéöþļé îñ ñöñé öƒ ţĥé ĝŕöûþš ƀéļöŵ, åñđ ƒöŕ åñýöñé ŵĥöšé ĝŕöûþš Šîļö çöûļđñ’ţ çöñƒîŕɱ ŵîţĥîñ ţĥé ŕéƒŕéšĥ ţöķéñ ļîƒéţîɱé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.fallbackLabel": [
+    {
+      "type": 0,
+      "value": "⟦Ƒåļļƀåçķ ĝŕöûþ~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.inNoGroups": [
+    {
+      "type": 0,
+      "value": "⟦Îñ ñö ĝŕöûþš~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.loadFailed": [
+    {
+      "type": 0,
+      "value": "⟦Çöûļđñ’ţ ļöåđ ţĥé ĝŕöûþ ŕûļéš. Ŕéļöåđ ţĥé þåĝé ţö ţŕý åĝåîñ.~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.loadMore": [
+    {
+      "type": 0,
+      "value": "⟦Ļöåđ ɱöŕé~~~~⟧"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.moveDown": [
+    {
+      "type": 0,
+      "value": "⟦Ṁöṽé ŕûļé "
+    },
+    {
+      "type": 1,
+      "value": "position"
+    },
+    {
+      "type": 0,
+      "value": " đöŵñ~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.moveUp": [
+    {
+      "type": 0,
+      "value": "⟦Ṁöṽé ŕûļé "
+    },
+    {
+      "type": 1,
+      "value": "position"
+    },
+    {
+      "type": 0,
+      "value": " ûþ~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.noAccessGroup": [
+    {
+      "type": 0,
+      "value": "⟦ñö ĝŕöûþ~~~~⟧"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.noGroupsYet": [
+    {
+      "type": 0,
+      "value": "⟦Ñö ĝŕöûþš ŕéþöŕţéđ ýéţ~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.noRules": [
+    {
+      "type": 0,
+      "value": "⟦Ñö ŕûļéš ýéţ, šö éṽéŕý åççöûñţ ţĥé ŕûļéš ɱåñåĝé ĝéţš ţĥé ƒåļļƀåçķ ĝŕöûþ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.offConfirmAction": [
+    {
+      "type": 0,
+      "value": "⟦Ţûŕñ öƒƒ~~~~⟧"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.offConfirmDescription": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " åççöûñţ ɱöṽéš ţö "
+            },
+            {
+              "type": 1,
+              "value": "group"
+            },
+            {
+              "type": 0,
+              "value": " ñöŵ. Åççöûñţš åñ åđɱîñîšţŕåţöŕ þļåçéđ ķééþ ţĥéîŕ ĝŕöûþ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " åççöûñţš ɱöṽé ţö "
+            },
+            {
+              "type": 1,
+              "value": "group"
+            },
+            {
+              "type": 0,
+              "value": " ñöŵ. Åççöûñţš åñ åđɱîñîšţŕåţöŕ þļåçéđ ķééþ ţĥéîŕ ĝŕöûþ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.offConfirmTitle": [
+    {
+      "type": 0,
+      "value": "⟦Ţûŕñ öƒƒ ĝŕöûþ ŕûļéš?~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.providerGroupLabel": [
+    {
+      "type": 0,
+      "value": "⟦Þŕöṽîđéŕ ĝŕöûþ öƒ ŕûļé "
+    },
+    {
+      "type": 1,
+      "value": "position"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.providerGroupPlaceholder": [
+    {
+      "type": 0,
+      "value": "⟦Þŕöṽîđéŕ ĝŕöûþ~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.providerOff": [
+    {
+      "type": 0,
+      "value": "⟦Ţûŕñ öñ "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " åƀöṽé ƒîŕšţ.~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.releasing": [
+    {
+      "type": 0,
+      "value": "⟦Ṁöṽîñĝ åççöûñţš ţö ţĥé ƒåļļƀåçķ ĝŕöûþ…~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.removeRule": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéɱöṽé ŕûļé "
+    },
+    {
+      "type": 1,
+      "value": "position"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.ruleGroupLabel": [
+    {
+      "type": 0,
+      "value": "⟦Åççéšš ĝŕöûþ öƒ ŕûļé "
+    },
+    {
+      "type": 1,
+      "value": "position"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.rulesDescription": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥé ƒîŕšţ ŕûļé ŵĥöšé ĝŕöûþ å þéŕšöñ îš îñ þîçķš ţĥéîŕ åççéšš ĝŕöûþ. Ĝŕöûþ ÎĐš ɱûšţ ɱåţçĥ éẋåçţļý.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.rulesLabel": [
+    {
+      "type": 0,
+      "value": "⟦Ŕûļéš~~⟧"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.saveFailed": [
+    {
+      "type": 0,
+      "value": "⟦Çöûļđñ’ţ šåṽé ţĥé ĝŕöûþ ŕûļéš.~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.saved": [
+    {
+      "type": 0,
+      "value": "⟦Šåṽéđ.~~~⟧"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.seenGroupOption": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " åççöûñţ"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " åççöûñţš"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.sourceChanged": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " ñöŵ ŕéþöŕţš ĝŕöûþš ƒŕöɱ å đîƒƒéŕéñţ šöûŕçé ţĥåñ ţĥéšé ŕûļéš ŵéŕé ŵŕîţţéñ ƒöŕ, šö åççöûñţš ķééþ ţĥéîŕ åççéšš ĝŕöûþ. Çĥéçķ ţĥé ŕûļéš, ţĥéñ ûšé ţĥé ñéŵ šöûŕçé åñđ šåṽé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.title": [
+    {
+      "type": 0,
+      "value": "⟦Åççéšš ĝŕöûþš ƒŕöɱ þŕöṽîđéŕ ĝŕöûþš~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.unchanged": [
+    {
+      "type": 0,
+      "value": "⟦ñöţ ķñöŵñ ýéţ~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.unsupported": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " đöéšñ’ţ ŕéþöŕţ ţĥé ĝŕöûþš þéöþļé åŕé îñ. Ûþđåţé îţš þļûĝîñ ţö å ŕéļéåšé ţĥåţ đöéš ţö šéţ åççéšš ĝŕöûþš ƒŕöɱ ţĥéɱ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.useNewSource": [
+    {
+      "type": 0,
+      "value": "⟦Ûšé ţĥé ñéŵ šöûŕçé~~~~~~~~⟧"
+    }
+  ],
   "web.admin.settings.signIn.network.autoProvisionDescription": [
     {
       "type": 0,
@@ -93608,6 +94700,18 @@
       "value": "⟦Ŕéƒŕéšĥ Šéŕîéš Åîŕ Đåţéš~~~~~~~~~~⟧"
     }
   ],
+  "web.admin.tasks.task.refresh_taste_seed_engagement.description": [
+    {
+      "type": 0,
+      "value": "⟦Çöûñţš ĥöŵ ɱåñý þŕöƒîļéš ŵåţçĥéđ éåçĥ ţîţļé îñ ţĥé ļåšţ 180 đåýš, ŵĥîçĥ öŕđéŕš ţĥé ţîţļéš öƒƒéŕéđ îñ Þîçķ ŵĥåţ ýöû ļöṽé~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tasks.task.refresh_taste_seed_engagement.name": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéƒŕéšĥ Ţåšţé Þîçķéŕ Ŕåñķîñĝ~~~~~~~~~~~~⟧"
+    }
+  ],
   "web.admin.tasks.task.refresh_trending_discover.description": [
     {
       "type": 0,
@@ -94844,6 +95948,136 @@
     {
       "type": 0,
       "value": "⟦Ţĥé šéŕṽéŕ çöñṽéŕţš å šɱåļļéŕ çöþý ţö đöŵñļöåđ~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.failed": [
+    {
+      "type": 0,
+      "value": "⟦Çöûļđñ’ţ çĥåñĝé ŵĥö šéţš ţĥîš ĝŕöûþ.~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.loadFailed": [
+    {
+      "type": 0,
+      "value": "⟦Çöûļđñ’ţ ļöåđ ŵĥåţ šéţš ţĥîš åççéšš ĝŕöûþ.~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.managedByRule": [
+    {
+      "type": 0,
+      "value": "⟦Šéţ ƀý "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": "’š ĝŕöûþ ŕûļéš: "
+    },
+    {
+      "type": 1,
+      "value": "group"
+    },
+    {
+      "type": 0,
+      "value": ".~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.managedFallback": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": "’š ĝŕöûþ ŕûļéš ĝîṽé ţĥé ƒåļļƀåçķ ĝŕöûþ: "
+    },
+    {
+      "type": 1,
+      "value": "group"
+    },
+    {
+      "type": 0,
+      "value": ".~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.mappingOff": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": "’š ĝŕöûþ ŕûļéš åŕé öƒƒ.~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.pending": [
+    {
+      "type": 0,
+      "value": "⟦Å çĥåñĝé ƒŕöɱ ţĥé ĝŕöûþ ŕûļéš ƒåîļéđ åñđ ŵîļļ ƀé ţŕîéđ åĝåîñ.~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.pin": [
+    {
+      "type": 0,
+      "value": "⟦Ķééþ ţĥîš ĝŕöûþ~~~~~~⟧"
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.pinned": [
+    {
+      "type": 0,
+      "value": "⟦Åñ åđɱîñîšţŕåţöŕ šéţ ţĥîš ĝŕöûþ, šö "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": "’š ĝŕöûþ ŕûļéš ļéåṽé îţ åļöñé.~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.retry": [
+    {
+      "type": 0,
+      "value": "⟦Ţŕý åĝåîñ~~~~⟧"
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.sourceChanged": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " ñöŵ ŕéþöŕţš ĝŕöûþš ƒŕöɱ å đîƒƒéŕéñţ šöûŕçé, šö ţĥîš ĝŕöûþ šţåýš ûñţîļ åñ åđɱîñîšţŕåţöŕ çĥéçķš ţĥé ŕûļéš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.unpin": [
+    {
+      "type": 0,
+      "value": "⟦Ļéţ "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": "’š ĝŕöûþš đéçîđé~~~~~~~~⟧"
     }
   ],
   "web.admin.users.detail.access.inherited.default": [

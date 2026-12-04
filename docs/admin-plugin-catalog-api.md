@@ -47,6 +47,9 @@ server supports deployment declarations, ownership metadata and provisioning
 status. This capability is available whether or not this deployment has a
 declaration. The capability read supports `If-None-Match` and `304`.
 
+The same read reports `group_mapping` when the server serves the sign-in
+provider group mapping operations listed in [auth-api.md](auth-api.md#external-sign-in).
+
 `GET /api/v2/admin/plugins/provisioning-status` returns recorded outcomes in
 an `items` array. An API replica with a declaration can report its local writer
 status ahead of the outcome recorded in the shared database. Each entry has a
