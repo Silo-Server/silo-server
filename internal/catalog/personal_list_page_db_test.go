@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -11,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/userstore"
+	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
 )
 
 // A visible personal list page holds only entries the viewer may see, by
@@ -134,5 +136,91 @@ func assertPersonalListPagePlans(t *testing.T, pool *pgxpool.Pool, lists []Perso
 				t.Fatalf("%s (filter %+v): page order not supplied by %s: %s", list, filter, index, plan)
 			}
 		}
+	}
+}
+
+// TestWatchlistSkipsHiddenSavedSortDB: a profile's saved Watchlist sort by a
+// rating the administrator hides is skipped, so the list keeps its own order
+// (newest added first) and reports no sort, on the offset and the cursor
+// paths. Ordering by the hidden score would rank the titles by a number the
+// cards leave out. The three titles are in reverse of their critic order in
+// the list, so a page in critic order fails.
+func TestWatchlistSkipsHiddenSavedSortDB(t *testing.T) {
+	pool := newBatchEquivTestPool(t)
+	ctx := context.Background()
+	prefix := fmt.Sprintf("hidden-watchlist-%d", time.Now().UnixNano())
+
+	var userID, library int
+	if err := pool.QueryRow(ctx, `INSERT INTO users (username, role) VALUES ($1, 'user') RETURNING id`, prefix).Scan(&userID); err != nil {
+		t.Fatalf("seed user: %v", err)
+	}
+	if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name, enabled) VALUES ('movies', $1, true) RETURNING id`, prefix).Scan(&library); err != nil {
+		t.Fatalf("seed folder: %v", err)
+	}
+	x, y, z := prefix+"-x", prefix+"-y", prefix+"-z"
+	t.Cleanup(func() {
+		batchEquivExec(t, pool, `DELETE FROM users WHERE id = $1`, userID)
+		batchEquivExec(t, pool, `DELETE FROM media_items WHERE content_id = ANY($1)`, []string{x, y, z})
+		batchEquivExec(t, pool, `DELETE FROM media_folders WHERE id = $1`, library)
+	})
+	for _, title := range []struct {
+		id     string
+		critic int
+	}{{x, 90}, {y, 80}, {z, 10}} {
+		batchEquivExec(t, pool, `INSERT INTO media_items (content_id, type, title, rating_rt_critic) VALUES ($1, 'movie', $1, $2)`, title.id, title.critic)
+		batchEquivExec(t, pool, `INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, title.id, library)
+	}
+
+	provider := pgstore.NewPostgresProvider(pool)
+	store, err := provider.ForUser(ctx, userID)
+	if err != nil {
+		t.Fatalf("user store: %v", err)
+	}
+	const profileID = "p1"
+	if err := store.CreateProfile(ctx, userstore.Profile{ID: profileID, Name: profileID}); err != nil {
+		t.Fatalf("create profile: %v", err)
+	}
+	// Z was added last, so the list's own order is Z, Y, X.
+	now := time.Now().UTC().Truncate(time.Second)
+	for i, id := range []string{x, y, z} {
+		if _, err := store.AddToWatchlistAt(ctx, profileID, id, now.Add(time.Duration(i-2)*time.Hour)); err != nil {
+			t.Fatalf("add %s to the watchlist: %v", id, err)
+		}
+	}
+	if err := store.SetCollectionSortPreference(ctx, userstore.CollectionSortPreference{
+		ProfileID: profileID, CollectionKind: string(CatalogSourceWatchlist),
+		CollectionID: userstore.PersonalSortPreferenceCollectionID, SortField: "rating_rt_critic", SortOrder: "desc",
+	}); err != nil {
+		t.Fatalf("save the watchlist sort: %v", err)
+	}
+
+	// No rating policy: the critic source is hidden.
+	resolver := NewCatalogResolver(NewBrowseRepository(pool), NewItemRepository(pool)).WithUserStoreProvider(provider)
+	viewer := AccessFilter{UserID: userID, ProfileID: profileID, AllowedLibraryIDs: []int{library}}
+	for _, tc := range []struct {
+		name   string
+		cursor bool
+	}{{"offset", false}, {"cursor", true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			page, err := resolver.Resolve(ctx, CatalogRequest{
+				Source: CatalogSourceWatchlist, UseSourceOrder: true, CursorPaging: tc.cursor, Limit: 10,
+			}, viewer)
+			if err != nil {
+				t.Fatalf("resolve the watchlist: %v", err)
+			}
+			got := make([]string, 0, len(page.Items))
+			for _, item := range page.Items {
+				got = append(got, item.ContentID)
+			}
+			if want := []string{z, y, x}; !slices.Equal(got, want) {
+				t.Errorf("watchlist = %v, want the list's own order %v", got, want)
+			}
+			if page.EffectiveSort != (QuerySort{}) {
+				t.Errorf("effective sort = %+v, want none", page.EffectiveSort)
+			}
+			if page.Total != 3 {
+				t.Errorf("total = %d, want 3", page.Total)
+			}
+		})
 	}
 }
