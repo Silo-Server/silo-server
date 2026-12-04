@@ -132182,7 +132182,7 @@
   "web.markers.dialog.useAutomaticDescription": [
     {
       "type": 0,
-      "value": "This removes the markers you set or removed on this version, so detection and marker providers can place them again. The item's markers are then refreshed from those sources."
+      "value": "This removes the markers you set or removed on this version, so detection and marker providers can place them again."
     }
   ],
   "web.markers.dialog.useAutomaticTitle": [

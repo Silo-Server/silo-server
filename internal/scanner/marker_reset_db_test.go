@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/Silo-Server/silo-server/internal/markers"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
@@ -53,10 +55,13 @@ func TestResetManualMarkersReturnsKindsToAutomaticDB(t *testing.T) {
 		t.Fatalf("detection over a manual deletion wrote=%v err=%v, want it refused", wrote, err)
 	}
 
-	var invalidatedBefore *time.Time
-	if err := pool.QueryRow(ctx, `SELECT markers_invalidated_at FROM media_files WHERE id = $1`, fileID).Scan(&invalidatedBefore); err != nil {
-		t.Fatalf("read invalidation: %v", err)
+	// A provider fetched the file recently, so sync would skip it for a while.
+	if _, err := pool.Exec(ctx, `INSERT INTO marker_fetch_state (media_file_id, provider, identity_key, provider_revision, outcome, fetched_at, retry_at)
+		VALUES ($1, 'introdb', 'movie:1', 'r1', 'hit', now(), now() + interval '30 days')`, fileID); err != nil {
+		t.Fatalf("seed fetch state: %v", err)
 	}
+
+	invalidatedBefore, _ := readResetRevisitState(t, pool, fileID)
 
 	auditCtx := WithMarkerAuditContext(ctx, MarkerAuditContext{RequestID: "reset-test"})
 	reset, err := repo.ResetManualMarkers(auditCtx, fileID, nil)
@@ -79,13 +84,11 @@ func TestResetManualMarkersReturnsKindsToAutomaticDB(t *testing.T) {
 		t.Fatalf("recap = %v from %v, want the detected recap kept", file.RecapStart, file.RecapMarkersSource)
 	}
 
-	// Detection must not skip the file as settled against its old invalidation.
-	var invalidatedAfter *time.Time
-	if err := pool.QueryRow(ctx, `SELECT markers_invalidated_at FROM media_files WHERE id = $1`, fileID).Scan(&invalidatedAfter); err != nil {
-		t.Fatalf("read invalidation: %v", err)
-	}
-	if invalidatedAfter == nil || (invalidatedBefore != nil && !invalidatedAfter.After(*invalidatedBefore)) {
-		t.Fatalf("markers_invalidated_at = %v after reset (was %v), want it advanced", invalidatedAfter, invalidatedBefore)
+	// Neither detection nor provider sync may skip the file as settled.
+	if invalidatedAfter, fetchDue := readResetRevisitState(t, pool, fileID); invalidatedAfter == nil ||
+		(invalidatedBefore != nil && !invalidatedAfter.After(*invalidatedBefore)) || !fetchDue {
+		t.Fatalf("after reset markers_invalidated_at = %v (was %v), provider fetch due = %v; want both revisited",
+			invalidatedAfter, invalidatedBefore, fetchDue)
 	}
 
 	// Detection may place the intro again.
@@ -112,4 +115,19 @@ func TestResetManualMarkersReturnsKindsToAutomaticDB(t *testing.T) {
 	if again, err := repo.ResetManualMarkers(auditCtx, fileID, nil); err != nil || len(again) != 0 {
 		t.Fatalf("second reset = %v, %v; want no kinds", again, err)
 	}
+}
+
+// readResetRevisitState reads what makes detection and provider sync revisit
+// a file: its markers_invalidated_at and whether its provider fetch is due.
+func readResetRevisitState(t *testing.T, pool *pgxpool.Pool, fileID int) (*time.Time, bool) {
+	t.Helper()
+	var invalidatedAt *time.Time
+	var fetchDue bool
+	if err := pool.QueryRow(context.Background(), `
+		SELECT f.markers_invalidated_at, COALESCE(bool_and(s.retry_at <= now()), false)
+		FROM media_files f LEFT JOIN marker_fetch_state s ON s.media_file_id = f.id
+		WHERE f.id = $1 GROUP BY f.id`, fileID).Scan(&invalidatedAt, &fetchDue); err != nil {
+		t.Fatalf("read revisit state: %v", err)
+	}
+	return invalidatedAt, fetchDue
 }

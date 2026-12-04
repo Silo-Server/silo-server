@@ -1508,8 +1508,9 @@ type markerMutationState struct {
 	credits            segmentState
 	recap              segmentState
 	preview            segmentState
-	// invalidate advances markers_invalidated_at when the state is written, so
-	// local detection analyzes the file again instead of skipping it as settled.
+	// invalidate advances markers_invalidated_at and makes the file's provider
+	// fetches due when the state is written, so local detection and provider
+	// sync revisit the file instead of skipping it as settled.
 	invalidate bool
 }
 
@@ -1602,7 +1603,8 @@ func markerAuditAction(after segmentState) string {
 // that hold manual provenance, a manual marker or a manual deletion, to the
 // state automatic sources fill: no bounds and no provenance. Local detection
 // and providers may then write those kinds again; the reset also advances
-// markers_invalidated_at so detection does not skip the file as settled. Kinds from any other
+// markers_invalidated_at and makes the file's provider fetches due, so neither
+// skips the file as settled. Kinds from any other
 // source keep their markers. It reports the kinds it reset, in intro,
 // credits, recap, preview order, and records each in marker_edit_audit as a
 // reset when ctx carries an audit context.
@@ -1913,6 +1915,14 @@ func writeMarkerMutationState(
 	}
 	if tag.RowsAffected() == 0 {
 		return false, ErrFileNotFound
+	}
+	if state.invalidate {
+		// Provider sync would otherwise skip the file until its last fetch
+		// goes stale, so make every provider due for it again.
+		if _, err := tx.Exec(ctx, `UPDATE marker_fetch_state SET retry_at = NOW()
+			WHERE media_file_id = $1 AND retry_at > NOW()`, fileID); err != nil {
+			return false, fmt.Errorf("marking marker fetches due: %w", err)
+		}
 	}
 	return true, nil
 }
