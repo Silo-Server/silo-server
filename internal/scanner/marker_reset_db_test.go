@@ -59,7 +59,8 @@ func TestResetManualMarkersReturnsKindsToAutomaticDB(t *testing.T) {
 	// and a second provider's fetch is in flight.
 	if _, err := pool.Exec(ctx, `INSERT INTO marker_fetch_state (media_file_id, provider, identity_key, provider_revision, outcome, fetched_at, retry_at, lease_token, lease_until)
 		VALUES ($1, 'introdb', 'movie:1', 'r1', 'hit', now(), now() + interval '30 days', NULL, NULL),
-		       ($1, 'other', 'movie:1', 'r1', 'hit', now(), now(), gen_random_uuid(), now() + interval '2 minutes')`, fileID); err != nil {
+		       ($1, 'other', 'movie:1', 'r1', 'hit', now(), now(), gen_random_uuid(), now() + interval '2 minutes'),
+		       ($1, '@population', 'movie:1', '', 'hit', now(), now(), gen_random_uuid(), now() + interval '2 minutes')`, fileID); err != nil {
 		t.Fatalf("seed fetch state: %v", err)
 	}
 
@@ -87,6 +88,7 @@ func TestResetManualMarkersReturnsKindsToAutomaticDB(t *testing.T) {
 	}
 
 	// Neither detection nor provider sync may skip the file as settled.
+	// The running pass keeps its whole-file lease.
 	if invalidatedAfter, fetchDue := readResetRevisitState(t, pool, fileID); invalidatedAfter == nil ||
 		(invalidatedBefore != nil && !invalidatedAfter.After(*invalidatedBefore)) || !fetchDue {
 		t.Fatalf("after reset markers_invalidated_at = %v (was %v), provider fetch due = %v; want both revisited",
@@ -120,14 +122,16 @@ func TestResetManualMarkersReturnsKindsToAutomaticDB(t *testing.T) {
 }
 
 // readResetRevisitState reads what makes detection and provider sync revisit
-// a file: its markers_invalidated_at and whether every provider fetch is due
-// with no lease that a completing fetch could use to push its deadline back.
+// a file: its markers_invalidated_at, and whether every provider fetch is due
+// with no lease that a completing fetch could use to push its deadline back
+// while a whole-file pass in flight keeps its lease.
 func readResetRevisitState(t *testing.T, pool *pgxpool.Pool, fileID int) (*time.Time, bool) {
 	t.Helper()
 	var invalidatedAt *time.Time
 	var fetchDue bool
 	if err := pool.QueryRow(context.Background(), `
-		SELECT f.markers_invalidated_at, COALESCE(bool_and(s.retry_at <= now() AND s.lease_token IS NULL), false)
+		SELECT f.markers_invalidated_at, COALESCE(bool_and(CASE WHEN s.provider = '@population'
+			THEN s.lease_token IS NOT NULL ELSE s.retry_at <= now() AND s.lease_token IS NULL END), false)
 		FROM media_files f LEFT JOIN marker_fetch_state s ON s.media_file_id = f.id
 		WHERE f.id = $1 GROUP BY f.id`, fileID).Scan(&invalidatedAt, &fetchDue); err != nil {
 		t.Fatalf("read revisit state: %v", err)
