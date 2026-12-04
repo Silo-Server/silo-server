@@ -54,8 +54,8 @@
  * per read, one at a time; a read that overlaps one already charged shares its abort. The range
  * owes the most bytes of those no waiting read needs, and is no current stretch's range from byte
  * 0 that has sent nothing; if the stretch that serves the read holds 4 ranges already, it is one
- * of that stretch's. The slot goes first to a stretch a read waits on. A stretch is current again
- * once a read made after the seek lands in it.
+ * of that stretch's. The first slot to free goes to the read's stretch once it may plan; no other
+ * read is charged until then. A stretch is current again once a read after the seek lands in it.
  */
 import { ahead, chooseVictim, ownRanges } from "./rangeReclaim";
 import {
@@ -162,6 +162,8 @@ export interface Demand {
   controller: ReadableStreamDefaultController<Uint8Array>;
   /** True once an abort was made to free a slot for it; a read is charged at most once. */
   charged: boolean;
+  /** The stretch whose target the read raised, which plans the read's bytes. */
+  stretch: Stretch;
 }
 
 export class RangeReader {
@@ -185,8 +187,8 @@ export class RangeReader {
    */
   private positions: number[] = [];
   private active = 0;
-  /** True from `reclaim()`'s abort until the slot it frees goes to a stretch a read waits on. */
-  private reclaiming = false;
+  /** The read `reclaim()` aborted a range for, until its stretch gets a slot or it needs none. */
+  private reclaimFor: Demand | null = null;
   private stripesInFlight = 0;
   private headOpen = true;
   /** True once the probe shows the stripe URL answers ranges over separate connections. */
@@ -273,13 +275,13 @@ export class RangeReader {
   read(start: number, end: number): Uint8Array | ReadableStream<Uint8Array> {
     if (this.disposed || this.barrier) throw READ_CANCELLED;
     if (this.size === null) throw new Error("RangeReader.read() before open() resolved ranged");
-    this.askFor(start, end);
+    const stretch = this.askFor(start, end);
     const whole = this.landedView(start, end);
     if (whole && whole.length === end - start) return whole;
     let demand: Demand;
     return new ReadableStream<Uint8Array>({
       start: (controller) => {
-        demand = { position: start, end, controller, charged: false };
+        demand = { position: start, end, controller, charged: false, stretch };
         this.demands.add(demand);
         this.feed(demand);
         // `askFor()` planned before the demand existed; a gap short of a whole range waits for it.
@@ -307,6 +309,7 @@ export class RangeReader {
     this.barrier = true;
     this.positions = [];
     this.queue = [];
+    this.reclaimFor = null;
     for (const demand of this.demands) demand.controller.error(READ_CANCELLED);
     this.demands.clear();
     for (const stretch of [...this.stretches]) this.retireIfDone(stretch);
@@ -331,9 +334,9 @@ export class RangeReader {
 
   /**
    * A read of `[start, end)`: the stretch that covers it raises its target to `floorEnd`; a read
-   * no stretch covers starts one.
+   * no stretch covers starts one. Returns the stretch.
    */
-  private askFor(start: number, end: number): void {
+  private askFor(start: number, end: number): Stretch {
     const size = this.size!;
     const missing = this.nextMissing(start).start;
     let stretch: Stretch | null = null;
@@ -357,6 +360,7 @@ export class RangeReader {
     // The reading stretch asks for a slot before the stretches it wakes, as a reading worker did.
     if (!this.queue.includes(stretch) && this.eligible(stretch)) this.queue.push(stretch);
     this.schedule();
+    return stretch;
   }
 
   /**
@@ -424,12 +428,13 @@ export class RangeReader {
     this.reclaim();
   }
 
-  /** The next stretch to plan: the first in line, or, for a reclaimed slot, one a read waits on. */
+  /** The next stretch: the one `reclaimFor` is in once it may plan, else the first in line. */
   private takeNext(): Stretch {
-    if (!this.reclaiming) return this.queue.shift()!;
-    this.reclaiming = false;
-    const waiting = this.queue.findIndex((s) => this.eligible(s) && this.needed(s, true));
-    return this.queue.splice(Math.max(0, waiting), 1)[0]!;
+    const read = this.reclaimFor;
+    const index = read ? this.queue.findIndex((s) => s === read.stretch && this.eligible(s)) : -1;
+    if (index < 0) return this.queue.shift()!;
+    this.reclaimFor = null;
+    return this.queue.splice(index, 1)[0]!;
   }
 
   /**
@@ -437,8 +442,11 @@ export class RangeReader {
    * made after the latest seek. A read is charged once, however many ranges it needs.
    */
   private reclaim(): void {
-    if (this.active < MAX_RANGES_IN_FLIGHT) this.reclaiming = false;
-    if (this.active < MAX_RANGES_IN_FLIGHT || this.reclaiming) return;
+    const read = this.reclaimFor;
+    if (read && (!this.demands.has(read) || this.nextMissing(read.position).start >= read.end)) {
+      this.reclaimFor = null;
+    }
+    if (this.active < MAX_RANGES_IN_FLIGHT || this.reclaimFor) return;
     const pick = chooseVictim({
       seeks: this.seeks,
       stretches: this.stretches,
@@ -450,7 +458,7 @@ export class RangeReader {
     if (!pick) return;
     pick.read.charged = true;
     pick.victim.controller.abort();
-    this.reclaiming = true;
+    this.reclaimFor = pick.read;
   }
 
   /**

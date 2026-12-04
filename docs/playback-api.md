@@ -482,9 +482,9 @@ HTTP/1.1. When `parallel_range_url` is another URL than `stream.url`, the web
 player, while it reads the first bytes of `stream.url`, also asks
 `parallel_range_url` for byte 1, the file's second byte, because a range from
 byte 0 starts a play in the activity log. It starts reading ranges from
-`parallel_range_url` only once that answer is a `206` that the browser does not
-report as HTTP/2 or HTTP/3 (the stream answers carry `Timing-Allow-Origin: *`
-for that). Until then, and when the answer is anything else or never comes, it
+`parallel_range_url` only once that answer is a `206` for byte 1 with a body of
+exactly that byte, which the browser does not report as HTTP/2 or HTTP/3 (the
+stream answers carry `Timing-Allow-Origin: *` for that). Until then, and when the answer is anything else or never comes, it
 reads every range from `stream.url` and starts playback without waiting for
 the answer; later responses are not checked. The player holds back speculative
 read-ahead until that answer settles (it comes, fails or times out) or the first

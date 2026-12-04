@@ -1092,8 +1092,8 @@ response came over. When `parallel_range_url` is another URL than `stream.url`,
 it asks `parallel_range_url` for byte 1, the file's second byte, while it reads
 the first bytes of `stream.url`, because a range from byte 0 starts a play in
 the activity log. It starts striping on
-`parallel_range_url` only once that answer is a `206` and did not come over
-HTTP/2 or HTTP/3; until then, and when the answer is anything else or never
+`parallel_range_url` only once that answer is a `206` for byte 1 with a body of
+exactly that byte and did not come over HTTP/2 or HTTP/3; until then, and when the answer is anything else or never
 comes, it reads every range from `stream.url` and starts playback without
 waiting for the answer. It holds back speculative read-ahead until that answer
 settles (it comes, fails or times out) or the first bytes of `stream.url` end,

@@ -230,4 +230,37 @@ describe("RangeReader after a seek, with every slot held by old ranges that send
     }
     await vi.waitFor(() => expect(media(server).some((r) => r.start >= 48 * MIB)).toBe(true));
   });
+
+  // The open stretch, current again, reaches past the waiting read with its target but plans its
+  // own read-ahead next: the freed slot must go to the stretch the read is in.
+  it("gives the freed slot to the stretch the waiting read is in", async () => {
+    const server = new FakeServer(pattern(SIZE));
+    const answered = new Set([0, 20, 40, 46].map((mib) => mib * MIB));
+    server.fault = (request) => {
+      if (answered.has(request.start)) return undefined;
+      if (request.start === 22 * MIB) return { kind: "holdBody", gate: "late" };
+      return { kind: "holdBodyUntilAbort" };
+    };
+    const { reader } = await opened(server, {}, HEAD_URL);
+    await readBytes(reader, 0, KIB);
+    await vi.waitFor(() => expect(media(server).length).toBe(5));
+    await vi.waitFor(() => expect(server.inFlight).toBe(3));
+    void readBytes(reader, 60 * MIB, 60 * MIB + KIB).catch(() => undefined);
+    await vi.waitFor(() => expect(server.inFlight).toBe(4));
+    await reader.seek();
+    // A stretch at 40 MiB, then a read that makes the open stretch current with its target past
+    // 46 MiB; the range at 22 MiB lands after both, and the stretch at 40 MiB takes its slot.
+    await readBytes(reader, 40 * MIB, 40 * MIB + KIB);
+    await vi.waitFor(() => expect(media(server).some((r) => r.start === 42 * MIB)).toBe(true));
+    await readBytes(reader, 20 * MIB, 22 * MIB);
+    server.releaseHeld("late");
+    await vi.waitFor(() => expect(media(server).some((r) => r.start === 44 * MIB)).toBe(true));
+    // The read is in the stretch at 40 MiB. The open stretch is first in line now; given the slot,
+    // it would ask for 16 MiB again, behind its furthest read.
+    const reading = readBytes(reader, 46 * MIB, 46 * MIB + KIB);
+    reading.catch(() => undefined);
+    const requested = () => media(server).some((r) => r.start === 46 * MIB);
+    await vi.waitFor(() => expect(requested(), "a request for the waiting read").toBe(true));
+    expect(same(await reading, server.bytes.subarray(46 * MIB, 46 * MIB + KIB))).toBe(true);
+  });
 });

@@ -250,7 +250,9 @@ describe("RangeReader reads", () => {
   it("aborts every in-flight range when the reader is disposed", async () => {
     const server = new FakeServer(pattern(SIZE));
     server.fault = (request) =>
-      !isProbe(request) && mediaIndex(server, request) === 0 ? { kind: "holdBody" } : undefined;
+      !isProbe(request) && mediaIndex(server, request) === 0
+        ? { kind: "holdBodyUntilAbort" }
+        : undefined;
     const { reader } = await opened(server);
     const reading = readBytes(reader, 0, 20 * MIB).catch(() => undefined);
     await vi.waitFor(() => expect(media(server).length).toBeGreaterThanOrEqual(4));
@@ -378,12 +380,14 @@ describe("RangeReader reads", () => {
       });
       for (let i = 0; i < 20; i++) await tick();
       expect(media(server).map((r) => r.start / MIB)).toEqual([0, 16, 18, 20]);
-      // The three ranges are 6 MiB, over the 1 MiB budget, and every byte is still stored.
-      const at = 16 * MIB;
-      const stored = reader.read(at, at + KIB);
-      expect(stored).toBeInstanceOf(Uint8Array);
-      expect(same(stored as Uint8Array, server.bytes.subarray(at, at + KIB))).toBe(true);
-      expect(media(server).length).toBe(4);
+      // The three ranges are 6 MiB, over the 1 MiB budget, and every one is still stored.
+      for (const at of [16, 18, 20].map((mib) => mib * MIB)) {
+        const stored = reader.read(at, at + KIB);
+        expect(stored, `stored at ${at / MIB} MiB`).toBeInstanceOf(Uint8Array);
+        expect(same(stored as Uint8Array, server.bytes.subarray(at, at + KIB))).toBe(true);
+      }
+      // The reads raise the target, so read-ahead past 22 MiB may start, but nothing below it.
+      expect(media(server).every((r, i) => i < 4 || r.start >= 22 * MIB)).toBe(true);
     } finally {
       server.releaseHeld();
     }
