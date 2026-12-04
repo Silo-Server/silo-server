@@ -263,8 +263,50 @@ describe("RangeReader seek", () => {
       const requested = () => media(server).some((r) => r.start === 24 * MIB);
       await vi.waitFor(() => expect(requested(), "a request for the new read").toBe(true));
       expect(same(await reading, server.bytes.subarray(25 * MIB, 25 * MIB + KIB))).toBe(true);
-      expect(old.map((r) => r.signal.aborted)).toEqual([true, false, false]);
+      // The other stretch's 16 MiB head owes the most bytes, so it goes; the open stretch's
+      // silent ranges stay.
+      const other = media(server).find((r) => r.start === 60 * MIB)!;
+      expect([...old, other].map((r) => r.signal.aborted)).toEqual([false, false, false, true]);
       expect(getRetryDelay).not.toHaveBeenCalled();
+    });
+
+    // A range from byte 0 starts a play in the activity log, so the open stretch would ask for
+    // byte 0 again if its silent warm head were the range aborted.
+    it("aborts no range from byte 0", async () => {
+      const server = new FakeServer(pattern(SIZE));
+      const silent = new Set([0, 16, 18, 60].map((mib) => mib * MIB));
+      server.fault = (request) =>
+        silent.delete(request.start) ? { kind: "holdBodyUntilAbort" } : undefined;
+      const { reader } = await opened(server, {}, HEAD_URL);
+      void readBytes(reader, 0, KIB).catch(() => undefined);
+      await vi.waitFor(() => expect(server.inFlight).toBe(3));
+      void readBytes(reader, 60 * MIB, 60 * MIB + KIB).catch(() => undefined);
+      await vi.waitFor(() => expect(server.inFlight).toBe(4));
+      await reader.seek();
+      const got = await readBytes(reader, 30 * MIB, 30 * MIB + KIB);
+      expect(same(got, server.bytes.subarray(30 * MIB, 30 * MIB + KIB))).toBe(true);
+      expect(media(server).filter((r) => r.start === 0).length, "requests from byte 0").toBe(1);
+    });
+
+    // The ranges that land past the silent ones count against the stretch's limit and never move
+    // on, so without the waiting read lifting it the stretch stops 2 ranges short of the read.
+    it("serves a read several ranges past the stretch's silent ranges", async () => {
+      const server = new FakeServer(pattern(SIZE));
+      const silent = new Set([16, 18, 20, 60].map((mib) => mib * MIB));
+      server.fault = (request) =>
+        silent.delete(request.start) ? { kind: "holdBodyUntilAbort" } : undefined;
+      const { reader } = await opened(server, {}, HEAD_URL);
+      await readBytes(reader, 0, KIB);
+      await vi.waitFor(() => expect(media(server).length).toBe(5));
+      await vi.waitFor(() => expect(server.inFlight).toBe(3));
+      void readBytes(reader, 60 * MIB, 60 * MIB + KIB).catch(() => undefined);
+      await vi.waitFor(() => expect(server.inFlight).toBe(4));
+      await reader.seek();
+      const reading = readBytes(reader, 30 * MIB, 30 * MIB + KIB);
+      reading.catch(() => undefined);
+      const requested = () => media(server).some((r) => r.start === 30 * MIB);
+      await vi.waitFor(() => expect(requested(), "a request for the new read").toBe(true));
+      expect(same(await reading, server.bytes.subarray(30 * MIB, 30 * MIB + KIB))).toBe(true);
     });
   });
 

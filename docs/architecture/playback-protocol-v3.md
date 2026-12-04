@@ -1080,7 +1080,7 @@ the first bytes of `stream.url`, because a range from byte 0 starts a play in
 the activity log. It starts striping on
 `parallel_range_url` only once that answer is a `206` and did not come over
 HTTP/2 or HTTP/3; until then, and when the answer is anything else or never
-comes, it reads `stream.url` over one connection and starts playback without
+comes, it reads every range from `stream.url` and starts playback without
 waiting for the answer. It holds back speculative read-ahead until that answer
 settles (it comes, fails or times out) or the first bytes of `stream.url` end,
 whichever is first, then reads ahead, striping when the answer qualifies. Reads

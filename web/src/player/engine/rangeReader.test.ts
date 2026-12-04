@@ -551,6 +551,37 @@ describe("RangeReader reads", () => {
     }
   });
 
+  // The open stretch lands 4 ranges past another stretch's warm head; when that head fails, the
+  // ranges count against the open stretch's limit, and only planning one more moves it on.
+  it("serves a read past a failed range that held up a stretch at its range limit", async () => {
+    const server = new FakeServer(pattern(200 * MIB));
+    let held = false;
+    server.fault = (request): Fault | undefined => {
+      if (held || request.start !== 40 * MIB) return undefined;
+      held = true;
+      return { kind: "holdBodyThenError" };
+    };
+    const { reader } = await opened(server, { getRetryDelay: () => null }, HEAD_URL);
+    await readBytes(reader, 0, KIB);
+    const reads = [
+      readBytes(reader, 40 * MIB, 40 * MIB + KIB),
+      readBytes(reader, 10 * MIB, 41 * MIB),
+    ];
+    reads.forEach((read) => read.catch(() => undefined));
+    try {
+      await vi.waitFor(() => {
+        expect(media(server).some((r) => r.start === 62 * MIB)).toBe(true);
+        expect(server.inFlight).toBe(1);
+      });
+      const late = readBytes(reader, 73 * MIB, 73 * MIB + KIB);
+      server.releaseHeld();
+      expect(same(await late, server.bytes.subarray(73 * MIB, 73 * MIB + KIB))).toBe(true);
+    } finally {
+      server.releaseHeld();
+      await Promise.allSettled(reads);
+    }
+  });
+
   it("joins a read that starts exactly at a stretch's target to that stretch", async () => {
     const server = new FakeServer(pattern(SIZE));
     const { reader } = await opened(server);

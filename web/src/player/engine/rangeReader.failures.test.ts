@@ -363,6 +363,7 @@ describe("RangeReader open", () => {
   it.each([
     ["refuses the probe", { kind: "status", status: 403 }],
     ["answers the probe with more than 1 byte", { kind: "long", extra: 1 }],
+    ["answers the probe with no byte", { kind: "short", bytes: 0 }],
   ] satisfies Array<[string, Fault]>)(
     "opens ranged on the plan URL alone when the stripe URL %s",
     async (_name, fault) => {

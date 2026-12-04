@@ -471,7 +471,7 @@ byte 0 starts a play in the activity log. It starts reading ranges from
 `parallel_range_url` only once that answer is a `206` that the browser does not
 report as HTTP/2 or HTTP/3 (the stream answers carry `Timing-Allow-Origin: *`
 for that). Until then, and when the answer is anything else or never comes, it
-reads `stream.url` over one connection and starts playback without waiting for
+reads every range from `stream.url` and starts playback without waiting for
 the answer; later responses are not checked. The player holds back speculative
 read-ahead until that answer settles (it comes, fails or times out) or the first
 bytes of `stream.url` end, whichever is first, then reads ahead over

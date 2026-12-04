@@ -19,7 +19,9 @@
  * is already open. While the first stretch's head is in flight and no second stretch has started,
  * the first stretch leaves one slot free, so the cue read finds it. A stretch holds at most 4 of
  * its own ranges that are in flight or landed ahead of a byte it still misses; bytes another
- * stretch fetched never count. Stretches waiting for a slot are served in arrival order.
+ * stretch fetched never count. When none of its ranges in flight was planned since the latest
+ * seek, a read that waits on bytes no request covers lets it plan one more. Stretches waiting for
+ * a slot are served in arrival order.
  *
  * The store keeps one entry per range, in file order, and evicts whole entries past the budget:
  * first the entries the reads have passed, least recently used first, then the read-ahead no read
@@ -51,9 +53,9 @@
  * planning; their ranges run to their end and their bytes stay. A read made after the seek that
  * waits on bytes no request covers, with all 4 slots held, aborts one range planned before it, once
  * per read, one at a time; a read that overlaps one already charged shares its abort. The range
- * owes the most bytes of those no waiting read needs; if the stretch that serves the read holds 4
- * ranges already, it is one of that stretch's. The slot goes first to a stretch a read waits on.
- * A stretch is current again once a read made after the seek lands in it.
+ * owes the most bytes of those no waiting read needs and does not start at byte 0. The slot goes
+ * first to a stretch a read waits on. A stretch is current again once a read made after the seek
+ * lands in it.
  */
 import { chooseVictim } from "./rangeReclaim";
 import {
@@ -72,7 +74,10 @@ import {
 const RANGE_BYTES = 2 * 2 ** 20;
 /** The most ranges in flight across the reader, the warm head included. */
 const MAX_RANGES_IN_FLIGHT = 4;
-/** The most ranges one stretch holds in flight or landed ahead of a byte it misses. */
+/**
+ * The most ranges one stretch holds in flight or landed ahead of a byte it misses, unless none of
+ * them was planned since the latest seek and a waiting read needs bytes no request covers.
+ */
 const MAX_RANGES_PER_STRETCH = 4;
 /** The warm head: what each new stretch reads first from the plan's own URL until a seek. */
 const WARM_HEAD_BYTES = 16 * 2 ** 20;
@@ -442,9 +447,7 @@ export class RangeReader {
       stretches: this.stretches,
       entries: this.entries,
       demands: this.demands,
-      maxOwn: MAX_RANGES_PER_STRETCH,
       nextMissing: (position) => this.nextMissing(position),
-      own: (stretch) => this.own(stretch),
     });
     if (!pick) return;
     pick.read.charged = true;
@@ -481,13 +484,25 @@ export class RangeReader {
     if (this.reserveOpen && stretch === this.first && this.active >= MAX_RANGES_IN_FLIGHT - 1) {
       return false;
     }
-    if (this.own(stretch) >= MAX_RANGES_PER_STRETCH) return false;
+    if (this.own(stretch) >= MAX_RANGES_PER_STRETCH && !this.stuck(stretch)) return false;
     const gap = this.nextMissing(stretch.delivered);
     if (gap.start >= stretch.target) return false;
     // A whole range, a gap that held bytes or the file's end close below the target, or a byte a
     // waiting read needs. Otherwise each read that moves the target would plan a range its size.
     if (gap.end <= stretch.target || stretch.target - gap.start >= RANGE_BYTES) return true;
     return this.needed(stretch);
+  }
+
+  /**
+   * True when a waiting read needs bytes no request covers and none of the stretch's ranges planned
+   * since the latest seek is in flight. Its count can then be held up by ranges from before the
+   * seek, which may never end, and by the ranges landed past them; one more range moves it on.
+   */
+  private stuck(stretch: Stretch): boolean {
+    const moving = this.entries.some(
+      (entry) => entry.stretch === stretch && entry.inFlight && entry.seek === this.seeks,
+    );
+    return !moving && this.needed(stretch, true);
   }
 
   /** The stretch's own ranges in flight or landed ahead of a byte it still misses. */

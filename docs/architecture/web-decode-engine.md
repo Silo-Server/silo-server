@@ -81,8 +81,9 @@ VideoPlayer (page)
     │                     stripe URL, its range reader (rangeReader.ts) serves
     │                     the ranges through Mediabunny's public CustomSource,
     │                     starting its stripes once a probe of a second URL
-    │                     finds HTTP/1.1, and reading ahead only once that
-    │                     probe settles or the warm head ends,
+    │                     gets a 206 not reported as HTTP/2 or HTTP/3, and
+    │                     reading ahead only once that probe settles, the
+    │                     warm head ends, or a seek comes,
     │                     unless the server ignores Range: then the stock
     │                     UrlSource reads
     ├─ audio.worklet.ts — PCM ring and master clock, fed by the worker directly
@@ -118,12 +119,16 @@ VideoPlayer (page)
   while all 4 slots are held, aborts one of them and takes its slot. Each such
   read aborts at most one range however many ranges it needs, a read that
   overlaps one already charged adds none, and aborts come one at a time. The
-  range owes the most bytes among those no waiting read needs; when the stretch
-  that serves the read already holds 4 ranges of its own, it is one of that
-  stretch's. The abort is no failure: it causes no retry and no outage report,
-  and no read fails. Old ranges that no waiting read needs keep running. The
-  abort can close a warm HTTP/1.1 connection, so the next range on that slot
-  starts cold.
+  range owes the most bytes among those no waiting read needs; a range from
+  byte 0 is never aborted, since asking for byte 0 again starts a play in the
+  activity log. A stretch holds
+  at most 4 ranges in flight or landed past its first missing byte; when none
+  of its ranges in flight was planned after the seek, a waiting read lets it
+  plan one more, so ranges from before the seek that never end cannot hold it
+  at that limit. The abort is no failure: it causes no retry and no outage
+  report, and no read fails. Old ranges that no waiting read needs keep
+  running. The abort can close a warm HTTP/1.1 connection, so the next range on
+  that slot starts cold.
 - **Audio.** The AudioContext opens at the track's sample rate. Surround
   passes through when `destination.maxChannelCount` allows it; otherwise the
   worker downmixes with ATSC A/52 Lo/Ro coefficients and soft-limits

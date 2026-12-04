@@ -270,7 +270,7 @@ export async function readRange(
  * from byte 0, and the warm head already sends one. Resolves true when the answer is the matching
  * `206` of 1 byte and the browser does not report HTTP/2 or HTTP/3 for it: a browser that reports
  * no protocol leaves the stripes on. Anything else resolves false, so every range goes to the
- * plan's URL: another answer, a body longer than 1 byte, a transport failure, an abort of
+ * plan's URL: another answer, a body other than 1 byte, a transport failure, an abort of
  * `signal`, or `STRIPE_INACTIVITY_MS` of silence. An answer that is not the matching `206` is
  * aborted on its headers, and a longer body on the chunk that passes 1 byte. A 1-byte file has no
  * byte 1, so its probe resolves false. Never rejects.
@@ -307,6 +307,8 @@ export async function probeStripeUrl(
       }
       request.touch();
     }
+    // A matching 206 whose body ends before its byte did not answer the probe.
+    if (received !== 1) return false;
     const protocol = responseProtocol(url);
     return protocol !== "h2" && protocol !== "h3";
   } catch {
