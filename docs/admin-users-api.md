@@ -403,7 +403,7 @@ routes, so a client reuses its types and editor:
 | --- | --- |
 | `GET /sections` | The profile's saved overrides (`listAdminUserProfileSectionOverrides`), as `listProfileSectionOverrides` |
 | `GET /sections/settings` | The page as the profile's layout orders it (`getAdminUserProfileSectionSettings`), as `getProfileSectionSettings` |
-| `PUT /sections` | Replaces the override set (`replaceAdminUserProfileSectionOverrides`); 204 |
+| `PUT /sections` | Replaces the override set (`replaceAdminUserProfileSectionOverrides`); with `listed_ids` present it replaces only the listed and named rows and keeps every other saved override, and refuses with 422 a page that would exceed 500 entries after the merge, a write that reuses the `id` of a row the save keeps, a listed id that names both a section on the page and a profile-built row, and a profile-built row with no `id`; 204 |
 | `DELETE /sections` | Deletes the override set, so the profile follows the admin layout again (`resetAdminUserProfileSectionOverrides`); 204 |
 
 A profile that is not one of the account's answers 404, as does an unknown account
@@ -411,11 +411,11 @@ or, for a library page, a library that does not exist or is disabled. The
 administrator's own library access does not limit which library pages they can address.
 Each write acts on that one profile; other profiles on the account and on the
 server keep their layouts. `PUT` runs the profile route's validation and recipe
-gate with the account's own role, not the administrator's: the profile re-saves
-its whole set on every change, so a section it could not save itself would make
-its later saves fail. The settings read applies no library-access
+gate with the account's own role, not the administrator's: the profile can send
+any saved row again on a later save, so a section it could not save itself would
+make that save fail. The settings read applies no library-access
 filter: it lists every section the layout orders, including ones the account cannot
-currently see, so a full-replacement save keeps their positions.
+currently see, so the editor can list them and a save keeps their positions.
 
 A write or reset for a profile other than the caller's acting profile logs the
 same structured audit record as an administrator's setting write (`settings changed
