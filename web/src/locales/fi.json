@@ -66072,6 +66072,12 @@
       "value": "Yhdistä kukin tekoälypalvelu kerran ja määritä sitten alla palvelut ja mallit tekstille, puheentunnistukselle ja upotuksille."
     }
   ],
+  "web.admin.settings.ai.page.loadError": [
+    {
+      "type": 0,
+      "value": "Tekoälyasetusten lataaminen epäonnistui. Yritä uudelleen ennen muokkaamista."
+    }
+  ],
   "web.admin.settings.ai.page.loading": [
     {
       "type": 0,

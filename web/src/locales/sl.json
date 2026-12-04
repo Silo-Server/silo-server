@@ -80497,6 +80497,12 @@
       "value": "Vsakega ponudnika UI povežite enkrat, nato spodaj dodelite ponudnike in modele za besedilo, pretvorbo govora v besedilo in vdelave."
     }
   ],
+  "web.admin.settings.ai.page.loadError": [
+    {
+      "type": 0,
+      "value": "Nastavitev UI ni bilo mogoče naložiti. Pred urejanjem poskusite znova."
+    }
+  ],
   "web.admin.settings.ai.page.loading": [
     {
       "type": 0,

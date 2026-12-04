@@ -73287,6 +73287,12 @@
       "value": "Conectați fiecare furnizor AI o singură dată, apoi atribuiți mai jos furnizori și modele pentru text, conversie vorbire-text și încorporări."
     }
   ],
+  "web.admin.settings.ai.page.loadError": [
+    {
+      "type": 0,
+      "value": "Nu s-au putut încărca setările AI. Reîncercați înainte de a le modifica."
+    }
+  ],
   "web.admin.settings.ai.page.loading": [
     {
       "type": 0,

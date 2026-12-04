@@ -59630,6 +59630,12 @@
       "value": "每個 AI 提供者只需連結一次，接著在下方為文字、語音轉文字和嵌入指派提供者與模型。"
     }
   ],
+  "web.admin.settings.ai.page.loadError": [
+    {
+      "type": 0,
+      "value": "無法載入 AI 設定。請先重試再進行編輯。"
+    }
+  ],
   "web.admin.settings.ai.page.loading": [
     {
       "type": 0,

@@ -65824,6 +65824,12 @@
       "value": "Verbinde jeden KI-Anbieter einmal und weise dann unten Anbieter und Modelle für Text, Sprache-zu-Text und Embeddings zu."
     }
   ],
+  "web.admin.settings.ai.page.loadError": [
+    {
+      "type": 0,
+      "value": "Die KI-Einstellungen konnten nicht geladen werden. Versuche es erneut, bevor du Änderungen vornimmst."
+    }
+  ],
   "web.admin.settings.ai.page.loading": [
     {
       "type": 0,

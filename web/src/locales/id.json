@@ -58968,6 +58968,12 @@
       "value": "Hubungkan setiap penyedia AI sekali saja, lalu tetapkan penyedia dan model untuk teks, ucapan ke teks, dan embedding di bawah."
     }
   ],
+  "web.admin.settings.ai.page.loadError": [
+    {
+      "type": 0,
+      "value": "Pengaturan AI tidak dapat dimuat. Coba lagi sebelum mengedit."
+    }
+  ],
   "web.admin.settings.ai.page.loading": [
     {
       "type": 0,

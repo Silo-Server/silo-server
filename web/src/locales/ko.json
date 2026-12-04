@@ -59504,6 +59504,12 @@
       "value": "각 AI 제공자를 한 번만 연결한 다음, 아래에서 텍스트, 음성 텍스트 변환, 임베딩에 사용할 제공자와 모델을 지정하세요."
     }
   ],
+  "web.admin.settings.ai.page.loadError": [
+    {
+      "type": 0,
+      "value": "AI 설정을 불러올 수 없어요. 편집하기 전에 다시 시도해 주세요."
+    }
+  ],
   "web.admin.settings.ai.page.loading": [
     {
       "type": 0,

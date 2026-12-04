@@ -66620,6 +66620,12 @@
       "value": "Ühendage iga AI-teenusepakkuja üks kord ja määrake seejärel allpool teenusepakkujad ja mudelid teksti, kõnetuvastuse ja vektoresituste jaoks."
     }
   ],
+  "web.admin.settings.ai.page.loadError": [
+    {
+      "type": 0,
+      "value": "AI-seadete laadimine ebaõnnestus. Proovige enne muutmist uuesti."
+    }
+  ],
   "web.admin.settings.ai.page.loading": [
     {
       "type": 0,

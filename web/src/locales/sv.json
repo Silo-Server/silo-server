@@ -65936,6 +65936,12 @@
       "value": "Anslut varje AI-leverantör en gång och tilldela sedan leverantörer och modeller för text, tal till text och embeddings nedan."
     }
   ],
+  "web.admin.settings.ai.page.loadError": [
+    {
+      "type": 0,
+      "value": "Det gick inte att läsa in AI-inställningarna. Försök igen innan du gör ändringar."
+    }
+  ],
   "web.admin.settings.ai.page.loading": [
     {
       "type": 0,

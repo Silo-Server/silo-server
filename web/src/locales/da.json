@@ -65992,6 +65992,12 @@
       "value": "Forbind hver AI-udbyder én gang, og tildel derefter udbydere og modeller til tekst, tale-til-tekst og embeddings nedenfor."
     }
   ],
+  "web.admin.settings.ai.page.loadError": [
+    {
+      "type": 0,
+      "value": "AI-indstillingerne kunne ikke indlæses. Prøv igen, før du redigerer."
+    }
+  ],
   "web.admin.settings.ai.page.loading": [
     {
       "type": 0,

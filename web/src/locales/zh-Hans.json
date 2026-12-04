@@ -59472,6 +59472,12 @@
       "value": "每个AI提供商只需连接一次，然后在下方为文本、语音转文字和嵌入分配提供商和模型。"
     }
   ],
+  "web.admin.settings.ai.page.loadError": [
+    {
+      "type": 0,
+      "value": "无法加载AI设置。请先重试，然后再编辑。"
+    }
+  ],
   "web.admin.settings.ai.page.loading": [
     {
       "type": 0,

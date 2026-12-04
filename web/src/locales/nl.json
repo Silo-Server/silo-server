@@ -65728,6 +65728,12 @@
       "value": "Verbind elke AI-provider één keer en wijs hieronder providers en modellen toe voor tekst, spraak-naar-tekst en embeddings."
     }
   ],
+  "web.admin.settings.ai.page.loadError": [
+    {
+      "type": 0,
+      "value": "Kan de AI-instellingen niet laden. Probeer het opnieuw voordat je iets wijzigt."
+    }
+  ],
   "web.admin.settings.ai.page.loading": [
     {
       "type": 0,

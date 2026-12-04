@@ -185,6 +185,9 @@
 # Same-day episodes sorted by air date keep series title and season/episode order on every query path.
 ./internal/catalog TestQueryEpisodeAirDateTiesPostgres
 
+# Title and show-title rules, ORed in pairs, list, count and page the same episodes from the one-library path as from the general one, and its preview reports each episode's created time.
+./internal/catalog TestEpisodeTitleRulesOnTheEntryPathPostgres
+
 # Episode collection counts name exactly the episodes their cursor pages list, under every rule and access limit.
 ./internal/catalog TestEpisodeCatalogCountsMatchCursorPagesPostgres
 ./internal/catalog TestEpisodeCatalogRefreshWaitsForAnEpisodeEditPostgres
@@ -773,6 +776,7 @@
 ./internal/requests TestClosingRequestForgetsFollowsDatabase
 ./internal/requests TestDiscoverLayoutDatabase
 ./internal/requests TestRoutingFactsMergeDatabase
+./internal/requests TestSeasonDetailsRoundTripDatabase
 ./internal/requests TestRebindOrphanedRouterServersDatabase
 ./internal/requests TestDeleteUnboundRouterServerFailsItsTargetsDatabase
 ./internal/requests TestDeleteReinstalledRouterServerRebindsFirstDatabase

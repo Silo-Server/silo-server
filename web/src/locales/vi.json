@@ -66268,6 +66268,12 @@
       "value": "Kết nối mỗi nhà cung cấp AI một lần, sau đó chỉ định nhà cung cấp và mô hình cho văn bản, chuyển giọng nói thành văn bản và embedding ở bên dưới."
     }
   ],
+  "web.admin.settings.ai.page.loadError": [
+    {
+      "type": 0,
+      "value": "Không thể tải cài đặt AI. Hãy thử lại trước khi chỉnh sửa."
+    }
+  ],
   "web.admin.settings.ai.page.loading": [
     {
       "type": 0,

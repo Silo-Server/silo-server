@@ -74358,6 +74358,12 @@
       "value": "Savienojiet katru AI nodrošinātāju vienreiz un pēc tam tālāk piešķiriet nodrošinātājus un modeļus tekstam, runas pārveidei tekstā un iegulumiem."
     }
   ],
+  "web.admin.settings.ai.page.loadError": [
+    {
+      "type": 0,
+      "value": "Neizdevās ielādēt AI iestatījumus. Pirms rediģēšanas mēģiniet vēlreiz."
+    }
+  ],
   "web.admin.settings.ai.page.loading": [
     {
       "type": 0,

@@ -80646,6 +80646,12 @@
       "value": "Každého poskytovatele AI připojte jen jednou a pak níže přiřaďte poskytovatele a modely pro text, převod řeči na text a embeddingy."
     }
   ],
+  "web.admin.settings.ai.page.loadError": [
+    {
+      "type": 0,
+      "value": "Nastavení AI se nepodařilo načíst. Před úpravami to zkuste znovu."
+    }
+  ],
   "web.admin.settings.ai.page.loading": [
     {
       "type": 0,
