@@ -18,9 +18,10 @@ export function usePersonalApiKeyScopes() {
   });
 }
 
-export function usePersonalApiKeys(profileId: string) {
+export function usePersonalApiKeys(profileId: string, enabled = true) {
   return useInfiniteQuery({
     queryKey: listKey(profileId),
+    enabled,
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam }) => listPersonalApiKeysPage(pageParam),
     getNextPageParam: (last) => last.nextCursor,
