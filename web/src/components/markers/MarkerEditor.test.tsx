@@ -11,7 +11,6 @@ import { toast } from "sonner";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { FileVersion, PlaybackVariant } from "@/api/types";
-import { itemKeys } from "@/hooks/queries/keys";
 import { installV2Recorder, v2Recorder, type RecordedCall } from "@/test/v2Recorder";
 import { MarkerEditor } from "./MarkerEditor";
 
@@ -78,6 +77,32 @@ function answerMarkers() {
     allowed: true,
     manual_reset: true,
   });
+}
+
+// An editor the test can close and open again on one query client.
+function ReopenableEditor() {
+  const [open, setOpen] = useState(true);
+  return (
+    <>
+      <button onClick={() => setOpen(true)}>Reopen</button>
+      <MarkerEditor
+        itemId="movie"
+        open={open}
+        onOpenChange={setOpen}
+        versions={[sd, hd]}
+        defaultFileId={hd.file_id}
+      />
+    </>
+  );
+}
+
+function renderReopenableEditor() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <ReopenableEditor />
+    </QueryClientProvider>,
+  );
 }
 
 function renderEditor(props: Partial<Parameters<typeof MarkerEditor>[0]> = {}) {
@@ -148,27 +173,7 @@ describe("MarkerEditor", () => {
       "PUT /api/v2/markers/files/{file_id}",
       () => new Promise((resolve) => (finish = resolve)),
     );
-    function Harness() {
-      const [open, setOpen] = useState(true);
-      return (
-        <>
-          <button onClick={() => setOpen(true)}>Reopen</button>
-          <MarkerEditor
-            itemId="movie"
-            open={open}
-            onOpenChange={setOpen}
-            versions={[sd, hd]}
-            defaultFileId={hd.file_id}
-          />
-        </>
-      );
-    }
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(
-      <QueryClientProvider client={client}>
-        <Harness />
-      </QueryClientProvider>,
-    );
+    renderReopenableEditor();
 
     await userEvent.clear(await screen.findByLabelText("Intro start"));
     await userEvent.type(screen.getByLabelText("Intro start"), "0:50");
@@ -210,7 +215,7 @@ describe("MarkerEditor", () => {
   it("hands a version's manual markers back to automatic detection", async () => {
     answerMarkers();
     v2Recorder.answer("POST /api/v2/markers/files/{file_id}/reset", fileMarkers("2", null));
-    const client = renderEditor({ versions: [sd, hd], defaultFileId: hd.file_id });
+    renderReopenableEditor();
 
     await userEvent.click(await screen.findByRole("button", { name: "Use automatic markers" }));
     await userEvent.click(
@@ -225,9 +230,13 @@ describe("MarkerEditor", () => {
       path: expect.stringMatching(/\/2\/reset$/),
     });
     expect(toast.success).toHaveBeenCalled();
-    // The reset answer predates the server's refresh, so the next opening
-    // reads the markers again instead of showing that snapshot.
-    expect(client.getQueryState(itemKeys.fileMarkers("movie", 2))?.isInvalidated).toBe(true);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    // The refresh after the reset places an intro at 1:30; the next opening
+    // shows it rather than the markers cached before the reset.
+    v2Recorder.answer("GET /api/v2/markers/files/{file_id}", fileMarkers("2", 90));
+    await userEvent.click(screen.getByRole("button", { name: "Reopen" }));
+    expect(await screen.findByLabelText("Intro start")).toHaveValue("1:30");
   });
 
   it("offers automatic markers only when a marker was set or removed by hand", async () => {

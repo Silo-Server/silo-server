@@ -55,9 +55,11 @@ func TestResetManualMarkersReturnsKindsToAutomaticDB(t *testing.T) {
 		t.Fatalf("detection over a manual deletion wrote=%v err=%v, want it refused", wrote, err)
 	}
 
-	// A provider fetched the file recently, so sync would skip it for a while.
-	if _, err := pool.Exec(ctx, `INSERT INTO marker_fetch_state (media_file_id, provider, identity_key, provider_revision, outcome, fetched_at, retry_at)
-		VALUES ($1, 'introdb', 'movie:1', 'r1', 'hit', now(), now() + interval '30 days')`, fileID); err != nil {
+	// A provider fetched the file recently, so sync would skip it for a while,
+	// and a second provider's fetch is in flight.
+	if _, err := pool.Exec(ctx, `INSERT INTO marker_fetch_state (media_file_id, provider, identity_key, provider_revision, outcome, fetched_at, retry_at, lease_token, lease_until)
+		VALUES ($1, 'introdb', 'movie:1', 'r1', 'hit', now(), now() + interval '30 days', NULL, NULL),
+		       ($1, 'other', 'movie:1', 'r1', 'hit', now(), now(), gen_random_uuid(), now() + interval '2 minutes')`, fileID); err != nil {
 		t.Fatalf("seed fetch state: %v", err)
 	}
 
@@ -118,13 +120,14 @@ func TestResetManualMarkersReturnsKindsToAutomaticDB(t *testing.T) {
 }
 
 // readResetRevisitState reads what makes detection and provider sync revisit
-// a file: its markers_invalidated_at and whether its provider fetch is due.
+// a file: its markers_invalidated_at and whether every provider fetch is due
+// with no lease that a completing fetch could use to push its deadline back.
 func readResetRevisitState(t *testing.T, pool *pgxpool.Pool, fileID int) (*time.Time, bool) {
 	t.Helper()
 	var invalidatedAt *time.Time
 	var fetchDue bool
 	if err := pool.QueryRow(context.Background(), `
-		SELECT f.markers_invalidated_at, COALESCE(bool_and(s.retry_at <= now()), false)
+		SELECT f.markers_invalidated_at, COALESCE(bool_and(s.retry_at <= now() AND s.lease_token IS NULL), false)
 		FROM media_files f LEFT JOIN marker_fetch_state s ON s.media_file_id = f.id
 		WHERE f.id = $1 GROUP BY f.id`, fileID).Scan(&invalidatedAt, &fetchDue); err != nil {
 		t.Fatalf("read revisit state: %v", err)

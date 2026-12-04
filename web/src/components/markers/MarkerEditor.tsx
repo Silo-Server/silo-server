@@ -213,7 +213,13 @@ function MarkerEditorBody({
     if (fileId != null) setFileMarkers.mutate({ fileId, body }, { onSuccess: onSaved });
     else setItemMarkers.mutate(body, { onSuccess: onSaved });
   };
-  const { data, isLoading, isError } = byFile ? fileMarkers : itemMarkers;
+  const markers = byFile ? fileMarkers : itemMarkers;
+  const { data, isError } = markers;
+  // The form pins the markers it opens with, so a stale cached read (another
+  // writer, such as the refresh after a reset, may have moved them) waits for
+  // the read this opening starts instead of filling the fields.
+  const isLoading =
+    markers.isLoading || (markers.isStale && markers.isFetching && !markers.isFetchedAfterMount);
   const history = byFile ? fileHistory : itemHistory;
 
   return (
