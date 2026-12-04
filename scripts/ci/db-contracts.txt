@@ -776,6 +776,7 @@
 ./internal/requests TestClosingRequestForgetsFollowsDatabase
 ./internal/requests TestDiscoverLayoutDatabase
 ./internal/requests TestRoutingFactsMergeDatabase
+./internal/requests TestSeasonDetailsRoundTripDatabase
 ./internal/requests TestRebindOrphanedRouterServersDatabase
 ./internal/requests TestDeleteUnboundRouterServerFailsItsTargetsDatabase
 ./internal/requests TestDeleteReinstalledRouterServerRebindsFirstDatabase
