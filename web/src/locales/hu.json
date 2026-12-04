@@ -50439,6 +50439,30 @@
       "value": "Egy címre szűrve"
     }
   ],
+  "web.admin.issues.relay.canceled": [
+    {
+      "type": 0,
+      "value": "Nincs elküldve a hibakövetőbe"
+    }
+  ],
+  "web.admin.issues.relay.failed": [
+    {
+      "type": 0,
+      "value": "A hibakövető nem erősítette meg"
+    }
+  ],
+  "web.admin.issues.relay.pending": [
+    {
+      "type": 0,
+      "value": "Küldés a hibakövetőbe…"
+    }
+  ],
+  "web.admin.issues.relay.sent": [
+    {
+      "type": 0,
+      "value": "Elküldve a hibakövetőbe"
+    }
+  ],
   "web.admin.issues.reply.everyone": [
     {
       "type": 0,
@@ -51397,6 +51421,20 @@
       "value": "Tárolva"
     }
   ],
+  "web.admin.issues.trackers.editor.categoriesNote": [
+    {
+      "type": 0,
+      "value": "Ez a hibakövető a következő kategóriájú problémákat fogadja: "
+    },
+    {
+      "type": 1,
+      "value": "categories"
+    },
+    {
+      "type": 0,
+      "value": ". A többi probléma ezen a szerveren marad."
+    }
+  ],
   "web.admin.issues.trackers.editor.description": [
     {
       "type": 0,
@@ -51461,6 +51499,18 @@
       "value": "Név"
     }
   ],
+  "web.admin.issues.trackers.editor.relayComments": [
+    {
+      "type": 0,
+      "value": "Megjegyzések megosztása a hibakövetővel"
+    }
+  ],
+  "web.admin.issues.trackers.editor.relayCommentsDescription": [
+    {
+      "type": 0,
+      "value": "A hibakövető a bejelentők megjegyzéseit, a nála már meglévő problémához csatlakozó bejelentések szövegét és a minden bejelentőnek szóló válaszait is megkapja. Az egyetlen bejelentőnek szóló válaszok itt maradnak. A bejelentők tájékoztatást kapnak arról, hová írnak."
+    }
+  ],
   "web.admin.issues.trackers.editor.requestServer": [
     {
       "type": 0,
@@ -51495,6 +51545,18 @@
     {
       "type": 0,
       "value": "Mentés…"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessages": [
+    {
+      "type": 0,
+      "value": "A hibakövető üzeneteinek megjelenítése a bejelentőknek"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessagesDescription": [
+    {
+      "type": 0,
+      "value": "A bejelentők a rendszergazdák válaszaként látják a hibakövető nekik írt üzeneteit. Ön mindig minden üzenetet lát."
     }
   ],
   "web.admin.issues.trackers.editor.url": [
@@ -59012,6 +59074,18 @@
       "value": "Tároló eltávolítva"
     }
   ],
+  "web.admin.plugins.hooks.plugins.repository.testFailed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült tesztelni a tároló kapcsolatát."
+    }
+  ],
+  "web.admin.plugins.hooks.plugins.repository.testSelectProfile": [
+    {
+      "type": 0,
+      "value": "Tároló tesztelése előtt válasszon rendszergazdai profilt."
+    }
+  ],
   "web.admin.plugins.hooks.plugins.repository.updateSelectProfile": [
     {
       "type": 0,
@@ -59512,16 +59586,134 @@
       "value": "Tároló hozzáadása"
     }
   ],
+  "web.admin.plugins.repositories.addTitle": [
+    {
+      "type": 0,
+      "value": "Bővítménytároló hozzáadása"
+    }
+  ],
+  "web.admin.plugins.repositories.authConfiguredBadge": [
+    {
+      "type": 0,
+      "value": "Hitelesítve"
+    }
+  ],
+  "web.admin.plugins.repositories.authHintCatalog": [
+    {
+      "type": 0,
+      "value": "Authorization: Bearer fejlécként kerül elküldésre a tároló gazdagépének."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintForgejoGitea": [
+    {
+      "type": 0,
+      "value": "Használjon read:repository hatókörű Forgejo- vagy Gitea-hozzáférési tokent."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGithub": [
+    {
+      "type": 0,
+      "value": "Használjon Contents: Read-only hozzáféréssel rendelkező, részletes jogosultságú (fine-grained) személyes GitHub-hozzáférési tokent."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGitlab": [
+    {
+      "type": 0,
+      "value": "Használjon Reporter szerepkörű és read_api hatókörű GitLab projekt-, csoport- vagy személyes hozzáférési tokent (a telepítési tokenek (Deploy Tokens) nem támogatják a Releases API-t)."
+    }
+  ],
+  "web.admin.plugins.repositories.authPasswordLabel": [
+    {
+      "type": 0,
+      "value": "Jelszó vagy token"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenHostChangedHint": [
+    {
+      "type": 0,
+      "value": "A tároló gazdagépe megváltozott. A mentéshez adja meg újra a hitelesítő adatot."
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenKeepPlaceholder": [
+    {
+      "type": 0,
+      "value": "A mentett hitelesítő adat megtartásához hagyja üresen"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenLabel": [
+    {
+      "type": 0,
+      "value": "Hozzáférési token"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeBasic": [
+    {
+      "type": 0,
+      "value": "HTTP Basic"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeLabel": [
+    {
+      "type": 0,
+      "value": "Hitelesítés"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeNone": [
+    {
+      "type": 0,
+      "value": "Nincs (nyilvános)"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeToken": [
+    {
+      "type": 0,
+      "value": "Hozzáférési token"
+    }
+  ],
+  "web.admin.plugins.repositories.authUsernameLabel": [
+    {
+      "type": 0,
+      "value": "Felhasználónév"
+    }
+  ],
   "web.admin.plugins.repositories.description": [
     {
       "type": 0,
       "value": "Itt keresi a Silo a bővítményeket."
     }
   ],
+  "web.admin.plugins.repositories.dialogDescription": [
+    {
+      "type": 0,
+      "value": "Az automatikus frissítésekhez adjon hozzá egy Silo-katalógusindex URL-t, vagy közvetlenül egy GitHub-, GitLab-, Forgejo- vagy Gitea-bővítménytárolót."
+    }
+  ],
   "web.admin.plugins.repositories.disable": [
     {
       "type": 0,
       "value": "Letiltás"
+    }
+  ],
+  "web.admin.plugins.repositories.edit": [
+    {
+      "type": 0,
+      "value": "Szerkesztés"
+    }
+  ],
+  "web.admin.plugins.repositories.editNamed": [
+    {
+      "type": 0,
+      "value": "Szerkesztés: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.plugins.repositories.editTitle": [
+    {
+      "type": 0,
+      "value": "Bővítménytároló szerkesztése"
     }
   ],
   "web.admin.plugins.repositories.empty": [
@@ -59534,6 +59726,12 @@
     {
       "type": 0,
       "value": "Engedélyezés"
+    }
+  ],
+  "web.admin.plugins.repositories.forgeHint": [
+    {
+      "type": 0,
+      "value": "A Silo azokat a kiadásokat olvassa be, amelyek platformonkénti binárisokat (például plugin-linux-amd64), checksums.txt és manifest.json fájlt tartalmaznak (a kiadáshoz csatolva vagy a tárolóban a kiadás címkéjénél)."
     }
   ],
   "web.admin.plugins.repositories.heading": [
@@ -59570,10 +59768,58 @@
       "value": "name"
     }
   ],
+  "web.admin.plugins.repositories.sourceTypeCatalog": [
+    {
+      "type": 0,
+      "value": "Katalógusindex (JSON)"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeForgejo": [
+    {
+      "type": 0,
+      "value": "Forgejo-tároló"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitea": [
+    {
+      "type": 0,
+      "value": "Gitea-tároló"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGithub": [
+    {
+      "type": 0,
+      "value": "GitHub-tároló"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitlab": [
+    {
+      "type": 0,
+      "value": "GitLab-tároló"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeLabel": [
+    {
+      "type": 0,
+      "value": "Forrás típusa"
+    }
+  ],
   "web.admin.plugins.repositories.submit": [
     {
       "type": 0,
       "value": "Hozzáadás"
+    }
+  ],
+  "web.admin.plugins.repositories.testConnection": [
+    {
+      "type": 0,
+      "value": "Kapcsolat tesztelése"
+    }
+  ],
+  "web.admin.plugins.repositories.testingConnection": [
+    {
+      "type": 0,
+      "value": "Tesztelés…"
     }
   ],
   "web.admin.plugins.repositories.url": [
@@ -65282,6 +65528,12 @@
     {
       "type": 0,
       "value": "Minden AI-szolgáltatót egyszer csatlakoztasson, majd alább rendeljen szolgáltatókat és modelleket a szöveghez, a beszédátíráshoz és a beágyazásokhoz."
+    }
+  ],
+  "web.admin.settings.ai.page.loadError": [
+    {
+      "type": 0,
+      "value": "Nem sikerült betölteni az AI-beállításokat. Szerkesztés előtt próbálja újra."
     }
   ],
   "web.admin.settings.ai.page.loading": [
@@ -73708,18 +73960,6 @@
     {
       "type": 0,
       "value": "Kísérleti. A videómásolás teljes lejátszási listáját előre felépíti a kulcskockákból, ahelyett hogy lejátszás közben bővítené. Segít megakadályozni, hogy a Safari lejátszás közben lefagyjon; jóval előrébb tekerve a másolás onnan indul újra."
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTS": [
-    {
-      "type": 0,
-      "value": "Teljes lejátszási listák az MPEG-TS-be másolt videóhoz"
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTSDescription": [
-    {
-      "type": 0,
-      "value": "Kísérleti. Ugyanez vonatkozik azokra a videókra, amelyeket a Silo MPEG-TS formátumba másol; ezt a formátumot játssza le a Roku-alkalmazás. A Roku így az elejéről kezdi a lejátszást, nem néhány másodperccel később."
     }
   ],
   "web.admin.settings.playback.transcoding.dir": [
@@ -114809,6 +115049,12 @@
       "value": "Eltávolítás a figyelőlistáról"
     }
   ],
+  "web.detail.actions.reportIssue": [
+    {
+      "type": 0,
+      "value": "Probléma bejelentése"
+    }
+  ],
   "web.detail.actions.requestSeasons": [
     {
       "type": 0,
@@ -126218,6 +126464,12 @@
       "value": "Megjegyzés küldése"
     }
   ],
+  "web.issues.detail.commentSharedWithTracker": [
+    {
+      "type": 0,
+      "value": "A megjegyzések abba a hibakövetőbe is eljutnak, amelyet a szerver rendszergazdái használnak."
+    }
+  ],
   "web.issues.detail.dismissedAt": [
     {
       "type": 0,
@@ -126559,7 +126811,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "Jelezze a rendszergazdáknak, mi a probléma. Ezen a szerveren mások nem látják."
+      "value": "A bejelentést csak Ön és a rendszergazdák láthatják."
     }
   ],
   "web.issues.report.descriptionChannels": [
@@ -126571,7 +126823,7 @@
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
-      "value": "Jelezze a rendszergazdáknak, mi a probléma. Ezen a szerveren mások nem látják. A bejelentést az Ön nevével együtt a rendszergazdák által használt hibakövető rendszerbe is elküldjük."
+      "value": "A bejelentést a Silóban csak Ön és a rendszergazdák láthatják. Az Ön nevével együtt a rendszergazdák által használt hibakövető rendszerbe is elküldjük."
     }
   ],
   "web.issues.report.descriptionTrackerAndChannels": [
@@ -126651,7 +126903,7 @@
   "web.issues.report.playbackIncluded": [
     {
       "type": 0,
-      "value": "A lejátszás részleteit (verzió és időpont) a rendszergazdák is megkapják."
+      "value": "A lejátszás részleteit (verzió és időpont) is mellékeljük."
     }
   ],
   "web.issues.report.send": [
@@ -126702,6 +126954,12 @@
     {
       "type": 0,
       "value": "Probléma bejelentése"
+    }
+  ],
+  "web.issues.report.titleIncluded": [
+    {
+      "type": 0,
+      "value": "Ennek az elemnek az adatait is mellékeljük."
     }
   ],
   "web.issues.report.versionLabel": [

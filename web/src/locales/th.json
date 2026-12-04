@@ -45630,6 +45630,30 @@
       "value": "กรองเฉพาะหนึ่งรายการ"
     }
   ],
+  "web.admin.issues.relay.canceled": [
+    {
+      "type": 0,
+      "value": "ไม่ได้ส่งไปยังตัวติดตาม"
+    }
+  ],
+  "web.admin.issues.relay.failed": [
+    {
+      "type": 0,
+      "value": "ตัวติดตามไม่ได้ยืนยัน"
+    }
+  ],
+  "web.admin.issues.relay.pending": [
+    {
+      "type": 0,
+      "value": "กำลังส่งไปยังตัวติดตาม…"
+    }
+  ],
+  "web.admin.issues.relay.sent": [
+    {
+      "type": 0,
+      "value": "ส่งไปยังตัวติดตามแล้ว"
+    }
+  ],
   "web.admin.issues.reply.everyone": [
     {
       "type": 0,
@@ -46537,6 +46561,20 @@
       "value": "จัดเก็บแล้ว"
     }
   ],
+  "web.admin.issues.trackers.editor.categoriesNote": [
+    {
+      "type": 0,
+      "value": "ตัวติดตามนี้รับปัญหาหมวดหมู่ "
+    },
+    {
+      "type": 1,
+      "value": "categories"
+    },
+    {
+      "type": 0,
+      "value": " ปัญหาอื่นจะอยู่บนเซิร์ฟเวอร์นี้"
+    }
+  ],
   "web.admin.issues.trackers.editor.description": [
     {
       "type": 0,
@@ -46605,6 +46643,18 @@
       "value": "ชื่อ"
     }
   ],
+  "web.admin.issues.trackers.editor.relayComments": [
+    {
+      "type": 0,
+      "value": "แชร์ความคิดเห็นกับตัวติดตาม"
+    }
+  ],
+  "web.admin.issues.trackers.editor.relayCommentsDescription": [
+    {
+      "type": 0,
+      "value": "ส่งความคิดเห็นของผู้รายงาน ข้อความในรายงานที่รวมเข้ากับปัญหาที่ตัวติดตามมีอยู่แล้ว และการตอบกลับของคุณถึงผู้รายงานทุกคนไปยังตัวติดตามด้วย การตอบกลับถึงผู้รายงานคนเดียวจะอยู่ที่นี่ ผู้รายงานจะได้รับแจ้งว่าข้อความที่เขียนจะส่งไปที่ใด"
+    }
+  ],
   "web.admin.issues.trackers.editor.requestServer": [
     {
       "type": 0,
@@ -46639,6 +46689,18 @@
     {
       "type": 0,
       "value": "กำลังบันทึก…"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessages": [
+    {
+      "type": 0,
+      "value": "แสดงข้อความของตัวติดตามแก่ผู้รายงาน"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessagesDescription": [
+    {
+      "type": 0,
+      "value": "ผู้รายงานจะเห็นข้อความที่ตัวติดตามเขียนถึงตนเป็นการตอบกลับจากผู้ดูแลระบบ คุณจะเห็นทุกข้อความเสมอ"
     }
   ],
   "web.admin.issues.trackers.editor.url": [
@@ -53685,6 +53747,18 @@
       "value": "นำที่เก็บออกแล้ว"
     }
   ],
+  "web.admin.plugins.hooks.plugins.repository.testFailed": [
+    {
+      "type": 0,
+      "value": "ทดสอบการเชื่อมต่อที่เก็บไม่ได้"
+    }
+  ],
+  "web.admin.plugins.hooks.plugins.repository.testSelectProfile": [
+    {
+      "type": 0,
+      "value": "โปรดเลือกโปรไฟล์ผู้ดูแลระบบก่อนทดสอบที่เก็บ"
+    }
+  ],
   "web.admin.plugins.hooks.plugins.repository.updateSelectProfile": [
     {
       "type": 0,
@@ -54157,16 +54231,134 @@
       "value": "เพิ่มที่เก็บ"
     }
   ],
+  "web.admin.plugins.repositories.addTitle": [
+    {
+      "type": 0,
+      "value": "เพิ่มที่เก็บปลั๊กอิน"
+    }
+  ],
+  "web.admin.plugins.repositories.authConfiguredBadge": [
+    {
+      "type": 0,
+      "value": "ยืนยันตัวตนแล้ว"
+    }
+  ],
+  "web.admin.plugins.repositories.authHintCatalog": [
+    {
+      "type": 0,
+      "value": "ส่งเป็นส่วนหัว Authorization: Bearer ไปยังโฮสต์ของที่เก็บ"
+    }
+  ],
+  "web.admin.plugins.repositories.authHintForgejoGitea": [
+    {
+      "type": 0,
+      "value": "ใช้โทเค็นเพื่อการเข้าถึงของ Forgejo หรือ Gitea ที่มีขอบเขต read:repository"
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGithub": [
+    {
+      "type": 0,
+      "value": "ใช้ fine-grained personal access token ของ GitHub ที่มีสิทธิ์ Contents: Read-only"
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGitlab": [
+    {
+      "type": 0,
+      "value": "ใช้ Project Access Token, Group Access Token หรือ Personal Access Token ของ GitLab ที่มีบทบาท Reporter และขอบเขต read_api (Deploy Token ไม่รองรับ Releases API)"
+    }
+  ],
+  "web.admin.plugins.repositories.authPasswordLabel": [
+    {
+      "type": 0,
+      "value": "รหัสผ่านหรือโทเค็น"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenHostChangedHint": [
+    {
+      "type": 0,
+      "value": "โฮสต์ของที่เก็บเปลี่ยนไปแล้ว โปรดป้อนข้อมูลรับรองอีกครั้งเพื่อบันทึก"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenKeepPlaceholder": [
+    {
+      "type": 0,
+      "value": "เว้นว่างไว้เพื่อใช้ข้อมูลรับรองที่บันทึกไว้"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenLabel": [
+    {
+      "type": 0,
+      "value": "โทเค็นเพื่อการเข้าถึง"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeBasic": [
+    {
+      "type": 0,
+      "value": "HTTP Basic"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeLabel": [
+    {
+      "type": 0,
+      "value": "การยืนยันตัวตน"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeNone": [
+    {
+      "type": 0,
+      "value": "ไม่มี (สาธารณะ)"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeToken": [
+    {
+      "type": 0,
+      "value": "โทเค็นเพื่อการเข้าถึง"
+    }
+  ],
+  "web.admin.plugins.repositories.authUsernameLabel": [
+    {
+      "type": 0,
+      "value": "ชื่อผู้ใช้"
+    }
+  ],
   "web.admin.plugins.repositories.description": [
     {
       "type": 0,
       "value": "แหล่งที่ Silo ใช้ค้นหาปลั๊กอิน"
     }
   ],
+  "web.admin.plugins.repositories.dialogDescription": [
+    {
+      "type": 0,
+      "value": "เพิ่ม URL ดัชนีแค็ตตาล็อกของ Silo หรือที่เก็บปลั๊กอินบน GitHub GitLab Forgejo หรือ Gitea โดยตรงเพื่อรับการอัปเดตอัตโนมัติ"
+    }
+  ],
   "web.admin.plugins.repositories.disable": [
     {
       "type": 0,
       "value": "ปิดใช้"
+    }
+  ],
+  "web.admin.plugins.repositories.edit": [
+    {
+      "type": 0,
+      "value": "แก้ไข"
+    }
+  ],
+  "web.admin.plugins.repositories.editNamed": [
+    {
+      "type": 0,
+      "value": "แก้ไข "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.plugins.repositories.editTitle": [
+    {
+      "type": 0,
+      "value": "แก้ไขที่เก็บปลั๊กอิน"
     }
   ],
   "web.admin.plugins.repositories.empty": [
@@ -54179,6 +54371,12 @@
     {
       "type": 0,
       "value": "เปิดใช้"
+    }
+  ],
+  "web.admin.plugins.repositories.forgeHint": [
+    {
+      "type": 0,
+      "value": "Silo อ่านรุ่นที่เผยแพร่ซึ่งมีไบนารีของแต่ละแพลตฟอร์ม (เช่น plugin-linux-amd64) checksums.txt และ manifest.json (แนบไว้กับรุ่นที่เผยแพร่หรืออยู่ในที่เก็บที่แท็กของรุ่นนั้น)"
     }
   ],
   "web.admin.plugins.repositories.heading": [
@@ -54219,10 +54417,58 @@
       "value": " ออก"
     }
   ],
+  "web.admin.plugins.repositories.sourceTypeCatalog": [
+    {
+      "type": 0,
+      "value": "ดัชนีแค็ตตาล็อก (JSON)"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeForgejo": [
+    {
+      "type": 0,
+      "value": "ที่เก็บ Forgejo"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitea": [
+    {
+      "type": 0,
+      "value": "ที่เก็บ Gitea"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGithub": [
+    {
+      "type": 0,
+      "value": "ที่เก็บ GitHub"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitlab": [
+    {
+      "type": 0,
+      "value": "ที่เก็บ GitLab"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeLabel": [
+    {
+      "type": 0,
+      "value": "ประเภทแหล่งที่มา"
+    }
+  ],
   "web.admin.plugins.repositories.submit": [
     {
       "type": 0,
       "value": "เพิ่ม"
+    }
+  ],
+  "web.admin.plugins.repositories.testConnection": [
+    {
+      "type": 0,
+      "value": "ทดสอบการเชื่อมต่อ"
+    }
+  ],
+  "web.admin.plugins.repositories.testingConnection": [
+    {
+      "type": 0,
+      "value": "กำลังทดสอบ…"
     }
   ],
   "web.admin.plugins.repositories.url": [
@@ -59450,6 +59696,12 @@
     {
       "type": 0,
       "value": "เชื่อมต่อผู้ให้บริการ AI แต่ละรายเพียงครั้งเดียว จากนั้นกำหนดผู้ให้บริการและโมเดลสำหรับข้อความ การแปลงเสียงพูดเป็นข้อความ และเอ็มเบดดิงด้านล่าง"
+    }
+  ],
+  "web.admin.settings.ai.page.loadError": [
+    {
+      "type": 0,
+      "value": "โหลดการตั้งค่า AI ไม่ได้ เลือก “ลองอีกครั้ง” ก่อนแก้ไข"
     }
   ],
   "web.admin.settings.ai.page.loading": [
@@ -67705,18 +67957,6 @@
     {
       "type": 0,
       "value": "ทดลองใช้ สร้างเพลย์ลิสต์คัดลอกวิดีโอแบบเต็มตั้งแต่ต้นจากคีย์เฟรมแทนการค่อย ๆ เพิ่มระหว่างเล่น ช่วยไม่ให้ Safari ค้างกลางคัน การกรอไปข้างหน้าไกล ๆ จะเริ่มคัดลอกใหม่จากตำแหน่งนั้น"
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTS": [
-    {
-      "type": 0,
-      "value": "เพลย์ลิสต์ที่สมบูรณ์สำหรับวิดีโอที่คัดลอกในรูปแบบ MPEG-TS"
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTSDescription": [
-    {
-      "type": 0,
-      "value": "อยู่ระหว่างทดลอง ทำงานแบบเดียวกันสำหรับวิดีโอที่ Silo คัดลอกเป็น MPEG-TS ซึ่งเป็นรูปแบบที่แอป Roku ใช้เล่น จากนั้น Roku จะเริ่มเล่นตั้งแต่ต้นแทนที่จะเริ่มหลังจากผ่านไปหลายวินาที"
     }
   ],
   "web.admin.settings.playback.transcoding.dir": [
@@ -106116,6 +106356,12 @@
       "value": "นำออกจากรายการที่อยากดู"
     }
   ],
+  "web.detail.actions.reportIssue": [
+    {
+      "type": 0,
+      "value": "รายงานปัญหา"
+    }
+  ],
   "web.detail.actions.requestSeasons": [
     {
       "type": 0,
@@ -116867,6 +117113,12 @@
       "value": "ส่งความคิดเห็น"
     }
   ],
+  "web.issues.detail.commentSharedWithTracker": [
+    {
+      "type": 0,
+      "value": "ความคิดเห็นจะส่งไปยังตัวติดตามปัญหาที่ผู้ดูแลระบบของเซิร์ฟเวอร์ของคุณใช้ด้วย"
+    }
+  ],
   "web.issues.detail.dismissedAt": [
     {
       "type": 0,
@@ -117204,7 +117456,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "แจ้งผู้ดูแลระบบว่าเกิดปัญหาอะไร ผู้ใช้อื่นบนเซิร์ฟเวอร์นี้จะไม่เห็นปัญหานี้"
+      "value": "เฉพาะคุณและผู้ดูแลระบบเท่านั้นที่ดูรายงานนี้ได้"
     }
   ],
   "web.issues.report.descriptionChannels": [
@@ -117216,7 +117468,7 @@
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
-      "value": "แจ้งผู้ดูแลระบบว่าเกิดปัญหาอะไร ผู้ใช้อื่นบนเซิร์ฟเวอร์นี้จะไม่เห็นปัญหานี้ ระบบจะส่งปัญหานี้พร้อมชื่อของคุณไปยังระบบติดตามปัญหาที่ผู้ดูแลระบบใช้ด้วย"
+      "value": "เฉพาะคุณและผู้ดูแลระบบเท่านั้นที่ดูรายงานนี้ใน Silo ได้ ระบบจะส่งรายงานนี้พร้อมชื่อของคุณไปยังระบบติดตามปัญหาที่ผู้ดูแลระบบใช้ด้วย"
     }
   ],
   "web.issues.report.descriptionTrackerAndChannels": [
@@ -117296,7 +117548,7 @@
   "web.issues.report.playbackIncluded": [
     {
       "type": 0,
-      "value": "ระบบจะส่งรายละเอียดการเล่น (เวอร์ชันและตำแหน่งเวลา) ให้ผู้ดูแลระบบด้วย"
+      "value": "ระบบจะแนบรายละเอียดการเล่น (เวอร์ชันและตำแหน่งเวลา) ไปด้วย"
     }
   ],
   "web.issues.report.send": [
@@ -117347,6 +117599,12 @@
     {
       "type": 0,
       "value": "รายงานปัญหา"
+    }
+  ],
+  "web.issues.report.titleIncluded": [
+    {
+      "type": 0,
+      "value": "ระบบจะแนบรายละเอียดของเรื่องนี้ไปด้วย"
     }
   ],
   "web.issues.report.versionLabel": [

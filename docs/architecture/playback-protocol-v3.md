@@ -1088,11 +1088,24 @@ HTTP/1.1 origin and not to an HTTP/2 or HTTP/3 one. The web player stripes on
 the page's own origin only when the page loaded over HTTP/1.1; it stripes on a
 node's URL and on a media origin as named. The stream answers of the API and of
 a node carry `Timing-Allow-Origin: *`, so the player can read which protocol a
-completed range came over: on HTTP/2 or HTTP/3 it goes back to reading
-`stream.url` over one connection. A browser that does not say leaves it
-striping. A plan without `parallel_range_url`
-is read from `stream.url`. `stream.url` stays valid; a client may also read the
-warm head, overflow ranges, or a natively played file from it.
+response came over. When `parallel_range_url` is another URL than `stream.url`,
+it asks `parallel_range_url` for byte 1, the file's second byte, while it reads
+the first bytes of `stream.url`, because a range from byte 0 starts a play in
+the activity log. It starts striping on
+`parallel_range_url` only once that answer is a `206` for byte 1 with a body of
+exactly that byte and did not come over HTTP/2 or HTTP/3; until then, and when the answer is anything else or never
+comes, it reads every range from `stream.url` and starts playback without
+waiting for the answer. It holds back speculative read-ahead until that answer
+settles (it comes, fails or times out) or the first bytes of `stream.url` end,
+whichever is first, then reads ahead, striping when the answer qualifies. Reads
+playback is already waiting for may use `stream.url` meanwhile. Later responses
+are not checked, and a browser that
+does not say leaves it striping. When both fields name the same URL there is
+nothing to stripe on, so it sends no such request and reads every range from
+that URL. A plan without
+`parallel_range_url` is read from `stream.url`. `stream.url` stays valid; a
+client may also read the warm head, overflow ranges, or a natively played file
+from it.
 
 A media route never carries `file_id` or `downloaded_subtitle_id` — the session
 already names the file it plays, and the media timeline is anchored by `seek`
@@ -1787,9 +1800,13 @@ the file has not been probed yet or lacks a field a route needs.
 `source_unreadable` is not: ffprobe rejected the effective file (empty,
 corrupt, truncated) and it carries no stream metadata. The scanner and the
 playback-time probe repair record the rejection in `media_files.probe_failed_at`
-only for a non-zero ffprobe exit with the caller's context still live, when
-ffprobe's error output names no operating-system read failure and the server
-can read the start and end of the file. A timeout, cancellation, missing
+only for a non-zero ffprobe exit, or for an MP4 or Matroska file whose audio and
+video stop well before the end its header gives (cut short behind an intact
+header, which ffprobe reads without an error; two reads of its end must agree),
+with the caller's context still live, when ffprobe's error output names no
+operating-system read failure and the server can read the start and end of the
+file. When that read of the end fails or times out, the file's mark stays as
+it was. A timeout, cancellation, missing
 binary, or an access failure (permission denied, I/O error or timeout on a
 mount, stale handle, vanished file) never marks a file and keeps the retryable
 `source_metadata_incomplete`; an empty file is readable and is marked. A

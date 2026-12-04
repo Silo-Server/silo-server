@@ -51071,6 +51071,30 @@
       "value": "Filtreeritud ühe pealkirja järgi"
     }
   ],
+  "web.admin.issues.relay.canceled": [
+    {
+      "type": 0,
+      "value": "Ei saadetud probleemihaldurisse"
+    }
+  ],
+  "web.admin.issues.relay.failed": [
+    {
+      "type": 0,
+      "value": "Probleemihaldur ei kinnitanud"
+    }
+  ],
+  "web.admin.issues.relay.pending": [
+    {
+      "type": 0,
+      "value": "Probleemihaldurisse saatmine…"
+    }
+  ],
+  "web.admin.issues.relay.sent": [
+    {
+      "type": 0,
+      "value": "Saadetud probleemihaldurisse"
+    }
+  ],
   "web.admin.issues.reply.everyone": [
     {
       "type": 0,
@@ -52025,6 +52049,20 @@
       "value": "Salvestatud"
     }
   ],
+  "web.admin.issues.trackers.editor.categoriesNote": [
+    {
+      "type": 0,
+      "value": "See probleemihaldur võtab vastu järgmiste kategooriate probleeme: "
+    },
+    {
+      "type": 1,
+      "value": "categories"
+    },
+    {
+      "type": 0,
+      "value": ". Muud probleemid jäävad sellesse serverisse."
+    }
+  ],
   "web.admin.issues.trackers.editor.description": [
     {
       "type": 0,
@@ -52093,6 +52131,18 @@
       "value": "Nimi"
     }
   ],
+  "web.admin.issues.trackers.editor.relayComments": [
+    {
+      "type": 0,
+      "value": "Jaga kommentaare probleemihalduriga"
+    }
+  ],
+  "web.admin.issues.trackers.editor.relayCommentsDescription": [
+    {
+      "type": 0,
+      "value": "Probleemihaldurisse saadetakse ka teatajate kommentaarid, nende teadete tekst, mis lisatakse probleemihalduris juba olevale probleemile, ning teie vastused kõigile teatajatele. Vastused ühele teatajale jäävad siia. Teatajatele öeldakse, kuhu nad kirjutavad."
+    }
+  ],
   "web.admin.issues.trackers.editor.requestServer": [
     {
       "type": 0,
@@ -52127,6 +52177,18 @@
     {
       "type": 0,
       "value": "Salvestamine…"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessages": [
+    {
+      "type": 0,
+      "value": "Näita teatajatele probleemihalduri sõnumeid"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessagesDescription": [
+    {
+      "type": 0,
+      "value": "Teatajad näevad probleemihalduri neile kirjutatud sõnumeid administraatorite vastusena. Teie näete alati kõiki sõnumeid."
     }
   ],
   "web.admin.issues.trackers.editor.url": [
@@ -59708,6 +59770,18 @@
       "value": "Hoidla eemaldati"
     }
   ],
+  "web.admin.plugins.hooks.plugins.repository.testFailed": [
+    {
+      "type": 0,
+      "value": "Hoidla ühendust ei õnnestunud testida."
+    }
+  ],
+  "web.admin.plugins.hooks.plugins.repository.testSelectProfile": [
+    {
+      "type": 0,
+      "value": "Enne hoidla testimist valige administraatori profiil."
+    }
+  ],
   "web.admin.plugins.hooks.plugins.repository.updateSelectProfile": [
     {
       "type": 0,
@@ -60208,16 +60282,134 @@
       "value": "Lisa hoidla"
     }
   ],
+  "web.admin.plugins.repositories.addTitle": [
+    {
+      "type": 0,
+      "value": "Lisa pistikprogrammide hoidla"
+    }
+  ],
+  "web.admin.plugins.repositories.authConfiguredBadge": [
+    {
+      "type": 0,
+      "value": "Autenditud"
+    }
+  ],
+  "web.admin.plugins.repositories.authHintCatalog": [
+    {
+      "type": 0,
+      "value": "Saadetakse hoidla hostile päisena Authorization: Bearer."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintForgejoGitea": [
+    {
+      "type": 0,
+      "value": "Kasutage Forgejo või Gitea juurdepääsuluba, mille ulatus on read:repository."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGithub": [
+    {
+      "type": 0,
+      "value": "Kasutage GitHubi peeneteralist isiklikku juurdepääsuluba, millel on õigus Contents: Read-only."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGitlab": [
+    {
+      "type": 0,
+      "value": "Kasutage GitLabi projekti, grupi või isiklikku juurdepääsuluba, millel on roll Reporter ja ulatus read_api (Deploy Tokens ei toeta Releases API-t)."
+    }
+  ],
+  "web.admin.plugins.repositories.authPasswordLabel": [
+    {
+      "type": 0,
+      "value": "Parool või luba"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenHostChangedHint": [
+    {
+      "type": 0,
+      "value": "Hoidla host muutus. Salvestamiseks sisestage mandaat uuesti."
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenKeepPlaceholder": [
+    {
+      "type": 0,
+      "value": "Salvestatud mandaadi säilitamiseks jätke tühjaks"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenLabel": [
+    {
+      "type": 0,
+      "value": "Juurdepääsuluba"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeBasic": [
+    {
+      "type": 0,
+      "value": "HTTP Basic"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeLabel": [
+    {
+      "type": 0,
+      "value": "Autentimine"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeNone": [
+    {
+      "type": 0,
+      "value": "Puudub (avalik)"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeToken": [
+    {
+      "type": 0,
+      "value": "Juurdepääsuluba"
+    }
+  ],
+  "web.admin.plugins.repositories.authUsernameLabel": [
+    {
+      "type": 0,
+      "value": "Kasutajanimi"
+    }
+  ],
   "web.admin.plugins.repositories.description": [
     {
       "type": 0,
       "value": "Kust Silo pistikprogramme leiab."
     }
   ],
+  "web.admin.plugins.repositories.dialogDescription": [
+    {
+      "type": 0,
+      "value": "Automaatsete värskenduste jaoks lisage Silo kataloogi indeksi URL või otsene GitHubi, GitLabi, Forgejo või Gitea pistikprogrammide hoidla."
+    }
+  ],
   "web.admin.plugins.repositories.disable": [
     {
       "type": 0,
       "value": "Keela"
+    }
+  ],
+  "web.admin.plugins.repositories.edit": [
+    {
+      "type": 0,
+      "value": "Muuda"
+    }
+  ],
+  "web.admin.plugins.repositories.editNamed": [
+    {
+      "type": 0,
+      "value": "Muuda hoidlat "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.plugins.repositories.editTitle": [
+    {
+      "type": 0,
+      "value": "Muuda pistikprogrammide hoidlat"
     }
   ],
   "web.admin.plugins.repositories.empty": [
@@ -60230,6 +60422,12 @@
     {
       "type": 0,
       "value": "Luba"
+    }
+  ],
+  "web.admin.plugins.repositories.forgeHint": [
+    {
+      "type": 0,
+      "value": "Silo loeb väljalaskeid, mis sisaldavad platvormide binaarfaile (näiteks plugin-linux-amd64), faili checksums.txt ja faili manifest.json (väljalaskele lisatuna või hoidlas väljalaske sildi juures)."
     }
   ],
   "web.admin.plugins.repositories.heading": [
@@ -60266,10 +60464,58 @@
       "value": "name"
     }
   ],
+  "web.admin.plugins.repositories.sourceTypeCatalog": [
+    {
+      "type": 0,
+      "value": "Kataloogi indeks (JSON)"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeForgejo": [
+    {
+      "type": 0,
+      "value": "Forgejo hoidla"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitea": [
+    {
+      "type": 0,
+      "value": "Gitea hoidla"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGithub": [
+    {
+      "type": 0,
+      "value": "GitHubi hoidla"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitlab": [
+    {
+      "type": 0,
+      "value": "GitLabi hoidla"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeLabel": [
+    {
+      "type": 0,
+      "value": "Allika tüüp"
+    }
+  ],
   "web.admin.plugins.repositories.submit": [
     {
       "type": 0,
       "value": "Lisa"
+    }
+  ],
+  "web.admin.plugins.repositories.testConnection": [
+    {
+      "type": 0,
+      "value": "Testi ühendust"
+    }
+  ],
+  "web.admin.plugins.repositories.testingConnection": [
+    {
+      "type": 0,
+      "value": "Testimine…"
     }
   ],
   "web.admin.plugins.repositories.url": [
@@ -66066,6 +66312,12 @@
     {
       "type": 0,
       "value": "Ühendage iga AI-teenusepakkuja üks kord ja määrake seejärel allpool teenusepakkujad ja mudelid teksti, kõnetuvastuse ja vektoresituste jaoks."
+    }
+  ],
+  "web.admin.settings.ai.page.loadError": [
+    {
+      "type": 0,
+      "value": "AI-seadete laadimine ebaõnnestus. Proovige enne muutmist uuesti."
     }
   ],
   "web.admin.settings.ai.page.loading": [
@@ -74516,18 +74768,6 @@
     {
       "type": 0,
       "value": "Katseline. Koostab videokoopia täieliku esitusloendi võtmekaadrite põhjal ette valmis, selle asemel et seda esituse ajal kasvatada. Aitab vältida Safari hangumist esituse keskel; kaugele ette kerimine alustab kopeerimist sealt uuesti."
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTS": [
-    {
-      "type": 0,
-      "value": "Täielikud esitusloendid MPEG-TS-vormingusse kopeeritud video jaoks"
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTSDescription": [
-    {
-      "type": 0,
-      "value": "Katseline. Sama, mis ülal, kuid videole, mille Silo kopeerib MPEG-TS-vormingusse, mida Roku rakendus esitab. Seejärel alustab Roku esitust algusest, mitte mitme sekundi pealt."
     }
   ],
   "web.admin.settings.playback.transcoding.dir": [
@@ -115937,6 +116177,12 @@
       "value": "Eemalda vaatamisloendist"
     }
   ],
+  "web.detail.actions.reportIssue": [
+    {
+      "type": 0,
+      "value": "Teata probleemist"
+    }
+  ],
   "web.detail.actions.requestSeasons": [
     {
       "type": 0,
@@ -127460,6 +127706,12 @@
       "value": "Saada kommentaar"
     }
   ],
+  "web.issues.detail.commentSharedWithTracker": [
+    {
+      "type": 0,
+      "value": "Kommentaarid saadetakse ka probleemihaldurisse, mida teie serveri administraatorid kasutavad."
+    }
+  ],
   "web.issues.detail.dismissedAt": [
     {
       "type": 0,
@@ -127801,7 +128053,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "Andke administraatoritele teada, mis on valesti. Teised selle serveri kasutajad seda ei näe."
+      "value": "Teie teadet näevad ainult teie ja administraatorid."
     }
   ],
   "web.issues.report.descriptionChannels": [
@@ -127813,7 +128065,7 @@
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
-      "value": "Andke administraatoritele teada, mis on valesti. Teised selle serveri kasutajad seda ei näe. See saadetakse koos teie nimega ka probleemide jälgimise süsteemi, mida administraatorid kasutavad."
+      "value": "Teie teadet näevad Silos ainult teie ja administraatorid. See saadetakse koos teie nimega ka probleemide jälgimise süsteemi, mida administraatorid kasutavad."
     }
   ],
   "web.issues.report.descriptionTrackerAndChannels": [
@@ -127893,7 +128145,7 @@
   "web.issues.report.playbackIncluded": [
     {
       "type": 0,
-      "value": "Administraatoritele lisatakse esituse üksikasjad (versioon ja ajatempel)."
+      "value": "Lisatakse esituse üksikasjad (versioon ja ajatempel)."
     }
   ],
   "web.issues.report.send": [
@@ -127944,6 +128196,12 @@
     {
       "type": 0,
       "value": "Teata probleemist"
+    }
+  ],
+  "web.issues.report.titleIncluded": [
+    {
+      "type": 0,
+      "value": "Lisatakse selle pealkirja üksikasjad."
     }
   ],
   "web.issues.report.versionLabel": [

@@ -350,8 +350,9 @@ func (s *Service) requireOpenable(ctx context.Context, v Viewer, reportID string
 }
 
 // Comment adds the viewer's comment, addressed to admins through their own
-// report.
-func (s *Service) Comment(ctx context.Context, v Viewer, reportID, body string) (Activity, error) {
+// report. sharingShown says the client told the viewer that comments go to
+// the connected tracker; without it the comment stays in Silo.
+func (s *Service) Comment(ctx context.Context, v Viewer, reportID, body string, sharingShown bool) (Activity, error) {
 	if err := validateText("body", body); err != nil {
 		return Activity{}, err
 	}
@@ -363,10 +364,19 @@ func (s *Service) Comment(ctx context.Context, v Viewer, reportID, body string) 
 		return Activity{}, err
 	}
 	uid := v.UserID
-	return s.store.addComment(ctx, Activity{
+	act, err := s.store.addComment(ctx, Activity{
 		IssueID: issue.ID, Kind: ActivityComment, Audience: AudienceReport, ReportID: report.ID,
 		AuthorKind: AuthorReporter, AuthorUserID: &uid, AuthorProfileID: v.ProfileID, Body: body,
-	}, commentOptions{limit: MaxCommentsPerReport})
+	}, commentOptions{limit: MaxCommentsPerReport, relay: sharingShown})
+	if err != nil {
+		return Activity{}, err
+	}
+	if act.RelayState != "" {
+		s.runKick()
+	}
+	// Reporters never see the relay state.
+	act.RelayState = ""
+	return act, nil
 }
 
 // Resolve marks the viewer's issue resolved ("fixed for me"). Only the
@@ -506,10 +516,12 @@ func (s *Service) AdminReply(ctx context.Context, a Admin, id, reportID, body st
 		audience = AudienceReport
 	}
 	uid := a.UserID
+	// A reply to every reporter is shared with the tracker when its
+	// connection shares comments; a reply to one report stays in Silo.
 	act, err := s.store.addComment(ctx, Activity{
 		IssueID: id, Kind: ActivityComment, Audience: audience, ReportID: reportID,
 		AuthorKind: AuthorAdmin, AuthorUserID: &uid, AuthorProfileID: a.ProfileID, Body: body,
-	}, commentOptions{notify: true})
+	}, commentOptions{notify: true, relay: reportID == ""})
 	if err != nil {
 		return Activity{}, err
 	}

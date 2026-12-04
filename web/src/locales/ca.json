@@ -56663,6 +56663,30 @@
       "value": "Filtrat per un títol"
     }
   ],
+  "web.admin.issues.relay.canceled": [
+    {
+      "type": 0,
+      "value": "No s’ha enviat al gestor"
+    }
+  ],
+  "web.admin.issues.relay.failed": [
+    {
+      "type": 0,
+      "value": "Sense confirmació del gestor"
+    }
+  ],
+  "web.admin.issues.relay.pending": [
+    {
+      "type": 0,
+      "value": "S’està enviant al gestor…"
+    }
+  ],
+  "web.admin.issues.relay.sent": [
+    {
+      "type": 0,
+      "value": "Enviat al gestor"
+    }
+  ],
   "web.admin.issues.reply.everyone": [
     {
       "type": 0,
@@ -57664,6 +57688,20 @@
       "value": "Desada"
     }
   ],
+  "web.admin.issues.trackers.editor.categoriesNote": [
+    {
+      "type": 0,
+      "value": "Aquest gestor accepta incidències d’aquestes categories: "
+    },
+    {
+      "type": 1,
+      "value": "categories"
+    },
+    {
+      "type": 0,
+      "value": ". Les altres incidències es queden en aquest servidor."
+    }
+  ],
   "web.admin.issues.trackers.editor.description": [
     {
       "type": 0,
@@ -57732,6 +57770,18 @@
       "value": "Nom"
     }
   ],
+  "web.admin.issues.trackers.editor.relayComments": [
+    {
+      "type": 0,
+      "value": "Comparteix els comentaris amb el gestor"
+    }
+  ],
+  "web.admin.issues.trackers.editor.relayCommentsDescription": [
+    {
+      "type": 0,
+      "value": "Envia també al gestor els comentaris dels informants, el text dels informes que s’afegeixen a una incidència que ja té i les teves respostes a tots els informants. Les respostes a un sol informant es queden aquí. S’indica als informants on escriuen."
+    }
+  ],
   "web.admin.issues.trackers.editor.requestServer": [
     {
       "type": 0,
@@ -57766,6 +57816,18 @@
     {
       "type": 0,
       "value": "S’està desant…"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessages": [
+    {
+      "type": 0,
+      "value": "Mostra als informants els missatges del gestor"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessagesDescription": [
+    {
+      "type": 0,
+      "value": "Els informants veuen els missatges que el gestor els ha escrit, com una resposta dels administradors. Tu sempre veus tots els missatges."
     }
   ],
   "web.admin.issues.trackers.editor.url": [
@@ -65786,6 +65848,18 @@
       "value": "S’ha eliminat el repositori"
     }
   ],
+  "web.admin.plugins.hooks.plugins.repository.testFailed": [
+    {
+      "type": 0,
+      "value": "No s’ha pogut provar la connexió amb el repositori."
+    }
+  ],
+  "web.admin.plugins.hooks.plugins.repository.testSelectProfile": [
+    {
+      "type": 0,
+      "value": "Selecciona un perfil d’administrador abans de provar un repositori."
+    }
+  ],
   "web.admin.plugins.hooks.plugins.repository.updateSelectProfile": [
     {
       "type": 0,
@@ -66318,16 +66392,134 @@
       "value": "Afegeix un repositori"
     }
   ],
+  "web.admin.plugins.repositories.addTitle": [
+    {
+      "type": 0,
+      "value": "Afegeix un repositori de connectors"
+    }
+  ],
+  "web.admin.plugins.repositories.authConfiguredBadge": [
+    {
+      "type": 0,
+      "value": "Autenticat"
+    }
+  ],
+  "web.admin.plugins.repositories.authHintCatalog": [
+    {
+      "type": 0,
+      "value": "S’envia a l’amfitrió del repositori com a capçalera Authorization: Bearer."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintForgejoGitea": [
+    {
+      "type": 0,
+      "value": "Utilitza un testimoni d’accés de Forgejo o Gitea amb l’abast read:repository."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGithub": [
+    {
+      "type": 0,
+      "value": "Utilitza un testimoni d’accés personal detallat (fine-grained) de GitHub amb l’accés Contents: Read-only."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGitlab": [
+    {
+      "type": 0,
+      "value": "Utilitza un testimoni d’accés de projecte, de grup o personal de GitLab amb el rol Reporter i l’abast read_api (els testimonis de desplegament no admeten l’API Releases)."
+    }
+  ],
+  "web.admin.plugins.repositories.authPasswordLabel": [
+    {
+      "type": 0,
+      "value": "Contrasenya o testimoni"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenHostChangedHint": [
+    {
+      "type": 0,
+      "value": "L’amfitrió del repositori ha canviat. Torna a introduir la credencial per desar."
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenKeepPlaceholder": [
+    {
+      "type": 0,
+      "value": "Deixa-ho en blanc per conservar la credencial desada"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenLabel": [
+    {
+      "type": 0,
+      "value": "Testimoni d’accés"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeBasic": [
+    {
+      "type": 0,
+      "value": "HTTP Basic"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeLabel": [
+    {
+      "type": 0,
+      "value": "Autenticació"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeNone": [
+    {
+      "type": 0,
+      "value": "Cap (públic)"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeToken": [
+    {
+      "type": 0,
+      "value": "Testimoni d’accés"
+    }
+  ],
+  "web.admin.plugins.repositories.authUsernameLabel": [
+    {
+      "type": 0,
+      "value": "Nom d’usuari"
+    }
+  ],
   "web.admin.plugins.repositories.description": [
     {
       "type": 0,
       "value": "On troba Silo els connectors."
     }
   ],
+  "web.admin.plugins.repositories.dialogDescription": [
+    {
+      "type": 0,
+      "value": "Afegeix un URL d’índex de catàleg de Silo o un repositori de connectors directe de GitHub, GitLab, Forgejo o Gitea per rebre actualitzacions automàtiques."
+    }
+  ],
   "web.admin.plugins.repositories.disable": [
     {
       "type": 0,
       "value": "Desactiva"
+    }
+  ],
+  "web.admin.plugins.repositories.edit": [
+    {
+      "type": 0,
+      "value": "Edita"
+    }
+  ],
+  "web.admin.plugins.repositories.editNamed": [
+    {
+      "type": 0,
+      "value": "Edita el repositori "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.plugins.repositories.editTitle": [
+    {
+      "type": 0,
+      "value": "Edita el repositori de connectors"
     }
   ],
   "web.admin.plugins.repositories.empty": [
@@ -66340,6 +66532,12 @@
     {
       "type": 0,
       "value": "Activa"
+    }
+  ],
+  "web.admin.plugins.repositories.forgeHint": [
+    {
+      "type": 0,
+      "value": "Silo llegeix les versions publicades que contenen binaris per plataforma (per exemple, plugin-linux-amd64), checksums.txt i manifest.json (adjunt a la versió o al repositori a l’etiqueta de la versió)."
     }
   ],
   "web.admin.plugins.repositories.heading": [
@@ -66376,10 +66574,58 @@
       "value": "name"
     }
   ],
+  "web.admin.plugins.repositories.sourceTypeCatalog": [
+    {
+      "type": 0,
+      "value": "Índex de catàleg (JSON)"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeForgejo": [
+    {
+      "type": 0,
+      "value": "Repositori de Forgejo"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitea": [
+    {
+      "type": 0,
+      "value": "Repositori de Gitea"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGithub": [
+    {
+      "type": 0,
+      "value": "Repositori de GitHub"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitlab": [
+    {
+      "type": 0,
+      "value": "Repositori de GitLab"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeLabel": [
+    {
+      "type": 0,
+      "value": "Tipus d’origen"
+    }
+  ],
   "web.admin.plugins.repositories.submit": [
     {
       "type": 0,
       "value": "Afegeix"
+    }
+  ],
+  "web.admin.plugins.repositories.testConnection": [
+    {
+      "type": 0,
+      "value": "Prova la connexió"
+    }
+  ],
+  "web.admin.plugins.repositories.testingConnection": [
+    {
+      "type": 0,
+      "value": "S’està provant…"
     }
   ],
   "web.admin.plugins.repositories.url": [
@@ -72741,6 +72987,12 @@
     {
       "type": 0,
       "value": "Connecta cada proveïdor d’IA una sola vegada i, després, assigna a sota els proveïdors i els models per al text, la conversió de veu a text i els embeddings."
+    }
+  ],
+  "web.admin.settings.ai.page.loadError": [
+    {
+      "type": 0,
+      "value": "No s’ha pogut carregar la configuració d’IA. Torna-ho a provar abans de fer canvis."
     }
   ],
   "web.admin.settings.ai.page.loading": [
@@ -81362,18 +81614,6 @@
     {
       "type": 0,
       "value": "Experimental. Crea des del principi la llista de reproducció completa del vídeo copiat a partir dels fotogrames clau, en lloc d’anar-la ampliant durant la reproducció. Ajuda a evitar que Safari es quedi congelat a mitja reproducció; si saltes molt endavant, la còpia torna a començar des d’allà."
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTS": [
-    {
-      "type": 0,
-      "value": "Llistes de reproducció completes per al vídeo copiat en MPEG-TS"
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTSDescription": [
-    {
-      "type": 0,
-      "value": "Experimental. El mateix per al vídeo que Silo copia en MPEG-TS, el format que reprodueix l’aplicació de Roku. Així, el Roku comença al principi en lloc de fer-ho uns quants segons més endavant."
     }
   ],
   "web.admin.settings.playback.transcoding.dir": [
@@ -125854,6 +126094,12 @@
       "value": "Treu de la llista per veure"
     }
   ],
+  "web.detail.actions.reportIssue": [
+    {
+      "type": 0,
+      "value": "Notifica una incidència"
+    }
+  ],
   "web.detail.actions.requestSeasons": [
     {
       "type": 0,
@@ -137993,6 +138239,12 @@
       "value": "Envia el comentari"
     }
   ],
+  "web.issues.detail.commentSharedWithTracker": [
+    {
+      "type": 0,
+      "value": "Els comentaris també s’envien al gestor d’incidències que utilitzen els administradors del teu servidor."
+    }
+  ],
   "web.issues.detail.dismissedAt": [
     {
       "type": 0,
@@ -138330,7 +138582,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "Explica als administradors quin és el problema. Les altres persones d’aquest servidor no ho veuen."
+      "value": "Aquesta incidència només és visible per a tu i per als administradors."
     }
   ],
   "web.issues.report.descriptionChannels": [
@@ -138342,7 +138594,7 @@
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
-      "value": "Explica als administradors quin és el problema. Les altres persones d’aquest servidor no ho veuen. També s’envia, amb el teu nom, al gestor d’incidències que utilitzen els administradors."
+      "value": "A Silo, aquesta incidència només és visible per a tu i per als administradors. També s’envia, amb el teu nom, al gestor d’incidències que utilitzen els administradors."
     }
   ],
   "web.issues.report.descriptionTrackerAndChannels": [
@@ -138422,7 +138674,7 @@
   "web.issues.report.playbackIncluded": [
     {
       "type": 0,
-      "value": "S’inclouen els detalls de la reproducció (versió i marca de temps) per als administradors."
+      "value": "S’hi inclouen els detalls de la reproducció (versió i marca de temps)."
     }
   ],
   "web.issues.report.send": [
@@ -138473,6 +138725,12 @@
     {
       "type": 0,
       "value": "Notifica una incidència"
+    }
+  ],
+  "web.issues.report.titleIncluded": [
+    {
+      "type": 0,
+      "value": "S’hi inclouen els detalls d’aquest títol."
     }
   ],
   "web.issues.report.versionLabel": [

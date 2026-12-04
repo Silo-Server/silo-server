@@ -56779,6 +56779,30 @@
       "value": "Filtrado por um título"
     }
   ],
+  "web.admin.issues.relay.canceled": [
+    {
+      "type": 0,
+      "value": "Não enviado para o tracker"
+    }
+  ],
+  "web.admin.issues.relay.failed": [
+    {
+      "type": 0,
+      "value": "Não confirmado pelo tracker"
+    }
+  ],
+  "web.admin.issues.relay.pending": [
+    {
+      "type": 0,
+      "value": "A enviar para o tracker…"
+    }
+  ],
+  "web.admin.issues.relay.sent": [
+    {
+      "type": 0,
+      "value": "Enviado para o tracker"
+    }
+  ],
   "web.admin.issues.reply.everyone": [
     {
       "type": 0,
@@ -57780,6 +57804,20 @@
       "value": "Guardada"
     }
   ],
+  "web.admin.issues.trackers.editor.categoriesNote": [
+    {
+      "type": 0,
+      "value": "Este gestor de problemas aceita problemas das categorias "
+    },
+    {
+      "type": 1,
+      "value": "categories"
+    },
+    {
+      "type": 0,
+      "value": ". Os outros problemas ficam neste servidor."
+    }
+  ],
   "web.admin.issues.trackers.editor.description": [
     {
       "type": 0,
@@ -57848,6 +57886,18 @@
       "value": "Nome"
     }
   ],
+  "web.admin.issues.trackers.editor.relayComments": [
+    {
+      "type": 0,
+      "value": "Partilhar comentários com o gestor de problemas"
+    }
+  ],
+  "web.admin.issues.trackers.editor.relayCommentsDescription": [
+    {
+      "type": 0,
+      "value": "Envia também para o gestor de problemas os comentários de quem reporta, o texto dos relatórios que se juntam a um problema que o gestor já tem e as suas respostas a todas as pessoas que reportaram. As respostas a uma única pessoa que reportou ficam aqui. Quem reporta fica a saber para onde escreve."
+    }
+  ],
   "web.admin.issues.trackers.editor.requestServer": [
     {
       "type": 0,
@@ -57882,6 +57932,18 @@
     {
       "type": 0,
       "value": "A guardar…"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessages": [
+    {
+      "type": 0,
+      "value": "Mostrar as mensagens do gestor de problemas a quem reportou"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessagesDescription": [
+    {
+      "type": 0,
+      "value": "Quem reportou vê as mensagens que o gestor de problemas lhe escreveu, como uma resposta dos administradores. Pode sempre ver todas as mensagens."
     }
   ],
   "web.admin.issues.trackers.editor.url": [
@@ -65950,6 +66012,18 @@
       "value": "Repositório removido"
     }
   ],
+  "web.admin.plugins.hooks.plugins.repository.testFailed": [
+    {
+      "type": 0,
+      "value": "Não foi possível testar a ligação ao repositório."
+    }
+  ],
+  "web.admin.plugins.hooks.plugins.repository.testSelectProfile": [
+    {
+      "type": 0,
+      "value": "Selecione um perfil de administrador antes de testar um repositório."
+    }
+  ],
   "web.admin.plugins.hooks.plugins.repository.updateSelectProfile": [
     {
       "type": 0,
@@ -66482,16 +66556,134 @@
       "value": "Adicionar repositório"
     }
   ],
+  "web.admin.plugins.repositories.addTitle": [
+    {
+      "type": 0,
+      "value": "Adicionar repositório de plugins"
+    }
+  ],
+  "web.admin.plugins.repositories.authConfiguredBadge": [
+    {
+      "type": 0,
+      "value": "Autenticado"
+    }
+  ],
+  "web.admin.plugins.repositories.authHintCatalog": [
+    {
+      "type": 0,
+      "value": "Enviado ao anfitrião do repositório como cabeçalho Authorization: Bearer."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintForgejoGitea": [
+    {
+      "type": 0,
+      "value": "Use um token de acesso do Forgejo ou do Gitea com o âmbito read:repository."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGithub": [
+    {
+      "type": 0,
+      "value": "Use um token de acesso pessoal detalhado (fine-grained) do GitHub com acesso Contents: Read-only."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGitlab": [
+    {
+      "type": 0,
+      "value": "Use um token de acesso de projeto, de grupo ou pessoal do GitLab com a função Reporter e o âmbito read_api (os Deploy Tokens não suportam a API Releases)."
+    }
+  ],
+  "web.admin.plugins.repositories.authPasswordLabel": [
+    {
+      "type": 0,
+      "value": "Palavra-passe ou token"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenHostChangedHint": [
+    {
+      "type": 0,
+      "value": "O anfitrião do repositório mudou. Introduza novamente a credencial para guardar."
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenKeepPlaceholder": [
+    {
+      "type": 0,
+      "value": "Deixe em branco para manter a credencial guardada"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenLabel": [
+    {
+      "type": 0,
+      "value": "Token de acesso"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeBasic": [
+    {
+      "type": 0,
+      "value": "HTTP Basic"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeLabel": [
+    {
+      "type": 0,
+      "value": "Autenticação"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeNone": [
+    {
+      "type": 0,
+      "value": "Nenhuma (público)"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeToken": [
+    {
+      "type": 0,
+      "value": "Token de acesso"
+    }
+  ],
+  "web.admin.plugins.repositories.authUsernameLabel": [
+    {
+      "type": 0,
+      "value": "Nome de utilizador"
+    }
+  ],
   "web.admin.plugins.repositories.description": [
     {
       "type": 0,
       "value": "Onde o Silo encontra plugins."
     }
   ],
+  "web.admin.plugins.repositories.dialogDescription": [
+    {
+      "type": 0,
+      "value": "Adicione um URL de índice de catálogo do Silo ou um repositório de plugins direto do GitHub, GitLab, Forgejo ou Gitea para atualizações automáticas."
+    }
+  ],
   "web.admin.plugins.repositories.disable": [
     {
       "type": 0,
       "value": "Desativar"
+    }
+  ],
+  "web.admin.plugins.repositories.edit": [
+    {
+      "type": 0,
+      "value": "Editar"
+    }
+  ],
+  "web.admin.plugins.repositories.editNamed": [
+    {
+      "type": 0,
+      "value": "Editar o repositório "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.plugins.repositories.editTitle": [
+    {
+      "type": 0,
+      "value": "Editar repositório de plugins"
     }
   ],
   "web.admin.plugins.repositories.empty": [
@@ -66504,6 +66696,12 @@
     {
       "type": 0,
       "value": "Ativar"
+    }
+  ],
+  "web.admin.plugins.repositories.forgeHint": [
+    {
+      "type": 0,
+      "value": "O Silo lê versões (releases) que contenham binários por plataforma (por exemplo, plugin-linux-amd64), checksums.txt e manifest.json (anexado à versão ou no repositório, na tag da versão)."
     }
   ],
   "web.admin.plugins.repositories.heading": [
@@ -66540,10 +66738,58 @@
       "value": "name"
     }
   ],
+  "web.admin.plugins.repositories.sourceTypeCatalog": [
+    {
+      "type": 0,
+      "value": "Índice de catálogo (JSON)"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeForgejo": [
+    {
+      "type": 0,
+      "value": "Repositório Forgejo"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitea": [
+    {
+      "type": 0,
+      "value": "Repositório Gitea"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGithub": [
+    {
+      "type": 0,
+      "value": "Repositório GitHub"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitlab": [
+    {
+      "type": 0,
+      "value": "Repositório GitLab"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeLabel": [
+    {
+      "type": 0,
+      "value": "Tipo de origem"
+    }
+  ],
   "web.admin.plugins.repositories.submit": [
     {
       "type": 0,
       "value": "Adicionar"
+    }
+  ],
+  "web.admin.plugins.repositories.testConnection": [
+    {
+      "type": 0,
+      "value": "Testar ligação"
+    }
+  ],
+  "web.admin.plugins.repositories.testingConnection": [
+    {
+      "type": 0,
+      "value": "A testar…"
     }
   ],
   "web.admin.plugins.repositories.url": [
@@ -72929,6 +73175,12 @@
     {
       "type": 0,
       "value": "Ligue cada fornecedor de IA uma vez e, em seguida, atribua abaixo os fornecedores e modelos para texto, voz para texto e embeddings."
+    }
+  ],
+  "web.admin.settings.ai.page.loadError": [
+    {
+      "type": 0,
+      "value": "Não foi possível carregar as definições de IA. Tente novamente antes de editar."
     }
   ],
   "web.admin.settings.ai.page.loading": [
@@ -81554,18 +81806,6 @@
     {
       "type": 0,
       "value": "Experimental. Cria logo de início a lista de reprodução completa da cópia de vídeo a partir dos fotogramas-chave, em vez de a ir alargando durante a reprodução. Ajuda a evitar que o Safari bloqueie a meio; avançar muito para a frente reinicia a cópia a partir daí."
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTS": [
-    {
-      "type": 0,
-      "value": "Listas de reprodução completas para vídeo copiado em MPEG-TS"
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTSDescription": [
-    {
-      "type": 0,
-      "value": "Experimental. O mesmo para o vídeo que o Silo copia para MPEG-TS, o formato que a app Roku reproduz. Assim, o Roku começa no início em vez de vários segundos depois."
     }
   ],
   "web.admin.settings.playback.transcoding.dir": [
@@ -125832,6 +126072,12 @@
       "value": "Remover da lista para ver"
     }
   ],
+  "web.detail.actions.reportIssue": [
+    {
+      "type": 0,
+      "value": "Comunicar um problema"
+    }
+  ],
   "web.detail.actions.requestSeasons": [
     {
       "type": 0,
@@ -137987,6 +138233,12 @@
       "value": "Enviar comentário"
     }
   ],
+  "web.issues.detail.commentSharedWithTracker": [
+    {
+      "type": 0,
+      "value": "Os comentários também vão para o gestor de problemas usado pelos administradores do seu servidor."
+    }
+  ],
   "web.issues.detail.dismissedAt": [
     {
       "type": 0,
@@ -138324,7 +138576,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "Informe os administradores sobre o que está errado. As outras pessoas neste servidor não o veem."
+      "value": "O seu relatório só é visível para si e para os administradores."
     }
   ],
   "web.issues.report.descriptionChannels": [
@@ -138336,7 +138588,7 @@
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
-      "value": "Informe os administradores sobre o que está errado. As outras pessoas neste servidor não o veem. Também é enviado, com o seu nome, para o sistema de registo de problemas que os administradores usam."
+      "value": "No Silo, o seu relatório só é visível para si e para os administradores. Também é enviado, com o seu nome, para o sistema de registo de problemas que os administradores usam."
     }
   ],
   "web.issues.report.descriptionTrackerAndChannels": [
@@ -138416,7 +138668,7 @@
   "web.issues.report.playbackIncluded": [
     {
       "type": 0,
-      "value": "Os detalhes da reprodução (versão e posição) são incluídos para os administradores."
+      "value": "Os detalhes da reprodução (versão e posição) são incluídos."
     }
   ],
   "web.issues.report.send": [
@@ -138467,6 +138719,12 @@
     {
       "type": 0,
       "value": "Comunicar um problema"
+    }
+  ],
+  "web.issues.report.titleIncluded": [
+    {
+      "type": 0,
+      "value": "São incluídos detalhes sobre este título."
     }
   ],
   "web.issues.report.versionLabel": [

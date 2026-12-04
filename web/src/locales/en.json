@@ -50723,6 +50723,30 @@
       "value": "Filtered to one title"
     }
   ],
+  "web.admin.issues.relay.canceled": [
+    {
+      "type": 0,
+      "value": "Not sent to tracker"
+    }
+  ],
+  "web.admin.issues.relay.failed": [
+    {
+      "type": 0,
+      "value": "Not confirmed by tracker"
+    }
+  ],
+  "web.admin.issues.relay.pending": [
+    {
+      "type": 0,
+      "value": "Sending to tracker"
+    }
+  ],
+  "web.admin.issues.relay.sent": [
+    {
+      "type": 0,
+      "value": "Sent to tracker"
+    }
+  ],
   "web.admin.issues.reply.everyone": [
     {
       "type": 0,
@@ -51677,6 +51701,20 @@
       "value": "Stored"
     }
   ],
+  "web.admin.issues.trackers.editor.categoriesNote": [
+    {
+      "type": 0,
+      "value": "This tracker takes "
+    },
+    {
+      "type": 1,
+      "value": "categories"
+    },
+    {
+      "type": 0,
+      "value": " issues. Other issues stay on this server."
+    }
+  ],
   "web.admin.issues.trackers.editor.description": [
     {
       "type": 0,
@@ -51745,6 +51783,18 @@
       "value": "Name"
     }
   ],
+  "web.admin.issues.trackers.editor.relayComments": [
+    {
+      "type": 0,
+      "value": "Share comments with the tracker"
+    }
+  ],
+  "web.admin.issues.trackers.editor.relayCommentsDescription": [
+    {
+      "type": 0,
+      "value": "Also send the tracker reporters' comments, the words of reports that join an issue it already has, and your replies to all reporters. Replies to one reporter stay here. Reporters are told where they write."
+    }
+  ],
   "web.admin.issues.trackers.editor.requestServer": [
     {
       "type": 0,
@@ -51779,6 +51829,18 @@
     {
       "type": 0,
       "value": "Saving…"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessages": [
+    {
+      "type": 0,
+      "value": "Show the tracker's messages to reporters"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessagesDescription": [
+    {
+      "type": 0,
+      "value": "Reporters see the messages the tracker wrote for them, as a reply from the administrators. You always see every message."
     }
   ],
   "web.admin.issues.trackers.editor.url": [
@@ -59256,6 +59318,18 @@
       "value": "Repository removed"
     }
   ],
+  "web.admin.plugins.hooks.plugins.repository.testFailed": [
+    {
+      "type": 0,
+      "value": "Could not test repository connection."
+    }
+  ],
+  "web.admin.plugins.hooks.plugins.repository.testSelectProfile": [
+    {
+      "type": 0,
+      "value": "Select an administrator profile before testing a repository."
+    }
+  ],
   "web.admin.plugins.hooks.plugins.repository.updateSelectProfile": [
     {
       "type": 0,
@@ -59756,16 +59830,134 @@
       "value": "Add repository"
     }
   ],
+  "web.admin.plugins.repositories.addTitle": [
+    {
+      "type": 0,
+      "value": "Add plugin repository"
+    }
+  ],
+  "web.admin.plugins.repositories.authConfiguredBadge": [
+    {
+      "type": 0,
+      "value": "Authenticated"
+    }
+  ],
+  "web.admin.plugins.repositories.authHintCatalog": [
+    {
+      "type": 0,
+      "value": "Sent as an Authorization: Bearer header to the repository host."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintForgejoGitea": [
+    {
+      "type": 0,
+      "value": "Use a Forgejo or Gitea access token with read:repository scope."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGithub": [
+    {
+      "type": 0,
+      "value": "Use a GitHub fine-grained personal access token with Contents: Read-only access."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGitlab": [
+    {
+      "type": 0,
+      "value": "Use a GitLab Project, Group, or Personal Access Token with Reporter role and read_api scope (Deploy Tokens do not support the Releases API)."
+    }
+  ],
+  "web.admin.plugins.repositories.authPasswordLabel": [
+    {
+      "type": 0,
+      "value": "Password or token"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenHostChangedHint": [
+    {
+      "type": 0,
+      "value": "The repository host changed. Re-enter the credential to save."
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenKeepPlaceholder": [
+    {
+      "type": 0,
+      "value": "Leave blank to keep saved credential"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenLabel": [
+    {
+      "type": 0,
+      "value": "Access token"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeBasic": [
+    {
+      "type": 0,
+      "value": "HTTP Basic"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeLabel": [
+    {
+      "type": 0,
+      "value": "Authentication"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeNone": [
+    {
+      "type": 0,
+      "value": "None (public)"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeToken": [
+    {
+      "type": 0,
+      "value": "Access token"
+    }
+  ],
+  "web.admin.plugins.repositories.authUsernameLabel": [
+    {
+      "type": 0,
+      "value": "Username"
+    }
+  ],
   "web.admin.plugins.repositories.description": [
     {
       "type": 0,
       "value": "Where Silo finds plugins."
     }
   ],
+  "web.admin.plugins.repositories.dialogDescription": [
+    {
+      "type": 0,
+      "value": "Add a Silo catalog index URL or a direct GitHub, GitLab, Forgejo, or Gitea plugin repository for automatic updates."
+    }
+  ],
   "web.admin.plugins.repositories.disable": [
     {
       "type": 0,
       "value": "Disable"
+    }
+  ],
+  "web.admin.plugins.repositories.edit": [
+    {
+      "type": 0,
+      "value": "Edit"
+    }
+  ],
+  "web.admin.plugins.repositories.editNamed": [
+    {
+      "type": 0,
+      "value": "Edit "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.plugins.repositories.editTitle": [
+    {
+      "type": 0,
+      "value": "Edit plugin repository"
     }
   ],
   "web.admin.plugins.repositories.empty": [
@@ -59778,6 +59970,12 @@
     {
       "type": 0,
       "value": "Enable"
+    }
+  ],
+  "web.admin.plugins.repositories.forgeHint": [
+    {
+      "type": 0,
+      "value": "Silo reads releases containing platform binaries (for example, plugin-linux-amd64), checksums.txt, and manifest.json (attached to the release or in the repository at the release tag)."
     }
   ],
   "web.admin.plugins.repositories.heading": [
@@ -59814,10 +60012,58 @@
       "value": "name"
     }
   ],
+  "web.admin.plugins.repositories.sourceTypeCatalog": [
+    {
+      "type": 0,
+      "value": "Catalog index (JSON)"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeForgejo": [
+    {
+      "type": 0,
+      "value": "Forgejo repository"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitea": [
+    {
+      "type": 0,
+      "value": "Gitea repository"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGithub": [
+    {
+      "type": 0,
+      "value": "GitHub repository"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitlab": [
+    {
+      "type": 0,
+      "value": "GitLab repository"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeLabel": [
+    {
+      "type": 0,
+      "value": "Source type"
+    }
+  ],
   "web.admin.plugins.repositories.submit": [
     {
       "type": 0,
       "value": "Add"
+    }
+  ],
+  "web.admin.plugins.repositories.testConnection": [
+    {
+      "type": 0,
+      "value": "Test connection"
+    }
+  ],
+  "web.admin.plugins.repositories.testingConnection": [
+    {
+      "type": 0,
+      "value": "Testing…"
     }
   ],
   "web.admin.plugins.repositories.url": [
@@ -65530,6 +65776,12 @@
     {
       "type": 0,
       "value": "Connect each AI provider once, then assign providers and models for text, speech-to-text, and embeddings below."
+    }
+  ],
+  "web.admin.settings.ai.page.loadError": [
+    {
+      "type": 0,
+      "value": "AI settings could not be loaded. Retry before editing."
     }
   ],
   "web.admin.settings.ai.page.loading": [
@@ -73952,18 +74204,6 @@
     {
       "type": 0,
       "value": "Experimental. Builds the full video-copy playlist up front from keyframes instead of growing it during playback. Helps stop Safari freezing mid-play; seeking far ahead restarts copying from there."
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTS": [
-    {
-      "type": 0,
-      "value": "Complete playlists for copied video in MPEG-TS"
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTSDescription": [
-    {
-      "type": 0,
-      "value": "Experimental. The same for video Silo copies into MPEG-TS, which the Roku app plays. Roku then starts at the beginning instead of several seconds in."
     }
   ],
   "web.admin.settings.playback.transcoding.dir": [
@@ -115229,6 +115469,12 @@
       "value": "Remove from Watchlist"
     }
   ],
+  "web.detail.actions.reportIssue": [
+    {
+      "type": 0,
+      "value": "Report an Issue"
+    }
+  ],
   "web.detail.actions.requestSeasons": [
     {
       "type": 0,
@@ -126479,7 +126725,7 @@
   "web.issues.actions.viewProblemReports": [
     {
       "type": 0,
-      "value": "View issues"
+      "value": "View Issues"
     }
   ],
   "web.issues.activity.author.admin": [
@@ -126618,6 +126864,12 @@
     {
       "type": 0,
       "value": "Send comment"
+    }
+  ],
+  "web.issues.detail.commentSharedWithTracker": [
+    {
+      "type": 0,
+      "value": "Comments also go to the issue tracker your server's administrators use."
     }
   ],
   "web.issues.detail.dismissedAt": [
@@ -126957,7 +127209,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "Let the admins know what's wrong. Other people on this server don't see it."
+      "value": "Only you and the admins can see your report."
     }
   ],
   "web.issues.report.descriptionChannels": [
@@ -126969,7 +127221,7 @@
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
-      "value": "Let the admins know what's wrong. Other people on this server don't see it. It's also sent, with your name, to the issue tracker the admins use."
+      "value": "Only you and the admins can see your report in Silo. It's also sent, with your name, to the issue tracker the admins use."
     }
   ],
   "web.issues.report.descriptionTrackerAndChannels": [
@@ -127049,7 +127301,7 @@
   "web.issues.report.playbackIncluded": [
     {
       "type": 0,
-      "value": "Playback details (version and timestamp) are included for the admins."
+      "value": "Playback details (version and timestamp) are included."
     }
   ],
   "web.issues.report.send": [
@@ -127100,6 +127352,12 @@
     {
       "type": 0,
       "value": "Report an issue"
+    }
+  ],
+  "web.issues.report.titleIncluded": [
+    {
+      "type": 0,
+      "value": "Details about this title are included."
     }
   ],
   "web.issues.report.versionLabel": [

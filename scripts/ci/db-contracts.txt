@@ -36,6 +36,11 @@
 ./internal/sections TestRecentlyReleasedOrdersByReleaseDate
 ./internal/sections TestSectionsSkipItemsInNoLibraryPostgres
 ./internal/sections TestMediaScopeRowsMatchSeeAllPostgres
+./internal/sections TestCustomRowHiddenRatingSortMatchesSeeAllPostgres
+./internal/sections TestCustomRowHiddenRatingSortKeepsLibraryDateAddedPostgres
+./internal/sections TestHiddenRatingCollectionOrderDB
+./internal/sections TestHiddenRatingSmartCollectionKeepsLibraryDateAddedDB
+./internal/sections TestChosenDateAddedSortKeepsCatalogDatesOnSmartCollectionDB
 ./internal/sections TestEpisodeScopeRowReadsPastOneCursorPagePostgres
 ./internal/sections TestPersonalSmartCollectionRowKeepsTheCollectionLimitPostgres
 ./internal/sections TestNextUpDismissalKeepsTheRowFullPostgres
@@ -48,6 +53,7 @@
 ./internal/api/handlers TestUnmatchedItemsLeaveOutItemsInNoLibraryDB
 ./internal/api/handlers TestPersonalListPagesKeepVisibleEpisodesDB
 ./internal/catalog TestPersonalListPageFollowsAccessDB
+./internal/catalog TestWatchlistSkipsHiddenSavedSortDB
 ./internal/audiobooks TestABSListsLeaveOutBooksInNoLibraryDB
 ./internal/audiobooks TestABSLibraryItemsFiltersAndSortDB
 ./internal/audiobooks TestABSSeriesIdentityAndContinueListeningDB
@@ -178,6 +184,9 @@
 
 # Same-day episodes sorted by air date keep series title and season/episode order on every query path.
 ./internal/catalog TestQueryEpisodeAirDateTiesPostgres
+
+# Title and show-title rules, ORed in pairs, list, count and page the same episodes from the one-library path as from the general one, and its preview reports each episode's created time.
+./internal/catalog TestEpisodeTitleRulesOnTheEntryPathPostgres
 
 # Episode collection counts name exactly the episodes their cursor pages list, under every rule and access limit.
 ./internal/catalog TestEpisodeCatalogCountsMatchCursorPagesPostgres
@@ -767,6 +776,7 @@
 ./internal/requests TestClosingRequestForgetsFollowsDatabase
 ./internal/requests TestDiscoverLayoutDatabase
 ./internal/requests TestRoutingFactsMergeDatabase
+./internal/requests TestSeasonDetailsRoundTripDatabase
 ./internal/requests TestRebindOrphanedRouterServersDatabase
 ./internal/requests TestDeleteUnboundRouterServerFailsItsTargetsDatabase
 ./internal/requests TestDeleteReinstalledRouterServerRebindsFirstDatabase
@@ -827,6 +837,7 @@
 ./internal/userstore/pgstore TestPostgresDeleteProfileCoversEveryProfileTable
 ./internal/userstore/pgstore TestPostgresDeleteProfileRemovesProfileState
 ./internal/userstore/pgstore TestPostgresConcurrentSectionOverrideSaves
+./internal/userstore/pgstore TestPostgresScopedSectionOverrideSave
 ./internal/userstore/pgstore TestPostgresConcurrentProfileDeletesWithCrossVisibility
 ./internal/userstore/pgstore TestPostgresConcurrentProfileAndCollectionDeletes
 ./internal/userstore/pgstore TestPostgresConcurrentProfileDeleteAndCollectionReorder
@@ -1223,6 +1234,9 @@
 ./internal/sections TestRecommendationSectionsTakeTheServedRowTitlePostgres
 ./internal/sections TestSectionTitleKeysFollowServerTitlesPostgres
 ./internal/apiv2 TestSectionTitleKeysOnRowReadsAndAdminSectionsDB
+./internal/apiv2 TestReplaceProfileSectionOverridesScopedAdminSectionDB
+./internal/apiv2 TestReplaceProfileSectionOverridesScopedListedAdminSectionDB
+./internal/api/handlers TestSaveAccountProfileOverridesCountsEverySectionOnThePage
 ./internal/apiv2 TestRecommendationRowTitleKeysDB
 ./migrations TestTrendingOnServerTitleKeyMigrationPostgres
 
@@ -1397,6 +1411,9 @@
 # A stored collection's Jellyfin BoxSet page skips members the viewer can't see
 # without shortening the page or shifting later pages.
 ./internal/jellycompat TestBoxSetChildrenPageVisibleMembersDB
+# A BoxSet listed or played without SortBy follows the order the native API
+# resolves for the viewer, and never a rating the administrator hides.
+./internal/jellycompat TestBoxSetChildrenResolvedOrderDB
 
 # A server set up before the setup wizard saved its marker sharing choice keeps
 # sharing by default; a database with no account waits for the wizard.
@@ -1835,7 +1852,8 @@
 
 # Issues: one open issue per problem under concurrent creates,
 # reporters' privacy, replay and quota, status rules, receipts and deletion,
-# and tracker mirroring (edge-triggered status, fencing, detaching).
+# and tracker mirroring (edge-triggered status, fencing, detaching, comments
+# both ways, status generations, unconfirmed and held filings, notes).
 ./internal/issues TestConcurrentReportsShareOneIssueDB
 ./internal/issues TestReportersStayPrivateDB
 ./internal/issues TestReplayQuotaAndReuseDB
@@ -1857,6 +1875,38 @@
 ./internal/issues TestDailyReporterLimitDB
 ./internal/issues TestLatePushLandingKeepsSiloStatusDB
 ./internal/issues TestSyntheticSeasonReportDB
+./internal/issues TestCommentRelayBothWaysDB
+./internal/issues TestWithdrawnReportTakesQueuedCopyDB
+./internal/issues TestExcludedCategoryStaysInSiloDB
+./internal/issues TestGenerationSettlesLostPushDB
+./internal/issues TestTrackerKeepingFinishedIssueDoesNotReopenDB
+./internal/issues TestUnconfirmedCreateIsMarkedDB
+./internal/issues TestCreateCarriesLibraryRootDB
+./internal/issues TestTrackerNoteRecordedOnceDB
+./internal/issues TestSharingStoppedDuringSendKeepsTheRestDB
+./internal/issues TestWithdrawnCommentEchoStaysOutDB
+./internal/issues TestTrackerMessageCarryingSecretIsWithheldDB
+./internal/issues TestJoiningReportRelaysOnlyToActiveTrackerDB
+./internal/issues TestConnectionTurnedOffDuringSendHoldsTheRestDB
+./internal/issues TestRestoredPendingPushIsSentDB
+./internal/issues TestKeptStatusWithGenerationsFollowsLaterChangesDB
+./internal/issues TestWithdrawnDuringCreateWithNothingFiledGoesDB
+./internal/issues TestCommentQueuedWhileFilingIsScheduledDB
+./internal/issues TestKeptStatusAfterLostAnswerIsNoReopenDB
+./internal/issues TestTrackerSharesOutliveWithdrawalDB
+./internal/issues TestInboundLedgerIsBoundedDB
+./internal/issues TestWithdrawnDuringUnansweredCreateGoesDB
+./internal/issues TestCommentDuringConnectionSaveStaysInSiloDB
+./internal/issues TestMessagesAfterSettingsChangeAreForAdminsDB
+./internal/issues TestBorrowedKeyChangeHoldsMessagesDB
+./internal/issues TestCreateRecordedAfterChangeHoldsMessagesDB
+./internal/issues TestReportlessIssueIsNeverFiledDB
+./internal/issues TestTrackerMessagesNotifyOncePerPassDB
+./internal/issues TestRetryAfterLostCreateStaysUnconfirmedDB
+./internal/issues TestRestoredFilingReusesItsRefDB
+./internal/issues TestSettledFilingRefIsReplacedDB
+./internal/issues TestWithdrawnSourceFilesAgainUnderNewRefDB
+./internal/issues TestFilingMarkNamesTheKeySentDB
 
 # Episode orders: a series without its own order merges providers by number, and
 # a refresh applies only the order it read, writes nothing of another order on

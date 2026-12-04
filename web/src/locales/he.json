@@ -55870,6 +55870,30 @@
       "value": "מסונן לפריט אחד"
     }
   ],
+  "web.admin.issues.relay.canceled": [
+    {
+      "type": 0,
+      "value": "לא נשלחה למערכת המעקב"
+    }
+  ],
+  "web.admin.issues.relay.failed": [
+    {
+      "type": 0,
+      "value": "לא אושרה על ידי מערכת המעקב"
+    }
+  ],
+  "web.admin.issues.relay.pending": [
+    {
+      "type": 0,
+      "value": "מתבצעת שליחה למערכת המעקב…"
+    }
+  ],
+  "web.admin.issues.relay.sent": [
+    {
+      "type": 0,
+      "value": "נשלחה למערכת המעקב"
+    }
+  ],
   "web.admin.issues.reply.everyone": [
     {
       "type": 0,
@@ -56875,6 +56899,20 @@
       "value": "שמור"
     }
   ],
+  "web.admin.issues.trackers.editor.categoriesNote": [
+    {
+      "type": 0,
+      "value": "מערכת המעקב הזו מקבלת בעיות בקטגוריות: "
+    },
+    {
+      "type": 1,
+      "value": "categories"
+    },
+    {
+      "type": 0,
+      "value": ". בעיות אחרות נשארות בשרת הזה."
+    }
+  ],
   "web.admin.issues.trackers.editor.description": [
     {
       "type": 0,
@@ -56943,6 +56981,18 @@
       "value": "שם"
     }
   ],
+  "web.admin.issues.trackers.editor.relayComments": [
+    {
+      "type": 0,
+      "value": "שיתוף תגובות עם מערכת המעקב"
+    }
+  ],
+  "web.admin.issues.trackers.editor.relayCommentsDescription": [
+    {
+      "type": 0,
+      "value": "מערכת המעקב תקבל גם את התגובות של המדווחים, את הטקסט של דיווחים שמצטרפים לבעיה שכבר קיימת בה ואת התשובות שלך לכל המדווחים. תשובות למדווח אחד בלבד נשארות כאן. המדווחים מקבלים הסבר לאן נשלח מה שהם כותבים."
+    }
+  ],
   "web.admin.issues.trackers.editor.requestServer": [
     {
       "type": 0,
@@ -56977,6 +57027,18 @@
     {
       "type": 0,
       "value": "מתבצעת שמירה…"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessages": [
+    {
+      "type": 0,
+      "value": "הצגת ההודעות של מערכת המעקב למדווחים"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessagesDescription": [
+    {
+      "type": 0,
+      "value": "המדווחים רואים את ההודעות שמערכת המעקב כתבה עבורם, כתשובה מהמנהלים. כל ההודעות תמיד גלויות לך."
     }
   ],
   "web.admin.issues.trackers.editor.url": [
@@ -65003,6 +65065,18 @@
       "value": "המאגר הוסר"
     }
   ],
+  "web.admin.plugins.hooks.plugins.repository.testFailed": [
+    {
+      "type": 0,
+      "value": "לא ניתן היה לבדוק את החיבור למאגר."
+    }
+  ],
+  "web.admin.plugins.hooks.plugins.repository.testSelectProfile": [
+    {
+      "type": 0,
+      "value": "יש לבחור פרופיל מנהל לפני בדיקת מאגר."
+    }
+  ],
   "web.admin.plugins.hooks.plugins.repository.updateSelectProfile": [
     {
       "type": 0,
@@ -65523,16 +65597,134 @@
       "value": "הוספת מאגר"
     }
   ],
+  "web.admin.plugins.repositories.addTitle": [
+    {
+      "type": 0,
+      "value": "הוספת מאגר תוספים"
+    }
+  ],
+  "web.admin.plugins.repositories.authConfiguredBadge": [
+    {
+      "type": 0,
+      "value": "מאומת"
+    }
+  ],
+  "web.admin.plugins.repositories.authHintCatalog": [
+    {
+      "type": 0,
+      "value": "נשלח כ-header של Authorization: Bearer לשרת המאגר."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintForgejoGitea": [
+    {
+      "type": 0,
+      "value": "יש להשתמש ב-access token של Forgejo או Gitea עם ההרשאה read:repository."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGithub": [
+    {
+      "type": 0,
+      "value": "יש להשתמש ב-fine-grained personal access token של GitHub עם הגישה Contents: Read-only."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGitlab": [
+    {
+      "type": 0,
+      "value": "יש להשתמש ב-Project, Group או Personal Access Token של GitLab עם התפקיד Reporter וההרשאה read_api (\u200FDeploy Tokens לא תומכים ב-Releases API)."
+    }
+  ],
+  "web.admin.plugins.repositories.authPasswordLabel": [
+    {
+      "type": 0,
+      "value": "סיסמה או token"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenHostChangedHint": [
+    {
+      "type": 0,
+      "value": "שרת המאגר השתנה. יש להזין שוב את פרטי הגישה כדי לשמור."
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenKeepPlaceholder": [
+    {
+      "type": 0,
+      "value": "אפשר להשאיר ריק כדי לשמור על פרטי הגישה השמורים"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenLabel": [
+    {
+      "type": 0,
+      "value": "Access token"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeBasic": [
+    {
+      "type": 0,
+      "value": "HTTP Basic"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeLabel": [
+    {
+      "type": 0,
+      "value": "אימות"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeNone": [
+    {
+      "type": 0,
+      "value": "ללא (ציבורי)"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeToken": [
+    {
+      "type": 0,
+      "value": "Access token"
+    }
+  ],
+  "web.admin.plugins.repositories.authUsernameLabel": [
+    {
+      "type": 0,
+      "value": "שם משתמש"
+    }
+  ],
   "web.admin.plugins.repositories.description": [
     {
       "type": 0,
       "value": "המקומות שבהם Silo מוצא תוספים."
     }
   ],
+  "web.admin.plugins.repositories.dialogDescription": [
+    {
+      "type": 0,
+      "value": "אפשר להוסיף URL של אינדקס קטלוג של Silo או מאגר תוספים ישיר ב-GitHub, ב-GitLab, ב-Forgejo או ב-Gitea לעדכונים אוטומטיים."
+    }
+  ],
   "web.admin.plugins.repositories.disable": [
     {
       "type": 0,
       "value": "השבתה"
+    }
+  ],
+  "web.admin.plugins.repositories.edit": [
+    {
+      "type": 0,
+      "value": "עריכה"
+    }
+  ],
+  "web.admin.plugins.repositories.editNamed": [
+    {
+      "type": 0,
+      "value": "עריכת המאגר "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.plugins.repositories.editTitle": [
+    {
+      "type": 0,
+      "value": "עריכת מאגר תוספים"
     }
   ],
   "web.admin.plugins.repositories.empty": [
@@ -65545,6 +65737,12 @@
     {
       "type": 0,
       "value": "הפעלה"
+    }
+  ],
+  "web.admin.plugins.repositories.forgeHint": [
+    {
+      "type": 0,
+      "value": "Silo קורא גרסאות (releases) שמכילות קבצים בינאריים לכל פלטפורמה (לדוגמה, plugin-linux-amd64), את checksums.txt ואת manifest.json (מצורף לגרסה או נמצא במאגר בתג של הגרסה)."
     }
   ],
   "web.admin.plugins.repositories.heading": [
@@ -65581,10 +65779,58 @@
       "value": "name"
     }
   ],
+  "web.admin.plugins.repositories.sourceTypeCatalog": [
+    {
+      "type": 0,
+      "value": "אינדקס קטלוג (JSON)"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeForgejo": [
+    {
+      "type": 0,
+      "value": "מאגר Forgejo"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitea": [
+    {
+      "type": 0,
+      "value": "מאגר Gitea"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGithub": [
+    {
+      "type": 0,
+      "value": "מאגר GitHub"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitlab": [
+    {
+      "type": 0,
+      "value": "מאגר GitLab"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeLabel": [
+    {
+      "type": 0,
+      "value": "סוג המקור"
+    }
+  ],
   "web.admin.plugins.repositories.submit": [
     {
       "type": 0,
       "value": "הוספה"
+    }
+  ],
+  "web.admin.plugins.repositories.testConnection": [
+    {
+      "type": 0,
+      "value": "בדיקת החיבור"
+    }
+  ],
+  "web.admin.plugins.repositories.testingConnection": [
+    {
+      "type": 0,
+      "value": "מתבצעת בדיקה…"
     }
   ],
   "web.admin.plugins.repositories.url": [
@@ -71953,6 +72199,12 @@
     {
       "type": 0,
       "value": "יש לחבר כל ספק AI פעם אחת, ואז לשייך למטה ספקים ומודלים עבור טקסט, דיבור לטקסט והטמעות."
+    }
+  ],
+  "web.admin.settings.ai.page.loadError": [
+    {
+      "type": 0,
+      "value": "לא ניתן היה לטעון את הגדרות ה-AI. יש לבחור בלחצן ”ניסיון חוזר” לפני העריכה."
     }
   ],
   "web.admin.settings.ai.page.loading": [
@@ -80578,18 +80830,6 @@
     {
       "type": 0,
       "value": "ניסיוני. בונה מראש את רשימת ההשמעה המלאה להעתקת הווידאו לפי פריימי המפתח במקום להגדיל אותה במהלך ההפעלה. עוזר למנוע מ-Safari לקפוא באמצע ההפעלה; מעבר רחוק קדימה מתחיל את ההעתקה מחדש מאותה נקודה."
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTS": [
-    {
-      "type": 0,
-      "value": "רשימות השמעה מלאות לווידאו מועתק ב-MPEG-TS"
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTSDescription": [
-    {
-      "type": 0,
-      "value": "ניסיוני. כמו בהגדרה הקודמת, עבור וידאו ש-Silo מעתיק לפורמט MPEG-TS, הפורמט שאפליקציית Roku מפעילה. כך ההפעלה ב-Roku מתחילה מההתחלה ולא כמה שניות פנימה."
     }
   ],
   "web.admin.settings.playback.transcoding.dir": [
@@ -124511,6 +124751,12 @@
       "value": "הסרה מרשימת הצפייה"
     }
   ],
+  "web.detail.actions.reportIssue": [
+    {
+      "type": 0,
+      "value": "דיווח על בעיה"
+    }
+  ],
   "web.detail.actions.requestSeasons": [
     {
       "type": 0,
@@ -136483,6 +136729,12 @@
       "value": "שליחת התגובה"
     }
   ],
+  "web.issues.detail.commentSharedWithTracker": [
+    {
+      "type": 0,
+      "value": "התגובות נשלחות גם למערכת מעקב הבעיות שבה משתמשים המנהלים של השרת שלך."
+    }
+  ],
   "web.issues.detail.dismissedAt": [
     {
       "type": 0,
@@ -136820,7 +137072,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "אפשר לספר למנהלים מה הבעיה. משתמשים אחרים בשרת הזה לא רואים את הדיווח."
+      "value": "הדיווח שלך גלוי רק לך ולמנהלים."
     }
   ],
   "web.issues.report.descriptionChannels": [
@@ -136832,7 +137084,7 @@
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
-      "value": "אפשר לספר למנהלים מה הבעיה. משתמשים אחרים בשרת הזה לא רואים את הדיווח. הדיווח נשלח גם, יחד עם השם שלך, למערכת מעקב הבעיות שבה המנהלים משתמשים."
+      "value": "הדיווח שלך גלוי ב-Silo רק לך ולמנהלים. הוא נשלח גם, יחד עם השם שלך, למערכת מעקב הבעיות שבה המנהלים משתמשים."
     }
   ],
   "web.issues.report.descriptionTrackerAndChannels": [
@@ -136912,7 +137164,7 @@
   "web.issues.report.playbackIncluded": [
     {
       "type": 0,
-      "value": "פרטי ההפעלה (גרסה וחותמת זמן) נכללים עבור המנהלים."
+      "value": "פרטי ההפעלה (גרסה וחותמת זמן) נכללים בדיווח."
     }
   ],
   "web.issues.report.send": [
@@ -136963,6 +137215,12 @@
     {
       "type": 0,
       "value": "דיווח על בעיה"
+    }
+  ],
+  "web.issues.report.titleIncluded": [
+    {
+      "type": 0,
+      "value": "הפרטים על הפריט הזה נכללים בדיווח."
     }
   ],
   "web.issues.report.versionLabel": [

@@ -63392,6 +63392,30 @@
       "value": "Фильтр по одному названию"
     }
   ],
+  "web.admin.issues.relay.canceled": [
+    {
+      "type": 0,
+      "value": "Не отправлено в трекер"
+    }
+  ],
+  "web.admin.issues.relay.failed": [
+    {
+      "type": 0,
+      "value": "Не подтверждено трекером"
+    }
+  ],
+  "web.admin.issues.relay.pending": [
+    {
+      "type": 0,
+      "value": "Отправка в трекер"
+    }
+  ],
+  "web.admin.issues.relay.sent": [
+    {
+      "type": 0,
+      "value": "Отправлено в трекер"
+    }
+  ],
   "web.admin.issues.reply.everyone": [
     {
       "type": 0,
@@ -64440,6 +64464,20 @@
       "value": "Сохранён"
     }
   ],
+  "web.admin.issues.trackers.editor.categoriesNote": [
+    {
+      "type": 0,
+      "value": "Этот трекер принимает проблемы следующих категорий: "
+    },
+    {
+      "type": 1,
+      "value": "categories"
+    },
+    {
+      "type": 0,
+      "value": ". Остальные проблемы остаются на этом сервере."
+    }
+  ],
   "web.admin.issues.trackers.editor.description": [
     {
       "type": 0,
@@ -64508,6 +64546,18 @@
       "value": "Название"
     }
   ],
+  "web.admin.issues.trackers.editor.relayComments": [
+    {
+      "type": 0,
+      "value": "Передавать комментарии в трекер"
+    }
+  ],
+  "web.admin.issues.trackers.editor.relayCommentsDescription": [
+    {
+      "type": 0,
+      "value": "В трекер также будут отправляться комментарии авторов сообщений, текст сообщений, добавленных к уже существующей в нём проблеме, и ваши ответы всем авторам сообщений. Ответы одному автору остаются здесь. Авторы сообщений будут знать, куда попадают их комментарии."
+    }
+  ],
   "web.admin.issues.trackers.editor.requestServer": [
     {
       "type": 0,
@@ -64542,6 +64592,18 @@
     {
       "type": 0,
       "value": "Сохранение…"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessages": [
+    {
+      "type": 0,
+      "value": "Показывать сообщения из трекера авторам сообщений"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessagesDescription": [
+    {
+      "type": 0,
+      "value": "Авторы сообщений увидят адресованные им сообщения из трекера как ответ администраторов. Вы всегда видите все сообщения."
     }
   ],
   "web.admin.issues.trackers.editor.url": [
@@ -73213,6 +73275,18 @@
       "value": "Репозиторий удалён"
     }
   ],
+  "web.admin.plugins.hooks.plugins.repository.testFailed": [
+    {
+      "type": 0,
+      "value": "Не удалось проверить подключение к репозиторию."
+    }
+  ],
+  "web.admin.plugins.hooks.plugins.repository.testSelectProfile": [
+    {
+      "type": 0,
+      "value": "Выберите профиль администратора, прежде чем проверять репозиторий."
+    }
+  ],
   "web.admin.plugins.hooks.plugins.repository.updateSelectProfile": [
     {
       "type": 0,
@@ -73777,16 +73851,138 @@
       "value": "Добавить репозиторий"
     }
   ],
+  "web.admin.plugins.repositories.addTitle": [
+    {
+      "type": 0,
+      "value": "Добавить репозиторий плагинов"
+    }
+  ],
+  "web.admin.plugins.repositories.authConfiguredBadge": [
+    {
+      "type": 0,
+      "value": "С аутентификацией"
+    }
+  ],
+  "web.admin.plugins.repositories.authHintCatalog": [
+    {
+      "type": 0,
+      "value": "Отправляется на хост репозитория в заголовке Authorization: Bearer."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintForgejoGitea": [
+    {
+      "type": 0,
+      "value": "Используйте токен доступа Forgejo или Gitea с областью read:repository."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGithub": [
+    {
+      "type": 0,
+      "value": "Используйте детализированный персональный токен доступа GitHub (fine-grained) с правом Contents: Read-only."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGitlab": [
+    {
+      "type": 0,
+      "value": "Используйте токен доступа проекта, группы или личный токен доступа GitLab с ролью Reporter и областью read_api (токены развёртывания (Deploy Tokens) не поддерживают Releases API)."
+    }
+  ],
+  "web.admin.plugins.repositories.authPasswordLabel": [
+    {
+      "type": 0,
+      "value": "Пароль или токен"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenHostChangedHint": [
+    {
+      "type": 0,
+      "value": "Хост репозитория изменился. Введите учётные данные заново, чтобы сохранить."
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenKeepPlaceholder": [
+    {
+      "type": 0,
+      "value": "Оставьте пустым, чтобы сохранить текущие учётные данные"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenLabel": [
+    {
+      "type": 0,
+      "value": "Токен доступа"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeBasic": [
+    {
+      "type": 0,
+      "value": "HTTP Basic"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeLabel": [
+    {
+      "type": 0,
+      "value": "Аутентификация"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeNone": [
+    {
+      "type": 0,
+      "value": "Нет (публичный)"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeToken": [
+    {
+      "type": 0,
+      "value": "Токен доступа"
+    }
+  ],
+  "web.admin.plugins.repositories.authUsernameLabel": [
+    {
+      "type": 0,
+      "value": "Имя пользователя"
+    }
+  ],
   "web.admin.plugins.repositories.description": [
     {
       "type": 0,
       "value": "Где Silo ищет плагины."
     }
   ],
+  "web.admin.plugins.repositories.dialogDescription": [
+    {
+      "type": 0,
+      "value": "Добавьте URL индекса каталога Silo или прямую ссылку на репозиторий плагина на GitHub, GitLab, Forgejo или Gitea, чтобы получать автоматические обновления."
+    }
+  ],
   "web.admin.plugins.repositories.disable": [
     {
       "type": 0,
       "value": "Отключить"
+    }
+  ],
+  "web.admin.plugins.repositories.edit": [
+    {
+      "type": 0,
+      "value": "Изменить"
+    }
+  ],
+  "web.admin.plugins.repositories.editNamed": [
+    {
+      "type": 0,
+      "value": "Изменить репозиторий «"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "»"
+    }
+  ],
+  "web.admin.plugins.repositories.editTitle": [
+    {
+      "type": 0,
+      "value": "Изменить репозиторий плагинов"
     }
   ],
   "web.admin.plugins.repositories.empty": [
@@ -73799,6 +73995,12 @@
     {
       "type": 0,
       "value": "Включить"
+    }
+  ],
+  "web.admin.plugins.repositories.forgeHint": [
+    {
+      "type": 0,
+      "value": "Silo читает релизы, содержащие исполняемые файлы для платформ (например, plugin-linux-amd64), checksums.txt и manifest.json (прикреплённый к релизу или лежащий в репозитории на теге релиза)."
     }
   ],
   "web.admin.plugins.repositories.heading": [
@@ -73835,10 +74037,58 @@
       "value": "name"
     }
   ],
+  "web.admin.plugins.repositories.sourceTypeCatalog": [
+    {
+      "type": 0,
+      "value": "Индекс каталога (JSON)"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeForgejo": [
+    {
+      "type": 0,
+      "value": "Репозиторий Forgejo"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitea": [
+    {
+      "type": 0,
+      "value": "Репозиторий Gitea"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGithub": [
+    {
+      "type": 0,
+      "value": "Репозиторий GitHub"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitlab": [
+    {
+      "type": 0,
+      "value": "Репозиторий GitLab"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeLabel": [
+    {
+      "type": 0,
+      "value": "Тип источника"
+    }
+  ],
   "web.admin.plugins.repositories.submit": [
     {
       "type": 0,
       "value": "Добавить"
+    }
+  ],
+  "web.admin.plugins.repositories.testConnection": [
+    {
+      "type": 0,
+      "value": "Проверить подключение"
+    }
+  ],
+  "web.admin.plugins.repositories.testingConnection": [
+    {
+      "type": 0,
+      "value": "Проверка…"
     }
   ],
   "web.admin.plugins.repositories.url": [
@@ -80957,6 +81207,12 @@
     {
       "type": 0,
       "value": "Подключите каждого ИИ-провайдера один раз, а затем назначьте провайдеров и модели для текста, распознавания речи и эмбеддингов ниже."
+    }
+  ],
+  "web.admin.settings.ai.page.loadError": [
+    {
+      "type": 0,
+      "value": "Не удалось загрузить настройки ИИ. Повторите попытку, прежде чем вносить изменения."
     }
   ],
   "web.admin.settings.ai.page.loading": [
@@ -89761,18 +90017,6 @@
     {
       "type": 0,
       "value": "Экспериментально. Сразу формирует полный плейлист копирования видео по ключевым кадрам вместо его пополнения во время воспроизведения. Помогает избежать зависаний Safari посреди воспроизведения; при перемотке далеко вперёд копирование начинается заново с этого места."
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTS": [
-    {
-      "type": 0,
-      "value": "Полные плейлисты для скопированного видео в MPEG-TS"
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTSDescription": [
-    {
-      "type": 0,
-      "value": "Экспериментальная функция. То же самое для видео, которое Silo копирует в MPEG-TS — формат, который воспроизводит приложение Roku. Тогда Roku начинает воспроизведение с самого начала, а не с отметки в несколько секунд."
     }
   ],
   "web.admin.settings.playback.transcoding.dir": [
@@ -137401,6 +137645,12 @@
       "value": "Удалить из списка просмотра"
     }
   ],
+  "web.detail.actions.reportIssue": [
+    {
+      "type": 0,
+      "value": "Сообщить о проблеме"
+    }
+  ],
   "web.detail.actions.requestSeasons": [
     {
       "type": 0,
@@ -150446,6 +150696,12 @@
       "value": "Отправить комментарий"
     }
   ],
+  "web.issues.detail.commentSharedWithTracker": [
+    {
+      "type": 0,
+      "value": "Комментарии также отправляются в трекер задач, которым пользуются администраторы вашего сервера."
+    }
+  ],
   "web.issues.detail.dismissedAt": [
     {
       "type": 0,
@@ -150783,7 +151039,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "Сообщите администраторам, что не так. Другие пользователи этого сервера не увидят ваше сообщение."
+      "value": "Ваше сообщение увидите только вы и администраторы."
     }
   ],
   "web.issues.report.descriptionChannels": [
@@ -150795,7 +151051,7 @@
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
-      "value": "Сообщите администраторам, что не так. Другие пользователи этого сервера не увидят ваше сообщение. Оно также будет отправлено вместе с вашим именем в систему отслеживания проблем, которую используют администраторы."
+      "value": "В Silo ваше сообщение увидите только вы и администраторы. Оно также будет отправлено вместе с вашим именем в систему отслеживания проблем, которую используют администраторы."
     }
   ],
   "web.issues.report.descriptionTrackerAndChannels": [
@@ -150875,7 +151131,7 @@
   "web.issues.report.playbackIncluded": [
     {
       "type": 0,
-      "value": "Администраторам будут отправлены сведения о воспроизведении (версия и отметка времени)."
+      "value": "Будут приложены сведения о воспроизведении (версия и отметка времени)."
     }
   ],
   "web.issues.report.send": [
@@ -150926,6 +151182,12 @@
     {
       "type": 0,
       "value": "Сообщить о проблеме"
+    }
+  ],
+  "web.issues.report.titleIncluded": [
+    {
+      "type": 0,
+      "value": "Будут приложены сведения об этом контенте."
     }
   ],
   "web.issues.report.versionLabel": [

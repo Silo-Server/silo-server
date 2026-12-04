@@ -50559,6 +50559,30 @@
       "value": "Filtrerat på en titel"
     }
   ],
+  "web.admin.issues.relay.canceled": [
+    {
+      "type": 0,
+      "value": "Inte skickad till ärendesystemet"
+    }
+  ],
+  "web.admin.issues.relay.failed": [
+    {
+      "type": 0,
+      "value": "Inte bekräftad av ärendesystemet"
+    }
+  ],
+  "web.admin.issues.relay.pending": [
+    {
+      "type": 0,
+      "value": "Skickas till ärendesystemet"
+    }
+  ],
+  "web.admin.issues.relay.sent": [
+    {
+      "type": 0,
+      "value": "Skickad till ärendesystemet"
+    }
+  ],
   "web.admin.issues.reply.everyone": [
     {
       "type": 0,
@@ -51513,6 +51537,20 @@
       "value": "Sparad"
     }
   ],
+  "web.admin.issues.trackers.editor.categoriesNote": [
+    {
+      "type": 0,
+      "value": "Det här ärendesystemet tar emot problem inom "
+    },
+    {
+      "type": 1,
+      "value": "categories"
+    },
+    {
+      "type": 0,
+      "value": ". Andra problem stannar kvar på den här servern."
+    }
+  ],
   "web.admin.issues.trackers.editor.description": [
     {
       "type": 0,
@@ -51581,6 +51619,18 @@
       "value": "Namn"
     }
   ],
+  "web.admin.issues.trackers.editor.relayComments": [
+    {
+      "type": 0,
+      "value": "Dela kommentarer med ärendesystemet"
+    }
+  ],
+  "web.admin.issues.trackers.editor.relayCommentsDescription": [
+    {
+      "type": 0,
+      "value": "Skicka även anmälarnas kommentarer till ärendesystemet, texten i anmälningar som läggs till ett problem som redan finns där och dina svar till alla anmälare. Svar till en enskild anmälare stannar här. Anmälarna får veta vart det de skriver skickas."
+    }
+  ],
   "web.admin.issues.trackers.editor.requestServer": [
     {
       "type": 0,
@@ -51615,6 +51665,18 @@
     {
       "type": 0,
       "value": "Sparar…"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessages": [
+    {
+      "type": 0,
+      "value": "Visa ärendesystemets meddelanden för anmälarna"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessagesDescription": [
+    {
+      "type": 0,
+      "value": "Anmälarna ser de meddelanden som ärendesystemet har skrivit till dem, som ett svar från administratörerna. Du ser alltid alla meddelanden."
     }
   ],
   "web.admin.issues.trackers.editor.url": [
@@ -59104,6 +59166,18 @@
       "value": "Arkivet har tagits bort"
     }
   ],
+  "web.admin.plugins.hooks.plugins.repository.testFailed": [
+    {
+      "type": 0,
+      "value": "Det gick inte att testa anslutningen till arkivet."
+    }
+  ],
+  "web.admin.plugins.hooks.plugins.repository.testSelectProfile": [
+    {
+      "type": 0,
+      "value": "Välj en administratörsprofil innan du testar ett arkiv."
+    }
+  ],
   "web.admin.plugins.hooks.plugins.repository.updateSelectProfile": [
     {
       "type": 0,
@@ -59604,16 +59678,134 @@
       "value": "Lägg till arkiv"
     }
   ],
+  "web.admin.plugins.repositories.addTitle": [
+    {
+      "type": 0,
+      "value": "Lägg till plugin-arkiv"
+    }
+  ],
+  "web.admin.plugins.repositories.authConfiguredBadge": [
+    {
+      "type": 0,
+      "value": "Autentiserat"
+    }
+  ],
+  "web.admin.plugins.repositories.authHintCatalog": [
+    {
+      "type": 0,
+      "value": "Skickas som en Authorization: Bearer-header till arkivets värd."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintForgejoGitea": [
+    {
+      "type": 0,
+      "value": "Använd en åtkomsttoken för Forgejo eller Gitea med omfånget read:repository."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGithub": [
+    {
+      "type": 0,
+      "value": "Använd en detaljerad personlig åtkomsttoken (fine-grained) för GitHub med behörigheten Contents: Read-only."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGitlab": [
+    {
+      "type": 0,
+      "value": "Använd en Project-, Group- eller Personal Access Token för GitLab med rollen Reporter och omfånget read_api (Deploy Tokens stöder inte Releases API:et)."
+    }
+  ],
+  "web.admin.plugins.repositories.authPasswordLabel": [
+    {
+      "type": 0,
+      "value": "Lösenord eller token"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenHostChangedHint": [
+    {
+      "type": 0,
+      "value": "Arkivets värd har ändrats. Ange autentiseringsuppgiften igen för att spara."
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenKeepPlaceholder": [
+    {
+      "type": 0,
+      "value": "Lämna tomt för att behålla sparad autentiseringsuppgift"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenLabel": [
+    {
+      "type": 0,
+      "value": "Åtkomsttoken"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeBasic": [
+    {
+      "type": 0,
+      "value": "HTTP Basic"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeLabel": [
+    {
+      "type": 0,
+      "value": "Autentisering"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeNone": [
+    {
+      "type": 0,
+      "value": "Ingen (offentligt)"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeToken": [
+    {
+      "type": 0,
+      "value": "Åtkomsttoken"
+    }
+  ],
+  "web.admin.plugins.repositories.authUsernameLabel": [
+    {
+      "type": 0,
+      "value": "Användarnamn"
+    }
+  ],
   "web.admin.plugins.repositories.description": [
     {
       "type": 0,
       "value": "Där Silo hittar plugins."
     }
   ],
+  "web.admin.plugins.repositories.dialogDescription": [
+    {
+      "type": 0,
+      "value": "Lägg till en URL till ett Silo-katalogindex eller ett direkt plugin-arkiv på GitHub, GitLab, Forgejo eller Gitea för automatiska uppdateringar."
+    }
+  ],
   "web.admin.plugins.repositories.disable": [
     {
       "type": 0,
       "value": "Inaktivera"
+    }
+  ],
+  "web.admin.plugins.repositories.edit": [
+    {
+      "type": 0,
+      "value": "Redigera"
+    }
+  ],
+  "web.admin.plugins.repositories.editNamed": [
+    {
+      "type": 0,
+      "value": "Redigera "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.plugins.repositories.editTitle": [
+    {
+      "type": 0,
+      "value": "Redigera plugin-arkiv"
     }
   ],
   "web.admin.plugins.repositories.empty": [
@@ -59626,6 +59818,12 @@
     {
       "type": 0,
       "value": "Aktivera"
+    }
+  ],
+  "web.admin.plugins.repositories.forgeHint": [
+    {
+      "type": 0,
+      "value": "Silo läser releaser som innehåller plattformsbinärer (till exempel plugin-linux-amd64), checksums.txt och manifest.json (bifogad till releasen eller i arkivet vid releasens tagg)."
     }
   ],
   "web.admin.plugins.repositories.heading": [
@@ -59662,10 +59860,58 @@
       "value": "name"
     }
   ],
+  "web.admin.plugins.repositories.sourceTypeCatalog": [
+    {
+      "type": 0,
+      "value": "Katalogindex (JSON)"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeForgejo": [
+    {
+      "type": 0,
+      "value": "Forgejo-arkiv"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitea": [
+    {
+      "type": 0,
+      "value": "Gitea-arkiv"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGithub": [
+    {
+      "type": 0,
+      "value": "GitHub-arkiv"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitlab": [
+    {
+      "type": 0,
+      "value": "GitLab-arkiv"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeLabel": [
+    {
+      "type": 0,
+      "value": "Källtyp"
+    }
+  ],
   "web.admin.plugins.repositories.submit": [
     {
       "type": 0,
       "value": "Lägg till"
+    }
+  ],
+  "web.admin.plugins.repositories.testConnection": [
+    {
+      "type": 0,
+      "value": "Testa anslutning"
+    }
+  ],
+  "web.admin.plugins.repositories.testingConnection": [
+    {
+      "type": 0,
+      "value": "Testar…"
     }
   ],
   "web.admin.plugins.repositories.url": [
@@ -65386,6 +65632,12 @@
     {
       "type": 0,
       "value": "Anslut varje AI-leverantör en gång och tilldela sedan leverantörer och modeller för text, tal till text och embeddings nedan."
+    }
+  ],
+  "web.admin.settings.ai.page.loadError": [
+    {
+      "type": 0,
+      "value": "Det gick inte att läsa in AI-inställningarna. Försök igen innan du gör ändringar."
     }
   ],
   "web.admin.settings.ai.page.loading": [
@@ -73808,18 +74060,6 @@
     {
       "type": 0,
       "value": "Experimentellt. Bygger hela spellistan för videokopiering i förväg utifrån nyckelbildrutor i stället för att låta den växa under uppspelning. Motverkar att Safari fryser mitt i uppspelningen; om du spolar långt framåt startar kopieringen om därifrån."
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTS": [
-    {
-      "type": 0,
-      "value": "Fullständiga spellistor för kopierad video i MPEG-TS"
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTSDescription": [
-    {
-      "type": 0,
-      "value": "Experimentell. Samma sak för video som Silo kopierar till MPEG-TS, som Roku-appen spelar upp. Roku startar då från början i stället för flera sekunder in."
     }
   ],
   "web.admin.settings.playback.transcoding.dir": [
@@ -115121,6 +115361,12 @@
       "value": "Ta bort från bevakningslista"
     }
   ],
+  "web.detail.actions.reportIssue": [
+    {
+      "type": 0,
+      "value": "Rapportera ett problem"
+    }
+  ],
   "web.detail.actions.requestSeasons": [
     {
       "type": 0,
@@ -126500,6 +126746,12 @@
       "value": "Skicka kommentar"
     }
   ],
+  "web.issues.detail.commentSharedWithTracker": [
+    {
+      "type": 0,
+      "value": "Kommentarer skickas även till det ärendesystem som administratörerna för din server använder."
+    }
+  ],
   "web.issues.detail.dismissedAt": [
     {
       "type": 0,
@@ -126837,7 +127089,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "Berätta för administratörerna vad som är fel. Andra på den här servern ser det inte."
+      "value": "Endast du och administratörerna kan se din rapport."
     }
   ],
   "web.issues.report.descriptionChannels": [
@@ -126849,7 +127101,7 @@
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
-      "value": "Berätta för administratörerna vad som är fel. Andra på den här servern ser det inte. Det skickas också, med ditt namn, till det ärendesystem som administratörerna använder."
+      "value": "Endast du och administratörerna kan se din rapport i Silo. Den skickas också, med ditt namn, till det ärendesystem som administratörerna använder."
     }
   ],
   "web.issues.report.descriptionTrackerAndChannels": [
@@ -126929,7 +127181,7 @@
   "web.issues.report.playbackIncluded": [
     {
       "type": 0,
-      "value": "Uppspelningsinformation (version och tidpunkt) skickas med till administratörerna."
+      "value": "Uppspelningsinformation (version och tidpunkt) skickas med."
     }
   ],
   "web.issues.report.send": [
@@ -126980,6 +127232,12 @@
     {
       "type": 0,
       "value": "Rapportera ett problem"
+    }
+  ],
+  "web.issues.report.titleIncluded": [
+    {
+      "type": 0,
+      "value": "Information om den här titeln skickas med."
     }
   ],
   "web.issues.report.versionLabel": [

@@ -62422,6 +62422,30 @@
       "value": "Filtrirano na en naslov"
     }
   ],
+  "web.admin.issues.relay.canceled": [
+    {
+      "type": 0,
+      "value": "Ni poslano v sledilnik"
+    }
+  ],
+  "web.admin.issues.relay.failed": [
+    {
+      "type": 0,
+      "value": "Sledilnik ni potrdil"
+    }
+  ],
+  "web.admin.issues.relay.pending": [
+    {
+      "type": 0,
+      "value": "Pošiljanje v sledilnik …"
+    }
+  ],
+  "web.admin.issues.relay.sent": [
+    {
+      "type": 0,
+      "value": "Poslano v sledilnik"
+    }
+  ],
   "web.admin.issues.reply.everyone": [
     {
       "type": 0,
@@ -63554,6 +63578,20 @@
       "value": "Shranjeno"
     }
   ],
+  "web.admin.issues.trackers.editor.categoriesNote": [
+    {
+      "type": 0,
+      "value": "Ta sledilnik sprejema težave iz kategorij: "
+    },
+    {
+      "type": 1,
+      "value": "categories"
+    },
+    {
+      "type": 0,
+      "value": ". Druge težave ostanejo na tem strežniku."
+    }
+  ],
   "web.admin.issues.trackers.editor.description": [
     {
       "type": 0,
@@ -63622,6 +63660,18 @@
       "value": "Ime"
     }
   ],
+  "web.admin.issues.trackers.editor.relayComments": [
+    {
+      "type": 0,
+      "value": "Deli komentarje s sledilnikom"
+    }
+  ],
+  "web.admin.issues.trackers.editor.relayCommentsDescription": [
+    {
+      "type": 0,
+      "value": "Sledilniku pošljite tudi komentarje prijaviteljev, besedilo prijav, ki se pridružijo težavi, ki jo sledilnik že ima, in vaše odgovore, namenjene vsem prijaviteljem. Odgovori, namenjeni enemu prijavitelju, ostanejo tukaj. Prijavitelji so obveščeni, kam pišejo."
+    }
+  ],
   "web.admin.issues.trackers.editor.requestServer": [
     {
       "type": 0,
@@ -63656,6 +63706,18 @@
     {
       "type": 0,
       "value": "Shranjevanje …"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessages": [
+    {
+      "type": 0,
+      "value": "Prikaži sporočila sledilnika prijaviteljem"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessagesDescription": [
+    {
+      "type": 0,
+      "value": "Prijavitelji vidijo sporočila, ki jih je sledilnik napisal zanje, kot odgovor skrbnikov. Vi vedno vidite vsa sporočila."
     }
   ],
   "web.admin.issues.trackers.editor.url": [
@@ -72327,6 +72389,18 @@
       "value": "Repozitorij je odstranjen"
     }
   ],
+  "web.admin.plugins.hooks.plugins.repository.testFailed": [
+    {
+      "type": 0,
+      "value": "Povezave z repozitorijem ni bilo mogoče preizkusiti."
+    }
+  ],
+  "web.admin.plugins.hooks.plugins.repository.testSelectProfile": [
+    {
+      "type": 0,
+      "value": "Pred preizkušanjem repozitorija izberite skrbniški profil."
+    }
+  ],
   "web.admin.plugins.hooks.plugins.repository.updateSelectProfile": [
     {
       "type": 0,
@@ -72891,16 +72965,134 @@
       "value": "Dodaj repozitorij"
     }
   ],
+  "web.admin.plugins.repositories.addTitle": [
+    {
+      "type": 0,
+      "value": "Dodaj repozitorij vtičnikov"
+    }
+  ],
+  "web.admin.plugins.repositories.authConfiguredBadge": [
+    {
+      "type": 0,
+      "value": "Preverjeno"
+    }
+  ],
+  "web.admin.plugins.repositories.authHintCatalog": [
+    {
+      "type": 0,
+      "value": "Pošlje se gostitelju repozitorija kot glava Authorization: Bearer."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintForgejoGitea": [
+    {
+      "type": 0,
+      "value": "Uporabite dostopni žeton Forgejo ali Gitea z obsegom read:repository."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGithub": [
+    {
+      "type": 0,
+      "value": "Uporabite natančno nastavljen osebni dostopni žeton GitHub z dostopom Contents: Read-only."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGitlab": [
+    {
+      "type": 0,
+      "value": "Uporabite projektni, skupinski ali osebni dostopni žeton GitLab z vlogo Reporter in obsegom read_api (žetoni Deploy Tokens ne podpirajo vmesnika Releases API)."
+    }
+  ],
+  "web.admin.plugins.repositories.authPasswordLabel": [
+    {
+      "type": 0,
+      "value": "Geslo ali žeton"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenHostChangedHint": [
+    {
+      "type": 0,
+      "value": "Gostitelj repozitorija se je spremenil. Za shranjevanje znova vnesite poverilnico."
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenKeepPlaceholder": [
+    {
+      "type": 0,
+      "value": "Pustite prazno, da obdržite shranjeno poverilnico"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenLabel": [
+    {
+      "type": 0,
+      "value": "Dostopni žeton"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeBasic": [
+    {
+      "type": 0,
+      "value": "HTTP Basic"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeLabel": [
+    {
+      "type": 0,
+      "value": "Preverjanje pristnosti"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeNone": [
+    {
+      "type": 0,
+      "value": "Brez (javno)"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeToken": [
+    {
+      "type": 0,
+      "value": "Dostopni žeton"
+    }
+  ],
+  "web.admin.plugins.repositories.authUsernameLabel": [
+    {
+      "type": 0,
+      "value": "Uporabniško ime"
+    }
+  ],
   "web.admin.plugins.repositories.description": [
     {
       "type": 0,
       "value": "Kje Silo najde vtičnike."
     }
   ],
+  "web.admin.plugins.repositories.dialogDescription": [
+    {
+      "type": 0,
+      "value": "Za samodejne posodobitve dodajte URL kazala kataloga Silo ali neposredni repozitorij vtičnikov GitHub, GitLab, Forgejo ali Gitea."
+    }
+  ],
   "web.admin.plugins.repositories.disable": [
     {
       "type": 0,
       "value": "Onemogoči"
+    }
+  ],
+  "web.admin.plugins.repositories.edit": [
+    {
+      "type": 0,
+      "value": "Uredi"
+    }
+  ],
+  "web.admin.plugins.repositories.editNamed": [
+    {
+      "type": 0,
+      "value": "Uredi repozitorij "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.plugins.repositories.editTitle": [
+    {
+      "type": 0,
+      "value": "Uredi repozitorij vtičnikov"
     }
   ],
   "web.admin.plugins.repositories.empty": [
@@ -72913,6 +73105,12 @@
     {
       "type": 0,
       "value": "Omogoči"
+    }
+  ],
+  "web.admin.plugins.repositories.forgeHint": [
+    {
+      "type": 0,
+      "value": "Silo bere izdaje, ki vsebujejo binarne datoteke za platforme (na primer plugin-linux-amd64), checksums.txt in manifest.json (priložen izdaji ali v repozitoriju pri oznaki izdaje)."
     }
   ],
   "web.admin.plugins.repositories.heading": [
@@ -72949,10 +73147,58 @@
       "value": "name"
     }
   ],
+  "web.admin.plugins.repositories.sourceTypeCatalog": [
+    {
+      "type": 0,
+      "value": "Kazalo kataloga (JSON)"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeForgejo": [
+    {
+      "type": 0,
+      "value": "Repozitorij Forgejo"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitea": [
+    {
+      "type": 0,
+      "value": "Repozitorij Gitea"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGithub": [
+    {
+      "type": 0,
+      "value": "Repozitorij GitHub"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitlab": [
+    {
+      "type": 0,
+      "value": "Repozitorij GitLab"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeLabel": [
+    {
+      "type": 0,
+      "value": "Vrsta vira"
+    }
+  ],
   "web.admin.plugins.repositories.submit": [
     {
       "type": 0,
       "value": "Dodaj"
+    }
+  ],
+  "web.admin.plugins.repositories.testConnection": [
+    {
+      "type": 0,
+      "value": "Preizkusi povezavo"
+    }
+  ],
+  "web.admin.plugins.repositories.testingConnection": [
+    {
+      "type": 0,
+      "value": "Preizkušanje …"
     }
   ],
   "web.admin.plugins.repositories.url": [
@@ -79943,6 +80189,12 @@
     {
       "type": 0,
       "value": "Vsakega ponudnika UI povežite enkrat, nato spodaj dodelite ponudnike in modele za besedilo, pretvorbo govora v besedilo in vdelave."
+    }
+  ],
+  "web.admin.settings.ai.page.loadError": [
+    {
+      "type": 0,
+      "value": "Nastavitev UI ni bilo mogoče naložiti. Pred urejanjem poskusite znova."
     }
   ],
   "web.admin.settings.ai.page.loading": [
@@ -88755,18 +89007,6 @@
     {
       "type": 0,
       "value": "Poskusno. Že vnaprej sestavi celoten seznam predvajanja za kopiranje videa na podlagi ključnih sličic, namesto da bi ga dopolnjeval med predvajanjem. Pomaga preprečiti zamrzovanje brskalnika Safari sredi predvajanja; previjanje daleč naprej znova začne kopiranje od tam."
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTS": [
-    {
-      "type": 0,
-      "value": "Popolni seznami predvajanja za kopirani video v MPEG-TS"
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTSDescription": [
-    {
-      "type": 0,
-      "value": "Eksperimentalno. Enako velja za video, ki ga Silo kopira v format MPEG-TS, ki ga predvaja aplikacija Roku. Roku nato začne predvajanje na začetku namesto nekaj sekund pozneje."
     }
   ],
   "web.admin.settings.playback.transcoding.dir": [
@@ -136221,6 +136461,12 @@
       "value": "Odstrani s seznama za ogled"
     }
   ],
+  "web.detail.actions.reportIssue": [
+    {
+      "type": 0,
+      "value": "Prijavi težavo"
+    }
+  ],
   "web.detail.actions.requestSeasons": [
     {
       "type": 0,
@@ -149108,6 +149354,12 @@
       "value": "Pošlji komentar"
     }
   ],
+  "web.issues.detail.commentSharedWithTracker": [
+    {
+      "type": 0,
+      "value": "Komentarji se pošiljajo tudi v sledilnik težav, ki ga uporabljajo skrbniki vašega strežnika."
+    }
+  ],
   "web.issues.detail.dismissedAt": [
     {
       "type": 0,
@@ -149445,7 +149697,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "Sporočite skrbnikom, kaj je narobe. Drugi uporabniki na tem strežniku je ne vidijo."
+      "value": "Vašo prijavo lahko vidite samo vi in skrbniki."
     }
   ],
   "web.issues.report.descriptionChannels": [
@@ -149457,7 +149709,7 @@
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
-      "value": "Sporočite skrbnikom, kaj je narobe. Drugi uporabniki na tem strežniku je ne vidijo. Skupaj z vašim imenom se pošlje tudi v sistem za sledenje težavam, ki ga uporabljajo skrbniki."
+      "value": "Vašo prijavo lahko v aplikaciji Silo vidite samo vi in skrbniki. Skupaj z vašim imenom se pošlje tudi v sistem za sledenje težavam, ki ga uporabljajo skrbniki."
     }
   ],
   "web.issues.report.descriptionTrackerAndChannels": [
@@ -149537,7 +149789,7 @@
   "web.issues.report.playbackIncluded": [
     {
       "type": 0,
-      "value": "Podrobnosti predvajanja (različica in časovni žig) so priložene za skrbnike."
+      "value": "Podrobnosti predvajanja (različica in časovni žig) so priložene."
     }
   ],
   "web.issues.report.send": [
@@ -149588,6 +149840,12 @@
     {
       "type": 0,
       "value": "Prijavi težavo"
+    }
+  ],
+  "web.issues.report.titleIncluded": [
+    {
+      "type": 0,
+      "value": "Podrobnosti o tem naslovu so priložene."
     }
   ],
   "web.issues.report.versionLabel": [
