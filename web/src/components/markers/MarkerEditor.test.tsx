@@ -4,7 +4,7 @@
  * plays, and loads and saves the file of the version the admin picks.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -199,6 +199,35 @@ describe("MarkerEditor", () => {
     expect(v2Recorder.writes()[0]?.body).toEqual({
       credits: { start_seconds: 90, end_seconds: 110 },
     });
+  });
+
+  it("hands a version's manual markers back to automatic detection", async () => {
+    answerMarkers();
+    v2Recorder.answer("POST /api/v2/markers/files/{file_id}/reset", fileMarkers("2", null));
+    renderEditor({ versions: [sd, hd], defaultFileId: hd.file_id });
+
+    await userEvent.click(await screen.findByRole("button", { name: "Use automatic markers" }));
+    await userEvent.click(
+      within(await screen.findByRole("alertdialog")).getByRole("button", {
+        name: "Use automatic markers",
+      }),
+    );
+
+    await waitFor(() => expect(v2Recorder.writes()).toHaveLength(1));
+    expect(v2Recorder.writes()[0]).toMatchObject({
+      operation: "POST /api/v2/markers/files/{file_id}/reset",
+      path: expect.stringMatching(/\/2\/reset$/),
+    });
+    expect(toast.success).toHaveBeenCalled();
+  });
+
+  it("offers automatic markers only when a marker was set or removed by hand", async () => {
+    answerMarkers();
+    v2Recorder.answer("GET /api/v2/markers/files/{file_id}", fileMarkers("2", null));
+    renderEditor({ versions: [hd], defaultFileId: hd.file_id });
+
+    expect(await screen.findByLabelText("Intro start")).toHaveValue("");
+    expect(screen.queryByRole("button", { name: "Use automatic markers" })).toBeNull();
   });
 
   it("starts on the part the title page resumes", async () => {

@@ -7,6 +7,7 @@ import {
   getFileMarkers,
   getItemMarkerHistory,
   getItemMarkers,
+  resetFileMarkers,
   setFileMarkers,
   setItemMarkers,
 } from "@/api/v2/markers";
@@ -77,6 +78,28 @@ export function useSetFileMarkers(itemId: string) {
     onError: (error: unknown) => {
       toast.error(
         error instanceof Error ? error.message : t("web.common.toast.markers.saveFailed"),
+      );
+    },
+  });
+}
+
+/**
+ * Hands one file's manually set or removed markers back to automatic
+ * detection. The server then refreshes the item's markers in the background.
+ */
+export function useResetFileMarkers(itemId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (fileId: number) => resetFileMarkers(fileId),
+    onSuccess: (data) => {
+      toast.success(t("web.common.toast.markers.reset"));
+      queryClient.setQueryData(itemKeys.fileMarkers(itemId, data.file_id), data);
+      void queryClient.invalidateQueries({ queryKey: itemKeys.markers(itemId), exact: true });
+      invalidateItemMarkerViews(queryClient, itemId);
+    },
+    onError: (error: unknown) => {
+      toast.error(
+        error instanceof Error ? error.message : t("web.common.toast.markers.resetFailed"),
       );
     },
   });

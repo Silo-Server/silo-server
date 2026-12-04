@@ -12923,6 +12923,26 @@
       "body_file": "mark_watched_profile_header_required.json"
     },
     {
+      "name": "marker_capabilities",
+      "operation_id": "getMarkerCapabilities",
+      "scenario": "Marker capabilities report that manual marker kinds can be reset to automatic.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/markers/capabilities",
+        "headers": {
+          "Authorization": "Bearer tok-member"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "private, no-cache",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/MarkerCapabilities",
+      "body_file": "marker_capabilities.json"
+    },
+    {
       "name": "network_access_capabilities_ok",
       "operation_id": "getNetworkAccessCapabilities",
       "scenario": "An authenticated account lists the installed overlay-network providers read from plugin manifests.",
@@ -14990,6 +15010,47 @@
       "response_media_type": "application/json",
       "schema": "#/components/schemas/FeatureStatus",
       "body_file": "request_status_ok.json"
+    },
+    {
+      "name": "reset_file_markers_ok",
+      "operation_id": "resetFileMarkers",
+      "scenario": "Synthetic marker projection; the selected kinds lose their manual markers and deletions, and the response is the file's markers right after the reset.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/markers/files/5/reset",
+        "headers": {
+          "Authorization": "Bearer tok-admin"
+        },
+        "body": "{\"segments\":[\"intro\",\"credits\"]}"
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/FileMarkers",
+      "body_file": "reset_file_markers_ok.json"
+    },
+    {
+      "name": "reset_file_markers_permission_denied",
+      "operation_id": "resetFileMarkers",
+      "scenario": "An account without marker-edit permission cannot reset markers to automatic.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/markers/files/5/reset",
+        "headers": {
+          "Authorization": "Bearer tok-member"
+        }
+      },
+      "expected_status": 403,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "reset_file_markers_permission_denied.json"
     },
     {
       "name": "resolve_effective_settings_authentication_required",

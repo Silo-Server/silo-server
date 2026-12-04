@@ -743,6 +743,9 @@ results, without a continuation cursor. An unconfigured audit reader returns
 an empty array. File selection retains catalog access authorization; item
 selection includes every file version under the existing administrator scope.
 
+Each entry's `action` is `set` for a manual marker, `clear` for a manual
+deletion, or `reset` for a kind handed back to automatic sources.
+
 Audit, file, account and API-key IDs are opaque strings. Timestamps are canonical
 UTC instants. Before/after snapshots use `start_seconds` and `end_seconds`; an
 absent snapshot means no marker existed on that side of the edit. Existing admin

@@ -30,7 +30,7 @@ type AdminMarkerEdit struct {
 	MediaTitle           *string        `json:"media_title,omitempty"`
 	FilePath             *string        `json:"file_path,omitempty"`
 	Segment              string         `json:"segment" enum:"intro,credits,recap,preview"`
-	Action               string         `json:"action" enum:"set,clear"`
+	Action               string         `json:"action" enum:"set,clear,reset" doc:"set saved a manual marker, clear saved a manual deletion, and reset handed the kind back to automatic sources"`
 	Before               *MarkerSegment `json:"before,omitempty" doc:"Absent when no prior marker existed."`
 	After                *MarkerSegment `json:"after,omitempty" doc:"Absent when the marker was cleared."`
 	UserID               *ID            `json:"user_id,omitempty"`

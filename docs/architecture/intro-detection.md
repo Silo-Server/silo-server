@@ -320,6 +320,11 @@ chapter rule lets a chapter replace it, and lazy playback does not ask local
 analysis for the kind. Playback, jellycompat, and the APIs read bounds, so a
 tombstone is no marker to clients, as a manual clear is.
 
+Manual provenance, a manual marker or a manual clear, ends only with another
+manual write or a reset (`FileRepository.ResetManualMarkers`), which blanks the
+kind's bounds and provenance so every automatic writer may fill it again. The
+markers API queues a refresh of the item after a reset that changed a kind.
+
 ## Versions and caches
 
 - `AlgorithmVersion` and `Config.ConfigHash` key the fingerprint cache.

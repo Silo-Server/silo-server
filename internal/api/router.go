@@ -2070,6 +2070,9 @@ func newChiRouter(deps Dependencies) chi.Router {
 			markersHandler.MarkerPopulation = deps.MarkerPopulation
 		}
 		markersHandler.AuditHistory = deps.FileRepo
+		if adminIntroHandler != nil {
+			markersHandler.Refresher = adminIntroHandler
+		}
 		if itemRepo != nil {
 			markersHandler.Authorizer = &handlers.MediaFileAuthorizer{
 				FileResolver:  deps.FileRepo,

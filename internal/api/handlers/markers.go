@@ -29,6 +29,13 @@ type MarkerFileResolver interface {
 type ManualMarkerWriter interface {
 	UpsertMarkers(ctx context.Context, fileID int, update scanner.MarkerUpdate) (bool, error)
 	UpsertAndClearMarkers(ctx context.Context, fileID int, update scanner.MarkerUpdate, clearSegments []string) (bool, error)
+	ResetManualMarkers(ctx context.Context, fileID int, segments []string) ([]string, error)
+}
+
+// MarkerRefresher queues a refresh of an item's markers from the sources
+// marker settings enable (satisfied by *AdminIntroHandler).
+type MarkerRefresher interface {
+	RefreshEpisodeMarkers(ctx context.Context, itemID, action string) (string, error)
 }
 
 // MarkerContributor submits a file's eligible markers to enabled providers.
@@ -62,6 +69,9 @@ type MarkersHandler struct {
 	MarkerPopulation MarkerPopulationService
 	MarkerImageURLs  artworkurl.Resolver
 	ThumbnailQueuer  catalog.ChapterThumbnailQueuer
+	// Refresher, when set, refills the kinds a reset hands back to
+	// automatic sources.
+	Refresher MarkerRefresher
 	// Authorizer enforces per-item access on file lookups so a viewer can only
 	// edit markers for content they can actually watch. When nil (tests) the
 	// handler falls back to an unchecked lookup.

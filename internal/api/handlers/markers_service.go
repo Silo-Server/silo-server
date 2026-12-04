@@ -246,3 +246,74 @@ func (h *MarkersHandler) ensureMarkerEditable(ctx context.Context, file *models.
 	}
 	return nil
 }
+
+// markerRefreshAction is the RefreshEpisodeMarkers action a reset queues:
+// the item's configured sources, online and local.
+const markerRefreshAction = "refresh-v2"
+
+// ResetMarkers hands the file's manual marker kinds in segments (every kind
+// when empty) back to automatic sources: a manual marker or a manual deletion
+// of a selected kind is removed, and other kinds keep their markers. When a
+// kind was reset it tells active playback and queues a refresh of the file's
+// item from its sources, which fill the kinds as for a file nobody edited.
+// The reset is not contributed to providers.
+func (h *MarkersHandler) ResetMarkers(ctx context.Context, access catalog.AccessFilter, fileID int, segments []string) (FileMarkersView, error) {
+	file, err := h.resolveMarkerTarget(ctx, access, MarkerTarget{FileID: fileID})
+	if err != nil {
+		return FileMarkersView{}, err
+	}
+	if err := h.ensureMarkerEditable(ctx, file); err != nil {
+		return FileMarkersView{}, err
+	}
+	if h.Writer == nil {
+		return FileMarkersView{}, apiError(http.StatusServiceUnavailable, "unavailable", "Marker writing is not configured")
+	}
+	for _, segment := range segments {
+		if !isMarkerSegment(segment) {
+			return FileMarkersView{}, apiError(http.StatusBadRequest, "bad_request", "Unknown marker segment")
+		}
+	}
+	reset, err := h.Writer.ResetManualMarkers(ctx, file.ID, segments)
+	if err != nil {
+		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			return FileMarkersView{}, err
+		}
+		h.logger.ErrorContext(ctx, "markers: reset failed", "file_id", file.ID, "error", err)
+		return FileMarkersView{}, apiError(http.StatusInternalServerError, "internal_error", "Failed to reset markers")
+	}
+	refreshed, err := h.reloadAndNotify(ctx, file.ID)
+	if err != nil {
+		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			return FileMarkersView{}, err
+		}
+		h.logger.ErrorContext(ctx, "markers: reload after reset failed", "file_id", file.ID, "error", err)
+		return FileMarkersView{}, apiError(http.StatusInternalServerError, "internal_error", "Markers reset but failed to reload")
+	}
+	if len(reset) > 0 {
+		h.refreshAfterReset(ctx, refreshed, reset)
+	}
+	return h.fileMarkersView(ctx, populateFileMarkers(ctx, h.MarkerPopulation, refreshed)), nil
+}
+
+// refreshAfterReset queues a refresh of file's item so automatic sources
+// fill the kinds a reset returned to them. The reset stands when no refresh
+// can run, for example with marker detection off; scheduled detection and
+// later refreshes fill the kinds then.
+func (h *MarkersHandler) refreshAfterReset(ctx context.Context, file *models.MediaFile, kinds []string) {
+	if h.Refresher == nil {
+		return
+	}
+	itemID := file.EpisodeID
+	if itemID == "" {
+		itemID = file.ContentID
+	}
+	if itemID == "" {
+		return
+	}
+	status, err := h.Refresher.RefreshEpisodeMarkers(ctx, itemID, markerRefreshAction)
+	if err != nil {
+		h.logger.InfoContext(ctx, "markers: no refresh after reset", "file_id", file.ID, "item_id", itemID, "kinds", kinds, "error", err)
+		return
+	}
+	h.logger.InfoContext(ctx, "markers: refresh after reset", "file_id", file.ID, "item_id", itemID, "kinds", kinds, "status", status)
+}
