@@ -63,6 +63,22 @@ before that segment. Assembled segments outlive the restart unless the audio
 changes. The session's recipe keeps the position its first run started from,
 the beginning or the resume's, so a rebuilt session plans the same segments.
 
+`playback.copy_keyframe_playlist` covers copies packaged as fMP4. A native copy
+remux packaged as MPEG-TS (`copy_video_mpegts: true`), which only Roku players
+request, carries `keyframe_playlist: true` whatever the setting. Only H.264 and
+HEVC are planned in MPEG-TS; an MPEG-2 copy keeps FFmpeg's playlist, and a
+Jellyfin MPEG-TS copy doesn't ask for a plan. Each MPEG-TS group carries its own PAT and
+PMT, so a planned segment is its groups' bytes in order, and moving a run onto
+the session's timeline rewrites every PTS, DTS and PCR in place, modulo
+2^33. The group reader takes the muxer's fixed 10 s timestamp offset off each
+group's first video PTS before placing it; a source too long for the 2^33
+clock (over 26 hours) isn't planned. A planned H.264 MPEG-TS run adds
+`h264_metadata=aud=remove,dump_extra=freq=keyframe` after `h264_mp4toannexb`,
+so a segment that starts at an open-GOP keyframe still carries SPS and PPS,
+and the muxer puts its access unit delimiter in front of them. Continuity counters run on
+within a segment but can jump where segments from two runs meet, as they do
+between an encoded session's restarts.
+
 An encoded transcode waits for a request up to two segments past the last one
 FFmpeg wrote. A request further ahead that continues the player's in-order
 fetch waits too: another request just below it is still waiting, or it lands
