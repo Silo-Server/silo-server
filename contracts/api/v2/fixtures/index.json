@@ -12930,7 +12930,7 @@
         "method": "GET",
         "path": "/api/v2/markers/capabilities",
         "headers": {
-          "Authorization": "Bearer tok-member"
+          "Authorization": "Bearer tok-admin"
         }
       },
       "expected_status": 200,

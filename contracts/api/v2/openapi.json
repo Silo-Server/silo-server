@@ -47930,7 +47930,7 @@
         "additionalProperties": false,
         "properties": {
           "segments": {
-            "description": "Kinds to reset; omitted resets every kind",
+            "description": "Kinds to reset; omitted resets every kind, and a repeated kind is reset once",
             "examples": [
               [
                 "intro"
@@ -47946,8 +47946,7 @@
               "type": "string"
             },
             "minItems": 1,
-            "type": "array",
-            "uniqueItems": true
+            "type": "array"
           }
         },
         "type": "object"
@@ -217089,6 +217088,28 @@
             }
           },
           {
+            "description": "Optional while no profile on the authenticated account is PIN-protected or access-restricted (content-rating, advisory-age or library limits). Otherwise it is required: a request without it, or with an empty value, is refused with 422 validation_failed at header.x-profile-id. An API key, on an operation that admits one, is not held to this: a profile key's binding supplies the header and refuses any other profile, and an account key may name any profile on its account without X-Profile-Token, or send no header and act with the account's own access rather than one profile's limits and state. When present, it must name a profile of the authenticated account.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          },
+          {
             "in": "header",
             "name": "If-None-Match",
             "schema": {
@@ -217150,6 +217171,26 @@
               }
             },
             "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
           },
           "406": {
             "content": {
@@ -217225,12 +217266,13 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Discover marker editing supported by this build, such as resetting manual markers to automatic. Editing still needs the marker_edit permission.",
+        "summary": "Discover marker editing supported by this build, such as resetting manual markers to automatic. Like the marker writes, it needs the marker_edit permission.",
         "tags": [
           "playback"
         ],
-        "x-silo-class": "authenticated",
-        "x-silo-conditional": true
+        "x-silo-class": "permission_gated",
+        "x-silo-conditional": true,
+        "x-silo-permission": "marker_edit"
       }
     },
     "/api/v2/markers/files/{file_id}": {
