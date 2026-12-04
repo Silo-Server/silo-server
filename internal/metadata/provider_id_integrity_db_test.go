@@ -93,32 +93,7 @@ func TestPersistRecoversMultipleProviderIDOwnersPostgres(t *testing.T) {
 // provider IDs contradict it nor releases a provisional owner's IDs for a
 // merge it then refuses.
 func TestPersistRecoveryLeavesOtherTitlesAlonePostgres(t *testing.T) {
-	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skip("SILO_TEST_DATABASE_URL is not set")
-	}
-	pool, err := pgxpool.New(t.Context(), dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(pool.Close)
-	items := catalog.NewItemRepository(pool)
-	providers := catalog.NewProviderIDRepository(pool)
-	service := &MetadataService{dbPool: pool, itemRepo: items, providerIDRepo: providers}
-	exec := func(t *testing.T, sql string, args ...any) {
-		t.Helper()
-		if _, err := pool.Exec(t.Context(), sql, args...); err != nil {
-			t.Fatal(err)
-		}
-	}
-	ownerOf := func(t *testing.T, key, value string) string {
-		t.Helper()
-		owner, err := providers.FindContentIDByProviderIDs(t.Context(), map[string]string{key: value}, "movie", "")
-		if err != nil {
-			t.Fatal(err)
-		}
-		return owner
-	}
+	db := newRecoveryTestDB(t)
 
 	// A matched movie whose TMDB column still names the requested ID while its
 	// stored row has moved on is another title, not a merge target.
@@ -127,31 +102,31 @@ func TestPersistRecoveryLeavesOtherTitlesAlonePostgres(t *testing.T) {
 		source, pending, other := "source-"+suffix, "pending-"+suffix, "other-"+suffix
 		tmdb := "tmdb-" + suffix
 		t.Cleanup(func() {
-			_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = ANY($1)`, []string{source, pending, other})
+			_, _ = db.pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = ANY($1)`, []string{source, pending, other})
 		})
-		exec(t, `
+		db.exec(t, `
 			INSERT INTO media_items (content_id, type, title, status, tmdb_id)
 			VALUES ($1, 'movie', 'Source', 'pending', ''),
 			       ($2, 'movie', 'Same Title', 'pending', $4),
 			       ($3, 'movie', 'Other Title', 'matched', $4)`,
 			source, pending, other, tmdb)
-		exec(t, `
+		db.exec(t, `
 			INSERT INTO media_item_provider_ids (content_id, item_type, provider, provider_id)
 			VALUES ($1, 'movie', 'tmdb', $3), ($2, 'movie', 'tmdb', $4)`,
 			pending, other, tmdb, "moved-"+tmdb)
 
 		item := &models.MediaItem{ContentID: source, Type: "movie", Title: "Same Title", Status: "matched", TmdbID: tmdb}
-		got, err := service.persistItemAndProviderIDs(t.Context(), item, map[string]string{"tmdb": tmdb}, false, nil, false, "movie", itemWriteSteps{})
+		got, err := db.service().persistItemAndProviderIDs(t.Context(), item, map[string]string{"tmdb": tmdb}, false, nil, false, "movie", itemWriteSteps{})
 		if err != nil {
 			t.Fatal(err)
 		}
 		if got != source {
 			t.Fatalf("persisted under %q, want the source %q", got, source)
 		}
-		if owner := ownerOf(t, "tmdb", tmdb); owner != source {
+		if owner := db.ownerOf(t, "tmdb", tmdb); owner != source {
 			t.Fatalf("tmdb owner = %q, want %q", owner, source)
 		}
-		if owner := ownerOf(t, "tmdb", "moved-"+tmdb); owner != other {
+		if owner := db.ownerOf(t, "tmdb", "moved-"+tmdb); owner != other {
 			t.Fatalf("other title's tmdb owner = %q, want %q", owner, other)
 		}
 	})
@@ -163,33 +138,122 @@ func TestPersistRecoveryLeavesOtherTitlesAlonePostgres(t *testing.T) {
 		source, first, pending := "source-"+suffix, "first-"+suffix, "pending-"+suffix
 		tmdb, tvdb := "tmdb-"+suffix, "tvdb-"+suffix
 		var folder int
-		if err := pool.QueryRow(t.Context(), `INSERT INTO media_folders (type, name, enabled) VALUES ('movies', $1, true) RETURNING id`, "recovery-"+suffix).Scan(&folder); err != nil {
+		if err := db.pool.QueryRow(t.Context(), `INSERT INTO media_folders (type, name, enabled) VALUES ('movies', $1, true) RETURNING id`, "recovery-"+suffix).Scan(&folder); err != nil {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() {
-			_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = ANY($1)`, []string{source, first, pending})
-			_, _ = pool.Exec(context.Background(), `DELETE FROM media_folders WHERE id = $1`, folder)
+			_, _ = db.pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = ANY($1)`, []string{source, first, pending})
+			_, _ = db.pool.Exec(context.Background(), `DELETE FROM media_folders WHERE id = $1`, folder)
 		})
-		exec(t, `
+		db.exec(t, `
 			INSERT INTO media_items (content_id, type, title, status, tmdb_id)
 			VALUES ($1, 'movie', 'Same Title', 'matched', ''),
 			       ($2, 'movie', 'Same Title', 'matched', $4),
 			       ($3, 'movie', 'Pending', 'pending', '')`,
 			source, first, pending, tmdb)
-		exec(t, `INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $3), ($2, $3)`, source, first, folder)
-		exec(t, `
+		db.exec(t, `INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $3), ($2, $3)`, source, first, folder)
+		db.exec(t, `
 			INSERT INTO media_item_provider_ids (content_id, item_type, provider, provider_id)
 			VALUES ($1, 'movie', 'tmdb', $3), ($2, 'movie', 'tvdb', $4)`,
 			first, pending, tmdb, tvdb)
 
 		item := &models.MediaItem{ContentID: source, Type: "movie", Title: "Same Title", Status: "matched", TmdbID: tmdb, TvdbID: tvdb}
-		if _, err := service.persistItemAndProviderIDs(t.Context(), item, map[string]string{"tmdb": tmdb, "tvdb": tvdb}, false, nil, false, "movie", itemWriteSteps{}); err == nil {
+		if _, err := db.service().persistItemAndProviderIDs(t.Context(), item, map[string]string{"tmdb": tmdb, "tvdb": tvdb}, false, nil, false, "movie", itemWriteSteps{}); err == nil {
 			t.Fatal("persist merged two matched editions that both have content")
 		}
-		if owner := ownerOf(t, "tvdb", tvdb); owner != pending {
+		if owner := db.ownerOf(t, "tvdb", tvdb); owner != pending {
 			t.Fatalf("tvdb owner = %q after the refused merge, want %q", owner, pending)
 		}
 	})
+}
+
+// An owner read as pending but matched before its release keeps its ID, and
+// the source is persisted without it.
+func TestPersistRecoveryKeepsOwnerMatchedSinceLookupPostgres(t *testing.T) {
+	db := newRecoveryTestDB(t)
+	suffix := uuid.NewString()
+	source, owner := "source-"+suffix, "owner-"+suffix
+	tmdb, tvdb := "tmdb-"+suffix, "tvdb-"+suffix
+	t.Cleanup(func() {
+		_, _ = db.pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = ANY($1)`, []string{source, owner})
+	})
+	db.exec(t, `
+		INSERT INTO media_items (content_id, type, title, status, tmdb_id)
+		VALUES ($1, 'movie', 'Source', 'pending', ''),
+		       ($2, 'movie', 'Owner', 'matched', '')`,
+		source, owner)
+	db.exec(t, `INSERT INTO media_item_provider_ids (content_id, item_type, provider, provider_id) VALUES ($1, 'movie', 'tvdb', $2)`, owner, tvdb)
+
+	stale := &MetadataService{dbPool: db.pool, itemRepo: staleStatusItemRepo{db.items, owner}, providerIDRepo: db.providers}
+	item := &models.MediaItem{ContentID: source, Type: "movie", Title: "Source", Status: "matched", TmdbID: tmdb, TvdbID: tvdb}
+	got, err := stale.persistItemAndProviderIDs(t.Context(), item, map[string]string{"tmdb": tmdb, "tvdb": tvdb}, false, nil, false, "movie", itemWriteSteps{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != source {
+		t.Fatalf("persisted under %q, want the source %q", got, source)
+	}
+	if got := db.ownerOf(t, "tvdb", tvdb); got != owner {
+		t.Fatalf("tvdb owner = %q, want %q", got, owner)
+	}
+	if got := db.ownerOf(t, "tmdb", tmdb); got != source {
+		t.Fatalf("tmdb owner = %q, want %q", got, source)
+	}
+}
+
+type recoveryTestDB struct {
+	pool      *pgxpool.Pool
+	items     *catalog.ItemRepository
+	providers *catalog.ProviderIDRepository
+}
+
+func newRecoveryTestDB(t *testing.T) recoveryTestDB {
+	t.Helper()
+	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("SILO_TEST_DATABASE_URL is not set")
+	}
+	pool, err := pgxpool.New(t.Context(), dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	return recoveryTestDB{pool: pool, items: catalog.NewItemRepository(pool), providers: catalog.NewProviderIDRepository(pool)}
+}
+
+func (db recoveryTestDB) service() *MetadataService {
+	return &MetadataService{dbPool: db.pool, itemRepo: db.items, providerIDRepo: db.providers}
+}
+
+func (db recoveryTestDB) exec(t *testing.T, sql string, args ...any) {
+	t.Helper()
+	if _, err := db.pool.Exec(t.Context(), sql, args...); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (db recoveryTestDB) ownerOf(t *testing.T, key, value string) string {
+	t.Helper()
+	owner, err := db.providers.FindContentIDByProviderIDs(t.Context(), map[string]string{key: value}, "movie", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return owner
+}
+
+// staleStatusItemRepo reads one item as pending whatever its stored status,
+// as a lookup that ran just before another writer matched it would.
+type staleStatusItemRepo struct {
+	*catalog.ItemRepository
+	pendingID string
+}
+
+func (r staleStatusItemRepo) GetByID(ctx context.Context, contentID string) (*models.MediaItem, error) {
+	item, err := r.ItemRepository.GetByID(ctx, contentID)
+	if err == nil && contentID == r.pendingID {
+		item.Status = "pending"
+	}
+	return item, err
 }
 
 func TestSyncMergeStepsAfterPlexTableDropPostgres(t *testing.T) {

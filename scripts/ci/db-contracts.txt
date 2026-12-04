@@ -904,10 +904,11 @@
 ./internal/metadata TestRebindWaitsForItemEditPostgres
 
 # Provider-ID conflict recovery resolves every owner of the requested IDs
-# before its one retry, without merging into another title or releasing IDs
-# for a merge it refuses.
+# before its one retry, without merging into another title, releasing IDs for
+# a merge it refuses, or failing on an owner matched since its lookup.
 ./internal/metadata TestPersistRecoversMultipleProviderIDOwnersPostgres
 ./internal/metadata TestPersistRecoveryLeavesOtherTitlesAlonePostgres
+./internal/metadata TestPersistRecoveryKeepsOwnerMatchedSinceLookupPostgres
 
 # Watch-provider events carry catalog titles to plugins.
 ./internal/watchsync TestGetMediaTitlesDB

@@ -7892,8 +7892,9 @@ func (s *MetadataService) findExistingByProviderIDs(
 // mode: given otherOwners, it accepts only a matched owner from the
 // provider-ID repository and records every requested key held by another item
 // in otherOwners (findDurableProviderIDOwner). With no such owner it falls
-// back to the item whose TMDB, IMDb or TVDB column holds one of ids, judged by
-// its stored provider IDs as well, since a column can lag a corrected row.
+// back to the item whose TMDB, IMDb or TVDB column holds one of ids; recovery
+// judges that item by its stored provider IDs as well, since a column can lag
+// a corrected row.
 func (s *MetadataService) findProviderIDOwner(
 	ctx context.Context,
 	ids map[string]string,
@@ -7917,9 +7918,14 @@ func (s *MetadataService) findProviderIDOwner(
 			if excludeContentID != "" && item.ContentID == excludeContentID {
 				return nil, nil
 			}
-			same, err := s.sameTitleAs(ctx, item, ids, itemType)
-			if err != nil || !same {
-				return nil, err
+			var stored map[string]string
+			if otherOwners != nil {
+				if stored, err = s.loadDurableProviderIDs(ctx, item.ContentID); err != nil {
+					return nil, err
+				}
+			}
+			if identityProviderIDsContradict(itemType, ids, itemIdentityProviderIDs(item, stored)) {
+				return nil, nil
 			}
 			return item, nil
 		}
@@ -9135,23 +9141,26 @@ func (s *MetadataService) recoverProviderIDConflict(
 	// it on identity, and the source is persisted without that ID; an
 	// unconfirmed owner gives its IDs up.
 	dropped := make(map[string]string)
-	var provisional []string
+	leave := func(key string, owner *models.MediaItem) {
+		dropped[key] = providerIDs[key]
+		delete(providerIDs, key)
+		slog.WarnContext(ctx, "metadata: left a provider ID with the other title that holds it", "component", "metadata",
+			"content_id", sourceContentID,
+			"provider", key,
+			"provider_id", dropped[key],
+			"owner_content_id", owner.ContentID,
+		)
+	}
+	var provisional []*models.MediaItem
 	for _, key := range providerIDLookupKeys(providerIDs) {
 		owner := otherOwners[key]
 		if owner == nil || (existing != nil && owner.ContentID == existing.ContentID) {
 			continue
 		}
 		if isConfirmedOwnershipStatus(owner.Status) {
-			dropped[key] = providerIDs[key]
-			delete(providerIDs, key)
-			slog.WarnContext(ctx, "metadata: left a provider ID with the other title that holds it", "component", "metadata",
-				"content_id", sourceContentID,
-				"provider", key,
-				"provider_id", dropped[key],
-				"owner_content_id", owner.ContentID,
-			)
-		} else if !slices.Contains(provisional, owner.ContentID) {
-			provisional = append(provisional, owner.ContentID)
+			leave(key, owner)
+		} else if !slices.ContainsFunc(provisional, func(p *models.MediaItem) bool { return p.ContentID == owner.ContentID }) {
+			provisional = append(provisional, owner)
 		}
 	}
 	// Merge first, so a merge that is refused leaves the other owners' IDs
@@ -9161,12 +9170,22 @@ func (s *MetadataService) recoverProviderIDConflict(
 		return "", nil, err
 	}
 	cleared := false
-	if s.dbPool != nil {
-		for _, contentID := range provisional {
-			if err := clearProvisionalProviderIDsLocked(ctx, s.dbPool, contentID); err != nil {
-				return "", nil, err
-			}
+	for _, owner := range provisional {
+		if s.dbPool == nil {
+			break
+		}
+		switch err := clearProvisionalProviderIDsLocked(ctx, s.dbPool, owner.ContentID); {
+		case err == nil:
 			cleared = true
+		case errors.Is(err, errProviderIDOwnerConfirmed):
+			// Matched since the lookup: it keeps its IDs, as any matched owner does.
+			for key, held := range otherOwners {
+				if held.ContentID == owner.ContentID && providerIDs[key] != "" {
+					leave(key, owner)
+				}
+			}
+		default:
+			return "", nil, err
 		}
 	}
 	if reboundTo == "" && (len(dropped) > 0 || cleared) {

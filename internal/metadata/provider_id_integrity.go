@@ -437,6 +437,10 @@ func (s *MetadataService) canonicalizeProviderIDDuplicate(
 	return canonicalizeProviderIDDuplicate(ctx, s.dbPool, s.recsStaler, leftContentID, rightContentID, allowMatchedSource, markIdentity)
 }
 
+// errProviderIDOwnerConfirmed is clearProvisionalProviderIDsLocked's refusal
+// for an item that was matched after the caller read it as provisional.
+var errProviderIDOwnerConfirmed = errors.New("owner is now matched")
+
 // clearProvisionalProviderIDsLocked removes provider ID rows and work id claims
 // for an item only after re-confirming, under a row-level lock, that the item is
 // still in a provisional ownership status. Without the lock, a parallel goroutine could
@@ -471,7 +475,7 @@ func clearProvisionalProviderIDsLocked(ctx context.Context, pool *pgxpool.Pool, 
 		return fmt.Errorf("loading status for provisional provider-id clear of %s: %w", contentID, err)
 	}
 	if isConfirmedOwnershipStatus(status) {
-		return fmt.Errorf("refusing to clear provider IDs of %s: status is now %q", contentID, status)
+		return fmt.Errorf("refusing to clear provider IDs of %s: %w (status %q)", contentID, errProviderIDOwnerConfirmed, status)
 	}
 	if _, err := tx.Exec(ctx, `DELETE FROM media_item_provider_ids WHERE content_id = $1`, contentID); err != nil {
 		return fmt.Errorf("clearing provisional provider IDs from %s: %w", contentID, err)
