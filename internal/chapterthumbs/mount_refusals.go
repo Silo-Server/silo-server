@@ -44,9 +44,9 @@ func isMountRefusal(err error) bool {
 type mountRefusals struct {
 	mu    sync.Mutex
 	until map[mountRefusalKey]time.Time
-	// nextSweep is when note next drops lapsed entries. Sweeping once per
-	// mountRefusalTTL keeps a node refusing a whole library from scanning
-	// every entry on each refusal, and an entry at most 2*mountRefusalTTL.
+	// nextSweep is when the next note or without drops lapsed entries.
+	// Sweeping once per mountRefusalTTL keeps a node refusing a whole library
+	// from scanning every entry on each refusal.
 	nextSweep time.Time
 }
 
@@ -59,8 +59,7 @@ func refusalKey(node *nodepool.Node, path string) mountRefusalKey {
 	return mountRefusalKey{node: nodepool.NormalizeNodeURL(node.URL), path: path}
 }
 
-// note records that node refused path's source at now, and drops the entries
-// that have lapsed when a sweep is due.
+// note records that node refused path's source at now.
 func (m *mountRefusals) note(node *nodepool.Node, path string, now time.Time) {
 	if node == nil {
 		return
@@ -70,15 +69,22 @@ func (m *mountRefusals) note(node *nodepool.Node, path string, now time.Time) {
 	if m.until == nil {
 		m.until = make(map[mountRefusalKey]time.Time)
 	}
-	if !now.Before(m.nextSweep) {
-		for key, until := range m.until {
-			if !now.Before(until) {
-				delete(m.until, key)
-			}
-		}
-		m.nextSweep = now.Add(mountRefusalTTL)
-	}
+	m.sweep(now)
 	m.until[refusalKey(node, path)] = now.Add(mountRefusalTTL)
+}
+
+// sweep drops the entries that have lapsed at now, at most once per
+// mountRefusalTTL. The caller holds mu.
+func (m *mountRefusals) sweep(now time.Time) {
+	if now.Before(m.nextSweep) {
+		return
+	}
+	for key, until := range m.until {
+		if !now.Before(until) {
+			delete(m.until, key)
+		}
+	}
+	m.nextSweep = now.Add(mountRefusalTTL)
 }
 
 // without returns nodes less the ones whose refusal of path has not lapsed at
@@ -89,6 +95,7 @@ func (m *mountRefusals) without(nodes []*nodepool.Node, path string, now time.Ti
 	if len(m.until) == 0 {
 		return nodes, false
 	}
+	m.sweep(now)
 	kept := make([]*nodepool.Node, 0, len(nodes))
 	refused := false
 	for _, node := range nodes {

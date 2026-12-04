@@ -836,7 +836,7 @@ func (s *Service) extractFrameAtWidth(
 	if err == nil {
 		return data, "", nil
 	}
-	if isMountRefusal(err) {
+	if mode == chapterThumbnailExecutionPreferTranscode && isMountRefusal(err) {
 		s.mountRefusals.note(node, file.FilePath, s.now())
 	}
 

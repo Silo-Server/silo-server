@@ -971,9 +971,9 @@ two reasons, or because the node is draining or re-probing its hardware,
 carries reason `transcode_node_unavailable`, which the core's chapter client
 answers by extracting the frame itself under `prefer_transcode_nodes`
 (`chapterthumbs.IsInfrastructureRemoteFailure`). Under that setting, after a
-`409` the core sends none of that file's frames to that node for an hour
-(`chapterthumbs.mountRefusals`): a mismatch holds for the node's mount, not for
-one frame. Under `transcode_nodes_only` the node is still asked, so each frame
+`409` the core process that saw it sends no more of that file's frames to that
+node for an hour (`chapterthumbs.mountRefusals`, in memory, so each replica
+learns it once): a mismatch holds for the node's mount, not for one frame. Under `transcode_nodes_only` the node is still asked, so each frame
 fails with its answer for that file alone. Each job holds its source for its life (a
 transcode session across FFmpeg restarts and seeks, one remux request, one
 preparation, one trickplay, chapter or sample run) and derives its context from
