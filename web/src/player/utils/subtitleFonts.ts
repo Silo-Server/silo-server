@@ -54,10 +54,10 @@ const NOTO_SANS_THAI: SubtitleFallbackFont = {
   urls: [notoSansThaiUrl, notoSansThaiLatinUrl, notoSansThaiLatinExtUrl],
 };
 
-// Every Fontsource file of the CJK fonts except the large regional subsets,
-// which are imported above: the numbered slices and the named Latin, Cyrillic
-// and Vietnamese subsets. All are built as assets; a track fetches only the
-// few it needs.
+// Every Fontsource file of the CJK fonts: the numbered slices, the named
+// Latin, Cyrillic and Vietnamese subsets, and the regional subsets imported
+// above (unicode.json has no entry for those, so they are never picked as a
+// slice). All are built as assets; a track fetches only the few it needs.
 const CJK_SLICE_FILES = import.meta.glob<string>(
   "/node_modules/@fontsource/noto-sans-{sc,tc,jp,kr}/files/noto-sans-*-400-normal.woff2",
   { query: "?url", import: "default", eager: true },
@@ -154,8 +154,50 @@ const FALLBACK_BY_SCRIPT: Array<{ pattern: RegExp; font: SubtitleFallbackFont }>
     font: NOTO_SANS_ARABIC,
   },
   { pattern: /[\u0e00-\u0e7f]/, font: NOTO_SANS_THAI },
-  { pattern: new RegExp(`[${HANGUL_BLOCKS}]`), font: NOTO_SANS_KR },
 ];
+
+const HANGUL_CHARS = new RegExp(`[${HANGUL_BLOCKS}]`, "g");
+const HAN_OR_KANA_CHARS = new RegExp(`[${HAN_BLOCKS}${KANA_BLOCKS}]`, "g");
+
+/**
+ * The text libass draws: each Dialogue line's Text field with its override
+ * blocks removed. Styles, the script title and Comment lines often name CJK
+ * fonts or credit a fansub group in Chinese; reading them would give an
+ * English or Polish track a CJK default font that lacks its letters.
+ */
+function dialogueText(subtitleContent: string): string {
+  let fieldCount = 10;
+  let inEvents = false;
+  const lines: string[] = [];
+  for (const rawLine of subtitleContent.split(/\r?\n/)) {
+    const line = rawLine.trimStart();
+    if (line.startsWith("[")) {
+      inEvents = line.toLowerCase().startsWith("[events]");
+      continue;
+    }
+    if (!inEvents) continue;
+    const colon = line.indexOf(":");
+    if (colon < 0) continue;
+    const kind = line.slice(0, colon).toLowerCase();
+    const value = line.slice(colon + 1);
+    if (kind === "format") {
+      fieldCount = value.split(",").length;
+    } else if (kind === "dialogue") {
+      // Text is the last field, and the only one that may contain commas.
+      let text = value;
+      for (let i = 1; i < fieldCount; i += 1) {
+        const comma = text.indexOf(",");
+        if (comma < 0) {
+          text = "";
+          break;
+        }
+        text = text.slice(comma + 1);
+      }
+      lines.push(text.replace(/\{[^}]*\}/g, ""));
+    }
+  }
+  return lines.join("\n");
+}
 
 // Hiragana and Katakana letters. The middle dot and long vowel mark (U+30FB,
 // U+30FC) are left out: Chinese text uses them too.
@@ -196,8 +238,8 @@ function hanOrKanaFontForText(subtitleContent: string): SubtitleFallbackFont | n
 
 /**
  * Returns the font to use as JASSUB's `defaultFont` for a subtitle track: by
- * its language tag first, then by the scripts in its text. Null keeps JASSUB's
- * built-in Latin default.
+ * its language tag first, then by the scripts in its dialogue. Null keeps
+ * JASSUB's built-in Latin default.
  */
 export function fallbackFontForSubtitle(
   language: string | undefined,
@@ -206,17 +248,22 @@ export function fallbackFontForSubtitle(
   const [primary = "", ...subtags] = (language ?? "").toLowerCase().split(/[-_]/);
   const languageFont = FALLBACK_BY_LANGUAGE[primary];
   if (languageFont) return languageFont;
+  const text = dialogueText(subtitleContent);
   if (CHINESE_LANGUAGES.has(primary)) {
     if (subtags.includes("hant")) return NOTO_SANS_TC;
     if (subtags.includes("hans")) return NOTO_SANS_SC;
     if (subtags.some((subtag) => TRADITIONAL_REGIONS.has(subtag))) return NOTO_SANS_TC;
     if (subtags.some((subtag) => SIMPLIFIED_REGIONS.has(subtag))) return NOTO_SANS_SC;
-    return chineseFontForText(subtitleContent);
+    return chineseFontForText(text);
   }
 
-  const scriptFont = FALLBACK_BY_SCRIPT.find(({ pattern }) => pattern.test(subtitleContent));
+  const scriptFont = FALLBACK_BY_SCRIPT.find(({ pattern }) => pattern.test(text));
   if (scriptFont) return scriptFont.font;
-  return hanOrKanaFontForText(subtitleContent);
+  // A Chinese or Japanese track with a Korean sign or song line keeps its own
+  // font: with the Korean one, every Han character would come from a slice.
+  const hangul = countMatches(text, HANGUL_CHARS);
+  if (hangul > 0 && hangul >= countMatches(text, HAN_OR_KANA_CHARS)) return NOTO_SANS_KR;
+  return hanOrKanaFontForText(text);
 }
 
 type CodePointRange = [number, number];
@@ -247,7 +294,7 @@ function sliceRanges(slices: FontSlices): Promise<Array<[string, CodePointRange[
 /**
  * Returns the URLs of the font's files that cover the subtitle's characters:
  * its own files, plus the slice holding each character outside them that the
- * track uses. ASCII is in every file.
+ * track draws. ASCII is in every file.
  */
 export async function fallbackFontUrlsForSubtitle(
   font: SubtitleFallbackFont,
@@ -256,7 +303,7 @@ export async function fallbackFontUrlsForSubtitle(
   const { slices } = font;
   if (!slices) return font.urls;
   const codePoints = new Set<number>();
-  for (const char of new Set(subtitleContent)) {
+  for (const char of new Set(dialogueText(subtitleContent))) {
     const codePoint = char.codePointAt(0) ?? 0;
     if (codePoint >= 0x80 && !slices.covered.test(char)) codePoints.add(codePoint);
   }
@@ -291,25 +338,37 @@ interface SubtitleFontBundleItem {
   data: string;
 }
 
+/** How long the renderer waits for slices once the font's own files load. */
+export const OPTIONAL_SLICE_WAIT_MS = 5_000;
+
 /**
  * Loads the font's files that cover the subtitle's characters. The font's own
- * files are required; a slice that fails to load only costs its characters.
+ * files are required; a slice that fails to load, or is still loading
+ * OPTIONAL_SLICE_WAIT_MS after them, only costs its characters. Waiting on a
+ * stalled slice would let the hook's stall timer fail the whole track, and
+ * its retries would wait on the same cached request.
  */
 export async function loadSubtitleFallbackFontData(
   font: SubtitleFallbackFont,
   subtitleContent: string,
 ): Promise<Uint8Array[]> {
-  const base = Promise.all(font.urls.map(loadFontFile));
-  const sliceUrls = fallbackFontUrlsForSubtitle(font, subtitleContent).then((urls) =>
-    urls.slice(font.urls.length),
-  );
-  const slices = sliceUrls
-    .then((urls) => Promise.allSettled(urls.map(loadFontFile)))
-    .then((results) =>
-      results.flatMap((result) => (result.status === "fulfilled" ? [result.value] : [])),
+  const loaded: Uint8Array[] = [];
+  const slices = fallbackFontUrlsForSubtitle(font, subtitleContent)
+    .then((urls) =>
+      Promise.allSettled(
+        urls
+          .slice(font.urls.length)
+          .map((url) => loadFontFile(url).then((data) => loaded.push(data))),
+      ),
     )
-    .catch((): Uint8Array[] => []);
-  return [...(await base), ...(await slices)];
+    .catch(() => undefined);
+  const base = await Promise.all(font.urls.map(loadFontFile));
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const expired = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, OPTIONAL_SLICE_WAIT_MS);
+  });
+  await Promise.race([slices, expired]).finally(() => clearTimeout(timer));
+  return [...base, ...loaded];
 }
 
 function loadFontFile(url: string): Promise<Uint8Array> {
