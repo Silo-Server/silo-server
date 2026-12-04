@@ -81,16 +81,12 @@ describe("selectDefaultPlaybackVariantVersion follows server authority", () => {
       resolution: "2160p",
       edition_key: "theatrical",
       edition_raw: "Theatrical",
-      part_index: 1,
-      part_count: 2,
     });
     const sdPart1 = makeVersion({
       file_id: 103,
       resolution: "720p",
       edition_key: "theatrical",
       edition_raw: "Theatrical",
-      part_index: 1,
-      part_count: 2,
     });
     const hdSingle = makeVersion({
       file_id: 102,
