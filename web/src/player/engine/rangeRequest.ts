@@ -7,7 +7,7 @@ import type { createMeteredFetch, MediaRun } from "./mediaFetch";
  * the fetch. `dispose()` ends the timer and the link to `signal`, and aborts the request's signal,
  * which frees a response that nobody read to its end. A deadline abort ends only this request.
  */
-export function inactivitySignal(
+function inactivitySignal(
   signal: AbortSignal,
   ms: number,
 ): { signal: AbortSignal; touch: () => void; dispose: () => void } {
@@ -34,7 +34,7 @@ export function inactivitySignal(
  * `h2`, `h3`), or an empty string when it reports none: a cross-origin response says only when
  * its server sent `Timing-Allow-Origin`.
  */
-export function responseProtocol(url: string | URL | Request): string {
+function responseProtocol(url: string | URL | Request): string {
   const href = url instanceof Request ? url.url : String(url);
   const name = typeof location === "undefined" ? href : new URL(href, location.href).href;
   const entries = performance.getEntriesByName?.(name, "resource") as
@@ -49,10 +49,10 @@ export function responseProtocol(url: string | URL | Request): string {
  * few seconds, so this leaves the plan's URL 12 s of the page's 20 s stall timeout
  * (`STALL_TIMEOUT_MS` in `EnginePlayer.ts`) to take the read over.
  */
-export const STRIPE_INACTIVITY_MS = 8_000;
+const STRIPE_INACTIVITY_MS = 8_000;
 
 /** A `Content-Range` that names the range and the file's size. */
-export const CONTENT_RANGE = /^bytes (\d+)-(\d+)\/(\d+)$/;
+const CONTENT_RANGE = /^bytes (\d+)-(\d+)\/(\d+)$/;
 
 export type MeteredFetch = Pick<ReturnType<typeof createMeteredFetch>, "fetch" | "newRun">;
 
@@ -263,6 +263,58 @@ export async function readRange(
     }
   }
   return true;
+}
+
+/**
+ * Asks the stripe URL for byte 1, the second byte: the activity log starts a play for a range
+ * from byte 0, and the warm head already sends one. Resolves true when the answer is the matching
+ * `206` of 1 byte and the browser does not report HTTP/2 or HTTP/3 for it: a browser that reports
+ * no protocol leaves the stripes on. Anything else resolves false, so every range goes to the
+ * plan's URL: another answer, a body longer than 1 byte, a transport failure, an abort of
+ * `signal`, or `STRIPE_INACTIVITY_MS` of silence. An answer that is not the matching `206` is
+ * aborted on its headers, and a longer body on the chunk that passes 1 byte. A 1-byte file has no
+ * byte 1, so its probe resolves false. Never rejects.
+ */
+export async function probeStripeUrl(
+  transport: RangeTransport,
+  signal: AbortSignal,
+): Promise<boolean> {
+  const url = transport.stripeUrl;
+  const request = inactivitySignal(signal, STRIPE_INACTIVITY_MS);
+  try {
+    const response = await transport.fetch(
+      url,
+      {
+        ...transport.requestInit,
+        headers: { ...transport.requestInit.headers, Range: "bytes=1-1" },
+        signal: request.signal,
+      },
+      transport.run,
+    );
+    const match = CONTENT_RANGE.exec(response.headers.get("Content-Range") ?? "");
+    if (response.status !== 206 || match?.[1] !== "1" || match[2] !== "1" || !response.body) {
+      void response.body?.cancel().catch(() => {});
+      return false;
+    }
+    // A body longer than the 1 byte asked for is the stripe URL failing, as for a range.
+    const body = response.body.getReader();
+    let received = 0;
+    for (let chunk = await body.read(); !chunk.done; chunk = await body.read()) {
+      received += chunk.value.length;
+      if (received > 1) {
+        void body.cancel().catch(() => {});
+        return false;
+      }
+      request.touch();
+    }
+    const protocol = responseProtocol(url);
+    return protocol !== "h2" && protocol !== "h3";
+  } catch {
+    // The probe's failure is the stripe URL failing.
+    return false;
+  } finally {
+    request.dispose();
+  }
 }
 
 /**

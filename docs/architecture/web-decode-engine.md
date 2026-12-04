@@ -112,6 +112,18 @@ VideoPlayer (page)
   they arrive; otherwise fast playback would outrun the credits. A seek starts
   a new generation; every message carries one, and stale ones are dropped
   wherever they land.
+- **Ranges after a seek.** The range reader keeps at most 4 ranges in flight. A
+  seek aborts none: the ranges planned before it run to their end and their
+  bytes stay. A read made after the seek that waits on bytes no request covers,
+  while all 4 slots are held, aborts one of them and takes its slot. Each such
+  read aborts at most one range however many ranges it needs, a read that
+  overlaps one already charged adds none, and aborts come one at a time. The
+  range owes the most bytes among those no waiting read needs; when the stretch
+  that serves the read already holds 4 ranges of its own, it is one of that
+  stretch's. The abort is no failure: it causes no retry and no outage report,
+  and no read fails. Old ranges that no waiting read needs keep running. The
+  abort can close a warm HTTP/1.1 connection, so the next range on that slot
+  starts cold.
 - **Audio.** The AudioContext opens at the track's sample rate. Surround
   passes through when `destination.maxChannelCount` allows it; otherwise the
   worker downmixes with ATSC A/52 Lo/Ro coefficients and soft-limits

@@ -48,16 +48,17 @@
  * At a seek (`seek()`), every stream handed out before it errors with `READ_CANCELLED`, which
  * rejects the reads Mediabunny holds; until `seek()` resolves, one macrotask later, every
  * `read()` throws it, so the reads Mediabunny restarts from its queue fail too. Old stretches stop
- * planning; their ranges run to their end and their bytes stay, and no seek aborts one. Each slot
- * a range frees goes to a current stretch, as the old stretches plan nothing. A stretch is current
- * again once a read made after the seek lands in it.
+ * planning; their ranges run to their end and their bytes stay. A read made after the seek that
+ * waits on bytes no request covers, with all 4 slots held, aborts one range planned before it, once
+ * per read, one at a time; a read that overlaps one already charged shares its abort. The range
+ * owes the most bytes of those no waiting read needs; if the stretch that serves the read holds 4
+ * ranges already, it is one of that stretch's. The slot goes first to a stretch a read waits on.
+ * A stretch is current again once a read made after the seek lands in it.
  */
+import { chooseVictim } from "./rangeReclaim";
 import {
-  CONTENT_RANGE,
-  inactivitySignal,
+  probeStripeUrl,
   readRange,
-  responseProtocol,
-  STRIPE_INACTIVITY_MS,
   type MeteredFetch,
   type RangeTransport,
   type RetryDelay,
@@ -118,7 +119,7 @@ export interface RangeReaderOptions {
 
 export type OpenResult = { mode: "ranged"; size: number } | { mode: "ignores-range" };
 
-interface Stretch {
+export interface Stretch {
   start: number;
   /** The end of the bytes the stretch fetches, at most the file's size. */
   target: number;
@@ -137,7 +138,7 @@ interface Stretch {
 }
 
 /** One range and its bytes: in flight until it ends, then a store entry. */
-interface Entry extends TransportRange {
+export interface Entry extends TransportRange {
   stretch: Stretch;
   head: boolean;
   chunks: Uint8Array[];
@@ -148,13 +149,17 @@ interface Entry extends TransportRange {
   controller: AbortController;
   /** When a landing or a read last used the entry, for eviction. */
   used: number;
+  /** The seek count when its range was planned: a range from before the latest seek is old. */
+  seek: number;
 }
 
 /** A stream handed out by `read()`, still owed `[position, end)`. */
-interface Demand {
+export interface Demand {
   position: number;
   end: number;
   controller: ReadableStreamDefaultController<Uint8Array>;
+  /** True once an abort was made to free a slot for it; a read is charged at most once. */
+  charged: boolean;
 }
 
 export class RangeReader {
@@ -178,6 +183,8 @@ export class RangeReader {
    */
   private positions: number[] = [];
   private active = 0;
+  /** True from `reclaim()`'s abort until the slot it frees goes to a stretch a read waits on. */
+  private reclaiming = false;
   private stripesInFlight = 0;
   private headOpen = true;
   /** True once the probe shows the stripe URL answers ranges over separate connections. */
@@ -246,7 +253,14 @@ export class RangeReader {
         },
         (error: unknown) => settle({ error }),
       );
-      if (this.transport.twoOrigins) void this.probe();
+      if (this.transport.twoOrigins) {
+        // Any outcome ends the hold; a usable probe has turned the stripes on for what it plans.
+        void probeStripeUrl(this.transport, this.probeController.signal).then((usable) => {
+          this.stripes = usable;
+          this.holdAhead = false;
+          this.schedule();
+        });
+      }
     });
   }
 
@@ -263,7 +277,7 @@ export class RangeReader {
     let demand: Demand;
     return new ReadableStream<Uint8Array>({
       start: (controller) => {
-        demand = { position: start, end, controller };
+        demand = { position: start, end, controller, charged: false };
         this.demands.add(demand);
         this.feed(demand);
         // `askFor()` planned before the demand existed; a gap short of a whole range waits for it.
@@ -400,11 +414,42 @@ export class RangeReader {
       if (!this.queue.includes(stretch) && this.eligible(stretch)) this.queue.push(stretch);
     }
     while (this.active < MAX_RANGES_IN_FLIGHT && this.queue.length > 0) {
-      const stretch = this.queue.shift()!;
+      const stretch = this.takeNext();
       if (!this.eligible(stretch)) continue;
       this.startNext(stretch);
       if (this.eligible(stretch)) this.queue.push(stretch);
     }
+    this.reclaim();
+  }
+
+  /** The next stretch to plan: the first in line, or, for a reclaimed slot, one a read waits on. */
+  private takeNext(): Stretch {
+    if (!this.reclaiming) return this.queue.shift()!;
+    this.reclaiming = false;
+    const waiting = this.queue.findIndex((s) => this.eligible(s) && this.needed(s, true));
+    return this.queue.splice(Math.max(0, waiting), 1)[0]!;
+  }
+
+  /**
+   * With every slot held and no abort on its way, aborts the range `chooseVictim` picks for a read
+   * made after the latest seek. A read is charged once, however many ranges it needs.
+   */
+  private reclaim(): void {
+    if (this.active < MAX_RANGES_IN_FLIGHT) this.reclaiming = false;
+    if (this.active < MAX_RANGES_IN_FLIGHT || this.reclaiming) return;
+    const pick = chooseVictim({
+      seeks: this.seeks,
+      stretches: this.stretches,
+      entries: this.entries,
+      demands: this.demands,
+      maxOwn: MAX_RANGES_PER_STRETCH,
+      nextMissing: (position) => this.nextMissing(position),
+      own: (stretch) => this.own(stretch),
+    });
+    if (!pick) return;
+    pick.read.charged = true;
+    pick.victim.controller.abort();
+    this.reclaiming = true;
   }
 
   /**
@@ -436,17 +481,22 @@ export class RangeReader {
     if (this.reserveOpen && stretch === this.first && this.active >= MAX_RANGES_IN_FLIGHT - 1) {
       return false;
     }
-    let own = 0;
-    for (const entry of this.entries) {
-      if (entry.stretch === stretch && (entry.inFlight || entry.start >= stretch.delivered)) own++;
-    }
-    if (own >= MAX_RANGES_PER_STRETCH) return false;
+    if (this.own(stretch) >= MAX_RANGES_PER_STRETCH) return false;
     const gap = this.nextMissing(stretch.delivered);
     if (gap.start >= stretch.target) return false;
     // A whole range, a gap that held bytes or the file's end close below the target, or a byte a
     // waiting read needs. Otherwise each read that moves the target would plan a range its size.
     if (gap.end <= stretch.target || stretch.target - gap.start >= RANGE_BYTES) return true;
     return this.needed(stretch);
+  }
+
+  /** The stretch's own ranges in flight or landed ahead of a byte it still misses. */
+  private own(stretch: Stretch): number {
+    let own = 0;
+    for (const entry of this.entries) {
+      if (entry.stretch === stretch && (entry.inFlight || entry.start >= stretch.delivered)) own++;
+    }
+    return own;
   }
 
   /** Starts the stretch's next range at its first missing byte. */
@@ -491,6 +541,7 @@ export class RangeReader {
       inFlight: true,
       controller: new AbortController(),
       used: this.clock++,
+      seek: this.seeks,
     };
     this.entries.splice(this.indexAfter(start), 0, entry);
     stretch.inFlight++;
@@ -744,57 +795,5 @@ export class RangeReader {
       if (landed < entry.end) break;
     }
     return position;
-  }
-
-  /**
-   * Asks the stripe URL for byte 1, the second byte: the activity log starts a play for a range
-   * from byte 0, and the warm head already sends one. Sent with two URLs only. It turns the
-   * stripes on when the answer is the matching `206` of 1 byte and the browser does not report
-   * HTTP/2 or HTTP/3 for it: a browser that reports no protocol leaves the stripes on. Anything
-   * else leaves them off, so every range goes to the plan's URL: another answer, a body longer
-   * than 1 byte, a transport failure, or `STRIPE_INACTIVITY_MS` of silence. An answer that is not
-   * the matching `206` is aborted on its headers, and a longer body on the chunk that passes 1
-   * byte. A 1-byte file has no byte 1, so its probe leaves the stripes off.
-   */
-  private async probe(): Promise<void> {
-    const transport = this.transport;
-    const url = transport.stripeUrl;
-    const request = inactivitySignal(this.probeController.signal, STRIPE_INACTIVITY_MS);
-    try {
-      const response = await transport.fetch(
-        url,
-        {
-          ...transport.requestInit,
-          headers: { ...transport.requestInit.headers, Range: "bytes=1-1" },
-          signal: request.signal,
-        },
-        transport.run,
-      );
-      const match = CONTENT_RANGE.exec(response.headers.get("Content-Range") ?? "");
-      if (response.status !== 206 || match?.[1] !== "1" || match[2] !== "1" || !response.body) {
-        void response.body?.cancel().catch(() => {});
-        throw new Error(`The probe was answered with ${response.status}`);
-      }
-      // A body longer than the 1 byte asked for is the stripe URL failing, as for a range.
-      const body = response.body.getReader();
-      let received = 0;
-      for (let chunk = await body.read(); !chunk.done; chunk = await body.read()) {
-        received += chunk.value.length;
-        if (received > 1) {
-          void body.cancel().catch(() => {});
-          throw new Error("The probe's answer is longer than 1 byte");
-        }
-        request.touch();
-      }
-      const protocol = responseProtocol(url);
-      this.stripes = protocol !== "h2" && protocol !== "h3";
-    } catch {
-      // The stripes stay off: the probe's failure is the stripe URL failing.
-    } finally {
-      request.dispose();
-      // Any outcome ends the hold; a usable probe has turned the stripes on for what this plans.
-      this.holdAhead = false;
-      this.schedule();
-    }
   }
 }

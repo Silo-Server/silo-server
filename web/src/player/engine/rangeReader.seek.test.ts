@@ -72,8 +72,12 @@ describe("RangeReader seek", () => {
 
   it("lets the old ranges finish and gives the slots they free to the new stretch first", async () => {
     const server = new FakeServer(pattern(SIZE));
-    // The open stretch's 4 ranges, from 16 MiB, stay in flight until they are released.
-    server.fault = (request) => (request.start >= 16 * MIB ? { kind: "holdBody" } : undefined);
+    // The open stretch's 4 ranges, from 16 MiB, stay in flight until they are released; the first
+    // one ends when it is aborted, as a closed connection does.
+    server.fault = (request): Fault | undefined => {
+      if (request.start < 16 * MIB || request.start >= 24 * MIB) return undefined;
+      return request.start === 16 * MIB ? { kind: "holdBodyUntilAbort" } : { kind: "holdBody" };
+    };
     const { reader } = await opened(server);
     let reading: Promise<Uint8Array> | undefined;
     try {
@@ -83,36 +87,185 @@ describe("RangeReader seek", () => {
       expect(old.map((r) => r.start)).toEqual([16, 18, 20, 22].map((mib) => mib * MIB));
       await reader.seek();
       const before = media(server).length;
-      // The first read after the seek starts a stretch at 40 MiB, outside every old range.
+      // The first read after the seek starts a stretch at 40 MiB, outside every old range, and
+      // takes the slot of the old range that owes the most bytes, the first of four equals.
       reading = readBytes(reader, 40 * MIB, 40 * MIB + KIB);
-      for (let i = 0; i < 5; i++) await tick();
-      // Nothing aborts, so every slot is still held and the new stretch has none to start with.
-      expect(old.map((r) => r.signal.aborted)).toEqual([false, false, false, false]);
-      expect(server.inFlight).toBe(4);
-      expect(media(server).length).toBe(before);
-      server.releaseHeld();
+      reading.catch(() => undefined);
+      const requested = () => media(server).some((r) => r.start === 40 * MIB);
+      await vi.waitFor(() => expect(requested(), "a request for the new read").toBe(true));
       expect(same(await reading, server.bytes.subarray(40 * MIB, 40 * MIB + KIB))).toBe(true);
+      expect(old.map((r) => r.signal.aborted)).toEqual([true, false, false, false]);
+      server.releaseHeld();
       await vi.waitFor(() => expect(server.inFlight).toBe(0));
-      // The freed slots went to the new stretch: its ranges follow in order, and the old stretch
-      // plans nothing.
+      // The slots the other old ranges free go to the new stretch: its ranges follow in order,
+      // and the old stretch plans nothing.
       const fresh = media(server).slice(before);
       expect(fresh.length).toBeGreaterThanOrEqual(4);
       expect(fresh[0]!.start).toBe(40 * MIB);
       expect(fresh.every((r) => r.start >= 40 * MIB)).toBe(true);
-      // A range's request signal aborts when the range ends, so only the held check above shows
-      // that the seek did not abort one. The old ranges' bytes stayed: a read in them asks for
-      // nothing again.
+      // The old ranges that ended kept their bytes: a read in them asks for nothing again.
       expect(
         same(
-          await readBytes(reader, 16 * MIB, 16 * MIB + KIB),
-          server.bytes.subarray(16 * MIB, 16 * MIB + KIB),
+          await readBytes(reader, 18 * MIB, 18 * MIB + KIB),
+          server.bytes.subarray(18 * MIB, 18 * MIB + KIB),
         ),
       ).toBe(true);
-      expect(media(server).filter((r) => r.start === 16 * MIB).length).toBe(1);
+      expect(media(server).filter((r) => r.start === 18 * MIB).length).toBe(1);
     } finally {
       server.releaseHeld();
       await reading?.catch(() => undefined);
     }
+  });
+
+  describe("with every slot held by old ranges that send nothing", () => {
+    // One URL, as for a proxy node or the page's own origin: the old ranges' bodies stay open
+    // until they are aborted, the read-ahead of the open stretch from 16 MiB to 24 MiB.
+    const held = (request: Served): Fault | undefined => {
+      const readAhead = request.start >= 16 * MIB && request.start < 24 * MIB;
+      return readAhead ? { kind: "holdBodyUntilAbort" } : undefined;
+    };
+
+    it("aborts one old range for the first read after a seek and keeps the others", async () => {
+      const server = new FakeServer(pattern(SIZE));
+      server.fault = held;
+      const getRetryDelay = vi.fn<RetryDelay>(() => 0);
+      const { reader } = await opened(server, { getRetryDelay }, HEAD_URL);
+      await readBytes(reader, 0, KIB);
+      await vi.waitFor(() => expect(server.inFlight).toBe(4));
+      const old = media(server).filter((r) => r.start >= 16 * MIB);
+      expect(old.map((r) => r.start)).toEqual([16, 18, 20, 22].map((mib) => mib * MIB));
+      await reader.seek();
+      const before = media(server).length;
+      // Without the abort no request for 40 MiB is ever sent: the old ranges stay held.
+      const reading = readBytes(reader, 40 * MIB, 41 * MIB);
+      reading.catch(() => undefined);
+      const requested = () => media(server).some((r) => r.start === 40 * MIB);
+      await vi.waitFor(() => expect(requested(), "a request for the new read").toBe(true));
+      const got = await reading;
+      expect(same(got, server.bytes.subarray(40 * MIB, 41 * MIB))).toBe(true);
+      // The new stretch reads on with the slot it has, while the other three old ranges stay held.
+      await vi.waitFor(() => expect(server.inFlight).toBe(3), { timeout: 5000 });
+      expect(old.map((r) => r.signal.aborted)).toEqual([true, false, false, false]);
+      expect(
+        media(server)
+          .slice(before)
+          .every((r) => r.start >= 40 * MIB),
+      ).toBe(true);
+      // The abort is no failure: no retry, no outage report, and no second request for its bytes.
+      expect(getRetryDelay).not.toHaveBeenCalled();
+      expect(media(server).filter((r) => r.start === 16 * MIB).length).toBe(1);
+    });
+
+    it("aborts no range when a slot is free for the first read after a seek", async () => {
+      const server = new FakeServer(pattern(SIZE));
+      // The range at 22 MiB completes: three old ranges are in flight, so one slot is free.
+      server.fault = (request) => (request.start === 22 * MIB ? undefined : held(request));
+      const { reader } = await opened(server, {}, HEAD_URL);
+      await readBytes(reader, 0, KIB);
+      await vi.waitFor(() => expect(media(server).length).toBe(5));
+      await vi.waitFor(() => expect(server.inFlight).toBe(3));
+      const old = media(server).filter((r) => r.start >= 16 * MIB && r.start < 22 * MIB);
+      expect(old.map((r) => r.start)).toEqual([16, 18, 20].map((mib) => mib * MIB));
+      await reader.seek();
+      const got = await readBytes(reader, 40 * MIB, 41 * MIB);
+      expect(same(got, server.bytes.subarray(40 * MIB, 41 * MIB))).toBe(true);
+      expect(old.map((r) => r.signal.aborted)).toEqual([false, false, false]);
+    });
+
+    it("aborts a range other than the one a waiting read needs", async () => {
+      const server = new FakeServer(pattern(SIZE));
+      server.fault = held;
+      const { reader } = await opened(server, {}, HEAD_URL);
+      await readBytes(reader, 0, KIB);
+      await vi.waitFor(() => expect(server.inFlight).toBe(4));
+      const old = media(server).filter((r) => r.start >= 16 * MIB);
+      expect(old.map((r) => r.start)).toEqual([16, 18, 20, 22].map((mib) => mib * MIB));
+      await reader.seek();
+      // The read lies in the old range at 16 MiB, which sends nothing: no new request serves it.
+      void readBytes(reader, 16 * MIB, 16 * MIB + KIB).catch(() => undefined);
+      const before = media(server).length;
+      for (let i = 0; i < 5; i++) await tick();
+      expect(old.map((r) => r.signal.aborted)).toEqual([false, false, false, false]);
+      expect(media(server).length).toBe(before);
+      // A read past the old stretch's target starts a stretch of its own, which needs a new range
+      // and frees one slot, from a range no read waits on.
+      void readBytes(reader, 60 * MIB, 60 * MIB + KIB).catch(() => undefined);
+      const started = () => media(server).length - before;
+      await vi.waitFor(() => {
+        expect(started(), "ranges started for the new read").toBeGreaterThan(0);
+      });
+      expect(old.map((r) => r.signal.aborted)).toEqual([false, true, false, false]);
+    });
+
+    it("aborts one old range for one read that needs several ranges", async () => {
+      const server = new FakeServer(pattern(SIZE));
+      server.fault = held;
+      const { reader } = await opened(server, {}, HEAD_URL);
+      await readBytes(reader, 0, KIB);
+      await vi.waitFor(() => expect(server.inFlight).toBe(4));
+      const old = media(server).filter((r) => r.start >= 16 * MIB);
+      await reader.seek();
+      // 5 MiB, like a cluster: the new stretch plans three ranges, each in the one slot it has.
+      const reading = readBytes(reader, 40 * MIB, 45 * MIB);
+      reading.catch(() => undefined);
+      const requested = () => media(server).some((r) => r.start === 40 * MIB);
+      await vi.waitFor(() => expect(requested(), "a request for the new read").toBe(true));
+      const got = await reading;
+      expect(same(got, server.bytes.subarray(40 * MIB, 45 * MIB))).toBe(true);
+      const aborted = old.filter((r) => r.signal.aborted).length;
+      expect(aborted, "old ranges aborted for one read").toBe(1);
+    });
+
+    it("aborts one old range for two reads that overlap", async () => {
+      const server = new FakeServer(pattern(SIZE));
+      server.fault = held;
+      const { reader } = await opened(server, {}, HEAD_URL);
+      await readBytes(reader, 0, KIB);
+      await vi.waitFor(() => expect(server.inFlight).toBe(4));
+      const old = media(server).filter((r) => r.start >= 16 * MIB);
+      await reader.seek();
+      // Mediabunny reads a cluster's header and then its body, which starts a few bytes before the
+      // header's end.
+      const reading = Promise.all([
+        readBytes(reader, 40 * MIB, 45 * MIB),
+        readBytes(reader, 40 * MIB + 16, 44 * MIB),
+      ]);
+      reading.catch(() => undefined);
+      const requested = () => media(server).some((r) => r.start === 40 * MIB);
+      await vi.waitFor(() => expect(requested(), "a request for the new read").toBe(true));
+      await reading;
+      const aborted = old.filter((r) => r.signal.aborted).length;
+      expect(aborted, "old ranges aborted for two overlapping reads").toBe(1);
+    });
+
+    it("frees a slot for a stretch that holds its own most ranges, some landed and some silent", async () => {
+      const server = new FakeServer(pattern(SIZE));
+      // The first request at 16, 18 and 20 MiB and at 60 MiB sends nothing until aborted; a request
+      // for the same bytes after it is answered.
+      const silent = new Set([16, 18, 20, 60].map((mib) => mib * MIB));
+      server.fault = (request) =>
+        silent.delete(request.start) ? { kind: "holdBodyUntilAbort" } : undefined;
+      const getRetryDelay = vi.fn<RetryDelay>(() => 0);
+      const { reader } = await opened(server, { getRetryDelay }, HEAD_URL);
+      await readBytes(reader, 0, KIB);
+      // The open stretch holds 4 ranges: three silent and the one at 22 MiB, which landed.
+      await vi.waitFor(() => expect(media(server).length).toBe(5));
+      await vi.waitFor(() => expect(server.inFlight).toBe(3));
+      const old = media(server).filter((r) => r.start >= 16 * MIB && r.start < 22 * MIB);
+      expect(old.map((r) => r.start)).toEqual([16, 18, 20].map((mib) => mib * MIB));
+      // Another stretch takes the free slot with a silent request, so all 4 slots are held.
+      void readBytes(reader, 60 * MIB, 60 * MIB + KIB).catch(() => undefined);
+      await vi.waitFor(() => expect(server.inFlight).toBe(4));
+      await reader.seek();
+      // The first read after the seek lies past the landed range, in the open stretch's target.
+      const reading = readBytes(reader, 25 * MIB, 25 * MIB + KIB);
+      reading.catch(() => undefined);
+      const requested = () => media(server).some((r) => r.start === 24 * MIB);
+      await vi.waitFor(() => expect(requested(), "a request for the new read").toBe(true));
+      expect(same(await reading, server.bytes.subarray(25 * MIB, 25 * MIB + KIB))).toBe(true);
+      expect(old.map((r) => r.signal.aborted)).toEqual([true, false, false]);
+      expect(getRetryDelay).not.toHaveBeenCalled();
+    });
   });
 
   // The worker reports an outage to the page for each failure `getRetryDelay` hears of, and the
