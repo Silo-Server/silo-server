@@ -61,9 +61,15 @@
   --color-primary-foreground: var(--primary-foreground);
   --color-primary-hover: var(--primary-hover);
   /* Text in the primary color. An admin accent sets --primary-text to a
-     variant that reads on Cinema Dark's surfaces (lib/accentColor.ts); fills,
-     borders, and rings keep the accent itself. */
+     variant that reads on Cinema Dark's surfaces (lib/accentColor.ts), and
+     --primary-mark to one that borders, rings, outlines, and icon fills and
+     strokes show at 3:1. Filled surfaces (bg-primary) keep the accent itself. */
   --text-color-primary: var(--primary-text, var(--primary));
+  --border-color-primary: var(--primary-mark, var(--primary));
+  --ring-color-primary: var(--primary-mark, var(--primary));
+  --outline-color-primary: var(--primary-mark, var(--primary));
+  --fill-primary: var(--primary-mark, var(--primary));
+  --stroke-primary: var(--primary-mark, var(--primary));
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
@@ -782,10 +788,11 @@ html[data-navigation-direction]::view-transition-new(main-content) {
      element's way is already at its start. Firefox and WebKit draw the "…"
      correctly with the page's alignment, so they keep it: scroll-state
      support stands in for Chromium here, and an engine that gains it later
-     would still show the "…". */
+     would still show the "…". A clamped name with `align-with-page` has the
+     same alignment and takes the same rule. */
   @supports (container-type: scroll-state) {
-    :dir(ltr) > .bidi-text[data-clamp-cut]:dir(rtl),
-    :dir(rtl) > .bidi-text[data-clamp-cut]:dir(ltr) {
+    :dir(ltr) > :is(.bidi-text, .align-with-page)[data-clamp-cut]:dir(rtl),
+    :dir(rtl) > :is(.bidi-text, .align-with-page)[data-clamp-cut]:dir(ltr) {
       text-align: start;
     }
   }
@@ -1587,20 +1594,18 @@ html[data-navigation-direction]::view-transition-new(main-content) {
 
   /* ── Media Card ──────────────────────────────────────────── */
   /* Hover effect for poster/backdrop cards.
-     Scale is applied to the image inside the overflow-hidden
-     .media-card-image container so it stays visually contained
-     and doesn't overlap adjacent carousels.
+     Scale and brightness are applied to the artwork image inside the
+     overflow-hidden .media-card-image container so zoom stays visually
+     contained and the filter does not brighten or thicken overlay badge
+     or caption text.
      Usage: <div class="media-card">
               <div class="media-card-image"><img … /></div>
               <div>Title</div>
             </div>                                              */
   .media-card {
-    transition:
-      transform var(--duration-normal) var(--ease-gentle),
-      filter var(--duration-fast) var(--ease-default);
+    transition: transform var(--duration-normal) var(--ease-gentle);
   }
   .media-card:hover {
-    filter: brightness(1.1);
     transform: translateY(-4px);
   }
 
@@ -1728,13 +1733,15 @@ html[data-navigation-direction]::view-transition-new(main-content) {
       inset 0 1px 0 rgb(255 255 255 / 0.05),
       0 24px 40px -26px rgb(0 0 0 / 0.8);
   }
-  .media-card-image img {
+  .media-card-image img:not([data-card-overlays] img) {
     transition:
       transform var(--duration-normal) var(--ease-gentle),
+      filter var(--duration-normal) var(--ease-gentle),
       opacity var(--duration-normal) var(--ease-default);
   }
-  .media-card:hover .media-card-image img {
+  .media-card:hover .media-card-image img:not([data-card-overlays] img) {
     transform: scale(1.06);
+    filter: brightness(1.1);
   }
 
   /* Default artwork for a poster, cover or still with no image (DefaultArtwork):

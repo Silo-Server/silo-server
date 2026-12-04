@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/Silo-Server/silo-server/internal/fspath"
-	"github.com/Silo-Server/silo-server/internal/mediacontainer"
+	"github.com/Silo-Server/silo-server/internal/nodesource"
 )
 
 // A Samples request reads the input through ffmpeg's concat demuxer: an
@@ -85,11 +85,8 @@ var relayedConcatDemuxerArgs = []string{"-protocol_whitelist", "http,tcp,pipe", 
 
 // relayedEntryOptions hold each entry of a relayed list to the relay's
 // protocols and the admitted demuxers, and make it bypass the proxy in the
-// http_proxy environment variable, which FFmpeg otherwise uses for loopback
-// URLs too (see nodesource's inputRestrictions). FFmpeg uses a proxy only
-// when the value starts with http://, and an ffconcat option cannot be empty,
-// so the value is "direct".
-var relayedEntryOptions = "option protocol_whitelist http,tcp\noption http_proxy direct\noption format_whitelist " + strings.Join(mediacontainer.Demuxers(), ",") + "\n"
+// http_proxy environment variable (nodesource.ConcatEntryOptions).
+var relayedEntryOptions = nodesource.ConcatEntryOptions
 
 // listDemuxerArgs are the options that open input's list: the relayed form
 // for a relayed input.

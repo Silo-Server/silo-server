@@ -292,6 +292,11 @@ const (
 	// on-demand rendition (TranscodeOpts.SubtitleRenditionTracks), for an
 	// encode and a copy remux alike.
 	TransportFeatureHLSOnDemandSubtitleRenditionsV1 = "hls_on_demand_subtitle_renditions_v1"
+	// A transcode node that runs an audiobook HLS stream of several files
+	// (the start request's audiobook_files, a PlayAudiobookHLSV1 card) and
+	// rebuilds it from its card. Audiobookshelf-compatible transcoded
+	// playback places its streams only on nodes that advertise it.
+	TransportFeatureAudiobookHLSV1 = "audiobook_hls_v1"
 )
 
 // HLSSubtitleRenditionTransportFeatureV3 is the transport feature a node must

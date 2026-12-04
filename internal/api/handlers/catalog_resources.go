@@ -156,6 +156,11 @@ func (h *CatalogResourceHandler) enrichItemDetail(ctx context.Context, v ItemVie
 		}
 		applyEffectiveEditionPreference(detail.SeasonUserData, &detail.EffectiveVersionEditionKey)
 		projectEditionPreference(detail.EditionAliases, detail.SeasonUserData, &detail.EffectiveVersionEditionKey)
+		catalog.OrderPlaybackVariants(detail.PlaybackVariants, v.Access.SelectedFileID, detail.EffectiveVersionEditionKey, detail.SeasonUserData)
+		detail.Intro, detail.Credits, detail.Recap, detail.Preview = catalog.SelectPlaybackMarkers(
+			detail.Versions, detail.PlaybackVariants, v.Access.SelectedFileID,
+			detail.Intro, detail.Credits, detail.Recap, detail.Preview,
+		)
 	}
 
 	detail.ViewerCurates = curates

@@ -1867,6 +1867,9 @@ func (s *DetailService) GetItemVersionsWithOptions(ctx context.Context, contentI
 		sortAudiobookMediaFiles(files)
 	}
 	files = s.prepareBrowseFiles(ctx, files)
+	if target.item != nil && target.item.Type == detailTypeAudiobook {
+		files = s.applyAudiobookChapterOverride(ctx, contentID, files)
+	}
 	versions, _, _, _, _, _, _ := s.buildPlaybackInfo(ctx, files, filter, audioPreferenceContentID, aliases)
 	itemType := detailTypeExtra
 	switch {
@@ -2698,6 +2701,9 @@ func (s *DetailService) buildMediaItemDetail(ctx context.Context, item *models.M
 			sortAudiobookMediaFiles(files)
 		}
 		files = s.prepareBrowseFiles(ctx, files)
+		if item.Type == detailTypeAudiobook {
+			files = s.applyAudiobookChapterOverride(ctx, item.ContentID, files)
+		}
 		availability := s.trickplay
 		if pf != nil {
 			availability = pf.trickplay
@@ -4873,64 +4879,53 @@ func (s *DetailService) buildPlaybackInfoWith(
 			variants[i].EditionRaw = naming.EditionDisplayLabel(variants[i].EditionKey)
 		}
 	}
-	selectedVersionExists := playbackVersionExists(versions, filter.SelectedFileID)
-	pick := func(field func(v FileVersion) *Marker, fallback *Marker) *Marker {
-		m := selectedPlaybackMarker(versions, variants, filter.SelectedFileID, field)
-		if m == nil && !selectedVersionExists {
-			return fallback
-		}
-		return m
-	}
-	intro := pick(func(v FileVersion) *Marker { return v.Intro }, firstIntro)
-	credits := pick(func(v FileVersion) *Marker { return v.Credits }, firstCredits)
-	recap := pick(func(v FileVersion) *Marker { return v.Recap }, firstRecap)
-	preview := pick(func(v FileVersion) *Marker { return v.Preview }, firstPreview)
+	OrderPlaybackVariants(variants, filter.SelectedFileID, nil, nil)
+	intro, credits, recap, preview := SelectPlaybackMarkers(
+		versions, variants, filter.SelectedFileID,
+		firstIntro, firstCredits, firstRecap, firstPreview,
+	)
 
 	return versions, variants, subtitles, intro, credits, recap, preview
 }
 
-func playbackVersionExists(versions []FileVersion, selectedFileID int) bool {
-	if selectedFileID <= 0 {
-		return false
-	}
-	for _, version := range versions {
-		if version.FileID == selectedFileID {
-			return true
-		}
-	}
-	return false
-}
-
-func selectedPlaybackMarker(
+// SelectPlaybackMarkers picks the top-level intro, credits, recap, and preview
+// markers matching the currently ordered playback variants (or selectedFileID
+// when explicitly requested). When a valid selectedFileID is pinned or the
+// recommended variant (variants[0]) names a present DefaultFileID, its markers
+// are authoritative (including nil) so a promoted cut never inherits another
+// cut's timestamps. Otherwise it falls back to the supplied fallback markers.
+func SelectPlaybackMarkers(
 	versions []FileVersion,
 	variants []PlaybackVariant,
 	selectedFileID int,
-	marker func(FileVersion) *Marker,
-) *Marker {
-	if marker == nil {
-		return nil
+	fallbackIntro, fallbackCredits, fallbackRecap, fallbackPreview *Marker,
+) (intro, credits, recap, preview *Marker) {
+	if version, ok := playbackMarkerSourceVersion(versions, variants, selectedFileID); ok {
+		return version.Intro, version.Credits, version.Recap, version.Preview
 	}
+	return fallbackIntro, fallbackCredits, fallbackRecap, fallbackPreview
+}
+
+func playbackMarkerSourceVersion(
+	versions []FileVersion,
+	variants []PlaybackVariant,
+	selectedFileID int,
+) (FileVersion, bool) {
 	if selectedFileID > 0 {
 		for _, version := range versions {
 			if version.FileID == selectedFileID {
-				return marker(version)
+				return version, true
 			}
 		}
 	}
-	for _, variant := range variants {
-		if variant.DefaultFileID <= 0 {
-			continue
-		}
+	if len(variants) > 0 && variants[0].DefaultFileID > 0 {
 		for _, version := range versions {
-			if version.FileID == variant.DefaultFileID {
-				if matched := marker(version); matched != nil {
-					return matched
-				}
-				break
+			if version.FileID == variants[0].DefaultFileID {
+				return version, true
 			}
 		}
 	}
-	return nil
+	return FileVersion{}, false
 }
 
 func buildPlaybackVariants(versions []FileVersion, selectedFileID int) []PlaybackVariant {
@@ -5030,6 +5025,166 @@ func buildPlaybackVariants(versions []FileVersion, selectedFileID int) []Playbac
 	}
 
 	return variants
+}
+
+// EditionPreferenceRank returns the default cut preference class when a viewer
+// has no saved edition history: 0 for unnamed or standard cuts, 1 for
+// theatrical cuts, and 2 for any other cut (e.g. Director's Cut, Extended).
+func EditionPreferenceRank(editionKey, editionRaw string) int {
+	var values []string
+	for _, raw := range []string{editionKey, editionRaw} {
+		if trimmed := strings.ToLower(strings.TrimSpace(raw)); trimmed != "" {
+			values = append(values, trimmed)
+		}
+	}
+	if len(values) == 0 {
+		return 0
+	}
+	for _, v := range values {
+		if v == "standard" || v == "default" || strings.HasPrefix(v, "standard ") || strings.HasSuffix(v, " standard") {
+			return 0
+		}
+	}
+	for _, v := range values {
+		if strings.Contains(v, "theatrical") {
+			return 1
+		}
+	}
+	return 2
+}
+
+// OrderPlaybackVariants sorts variants in place so variants[0] is the server's
+// recommended edition/presentation for this viewer:
+//  1. A variant containing selectedFileID (explicit ?file_id= scope), when set.
+//  2. The viewer's remembered edition, trying in priority order and falling
+//     through when a hint matches no accessible variant: effectiveEditionKey,
+//     then userData.LastEditionKey (including "" for the unnamed edition), then
+//     the variant containing userData.LastFileID.
+//  3. EditionPreferenceRank (unnamed/standard, then theatrical, then others).
+//  4. First-part default version quality (higher resolution, then HDR; file
+//     size is not compared across cuts), preserving existing order on ties.
+func OrderPlaybackVariants(variants []PlaybackVariant, selectedFileID int, effectiveEditionKey *string, userData *SeasonUserData) {
+	if len(variants) < 2 {
+		return
+	}
+	hasEditionKey := func(target string) bool {
+		for _, v := range variants {
+			if strings.ToLower(strings.TrimSpace(v.EditionKey)) == target {
+				return true
+			}
+		}
+		return false
+	}
+	var matchedRememberedKey *string
+	for _, candidate := range []*string{
+		effectiveEditionKey,
+		func() *string {
+			if userData == nil {
+				return nil
+			}
+			return userData.LastEditionKey
+		}(),
+	} {
+		if candidate == nil {
+			continue
+		}
+		k := strings.ToLower(strings.TrimSpace(*candidate))
+		if hasEditionKey(k) {
+			matchedRememberedKey = &k
+			break
+		}
+	}
+	rememberedFileID := 0
+	if userData != nil && userData.LastFileID != nil && *userData.LastFileID > 0 {
+		rememberedFileID = *userData.LastFileID
+	}
+	isRemembered := func(v PlaybackVariant) bool {
+		if matchedRememberedKey != nil {
+			return strings.ToLower(strings.TrimSpace(v.EditionKey)) == *matchedRememberedKey
+		}
+		if rememberedFileID > 0 {
+			return variantContainsFileID(v, rememberedFileID)
+		}
+		return false
+	}
+
+	slices.SortStableFunc(variants, func(a, b PlaybackVariant) int {
+		if selectedFileID > 0 {
+			aSel, bSel := variantContainsFileID(a, selectedFileID), variantContainsFileID(b, selectedFileID)
+			if aSel != bSel {
+				if aSel {
+					return -1
+				}
+				return 1
+			}
+		}
+		if aRem, bRem := isRemembered(a), isRemembered(b); aRem != bRem {
+			if aRem {
+				return -1
+			}
+			return 1
+		}
+		aPref, bPref := EditionPreferenceRank(a.EditionKey, a.EditionRaw), EditionPreferenceRank(b.EditionKey, b.EditionRaw)
+		if aPref != bPref {
+			if aPref < bPref {
+				return -1
+			}
+			return 1
+		}
+		aFile, aOK := variantFirstPartFile(a)
+		bFile, bOK := variantFirstPartFile(b)
+		if aOK != bOK {
+			if aOK {
+				return -1
+			}
+			return 1
+		}
+		if !aOK {
+			return 0
+		}
+		if q := access.CompareQuality(aFile.Resolution, bFile.Resolution); q != 0 {
+			if q > 0 {
+				return -1
+			}
+			return 1
+		}
+		if aFile.HDR != bFile.HDR {
+			if aFile.HDR {
+				return -1
+			}
+			return 1
+		}
+		return 0
+	})
+}
+
+func variantContainsFileID(v PlaybackVariant, fileID int) bool {
+	if fileID <= 0 {
+		return false
+	}
+	for _, part := range v.Parts {
+		for _, version := range part.Versions {
+			if version.FileID == fileID {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func variantFirstPartFile(v PlaybackVariant) (FileVersion, bool) {
+	if len(v.Parts) == 0 || len(v.Parts[0].Versions) == 0 {
+		return FileVersion{}, false
+	}
+	part := v.Parts[0]
+	if part.DefaultFileID > 0 {
+		for _, version := range part.Versions {
+			if version.FileID == part.DefaultFileID {
+				return version, true
+			}
+		}
+	}
+	return part.Versions[0], true
 }
 
 func playbackVariantID(version FileVersion) string {

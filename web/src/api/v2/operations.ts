@@ -253,6 +253,9 @@ export const v2Operations = {
   "GET /api/v2/admin/plugins/catalog-settings": "getAdminPluginCatalogSettings",
   "GET /api/v2/admin/plugins/catalog-status": "getAdminPluginCatalogStatus",
   "GET /api/v2/admin/plugins/installations": "listAdminPluginInstallations",
+  "GET /api/v2/admin/plugins/installations/{id}/group-mapping": "getAdminPluginGroupMapping",
+  "GET /api/v2/admin/plugins/installations/{id}/group-mapping/accounts":
+    "listAdminPluginGroupMappingAccounts",
   "GET /api/v2/admin/plugins/provisioning-status": "listAdminPluginProvisioningStatus",
   "GET /api/v2/admin/plugins/repositories": "listAdminPluginRepositories",
   "GET /api/v2/admin/policy/decisions": "listAdminPolicyDecisions",
@@ -330,6 +333,7 @@ export const v2Operations = {
   "GET /api/v2/admin/users/capabilities": "getAdminAccountCapabilities",
   "GET /api/v2/admin/users/policy-defaults": "getAdminUserPolicyDefaults",
   "GET /api/v2/admin/users/{id}": "getAdminUser",
+  "GET /api/v2/admin/users/{id}/access-group-management": "getAdminUserAccessGroupManagement",
   "GET /api/v2/admin/users/{id}/api-keys": "listAdminUserAPIKeys",
   "GET /api/v2/admin/users/{id}/devices": "listAdminUserDevices",
   "GET /api/v2/admin/users/{id}/download-subscriptions": "listAdminUserDownloadSubscriptions",
@@ -783,6 +787,8 @@ export const v2Operations = {
   "POST /api/v2/admin/plugins/installations": "createAdminPluginInstallation",
   "POST /api/v2/admin/plugins/installations/{id}/auth-binding/test": "testAdminPluginAuthBinding",
   "POST /api/v2/admin/plugins/installations/{id}/config/test": "testAdminPluginInstallationConfig",
+  "POST /api/v2/admin/plugins/installations/{id}/group-mapping/adopt":
+    "adoptAdminPluginGroupMappingAccounts",
   "POST /api/v2/admin/plugins/installations/{id}/restart": "restartAdminPluginInstallation",
   "POST /api/v2/admin/plugins/installations/{id}/update": "applyAdminPluginUpdate",
   "POST /api/v2/admin/plugins/repositories": "createAdminPluginRepository",
@@ -995,6 +1001,7 @@ export const v2Operations = {
   "PUT /api/v2/admin/plugins/installations/{id}": "updateAdminPluginInstallation",
   "PUT /api/v2/admin/plugins/installations/{id}/auth-binding": "updateAdminPluginAuthBinding",
   "PUT /api/v2/admin/plugins/installations/{id}/config": "updateAdminPluginInstallationConfig",
+  "PUT /api/v2/admin/plugins/installations/{id}/group-mapping": "updateAdminPluginGroupMapping",
   "PUT /api/v2/admin/plugins/installations/{id}/task-bindings/{capability_id}":
     "updateAdminPluginTaskBinding",
   "PUT /api/v2/admin/plugins/repositories/{id}": "updateAdminPluginRepository",
@@ -1015,6 +1022,7 @@ export const v2Operations = {
   "PUT /api/v2/admin/subtitle-providers/{provider}": "updateAdminSubtitleProviderConfiguration",
   "PUT /api/v2/admin/tasks/{key}/triggers": "updateAdminTaskSchedule",
   "PUT /api/v2/admin/users/{id}": "updateAdminUser",
+  "PUT /api/v2/admin/users/{id}/access-group-management": "updateAdminUserAccessGroupManagement",
   "PUT /api/v2/admin/users/{id}/profiles/{profile_id}/sections":
     "replaceAdminUserProfileSectionOverrides",
   "PUT /api/v2/admin/users/{id}/settings/values/{key}": "setAdminUserSettingValue",

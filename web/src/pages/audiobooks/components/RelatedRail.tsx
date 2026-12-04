@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { ClampedText } from "@/components/ClampedText";
 import MediaCardArtwork from "@/components/MediaCardArtwork";
 import MediaCarousel from "@/components/MediaCarousel";
 import ViewTransitionLink from "@/components/ViewTransitionLink";
@@ -75,11 +76,11 @@ export function RelatedRail({ heading, meta, items, coverAspect = "square" }: Re
           {item.kicker && (
             <div className="text-muted-foreground mt-2 truncate text-xs">{item.kicker}</div>
           )}
-          <div
+          <ClampedText
+            as="div"
+            text={item.title}
             className={`line-clamp-2 text-sm leading-snug font-semibold ${item.kicker ? "mt-0.5" : "mt-2"}`}
-          >
-            {item.title}
-          </div>
+          />
           {item.subtitle ? (
             <div className="text-muted-foreground mt-0.5 truncate text-xs">{item.subtitle}</div>
           ) : null}

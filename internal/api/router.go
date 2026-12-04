@@ -337,6 +337,13 @@ type Dependencies struct {
 	// router builds one, so the Jellyfin-compatible listener serves its
 	// downloads under the same policy and bandwidth limiters. Optional.
 	OnDownloadService func(*downloads.Service)
+	// OnAdminHandlers receives the router's library editor, admin handler
+	// and email handler once they are built. May be nil.
+	OnAdminHandlers func(AdminHandlers)
+	// OnAccountAdministration receives the account administration and
+	// password services the router builds, so the Audiobookshelf-compatible
+	// listener changes accounts under the same rules. Optional.
+	OnAccountAdministration func(*handlers.AdminHandler, *handlers.AuthHandler)
 	// v2Wiring observes the sealed v2 dependency set right before
 	// apiv2.NewHandler consumes it; tests only. It is the one way to assert
 	// that a v1 handler reached the v2 listener, since NewRouter returns a
@@ -415,6 +422,10 @@ type Dependencies struct {
 	// ownership worker past the relay's one-second bound. Without it there is
 	// no control relay (may be nil).
 	PlaybackControlRedisClient *redis.Client
+	// RatingSources tells which optional ratings clients are shown. Every reader
+	// that orders a list by a rating asks it, so a sort by a hidden rating is
+	// skipped everywhere. NewRouter builds one when it is nil.
+	RatingSources *ratingsources.Policy
 }
 
 // absHandler is the narrow interface the router needs from the ABS handler.
@@ -629,6 +640,14 @@ func newChiRouter(deps Dependencies) chi.Router {
 	var settingsRepo serversettings.SettingsStore
 	if deps.DB != nil {
 		settingsRepo = serversettings.NewEncryptedSettingsRepo(serversettings.NewServerSettingsRepo(deps.DB), deps.SecretCipher)
+	}
+	// One policy for the administrator's rating-source choice, shared by the
+	// native API, the section rails and the collection readers built here.
+	// cmd/silo passes its own so the Jellyfin routes share it too.
+	if deps.RatingSources == nil && settingsRepo != nil {
+		deps.RatingSources = ratingsources.NewPolicy(settingsRepo, func(ctx context.Context) ([]ratingsources.DeclaredSource, error) {
+			return metadata.DeclaredRatingSources(ctx, deps.DB)
+		})
 	}
 	// One reader for access.unrated_content shared by every resolver built here.
 	unratedContent := config.NewUnratedContentPolicy(settingsRepo)
@@ -1125,7 +1144,8 @@ func newChiRouter(deps Dependencies) chi.Router {
 			WithUserStoreProvider(deps.UserStoreProvider).
 			WithSearchProvider(catalogSearchService.Provider()).
 			WithWatchlistPromoter(watchlistTitles).
-			WithPersonalCollectionAccess(collectionOwners)
+			WithPersonalCollectionAccess(collectionOwners).
+			WithRatingSources(deps.RatingSources)
 		catalogHandler = handlers.NewCatalogHandler(catalogResolver, itemsHandler)
 		shuffleService = shuffle.NewService(deps.DB, catalogResolver)
 		catalogHandler.SetWorkSummaryProvider(literaryRepo)
@@ -1907,6 +1927,9 @@ func newChiRouter(deps Dependencies) chi.Router {
 		if deps.RecWorker != nil {
 			adminHandler.RecWorker = deps.RecWorker
 		}
+		if deps.OnAccountAdministration != nil && authHandler != nil {
+			deps.OnAccountAdministration(adminHandler, authHandler)
+		}
 	}
 	if accessGroupStore != nil {
 		accessGroupHandler = handlers.NewAccessGroupHandler(accessGroupStore)
@@ -2296,6 +2319,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 		sectionFetcher.StoreProvider = deps.UserStoreProvider
 		sectionFetcher.AdminDefaults = adminDefaults
 		sectionFetcher.CollectionOwners = collectionOwners
+		sectionFetcher.RatingSources = deps.RatingSources
 		if watchlistTitles != nil {
 			sectionFetcher.WatchlistPromoter = watchlistTitles
 		}
@@ -2352,6 +2376,9 @@ func newChiRouter(deps Dependencies) chi.Router {
 				catalog.NewLibraryItemRepository(deps.DB),
 				nil,
 			)
+		}
+		if libraryCollectionService.RatingSources == nil {
+			libraryCollectionService.RatingSources = deps.RatingSources
 		}
 		if libraryCollectionService.TMDBCollections == nil {
 			libraryCollectionService.TMDBCollections = &tmdbCollectionAdapter{client: deps.TMDB}
@@ -3244,6 +3271,9 @@ func newChiRouter(deps Dependencies) chi.Router {
 		emailHandler = handlers.NewEmailHandler(mail.NewSMTPSender(settingsRepo), deps.EmailBrand)
 		v2deps.AdminEmailTests = emailHandler
 	}
+	if deps.OnAdminHandlers != nil {
+		deps.OnAdminHandlers(AdminHandlers{Libraries: libraryHandler, Admin: adminHandler, Email: emailHandler, ActingAdmin: actingAdmin})
+	}
 	v2deps.AdminResourceSampler = deps.ResourceSampler
 	v2deps.AdminCatalogSearch = adminHandler
 	v2deps.AdminItemMetadata = adminHandler
@@ -3319,6 +3349,12 @@ func newChiRouter(deps Dependencies) chi.Router {
 			restartStatus,
 		)
 		v2PluginHandler.SetAuthProvidersChanged(deps.OnAuthProvidersChanged)
+		if deps.AuthProviderRecheck != nil {
+			v2PluginHandler.SetGroupMappingRelease(deps.AuthProviderRecheck)
+			if mappings := deps.AuthProviderRecheck.GroupMappings(); mappings != nil {
+				v2deps.AdminAuthGroupMappings = mappings
+			}
+		}
 		v2PluginHandler.SetPluginTasksChanged(deps.OnPluginTasksChanged)
 		v2deps.AdminPluginInventory = v2PluginHandler
 		v2deps.AdminPluginConfiguration = v2PluginHandler
@@ -3330,7 +3366,13 @@ func newChiRouter(deps Dependencies) chi.Router {
 		wireBackupRestore(deps, adminHandler, libraryHandler, adminImageHandler, externalSignInPlugins, libraryCollectionHandler, sectionHandler, rateLimitHandler)
 	}
 	if deps.DB != nil && authService != nil && userRepo != nil {
-		externalSignIn := handlers.NewExternalSignInHandler(auth.NewIdentityService(deps.DB), authService, userRepo, externalSignInPlugins)
+		identities := auth.NewIdentityService(deps.DB)
+		if deps.RecWorker != nil {
+			// An unlink can move the account to its provider's fallback
+			// access group, as a provider rule can (cmd/silo).
+			identities.WithScopeChangedNotifier(deps.RecWorker.NotifyAccountsScopeChanged)
+		}
+		externalSignIn := handlers.NewExternalSignInHandler(identities, authService, userRepo, externalSignInPlugins)
 		externalSignIn.Stores = deps.UserStoreProvider
 		v2deps.ExternalSignIn = externalSignIn
 	}
@@ -4145,13 +4187,7 @@ func v2Dependencies(
 			out.DemoSettings = deps.DemoMode
 		}
 		out.CatalogSettings = settings
-		var declared ratingsources.DeclaredFunc
-		if deps.DB != nil {
-			declared = func(ctx context.Context) ([]ratingsources.DeclaredSource, error) {
-				return metadata.DeclaredRatingSources(ctx, deps.DB)
-			}
-		}
-		out.RatingSources = ratingsources.NewPolicy(settings, declared)
+		out.RatingSources = deps.RatingSources
 	}
 	if deps.RateLimitMW != nil {
 		out.RateLimit = deps.RateLimitMW.Handler

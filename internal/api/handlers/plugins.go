@@ -47,6 +47,10 @@ type PluginHandler struct {
 	// authProvidersChanged rebuilds the sign-in provider registry on every
 	// node after an auth binding write; nil when sign-in is not wired.
 	authProvidersChanged func(context.Context)
+	// groupMappings moves the accounts a sign-in provider's group rules
+	// placed to its fallback access group when the provider stops signing
+	// people in (auth.ProviderRecheck); nil when sign-in is not wired.
+	groupMappings GroupMappingReleaser
 	// pluginTasksChanged re-syncs plugin tasks on every API server after a
 	// task binding write; nil when no task manager is wired, and then a
 	// binding applies at the next restart.
@@ -62,6 +66,35 @@ func (h *PluginHandler) SetAuthProvidersChanged(fn func(context.Context)) {
 	if h != nil {
 		h.authProvidersChanged = fn
 	}
+}
+
+// GroupMappingReleaser empties a sign-in provider's access-group tiers
+// (auth.ProviderRecheck).
+type GroupMappingReleaser interface {
+	ReleaseGroupMapping(ctx context.Context, installationID int) error
+	GroupMappingInUse(ctx context.Context, installationID int) (bool, error)
+}
+
+// SetGroupMappingRelease registers the release a sign-in provider's
+// group-mapped accounts get when the provider is disabled or removed.
+func (h *PluginHandler) SetGroupMappingRelease(releaser GroupMappingReleaser) {
+	if h != nil {
+		h.groupMappings = releaser
+	}
+}
+
+// releaseProviderGroups empties the provider's access-group tiers once a
+// change that stops it signing people in has committed, so no tier outlives
+// the provider that granted it. The change stands if this fails; the error
+// asks the administrator to turn the rules off by hand.
+func (h *PluginHandler) releaseProviderGroups(ctx context.Context, id int) error {
+	if h == nil || h.groupMappings == nil {
+		return nil
+	}
+	if err := h.groupMappings.ReleaseGroupMapping(ctx, id); err != nil {
+		return fmt.Errorf("the change was saved, but moving the accounts the provider's group rules placed failed; turn the rules off to retry: %w", err)
+	}
+	return nil
 }
 
 func (h *PluginHandler) notifyAuthProvidersChanged(ctx context.Context) {
@@ -576,6 +609,9 @@ func (h *PluginHandler) SetAdminPluginAuthBinding(ctx context.Context, id int, i
 		return err
 	}
 	h.notifyAuthProvidersChanged(ctx)
+	if !in.Enabled {
+		return h.releaseProviderGroups(ctx, id)
+	}
 	return nil
 }
 

@@ -50827,6 +50827,30 @@
       "value": "Φιλτράρισμα σε έναν τίτλο"
     }
   ],
+  "web.admin.issues.relay.canceled": [
+    {
+      "type": 0,
+      "value": "Δεν στάλθηκε στο σύστημα παρακολούθησης"
+    }
+  ],
+  "web.admin.issues.relay.failed": [
+    {
+      "type": 0,
+      "value": "Δεν επιβεβαιώθηκε από το σύστημα παρακολούθησης"
+    }
+  ],
+  "web.admin.issues.relay.pending": [
+    {
+      "type": 0,
+      "value": "Αποστολή στο σύστημα παρακολούθησης…"
+    }
+  ],
+  "web.admin.issues.relay.sent": [
+    {
+      "type": 0,
+      "value": "Στάλθηκε στο σύστημα παρακολούθησης"
+    }
+  ],
   "web.admin.issues.reply.everyone": [
     {
       "type": 0,
@@ -50957,6 +50981,140 @@
       "value": "Προβλήματα"
     }
   ],
+  "web.admin.issues.sheet.allCurrentVersions": [
+    {
+      "type": 0,
+      "value": "Εμφανίζονται όλες οι τρέχουσες εκδόσεις στον δίσκο."
+    }
+  ],
+  "web.admin.issues.sheet.copiedIssueLink": [
+    {
+      "type": 0,
+      "value": "Ο σύνδεσμος του προβλήματος αντιγράφηκε"
+    }
+  ],
+  "web.admin.issues.sheet.copiedItemLink": [
+    {
+      "type": 0,
+      "value": "Ο σύνδεσμος του στοιχείου αντιγράφηκε"
+    }
+  ],
+  "web.admin.issues.sheet.copiedPath": [
+    {
+      "type": 0,
+      "value": "Η διαδρομή αντιγράφηκε"
+    }
+  ],
+  "web.admin.issues.sheet.copiedPaths": [
+    {
+      "type": 0,
+      "value": "Οι διαδρομές αντιγράφηκαν"
+    }
+  ],
+  "web.admin.issues.sheet.copiedSummary": [
+    {
+      "type": 0,
+      "value": "Η σύνοψη αντιγράφηκε"
+    }
+  ],
+  "web.admin.issues.sheet.copyFailed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η αντιγραφή στο πρόχειρο."
+    }
+  ],
+  "web.admin.issues.sheet.copyFilePaths": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Αντιγραφή διαδρομής αρχείου"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Αντιγραφή διαδρομών αρχείων"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.issues.sheet.copyFolderPaths": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Αντιγραφή διαδρομής φακέλου"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Αντιγραφή διαδρομών φακέλων"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.issues.sheet.copyIssueLink": [
+    {
+      "type": 0,
+      "value": "Αντιγραφή συνδέσμου προβλήματος"
+    }
+  ],
+  "web.admin.issues.sheet.copyItemLink": [
+    {
+      "type": 0,
+      "value": "Αντιγραφή συνδέσμου στοιχείου"
+    }
+  ],
+  "web.admin.issues.sheet.copyMore": [
+    {
+      "type": 0,
+      "value": "Περισσότερες επιλογές αντιγραφής"
+    }
+  ],
+  "web.admin.issues.sheet.copyPath": [
+    {
+      "type": 0,
+      "value": "Αντιγραφή διαδρομής"
+    }
+  ],
+  "web.admin.issues.sheet.copyPathFor": [
+    {
+      "type": 0,
+      "value": "Αντιγραφή διαδρομής: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.issues.sheet.copySummary": [
+    {
+      "type": 0,
+      "value": "Αντιγραφή σύνοψης"
+    }
+  ],
   "web.admin.issues.sheet.created": [
     {
       "type": 0,
@@ -50985,6 +51143,64 @@
     {
       "type": 0,
       "value": "Απόρριψη"
+    }
+  ],
+  "web.admin.issues.sheet.fileMissing": [
+    {
+      "type": 0,
+      "value": "Λείπει"
+    }
+  ],
+  "web.admin.issues.sheet.filesHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Αρχείο"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Αρχεία"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.issues.sheet.foldersHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Φάκελος"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Φάκελοι"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.issues.sheet.forward": [
@@ -51033,6 +51249,28 @@
     {
       "type": 0,
       "value": "Λεπτομέρειες εφαρμογής"
+    }
+  ],
+  "web.admin.issues.sheet.openExternal": [
+    {
+      "type": 0,
+      "value": "Άνοιγμα σελίδας "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " ("
+    },
+    {
+      "type": 1,
+      "value": "id"
+    },
+    {
+      "type": 0,
+      "value": ")"
     }
   ],
   "web.admin.issues.sheet.playback": [
@@ -51095,6 +51333,24 @@
     {
       "type": 0,
       "value": "Χρονολόγιο"
+    }
+  ],
+  "web.admin.issues.sheet.titleWithYear": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " ("
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": ")"
     }
   ],
   "web.admin.issues.sheet.tracker": [
@@ -51165,6 +51421,226 @@
     {
       "type": 0,
       "value": "Επίλυση του ζητήματος;"
+    }
+  ],
+  "web.admin.issues.summary.commentEntry": [
+    {
+      "type": 1,
+      "value": "author"
+    },
+    {
+      "type": 0,
+      "value": " ("
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "): "
+    },
+    {
+      "type": 1,
+      "value": "body"
+    }
+  ],
+  "web.admin.issues.summary.commentsHeading": [
+    {
+      "type": 0,
+      "value": "Σχόλια:"
+    }
+  ],
+  "web.admin.issues.summary.file": [
+    {
+      "type": 0,
+      "value": "Αρχείο: "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.admin.issues.summary.fileListEntry": [
+    {
+      "type": 1,
+      "value": "meta"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.admin.issues.summary.fileWithMeta": [
+    {
+      "type": 0,
+      "value": "Αρχείο: "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " ("
+    },
+    {
+      "type": 1,
+      "value": "meta"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "web.admin.issues.summary.filesHeading": [
+    {
+      "type": 0,
+      "value": "Αρχεία:"
+    }
+  ],
+  "web.admin.issues.summary.folder": [
+    {
+      "type": 0,
+      "value": "Φάκελος: "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.admin.issues.summary.foldersHeading": [
+    {
+      "type": 0,
+      "value": "Φάκελοι:"
+    }
+  ],
+  "web.admin.issues.summary.heading": [
+    {
+      "type": 1,
+      "value": "subject"
+    },
+    {
+      "type": 0,
+      "value": " — "
+    },
+    {
+      "type": 1,
+      "value": "category"
+    }
+  ],
+  "web.admin.issues.summary.ids": [
+    {
+      "type": 0,
+      "value": "Αναγνωριστικά: "
+    },
+    {
+      "type": 1,
+      "value": "ids"
+    }
+  ],
+  "web.admin.issues.summary.note": [
+    {
+      "type": 0,
+      "value": "Σημείωση επίλυσης: "
+    },
+    {
+      "type": 1,
+      "value": "note"
+    }
+  ],
+  "web.admin.issues.summary.observations": [
+    {
+      "type": 0,
+      "value": "Εφαρμογή: "
+    },
+    {
+      "type": 1,
+      "value": "details"
+    }
+  ],
+  "web.admin.issues.summary.playback": [
+    {
+      "type": 0,
+      "value": "Αναπαραγωγή: "
+    },
+    {
+      "type": 1,
+      "value": "details"
+    }
+  ],
+  "web.admin.issues.summary.reportsHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Αναφορά ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "):"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Αναφορές ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "):"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.issues.summary.status": [
+    {
+      "type": 0,
+      "value": "Κατάσταση: "
+    },
+    {
+      "type": 1,
+      "value": "status"
+    }
+  ],
+  "web.admin.issues.summary.tracker": [
+    {
+      "type": 0,
+      "value": "Σύστημα παρακολούθησης: "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "web.admin.issues.summary.version": [
+    {
+      "type": 0,
+      "value": "Έκδοση: "
+    },
+    {
+      "type": 1,
+      "value": "version"
     }
   ],
   "web.admin.issues.toast.deleteFailed": [
@@ -51329,6 +51805,20 @@
       "value": "Αποθηκευμένο"
     }
   ],
+  "web.admin.issues.trackers.editor.categoriesNote": [
+    {
+      "type": 0,
+      "value": "Κατηγορίες προβλημάτων που δέχεται αυτό το σύστημα παρακολούθησης: "
+    },
+    {
+      "type": 1,
+      "value": "categories"
+    },
+    {
+      "type": 0,
+      "value": ". Τα υπόλοιπα προβλήματα παραμένουν σε αυτόν τον διακομιστή."
+    }
+  ],
   "web.admin.issues.trackers.editor.description": [
     {
       "type": 0,
@@ -51397,6 +51887,18 @@
       "value": "Όνομα"
     }
   ],
+  "web.admin.issues.trackers.editor.relayComments": [
+    {
+      "type": 0,
+      "value": "Κοινή χρήση σχολίων με το σύστημα παρακολούθησης"
+    }
+  ],
+  "web.admin.issues.trackers.editor.relayCommentsDescription": [
+    {
+      "type": 0,
+      "value": "Στέλνονται επίσης στο σύστημα παρακολούθησης τα σχόλια όσων ανέφεραν το πρόβλημα, το κείμενο των αναφορών που προστίθενται σε πρόβλημα που έχει ήδη, καθώς και οι απαντήσεις σας προς όλους όσοι το ανέφεραν. Οι απαντήσεις προς έναν μόνο χρήστη που το ανέφερε παραμένουν εδώ. Όσοι κάνουν αναφορές ενημερώνονται για το πού γράφουν."
+    }
+  ],
   "web.admin.issues.trackers.editor.requestServer": [
     {
       "type": 0,
@@ -51431,6 +51933,18 @@
     {
       "type": 0,
       "value": "Αποθήκευση…"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessages": [
+    {
+      "type": 0,
+      "value": "Εμφάνιση των μηνυμάτων του συστήματος παρακολούθησης σε όσους ανέφεραν το πρόβλημα"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessagesDescription": [
+    {
+      "type": 0,
+      "value": "Όσοι ανέφεραν το πρόβλημα βλέπουν τα μηνύματα που έγραψε για αυτούς το σύστημα παρακολούθησης, ως απάντηση των διαχειριστών. Εσείς βλέπετε πάντα όλα τα μηνύματα."
     }
   ],
   "web.admin.issues.trackers.editor.url": [
@@ -58992,6 +59506,18 @@
       "value": "Το αποθετήριο αφαιρέθηκε"
     }
   ],
+  "web.admin.plugins.hooks.plugins.repository.testFailed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατός ο έλεγχος της σύνδεσης με το αποθετήριο."
+    }
+  ],
+  "web.admin.plugins.hooks.plugins.repository.testSelectProfile": [
+    {
+      "type": 0,
+      "value": "Επιλέξτε ένα προφίλ διαχειριστή πριν από τον έλεγχο ενός αποθετηρίου."
+    }
+  ],
   "web.admin.plugins.hooks.plugins.repository.updateSelectProfile": [
     {
       "type": 0,
@@ -59492,16 +60018,134 @@
       "value": "Προσθήκη αποθετηρίου"
     }
   ],
+  "web.admin.plugins.repositories.addTitle": [
+    {
+      "type": 0,
+      "value": "Προσθήκη αποθετηρίου πρόσθετων"
+    }
+  ],
+  "web.admin.plugins.repositories.authConfiguredBadge": [
+    {
+      "type": 0,
+      "value": "Με έλεγχο ταυτότητας"
+    }
+  ],
+  "web.admin.plugins.repositories.authHintCatalog": [
+    {
+      "type": 0,
+      "value": "Αποστέλλεται ως κεφαλίδα Authorization: Bearer στον κεντρικό υπολογιστή του αποθετηρίου."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintForgejoGitea": [
+    {
+      "type": 0,
+      "value": "Χρησιμοποιήστε ένα token πρόσβασης Forgejo ή Gitea με εύρος read:repository."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGithub": [
+    {
+      "type": 0,
+      "value": "Χρησιμοποιήστε ένα προσωπικό token πρόσβασης GitHub (fine-grained) με πρόσβαση Contents: Read-only."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGitlab": [
+    {
+      "type": 0,
+      "value": "Χρησιμοποιήστε ένα token πρόσβασης GitLab έργου, ομάδας ή προσωπικό, με ρόλο Reporter και εύρος read_api (τα Deploy Tokens δεν υποστηρίζουν το Releases API)."
+    }
+  ],
+  "web.admin.plugins.repositories.authPasswordLabel": [
+    {
+      "type": 0,
+      "value": "Κωδικός πρόσβασης ή token"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenHostChangedHint": [
+    {
+      "type": 0,
+      "value": "Ο κεντρικός υπολογιστής του αποθετηρίου άλλαξε. Εισαγάγετε ξανά τα διαπιστευτήρια για αποθήκευση."
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenKeepPlaceholder": [
+    {
+      "type": 0,
+      "value": "Αφήστε κενό για διατήρηση των αποθηκευμένων διαπιστευτηρίων"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenLabel": [
+    {
+      "type": 0,
+      "value": "Token πρόσβασης"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeBasic": [
+    {
+      "type": 0,
+      "value": "HTTP Basic"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeLabel": [
+    {
+      "type": 0,
+      "value": "Έλεγχος ταυτότητας"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeNone": [
+    {
+      "type": 0,
+      "value": "Κανένας (δημόσιο)"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeToken": [
+    {
+      "type": 0,
+      "value": "Token πρόσβασης"
+    }
+  ],
+  "web.admin.plugins.repositories.authUsernameLabel": [
+    {
+      "type": 0,
+      "value": "Όνομα χρήστη"
+    }
+  ],
   "web.admin.plugins.repositories.description": [
     {
       "type": 0,
       "value": "Πού βρίσκει πρόσθετα το Silo."
     }
   ],
+  "web.admin.plugins.repositories.dialogDescription": [
+    {
+      "type": 0,
+      "value": "Προσθέστε ένα URL ευρετηρίου καταλόγου Silo ή ένα απευθείας αποθετήριο πρόσθετων GitHub, GitLab, Forgejo ή Gitea για αυτόματες ενημερώσεις."
+    }
+  ],
   "web.admin.plugins.repositories.disable": [
     {
       "type": 0,
       "value": "Απενεργοποίηση"
+    }
+  ],
+  "web.admin.plugins.repositories.edit": [
+    {
+      "type": 0,
+      "value": "Επεξεργασία"
+    }
+  ],
+  "web.admin.plugins.repositories.editNamed": [
+    {
+      "type": 0,
+      "value": "Επεξεργασία του αποθετηρίου "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.plugins.repositories.editTitle": [
+    {
+      "type": 0,
+      "value": "Επεξεργασία αποθετηρίου πρόσθετων"
     }
   ],
   "web.admin.plugins.repositories.empty": [
@@ -59514,6 +60158,12 @@
     {
       "type": 0,
       "value": "Ενεργοποίηση"
+    }
+  ],
+  "web.admin.plugins.repositories.forgeHint": [
+    {
+      "type": 0,
+      "value": "Το Silo διαβάζει εκδόσεις (releases) που περιέχουν εκτελέσιμα αρχεία ανά πλατφόρμα (για παράδειγμα, plugin-linux-amd64), το checksums.txt και το manifest.json (συνημμένο στην έκδοση ή στο αποθετήριο στο tag της έκδοσης)."
     }
   ],
   "web.admin.plugins.repositories.heading": [
@@ -59550,10 +60200,58 @@
       "value": "name"
     }
   ],
+  "web.admin.plugins.repositories.sourceTypeCatalog": [
+    {
+      "type": 0,
+      "value": "Ευρετήριο καταλόγου (JSON)"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeForgejo": [
+    {
+      "type": 0,
+      "value": "Αποθετήριο Forgejo"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitea": [
+    {
+      "type": 0,
+      "value": "Αποθετήριο Gitea"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGithub": [
+    {
+      "type": 0,
+      "value": "Αποθετήριο GitHub"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitlab": [
+    {
+      "type": 0,
+      "value": "Αποθετήριο GitLab"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeLabel": [
+    {
+      "type": 0,
+      "value": "Τύπος πηγής"
+    }
+  ],
   "web.admin.plugins.repositories.submit": [
     {
       "type": 0,
       "value": "Προσθήκη"
+    }
+  ],
+  "web.admin.plugins.repositories.testConnection": [
+    {
+      "type": 0,
+      "value": "Έλεγχος σύνδεσης"
+    }
+  ],
+  "web.admin.plugins.repositories.testingConnection": [
+    {
+      "type": 0,
+      "value": "Έλεγχος…"
     }
   ],
   "web.admin.plugins.repositories.url": [
@@ -81412,6 +82110,518 @@
       "value": "Δεν ήταν δυνατή η αποθήκευση των αλλαγών."
     }
   ],
+  "web.admin.settings.signIn.groupMapping.accountsLabel": [
+    {
+      "type": 0,
+      "value": "Λογαριασμοί"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.accountsManaged": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " λογαριασμός ακολουθεί αυτούς τους κανόνες."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " λογαριασμοί ακολουθούν αυτούς τους κανόνες."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.accountsPinned": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " συνδεδεμένος λογαριασμός διατηρεί την ομάδα που όρισε ένας διαχειριστής."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " συνδεδεμένοι λογαριασμοί διατηρούν την ομάδα που όρισε ένας διαχειριστής."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.addRule": [
+    {
+      "type": 0,
+      "value": "Προσθήκη κανόνα"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.adoptAccountLine": [
+    {
+      "type": 0,
+      "value": "Τώρα: "
+    },
+    {
+      "type": 1,
+      "value": "current"
+    },
+    {
+      "type": 0,
+      "value": " · οι κανόνες δίνουν: "
+    },
+    {
+      "type": 1,
+      "value": "expected"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.adoptAction": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Μεταβίβαση "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " λογαριασμού"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Μεταβίβαση "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " λογαριασμών"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.adoptDescription": [
+    {
+      "type": 0,
+      "value": "Αυτοί οι συνδεδεμένοι λογαριασμοί διατηρούν την ομάδα πρόσβασης που όρισε ένας διαχειριστής. Όσοι επιλέξετε θα ακολουθούν τους κανόνες από εδώ και στο εξής."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.adoptFailed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η μεταβίβαση των λογαριασμών."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.adoptNone": [
+    {
+      "type": 0,
+      "value": "Όλοι οι συνδεδεμένοι λογαριασμοί ακολουθούν ήδη τους κανόνες."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.adoptTitle": [
+    {
+      "type": 0,
+      "value": "Μεταβίβαση λογαριασμών στους κανόνες ομάδων"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.chooseAccounts": [
+    {
+      "type": 0,
+      "value": "Επιλογή λογαριασμών…"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.chooseGroup": [
+    {
+      "type": 0,
+      "value": "Επιλέξτε ομάδα"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.description": [
+    {
+      "type": 0,
+      "value": "Τοποθετήστε άτομα σε ομάδα πρόσβασης με βάση τις ομάδες που αναφέρει για αυτά ο πάροχος "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.discard": [
+    {
+      "type": 0,
+      "value": "Απόρριψη"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.enabledDescription": [
+    {
+      "type": 0,
+      "value": "Σε κάθε σύνδεση και προγραμματισμένο έλεγχο, οι ομάδες του παρόχου "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " καθορίζουν την ομάδα πρόσβασης των λογαριασμών που διαχειρίζεται. Αν το απενεργοποιήσετε, αυτοί οι λογαριασμοί μεταφέρονται αμέσως στην εναλλακτική ομάδα."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.enabledLabel": [
+    {
+      "type": 0,
+      "value": "Ορισμός ομάδων πρόσβασης από ομάδες"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.fallbackDescription": [
+    {
+      "type": 0,
+      "value": "Για άτομα που δεν ανήκουν σε καμία από τις παρακάτω ομάδες και για άτομα των οποίων τις ομάδες το Silo δεν μπόρεσε να επιβεβαιώσει εντός της διάρκειας ισχύος του refresh token."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.fallbackLabel": [
+    {
+      "type": 0,
+      "value": "Εναλλακτική ομάδα"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.inNoGroups": [
+    {
+      "type": 0,
+      "value": "Σε καμία ομάδα"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.loadFailed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η φόρτωση των κανόνων ομάδων. Ανανεώστε τη σελίδα για να δοκιμάσετε ξανά."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.loadMore": [
+    {
+      "type": 0,
+      "value": "Φόρτωση περισσότερων"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.moveDown": [
+    {
+      "type": 0,
+      "value": "Μετακίνηση του κανόνα "
+    },
+    {
+      "type": 1,
+      "value": "position"
+    },
+    {
+      "type": 0,
+      "value": " προς τα κάτω"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.moveUp": [
+    {
+      "type": 0,
+      "value": "Μετακίνηση του κανόνα "
+    },
+    {
+      "type": 1,
+      "value": "position"
+    },
+    {
+      "type": 0,
+      "value": " προς τα πάνω"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.noAccessGroup": [
+    {
+      "type": 0,
+      "value": "καμία ομάδα"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.noGroupsYet": [
+    {
+      "type": 0,
+      "value": "Δεν έχουν αναφερθεί ομάδες ακόμη"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.noRules": [
+    {
+      "type": 0,
+      "value": "Δεν υπάρχουν κανόνες ακόμη, οπότε κάθε λογαριασμός που διαχειρίζονται οι κανόνες λαμβάνει την εναλλακτική ομάδα."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.offConfirmAction": [
+    {
+      "type": 0,
+      "value": "Απενεργοποίηση"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.offConfirmDescription": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " λογαριασμός μεταφέρεται τώρα στην ομάδα "
+            },
+            {
+              "type": 1,
+              "value": "group"
+            },
+            {
+              "type": 0,
+              "value": ". Οι λογαριασμοί που τοποθέτησε ένας διαχειριστής διατηρούν την ομάδα τους."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " λογαριασμοί μεταφέρονται τώρα στην ομάδα "
+            },
+            {
+              "type": 1,
+              "value": "group"
+            },
+            {
+              "type": 0,
+              "value": ". Οι λογαριασμοί που τοποθέτησε ένας διαχειριστής διατηρούν την ομάδα τους."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.offConfirmTitle": [
+    {
+      "type": 0,
+      "value": "Απενεργοποίηση των κανόνων ομάδων;"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.providerGroupLabel": [
+    {
+      "type": 0,
+      "value": "Ομάδα παρόχου του κανόνα "
+    },
+    {
+      "type": 1,
+      "value": "position"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.providerGroupPlaceholder": [
+    {
+      "type": 0,
+      "value": "Ομάδα παρόχου"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.providerOff": [
+    {
+      "type": 0,
+      "value": "Ενεργοποιήστε πρώτα τον πάροχο "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " παραπάνω."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.releasing": [
+    {
+      "type": 0,
+      "value": "Μεταφορά λογαριασμών στην εναλλακτική ομάδα…"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.removeRule": [
+    {
+      "type": 0,
+      "value": "Αφαίρεση του κανόνα "
+    },
+    {
+      "type": 1,
+      "value": "position"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.ruleGroupLabel": [
+    {
+      "type": 0,
+      "value": "Ομάδα πρόσβασης του κανόνα "
+    },
+    {
+      "type": 1,
+      "value": "position"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.rulesDescription": [
+    {
+      "type": 0,
+      "value": "Την ομάδα πρόσβασης ενός ατόμου την ορίζει ο πρώτος κανόνας με ομάδα στην οποία ανήκει το άτομο. Τα αναγνωριστικά ομάδων πρέπει να ταιριάζουν ακριβώς."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.rulesLabel": [
+    {
+      "type": 0,
+      "value": "Κανόνες"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.saveFailed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η αποθήκευση των κανόνων ομάδων."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.saved": [
+    {
+      "type": 0,
+      "value": "Αποθηκεύτηκε."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.seenGroupOption": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " λογαριασμός"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " λογαριασμοί"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.sourceChanged": [
+    {
+      "type": 0,
+      "value": "Ο πάροχος "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " αναφέρει πλέον ομάδες από διαφορετική πηγή από αυτή για την οποία γράφτηκαν αυτοί οι κανόνες, οπότε οι λογαριασμοί διατηρούν την ομάδα πρόσβασής τους. Ελέγξτε τους κανόνες, επιλέξτε «Χρήση της νέας πηγής» και αποθηκεύστε."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.title": [
+    {
+      "type": 0,
+      "value": "Ομάδες πρόσβασης από ομάδες παρόχου"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.unchanged": [
+    {
+      "type": 0,
+      "value": "δεν είναι γνωστό ακόμη"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.unsupported": [
+    {
+      "type": 0,
+      "value": "Ο πάροχος "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " δεν αναφέρει τις ομάδες στις οποίες ανήκουν τα άτομα. Ενημερώστε το πρόσθετό του σε έκδοση που το υποστηρίζει, για να ορίζετε ομάδες πρόσβασης από αυτές."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.useNewSource": [
+    {
+      "type": 0,
+      "value": "Χρήση της νέας πηγής"
+    }
+  ],
   "web.admin.settings.signIn.network.autoProvisionDescription": [
     {
       "type": 0,
@@ -86568,6 +87778,18 @@
       "value": "Ανανέωση ημερομηνιών προβολής σειρών"
     }
   ],
+  "web.admin.tasks.task.refresh_taste_seed_engagement.description": [
+    {
+      "type": 0,
+      "value": "Μετρά πόσα προφίλ παρακολούθησαν κάθε τίτλο τις τελευταίες 180 ημέρες, κάτι που καθορίζει τη σειρά των τίτλων που προτείνονται στην οθόνη «Επιλέξτε τι αγαπάτε»"
+    }
+  ],
+  "web.admin.tasks.task.refresh_taste_seed_engagement.name": [
+    {
+      "type": 0,
+      "value": "Ανανέωση κατάταξης επιλογέα προτιμήσεων"
+    }
+  ],
   "web.admin.tasks.task.refresh_trending_discover.description": [
     {
       "type": 0,
@@ -87752,6 +88974,132 @@
     {
       "type": 0,
       "value": "Ο διακομιστής μετατρέπει ένα μικρότερο αντίγραφο για λήψη"
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.failed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η αλλαγή του ποιος ορίζει αυτή την ομάδα."
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.loadFailed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η φόρτωση του τι ορίζει αυτή την ομάδα πρόσβασης."
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.managedByRule": [
+    {
+      "type": 0,
+      "value": "Ορίστηκε από τους κανόνες ομάδων του παρόχου "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "group"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.managedFallback": [
+    {
+      "type": 0,
+      "value": "Οι κανόνες ομάδων του παρόχου "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " δίνουν την εναλλακτική ομάδα: "
+    },
+    {
+      "type": 1,
+      "value": "group"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.mappingOff": [
+    {
+      "type": 0,
+      "value": "Οι κανόνες ομάδων του παρόχου "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " είναι απενεργοποιημένοι."
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.pending": [
+    {
+      "type": 0,
+      "value": "Μια αλλαγή από τους κανόνες ομάδων απέτυχε και θα επιχειρηθεί ξανά."
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.pin": [
+    {
+      "type": 0,
+      "value": "Διατήρηση αυτής της ομάδας"
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.pinned": [
+    {
+      "type": 0,
+      "value": "Αυτή την ομάδα την όρισε ένας διαχειριστής, οπότε οι κανόνες ομάδων του παρόχου "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " δεν την αλλάζουν."
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.retry": [
+    {
+      "type": 0,
+      "value": "Νέα προσπάθεια"
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.sourceChanged": [
+    {
+      "type": 0,
+      "value": "Ο πάροχος "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " αναφέρει πλέον ομάδες από διαφορετική πηγή, οπότε αυτή η ομάδα παραμένει μέχρι ένας διαχειριστής να ελέγξει τους κανόνες."
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.unpin": [
+    {
+      "type": 0,
+      "value": "Απόφαση από τις ομάδες του παρόχου "
+    },
+    {
+      "type": 1,
+      "value": "provider"
     }
   ],
   "web.admin.users.detail.access.inherited.default": [
@@ -114601,6 +115949,12 @@
       "value": "Αφαίρεση από τη λίστα παρακολούθησης"
     }
   ],
+  "web.detail.actions.reportIssue": [
+    {
+      "type": 0,
+      "value": "Αναφορά προβλήματος"
+    }
+  ],
   "web.detail.actions.requestSeasons": [
     {
       "type": 0,
@@ -126074,6 +127428,12 @@
       "value": "Αποστολή σχολίου"
     }
   ],
+  "web.issues.detail.commentSharedWithTracker": [
+    {
+      "type": 0,
+      "value": "Τα σχόλια στέλνονται επίσης στο σύστημα παρακολούθησης προβλημάτων που χρησιμοποιούν οι διαχειριστές του διακομιστή σας."
+    }
+  ],
   "web.issues.detail.dismissedAt": [
     {
       "type": 0,
@@ -126411,7 +127771,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "Ενημερώστε τους διαχειριστές για το πρόβλημα. Οι υπόλοιποι χρήστες αυτού του διακομιστή δεν το βλέπουν."
+      "value": "Μόνο εσείς και οι διαχειριστές μπορείτε να δείτε την αναφορά σας."
     }
   ],
   "web.issues.report.descriptionChannels": [
@@ -126423,7 +127783,7 @@
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
-      "value": "Ενημερώστε τους διαχειριστές για το πρόβλημα. Οι υπόλοιποι χρήστες αυτού του διακομιστή δεν το βλέπουν. Αποστέλλεται επίσης, μαζί με το όνομά σας, στο σύστημα παρακολούθησης προβλημάτων που χρησιμοποιούν οι διαχειριστές."
+      "value": "Μόνο εσείς και οι διαχειριστές μπορείτε να δείτε την αναφορά σας στο Silo. Αποστέλλεται επίσης, μαζί με το όνομά σας, στο σύστημα παρακολούθησης προβλημάτων που χρησιμοποιούν οι διαχειριστές."
     }
   ],
   "web.issues.report.descriptionTrackerAndChannels": [
@@ -126503,7 +127863,7 @@
   "web.issues.report.playbackIncluded": [
     {
       "type": 0,
-      "value": "Οι λεπτομέρειες αναπαραγωγής (έκδοση και χρονική σήμανση) συμπεριλαμβάνονται για τους διαχειριστές."
+      "value": "Συμπεριλαμβάνονται οι λεπτομέρειες αναπαραγωγής (έκδοση και χρονική σήμανση)."
     }
   ],
   "web.issues.report.send": [
@@ -126554,6 +127914,12 @@
     {
       "type": 0,
       "value": "Αναφορά προβλήματος"
+    }
+  ],
+  "web.issues.report.titleIncluded": [
+    {
+      "type": 0,
+      "value": "Συμπεριλαμβάνονται λεπτομέρειες για αυτόν τον τίτλο."
     }
   ],
   "web.issues.report.versionLabel": [
@@ -127563,6 +128929,12 @@
       "value": "Προσθήκη χώρας…"
     }
   ],
+  "web.item.editMetadata.addCustomTag": [
+    {
+      "type": 0,
+      "value": "Προσθήκη ετικέτας…"
+    }
+  ],
   "web.item.editMetadata.addGenre": [
     {
       "type": 0,
@@ -127609,6 +128981,18 @@
     {
       "type": 0,
       "value": "Χώρες"
+    }
+  ],
+  "web.item.editMetadata.customTags": [
+    {
+      "type": 0,
+      "value": "Προσαρμοσμένες ετικέτες"
+    }
+  ],
+  "web.item.editMetadata.customTagsHint": [
+    {
+      "type": 0,
+      "value": "Δικές σας ετικέτες. Η ανανέωση των μεταδεδομένων δεν τις αλλάζει ποτέ, και ένα προφίλ μπορεί να αποκρύψει τους τίτλους που τις φέρουν."
     }
   ],
   "web.item.editMetadata.episodeNumber": [
@@ -136053,6 +137437,12 @@
       "value": "Αποτυχία άδειας για τους τίτλους της συλλογής"
     }
   ],
+  "web.profiles.allowances.hiddenByTag": [
+    {
+      "type": 0,
+      "value": "Απόκρυψη λόγω ετικέτας"
+    }
+  ],
   "web.profiles.allowances.noLibraryAccess": [
     {
       "type": 0,
@@ -136713,6 +138103,76 @@
       "value": "Ρυθμίστε ιδιωτικό χώρο αποθήκευσης S3 για εικόνες προφίλ, ώστε να ενεργοποιηθεί η μεταφόρτωση εικόνων προφίλ."
     }
   ],
+  "web.profiles.excludedTags.hint": [
+    {
+      "type": 0,
+      "value": "Αυτό το προφίλ δεν μπορεί να βλέπει ούτε να αναπαράγει τίτλους που φέρουν οποιαδήποτε από αυτές τις προσαρμοσμένες ετικέτες."
+    }
+  ],
+  "web.profiles.excludedTags.loadFailed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η φόρτωση των προσαρμοσμένων ετικετών."
+    }
+  ],
+  "web.profiles.excludedTags.noTags": [
+    {
+      "type": 0,
+      "value": "Κανένας τίτλος δεν έχει ακόμα προσαρμοσμένες ετικέτες. Οι ετικέτες προστίθενται στο παράθυρο «Επεξεργασία μεταδεδομένων» ενός τίτλου, στην ενότητα «Ετικέτες και είδη»."
+    }
+  ],
+  "web.profiles.excludedTags.required": [
+    {
+      "type": 0,
+      "value": "Επιλέξτε τουλάχιστον μία ετικέτα."
+    }
+  ],
+  "web.profiles.excludedTags.search": [
+    {
+      "type": 0,
+      "value": "Αναζήτηση ετικετών"
+    }
+  ],
+  "web.profiles.excludedTags.title": [
+    {
+      "type": 0,
+      "value": "Απόκρυψη τίτλων με ετικέτες"
+    }
+  ],
+  "web.profiles.excludedTags.titleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "number"
+            },
+            {
+              "type": 0,
+              "value": " τίτλος"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "number"
+            },
+            {
+              "type": 0,
+              "value": " τίτλοι"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.profiles.helpers.access.advisoryAgeMax": [
     {
       "type": 0,
@@ -136747,6 +138207,48 @@
     {
       "type": 0,
       "value": "Οποιαδήποτε ποιότητα"
+    }
+  ],
+  "web.profiles.helpers.access.hiddenTags": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Απόκρυψη "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " ετικέτας"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Απόκρυψη "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " ετικετών"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.helpers.access.libraries": [

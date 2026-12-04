@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -27,6 +28,8 @@ type TrackerClient interface {
 	FindIssue(context.Context, *pluginv1.FindTrackerIssueRequest) (*pluginv1.FindTrackerIssueResponse, error)
 	GetIssues(context.Context, *pluginv1.GetTrackerIssuesRequest) (*pluginv1.GetTrackerIssuesResponse, error)
 	SetIssueStatus(context.Context, *pluginv1.SetTrackerIssueStatusRequest) (*pluginv1.SetTrackerIssueStatusResponse, error)
+	PostMessage(context.Context, *pluginv1.PostTrackerMessageRequest) (*pluginv1.PostTrackerMessageResponse, error)
+	GetMessages(context.Context, *pluginv1.GetTrackerMessagesRequest) (*pluginv1.GetTrackerMessagesResponse, error)
 	TestConnection(context.Context, *pluginv1.TestTrackerConnectionRequest) (*pluginv1.TestTrackerConnectionResponse, error)
 	Validate(context.Context, *pluginv1.ValidateTrackerConnectionRequest) (*pluginv1.ValidateTrackerConnectionResponse, error)
 }
@@ -58,6 +61,8 @@ type BorrowedServer struct {
 	APIKey   string
 	PluginID string
 	Enabled  bool
+	// Revision changes with every save of the server, its key included.
+	Revision int64
 }
 
 // RequestServers reads request servers' credentials.
@@ -100,14 +105,23 @@ type Connection struct {
 	SecretConfigSet      []string
 	RequestIntegrationID string
 	MatchByEmail         bool
-	Namespace            string
-	Generation           int64
-	Revision             int64
-	LastCheckAt          *time.Time
-	LastCheckOK          *bool
-	LastCheckMessage     string
-	CreatedAt            time.Time
-	UpdatedAt            time.Time
+	// RelayComments shares comments with the tracker; ShowTrackerMessages
+	// shows reporters the tracker's messages written for them. Both need a
+	// plugin that relays messages.
+	RelayComments       bool
+	ShowTrackerMessages bool
+	// Categories and RelaysMessages are what the plugin last declared (nil
+	// Categories: every category), kept so intake needs no plugin.
+	Categories       []string
+	RelaysMessages   bool
+	Namespace        string
+	Generation       int64
+	Revision         int64
+	LastCheckAt      *time.Time
+	LastCheckOK      *bool
+	LastCheckMessage string
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
 
 	apiKey   string
 	settings pluginsettings.Settings
@@ -132,6 +146,8 @@ type ConnectionInput struct {
 	ClearSecrets         []string
 	RequestIntegrationID *string
 	MatchByEmail         *bool
+	RelayComments        *bool
+	ShowTrackerMessages  *bool
 }
 
 // ConnectionValidationError carries the plugin's field and form errors.
@@ -176,14 +192,16 @@ func connectionConfigAAD(id string) string {
 
 const connectionColumns = `id, name, plugin_id, capability_id, enabled, base_url, api_key_ciphertext, config_ciphertext,
 	secrets_url, COALESCE(request_integration_id, ''), match_by_email, tracker_namespace, generation, revision,
-	last_check_at, last_check_ok, COALESCE(last_check_message, ''), created_at, updated_at`
+	last_check_at, last_check_ok, COALESCE(last_check_message, ''), created_at, updated_at,
+	relay_comments, show_tracker_messages, tracker_categories, relays_messages`
 
 func (t *Trackers) scanConnection(row pgx.Row) (Connection, error) {
 	var c Connection
 	var keyCiphertext, configCiphertext string
 	if err := row.Scan(&c.ID, &c.Name, &c.PluginID, &c.CapabilityID, &c.Enabled, &c.BaseURL, &keyCiphertext, &configCiphertext,
 		&c.secretsURL, &c.RequestIntegrationID, &c.MatchByEmail, &c.Namespace, &c.Generation, &c.Revision,
-		&c.LastCheckAt, &c.LastCheckOK, &c.LastCheckMessage, &c.CreatedAt, &c.UpdatedAt); err != nil {
+		&c.LastCheckAt, &c.LastCheckOK, &c.LastCheckMessage, &c.CreatedAt, &c.UpdatedAt,
+		&c.RelayComments, &c.ShowTrackerMessages, &c.Categories, &c.RelaysMessages); err != nil {
 		return Connection{}, err
 	}
 	c.Config, c.SecretConfigSet = map[string]any{}, []string{}
@@ -313,49 +331,57 @@ func (t *Trackers) tracker(ctx context.Context, pluginID, capabilityID string) (
 }
 
 // address is where a connection points and the key it sends: its own URL and
-// key, or the borrowed request server's.
-func (t *Trackers) address(ctx context.Context, c Connection) (baseURL, apiKey string, err error) {
+// key, or the borrowed request server's with that server's revision (0 for
+// the connection's own).
+func (t *Trackers) address(ctx context.Context, c Connection) (baseURL, apiKey string, revision int64, err error) {
 	if c.RequestIntegrationID == "" {
-		return c.BaseURL, c.apiKey, nil
+		return c.BaseURL, c.apiKey, 0, nil
 	}
 	if t.borrowed == nil {
-		return "", "", errors.New("issues: request servers are not available to borrow from")
+		return "", "", 0, errors.New("issues: request servers are not available to borrow from")
 	}
 	if strings.ContainsRune(c.RequestIntegrationID, 0) {
-		return "", "", invalid("request_integration_id", "invalid", "That request server doesn't exist.")
+		return "", "", 0, invalid("request_integration_id", "invalid", "That request server doesn't exist.")
 	}
 	server, err := t.borrowed.RequestServer(ctx, c.RequestIntegrationID)
 	if errors.Is(err, ErrNoRequestServer) {
-		return "", "", invalid("request_integration_id", "invalid", "That request server doesn't exist.")
+		return "", "", 0, invalid("request_integration_id", "invalid", "That request server doesn't exist.")
 	}
 	if err != nil {
-		return "", "", fmt.Errorf("issues: read borrowed request server: %w", err)
+		return "", "", 0, fmt.Errorf("issues: read borrowed request server: %w", err)
 	}
 	if server.PluginID != c.PluginID {
-		return "", "", invalid("request_integration_id", "invalid", "That request server belongs to another plugin.")
+		return "", "", 0, invalid("request_integration_id", "invalid", "That request server belongs to another plugin.")
 	}
 	if !server.Enabled {
-		return "", "", invalid("request_integration_id", "invalid", "That request server is turned off.")
+		return "", "", 0, invalid("request_integration_id", "invalid", "That request server is turned off.")
 	}
-	return server.BaseURL, server.APIKey, nil
+	return server.BaseURL, server.APIKey, server.Revision, nil
 }
 
-// effective is the connection as the plugin sees it. Its secret settings go
-// only to the address they were saved for (ErrSecretsMoved): those saved as
-// secret, and those the plugin's form marks secret now.
-func (t *Trackers) effective(ctx context.Context, c Connection, info TrackerInfo) (*pluginv1.TrackerConnection, error) {
-	baseURL, apiKey, err := t.address(ctx, c)
+// effective is the connection as the plugin sees it, and the mark that names
+// its credentials: the connection's generation, which a save changing them
+// bumps, and the revision of a request server it borrows them from, read with
+// the borrowed key so the mark always names the key sent. Its secret settings
+// go only to the address they were saved for (ErrSecretsMoved): those saved
+// as secret, and those the plugin's form marks secret now.
+func (t *Trackers) effective(ctx context.Context, c Connection, info TrackerInfo) (*pluginv1.TrackerConnection, string, error) {
+	baseURL, apiKey, revision, err := t.address(ctx, c)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	if baseURL != c.secretsURL && c.holdsSecret(info.Fields) {
-		return nil, ErrSecretsMoved
+		return nil, "", ErrSecretsMoved
 	}
 	config, err := structpb.NewStruct(c.settings.Values)
 	if err != nil {
-		return nil, fmt.Errorf("issues: encode connection settings: %w", err)
+		return nil, "", fmt.Errorf("issues: encode connection settings: %w", err)
 	}
-	return &pluginv1.TrackerConnection{Id: c.ID, BaseUrl: baseURL, ApiKey: apiKey, Config: config}, nil
+	mark := strconv.FormatInt(c.Generation, 10)
+	if c.RequestIntegrationID != "" {
+		mark += "/" + strconv.FormatInt(revision, 10)
+	}
+	return &pluginv1.TrackerConnection{Id: c.ID, BaseUrl: baseURL, ApiKey: apiKey, Config: config}, mark, nil
 }
 
 // holdsSecret reports whether the connection stores a value that is secret,
@@ -415,7 +441,13 @@ func (t *Trackers) validate(ctx context.Context, c Connection, info TrackerInfo)
 	if c.MatchByEmail && !info.Descriptor.GetMatchesReportersByEmail() {
 		return "", invalid("match_by_email", "invalid", "This tracker can't match reporters by email.")
 	}
-	conn, err := t.effective(ctx, c, info)
+	if c.RelayComments && !info.Descriptor.GetRelaysMessages() {
+		return "", invalid("relay_comments", "invalid", "This tracker can't take comments.")
+	}
+	if c.ShowTrackerMessages && !info.Descriptor.GetRelaysMessages() {
+		return "", invalid("show_tracker_messages", "invalid", "This tracker has no messages to show.")
+	}
+	conn, _, err := t.effective(ctx, c, info)
 	if err != nil {
 		return "", err
 	}
@@ -469,7 +501,7 @@ func (t *Trackers) Create(ctx context.Context, in ConnectionInput) (Connection, 
 	if c.settings, err = mergeSettings(info, pluginsettings.Settings{}, in); err != nil {
 		return Connection{}, err
 	}
-	if c.secretsURL, _, err = t.address(ctx, c); err != nil {
+	if c.secretsURL, _, _, err = t.address(ctx, c); err != nil {
 		return Connection{}, err
 	}
 	namespace, err := t.validate(ctx, c, info)
@@ -480,12 +512,14 @@ func (t *Trackers) Create(ctx context.Context, in ConnectionInput) (Connection, 
 	if err != nil {
 		return Connection{}, err
 	}
+	categories, relays := declared(info)
 	_, err = t.store.pool.Exec(ctx, `
 		INSERT INTO issue_tracker_connections (id, name, plugin_id, capability_id, enabled, base_url, api_key_ciphertext,
-			config_ciphertext, secrets_url, request_integration_id, match_by_email, tracker_namespace)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NULLIF($10, ''), $11, $12)`,
+			config_ciphertext, secrets_url, request_integration_id, match_by_email, tracker_namespace,
+			relay_comments, show_tracker_messages, tracker_categories, relays_messages)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NULLIF($10, ''), $11, $12, $13, $14, $15, $16)`,
 		c.ID, c.Name, c.PluginID, c.CapabilityID, c.Enabled, strings.TrimSpace(c.BaseURL), keyCiphertext, configCiphertext,
-		c.secretsURL, c.RequestIntegrationID, c.MatchByEmail, namespace)
+		c.secretsURL, c.RequestIntegrationID, c.MatchByEmail, namespace, c.RelayComments, c.ShowTrackerMessages, categories, relays)
 	if err != nil {
 		return Connection{}, connectionWriteError(err)
 	}
@@ -511,6 +545,71 @@ func applyConnectionInput(c *Connection, in ConnectionInput) {
 	if in.MatchByEmail != nil {
 		c.MatchByEmail = *in.MatchByEmail
 	}
+	if in.RelayComments != nil {
+		c.RelayComments = *in.RelayComments
+	}
+	if in.ShowTrackerMessages != nil {
+		c.ShowTrackerMessages = *in.ShowTrackerMessages
+	}
+}
+
+// RefreshDeclared brings each connection's copy of what its plugin declares
+// (the categories it takes, whether it relays messages) up to date, for
+// intake, which reads the copy without the plugin. The host runs it after
+// every plugin install or update, so a plugin that starts taking a category
+// gets the next report in it even while no issue work is due. A connection
+// whose plugin is unavailable keeps its copy.
+func (t *Trackers) RefreshDeclared(ctx context.Context) error {
+	if t.plugins == nil {
+		return nil
+	}
+	rows, err := t.store.pool.Query(ctx, `SELECT id, plugin_id, capability_id, tracker_categories, relays_messages
+		FROM issue_tracker_connections`)
+	if err != nil {
+		return fmt.Errorf("issues: list connections: %w", err)
+	}
+	conns, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (Connection, error) {
+		var c Connection
+		err := row.Scan(&c.ID, &c.PluginID, &c.CapabilityID, &c.Categories, &c.RelaysMessages)
+		return c, err
+	})
+	if err != nil {
+		return fmt.Errorf("issues: list connections: %w", err)
+	}
+	var errs []error
+	for _, c := range conns {
+		info, err := t.tracker(ctx, c.PluginID, c.CapabilityID)
+		if err != nil {
+			continue
+		}
+		errs = append(errs, t.saveDeclared(ctx, c, info))
+	}
+	return errors.Join(errs...)
+}
+
+// saveDeclared stores what info declares on connection c when it changed.
+// It doesn't touch the revision: no administrator changed anything.
+func (t *Trackers) saveDeclared(ctx context.Context, c Connection, info TrackerInfo) error {
+	categories, relays := declared(info)
+	if slices.Equal(categories, c.Categories) && relays == c.RelaysMessages {
+		return nil
+	}
+	if _, err := t.store.pool.Exec(ctx, `UPDATE issue_tracker_connections SET tracker_categories = $2, relays_messages = $3
+		WHERE id = $1`, c.ID, categories, relays); err != nil {
+		return fmt.Errorf("issues: save declared tracker capabilities: %w", err)
+	}
+	return nil
+}
+
+// declared is what a tracker's plugin declares that intake and the worker
+// read from the connection row: the categories it takes (nil for every one)
+// and whether it relays messages.
+func declared(info TrackerInfo) ([]string, bool) {
+	var categories []string
+	if c := info.Descriptor.GetCategories(); len(c) > 0 {
+		categories = slices.Clone(c)
+	}
+	return categories, info.Descriptor.GetRelaysMessages()
 }
 
 // encrypt seals a connection's API key and settings, each bound to its row;
@@ -566,9 +665,13 @@ func (t *Trackers) Update(ctx context.Context, id string, in ConnectionInput, gu
 	// Renaming a connection or turning it off or on sends the plugin nothing,
 	// so it works while the plugin is missing or refuses the settings.
 	namespace := current.Namespace
+	categories, relays := current.Categories, current.RelaysMessages
 	if changesWhatPluginSees(current, next, in) {
 		if namespace, err = t.checkWithPlugin(ctx, current, &next, in); err != nil {
 			return Connection{}, err
+		}
+		if info, err := t.tracker(ctx, current.PluginID, current.CapabilityID); err == nil {
+			categories, relays = declared(info)
 		}
 	}
 	moved := next.BaseURL != current.BaseURL || next.apiKey != current.apiKey ||
@@ -605,11 +708,27 @@ func (t *Trackers) Update(ctx context.Context, id string, in ConnectionInput, gu
 		UPDATE issue_tracker_connections SET name = $2, enabled = $3, base_url = $4, api_key_ciphertext = $5,
 			config_ciphertext = $6, request_integration_id = NULLIF($7, ''), match_by_email = $8, tracker_namespace = $9,
 			generation = generation + CASE WHEN $10 THEN 1 ELSE 0 END, secrets_url = $11,
+			relay_comments = $12, show_tracker_messages = $13, tracker_categories = $14, relays_messages = $15,
 			revision = revision + 1, updated_at = now()
 		WHERE id = $1`,
 		id, next.Name, next.Enabled, next.BaseURL, keyCiphertext, configCiphertext, next.RequestIntegrationID, next.MatchByEmail,
-		namespace, moved, next.secretsURL); err != nil {
+		namespace, moved, next.secretsURL, next.RelayComments, next.ShowTrackerMessages, categories, relays); err != nil {
 		return Connection{}, connectionWriteError(err)
+	}
+	// Comments queued while sharing was on stay in Silo once it is off.
+	if current.RelayComments && !next.RelayComments {
+		if err := cancelQueuedComments(ctx, tx, `issue_id IN (SELECT id FROM media_issues WHERE tracker_connection_id = $1)`, id); err != nil {
+			return Connection{}, err
+		}
+	}
+	// Changed plugin settings (a new library mapping, say) may let the
+	// plugin take an issue it couldn't: each such open issue is tried again
+	// now, rather than at its next daily retry.
+	if !reflect.DeepEqual(next.settings.Values, current.settings.Values) {
+		if _, err := tx.Exec(ctx, `UPDATE media_issues SET next_tracker_at = now()
+			WHERE tracker_connection_id = $1 AND tracker_state = 'unsupported' AND status = 'open'`, id); err != nil {
+			return Connection{}, fmt.Errorf("issues: retry unsupported issues: %w", err)
+		}
 	}
 	// Issues never filed anywhere follow a new namespace: each is tried on
 	// the new tracker now, one the old tracker couldn't take and that ran
@@ -670,7 +789,7 @@ func (t *Trackers) checkWithPlugin(ctx context.Context, current Connection, next
 	if next.settings, err = mergeSettings(info, current.settings, in); err != nil {
 		return "", err
 	}
-	if next.secretsURL, _, err = t.address(ctx, *next); err != nil {
+	if next.secretsURL, _, _, err = t.address(ctx, *next); err != nil {
 		return "", err
 	}
 	if err := secretsStayWithTheirSettings(current, *next, in); err != nil {
@@ -684,7 +803,8 @@ func (t *Trackers) checkWithPlugin(ctx context.Context, current Connection, next
 func changesWhatPluginSees(current, next Connection, in ConnectionInput) bool {
 	return in.Config != nil || len(in.ClearSecrets) > 0 || next.BaseURL != current.BaseURL ||
 		next.apiKey != current.apiKey || next.RequestIntegrationID != current.RequestIntegrationID ||
-		next.MatchByEmail != current.MatchByEmail
+		next.MatchByEmail != current.MatchByEmail ||
+		(next.RelayComments && !current.RelayComments) || (next.ShowTrackerMessages && !current.ShowTrackerMessages)
 }
 
 // secretsStayWithTheirSettings refuses a save that would send a stored secret
@@ -748,10 +868,25 @@ func detachConnectionIssues(ctx context.Context, tx pgx.Tx, id, reason string) e
 		UPDATE media_issues SET
 			tracker_state = CASE WHEN external_id <> '' OR tracker_create_attempted THEN 'detached' ELSE 'none' END,
 			tracker_connection_id = CASE WHEN external_id <> '' OR tracker_create_attempted THEN tracker_connection_id END,
-			next_tracker_at = NULL, tracker_lease_until = NULL, tracker_lease_token = '',
+			next_tracker_at = NULL, tracker_lease_until = NULL, tracker_lease_token = '', next_message_at = NULL,
 			last_tracker_error = CASE WHEN tracker_state = 'none' THEN last_tracker_error ELSE $2 END, updated_at = now()
 		WHERE tracker_connection_id = $1 AND tracker_state <> 'detached'`, id, reason); err != nil {
 		return fmt.Errorf("issues: detach connection issues: %w", err)
+	}
+	return cancelQueuedComments(ctx, tx, `connection_id = $1`, id)
+}
+
+// execer runs a statement on the pool or in a transaction.
+type execer interface {
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+}
+
+// cancelQueuedComments cancels the queued comments the condition selects
+// (its placeholders start at $1): they stay in Silo.
+func cancelQueuedComments(ctx context.Context, db execer, condition string, args ...any) error {
+	if _, err := db.Exec(ctx, `UPDATE media_issue_tracker_outbox SET state = 'canceled', updated_at = now()
+		WHERE state = 'pending' AND `+condition, args...); err != nil {
+		return fmt.Errorf("issues: cancel queued comments: %w", err)
 	}
 	return nil
 }
@@ -762,7 +897,7 @@ func (t *Trackers) test(ctx context.Context, c Connection) ConnectionTestResult 
 	if err != nil {
 		return ConnectionTestResult{Message: err.Error()}
 	}
-	conn, err := t.effective(ctx, c, info)
+	conn, _, err := t.effective(ctx, c, info)
 	if err != nil {
 		return ConnectionTestResult{Message: err.Error()}
 	}

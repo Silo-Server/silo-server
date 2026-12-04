@@ -966,7 +966,7 @@ func TestExternalAccountCannotPreemptInitialSetupDB(t *testing.T) {
 	}
 	user, id, err := env.resolver.createAccount(ctx, tx, ResolveInput{
 		InstallationID: env.installationID, AutoProvision: true, Identity: env.identity("first"),
-	})
+	}, &resolution{})
 	if !errors.Is(err, ErrAccountRequired) || user != nil || id != 0 {
 		t.Fatalf("external account creation before setup: user %v, identity %d, error %v", user, id, err)
 	}

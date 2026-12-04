@@ -82,7 +82,7 @@ func (p webOnlyRowsPage) items(t *testing.T, id string, v SectionViewer) error {
 
 func (p webOnlyRowsPage) saveOverrides(t *testing.T, overrides []userstore.SectionOverride) {
 	t.Helper()
-	if err := p.store.SaveSectionOverrides(t.Context(), p.profile, p.scope, p.libraryKey, overrides); err != nil {
+	if err := p.store.SaveSectionOverrides(t.Context(), p.profile, p.scope, p.libraryKey, nil, overrides); err != nil {
 		t.Fatal(err)
 	}
 }
