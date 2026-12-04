@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"math/rand/v2"
 	"net/http"
 	"strings"
 	"sync"
@@ -451,10 +452,25 @@ func (l *lease) offerGrant(grant string) {
 	l.grantMu.Unlock()
 }
 
-// renewLoop renews the grant every renewInterval while the lease lives, and
-// ends it when a renewal fails for good.
+// jitteredRenewInterval spreads grant renewals across [0.8*base, base] so
+// leases opened together for a multi-file audiobook do not renew in a
+// synchronized burst while still firing before the nominal renew interval.
+func jitteredRenewInterval(base time.Duration) time.Duration {
+	if base < 50*time.Millisecond {
+		return base
+	}
+	spread := base / 5
+	if spread <= 0 {
+		return base
+	}
+	//nolint:gosec // G404: non-cryptographic jitter for renewal pacing
+	return base - time.Duration(rand.Int64N(int64(spread)+1))
+}
+
+// renewLoop renews the grant every [0.8*renewInterval, renewInterval] while
+// the lease lives, and ends it when a renewal fails for good.
 func (l *lease) renewLoop() {
-	timer := time.NewTimer(l.opener.renewInterval)
+	timer := time.NewTimer(jitteredRenewInterval(l.opener.renewInterval))
 	defer timer.Stop()
 	for {
 		select {
@@ -466,7 +482,7 @@ func (l *lease) renewLoop() {
 			l.fail(err)
 			return
 		}
-		timer.Reset(l.opener.renewInterval)
+		timer.Reset(jitteredRenewInterval(l.opener.renewInterval))
 	}
 }
 
@@ -502,11 +518,27 @@ func (l *lease) renew() error {
 		if _, held := l.currentGrant(); held.After(expires) {
 			expires = held
 		}
-		if !time.Now().Add(delay).Before(expires) {
+		wait := delay
+		if statusErr, ok := errors.AsType[*StatusError](err); ok && statusErr.Status == http.StatusTooManyRequests && statusErr.RetryAfter > wait {
+			wait = min(statusErr.RetryAfter, l.opener.retryMax)
+		}
+		remaining := time.Until(expires)
+		if remaining <= 0 {
 			return fmt.Errorf("%w while the core was unreachable: %w", ErrGrantExpired, err)
 		}
-		l.opener.logger.Warn("renew source grant; retrying", "source", l.etag, "retry_in", delay, "error", err)
-		if !sleepCtx(l.ctx, delay) {
+		if wait >= remaining {
+			// Retain the still-valid grant until it actually expires; another
+			// job sharing this source may offer a fresher grant meanwhile.
+			if !sleepCtx(l.ctx, remaining) {
+				return context.Cause(l.ctx)
+			}
+			if _, held := l.currentGrant(); held.After(expires) {
+				continue
+			}
+			return fmt.Errorf("%w while the core was unreachable: %w", ErrGrantExpired, err)
+		}
+		l.opener.logger.Warn("renew source grant; retrying", "source", l.etag, "retry_in", wait, "error", err)
+		if !sleepCtx(l.ctx, wait) {
 			return context.Cause(l.ctx)
 		}
 		delay = min(delay*2, l.opener.retryMax)

@@ -1,0 +1,153 @@
+package playback
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/Silo-Server/silo-server/internal/fspath"
+	"github.com/Silo-Server/silo-server/internal/nodesource"
+)
+
+// AudiobookFile is one file of a book that TranscodeOpts.AudiobookFiles plays
+// as part of a single timeline.
+type AudiobookFile struct {
+	// MediaFileID is the file's catalog row. A transcode node is granted
+	// each file by it; FFmpeg never reads it.
+	MediaFileID int `json:"media_file_id,omitempty"`
+	// Path is the input FFmpeg reads: the catalog path, or on a transcode
+	// node the path or relay URL of the source the core granted.
+	Path string `json:"path"`
+	// Duration is the file's length on the book's timeline, in seconds. The
+	// file is cut, or followed by silence, to exactly this length, so every
+	// segment sits where the book's track offsets put it.
+	Duration float64 `json:"duration"`
+}
+
+// PlayAudiobookHLSV1 is the recipe card play method of an audiobook HLS run
+// (RecipeCard.AudiobookFiles). It is its own method, not PlayTranscode, so a
+// binary that predates it, which would transcode only the card's InputPath,
+// refuses the card rather than rebuilding a stream of the wrong bytes.
+const PlayAudiobookHLSV1 PlayMethod = "audiobook_hls_v1"
+
+// IsAudiobookHLSRecipe reports whether c is the card of an audiobook HLS run.
+func (c RecipeCard) IsAudiobookHLSRecipe() bool {
+	return c.PlayMethod == PlayAudiobookHLSV1 && len(c.AudiobookFiles) > 0
+}
+
+// audiobookConcatListName is the ffconcat list an audiobook HLS run reads,
+// written into its output directory. It is no segment name, so neither the
+// stale-segment cleanup nor a segment route ever touches it.
+const audiobookConcatListName = "audiobook.ffconcat"
+
+// errAudiobookFiles reports an audiobook recipe that cannot form a timeline.
+var errAudiobookFiles = errors.New("audiobook HLS needs files with positive durations")
+
+// audiobookHLS reports whether opts is an audiobook HLS run.
+func audiobookHLS(opts TranscodeOpts) bool {
+	return len(opts.AudiobookFiles) > 0
+}
+
+// writeAudiobookConcatList writes the ffconcat list of an audiobook HLS run
+// into its output directory. Each entry declares its duration, so FFmpeg can
+// seek anywhere in the book without opening the files before it, and ends at
+// that duration (outpoint), so a file longer than the catalog says cannot
+// overlap the next one; a shorter one leaves a gap the AAC encoder's
+// aresample fills with silence.
+//
+// On a transcode node that reads its sources through the core, an entry is
+// the relay URL of its file's source. The argv guard cannot see a URL inside
+// the list, so the entry names it itself, followed by the directives that hold
+// it to the relay (nodesource.ConcatEntryOptions), as a trickplay Samples list
+// does; buildAudiobookHLSArgs opens such a list with the relay's protocols.
+// Each file is its own relayed source with its own grant, so FFmpeg still
+// opens only the file it plays, and the timeline is the same either way.
+func writeAudiobookConcatList(opts TranscodeOpts) error {
+	var b strings.Builder
+	b.WriteString("ffconcat version 1.0\n")
+	for _, f := range opts.AudiobookFiles {
+		if f.Duration <= 0 {
+			return errAudiobookFiles
+		}
+		entry, err := audiobookConcatEntry(f.Path)
+		if err != nil {
+			return fmt.Errorf("audiobook file: %w", err)
+		}
+		duration := strconv.FormatFloat(f.Duration, 'f', 6, 64)
+		b.WriteString(entry + "duration " + duration + "\noutpoint " + duration + "\n")
+	}
+	return os.WriteFile(filepath.Join(opts.OutputDir, audiobookConcatListName), []byte(b.String()), 0o600)
+}
+
+// audiobookConcatEntry is the file directive of one input of the list, with
+// the relay's restrictions after a relayed input. fspath refuses to name a
+// relayed input in an ffconcat list, since only a list that restricts each
+// such entry may.
+func audiobookConcatEntry(input string) (string, error) {
+	if !fspath.IsRelayed(input) {
+		fileURL, err := fspath.FFConcatFileURL(input)
+		return "file " + fileURL + "\n", err
+	}
+	if strings.ContainsAny(input, "'\\\n\r\x00") {
+		return "", errors.New("a relayed input must be a plain URL")
+	}
+	return "file '" + input + "'\n" + nodesource.ConcatEntryOptions, nil
+}
+
+// audiobookRelayed reports whether any input of an audiobook HLS run is a
+// relayed source.
+func audiobookRelayed(opts TranscodeOpts) bool {
+	return slices.ContainsFunc(opts.AudiobookFiles, func(f AudiobookFile) bool { return fspath.IsRelayed(f.Path) })
+}
+
+// buildAudiobookHLSArgs is buildFFmpegArgs for an audiobook HLS run: the
+// book's files as one input, its first audio stream encoded to AAC (cover
+// art and every other stream dropped), and MPEG-TS segments with the same
+// names, playlist and timestamp policy as an encoded transcode, so segment
+// recovery, pruning, throttling and the learned stream end work unchanged.
+// A seek is a position in the book.
+func buildAudiobookHLSArgs(opts TranscodeOpts) []string {
+	args := []string{
+		ffmpegHideBannerArg,
+		ffmpegLogLevelArg, ffmpegErrorLogLevel,
+		"-fflags", "+genpts+fastseek",
+	}
+	if opts.SeekSeconds > 0 {
+		args = append(args, "-ss", fmt.Sprintf("%.3f", opts.SeekSeconds))
+	}
+	// The list is a local file; relayed entries add the relay's protocols,
+	// and the list's own demuxer is the only one its input may use.
+	listInput := []string{"-protocol_whitelist", "file"}
+	if audiobookRelayed(opts) {
+		listInput = []string{"-protocol_whitelist", "file," + nodesource.ProtocolWhitelist, "-format_whitelist", "concat"}
+	}
+	args = append(args, listInput...)
+	args = append(args,
+		"-f", "concat", "-safe", "0",
+		"-i", filepath.Join(opts.OutputDir, audiobookConcatListName),
+		"-map_metadata", "-1",
+		"-map_chapters", "-1",
+		"-map", "0:a:0",
+		"-vn", "-sn", "-dn",
+	)
+	args = appendTimestampNormalizationArgs(args, opts)
+	args = appendAudioArgs(args, opts)
+	args = append(args,
+		"-max_muxing_queue_size", "2048",
+		"-max_delay", strconv.Itoa(hlsMuxMaxDelayMicros),
+		"-f", "hls",
+		"-hls_time", strconv.Itoa(opts.SegmentDuration),
+		"-hls_list_size", strconv.Itoa(maxSyntheticManifestSegments),
+		"-hls_segment_type", OutputContainerMPEGTS,
+		"-hls_flags", "independent_segments+temp_file",
+		"-hls_segment_filename", filepath.Join(opts.OutputDir, "seg_%05d.ts"),
+	)
+	if opts.StartSegmentNumber > 0 {
+		args = append(args, "-start_number", strconv.Itoa(opts.StartSegmentNumber))
+	}
+	return append(args, filepath.Join(opts.OutputDir, "stream.m3u8"))
+}

@@ -337,6 +337,13 @@ type Dependencies struct {
 	// router builds one, so the Jellyfin-compatible listener serves its
 	// downloads under the same policy and bandwidth limiters. Optional.
 	OnDownloadService func(*downloads.Service)
+	// OnAdminHandlers receives the router's library editor, admin handler
+	// and email handler once they are built. May be nil.
+	OnAdminHandlers func(AdminHandlers)
+	// OnAccountAdministration receives the account administration and
+	// password services the router builds, so the Audiobookshelf-compatible
+	// listener changes accounts under the same rules. Optional.
+	OnAccountAdministration func(*handlers.AdminHandler, *handlers.AuthHandler)
 	// v2Wiring observes the sealed v2 dependency set right before
 	// apiv2.NewHandler consumes it; tests only. It is the one way to assert
 	// that a v1 handler reached the v2 listener, since NewRouter returns a
@@ -1907,6 +1914,9 @@ func newChiRouter(deps Dependencies) chi.Router {
 		if deps.RecWorker != nil {
 			adminHandler.RecWorker = deps.RecWorker
 		}
+		if deps.OnAccountAdministration != nil && authHandler != nil {
+			deps.OnAccountAdministration(adminHandler, authHandler)
+		}
 	}
 	if accessGroupStore != nil {
 		accessGroupHandler = handlers.NewAccessGroupHandler(accessGroupStore)
@@ -3244,6 +3254,9 @@ func newChiRouter(deps Dependencies) chi.Router {
 		emailHandler = handlers.NewEmailHandler(mail.NewSMTPSender(settingsRepo), deps.EmailBrand)
 		v2deps.AdminEmailTests = emailHandler
 	}
+	if deps.OnAdminHandlers != nil {
+		deps.OnAdminHandlers(AdminHandlers{Libraries: libraryHandler, Admin: adminHandler, Email: emailHandler, ActingAdmin: actingAdmin})
+	}
 	v2deps.AdminResourceSampler = deps.ResourceSampler
 	v2deps.AdminCatalogSearch = adminHandler
 	v2deps.AdminItemMetadata = adminHandler
@@ -3316,6 +3329,12 @@ func newChiRouter(deps Dependencies) chi.Router {
 			restartStatus,
 		)
 		v2PluginHandler.SetAuthProvidersChanged(deps.OnAuthProvidersChanged)
+		if deps.AuthProviderRecheck != nil {
+			v2PluginHandler.SetGroupMappingRelease(deps.AuthProviderRecheck)
+			if mappings := deps.AuthProviderRecheck.GroupMappings(); mappings != nil {
+				v2deps.AdminAuthGroupMappings = mappings
+			}
+		}
 		v2PluginHandler.SetPluginTasksChanged(deps.OnPluginTasksChanged)
 		v2deps.AdminPluginInventory = v2PluginHandler
 		v2deps.AdminPluginConfiguration = v2PluginHandler
@@ -3327,7 +3346,13 @@ func newChiRouter(deps Dependencies) chi.Router {
 		wireBackupRestore(deps, adminHandler, libraryHandler, adminImageHandler, externalSignInPlugins, libraryCollectionHandler, sectionHandler, rateLimitHandler)
 	}
 	if deps.DB != nil && authService != nil && userRepo != nil {
-		externalSignIn := handlers.NewExternalSignInHandler(auth.NewIdentityService(deps.DB), authService, userRepo, externalSignInPlugins)
+		identities := auth.NewIdentityService(deps.DB)
+		if deps.RecWorker != nil {
+			// An unlink can move the account to its provider's fallback
+			// access group, as a provider rule can (cmd/silo).
+			identities.WithScopeChangedNotifier(deps.RecWorker.NotifyAccountsScopeChanged)
+		}
+		externalSignIn := handlers.NewExternalSignInHandler(identities, authService, userRepo, externalSignInPlugins)
 		externalSignIn.Stores = deps.UserStoreProvider
 		v2deps.ExternalSignIn = externalSignIn
 	}

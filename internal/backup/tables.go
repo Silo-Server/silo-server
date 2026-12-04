@@ -51,8 +51,8 @@ const tableIntroFingerprints = "media_intro_fingerprints"
 // restoredDataTables are the server's data: the library, catalog,
 // metadata, accounts and profiles with their data, and configuration.
 var restoredDataTables = strings.Fields(`
-	abs_bookmarks access_groups admin_dashboard_layouts admin_playback_history anime_ids
-	audiobook_series autoscan_settings autoscan_sources client_diagnostic_reports dashboard_metric_daily
+	abs_bookmarks abs_ereader_devices abs_hidden_continue_series access_groups admin_dashboard_layouts admin_playback_history anime_ids
+	audiobook_chapter_overrides audiobook_series autoscan_settings autoscan_sources client_diagnostic_reports dashboard_metric_daily
 	dashboard_node_egress_daily download_artifacts
 	download_subscriptions downloaded_subtitles downloads ebook_reader_annotations ebook_reader_config
 	ebook_reader_progress ebook_series embedded_subtitle_tracks episode_availability
@@ -82,7 +82,8 @@ var restoredDataTables = strings.Fields(`
 	user_profile_allowed_libraries user_profile_onboarding profile_title_allowances profile_collection_allowances user_ratings
 	user_series_playback_preferences user_setting_values user_settings user_subtitle_preferences
 	user_watch_history user_watch_progress user_watchlist user_watchlist_titles
-	watchlist_title_aliases watchlist_titles`)
+	watchlist_title_aliases watchlist_titles
+	plugin_auth_group_mappings plugin_auth_group_rules`)
 
 // serverStateTables describe the running server rather than its data.
 var serverStateTables = strings.Fields(`
