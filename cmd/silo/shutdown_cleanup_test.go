@@ -3,71 +3,45 @@ package main
 import (
 	"context"
 	"errors"
-	"net"
-	"net/http"
+	"slices"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
-// A request that never returns makes the HTTP drain use its whole deadline;
-// the cleanup steps after it must still get a live context of their own.
-func TestShutdownCleanupStepsRunAfterHTTPDrainDeadline(t *testing.T) {
-	started := make(chan struct{})
-	release := make(chan struct{})
-	srv := &http.Server{Handler: http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
-		close(started)
-		<-release // never returns on its own
-	})}
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	go func() { _ = srv.Serve(ln) }()
-	t.Cleanup(func() { close(release); _ = srv.Close() })
-
-	go func() {
-		resp, err := http.Get("http://" + ln.Addr().String())
-		if err == nil {
-			_ = resp.Body.Close()
+// Each cleanup step gets a fresh deadline of its own: the first one is not
+// handed the context the HTTP drain used up, and a step that runs out of time
+// does not shorten the next one's or stop it from running (#5094).
+func TestShutdownCleanupStepsGetTheirOwnDeadline(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const timeout = 5 * time.Second
+		var ran []string
+		var logged []error
+		logErr := func(err error) { logged = append(logged, err) }
+		live := func(name string) shutdownCleanupStep {
+			return shutdownCleanupStep{logErr: logErr, run: func(ctx context.Context) error {
+				ran = append(ran, name)
+				deadline, ok := ctx.Deadline()
+				if ctx.Err() != nil || !ok || !deadline.Equal(time.Now().Add(timeout)) {
+					t.Errorf("%s got err=%v deadline=%v (set %v), want a live context due in %v",
+						name, ctx.Err(), deadline, ok, timeout)
+				}
+				return nil
+			}}
 		}
-	}()
-	<-started
-
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
-	defer cancel()
-	if err := srv.Shutdown(shutdownCtx); !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatalf("HTTP shutdown error = %v, want deadline exceeded", err)
-	}
-
-	var ran []string
-	step := func(name string) shutdownCleanupStep {
-		return shutdownCleanupStep{logErr: func(error) {}, run: func(ctx context.Context) error {
-			if err := ctx.Err(); err != nil {
-				t.Errorf("%s got a finished context: %v", name, err)
-			}
-			if _, ok := ctx.Deadline(); !ok {
-				t.Errorf("%s got no deadline", name)
-			}
-			ran = append(ran, name)
-			return nil
+		slow := shutdownCleanupStep{logErr: logErr, run: func(ctx context.Context) error {
+			ran = append(ran, "slow")
+			<-ctx.Done()
+			return ctx.Err()
 		}}
-	}
-	slow := shutdownCleanupStep{logErr: func(error) {}, run: func(ctx context.Context) error {
-		<-ctx.Done()
-		ran = append(ran, "slow")
-		return ctx.Err()
-	}}
-	runShutdownCleanupSteps(100*time.Millisecond, []shutdownCleanupStep{
-		step("stream telemetry shutdown"), slow, step("stale session cleanup"), step("heartbeat cleanup"),
-	})
 
-	want := []string{"stream telemetry shutdown", "slow", "stale session cleanup", "heartbeat cleanup"}
-	if len(ran) != len(want) {
-		t.Fatalf("ran %v, want %v", ran, want)
-	}
-	for i := range want {
-		if ran[i] != want[i] {
+		runShutdownCleanupSteps(timeout, []shutdownCleanupStep{live("first"), slow, live("after")})
+
+		if want := []string{"first", "slow", "after"}; !slices.Equal(ran, want) {
 			t.Fatalf("ran %v, want %v", ran, want)
 		}
-	}
+		if len(logged) != 1 || !errors.Is(logged[0], context.DeadlineExceeded) {
+			t.Fatalf("logged %v, want one deadline exceeded error from the slow step", logged)
+		}
+	})
 }
