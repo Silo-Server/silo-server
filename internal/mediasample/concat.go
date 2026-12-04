@@ -72,16 +72,27 @@ func skipFrameArgs(skip string, attempt Attempt) []string {
 	return []string{"-max_error_rate", "1", skipFrameOption, skip}
 }
 
+// concatFormatArgs open the list with the concat demuxer, which reads any
+// path a list names. -auto_convert 0 keeps it from converting the packets of
+// an H.264 input with avcC extradata (MP4, Matroska) to Annex B. The
+// conversion lets a list join files whose parameter sets differ, but every
+// entry of a list names the same input, so the decoder reads the packets as
+// they are stored. With it, one packet whose NAL length runs past its end
+// fails the h264_mp4toannexb filter, which the demuxer reports as a read
+// error that ends the whole list, although ffmpeg exits 0: every later sample
+// goes unread. Without it, the decoder rejects that packet alone and goes on.
+var concatFormatArgs = []string{"-f", "concat", "-safe", "0", "-auto_convert", "0"}
+
 // concatDemuxerArgs open a list input; concatInputArgs are the input options
 // of a Samples request, before -i.
 var (
-	concatDemuxerArgs = []string{"-protocol_whitelist", "file,pipe", "-f", "concat", "-safe", "0"}
+	concatDemuxerArgs = append([]string{"-protocol_whitelist", "file,pipe"}, concatFormatArgs...)
 	concatInputArgs   = append([]string{skipFrameOption, keyframeSkipFrame}, concatDemuxerArgs...)
 )
 
 // relayedConcatDemuxerArgs open a list input whose entries are a relayed
 // input.
-var relayedConcatDemuxerArgs = []string{"-protocol_whitelist", "http,tcp,pipe", "-format_whitelist", "concat", "-f", "concat", "-safe", "0"}
+var relayedConcatDemuxerArgs = append([]string{"-protocol_whitelist", "http,tcp,pipe", "-format_whitelist", "concat"}, concatFormatArgs...)
 
 // relayedEntryOptions hold each entry of a relayed list to the relay's
 // protocols and the admitted demuxers, and make it bypass the proxy in the

@@ -119,10 +119,10 @@ func (f *fakeListings) list(_ context.Context, _ string, stdin []byte, args ...s
 		return []byte(f.openCLHelp), nil
 	case "-hide_banner -h filter=tonemap_cuda":
 		return []byte(f.cudaHelp), nil
-	case "-hide_banner -nostdin -loglevel error -skip_frame:v nokey -protocol_whitelist file,pipe -f concat -safe 0 -i pipe:0 -f null -":
+	case "-hide_banner -nostdin -loglevel error -skip_frame:v nokey -protocol_whitelist file,pipe -f concat -safe 0 -auto_convert 0 -i pipe:0 -f null -":
 		f.concatList = stdin
 		return []byte(f.concat), errors.New("exit status 254")
-	case "-hide_banner -nostdin -loglevel error -skip_frame:v nokey -protocol_whitelist http,tcp,pipe -format_whitelist concat -f concat -safe 0 -i pipe:0 -f null -":
+	case "-hide_banner -nostdin -loglevel error -skip_frame:v nokey -protocol_whitelist http,tcp,pipe -format_whitelist concat -f concat -safe 0 -auto_convert 0 -i pipe:0 -f null -":
 		return []byte(f.relayedConcat), errors.New("exit status 254")
 	}
 	return nil, errors.New("unexpected listing " + strings.Join(args, " "))

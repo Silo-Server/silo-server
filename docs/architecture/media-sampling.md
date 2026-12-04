@@ -121,6 +121,12 @@ statistics. Rules:
   relayed input (a transcode node reading through the core) uses another form
   of the list, which the capability check covers; see
   [relayed concat](transcode-nodes.md#relayed-concat).
+- Lists open with `-auto_convert 0`. By default the concat demuxer runs
+  H.264 packets with avcC extradata (MP4, Matroska) through
+  `h264_mp4toannexb`, and one malformed packet that the filter refuses ends
+  the whole list as a read error while ffmpeg still exits 0, so every later
+  sample goes unread. Every entry names the same input, so the decoder takes
+  the stored packets as they are and rejects only the malformed one.
 - Inpoints are container timestamps, while sample times count from the
   start of the file like every other result time, hence the start-time
   offset. Files remuxed with their original timestamps (`copyts`) often

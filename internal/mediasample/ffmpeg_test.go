@@ -86,6 +86,70 @@ func TestRunSheetsRejectsPrematureEOFWithRealFFmpeg(t *testing.T) {
 	}
 }
 
+// TestRunSheetsReadsPastDamagedH264PacketsInAnMP4 samples an H.264 MP4 in
+// which two sampled stretches each hold a non-keyframe packet whose first NAL
+// length runs past the packet. The concat demuxer's default conversion to
+// Annex B fails on such a packet and ends the whole list, so every later
+// sample went unread, and the repair, a list too, stopped at the second one
+// (issue 5829). Each sample's keyframe is intact and must decode.
+func TestRunSheetsReadsPastDamagedH264PacketsInAnMP4(t *testing.T) {
+	ffmpeg, _ := realFFmpeg(t)
+	ffprobe, err := exec.LookPath("ffprobe")
+	if err != nil {
+		t.Skip("ffprobe is not installed")
+	}
+	clip := filepath.Join(t.TempDir(), "clip.mp4")
+	if output, err := exec.Command(ffmpeg, "-hide_banner", "-loglevel", "error",
+		"-f", "lavfi", "-i", "testsrc2=duration=100:size=128x72:rate=30",
+		"-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "veryfast", "-threads", "1",
+		"-x264-params", "keyint=30:min-keyint=30:scenecut=0:bframes=0", "-an", clip).CombinedOutput(); err != nil {
+		t.Skipf("cannot generate the clip: %v: %s", err, output)
+	}
+	output, err := exec.Command(ffprobe, "-v", "error", "-select_streams", "v:0",
+		"-show_entries", "packet=pts_time,pos,flags", "-of", "csv=p=0", clip).Output()
+	if err != nil {
+		t.Fatalf("probe packets: %v", err)
+	}
+	file, err := os.OpenFile(clip, os.O_RDWR, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The packets 0.1 s into the 25 s and 85 s samples' stretches.
+	damage := map[string]bool{"25.100000": true, "85.100000": true}
+	for line := range strings.SplitSeq(strings.TrimSpace(string(output)), "\n") {
+		fields := strings.Split(line, ",")
+		if len(fields) < 3 || !damage[fields[0]] || strings.Contains(fields[2], "K") {
+			continue
+		}
+		offset, err := strconv.ParseInt(fields[1], 10, 64)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := file.WriteAt([]byte{0x01, 0x4d, 0x00, 0x1f}, offset); err != nil {
+			t.Fatal(err)
+		}
+		delete(damage, fields[0])
+	}
+	if err := file.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if len(damage) > 0 {
+		t.Fatalf("no non-keyframe packet to damage at %v", damage)
+	}
+
+	req := Request{Input: clip, Samples: &Samples{Seconds: secondsFrom(5, 10, 10)},
+		Sheets: &SheetsOutput{TileWidth: 24, TileHeight: 16, Columns: 5, Rows: 2, Quality: 80}, Threads: 1}
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	result, err := (Runner{FFmpegPath: ffmpeg}).Run(ctx, req)
+	if err != nil {
+		t.Fatalf("sampling an MP4 with damaged packets in two sampled stretches: %v", err)
+	}
+	if result.SheetFrames.Decoded != 10 || result.SheetFrames.Filled != 0 {
+		t.Fatalf("frames %+v, want all 10 samples decoded", result.SheetFrames)
+	}
+}
+
 // TestRunKeyframesOnlyWindowToleratesDamagedNonKeyframes reads the keyframes
 // of a window whose non-keyframe packets the H.264 decoder rejects. A
 // keyframes-only read never counts the frames it skips, so ffmpeg 8.1 and
