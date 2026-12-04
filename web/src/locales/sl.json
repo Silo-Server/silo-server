@@ -62422,6 +62422,30 @@
       "value": "Filtrirano na en naslov"
     }
   ],
+  "web.admin.issues.relay.canceled": [
+    {
+      "type": 0,
+      "value": "Ni poslano v sledilnik"
+    }
+  ],
+  "web.admin.issues.relay.failed": [
+    {
+      "type": 0,
+      "value": "Sledilnik ni potrdil"
+    }
+  ],
+  "web.admin.issues.relay.pending": [
+    {
+      "type": 0,
+      "value": "Pošiljanje v sledilnik …"
+    }
+  ],
+  "web.admin.issues.relay.sent": [
+    {
+      "type": 0,
+      "value": "Poslano v sledilnik"
+    }
+  ],
   "web.admin.issues.reply.everyone": [
     {
       "type": 0,
@@ -63554,6 +63578,20 @@
       "value": "Shranjeno"
     }
   ],
+  "web.admin.issues.trackers.editor.categoriesNote": [
+    {
+      "type": 0,
+      "value": "Ta sledilnik sprejema težave iz kategorij: "
+    },
+    {
+      "type": 1,
+      "value": "categories"
+    },
+    {
+      "type": 0,
+      "value": ". Druge težave ostanejo na tem strežniku."
+    }
+  ],
   "web.admin.issues.trackers.editor.description": [
     {
       "type": 0,
@@ -63622,6 +63660,18 @@
       "value": "Ime"
     }
   ],
+  "web.admin.issues.trackers.editor.relayComments": [
+    {
+      "type": 0,
+      "value": "Deli komentarje s sledilnikom"
+    }
+  ],
+  "web.admin.issues.trackers.editor.relayCommentsDescription": [
+    {
+      "type": 0,
+      "value": "Sledilniku pošljite tudi komentarje prijaviteljev, besedilo prijav, ki se pridružijo težavi, ki jo sledilnik že ima, in vaše odgovore, namenjene vsem prijaviteljem. Odgovori, namenjeni enemu prijavitelju, ostanejo tukaj. Prijavitelji so obveščeni, kam pišejo."
+    }
+  ],
   "web.admin.issues.trackers.editor.requestServer": [
     {
       "type": 0,
@@ -63656,6 +63706,18 @@
     {
       "type": 0,
       "value": "Shranjevanje …"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessages": [
+    {
+      "type": 0,
+      "value": "Prikaži sporočila sledilnika prijaviteljem"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessagesDescription": [
+    {
+      "type": 0,
+      "value": "Prijavitelji vidijo sporočila, ki jih je sledilnik napisal zanje, kot odgovor skrbnikov. Vi vedno vidite vsa sporočila."
     }
   ],
   "web.admin.issues.trackers.editor.url": [
@@ -88755,18 +88817,6 @@
     {
       "type": 0,
       "value": "Poskusno. Že vnaprej sestavi celoten seznam predvajanja za kopiranje videa na podlagi ključnih sličic, namesto da bi ga dopolnjeval med predvajanjem. Pomaga preprečiti zamrzovanje brskalnika Safari sredi predvajanja; previjanje daleč naprej znova začne kopiranje od tam."
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTS": [
-    {
-      "type": 0,
-      "value": "Popolni seznami predvajanja za kopirani video v MPEG-TS"
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTSDescription": [
-    {
-      "type": 0,
-      "value": "Eksperimentalno. Enako velja za video, ki ga Silo kopira v format MPEG-TS, ki ga predvaja aplikacija Roku. Roku nato začne predvajanje na začetku namesto nekaj sekund pozneje."
     }
   ],
   "web.admin.settings.playback.transcoding.dir": [
@@ -149106,6 +149156,12 @@
     {
       "type": 0,
       "value": "Pošlji komentar"
+    }
+  ],
+  "web.issues.detail.commentSharedWithTracker": [
+    {
+      "type": 0,
+      "value": "Komentarji se pošiljajo tudi v sledilnik težav, ki ga uporabljajo skrbniki vašega strežnika."
     }
   ],
   "web.issues.detail.dismissedAt": [

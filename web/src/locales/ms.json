@@ -44778,6 +44778,30 @@
       "value": "Ditapis kepada satu judul"
     }
   ],
+  "web.admin.issues.relay.canceled": [
+    {
+      "type": 0,
+      "value": "Tidak dihantar ke penjejak"
+    }
+  ],
+  "web.admin.issues.relay.failed": [
+    {
+      "type": 0,
+      "value": "Tidak disahkan oleh penjejak"
+    }
+  ],
+  "web.admin.issues.relay.pending": [
+    {
+      "type": 0,
+      "value": "Menghantar ke penjejak…"
+    }
+  ],
+  "web.admin.issues.relay.sent": [
+    {
+      "type": 0,
+      "value": "Dihantar ke penjejak"
+    }
+  ],
   "web.admin.issues.reply.everyone": [
     {
       "type": 0,
@@ -45685,6 +45709,20 @@
       "value": "Disimpan"
     }
   ],
+  "web.admin.issues.trackers.editor.categoriesNote": [
+    {
+      "type": 0,
+      "value": "Penjejak ini menerima isu "
+    },
+    {
+      "type": 1,
+      "value": "categories"
+    },
+    {
+      "type": 0,
+      "value": ". Isu lain kekal di pelayan ini."
+    }
+  ],
   "web.admin.issues.trackers.editor.description": [
     {
       "type": 0,
@@ -45753,6 +45791,18 @@
       "value": "Nama"
     }
   ],
+  "web.admin.issues.trackers.editor.relayComments": [
+    {
+      "type": 0,
+      "value": "Kongsi ulasan dengan penjejak"
+    }
+  ],
+  "web.admin.issues.trackers.editor.relayCommentsDescription": [
+    {
+      "type": 0,
+      "value": "Turut hantar kepada penjejak ulasan pelapor, teks laporan yang menyertai isu yang sudah ada dalam penjejak itu dan balasan anda kepada semua pelapor. Balasan kepada seorang pelapor kekal di sini. Pelapor dimaklumkan tentang perkara ini di tempat mereka menulis."
+    }
+  ],
   "web.admin.issues.trackers.editor.requestServer": [
     {
       "type": 0,
@@ -45787,6 +45837,18 @@
     {
       "type": 0,
       "value": "Menyimpan…"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessages": [
+    {
+      "type": 0,
+      "value": "Tunjukkan mesej penjejak kepada pelapor"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessagesDescription": [
+    {
+      "type": 0,
+      "value": "Pelapor melihat mesej yang ditulis oleh penjejak untuk mereka, sebagai balasan daripada pentadbir. Anda sentiasa melihat setiap mesej."
     }
   ],
   "web.admin.issues.trackers.editor.url": [
@@ -66641,18 +66703,6 @@
     {
       "type": 0,
       "value": "Percubaan. Membina senarai main salinan video penuh dari awal menggunakan bingkai utama dan bukannya menambahnya semasa main balik. Membantu menghalang Safari daripada membeku di pertengahan main balik; melompat jauh ke hadapan akan memulakan semula penyalinan dari kedudukan itu."
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTS": [
-    {
-      "type": 0,
-      "value": "Senarai main lengkap untuk video yang disalin dalam MPEG-TS"
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTSDescription": [
-    {
-      "type": 0,
-      "value": "Eksperimen. Sama juga untuk video yang disalin oleh Silo ke dalam MPEG-TS, yang dimainkan oleh apl Roku. Roku kemudian bermula dari awal, bukan beberapa saat selepas permulaan."
     }
   ],
   "web.admin.settings.playback.transcoding.dir": [
@@ -115431,6 +115481,12 @@
     {
       "type": 0,
       "value": "Hantar ulasan"
+    }
+  ],
+  "web.issues.detail.commentSharedWithTracker": [
+    {
+      "type": 0,
+      "value": "Ulasan turut dihantar ke penjejak isu yang digunakan oleh pentadbir pelayan anda."
     }
   ],
   "web.issues.detail.dismissedAt": [

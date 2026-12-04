@@ -16030,6 +16030,16 @@
             ],
             "type": "string"
           },
+          "relay_state": {
+            "description": "For a comment shared with the tracker: pending, sent, failed (the tracker refused it or Silo couldn't confirm it), or canceled (sharing stopped first). Absent when it was never shared",
+            "enum": [
+              "pending",
+              "sent",
+              "failed",
+              "canceled"
+            ],
+            "type": "string"
+          },
           "report_id": {
             "description": "Opaque identifier",
             "examples": [
@@ -16410,6 +16420,16 @@
           "profile_id": {
             "type": "string"
           },
+          "relay_state": {
+            "description": "For a report that joined an issue already filed: whether its words reached the tracker. Absent when they were never shared",
+            "enum": [
+              "pending",
+              "sent",
+              "failed",
+              "canceled"
+            ],
+            "type": "string"
+          },
           "reporter_name": {
             "type": "string"
           },
@@ -16534,6 +16554,13 @@
           "capability_id": {
             "type": "string"
           },
+          "categories": {
+            "description": "The issue categories the tracker's plugin last declared it takes; empty takes every one",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "config": {
             "additionalProperties": true,
             "description": "Stored settings the plugin's current connection form declares and doesn't mark secret; empty while the plugin is unavailable",
@@ -16594,6 +16621,14 @@
           "plugin_id": {
             "type": "string"
           },
+          "relay_comments": {
+            "description": "Comments are shared with the tracker: reporters' comments written knowing it, later reports' descriptions, and replies to every reporter",
+            "type": "boolean"
+          },
+          "relays_messages": {
+            "description": "The tracker's plugin exchanges messages, as it last declared",
+            "type": "boolean"
+          },
           "request_integration_id": {
             "description": "The request server whose URL and key this connection uses, when it borrows them",
             "examples": [
@@ -16608,6 +16643,10 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "show_tracker_messages": {
+            "description": "Reporters see the tracker's messages that it wrote for them; administrators always see every message",
+            "type": "boolean"
           }
         },
         "required": [
@@ -16622,6 +16661,10 @@
           "config",
           "secret_config_set",
           "match_by_email",
+          "relay_comments",
+          "show_tracker_messages",
+          "relays_messages",
+          "categories",
           "namespace",
           "last_check_at",
           "last_check_ok",
@@ -16676,10 +16719,18 @@
             "minLength": 1,
             "type": "string"
           },
+          "relay_comments": {
+            "description": "Share comments with the tracker; needs a tracker that relays messages",
+            "type": "boolean"
+          },
           "request_integration_id": {
             "description": "Borrow this request server's URL and key; it must belong to the same plugin. An empty string stops borrowing",
             "maxLength": 64,
             "type": "string"
+          },
+          "show_tracker_messages": {
+            "description": "Show reporters the tracker's messages written for them; needs a tracker that relays messages",
+            "type": "boolean"
           }
         },
         "required": [
@@ -16725,10 +16776,18 @@
             "maxLength": 100,
             "type": "string"
           },
+          "relay_comments": {
+            "description": "Share comments with the tracker; needs a tracker that relays messages",
+            "type": "boolean"
+          },
           "request_integration_id": {
             "description": "Borrow this request server's URL and key; it must belong to the same plugin. An empty string stops borrowing",
             "maxLength": 64,
             "type": "string"
+          },
+          "show_tracker_messages": {
+            "description": "Show reporters the tracker's messages written for them; needs a tracker that relays messages",
+            "type": "boolean"
           }
         },
         "type": "object"
@@ -16744,6 +16803,13 @@
           },
           "capability_id": {
             "type": "string"
+          },
+          "categories": {
+            "description": "The issue categories the tracker takes; empty takes every one. Issues in other categories stay on this server",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "connection_schema": {
             "$ref": "#/components/schemas/AdminPluginConfigSchema",
@@ -16761,6 +16827,10 @@
           },
           "plugin_id": {
             "type": "string"
+          },
+          "relays_messages": {
+            "description": "The tracker exchanges messages: only then may relay_comments and show_tracker_messages be on",
+            "type": "boolean"
           }
         },
         "required": [
@@ -16771,6 +16841,8 @@
           "api_key_optional",
           "base_url_optional",
           "matches_reporters_by_email",
+          "relays_messages",
+          "categories",
           "connection_schema"
         ],
         "type": "object"
@@ -33480,6 +33552,7 @@
             "type": "integer"
           },
           "playback_variants": {
+            "description": "Logical watch choices in server recommendation order: explicitly scoped file first, then the viewer's remembered edition, then standard before theatrical before other cuts, then first-part quality. playback_variants[0] is the recommended edition; when a part carries an explicitly scoped default_file_id clients keep that file, otherwise they pick the first server-ordered version in the part that fits their local quality cap",
             "items": {
               "$ref": "#/components/schemas/PlaybackVariant"
             },
@@ -33695,7 +33768,7 @@
             "description": "The viewer's flags; absent without a profile"
           },
           "versions": {
-            "description": "Empty, never null",
+            "description": "Video versions ordered in server preference order (highest resolution, then HDR, then file size, with first presentation parts before later parts); audiobook and ebook versions keep part and file order; empty, never null",
             "items": {
               "$ref": "#/components/schemas/FileVersion"
             },
@@ -44453,6 +44526,10 @@
             "maxLength": 2000,
             "minLength": 1,
             "type": "string"
+          },
+          "tracker_disclosure_shown": {
+            "description": "Set when the client told the viewer, where they wrote the comment, that comments are shared with the server's outside issue tracker (the report's comments_shared_with_tracker). Without it the comment stays on this server",
+            "type": "boolean"
           }
         },
         "required": [
@@ -44473,6 +44550,10 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "comments_shared_with_tracker": {
+            "description": "Comments on new issues, and the words of a report that joins an issue already filed, also go to the tracker; say so where people write them",
+            "type": "boolean"
           },
           "comments_supported": {
             "description": "POST /issues/{id}/comments adds a comment for the server's administrators",
@@ -44495,12 +44576,21 @@
               "unsupported"
             ],
             "type": "string"
+          },
+          "tracker_categories": {
+            "description": "The categories that go to the tracker when shared_with_tracker is true; empty means every category",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           }
         },
         "required": [
           "categories",
           "comments_supported",
           "shared_with_tracker",
+          "tracker_categories",
+          "comments_shared_with_tracker",
           "revision",
           "state",
           "allowed"
@@ -44520,6 +44610,10 @@
           "category": {
             "description": "video, audio, subtitles, metadata, version (wrong version or edition) or other; render an unknown value as other",
             "type": "string"
+          },
+          "comments_shared_with_tracker": {
+            "description": "Comments on this report go to the server's outside issue tracker as well as its administrators. Say so where the viewer writes one, and send tracker_disclosure_shown with the comment",
+            "type": "boolean"
           },
           "created_at": {
             "description": "RFC 3339 instant in UTC with millisecond precision",
@@ -44608,6 +44702,7 @@
           "version",
           "description",
           "playback_attached",
+          "comments_shared_with_tracker",
           "created_at",
           "updated_at",
           "resolved_at"
@@ -54078,9 +54173,11 @@
             "type": "boolean"
           },
           "audio_track_id": {
+            "description": "Explicit audio track identity picked by the viewer. Omit both audio_track_id and audio_track_index when the viewer did not pick a track (do not echo effective_audio_track_index) so the server resolves saved/profile preference and refines for unconverted playback.",
             "type": "string"
           },
           "audio_track_index": {
+            "description": "Explicit zero-based audio track ordinal picked by the viewer. Omit when no track was picked so the server resolves preference and avoids unnecessary audio conversion.",
             "format": "int64",
             "type": "integer"
           },
@@ -54189,9 +54286,11 @@
             "type": "string"
           },
           "subtitle_track_id": {
+            "description": "Selected subtitle track identity. Omitting both subtitle_track_id and subtitle_track_index means subtitles off; clients rely on omission for off and for burn-in refusal retries.",
             "type": "string"
           },
           "subtitle_track_index": {
+            "description": "Selected subtitle track index in the combined inventory. Omitting both subtitle_track_id and subtitle_track_index means subtitles off.",
             "format": "int64",
             "type": "integer"
           }
@@ -54271,7 +54370,7 @@
         "additionalProperties": false,
         "properties": {
           "default_file_id": {
-            "description": "Opaque identifier",
+            "description": "Recommended file_id for this variant (its first part's default_file_id)",
             "examples": [
               "1"
             ],
@@ -54289,7 +54388,7 @@
             "type": "integer"
           },
           "parts": {
-            "description": "Empty, never null",
+            "description": "Ordered by part_index; empty, never null",
             "items": {
               "$ref": "#/components/schemas/PlaybackVariantPart"
             },
@@ -54321,7 +54420,7 @@
         "additionalProperties": false,
         "properties": {
           "default_file_id": {
-            "description": "Opaque identifier",
+            "description": "Recommended file_id for this part (the explicitly scoped file_id when present, else versions[0])",
             "examples": [
               "1"
             ],
@@ -54337,7 +54436,7 @@
             "type": "integer"
           },
           "versions": {
-            "description": "Empty, never null",
+            "description": "Video versions ordered in server preference order (highest resolution, then HDR, then file size); audiobook and ebook versions keep part and file order; empty, never null",
             "items": {
               "$ref": "#/components/schemas/FileVersion"
             },
@@ -55836,11 +55935,19 @@
               true
             ],
             "type": "boolean"
+          },
+          "scoped_override_replace": {
+            "description": "Always true. This server accepts listed_ids on replaceProfileSectionOverrides and replaceAdminUserProfileSectionOverrides, which replaces only the listed and named rows.",
+            "examples": [
+              true
+            ],
+            "type": "boolean"
           }
         },
         "required": [
           "allow_profile_custom_sections",
-          "home_layout_baseline"
+          "home_layout_baseline",
+          "scoped_override_replace"
         ],
         "type": "object"
       },
@@ -59174,8 +59281,23 @@
       "SectionOverrideSet": {
         "additionalProperties": false,
         "properties": {
+          "listed_ids": {
+            "description": "The id of every row the editor showed (an admin row's section id, a profile-built row's override id) plus every profile-built row it deleted. A save that lists them keeps the saved override of every row it neither lists nor names, so a row the editor could not see survives. Absent: the save replaces the whole page. A save that would keep rows and exceed 500 entries after the merge is refused with out_of_range, and a write that reuses the id of a row the save keeps is refused with duplicate. A listed id that names both an admin section the profile may see (on the admin route, any section on the page) and a profile-built row on the page is refused with duplicate at listed_ids, and in a save with listed_ids a profile-built row with no id is refused with required",
+            "examples": [
+              [
+                "s-continue-watching",
+                "c6b0f2a8-1a3e-4d55-9a6f-0b7e6c1d2f30"
+              ]
+            ],
+            "items": {
+              "maxLength": 128,
+              "type": "string"
+            },
+            "maxItems": 5000,
+            "type": "array"
+          },
           "overrides": {
-            "description": "The page's complete override set; replaces what was saved",
+            "description": "The page's override set. Without listed_ids it is the complete set and replaces what was saved; with listed_ids it replaces only the saved overrides of the listed rows and of the rows it names, and every other saved override stays",
             "items": {
               "$ref": "#/components/schemas/SectionOverrideWrite"
             },
@@ -64024,7 +64146,7 @@
             "type": "string"
           },
           "playback_variants": {
-            "description": "Logical watch choices, each spanning one or more ordered parts",
+            "description": "Logical watch choices in server recommendation order: explicitly scoped file first, then the viewer's remembered edition, then standard before theatrical before other cuts, then first-part quality. playback_variants[0] is the recommended edition",
             "items": {
               "$ref": "#/components/schemas/WatchPlaybackVariant"
             },
@@ -64080,7 +64202,7 @@
             "description": "The acting profile's progress; absent without a profile or progress"
           },
           "versions": {
-            "description": "Every playable file of the item; empty, never null",
+            "description": "Every playable file of the item; video versions are ordered in server preference order (highest resolution, then HDR, then file size, with first presentation parts before later parts), while audiobook and ebook versions keep part and file order; empty, never null",
             "items": {
               "$ref": "#/components/schemas/WatchFileVersion"
             },
@@ -64326,7 +64448,7 @@
         "additionalProperties": false,
         "properties": {
           "default_file_id": {
-            "description": "Opaque identifier",
+            "description": "Recommended file_id for this variant (its first part's default_file_id)",
             "examples": [
               "1"
             ],
@@ -64344,7 +64466,7 @@
             "type": "integer"
           },
           "parts": {
-            "description": "Ordered; empty, never null",
+            "description": "Ordered by part_index; empty, never null",
             "items": {
               "$ref": "#/components/schemas/WatchPlaybackVariantPart"
             },
@@ -64375,7 +64497,7 @@
         "additionalProperties": false,
         "properties": {
           "default_file_id": {
-            "description": "Opaque identifier",
+            "description": "Recommended file_id for this part (the explicitly scoped file_id when present, else versions[0])",
             "examples": [
               "1"
             ],
@@ -64391,7 +64513,7 @@
             "type": "integer"
           },
           "versions": {
-            "description": "Empty, never null",
+            "description": "Video versions ordered in server preference order (highest resolution, then HDR, then file size); audiobook and ebook versions keep part and file order; empty, never null",
             "items": {
               "$ref": "#/components/schemas/WatchFileVersion"
             },
@@ -158832,7 +158954,7 @@
         "x-silo-service-backed": true
       },
       "put": {
-        "description": "Replaces one profile's override set for one page, with the body and validation of replaceProfileSectionOverrides. The recipe gate checks the account's own role, so an administrator cannot save a section the profile could not save itself. The write is audited. 404 not_found when the profile does not belong to the account.",
+        "description": "Replaces one profile's override set for one page, or only the listed and named rows when listed_ids is present, with the body and validation of replaceProfileSectionOverrides. The recipe gate checks the account's own role, so an administrator cannot save a section the profile could not save itself. The write is audited. 404 not_found when the profile does not belong to the account.",
         "operationId": "replaceAdminUserProfileSectionOverrides",
         "parameters": [
           {
@@ -203189,7 +203311,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Add a comment for the server's administrators. Only the viewer and administrators see it.",
+        "summary": "Add a comment for the server's administrators. Only the viewer and administrators see it in Silo; with tracker_disclosure_shown, it also goes to the outside tracker when the report's comments_shared_with_tracker is true.",
         "tags": [
           "issues"
         ],

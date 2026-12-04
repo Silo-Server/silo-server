@@ -6771,7 +6771,7 @@ export interface paths {
     get: operations["listAdminUserProfileSectionOverrides"];
     /**
      * Replace a profile's section overrides.
-     * @description Replaces one profile's override set for one page, with the body and validation of replaceProfileSectionOverrides. The recipe gate checks the account's own role, so an administrator cannot save a section the profile could not save itself. The write is audited. 404 not_found when the profile does not belong to the account.
+     * @description Replaces one profile's override set for one page, or only the listed and named rows when listed_ids is present, with the body and validation of replaceProfileSectionOverrides. The recipe gate checks the account's own role, so an administrator cannot save a section the profile could not save itself. The write is audited. 404 not_found when the profile does not belong to the account.
      */
     put: operations["replaceAdminUserProfileSectionOverrides"];
     post?: never;
@@ -10028,7 +10028,7 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Add a comment for the server's administrators. Only the viewer and administrators see it. */
+    /** Add a comment for the server's administrators. Only the viewer and administrators see it in Silo; with tracker_disclosure_shown, it also goes to the outside tracker when the report's comments_shared_with_tracker is true. */
     post: operations["addIssueReportComment"];
     delete?: never;
     options?: never;
@@ -21165,6 +21165,11 @@ export interface components {
       /** @enum {string} */
       kind: "comment" | "status";
       /**
+       * @description For a comment shared with the tracker: pending, sent, failed (the tracker refused it or Silo couldn't confirm it), or canceled (sharing stopped first). Absent when it was never shared
+       * @enum {string}
+       */
+      relay_state?: "pending" | "sent" | "failed" | "canceled";
+      /**
        * @description Opaque identifier
        * @example 1
        */
@@ -21313,6 +21318,11 @@ export interface components {
       /** Format: int64 */
       position_ms?: number;
       profile_id: string;
+      /**
+       * @description For a report that joined an issue already filed: whether its words reached the tracker. Absent when they were never shared
+       * @enum {string}
+       */
+      relay_state?: "pending" | "sent" | "failed" | "canceled";
       reporter_name: string;
       /**
        * @description Opaque identifier
@@ -21361,6 +21371,8 @@ export interface components {
       /** @description The tracker's address as entered, empty when the plugin needs none; not validated as a URI */
       base_url: string;
       capability_id: string;
+      /** @description The issue categories the tracker's plugin last declared it takes; empty takes every one */
+      categories: string[];
       /** @description Stored settings the plugin's current connection form declares and doesn't mark secret; empty while the plugin is unavailable */
       config: {
         [key: string]: unknown;
@@ -21390,6 +21402,10 @@ export interface components {
       /** @description Where the tracker says this connection's issues live, such as its base URL */
       namespace: string;
       plugin_id: string;
+      /** @description Comments are shared with the tracker: reporters' comments written knowing it, later reports' descriptions, and replies to every reporter */
+      relay_comments: boolean;
+      /** @description The tracker's plugin exchanges messages, as it last declared */
+      relays_messages: boolean;
       /**
        * @description The request server whose URL and key this connection uses, when it borrows them
        * @example 1
@@ -21397,6 +21413,8 @@ export interface components {
       request_integration_id?: string;
       /** @description Secret settings that hold a stored value. Secret settings are stored encrypted and never returned */
       secret_config_set: string[];
+      /** @description Reporters see the tracker's messages that it wrote for them; administrators always see every message */
+      show_tracker_messages: boolean;
     };
     AdminIssueTrackerConnectionCreateBody: {
       /** @description Write-only. Leave out to keep the stored key; an empty string clears it */
@@ -21414,8 +21432,12 @@ export interface components {
       match_by_email?: boolean;
       name?: string;
       plugin_id: string;
+      /** @description Share comments with the tracker; needs a tracker that relays messages */
+      relay_comments?: boolean;
       /** @description Borrow this request server's URL and key; it must belong to the same plugin. An empty string stops borrowing */
       request_integration_id?: string;
+      /** @description Show reporters the tracker's messages written for them; needs a tracker that relays messages */
+      show_tracker_messages?: boolean;
     };
     AdminIssueTrackerConnectionWrite: {
       /** @description Write-only. Leave out to keep the stored key; an empty string clears it */
@@ -21431,13 +21453,19 @@ export interface components {
       enabled?: boolean;
       match_by_email?: boolean;
       name?: string;
+      /** @description Share comments with the tracker; needs a tracker that relays messages */
+      relay_comments?: boolean;
       /** @description Borrow this request server's URL and key; it must belong to the same plugin. An empty string stops borrowing */
       request_integration_id?: string;
+      /** @description Show reporters the tracker's messages written for them; needs a tracker that relays messages */
+      show_tracker_messages?: boolean;
     };
     AdminIssueTrackerKind: {
       api_key_optional: boolean;
       base_url_optional: boolean;
       capability_id: string;
+      /** @description The issue categories the tracker takes; empty takes every one. Issues in other categories stay on this server */
+      categories: string[];
       /** @description The plugin's connection form, beside the base URL and API key the server asks for itself; null when it declares none */
       connection_schema: components["schemas"]["AdminPluginConfigSchema"];
       description: string;
@@ -21445,6 +21473,8 @@ export interface components {
       /** @description The tracker can file an issue as its own user for the reporter, matched by email; only then may match_by_email be on */
       matches_reporters_by_email: boolean;
       plugin_id: string;
+      /** @description The tracker exchanges messages: only then may relay_comments and show_tracker_messages be on */
+      relays_messages: boolean;
     };
     AdminIssueTrackerTestResult: {
       message?: string;
@@ -28005,6 +28035,7 @@ export interface components {
        * @description The season of play_content_id when it is an episode, so a client can open that season without fetching the episode; absent otherwise
        */
       play_season_number?: number;
+      /** @description Logical watch choices in server recommendation order: explicitly scoped file first, then the viewer's remembered edition, then standard before theatrical before other cuts, then first-part quality. playback_variants[0] is the recommended edition; when a part carries an explicitly scoped default_file_id clients keep that file, otherwise they pick the first server-ordered version in the part that fits their local quality cap */
       playback_variants?: components["schemas"]["PlaybackVariant"][];
       /**
        * Format: double
@@ -28131,7 +28162,7 @@ export interface components {
       user_rating?: number;
       /** @description The viewer's flags; absent without a profile */
       user_state?: components["schemas"]["CatalogItemUserState"];
-      /** @description Empty, never null */
+      /** @description Video versions ordered in server preference order (highest resolution, then HDR, then file size, with first presentation parts before later parts); audiobook and ebook versions keep part and file order; empty, never null */
       versions: components["schemas"]["FileVersion"][];
       /** @description Trailers and clips */
       videos?: components["schemas"]["ItemVideoInfo"][];
@@ -32466,12 +32497,16 @@ export interface components {
     };
     IssueCommentBody: {
       body: string;
+      /** @description Set when the client told the viewer, where they wrote the comment, that comments are shared with the server's outside issue tracker (the report's comments_shared_with_tracker). Without it the comment stays on this server */
+      tracker_disclosure_shown?: boolean;
     };
     IssueFeatureStatus: {
       /** @description Whether the current principal may use the capability */
       allowed: boolean;
       /** @description Categories a report may name, in display order. Render a category you don't know as other */
       categories: string[];
+      /** @description Comments on new issues, and the words of a report that joins an issue already filed, also go to the tracker; say so where people write them */
+      comments_shared_with_tracker: boolean;
       /** @description POST /issues/{id}/comments adds a comment for the server's administrators */
       comments_supported: boolean;
       /** @description Opaque revision of this document */
@@ -32483,12 +32518,16 @@ export interface components {
        * @enum {string}
        */
       state: "available" | "disabled" | "not_configured" | "unsupported";
+      /** @description The categories that go to the tracker when shared_with_tracker is true; empty means every category */
+      tracker_categories: string[];
     };
     IssueReport: {
       /** @description Present on single-report answers: the timeline addressed to the viewer, oldest first */
       activity?: components["schemas"]["IssueActivityEntry"][];
       /** @description video, audio, subtitles, metadata, version (wrong version or edition) or other; render an unknown value as other */
       category: string;
+      /** @description Comments on this report go to the server's outside issue tracker as well as its administrators. Say so where the viewer writes one, and send tracker_disclosure_shown with the comment */
+      comments_shared_with_tracker: boolean;
       /**
        * Format: date-time
        * @description RFC 3339 instant in UTC with millisecond precision
@@ -36520,8 +36559,12 @@ export interface components {
     PlaybackStartBody: {
       /** @description False keeps the requested source file for this attempt, including quality changes and failure recovery. Omitted or true allows alternate versions. */
       allow_alternate_versions?: boolean;
+      /** @description Explicit audio track identity picked by the viewer. Omit both audio_track_id and audio_track_index when the viewer did not pick a track (do not echo effective_audio_track_index) so the server resolves saved/profile preference and refines for unconverted playback. */
       audio_track_id?: string;
-      /** Format: int64 */
+      /**
+       * Format: int64
+       * @description Explicit zero-based audio track ordinal picked by the viewer. Omit when no track was picked so the server resolves preference and avoids unnecessary audio conversion.
+       */
       audio_track_index?: number;
       /** Format: int64 */
       bandwidth_cap_kbps?: number;
@@ -36577,8 +36620,12 @@ export interface components {
       /** Format: double */
       start_position?: number;
       subtitle_fidelity_preference: string;
+      /** @description Selected subtitle track identity. Omitting both subtitle_track_id and subtitle_track_index means subtitles off; clients rely on omission for off and for burn-in refusal retries. */
       subtitle_track_id?: string;
-      /** Format: int64 */
+      /**
+       * Format: int64
+       * @description Selected subtitle track index in the combined inventory. Omitting both subtitle_track_id and subtitle_track_index means subtitles off.
+       */
       subtitle_track_index?: number;
     };
     PlaybackStopBody: {
@@ -36606,7 +36653,7 @@ export interface components {
     };
     PlaybackVariant: {
       /**
-       * @description Opaque identifier
+       * @description Recommended file_id for this variant (its first part's default_file_id)
        * @example 1
        */
       default_file_id?: string;
@@ -36614,7 +36661,7 @@ export interface components {
       edition_raw?: string;
       /** Format: int64 */
       part_count: number;
-      /** @description Empty, never null */
+      /** @description Ordered by part_index; empty, never null */
       parts: components["schemas"]["PlaybackVariantPart"][];
       presentation_group_key?: string;
       presentation_kind?: string;
@@ -36627,7 +36674,7 @@ export interface components {
     };
     PlaybackVariantPart: {
       /**
-       * @description Opaque identifier
+       * @description Recommended file_id for this part (the explicitly scoped file_id when present, else versions[0])
        * @example 1
        */
       default_file_id?: string;
@@ -36635,7 +36682,7 @@ export interface components {
       part_index: number;
       /** Format: int64 */
       total_duration?: number;
-      /** @description Empty, never null */
+      /** @description Video versions ordered in server preference order (highest resolution, then HDR, then file size); audiobook and ebook versions keep part and file order; empty, never null */
       versions: components["schemas"]["FileVersion"][];
     };
     PlexPin: {
@@ -37341,6 +37388,11 @@ export interface components {
        * @example true
        */
       home_layout_baseline: boolean;
+      /**
+       * @description Always true. This server accepts listed_ids on replaceProfileSectionOverrides and replaceAdminUserProfileSectionOverrides, which replaces only the listed and named rows.
+       * @example true
+       */
+      scoped_override_replace: boolean;
     };
     ProfileSectionSetting: {
       /** @description The recipe's effective config; absent when none, {} when explicitly empty */
@@ -38843,7 +38895,15 @@ export interface components {
       page?: components["schemas"]["PageInfo"];
     };
     SectionOverrideSet: {
-      /** @description The page's complete override set; replaces what was saved */
+      /**
+       * @description The id of every row the editor showed (an admin row's section id, a profile-built row's override id) plus every profile-built row it deleted. A save that lists them keeps the saved override of every row it neither lists nor names, so a row the editor could not see survives. Absent: the save replaces the whole page. A save that would keep rows and exceed 500 entries after the merge is refused with out_of_range, and a write that reuses the id of a row the save keeps is refused with duplicate. A listed id that names both an admin section the profile may see (on the admin route, any section on the page) and a profile-built row on the page is refused with duplicate at listed_ids, and in a save with listed_ids a profile-built row with no id is refused with required
+       * @example [
+       *       "s-continue-watching",
+       *       "c6b0f2a8-1a3e-4d55-9a6f-0b7e6c1d2f30"
+       *     ]
+       */
+      listed_ids?: string[];
+      /** @description The page's override set. Without listed_ids it is the complete set and replaces what was saved; with listed_ids it replaces only the saved overrides of the listed rows and of the rows it names, and every other saved override stays */
       overrides: components["schemas"]["SectionOverrideWrite"][];
     };
     SectionOverrideWrite: {
@@ -40868,7 +40928,7 @@ export interface components {
       episode_number?: number;
       intro?: components["schemas"]["WatchMarker"];
       overview?: string;
-      /** @description Logical watch choices, each spanning one or more ordered parts */
+      /** @description Logical watch choices in server recommendation order: explicitly scoped file first, then the viewer's remembered edition, then standard before theatrical before other cuts, then first-part quality. playback_variants[0] is the recommended edition */
       playback_variants?: components["schemas"]["WatchPlaybackVariant"][];
       poster_thumbhash?: string;
       /**
@@ -40894,7 +40954,7 @@ export interface components {
       type: string;
       /** @description The acting profile's progress; absent without a profile or progress */
       user_data?: components["schemas"]["WatchUserData"];
-      /** @description Every playable file of the item; empty, never null */
+      /** @description Every playable file of the item; video versions are ordered in server preference order (highest resolution, then HDR, then file size, with first presentation parts before later parts), while audiobook and ebook versions keep part and file order; empty, never null */
       versions: components["schemas"]["WatchFileVersion"][];
       /**
        * Format: int64
@@ -41097,7 +41157,7 @@ export interface components {
     };
     WatchPlaybackVariant: {
       /**
-       * @description Opaque identifier
+       * @description Recommended file_id for this variant (its first part's default_file_id)
        * @example 1
        */
       default_file_id?: string;
@@ -41105,7 +41165,7 @@ export interface components {
       edition_raw?: string;
       /** Format: int64 */
       part_count: number;
-      /** @description Ordered; empty, never null */
+      /** @description Ordered by part_index; empty, never null */
       parts: components["schemas"]["WatchPlaybackVariantPart"][];
       presentation_group_key?: string;
       presentation_kind?: string;
@@ -41115,7 +41175,7 @@ export interface components {
     };
     WatchPlaybackVariantPart: {
       /**
-       * @description Opaque identifier
+       * @description Recommended file_id for this part (the explicitly scoped file_id when present, else versions[0])
        * @example 1
        */
       default_file_id?: string;
@@ -41123,7 +41183,7 @@ export interface components {
       part_index: number;
       /** Format: int64 */
       total_duration_seconds?: number;
-      /** @description Empty, never null */
+      /** @description Video versions ordered in server preference order (highest resolution, then HDR, then file size); audiobook and ebook versions keep part and file order; empty, never null */
       versions: components["schemas"]["WatchFileVersion"][];
     };
     WatchProviderAPIKeyInputBody: {

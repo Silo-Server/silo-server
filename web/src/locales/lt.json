@@ -63194,6 +63194,30 @@
       "value": "Filtruota pagal vieną elementą"
     }
   ],
+  "web.admin.issues.relay.canceled": [
+    {
+      "type": 0,
+      "value": "Neišsiųsta į sekimo sistemą"
+    }
+  ],
+  "web.admin.issues.relay.failed": [
+    {
+      "type": 0,
+      "value": "Sekimo sistema nepatvirtino"
+    }
+  ],
+  "web.admin.issues.relay.pending": [
+    {
+      "type": 0,
+      "value": "Siunčiama į sekimo sistemą…"
+    }
+  ],
+  "web.admin.issues.relay.sent": [
+    {
+      "type": 0,
+      "value": "Išsiųsta į sekimo sistemą"
+    }
+  ],
   "web.admin.issues.reply.everyone": [
     {
       "type": 0,
@@ -64242,6 +64266,20 @@
       "value": "Išsaugotas"
     }
   ],
+  "web.admin.issues.trackers.editor.categoriesNote": [
+    {
+      "type": 0,
+      "value": "Ši sekimo sistema priima šių kategorijų problemas: "
+    },
+    {
+      "type": 1,
+      "value": "categories"
+    },
+    {
+      "type": 0,
+      "value": ". Kitos problemos lieka šiame serveryje."
+    }
+  ],
   "web.admin.issues.trackers.editor.description": [
     {
       "type": 0,
@@ -64310,6 +64348,18 @@
       "value": "Pavadinimas"
     }
   ],
+  "web.admin.issues.trackers.editor.relayComments": [
+    {
+      "type": 0,
+      "value": "Bendrinti komentarus su sekimo sistema"
+    }
+  ],
+  "web.admin.issues.trackers.editor.relayCommentsDescription": [
+    {
+      "type": 0,
+      "value": "Taip pat siųsti į sekimo sistemą pranešėjų komentarus, pranešimų, prijungiamų prie joje jau esančios problemos, tekstą ir jūsų atsakymus visiems pranešėjams. Atsakymai vienam pranešėjui lieka čia. Pranešėjams nurodoma, kur jie rašo."
+    }
+  ],
   "web.admin.issues.trackers.editor.requestServer": [
     {
       "type": 0,
@@ -64344,6 +64394,18 @@
     {
       "type": 0,
       "value": "Išsaugoma…"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessages": [
+    {
+      "type": 0,
+      "value": "Rodyti pranešėjams sekimo sistemos žinutes"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessagesDescription": [
+    {
+      "type": 0,
+      "value": "Pranešėjai mato sekimo sistemos jiems parašytas žinutes kaip administratorių atsakymą. Jūs visada matote visas žinutes."
     }
   ],
   "web.admin.issues.trackers.editor.url": [
@@ -89623,18 +89685,6 @@
     {
       "type": 0,
       "value": "Eksperimentinė funkcija. Iš anksto pagal pagrindinius kadrus sukuria visą vaizdo kopijavimo grojaraštį, o ne pildo jį atkūrimo metu. Padeda išvengti „Safari“ strigimo atkūrimo viduryje; persukus toli į priekį, kopijavimas pradedamas iš naujo nuo tos vietos."
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTS": [
-    {
-      "type": 0,
-      "value": "Pilni grojaraščiai kopijuojamam vaizdo įrašui MPEG-TS formatu"
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTSDescription": [
-    {
-      "type": 0,
-      "value": "Eksperimentinis nustatymas. Tas pats taikoma vaizdo įrašams, kuriuos „Silo“ kopijuoja į MPEG-TS – šį formatą leidžia „Roku“ programa. Tada „Roku“ pradeda leisti nuo pradžios, o ne nuo kelių sekundžių."
     }
   ],
   "web.admin.settings.playback.transcoding.dir": [
@@ -150794,6 +150844,12 @@
     {
       "type": 0,
       "value": "Siųsti komentarą"
+    }
+  ],
+  "web.issues.detail.commentSharedWithTracker": [
+    {
+      "type": 0,
+      "value": "Komentarai taip pat siunčiami į problemų sekimo sistemą, kurią naudoja jūsų serverio administratoriai."
     }
   ],
   "web.issues.detail.dismissedAt": [

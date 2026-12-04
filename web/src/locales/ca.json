@@ -56663,6 +56663,30 @@
       "value": "Filtrat per un títol"
     }
   ],
+  "web.admin.issues.relay.canceled": [
+    {
+      "type": 0,
+      "value": "No s’ha enviat al gestor"
+    }
+  ],
+  "web.admin.issues.relay.failed": [
+    {
+      "type": 0,
+      "value": "Sense confirmació del gestor"
+    }
+  ],
+  "web.admin.issues.relay.pending": [
+    {
+      "type": 0,
+      "value": "S’està enviant al gestor…"
+    }
+  ],
+  "web.admin.issues.relay.sent": [
+    {
+      "type": 0,
+      "value": "Enviat al gestor"
+    }
+  ],
   "web.admin.issues.reply.everyone": [
     {
       "type": 0,
@@ -57664,6 +57688,20 @@
       "value": "Desada"
     }
   ],
+  "web.admin.issues.trackers.editor.categoriesNote": [
+    {
+      "type": 0,
+      "value": "Aquest gestor accepta incidències d’aquestes categories: "
+    },
+    {
+      "type": 1,
+      "value": "categories"
+    },
+    {
+      "type": 0,
+      "value": ". Les altres incidències es queden en aquest servidor."
+    }
+  ],
   "web.admin.issues.trackers.editor.description": [
     {
       "type": 0,
@@ -57732,6 +57770,18 @@
       "value": "Nom"
     }
   ],
+  "web.admin.issues.trackers.editor.relayComments": [
+    {
+      "type": 0,
+      "value": "Comparteix els comentaris amb el gestor"
+    }
+  ],
+  "web.admin.issues.trackers.editor.relayCommentsDescription": [
+    {
+      "type": 0,
+      "value": "Envia també al gestor els comentaris dels informants, el text dels informes que s’afegeixen a una incidència que ja té i les teves respostes a tots els informants. Les respostes a un sol informant es queden aquí. S’indica als informants on escriuen."
+    }
+  ],
   "web.admin.issues.trackers.editor.requestServer": [
     {
       "type": 0,
@@ -57766,6 +57816,18 @@
     {
       "type": 0,
       "value": "S’està desant…"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessages": [
+    {
+      "type": 0,
+      "value": "Mostra als informants els missatges del gestor"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessagesDescription": [
+    {
+      "type": 0,
+      "value": "Els informants veuen els missatges que el gestor els ha escrit, com una resposta dels administradors. Tu sempre veus tots els missatges."
     }
   ],
   "web.admin.issues.trackers.editor.url": [
@@ -81362,18 +81424,6 @@
     {
       "type": 0,
       "value": "Experimental. Crea des del principi la llista de reproducció completa del vídeo copiat a partir dels fotogrames clau, en lloc d’anar-la ampliant durant la reproducció. Ajuda a evitar que Safari es quedi congelat a mitja reproducció; si saltes molt endavant, la còpia torna a començar des d’allà."
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTS": [
-    {
-      "type": 0,
-      "value": "Llistes de reproducció completes per al vídeo copiat en MPEG-TS"
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTSDescription": [
-    {
-      "type": 0,
-      "value": "Experimental. El mateix per al vídeo que Silo copia en MPEG-TS, el format que reprodueix l’aplicació de Roku. Així, el Roku comença al principi en lloc de fer-ho uns quants segons més endavant."
     }
   ],
   "web.admin.settings.playback.transcoding.dir": [
@@ -137991,6 +138041,12 @@
     {
       "type": 0,
       "value": "Envia el comentari"
+    }
+  ],
+  "web.issues.detail.commentSharedWithTracker": [
+    {
+      "type": 0,
+      "value": "Els comentaris també s’envien al gestor d’incidències que utilitzen els administradors del teu servidor."
     }
   ],
   "web.issues.detail.dismissedAt": [

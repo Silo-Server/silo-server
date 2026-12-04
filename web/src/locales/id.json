@@ -44790,6 +44790,30 @@
       "value": "Difilter ke satu judul"
     }
   ],
+  "web.admin.issues.relay.canceled": [
+    {
+      "type": 0,
+      "value": "Tidak dikirim ke pelacak"
+    }
+  ],
+  "web.admin.issues.relay.failed": [
+    {
+      "type": 0,
+      "value": "Tidak dikonfirmasi pelacak"
+    }
+  ],
+  "web.admin.issues.relay.pending": [
+    {
+      "type": 0,
+      "value": "Mengirim ke pelacak…"
+    }
+  ],
+  "web.admin.issues.relay.sent": [
+    {
+      "type": 0,
+      "value": "Dikirim ke pelacak"
+    }
+  ],
   "web.admin.issues.reply.everyone": [
     {
       "type": 0,
@@ -45697,6 +45721,20 @@
       "value": "Tersimpan"
     }
   ],
+  "web.admin.issues.trackers.editor.categoriesNote": [
+    {
+      "type": 0,
+      "value": "Pelacak ini menerima masalah kategori "
+    },
+    {
+      "type": 1,
+      "value": "categories"
+    },
+    {
+      "type": 0,
+      "value": ". Masalah lain tetap di server ini."
+    }
+  ],
   "web.admin.issues.trackers.editor.description": [
     {
       "type": 0,
@@ -45765,6 +45803,18 @@
       "value": "Nama"
     }
   ],
+  "web.admin.issues.trackers.editor.relayComments": [
+    {
+      "type": 0,
+      "value": "Bagikan komentar dengan pelacak"
+    }
+  ],
+  "web.admin.issues.trackers.editor.relayCommentsDescription": [
+    {
+      "type": 0,
+      "value": "Juga kirimkan ke pelacak komentar pelapor, isi laporan yang bergabung dengan masalah yang sudah ada di pelacak, dan balasan Anda untuk semua pelapor. Balasan untuk satu pelapor tetap di sini. Pelapor diberi tahu ke mana tulisan mereka dikirim."
+    }
+  ],
   "web.admin.issues.trackers.editor.requestServer": [
     {
       "type": 0,
@@ -45799,6 +45849,18 @@
     {
       "type": 0,
       "value": "Menyimpan…"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessages": [
+    {
+      "type": 0,
+      "value": "Tampilkan pesan pelacak kepada pelapor"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessagesDescription": [
+    {
+      "type": 0,
+      "value": "Pelapor melihat pesan yang ditulis pelacak untuk mereka sebagai balasan dari administrator. Anda selalu melihat semua pesan."
     }
   ],
   "web.admin.issues.trackers.editor.url": [
@@ -66653,18 +66715,6 @@
     {
       "type": 0,
       "value": "Eksperimental. Membuat playlist salinan video secara lengkap sejak awal dari keyframe, bukan menambahkannya selama pemutaran. Membantu mencegah Safari macet di tengah pemutaran; melompat jauh ke depan akan memulai ulang penyalinan dari posisi itu."
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTS": [
-    {
-      "type": 0,
-      "value": "Playlist lengkap untuk video yang disalin dalam MPEG-TS"
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTSDescription": [
-    {
-      "type": 0,
-      "value": "Eksperimental. Sama seperti opsi di atas, untuk video yang disalin Silo ke MPEG-TS, yang diputar aplikasi Roku. Dengan begitu, Roku mulai dari awal, bukan dari beberapa detik setelahnya."
     }
   ],
   "web.admin.settings.playback.transcoding.dir": [
@@ -115561,6 +115611,12 @@
     {
       "type": 0,
       "value": "Kirim komentar"
+    }
+  ],
+  "web.issues.detail.commentSharedWithTracker": [
+    {
+      "type": 0,
+      "value": "Komentar juga dikirim ke pelacak masalah yang digunakan administrator server Anda."
     }
   ],
   "web.issues.detail.dismissedAt": [

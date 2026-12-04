@@ -62655,6 +62655,30 @@
       "value": "Filtrované na jeden titul"
     }
   ],
+  "web.admin.issues.relay.canceled": [
+    {
+      "type": 0,
+      "value": "Neodoslané do trackera"
+    }
+  ],
+  "web.admin.issues.relay.failed": [
+    {
+      "type": 0,
+      "value": "Nepotvrdené trackerom"
+    }
+  ],
+  "web.admin.issues.relay.pending": [
+    {
+      "type": 0,
+      "value": "Odosiela sa do trackera…"
+    }
+  ],
+  "web.admin.issues.relay.sent": [
+    {
+      "type": 0,
+      "value": "Odoslané do trackera"
+    }
+  ],
   "web.admin.issues.reply.everyone": [
     {
       "type": 0,
@@ -63703,6 +63727,20 @@
       "value": "Uložený"
     }
   ],
+  "web.admin.issues.trackers.editor.categoriesNote": [
+    {
+      "type": 0,
+      "value": "Tento tracker prijíma problémy v kategóriách: "
+    },
+    {
+      "type": 1,
+      "value": "categories"
+    },
+    {
+      "type": 0,
+      "value": ". Ostatné problémy zostávajú na tomto serveri."
+    }
+  ],
   "web.admin.issues.trackers.editor.description": [
     {
       "type": 0,
@@ -63771,6 +63809,18 @@
       "value": "Názov"
     }
   ],
+  "web.admin.issues.trackers.editor.relayComments": [
+    {
+      "type": 0,
+      "value": "Zdieľať komentáre s trackerom"
+    }
+  ],
+  "web.admin.issues.trackers.editor.relayCommentsDescription": [
+    {
+      "type": 0,
+      "value": "Odosielať do trackera aj komentáre nahlasovateľov, text hlásení pripojených k problému, ktorý už v ňom je, a vaše odpovede všetkým nahlasovateľom. Odpovede jednému nahlasovateľovi zostanú tu. Nahlasovatelia sa dozvedia, kam píšu."
+    }
+  ],
   "web.admin.issues.trackers.editor.requestServer": [
     {
       "type": 0,
@@ -63805,6 +63855,18 @@
     {
       "type": 0,
       "value": "Ukladá sa…"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessages": [
+    {
+      "type": 0,
+      "value": "Zobrazovať nahlasovateľom správy z trackera"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessagesDescription": [
+    {
+      "type": 0,
+      "value": "Nahlasovatelia vidia správy, ktoré im tracker napísal, ako odpoveď od správcov. Vy vždy vidíte všetky správy."
     }
   ],
   "web.admin.issues.trackers.editor.url": [
@@ -88960,18 +89022,6 @@
     {
       "type": 0,
       "value": "Experimentálne. Vytvorí celý playlist kopírovania videa vopred podľa kľúčových snímok namiesto toho, aby rástol počas prehrávania. Pomáha predchádzať zamŕzaniu prehliadača Safari počas prehrávania; pretáčanie ďaleko dopredu spustí kopírovanie znova od daného miesta."
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTS": [
-    {
-      "type": 0,
-      "value": "Úplné playlisty pre kopírované video vo formáte MPEG-TS"
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTSDescription": [
-    {
-      "type": 0,
-      "value": "Experimentálne. To isté pre video, ktoré Silo kopíruje do formátu MPEG-TS, ktorý prehráva aplikácia Roku. Aplikácia Roku potom začne prehrávať od začiatku, nie až o niekoľko sekúnd neskôr."
     }
   ],
   "web.admin.settings.playback.transcoding.dir": [
@@ -149670,6 +149720,12 @@
     {
       "type": 0,
       "value": "Odoslať komentár"
+    }
+  ],
+  "web.issues.detail.commentSharedWithTracker": [
+    {
+      "type": 0,
+      "value": "Komentáre sa odosielajú aj do trackera problémov, ktorý používajú správcovia vášho servera."
     }
   ],
   "web.issues.detail.dismissedAt": [

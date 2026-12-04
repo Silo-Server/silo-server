@@ -63392,6 +63392,30 @@
       "value": "Фильтр по одному названию"
     }
   ],
+  "web.admin.issues.relay.canceled": [
+    {
+      "type": 0,
+      "value": "Не отправлено в трекер"
+    }
+  ],
+  "web.admin.issues.relay.failed": [
+    {
+      "type": 0,
+      "value": "Не подтверждено трекером"
+    }
+  ],
+  "web.admin.issues.relay.pending": [
+    {
+      "type": 0,
+      "value": "Отправка в трекер"
+    }
+  ],
+  "web.admin.issues.relay.sent": [
+    {
+      "type": 0,
+      "value": "Отправлено в трекер"
+    }
+  ],
   "web.admin.issues.reply.everyone": [
     {
       "type": 0,
@@ -64440,6 +64464,20 @@
       "value": "Сохранён"
     }
   ],
+  "web.admin.issues.trackers.editor.categoriesNote": [
+    {
+      "type": 0,
+      "value": "Этот трекер принимает проблемы следующих категорий: "
+    },
+    {
+      "type": 1,
+      "value": "categories"
+    },
+    {
+      "type": 0,
+      "value": ". Остальные проблемы остаются на этом сервере."
+    }
+  ],
   "web.admin.issues.trackers.editor.description": [
     {
       "type": 0,
@@ -64508,6 +64546,18 @@
       "value": "Название"
     }
   ],
+  "web.admin.issues.trackers.editor.relayComments": [
+    {
+      "type": 0,
+      "value": "Передавать комментарии в трекер"
+    }
+  ],
+  "web.admin.issues.trackers.editor.relayCommentsDescription": [
+    {
+      "type": 0,
+      "value": "В трекер также будут отправляться комментарии авторов сообщений, текст сообщений, добавленных к уже существующей в нём проблеме, и ваши ответы всем авторам сообщений. Ответы одному автору остаются здесь. Авторы сообщений будут знать, куда попадают их комментарии."
+    }
+  ],
   "web.admin.issues.trackers.editor.requestServer": [
     {
       "type": 0,
@@ -64542,6 +64592,18 @@
     {
       "type": 0,
       "value": "Сохранение…"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessages": [
+    {
+      "type": 0,
+      "value": "Показывать сообщения из трекера авторам сообщений"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessagesDescription": [
+    {
+      "type": 0,
+      "value": "Авторы сообщений увидят адресованные им сообщения из трекера как ответ администраторов. Вы всегда видите все сообщения."
     }
   ],
   "web.admin.issues.trackers.editor.url": [
@@ -89761,18 +89823,6 @@
     {
       "type": 0,
       "value": "Экспериментально. Сразу формирует полный плейлист копирования видео по ключевым кадрам вместо его пополнения во время воспроизведения. Помогает избежать зависаний Safari посреди воспроизведения; при перемотке далеко вперёд копирование начинается заново с этого места."
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTS": [
-    {
-      "type": 0,
-      "value": "Полные плейлисты для скопированного видео в MPEG-TS"
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTSDescription": [
-    {
-      "type": 0,
-      "value": "Экспериментальная функция. То же самое для видео, которое Silo копирует в MPEG-TS — формат, который воспроизводит приложение Roku. Тогда Roku начинает воспроизведение с самого начала, а не с отметки в несколько секунд."
     }
   ],
   "web.admin.settings.playback.transcoding.dir": [
@@ -150444,6 +150494,12 @@
     {
       "type": 0,
       "value": "Отправить комментарий"
+    }
+  ],
+  "web.issues.detail.commentSharedWithTracker": [
+    {
+      "type": 0,
+      "value": "Комментарии также отправляются в трекер задач, которым пользуются администраторы вашего сервера."
     }
   ],
   "web.issues.detail.dismissedAt": [

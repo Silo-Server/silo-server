@@ -65,7 +65,7 @@ var restoredDataTables = strings.Fields(`
 	media_group_overrides media_identity_overrides media_item_aliases media_item_backdrops
 	media_item_groups media_item_libraries media_item_localizations media_item_provider_ids
 	media_item_rating_sources media_item_roots media_item_tmdb_collections media_item_work_ids media_items
-	media_issue_activity media_issue_reports media_issues issue_settings
+	media_issue_activity media_issue_reports media_issue_tracker_inbound media_issue_tracker_outbox media_issues issue_settings
 	media_request_events media_request_follows media_request_targets media_requests
 	media_root_overrides movie_availability notification_preferences observed_media_locations
 	overlay_images page_sections people plugin_archives plugin_capabilities plugin_installations 
@@ -120,4 +120,5 @@ var serverStateTables = strings.Fields(`
 	watch_together_room_creation_receipts watch_together_suggestion_receipts watchlist_title_promotions
 	webhook_sync_event_logs webhook_sync_item_state
 	backup_restore_followups backup_restored_accounts backup_restored_profiles
+	media_issue_tracker_shares
 `)

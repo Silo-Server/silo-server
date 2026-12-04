@@ -50103,6 +50103,30 @@
       "value": "Tek bir içeriğe göre filtrelendi"
     }
   ],
+  "web.admin.issues.relay.canceled": [
+    {
+      "type": 0,
+      "value": "Takip sistemine gönderilmedi"
+    }
+  ],
+  "web.admin.issues.relay.failed": [
+    {
+      "type": 0,
+      "value": "Takip sistemi onaylamadı"
+    }
+  ],
+  "web.admin.issues.relay.pending": [
+    {
+      "type": 0,
+      "value": "Takip sistemine gönderiliyor"
+    }
+  ],
+  "web.admin.issues.relay.sent": [
+    {
+      "type": 0,
+      "value": "Takip sistemine gönderildi"
+    }
+  ],
   "web.admin.issues.reply.everyone": [
     {
       "type": 0,
@@ -51045,6 +51069,20 @@
       "value": "Kayıtlı"
     }
   ],
+  "web.admin.issues.trackers.editor.categoriesNote": [
+    {
+      "type": 0,
+      "value": "Bu takip sistemi şu kategorilerdeki sorunları alır: "
+    },
+    {
+      "type": 1,
+      "value": "categories"
+    },
+    {
+      "type": 0,
+      "value": ". Diğer sorunlar bu sunucuda kalır."
+    }
+  ],
   "web.admin.issues.trackers.editor.description": [
     {
       "type": 0,
@@ -51109,6 +51147,18 @@
       "value": "Ad"
     }
   ],
+  "web.admin.issues.trackers.editor.relayComments": [
+    {
+      "type": 0,
+      "value": "Yorumları takip sistemiyle paylaş"
+    }
+  ],
+  "web.admin.issues.trackers.editor.relayCommentsDescription": [
+    {
+      "type": 0,
+      "value": "Bildirenlerin yorumlarını, takip sisteminde zaten bulunan bir soruna eklenen bildirimlerin metinlerini ve tüm bildirenlere verdiğiniz yanıtları da takip sistemine gönderin. Tek bir bildirene verdiğiniz yanıtlar burada kalır. Bildirenler, yazdıklarının nereye gideceği konusunda bilgilendirilir."
+    }
+  ],
   "web.admin.issues.trackers.editor.requestServer": [
     {
       "type": 0,
@@ -51143,6 +51193,18 @@
     {
       "type": 0,
       "value": "Kaydediliyor…"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessages": [
+    {
+      "type": 0,
+      "value": "Takip sisteminin mesajlarını bildirenlere göster"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessagesDescription": [
+    {
+      "type": 0,
+      "value": "Bildirenler, takip sisteminin kendileri için yazdığı mesajları yöneticilerden gelen bir yanıt olarak görür. Siz her mesajı her zaman görürsünüz."
     }
   ],
   "web.admin.issues.trackers.editor.url": [
@@ -73312,18 +73374,6 @@
     {
       "type": 0,
       "value": "Deneysel. Oynatma sırasında büyütmek yerine video kopyalama oynatma listesinin tamamını anahtar karelerden baştan oluşturur. Safari’nin oynatma ortasında donmasını önlemeye yardımcı olur; çok ileri sarma işlemi kopyalamayı oradan yeniden başlatır."
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTS": [
-    {
-      "type": 0,
-      "value": "MPEG-TS biçiminde kopyalanan video için tam oynatma listeleri"
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTSDescription": [
-    {
-      "type": 0,
-      "value": "Deneysel. Aynı işlemi, Silo’nun MPEG-TS biçimine kopyaladığı videolara uygular; Roku uygulaması bu videoları oynatır. Böylece Roku birkaç saniye ileriden değil, en baştan başlar."
     }
   ],
   "web.admin.settings.playback.transcoding.dir": [
@@ -125216,6 +125266,12 @@
     {
       "type": 0,
       "value": "Yorumu gönder"
+    }
+  ],
+  "web.issues.detail.commentSharedWithTracker": [
+    {
+      "type": 0,
+      "value": "Yorumlar, sunucunuzun yöneticilerinin kullandığı sorun takip sistemine de gönderilir."
     }
   ],
   "web.issues.detail.dismissedAt": [

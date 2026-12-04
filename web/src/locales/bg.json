@@ -50695,6 +50695,30 @@
       "value": "Филтрирано по едно заглавие"
     }
   ],
+  "web.admin.issues.relay.canceled": [
+    {
+      "type": 0,
+      "value": "Не е изпратено към тракера"
+    }
+  ],
+  "web.admin.issues.relay.failed": [
+    {
+      "type": 0,
+      "value": "Непотвърдено от тракера"
+    }
+  ],
+  "web.admin.issues.relay.pending": [
+    {
+      "type": 0,
+      "value": "Изпраща се към тракера…"
+    }
+  ],
+  "web.admin.issues.relay.sent": [
+    {
+      "type": 0,
+      "value": "Изпратено към тракера"
+    }
+  ],
   "web.admin.issues.reply.everyone": [
     {
       "type": 0,
@@ -51649,6 +51673,20 @@
       "value": "Съхранен"
     }
   ],
+  "web.admin.issues.trackers.editor.categoriesNote": [
+    {
+      "type": 0,
+      "value": "Този тракер приема проблеми от категориите: "
+    },
+    {
+      "type": 1,
+      "value": "categories"
+    },
+    {
+      "type": 0,
+      "value": ". Другите проблеми остават на този сървър."
+    }
+  ],
   "web.admin.issues.trackers.editor.description": [
     {
       "type": 0,
@@ -51717,6 +51755,18 @@
       "value": "Име"
     }
   ],
+  "web.admin.issues.trackers.editor.relayComments": [
+    {
+      "type": 0,
+      "value": "Споделяне на коментарите с тракера"
+    }
+  ],
+  "web.admin.issues.trackers.editor.relayCommentsDescription": [
+    {
+      "type": 0,
+      "value": "Изпращайте към тракера също коментарите на подателите, текста на сигналите, които се добавят към проблем, който вече е в него, и отговорите си до всички податели. Отговорите само до един подател остават тук. Подателите се уведомяват къде пишат."
+    }
+  ],
   "web.admin.issues.trackers.editor.requestServer": [
     {
       "type": 0,
@@ -51751,6 +51801,18 @@
     {
       "type": 0,
       "value": "Запазва се…"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessages": [
+    {
+      "type": 0,
+      "value": "Показване на съобщенията от тракера на подателите"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessagesDescription": [
+    {
+      "type": 0,
+      "value": "Подателите виждат съобщенията, които тракерът е написал за тях, като отговор от администраторите. Вие винаги виждате всички съобщения."
     }
   ],
   "web.admin.issues.trackers.editor.url": [
@@ -74120,18 +74182,6 @@
     {
       "type": 0,
       "value": "Експериментално. Изгражда предварително пълния плейлист за копиране на видеото от ключовите кадри, вместо да го разширява по време на възпроизвеждането. Помага да се предотврати замръзването на Safari по средата на възпроизвеждането; превъртането далеч напред започва копирането отново оттам."
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTS": [
-    {
-      "type": 0,
-      "value": "Пълни плейлисти за копирано видео в MPEG-TS"
-    }
-  ],
-  "web.admin.settings.playback.transcoding.copyKeyframePlaylistMPEGTSDescription": [
-    {
-      "type": 0,
-      "value": "Експериментално. Същото като горната настройка, но за видео, което Silo копира в MPEG-TS – формата, който възпроизвежда приложението за Roku. Тогава Roku започва от началото, а не няколко секунди по-късно."
     }
   ],
   "web.admin.settings.playback.transcoding.dir": [
@@ -127044,6 +127094,12 @@
     {
       "type": 0,
       "value": "Изпращане на коментара"
+    }
+  ],
+  "web.issues.detail.commentSharedWithTracker": [
+    {
+      "type": 0,
+      "value": "Коментарите се изпращат и към тракера за проблеми, който използват администраторите на вашия сървър."
     }
   ],
   "web.issues.detail.dismissedAt": [

@@ -71,6 +71,28 @@ func (h *SectionHandler) fallbackAdminSectionsIfEmpty(ctx context.Context, scope
 	return enabled, nil
 }
 
+// pageAdminSections returns every stored admin section on a page, enabled or
+// not, and the active set: the enabled ones, or the default sections when none
+// is enabled.
+func (h *SectionHandler) pageAdminSections(ctx context.Context, scope string, libraryID *int) (storedAll, active []*sections.PageSection, err error) {
+	storedAll, err = h.lister().ListByScopeAll(ctx, scope, libraryID)
+	if err != nil {
+		return nil, nil, apiError(http.StatusInternalServerError, "internal_error", "Failed to load sections")
+	}
+
+	enabled := make([]*sections.PageSection, 0, len(storedAll))
+	for _, s := range storedAll {
+		if s.Enabled {
+			enabled = append(enabled, s)
+		}
+	}
+	active, err = h.fallbackAdminSectionsIfEmpty(ctx, scope, libraryID, enabled)
+	if err != nil {
+		return nil, nil, err
+	}
+	return storedAll, active, nil
+}
+
 // GetProfileSectionBaseline returns a page's pre-override server section
 // baseline for the acting profile. Access filtering matches the Home feed:
 // request scope first, else fail-closed policy lookup.
@@ -84,18 +106,7 @@ func (h *SectionHandler) GetProfileSectionBaseline(ctx context.Context, userID i
 		}
 	}
 
-	storedAll, err := h.lister().ListByScopeAll(ctx, scope, libraryID)
-	if err != nil {
-		return ProfileSectionBaseline{}, apiError(http.StatusInternalServerError, "internal_error", "Failed to load sections")
-	}
-
-	enabled := make([]*sections.PageSection, 0, len(storedAll))
-	for _, s := range storedAll {
-		if s.Enabled {
-			enabled = append(enabled, s)
-		}
-	}
-	active, err := h.fallbackAdminSectionsIfEmpty(ctx, scope, libraryID, enabled)
+	storedAll, active, err := h.pageAdminSections(ctx, scope, libraryID)
 	if err != nil {
 		return ProfileSectionBaseline{}, err
 	}
@@ -154,6 +165,13 @@ func (h *SectionHandler) sectionBaselineAccessFilter(ctx context.Context, userID
 			MaxPlaybackQuality: scope.MaxPlaybackQuality,
 		}, nil
 	}
+	return h.accountAccessFilter(ctx, userID)
+}
+
+// accountAccessFilter is the library access of the account's own policy, with
+// no request scope: the filter for a page of a profile the caller does not
+// hold, whose context scope is the caller's.
+func (h *SectionHandler) accountAccessFilter(ctx context.Context, userID int) (catalog.AccessFilter, error) {
 	if h.UserRepo == nil {
 		return catalog.AccessFilter{}, nil
 	}

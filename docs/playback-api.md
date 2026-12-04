@@ -478,9 +478,22 @@ The URL authorizes itself (`st`, or the token in a node URL's path). A client
 uses it exactly as given and adds no account token, header or cookie to it. A
 client reads parallel ranges only over connections that are separate: on the
 page's own origin, the web player does so only when the page loaded over
-HTTP/1.1, and it stops when the browser reports that a range came over HTTP/2
-or HTTP/3 (the stream answers carry `Timing-Allow-Origin: *` for that). A plan
-without `parallel_range_url` is read from `stream.url`.
+HTTP/1.1. When `parallel_range_url` is another URL than `stream.url`, the web
+player, while it reads the first bytes of `stream.url`, also asks
+`parallel_range_url` for byte 1, the file's second byte, because a range from
+byte 0 starts a play in the activity log. It starts reading ranges from
+`parallel_range_url` only once that answer is a `206` for byte 1 with a body of
+exactly that byte, which the browser does not report as HTTP/2 or HTTP/3 (the
+stream answers carry `Timing-Allow-Origin: *` for that). Until then, and when the answer is anything else or never comes, it
+reads every range from `stream.url` and starts playback without waiting for
+the answer; later responses are not checked. The player holds back speculative
+read-ahead until that answer settles (it comes, fails or times out) or the first
+bytes of `stream.url` end, whichever is first, then reads ahead over
+`parallel_range_url` when the answer qualifies. Reads playback is already
+waiting for may use `stream.url` meanwhile. When
+`parallel_range_url` is the same URL as `stream.url`, the player sends no such
+request and reads every range from that URL.
+A plan without `parallel_range_url` is read from `stream.url`.
 `stream.url` stays valid; a client may also read the warm head, overflow ranges,
 or a natively played file from it.
 
