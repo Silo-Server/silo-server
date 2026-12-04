@@ -22,6 +22,7 @@ import {
   adminKeys,
   catalogKeys,
   collectionKeys,
+  historyImportKeys,
   itemKeys,
   libraryKeys,
   mediaSurfaceKeys,
@@ -1160,6 +1161,119 @@ describe("RealtimeEventsProvider", () => {
     });
     expect(queryClient.getQueryData(refreshSignal)).toBe(1);
     expect(queryClient.getQueryState(homeRow)?.isInvalidated).toBe(true);
+  });
+
+  // A bulk import sends an event per run change. The admin page's runs list
+  // reads each active run, so a burst costs one read now and one catch-up.
+  // A list already polling its active runs is left to that poll, and the
+  // mappings list, which holds no run state, isn't read again (#5261).
+  it("coalesces history import run events and leaves polling and mappings lists alone", async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const runs = vi.fn(async () => ({ pages: [], pageParams: [] }));
+    const userRuns = vi.fn(async () => []);
+    const pollingRuns = vi.fn(async () => ({
+      pages: [{ items: [{ id: "run-9", terminal: false }] }],
+      pageParams: [undefined],
+    }));
+    const mappings = vi.fn(async () => []);
+    mockState.profile = { id: "profile-1", has_pin: false };
+
+    await renderProvider(
+      queryClient,
+      <>
+        <Observe
+          queryKey={[...adminKeys.historyImportAdminRuns({ source_id: 1 }), "scope"]}
+          queryFn={runs}
+        />
+        <Observe
+          queryKey={[...adminKeys.historyImportAdminRuns({ source_id: 2 }), "scope"]}
+          queryFn={pollingRuns}
+        />
+        <Observe queryKey={[...historyImportKeys.runs(), "scope"]} queryFn={userRuns} />
+        <Observe queryKey={[...adminKeys.historyImportMappings(1), "scope"]} queryFn={mappings} />
+      </>,
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(runs).toHaveBeenCalledTimes(1);
+    expect(userRuns).toHaveBeenCalledTimes(1);
+    expect(pollingRuns).toHaveBeenCalledTimes(1);
+    expect(mappings).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      for (let index = 0; index < 50; index++) {
+        FakeWebSocket.instances[0]?.emitMessage({
+          type: "event",
+          channel: "history_import",
+          event: "history_import.updated",
+          data: { id: `run-${index % 5}`, status: "running" },
+        });
+      }
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(6_000);
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(6_000);
+    });
+
+    // The first load, one read for the burst and one catch-up.
+    expect(runs).toHaveBeenCalledTimes(3);
+    expect(userRuns).toHaveBeenCalledTimes(3);
+    expect(pollingRuns).toHaveBeenCalledTimes(1);
+    expect(mappings).toHaveBeenCalledTimes(1);
+  });
+
+  // An event that lands while a polling runs list is mid-read is caught up
+  // after that read, so a run that finished still shows if the read fails
+  // and the list stops polling.
+  it("catches up a polling history import runs list whose read fails during an event", async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const pollingKey = [...adminKeys.historyImportAdminRuns({ source_id: 2 }), "scope"];
+    let failRead: (error: Error) => void = () => {};
+    const pollingRuns = vi
+      .fn()
+      .mockResolvedValueOnce({
+        pages: [{ items: [{ id: "run-9", terminal: false }] }],
+        pageParams: [undefined],
+      })
+      .mockImplementationOnce(
+        () =>
+          new Promise((_, reject) => {
+            failRead = reject;
+          }),
+      )
+      .mockResolvedValue({
+        pages: [{ items: [{ id: "run-9", terminal: true }] }],
+        pageParams: [undefined],
+      });
+    mockState.profile = { id: "profile-1", has_pin: false };
+
+    await renderProvider(queryClient, <Observe queryKey={pollingKey} queryFn={pollingRuns} />);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(pollingRuns).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      void queryClient.refetchQueries({ queryKey: pollingKey });
+      await vi.advanceTimersByTimeAsync(0);
+      FakeWebSocket.instances[0]?.emitMessage({
+        type: "event",
+        channel: "history_import",
+        event: "history_import.completed",
+        data: { id: "run-9", status: "completed" },
+      });
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(pollingRuns).toHaveBeenCalledTimes(2);
+
+    await act(async () => {
+      failRead(new Error("refused"));
+      await vi.advanceTimersByTimeAsync(6_000);
+    });
+    expect(pollingRuns).toHaveBeenCalledTimes(3);
   });
 
   it("refetches request state once per burst of request notifications, for any profile", async () => {
