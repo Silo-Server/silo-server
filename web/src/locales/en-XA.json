@@ -64826,6 +64826,18 @@
       "value": "⟦Ŕéþöšîţöŕý ŕéɱöṽéđ~~~~~~~~⟧"
     }
   ],
+  "web.admin.plugins.hooks.plugins.repository.testFailed": [
+    {
+      "type": 0,
+      "value": "⟦Çöûļđ ñöţ ţéšţ ŕéþöšîţöŕý çöññéçţîöñ.~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.plugins.hooks.plugins.repository.testSelectProfile": [
+    {
+      "type": 0,
+      "value": "⟦Šéļéçţ åñ åđɱîñîšţŕåţöŕ þŕöƒîļé ƀéƒöŕé ţéšţîñĝ å ŕéþöšîţöŕý.~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
   "web.admin.plugins.hooks.plugins.repository.updateSelectProfile": [
     {
       "type": 0,
@@ -65342,16 +65354,138 @@
       "value": "⟦Åđđ ŕéþöšîţöŕý~~~~~~⟧"
     }
   ],
+  "web.admin.plugins.repositories.addTitle": [
+    {
+      "type": 0,
+      "value": "⟦Åđđ þļûĝîñ ŕéþöšîţöŕý~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.plugins.repositories.authConfiguredBadge": [
+    {
+      "type": 0,
+      "value": "⟦Åûţĥéñţîçåţéđ~~~~~~⟧"
+    }
+  ],
+  "web.admin.plugins.repositories.authHintCatalog": [
+    {
+      "type": 0,
+      "value": "⟦Šéñţ åš åñ Åûţĥöŕîžåţîöñ: Ɓéåŕéŕ ĥéåđéŕ ţö ţĥé ŕéþöšîţöŕý ĥöšţ.~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.plugins.repositories.authHintForgejoGitea": [
+    {
+      "type": 0,
+      "value": "⟦Ûšé å Ƒöŕĝéĵö öŕ Ĝîţéå åççéšš ţöķéñ ŵîţĥ ŕéåđ:ŕéþöšîţöŕý šçöþé.~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGithub": [
+    {
+      "type": 0,
+      "value": "⟦Ûšé å ĜîţĤûƀ ƒîñé-ĝŕåîñéđ þéŕšöñåļ åççéšš ţöķéñ ŵîţĥ Çöñţéñţš: Ŕéåđ-öñļý åççéšš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGitlab": [
+    {
+      "type": 0,
+      "value": "⟦Ûšé å ĜîţĻåƀ Þŕöĵéçţ, Ĝŕöûþ, öŕ Þéŕšöñåļ Åççéšš Ţöķéñ ŵîţĥ Ŕéþöŕţéŕ ŕöļé åñđ ŕéåđ_åþî šçöþé (Đéþļöý Ţöķéñš đö ñöţ šûþþöŕţ ţĥé Ŕéļéåšéš ÅÞÎ).~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.plugins.repositories.authPasswordLabel": [
+    {
+      "type": 0,
+      "value": "⟦Þåššŵöŕđ öŕ ţöķéñ~~~~~~~⟧"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenHostChangedHint": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥé ŕéþöšîţöŕý ĥöšţ çĥåñĝéđ. Ŕé-éñţéŕ ţĥé çŕéđéñţîåļ ţö šåṽé.~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenKeepPlaceholder": [
+    {
+      "type": 0,
+      "value": "⟦Ļéåṽé ƀļåñķ ţö ķééþ šåṽéđ çŕéđéñţîåļ~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenLabel": [
+    {
+      "type": 0,
+      "value": "⟦Åççéšš ţöķéñ~~~~~⟧"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeBasic": [
+    {
+      "type": 0,
+      "value": "⟦ĤŢŢÞ Ɓåšîç~~~~⟧"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeLabel": [
+    {
+      "type": 0,
+      "value": "⟦Åûţĥéñţîçåţîöñ~~~~~~⟧"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeNone": [
+    {
+      "type": 0,
+      "value": "⟦Ñöñé (þûƀļîç)~~~~~~⟧"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeToken": [
+    {
+      "type": 0,
+      "value": "⟦Åççéšš ţöķéñ~~~~~⟧"
+    }
+  ],
+  "web.admin.plugins.repositories.authUsernameLabel": [
+    {
+      "type": 0,
+      "value": "⟦Ûšéŕñåɱé~~~~⟧"
+    }
+  ],
   "web.admin.plugins.repositories.description": [
     {
       "type": 0,
       "value": "⟦Ŵĥéŕé Šîļö ƒîñđš þļûĝîñš.~~~~~~~~~~⟧"
     }
   ],
+  "web.admin.plugins.repositories.dialogDescription": [
+    {
+      "type": 0,
+      "value": "⟦Åđđ å Šîļö çåţåļöĝ îñđéẋ ÛŔĻ öŕ å đîŕéçţ ĜîţĤûƀ, ĜîţĻåƀ, Ƒöŕĝéĵö, öŕ Ĝîţéå þļûĝîñ ŕéþöšîţöŕý ƒöŕ åûţöɱåţîç ûþđåţéš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
   "web.admin.plugins.repositories.disable": [
     {
       "type": 0,
       "value": "⟦Đîšåƀļé~~~⟧"
+    }
+  ],
+  "web.admin.plugins.repositories.edit": [
+    {
+      "type": 0,
+      "value": "⟦Éđîţ~~⟧"
+    }
+  ],
+  "web.admin.plugins.repositories.editNamed": [
+    {
+      "type": 0,
+      "value": "⟦Éđîţ "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "~~⟧"
+    }
+  ],
+  "web.admin.plugins.repositories.editTitle": [
+    {
+      "type": 0,
+      "value": "⟦Éđîţ þļûĝîñ ŕéþöšîţöŕý~~~~~~~~~⟧"
     }
   ],
   "web.admin.plugins.repositories.empty": [
@@ -65364,6 +65498,12 @@
     {
       "type": 0,
       "value": "⟦Éñåƀļé~~~⟧"
+    }
+  ],
+  "web.admin.plugins.repositories.forgeHint": [
+    {
+      "type": 0,
+      "value": "⟦Šîļö ŕéåđš ŕéļéåšéš çöñţåîñîñĝ þļåţƒöŕɱ ƀîñåŕîéš (ƒöŕ éẋåɱþļé, þļûĝîñ-ļîñûẋ-åɱđ64), çĥéçķšûɱš.ţẋţ, åñđ ɱåñîƒéšţ.ĵšöñ (åţţåçĥéđ ţö ţĥé ŕéļéåšé öŕ îñ ţĥé ŕéþöšîţöŕý åţ ţĥé ŕéļéåšé ţåĝ).~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.plugins.repositories.heading": [
@@ -65404,10 +65544,58 @@
       "value": "~~~⟧"
     }
   ],
+  "web.admin.plugins.repositories.sourceTypeCatalog": [
+    {
+      "type": 0,
+      "value": "⟦Çåţåļöĝ îñđéẋ (ĴŠÖÑ)~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeForgejo": [
+    {
+      "type": 0,
+      "value": "⟦Ƒöŕĝéĵö ŕéþöšîţöŕý~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitea": [
+    {
+      "type": 0,
+      "value": "⟦Ĝîţéå ŕéþöšîţöŕý~~~~~~~⟧"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGithub": [
+    {
+      "type": 0,
+      "value": "⟦ĜîţĤûƀ ŕéþöšîţöŕý~~~~~~~⟧"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitlab": [
+    {
+      "type": 0,
+      "value": "⟦ĜîţĻåƀ ŕéþöšîţöŕý~~~~~~~⟧"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeLabel": [
+    {
+      "type": 0,
+      "value": "⟦Šöûŕçé ţýþé~~~~~⟧"
+    }
+  ],
   "web.admin.plugins.repositories.submit": [
     {
       "type": 0,
       "value": "⟦Åđđ~~⟧"
+    }
+  ],
+  "web.admin.plugins.repositories.testConnection": [
+    {
+      "type": 0,
+      "value": "⟦Ţéšţ çöññéçţîöñ~~~~~~⟧"
+    }
+  ],
+  "web.admin.plugins.repositories.testingConnection": [
+    {
+      "type": 0,
+      "value": "⟦Ţéšţîñĝ…~~~~⟧"
     }
   ],
   "web.admin.plugins.repositories.url": [
@@ -125131,6 +125319,12 @@
       "value": "⟦Ŕéɱöṽé ƒŕöɱ Ŵåţçĥļîšţ~~~~~~~~~⟧"
     }
   ],
+  "web.detail.actions.reportIssue": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéþöŕţ åñ Îššûé~~~~~~⟧"
+    }
+  ],
   "web.detail.actions.requestSeasons": [
     {
       "type": 0,
@@ -137481,7 +137675,7 @@
   "web.issues.actions.viewProblemReports": [
     {
       "type": 0,
-      "value": "⟦Ṽîéŵ îššûéš~~~~~⟧"
+      "value": "⟦Ṽîéŵ Îššûéš~~~~~⟧"
     }
   ],
   "web.issues.activity.author.admin": [
@@ -138021,7 +138215,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "⟦Ļéţ ţĥé åđɱîñš ķñöŵ ŵĥåţ'š ŵŕöñĝ. Öţĥéŕ þéöþļé öñ ţĥîš šéŕṽéŕ đöñ'ţ šéé îţ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+      "value": "⟦Öñļý ýöû åñđ ţĥé åđɱîñš çåñ šéé ýöûŕ ŕéþöŕţ.~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.issues.report.descriptionChannels": [
@@ -138033,7 +138227,7 @@
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
-      "value": "⟦Ļéţ ţĥé åđɱîñš ķñöŵ ŵĥåţ'š ŵŕöñĝ. Öţĥéŕ þéöþļé öñ ţĥîš šéŕṽéŕ đöñ'ţ šéé îţ. Îţ'š åļšö šéñţ, ŵîţĥ ýöûŕ ñåɱé, ţö ţĥé îššûé ţŕåçķéŕ ţĥé åđɱîñš ûšé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+      "value": "⟦Öñļý ýöû åñđ ţĥé åđɱîñš çåñ šéé ýöûŕ ŕéþöŕţ îñ Šîļö. Îţ'š åļšö šéñţ, ŵîţĥ ýöûŕ ñåɱé, ţö ţĥé îššûé ţŕåçķéŕ ţĥé åđɱîñš ûšé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.issues.report.descriptionTrackerAndChannels": [
@@ -138113,7 +138307,7 @@
   "web.issues.report.playbackIncluded": [
     {
       "type": 0,
-      "value": "⟦Þļåýƀåçķ đéţåîļš (ṽéŕšîöñ åñđ ţîɱéšţåɱþ) åŕé îñçļûđéđ ƒöŕ ţĥé åđɱîñš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+      "value": "⟦Þļåýƀåçķ đéţåîļš (ṽéŕšîöñ åñđ ţîɱéšţåɱþ) åŕé îñçļûđéđ.~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.issues.report.send": [
@@ -138172,6 +138366,12 @@
     {
       "type": 0,
       "value": "⟦Ŕéþöŕţ åñ îššûé~~~~~~⟧"
+    }
+  ],
+  "web.issues.report.titleIncluded": [
+    {
+      "type": 0,
+      "value": "⟦Đéţåîļš åƀöûţ ţĥîš ţîţļé åŕé îñçļûđéđ.~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.issues.report.versionLabel": [

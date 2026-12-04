@@ -65880,6 +65880,18 @@
       "value": "Repositório removido"
     }
   ],
+  "web.admin.plugins.hooks.plugins.repository.testFailed": [
+    {
+      "type": 0,
+      "value": "Não foi possível testar a conexão com o repositório."
+    }
+  ],
+  "web.admin.plugins.hooks.plugins.repository.testSelectProfile": [
+    {
+      "type": 0,
+      "value": "Selecione um perfil de administrador antes de testar um repositório."
+    }
+  ],
   "web.admin.plugins.hooks.plugins.repository.updateSelectProfile": [
     {
       "type": 0,
@@ -66412,16 +66424,134 @@
       "value": "Adicionar repositório"
     }
   ],
+  "web.admin.plugins.repositories.addTitle": [
+    {
+      "type": 0,
+      "value": "Adicionar repositório de plugins"
+    }
+  ],
+  "web.admin.plugins.repositories.authConfiguredBadge": [
+    {
+      "type": 0,
+      "value": "Autenticado"
+    }
+  ],
+  "web.admin.plugins.repositories.authHintCatalog": [
+    {
+      "type": 0,
+      "value": "Enviado ao host do repositório como um cabeçalho Authorization: Bearer."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintForgejoGitea": [
+    {
+      "type": 0,
+      "value": "Use um token de acesso do Forgejo ou do Gitea com o escopo read:repository."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGithub": [
+    {
+      "type": 0,
+      "value": "Use um token de acesso pessoal refinado (fine-grained) do GitHub com acesso Contents: Read-only."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGitlab": [
+    {
+      "type": 0,
+      "value": "Use um token de acesso de projeto, de grupo ou pessoal do GitLab com a função Reporter e o escopo read_api (os Deploy Tokens não suportam a Releases API)."
+    }
+  ],
+  "web.admin.plugins.repositories.authPasswordLabel": [
+    {
+      "type": 0,
+      "value": "Senha ou token"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenHostChangedHint": [
+    {
+      "type": 0,
+      "value": "O host do repositório mudou. Insira a credencial novamente para salvar."
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenKeepPlaceholder": [
+    {
+      "type": 0,
+      "value": "Deixe em branco para manter a credencial salva"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenLabel": [
+    {
+      "type": 0,
+      "value": "Token de acesso"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeBasic": [
+    {
+      "type": 0,
+      "value": "HTTP Basic"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeLabel": [
+    {
+      "type": 0,
+      "value": "Autenticação"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeNone": [
+    {
+      "type": 0,
+      "value": "Nenhuma (público)"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeToken": [
+    {
+      "type": 0,
+      "value": "Token de acesso"
+    }
+  ],
+  "web.admin.plugins.repositories.authUsernameLabel": [
+    {
+      "type": 0,
+      "value": "Nome de usuário"
+    }
+  ],
   "web.admin.plugins.repositories.description": [
     {
       "type": 0,
       "value": "Onde o Silo encontra plugins."
     }
   ],
+  "web.admin.plugins.repositories.dialogDescription": [
+    {
+      "type": 0,
+      "value": "Adicione a URL de um índice de catálogo do Silo ou um repositório de plugin direto do GitHub, GitLab, Forgejo ou Gitea para receber atualizações automáticas."
+    }
+  ],
   "web.admin.plugins.repositories.disable": [
     {
       "type": 0,
       "value": "Desativar"
+    }
+  ],
+  "web.admin.plugins.repositories.edit": [
+    {
+      "type": 0,
+      "value": "Editar"
+    }
+  ],
+  "web.admin.plugins.repositories.editNamed": [
+    {
+      "type": 0,
+      "value": "Editar "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.plugins.repositories.editTitle": [
+    {
+      "type": 0,
+      "value": "Editar repositório de plugins"
     }
   ],
   "web.admin.plugins.repositories.empty": [
@@ -66434,6 +66564,12 @@
     {
       "type": 0,
       "value": "Ativar"
+    }
+  ],
+  "web.admin.plugins.repositories.forgeHint": [
+    {
+      "type": 0,
+      "value": "O Silo lê versões (releases) que contêm binários por plataforma (por exemplo, plugin-linux-amd64), checksums.txt e manifest.json (anexado à versão ou presente no repositório na tag da versão)."
     }
   ],
   "web.admin.plugins.repositories.heading": [
@@ -66470,10 +66606,58 @@
       "value": "name"
     }
   ],
+  "web.admin.plugins.repositories.sourceTypeCatalog": [
+    {
+      "type": 0,
+      "value": "Índice de catálogo (JSON)"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeForgejo": [
+    {
+      "type": 0,
+      "value": "Repositório do Forgejo"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitea": [
+    {
+      "type": 0,
+      "value": "Repositório do Gitea"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGithub": [
+    {
+      "type": 0,
+      "value": "Repositório do GitHub"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitlab": [
+    {
+      "type": 0,
+      "value": "Repositório do GitLab"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeLabel": [
+    {
+      "type": 0,
+      "value": "Tipo de origem"
+    }
+  ],
   "web.admin.plugins.repositories.submit": [
     {
       "type": 0,
       "value": "Adicionar"
+    }
+  ],
+  "web.admin.plugins.repositories.testConnection": [
+    {
+      "type": 0,
+      "value": "Testar conexão"
+    }
+  ],
+  "web.admin.plugins.repositories.testingConnection": [
+    {
+      "type": 0,
+      "value": "Testando…"
     }
   ],
   "web.admin.plugins.repositories.url": [
@@ -125480,6 +125664,12 @@
       "value": "Remover da lista para assistir"
     }
   ],
+  "web.detail.actions.reportIssue": [
+    {
+      "type": 0,
+      "value": "Relatar um problema"
+    }
+  ],
   "web.detail.actions.requestSeasons": [
     {
       "type": 0,
@@ -137934,7 +138124,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "Conte aos administradores o que está errado. As outras pessoas neste servidor não veem isso."
+      "value": "Só você e os administradores podem ver seu relato."
     }
   ],
   "web.issues.report.descriptionChannels": [
@@ -137946,7 +138136,7 @@
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
-      "value": "Conte aos administradores o que está errado. As outras pessoas neste servidor não veem isso. O problema também é enviado, com o seu nome, ao rastreador de problemas usado pelos administradores."
+      "value": "Só você e os administradores podem ver seu relato no Silo. Ele também é enviado, com o seu nome, ao rastreador de problemas usado pelos administradores."
     }
   ],
   "web.issues.report.descriptionTrackerAndChannels": [
@@ -138026,7 +138216,7 @@
   "web.issues.report.playbackIncluded": [
     {
       "type": 0,
-      "value": "Os detalhes da reprodução (versão e marcação de tempo) são incluídos para os administradores."
+      "value": "Os detalhes da reprodução (versão e marcação de tempo) são incluídos."
     }
   ],
   "web.issues.report.send": [
@@ -138077,6 +138267,12 @@
     {
       "type": 0,
       "value": "Relatar um problema"
+    }
+  ],
+  "web.issues.report.titleIncluded": [
+    {
+      "type": 0,
+      "value": "Os detalhes deste título são incluídos."
     }
   ],
   "web.issues.report.versionLabel": [

@@ -72570,6 +72570,18 @@
       "value": "Repozitár bol odobratý"
     }
   ],
+  "web.admin.plugins.hooks.plugins.repository.testFailed": [
+    {
+      "type": 0,
+      "value": "Nepodarilo sa otestovať pripojenie k repozitáru."
+    }
+  ],
+  "web.admin.plugins.hooks.plugins.repository.testSelectProfile": [
+    {
+      "type": 0,
+      "value": "Pred testovaním repozitára vyberte profil správcu."
+    }
+  ],
   "web.admin.plugins.hooks.plugins.repository.updateSelectProfile": [
     {
       "type": 0,
@@ -73134,16 +73146,134 @@
       "value": "Pridať repozitár"
     }
   ],
+  "web.admin.plugins.repositories.addTitle": [
+    {
+      "type": 0,
+      "value": "Pridať repozitár doplnkov"
+    }
+  ],
+  "web.admin.plugins.repositories.authConfiguredBadge": [
+    {
+      "type": 0,
+      "value": "Overené"
+    }
+  ],
+  "web.admin.plugins.repositories.authHintCatalog": [
+    {
+      "type": 0,
+      "value": "Odosiela sa hostiteľovi repozitára ako hlavička Authorization: Bearer."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintForgejoGitea": [
+    {
+      "type": 0,
+      "value": "Použite prístupový token Forgejo alebo Gitea s rozsahom read:repository."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGithub": [
+    {
+      "type": 0,
+      "value": "Použite podrobný osobný prístupový token GitHub (fine-grained) s prístupom Contents: Read-only."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGitlab": [
+    {
+      "type": 0,
+      "value": "Použite projektový, skupinový alebo osobný prístupový token GitLab s rolou Reporter a rozsahom read_api (tokeny Deploy Tokens nepodporujú rozhranie Releases API)."
+    }
+  ],
+  "web.admin.plugins.repositories.authPasswordLabel": [
+    {
+      "type": 0,
+      "value": "Heslo alebo token"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenHostChangedHint": [
+    {
+      "type": 0,
+      "value": "Hostiteľ repozitára sa zmenil. Ak chcete uložiť zmeny, znova zadajte prihlasovacie údaje."
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenKeepPlaceholder": [
+    {
+      "type": 0,
+      "value": "Ak chcete ponechať uložené prihlasovacie údaje, nechajte pole prázdne"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenLabel": [
+    {
+      "type": 0,
+      "value": "Prístupový token"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeBasic": [
+    {
+      "type": 0,
+      "value": "HTTP Basic"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeLabel": [
+    {
+      "type": 0,
+      "value": "Overenie"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeNone": [
+    {
+      "type": 0,
+      "value": "Žiadne (verejný)"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeToken": [
+    {
+      "type": 0,
+      "value": "Prístupový token"
+    }
+  ],
+  "web.admin.plugins.repositories.authUsernameLabel": [
+    {
+      "type": 0,
+      "value": "Používateľské meno"
+    }
+  ],
   "web.admin.plugins.repositories.description": [
     {
       "type": 0,
       "value": "Kde Silo hľadá doplnky."
     }
   ],
+  "web.admin.plugins.repositories.dialogDescription": [
+    {
+      "type": 0,
+      "value": "Pridajte URL indexu katalógu Silo alebo priamo repozitár doplnku na GitHube, GitLabe, Forgejo alebo Gitea na automatické aktualizácie."
+    }
+  ],
   "web.admin.plugins.repositories.disable": [
     {
       "type": 0,
       "value": "Vypnúť"
+    }
+  ],
+  "web.admin.plugins.repositories.edit": [
+    {
+      "type": 0,
+      "value": "Upraviť"
+    }
+  ],
+  "web.admin.plugins.repositories.editNamed": [
+    {
+      "type": 0,
+      "value": "Upraviť repozitár "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.plugins.repositories.editTitle": [
+    {
+      "type": 0,
+      "value": "Upraviť repozitár doplnkov"
     }
   ],
   "web.admin.plugins.repositories.empty": [
@@ -73156,6 +73286,12 @@
     {
       "type": 0,
       "value": "Zapnúť"
+    }
+  ],
+  "web.admin.plugins.repositories.forgeHint": [
+    {
+      "type": 0,
+      "value": "Silo číta vydania, ktoré obsahujú binárne súbory pre platformy (napríklad plugin-linux-amd64), checksums.txt a manifest.json (priložený k vydaniu alebo v repozitári pri značke vydania)."
     }
   ],
   "web.admin.plugins.repositories.heading": [
@@ -73192,10 +73328,58 @@
       "value": "name"
     }
   ],
+  "web.admin.plugins.repositories.sourceTypeCatalog": [
+    {
+      "type": 0,
+      "value": "Index katalógu (JSON)"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeForgejo": [
+    {
+      "type": 0,
+      "value": "Repozitár Forgejo"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitea": [
+    {
+      "type": 0,
+      "value": "Repozitár Gitea"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGithub": [
+    {
+      "type": 0,
+      "value": "Repozitár GitHub"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitlab": [
+    {
+      "type": 0,
+      "value": "Repozitár GitLab"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeLabel": [
+    {
+      "type": 0,
+      "value": "Typ zdroja"
+    }
+  ],
   "web.admin.plugins.repositories.submit": [
     {
       "type": 0,
       "value": "Pridať"
+    }
+  ],
+  "web.admin.plugins.repositories.testConnection": [
+    {
+      "type": 0,
+      "value": "Otestovať pripojenie"
+    }
+  ],
+  "web.admin.plugins.repositories.testingConnection": [
+    {
+      "type": 0,
+      "value": "Testuje sa…"
     }
   ],
   "web.admin.plugins.repositories.url": [
@@ -136635,6 +136819,12 @@
       "value": "Odobrať zo zoznamu na pozretie"
     }
   ],
+  "web.detail.actions.reportIssue": [
+    {
+      "type": 0,
+      "value": "Nahlásiť problém"
+    }
+  ],
   "web.detail.actions.requestSeasons": [
     {
       "type": 0,
@@ -150065,7 +150255,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "Dajte správcom vedieť, čo je zle. Ostatní ľudia na tomto serveri to nevidia."
+      "value": "Vaše hlásenie vidíte iba vy a správcovia."
     }
   ],
   "web.issues.report.descriptionChannels": [
@@ -150077,7 +150267,7 @@
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
-      "value": "Dajte správcom vedieť, čo je zle. Ostatní ľudia na tomto serveri to nevidia. Hlásenie sa spolu s vaším menom odošle aj do systému na sledovanie problémov, ktorý správcovia používajú."
+      "value": "Vaše hlásenie v aplikácii Silo vidíte iba vy a správcovia. Spolu s vaším menom sa odošle aj do systému na sledovanie problémov, ktorý správcovia používajú."
     }
   ],
   "web.issues.report.descriptionTrackerAndChannels": [
@@ -150157,7 +150347,7 @@
   "web.issues.report.playbackIncluded": [
     {
       "type": 0,
-      "value": "Pre správcov sú priložené podrobnosti o prehrávaní (verzia a časová značka)."
+      "value": "Priložené sú podrobnosti o prehrávaní (verzia a časová značka)."
     }
   ],
   "web.issues.report.send": [
@@ -150208,6 +150398,12 @@
     {
       "type": 0,
       "value": "Nahlásiť problém"
+    }
+  ],
+  "web.issues.report.titleIncluded": [
+    {
+      "type": 0,
+      "value": "Priložené sú podrobnosti o tomto titule."
     }
   ],
   "web.issues.report.versionLabel": [

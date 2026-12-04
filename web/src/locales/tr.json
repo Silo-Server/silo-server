@@ -58666,6 +58666,18 @@
       "value": "Depo kaldırıldı"
     }
   ],
+  "web.admin.plugins.hooks.plugins.repository.testFailed": [
+    {
+      "type": 0,
+      "value": "Depo bağlantısı test edilemedi."
+    }
+  ],
+  "web.admin.plugins.hooks.plugins.repository.testSelectProfile": [
+    {
+      "type": 0,
+      "value": "Bir depoyu test etmeden önce bir yönetici profili seçin."
+    }
+  ],
   "web.admin.plugins.hooks.plugins.repository.updateSelectProfile": [
     {
       "type": 0,
@@ -59166,16 +59178,134 @@
       "value": "Depo ekle"
     }
   ],
+  "web.admin.plugins.repositories.addTitle": [
+    {
+      "type": 0,
+      "value": "Eklenti deposu ekle"
+    }
+  ],
+  "web.admin.plugins.repositories.authConfiguredBadge": [
+    {
+      "type": 0,
+      "value": "Kimliği doğrulandı"
+    }
+  ],
+  "web.admin.plugins.repositories.authHintCatalog": [
+    {
+      "type": 0,
+      "value": "Depo ana bilgisayarına Authorization: Bearer üst bilgisi olarak gönderilir."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintForgejoGitea": [
+    {
+      "type": 0,
+      "value": "read:repository kapsamına sahip bir Forgejo veya Gitea erişim token’ı kullanın."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGithub": [
+    {
+      "type": 0,
+      "value": "Contents: Read-only erişimine sahip, ayrıntılı izinli bir GitHub kişisel erişim token’ı kullanın."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGitlab": [
+    {
+      "type": 0,
+      "value": "Reporter rolüne ve read_api kapsamına sahip bir GitLab proje, grup veya kişisel erişim token’ı kullanın (Deploy Token’lar Releases API’yi desteklemez)."
+    }
+  ],
+  "web.admin.plugins.repositories.authPasswordLabel": [
+    {
+      "type": 0,
+      "value": "Parola veya token"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenHostChangedHint": [
+    {
+      "type": 0,
+      "value": "Depo ana bilgisayarı değişti. Kaydetmek için kimlik bilgisini yeniden girin."
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenKeepPlaceholder": [
+    {
+      "type": 0,
+      "value": "Kayıtlı kimlik bilgisini korumak için boş bırakın"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenLabel": [
+    {
+      "type": 0,
+      "value": "Erişim token’ı"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeBasic": [
+    {
+      "type": 0,
+      "value": "HTTP Basic"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeLabel": [
+    {
+      "type": 0,
+      "value": "Kimlik doğrulama"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeNone": [
+    {
+      "type": 0,
+      "value": "Yok (herkese açık)"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeToken": [
+    {
+      "type": 0,
+      "value": "Erişim token’ı"
+    }
+  ],
+  "web.admin.plugins.repositories.authUsernameLabel": [
+    {
+      "type": 0,
+      "value": "Kullanıcı adı"
+    }
+  ],
   "web.admin.plugins.repositories.description": [
     {
       "type": 0,
       "value": "Silo’nun eklentileri bulduğu yer."
     }
   ],
+  "web.admin.plugins.repositories.dialogDescription": [
+    {
+      "type": 0,
+      "value": "Otomatik güncellemeler için bir Silo katalog dizini URL’si veya doğrudan bir GitHub, GitLab, Forgejo ya da Gitea eklenti deposu ekleyin."
+    }
+  ],
   "web.admin.plugins.repositories.disable": [
     {
       "type": 0,
       "value": "Devre dışı bırak"
+    }
+  ],
+  "web.admin.plugins.repositories.edit": [
+    {
+      "type": 0,
+      "value": "Düzenle"
+    }
+  ],
+  "web.admin.plugins.repositories.editNamed": [
+    {
+      "type": 0,
+      "value": "Düzenle: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.plugins.repositories.editTitle": [
+    {
+      "type": 0,
+      "value": "Eklenti deposunu düzenle"
     }
   ],
   "web.admin.plugins.repositories.empty": [
@@ -59188,6 +59318,12 @@
     {
       "type": 0,
       "value": "Etkinleştir"
+    }
+  ],
+  "web.admin.plugins.repositories.forgeHint": [
+    {
+      "type": 0,
+      "value": "Silo; platform ikili dosyalarını (örneğin plugin-linux-amd64), checksums.txt dosyasını ve manifest.json dosyasını (sürüme ekli ya da depoda sürüm etiketinde) içeren sürümleri okur."
     }
   ],
   "web.admin.plugins.repositories.heading": [
@@ -59224,10 +59360,58 @@
       "value": "name"
     }
   ],
+  "web.admin.plugins.repositories.sourceTypeCatalog": [
+    {
+      "type": 0,
+      "value": "Katalog dizini (JSON)"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeForgejo": [
+    {
+      "type": 0,
+      "value": "Forgejo deposu"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitea": [
+    {
+      "type": 0,
+      "value": "Gitea deposu"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGithub": [
+    {
+      "type": 0,
+      "value": "GitHub deposu"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitlab": [
+    {
+      "type": 0,
+      "value": "GitLab deposu"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeLabel": [
+    {
+      "type": 0,
+      "value": "Kaynak türü"
+    }
+  ],
   "web.admin.plugins.repositories.submit": [
     {
       "type": 0,
       "value": "Ekle"
+    }
+  ],
+  "web.admin.plugins.repositories.testConnection": [
+    {
+      "type": 0,
+      "value": "Bağlantıyı test et"
+    }
+  ],
+  "web.admin.plugins.repositories.testingConnection": [
+    {
+      "type": 0,
+      "value": "Test ediliyor…"
     }
   ],
   "web.admin.plugins.repositories.url": [
@@ -114001,6 +114185,12 @@
       "value": "İzleme listesinden kaldır"
     }
   ],
+  "web.detail.actions.reportIssue": [
+    {
+      "type": 0,
+      "value": "Sorun bildir"
+    }
+  ],
   "web.detail.actions.requestSeasons": [
     {
       "type": 0,
@@ -125611,7 +125801,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "Yöneticilere sorunun ne olduğunu bildirin. Bu sunucudaki diğer kişiler bunu görmez."
+      "value": "Bildiriminizi yalnızca siz ve yöneticiler görebilir."
     }
   ],
   "web.issues.report.descriptionChannels": [
@@ -125623,7 +125813,7 @@
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
-      "value": "Yöneticilere sorunun ne olduğunu bildirin. Bu sunucudaki diğer kişiler bunu görmez. Sorun, adınızla birlikte yöneticilerin kullandığı sorun takip sistemine de gönderilir."
+      "value": "Bildiriminizi Silo’da yalnızca siz ve yöneticiler görebilir. Bildiriminiz, adınızla birlikte yöneticilerin kullandığı sorun takip sistemine de gönderilir."
     }
   ],
   "web.issues.report.descriptionTrackerAndChannels": [
@@ -125699,7 +125889,7 @@
   "web.issues.report.playbackIncluded": [
     {
       "type": 0,
-      "value": "Oynatma ayrıntıları (sürüm ve zaman damgası) yöneticiler için eklenir."
+      "value": "Oynatma ayrıntıları (sürüm ve zaman damgası) eklenir."
     }
   ],
   "web.issues.report.send": [
@@ -125754,6 +125944,12 @@
     {
       "type": 0,
       "value": "Sorun bildir"
+    }
+  ],
+  "web.issues.report.titleIncluded": [
+    {
+      "type": 0,
+      "value": "Bu içerikle ilgili ayrıntılar eklenir."
     }
   ],
   "web.issues.report.versionLabel": [

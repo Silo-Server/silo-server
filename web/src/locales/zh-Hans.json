@@ -53243,6 +53243,18 @@
       "value": "已移除仓库"
     }
   ],
+  "web.admin.plugins.hooks.plugins.repository.testFailed": [
+    {
+      "type": 0,
+      "value": "无法测试仓库连接。"
+    }
+  ],
+  "web.admin.plugins.hooks.plugins.repository.testSelectProfile": [
+    {
+      "type": 0,
+      "value": "请先选择管理员个人资料，再测试仓库。"
+    }
+  ],
   "web.admin.plugins.hooks.plugins.repository.updateSelectProfile": [
     {
       "type": 0,
@@ -53715,16 +53727,134 @@
       "value": "添加仓库"
     }
   ],
+  "web.admin.plugins.repositories.addTitle": [
+    {
+      "type": 0,
+      "value": "添加插件仓库"
+    }
+  ],
+  "web.admin.plugins.repositories.authConfiguredBadge": [
+    {
+      "type": 0,
+      "value": "已验证身份"
+    }
+  ],
+  "web.admin.plugins.repositories.authHintCatalog": [
+    {
+      "type": 0,
+      "value": "以Authorization: Bearer标头发送到仓库主机。"
+    }
+  ],
+  "web.admin.plugins.repositories.authHintForgejoGitea": [
+    {
+      "type": 0,
+      "value": "请使用具有read:repository范围的Forgejo或Gitea访问令牌。"
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGithub": [
+    {
+      "type": 0,
+      "value": "请使用具有Contents: Read-only权限的GitHub细粒度个人访问令牌。"
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGitlab": [
+    {
+      "type": 0,
+      "value": "请使用具有Reporter角色和read_api范围的GitLab项目、群组或个人访问令牌（部署令牌不支持Releases API）。"
+    }
+  ],
+  "web.admin.plugins.repositories.authPasswordLabel": [
+    {
+      "type": 0,
+      "value": "密码或令牌"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenHostChangedHint": [
+    {
+      "type": 0,
+      "value": "仓库主机已更改。请重新输入凭据后再保存。"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenKeepPlaceholder": [
+    {
+      "type": 0,
+      "value": "留空则保留已保存的凭据"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenLabel": [
+    {
+      "type": 0,
+      "value": "访问令牌"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeBasic": [
+    {
+      "type": 0,
+      "value": "HTTP Basic"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeLabel": [
+    {
+      "type": 0,
+      "value": "身份验证"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeNone": [
+    {
+      "type": 0,
+      "value": "无（公开）"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeToken": [
+    {
+      "type": 0,
+      "value": "访问令牌"
+    }
+  ],
+  "web.admin.plugins.repositories.authUsernameLabel": [
+    {
+      "type": 0,
+      "value": "用户名"
+    }
+  ],
   "web.admin.plugins.repositories.description": [
     {
       "type": 0,
       "value": "Silo查找插件的位置。"
     }
   ],
+  "web.admin.plugins.repositories.dialogDescription": [
+    {
+      "type": 0,
+      "value": "添加Silo目录索引URL，或直接添加GitHub、GitLab、Forgejo或Gitea插件仓库，以便自动更新。"
+    }
+  ],
   "web.admin.plugins.repositories.disable": [
     {
       "type": 0,
       "value": "停用"
+    }
+  ],
+  "web.admin.plugins.repositories.edit": [
+    {
+      "type": 0,
+      "value": "编辑"
+    }
+  ],
+  "web.admin.plugins.repositories.editNamed": [
+    {
+      "type": 0,
+      "value": "编辑"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.plugins.repositories.editTitle": [
+    {
+      "type": 0,
+      "value": "编辑插件仓库"
     }
   ],
   "web.admin.plugins.repositories.empty": [
@@ -53737,6 +53867,12 @@
     {
       "type": 0,
       "value": "启用"
+    }
+  ],
+  "web.admin.plugins.repositories.forgeHint": [
+    {
+      "type": 0,
+      "value": "Silo会读取包含平台二进制文件（例如plugin-linux-amd64）、checksums.txt和manifest.json（附加在发布版本中，或位于仓库中该发布版本的标签下）的发布版本。"
     }
   ],
   "web.admin.plugins.repositories.heading": [
@@ -53773,10 +53909,58 @@
       "value": "name"
     }
   ],
+  "web.admin.plugins.repositories.sourceTypeCatalog": [
+    {
+      "type": 0,
+      "value": "目录索引（JSON）"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeForgejo": [
+    {
+      "type": 0,
+      "value": "Forgejo仓库"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitea": [
+    {
+      "type": 0,
+      "value": "Gitea仓库"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGithub": [
+    {
+      "type": 0,
+      "value": "GitHub仓库"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitlab": [
+    {
+      "type": 0,
+      "value": "GitLab仓库"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeLabel": [
+    {
+      "type": 0,
+      "value": "来源类型"
+    }
+  ],
   "web.admin.plugins.repositories.submit": [
     {
       "type": 0,
       "value": "添加"
+    }
+  ],
+  "web.admin.plugins.repositories.testConnection": [
+    {
+      "type": 0,
+      "value": "测试连接"
+    }
+  ],
+  "web.admin.plugins.repositories.testingConnection": [
+    {
+      "type": 0,
+      "value": "正在测试……"
     }
   ],
   "web.admin.plugins.repositories.url": [
@@ -105702,6 +105886,12 @@
       "value": "从待看清单中移除"
     }
   ],
+  "web.detail.actions.reportIssue": [
+    {
+      "type": 0,
+      "value": "报告问题"
+    }
+  ],
   "web.detail.actions.requestSeasons": [
     {
       "type": 0,
@@ -116744,7 +116934,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "告诉管理员出了什么问题。此服务器上的其他人看不到。"
+      "value": "只有你和管理员能看到你的报告。"
     }
   ],
   "web.issues.report.descriptionChannels": [
@@ -116756,7 +116946,7 @@
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
-      "value": "告诉管理员出了什么问题。此服务器上的其他人看不到。问题还会连同你的名字一起发送到管理员使用的问题跟踪系统。"
+      "value": "在Silo中，只有你和管理员能看到你的报告。报告还会连同你的名字一起发送到管理员使用的问题跟踪系统。"
     }
   ],
   "web.issues.report.descriptionTrackerAndChannels": [
@@ -116836,7 +117026,7 @@
   "web.issues.report.playbackIncluded": [
     {
       "type": 0,
-      "value": "将向管理员附上播放详情（版本和时间点）。"
+      "value": "报告会附上播放详情（版本和时间点）。"
     }
   ],
   "web.issues.report.send": [
@@ -116887,6 +117077,12 @@
     {
       "type": 0,
       "value": "报告问题"
+    }
+  ],
+  "web.issues.report.titleIncluded": [
+    {
+      "type": 0,
+      "value": "报告会附上此作品的详细信息。"
     }
   ],
   "web.issues.report.versionLabel": [

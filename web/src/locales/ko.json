@@ -53279,6 +53279,18 @@
       "value": "저장소를 제거했어요"
     }
   ],
+  "web.admin.plugins.hooks.plugins.repository.testFailed": [
+    {
+      "type": 0,
+      "value": "저장소 연결을 테스트할 수 없어요."
+    }
+  ],
+  "web.admin.plugins.hooks.plugins.repository.testSelectProfile": [
+    {
+      "type": 0,
+      "value": "저장소를 테스트하기 전에 관리자 프로필을 선택하세요."
+    }
+  ],
   "web.admin.plugins.hooks.plugins.repository.updateSelectProfile": [
     {
       "type": 0,
@@ -53755,16 +53767,134 @@
       "value": "저장소 추가"
     }
   ],
+  "web.admin.plugins.repositories.addTitle": [
+    {
+      "type": 0,
+      "value": "플러그인 저장소 추가"
+    }
+  ],
+  "web.admin.plugins.repositories.authConfiguredBadge": [
+    {
+      "type": 0,
+      "value": "인증됨"
+    }
+  ],
+  "web.admin.plugins.repositories.authHintCatalog": [
+    {
+      "type": 0,
+      "value": "저장소 호스트에 Authorization: Bearer 헤더로 전송돼요."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintForgejoGitea": [
+    {
+      "type": 0,
+      "value": "read:repository 범위가 있는 Forgejo 또는 Gitea 액세스 토큰을 사용하세요."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGithub": [
+    {
+      "type": 0,
+      "value": "Contents: Read-only 권한이 있는 GitHub 세분화된 개인 액세스 토큰을 사용하세요."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGitlab": [
+    {
+      "type": 0,
+      "value": "Reporter 역할과 read_api 범위가 있는 GitLab 프로젝트, 그룹 또는 개인 액세스 토큰을 사용하세요(배포 토큰은 Releases API를 지원하지 않아요)."
+    }
+  ],
+  "web.admin.plugins.repositories.authPasswordLabel": [
+    {
+      "type": 0,
+      "value": "비밀번호 또는 토큰"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenHostChangedHint": [
+    {
+      "type": 0,
+      "value": "저장소 호스트가 변경됐어요. 저장하려면 인증 정보를 다시 입력하세요."
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenKeepPlaceholder": [
+    {
+      "type": 0,
+      "value": "저장된 인증 정보를 유지하려면 비워 두세요"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenLabel": [
+    {
+      "type": 0,
+      "value": "액세스 토큰"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeBasic": [
+    {
+      "type": 0,
+      "value": "HTTP Basic"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeLabel": [
+    {
+      "type": 0,
+      "value": "인증"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeNone": [
+    {
+      "type": 0,
+      "value": "없음(공개)"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeToken": [
+    {
+      "type": 0,
+      "value": "액세스 토큰"
+    }
+  ],
+  "web.admin.plugins.repositories.authUsernameLabel": [
+    {
+      "type": 0,
+      "value": "사용자 이름"
+    }
+  ],
   "web.admin.plugins.repositories.description": [
     {
       "type": 0,
       "value": "Silo가 플러그인을 찾는 곳이에요."
     }
   ],
+  "web.admin.plugins.repositories.dialogDescription": [
+    {
+      "type": 0,
+      "value": "자동 업데이트를 위해 Silo 카탈로그 인덱스 URL이나 GitHub, GitLab, Forgejo, Gitea 플러그인 저장소를 직접 추가하세요."
+    }
+  ],
   "web.admin.plugins.repositories.disable": [
     {
       "type": 0,
       "value": "사용 안 함"
+    }
+  ],
+  "web.admin.plugins.repositories.edit": [
+    {
+      "type": 0,
+      "value": "수정"
+    }
+  ],
+  "web.admin.plugins.repositories.editNamed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 저장소 수정"
+    }
+  ],
+  "web.admin.plugins.repositories.editTitle": [
+    {
+      "type": 0,
+      "value": "플러그인 저장소 수정"
     }
   ],
   "web.admin.plugins.repositories.empty": [
@@ -53777,6 +53907,12 @@
     {
       "type": 0,
       "value": "사용"
+    }
+  ],
+  "web.admin.plugins.repositories.forgeHint": [
+    {
+      "type": 0,
+      "value": "Silo에서는 플랫폼 바이너리(예: plugin-linux-amd64), checksums.txt, manifest.json(릴리스에 첨부되거나 릴리스 태그 시점의 저장소에 있는 파일)이 포함된 릴리스를 읽어요."
     }
   ],
   "web.admin.plugins.repositories.heading": [
@@ -53813,10 +53949,58 @@
       "value": " 저장소 제거"
     }
   ],
+  "web.admin.plugins.repositories.sourceTypeCatalog": [
+    {
+      "type": 0,
+      "value": "카탈로그 인덱스(JSON)"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeForgejo": [
+    {
+      "type": 0,
+      "value": "Forgejo 저장소"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitea": [
+    {
+      "type": 0,
+      "value": "Gitea 저장소"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGithub": [
+    {
+      "type": 0,
+      "value": "GitHub 저장소"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitlab": [
+    {
+      "type": 0,
+      "value": "GitLab 저장소"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeLabel": [
+    {
+      "type": 0,
+      "value": "소스 유형"
+    }
+  ],
   "web.admin.plugins.repositories.submit": [
     {
       "type": 0,
       "value": "추가"
+    }
+  ],
+  "web.admin.plugins.repositories.testConnection": [
+    {
+      "type": 0,
+      "value": "연결 테스트"
+    }
+  ],
+  "web.admin.plugins.repositories.testingConnection": [
+    {
+      "type": 0,
+      "value": "테스트 중…"
     }
   ],
   "web.admin.plugins.repositories.url": [
@@ -105324,6 +105508,12 @@
       "value": "보고 싶은 목록에서 제거"
     }
   ],
+  "web.detail.actions.reportIssue": [
+    {
+      "type": 0,
+      "value": "문제 신고"
+    }
+  ],
   "web.detail.actions.requestSeasons": [
     {
       "type": 0,
@@ -116000,7 +116190,7 @@
   "web.issues.actions.viewProblemReports": [
     {
       "type": 0,
-      "value": "문제 보기"
+      "value": "문제 목록 보기"
     }
   ],
   "web.issues.activity.author.admin": [
@@ -116484,7 +116674,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "어떤 문제가 있는지 관리자에게 알려 주세요. 이 서버의 다른 사용자는 볼 수 없어요."
+      "value": "신고 내용은 본인과 관리자만 볼 수 있어요."
     }
   ],
   "web.issues.report.descriptionChannels": [
@@ -116496,7 +116686,7 @@
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
-      "value": "어떤 문제가 있는지 관리자에게 알려 주세요. 이 서버의 다른 사용자는 볼 수 없어요. 신고 내용은 사용자 이름과 함께 관리자가 사용하는 이슈 트래커에도 전송돼요."
+      "value": "Silo에서는 본인과 관리자만 신고 내용을 볼 수 있어요. 신고 내용은 사용자 이름과 함께 관리자가 사용하는 이슈 트래커에도 전송돼요."
     }
   ],
   "web.issues.report.descriptionTrackerAndChannels": [
@@ -116572,7 +116762,7 @@
   "web.issues.report.playbackIncluded": [
     {
       "type": 0,
-      "value": "재생 정보(버전 및 재생 위치)가 관리자에게 함께 전달돼요."
+      "value": "재생 정보(버전 및 재생 위치)가 함께 전달돼요."
     }
   ],
   "web.issues.report.send": [
@@ -116627,6 +116817,12 @@
     {
       "type": 0,
       "value": "문제 신고"
+    }
+  ],
+  "web.issues.report.titleIncluded": [
+    {
+      "type": 0,
+      "value": "이 작품의 정보가 함께 전달돼요."
     }
   ],
   "web.issues.report.versionLabel": [

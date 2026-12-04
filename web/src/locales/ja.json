@@ -52919,6 +52919,18 @@
       "value": "リポジトリを削除しました"
     }
   ],
+  "web.admin.plugins.hooks.plugins.repository.testFailed": [
+    {
+      "type": 0,
+      "value": "リポジトリの接続をテストできませんでした。"
+    }
+  ],
+  "web.admin.plugins.hooks.plugins.repository.testSelectProfile": [
+    {
+      "type": 0,
+      "value": "リポジトリをテストする前に、管理者プロフィールを選択してください。"
+    }
+  ],
   "web.admin.plugins.hooks.plugins.repository.updateSelectProfile": [
     {
       "type": 0,
@@ -53387,16 +53399,134 @@
       "value": "リポジトリを追加"
     }
   ],
+  "web.admin.plugins.repositories.addTitle": [
+    {
+      "type": 0,
+      "value": "プラグインリポジトリを追加"
+    }
+  ],
+  "web.admin.plugins.repositories.authConfiguredBadge": [
+    {
+      "type": 0,
+      "value": "認証済み"
+    }
+  ],
+  "web.admin.plugins.repositories.authHintCatalog": [
+    {
+      "type": 0,
+      "value": "Authorization: Bearerヘッダーとしてリポジトリのホストに送信されます。"
+    }
+  ],
+  "web.admin.plugins.repositories.authHintForgejoGitea": [
+    {
+      "type": 0,
+      "value": "read:repositoryスコープを持つForgejoまたはGiteaのアクセストークンを使用してください。"
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGithub": [
+    {
+      "type": 0,
+      "value": "Contents: Read-onlyのアクセス権を持つGitHubのfine-grained personal access tokenを使用してください。"
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGitlab": [
+    {
+      "type": 0,
+      "value": "Reporterロールとread_apiスコープを持つGitLabのプロジェクト、グループ、または個人のアクセストークンを使用してください（デプロイトークンはReleases APIに対応していません）。"
+    }
+  ],
+  "web.admin.plugins.repositories.authPasswordLabel": [
+    {
+      "type": 0,
+      "value": "パスワードまたはトークン"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenHostChangedHint": [
+    {
+      "type": 0,
+      "value": "リポジトリのホストが変更されました。保存するには認証情報を再入力してください。"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenKeepPlaceholder": [
+    {
+      "type": 0,
+      "value": "保存済みの認証情報を保持するには空欄のまま"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenLabel": [
+    {
+      "type": 0,
+      "value": "アクセストークン"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeBasic": [
+    {
+      "type": 0,
+      "value": "HTTP Basic"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeLabel": [
+    {
+      "type": 0,
+      "value": "認証"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeNone": [
+    {
+      "type": 0,
+      "value": "なし（公開）"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeToken": [
+    {
+      "type": 0,
+      "value": "アクセストークン"
+    }
+  ],
+  "web.admin.plugins.repositories.authUsernameLabel": [
+    {
+      "type": 0,
+      "value": "ユーザー名"
+    }
+  ],
   "web.admin.plugins.repositories.description": [
     {
       "type": 0,
       "value": "Siloがプラグインを探す場所です。"
     }
   ],
+  "web.admin.plugins.repositories.dialogDescription": [
+    {
+      "type": 0,
+      "value": "自動アップデート用に、SiloカタログインデックスのURL、またはGitHub、GitLab、Forgejo、Giteaのプラグインリポジトリを直接追加します。"
+    }
+  ],
   "web.admin.plugins.repositories.disable": [
     {
       "type": 0,
       "value": "無効にする"
+    }
+  ],
+  "web.admin.plugins.repositories.edit": [
+    {
+      "type": 0,
+      "value": "編集"
+    }
+  ],
+  "web.admin.plugins.repositories.editNamed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "を編集"
+    }
+  ],
+  "web.admin.plugins.repositories.editTitle": [
+    {
+      "type": 0,
+      "value": "プラグインリポジトリを編集"
     }
   ],
   "web.admin.plugins.repositories.empty": [
@@ -53409,6 +53539,12 @@
     {
       "type": 0,
       "value": "有効にする"
+    }
+  ],
+  "web.admin.plugins.repositories.forgeHint": [
+    {
+      "type": 0,
+      "value": "Siloは、プラットフォーム別のバイナリ（例：plugin-linux-amd64）、checksums.txt、manifest.json（リリースに添付、またはリリースタグ時点のリポジトリ内）を含むリリースを読み込みます。"
     }
   ],
   "web.admin.plugins.repositories.heading": [
@@ -53445,10 +53581,58 @@
       "value": "を削除"
     }
   ],
+  "web.admin.plugins.repositories.sourceTypeCatalog": [
+    {
+      "type": 0,
+      "value": "カタログインデックス（JSON）"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeForgejo": [
+    {
+      "type": 0,
+      "value": "Forgejoリポジトリ"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitea": [
+    {
+      "type": 0,
+      "value": "Giteaリポジトリ"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGithub": [
+    {
+      "type": 0,
+      "value": "GitHubリポジトリ"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitlab": [
+    {
+      "type": 0,
+      "value": "GitLabリポジトリ"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeLabel": [
+    {
+      "type": 0,
+      "value": "ソースの種類"
+    }
+  ],
   "web.admin.plugins.repositories.submit": [
     {
       "type": 0,
       "value": "追加"
+    }
+  ],
+  "web.admin.plugins.repositories.testConnection": [
+    {
+      "type": 0,
+      "value": "接続をテスト"
+    }
+  ],
+  "web.admin.plugins.repositories.testingConnection": [
+    {
+      "type": 0,
+      "value": "テスト中…"
     }
   ],
   "web.admin.plugins.repositories.url": [
@@ -104706,6 +104890,12 @@
       "value": "ウォッチリストから外す"
     }
   ],
+  "web.detail.actions.reportIssue": [
+    {
+      "type": 0,
+      "value": "問題を報告"
+    }
+  ],
   "web.detail.actions.requestSeasons": [
     {
       "type": 0,
@@ -115528,7 +115718,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "問題の内容を管理者に伝えます。このサーバーの他のユーザーには表示されません。"
+      "value": "報告は本人と管理者のみが閲覧できます。"
     }
   ],
   "web.issues.report.descriptionChannels": [
@@ -115540,7 +115730,7 @@
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
-      "value": "問題の内容を管理者に伝えます。このサーバーの他のユーザーには表示されません。また、管理者が使用している問題管理ツールにも名前付きで送信されます。"
+      "value": "Silo上では、報告は本人と管理者のみが閲覧できます。また、管理者が使用している問題管理ツールにも名前付きで送信されます。"
     }
   ],
   "web.issues.report.descriptionTrackerAndChannels": [
@@ -115616,7 +115806,7 @@
   "web.issues.report.playbackIncluded": [
     {
       "type": 0,
-      "value": "再生の詳細情報（バージョンと再生位置）が管理者に送信されます。"
+      "value": "再生の詳細情報（バージョンと再生位置）が含まれます。"
     }
   ],
   "web.issues.report.send": [
@@ -115667,6 +115857,12 @@
     {
       "type": 0,
       "value": "問題を報告"
+    }
+  ],
+  "web.issues.report.titleIncluded": [
+    {
+      "type": 0,
+      "value": "このタイトルの詳細情報が含まれます。"
     }
   ],
   "web.issues.report.versionLabel": [

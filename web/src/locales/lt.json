@@ -73157,6 +73157,18 @@
       "value": "Saugykla pašalinta"
     }
   ],
+  "web.admin.plugins.hooks.plugins.repository.testFailed": [
+    {
+      "type": 0,
+      "value": "Nepavyko patikrinti ryšio su saugykla."
+    }
+  ],
+  "web.admin.plugins.hooks.plugins.repository.testSelectProfile": [
+    {
+      "type": 0,
+      "value": "Prieš tikrindami saugyklą, pasirinkite administratoriaus profilį."
+    }
+  ],
   "web.admin.plugins.hooks.plugins.repository.updateSelectProfile": [
     {
       "type": 0,
@@ -73721,16 +73733,138 @@
       "value": "Pridėti saugyklą"
     }
   ],
+  "web.admin.plugins.repositories.addTitle": [
+    {
+      "type": 0,
+      "value": "Pridėti papildinių saugyklą"
+    }
+  ],
+  "web.admin.plugins.repositories.authConfiguredBadge": [
+    {
+      "type": 0,
+      "value": "Autentifikuota"
+    }
+  ],
+  "web.admin.plugins.repositories.authHintCatalog": [
+    {
+      "type": 0,
+      "value": "Siunčiama saugyklos serveriui kaip antraštė Authorization: Bearer."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintForgejoGitea": [
+    {
+      "type": 0,
+      "value": "Naudokite „Forgejo“ arba „Gitea“ prieigos raktą su aprėptimi read:repository."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGithub": [
+    {
+      "type": 0,
+      "value": "Naudokite „GitHub“ detalizuotą asmeninį prieigos raktą (fine-grained) su teise Contents: Read-only."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGitlab": [
+    {
+      "type": 0,
+      "value": "Naudokite „GitLab“ projekto, grupės arba asmeninį prieigos raktą su vaidmeniu Reporter ir aprėptimi read_api (diegimo raktai (Deploy Tokens) nepalaiko Releases API)."
+    }
+  ],
+  "web.admin.plugins.repositories.authPasswordLabel": [
+    {
+      "type": 0,
+      "value": "Slaptažodis arba prieigos raktas"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenHostChangedHint": [
+    {
+      "type": 0,
+      "value": "Saugyklos serveris pasikeitė. Kad galėtumėte išsaugoti, iš naujo įveskite prisijungimo duomenis."
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenKeepPlaceholder": [
+    {
+      "type": 0,
+      "value": "Palikite tuščią, kad liktų išsaugoti prisijungimo duomenys"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenLabel": [
+    {
+      "type": 0,
+      "value": "Prieigos raktas"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeBasic": [
+    {
+      "type": 0,
+      "value": "HTTP Basic"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeLabel": [
+    {
+      "type": 0,
+      "value": "Autentifikavimas"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeNone": [
+    {
+      "type": 0,
+      "value": "Nėra (vieša)"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeToken": [
+    {
+      "type": 0,
+      "value": "Prieigos raktas"
+    }
+  ],
+  "web.admin.plugins.repositories.authUsernameLabel": [
+    {
+      "type": 0,
+      "value": "Naudotojo vardas"
+    }
+  ],
   "web.admin.plugins.repositories.description": [
     {
       "type": 0,
       "value": "Iš kur „Silo“ gauna papildinius."
     }
   ],
+  "web.admin.plugins.repositories.dialogDescription": [
+    {
+      "type": 0,
+      "value": "Pridėkite „Silo“ katalogo indekso URL arba tiesioginę „GitHub“, „GitLab“, „Forgejo“ ar „Gitea“ papildinių saugyklą, kad papildiniai būtų atnaujinami automatiškai."
+    }
+  ],
   "web.admin.plugins.repositories.disable": [
     {
       "type": 0,
       "value": "Išjungti"
+    }
+  ],
+  "web.admin.plugins.repositories.edit": [
+    {
+      "type": 0,
+      "value": "Redaguoti"
+    }
+  ],
+  "web.admin.plugins.repositories.editNamed": [
+    {
+      "type": 0,
+      "value": "Redaguoti saugyklą „"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "“"
+    }
+  ],
+  "web.admin.plugins.repositories.editTitle": [
+    {
+      "type": 0,
+      "value": "Redaguoti papildinių saugyklą"
     }
   ],
   "web.admin.plugins.repositories.empty": [
@@ -73743,6 +73877,12 @@
     {
       "type": 0,
       "value": "Įjungti"
+    }
+  ],
+  "web.admin.plugins.repositories.forgeHint": [
+    {
+      "type": 0,
+      "value": "„Silo“ nuskaito leidimus, kuriuose yra platformų dvejetainiai failai (pavyzdžiui, plugin-linux-amd64), checksums.txt ir manifest.json (pridėtas prie leidimo arba esantis saugykloje ties leidimo žyme)."
     }
   ],
   "web.admin.plugins.repositories.heading": [
@@ -73783,10 +73923,58 @@
       "value": "“"
     }
   ],
+  "web.admin.plugins.repositories.sourceTypeCatalog": [
+    {
+      "type": 0,
+      "value": "Katalogo indeksas (JSON)"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeForgejo": [
+    {
+      "type": 0,
+      "value": "„Forgejo“ saugykla"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitea": [
+    {
+      "type": 0,
+      "value": "„Gitea“ saugykla"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGithub": [
+    {
+      "type": 0,
+      "value": "„GitHub“ saugykla"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitlab": [
+    {
+      "type": 0,
+      "value": "„GitLab“ saugykla"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeLabel": [
+    {
+      "type": 0,
+      "value": "Šaltinio tipas"
+    }
+  ],
   "web.admin.plugins.repositories.submit": [
     {
       "type": 0,
       "value": "Pridėti"
+    }
+  ],
+  "web.admin.plugins.repositories.testConnection": [
+    {
+      "type": 0,
+      "value": "Tikrinti ryšį"
+    }
+  ],
+  "web.admin.plugins.repositories.testingConnection": [
+    {
+      "type": 0,
+      "value": "Tikrinama…"
     }
   ],
   "web.admin.plugins.repositories.url": [
@@ -137693,6 +137881,12 @@
       "value": "Pašalinti iš žiūrėjimo sąrašo"
     }
   ],
+  "web.detail.actions.reportIssue": [
+    {
+      "type": 0,
+      "value": "Pranešti apie problemą"
+    }
+  ],
   "web.detail.actions.requestSeasons": [
     {
       "type": 0,
@@ -151193,7 +151387,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "Praneškite administratoriams, kas negerai. Kiti šio serverio naudotojai to nemato."
+      "value": "Jūsų pranešimą matote tik jūs ir administratoriai."
     }
   ],
   "web.issues.report.descriptionChannels": [
@@ -151205,7 +151399,7 @@
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
-      "value": "Praneškite administratoriams, kas negerai. Kiti šio serverio naudotojai to nemato. Pranešimas kartu su jūsų vardu taip pat siunčiamas į problemų sekimo sistemą, kurią naudoja administratoriai."
+      "value": "„Silo“ sistemoje jūsų pranešimą matote tik jūs ir administratoriai. Kartu su jūsų vardu jis taip pat siunčiamas į administratorių naudojamą problemų sekimo sistemą."
     }
   ],
   "web.issues.report.descriptionTrackerAndChannels": [
@@ -151285,7 +151479,7 @@
   "web.issues.report.playbackIncluded": [
     {
       "type": 0,
-      "value": "Administratoriams pridedama atkūrimo informacija (versija ir laiko žyma)."
+      "value": "Pridedama atkūrimo informacija (versija ir laiko žyma)."
     }
   ],
   "web.issues.report.send": [
@@ -151336,6 +151530,12 @@
     {
       "type": 0,
       "value": "Pranešti apie problemą"
+    }
+  ],
+  "web.issues.report.titleIncluded": [
+    {
+      "type": 0,
+      "value": "Pridedama informacija apie šį kūrinį."
     }
   ],
   "web.issues.report.versionLabel": [

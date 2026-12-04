@@ -59222,6 +59222,18 @@
       "value": "Repository fjernet"
     }
   ],
+  "web.admin.plugins.hooks.plugins.repository.testFailed": [
+    {
+      "type": 0,
+      "value": "Kunne ikke teste forbindelsen til repositoriet."
+    }
+  ],
+  "web.admin.plugins.hooks.plugins.repository.testSelectProfile": [
+    {
+      "type": 0,
+      "value": "Vælg en administratorprofil, før du tester et repository."
+    }
+  ],
   "web.admin.plugins.hooks.plugins.repository.updateSelectProfile": [
     {
       "type": 0,
@@ -59722,16 +59734,134 @@
       "value": "Tilføj repository"
     }
   ],
+  "web.admin.plugins.repositories.addTitle": [
+    {
+      "type": 0,
+      "value": "Tilføj plugin-repository"
+    }
+  ],
+  "web.admin.plugins.repositories.authConfiguredBadge": [
+    {
+      "type": 0,
+      "value": "Godkendt"
+    }
+  ],
+  "web.admin.plugins.repositories.authHintCatalog": [
+    {
+      "type": 0,
+      "value": "Sendes som en Authorization: Bearer-header til repositoriets vært."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintForgejoGitea": [
+    {
+      "type": 0,
+      "value": "Brug et Forgejo- eller Gitea-adgangstoken med omfanget read:repository."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGithub": [
+    {
+      "type": 0,
+      "value": "Brug et detaljeret personligt GitHub-adgangstoken (fine-grained) med adgangen Contents: Read-only."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGitlab": [
+    {
+      "type": 0,
+      "value": "Brug et GitLab-adgangstoken for projekt, gruppe eller person med rollen Reporter og omfanget read_api (Deploy Tokens understøtter ikke Releases API’et)."
+    }
+  ],
+  "web.admin.plugins.repositories.authPasswordLabel": [
+    {
+      "type": 0,
+      "value": "Adgangskode eller token"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenHostChangedHint": [
+    {
+      "type": 0,
+      "value": "Repositoriets vært er ændret. Indtast loginoplysningerne igen for at gemme."
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenKeepPlaceholder": [
+    {
+      "type": 0,
+      "value": "Lad feltet stå tomt for at beholde de gemte loginoplysninger"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenLabel": [
+    {
+      "type": 0,
+      "value": "Adgangstoken"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeBasic": [
+    {
+      "type": 0,
+      "value": "HTTP Basic"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeLabel": [
+    {
+      "type": 0,
+      "value": "Godkendelse"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeNone": [
+    {
+      "type": 0,
+      "value": "Ingen (offentligt)"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeToken": [
+    {
+      "type": 0,
+      "value": "Adgangstoken"
+    }
+  ],
+  "web.admin.plugins.repositories.authUsernameLabel": [
+    {
+      "type": 0,
+      "value": "Brugernavn"
+    }
+  ],
   "web.admin.plugins.repositories.description": [
     {
       "type": 0,
       "value": "Hvor Silo finder plugins."
     }
   ],
+  "web.admin.plugins.repositories.dialogDescription": [
+    {
+      "type": 0,
+      "value": "Tilføj en URL til et Silo-katalogindeks eller et direkte plugin-repository på GitHub, GitLab, Forgejo eller Gitea for at få automatiske opdateringer."
+    }
+  ],
   "web.admin.plugins.repositories.disable": [
     {
       "type": 0,
       "value": "Deaktiver"
+    }
+  ],
+  "web.admin.plugins.repositories.edit": [
+    {
+      "type": 0,
+      "value": "Rediger"
+    }
+  ],
+  "web.admin.plugins.repositories.editNamed": [
+    {
+      "type": 0,
+      "value": "Rediger "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.plugins.repositories.editTitle": [
+    {
+      "type": 0,
+      "value": "Rediger plugin-repository"
     }
   ],
   "web.admin.plugins.repositories.empty": [
@@ -59744,6 +59874,12 @@
     {
       "type": 0,
       "value": "Aktiver"
+    }
+  ],
+  "web.admin.plugins.repositories.forgeHint": [
+    {
+      "type": 0,
+      "value": "Silo læser udgivelser, der indeholder platformsbinærfiler (for eksempel plugin-linux-amd64), checksums.txt og manifest.json (vedhæftet udgivelsen eller i repositoriet ved udgivelsens tag)."
     }
   ],
   "web.admin.plugins.repositories.heading": [
@@ -59780,10 +59916,58 @@
       "value": "name"
     }
   ],
+  "web.admin.plugins.repositories.sourceTypeCatalog": [
+    {
+      "type": 0,
+      "value": "Katalogindeks (JSON)"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeForgejo": [
+    {
+      "type": 0,
+      "value": "Forgejo-repository"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitea": [
+    {
+      "type": 0,
+      "value": "Gitea-repository"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGithub": [
+    {
+      "type": 0,
+      "value": "GitHub-repository"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitlab": [
+    {
+      "type": 0,
+      "value": "GitLab-repository"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeLabel": [
+    {
+      "type": 0,
+      "value": "Kildetype"
+    }
+  ],
   "web.admin.plugins.repositories.submit": [
     {
       "type": 0,
       "value": "Tilføj"
+    }
+  ],
+  "web.admin.plugins.repositories.testConnection": [
+    {
+      "type": 0,
+      "value": "Test forbindelse"
+    }
+  ],
+  "web.admin.plugins.repositories.testingConnection": [
+    {
+      "type": 0,
+      "value": "Tester…"
     }
   ],
   "web.admin.plugins.repositories.url": [
@@ -115141,6 +115325,12 @@
       "value": "Fjern fra huskeliste"
     }
   ],
+  "web.detail.actions.reportIssue": [
+    {
+      "type": 0,
+      "value": "Rapportér et problem"
+    }
+  ],
   "web.detail.actions.requestSeasons": [
     {
       "type": 0,
@@ -126847,7 +127037,7 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "Fortæl administratorerne, hvad der er galt. Andre på denne server kan ikke se det."
+      "value": "Kun du og administratorerne kan se din rapport."
     }
   ],
   "web.issues.report.descriptionChannels": [
@@ -126859,7 +127049,7 @@
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
-      "value": "Fortæl administratorerne, hvad der er galt. Andre på denne server kan ikke se det. Det sendes også sammen med dit navn til det system til problemsporing, som administratorerne bruger."
+      "value": "Kun du og administratorerne kan se din rapport i Silo. Den sendes også sammen med dit navn til det system til problemsporing, som administratorerne bruger."
     }
   ],
   "web.issues.report.descriptionTrackerAndChannels": [
@@ -126939,7 +127129,7 @@
   "web.issues.report.playbackIncluded": [
     {
       "type": 0,
-      "value": "Afspilningsdetaljer (version og tidspunkt) medsendes til administratorerne."
+      "value": "Afspilningsdetaljer (version og tidsstempel) medsendes."
     }
   ],
   "web.issues.report.send": [
@@ -126990,6 +127180,12 @@
     {
       "type": 0,
       "value": "Rapportér et problem"
+    }
+  ],
+  "web.issues.report.titleIncluded": [
+    {
+      "type": 0,
+      "value": "Detaljer om denne titel medsendes."
     }
   ],
   "web.issues.report.versionLabel": [

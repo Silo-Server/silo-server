@@ -172,6 +172,15 @@ function ReportProblemForm({
   const statusFresh = status.isSuccess && !status.isFetching;
   const canSubmit =
     category !== null && !needsDescription && !tooLong && !create.isPending && statusFresh;
+  // What goes with the report, then who can read it.
+  const note = [
+    t(playback ? "web.issues.report.playbackIncluded" : "web.issues.report.titleIncluded"),
+    t(
+      status.data?.shared_with_tracker
+        ? "web.issues.report.descriptionTracker"
+        : "web.issues.report.description",
+    ),
+  ].join(" ");
 
   function submit() {
     if (!canSubmit || category === null) return;
@@ -239,13 +248,6 @@ function ReportProblemForm({
               : subjectName}
           </p>
         ) : null}
-        <DialogDescription>
-          {t(
-            status.data?.shared_with_tracker
-              ? "web.issues.report.descriptionTracker"
-              : "web.issues.report.description",
-          )}
-        </DialogDescription>
       </DialogHeader>
 
       <fieldset className="grid gap-2" disabled={create.isPending}>
@@ -315,9 +317,7 @@ function ReportProblemForm({
         ) : null}
       </div>
 
-      {playback ? (
-        <p className="text-muted-foreground text-xs">{t("web.issues.report.playbackIncluded")}</p>
-      ) : null}
+      <DialogDescription className="text-xs">{note}</DialogDescription>
 
       {create.isError ? (
         <p role="alert" className={cn("text-destructive text-sm")}>
