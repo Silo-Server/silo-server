@@ -1182,11 +1182,13 @@ recorded reason.
 Trickplay sampling reads its input through an ffconcat list on stdin
 ([media sampling](media-sampling.md)), which the argv guard cannot see. With a
 relayed input the list opens with `-protocol_whitelist http,tcp,pipe
--format_whitelist concat -f concat -safe 0 -auto_convert 0`, and each entry names the bare URL
+-format_whitelist concat -f concat -safe 0`, and each entry names the bare URL
 followed by `option protocol_whitelist http,tcp`, `option http_proxy direct`
 (an ffconcat option cannot be empty, and FFmpeg uses a proxy only for a value
 starting with `http://`) and `option format_whitelist` of the admitted
-demuxers, which replace what the entry inherits from the list.
+demuxers, which replace what the entry inherits from the list. The repair
+of missing seek-preview cells adds `-auto_convert 0` to the list's options,
+as it does for a local input ([media sampling](media-sampling.md)).
 `mediasample.Capabilities` checks that form against a URL nothing listens on
 (`checkRelayedConcatSamples`). An FFmpeg that cannot read it refuses a relayed
 sample run as `unsupported`, which is not permanent, so the caller moves the
