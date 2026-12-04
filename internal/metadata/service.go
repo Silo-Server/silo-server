@@ -7888,8 +7888,12 @@ func (s *MetadataService) findExistingByProviderIDs(
 	return s.findProviderIDOwner(ctx, ids, itemType, excludeContentID, nil)
 }
 
-// With otherOwners set, findProviderIDOwner looks for a confirmed same-title
-// owner and records every durable key held by anyone else for recovery.
+// findProviderIDOwner is findExistingByProviderIDs with an optional recovery
+// mode: given otherOwners, it accepts only a matched owner from the
+// provider-ID repository and records every requested key held by another item
+// in otherOwners (findDurableProviderIDOwner). With no such owner it falls
+// back to the item whose TMDB, IMDb or TVDB column holds one of ids, judged by
+// its stored provider IDs as well, since a column can lag a corrected row.
 func (s *MetadataService) findProviderIDOwner(
 	ctx context.Context,
 	ids map[string]string,
@@ -7913,8 +7917,9 @@ func (s *MetadataService) findProviderIDOwner(
 			if excludeContentID != "" && item.ContentID == excludeContentID {
 				return nil, nil
 			}
-			if identityProviderIDsContradict(itemType, ids, itemIdentityProviderIDs(item, nil)) {
-				return nil, nil
+			same, err := s.sameTitleAs(ctx, item, ids, itemType)
+			if err != nil || !same {
+				return nil, err
 			}
 			return item, nil
 		}
@@ -7925,8 +7930,9 @@ func (s *MetadataService) findProviderIDOwner(
 // findDurableProviderIDOwner returns the first owner of one of ids in the
 // provider-ID repository that is the same title, looking up one owner per ID
 // in the repository's priority order so a refused owner of one ID does not
-// hide the right owner of another. For recovery it continues past the chosen
-// owner and records keys held by other items in otherOwners.
+// hide the right owner of another. For recovery (otherOwners set) only a
+// matched owner can be chosen, and it continues past the chosen owner and
+// records keys held by other items in otherOwners.
 func (s *MetadataService) findDurableProviderIDOwner(
 	ctx context.Context,
 	ids map[string]string,
@@ -9124,9 +9130,12 @@ func (s *MetadataService) recoverProviderIDConflict(
 	if err != nil {
 		return "", nil, fmt.Errorf("finding existing item for provider conflict recovery: %w", err)
 	}
+	// Resolve every requested key before the caller's single write retry. A
+	// matched title keeps an ID it shares with the source while contradicting
+	// it on identity, and the source is persisted without that ID; an
+	// unconfirmed owner gives its IDs up.
 	dropped := make(map[string]string)
-	cleared := make(map[string]bool)
-	// Resolve each requested key once before the caller's single write retry.
+	var provisional []string
 	for _, key := range providerIDLookupKeys(providerIDs) {
 		owner := otherOwners[key]
 		if owner == nil || (existing != nil && owner.ContentID == existing.ContentID) {
@@ -9141,18 +9150,29 @@ func (s *MetadataService) recoverProviderIDConflict(
 				"provider_id", dropped[key],
 				"owner_content_id", owner.ContentID,
 			)
-		} else if s.dbPool != nil && !cleared[owner.ContentID] {
-			if err := clearProvisionalProviderIDsLocked(ctx, s.dbPool, owner.ContentID); err != nil {
-				return "", nil, err
-			}
-			cleared[owner.ContentID] = true
+		} else if !slices.Contains(provisional, owner.ContentID) {
+			provisional = append(provisional, owner.ContentID)
 		}
 	}
+	// Merge first, so a merge that is refused leaves the other owners' IDs
+	// where they are.
 	reboundTo, err := s.recoverProviderIDConflictWith(ctx, existing, sourceContentID, providerIDs, itemType, allowMatchedSource, markIdentity)
-	if reboundTo == "" && err == nil && (len(dropped) > 0 || len(cleared) > 0) {
+	if err != nil {
+		return "", nil, err
+	}
+	cleared := false
+	if s.dbPool != nil {
+		for _, contentID := range provisional {
+			if err := clearProvisionalProviderIDsLocked(ctx, s.dbPool, contentID); err != nil {
+				return "", nil, err
+			}
+			cleared = true
+		}
+	}
+	if reboundTo == "" && (len(dropped) > 0 || cleared) {
 		reboundTo = sourceContentID
 	}
-	return reboundTo, dropped, err
+	return reboundTo, dropped, nil
 }
 
 func (s *MetadataService) recoverProviderIDConflictWith(

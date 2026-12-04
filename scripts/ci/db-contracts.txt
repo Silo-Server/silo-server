@@ -901,8 +901,13 @@
 # edit on the same item instead of deadlocking with it.
 ./internal/metadata TestProviderIDDriftRepairWaitsForItemEditPostgres
 ./internal/metadata TestProviderIDDriftRepairSkipsChangedOwnerPostgres
-./internal/metadata TestPersistRecoversMultipleProviderIDOwnersPostgres
 ./internal/metadata TestRebindWaitsForItemEditPostgres
+
+# Provider-ID conflict recovery resolves every owner of the requested IDs
+# before its one retry, without merging into another title or releasing IDs
+# for a merge it refuses.
+./internal/metadata TestPersistRecoversMultipleProviderIDOwnersPostgres
+./internal/metadata TestPersistRecoveryLeavesOtherTitlesAlonePostgres
 
 # Watch-provider events carry catalog titles to plugins.
 ./internal/watchsync TestGetMediaTitlesDB
