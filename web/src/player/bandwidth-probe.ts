@@ -54,6 +54,9 @@ export const CONNECTION_QUERY_KEY = ["playback", "connection"] as const;
  */
 let readingEpoch = 0;
 
+import { seedPlaybackCapabilitiesV2 } from "./start-v2";
+import { preconnectToStreamOrigin } from "./stream-url";
+
 /** The test ran but the server did not keep its result. */
 export class ProbeNotSaved extends Error {
   constructor() {
@@ -73,6 +76,10 @@ interface ProbeSchedule {
 
 async function probeSchedule(): Promise<ProbeSchedule> {
   const cap = await v2("GET /api/v2/playback/capabilities");
+  seedPlaybackCapabilitiesV2("/api/v2", cap);
+  if (cap.bandwidth_probe_url) {
+    preconnectToStreamOrigin(cap.bandwidth_probe_url);
+  }
   const reporting = cap.features.includes("connection_speed_v1") && !!cap.bandwidth_probe_url;
   if (!reporting) {
     return {

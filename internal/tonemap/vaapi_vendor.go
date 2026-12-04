@@ -21,7 +21,11 @@ const intelPCIVendorID = "0x8086"
 // frames to OpenCL only on Intel, so a non-Intel device listed beside an Intel
 // one fails the HDR smoke and HDR is offered on neither.
 func vaapiFilter(hardwareDevice string) string {
-	if slices.ContainsFunc(probeDevices(hardwareDevice, BackendVAAPI), isIntelDRMDevice) {
+	return vaapiFilterForDevices(probeDevices(hardwareDevice, BackendVAAPI))
+}
+
+func vaapiFilterForDevices(devices []string) string {
+	if slices.ContainsFunc(devices, isIntelDRMDevice) {
 		return HardwareFilterOpenCL
 	}
 	return HardwareFilterVAAPI

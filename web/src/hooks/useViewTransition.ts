@@ -27,6 +27,9 @@ export function shouldUseRouteViewTransition(
   currentPathname: string,
   targetPathname: string,
 ): boolean {
+  // Navigating into the player should never wait on a full-page View Transition
+  // snapshot before mounting WatchRoute and starting playback.
+  if (targetPathname.startsWith("/watch/")) return false;
   if (!isHomeItemBoundary(currentPathname, targetPathname)) return true;
   if (typeof window === "undefined" || typeof window.matchMedia !== "function") return true;
   return !window.matchMedia(DESKTOP_SIDEBAR_QUERY).matches;

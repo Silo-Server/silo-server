@@ -82,6 +82,8 @@ const importItemDetail = () => import("@/pages/ItemDetail/index");
 const importPersonDetail = () => import("@/pages/PersonDetail");
 const importCollections = () => import("@/pages/Collections");
 const importRecommendations = () => import("@/pages/Recommendations");
+const importWatchRoute = () => import("@/pages/WatchRoute");
+const importWatchPage = () => import("@/player/components/WatchPage");
 
 const AdminLayout = lazy(() => import("@/components/AdminLayout"));
 const AdminDownloadPreparationsRefresh = lazy(
@@ -176,7 +178,7 @@ const AccountSettings = lazy(() => import("@/pages/settings/AccountSettings"));
 const WatchPartyHub = lazy(() => import("@/pages/watchtogether/WatchPartyHub"));
 const WatchPartyInvite = lazy(() => import("@/pages/watchtogether/WatchPartyInvite"));
 const WatchTogetherRoomPage = lazy(() => import("@/pages/watchtogether/WatchTogetherRoomPage"));
-const WatchRoute = lazy(() => import("@/pages/WatchRoute"));
+const WatchRoute = lazy(importWatchRoute);
 
 /**
  * Routes a browsing session reaches within the first few interactions. Home
@@ -192,6 +194,8 @@ const HOT_ROUTE_CHUNKS: readonly RouteChunkImport[] = [
   importPersonDetail,
   importRecommendations,
   importCollections,
+  importWatchRoute,
+  importWatchPage,
 ];
 
 /** Announces route changes to screen readers via an aria-live region. */
@@ -922,6 +926,16 @@ function PlaybackCapabilityPrewarmer() {
       .catch(() => {
         // The watch page imports the same module and probes on its own, so a
         // failed warm-up only costs that probe's wait when playback starts.
+      });
+    void Promise.all([import("@/player/engine/settings"), import("@/player/engine/capabilities")])
+      .then(([{ isBrowserDecodingEnabled }, { probeEngineCapabilities }]) => {
+        if (isBrowserDecodingEnabled()) {
+          return probeEngineCapabilities();
+        }
+        return null;
+      })
+      .catch(() => {
+        // The watch page probes on mount if idle warm-up failed.
       });
   }, []);
   return null;

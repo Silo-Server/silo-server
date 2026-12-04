@@ -560,6 +560,13 @@ type Server struct {
 	// request completes.
 	capabilityHash atomic.Pointer[string]
 
+	// cachedCapability holds the last complete capability snapshot assembled for
+	// the active config and node identity. /hw-capabilities serves it directly
+	// instead of re-running ffmpeg transformation smoke probes on every API
+	// cache refresh, while the 15-minute background refresh and operator
+	// re-probe bypass it and rebuild against live hardware.
+	cachedCapability atomic.Pointer[cachedTranscodeCapabilitySnapshot]
+
 	// metrics samples host and GPU resources in the background. Nil until
 	// StartMetricsSampler runs, which leaves health exactly as it was before.
 	metrics *nodemetrics.Sampler
@@ -597,6 +604,43 @@ func (s *Server) storedCapabilityHash() string {
 
 func (s *Server) storeCapabilityHash(hash string) {
 	s.capabilityHash.Store(&hash)
+}
+
+type transcodeCapabilityKey struct {
+	ffmpegPath       string
+	hwAccel          string
+	hwDevice         string
+	nodeRowID        int
+	nodeRowKnown     bool
+	hasCoreAndOpener bool
+}
+
+type cachedTranscodeCapabilitySnapshot struct {
+	key  transcodeCapabilityKey
+	info playback.HWAccelInfo
+}
+
+func (s *Server) currentCapabilityKey() transcodeCapabilityKey {
+	key := transcodeCapabilityKey{
+		hwAccel:          playback.HWAccelNone,
+		hasCoreAndOpener: s.core != nil && s.opener != nil,
+	}
+	if s.watcher != nil {
+		if cfg := s.watcher.Config(); cfg != nil {
+			key.ffmpegPath = cfg.Playback.FFmpegPath
+			key.hwAccel = cfg.Playback.HWAccel
+			key.hwDevice = cfg.Playback.HWDevice
+		}
+	}
+	if s.nodeRowID != nil {
+		key.nodeRowID, key.nodeRowKnown = s.nodeRowID()
+	}
+	return key
+}
+
+func (s *Server) storeCapabilitySnapshot(key transcodeCapabilityKey, info playback.HWAccelInfo) {
+	s.cachedCapability.Store(&cachedTranscodeCapabilitySnapshot{key: key, info: info})
+	s.storeCapabilityHash(info.CapabilityHash)
 }
 
 func (s *Server) resolveToneMapRecipe(ctx context.Context, opts *playback.TranscodeOpts) error {
@@ -1605,6 +1649,19 @@ func (s *Server) buildCapabilitySnapshotLocked(ctx context.Context) (playback.HW
 
 // handleHWCapabilities reports live smoke-tested node capabilities.
 func (s *Server) handleHWCapabilities(w http.ResponseWriter, r *http.Request) {
+	if r.Context().Err() != nil {
+		http.Error(w, "capability probe unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	key := s.currentCapabilityKey()
+	if snap := s.cachedCapability.Load(); snap != nil && snap.key == key {
+		s.storeCapabilityHash(snap.info.CapabilityHash)
+		w.Header().Set("Content-Type", "application/json")
+		if err := json.NewEncoder(w).Encode(snap.info); err != nil {
+			slog.DebugContext(r.Context(), "failed to encode cached capability response", "error", err)
+		}
+		return
+	}
 	info, err := s.buildCapabilitySnapshot(r.Context())
 	if err != nil {
 		http.Error(w, "capability probe unavailable", http.StatusServiceUnavailable)
@@ -1612,7 +1669,7 @@ func (s *Server) handleHWCapabilities(w http.ResponseWriter, r *http.Request) {
 	}
 	// A served report is as authoritative as a scheduled snapshot, so health
 	// starts advertising this hash immediately rather than at the next tick.
-	s.storeCapabilityHash(info.CapabilityHash)
+	s.storeCapabilitySnapshot(s.currentCapabilityKey(), info)
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(info)
 }
@@ -1654,6 +1711,7 @@ func (s *Server) StartCapabilitySnapshots(ctx context.Context, ready <-chan stru
 }
 
 func (s *Server) refreshCapabilitySnapshot(ctx context.Context) {
+	key := s.currentCapabilityKey()
 	info, err := s.buildCapabilitySnapshot(ctx)
 	if err != nil {
 		// Keep the previous hash: a failed probe is not evidence the hardware
@@ -1665,7 +1723,7 @@ func (s *Server) refreshCapabilitySnapshot(ctx context.Context) {
 		slog.InfoContext(ctx, "transcode node capabilities changed", "component", "transcodenode",
 			"previous_hash", previous, "hash", info.CapabilityHash, "resolved", info.Resolved)
 	}
-	s.storeCapabilityHash(info.CapabilityHash)
+	s.storeCapabilitySnapshot(key, info)
 }
 
 func toneMapCapabilityResolveTimeout(hardwareBackend, hardwareDevice string) time.Duration {
@@ -2890,15 +2948,8 @@ func (s *Server) handleManifest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	playback.WarnIfPlaylistOversized(r.Context(), "transcodenode", session.Opts().LogSessionID(), manifest)
-
 	w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
-	w.Header().Set("Cache-Control", "no-store, no-transform, max-age=0")
-	w.Header().Set("Pragma", "no-cache")
-	// Same reason as the API's manifest handler. The API relays a playlist
-	// requested without a stream token as-is, headers included, so the length
-	// has to start here.
-	w.Header().Set("Content-Length", strconv.Itoa(len(manifest)))
-	w.Write(manifest)
+	playback.WriteHLSManifest(w, r, manifest)
 }
 
 func (s *Server) handleSegment(w http.ResponseWriter, r *http.Request) {

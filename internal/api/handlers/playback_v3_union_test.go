@@ -446,3 +446,80 @@ func TestProgressivePlanningCapabilitiesV3RequireRelayAndAuthorityForTranscodeEx
 		t.Fatal("eligible transcode capability with relay and authority store was omitted")
 	}
 }
+
+func TestPlanPlaybackWithCapabilitiesV3SkipsToneMapProbeForSDR(t *testing.T) {
+	manager := playback.NewSessionManager(0, 0)
+	handler := newKeyedPlaybackHandler(manager)
+	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{
+		config.PlaybackTranscodeHardwareToneMapSettingKey: "true",
+		config.PlaybackTranscodeSoftwareToneMapSettingKey: "true",
+	}}
+	toneMapProbeCalls := 0
+	handler.v3ToneMapProbe = func(context.Context, string, string, string) (tonemap.Capabilities, error) {
+		toneMapProbeCalls++
+		return nil, nil
+	}
+	localReg := playback.NewTransformationRegistryV3([]playback.TransformationSpecV3{
+		{Name: playback.TransformationVideoToH264V3, RecipeVersion: playback.TransformationVideoToH264RecipeVersionV3, Available: true},
+		{Name: playback.TransformationVideoToHEVCV3, RecipeVersion: playback.TransformationVideoToHEVCRecipeVersionV3, Available: true},
+		{Name: playback.TransformationAudioToAACV3, RecipeVersion: playback.TransformationAudioToAACRecipeVersionV3, Available: true},
+	})
+	presetLocalRegistryV3(handler, localReg)
+
+	multiplePPS := true
+	sdrFile := v3HandlerFixtureFile(t)
+	sdrFile.ID = 379784
+	sdrFile.Container = "mkv"
+	sdrFile.CodecVideo = "h264"
+	sdrFile.CodecAudio = "dts"
+	sdrFile.Bitrate = 25_000
+	sdrFile.VideoTracks = []models.VideoTrack{{
+		Codec: "h264", Profile: "high", Level: 41, Width: 1920, Height: 1080,
+		FrameRate: "24000/1001", Bitrate: 25_000, BitDepth: 8, VideoRange: "SDR", VideoRangeType: "SDR",
+		ColorPrimaries: "bt709", ColorTransfer: "bt709", ColorSpace: "bt709", MultiplePPS: &multiplePPS,
+	}}
+	sdrFile.AudioTracks = []models.AudioTrack{{Codec: "dts", Channels: 6, Layout: "5.1", Default: true}}
+
+	req := playback.StartRequestV3{
+		ProtocolVersion: playback.ProtocolV3,
+		FileID:          379784,
+		Capabilities: playback.ClientCodecCapabilitiesV3{
+			VideoEvidence: playback.EvidenceDeclaredV3, AudioEvidence: playback.EvidenceDeclaredV3,
+			CodecsVideo: []string{"h264", "hevc"}, CodecsAudio: []string{"aac"}, Containers: []string{"mp4", "mkv"},
+			MaxResolution: "2160p",
+		},
+		ClientPlaybackContext: playback.ClientPlaybackContextV3{
+			ProtocolVersion: playback.ProtocolV3,
+			Device: playback.DeviceContextV3{
+				Platform: "web",
+				PlatformDetails: map[string]string{
+					"user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/135.0.0.0 Safari/537.36",
+				},
+			},
+			Deliveries: map[string]playback.DeliveryCapabilityV3{
+				playback.DeliveryClassHLSV3: {
+					Enabled: true, SupportedOnDevice: true,
+					VideoCodecs: []string{"h264", "hevc"}, AudioDecodeCodecs: []string{"aac"},
+				},
+			},
+		},
+	}
+
+	result, err := handler.planPlaybackWithCapabilitiesV3(t.Context(), playback.PlannerInputV3{
+		Request: req, RequestedFile: sdrFile, EffectiveFile: sdrFile, AudioTrackIndex: 0,
+		Settings: playback.PlannerSettingsV3{
+			TranscodeEnabled: true, Allow4KTranscode: true,
+			HardwareToneMapEnabled: true, SoftwareToneMapEnabled: true,
+		},
+		Registry: localReg,
+	})
+	if err != nil {
+		t.Fatalf("plan SDR transcode error = %v", err)
+	}
+	if result.Plan == nil || result.PlayMethod != playback.PlayTranscode {
+		t.Fatalf("SDR plan = %#v, terminal = %#v; want PlayTranscode", result.Plan, result.Terminal)
+	}
+	if toneMapProbeCalls != 0 {
+		t.Fatalf("SDR transcode invoked v3ToneMapProbe %d times, want 0", toneMapProbeCalls)
+	}
+}

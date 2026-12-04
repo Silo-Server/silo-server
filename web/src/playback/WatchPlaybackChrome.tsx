@@ -96,9 +96,8 @@ import { usePlaybackNetworkTier } from "@/hooks/queries/qualityPreference";
 import { isInNextUpPromptWindow } from "./nextUpPrompt";
 import { playbackQualitySettings } from "./playbackQualitySettings";
 
-const WatchPage = lazy(() =>
-  import("@/player/components/WatchPage").then((module) => ({ default: module.WatchPage })),
-);
+const importWatchPage = () => import("@/player/components/WatchPage");
+const WatchPage = lazy(() => importWatchPage().then((module) => ({ default: module.WatchPage })));
 
 // The post-roll screen animates with framer-motion, which is too large to load
 // on every launch for a screen that only appears at the end of an episode. The
@@ -410,18 +409,19 @@ export function WatchPlaybackProvider({ children }: { children: ReactNode }) {
           return;
         }
 
-        // When transitioning from post-roll, explicitly set foreground state
-        // before navigating so the new route picks up the correct mode immediately.
-        if (current.mode === "post-roll") {
-          dispatch({
-            type: "START_PLAYBACK",
-            request,
-            mode: "foreground",
-          });
-        }
+        // Eagerly kick off WatchPage chunk loading and dispatch foreground
+        // playback state before routing so watch-detail and playback start do
+        // not wait for WatchRoute's lazy mount and passive effect cycle.
+        void importWatchPage();
+        dispatch({
+          type: "START_PLAYBACK",
+          request,
+          mode: "foreground",
+        });
 
         navigate(buildWatchHref(request), {
           state: buildWatchLocationState(request),
+          viewTransition: false,
         });
       };
 
